@@ -4278,8 +4278,45 @@ test('#3651: on All items one header pins, the tabs and the head, in the pane\'s
   assert.doesNotMatch(body, /enabled/, 'and not only from 700px');
 });
 
-
-
+test('#7286: on a phone the pinned place bar paints nothing, so the top bar stays whole', () => {
+  // THE BUG. Scrolled on All items on a phone, an 18px strip in the card's
+  // colour (white in light, near black in dark) lay across the foot of the
+  // blue top bar and cut the back disc, the wordmark, the bell and the
+  // account button. Under 768px the place bar IS the 18px band, tucked under
+  // the header's foot (place-bar.tsx), and the look's fill for a pinned bar
+  // was written at every width, outranking the phone's `background: none`.
+  // From 768px the bar is the panel's first row, so it keeps the fill there.
+  const css = CSS.replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = [];
+  const stack = [];
+  let prelude = '';
+  for (let i = 0; i < css.length; i += 1) {
+    const ch = css[i];
+    if (ch === '{') {
+      const selector = prelude.trim();
+      rules.push({ selector, body: css.slice(i + 1, css.indexOf('}', i)), at: stack.slice() });
+      stack.push(selector);
+      prelude = '';
+    } else if (ch === '}') {
+      stack.pop();
+      prelude = '';
+    } else {
+      prelude += ch;
+    }
+  }
+  // No rule outside `min-width: 768px` gives the pinned place bar a fill.
+  const pinned = rules.filter((r) => /\[data-ws-pinned\] > \.dev-ws-placebar/.test(r.selector)
+    && /background(-color)?\s*:/.test(r.body));
+  assert.equal(pinned.length, 1, 'one rule fills the pinned place bar');
+  assert.deepEqual(pinned[0].at, ['@media (min-width: 768px)'],
+    'and only from 768px, where the bar is the panel\'s first row');
+  assert.match(pinned[0].body, /background-color: var\(--wip-card-bg\);/);
+  // The head that words scroll under keeps its fill at every width.
+  const heads = rules.filter((r) => /\.dev-ws-pane-head/.test(r.selector)
+    && /background-color: var\(--wip-card-bg\)/.test(r.body));
+  assert.equal(heads.length, 1, 'the pane head is filled once');
+  assert.deepEqual(heads[0].at, [], 'and unconditioned');
+});
 
 test('the strip insets re-measure on every render, or a grouping switch leaves them stale', () => {
   // A REAL BUG, reported from the preview, when this hook still placed the
