@@ -1,7 +1,7 @@
 /**
  * HOW A PERSON READS ALL ITEMS (28 Nov 2026): the board's columns or the
  * list (./board-list.tsx), whether the list is narrowed to their own work,
- * and whether Waiting on others is open. Each is theirs and kept in this
+ * and whether Waiting on someone is open. Each is theirs and kept in this
  * browser, so the page opens the way they left it.
  *
  * `?board=list` (or `board`) in the address names the view for one visit,
@@ -22,7 +22,7 @@ export interface BoardPrefs {
   view: BoardView;
   /** The list shows only the viewer's own work, as the Homeroom bot tab lists it. */
   yours: boolean;
-  /** Waiting on others is open (it starts folded). */
+  /** Waiting on someone is open (it starts folded). */
   othersOpen: boolean;
 }
 

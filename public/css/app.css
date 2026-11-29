@@ -35670,7 +35670,7 @@ html:root #leaderboard-screen .tc-se-card[data-challenge-state="done"] > span:la
 
 /* ══ ALL ITEMS AS ONE LIST (28 Nov 2026, features/dev-board/list/) ══════
    The board's second view: the same items as its four columns, read as
-   Needs you, Waiting on others, In progress and Done, in the Homeroom bot
+   Needs you, Waiting on someone, In progress and Done, in the Homeroom bot
    tab's short row. The switch and the Only your work checkbox sit in the page's
    own bar, after its name; the search and the filters take the line under
    them on the list, where one column has no room beside them. */

@@ -1,7 +1,7 @@
 /**
  * ALL ITEMS AS ONE LIST (28 Nov 2026): the board's second view, beside its
  * four columns (../card/dev-kanban.tsx). The same items, read as Needs
- * you, Waiting on others, In progress and Done, in the Homeroom bot tab's
+ * you, Waiting on someone, In progress and Done, in the Homeroom bot tab's
  * short row: a tile, the title, one small line, and one thing at the end
  * (what you do, where it stands, a tick once it is live).
  *

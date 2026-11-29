@@ -13368,7 +13368,7 @@ const AppView = {
       }
       const cat = it.category && it.category.top ? AppView._categoryMeta(it.category.top) : null;
       // 28 Nov 2026: Homeroom bot handed it to a person, or stopped on it.
-      // The All items list files it under Needs you or Waiting on others.
+      // The All items list files it under Needs you or Waiting on someone.
       const st = it.state !== 'closed' ? AppView._issueStanding(it) : null;
       const waits = st && (st.stage === 'waiting_for_you' || st.stage === 'stopped')
         ? { why: st.stage === 'stopped' ? 'stopped' : (st.why || null), who: String(it.created_by_username || it.user || '') }
