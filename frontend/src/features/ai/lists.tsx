@@ -66,7 +66,7 @@ import { groupRows, holdOrder, openRows, type AiApp, type AiThread, type WorkRow
 import { ThreadDoneMenu } from '../messages/private-thread-done';
 import { reload as reloadTab } from '../../lib/tab-build';
 import { Marked, followFound } from './found';
-import { BAND_FIRST, DONE_STEP, newestFirst, useAiLines, type FoundLine, type Line } from './lines';
+import { BAND_FIRST, DONE_STEP, newestFirst, useAiLines, type AiLines, type FoundLine, type Line } from './lines';
 import { lineBefore, newFirst, type LastVisit } from './visit';
 import { usePhone } from './phone-drawer';
 import { ProjectPicker } from './project-picker';
@@ -77,10 +77,16 @@ import type { Found } from './search';
 import { BOT_AVATAR } from '../messages/format';
 
 // The plane a list stands on, as GroupedList draws one: the sheet's solid
-// fill, 20px, one inset hairline. Complete literals for Tailwind.
-const PLANE = 'mx-4 rounded-[20px] bg-[color:var(--dc-sheet-solid)] shadow-[inset_0_0_0_1px_var(--app-sheet-line)]';
+// fill, 20px, one inset hairline, 16px in from the column's sides. Complete
+// literals for Tailwind.
+const SHEET = 'rounded-[20px] bg-[color:var(--dc-sheet-solid)] shadow-[inset_0_0_0_1px_var(--app-sheet-line)]';
+const PLANE = `mx-4 ${SHEET}`;
 // A band's card: the plane, with the strip and the rows 6px inside it.
 const BAND = `${PLANE} p-1.5`;
+// The same two flush with the column, for a page whose column has its own
+// margin (a project's All items, AiBands `flush`).
+const PLANE_FLUSH = SHEET;
+const BAND_FLUSH = `${SHEET} p-1.5`;
 // A chip on a sheet: the sheet's own hairline round it, so a white chip does not melt into it.
 const CHIP_EDGE = 'shadow-[inset_0_0_0_1px_var(--app-sheet-line)]';
 // Keyboard focus on anything pressable here: the accent's ring, inside the
@@ -477,7 +483,7 @@ function LoadingLines({ label, ...props }: { label: string } & React.HTMLAttribu
  * it is about. Nothing folds and there is no Show more: the count the head
  * gave and the rows here are one number. Its way back is All threads.
  */
-function WaitingCard({ lines, count, ready, failed, onRetry, onClose, searching, noneWords }: {
+function WaitingCard({ lines, count, ready, failed, onRetry, onClose, searching, noneWords, band = BAND }: {
   lines: Line[];
   count: number;
   ready: boolean;
@@ -486,10 +492,12 @@ function WaitingCard({ lines, count, ready, failed, onRetry, onClose, searching,
   onClose?: () => void;
   searching: boolean;
   noneWords: string;
+  /** The card's classes: the plane's, or flush with the column (AiBands `flush`). */
+  band?: string;
 }): ReactNode {
   const t = useMessages('messages');
   return (
-    <div className={BAND} data-ai-sheet="waiting">
+    <div className={band} data-ai-sheet="waiting">
       <section data-ai-list="waiting">
         <BandHead
           owe
@@ -530,7 +538,7 @@ function WaitingCard({ lines, count, ready, failed, onRetry, onClose, searching,
  * Nothing folds and there is no Show more, so the count the head gave and
  * the rows here are one number. Its way back is All threads.
  */
-function ProgressCard({ lines, ready, failed, onRetry, onClose, searching, noneWords }: {
+function ProgressCard({ lines, ready, failed, onRetry, onClose, searching, noneWords, band = BAND }: {
   lines: Line[];
   ready: boolean;
   failed: 'unreachable' | 'failed' | null;
@@ -538,11 +546,13 @@ function ProgressCard({ lines, ready, failed, onRetry, onClose, searching, noneW
   onClose?: () => void;
   searching: boolean;
   noneWords: string;
+  /** The card's classes: the plane's, or flush with the column (AiBands `flush`). */
+  band?: string;
 }): ReactNode {
   const t = useMessages('messages');
   const count = lines.length;
   return (
-    <div className={BAND} data-ai-sheet="progress">
+    <div className={band} data-ai-sheet="progress">
       <section data-ai-list="progress">
         <BandHead
           icon={<ClockIcon />}
@@ -718,44 +728,11 @@ export function AiLists({
   onCloseProgress?: () => void;
 }): ReactNode {
   const t = useMessages('messages');
-  const {
-    searching, ranked, picked, setOnly, toggle, needLines, progressLines, doneLines, liveBehind, onlyApp, nothingHere,
-    noMatches, noneWords, foundLines, foundMore, foundFailed, needCount, progressCount, weekCount,
-    needNew, progressNew, doneNew, newSince,
-  } = useAiLines({ query, lit, ready, rows, owed, progress, waiting, live, openRow, openThread, onDone, onDismiss, picked: pickedIn, onPick, appFor, history, openHistory, historyKind, found, visit });
+  const lines = useAiLines({ query, lit, ready, rows, owed, progress, waiting, live, openRow, openThread, onDone, onDismiss, picked: pickedIn, onPick, appFor, history, openHistory, historyKind, found, visit });
+  const { ranked, picked, setOnly, toggle, needCount, progressCount } = lines;
   // The project picker, open under the filter.
   const [more, setMore] = useState<DOMRect | null>(null);
   const phone = usePhone();
-  // Needs you, newest first, its order held while it is being used (#6245).
-  // Mobile polish 05: what is new since your last visit before the rest.
-  const needs = useHeld(newFirst(newestFirst(needLines)));
-
-  // DONE'S PAGING. How many of its rows are drawn: five at rest, twenty more
-  // a press. A door that asks for History opens it past its first rows.
-  const [doneShown, setDoneShown] = useState<number>(() => (doneOpen ? BAND_FIRST.done + DONE_STEP : BAND_FIRST.done));
-  useEffect(() => { if (doneOpen) setDoneShown((n) => Math.max(n, BAND_FIRST.done + DONE_STEP)); }, [doneOpen]);
-  const doneMore = doneShown > BAND_FIRST.done;
-  // Show more reads History's next page when what is read runs out, and
-  // keeps reading until the press's twenty are there or nothing is older. A
-  // search lists what has loaded, as History did; its Show more reads on.
-  const wantMore = !!history && history.ready && !history.loading && !history.failed && !!history.next && !searching
-    && doneMore && doneLines.length < doneShown;
-  const readMore = history?.more;
-  useEffect(() => { if (wantMore && readMore) readMore(); }, [wantMore, readMore]);
-  const done = searching
-    ? { items: doneLines, shown: doneLines.length, hidden: 0 }
-    : groupRows(doneLines, doneShown, false, false);
-  const doneDrawn = done.items.slice(0, done.shown);
-  const doneLoading = !!history && (!history.ready || history.loading) && !history.failed
-    && (searching ? false : doneDrawn.length < doneShown);
-  // More to show: rows already read past what is drawn, or an older page.
-  const historyCan = !!history && history.ready && !history.loading && !!history.next;
-  const doneCan = searching ? historyCan : (done.hidden > 0 || historyCan);
-  const showDoneMore = useCallback(() => {
-    if (searching) { history?.more(); return; }
-    setDoneShown((n) => n + DONE_STEP);
-  }, [searching, history]);
-  const kindsShown = doneMore || !!historyKind;
 
   const counts = ready ? headWords(needCount, progressCount) : null;
   // #7103: the Needs you count is the way into Waiting on you. A zero has
@@ -770,9 +747,6 @@ export function AiLists({
   const filterWords = !picked.length
     ? t('messages:ai.filter.allProjects')
     : onlyPicked ? onlyPicked.name || onlyPicked.slug : t('messages:ai.filter.someProjects', { count: picked.length });
-  const progressSpoken = progressLines.length
-    ? t('messages:ai.band.progressCount', { count: progressLines.length })
-    : t('messages:ai.band.progress');
   return (
     <div className="ai-lists flex flex-col gap-3 pt-4" data-ai-lists="">
       <div className={`${PLANE} pb-3`} data-ai-sheet="head">
@@ -852,36 +826,161 @@ export function AiLists({
           onClose={() => setMore(null)}
         />
       ) : null}
-      {/* #7103: WAITING ON YOU replaces the three cards below the head: one
-          list of everything that needs the person, nothing else. */}
-      {waitingOpen ? (
-        <WaitingCard
-          lines={needs.held}
-          count={needLines.length}
-          ready={ready}
-          failed={failed}
-          onRetry={onRetry}
-          onClose={onCloseWaiting}
-          searching={searching}
-          noneWords={noneWords}
-        />
-      ) : progressOpen ? (
-        // #7157: IN PROGRESS replaces the three cards, as Waiting on you does.
-        <ProgressCard
-          lines={progressLines}
-          ready={ready}
-          failed={failed}
-          onRetry={onRetry}
-          onClose={onCloseProgress}
-          searching={searching}
-          noneWords={noneWords}
-        />
-      ) : (
-      <>
+      <AiBands
+        lines={lines}
+        ready={ready}
+        failed={failed}
+        onRetry={onRetry}
+        query={query}
+        onQueryClear={onQueryClear}
+        onFoundRetry={onFoundRetry}
+        history={history}
+        historyKind={historyKind}
+        onHistoryKind={onHistoryKind}
+        historyRef={historyRef}
+        doneOpen={doneOpen}
+        waitingOpen={waitingOpen}
+        onCloseWaiting={onCloseWaiting}
+        progressOpen={progressOpen}
+        onCloseProgress={onCloseProgress}
+      />
+    </div>
+  );
+}
+
+// ── The bands ────────────────────────────────────────────────────────────
+
+/**
+ * THE BANDS (30 Nov 2026): everything under the head card as one part, so a
+ * project's All items with Only your work ticked
+ * (../dev-board/list/board-list.tsx) draws the very same Needs you, In
+ * progress and Done as this tab does: the same rows and ⋯, the same Show
+ * more, Done's run into History with its kind chips, the same notes for a
+ * search, an empty band and a read that failed. Waiting on you or In
+ * progress takes their place when the head opens one (only this tab's head
+ * does).
+ *
+ * The cards come back as siblings, for the caller's `.ai-lists` column:
+ * app.css draws them under `:is(#ai-screen, #dev-board-list) .ai-lists`, so
+ * the two pages share the look as well as the markup. `flush` drops the
+ * plane's 16px side margin, for a page whose column has its own.
+ */
+export interface AiBandsProps {
+  /** The rows and what is said around them (./lines.ts useAiLines), already read by the caller. */
+  lines: AiLines;
+  /** The lists have been read: until then Needs you says nothing, not "nothing needs you". */
+  ready: boolean;
+  /** A list could not be read and none was kept: Needs you says so. */
+  failed?: 'unreachable' | 'failed' | null;
+  /** Read the lists again: the note's Try again. */
+  onRetry?: () => void;
+  /** What the search box says, for Done's strip while it narrows it. */
+  query?: string;
+  /** Empty the search box: Done's strip's chip. */
+  onQueryClear?: () => void;
+  /** Search the messages again (this tab's search only). */
+  onFoundRetry?: () => void;
+  /** History's rows, which Done runs on into; none, this week's alone. */
+  history?: HistoryState | null;
+  historyKind?: HistoryKind | null;
+  onHistoryKind?: (kind: HistoryKind | null) => void;
+  /** Done's card, which #homeroom-bot/history scrolls to. */
+  historyRef?: React.Ref<HTMLDivElement>;
+  /** Bumped by #homeroom-bot/history: Done opens past its first rows, its kind chips shown. */
+  doneOpen?: number;
+  waitingOpen?: boolean;
+  onCloseWaiting?: () => void;
+  progressOpen?: boolean;
+  onCloseProgress?: () => void;
+  /** The cards flush with the column, with no 16px side margin of their own. */
+  flush?: boolean;
+}
+
+export function AiBands({
+  lines, ready, failed = null, onRetry, query = '', onQueryClear, onFoundRetry, history = null, historyKind = null, onHistoryKind,
+  historyRef, doneOpen = 0, waitingOpen = false, onCloseWaiting, progressOpen = false, onCloseProgress, flush = false,
+}: AiBandsProps): ReactNode {
+  const t = useMessages('messages');
+  const {
+    searching, needLines, progressLines, doneLines, liveBehind, onlyApp, nothingHere,
+    noMatches, noneWords, foundLines, foundMore, foundFailed, progressCount, weekCount,
+    needNew, progressNew, doneNew, newSince,
+  } = lines;
+  const plane = flush ? PLANE_FLUSH : PLANE;
+  const band = flush ? BAND_FLUSH : BAND;
+  // Needs you, newest first, its order held while it is being used (#6245).
+  // Mobile polish 05: what is new since your last visit before the rest.
+  const needs = useHeld(newFirst(newestFirst(needLines)));
+
+  // DONE'S PAGING. How many of its rows are drawn: five at rest, twenty more
+  // a press. A door that asks for History opens it past its first rows.
+  const [doneShown, setDoneShown] = useState<number>(() => (doneOpen ? BAND_FIRST.done + DONE_STEP : BAND_FIRST.done));
+  useEffect(() => { if (doneOpen) setDoneShown((n) => Math.max(n, BAND_FIRST.done + DONE_STEP)); }, [doneOpen]);
+  const doneMore = doneShown > BAND_FIRST.done;
+  // Show more reads History's next page when what is read runs out, and
+  // keeps reading until the press's twenty are there or nothing is older. A
+  // search lists what has loaded, as History did; its Show more reads on.
+  const wantMore = !!history && history.ready && !history.loading && !history.failed && !!history.next && !searching
+    && doneMore && doneLines.length < doneShown;
+  const readMore = history?.more;
+  useEffect(() => { if (wantMore && readMore) readMore(); }, [wantMore, readMore]);
+  const done = searching
+    ? { items: doneLines, shown: doneLines.length, hidden: 0 }
+    : groupRows(doneLines, doneShown, false, false);
+  const doneDrawn = done.items.slice(0, done.shown);
+  const doneLoading = !!history && (!history.ready || history.loading) && !history.failed
+    && (searching ? false : doneDrawn.length < doneShown);
+  // More to show: rows already read past what is drawn, or an older page.
+  const historyCan = !!history && history.ready && !history.loading && !!history.next;
+  const doneCan = searching ? historyCan : (done.hidden > 0 || historyCan);
+  const showDoneMore = useCallback(() => {
+    if (searching) { history?.more(); return; }
+    setDoneShown((n) => n + DONE_STEP);
+  }, [searching, history]);
+  const kindsShown = doneMore || !!historyKind;
+
+  const progressSpoken = progressLines.length
+    ? t('messages:ai.band.progressCount', { count: progressLines.length })
+    : t('messages:ai.band.progress');
+
+  // #7103: WAITING ON YOU replaces the three cards below the head: one
+  // list of everything that needs the person, nothing else.
+  if (waitingOpen) {
+    return (
+      <WaitingCard
+        lines={needs.held}
+        count={needLines.length}
+        ready={ready}
+        failed={failed}
+        onRetry={onRetry}
+        onClose={onCloseWaiting}
+        searching={searching}
+        noneWords={noneWords}
+        band={band}
+      />
+    );
+  }
+  // #7157: IN PROGRESS replaces the three cards, as Waiting on you does.
+  if (progressOpen) {
+    return (
+      <ProgressCard
+        lines={progressLines}
+        ready={ready}
+        failed={failed}
+        onRetry={onRetry}
+        onClose={onCloseProgress}
+        searching={searching}
+        noneWords={noneWords}
+        band={band}
+      />
+    );
+  }
+  return (
+    <>
       {/* #6398: one short note says when nothing on the page matched: no
           thread, and (13 Nov 2026) no message either. */}
       {noMatches ? (
-        <div className={`${PLANE} px-4 py-3`} data-ai-search-empty="">
+        <div className={`${plane} px-4 py-3`} data-ai-search-empty="">
           <p className="m-0 text-sm text-zinc-500 dark:text-zinc-400">{noneWords}</p>
         </div>
       ) : null}
@@ -890,7 +989,7 @@ export function AiLists({
           your job. While searching it is drawn only with a match, so its
           empty line is never the search's answer. */}
       {!searching || !ready || needLines.length || failed ? (
-        <div className={BAND} data-ai-sheet="open">
+        <div className={band} data-ai-sheet="open">
           <section
             ref={needs.ref}
             data-ai-list="work"
@@ -949,7 +1048,7 @@ export function AiLists({
           it was with the cards they replace (tests/mount-on-reveal.test.js
           bounds the document). */}
       {(ready || progressLines.length) && (!searching || progressLines.length) ? (
-        <div className={BAND} data-ai-sheet="busy">
+        <div className={band} data-ai-sheet="busy">
           <section data-ai-list="busy">
             <BandHead
               icon={<ClockIcon />}
@@ -971,7 +1070,7 @@ export function AiLists({
 
       {/* DONE: the whole past, newest first. */}
       {(ready || doneLines.length) && (!searching || doneLines.length) ? (
-        <div ref={historyRef} className={`${BAND} scroll-mt-4`} data-ai-sheet="live">
+        <div ref={historyRef} className={`${band} scroll-mt-4`} data-ai-sheet="live">
           <section data-ai-list="live">
             <BandHead
               icon={<CheckIcon strokeWidth="2.25" />}
@@ -1073,7 +1172,7 @@ export function AiLists({
           its own, its rows links to each message. Drawn only while a search
           is on and has found some (nothing in the prerender). */}
       {foundLines.length ? (
-        <div className={BAND} data-ai-sheet="found">
+        <div className={band} data-ai-sheet="found">
           <section data-ai-list="found">
             <BandHead
               icon={<ChatIcon />}
@@ -1093,7 +1192,7 @@ export function AiLists({
       {/* The messages could not be searched: said plainly, with a way to ask
           again, as a list that could not be read says it (ListsFailed). */}
       {foundFailed ? (
-        <div className={`${PLANE} px-4 py-3`} data-ai-search-failed="" role="status">
+        <div className={`${plane} px-4 py-3`} data-ai-search-failed="" role="status">
           <p className="m-0 text-sm text-zinc-500 dark:text-zinc-400">{t('messages:ai.search.failed')}</p>
           <button
             type="button"
@@ -1105,8 +1204,6 @@ export function AiLists({
           </button>
         </div>
       ) : null}
-      </>
-      )}
-    </div>
+    </>
   );
 }

@@ -131,7 +131,9 @@ test('on the three bands: Reply at the row\'s end, Dismiss beside it, on a phone
 
 test('the page dismisses at once, keeps it on the server, and Reply opens the thread at the message', () => {
   const index = read('frontend/src/features/ai/index.tsx');
-  assert.match(index, /fetch\(`\/api\/apps\/\$\{encodeURIComponent\(slug\)\}\/threads\/mentions\/dismiss\$\{demoQuery\(\)\}`/);
+  // 30 Nov 2026: one request for the two pages that draw the row (./mention-dismiss.ts).
+  assert.match(index, /void postMentionDismiss\(slug, threadId, demoQuery\(\)\)\.then\(\(ok\) => \{ if \(!ok\) undo\(\); \}\);/);
+  assert.match(read('frontend/src/features/ai/mention-dismiss.ts'), /fetch\(`\/api\/apps\/\$\{encodeURIComponent\(slug\)\}\/threads\/mentions\/dismiss\$\{demoQs\}`/);
   assert.match(index, /setDismissed\(\(had\) => new Map\(\[\.\.\.had, \[threadId, row\.at\]\]\)\);/, 'gone at once, by the moment of its @');
   assert.match(index, /const listedWork = useMemo\(\(\) => withoutDismissed\(work, dismissed\), \[work, dismissed\]\);/);
   assert.match(index, /needsYou\(needs, listedWork\)/);
