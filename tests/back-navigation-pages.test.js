@@ -259,11 +259,10 @@ test('the router reads the entry\'s tab BEFORE it routes and shows it after, and
 test('the page pushes on a press, shows a traversal without pushing, and its doors push nothing', () => {
   const openTab = /const openTab = \(asked: TabKey\) => \{([\s\S]*?)\n  \};/.exec(WORKSHOP);
   assert.ok(openTab, 'openTab located');
-  assert.match(openTab[1], /const next = canonicalTab\(asked\);/, 'All items\' old key is the Workshop (30 Nov 2026)');
   assert.match(openTab[1], /const was = tabRef\.current;/, 'from the tab actually up, read before this press re-renders');
   assert.match(openTab[1],
-    /const up = was === 'bot' && next === pageParent\(was\) && !!callAppView\('_upWorkshopTab', v\.slug, next\);\s*\n\s*if \(!up\) callAppView\('_pushWorkshopTab', v\.slug, was, next\);/,
-    'a press pushes; up from the bot\'s slots steps Back when the Workshop is below');
+    /const up = \(was === 'all' \|\| was === 'bot'\) && next === canonicalTab\(pageParent\(was, newWorkshop\), newWorkshop\) && !!callAppView\('_upWorkshopTab', v\.slug, next\);\s*\n\s*if \(!up\) callAppView\('_pushWorkshopTab', v\.slug, was, next\);/,
+    'a press pushes; up from All items or the bot\'s slots steps Back when the Workshop is below');
   const door = WORKSHOP.slice(WORKSHOP.indexOf('const onDoor = (event: Event) => {'));
   const doorBody = door.slice(0, door.indexOf('\n    };'));
   assert.doesNotMatch(doorBody, /_pushWorkshopTab/,
@@ -271,7 +270,7 @@ test('the page pushes on a press, shows a traversal without pushing, and its doo
   assert.match(doorBody, /if \(door && door\.traversal && door\.tab === tabRef\.current\) return;/,
     'Back onto the tab already up leaves the page and its scroll alone');
   assert.match(WORKSHOP, /onBack=\{\(\) => openTab\(pageParent\(tab\)\)\}/,
-    'the bot\'s slots\' "Workshop" goes through the same press');
+    'All items\' "Workshop" goes through the same press');
 });
 
 test('the declared check walks the reported flow and asserts the hub came back', () => {
@@ -410,7 +409,7 @@ test('a topic\'s chip names where its press goes: a step Back to the place left,
   // A step Back shows the place the page was left on.
   assert.deepEqual({ ...chipFor(board, 'status', true) }, { to: 'hub' });
   assert.deepEqual({ ...chipFor(board, 'workshop', true) }, { to: 'workshop' });
-  assert.deepEqual({ ...chipFor(board, 'all', true) }, { to: 'workshop' }, 'All items\' old key is the Workshop (30 Nov 2026)');
+  assert.deepEqual({ ...chipFor(board, 'all', true) }, { to: 'allItems' });
   assert.deepEqual({ ...chipFor(board, 'needs', true) }, { to: 'needs' });
   // #general is the Discussion, named in words (26 Nov 2026).
   assert.deepEqual({ ...chipFor(board, 'discussion', true) }, { to: 'discussion' });

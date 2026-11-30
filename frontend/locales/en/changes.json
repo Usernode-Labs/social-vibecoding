@@ -503,6 +503,10 @@
     "text": "Waiting on you",
     "description": "Chip above the Workshop board showing that only the proposals the viewer has not voted on yet are shown."
   },
+  "board.filterChip.assignedToYou": {
+    "text": "Assigned to you",
+    "description": "Chip above the Workshop board showing that only the cards assigned to the viewer are shown."
+  },
   "board.filterChip.yours": {
     "text": "Yours",
     "description": "Chip above the Workshop board (All items) showing that only the person's own work as the Homeroom bot tab reads it: everything they filed, built, claimed, voted on, wrote in or chose Notify me on. It is dismissable."

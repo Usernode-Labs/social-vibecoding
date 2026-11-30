@@ -86,8 +86,8 @@ test('the sidebar reads Home, AI, Messages, Communities, you; the phone\'s bar p
   assert.match(STORE, /communities: state\.conversations\.filter\(\(item\) => item\.kind === 'channel' && item\.unreadCount > 0\)\.length\s*\+ state\.discussions\.filter\(\(item\) => item\.section !== 'more' && \(item\.unreadCount \|\| 0\) > 0\)\.length,/);
 });
 
-test('a project page is its places, Hub, Needs you, Workshop and #general, the Workshop being its list (#852, #4417; 30 Nov 2026)', () => {
-  const { canonicalTab, pageParent, pageTitle } = loadTsx('frontend/src/features/dev-board/workshop/workshop.tsx');
+test('a project page is its places, Hub, Needs you, Workshop and #general, with All items the Workshop\'s page (#852, #4417)', () => {
+  const { pageParent, pageTitle } = loadTsx('frontend/src/features/dev-board/workshop/workshop.tsx');
   const places = loadTsx('frontend/src/features/dev-board/workshop/places.ts');
   const { placeRows } = loadTsx('frontend/src/features/dev-board/workshop/project-places.tsx');
   // A project with no topics: the three pages, then its Discussion, #general
@@ -98,23 +98,20 @@ test('a project page is its places, Hub, Needs you, Workshop and #general, the W
   assert.equal(places.litPlace('posts'), 'discussion', 'its first address lights it');
   assert.equal(places.placeName('discussion'), 'Discussion');
   assert.deepEqual(rows.topics, []);
-  assert.equal(places.litPlace('all'), 'workshop', 'All items\' old key lights the Workshop');
-  assert.equal(canonicalTab('all'), 'workshop', 'and is the Workshop: the Workshop draws what All items drew');
-  assert.equal(pageParent('workshop'), 'status', 'the Workshop is a place, up to the Hub');
-  assert.equal(pageParent('bot'), 'workshop', 'the bot\'s slots are a page under it');
+  assert.equal(places.litPlace('all'), 'workshop', 'the Workshop stays lit over All items');
+  assert.equal(pageParent('all'), 'workshop', 'All items goes back to the Workshop');
   // #4417: a channel's page is called by its handle: #general (was
   // Discussion), and a topic's channel by its own. A page's title is what
   // the English catalog holds for it.
   assert.deepEqual(['needs', 'workshop', 'all', 'discussion', 'c:onboarding', 'status'].map(pageTitle),
-    ['Needs you', 'Workshop', 'Workshop', 'Discussion', '#onboarding', 'Hub']);
-  assert.equal(JSON.parse(read('frontend/locales/en/project.json'))['page.title.allItems'], undefined, 'no page is called All items');
+    ['Needs you', 'Workshop', 'All items', 'Discussion', '#onboarding', 'Hub']);
   assert.equal(message('project:page.title.hub'), 'Hub');
-  // The place bar on every page; the Workshop's pinned head leads with its
-  // view switch, with no way back and no name of its own (30 Nov 2026).
+  // The place bar on every page; All items adds its way back under it, the
+  // first thing in its pinned head's one row (#4486), with no eyebrow, and
+  // back is the Workshop place.
   assert.ok(!/pageBar/.test(LANDER), 'no back bar of its own');
   assert.equal(message('project:page.backToWorkshop'), 'Workshop');
-  assert.match(LANDER, /<div className="dev-ws-allbar" data-ws-allbar="">\s*\{\/\* 28 Nov 2026: the two ways to read the Workshop\./);
-  assert.doesNotMatch(LANDER, /<PageBack\b/, 'no way back on the Workshop\'s head');
+  assert.match(LANDER, /<div className="dev-ws-allbar" data-ws-allbar="">\s*<PageBack\s+label=\{t\('project:page\.backToWorkshop'\)\}\s+title=\{pageTitle\(tab\)\}\s+onBack=\{\(\) => openTab\(pageParent\(tab\)\)\}\s+eyebrow=\{false\}/);
   assert.match(LANDER, /\{band\}\s*\{tray\}/);
   // The hub's order, as agreed (the hub as the project's summary; 15 Oct
   // 2026): the hero (what it is, who is around, what you can do), the first
@@ -147,7 +144,7 @@ test('a project page is its places, Hub, Needs you, Workshop and #general, the W
   assert.match(read(HUB), /const claims = Math\.max\(0, Number\(unclaimed\) \|\| 0\);/, 'the requests are the view model\'s unclaimed count, not queue rows');
   // Each row is a door to its place.
   assert.match(hub, /onNeeds=\{\(\) => openTab\('needs'\)\}\s+onWork=\{\(\) => openTab\('workshop'\)\}\s+onDiscussion=\{\(\) => openTab\('discussion'\)\}/);
-  assert.match(hub, /<RecentlyLive slug=\{slug\} rows=\{v\.recentLive\} onAll=\{\(\) => \{ openCard\('done'\); openTab\('workshop'\); \}\} own=\{ownLive\} ident=\{recentIdent\} month=\{community\?\.activity\?\.shipped_month\} \/>/, 'All in Workshop is the Workshop place, its Done open, and so is "N more live this month"');
+  assert.match(hub, /<RecentlyLive slug=\{slug\} rows=\{v\.recentLive\} onAll=\{\(\) => openTab\('workshop'\)\} own=\{ownLive\} ident=\{recentIdent\} month=\{community\?\.activity\?\.shipped_month\} \/>/, 'All in Workshop is the Workshop place, and so is "N more live this month"');
   const { ForYouCard } = loadTsx(HUB);
   const quiet = renderToHtml(createElement(ForYouCard, {
     slug: 'garden', queue: [], mine: null, alone: true,
@@ -166,14 +163,13 @@ test('a project page is its places, Hub, Needs you, Workshop and #general, the W
   assert.match(LANDER, /\{isChannelPlace\(tab\) && tab !== 'discussion' \? \(\s*<ProjectDiscussion\s+slug=\{slug\}/);
   // The Workshop tab is the front page (./front-page.tsx;
   // tests/workshop-front-page.test.js). The brand look's tab (Overview, Your
-  // work, What happened) went with that look, 26 Nov 2026, and the front
-  // page with the Workshop becoming its list, 30 Nov 2026.
-  assert.match(LANDER, /\{tab === 'workshop' && !privateUp \? \(\n\s*<>[\s\S]{0,2400}?<section className="dev-ws-pane" data-ws-pane="">/);
-  assert.ok(!/WorkshopFront|<WeekPage|<EarlierWeeks|data-ws-dashboard|data-ws-happened|<ThisWeek|<WeekRow/.test(LANDER), 'no front page and no second Workshop tab');
-  assert.ok(!fs.existsSync(path.join(ROOT, 'frontend/src/features/dev-board/workshop/front-page.tsx')), 'the front page is gone');
-  assert.ok(!fs.existsSync(path.join(ROOT, 'frontend/src/features/dev-board/workshop/week-pages.tsx')), 'and its week pages');
-  // The approval rule is on the hub's line and the rules, not on the lander.
+  // work, What happened) went with that look, 26 Nov 2026.
+  assert.match(LANDER, /\{tab === 'workshop' && !weekUp && !frontPage \? \(\n\s*<WorkshopFront\n/);
+  assert.ok(!/data-ws-dashboard|data-ws-happened|<ThisWeek|<WeekRow/.test(LANDER), 'no second Workshop tab');
+  // The approval rule is the front page's line (front-page.tsx), and only there.
   assert.equal(LANDER.split('<ApprovalLine').length - 1, 0, 'not on the lander');
+  const all = LANDER.slice(LANDER.indexOf("{tab === 'all' ? ("));
+  assert.ok(!all.slice(0, all.indexOf('data-ws-pane=""')).includes('<ApprovalLine'), 'and All items does not lead with it');
   // `?ws=discussion` is a deep link like the others, and so is `?ws=plan`,
   // the plan for the people who joined (#4074), a page under the Hub that is
   // visited and never reopened on.
@@ -184,9 +180,8 @@ test('a project page is its places, Hub, Needs you, Workshop and #general, the W
   assert.match(av, /_isWorkshopPlace\(key\) \{\n\s*return AppView\.WORKSHOP_TABS\.indexOf\(key\) !== -1\n\s*\|\| \(typeof key === 'string' && AppView\.WORKSHOP_CHANNEL_RE\.test\(key\)\);/);
   // 26 Nov 2026: the plan is not reopened on; the Discussion (`posts`) is a
   // place of its own, so it is, and it lights its own row.
-  assert.match(av, /const next = AppView\._isWorkshopPlace\(key\) && key !== 'plan' \? AppView\._canonicalPlace\(key\) : 'status';/);
-  assert.match(av, /if \(AppView\._isWorkshopPlace\(stored\) && stored !== 'plan'\) return AppView\._canonicalPlace\(stored\);/);
-  assert.match(av, /_canonicalPlace\(key\) \{\n\s*return key === 'all' \? 'workshop' : key;\n\s*\},/, 'All items\' old key, remembered or linked, is the Workshop');
+  assert.match(av, /const next = AppView\._isWorkshopPlace\(key\) && key !== 'plan' \? key : 'status';/);
+  assert.match(av, /if \(AppView\._isWorkshopPlace\(stored\) && stored !== 'plan'\) return stored;/);
   const { litPlace } = loadTsx('frontend/src/features/dev-board/workshop/places.ts');
   assert.equal(litPlace('posts'), 'discussion', 'the Discussion\'s first address lights its row');
   assert.equal(litPlace('plan'), 'status', 'Hub stays lit over the plan');

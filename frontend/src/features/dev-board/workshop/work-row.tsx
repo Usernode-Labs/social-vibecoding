@@ -1,10 +1,10 @@
 /**
  * The Workshop's row (#4457, #4486): one item, in one hairline-divided list.
  *
- * ONE ROW, ITS SURFACES. The board's columns and its By category lanes
- * draw this row (#4486); a week's page on the Workshop tab did, and What
- * happened its own one-line row, until the Workshop became its list
- * (30 Nov 2026). (5 Nov 2026: the Workshop's Your work and
+ * ONE ROW, THREE SURFACES. A week's page on the Workshop tab, All items'
+ * board columns and its By category lanes all draw this row now (#4486),
+ * and the Workshop tab's What happened its own one-line row
+ * (./week-pages.tsx HappenedRow). (5 Nov 2026: the Workshop's Your work and
  * New for you, which drew its `line` shape and its `ActRow` sibling, went:
  * your work is the Homeroom bot tab's, and New for you is What happened's.)
  * The board and By
@@ -69,10 +69,13 @@ import type { DevCardModel, ListRow, RowBrief, RowTag, StatusPillState } from '.
 export type CardRow = Extract<ListRow, { t: 'card' }>;
 
 /**
- * Which surface draws the row. `list`: a page of rows (a week's page drew
- * it), with the tile, the tags line and the vote on a line of its own under it.
- * `board`: the board's columns and By category's lanes, with no tile and
- * the card's bar across the row.
+ * Which surface draws the row. `list`: the Workshop tab's week pages, with
+ * the tile, the tags line and the vote on a line of its own under it.
+ * `board`: All items' columns and By category's lanes, with no tile and the
+ * card's bar across the row. `line`: the Workshop tab's Your work (#4716),
+ * in This week's one-line row (./week-pages.tsx HappenedRow): the small
+ * glyph, the title on one line and, at its end, the status pill and Vote;
+ * under it a second line with the words and the tags.
  */
 export type RowVariant = 'list' | 'board';
 

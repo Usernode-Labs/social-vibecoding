@@ -140,15 +140,14 @@ const DEV_BODY_KANBAN_INITIAL = { __html: skeletonKanbanHtml() };
 const DEV_BODY_PLACE_INITIAL = { __html: '<div id="dev-workshop"></div>' };
 
 /**
- * Whether the page opens on a place that draws its own loading shape. (The
- * Workshop's front page did, 24 Nov 2026; the Workshop is its list since
- * 30 Nov 2026, which waits for the board under the card list, as All items
- * did.)
+ * Whether the page opens on a place that draws its own loading shape. 24 Nov
+ * 2026: the Workshop tab too, whose front page draws its own parts while the
+ * board is read (workshop/front-page.tsx).
  */
 function opensOnOwnShape(): boolean {
   try {
     const tab = (window as any).AppView?._workshopTab?.();
-    return tab === 'status' || isChannelPlace(tab);
+    return tab === 'workshop' || tab === 'status' || isChannelPlace(tab);
   } catch {
     return false;
   }

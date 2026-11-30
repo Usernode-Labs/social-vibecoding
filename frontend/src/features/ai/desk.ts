@@ -40,9 +40,9 @@ export interface DeskSummary {
   /**
    * 24 Nov 2026: your three most pressing threads here, what each is in a
    * glyph and whether it asks for you: what owes you first, then what is
-   * being worked on. The Workshop's front page drew one small card per
-   * thread peeking out of its Your work door, an icon and nothing else
-   * (retired 30 Nov 2026, when the Workshop became its list).
+   * being worked on. The Workshop's Your work door draws one small card per
+   * thread peeking out of it (../dev-board/workshop/front-page.tsx), an
+   * icon and nothing else.
    */
   top?: DeskGlyph[];
   /**

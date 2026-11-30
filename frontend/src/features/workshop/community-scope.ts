@@ -585,11 +585,10 @@ export function goToCommunity(slug: string | null): void {
 }
 
 /**
- * Go somewhere from the Workshop list's switcher (30 Nov 2026,
+ * Go somewhere from the All items list's switcher (30 Nov 2026,
  * ../dev-board/workshop/workshop.tsx `data-ws-list-switch`): a community
- * opens on its own Workshop, where the List view is the viewer's own
- * setting (../dev-board/list/prefs.ts) and so carries over, and Yours is
- * that project's own, as the board's other filters are;
+ * opens on its own All items, where the List view and Only your work are
+ * the viewer's own settings (../dev-board/list/prefs.ts) and so carry over;
  * none, the switcher's All projects, is the Homeroom bot tab with every
  * project's work, which is the same list across them all.
  */
@@ -604,9 +603,9 @@ export function goToCommunityList(slug: string | null): void {
   const view = (window as any).AppView;
   // Already on its list: there is nowhere to go.
   const onList = app?.currentApp === slug
-    && !!document.querySelector('#app-view:not(.hidden) #dev-workshop > .dev-ws[data-ws-tab="workshop"]');
+    && !!document.querySelector('#app-view:not(.hidden) #dev-workshop > .dev-ws[data-ws-tab="all"]');
   if (onList) return;
-  try { view?._landOnTab?.(slug, 'workshop'); } catch { /* the page opens where it opens */ }
+  try { view?._landOnTab?.(slug, 'all'); } catch { /* the page opens where it opens */ }
   void app?.navigateToApp?.(slug, 'dev');
 }
 

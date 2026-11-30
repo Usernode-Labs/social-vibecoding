@@ -468,8 +468,7 @@ test('an old ?group=category beside the retired ?view=kanban still lands on the 
     matchMedia: () => ({ matches: false }),
   });
   assert.equal(AppView._getWorkshopGroup(), 'stage');
-  // The Workshop, which All items was a page of; the address asks for the board (list/prefs.ts viewAsked).
-  assert.equal(AppView._workshopTab(), 'workshop');
+  assert.equal(AppView._workshopTab(), 'all');
 });
 
 test('?view=workshop wins over a stored kanban preference', () => {
@@ -520,7 +519,7 @@ test('choosing a tab retires the ?view=kanban override so the click sticks', () 
     },
   });
   assert.equal(AppView._getViewMode(), 'workshop', 'the stored value migrates too');
-  assert.equal(AppView._workshopTab(), 'workshop');
+  assert.equal(AppView._workshopTab(), 'all');
   AppView._setWorkshopTab('needs');
   assert.equal(AppView._workshopTab(), 'needs',
     'the explicit choice wins over the URL');
@@ -721,11 +720,8 @@ test('All items is one column until the four fit whole, by its pane, and a switc
   const filterChips = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'src', 'features', 'dev-board', 'kanban-filters.tsx'), 'utf8');
   assert.match(filterChips, /const chipsFade = useRailFade\(chipsRef\)\.style;/);
   assert.match(filterChips, /<span id="dev-filter-chips" ref=\{chipsRef\} className="contents" style=\{chipsFade\}>/);
-  // The Filters button in words, with Yours, the one quick toggle left, in
-  // words beside it; the head has no way back of its own to put away on a
-  // phone any more: the Workshop is a place (30 Nov 2026).
-  assert.doesNotMatch(css, /\.dev-ws-allbar \[data-ws-page-back\]/);
+  // One way back on a phone, and one Filters button in words.
+  assert.match(css, /@media \(max-width: 767\.98px\) \{\n  #dev-workshop \.dev-ws\[data-ws-tab="all"\] \.dev-ws-allbar \[data-ws-page-back\] \{ display: none; \}\n\}/);
   const filters = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'src', 'features', 'dev-board', 'kanban-filters.tsx'), 'utf8');
-  assert.match(filters, /const fits = measuredFits;/);
-  assert.match(css, /\.dev-ws-allbar :is\(#dev-kanban-filters-btn, \[data-quick-filter="yours"\]\) \.sr-only\.dev-chip-word \{/);
+  assert.match(filters, /const fits = measuredFits && !phone;/);
 });

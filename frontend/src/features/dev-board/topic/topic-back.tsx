@@ -66,6 +66,7 @@ import { useMessages } from '../../../lib/i18n/react';
 import { useStoreState } from '../../../lib/use-store-state';
 import { backsToBot, improveStore, topicBackHref, topicWorkshopHref } from '../../improve/improve-store.js';
 import { placeHandle } from '../workshop/places';
+import { newWorkshopOn } from '../../../lib/new-workshop';
 
 function onBackClick(event: MouseEvent<HTMLAnchorElement>): void {
   const nav = (window as unknown as {
@@ -84,7 +85,7 @@ function onBackClick(event: MouseEvent<HTMLAnchorElement>): void {
 }
 
 /** Where a chip goes: the screen it names. */
-type ChipKey = 'messages' | 'bot' | 'workshop' | 'hub' | 'needs' | 'discussion' | 'channel';
+type ChipKey = 'messages' | 'bot' | 'workshop' | 'allItems' | 'hub' | 'needs' | 'discussion' | 'channel';
 
 /**
  * The chip's words by destination, as message ids. The key names the
@@ -94,6 +95,7 @@ const CHIP_TEXT: Record<ChipKey, { label: string; name: string }> = {
   messages: { label: 'project:topic.back.messages', name: 'project:topic.back.toMessages' },
   bot: { label: 'project:topic.back.bot', name: 'project:topic.back.toBot' },
   workshop: { label: 'project:topic.back.workshop', name: 'project:topic.back.toWorkshop' },
+  allItems: { label: 'project:topic.back.allItems', name: 'project:topic.back.toAllItems' },
   hub: { label: 'project:topic.back.hub', name: 'project:topic.back.toHub' },
   needs: { label: 'project:topic.back.needs', name: 'project:topic.back.toNeeds' },
   discussion: { label: 'project:topic.back.discussion', name: 'project:topic.back.toDiscussion' },
@@ -105,14 +107,16 @@ const CHIP_TEXT: Record<ChipKey, { label: string; name: string }> = {
  * 2 Nov). Its href is the project's /workshop address, and a press does one
  * of two things (onBackClick): when the entry below is that page, it steps
  * Back to it, which shows the place that entry was left on, the one the page
- * remembers (AppView._workshopTab: the Hub, Needs you, the Workshop or a
- * channel; All items' old key is the Workshop, 30 Nov 2026); otherwise it follows the link, and a link to
+ * remembers (AppView._workshopTab: the Hub, Needs you, the Workshop, All
+ * items or a channel); otherwise it follows the link, and a link to
  * /workshop opens the Workshop (App._linkOpensWorkshop). So the chip names
  * the place for a step Back and "Workshop" for a link, and the phone
  * header's line and the sidebar's lit row read the same answer
  * (../workshop/place-store.ts itemReturnPlace).
  */
 export function placeChip(workshopTab: string | null): { to: ChipKey; handle?: string } {
+  // With the new Workshop on (../../../lib/new-workshop.ts), All items is the Workshop itself.
+  if (workshopTab === 'all') return newWorkshopOn() ? { to: 'workshop' } : { to: 'allItems' };
   if (workshopTab === 'status' || workshopTab === 'plan') return { to: 'hub' };
   if (workshopTab === 'needs') return { to: 'needs' };
   // #general is the Discussion, named in words (26 Nov 2026).

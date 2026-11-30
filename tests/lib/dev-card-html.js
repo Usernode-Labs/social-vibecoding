@@ -73,13 +73,8 @@ const mergedRowHtml = (AppView, row) => {
 function workshopHtml(AppView, tab, m = mod()) {
   if (tab) {
     const prev = AppView._workshopTabParam;
-    // `all` is All items' old key: it lands on the Workshop (AppView.
-    // _canonicalPlace), and its address asks for the board (list/prefs.ts
-    // viewAsked), as the product does with `?ws=all` (30 Nov 2026). Any
-    // other tab is drawn as the page opens, the Workshop as its list.
-    AppView._workshopTabParam = () => (tab === 'all' ? 'workshop' : tab);
-    m.setPrefsForTest({ view: tab === 'all' ? 'board' : 'list' });
-    try { return workshopHtml(AppView, null, m); } finally { AppView._workshopTabParam = prev; m.resetPrefsForTest(); }
+    AppView._workshopTabParam = () => tab;
+    try { return workshopHtml(AppView, null, m); } finally { AppView._workshopTabParam = prev; }
   }
   // Mirrors `AppView._rerenderWorkshop()`, including its ORDER: the grouping
   // is seeded from the stored preference, and the board's view model is

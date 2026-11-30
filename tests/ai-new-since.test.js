@@ -129,7 +129,8 @@ test('the line goes between the new rows and the seen ones only; the count count
   assert.equal(message('messages:ai.band.newCount', { count: 2 }), '2 new');
   assert.equal(message('messages:ai.band.newCount', { count: 1 }), '1 new');
   assert.equal(message('messages:ai.band.withNew', { heading: 'Needs you, 3 items', count: 2 }), 'Needs you, 3 items, 2 new');
-  // (It was kept in step with the Workshop's week page, gone with the Workshop's front page, 30 Nov 2026.)
+  // Kept in step with the Workshop's week page.
+  assert.equal(message('project:weekPage.group.new'), 'New since your last visit');
   assert.equal(message('messages:ai.row.newSpoken'), 'New since your last visit');
 });
 

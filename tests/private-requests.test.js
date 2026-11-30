@@ -324,11 +324,7 @@ test('the Workshop section reads admin status in an effect and renders nothing f
   assert.match(src, /useEffect\(\(\) => \{ setAdmin\(viewerIsAdmin\(\)\); \}, \[\]\);/);
   assert.match(src, /const \[admin, setAdmin\] = useState\(false\);/);
   assert.match(src, /if \(!admin \|\| !requests\.length\) return null;/);
-  // The row under the Workshop's list opens them as a page of their own (30 Nov 2026).
+  // The Workshop's front page opens them as a page of their own.
   assert.match(src, /<PrivateRequests slug=\{slug\} page \/>/);
-  const workshop = read('frontend/src/features/dev-board/workshop/workshop.tsx');
-  assert.match(workshop, /\{tab === 'workshop' && privateUp && slug \? <PrivateRequestsPage slug=\{slug\} onBack=\{\(\) => \{ setPrivateUp\(false\); scrollToHead\(hostRef\.current\); \}\} \/> : null\}/);
-  assert.match(workshop, /\{slug \? <PrivateRequestsDoor slug=\{slug\} onOpen=\{\(\) => \{ setPrivateUp\(true\); scrollToHead\(hostRef\.current\); \}\} \/> : null\}/);
-  // While it is up it owns the next Back, which closes it (#7045).
-  assert.match(workshop, /if \(!privateUp\) return undefined;\s*let backed = false;\s*const release = pushDismissible\(\(\) => \{\s*backed = true;\s*setPrivateUp\(false\);/);
+  assert.match(read('frontend/src/features/dev-board/workshop/workshop.tsx'), /<PrivateRequestsPage slug=\{slug\} onBack=\{closeFrontPage\} \/>/);
 });

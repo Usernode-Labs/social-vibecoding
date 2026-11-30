@@ -40,7 +40,7 @@
 import { useLayoutEffect, useRef, useState, type ComponentType } from 'react';
 
 import { useRailFade } from '@/components/ui/chip';
-import { AdjustmentsIcon, UserIcon, type IconProps } from '@/components/ui/icons';
+import { AdjustmentsIcon, UserCheckIcon, UserIcon, type IconProps } from '@/components/ui/icons';
 
 import {
   kanbanFiltersStore,
@@ -48,6 +48,8 @@ import {
 } from './kanban-filters-store';
 import { useMessages } from '../../lib/i18n/react';
 import { useStoreState } from '../../lib/use-store-state';
+import { useNewWorkshop } from '../../lib/new-workshop';
+import { useMediaMatch } from '../../lib/use-narrow';
 
 function controller(): any {
   return (typeof window !== 'undefined' ? (window as any).AppView : null) || null;
@@ -93,23 +95,18 @@ const SEARCH_CLS = 'h-8 rounded-full border border-zinc-300 dark:border-zinc-700
   + 'flex-1 min-w-[10rem]';
 
 /**
- * #1935: the one-tap filter for the viewer's own work. It is the same chip
- * as everything else in the strip, as a TOGGLE — selected while on, with
- * aria-pressed saying so — rather than an option buried in the dialog,
+ * #1935: the two one-tap filters for the viewer's own board. They are the
+ * same chip as everything else in the strip, as TOGGLES — selected while on,
+ * with aria-pressed saying so — rather than options buried in the dialog,
  * because "what is mine" is the filter people reach for most.
- *
- * 30 Nov 2026: Yours is the page's one such toggle, on the Board and on the
- * List. On the List it draws the Homeroom bot tab's own bands for this
- * project (./list/board-list.tsx), which the List's "Only your work" box
- * did; on the Board it narrows the columns to the same threads. "Assigned
- * to you" is gone.
  */
 // `label` is a message id (frontend/locales/en/project.json), read when the strip renders.
 const QUICK_FILTERS: Array<{
-  key: 'yours';
+  key: 'assignedToMe' | 'yours';
   label: string;
   Icon: ComponentType<IconProps>;
 }> = [
+  { key: 'assignedToMe', label: 'project:filters.quick.assignedToYou', Icon: UserCheckIcon },
   { key: 'yours', label: 'project:filters.quick.yours', Icon: UserIcon },
 ];
 
@@ -126,6 +123,7 @@ const QUICK_FILTERS: Array<{
  */
 const ROW_GAP_PX = 8;
 /** Where the strip's chips are glyphs alone (app.css: their words show from 700px). */
+const PHONE_FILTERS_QUERY = '(max-width: 699.98px)';
 const SEARCH_MIN_PX = 160;
 
 /**
@@ -244,13 +242,18 @@ export function KanbanFiltersView({
   const chipsRef = useRef<HTMLSpanElement | null>(null);
   const chipsFade = useRailFade(chipsRef).style;
   const measuredFits = useQuickFiltersFit(rowRef, !!quick);
-  // S12 (phone review, 23 Nov 2026): on a phone All items' head had one
-  // Filters button, in words, and the two quick toggles in its sheet: three
-  // bare glyphs said nothing of what the two people did or which was on.
-  // 30 Nov 2026: Yours is the one quick toggle left, and the page's way to
-  // your own work on either view, so on a phone it stays on the strip with
-  // its word beside Filters (app.css S12) rather than inside the sheet.
-  const fits = measuredFits;
+  // S12 (phone review, 23 Nov 2026): on a phone All items' head has one
+  // Filters button, in words, and the two quick toggles are in its sheet,
+  // with their names beside their switches. Three bare glyphs said nothing of
+  // what the two people did or which was on.
+  // Below 700px, where the chips' words are hidden (app.css #5820); from
+  // there up each says its own.
+  const phone = useMediaMatch(PHONE_FILTERS_QUERY);
+  // 30 Nov 2026: with the new Workshop on (../../lib/new-workshop.ts), Yours
+  // is the one quick toggle and the page's way to your own work on either
+  // view, so on a phone it stays on the strip, its word beside Filters.
+  const oneYours = useNewWorkshop();
+  const fits = measuredFits && (oneYours || !phone);
   // The decision is the board's, not this component's: the dialog's payload,
   // the `Filters (n)` count and the chip row all turn on it, and all three are
   // built in app-view.js. Reported from a layout effect so the publish it
@@ -290,14 +293,15 @@ export function KanbanFiltersView({
           {count > 0 ? <span className="dev-chip-count" aria-hidden="true">{count}</span> : null}
           <span className="sr-only dev-chip-word">{filtersLabel}</span>
         </button>
-        {quick ? QUICK_FILTERS.map(({ key, label, Icon }) => (
+        {/* The toggles the board publishes: Yours alone with the new Workshop on. */}
+        {quick ? QUICK_FILTERS.filter(({ key }) => key in quick).map(({ key, label, Icon }) => (
           <button
             key={key}
             type="button"
             data-quick-filter={key}
             aria-pressed={quick[key] ? 'true' : 'false'}
             aria-label={t(label)}
-            className={iconChipCls(quick[key])}
+            className={iconChipCls(!!quick[key])}
             title={t(label)}
             onClick={() => controller()?._toggleKanbanQuickFilter?.(key)}
           >

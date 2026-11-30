@@ -1163,7 +1163,7 @@ test('_kanbanMatchFilters asks the server once per query and folds the answer in
 });
 
 
-// ─── #1935: the "Yours" quick toggle (30 Nov 2026: the only one) ──────────
+// ─── #1935: "Assigned to you" / "Yours" quick toggles ──────────────────────
 
 test('Yours keeps what the viewer authored, on every kind, at once (#1935)', () => {
   const AppView = makeAppView();
@@ -1207,39 +1207,31 @@ test('5 Nov 2026: Yours is the Homeroom bot tab\'s reading of your work: every t
   assert.match(src, /AppView\._kanbanYoursUrlSeed = \/\[\?&\]yours=1\(&\|\$\)\/\.test\(String\(window\.location\.search \|\| ''\)\);/);
 });
 
-test('30 Nov 2026: Assigned to you is gone: nothing offers it, a stored one is dropped, and it narrows nothing', () => {
-  const store = makeMemoryStore();
-  store.setItem('devKanbanFilters:my-app', JSON.stringify({ assignedToMe: true, priority: 'high' }));
-  const sandbox = makeCtx({ localStorage: store });
-  const AppView = sandbox.__AppView;
-  sandbox.App.user = { id: 1, username: 'evan' };
-  sandbox.App.currentApp = 'my-app';
-  const loaded = AppView._loadKanbanFilters('my-app');
-  assert.equal(loaded.assignedToMe, false, 'a stored one no longer narrows the board unseen');
-  assert.equal(loaded.priority, 'high', 'the rest of what was stored is kept');
-  // Nothing reads it any more.
+test('Assigned to you reads the voted assignee on issues, authorship where nothing is assignable (#1935)', () => {
+  const AppView = makeAppView();
+  AppView.__sandbox.App.user = { id: 1, username: 'evan' };
   const f = { ...none, assignedToMe: true };
-  assert.equal(AppView._devCardMatches('issue', issue({ created_by_username: 'sam', assignee: { top: 'kim' } }), f), true);
-  AppView._kanbanFilters = { ...AppView._defaultKanbanFilters(), assignedToMe: true };
-  assert.equal(AppView._kanbanFiltersActive(), false);
-  // And nothing offers it: no chip, no switch, no words.
-  assert.doesNotMatch(read('frontend/src/features/dev-board/kanban-filters.tsx'), /assignedToMe|UserCheckIcon/);
-  assert.doesNotMatch(read('frontend/src/features/dialogs/board-filters.tsx'), /assignedToMe|board-filters-assignedtome/);
-  for (const [ns, id] of [['project', 'filters.quick.assignedToYou'], ['dialogs', 'boardFilters.assigned.title'], ['changes', 'board.filterChip.assignedToYou']]) {
-    assert.equal(JSON.parse(read(`frontend/locales/en/${ns}.json`))[id], undefined, `${ns}:${id}`);
-  }
+  // Issues: the community-voted assignee, not who filed it.
+  assert.equal(AppView._devCardMatches('issue', issue({ created_by_username: 'sam', assignee: { top: 'evan' } }), f), true);
+  assert.equal(AppView._devCardMatches('issue', issue({ created_by_username: 'evan', assignee: { top: 'sam' } }), f), false);
+  assert.equal(AppView._devCardMatches('issue', issue({ created_by_username: 'evan' }), f), false,
+    'filing an issue does not assign it to you');
+  // A proposal or session has no assignee: whoever opened it is doing it.
+  assert.equal(AppView._devCardMatches('proposal', prop({ username: 'evan' }), f), true);
+  assert.equal(AppView._devCardMatches('proposal', prop({ username: 'sam' }), f), false);
+  assert.equal(AppView._devCardMatches('session', { username: 'evan' }, f), true);
+  // Governance rows are never assigned.
+  assert.equal(AppView._devCardMatches('gov', gov({ created_by_username: 'evan' }), f), false);
 });
 
 test('signed out, a persisted quick toggle matches nothing and the strip hides both (#1935)', () => {
   const AppView = makeAppView();
   AppView.__sandbox.App.user = null;
+  assert.equal(AppView._devCardMatches('issue', issue({ assignee: { top: 'evan' } }), { ...none, assignedToMe: true }), false);
   assert.equal(AppView._devCardMatches('issue', issue({}), { ...none, yours: true }), false);
   assert.equal(AppView._kanbanFilterView().quick, null);
-  AppView._kanbanFilters = { ...AppView._defaultKanbanFilters(), yours: true };
-  assert.equal(AppView._kanbanFilterView().yours, false, 'the List reads it as off for nobody');
   AppView.__sandbox.App.user = { id: 1, username: 'evan' };
-  assert.deepEqual(plain(AppView._kanbanFilterView().quick), { yours: true });
-  assert.equal(AppView._kanbanFilterView().yours, true, 'wherever its toggle is drawn, the List can read it');
+  assert.deepEqual(plain(AppView._kanbanFilterView().quick), { assignedToMe: false, yours: false });
 });
 
 test('a quick toggle flips, counts as an active filter, and persists like the rest (#1935)', () => {
@@ -1259,24 +1251,20 @@ test('a quick toggle flips, counts as an active filter, and persists like the re
   AppView._toggleKanbanQuickFilter('yours');
   assert.equal(AppView._kanbanFiltersActive(), false);
   AppView._toggleKanbanQuickFilter('priority');
-  assert.equal(AppView._kanbanFilters.priority, null, 'only the quick key toggles');
-  AppView._toggleKanbanQuickFilter('assignedToMe');
-  assert.equal(AppView._kanbanFilters.assignedToMe, false, 'and Assigned to you is no longer one');
+  assert.equal(AppView._kanbanFilters.priority, null, 'only the two quick keys toggle');
 });
 
-test('the strip draws the Yours toggle as a pressed chip, only with a viewer (#1935)', () => {
+test('the strip draws the two quick toggles as pressed chips, only with a viewer (#1935)', () => {
   const base = { mounted: true, q: '', seq: 0, count: 0, chips: [] };
   const on = renderComponent('frontend/src/features/dev-board/kanban-filters.tsx', 'KanbanFiltersView',
-    { ...base, quick: { yours: true } });
-  assert.match(on, /data-quick-filter="yours"[^>]*aria-pressed="true"[^>]*bg-zinc-900 text-white/);
+    { ...base, quick: { assignedToMe: true, yours: false } });
+  assert.match(on, /data-quick-filter="assignedToMe"[^>]*aria-pressed="true"[^>]*bg-zinc-900 text-white/);
   // #5820: the word shows beside the glyph from 700px up, so it is a
   // `dev-chip-word` copy; `title` and `aria-label` still carry it on a phone.
-  assert.match(on, /data-quick-filter="yours"[^>]*aria-label="Yours"[^>]*title="Yours"/);
+  assert.match(on, /data-quick-filter="assignedToMe"[^>]*aria-label="Assigned to you"[^>]*title="Assigned to you"/);
+  assert.match(on, /<span class="sr-only dev-chip-word">Assigned to you<\/span>/);
+  assert.match(on, /data-quick-filter="yours"[^>]*aria-pressed="false"/);
   assert.match(on, /<span class="sr-only dev-chip-word">Yours<\/span>/);
-  assert.equal((on.match(/data-quick-filter=/g) || []).length, 1, 'the one quick toggle');
-  const off = renderComponent('frontend/src/features/dev-board/kanban-filters.tsx', 'KanbanFiltersView',
-    { ...base, quick: { yours: false } });
-  assert.match(off, /data-quick-filter="yours"[^>]*aria-pressed="false"/);
   const anon = renderComponent('frontend/src/features/dev-board/kanban-filters.tsx', 'KanbanFiltersView',
     { ...base, quick: null });
   assert.doesNotMatch(anon, /data-quick-filter/);
@@ -1296,11 +1284,12 @@ test('the strip draws the Yours toggle as a pressed chip, only with a viewer (#1
 test('the dialog owns the two quick filters only when the strip hands them over', () => {
   const AppView = makeAppView();
   AppView.__sandbox.App.user = { id: 1, username: 'evan' };
-  AppView._kanbanFilters = { ...AppView._defaultKanbanFilters(), yours: true };
+  AppView._kanbanFilters = { ...AppView._defaultKanbanFilters(), assignedToMe: true, yours: true };
 
-  // Strip's, by default: the bar draws the toggle and the dialog offers none.
+  // Strip's, by default: the bar draws the toggles and the dialog offers none.
   assert.equal(AppView._quickFiltersInDialog, false);
-  assert.deepEqual(plain(AppView._kanbanFilterView().quick), { yours: true });
+  assert.deepEqual(plain(AppView._kanbanFilterView().quick),
+    { assignedToMe: true, yours: true });
   assert.equal(AppView._kanbanFilterCount(), 0,
     'the count does not report a filter whose own toggle is on screen');
   assert.equal(AppView._kanbanActiveChips().map((c) => c.key).join(','), '',
@@ -1313,9 +1302,9 @@ test('the dialog owns the two quick filters only when the strip hands them over'
   AppView._setQuickFiltersInDialog(true);
   assert.equal(published, 1, 'reporting republishes the bar');
   assert.equal(AppView._kanbanFilterView().quick, null);
-  assert.equal(AppView._kanbanFilterCount(), 1);
-  assert.equal(AppView._kanbanActiveChips().map((c) => c.key).join(','), 'yours');
-  assert.equal(AppView._kanbanFilterView().yours, true, 'and the List still reads it');
+  assert.equal(AppView._kanbanFilterCount(), 2);
+  assert.equal(AppView._kanbanActiveChips().map((c) => c.key).join(','),
+    'assignedToMe,yours');
   // Idempotent: a re-measure that reaches the same answer publishes nothing,
   // which is what keeps the report out of a loop with the render that made it.
   AppView._setQuickFiltersInDialog(true);
@@ -1325,20 +1314,20 @@ test('the dialog owns the two quick filters only when the strip hands them over'
 test('a dismissable chip for a quick filter clears it, rather than nulling it', () => {
   const AppView = makeAppView();
   AppView.__sandbox.App.user = { id: 1, username: 'evan' };
-  AppView._kanbanFilters = { ...AppView._defaultKanbanFilters(), yours: true };
+  AppView._kanbanFilters = { ...AppView._defaultKanbanFilters(), assignedToMe: true };
   AppView._quickFiltersInDialog = true;
   let repaints = 0;
   AppView._repaintBoardSurface = () => { repaints += 1; };
-  AppView._dismissKanbanFilter('yours');
-  assert.equal(AppView._kanbanFilters.yours, false,
-    'false, not null — every reader of it treats it as a boolean');
+  AppView._dismissKanbanFilter('assignedToMe');
+  assert.equal(AppView._kanbanFilters.assignedToMe, false,
+    'false, not null — every reader of these two treats them as booleans');
   assert.equal(repaints, 1);
 });
 
 test('the dialog payload offers the switches only when it owns them, and Done respects that', () => {
   const AppView = makeAppView();
   AppView.__sandbox.App.user = { id: 1, username: 'evan' };
-  AppView._kanbanFilters = { ...AppView._defaultKanbanFilters(), yours: true };
+  AppView._kanbanFilters = { ...AppView._defaultKanbanFilters(), assignedToMe: true };
   let opened = null;
   AppView.__sandbox.window.UsernodeReact = {
     dialogs: { boardFilters: { open: (p) => { opened = p; } } },
@@ -1347,21 +1336,22 @@ test('the dialog payload offers the switches only when it owns them, and Done re
 
   AppView._openKanbanFiltersDialog();
   assert.equal(opened.quick, false, 'the strip has them, so the dialog does not offer them');
-  assert.equal(opened.filters.yours, true, 'but the snapshot still carries its state');
-  assert.equal(opened.filters.assignedToMe, undefined, 'and no Assigned to you');
+  assert.equal(opened.filters.assignedToMe, true, 'but the snapshot still carries their state');
 
   // WHILE THE STRIP OWNS THEM, Done must not write its snapshot back: it was
   // taken at open, and the reader may have flipped a toggle since.
-  AppView.applyKanbanFilters({ priority: 'high', yours: false });
+  AppView.applyKanbanFilters({ priority: 'high', assignedToMe: false, yours: true });
   assert.equal(AppView._kanbanFilters.priority, 'high');
-  assert.equal(AppView._kanbanFilters.yours, true, 'untouched');
+  assert.equal(AppView._kanbanFilters.assignedToMe, true, 'untouched');
+  assert.equal(AppView._kanbanFilters.yours, false, 'untouched');
 
   // Once it owns them, the same call is authoritative.
   AppView._quickFiltersInDialog = true;
   AppView._openKanbanFiltersDialog();
   assert.equal(opened.quick, true);
-  AppView.applyKanbanFilters({ priority: null, yours: false });
-  assert.equal(AppView._kanbanFilters.yours, false);
+  AppView.applyKanbanFilters({ priority: null, assignedToMe: false, yours: true });
+  assert.equal(AppView._kanbanFilters.assignedToMe, false);
+  assert.equal(AppView._kanbanFilters.yours, true);
 
   // Signed out there is no "you", so neither surface offers them however the
   // measurement came out.
@@ -1396,15 +1386,17 @@ test('the strip measures its own row, and cannot be read as a breakpoint', () =>
   assert.ok(!/matchMedia|min-width/.test(SRC), 'the decision is measured, never a breakpoint');
 });
 
-test('the Filters dialog draws the Yours switch only when the payload says so', () => {
+test('the Filters dialog draws the two switches only when the payload says so', () => {
   const SRC = read('frontend/src/features/dialogs/board-filters.tsx');
   assert.match(SRC, /\{quick \? \(/, 'gated on the payload');
-  assert.ok(SRC.includes('board-filters-createdbyme'), "board-filters-createdbyme is the switch's id");
-  // A switch, like the dialog's other boolean — not a copy of the strip's
-  // chip. One kind of control reads as one list of conditions, which is what
+  for (const id of ['board-filters-assignedtome', 'board-filters-createdbyme']) {
+    assert.ok(SRC.includes(id), `${id} is the switch's id`);
+  }
+  // Switches, like the dialog's other boolean — not a copy of the strip's
+  // chips. One kind of control reads as one list of conditions, which is what
   // the subtitle at the top of the card promises.
+  assert.match(SRC, /<Switch\s+id="board-filters-assignedtome"/);
   assert.match(SRC, /<Switch\s+id="board-filters-createdbyme"/);
-  assert.doesNotMatch(SRC, /board-filters-assignedtome/);
   // They are absent from the prerender (`quick` starts false), so they are
   // deliberately NOT in the shell's id inventory — see
   // tests/shell-id-inventory.test.js, which requires every ADDED_IDS entry to
@@ -1507,13 +1499,13 @@ test('openWorkshopStage replaces the other filters, empties the search and repai
   AppView.__sandbox.App.currentApp = 'demo-app';
   let repainted = 0;
   AppView._repaintBoardSurface = () => { repainted += 1; };
-  AppView._kanbanFilters = { ...none, q: 'ripple', priority: 'high', yours: true };
+  AppView._kanbanFilters = { ...none, q: 'ripple', priority: 'high', assignedToMe: true };
   AppView.openWorkshopStage('open');
   const f = AppView._kanbanFilters;
   assert.equal(f.stage, 'open');
   assert.equal(f.q, '', 'an old search cannot hide a counted item');
   assert.equal(f.priority, null);
-  assert.equal(f.yours, false);
+  assert.equal(f.assignedToMe, false);
   assert.equal(AppView._kanbanFiltersSlug, 'demo-app', 'the set is this app\'s now');
   assert.equal(AppView._kanbanFilterSeq, 1, 'a new seq empties the search field');
   assert.equal(repainted, 1);

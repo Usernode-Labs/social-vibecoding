@@ -3,10 +3,12 @@ import { SectionHeading } from '@/components/ui/field';
 import { useMessages } from '../../../lib/i18n/react';
 
 import { InterfaceModeControl } from '../interface-mode-control';
+import { NewWorkshopControl } from '../new-workshop-control';
 
 /**
- * Experimental: Advanced mode (./interface-mode-control.tsx), a switch kept
- * on the DEVICE.
+ * Experimental: Advanced mode (./interface-mode-control.tsx) and New
+ * Workshop (../new-workshop-control.tsx, 30 Nov 2026: a project's Workshop
+ * as its list, with cards and one Yours), switches kept on the DEVICE.
  *
  * #3624 Homeroom bot used to have a switch here too, while it was tried out
  * one person at a time. It works for everyone now, so the switch is gone.
@@ -39,6 +41,9 @@ export function ExperimentalSection() {
             InterfaceModeControl) round the switch with its sentences. */}
         <div className="ui-card">
         <InterfaceModeControl />
+        </div>
+        <div className="ui-card">
+        <NewWorkshopControl />
         </div>
       </div>
     </div>

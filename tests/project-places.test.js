@@ -278,9 +278,7 @@ test('the ladder walks places: a channel, Needs you or the Workshop goes up to t
   assert.match(read(`${DIR}/project-discussion.tsx`), /depth: 2,/);
   assert.match(read('frontend/src/features/workshop/tab-ladder.ts'), /\.sort\(\(a, b\) => \(b\.depth \|\| 0\) - \(a\.depth \|\| 0\)\)\[0\]/);
   const { pageParent } = loadTsx(`${DIR}/workshop.tsx`);
-  // The bot's slots are the one page under the Workshop; All items' old key
-  // never reaches it, being the Workshop itself (canonicalTab, 30 Nov 2026).
-  assert.deepEqual(['c:onboarding', 'discussion', 'needs', 'workshop', 'bot', 'plan'].map(pageParent),
+  assert.deepEqual(['c:onboarding', 'discussion', 'needs', 'workshop', 'all', 'plan'].map(pageParent),
     ['status', 'status', 'status', 'status', 'workshop', 'status']);
 });
 

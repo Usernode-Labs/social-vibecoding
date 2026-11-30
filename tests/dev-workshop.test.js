@@ -31,9 +31,25 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const { workshopHtml, kanbanHtml, api: devCardApi } = require('./lib/dev-card-html');
-// 30 Nov 2026: the Workshop is its list (frontend/src/features/dev-board/list/);
-// its front page and the week pages under it are gone.
+// 24 Nov 2026: the Workshop tab is its front page (tests/workshop-front-page.test.js).
 const { loadTsx, renderToHtml, createElement } = require('./lib/render-tsx');
+
+// #4457: each week is ONE ROW of Week by week, which opens the week's own
+// page in the tab (./week-pages.tsx). `weekRow` renders one row, `weekPage`
+// one page, for the tests that want a given week drawn.
+const weekRow = (week) => {
+  const { WeekRow } = loadTsx('frontend/src/features/dev-board/workshop/week-pages.tsx');
+  return renderToHtml(createElement(WeekRow, {
+    week: { fresh: [], seen: [], live: week.key === 'thisWeek', ...week }, onOpen: () => {},
+  }));
+};
+const weekPage = (week) => {
+  const { WeekPage } = loadTsx('frontend/src/features/dev-board/workshop/week-pages.tsx');
+  return renderToHtml(createElement(WeekPage, {
+    week: { fresh: [], seen: [], live: week.key === 'thisWeek', ...week },
+    slug: 'demo-app', openKey: null, onOpen: () => {}, onBack: () => {},
+  }));
+};
 const { tokenize } = require('./helpers/html-tokens');
 
 const root = path.join(__dirname, '..');
@@ -686,11 +702,158 @@ test('the lead block went with its sentence, and the walk’s way back went with
   assert.ok(!WORKSHOP.includes('data-ws-week-less') && !WORKSHOP.includes('<WeekWalk'));
 });
 
+test('the since list files each row under the week it moved in, and opens down to the newest news', () => {
+  const { sinceWeeks, sinceWeeksOpen, sinceNewFurther, mondayUtc } = loadTsx('frontend/src/features/dev-board/workshop/workshop.tsx');
+  const WEEK = 7 * 86400000;
+  const monday = Date.UTC(2026, 8, 14); // this week's, under FIXED_NOW
+  assert.equal(mondayUtc(FIXED_NOW), monday, 'the weeks’ own anchor: Monday 00:00 UTC');
+  const row = (key, ms) => ({ t: 'card', key, card: {}, at: ms });
+  const weeks = [
+    { key: 'thisWeek', title: 'This week', startMs: monday, endMs: FIXED_NOW, line: 'Now.', counts: { closed: 2, partial: false } },
+    { key: 'lastWeek', title: '', startMs: monday - WEEK, endMs: monday, line: 'Last.', counts: null },
+    { key: `week:${monday - 3 * WEEK}`, title: '', startMs: monday - 3 * WEEK, endMs: monday - 2 * WEEK, line: 'Long ago.', counts: null },
+  ];
+  const since = {
+    baseline: 0, through: 0, total: 3, shipped: 0, opened: 0, proposed: 0,
+    rows: [row('since:a', FIXED_NOW - 3600000), row('since:b', monday - 2 * 86400000), row('since:c', FIXED_NOW + 60000)],
+    seen: { total: 2, rows: [row('seen:d', monday - WEEK - 3600000), row('seen:e', monday - 2 * WEEK + 3600000)] },
+  };
+  const list = sinceWeeks(since, weeks, FIXED_NOW);
+  assert.deepEqual(list.map((w) => w.key), ['thisWeek', 'lastWeek', `week:${monday - 2 * WEEK}`, `week:${monday - 3 * WEEK}`],
+    'newest first, and a week the digest skipped gets a heading of its own dates');
+  assert.deepEqual(list.map((w) => w.fresh.map((r) => r.key)), [['since:a', 'since:c'], ['since:b'], [], []],
+    'a row a server clock put a moment ahead files under this week, not a week that has not started');
+  assert.deepEqual(list.map((w) => w.seen.map((r) => r.key)), [[], [], ['seen:d', 'seen:e'], []],
+    'what was seen files the same way');
+  assert.equal(list[2].line, '', 'a week the digest has no line for draws none');
+  assert.equal(list[3].line, 'Long ago.', 'and a digest week with no rows keeps its line: it is the history');
+  // #4457: the weeks are rows that open a page; nothing about the list
+  // opens week by week any more, so the counters that did are gone.
+  assert.ok(!/sinceWeeksOpen|sinceNewFurther|setSinceExtra|setSinceMore/.test(WORKSHOP), 'the nested reveals\' state is gone');
+});
+
+// ── #3293: the list reaches back to the project's start ──────────────
+
+test('#3293: a week from another year says which year', () => {
+  const WEEK = 7 * 86400000;
+  const jan = weekRow({ key: 'week:a', title: '', startMs: Date.UTC(2026, 0, 12), endMs: Date.UTC(2026, 0, 12) + WEEK, counts: null, line: 'January.' });
+  const dec = weekRow({ key: 'week:b', title: '', startMs: Date.UTC(2025, 11, 29), endMs: Date.UTC(2025, 11, 29) + WEEK, counts: null, line: 'Across the new year.' });
+  assert.match(jan, /<b>Jan 12 – Jan 18<\/b>/, 'this year: no year');
+  assert.match(dec, /<b>Dec 29, 2025 – Jan 4<\/b>/, 'last year: named');
+});
+
+// ── #4818: a week's dates are in the interface's language ─────────────
+
+test('#4818: weekDate formats in the interface language, never a fixed en-US', () => {
+  const { weekDate } = loadTsx('frontend/src/features/dev-board/workshop/week-pages.tsx');
+  const ms = Date.UTC(new Date().getUTCFullYear(), 7, 25);
+  assert.equal(weekDate(ms), 'Aug 25', 'English while the interface is English, whatever the device says');
+  const seen = [];
+  const original = Date.prototype.toLocaleDateString;
+  Date.prototype.toLocaleDateString = function (locales, options) {
+    seen.push({ locales, options });
+    return original.call(this, locales, options);
+  };
+  try {
+    weekDate(ms);
+  } finally {
+    Date.prototype.toLocaleDateString = original;
+  }
+  assert.equal(seen.length, 1);
+  // #6103: the locale is the date rule — the interface language with the
+  // device's region. node's own navigator supplies one where it has it.
+  const { dateLocale } = loadTsx('frontend/src/lib/i18n/locale.ts');
+  const device = typeof navigator === 'undefined' ? []
+    : (navigator.languages?.length ? navigator.languages : [navigator.language].filter(Boolean));
+  assert.equal(seen[0].locales, dateLocale('en', device),
+    'the date locale (getDateLocale), not the bare device default');
+  assert.equal(seen[0].options.timeZone, 'UTC', 'a week is still named by its UTC days');
+  const options = { month: 'short', day: 'numeric', timeZone: 'UTC' };
+  assert.equal(original.call(new Date(ms), 'en-GB', options), '25 Aug',
+    'an English interface on a UK device reads the day first');
+  assert.equal(original.call(new Date(ms), 'en', options), 'Aug 25',
+    'with no device region the English default keeps the month first');
+  assert.equal(original.call(new Date(ms), 'fr', options), '25 août',
+    'and a French interface reads "25 août"');
+  assert.match(read('frontend/src/features/dev-board/workshop/week-pages.tsx'), /toLocaleDateString\(getDateLocale\(\), \{/);
+});
+
+// ── #4717: the page fetches its week, and says so while it does ───────
+
+test('#4717: a week page draws its fetched rows, and says loading, failed or empty', async () => {
+  const { WeekPage } = loadTsx('frontend/src/features/dev-board/workshop/week-pages.tsx');
+  const WEEK = 7 * 86400000;
+  const startMs = Date.UTC(2026, 8, 7); // last week's Monday
+  const week = {
+    key: 'lastWeek', title: '', startMs, endMs: startMs + WEEK, live: false,
+    line: 'The week\'s line.', counts: { closed: 2, partial: false }, fresh: [], seen: [],
+  };
+  const render = (fetched) => renderToHtml(createElement(WeekPage, {
+    week, fetched, slug: 'demo-app', openKey: null, onOpen: () => {}, onBack: () => {},
+  }));
+  // Real card models: a group's row is drawn by WorkRow, which reads the
+  // card, so a bare object will not do.
+  const AppView = await loadWith(responseBody({}));
+  const brief = (over) => ({ kind: 'request', noun: 'Request', n: 1, by: 'maya', mine: false, requested: false, category: '', replies: 0, linked: [], closed: [], stage: 'request', at: startMs + 86400000, tags: [], vote: null, ...over });
+  const row = (key, at, over) => ({ t: 'card', key, card: AppView._issueCardModel(AppView._ghIssues[0]), at, brief: brief({ at, ...over }) });
+
+  // WHILE IT LOADS: the loading line, and neither the empty line nor groups.
+  const loading = render({ loading: true, failed: false, fresh: [], seen: [] });
+  assert.match(loading, /<p class="dev-ws-none" data-ws-week-loading="">Loading this week…<\/p>/);
+  assert.ok(!loading.includes('data-ws-week-group'), 'no groups before rows arrive');
+  assert.ok(!loading.includes('data-ws-week-failed'));
+  assert.ok(!loading.includes(message('project:weekPage.none')), 'the empty line waits for the fetch to finish');
+
+  // ROWS AS THEY ARRIVE: the unchanged groups file them, and the week's own
+  // (capped) rows stand down in favour of the fetched ones.
+  const fetched = {
+    loading: false, failed: false, fresh: [],
+    seen: [
+      row('week:l', startMs + 2 * 86400000, { kind: 'live', noun: 'Change', stage: 'live' }),
+      row('week:r', startMs + 86400000),
+    ],
+  };
+  const withRows = render(fetched);
+  const groups = [...withRows.matchAll(/data-ws-week-group="([a-z]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(groups, ['live', 'requests'], 'went live, then the week\'s new requests');
+  assert.ok(!withRows.includes('data-ws-week-loading') && !withRows.includes('data-ws-week-failed'));
+  assert.ok(!withRows.includes('data-ws-week-none'), 'and the week loaded, so no empty line');
+
+  // A FINISHED, EMPTY FETCH: only then does the empty line show — and it
+  // says nothing happened, not that the board dropped it.
+  const empty = render({ loading: false, failed: false, fresh: [], seen: [] });
+  assert.match(empty, /<p class="dev-ws-none">Nothing happened in this week\.<\/p>/);
+  assert.ok(!empty.includes('data-ws-week-loading') && !empty.includes('data-ws-week-failed'));
+
+  // A FETCH THAT FAILED PART WAY: what it got stays, and the line says to
+  // open the week again.
+  const failed = render({ ...fetched, failed: true });
+  assert.match(failed, /<p class="dev-ws-none" data-ws-week-failed="">Some of this week could not be loaded\. Open it again to try once more\.<\/p>/);
+  assert.deepEqual([...failed.matchAll(/data-ws-week-group="([a-z]+)"/g)].map((m) => m[1]), ['live', 'requests'],
+    'the rows that did land stay listed');
+  assert.ok(!failed.includes(message('project:weekPage.none')));
+
+  // WITHOUT AppView's fetch the page is what it was: the week's own rows.
+  const plain2 = render(null);
+  assert.ok(!plain2.includes('data-ws-week-loading') && !plain2.includes('data-ws-week-failed'));
+  assert.match(plain2, /<p class="dev-ws-none">Nothing happened in this week\.<\/p>/, 'an empty week with no fetch is the empty line');
+});
+
+test('#4717: opening a week asks AppView for the week, closing tells it the page shut', () => {
+  assert.match(WORKSHOP, /const week = weeks\.find\(\(w\) => sinceWeekStateKey\(w\) === key\);\s*if \(week\) callAppView\('openWorkshopWeek', week\.startMs, week\.endMs\);/,
+    'openWeekPage hands AppView the week\'s range');
+  // 24 Nov 2026: a week opened from Earlier weeks goes back there (the front page's other page).
+  assert.match(WORKSHOP, /const closeWeekPage = \(\) => \{\s*const back = weekFromEarlier\.current;\s*weekFromEarlier\.current = false;\s*setOpenWeek\(back \? EARLIER_WEEKS : null\);\s*callAppView\('closeWorkshopWeek'\);/,
+    'and closeWeekPage retires the fetch state with the page');
+  assert.match(WORKSHOP, /fetched=\{v\.week && v\.week\.startMs === weekUp\.startMs/,
+    'the page draws only the fetch for the week that is open');
+});
+
 test('a row written before the cards keeps its paragraph in the view, and its weeks their lines', async () => {
   // The rolling-deploy state: `digest` alone has to keep working, as the
-  // view model's `summary`. The Workshop draws neither it nor the derived
-  // sentence (After-Workshop-B); the view model's weeks keep their lines
-  // (30 Nov 2026: no page draws a week any more).
+  // view model's `summary`. The Workshop tab draws neither it nor the
+  // derived sentence (After-Workshop-B); the weeks keep their lines on
+  // their own pages.
   const AppView = await loadWith(responseBody({
     digest: 'In the last week, alice finished the sign-in work. Bob is on the mail templates now.',
   }));
@@ -708,7 +871,7 @@ test('a row written before the cards keeps its paragraph in the view, and its we
   assert.ok(!bothHtml.includes('The flattened paragraph.'), 'the prose form is not drawn beside them');
   assert.ok(!bothHtml.includes('data-ws-digest-note'), 'and no provenance caption');
   const [lastWeek] = plain(both._workshopView().dashboard.weeks);
-  assert.equal(lastWeek.line, 'The last-week line.', 'the week carries it');
+  assert.match(weekPage(lastWeek), /data-ws-week-line="">The last-week line\./, 'the week carries it, on its page');
 });
 
 test('themes all start collapsed, and a deep link is what opens one', () => {
@@ -1536,12 +1699,11 @@ test('#4457: a row opens its page beside the list on a wide window, and that pag
   const PANEL_TARGET = read('frontend/src/features/dev-board/workshop/panel-target.ts');
   assert.match(PANEL_TARGET, /export const WORKSHOP_SIDE_QUERY = '\(min-width: 1180px\)';/);
   assert.match(WORKSHOP, /const sideWide = useMediaFlag\(WORKSHOP_SIDE_QUERY\);/);
-  // 30 Nov 2026: All items is the Workshop, so the Workshop and the bot's slots.
-  assert.match(WORKSHOP, /const sideOpen = !!sideItem && \(tab === 'workshop' \|\| tab === 'bot'\);/);
+  assert.match(WORKSHOP, /const sideOpen = !!sideItem && \(tab === 'workshop' \|\| tab === 'all' \|\| tab === 'bot'\);/);
   assert.doesNotMatch(WORKSHOP, /publishSide/);
   assert.match(WORKSHOP, /if \(!sideWide\) return;\s*event\.preventDefault\(\);/);
   assert.match(WORKSHOP, /\{sideOpen && sideItem \? <TopicSidePanel item=\{sideItem\} onClose=\{closeSide\} \/> : null\}/,
-    'from the Workshop\u2019s list and board (#4486) and from the bot\u2019s slots page (16 Oct 2026)');
+    'from the Workshop tab\u2019s lists, from All items (#4486) and from the bot\u2019s slots page (16 Oct 2026)');
   // The list makes room and keeps its place; the open row is lit.
   assert.match(CSS, /#dev-workshop:has\(> \.dev-ws\[data-ws-side-open\]\) \{/);
   assert.match(CSS, /\.dev-ws-wrow\[data-on\] \{ background: var\(--lit-tint\); \}/);
@@ -2000,7 +2162,7 @@ test('no declared check asserts a card\'s text at the lander\'s own route', () =
 // Board view mode does, from the same published view model, so nothing about
 // the board is re-derived or duplicated.
 
-test('the Workshop\'s board is by stage, with no grouping switch, whatever was chosen before (request 6708)', () => {
+test('All items is the board by stage, with no grouping switch, whatever was chosen before (request 6708)', () => {
   // The page had a second view, by category, behind a "By category" / "By
   // stage" switch. One view is left. A choice stored while the switch existed
   // (every spelling of it) and a link that asks for a pane change nothing.
@@ -2031,17 +2193,14 @@ test('the Workshop\'s board is by stage, with no grouping switch, whatever was c
   }
 
   // NO TITLE LINE IN THE HEAD. It used to open with an "All items" eyebrow;
-  // the page's own name said it.
+  // the page's own name says it.
   assert.ok(!html.includes('dev-ws-pane-eyebrow'), 'the eyebrow is gone');
   assert.ok(!/\.dev-ws-pane-eyebrow/.test(CSS), 'and so is the rule that styled it');
-  // #4486: ONE ROW, then the tools. 28 Nov 2026: the switch between the
-  // board's columns and the list (a different thing from the grouping switch
-  // above: both read by stage). 30 Nov 2026: it leads, with no way back and
-  // no name of its own: this is the Workshop itself, whose name the place
-  // bar (or the top bar) says right above it.
-  assert.match(html, /class="dev-ws-pane-head"><div class="dev-ws-allbar" data-ws-allbar=""><div class="dev-ws-viewbar" data-ws-viewbar="">[\s\S]*?data-board-view-option="board"[\s\S]*?data-board-view-option="list"[\s\S]*?<\/div><\/div><div id="dev-actions"/);
-  assert.ok(!html.includes('data-ws-pagehead') && !html.includes('data-ws-page-back'), 'no way back and no page name');
-  assert.ok(!html.includes('dev-ws-pagehead-over'), 'and no "Workshop" eyebrow over a name');
+  // #4486: ONE ROW, the page's way back and its name, then the tools. 28 Nov
+  // 2026: between them, the switch between the board's columns and the list
+  // (a different thing from the grouping switch above: both read by stage).
+  assert.match(html, /class="dev-ws-pane-head"><div class="dev-ws-allbar" data-ws-allbar=""><div class="dev-ws-pagehead" data-ws-pagehead="">[\s\S]*?<h2 class="dev-ws-pagehead-title">All items<\/h2><\/div><\/div><div class="dev-ws-viewbar" data-ws-viewbar="">[\s\S]*?data-board-view-option="board"[\s\S]*?data-board-view-option="list"[\s\S]*?<\/div><\/div><div id="dev-actions"/);
+  assert.ok(!html.includes('dev-ws-pagehead-over'), 'and no "Workshop" eyebrow over the name');
   assert.ok(
     !dapp.tests.some((t) => /data-ws-ear/.test(t.expectSelector || '')),
     'no declared check names the ear',
@@ -2053,12 +2212,10 @@ test('the Workshop\'s board is by stage, with no grouping switch, whatever was c
   assert.ok(html.includes('Waiting for approval'), 'a step of the pipeline, which only the board draws');
   assert.ok(head.expectSelector.includes('[data-ws-pane]:not(:has([data-ws-group], .dev-ws-themes))'), 'it holds that no switch and no category list is drawn');
   assert.ok(head.expectSelector.includes('.dev-ws-board[data-ws-stage] > #dev-kanban'), 'that the page is the board');
-  // 28 Nov 2026: the switch between the board and the list (../list/), on
-  // Board: an old All items link (?ws=all) opens the Workshop as the board.
-  // 30 Nov 2026: it is the head's first thing, with no way back before it.
-  assert.ok(head.expectSelector.endsWith('> .dev-ws-allbar:not(:has([data-ws-pagehead], [data-ws-page-back], .dev-ws-eyebrow)) > [data-ws-viewbar]:first-child:has([data-board-view-option="board"][aria-checked="true"]) + #dev-actions'),
-    'and that the view switch leads and the tools come straight after it, with no way back and no title line');
-  assert.match(head.path, /[?&]ws=all\b/, 'it rides All items\' old address, which asks for the board');
+  // 28 Nov 2026: between the two, the switch between the board and the list
+  // (../list/), on Board: the page opens as the board.
+  assert.ok(head.expectSelector.endsWith('> .dev-ws-allbar:not(:has(.dev-ws-pagehead-over, .dev-ws-eyebrow)) > [data-ws-pagehead]:first-child + [data-ws-viewbar]:has([data-board-view-option="board"][aria-checked="true"]) + #dev-actions'),
+    'and that the view switch and then the tools come straight after the page\'s way back, with no title line');
   for (const t of dapp.tests) {
     assert.ok(!/data-ws-group|\.dev-ws-group|\.dev-ws-themes \[|data-ws-theme=|shot=themes/.test(`${t.path || ''} ${t.expectSelector || ''}`.replace(head.expectSelector, '')),
       `no other declared check walks the switch or the category cards: ${t.name}`);
@@ -2092,7 +2249,7 @@ test('the sort row reports the state of the grouping after the count', () => {
   assert.match(categoryPaneHtml(AppView, 'all'), /class="dev-ws-eyebrow">1 category · placing new cards…</);
 });
 
-test('the Workshop\'s board draws the board\'s own columns, and keeps everything above it', () => {
+test('All items draws the board\'s own columns, and keeps everything above it', () => {
   const AppView = makeAppView();
   seed(AppView);
   AppView._workshopThemes = themes([
@@ -2106,12 +2263,10 @@ test('the Workshop\'s board draws the board\'s own columns, and keeps everything
   assert.ok(!html.includes('dev-ws-themes'), 'no category list');
   assert.ok(!html.includes('dev-ws-sort-opts'), 'and no category sort chips');
   assert.ok(!html.includes('data-ws-dashboard'), 'the status strip is the Workshop page\'s');
-  // #4417: the place bar names the Workshop; #4486: the page's head is
-  // pinned under it. 30 Nov 2026: All items' old address is the Workshop
-  // itself, so the bar is the Workshop's and the head has no way back.
-  assert.match(html, /data-ws-band="" data-place-bar="workshop"[\s\S]*?data-place-title="">Workshop<\/h2>[\s\S]*?data-ws-allbar=""/,
-    'the bar names the Workshop, the page\'s head under it (#852, #4486)');
-  assert.ok(!html.includes('data-ws-page-back'), 'and nothing goes back from the place itself');
+  // #4417: the place bar names the Workshop over All items, its page;
+  // #4486: the page's way back is in its pinned head under it.
+  assert.match(html, /data-ws-band="" data-place-bar="all"[\s\S]*?data-place-title="">Workshop<\/h2>[\s\S]*?data-ws-allbar=""/,
+    'and you are still on All items: the bar names the Workshop, the page\'s way back in the head under it (#852, #4486)');
 });
 
 test('the stage pane is the SAME board component, not a second one', () => {
@@ -2175,16 +2330,15 @@ test('the tabs are no longer additive: the Board view mode retired onto them', (
     'and a declared check proves that landing draws the columns');
 });
 
-test('a retired Board preference opens on the Workshop, where the columns are', () => {
+test('a retired Board preference opens on the columns', () => {
   // The other half of retiring the Board VIEW MODE. RETIRED_VIEW_MODES stops a
   // stored 'kanban' naming a mode that no longer exists, but on its own it
   // forgets what the viewer actually chose, which was the COLUMNS. The three
-  // board-shaped values therefore open on the place the board is: All items
-  // until 30 Nov 2026, the Workshop (its Board view) since.
+  // board-shaped values therefore open on All items, which is the board.
   for (const mode of ['kanban', 'pm', 'report']) {
     const AppView = makeAppView({ localStorage: { devViewMode: mode } });
     assert.equal(AppView._getViewMode(), 'workshop', `${mode} migrates to the one mode left`);
-    assert.equal(AppView._workshopTab(), 'workshop', `${mode} still opens where the columns are`);
+    assert.equal(AppView._workshopTab(), 'all', `${mode} still opens on the columns`);
   }
   // The Workshop's own predecessors get its own default tab: those viewers
   // never chose columns.
@@ -2195,37 +2349,30 @@ test('a retired Board preference opens on the Workshop, where the columns are', 
   // READ-TIME, like every other migration here: nothing is written back.
   const store = { devViewMode: 'kanban' };
   const fresh = makeAppView({ localStorage: store });
-  assert.equal(fresh._workshopTab(), 'workshop');
+  assert.equal(fresh._workshopTab(), 'all');
   assert.deepEqual(Object.keys(store), ['devViewMode'], 'the migration stores nothing');
 });
 
-test('reaching the retired Board takes two answers: the Workshop, and the board as its view for that visit', () => {
+test('reaching the retired Board takes one answer: the All items tab, which is the board', () => {
   // It took two while All items had a second pane, by category (and setting
   // the pane alone once failed 69 declared checks at a go). Request 6708
-  // removed that pane, so the tab was the whole answer. 30 Nov 2026: the
-  // Workshop is the list, with the board as its other view, so a board link
-  // names the place and asks for the view, for one visit, never stored.
+  // removed that pane, so the tab is the whole answer.
   const at = (o) => makeAppView(o)._workshopTab();
   const loc = (search) => ({
     location: { search, hash: '', href: `http://localhost/${search}` },
   });
-  const { viewAsked } = loadTsx('frontend/src/features/dev-board/list/prefs.ts');
 
   // 1. The route alias, driven exactly as app.js's restoreFromHash drives it.
   const route = makeAppView({ localStorage: {} });
   route._overrideWorkshopTab('all');
-  assert.equal(route._workshopTab(), 'workshop', '#app/<slug>/board');
-  assert.equal(route._boardViewForVisit, 'board', 'as the board, for that visit');
+  assert.equal(route._workshopTab(), 'all', '#app/<slug>/board');
 
-  // 2. The retired deep link, and All items' own.
-  assert.equal(at(loc('?view=kanban')), 'workshop', '?view=kanban');
-  assert.equal(viewAsked('?view=kanban'), 'board', 'which the list\'s view reads as the board');
-  assert.equal(at(loc('?ws=all')), 'workshop', '?ws=all');
-  assert.equal(viewAsked('?ws=all'), 'board');
+  // 2. The retired deep link.
+  assert.equal(at(loc('?view=kanban')), 'all', '?view=kanban');
 
   // 3. The stored preference of somebody who last left the Dev screen on it.
   for (const mode of ['kanban', 'pm', 'report']) {
-    assert.equal(at({ localStorage: { devViewMode: mode } }), 'workshop', mode);
+    assert.equal(at({ localStorage: { devViewMode: mode } }), 'all', mode);
   }
 
   // ...and none of those three may drag anybody else onto the board.
@@ -2289,9 +2436,8 @@ test('what app.css reads off the page\'s hosts is a class, never a :has() that l
   // tab change does not remove and re-add them.
   assert.match(WORKSHOP, /return \(\) => \{\s*if \(workshop\) workshop\.classList\.remove\(HOST_HAS_BOARD, HOST_ON_NEEDS\);\s*if \(scroller\) scroller\.classList\.remove\(SCROLLER_HAS_BAND\);\s*\};\s*\}, \[hostRef\]\);/);
   // What each one means. The skeleton has no band, no board and no tab; the
-  // board is the Workshop read by stage (All items' until 30 Nov 2026), and
-  // nothing else draws one.
-  assert.match(WORKSHOP, /useWorkshopHostState\(\s*hostRef,\s*!v\.loading,\s*!v\.loading && tab === 'workshop' && group === 'stage',\s*!v\.loading && tab === 'needs',\s*\);/);
+  // board is the All items page read by stage and nothing else draws one.
+  assert.match(WORKSHOP, /useWorkshopHostState\(\s*hostRef,\s*!v\.loading,\s*!v\.loading && tab === 'all' && group === 'stage',\s*!v\.loading && tab === 'needs',\s*\);/);
   assert.match(WORKSHOP, /\{group === 'stage' \? \(\s*<>\s*\{v\.emptyNote \? \([\s\S]*?\) : null\}\s*<div className="dev-ws-board"/, 'the pane the class stands for');
 
   // The stylesheet reads exactly those three, with the weight the `:has()`
@@ -2406,7 +2552,7 @@ test('a search that matches nothing keeps the pane on screen, with the search bo
   assert.ok(html.includes('data-ws-pane'), 'the pane renders');
   assert.ok(html.includes('id="dev-actions"'), 'with its toolbar');
   assert.ok(html.includes('id="dev-kanban-filterbar"'), 'and the host the search box fills');
-  assert.ok(html.includes('data-place-bar="workshop"'), 'and the project\'s place bar above it');
+  assert.ok(html.includes('data-place-bar="all"'), 'and the project\'s place bar above it');
   // The board's columns say why they are empty, UNDER the controls it is
   // about. (The category view had a note of its own for this; the board
   // needs none, and a board with entries is not an empty board.)
@@ -2487,19 +2633,18 @@ test('#2915: a search narrows All items, and leaves Current status and Needs you
   assert.match(workshopHtml(AppView, 'all'), /data-ws-stage=""[\s\S]*?No matching cards/);
 });
 
-test('#2915: while a search or filter is on, a dot on the way to the Workshop says so, from everywhere but the Workshop', () => {
+test('#2915: while a search or filter is on, a dot on the way to All items says so, from everywhere but All items', () => {
   const AppView = makeAppView();
   seed(AppView);
   for (const tab of ['status', 'workshop', 'needs', 'all']) {
     assert.doesNotMatch(workshopHtml(AppView, tab), /data-ws-filtered/, `${tab}: no dot without a search`);
   }
   // Any of the filters, not only the search: a quick toggle counts too. It
-  // rides the Workshop's row, the way to the page it narrows, and leaves
-  // while the Workshop itself is up, where the search box says so (30 Nov
-  // 2026: the Workshop is the list All items was, so it is the page the
-  // search box is on). #4417: the Workshop is a row of the places list (the
-  // section column, or the tray), drawn apart from the page: the page hands
-  // it the dot.
+  // rides the Workshop tab (#852: All items is the Workshop's page, reached
+  // by its See all) and that See all, the two ways to the page it narrows,
+  // and leaves while All items itself is up, where the search box says so.
+  // #4417: the Workshop is a row of the places list (the section column, or
+  // the tray), drawn apart from the page: the page hands it the dot.
   const { ProjectPlaces } = loadTsx('frontend/src/features/dev-board/workshop/project-places.tsx');
   const list = (filtered) => renderToHtml(createElement(ProjectPlaces, {
     slug: 'x', name: 'X', place: 'status', owed: 0, places: null, filtered, onPlace: () => {},
@@ -2507,12 +2652,10 @@ test('#2915: while a search or filter is on, a dot on the way to the Workshop sa
   assert.match(list(true), /data-place="workshop"[^>]*>[\s\S]*?<span class="dev-ws-place-label">Workshop<\/span><span class="dev-ws-filter-dot" data-ws-filtered="" aria-hidden="true"><\/span><span class="sr-only"> \(filtered\)<\/span><\/a>/,
     'the dot on the Workshop\'s row, and its words');
   assert.doesNotMatch(list(false), /data-ws-filtered/);
-  assert.match(WORKSHOP, /filtered=\{!!v\.meta\.filtered && tab !== 'workshop'\}/, 'from everywhere but the Workshop');
-  for (const over of [{ q: 'dark' }, { yours: true }, { priority: 'high' }]) {
+  assert.match(WORKSHOP, /filtered=\{!!v\.meta\.filtered && tab !== 'all'\}/, 'from everywhere but All items');
+  for (const over of [{ q: 'dark' }, { assignedToMe: true }, { priority: 'high' }]) {
     AppView._kanbanFilters = { ...AppView._defaultKanbanFilters(), ...over };
-    for (const tab of ['workshop', 'all']) {
-      assert.doesNotMatch(workshopHtml(AppView, tab), /data-ws-filtered/, `not while the Workshop is up, as the list or the board (${tab})`);
-    }
+    assert.doesNotMatch(workshopHtml(AppView, 'all'), /data-ws-filtered/, 'not while All items is up');
   }
   // Cleared, it goes.
   AppView._kanbanFilters = AppView._defaultKanbanFilters();
@@ -2539,17 +2682,16 @@ test('the band in the community\'s colour is the place bar, not the old pill: no
 
 test('#2915: declared checks open the Workshop page and the hub with a search on', () => {
   const searched = (tab) => dapp.tests.filter((t) => new RegExp(`[?&]ws=${tab}\\b`).test(t.path || '') && /[?&]q=/.test(t.path || ''));
-  // 30 Nov 2026: the Workshop is its list, so a search narrows it in place:
-  // a card with no match says 0 and why, and its row in the places list
-  // carries no dot, because the search box on the page says so.
-  const list = searched('workshop').find((t) => /\[data-board-card/.test(t.expectSelector || ''));
-  assert.ok(list, 'a check opens the Workshop narrowed by ?q=');
-  assert.match(list.path, /[?&]board=list\b/, 'as the list');
-  assert.match(list.expectSelector, /^body:has\(\[data-places\] \[data-place="workshop"\]\[aria-current="page"\]\):not\(:has\(\[data-places\] \[data-place="workshop"\] \[data-ws-filtered\]\)\) /,
-    'the Workshop lit, with no dot on its row');
-  assert.match(list.expectSelector, /\[data-board-card="shut"\]\[data-ai-sheet="progress"\]\[data-empty\] \[data-board-card-line\]$/,
-    'and a card with nothing that matches, which cannot be opened');
-  assert.equal(list.expectText, message('project:boardList.card.filtered'));
+  // 24 Nov 2026: the Workshop's front page; its path stands whole (each stop still counts) under a search.
+  const whole = searched('workshop').find((t) => /\[data-ws-front="path"\]/.test(t.expectSelector || ''));
+  assert.ok(whole, 'a check opens the Workshop tab narrowed by ?q=');
+  assert.match(whole.expectSelector, /\.dev-ws\[data-ws-tab="workshop"\]:not\(:has\(\[data-ws-empty\]\)\)/,
+    'and expects no "nothing here" note on it');
+  // #4417: and the dot on the Workshop's row in the places list says the
+  // search is still on (folded into the same check: the row is lit there).
+  assert.match(whole.expectSelector, /\[data-places\] \[data-place="workshop"\]\[aria-current="page"\] \[data-ws-filtered\]/);
+  assert.match(whole.expectSelector, /:has\(> \[data-place-bar="workshop"\]\) \[data-ws-front="path"\]:has\(> \.dev-ws-front-head > button\[data-ws-all-open\] \[data-ws-filtered\]\) \[data-ws-front-stop="asked"\]\[data-n\]$/,
+    'and its path stands whole, the dot on Open the board saying the search is on');
 });
 
 test('#5391: the Overview names no categories; the "Most open work is in" chips and what fed them are gone', () => {
@@ -2626,8 +2768,8 @@ test('bug g: the empty-board note says what the ⋯ holds, and sends "make one y
   // The ⋯'s own row, named in the same sentence as the ⋯.
   const START = '; to make one yourself, use Build it now there\\.';
 
-  // THE WORKSHOP (All items until 30 Nov 2026), where no banner offers New
-  // change: the whole sentence, and where the ⋯ is, since it is the hub's.
+  // ALL ITEMS, where no banner offers New change: the whole sentence, and
+  // where the ⋯ is, since it is the hub's.
   const fresh = empty();
   const all = workshopHtml(fresh, 'all');
   assert.doesNotMatch(all, /propose a change/, 'no promise of a propose row the "+" does not have');
@@ -2644,9 +2786,9 @@ test('bug g: the empty-board note says what the ⋯ holds, and sends "make one y
   assert.match(status, /data-ws-start-here-btn=""[^>]*>Start a new change</, 'the banner offers Start a new change');
   assert.ok(!status.includes('data-ws-empty'), 'and no note under it');
   assert.doesNotMatch(status, /propose a change/);
-  // ...and the Workshop says the same over its list as over its board
-  // (30 Nov 2026: it is the list All items was, the board one press away).
-  assert.match(workshopHtml(fresh, 'workshop'), NOTE(` on the hub to suggest an improvement${START}`));
+  // ...and the Workshop tab beside it has no note of its own about your
+  // work: its Your work row opens the Homeroom bot tab, which says it.
+  assert.match(workshopHtml(fresh, 'workshop'), /data-ws-desk=""/);
   // With no banner — an app with a history the page has not loaded rows for —
   // the status tab's note says the whole thing too.
   const finished = empty({ _mergedTotal: 3 });
@@ -3101,14 +3243,8 @@ test('the ?ws= deep link survives arriving AFTER the first paint', () => {
   // just set the tab — opened on a tab the viewer had since left. The
   // publish stays the fallback, and the late-arrival effect stays for a
   // mount where AppView is not there to ask.
-  // 30 Nov 2026: through canonicalTab, so All items' old `?ws=all` seeds the
-  // Workshop, which is that list now; every later setTab goes through it too.
-  assert.match(WORKSHOP, /const \[tab, setTabState\] = useState<TabKey>\(\(\) => canonicalTab\(freshTab\(v\.slug\) \|\| v\.tab \|\| 'status'\)\);/,
+  assert.match(WORKSHOP, /const \[tab, setTab\] = useState<TabKey>\(\(\) => freshTab\(v\.slug\) \|\| v\.tab \|\| 'status'\);/,
     'the seed still paints the right tab on the first frame when the view is already there');
-  assert.match(WORKSHOP, /const setTab = useCallback\(\(next: TabKey\) => setTabState\(canonicalTab\(next\)\), \[\]\);/);
-  const { canonicalTab } = loadTsx('frontend/src/features/dev-board/workshop/workshop.tsx');
-  assert.equal(canonicalTab('all'), 'workshop');
-  for (const kept of ['status', 'workshop', 'needs', 'bot', 'c:onboarding']) assert.equal(canonicalTab(kept), kept);
   assert.match(
     WORKSHOP,
     /const deepTabApplied = useRef<boolean>\(!!v\.tab \|\| !!freshTab\(v\.slug\)\);\s*useEffect\(\(\) => \{\s*if \(deepTabApplied\.current \|\| !v\.tab\) return;\s*deepTabApplied\.current = true;\s*setTab\(v\.tab\);\s*\}, \[v\.tab\]\);/,
@@ -3231,12 +3367,10 @@ test('the ⋯ asks to be wired when it mounts, because the module wires it befor
   // draws its actions only once the community read has answered; and a
   // door back to the hub mounts it from React state, while the module side
   // of the press only persists the choice — nothing re-runs the wiring.
-  // 30 Nov 2026: Recently live's door opens the Workshop with its Done card open.
-  assert.match(WORKSHOP, /onAll=\{\(\) => \{ openCard\('done'\); openTab\('workshop'\); \}\}/);
+  assert.match(WORKSHOP, /onAll=\{\(\) => openTab\('workshop'\)\}/);
   assert.match(WORKSHOP, /onBack=\{\(\) => openTab\(pageParent\(tab\)\)\}/);
-  // Every tab turns the page, Homeroom's Discussion (#general) included
-  // (#3494); All items' old key turns it to the Workshop (30 Nov 2026).
-  assert.match(WORKSHOP, /const openTab = \(asked: TabKey\) => \{\s*const next = canonicalTab\(asked\);\s*setTab\(next\);\s*callAppView\('_setWorkshopTab', next, v\.slug\);/);
+  // Every tab turns the page, Homeroom's Discussion (#general) included (#3494).
+  assert.match(WORKSHOP, /const openTab = \(next: TabKey\) => \{\s*setTab\(next\);\s*callAppView\('_setWorkshopTab', next, v\.slug\);/);
   const setTab = APP_VIEW_SRC.slice(APP_VIEW_SRC.indexOf('  _setWorkshopTab(key, slug) {'));
   const setTabBody = setTab.slice(0, setTab.indexOf('\n  },'));
   assert.match(setTabBody, /localStorage\.setItem\(store, next\)/);
@@ -3246,7 +3380,7 @@ test('the ⋯ asks to be wired when it mounts, because the module wires it befor
   // the late-arrival effect on `v.tab`: a state update raised inside a
   // passive effect is scheduled at default priority, so the pane lands a task
   // AFTER the synchronous publish the module's call follows.
-  assert.match(WORKSHOP, /useState<TabKey>\(\(\) => canonicalTab\(freshTab\(v\.slug\) \|\| v\.tab \|\| 'status'\)\)/);
+  assert.match(WORKSHOP, /useState<TabKey>\(\(\) => freshTab\(v\.slug\) \|\| v\.tab \|\| 'status'\)/);
   assert.match(WORKSHOP, /useEffect\(\(\) => \{\s*if \(deepTabApplied\.current \|\| !v\.tab\) return;\s*deepTabApplied\.current = true;\s*setTab\(v\.tab\);\s*\}, \[v\.tab\]\);/);
   // So the ⋯ asks for itself, from its OWN mount effect. It rode on the
   // filter row's effect while it lived at the end of that row; it is its own
@@ -3425,22 +3559,29 @@ test('since-your-last-visit publishes the rest of the list as "seen", newest fir
   assert.equal(mv.since.seen.rows[1].key, 'seen:merged:200');
 });
 
-test('the week pages and the URLs that reached them went with the front page (30 Nov 2026)', () => {
-  // The Workshop is its list: no Lately, no week's own page, no Earlier
-  // weeks. The captures that gave a fresh browser a last visit to be since
-  // (`?shot=since-visit`, `since-seen`) or pressed a week's row
-  // (`?shot=week-page`) reached only those, so they left with them, and no
-  // declared check rides them.
-  for (const shot of ['since-visit', 'since-seen', 'week-page']) {
-    assert.ok(!APP_VIEW_SRC.includes(`shot === '${shot}'`), `no ?shot=${shot}`);
-    assert.ok(!dapp.tests.some((t) => (t.path || '').includes(`shot=${shot}`)), `and no check opens it: ${shot}`);
-  }
-  for (const gone of ['front-page.tsx', 'week-pages.tsx']) {
-    assert.ok(!fs.existsSync(path.join(root, 'frontend/src/features/dev-board/workshop', gone)), gone);
-  }
-  assert.doesNotMatch(WORKSHOP, /WeekPage|EarlierWeeks|WorkshopFront|openWeek|sinceWeeks/);
-  assert.ok(!dapp.tests.some((t) => /data-ws-front(?!-private)|data-ws-week|dev-ws-weekpage/.test(t.expectSelector || '')),
-    'nor does any check select what they drew');
+test('the since-list and week checks reach their states through URLs that give the page a last visit', () => {
+  assert.match(APP_VIEW_SRC, /if \(shot === 'since-visit'\) \{\s*AppView\._workshopSince\[slug\] = Date\.now\(\) - 30 \* 86400000;\s*\}/);
+  assert.match(APP_VIEW_SRC, /if \(shot === 'since-seen'\) \{\s*AppView\._workshopSince\[slug\] = Date\.now\(\) \+ 30 \* 86400000;\s*\}/,
+    'the quiet visit: the line past every row');
+  const block = APP_VIEW_SRC.slice(APP_VIEW_SRC.indexOf("if (shot === 'week-page') {"));
+  const body = block.slice(0, block.indexOf('\n      }\n') + 1);
+  assert.match(body, /document\.querySelector\('button\[data-ws-week\]'\)/, 'it presses the real week row');
+  assert.match(body, /if \(document\.querySelector\('\[data-ws-week-page\]'\)\) \{ done\(\); return; \}/, 'and stops once the page is up');
+  assert.match(body, /e\.isTrusted/, 'and lets go on the first real gesture');
+  assert.ok(!/localStorage/.test(body), 'nothing is written to storage');
+  // 24 Nov 2026: the standard look's front page says what is new beside Lately's All of this week.
+  const visit = dapp.tests.find((t) => /shot=since-visit/.test(t.path || ''));
+  assert.match(visit.expectSelector, /\[data-ws-front="lately"\]:has\(> \.dev-ws-front-head > \[data-ws-front-fresh\] \+ button\[data-ws-week="thisWeek"\]\[data-ws-week-all\]\)/);
+  assert.match(visit.expectSelector, /> \.dev-ws-front-list > \.dev-ws-front-row > a\.dev-ws-front-row-link\[href\*="\/dev\/"\]$/);
+  assert.ok(!/:has\([^)]*:has\(/.test(visit.expectSelector), 'no :has() nested in a :has()');
+  assert.equal(visit.expectText, 'new since you were last here');
+  const week = dapp.tests.find((t) => /shot=week-page/.test(t.path || ''));
+  assert.match(week.expectSelector, /\.dev-ws-weekpage\[data-ws-week-page="thisWeek"\] > \[data-ws-pagehead\]/);
+  // On the front page it is Lately's All of this week, ahead of the bars, and nothing before Lately is a week button.
+  const front = read('frontend/src/features/dev-board/workshop/front-page.tsx');
+  const lately = front.slice(front.indexOf('function Lately('));
+  assert.ok(lately.indexOf('data-ws-week-all=""') > 0 && lately.indexOf('data-ws-week-all=""') < lately.indexOf('className="dev-ws-front-bar"'));
+  assert.ok(!front.slice(0, front.indexOf('function Lately(')).includes('data-ws-week='));
 });
 
 
@@ -3579,12 +3720,8 @@ test('the project page opens on the page you last used', () => {
   assert.match(APP_VIEW_SRC, /tab: AppView\._workshopTab\(\),/);
   assert.match(WORKSHOP, /onNeeds=\{\(\) => openTab\('needs'\)\}/);
   assert.match(WORKSHOP, /onBack=\{\(\) => openTab\(pageParent\(tab\)\)\}/);
-  // Every tab turns the page, Homeroom's Discussion (#general) included
-  // (#3494); All items' old key is stored as the Workshop (30 Nov 2026).
-  assert.match(WORKSHOP, /const openTab = \(asked: TabKey\) => \{\s*const next = canonicalTab\(asked\);\s*setTab\(next\);\s*callAppView\('_setWorkshopTab', next, v\.slug\);/);
-  assert.match(write[1], /const next = AppView\._isWorkshopPlace\(key\) && key !== 'plan' \? AppView\._canonicalPlace\(key\) : 'status';/);
-  assert.match(read[1], /if \(AppView\._isWorkshopPlace\(stored\) && stored !== 'plan'\) return AppView\._canonicalPlace\(stored\);/,
-    'a remembered All items reopens as the Workshop');
+  // Every tab turns the page, Homeroom's Discussion (#general) included (#3494).
+  assert.match(WORKSHOP, /const openTab = \(next: TabKey\) => \{\s*setTab\(next\);\s*callAppView\('_setWorkshopTab', next, v\.slug\);/);
 });
 
 test('a category card is raised off the pane it sits on', () => {
@@ -3831,9 +3968,11 @@ test('10 Nov 2026: somebody who has made nothing here is asked who should build,
   // screen, so they cannot say somebody made nothing here: Your work stays,
   // as two declared checks of the demo's Workshop expect (dapp.json).
   assert.match(src, /new URLSearchParams\(window\.location\.search\)\.get\('demo'\) === '1'\) return Promise\.resolve\(null\);\n\s+const read = fetch\(/, 'asked before anything is read');
-  // 30 Nov 2026: the Workshop's front page, whose hero did this card's job,
-  // is gone with its Your work check; the Workshop is its list, whose head
-  // carries New chat set to the project (../list/board-list.tsx).
+  const DAPP_CHECKS = JSON.parse(read('dapp.json')).tests;
+  // 24 Nov 2026: on the standard look's front page, which draws no first-change card (its hero does that card's job).
+  assert.ok(DAPP_CHECKS.some((check) => /\?demo=1&ws=workshop#app\//.test(check.path) && /\[data-ws-front="hero"\] > \[data-ws-desk\]/.test(check.expectSelector || '')),
+    'the demo Workshop\'s Your work has a declared check');
+  assert.doesNotMatch(read('frontend/src/features/dev-board/workshop/front-page.tsx'), /FirstChangeCard|useFirstChange/, 'the front page draws no first-change card');
   assert.match(src, /return \{ show: !closed && !readOnly && !settledLate && firstChangeFor\(desk, read\), close, decided, likely: empty \};/);
   assert.match(read('frontend/src/features/dev-board/workshop/your-work.tsx'),
     /const first = useFirstChange\(slug, desk\);\n\s+if \(first\.show\) return <FirstChangeCard slug=\{slug\} onClose=\{first\.close\} solo=\{solo\} live=\{live\} \/>;/);
@@ -4431,7 +4570,7 @@ test('#6075: a live row keeps its final counted vote beside ✓ Live', () => {
   assert.ok(!deploying.includes('dev-ws-wrow-tally'));
 });
 
-test('a link to the list of requests or changes opens the Workshop as the board by stage, not the Hub (audit N03)', () => {
+test('a link to the list of requests or changes opens All items by stage, not the Hub (audit N03)', () => {
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'public/js/app.js'), 'utf8');
   const at = src.indexOf("// dev, dev/issues, dev/proposals — all land on the plain");
   assert.ok(at > 0);
@@ -4442,9 +4581,7 @@ test('a link to the list of requests or changes opens the Workshop as the board 
   assert.doesNotMatch(src, /_overrideWorkshopGroup/, 'the tab is the whole answer: All items is the board');
   const view = makeAppView({ localStorage: { devWorkshopTab: 'status' } });
   view._overrideWorkshopTab('all');
-  // 30 Nov 2026: All items is the Workshop, and `all` still asks for the board, for that visit.
-  assert.equal(view._workshopTab(), 'workshop', 'over a remembered Hub');
-  assert.equal(view._boardViewForVisit, 'board', 'as the board');
+  assert.equal(view._workshopTab(), 'all', 'over a remembered Hub');
 });
 
 test('a bare link to a project\'s /workshop opens the Workshop; a door, a switch, history and ?ws= keep theirs (audit N03 follow-up)', () => {

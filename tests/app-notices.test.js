@@ -106,9 +106,9 @@ test('the Workshop draws no "Lately in this project" panel', () => {
   assert.ok(!fs.existsSync(path.join(ROOT, 'frontend/src/features/dev-board/workshop/notices.tsx')), 'the panel is gone');
   const lander = read('frontend/src/features/dev-board/workshop/workshop.tsx');
   assert.doesNotMatch(lander, /WorkshopNotices|NoticesPanel|data-ws-notices|from '\.\/notices'/);
-  // The Workshop is its list now (30 Nov 2026), which has no such panel either; the
+  // The Workshop is the front page (./front-page.tsx), which has no such panel either; the
   // brand look's own tab, which led its Overview card into Your work, went with that look (26 Nov 2026).
-  assert.doesNotMatch(read('frontend/src/features/dev-board/list/board-list.tsx'), /WorkshopNotices|NoticesPanel|data-ws-notices/);
+  assert.doesNotMatch(read('frontend/src/features/dev-board/workshop/front-page.tsx'), /WorkshopNotices|NoticesPanel|data-ws-notices/);
   assert.doesNotMatch(read('public/css/app.css'), /\.dev-ws-notice/, 'and none of its CSS');
   assert.doesNotMatch(read('frontend/locales/en/project.json'), /"notices\./, 'and none of its words');
 });
@@ -118,6 +118,7 @@ test('a door to a project\'s hub opens the hub; a page opened again reads the ta
   // #3555: the hub's door is the general one turned to the hub, so a Recents
   // channel can open its project's Discussion tab the same way.
   assert.match(view, /_landOnHub\(slug\) \{\n\s*AppView\._landOnTab\(slug, 'status'\);\n\s*\},/);
+  // (AppView._canonicalPlace: the new Workshop, an experiment, draws the Workshop place as All items.)
   assert.match(view, /_landOnTab\(slug, tab\) \{\n\s*const key = AppView\._isWorkshopPlace\(tab\) \? AppView\._canonicalPlace\(tab\) : 'status';\n\s*AppView\._notePlaceDecided\(slug\);\n\s*AppView\._setWorkshopTab\(key, slug\);\n\s*try \{\n\s*window\.dispatchEvent\(new CustomEvent\('usernode:workshop-tab', \{ detail: \{ slug: slug \|\| null, tab: key \} \}\)\);/);
   const lander = read('frontend/src/features/dev-board/workshop/workshop.tsx');
   assert.match(lander, /if \(!door \|\| \(door\.slug && door\.slug !== v\.slug\)\) return;\n\s*setTab\(door\.tab\);/, 'a page already open switches; another project\'s door is not its');
@@ -129,7 +130,7 @@ test('a door to a project\'s hub opens the hub; a page opened again reads the ta
   assert.match(lander, /useLayoutEffect\(\(\) => \{\n\s*if \(!v\.slug\) return;\n\s*const was = tabSlug\.current;\n\s*tabSlug\.current = v\.slug;\n\s*if \(was && was !== v\.slug\) setTab\(freshTab\(v\.slug\) \|\| 'status'\);\n\s*\}, \[v\.slug\]\);/);
   // Seeded from a fresh read, not the store's last publish: that one can be
   // a tab the viewer has since left, which is what Back used to reopen on.
-  assert.match(lander, /useState<TabKey>\(\(\) => canonicalTab\(freshTab\(v\.slug\) \|\| v\.tab \|\| 'status'\)\)/);
+  assert.match(lander, /useState<TabKey>\(\(\) => canonicalTab\(freshTab\(v\.slug\) \|\| v\.tab \|\| 'status', newWorkshopOn\(\)\)\)/);
   assert.match(lander, /export function freshTab\(slug\?: string \| null\): TabKey \| null \{\n\s*\/\/ #43[^\n]*\n\s*const tab = callAppView\('_workshopTab', slug \|\| undefined\);/);
   // The doors: the logo menu row, Home's "Go to community" and a Needs you card's
   // project name. Back and Forward are not doors, and nor is a row of All

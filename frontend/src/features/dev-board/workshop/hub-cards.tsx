@@ -1168,8 +1168,8 @@ function openApp(slug: string): void {
  * (AppView._workshopRecentLive), each a door to its page: its after shot
  * when the checks took one (else a plain tile), its title, and who made it
  * and when it went live — "Homeroom bot · 1h ago" — or that it is going
- * live now. The label's door, "All in Workshop", opens the Workshop with
- * its Done card open, where everything that went live is listed. Three across on a wide window; on a
+ * live now. The label's door, "All in Workshop", opens the Workshop, where
+ * what landed is listed week by week. Three across on a wide window; on a
  * phone a row that scrolls sideways.
  *
  * NEVER EMPTY (15 Oct 2026). Before any change has gone live, the section

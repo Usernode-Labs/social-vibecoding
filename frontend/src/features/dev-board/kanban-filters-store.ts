@@ -38,14 +38,15 @@ export interface KanbanFiltersState {
   /** Bumped when the Search chip is dismissed; the search field's `key`. */
   seq: number;
   /**
-   * #1935: the Yours quick toggle's state while the strip draws it, or null
-   * when signed out (there is no "you", so it does not render) or when it is
-   * in the Filters dialog.
+   * #1935: the "Assigned to you" / "Created by you" quick toggles' state, or
+   * null when signed out (there is no "you", so they do not render).
    */
-  quick?: { yours: boolean } | null;
+  quick?: { assignedToMe?: boolean; yours: boolean } | null;
   /**
-   * 30 Nov 2026: whether Yours is on, wherever its toggle is drawn. The List
-   * reads it to draw the Homeroom bot tab's own bands for the project.
+   * 30 Nov 2026: whether Yours is on, wherever its toggle is drawn. With the
+   * new Workshop on (../../lib/new-workshop.ts) the List reads it to draw the
+   * Homeroom bot tab's own bands for the project, and `quick` carries Yours
+   * alone.
    */
   yours?: boolean;
 }
@@ -57,7 +58,6 @@ export const EMPTY_KANBAN_FILTERS: KanbanFiltersState = {
   chips: [],
   seq: 0,
   quick: null,
-  yours: false,
 };
 
 export const kanbanFiltersStore = createStore<KanbanFiltersState>(EMPTY_KANBAN_FILTERS);
