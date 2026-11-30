@@ -337,8 +337,11 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   // project's tile, its name over the item's code ("PR#40", "R#18"), the
   // title over who, when and what it is for, one tag at its end. It opens
   // beside the list where the board has room, and as its page otherwise.
+  // A Needs you row the tab listed keeps what the tab's row carried: the
+  // Dismiss of a thread somebody named you in, and its new-messages mark.
   const entryLine = (item: Item<Line>): Line => {
     const e = item.entry!;
+    const tab = item.line;
     const b = e.row.brief!;
     const title = e.row.card.title.text;
     const href = openHref(slug, e.row.card);
@@ -363,6 +366,8 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
       ref: b.n ? codeWords(b) : '',
       sub: rowWords(b, { whoFirst: true, code: false }),
       end: end || undefined,
+      dismiss: tab?.dismiss ?? null,
+      fresh: !!tab?.fresh,
     };
   };
   // A row the tab lists that the board has no row for (a private thread, a
