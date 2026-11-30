@@ -7502,5 +7502,33 @@
   "boardList.done.allEarlier": {
     "text": "All earlier weeks",
     "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, a button under the first few earlier weeks inside the open Done card in the list view: opens a page listing every week before this one."
+  },
+  "boardList.card.fresh_one": {
+    "text": "{{count}} new",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, a small tag beside the name of the Needs you card in the list view: how many of the things that need the viewer arrived since their last visit."
+  },
+  "boardList.card.fresh_other": {
+    "text": "{{count}} new",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, a small tag beside the name of the Needs you card in the list view: how many of the things that need the viewer arrived since their last visit."
+  },
+  "boardList.card.today_one": {
+    "text": "{{count}} today",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, a small tag beside the name of the Done card in the list view: how many changes went live today."
+  },
+  "boardList.card.today_other": {
+    "text": "{{count}} today",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, a small tag beside the name of the Done card in the list view: how many changes went live today."
+  },
+  "boardList.card.day_one": {
+    "text": "{{day}}: {{count}} went live",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the tooltip of one day's small bar on the Done card in the list view, which draws this week a bar a day. {{day}} is the weekday's name, for example \"Monday\"."
+  },
+  "boardList.card.day_other": {
+    "text": "{{day}}: {{count}} went live",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the tooltip of one day's small bar on the Done card in the list view, which draws this week a bar a day. {{day}} is the weekday's name, for example \"Monday\"."
+  },
+  "boardList.card.dayUnread": {
+    "text": "{{day}}: not loaded yet",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the tooltip of one day's small bar on the Done card in the list view, drawn as a dashed outline, when the list has not read that day's finished changes yet. {{day}} is the weekday's name, for example \"Monday\"."
   }
 }

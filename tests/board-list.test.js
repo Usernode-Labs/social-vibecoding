@@ -625,3 +625,50 @@ test('the new Workshop\'s follow-ups: one Show more in Done, its earlier weeks, 
   const css = read('public/css/app.css');
   assert.match(css, /\.dev-ws\[data-ws-new\] \.dev-ws-allbar \.dev-ws-search \{[^}]*border-radius: 9999px; background: var\(--one-surface\);[^}]*box-shadow: inset 0 0 0 1px var\(--one-field-line\);/);
 });
+
+test('the new Workshop\'s cards, more visual: what each is made of drawn under its line, Done\'s days, and what is moving (30 Nov 2026)', () => {
+  // The bar's parts are the line's facts: one each, in order, in the dot's shade.
+  const card = read('frontend/src/features/dev-board/list/list-card.tsx');
+  assert.match(card, /\{!loading && facts\.length > 1 \? <Facts facts=\{facts\} \/> : <span className="board-card-line" data-board-card-line="">\{line\}<\/span>\}/, 'one kind is the line alone');
+  assert.match(card, /<span key=\{fact\.text\} className="board-card-fact" data-shade=\{Math\.min\(i, SHADES - 1\)\}>\s*<i className="board-card-key" aria-hidden="true" \/>/);
+  assert.match(card, /<i key=\{fact\.text\} data-shade=\{Math\.min\(i, SHADES - 1\)\} style=\{\{ flexGrow: fact\.n \}\} \/>/);
+  assert.match(card, /<StateTag state=\{badge\.state\} className="board-card-badge" data-board-card-badge="">/, 'the tag is the shell\'s one tag');
+  assert.match(card, /className="dc-status-spinner-arc board-card-live"/, 'the turning mark is the shell\'s own');
+  const list = read(LIST);
+  assert.match(list, /const factsOf = \(parts: readonly \(readonly \[string, number\]\)\[\]\): CardFact\[\] => parts\s*\.filter\(\(\[, n\]\) => n > 0\)/, 'a kind with none is not a fact');
+  assert.match(list, /const needsLine = needLines\.length \? sentence\(needsFacts\) : none\('project:boardList\.card\.needs\.none'\);/, 'the line and the bar say the same facts');
+  assert.match(list, /live=\{!loading && groups\.making\.length > 0\}/);
+  assert.match(list, /const newNeeds = groups\.needs\.filter\(\(item\) => !!item\.line\?\.isNew\)\.length;/, 'new since your last visit, the tab\'s own mark');
+  assert.equal(message('project:boardList.card.fresh', { count: 2 }), '2 new');
+  assert.equal(message('project:boardList.card.today', { count: 3 }), '3 today');
+  assert.equal(message('project:boardList.card.day', { day: 'Monday', count: 6 }), 'Monday: 6 went live');
+
+  // Done's days: Monday first, by the week's UTC clock; a day not read yet is not a zero.
+  const d = loadTsx('frontend/src/features/dev-board/list/done-weeks.tsx');
+  const now = Date.UTC(2026, 11, 2, 15); // Wednesday 2 Dec 2026
+  assert.equal(d.dayStartUtc(now), Date.UTC(2026, 11, 2));
+  const at = (day, hour) => Date.UTC(2026, 10, 30 + day, hour);
+  const items = [{ at: at(2, 9) }, { at: at(1, 20) }, { at: at(1, 8) }, { at: at(0, 7) }, { at: Date.UTC(2026, 10, 29, 12) }];
+  const days = d.doneDays(items, false, now);
+  assert.deepEqual(days.map((x) => x.n), [1, 2, 1, 0, 0, 0, 0]);
+  assert.deepEqual(days.map((x) => x.later), [false, false, false, true, true, true, true]);
+  assert.equal(days.findIndex((x) => x.today), 2);
+  // The oldest row read is Tuesday's and the history reads on: Monday is not known.
+  assert.deepEqual(d.doneDays(items.slice(0, 2), true, now).map((x) => x.n), [null, 1, 1, 0, 0, 0, 0]);
+  assert.match(list, /const doneWeek = !narrowed && doneShown\.lines\.length \? doneDays\(doneItems, doneShown\.more, nowMs\) : null;/);
+
+  // More room, and the pictures a size up.
+  const css = read('public/css/app.css');
+  assert.match(css, /html:root #dev-board-list \.board-card-head \{\s*display: flex; align-items: center; gap: 18px; width: 100%; min-height: 80px; padding: 18px 20px;/);
+  assert.match(css, /html:root #dev-board-list \.board-card-peek-one \{\s*display: inline-flex; align-items: center; justify-content: center; width: 64px; height: 42px;/);
+  assert.match(css, /html:root #dev-board-list\[data-board-list-look="cards"\] > \.ai-lists \{ gap: 16px; \}/);
+  assert.match(css, /html:root #dev-board-list \.board-card \[data-shade="1"\] \{ --board-card-shade: color-mix\(in srgb, var\(--board-card-tone\) 40%, transparent\); \}/);
+});
+
+test('beside the list, the line between it and its column shows its grip: the column has no box to clip it (30 Nov 2026)', () => {
+  const css = read('public/css/app.css');
+  const rule = css.slice(css.indexOf('html:root body:has(.dev-ws[data-ws-view="list"]) > .dev-ws-side:not(.dev-ws-side-empty) {'));
+  assert.match(rule.slice(0, rule.indexOf('\n}') + 2), /overflow: visible;\n\}$/, 'the standard look\'s `body > .dev-ws-side { overflow: hidden }` hid the grip in the gap');
+  // The grip stands in the gap before the column's edge, outside its box.
+  assert.match(css, /\.dev-ws-side-divider \{\s*position: absolute;\s*top: 0;\s*bottom: 0;\s*inset-inline-start: -28px;/);
+});
