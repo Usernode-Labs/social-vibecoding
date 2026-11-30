@@ -278,7 +278,7 @@ test('the ladder walks places: a channel, Needs you or the Workshop goes up to t
   assert.match(read(`${DIR}/project-discussion.tsx`), /depth: 2,/);
   assert.match(read('frontend/src/features/workshop/tab-ladder.ts'), /\.sort\(\(a, b\) => \(b\.depth \|\| 0\) - \(a\.depth \|\| 0\)\)\[0\]/);
   const { pageParent } = loadTsx(`${DIR}/workshop.tsx`);
-  assert.deepEqual(['c:onboarding', 'discussion', 'needs', 'workshop', 'all', 'plan'].map(pageParent),
+  assert.deepEqual(['c:onboarding', 'discussion', 'needs', 'workshop', 'all', 'plan'].map((tab) => pageParent(tab)),
     ['status', 'status', 'status', 'status', 'workshop', 'status']);
 });
 

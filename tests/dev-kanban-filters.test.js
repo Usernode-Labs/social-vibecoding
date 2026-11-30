@@ -1433,7 +1433,9 @@ test('a declared check reading the filter bar asks for the All-items sub-view (w
     if (!/#app\/[^/]+\/workshop\b/.test(p)) continue;
     const sel = t.expectSelector || t.expectNoSelector || '';
     if (!ALL_ITEMS_ONLY.some((n) => sel.includes(n))) continue;
-    if (!/[?&]ws=all(&|$|#)/.test(p)) offenders.push(`${t.name} → ${p}`);
+    // (With the new Workshop on, ?newWorkshop=1, an experiment of 30 Nov
+    // 2026, the Workshop place IS the All-items pane, so its own route mounts it.)
+    if (!/[?&]ws=all(&|$|#)/.test(p) && !/[?&]newWorkshop=1(&|$|#)/.test(p)) offenders.push(`${t.name} → ${p}`);
   }
   assert.deepEqual(offenders.join('\n'), '',
     'these workshop-route checks read All-items nodes without ws=all');

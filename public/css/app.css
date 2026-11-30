@@ -35828,6 +35828,7 @@ html:root #dev-workshop .dev-ws[data-ws-new] .dev-ws-front-private > .dev-ws-fro
 @media (prefers-reduced-motion: reduce) {
   html:root #dev-workshop .dev-ws[data-ws-new] .dev-ws-front-private > .dev-ws-front-chev { transition: none; }
 }
+html:root:where([data-motion="reduce"]) #dev-workshop .dev-ws[data-ws-new] .dev-ws-front-private > .dev-ws-front-chev { transition: none; }
 html:root #dev-workshop .dev-ws[data-ws-new] [data-ws-private-page] { width: 100%; max-width: 760px; margin-inline: auto; }
 
 .board-list { display: flex; flex-direction: column; gap: 20px; padding: 4px 0 24px; min-width: 0; }

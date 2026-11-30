@@ -200,7 +200,7 @@ test('the Workshop tab draws it, with its other pages', () => {
   // Its other pages open in the tab as a week's does: Earlier weeks and Private requests.
   assert.match(WORKSHOP, /export const EARLIER_WEEKS = '@earlier';\nexport const PRIVATE_PAGE = '@private';/);
   assert.match(WORKSHOP, /\{tab === 'workshop' && frontPage === EARLIER_WEEKS \? \(\n\s+<EarlierWeeks/);
-  assert.match(WORKSHOP, /\{tab === 'workshop' && frontPage === PRIVATE_PAGE && slug \? <PrivateRequestsPage slug=\{slug\} onBack=\{closeFrontPage\} \/> : null\}/);
+  assert.match(WORKSHOP, /\{\(tab === 'workshop' \|\| \(newWorkshop && tab === 'all'\)\) && frontPage === PRIVATE_PAGE && slug \? <PrivateRequestsPage slug=\{slug\} onBack=\{closeFrontPage\} \/> : null\}/);
   // Mark all seen is where the log is read now, on a returning visit.
   assert.match(WORKSHOP, /const markSeen = v\.since \? \{ any: sinceRows\.length > 0, onClear: clearSince \} : null;/);
   const { EarlierWeeks } = loadTsx('frontend/src/features/dev-board/workshop/week-pages.tsx');
