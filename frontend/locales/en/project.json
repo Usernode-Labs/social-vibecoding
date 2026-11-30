@@ -7285,31 +7285,39 @@
   },
   "boardList.group.others": {
     "text": "Waiting on someone",
-    "description": "Heading of a group of the List view of a project's All items page: requests where Homeroom bot is waiting for someone to OK a plan, answer a question or decide. Followed by how many there are. The group can be folded."
+    "description": "Heading of a group of the List view of a project's All items page: requests where Homeroom bot is waiting for someone to OK a plan, answer a question or decide, then requests nobody has started, which come last. Followed by how many wait on an answer."
   },
   "boardList.group.progress": {
     "text": "In progress",
-    "description": "Heading of a group of the List view of a project's All items page: everything open that does not wait on a person's answer, from work being made to requests nobody has started, which come last. Followed by how many are moving."
+    "description": "Heading of a group of the List view of a project's All items page: open work that is moving, from work being made to changes waiting for approval. Followed by how many there are."
   },
   "boardList.notStarted": {
     "text": "Not started",
-    "description": "Grey tag at the end of a row in the In progress group of the List view of a project's All items page: a request nobody has started on yet. These rows come last in the group."
+    "description": "Grey tag at the end of a row in the Waiting on someone group of the List view of a project's All items page: a request nobody has started on yet. These rows come last in the group."
   },
-  "boardList.progress.notStarted_one": {
+  "boardList.waiting.notStarted_one": {
     "text": "{{count}} not started",
-    "description": "Beside the In progress heading of the List view of a project's All items page, after the count of what is being worked on: how many requests in the group nobody has started yet."
+    "description": "Beside the Waiting on someone heading of the List view of a project's All items page, after the count of what waits on somebody's answer: how many requests in the group nobody has started yet."
   },
-  "boardList.progress.notStarted_other": {
+  "boardList.waiting.notStarted_other": {
     "text": "{{count}} not started",
-    "description": "Beside the In progress heading of the List view of a project's All items page, after the count of what is being worked on: how many requests in the group nobody has started yet."
+    "description": "Beside the Waiting on someone heading of the List view of a project's All items page, after the count of what waits on somebody's answer: how many requests in the group nobody has started yet."
   },
-  "boardList.progress.spoken_one": {
-    "text": "{{group}}: {{moving}} under way, {{count}} not started",
-    "description": "What a screen reader says for the In progress heading of the List view of a project's All items page when the group holds requests nobody has started. {{group}} is the heading's name, {{moving}} how many are being worked on, {{count}} how many are not started."
+  "boardList.waiting.spoken_one": {
+    "text": "{{group}}: {{waiting}} waiting for an answer, {{count}} not started",
+    "description": "What a screen reader says for the Waiting on someone heading of the List view of a project's All items page when the group holds requests nobody has started. {{group}} is the heading's name, {{waiting}} how many wait on somebody's answer, {{count}} how many are not started."
   },
-  "boardList.progress.spoken_other": {
-    "text": "{{group}}: {{moving}} under way, {{count}} not started",
-    "description": "What a screen reader says for the In progress heading of the List view of a project's All items page when the group holds requests nobody has started. {{group}} is the heading's name, {{moving}} how many are being worked on, {{count}} how many are not started."
+  "boardList.waiting.spoken_other": {
+    "text": "{{group}}: {{waiting}} waiting for an answer, {{count}} not started",
+    "description": "What a screen reader says for the Waiting on someone heading of the List view of a project's All items page when the group holds requests nobody has started. {{group}} is the heading's name, {{waiting}} how many wait on somebody's answer, {{count}} how many are not started."
+  },
+  "boardList.waiting.spokenNotStarted_one": {
+    "text": "{{group}}: {{count}} not started",
+    "description": "What a screen reader says for the Waiting on someone heading of the List view of a project's All items page when nothing in it waits on an answer and it holds only requests nobody has started. {{group}} is the heading's name, {{count}} how many are not started."
+  },
+  "boardList.waiting.spokenNotStarted_other": {
+    "text": "{{group}}: {{count}} not started",
+    "description": "What a screen reader says for the Waiting on someone heading of the List view of a project's All items page when nothing in it waits on an answer and it holds only requests nobody has started. {{group}} is the heading's name, {{count}} how many are not started."
   },
   "boardList.group.done": {
     "text": "Done",

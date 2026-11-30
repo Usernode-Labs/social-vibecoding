@@ -380,32 +380,37 @@ test('the list\'s switch opens Your communities in its list mode: a pick opens t
   }
 });
 
-test('what nobody has started is In progress\'s last rows, tagged so, and its head counts only what moves (30 Nov 2026)', () => {
+test('what nobody has started is Waiting on someone\'s last rows, tagged so, and its head counts what waits on an answer (30 Nov 2026)', () => {
   const list = read(LIST);
   const all = list.slice(list.indexOf('// ── Everyone\'s'), list.indexOf('/** The item a page address names'));
-  // Being made, then waiting for approval, then not started: one band, in that order.
+  // In progress is only what moves: being made, then waiting for approval.
   assert.match(all, /const movingLines = itemLines\(\[\.\.\.groups\.making, \.\.\.groups\.review\]\);/);
-  assert.match(all, /const progressLines = \[\.\.\.movingLines, \.\.\.backlogLines\];/);
+  assert.match(all, /\{movingLines\.length \? <BandRows lines=\{movingLines\} first=\{first\(BAND_FIRST\.busy\)\} \/>/);
+  // Waiting on someone: what waits on an answer, then what nobody has started, one band, in that order.
+  assert.match(all, /const othersLines = \[\.\.\.answerLines, \.\.\.backlogLines\];/);
   // Each not-started row says so in the row's one grey tag, and asks nothing of anybody.
   assert.match(all, /itemLines\(groups\.backlog\)\.map\(\(line\): Line => \(\{\s*\.\.\.line, right: notStarted, owe: false, end: \{ kind: 'state', text: notStarted \},/);
-  // The head's pill counts what moves; the rest is said in words beside it, and the bot's head line counts what moves too.
-  assert.match(all, /count=\{loading \? null : movingLines\.length \|\| null\}/);
-  assert.match(all, /aside=\{loading \? null : progressAside\}/);
+  // The head's pill counts what waits on an answer; the rest is said in words beside it.
+  assert.match(all, /count=\{answerLines\.length \|\| null\}/);
+  assert.match(all, /aside=\{backlogLines\.length \? t\('project:boardList\.waiting\.notStarted', \{ count: backlogLines\.length \}\) : null\}/);
+  // The band shows when either has rows, and the board's request footer goes with them.
+  assert.match(all, /\{!loading && \(othersLines\.length \|\| issuesFoot\) \? band\('others', 'others', othersHead,/);
+  const others = all.slice(all.indexOf("band('others'"), all.indexOf("band('progress'"));
+  assert.match(others, /\{issuesFoot\}/);
+  // The bot's head line and Needs you's empty note count what moves.
   assert.match(all, /\{headCard\(!loading && desk\.settled, needLines\.length, movingLines\.length\)\}/);
   assert.match(all, /<NothingNeedsYou progressCount=\{movingLines\.length\} \/>/, 'nor does Nothing needs you count what nobody works on as work');
-  // The board's request footer goes with them.
-  const progress = all.slice(all.indexOf("band('progress'"), all.indexOf("band('done'"));
-  assert.match(progress, /\{issuesFoot\}/);
   assert.doesNotMatch(list, /LightBulbIcon/);
   // The words.
   const catalog = JSON.parse(read('frontend/locales/en/project.json'));
   assert.equal(catalog['boardList.group.backlog'], undefined, 'no Not started group any more');
+  assert.equal(catalog['boardList.progress.notStarted_one'], undefined);
   assert.equal(message('project:boardList.notStarted'), 'Not started');
-  assert.equal(message('project:boardList.progress.notStarted', { count: 67 }), '67 not started');
-  assert.equal(message('project:boardList.progress.spoken', { group: 'In progress', moving: 3, count: 67 }), 'In progress: 3 under way, 67 not started');
+  assert.equal(message('project:boardList.waiting.notStarted', { count: 67 }), '67 not started');
+  assert.equal(message('project:boardList.waiting.spoken', { group: 'Waiting on someone', waiting: 2, count: 67 }), 'Waiting on someone: 2 waiting for an answer, 67 not started');
+  assert.equal(message('project:boardList.waiting.spokenNotStarted', { group: 'Waiting on someone', count: 3 }), 'Waiting on someone: 3 not started', 'no "0 waiting" when nothing waits on an answer');
   // Which rows are not started is still the model's one rule.
   const m = loadTsx(MODEL);
   const g = m.groupAll({ entries: m.entriesOf(cols({ issues: [request(21)], inprogress: [change(9, 20)] })), needs: [] });
   assert.deepEqual(keys(g.backlog), ['issue:21']);
-  assert.equal(m.progressCount(g), 2, 'In progress holds both');
 });
