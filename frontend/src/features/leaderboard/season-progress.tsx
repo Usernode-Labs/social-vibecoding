@@ -31,6 +31,8 @@ export interface SeasonProgressView {
   total: number;
   /** The points the viewer has earned on them, or null when unknown. */
   points?: number | null;
+  /** How many of the viewer's actions wait for the next count (#7304). */
+  pending?: number | null;
 }
 
 const ROW = 'min-w-0 truncate text-sm leading-5 text-zinc-500 dark:text-zinc-400';
@@ -50,6 +52,8 @@ export function SeasonProgress({
   const done = Math.max(0, Math.min(total, Math.floor(Number(view.done) || 0)));
   const raw = typeof view.points === 'number' ? view.points : NaN;
   const points = Number.isFinite(raw) ? Math.max(0, Math.round(raw)) : null;
+  const rawPending = typeof view.pending === 'number' ? view.pending : NaN;
+  const pending = Number.isFinite(rawPending) ? Math.max(0, Math.floor(rawPending)) : 0;
   const counts = { done, count: total };
   return (
     <div className={className ? `flex flex-col gap-2 ${className}` : 'flex flex-col gap-2'}>
@@ -65,6 +69,9 @@ export function SeasonProgress({
           />
         )}
       </p>
+      {points != null && pending > 0 ? (
+        <p className={ROW}>{t('leaderboard:progress.pending', { count: pending })}</p>
+      ) : null}
       <div
         role="meter"
         aria-valuemin={0}

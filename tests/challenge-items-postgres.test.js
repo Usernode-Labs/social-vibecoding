@@ -18,7 +18,7 @@ const DSN = process.env.TEST_DATABASE_URL
   || 'postgres://postgres:postgres@127.0.0.1:5432/postgres';
 const SCHEMA_NAME = `challenge_items_test_${process.pid}`;
 
-const { challengeItems } = require('../src/services/topochain/challenge-items');
+const { challengeItems, pendingCounts } = require('../src/services/topochain/challenge-items');
 const scorer = require('../src/services/topochain/challenge-scorer');
 const rules = require('../src/services/topochain/challenge-rules');
 const grader = require('../src/services/topochain/challenge-grader');
@@ -505,5 +505,85 @@ test('the itemized list against a real PostgreSQL', async (t) => {
     const other = await seedChallenge(pool, eventId, { measure: 'TRY_APPS' });
     assert.equal(await challengeItems(pool, { userId: viewer, challengeId: other, now: NOW }), null);
     assert.equal(await challengeItems(pool, { userId: viewer, challengeId: 99999, now: NOW }), null);
+  });
+
+  await t.test('#7304: pendingCounts counts the reports the next count will grade', async () => {
+    const viewer = await seedUser(pool, 'waiting-reporter');
+    const other = await seedUser(pool, 'waiting-other');
+    const challengeId = await seedChallenge(pool, eventId, { target: 2, points: 1000, category: 'REGULAR' });
+    await seedApp(pool, { id: 8, communityId: 1, createdBy: other, slug: 'waiting', name: 'Waiting' });
+
+    // Already paid: counted, and not waiting for anything.
+    const counted = await seedReport(pool, viewer, {
+      appId: 8, description: 'The save button does nothing after the form is filled in.',
+      createdAt: new Date(NOW - 5 * HOUR), issueNumber: 51,
+    });
+    await creditFeedback(pool, challengeId, viewer, counted);
+    // Eligible and ungraded: the next count pays it.
+    const grading = await seedReport(pool, viewer, {
+      appId: 8, description: 'Drag and drop stops working once a second list is added.',
+      createdAt: new Date(NOW - 2 * HOUR), issueNumber: 52,
+    });
+    // Over the target (credits already at 1, and the one above takes the
+    // second slot): the next count will not take it.
+    const over = await seedReport(pool, viewer, {
+      appId: 8, description: 'The header text is clipped on a narrow phone screen.',
+      createdAt: new Date(NOW - HOUR), issueNumber: 53,
+    });
+
+    const pending = await pendingCounts(pool, { userId: viewer, challengeIds: [challengeId], now: NOW });
+    assert.equal(pending.get(challengeId), 1, 'one report waits; the paid and the over-target one do not');
+
+    // The split left challengeItems' own output as it was: the same four
+    // keys, and no pending field on an item.
+    const data = await challengeItems(pool, { userId: viewer, challengeId, now: NOW });
+    assert.deepEqual(Object.keys(data), ['measure', 'target', 'weekly', 'items']);
+    assert.equal(data.items.find((i) => i.key === `feedback:${grading}`).status, 'grading');
+    assert.equal(data.items.find((i) => i.key === `feedback:${over}`).status, 'over_target');
+    assert.equal('pending_count' in data.items[0], false);
+
+    // Once the credit is written the item reads counted and the count drops.
+    await creditFeedback(pool, challengeId, viewer, grading);
+    const after = await pendingCounts(pool, { userId: viewer, challengeIds: [challengeId], now: NOW });
+    assert.equal(after.get(challengeId), undefined, 'nothing waits once the credit is written');
+
+    // A challenge no graded rule pays contributes nothing; nor does a
+    // challenge outside the list passed in.
+    const ungraded = await seedChallenge(pool, eventId, { measure: 'TRY_APPS' });
+    assert.equal((await pendingCounts(pool, {
+      userId: viewer, challengeIds: [ungraded], now: NOW,
+    })).size, 0);
+    assert.equal((await pendingCounts(pool, {
+      userId: viewer, challengeIds: [challengeId], now: NOW,
+    })).size, 0);
+  });
+
+  await t.test('#7304: pendingCounts counts accepted proposals the next count will pay', async () => {
+    const viewer = await seedUser(pool, 'waiting-builder');
+    const other = await seedUser(pool, 'waiting-author');
+    const challengeId = await seedChallenge(pool, eventId, {
+      measure: 'PROPOSAL_ACCEPTED', target: 2, points: 500,
+    });
+    await seedApp(pool, { id: 9, communityId: 1, createdBy: other, slug: 'waiting-build', name: 'Waiting Build' });
+
+    // An unforced merge with no credit yet: the next count pays it.
+    const pending = await seedSession(pool, {
+      appId: 9, userId: viewer, status: 'merged', prNumber: 121, prTitle: 'Faster search',
+      promotedAt: new Date(NOW - 3 * DAY), mergedAt: new Date(NOW - 2 * HOUR), liveAt: new Date(NOW - 2 * HOUR),
+    });
+    const pendingEvent = await mergeEvent(pool, pending, viewer, { at: new Date(NOW - 2 * HOUR) });
+    // A forced merge: never counted, so never waiting.
+    const forced = await seedSession(pool, {
+      appId: 9, userId: viewer, status: 'merged', prNumber: 122, prTitle: 'New colours',
+      promotedAt: new Date(NOW - 2 * DAY), mergedAt: new Date(NOW - HOUR), liveAt: new Date(NOW - HOUR),
+    });
+    await mergeEvent(pool, forced, viewer, { at: new Date(NOW - HOUR), forced: true });
+
+    const counts = await pendingCounts(pool, { userId: viewer, challengeIds: [challengeId], now: NOW });
+    assert.equal(counts.get(challengeId), 1, 'the accepted proposal waits; the forced merge does not');
+
+    await creditMerge(pool, challengeId, viewer, pendingEvent);
+    const after = await pendingCounts(pool, { userId: viewer, challengeIds: [challengeId], now: NOW });
+    assert.equal(after.get(challengeId), undefined, 'the line clears once the credit is written');
   });
 });

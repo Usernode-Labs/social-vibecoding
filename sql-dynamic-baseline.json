@@ -2155,7 +2155,7 @@
       "source": "src/services/topochain/challenge-items.js",
       "kind": "runtime-built-identifier",
       "fingerprint": "2eb7672a10ede70da2e0",
-      "count": 1,
+      "count": 2,
       "preview": "scorer.RULE_CHALLENGES_SQL"
     },
     {

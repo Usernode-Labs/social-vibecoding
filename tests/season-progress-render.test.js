@@ -52,6 +52,29 @@ test('nothing at zero, and the figure never runs past the total', () => {
   assert.match(none, /style="width:0%"/, 'nobody has started: no fill');
 });
 
+test('#7304: a line under the summary says what waits for the next count', () => {
+  const html = render({ done: 4, total: 11, points: 3500, pending: 2 }, { id: 'x' });
+  assert.equal(message('leaderboard:progress.pending', { count: 2 }), '2 waiting for the next count');
+  const summary = html.indexOf('3,500 pts');
+  const line = html.indexOf('2 waiting for the next count');
+  const bar = html.indexOf('role="meter"');
+  assert.ok(summary >= 0 && line > summary && bar > line,
+    'the line sits between the summary line and the bar');
+  assert.match(html,
+    /<p class="min-w-0 truncate text-sm leading-5 text-zinc-500 dark:text-zinc-400">2 waiting for the next count<\/p>/,
+    'the same small grey text as the summary, no pill, colour or icon');
+  // The summary line itself is untouched.
+  assert.match(html, /<p id="x"[^>]*><span class="[^"]*font-semibold[^"]*">3,500 pts<\/span> · 4 of 11 done<\/p>/);
+});
+
+test('#7304: nothing at zero or null, and nothing when points are unknown', () => {
+  for (const pending of [0, null, undefined, -2, 'two']) {
+    assert.doesNotMatch(render({ done: 4, total: 11, points: 3500, pending }), /waiting for the next count/,
+      `pending ${JSON.stringify(pending)}`);
+  }
+  assert.doesNotMatch(render({ done: 4, total: 11, points: null, pending: 2 }), /waiting for the next count/);
+});
+
 test('every challenge done, the bar is the cards\' green', () => {
   const html = render({ done: 9, total: 9, points: 2000 });
   assert.match(html, /style="width:100%"/);

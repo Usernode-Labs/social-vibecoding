@@ -210,11 +210,11 @@ test('a weekly challenge’s counted rail says this week; a yes-or-no one keeps 
 test('the summary counts every challenge on the tab, and the viewer’s points once they are known', () => {
   const { pane, store } = loadPane({ challenges: MIXED });
   pane._renderGrid();
-  assert.deepEqual({ ...gridOf(store).progress }, { done: 2, total: 8, points: null },
+  assert.deepEqual({ ...gridOf(store).progress }, { done: 2, total: 8, points: null, pending: null },
     'before the viewer’s own rows land (or signed out) the points are unknown, not 0');
   pane._mine = new Map([[1, { activities_total: 500 }], [4, { activities_total: 3000 }], [9, { activities_total: 99 }]]);
   pane._renderGrid();
-  assert.deepEqual({ ...gridOf(store).progress }, { done: 2, total: 8, points: 3500 },
+  assert.deepEqual({ ...gridOf(store).progress }, { done: 2, total: 8, points: 3500, pending: 0 },
     'the points the viewer earned on the challenges in view, and only those');
 });
 

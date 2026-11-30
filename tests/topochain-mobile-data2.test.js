@@ -541,6 +541,64 @@ test('GET /challenges: event scope — effective merge, category uppercase, cta_
   });
 });
 
+// #7304: the handler's pending read, stubbed at the module boundary so the
+// route's own contract (the field, its default, and its failure) is what is
+// under test; the count itself is pinned against PostgreSQL in
+// tests/challenge-items-postgres.test.js.
+function withChallengeItemsService(overrides, fn) {
+  const serviceModulePath = require.resolve('../src/services/topochain/challenge-items');
+  const original = require.cache[serviceModulePath];
+  require.cache[serviceModulePath] = {
+    exports: { challengeItems: async () => null, ...overrides },
+    loaded: true, id: serviceModulePath, filename: serviceModulePath,
+    paths: original ? original.paths : [],
+  };
+  const restore = () => {
+    if (original) require.cache[serviceModulePath] = original;
+    else delete require.cache[serviceModulePath];
+  };
+  try {
+    return Promise.resolve(fn()).finally(restore);
+  } catch (err) {
+    restore();
+    throw err;
+  }
+}
+
+test('GET /challenges: each row carries pending_count, 0 when nothing waits (#7304)', async () => {
+  const calls = [];
+  await withChallengeItemsService({
+    pendingCounts: async (pool, args) => {
+      calls.push(args);
+      return new Map([[1, 2]]);
+    },
+  }, () => withServer({}, async (base) => {
+    const res = await getJson(base, '/api/v4/mobile/challenges?season_event_id=100', CAROL);
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.equal(calls.length, 1, 'read once for the whole list');
+    assert.equal(calls[0].userId, 3, 'the authenticated viewer');
+    assert.ok(calls[0].challengeIds.includes(1), 'the listed challenge ids');
+    const one = body.data.find((c) => c.id === 1);
+    assert.equal(one.pending_count, 2);
+    const two = body.data.find((c) => c.id === 2);
+    assert.equal(two.pending_count, 0, 'a challenge with nothing waiting says zero');
+    for (const c of body.data) assert.equal(typeof c.pending_count, 'number');
+  }));
+});
+
+test('GET /challenges: a failing pending read leaves the field off and still answers 200 (#7304)', async () => {
+  await withChallengeItemsService({
+    pendingCounts: async () => { throw new Error('pending read exploded'); },
+  }, () => withServer({}, async (base) => {
+    const res = await getJson(base, '/api/v4/mobile/challenges?season_event_id=100', CAROL);
+    assert.equal(res.status, 200, 'the list still answers');
+    const body = await res.json();
+    assert.ok(body.data.length > 0);
+    for (const c of body.data) assert.equal('pending_count' in c, false, 'the field is left off');
+  }));
+});
+
 test('GET /challenges: each credit says the change it came from, on a project the viewer may see (#3247)', async () => {
   const credit = (id, challengeId, key) => ({
     id, user_id: 3, challenge_id: challengeId, points: '500.00', description: `Credit ${id}`,

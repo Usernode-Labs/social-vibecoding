@@ -87,7 +87,7 @@ test('History groups Done then In progress, and leaves out a challenge with no p
   assert.equal(view.done[0].points, '500 pts', 'a finished challenge says what it earned');
   assert.equal(view.progressGroup[0].points, '250 pts so far');
   assert.equal(view.done[1].points, null, 'nothing earned, nothing said');
-  assert.deepEqual({ ...view.progress }, { done: 2, total: 4, points: 750 });
+  assert.deepEqual({ ...view.progress }, { done: 2, total: 4, points: 750, pending: 0 });
 });
 
 test('every action behind a challenge is listed newest first, the ones that did not count too', () => {

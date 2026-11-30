@@ -195,6 +195,17 @@ async function challengeItems(pool, { userId, challengeId, now = Date.now() } = 
     && (r.measure === 'USEFUL_FEEDBACK' || r.measure === 'PROPOSAL_ACCEPTED')
     && r.rule_enabled !== false);
   if (!row) return null;
+
+  const out = await itemsForRow(pool, { viewer, row, now });
+  return { ...out, items: out.items.slice(0, ITEM_LIMIT) };
+}
+
+// The viewer's items for one rule row, from step 2 of challengeItems down.
+// Split out so a caller that already holds the rule row (pendingCounts) does
+// not re-read it, and so both read the plan by the same path. Returns the
+// FULL list, before ITEM_LIMIT: the count must not be capped by the page.
+async function itemsForRow(pool, { viewer, row, now = Date.now() }) {
+  const challenge = Number(row.challenge_id);
   const rule = ruleOf(row);
   const window = rules.resolveWindow(row, { now });
   const target = rules.effectiveTarget(rule, row);
@@ -228,8 +239,46 @@ async function challengeItems(pool, { userId, challengeId, now = Date.now() } = 
     measure,
     target: Number.isFinite(target) ? target : null,
     weekly,
-    items: items.slice(0, ITEM_LIMIT),
+    items,
   };
+}
+
+const PENDING_STATUSES = new Set(['grading', 'pending_count']);
+const GRADED_MEASURES = new Set(['USEFUL_FEEDBACK', 'PROPOSAL_ACCEPTED']);
+
+// #7304: how many of the viewer's actions on the challenges given are waiting
+// for the next scheduled count — a report the next pass will grade, or an
+// accepted proposal it will pay. Counted item by item through the same rule
+// row, eligibility test, junk filter and plan the scorer uses (itemsForRow),
+// so the figure can never disagree with the pass that follows. Read-only: it
+// writes nothing, grades nothing and never calls the model.
+//
+// Returns Map<challengeId, count> holding only counts above zero; a challenge
+// with no enabled graded rule, or nothing waiting, is absent.
+async function pendingCounts(pool, { userId, challengeIds, now = Date.now() } = {}) {
+  const viewer = Number(userId);
+  if (!Number.isFinite(viewer) || !viewer) return new Map();
+  const ids = new Set((Array.isArray(challengeIds) ? challengeIds : [])
+    .map(Number)
+    .filter((id) => Number.isFinite(id) && id > 0));
+  if (!ids.size) return new Map();
+
+  const { rows: ruleRows } = await pool.query(scorer.RULE_CHALLENGES_SQL, [scorer.ONBOARDING_LIMIT]);
+  const counts = new Map();
+  // One row per challenge, the first graded enabled one, as challengeItems'
+  // own find picks it: a second rule for the same challenge must not count
+  // the same items twice.
+  const seen = new Set();
+  for (const row of ruleRows) {
+    const id = Number(row.challenge_id);
+    if (!ids.has(id) || seen.has(id)) continue;
+    if (!GRADED_MEASURES.has(row.measure) || row.rule_enabled === false) continue;
+    seen.add(id);
+    const { items } = await itemsForRow(pool, { viewer, row, now });
+    const count = items.filter((item) => PENDING_STATUSES.has(item.status)).length;
+    if (count > 0) counts.set(id, count);
+  }
+  return counts;
 }
 
 async function feedbackItems(pool, {
@@ -400,4 +449,6 @@ function newestFirst(a, b) {
   return at(b) - at(a);
 }
 
-module.exports = { challengeItems, VIEWER_FEEDBACK_SQL, VIEWER_PROPOSALS_SQL };
+module.exports = {
+  challengeItems, pendingCounts, VIEWER_FEEDBACK_SQL, VIEWER_PROPOSALS_SQL,
+};

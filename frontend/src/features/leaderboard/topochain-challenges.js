@@ -214,6 +214,21 @@ const TopochainChallenges = {
     return earned;
   },
 
+  // #7304: how many of the viewer's actions on the challenges in view the
+  // next scheduled count will grade or pay, from the `pending_count` the
+  // personal read carries. Null when there are no rows to read (signed out,
+  // or before the personal read lands), like _earnedPoints, so nothing shows.
+  _pendingCount(challenges) {
+    const mine = TopochainChallenges._mine;
+    if (!mine || !mine.size) return null;
+    let pending = 0;
+    for (const c of Array.isArray(challenges) ? challenges : []) {
+      const m = mine.get(Number(c && c.id)) || null;
+      pending += Math.max(0, Number(m && m.pending_count) || 0);
+    }
+    return pending;
+  },
+
   // href-safe URL: only http(s) links are ever rendered as a real anchor.
   // This is the ONE guard React does not make redundant. Rendering through a
   // component stops attribute breakout for free, but it does NOT stop a
@@ -686,6 +701,7 @@ const TopochainChallenges = {
       done: list.filter((c) => TopochainChallenges._isDone(c)).length,
       total: list.length,
       points: TopochainChallenges._earnedPoints(list),
+      pending: TopochainChallenges._pendingCount(list),
     };
   },
 

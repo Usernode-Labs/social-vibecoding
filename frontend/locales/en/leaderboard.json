@@ -255,6 +255,14 @@
     "text": "<0>{{points}}</0> · {{done}} of {{count}} done",
     "description": "The summary line over the Challenges tab's grid, e.g. \"3,500 pts · 4 of 11 done\". <0> wraps the points, drawn in bold. {{points}} is the viewer's points, already written out (\"3,500 pts\"); {{done}} is how many challenges they finished and {{count}} how many there are."
   },
+  "progress.pending_one": {
+    "text": "{{count}} waiting for the next count",
+    "description": "Under the summary line over the Challenges tab's grid: how many of the viewer's reports and accepted proposals the next scheduled count will grade or pay. {{count}} is a number."
+  },
+  "progress.pending_other": {
+    "text": "{{count}} waiting for the next count",
+    "description": "Under the summary line over the Challenges tab's grid: how many of the viewer's reports and accepted proposals the next scheduled count will grade or pay. {{count}} is a number."
+  },
   "challenges.detail.header": {
     "text": "Challenge",
     "description": "Title in the app's header while one challenge's page is open. A noun."

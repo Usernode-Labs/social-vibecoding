@@ -51,7 +51,7 @@ const {
 } = require('../../services/topochain/challenge-onboarding');
 const { isWeekly, weekStartMs } = require('../../services/topochain/challenge-rules');
 const { inviteStatuses } = require('../../services/topochain/invite-statuses');
-const { challengeItems } = require('../../services/topochain/challenge-items');
+const { challengeItems, pendingCounts } = require('../../services/topochain/challenge-items');
 const { checkAppAccess } = require('../../services/app-access');
 
 const { Router } = require('express');
@@ -1588,6 +1588,21 @@ function topochainMobileRoutes(config) {
           const endOk = !it.schedule_end || new Date(it.schedule_end).getTime() >= now;
           return startOk && endOk;
         });
+      }
+
+      // #7304: how many of the viewer's actions on the challenges in view the
+      // next scheduled count will grade or pay, from the same rule rows and
+      // plan the scorer uses (./challenge-items.js) — so the figure on the
+      // Challenges tab cannot disagree with the pass that follows. Additive:
+      // when the read fails the field is left off and the list still answers.
+      try {
+        const pending = await pendingCounts(pool, {
+          userId: req.user.id,
+          challengeIds: items.map((it) => Number(it.id)),
+        });
+        for (const item of items) item.pending_count = pending.get(Number(item.id)) || 0;
+      } catch (err) {
+        log.warn('topochain-mobile', 'GET /challenges pending counts failed', { message: err.message });
       }
 
       // No `onboarding` summary any more (#4635): nothing is gated, and the
