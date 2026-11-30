@@ -33315,16 +33315,23 @@ html:root :is(#ai-screen, #dev-board-list) .ai-lists :is([data-ai-group-more], [
    first three things as small pictures and a chevron; open, the same head
    (on the quiet fill, Show less at its end) over its rows. Needs you's head
    wears the sky tint while anything needs you. Under 520px of list the
-   pictures go and Show less is its chevron alone. */
+   pictures go and Show less is its chevron alone.
+   30 Nov 2026: more room (18 by 20 inside each head, 16 between cards), the
+   pictures a size up (64 by 42), and what a card is made of drawn under its
+   line: a dot before each fact and a bar with one part for each, in the same
+   order and shade (`--board-card-tone`, the card's own ink, then paler);
+   Done's bar is this week's days. Beside the name, the turning mark while
+   something is being made and one StateTag ("2 new", "3 today"). */
 html:root #dev-board-list .board-card { padding: 6px; }
+html:root #dev-board-list[data-board-list-look="cards"] > .ai-lists { gap: 16px; }
 html:root #dev-board-list .board-card-head {
-  display: flex; align-items: center; gap: 14px; width: 100%; min-height: 72px; padding: 12px 14px;
+  display: flex; align-items: center; gap: 18px; width: 100%; min-height: 80px; padding: 18px 20px;
   border: 0; border-radius: 14px; background: none; font: inherit; text-align: start; color: var(--one-ink);
 }
 html:root #dev-board-list button.board-card-head { cursor: pointer; }
 html:root #dev-board-list button.board-card-head:hover { background: var(--one-quiet); }
 html:root #dev-board-list button.board-card-head:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
-html:root #dev-board-list .board-card[data-board-card="open"] .board-card-head { min-height: 60px; background: var(--one-quiet); }
+html:root #dev-board-list .board-card[data-board-card="open"] .board-card-head { min-height: 64px; background: var(--one-quiet); }
 html:root #dev-board-list .board-card[data-owe] .board-card-head,
 html:root #dev-board-list .board-card[data-owe] button.board-card-head:hover { background: var(--one-sky-tint); color: var(--one-sky-ink); }
 html:root #dev-board-list .board-card[data-owe] button.board-card-head:hover { background: var(--one-sky-tint-hover); }
@@ -33335,7 +33342,7 @@ html:root #dev-board-list .board-card-n {
 /* Still being read: a quiet block where the number will be. */
 html:root #dev-board-list .board-card-n:empty::before { content: ""; display: inline-block; width: 28px; height: 28px; border-radius: 8px; background: var(--one-quiet); vertical-align: middle; }
 html:root #dev-board-list .board-card[data-empty] .board-card-n { color: var(--one-ink-3); }
-html:root #dev-board-list .board-card-text { display: flex; flex: 1 1 auto; flex-direction: column; gap: 1px; min-width: 0; }
+html:root #dev-board-list .board-card-text { display: flex; flex: 1 1 auto; flex-direction: column; gap: 4px; min-width: 0; }
 html:root #dev-board-list .board-card-name { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 16px; font-weight: 650; line-height: 20px; }
 html:root #dev-board-list .board-card-icon { display: inline-flex; flex: none; }
 html:root #dev-board-list .board-card-icon > svg { width: 19px; height: 19px; }
@@ -33343,8 +33350,8 @@ html:root #dev-board-list .board-card-line { font-size: 14px; line-height: 19px;
 html:root #dev-board-list .board-card[data-owe] .board-card-line { color: inherit; opacity: .8; }
 html:root #dev-board-list .board-card-peek { display: flex; flex: none; }
 html:root #dev-board-list .board-card-peek-one {
-  display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 32px;
-  margin-inline-start: -10px; border-radius: 8px; overflow: hidden; background: var(--one-surface);
+  display: inline-flex; align-items: center; justify-content: center; width: 64px; height: 42px;
+  margin-inline-start: -13px; border-radius: 10px; overflow: hidden; background: var(--one-surface);
   box-shadow: 0 0 0 2px var(--one-surface), inset 0 0 0 1px var(--one-hair);
 }
 html:root #dev-board-list .board-card-peek-one:first-child { margin-inline-start: 0; }
@@ -33355,8 +33362,38 @@ html:root #dev-board-list .board-card-chev { width: 18px; height: 18px; flex: no
 html:root #dev-board-list .board-card[data-owe] .board-card-chev { color: inherit; }
 html:root #dev-board-list .board-card-less { display: inline-flex; flex: none; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; white-space: nowrap; color: inherit; opacity: .8; }
 html:root #dev-board-list .board-card-less > .board-card-chev { color: inherit; }
+/* What is moving, beside the name. */
+html:root #dev-board-list .board-card-live { flex: none; width: 14px; height: 14px; margin: 0; border-color: var(--lit-ink); border-inline-end-color: transparent; }
+html:root #dev-board-list .board-card-badge { flex: none; }
+/* What it is made of: the card's own ink, then each fact paler. */
+html:root #dev-board-list .board-card { --board-card-tone: var(--one-ink-2); }
+html:root #dev-board-list .board-card[data-owe] { --board-card-tone: var(--one-sky-ink); }
+html:root #dev-board-list .board-card[data-ai-sheet="progress"] { --board-card-tone: var(--lit-ink); }
+html:root #dev-board-list .board-card [data-shade="0"] { --board-card-shade: var(--board-card-tone); }
+html:root #dev-board-list .board-card [data-shade="1"] { --board-card-shade: color-mix(in srgb, var(--board-card-tone) 40%, transparent); }
+html:root #dev-board-list .board-card [data-shade="2"] { --board-card-shade: color-mix(in srgb, var(--board-card-tone) 24%, transparent); }
+html:root #dev-board-list .board-card [data-shade="3"] { --board-card-shade: color-mix(in srgb, var(--board-card-tone) 14%, transparent); }
+html:root #dev-board-list .board-card-facts { display: flex; flex-wrap: nowrap; align-items: center; gap: 2px 14px; text-overflow: clip; }
+html:root #dev-board-list .board-card-fact { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+html:root #dev-board-list .board-card-key { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--board-card-shade); }
+html:root #dev-board-list .board-card-bar { display: flex; gap: 3px; width: min(100%, 320px); height: 8px; margin-top: 4px; }
+html:root #dev-board-list .board-card-bar > i { display: block; flex-basis: 0; min-width: 8px; height: 100%; border-radius: 4px; background: var(--board-card-shade); }
+/* Done's week: a bar a day, green as a finished count is; a day not read yet dashed; a day to come its letter alone. */
+html:root #dev-board-list .board-card-days { display: flex; align-items: flex-end; gap: 6px; height: 34px; margin-top: 4px; }
+html:root #dev-board-list .board-card-day { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; width: 16px; height: 100%; }
+html:root #dev-board-list .board-card-day > i { display: block; width: 12px; height: 3px; border-radius: 3px; background: var(--state-ok); }
+html:root #dev-board-list .board-card-day[data-day="none"] > i { background: var(--one-quiet); }
+html:root #dev-board-list .board-card-day[data-day="unread"] > i { height: 12px; background: transparent; outline: 1px dashed var(--one-field-line); outline-offset: -1px; }
+html:root #dev-board-list .board-card-day[data-day="later"] > i { background: transparent; }
+html:root #dev-board-list .board-card-day > b { font-size: 10px; line-height: 11px; font-weight: 600; color: var(--one-ink-3); }
+html:root #dev-board-list .board-card-day[data-today] > b { color: var(--one-ink); }
+html:root #dev-board-list .board-card-day[data-day="later"] > b { opacity: .55; }
 @container ai-list (max-width: 519.98px) {
-  html:root #dev-board-list .board-card-head { gap: 12px; min-height: 64px; padding: 10px 12px; }
+  html:root #dev-board-list .board-card-facts { flex-wrap: wrap; }
+  html:root #dev-board-list .board-card-bar { width: 100%; }
+}
+@container ai-list (max-width: 519.98px) {
+  html:root #dev-board-list .board-card-head { gap: 14px; min-height: 72px; padding: 14px 16px; }
   html:root #dev-board-list .board-card-n { min-width: 36px; font-size: 28px; line-height: 32px; }
   html:root #dev-board-list .board-card-peek { display: none; }
   html:root #dev-board-list .board-card-less { font-size: 0; gap: 0; }
@@ -35902,6 +35939,11 @@ html:root body #dev-workshop:has(> .dev-ws[data-ws-tab="all"][data-ws-list-split
 html:root body:has(.dev-ws[data-ws-view="list"]) > .dev-ws-side:not(.dev-ws-side-empty) {
   inset-inline-end: 0; bottom: 0;
   border-radius: 0; background: transparent; background-color: transparent; box-shadow: none;
+  /* No box, so nothing to clip: the line's grip (side-divider.tsx) stands in
+     the gap before the column's edge, and the standard look's
+     `body > .dev-ws-side { overflow: hidden }` hid it there (30 Nov 2026). The
+     column's pages and its chat scroll inside their own panes. */
+  overflow: visible;
 }
 /* THE LIST'S CHAT, BESIDE IT (30 Nov 2026, features/dev-board/list/
    beside-chat.tsx): with nothing opened, the place beside the list holds the

@@ -82,9 +82,9 @@ import {
 } from './model';
 import { WORKSHOP_CHAT_HOST } from './beside-chat';
 import { usePrefs } from './prefs';
-import { ListCard } from './list-card';
+import { ListCard, type CardFact } from './list-card';
 import { setCardOpen, useOpenCards, type CardKey } from './open-cards';
-import { DoneWeeks, doneRows, type DoneItem } from './done-weeks';
+import { DoneWeeks, dayStartUtc, doneDays, doneRows, type DoneItem } from './done-weeks';
 import { useNewWorkshop } from '../../../lib/new-workshop';
 import type { SinceWeek } from '../workshop/workshop';
 
@@ -532,25 +532,36 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   const none = (key: string) => t(filtering ? 'project:boardList.card.filtered' : yoursOn ? 'project:boardList.card.yoursNone' : key);
   const doneShown = doneRows(doneItems, narrowed, !!doneCol?.footer && doneCol.footer.kind === 'loadMerged', Date.now());
 
-  // Each card's one line: what it is made of, or why it is empty.
+  // Each card's one line: what it is made of, or why it is empty. Its facts,
+  // each with its number, are the parts of the bar under it (./list-card.tsx).
+  const factsOf = (parts: readonly (readonly [string, number])[]): CardFact[] => parts
+    .filter(([, n]) => n > 0).map(([text, n]) => ({ text, n }));
+  const sentence = (list: readonly CardFact[]) => facts(list.map((fact) => fact.text));
   const tally = needsTally(groups.needs);
-  const needsLine = needLines.length ? facts([
-    tally.votes ? t('project:boardList.card.needs.votes', { count: tally.votes }) : '',
-    tally.plans ? t('project:boardList.card.needs.plans', { count: tally.plans }) : '',
-    tally.replies ? t('project:boardList.card.needs.replies', { count: tally.replies }) : '',
-    tally.other ? t('project:boardList.card.needs.other', { count: tally.other }) : '',
-  ]) : none('project:boardList.card.needs.none');
+  const needsFacts = factsOf([
+    [t('project:boardList.card.needs.votes', { count: tally.votes }), tally.votes],
+    [t('project:boardList.card.needs.plans', { count: tally.plans }), tally.plans],
+    [t('project:boardList.card.needs.replies', { count: tally.replies }), tally.replies],
+    [t('project:boardList.card.needs.other', { count: tally.other }), tally.other],
+  ]);
+  const needsLine = needLines.length ? sentence(needsFacts) : none('project:boardList.card.needs.none');
   const who = waitsOn(groups.others);
-  const othersLine = othersLines.length ? facts([
-    answerLines.length
-      ? (who ? t('project:boardList.card.others.on', { count: answerLines.length, who }) : t('project:boardList.card.others.answer', { count: answerLines.length }))
-      : '',
-    backlogLines.length ? t('project:boardList.waiting.notStarted', { count: backlogLines.length }) : '',
-  ]) : none('project:boardList.card.others.none');
-  const progressLine = movingLines.length ? facts([
-    groups.making.length ? t('project:boardList.card.progress.making', { count: groups.making.length }) : '',
-    groups.review.length ? t('project:boardList.card.progress.review', { count: groups.review.length }) : '',
-  ]) : none('project:boardList.card.progress.none');
+  const othersFacts = factsOf([
+    [who ? t('project:boardList.card.others.on', { count: answerLines.length, who }) : t('project:boardList.card.others.answer', { count: answerLines.length }), answerLines.length],
+    [t('project:boardList.waiting.notStarted', { count: backlogLines.length }), backlogLines.length],
+  ]);
+  const othersLine = othersLines.length ? sentence(othersFacts) : none('project:boardList.card.others.none');
+  const progressFacts = factsOf([
+    [t('project:boardList.card.progress.making', { count: groups.making.length }), groups.making.length],
+    [t('project:boardList.card.progress.review', { count: groups.review.length }), groups.review.length],
+  ]);
+  const progressLine = movingLines.length ? sentence(progressFacts) : none('project:boardList.card.progress.none');
+  // What is moving, beside each name: what arrived in Needs you since your
+  // last visit (the tab's own mark), the turning mark while something is
+  // being made, and what went live today.
+  const nowMs = Date.now();
+  const newNeeds = groups.needs.filter((item) => !!item.line?.isNew).length;
+  const liveToday = doneItems.filter((item) => item.at >= dayStartUtc(nowMs)).length;
   // Done's number is what went live this week (the Workshop's own count,
   // AppView's dashboard), its rows this week's and then each week before
   // it as one row (./done-weeks.tsx); while the list is narrowed, what
@@ -564,6 +575,9 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
       : week == null ? t('project:boardList.card.done.live', { count: total })
         : week ? t('project:boardList.card.done.week', { count: week })
           : t('project:boardList.card.done.quiet', { count: total });
+
+  // Done's week, a bar a day, while the list is the whole project's.
+  const doneWeek = !narrowed && doneShown.lines.length ? doneDays(doneItems, doneShown.more, nowMs) : null;
 
   // A card's rows open and shut with it; while the filter bar narrows the
   // list, every card with a match is open.
@@ -579,6 +593,8 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
           icon={<UserIcon />}
           count={waitingNeeds ? null : needLines.length}
           line={waitingNeeds ? reading(names.needs) : needsLine}
+          facts={waitingNeeds ? undefined : needsFacts}
+          badge={!waitingNeeds && newNeeds ? { text: t('project:boardList.card.fresh', { count: newNeeds }), state: 'needs' } : null}
           owe
           peeks={needLines}
           open={opened.needs}
@@ -596,6 +612,7 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
           icon={<UserGroupIcon />}
           count={loading ? null : othersLines.length}
           line={loading ? reading(names.others) : othersLine}
+          facts={loading ? undefined : othersFacts}
           peeks={othersLines}
           open={opened.others}
           some={othersLines.length > 0 || !!issuesFoot}
@@ -613,6 +630,8 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
           icon={<ClockIcon />}
           count={loading ? null : movingLines.length}
           line={loading ? reading(names.progress) : progressLine}
+          facts={loading ? undefined : progressFacts}
+          live={!loading && groups.making.length > 0}
           peeks={movingLines}
           open={opened.progress}
           some={movingLines.length > 0 || extras.length > 0}
@@ -630,6 +649,8 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
           icon={<CheckIcon strokeWidth="2.25" />}
           count={loading || doneCol?.pending ? null : doneCount}
           line={loading || doneCol?.pending ? reading(names.done) : doneLine}
+          days={loading || doneCol?.pending ? null : doneWeek}
+          badge={!loading && !doneCol?.pending && !narrowed && liveToday ? { text: t('project:boardList.card.today', { count: liveToday }), state: 'plain' } : null}
           peeks={narrowed ? doneLines : doneShown.lines}
           open={opened.done}
           some={doneLines.length > 0 || !!doneCol?.footer || (!narrowed && weeks.some((w) => !w.live))}
