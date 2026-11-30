@@ -155,7 +155,27 @@ test('the list is a view the address can ask for, and the board is the default',
   assert.equal(p.viewAsked('?board=board'), 'board');
   assert.equal(p.viewAsked('?board=cards'), null);
   assert.equal(p.viewAsked(''), null);
-  assert.deepEqual(p.DEFAULT_PREFS, { view: 'board', yours: false, othersOpen: false });
+  assert.deepEqual(p.DEFAULT_PREFS, {
+    view: 'board', yours: false, open: { needs: true, others: false, progress: false, done: false },
+  });
+});
+
+test('every group folds behind its heading, and only Needs you starts open', () => {
+  const list = read(LIST);
+  // One helper folds each group, so no group keeps a fold of its own.
+  assert.match(list, /aria-controls=\{`dev-board-list-\$\{key\}`\}/);
+  // The body stays mounted while folded, so its rows are still in the page.
+  assert.match(list, /<div id=\{`dev-board-list-\$\{key\}`\} hidden=\{!open\}>\{body\}<\/div>/);
+  for (const key of ['needs', 'others', 'progress', 'done']) {
+    assert.match(list, new RegExp(`foldGroup\\('${key}'`), key);
+  }
+  // The old single-group choice is gone, so an earlier "open" starts folded once.
+  for (const file of fs.readdirSync(path.join(ROOT, 'frontend/src/features/dev-board/list'))) {
+    assert.doesNotMatch(read(`frontend/src/features/dev-board/list/${file}`), /othersOpen|devBoardOthersOpen/, file);
+  }
+
+  assert.equal(message('project:boardList.fold.show'), 'Show more');
+  assert.equal(message('project:boardList.fold.hide'), 'Hide');
 });
 
 test('Your work is the Homeroom bot tab\'s own lists, and the page offers both views', () => {
