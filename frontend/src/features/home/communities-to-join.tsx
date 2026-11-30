@@ -46,7 +46,7 @@ import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useStat
 
 import { Button } from '@/components/ui/button';
 import { Chip, FadeRail } from '@/components/ui/chip';
-import { ChevronDownIcon } from '@/components/ui/icons';
+import { ChevronDownIcon, WarningTriangleIcon } from '@/components/ui/icons';
 import { Select } from '@/components/ui/select';
 
 import { useMessages } from '../../lib/i18n/react';
@@ -55,9 +55,16 @@ import { Card, SMALL_CAPS_LABEL } from '../guest/guest-discover';
 import { featuredApps, presentCategories, sortApps, type GuestApp, type GuestSort } from '../guest/guest-data';
 import { SectionHeading } from './panels/ui';
 import { rankCommunities } from './use-home-query';
+import { WipCard } from './wip-kit';
 
 /** How many cards a page brings. */
 export const JOIN_PAGE = 8;
+
+/** How many times the directory is tried again after its first failure. */
+export const DIRECTORY_RETRIES = 2;
+
+/** How long the directory waits before trying again. */
+export const DIRECTORY_RETRY_DELAY_MS = 2000;
 
 /**
  * How many featured communities the signed-in pages draw (#7229): three
@@ -309,15 +316,24 @@ export function CommunitiesToJoin({ apps, failed = false, exclude, signedIn, que
       {failed ? (
         // #6354 review: a request that failed must say so and offer to try
         // again, rather than leaving the loading placeholders up forever.
-        <div className="flex flex-col items-start gap-3 px-1 py-6" data-home-join-failed="">
-          <p className="text-[14px] text-zinc-500 dark:text-zinc-400">{t('home:join.failed')}</p>
-          {onRetry ? (
-            <Button type="button" variant="pill" size="sm" className="min-h-11 px-5 py-0 un-touch-target"
-              data-home-join-retry="" onClick={onRetry}>
-              {t('home:join.retry')}
-            </Button>
-          ) : null}
-        </div>
+        // It is a card of Home's own now (WipCard: the plane colour, the
+        // card radius, one inset hairline, in both looks), drawn inside with
+        // the shared error pattern (apps/load-error.tsx): the warning glyph,
+        // the line that says what happened, the line that says what to do,
+        // then Try again in the standard accent pill.
+        <WipCard role="alert" data-home-join-failed="">
+          <div className="flex flex-col items-center gap-2 px-6 py-8 text-center">
+            <WarningTriangleIcon className="h-8 w-8 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+            <p className="text-[15px] font-semibold text-zinc-900 dark:text-zinc-100">{t('home:join.failed')}</p>
+            <p className="max-w-xs text-sm text-zinc-500 dark:text-zinc-400" data-home-join-failed-hint="">{t('home:join.failedHint')}</p>
+            {onRetry ? (
+              <Button type="button" variant="pillAccent" size="pill" className="mt-1"
+                data-home-join-retry="" onClick={onRetry}>
+                {t('home:join.retry')}
+              </Button>
+            ) : null}
+          </div>
+        </WipCard>
       ) : !apps ? (
         <div className={GRID} data-cm-grid="join" aria-label={ta('auth:guest.loading')}>
           {[0, 1, 2, 3].map((i) => <CommunityCardSkeleton key={i} />)}
@@ -380,23 +396,45 @@ export function scrollParent(el: Element | null): Element | null {
   return null;
 }
 
+/** One try at the public directory: its list, or null if it could not be read. */
+function readOnce(): Promise<GuestApp[] | null> {
+  // An answer the server never sends ends as a failed read, not as loading
+  // placeholders left up for good (#6609 review): to the section, a held
+  // request and one that failed are the same, and it has a Retry.
+  const init: RequestInit = { credentials: 'same-origin' };
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+    init.signal = AbortSignal.timeout(8000);
+  }
+  return fetch('/api/public/apps?include_wallets=0', init)
+    .then((res) => (res.ok ? res.json() : null))
+    .then((body) => (Array.isArray(body?.apps) ? body.apps as GuestApp[] : null))
+    .catch(() => null);
+}
+
+/** Wait between tries. */
+const wait = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
+
 /** The public directory, read once per page load (GET /api/public/apps). */
 let directory: Promise<GuestApp[] | null> | null = null;
 export function readDirectory(refresh = false): Promise<GuestApp[] | null> {
   if (refresh) directory = null;
   if (!directory) {
-    // An answer the server never sends ends as a failed read, not as loading
-    // placeholders left up for good (#6609 review): to the section, a held
-    // request and one that failed are the same, and it has a Retry.
-    const init: RequestInit = { credentials: 'same-origin' };
-    if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
-      init.signal = AbortSignal.timeout(8000);
-    }
-    directory = fetch('/api/public/apps?include_wallets=0', init)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((body) => (Array.isArray(body?.apps) ? body.apps as GuestApp[] : null))
-      .catch(() => null)
-      .then((apps) => { if (!apps) directory = null; return apps; });
+    // A hiccup is not a failure (request #7285): a failed try is tried again
+    // up to DIRECTORY_RETRIES times, DIRECTORY_RETRY_DELAY_MS apart, and only
+    // the last one is reported. Every caller shares this one round.
+    let round: Promise<GuestApp[] | null>;
+    round = (async () => {
+      for (let i = 0; i <= DIRECTORY_RETRIES; i += 1) {
+        if (i > 0) await wait(DIRECTORY_RETRY_DELAY_MS);
+        const apps = await readOnce();
+        if (apps) return apps;
+      }
+      // Dropped so the next visit or Try again starts a fresh round. Only if
+      // no later round has replaced this one meanwhile.
+      if (directory === round) directory = null;
+      return null;
+    })();
+    directory = round;
   }
   return directory;
 }
