@@ -11081,10 +11081,33 @@ const AppView = {
   // fills `live_at`, which statusPillState reads; without it a freshly merged
   // row must carry `live_at: null` or it would read ✓ Live too early.
   noteSessionMerged(sessionId, appSlug, opts) {
-    if (!appSlug || AppView._devDataSlug !== appSlug) return false;
     const id = Number(sessionId);
     if (!Number.isFinite(id)) return false;
     const live = !!(opts && opts.live);
+    // #7296: the chat's vote card resolves ONLY from AppView.voteState
+    // (GroupChat._resolvePr), and that snapshot holds its own row objects,
+    // not the board lists below. Patch it first and tell the chat to
+    // re-derive its cards, so a merge flips them in place instead of at the
+    // next snapshot read. Session ids are global, so this is safe even when
+    // another app's lists are loaded and off the dev tab.
+    const vs = AppView.voteState;
+    const held = vs && vs.bySession ? vs.bySession[String(id)] : null;
+    let patch = null;
+    if (held && (held.status === 'promoted' || held.status === 'merging'
+        || (live && held.status === 'merged'))) {
+      const kept = held.live_at !== null && held.live_at !== undefined;
+      patch = { status: 'merged', live_at: live ? (kept ? held.live_at : new Date().toISOString()) : null };
+      Object.assign(held, patch);
+      // Both maps must name the same patched row, or the card resolves the
+      // stale copy by PR number.
+      if (vs.byPrNumber && held.pr_number != null) {
+        vs.byPrNumber[String(held.pr_number)] = held;
+      }
+      if (typeof GroupChat !== 'undefined' && GroupChat.refreshVoteControls) {
+        GroupChat.refreshVoteControls();
+      }
+    }
+    if (!appSlug || AppView._devDataSlug !== appSlug) return false;
     // The lists _topicRowFor reads. The open topic row is often the very
     // object in _proposals, so patch each row object once.
     const rows = [];
@@ -11094,8 +11117,10 @@ const AppView = {
     }
     if (AppView._topicProposal && Number(AppView._topicProposal.id) === id
         && !rows.includes(AppView._topicProposal)) rows.push(AppView._topicProposal);
-    let patch = null;
     for (const row of rows) {
+      // The snapshot row may BE a board row (publishVoteState shares them),
+      // and it was already patched above.
+      if (row === held) continue;
       const moving = row.status === 'promoted' || row.status === 'merging';
       // A second merged event is a no-op, except that `live` fills `live_at`
       // on a row that merged before production ran it.
@@ -11854,6 +11879,30 @@ const AppView = {
     return run;
   },
 
+  // #7296: build AppView.voteState from a promoted list and a merged list.
+  // A change can appear in BOTH — /promoted was read before the merge and
+  // /merged after it — and the merged row is the authority. Indexing
+  // promoted first and merged last lets the merged row win in both maps;
+  // the old `[...merged, ...promoted]` let the stale promoted copy shadow it.
+  // A promoted row with no merged twin is unchanged, and the PR-number map
+  // stays keyed only by rows that carry one. Close-issue rows stay OUT of
+  // voteState: it is a PR concept keyed by chat_sessions ids, and issues.id
+  // can collide with those numerically.
+  _buildVoteState(mergedRows, promoted, majority, activeUsers) {
+    const rows = Array.isArray(promoted) ? promoted : [];
+    const merged = (Array.isArray(mergedRows) ? mergedRows : [])
+      .filter((r) => r && (r.row_type || 'pr') === 'pr');
+    const voteRows = [...rows, ...merged];
+    return {
+      bySession: Object.fromEntries(voteRows.map((pr) => [String(pr.id), pr])),
+      byPrNumber: Object.fromEntries(
+        voteRows.filter((pr) => pr.pr_number != null).map((pr) => [String(pr.pr_number), pr])
+      ),
+      majority: majority || 1,
+      activeUsers: activeUsers || 1,
+    };
+  },
+
   // Fetch the vote snapshot (promoted + merged) that powers the vote cards
   // under a chat's rows about a change (AppView.voteState — see
   // group-chat.js refreshVoteControls). The chat sub-tab calls this in
@@ -11867,18 +11916,10 @@ const AppView = {
       const promotedData = promotedRes.ok ? await promotedRes.json() : { promoted: [] };
       const merged = mergedRes.ok ? (await mergedRes.json()).merged : [];
       const promoted = promotedData.promoted || [];
-      // Promoted/merging fill in last so an open PR's live row always
-      // wins over its merged snapshot.
-      const voteRows = [...(merged || []), ...promoted];
       promoted.forEach((pr) => AppView._overlayPendingVote(pr));
-      AppView.voteState = {
-        bySession: Object.fromEntries(voteRows.map((pr) => [String(pr.id), pr])),
-        byPrNumber: Object.fromEntries(
-          voteRows.filter((pr) => pr.pr_number != null).map((pr) => [String(pr.pr_number), pr])
-        ),
-        majority: promotedData.majority || 1,
-        activeUsers: promotedData.activeUsers || 1,
-      };
+      AppView.voteState = AppView._buildVoteState(
+        merged, promoted, promotedData.majority, promotedData.activeUsers
+      );
       if (typeof GroupChat !== 'undefined' && GroupChat.refreshVoteControls) {
         GroupChat.refreshVoteControls();
       }
@@ -12619,18 +12660,7 @@ const AppView = {
       // so the first phase is whole, and once from the fresh rows when the
       // Done list lands.
       const publishVoteState = (mergedRows) => {
-        const voteRows = [
-          ...(mergedRows || []).filter((r) => (r.row_type || 'pr') === 'pr'),
-          ...promoted,
-        ];
-        AppView.voteState = {
-          bySession: Object.fromEntries(voteRows.map((pr) => [String(pr.id), pr])),
-          byPrNumber: Object.fromEntries(
-            voteRows.filter((pr) => pr.pr_number != null).map((pr) => [String(pr.pr_number), pr])
-          ),
-          majority,
-          activeUsers,
-        };
+        AppView.voteState = AppView._buildVoteState(mergedRows, promoted, majority, activeUsers);
         if (typeof GroupChat !== 'undefined' && GroupChat.refreshVoteControls) {
           GroupChat.refreshVoteControls();
         }
