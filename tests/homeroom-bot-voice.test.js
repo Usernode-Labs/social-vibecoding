@@ -384,6 +384,34 @@ test('each place gets the tools that fit it, and nothing that acts without a tap
   assert.deepEqual(voice.OFFER_WORDS.copy_request, { yes: 'Put it on Homeroom\'s board', no: 'Keep it here only' });
 });
 
+// 30 Nov 2026, Pourover Coffee #21: a re-plan ended in a note, so its plan no
+// longer waited, and "post the revised plan" found only start_request (a
+// build, refused by the note) and ask_changed (nothing in the ask changed):
+// "I can't post or publish a plan version". A plan its requester was shown
+// that stopped waiting unbuilt is planned again through change_plan too.
+test('a plan its requester was shown that stopped waiting unbuilt is planned again when asked for', () => {
+  const stopped = voice.toolsFor({ type: 'issue', ref: 21 }, { planStopped: true });
+  assert.deepEqual(names(stopped),
+    ['reply', 'stay_quiet', 'attach_files', 'tell_me_when', 'start_request', 'change_plan', 'ask_changed', 'offer_close_request', 'offer_copy_request', 'request_detail', 'read_message', 'list_source', 'read_source', 'show_change', 'list_change_files'],
+    'change_plan beside ask_changed: the ask may still change');
+  assert.match(stopped.find((t) => t.function.name === 'change_plan').function.description,
+    /^Plan this request again, with what they asked: your plan for it was shown to its requester and stopped waiting for Build it\./);
+  const app = { slug: 'pourover', name: 'Pourover Coffee' };
+  const place = { type: 'issue', ref: 21 };
+  const prompt = voice.systemPrompt({ app, place, tools: stopped, planStopped: true });
+  assert.match(prompt, /Your plan for this request was shown to its requester and stopped waiting for Build it, and nothing was built from it\. Somebody asking for the plan again, a revised plan, or something in it to change is change_plan: it plans it again with their words, and the new plan comes here for its requester to say Build it\./);
+  assert.doesNotMatch(prompt, /Your plan for this request waits for its requester to say Build it\./, 'not the waiting plan\'s line');
+  // Under a waiting plan it is the line it was; with neither, no change_plan.
+  const waiting = voice.systemPrompt({ app, place, tools: voice.toolsFor(place, { planWaiting: true }) });
+  assert.match(waiting, /Your plan for this request waits for its requester to say Build it\./);
+  assert.doesNotMatch(waiting, /stopped waiting for Build it/);
+  assert.ok(!names(voice.toolsFor(place, {})).includes('change_plan'));
+  // The turn asks only where no plan waits and no change of the bot's is up.
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src/services/homeroom-bot-voice.js'), 'utf8');
+  assert.match(src, /const planStopped = place\.type === 'issue' && !planWaiting && !requestChange\n {4}\? !!\(await Promise\.resolve\(\)\.then\(\(\) => dmModule\(deps\)\.stoppedPlanRun\(pool, app\.id, place\.ref\)\)\.catch\(\(\) => null\)\)/);
+  assert.match(src, /takeover: takeoverChange, planStopped \}\)/);
+});
+
 test('#6413: a close or withdraw ask in a request gets the close vote, and an ask it cannot do is answered', () => {
   const tools = voice.toolsFor({ type: 'issue', ref: 1 }, { requestChange: false });
   const prompt = voice.systemPrompt({ app: { slug: 'todo', name: 'Todo' }, place: { type: 'issue', ref: 1 }, tools });

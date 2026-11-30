@@ -94,7 +94,9 @@ test('#6766, #6869: operator work is the project\'s own setup, and names who can
   // example of it). One statement now: operator work is the project's own
   // setup outside its code, a secret's VALUE among it; DECLARING a key is a
   // code change (the `ready` rule says so).
-  assert.match(md, /`operator_work` \(the project's own setup outside its code: a secret's value, an outside account, a domain or DNS change; declaring a key in `dapp\.json` `secrets` is a code change, not operator work\)/);
+  // 30 Nov 2026 (Pourover Coffee #21): nor is waiting for somebody's Build
+  // it, which a read once named as the setup outside the code.
+  assert.match(md, /`operator_work` \(the project's own setup outside its code: a secret's value, an outside account, a domain or DNS change; declaring a key in `dapp\.json` `secrets` is a code change, not operator work, and waiting for a Build it is neither\)/);
   assert.equal(md.match(/a secret's value/g).length, 1, 'said once');
   // #6869: the project's own setup (a secret's value, an outside account, a
   // domain) is operator work only when no code change does it, and the note
