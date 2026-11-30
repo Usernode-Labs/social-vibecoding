@@ -137,7 +137,7 @@ function makeViewCtx({ currentTab = 'dev', currentSubTab = 'topic' } = {}) {
     loads.push(opts && JSON.parse(JSON.stringify(opts)));
     return Promise.resolve(true);
   };
-  return { AppView, loads, events };
+  return { AppView, loads, events, sandbox };
 }
 
 function stage(over) {
@@ -376,4 +376,180 @@ test('T2.3: a merged or merging change keeps its own pill whatever its row says'
   assert.equal(AppView._workPill({ status: 'merging', work }, pill), pill);
   assert.equal(AppView._workPill({ status: 'merged', work }, pill), pill);
   assert.equal(AppView._workPill({ status: 'promoted', work }, null), null, 'no pill (being built, closed) stays none');
+});
+
+// ── #7296: a merged change's card flips to Merged by itself ────────────────
+
+test('#7296: a change listed as both promoted and merged reads as merged in the snapshot', async () => {
+  const ctx = makeViewCtx();
+  const { AppView } = ctx;
+  ctx.sandbox.fetch = async (url) => {
+    if (String(url).includes('/promoted')) {
+      return {
+        ok: true,
+        json: async () => ({
+          promoted: [{ id: 7, pr_number: 70, status: 'promoted', pr_title: 'PR 7' }],
+          majority: 2,
+          activeUsers: 3,
+        }),
+      };
+    }
+    return {
+      ok: true,
+      json: async () => ({ merged: [{ id: 7, pr_number: 70, status: 'merged', live_at: null }] }),
+    };
+  };
+  let refreshed = 0;
+  ctx.sandbox.GroupChat = { refreshVoteControls: () => { refreshed += 1; } };
+
+  const out = await AppView.loadVoteState('demo');
+  assert.ok(out, 'the snapshot loaded');
+  assert.equal(AppView.voteState.bySession['7'].status, 'merged',
+    'the merged row wins over the stale promoted copy, by session id');
+  assert.equal(AppView.voteState.byPrNumber['70'].status, 'merged', 'and by PR number');
+  assert.equal(AppView.voteState.bySession['7'], AppView.voteState.byPrNumber['70'],
+    'both maps name the one patched row');
+  assert.equal(refreshed, 1, 'the cards are told to re-derive');
+});
+
+test('#7296: a promoted row with no merged twin stays promoted', async () => {
+  const ctx = makeViewCtx();
+  const { AppView } = ctx;
+  ctx.sandbox.fetch = async (url) => ({
+    ok: true,
+    json: async () => (String(url).includes('/promoted')
+      ? { promoted: [{ id: 8, pr_number: 80, status: 'promoted' }], majority: 1, activeUsers: 1 }
+      : { merged: [{ id: 9, pr_number: 90, status: 'merged' }] }),
+  });
+  await AppView.loadVoteState('demo');
+  assert.equal(AppView.voteState.bySession['8'].status, 'promoted');
+  assert.equal(AppView.voteState.bySession['9'].status, 'merged');
+});
+
+test('#7296: a merge event patches the chat’s vote snapshot, even while another app is loaded', () => {
+  for (const listsFor of ['demo', 'other']) {
+    const ctx = stage({ listsFor });
+    const { AppView } = ctx;
+    // A DIFFERENT object from the board's row: loadVoteState builds its own.
+    const snapshotRow = { id: 7, pr_number: 70, pr_title: 'PR 7', status: 'promoted', live_at: null };
+    AppView.voteState = {
+      bySession: { 7: snapshotRow },
+      byPrNumber: { 70: snapshotRow },
+      majority: 2,
+      activeUsers: 3,
+    };
+    let refreshed = 0;
+    ctx.sandbox.GroupChat = { refreshVoteControls: () => { refreshed += 1; } };
+
+    const queued = AppView.noteSessionMerged(7, 'demo');
+    assert.equal(queued, listsFor === 'demo', `${listsFor}: only the matching board queues a re-read`);
+    assert.equal(AppView.voteState.bySession['7'].status, 'merged', `${listsFor}: the snapshot row is merged`);
+    assert.equal(AppView.voteState.bySession['7'].live_at, null, 'not live yet');
+    assert.equal(AppView.voteState.byPrNumber['70'].status, 'merged', 'the PR-number copy agrees');
+    assert.equal(refreshed, 1, `${listsFor}: the chat is told once`);
+    assert.equal(snapshotRow.status, 'merged', 'the object itself was patched once');
+    if (listsFor === 'other') {
+      assert.equal(AppView._proposals[0].status, 'promoted', 'the other app’s board row is untouched');
+    }
+  }
+});
+
+// ── #7296: a missed merge settles on the way back to the tab ────────────────
+
+const FOREGROUND = (() => {
+  const at = APP_JS.indexOf('App._foregroundResync = () => {');
+  assert.ok(at > -1, 'App._foregroundResync not found');
+  const end = APP_JS.indexOf('\n};', at);
+  return APP_JS.slice(at, end + 3);
+})();
+
+function makeForegroundCtx(opts = {}) {
+  const state = {
+    now: 1_000_000,
+    visible: opts.visible !== false,
+    voteRow: opts.voteRow !== false,
+  };
+  const sandbox = {
+    console,
+    Date: { now: () => state.now },
+    document: {},
+    SessionState: { FOREGROUND_STALE_MS: opts.staleAfter || 30000, syncIfStale: () => {} },
+    Offline: { isOffline: () => false },
+    GroupChat: opts.chatSlug === null ? null : { appSlug: opts.chatSlug || 'demo' },
+    AppView: {
+      appData: opts.appData === undefined ? { slug: 'demo' } : opts.appData,
+      refreshDevData: (what) => { sandbox.boardReads.push(what); },
+      loadVoteState: (slug) => { sandbox.voteReads.push(slug); return Promise.resolve(); },
+    },
+    boardReads: [],
+    voteReads: [],
+    state,
+  };
+  Object.defineProperty(sandbox.document, 'visibilityState', {
+    get: () => (state.visible ? 'visible' : 'hidden'),
+  });
+  sandbox.document.querySelector = () => (state.voteRow ? {} : null);
+  sandbox.document.addEventListener = () => {};
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(
+    `var App = {
+      currentApp: ${JSON.stringify(opts.currentApp === undefined ? 'demo' : opts.currentApp)},
+      currentTab: ${JSON.stringify(opts.currentTab || 'dev')},
+      _versionPollMissed: false,
+      _sessionFromSnapshot: false,
+      _lastResyncAt: 0,
+      _lastForegroundViewReadAt: 0,
+      loadVersion() {},
+      ${sliceMember(APP_JS, '_resyncVoteSnapshot() {')}
+    };
+    ${FOREGROUND}
+    globalThis.__App = App;`,
+    sandbox
+  );
+  return { App: sandbox.__App, sandbox };
+}
+
+test('#7296: coming back to the dev tab re-reads the board once, then not again for 30 s', () => {
+  const h = makeForegroundCtx();
+  h.App._foregroundResync();
+  assert.deepEqual(h.sandbox.boardReads, ['all'], 'the board is re-read on the way back');
+  assert.deepEqual(h.sandbox.voteReads, [], 'the board read covers the same app’s snapshot');
+
+  h.App._foregroundResync();
+  assert.deepEqual(h.sandbox.boardReads, ['all'], 'a second focus event inside 30 s reads nothing');
+
+  h.sandbox.state.now += 29_999;
+  h.App._foregroundResync();
+  assert.deepEqual(h.sandbox.boardReads, ['all'], 'still inside the window');
+
+  h.sandbox.state.now += 1;
+  h.App._foregroundResync();
+  assert.deepEqual(h.sandbox.boardReads, ['all', 'all'], 'a full 30 s later it reads again');
+
+  h.sandbox.state.now += 60_000;
+  h.sandbox.state.visible = false;
+  h.App._foregroundResync();
+  assert.deepEqual(h.sandbox.boardReads, ['all', 'all'], 'a hidden tab reads nothing');
+});
+
+test('#7296: coming back re-reads a chat snapshot for an app the dev board did not load', () => {
+  const h = makeForegroundCtx({ currentTab: 'app', currentApp: 'demo', chatSlug: 'other' });
+  h.App._foregroundResync();
+  assert.deepEqual(h.sandbox.boardReads, [], 'no dev board in view');
+  assert.deepEqual(h.sandbox.voteReads, ['other'], 'the chat’s own app is re-read');
+});
+
+test('#7296: no row about a change on screen means no snapshot read', () => {
+  const h = makeForegroundCtx({ currentTab: 'app', currentApp: 'demo', chatSlug: 'other', voteRow: false });
+  h.App._foregroundResync();
+  assert.deepEqual(h.sandbox.voteReads, [], 'nothing to update');
+});
+
+test('#7296: on the dev tab for the chat’s own app, the board read stands in for the snapshot read', () => {
+  const h = makeForegroundCtx({ currentTab: 'dev', currentApp: 'demo', chatSlug: 'demo' });
+  h.App._foregroundResync();
+  assert.deepEqual(h.sandbox.boardReads, ['all']);
+  assert.deepEqual(h.sandbox.voteReads, [], 'refreshDevData already reads it');
 });

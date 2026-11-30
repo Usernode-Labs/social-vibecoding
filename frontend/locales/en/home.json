@@ -1119,9 +1119,9 @@
     "text": "Couldn't load communities.",
     "description": "Line in Communities to join when the public directory could not be read."
   },
-  "join.failedHint": {
-    "text": "Check your connection, then try again.",
-    "description": "Second line under Couldn't load communities. in Communities to join, on Home and the Communities page, shown after three reads of the public directory failed. It sits above the Try again button."
+  "join.failedDetail": {
+    "text": "Something went wrong reaching the list of communities. Check your connection and try again: nothing is lost by trying.",
+    "description": "Second line under Couldn't load communities. in Communities to join, on Home and the Communities page, shown after three reads of the public directory failed. It says what happened and that trying again is safe, and sits above the Try again button."
   },
   "join.retry": {
     "text": "Try again",
