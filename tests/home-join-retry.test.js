@@ -116,19 +116,19 @@ test('callers share one round, and a success is cached', async (t) => {
 test('the failed state is a card of Home\'s own, with the error text and Try again', () => {
   const { CommunitiesToJoin } = loadTsx(FILE);
   assert.equal(message('home:join.failed'), "Couldn't load communities.");
-  assert.equal(message('home:join.failedHint'), 'Check your connection, then try again.');
+  assert.equal(message('home:join.failedDetail'),
+    'Something went wrong reaching the list of communities. Check your connection and try again: nothing is lost by trying.');
 
   const html = renderToHtml(createElement(CommunitiesToJoin, {
     apps: null, failed: true, exclude: new Set(), signedIn: true, query: '', onRetry: () => {},
   }));
   // The card the rest of Home uses (WipCard: plane colour, card radius, one
-  // inset hairline), and the app's shared error pattern inside it: the
-  // warning glyph, the line that says what happened, the line that says what
-  // to do, then Try again.
+  // inset hairline), and the app's shared error block inside it (#7284): the
+  // warning glyph, what happened, that trying again is safe, then Try again.
   assert.match(html, /role="alert"/);
   assert.match(html, /class="wip-card[^"]*"/, 'the Home card surface, not a plain block');
+  assert.match(html, /data-apps-load-error=""/, 'the one shared error block');
   assert.match(html, /data-home-join-failed=""/);
-  assert.match(html, /data-home-join-failed-hint=""/);
   assert.match(html, /<svg/, 'the warning glyph the shared error card draws');
   assert.match(html, /text-amber-600 dark:text-amber-400/, 'in the shared error card\'s amber');
 
@@ -138,8 +138,8 @@ test('the failed state is a card of Home\'s own, with the error text and Try aga
     .filter(Boolean);
   const at = lines.indexOf(message('home:join.failed'));
   assert.ok(at >= 0, 'the existing line is still there');
-  assert.equal(lines[at + 1], message('home:join.failedHint'), 'the hint sits just under it');
-  assert.ok(html.indexOf('data-home-join-failed-hint=""') < html.indexOf('data-home-join-retry=""'),
+  assert.equal(lines[at + 1], message('home:join.failedDetail'), 'the detail sits just under it');
+  assert.ok(html.indexOf(message('home:join.failedDetail')) < html.indexOf('data-home-join-retry=""'),
     'the Try again button follows both lines');
   assert.match(html, /<button[^>]*data-home-join-retry=""[^>]*>\s*Try again\s*<\/button>/,
     'Try again stays, as the app\'s own button');

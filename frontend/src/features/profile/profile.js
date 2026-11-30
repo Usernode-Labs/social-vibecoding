@@ -263,6 +263,17 @@ const Profile = {
     Profile._render();
   },
 
+  // Try the screen's own load again from the error block's Try again
+  // (#7284). The failed view goes back to the skeleton while the same load
+  // runs, so a second failure leaves the block up with its own button rather
+  // than the loading placeholders. Own and public targets both go through
+  // _load, which reads `_targetUsername` afresh.
+  retry() {
+    Profile._data = null;
+    Profile._render();
+    void Profile._load();
+  },
+
   async _fetchJson(path) {
     const res = await fetch(path, { credentials: 'same-origin' });
     if (!res.ok) {

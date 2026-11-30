@@ -340,9 +340,10 @@ test('the signed-out render offers a sign-in link, not the connection error', ()
   assert.match(branch, /\{t\('profile:signedOut\.text'\)\}/);
   assert.match(message('profile:signedOut.text'), /Sign in to see your profile/);
   assert.match(branch, /#login/, 'links to the in-SPA login route');
-  // The generic copy must survive for REAL failures.
-  assert.match(profileViewTsx, /\{t\('profile:screen.loadFailed'\)\}/);
-  assert.match(message('profile:screen.loadFailed'), /Could not load your profile/);
+  // A REAL failure draws the shared error block (#7284), whose title says
+  // what could not load.
+  assert.match(profileViewTsx, /<AppsLoadError[\s\S]*?title=\{t\('profile:screen\.loadFailedTitle'\)\}/);
+  assert.match(message('profile:screen.loadFailedTitle'), /Couldn't load your profile/);
 });
 
 test('the signed-out branch is checked before the generic error branch', () => {
