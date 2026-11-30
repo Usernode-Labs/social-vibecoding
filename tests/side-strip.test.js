@@ -900,3 +900,20 @@ test('the corner keeps the content, the header\'s controls and the five cells ou
     'the bar keeps its ground; its cells stay left of the corner');
   assert.match(cornerBlock, /html\[data-side-corner="left"\] #platform-tabs \{\s*padding-left: var\(--platform-corner-w, 0px\);/);
 });
+
+// ── app.css: THE PHONE HEADER'S 10px END INSET (7327) ──────────────────
+//
+// The 25 Nov phone review's ONE LOOK rule, `html:root #platform-header`
+// { padding-inline-end: 10px }, is (1,1,1) — the same weight as the Duo's
+// strip and corner header rules above — and comes later in the file, so on a
+// folded Duo it replaced their `padding-right` and slid the bell and the
+// Homeroom mark under the 84px column or the corner pill. It now names both
+// Duo poses out, so those rules stand as #notifications-sheet's already did.
+test('the phone header\'s 10px end inset steps aside on a Duo', () => {
+  const css = APP_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
+  assert.doesNotMatch(css, /html:root #platform-header \{ padding-inline-end/, 'no unscoped 10px rule is left');
+  const rules = [...css.matchAll(/([^{}]+#platform-header[^{}]*\{[^}]*padding-inline-end: 10px;[^}]*\})/g)]
+    .map((m) => m[1].trim());
+  assert.equal(rules.length, 1, 'one rule gives the phone header its 10px end inset');
+  assert.match(rules[0], /^html:root:not\(\[data-side-strip\]\):not\(\[data-side-corner\]\) #platform-header \{/);
+});
