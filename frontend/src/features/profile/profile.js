@@ -365,8 +365,10 @@ const Profile = {
       //
       // The summary is the three stat cards and Your contributions, and the
       // public-profile state backs the Edit profile sheet's "Public page".
-      // Both are non-fatal: a failure leaves the rest of the screen intact
-      // (the cards read "–", the list says nothing arrived).
+      // The summary is the profile's own read (#7284): a failure is a
+      // profile that did not load, so the screen gets the shared error block
+      // with Try again. The public-profile state stays non-fatal: a failure
+      // leaves the rest of the screen intact.
       //
       // The friends lists (#2386) back the private Friends section. Non-fatal
       // like the two above: a failure draws "could not be loaded" there and
@@ -391,7 +393,11 @@ const Profile = {
         .catch(() => null);
       const [ranking, summary, ownerPublicProfile, friends, feedback, votes] = await Promise.all([
         Profile._fetchJson('/challenges-api/me/ranking?season_id=active'),
-        Profile._fetchJson(`/api/me/summary${demo}`).catch(() => null),
+        // The summary is the profile's own read (#7284 review): a failure is
+        // a profile that could not load, not a screen of dashes, so the
+        // error block and its Try again appear. The catch below keeps any
+        // cached copy already on screen.
+        Profile._fetchJson(`/api/me/summary${demo}`),
         Profile._fetchJson('/api/me/public-profile').catch(() => null),
         // The friends client carries `?demo=1` itself.
         listFriends().catch(() => null),

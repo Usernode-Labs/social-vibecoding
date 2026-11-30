@@ -361,7 +361,7 @@ export function CommunitiesToJoin({ apps, failed = false, exclude, signedIn, que
         </div>
         </>
       ) : featured.length ? null : (
-        <p className="px-2 py-4 text-[14px] text-zinc-500 dark:text-zinc-400">
+        <p className="py-4 text-[14px] text-zinc-500 dark:text-zinc-400">
           {!pool.length && !kind && !query ? t('home:join.empty') : t('home:join.allJoined')}
         </p>
       )}

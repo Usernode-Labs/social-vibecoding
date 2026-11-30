@@ -73,3 +73,14 @@ test('Profile: Try again goes back to loading and runs the same read again', () 
   assert.match(retry, /Profile\._render\(\)/);
   assert.match(retry, /Profile\._load\(\)/, 'and the same load runs again');
 });
+
+test('Profile: the own-profile summary failing is a failed load, not a screen of dashes', () => {
+  // A controlled failure blocks one GET under /api/, and the profile's own
+  // read is /api/me/summary. Swallowing that read left the error branch
+  // unreachable, so the block the spec adds could never appear.
+  const src = read('frontend/src/features/profile/profile.js');
+  const own = src.slice(src.indexOf('const demo = Profile._demoQuery();'), src.indexOf('const data = {'));
+  const summaryRead = own.match(/Profile\._fetchJson\(`\/api\/me\/summary\$\{demo\}`\)([^\n]*)/);
+  assert.ok(summaryRead, 'the summary is read');
+  assert.doesNotMatch(summaryRead[1], /catch/, 'a failed summary reaches the load\'s error branch');
+});
