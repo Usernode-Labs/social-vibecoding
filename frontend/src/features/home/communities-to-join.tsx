@@ -397,7 +397,10 @@ function readOnce(): Promise<GuestApp[] | null> {
   // An answer the server never sends ends as a failed read, not as loading
   // placeholders left up for good (#6609 review): to the section, a held
   // request and one that failed are the same, and it has a Retry.
-  const init: RequestInit = { credentials: 'same-origin' };
+  // Asked of the network directly (#7284 review): the shell's service worker
+  // replays a cached copy when the network fails, which would keep Home
+  // looking loaded while its directory cannot be read.
+  const init: RequestInit = { credentials: 'same-origin', cache: 'no-store' };
   if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
     init.signal = AbortSignal.timeout(8000);
   }

@@ -274,8 +274,8 @@ const Profile = {
     void Profile._load();
   },
 
-  async _fetchJson(path) {
-    const res = await fetch(path, { credentials: 'same-origin' });
+  async _fetchJson(path, init) {
+    const res = await fetch(path, { credentials: 'same-origin', ...init });
     if (!res.ok) {
       // Carry the status on the Error so _load() can tell "you are not
       // signed in" (401 from requireSessionUser) apart from a genuine
@@ -397,7 +397,11 @@ const Profile = {
         // a profile that could not load, not a screen of dashes, so the
         // error block and its Try again appear. The catch below keeps any
         // cached copy already on screen.
-        Profile._fetchJson(`/api/me/summary${demo}`),
+        // A read that asks the network directly (#7284 review): the shell's
+        // service worker answers an offline failure from its cached copy,
+        // which would keep a profile that cannot be read looking loaded and
+        // hide the error block this change adds.
+        Profile._fetchJson(`/api/me/summary${demo}`, { cache: 'no-store' }),
         Profile._fetchJson('/api/me/public-profile').catch(() => null),
         // The friends client carries `?demo=1` itself.
         listFriends().catch(() => null),
