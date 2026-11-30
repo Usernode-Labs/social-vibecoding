@@ -215,6 +215,14 @@
     "text": "Could not load your profile. Check your connection and try again.",
     "description": "Shown on the profile screen when the viewer's own profile could not be fetched."
   },
+  "screen.loadFailedTitle": {
+    "text": "Couldn't load your profile",
+    "description": "Title of the block shown in place of a profile that could not be fetched, on the viewer's own profile and on someone else's page, above the line that says trying again is safe."
+  },
+  "screen.loadFailedDetail": {
+    "text": "Something went wrong reaching your profile. Check your connection and try again: nothing is lost by trying.",
+    "description": "Line under Couldn't load your profile in its error block, above the Try again button: it says what happened and that trying again is safe."
+  },
   "public.unavailable": {
     "text": "This profile is unavailable.",
     "description": "Shown in place of another person's public profile when it does not exist or is not published."

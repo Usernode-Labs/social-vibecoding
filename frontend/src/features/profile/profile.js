@@ -263,8 +263,19 @@ const Profile = {
     Profile._render();
   },
 
-  async _fetchJson(path) {
-    const res = await fetch(path, { credentials: 'same-origin' });
+  // Try the screen's own load again from the error block's Try again
+  // (#7284). The failed view goes back to the skeleton while the same load
+  // runs, so a second failure leaves the block up with its own button rather
+  // than the loading placeholders. Own and public targets both go through
+  // _load, which reads `_targetUsername` afresh.
+  retry() {
+    Profile._data = null;
+    Profile._render();
+    void Profile._load();
+  },
+
+  async _fetchJson(path, init) {
+    const res = await fetch(path, { credentials: 'same-origin', ...init });
     if (!res.ok) {
       // Carry the status on the Error so _load() can tell "you are not
       // signed in" (401 from requireSessionUser) apart from a genuine
@@ -354,8 +365,10 @@ const Profile = {
       //
       // The summary is the three stat cards and Your contributions, and the
       // public-profile state backs the Edit profile sheet's "Public page".
-      // Both are non-fatal: a failure leaves the rest of the screen intact
-      // (the cards read "–", the list says nothing arrived).
+      // The summary is the profile's own read (#7284): a failure is a
+      // profile that did not load, so the screen gets the shared error block
+      // with Try again. The public-profile state stays non-fatal: a failure
+      // leaves the rest of the screen intact.
       //
       // The friends lists (#2386) back the private Friends section. Non-fatal
       // like the two above: a failure draws "could not be loaded" there and
@@ -380,7 +393,15 @@ const Profile = {
         .catch(() => null);
       const [ranking, summary, ownerPublicProfile, friends, feedback, votes] = await Promise.all([
         Profile._fetchJson('/challenges-api/me/ranking?season_id=active'),
-        Profile._fetchJson(`/api/me/summary${demo}`).catch(() => null),
+        // The summary is the profile's own read (#7284 review): a failure is
+        // a profile that could not load, not a screen of dashes, so the
+        // error block and its Try again appear. The catch below keeps any
+        // cached copy already on screen.
+        // A read that asks the network directly (#7284 review): the shell's
+        // service worker answers an offline failure from its cached copy,
+        // which would keep a profile that cannot be read looking loaded and
+        // hide the error block this change adds.
+        Profile._fetchJson(`/api/me/summary${demo}`, { cache: 'no-store' }),
         Profile._fetchJson('/api/me/public-profile').catch(() => null),
         // The friends client carries `?demo=1` itself.
         listFriends().catch(() => null),

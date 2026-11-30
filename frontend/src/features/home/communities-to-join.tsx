@@ -44,12 +44,12 @@
  */
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
-import { Button } from '@/components/ui/button';
 import { Chip, FadeRail } from '@/components/ui/chip';
-import { ChevronDownIcon, WarningTriangleIcon } from '@/components/ui/icons';
+import { ChevronDownIcon } from '@/components/ui/icons';
 import { Select } from '@/components/ui/select';
 
 import { useMessages } from '../../lib/i18n/react';
+import { AppsLoadError } from '../apps/load-error';
 import { CommunityCardSkeleton, LEAD_MAX, useLeadCount } from '../communities/card';
 import { Card, SMALL_CAPS_LABEL } from '../guest/guest-discover';
 import { featuredApps, presentCategories, sortApps, type GuestApp, type GuestSort } from '../guest/guest-data';
@@ -316,23 +316,19 @@ export function CommunitiesToJoin({ apps, failed = false, exclude, signedIn, que
       {failed ? (
         // #6354 review: a request that failed must say so and offer to try
         // again, rather than leaving the loading placeholders up forever.
-        // It is a card of Home's own now (WipCard: the plane colour, the
-        // card radius, one inset hairline, in both looks), drawn inside with
-        // the shared error pattern (apps/load-error.tsx): the warning glyph,
-        // the line that says what happened, the line that says what to do,
-        // then Try again in the standard accent pill.
-        <WipCard role="alert" data-home-join-failed="">
-          <div className="flex flex-col items-center gap-2 px-6 py-8 text-center">
-            <WarningTriangleIcon className="h-8 w-8 text-amber-600 dark:text-amber-400" aria-hidden="true" />
-            <p className="text-[15px] font-semibold text-zinc-900 dark:text-zinc-100">{t('home:join.failed')}</p>
-            <p className="max-w-xs text-sm text-zinc-500 dark:text-zinc-400" data-home-join-failed-hint="">{t('home:join.failedHint')}</p>
-            {onRetry ? (
-              <Button type="button" variant="pillAccent" size="pill" className="mt-1"
-                data-home-join-retry="" onClick={onRetry}>
-                {t('home:join.retry')}
-              </Button>
-            ) : null}
-          </div>
+        // It is a card of Home's own (WipCard: the plane colour, the card
+        // radius, one inset hairline, in both looks), drawn inside with the
+        // shared error block every failed load uses (#7284,
+        // apps/load-error.tsx): the warning glyph, what happened, that
+        // trying again is safe, then Try again in the standard accent pill.
+        <WipCard data-home-join-failed="">
+          <AppsLoadError
+            title={t('home:join.failed')}
+            detail={t('home:join.failedDetail')}
+            retryLabel={t('home:join.retry')}
+            retryAttrs={{ 'data-home-join-retry': '' }}
+            onRetry={onRetry}
+          />
         </WipCard>
       ) : !apps ? (
         <div className={GRID} data-cm-grid="join" aria-label={ta('auth:guest.loading')}>
@@ -365,7 +361,7 @@ export function CommunitiesToJoin({ apps, failed = false, exclude, signedIn, que
         </div>
         </>
       ) : featured.length ? null : (
-        <p className="px-2 py-4 text-[14px] text-zinc-500 dark:text-zinc-400">
+        <p className="py-4 text-[14px] text-zinc-500 dark:text-zinc-400">
           {!pool.length && !kind && !query ? t('home:join.empty') : t('home:join.allJoined')}
         </p>
       )}
@@ -401,7 +397,10 @@ function readOnce(): Promise<GuestApp[] | null> {
   // An answer the server never sends ends as a failed read, not as loading
   // placeholders left up for good (#6609 review): to the section, a held
   // request and one that failed are the same, and it has a Retry.
-  const init: RequestInit = { credentials: 'same-origin' };
+  // Asked of the network directly (#7284 review): the shell's service worker
+  // replays a cached copy when the network fails, which would keep Home
+  // looking loaded while its directory cannot be read.
+  const init: RequestInit = { credentials: 'same-origin', cache: 'no-store' };
   if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
     init.signal = AbortSignal.timeout(8000);
   }
