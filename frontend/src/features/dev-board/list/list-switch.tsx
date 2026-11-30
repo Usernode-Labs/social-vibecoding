@@ -12,8 +12,9 @@
  * work (../../workshop/community-scope.ts goToCommunityList). A menu hung
  * from the switch's right edge from 768px, the switcher's sheet on a phone.
  *
- * Nothing else on the page moves for it: app.css draws it as the line's
- * chips are drawn, after them.
+ * It sits at the far end of the head's first line (app.css). Where the list
+ * is too narrow for its name there, it is its tile and ⌄ alone, as the
+ * filters' chips drop their words; its name stays its label and tooltip.
  */
 
 import type { ReactNode } from 'react';
@@ -46,7 +47,7 @@ export function ListSwitch({ slug, name, iconUrl, iconEmoji }: {
       data-ws-list-switch=""
     >
       <SmallTile app={{ slug, name, icon_url: iconUrl || null, icon_emoji: iconEmoji || null } as never} />
-      <span className="min-w-0 truncate">{name}</span>
+      <span className="dev-ws-switch-name min-w-0 truncate">{name}</span>
       <ChevronDownIcon className="h-4 w-4 shrink-0 opacity-60" aria-hidden="true" />
     </button>
   );
