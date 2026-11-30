@@ -9,7 +9,8 @@
  *   └───────────────────────────────────────────────────────────┘
  *
  * Shut, it is its number, its name over one line saying what it is made of,
- * and its first three things as small pictures (not on a phone, app.css). A
+ * and three of its things as small pictures (not on a phone, app.css): the
+ * ones with a picture first, and what a row is where it has none. A
  * press anywhere on it opens its rows in place, under the same head, which
  * then says Show less. With nothing in it the card says 0 and why, and is
  * not a button: there is nothing to open. While the filter bar narrows the
@@ -25,7 +26,7 @@ import { useId, type ReactNode } from 'react';
 import { ChevronDownIcon, ChevronRightIcon } from '@/components/ui/icons';
 
 import { useMessages } from '../../../lib/i18n/react';
-import { SmallTile } from '../../ai/small-tile';
+import { GlyphTile } from '../../ai/glyph-tile';
 import type { Line } from '../../ai/lines';
 import type { CardKey } from './open-cards';
 
@@ -55,14 +56,20 @@ export interface ListCardProps {
   children?: ReactNode;
 }
 
+/** Pure: the rows a shut card shows, those with a picture first, then the rest in order. */
+export function peekLines(lines: readonly Line[]): Line[] {
+  return [...lines.filter((line) => !!line.pic), ...lines.filter((line) => !line.pic)].slice(0, PEEK_MAX);
+}
+
 function Peek({ lines }: { lines: readonly Line[] }): ReactNode {
-  const shown = lines.slice(0, PEEK_MAX);
+  const shown = peekLines(lines);
   if (!shown.length) return null;
+  // A row with no picture is what it is (../../ai/glyph-tile.tsx), not the project's tile again.
   return (
     <span className="board-card-peek" aria-hidden="true" data-board-card-peek="">
       {shown.map((line) => (
-        <span key={line.key} className="board-card-peek-one">
-          {line.pic ? <img src={line.pic} alt="" loading="lazy" decoding="async" /> : <SmallTile app={line.app} size="band" />}
+        <span key={line.key} className="board-card-peek-one" data-board-card-peek-one={line.pic ? 'shot' : 'glyph'}>
+          {line.pic ? <img src={line.pic} alt="" loading="lazy" decoding="async" /> : <GlyphTile glyph={line.glyph} />}
         </span>
       ))}
     </span>

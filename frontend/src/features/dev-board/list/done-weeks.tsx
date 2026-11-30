@@ -1,0 +1,142 @@
+/**
+ * THE NEW WORKSHOP'S DONE CARD, OPEN (30 Nov 2026, ./board-list.tsx; an
+ * experiment, Settings › Experimental). What went live this week, one Show
+ * more under it, then every week before it as one row.
+ *
+ *   Done                                              Show less ⌃
+ *   ── rows that went live this week, five, then Show more ──
+ *   Earlier weeks
+ *   Last week · 23 – 29 Nov                         31 live  ›
+ *   16 – 22 Nov                                     40 live  ›
+ *   9 – 15 Nov                                      27 live  ›
+ *   All earlier weeks
+ *
+ * ONE SHOW MORE. The rows had two: the band's own ("Show 15 more") over
+ * the Done column's pager ("Show 5,323 more"), which read the next page of
+ * the history. Here one press shows twenty more of what is read, and reads
+ * the next page itself once what is read runs out (AppView
+ * `loadMoreMerged`), as the Homeroom bot tab's Done does. It is drawn while
+ * there is more of this week to show, so it never walks into last week. (The
+ * column's age cut, the last seven days, always holds all of this week: what
+ * it hides is older.)
+ *
+ * OLDER WEEKS are the Workshop's own week rows (../workshop/week-pages.tsx
+ * WeekRow: the week's name, its dates and how many went live), the first
+ * three here and All earlier weeks for the rest, and each opens that week's
+ * page, which reads the history back to it (AppView `openWorkshopWeek`).
+ * A week is a page of its own, never a fold inside this card.
+ *
+ * While the filter bar narrows the list there are no weeks: the card lists
+ * what matches, newest first, and Show more reads on for older matches.
+ */
+
+import { useEffect, useState, type ReactNode } from 'react';
+
+import { ChevronDownIcon, ChevronRightIcon } from '@/components/ui/icons';
+
+import { useMessages } from '../../../lib/i18n/react';
+import { BandNote, BandRows, MORE } from '../../ai/lists';
+import { BAND_FIRST, DONE_STEP, type Line } from '../../ai/lines';
+import type { FooterSpec } from '../card/model';
+import { WeekRow } from '../workshop/week-pages';
+import type { SinceWeek } from '../workshop/workshop';
+
+/** The earlier weeks the card lists before All earlier weeks. */
+export const DONE_WEEKS_FIRST = 3;
+
+/** Pure: Monday 00:00 UTC of the week `ms` is in, the week "went live this week" counts. */
+export function weekStartUtc(ms: number): number {
+  const d = new Date(ms);
+  const day = (d.getUTCDay() + 6) % 7;
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - day);
+}
+
+/** One Done row and when it went live (ms; 0 where nobody said). */
+export interface DoneItem {
+  line: Line;
+  at: number;
+}
+
+/**
+ * Pure: what the card lists. Unnarrowed, the rows of this week (from
+ * Monday 00:00 UTC) and whether the history may hold more of it (the
+ * oldest row read is still this week's and the pager reads on); narrowed,
+ * every row, and more while the pager reads on.
+ */
+export function doneRows(items: readonly DoneItem[], narrowed: boolean, pagerMore: boolean, nowMs: number): { lines: Line[]; more: boolean } {
+  if (narrowed) return { lines: items.map((item) => item.line), more: pagerMore };
+  const start = weekStartUtc(nowMs);
+  const week = items.filter((item) => item.at >= start);
+  const oldest = items.length ? items[items.length - 1].at : 0;
+  return { lines: week.map((item) => item.line), more: pagerMore && (!items.length || oldest >= start) };
+}
+
+/** Pure: the weeks before this one, newest first (the Workshop's week list, ../workshop/workshop.tsx sinceWeeks). */
+export function earlierWeeks(weeks: readonly SinceWeek[], nowMs: number): SinceWeek[] {
+  const start = weekStartUtc(nowMs);
+  return weeks.filter((week) => !week.live && week.startMs < start);
+}
+
+function callAppView(fn: string): void {
+  const av = typeof window !== 'undefined' ? (window as any).AppView : null;
+  if (av && typeof av[fn] === 'function') av[fn]();
+}
+
+export interface DoneWeeksProps {
+  items: readonly DoneItem[];
+  /** The filter bar narrows the list: no weeks, every match. */
+  narrowed: boolean;
+  /** The Done column's pager (AppView), for what is not read yet. */
+  footer: FooterSpec | null;
+  /** The weeks before this one; none while narrowed. */
+  weeks: readonly SinceWeek[];
+  onWeek?: (week: SinceWeek) => void;
+  onEarlier?: () => void;
+}
+
+export function DoneWeeks({ items, narrowed, footer, weeks, onWeek, onEarlier }: DoneWeeksProps): ReactNode {
+  const t = useMessages('project');
+  const tm = useMessages('messages');
+  const [shown, setShown] = useState<number>(BAND_FIRST.done);
+  useEffect(() => { setShown(BAND_FIRST.done); }, [narrowed]);
+  const pager = !!footer && footer.kind === 'loadMerged';
+  const reading = !!footer && footer.kind === 'loadMerged' && footer.loading;
+  const now = Date.now();
+  const { lines, more } = doneRows(items, narrowed, pager, now);
+  const drawn = lines.slice(0, shown);
+  const can = lines.length > shown || more;
+  const showMore = () => {
+    setShown((n) => n + DONE_STEP);
+    // What is read runs out within this press: read on.
+    if (lines.length - shown > DONE_STEP || !more || reading) return;
+    callAppView('loadMoreMerged');
+  };
+  const past = narrowed ? [] : earlierWeeks(weeks, now);
+  return (
+    <>
+      {drawn.length ? <BandRows lines={drawn} first={Infinity} lift={false} /> : (
+        <BandNote>{narrowed ? t('project:boardList.card.filtered') : t('project:boardList.done.noneThisWeek')}</BandNote>
+      )}
+      {can ? (
+        <button type="button" className={MORE} onClick={showMore} disabled={reading && lines.length <= shown} data-ai-history-more="" data-board-done-more="">
+          {reading && lines.length <= shown ? t('project:kanban.footer.loading') : tm('messages:ai.band.showMore')}
+          <ChevronDownIcon className="h-4 w-4" aria-hidden="true" />
+        </button>
+      ) : null}
+      {past.length ? (
+        <div className="board-done-weeks" role="group" aria-labelledby="board-done-weeks-label" data-board-done-weeks="">
+          <h4 className="board-done-weeks-label" id="board-done-weeks-label">{t('project:boardList.done.weeksHeading')}</h4>
+          <div className="dev-ws-wlist">
+            {past.slice(0, DONE_WEEKS_FIRST).map((week) => <WeekRow key={week.key} week={week} onOpen={() => onWeek?.(week)} />)}
+          </div>
+          {past.length > DONE_WEEKS_FIRST && onEarlier ? (
+            <button type="button" className={MORE} onClick={onEarlier} data-ai-history-more="" data-board-done-earlier="">
+              {t('project:boardList.done.allEarlier')}
+              <ChevronRightIcon className="h-4 w-4" aria-hidden="true" />
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </>
+  );
+}

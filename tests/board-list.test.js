@@ -201,7 +201,7 @@ test('Your work is the Homeroom bot tab\'s own lists, and the page offers both v
   const list = read(LIST);
   // The tab's reads, rules and row builder, not rules of this view's own.
   assert.match(list, /import \{ forgetDesk, readDesk, type DeskFailure \} from '\.\.\/\.\.\/ai\/desk';/);
-  assert.match(list, /import \{ BAND_FIRST, useAiLines, verbOf, type Line, type LineEnd \} from '\.\.\/\.\.\/ai\/lines';/);
+  assert.match(list, /import \{ BAND_FIRST, useAiLines, verbOf, type Glyph, type Line, type LineEnd \} from '\.\.\/\.\.\/ai\/lines';/);
   assert.match(list, /picked: \[slug\]/);
 
   // 30 Nov 2026: and the tab's own drawing. Ticked, the list is the tab's
@@ -229,7 +229,7 @@ test('Your work is the Homeroom bot tab\'s own lists, and the page offers both v
   }
 
   const workshop = read(WORKSHOP);
-  assert.match(workshop, /<BoardList slug=\{slug \|\| ''\} openKey=\{sideKey\} openRef=\{openRefBeside\} openThread=\{openThreadBeside\} onNewChat=\{newChatBeside\} \/>/);
+  assert.match(workshop, /<BoardList\s+slug=\{slug \|\| ''\}\s+openKey=\{sideKey\}\s+openRef=\{openRefBeside\}\s+openThread=\{openThreadBeside\}\s+onNewChat=\{newChatBeside\}\s+weeks=\{newWorkshop \? weeks : undefined\}/);
   assert.match(workshop, /data-board-view-option="board"/);
   assert.match(workshop, /data-board-view-option="list"/);
   // The columns' strip belongs to the columns.
@@ -320,7 +320,7 @@ test('the list leads with the Homeroom bot tab\'s head, and New chat and a priva
   // The Workshop's openers.
   const workshop = read(WORKSHOP);
   assert.match(workshop, /const chatWanted = listView && sideWide && pageShown && signedInViewer\(\);\s*const botId = useBotChatId\(chatWanted\);/);
-  assert.match(workshop, /<BoardList slug=\{slug \|\| ''\} openKey=\{sideKey\} openRef=\{openRefBeside\} openThread=\{openThreadBeside\} onNewChat=\{newChatBeside\} \/>/);
+  assert.match(workshop, /<BoardList\s+slug=\{slug \|\| ''\}\s+openKey=\{sideKey\}\s+openRef=\{openRefBeside\}\s+openThread=\{openThreadBeside\}\s+onNewChat=\{newChatBeside\}\s+weeks=\{newWorkshop \? weeks : undefined\}/);
   // And app.css draws what is inside it by the tab's column rules.
   const css = read('public/css/app.css');
   assert.match(css, /^#dev-ws-chat > \.ai-main-pane \{ position: relative; display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; overflow: hidden; \}$/m);
@@ -355,6 +355,11 @@ test('the list\'s switch opens Your communities in its list mode: a pick opens t
   assert.match(switcher, /data-switcher-bot=""\s*onClick=\{\(\) => goToCommunityList\(null\)\}/);
   assert.match(switcher, /title=\{t\('communities:switcher\.allProjects\.name'\)\}/);
   assert.equal(message('communities:switcher.allProjects.name'), 'All projects');
+  // All projects is the list's first row, above Recent and any search's results.
+  const rows = switcher.slice(switcher.indexOf('<div className="community-switcher-list" onKeyDown={roveRows}>'));
+  assert.ok(rows.indexOf('data-switcher-bot=""') < rows.indexOf('data-switcher-section="recent"'), 'All projects before Recent');
+  assert.ok(rows.indexOf('data-switcher-bot=""') < rows.indexOf('data-switcher-results=""'), 'and before a search\'s results');
+  assert.match(rows, /\{list \? null : <ListRow\s+as="button"\s+inset="none"\s+className=\{SWITCHER_ROW\}\s+data-switcher-community="all"\s+aria-current/);
   // Hung from the switch's right edge, inside the window.
   assert.match(switcher, /a && st\.switcher === 'list'\s*\? \{ left: `\$\{Math\.round\(Math\.max\(8, Math\.min\(a\.right - MENU_WIDTH, window\.innerWidth - MENU_WIDTH - 8\)\)\)\}px`/);
 
@@ -510,7 +515,11 @@ test('with the new Workshop on, the list is its own view, the board one press aw
   assert.match(strip, /const fits = measuredFits && \(oneYours \|\| !phone\);/, 'and keeps Yours on a phone');
   assert.match(read('frontend/src/features/dialogs/board-filters.tsx'), /\{oneYours \? null : <label\s+htmlFor="board-filters-assignedtome"/);
   const list = read(LIST);
-  assert.match(list, /const ownWork = newWorkshop \? !!filters\.yours : stored\.yours;/, 'on, the List\'s own work is the filters\' Yours');
+  // Yours narrows the board's rows (AppView applies it, as on the Board) and the cards stay as they were:
+  // not the tab's bands, every one open.
+  assert.match(list, /const ownWork = newWorkshop \? false : stored\.yours;\s*const yoursOn = newWorkshop && signedIn && !!filters\.yours;/, 'on, Yours keeps the cards');
+  assert.match(list, /const narrowed = filtering \|\| yoursOn;/);
+  assert.equal(message('project:boardList.card.yoursNone'), 'Nothing of yours here');
 });
 
 test('the new Workshop\'s cards: each section rests as its number, its name over one line and its first three pictures, and opens in place (30 Nov 2026)', () => {
@@ -545,7 +554,7 @@ test('the new Workshop\'s cards: each section rests as its number, its name over
   const list = read(LIST);
   assert.match(list, /\/\/ ── The new Workshop: the board's rows, a card a section, what needs you first\n {2}if \(newWorkshop\) \{/);
   assert.match(list, /<div id="dev-board-list" className="board-list" data-board-list="all" data-board-list-look="cards">/);
-  assert.match(list, /const doneCount = filtering \? doneLines\.length : week \?\? total;/, 'Done\'s number is this week\'s merges');
+  assert.match(list, /const doneCount = narrowed \? doneLines\.length : week \?\? total;/, 'Done\'s number is this week\'s merges');
   assert.equal((list.match(/held=\{filtering\}/g) || []).length, 4, 'while the filter bar narrows the list, every card with a match is open');
   assert.match(list, /\/\/ ── Everyone's: the board's rows in the tab's bands, what needs you first/, 'the bands are still there for the switch off');
   // Picture rows, on the new Workshop's list only.
@@ -558,5 +567,61 @@ test('the new Workshop\'s cards: each section rests as its number, its name over
   const css = read('public/css/app.css');
   assert.match(css, /html:root #dev-board-list\[data-board-list-look="cards"\] \.ai-lists \[data-ai-line\] > \.ai-row-pic \{/, 'the picture rows are scoped to the cards');
   assert.match(css, /@container ai-list \(max-width: 519\.98px\) \{\s*html:root #dev-board-list \.board-card-head \{[^}]*\}\s*html:root #dev-board-list \.board-card-n \{[^}]*\}\s*html:root #dev-board-list \.board-card-peek \{ display: none; \}/, 'and on a phone the pictures go');
-  assert.match(css, /\.dev-ws\[data-ws-new\]\[data-ws-view="list"\] \.dev-ws-allbar #dev-kanban-search \{ order: 3; \}/, 'the search starts the head\'s second line');
+  assert.match(css, /\.dev-ws\[data-ws-new\]\[data-ws-view="list"\] \.dev-ws-allbar \.dev-ws-search \{ order: 3; flex-basis: 160px; min-width: 140px; max-width: none; \}/, 'the search starts the head\'s second line');
+});
+
+test('the new Workshop\'s follow-ups: one Show more in Done, its earlier weeks, a glyph where there is no picture, and the app\'s own search (30 Nov 2026)', () => {
+  const d = loadTsx('frontend/src/features/dev-board/list/done-weeks.tsx');
+  // Monday 30 Nov 2026, 18:00 UTC.
+  const now = Date.UTC(2026, 10, 30, 18);
+  assert.equal(d.weekStartUtc(now), Date.UTC(2026, 10, 30));
+  assert.equal(d.weekStartUtc(Date.UTC(2026, 10, 29, 23)), Date.UTC(2026, 10, 23), 'a Sunday is the week before');
+  const line = (key) => ({ key });
+  const items = [
+    { line: line('a'), at: now - 3600000 },
+    { line: line('b'), at: now - 7200000 },
+    { line: line('c'), at: Date.UTC(2026, 10, 29, 12) },
+  ];
+  // This week's rows; the pager reads on only while the oldest read is still this week's.
+  assert.deepEqual(d.doneRows(items, false, true, now).lines.map((l) => l.key), ['a', 'b']);
+  assert.equal(d.doneRows(items, false, true, now).more, false, 'last week is read already: this week is whole');
+  assert.equal(d.doneRows(items.slice(0, 2), false, true, now).more, true);
+  assert.equal(d.doneRows(items.slice(0, 2), false, false, now).more, false);
+  // Narrowed, every match, no weeks.
+  assert.deepEqual(d.doneRows(items, true, true, now).lines.map((l) => l.key), ['a', 'b', 'c']);
+  const weeks = [
+    { key: 'thisWeek', live: true, startMs: Date.UTC(2026, 10, 30), endMs: now },
+    { key: 'lastWeek', live: false, startMs: Date.UTC(2026, 10, 23), endMs: Date.UTC(2026, 10, 30) },
+  ];
+  assert.deepEqual(d.earlierWeeks(weeks, now).map((w) => w.key), ['lastWeek']);
+  assert.equal(d.DONE_WEEKS_FIRST, 3);
+  const src = read('frontend/src/features/dev-board/list/done-weeks.tsx');
+  assert.match(src, /callAppView\('loadMoreMerged'\);/, 'one press reads on once what is read runs out');
+  assert.match(src, /<BandRows lines=\{drawn\} first=\{Infinity\} lift=\{false\} \/>/, 'the band draws no Show more of its own');
+  assert.match(src, /<WeekRow key=\{week\.key\} week=\{week\} onOpen=\{\(\) => onWeek\?\.\(week\)\} \/>/);
+  assert.equal(message('project:boardList.done.weeksHeading'), 'Earlier weeks');
+  assert.equal(message('project:boardList.done.allEarlier'), 'All earlier weeks');
+  const list = read(LIST);
+  assert.doesNotMatch(list.slice(list.indexOf('if (newWorkshop) {'), list.indexOf('// ── Everyone\'s:')), /doneFoot/, 'no second pager under Done');
+  // The week pages open inside the new Workshop, its list giving them its place.
+  const workshop = read('frontend/src/features/dev-board/workshop/workshop.tsx');
+  assert.match(workshop, /const weekPages = tab === 'workshop' \|\| \(newWorkshop && tab === 'all'\);/);
+  assert.match(workshop, /\{weekPages && weekUp \? \(\s*<WeekPage/);
+  assert.match(workshop, /\{tab === 'all' && !\(newWorkshop && \(frontPage \|\| weekUp\)\) \? \(/);
+
+  // A row with no picture frames its glyph, and the peek puts pictures first.
+  const lists = read('frontend/src/features/ai/lists.tsx');
+  assert.match(lists, /\{pic \? <img src=\{pic\} alt="" loading="lazy" decoding="async" \/> : <GlyphTile glyph=\{glyph\} \/>\}/);
+  const card = loadTsx('frontend/src/features/dev-board/list/list-card.tsx');
+  assert.deepEqual(card.peekLines([{ key: 'a' }, { key: 'b', pic: '/x' }, { key: 'c' }, { key: 'd', pic: '/y' }]).map((l) => l.key), ['b', 'd', 'a']);
+  assert.match(list, /glyph: newWorkshop \? entryGlyph\(item\) : 'code',/);
+  const g = loadTsx('frontend/src/features/ai/glyph-tile.tsx');
+  assert.deepEqual(Object.keys(g.GLYPH_ICON).sort(), ['again', 'ballot', 'bubble', 'camera', 'chat', 'check', 'clock', 'code', 'cog', 'eye', 'hand', 'lock', 'play', 'reply', 'upload', 'warning', 'x']);
+
+  // The search is the app's own field: its glyph in a pill, the field keeping its id.
+  const strip = read('frontend/src/features/dev-board/kanban-filters.tsx');
+  assert.match(strip, /\{oneYours \? \(\s*<label className="dev-ws-search" data-kanban-search-box="">\s*<SearchIcon className="dev-ws-search-glyph" aria-hidden="true" \/>\s*\{search\}/);
+  assert.match(strip, /box\.id === 'dev-kanban-search' \|\| box\.dataset\.kanbanSearchBox !== undefined \? SEARCH_MIN_PX/, 'measured as the field was');
+  const css = read('public/css/app.css');
+  assert.match(css, /\.dev-ws\[data-ws-new\] \.dev-ws-allbar \.dev-ws-search \{[^}]*border-radius: 9999px; background: var\(--one-surface\);[^}]*box-shadow: inset 0 0 0 1px var\(--one-field-line\);/);
 });

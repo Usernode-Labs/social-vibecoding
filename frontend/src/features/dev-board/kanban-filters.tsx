@@ -40,7 +40,7 @@
 import { useLayoutEffect, useRef, useState, type ComponentType } from 'react';
 
 import { useRailFade } from '@/components/ui/chip';
-import { AdjustmentsIcon, UserCheckIcon, UserIcon, type IconProps } from '@/components/ui/icons';
+import { AdjustmentsIcon, SearchIcon, UserCheckIcon, UserIcon, type IconProps } from '@/components/ui/icons';
 
 import {
   kanbanFiltersStore,
@@ -195,7 +195,7 @@ function useQuickFiltersFit(
       let needed = 0;
       let pair = 0;
       for (const box of boxes) {
-        const own = box.id === 'dev-kanban-search' ? SEARCH_MIN_PX : box.offsetWidth;
+        const own = box.id === 'dev-kanban-search' || box.dataset.kanbanSearchBox !== undefined ? SEARCH_MIN_PX : box.offsetWidth;
         needed += own;
         if (box.dataset.quickFilter) pair += own + ROW_GAP_PX;
       }
@@ -264,18 +264,30 @@ export function KanbanFiltersView({
   }, [fits, mounted]);
   if (!mounted) return null;
   const filtersLabel = count > 0 ? t('project:filters.button.active', { count }) : t('project:filters.button.none');
+  const search = (
+    <input
+      key={`q${seq}`}
+      id="dev-kanban-search"
+      type="search"
+      placeholder={t('project:filters.search.placeholder')}
+      defaultValue={q}
+      aria-label={t('project:filters.search.label')}
+      className={oneYours ? 'dev-ws-search-input' : SEARCH_CLS}
+      onChange={() => controller()?._onKanbanSearchInput?.()}
+    />
+  );
   return (
     <div id="dev-filter-row" ref={rowRef} className="flex flex-wrap items-center gap-2">
-      <input
-        key={`q${seq}`}
-        id="dev-kanban-search"
-        type="search"
-        placeholder={t('project:filters.search.placeholder')}
-        defaultValue={q}
-        aria-label={t('project:filters.search.label')}
-        className={SEARCH_CLS}
-        onChange={() => controller()?._onKanbanSearchInput?.()}
-      />
+      {/* 30 Nov 2026: with the new Workshop on, the search is the app's own
+          field, the Homeroom bot tab's: its glyph inside a hairline box
+          that takes the accent while it has the cursor (app.css, THE NEW
+          WORKSHOP'S HEAD). The field keeps its id, which AppView reads. */}
+      {oneYours ? (
+        <label className="dev-ws-search" data-kanban-search-box="">
+          <SearchIcon className="dev-ws-search-glyph" aria-hidden="true" />
+          {search}
+        </label>
+      ) : search}
       {/* #4486: the chips, one group: `display: contents` here, so they are
           the row's own items as they always were, and one wrapping item in
           All items' one-row head (app.css `.dev-ws-allbar`). */}

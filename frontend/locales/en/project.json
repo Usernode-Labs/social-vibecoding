@@ -7486,5 +7486,21 @@
   "boardList.card.filtered": {
     "text": "Nothing here matches",
     "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view, while a search or filter narrows the list and nothing in that section matches: the card shows 0."
+  },
+  "boardList.card.yoursNone": {
+    "text": "Nothing of yours here",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view, while the filters' Yours switch narrows the list to the viewer's own work and nothing in that section is theirs: the card shows 0."
+  },
+  "boardList.done.noneThisWeek": {
+    "text": "Nothing went live this week",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, inside the open Done card in the list view, where this week's finished changes would be listed, when none went live since Monday. The weeks before it are listed under it."
+  },
+  "boardList.done.weeksHeading": {
+    "text": "Earlier weeks",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, a small heading inside the open Done card in the list view, over one row for each week before this one (its dates and how many changes went live), each opening that week's page."
+  },
+  "boardList.done.allEarlier": {
+    "text": "All earlier weeks",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, a button under the first few earlier weeks inside the open Done card in the list view: opens a page listing every week before this one."
   }
 }

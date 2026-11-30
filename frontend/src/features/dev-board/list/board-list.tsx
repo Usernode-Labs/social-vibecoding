@@ -60,7 +60,7 @@ import { forgetDesk, readDesk, type DeskFailure } from '../../ai/desk';
 import { botNewAddress, botTabAddress } from '../../ai/door';
 import type { HistoryKind } from '../../ai/filter-address';
 import { useHistory, type HistoryRow } from '../../ai/history';
-import { BAND_FIRST, useAiLines, verbOf, type Line, type LineEnd } from '../../ai/lines';
+import { BAND_FIRST, useAiLines, verbOf, type Glyph, type Line, type LineEnd } from '../../ai/lines';
 import { AiBands, Band, BandHead, BandNote, BandRows, BotHero, HeadCard, LoadingLines, NothingNeedsYou } from '../../ai/lists';
 import { NewChatButton } from '../../ai/new-chat-button';
 import { useMessagesSnapshot } from '../../messages/store';
@@ -84,7 +84,9 @@ import { WORKSHOP_CHAT_HOST } from './beside-chat';
 import { usePrefs } from './prefs';
 import { ListCard } from './list-card';
 import { setCardOpen, useOpenCards, type CardKey } from './open-cards';
+import { DoneWeeks, doneRows, type DoneItem } from './done-weeks';
 import { useNewWorkshop } from '../../../lib/new-workshop';
+import type { SinceWeek } from '../workshop/workshop';
 
 interface Desk {
   work: AiWork | null;
@@ -174,9 +176,15 @@ export interface BoardListProps {
   openThread?: (rootId: number) => boolean;
   /** Open a new chat set to this project beside the list. False when there is no room: then the tab's New chat opens. */
   onNewChat?: () => boolean;
+  /** With the new Workshop on: the project's weeks (../workshop/workshop.tsx sinceWeeks), for Done's earlier weeks. */
+  weeks?: readonly SinceWeek[];
+  /** Open a week's page in the Workshop. */
+  onWeek?: (week: SinceWeek) => void;
+  /** Open the page of every earlier week. */
+  onEarlier?: () => void;
 }
 
-export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat }: BoardListProps): ReactNode {
+export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat, weeks = [], onWeek, onEarlier }: BoardListProps): ReactNode {
   const t = useMessages('project');
   const tm = useMessages('messages');
   const v = useStoreState(devKanbanStore);
@@ -184,13 +192,17 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   const stored = usePrefs();
   const desk = useDeskLists(slug, v);
   // 30 Nov 2026: the new Workshop (an experiment): the cards, the picture
-  // rows, and the filters' Yours chip as "Only your work".
+  // rows, and the filters' Yours chip as the one switch for your own work.
   const newWorkshop = useNewWorkshop();
   const opened = useOpenCards();
   const dashboard = useStoreState(devWorkshopStore).dashboard || null;
   // Your work is somebody's: signed out, the list is everyone's whatever was stored.
   const signedIn = typeof window !== 'undefined' && !!(window as unknown as { App?: { user?: unknown } }).App?.user;
-  const ownWork = newWorkshop ? !!filters.yours : stored.yours;
+  // With the new Workshop on, Yours narrows the board's own rows (AppView
+  // applies it, as it does on the Board) and the list keeps its cards: the
+  // tab's bands, every one open, are the List's "Only your work" alone.
+  const ownWork = newWorkshop ? false : stored.yours;
+  const yoursOn = newWorkshop && signedIn && !!filters.yours;
   const prefs = signedIn ? { ...stored, yours: ownWork } : { ...stored, yours: false };
   // Done's kind chips (History's), this page's own pick; a project starts on All.
   const [historyKind, setHistoryKind] = useState<HistoryKind | null>(null);
@@ -204,7 +216,8 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
 
   const app = useMemo(() => appOf(slug), [slug]);
   const entries = useMemo(() => entriesOf(v.cols), [v.cols]);
-  // With the new Workshop on, Yours is the List's own switch (its bands, above), not a narrowing of everyone's.
+  // With the new Workshop on, Yours narrows the rows without opening every
+  // card (`yoursOn`, below): the filter bar's search and filters do both.
   const filtering = !!filters.q || filters.count > 0
     || (!newWorkshop && !!(filters.quick && (filters.quick.assignedToMe || filters.quick.yours)));
 
@@ -361,6 +374,23 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   // beside the list where the board has room, and as its page otherwise.
   // A Needs you row the tab listed keeps what the tab's row carried: the
   // Dismiss of a thread somebody named you in, and its new-messages mark.
+  // What a board row is, in the glyph the tab's rows carry: on the new
+  // Workshop's picture rows, it stands where a row with no picture has none
+  // (../../ai/glyph-tile.tsx). A row the tab listed keeps the tab's.
+  const entryGlyph = (item: Item<Line>): Glyph => {
+    if (item.line) return item.line.glyph;
+    const e = item.entry!;
+    const end = item.end;
+    if (end.kind === 'vote') return 'ballot';
+    if (end.kind === 'tick') return 'check';
+    if (end.kind === 'waits' || end.kind === 'yours') {
+      if (end.why === 'question' || end.why === 'needs_detail') return 'chat';
+      if (end.why === 'plan') return end.kind === 'yours' ? 'play' : 'clock';
+      return end.kind === 'yours' ? 'hand' : 'clock';
+    }
+    if (e.row.brief!.kind === 'request') return 'bubble';
+    return e.col === 'inreview' ? 'clock' : 'code';
+  };
   const entryLine = (item: Item<Line>): Line => {
     const e = item.entry!;
     const tab = item.line;
@@ -372,7 +402,7 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
       key: item.key,
       kind: b.kind,
       app,
-      glyph: 'code',
+      glyph: newWorkshop ? entryGlyph(item) : 'code',
       number: Number(b.n) || null,
       title,
       right: end ? end.text : '',
@@ -493,9 +523,14 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
     ...line, right: notStarted, owe: false, end: { kind: 'state', text: notStarted },
   }));
   const othersLines = [...answerLines, ...backlogLines];
-  const doneLines = itemLines(groups.done);
+  // Done: when each went live, for its weeks (./done-weeks.tsx).
+  const doneItems: DoneItem[] = groups.done.flatMap((item) => itemLines([item]).map((line) => ({ line, at: Number(item.entry?.row.brief?.at) || 0 })));
+  const doneLines = doneItems.map((item) => item.line);
   const issuesFoot = issuesCol && issuesCol.footer ? <div className="board-list-foot"><FooterView f={issuesCol.footer} /></div> : null;
-  const doneFoot = doneCol && doneCol.footer ? <div className="board-list-foot"><FooterView f={doneCol.footer} /></div> : null;
+  // Yours narrows the rows as the filter bar does, but leaves the cards as they were.
+  const narrowed = filtering || yoursOn;
+  const none = (key: string) => t(filtering ? 'project:boardList.card.filtered' : yoursOn ? 'project:boardList.card.yoursNone' : key);
+  const doneShown = doneRows(doneItems, narrowed, !!doneCol?.footer && doneCol.footer.kind === 'loadMerged', Date.now());
 
   // Each card's one line: what it is made of, or why it is empty.
   const tally = needsTally(groups.needs);
@@ -504,26 +539,27 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
     tally.plans ? t('project:boardList.card.needs.plans', { count: tally.plans }) : '',
     tally.replies ? t('project:boardList.card.needs.replies', { count: tally.replies }) : '',
     tally.other ? t('project:boardList.card.needs.other', { count: tally.other }) : '',
-  ]) : t(filtering ? 'project:boardList.card.filtered' : 'project:boardList.card.needs.none');
+  ]) : none('project:boardList.card.needs.none');
   const who = waitsOn(groups.others);
   const othersLine = othersLines.length ? facts([
     answerLines.length
       ? (who ? t('project:boardList.card.others.on', { count: answerLines.length, who }) : t('project:boardList.card.others.answer', { count: answerLines.length }))
       : '',
     backlogLines.length ? t('project:boardList.waiting.notStarted', { count: backlogLines.length }) : '',
-  ]) : t(filtering ? 'project:boardList.card.filtered' : 'project:boardList.card.others.none');
+  ]) : none('project:boardList.card.others.none');
   const progressLine = movingLines.length ? facts([
     groups.making.length ? t('project:boardList.card.progress.making', { count: groups.making.length }) : '',
     groups.review.length ? t('project:boardList.card.progress.review', { count: groups.review.length }) : '',
-  ]) : t(filtering ? 'project:boardList.card.filtered' : 'project:boardList.card.progress.none');
+  ]) : none('project:boardList.card.progress.none');
   // Done's number is what went live this week (the Workshop's own count,
-  // AppView's dashboard), its rows everything done, newest first; while the
-  // filter bar narrows the list, what matches.
+  // AppView's dashboard), its rows this week's and then each week before
+  // it as one row (./done-weeks.tsx); while the list is narrowed, what
+  // matches, newest first.
   const total = doneCol ? doneCol.count : doneLines.length;
   const week = dashboard ? Math.max(0, Number(dashboard.shippedWeek) || 0) : null;
-  const doneCount = filtering ? doneLines.length : week ?? total;
-  const doneLine = filtering
-    ? (doneLines.length ? t('project:boardList.card.done.live', { count: doneLines.length }) : t('project:boardList.card.filtered'))
+  const doneCount = narrowed ? doneLines.length : week ?? total;
+  const doneLine = narrowed
+    ? (doneLines.length ? t('project:boardList.card.done.live', { count: doneLines.length }) : none(''))
     : !total ? tm('messages:ai.history.empty')
       : week == null ? t('project:boardList.card.done.live', { count: total })
         : week ? t('project:boardList.card.done.week', { count: week })
@@ -594,15 +630,21 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
           icon={<CheckIcon strokeWidth="2.25" />}
           count={loading || doneCol?.pending ? null : doneCount}
           line={loading || doneCol?.pending ? reading(names.done) : doneLine}
-          peeks={doneLines}
+          peeks={narrowed ? doneLines : doneShown.lines}
           open={opened.done}
-          some={doneLines.length > 0 || !!doneFoot}
+          some={doneLines.length > 0 || !!doneCol?.footer || (!narrowed && weeks.some((w) => !w.live))}
           held={filtering}
           onToggle={toggle('done')}
         >
           {doneCol && doneCol.status ? <p className="board-list-status" title={doneCol.status.title}>{doneCol.status.text}</p> : null}
-          {doneLines.length ? <BandRows lines={doneLines} first={first(BAND_FIRST.done)} /> : null}
-          {doneFoot}
+          <DoneWeeks
+            items={doneItems}
+            narrowed={narrowed}
+            footer={doneCol ? doneCol.footer : null}
+            weeks={weeks}
+            onWeek={onWeek}
+            onEarlier={onEarlier}
+          />
         </ListCard>
       </div>
     </div>

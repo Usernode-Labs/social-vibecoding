@@ -2181,7 +2181,10 @@ export function DevWorkshop(): ReactNode {
   // bot tab's now (the Your work card opens it), and here it is news like
   // anyone's, marked You.
   const sinceList = v.since || EMPTY_SINCE;
-  const weeks = tab === 'workshop' ? sinceWeeks(sinceList, v.dashboard ? v.dashboard.weeks : null, Date.now()) : [];
+  // With the new Workshop on, its list is the Workshop: Done lists the weeks
+  // before this one, and each opens its page here, as the front page's did.
+  const weekPages = tab === 'workshop' || (newWorkshop && tab === 'all');
+  const weeks = weekPages ? sinceWeeks(sinceList, v.dashboard ? v.dashboard.weeks : null, Date.now()) : [];
   const thisWeek = weeks.length && weeks[0].live ? weeks[0] : null;
   const pastWeeks = thisWeek ? weeks.slice(1) : weeks;
   const firstWeek = v.dashboard ? v.dashboard.firstWeek : null;
@@ -2505,7 +2508,7 @@ export function DevWorkshop(): ReactNode {
       {/* ── A WEEK'S OWN PAGE, inside the Workshop tab (#4457) ──
           This week's "All of this week", or an earlier week's row, opens it,
           with "‹ Workshop" back; the tab stays lit. See ./week-pages.tsx. */}
-      {tab === 'workshop' && weekUp ? (
+      {weekPages && weekUp ? (
         <WeekPage
           week={weekUp}
           fetched={v.week && v.week.startMs === weekUp.startMs
@@ -2526,7 +2529,7 @@ export function DevWorkshop(): ReactNode {
       {/* ── THE FRONT PAGE'S OTHER PAGES (24 Nov 2026) ── Earlier weeks (every
           week before this one) and Private requests, each with "‹ Workshop"
           back; the tab stays lit. ./week-pages.tsx, ./private-requests.tsx. */}
-      {tab === 'workshop' && frontPage === EARLIER_WEEKS ? (
+      {weekPages && frontPage === EARLIER_WEEKS ? (
         <EarlierWeeks
           weeks={pastWeeks}
           firstWeek={firstWeek}
@@ -2603,8 +2606,9 @@ export function DevWorkshop(): ReactNode {
       ) : null}
       {/* With the new Workshop on, this is the Workshop itself: its list or
           its board (30 Nov 2026, ../../../lib/new-workshop.ts), and its
-          one page, Private requests, takes its place while it is open. */}
-      {tab === 'all' && !(newWorkshop && frontPage === PRIVATE_PAGE) ? (
+          pages, a week's, Earlier weeks and Private requests, take its
+          place while one is open. */}
+      {tab === 'all' && !(newWorkshop && (frontPage || weekUp)) ? (
         <>
           {/* ── The two ways to read the same board ──────────────────────
               The eyebrow here used to say "12 categories" and nothing else:
@@ -2733,7 +2737,18 @@ export function DevWorkshop(): ReactNode {
                 {/* 28 Nov 2026: the same items, as the board's columns or as
                     one list (../list/board-list.tsx): the viewer's choice. */}
                 {listView
-                  ? <BoardList slug={slug || ''} openKey={sideKey} openRef={openRefBeside} openThread={openThreadBeside} onNewChat={newChatBeside} />
+                  ? (
+                    <BoardList
+                      slug={slug || ''}
+                      openKey={sideKey}
+                      openRef={openRefBeside}
+                      openThread={openThreadBeside}
+                      onNewChat={newChatBeside}
+                      weeks={newWorkshop ? weeks : undefined}
+                      onWeek={(w) => openWeekPage(sinceWeekStateKey(w))}
+                      onEarlier={() => openFrontPage(EARLIER_WEEKS)}
+                    />
+                  )
                   : <DevKanban openKey={sideKey} onOpen={openItem} />}
               </div>
             </>

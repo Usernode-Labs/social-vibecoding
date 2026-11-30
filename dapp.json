@@ -4742,9 +4742,9 @@
     },
     {
       "id": "workshop.new.open-card",
-      "name": "With the new Workshop on, a card opens in place (In progress, by ?cards=), each row led by its change's picture or the project's tile, and the filters offer Yours alone (30 Nov 2026)",
+      "name": "With the new Workshop on, a card opens in place (In progress, by ?cards=), each row led by its change's picture or what it is, the filters offer Yours alone, and the search is the app's own field, its glyph in a pill (30 Nov 2026)",
       "path": "/?demo=1&newWorkshop=1&cards=progress#app/usernode-2d5619/workshop",
-      "expectSelector": "body:has(#dev-filter-row [data-quick-filter=\"yours\"]):not(:has([data-quick-filter=\"assignedToMe\"])) #dev-board-list[data-board-list-look=\"cards\"] [data-board-card=\"open\"][data-ai-sheet=\"progress\"] > [data-board-list-group=\"progress\"] > [data-board-card-body] [data-ai-row] [data-ai-line] > [data-ai-row-pic] ~ [data-ai-row-project] > [data-ai-line-number]",
+      "expectSelector": "body:has(#dev-filter-row [data-quick-filter=\"yours\"]):has(#dev-filter-row > label.dev-ws-search[data-kanban-search-box] > #dev-kanban-search):not(:has([data-quick-filter=\"assignedToMe\"])) #dev-board-list[data-board-list-look=\"cards\"] [data-board-card=\"open\"][data-ai-sheet=\"progress\"] > [data-board-list-group=\"progress\"] > [data-board-card-body] [data-ai-row] [data-ai-line] > [data-ai-row-pic] ~ [data-ai-row-project] > [data-ai-line-number]",
       "expectText": "Show less",
       "impact": [
         "frontend/src/features/dev-board/list/**",

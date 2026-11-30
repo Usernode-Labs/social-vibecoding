@@ -71,6 +71,7 @@ import { lineBefore, newFirst, type LastVisit } from './visit';
 import { usePhone } from './phone-drawer';
 import { ProjectPicker } from './project-picker';
 import { SmallTile } from './small-tile';
+import { GlyphTile } from './glyph-tile';
 import { HISTORY_KINDS, type HistoryKind } from './filter-address';
 import type { HistoryRow, HistoryState } from './history';
 import type { Found } from './search';
@@ -138,14 +139,14 @@ function RowEnd({ line }: { line: Line }): ReactNode {
 }
 
 /** A row's tile: its project's, or a lock for a private thread in no project. */
-function RowTile({ app, pic }: { app: AiApp | null; pic?: string | null }): ReactNode {
-  // 30 Nov 2026: a picture row (the Workshop's list, ./lines.ts `pic`): the
-  // change's after still, or its project's tile framed where the picture
-  // will be. app.css gives the frame its picture's shape.
+function RowTile({ app, pic, glyph }: { app: AiApp | null; pic?: string | null; glyph: Line['glyph'] }): ReactNode {
+  // 30 Nov 2026: a picture row (the new Workshop's list, ./lines.ts `pic`):
+  // the change's after still, or what the row is (its glyph, ./glyph-tile.tsx)
+  // framed where a picture would be. app.css gives the frame its picture's shape.
   if (pic !== undefined) {
     return (
-      <span className="ai-row-pic shrink-0 overflow-hidden" aria-hidden="true" data-ai-row-pic={pic ? 'shot' : 'tile'}>
-        {pic ? <img src={pic} alt="" loading="lazy" decoding="async" /> : <SmallTile app={app} size="band" />}
+      <span className="ai-row-pic shrink-0 overflow-hidden" aria-hidden="true" data-ai-row-pic={pic ? 'shot' : 'glyph'}>
+        {pic ? <img src={pic} alt="" loading="lazy" decoding="async" /> : <GlyphTile glyph={glyph} />}
       </span>
     );
   }
@@ -181,7 +182,7 @@ function RowButton({ line, inLitRow = false }: { line: Line; inLitRow?: boolean 
       aria-current={line.lit ? 'true' : undefined}
     >
       {line.fresh || line.isNew ? <span className={DOT} aria-hidden="true" data-ai-dot="" /> : null}
-      <RowTile app={line.app} pic={line.pic} />
+      <RowTile app={line.app} pic={line.pic} glyph={line.glyph} />
       {/* The wide row's project column (app.css hides it under 520px of list). */}
       <span className="ai-row-project min-w-0 shrink-0" data-ai-row-project="">
         {project ? <span className="block truncate text-[13px] font-semibold leading-[18px] text-zinc-900 dark:text-zinc-100">{project}</span> : null}
@@ -330,7 +331,7 @@ const FOLD_CLIP = 'min-h-0 overflow-hidden';
 const FOLD_OPEN = 'grid-rows-[1fr] opacity-100 [transition:grid-template-rows_300ms_cubic-bezier(0.4,0,0.2,1),opacity_200ms_ease-out]';
 const FOLD_SHUT = 'grid-rows-[0fr] opacity-0 [transition:grid-template-rows_300ms_cubic-bezier(0.4,0,0.2,1),opacity_0s_linear_300ms]';
 
-const MORE = `flex w-full min-h-[44px] md:min-h-[36px] items-center justify-center gap-1 rounded-xl py-2 text-[13px] font-semibold text-violet-700 hover:bg-zinc-900/[0.035] hover:text-violet-800 active:bg-zinc-900/[0.06] disabled:opacity-60 dark:text-violet-300 dark:hover:bg-white/[0.05] dark:hover:text-violet-200 ${FOCUS}`;
+export const MORE = `flex w-full min-h-[44px] md:min-h-[36px] items-center justify-center gap-1 rounded-xl py-2 text-[13px] font-semibold text-violet-700 hover:bg-zinc-900/[0.035] hover:text-violet-800 active:bg-zinc-900/[0.06] disabled:opacity-60 dark:text-violet-300 dark:hover:bg-white/[0.05] dark:hover:text-violet-200 ${FOCUS}`;
 
 // Waiting on you's way back, at the end of its accent-tinted strip.
 const WAITING_BACK = `ms-auto inline-flex min-h-[32px] shrink-0 items-center rounded-lg px-2 text-[13px] font-semibold hover:bg-white/50 active:bg-white/70 dark:hover:bg-white/[0.1] dark:active:bg-white/[0.16] ${FOCUS}`;
