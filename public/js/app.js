@@ -3709,6 +3709,9 @@ const App = {
   // the socket reopening and the probe it nudges say the same thing.
   _lastResyncAt: 0,
   RESYNC_SETTLE_MS: 5000,
+  // #7296: the last time coming back to the tab re-read the screen (the dev
+  // board and the chat's vote cards), so alt-tabbing does not repeat it.
+  _lastForegroundViewReadAt: 0,
   // A resync_hint is that same nudge arriving over the socket, and several can
   // follow one another for a burst of writes: they take the same settle gap,
   // with the last one getting its sweep.
@@ -3783,6 +3786,28 @@ const App = {
         AppView.refreshToken?.();
       }
     }
+    // #7296: the dev branch above re-reads the vote snapshot for the app the
+    // board has loaded. A chat mounted anywhere else (a project channel in
+    // Messages, the Homeroom bot tab) reads the snapshot of ITS app, so ask
+    // for that one when its rows about a change are on screen. Optional call:
+    // several unit tests slice this method out of a bare sandbox.
+    App._resyncVoteSnapshot?.();
+  },
+
+  // #7296: a merge missed while the tab was frozen (or the phone was locked)
+  // can leave a chat's vote card on "up for a vote". Re-read the snapshot the
+  // cards resolve from when a row about a change is on screen — unless the
+  // dev tab is already re-reading that same app (refreshDevData reads it).
+  _resyncVoteSnapshot() {
+    const chatSlug = typeof GroupChat !== 'undefined' ? GroupChat.appSlug : null;
+    if (!chatSlug) return null;
+    if (App.currentTab === 'dev' && App.currentApp === chatSlug) return null;
+    if (typeof AppView === 'undefined' || !AppView.loadVoteState) return null;
+    if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return null;
+    if (!document.querySelector('#gc-messages [data-vote-session], #gc-thread-messages [data-vote-session]')) {
+      return null;
+    }
+    return AppView.loadVoteState(chatSlug);
   },
 
   /**
@@ -9704,6 +9729,23 @@ App._foregroundResync = () => {
   // tab unverified — no socket, frozen lists, no bell — until a reload.
   if (App._sessionFromSnapshot && !(window.Offline?.isOffline?.() === true)) {
     App._reconcileSession().catch(() => {});
+  }
+  // #7296: a merge broadcast (or the board read behind it) missed while the
+  // tab was frozen stays missed. Re-read what is on screen at most once every
+  // FOREGROUND_STALE_MS, so alt-tabbing does not repeat the reads: the dev
+  // board when that is the app in view, and the chat's vote snapshot (which
+  // the dev board's own read covers when it loaded that same app).
+  const staleAfter = (typeof SessionState !== 'undefined' && SessionState.FOREGROUND_STALE_MS)
+    || 30000;
+  const now = Date.now();
+  if (now - (App._lastForegroundViewReadAt || 0) >= staleAfter
+      && now - (App._lastResyncAt || 0) >= staleAfter) {
+    App._lastForegroundViewReadAt = now;
+    if (App.currentApp && App.currentTab === 'dev'
+        && typeof AppView !== 'undefined' && AppView.appData) {
+      try { AppView.refreshDevData('all'); } catch { /* bare sandboxes */ }
+    }
+    try { App._resyncVoteSnapshot(); } catch { /* bare sandboxes */ }
   }
 };
 // Guarded: app.js is loaded into bare vm sandboxes by several unit tests,
