@@ -93,9 +93,11 @@ export function inviteLinksUrl(slug: string): string {
  * the difference between the sheet waiting for its link and going up without
  * it.
  */
-export async function readInviteState(slug: string, makeIfNone: boolean): Promise<InviteState> {
+export async function readInviteState(slug: string, makeIfNone: boolean, init?: RequestInit): Promise<InviteState> {
   const base = inviteLinksUrl(slug);
-  const state: InviteState = await inviteApi(base);
+  // `init` is a quiet re-read's (./invite-pane.tsx refresh): FRESH, so the
+  // service worker asks the network instead of answering from its saved copy.
+  const state: InviteState = await inviteApi(base, init);
   // An ended link of their own (it stays on the list for 30 days) does not
   // stand for a working one: the first link is still made. A paused one
   // does: the pane offers to open it again, and opening the pane is not a
@@ -105,6 +107,17 @@ export async function readInviteState(slug: string, makeIfNone: boolean): Promis
   const made = await inviteApi(base, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
   if (made?.link) return { ...state, links: [made.link as InviteLink, ...state.links] };
   return inviteApi(base);
+}
+
+/**
+ * Pure: whether an events-socket message is the bell's news that somebody
+ * joined `slug` through one of its links (services/invite-activity.js
+ * `noteJoined` rings the link's maker). The pane re-reads its counts on it.
+ */
+export function isJoinNotice(event: { type?: string; notification?: { kind?: string; appSlug?: string | null } | null } | null | undefined, slug: string): boolean {
+  if (!event || event.type !== 'notification_new') return false;
+  const notice = event.notification;
+  return notice?.kind === 'member_joined' && notice?.appSlug === slug;
 }
 
 let opening: { slug: string; promise: Promise<InviteOutcome> } | null = null;

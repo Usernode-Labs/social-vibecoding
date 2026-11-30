@@ -155,7 +155,27 @@ test('the list is a view the address can ask for, and the board is the default',
   assert.equal(p.viewAsked('?board=board'), 'board');
   assert.equal(p.viewAsked('?board=cards'), null);
   assert.equal(p.viewAsked(''), null);
-  assert.deepEqual(p.DEFAULT_PREFS, { view: 'board', yours: false, othersOpen: false });
+  assert.deepEqual(p.DEFAULT_PREFS, {
+    view: 'board', yours: false, open: { needs: true, others: false, progress: false, done: false },
+  });
+});
+
+test('every group folds behind its heading, and only Needs you starts open', () => {
+  const list = read(LIST);
+  // One helper folds each group, so no group keeps a fold of its own.
+  assert.match(list, /aria-controls=\{`dev-board-list-\$\{key\}`\}/);
+  // The body stays mounted while folded, so its rows are still in the page.
+  assert.match(list, /<div id=\{`dev-board-list-\$\{key\}`\} hidden=\{!open\}>\{body\}<\/div>/);
+  for (const key of ['needs', 'others', 'progress', 'done']) {
+    assert.match(list, new RegExp(`foldGroup\\('${key}'`), key);
+  }
+  // The old single-group choice is gone, so an earlier "open" starts folded once.
+  for (const file of fs.readdirSync(path.join(ROOT, 'frontend/src/features/dev-board/list'))) {
+    assert.doesNotMatch(read(`frontend/src/features/dev-board/list/${file}`), /othersOpen|devBoardOthersOpen/, file);
+  }
+
+  assert.equal(message('project:boardList.fold.show'), 'Show more');
+  assert.equal(message('project:boardList.fold.hide'), 'Hide');
 });
 
 test('Your work is the Homeroom bot tab\'s own lists, and the page offers both views', () => {
@@ -182,4 +202,28 @@ test('Your work is the Homeroom bot tab\'s own lists, and the page offers both v
   // An item opened beside the list is drawn as the Homeroom bot tab draws one: no box of its own.
   const css = read('public/css/app.css');
   assert.match(css, /body:has\(\.dev-ws\[data-ws-view="list"\]\) > \.dev-ws-side:not\(\.dev-ws-side-empty\) \{\s*inset-inline-end: 0; bottom: 0;\s*border-radius: 0; background: transparent; background-color: transparent; box-shadow: none;/);
+});
+
+test('the empty box beside the list draws the same resize handle an open item has', () => {
+  // 29 Nov 2026 (#7287): the line beside the empty box is draggable too, so
+  // the list's width can be set before any item is opened. One handle, one
+  // saved width, one set of floors.
+  const beside = read('frontend/src/features/dev-board/list/beside.tsx');
+  assert.match(beside, /import \{ SideDivider \} from '\.\.\/workshop\/side-divider';/);
+  assert.match(beside, /className="dev-ws-side dev-ws-side-empty" data-ws-side-empty="">\s*<SideDivider \/>/,
+    'the handle is the empty box\'s first child');
+
+  const panel = read('frontend/src/features/dev-board/workshop/side-panel.tsx');
+  assert.match(panel, /import \{ SideDivider \} from '\.\/side-divider';/);
+  assert.doesNotMatch(panel, /function SideDivider\b/, 'one definition of the handle');
+
+  const divider = read('frontend/src/features/dev-board/workshop/side-divider.tsx');
+  assert.match(divider, /const LIST_W_KEY = 'homeroom:ws-side-list-w';/, 'both panes keep one width');
+  assert.match(divider, /const LIST_MIN = 360;/, 'the list keeps its floor');
+  assert.match(divider, /- 520px\)/, 'the panel keeps its 440px floor');
+  assert.match(divider, /onDoubleClick=\{reset\}/, 'a double-click goes back to the default');
+
+  const css = read('public/css/app.css');
+  assert.match(css, /body > \.dev-ws-side\.dev-ws-side-empty \{[^}]*overflow: visible;/,
+    'the empty box does not clip the handle in the gap');
 });
