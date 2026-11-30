@@ -7275,6 +7275,10 @@
     "text": "Only your work",
     "description": "Label of a checkbox at the top of a project's All items page, in its List view. Ticked, the list shows only the person's own work on this project, the same threads the Homeroom bot tab lists for them."
   },
+  "boardList.switch.label": {
+    "text": "{{project}}: switch to another community's list",
+    "description": "Tooltip and screen-reader name of the chip at the end of the filters' line on a project's All items page, in its List view, which shows the project's name. It opens the Your communities switcher: picking a community opens that community's list, and All projects opens the Homeroom bot tab. {{project}} is the project the list is of."
+  },
   "boardList.group.needs": {
     "text": "Needs you",
     "description": "Heading of the first group of the List view of a project's All items page: the things waiting on the person reading (a vote they owe, a plan to review, a question to answer, their own change to fix). Followed by how many there are."

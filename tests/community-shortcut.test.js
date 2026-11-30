@@ -142,5 +142,5 @@ test('the switcher installs it, opens from it with the search focused, and the b
   assert.match(SWITCHER, /st\.switcher === 'shortcut'\s*\? \{ left: '50%', top: '12vh', transform: 'translateX\(-50%\)' \}/,
     'on a wide window it comes down in the middle, not hung off the header');
   const scope = read('frontend/src/features/workshop/community-scope.ts');
-  assert.match(scope, /export type SwitcherFrom = 'header' \| 'shortcut';/);
+  assert.match(scope, /export type SwitcherFrom = 'header' \| 'shortcut' \| 'list';/);
 });

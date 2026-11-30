@@ -405,7 +405,10 @@ is no replay plan to write and nothing to verify locally.
   (`features/ai/lists.tsx` `Band`, `Row`) whether or not **Only your work**
   is ticked; nothing there folds. Ticked, the list is that tab's own bands
   for the project (`AiBands`, from `features/ai/lines.ts`), so what is yours
-  is decided, and drawn, in one place. A **topic** is a
+  is decided, and drawn, in one place. The list's switch, at the far end of
+  its filters' line (`features/dev-board/list/list-switch.tsx`), opens Your
+  communities in its list mode: a pick opens that community's list, and All
+  projects is the Homeroom bot tab. A **topic** is a
   channel and a category at once: an entry of dapp.json's `topics`,
   reconciled into `app_category_registry` (origin `'topic'`) when a change
   merges, its channel a `'category'` thread; a new topic, a rename, a merge
