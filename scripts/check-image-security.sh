@@ -116,8 +116,12 @@ if [ -z "$live" ]; then
       phase='runtime probes'
       printf '{"node":null,"component":"%s","reason":"no Node in this image"}\n' "$component" > "$out/runtime.json"
       # The probes are what pull an image for the full-image scan below; with
-      # none run, it is pulled here (a layout was already loaded above).
-      [ -n "$layout" ] || docker pull --quiet "$image" > /dev/null
+      # none run, it is pulled here: a published image by its reference (the
+      # release), never one built here under a local tag (pull requests), and
+      # never a layout, loaded above.
+      if [ -z "$layout" ] && ! docker image inspect "$image" > /dev/null 2>&1; then
+        docker pull --quiet "$image" > /dev/null
+      fi
       ;;
     *)
       phase='runtime probes'

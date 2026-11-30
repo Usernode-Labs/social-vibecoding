@@ -224,6 +224,8 @@ test('the Wasm images pass the release image check: no Node probe, patched base,
   assert.ok(wasmCase, 'the check has its own case for the two Wasm images');
   assert.doesNotMatch(wasmCase[1], /--entrypoint node/, 'and runs no Node in them');
   assert.match(wasmCase[1], /docker pull --quiet "\$image"/, 'but still pulls the image for the full-image scan');
+  // A pull request's image is built here under a local tag, which no registry holds (#7297's first run).
+  assert.match(wasmCase[1], /! docker image inspect "\$image"/, 'only when it is not already here');
   for (const name of ['data', 'runner']) {
     const file = fs.readFileSync(require.resolve(`../runtime/wasm/Dockerfile.${name}`), 'utf8');
     assert.match(file, /cargo auditable build --release --locked/, `${name}: the crates are embedded for the SBOM`);
