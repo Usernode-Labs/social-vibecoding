@@ -305,7 +305,8 @@ test('#6245: a row pressed in an opened group keeps its place, and a live refres
   assert.match(lists, /onPointerEnter: start,\s+onPointerLeave: end,/, 'the pointer over the band holds it');
   assert.match(lists, /onFocus: \(e: React\.FocusEvent\) => \{ if \(!within\(e\.relatedTarget\)\) start\(\); \},/,
     'a row with keyboard focus holds it too');
-  assert.match(lists, /data-ai-list="work"\s+\{\.\.\.needs\.handlers\}/, 'on Needs you alone');
+  // 30 Nov 2026: every band is drawn in the shared Band frame, which takes the handlers for its section.
+  assert.match(lists, /list="work"\s+flush=\{flush\}\s+sectionRef=\{needs\.ref\}\s+sectionProps=\{needs\.handlers\}/, 'on Needs you alone');
   assert.match(lists, /<BandRows lines=\{needs\.held\}/, 'and it draws the held order');
 
   // Rendered folded, the lit row joins the band's first six (24 Nov 2026).
@@ -2853,7 +2854,8 @@ test('#6838: the list scrolls up and down only; a row never pushes past its band
   assert.match(lists, /<StateTag state="needs" data-ai-row-end="act">/);
   assert.match(css, /html:root \.one-tag \{[^}]*flex: none;[^}]*white-space: nowrap;/);
   assert.match(lists, /className=\{`ai-row-title block truncate /);
-  assert.match(css, /#ai-screen \.ai-lists \.ai-row-title \{\n  display: -webkit-box;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 2;/);
+  // 30 Nov 2026: the same rule draws a project's All items, Only your work (AiBands in #dev-board-list).
+  assert.match(css, /:is\(#ai-screen, #dev-board-list\) \.ai-lists \.ai-row-title \{\n  display: -webkit-box;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 2;/);
   assert.match(lists, /<KindRail role="group"/, 'Done\'s kind chips ride the shared rail, which scrolls inside itself');
 });
 

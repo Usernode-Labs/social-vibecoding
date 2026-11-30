@@ -400,10 +400,12 @@ is no replay plan to write and nothing to verify locally.
   the Workshop stays lit in the list while it is up. It reads two ways,
   the viewer's choice and kept in their browser: **Board**, the four
   columns, or **List** (`features/dev-board/list/`), the same rows as Needs
-  you, Waiting on someone, In progress and Done in the Homeroom bot tab's
-  short row, one row a thread. On the list, **Only your work** draws that tab's
-  own lists for the project (`features/ai/lines.ts`), so what is yours is
-  decided in one place. A **topic** is a
+  you, Waiting on someone, In progress, Not started and Done, one row a
+  thread, drawn by the Homeroom bot tab's own band and row
+  (`features/ai/lists.tsx` `Band`, `Row`) whether or not **Only your work**
+  is ticked; nothing there folds. Ticked, the list is that tab's own bands
+  for the project (`AiBands`, from `features/ai/lines.ts`), so what is yours
+  is decided, and drawn, in one place. A **topic** is a
   channel and a category at once: an entry of dapp.json's `topics`,
   reconciled into `app_category_registry` (origin `'topic'`) when a change
   merges, its channel a `'category'` thread; a new topic, a rename, a merge

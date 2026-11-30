@@ -22407,16 +22407,19 @@ body:has(#ai-screen[data-ai-docked][data-ai-open][data-ai-list-closed]:not(.hidd
    drops its key. From 520px (dragged wider, up to the list's 672px): the
    project's name over the number, the title over its reason and time, and
    the ⋯'s room on every row so the pills keep one right edge. Measured on
-   the list, not the window: a container query. */
-#ai-screen .ai-lists { container: ai-list / inline-size; }
-#ai-screen .ai-lists .ai-row-project,
-#ai-screen .ai-lists .ai-row-sub,
-#ai-screen .ai-lists .ai-row-menu,
+   the list, not the window: a container query. A project's All items with
+   Only your work ticked draws the same bands (AiBands, inside
+   #dev-board-list), so these rules and the ONE LOOK band and row rules
+   below are scoped to both: `:is()` keeps their weight an id's. */
+:is(#ai-screen, #dev-board-list) .ai-lists { container: ai-list / inline-size; }
+:is(#ai-screen, #dev-board-list) .ai-lists .ai-row-project,
+:is(#ai-screen, #dev-board-list) .ai-lists .ai-row-sub,
+:is(#ai-screen, #dev-board-list) .ai-lists .ai-row-menu,
 #ai-screen .ai-lists .ai-search-key,
-#ai-screen .ai-lists .ai-found-place { display: none; }
-#ai-screen .ai-lists .ai-row-where,
-#ai-screen .ai-lists .ai-found-place-under { display: block; }
-#ai-screen .ai-lists .ai-row-title {
+:is(#ai-screen, #dev-board-list) .ai-lists .ai-found-place { display: none; }
+:is(#ai-screen, #dev-board-list) .ai-lists .ai-row-where,
+:is(#ai-screen, #dev-board-list) .ai-lists .ai-found-place-under { display: block; }
+:is(#ai-screen, #dev-board-list) .ai-lists .ai-row-title {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -22426,26 +22429,26 @@ body:has(#ai-screen[data-ai-docked][data-ai-open][data-ai-list-closed]:not(.hidd
 }
 /* A private thread's ⋯ on a wide row: a quiet 32px control in the row's
    own ink, not the floating disc a thread's head draws. */
-#ai-screen .ai-lists .ai-row-menu .messages-thread-action {
+:is(#ai-screen, #dev-board-list) .ai-lists .ai-row-menu .messages-thread-action {
   width: 32px;
   height: 32px;
   color: var(--text-muted);
   background: transparent;
   box-shadow: none;
 }
-#ai-screen .ai-lists .ai-row-menu .messages-thread-action:hover { background: var(--messages-surface-2); color: var(--text-primary); }
-#ai-screen .ai-lists .ai-row-menu .messages-thread-action:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
-#ai-screen .ai-lists .ai-row-menu .messages-thread-action svg { width: 18px; height: 18px; }
+:is(#ai-screen, #dev-board-list) .ai-lists .ai-row-menu .messages-thread-action:hover { background: var(--messages-surface-2); color: var(--text-primary); }
+:is(#ai-screen, #dev-board-list) .ai-lists .ai-row-menu .messages-thread-action:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
+:is(#ai-screen, #dev-board-list) .ai-lists .ai-row-menu .messages-thread-action svg { width: 18px; height: 18px; }
 @container ai-list (min-width: 520px) {
   /* The project's column grows with the list: 104px at 520, 134px at 672. */
-  #ai-screen .ai-lists .ai-row-project { display: block; width: clamp(96px, 20cqi, 136px); }
-  #ai-screen .ai-lists .ai-row-sub,
-  #ai-screen .ai-lists .ai-found-place { display: block; }
-  #ai-screen .ai-lists .ai-row-menu { display: flex; }
+  :is(#ai-screen, #dev-board-list) .ai-lists .ai-row-project { display: block; width: clamp(96px, 20cqi, 136px); }
+  :is(#ai-screen, #dev-board-list) .ai-lists .ai-row-sub,
+  :is(#ai-screen, #dev-board-list) .ai-lists .ai-found-place { display: block; }
+  :is(#ai-screen, #dev-board-list) .ai-lists .ai-row-menu { display: flex; }
   #ai-screen .ai-lists .ai-search-key { display: inline-block; }
-  #ai-screen .ai-lists .ai-row-where,
-  #ai-screen .ai-lists .ai-found-place-under { display: none; }
-  #ai-screen .ai-lists .ai-row-title {
+  :is(#ai-screen, #dev-board-list) .ai-lists .ai-row-where,
+  :is(#ai-screen, #dev-board-list) .ai-lists .ai-found-place-under { display: none; }
+  :is(#ai-screen, #dev-board-list) .ai-lists .ai-row-title {
     display: block;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -33173,9 +33176,9 @@ html:root .wip-fold-pill > .wip-head-chevron-glyph { display: none; }
    in the title card once About is a project (26 Nov 2026, below). */
 
 /* ── The cards: white, 20px, one hairline; 10px between them. ── */
-html:root #ai-screen .ai-lists { gap: 10px; }
-html:root #ai-screen .ai-lists > [data-ai-sheet],
-html:root #ai-screen .ai-lists > :is([data-ai-search-empty], [data-ai-search-failed]) {
+html:root :is(#ai-screen, #dev-board-list) .ai-lists { gap: 10px; }
+html:root :is(#ai-screen, #dev-board-list) .ai-lists > [data-ai-sheet],
+html:root :is(#ai-screen, #dev-board-list) .ai-lists > :is([data-ai-search-empty], [data-ai-search-failed]) {
   background: var(--one-surface);
   border-radius: 20px;
   box-shadow: inset 0 0 0 1px var(--one-hair);
@@ -33234,57 +33237,57 @@ html:root #ai-screen [data-ai-project-more] > .ai-filter-glyph { display: none; 
 html:root #ai-screen [data-ai-project-more] > svg:last-child { width: 15px; height: 15px; stroke-width: 2; color: var(--one-ink); }
 
 /* ── A band's strip, as today: Needs you tinted in the sky, the others quiet. ── */
-html:root #ai-screen [data-ai-band] { min-height: 42px; gap: 8px; padding: 0 12px; border-radius: 14px; background: var(--one-quiet); color: var(--one-ink); }
-html:root #ai-screen :is([data-ai-list="work"], [data-ai-list="waiting"]) > [data-ai-band] { background: var(--one-sky-tint); color: var(--one-sky-ink); }
-html:root #ai-screen [data-ai-band] > h3 { gap: 8px; font-size: 16px; font-weight: 650; line-height: 20px; }
-html:root #ai-screen [data-ai-band] > h3 > span:first-child > svg { width: 19px; height: 19px; }
-html:root #ai-screen [data-ai-band-count] {
+html:root :is(#ai-screen, #dev-board-list) [data-ai-band] { min-height: 42px; gap: 8px; padding: 0 12px; border-radius: 14px; background: var(--one-quiet); color: var(--one-ink); }
+html:root :is(#ai-screen, #dev-board-list) :is([data-ai-list="work"], [data-ai-list="waiting"]) > [data-ai-band] { background: var(--one-sky-tint); color: var(--one-sky-ink); }
+html:root :is(#ai-screen, #dev-board-list) [data-ai-band] > h3 { gap: 8px; font-size: 16px; font-weight: 650; line-height: 20px; }
+html:root :is(#ai-screen, #dev-board-list) [data-ai-band] > h3 > span:first-child > svg { width: 19px; height: 19px; }
+html:root :is(#ai-screen, #dev-board-list) [data-ai-band-count] {
   height: auto; min-width: 0; padding: 4px 8px; border-radius: 9999px;
   background: var(--one-surface); font-size: 13px; font-weight: 700; line-height: 1; color: var(--one-ink-2);
 }
-html:root #ai-screen :is([data-ai-list="work"], [data-ai-list="waiting"]) [data-ai-band-count] { color: var(--one-sky-ink); }
-html:root #ai-screen [data-ai-band] [data-ai-band-aside] { color: inherit; opacity: .8; }
+html:root :is(#ai-screen, #dev-board-list) :is([data-ai-list="work"], [data-ai-list="waiting"]) [data-ai-band-count] { color: var(--one-sky-ink); }
+html:root :is(#ai-screen, #dev-board-list) [data-ai-band] [data-ai-band-aside] { color: inherit; opacity: .8; }
 
 /* ── The rows: the project's tile, the title over its second line (16/14, 15/13 from 768px), a tag at the end, one line between. ── */
-html:root #ai-screen .ai-lists [data-ai-row] { position: relative; }
-html:root #ai-screen .ai-lists [data-ai-row] + [data-ai-row]::before,
-html:root #ai-screen .ai-lists [data-ai-row] + [data-ai-group-rest] > div > [data-ai-row]:first-child::before,
-html:root #ai-screen .ai-lists :is([data-ai-row], [data-ai-group-rest]) + :is([data-ai-group-more], [data-ai-history-more])::before {
+html:root :is(#ai-screen, #dev-board-list) .ai-lists [data-ai-row] { position: relative; }
+html:root :is(#ai-screen, #dev-board-list) .ai-lists [data-ai-row] + [data-ai-row]::before,
+html:root :is(#ai-screen, #dev-board-list) .ai-lists [data-ai-row] + [data-ai-group-rest] > div > [data-ai-row]:first-child::before,
+html:root :is(#ai-screen, #dev-board-list) .ai-lists :is([data-ai-row], [data-ai-group-rest]) + :is([data-ai-group-more], [data-ai-history-more])::before {
   content: ""; position: absolute; top: 0; inset-inline-start: 52px; inset-inline-end: -6px; height: 1px;
   background: var(--one-line); pointer-events: none;
 }
-html:root #ai-screen .ai-lists [data-ai-row] > div > [data-ai-line] { min-height: 44px; gap: 12px; padding: 10px 8px; }
-html:root #ai-screen .ai-lists [data-ai-line] > [data-ai-dot] { inset-inline-start: -2px; }
-html:root #ai-screen .ai-lists [data-ai-line] > :is(.app-icon-tile, .ai-row-tile) { width: 32px; height: 32px; border-radius: 9px; }
-html:root #ai-screen .ai-lists [data-ai-line] > .ai-row-tile { background: var(--one-quiet); color: var(--one-ink-2); }
-html:root #ai-screen .ai-lists [data-ai-line] > .ai-row-tile > svg { width: 16px; height: 16px; }
-html:root #ai-screen .ai-lists [data-ai-line] > .app-icon-tile[data-icon="emoji"] { background-color: var(--one-surface); border-color: var(--one-line); }
-html:root #ai-screen .ai-lists [data-ai-line] > .app-icon-tile[data-icon="emoji"] > span { font-size: 18px; }
-html:root #ai-screen .ai-lists [data-ai-line] > .app-icon-tile[data-icon="letter"] { font-size: 14px; }
-html:root #ai-screen .ai-lists [data-ai-line-title] { font-size: 16px; line-height: 21px; }
-html:root #ai-screen .ai-lists [data-ai-line]:not([data-ai-fresh]) [data-ai-line-title] { font-weight: 600; }
-html:root #ai-screen .ai-lists :is([data-ai-line-why], [data-ai-line-where]) { margin-top: 2px; font-size: 14px; line-height: 19px; color: var(--one-ink-2); }
-html:root #ai-screen .ai-lists [data-ai-line]:not([data-ai-lit]) [data-ai-line-title] { color: var(--one-ink); }
+html:root :is(#ai-screen, #dev-board-list) .ai-lists [data-ai-row] > div > [data-ai-line] { min-height: 44px; gap: 12px; padding: 10px 8px; }
+html:root :is(#ai-screen, #dev-board-list) .ai-lists [data-ai-line] > [data-ai-dot] { inset-inline-start: -2px; }
+html:root :is(#ai-screen, #dev-board-list) .ai-lists [data-ai-line] > :is(.app-icon-tile, .ai-row-tile) { width: 32px; height: 32px; border-radius: 9px; }
+html:root :is(#ai-screen, #dev-board-list) .ai-lists [data-ai-line] > .ai-row-tile { background: var(--one-quiet); color: var(--one-ink-2); }
+html:root :is(#ai-screen, #dev-board-list) .ai-lists [data-ai-line] > .ai-row-tile > svg { width: 16px; height: 16px; }
+html:root :is(#ai-screen, #dev-board-list) .ai-lists [data-ai-line] > .app-icon-tile[data-icon="emoji"] { background-color: var(--one-surface); border-color: var(--one-line); }
+html:root :is(#ai-screen, #dev-board-list) .ai-lists [data-ai-line] > .app-icon-tile[data-icon="emoji"] > span { font-size: 18px; }
+html:root :is(#ai-screen, #dev-board-list) .ai-lists [data-ai-line] > .app-icon-tile[data-icon="letter"] { font-size: 14px; }
+html:root :is(#ai-screen, #dev-board-list) .ai-lists [data-ai-line-title] { font-size: 16px; line-height: 21px; }
+html:root :is(#ai-screen, #dev-board-list) .ai-lists [data-ai-line]:not([data-ai-fresh]) [data-ai-line-title] { font-weight: 600; }
+html:root :is(#ai-screen, #dev-board-list) .ai-lists :is([data-ai-line-why], [data-ai-line-where]) { margin-top: 2px; font-size: 14px; line-height: 19px; color: var(--one-ink-2); }
+html:root :is(#ai-screen, #dev-board-list) .ai-lists [data-ai-line]:not([data-ai-lit]) [data-ai-line-title] { color: var(--one-ink); }
 /* Dismiss keeps its own 44px target beside Reply; it is drawn as a quiet tag. */
-html:root #ai-screen .ai-lists [data-ai-dismiss] {
+html:root :is(#ai-screen, #dev-board-list) .ai-lists [data-ai-dismiss] {
   position: relative; isolation: isolate; margin-inline-start: 2px; padding-inline: 9px;
   background: transparent; color: var(--one-ink-2); font-size: 13px; font-weight: 600;
 }
-html:root #ai-screen .ai-lists [data-ai-dismiss]::before {
+html:root :is(#ai-screen, #dev-board-list) .ai-lists [data-ai-dismiss]::before {
   content: ""; position: absolute; z-index: -1; inset-inline: 0; top: 50%; height: 24px; margin-top: -12px;
   border-radius: 9999px; background: var(--one-quiet);
 }
-html:root #ai-screen .ai-lists [data-ai-dismiss]:hover { background: transparent; color: var(--one-ink); }
-html:root #ai-screen .ai-lists [data-ai-dismiss]:last-of-type { margin-inline-end: 8px; }
+html:root :is(#ai-screen, #dev-board-list) .ai-lists [data-ai-dismiss]:hover { background: transparent; color: var(--one-ink); }
+html:root :is(#ai-screen, #dev-board-list) .ai-lists [data-ai-dismiss]:last-of-type { margin-inline-end: 8px; }
 /* Show N more: a text action, the ink underlined in the blue. */
-html:root #ai-screen .ai-lists :is([data-ai-group-more], [data-ai-history-more]) {
+html:root :is(#ai-screen, #dev-board-list) .ai-lists :is([data-ai-group-more], [data-ai-history-more]) {
   position: relative; font-size: 15px; font-weight: 600; color: var(--one-ink);
 }
-html:root #ai-screen .ai-lists :is([data-ai-group-more], [data-ai-history-more]) {
+html:root :is(#ai-screen, #dev-board-list) .ai-lists :is([data-ai-group-more], [data-ai-history-more]) {
   text-decoration: underline; text-decoration-color: #3090e1; text-decoration-thickness: 1.5px; text-underline-offset: 4px;
 }
-html:root #ai-screen .ai-lists :is([data-ai-group-more], [data-ai-history-more]):hover { background: transparent; color: var(--one-ink); text-decoration-thickness: 2px; }
-html:root #ai-screen .ai-lists :is([data-ai-group-more], [data-ai-history-more]) > svg { color: var(--one-ink-2); }
+html:root :is(#ai-screen, #dev-board-list) .ai-lists :is([data-ai-group-more], [data-ai-history-more]):hover { background: transparent; color: var(--one-ink); text-decoration-thickness: 2px; }
+html:root :is(#ai-screen, #dev-board-list) .ai-lists :is([data-ai-group-more], [data-ai-history-more]) > svg { color: var(--one-ink-2); }
 @media (min-width: 768px) {
   html:root #ai-screen [data-ai-sheet="head"] { padding: 12px 14px; }
   html:root #ai-screen [data-ai-hero-sub] { font-size: 13px; }
@@ -33294,10 +33297,10 @@ html:root #ai-screen .ai-lists :is([data-ai-group-more], [data-ai-history-more])
   html:root #ai-screen [data-ai-search-box] > input { font-size: 15px; }
   html:root #ai-screen [data-ai-search-box] > svg:first-child { width: 17px; height: 17px; }
   html:root #ai-screen [data-ai-project-more].one-chip { height: 30px; font-size: 13px; padding-inline: 12px 9px; }
-  html:root #ai-screen .ai-lists [data-ai-row] > div > [data-ai-line] { min-height: 40px; padding-block: 8px; }
-  html:root #ai-screen .ai-lists [data-ai-line-title] { font-size: 15px; line-height: 20px; }
-  html:root #ai-screen .ai-lists :is([data-ai-line-why], [data-ai-line-where]) { margin-top: 0; font-size: 13px; line-height: 18px; }
-  html:root #ai-screen .ai-lists :is([data-ai-group-more], [data-ai-history-more]) { font-size: 14px; }
+  html:root :is(#ai-screen, #dev-board-list) .ai-lists [data-ai-row] > div > [data-ai-line] { min-height: 40px; padding-block: 8px; }
+  html:root :is(#ai-screen, #dev-board-list) .ai-lists [data-ai-line-title] { font-size: 15px; line-height: 20px; }
+  html:root :is(#ai-screen, #dev-board-list) .ai-lists :is([data-ai-line-why], [data-ai-line-where]) { margin-top: 0; font-size: 13px; line-height: 18px; }
+  html:root :is(#ai-screen, #dev-board-list) .ai-lists :is([data-ai-group-more], [data-ai-history-more]) { font-size: 14px; }
 }
 /* With the room for its words (the list dragged past 520px) the + is a sun pill with them, as New chat was. */
 @container ai-list (min-width: 520px) {
@@ -33305,8 +33308,8 @@ html:root #ai-screen .ai-lists :is([data-ai-group-more], [data-ai-history-more])
 }
 /* The wide row's project column (the list dragged past 520px) on the same ramp. */
 @container ai-list (min-width: 520px) {
-  html:root #ai-screen .ai-lists [data-ai-row-project] > :first-child { font-size: 14px; line-height: 19px; color: var(--one-ink); }
-  html:root #ai-screen .ai-lists [data-ai-row-project] > [data-ai-line-number] { font-size: 13px; line-height: 18px; color: var(--one-ink-2); }
+  html:root :is(#ai-screen, #dev-board-list) .ai-lists [data-ai-row-project] > :first-child { font-size: 14px; line-height: 19px; color: var(--one-ink); }
+  html:root :is(#ai-screen, #dev-board-list) .ai-lists [data-ai-row-project] > [data-ai-line-number] { font-size: 13px; line-height: 18px; color: var(--one-ink-2); }
 }
 
 /* ── The Ask box on a phone: the message box it opens (+, words, mic, the quiet send), floating over the list. ── */
@@ -35702,43 +35705,13 @@ html:root #leaderboard-screen .tc-se-card[data-challenge-state="done"] > span:la
 .dev-ws[data-ws-view="list"] .dev-ws-allbar #dev-kanban-search { flex-basis: 160px; min-width: 140px; max-width: none; }
 
 .board-list { display: flex; flex-direction: column; gap: 20px; padding: 4px 0 24px; min-width: 0; }
-.board-list-group { min-width: 0; }
-.board-list-head { display: flex; align-items: center; gap: 0.5rem; margin: 0; padding: 4px 2px 10px; }
-.board-list-group[data-board-list-folded] .board-list-head { padding-bottom: 0; }
-.board-list-head > .board-list-fold {
-  appearance: none; border: 0; background: transparent; font: inherit; color: inherit; cursor: pointer; text-align: start;
-  display: flex; align-items: center; gap: 0.5rem; width: 100%; min-height: 44px; padding: 0; border-radius: 12px;
-}
-.board-list-fold:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.board-list-fold-word { margin-inline-start: auto; font-size: 13px; font-weight: 600; color: var(--text-muted); }
-.board-list-fold-caret { width: 16px; height: 16px; flex: none; color: var(--text-muted); transition: transform 0.15s; }
-.board-list-fold[aria-expanded="true"] .board-list-fold-caret { transform: rotate(90deg); }
-html[dir="rtl"] .board-list-fold[aria-expanded="false"] .board-list-fold-caret { transform: scaleX(-1); }
-html:where([data-motion="reduce"]) .board-list-fold-caret { transition: none; }
-.board-list-aside { font-size: 13px; color: var(--text-muted); }
-/* A group is one card of rows: the plane's colour, 20px, one hairline. */
-.board-list-card {
-  padding: 4px; border-radius: 20px; background-color: var(--dc-sheet-solid, var(--bg-primary));
-  box-shadow: inset 0 0 0 1px var(--app-sheet-line);
-}
-.board-list-card > [data-board-list-row] + [data-board-list-row] { box-shadow: 0 -1px 0 var(--app-sheet-line); margin-top: 1px; }
-.board-list-row { text-decoration: none; }
-a.board-list-row:hover { text-decoration: none; }
-.board-list-tile {
-  width: 24px; height: 24px; border-radius: 7px; flex: none; display: grid; place-items: center;
-  background-color: var(--state-neutral-bg); color: var(--text-secondary);
-}
-.board-list-tile svg { width: 14px; height: 14px; }
-.board-list-tile[data-kind="live"] { background-color: var(--state-ok-bg); color: var(--state-ok); }
-.board-list-card > .board-list-run { margin: 10px 12px 4px; }
+/* 30 Nov 2026: the list's bands are the Homeroom bot tab's (AiBands and Band,
+   features/ai/lists.tsx), drawn by its rules, scoped to #dev-board-list too.
+   What is left here is the board's own: a column's footer, its archived rows
+   and the Done column's status line, inside those bands. */
 .board-list-foot { padding: 6px 12px 8px; }
 .board-list-extra { padding: 4px 12px; }
 .board-list-status { margin: 0; padding: 8px 12px 4px; font-size: 13px; color: var(--text-muted); }
-.board-list-note { margin: 0; padding: 2px 4px; font-size: 14px; color: var(--text-muted); }
-/* The groups' tiles, in the board's own marks. */
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] .board-list-head [data-kind="needs"].dev-kanban-step-tile { background-color: var(--wip-mark-2-bg); color: var(--wip-mark-2-ink); }
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] .board-list-head [data-kind="others"].dev-kanban-step-tile { background-color: var(--wip-mark-1-bg); color: var(--wip-mark-1-ink); }
-html:root #dev-workshop .dev-ws[data-ws-tab="all"] .board-list-head [data-kind="done"].dev-kanban-step-tile { background-color: var(--wip-mark-3-bg); color: var(--wip-mark-3-ink); }
 
 /* ON A WIDE WINDOW THE LIST KEEPS ONE WIDTH, with its item beside it. The
    place beside the list is the item's whether or not one is open, so

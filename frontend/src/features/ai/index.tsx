@@ -125,6 +125,7 @@ import {
 import { oldAddressPending } from './where';
 import { useLiveLists } from './live';
 import { AiLists } from './lists';
+import { postMentionDismiss } from './mention-dismiss';
 import { bareTab, historyAsked, isBotTabHash, kindOf, progressAddress, progressAsked, projectsOf, waitingAddress, waitingAsked, withFilter, type HistoryKind } from './filter-address';
 import { useHistory, type HistoryRow } from './history';
 import { cleanQuery, useBotSearch } from './search';
@@ -915,12 +916,7 @@ export function AiScreen(): ReactNode {
       });
       (window as any).PlatformUI?.toast?.(t('messages:ai.named.dismissFailed'));
     };
-    void fetch(`/api/apps/${encodeURIComponent(slug)}/threads/mentions/dismiss${demoQuery()}`, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ thread_id: threadId }),
-    }).then((res) => { if (!res.ok) undo(); }).catch(undo);
+    void postMentionDismiss(slug, threadId, demoQuery()).then((ok) => { if (!ok) undo(); });
   };
   const allRows = useMemo(
     () => needsYou(needs, listedWork).map(cleared),

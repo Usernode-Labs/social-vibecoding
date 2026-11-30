@@ -1,42 +1,51 @@
 /**
  * ALL ITEMS AS ONE LIST (28 Nov 2026): the board's second view, beside its
  * four columns (../card/dev-kanban.tsx). The same items, read as Needs
- * you, Waiting on someone, In progress and Done, in the Homeroom bot tab's
- * short row: a tile, the title, one small line, and one thing at the end
- * (what you do, where it stands, a tick once it is live).
+ * you, Waiting on someone, In progress, Not started and Done.
  *
- * Which row is in which group is ./model.ts. This file draws it.
+ * ONE RENDERER (30 Nov 2026): the Homeroom bot tab's. Ticked or not, the
+ * list is drawn by ../../ai/lists.tsx: its band (Band, BandHead), its row
+ * (Row: the project's tile, its name over the item's number, the title over
+ * one small line, one tag at the end), its Show more under a long band, and
+ * its look in app.css. Nothing folds, as nothing there does.
  *
- * YOUR WORK, ticked, is the Homeroom bot tab's own three lists narrowed to
- * this project: the tab's reads (../../ai/desk.ts readDesk), its rules
- * (../../ai/model.ts) and its rows' words (../../ai/lines.ts useAiLines),
- * drawn here. Nothing about what is yours is decided in this file, so the
- * two pages cannot disagree. Unticked, the same Needs you leads, each
- * thread drawn as the board's own row, and every other open row of the
- * project follows.
+ * Which row is in which band is ./model.ts. This file turns the board's
+ * rows into the tab's rows (`entryLine`) and lays out the bands.
+ *
+ * YOUR WORK, ticked, is the Homeroom bot tab's own three bands narrowed to
+ * this project, read, decided and drawn by the tab's own code: its reads
+ * (../../ai/desk.ts readDesk), its rules (../../ai/model.ts), its rows'
+ * words (../../ai/lines.ts useAiLines) and its bands (AiBands): the same
+ * rows and ⋯, the same Show more, Done running on into this project's
+ * History, and the same notes for a search, an empty band and a read that
+ * failed. Nothing about what is yours is decided in this file, so the two
+ * pages cannot disagree. Only the marks for what is new since a visit stay
+ * the tab's: they measure a visit to the tab, which this page is not.
+ * Unticked, the same Needs you leads, each thread drawn as its board row
+ * where it has one, and every other open row of the project follows.
  *
  * A row opens its item beside the list on a wide window (the Workshop's
- * panel, `onOpen` and `openRef`) and as its page anywhere else. A private
- * thread of the viewer's opens in the Homeroom bot tab, where it lives.
+ * panel, `openRef`) and as its page anywhere else. A private thread of the
+ * viewer's opens in the Homeroom bot tab, where it lives.
  *
  * React owns everything under `#dev-board-list`.
  */
 
-import { useEffect, useMemo, useState, type MouseEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
-import {
-  ChatBubbleTailIcon, CheckIcon, ChevronRightIcon, ClockIcon, LockIcon, PencilSquareIcon, UserGroupIcon, UserIcon,
-} from '@/components/ui/icons';
-import { Button } from '@/components/ui/button';
-import { StateTag } from '@/components/ui/state-tag';
+import { CheckIcon, ClockIcon, LightBulbIcon, UserGroupIcon, UserIcon } from '@/components/ui/icons';
 
 import { useMessages } from '../../../lib/i18n/react';
 import { useStoreState } from '../../../lib/use-store-state';
-import { forgetDesk, readDesk } from '../../ai/desk';
+import { forgetDesk, readDesk, type DeskFailure } from '../../ai/desk';
 import { botTabAddress } from '../../ai/door';
-import { useAiLines, verbOf, type Line } from '../../ai/lines';
+import type { HistoryKind } from '../../ai/filter-address';
+import { useHistory, type HistoryRow } from '../../ai/history';
+import { BAND_FIRST, useAiLines, verbOf, type Line, type LineEnd } from '../../ai/lines';
+import { AiBands, Band, BandHead, BandNote, BandRows, LoadingLines } from '../../ai/lists';
+import { postMentionDismiss } from '../../ai/mention-dismiss';
 import {
-  NEED_PILLS, inProgress, liveThisWeek, needsYou, owedCount, upNext,
+  NEED_PILLS, inProgress, liveThisWeek, needsYou, owedCount, upNext, withoutDismissed,
   type AiApp, type AiThread, type AiWork, type NeedItem, type WorkRow,
 } from '../../ai/model';
 import { devKanbanStore } from '../card/cards-store';
@@ -44,54 +53,61 @@ import { openHref, voteSpecs } from '../card/fold';
 import { FooterView } from '../card/footer';
 import { ListRowView } from '../card/list-rows';
 import { votedSide } from '../card/model';
-import { CardSkeleton, CountSkeleton } from '../card/skeleton';
-import { countWords } from '../card/dev-kanban';
 import { kanbanFiltersStore } from '../kanban-filters-store';
-import { TILE, rowWords, type TopicRef } from '../workshop/work-row';
+import { codeWords, rowWords, type TopicRef } from '../workshop/work-row';
 import {
-  BACKLOG_FIRST, entriesOf, groupAll, progressCount, restOf, threadOfHref,
+  entriesOf, groupAll, restOf, threadOfHref,
   type Entry, type Item, type YourNeed,
 } from './model';
-import { setPrefs, usePrefs, type BoardGroupKey } from './prefs';
-
-type Opens = (event: MouseEvent<HTMLAnchorElement>, ref: TopicRef) => void;
+import { usePrefs } from './prefs';
 
 interface Desk {
   work: AiWork | null;
   needs: NeedItem[] | null;
+  /** Why a list could not be read, in the tab's words (../../ai/desk.ts DeskFailure); null when both arrived. */
+  failed: DeskFailure;
   /** The two reads have answered, whatever they said. */
   settled: boolean;
 }
 
-const NO_DESK: Desk = { work: null, needs: null, settled: false };
+const NO_DESK: Desk = { work: null, needs: null, failed: null, settled: false };
 
 /**
  * The Homeroom bot tab's two lists (../../ai/desk.ts keeps them a short
  * while, so this costs a read only now and then): after mount, when the
- * board publishes again, and when Homeroom bot's work moves.
+ * board publishes again, when Homeroom bot's work moves, and on `retry` (a
+ * Try again, or a thread marked done), which reads them afresh.
  */
-function useDeskLists(slug: string, bump: unknown): Desk {
+function useDeskLists(slug: string, bump: unknown): Desk & { retry: () => void } {
   const [desk, setDesk] = useState<Desk>(NO_DESK);
+  const [again, setAgain] = useState(0);
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
     if (!slug || !(window as unknown as { App?: { user?: unknown } }).App?.user) {
-      setDesk({ work: null, needs: null, settled: true });
+      setDesk({ work: null, needs: null, failed: null, settled: true });
       return undefined;
     }
     let live = true;
     const read = () => {
-      void readDesk().then(({ work, needs }) => {
-        if (live) setDesk({ work, needs, settled: true });
+      void readDesk().then(({ work, needs, failed }) => {
+        if (live) setDesk({ work, needs, failed, settled: true });
       }, () => {
-        if (live) setDesk({ work: null, needs: null, settled: true });
+        if (live) setDesk({ work: null, needs: null, failed: 'failed', settled: true });
       });
     };
     read();
     const moved = () => { forgetDesk(); read(); };
     window.addEventListener('homeroom-bot-work-changed', moved);
     return () => { live = false; window.removeEventListener('homeroom-bot-work-changed', moved); };
-  }, [slug, bump]);
-  return desk;
+  }, [slug, bump, again]);
+  const retry = useCallback(() => { forgetDesk(); setAgain((n) => n + 1); }, []);
+  return { ...desk, retry };
+}
+
+/** The page's `?demo=1`, which every read and write of the tab's lists carries. */
+function demoQs(): string {
+  if (typeof window === 'undefined') return '';
+  return new URLSearchParams(window.location.search).get('demo') === '1' ? '?demo=1' : '';
 }
 
 /** This project as the tab's lists name one, from the page's own record of it. */
@@ -123,59 +139,15 @@ const WAITS: Readonly<Record<string, string>> = {
   needs_detail: 'project:boardList.waits.detail',
 };
 
-// The Homeroom bot tab's row (../../ai/lists.tsx ROW, LIT_ROW), so a list of
-// the same threads reads the same on both pages. Complete literals: the
-// stylesheet's extractor reads source text.
-const ROW = 'board-list-row group relative flex min-h-[44px] w-full min-w-0 items-center gap-3 rounded-xl px-3 py-2 text-start hover:bg-zinc-900/[0.035] active:bg-zinc-900/[0.06] dark:hover:bg-white/[0.05] dark:active:bg-white/[0.08] outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent)]';
-const LIT_ROW = 'board-list-row group relative flex min-h-[44px] w-full min-w-0 items-center gap-3 rounded-xl px-3 py-2 text-start bg-[color:var(--lit-tint)] text-[color:var(--lit-ink)] outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent)]';
-const TITLE = 'block truncate text-sm font-semibold leading-[19px]';
-const TITLE_INK = 'text-zinc-900 dark:text-zinc-100';
-const SUB = 'block truncate text-xs leading-4 text-zinc-500 dark:text-zinc-400';
-
-// A row and a heading are pressed whole, and draw themselves: the primitive is the element, the look is theirs.
-const OWN_CLASSES = { variant: 'unstyled', size: 'none', ink: 'none' } as const;
-
-type End = { kind: 'act' | 'state' | 'tick'; text: string } | null;
-
-function RowEnd({ end }: { end: End }): ReactNode {
-  if (!end || !end.text) return null;
-  if (end.kind === 'act') return <StateTag state="needs" data-board-list-end="act">{end.text}</StateTag>;
-  if (end.kind === 'state') return <StateTag data-board-list-end="state">{end.text}</StateTag>;
-  // A finished thing gets no fill: the tick alone, its word for a screen reader.
-  return (
-    <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center text-[color:var(--state-ok)]" data-board-list-end="tick">
-      <CheckIcon className="h-[18px] w-[18px]" aria-hidden="true" strokeWidth="2.25" />
-      <span className="sr-only">{end.text}</span>
-    </span>
-  );
-}
-
-function RowBody({ tile, title, sub, end, on }: {
-  tile: ReactNode; title: string; sub: string; end: End; on: boolean;
-}): ReactNode {
-  return (
-    <>
-      {tile}
-      <span className="min-w-0 flex-1">
-        <span className={on ? TITLE : `${TITLE} ${TITLE_INK}`} data-board-list-title="">{title}</span>
-        {sub ? <span className={SUB} data-board-list-sub="">{sub}</span> : null}
-      </span>
-      <RowEnd end={end} />
-    </>
-  );
-}
-
 export interface BoardListProps {
   slug: string;
   /** `kind:id` of the item whose page is open beside the list, to light its row. */
   openKey?: string | null;
-  /** A plain click on a row's link: the Workshop opens the item beside the list, or lets the link go. */
-  onOpen?: Opens;
-  /** Open an item beside the list from a row that is no link. False when there is no room: then its address is followed. */
+  /** Open a row's item beside the list. False when there is no room: then its address is followed. */
   openRef?: (ref: TopicRef) => boolean;
 }
 
-export function BoardList({ slug, openKey = null, onOpen, openRef }: BoardListProps): ReactNode {
+export function BoardList({ slug, openKey = null, openRef }: BoardListProps): ReactNode {
   const t = useMessages('project');
   const tm = useMessages('messages');
   const v = useStoreState(devKanbanStore);
@@ -185,19 +157,78 @@ export function BoardList({ slug, openKey = null, onOpen, openRef }: BoardListPr
   // Your work is somebody's: signed out, the list is everyone's whatever was stored.
   const signedIn = typeof window !== 'undefined' && !!(window as unknown as { App?: { user?: unknown } }).App?.user;
   const prefs = signedIn ? stored : { ...stored, yours: false };
-  const [allBacklog, setAllBacklog] = useState(false);
-  useEffect(() => { setAllBacklog(false); }, [slug]);
+  // Done's kind chips (History's), this page's own pick; a project starts on All.
+  const [historyKind, setHistoryKind] = useState<HistoryKind | null>(null);
+  useEffect(() => { setHistoryKind(null); }, [slug]);
+  // As the tab does it: a private thread marked done from its row's ⋯ leaves
+  // at once, and an @ row's Dismiss takes it out of Needs you at once, its
+  // thread back where it would be; the next read of the lists confirms both.
+  const [doneRoots, setDoneRoots] = useState<ReadonlySet<number>>(() => new Set());
+  const [dismissed, setDismissed] = useState<ReadonlyMap<number, string | null>>(() => new Map());
+  useEffect(() => { setDoneRoots(new Set()); setDismissed(new Map()); }, [slug]);
 
   const app = useMemo(() => appOf(slug), [slug]);
   const entries = useMemo(() => entriesOf(v.cols), [v.cols]);
   const filtering = !!filters.q || filters.count > 0 || !!(filters.quick && (filters.quick.assignedToMe || filters.quick.yours));
 
-  // The tab's lists, by the tab's rules.
+  // The tab's lists, by the tab's rules. `read`: both arrived, which is what
+  // Unticked's Needs you takes as the viewer's word on what is theirs.
+  // `listed`: at least one did, which Your work draws, as the tab draws what
+  // it has under its note when the other could not be read.
   const read = desk.settled && !!desk.work && !!desk.needs;
-  const rows = useMemo(() => (read ? needsYou(desk.needs, desk.work) : []), [read, desk.needs, desk.work]);
-  const progress = useMemo(() => (read ? inProgress(desk.needs, desk.work) : []), [read, desk.needs, desk.work]);
-  const waiting = useMemo(() => (read ? upNext(desk.needs, desk.work) : []), [read, desk.needs, desk.work]);
-  const live = useMemo(() => (read ? liveThisWeek(desk.work) : []), [read, desk.work]);
+  const listed = desk.settled && (!!desk.work || !!desk.needs);
+  const listedWork = useMemo(() => withoutDismissed(desk.work, dismissed), [desk.work, dismissed]);
+  const rows = useMemo(
+    () => (listed ? needsYou(desk.needs, listedWork).filter((row) => !row.rootId || !doneRoots.has(row.rootId)) : []),
+    [listed, desk.needs, listedWork, doneRoots],
+  );
+  const progress = useMemo(() => (listed ? inProgress(desk.needs, listedWork) : []), [listed, desk.needs, listedWork]);
+  const waiting = useMemo(() => (listed ? upNext(desk.needs, listedWork) : []), [listed, desk.needs, listedWork]);
+  const live = useMemo(() => (listed ? liveThisWeek(desk.work) : []), [listed, desk.work]);
+
+  // Done runs on into this project's History, as the tab's does with this
+  // project picked: read once Your work is shown, and again when Homeroom
+  // bot's work moves (the server narrows it to the project).
+  const [showings, setShowings] = useState(1);
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const moved = () => setShowings((n) => n + 1);
+    window.addEventListener('homeroom-bot-work-changed', moved);
+    return () => window.removeEventListener('homeroom-bot-work-changed', moved);
+  }, []);
+  const history = useHistory({
+    showing: prefs.yours && signedIn ? showings : 0,
+    signedIn,
+    projects: [slug],
+    kind: historyKind,
+    demo: !!demoQs(),
+  });
+
+  const dismissNamed = (row: WorkRow) => {
+    const threadId = row.threadId;
+    const named = row.app?.slug;
+    if (!threadId || !named) return;
+    setDismissed((had) => new Map([...had, [threadId, row.at]]));
+    void postMentionDismiss(named, threadId, demoQs()).then((ok) => {
+      if (ok) return;
+      setDismissed((had) => {
+        if (!had.has(threadId)) return had;
+        const next = new Map(had);
+        next.delete(threadId);
+        return next;
+      });
+      (window as unknown as { PlatformUI?: { toast?: (text: string) => void } }).PlatformUI?.toast?.(tm('messages:ai.named.dismissFailed'));
+    });
+  };
+  const markedDone = (rootId: number) => {
+    setDoneRoots((had) => new Set([...had, rootId]));
+    desk.retry();
+  };
+  // Done's strip says when the search narrows it, and its chip ends the
+  // search: the Workshop's own, which the filter bar's Search chip clears.
+  const clearQuery = () => {
+    (window as unknown as { AppView?: { _dismissKanbanFilter?: (key: string) => void } }).AppView?._dismissKanbanFilter?.('q');
+  };
 
   // A row of the tab's opens beside the list where the board has room, and
   // as its own address otherwise; a private thread is the tab's to show.
@@ -212,7 +243,7 @@ export function BoardList({ slug, openKey = null, onOpen, openRef }: BoardListPr
   const lines = useAiLines({
     query: prefs.yours ? filters.q : '',
     lit,
-    ready: desk.settled,
+    ready: read,
     rows,
     owed: owedCount(rows),
     progress,
@@ -220,8 +251,13 @@ export function BoardList({ slug, openKey = null, onOpen, openRef }: BoardListPr
     live,
     openRow: (row: WorkRow) => follow(row.href, row.rootId),
     openThread: (th: AiThread) => follow(th.href, th.rootId ?? null),
+    onDone: markedDone,
+    onDismiss: dismissNamed,
     picked: [slug],
     appFor: (s: string) => (s === slug ? app : null),
+    history,
+    openHistory: (row: HistoryRow) => follow(row.href, row.rootId ?? null),
+    historyKind,
   });
 
   const byKey = new Map(rows.map((row) => [row.key, row]));
@@ -237,10 +273,11 @@ export function BoardList({ slug, openKey = null, onOpen, openRef }: BoardListPr
   const groups = groupAll<Line>({ entries, needs: yourNeeds, filtering });
 
   const loading = !!v.loading;
-  const pair = (first: string, second: string) => (first && second ? t('project:workRow.facts.pair', { first, second }) : first || second);
 
   // ── One row ────────────────────────────────────────────────────────────
-  const entryEnd = (item: Item<Line>): End => {
+  // Where a board row stands, said as the tab's row ends: what you do (act),
+  // where it stands (state), or a tick once it is live.
+  const entryEnd = (item: Item<Line>): LineEnd | null => {
     const e = item.entry!;
     const b = e.row.brief!;
     const end = item.end;
@@ -273,201 +310,142 @@ export function BoardList({ slug, openKey = null, onOpen, openRef }: BoardListPr
     return word ? { kind: 'state', text: word } : null;
   };
 
-  const entryRow = (item: Item<Line>): ReactNode => {
+  // A board row as the tab's row (../../ai/lists.tsx Row) draws one: this
+  // project's tile, its name over the item's code ("PR#40", "R#18"), the
+  // title over who, when and what it is for, one tag at its end. It opens
+  // beside the list where the board has room, and as its page otherwise.
+  const entryLine = (item: Item<Line>): Line => {
     const e = item.entry!;
     const b = e.row.brief!;
-    const card = e.row.card;
-    const Tile = TILE[b.kind] || PencilSquareIcon;
-    const on = !!openKey && !!e.ref && `${e.ref.kind}:${e.ref.id}` === openKey;
-    const href = openHref(slug, card);
-    const body = (
-      <RowBody
-        tile={<span className="board-list-tile" data-kind={b.kind} aria-hidden="true"><Tile aria-hidden="true" /></span>}
-        title={card.title.text}
-        sub={rowWords(b, { whoFirst: true })}
-        end={entryEnd(item)}
-        on={on}
-      />
-    );
-    return (
-      <div key={item.key} className="flex min-w-0 items-center" data-board-list-row={e.key} data-board-list-kind={b.kind}>
-        {href ? (
-          <a
-            className={on ? LIT_ROW : ROW}
-            href={href}
-            title={card.title.text}
-            aria-current={on ? 'true' : undefined}
-            onClick={e.ref && onOpen ? (event) => onOpen(event, e.ref!) : undefined}
-          >
-            {body}
-          </a>
-        ) : <span className={ROW} title={card.title.text}>{body}</span>}
-      </div>
-    );
+    const title = e.row.card.title.text;
+    const href = openHref(slug, e.row.card);
+    const end = entryEnd(item);
+    return {
+      key: item.key,
+      kind: b.kind,
+      app,
+      glyph: 'code',
+      number: Number(b.n) || null,
+      title,
+      right: end ? end.text : '',
+      tooltip: title,
+      why: null,
+      owe: !!end && end.kind === 'act',
+      lit: !!openKey && !!e.ref && `${e.ref.kind}:${e.ref.id}` === openKey,
+      open: () => {
+        if (e.ref && openRef && openRef(e.ref)) return;
+        if (href && typeof window !== 'undefined') window.location.hash = href;
+      },
+      project: app.name || app.slug,
+      ref: b.n ? codeWords(b) : '',
+      sub: rowWords(b, { whoFirst: true, code: false }),
+      end: end || undefined,
+    };
   };
-
   // A row the tab lists that the board has no row for (a private thread, a
-  // thread only the tab's lists reach), and every row of Your work.
-  const lineRow = (line: Line): ReactNode => {
-    const Tile = line.done ? LockIcon : line.pr ? PencilSquareIcon : ChatBubbleTailIcon;
-    const end: End = line.end
-      ? { kind: line.end.kind === 'act' ? 'act' : line.end.kind === 'tick' ? 'tick' : 'state', text: line.end.text }
-      : null;
-    return (
-      <div key={line.key} className="flex min-w-0 items-center" data-board-list-row={line.key} data-board-list-kind="yours">
-        <Button
-          type="button"
-          {...OWN_CLASSES}
-          className={line.lit ? LIT_ROW : ROW}
-          title={line.tooltip}
-          aria-current={line.lit ? 'true' : undefined}
-          onClick={line.open}
-        >
-          <RowBody
-            tile={<span className="board-list-tile" data-kind={line.done ? 'private' : 'request'} aria-hidden="true"><Tile aria-hidden="true" /></span>}
-            title={line.title}
-            sub={pair(line.ref || '', line.sub || '')}
-            end={end}
-            on={!!line.lit}
-          />
-        </Button>
-      </div>
-    );
-  };
+  // thread only the tab's lists reach) is the tab's own line already.
+  const itemLines = (items: readonly Item<Line>[]): Line[] => items.flatMap((item) => (
+    item.entry ? [entryLine(item)] : item.line ? [item.line] : []
+  ));
 
-  const itemRow = (item: Item<Line>): ReactNode => (item.entry ? entryRow(item) : item.line ? lineRow(item.line) : null);
-
-  // ── The groups ─────────────────────────────────────────────────────────
-  const head = (key: string, Icon: typeof CheckIcon, name: string, count: number | null, aside: ReactNode = null, pending = false) => (
-    <>
-      <span className="dev-kanban-step-tile" data-kind={key} aria-hidden="true"><Icon aria-hidden="true" /></span>
-      <span className="dev-kanban-step-name">{name}</span>
-      {pending
-        ? <span className="dev-kanban-step-n"><CountSkeleton /></span>
-        // A zero says nothing.
-        : (count ? <span className="dev-kanban-step-n" data-board-list-count={key}>{countWords(count)}</span> : null)}
-      {aside}
-    </>
-  );
-  const group = (key: string, headRow: ReactNode, body: ReactNode) => (
-    <section className="board-list-group" data-board-list-group={key}>
-      <h3 className="board-list-head">{headRow}</h3>
-      {body}
-    </section>
-  );
-  // A group with something inside it folds behind its heading; a group with
-  // nothing but its empty line keeps today's plain heading, since there is
-  // nothing to show more of. The body stays mounted while folded, so the
-  // rows it holds are still in the page for a declared check to find.
-  const foldGroup = (key: BoardGroupKey, headRow: ReactNode, body: ReactNode, hasContent: boolean) => {
-    if (!hasContent) return group(key, headRow, body);
-    const open = prefs.open[key];
-    return (
-      <section className="board-list-group" data-board-list-group={key} data-board-list-folded={open ? undefined : ''}>
-        <h3 className="board-list-head">
-          <Button
-            type="button"
-            {...OWN_CLASSES}
-            className="board-list-fold"
-            aria-expanded={open}
-            aria-controls={`dev-board-list-${key}`}
-            onClick={() => setPrefs({ open: { [key]: !open } })}
-          >
-            {headRow}
-            <span className="board-list-fold-word">{open ? t('project:boardList.fold.hide') : t('project:boardList.fold.show')}</span>
-            <ChevronRightIcon className="board-list-fold-caret" aria-hidden="true" />
-          </Button>
-        </h3>
-        <div id={`dev-board-list-${key}`} hidden={!open}>{body}</div>
-      </section>
-    );
-  };
-  const card = (children: ReactNode) => <div className="board-list-card">{children}</div>;
-  const note = (text: string) => <p className="board-list-note">{text}</p>;
-  const run = (label: string) => (
-    <div className="dev-col-divider board-list-run"><span className="dev-col-divider-label">{label}</span></div>
-  );
-  const skeleton = (name: string) => card(<CardSkeleton n={2} label={t('project:kanban.column.loading', { column: name })} />);
-
+  // ── The bands ──────────────────────────────────────────────────────────
+  // The tab's own (../../ai/lists.tsx Band): its card, its strip, its rows
+  // and its Show more under a long band. Nothing folds. A band keeps the
+  // group's key the page's checks find it by (`data-board-list-group`).
   const names = {
     needs: t('project:boardList.group.needs'),
     others: t('project:boardList.group.others'),
     progress: t('project:boardList.group.progress'),
+    backlog: t('project:boardList.group.backlog'),
     done: t('project:boardList.group.done'),
   };
+  // While the filter bar narrows the board, every match is in sight.
+  const first = (n: number) => (filtering ? Infinity : n);
+  const band = (key: string, list: string, head: ReactNode, body: ReactNode) => (
+    <Band flush sheet={key} list={list} sectionProps={{ 'data-board-list-group': key }} head={head}>{body}</Band>
+  );
+  const strip = (name: string, icon: ReactNode, count: number, owe = false) => (
+    <BandHead
+      owe={owe}
+      icon={icon}
+      name={name}
+      count={count || null}
+      spoken={count ? t('project:boardList.heading.count', { count, group: name }) : name}
+    />
+  );
+  const loadingRows = (name: string) => <LoadingLines label={t('project:kanban.column.loading', { column: name })} />;
 
-  // ── Your work: the tab's three lists for this project ──────────────────
+  // ── Your work: the tab's three bands for this project, drawn by the tab ─
   if (prefs.yours) {
-    const waitingDesk = !desk.settled;
     return (
       <div id="dev-board-list" className="board-list" data-board-list="yours">
-        {foldGroup('needs', head('needs', UserIcon, names.needs, lines.needCount, null, waitingDesk),
-          waitingDesk ? skeleton(names.needs)
-            : lines.needLines.length ? card(lines.needLines.map(lineRow)) : note(t('project:boardList.empty.needs')),
-          waitingDesk || lines.needLines.length > 0)}
-        {foldGroup('progress', head('progress', ClockIcon, names.progress, lines.progressCount, null, waitingDesk),
-          waitingDesk ? skeleton(names.progress)
-            : lines.progressLines.length ? card(lines.progressLines.map(lineRow)) : note(t('project:boardList.empty.yourProgress')),
-          waitingDesk || lines.progressLines.length > 0)}
-        {foldGroup('done', head('done', CheckIcon, names.done, null,
-          lines.weekCount ? <span className="board-list-aside">{t('project:boardList.done.thisWeek', { count: lines.weekCount })}</span> : null, waitingDesk),
-          waitingDesk ? skeleton(names.done)
-            : lines.doneLines.length ? card(lines.doneLines.map(lineRow)) : note(t('project:boardList.empty.yourDone')),
-          waitingDesk || lines.doneLines.length > 0)}
+        <div className="ai-lists flex min-w-0 flex-col gap-3">
+          <AiBands
+            flush
+            lines={lines}
+            ready={read}
+            failed={desk.settled ? desk.failed : null}
+            onRetry={desk.retry}
+            query={filters.q}
+            onQueryClear={clearQuery}
+            history={history}
+            historyKind={historyKind}
+            onHistoryKind={setHistoryKind}
+          />
+        </div>
       </div>
     );
   }
 
-  // ── Everyone's: the board's rows, what needs you first ─────────────────
+  // ── Everyone's: the board's rows in the tab's bands, what needs you first
   const waitingNeeds = loading || !desk.settled;
   const doneCol = v.cols.find((c) => c.key === 'done') || null;
   const issuesCol = v.cols.find((c) => c.key === 'issues') || null;
   const extras = restOf(v.cols, 'inprogress');
-  const backlog = allBacklog || filtering ? groups.backlog : groups.backlog.slice(0, BACKLOG_FIRST);
-  const inProgressCount = progressCount(groups);
+  const needLines = itemLines(groups.needs);
+  const othersLines = itemLines(groups.others);
+  // In progress: what is being made, then what waits for approval, each row's
+  // tag saying which. What has not started is a band of its own below it.
+  const progressLines = itemLines([...groups.making, ...groups.review]);
+  const backlogLines = itemLines(groups.backlog);
+  const doneLines = itemLines(groups.done);
+  const issuesFoot = issuesCol && issuesCol.footer ? <div className="board-list-foot"><FooterView f={issuesCol.footer} /></div> : null;
   return (
     <div id="dev-board-list" className="board-list" data-board-list="all">
-      {foldGroup('needs', head('needs', UserIcon, names.needs, groups.needs.length, null, waitingNeeds),
-        waitingNeeds ? skeleton(names.needs)
-          : groups.needs.length ? card(groups.needs.map(itemRow)) : note(t('project:boardList.empty.needs')),
-        waitingNeeds || groups.needs.length > 0)}
+      <div className="ai-lists flex min-w-0 flex-col gap-3">
+        {band('needs', 'work', strip(names.needs, <UserIcon />, waitingNeeds ? 0 : needLines.length, true),
+          waitingNeeds ? loadingRows(names.needs)
+            : needLines.length ? <BandRows lines={needLines} first={first(BAND_FIRST.needs)} />
+              : <BandNote>{t('project:boardList.empty.needs')}</BandNote>)}
 
-      {!loading && groups.others.length ? foldGroup('others',
-        head('others', UserGroupIcon, names.others, groups.others.length),
-        card(groups.others.map(itemRow)), true) : null}
+        {!loading && othersLines.length ? band('others', 'others', strip(names.others, <UserGroupIcon />, othersLines.length),
+          <BandRows lines={othersLines} first={first(BAND_FIRST.busy)} />) : null}
 
-      {foldGroup('progress', head('progress', ClockIcon, names.progress, inProgressCount, null, loading),
-        loading ? skeleton(names.progress)
-          : inProgressCount || extras.length ? card(
+        {band('progress', 'busy', strip(names.progress, <ClockIcon />, loading ? 0 : progressLines.length),
+          loading ? loadingRows(names.progress) : (
             <>
-              {groups.making.map(itemRow)}
+              {progressLines.length ? <BandRows lines={progressLines} first={first(BAND_FIRST.busy)} />
+                : <BandNote>{filtering ? t('project:boardList.empty.filtered') : t('project:boardList.empty.progress')}</BandNote>}
               {extras.map((row) => <div key={row.key} className="board-list-extra"><ListRowView row={row} /></div>)}
-              {groups.review.length ? run(t('project:boardList.run.review', { count: groups.review.length, number: countWords(groups.review.length) })) : null}
-              {groups.review.map(itemRow)}
-              {groups.backlog.length ? run(t('project:boardList.run.backlog', { count: groups.backlog.length, number: countWords(groups.backlog.length) })) : null}
-              {backlog.map(itemRow)}
-              {backlog.length < groups.backlog.length ? (
-                <div className="board-list-foot">
-                  <Button type="button" {...OWN_CLASSES} className="dev-ws-reveal dev-kanban-more" data-board-list-more="backlog" onClick={() => setAllBacklog(true)}>
-                    {t('project:boardList.run.backlogAll', { count: groups.backlog.length, number: countWords(groups.backlog.length) })}
-                  </Button>
-                </div>
-              ) : null}
-              {issuesCol && issuesCol.footer ? <div className="board-list-foot"><FooterView f={issuesCol.footer} /></div> : null}
-            </>,
-          ) : note(filtering ? t('project:boardList.empty.filtered') : t('project:boardList.empty.progress')),
-        loading || inProgressCount > 0 || extras.length > 0)}
+            </>
+          ))}
 
-      {foldGroup('done', head('done', CheckIcon, names.done, doneCol ? doneCol.count : groups.done.length, null, loading || !!doneCol?.pending),
-        loading || doneCol?.pending ? skeleton(names.done)
-          : groups.done.length ? card(
+        {!loading && (backlogLines.length || issuesFoot) ? band('backlog', 'backlog', strip(names.backlog, <LightBulbIcon />, backlogLines.length),
+          <>
+            {backlogLines.length ? <BandRows lines={backlogLines} first={first(BAND_FIRST.busy)} /> : null}
+            {issuesFoot}
+          </>) : null}
+
+        {band('done', 'done', strip(names.done, <CheckIcon strokeWidth="2.25" />, loading || doneCol?.pending ? 0 : (doneCol ? doneCol.count : doneLines.length)),
+          loading || doneCol?.pending ? loadingRows(names.done) : (
             <>
               {doneCol && doneCol.status ? <p className="board-list-status" title={doneCol.status.title}>{doneCol.status.text}</p> : null}
-              {groups.done.map(itemRow)}
+              {doneLines.length ? <BandRows lines={doneLines} first={first(BAND_FIRST.done)} />
+                : <BandNote>{doneCol?.empty || t('project:boardList.empty.done')}</BandNote>}
               {doneCol && doneCol.footer ? <div className="board-list-foot"><FooterView f={doneCol.footer} /></div> : null}
-            </>,
-          ) : note(doneCol?.empty || t('project:boardList.empty.done')),
-        loading || !!doneCol?.pending || groups.done.length > 0)}
+            </>
+          ))}
+      </div>
     </div>
   );
 }
