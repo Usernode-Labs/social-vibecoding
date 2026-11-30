@@ -2853,7 +2853,8 @@ test('#6838: the list scrolls up and down only; a row never pushes past its band
   assert.match(lists, /<StateTag state="needs" data-ai-row-end="act">/);
   assert.match(css, /html:root \.one-tag \{[^}]*flex: none;[^}]*white-space: nowrap;/);
   assert.match(lists, /className=\{`ai-row-title block truncate /);
-  assert.match(css, /#ai-screen \.ai-lists \.ai-row-title \{\n  display: -webkit-box;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 2;/);
+  // 30 Nov 2026: the same rule draws a project's All items, Only your work (AiBands in #dev-board-list).
+  assert.match(css, /:is\(#ai-screen, #dev-board-list\) \.ai-lists \.ai-row-title \{\n  display: -webkit-box;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 2;/);
   assert.match(lists, /<KindRail role="group"/, 'Done\'s kind chips ride the shared rail, which scrolls inside itself');
 });
 

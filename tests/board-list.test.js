@@ -181,12 +181,33 @@ test('every group folds behind its heading, and only Needs you starts open', () 
 test('Your work is the Homeroom bot tab\'s own lists, and the page offers both views', () => {
   const list = read(LIST);
   // The tab's reads, rules and row builder, not rules of this view's own.
-  assert.match(list, /import \{ forgetDesk, readDesk \} from '\.\.\/\.\.\/ai\/desk';/);
+  assert.match(list, /import \{ forgetDesk, readDesk, type DeskFailure \} from '\.\.\/\.\.\/ai\/desk';/);
   assert.match(list, /import \{ useAiLines, verbOf, type Line \} from '\.\.\/\.\.\/ai\/lines';/);
   assert.match(list, /picked: \[slug\]/);
-  assert.match(list, /lines\.needLines\.map\(lineRow\)/);
-  assert.match(list, /lines\.progressLines\.map\(lineRow\)/);
-  assert.match(list, /lines\.doneLines\.map\(lineRow\)/);
+
+  // 30 Nov 2026: and the tab's own drawing. Ticked, the list is the tab's
+  // bands (AiBands): its rows, Show more, Done into History, its notes. No
+  // row of Your work goes through this file's own row, and nothing folds.
+  assert.match(list, /import \{ AiBands \} from '\.\.\/\.\.\/ai\/lists';/);
+  assert.match(list, /<div className="ai-lists flex min-w-0 flex-col gap-3">\n\s+<AiBands\n\s+flush\n\s+lines=\{lines\}\n\s+ready=\{read\}\n\s+failed=\{desk\.settled \? desk\.failed : null\}\n\s+onRetry=\{desk\.retry\}/);
+  for (const band of ['needLines', 'progressLines', 'doneLines']) {
+    assert.doesNotMatch(list, new RegExp(`lines\\.${band}\\.map\\(lineRow\\)`), `${band} is drawn by the tab's bands`);
+  }
+  const yours = list.slice(list.indexOf('if (prefs.yours) {'), list.indexOf('// ── Everyone\'s'));
+  assert.doesNotMatch(yours, /foldGroup\(/, 'Your work\'s bands never fold, as the tab\'s do not');
+  // The tab's inputs: Mark done and Dismiss on its rows, and this project's History under Done.
+  assert.match(list, /onDone: markedDone,\n\s+onDismiss: dismissNamed,/);
+  assert.match(list, /projects: \[slug\],/);
+  assert.match(list, /void postMentionDismiss\(named, threadId, demoQs\(\)\)/);
+  assert.match(read('frontend/src/features/ai/index.tsx'), /void postMentionDismiss\(slug, threadId, demoQuery\(\)\)/, 'one request for the two pages');
+  // The tab's look follows its bands here: app.css scopes them to both.
+  const shared = read('public/css/app.css');
+  assert.match(shared, /^:is\(#ai-screen, #dev-board-list\) \.ai-lists \{ container: ai-list \/ inline-size; \}$/m);
+  assert.match(shared, /^html:root :is\(#ai-screen, #dev-board-list\) \[data-ai-band\] \{/m);
+  assert.match(shared, /^html:root :is\(#ai-screen, #dev-board-list\) \.ai-lists \[data-ai-row\] \{ position: relative; \}$/m);
+  for (const gone of ['boardList.empty.yourProgress', 'boardList.empty.yourDone', 'boardList.done.thisWeek_one']) {
+    assert.equal(JSON.parse(read('frontend/locales/en/project.json'))[gone], undefined, `${gone} is the tab's words now`);
+  }
 
   const workshop = read(WORKSHOP);
   assert.match(workshop, /<BoardList slug=\{slug \|\| ''\} openKey=\{sideKey\} onOpen=\{openItem\} openRef=\{openRefBeside\} \/>/);
@@ -226,4 +247,17 @@ test('the empty box beside the list draws the same resize handle an open item ha
   const css = read('public/css/app.css');
   assert.match(css, /body > \.dev-ws-side\.dev-ws-side-empty \{[^}]*overflow: visible;/,
     'the empty box does not clip the handle in the gap');
+});
+
+test('a read of the tab\'s lists that leaves one out says why, in the tab\'s words', () => {
+  // 30 Nov 2026: Your work draws the tab's note for a read that failed, so
+  // the Workshop's read says what the tab's does: no answer from the server
+  // is 'unreachable', an error is 'failed', and both lists in is nothing.
+  const { deskFailure } = loadTsx('frontend/src/features/ai/desk.ts');
+  const got = { data: {}, reached: true };
+  assert.equal(deskFailure([got, got]), null);
+  assert.equal(deskFailure([got, { data: null, reached: true }]), 'failed');
+  assert.equal(deskFailure([{ data: null, reached: true }, { data: null, reached: false }]), 'unreachable');
+  // A read that left a list out is not kept, so Try again reads afresh.
+  assert.match(read('frontend/src/features/ai/desk.ts'), /void read\.then\(\(\{ failed \}\) => \{ if \(failed && kept && kept\.read === read\) kept = null; \}\);/);
 });
