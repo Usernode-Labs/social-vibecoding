@@ -54,6 +54,41 @@ test('#6252: a go-ahead from the person the note named is decided in the read, a
     'unchanged without a go-ahead, as the benchmark replays');
 });
 
+// 30 Nov 2026, Pourover Coffee #21: asked for one change to plan v2, "Plan
+// only for now", the re-plan returned `person` with `operator_work`, naming
+// the requester's own Build it as the setup outside the code. The read was
+// never told that its ready verdict on a plan its requester was shown builds
+// nothing (the look forces the plan path: plannedWithRequester).
+test('a plan its requester was shown, made again: the read is told its ready verdict builds nothing', () => {
+  const bot = require('../src/services/homeroom-bot');
+  assert.equal(bot.replanNote(null), null);
+  const note = bot.replanNote({ requester: 'bruno' });
+  assert.match(note, /^==== YOUR PLAN FOR THIS REQUEST, MADE AGAIN ====/);
+  assert.match(note, /Your plan for this request was shown to @bruno and has not become a change\. This read plans it again: a `ready` verdict here builds nothing\. Its new plan goes to @bruno, and nothing is built until they say Build it\./);
+  assert.match(note, /"Plan only for now", "not yet" and "Nothing is built until you say Build it" in the discussion are that wait: never a reason for `person` or a `question`, and never `operator_work`\./);
+  assert.match(note, /Plan it as the discussion asks now, and keep what nobody asked to change\./);
+  assert.doesNotMatch(note, /—/, 'no em dashes in what the model is shown to copy');
+  assert.match(bot.replanNote({ requester: null }), /shown to its requester and has not become a change\. .* nothing is built until it says Build it\./);
+  // In the whole prompt, after the go-ahead note, and on a continued read,
+  // which is how a re-plan minutes after the plan is usually read.
+  const withNote = bot.triagePromptFor({ seed: 'SEED', issueNumber: 21, replan: { requester: 'bruno' } });
+  assert.ok(withNote.includes(note));
+  assert.ok(withNote.indexOf(note) < withNote.indexOf('==== PLATFORM REFERENCE'), 'before the reference, with the other notes');
+  const continued = bot.continuedTriagePrompt({ seed: 'SEED', issueNumber: 21, replan: { requester: 'bruno' } });
+  assert.ok(continued.includes(note));
+  assert.ok(continued.indexOf(note) < continued.indexOf('==== DECIDE IT AGAIN ===='));
+  // Without one, both are what they were, as the benchmark replays an older look.
+  assert.equal(bot.triagePromptFor({ seed: 'SEED', issueNumber: 21 }), bot.triagePromptFor({ seed: 'SEED', issueNumber: 21, replan: null }));
+  assert.doesNotMatch(bot.continuedTriagePrompt({ seed: 'SEED', issueNumber: 21 }), /MADE AGAIN/);
+  // The look asks once, from the same test that forces the plan path, and
+  // records it for the replay.
+  const src = read('src/services/homeroom-bot.js');
+  assert.match(src, /const replan = liveMode && !requester\?\.firstVersion\n {4}&& await plannedWithRequester\(pool, \{ appId: app\.id, issueNumber \}\)/);
+  assert.match(src, /if \(replan\) snapshot\.extra\.replan = replan;/);
+  assert.match(src, /continuedTriagePrompt\(\{ seed, issueNumber, personPlan: promptInput\.personPlan, replan: promptInput\.replan \|\| null \}\)/);
+  assert.match(read('src/services/bench/runner.js'), /replan: snapshot\.extra\?\.replan \|\| null,/);
+});
+
 test('the DM chat and the thread replies say where those are set, and that it is not built', () => {
   const mayor = require('../src/services/homeroom-bot-mayor').systemPrompt({ username: 'ann' });
   assert.match(mayor, SHEET);

@@ -80,7 +80,9 @@ test('a ready verdict that asks for a plan first builds straight away unless the
   assert.equal(ready({ plan_first: true }).complicated, false, 'asking for a plan first is not complicated by itself');
   assert.equal(ready({ plan_first: true }).planFirst, undefined, 'no separate plan-first field');
   const md = read('src/prompts/homeroom-bot-triage.md');
-  assert.match(md.replace(/\s+/g, ' '), /A request to plan before building is `ready`, not `person`; one that says not to build yet is `complicated`\./);
+  // 30 Nov 2026 (Pourover Coffee #21): and "plan only for now" is that wait,
+  // never a reason not to plan.
+  assert.match(md.replace(/\s+/g, ' '), /A request to plan before building is `ready`, not `person`; one that says not to build yet \("plan only for now"\) is `complicated`: its plan waits for Build it, and nothing is built before\./);
   assert.doesNotMatch(md, /plan_first/, 'the triage no longer asks for a plan-first signal');
   const src = read('src/services/homeroom-bot.js');
   assert.doesNotMatch(src, /v\.planFirst/, 'nothing forces every plan-first request to wait');
@@ -999,8 +1001,46 @@ test('a complicated change, end to end, against the full PostgreSQL schema', { t
     assert.deepEqual(await queued(), [{ priority: 0, reason: 'plan_change' }], 'read again next');
     assert.equal((await planMessage(run)).meta.status, 'closed', 'a card sent before gives way');
     assert.deepEqual(await rowOf(row), { content: PLAN_SHOWN, note: 'replaced' });
-    const none = await mayor.replanRequest(pool, ctx(maya), { project: 'chores', number: 12 });
-    assert.match(none.error, /^No plan of yours waits for Build it on it/);
+    // 30 Nov 2026 (Pourover Coffee #21): a plan that stopped waiting and was
+    // never built is planned again too, with no wait to end.
+    assert.deepEqual(await dm.stoppedPlanRun(pool, app.id, 12), { id: Number(run) });
+    const again = await mayor.replanRequest(pool, ctx(maya), { project: 'chores', number: 12 });
+    assert.equal(again.ok, true);
+    assert.equal(again.replanning, 'You plan it again next with what was asked here. The new plan comes here, for @maya to say Build it.');
+    assert.equal((await runRow(run)).build_error, 'skipped: somebody asked to change the plan', 'nothing else ended');
+    assert.deepEqual(await queued(), [{ priority: 0, reason: 'plan_change' }]);
+    const none = await mayor.replanRequest(pool, ctx(maya), { project: 'chores', number: 15 });
+    assert.match(none.error, /^No plan of yours waits for Build it on it, or stopped unbuilt/);
+  });
+
+  await t.test('30 Nov 2026: only a complicated plan its requester was shown, stopped and never built, is planned again', async () => {
+    await fresh();
+    const run = await waitingRun();
+    assert.equal(await dm.stoppedPlanRun(pool, app.id, 12), null, 'still waiting: change_plan ends that wait instead');
+    await bot.retireWaitingPlans(pool, { appId: app.id, issueNumber: 12, why: 'the request was read again', note: 'replaced' });
+    assert.deepEqual(await dm.stoppedPlanRun(pool, app.id, 12), { id: Number(run) });
+    // A later read that left it for a person (#21's note) leaves the plan the newest ready one.
+    await pool.query(
+      `INSERT INTO homeroom_bot_runs (app_id, issue_number, mode, verdict, reason, go_ahead_decides, go_ahead_blocker)
+       VALUES ($1, 12, 'live', 'person', 'Plan only for now', FALSE, 'operator_work')`,
+      [app.id],
+    );
+    assert.deepEqual(await dm.stoppedPlanRun(pool, app.id, 12), { id: Number(run) }, 'a note after it does not hide it');
+    // Built, or its Build it said: not stopped.
+    await pool.query('UPDATE homeroom_bot_runs SET build_ok = TRUE WHERE id = $1', [run]);
+    assert.equal(await dm.stoppedPlanRun(pool, app.id, 12), null);
+    await pool.query('UPDATE homeroom_bot_runs SET build_ok = FALSE WHERE id = $1', [run]);
+    // A newer ready read that is not a plan shown to its requester.
+    await pool.query(
+      `INSERT INTO homeroom_bot_runs (app_id, issue_number, mode, verdict, build_note, live_build_waiting_at)
+       VALUES ($1, 12, 'live', 'ready', 'x', NOW())`,
+      [app.id],
+    );
+    assert.equal(await dm.stoppedPlanRun(pool, app.id, 12), null, 'its newest ready read decides');
+    const refused = await mayor.replanRequest(pool, ctx(maya), { project: 'chores', number: 12 });
+    assert.equal(refused.ok, false);
+    assert.deepEqual(await queued(), [], 'nothing queued');
+    await pool.query('DELETE FROM homeroom_bot_runs WHERE app_id = $1 AND issue_number = 12 AND id > $2', [app.id, run]);
   });
 
   await t.test('papote #3: a plan that stopped waiting says so on the request, and only a waiting row changes', async () => {
