@@ -12,11 +12,13 @@
 // every later test in the file. One slow start read as six failures.
 //
 // The persona ports are picked free in the test and bound by the proxy a
-// moment later, and under the full suite another test can take one in
-// between: the proxy then exits with "could not listen on its ports"
+// moment later. The proxy binds its persona listeners before its shared one,
+// which asks the kernel for port 0, so it can no longer take a persona port
+// for itself; what is left is another process taking one of the probed ports
+// in between. The proxy then exits with "could not listen on its ports"
 // (shots-origin-proxy-egress, 7 October, on a proposal that touched nothing
-// here). startOnFreePorts starts it again on fresh ports. The worker itself
-// has fixed persona ports (worker/run-cc.sh), so only the tests race.
+// here), and startOnFreePorts starts it again on fresh ports. The worker
+// itself has fixed persona ports (worker/run-cc.sh), so only the tests race.
 
 const fs = require('node:fs');
 const net = require('node:net');

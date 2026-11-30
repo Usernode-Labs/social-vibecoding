@@ -225,7 +225,7 @@ test('the ready file appears whole: written under another name, then renamed int
   // full suite's load a reader once read '' as port 0 and was refused
   // (5 October, the test below).
   const src = fs.readFileSync(path.join(__dirname, '..', 'worker', 'shots-origin-proxy.js'), 'utf8');
-  const body = src.slice(src.indexOf('function writeReady('), src.indexOf('Promise.all(['));
+  const body = src.slice(src.indexOf('function writeReady('), src.indexOf('Promise.all(personaServers'));
   assert.match(body, /fs\.writeFileSync\(partial, String\(sharedPort\)/);
   assert.match(body, /fs\.renameSync\(partial, readyFile\)/);
   assert.match(body, /const partial = `\$\{readyFile\}\.\$\{process\.pid\}\.tmp`/, 'beside it, so the rename stays on one filesystem');

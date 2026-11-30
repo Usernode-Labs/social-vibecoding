@@ -608,19 +608,26 @@ function writeReady(sharedPort) {
   fs.renameSync(partial, readyFile);
 }
 
-Promise.all([
-  listening(server, port),
-  ...personaServers.map(({ server: personaServer, personaPort }) => listening(personaServer, personaPort)),
-]).then(([sharedPort]) => {
-  if (readyFile) writeReady(sharedPort);
-  // The worker's memory through the turn (shots-memory.js), when the runner
-  // asks for it: the proxy lives as long as the turn does.
-  const sampleMs = Number(process.env.SHOTS_MEMORY_SAMPLE_MS);
-  if (Number.isFinite(sampleMs) && sampleMs > 0) shotsMemory.startSampler(diagnostic, { intervalMs: sampleMs });
-}, () => {
-  process.stderr.write('Shots proxy could not listen on its ports.\n');
-  process.exit(1);
-});
+// The persona listeners bind first, the shared one last. The shared listener
+// asks for port 0, and the kernel picks its ephemeral port: bound at the same
+// time as the persona listeners it could be given one of their ports, which
+// a test had just probed and released (lib/shots-proxy.js freePersonaPorts),
+// so the persona bind failed and the proxy said its ports were taken. With
+// the persona ports already held, no port the kernel picks for the shared
+// listener can be one of them. With no persona ports this is the one
+// listener, as before.
+Promise.all(personaServers.map(({ server: personaServer, personaPort }) => listening(personaServer, personaPort)))
+  .then(() => listening(server, port))
+  .then((sharedPort) => {
+    if (readyFile) writeReady(sharedPort);
+    // The worker's memory through the turn (shots-memory.js), when the runner
+    // asks for it: the proxy lives as long as the turn does.
+    const sampleMs = Number(process.env.SHOTS_MEMORY_SAMPLE_MS);
+    if (Number.isFinite(sampleMs) && sampleMs > 0) shotsMemory.startSampler(diagnostic, { intervalMs: sampleMs });
+  }, () => {
+    process.stderr.write('Shots proxy could not listen on its ports.\n');
+    process.exit(1);
+  });
 
 function stop() {
   if (readyFile) { try { fs.unlinkSync(readyFile); } catch {} }
