@@ -266,10 +266,11 @@ config:
   wasmPreviews: "off"
   wasmRuntimeClass: kata
   wasmRunnerReplicas: 2
-  # 0: every request to a twin runs in a fresh instance. N: an app's warm
-  # instance serves up to N of its requests and keeps its globals between
-  # them, as its container does.
-  wasmWarm: 0
+  # Empty: the runner's own default, warm instances (an app's instance serves
+  # up to 200 of its requests and keeps its globals between them, as its
+  # container does; runtime/wasm/README.md, "Warm instances"). 0: every
+  # request to a twin runs in a fresh instance. N: up to N requests an instance.
+  wasmWarm: ""
   # Optional waitlist OAuth callback origin. Empty uses the application's canonical origin.
   waitlistOauthOrigin: ""
   # Firebase phone authentication flag; enable in the cluster's plaintext values.
