@@ -562,7 +562,11 @@ test('the new Workshop\'s cards: each section rests as its number, its name over
   assert.match(list, /project: newWorkshop \? '' : app\.name \|\| app\.slug,/);
   assert.match(read('frontend/src/features/ai/lists.tsx'), /if \(pic !== undefined\) \{/);
   const AppView = loadAppView();
-  assert.equal(AppView._briefPicture('issue', { shots: {} }), null, 'a request has no picture of its own');
+  assert.equal(AppView._briefPicture('issue', { shots: {} }), null, 'a request filed without a screenshot has no picture');
+  // A request filed from a captured screen: its own screenshot, by id, from this origin.
+  assert.equal(AppView._briefPicture('issue', { body: 'It breaks.\n\n**Screenshot:**\n![Screenshot](https://app.onhomeroom.com/issue-images/123)' }), '/issue-images/123');
+  assert.equal(AppView._briefPicture('issue', { body: '![Screenshot 1](https://app.onhomeroom.com/issue-images/45#pin=0.4,0.3&note=x)' }), '/issue-images/45');
+  assert.equal(AppView._briefPicture('issue', { body: '![a](https://elsewhere.example/x.png) ![b](https://h/issue-images/9abc)' }), null, 'nothing else, and nothing from another kind of address');
   assert.equal(AppView._briefPicture('proposal', {}), null);
   const css = read('public/css/app.css');
   assert.match(css, /html:root #dev-board-list\[data-board-list-look="cards"\] \.ai-lists \[data-ai-line\] > \.ai-row-pic \{/, 'the picture rows are scoped to the cards');
@@ -633,11 +637,13 @@ test('the new Workshop\'s cards, more visual: what each is made of drawn under i
   assert.match(card, /<span key=\{fact\.text\} className="board-card-fact" data-shade=\{Math\.min\(i, SHADES - 1\)\}>\s*<i className="board-card-key" aria-hidden="true" \/>/);
   assert.match(card, /<i key=\{fact\.text\} data-shade=\{Math\.min\(i, SHADES - 1\)\} style=\{\{ flexGrow: fact\.n \}\} \/>/);
   assert.match(card, /<StateTag state=\{badge\.state\} className="board-card-badge" data-board-card-badge="">/, 'the tag is the shell\'s one tag');
-  assert.match(card, /className="dc-status-spinner-arc board-card-live"/, 'the turning mark is the shell\'s own');
+  assert.doesNotMatch(card, /dc-status-spinner-arc|board-card-live/, 'no turning mark beside In progress (30 Nov 2026: it never stopped)');
   const list = read(LIST);
   assert.match(list, /const factsOf = \(parts: readonly \(readonly \[string, number\]\)\[\]\): CardFact\[\] => parts\s*\.filter\(\(\[, n\]\) => n > 0\)/, 'a kind with none is not a fact');
   assert.match(list, /const needsLine = needLines\.length \? sentence\(needsFacts\) : none\('project:boardList\.card\.needs\.none'\);/, 'the line and the bar say the same facts');
-  assert.match(list, /live=\{!loading && groups\.making\.length > 0\}/);
+  assert.doesNotMatch(list, /live=\{/);
+  // The Done card carries no deployment line ("Live in production through PR …").
+  assert.doesNotMatch(list.slice(list.indexOf('if (newWorkshop) {'), list.indexOf('// ── Everyone\'s:')), /board-list-status/);
   assert.match(list, /const newNeeds = groups\.needs\.filter\(\(item\) => !!item\.line\?\.isNew\)\.length;/, 'new since your last visit, the tab\'s own mark');
   assert.equal(message('project:boardList.card.fresh', { count: 2 }), '2 new');
   assert.equal(message('project:boardList.card.today', { count: 3 }), '3 today');
@@ -671,4 +677,10 @@ test('beside the list, the line between it and its column shows its grip: the co
   assert.match(rule.slice(0, rule.indexOf('\n}') + 2), /overflow: visible;\n\}$/, 'the standard look\'s `body > .dev-ws-side { overflow: hidden }` hid the grip in the gap');
   // The grip stands in the gap before the column's edge, outside its box.
   assert.match(css, /\.dev-ws-side-divider \{\s*position: absolute;\s*top: 0;\s*bottom: 0;\s*inset-inline-start: -28px;/);
+});
+
+test('the line beside the list centres its grip in the gap the reader sees, the chat\'s head card included (30 Nov 2026)', () => {
+  const src = read('frontend/src/features/dev-board/workshop/side-divider.tsx');
+  assert.match(src, /panel\.querySelectorAll<HTMLElement>\('#gc-thread-bar \.messages-thread-header, #gc-thread-head, \.ai-main-pane \.messages-thread-header'\)\)\s*\.map\(\(node\) => node\.getBoundingClientRect\(\)\)\s*\.find\(\(rect\) => rect\.width > 0\)/,
+    'the chat column beside the list stands in from its box as an item page\'s pill does, so its head card is the edge');
 });

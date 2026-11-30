@@ -13280,16 +13280,27 @@ const AppView = {
   // (frontend/src/features/dev-board/list/board-list.tsx): the change's
   // after still from its before & after shots, as the hub's Recently live
   // reads it (_workshopVisuals), in the small copy the run saved where it
-  // saved one. Null for a request or a decision, and for a change with no
-  // verified shots: the row then shows its project's tile.
+  // saved one; for a request, its own captured screen. Null for a decision,
+  // a request filed without a screenshot and a change with no verified
+  // shots: the row then shows what it is (features/ai/glyph-tile.tsx).
   _briefPicture(kind, it) {
-    if (kind === 'issue' || kind === 'gov' || !it || !it.shots || typeof it.shots !== 'object') return null;
+    // 30 Nov 2026: a request's picture is its own screenshot, where it was
+    // filed from a captured screen: the body embeds it as
+    // ![Screenshot](https://<host>/issue-images/<id>). Only the id is read,
+    // and drawn from this origin, so nothing loads from another host.
+    if (kind === 'issue') return AppView._requestPicture(it);
+    if (kind === 'gov' || !it || !it.shots || typeof it.shots !== 'object') return null;
     const pictures = AppView._workshopVisuals(null, it.shots);
     if (!pictures || !pictures.protected || !pictures.after) return null;
     const art = (Array.isArray(it.shots.artifacts) ? it.shots.artifacts : []).find((a) => a && a.url === pictures.after);
     const thumb = (art && Array.isArray(art.sizes) ? art.sizes : [])
       .find((copy) => copy && /^\/api\/apps\/[^/?#]+\/proposals\/\d+\/shots\/[0-9a-f]{32}\?size=thumb$/.test(String(copy.url || '')));
     return thumb ? thumb.url : pictures.after;
+  },
+  _requestPicture(it) {
+    const body = it && typeof it.body === 'string' ? it.body : '';
+    const m = /!\[[^\]]*\]\((?:https?:\/\/[^/\s)]+)?\/issue-images\/(\d{1,12})(?=[#?)\s])/.exec(body);
+    return m ? `/issue-images/${m[1]}` : null;
   },
   _workshopBrief(kind, item, card) {
     const it = item || {};

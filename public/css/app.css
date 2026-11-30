@@ -33320,8 +33320,8 @@ html:root :is(#ai-screen, #dev-board-list) .ai-lists :is([data-ai-group-more], [
    pictures a size up (64 by 42), and what a card is made of drawn under its
    line: a dot before each fact and a bar with one part for each, in the same
    order and shade (`--board-card-tone`, the card's own ink, then paler);
-   Done's bar is this week's days. Beside the name, the turning mark while
-   something is being made and one StateTag ("2 new", "3 today"). */
+   Done's bar is this week's days. Beside the name, one StateTag ("2 new",
+   "3 today"). */
 html:root #dev-board-list .board-card { padding: 6px; }
 html:root #dev-board-list[data-board-list-look="cards"] > .ai-lists { gap: 16px; }
 html:root #dev-board-list .board-card-head {
@@ -33363,7 +33363,6 @@ html:root #dev-board-list .board-card[data-owe] .board-card-chev { color: inheri
 html:root #dev-board-list .board-card-less { display: inline-flex; flex: none; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; white-space: nowrap; color: inherit; opacity: .8; }
 html:root #dev-board-list .board-card-less > .board-card-chev { color: inherit; }
 /* What is moving, beside the name. */
-html:root #dev-board-list .board-card-live { flex: none; width: 14px; height: 14px; margin: 0; border-color: var(--lit-ink); border-inline-end-color: transparent; }
 html:root #dev-board-list .board-card-badge { flex: none; }
 /* What it is made of: the card's own ink, then each fact paler. */
 html:root #dev-board-list .board-card { --board-card-tone: var(--one-ink-2); }

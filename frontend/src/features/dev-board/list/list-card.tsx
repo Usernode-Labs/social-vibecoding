@@ -26,9 +26,8 @@
  * long as its share, in the dot's shade: the first in the card's own ink,
  * each after it paler (app.css `--board-card-tone`). One kind is the line
  * alone. Done draws this week's days instead (`days`, ./done-weeks.tsx
- * doneDays). What is moving rides beside the name: the turning mark while
- * something is being made (`live`), and one tag (`badge`, the shell's
- * StateTag) for what is new since your last visit or went live today.
+ * doneDays). What is moving rides beside the name: one tag (`badge`, the
+ * shell's StateTag) for what is new since your last visit or went live today.
  */
 
 import { useId, type ReactNode } from 'react';
@@ -66,8 +65,6 @@ export interface ListCardProps {
   facts?: readonly CardFact[];
   /** Done: this week's days, Monday first. */
   days?: readonly DayBar[] | null;
-  /** Something in it is being made: the turning mark beside the name. */
-  live?: boolean;
   /** One tag beside the name ("2 new", "3 today"). */
   badge?: { text: string; state: TagState } | null;
   /** It asks for you (Needs you): its number in the accent, its card tinted. */
@@ -155,7 +152,7 @@ function Peek({ lines }: { lines: readonly Line[] }): ReactNode {
 }
 
 export function ListCard({
-  id, list, name, icon, count, line, facts = [], days = null, live = false, badge = null,
+  id, list, name, icon, count, line, facts = [], days = null, badge = null,
   owe = false, peeks = [], open, some, held = false, onToggle, children = null,
 }: ListCardProps): ReactNode {
   const t = useMessages('project');
@@ -174,7 +171,6 @@ export function ListCard({
         <span className="board-card-name">
           <span className="board-card-icon" aria-hidden="true">{icon}</span>
           <span className="truncate" aria-hidden="true">{name}</span>
-          {!loading && live ? <span className="dc-status-spinner-arc board-card-live" aria-hidden="true" data-board-card-live="" /> : null}
           {!loading && badge ? <StateTag state={badge.state} className="board-card-badge" data-board-card-badge="">{badge.text}</StateTag> : null}
         </span>
         <span className="sr-only">{spoken}</span>

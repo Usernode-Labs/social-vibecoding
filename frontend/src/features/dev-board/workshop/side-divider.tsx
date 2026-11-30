@@ -60,8 +60,13 @@ function placeDivider(el: HTMLElement | null): void {
   if (!el || !panel || !list) return;
   const p = panel.getBoundingClientRect();
   const l = list.getBoundingClientRect();
-  const page = panel.querySelector<HTMLElement>('#gc-thread-bar .messages-thread-header, #gc-thread-head');
-  const c = page ? page.getBoundingClientRect() : p;
+  // The edge the reader sees: an item page's pill, or the chat's own head
+  // card beside the list (../list/beside-chat.tsx), which stands in from the
+  // column's box as the pill does.
+  const page = Array.from(panel.querySelectorAll<HTMLElement>('#gc-thread-bar .messages-thread-header, #gc-thread-head, .ai-main-pane .messages-thread-header'))
+    .map((node) => node.getBoundingClientRect())
+    .find((rect) => rect.width > 0) || null;
+  const c = page || p;
   const rtl = dirSign() < 0;
   const mid = rtl ? (l.left + c.right) / 2 : (l.right + c.left) / 2;
   const fromStart = rtl ? p.right - mid : mid - p.left;
