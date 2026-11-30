@@ -6,7 +6,10 @@
 // returns, rather than leaving the file's later tests cancelled (5 October:
 // one slow start read as six failures). A proxy that could not bind the
 // persona ports it was given, because another test took one first, is
-// started again on fresh ones (7 October).
+// started again on fresh ones (7 October). The last case allows any of the
+// helper's bounded attempts: the proxy binds its persona ports before its
+// shared one, so the only race left is another process taking a probed port,
+// and what that case guards is the retry, not how many it took.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -106,9 +109,11 @@ test('a proxy whose persona port was taken first is started again on fresh ones'
     given.push(given.length ? ports : { ...ports, member: taken });
     return realProxy(t, given[given.length - 1]);
   });
-  assert.equal(given.length, 2, 'started twice');
-  assert.ok(shared > 0, 'the second start is ready');
-  assert.notEqual(given[1].member, taken);
+  assert.ok(given.length >= 2, 'the first start was refused and started again');
+  assert.ok(given.length <= 3, 'within the helper\'s attempts');
+  assert.ok(shared > 0, 'the last start is ready');
+  assert.equal(given[0].member, taken, 'the first attempt used the taken port');
+  assert.notEqual(given[given.length - 1].member, taken, 'the last attempt used a fresh port');
 });
 
 test('any other failure is not retried', async () => {
