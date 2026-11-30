@@ -46,7 +46,7 @@ import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useStat
 
 import { Button } from '@/components/ui/button';
 import { Chip, FadeRail } from '@/components/ui/chip';
-import { ChevronDownIcon } from '@/components/ui/icons';
+import { ChevronDownIcon, WarningTriangleIcon } from '@/components/ui/icons';
 import { Select } from '@/components/ui/select';
 
 import { useMessages } from '../../lib/i18n/react';
@@ -55,6 +55,7 @@ import { Card, SMALL_CAPS_LABEL } from '../guest/guest-discover';
 import { featuredApps, presentCategories, sortApps, type GuestApp, type GuestSort } from '../guest/guest-data';
 import { SectionHeading } from './panels/ui';
 import { rankCommunities } from './use-home-query';
+import { WipCard } from './wip-kit';
 
 /** How many cards a page brings. */
 export const JOIN_PAGE = 8;
@@ -315,18 +316,24 @@ export function CommunitiesToJoin({ apps, failed = false, exclude, signedIn, que
       {failed ? (
         // #6354 review: a request that failed must say so and offer to try
         // again, rather than leaving the loading placeholders up forever.
-        <div className="flex flex-col items-start gap-3 px-1 py-6" data-home-join-failed="">
-          <div>
-            <p className="text-[14px] text-zinc-500 dark:text-zinc-400">{t('home:join.failed')}</p>
-            <p className="text-[14px] text-zinc-500 dark:text-zinc-400" data-home-join-failed-hint="">{t('home:join.failedHint')}</p>
+        // It is a card of Home's own now (WipCard: the plane colour, the
+        // card radius, one inset hairline, in both looks), drawn inside with
+        // the shared error pattern (apps/load-error.tsx): the warning glyph,
+        // the line that says what happened, the line that says what to do,
+        // then Try again in the standard accent pill.
+        <WipCard role="alert" data-home-join-failed="">
+          <div className="flex flex-col items-center gap-2 px-6 py-8 text-center">
+            <WarningTriangleIcon className="h-8 w-8 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+            <p className="text-[15px] font-semibold text-zinc-900 dark:text-zinc-100">{t('home:join.failed')}</p>
+            <p className="max-w-xs text-sm text-zinc-500 dark:text-zinc-400" data-home-join-failed-hint="">{t('home:join.failedHint')}</p>
+            {onRetry ? (
+              <Button type="button" variant="pillAccent" size="pill" className="mt-1"
+                data-home-join-retry="" onClick={onRetry}>
+                {t('home:join.retry')}
+              </Button>
+            ) : null}
           </div>
-          {onRetry ? (
-            <Button type="button" variant="pill" size="sm" className="min-h-11 px-5 py-0 un-touch-target"
-              data-home-join-retry="" onClick={onRetry}>
-              {t('home:join.retry')}
-            </Button>
-          ) : null}
-        </div>
+        </WipCard>
       ) : !apps ? (
         <div className={GRID} data-cm-grid="join" aria-label={ta('auth:guest.loading')}>
           {[0, 1, 2, 3].map((i) => <CommunityCardSkeleton key={i} />)}
