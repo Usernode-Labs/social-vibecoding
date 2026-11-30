@@ -41,7 +41,14 @@ export interface KanbanFiltersState {
    * #1935: the "Assigned to you" / "Created by you" quick toggles' state, or
    * null when signed out (there is no "you", so they do not render).
    */
-  quick?: { assignedToMe: boolean; yours: boolean } | null;
+  quick?: { assignedToMe?: boolean; yours: boolean } | null;
+  /**
+   * 30 Nov 2026: whether Yours is on, wherever its toggle is drawn. With the
+   * new Workshop on (../../lib/new-workshop.ts) the List reads it to draw the
+   * Homeroom bot tab's own bands for the project, and `quick` carries Yours
+   * alone.
+   */
+  yours?: boolean;
 }
 
 export const EMPTY_KANBAN_FILTERS: KanbanFiltersState = {

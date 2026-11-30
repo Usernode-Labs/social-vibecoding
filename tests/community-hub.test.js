@@ -111,7 +111,7 @@ test('a project page is its places, Hub, Needs you, Workshop and #general, with 
   // back is the Workshop place.
   assert.ok(!/pageBar/.test(LANDER), 'no back bar of its own');
   assert.equal(message('project:page.backToWorkshop'), 'Workshop');
-  assert.match(LANDER, /<div className="dev-ws-allbar" data-ws-allbar="">\s*<PageBack\s+label=\{t\('project:page\.backToWorkshop'\)\}\s+title=\{pageTitle\(tab\)\}\s+onBack=\{\(\) => openTab\(pageParent\(tab\)\)\}\s+eyebrow=\{false\}/);
+  assert.match(LANDER, /<div className="dev-ws-allbar" data-ws-allbar="">[\s\S]{0,400}?\{newWorkshop \? null : \(\s*<PageBack\s+label=\{t\('project:page\.backToWorkshop'\)\}\s+title=\{pageTitle\(tab\)\}\s+onBack=\{\(\) => openTab\(pageParent\(tab\)\)\}\s+eyebrow=\{false\}/);
   assert.match(LANDER, /\{band\}\s*\{tray\}/);
   // The hub's order, as agreed (the hub as the project's summary; 15 Oct
   // 2026): the hero (what it is, who is around, what you can do), the first
@@ -144,7 +144,7 @@ test('a project page is its places, Hub, Needs you, Workshop and #general, with 
   assert.match(read(HUB), /const claims = Math\.max\(0, Number\(unclaimed\) \|\| 0\);/, 'the requests are the view model\'s unclaimed count, not queue rows');
   // Each row is a door to its place.
   assert.match(hub, /onNeeds=\{\(\) => openTab\('needs'\)\}\s+onWork=\{\(\) => openTab\('workshop'\)\}\s+onDiscussion=\{\(\) => openTab\('discussion'\)\}/);
-  assert.match(hub, /<RecentlyLive slug=\{slug\} rows=\{v\.recentLive\} onAll=\{\(\) => openTab\('workshop'\)\} own=\{ownLive\} ident=\{recentIdent\} month=\{community\?\.activity\?\.shipped_month\} \/>/, 'All in Workshop is the Workshop place, and so is "N more live this month"');
+  assert.match(hub, /<RecentlyLive slug=\{slug\} rows=\{v\.recentLive\} onAll=\{\(\) => \{ if \(newWorkshop\) openCard\('done'\); openTab\('workshop'\); \}\} own=\{ownLive\} ident=\{recentIdent\} month=\{community\?\.activity\?\.shipped_month\} \/>/, 'All in Workshop is the Workshop place, and so is "N more live this month"');
   const { ForYouCard } = loadTsx(HUB);
   const quiet = renderToHtml(createElement(ForYouCard, {
     slug: 'garden', queue: [], mine: null, alone: true,
@@ -180,8 +180,8 @@ test('a project page is its places, Hub, Needs you, Workshop and #general, with 
   assert.match(av, /_isWorkshopPlace\(key\) \{\n\s*return AppView\.WORKSHOP_TABS\.indexOf\(key\) !== -1\n\s*\|\| \(typeof key === 'string' && AppView\.WORKSHOP_CHANNEL_RE\.test\(key\)\);/);
   // 26 Nov 2026: the plan is not reopened on; the Discussion (`posts`) is a
   // place of its own, so it is, and it lights its own row.
-  assert.match(av, /const next = AppView\._isWorkshopPlace\(key\) && key !== 'plan' \? key : 'status';/);
-  assert.match(av, /if \(AppView\._isWorkshopPlace\(stored\) && stored !== 'plan'\) return stored;/);
+  assert.match(av, /const next = AppView\._isWorkshopPlace\(key\) && key !== 'plan' \? AppView\._canonicalPlace\(key\) : 'status';/);
+  assert.match(av, /if \(AppView\._isWorkshopPlace\(stored\) && stored !== 'plan'\) return AppView\._canonicalPlace\(stored\);/);
   const { litPlace } = loadTsx('frontend/src/features/dev-board/workshop/places.ts');
   assert.equal(litPlace('posts'), 'discussion', 'the Discussion\'s first address lights its row');
   assert.equal(litPlace('plan'), 'status', 'Hub stays lit over the plan');

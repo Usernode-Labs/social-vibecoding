@@ -33314,6 +33314,73 @@ html:root :is(#ai-screen, #dev-board-list) .ai-lists :is([data-ai-group-more], [
   html:root :is(#ai-screen, #dev-board-list) .ai-lists [data-ai-row-project] > [data-ai-line-number] { font-size: 13px; line-height: 18px; color: var(--one-ink-2); }
 }
 
+/* ── THE NEW WORKSHOP'S CARDS (30 Nov 2026, an experiment: Settings ›
+   Experimental, features/dev-board/list/list-card.tsx) ──
+   Each section rests as a card: its number, its name over one line, its
+   first three things as small pictures and a chevron; open, the same head
+   (on the quiet fill, Show less at its end) over its rows. Needs you's head
+   wears the sky tint while anything needs you. Under 520px of list the
+   pictures go and Show less is its chevron alone. */
+html:root #dev-board-list .board-card { padding: 6px; }
+html:root #dev-board-list .board-card-head {
+  display: flex; align-items: center; gap: 14px; width: 100%; min-height: 72px; padding: 12px 14px;
+  border: 0; border-radius: 14px; background: none; font: inherit; text-align: start; color: var(--one-ink);
+}
+html:root #dev-board-list button.board-card-head { cursor: pointer; }
+html:root #dev-board-list button.board-card-head:hover { background: var(--one-quiet); }
+html:root #dev-board-list button.board-card-head:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
+html:root #dev-board-list .board-card[data-board-card="open"] .board-card-head { min-height: 60px; background: var(--one-quiet); }
+html:root #dev-board-list .board-card[data-owe] .board-card-head,
+html:root #dev-board-list .board-card[data-owe] button.board-card-head:hover { background: var(--one-sky-tint); color: var(--one-sky-ink); }
+html:root #dev-board-list .board-card[data-owe] button.board-card-head:hover { background: var(--one-sky-tint-hover); }
+html:root #dev-board-list .board-card-n {
+  flex: none; min-width: 44px; font-size: 32px; font-weight: 700; line-height: 36px;
+  letter-spacing: -0.02em; font-variant-numeric: tabular-nums; text-align: center;
+}
+/* Still being read: a quiet block where the number will be. */
+html:root #dev-board-list .board-card-n:empty::before { content: ""; display: inline-block; width: 28px; height: 28px; border-radius: 8px; background: var(--one-quiet); vertical-align: middle; }
+html:root #dev-board-list .board-card[data-empty] .board-card-n { color: var(--one-ink-3); }
+html:root #dev-board-list .board-card-text { display: flex; flex: 1 1 auto; flex-direction: column; gap: 1px; min-width: 0; }
+html:root #dev-board-list .board-card-name { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 16px; font-weight: 650; line-height: 20px; }
+html:root #dev-board-list .board-card-icon { display: inline-flex; flex: none; }
+html:root #dev-board-list .board-card-icon > svg { width: 19px; height: 19px; }
+html:root #dev-board-list .board-card-line { font-size: 14px; line-height: 19px; color: var(--one-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html:root #dev-board-list .board-card[data-owe] .board-card-line { color: inherit; opacity: .8; }
+html:root #dev-board-list .board-card-peek { display: flex; flex: none; }
+html:root #dev-board-list .board-card-peek-one {
+  display: inline-flex; align-items: center; justify-content: center; width: 48px; height: 32px;
+  margin-inline-start: -10px; border-radius: 8px; overflow: hidden; background: var(--one-surface);
+  box-shadow: 0 0 0 2px var(--one-surface), inset 0 0 0 1px var(--one-hair);
+}
+html:root #dev-board-list .board-card-peek-one:first-child { margin-inline-start: 0; }
+html:root #dev-board-list .board-card[data-owe] .board-card-peek-one { box-shadow: 0 0 0 2px var(--one-sky-tint), inset 0 0 0 1px var(--one-hair); }
+html:root #dev-board-list .board-card-peek-one > img { width: 100%; height: 100%; object-fit: cover; }
+html:root #dev-board-list .board-card-peek-one > .app-icon-tile { width: 22px; height: 22px; border-radius: 6px; }
+html:root #dev-board-list .board-card-chev { width: 18px; height: 18px; flex: none; color: var(--one-ink-3); }
+html:root #dev-board-list .board-card[data-owe] .board-card-chev { color: inherit; }
+html:root #dev-board-list .board-card-less { display: inline-flex; flex: none; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; white-space: nowrap; color: inherit; opacity: .8; }
+html:root #dev-board-list .board-card-less > .board-card-chev { color: inherit; }
+@container ai-list (max-width: 519.98px) {
+  html:root #dev-board-list .board-card-head { gap: 12px; min-height: 64px; padding: 10px 12px; }
+  html:root #dev-board-list .board-card-n { min-width: 36px; font-size: 28px; line-height: 32px; }
+  html:root #dev-board-list .board-card-peek { display: none; }
+  html:root #dev-board-list .board-card-less { font-size: 0; gap: 0; }
+}
+
+/* ── PICTURE ROWS on the new Workshop's list (30 Nov 2026): each row leads with
+   its change's after still (features/ai/lists.tsx RowTile `pic`), or its
+   project's tile framed in the picture's place, and its number alone in the
+   narrowed column beside it: the list is one project's, so no row names it. */
+html:root #dev-board-list[data-board-list-look="cards"] .ai-lists [data-ai-line] > .ai-row-pic {
+  display: inline-flex; align-items: center; justify-content: center; width: 64px; height: 40px;
+  border-radius: 9px; background: var(--one-surface); box-shadow: inset 0 0 0 1px var(--one-hair);
+}
+html:root #dev-board-list[data-board-list-look="cards"] .ai-lists [data-ai-line] > .ai-row-pic > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+html:root #dev-board-list[data-board-list-look="cards"] .ai-lists [data-ai-line] > .ai-row-pic > :is(.app-icon-tile, span) { width: 24px; height: 24px; border-radius: 7px; }
+html:root #dev-board-list[data-board-list-look="cards"] .ai-lists .ai-row-project { width: 3.75rem; }
+html:root #dev-board-list[data-board-list-look="cards"] .ai-lists [data-ai-row] + [data-ai-row]::before,
+html:root #dev-board-list[data-board-list-look="cards"] .ai-lists [data-ai-row] + [data-ai-group-rest] > div > [data-ai-row]:first-child::before { inset-inline-start: 84px; }
+
 /* ── The Ask box on a phone: the message box it opens (+, words, mic, the quiet send), floating over the list. ── */
 html:root #ai-screen .ai-askbar { padding: 8px 12px; }
 html:root #ai-screen .ai-askbar-card {
@@ -35734,6 +35801,37 @@ html:root #dev-workshop .dev-ws[data-ws-tab="all"] .dev-ws-allbar > .dev-ws-swit
 @container ws-board (max-width: 699.98px) {
   .dev-ws-allbar > .dev-ws-switch .dev-ws-switch-name { display: none; }
 }
+/* ── THE NEW WORKSHOP'S HEAD (30 Nov 2026, an experiment: Settings ›
+   Experimental, frontend/src/lib/new-workshop.ts). This page is the
+   Workshop itself (`data-ws-new`): its head has no way back, no name of its
+   own and no Only your work box (the filters' Yours is the one switch for
+   your own work). So on the list it is two lines whatever its width:
+   Board/List and the project's switch, with its name, on the first; the
+   search, Filters and Yours on the second, a full-width break starting it.
+   On a phone Yours says its word beside Filters (S12), and the switch shares
+   their line as it does. */
+.dev-ws[data-ws-new][data-ws-view="list"] .dev-ws-allbar #dev-kanban-search { order: 3; }
+@media (min-width: 640px) {
+  .dev-ws[data-ws-new][data-ws-view="list"] .dev-ws-allbar { row-gap: 0; }
+  .dev-ws[data-ws-new][data-ws-view="list"] .dev-ws-allbar::after { content: ""; order: 2; flex: 0 0 100%; height: 8px; }
+}
+@container ws-board (max-width: 699.98px) {
+  .dev-ws[data-ws-new] .dev-ws-allbar > .dev-ws-switch .dev-ws-switch-name { display: inline; }
+}
+@media (max-width: 699.98px) {
+  #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-new] .dev-ws-allbar [data-quick-filter="yours"] .sr-only.dev-chip-word {
+    position: static; width: auto; height: auto; margin: 0; padding: 0;
+    overflow: visible; clip: auto; white-space: nowrap;
+  }
+}
+/* Private requests' quiet row, under the new Workshop's list, and its page in the reading column it had. */
+html:root #dev-workshop .dev-ws[data-ws-new] .dev-ws-front-private { margin-block-start: 1rem; }
+html:root #dev-workshop .dev-ws[data-ws-new] .dev-ws-front-private > .dev-ws-front-chev { width: 0.9375rem; height: 0.9375rem; flex: none; color: var(--wip-ink-muted); transition: translate 160ms ease-out, color 160ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  html:root #dev-workshop .dev-ws[data-ws-new] .dev-ws-front-private > .dev-ws-front-chev { transition: none; }
+}
+html:root:where([data-motion="reduce"]) #dev-workshop .dev-ws[data-ws-new] .dev-ws-front-private > .dev-ws-front-chev { transition: none; }
+html:root #dev-workshop .dev-ws[data-ws-new] [data-ws-private-page] { width: 100%; max-width: 760px; margin-inline: auto; }
 
 .board-list { display: flex; flex-direction: column; gap: 20px; padding: 4px 0 24px; min-width: 0; }
 /* 30 Nov 2026: the list's bands are the Homeroom bot tab's (AiBands and Band,

@@ -7382,5 +7382,109 @@
   "boardList.vote.saidNo": {
     "text": "You said no · {{yes}}/{{need}}",
     "description": "Tag at the end of a change's row under In progress in the List view of a project's All items page: the reader has voted no and it waits on other people's votes. {{yes}} is how many yes votes it has and {{need}} how many it needs."
+  },
+  "boardList.card.needs.votes_one": {
+    "text": "{{count}} vote",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Needs you): how many of the things that need the person are votes. Joined to the other facts with a middle dot, as in \"2 votes · 1 plan\"."
+  },
+  "boardList.card.needs.votes_other": {
+    "text": "{{count}} votes",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Needs you): how many of the things that need the person are votes. Joined to the other facts with a middle dot, as in \"2 votes · 1 plan\"."
+  },
+  "boardList.card.needs.plans_one": {
+    "text": "{{count}} plan",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Needs you): how many are plans Homeroom bot wrote for the person to review before it builds."
+  },
+  "boardList.card.needs.plans_other": {
+    "text": "{{count}} plans",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Needs you): how many are plans Homeroom bot wrote for the person to review before it builds."
+  },
+  "boardList.card.needs.replies_one": {
+    "text": "{{count}} reply",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Needs you): how many are conversations where somebody named the person and waits for a reply."
+  },
+  "boardList.card.needs.replies_other": {
+    "text": "{{count}} replies",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Needs you): how many are conversations where somebody named the person and waits for a reply."
+  },
+  "boardList.card.needs.other_one": {
+    "text": "{{count}} more to look at",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Needs you): how many other things need the person (a decision, more detail, a build that stopped)."
+  },
+  "boardList.card.needs.other_other": {
+    "text": "{{count}} more to look at",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Needs you): how many other things need the person (a decision, more detail, a build that stopped)."
+  },
+  "boardList.card.needs.none": {
+    "text": "Nothing waits on you",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Needs you), when nothing needs the person: the card shows 0 and cannot be opened."
+  },
+  "boardList.card.others.on_one": {
+    "text": "{{count}} waiting on @{{who}}",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Waiting on someone): how many requests wait for one person's answer. {{who}} is that person's username."
+  },
+  "boardList.card.others.on_other": {
+    "text": "{{count}} waiting on @{{who}}",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Waiting on someone): how many requests wait for one person's answer. {{who}} is that person's username."
+  },
+  "boardList.card.others.answer_one": {
+    "text": "{{count}} waiting for an answer",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Waiting on someone): how many requests wait for an answer from people other than the reader."
+  },
+  "boardList.card.others.answer_other": {
+    "text": "{{count}} waiting for an answer",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Waiting on someone): how many requests wait for an answer from people other than the reader."
+  },
+  "boardList.card.others.none": {
+    "text": "Nothing waits on anyone",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Waiting on someone), when no request waits on a person and none is unstarted: the card shows 0 and cannot be opened."
+  },
+  "boardList.card.progress.making_one": {
+    "text": "{{count}} being made",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (In progress): how many changes are being built."
+  },
+  "boardList.card.progress.making_other": {
+    "text": "{{count}} being made",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (In progress): how many changes are being built."
+  },
+  "boardList.card.progress.review_one": {
+    "text": "{{count}} waiting for approval",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (In progress): how many changes are built and wait for their checks or the group's vote."
+  },
+  "boardList.card.progress.review_other": {
+    "text": "{{count}} waiting for approval",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (In progress): how many changes are built and wait for their checks or the group's vote."
+  },
+  "boardList.card.progress.none": {
+    "text": "Nothing in progress right now",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (In progress), when nothing is being made or waits for approval: the card shows 0."
+  },
+  "boardList.card.done.week_one": {
+    "text": "went live this week",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Done): the card's big number, beside it, is how many changes went live this week."
+  },
+  "boardList.card.done.week_other": {
+    "text": "went live this week",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Done): the card's big number, beside it, is how many changes went live this week."
+  },
+  "boardList.card.done.quiet_one": {
+    "text": "None this week · {{count}} before",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Done), when nothing went live this week: the big number is 0, and {{count}} is how many went live before."
+  },
+  "boardList.card.done.quiet_other": {
+    "text": "None this week · {{count}} before",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Done), when nothing went live this week: the big number is 0, and {{count}} is how many went live before."
+  },
+  "boardList.card.done.live_one": {
+    "text": "went live",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Done), while a search or filter narrows the list, or before this week's count is known: the big number beside it is how many changes went live."
+  },
+  "boardList.card.done.live_other": {
+    "text": "went live",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Done), while a search or filter narrows the list, or before this week's count is known: the big number beside it is how many changes went live."
+  },
+  "boardList.card.filtered": {
+    "text": "Nothing here matches",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view, while a search or filter narrows the list and nothing in that section matches: the card shows 0."
   }
 }

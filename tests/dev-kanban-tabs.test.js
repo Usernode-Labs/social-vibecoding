@@ -723,5 +723,5 @@ test('All items is one column until the four fit whole, by its pane, and a switc
   // One way back on a phone, and one Filters button in words.
   assert.match(css, /@media \(max-width: 767\.98px\) \{\n  #dev-workshop \.dev-ws\[data-ws-tab="all"\] \.dev-ws-allbar \[data-ws-page-back\] \{ display: none; \}\n\}/);
   const filters = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'src', 'features', 'dev-board', 'kanban-filters.tsx'), 'utf8');
-  assert.match(filters, /const fits = measuredFits && !phone;/);
+  assert.match(filters, /const fits = measuredFits && \(oneYours \|\| !phone\);/);
 });

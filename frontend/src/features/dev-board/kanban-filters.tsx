@@ -48,6 +48,7 @@ import {
 } from './kanban-filters-store';
 import { useMessages } from '../../lib/i18n/react';
 import { useStoreState } from '../../lib/use-store-state';
+import { useNewWorkshop } from '../../lib/new-workshop';
 import { useMediaMatch } from '../../lib/use-narrow';
 
 function controller(): any {
@@ -248,7 +249,11 @@ export function KanbanFiltersView({
   // Below 700px, where the chips' words are hidden (app.css #5820); from
   // there up each says its own.
   const phone = useMediaMatch(PHONE_FILTERS_QUERY);
-  const fits = measuredFits && !phone;
+  // 30 Nov 2026: with the new Workshop on (../../lib/new-workshop.ts), Yours
+  // is the one quick toggle and the page's way to your own work on either
+  // view, so on a phone it stays on the strip, its word beside Filters.
+  const oneYours = useNewWorkshop();
+  const fits = measuredFits && (oneYours || !phone);
   // The decision is the board's, not this component's: the dialog's payload,
   // the `Filters (n)` count and the chip row all turn on it, and all three are
   // built in app-view.js. Reported from a layout effect so the publish it
@@ -288,14 +293,15 @@ export function KanbanFiltersView({
           {count > 0 ? <span className="dev-chip-count" aria-hidden="true">{count}</span> : null}
           <span className="sr-only dev-chip-word">{filtersLabel}</span>
         </button>
-        {quick ? QUICK_FILTERS.map(({ key, label, Icon }) => (
+        {/* The toggles the board publishes: Yours alone with the new Workshop on. */}
+        {quick ? QUICK_FILTERS.filter(({ key }) => key in quick).map(({ key, label, Icon }) => (
           <button
             key={key}
             type="button"
             data-quick-filter={key}
             aria-pressed={quick[key] ? 'true' : 'false'}
             aria-label={t(label)}
-            className={iconChipCls(quick[key])}
+            className={iconChipCls(!!quick[key])}
             title={t(label)}
             onClick={() => controller()?._toggleKanbanQuickFilter?.(key)}
           >

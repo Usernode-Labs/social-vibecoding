@@ -1,4 +1,12 @@
 /**
+ * THE NEW WORKSHOP (30 Nov 2026), an experiment (../../../lib/new-workshop.ts,
+ * Settings › Experimental), draws this list as the Workshop itself: each
+ * section a card with a peek (./list-card.tsx: its number, its name over one
+ * line saying what it is made of, its first three things as small pictures,
+ * opening in place; Needs you starts open, ./open-cards.ts), every row led by
+ * its change's after still or its project's tile, and the filters' Yours chip
+ * in the place of "Only your work". Off, this list is drawn as below.
+ *
  * ALL ITEMS AS ONE LIST (28 Nov 2026): the board's second view, beside its
  * four columns (../card/dev-kanban.tsx). The same items, read as Needs
  * you, Waiting on someone, In progress and Done. What nobody has started is
@@ -61,7 +69,7 @@ import {
   NEED_PILLS, inProgress, liveThisWeek, needsYou, owedCount, upNext, withoutDismissed,
   type AiApp, type AiThread, type AiWork, type NeedItem, type WorkRow,
 } from '../../ai/model';
-import { devKanbanStore } from '../card/cards-store';
+import { devKanbanStore, devWorkshopStore } from '../card/cards-store';
 import { openHref, voteSpecs } from '../card/fold';
 import { FooterView } from '../card/footer';
 import { ListRowView } from '../card/list-rows';
@@ -69,11 +77,14 @@ import { votedSide } from '../card/model';
 import { kanbanFiltersStore } from '../kanban-filters-store';
 import { codeWords, rowWords, type TopicRef } from '../workshop/work-row';
 import {
-  entriesOf, groupAll, restOf, threadOfHref,
+  entriesOf, groupAll, needsTally, restOf, threadOfHref, waitsOn,
   type Entry, type Item, type YourNeed,
 } from './model';
 import { WORKSHOP_CHAT_HOST } from './beside-chat';
 import { usePrefs } from './prefs';
+import { ListCard } from './list-card';
+import { setCardOpen, useOpenCards, type CardKey } from './open-cards';
+import { useNewWorkshop } from '../../../lib/new-workshop';
 
 interface Desk {
   work: AiWork | null;
@@ -172,9 +183,15 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   const filters = useStoreState(kanbanFiltersStore);
   const stored = usePrefs();
   const desk = useDeskLists(slug, v);
+  // 30 Nov 2026: the new Workshop (an experiment): the cards, the picture
+  // rows, and the filters' Yours chip as "Only your work".
+  const newWorkshop = useNewWorkshop();
+  const opened = useOpenCards();
+  const dashboard = useStoreState(devWorkshopStore).dashboard || null;
   // Your work is somebody's: signed out, the list is everyone's whatever was stored.
   const signedIn = typeof window !== 'undefined' && !!(window as unknown as { App?: { user?: unknown } }).App?.user;
-  const prefs = signedIn ? stored : { ...stored, yours: false };
+  const ownWork = newWorkshop ? !!filters.yours : stored.yours;
+  const prefs = signedIn ? { ...stored, yours: ownWork } : { ...stored, yours: false };
   // Done's kind chips (History's), this page's own pick; a project starts on All.
   const [historyKind, setHistoryKind] = useState<HistoryKind | null>(null);
   useEffect(() => { setHistoryKind(null); }, [slug]);
@@ -187,7 +204,9 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
 
   const app = useMemo(() => appOf(slug), [slug]);
   const entries = useMemo(() => entriesOf(v.cols), [v.cols]);
-  const filtering = !!filters.q || filters.count > 0 || !!(filters.quick && (filters.quick.assignedToMe || filters.quick.yours));
+  // With the new Workshop on, Yours is the List's own switch (its bands, above), not a narrowing of everyone's.
+  const filtering = !!filters.q || filters.count > 0
+    || (!newWorkshop && !!(filters.quick && (filters.quick.assignedToMe || filters.quick.yours)));
 
   // The tab's lists, by the tab's rules. `read`: both arrived, which is what
   // Unticked's Needs you takes as the viewer's word on what is theirs.
@@ -365,18 +384,21 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
         if (e.ref && openRef && openRef(e.ref)) return;
         if (href && typeof window !== 'undefined') window.location.hash = href;
       },
-      project: app.name || app.slug,
+      // On the new Workshop's list, one project's, the row names its number alone, beside its picture.
+      project: newWorkshop ? '' : app.name || app.slug,
       ref: b.n ? codeWords(b) : '',
       sub: rowWords(b, { whoFirst: true, code: false }),
       end: end || undefined,
       dismiss: tab?.dismiss ?? null,
       fresh: !!tab?.fresh,
+      pic: newWorkshop ? b.pic || null : undefined,
     };
   };
   // A row the tab lists that the board has no row for (a private thread, a
   // thread only the tab's lists reach) is the tab's own line already.
+  // On the new Workshop's list every row is a picture row: a tab's line too, framed.
   const itemLines = (items: readonly Item<Line>[]): Line[] => items.flatMap((item) => (
-    item.entry ? [entryLine(item)] : item.line ? [item.line] : []
+    item.entry ? [entryLine(item)] : item.line ? [newWorkshop ? { ...item.line, pic: item.line.pic ?? null } : item.line] : []
   ));
 
   // ── The bands ──────────────────────────────────────────────────────────
@@ -406,6 +428,12 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
     />
   );
   const loadingRows = (name: string) => <LoadingLines label={t('project:kanban.column.loading', { column: name })} />;
+  // The new Workshop's cards: while a section is read its card says so,
+  // where its line will be; and short facts on one line, joined as the
+  // language on screen joins them.
+  const reading = (name: string) => t('project:kanban.column.loading', { column: name });
+  const facts = (parts: readonly string[]) => parts.filter(Boolean)
+    .reduce((so, next) => (so ? t('project:facts.pair', { first: so, second: next }) : next), '');
 
   // ── The head: the tab's own line, over either view ────────────────────
   // New chat opens beside the list where the chat is (the Workshop's
@@ -442,6 +470,143 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
         </div>
       </div>
     );
+  }
+
+  // ── The new Workshop: the board's rows, a card a section, what needs you first
+  if (newWorkshop) {
+  const waitingNeeds = loading || !desk.settled;
+  const doneCol = v.cols.find((c) => c.key === 'done') || null;
+  const issuesCol = v.cols.find((c) => c.key === 'issues') || null;
+  const extras = restOf(v.cols, 'inprogress');
+  const needLines = itemLines(groups.needs);
+  // In progress: what is being made, then what waits for approval, each row's
+  // tag saying which. Only what moves.
+  const movingLines = itemLines([...groups.making, ...groups.review]);
+  // Waiting on someone: what waits on a person's answer, then what nobody
+  // has started, last, each row tagged Not started. Both wait for somebody
+  // to move, as the Homeroom bot tab's "Not moving" says of either; its
+  // card's line says the two apart ("1 waiting on @jo · 67 not started"),
+  // so a long backlog does not bury the few somebody can unblock.
+  const answerLines = itemLines(groups.others);
+  const notStarted = t('project:boardList.notStarted');
+  const backlogLines = itemLines(groups.backlog).map((line): Line => ({
+    ...line, right: notStarted, owe: false, end: { kind: 'state', text: notStarted },
+  }));
+  const othersLines = [...answerLines, ...backlogLines];
+  const doneLines = itemLines(groups.done);
+  const issuesFoot = issuesCol && issuesCol.footer ? <div className="board-list-foot"><FooterView f={issuesCol.footer} /></div> : null;
+  const doneFoot = doneCol && doneCol.footer ? <div className="board-list-foot"><FooterView f={doneCol.footer} /></div> : null;
+
+  // Each card's one line: what it is made of, or why it is empty.
+  const tally = needsTally(groups.needs);
+  const needsLine = needLines.length ? facts([
+    tally.votes ? t('project:boardList.card.needs.votes', { count: tally.votes }) : '',
+    tally.plans ? t('project:boardList.card.needs.plans', { count: tally.plans }) : '',
+    tally.replies ? t('project:boardList.card.needs.replies', { count: tally.replies }) : '',
+    tally.other ? t('project:boardList.card.needs.other', { count: tally.other }) : '',
+  ]) : t(filtering ? 'project:boardList.card.filtered' : 'project:boardList.card.needs.none');
+  const who = waitsOn(groups.others);
+  const othersLine = othersLines.length ? facts([
+    answerLines.length
+      ? (who ? t('project:boardList.card.others.on', { count: answerLines.length, who }) : t('project:boardList.card.others.answer', { count: answerLines.length }))
+      : '',
+    backlogLines.length ? t('project:boardList.waiting.notStarted', { count: backlogLines.length }) : '',
+  ]) : t(filtering ? 'project:boardList.card.filtered' : 'project:boardList.card.others.none');
+  const progressLine = movingLines.length ? facts([
+    groups.making.length ? t('project:boardList.card.progress.making', { count: groups.making.length }) : '',
+    groups.review.length ? t('project:boardList.card.progress.review', { count: groups.review.length }) : '',
+  ]) : t(filtering ? 'project:boardList.card.filtered' : 'project:boardList.card.progress.none');
+  // Done's number is what went live this week (the Workshop's own count,
+  // AppView's dashboard), its rows everything done, newest first; while the
+  // filter bar narrows the list, what matches.
+  const total = doneCol ? doneCol.count : doneLines.length;
+  const week = dashboard ? Math.max(0, Number(dashboard.shippedWeek) || 0) : null;
+  const doneCount = filtering ? doneLines.length : week ?? total;
+  const doneLine = filtering
+    ? (doneLines.length ? t('project:boardList.card.done.live', { count: doneLines.length }) : t('project:boardList.card.filtered'))
+    : !total ? tm('messages:ai.history.empty')
+      : week == null ? t('project:boardList.card.done.live', { count: total })
+        : week ? t('project:boardList.card.done.week', { count: week })
+          : t('project:boardList.card.done.quiet', { count: total });
+
+  // A card's rows open and shut with it; while the filter bar narrows the
+  // list, every card with a match is open.
+  const toggle = (key: CardKey) => (next: boolean) => setCardOpen(key, next);
+  return (
+    <div id="dev-board-list" className="board-list" data-board-list="all" data-board-list-look="cards">
+      <div className="ai-lists flex min-w-0 flex-col gap-3">
+        {headCard(!loading && desk.settled, needLines.length, movingLines.length)}
+        <ListCard
+          id="needs"
+          list="work"
+          name={names.needs}
+          icon={<UserIcon />}
+          count={waitingNeeds ? null : needLines.length}
+          line={waitingNeeds ? reading(names.needs) : needsLine}
+          owe
+          peeks={needLines}
+          open={opened.needs}
+          some={needLines.length > 0}
+          held={filtering}
+          onToggle={toggle('needs')}
+        >
+          <BandRows lines={needLines} first={first(BAND_FIRST.needs)} />
+        </ListCard>
+
+        <ListCard
+          id="others"
+          list="others"
+          name={names.others}
+          icon={<UserGroupIcon />}
+          count={loading ? null : othersLines.length}
+          line={loading ? reading(names.others) : othersLine}
+          peeks={othersLines}
+          open={opened.others}
+          some={othersLines.length > 0 || !!issuesFoot}
+          held={filtering}
+          onToggle={toggle('others')}
+        >
+          {othersLines.length ? <BandRows lines={othersLines} first={first(BAND_FIRST.busy)} /> : null}
+          {issuesFoot}
+        </ListCard>
+
+        <ListCard
+          id="progress"
+          list="busy"
+          name={names.progress}
+          icon={<ClockIcon />}
+          count={loading ? null : movingLines.length}
+          line={loading ? reading(names.progress) : progressLine}
+          peeks={movingLines}
+          open={opened.progress}
+          some={movingLines.length > 0 || extras.length > 0}
+          held={filtering}
+          onToggle={toggle('progress')}
+        >
+          {movingLines.length ? <BandRows lines={movingLines} first={first(BAND_FIRST.busy)} /> : null}
+          {extras.map((row) => <div key={row.key} className="board-list-extra"><ListRowView row={row} /></div>)}
+        </ListCard>
+
+        <ListCard
+          id="done"
+          list="done"
+          name={names.done}
+          icon={<CheckIcon strokeWidth="2.25" />}
+          count={loading || doneCol?.pending ? null : doneCount}
+          line={loading || doneCol?.pending ? reading(names.done) : doneLine}
+          peeks={doneLines}
+          open={opened.done}
+          some={doneLines.length > 0 || !!doneFoot}
+          held={filtering}
+          onToggle={toggle('done')}
+        >
+          {doneCol && doneCol.status ? <p className="board-list-status" title={doneCol.status.title}>{doneCol.status.text}</p> : null}
+          {doneLines.length ? <BandRows lines={doneLines} first={first(BAND_FIRST.done)} /> : null}
+          {doneFoot}
+        </ListCard>
+      </div>
+    </div>
+  );
   }
 
   // ── Everyone's: the board's rows in the tab's bands, what needs you first

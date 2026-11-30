@@ -434,3 +434,129 @@ test('what nobody has started is Waiting on someone\'s last rows, tagged so, and
   const g = m.groupAll({ entries: m.entriesOf(cols({ issues: [request(21)], inprogress: [change(9, 20)] })), needs: [] });
   assert.deepEqual(keys(g.backlog), ['issue:21']);
 });
+
+test('the new Workshop is an experiment, off by default: a device switch in Settings › Experimental, or ?newWorkshop=1 for one visit (30 Nov 2026)', () => {
+  const nw = loadTsx('frontend/src/lib/new-workshop.ts');
+  assert.equal(nw.workshopAsked('?newWorkshop=1'), true);
+  assert.equal(nw.workshopAsked('?newWorkshop=0'), false);
+  assert.equal(nw.workshopAsked('?ws=all'), null, 'an address that names nothing leaves it to the device');
+  assert.equal(nw.newWorkshopOn(), false, 'off with no device to read');
+  // The two halves read the same address and the same key.
+  assert.equal(nw.NEW_WORKSHOP_KEY, 'homeroom:newWorkshop');
+  const appView = read('public/js/app-view.js');
+  assert.match(appView, /NEW_WORKSHOP_KEY: 'homeroom:newWorkshop',/);
+  assert.match(appView, /const asked = new URLSearchParams\(window\.location\.search\)\.get\('newWorkshop'\);\s*if \(asked === '1'\) return true;\s*if \(asked === '0'\) return false;\s*return window\.localStorage\.getItem\(AppView\.NEW_WORKSHOP_KEY\) === '1';/);
+  // The switch, in Experimental, beside Advanced mode, kept on the device.
+  const section = read('frontend/src/features/settings/sections/experimental.tsx');
+  assert.match(section, /<InterfaceModeControl \/>\s*<\/div>\s*<div className="ui-card">\s*<NewWorkshopControl \/>/);
+  const control = read('frontend/src/features/settings/new-workshop-control.tsx');
+  assert.match(control, /const saved = saveNewWorkshop\(next\);/);
+  assert.match(control, /\{t\('settings:experimental\.interfaceMode\.device'\)\}/, 'it says the choice is kept on this device');
+  assert.equal(message('settings:experimental.newWorkshop.label'), 'New Workshop');
+  const check = JSON.parse(read('dapp.json')).tests.find((t) => t.id === 'settings-interface-mode');
+  assert.match(check.expectSelector, /\[data-new-workshop="off"\] input\[data-new-workshop-switch\]:not\(:checked\)/, 'off by default');
+
+  // Off, every place is its own page; on, the Workshop place is All items, the list.
+  const AppView = loadAppView();
+  assert.equal(AppView._newWorkshop(), false);
+  assert.equal(AppView._canonicalPlace('workshop'), 'workshop');
+  AppView._newWorkshop = () => true;
+  assert.equal(AppView._canonicalPlace('workshop'), 'all');
+  assert.equal(AppView._canonicalPlace('needs'), 'needs');
+  assert.match(read('public/js/app-view.js'), /_landOnTab\(slug, tab\) \{\n\s*const key = AppView\._isWorkshopPlace\(tab\) \? AppView\._canonicalPlace\(tab\) : 'status';/, 'a door to the Workshop lands on it');
+  const { canonicalTab, pageParent } = loadTsx(WORKSHOP);
+  assert.equal(canonicalTab('workshop', false), 'workshop');
+  assert.equal(canonicalTab('workshop', true), 'all');
+  assert.equal(pageParent('all', false), 'workshop', 'off, All items goes back to the Workshop');
+  assert.equal(pageParent('all', true), 'status', 'on, it is the Workshop, a place, up to the hub');
+  assert.equal(pageParent('bot', true), 'workshop');
+  const ws = read(WORKSHOP);
+  assert.match(ws, /\{newWorkshop \? null : \(\s*<PageBack/, 'on, no way back');
+  assert.match(ws, /\{listView && signedInViewer\(\) && !newWorkshop \? \(\s*<label className="dev-ws-yours" data-board-yours="">/, 'and no Only your work box');
+  assert.match(ws, /data-ws-new=\{newWorkshop && tab === 'all' \? '' : undefined\}/);
+  assert.match(ws, /\{newWorkshop && slug \? <PrivateRequestsDoor slug=\{slug\} onOpen=\{\(\) => openFrontPage\(PRIVATE_PAGE\)\} \/> : null\}/, 'Private requests\' row under the list');
+  assert.match(ws, /onAll=\{\(\) => \{ if \(newWorkshop\) openCard\('done'\); openTab\('workshop'\); \}\}/, 'the hub\'s All in Workshop opens Done');
+});
+
+test('with the new Workshop on, the list is its own view, the board one press away, and Yours the one switch for your own work (30 Nov 2026)', () => {
+  const p = loadTsx(PREFS);
+  assert.equal(p.defaultView(false), 'board', 'off, the board, as today');
+  assert.equal(p.defaultView(true), 'list');
+  assert.equal(p.defaultView(true, true), 'board', 'unless the retired Board view mode was the viewer\'s');
+  assert.equal(p.viewAsked('?ws=all'), null, 'off, an old All items link names no view');
+  assert.equal(p.viewAsked('?ws=all', true), 'board', 'on, it asks for the board it opened as');
+  assert.equal(p.viewAsked('?view=kanban', true), 'board');
+  assert.equal(p.viewAsked('?ws=all&board=list', true), 'list', 'a named view wins');
+  assert.equal(p.storedChoice('board'), 'board');
+  assert.equal(p.storedChoice('list'), 'list');
+  assert.equal(p.storedChoice(null), null);
+  // An old board route asks AppView for the board, on the new Workshop only.
+  const AppView = loadAppView();
+  AppView._overrideWorkshopTab('all');
+  assert.equal(AppView._boardViewForVisit, null, 'off: the board is the default anyway');
+  AppView._newWorkshop = () => true;
+  AppView._overrideWorkshopTab('all');
+  assert.equal(AppView._boardViewForVisit, 'board');
+  // Yours alone on the strip and in the dialog; Assigned to you neither offered nor applied.
+  AppView._kanbanFilters = { ...AppView._defaultKanbanFilters(), assignedToMe: true, yours: true };
+  AppView._viewerUsername = () => 'me';
+  const view = AppView._kanbanFilterView();
+  assert.deepEqual(plain(view.quick), { yours: true });
+  assert.equal(view.yours, true);
+  AppView._toggleKanbanQuickFilter('assignedToMe');
+  assert.equal(AppView._kanbanFilters.assignedToMe, true, 'the toggle is not offered, so a press does nothing');
+  const strip = read('frontend/src/features/dev-board/kanban-filters.tsx');
+  assert.match(strip, /QUICK_FILTERS\.filter\(\(\{ key \}\) => key in quick\)/, 'the strip draws what the board publishes');
+  assert.match(strip, /const fits = measuredFits && \(oneYours \|\| !phone\);/, 'and keeps Yours on a phone');
+  assert.match(read('frontend/src/features/dialogs/board-filters.tsx'), /\{oneYours \? null : <label\s+htmlFor="board-filters-assignedtome"/);
+  const list = read(LIST);
+  assert.match(list, /const ownWork = newWorkshop \? !!filters\.yours : stored\.yours;/, 'on, the List\'s own work is the filters\' Yours');
+});
+
+test('the new Workshop\'s cards: each section rests as its number, its name over one line and its first three pictures, and opens in place (30 Nov 2026)', () => {
+  const o = loadTsx('frontend/src/features/dev-board/list/open-cards.ts');
+  assert.deepEqual({ ...o.DEFAULT_OPEN }, { needs: true, others: false, progress: false, done: false });
+  assert.deepEqual({ ...o.storedOpen('{"needs":false,"done":true,"x":1,"others":"yes"}') }, { needs: false, others: false, progress: false, done: true });
+  assert.deepEqual({ ...o.storedOpen('not json') }, { ...o.DEFAULT_OPEN });
+  assert.equal(o.cardsAsked(''), null);
+  assert.deepEqual({ ...o.cardsAsked('?cards=progress,done,nope') }, { needs: false, others: false, progress: true, done: true });
+  assert.match(read('frontend/src/features/dev-board/list/open-cards.ts'), /const KEY = 'devBoardCardsOpen';/);
+
+  const card = read('frontend/src/features/dev-board/list/list-card.tsx');
+  assert.match(card, /export const PEEK_MAX = 3;/);
+  assert.match(card, /<h3 className="m-0">\s*\{toggles \? \(\s*<button\s+type="button"\s+className="board-card-head"\s+aria-expanded=\{shown\}/);
+  assert.match(card, /const shown = !loading && some && \(open \|\| held\);\s*const toggles = !loading && some && !held;/);
+  assert.match(card, /\{!loading && !shown && some \? <Peek lines=\{peeks\} \/> : null\}/, 'no pictures beside a number still being read');
+  assert.match(card, /<section data-ai-list=\{list\} data-board-list-group=\{id\}>/);
+
+  const m = loadTsx(MODEL);
+  const item = (key, end) => ({ key, entry: null, line: null, end });
+  assert.deepEqual({ ...m.needsTally([
+    item('need:proposal:4', { kind: 'line' }), item('issue:9', { kind: 'vote' }), item('plan:12', { kind: 'line' }),
+    item('issue:3', { kind: 'yours', why: 'plan' }), item('named:44', { kind: 'line' }), item('decide:5', { kind: 'line' }),
+  ]) }, { votes: 2, plans: 2, replies: 1, other: 1 });
+  assert.equal(m.waitsOn([item('a', { kind: 'waits', why: 'plan', who: 'jo' }), item('b', { kind: 'waits', why: null, who: 'jo' })]), 'jo');
+  assert.equal(m.waitsOn([item('a', { kind: 'waits', why: 'plan', who: 'jo' }), item('b', { kind: 'waits', why: null, who: 'sam' })]), null);
+  assert.equal(message('project:boardList.card.needs.votes', { count: 2 }), '2 votes');
+  assert.equal(message('project:boardList.card.others.on', { count: 1, who: 'jo' }), '1 waiting on @jo');
+  assert.equal(message('project:boardList.card.done.quiet', { count: 41 }), 'None this week · 41 before');
+
+  // The cards are the new Workshop's alone; off, the bands are drawn as today.
+  const list = read(LIST);
+  assert.match(list, /\/\/ ── The new Workshop: the board's rows, a card a section, what needs you first\n {2}if \(newWorkshop\) \{/);
+  assert.match(list, /<div id="dev-board-list" className="board-list" data-board-list="all" data-board-list-look="cards">/);
+  assert.match(list, /const doneCount = filtering \? doneLines\.length : week \?\? total;/, 'Done\'s number is this week\'s merges');
+  assert.equal((list.match(/held=\{filtering\}/g) || []).length, 4, 'while the filter bar narrows the list, every card with a match is open');
+  assert.match(list, /\/\/ ── Everyone's: the board's rows in the tab's bands, what needs you first/, 'the bands are still there for the switch off');
+  // Picture rows, on the new Workshop's list only.
+  assert.match(list, /pic: newWorkshop \? b\.pic \|\| null : undefined,/);
+  assert.match(list, /project: newWorkshop \? '' : app\.name \|\| app\.slug,/);
+  assert.match(read('frontend/src/features/ai/lists.tsx'), /if \(pic !== undefined\) \{/);
+  const AppView = loadAppView();
+  assert.equal(AppView._briefPicture('issue', { shots: {} }), null, 'a request has no picture of its own');
+  assert.equal(AppView._briefPicture('proposal', {}), null);
+  const css = read('public/css/app.css');
+  assert.match(css, /html:root #dev-board-list\[data-board-list-look="cards"\] \.ai-lists \[data-ai-line\] > \.ai-row-pic \{/, 'the picture rows are scoped to the cards');
+  assert.match(css, /@container ai-list \(max-width: 519\.98px\) \{\s*html:root #dev-board-list \.board-card-head \{[^}]*\}\s*html:root #dev-board-list \.board-card-n \{[^}]*\}\s*html:root #dev-board-list \.board-card-peek \{ display: none; \}/, 'and on a phone the pictures go');
+  assert.match(css, /\.dev-ws\[data-ws-new\]\[data-ws-view="list"\] \.dev-ws-allbar #dev-kanban-search \{ order: 3; \}/, 'the search starts the head\'s second line');
+});

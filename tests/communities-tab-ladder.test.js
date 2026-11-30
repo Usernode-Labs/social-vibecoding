@@ -223,7 +223,8 @@ test('the pages say what is below their tabs: All items on the project page, a r
   const workshop = read('frontend/src/features/dev-board/workshop/workshop.tsx');
   const climb = /const climb = \(\) => \{([\s\S]*?)\n  \};/.exec(workshop);
   assert.ok(climb, 'the page\'s climb');
-  assert.match(climb[1], /const next = pageParent\(was\);/);
+  // (30 Nov 2026: through canonicalTab, as every way a tab arrives, for the new Workshop, an experiment.)
+  assert.match(climb[1], /const next = canonicalTab\(pageParent\(was, nw\), nw\);/);
   assert.match(climb[1], /callAppView\('_pushWorkshopTab', v\.slug, was, next\);/, 'a new entry, as a tab press pushes');
   assert.doesNotMatch(climb[1], /_upWorkshopTab/);
   assert.match(climb[1], /callAppView\('_saveFeedScroll', v\.slug, 0\);\s*scrollToHead\(hostRef\.current\);/, 'at its top');

@@ -1062,7 +1062,7 @@ test('#4486: the one-row head and the pipeline pin together under the project’
   // Both live in the pane head, which is what pins (position: sticky, under
   // the tabs at the measured offset), so the column names stay on screen.
   const head = workshopTsx.slice(workshopTsx.indexOf('<div className="dev-ws-pane-head">'), workshopTsx.indexOf('<div className="dev-ws-pane-body">'));
-  assert.match(head, /<div className="dev-ws-allbar" data-ws-allbar="">\s*<PageBack[\s\S]*?eyebrow=\{false\}[\s\S]*?<DevActionsRow/);
+  assert.match(head, /<div className="dev-ws-allbar" data-ws-allbar="">[\s\S]{0,400}?<PageBack[\s\S]*?eyebrow=\{false\}[\s\S]*?<DevActionsRow/);
   assert.doesNotMatch(head, /GroupStrip/, 'no grouping switch between them (request 6708)');
   // 28 Nov 2026: the strip names the board's columns, so it goes with them
   // when the page is read as the list (../list/board-list.tsx).

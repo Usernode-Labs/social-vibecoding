@@ -489,6 +489,9 @@ const AppView = {
     try {
       const parsed = raw ? JSON.parse(raw) : null;
       if (parsed && typeof parsed === 'object') stored = { ...def, ...parsed };
+      // With the new Workshop on, "Assigned to you" is not offered, so one
+      // left on in storage is dropped rather than narrowing the board unseen.
+      if (AppView._newWorkshop()) stored.assignedToMe = false;
     } catch { stored = def; }
     // `?yours=1`: All items narrowed to your work, as a link (the Homeroom
     // bot tab's rows, a declared check). Consumed on the first load, as `?q=`
@@ -13273,6 +13276,21 @@ const AppView = {
   // and the rest are joined into the line by workshop/work-row.tsx. Tag
   // tones: `run` (in flight), `ok` (live, passed), `warn` (worth knowing),
   // `bad` (stops it), `plain`.
+  // 30 Nov 2026: A ROW'S PICTURE on the new Workshop's list
+  // (frontend/src/features/dev-board/list/board-list.tsx): the change's
+  // after still from its before & after shots, as the hub's Recently live
+  // reads it (_workshopVisuals), in the small copy the run saved where it
+  // saved one. Null for a request or a decision, and for a change with no
+  // verified shots: the row then shows its project's tile.
+  _briefPicture(kind, it) {
+    if (kind === 'issue' || kind === 'gov' || !it || !it.shots || typeof it.shots !== 'object') return null;
+    const pictures = AppView._workshopVisuals(null, it.shots);
+    if (!pictures || !pictures.protected || !pictures.after) return null;
+    const art = (Array.isArray(it.shots.artifacts) ? it.shots.artifacts : []).find((a) => a && a.url === pictures.after);
+    const thumb = (art && Array.isArray(art.sizes) ? art.sizes : [])
+      .find((copy) => copy && /^\/api\/apps\/[^/?#]+\/proposals\/\d+\/shots\/[0-9a-f]{32}\?size=thumb$/.test(String(copy.url || '')));
+    return thumb ? thumb.url : pictures.after;
+  },
   _workshopBrief(kind, item, card) {
     const it = item || {};
     const meId = App.user && App.user.id;
@@ -13356,6 +13374,7 @@ const AppView = {
       requested: kind === 'proposal' && it.requested_by_me === true && !mineBy,
       category: '',
       replies: 0, linked: [], closed: [], stage: 'worked', at: 0, ago: agoOf(it.created_at), tags, vote: null,
+      pic: AppView._briefPicture(kind, it),
     };
     if (kind === 'issue') {
       const ws = AppView._issueWorkState(it);
@@ -13561,6 +13580,38 @@ const AppView = {
     return AppView.WORKSHOP_TABS.indexOf(key) !== -1
       || (typeof key === 'string' && AppView.WORKSHOP_CHANNEL_RE.test(key));
   },
+  // 30 Nov 2026: THE NEW WORKSHOP, AN EXPERIMENT (Settings › Experimental,
+  // frontend/src/lib/new-workshop.ts, which reads the same address and key).
+  // Off by default, and off is the Workshop as it was. On, a project's
+  // Workshop is its list: the Workshop place draws what All items drew
+  // (`all`, with no way back), and the filters' Yours is the one switch for
+  // your own work ("Assigned to you" is not offered).
+  NEW_WORKSHOP_KEY: 'homeroom:newWorkshop',
+  _newWorkshop() {
+    try {
+      const asked = new URLSearchParams(window.location.search).get('newWorkshop');
+      if (asked === '1') return true;
+      if (asked === '0') return false;
+      return window.localStorage.getItem(AppView.NEW_WORKSHOP_KEY) === '1';
+    } catch { return false; }
+  },
+  // The place a key is drawn as: with the new Workshop on, the Workshop is
+  // the page All items was.
+  _canonicalPlace(key) {
+    return key === 'workshop' && AppView._newWorkshop() ? 'all' : key;
+  },
+  // With the new Workshop on, the list is the view it opens on, so an old
+  // link to the BOARD (#app/<slug>/board, a link to a list of requests or
+  // changes) asks for the board's columns for that visit
+  // (frontend/src/features/dev-board/list/prefs.ts reads it when it loads,
+  // and hears it while it is up). Never stored.
+  _boardViewForVisit: null,
+  _askBoardView() {
+    AppView._boardViewForVisit = 'board';
+    try {
+      window.dispatchEvent(new CustomEvent('usernode:board-view', { detail: { view: 'board' } }));
+    } catch {}
+  },
   _workshopModels() {
     const src = (typeof PlatformModels !== 'undefined' && PlatformModels && PlatformModels.MODELS) || null;
     if (!src || typeof src !== 'object') return { list: [], selected: null };
@@ -13586,7 +13637,7 @@ const AppView = {
       // the All items tab. An explicit `?ws=` wins, because that is the
       // parameter still being offered.
       AppView._workshopTabUrlOverride = AppView._isWorkshopPlace(v)
-        ? v
+        ? AppView._canonicalPlace(v)
         : (AppView._retiredBoardLink() ? 'all' : null);
     } catch { AppView._workshopTabUrlOverride = null; }
     return AppView._workshopTabUrlOverride;
@@ -13597,7 +13648,10 @@ const AppView = {
   // _setWorkshopTab.
   _overrideWorkshopTab(tab) {
     if (!AppView._isWorkshopPlace(tab)) return;
-    AppView._workshopTabUrlOverride = tab;
+    // `all` is what the board's old addresses ask for: with the new Workshop
+    // on, the Workshop, as the board's columns.
+    if (tab === 'all' && AppView._newWorkshop()) AppView._askBoardView();
+    AppView._workshopTabUrlOverride = AppView._canonicalPlace(tab);
   },
   /**
    * Which tab the lander opens on: the deep link, then what you last chose,
@@ -13630,7 +13684,7 @@ const AppView = {
       const stored = key ? window.localStorage.getItem(key) : null;
       // A remembered page (Needs you, All items) reopens as itself, with its
       // way back to the tab it hangs off above it.
-      if (AppView._isWorkshopPlace(stored) && stored !== 'plan') return stored;
+      if (AppView._isWorkshopPlace(stored) && stored !== 'plan') return AppView._canonicalPlace(stored);
       // A viewer who last left the Dev screen on the Board gets the tab those
       // columns live in: migrating the retired mode without carrying what it
       // MEANT would hand them a digest where they had chosen a worklist.
@@ -13988,7 +14042,7 @@ const AppView = {
 
   _setWorkshopTab(key, slug) {
     // The plan is gone once it is built, so the page reopens on the hub.
-    const next = AppView._isWorkshopPlace(key) && key !== 'plan' ? key : 'status';
+    const next = AppView._isWorkshopPlace(key) && key !== 'plan' ? AppView._canonicalPlace(key) : 'status';
     // An explicit tap retires the URL override, exactly as `_setViewMode`
     // does — otherwise `?ws=` would keep winning over every later press.
     AppView._workshopTabUrlOverride = null;
@@ -14256,8 +14310,9 @@ const AppView = {
   // Show an entry's tab after a traversal. Remembered the way a press is (so
   // the page mounts on it), and told to a page already up as a TRAVERSAL, so
   // the page switches without pushing an entry of its own.
-  _showHistoryWorkshopTab(slug, tab) {
-    if (!AppView._isWorkshopPlace(tab)) return;
+  _showHistoryWorkshopTab(slug, raw) {
+    if (!AppView._isWorkshopPlace(raw)) return;
+    const tab = AppView._canonicalPlace(raw);
     AppView._setWorkshopTab(tab, slug);
     try {
       window.dispatchEvent(new CustomEvent('usernode:workshop-tab', { detail: { slug: slug || null, tab, traversal: true } }));
@@ -14281,7 +14336,7 @@ const AppView = {
    * it saves it at its top.
    */
   _landOnTab(slug, tab) {
-    const key = AppView._isWorkshopPlace(tab) ? tab : 'status';
+    const key = AppView._isWorkshopPlace(tab) ? AppView._canonicalPlace(tab) : 'status';
     AppView._notePlaceDecided(slug);
     AppView._setWorkshopTab(key, slug);
     try {
@@ -16207,7 +16262,7 @@ const AppView = {
       // Assigned to you exactly when you started it — the same reading the
       // named-person filter above gives it. Yours is the Homeroom bot tab's
       // own reading (_devCardIsYours), which a session you started passes.
-      if (f.assignedToMe && !AppView._devCardIsMine(kind, it)) return false;
+      if (f.assignedToMe && !AppView._newWorkshop() && !AppView._devCardIsMine(kind, it)) return false;
       if (f.yours && !AppView._devCardIsYours(kind, it)) return false;
       return themeOk();
     }
@@ -16240,7 +16295,8 @@ const AppView = {
     // as authorship too. Governance rows are never assigned, so they drop
     // out of "Assigned to you" rather than all matching it.
     if (f.yours && !AppView._devCardIsYours(kind, it)) return false;
-    if (f.assignedToMe) {
+    // (With the new Workshop on, Yours is the one such toggle.)
+    if (f.assignedToMe && !AppView._newWorkshop()) {
       const me = AppView._viewerUsername();
       if (!me || kind === 'gov') return false;
       if (kind === 'issue') {
@@ -16438,6 +16494,7 @@ const AppView = {
   // as it does for every other filter change.
   _toggleKanbanQuickFilter(key) {
     if (key !== 'assignedToMe' && key !== 'yours') return;
+    if (key === 'assignedToMe' && AppView._newWorkshop()) return;
     AppView._kanbanFilters[key] = !AppView._kanbanFilters[key];
     if (key === 'yours' && AppView._kanbanFilters.yours) AppView._loadYours();
     AppView._repaintBoardSurface();
@@ -16556,8 +16613,12 @@ const AppView = {
       // the Filters dialog for want of room; the strip measures and says so
       // through `_setQuickFiltersInDialog`.
       quick: (AppView._viewerUsername() && !AppView._quickFiltersInDialog)
-        ? { assignedToMe: !!f.assignedToMe, yours: !!f.yours }
+        ? (AppView._newWorkshop() ? { yours: !!f.yours } : { assignedToMe: !!f.assignedToMe, yours: !!f.yours })
         : null,
+      // Yours, wherever its toggle is drawn: with the new Workshop on, the
+      // List reads it to draw the Homeroom bot tab's own bands for the
+      // project (features/dev-board/list/board-list.tsx). Nobody's signed out.
+      yours: !!(AppView._viewerUsername() && f.yours),
     };
   },
 
@@ -16758,7 +16819,7 @@ const AppView = {
     // strip's own toggles on screen the count would be reporting a filter the
     // reader can already see the state of, one control to the right.
     const quick = AppView._quickFiltersInDialog
-      ? (f.assignedToMe ? 1 : 0) + (f.yours ? 1 : 0)
+      ? (f.assignedToMe && !AppView._newWorkshop() ? 1 : 0) + (f.yours ? 1 : 0)
       : 0;
     return (f.priority ? 1 : 0) + (f.category ? 1 : 0)
       + (f.assignee ? 1 : 0) + (f.needsVote ? 1 : 0) + (f.theme ? 1 : 0) + quick;
@@ -16792,7 +16853,7 @@ const AppView = {
     // Same rule as the count: a dismissable chip for a filter whose own
     // toggle is two controls away would be the same state said twice.
     if (AppView._quickFiltersInDialog) {
-      if (f.assignedToMe) chips.push({ key: 'assignedToMe', label: PlatformI18n.t('changes:board.filterChip.assignedToYou') });
+      if (f.assignedToMe && !AppView._newWorkshop()) chips.push({ key: 'assignedToMe', label: PlatformI18n.t('changes:board.filterChip.assignedToYou') });
       if (f.yours) chips.push({ key: 'yours', label: PlatformI18n.t('changes:board.filterChip.yours') });
     }
     // `theme` is the GROUPING-membership filter (it follows a card's linked

@@ -102,6 +102,14 @@ export interface Line {
   end?: LineEnd;
   /** Done: which of History's kinds it is, for Done's kind chips (`thread` is All's alone). */
   past?: HistoryKind | 'thread';
+  /**
+   * 30 Nov 2026: a picture row (the Workshop's list,
+   * ../dev-board/list/board-list.tsx): the row's change's after still,
+   * drawn in the tile's place, or null for a picture row with no picture
+   * yet, whose project's tile is framed in the picture's place. Left out
+   * (the tab's own rows), the row has its plain tile.
+   */
+  pic?: string | null;
 }
 
 /**

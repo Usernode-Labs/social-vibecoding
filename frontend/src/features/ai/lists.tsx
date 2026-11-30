@@ -138,7 +138,17 @@ function RowEnd({ line }: { line: Line }): ReactNode {
 }
 
 /** A row's tile: its project's, or a lock for a private thread in no project. */
-function RowTile({ app }: { app: AiApp | null }): ReactNode {
+function RowTile({ app, pic }: { app: AiApp | null; pic?: string | null }): ReactNode {
+  // 30 Nov 2026: a picture row (the Workshop's list, ./lines.ts `pic`): the
+  // change's after still, or its project's tile framed where the picture
+  // will be. app.css gives the frame its picture's shape.
+  if (pic !== undefined) {
+    return (
+      <span className="ai-row-pic shrink-0 overflow-hidden" aria-hidden="true" data-ai-row-pic={pic ? 'shot' : 'tile'}>
+        {pic ? <img src={pic} alt="" loading="lazy" decoding="async" /> : <SmallTile app={app} size="band" />}
+      </span>
+    );
+  }
   if (app) return <SmallTile app={app} size="band" />;
   return (
     <span className="ai-row-tile flex h-6 w-6 shrink-0 items-center justify-center rounded-[7px] bg-zinc-900/[0.06] text-zinc-500 dark:bg-white/[0.1] dark:text-zinc-400" aria-hidden="true">
@@ -155,8 +165,9 @@ function RowButton({ line, inLitRow = false }: { line: Line; inLitRow?: boolean 
   const tooltip = many ? `${line.tooltip} · ${requestsWord}` : line.tooltip;
   const project = line.project || '';
   const ref = line.ref || '';
-  // The narrow row's one small line: the project, then its number, once.
-  const where = ref && ref !== project ? t('messages:ai.row.whereShort', { project, ref }) : project;
+  // The narrow row's one small line: the project, then its number, once
+  // (only its number on a list of one project's, which names no project).
+  const where = ref && project && ref !== project ? t('messages:ai.row.whereShort', { project, ref }) : (project || ref);
   return (
     <button
       type="button"
@@ -170,10 +181,10 @@ function RowButton({ line, inLitRow = false }: { line: Line; inLitRow?: boolean 
       aria-current={line.lit ? 'true' : undefined}
     >
       {line.fresh || line.isNew ? <span className={DOT} aria-hidden="true" data-ai-dot="" /> : null}
-      <RowTile app={line.app} />
+      <RowTile app={line.app} pic={line.pic} />
       {/* The wide row's project column (app.css hides it under 520px of list). */}
       <span className="ai-row-project min-w-0 shrink-0" data-ai-row-project="">
-        <span className="block truncate text-[13px] font-semibold leading-[18px] text-zinc-900 dark:text-zinc-100">{project}</span>
+        {project ? <span className="block truncate text-[13px] font-semibold leading-[18px] text-zinc-900 dark:text-zinc-100">{project}</span> : null}
         <span className="block truncate text-xs leading-4 tabular-nums text-zinc-500 dark:text-zinc-400" data-ai-line-number="">{ref}</span>
       </span>
       <span className="min-w-0 flex-1">
@@ -479,7 +490,7 @@ export function LoadingLines({ label, ...props }: { label: string } & React.HTML
 /**
  * ONE BAND (30 Nov 2026): the card every band of the list is drawn in, here
  * and on a project's All items list (../dev-board/list/board-list.tsx),
- * Only your work ticked or not: the plane, its strip (`head`, a BandHead),
+ * Yours on or not: the plane, its strip (`head`, a BandHead),
  * anything that rides under the strip (`top`: Done's kind chips), then its
  * body, 4px under them (rows, a note, a foot). `flush`: no 16px side margin,
  * for a page whose column has its own. app.css draws what is inside under
@@ -958,7 +969,7 @@ export function AiLists({
 
 /**
  * THE BANDS (30 Nov 2026): everything under the head card as one part, so a
- * project's All items with Only your work ticked
+ * project's All items with Yours on
  * (../dev-board/list/board-list.tsx) draws the very same Needs you, In
  * progress and Done as this tab does: the same rows and ⋯, the same Show
  * more, Done's run into History with its kind chips, the same notes for a

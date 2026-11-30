@@ -29,6 +29,7 @@ import { Select } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 
 import { useMessages } from '../../lib/i18n/react';
+import { useNewWorkshop } from '../../lib/new-workshop';
 import { useDialog } from './use-dialog';
 
 export interface BoardFilterValues {
@@ -75,6 +76,9 @@ export function BoardFiltersDialog() {
   const [assignee, setAssignee] = useState('');
   const [needsVote, setNeedsVote] = useState(false);
   const [assignedToMe, setAssignedToMe] = useState(false);
+  // With the new Workshop on (../../lib/new-workshop.ts), Yours is the one
+  // quick filter: Assigned to you is not offered.
+  const oneYours = useNewWorkshop();
   const [yours, setYours] = useState(false);
   const [quick, setQuick] = useState(false);
   const [categories, setCategories] = useState<Array<{ value: string; label: string }>>([]);
@@ -216,7 +220,7 @@ export function BoardFiltersDialog() {
               says so, so the strip and the dialog never both offer them. */}
           {quick ? (
             <>
-              <label
+              {oneYours ? null : <label
                 htmlFor="board-filters-assignedtome"
                 className="flex items-center justify-between gap-3 cursor-pointer select-none"
               >
@@ -233,7 +237,7 @@ export function BoardFiltersDialog() {
                   checked={assignedToMe}
                   onChange={(event) => setAssignedToMe(event.target.checked)}
                 />
-              </label>
+              </label>}
               <label
                 htmlFor="board-filters-createdbyme"
                 className="flex items-center justify-between gap-3 cursor-pointer select-none"
