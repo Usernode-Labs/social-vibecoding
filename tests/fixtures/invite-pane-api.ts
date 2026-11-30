@@ -5,6 +5,7 @@
 export { InvitePane, InviteSkeleton } from '../../frontend/src/features/app-context/invite-pane';
 export {
   forgetPreparedInvite,
+  isJoinNotice,
   prepareInvite,
   preparedInvite,
   readInviteState,
