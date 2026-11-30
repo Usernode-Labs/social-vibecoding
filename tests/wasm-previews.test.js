@@ -218,6 +218,30 @@ test('the runners are Kata microVMs with no init container, one per node, and th
   assert.equal(dataPod.containers[0].ports[0].containerPort, 3000);
 });
 
+test('the chart keeps the runner\'s warm default: KUBERNETES_WASM_WARM only when config.wasmWarm is set', {
+  skip: require('node:child_process').spawnSync('helm', ['version', '--short'], { stdio: 'ignore' }).status !== 0 && 'helm is not installed',
+}, () => {
+  // The chart passed `wasmWarm | default 0`, so switching Wasm previews on
+  // started every runner with fresh instances, whatever the runner's default
+  // (warm instances since #7310). Unset, nothing is passed and the platform
+  // passes no WASM_WARM; 0 still turns warm instances off.
+  const { execFileSync } = require('node:child_process');
+  const digest = `sha256:${'a'.repeat(64)}`;
+  const render = (...extra) => execFileSync('helm', ['template', 'wasm-warm-test', 'deploy/helm/social-vibecoding-platform',
+    '--set', 'enabled=true,secrets.create=true',
+    '--set-string', `release.sourceRevision=${'a'.repeat(40)}`,
+    '--set-string', 'secrets.databasePassword=test-only-password',
+    '--set-string', 'secrets.githubAppId=123,secrets.githubPrivateKey=test-key,secrets.topochainPartnerApiKey=test-partner',
+    '--set-string', ['image', 'workerImage', 'captureImage', 'wasmRunnerImage', 'wasmDataImage'].map((i) => `platform.${i}.digest=${digest}`).join(','),
+    '--set-string', 'config.wasmPreviews=on', ...extra], { encoding: 'utf8' });
+  const warm = (out) => (/- \{name: KUBERNETES_WASM_WARM, value: "([^"]*)"\}/.exec(out) || [])[1];
+  const unset = render();
+  assert.match(unset, /- \{name: KUBERNETES_WASM_RUNNER_IMAGE, value: "[^"]+@sha256:a{64}"\}/, 'Wasm previews are on in this render');
+  assert.equal(warm(unset), undefined, 'unset: the runner keeps its own default');
+  assert.equal(warm(render('--set', 'config.wasmWarm=0')), '0', '0 turns warm instances off');
+  assert.equal(warm(render('--set', 'config.wasmWarm=50')), '50');
+});
+
 test('the Wasm images pass the release image check: no Node probe, patched base, a scannable SBOM, esbuild from source', () => {
   // #7278 put these images in the release and every release failed until #7279
   // took them out (27 Nov 2026): the check probed Node in images without it,

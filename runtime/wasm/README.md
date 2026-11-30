@@ -266,7 +266,8 @@ start-up saved nothing there (measured 30 Nov 2026). `WASM_WARM=0` turns
 them off: every request then gets a fresh instance, and nothing an app
 keeps in memory outlives the request. The platform's runners
 (`src/services/kubernetes.js`) keep this default: the platform passes
-`WASM_WARM` only when its own `KUBERNETES_WASM_WARM` is set.
+`WASM_WARM` only when its own `KUBERNETES_WASM_WARM` is set, and its Helm
+chart sets that only from `config.wasmWarm` (empty by default).
 
 In a warm instance the app's globals last between the requests that
 instance serves: World Weather's cache of
