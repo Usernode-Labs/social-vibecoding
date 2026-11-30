@@ -7289,11 +7289,27 @@
   },
   "boardList.group.progress": {
     "text": "In progress",
-    "description": "Heading of a group of the List view of a project's All items page: everything open that does not wait on a person's answer, from work being made to requests nobody has started. Followed by how many there are."
+    "description": "Heading of a group of the List view of a project's All items page: everything open that does not wait on a person's answer, from work being made to requests nobody has started, which come last. Followed by how many are moving."
   },
-  "boardList.group.backlog": {
+  "boardList.notStarted": {
     "text": "Not started",
-    "description": "Heading of a band in the List view of a project's All items page: the requests nobody has started on yet."
+    "description": "Grey tag at the end of a row in the In progress group of the List view of a project's All items page: a request nobody has started on yet. These rows come last in the group."
+  },
+  "boardList.progress.notStarted_one": {
+    "text": "{{count}} not started",
+    "description": "Beside the In progress heading of the List view of a project's All items page, after the count of what is being worked on: how many requests in the group nobody has started yet."
+  },
+  "boardList.progress.notStarted_other": {
+    "text": "{{count}} not started",
+    "description": "Beside the In progress heading of the List view of a project's All items page, after the count of what is being worked on: how many requests in the group nobody has started yet."
+  },
+  "boardList.progress.spoken_one": {
+    "text": "{{group}}: {{moving}} under way, {{count}} not started",
+    "description": "What a screen reader says for the In progress heading of the List view of a project's All items page when the group holds requests nobody has started. {{group}} is the heading's name, {{moving}} how many are being worked on, {{count}} how many are not started."
+  },
+  "boardList.progress.spoken_other": {
+    "text": "{{group}}: {{moving}} under way, {{count}} not started",
+    "description": "What a screen reader says for the In progress heading of the List view of a project's All items page when the group holds requests nobody has started. {{group}} is the heading's name, {{moving}} how many are being worked on, {{count}} how many are not started."
   },
   "boardList.group.done": {
     "text": "Done",

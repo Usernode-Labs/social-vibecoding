@@ -80,7 +80,7 @@ export interface Item<L> {
 export interface Groups<L> {
   needs: Item<L>[];
   others: Item<L>[];
-  /** Open work in three runs: being made and waiting for approval (In progress), and not started (its own band since 30 Nov 2026). */
+  /** Open work in three runs, In progress in this order: being made, waiting for approval, and not started (its last rows, tagged so). */
   making: Item<L>[];
   review: Item<L>[];
   backlog: Item<L>[];

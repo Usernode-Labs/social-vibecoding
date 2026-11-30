@@ -1,7 +1,9 @@
 /**
  * ALL ITEMS AS ONE LIST (28 Nov 2026): the board's second view, beside its
  * four columns (../card/dev-kanban.tsx). The same items, read as Needs
- * you, Waiting on someone, In progress, Not started and Done.
+ * you, Waiting on someone, In progress and Done. What nobody has started is
+ * In progress's last rows, tagged so (30 Nov 2026), as the "Only your work"
+ * view, the tab's own bands, has always kept it: no band of its own.
  *
  * ONE RENDERER (30 Nov 2026): the Homeroom bot tab's. Ticked or not, the
  * list is drawn by ../../ai/lists.tsx: its band (Band, BandHead), its row
@@ -41,7 +43,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
-import { CheckIcon, ClockIcon, LightBulbIcon, UserGroupIcon, UserIcon } from '@/components/ui/icons';
+import { CheckIcon, ClockIcon, UserGroupIcon, UserIcon } from '@/components/ui/icons';
 
 import { useMessages } from '../../../lib/i18n/react';
 import { useStoreState } from '../../../lib/use-store-state';
@@ -379,7 +381,6 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
     needs: t('project:boardList.group.needs'),
     others: t('project:boardList.group.others'),
     progress: t('project:boardList.group.progress'),
-    backlog: t('project:boardList.group.backlog'),
     done: t('project:boardList.group.done'),
   };
   // While the filter bar narrows the board, every match is in sight.
@@ -445,39 +446,53 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   const needLines = itemLines(groups.needs);
   const othersLines = itemLines(groups.others);
   // In progress: what is being made, then what waits for approval, each row's
-  // tag saying which. What has not started is a band of its own below it.
-  const progressLines = itemLines([...groups.making, ...groups.review]);
-  const backlogLines = itemLines(groups.backlog);
+  // tag saying which, then what nobody has started, last, each row tagged
+  // Not started. Its head counts only what moves and says the rest in words
+  // ("3 · 67 not started"), so a long backlog does not read as work under way.
+  const movingLines = itemLines([...groups.making, ...groups.review]);
+  const notStarted = t('project:boardList.notStarted');
+  const backlogLines = itemLines(groups.backlog).map((line): Line => ({
+    ...line, right: notStarted, owe: false, end: { kind: 'state', text: notStarted },
+  }));
+  const progressLines = [...movingLines, ...backlogLines];
+  const progressAside = backlogLines.length ? t('project:boardList.progress.notStarted', { count: backlogLines.length }) : null;
+  const progressHead = (
+    <BandHead
+      icon={<ClockIcon />}
+      name={names.progress}
+      count={loading ? null : movingLines.length || null}
+      aside={loading ? null : progressAside}
+      spoken={loading ? names.progress
+        : backlogLines.length ? t('project:boardList.progress.spoken', { group: names.progress, moving: movingLines.length, count: backlogLines.length })
+          : movingLines.length ? t('project:boardList.heading.count', { count: movingLines.length, group: names.progress })
+            : names.progress}
+    />
+  );
   const doneLines = itemLines(groups.done);
   const issuesFoot = issuesCol && issuesCol.footer ? <div className="board-list-foot"><FooterView f={issuesCol.footer} /></div> : null;
   return (
     <div id="dev-board-list" className="board-list" data-board-list="all">
       <div className="ai-lists flex min-w-0 flex-col gap-3">
-        {headCard(!loading && desk.settled, needLines.length, progressLines.length)}
+        {headCard(!loading && desk.settled, needLines.length, movingLines.length)}
         {/* Empty, each band says so in the tab's own words (../../ai/lists.tsx). */}
         {band('needs', 'work', strip(names.needs, <UserIcon />, waitingNeeds ? 0 : needLines.length, true,
           !waitingNeeds && !needLines.length ? { aside: tm('messages:ai.band.allDone'), spoken: tm('messages:ai.band.allDoneSpoken') } : null),
           waitingNeeds ? loadingRows(names.needs)
             : needLines.length ? <BandRows lines={needLines} first={first(BAND_FIRST.needs)} />
-              : <NothingNeedsYou progressCount={progressLines.length} />)}
+              : <NothingNeedsYou progressCount={movingLines.length} />)}
 
         {!loading && othersLines.length ? band('others', 'others', strip(names.others, <UserGroupIcon />, othersLines.length),
           <BandRows lines={othersLines} first={first(BAND_FIRST.busy)} />) : null}
 
-        {band('progress', 'busy', strip(names.progress, <ClockIcon />, loading ? 0 : progressLines.length),
+        {band('progress', 'busy', progressHead,
           loading ? loadingRows(names.progress) : (
             <>
               {progressLines.length ? <BandRows lines={progressLines} first={first(BAND_FIRST.busy)} />
                 : <BandNote>{filtering ? t('project:boardList.empty.filtered') : tm('messages:ai.band.progressEmpty')}</BandNote>}
               {extras.map((row) => <div key={row.key} className="board-list-extra"><ListRowView row={row} /></div>)}
+              {issuesFoot}
             </>
           ))}
-
-        {!loading && (backlogLines.length || issuesFoot) ? band('backlog', 'backlog', strip(names.backlog, <LightBulbIcon />, backlogLines.length),
-          <>
-            {backlogLines.length ? <BandRows lines={backlogLines} first={first(BAND_FIRST.busy)} /> : null}
-            {issuesFoot}
-          </>) : null}
 
         {band('done', 'done', strip(names.done, <CheckIcon strokeWidth="2.25" />, loading || doneCol?.pending ? 0 : (doneCol ? doneCol.count : doneLines.length)),
           loading || doneCol?.pending ? loadingRows(names.done) : (

@@ -400,7 +400,8 @@ is no replay plan to write and nothing to verify locally.
   the Workshop stays lit in the list while it is up. It reads two ways,
   the viewer's choice and kept in their browser: **Board**, the four
   columns, or **List** (`features/dev-board/list/`), the same rows as Needs
-  you, Waiting on someone, In progress, Not started and Done, one row a
+  you, Waiting on someone, In progress (what nobody has started last, tagged
+  Not started) and Done, one row a
   thread, drawn by the Homeroom bot tab's own band and row
   (`features/ai/lists.tsx` `Band`, `Row`) whether or not **Only your work**
   is ticked; nothing there folds. Ticked, the list is that tab's own bands
