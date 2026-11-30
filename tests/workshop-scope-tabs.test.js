@@ -215,7 +215,8 @@ test('#5290: Recent is your pins, then the sidebar\'s five; the search matches e
   // Opened from a project's All items list, a pick opens that community's list (30 Nov 2026).
   assert.match(SWITCHER, /const go = list \? goToCommunityList : goToCommunity;/);
   // The All communities row stays outside the search, so the page is always a press away.
-  const at = SWITCHER.indexOf('data-switcher-community="all"');
+  // (In the list's switcher All projects leads instead, above Recent: tests/board-list.test.js.)
+  const at = SWITCHER.search(/data-switcher-community="all"\s+aria-current/);
   assert.ok(at > SWITCHER.indexOf('data-switcher-section="recent"') && at > SWITCHER.indexOf('data-switcher-results'));
   // ⌘K focuses the search; a press on the header lands on the row you are on.
   assert.match(SWITCHER, /if \(from === 'shortcut'\) return panel\.querySelector<HTMLInputElement>\('#community-switcher-search'\);/);

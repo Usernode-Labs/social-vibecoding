@@ -199,7 +199,9 @@ test('the Workshop tab draws it, with its other pages', () => {
   assert.match(WORKSHOP, /\{tab === 'workshop' && !weekUp && !frontPage \? \(\n\s+<WorkshopFront\n/);
   // Its other pages open in the tab as a week's does: Earlier weeks and Private requests.
   assert.match(WORKSHOP, /export const EARLIER_WEEKS = '@earlier';\nexport const PRIVATE_PAGE = '@private';/);
-  assert.match(WORKSHOP, /\{tab === 'workshop' && frontPage === EARLIER_WEEKS \? \(\n\s+<EarlierWeeks/);
+  // The weeks' pages: the Workshop tab's, and the new Workshop's list's (30 Nov 2026, its Done card's earlier weeks).
+  assert.match(WORKSHOP, /const weekPages = tab === 'workshop' \|\| \(newWorkshop && tab === 'all'\);/);
+  assert.match(WORKSHOP, /\{weekPages && frontPage === EARLIER_WEEKS \? \(\n\s+<EarlierWeeks/);
   assert.match(WORKSHOP, /\{\(tab === 'workshop' \|\| \(newWorkshop && tab === 'all'\)\) && frontPage === PRIVATE_PAGE && slug \? <PrivateRequestsPage slug=\{slug\} onBack=\{closeFrontPage\} \/> : null\}/);
   // Mark all seen is where the log is read now, on a returning visit.
   assert.match(WORKSHOP, /const markSeen = v\.since \? \{ any: sinceRows\.length > 0, onClear: clearSince \} : null;/);

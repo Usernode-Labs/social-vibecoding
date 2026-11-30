@@ -402,8 +402,11 @@ is no replay plan to write and nothing to verify locally.
   (`AppView._canonicalPlace` sends `workshop` to `all`) with no way back and
   as its List by default, each section a card with a peek
   (`features/dev-board/list/list-card.tsx`, `open-cards.ts`), every row a
-  picture row (`AppView._briefPicture`), and the filters' Yours as the one
-  switch for your own work. Off, everything below holds. **All
+  picture row (`AppView._briefPicture`; its glyph where it has no picture,
+  `features/ai/glyph-tile.tsx`), Done this week's rows with one Show more
+  and then the earlier weeks, each opening its week's page (`done-weeks.tsx`),
+  and the filters' Yours as the one switch for your own work, which narrows
+  the cards and leaves them as they were. Off, everything below holds. **All
   items** is a page under the Workshop (its "See all"), with a way back, and
   the Workshop stays lit in the list while it is up. It reads two ways,
   the viewer's choice and kept in their browser: **Board**, the four

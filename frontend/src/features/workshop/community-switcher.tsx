@@ -31,8 +31,8 @@
  * the far end of its filters' line, ../dev-board/list/list-switch.tsx), in
  * a list mode: the same rows, but a pick opens that community's own list,
  * and the All communities row is All projects, the Homeroom bot tab
- * (./community-scope.ts goToCommunityList). It hangs from the switch's
- * right edge.
+ * (./community-scope.ts goToCommunityList), drawn first, above Recent. It
+ * hangs from the switch's right edge.
  *
  * ── Two presentations ──────────────────────────────────────────────────
  *
@@ -241,24 +241,9 @@ export function SwitcherBody(): ReactNode {
       </label>
       {/* Up and Down move between the rows, as in the Homeroom menu. */}
       <div className="community-switcher-list" onKeyDown={roveRows}>
-        {st.list == null ? (
-          <p className="community-switcher-note" data-switcher-loading="">{t('communities:switcher.loading')}</p>
-        ) : q ? (
-          found.length ? (
-            <div role="group" aria-label={t('communities:switcher.search.results')} data-switcher-results="">
-              {found.map((info) => <Row key={info.slug} info={info} current={st.slug === info.slug} go={go} />)}
-            </div>
-          ) : (
-            <p className="community-switcher-note" data-switcher-none="">{t('communities:switcher.search.none', { query: q })}</p>
-          )
-        ) : recent.length ? (
-          <div role="group" aria-labelledby="switcher-recent-label" data-switcher-section="recent">
-            <h3 className="community-switcher-section" id="switcher-recent-label">
-              <span>{t('communities:switcher.recent')}</span>
-            </h3>
-            {recent.map((info) => <Row key={info.slug} info={info} current={st.slug === info.slug} go={go} />)}
-          </div>
-        ) : null}
+        {/* 30 Nov 2026: in the list's switcher, All projects comes first,
+            above Recent and any search, so the way back to every project's
+            work is the first row. */}
         {list ? (
           <ListRow
             as="button"
@@ -279,7 +264,26 @@ export function SwitcherBody(): ReactNode {
             trailing={<><Waiting n={Number(st.totalNeeds) || 0} /><SwitcherTick on={false} /></>}
             chevron={false}
           />
-        ) : <ListRow
+        ) : null}
+        {st.list == null ? (
+          <p className="community-switcher-note" data-switcher-loading="">{t('communities:switcher.loading')}</p>
+        ) : q ? (
+          found.length ? (
+            <div role="group" aria-label={t('communities:switcher.search.results')} data-switcher-results="">
+              {found.map((info) => <Row key={info.slug} info={info} current={st.slug === info.slug} go={go} />)}
+            </div>
+          ) : (
+            <p className="community-switcher-note" data-switcher-none="">{t('communities:switcher.search.none', { query: q })}</p>
+          )
+        ) : recent.length ? (
+          <div role="group" aria-labelledby="switcher-recent-label" data-switcher-section="recent">
+            <h3 className="community-switcher-section" id="switcher-recent-label">
+              <span>{t('communities:switcher.recent')}</span>
+            </h3>
+            {recent.map((info) => <Row key={info.slug} info={info} current={st.slug === info.slug} go={go} />)}
+          </div>
+        ) : null}
+        {list ? null : <ListRow
           as="button"
           inset="none"
           className={SWITCHER_ROW}

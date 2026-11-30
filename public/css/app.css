@@ -33373,8 +33373,34 @@ html:root #dev-board-list[data-board-list-look="cards"] .ai-lists [data-ai-line]
 html:root #dev-board-list[data-board-list-look="cards"] .ai-lists [data-ai-line] > .ai-row-pic > img { display: block; width: 100%; height: 100%; object-fit: cover; }
 html:root #dev-board-list[data-board-list-look="cards"] .ai-lists [data-ai-line] > .ai-row-pic > :is(.app-icon-tile, span) { width: 24px; height: 24px; border-radius: 7px; }
 html:root #dev-board-list[data-board-list-look="cards"] .ai-lists .ai-row-project { width: 3.75rem; }
+/* A row with no picture (a request, a question, a change not shot yet) frames
+   what it is, its glyph (features/ai/glyph-tile.tsx), on the quiet fill, and
+   so does the shut card's peek: never the project's tile, which on a list of
+   one project's was the same tile down the whole list. */
+html:root #dev-board-list[data-board-list-look="cards"] .ai-lists [data-ai-line] > .ai-row-pic[data-ai-row-pic="glyph"] { background: var(--one-quiet); box-shadow: none; color: var(--one-ink-2); }
+html:root #dev-board-list[data-board-list-look="cards"] .ai-lists [data-ai-line] > .ai-row-pic > .ai-row-pic-glyph { width: 20px; height: 20px; }
+html:root #dev-board-list .board-card-peek-one[data-board-card-peek-one="glyph"] { background: var(--one-quiet); color: var(--one-ink-2); }
+html:root #dev-board-list .board-card[data-owe] .board-card-peek-one[data-board-card-peek-one="glyph"] { color: var(--one-sky-ink); }
+html:root #dev-board-list .board-card-peek-one > .ai-row-pic-glyph { width: 16px; height: 16px; }
 html:root #dev-board-list[data-board-list-look="cards"] .ai-lists [data-ai-row] + [data-ai-row]::before,
 html:root #dev-board-list[data-board-list-look="cards"] .ai-lists [data-ai-row] + [data-ai-group-rest] > div > [data-ai-row]:first-child::before { inset-inline-start: 84px; }
+
+/* ── THE NEW WORKSHOP'S DONE CARD, OPEN (30 Nov 2026, list/done-weeks.tsx):
+   this week's rows and their one Show more, then Earlier weeks, a small
+   heading over the Workshop's own week rows, each opening its week's page.
+   The weeks' pages are the Workshop tab's, so their few tab-scoped rules
+   have twins here for the new Workshop's list, which is the Workshop. */
+html:root #dev-board-list .board-done-weeks { margin-top: 4px; padding: 6px 0 2px; border-top: 1px solid var(--one-hair); }
+html:root #dev-board-list .board-done-weeks-label { margin: 8px 12px 2px; font-size: 13px; font-weight: 600; line-height: 18px; color: var(--one-ink-2); }
+html:root #dev-board-list .board-done-weeks > .dev-ws-wlist { margin-top: 0; }
+html:root #dev-board-list .board-done-weeks .dev-ws-week { padding: 10px 12px; }
+html:root #dev-board-list .board-done-weeks .dev-ws-week:hover { background: var(--one-quiet); }
+html:root #dev-board-list .board-done-weeks .dev-ws-week + .dev-ws-week { border-top-color: var(--one-hair); }
+html:root #dev-workshop .dev-ws[data-ws-new] [data-ws-weeks-page] > .dev-ws-wlist { display: flex; flex-direction: column; gap: var(--wip-col-gap); margin: 0; border: 0; }
+html:root #dev-workshop .dev-ws[data-ws-new] [data-ws-weeks-page] .dev-ws-week { padding: 0.875rem 1rem; border: 0; border-radius: var(--wip-card-radius); background-color: var(--wip-card-bg); box-shadow: inset 0 0 0 1px var(--wip-card-line), var(--wip-card-shadow); }
+html:root #dev-workshop .dev-ws[data-ws-new] [data-ws-weeks-page] .dev-ws-week:hover { background-color: var(--wip-card-bg); box-shadow: inset 0 0 0 1px var(--wip-ink-muted), var(--wip-card-shadow); }
+html:root #dev-workshop .dev-ws[data-ws-new] [data-ws-weeks-page] > [data-ws-weeks-more] { margin: 0; padding-block: 0.375rem; }
+html:root #dev-workshop .dev-ws[data-ws-new] :is([data-ws-weeks-page], [data-ws-week-page]) .dev-ws-since-clear { color: var(--wip-ink-muted); }
 
 /* ── The Ask box on a phone: the message box it opens (+, words, mic, the quiet send), floating over the list. ── */
 html:root #ai-screen .ai-askbar { padding: 8px 12px; }
@@ -35805,6 +35831,34 @@ html:root #dev-workshop .dev-ws[data-ws-tab="all"] .dev-ws-allbar > .dev-ws-swit
    On a phone Yours says its word beside Filters (S12), and the switch shares
    their line as it does. */
 .dev-ws[data-ws-new][data-ws-view="list"] .dev-ws-allbar #dev-kanban-search { order: 3; }
+/* The search is the app's own field here, the Homeroom bot tab's (ONE LOOK,
+   `[data-ai-search-box]`): a white pill with the field's hairline, its glyph
+   inside it, the accent's ring while it has the cursor, 40px tall on a
+   phone and 36px from 768px. kanban-filters.tsx wraps the field in it; the
+   field keeps its id, so the rules that placed the field place its pill. */
+.dev-ws[data-ws-new] .dev-ws-allbar .dev-ws-search {
+  order: 1; display: flex; align-items: center; gap: 8px;
+  flex: 1 1 320px; min-width: 200px; max-width: 440px; height: 40px; padding-inline: 12px 14px;
+  border-radius: 9999px; background: var(--one-surface); color: var(--one-ink-3);
+  box-shadow: inset 0 0 0 1px var(--one-field-line); cursor: text;
+}
+.dev-ws[data-ws-new][data-ws-view="list"] .dev-ws-allbar .dev-ws-search { order: 3; flex-basis: 160px; min-width: 140px; max-width: none; }
+.dev-ws[data-ws-new] .dev-ws-allbar .dev-ws-search:focus-within { box-shadow: inset 0 0 0 2px var(--accent); }
+.dev-ws[data-ws-new] .dev-ws-search-glyph { width: 19px; height: 19px; flex: none; }
+html:root #dev-workshop .dev-ws[data-ws-new] #dev-kanban-search.dev-ws-search-input {
+  order: 0; flex: 1 1 auto; width: 0; min-width: 0; max-width: none; height: 100%; margin: 0; padding: 0;
+  border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none; appearance: none;
+  font-size: 16px; color: var(--one-ink);
+}
+html:root #dev-workshop .dev-ws[data-ws-new] #dev-kanban-search.dev-ws-search-input::placeholder { color: var(--one-ink-3); }
+@media (min-width: 768px) {
+  .dev-ws[data-ws-new] .dev-ws-allbar .dev-ws-search { height: 36px; }
+  .dev-ws[data-ws-new] .dev-ws-search-glyph { width: 17px; height: 17px; }
+  html:root #dev-workshop .dev-ws[data-ws-new] #dev-kanban-search.dev-ws-search-input { font-size: 15px; }
+}
+@media (max-width: 639px) {
+  .dev-ws[data-ws-new][data-ws-view] .dev-ws-allbar .dev-ws-search { order: 2; flex-basis: 100%; max-width: none; min-width: 0; }
+}
 @media (min-width: 640px) {
   .dev-ws[data-ws-new][data-ws-view="list"] .dev-ws-allbar { row-gap: 0; }
   .dev-ws[data-ws-new][data-ws-view="list"] .dev-ws-allbar::after { content: ""; order: 2; flex: 0 0 100%; height: 8px; }
