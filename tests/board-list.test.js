@@ -203,3 +203,27 @@ test('Your work is the Homeroom bot tab\'s own lists, and the page offers both v
   const css = read('public/css/app.css');
   assert.match(css, /body:has\(\.dev-ws\[data-ws-view="list"\]\) > \.dev-ws-side:not\(\.dev-ws-side-empty\) \{\s*inset-inline-end: 0; bottom: 0;\s*border-radius: 0; background: transparent; background-color: transparent; box-shadow: none;/);
 });
+
+test('the empty box beside the list draws the same resize handle an open item has', () => {
+  // 29 Nov 2026 (#7287): the line beside the empty box is draggable too, so
+  // the list's width can be set before any item is opened. One handle, one
+  // saved width, one set of floors.
+  const beside = read('frontend/src/features/dev-board/list/beside.tsx');
+  assert.match(beside, /import \{ SideDivider \} from '\.\.\/workshop\/side-divider';/);
+  assert.match(beside, /className="dev-ws-side dev-ws-side-empty" data-ws-side-empty="">\s*<SideDivider \/>/,
+    'the handle is the empty box\'s first child');
+
+  const panel = read('frontend/src/features/dev-board/workshop/side-panel.tsx');
+  assert.match(panel, /import \{ SideDivider \} from '\.\/side-divider';/);
+  assert.doesNotMatch(panel, /function SideDivider\b/, 'one definition of the handle');
+
+  const divider = read('frontend/src/features/dev-board/workshop/side-divider.tsx');
+  assert.match(divider, /const LIST_W_KEY = 'homeroom:ws-side-list-w';/, 'both panes keep one width');
+  assert.match(divider, /const LIST_MIN = 360;/, 'the list keeps its floor');
+  assert.match(divider, /- 520px\)/, 'the panel keeps its 440px floor');
+  assert.match(divider, /onDoubleClick=\{reset\}/, 'a double-click goes back to the default');
+
+  const css = read('public/css/app.css');
+  assert.match(css, /body > \.dev-ws-side\.dev-ws-side-empty \{[^}]*overflow: visible;/,
+    'the empty box does not clip the handle in the gap');
+});

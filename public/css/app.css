@@ -35759,6 +35759,7 @@ html:root body > .dev-ws-side.dev-ws-side-empty {
   align-items: center; justify-content: center; gap: 6px; padding: 24px; text-align: center;
   background: transparent; background-color: transparent; box-shadow: none;
   border: 1.5px dashed var(--app-sheet-line);
+  overflow: visible;
 }
 .dev-ws-side-empty-tile {
   width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; margin-bottom: 10px;
