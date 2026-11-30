@@ -1,7 +1,15 @@
-//! Warm instances (WASM_WARM=N > 0, opt-in): an instance kept after its
-//! request for the next requests of the same app, so the app's globals (a
-//! cache, data it parsed) last as they do in its container. Off by default:
-//! every request then gets a fresh instance, as before.
+//! Warm instances (the default; WASM_WARM=0 turns them off): an instance
+//! kept after its request for the next requests of the same app, so the
+//! app's globals (a cache, data it parsed) last as they do in its container,
+//! and its start-up is not run again for every request. Off, every request
+//! gets a fresh instance.
+//!
+//! Why they are the default: an app's start-up (the guest runtime, the
+//! Express adapter, the app's own top level) was about two thirds of its CPU
+//! per request in a fresh instance. Warm, a list read cost 1.80 to 1.91
+//! times tuned Node's CPU on the cluster (Kata), fresh 2.18; a snapshot
+//! taken after start-up saved nothing there (measured 30 Nov 2026,
+//! app-reviews/wasm-bench/WALL-RESULTS.md).
 //!
 //! The rules this pool keeps:
 //! - An instance is bound to one module, one app, one database and one
@@ -14,6 +22,11 @@
 //!   unused, when the runner holds WASM_WARM_MAX and needs room (least
 //!   recently used first), and at once after a request that went wrong (a
 //!   trap, the time limit, memory, an uncaught error, process.exit).
+//! - Its memory is kept between requests, so the pool holds a budget
+//!   (WASM_WARM_BUDGET_MB, by default a quarter of the runner's memory
+//!   limit): when the warm instances' memory passes it, the least recently
+//!   used free ones go until they fit. An instance's memory is its linear
+//!   memory as its last request left it.
 //!
 //! The pool holds handles of any type; letting go of one is the caller's
 //! (it returns them), so the rules are tested here without Wasm.
@@ -49,6 +62,19 @@ pub struct Config {
     pub idle: Duration,
     pub max: usize,
     pub per_module: usize,
+    /// Bytes of memory the free and busy warm instances may hold together.
+    pub budget: usize,
+}
+
+/// The budget when WASM_WARM_BUDGET_MB is not set: a quarter of the memory
+/// limit (`memory.max`), or 512 MiB without one.
+pub fn default_budget() -> usize {
+    std::fs::read_to_string("/sys/fs/cgroup/memory.max").ok().and_then(|l| budget_from_memory_max(&l)).unwrap_or(512 << 20)
+}
+
+/// A quarter of a `memory.max` line, or None for "max".
+pub fn budget_from_memory_max(line: &str) -> Option<usize> {
+    line.trim().parse::<usize>().ok().map(|b| b / 4)
 }
 
 struct Entry<H> {
@@ -58,6 +84,8 @@ struct Entry<H> {
     busy: bool,
     served: u32,
     last: Instant,
+    /// Its memory as its last request left it.
+    bytes: usize,
 }
 
 /// What a request gets.
@@ -108,7 +136,7 @@ impl<H: Clone> Pool<H> {
         }
         *next += 1;
         let id = *next;
-        entries.insert(id, Entry { key: key.clone(), handle: None, busy: true, served: 0, last: now });
+        entries.insert(id, Entry { key: key.clone(), handle: None, busy: true, served: 0, last: now, bytes: 0 });
         Take::New(id, evicted)
     }
 
@@ -119,18 +147,32 @@ impl<H: Clone> Pool<H> {
         }
     }
 
-    /// A request is done. A sound instance under its limit becomes free again;
-    /// otherwise it is taken out and its handle returned, to be let go.
-    pub fn give_back(&self, id: u64, sound: bool, now: Instant) -> Option<H> {
+    /// A request is done and left its instance with `memory` bytes. A sound
+    /// instance under its limit becomes free again; otherwise it is taken
+    /// out. Then, while the warm instances hold more than the budget, the
+    /// least recently used free ones are taken out. Returns the handles
+    /// taken out, to be let go.
+    pub fn give_back(&self, id: u64, sound: bool, memory: usize, now: Instant) -> Vec<H> {
         let mut g = self.inner.lock().unwrap();
-        let e = g.0.get_mut(&id)?;
+        let entries = &mut g.0;
+        let mut gone = vec![];
+        let Some(e) = entries.get_mut(&id) else { return gone };
         e.served += 1;
+        e.bytes = memory;
         if sound && e.served < self.cfg.recycle_after {
             e.busy = false;
             e.last = now;
-            return None;
+        } else if let Some(h) = entries.remove(&id).and_then(|e| e.handle) {
+            gone.push(h);
         }
-        g.0.remove(&id).and_then(|e| e.handle)
+        while entries.values().map(|e| e.bytes).sum::<usize>() > self.cfg.budget {
+            let lru = entries.iter().filter(|(_, e)| !e.busy).min_by_key(|(_, e)| e.last).map(|(id, _)| *id);
+            let Some(lru) = lru else { break };
+            if let Some(h) = entries.remove(&lru).and_then(|e| e.handle) {
+                gone.push(h);
+            }
+        }
+        gone
     }
 
     pub fn remove(&self, id: u64) -> Option<H> {
@@ -144,10 +186,10 @@ impl<H: Clone> Pool<H> {
         idle.into_iter().filter_map(|id| g.0.remove(&id).and_then(|e| e.handle)).collect()
     }
 
-    /// (instances, of which busy)
-    pub fn counts(&self) -> (usize, usize) {
+    /// (instances, of which busy, bytes of memory they hold)
+    pub fn counts(&self) -> (usize, usize, usize) {
         let g = self.inner.lock().unwrap();
-        (g.0.len(), g.0.values().filter(|e| e.busy).count())
+        (g.0.len(), g.0.values().filter(|e| e.busy).count(), g.0.values().map(|e| e.bytes).sum())
     }
 }
 
@@ -159,7 +201,7 @@ mod tests {
         Key::new(module, app, db, &None)
     }
     fn pool(recycle_after: u32, max: usize, per_module: usize) -> Pool<&'static str> {
-        Pool::new(Config { recycle_after, idle: Duration::from_secs(60), max, per_module })
+        Pool::new(Config { recycle_after, idle: Duration::from_secs(60), max, per_module, budget: usize::MAX })
     }
     fn new_id(t: Take<&'static str>) -> u64 {
         match t {
@@ -175,10 +217,10 @@ mod tests {
         let a = key("m1", 1, "db1");
         let id = new_id(p.take(&a, now));
         p.attach(id, "A");
-        assert!(p.give_back(id, true, now).is_none());
+        assert!(p.give_back(id, true, 0, now).is_empty());
         // The same key gets it back; any other key never does.
         assert!(matches!(p.take(&a, now), Take::Warm(i, "A") if i == id));
-        p.give_back(id, true, now);
+        p.give_back(id, true, 0, now);
         for other in [key("m2", 1, "db1"), key("m1", 2, "db1"), key("m1", 1, "db2"), Key::new("m1", 1, "db1", &Some([("X".to_string(), "1".to_string())].into()))] {
             assert!(matches!(p.take(&other, now), Take::New(..)), "{other:?}");
         }
@@ -208,11 +250,11 @@ mod tests {
         let a = key("m", 1, "d");
         let id = new_id(p.take(&a, now));
         p.attach(id, "A");
-        assert!(p.give_back(id, true, now).is_none());
+        assert!(p.give_back(id, true, 0, now).is_empty());
         assert!(matches!(p.take(&a, now), Take::Warm(..)));
-        assert!(p.give_back(id, true, now).is_none());
+        assert!(p.give_back(id, true, 0, now).is_empty());
         assert!(matches!(p.take(&a, now), Take::Warm(..)));
-        assert_eq!(p.give_back(id, true, now), Some("A"), "the third request is its last");
+        assert_eq!(p.give_back(id, true, 0, now), vec!["A"], "the third request is its last");
         assert!(matches!(p.take(&a, now), Take::New(i, _) if i != id));
     }
 
@@ -223,13 +265,13 @@ mod tests {
         let a = key("m", 1, "d");
         let id = new_id(p.take(&a, now));
         p.attach(id, "A");
-        assert_eq!(p.give_back(id, false, now), Some("A"));
-        assert_eq!(p.counts(), (0, 0));
+        assert_eq!(p.give_back(id, false, 0, now), vec!["A"]);
+        assert_eq!(p.counts(), (0, 0, 0));
         // A timeout takes it out while busy.
         let id = new_id(p.take(&a, now));
         p.attach(id, "B");
         assert_eq!(p.remove(id), Some("B"));
-        assert!(p.give_back(id, true, now).is_none(), "nothing to give back once removed");
+        assert!(p.give_back(id, true, 0, now).is_empty(), "nothing to give back once removed");
     }
 
     #[test]
@@ -239,10 +281,10 @@ mod tests {
         let (a, b, c) = (key("m", 1, "d"), key("m", 2, "d"), key("m", 3, "d"));
         let ia = new_id(p.take(&a, t0));
         p.attach(ia, "A");
-        p.give_back(ia, true, t0);
+        p.give_back(ia, true, 0, t0);
         let ib = new_id(p.take(&b, t0 + Duration::from_secs(1)));
         p.attach(ib, "B");
-        p.give_back(ib, true, t0 + Duration::from_secs(1));
+        p.give_back(ib, true, 0, t0 + Duration::from_secs(1));
         // Full: c's instance takes the place of a's, used least recently.
         match p.take(&c, t0 + Duration::from_secs(2)) {
             Take::New(_, evicted) => assert_eq!(evicted, vec!["A"]),
@@ -255,14 +297,44 @@ mod tests {
 
     #[test]
     fn idle_instances_go() {
-        let p = Pool::new(Config { recycle_after: 100, idle: Duration::from_millis(500), max: 10, per_module: 1 });
+        let p = Pool::new(Config { recycle_after: 100, idle: Duration::from_millis(500), max: 10, per_module: 1, budget: usize::MAX });
         let t0 = Instant::now();
         let a = key("m", 1, "d");
         let id = new_id(p.take(&a, t0));
         p.attach(id, "A");
-        p.give_back(id, true, t0);
+        p.give_back(id, true, 0, t0);
         assert!(p.reap(t0 + Duration::from_millis(100)).is_empty());
         assert_eq!(p.reap(t0 + Duration::from_secs(1)), vec!["A"]);
-        assert_eq!(p.counts(), (0, 0));
+        assert_eq!(p.counts(), (0, 0, 0));
+    }
+
+    #[test]
+    fn memory_over_the_budget_lets_the_least_recently_used_go() {
+        let p = Pool::new(Config { recycle_after: 100, idle: Duration::from_secs(60), max: 10, per_module: 1, budget: 10 << 20 });
+        let t0 = Instant::now();
+        let (a, b, c) = (key("m", 1, "d"), key("m", 2, "d"), key("m", 3, "d"));
+        let ia = new_id(p.take(&a, t0));
+        p.attach(ia, "A");
+        assert!(p.give_back(ia, true, 4 << 20, t0).is_empty());
+        let ib = new_id(p.take(&b, t0 + Duration::from_secs(1)));
+        p.attach(ib, "B");
+        assert!(p.give_back(ib, true, 4 << 20, t0 + Duration::from_secs(1)).is_empty());
+        assert_eq!(p.counts(), (2, 0, 8 << 20));
+        // c's first request leaves it at 4 MiB: 12 MiB in all, so a (least recently used) goes.
+        let ic = new_id(p.take(&c, t0 + Duration::from_secs(2)));
+        p.attach(ic, "C");
+        assert_eq!(p.give_back(ic, true, 4 << 20, t0 + Duration::from_secs(2)), vec!["A"]);
+        assert_eq!(p.counts(), (2, 0, 8 << 20));
+        // A busy instance is never taken out for the budget, and one alone over it goes.
+        assert!(matches!(p.take(&b, t0 + Duration::from_secs(3)), Take::Warm(_, "B")));
+        assert_eq!(p.give_back(ic, true, 9 << 20, t0 + Duration::from_secs(3)), vec!["C"], "b is busy: c, though just used, is the one free");
+        assert_eq!(p.give_back(ib, true, 11 << 20, t0 + Duration::from_secs(4)), vec!["B"]);
+        assert_eq!(p.counts(), (0, 0, 0));
+    }
+
+    #[test]
+    fn the_default_budget_is_a_quarter_of_the_memory_limit() {
+        assert_eq!(budget_from_memory_max("2147483648\n"), Some(512 << 20));
+        assert_eq!(budget_from_memory_max("max\n"), None);
     }
 }

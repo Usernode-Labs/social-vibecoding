@@ -90,6 +90,7 @@ pub fn is_read(sql: &str) -> bool {
 fn kill_now(what: &str) -> ! {
     let what: String = what.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(80).collect();
     log::warn("test hook: exiting after a commit", json!({ "after": what }));
+    log::flush();
     std::process::exit(137)
 }
 

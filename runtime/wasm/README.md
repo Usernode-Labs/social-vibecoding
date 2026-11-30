@@ -2,7 +2,8 @@
 
 A project an admin switches to Wasm gets, for each proposal preview, a second
 preview from the same commit: its backend compiled to WebAssembly (QuickJS
-through Javy) and run on shared **runners** in Kata microVMs, reaching its
+through Javy) and run on shared **runners** in Kata microVMs, each app
+database's requests in a locked-down process of its own, reaching its
 database only through the **data service**. The Node preview is unchanged.
 Evidence and thresholds: the v2 framework document's step 3 ("Previews on
 Wasm"); this directory is the runtime, `src/services/wasm-*.js` the platform
@@ -21,8 +22,9 @@ Dockerfile.runner, Dockerfile.data
 
 ```
 browser ──> edge ──> app gate ──────────────> runner (Kata VM, many apps)
-                       │  asks the platform:       │  runs the module named by the pass
-                       │  identity + pass          │  queries ──> data service ──> preview Postgres
+                       │  asks the platform:       │  checks the pass, answers host calls
+                       │  identity + pass          ├─> app process (one per twin): runs its module
+                       │                           │  queries ──> data service ──> preview Postgres
                        │                           │                (one login per twin)
 platform ──(build: source tar)──────────────────> runner /_wasm/build (bundle + compile in the VM)
 platform <──(module by hash)──────────────────── runner (module cache miss)
@@ -39,7 +41,10 @@ platform <──(module by hash)────────────────
   response byte.
 - A **runner** trusts nothing it is sent: it checks the pass's signature,
   loads only modules it compiled itself from Wasm whose SHA-256 the pass
-  names, and never sees a database password.
+  names, and never sees a database password. It never runs an app's code
+  either: each app database's requests run in **an app process** of their
+  own, which holds no pass, key or address and is locked down (see "App
+  processes"). A way out of Wasm reaches that one app's requests.
 - The **data service** checks the pass, derives the twin database's password
   from the database name and its secret, and keeps a pool per database.
 
@@ -71,8 +76,12 @@ signed by the platform with `WASM_PASS_KEY` (PKCS#8), checked with
 
 ## Runner (`runner/`, port 3000)
 
-- `GET /health` without a pass: 200 `{ok, engine, modules, module_bytes}`
-  (with a pass it is the app's own `/health`).
+- `GET /health` without a pass: 200 `{ok, engine, modules, module_bytes,
+  apps, spares, requests, locked_down, warm, warm_busy, warm_mb}` (`apps`:
+  app processes; `requests`: in flight; `warm_mb`: the warm instances'
+  memory), 503 until an app process has started
+  and locked itself down (the first spare at boot); with a pass it is the
+  app's own `/health`.
 - Any other request with `x-usernode-pass`: the app's request. Also read:
   the identity token, `?token=` first and then `x-usernode-token` (the order
   the generated `server.js` reads them; RS256, checked with
@@ -81,8 +90,11 @@ signed by the platform with `WASM_PASS_KEY` (PKCS#8), checked with
   `x-usernode-op` (operation ID, `[A-Za-z0-9_.:-]{1,128}`, sent on to the
   data service). No pass, a bad pass, a `setup` pass, or an unknown module:
   502 `{"error": "<short reason>"}`, never the app. The app's own failures:
-  500 (it crashed, ran past its time limit, or ended without answering), 504
-  past `WASM_REQUEST_TIMEOUT_MS`.
+  500 (it crashed, ran past its time limit, ended without answering, or
+  its process stopped: the reason names the exit or signal), 504 past
+  `WASM_REQUEST_TIMEOUT_MS`. No room for the app now: 503 with
+  `retry-after: 1` (the app has `WASM_APP_MAX_REQUESTS` requests here
+  already, or `WASM_APPS_MAX` other apps are busy).
 - `POST /_wasm/build`, `authorization: Bearer <WASM_RUNNER_TOKEN>` (else 401),
   body a gzip tar of the commit's tree (at most 20 MB, else 413; one wrapping
   top directory is unwrapped; only regular files are unpacked: links,
@@ -126,12 +138,77 @@ signed by the platform with `WASM_PASS_KEY` (PKCS#8), checked with
   that is not a read, or a COMMIT), before anything is sent back. Every
   test hook is ignored on a request carrying `x-usernode-resend` (the
   gate's resend), so the runner that takes it over never exits too.
-  `x-usernode-test`, `x-usernode-resend`, `x-usernode-op` and the pass
-  never reach the app.
-- Logs: one JSON line on stderr per request (`app`, `ses`, `mod`, `m`,
-  `path` without the query, `status`, `ms`, `queries`, `fetches`, `user`,
-  `op`, `warm` (the instance, when warm) and `discarded`, and
-  `error`/`console` when there are), per build, per setup.
+  The app process answers `exit-process` (exits 134) and
+  `forbidden-open`, `forbidden-read-runner` (opens the runner's
+  `/proc/<pid>/mem`), `forbidden-socket` and `forbidden-ptrace` (each
+  killed by its lockdown: 500 naming SIGSYS), each before running the
+  request. `x-usernode-test`, `x-usernode-resend`, `x-usernode-op` and the
+  pass never reach the app.
+- Logs: a JSON line on stderr for each request worth reading on its own
+  (`WASM_LOG_REQUESTS=notable`, the default: it failed or answered 5xx,
+  took `WASM_LOG_SLOW_MS` or more, its warm instance was let go, or the app
+  wrote to its console), and every `WASM_LOG_SUMMARY_S` one line per active
+  app (`msg: "requests"`: `n`, counts by status class, `ms_p50`, `ms_p99`,
+  `ms_max`, `cpu_ms`, `queries`, `fetches`, `warm`, `slow_lane`, `logged`).
+  `WASM_LOG_REQUESTS=all` writes a line for every request. A request's line
+  carries (`app`, `ses`, `mod`, `m`,
+  `path` without the query, `status`, `ms`, `cpu_ms` (the request's CPU in
+  its process), `slow_lane`, `worker` (the process), `queries`, `fetches`,
+  `user`, `op`, `warm` (the instance, when warm) and `discarded`, and
+  `error`/`console` when there are), per build, per setup, and when an app
+  process stops (`app process stopped`, with why) or is let go. Written in
+  batches (`WASM_LOG_BATCH_MS`), every line kept: in a Kata microVM each
+  write leaves the VM through the agent and the host's shim, and a write
+  per request cost the runner's VM about a millisecond of CPU per request
+  (measured on the cluster, 30 Nov 2026).
+
+### App processes
+
+One for each active app database (a twin's), so a request of one app never
+shares a process, an address space or a thread with another's.
+
+- **Lifetime.** The runner keeps `WASM_SPARES` processes started ahead; an
+  app's first request takes one (else starts one) and it is that app
+  database's until it has been idle `WASM_APP_IDLE_MS`, or the runner needs
+  room (`WASM_APPS_MAX`, the app idle longest first). A process is this
+  binary run as `wasm-runner --worker`, with an empty environment and one
+  socket to the runner as its stdin; it dies with the runner.
+- **What it holds.** The plugin, mapped from the file the runner compiled at
+  boot (its code pages shared by every process), its app's compiled
+  modules (the runner compiles; it only loads), and its requests' frames.
+  Not a pass, a key, a token or an address: the runner keeps those, and
+  answers every host call (queries, outside calls, files, tokens).
+- **Lockdown** (`lockdown.rs`, Linux): not dumpable (and neither is the
+  runner), so no process may read another's memory; first to go under
+  memory pressure (`oom_score_adj` 1000); then a seccomp allowlist on every
+  thread: memory, time, futexes, the signals Wasm's traps use, and reading
+  and writing the descriptors it has. No files, sockets, new processes or
+  threads, signals to others, ptrace or `process_vm_readv`: anything else
+  kills it at once (SIGSYS), and the runner logs which process stopped and
+  why. `WASM_SECCOMP_TRAP=1` makes a refused call print its number first
+  (to find one missing while developing; never on a cluster).
+- **Clocks** to the millisecond, whatever precision is asked: what
+  `Date.now()` gives JavaScript anyway, and nothing finer to time another
+  app's memory with.
+- **CPU.** Each process runs its app's requests on two threads: the fast
+  one, and the slow lane (nice 19, run only when nothing else wants the
+  core). A request moves to the slow lane once it has used
+  `WASM_SLOW_AFTER_MS` of CPU; an app that used more than
+  `WASM_APP_CPU_SHARE` of a CPU over ten seconds starts its new requests
+  there until its use falls back. Between apps, the VM's kernel shares the
+  CPU: an app in a loop holds one fast thread at most. Requests waiting per
+  app are capped (`WASM_APP_MAX_REQUESTS`, 503 beyond).
+- **No more CPUs than the quota** (`cpus.rs`). At start the runner keeps
+  itself, and so every app process, to as many CPUs as its container's
+  quota (`cpu.max`) covers. A Kata VM has one vCPU more than its limit:
+  spread over both, an app's slow lane used the quota up on the spare vCPU
+  and the kernel throttled every process, a quiet app's included (measured
+  on the cluster, 30 Nov 2026). On the quota's CPUs the priorities above
+  decide who waits. `WASM_CPUS` overrides (0: no limit).
+- **A crash** (a process that exits, is killed, or sends the runner
+  anything it should not) costs its app the requests it had in flight
+  (500 naming why); its next request gets a new process. Other apps do not
+  notice.
 
 ### Env
 
@@ -144,12 +221,23 @@ signed by the platform with `WASM_PASS_KEY` (PKCS#8), checked with
 | `WASM_DATA_ADDR` | required | the data service, `host:port` (looked up once, again after a failure) |
 | `USERNODE_JWT_PUBLIC_KEY` | none | PEM; `\n` written as two characters is accepted. Without it everyone is signed out |
 | `USERNODE_GUEST_JWT_PUBLIC_KEY` | none | PEM (ES256), for apps that verify guest tokens |
-| `WORKERS` | CPUs | threads |
+| `WORKERS` | CPUs | the runner's threads |
 | `EPOCH_MS` | 10 | the interrupt tick; a running instance yields each tick |
 | `WASM_CPU_MS`, `WASM_SETUP_CPU_MS` | 2000, 60000 | running time a request (a setup) may use |
 | `WASM_REQUEST_TIMEOUT_MS`, `WASM_SETUP_TIMEOUT_MS` | 30000, 240000 | wall clock |
 | `WASM_MEMORY_MB` | 64 | per instance |
-| `WASM_SLOTS` | 256 | instances at once (Wasmtime's pooling allocator) |
+| `WASM_APPS_MAX` | 200 | app processes at once (one per active app database) |
+| `WASM_APP_IDLE_MS` | 60000 | an app process idle this long is let go |
+| `WASM_SPARES` | 2 | app processes started ahead of any app's first request |
+| `WASM_APP_MAX_REQUESTS` | 32 | requests of one app in this runner at once; more answer 503 (its process holds this many instances, plus 8) |
+| `WASM_SLOW_AFTER_MS` | 10 | CPU a request uses before it moves to its process's slow lane |
+| `WASM_APP_CPU_SHARE` | 0.5 | part of one CPU an app may use over 10 s before its new requests start in the slow lane (0: no limit) |
+| `WASM_LOG_REQUESTS` | `notable` | `notable`: a line for a request worth reading on its own, every request counted in its app's summary; `all`: a line for every request |
+| `WASM_LOG_SLOW_MS` | 1000 | a request this slow gets a line of its own |
+| `WASM_LOG_SUMMARY_S` | 60 | one summary line per active app this often |
+| `WASM_LOG_BATCH_MS` | 100 | the runner's log lines are written in batches this often (or at 64 KiB, or at an error line); 0 writes each at once |
+| `WASM_CPUS` | the quota's | CPUs the runner and its app processes keep to: as many as the container's `cpu.max` covers; 0 for no limit |
+| `WASM_SECCOMP_TRAP` | 0 | 1: a system call an app process may not make prints its number before the process exits (developing only) |
 | `WASM_MODULE_CACHE_MB` | 512 | compiled modules kept |
 | `WASM_BUILD_DIR` | `/tmp` | must be writable (an emptyDir with a read-only root) |
 | `WASM_BUILD_CONCURRENCY`, `WASM_BUILD_TIMEOUT_MS` | 2, 120000 | |
@@ -158,24 +246,40 @@ signed by the platform with `WASM_PASS_KEY` (PKCS#8), checked with
 | `WASM_FETCH_EXTRA_CA` | none | a PEM bundle apps' outside calls trust besides the usual roots (tests only: stand-in providers) |
 | `WASM_APP_ENV` | `staging` | the app's `USERNODE_ENV` |
 | `WASM_TEST_HOOKS` | 0 | |
-| `WASM_WARM` | 0 | 0: a fresh instance per request. N > 0: warm instances, each recycled after N requests (see "Warm instances") |
+| `WASM_WARM` | 200 | warm instances (the default), each recycled after N requests; 0: a fresh instance per request (see "Warm instances") |
 | `WASM_WARM_IDLE_MS` | 60000 | a warm instance unused this long is let go |
-| `WASM_WARM_MAX` | 200 | warm instances per runner process, least recently used let go first (`WASM_SLOTS` is raised to at least this + 64) |
-| `WASM_WARM_PER_MODULE` | 1 | warm instances per module, app, database and environment |
+| `WASM_WARM_MAX` | 200 | warm instances per runner, least recently used let go first |
+| `WASM_WARM_PER_MODULE` | 4 | warm instances per module, app, database and environment |
 | `WASM_WARM_MEMORY_MB` | `WASM_MEMORY_MB` / 2 | a warm instance whose memory has grown past this is let go after its request |
+| `WASM_WARM_BUDGET_MB` | a quarter of the container's `memory.max` (512 without one) | the memory all warm instances may hold together; past it the least recently used free ones are let go |
 | `WASM_GUEST_DIR`, `WASM_PLUGIN`, `WASM_JAVY`, `WASM_ESBUILD` | the image's | |
 
-## Warm instances (opt-in)
+## Warm instances (the default)
 
-By default every request gets a fresh instance: nothing an app keeps in
-memory outlives the request. With `WASM_WARM=N`, an instance is kept after
-its request and serves the next requests of the same app, and its globals
-last, as they do in the app's container today: World Weather's cache of
-forecasts and place names, a parsed data file. The trade-off: **an app's
+A request runs in a warm instance of its app: an instance kept after its
+request, which serves the next requests of the same app. They are the
+default because an app's start-up (the guest runtime, the Express adapter,
+the app's own top level) is most of what a fresh instance costs: on the
+cluster, in Kata, a list read cost 1.80 to 1.91 times tuned Node's CPU in a
+warm instance and 2.18 times in a fresh one, and a snapshot taken after the
+start-up saved nothing there (measured 30 Nov 2026). `WASM_WARM=0` turns
+them off: every request then gets a fresh instance, and nothing an app
+keeps in memory outlives the request. The platform's runners
+(`src/services/kubernetes.js`) keep this default: the platform passes
+`WASM_WARM` only when its own `KUBERNETES_WASM_WARM` is set.
+
+In a warm instance the app's globals last between the requests that
+instance serves: World Weather's cache of
+forecasts and place names, a parsed data file. This is not a container's
+one copy: an app with several requests at once gets several instances
+(`WASM_WARM_PER_MODULE`, then fresh ones), each with globals of its own,
+on each runner, and they drift apart. Warm instances suit caches, not
+state an app relies on. The trade-off: **an app's
 requests share its globals** (one request can leave something a later one
 sees, as on Node); **apps stay separated from each other exactly as
 before**: an instance is bound to one module, one app, one database and one
-environment (the pass's `env`), and is never used for anything else.
+environment (the pass's `env`), lives in that app database's process, and
+is never used for anything else.
 
 - An instance serves one request at a time. A request that finds its app's
   warm instances busy (`WASM_WARM_PER_MODULE`) runs in a fresh one; nothing
@@ -188,8 +292,22 @@ environment (the pass's `env`), and is never used for anything else.
   Weather's 853 districts, so several hundred to a few thousand requests per
   instance. Without that line it would run out of memory (seen at 794
   requests of the 853 districts in a 64 MiB instance).
+- Its memory is kept between requests. Measured on the test VM (20
+  grocery-list apps, each its own process, one list read each), a warm
+  instance added about 0.8 MiB of private memory per active app (2.3
+  against 1.5 MiB per app, PSS), and its memory then grew about 24 KB a
+  list read: 1.9 MB after its first, 6.6 MB at its 200th, when it is
+  recycled. The pool keeps the memory of all warm instances under a budget
+  (`WASM_WARM_BUDGET_MB`, by default a quarter of the container's memory
+  limit): past it, the least recently used free instances are let go, so
+  more active apps than fit mean more fresh starts, never a runner out of
+  memory. An instance's memory is counted as its last request left it.
+- Recycling after 200 requests costs one start-up per 200 requests: about
+  1 to 2 ms of CPU, so about 0.01 ms a request (calculated from the
+  start-up's measured cost, not measured itself).
 - It is let go after N requests, after `WASM_WARM_IDLE_MS` unused, when the
-  runner needs room (`WASM_WARM_MAX`, least recently used first), and at
+  runner needs room (`WASM_WARM_MAX`, least recently used first, or the
+  memory budget), and at
   once after a request that went wrong: a trap, the time limit, running out
   of memory, an uncaught error or unhandled rejection (Node stops for those
   too), `process.exit`, or no answer. The next request gets a new instance,
@@ -337,10 +455,16 @@ SHA-256), which would list the CLI's crates but not the plugin's.
 ## Tests
 
 - `cargo test --workspace`: the pass (signing, refusals), the twin
-  database's name and password, frames, the module cache's LRU and its
-  checks, result encoding, transaction statements, the build's file rules,
-  the warm pool (binding, busy means fresh, recycling, letting go after an
-  error, least recently used, idle).
+  database's name and password, frames (the guest's, and between the
+  runner and its app processes, with their limits), the module cache's LRU
+  and its checks, result encoding, transaction statements, the build's file
+  rules, the warm pool (binding, busy means fresh, recycling, letting go
+  after an error, least recently used, idle, the memory budget and its
+  default), a CPU quota in CPUs, the clocks to the
+  millisecond, the slow lane (a run moves to it and finishes; an app over
+  its budget starts there) and, on Linux, the lockdown: a sealed process
+  keeps memory, time, randomness and stderr, and is killed for opening a
+  file, a socket, ptrace, `process_vm_readv` or a new thread.
 - `test/e2e.sh` (Docker and node on the host; `SKIP_BUILD=1` reuses the
   images, `KEEP=1` leaves them up): Postgres 17, the data service, two
   runners, a stand-in module endpoint, and each starter on Node beside it.
@@ -354,7 +478,13 @@ SHA-256), which would list the CLI's crates but not the plugin's.
   and `x-usernode-resend` (the kill hook sent again, and ignored),
   races 20 people for a sign-up sheet's last place on both twins, and checks
   outside calls (they overlap), timers, crypto, the time limit, the
-  private-address guard and an event stream. Prints a JSON summary.
+  private-address guard and an event stream. Then the app processes: each
+  forbidden test hook kills its app's process (SIGSYS) and `exit-process`
+  ends it, while another app's request in flight is answered and the app's
+  next request gets a new process; and with runner A held to one CPU
+  (`docker update --cpuset-cpus 0`), a quiet app's 50 requests a second
+  beside another app's four loops (`neighbour` in the summary). Prints a
+  JSON summary.
   - `WW_SRC=<checkout>` adds World Weather (somebody else's code: its Node
     twin runs only in a container of its own, unprivileged, on its own
     network, with a read-only copy of the source). Its outside services are
@@ -365,9 +495,14 @@ SHA-256), which would list the CLI's crates but not the plugin's.
   - `BENCH=1` (`BENCH_SECONDS`, 20) also measures, at 50 requests a second,
     each side's wall time and CPU per request from its containers' cgroups:
     the grocery list's read and World Weather's routes. And the runner's
-    resident memory per app (20 grocery-list apps, 10 World Weather apps).
-  - `WASM_WARM=N` runs the runners with warm instances (runner B recycles
-    every 3 requests): the same walkthroughs, kill test and race, plus
-    checks that an app's globals last between its requests, never reach
-    another app, database or environment, start empty after a recycle and
-    after an error, and that a busy instance is not waited for.
+    memory per app (PSS of every process in its container, read as root;
+    20 grocery-list apps, 10 World Weather apps, each its own process) and
+    each new app's first request against its second.
+  - The runners run with warm instances, as by default (runner A recycles
+    after `WASM_WARM` requests, 200 unless set; runner B every 3,
+    `WASM_WARM_B`): the walkthroughs, kill test and race, plus checks that
+    an app's globals last between its requests, never reach another app,
+    database or environment, start empty after a recycle and after an
+    error, and that a busy instance is not waited for (the request runs in
+    another instance). `WASM_WARM=0` runs both with a fresh instance per
+    request instead, and checks that nothing lasts.

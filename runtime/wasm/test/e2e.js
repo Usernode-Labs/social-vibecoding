@@ -15,9 +15,15 @@
 //      same way, its outside services answered by stand-ins;
 //   8. with BENCH=1: time and CPU per request at a fixed rate, Node against
 //      the runner (the grocery list's read, World Weather's routes);
-//   9. with WARM_A > 0 (warm instances): an app's globals last between its
-//      requests and never reach another app or database, an instance is
-//      recycled and let go after an error, a busy one is not waited for.
+//   9. with WARM_A > 0 (warm instances, the runner's default): an app's
+//      globals last between its requests and never reach another app or
+//      database, an instance is recycled and let go after an error, a busy
+//      one is not waited for (WARM_A=0: every request starts from nothing);
+//  10. each app database in a process of its own: what its lockdown refuses
+//      (opening a file, the runner's memory, a socket, ptrace) kills that
+//      process and nothing else, a process that exits costs its app only
+//      the requests it had, and an app looping beside a quiet one on one
+//      CPU barely slows it (BENCH=1 adds memory and start time per app).
 // Prints a JSON summary and exits non-zero on any failure.
 
 const crypto = require('crypto');
@@ -420,12 +426,13 @@ async function instances(get) {
     const after = (await get(RUNNER_A, '/count', { app: 604, db: D1 })).json;
     check(bad.status === status && after.n === 1 && after.boot !== before.boot, `warm: let go after ${route}`, { before, bad: bad.status, after });
   }
-  // A busy instance is not waited for: the second request runs fresh.
+  // A busy instance is not waited for: the second request runs in another
+  // instance (a new warm one, or a fresh one at WASM_WARM_PER_MODULE), with globals of its own.
   const w = (await get(RUNNER_A, '/count', { app: 605, db: D1 })).json;
   const both = (await Promise.all([get(RUNNER_A, '/slowcount', { app: 605, db: D1 }), get(RUNNER_A, '/slowcount', { app: 605, db: D1 })])).map((r) => r.json);
   const onWarm = both.find((x) => x.boot === w.boot);
   const onFresh = both.find((x) => x.boot !== w.boot);
-  check(onWarm && onFresh && onWarm.n === 2 && onFresh.n === 1, 'warm: a request finding the instance busy runs fresh', { w, both });
+  check(onWarm && onFresh && onWarm.n === 2 && onFresh.n === 1, 'warm: a request finding the instance busy runs in another, not waiting', { w, both });
   summary.instances = out;
 }
 
@@ -470,6 +477,81 @@ async function demo() {
   const a = APPS.grocery;
   const sse = await request(`${RUNNER_A}/api/changes`, { headers: { 'x-usernode-pass': mintPass(KEYS, { app: a.app, ses: a.ses, mod: a.mod, db: a.db, user: 7, env: envFor(a) }), 'x-usernode-token': mintToken(KEYS, a.app, 7, 'alice') } });
   check(sse.status === 200 && String(sse.headers['content-type']).startsWith('text/event-stream') && sse.body.toString().startsWith('retry: 3000'), 'live updates: the stream opens and closes', { status: sse.status, type: sse.headers['content-type'], body: sse.body.toString() });
+
+  await processes(get);
+  await neighbour(get);
+}
+
+// ---------------------------------------------------------------- 10: a process for each app
+
+async function health(base) {
+  return JSON.parse((await request(base + '/health')).body.toString());
+}
+
+/** What an app's process may not do kills it, and only it. */
+async function processes(get) {
+  const one = { app: 701, db: 'app_demo_staging_s701_000701_w' };
+  const two = { app: 702, db: 'app_demo_staging_s702_000702_w' };
+  const h0 = await health(RUNNER_A);
+  check(h0.ok === true && h0.locked_down === true, 'processes: the runner\'s app processes are locked down', h0);
+  check((await get(RUNNER_A, '/crypto', one)).status === 200 && (await get(RUNNER_A, '/crypto', two)).status === 200, 'processes: two apps answer');
+  const h1 = await health(RUNNER_A);
+  check(h1.apps >= 2, 'processes: each app database has a process of its own', h1);
+  const out = {};
+  for (const hook of ['forbidden-open', 'forbidden-read-runner', 'forbidden-socket', 'forbidden-ptrace', 'exit-process']) {
+    // Another app's request is in flight (an outside call of 300 ms) when this one's process goes.
+    const inFlight = get(RUNNER_A, '/slowcount', two);
+    await sleep(50);
+    const r = await get(RUNNER_A, '/crypto', Object.assign({ headers: { 'x-usernode-test': hook } }, one));
+    const other = await inFlight;
+    const again = await get(RUNNER_A, '/crypto', one);
+    const said = JSON.stringify(r.json);
+    const want = hook === 'exit-process' ? /exit 134/ : /SIGSYS/;
+    check(r.status === 500 && want.test(said), `processes: ${hook} ends the app's process`, r);
+    check(other.status === 200, `processes: ${hook}: another app's request in flight is answered`, other);
+    check(again.status === 200, `processes: ${hook}: the app's next request gets a new process`, again);
+    out[hook] = { status: r.status, error: r.json && r.json.error, other_app: other.status, next: again.status };
+  }
+  summary.processes = out;
+}
+
+/** One app loops while another answers 50 requests a second, the runner held to one CPU. */
+async function neighbour(get) {
+  const runner = `${process.env.CONTAINER_PREFIX}-runner-a`;
+  const cpus = execFileSync('docker', ['info', '--format', '{{.NCPU}}'], { encoding: 'utf8' }).trim();
+  execFileSync('docker', ['update', '--cpuset-cpus', '0', runner]);
+  try {
+    const quiet = { app: 711, db: 'app_demo_staging_s711_000711_w' };
+    const busy = { app: 712, db: 'app_demo_staging_s712_000712_w' };
+    await get(RUNNER_A, '/crypto', quiet);
+    await get(RUNNER_A, '/crypto', busy);
+    const sample = async (seconds) => {
+      const times = [];
+      let failed = 0;
+      const t0 = Date.now();
+      const all = [];
+      for (let i = 0; Date.now() - t0 < seconds * 1000; i++) {
+        const wait = t0 + i * 20 - Date.now();
+        if (wait > 0) await sleep(wait);
+        const s = process.hrtime.bigint();
+        all.push(get(RUNNER_A, '/crypto', quiet).then((r) => { if (r.status === 200) times.push(Number(process.hrtime.bigint() - s) / 1e6); else failed++; }));
+      }
+      await Promise.all(all);
+      return { answered: times.length, failed, p50_ms: pct(times, 0.5), p99_ms: pct(times, 0.99) };
+    };
+    const alone = await sample(4);
+    let stop = false;
+    let spins = 0;
+    const loops = Array.from({ length: 4 }, async () => { while (!stop) { await get(RUNNER_A, '/spin', busy); spins++; } });
+    await sleep(300);
+    const beside = await sample(4);
+    stop = true;
+    await Promise.all(loops);
+    summary.neighbour = { cpus: 1, quiet_alone: alone, quiet_beside_four_loops: beside, loop_requests_ended: spins };
+    check(beside.failed === 0 && beside.p99_ms < Math.max(50, alone.p99_ms * 5), 'bad neighbour: four loops in another app barely slow a quiet one', summary.neighbour);
+  } finally {
+    execFileSync('docker', ['update', '--cpuset-cpus', `0-${Number(cpus) - 1}`, runner]);
+  }
 }
 
 // ---------------------------------------------------------------- 7: World Weather
@@ -606,29 +688,41 @@ async function bench() {
   summary.bench = {
     mode: Number(process.env.WARM_A || 0) > 0 ? `warm (WASM_WARM=${process.env.WARM_A})` : 'fresh',
     rate_per_s: 50, seconds: Number(process.env.BENCH_SECONDS || 20),
-    machine: 'Docker Desktop on this Mac (arm64); cpu from each container\'s cgroup', results: out,
+    machine: 'Docker Desktop on this Mac (arm64); cpu from each container\'s cgroup (the runner\'s app processes included)', results: out,
     memory: await memory(),
   };
 }
 
-function rssKb(container) {
-  const t = execFileSync('docker', ['exec', container, 'cat', '/proc/1/status'], { encoding: 'utf8' });
-  return Number(/VmRSS:\s+(\d+)/.exec(t)[1]);
+/** The memory of every process in the container (PSS: shared pages divided among those that map them), in KiB. */
+function pssKb(container) {
+  // Privileged: every runner process is not dumpable, so reading its figures takes ptrace rights.
+  const t = execFileSync('docker', ['exec', '--privileged', '-u', '0', container, 'sh', '-c', 'cat /proc/[0-9]*/smaps_rollup 2>/dev/null | grep "^Pss:"'], { encoding: 'utf8' });
+  return t.split('\n').filter(Boolean).reduce((sum, l) => sum + Number(/(\d+)/.exec(l)[1]), 0);
 }
 
-/** The runner's resident memory before and after requests for many apps of one module (warm: one instance each). */
+/** The runner's memory before and after requests for many apps of one module (each its own process), and their first requests' times. */
 async function memory() {
   const runner = `${process.env.CONTAINER_PREFIX}-runner-a`;
   const out = {};
   const each = async (label, a, path, count, firstApp) => {
-    const before = rssKb(runner);
+    const before = pssKb(runner);
+    const first = [];
+    const second = [];
     for (let i = 0; i < count; i++) {
-      const pass = mintPass(KEYS, { app: firstApp + i, ses: a.ses, mod: a.mod, db: a.db, user: 7, env: envFor(a) });
-      const r = await request(RUNNER_A + path, { headers: { 'x-usernode-pass': pass, 'x-usernode-token': mintToken(KEYS, firstApp + i, 7, 'alice') } });
-      check(r.status === 200, `memory: ${label} answers`, r.status);
+      const headers = () => ({ 'x-usernode-pass': mintPass(KEYS, { app: firstApp + i, ses: a.ses, mod: a.mod, db: a.db, user: 7, env: envFor(a) }), 'x-usernode-token': mintToken(KEYS, firstApp + i, 7, 'alice') });
+      for (const times of [first, second]) {
+        const t0 = process.hrtime.bigint();
+        const r = await request(RUNNER_A + path, { headers: headers() });
+        times.push(Number(process.hrtime.bigint() - t0) / 1e6);
+        check(r.status === 200, `memory: ${label} answers`, r.status);
+      }
     }
-    const after = rssKb(runner);
-    out[label] = { apps: count, rss_mb_before: Math.round(before / 102.4) / 10, rss_mb_after: Math.round(after / 102.4) / 10, mb_per_app: Math.round(((after - before) / count / 1024) * 100) / 100 };
+    const after = pssKb(runner);
+    out[label] = {
+      apps: count, pss_mb_before: Math.round(before / 102.4) / 10, pss_mb_after: Math.round(after / 102.4) / 10, mb_per_app: Math.round(((after - before) / count / 1024) * 100) / 100,
+      first_request_ms: { p50: pct(first, 0.5), max: pct(first, 1) }, second_request_ms: { p50: pct(second, 0.5), max: pct(second, 1) },
+      processes: (await health(RUNNER_A)).apps,
+    };
   };
   await each('grocery list, /api/list', APPS.grocery, '/api/list', 20, 9000);
   if (APPS.ww) await each('World Weather, /api/regions/BR/15 (853 districts kept)', APPS.ww, '/api/regions/BR/15', 10, 9100);

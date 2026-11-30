@@ -1,27 +1,33 @@
-//! Running a module: a fresh instance per request, linked to a fresh
-//! instance of the shared QuickJS plugin, talking to the host through
-//! stdin/stdout frames (the guest's runtime.js), with a time limit.
+//! Running a module, inside an app's own process (worker.rs): a fresh
+//! instance per request, linked to a fresh instance of the shared QuickJS
+//! plugin, talking to the host through stdin/stdout frames (the guest's
+//! runtime.js), with a time limit.
 //!
 //! The plugin imports a handful of WASI functions, implemented here and
 //! nothing more: stdin is the frames the host has for the guest, stdout is
 //! the frames the guest has for the host, stderr is the app's console (kept
-//! for the log), there is no environment, no file system, and the clocks
-//! and randomness are the host's. When the guest reads stdin with nothing
-//! left to read and a call frame waiting, the host runs the calls (queries,
-//! fetches) and answers; the instance waits without holding a thread.
+//! for the log), there is no environment, no file system, the clocks are
+//! the host's to the millisecond (no precise timers: what JavaScript sees
+//! through `Date.now()` anyway), and randomness is the host's. When the
+//! guest reads stdin with nothing left to read and a call frame waiting,
+//! the call frame goes to the runner, which runs the calls (queries,
+//! fetches, files) and answers; the instance waits without holding a thread.
+//! The answer ('R') goes to the runner as the guest writes it.
 //!
 //! A warm instance (`run_warm`, WASM_WARM) is the same, kept: after each
 //! request the guest writes a 'D' frame and reads again, and that read waits
-//! for the next job. Each job brings its own request frame, host-call state
-//! (pass, operation ID, pinned connections), reply channel and time limit.
+//! for the next job. Each job brings its own request frame, port to the
+//! runner, time limit and lane.
+//!
+//! The runner compiles modules (`compiler`); this process only loads what it
+//! compiled (`Runtime::load`), with the same settings (`config`).
 
-use crate::calls::Calls;
-use crate::modules::{Files, Loaded};
+use crate::ipc;
+use crate::lane::LaneState;
 use anyhow::{anyhow, Result};
-use bytes::Bytes;
 use ring::rand::SecureRandom;
 use serde::Deserialize;
-use std::sync::Arc;
+use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 use tokio::sync::{mpsc, oneshot};
 use wasmtime::{
@@ -31,21 +37,16 @@ use wasmtime::{
 
 /// The app's console kept per request, for the log.
 const STDERR_MAX: usize = 16 << 10;
-
-/// The app's answer, once it has one.
-pub struct Reply {
-    pub status: u16,
-    pub headers: Vec<(String, String)>,
-    pub body: Bytes,
-}
+/// The clocks the guest reads: to the millisecond.
+const CLOCK_STEP_NS: u64 = 1_000_000;
 
 /// How a run (or one request of a warm instance) ended.
+#[derive(Default)]
 pub struct Outcome {
-    /// The status the app answered with, if it did.
-    pub status: Option<u16>,
     pub error: Option<String>,
     pub stderr: String,
-    pub calls: Box<Calls>,
+    /// The guest wrote its answer.
+    pub replied: bool,
     /// A warm instance's guest says it is not sound any more (an uncaught
     /// error, process.exit, a request it did not answer).
     pub discard: bool,
@@ -53,13 +54,26 @@ pub struct Outcome {
     pub memory: usize,
 }
 
+/// Where a run's frames go: to the runner, under the run's number. Host
+/// calls wait on `answers` for the runner's 'A' frame.
+pub struct Port {
+    pub id: u64,
+    pub out: mpsc::UnboundedSender<Vec<u8>>,
+    pub answers: mpsc::UnboundedReceiver<Vec<u8>>,
+}
+
+impl Port {
+    fn send(&self, kind: u8, payload: &[u8]) {
+        let _ = self.out.send(ipc::encode(kind, self.id, payload));
+    }
+}
+
 /// One request for a warm instance.
 pub struct Job {
     /// The 'Q' frame payload.
     pub input: Vec<u8>,
-    pub calls: Box<Calls>,
+    pub port: Port,
     pub cpu: Duration,
-    pub reply: oneshot::Sender<Reply>,
     pub done: oneshot::Sender<Outcome>,
 }
 
@@ -69,14 +83,16 @@ pub struct Ctx {
     inpos: usize,
     outbox: Vec<u8>,
     pending: Option<Vec<u8>>,
-    reply: Option<oneshot::Sender<Reply>>,
-    status: Option<u16>,
+    port: Option<Port>,
+    replied: bool,
     stderr: Vec<u8>,
-    calls: Option<Box<Calls>>,
     ticks: u64,
     max_ticks: u64,
-    files: Arc<Files>,
     epoch_ms: u64,
+    lane: Arc<LaneState>,
+    /// Counts the instance as running (the epoch clock ticks only then).
+    running: Option<Running>,
+    active: Arc<Active>,
     /// Warm only: where the next request comes from, and where the current one reports its end.
     jobs: Option<mpsc::Receiver<Job>>,
     done: Option<oneshot::Sender<Outcome>>,
@@ -90,21 +106,46 @@ struct DoneHead {
     discard: bool,
 }
 
-#[derive(Deserialize)]
-struct ReplyHead {
-    s: u16,
-    #[serde(default)]
-    h: Vec<(String, String)>,
-    #[serde(default)]
-    f: Option<String>,
+/// The compile settings the runner and its app processes share: a module
+/// the runner compiled loads only into an engine made with the same.
+pub fn config() -> Config {
+    let mut c = Config::new();
+    c.epoch_interruption(true);
+    c.memory_init_cow(true);
+    c
+}
+
+/// The runner's engine: compiles, never runs.
+pub fn compiler() -> Result<Engine> {
+    Engine::new(&config()).map_err(werr)
+}
+
+/// How many instances are running, so the epoch clock sleeps when none is.
+pub struct Active {
+    n: Mutex<usize>,
+    cv: Condvar,
+}
+
+/// Held while an instance runs a request.
+pub struct Running(Arc<Active>);
+impl Running {
+    fn new(a: &Arc<Active>) -> Self {
+        *a.n.lock().unwrap() += 1;
+        a.cv.notify_one();
+        Running(a.clone())
+    }
+}
+impl Drop for Running {
+    fn drop(&mut self) {
+        *self.0.n.lock().unwrap() -= 1;
+    }
 }
 
 pub struct Runtime {
     pub engine: Engine,
     plugin: InstancePre<Ctx>,
-    /// The plugin's SHA-256 (16 hex): a module is only run against the plugin it was built for.
-    pub engine_id: String,
     epoch: Duration,
+    active: Arc<Active>,
 }
 
 fn werr(e: wasmtime::Error) -> anyhow::Error {
@@ -112,10 +153,11 @@ fn werr(e: wasmtime::Error) -> anyhow::Error {
 }
 
 impl Runtime {
-    pub fn new(plugin_path: &std::path::Path, slots: u32, memory_bytes: usize, epoch: Duration) -> Result<Self> {
-        let mut c = Config::new();
-        c.epoch_interruption(true);
-        c.memory_init_cow(true);
+    /// The engine of an app's process: `plugin` is the shared QuickJS engine
+    /// as the runner compiled it (mapped from the file, so its code pages
+    /// are shared between the processes), at most `slots` instances at once.
+    pub fn new(plugin: &std::path::Path, slots: u32, memory_bytes: usize, epoch: Duration) -> Result<Self> {
+        let mut c = config();
         let mut p = PoolingAllocationConfig::default();
         p.total_core_instances(slots * 2);
         p.total_memories(slots);
@@ -123,90 +165,103 @@ impl Runtime {
         p.total_stacks(slots);
         p.max_memory_size(memory_bytes);
         p.table_elements(20_000);
-        p.max_unused_warm_slots(64.min(slots));
+        p.max_unused_warm_slots(8.min(slots));
         c.allocation_strategy(InstanceAllocationStrategy::Pooling(p));
         let engine = Engine::new(&c).map_err(werr)?;
-
-        let bytes = std::fs::read(plugin_path).map_err(|e| anyhow!("reading the plugin {}: {e}", plugin_path.display()))?;
-        let engine_id = wasm_common::sha256_hex(&bytes)[..16].to_string();
-        let t = Instant::now();
-        let plugin = Module::new(&engine, &bytes).map_err(werr)?;
+        // SAFETY: the runner compiled this file from the image's plugin with `config()`.
+        let module = unsafe { Module::deserialize_file(&engine, plugin) }.map_err(|e| anyhow!("loading the plugin {}: {e:?}", plugin.display()))?;
         let mut linker = Linker::new(&engine);
         wasi(&mut linker).map_err(werr)?;
-        let plugin = linker.instantiate_pre(&plugin).map_err(werr)?;
-        wasm_common::log::info("plugin compiled", serde_json::json!({ "engine": engine_id, "ms": t.elapsed().as_secs_f64() * 1e3 }));
+        let plugin = linker.instantiate_pre(&module).map_err(werr)?;
 
-        // The clock that interrupts a guest: one tick every EPOCH_MS.
-        let e2 = engine.clone();
-        std::thread::Builder::new().name("epoch".into()).spawn(move || loop {
-            std::thread::sleep(epoch);
-            e2.increment_epoch();
+        // The clock that interrupts a guest: one tick every EPOCH_MS while
+        // an instance runs, none while the app is idle.
+        let active = Arc::new(Active { n: Mutex::new(0), cv: Condvar::new() });
+        let (e2, a2) = (engine.clone(), active.clone());
+        // Started for real before this returns: a thread's own start-up makes
+        // system calls the lockdown refuses, so it must be done before the
+        // process seals itself (worker.rs), whatever the scheduler does.
+        let (started, up) = std::sync::mpsc::channel();
+        std::thread::Builder::new().name("epoch".into()).spawn(move || {
+            let _ = started.send(());
+            loop {
+                {
+                    let mut n = a2.n.lock().unwrap();
+                    while *n == 0 {
+                        n = a2.cv.wait(n).unwrap();
+                    }
+                }
+                std::thread::sleep(epoch);
+                e2.increment_epoch();
+            }
         })?;
-        Ok(Runtime { engine, plugin, engine_id, epoch })
+        up.recv().map_err(|_| anyhow!("the epoch thread did not start"))?;
+        Ok(Runtime { engine, plugin, epoch, active })
+    }
+
+    /// A module the runner compiled.
+    pub fn load(&self, compiled: &[u8]) -> Result<Module> {
+        // SAFETY: only the runner sends modules (worker.rs reads them from its socket), compiled with `config()`.
+        unsafe { Module::deserialize(&self.engine, compiled) }.map_err(werr)
     }
 
     /// Runs `module` with `input` (a 'Q' frame payload) on stdin. The reply
-    /// goes out on `reply` as soon as the guest writes it; the run goes on
-    /// to its end (work after the answer) and reports how it ended.
-    pub async fn run(&self, module: &Loaded, input: &[u8], calls: Box<Calls>, cpu: Duration, memory: usize, reply: oneshot::Sender<Reply>) -> Outcome {
-        let mut ctx = self.ctx(module, memory);
+    /// goes to the runner as soon as the guest writes it; the run goes on to
+    /// its end (work after the answer) and reports how it ended.
+    pub async fn run(&self, module: &Module, input: &[u8], port: Port, cpu: Duration, memory: usize, lane: Arc<LaneState>) -> Outcome {
+        let mut ctx = self.ctx(memory, lane);
         ctx.inbox.extend_from_slice(&(input.len() as u32).to_le_bytes());
         ctx.inbox.extend_from_slice(input);
-        ctx.reply = Some(reply);
-        ctx.calls = Some(calls);
+        ctx.port = Some(port);
         ctx.max_ticks = ticks_for(cpu, ctx.epoch_ms);
+        ctx.running = Some(Running::new(&self.active));
         let mut store = self.store(ctx);
-        let error = match self.start(&mut store, &module.module).await {
+        let error = match self.start(&mut store, module).await {
             Ok(()) => None,
             Err(e) => Some(describe(&e)),
         };
         let ctx = store.into_data();
-        Outcome {
-            status: ctx.status,
-            error,
-            stderr: String::from_utf8_lossy(&ctx.stderr).into_owned(),
-            calls: ctx.calls.expect("calls are put back after each frame"),
-            discard: false,
-            memory: ctx.memory,
-        }
+        Outcome { error, stderr: String::from_utf8_lossy(&ctx.stderr).into_owned(), replied: ctx.replied, discard: false, memory: ctx.memory }
     }
 
     /// A warm instance: serves the jobs that come on `jobs` until the guest
     /// stops (a trap, the time limit, it let itself go) or the channel
     /// closes. A request in progress when it stops gets its outcome, with the error.
-    pub async fn run_warm(&self, module: &Loaded, cpu: Duration, memory: usize, jobs: mpsc::Receiver<Job>) {
-        let mut ctx = self.ctx(module, memory);
+    pub async fn run_warm(&self, module: &Module, cpu: Duration, memory: usize, jobs: mpsc::Receiver<Job>, lane: Arc<LaneState>) {
+        let mut ctx = self.ctx(memory, lane);
         ctx.jobs = Some(jobs);
         // What runs before the first request is read (the guest runtime's own
         // top level) gets a request's time, as it does in a fresh instance.
         ctx.max_ticks = ticks_for(cpu, ctx.epoch_ms);
+        ctx.running = Some(Running::new(&self.active));
         let mut store = self.store(ctx);
-        let r = self.start(&mut store, &module.module).await;
+        let r = self.start(&mut store, module).await;
         let mut ctx = store.into_data();
-        if let (Some(done), Some(calls)) = (ctx.done.take(), ctx.calls.take()) {
+        if let Some(done) = ctx.done.take() {
             let error = match r {
                 Err(e) => describe(&e),
                 Ok(()) => "the app's instance stopped".into(),
             };
-            let _ = done.send(Outcome { status: ctx.status, error: Some(error), stderr: String::from_utf8_lossy(&ctx.stderr).into_owned(), calls, discard: true, memory: ctx.memory });
+            let _ = done.send(Outcome { error: Some(error), stderr: String::from_utf8_lossy(&ctx.stderr).into_owned(), replied: ctx.replied, discard: true, memory: ctx.memory });
         }
     }
 
-    fn ctx(&self, module: &Loaded, memory: usize) -> Ctx {
+    fn ctx(&self, memory: usize, lane: Arc<LaneState>) -> Ctx {
         Ctx {
             limits: StoreLimitsBuilder::new().memory_size(memory).instances(4).build(),
             inbox: vec![],
             inpos: 0,
             outbox: vec![],
             pending: None,
-            reply: None,
-            status: None,
+            port: None,
+            replied: false,
             stderr: vec![],
-            calls: None,
             ticks: 0,
             max_ticks: 1,
-            files: module.files.clone(),
             epoch_ms: self.epoch.as_millis().max(1) as u64,
+            lane,
+            running: None,
+            active: self.active.clone(),
             jobs: None,
             done: None,
             memory: 0,
@@ -223,6 +278,8 @@ impl Runtime {
             if d.ticks > d.max_ticks {
                 Err(wasmtime::Error::msg("time limit"))
             } else {
+                // Yield at each tick: other requests of this app get the
+                // thread, and the lane may move this one (lane.rs).
                 Ok(UpdateDeadline::Yield(1))
             }
         });
@@ -256,6 +313,11 @@ fn describe(e: &anyhow::Error) -> String {
     }
 }
 
+/// A clock reading, to the millisecond.
+fn coarse(ns: u64) -> u64 {
+    ns - ns % CLOCK_STEP_NS
+}
+
 // ---------------------------------------------------------------- WASI, the little the plugin uses
 
 fn mem<'a>(c: &'a mut Caller<'_, Ctx>) -> wasmtime::Result<(&'a mut [u8], &'a mut Ctx)> {
@@ -275,7 +337,7 @@ const ESPIPE: i32 = 70;
 const EINVAL: i32 = 28;
 
 /// Frames the guest wrote on stdout: a call frame waits for the next read;
-/// the reply frame goes out at once.
+/// the reply frame goes to the runner at once.
 fn take_frames(ctx: &mut Ctx) -> wasmtime::Result<()> {
     while ctx.outbox.len() >= 4 {
         let n = u32::from_le_bytes(ctx.outbox[0..4].try_into().unwrap()) as usize;
@@ -292,15 +354,12 @@ fn take_frames(ctx: &mut Ctx) -> wasmtime::Result<()> {
                 ctx.pending = Some(payload);
             }
             Some(b'R') => {
-                let nl = payload.iter().position(|&b| b == b'\n');
-                let head: ReplyHead = serde_json::from_slice(&payload[1..nl.unwrap_or(payload.len())]).map_err(|e| wasmtime::Error::msg(format!("bad reply frame: {e}")))?;
-                let body = match &head.f {
-                    Some(f) => ctx.files.get(f).unwrap_or_default(),
-                    None => nl.map(|i| Bytes::copy_from_slice(&payload[i + 1..])).unwrap_or_default(),
-                };
-                if let Some(tx) = ctx.reply.take() {
-                    ctx.status = Some(head.s);
-                    let _ = tx.send(Reply { status: head.s, headers: head.h, body });
+                // The first answer is the request's; the runner reads it.
+                if !ctx.replied {
+                    if let Some(port) = &ctx.port {
+                        port.send(ipc::REPLY, &payload);
+                        ctx.replied = true;
+                    }
                 }
             }
             Some(b'D') => {
@@ -308,10 +367,12 @@ fn take_frames(ctx: &mut Ctx) -> wasmtime::Result<()> {
                 // instance waits for the next request at its next read.
                 let nl = payload.iter().position(|&b| b == b'\n');
                 let head: DoneHead = serde_json::from_slice(&payload[1..nl.unwrap_or(payload.len())]).unwrap_or(DoneHead { discard: true });
-                if let (Some(done), Some(calls)) = (ctx.done.take(), ctx.calls.take()) {
-                    ctx.reply = None;
+                if let Some(done) = ctx.done.take() {
+                    ctx.port = None;
+                    ctx.running = None;
                     let stderr = std::mem::take(&mut ctx.stderr);
-                    let _ = done.send(Outcome { status: ctx.status.take(), error: None, stderr: String::from_utf8_lossy(&stderr).into_owned(), calls, discard: head.discard, memory: ctx.memory });
+                    let replied = std::mem::replace(&mut ctx.replied, false);
+                    let _ = done.send(Outcome { error: None, stderr: String::from_utf8_lossy(&stderr).into_owned(), replied, discard: head.discard, memory: ctx.memory });
                 }
             }
             _ => return Err(wasmtime::Error::msg("guest wrote an unknown frame")),
@@ -354,11 +415,13 @@ fn wasi(l: &mut Linker<Ctx>) -> wasmtime::Result<()> {
             }
             if c.data().inpos >= c.data().inbox.len() {
                 if let Some(call) = c.data_mut().pending.take() {
-                    // Run the calls with the store's data set aside, then hand the answer in.
-                    let mut calls = c.data_mut().calls.take().expect("calls");
-                    let answer = calls.execute(&call).await;
+                    // The runner runs the calls; the instance waits for its answer.
+                    let mut port = c.data_mut().port.take().ok_or_else(|| wasmtime::Error::msg("a call outside a request"))?;
+                    port.send(ipc::CALL, &call);
+                    let answer = port.answers.recv().await;
                     let ctx = c.data_mut();
-                    ctx.calls = Some(calls);
+                    ctx.port = Some(port);
+                    let answer = answer.ok_or_else(|| wasmtime::Error::msg("the runner stopped the request"))?;
                     ctx.inbox.clear();
                     ctx.inpos = 0;
                     ctx.inbox.extend_from_slice(&(answer.len() as u32).to_le_bytes());
@@ -367,6 +430,7 @@ fn wasi(l: &mut Linker<Ctx>) -> wasmtime::Result<()> {
                     // A warm instance between requests: wait for the next one
                     // (none: the runner let it go, and the guest reads its end).
                     let mut jobs = c.data_mut().jobs.take().expect("jobs");
+                    c.data_mut().running = None;
                     let job = jobs.recv().await;
                     let ctx = c.data_mut();
                     ctx.jobs = Some(jobs);
@@ -375,13 +439,14 @@ fn wasi(l: &mut Linker<Ctx>) -> wasmtime::Result<()> {
                         ctx.inpos = 0;
                         ctx.inbox.extend_from_slice(&(job.input.len() as u32).to_le_bytes());
                         ctx.inbox.extend_from_slice(&job.input);
-                        ctx.calls = Some(job.calls);
-                        ctx.reply = Some(job.reply);
+                        ctx.port = Some(job.port);
+                        ctx.replied = false;
                         ctx.done = Some(job.done);
-                        ctx.status = None;
                         ctx.stderr.clear();
                         ctx.ticks = 0;
                         ctx.max_ticks = ticks_for(job.cpu, ctx.epoch_ms);
+                        ctx.lane.new_job();
+                        ctx.running = Some(Running::new(&ctx.active));
                     }
                 }
             }
@@ -434,13 +499,14 @@ fn wasi(l: &mut Linker<Ctx>) -> wasmtime::Result<()> {
     l.func_wrap(m, "sched_yield", || 0i32)?;
     l.func_wrap(m, "proc_exit", |code: i32| -> wasmtime::Result<()> { Err(wasmtime::Error::msg(format!("exit {code}"))) })?;
     l.func_wrap(m, "clock_time_get", |mut c: Caller<'_, Ctx>, id: i32, _precision: i64, p: i32| -> wasmtime::Result<i32> {
+        // To the millisecond whatever precision is asked: nothing to time another app's memory with.
         let ns: u64 = match id {
             0 => std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(0),
             1..=3 => monotonic_ns(),
             _ => return Ok(EINVAL),
         };
         let (d, _) = mem(&mut c)?;
-        d.get_mut(p as usize..p as usize + 8).ok_or_else(|| wasmtime::Error::msg("out of bounds"))?.copy_from_slice(&ns.to_le_bytes());
+        d.get_mut(p as usize..p as usize + 8).ok_or_else(|| wasmtime::Error::msg("out of bounds"))?.copy_from_slice(&coarse(ns).to_le_bytes());
         Ok(0)
     })?;
     l.func_wrap(m, "random_get", |mut c: Caller<'_, Ctx>, p: i32, n: i32| -> wasmtime::Result<i32> {
@@ -455,4 +521,16 @@ fn wasi(l: &mut Linker<Ctx>) -> wasmtime::Result<()> {
 fn monotonic_ns() -> u64 {
     static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
     START.get_or_init(Instant::now).elapsed().as_nanos() as u64
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clocks_to_the_millisecond() {
+        assert_eq!(coarse(1_234_567_890), 1_234_000_000);
+        assert_eq!(coarse(999_999), 0);
+        assert_eq!(coarse(5_000_000), 5_000_000);
+    }
 }

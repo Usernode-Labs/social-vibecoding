@@ -1,27 +1,39 @@
-//! The Wasm runner: runs app modules for previews, a fresh instance per
-//! request, and builds them from source.
+//! The Wasm runner: runs app modules for previews, each app database's in a
+//! process of its own, and builds them from source.
 //!
-//!   GET  /health        200 (a request without a pass)
+//!   GET  /health        200 (a request without a pass); 503 until an app process has started
 //!   POST /_wasm/build   bearer WASM_RUNNER_TOKEN, a gzip tar: the module, or 422 with the reason
 //!   POST /_wasm/setup   bearer + a `setup` pass: the module's top-level code once, queries allowed
 //!   anything else       with x-usernode-pass: the app's request
 //!
-//! A request runs in a fresh instance, or with WASM_WARM=N in a warm instance
-//! of its app (warm.rs).
+//! This process never runs an app's code. It checks passes, fetches and
+//! compiles modules, answers the apps' host calls (queries, outside calls,
+//! files, tokens) and keeps every secret. Each app database's requests run
+//! in its own process (`wasm-runner --worker`, worker.rs), locked down
+//! (lockdown.rs) and started by workers.rs. A request runs in a warm
+//! instance of its app (warm.rs), or in a fresh one when its app's warm
+//! instances are all busy or with WASM_WARM=0.
 //!
 //! See ../README.md for the contract and configuration.
 
 mod bundle;
 mod calls;
 mod config;
+mod cpus;
 mod data;
 mod engine;
 mod fetch;
 mod identity;
+mod ipc;
+mod lane;
+mod lockdown;
 mod modules;
+mod requests;
 mod warm;
+mod worker;
+mod workers;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::header::{HeaderName, HeaderValue};
@@ -31,7 +43,6 @@ use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::sync::{mpsc, oneshot};
 use wasm_common::log;
 use wasm_common::pass::{now_s, Pass, PassKey, Scope};
 
@@ -41,25 +52,30 @@ const MAX_SOURCE: usize = 20 << 20;
 struct State {
     cfg: config::Config,
     passes: PassKey,
-    runtime: engine::Runtime,
+    engine_id: String,
     modules: modules::Store,
     builder: bundle::Builder,
+    workers: Arc<workers::Pool>,
     data: Arc<data::DataClient>,
     fetcher: Arc<fetch::Fetcher>,
     identity: Arc<identity::Identity>,
+    /// Request numbers at the data service.
     rid: AtomicU64,
+    /// Run numbers between this process and the apps' processes.
+    runs: AtomicU64,
     warm: warm::Pool<WarmHandle>,
+    requests: requests::RequestLog,
 }
 
-/// A warm instance: where its requests go, and how it is let go.
+/// A warm instance: the app's process that holds it, and its number there.
 #[derive(Clone)]
 struct WarmHandle {
-    jobs: mpsc::Sender<engine::Job>,
-    task: tokio::task::AbortHandle,
+    worker: Arc<workers::Worker>,
+    inst: u64,
 }
 impl WarmHandle {
     fn retire(&self) {
-        self.task.abort();
+        self.worker.retire(self.inst);
     }
 }
 
@@ -74,21 +90,63 @@ fn json_reply(status: StatusCode, v: Value) -> Res {
 fn refuse(status: StatusCode, why: &str) -> Res {
     json_reply(status, json!({ "error": why }))
 }
-
-fn main() -> Result<()> {
-    let cfg = config::Config::from_env()?;
-    let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(cfg.workers).enable_all().build()?;
-    rt.block_on(serve(cfg))
+/// No process for the request's app now.
+fn refused(r: workers::Refused) -> Res {
+    let (status, why) = match r {
+        workers::Refused::Full => (StatusCode::SERVICE_UNAVAILABLE, "the runner has no room for another app right now".to_string()),
+        workers::Refused::Busy => (StatusCode::SERVICE_UNAVAILABLE, "the app has too many requests in progress on this runner".to_string()),
+        workers::Refused::Failed(why) => (StatusCode::BAD_GATEWAY, why),
+    };
+    let mut res = refuse(status, &why);
+    if status == StatusCode::SERVICE_UNAVAILABLE {
+        res.headers_mut().insert("retry-after", HeaderValue::from_static("1"));
+    }
+    res
 }
 
-async fn serve(mut cfg: config::Config) -> Result<()> {
-    let passes = PassKey::from_base64(&cfg.pass_pubkey)?;
-    if cfg.warm > 0 {
-        // Warm instances hold their slots: leave room for fresh ones beside them.
-        cfg.slots = cfg.slots.max(cfg.warm_max as u32 + 64);
+fn main() -> Result<()> {
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("--worker") {
+        worker::main(args.get(2).map(String::as_str).unwrap_or("{}"));
     }
-    let runtime = engine::Runtime::new(&cfg.plugin, cfg.slots, cfg.memory_bytes, cfg.epoch)?;
-    let modules = modules::Store::new(runtime.engine.clone(), runtime.engine_id.clone(), cfg.module_url.clone(), cfg.runner_token.clone(), cfg.module_cache_bytes)?;
+    lockdown::front();
+    let cfg = config::Config::from_env()?;
+    // The runner's own lines (a line per request among them) in batches; app processes write at once.
+    if !cfg.log_every.is_zero() {
+        log::batch(cfg.log_every);
+    }
+    // Before any thread or app process exists: they all inherit it (cpus.rs).
+    let cpus = cpus::limit(cfg.cpus);
+    let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(cfg.workers).enable_all().build()?;
+    rt.block_on(serve(cfg, cpus))
+}
+
+/// The plugin compiled once for this runner's engine, in a file every app
+/// process maps (its code pages shared between them): its path and id.
+fn compile_plugin(engine: &wasmtime::Engine, cfg: &config::Config) -> Result<(std::path::PathBuf, String)> {
+    let t = Instant::now();
+    let bytes = std::fs::read(&cfg.plugin).with_context(|| format!("reading the plugin {}", cfg.plugin.display()))?;
+    let engine_id = wasm_common::sha256_hex(&bytes)[..16].to_string();
+    let compiled = engine.precompile_module(&bytes).map_err(|e| anyhow::anyhow!("compiling the plugin: {e:?}"))?;
+    let dir = cfg.build_dir.join("wasm-engine");
+    std::fs::create_dir_all(&dir)?;
+    let path = dir.join(format!("plugin-{engine_id}.cwasm"));
+    let tmp = tempfile::NamedTempFile::new_in(&dir)?;
+    std::fs::write(tmp.path(), &compiled)?;
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(tmp.path(), std::fs::Permissions::from_mode(0o444))?;
+    }
+    tmp.persist(&path)?;
+    log::info("plugin compiled", json!({ "engine": engine_id, "ms": t.elapsed().as_secs_f64() * 1e3, "bytes": compiled.len() }));
+    Ok((path, engine_id))
+}
+
+async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
+    let passes = PassKey::from_base64(&cfg.pass_pubkey)?;
+    let engine = engine::compiler()?;
+    let (plugin_compiled, engine_id) = compile_plugin(&engine, &cfg)?;
+    let modules = modules::Store::new(engine, engine_id.clone(), cfg.module_url.clone(), cfg.runner_token.clone(), cfg.module_cache_bytes)?;
     let builder = bundle::Builder::new(
         cfg.guest_dir.clone(),
         cfg.plugin.clone(),
@@ -96,11 +154,14 @@ async fn serve(mut cfg: config::Config) -> Result<()> {
         cfg.esbuild.clone(),
         cfg.build_dir.clone(),
         cfg.build_timeout,
-        runtime.engine_id.clone(),
+        engine_id.clone(),
         cfg.build_concurrency,
     )?;
     if cfg.jwt_public_key.is_none() {
         log::warn("USERNODE_JWT_PUBLIC_KEY is not set: every request reaches the app signed out", json!({}));
+    }
+    if !lockdown::ENFORCED {
+        log::warn("this system has no lockdown for app processes (Linux only): for development only", json!({}));
     }
     let identity = Arc::new(identity::Identity::new(cfg.jwt_public_key.clone(), cfg.guest_jwt_public_key.clone())?);
     let fetcher = fetch::Fetcher::new(cfg.fetch_allow_private, cfg.fetch_timeout, cfg.fetch_extra_ca.as_deref())?;
@@ -111,9 +172,44 @@ async fn serve(mut cfg: config::Config) -> Result<()> {
     // Request numbers start at random, so two runners never share one at the data service.
     let rid0 = (std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_nanos() as u64) ^ ((std::process::id() as u64) << 40);
     let port = cfg.port;
-    let started = json!({ "port": port, "engine": runtime.engine_id, "workers": cfg.workers, "slots": cfg.slots, "test_hooks": cfg.test_hooks, "module_url": cfg.module_url.is_some(), "warm": cfg.warm });
-    let warm = warm::Pool::new(warm::Config { recycle_after: cfg.warm.max(1), idle: cfg.warm_idle, max: cfg.warm_max, per_module: cfg.warm_per_module });
-    let state = Arc::new(State { cfg, passes, runtime, modules, builder, data, fetcher, identity, rid: AtomicU64::new(rid0), warm });
+    // An app's process holds its requests and its warm instances.
+    let slots = (cfg.app_max_requests + 8) as u32;
+    let workers = workers::Pool::new(workers::Config {
+        exe: std::env::current_exe().context("this program's path")?,
+        args: worker::Args {
+            plugin: plugin_compiled,
+            epoch_ms: cfg.epoch.as_millis() as u64,
+            memory: cfg.memory_bytes,
+            slots,
+            slow_after_ms: cfg.slow_after.as_millis() as u64,
+            cpu_share: cfg.app_cpu_share,
+            parent: std::process::id(),
+            trap: cfg.seccomp_trap,
+            hooks: cfg.test_hooks,
+        },
+        max: cfg.apps_max,
+        idle: cfg.app_idle,
+        spares: cfg.spares,
+        max_requests: cfg.app_max_requests,
+        modules_each: 4,
+        start_timeout: Duration::from_secs(10),
+    });
+    let started = json!({
+        "port": port, "engine": engine_id, "workers": cfg.workers, "test_hooks": cfg.test_hooks, "module_url": cfg.module_url.is_some(),
+        "warm": cfg.warm, "warm_budget_mb": cfg.warm_budget_bytes >> 20, "apps_max": cfg.apps_max, "spares": cfg.spares, "locked_down": lockdown::ENFORCED, "cpus": cpus,
+    });
+    let warm = warm::Pool::new(warm::Config { recycle_after: cfg.warm.max(1), idle: cfg.warm_idle, max: cfg.warm_max, per_module: cfg.warm_per_module, budget: cfg.warm_budget_bytes });
+    let requests = requests::RequestLog::new(cfg.log_requests, cfg.log_slow_ms, cfg.log_summary);
+    let state = Arc::new(State { cfg, passes, engine_id, modules, builder, workers, data, fetcher, identity, rid: AtomicU64::new(rid0), runs: AtomicU64::new(0), warm, requests });
+    {
+        let st = state.clone();
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(st.requests.every).await;
+                st.requests.flush();
+            }
+        });
+    }
     if state.cfg.warm > 0 {
         let st = state.clone();
         tokio::spawn(async move {
@@ -155,8 +251,16 @@ async fn route(state: Arc<State>, req: Request<hyper::body::Incoming>, peer: Soc
     match (req.method(), path) {
         (&Method::GET, "/health") if !has_pass => {
             let (n, bytes) = state.modules.stats();
-            let (warm, busy) = state.warm.counts();
-            json_reply(StatusCode::OK, json!({ "ok": true, "engine": state.runtime.engine_id, "modules": n, "module_bytes": bytes, "warm": warm, "warm_busy": busy }))
+            let (warm, busy, warm_bytes) = state.warm.counts();
+            let (apps, spares, requests) = state.workers.counts();
+            let ok = state.workers.healthy();
+            json_reply(
+                if ok { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE },
+                json!({
+                    "ok": ok, "engine": state.engine_id, "modules": n, "module_bytes": bytes, "warm": warm, "warm_busy": busy, "warm_mb": warm_bytes >> 20,
+                    "apps": apps, "spares": spares, "requests": requests, "locked_down": lockdown::ENFORCED,
+                }),
+            )
         }
         (&Method::POST, "/_wasm/build") => build(state, req).await,
         (&Method::POST, "/_wasm/setup") => setup(state, req).await,
@@ -296,6 +400,10 @@ fn request_frame(head: &Value, body: &[u8]) -> Vec<u8> {
     f
 }
 
+fn tenant_of(pass: &Pass) -> workers::Tenant {
+    workers::Tenant { app: pass.app, db: pass.db.clone() }
+}
+
 // ---------------------------------------------------------------- setup
 
 async fn setup(state: Arc<State>, req: Request<hyper::body::Incoming>) -> Res {
@@ -310,9 +418,13 @@ async fn setup(state: Arc<State>, req: Request<hyper::body::Incoming>) -> Res {
         Ok(m) => m,
         Err(e) => return refuse(StatusCode::BAD_GATEWAY, &e.to_string()),
     };
+    let worker = match state.workers.for_tenant(&tenant_of(&pass)).await {
+        Ok(w) => w,
+        Err(r) => return refused(r),
+    };
+    worker.ensure(&module);
     let t0 = Instant::now();
     let head = json!({ "m": "SETUP", "u": "/", "h": [], "env": app_env(&state, &pass), "setup": true });
-    let input = request_frame(&head, &[]);
     let calls = Box::new(calls::Calls::new(
         raw,
         state.rid.fetch_add(1, Relaxed),
@@ -323,28 +435,27 @@ async fn setup(state: Arc<State>, req: Request<hyper::body::Incoming>) -> Res {
         module.files.clone(),
         t0 + state.cfg.setup_timeout,
     ));
-    let (tx, rx) = oneshot::channel();
-    let st = state.clone();
-    let m2 = module.clone();
-    let task = tokio::spawn(async move { st.runtime.run(&m2, &input, calls, st.cfg.setup_cpu_limit, st.cfg.memory_bytes, tx).await });
-    let abort = task.abort_handle();
-    let outcome = match tokio::time::timeout(state.cfg.setup_timeout, task).await {
-        Ok(Ok(o)) => o,
-        Ok(Err(e)) => return refuse(StatusCode::INTERNAL_SERVER_ERROR, &format!("the setup run failed: {e}")),
+    let id = state.runs.fetch_add(1, Relaxed) + 1;
+    let run = json!({ "mod": module.sha, "cpu_ms": state.cfg.setup_cpu_limit.as_millis() as u64, "memory": state.cfg.memory_bytes });
+    let (mut reply_rx, done_rx) = worker.start(id, &run, &request_frame(&head, &[]), calls, module.files.clone());
+    let done = match tokio::time::timeout(state.cfg.setup_timeout, done_rx).await {
+        Ok(Ok(d)) => d,
+        Ok(Err(_)) => return refuse(StatusCode::INTERNAL_SERVER_ERROR, "the setup run failed"),
         Err(_) => {
-            abort.abort();
+            worker.cancel(id);
             return json_reply(StatusCode::OK, json!({ "ok": false, "statements": null, "ms": round(t0.elapsed().as_secs_f64() * 1e3), "error": "the setup run took too long" }));
         }
     };
     let ms = round(t0.elapsed().as_secs_f64() * 1e3);
-    let said: Option<Value> = rx.await.ok().and_then(|r| serde_json::from_slice(&r.body).ok());
-    let error = outcome.error.clone().or_else(|| said.as_ref().and_then(|v| v.get("error")).and_then(|e| e.as_str()).map(str::to_string));
+    // The answer, when there is one, came before the end.
+    let said: Option<Value> = reply_rx.try_recv().ok().and_then(|r| serde_json::from_slice(&r.body).ok());
+    let error = done.ended.error.clone().or_else(|| said.as_ref().and_then(|v| v.get("error")).and_then(|e| e.as_str()).map(str::to_string));
     let ok = error.is_none() && said.as_ref().and_then(|v| v.get("ok")).and_then(Value::as_bool).unwrap_or(false);
-    let statements = outcome.calls.queries;
-    let console: String = outcome.stderr.chars().take(4000).collect();
+    let statements = done.calls.as_ref().map(|c| c.queries).unwrap_or(0);
+    let console: String = done.ended.stderr.chars().take(4000).collect();
     log::info(
         "setup",
-        json!({ "app": pass.app, "ses": pass.ses, "mod": short(&pass.module), "ok": ok, "statements": statements, "ms": ms, "error": error, "console": console }),
+        json!({ "app": pass.app, "ses": pass.ses, "mod": short(&pass.module), "worker": worker.seq, "ok": ok, "statements": statements, "ms": ms, "error": error, "console": console }),
     );
     let mut v = json!({ "ok": ok, "statements": statements, "ms": ms });
     if let Some(e) = error {
@@ -389,12 +500,23 @@ fn valid_op(op: &str) -> bool {
 const HOP_BY_HOP: &[&str] = &["connection", "keep-alive", "proxy-connection", "transfer-encoding", "upgrade", "te", "trailer", "content-length"];
 const RUNNER_ONLY: &[&str] = &["x-usernode-pass", "x-usernode-op", "x-usernode-test", "x-usernode-resend"];
 
-/// The kill-after-commit test hook: only with WASM_TEST_HOOKS=1, and never on
-/// the gate's resend (`x-usernode-resend`), so the runner that takes over a
-/// request after another died never kills itself too.
-fn kill_after_commit(headers: &hyper::HeaderMap, hooks: bool) -> bool {
-    hooks && !headers.contains_key("x-usernode-resend") && headers.get("x-usernode-test").and_then(|v| v.to_str().ok()) == Some("kill-after-commit")
+/// The test hook a request carries, when hooks are on (WASM_TEST_HOOKS=1)
+/// and it is not the gate's resend (`x-usernode-resend`): the runner that
+/// takes over a request after another died never kills itself too.
+fn test_hook(headers: &hyper::HeaderMap, hooks: bool) -> Option<&str> {
+    if !hooks || headers.contains_key("x-usernode-resend") {
+        return None;
+    }
+    headers.get("x-usernode-test").and_then(|v| v.to_str().ok())
 }
+
+/// The kill-after-commit hook: the runner exits once a write has committed.
+fn kill_after_commit(headers: &hyper::HeaderMap, hooks: bool) -> bool {
+    test_hook(headers, hooks) == Some("kill-after-commit")
+}
+
+/// The hooks an app's process answers (worker.rs): to end, or to try what its lockdown refuses.
+const PROCESS_HOOKS: &[&str] = &["exit-process", "forbidden-open", "forbidden-read-runner", "forbidden-socket", "forbidden-ptrace"];
 
 async fn app_request(state: Arc<State>, req: Request<hyper::body::Incoming>, peer: SocketAddr) -> Res {
     let t0 = Instant::now();
@@ -412,6 +534,13 @@ async fn app_request(state: Arc<State>, req: Request<hyper::body::Incoming>, pee
             return refuse(StatusCode::BAD_GATEWAY, &e.to_string());
         }
     };
+    let worker = match state.workers.for_tenant(&tenant_of(&pass)).await {
+        Ok(w) => w,
+        Err(r) => {
+            log::warn("request refused", json!({ "app": pass.app, "ses": pass.ses, "reason": "no process for the app" }));
+            return refused(r);
+        }
+    };
     let method = req.method().clone();
     let path = req.uri().path().to_string();
     let query = req.uri().query().unwrap_or("").to_string();
@@ -424,6 +553,7 @@ async fn app_request(state: Arc<State>, req: Request<hyper::body::Incoming>, pee
     let user_id = claims.as_ref().and_then(|c| c.get("id")).cloned();
     let op = headers.get("x-usernode-op").and_then(|v| v.to_str().ok()).filter(|o| valid_op(o)).map(str::to_string);
     let kill = kill_after_commit(headers, state.cfg.test_hooks);
+    let process_hook = test_hook(headers, state.cfg.test_hooks).filter(|h| PROCESS_HOOKS.contains(h)).map(str::to_string);
     let ip = headers
         .get("x-forwarded-for")
         .and_then(|v| v.to_str().ok())
@@ -439,30 +569,31 @@ async fn app_request(state: Arc<State>, req: Request<hyper::body::Incoming>, pee
         Ok(b) => b,
         Err(r) => return r,
     };
+    worker.ensure(&module);
 
-    // A warm instance of this app (WASM_WARM), or a fresh one.
-    let mut target: Option<(u64, WarmHandle)> = None;
+    // A warm instance of this app, or a fresh one (all busy, or WASM_WARM=0).
+    let mut warm_id: Option<u64> = None;
     if state.cfg.warm > 0 {
         let key = warm::Key::new(&pass.module, pass.app, &pass.db, &pass.env);
         match state.warm.take(&key, Instant::now()) {
-            warm::Take::Warm(id, h) => target = Some((id, h)),
+            warm::Take::Warm(id, h) if Arc::ptr_eq(&h.worker, &worker) && !h.worker.is_gone() => warm_id = Some(id),
+            warm::Take::Warm(id, h) => {
+                // Its process is gone: this request runs fresh.
+                state.warm.remove(id);
+                h.retire();
+            }
             warm::Take::New(id, evicted) => {
                 for h in evicted {
                     h.retire();
                 }
-                let (jobs, rx) = mpsc::channel(1);
-                let st = state.clone();
-                let m2 = module.clone();
-                let task = tokio::spawn(async move { st.runtime.run_warm(&m2, st.cfg.cpu_limit, st.cfg.memory_bytes, rx).await });
-                let h = WarmHandle { jobs, task: task.abort_handle() };
-                state.warm.attach(id, h.clone());
-                target = Some((id, h));
+                state.warm.attach(id, WarmHandle { worker: worker.clone(), inst: id });
+                warm_id = Some(id);
             }
             warm::Take::Fresh => {}
         }
     }
 
-    let mut head = json!({ "m": method.as_str(), "u": url, "h": hs, "ip": ip, "env": app_env(&state, &pass) });
+    let mut head = json!({ "m": method.as_str(), "u": url, "h": hs, "ip": ip, "env": app_env(&state, &pass), "warm": warm_id.is_some() });
     if let (Some(t), Some(c)) = (&token, &claims) {
         head["tok"] = Value::String(t.clone());
         head["claims"] = c.clone();
@@ -480,99 +611,58 @@ async fn app_request(state: Arc<State>, req: Request<hyper::body::Incoming>, pee
     ));
     calls.kill_after_commit = kill;
     let log_base = json!({
-        "app": pass.app, "ses": pass.ses, "mod": short(&pass.module), "m": method.as_str(), "path": path, "user": user_id,
+        "app": pass.app, "ses": pass.ses, "mod": short(&pass.module), "m": method.as_str(), "path": path, "user": user_id, "worker": worker.seq,
     });
+    let id = state.runs.fetch_add(1, Relaxed) + 1;
+    let run = json!({ "mod": module.sha, "cpu_ms": state.cfg.cpu_limit.as_millis() as u64, "memory": state.cfg.memory_bytes, "warm": warm_id, "test": process_hook });
+    let (reply_rx, done_rx) = worker.start(id, &run, &request_frame(&head, &body), calls, module.files.clone());
 
-    // The answer comes on `rx`; when there is none, `ended` says why.
-    let (tx, rx) = oneshot::channel();
-    let ended: oneshot::Receiver<Option<String>>;
-    let mut warm_id = None;
-    let mut fresh_job: Option<(Vec<u8>, Box<calls::Calls>, oneshot::Sender<engine::Reply>)> = None;
-    if let Some((id, h)) = target {
-        head["warm"] = Value::Bool(true);
-        let (done_tx, done_rx) = oneshot::channel();
-        let job = engine::Job { input: request_frame(&head, &body), calls, cpu: state.cfg.cpu_limit, reply: tx, done: done_tx };
-        match h.jobs.try_send(job) {
-            Ok(()) => {
-                warm_id = Some(id);
-                let (err_tx, err_rx) = oneshot::channel();
-                ended = err_rx;
-                let st = state.clone();
-                let log_base = log_base.clone();
-                tokio::spawn(async move {
-                    let err = match done_rx.await {
-                        Ok(o) => {
-                            // Sound, and its heap still under the line (it is never collected, only let go).
-                            let sound = o.error.is_none() && !o.discard && o.memory < st.cfg.warm_memory_bytes;
-                            log_request(log_base, t0, &o, Some(id));
-                            if let Some(gone) = st.warm.give_back(id, sound, Instant::now()) {
-                                gone.retire();
-                            }
-                            o.error
-                        }
-                        Err(_) => {
-                            // The instance went before it reported (let go after a timeout).
-                            if let Some(gone) = st.warm.remove(id) {
-                                gone.retire();
-                            }
-                            Some("the app's instance stopped".into())
-                        }
-                    };
-                    let _ = err_tx.send(err);
-                });
-            }
-            Err(e) => {
-                // The instance is gone: this request runs fresh.
-                if let Some(gone) = state.warm.remove(id) {
-                    gone.retire();
-                }
-                let job = match e {
-                    mpsc::error::TrySendError::Full(j) | mpsc::error::TrySendError::Closed(j) => j,
-                };
-                head["warm"] = Value::Bool(false);
-                fresh_job = Some((request_frame(&head, &body), job.calls, job.reply));
-                ended = oneshot::channel().1;
-            }
-        }
-    } else {
-        fresh_job = Some((request_frame(&head, &body), calls, tx));
-        ended = oneshot::channel().1;
-    }
-    let mut fresh_task = None;
-    let ended = if let Some((input, calls, tx)) = fresh_job {
-        let st = state.clone();
-        let m2 = module.clone();
-        let task = tokio::spawn(async move {
-            let o = st.runtime.run(&m2, &input, calls, st.cfg.cpu_limit, st.cfg.memory_bytes, tx).await;
-            log_request(log_base, t0, &o, None);
-            o.error
-        });
-        fresh_task = Some(task.abort_handle());
-        Ended::Task(task)
-    } else {
-        Ended::Rx(ended)
-    };
-
-    let r = match tokio::time::timeout(state.cfg.request_timeout, rx).await {
+    let r = match tokio::time::timeout(state.cfg.request_timeout, reply_rx).await {
         Ok(Ok(r)) => r,
         Ok(Err(_)) => {
             // The run ended without an answer: say why.
-            let why = ended.wait().await.unwrap_or_else(|| "the app finished without answering".into());
+            let done = match tokio::time::timeout(Duration::from_secs(5), done_rx).await {
+                Ok(Ok(d)) => Some(d),
+                _ => None,
+            };
+            let why = done.as_ref().and_then(|d| d.ended.error.clone()).unwrap_or_else(|| "the app finished without answering".into());
+            if let Some(d) = &done {
+                state.requests.record(log_base, t0.elapsed().as_secs_f64() * 1e3, None, d, warm_id);
+            }
+            finish_warm(&state, warm_id, done.as_ref());
             return refuse(StatusCode::INTERNAL_SERVER_ERROR, &why);
         }
         Err(_) => {
-            if let Some(t) = fresh_task {
-                t.abort();
-            }
+            worker.cancel(id);
             if let Some(id) = warm_id {
                 if let Some(gone) = state.warm.remove(id) {
                     gone.retire();
                 }
             }
-            log::warn("request timed out", json!({ "app": pass.app, "ses": pass.ses, "path": path }));
+            log::warn("request timed out", json!({ "app": pass.app, "ses": pass.ses, "path": path, "worker": worker.seq }));
             return refuse(StatusCode::GATEWAY_TIMEOUT, "the app did not answer in time");
         }
     };
+    // The run goes on after its answer (work after the response): its end is logged then.
+    {
+        let state = state.clone();
+        let worker = worker.clone();
+        let status = r.status;
+        tokio::spawn(async move {
+            let done = match tokio::time::timeout(state.cfg.request_timeout, done_rx).await {
+                Ok(Ok(d)) => Some(d),
+                Ok(Err(_)) => None,
+                Err(_) => {
+                    worker.cancel(id);
+                    None
+                }
+            };
+            if let Some(d) = &done {
+                state.requests.record(log_base, t0.elapsed().as_secs_f64() * 1e3, Some(status), d, warm_id);
+            }
+            finish_warm(&state, warm_id, done.as_ref());
+        });
+    }
     let status = StatusCode::from_u16(r.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
     let mut res = Response::builder().status(status);
     for (k, v) in &r.headers {
@@ -588,43 +678,16 @@ async fn app_request(state: Arc<State>, req: Request<hyper::body::Incoming>, pee
     res.body(Full::new(body)).unwrap_or_else(|_| refuse(StatusCode::INTERNAL_SERVER_ERROR, "the app's answer was not valid HTTP"))
 }
 
-/// How a request's run ended, for when it gave no answer.
-enum Ended {
-    Task(tokio::task::JoinHandle<Option<String>>),
-    Rx(oneshot::Receiver<Option<String>>),
-}
-impl Ended {
-    async fn wait(self) -> Option<String> {
-        match self {
-            Ended::Task(t) => t.await.ok().flatten(),
-            Ended::Rx(r) => r.await.ok().flatten(),
-        }
+/// A warm request is over: its instance is free again if it is sound and
+/// under its line (it is never collected, only let go), else let go; and
+/// the least recently used go while the warm instances are over budget.
+fn finish_warm(state: &State, warm_id: Option<u64>, done: Option<&workers::Done>) {
+    let Some(id) = warm_id else { return };
+    let sound = done.is_some_and(|d| d.ended.error.is_none() && !d.ended.discard && d.ended.memory < state.cfg.warm_memory_bytes);
+    let memory = done.map_or(0, |d| d.ended.memory);
+    for gone in state.warm.give_back(id, sound, memory, Instant::now()) {
+        gone.retire();
     }
-}
-
-/// One JSON line per request (fresh or warm).
-fn log_request(mut line: Value, t0: Instant, o: &engine::Outcome, warm: Option<u64>) {
-    line["status"] = json!(o.status);
-    line["ms"] = json!(round(t0.elapsed().as_secs_f64() * 1e3));
-    line["queries"] = json!(o.calls.queries);
-    line["fetches"] = json!(o.calls.fetches);
-    if let Some(op) = &o.calls.op {
-        line["op"] = Value::String(op.clone());
-    }
-    if let Some(id) = warm {
-        line["warm"] = json!(id);
-        line["memory_mb"] = json!(round(o.memory as f64 / 1048576.0));
-        if o.discard {
-            line["discarded"] = Value::Bool(true);
-        }
-    }
-    if let Some(e) = &o.error {
-        line["error"] = Value::String(e.clone());
-    }
-    if !o.stderr.is_empty() {
-        line["console"] = Value::String(o.stderr.chars().take(2000).collect());
-    }
-    log::line(if o.error.is_some() { "warn" } else { "info" }, "request", line);
 }
 
 #[cfg(test)]
@@ -643,6 +706,10 @@ mod tests {
         other.insert("x-usernode-test", "something-else".parse().unwrap());
         assert!(!kill_after_commit(&other, true));
         assert!(RUNNER_ONLY.contains(&"x-usernode-resend"), "the app never sees it");
+        let mut p = hyper::HeaderMap::new();
+        p.insert("x-usernode-test", "forbidden-open".parse().unwrap());
+        assert_eq!(test_hook(&p, true), Some("forbidden-open"));
+        assert_eq!(test_hook(&p, false), None);
     }
 
     #[test]

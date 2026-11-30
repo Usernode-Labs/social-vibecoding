@@ -1,8 +1,25 @@
 //! Homeroom's identity tokens: RS256 for a person (USERNODE_JWT_PUBLIC_KEY),
 //! ES256 for a guest (USERNODE_GUEST_JWT_PUBLIC_KEY, optional).
+//!
+//! A person's token comes back on every request for an hour, and each request
+//! checked it twice (the runner's own check, then the app's
+//! `jsonwebtoken.verify`): two RSA verifications per request, about 4% of the
+//! runner's CPU (profiled on the test VM, 30 Nov 2026). So what passed is kept:
+//! a request's check until the token's `exp` (after it, the full check runs
+//! again and fails), the app's signature-only check for ten minutes (a
+//! signature never stops being valid). What failed is never kept: a bad token
+//! is checked in full every time. Both are bounded.
 
 use jsonwebtoken::{decode, decode_header, Algorithm, DecodingKey, Validation};
 use serde_json::Value;
+use std::collections::HashMap;
+use std::sync::Mutex;
+use wasm_common::pass::now_s;
+
+/// Tokens kept per kind; past it, the table starts again.
+const KEEP: usize = 4096;
+/// How long a valid signature is kept for the app's own check.
+const SIGNATURE_KEPT_S: u64 = 600;
 
 pub struct Identity {
     user: Option<DecodingKey>,
@@ -10,6 +27,18 @@ pub struct Identity {
     /// The PEMs, handed to the app as its environment says they would be.
     pub user_pem: Option<String>,
     pub guest_pem: Option<String>,
+    /// (token, app) that passed `check_request`: its claims, and until when (its `exp`).
+    checked: Mutex<HashMap<(String, u64), (Value, u64)>>,
+    /// Tokens whose signature passed `verify_signature`: (claims, alg, until when).
+    signed: Mutex<HashMap<String, (Value, &'static str, u64)>>,
+}
+
+fn keep<K: std::hash::Hash + Eq, V>(map: &Mutex<HashMap<K, V>>, k: K, v: V) {
+    let mut m = map.lock().unwrap();
+    if m.len() >= KEEP {
+        m.clear();
+    }
+    m.insert(k, v);
 }
 
 impl Identity {
@@ -22,25 +51,53 @@ impl Identity {
             Some(p) => Some(DecodingKey::from_ec_pem(p.as_bytes()).map_err(|e| anyhow::anyhow!("USERNODE_GUEST_JWT_PUBLIC_KEY: {e}"))?),
             None => None,
         };
-        Ok(Identity { user, guest, user_pem, guest_pem })
+        Ok(Identity { user, guest, user_pem, guest_pem, checked: Mutex::new(HashMap::new()), signed: Mutex::new(HashMap::new()) })
     }
 
     /// The request's identity: a person's token for this app, checked in
     /// full (signature, issuer `usernode`, audience `usernode:app:<app>`,
     /// expiry). None for anything else.
     pub fn check_request(&self, token: &str, app: u64) -> Option<Value> {
+        self.check_request_at(token, app, now_s())
+    }
+
+    fn check_request_at(&self, token: &str, app: u64, now: u64) -> Option<Value> {
         let key = self.user.as_ref()?;
+        let k = (token.to_string(), app);
+        if let Some((claims, until)) = self.checked.lock().unwrap().get(&k) {
+            if now < *until {
+                return Some(claims.clone());
+            }
+        }
         let mut v = Validation::new(Algorithm::RS256);
         v.set_issuer(&["usernode"]);
         v.set_audience(&[format!("usernode:app:{app}")]);
         v.leeway = 0;
         v.validate_nbf = true;
-        decode::<Value>(token, key, &v).ok().map(|d| d.claims)
+        let claims = decode::<Value>(token, key, &v).ok().map(|d| d.claims)?;
+        if let Some(exp) = claims.get("exp").and_then(Value::as_u64) {
+            keep(&self.checked, k, (claims.clone(), exp));
+        }
+        Some(claims)
     }
 
     /// The signature alone, for the app's own jsonwebtoken.verify (which
     /// then checks the claims itself, as jsonwebtoken does): (claims, alg).
     pub fn verify_signature(&self, token: &str) -> Result<(Value, &'static str), String> {
+        let now = now_s();
+        if let Some((claims, alg, until)) = self.signed.lock().unwrap().get(token) {
+            if now < *until {
+                return Ok((claims.clone(), alg));
+            }
+        }
+        let r = self.verify_signature_now(token);
+        if let Ok((claims, alg)) = &r {
+            keep(&self.signed, token.to_string(), (claims.clone(), *alg, now + SIGNATURE_KEPT_S));
+        }
+        r
+    }
+
+    fn verify_signature_now(&self, token: &str) -> Result<(Value, &'static str), String> {
         let header = decode_header(token).map_err(|_| "jwt malformed".to_string())?;
         let (key, alg, name) = match header.alg {
             Algorithm::RS256 => (self.user.as_ref(), Algorithm::RS256, "RS256"),
@@ -150,9 +207,37 @@ mod tests {
     }
 
     #[test]
+    fn what_passed_is_kept_until_it_expires() {
+        let k = keys();
+        let id = Identity::new(Some(k.pem.clone()), None).unwrap();
+        let rs = json!({ "alg": "RS256", "typ": "JWT" });
+        let now = wasm_common::pass::now_s();
+        let t = token(&k, rs.clone(), claims("usernode:app:7", 60));
+        assert!(id.check_request_at(&t, 7, now).is_some());
+        assert_eq!(id.checked.lock().unwrap().len(), 1, "kept");
+        assert!(id.check_request_at(&t, 7, now + 30).is_some(), "from the table");
+        // Past its time, an entry is not served: the full check runs, and an expired token is refused.
+        let expired = token(&k, json!({ "alg": "RS256", "typ": "JWT" }), claims("usernode:app:7", -5));
+        id.checked.lock().unwrap().insert((expired.clone(), 7), (json!({ "id": 7 }), now - 1));
+        assert!(id.check_request_at(&expired, 7, now).is_none(), "a stale entry is checked again, and refused");
+        assert!(id.check_request_at(&t, 8, now).is_none(), "kept for its app only");
+        // A failure is never kept.
+        let other = keys();
+        let bad = token(&other, rs, claims("usernode:app:7", 60));
+        assert!(id.check_request_at(&bad, 7, now).is_none());
+        assert!(!id.checked.lock().unwrap().contains_key(&(bad.clone(), 7)));
+        assert!(id.verify_signature(&bad).is_err());
+        assert!(!id.signed.lock().unwrap().contains_key(&bad));
+        // The app's own check, kept too.
+        assert!(id.verify_signature(&t).is_ok() && id.signed.lock().unwrap().contains_key(&t));
+        assert_eq!(id.verify_signature(&t).unwrap().1, "RS256");
+    }
+
+    #[test]
     fn no_key_no_identity() {
         let k = keys();
         let id = Identity::new(None, None).unwrap();
         assert!(id.check_request(&token(&k, json!({ "alg": "RS256" }), claims("usernode:app:7", 3600)), 7).is_none());
     }
 }
+

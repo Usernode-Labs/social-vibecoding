@@ -181,7 +181,7 @@ test('the gate passes a twin request on with the pass, an operation ID per write
 test('the runners are Kata microVMs with no init container, one per node, and their keys only from the Secret', () => {
   const { wasmRunnerManifest, wasmDataManifest } = require('../src/services/kubernetes')._wasmManifestsForTest;
   const cfg = { generatedAppServiceAccount: 'social-generated-app', wasmRunnerImage: 'r@sha256:1', wasmDataImage: 'd@sha256:2',
-    wasmRuntimeClass: 'kata', wasmRunnerReplicas: 2, wasmWarm: 0 };
+    wasmRuntimeClass: 'kata', wasmRunnerReplicas: 2 };
   const runner = wasmRunnerManifest({ namespace: 'social-apps', cfg, name: previews.RUNNER_NAME, platformUrl: 'http://platform' });
   const pod = runner.spec.template.spec;
   assert.equal(pod.runtimeClassName, 'kata');
@@ -195,7 +195,11 @@ test('the runners are Kata microVMs with no init container, one per node, and th
   }
   assert.equal(env.get('WASM_MODULE_URL').value, 'http://platform/internal/wasm/modules');
   assert.equal(env.get('WASM_DATA_ADDR').value, `${previews.DATA_NAME}.social-apps.svc:3000`);
-  assert.equal(env.get('WASM_WARM').value, '0');
+  // Warm instances are the runner's own default: the platform passes WASM_WARM
+  // only when KUBERNETES_WASM_WARM sets it (0 turns them off).
+  assert.equal(env.has('WASM_WARM'), false);
+  const off = wasmRunnerManifest({ namespace: 'social-apps', cfg: { ...cfg, wasmWarm: 0 }, name: previews.RUNNER_NAME, platformUrl: 'http://platform' });
+  assert.equal(off.spec.template.spec.containers[0].env.find((e) => e.name === 'WASM_WARM').value, '0');
   assert.equal(env.has('WASM_DB_SECRET'), false, 'a runner never holds the database secret');
   // Runners carry no environment label, so the preview database never admits them.
   assert.equal(runner.spec.template.metadata.labels['social.usernode.io/environment'], undefined);
