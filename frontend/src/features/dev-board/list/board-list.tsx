@@ -557,8 +557,7 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   ]);
   const progressLine = movingLines.length ? sentence(progressFacts) : none('project:boardList.card.progress.none');
   // What is moving, beside each name: what arrived in Needs you since your
-  // last visit (the tab's own mark), the turning mark while something is
-  // being made, and what went live today.
+  // last visit (the tab's own mark), and what went live today.
   const nowMs = Date.now();
   const newNeeds = groups.needs.filter((item) => !!item.line?.isNew).length;
   const liveToday = doneItems.filter((item) => item.at >= dayStartUtc(nowMs)).length;
@@ -631,7 +630,6 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
           count={loading ? null : movingLines.length}
           line={loading ? reading(names.progress) : progressLine}
           facts={loading ? undefined : progressFacts}
-          live={!loading && groups.making.length > 0}
           peeks={movingLines}
           open={opened.progress}
           some={movingLines.length > 0 || extras.length > 0}
@@ -657,7 +655,6 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
           held={filtering}
           onToggle={toggle('done')}
         >
-          {doneCol && doneCol.status ? <p className="board-list-status" title={doneCol.status.title}>{doneCol.status.text}</p> : null}
           <DoneWeeks
             items={doneItems}
             narrowed={narrowed}

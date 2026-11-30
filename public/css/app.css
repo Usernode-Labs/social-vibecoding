@@ -33320,8 +33320,8 @@ html:root :is(#ai-screen, #dev-board-list) .ai-lists :is([data-ai-group-more], [
    pictures a size up (64 by 42), and what a card is made of drawn under its
    line: a dot before each fact and a bar with one part for each, in the same
    order and shade (`--board-card-tone`, the card's own ink, then paler);
-   Done's bar is this week's days. Beside the name, the turning mark while
-   something is being made and one StateTag ("2 new", "3 today"). */
+   Done's bar is this week's days. Beside the name, one StateTag ("2 new",
+   "3 today"). */
 html:root #dev-board-list .board-card { padding: 6px; }
 html:root #dev-board-list[data-board-list-look="cards"] > .ai-lists { gap: 16px; }
 html:root #dev-board-list .board-card-head {
@@ -33348,22 +33348,46 @@ html:root #dev-board-list .board-card-icon { display: inline-flex; flex: none; }
 html:root #dev-board-list .board-card-icon > svg { width: 19px; height: 19px; }
 html:root #dev-board-list .board-card-line { font-size: 14px; line-height: 19px; color: var(--one-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html:root #dev-board-list .board-card[data-owe] .board-card-line { color: inherit; opacity: .8; }
-html:root #dev-board-list .board-card-peek { display: flex; flex: none; }
-html:root #dev-board-list .board-card-peek-one {
-  display: inline-flex; align-items: center; justify-content: center; width: 64px; height: 42px;
-  margin-inline-start: -13px; border-radius: 10px; overflow: hidden; background: var(--one-surface);
-  box-shadow: 0 0 0 2px var(--one-surface), inset 0 0 0 1px var(--one-hair);
+/* The shut card's deck (30 Nov 2026, list-card.tsx Peek): a card for each
+   thing, up to eight, as a solitaire cascade: the top card at the end, the
+   next two 16px further in, then a 5px step for each plain back, every card
+   2% smaller than the one in front (shrunk about its own inline-start edge,
+   so its slice stays in view), a shade darker, and lifted by a shadow cast
+   onto the one behind it. Placed and sized from the component (deckCard). */
+html:root #dev-board-list .board-card-peek {
+  --peek-edge: color-mix(in srgb, var(--one-ink) 17%, transparent);
+  --peek-back: color-mix(in srgb, var(--one-surface) 94%, var(--one-ink));
+  --peek-cast: rgb(18 26 14 / 0.22);
+  --peek-veil-k: 0.32;
+  position: relative; display: block; flex: none; height: 46px;
 }
-html:root #dev-board-list .board-card-peek-one:first-child { margin-inline-start: 0; }
-html:root #dev-board-list .board-card[data-owe] .board-card-peek-one { box-shadow: 0 0 0 2px var(--one-sky-tint), inset 0 0 0 1px var(--one-hair); }
+html:root.dark #dev-board-list .board-card-peek {
+  --peek-back: color-mix(in srgb, var(--one-surface) 88%, var(--one-ink));
+  --peek-cast: rgb(0 0 0 / 0.55);
+  --peek-veil-k: 1;
+}
+html:root #dev-board-list .board-card-peek-one {
+  position: absolute; top: 2px; display: grid; place-items: center; width: 64px; height: 42px;
+  border-radius: 10px; overflow: hidden; background: var(--one-surface); transform-origin: 0% 50%;
+}
+html:root[dir="rtl"] #dev-board-list .board-card-peek-one { transform-origin: 100% 50%; }
+html:root #dev-board-list .board-card-peek-one::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  box-shadow: inset 0 0 0 1px var(--peek-edge);
+}
+html:root #dev-board-list .board-card-peek-one[data-cast] { box-shadow: -4px 0 7px -2px var(--peek-cast); }
+html:root[dir="rtl"] #dev-board-list .board-card-peek-one[data-cast] { box-shadow: 4px 0 7px -2px var(--peek-cast); }
+html:root #dev-board-list .board-card-peek-one[data-board-card-peek-one="back"] { background: var(--peek-back); }
 html:root #dev-board-list .board-card-peek-one > img { width: 100%; height: 100%; object-fit: cover; }
-html:root #dev-board-list .board-card-peek-one > .app-icon-tile { width: 22px; height: 22px; border-radius: 6px; }
+html:root #dev-board-list .board-card-peek-veil {
+  position: absolute; inset: 0; pointer-events: none;
+  background: rgb(0 0 0); opacity: calc(var(--peek-veil, 0) * var(--peek-veil-k));
+}
 html:root #dev-board-list .board-card-chev { width: 18px; height: 18px; flex: none; color: var(--one-ink-3); }
 html:root #dev-board-list .board-card[data-owe] .board-card-chev { color: inherit; }
 html:root #dev-board-list .board-card-less { display: inline-flex; flex: none; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; white-space: nowrap; color: inherit; opacity: .8; }
 html:root #dev-board-list .board-card-less > .board-card-chev { color: inherit; }
 /* What is moving, beside the name. */
-html:root #dev-board-list .board-card-live { flex: none; width: 14px; height: 14px; margin: 0; border-color: var(--lit-ink); border-inline-end-color: transparent; }
 html:root #dev-board-list .board-card-badge { flex: none; }
 /* What it is made of: the card's own ink, then each fact paler. */
 html:root #dev-board-list .board-card { --board-card-tone: var(--one-ink-2); }
@@ -33416,7 +33440,7 @@ html:root #dev-board-list[data-board-list-look="cards"] .ai-lists .ai-row-projec
    one project's was the same tile down the whole list. */
 html:root #dev-board-list[data-board-list-look="cards"] .ai-lists [data-ai-line] > .ai-row-pic[data-ai-row-pic="glyph"] { background: var(--one-quiet); box-shadow: none; color: var(--one-ink-2); }
 html:root #dev-board-list[data-board-list-look="cards"] .ai-lists [data-ai-line] > .ai-row-pic > .ai-row-pic-glyph { width: 20px; height: 20px; }
-html:root #dev-board-list .board-card-peek-one[data-board-card-peek-one="glyph"] { background: var(--one-quiet); color: var(--one-ink-2); }
+html:root #dev-board-list .board-card-peek-one[data-board-card-peek-one="glyph"] { background: linear-gradient(var(--one-quiet), var(--one-quiet)), var(--one-surface); color: var(--one-ink-2); }
 html:root #dev-board-list .board-card[data-owe] .board-card-peek-one[data-board-card-peek-one="glyph"] { color: var(--one-sky-ink); }
 html:root #dev-board-list .board-card-peek-one > .ai-row-pic-glyph { width: 16px; height: 16px; }
 html:root #dev-board-list[data-board-list-look="cards"] .ai-lists [data-ai-row] + [data-ai-row]::before,
