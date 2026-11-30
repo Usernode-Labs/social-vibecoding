@@ -34,8 +34,9 @@ platform <──(module by hash)────────────────
 - The **app gate** (`scripts/app-gate.js`) holds no key. For a Wasm twin the
   platform's access answer names the runner Service, the identity, the pass
   and `X-Usernode-Runtime: wasm`; the gate adds an operation ID to every
-  request that is not GET/HEAD/OPTIONS and retries once, with the same ID,
-  when the runner fails before sending a response byte.
+  request that is not GET/HEAD/OPTIONS and resends it once, with the same
+  ID and `x-usernode-resend: 1`, when the runner fails before sending a
+  response byte.
 - A **runner** trusts nothing it is sent: it checks the pass's signature,
   loads only modules it compiled itself from Wasm whose SHA-256 the pass
   names, and never sees a database password.
@@ -84,7 +85,14 @@ signed by the platform with `WASM_PASS_KEY` (PKCS#8), checked with
   past `WASM_REQUEST_TIMEOUT_MS`.
 - `POST /_wasm/build`, `authorization: Bearer <WASM_RUNNER_TOKEN>` (else 401),
   body a gzip tar of the commit's tree (at most 20 MB, else 413; one wrapping
-  top directory is unwrapped): bundles the server entry (`server.js`, else
+  top directory is unwrapped; only regular files are unpacked: links,
+  hard links, devices are left out, and an entry with `..` or an absolute
+  path refuses the build, so nothing is ever written outside the build
+  directory). With `x-wasm-stylesheet-length: N` (1 to 2 MiB, else 422),
+  the body is N bytes of the built stylesheet, then the tar; the runner
+  writes it to `public/tailwind.css` of the unpacked tree, replacing a link
+  or file at `public` or at that path and never following one (a directory
+  at `public/tailwind.css` refuses the build). Bundles the server entry (`server.js`, else
   `package.json` `main`) with esbuild, pointing `express`, `pg`,
   `jsonwebtoken`, Node's modules and a few small Express companions at the
   adapters (`guest/aliases.json`), then compiles it with Javy (dynamic,
@@ -95,8 +103,10 @@ signed by the platform with `WASM_PASS_KEY` (PKCS#8), checked with
   module the adapters do not cover, by name; a syntax error).
 - **The build runs no project code.** Tailwind's build would (it loads the
   project's `tailwind.config.js`), so the runner does not run it: the
-  platform puts the built `public/tailwind.css` into the tar (the Node twin's
-  image build makes it), or the page has no stylesheet.
+  platform sends the stylesheet it built (the Node twin's image build makes
+  it) beside the source with `x-wasm-stylesheet-length`, and writes nothing
+  into the checkout; without it the page has no stylesheet (or the one the
+  tree carries).
 - `POST /_wasm/setup`, the bearer token and a `setup` pass: runs the
   module's top-level code once with queries allowed (the `CREATE TABLE IF NOT
   EXISTS` a container runs at every boot: a generated project's `start()`,
@@ -113,7 +123,11 @@ signed by the platform with `WASM_PASS_KEY` (PKCS#8), checked with
 - Test hook, only with `WASM_TEST_HOOKS=1`: `x-usernode-test:
   kill-after-commit` makes the process exit as soon as the data service has
   answered the request's first write (a statement outside a transaction
-  that is not a read, or a COMMIT), before anything is sent back.
+  that is not a read, or a COMMIT), before anything is sent back. Every
+  test hook is ignored on a request carrying `x-usernode-resend` (the
+  gate's resend), so the runner that takes it over never exits too.
+  `x-usernode-test`, `x-usernode-resend`, `x-usernode-op` and the pass
+  never reach the app.
 - Logs: one JSON line on stderr per request (`app`, `ses`, `mod`, `m`,
   `path` without the query, `status`, `ms`, `queries`, `fetches`, `user`,
   `op`, `warm` (the instance, when warm) and `discarded`, and
@@ -271,10 +285,18 @@ refused pass is `{"e": …, "code": "pass"}`.
 **Operation IDs.** Every statement carrying one (reads too) stores its
 result in the database's `_ops` table (created on first use, rows kept a
 day) in the same transaction as the statement; asked again with the same
-`(op, seq)`, the stored result is answered instead. So a retried request
-sees what the first attempt saw up to where it stopped, and answers the
-same. Inside a transaction they are stored with it, and roll back with it.
-BEGIN, COMMIT and ROLLBACK are never stored.
+`(op, seq)`, the stored result is answered instead. Inside a transaction
+they are stored with it, and roll back with it. BEGIN, COMMIT and ROLLBACK
+are never stored.
+
+What is stored is the SQL statements' results, nothing else. A resent
+request runs the app's JavaScript again from the start: its database
+statements up to where the first attempt stopped get the stored results
+(no write is done twice), but an outside call (`fetch`) is made again, and
+an answer that depends on the time or on randomness (`req.now`, a UUID)
+can differ from the one the first attempt would have sent. Statements run
+in the same order on both attempts as long as the app's code takes the
+same path, which those values can change.
 
 Env: `PORT` (3000), `WASM_PASS_PUBKEY`, `WASM_DB_SECRET`, `WASM_PG_HOST`
 (looked up once, again after a failure), `WASM_PG_PORT` (5432), `CAP`
@@ -300,6 +322,18 @@ container: work in an init container kills a Kata VM 45 s in (measured on
 the cluster, 27 Nov 2026). The engine is per image architecture: a module
 built by an arm64 runner is refused by an amd64 one.
 
+The Rust binaries are built with `cargo auditable` and esbuild is compiled
+from source, so the image's SBOM lists their crates and Go modules.
+**Known gap: Javy.** Its CLI is the prebuilt release binary, pinned by
+SHA-256; what it contains (Wasmtime, Wizer, the QuickJS plugin it emits,
+which every module runs on) is invisible to the image scan. Building it
+from source with `cargo auditable` was tried and stopped: the 9.1.0 CLI's
+`build.rs` embeds `target/wasm32-wasip1/release/plugin.wasm`, so the
+plugin must be built first for wasm32-wasip1, which compiles QuickJS's C
+with a WASI SDK. Not done. A narrower option, not taken either: build the
+CLI from source around the release's own `plugin.wasm` (pinned by its
+SHA-256), which would list the CLI's crates but not the plugin's.
+
 ## Tests
 
 - `cargo test --workspace`: the pass (signing, refusals), the twin
@@ -311,11 +345,13 @@ built by an arm64 runner is refused by an amd64 one.
   images, `KEEP=1` leaves them up): Postgres 17, the data service, two
   runners, a stand-in module endpoint, and each starter on Node beside it.
   It generates the `grocery-list` and `signup-shifts` projects with the
-  platform's own generator (`src/services/template.js`), builds them through
+  platform's own generator (`src/services/template.js`), builds them (the
+  stylesheet sent beside the source, as the platform sends it) through
   runner A, sets them up through runner B (which fetches the modules by
   hash), compares every answer of a walkthrough per app with the Node twin
   (signed in, as another person, signed out), kills runner A after a commit
-  (a write, and a transaction) and retries on B with the same operation ID,
+  (a write, and a transaction) and resends to B with the same operation ID
+  and `x-usernode-resend` (the kill hook sent again, and ignored),
   races 20 people for a sign-up sheet's last place on both twins, and checks
   outside calls (they overlap), timers, crypto, the time limit, the
   private-address guard and an event stream. Prints a JSON summary.

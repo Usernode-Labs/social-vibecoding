@@ -95,13 +95,20 @@ export function previewServices({ config, pool }: Deps): Record<string, WorkHand
     const fence = kubernetes().attemptFence(c?.labels?.[kubernetes().PREVIEW_ATTEMPT_ANNOTATION]);
     return fence?.attempt === input.n;
   };
-  // A switched project's attempt databases with their Wasm twins' (each
-  // attempt's twin is its database's name with `_w`, services/wasm-previews.js):
-  // what a retirement drops. Any other project's list as it is.
-  const withTwins = async (appId: number | null, dbs: string[]) => {
+  // An attempt's databases with its Wasm twin's (the attempt database's name
+  // with `_w`, services/wasm-previews.js), wherever Wasm previews run.
+  // Its twin is dropped because it exists, not because the project is still
+  // switched: one switched off since keeps no twin database behind.
+  const withTwins = async (_appId: number | null, dbs: string[]) => {
     const previews = legacy('services/wasm-previews');
-    if (appId == null || !await previews.enabledFor(config, pool, appId)) return dbs;
-    return dbs.flatMap((db) => { const twin = previews.twinDb(db); return twin ? [db, twin] : [db]; });
+    if (!previews.deployOn(config)) return dbs;
+    const all: string[] = [];
+    for (const db of dbs) {
+      all.push(db);
+      const twin = previews.twinDb(db);
+      if (twin && await dbManager().databaseExists(twin, { strict: true })) all.push(twin);
+    }
+    return all;
   };
   // An attempt's early unit suite, running or finished: its Jobs go.
   const dropUnitEarly = async (sessionId: number, n: number) => {

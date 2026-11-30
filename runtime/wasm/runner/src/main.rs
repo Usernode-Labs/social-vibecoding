@@ -181,6 +181,19 @@ async fn body_of(req: Request<hyper::body::Incoming>, limit: usize) -> Result<By
     }
 }
 
+/// The most a stylesheet sent beside the source may be.
+const MAX_STYLESHEET: usize = 2 << 20;
+
+/// `x-wasm-stylesheet-length`, if sent: 1 to 2 MiB.
+fn stylesheet_length(headers: &hyper::HeaderMap) -> Result<Option<usize>, String> {
+    let Some(v) = headers.get("x-wasm-stylesheet-length") else { return Ok(None) };
+    let n: usize = v.to_str().ok().and_then(|s| s.trim().parse().ok()).ok_or("x-wasm-stylesheet-length is not a number")?;
+    if n == 0 || n > MAX_STYLESHEET {
+        return Err(format!("x-wasm-stylesheet-length must be 1 to {MAX_STYLESHEET} bytes"));
+    }
+    Ok(Some(n))
+}
+
 fn round(ms: f64) -> f64 {
     (ms * 10.0).round() / 10.0
 }
@@ -194,12 +207,23 @@ async fn build(state: Arc<State>, req: Request<hyper::body::Incoming>) -> Res {
     if !bearer_ok(&state, &req) {
         return refuse(StatusCode::UNAUTHORIZED, "the runner token is required");
     }
-    let body = match body_of(req, MAX_SOURCE).await {
+    // `x-wasm-stylesheet-length: N`: the body is N bytes of the built
+    // stylesheet, then the gzip tar. The runner puts it at public/tailwind.css.
+    let css_len = match stylesheet_length(req.headers()) {
+        Ok(n) => n,
+        Err(why) => return refuse(StatusCode::UNPROCESSABLE_ENTITY, &why),
+    };
+    let mut body = match body_of(req, MAX_SOURCE + css_len.unwrap_or(0)).await {
         Ok(b) => b,
         Err(r) => return r,
     };
+    let stylesheet = match css_len {
+        Some(n) if body.len() <= n => return refuse(StatusCode::UNPROCESSABLE_ENTITY, "the body is shorter than x-wasm-stylesheet-length and a source"),
+        Some(n) => Some(body.split_to(n)),
+        None => None,
+    };
     let source_bytes = body.len();
-    match state.builder.build(body, &state.modules).await {
+    match state.builder.build(body, stylesheet, &state.modules).await {
         Ok(b) => {
             log::info(
                 "built",
@@ -363,7 +387,14 @@ fn valid_op(op: &str) -> bool {
 }
 
 const HOP_BY_HOP: &[&str] = &["connection", "keep-alive", "proxy-connection", "transfer-encoding", "upgrade", "te", "trailer", "content-length"];
-const RUNNER_ONLY: &[&str] = &["x-usernode-pass", "x-usernode-op", "x-usernode-test"];
+const RUNNER_ONLY: &[&str] = &["x-usernode-pass", "x-usernode-op", "x-usernode-test", "x-usernode-resend"];
+
+/// The kill-after-commit test hook: only with WASM_TEST_HOOKS=1, and never on
+/// the gate's resend (`x-usernode-resend`), so the runner that takes over a
+/// request after another died never kills itself too.
+fn kill_after_commit(headers: &hyper::HeaderMap, hooks: bool) -> bool {
+    hooks && !headers.contains_key("x-usernode-resend") && headers.get("x-usernode-test").and_then(|v| v.to_str().ok()) == Some("kill-after-commit")
+}
 
 async fn app_request(state: Arc<State>, req: Request<hyper::body::Incoming>, peer: SocketAddr) -> Res {
     let t0 = Instant::now();
@@ -392,7 +423,7 @@ async fn app_request(state: Arc<State>, req: Request<hyper::body::Incoming>, pee
     let claims = token.as_deref().and_then(|t| state.identity.check_request(t, pass.app));
     let user_id = claims.as_ref().and_then(|c| c.get("id")).cloned();
     let op = headers.get("x-usernode-op").and_then(|v| v.to_str().ok()).filter(|o| valid_op(o)).map(str::to_string);
-    let kill = state.cfg.test_hooks && headers.get("x-usernode-test").and_then(|v| v.to_str().ok()) == Some("kill-after-commit");
+    let kill = kill_after_commit(headers, state.cfg.test_hooks);
     let ip = headers
         .get("x-forwarded-for")
         .and_then(|v| v.to_str().ok())
@@ -599,6 +630,34 @@ fn log_request(mut line: Value, t0: Instant, o: &engine::Outcome, warm: Option<u
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_hooks_never_on_a_resend() {
+        let mut h = hyper::HeaderMap::new();
+        h.insert("x-usernode-test", "kill-after-commit".parse().unwrap());
+        assert!(kill_after_commit(&h, true));
+        assert!(!kill_after_commit(&h, false), "only with WASM_TEST_HOOKS=1");
+        h.insert("x-usernode-resend", "1".parse().unwrap());
+        assert!(!kill_after_commit(&h, true), "never on the gate's resend");
+        let mut other = hyper::HeaderMap::new();
+        other.insert("x-usernode-test", "something-else".parse().unwrap());
+        assert!(!kill_after_commit(&other, true));
+        assert!(RUNNER_ONLY.contains(&"x-usernode-resend"), "the app never sees it");
+    }
+
+    #[test]
+    fn stylesheet_lengths() {
+        let mut h = hyper::HeaderMap::new();
+        assert_eq!(stylesheet_length(&h), Ok(None));
+        h.insert("x-wasm-stylesheet-length", "15389".parse().unwrap());
+        assert_eq!(stylesheet_length(&h), Ok(Some(15389)));
+        for bad in ["0", "-1", "abc", "2097153"] {
+            h.insert("x-wasm-stylesheet-length", bad.parse().unwrap());
+            assert!(stylesheet_length(&h).is_err(), "{bad}");
+        }
+        h.insert("x-wasm-stylesheet-length", "2097152".parse().unwrap());
+        assert_eq!(stylesheet_length(&h), Ok(Some(2 << 20)));
+    }
 
     #[test]
     fn query_and_ops() {

@@ -1706,15 +1706,14 @@ async function restorePreviewAttempt(config, name, attempt, servingN, claim = 0)
 // pinned by digest (KUBERNETES_WASM_RUNNER_IMAGE, _DATA_IMAGE), only on a
 // deploy with WASM_PREVIEWS=on.
 //
-//   runners       app.kubernetes.io/managed-by=social-vibecoding-runtime, so
-//                 the app namespace's runtime policy applies to them as to an
-//                 app: the gate and the platform reach them on 3000, they
-//                 reach the platform and the internet. No preview-environment
-//                 label: they never reach a database. One per node, and no
-//                 init container (work in one kills a Kata VM 45 s in).
-//   data service  plain containers beside the preview database, labelled as
-//                 a preview runtime so the preview database admits it; only
-//                 the runners reach it (the infra policy that admits them).
+//   runners       managed-by social-vibecoding-wasm (WASM_MANAGED_BY): the
+//                 gate and the platform reach them on 3000; they reach the
+//                 data service, the platform's module address and the
+//                 internet, and no database. One per node, and no init
+//                 container (work in one kills a Kata VM 45 s in).
+//   data service  plain containers beside the preview database: only the
+//                 runners reach it, and it reaches only the preview database.
+//                 The infra policies for Wasm previews say all of this.
 //
 // The keys come from the platform's own environment and go into one Secret
 // each: the runners get the pass's public half, their token and the identity
@@ -1722,11 +1721,17 @@ async function restorePreviewAttempt(config, name, attempt, servingN, claim = 0)
 const WASM_RUNNER_HEALTH = '/health';
 const WASM_KEYS_SECRET = 'usernode-wasm-keys';
 
+// Their own identity, not an app runtime's: the app namespace's runtime
+// policies (which let the gate, the platform and preview workers in, and a
+// preview out to its database) never select them, and the infra policies
+// for Wasm previews say exactly who reaches each (foundation
+// templates/wasm-runners.yaml).
+const WASM_MANAGED_BY = 'social-vibecoding-wasm';
 function wasmLabels(name) {
   return {
     'app.kubernetes.io/part-of': PART_OF,
     'app.kubernetes.io/name': name,
-    'app.kubernetes.io/managed-by': 'social-vibecoding-runtime',
+    'app.kubernetes.io/managed-by': WASM_MANAGED_BY,
   };
 }
 
@@ -1739,7 +1744,10 @@ function wasmRunnerManifest({ namespace, cfg, name, platformUrl }) {
     metadata: { name, namespace, labels: wasmLabels(name) },
     spec: {
       replicas: cfg.wasmRunnerReplicas || 2,
-      strategy: { type: 'RollingUpdate', rollingUpdate: { maxUnavailable: 0, maxSurge: 1 } },
+      // One runner per node and as many runners as Kata nodes: a new runner
+      // has nowhere to start beside an old one, so they are replaced one at
+      // a time and the others carry the load meanwhile.
+      strategy: { type: 'RollingUpdate', rollingUpdate: { maxUnavailable: 1, maxSurge: 0 } },
       selector: { matchLabels: selectorLabels },
       template: {
         metadata: { labels: { ...wasmLabels(name), ...selectorLabels } },
@@ -1783,13 +1791,13 @@ function wasmDataManifest({ namespace, cfg, name, pgHost, pgPort }) {
   const fromKeys = (key) => ({ valueFrom: { secretKeyRef: { name: WASM_KEYS_SECRET, key } } });
   return {
     apiVersion: 'apps/v1', kind: 'Deployment',
-    metadata: { name, namespace, labels: { ...wasmLabels(name), 'social.usernode.io/environment': 'staging' } },
+    metadata: { name, namespace, labels: wasmLabels(name) },
     spec: {
       replicas: 2,
       strategy: { type: 'RollingUpdate', rollingUpdate: { maxUnavailable: 0, maxSurge: 1 } },
       selector: { matchLabels: selectorLabels },
       template: {
-        metadata: { labels: { ...wasmLabels(name), ...selectorLabels, 'social.usernode.io/environment': 'staging' } },
+        metadata: { labels: { ...wasmLabels(name), ...selectorLabels } },
         spec: {
           serviceAccountName: cfg.generatedAppServiceAccount,
           automountServiceAccountToken: false,
@@ -1873,6 +1881,17 @@ async function ensureWasmBackends(config, { readyTimeoutMs = 240000, retryAfterM
         spec: { selector: { 'social.usernode.io/runtime-name': name }, ports: [{ name: 'http', port: 3000, targetPort: 3000 }], type: 'ClusterIP' },
       });
     }
+    // The runners one by one, for the gate (scripts/app-gate.js): its resend
+    // goes to another runner than the one that failed, which the Service's
+    // address cannot promise. Only ready runners are listed.
+    const pods = `${previews.RUNNER_NAME}-pods`;
+    await upsert(core, 'readNamespacedService', 'createNamespacedService', 'replaceNamespacedService', namespace, {
+      apiVersion: 'v1', kind: 'Service', metadata: { name: pods, namespace, labels: wasmLabels(pods) },
+      spec: {
+        clusterIP: 'None', selector: { 'social.usernode.io/runtime-name': previews.RUNNER_NAME },
+        ports: [{ name: 'http', port: 3000, targetPort: 3000 }],
+      },
+    });
     await upsert(apps, 'readNamespacedDeployment', 'createNamespacedDeployment', 'replaceNamespacedDeployment', namespace,
       wasmDataManifest({ namespace, cfg, name: previews.DATA_NAME, pgHost: pg.host, pgPort: pg.port }));
     await upsert(apps, 'readNamespacedDeployment', 'createNamespacedDeployment', 'replaceNamespacedDeployment', namespace,
