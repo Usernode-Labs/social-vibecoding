@@ -35699,7 +35699,12 @@ html:root #leaderboard-screen .tc-se-card[data-challenge-state="done"] > span:la
    list's own Only your work box is gone.) */
 .dev-ws-viewbar { display: inline-flex; align-items: center; gap: 12px; min-width: 0; }
 .dev-ws[data-ws-view="list"] .dev-ws-allbar > .dev-ws-viewbar { flex: 1 1 auto; }
-.dev-ws[data-ws-view="list"] .dev-ws-allbar #dev-kanban-search { flex-basis: 160px; min-width: 140px; max-width: none; }
+/* 30 Nov 2026: on the list the head is two lines whatever its width: the
+   page's name, Board/List and the project's switch at the far end of the
+   first; the search, Filters and Yours on the second. (With the Only your
+   work box gone the search had room on the first line, and took the
+   switch's place at its end.) A phone keeps its own order, below. */
+.dev-ws[data-ws-view="list"] .dev-ws-allbar #dev-kanban-search { order: 3; flex-basis: 160px; min-width: 140px; max-width: none; }
 /* THE LIST'S SWITCH (30 Nov 2026, list/list-switch.tsx): the project the
    list is of, its tile, name and ⌄, opening Your communities in its list
    mode. It sits at the far end of the head's first line, after the
