@@ -2513,8 +2513,10 @@ export function DevWorkshop(): ReactNode {
       {/* ── The item's page, beside the list (#4457) or the board (#4486) ── ./side-panel.tsx */}
       {sideOpen && sideItem ? <TopicSidePanel item={sideItem} onClose={closeSide} /> : null}
       {/* The list's own place for an item, before one is opened: where its
-          page will stand, so opening one moves nothing. */}
-      {listView && sideWide && !(sideOpen && sideItem) ? <BesideEmpty /> : null}
+          page will stand, so opening one moves nothing. Portalled to <body>
+          as the panel is, so it goes with the project page as the panel does
+          (#6145): it stayed over the Homeroom bot tab's column otherwise. */}
+      {listView && sideWide && pageShown && !(sideOpen && sideItem) ? <BesideEmpty /> : null}
 
       {tab === 'needs' && slug ? (
         // A project's Needs you drawn by the review flow, the same one the

@@ -253,6 +253,14 @@ test('the empty box beside the list draws the same resize handle an open item ha
   assert.match(beside, /className="dev-ws-side dev-ws-side-empty" data-ws-side-empty="">\s*<SideDivider \/>/,
     'the handle is the empty box\'s first child');
 
+  // 30 Nov 2026: portalled to <body> as the item's panel is, it goes with the
+  // project page as the panel does (#6145), and is not left over the next
+  // screen (it stood in the Homeroom bot tab's column with a request open).
+  const workshopSrc = read(WORKSHOP);
+  assert.match(workshopSrc, /\{listView && sideWide && pageShown && !\(sideOpen && sideItem\) \? <BesideEmpty \/> : null\}/,
+    'the empty box is drawn only while the project page is shown');
+  assert.match(workshopSrc, /const pageShown = useVisibility\('app-view', true\);/, 'the same flag the panel goes with');
+
   const panel = read('frontend/src/features/dev-board/workshop/side-panel.tsx');
   assert.match(panel, /import \{ SideDivider \} from '\.\/side-divider';/);
   assert.doesNotMatch(panel, /function SideDivider\b/, 'one definition of the handle');
