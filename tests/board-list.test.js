@@ -450,6 +450,7 @@ test('Yours is the one switch for your own work on either view, and on the List 
   assert.doesNotMatch(read('public/css/app.css'), /\.dev-ws-yours\b/);
   // The search starts the list head's second line, so the switch keeps the first line's end.
   assert.match(read('public/css/app.css'), /\.dev-ws\[data-ws-view="list"\] \.dev-ws-allbar #dev-kanban-search \{ order: 3; flex-basis: 160px; min-width: 140px; max-width: none; \}/);
+  assert.match(read('public/css/app.css'), /\.dev-ws\[data-ws-view="list"\] \.dev-ws-allbar::after \{ content: ""; order: 2; flex: 0 0 100%; height: 8px; \}/);
   // The board publishes Yours wherever its toggle is drawn, and nobody's when signed out.
   const appView = read('public/js/app-view.js');
   assert.match(appView, /yours: !!\(AppView\._viewerUsername\(\) && f\.yours\),/);
