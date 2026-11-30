@@ -1,7 +1,7 @@
 /**
  * HOW A PERSON READS ALL ITEMS (28 Nov 2026): the board's columns or the
  * list (./board-list.tsx), whether the list is narrowed to their own work,
- * and which of its four groups (Needs you, Waiting on others, In progress,
+ * and which of its four groups (Needs you, Waiting on someone, In progress,
  * Done) are open. Each is theirs and kept in this browser, so the page
  * opens the way they left it. Needs you starts open and the other three
  * start folded.

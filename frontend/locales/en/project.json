@@ -7269,7 +7269,7 @@
   },
   "boardList.view.list": {
     "text": "List",
-    "description": "One of two options of the switch at the top of a project's All items page: show the requests and changes as one list in groups (Needs you, Waiting on others, In progress, Done). The other option is Board."
+    "description": "One of two options of the switch at the top of a project's All items page: show the requests and changes as one list in groups (Needs you, Waiting on someone, In progress, Done). The other option is Board."
   },
   "boardList.yours.label": {
     "text": "Only your work",
@@ -7280,8 +7280,8 @@
     "description": "Heading of the first group of the List view of a project's All items page: the things waiting on the person reading (a vote they owe, a plan to review, a question to answer, their own change to fix). Followed by how many there are."
   },
   "boardList.group.others": {
-    "text": "Waiting on others",
-    "description": "Heading of a group of the List view of a project's All items page: requests where Homeroom bot is waiting for a person who is not the reader to OK a plan, answer a question or decide. Followed by how many there are. The group can be folded."
+    "text": "Waiting on someone",
+    "description": "Heading of a group of the List view of a project's All items page: requests where Homeroom bot is waiting for someone to OK a plan, answer a question or decide. Followed by how many there are. The group can be folded."
   },
   "boardList.group.progress": {
     "text": "In progress",
@@ -7293,11 +7293,11 @@
   },
   "boardList.fold.show": {
     "text": "Show more",
-    "description": "Word at the far end of any group heading (Needs you, Waiting on others, In progress, Done) in the List view of a project's All items page while that group is folded: pressing the heading shows its rows."
+    "description": "Word at the far end of any group heading (Needs you, Waiting on someone, In progress, Done) in the List view of a project's All items page while that group is folded: pressing the heading shows its rows."
   },
   "boardList.fold.hide": {
     "text": "Hide",
-    "description": "Word at the far end of any group heading (Needs you, Waiting on others, In progress, Done) in the List view of a project's All items page while that group is open: pressing the heading folds its rows away."
+    "description": "Word at the far end of any group heading (Needs you, Waiting on someone, In progress, Done) in the List view of a project's All items page while that group is open: pressing the heading folds its rows away."
   },
   "boardList.run.review_one": {
     "text": "Waiting for approval · {{number}}",
@@ -7325,27 +7325,27 @@
   },
   "boardList.waits.plan": {
     "text": "Waiting on @{{who}} to OK the plan",
-    "description": "Tag at the end of a request's row under Waiting on others in the List view of a project's All items page: Homeroom bot wrote a plan and waits for the person who asked for the request to approve it. {{who}} is that person's username."
+    "description": "Tag at the end of a request's row under Waiting on someone in the List view of a project's All items page: Homeroom bot wrote a plan and waits for the person who asked for the request to approve it. {{who}} is that person's username."
   },
   "boardList.waits.question": {
     "text": "Waiting on @{{who}} to answer",
-    "description": "Tag at the end of a request's row under Waiting on others in the List view of a project's All items page: Homeroom bot asked the person who made the request a question and waits for the answer. {{who}} is that person's username."
+    "description": "Tag at the end of a request's row under Waiting on someone in the List view of a project's All items page: Homeroom bot asked the person who made the request a question and waits for the answer. {{who}} is that person's username."
   },
   "boardList.waits.decide": {
     "text": "Waiting on @{{who}} to decide",
-    "description": "Tag at the end of a request's row under Waiting on others in the List view of a project's All items page: Homeroom bot handed a decision back to the person who made the request. {{who}} is that person's username."
+    "description": "Tag at the end of a request's row under Waiting on someone in the List view of a project's All items page: Homeroom bot handed a decision back to the person who made the request. {{who}} is that person's username."
   },
   "boardList.waits.detail": {
     "text": "Waiting on @{{who}} for more detail",
-    "description": "Tag at the end of a request's row under Waiting on others in the List view of a project's All items page: Homeroom bot needs the person who made the request to say more before it can build it. {{who}} is that person's username."
+    "description": "Tag at the end of a request's row under Waiting on someone in the List view of a project's All items page: Homeroom bot needs the person who made the request to say more before it can build it. {{who}} is that person's username."
   },
   "boardList.waits.plain": {
     "text": "Waiting on @{{who}}",
-    "description": "Tag at the end of a request's row under Waiting on others in the List view of a project's All items page: nothing moves on the request until the person who made it steps in. {{who}} is that person's username."
+    "description": "Tag at the end of a request's row under Waiting on someone in the List view of a project's All items page: nothing moves on the request until the person who made it steps in. {{who}} is that person's username."
   },
   "boardList.waits.someone": {
     "text": "Waiting on someone",
-    "description": "Tag at the end of a request's row under Waiting on others in the List view of a project's All items page, when the request does not say who made it: nothing moves until a person steps in."
+    "description": "Tag at the end of a request's row under Waiting on someone in the List view of a project's All items page, when the request does not say who made it: nothing moves until a person steps in."
   },
   "boardList.live": {
     "text": "Live",

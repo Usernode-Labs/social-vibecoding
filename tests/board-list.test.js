@@ -12,7 +12,7 @@
 //      drawn as its board row, then every other vote the board says the
 //      viewer can cast. Where the board says no vote is asked, the board
 //      wins: its rows are pushed, the tab's lists are read now and then.
-//   3. A request Homeroom bot handed to somebody else is Waiting on others;
+//   3. A request Homeroom bot handed to somebody else is Waiting on someone;
 //      the viewer's own is Needs you even before the tab's lists are read.
 //   4. The row's brief carries that hand-back (AppView._workshopBrief).
 //   5. Your work, ticked, is drawn from the tab's own row builder, not from
@@ -197,7 +197,7 @@ test('Your work is the Homeroom bot tab\'s own lists, and the page offers both v
 
   assert.equal(message('project:boardList.view.list'), 'List');
   assert.equal(message('project:boardList.yours.label'), 'Only your work');
-  assert.equal(message('project:boardList.group.others'), 'Waiting on others');
+  assert.equal(message('project:boardList.group.others'), 'Waiting on someone');
 
   // An item opened beside the list is drawn as the Homeroom bot tab draws one: no box of its own.
   const css = read('public/css/app.css');
