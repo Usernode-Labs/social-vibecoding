@@ -446,7 +446,7 @@ test('A project\'s empty Needs you says so as good news, with the ways on under 
 test('A board card\'s line says who and when first, then the item\'s number as a code', () => {
   const src = read('frontend/src/features/dev-board/workshop/work-row.tsx');
   assert.match(src, /<span className="dev-ws-wrow-sub">\{rowWords\(b, \{ whoFirst: true \}\)\}<\/span>/);
-  assert.match(src, /if \(opts\.whoFirst\) \{\s*if \(b\.by && opts\.by !== false\) parts\.push\(b\.by\);\s*if \(b\.ago && opts\.ago !== false\) parts\.push\(b\.ago\);\s*parts\.push\(codeWords\(b\)\);/);
+  assert.match(src, /if \(opts\.whoFirst\) \{\s*if \(b\.by && opts\.by !== false\) parts\.push\(b\.by\);\s*if \(b\.ago && opts\.ago !== false\) parts\.push\(b\.ago\);\s*if \(opts\.code !== false\) parts\.push\(codeWords\(b\)\);/);
   assert.equal(message('project:workRow.code.request', { number: 6465 }), 'R#6465');
   assert.equal(message('project:workRow.code.change', { number: 5990 }), 'PR#5990');
 });

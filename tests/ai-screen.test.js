@@ -305,7 +305,8 @@ test('#6245: a row pressed in an opened group keeps its place, and a live refres
   assert.match(lists, /onPointerEnter: start,\s+onPointerLeave: end,/, 'the pointer over the band holds it');
   assert.match(lists, /onFocus: \(e: React\.FocusEvent\) => \{ if \(!within\(e\.relatedTarget\)\) start\(\); \},/,
     'a row with keyboard focus holds it too');
-  assert.match(lists, /data-ai-list="work"\s+\{\.\.\.needs\.handlers\}/, 'on Needs you alone');
+  // 30 Nov 2026: every band is drawn in the shared Band frame, which takes the handlers for its section.
+  assert.match(lists, /list="work"\s+flush=\{flush\}\s+sectionRef=\{needs\.ref\}\s+sectionProps=\{needs\.handlers\}/, 'on Needs you alone');
   assert.match(lists, /<BandRows lines=\{needs\.held\}/, 'and it draws the held order');
 
   // Rendered folded, the lit row joins the band's first six (24 Nov 2026).

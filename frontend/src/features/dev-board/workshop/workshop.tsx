@@ -1739,8 +1739,8 @@ export function DevWorkshop(): ReactNode {
   const closeSide = useCallback(() => setSideItem(null), []);
   const sideKey = sideItem ? `${sideItem.kind}:${sideItem.id}` : null;
   // 28 Nov 2026: All items read as one list (../list/board-list.tsx), the
-  // viewer's choice beside the board's columns. A row of the list that is
-  // no link (one of the Homeroom bot tab's own) opens its item here too.
+  // viewer's choice beside the board's columns. Its rows are the Homeroom
+  // bot tab's own (30 Nov 2026: buttons, no links), and open their item here.
   const boardPrefs = usePrefs();
   const listView = tab === 'all' && group === 'stage' && boardPrefs.view === 'list';
   const openRefBeside = (ref: TopicRef): boolean => {
@@ -2651,7 +2651,7 @@ export function DevWorkshop(): ReactNode {
                 {/* 28 Nov 2026: the same items, as the board's columns or as
                     one list (../list/board-list.tsx): the viewer's choice. */}
                 {listView
-                  ? <BoardList slug={slug || ''} openKey={sideKey} onOpen={openItem} openRef={openRefBeside} />
+                  ? <BoardList slug={slug || ''} openKey={sideKey} openRef={openRefBeside} />
                   : <DevKanban openKey={sideKey} onOpen={openItem} />}
               </div>
             </>

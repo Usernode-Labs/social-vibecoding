@@ -7287,41 +7287,21 @@
     "text": "In progress",
     "description": "Heading of a group of the List view of a project's All items page: everything open that does not wait on a person's answer, from work being made to requests nobody has started. Followed by how many there are."
   },
+  "boardList.group.backlog": {
+    "text": "Not started",
+    "description": "Heading of a band in the List view of a project's All items page: the requests nobody has started on yet."
+  },
   "boardList.group.done": {
     "text": "Done",
     "description": "Heading of the last group of the List view of a project's All items page: changes that have gone live. Followed by how many there are."
   },
-  "boardList.fold.show": {
-    "text": "Show more",
-    "description": "Word at the far end of any group heading (Needs you, Waiting on someone, In progress, Done) in the List view of a project's All items page while that group is folded: pressing the heading shows its rows."
+  "boardList.heading.count_one": {
+    "text": "{{group}} · {{count}}",
+    "description": "What a screen reader says for a band's heading in the List view of a project's All items page: the band's name ({{group}}, for example Needs you or Not started) and how many rows it holds ({{count}}). English shows it in both forms."
   },
-  "boardList.fold.hide": {
-    "text": "Hide",
-    "description": "Word at the far end of any group heading (Needs you, Waiting on someone, In progress, Done) in the List view of a project's All items page while that group is open: pressing the heading folds its rows away."
-  },
-  "boardList.run.review_one": {
-    "text": "Waiting for approval · {{number}}",
-    "description": "Small divider inside the In progress group of the List view of a project's All items page, over the changes that are up for the group's approval and need nothing more from the reader. {{number}} is how many there are, already formatted with digit separators."
-  },
-  "boardList.run.review_other": {
-    "text": "Waiting for approval · {{number}}",
-    "description": "Small divider inside the In progress group of the List view of a project's All items page, over the changes that are up for the group's approval and need nothing more from the reader. {{number}} is how many there are, already formatted with digit separators."
-  },
-  "boardList.run.backlog_one": {
-    "text": "Not started · {{number}}",
-    "description": "Small divider inside the In progress group of the List view of a project's All items page, over the requests nobody has started on. {{number}} is how many there are, already formatted with digit separators."
-  },
-  "boardList.run.backlog_other": {
-    "text": "Not started · {{number}}",
-    "description": "Small divider inside the In progress group of the List view of a project's All items page, over the requests nobody has started on. {{number}} is how many there are, already formatted with digit separators."
-  },
-  "boardList.run.backlogAll_one": {
-    "text": "Show the {{number}} not started",
-    "description": "Last line under the not-started requests in the List view of a project's All items page, which shows only the first few: pressing it shows every one. {{number}} is how many requests nobody has started, already formatted with digit separators."
-  },
-  "boardList.run.backlogAll_other": {
-    "text": "Show all {{number}} not started",
-    "description": "Last line under the not-started requests in the List view of a project's All items page, which shows only the first few: pressing it shows every one. {{number}} is how many requests nobody has started, already formatted with digit separators."
+  "boardList.heading.count_other": {
+    "text": "{{group}} · {{count}}",
+    "description": "What a screen reader says for a band's heading in the List view of a project's All items page: the band's name ({{group}}, for example Needs you or Not started) and how many rows it holds ({{count}})."
   },
   "boardList.waits.plan": {
     "text": "Waiting on @{{who}} to OK the plan",

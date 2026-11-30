@@ -80,7 +80,7 @@ export interface Item<L> {
 export interface Groups<L> {
   needs: Item<L>[];
   others: Item<L>[];
-  /** In progress, in three runs: being made, waiting for approval, not started. */
+  /** Open work in three runs: being made and waiting for approval (In progress), and not started (its own band since 30 Nov 2026). */
   making: Item<L>[];
   review: Item<L>[];
   backlog: Item<L>[];
@@ -238,6 +238,3 @@ export function groupAll<L>({ entries, needs, filtering = false }: {
 export function progressCount<L>(g: Groups<L>): number {
   return g.making.length + g.review.length + g.backlog.length;
 }
-
-/** How many not-started requests In progress shows before "Show all". */
-export const BACKLOG_FIRST = 4;

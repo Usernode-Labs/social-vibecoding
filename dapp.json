@@ -2242,7 +2242,7 @@
       "id": "board.list-view",
       "name": "All items as one list: Needs you, In progress and Done in short rows, beside the board's columns",
       "path": "/?demo=1&ws=all&board=list#app/usernode-2d5619/workshop",
-      "expectSelector": "#dev-workshop .dev-ws[data-ws-view=\"list\"]:has([data-board-view-option=\"list\"][aria-checked=\"true\"]) #dev-board-list:has([data-board-list-group=\"needs\"]):has([data-board-list-group=\"done\"]) [data-board-list-group=\"progress\"] [data-board-list-row] [data-board-list-title]",
+      "expectSelector": "#dev-workshop .dev-ws[data-ws-view=\"list\"]:has([data-board-view-option=\"list\"][aria-checked=\"true\"]) #dev-board-list:has([data-board-list-group=\"needs\"]):has([data-board-list-group=\"done\"]) [data-board-list-group=\"progress\"] [data-ai-row] [data-ai-line-title]",
       "visual": true,
       "impact": [
         "frontend/src/features/dev-board/list/**",
