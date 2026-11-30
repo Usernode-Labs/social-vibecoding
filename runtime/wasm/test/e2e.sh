@@ -79,8 +79,11 @@ for p in grocery signup; do
   # The Node twin's packages and stylesheet, as its image build makes them.
   docker run --rm -v "$OUT/proj/$p:/app" -w /app "$NODE_IMAGE" \
     sh -c 'npm ci --include=dev --no-audit --no-fund --loglevel=error >/dev/null && npm run build >/dev/null' >&2
-  # The Wasm twin's source: the tree with the built stylesheet, without node_modules.
-  tar -C "$OUT/proj/$p" --exclude=node_modules -czf "$OUT/$p.tgz" .
+  # The Wasm twin's source: the tree without node_modules and without the
+  # stylesheet, which goes beside it (x-wasm-stylesheet-length), as the
+  # platform sends it: it writes nothing into the checkout.
+  tar -C "$OUT/proj/$p" --exclude=node_modules --exclude=./public/tailwind.css -czf "$OUT/$p.tgz" .
+  cp "$OUT/proj/$p/public/tailwind.css" "$OUT/$p.tgz.css"
 done
 
 if [ -n "$WW_SRC" ]; then
@@ -208,7 +211,8 @@ WW_ENV=()
 if [ -n "$WW_SRC" ]; then
   wait_up "http://127.0.0.1:$PORT_NW/health" || { docker logs --tail 20 "$NAME-node-ww" >&2; exit 1; }
   # The Wasm twin's source: the same tree, read back from the container.
-  docker exec "$NAME-node-ww" tar -C /home/node/app --exclude=./node_modules -czf - . >"$OUT/ww.tgz"
+  docker exec "$NAME-node-ww" tar -C /home/node/app --exclude=./node_modules --exclude=./public/tailwind.css -czf - . >"$OUT/ww.tgz"
+  docker exec "$NAME-node-ww" cat /home/node/app/public/tailwind.css >"$OUT/ww.tgz.css"
   WW_ENV=(WW_TGZ="$OUT/ww.tgz" NODE_WW="http://127.0.0.1:$PORT_NW" PROVIDER_STATS="http://127.0.0.1:$PORT_STATS")
 fi
 

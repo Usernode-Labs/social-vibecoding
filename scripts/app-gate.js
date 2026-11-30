@@ -85,9 +85,21 @@ const HOP_BY_HOP = new Set([
 const GATE_HEADERS = ['x-usernode-identity', 'x-usernode-upstream', 'x-usernode-gate', 'x-usernode-applink', 'x-usernode-cache', 'x-usernode-runtime-sleep', 'x-usernode-asset-version',
   // A Wasm twin's pass, its runtime and each write's operation ID
   // (runtime/wasm/README.md): only the platform and this gate set them.
-  'x-usernode-pass', 'x-usernode-runtime', 'x-usernode-op'];
+  'x-usernode-pass', 'x-usernode-runtime', 'x-usernode-op', 'x-usernode-resend'];
 // A Wasm twin's request is held whole so it can be sent again: the largest.
 const WASM_MAX_BODY = 10 * 1024 * 1024;
+// A runner that has not accepted the connection by then is taken as gone,
+// and one that has not begun its answer by then too (an app's own time limit
+// is far shorter); either way the request is sent once more, to another
+// runner, and the failed one is passed over for a while.
+const WASM_CONNECT_MS = 2000;
+const WASM_ANSWER_MS = 30_000;
+const WASM_PASS_OVER_MS = 30_000;
+// The runners one by one: a headless Service beside the runner Service
+// (services/kubernetes.js), whose addresses are the ready runners'. Looked up
+// at most every few seconds.
+const WASM_PODS_SUFFIX = '-pods';
+const WASM_PODS_TTL_MS = 5000;
 // What a refusal may carry back to the visitor. `set-cookie` is what makes
 // the sign-in hop work at all: the redirect that starts it sets the state
 // cookie, and the callback's sets the access cookie (every value, when
@@ -215,6 +227,10 @@ function createGate({
   upstreamPort = 3000,
   // Test seam: where a Service name connects.
   resolveUpstream = null,
+  // Test seam: the runners' addresses (default: the headless Service in DNS).
+  resolveRunners = null,
+  wasmConnectMs = WASM_CONNECT_MS,
+  wasmAnswerMs = WASM_ANSWER_MS,
   decisionTimeoutMs = 10_000,
   retryWindowMs = 15_000,
   anonCacheMs = ANON_CACHE_MS,
@@ -236,6 +252,30 @@ function createGate({
   const upstreamTarget = (name) => (resolveUpstream
     ? resolveUpstream(name)
     : { host: upstreamDomain ? `${name}.${upstreamDomain}` : name, port: upstreamPort });
+
+  // The Wasm runners by address, so a resend can go to another runner than
+  // the one that failed: a Service address may hand it to the same one.
+  const runnerAddrs = new Map(); // service name -> { at, addrs }
+  const passedOver = new Map(); // address -> until
+  async function runnersOf(name) {
+    if (resolveRunners) return resolveRunners(name);
+    const hit = runnerAddrs.get(name);
+    if (hit && Date.now() - hit.at < WASM_PODS_TTL_MS) return hit.addrs;
+    const host = upstreamDomain ? `${name}${WASM_PODS_SUFFIX}.${upstreamDomain}` : `${name}${WASM_PODS_SUFFIX}`;
+    const addrs = await require('dns').promises.resolve4(host).catch(() => []);
+    runnerAddrs.set(name, { at: Date.now(), addrs });
+    return addrs;
+  }
+  // A runner for this send: not one passed over, and not `avoid` (the one the
+  // first send went to) while another is there. null: the Service address.
+  async function pickRunner(name, avoid = null) {
+    const now = Date.now();
+    const all = await runnersOf(name);
+    const fresh = all.filter((a) => !(passedOver.get(a) > now));
+    const pool = (fresh.length ? fresh : all).filter((a) => a !== avoid);
+    const choices = pool.length ? pool : all;
+    return choices.length ? choices[Math.floor(Math.random() * choices.length)] : null;
+  }
 
   // One question to the platform. Network failures retry with backoff for
   // a rolling restart's worth of time; an ANSWER is never retried.
@@ -498,7 +538,7 @@ function createGate({
       chunks.push(c);
     });
     req.on('error', () => res.destroy());
-    req.on('end', () => {
+    req.on('end', async () => {
       if (size > WASM_MAX_BODY) {
         res.writeHead(413, { 'content-type': 'text/plain; charset=utf-8' });
         return res.end('413 Payload Too Large');
@@ -508,15 +548,21 @@ function createGate({
       headers['x-usernode-pass'] = String(decision.headers['x-usernode-pass'] || '');
       if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) headers['x-usernode-op'] = crypto.randomUUID();
       headers['content-length'] = String(body.length);
-      const target = upstreamTarget(upstream);
-      const send = (attempt) => {
+      const service = upstreamTarget(upstream);
+      const send = async (attempt, avoid) => {
+        const addr = await pickRunner(upstream, avoid).catch(() => null);
+        const target = addr ? { host: addr, port: service.port } : service;
         const endActivity = activity.begin(upstream, req.url, { method: req.method, userAgent: req.headers['user-agent'] });
-        // A fresh connection for the second send: the first one's socket
-        // may be the runner that just went away.
+        // The resend says so: a runner never applies a test hook to one
+        // (runtime/wasm/README.md), so the runner it reaches carries it out.
+        const sendHeaders = attempt === 1 ? headers : { ...headers, 'x-usernode-resend': '1' };
+        // A fresh connection for the resend, never the failed one's.
         const proxied = http.request({
-          hostname: target.host, port: target.port, path: req.url, method: req.method, headers,
+          hostname: target.host, port: target.port, path: req.url, method: req.method, headers: sendHeaders,
           agent: attempt === 1 ? upstreamAgent : false,
         }, (upRes) => {
+          clearTimeout(connectTimer);
+          clearTimeout(answerTimer);
           upRes.once('end', endActivity);
           upRes.once('close', endActivity);
           const out = cleanHeaders(upRes.headers);
@@ -525,12 +571,24 @@ function createGate({
           res.writeHead(upRes.statusCode || 502, out);
           upRes.pipe(res);
         });
+        let connected = false;
+        proxied.on('socket', (socket) => {
+          if (!socket.connecting) connected = true;
+          else socket.once('connect', () => { connected = true; });
+        });
+        const connectTimer = setTimeout(() => {
+          if (!connected) proxied.destroy(new Error('runner did not accept the connection in time'));
+        }, wasmConnectMs);
+        const answerTimer = setTimeout(() => proxied.destroy(new Error('runner did not begin its answer in time')), wasmAnswerMs);
         proxied.on('error', (err) => {
+          clearTimeout(connectTimer);
+          clearTimeout(answerTimer);
           endActivity();
           if (res.headersSent) { res.destroy(); return; }
+          if (addr) passedOver.set(addr, Date.now() + WASM_PASS_OVER_MS);
           if (attempt === 1 && !req.aborted) {
-            log.warn?.('[app-gate] Wasm runner failed before answering; sending once more', upstream, err.code || err.message);
-            send(2);
+            log.warn?.('[app-gate] Wasm runner failed before answering; sending once more to another', upstream, addr || '', err.code || err.message);
+            send(2, addr);
             return;
           }
           log.warn?.('[app-gate] upstream failed', upstream, err.code || err.message);
@@ -538,7 +596,7 @@ function createGate({
         });
         proxied.end(body);
       };
-      send(1);
+      send(1, null);
       return undefined;
     });
     return undefined;

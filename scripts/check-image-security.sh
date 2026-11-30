@@ -108,16 +108,30 @@ if [ -n "$image_load_pid" ]; then
 fi
 
 if [ -z "$live" ]; then
-  phase='runtime probes'
-  # No app command, network or production credentials are used by these probes.
-  docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
-    --entrypoint node "$image" < scripts/check-node-runtime.js > "$out/runtime.json"
-  docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
-    --entrypoint node "$image" < scripts/image-npm-inventory.js > "$out/npm-inventory.json"
-  # The Chromium builds Playwright downloaded: no scanner below can see them.
-  phase='Playwright browser inventory'
-  docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
-    --entrypoint node "$image" < scripts/playwright-browsers-inventory.js > "$out/playwright-browsers.json"
+  case "$component" in
+    wasm-runner|wasm-data)
+      # Wasm previews' images (runtime/wasm) carry no Node: no Node runtime,
+      # npm tree or Playwright browser to probe. Their packages (Debian's and
+      # the Rust binaries') are what the SBOM and image scans below cover.
+      phase='runtime probes'
+      printf '{"node":null,"component":"%s","reason":"no Node in this image"}\n' "$component" > "$out/runtime.json"
+      # The probes are what pull an image for the full-image scan below; with
+      # none run, it is pulled here (a layout was already loaded above).
+      [ -n "$layout" ] || docker pull --quiet "$image" > /dev/null
+      ;;
+    *)
+      phase='runtime probes'
+      # No app command, network or production credentials are used by these probes.
+      docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+        --entrypoint node "$image" < scripts/check-node-runtime.js > "$out/runtime.json"
+      docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+        --entrypoint node "$image" < scripts/image-npm-inventory.js > "$out/npm-inventory.json"
+      # The Chromium builds Playwright downloaded: no scanner below can see them.
+      phase='Playwright browser inventory'
+      docker run --rm -i --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+        --entrypoint node "$image" < scripts/playwright-browsers-inventory.js > "$out/playwright-browsers.json"
+      ;;
+  esac
 fi
 if [ -n "$db_pid" ]; then
   phase='vulnerability database download'

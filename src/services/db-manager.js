@@ -1085,7 +1085,7 @@ function refusePlatformCopy(sourceDb) {
 // … TEMPLATE, instead of dumping and restoring the live source on every
 // build. Falls back to the direct path on any template failure, so a
 // preview build can only ever be as slow as before, never blocked.
-async function cloneDatabase(sourceDb, targetDb, { viaTemplate = false } = {}) {
+async function cloneDatabase(sourceDb, targetDb, { viaTemplate = false, previewServerOnly = false } = {}) {
   if (!SAFE_IDENT.test(sourceDb) || !SAFE_IDENT.test(targetDb)) {
     throw new Error(`cloneDatabase: unsafe identifiers ${sourceDb}/${targetDb}`);
   }
@@ -1093,6 +1093,12 @@ async function cloneDatabase(sourceDb, targetDb, { viaTemplate = false } = {}) {
   // other target (an app fork's production database) stays on the main
   // server. The source is always read from the main server.
   const server = isPreviewSideDb(targetDb) ? previewCreateServer() : PRIMARY_SERVER;
+  // A Wasm twin's copy is reached only by the data service, which talks to
+  // the preview server: refused before anything is copied when the preview
+  // server is not taking clones (absent, or draining).
+  if (previewServerOnly && server !== PREVIEW_SERVER) {
+    throw Object.assign(new Error('cloneDatabase: the preview database server is not taking clones'), { previewServerOnly: true });
+  }
   try {
     return await cloneDatabaseOn(server, sourceDb, targetDb, { viaTemplate });
   } catch (err) {

@@ -519,8 +519,11 @@ async function buildAndDeployStagingInner(config, session, app, commitHash, { at
     // The twin's database, beside the image and the clone; its module once
     // the Node preview is up (finishTwin). Never the preview's failure: what
     // fails is logged and the preview serves without a twin.
+    // Only on the preview database server, which the data service reaches:
+    // refused before any copy is made when that server is not taking clones.
+    const twinStartedAt = Date.now();
     const twinWork = twinDb ? Promise.allSettled([
-      dbManager.cloneDatabase(prodDbName, twinDb, { viaTemplate: true }),
+      dbManager.cloneDatabase(prodDbName, twinDb, { viaTemplate: true, previewServerOnly: true }),
     ]) : null;
     let build, cloned;
     try {
@@ -633,7 +636,7 @@ async function buildAndDeployStagingInner(config, session, app, commitHash, { at
     }
     const { hostname, url: stagingUrl } = deployed;
     const twin = twinWork ? await finishTwin(config, {
-      app, session, db: twinDb, work: await twinWork, sourceDir: cloneDir,
+      app, session, db: twinDb, work: await twinWork, sourceDir: cloneDir, startedAt: twinStartedAt,
       nodeRef: { runtimeKind: deployed.runtimeKind, runtimeName: deployed.runtimeName },
     }) : null;
 
@@ -709,27 +712,39 @@ async function buildAndDeployStagingInner(config, session, app, commitHash, { at
 // The Wasm twin's last steps once the Node preview is up: its database's
 // login, the app's setup run and its route (services/wasm-runtime.js). Its
 // record, or null with the reason logged: a twin never fails the preview.
-async function finishTwin(config, { app, session, db, work, sourceDir, nodeRef }) {
+async function finishTwin(config, { app, session, db, work, sourceDir, nodeRef, startedAt }) {
   const wasmRuntime = require('./wasm-runtime');
+  // The Node preview's publication waits for this, so it has a deadline of
+  // its own (wasm-runtime TWIN_DEADLINE_MS): past it, no twin this time.
+  const deadline = AbortSignal.timeout(wasmRuntime.TWIN_DEADLINE_MS);
+  // When each step ended, from the twin's database copy starting: the pilot
+  // reads them for how long a twin takes to be ready (its W4).
+  const timeline = {};
+  const mark = (step) => { timeline[step] = Date.now() - startedAt; };
   try {
     const [clonedTwin] = work;
+    mark('cloned');
     if (clonedTwin.status === 'rejected') {
       log.warn('staging', 'Wasm twin not built', { sessionId: session.id, app: app.slug, err: clonedTwin.reason?.message });
       return null;
     }
-    const stylesheet = await wasmRuntime.copyNodeStylesheet(config, nodeRef, sourceDir);
-    const built = await wasmRuntime.buildModule(config, getPool(config), { app, sourceDir });
+    const stylesheet = await wasmRuntime.nodeStylesheet(config, nodeRef, { signal: deadline });
+    const built = await wasmRuntime.buildModule(config, getPool(config), { app, sourceDir, stylesheet, signal: deadline });
+    mark('built');
     const twin = await wasmRuntime.prepareTwin(config, {
-      app, sessionId: session.id, db, cloned: clonedTwin.value, moduleHash: built.moduleHash,
+      app, sessionId: session.id, db, cloned: clonedTwin.value, moduleHash: built.moduleHash, signal: deadline,
       hostname: caddy.stagingHostname(app.slug, `s${session.id}${require('./wasm-previews').HOST_SUFFIX}`),
     });
+    mark('routed');
     log.info('staging', 'Wasm twin ready', {
       sessionId: session.id, app: app.slug, url: twin.url, moduleBytes: built.size, buildMs: built.ms,
-      setupMs: twin.setupMs, stylesheet,
+      setupMs: twin.setupMs, stylesheetBytes: stylesheet ? stylesheet.length : 0, timeline,
     });
-    return twin;
+    return { ...twin, timeline };
   } catch (err) {
-    log.warn('staging', 'Wasm twin not ready', { sessionId: session.id, app: app.slug, err: err.message });
+    log.warn('staging', 'Wasm twin not ready', {
+      sessionId: session.id, app: app.slug, err: err.message, timedOut: deadline.aborted, timeline,
+    });
     return null;
   } finally {
     await docker.execFileAsync('rm', ['-rf', sourceDir]).catch(() => {});

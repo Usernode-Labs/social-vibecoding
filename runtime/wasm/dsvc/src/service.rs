@@ -12,9 +12,12 @@
 //! of it carries the ID and its sequence number. Each such statement's result
 //! is stored in the database's `_ops` table in the same transaction as the
 //! statement, and a statement asked again with the same (op, seq) gets the
-//! stored result instead of running. Reads are stored too, so a retried
-//! request sees what the first attempt saw up to where it stopped, and gives
-//! the same answer. `_ops` is created on first use and keeps a day.
+//! stored result instead of running. Reads are stored too, so a resent
+//! request's statements see what the first attempt's saw up to where it
+//! stopped, and no write is done twice. Only statements' results are stored:
+//! the app's code runs again, so an outside call is repeated and an answer
+//! built from the time or randomness may differ. `_ops` is created on first
+//! use and keeps a day.
 
 use crate::pool::{Held, Pools};
 use crate::sql::{self, TxControl};

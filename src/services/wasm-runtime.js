@@ -24,6 +24,12 @@ const log = require('./logger');
 const previews = require('./wasm-previews');
 
 const MAX_SOURCE_BYTES = 20 * 1024 * 1024;
+// The Node preview's compiled stylesheet, sent beside the source (never
+// written into the checkout, whose files the proposal controls).
+const MAX_STYLESHEET_BYTES = 2 * 1024 * 1024;
+// How long the twin may hold up the Node preview's publication, all steps
+// together (WASM_TWIN_DEADLINE_MS): past it the preview serves without one.
+const TWIN_DEADLINE_MS = Math.max(10000, parseInt(process.env.WASM_TWIN_DEADLINE_MS || '90000', 10) || 90000);
 const BUILD_TIMEOUT_MS = 120000;
 const SETUP_TIMEOUT_MS = 60000;
 
@@ -69,15 +75,21 @@ async function readReason(res) {
  * adapters do not cover, a syntax error) throws with `wasmBuild: true` and
  * the runner's reason.
  */
-async function buildModule(config, pool, { app, sourceDir }) {
+async function buildModule(config, pool, { app, sourceDir, stylesheet = null, signal = null }) {
   const started = Date.now();
-  await kubernetes().ensureWasmBackends(config);
+  await untilAborted(kubernetes().ensureWasmBackends(config), signal);
   const archive = await sourceArchive(sourceDir);
+  // The stylesheet, when there is one, goes first and the runner places it
+  // (runtime/wasm/README.md, "Build"): the platform writes nothing into the tree.
+  const css = stylesheet && stylesheet.length ? stylesheet : null;
   const res = await fetch(`${kubernetes().wasmRunnerOrigin(config)}/_wasm/build`, {
     method: 'POST',
-    headers: { authorization: `Bearer ${runnerToken()}`, 'content-type': 'application/gzip' },
-    body: archive,
-    signal: AbortSignal.timeout(BUILD_TIMEOUT_MS),
+    headers: {
+      authorization: `Bearer ${runnerToken()}`, 'content-type': 'application/gzip',
+      ...(css ? { 'x-wasm-stylesheet-length': String(css.length) } : {}),
+    },
+    body: css ? Buffer.concat([css, archive]) : archive,
+    signal: anySignal([AbortSignal.timeout(BUILD_TIMEOUT_MS), signal]),
   });
   if (res.status === 422) throw Object.assign(new Error(`Wasm build refused: ${await readReason(res)}`), { wasmBuild: true });
   if (!res.ok) throw new Error(`Wasm build failed: ${await readReason(res)}`);
@@ -97,7 +109,7 @@ async function buildModule(config, pool, { app, sourceDir }) {
  * db-manager.cloneDatabase's answer for `db`. Answers the twin's record, as
  * the preview machine keeps it (workflow/preview/machine.ts Served.twin).
  */
-async function prepareTwin(config, { app, sessionId, db, cloned, moduleHash, hostname }) {
+async function prepareTwin(config, { app, sessionId, db, cloned, moduleHash, hostname, signal = null }) {
   const dbm = dbManager();
   // The data service reaches the preview server only: a clone that went to
   // the main server (the preview server draining) gets no twin.
@@ -107,10 +119,16 @@ async function prepareTwin(config, { app, sessionId, db, cloned, moduleHash, hos
   const res = await fetch(`${kubernetes().wasmRunnerOrigin(config)}/_wasm/setup`, {
     method: 'POST',
     headers: { authorization: `Bearer ${runnerToken()}`, 'x-usernode-pass': pass },
-    signal: AbortSignal.timeout(SETUP_TIMEOUT_MS),
+    signal: anySignal([AbortSignal.timeout(SETUP_TIMEOUT_MS), signal]),
   });
   if (!res.ok) throw new Error(`The twin's setup failed: ${await readReason(res)}`);
-  const setup = await res.json().catch(() => ({}));
+  // The runner answers 200 for a setup that ran, and says in `ok` whether
+  // the app's own setup succeeded: only `ok: true` makes a twin.
+  const setup = await res.json().catch(() => null);
+  if (!setup || setup.ok !== true) {
+    throw new Error(`The twin's setup failed: ${String(setup?.error || 'no answer').slice(0, 400)}`);
+  }
+  if (signal?.aborted) throw new Error('The twin ran out of time before its route was made');
   const name = twinRuntimeName(app.id, sessionId);
   await kubernetes().applyTwinIngress(config, { app, sessionId, name, hostname });
   return { db, mod: moduleHash, host: hostname, url: `https://${hostname}`, name, setupMs: Number(setup.ms) || null };
@@ -126,21 +144,49 @@ async function removeTwin(config, { appId, sessionId }) {
  * config, which the platform never runs. Written into the checkout so the
  * twin's module carries it. Best effort: a twin without it still works.
  */
-async function copyNodeStylesheet(config, nodeRef, sourceDir) {
+async function nodeStylesheet(config, nodeRef, { signal = null } = {}) {
   const origin = require('./application-runtime').appOrigin(config, nodeRef);
-  if (!origin) return false;
+  if (!origin) return null;
   try {
-    const res = await fetch(`${origin}/tailwind.css`, { signal: AbortSignal.timeout(5000), redirect: 'error' });
-    if (!res.ok || !/text\/css/.test(String(res.headers.get('content-type') || ''))) return false;
-    const css = Buffer.from(await res.arrayBuffer());
-    const fs = require('fs/promises');
-    await fs.mkdir(require('path').join(sourceDir, 'public'), { recursive: true });
-    await fs.writeFile(require('path').join(sourceDir, 'public', 'tailwind.css'), css);
-    return true;
+    const res = await fetch(`${origin}/tailwind.css`, {
+      signal: anySignal([AbortSignal.timeout(5000), signal]), redirect: 'error',
+    });
+    if (!res.ok || !/text\/css/.test(String(res.headers.get('content-type') || ''))) {
+      await res.body?.cancel();
+      return null;
+    }
+    // Read at most MAX_STYLESHEET_BYTES: a larger answer is no stylesheet of ours.
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of res.body) {
+      size += chunk.length;
+      if (size > MAX_STYLESHEET_BYTES) throw new Error('the stylesheet is larger than 2 MB');
+      chunks.push(Buffer.from(chunk));
+    }
+    return Buffer.concat(chunks);
   } catch (err) {
-    log.warn('wasm-runtime', 'Stylesheet not copied from the Node preview', { err: err.message });
-    return false;
+    log.warn('wasm-runtime', 'No stylesheet from the Node preview', { err: err.message });
+    return null;
   }
+}
+
+// A signal that aborts when any of `signals` does (null ones ignored).
+function anySignal(signals) {
+  const live = signals.filter(Boolean);
+  return live.length === 1 ? live[0] : AbortSignal.any(live);
+}
+
+// `promise`, or a rejection as soon as `signal` aborts (the work it stands
+// for may go on; nothing it makes is recorded).
+function untilAborted(promise, signal) {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(new Error('The twin ran out of time'));
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(new Error('The twin ran out of time'));
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then((v) => { signal.removeEventListener('abort', onAbort); resolve(v); },
+      (e) => { signal.removeEventListener('abort', onAbort); reject(e); });
+  });
 }
 
 /** A module's bytes for a runner (routes/wasm-internal.js), marking it used. */
@@ -162,6 +208,6 @@ async function sweepModules(pool) {
 }
 
 module.exports = {
-  MAX_SOURCE_BYTES, twinRuntimeName, sourceArchive, buildModule, copyNodeStylesheet, prepareTwin, removeTwin,
-  moduleBytes, sweepModules,
+  MAX_SOURCE_BYTES, MAX_STYLESHEET_BYTES, TWIN_DEADLINE_MS, twinRuntimeName, sourceArchive, buildModule, nodeStylesheet,
+  prepareTwin, removeTwin, moduleBytes, sweepModules,
 };

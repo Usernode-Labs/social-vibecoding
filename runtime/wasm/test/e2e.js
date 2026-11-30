@@ -4,8 +4,9 @@
 //   2. run each one's setup through runner B (which fetches the module by hash);
 //   3. walk through each app on its Node twin and its Wasm twin and compare
 //      every answer (status, content type, body with times normalised);
-//   4. kill runner A right after a write commits, retry with the same
-//      operation ID on runner B: one row, the stored answer;
+//   4. kill runner A right after a write commits, resend with the same
+//      operation ID (and x-usernode-resend, with the kill hook again, which
+//      must be ignored) on runner B: one row, the stored statements' results;
 //   5. race 20 people for the last place on a sign-up sheet: exactly one wins;
 //   6. a small project of its own for what the starters do not exercise:
 //      overlapping outside calls, timers, crypto, the time limit, the
@@ -77,7 +78,15 @@ function sql(db, query) {
 async function build(name) {
   const a = APPS[name];
   const t0 = Date.now();
-  const res = await request(`${RUNNER_A}/_wasm/build`, { method: 'POST', headers: { authorization: `Bearer ${runnerToken}` }, body: fs.readFileSync(a.tgz) });
+  // The built stylesheet goes beside the source, first in the body (<tgz>.css).
+  const headers = { authorization: `Bearer ${runnerToken}` };
+  let source = fs.readFileSync(a.tgz);
+  if (fs.existsSync(a.tgz + '.css')) {
+    const css = fs.readFileSync(a.tgz + '.css');
+    headers['x-wasm-stylesheet-length'] = String(css.length);
+    source = Buffer.concat([css, source]);
+  }
+  const res = await request(`${RUNNER_A}/_wasm/build`, { method: 'POST', headers, body: source });
   const wall = Date.now() - t0;
   const body = res.body;
   if (!check(res.status === 200, `build ${name}`, body.toString().slice(0, 500))) throw new Error('build failed');
@@ -100,6 +109,11 @@ async function refusedBuild() {
   summary.builds.refused = { status: res.status, reason: JSON.parse(text).error };
   const unauth = await request(`${RUNNER_A}/_wasm/build`, { method: 'POST', body: fs.readFileSync(tgz) });
   check(unauth.status === 401, 'build without the runner token is refused', unauth.status);
+  // The stylesheet's length: 1 byte to 2 MiB, and a source after it.
+  for (const [len, why] of [['0', 'zero'], [String((2 << 20) + 1), 'over 2 MiB'], ['999999', 'longer than the body'], ['x', 'not a number']]) {
+    const r = await request(`${RUNNER_A}/_wasm/build`, { method: 'POST', headers: { authorization: `Bearer ${runnerToken}`, 'x-wasm-stylesheet-length': len }, body: Buffer.from('body') });
+    check(r.status === 422, `build refuses a stylesheet length ${why} with 422`, `${r.status} ${r.body}`);
+  }
 }
 
 function envFor(a) { return { USERNODE_APP_NAME: a.name, USERNODE_APP_SLUG: a.slug }; }
@@ -266,7 +280,10 @@ async function killTest() {
   let first;
   try { first = await wasmFetch(RUNNER_A, a, 'POST', '/api/items', 'alice', { text }, { 'x-usernode-op': op, 'x-usernode-test': 'kill-after-commit' }); } catch (e) { first = { error: e.code || e.message }; }
   check(first.error !== undefined, 'kill: runner A dies before answering', first);
-  const retry = await wasmFetch(RUNNER_B, a, 'POST', '/api/items', 'alice', { text }, { 'x-usernode-op': op });
+  // The gate's resend carries x-usernode-resend, and the runner ignores test
+  // hooks on it: sent with the hook again, B must not kill itself.
+  const resend = { 'x-usernode-op': op, 'x-usernode-resend': '1', 'x-usernode-test': 'kill-after-commit' };
+  const retry = await wasmFetch(RUNNER_B, a, 'POST', '/api/items', 'alice', { text }, resend);
   const again = await wasmFetch(RUNNER_B, a, 'POST', '/api/items', 'alice', { text }, { 'x-usernode-op': op });
   const rows = Number(sql(a.db, `SELECT count(*) FROM grocery_items WHERE text = '${text}'`));
   const stored = Number(sql(a.db, `SELECT count(*) FROM _ops WHERE op = '${op}'`));
@@ -282,7 +299,7 @@ async function killTest() {
   let first2;
   try { first2 = await wasmFetch(RUNNER_A, a, 'DELETE', `/api/items/${itemId}`, 'alice', undefined, { 'x-usernode-op': op2, 'x-usernode-test': 'kill-after-commit' }); } catch (e) { first2 = { error: e.code || e.message }; }
   check(first2.error !== undefined, 'kill (transaction): runner A dies before answering', first2);
-  const retry2 = await wasmFetch(RUNNER_B, a, 'DELETE', `/api/items/${itemId}`, 'alice', undefined, { 'x-usernode-op': op2 });
+  const retry2 = await wasmFetch(RUNNER_B, a, 'DELETE', `/api/items/${itemId}`, 'alice', undefined, { 'x-usernode-op': op2, 'x-usernode-resend': '1', 'x-usernode-test': 'kill-after-commit' });
   const left = Number(sql(a.db, `SELECT count(*) FROM grocery_items WHERE id = ${itemId}`));
   const events = Number(sql(a.db, `SELECT count(*) FROM grocery_events WHERE text = '${text}'`));
   check(retry2.status === 200 && retry2.text === '{"ok":true}', 'kill (transaction): the retry answers as the first attempt would have', retry2);

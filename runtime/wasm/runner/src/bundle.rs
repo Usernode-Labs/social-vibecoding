@@ -1,8 +1,11 @@
 //! `POST /_wasm/build`: a commit's tree (gzip tar) in, a module out.
 //!
 //! 1. Unpack into a temporary directory (regular files only; no absolute
-//!    paths, no `..`, no links; at most 100 MiB and 20,000 entries). A tree
-//!    wrapped in one top directory is unwrapped.
+//!    paths, no `..`, no links: nothing is written outside it; at most 100
+//!    MiB and 20,000 entries). A tree wrapped in one top directory is
+//!    unwrapped. A stylesheet sent beside the source (the platform built it)
+//!    is written to public/tailwind.css, replacing whatever was there and
+//!    never through a link.
 //! 2. Find the server entry: server.js, else package.json's main.
 //! 3. Give each source file its own __dirname and __filename (the bundle
 //!    is one file; the project lives at /app as in its container).
@@ -40,6 +43,7 @@ const NODE_BUILTINS: &[&str] = &[
     "wasi", "worker_threads", "zlib", "sqlite", "test",
 ];
 
+#[derive(Debug)]
 pub enum BuildError {
     /// The project cannot be built (422): the reason, for people.
     Refused(String),
@@ -97,7 +101,7 @@ impl Builder {
         names.join(", ")
     }
 
-    pub async fn build(&self, tar_gz: Bytes, store: &modules::Store) -> Result<Built, BuildError> {
+    pub async fn build(&self, tar_gz: Bytes, stylesheet: Option<Bytes>, store: &modules::Store) -> Result<Built, BuildError> {
         let _permit = self.permits.acquire().await.map_err(|_| BuildError::Failed("shutting down".into()))?;
         let t0 = Instant::now();
         let deadline = t0 + self.timeout;
@@ -107,7 +111,7 @@ impl Builder {
         // Unpack and prepare (file system work, off the async threads).
         let w2 = work.clone();
         let runtime_js = self.guest_dir.join("runtime.js");
-        let prepared = tokio::task::spawn_blocking(move || prepare(&tar_gz, &w2, &runtime_js))
+        let prepared = tokio::task::spawn_blocking(move || prepare(&tar_gz, stylesheet.as_deref(), &w2, &runtime_js))
             .await
             .map_err(|e| BuildError::Failed(e.to_string()))??;
 
@@ -212,16 +216,19 @@ struct Prepared {
 }
 
 /// Unpacks, finds the entry, rewrites __dirname, writes the bundle's entry, collects the files.
-fn prepare(tar_gz: &[u8], work: &Path, runtime_js: &Path) -> Result<Prepared, BuildError> {
+fn prepare(tar_gz: &[u8], stylesheet: Option<&[u8]>, work: &Path, runtime_js: &Path) -> Result<Prepared, BuildError> {
     let src = work.join("src");
     std::fs::create_dir_all(&src).map_err(|e| BuildError::Failed(e.to_string()))?;
     unpack(tar_gz, &src)?;
     let mut root = src.clone();
     if !root.join("package.json").exists() && !root.join("server.js").exists() {
         let dirs: Vec<PathBuf> = std::fs::read_dir(&root).map_err(|e| BuildError::Failed(e.to_string()))?.flatten().map(|e| e.path()).collect();
-        if dirs.len() == 1 && dirs[0].is_dir() {
+        if dirs.len() == 1 && std::fs::symlink_metadata(&dirs[0]).is_ok_and(|m| m.is_dir()) {
             root = dirs[0].clone();
         }
+    }
+    if let Some(css) = stylesheet {
+        place_stylesheet(&root, css)?;
     }
     let entry = if root.join("server.js").is_file() {
         "server.js".to_string()
@@ -265,6 +272,35 @@ fn prepare(tar_gz: &[u8], work: &Path, runtime_js: &Path) -> Result<Prepared, Bu
     );
     std::fs::write(root.join(ENTRY_NAME), entry_js).map_err(|e| BuildError::Failed(e.to_string()))?;
     Ok(Prepared { root, entry, files })
+}
+
+/// Writes the stylesheet the platform built to `public/tailwind.css`. Neither
+/// `public` nor the file is ever followed if it is a link: a link or a file
+/// where the directory goes, and a link or a file where the stylesheet goes,
+/// are removed and made again.
+fn place_stylesheet(root: &Path, css: &[u8]) -> Result<(), BuildError> {
+    use std::io::{ErrorKind, Write};
+    let failed = |e: std::io::Error| BuildError::Failed(format!("placing the stylesheet: {e}"));
+    let public = root.join("public");
+    match std::fs::symlink_metadata(&public) {
+        Ok(m) if m.is_dir() => {}
+        Ok(_) => {
+            std::fs::remove_file(&public).map_err(failed)?;
+            std::fs::create_dir(&public).map_err(failed)?;
+        }
+        Err(e) if e.kind() == ErrorKind::NotFound => std::fs::create_dir(&public).map_err(failed)?,
+        Err(e) => return Err(failed(e)),
+    }
+    let file = public.join("tailwind.css");
+    match std::fs::symlink_metadata(&file) {
+        Ok(m) if m.is_dir() => return Err(BuildError::Refused("the project has a directory at public/tailwind.css, where the stylesheet goes".into())),
+        Ok(_) => std::fs::remove_file(&file).map_err(failed)?,
+        Err(e) if e.kind() == ErrorKind::NotFound => {}
+        Err(e) => return Err(failed(e)),
+    }
+    // create_new: fails rather than follow anything that appeared there.
+    let mut f = std::fs::OpenOptions::new().write(true).create_new(true).open(&file).map_err(failed)?;
+    f.write_all(css).map_err(failed)
 }
 
 fn safe_rel(p: &Path) -> bool {
@@ -449,6 +485,124 @@ fn clean(s: &str, work: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A raw tar entry: (name as written, type, link target, data).
+    type RawEntry<'a> = (&'a [u8], tar::EntryType, &'a [u8], &'a [u8]);
+
+    /// A gzip tar of raw entries.
+    fn tar_gz(entries: &[RawEntry]) -> Vec<u8> {
+        let mut b = tar::Builder::new(flate2::write::GzEncoder::new(vec![], flate2::Compression::fast()));
+        for (name, kind, link, data) in entries {
+            let mut h = tar::Header::new_old();
+            {
+                let old = h.as_old_mut();
+                old.name[..name.len()].copy_from_slice(name);
+                old.linkname[..link.len()].copy_from_slice(link);
+            }
+            h.set_entry_type(*kind);
+            h.set_size(data.len() as u64);
+            h.set_mode(0o644);
+            h.set_cksum();
+            b.append(&h, *data).unwrap();
+        }
+        b.into_inner().unwrap().finish().unwrap()
+    }
+
+    /// Every file under `dir`, by path.
+    fn files_under(dir: &Path) -> Vec<String> {
+        let mut out = vec![];
+        if let Ok(rd) = std::fs::read_dir(dir) {
+            for e in rd.flatten() {
+                let p = e.path();
+                if std::fs::symlink_metadata(&p).is_ok_and(|m| m.is_dir()) {
+                    out.extend(files_under(&p));
+                } else {
+                    out.push(p.display().to_string());
+                }
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn unpack_never_writes_outside() {
+        let t = tempfile::tempdir().unwrap();
+        let (dest, outside) = (t.path().join("dest"), t.path().join("outside"));
+        std::fs::create_dir_all(&dest).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        let out = outside.display().to_string();
+        let reg = tar::EntryType::Regular;
+        // `..` and absolute paths are refused outright.
+        for bad in [b"../evil".as_slice(), b"a/../../evil", format!("{out}/abs").as_bytes()] {
+            let r = unpack(&tar_gz(&[(bad, reg, b"", b"x")]), &dest);
+            assert!(matches!(r, Err(BuildError::Refused(_))), "{}", String::from_utf8_lossy(bad));
+        }
+        // Links are left out, so a file "through" one lands inside, in a real directory.
+        let link_to_outside = out.as_bytes();
+        let tree = tar_gz(&[
+            (b"public", tar::EntryType::Symlink, link_to_outside, b""),
+            (b"public/tailwind.css", reg, b"", b"inside"),
+            (b"hard", tar::EntryType::Link, b"/etc/passwd", b""),
+            (b"up", tar::EntryType::Symlink, b"..", b""),
+            (b"up/escaped", reg, b"", b"inside too"),
+            (b"server.js", reg, b"", b"1"),
+        ]);
+        unpack(&tree, &dest).unwrap();
+        assert!(files_under(&outside).is_empty(), "nothing outside: {:?}", files_under(&outside));
+        assert!(std::fs::symlink_metadata(dest.join("public")).unwrap().is_dir());
+        assert_eq!(std::fs::read(dest.join("public/tailwind.css")).unwrap(), b"inside");
+        assert_eq!(std::fs::read(dest.join("up/escaped")).unwrap(), b"inside too");
+        assert!(!dest.join("hard").exists());
+        assert!(files_under(t.path()).iter().all(|f| f.starts_with(&dest.display().to_string())));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn stylesheet_replaces_links_and_files() {
+        use std::os::unix::fs::symlink;
+        let t = tempfile::tempdir().unwrap();
+        let outside = t.path().join("outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("tailwind.css"), b"theirs").unwrap();
+
+        // public is a link to a directory outside.
+        let root = t.path().join("a");
+        std::fs::create_dir_all(&root).unwrap();
+        symlink(&outside, root.join("public")).unwrap();
+        place_stylesheet(&root, b"ours").unwrap();
+        assert!(std::fs::symlink_metadata(root.join("public")).unwrap().is_dir());
+        assert_eq!(std::fs::read(root.join("public/tailwind.css")).unwrap(), b"ours");
+        assert_eq!(std::fs::read(outside.join("tailwind.css")).unwrap(), b"theirs");
+
+        // public/tailwind.css is a link to a file outside.
+        let root = t.path().join("b");
+        std::fs::create_dir_all(root.join("public")).unwrap();
+        symlink(outside.join("tailwind.css"), root.join("public/tailwind.css")).unwrap();
+        place_stylesheet(&root, b"ours").unwrap();
+        assert!(std::fs::symlink_metadata(root.join("public/tailwind.css")).unwrap().is_file());
+        assert_eq!(std::fs::read(outside.join("tailwind.css")).unwrap(), b"theirs");
+
+        // A dangling link, a file where the directory goes, an old stylesheet.
+        let root = t.path().join("c");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("public"), b"not a dir").unwrap();
+        place_stylesheet(&root, b"ours").unwrap();
+        assert_eq!(std::fs::read(root.join("public/tailwind.css")).unwrap(), b"ours");
+        let root = t.path().join("d");
+        std::fs::create_dir_all(root.join("public")).unwrap();
+        symlink(t.path().join("nowhere"), root.join("public/tailwind.css")).unwrap();
+        place_stylesheet(&root, b"ours").unwrap();
+        assert!(!t.path().join("nowhere").exists());
+        std::fs::write(root.join("public/tailwind.css"), b"old").unwrap();
+        place_stylesheet(&root, b"new").unwrap();
+        assert_eq!(std::fs::read(root.join("public/tailwind.css")).unwrap(), b"new");
+
+        // A directory where the stylesheet goes is refused.
+        let root = t.path().join("e");
+        std::fs::create_dir_all(root.join("public/tailwind.css")).unwrap();
+        assert!(matches!(place_stylesheet(&root, b"x"), Err(BuildError::Refused(_))));
+        assert!(files_under(&outside) == vec![outside.join("tailwind.css").display().to_string()]);
+    }
 
     #[test]
     fn prologue() {

@@ -87,6 +87,19 @@ spec:
               app.kubernetes.io/managed-by: social-vibecoding-runtime
               app.kubernetes.io/part-of: social-vibecoding
       ports: [{protocol: TCP, port: 3000}]
+    {{- if eq (.Values.config.wasmPreviews | default "off") "on" }}
+    # Wasm previews: the platform asks the runners to build a twin's module
+    # and run its setup (src/services/wasm-runtime.js).
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ required "networkPolicy.appNamespace is required" .Values.networkPolicy.appNamespace | quote }}
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/managed-by: social-vibecoding-wasm
+              app.kubernetes.io/name: usernode-wasm-runner
+      ports: [{protocol: TCP, port: 3000}]
+    {{- end }}
     - to:
         - {{- if and (not .Values.postgresql.enabled) .Values.postgresql.namespace }}
           namespaceSelector:

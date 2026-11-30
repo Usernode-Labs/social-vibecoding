@@ -156,6 +156,8 @@ test('the gate passes a twin request on with the pass, an operation ID per write
     const posts = seen.filter((s) => s.method === 'POST');
     assert.equal(posts.length, 2, 'sent once more after the runner died');
     assert.equal(posts[0].headers['x-usernode-op'], posts[1].headers['x-usernode-op'], 'with the same operation ID');
+    assert.equal(posts[0].headers['x-usernode-resend'], undefined);
+    assert.equal(posts[1].headers['x-usernode-resend'], '1', 'the resend says so, and a runner applies no test hook to it');
     assert.match(posts[0].headers['x-usernode-op'], /^[0-9a-f-]{36}$/);
     assert.notEqual(posts[0].headers['x-usernode-op'], 'mine', "a client's operation ID is never used");
     for (const p of posts) {
@@ -200,9 +202,87 @@ test('the runners are Kata microVMs with no init container, one per node, and th
   const data = wasmDataManifest({ namespace: 'social-apps', cfg, name: previews.DATA_NAME, pgHost: '10.0.0.5', pgPort: 5432 });
   const dataPod = data.spec.template.spec;
   assert.equal(dataPod.runtimeClassName, undefined);
-  assert.equal(data.spec.template.metadata.labels['social.usernode.io/environment'], 'staging');
+  // Their own identity, so no app-runtime policy selects either (finding 4 of the review).
+  assert.equal(data.spec.template.metadata.labels['app.kubernetes.io/managed-by'], 'social-vibecoding-wasm');
+  assert.equal(runner.spec.template.metadata.labels['app.kubernetes.io/managed-by'], 'social-vibecoding-wasm');
+  assert.equal(data.spec.template.metadata.labels['social.usernode.io/environment'], undefined);
+  // Replaced one at a time: with one runner per node and as many runners as nodes, a surge has nowhere to go.
+  assert.deepEqual(runner.spec.strategy.rollingUpdate, { maxUnavailable: 1, maxSurge: 0 });
   const dataEnv = new Map(dataPod.containers[0].env.map((e) => [e.name, e]));
   assert.equal(dataEnv.get('WASM_PG_HOST').value, '10.0.0.5');
   assert.ok(dataEnv.get('WASM_DB_SECRET').valueFrom.secretKeyRef);
   assert.equal(dataPod.containers[0].ports[0].containerPort, 3000);
+});
+
+test('the Wasm images pass the release image check: no Node probe, patched base, a scannable SBOM, esbuild from source', () => {
+  // #7278 put these images in the release and every release failed until #7279
+  // took them out (27 Nov 2026): the check probed Node in images without it,
+  // the Debian base carried a fixed high finding, and the SBOM scanned empty.
+  const fs = require('node:fs');
+  const check = fs.readFileSync(require.resolve('../scripts/check-image-security.sh'), 'utf8');
+  const wasmCase = /\n\s+wasm-runner\|wasm-data\)\n([\s\S]*?);;/.exec(check);
+  assert.ok(wasmCase, 'the check has its own case for the two Wasm images');
+  assert.doesNotMatch(wasmCase[1], /--entrypoint node/, 'and runs no Node in them');
+  assert.match(wasmCase[1], /docker pull --quiet "\$image"/, 'but still pulls the image for the full-image scan');
+  for (const name of ['data', 'runner']) {
+    const file = fs.readFileSync(require.resolve(`../runtime/wasm/Dockerfile.${name}`), 'utf8');
+    assert.match(file, /cargo auditable build --release --locked/, `${name}: the crates are embedded for the SBOM`);
+    assert.match(file, /apt-get upgrade -y --no-install-recommends/, `${name}: the base's packages are upgraded`);
+  }
+  const runner = fs.readFileSync(require.resolve('../runtime/wasm/Dockerfile.runner'), 'utf8');
+  assert.match(runner, /go install -trimpath "github\.com\/evanw\/esbuild\/cmd\/esbuild@v\$\{ESBUILD_VERSION\}"/);
+  assert.doesNotMatch(runner, /registry\.npmjs\.org\/@esbuild/, "npm's prebuilt esbuild carries an old Go");
+});
+
+test('a resend goes to another runner, also when the first one accepts and never answers', async () => {
+  // Two runners by address (the headless Service): one hangs, one answers.
+  const platform = http.createServer((req, res) => {
+    res.writeHead(200, { 'x-usernode-upstream': 'usernode-wasm-runner', 'x-usernode-runtime': 'wasm', 'x-usernode-pass': 'P.S' });
+    res.end('ok');
+  });
+  const hung = [];
+  const silent = http.createServer((req) => { hung.push(req.headers); });
+  const good = [];
+  const answering = http.createServer((req, res) => {
+    req.resume();
+    req.on('end', () => { good.push(req.headers); res.writeHead(201, { 'content-type': 'application/json' }); res.end('{"ok":true}'); });
+  });
+  const listen = (s) => new Promise((r) => s.listen(0, '127.0.0.1', () => r(s.address().port)));
+  const platformPort = await listen(platform);
+  const silentPort = await listen(silent);
+  const goodPort = await listen(answering);
+  // Both runners on 127.0.0.1 here, told apart by port through the seam.
+  const ports = new Map([['10.0.0.1', silentPort], ['10.0.0.2', goodPort]]);
+  let firstPick = true;
+  const gate = createGate({
+    platformUrl: `http://127.0.0.1:${platformPort}`,
+    resolveUpstream: () => ({ host: '127.0.0.1', port: 0 }),
+    resolveRunners: async () => (firstPick ? (firstPick = false, ['10.0.0.1']) : ['10.0.0.1', '10.0.0.2']),
+    wasmAnswerMs: 300,
+    log: { error() {}, warn() {} },
+  });
+  const realRequest = http.request;
+  http.request = (opts, cb) => realRequest({ ...opts, hostname: '127.0.0.1', port: ports.get(opts.hostname) ?? opts.port }, cb);
+  const gatePort = await listen(gate);
+  try {
+    const answer = await new Promise((resolve, reject) => {
+      const req = realRequest({ host: '127.0.0.1', port: gatePort, method: 'POST', path: '/api/items',
+        headers: { host: 'grocery--s101--wasm.example', 'content-type': 'application/json' } }, (res) => {
+        let d = ''; res.on('data', (c) => { d += c; }); res.on('end', () => resolve({ status: res.statusCode, d }));
+      });
+      req.on('error', reject);
+      req.end('{"text":"milk"}');
+    });
+    assert.equal(answer.status, 201, 'answered by the other runner');
+    assert.equal(hung.length, 1);
+    assert.equal(good.length, 1);
+    assert.equal(good[0]['x-usernode-resend'], '1');
+    assert.equal(good[0]['x-usernode-op'], hung[0]['x-usernode-op'], 'the same operation');
+  } finally {
+    http.request = realRequest;
+    for (const s of [gate, silent, answering, platform]) {
+      if (typeof s.closeAllConnections === 'function') s.closeAllConnections();
+      await new Promise((r) => s.close(() => r()));
+    }
+  }
 });

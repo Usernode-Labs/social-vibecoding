@@ -675,6 +675,9 @@ async function upstreamFor(pool, parsed, vis) {
 // 10 s like the upstream. null when that preview has no twin.
 const twins = new Map();
 async function twinFor(pool, sessionId, appId) {
+  // A project switched off (or a deploy with Wasm previews off) gets no
+  // pass, whatever twin its previews still record.
+  if (!await require('./wasm-previews').enabledFor(null, pool, appId)) return null;
   const key = `${appId}:${sessionId}`;
   const hit = twins.get(key);
   if (hit && Date.now() - hit.at < 10_000) return hit.twin;

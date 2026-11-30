@@ -81,7 +81,10 @@ export interface Served extends Attempt {
 }
 // A preview's Wasm twin, as services/wasm-runtime.js prepareTwin made it:
 // its database (the attempt's with `_w`), its module, its address and its route.
-export interface WasmTwin { db: string; mod: string; host: string; url: string; name: string; setupMs?: number | null }
+export interface WasmTwin {
+  db: string; mod: string; host: string; url: string; name: string; setupMs?: number | null;
+  timeline?: Record<string, number>;    // ms from its database copy starting to each step (cloned, built, routed)
+}
 export interface Run { key: string; n: number; head: string }
 // What serves `head` and can be checked: not one that was lost (lostAgain),
 // which stays the serving record only so the rebuild retires it.
