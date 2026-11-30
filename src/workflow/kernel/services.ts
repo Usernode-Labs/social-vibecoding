@@ -323,10 +323,12 @@ export async function execute(opts: ServiceOptions, w: Claimed, stopping?: Abort
     if (!rowCount) { lose(); throw new LeaseLost(); }
     renewedAt = Math.max(renewedAt, sentAt);
   };
-  // Renewed every quarter lease; three renewals missed in a row (three
-  // quarters of a lease with no word from the database) stop it.
+  // Renewed every quarter lease; two renewals missed in a row (half a lease
+  // with no word from the database) stop it. That leaves a full heartbeat or
+  // more before the lease lapses, so a stop that a late tick would otherwise
+  // push onto a later tick still lands before the deadline.
   const heartbeat = setInterval(() => {
-    if (!leaseLost && Date.now() - renewedAt >= Math.floor((leaseMs * 3) / 4)) lose();
+    if (!leaseLost && Date.now() - renewedAt >= Math.floor(leaseMs / 2)) lose();
     renew(`UPDATE wf_work SET ${extend} WHERE ${live}`, [w.id, w.claim_id, leaseMs]).catch(() => {});
   }, Math.max(50, Math.floor(leaseMs / 4)));
   // How an attempt that ended in `err` is reported.

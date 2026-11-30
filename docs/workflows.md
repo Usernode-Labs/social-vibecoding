@@ -275,7 +275,7 @@ A service is a `WorkHandler` registered for a kind:
 - **A lapsed lease.** An attempt whose item is claimed again on a lease that ran out with
   no word from its process is closed `lost` with code `lapsed`; a graceful stop (`stopped`)
   and a cancel (`cancelled`) say so. A process that cannot renew stops the handler itself
-  three quarters of a lease after its last renewal.
+  half a lease after its last renewal.
 - **A move nobody decided in time.** An event its caller stopped waiting for can be
   refused at once (`refuseIfPending`, under the event's row lock, so one a slot is deciding
   keeps its answer): platform.ts does so for every move with a deadline, so a route that
@@ -1879,7 +1879,7 @@ intervals and their I/O are the table in `clock/services.ts` (`JOBS`).
   unless the job names one, so each run asks again for what is still owed; a target with an
   item still outstanding gets no second one, and a named generation only one.
 - **Safe to run twice.** A lease is weaker than a lock: a run whose process stalls stops
-  itself only at three quarters of its lease. So every run is an age DELETE, a delete
+  itself only at half of its lease. So every run is an age DELETE, a delete
   preconditioned on what it read, or a state change written as a compare-and-set with the
   notice it causes (custom domains, the storage cap, connector waits, the vote digest), and
   the push sender claims each row with its run's work item and attempt: a row left sending
