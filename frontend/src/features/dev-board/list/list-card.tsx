@@ -9,8 +9,10 @@
  *   └───────────────────────────────────────────────────────────┘
  *
  * Shut, it is its number, its name over one line saying what it is made of,
- * and three of its things as small pictures (not on a phone, app.css): the
- * ones with a picture first, and what a row is where it has none. A
+ * and its deck (not on a phone, app.css): a card for each of its things, up
+ * to eight, the top three its pictures (those with one first, and what a row
+ * is where it has none), the rest plain backs, stepping back as a solitaire
+ * cascade, each a little smaller. A
  * press anywhere on it opens its rows in place, under the same head, which
  * then says Show less. With nothing in it the card says 0 and why, and is
  * not a button: there is nothing to open. While the filter bar narrows the
@@ -30,7 +32,7 @@
  * shell's StateTag) for what is new since your last visit or went live today.
  */
 
-import { useId, type ReactNode } from 'react';
+import { useId, type CSSProperties, type ReactNode } from 'react';
 
 import { ChevronDownIcon, ChevronRightIcon } from '@/components/ui/icons';
 import { StateTag, type TagState } from '@/components/ui/state-tag';
@@ -44,6 +46,27 @@ import type { DayBar } from './done-weeks';
 
 /** The first three things a shut card shows, as their rows' pictures. */
 export const PEEK_MAX = 3;
+
+/**
+ * At most this many cards in a shut card's deck: the three it shows, then up
+ * to five plain backs behind them (30 Nov 2026, agreed on the options page).
+ * A bigger section draws the same eight; its number says how many.
+ */
+export const DECK_MAX = 8;
+
+/**
+ * Pure: card `i` of a deck (0 = the top card), as a solitaire cascade: how far
+ * it stands in from the deck's end (16px apart for the three shown, then 5px
+ * for each back), how much smaller it is (2% a card, steadily: the eighth is
+ * 87%), and how much darker (its veil, 0 to 1).
+ */
+export function deckCard(i: number): { x: number; scale: number; veil: number } {
+  return {
+    x: i <= 2 ? 16 * i : 32 + 5 * (i - 2),
+    scale: Math.round(0.98 ** i * 1000) / 1000,
+    veil: i === 0 ? 0 : i <= 2 ? 0.06 * i : 0.16 + 0.03 * (i - 2),
+  };
+}
 
 /** One fact of a card's line and its number: a part of the bar under it. */
 export interface CardFact {
@@ -136,15 +159,35 @@ function Days({ days }: { days: readonly DayBar[] }): ReactNode {
   );
 }
 
+/**
+ * The shut card's deck: one card for each thing in the section, up to
+ * DECK_MAX, the top card at the end beside the chevron and the rest stepping
+ * back towards the line, smaller and darker, each casting a shadow on the one
+ * behind it. The top three are the section's things, pictures first; a row
+ * with no picture is what it is (../../ai/glyph-tile.tsx). The rest are
+ * plain backs. Drawn back to front, so the top card is last and in front.
+ */
 function Peek({ lines }: { lines: readonly Line[] }): ReactNode {
-  const shown = peekLines(lines);
-  if (!shown.length) return null;
-  // A row with no picture is what it is (../../ai/glyph-tile.tsx), not the project's tile again.
+  const n = Math.min(lines.length, DECK_MAX);
+  if (!n) return null;
+  const faces = peekLines(lines);
+  const cards = Array.from({ length: n }, (_, i) => ({ i, ...deckCard(i), line: faces[i] || null })).reverse();
   return (
-    <span className="board-card-peek" aria-hidden="true" data-board-card-peek="">
-      {shown.map((line) => (
-        <span key={line.key} className="board-card-peek-one" data-board-card-peek-one={line.pic ? 'shot' : 'glyph'}>
-          {line.pic ? <img src={line.pic} alt="" loading="lazy" decoding="async" /> : <GlyphTile glyph={line.glyph} />}
+    <span className="board-card-peek" aria-hidden="true" data-board-card-peek="" data-deck={n} style={{ width: `${64 + deckCard(n - 1).x}px` }}>
+      {cards.map((card) => (
+        <span
+          key={card.line ? card.line.key : `back:${card.i}`}
+          className="board-card-peek-one"
+          data-board-card-peek-one={card.line ? (card.line.pic ? 'shot' : 'glyph') : 'back'}
+          data-cast={card.i < n - 1 ? '' : undefined}
+          style={{
+            insetInlineEnd: `${card.x}px`,
+            transform: card.scale !== 1 ? `scale(${card.scale})` : undefined,
+            '--peek-veil': card.veil.toFixed(2),
+          } as CSSProperties}
+        >
+          {card.line ? (card.line.pic ? <img src={card.line.pic} alt="" loading="lazy" decoding="async" /> : <GlyphTile glyph={card.line.glyph} />) : null}
+          <i className="board-card-peek-veil" />
         </span>
       ))}
     </span>

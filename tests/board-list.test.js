@@ -666,7 +666,7 @@ test('the new Workshop\'s cards, more visual: what each is made of drawn under i
   // More room, and the pictures a size up.
   const css = read('public/css/app.css');
   assert.match(css, /html:root #dev-board-list \.board-card-head \{\s*display: flex; align-items: center; gap: 18px; width: 100%; min-height: 80px; padding: 18px 20px;/);
-  assert.match(css, /html:root #dev-board-list \.board-card-peek-one \{\s*display: inline-flex; align-items: center; justify-content: center; width: 64px; height: 42px;/);
+  assert.match(css, /html:root #dev-board-list \.board-card-peek-one \{\s*position: absolute; top: 2px; display: grid; place-items: center; width: 64px; height: 42px;/);
   assert.match(css, /html:root #dev-board-list\[data-board-list-look="cards"\] > \.ai-lists \{ gap: 16px; \}/);
   assert.match(css, /html:root #dev-board-list \.board-card \[data-shade="1"\] \{ --board-card-shade: color-mix\(in srgb, var\(--board-card-tone\) 40%, transparent\); \}/);
 });
@@ -683,4 +683,23 @@ test('the line beside the list centres its grip in the gap the reader sees, the 
   const src = read('frontend/src/features/dev-board/workshop/side-divider.tsx');
   assert.match(src, /panel\.querySelectorAll<HTMLElement>\('#gc-thread-bar \.messages-thread-header, #gc-thread-head, \.ai-main-pane \.messages-thread-header'\)\)\s*\.map\(\(node\) => node\.getBoundingClientRect\(\)\)\s*\.find\(\(rect\) => rect\.width > 0\)/,
     'the chat column beside the list stands in from its box as an item page\'s pill does, so its head card is the edge');
+});
+
+test('the shut card\'s pictures are a deck: a solitaire cascade of up to eight, each card 2% smaller than the one in front (30 Nov 2026)', () => {
+  const card = loadTsx('frontend/src/features/dev-board/list/list-card.tsx');
+  assert.equal(card.DECK_MAX, 8, 'the three shown, then up to five backs');
+  assert.equal(card.PEEK_MAX, 3);
+  // The cascade's two steps, and a steady 2% shrink: the eighth is 87%.
+  assert.deepEqual([0, 1, 2, 3, 7].map((i) => card.deckCard(i).x), [0, 16, 32, 37, 57]);
+  assert.deepEqual([0, 1, 2, 7].map((i) => card.deckCard(i).scale), [1, 0.98, 0.96, 0.868]);
+  assert.ok(card.deckCard(7).veil > card.deckCard(3).veil && card.deckCard(3).veil > card.deckCard(1).veil, 'darker the further back');
+  const src = read('frontend/src/features/dev-board/list/list-card.tsx');
+  assert.match(src, /const n = Math\.min\(lines\.length, DECK_MAX\);/, 'a card for each thing, up to eight');
+  assert.match(src, /data-board-card-peek-one=\{card\.line \? \(card\.line\.pic \? 'shot' : 'glyph'\) : 'back'\}/, 'the top three are the things, the rest plain backs');
+  assert.match(src, /data-cast=\{card\.i < n - 1 \? '' : undefined\}/, 'each card casts onto the one behind it');
+  const css = read('public/css/app.css');
+  assert.match(css, /border-radius: 10px; overflow: hidden; background: var\(--one-surface\); transform-origin: 0% 50%;/, 'shrunk about its own start edge, so its slice stays in view');
+  assert.match(css, /html:root\[dir="rtl"\] #dev-board-list \.board-card-peek-one \{ transform-origin: 100% 50%; \}/);
+  assert.match(css, /html:root #dev-board-list \.board-card-peek-one\[data-cast\] \{ box-shadow: -4px 0 7px -2px var\(--peek-cast\); \}/);
+  assert.match(css, /html:root #dev-board-list \.board-card-peek-one\[data-board-card-peek-one="glyph"\] \{ background: linear-gradient\(var\(--one-quiet\), var\(--one-quiet\)\), var\(--one-surface\);/, 'opaque, so the cards behind do not show through');
 });

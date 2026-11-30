@@ -402,7 +402,8 @@ is no replay plan to write and nothing to verify locally.
   (`AppView._canonicalPlace` sends `workshop` to `all`) with no way back and
   as its List by default, each section a card with a peek
   (`features/dev-board/list/list-card.tsx`, `open-cards.ts`; its line's
-  facts drawn as a bar of matching parts, Done's as this week's days), every row a
+  facts drawn as a bar of matching parts, Done's as this week's days; its
+  pictures a deck of up to eight, a solitaire cascade), every row a
   picture row (`AppView._briefPicture`; its glyph where it has no picture,
   `features/ai/glyph-tile.tsx`), Done this week's rows with one Show more
   and then the earlier weeks, each opening its week's page (`done-weeks.tsx`),
