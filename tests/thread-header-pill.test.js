@@ -146,8 +146,9 @@ test('the Workshop\'s panel offers the pill its actions while open, and draws a 
   const src = read('frontend/src/features/dev-board/workshop/side-panel.tsx');
   assert.match(src, /setWorkshopSideActions\(\{ close: onClose, openFull \}\);\s+return \(\) => setWorkshopSideActions\(null\);/);
   assert.match(src, /<SideDivider \/>\s+<div className="dev-ws-side-bar">/, 'the handle is the panel\'s first child');
-  assert.match(src, /role="separator"[\s\S]{0,80}aria-orientation="vertical"/);
-  assert.match(src, /const LIST_W_KEY = 'homeroom:ws-side-list-w';/, 'the width is kept for the next visit');
+  const divider = read('frontend/src/features/dev-board/workshop/side-divider.tsx');
+  assert.match(divider, /role="separator"[\s\S]{0,80}aria-orientation="vertical"/);
+  assert.match(divider, /const LIST_W_KEY = 'homeroom:ws-side-list-w';/, 'the width is kept for the next visit');
 });
 
 test('the bot column steps its header aside for a request\'s or a change\'s page, never for a decision\'s', () => {

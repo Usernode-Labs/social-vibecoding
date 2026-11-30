@@ -16,7 +16,7 @@
  * NEEDS YOU is the tab's Needs you for this project, each drawn as its
  * board row where it has one, then every other vote the board says the
  * viewer can cast (the tab lists a vote only in a thread they are in).
- * WAITING ON OTHERS is a request Homeroom bot handed to a person who is not
+ * WAITING ON SOMEONE is a request Homeroom bot handed to a person who is not
  * the viewer. IN PROGRESS is the rest of what is open: being made, waiting
  * for approval, not started. DONE is the Done column.
  *

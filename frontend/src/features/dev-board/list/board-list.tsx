@@ -1,7 +1,7 @@
 /**
  * ALL ITEMS AS ONE LIST (28 Nov 2026): the board's second view, beside its
  * four columns (../card/dev-kanban.tsx). The same items, read as Needs
- * you, Waiting on others, In progress and Done, in the Homeroom bot tab's
+ * you, Waiting on someone, In progress and Done, in the Homeroom bot tab's
  * short row: a tile, the title, one small line, and one thing at the end
  * (what you do, where it stands, a tick once it is live).
  *
@@ -52,7 +52,7 @@ import {
   BACKLOG_FIRST, entriesOf, groupAll, progressCount, restOf, threadOfHref,
   type Entry, type Item, type YourNeed,
 } from './model';
-import { setPrefs, usePrefs } from './prefs';
+import { setPrefs, usePrefs, type BoardGroupKey } from './prefs';
 
 type Opens = (event: MouseEvent<HTMLAnchorElement>, ref: TopicRef) => void;
 
@@ -355,6 +355,33 @@ export function BoardList({ slug, openKey = null, onOpen, openRef }: BoardListPr
       {body}
     </section>
   );
+  // A group with something inside it folds behind its heading; a group with
+  // nothing but its empty line keeps today's plain heading, since there is
+  // nothing to show more of. The body stays mounted while folded, so the
+  // rows it holds are still in the page for a declared check to find.
+  const foldGroup = (key: BoardGroupKey, headRow: ReactNode, body: ReactNode, hasContent: boolean) => {
+    if (!hasContent) return group(key, headRow, body);
+    const open = prefs.open[key];
+    return (
+      <section className="board-list-group" data-board-list-group={key} data-board-list-folded={open ? undefined : ''}>
+        <h3 className="board-list-head">
+          <Button
+            type="button"
+            {...OWN_CLASSES}
+            className="board-list-fold"
+            aria-expanded={open}
+            aria-controls={`dev-board-list-${key}`}
+            onClick={() => setPrefs({ open: { [key]: !open } })}
+          >
+            {headRow}
+            <span className="board-list-fold-word">{open ? t('project:boardList.fold.hide') : t('project:boardList.fold.show')}</span>
+            <ChevronRightIcon className="board-list-fold-caret" aria-hidden="true" />
+          </Button>
+        </h3>
+        <div id={`dev-board-list-${key}`} hidden={!open}>{body}</div>
+      </section>
+    );
+  };
   const card = (children: ReactNode) => <div className="board-list-card">{children}</div>;
   const note = (text: string) => <p className="board-list-note">{text}</p>;
   const run = (label: string) => (
@@ -374,16 +401,19 @@ export function BoardList({ slug, openKey = null, onOpen, openRef }: BoardListPr
     const waitingDesk = !desk.settled;
     return (
       <div id="dev-board-list" className="board-list" data-board-list="yours">
-        {group('needs', head('needs', UserIcon, names.needs, lines.needCount, null, waitingDesk),
+        {foldGroup('needs', head('needs', UserIcon, names.needs, lines.needCount, null, waitingDesk),
           waitingDesk ? skeleton(names.needs)
-            : lines.needLines.length ? card(lines.needLines.map(lineRow)) : note(t('project:boardList.empty.needs')))}
-        {group('progress', head('progress', ClockIcon, names.progress, lines.progressCount, null, waitingDesk),
+            : lines.needLines.length ? card(lines.needLines.map(lineRow)) : note(t('project:boardList.empty.needs')),
+          waitingDesk || lines.needLines.length > 0)}
+        {foldGroup('progress', head('progress', ClockIcon, names.progress, lines.progressCount, null, waitingDesk),
           waitingDesk ? skeleton(names.progress)
-            : lines.progressLines.length ? card(lines.progressLines.map(lineRow)) : note(t('project:boardList.empty.yourProgress')))}
-        {group('done', head('done', CheckIcon, names.done, null,
+            : lines.progressLines.length ? card(lines.progressLines.map(lineRow)) : note(t('project:boardList.empty.yourProgress')),
+          waitingDesk || lines.progressLines.length > 0)}
+        {foldGroup('done', head('done', CheckIcon, names.done, null,
           lines.weekCount ? <span className="board-list-aside">{t('project:boardList.done.thisWeek', { count: lines.weekCount })}</span> : null, waitingDesk),
           waitingDesk ? skeleton(names.done)
-            : lines.doneLines.length ? card(lines.doneLines.map(lineRow)) : note(t('project:boardList.empty.yourDone')))}
+            : lines.doneLines.length ? card(lines.doneLines.map(lineRow)) : note(t('project:boardList.empty.yourDone')),
+          waitingDesk || lines.doneLines.length > 0)}
       </div>
     );
   }
@@ -395,38 +425,18 @@ export function BoardList({ slug, openKey = null, onOpen, openRef }: BoardListPr
   const extras = restOf(v.cols, 'inprogress');
   const backlog = allBacklog || filtering ? groups.backlog : groups.backlog.slice(0, BACKLOG_FIRST);
   const inProgressCount = progressCount(groups);
-  const othersOpen = prefs.othersOpen;
   return (
     <div id="dev-board-list" className="board-list" data-board-list="all">
-      {group('needs', head('needs', UserIcon, names.needs, groups.needs.length, null, waitingNeeds),
+      {foldGroup('needs', head('needs', UserIcon, names.needs, groups.needs.length, null, waitingNeeds),
         waitingNeeds ? skeleton(names.needs)
-          : groups.needs.length ? card(groups.needs.map(itemRow)) : note(t('project:boardList.empty.needs')))}
+          : groups.needs.length ? card(groups.needs.map(itemRow)) : note(t('project:boardList.empty.needs')),
+        waitingNeeds || groups.needs.length > 0)}
 
-      {!loading && groups.others.length ? (
-        <section className="board-list-group" data-board-list-group="others" data-board-list-folded={othersOpen ? undefined : ''}>
-          <h3 className="board-list-head">
-            <Button
-              type="button"
-              {...OWN_CLASSES}
-              className="board-list-fold"
-              aria-expanded={othersOpen}
-              aria-controls="dev-board-list-others"
-              onClick={() => setPrefs({ othersOpen: !othersOpen })}
-            >
-              {head('others', UserGroupIcon, names.others, groups.others.length,
-                <>
-                  <span className="board-list-fold-word">{othersOpen ? t('project:boardList.fold.hide') : t('project:boardList.fold.show')}</span>
-                  <ChevronRightIcon className="board-list-fold-caret" aria-hidden="true" />
-                </>)}
-            </Button>
-          </h3>
-          <div id="dev-board-list-others" hidden={!othersOpen}>
-            {othersOpen ? card(groups.others.map(itemRow)) : null}
-          </div>
-        </section>
-      ) : null}
+      {!loading && groups.others.length ? foldGroup('others',
+        head('others', UserGroupIcon, names.others, groups.others.length),
+        card(groups.others.map(itemRow)), true) : null}
 
-      {group('progress', head('progress', ClockIcon, names.progress, inProgressCount, null, loading),
+      {foldGroup('progress', head('progress', ClockIcon, names.progress, inProgressCount, null, loading),
         loading ? skeleton(names.progress)
           : inProgressCount || extras.length ? card(
             <>
@@ -445,9 +455,10 @@ export function BoardList({ slug, openKey = null, onOpen, openRef }: BoardListPr
               ) : null}
               {issuesCol && issuesCol.footer ? <div className="board-list-foot"><FooterView f={issuesCol.footer} /></div> : null}
             </>,
-          ) : note(filtering ? t('project:boardList.empty.filtered') : t('project:boardList.empty.progress')))}
+          ) : note(filtering ? t('project:boardList.empty.filtered') : t('project:boardList.empty.progress')),
+        loading || inProgressCount > 0 || extras.length > 0)}
 
-      {group('done', head('done', CheckIcon, names.done, doneCol ? doneCol.count : groups.done.length, null, loading || !!doneCol?.pending),
+      {foldGroup('done', head('done', CheckIcon, names.done, doneCol ? doneCol.count : groups.done.length, null, loading || !!doneCol?.pending),
         loading || doneCol?.pending ? skeleton(names.done)
           : groups.done.length ? card(
             <>
@@ -455,7 +466,8 @@ export function BoardList({ slug, openKey = null, onOpen, openRef }: BoardListPr
               {groups.done.map(itemRow)}
               {doneCol && doneCol.footer ? <div className="board-list-foot"><FooterView f={doneCol.footer} /></div> : null}
             </>,
-          ) : note(doneCol?.empty || t('project:boardList.empty.done')))}
+          ) : note(doneCol?.empty || t('project:boardList.empty.done')),
+        loading || !!doneCol?.pending || groups.done.length > 0)}
     </div>
   );
 }

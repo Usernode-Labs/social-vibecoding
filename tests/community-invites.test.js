@@ -565,3 +565,90 @@ test('an invite landing keeps where they came from: a host and a tag, in a one-h
   assert.match(src, /const source = inviteActivity\.sourceFrom\(req\);/);
   assert.equal(arrival.hostOf('https://app.example/invite/abc'), arrival.hostOf('app.example'), 'same-origin is the same host');
 });
+
+// #7322: the invite row's counts stay current while the pane is open. A friend
+// accepted a link and the row went on saying "No one has joined yet" until the
+// pane was opened again: it read its state once when it opened, and only the
+// viewer's own Make, Turn off or Open it again read it after that.
+test('#7322: the join notice is the maker\'s member_joined news for this project', () => {
+  const { isJoinNotice } = loadTsx('tests/fixtures/invite-pane-api.ts');
+  const notice = (over = {}) => ({ type: 'notification_new', notification: { kind: 'member_joined', appSlug: 'notes-ab12', ...over } });
+  assert.equal(isJoinNotice(notice(), 'notes-ab12'), true);
+  assert.equal(isJoinNotice(notice(), 'other-cd34'), false, 'another project\'s join is not this pane\'s news');
+  assert.equal(isJoinNotice(notice({ kind: 'invite_opened' }), 'notes-ab12'), false, 'only a join, not an open');
+  assert.equal(isJoinNotice(notice({ kind: 'first_message' }), 'notes-ab12'), false);
+  assert.equal(isJoinNotice({ type: 'vote_update', notification: { kind: 'member_joined', appSlug: 'notes-ab12' } }, 'notes-ab12'), false, 'another frame');
+  assert.equal(isJoinNotice({ type: 'notification_new' }, 'notes-ab12'), false, 'no notice in it');
+  assert.equal(isJoinNotice({ type: 'notification_new', notification: { kind: 'member_joined', appSlug: null } }, 'notes-ab12'), false);
+  assert.equal(isJoinNotice(null, 'notes-ab12'), false);
+});
+
+test('#7322: a quiet re-read counts a join, never makes a link, and the row says "1 joined"', async () => {
+  const api = loadTsx('tests/fixtures/invite-pane-api.ts');
+  const row = {
+    id: 9, token: 'a'.repeat(22), path: '/invite/' + 'a'.repeat(22), maxUses: null, uses: 0,
+    expiresAt: null, createdAt: '2026-10-05T12:00:00Z', createdBy: null, mine: true,
+    status: 'live', joined: 0, waiting: 0,
+  };
+  const state = (link) => ({
+    links: [link], manages: false, canCreate: true, grant: 'member',
+    defaults: { days: 0, maxUses: 0 }, limits: { minDays: 1, maxDays: 30, minUses: 1, maxUses: 100 },
+  });
+  const calls = [];
+  let answer = state(row);
+  const realFetch = global.fetch;
+  global.fetch = async (url, init = {}) => { calls.push({ url, init }); return { ok: true, json: async () => answer }; };
+  try {
+    await api.prepareInvite('notes-ab12');
+    const before = renderToHtml(createElement(api.InvitePane, { slug: 'notes-ab12', label: 'Notes' }));
+    assert.match(before, /No one has joined yet/, 'as it opens, nobody has joined');
+    api.forgetPreparedInvite();
+    // The friend joins. The pane's quiet re-read is this same GET, FRESH and
+    // with makeIfNone false: a read of the counts, not an opening that mints.
+    answer = state({ ...row, joined: 1 });
+    const next = await api.readInviteState('notes-ab12', false, { cache: 'no-cache' });
+    assert.deepEqual(calls.map((c) => `${c.init.method || 'GET'} ${c.url}`), [
+      'GET /api/apps/notes-ab12/invite-links',
+      'GET /api/apps/notes-ab12/invite-links',
+    ], 'one quiet GET, and no POST that would make a second link');
+    assert.equal(calls[1].init.cache, 'no-cache', 'a fresh read, not the service worker\'s saved copy');
+    assert.equal(next.links[0].joined, 1);
+    api.forgetPreparedInvite();
+    await api.prepareInvite('notes-ab12');
+    const after = renderToHtml(createElement(api.InvitePane, { slug: 'notes-ab12', label: 'Notes' }));
+    assert.match(after, /1 joined/, 'the row says who came in');
+    assert.doesNotMatch(after, /No one has joined yet/);
+  } finally {
+    global.fetch = realFetch;
+    api.forgetPreparedInvite();
+  }
+});
+
+test('#7322: the pane re-reads on the join notice, every 20 seconds in view, and when it comes back', () => {
+  const src = read('frontend/src/features/app-context/invite-pane.tsx');
+  const data = read('frontend/src/features/app-context/invite-data.ts');
+  const live = read('frontend/src/features/ai/live.ts');
+  // The one hook app.js's socket already feeds; the pane adds a listener.
+  assert.match(live, /export function onSocketEvent\(listener: Listener\): \(\) => void \{\s+listeners\.add\(listener\);\s+return \(\) => \{ listeners\.delete\(listener\); \};/);
+  assert.match(src, /import \{ onSocketEvent \} from '\.\.\/ai\/live';/);
+  assert.match(src, /import \{ FRESH, watch \} from '\.\.\/\.\.\/lib\/live-reads';/);
+  assert.match(src, /import \{[\s\S]*?\bisJoinNotice\b[\s\S]*?\} from '\.\/invite-data';/);
+  // The read is the same GET, fresh, and never an opening's.
+  assert.match(data, /export async function readInviteState\(slug: string, makeIfNone: boolean, init\?: RequestInit\): Promise<InviteState> \{\s+const base = inviteLinksUrl\(slug\);/);
+  assert.match(data, /const state: InviteState = await inviteApi\(base, init\);/);
+  assert.match(src, /const next = await readInviteState\(slug, false, FRESH\);/);
+  // Quietly: only setState, so the Change form's picks and the error line stay.
+  assert.match(src, /const next = await readInviteState\(slug, false, FRESH\);\s+if \(live\) setState\(next\);/);
+  assert.doesNotMatch(src, /const next = await readInviteState\(slug, false, FRESH\);[\s\S]{0,80}apply\(next\)/);
+  // Three triggers, and every one let go when the pane goes.
+  assert.match(src, /const REFRESH_MS = 20_000;/);
+  assert.match(src, /const timer = setInterval\(\(\) => \{\s+if \(document\.visibilityState === 'hidden'\) return;\s+void refresh\(\);\s+\}, REFRESH_MS\);/);
+  assert.match(src, /document\.addEventListener\('visibilitychange', onVisible\);/);
+  assert.match(src, /const unwatch = watch\(\(\) => refresh\(\), \{ reads: \(u\) => u\.pathname === inviteLinksUrl\(slug\) \}\);/);
+  assert.match(src, /const offSocket = onSocketEvent\(\(event\) => \{\s+if \(isJoinNotice\(event, slug\)\) void refresh\(\);/);
+  assert.match(src, /clearInterval\(timer\);\s+document\.removeEventListener\('visibilitychange', onVisible\);\s+unwatch\(\);\s+offSocket\(\);/);
+  // Not while their own action is in flight, and not after it unmounts.
+  assert.match(src, /if \(inFlight \|\| busyRef\.current\) return;/);
+  assert.match(src, /if \(!slug \|\| !loaded\) return undefined;/);
+  assert.match(src, /let live = true;[\s\S]{0,600}if \(live\) setState\(next\);/);
+});
