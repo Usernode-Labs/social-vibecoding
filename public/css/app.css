@@ -33114,7 +33114,9 @@ html:root:not([data-side-strip]) #platform-tabs .platform-tabs-marker { inset: 0
      (#4237), which are (2,2,2) and (2,3,2). */
   html:root { --platform-header-h: 3rem; }
   html:root body:has(:is(#platform-header, #landing-header)) :is(#platform-header#platform-header, #landing-header#landing-header) { padding-bottom: 10px; }
-  html:root #platform-header { padding-inline-end: 10px; }
+  /* Not on an iPhone Duo (#7327): there the strip and corner rules pad the bar's end clear of the
+     system column, as #notifications-sheet does, and this rule, equal in weight and later, would undo them. */
+  html:root:not([data-side-strip]):not([data-side-corner]) #platform-header { padding-inline-end: 10px; }
   /* The bell is the mock's: 21px at a 1.8 stroke, centred on the same 28px box. The Homeroom mark is 28px, 14px
      after the bell, its chevron 12px from the screen's edge. */
   html:root #platform-header #notifications-btn > svg { width: 21px; height: 21px; }
