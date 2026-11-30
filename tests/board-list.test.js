@@ -380,6 +380,22 @@ test('the list\'s switch opens Your communities in its list mode: a pick opens t
   }
 });
 
+test('a Needs you row the tab listed keeps its Dismiss and its new-messages mark when the board draws it (30 Nov 2026)', () => {
+  // Unticked, a thread the board has a row for is drawn as that row
+  // (entryLine), and the tab's own line rides along as item.line: what the
+  // tab's row carried that the board's data does not must come with it, or
+  // the @ row loses the Dismiss the ticked view and the tab both show.
+  const list = read(LIST);
+  const fn = list.slice(list.indexOf('const entryLine = (item: Item<Line>): Line => {'), list.indexOf('const itemLines ='));
+  assert.match(fn, /const tab = item\.line;/);
+  assert.match(fn, /dismiss: tab\?\.dismiss \?\? null,/);
+  assert.match(fn, /fresh: !!tab\?\.fresh,/);
+  // The tab's own line sets Dismiss only for a thread somebody named you in.
+  assert.match(read('frontend/src/features/ai/lines.ts'), /dismiss: row\.named && onDismiss \? \(\) => onDismiss\(row\) : null,/);
+  // And the row draws it beside the row's button (../../ai/lists.tsx Row).
+  assert.match(read('frontend/src/features/ai/lists.tsx'), /\{dismiss \? \(\s*<button[\s\S]{0,400}data-ai-dismiss=""/);
+});
+
 test('what nobody has started is Waiting on someone\'s last rows, tagged so, and its head counts what waits on an answer (30 Nov 2026)', () => {
   const list = read(LIST);
   const all = list.slice(list.indexOf('// ── Everyone\'s'), list.indexOf('/** The item a page address names'));
