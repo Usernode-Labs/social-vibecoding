@@ -68,7 +68,9 @@ test('Profile: Try again goes back to loading and runs the same read again', () 
   const src = read('frontend/src/features/profile/profile.js');
   const start = src.indexOf('  retry() {');
   assert.ok(start > 0, 'Profile.retry is defined');
-  const retry = src.slice(start, src.indexOf('  async _fetchJson(path) {'));
+  const end = src.indexOf('  async _fetchJson(');
+  assert.ok(end > start, 'the retry body ends at the next method');
+  const retry = src.slice(start, end);
   assert.match(retry, /Profile\._data = null/, 'the failed view becomes the loading one');
   assert.match(retry, /Profile\._render\(\)/);
   assert.match(retry, /Profile\._load\(\)/, 'and the same load runs again');
@@ -80,7 +82,10 @@ test('Profile: the own-profile summary failing is a failed load, not a screen of
   // unreachable, so the block the spec adds could never appear.
   const src = read('frontend/src/features/profile/profile.js');
   const own = src.slice(src.indexOf('const demo = Profile._demoQuery();'), src.indexOf('const data = {'));
-  const summaryRead = own.match(/Profile\._fetchJson\(`\/api\/me\/summary\$\{demo\}`\)([^\n]*)/);
+  // The read may carry a fetch init after the path (it asks the network
+  // directly, so a cached copy cannot stand in for a read that failed).
+  const summaryRead = own.match(/Profile\._fetchJson\(`\/api\/me\/summary\$\{demo\}`[^\n)]*\)([^\n]*)/);
   assert.ok(summaryRead, 'the summary is read');
+  assert.match(summaryRead[0], /cache: 'no-store'/, 'it bypasses the cached copy');
   assert.doesNotMatch(summaryRead[1], /catch/, 'a failed summary reaches the load\'s error branch');
 });
