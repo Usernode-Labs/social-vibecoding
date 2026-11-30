@@ -211,7 +211,9 @@ test('#5290: Recent is your pins, then the sidebar\'s five; the search matches e
   assert.match(SWITCHER, /data-switcher-none="">\{t\('communities:switcher\.search\.none', \{ query: q \}\)\}/);
   // Down from the box into the rows; Enter opens the first match.
   assert.match(SWITCHER, /if \(e\.key === 'ArrowDown'\) \{[\s\S]{0,200}querySelector<HTMLButtonElement>\('\.community-switcher-list \.community-switcher-row'\)\?\.focus\(\);/);
-  assert.match(SWITCHER, /else if \(e\.key === 'Enter' && found\[0\]\) \{[\s\S]{0,80}goToCommunity\(found\[0\]\.slug\);/);
+  assert.match(SWITCHER, /else if \(e\.key === 'Enter' && found\[0\]\) \{[\s\S]{0,80}go\(found\[0\]\.slug\);/);
+  // Opened from a project's All items list, a pick opens that community's list (30 Nov 2026).
+  assert.match(SWITCHER, /const go = list \? goToCommunityList : goToCommunity;/);
   // The All communities row stays outside the search, so the page is always a press away.
   const at = SWITCHER.indexOf('data-switcher-community="all"');
   assert.ok(at > SWITCHER.indexOf('data-switcher-section="recent"') && at > SWITCHER.indexOf('data-switcher-results'));

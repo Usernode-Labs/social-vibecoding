@@ -331,6 +331,14 @@
     "text": "Every community you are in",
     "description": "Second line of the All communities row in the Your communities switcher while the list is still loading, so there is no count to show yet."
   },
+  "switcher.allProjects.name": {
+    "text": "All projects",
+    "description": "Row of the Your communities switcher, under the recent communities, when it is opened from a project's All items list (in place of All communities): leaves that project's list and opens the Homeroom bot tab, which lists the person's work across every project."
+  },
+  "switcher.allProjects.where": {
+    "text": "On the Homeroom bot tab",
+    "description": "Second line of the All projects row in the Your communities switcher opened from a project's All items list: says the row opens the Homeroom bot tab (the bot's own name), which lists the person's work across all their projects."
+  },
   "switcher.loading": {
     "text": "Loading your communities…",
     "description": "Note in the Your communities switcher while the list of the person's communities is loading."

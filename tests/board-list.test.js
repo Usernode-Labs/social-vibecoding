@@ -328,3 +328,54 @@ test('the list leads with the Homeroom bot tab\'s head, and New chat and a priva
   assert.match(css, /^html:root :is\(#ai-screen, #dev-board-list\) \[data-ai-sheet="head"\] \{/m);
   assert.doesNotMatch(css, /:is\(#dev-topic-thread, #ai-screen\)(?!, #dev-ws-chat)/, 'a private thread\'s page is drawn as it is on the tab');
 });
+
+test('the list\'s switch opens Your communities in its list mode: a pick opens that community\'s list, All projects the Homeroom bot tab (30 Nov 2026)', () => {
+  // The switch: at the far end of the filters' line, on the list, signed in.
+  const workshop = read(WORKSHOP);
+  const bar = workshop.slice(workshop.indexOf('<div className="dev-ws-allbar" data-ws-allbar="">'), workshop.indexOf('<StageStrip />'));
+  assert.match(bar, /\{group === 'stage' && listView && slug && signedInViewer\(\) \? \(\s*<ListSwitch\s+slug=\{slug\}\s+name=\{projectName\}/);
+  assert.ok(bar.indexOf('<ListSwitch') > bar.indexOf('<DevActionsRow'), 'after the filters');
+  const sw = read('frontend/src/features/dev-board/list/list-switch.tsx');
+  assert.match(sw, /onClick=\{\(e\) => toggleSwitcher\('list', e\.currentTarget\)\}/);
+  assert.match(sw, /aria-expanded=\{switcher === 'list'\}/);
+  assert.match(sw, /data-ws-list-switch=""/);
+  assert.match(message('project:boardList.switch.label', { project: 'DRANUS' }), /^DRANUS: /);
+  // Drawn as the line's chips, after them; on a phone it shares their line.
+  const css = read('public/css/app.css');
+  assert.match(css, /\.dev-ws-allbar > \.dev-ws-switch \{ order: 4; margin-inline-start: auto; \}/);
+  assert.match(css, /@media \(max-width: 639px\) \{\s*html:root #dev-workshop \.dev-ws\[data-ws-tab="all"\] \.dev-ws-allbar > \.dev-ws-switch \{ order: 1; margin-inline-start: 0; \}/);
+
+  // The switcher: the same rows, sent elsewhere, and All projects for All communities.
+  const switcher = read('frontend/src/features/workshop/community-switcher.tsx');
+  assert.match(switcher, /const list = st\.switcher === 'list';\s*const go = list \? goToCommunityList : goToCommunity;\s*const all = !st\.slug && !list;/);
+  assert.match(switcher, /data-switcher-bot=""\s*onClick=\{\(\) => goToCommunityList\(null\)\}/);
+  assert.match(switcher, /title=\{t\('communities:switcher\.allProjects\.name'\)\}/);
+  assert.equal(message('communities:switcher.allProjects.name'), 'All projects');
+  // Hung from the switch's right edge, inside the window.
+  assert.match(switcher, /a && st\.switcher === 'list'\s*\? \{ left: `\$\{Math\.round\(Math\.max\(8, Math\.min\(a\.right - MENU_WIDTH, window\.innerWidth - MENU_WIDTH - 8\)\)\)\}px`/);
+
+  // Where a pick goes.
+  const calls = [];
+  const mod = loadTsx('frontend/src/features/workshop/community-scope.ts');
+  const had = { window: global.window, document: global.document };
+  let hash = '#app/garden/dev';
+  global.window = {
+    location: { get hash() { return hash; }, set hash(next) { calls.push(['hash', next]); hash = next; } },
+    App: { currentApp: 'garden', navigateToApp: (slug, tab) => { calls.push(['nav', slug, tab]); return Promise.resolve(); } },
+    AppView: { _landOnTab: (slug, tab) => calls.push(['land', slug, tab]) },
+  };
+  global.document = { querySelector: () => null };
+  try {
+    mod.communityScopeStore.set({ switcher: 'list', slug: 'garden' });
+    mod.goToCommunityList('swap');
+    assert.deepEqual(calls, [['land', 'swap', 'all'], ['nav', 'swap', 'dev']], 'its All items, the List view being the viewer\'s own setting');
+    assert.equal(mod.communityScopeStore.get().switcher, null, 'and the switcher closes');
+    assert.equal(mod.communityScopeStore.get().slug, 'swap');
+    calls.length = 0;
+    mod.goToCommunityList(null);
+    assert.deepEqual(calls, [['hash', '#homeroom-bot']], 'All projects: the bare Homeroom bot tab, every project');
+  } finally {
+    global.window = had.window;
+    global.document = had.document;
+  }
+});

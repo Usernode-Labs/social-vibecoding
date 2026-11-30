@@ -243,7 +243,7 @@ test('the pages say what is below their tabs: All items on the project page, a r
   assert.match(switcher, /opens from three places, all through the same store/);
   assert.match(switcher, /The phone's tab held\s*\* opened it too \(#3701\) until the drawer's list replaced it there/);
   assert.doesNotMatch(switcher, /lit sidebar row goes back/);
-  assert.match(switcher, /t\.closest\('\[data-community-switch\]'\)/, 'a press on the rail row closes the menu like any other');
+  assert.match(switcher, /t\.closest\('\[data-community-switch\], \[data-ws-list-switch\]'\)/, 'a press on the rail row closes the menu like any other');
 });
 
 // ── #5708: a return to the Communities tab keeps the place you left ───

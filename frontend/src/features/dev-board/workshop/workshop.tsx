@@ -108,6 +108,7 @@ import { BesideEmpty } from '../list/beside';
 import { BesideChat, useBotChatId, type ChatAt } from '../list/beside-chat';
 import { closeNewThread, startNewThread } from '../../messages/new-thread';
 import { BoardList } from '../list/board-list';
+import { ListSwitch } from '../list/list-switch';
 import { setPrefs, usePrefs, type BoardView } from '../list/prefs';
 import { PageBack } from './page-back';
 import { BotSlotsPage, warmBotSlots } from './bot-slots';
@@ -2657,6 +2658,17 @@ export function DevWorkshop(): ReactNode {
                 showsMembers={actions.showsMembers}
                 withPlus={false}
               />
+              {/* 30 Nov 2026: on the list, the way to another community's
+                  list, or to every project's on the Homeroom bot tab, at
+                  the far end of the filters' line (../list/list-switch.tsx). */}
+              {group === 'stage' && listView && slug && signedInViewer() ? (
+                <ListSwitch
+                  slug={slug}
+                  name={projectName}
+                  iconUrl={own ? app.iconUrl : null}
+                  iconEmoji={own ? app.iconEmoji : null}
+                />
+              ) : null}
             </div>
             {/* #4486: BY STAGE, THE PIPELINE PINS WITH THE ROW. The board's
                 column heads, as steps (../card/dev-kanban.tsx StageStrip),

@@ -65,6 +65,7 @@
  */
 
 import { createStore } from '../../lib/plain-store.js';
+import { BOT_TAB, goBotAddress } from '../ai/door';
 import { sharedJson } from '../../lib/shared-read';
 import { voteMoved } from '../../lib/work-state';
 import { govVoteSavedStore, voteSavedStore } from '../dev-board/card/cards-store';
@@ -105,10 +106,12 @@ export interface CommunityInfo {
 
 /**
  * Where the switcher was opened from: the header (the phone's held tab no
- * longer opens it), or ⌘K (./community-shortcut.ts, #5290), which opens it
- * with its search focused.
+ * longer opens it), ⌘K (./community-shortcut.ts, #5290), which opens it
+ * with its search focused, or a project's All items list (30 Nov 2026,
+ * `list`), where a pick opens that community's list and All communities is
+ * All projects, the Homeroom bot tab (`goToCommunityList`).
  */
-export type SwitcherFrom = 'header' | 'shortcut';
+export type SwitcherFrom = 'header' | 'shortcut' | 'list';
 
 export interface CommunityScopeState {
   /** The community the tab is on, or null for All communities. */
@@ -578,6 +581,31 @@ export function goToCommunity(slug: string | null): void {
     && !!document.querySelector('#app-view:not(.hidden) #dev-workshop > .dev-ws');
   if (onPage) return;
   landKeepingPlace(slug);
+  void app?.navigateToApp?.(slug, 'dev');
+}
+
+/**
+ * Go somewhere from the All items list's switcher (30 Nov 2026,
+ * ../dev-board/workshop/workshop.tsx `data-ws-list-switch`): a community
+ * opens on its own All items, where the List view and Only your work are
+ * the viewer's own settings (../dev-board/list/prefs.ts) and so carry over;
+ * none, the switcher's All projects, is the Homeroom bot tab with every
+ * project's work, which is the same list across them all.
+ */
+export function goToCommunityList(slug: string | null): void {
+  closeSwitcher();
+  if (!slug) {
+    goBotAddress(BOT_TAB);
+    return;
+  }
+  setScope(slug);
+  const app = (window as any).App;
+  const view = (window as any).AppView;
+  // Already on its list: there is nowhere to go.
+  const onList = app?.currentApp === slug
+    && !!document.querySelector('#app-view:not(.hidden) #dev-workshop > .dev-ws[data-ws-tab="all"]');
+  if (onList) return;
+  try { view?._landOnTab?.(slug, 'all'); } catch { /* the page opens where it opens */ }
   void app?.navigateToApp?.(slug, 'dev');
 }
 
