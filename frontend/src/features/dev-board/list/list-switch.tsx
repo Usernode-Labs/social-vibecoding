@@ -7,14 +7,15 @@
  *
  * It opens Your communities (../../workshop/community-switcher.tsx) in its
  * list mode: a community opens on its own All items, where the List view
- * and Only your work carry over (./prefs.ts, the viewer's own settings), and
+ * carries over (./prefs.ts, the viewer's own setting) and Yours is that
+ * project's own, as the board's other filters are, and
  * the All row is All projects, the Homeroom bot tab with every project's
  * work (../../workshop/community-scope.ts goToCommunityList). A menu hung
  * from the switch's right edge from 768px, the switcher's sheet on a phone.
  *
- * It sits at the far end of the head's first line (app.css). Where the list
- * is too narrow for its name there, it is its tile and ⌄ alone, as the
- * filters' chips drop their words; its name stays its label and tooltip.
+ * It sits at the far end of the head's first line (app.css), with its name.
+ * (Its name was hidden under 700px of list while the List's "Only your
+ * work" box shared that line; the box is gone, 30 Nov 2026.)
  */
 
 import type { ReactNode } from 'react';

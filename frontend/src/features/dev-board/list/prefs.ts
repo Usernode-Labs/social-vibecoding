@@ -1,9 +1,11 @@
 /**
  * HOW A PERSON READS ALL ITEMS (28 Nov 2026): the board's columns or the
- * list (./board-list.tsx), and whether the list is narrowed to their own
- * work. Each is theirs and kept in this browser, so the page opens the way
- * they left it. (30 Nov 2026: the list's bands no longer fold, as the
- * Homeroom bot tab's never do, so which were open is no longer kept.)
+ * list (./board-list.tsx). It is theirs and kept in this browser, so the
+ * page opens the way they left it. (30 Nov 2026: the list's bands no longer
+ * fold, as the Homeroom bot tab's never do, so which were open is no longer
+ * kept. And the list's own "Only your work" is gone: the viewer's own work
+ * alone is the filters' Yours chip, on either view, kept with the board's
+ * other filters, so this file no longer keeps it.)
  *
  * `?board=list` (or `board`) in the address names the view for one visit,
  * as `?ws=` names the page: a link to the list opens the list, and a
@@ -21,19 +23,18 @@ export type BoardView = 'board' | 'list';
 
 export interface BoardPrefs {
   view: BoardView;
-  /** The list shows only the viewer's own work, as the Homeroom bot tab lists it. */
-  yours: boolean;
 }
 
 export const DEFAULT_PREFS: BoardPrefs = {
   view: 'board',
-  yours: false,
 };
 
 const KEYS = {
   view: 'devBoardView',
-  yours: 'devBoardYours',
 } as const;
+
+/** Where "Only your work" was kept until 30 Nov 2026: dropped on the first load. */
+const RETIRED_YOURS_KEY = 'devBoardYours';
 
 let prefs: BoardPrefs = DEFAULT_PREFS;
 let loaded = false;
@@ -63,16 +64,15 @@ function load(): void {
   const asked = viewAsked(window.location.search);
   prefs = {
     view: asked || (stored(KEYS.view) === 'list' ? 'list' : 'board'),
-    yours: stored(KEYS.yours) === '1',
   };
+  store(RETIRED_YOURS_KEY, null);
   listeners.forEach((fn) => fn());
 }
 
-export function setPrefs(patch: { view?: BoardView; yours?: boolean }): void {
+export function setPrefs(patch: { view?: BoardView }): void {
   load();
-  prefs = { view: patch.view ?? prefs.view, yours: patch.yours ?? prefs.yours };
+  prefs = { view: patch.view ?? prefs.view };
   if (patch.view) store(KEYS.view, patch.view === 'list' ? 'list' : null);
-  if (patch.yours !== undefined) store(KEYS.yours, patch.yours ? '1' : null);
   listeners.forEach((fn) => fn());
 }
 

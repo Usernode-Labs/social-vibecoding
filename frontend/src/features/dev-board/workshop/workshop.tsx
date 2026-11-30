@@ -2618,9 +2618,9 @@ export function DevWorkshop(): ReactNode {
                 onBack={() => openTab(pageParent(tab))}
                 eyebrow={false}
               />
-              {/* 28 Nov 2026: the two ways to read All items, and, on the
-                  list, the viewer's own work alone (the Homeroom bot tab's
-                  lists for this project). */}
+              {/* 28 Nov 2026: the two ways to read All items. (30 Nov 2026:
+                  the viewer's own work alone is the filters' Yours chip, on
+                  either view; the List's "Only your work" box is gone.) */}
               {group === 'stage' ? (
                 <div className="dev-ws-viewbar" data-ws-viewbar="">
                   <Tabs
@@ -2635,16 +2635,6 @@ export function DevWorkshop(): ReactNode {
                       <TabsTrigger value="list" data-board-view-option="list">{t('project:boardList.view.list')}</TabsTrigger>
                     </TabsList>
                   </Tabs>
-                  {listView && signedInViewer() ? (
-                    <label className="dev-ws-yours" data-board-yours="">
-                      <input
-                        type="checkbox"
-                        checked={boardPrefs.yours}
-                        onChange={(e) => setPrefs({ yours: e.target.checked })}
-                      />
-                      {t('project:boardList.yours.label')}
-                    </label>
-                  ) : null}
                 </div>
               ) : null}
               {/* The search and the filters. NOT the ⋯: that is the hub's, in

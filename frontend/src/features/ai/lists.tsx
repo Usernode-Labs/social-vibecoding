@@ -479,7 +479,7 @@ export function LoadingLines({ label, ...props }: { label: string } & React.HTML
 /**
  * ONE BAND (30 Nov 2026): the card every band of the list is drawn in, here
  * and on a project's All items list (../dev-board/list/board-list.tsx),
- * Only your work ticked or not: the plane, its strip (`head`, a BandHead),
+ * Yours on or not: the plane, its strip (`head`, a BandHead),
  * anything that rides under the strip (`top`: Done's kind chips), then its
  * body, 4px under them (rows, a note, a foot). `flush`: no 16px side margin,
  * for a page whose column has its own. app.css draws what is inside under
@@ -958,7 +958,7 @@ export function AiLists({
 
 /**
  * THE BANDS (30 Nov 2026): everything under the head card as one part, so a
- * project's All items with Only your work ticked
+ * project's All items with Yours on
  * (../dev-board/list/board-list.tsx) draws the very same Needs you, In
  * progress and Done as this tab does: the same rows and ⋯, the same Show
  * more, Done's run into History with its kind chips, the same notes for a

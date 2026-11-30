@@ -15,7 +15,8 @@
  * Which row is in which band is ./model.ts. This file turns the board's
  * rows into the tab's rows (`entryLine`) and lays out the bands.
  *
- * YOUR WORK, ticked, is the Homeroom bot tab's own three bands narrowed to
+ * YOURS on (the filters' Yours chip, 30 Nov 2026; it was the List's own
+ * "Only your work" box) is the Homeroom bot tab's own three bands narrowed to
  * this project, read, decided and drawn by the tab's own code: its reads
  * (../../ai/desk.ts readDesk), its rules (../../ai/model.ts), its rows'
  * words (../../ai/lines.ts useAiLines) and its bands (AiBands): the same
@@ -24,7 +25,7 @@
  * failed. Nothing about what is yours is decided in this file, so the two
  * pages cannot disagree. Only the marks for what is new since a visit stay
  * the tab's: they measure a visit to the tab, which this page is not.
- * Unticked, the same Needs you leads, each thread drawn as its board row
+ * Yours off, the same Needs you leads, each thread drawn as its board row
  * where it has one, and every other open row of the project follows.
  *
  * THE HEAD AND THE CHAT (30 Nov 2026), as on the tab: over the bands, the
@@ -73,7 +74,6 @@ import {
   type Entry, type Item, type YourNeed,
 } from './model';
 import { WORKSHOP_CHAT_HOST } from './beside-chat';
-import { usePrefs } from './prefs';
 
 interface Desk {
   work: AiWork | null;
@@ -170,11 +170,14 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   const tm = useMessages('messages');
   const v = useStoreState(devKanbanStore);
   const filters = useStoreState(kanbanFiltersStore);
-  const stored = usePrefs();
   const desk = useDeskLists(slug, v);
-  // Your work is somebody's: signed out, the list is everyone's whatever was stored.
+  // YOURS (30 Nov 2026) is the filters' Yours chip, the page's one way to
+  // narrow it to your own work, on the Board and here: on, the list is the
+  // Homeroom bot tab's own bands for this project. It is somebody's, so
+  // signed out the list is everyone's whatever was stored (the board's
+  // filter view says it is off then too).
   const signedIn = typeof window !== 'undefined' && !!(window as unknown as { App?: { user?: unknown } }).App?.user;
-  const prefs = signedIn ? stored : { ...stored, yours: false };
+  const yours = signedIn && !!filters.yours;
   // Done's kind chips (History's), this page's own pick; a project starts on All.
   const [historyKind, setHistoryKind] = useState<HistoryKind | null>(null);
   useEffect(() => { setHistoryKind(null); }, [slug]);
@@ -187,10 +190,10 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
 
   const app = useMemo(() => appOf(slug), [slug]);
   const entries = useMemo(() => entriesOf(v.cols), [v.cols]);
-  const filtering = !!filters.q || filters.count > 0 || !!(filters.quick && (filters.quick.assignedToMe || filters.quick.yours));
+  const filtering = !!filters.q || filters.count > 0;
 
   // The tab's lists, by the tab's rules. `read`: both arrived, which is what
-  // Unticked's Needs you takes as the viewer's word on what is theirs.
+  // everyone's Needs you takes as the viewer's word on what is theirs.
   // `listed`: at least one did, which Your work draws, as the tab draws what
   // it has under its note when the other could not be read.
   const read = desk.settled && !!desk.work && !!desk.needs;
@@ -215,7 +218,7 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
     return () => window.removeEventListener('homeroom-bot-work-changed', moved);
   }, []);
   const history = useHistory({
-    showing: prefs.yours && signedIn ? showings : 0,
+    showing: yours ? showings : 0,
     signedIn,
     projects: [slug],
     kind: historyKind,
@@ -267,7 +270,7 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   const chatRoot = chat.embedded && chat.host === WORKSHOP_CHAT_HOST ? chat.threadRootId : null;
   const lit = chatRoot ? `private:${chatRoot}` : litKey(openKey, slug, entries);
   const lines = useAiLines({
-    query: prefs.yours ? filters.q : '',
+    query: yours ? filters.q : '',
     lit,
     ready: read,
     rows,
@@ -422,7 +425,7 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   ) : null);
 
   // ── Your work: the tab's three bands for this project, drawn by the tab ─
-  if (prefs.yours) {
+  if (yours) {
     return (
       <div id="dev-board-list" className="board-list" data-board-list="yours">
         <div className="ai-lists flex min-w-0 flex-col gap-3">

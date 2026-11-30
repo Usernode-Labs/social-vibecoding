@@ -417,8 +417,10 @@ const AppView = {
   // Workshop's: "Open on Board" from a theme narrows the board to that
   // theme's items, and the chip that says so is dismissable like the rest.
   _defaultKanbanFilters() {
-    // #1935: `assignedToMe` / `yours` are the strip's two quick
-    // toggles — one tap, no dialog — for the viewer's own board.
+    // #1935: `yours` is the strip's quick toggle — one tap, no dialog — for
+    // the viewer's own board, and since 30 Nov 2026 for the List too.
+    // `assignedToMe` is kept in the shape only so that a stored set reads; it
+    // is never offered or set any more (_loadKanbanFilters drops it).
     return { q: '', priority: null, assignee: null, category: null, needsVote: false, theme: null, assignedToMe: false, yours: false, stage: null };
   },
   // `?q=<text>` — a deep link to a surface already narrowed to a search, the
@@ -488,7 +490,9 @@ const AppView = {
     }
     try {
       const parsed = raw ? JSON.parse(raw) : null;
-      if (parsed && typeof parsed === 'object') stored = { ...def, ...parsed };
+      // 30 Nov 2026: "Assigned to you" is no longer offered, so one left on
+      // in storage is dropped rather than narrowing the board unseen.
+      if (parsed && typeof parsed === 'object') stored = { ...def, ...parsed, assignedToMe: false };
     } catch { stored = def; }
     // `?yours=1`: All items narrowed to your work, as a link (the Homeroom
     // bot tab's rows, a declared check). Consumed on the first load, as `?q=`
@@ -16203,11 +16207,8 @@ const AppView = {
       // session is not an assignable board item.
       if (f.assignee && f.assignee !== AppView.KANBAN_ASSIGNEE_UNASSIGNED
         && AppView._devCardAuthor(kind, it) !== f.assignee) return false;
-      // #1935: a session is nobody's to assign, so it is "yours" on
-      // Assigned to you exactly when you started it — the same reading the
-      // named-person filter above gives it. Yours is the Homeroom bot tab's
-      // own reading (_devCardIsYours), which a session you started passes.
-      if (f.assignedToMe && !AppView._devCardIsMine(kind, it)) return false;
+      // Yours is the Homeroom bot tab's own reading (_devCardIsYours), which a
+      // session you started passes.
       if (f.yours && !AppView._devCardIsYours(kind, it)) return false;
       return themeOk();
     }
@@ -16230,25 +16231,15 @@ const AppView = {
       const authoredByUser = AppView._devCardAuthor(kind, it) === f.assignee;
       if (!assignedToUser && !authoredByUser) return false;
     }
-    // #1935: the strip's quick toggles. 5 Nov 2026: "Yours" (it was "Created
+    // #1935: the strip's quick toggle. 5 Nov 2026: "Yours" (it was "Created
     // by you", authorship alone, which left out what Homeroom bot built from
     // your request and everything you only voted on or wrote in) is the
     // Homeroom bot tab's own reading of your work: the threads you are in
-    // (_devCardIsYours). "Assigned to you" is the community-voted assignee on the
-    // kinds that carry one (issues); a proposal or merged change carries no
-    // assignee — whoever opened it is the one doing it — so there it reads
-    // as authorship too. Governance rows are never assigned, so they drop
-    // out of "Assigned to you" rather than all matching it.
+    // (_devCardIsYours). 30 Nov 2026: it is the page's one such toggle; the
+    // List reads it too, drawing the Homeroom bot tab's own bands for the
+    // project (features/dev-board/list/board-list.tsx). "Assigned to you"
+    // and the List's "Only your work" are gone.
     if (f.yours && !AppView._devCardIsYours(kind, it)) return false;
-    if (f.assignedToMe) {
-      const me = AppView._viewerUsername();
-      if (!me || kind === 'gov') return false;
-      if (kind === 'issue') {
-        if (!(it.assignee && it.assignee.top === me)) return false;
-      } else if (!AppView._devCardIsMine(kind, it)) {
-        return false;
-      }
-    }
     if (f.needsVote) {
       // #6664: on a project where only its collaborators take part, a vote
       // is not one the viewer can cast — the server refuses it as
@@ -16285,7 +16276,7 @@ const AppView = {
   _kanbanFiltersActive() {
     const f = AppView._kanbanFilters || {};
     return !!((f.q && f.q.trim()) || f.priority || f.category || f.assignee || f.needsVote || f.theme
-      || f.assignedToMe || f.yours || AppView._kanbanStageValue(f.stage));
+      || f.yours || AppView._kanbanStageValue(f.stage));
   },
 
   // The stored `stage` filter, or null for anything that is not one of the
@@ -16437,7 +16428,7 @@ const AppView = {
   // A quick toggle's tap: flip it and repaint. Persistence rides the repaint,
   // as it does for every other filter change.
   _toggleKanbanQuickFilter(key) {
-    if (key !== 'assignedToMe' && key !== 'yours') return;
+    if (key !== 'yours') return;
     AppView._kanbanFilters[key] = !AppView._kanbanFilters[key];
     if (key === 'yours' && AppView._kanbanFilters.yours) AppView._loadYours();
     AppView._repaintBoardSurface();
@@ -16556,8 +16547,11 @@ const AppView = {
       // the Filters dialog for want of room; the strip measures and says so
       // through `_setQuickFiltersInDialog`.
       quick: (AppView._viewerUsername() && !AppView._quickFiltersInDialog)
-        ? { assignedToMe: !!f.assignedToMe, yours: !!f.yours }
+        ? { yours: !!f.yours }
         : null,
+      // Yours, wherever its toggle is drawn: the List reads it to draw the
+      // Homeroom bot tab's own bands for the project. Nobody's signed out.
+      yours: !!(AppView._viewerUsername() && f.yours),
     };
   },
 
@@ -16639,7 +16633,7 @@ const AppView = {
     if (!AppView._kanbanFiltersActive()) return false;
     const f = AppView._kanbanFilters || {};
     const nonQ = !!(f.priority || f.category || f.assignee || f.needsVote || f.theme
-      || f.assignedToMe || f.yours || AppView._kanbanStageValue(f.stage));
+      || f.yours || AppView._kanbanStageValue(f.stage));
     if (nonQ) return true;
     return String(f.q || '').trim().length >= AppView.KANBAN_COMMENT_SEARCH_MIN;
   },
@@ -16742,7 +16736,7 @@ const AppView = {
     if (key === 'q') {
       AppView._kanbanFilters.q = '';
       AppView._kanbanFilterSeq += 1;
-    } else if (key === 'needsVote' || key === 'assignedToMe' || key === 'yours') {
+    } else if (key === 'needsVote' || key === 'yours') {
       AppView._kanbanFilters[key] = false;
     } else {
       AppView._kanbanFilters[key] = null;
@@ -16757,9 +16751,7 @@ const AppView = {
     // The two quick filters count only while the DIALOG owns them. With the
     // strip's own toggles on screen the count would be reporting a filter the
     // reader can already see the state of, one control to the right.
-    const quick = AppView._quickFiltersInDialog
-      ? (f.assignedToMe ? 1 : 0) + (f.yours ? 1 : 0)
-      : 0;
+    const quick = AppView._quickFiltersInDialog && f.yours ? 1 : 0;
     return (f.priority ? 1 : 0) + (f.category ? 1 : 0)
       + (f.assignee ? 1 : 0) + (f.needsVote ? 1 : 0) + (f.theme ? 1 : 0) + quick;
   },
@@ -16792,7 +16784,6 @@ const AppView = {
     // Same rule as the count: a dismissable chip for a filter whose own
     // toggle is two controls away would be the same state said twice.
     if (AppView._quickFiltersInDialog) {
-      if (f.assignedToMe) chips.push({ key: 'assignedToMe', label: PlatformI18n.t('changes:board.filterChip.assignedToYou') });
       if (f.yours) chips.push({ key: 'yours', label: PlatformI18n.t('changes:board.filterChip.yours') });
     }
     // `theme` is the GROUPING-membership filter (it follows a card's linked
@@ -16871,7 +16862,6 @@ const AppView = {
         category: f.category || null,
         assignee: f.assignee || null,
         needsVote: !!f.needsVote,
-        assignedToMe: !!f.assignedToMe,
         yours: !!f.yours,
       },
       categories: AppView._kanbanCategoryChoices(),
@@ -16900,7 +16890,6 @@ const AppView = {
       // flipped one since, and writing the stale snapshot back over it would
       // undo a tap they watched land.
       ...(AppView._quickFiltersInDialog ? {
-        assignedToMe: !!n.assignedToMe,
         yours: !!n.yours,
       } : null),
     };

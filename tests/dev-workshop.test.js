@@ -2653,7 +2653,7 @@ test('#2915: while a search or filter is on, a dot on the way to All items says 
     'the dot on the Workshop\'s row, and its words');
   assert.doesNotMatch(list(false), /data-ws-filtered/);
   assert.match(WORKSHOP, /filtered=\{!!v\.meta\.filtered && tab !== 'all'\}/, 'from everywhere but All items');
-  for (const over of [{ q: 'dark' }, { assignedToMe: true }, { priority: 'high' }]) {
+  for (const over of [{ q: 'dark' }, { yours: true }, { priority: 'high' }]) {
     AppView._kanbanFilters = { ...AppView._defaultKanbanFilters(), ...over };
     assert.doesNotMatch(workshopHtml(AppView, 'all'), /data-ws-filtered/, 'not while All items is up');
   }

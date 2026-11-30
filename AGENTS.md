@@ -403,11 +403,14 @@ is no replay plan to write and nothing to verify locally.
   you, Waiting on someone (what nobody has started last, tagged Not
   started), In progress and Done, one row a
   thread, drawn by the Homeroom bot tab's own band and row
-  (`features/ai/lists.tsx` `Band`, `Row`) whether or not **Only your work**
-  is ticked; nothing there folds. Ticked, the list is that tab's own bands
-  for the project (`AiBands`, from `features/ai/lines.ts`), so what is yours
-  is decided, and drawn, in one place. The list's switch, at the far end of
-  its filters' line (`features/dev-board/list/list-switch.tsx`), opens Your
+  (`features/ai/lists.tsx` `Band`, `Row`) whether or not **Yours** is on;
+  nothing there folds. **Yours**, the filters' one chip for your own work
+  on either view (the board's `yours` filter, kept per project with the
+  other filters), narrows the Board to the threads you are in and makes the
+  List that tab's own bands for the project (`AiBands`, from
+  `features/ai/lines.ts`), so what is yours is decided, and drawn, in one
+  place. The list's switch, at the far end of its head's first line
+  (`features/dev-board/list/list-switch.tsx`), opens Your
   communities in its list mode: a pick opens that community's list, and All
   projects is the Homeroom bot tab. A **topic** is a
   channel and a category at once: an entry of dapp.json's `topics`,

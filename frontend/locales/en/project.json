@@ -5227,13 +5227,9 @@
     "text": "Show less",
     "description": "Button under a long comment that has been expanded, on a request's or proposal's card and page: cuts it back to four lines."
   },
-  "filters.quick.assignedToYou": {
-    "text": "Assigned to you",
-    "description": "Name of an icon toggle chip in the filter strip, read as its tooltip and by screen readers, above a project's list of requests and proposals: shows only the items assigned to the viewer."
-  },
   "filters.quick.yours": {
     "text": "Yours",
-    "description": "Name of an icon toggle chip in the filter strip, read as its tooltip and by screen readers, above a project's list of requests and changes (All items): shows only the person's own work as the Homeroom bot tab reads it: everything they filed, built, claimed, voted on, wrote in or chose Notify me on."
+    "description": "Name of an icon toggle chip in the filter strip, read as its tooltip and by screen readers, above a project's requests and changes (All items, on the Board and the List alike): shows only the person's own work as the Homeroom bot tab reads it: everything they filed, built, claimed, voted on, wrote in or chose Notify me on. On the List it shows the Homeroom bot tab's own sections for the project."
   },
   "filters.search.placeholder": {
     "text": "Search requests, changes, comments or #",
@@ -7270,10 +7266,6 @@
   "boardList.view.list": {
     "text": "List",
     "description": "One of two options of the switch at the top of a project's All items page: show the requests and changes as one list in groups (Needs you, Waiting on someone, In progress, Done). The other option is Board."
-  },
-  "boardList.yours.label": {
-    "text": "Only your work",
-    "description": "Label of a checkbox at the top of a project's All items page, in its List view. Ticked, the list shows only the person's own work on this project, the same threads the Homeroom bot tab lists for them."
   },
   "boardList.switch.label": {
     "text": "{{project}}: switch to another community's list",

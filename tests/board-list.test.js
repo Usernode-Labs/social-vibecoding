@@ -155,8 +155,10 @@ test('the list is a view the address can ask for, and the board is the default',
   assert.equal(p.viewAsked('?board=board'), 'board');
   assert.equal(p.viewAsked('?board=cards'), null);
   assert.equal(p.viewAsked(''), null);
-  // 30 Nov 2026: nothing folds any more, so which groups were open is not kept.
-  assert.deepEqual(p.DEFAULT_PREFS, { view: 'board', yours: false });
+  // 30 Nov 2026: nothing folds any more, so which groups were open is not
+  // kept; and Yours is the board's filter now, so the list keeps only its view.
+  assert.deepEqual(p.DEFAULT_PREFS, { view: 'board' });
+  assert.match(read(PREFS), /store\(RETIRED_YOURS_KEY, null\);/, 'the retired setting is cleared');
 });
 
 test('one renderer: ticked or not, the list is drawn by the Homeroom bot tab\'s band and row, and nothing folds', () => {
@@ -212,7 +214,7 @@ test('Your work is the Homeroom bot tab\'s own lists, and the page offers both v
   for (const band of ['needLines', 'progressLines', 'doneLines']) {
     assert.doesNotMatch(list, new RegExp(`lines\\.${band}\\.map\\(lineRow\\)`), `${band} is drawn by the tab's bands`);
   }
-  const yours = list.slice(list.indexOf('if (prefs.yours) {'), list.indexOf('// ── Everyone\'s'));
+  const yours = list.slice(list.indexOf('if (yours) {'), list.indexOf('// ── Everyone\'s'));
   assert.doesNotMatch(yours, /foldGroup\(/, 'Your work\'s bands never fold, as the tab\'s do not');
   // The tab's inputs: Mark done and Dismiss on its rows, and this project's History under Done.
   assert.match(list, /onDone: markedDone,\n\s+onDismiss: dismissNamed,/);
@@ -236,7 +238,6 @@ test('Your work is the Homeroom bot tab\'s own lists, and the page offers both v
   assert.match(workshop, /\{group === 'stage' && !listView \? <StageStrip \/> : null\}/);
 
   assert.equal(message('project:boardList.view.list'), 'List');
-  assert.equal(message('project:boardList.yours.label'), 'Only your work');
   assert.equal(message('project:boardList.group.others'), 'Waiting on someone');
 
   // An item opened beside the list is drawn as the Homeroom bot tab draws one: no box of its own.
@@ -344,8 +345,8 @@ test('the list\'s switch opens Your communities in its list mode: a pick opens t
   const css = read('public/css/app.css');
   // 30 Nov 2026: on the head's first line, after the view switch, not on a line of its own.
   assert.match(css, /\.dev-ws-allbar > \.dev-ws-switch \{ order: 0; margin-inline-start: auto; \}/);
-  // Where the list is too narrow for its name on that line, the tile and ⌄ alone; the name stays its label.
-  assert.match(css, /@container ws-board \(max-width: 699\.98px\) \{\s*\.dev-ws-allbar > \.dev-ws-switch \.dev-ws-switch-name \{ display: none; \}/);
+  // With the List's "Only your work" box gone (30 Nov 2026) the first line has room for its name at every width.
+  assert.doesNotMatch(css, /\.dev-ws-switch \.dev-ws-switch-name \{ display: none; \}/);
   assert.match(sw, /<span className="dev-ws-switch-name min-w-0 truncate">\{name\}<\/span>/);
   assert.match(css, /@media \(max-width: 639px\) \{\s*html:root #dev-workshop \.dev-ws\[data-ws-tab="all"\] \.dev-ws-allbar > \.dev-ws-switch \{ order: 1; margin-inline-start: 0; \}/);
 
@@ -433,4 +434,24 @@ test('what nobody has started is Waiting on someone\'s last rows, tagged so, and
   const m = loadTsx(MODEL);
   const g = m.groupAll({ entries: m.entriesOf(cols({ issues: [request(21)], inprogress: [change(9, 20)] })), needs: [] });
   assert.deepEqual(keys(g.backlog), ['issue:21']);
+});
+
+test('Yours is the one switch for your own work on either view, and on the List it is the tab\'s bands (30 Nov 2026)', () => {
+  // The List reads the board's own Yours filter, published with the strip's
+  // state, rather than a checkbox of its own.
+  const list = read(LIST);
+  assert.match(list, /const yours = signedIn && !!filters\.yours;/);
+  assert.match(list, /\n {2}if \(yours\) \{\n/);
+  assert.doesNotMatch(list, /usePrefs|prefs\.yours/);
+  // The head has no "Only your work" box any more.
+  const workshop = read(WORKSHOP);
+  assert.doesNotMatch(workshop, /data-board-yours|dev-ws-yours|boardList\.yours\.label/);
+  assert.equal(JSON.parse(read('frontend/locales/en/project.json'))['boardList.yours.label'], undefined);
+  assert.doesNotMatch(read('public/css/app.css'), /\.dev-ws-yours\b/);
+  // The board publishes Yours wherever its toggle is drawn, and nobody's when signed out.
+  const appView = read('public/js/app-view.js');
+  assert.match(appView, /yours: !!\(AppView\._viewerUsername\(\) && f\.yours\),/);
+  assert.match(appView, /quick: \(AppView\._viewerUsername\(\) && !AppView\._quickFiltersInDialog\)\n\s+\? \{ yours: !!f\.yours \}/);
+  // The strip's one quick toggle is Yours.
+  assert.match(read('frontend/src/features/dev-board/kanban-filters.tsx'), /\{ key: 'yours', label: 'project:filters\.quick\.yours', Icon: UserIcon \},\n\];/);
 });

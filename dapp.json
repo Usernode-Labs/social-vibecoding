@@ -2222,10 +2222,10 @@
     },
     {
       "id": "board.quick-filters-in-dialog",
-      "name": "When the strip runs out of room the two quick filters become switches in Filters",
+      "name": "When the strip runs out of room the Yours quick filter becomes a switch in Filters",
       "path": "/?demo=1&ws=all&shot=quick-in-dialog#app/usernode-2d5619/workshop",
-      "expectSelector": "body:has(#board-filters-modal:not(.hidden)) label:has(#board-filters-assignedtome) + label:has(#board-filters-createdbyme)",
-      "expectText": "Only items the group voted onto you",
+      "expectSelector": "body:has(#board-filters-modal:not(.hidden)) label:has(#board-filters-createdbyme)",
+      "expectText": "Only what you filed, built, voted on, wrote in or follow",
       "visual": true,
       "impact": [
         "frontend/src/features/dev-board/kanban-filters.tsx",
@@ -2234,7 +2234,7 @@
       ]
     },
     {
-      "name": "...and the strip itself no longer draws them",
+      "name": "...and the strip itself no longer draws it",
       "path": "/?demo=1&ws=all&shot=quick-in-dialog#app/usernode-2d5619/workshop",
       "expectSelector": "#dev-filter-row:not(:has([data-quick-filter])) #dev-kanban-filters-btn"
     },
@@ -2250,9 +2250,9 @@
       ]
     },
     {
-      "name": "With room on the line the strip keeps them, and Filters does not offer them",
+      "name": "With room on the line the strip keeps Yours, its one quick filter, and Filters does not offer it",
       "path": "/?demo=1&ws=all#app/usernode-2d5619/workshop",
-      "expectSelector": "#dev-filter-row [data-quick-filter=\"assignedToMe\"] ~ [data-quick-filter=\"yours\"]",
+      "expectSelector": "#dev-filter-row #dev-kanban-filters-btn ~ [data-quick-filter=\"yours\"]",
       "expectText": "Yours"
     },
     {

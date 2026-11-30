@@ -720,8 +720,10 @@ test('All items is one column until the four fit whole, by its pane, and a switc
   const filterChips = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'src', 'features', 'dev-board', 'kanban-filters.tsx'), 'utf8');
   assert.match(filterChips, /const chipsFade = useRailFade\(chipsRef\)\.style;/);
   assert.match(filterChips, /<span id="dev-filter-chips" ref=\{chipsRef\} className="contents" style=\{chipsFade\}>/);
-  // One way back on a phone, and one Filters button in words.
+  // One way back on a phone, and the Filters button in words, with Yours,
+  // the one quick toggle left, in words beside it (30 Nov 2026).
   assert.match(css, /@media \(max-width: 767\.98px\) \{\n  #dev-workshop \.dev-ws\[data-ws-tab="all"\] \.dev-ws-allbar \[data-ws-page-back\] \{ display: none; \}\n\}/);
   const filters = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'src', 'features', 'dev-board', 'kanban-filters.tsx'), 'utf8');
-  assert.match(filters, /const fits = measuredFits && !phone;/);
+  assert.match(filters, /const fits = measuredFits;/);
+  assert.match(css, /\.dev-ws-allbar :is\(#dev-kanban-filters-btn, \[data-quick-filter="yours"\]\) \.sr-only\.dev-chip-word \{/);
 });

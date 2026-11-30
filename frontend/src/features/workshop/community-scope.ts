@@ -587,8 +587,9 @@ export function goToCommunity(slug: string | null): void {
 /**
  * Go somewhere from the All items list's switcher (30 Nov 2026,
  * ../dev-board/workshop/workshop.tsx `data-ws-list-switch`): a community
- * opens on its own All items, where the List view and Only your work are
- * the viewer's own settings (../dev-board/list/prefs.ts) and so carry over;
+ * opens on its own All items, where the List view is the viewer's own
+ * setting (../dev-board/list/prefs.ts) and so carries over, and Yours is
+ * that project's own, as the board's other filters are;
  * none, the switcher's All projects, is the Homeroom bot tab with every
  * project's work, which is the same list across them all.
  */
