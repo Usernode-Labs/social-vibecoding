@@ -12,6 +12,7 @@ const appAccess = require('./app-access');
 const communities = require('./communities');
 const attachmentsSvc = require('./attachments');
 const appChat = require('./app-chat');
+const { avatarUrlFor } = require('./avatar-url');
 const groupChannelNotify = require('./group-channel-notify');
 const threads = require('./threads');
 const wsBus = require('./ws-bus');
@@ -1139,10 +1140,11 @@ function refuseChat(client, msg, code, message = null) {
 // the partial unique index is, so a key replayed elsewhere never matches.
 async function findClientKeyMessage(pool, client, clientKey) {
   const { rows } = await pool.query(
-    `SELECT id, user_id, content, msg_type, metadata, thread_type, thread_ref,
-            posted_via, created_at
-       FROM chat_messages
-      WHERE app_id = $1 AND user_id = $2 AND client_key = $3
+    `SELECT m.id, m.user_id, av.id AS avatar_id, m.content, m.msg_type, m.metadata,
+            m.thread_type, m.thread_ref, m.posted_via, m.created_at
+       FROM chat_messages m
+       LEFT JOIN user_avatars av ON av.user_id = m.user_id
+      WHERE m.app_id = $1 AND m.user_id = $2 AND m.client_key = $3
       LIMIT 1`,
     [client.appId, client.user.id, clientKey]
   );
@@ -1162,6 +1164,8 @@ function duplicateChatOutMsg(row, client, clientKey) {
     id: Number(row.id),
     userId: Number(row.user_id),
     username: client.user.username,
+    // #7230: the sender's picture, so a retried send looks like the first.
+    avatarUrl: avatarUrlFor(row.avatar_id, row.user_id),
     content: row.content,
     msgType: row.msg_type || 'message',
     ...(metadata ? { metadata } : {}),
@@ -1568,11 +1572,15 @@ async function handleMessage(pool, client, msg) {
         }
       }
 
+      // #7230: the sender's picture, so a post that arrives live carries it
+      // straight away, as the stored row will on the next read.
+      const { rows: senderRows } = await pool.query('SELECT id AS avatar_id FROM user_avatars WHERE user_id = $1', [client.user.id]);
       const outMsg = {
         type: 'chat',
         id: rows[0].id,
         userId: client.user.id,
         username: client.user.username,
+        avatarUrl: avatarUrlFor(senderRows[0]?.avatar_id, client.user.id),
         content,
         msgType: 'message',
         ...(metadata ? { metadata } : {}),
@@ -1905,13 +1913,16 @@ async function handleMessage(pool, client, msg) {
     // 'react'); the socket is already scoped to the app room and gated by
     // appAccess.checkAppAccess(...,'collab') at connect time.
     // Inbound: { type: 'edit', messageId, content }.
+    // The REST twin (PATCH /api/apps/:slug/messages/:id, the Discussion's
+    // Edit) reads the answer: `{ ok: true, content, editedAt }`, or a refusal
+    // with its code. The socket ignores it, as it always has.
     case 'edit': {
       const messageId = Number(msg.messageId);
-      if (!Number.isInteger(messageId) || messageId <= 0) return;
+      if (!Number.isInteger(messageId) || messageId <= 0) return { ok: false, code: 'not_found' };
       // Mirror the send path: trim (drops leading/trailing whitespace and
       // blank lines) then cap at MAX_CHAT_LEN. An empty edit is rejected —
       // editing is not a deletion path.
-      if (!msg.content || !msg.content.trim()) return;
+      if (typeof msg.content !== 'string' || !msg.content.trim()) return { ok: false, code: 'empty' };
       const content = msg.content.trim().substring(0, MAX_CHAT_LEN);
 
       // Authorization (enforced server-side so a hand-crafted request can't
@@ -1927,14 +1938,14 @@ async function handleMessage(pool, client, msg) {
         log.warn('ws', 'edit dropped: message not found in app', {
           appId: client.appId, userId: client.user.id, messageId,
         });
-        return;
+        return { ok: false, code: 'not_found' };
       }
       const row = rows[0];
       if (row.moderation_hidden_at || row.user_id !== client.user.id || row.msg_type !== 'message') {
         log.warn('ws', 'edit rejected: not author or not an editable message', {
           appId: client.appId, userId: client.user.id, messageId, msgType: row.msg_type,
         });
-        return;
+        return { ok: false, code: row.moderation_hidden_at ? 'not_found' : 'not_author' };
       }
       // #2387: a deleted message stays deleted — an edit is not a way back.
       if (row.deleted_at) return { ok: false, code: 'message_deleted' };
@@ -1966,7 +1977,7 @@ async function handleMessage(pool, client, msg) {
         editedAt,
         ...(thread ? { thread } : {}),
       }, client.user.id);
-      break;
+      return { ok: true, content, editedAt };
     }
 
     // #25: emoji reaction toggle. Slack-model — a user may stack multiple

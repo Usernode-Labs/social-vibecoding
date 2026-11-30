@@ -10,7 +10,7 @@ const walletSheetSource = fs.readFileSync(
   'utf8'
 );
 
-function loadWalletSheet() {
+function loadWalletSheet(extra = {}) {
   const sandbox = { console: { warn() {} } };
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
@@ -18,11 +18,16 @@ function loadWalletSheet() {
   // helpers in by name. This test stubs `_renderChip` / `_renderSheetBody`
   // outright, so it needs the bindings to exist rather than to work — drop the
   // import lines and bind inert stand-ins, same technique as
-  // tests/challenge-template-prefill.test.js.
+  // tests/challenge-template-prefill.test.js. `t`, `requireAdult` and
+  // `attachKeyboardSurface` come in the same way for the sheet-opening test.
   sandbox.walletSheetStore = { set() {}, get: () => ({}), subscribe: () => () => {} };
   sandbox.WALLET_EMPTY = {};
   sandbox.mountWalletSheet = () => {};
   sandbox.unmountWalletSheet = () => {};
+  sandbox.t = (key) => key;
+  sandbox.requireAdult = () => Promise.resolve(true);
+  sandbox.attachKeyboardSurface = () => () => {};
+  Object.assign(sandbox, extra);
   vm.createContext(sandbox);
   vm.runInContext(walletSheetSource.replace(/^import[^\n]*\n/gm, ''), sandbox);
   return sandbox.WalletSheet;
@@ -54,4 +59,46 @@ test('session admission drops old wallet snapshots and refreshes on reopen',
     assert.equal(wallet._records[0].hash, 'tx-B');
     assert.equal(chipRenders, 2);
     assert.equal(sheetRenders, 2);
+  });
+
+test('opening the sheet attaches the keyboard surface to its panel once, and dismissing detaches it',
+  async () => {
+    // The panel is the scroller the reveal works in (#7291). The kit's sheet
+    // already rides the keys, so this attaches without `ride`.
+    const created = [];
+    const makeEl = () => ({ className: '', id: '', textContent: '', appendChild() {} });
+    let onDismiss = null;
+    let attachedTo = null;
+    let attachCalls = 0;
+    let detachCalls = 0;
+    const wallet = loadWalletSheet({
+      document: {
+        createElement: () => { const el = makeEl(); created.push(el); return el; },
+        addEventListener() {},
+      },
+      PlatformUI: {
+        sheet(opts) { onDismiss = opts.onDismiss; return { dismiss() {}, el: {} }; },
+      },
+      attachKeyboardSurface(panel) {
+        attachCalls += 1;
+        attachedTo = panel;
+        return () => { detachCalls += 1; };
+      },
+    });
+    wallet._demo = 'wallet-sheet';
+
+    await wallet._openSheet();
+
+    assert.equal(attachCalls, 1);
+    assert.equal(attachedTo, created[0], 'the panel the title and body are appended to');
+    assert.equal(created[0].className, 'wallet-sheet-panel px-4 pb-4 overflow-y-auto');
+
+    // A second open while the sheet is up does not attach twice.
+    await wallet._openSheet();
+    assert.equal(attachCalls, 1);
+
+    onDismiss();
+    assert.equal(detachCalls, 1);
+    assert.equal(wallet._kbDetach, null);
+    assert.equal(wallet._sheet, null);
   });

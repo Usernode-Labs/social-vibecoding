@@ -19,14 +19,18 @@
  * (featured_order), its first row LARGER, signed in or out ("first row of
  * featured larger everywhere"): one fewer than a row of the rest holds,
  * three on a laptop, the whole width on a phone (`useLeadCount`), and the
- * rest of Featured in the grid under it. Featured is the first
- * group of the section, of the chosen kind, and left out while a search is
- * typed (its matches are the grid, featured first). Its heading names the
- * chosen kind ("Featured in Games") so the group reads as that kind's. Then
- * the rest under "More communities" whenever Featured is shown, under All or
+ * rest of Featured in the grid under it. The signed-in pages show at most
+ * FEATURED_MAX of them, so the grid ends on a full row; a featured
+ * community past it is not hidden, it joins the list below (#7229).
+ * Featured is the first group of the section, of the chosen kind, and left
+ * out while a search is typed (its matches are the grid, featured first).
+ * Its heading names the chosen kind ("Featured in Games") so the group reads
+ * as that kind's. Then the rest under "More communities" whenever Featured
+ * is shown, under All or
  * a chosen kind (#6584, #6597): every community of the kind that Featured
  * does not already show, in the sort picked beside that heading (New,
- * Popular, Most active or A to Z; most active until somebody picks another),
+ * Popular, Most active, Most played, Most hearts or A to Z; most active
+ * until somebody picks another),
  * so no
  * community appears twice. The heading tells the rest apart from Featured;
  * when every community of the kind is featured there is nothing left and
@@ -40,22 +44,38 @@
  */
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
-import { Button } from '@/components/ui/button';
 import { Chip, FadeRail } from '@/components/ui/chip';
+import { ChevronDownIcon } from '@/components/ui/icons';
 import { Select } from '@/components/ui/select';
 
 import { useMessages } from '../../lib/i18n/react';
+import { AppsLoadError } from '../apps/load-error';
 import { CommunityCardSkeleton, LEAD_MAX, useLeadCount } from '../communities/card';
 import { Card, SMALL_CAPS_LABEL } from '../guest/guest-discover';
 import { featuredApps, presentCategories, sortApps, type GuestApp, type GuestSort } from '../guest/guest-data';
 import { SectionHeading } from './panels/ui';
-import { matchesQuery } from './use-home-query';
+import { rankCommunities } from './use-home-query';
+import { WipCard } from './wip-kit';
 
 /** How many cards a page brings. */
 export const JOIN_PAGE = 8;
 
+/** How many times the directory is tried again after its first failure. */
+export const DIRECTORY_RETRIES = 2;
+
+/** How long the directory waits before trying again. */
+export const DIRECTORY_RETRY_DELAY_MS = 2000;
+
+/**
+ * How many featured communities the signed-in pages draw (#7229): three
+ * across on a desktop, two on a phone (app.css `.cm-grid`, ONE LOOK), so six
+ * always ends on a full row. A seventh, and any after it, joins the list
+ * under Communities to join rather than sitting alone on an empty row.
+ */
+export const FEATURED_MAX = 6;
+
 /** The sorts the "More communities" control offers, in the order it shows them. */
-export const JOIN_SORTS = ['new', 'popular', 'trending', 'name'] as const;
+export const JOIN_SORTS = ['new', 'popular', 'trending', 'played', 'hearts', 'name'] as const;
 export type JoinSort = (typeof JOIN_SORTS)[number];
 
 /** The cards' grid (app.css `.cm-grid`), and the larger first row's. */
@@ -100,7 +120,11 @@ export function CommunitiesToJoin({ apps, failed = false, exclude, signedIn, que
 
   const pool = useMemo(() => (apps || []).filter((a) => !exclude.has(a.slug)), [apps, exclude]);
   const kinds = useMemo(() => presentCategories(pool), [pool]);
-  const featured = useMemo(() => (query ? [] : featuredApps(pool).filter((a) => !kind || a.category === kind)), [pool, kind, query]);
+  const allFeatured = useMemo(() => (query ? [] : featuredApps(pool).filter((a) => !kind || a.category === kind)), [pool, kind, query]);
+  // The signed-in pages show at most FEATURED_MAX of them (#7229), so the
+  // grid ends on a full row; what is past it is not dropped: it falls into
+  // the list below, which leaves out only the featured ones actually drawn.
+  const featured = useMemo(() => (wip ? allFeatured.slice(0, FEATURED_MAX) : allFeatured), [allFeatured, wip]);
   // Featured's first row is larger, signed in or out: as many as
   // useLeadCount reads off an empty grid of the rest's kind (`probe`).
   const [probe, setProbe] = useState<HTMLDivElement | null>(null);
@@ -125,9 +149,15 @@ export function CommunitiesToJoin({ apps, failed = false, exclude, signedIn, que
     // already shows them (#6597). When every community of the kind is
     // featured, nothing is left and the list is empty.
     const lead = new Set(featured.map((a) => a.slug));
-    return (query ? joinOrder(pool, sort) : sortApps(pool, sort).filter((a) => !lead.has(a.slug)))
-      .filter((a) => !kind || a.category === kind)
-      .filter((a) => matchesQuery(query, a.name, a.slug, a.description));
+    // Ranked last, never sorted after: the join order (featured, then the
+    // chosen sort) is what ties keep, and a later sort would undo the lead
+    // (#7021, guest-data.ts says the same).
+    return rankCommunities(
+      (query ? joinOrder(pool, sort) : sortApps(pool, sort).filter((a) => !lead.has(a.slug)))
+        .filter((a) => !kind || a.category === kind),
+      query,
+      { description: true },
+    );
   }, [pool, kind, query, sort, featured]);
   useEffect(() => { setShown(JOIN_PAGE); }, [kind, query, sort]);
   const more = list.length > shown;
@@ -159,21 +189,28 @@ export function CommunitiesToJoin({ apps, failed = false, exclude, signedIn, que
   }, [more, shown]);
 
   if (query && !list.length) return emptyLine ?? null;
+  // The sort is a menu drawn as one of the chips beside it (app.css
+  // `.wip-sort`): a pill of a chip's height and type, with our own chevron
+  // at its end in place of the browser's arrow. It is still a <select>, so
+  // the open list is the browser's or the phone's own.
   const sortMenu = (
-    <Select
-      variant="plain"
-      className="w-auto min-h-11"
-      aria-label={t('home:join.sort.label')}
-      data-home-join-sort=""
-      value={sort}
-      onChange={(e) => setSort(e.target.value as JoinSort)}
-    >
-      {JOIN_SORTS.map((s) => (
-        <option key={s} value={s}>
-          {s === 'trending' ? t('home:join.sort.active') : t(`home:join.sort.${s}`)}
-        </option>
-      ))}
-    </Select>
+    <span className="wip-sort" data-home-join-sort-box="">
+      <Select
+        variant="plain"
+        className="w-auto min-h-11"
+        aria-label={t('home:join.sort.label')}
+        data-home-join-sort=""
+        value={sort}
+        onChange={(e) => setSort(e.target.value as JoinSort)}
+      >
+        {JOIN_SORTS.map((s) => (
+          <option key={s} value={s}>
+            {s === 'trending' ? t('home:join.sort.active') : t(`home:join.sort.${s}`)}
+          </option>
+        ))}
+      </Select>
+      <ChevronDownIcon className="wip-sort-mark" aria-hidden="true" />
+    </span>
   );
   // Nothing drawn on a card depends on being signed in (#6609): a member and
   // a visitor get the same card, and Join is the project page's.
@@ -201,17 +238,33 @@ export function CommunitiesToJoin({ apps, failed = false, exclude, signedIn, que
         </FadeRail>
         {oneLine && list.length > 1 ? sortMenu : null}
         </div>
+      ) : holdFeatured ? (
+        // The filter line's place, held while the directory is read (27 Nov
+        // 2026): the line's own box with a chip's and the menu's shapes in
+        // it, so it is the line's height at every width (two lines under
+        // 480px, as the real one wraps) and the cards under it do not drop
+        // by it when the kinds land.
+        <div className="wip-filterbar animate-pulse" data-loading="" aria-hidden="true">
+          <span className="flex min-w-0 flex-1 gap-2">
+            <span className="h-11 w-16 shrink-0 rounded-full bg-zinc-200/70 dark:bg-zinc-800/70" />
+            <span className="h-11 w-24 shrink-0 rounded-full bg-zinc-200/70 dark:bg-zinc-800/70" />
+          </span>
+          <span className="ms-auto h-11 w-24 shrink-0 rounded-full bg-zinc-200/70 dark:bg-zinc-800/70" />
+        </div>
       ) : null}
       {holdFeatured ? (
         // Standard (WIP) draws Featured as a row of Home's own, above this
-        // list: its place is held while the directory is read, by its larger
-        // first row's cards, so the rows under it do not move when they land.
+        // list: its place is held while the directory is read, by as many
+        // covers as Featured shows at most (FEATURED_MAX: three rows of two
+        // on a phone, two of three from 768px), so the rows under it do not
+        // move when they land. It held one row, and the list under it
+        // dropped by the rest (27 Nov 2026).
         <div data-home-join-featured="" data-loading="" className="pb-4 animate-pulse" aria-hidden="true">
           <h3 className={`${SMALL_CAPS_LABEL} px-1 pb-2`}>{t('home:join.featured')}</h3>
           {probeGrid}
           <div className={GRID} data-cm-grid="lead" style={leadStyle}>
-            {/* One look: a row of covers, at least two across (app.css). */}
-            {Array.from({ length: Math.max(2, leadCount) }, (_, i) => <CommunityCardSkeleton key={i} lead />)}
+            {/* One look: one grid of covers of one size (app.css). */}
+            {Array.from({ length: FEATURED_MAX }, (_, i) => <CommunityCardSkeleton key={i} lead />)}
           </div>
         </div>
       ) : null}
@@ -263,15 +316,20 @@ export function CommunitiesToJoin({ apps, failed = false, exclude, signedIn, que
       {failed ? (
         // #6354 review: a request that failed must say so and offer to try
         // again, rather than leaving the loading placeholders up forever.
-        <div className="flex flex-col items-start gap-3 px-1 py-6" data-home-join-failed="">
-          <p className="text-[14px] text-zinc-500 dark:text-zinc-400">{t('home:join.failed')}</p>
-          {onRetry ? (
-            <Button type="button" variant="pill" size="sm" className="min-h-11 px-5 py-0 un-touch-target"
-              data-home-join-retry="" onClick={onRetry}>
-              {t('home:join.retry')}
-            </Button>
-          ) : null}
-        </div>
+        // It is a card of Home's own (WipCard: the plane colour, the card
+        // radius, one inset hairline, in both looks), drawn inside with the
+        // shared error block every failed load uses (#7284,
+        // apps/load-error.tsx): the warning glyph, what happened, that
+        // trying again is safe, then Try again in the standard accent pill.
+        <WipCard data-home-join-failed="">
+          <AppsLoadError
+            title={t('home:join.failed')}
+            detail={t('home:join.failedDetail')}
+            retryLabel={t('home:join.retry')}
+            retryAttrs={{ 'data-home-join-retry': '' }}
+            onRetry={onRetry}
+          />
+        </WipCard>
       ) : !apps ? (
         <div className={GRID} data-cm-grid="join" aria-label={ta('auth:guest.loading')}>
           {[0, 1, 2, 3].map((i) => <CommunityCardSkeleton key={i} />)}
@@ -303,7 +361,7 @@ export function CommunitiesToJoin({ apps, failed = false, exclude, signedIn, que
         </div>
         </>
       ) : featured.length ? null : (
-        <p className="px-2 py-4 text-[14px] text-zinc-500 dark:text-zinc-400">
+        <p className="py-4 text-[14px] text-zinc-500 dark:text-zinc-400">
           {!pool.length && !kind && !query ? t('home:join.empty') : t('home:join.allJoined')}
         </p>
       )}
@@ -334,23 +392,48 @@ export function scrollParent(el: Element | null): Element | null {
   return null;
 }
 
+/** One try at the public directory: its list, or null if it could not be read. */
+function readOnce(): Promise<GuestApp[] | null> {
+  // An answer the server never sends ends as a failed read, not as loading
+  // placeholders left up for good (#6609 review): to the section, a held
+  // request and one that failed are the same, and it has a Retry.
+  // Asked of the network directly (#7284 review): the shell's service worker
+  // replays a cached copy when the network fails, which would keep Home
+  // looking loaded while its directory cannot be read.
+  const init: RequestInit = { credentials: 'same-origin', cache: 'no-store' };
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+    init.signal = AbortSignal.timeout(8000);
+  }
+  return fetch('/api/public/apps?include_wallets=0', init)
+    .then((res) => (res.ok ? res.json() : null))
+    .then((body) => (Array.isArray(body?.apps) ? body.apps as GuestApp[] : null))
+    .catch(() => null);
+}
+
+/** Wait between tries. */
+const wait = (ms: number) => new Promise<void>((resolve) => { setTimeout(resolve, ms); });
+
 /** The public directory, read once per page load (GET /api/public/apps). */
 let directory: Promise<GuestApp[] | null> | null = null;
 export function readDirectory(refresh = false): Promise<GuestApp[] | null> {
   if (refresh) directory = null;
   if (!directory) {
-    // An answer the server never sends ends as a failed read, not as loading
-    // placeholders left up for good (#6609 review): to the section, a held
-    // request and one that failed are the same, and it has a Retry.
-    const init: RequestInit = { credentials: 'same-origin' };
-    if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
-      init.signal = AbortSignal.timeout(8000);
-    }
-    directory = fetch('/api/public/apps?include_wallets=0', init)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((body) => (Array.isArray(body?.apps) ? body.apps as GuestApp[] : null))
-      .catch(() => null)
-      .then((apps) => { if (!apps) directory = null; return apps; });
+    // A hiccup is not a failure (request #7285): a failed try is tried again
+    // up to DIRECTORY_RETRIES times, DIRECTORY_RETRY_DELAY_MS apart, and only
+    // the last one is reported. Every caller shares this one round.
+    let round: Promise<GuestApp[] | null>;
+    round = (async () => {
+      for (let i = 0; i <= DIRECTORY_RETRIES; i += 1) {
+        if (i > 0) await wait(DIRECTORY_RETRY_DELAY_MS);
+        const apps = await readOnce();
+        if (apps) return apps;
+      }
+      // Dropped so the next visit or Try again starts a fresh round. Only if
+      // no later round has replaced this one meanwhile.
+      if (directory === round) directory = null;
+      return null;
+    })();
+    directory = round;
   }
   return directory;
 }

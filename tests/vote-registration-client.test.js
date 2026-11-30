@@ -153,7 +153,7 @@ test('the board load itself applies the overlay before publishing', () => {
   const code = SRC.slice(SRC.indexOf('async _fetchDevData(slug'), SRC.indexOf('async _loadDevFeed('));
   const overlay = code.indexOf('promoted.forEach((pr) => AppView._overlayPendingVote(pr));');
   assert.ok(overlay > -1, '_fetchDevData re-applies pending votes');
-  assert.ok(overlay < code.indexOf('AppView.voteState = {'), 'before the chat rows are built from the same objects');
+  assert.ok(overlay < code.indexOf('AppView.voteState = AppView._buildVoteState('), 'before the chat rows are built from the same objects');
   assert.ok(overlay < code.indexOf('AppView._proposals = promoted;'), 'and before the board list is published');
 });
 

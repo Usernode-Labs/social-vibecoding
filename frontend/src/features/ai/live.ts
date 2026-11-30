@@ -103,6 +103,17 @@ export function isListRead(url: URL): boolean {
 type Listener = (event: SocketEvent) => void;
 const listeners = new Set<Listener>();
 
+/**
+ * Every events-socket message, to `listener` while it listens. Returns the
+ * function that stops it. The Homeroom bot page uses it through
+ * `useLiveLists`; another screen that needs one kind of frame (the invite
+ * pane's join notice) adds a listener of its own.
+ */
+export function onSocketEvent(listener: Listener): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
 /** app.js's every events-socket message, to the page while it listens. */
 export function handleEvent(event: SocketEvent): void {
   for (const listener of [...listeners]) {

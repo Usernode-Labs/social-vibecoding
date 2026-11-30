@@ -28,12 +28,13 @@ const versionLinks = require('../services/version-links');
 const places = require('../services/places');
 const discussion = require('../services/discussion');
 const { drainGuard } = require('../services/lifecycle');
-const { appCreateLimiter, appAllowanceRequestLimiter, issueCreateLimiter, githubLookupLimiter, feedbackTitleLimiter, firstSessionMomentLimiter } = require('../middleware/rate-limits');
+const { appCreateLimiter, appAllowanceRequestLimiter, issueCreateLimiter, githubLookupLimiter, feedbackTitleLimiter, firstSessionMomentLimiter, groupChatWriteLimiter } = require('../middleware/rate-limits');
 const { rateLimit } = require('express-rate-limit');
 const events = require('../services/events');
 const appOpenings = require('../services/app-openings');
 const usageAnalytics = require('../services/usage-analytics');
 const appAccess = require('../services/app-access');
+const appPopularity = require('../services/app-popularity');
 const edgeGate = require('../services/edge-gate');
 const appAdmins = require('../services/app-admins');
 const approverInvites = require('../services/approver-invites');
@@ -4199,6 +4200,45 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
     }
   });
 
+  // A HEART (services/app-popularity.js): an account saying it likes an
+  // app. Anybody signed in who can SEE the app can give one and take it
+  // back, a member or not: it is not taking part in the project, so no
+  // membership gate, and it joins and pins nothing. GET answers how things
+  // stand for the reader (the signed-out project page drawn for somebody
+  // signed in asks it); PUT hearts, DELETE takes the heart back, both
+  // idempotent. The platform's own project has no app to heart.
+  const heartApp = async (req) => {
+    if (!req.user?.id) return { status: 401, body: { error: 'Authentication required' } };
+    // getAppForUser: the same visibility, suspension and viewer-block guard
+    // as the app's own page, at the level of somebody who may only look.
+    const app = await appAccess.getAppForUser(pool, req.params.slug, req.user, 'view', appAccess.ACCESS_COLUMNS);
+    if (!app || app.self_hosted) return { status: 404, body: { error: 'App not found' } };
+    return { app };
+  };
+  router.get('/api/apps/:slug/heart', async (req, res) => {
+    try {
+      const found = await heartApp(req);
+      if (!found.app) return res.status(found.status).json(found.body);
+      const summary = await appPopularity.summaryFor(pool, found.app.id, req.user.id);
+      return res.json({ hearted: !!summary?.hearted, hearts: summary?.hearts || 0 });
+    } catch (err) {
+      log.error('apps', 'Failed to read a heart', { message: err.message });
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+  const setHeart = (hearted) => async (req, res) => {
+    try {
+      const found = await heartApp(req);
+      if (!found.app) return res.status(found.status).json(found.body);
+      return res.json(await appPopularity.setHeart(pool, { appId: found.app.id, userId: req.user.id, hearted }));
+    } catch (err) {
+      log.error('apps', 'Failed to save a heart', { message: err.message });
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+  };
+  router.put('/api/apps/:slug/heart', sameOriginBrowserOnly, setHeart(true));
+  router.delete('/api/apps/:slug/heart', sameOriginBrowserOnly, setHeart(false));
+
   router.post('/api/apps/:slug/favorite', async (req, res) => {
     const { favorited } = req.body;
     if (typeof favorited !== 'boolean') {
@@ -4280,6 +4320,67 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
   // It is the headline number, not the whole gate — opposition raises it
   // and the lazy-consensus window can merge below it — and the card says
   // "to merge", not "exactly".
+  // THE DISCUSSION'S "MOST REPLIES" (part 2, 26 Nov 2026): the posts of a
+  // project's #general since the fold (`after`, the Earlier post's last
+  // message), busiest first, a page at a time; the hub's Discussion card
+  // reads each one's thread through the room's own routes
+  // (dev-board/workshop/discussion-feed.ts `ranked`). Who may ask is who
+  // gets the channel on the community read below: on Homeroom's own project
+  // its #general, any signed-in person; on any other, a collaborator.
+  // THE "EARLIER DISCUSSION" POST'S REACTIONS (26 Nov 2026): that post is
+  // not a message, so its reactions hang on its project's own anchor
+  // (services/discussion.js toggleEarlierReaction). Taking part: a member,
+  // and on any project but Homeroom's own a collaborator too, as a reaction
+  // on one of its posts is.
+  //   POST /api/apps/:slug/discussion/earlier/reactions  { emoji, on? }
+  //   → 200 { reactions: [{ emoji, count, users, reacted }] }
+  router.post('/api/apps/:slug/discussion/earlier/reactions', groupChatWriteLimiter, sameOriginBrowserOnly,
+    communities.requireAppMembership(pool), async (req, res) => {
+      try {
+        const emoji = req.body && typeof req.body.emoji === 'string' ? req.body.emoji.trim() : '';
+        if (!emoji || emoji.length > 16 || /\s/.test(emoji)) return res.status(400).json({ error: 'Invalid emoji' });
+        const { rows } = await pool.query('SELECT * FROM apps WHERE slug = $1', [req.params.slug]);
+        const app = rows[0];
+        if (!app || !(await appAccess.checkAppAccess(pool, app, req.user, 'view'))) return res.status(404).json({ error: 'App not found' });
+        if (app.slug !== config.selfAppSlug && !(await appAccess.checkAppAccess(pool, app, req.user, 'collab'))) {
+          return res.status(404).json({ error: 'App not found' });
+        }
+        const on = typeof req.body.on === 'boolean' ? req.body.on : null;
+        return res.json({ reactions: await discussion.toggleEarlierReaction(pool, app.id, req.user.id, emoji, on) });
+      } catch (err) {
+        log.error('apps', 'Earlier discussion reaction failed', { slug: req.params.slug, err: err.message });
+        return res.status(500).json({ error: 'Failed to react' });
+      }
+    });
+
+  router.get('/api/apps/:slug/discussion/most-replied', async (req, res) => {
+    try {
+      if (!req.user) return res.status(401).json({ error: 'Sign in to read the discussion' });
+      const showSelfHosted = !!req.user.isAdmin || !!config.selfAppPublicVoting;
+      const { rows } = await pool.query(
+        'SELECT * FROM apps WHERE slug = $1 AND (NOT self_hosted OR $2::boolean)',
+        [req.params.slug, showSelfHosted]
+      );
+      const app = rows[0];
+      if (!app || !(await appAccess.checkAppAccess(pool, app, req.user, 'view'))) {
+        return res.status(404).json({ error: 'App not found' });
+      }
+      const opts = { viewerId: req.user.id, afterId: req.query.after, limit: req.query.limit, offset: req.query.offset };
+      if (app.slug === config.selfAppSlug) {
+        const conversationId = await discussion.generalConversationId(pool);
+        if (!conversationId) return res.status(404).json({ error: 'No discussion' });
+        return res.json(await discussion.rankedInConversation(pool, conversationId, opts));
+      }
+      if (!(await appAccess.checkAppAccess(pool, app, req.user, 'collab'))) {
+        return res.status(404).json({ error: 'App not found' });
+      }
+      return res.json(await discussion.rankedInApp(pool, app.id, opts));
+    } catch (err) {
+      log.error('apps', 'Discussion ranking failed', { slug: req.params.slug, err: err.message });
+      return res.status(500).json({ error: 'Failed to read the discussion' });
+    }
+  });
+
   router.get('/api/apps/:slug/community', async (req, res) => {
     try {
       const showSelfHosted = !!req.user?.isAdmin || !!config.selfAppPublicVoting;
@@ -4330,7 +4431,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
             // The hub's Discussion card (services/discussion.js): which room
             // it reads, and what was said there before Discussion.
             conversation_id: conversationId,
-            discussion: await discussion.discussionSummary(pool, { conversationId, viewerId: req.user?.id }),
+            discussion: await discussion.discussionSummary(pool, { conversationId, viewerId: req.user?.id, anchorAppId: app.id }),
           };
         }
       } else if (canChat) {
@@ -4541,11 +4642,24 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
         log.warn('apps', 'Could not read the versions for the hub', { slug: app.slug, message: err.message });
         return { made_from: null, versions: null };
       });
+      // HEARTS AND PLAYS (services/app-popularity.js), for the hub's card:
+      // how many times the app was played or opened, how many accounts
+      // hearted it and whether this reader has. The platform's own project
+      // has no app, so none. Best-effort, like the reads above.
+      let popularity = null;
+      if (!app.self_hosted) {
+        try {
+          popularity = await appPopularity.summaryFor(pool, app.id, req.user?.id ?? null);
+        } catch (err) {
+          log.warn('apps', 'Could not read hearts and plays for the hub', { slug: app.slug, message: err.message });
+        }
+      }
       res.json({
         slug: app.slug,
         name: app.name,
         // What the app is, for the page's hero (above).
         description,
+        popularity,
         cover,
         invite_link: inviteLink,
         invite_summary: inviteSummary,

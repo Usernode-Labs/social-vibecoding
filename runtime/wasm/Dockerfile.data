@@ -1,0 +1,39 @@
+# syntax=docker/dockerfile:1.7
+# The data service: a Wasm app's only way to its database. Build context:
+# runtime/wasm. See README.md.
+#
+#   docker build -f runtime/wasm/Dockerfile.data runtime/wasm
+
+ARG RUST_IMAGE=rust:1.97.1-slim-trixie@sha256:8e8cf8f7fd54a2d23d5a743b3a03f56e26b6c774276c33fa0595111704ebb15c
+ARG DEBIAN_IMAGE=debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0
+
+FROM ${RUST_IMAGE} AS build
+ARG CARGO_AUDITABLE_VERSION=0.7.8
+# Built with cargo-auditable, which embeds the binary's crate list: the
+# release's SBOM (BuildKit's syft) then lists every crate, the image scan can
+# check them, and the SBOM scan has something to scan (a plain Rust binary in
+# a Debian image left it empty, and the release's check refuses an empty one).
+WORKDIR /src
+RUN --mount=type=cache,id=wasm-cargo-registry,target=/usr/local/cargo/registry \
+    cargo install --locked "cargo-auditable@${CARGO_AUDITABLE_VERSION}"
+COPY Cargo.toml Cargo.lock ./
+COPY common common
+COPY runner runner
+COPY dsvc dsvc
+RUN --mount=type=cache,id=wasm-cargo-registry,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=wasm-data-target,target=/src/target \
+    cargo auditable build --release --locked -p wasm-data \
+ && cp target/release/wasm-data /usr/local/bin/wasm-data
+
+FROM ${DEBIAN_IMAGE} AS data
+# The base image's own packages are upgraded first, as the platform's images
+# do: the release's image scan blocks a high finding Debian has already fixed.
+RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --uid 1000 --user-group --no-create-home --shell /usr/sbin/nologin wasm
+COPY --from=build /usr/local/bin/wasm-data /usr/local/bin/wasm-data
+ENV PORT=3000
+USER 1000:1000
+EXPOSE 3000
+ENTRYPOINT ["/usr/local/bin/wasm-data"]

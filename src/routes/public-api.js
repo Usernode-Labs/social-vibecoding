@@ -45,7 +45,9 @@ const {
   waitlistStatusLimiter,
   waitlistStatusIpLimiter,
   publicProjectReadLimiter,
+  publicPlayLimiter,
 } = require('../middleware/rate-limits');
+const { sameOriginBrowserOnly } = require('../middleware/same-site-browser');
 const { waitlistIntegratorAuth } = require('../services/waitlist-integrator');
 const waitlist = require('../services/waitlist');
 const arrivalSource = require('../services/arrival-source');
@@ -62,10 +64,15 @@ const {
   waitlistUrl,
 } = require('../services/marketing-links');
 const { loadContributors, shapeContributor } = require('../services/contributors');
-const { listPublicApps, publicMonthActivity, isPublicDirectoryApp, HIDDEN_APP_STATUSES } = require('../services/public-app-directory');
+const { listPublicApps, publicMonthActivity, isPublicDirectoryApp, guestReady, HIDDEN_APP_STATUSES } = require('../services/public-app-directory');
+const popularity = require('../services/app-popularity');
+const { anonymousSource } = require('../services/ui-telemetry');
 const { loadProjectOverview } = require('../services/public-project');
 const { contributorsSummary } = require('../services/communities');
 const { publicStillBytes } = require('../services/shots-public');
+const publicDiscussion = require('../services/public-discussion');
+const discussion = require('../services/discussion');
+const { attachmentDisposition } = require('../services/attachments');
 const mediaStore = require('../services/media-store');
 
 // The guest project page's overview, kept for a short while per project: it
@@ -307,6 +314,35 @@ function publicApiRoutes(config) {
     }
   });
 
+  // POST /api/public/apps/:slug/plays — a visitor with no account kept a
+  // public app open in the landing's viewer (features/popularity/
+  // visitor-play.ts): one play, counted once per source per app per day
+  // (services/app-popularity.js recordVisitorPlay). Nothing is read from the
+  // body and nothing is kept about who: a number per app per day, and the
+  // keyed, day-scoped hash that refuses a second count. Only for an app the
+  // directory lists that a visitor can open here; anything else is 404, the
+  // same body as an unknown slug. Somebody signed in is never counted from
+  // here: their plays are their app_activity rows.
+  router.post('/api/public/apps/:slug/plays', publicPlayLimiter, sameOriginBrowserOnly, async (req, res) => {
+    const slug = String(req.params.slug || '');
+    if (!/^[a-z0-9][a-z0-9-]{0,99}$/.test(slug)) return res.status(404).json({ error: 'App not found' });
+    try {
+      const { rows } = await pool.query(
+        `SELECT id, self_hosted, moderation_suspended_at, view_visibility, status, anon_shell, guest_shell
+           FROM apps WHERE slug = $1`,
+        [slug]
+      );
+      const app = rows[0];
+      if (!isPublicDirectoryApp(app) || !guestReady(app)) return res.status(404).json({ error: 'App not found' });
+      const source = anonymousSource(clientIp(req), { key: config && config.sessionSecret });
+      const result = await popularity.recordVisitorPlay(pool, { appId: app.id, source });
+      res.status(202).json({ ok: true, counted: result.counted });
+    } catch (err) {
+      log.error('public-api', 'visitor play failed', { slug, message: err.message });
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
   // GET /api/public/apps/:slug/top-contributors — the Top contributors card
   // of a public project's signed-out page (frontend/src/features/guest/
   // guest-contributors.tsx): the hub's own list (communities.js
@@ -342,6 +378,96 @@ function publicApiRoutes(config) {
     } catch (err) {
       log.error('public-api', 'top contributors failed', { slug, message: err.message });
       res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
+  // ── A PUBLIC PROJECT'S DISCUSSION, READ-ONLY (26 Nov 2026) ──────────
+  //
+  // The signed-out project page draws the project's Discussion
+  // (features/guest/guest-discussion.tsx): its #general messages as posts,
+  // with their newest replies, files and reaction counts, and nothing about
+  // the reader (services/public-discussion.js). The project as the directory
+  // lists it (isPublicDirectoryApp), else 404, as its overview answers.
+  //   GET /api/public/apps/:slug/discussion[?before=<id>]
+  //     → { messages, has_more_before, discussion: { since, fold_at, earlier } }
+  //   GET /api/public/apps/:slug/discussion/thread/:id → { root, messages }
+  //   GET /api/public/apps/:slug/discussion/attachments/:attId → the file
+  // The newest page is kept a short while, as the overview is; an older
+  // page, a thread and a file are read as asked.
+  const discussionCache = new Map();
+  const publicDiscussionApp = async (slug) => {
+    if (!/^[a-z0-9][a-z0-9-]{0,99}$/.test(slug)) return null;
+    const { rows } = await pool.query(
+      `SELECT id, slug, self_hosted, view_visibility, status, moderation_suspended_at
+         FROM apps WHERE slug = $1`,
+      [slug]
+    );
+    return isPublicDirectoryApp(rows[0]) ? rows[0] : null;
+  };
+  router.get('/api/public/apps/:slug/discussion', publicProjectReadLimiter, async (req, res) => {
+    const slug = String(req.params.slug || '');
+    const before = Number(req.query.before);
+    const cursor = Number.isSafeInteger(before) && before > 0 && before <= 2147483647 ? before : null;
+    try {
+      const hit = cursor ? null : discussionCache.get(slug);
+      if (hit && hit.expiresAt > Date.now()) return res.json(hit.body);
+      const app = await publicDiscussionApp(slug);
+      if (!app) return res.status(404).json({ error: 'App not found' });
+      const page = await publicDiscussion.publicPosts(pool, app.id, { before: cursor });
+      const body = cursor ? page : {
+        ...page,
+        discussion: await discussion.discussionSummary(pool, { appId: app.id, visitor: true }),
+      };
+      if (!cursor) {
+        if (discussionCache.size >= OVERVIEW_CACHE_MAX) discussionCache.clear();
+        discussionCache.set(slug, { body, expiresAt: Date.now() + OVERVIEW_TTL_MS });
+      }
+      res.json(body);
+    } catch (err) {
+      log.error('public-api', 'public discussion failed', { slug, message: err.message });
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
+  router.get('/api/public/apps/:slug/discussion/thread/:id', publicProjectReadLimiter, async (req, res) => {
+    const slug = String(req.params.slug || '');
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0 || id > 2147483647) return res.status(404).json({ error: 'Not found' });
+    try {
+      const app = await publicDiscussionApp(slug);
+      if (!app) return res.status(404).json({ error: 'App not found' });
+      const thread = await publicDiscussion.publicThread(pool, app.id, id);
+      if (!thread) return res.status(404).json({ error: 'Not found' });
+      res.json(thread);
+    } catch (err) {
+      log.error('public-api', 'public discussion thread failed', { slug, message: err.message });
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
+  // A file on one of the Discussion's live posts or replies. Served as the
+  // members' route serves it (an image inline with its stored type; any
+  // other file as a download, never as a page), behind the same public
+  // gate as the posts: a visitor sees the files a member would on a public
+  // project, and nothing from a private one.
+  router.get('/api/public/apps/:slug/discussion/attachments/:attId', publicProjectReadLimiter, async (req, res) => {
+    const slug = String(req.params.slug || '');
+    try {
+      const app = await publicDiscussionApp(slug);
+      if (!app) return res.status(404).end();
+      const att = await publicDiscussion.publicAttachment(pool, app.id, req.params.attId);
+      if (!att) return res.status(404).end();
+      const inline = att.kind === 'image';
+      res.set('Content-Type', inline
+        ? (att.content_type || 'application/octet-stream')
+        : (att.kind === 'binary' ? 'application/octet-stream' : 'text/plain; charset=utf-8'));
+      res.set('X-Content-Type-Options', 'nosniff');
+      res.set('Content-Disposition', attachmentDisposition(inline ? 'inline' : 'attachment', att.filename));
+      res.set('Cache-Control', 'public, max-age=300');
+      return res.send(att.data);
+    } catch (err) {
+      log.error('public-api', 'public discussion file failed', { slug, message: err.message });
+      return res.status(500).end();
     }
   });
 
@@ -435,7 +561,7 @@ function publicApiRoutes(config) {
   //
   // `terms_link` is the current published terms' own address, for the
   // sign-in screens' "By continuing, you agree to Homeroom's terms"
-  // (frontend/src/features/auth/sign-in-sheet.tsx and login.tsx). "Current"
+  // (frontend/src/features/auth/sign-in-sheet.tsx). "Current"
   // is the terms gate's rule (routes/topochain/mobile.js): the latest
   // published version. null when none is published, it has no link, or the
   // read fails; the notice then names the terms without a link.

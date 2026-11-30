@@ -300,6 +300,8 @@ const STAGING_SEEDS = Object.freeze([
   stagingSeed('seedStagingStorageNotices', async (pool, config) => { await seedStagingStorageNotices(pool); }),
   // 20 Nov 2026 (live-draft review): a thread with a live draft up for a vote, for G and J's shots.
   stagingSeed('seedStagingLiveDraftThread', async (pool, config) => { await seedStagingLiveDraftThread(pool); }),
+  // 27 Nov 2026 (request 7262): a thread whose draft is not proposed yet, for the preview header's shots.
+  stagingSeed('seedStagingOpenLiveDraft', async (pool, config) => { await seedStagingOpenLiveDraft(pool); }),
   // #6901's shots: while the server is full, Admin → Limits says how many
   // people were turned away, and the bell has a refusal notice. A fresh
   // staging copy has no run of refusals at all, and staging notifies nobody,
@@ -513,6 +515,10 @@ const STAGING_SEEDS = Object.freeze([
   // such row for the shots' member fixture, so one is seeded, with the news
   // that the same change went live beside it (that row stays after).
   stagingSeed('seedStagingMergedVoteRow', async (pool, config) => { await seedStagingMergedVoteRow(pool, config); }),
+  // #7216's shots: a request whose bot-built change carries a No vote whose
+  // reason was handed to the bot, so its page has a vote line with a reason
+  // to show beside a Yes that kept its own.
+  stagingSeed('seedStagingVoteReasonOnRequest', async (pool, config) => { await seedStagingVoteReasonOnRequest(pool, config); }),
   // After it: a private thread about that live change, for the shots'
   // member fixture. Since a thread about a change is finished with its
   // change, History has it ("Live") and Needs you does not.
@@ -542,6 +548,9 @@ const STAGING_SEEDS = Object.freeze([
   stagingSeed('seedStagingGroupFacesRows', async (pool, config) => { await seedStagingGroupFacesRows(pool); }),
   // Desktop polish 11: a run of follow-up lines from a fake person. The same people.
   stagingSeed('seedStagingFollowUpBubbles', async (pool, config) => { await seedStagingFollowUpBubbles(pool); }),
+  // After seedStagingRenamedChange and #general's people: one of them is sent
+  // that change, so its card in a message shows the name it has everywhere.
+  stagingSeed('seedStagingSharedRenamedChange', async (pool, config) => { await seedStagingSharedRenamedChange(pool, config); }),
   stagingSeed('seedStagingOwnReviewChange', async (pool, config) => { await seedStagingOwnReviewChange(pool, config); }),
   stagingSeed('seedStagingGroupChatAttachments', async (pool, config) => { await seedStagingGroupChatAttachments(pool, config); }),
   stagingSeed('seedStagingAppFiles', async (pool, config) => { await seedStagingAppFiles(pool); }),
@@ -614,13 +623,23 @@ const STAGING_SEEDS = Object.freeze([
   // #7170: one fake request in an emoji project, so a thread header's tile can
   // be shot with an emoji in it. Obviously fake, idempotent.
   stagingSeed('seedStagingEmojiThreadRequest', async (pool, config) => { await seedStagingEmojiThreadRequest(pool); }),
-  // The hub's Discussion (26 Nov 2026): two fake private projects with a
-  // #general to draw as posts, one of them folded into "Earlier in #general".
+  // The hub's Discussion (26 Nov 2026): two fake private projects with
+  // posts to draw, one of them folded into "Earlier discussion".
   stagingSeed('seedStagingDiscussion', async (pool, config) => { await seedStagingDiscussion(pool); }),
+  // #7230's shots: the hub's faces, Top contributors and Discussion authors
+  // show profile pictures. The Book Club has people active this week but no
+  // contributions, so its Top contributors card would be missing; two
+  // obviously fake merged changes give it two people to list.
+  stagingSeed('seedStagingHubContributors', async (pool, config) => { await seedStagingHubContributors(pool); }),
   // The signed-out project page's shots (26 Nov 2026): one obviously fake
   // public project busy enough to show who is around, changes approved by
   // several people and by its creator alone, and Top contributors.
   stagingSeed('seedStagingGuestProjectPage', async (pool, config) => { await seedStagingGuestProjectPage(pool); }),
+  // Its Discussion, for a visitor to read (posts, replies, a picture).
+  stagingSeed('seedStagingGuestDiscussion', async (pool, config) => { await seedStagingGuestDiscussion(pool); }),
+  // Hearts and plays on that project, for its card, its hub and its
+  // signed-out page (services/app-popularity.js).
+  stagingSeed('seedStagingHeartsAndPlays', async (pool, config) => seedStagingHeartsAndPlays(pool)),
   // #4803: feedback is private in clones and GitHub writes are unavailable.
   stagingSeed('seedStagingFeedback', async (pool, config) => { await require('../services/staging-feedback').seedStagingFeedback(pool, config); }),
 ]);
@@ -2553,12 +2572,17 @@ async function seedStagingDiscussion(pool) {
       const said = (await tx.query('SELECT 1 FROM chat_messages WHERE app_id = $1 LIMIT 1', [app.id])).rows[0];
       return said ? null : app.id;
     };
-    // `ago` is minutes before now; null is now, after the Discussion marker.
-    const say = async (appId, who, content, ago, rootId = null) => (await tx.query(
+    // `ago` is minutes before now; null is now. Where a message lands beside
+    // the Discussion marker decides whether it is a post or part of the
+    // Earlier post, and a staging copy takes that marker from production, so
+    // the times are held to their side of it (seedDiscussionClock).
+    // The oldest post is the library's, 26 hours back.
+    const at = await seedDiscussionClock(tx, 26 * 60);
+    const say = async (appId, who, content, ago, rootId = null, earlier = false) => (await tx.query(
       `INSERT INTO chat_messages (app_id, user_id, content, thread_type, thread_ref, created_at)
-       VALUES ($1, $2, $3, $4, $5, CASE WHEN $6::int IS NULL THEN NOW() ELSE NOW() - make_interval(mins => $6::int) END)
+       VALUES ($1, $2, $3, $4, $5, $6::timestamptz)
        RETURNING id`,
-      [appId, people[who], `Staging demo: ${content}`, rootId ? 'message' : null, rootId, ago])).rows[0].id;
+      [appId, people[who], `Staging demo: ${content}`, rootId ? 'message' : null, rootId, at(ago, earlier)])).rows[0].id;
     const react = async (messageId, emoji, who) => {
       for (const name of who) {
         await tx.query(
@@ -2566,6 +2590,11 @@ async function seedStagingDiscussion(pool) {
            ON CONFLICT DO NOTHING`, [messageId, people[name], emoji]);
       }
     };
+    // A post or reply with files (the follow-up's attachments): the files
+    // are obviously fake, a placeholder picture and a short text file.
+    const sayWith = (appId, who, content, ago, files, rootId = null) => seedDiscussionFiles(tx, {
+      appId, userId: people[who], content: content ? `Staging demo: ${content}` : '', at: at(ago), files, rootId,
+    });
     const club = await project('staging-demo-discussion', 'Staging demo: Book Club', '📖');
     if (club) {
       const library = await say(club, 'dev', 'the library has four copies of Piranesi on hold for us. Pick up by Friday.', 26 * 60);
@@ -2583,9 +2612,50 @@ async function seedStagingDiscussion(pool) {
       const host = await say(club, 'priya', 'I can host on the 14th if we start at 7. Who is in?', 60);
       await react(host, '👍', ['dev', 'ana', 'jo', 'marcus']);
       await react(host, '🎉', ['ana']);
+      // #7232: one post and its reply written in another language, so the
+      // Discussion's translation has something to translate for a reader of
+      // English. Obviously fake, by a fake person, and nothing reads it to
+      // decide anything.
+      const abroad = await say(club, 'jo', 'Selamat pagi semua, buku bulan ini sudah datang. Siapa yang mau ikut baca bareng hari Sabtu?', 130);
+      await say(club, 'ana', 'Aku ikut! Jam sepuluh pagi di perpustakaan ya.', 125, abroad);
+      // ...and their answers, kept as the route keeps them (a digest of the
+      // exact words, answers/user-content-translations), so the translation
+      // shows where no model can be asked (the before & after copies).
+      for (const [content, text] of [
+        ['Staging demo: Selamat pagi semua, buku bulan ini sudah datang. Siapa yang mau ikut baca bareng hari Sabtu?',
+          'Staging demo: Morning everyone, this month\'s book has arrived. Who wants to read it together on Saturday?'],
+        ['Staging demo: Aku ikut! Jam sepuluh pagi di perpustakaan ya.',
+          'Staging demo: Count me in! Ten in the morning at the library, okay?'],
+      ]) {
+        await tx.query(
+          `INSERT INTO user_content_translations (source_digest, language, text, source_language, model)
+           VALUES ($1, 'en', $2, 'id', 'staging-seed')
+           ON CONFLICT (source_digest, language) DO NOTHING`,
+          [crypto.createHash('sha256').update(content).digest('hex'), text]);
+      }
       const chairs = await say(club, 'dev', 'In. I can bring four chairs.', 50, host);
       await react(chairs, '🙌', ['priya', 'ana']);
-      await say(club, 'ana', 'In, and I will bring dessert.', 40, host);
+      // #2783: `#1` reads as the project's request.
+      await say(club, 'ana', 'In, and I will bring dessert. The list is in #1.', 40, host);
+      // The follow-up's states: formatting, files, a deleted post with its
+      // replies, and a run of shared plans the Discussion folds (#2884).
+      await say(club, 'marcus', '**Reading for March:** _Klara and the Sun_. Bring one question each.', 120);
+      const photo = await sayWith(club, 'jo', 'the reading corner is ready.', 90, [SEED_PICTURE]);
+      await react(photo, '😍', ['ana', 'priya']);
+      await sayWith(club, 'priya', 'here is the schedule for the spring.', 85, [SEED_TEXT_FILE], photo);
+      // A post its author deleted after a reply came: written deleted, as the
+      // delete leaves it (no words), so the Discussion says so above its reply.
+      const gone = (await tx.query(
+        `INSERT INTO chat_messages (app_id, user_id, content, created_at, deleted_at)
+         VALUES ($1, $2, '', $3::timestamptz, NOW()) RETURNING id`,
+        [club, people.dev, at(70)])).rows[0].id;
+      await say(club, 'ana', 'Thursday works for me.', 65, gone);
+      for (let i = 0; i < 4; i += 1) {
+        await tx.query(
+          `INSERT INTO chat_messages (app_id, user_id, content, msg_type, metadata, created_at)
+           VALUES ($1, $2, '', 'spec_share', $3::jsonb, $4::timestamptz)`,
+          [club, people.priya, JSON.stringify({ specShare: { title: `Staging demo: plan ${i + 1} for the reading shelf`, prNumber: null } }), at(100 - i)]);
+      }
     }
     const busy = await project('staging-demo-discussion-busy', 'Staging demo: Trail Runners', '⛰️');
     if (busy) {
@@ -2599,21 +2669,166 @@ async function seedStagingDiscussion(pool) {
       let last = null;
       for (let i = 0; i < old.length; i += 1) {
         const ago = (old.length - i) * 24 * 60 + 300;
-        last = await say(busy, old[i][0], old[i][1], ago);
-        // One of them had a reply thread of its own, which stays in #general.
-        if (i === 6) await say(busy, 'dev', 'I can lend one.', ago - 30, last);
+        last = await say(busy, old[i][0], old[i][1], ago, null, true);
+        // One of them had a reply thread of its own, inside the Earlier post.
+        if (i === 6) await say(busy, 'dev', 'I can lend one.', ago - 30, last, true);
       }
-      // Written into "Earlier in #general" since: a reply under its last message.
+      // Written into "Earlier discussion" since: a reply under its last message.
       await say(busy, 'ana', 'Catching up on all of this. Count me in for the next long run.', null, last);
       const route = await say(busy, 'marcus', 'Proposing a new Sunday route along the river. Thoughts?', null);
       await react(route, '👍', ['jo', 'ana']);
       await say(busy, 'jo', 'Yes please, the hills are wrecking my knees.', null, route);
       await say(busy, 'priya', 'Race day photos are up on the shared album.', null);
+      // The Earlier post's own reactions, on the project's anchor.
+      for (const name of ['jo', 'ana', 'dev']) {
+        await tx.query(
+          `INSERT INTO discussion_earlier_reactions (app_id, user_id, emoji)
+           SELECT a.id, $2, '❤️' FROM apps a WHERE a.slug = $1 ON CONFLICT DO NOTHING`,
+          ['staging-demo-discussion-busy', people[name]]);
+      }
     }
     await tx.query('COMMIT');
   } catch (err) {
     await tx.query('ROLLBACK');
     log.warn('db', 'Staging discussion seed failed', { message: err.message });
+  } finally { tx.release(); }
+}
+
+// An obviously fake picture and text file for the Discussion's seeds.
+const SEED_PICTURE = Object.freeze({ kind: 'image', filename: 'staging-demo-reading-corner.png', contentType: 'image/png', base64: 'iVBORw0KGgoAAAANSUhEUgAAAPAAAACMCAIAAADN17N/AAAB30lEQVR42u3coQ3AMAxFQY+dSTpDcGcoLOwYBRmh1CTQxD3pD/BkHXaczyravN+iada8Wzi0ZqAdWjPQcGgGGg7NQGsG2qE1A+3QmoGGQzPQcGgGWjPQDq0ZaIfWDDQcmoGGQzPQmoF2aM1AO7RmoOHQDLRmzUBrBtqhNQPt0JqBhkMz0Jo1A60ZaIfWDLRDawYaDs1Aa9acQDuH5k7NQGsG2qE1Aw2HZqDh0Ay0ZqAdWjPQDq0ZaDg0Aw2HZqA1A+3QmoF2aM1Aw6EZaDg0A60ZaIfWDLRDawYaDs1Aw6EZaM1AO7RmoB1aM9BwaAZas2agNQPt0JqBdmjNQMOhGWjNmjNo59DsP7RDawYaDs1Aw6EZaM1AO7RmoB1aM9BwaAYaDs1AawbaoTUD7dCagYZDM9BwaAZaM9AOrRloh9YMNByagdasGWjNQDu0ZqAdWjPQcGgGWrNmoDUD7dCagXZozUDDoRlozZqB1twV9HENszYD2oA2A9oMaDOgDWgzoM2ANgPaDGgD2gxoM6DNgDYD2oA2A9oMaDOgzYA2oM2ANgPaDGgzoA1oM6DNgDYD2gxoA9oMaDOgzYA2A9qANgPaDGgzoA1oVzCgzYA2A9oMaAPaDGgzoM2ANgPafrcPyHxo0DKcOWgAAAAASUVORK5CYII=' });
+const SEED_TEXT_FILE = Object.freeze({ kind: 'text', filename: 'staging-demo-schedule.txt', contentType: 'text/plain', text: 'Staging demo: obviously fake.\nMarch 14: Klara and the Sun\nApril 11: Piranesi\n' });
+
+/**
+ * The Discussion seeds' clock. A message before the Discussion marker
+ * (platform_settings.discussion_posts_since, services/discussion.js) is part
+ * of the Earlier post once there are enough of them; one after it is a post.
+ * A staging copy's marker may be minutes old (a fresh database's) or
+ * production's, so a time "N minutes ago" could land on either side of it.
+ * `at(ago)` is a post's time: as asked when the marker is older than the
+ * seed's oldest post (`span` minutes ago), else the seed's span pressed in
+ * between the marker and now, in the same order. `at(ago, true)` is held
+ * before the marker, in the order asked (the Earlier post's).
+ */
+async function seedDiscussionClock(db, span) {
+  const row = (await db.query("SELECT value FROM platform_settings WHERE key = 'discussion_posts_since'")).rows[0];
+  const since = row ? Date.parse(String(row.value).replace(/^"|"$/g, '')) : NaN;
+  const now = Date.now();
+  const oldest = now - span * 60000;
+  let before = 0;
+  return (ago, earlier = false) => {
+    const t = now - (Number(ago) || 0) * 60000;
+    if (!Number.isFinite(since)) return new Date(t).toISOString();
+    if (earlier) {
+      before += 1;
+      return new Date(Math.min(t, since - (400 - before) * 3600000)).toISOString();
+    }
+    if (since < oldest) return new Date(t).toISOString();
+    const start = Math.min(since + 1000, now);
+    return new Date(start + ((Math.max(t, oldest) - oldest) * (now - start)) / (now - oldest || 1)).toISOString();
+  };
+}
+
+/**
+ * A post or a reply carrying files, as the chat's upload and send write them
+ * (chat_message_attachments rows linked to the message, and the message's
+ * metadata.attachments). Returns the message's id.
+ */
+async function seedDiscussionFiles(db, { appId, userId, content, at, files, rootId = null }) {
+  const crypto = require('crypto');
+  const rows = files.map((file) => {
+    const data = file.base64 ? Buffer.from(file.base64, 'base64') : Buffer.from(file.text || '', 'utf8');
+    return { ...file, id: crypto.randomBytes(16).toString('hex'), data };
+  });
+  const metadata = { attachments: rows.map((f) => ({ id: f.id, kind: f.kind, filename: f.filename, sizeBytes: f.data.length })) };
+  const id = (await db.query(
+    `INSERT INTO chat_messages (app_id, user_id, content, thread_type, thread_ref, metadata, created_at)
+     VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::timestamptz)
+     RETURNING id`,
+    [appId, userId, content, rootId ? 'message' : null, rootId, JSON.stringify(metadata), at])).rows[0].id;
+  for (const f of rows) {
+    await db.query(
+      `INSERT INTO chat_message_attachments (id, app_id, message_id, user_id, kind, filename, content_type, size_bytes, data)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+      [f.id, appId, id, userId, f.kind, f.filename, f.contentType, f.data.length, f.data]);
+  }
+  return id;
+}
+
+// Hearts and plays (services/app-popularity.js): a fresh staging copy has no
+// hearts and no visitor plays, so the busy public project
+// seedStagingGuestProjectPage makes is given some, for its hub's card, its
+// signed-out page and its card on Communities to draw: hearts from fourteen
+// of its own fake members, and three days of visitors' plays. Fake people on
+// a fake project only, and nothing here is read to decide anything.
+// Idempotent: every row is ON CONFLICT DO NOTHING. A no-op outside staging.
+async function seedStagingHeartsAndPlays(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  try {
+  const app = (await pool.query("SELECT id FROM apps WHERE slug = 'staging-guest-page-busy'")).rows[0];
+  if (!app) return seedSkipped('no project staging-guest-page-busy');
+  const members = (await pool.query(
+    `SELECT c.user_id FROM app_collaborators c
+      WHERE c.app_id = $1 AND c.status = 'member' ORDER BY c.user_id LIMIT 14`, [app.id])).rows;
+  if (!members.length) return seedSkipped('staging-guest-page-busy has no members');
+  for (const { user_id: userId } of members) {
+    await pool.query(
+      `INSERT INTO app_hearts (app_id, user_id, created_at)
+       VALUES ($1, $2, NOW() - INTERVAL '2 days') ON CONFLICT DO NOTHING`,
+      [app.id, userId]
+    );
+  }
+  for (const [daysAgo, plays] of [[1, 64], [2, 58], [3, 61]]) {
+    await pool.query(
+      `INSERT INTO app_visitor_plays (app_id, day, plays)
+       VALUES ($1, CURRENT_DATE - $2::int, $3) ON CONFLICT DO NOTHING`,
+      [app.id, daysAgo, plays]
+    );
+  }
+  log.info('db', 'Staging hearts and plays seeded');
+  } catch (err) {
+    log.warn('db', 'Staging hearts and plays seeding failed', { message: err.message });
+  }
+}
+
+// The signed-out project page's Discussion (26 Nov 2026): the busy public
+// project seedStagingGuestProjectPage makes has no posts, so a few are
+// written there by its own fake people, in its own "[Mock]" voice: posts
+// with replies, reactions and a picture, for a visitor to read. Idempotent:
+// a project that has any message is left alone.
+async function seedStagingGuestDiscussion(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  const tx = await pool.connect();
+  try {
+    await tx.query('BEGIN');
+    const app = (await tx.query("SELECT id, created_by FROM apps WHERE slug = 'staging-guest-page-busy'")).rows[0];
+    if (!app) { await tx.query('ROLLBACK'); return seedSkipped('no project staging-guest-page-busy'); }
+    if ((await tx.query('SELECT 1 FROM chat_messages WHERE app_id = $1 LIMIT 1', [app.id])).rows[0]) {
+      await tx.query('ROLLBACK');
+      return seedSkipped('staging-guest-page-busy already has a discussion');
+    }
+    const people = (await tx.query(
+      `SELECT c.user_id FROM app_collaborators c WHERE c.app_id = $1 ORDER BY c.user_id LIMIT 4`, [app.id])).rows.map((r) => r.user_id);
+    const [a, b, c, d] = [app.created_by, ...people].filter(Boolean);
+    if (!a || !b) { await tx.query('ROLLBACK'); return seedSkipped('staging-guest-page-busy has too few people'); }
+    const at = await seedDiscussionClock(tx, 600);
+    const say = async (who, content, ago, rootId = null) => (await tx.query(
+      `INSERT INTO chat_messages (app_id, user_id, content, thread_type, thread_ref, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6::timestamptz) RETURNING id`,
+      [app.id, who, `[Mock] ${content}`, rootId ? 'message' : null, rootId, at(ago)])).rows[0].id;
+    const react = (messageId, emoji, who) => Promise.all(who.filter(Boolean).map((u) => tx.query(
+      'INSERT INTO message_reactions (message_id, user_id, emoji) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [messageId, u, emoji])));
+    const welcome = await say(a, 'Welcome, everyone. Post what you would like this project to do next.', 600);
+    await react(welcome, '👋', [b, c, d]);
+    const idea = await say(b, 'Could the list remember where I left off?', 240);
+    await say(c || a, 'Yes please, I lose my place every time.', 230, idea);
+    await say(a, 'Put it up as a change and we can vote on it.', 220, idea);
+    await react(idea, '👍', [a, c, d]);
+    const picture = await seedDiscussionFiles(tx, { appId: app.id, userId: d || b, content: '[Mock] A sketch of the new layout.', at: at(60), files: [SEED_PICTURE] });
+    await react(picture, '🎉', [a, b]);
+    await tx.query('COMMIT');
+  } catch (err) {
+    await tx.query('ROLLBACK');
+    log.warn('db', 'Staging guest discussion seed failed', { message: err.message });
   } finally { tx.release(); }
 }
 
@@ -2824,13 +3039,38 @@ async function seedStagingBotWaitingRows(pool) {
       // out. Its row on the bot's tab and its own page say it waits for
       // building credit and that the bot picks it up again by itself.
       { number: 9119, title: 'Staging demo: a request waiting for building credit', creditWait: true },
+      // #7215: a report filed on Homeroom's board from another project's
+      // page. Its body carries the About line the route writes, by app id
+      // only, and its reply (below) is the bot's answer that nothing needs
+      // building. Staging has no model, so the reply is stored.
+      {
+        number: 9121,
+        title: 'Staging demo: a report from another project\'s page',
+        body: '**About:** a private project (app id 412)\n\nStaging demo: a request still showed in the Requests column after its change was already in Done.',
+        // The before copy has main's schema, which has no about_app_id, so the
+        // same request there is the one filed without the About line. Both
+        // sides of the pair then show what the change altered.
+        bodyBefore: 'Staging demo: a request still showed in the Requests column after its change was already in Done.',
+      },
     ];
+    // #7215: this seed also runs on the before copy of a before & after pair,
+    // from the after copy's code against main's schema. That copy has no
+    // about_app_id column, so it gets the request as it was filed before this
+    // change: no About line, and the bot's old answer.
+    const aboutColumn = await pool.query(
+      `SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'feedback_reports' AND column_name = 'about_app_id' LIMIT 1`,
+    );
+    const hasAboutColumn = aboutColumn.rows.length > 0;
     for (const d of demo) {
+      const body = d.number === 9121 && !hasAboutColumn
+        ? d.bodyBefore
+        : (d.body || 'Staging demo: obviously fake.');
       await pool.query(
         `INSERT INTO requests (app_id, number, title, body, created_by, created_at, updated_at)
-         SELECT $1, $2, $3, 'Staging demo: obviously fake.', $4, NOW() - INTERVAL '3 days', NOW() - INTERVAL '3 days'
+         SELECT $1, $2, $3, $5, $4, NOW() - INTERVAL '3 days', NOW() - INTERVAL '3 days'
           WHERE NOT EXISTS (SELECT 1 FROM requests WHERE app_id = $1 AND number = $2)`,
-        [appId, d.number, d.title, userId],
+        [appId, d.number, d.title, userId, body],
       );
       if (d.queue) {
         await pool.query(
@@ -2904,6 +3144,25 @@ async function seedStagingBotWaitingRows(pool) {
       "SELECT id FROM users WHERE username = 'homeroom_bot' AND is_synthetic = TRUE LIMIT 1",
     );
     if (botRow.rows.length) {
+      // #7215: the bot's answer on the report filed from another project's
+      // page: it read that project and found the request had already closed
+      // by itself, so it built nothing. Idempotent by its stagingDemo mark.
+      await pool.query(
+        `INSERT INTO chat_messages (app_id, user_id, content, msg_type, thread_type, thread_ref, metadata, created_at)
+         SELECT $1, $2, $3, 'message', 'issue', 9121, $4, NOW() - INTERVAL '20 minutes'
+          WHERE NOT EXISTS (SELECT 1 FROM chat_messages
+                             WHERE app_id = $1 AND thread_type = 'issue' AND thread_ref = 9121
+                               AND metadata->>'stagingDemo' = 'about-project-reply')`,
+        [
+          appId, botRow.rows[0].id,
+          hasAboutColumn
+            ? 'I checked the project you were looking at. That request closed by itself 13 seconds before you sent this, '
+              + 'as its change merged: Homeroom closes a merged change\'s requests a few seconds after the merge, and '
+              + 'your screenshot caught that moment. Nothing needs fixing, so I haven\'t built anything.'
+            : 'On this project a change is a pull request, numbered by GitHub. I\'ll hide any request whose change is in Done.',
+          JSON.stringify({ stagingDemo: 'about-project-reply', homeroomBot: { kind: 'person' } }),
+        ],
+      );
       await pool.query(
         `INSERT INTO chat_messages (app_id, user_id, content, msg_type, thread_type, thread_ref, metadata, created_at)
          SELECT $1, $2, $3, 'message', 'issue', 9103, $4, NOW() - INTERVAL '1 day'
@@ -3986,6 +4245,90 @@ async function seedStagingLiveDraftThread(pool) {
   }
 }
 
+// 27 Nov 2026 (request 7262): the before & after shots show a preview header
+// of a draft still being worked on, before it is proposed: where it stands and
+// Propose, and no Open change until there is a change to open. One is opened
+// by asking Homeroom bot, which staging has no model for, so its rows are
+// stored: a second thread of the shots' member fixture on the same fake
+// project, its working change a paused fixture with no preview and no pull
+// request, and its draft open with two edits. Idempotent through the root
+// message's key and the draft's own row; strictly a no-op outside staging.
+async function seedStagingOpenLiveDraft(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  try {
+    const people = await pool.query(
+      "SELECT id, username FROM users WHERE username IN ('usernode-capture', 'homeroom_bot')",
+    );
+    const member = people.rows.find((row) => row.username === 'usernode-capture');
+    const bot = people.rows.find((row) => row.username === 'homeroom_bot');
+    const app = (await pool.query("SELECT id, slug, name FROM apps WHERE slug = 'staging-demo-recipe-box' LIMIT 1")).rows[0];
+    if (!member || !bot || !app || member.id === bot.id) return;
+    const low = Math.min(member.id, bot.id);
+    const high = Math.max(member.id, bot.id);
+    const conversationId = (await pool.query(
+      'SELECT conversation_id FROM conversation_direct_pairs WHERE user_low_id = $1 AND user_high_id = $2',
+      [low, high],
+    )).rows[0]?.conversation_id;
+    if (!conversationId) return;
+    const key = 'staging-demo-live-draft-open-thread';
+    let rootId = (await pool.query(
+      'SELECT id FROM conversation_messages WHERE conversation_id = $1 AND sender_id = $2 AND idempotency_key = $3',
+      [conversationId, bot.id, key],
+    )).rows[0]?.id;
+    if (!rootId) {
+      rootId = (await pool.query(
+        `INSERT INTO conversation_messages (conversation_id, sender_id, content, metadata, idempotency_key, created_at)
+         VALUES ($1, $2, $3, $4::jsonb, $5, NOW() - INTERVAL '22 minutes') RETURNING id`,
+        [conversationId, bot.id, `New thread, about ${app.name}.`,
+          JSON.stringify({ homeroomBot: { kind: 'opened_thread', appSlug: app.slug, appName: app.name } }), key],
+      )).rows[0].id;
+      await pool.query(
+        `INSERT INTO conversation_messages (conversation_id, sender_id, content, thread_root_id, created_at)
+         VALUES ($1, $2, 'Staging demo: give each recipe a price in the list.', $4, NOW() - INTERVAL '21 minutes'),
+                ($1, $3, 'Staging demo: done in the app''s preview: each recipe row now ends with its price in the same grey as its cooking time.', $4, NOW() - INTERVAL '18 minutes'),
+                ($1, $2, 'Staging demo: and sort them by price.', $4, NOW() - INTERVAL '3 minutes'),
+                ($1, $3, 'Staging demo: done in the app''s preview: the list is sorted by price. Nothing here is proposed yet: Propose in the preview''s header puts these changes up for a vote.', $4, NOW() - INTERVAL '2 minutes')`,
+        [conversationId, member.id, bot.id, rootId],
+      );
+    }
+    const thread = (await pool.query(
+      `INSERT INTO private_threads (user_id, conversation_id, root_message_id, app_id, kind, state, title, title_source,
+                                    created_at, updated_at)
+       VALUES ($1, $2, $3, $4, 'ask', 'open', 'Staging demo: a price on each recipe', 'person',
+               NOW() - INTERVAL '22 minutes', NOW() - INTERVAL '2 minutes')
+       ON CONFLICT (root_message_id) DO UPDATE SET updated_at = private_threads.updated_at
+       RETURNING id`,
+      [member.id, conversationId, rootId, app.id],
+    )).rows[0];
+    const had = await pool.query('SELECT id FROM live_drafts WHERE root_message_id = $1 AND user_id = $2', [rootId, member.id]);
+    if (had.rows.length) {
+      await pool.query("UPDATE live_drafts SET updated_at = NOW(), live_state = 'live' WHERE id = $1", [had.rows[0].id]);
+      return;
+    }
+    const sha = (c) => c.repeat(40);
+    const change = (await pool.query(
+      `INSERT INTO chat_sessions (app_id, user_id, status, is_headless, linked_issues, session_title, branch_name, last_activity_at)
+       VALUES ($1, $2, 'paused', FALSE, '{}', $3, 'staging-fixture/live-draft-open', NOW()) RETURNING id`,
+      [app.id, member.id, `Live draft of ${app.name}`],
+    )).rows[0];
+    const draft = (await pool.query(
+      `INSERT INTO live_drafts (app_id, user_id, private_thread_id, root_message_id, session_id, state, base_sha, head_sha,
+                                edits, live_state, created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, 'open', $6, $7, 2, 'live', NOW() - INTERVAL '22 minutes', NOW())
+       RETURNING id`,
+      [app.id, member.id, thread.id, rootId, change.id, sha('d'), sha('f')],
+    )).rows[0];
+    await pool.query(
+      `INSERT INTO live_draft_edits (draft_id, commit_sha, summary, paths, created_at)
+       VALUES ($1, $2, 'Staging demo: each recipe row ends with its price', ARRAY['public/index.html'], NOW() - INTERVAL '18 minutes'),
+              ($1, $3, 'Staging demo: the list sorted by price', ARRAY['public/index.html'], NOW() - INTERVAL '2 minutes')`,
+      [draft.id, sha('e'), sha('f')],
+    );
+  } catch (err) {
+    log.warn('db', 'Staging open live draft seeding failed', { message: err.message });
+  }
+}
+
 async function seedStagingStorageNotices(pool) {
   if (process.env.USERNODE_ENV !== 'staging') return;
   try {
@@ -4970,25 +5313,48 @@ async function seedStagingBotReplyWaiting(pool) {
 // #6207/#6210 (3 Nov 2026): a plan of Homeroom bot's waiting for Build it is
 // a ▷ row on the Homeroom bot page that opens its request's page, where the
 // plan is drawn for everyone with its Build it. A fresh staging copy has no
-// such plan, so the before & after shots get one, obviously fake, on the
-// self-hosted Homeroom project, for the shots' member fixture
-// (usernode-capture) as its requester. Its card text is the plan's own
-// (#6220). Nothing here is a signal the bot decides on, and a staging copy
-// never acts on its queue. Idempotent by request number; a no-op outside
-// staging.
+// such plan, so the before & after shots get one, obviously fake, for the
+// shots' member fixture (usernode-capture) as its requester. Its card text is
+// the plan's own (#6220). Nothing here is a signal the bot decides on, and a
+// staging copy never acts on its queue. Idempotent by project, request
+// number and run; a no-op outside staging.
+//
+// #7236: the plan is also what draws the amber "waiting for your OK" chip on
+// a request card, and a card is only on a board whose list a seed's row can
+// reach. Homeroom's own project lists GitHub's issues, never a seeded
+// request, so the plan lives in a project of the member's own with no
+// repository: on staging a project without one lists the requests stored for
+// it (#7172), which is the one board a seeded card appears on. Filed just
+// now, so it heads that list.
 async function seedStagingBotPlanWaiting(pool) {
   if (process.env.USERNODE_ENV !== 'staging') return;
   try {
-    const apps = await pool.query('SELECT id FROM apps WHERE self_hosted = TRUE ORDER BY id ASC LIMIT 1');
     const people = await pool.query("SELECT id FROM users WHERE username = 'usernode-capture' LIMIT 1");
-    if (!apps.rows.length || !people.rows.length) return seedSkipped('no self-hosted project or no user usernode-capture');
-    const appId = apps.rows[0].id;
+    if (!people.rows.length) return seedSkipped('no user usernode-capture');
     const userId = people.rows[0].id;
-    const number = 9106;
-    const title = 'Staging demo: a plan waiting for Build it';
+    const slug = 'staging-demo-plan-waiting';
+    await pool.query(
+      `INSERT INTO apps (id, name, slug, status, collab_visibility, view_visibility, created_by, icon_emoji)
+       VALUES (900813, 'Staging demo: Bake sale', $1, 'running', 'private', 'private', $2, '🍪')
+       ON CONFLICT DO NOTHING`,
+      [slug, userId],
+    );
+    const app = (await pool.query('SELECT id FROM apps WHERE slug = $1', [slug])).rows[0];
+    if (!app) return seedSkipped('no project staging-demo-plan-waiting');
+    const appId = app.id;
+    // A private project is readable by its members, and a member is a
+    // collaborator row: the creator alone is not one. The row also joins the
+    // member's community by trigger, so the project is one they can open.
+    await pool.query(
+      `INSERT INTO app_collaborators (app_id, user_id, status, accepted_at)
+       VALUES ($1, $2, 'member', NOW()) ON CONFLICT DO NOTHING`,
+      [appId, userId],
+    );
+    const number = 9122;
+    const title = 'Staging demo: the bake sale poster gets bigger type';
     await pool.query(
       `INSERT INTO requests (app_id, number, title, body, created_by, created_at, updated_at)
-       SELECT $1, $2, $3, 'Staging demo: obviously fake. A plan waits for Build it.', $4, NOW() - INTERVAL '2 days', NOW() - INTERVAL '2 days'
+       SELECT $1, $2, $3, 'Staging demo: obviously fake. A plan waits for its OK.', $4, NOW() - INTERVAL '1 hour', NOW()
         WHERE NOT EXISTS (SELECT 1 FROM requests WHERE app_id = $1 AND number = $2)`,
       [appId, number, title, userId],
     );
@@ -5000,18 +5366,18 @@ async function seedStagingBotPlanWaiting(pool) {
     const plan = {
       complicated: true,
       questions: [],
-      bullets: ['Staging demo: the sample screen gets a sample banner.'],
+      bullets: ['Staging demo: the poster\'s first line gets the larger type.'],
       card: {
-        summary: 'Staging demo: the sample screen gets a sample banner. Nothing else changes.',
+        summary: 'Staging demo: the poster\'s first line gets the larger type. Nothing else changes.',
         lines: [
-          { n: 1, text: 'Staging demo: a sample banner sits at the top of the sample screen.' },
-          { n: null, text: 'Staging demo: nothing else on the screen moves.' },
+          { n: 1, text: 'Staging demo: "Bake sale" is set in the larger type, as it was last year.' },
+          { n: null, text: 'Staging demo: the prices and the date stay as they are.' },
         ],
       },
     };
     await pool.query(
       `INSERT INTO homeroom_bot_runs (app_id, issue_number, mode, verdict, plan, awaiting_go_at, created_at)
-       SELECT $1, $2, 'live', 'ready', $3::jsonb, NOW() - INTERVAL '1 hour', NOW() - INTERVAL '2 hours'
+       SELECT $1, $2, 'live', 'ready', $3::jsonb, NOW() - INTERVAL '50 minutes', NOW() - INTERVAL '55 minutes'
         WHERE NOT EXISTS (SELECT 1 FROM homeroom_bot_runs WHERE app_id = $1 AND issue_number = $2 AND mode = 'live')`,
       [appId, number, JSON.stringify(plan)],
     );
@@ -8941,6 +9307,97 @@ async function seedStagingMergedVoteRow(pool, config) {
   }
 }
 
+// #7216's shots: a request's thread where a No vote's reason was handed to
+// Homeroom bot. The reason is the voter's own reply in the change's
+// discussion (routes/votes.js postOnProposal) and the vote row names it
+// (`metadata.vote.reasonMessageId`), so the request's page can draw one vote
+// line, "usernode-capture voted no: “…”", in place of the plain message it
+// used to be.
+// A fresh staging copy has no such state (nothing there runs the hand-off),
+// so it is seeded here, obviously fake: the shots' member fixture is the
+// voter and a second fixture account is the Yes that kept its own reason.
+// Idempotent by request number; strictly a no-op outside staging.
+async function seedStagingVoteReasonOnRequest(pool, config) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  const number = 900719;
+  const changeNumber = 900719;
+  const tx = await pool.connect();
+  try {
+    await tx.query('BEGIN');
+    const app = (await tx.query('SELECT id, community_id FROM apps WHERE slug = $1', [config.selfAppSlug])).rows[0];
+    if (!app) { await tx.query('ROLLBACK'); return seedSkipped('no self-app row'); }
+    const people = (await tx.query(
+      "SELECT id, username FROM users WHERE username IN ('usernode-capture', 'usernode-capture-admin', 'homeroom_bot')",
+    )).rows;
+    const member = people.find((row) => row.username === 'usernode-capture');
+    const other = people.find((row) => row.username === 'usernode-capture-admin');
+    const bot = people.find((row) => row.username === 'homeroom_bot');
+    if (!member || !bot) { await tx.query('ROLLBACK'); return seedSkipped('no user usernode-capture or homeroom_bot'); }
+    const { rowCount } = await tx.query(
+      `INSERT INTO requests (app_id, number, title, body, created_by, created_at, updated_at)
+       VALUES ($1, $2, 'Staging demo: keep the request list in its order after a refresh',
+               'Staging demo: obviously fake. Its change waits on a vote, and a No came with a reason for Homeroom bot.',
+               $3, NOW() - INTERVAL '4 days', NOW() - INTERVAL '1 day')
+       ON CONFLICT DO NOTHING`,
+      [app.id, number, member.id],
+    );
+    if (!rowCount) { await tx.query('ROLLBACK'); return; }
+    // The feed lists a project the viewer is a MEMBER of.
+    if (app.community_id) {
+      await tx.query(
+        `INSERT INTO community_members (community_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+        [app.community_id, member.id],
+      );
+    }
+    const change = (await tx.query(
+      `INSERT INTO chat_sessions
+         (app_id, user_id, branch_name, session_title, pr_title, pr_number, status, linked_issues,
+          promoted_at, check_state, created_at, last_activity_at)
+       VALUES ($1, $2, 'staging-fixture/vote-reason-on-request',
+               'Staging demo: sort the request list on the server',
+               'Staging demo: sort the request list on the server', $3, 'promoted',
+               ARRAY[$4::int]::int[], NOW() - INTERVAL '1 day', 'passing',
+               NOW() - INTERVAL '2 days', NOW() - INTERVAL '1 day')
+       RETURNING id`,
+      [app.id, bot.id, changeNumber, number],
+    )).rows[0];
+    const reasonText = 'I do not agree with the approach. Sorting should happen on the server.';
+    const reason = (await tx.query(
+      `INSERT INTO chat_messages (app_id, user_id, content, msg_type, thread_type, thread_ref, metadata, created_at)
+       VALUES ($1, $2, $3, 'message', 'session', $4, $5, NOW() - INTERVAL '20 hours')
+       RETURNING id`,
+      [app.id, member.id, reasonText, change.id, JSON.stringify({ stagingDemo: 'vote-reason-on-request' })],
+    )).rows[0];
+    // The vote row names the reply that carried its reason (#7216).
+    await tx.query(
+      `INSERT INTO chat_messages (app_id, user_id, content, msg_type, thread_type, thread_ref, metadata, created_at)
+       VALUES ($1, NULL, $2, 'vote', 'session', $3, $4, NOW() - INTERVAL '20 hours' + INTERVAL '20 seconds')`,
+      [app.id, `${member.username} voted no on PR #${changeNumber}: Staging demo: sort the request list on the server`,
+        change.id, JSON.stringify({ vote: { sessionId: change.id, prNumber: changeNumber, reason: null, reasonMessageId: reason.id } })],
+    );
+    // A Yes that kept its own reason on the row, as every vote not handed to
+    // the bot does, and a person's reply that stays a message.
+    if (other) {
+      await tx.query(
+        `INSERT INTO chat_messages (app_id, user_id, content, msg_type, thread_type, thread_ref, metadata, created_at)
+         VALUES ($1, NULL, $2, 'vote', 'session', $3, $4, NOW() - INTERVAL '19 hours')`,
+        [app.id, `${other.username} voted yes: “Small and right.”`, change.id,
+          JSON.stringify({ vote: { sessionId: change.id, prNumber: changeNumber, reason: 'Small and right.' } })],
+      );
+      await tx.query(
+        `INSERT INTO chat_messages (app_id, user_id, content, msg_type, thread_type, thread_ref, metadata, created_at)
+         VALUES ($1, $2, 'Looks fine on my phone. The sort order is the one thing to check.', 'message', 'session', $3, '{}'::jsonb, NOW() - INTERVAL '18 hours')`,
+        [app.id, other.id, change.id],
+      );
+    }
+    await tx.query('COMMIT');
+    log.info('db', 'Staging vote-reason-on-request seeded', { appId: app.id, number, sessionId: change.id });
+  } catch (err) {
+    await tx.query('ROLLBACK');
+    log.warn('db', 'Staging vote-reason-on-request seeding failed', { message: err.message });
+  } finally { tx.release(); }
+}
+
 // #6124: a change renamed before it has a pull request is saved as the name
 // that pull request will take (proposed_pr_title), and the card reads it
 // before the session's old name. A fresh clone has no such row for the
@@ -8988,6 +9445,86 @@ async function seedStagingRenamedChange(pool, config) {
     }
   } catch (err) {
     log.warn('db', 'Staging renamed-change fixture seeding failed', { message: err.message });
+  }
+}
+
+// The one model of a change: a change shared in a message is named as every
+// other screen names it (its pull request's title, else the one chosen before
+// it had one, else its session's name). The share card led with the session's
+// old name. The renamed change above is the case: its correction is in
+// proposed_pr_title, so this shares it in a direct thread between the shots'
+// member fixture and one of #general's fake speakers, where its card shows
+// the name. Obviously fake, idempotent through the direct pair, the message's
+// idempotency key and the card's position; strictly a no-op outside staging.
+// Nothing here is a signal the code reads to decide anything.
+async function seedStagingSharedRenamedChange(pool, config) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  try {
+    const people = await pool.query(
+      `SELECT id, username FROM users
+        WHERE username IN ('usernode-capture', 'staging-demo-general-lin')`
+    );
+    const member = people.rows.find((row) => row.username === 'usernode-capture');
+    const other = people.rows.find((row) => row.username === 'staging-demo-general-lin');
+    if (!member || !other || member.id === other.id) {
+      log.warn('db', 'Staging shared renamed change skipped: fixture users missing');
+      return seedSkipped('no user usernode-capture or staging-demo-general-lin');
+    }
+    const { rows: [change] } = await pool.query(
+      `SELECT cs.id, cs.app_id FROM chat_sessions cs JOIN apps a ON a.id = cs.app_id
+        WHERE a.slug = $1 AND cs.branch_name = 'staging-fixture/renamed-change'
+        ORDER BY cs.id ASC LIMIT 1`,
+      [config.selfAppSlug]
+    );
+    if (!change) return seedSkipped('no renamed change');
+    const low = Math.min(member.id, other.id);
+    const high = Math.max(member.id, other.id);
+    const found = await pool.query(
+      'SELECT conversation_id FROM conversation_direct_pairs WHERE user_low_id = $1 AND user_high_id = $2',
+      [low, high]
+    );
+    let conversationId = found.rows[0]?.conversation_id;
+    if (!conversationId) {
+      const created = await pool.query(
+        `INSERT INTO conversations (kind, created_by) VALUES ('direct', $1) RETURNING id`,
+        [member.id]
+      );
+      conversationId = created.rows[0].id;
+      await pool.query(
+        `INSERT INTO conversation_direct_pairs (conversation_id, user_low_id, user_high_id)
+         VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+        [conversationId, low, high]
+      );
+    }
+    await pool.query(
+      `INSERT INTO conversation_members
+         (conversation_id, user_id, role, status, responded_at, joined_at)
+       SELECT $1, u.id, 'member', 'member', NOW(), NOW()
+         FROM users u WHERE u.id IN ($2, $3)
+       ON CONFLICT (conversation_id, user_id) DO NOTHING`,
+      [conversationId, member.id, other.id]
+    );
+    const key = 'staging-demo-shared-renamed-change';
+    await pool.query(
+      `INSERT INTO conversation_messages (conversation_id, sender_id, content, idempotency_key, created_at)
+       VALUES ($1, $2, 'Staging demo: the change I renamed, have a look', $3, NOW() - INTERVAL '2 days')
+       ON CONFLICT (conversation_id, sender_id, idempotency_key)
+         WHERE sender_id IS NOT NULL AND idempotency_key IS NOT NULL
+       DO NOTHING`,
+      [conversationId, member.id, key]
+    );
+    const { rows: [message] } = await pool.query(
+      'SELECT id FROM conversation_messages WHERE conversation_id = $1 AND sender_id = $2 AND idempotency_key = $3',
+      [conversationId, member.id, key]
+    );
+    if (!message) return;
+    await pool.query(
+      `INSERT INTO conversation_message_objects (message_id, position, object_type, app_id, object_ref)
+       VALUES ($1, 0, 'code_proposal', $2, $3) ON CONFLICT (message_id, position) DO NOTHING`,
+      [message.id, change.app_id, change.id]
+    );
+  } catch (err) {
+    log.warn('db', 'Staging shared renamed change seeding failed', { message: err.message });
   }
 }
 
@@ -9496,6 +10033,35 @@ async function seedStagingLandingDirectory(pool) {
     log.info('db', 'Staging landing-directory fixtures seeded');
   } catch (err) {
     log.warn('db', 'Staging landing-directory seeding failed', { message: err.message });
+  }
+}
+
+// #7230's shots: the hub's Top contributors card, on the Book Club the
+// Discussion seed makes (staging-demo-discussion), as its member sees it. A
+// fresh staging copy has people active this week there but no contributions,
+// so the card is missing. Two obviously fake merged changes, one by each of
+// two seeded people, give it two people to list. Idempotent by branch, a
+// strict no-op outside staging, and a missing project or people is simply
+// nothing to seed.
+async function seedStagingHubContributors(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  try {
+    const { rows: [app] } = await pool.query("SELECT id FROM apps WHERE slug = 'staging-demo-discussion'");
+    if (!app) return seedSkipped('no staging-demo-discussion');
+    const { rows: people } = await pool.query(
+      `SELECT id FROM users WHERE username IN ('staging-demo-priya', 'staging-demo-dev') ORDER BY username`);
+    if (people.length < 2) return seedSkipped('no staging demo people');
+    for (const [i, person] of people.entries()) {
+      await pool.query(
+        `INSERT INTO chat_sessions (app_id, user_id, branch_name, session_title, pr_title, status, merged_at)
+         SELECT $1, $2, $3::varchar(255), 'Staging demo: a shelf for what we are reading',
+                'Staging demo: a shelf for what we are reading', 'merged',
+                NOW() - make_interval(days => $4::int)
+          WHERE NOT EXISTS (SELECT 1 FROM chat_sessions WHERE app_id = $1 AND branch_name = $3::varchar(255))`,
+        [app.id, person.id, `staging-fixture/hub-contributor-${i + 1}`, i + 1]);
+    }
+  } catch (err) {
+    log.warn('db', 'Staging hub contributors seed failed', { message: err.message });
   }
 }
 
@@ -18708,6 +19274,8 @@ module.exports = {
   backfillFenceWrappedSpecs,
   // 20 Nov 2026 (live-draft review): its own suite runs it (tests/live-draft-seed-postgres.test.js).
   seedStagingLiveDraftThread,
+  // 27 Nov 2026 (request 7262): its shots' thread, before the draft is proposed.
+  seedStagingOpenLiveDraft,
   migrateAppDbsToPerRole,
   markChangesWithoutWorkState,
   seedStagingTranslations,

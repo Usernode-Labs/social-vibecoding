@@ -59,13 +59,14 @@ import { Skeleton, SkeletonGroup } from '@/components/ui/skeleton';
 import {
   ChatIcon, CheckIcon, ChevronDownIcon, ClockIcon, FilterIcon, LockIcon, SearchIcon, UserIcon, XIcon,
 } from '@/components/ui/icons';
+import { StateTag } from '@/components/ui/state-tag';
 
 import { RichMessage, useMessages } from '../../lib/i18n/react';
 import { groupRows, holdOrder, openRows, type AiApp, type AiThread, type WorkRow } from './model';
 import { ThreadDoneMenu } from '../messages/private-thread-done';
 import { reload as reloadTab } from '../../lib/tab-build';
 import { Marked, followFound } from './found';
-import { BAND_FIRST, DONE_STEP, newestFirst, useAiLines, type FoundLine, type Line } from './lines';
+import { BAND_FIRST, DONE_STEP, newestFirst, useAiLines, type AiLines, type FoundLine, type Line } from './lines';
 import { lineBefore, newFirst, type LastVisit } from './visit';
 import { usePhone } from './phone-drawer';
 import { ProjectPicker } from './project-picker';
@@ -76,10 +77,16 @@ import type { Found } from './search';
 import { BOT_AVATAR } from '../messages/format';
 
 // The plane a list stands on, as GroupedList draws one: the sheet's solid
-// fill, 20px, one inset hairline. Complete literals for Tailwind.
-const PLANE = 'mx-4 rounded-[20px] bg-[color:var(--dc-sheet-solid)] shadow-[inset_0_0_0_1px_var(--app-sheet-line)]';
+// fill, 20px, one inset hairline, 16px in from the column's sides. Complete
+// literals for Tailwind.
+const SHEET = 'rounded-[20px] bg-[color:var(--dc-sheet-solid)] shadow-[inset_0_0_0_1px_var(--app-sheet-line)]';
+const PLANE = `mx-4 ${SHEET}`;
 // A band's card: the plane, with the strip and the rows 6px inside it.
 const BAND = `${PLANE} p-1.5`;
+// The same two flush with the column, for a page whose column has its own
+// margin (a project's All items, AiBands `flush`).
+const PLANE_FLUSH = SHEET;
+const BAND_FLUSH = `${SHEET} p-1.5`;
 // A chip on a sheet: the sheet's own hairline round it, so a white chip does not melt into it.
 const CHIP_EDGE = 'shadow-[inset_0_0_0_1px_var(--app-sheet-line)]';
 // Keyboard focus on anything pressable here: the accent's ring, inside the
@@ -108,19 +115,16 @@ const LIT_INK_ROW = `group relative flex min-h-[44px] w-full min-w-0 items-cente
  */
 const DOT = 'absolute start-1 top-1/2 h-[7px] w-[7px] -translate-y-1/2 rounded-full bg-violet-600 dark:bg-violet-300';
 
-// The one thing at a row's end (./lines.ts LineEnd). A pill never wraps: the
-// title truncates instead, so the pills keep one right edge down a band.
-const PILL = 'inline-flex h-6 shrink-0 items-center whitespace-nowrap rounded-full px-2.5 text-xs font-semibold leading-none';
-const PILL_ACT = `${PILL} bg-[color:var(--accent-tint)] text-[color:var(--accent-tint-ink)] group-hover:shadow-[inset_0_0_0_1px_var(--accent)] group-active:bg-violet-600/[0.16] dark:group-active:bg-violet-400/[0.24]`;
-const PILL_STATE = `${PILL} bg-zinc-900/[0.05] font-medium text-zinc-600 dark:bg-white/[0.08] dark:text-zinc-300`;
-
+// The one thing at a row's end (./lines.ts LineEnd). A tag never wraps: the
+// title truncates instead, so the tags keep one right edge down a band.
 function RowEnd({ line }: { line: Line }): ReactNode {
   const end = line.end;
   if (!end || !end.text) return null;
-  // One look (25 Nov 2026): the row is what you tap, so its pill is a tag,
-  // the shared part (app.css, ONE LOOK · SHARED PARTS): flat, no edge.
-  if (end.kind === 'act') return <span className={`${PILL_ACT} one-tag`} data-ai-row-end="act">{end.text}</span>;
-  if (end.kind === 'state') return <span className={`${PILL_STATE} one-tag one-tag-quiet`} data-ai-row-end="state">{end.text}</span>;
+  // The row is what you tap, so its word is the one tag (@/components/ui/
+  // state-tag): what asks for you ("Vote", "Read", "Review plan") in its
+  // needs-you state, where a thing stands ("Up for a vote") plain.
+  if (end.kind === 'act') return <StateTag state="needs" data-ai-row-end="act">{end.text}</StateTag>;
+  if (end.kind === 'state') return <StateTag data-ai-row-end="state">{end.text}</StateTag>;
   if (end.kind === 'tick') {
     // A finished thing gets no fill: the tick alone, its word for a screen reader.
     return (
@@ -220,7 +224,7 @@ const DISMISS = `inline-flex min-h-[44px] md:min-h-[36px] shrink-0 items-center 
  * narrow row, where Mark done is the thread's own ⋯ in its head. A thread
  * somebody named you in has Dismiss after its Reply (mobile 04).
  */
-function Row({ line }: { line: Line }): ReactNode {
+export function Row({ line }: { line: Line }): ReactNode {
   const t = useMessages('messages');
   const done = line.done;
   const dismiss = line.dismiss;
@@ -267,7 +271,7 @@ const NEW_COUNT = 'ms-auto inline-flex h-5 shrink-0 items-center rounded-full bg
  * A band's header strip: its icon, its name and its count (or what stands
  * for one), as a heading whose spoken name carries the count.
  */
-function BandHead({ owe = false, icon, name, count, aside, spoken, news = 0, extra = null }: {
+export function BandHead({ owe = false, icon, name, count, aside, spoken, news = 0, extra = null }: {
   owe?: boolean;
   icon: ReactNode;
   name: string;
@@ -366,7 +370,7 @@ function RowsWithLine({ lines, before, since }: { lines: Line[]; before: string 
  * behind Show more, so the band keeps its default length.
  * Opened, the rows that were in sight stay where they were (openRows).
  */
-function BandRows({ lines, first, since = '', lift = true }: { lines: Line[]; first: number; since?: string; lift?: boolean | 'moved' }): ReactNode {
+export function BandRows({ lines, first, since = '', lift = true }: { lines: Line[]; first: number; since?: string; lift?: boolean | 'moved' }): ReactNode {
   const t = useMessages('messages');
   // The rows in sight when Show more was pressed, by key: open while kept.
   const [kept, setKept] = useState<string[] | null>(null);
@@ -463,7 +467,7 @@ function ListsFailed({ failed, onRetry }: { failed: 'unreachable' | 'failed'; on
 }
 
 /** Two rows' lines while a band's rows are on their way: two bars, no more. */
-function LoadingLines({ label, ...props }: { label: string } & React.HTMLAttributes<HTMLDivElement>): ReactNode {
+export function LoadingLines({ label, ...props }: { label: string } & React.HTMLAttributes<HTMLDivElement>): ReactNode {
   return (
     <SkeletonGroup label={label} className="flex flex-col gap-8 px-3 py-4" {...props}>
       <Skeleton className="w-1/2" />
@@ -473,13 +477,76 @@ function LoadingLines({ label, ...props }: { label: string } & React.HTMLAttribu
 }
 
 /**
+ * ONE BAND (30 Nov 2026): the card every band of the list is drawn in, here
+ * and on a project's All items list (../dev-board/list/board-list.tsx),
+ * Only your work ticked or not: the plane, its strip (`head`, a BandHead),
+ * anything that rides under the strip (`top`: Done's kind chips), then its
+ * body, 4px under them (rows, a note, a foot). `flush`: no 16px side margin,
+ * for a page whose column has its own. app.css draws what is inside under
+ * `:is(#ai-screen, #dev-board-list) .ai-lists`, so the caller puts its bands
+ * in a `.ai-lists` column.
+ */
+export function Band({ sheet, list, head, top = null, children = null, flush = false, className = '', sheetRef, sectionRef, sectionProps }: {
+  /** `data-ai-sheet`: which card this is. */
+  sheet: string;
+  /** `data-ai-list`: which list it holds; "work" and "waiting" get Needs you's tinted strip. */
+  list: string;
+  head: ReactNode;
+  top?: ReactNode;
+  children?: ReactNode;
+  flush?: boolean;
+  className?: string;
+  sheetRef?: React.Ref<HTMLDivElement>;
+  sectionRef?: React.Ref<HTMLElement>;
+  /** More for the section: the held order's handlers, a page's own data attributes. */
+  sectionProps?: React.HTMLAttributes<HTMLElement> & Record<string, unknown>;
+}): ReactNode {
+  const card = flush ? BAND_FLUSH : BAND;
+  return (
+    <div ref={sheetRef} className={className ? `${card} ${className}` : card} data-ai-sheet={sheet}>
+      <section ref={sectionRef} data-ai-list={list} {...sectionProps}>
+        {head}
+        {top}
+        <div className="pt-1">{children}</div>
+      </section>
+    </div>
+  );
+}
+
+/**
+ * NOTHING NEEDS YOU (exported 30 Nov 2026): Needs you's line when it is
+ * empty, with a check: you are finished, and the platform is doing the rest,
+ * which it counts. This tab's band and a project's All items list say it the
+ * same way.
+ */
+export function NothingNeedsYou({ progressCount }: { progressCount: number }): ReactNode {
+  return (
+    <p className="m-0 flex items-start gap-2.5 px-3 py-3 text-[13px] leading-5 text-zinc-500 dark:text-zinc-400" data-ai-empty="">
+      <CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-[color:var(--state-ok)]" aria-hidden="true" strokeWidth="2.25" />
+      <span>
+        <RichMessage
+          id={progressCount ? 'messages:ai.band.clear' : 'messages:ai.band.clearAlone'}
+          values={{ count: progressCount }}
+          components={[<strong className="font-semibold text-zinc-900 dark:text-zinc-100" />]}
+        />
+      </span>
+    </p>
+  );
+}
+
+/** A band's one line in place of its rows: nothing in it, or nothing that matched. */
+export function BandNote({ children, ...props }: { children: ReactNode } & React.HTMLAttributes<HTMLParagraphElement>): ReactNode {
+  return <p className="m-0 px-3 py-3 text-[13px] text-zinc-500 dark:text-zinc-400" {...props}>{children}</p>;
+}
+
+/**
  * WAITING ON YOU (24 Nov 2026): the list the head's Needs you count opens
  * (#7103). One card, one row for every thing that needs the person, each
  * with the action pill it has in Needs you and opening the request or change
  * it is about. Nothing folds and there is no Show more: the count the head
  * gave and the rows here are one number. Its way back is All threads.
  */
-function WaitingCard({ lines, count, ready, failed, onRetry, onClose, searching, noneWords }: {
+function WaitingCard({ lines, count, ready, failed, onRetry, onClose, searching, noneWords, flush = false }: {
   lines: Line[];
   count: number;
   ready: boolean;
@@ -488,11 +555,16 @@ function WaitingCard({ lines, count, ready, failed, onRetry, onClose, searching,
   onClose?: () => void;
   searching: boolean;
   noneWords: string;
+  /** Flush with the column (AiBands `flush`). */
+  flush?: boolean;
 }): ReactNode {
   const t = useMessages('messages');
   return (
-    <div className={BAND} data-ai-sheet="waiting">
-      <section data-ai-list="waiting">
+    <Band
+      sheet="waiting"
+      list="waiting"
+      flush={flush}
+      head={(
         <BandHead
           owe
           icon={<UserIcon />}
@@ -505,23 +577,22 @@ function WaitingCard({ lines, count, ready, failed, onRetry, onClose, searching,
             </button>
           ) : null}
         />
-        <div className="pt-1">
-          {failed ? <ListsFailed failed={failed} onRetry={() => onRetry?.()} /> : null}
-          {lines.length ? (
-            <BandRows lines={lines} first={Infinity} />
-          ) : !ready ? (
-            failed ? null : <LoadingLines label={t('messages:ai.waiting.loading')} data-ai-loading="" />
-          ) : searching ? (
-            <p className="m-0 px-3 py-3 text-[13px] text-zinc-500 dark:text-zinc-400" data-ai-empty="waiting">{noneWords}</p>
-          ) : (
-            <p className="m-0 flex items-start gap-2.5 px-3 py-3 text-[13px] leading-5 text-zinc-500 dark:text-zinc-400" data-ai-empty="waiting">
-              <CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-[color:var(--state-ok)]" aria-hidden="true" strokeWidth="2.25" />
-              <span>{t('messages:ai.waiting.empty')}</span>
-            </p>
-          )}
-        </div>
-      </section>
-    </div>
+      )}
+    >
+      {failed ? <ListsFailed failed={failed} onRetry={() => onRetry?.()} /> : null}
+      {lines.length ? (
+        <BandRows lines={lines} first={Infinity} />
+      ) : !ready ? (
+        failed ? null : <LoadingLines label={t('messages:ai.waiting.loading')} data-ai-loading="" />
+      ) : searching ? (
+        <BandNote data-ai-empty="waiting">{noneWords}</BandNote>
+      ) : (
+        <p className="m-0 flex items-start gap-2.5 px-3 py-3 text-[13px] leading-5 text-zinc-500 dark:text-zinc-400" data-ai-empty="waiting">
+          <CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-[color:var(--state-ok)]" aria-hidden="true" strokeWidth="2.25" />
+          <span>{t('messages:ai.waiting.empty')}</span>
+        </p>
+      )}
+    </Band>
   );
 }
 
@@ -532,7 +603,7 @@ function WaitingCard({ lines, count, ready, failed, onRetry, onClose, searching,
  * Nothing folds and there is no Show more, so the count the head gave and
  * the rows here are one number. Its way back is All threads.
  */
-function ProgressCard({ lines, ready, failed, onRetry, onClose, searching, noneWords }: {
+function ProgressCard({ lines, ready, failed, onRetry, onClose, searching, noneWords, flush = false }: {
   lines: Line[];
   ready: boolean;
   failed: 'unreachable' | 'failed' | null;
@@ -540,12 +611,17 @@ function ProgressCard({ lines, ready, failed, onRetry, onClose, searching, noneW
   onClose?: () => void;
   searching: boolean;
   noneWords: string;
+  /** Flush with the column (AiBands `flush`). */
+  flush?: boolean;
 }): ReactNode {
   const t = useMessages('messages');
   const count = lines.length;
   return (
-    <div className={BAND} data-ai-sheet="progress">
-      <section data-ai-list="progress">
+    <Band
+      sheet="progress"
+      list="progress"
+      flush={flush}
+      head={(
         <BandHead
           icon={<ClockIcon />}
           name={t('messages:ai.band.progress')}
@@ -557,20 +633,19 @@ function ProgressCard({ lines, ready, failed, onRetry, onClose, searching, noneW
             </button>
           ) : null}
         />
-        <div className="pt-1">
-          {failed ? <ListsFailed failed={failed} onRetry={() => onRetry?.()} /> : null}
-          {lines.length ? (
-            <BandRows lines={lines} first={Infinity} />
-          ) : !ready ? (
-            failed ? null : <LoadingLines label={t('messages:ai.progress.loading')} data-ai-loading="" />
-          ) : searching ? (
-            <p className="m-0 px-3 py-3 text-[13px] text-zinc-500 dark:text-zinc-400" data-ai-empty="progress">{noneWords}</p>
-          ) : (
-            <p className="m-0 px-3 py-3 text-[13px] text-zinc-500 dark:text-zinc-400" data-ai-empty="progress">{t('messages:ai.band.progressEmpty')}</p>
-          )}
-        </div>
-      </section>
-    </div>
+      )}
+    >
+      {failed ? <ListsFailed failed={failed} onRetry={() => onRetry?.()} /> : null}
+      {lines.length ? (
+        <BandRows lines={lines} first={Infinity} />
+      ) : !ready ? (
+        failed ? null : <LoadingLines label={t('messages:ai.progress.loading')} data-ai-loading="" />
+      ) : searching ? (
+        <BandNote data-ai-empty="progress">{noneWords}</BandNote>
+      ) : (
+        <BandNote data-ai-empty="progress">{t('messages:ai.band.progressEmpty')}</BandNote>
+      )}
+    </Band>
   );
 }
 
@@ -622,6 +697,86 @@ function headWords(needs: number, next: number): { id: string; values: Record<st
     ? { id: 'messages:ai.head.counts', values: { needs, next } }
     : { id: 'messages:ai.head.needs', values: { needs } };
   return next > 0 ? { id: 'messages:ai.head.clear', values: { next } } : { id: 'messages:ai.head.clearAlone', values: {} };
+}
+
+/**
+ * THE HEAD'S LINE (30 Nov 2026, exported): the Homeroom mark, the counts the
+ * bands below carry, and New chat, on this tab's head card and over a
+ * project's All items list (../dev-board/list/board-list.tsx), where the
+ * same counts and the same New chat lead the same bands. The counts open
+ * Waiting on you and In progress where the page passes the way in (this
+ * tab); a zero is not a link.
+ */
+export function BotHero({ ready, needCount, progressCount, onOpenWaiting, onOpenProgress, newChat = null, heading = true }: {
+  /** The lists have been read: until then the line says no counts. */
+  ready: boolean;
+  needCount: number;
+  progressCount: number;
+  onOpenWaiting?: () => void;
+  onOpenProgress?: () => void;
+  /** The New chat button, at the end of the line. */
+  newChat?: ReactNode;
+  /** The page's heading for a screen reader (this tab); a page with its own heading leaves it out. */
+  heading?: boolean;
+}): ReactNode {
+  const t = useMessages('messages');
+  const counts = ready ? headWords(needCount, progressCount) : null;
+  // #7103: the Needs you count is the way into Waiting on you. A zero has
+  // nothing to open, and says Nothing needs you in the plain weight.
+  const needsLink = needCount > 0 && !!onOpenWaiting;
+  // #7157: and the In progress count is the way into its own list, drawn
+  // the same way, in the counts and in the Nothing needs you wording. A zero
+  // is not a link, and the wordings without one draw no <1> at all.
+  const progressLink = progressCount > 0 && !!onOpenProgress;
+  return (
+    // THE HEAD'S LINE: the Homeroom mark, the counts the bands below carry,
+    // and New chat. The page is named once on screen, by the bar above
+    // (phone review, 23 Nov 2026, S14): the heading stays for a screen
+    // reader, by role and not as an <h1>, because this screen is in the
+    // served document while hidden (request #7166).
+    <section className="flex items-center gap-3 px-4 pt-3" data-ai-hero="">
+      <img src={BOT_AVATAR} alt="" className="h-10 w-10 shrink-0 rounded-[13px] object-cover" />
+      <span className="flex min-w-0 flex-1 flex-col">
+        {heading ? <div role="heading" aria-level={1} className="sr-only">{t('messages:ai.hero.name')}</div> : null}
+        {counts ? (
+          <span className="truncate text-[13px] text-zinc-500 dark:text-zinc-400" data-ai-hero-sub="">
+            <RichMessage
+              id={counts.id}
+              values={counts.values}
+              components={[needsLink
+                ? (
+                  <button
+                    type="button"
+                    className={HEAD_LINK}
+                    onClick={onOpenWaiting}
+                    aria-label={t('messages:ai.waiting.open', { count: needCount })}
+                    data-ai-waiting-open=""
+                  />
+                )
+                : <strong className="text-sm font-semibold text-zinc-900 dark:text-zinc-100" />,
+              progressLink
+                ? (
+                  <button
+                    type="button"
+                    className={HEAD_LINK}
+                    onClick={onOpenProgress}
+                    aria-label={t('messages:ai.progress.open', { count: progressCount })}
+                    data-ai-progress-open=""
+                  />
+                )
+                : <span />]}
+            />
+          </span>
+        ) : null}
+      </span>
+      {newChat}
+    </section>
+  );
+}
+
+/** A head card: the plane, holding the head's line and whatever rides under it (this tab's search and project filter). */
+export function HeadCard({ flush = false, children }: { flush?: boolean; children: ReactNode }): ReactNode {
+  return <div className={`${flush ? PLANE_FLUSH : PLANE} pb-3`} data-ai-sheet="head">{children}</div>;
 }
 
 export function AiLists({
@@ -720,14 +875,144 @@ export function AiLists({
   onCloseProgress?: () => void;
 }): ReactNode {
   const t = useMessages('messages');
-  const {
-    searching, ranked, picked, setOnly, toggle, needLines, progressLines, doneLines, liveBehind, onlyApp, nothingHere,
-    noMatches, noneWords, foundLines, foundMore, foundFailed, needCount, progressCount, weekCount,
-    needNew, progressNew, doneNew, newSince,
-  } = useAiLines({ query, lit, ready, rows, owed, progress, waiting, live, openRow, openThread, onDone, onDismiss, picked: pickedIn, onPick, appFor, history, openHistory, historyKind, found, visit });
+  const lines = useAiLines({ query, lit, ready, rows, owed, progress, waiting, live, openRow, openThread, onDone, onDismiss, picked: pickedIn, onPick, appFor, history, openHistory, historyKind, found, visit });
+  const { ranked, picked, setOnly, toggle, needCount, progressCount } = lines;
   // The project picker, open under the filter.
   const [more, setMore] = useState<DOMRect | null>(null);
   const phone = usePhone();
+
+  // The filter at rest says what it shows: All projects, the one picked, or how many.
+  const onlyPicked = picked.length === 1 ? ranked.find((p) => p.app.slug === picked[0])?.app || null : null;
+  const filterWords = !picked.length
+    ? t('messages:ai.filter.allProjects')
+    : onlyPicked ? onlyPicked.name || onlyPicked.slug : t('messages:ai.filter.someProjects', { count: picked.length });
+  return (
+    <div className="ai-lists flex flex-col gap-3 pt-4" data-ai-lists="">
+      <HeadCard>
+        {/* THE HEAD'S LINE (BotHero): the Homeroom mark, the counts the bands below carry, and New chat. */}
+        <BotHero
+          ready={ready}
+          needCount={needCount}
+          progressCount={progressCount}
+          onOpenWaiting={onOpenWaiting}
+          onOpenProgress={onOpenProgress}
+          newChat={newChat}
+        />
+        {/* THE TOOLS LINE: the search, always there, and one project filter
+            that opens the picker (./project-picker.tsx). No sort and no
+            status filter: the bands are the status. */}
+        <div className="flex flex-wrap items-center gap-2 px-4 pt-3" data-ai-tools="">
+          {search}
+          <button
+            type="button"
+            // One look: a menu chip, the shared part (white, the small sticker edge).
+            className={`inline-flex h-9 min-w-0 max-w-full shrink items-center gap-1.5 rounded-[10px] px-3 text-[13px] font-semibold text-zinc-900 shadow-[inset_0_0_0_1px_var(--app-sheet-line)] hover:bg-zinc-900/[0.04] active:bg-zinc-900/[0.07] disabled:text-zinc-400 dark:text-zinc-100 dark:hover:bg-white/[0.06] dark:active:bg-white/[0.1] dark:disabled:text-zinc-500 ${FOCUS} one-chip`}
+            aria-haspopup="dialog"
+            aria-expanded={!!more}
+            aria-label={t('messages:ai.filter.button', { shown: filterWords })}
+            disabled={!ranked.length}
+            onClick={(e) => setMore(more ? null : e.currentTarget.getBoundingClientRect())}
+            data-ai-project-more=""
+            data-ai-picked={picked.length ? picked.join(' ') : undefined}
+          >
+            {onlyPicked ? <SmallTile app={onlyPicked} /> : <FilterIcon className="ai-filter-glyph h-4 w-4 shrink-0 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />}
+            <span className="min-w-0 truncate">{filterWords}</span>
+            <ChevronDownIcon className="h-4 w-4 shrink-0 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
+          </button>
+        </div>
+      </HeadCard>
+      {more ? (
+        <ProjectPicker
+          sheet={phone}
+          anchor={more}
+          ranked={ranked}
+          picked={picked}
+          onToggle={toggle}
+          onClear={() => setOnly([])}
+          onClose={() => setMore(null)}
+        />
+      ) : null}
+      <AiBands
+        lines={lines}
+        ready={ready}
+        failed={failed}
+        onRetry={onRetry}
+        query={query}
+        onQueryClear={onQueryClear}
+        onFoundRetry={onFoundRetry}
+        history={history}
+        historyKind={historyKind}
+        onHistoryKind={onHistoryKind}
+        historyRef={historyRef}
+        doneOpen={doneOpen}
+        waitingOpen={waitingOpen}
+        onCloseWaiting={onCloseWaiting}
+        progressOpen={progressOpen}
+        onCloseProgress={onCloseProgress}
+      />
+    </div>
+  );
+}
+
+// ── The bands ────────────────────────────────────────────────────────────
+
+/**
+ * THE BANDS (30 Nov 2026): everything under the head card as one part, so a
+ * project's All items with Only your work ticked
+ * (../dev-board/list/board-list.tsx) draws the very same Needs you, In
+ * progress and Done as this tab does: the same rows and ⋯, the same Show
+ * more, Done's run into History with its kind chips, the same notes for a
+ * search, an empty band and a read that failed. Waiting on you or In
+ * progress takes their place when the head opens one (only this tab's head
+ * does).
+ *
+ * The cards come back as siblings, for the caller's `.ai-lists` column:
+ * app.css draws them under `:is(#ai-screen, #dev-board-list) .ai-lists`, so
+ * the two pages share the look as well as the markup. `flush` drops the
+ * plane's 16px side margin, for a page whose column has its own.
+ */
+export interface AiBandsProps {
+  /** The rows and what is said around them (./lines.ts useAiLines), already read by the caller. */
+  lines: AiLines;
+  /** The lists have been read: until then Needs you says nothing, not "nothing needs you". */
+  ready: boolean;
+  /** A list could not be read and none was kept: Needs you says so. */
+  failed?: 'unreachable' | 'failed' | null;
+  /** Read the lists again: the note's Try again. */
+  onRetry?: () => void;
+  /** What the search box says, for Done's strip while it narrows it. */
+  query?: string;
+  /** Empty the search box: Done's strip's chip. */
+  onQueryClear?: () => void;
+  /** Search the messages again (this tab's search only). */
+  onFoundRetry?: () => void;
+  /** History's rows, which Done runs on into; none, this week's alone. */
+  history?: HistoryState | null;
+  historyKind?: HistoryKind | null;
+  onHistoryKind?: (kind: HistoryKind | null) => void;
+  /** Done's card, which #homeroom-bot/history scrolls to. */
+  historyRef?: React.Ref<HTMLDivElement>;
+  /** Bumped by #homeroom-bot/history: Done opens past its first rows, its kind chips shown. */
+  doneOpen?: number;
+  waitingOpen?: boolean;
+  onCloseWaiting?: () => void;
+  progressOpen?: boolean;
+  onCloseProgress?: () => void;
+  /** The cards flush with the column, with no 16px side margin of their own. */
+  flush?: boolean;
+}
+
+export function AiBands({
+  lines, ready, failed = null, onRetry, query = '', onQueryClear, onFoundRetry, history = null, historyKind = null, onHistoryKind,
+  historyRef, doneOpen = 0, waitingOpen = false, onCloseWaiting, progressOpen = false, onCloseProgress, flush = false,
+}: AiBandsProps): ReactNode {
+  const t = useMessages('messages');
+  const {
+    searching, needLines, progressLines, doneLines, liveBehind, onlyApp, nothingHere,
+    noMatches, noneWords, foundLines, foundMore, foundFailed, progressCount, weekCount,
+    needNew, progressNew, doneNew, newSince,
+  } = lines;
+  const plane = flush ? PLANE_FLUSH : PLANE;
   // Needs you, newest first, its order held while it is being used (#6245).
   // Mobile polish 05: what is new since your last visit before the rest.
   const needs = useHeld(newFirst(newestFirst(needLines)));
@@ -759,131 +1044,48 @@ export function AiLists({
   }, [searching, history]);
   const kindsShown = doneMore || !!historyKind;
 
-  const counts = ready ? headWords(needCount, progressCount) : null;
-  // #7103: the Needs you count is the way into Waiting on you. A zero has
-  // nothing to open, and says Nothing needs you in the plain weight.
-  const needsLink = needCount > 0 && !!onOpenWaiting;
-  // #7157: and the In progress count is the way into its own list, drawn
-  // the same way, in the counts and in the Nothing needs you wording. A zero
-  // is not a link, and the wordings without one draw no <1> at all.
-  const progressLink = progressCount > 0 && !!onOpenProgress;
-  // The filter at rest says what it shows: All projects, the one picked, or how many.
-  const onlyPicked = picked.length === 1 ? ranked.find((p) => p.app.slug === picked[0])?.app || null : null;
-  const filterWords = !picked.length
-    ? t('messages:ai.filter.allProjects')
-    : onlyPicked ? onlyPicked.name || onlyPicked.slug : t('messages:ai.filter.someProjects', { count: picked.length });
   const progressSpoken = progressLines.length
     ? t('messages:ai.band.progressCount', { count: progressLines.length })
     : t('messages:ai.band.progress');
+
+  // #7103: WAITING ON YOU replaces the three cards below the head: one
+  // list of everything that needs the person, nothing else.
+  if (waitingOpen) {
+    return (
+      <WaitingCard
+        lines={needs.held}
+        count={needLines.length}
+        ready={ready}
+        failed={failed}
+        onRetry={onRetry}
+        onClose={onCloseWaiting}
+        searching={searching}
+        noneWords={noneWords}
+        flush={flush}
+      />
+    );
+  }
+  // #7157: IN PROGRESS replaces the three cards, as Waiting on you does.
+  if (progressOpen) {
+    return (
+      <ProgressCard
+        lines={progressLines}
+        ready={ready}
+        failed={failed}
+        onRetry={onRetry}
+        onClose={onCloseProgress}
+        searching={searching}
+        noneWords={noneWords}
+        flush={flush}
+      />
+    );
+  }
   return (
-    <div className="ai-lists flex flex-col gap-3 pt-4" data-ai-lists="">
-      <div className={`${PLANE} pb-3`} data-ai-sheet="head">
-        {/* THE HEAD'S LINE: the Homeroom mark, the counts the bands below
-            carry, and New chat. The page is named once on screen, by the bar
-            above (phone review, 23 Nov 2026, S14): the heading stays for a
-            screen reader, by role and not as an <h1>, because this screen
-            is in the served document while hidden (request #7166). */}
-        <section className="flex items-center gap-3 px-4 pt-3" data-ai-hero="">
-          <img src={BOT_AVATAR} alt="" className="h-10 w-10 shrink-0 rounded-[13px] object-cover" />
-          <span className="flex min-w-0 flex-1 flex-col">
-            <div role="heading" aria-level={1} className="sr-only">{t('messages:ai.hero.name')}</div>
-            {counts ? (
-              <span className="truncate text-[13px] text-zinc-500 dark:text-zinc-400" data-ai-hero-sub="">
-                <RichMessage
-                  id={counts.id}
-                  values={counts.values}
-                  components={[needsLink
-                    ? (
-                      <button
-                        type="button"
-                        className={HEAD_LINK}
-                        onClick={onOpenWaiting}
-                        aria-label={t('messages:ai.waiting.open', { count: needCount })}
-                        data-ai-waiting-open=""
-                      />
-                    )
-                    : <strong className="text-sm font-semibold text-zinc-900 dark:text-zinc-100" />,
-                  progressLink
-                    ? (
-                      <button
-                        type="button"
-                        className={HEAD_LINK}
-                        onClick={onOpenProgress}
-                        aria-label={t('messages:ai.progress.open', { count: progressCount })}
-                        data-ai-progress-open=""
-                      />
-                    )
-                    : <span />]}
-                />
-              </span>
-            ) : null}
-          </span>
-          {newChat}
-        </section>
-        {/* THE TOOLS LINE: the search, always there, and one project filter
-            that opens the picker (./project-picker.tsx). No sort and no
-            status filter: the bands are the status. */}
-        <div className="flex flex-wrap items-center gap-2 px-4 pt-3" data-ai-tools="">
-          {search}
-          <button
-            type="button"
-            // One look: a menu chip, the shared part (white, the small sticker edge).
-            className={`inline-flex h-9 min-w-0 max-w-full shrink-0 items-center gap-1.5 rounded-[10px] px-3 text-[13px] font-semibold text-zinc-900 shadow-[inset_0_0_0_1px_var(--app-sheet-line)] hover:bg-zinc-900/[0.04] active:bg-zinc-900/[0.07] disabled:text-zinc-400 dark:text-zinc-100 dark:hover:bg-white/[0.06] dark:active:bg-white/[0.1] dark:disabled:text-zinc-500 ${FOCUS} one-chip`}
-            aria-haspopup="dialog"
-            aria-expanded={!!more}
-            aria-label={t('messages:ai.filter.button', { shown: filterWords })}
-            disabled={!ranked.length}
-            onClick={(e) => setMore(more ? null : e.currentTarget.getBoundingClientRect())}
-            data-ai-project-more=""
-            data-ai-picked={picked.length ? picked.join(' ') : undefined}
-          >
-            {onlyPicked ? <SmallTile app={onlyPicked} /> : <FilterIcon className="ai-filter-glyph h-4 w-4 shrink-0 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />}
-            <span className="min-w-0 truncate">{filterWords}</span>
-            <ChevronDownIcon className="h-4 w-4 shrink-0 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
-          </button>
-        </div>
-      </div>
-      {more ? (
-        <ProjectPicker
-          sheet={phone}
-          anchor={more}
-          ranked={ranked}
-          picked={picked}
-          onToggle={toggle}
-          onClear={() => setOnly([])}
-          onClose={() => setMore(null)}
-        />
-      ) : null}
-      {/* #7103: WAITING ON YOU replaces the three cards below the head: one
-          list of everything that needs the person, nothing else. */}
-      {waitingOpen ? (
-        <WaitingCard
-          lines={needs.held}
-          count={needLines.length}
-          ready={ready}
-          failed={failed}
-          onRetry={onRetry}
-          onClose={onCloseWaiting}
-          searching={searching}
-          noneWords={noneWords}
-        />
-      ) : progressOpen ? (
-        // #7157: IN PROGRESS replaces the three cards, as Waiting on you does.
-        <ProgressCard
-          lines={progressLines}
-          ready={ready}
-          failed={failed}
-          onRetry={onRetry}
-          onClose={onCloseProgress}
-          searching={searching}
-          noneWords={noneWords}
-        />
-      ) : (
-      <>
+    <>
       {/* #6398: one short note says when nothing on the page matched: no
           thread, and (13 Nov 2026) no message either. */}
       {noMatches ? (
-        <div className={`${PLANE} px-4 py-3`} data-ai-search-empty="">
+        <div className={`${plane} px-4 py-3`} data-ai-search-empty="">
           <p className="m-0 text-sm text-zinc-500 dark:text-zinc-400">{noneWords}</p>
         </div>
       ) : null}
@@ -892,12 +1094,13 @@ export function AiLists({
           your job. While searching it is drawn only with a match, so its
           empty line is never the search's answer. */}
       {!searching || !ready || needLines.length || failed ? (
-        <div className={BAND} data-ai-sheet="open">
-          <section
-            ref={needs.ref}
-            data-ai-list="work"
-            {...needs.handlers}
-          >
+        <Band
+          sheet="open"
+          list="work"
+          flush={flush}
+          sectionRef={needs.ref}
+          sectionProps={needs.handlers}
+          head={(
             <BandHead
               owe
               icon={<UserIcon />}
@@ -909,39 +1112,29 @@ export function AiLists({
                 : ready && !failed ? t('messages:ai.band.allDoneSpoken') : t('messages:ai.work.title')}
               news={needNew}
             />
-            <div className="pt-1">
-              {failed ? <ListsFailed failed={failed} onRetry={() => onRetry?.()} /> : null}
-              {needLines.length ? (
-                // Rows that arrived are drawn, under the note when the other
-                // list could not be read.
-                <BandRows lines={needs.held} first={searching ? Infinity : BAND_FIRST.needs} since={newSince} />
-              ) : !ready ? (
-                // L06 (overnight audit, 2 Nov 2026): until the lists are read
-                // the band shows its rows' shape: two bars and no more, as the
-                // screen is in the prerendered document. A read that failed
-                // says so in its note instead: no rows are coming.
-                failed ? null : <LoadingLines label={t('messages:ai.work.loading')} data-ai-loading="" />
-              ) : nothingHere && !doneLines.length && onlyApp ? (
-                <p className="m-0 px-3 py-3 text-sm text-zinc-500 dark:text-zinc-400" data-ai-empty="project">
-                  {t('messages:ai.filter.emptyProject', { project: onlyApp.name || onlyApp.slug })}
-                </p>
-              ) : failed ? null : (
-                // NOTHING NEEDS YOU: you are finished; the platform is doing
-                // the rest, and says how much of it.
-                <p className="m-0 flex items-start gap-2.5 px-3 py-3 text-[13px] leading-5 text-zinc-500 dark:text-zinc-400" data-ai-empty="">
-                  <CheckIcon className="mt-0.5 h-4 w-4 shrink-0 text-[color:var(--state-ok)]" aria-hidden="true" strokeWidth="2.25" />
-                  <span>
-                    <RichMessage
-                      id={progressCount ? 'messages:ai.band.clear' : 'messages:ai.band.clearAlone'}
-                      values={{ count: progressCount }}
-                      components={[<strong className="font-semibold text-zinc-900 dark:text-zinc-100" />]}
-                    />
-                  </span>
-                </p>
-              )}
-            </div>
-          </section>
-        </div>
+          )}
+        >
+          {failed ? <ListsFailed failed={failed} onRetry={() => onRetry?.()} /> : null}
+          {needLines.length ? (
+            // Rows that arrived are drawn, under the note when the other
+            // list could not be read.
+            <BandRows lines={needs.held} first={searching ? Infinity : BAND_FIRST.needs} since={newSince} />
+          ) : !ready ? (
+            // L06 (overnight audit, 2 Nov 2026): until the lists are read
+            // the band shows its rows' shape: two bars and no more, as the
+            // screen is in the prerendered document. A read that failed
+            // says so in its note instead: no rows are coming.
+            failed ? null : <LoadingLines label={t('messages:ai.work.loading')} data-ai-loading="" />
+          ) : nothingHere && !doneLines.length && onlyApp ? (
+            <p className="m-0 px-3 py-3 text-sm text-zinc-500 dark:text-zinc-400" data-ai-empty="project">
+              {t('messages:ai.filter.emptyProject', { project: onlyApp.name || onlyApp.slug })}
+            </p>
+          ) : failed ? null : (
+            // NOTHING NEEDS YOU: you are finished; the platform is doing
+            // the rest, and says how much of it.
+            <NothingNeedsYou progressCount={progressCount} />
+          )}
+        </Band>
       ) : null}
 
       {/* IN PROGRESS: everything being built, checked or waiting on somebody
@@ -951,8 +1144,11 @@ export function AiLists({
           it was with the cards they replace (tests/mount-on-reveal.test.js
           bounds the document). */}
       {(ready || progressLines.length) && (!searching || progressLines.length) ? (
-        <div className={BAND} data-ai-sheet="busy">
-          <section data-ai-list="busy">
+        <Band
+          sheet="busy"
+          list="busy"
+          flush={flush}
+          head={(
             <BandHead
               icon={<ClockIcon />}
               name={t('messages:ai.band.progress')}
@@ -960,21 +1156,25 @@ export function AiLists({
               spoken={progressSpoken}
               news={progressNew}
             />
-            <div className="pt-1">
-              {ready && !progressLines.length ? (
-                <p className="m-0 px-3 py-3 text-[13px] text-zinc-500 dark:text-zinc-400" data-ai-empty="">{t('messages:ai.band.progressEmpty')}</p>
-              ) : (
-                <BandRows lines={progressLines} first={searching ? Infinity : BAND_FIRST.busy} since={newSince} lift="moved" />
-              )}
-            </div>
-          </section>
-        </div>
+          )}
+        >
+          {ready && !progressLines.length ? (
+            <BandNote data-ai-empty="">{t('messages:ai.band.progressEmpty')}</BandNote>
+          ) : (
+            <BandRows lines={progressLines} first={searching ? Infinity : BAND_FIRST.busy} since={newSince} lift="moved" />
+          )}
+        </Band>
       ) : null}
 
       {/* DONE: the whole past, newest first. */}
       {(ready || doneLines.length) && (!searching || doneLines.length) ? (
-        <div ref={historyRef} className={`${BAND} scroll-mt-4`} data-ai-sheet="live">
-          <section data-ai-list="live">
+        <Band
+          sheet="live"
+          list="live"
+          flush={flush}
+          sheetRef={historyRef}
+          className="scroll-mt-4"
+          head={(
             <BandHead
               icon={<CheckIcon strokeWidth="2.25" />}
               name={t('messages:ai.band.done')}
@@ -1002,100 +1202,101 @@ export function AiLists({
                 </Chip>
               ) : null}
             />
-            {/* History's kind chips, once Show more has been pressed (or an
-                address picked a kind): a kind narrows the whole of Done. */}
-            {kindsShown ? (
-              <KindRail role="group" aria-label={t('messages:ai.history.kind.label')} className="gap-1.5 px-1.5 pt-2 pb-1" data-ai-history-kinds="">
-                <Chip size="bar" className={`h-8 px-3 text-[13px] whitespace-nowrap ${CHIP_EDGE}`} selected={!historyKind} onClick={() => onHistoryKind?.(null)} data-ai-history-kind="all">
-                  {t('messages:ai.history.kind.all')}
+          )}
+          // History's kind chips, once Show more has been pressed (or an
+          // address picked a kind): a kind narrows the whole of Done.
+          top={kindsShown ? (
+            <KindRail role="group" aria-label={t('messages:ai.history.kind.label')} className="gap-1.5 px-1.5 pt-2 pb-1" data-ai-history-kinds="">
+              <Chip size="bar" className={`h-8 px-3 text-[13px] whitespace-nowrap ${CHIP_EDGE}`} selected={!historyKind} onClick={() => onHistoryKind?.(null)} data-ai-history-kind="all">
+                {t('messages:ai.history.kind.all')}
+              </Chip>
+              {HISTORY_KINDS.map((kind) => (
+                <Chip key={kind} size="bar" className={`h-8 px-3 text-[13px] whitespace-nowrap ${CHIP_EDGE}`} selected={historyKind === kind} onClick={() => onHistoryKind?.(kind)} data-ai-history-kind={kind}>
+                  {kind === 'change' ? t('messages:ai.history.kind.change')
+                    : kind === 'request' ? t('messages:ai.history.kind.request')
+                      : kind === 'vote' ? t('messages:ai.history.kind.vote')
+                        : t('messages:ai.history.kind.solo')}
                 </Chip>
-                {HISTORY_KINDS.map((kind) => (
-                  <Chip key={kind} size="bar" className={`h-8 px-3 text-[13px] whitespace-nowrap ${CHIP_EDGE}`} selected={historyKind === kind} onClick={() => onHistoryKind?.(kind)} data-ai-history-kind={kind}>
-                    {kind === 'change' ? t('messages:ai.history.kind.change')
-                      : kind === 'request' ? t('messages:ai.history.kind.request')
-                        : kind === 'vote' ? t('messages:ai.history.kind.vote')
-                          : t('messages:ai.history.kind.solo')}
-                  </Chip>
-                ))}
-              </KindRail>
-            ) : null}
-            <div className="pt-1">
-              {/* Mobile polish 05: its line only where the rows drawn hold
-                  both new and seen ones; past Show more the count says how
-                  many more are new. */}
-              <RowsWithLine lines={doneDrawn} before={lineBefore(doneDrawn)} since={newSince} />
-              {/* While a page loads, two bars sit where its rows will be; if
-                  it fails, one line with Try again. Neither moves the rows
-                  above. */}
-              {doneLoading ? <LoadingLines label={t('messages:ai.history.loading')} data-ai-history-loading="" /> : null}
-              {history && history.ready && history.failed ? (
-                <div className="px-3 py-3" role="status" data-ai-history-failed="">
-                  <p className="m-0 text-sm text-zinc-500 dark:text-zinc-400">{t('messages:ai.history.failed')}</p>
-                  <button
-                    type="button"
-                    className={`mt-1 inline-flex min-h-[44px] md:min-h-0 items-center rounded-md py-1 text-[13px] font-semibold text-violet-700 hover:text-violet-800 dark:text-violet-300 dark:hover:text-violet-200 ${FOCUS}`}
-                    onClick={history.rows.length ? history.more : history.retry}
-                  >
-                    {t('core:common.tryAgain')}
-                  </button>
-                </div>
-              ) : null}
-              {ready && !doneLines.length && (!history || (history.ready && !history.failed && !history.next)) ? (
-                <p className="m-0 px-3 py-3 text-[13px] text-zinc-500 dark:text-zinc-400" data-ai-history-empty="">{t('messages:ai.history.empty')}</p>
-              ) : null}
-              {/* #6233: one Reload under Done's rows, for every row this tab
-                  is older than. */}
-              {liveBehind ? (
-                <div className="mx-3 mt-1 flex items-center gap-2 border-t border-zinc-900/[0.07] pt-2 pb-1 dark:border-white/[0.08]" data-ai-older-tab="">
-                  <span className="min-w-0 flex-1 text-[13px] text-zinc-500 dark:text-zinc-400">{t('messages:ai.live.olderTab')}</span>
-                  <button
-                    type="button"
-                    className={`shrink-0 rounded-md text-[13px] font-semibold text-violet-700 hover:underline dark:text-violet-300 ${FOCUS}`}
-                    onClick={() => reloadTab()}
-                    data-ai-older-tab-reload=""
-                  >
-                    {t('messages:ai.short.reload')}
-                  </button>
-                </div>
-              ) : null}
-              {/* Show more: twenty more, into older work. No count: the
-                  archive's size is not known. Gone once nothing is older. */}
-              {doneCan ? (
-                <button type="button" className={MORE} onClick={showDoneMore} data-ai-history-more="">
-                  {t('messages:ai.band.showMore')}
-                  <ChevronDownIcon className="h-4 w-4" aria-hidden="true" />
-                </button>
-              ) : null}
+              ))}
+            </KindRail>
+          ) : null}
+        >
+          {/* Mobile polish 05: its line only where the rows drawn hold
+              both new and seen ones; past Show more the count says how
+              many more are new. */}
+          <RowsWithLine lines={doneDrawn} before={lineBefore(doneDrawn)} since={newSince} />
+          {/* While a page loads, two bars sit where its rows will be; if
+              it fails, one line with Try again. Neither moves the rows
+              above. */}
+          {doneLoading ? <LoadingLines label={t('messages:ai.history.loading')} data-ai-history-loading="" /> : null}
+          {history && history.ready && history.failed ? (
+            <div className="px-3 py-3" role="status" data-ai-history-failed="">
+              <p className="m-0 text-sm text-zinc-500 dark:text-zinc-400">{t('messages:ai.history.failed')}</p>
+              <button
+                type="button"
+                className={`mt-1 inline-flex min-h-[44px] md:min-h-0 items-center rounded-md py-1 text-[13px] font-semibold text-violet-700 hover:text-violet-800 dark:text-violet-300 dark:hover:text-violet-200 ${FOCUS}`}
+                onClick={history.rows.length ? history.more : history.retry}
+              >
+                {t('core:common.tryAgain')}
+              </button>
             </div>
-          </section>
-        </div>
+          ) : null}
+          {ready && !doneLines.length && (!history || (history.ready && !history.failed && !history.next)) ? (
+            <p className="m-0 px-3 py-3 text-[13px] text-zinc-500 dark:text-zinc-400" data-ai-history-empty="">{t('messages:ai.history.empty')}</p>
+          ) : null}
+          {/* #6233: one Reload under Done's rows, for every row this tab
+              is older than. */}
+          {liveBehind ? (
+            <div className="mx-3 mt-1 flex items-center gap-2 border-t border-zinc-900/[0.07] pt-2 pb-1 dark:border-white/[0.08]" data-ai-older-tab="">
+              <span className="min-w-0 flex-1 text-[13px] text-zinc-500 dark:text-zinc-400">{t('messages:ai.live.olderTab')}</span>
+              <button
+                type="button"
+                className={`shrink-0 rounded-md text-[13px] font-semibold text-violet-700 hover:underline dark:text-violet-300 ${FOCUS}`}
+                onClick={() => reloadTab()}
+                data-ai-older-tab-reload=""
+              >
+                {t('messages:ai.short.reload')}
+              </button>
+            </div>
+          ) : null}
+          {/* Show more: twenty more, into older work. No count: the
+              archive's size is not known. Gone once nothing is older. */}
+          {doneCan ? (
+            <button type="button" className={MORE} onClick={showDoneMore} data-ai-history-more="">
+              {t('messages:ai.band.showMore')}
+              <ChevronDownIcon className="h-4 w-4" aria-hidden="true" />
+            </button>
+          ) : null}
+        </Band>
       ) : null}
 
       {/* 13 Nov 2026: the messages that match, under the bands: a card of
           its own, its rows links to each message. Drawn only while a search
           is on and has found some (nothing in the prerender). */}
       {foundLines.length ? (
-        <div className={BAND} data-ai-sheet="found">
-          <section data-ai-list="found">
+        <Band
+          sheet="found"
+          list="found"
+          flush={flush}
+          head={(
             <BandHead
               icon={<ChatIcon />}
               name={t('messages:ai.search.messagesTitle')}
               count={foundLines.length}
               spoken={t('messages:ai.search.messages', { count: foundLines.length })}
             />
-            <div className="pt-1">
-              {foundLines.map((line) => <FoundRow key={line.key} line={line} />)}
-              {foundMore ? (
-                <p className="m-0 px-3 py-2 text-[13px] text-zinc-500 dark:text-zinc-400" data-ai-found-more="">{t('messages:ai.search.more')}</p>
-              ) : null}
-            </div>
-          </section>
-        </div>
+          )}
+        >
+          {foundLines.map((line) => <FoundRow key={line.key} line={line} />)}
+          {foundMore ? (
+            <p className="m-0 px-3 py-2 text-[13px] text-zinc-500 dark:text-zinc-400" data-ai-found-more="">{t('messages:ai.search.more')}</p>
+          ) : null}
+        </Band>
       ) : null}
       {/* The messages could not be searched: said plainly, with a way to ask
           again, as a list that could not be read says it (ListsFailed). */}
       {foundFailed ? (
-        <div className={`${PLANE} px-4 py-3`} data-ai-search-failed="" role="status">
+        <div className={`${plane} px-4 py-3`} data-ai-search-failed="" role="status">
           <p className="m-0 text-sm text-zinc-500 dark:text-zinc-400">{t('messages:ai.search.failed')}</p>
           <button
             type="button"
@@ -1107,8 +1308,6 @@ export function AiLists({
           </button>
         </div>
       ) : null}
-      </>
-      )}
-    </div>
+    </>
   );
 }

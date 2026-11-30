@@ -36,6 +36,28 @@ test('#4813: a detail prop overrides the line, and the default is unchanged', ()
   assert.doesNotMatch(html, /app directory/, 'the directory\'s own line is not');
 });
 
+test('#7284: retryLabel, retryAttrs and rootAttrs render; no retry draws no button', () => {
+  const html = renderComponent('frontend/src/features/apps/load-error.tsx', 'AppsLoadError', {
+    title: "Couldn't load communities.",
+    detail: 'Something went wrong.',
+    retryLabel: 'Read again',
+    retryAttrs: { 'data-home-join-retry': '' },
+    rootAttrs: { 'data-home-join-failed': '' },
+    onRetry: () => {},
+  });
+  assert.match(html, /data-home-join-failed=""/, 'the caller\'s hook is on the block');
+  assert.match(html, /data-apps-load-error=""/, 'the shared hook is still there');
+  assert.match(html, /<button[^>]*data-home-join-retry=""[^>]*>\s*Read again\s*<\/button>/,
+    'the button takes the caller\'s words and hook');
+  assert.match(html, /Something went wrong\./);
+
+  const noButton = renderComponent('frontend/src/features/apps/load-error.tsx', 'AppsLoadError', {
+    title: "Couldn't load communities.",
+  });
+  assert.match(noButton, /role="alert"/);
+  assert.doesNotMatch(noButton, /<button/, 'nothing to try again means no dead button');
+});
+
 test('Home\'s grid draws the card for an error notice and retries through Home.load', () => {
   const grid = read('frontend/src/features/home/app-grid.tsx');
   assert.match(grid, /state\.notice && state\.notice\.tone === 'error' \? \(/);

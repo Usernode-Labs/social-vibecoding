@@ -58,11 +58,12 @@ import {
   BallotIcon, ChatBubbleTailIcon, CheckIcon, EyeIcon, LockIcon, PencilSquareIcon,
   SparklesIcon,
 } from '@/components/ui/icons';
+import { StateTag } from '@/components/ui/state-tag';
 
 import { RichMessage, useMessages } from '../../../lib/i18n/react';
 import { t as translate } from '../../../lib/i18n/runtime';
-import { CategoryChip, ChatCount, ChecksBar, MenuTrigger, VoteButton } from '../card/dev-card';
-import { itemHooks, LiveTally, openHref, RowBand, StatePill, voteSpecs } from '../card/fold';
+import { CategoryChip, ChangeTag, ChatCount, ChecksBar, MenuTrigger, VoteButton } from '../card/dev-card';
+import { itemHooks, LiveTally, openHref, RowBand, voteSpecs } from '../card/fold';
 import type { DevCardModel, ListRow, RowBrief, RowTag, StatusPillState } from '../card/model';
 
 export type CardRow = Extract<ListRow, { t: 'card' }>;
@@ -127,7 +128,7 @@ function numberWords(b: RowBrief): string {
 }
 
 /** An item's number as a short code: "R#6465" for a request, "PR#5990" for a change; anything else in its usual words. */
-function codeWords(b: RowBrief): string {
+export function codeWords(b: RowBrief): string {
   if (b.n && b.noun === 'request') return translate('project:workRow.code.request', { number: b.n });
   if (b.n && b.noun === 'change') return translate('project:workRow.code.change', { number: b.n });
   return numberWords(b);
@@ -158,19 +159,27 @@ export function rowWords(b: RowBrief, opts: {
    * change is for or closed. The other looks keep the number first.
    */
   whoFirst?: boolean;
+  /**
+   * With whoFirst, say the item's short code (the default). The All items
+   * list leaves it out (30 Nov 2026): the Homeroom bot tab's row it is drawn
+   * in says the number in its own column, from codeWords.
+   */
+  code?: boolean;
 } = {}): string {
   const parts: string[] = [];
   for (const lead of typeof opts.lead === 'string' ? [opts.lead] : (opts.lead || [])) if (lead) parts.push(lead);
   if (opts.whoFirst) {
     if (b.by && opts.by !== false) parts.push(b.by);
     if (b.ago && opts.ago !== false) parts.push(b.ago);
-    parts.push(codeWords(b));
+    if (opts.code !== false) parts.push(codeWords(b));
     if (b.linked.length && b.kind !== 'live') {
       parts.push(translate('project:workRow.for', { count: b.linked.length, requests: numbers(b.linked) }));
     }
     if (b.closed.length && b.kind === 'live') {
       parts.push(translate('project:workRow.closed', { count: b.closed.length, requests: numbers(b.closed) }));
     }
+    // Without its code a row can have nothing else to say.
+    if (!parts.length) return '';
     return parts.reduce((first, second) => translate('project:workRow.facts.pair', { first, second }));
   }
   parts.push(numberWords(b));
@@ -194,17 +203,26 @@ export const TILE: Record<RowBrief['kind'], typeof CheckIcon> = {
   vote: BallotIcon,
 };
 
+/**
+ * A small tag for what is happening on an item ("Picked up · zura", "Checks
+ * passed", AppView._workshopBrief): the one tag (@/components/ui/state-tag),
+ * turning while the work is under way (`run`, and Homeroom bot's own `bot`),
+ * plain otherwise. `dev-ws-tag` stays for the declared checks that name it.
+ */
 function Tag({ t }: { t: RowTag }): ReactNode {
   return (
-    <span className="dev-ws-tag" data-tone={t.tone} title={t.title || (t.short ? t.label : undefined)}>
-      {t.tone === 'run' || t.tone === 'bot' ? <span className="dc-status-spinner-arc" aria-hidden="true" /> : null}
+    <StateTag
+      state={t.tone === 'run' || t.tone === 'bot' ? 'working' : 'plain'}
+      className="dev-ws-tag"
+      title={t.title || (t.short ? t.label : undefined)}
+    >
       {t.tone === 'ok' ? <CheckIcon aria-hidden="true" /> : null}
       {t.glyph === 'eye' ? <EyeIcon aria-hidden="true" /> : null}
       {t.glyph === 'lock' ? <LockIcon aria-hidden="true" /> : null}
       {t.glyph === 'bot' ? <SparklesIcon aria-hidden="true" /> : null}
       {t.short ? <><span aria-hidden="true">{t.short}</span><span className="sr-only">{t.label}</span></> : t.label}
       {t.progress ? <ChecksBar progress={t.progress} /> : null}
-    </span>
+    </StateTag>
   );
 }
 
@@ -223,7 +241,7 @@ function Votes({ card, pill = null }: { card: DevCardModel; pill?: StatusPillSta
   if (!s && !specs) return null;
   return (
     <span className="dev-ws-wvote" data-ws-vote="">
-      {s ? <StatePill s={s} className="dev-ws-wvote-state" /> : null}
+      {s ? <ChangeTag s={s} detail={false} className="dev-ws-wvote-state" /> : null}
       {specs ? <span className="dev-ws-wvote-btn"><VoteButton yes={specs.yes} no={specs.no} /></span> : null}
     </span>
   );
@@ -310,7 +328,7 @@ export function WorkRow({
         ) : null}
         {status ? (
           <span className="dev-ws-wrow-status">
-            {live && pill ? <StatePill s={pill} className="dev-ws-wrow-live" /> : null}
+            {live && pill ? <ChangeTag s={pill} detail={false} className="dev-ws-wrow-live" /> : null}
             {live ? <LiveTally s={pill} /> : null}
             {chip}
             {chat}

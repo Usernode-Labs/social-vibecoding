@@ -1337,7 +1337,9 @@ test('what the top window owns stands down in the panel\'s document', () => {
   // The service worker (registered by the top window).
   assert.match(read('frontend/src/lib/service-worker.ts'), /if \(isEmbeddedPanel\(\)\) return;\s*container\.register\('\/sw\.js', \{ updateViaCache: 'none' \}\)/);
   // A frame's history entries are the top's: no dismiss records.
-  assert.match(read('frontend/src/lib/back-stack.ts'), /if \(typeof window !== 'undefined' && !isEmbeddedPanel\(\)\) \{\s*shared = createBackStack\(window\);/);
+  // A stand-in `window` with no events (a test's) claims nothing either: the
+  // Sheet and the Menu reach this module from more of the tree now.
+  assert.match(read('frontend/src/lib/back-stack.ts'), /if \(typeof window !== 'undefined' && typeof window\.addEventListener === 'function' && !isEmbeddedPanel\(\)\) \{\s*shared = createBackStack\(window\);/);
   // The first-run gates and the tour (the top window presents them, once).
   assert.match(read('frontend/src/features/auth/username-first-run.js'), /classList\?\.contains\('in-side-panel'\)\) \{\s*UsernameFirstRun\._resolve\(\);/);
   assert.match(read('frontend/src/features/settings/terms-first-run.js'), /classList\?\.contains\('in-side-panel'\)\) \{\s*TermsFirstRun\._resolve\(\);/);
@@ -1830,7 +1832,7 @@ test('beside the bot page the column\'s heading carries the page\'s own status p
   // The heading draws the page's own pill, only while it is THAT page's.
   assert.match(SRC, /const pill = head && head\.pill && samePage\(head\.route, route\) \? head\.pill : null;/);
   assert.match(SRC, /data-side-panel-status=\{pill\.key\}/);
-  assert.match(SRC, /<StatusPill s=\{pill\} inline \/>/, 'the page\'s own pill, at its own size');
+  assert.match(SRC, /<ChangeTag s=\{pill\} \/>/, 'the page\'s own pill, the one tag it wears there');
 
   // A request open beside it: its pill follows "Request #6431".
   besideBot('app/x/dev/issues/6431', { kind: 'request', pill: PILL_BUILDING, menuKey: 'request:6431' });

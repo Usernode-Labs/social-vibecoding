@@ -304,8 +304,8 @@
     "description": "Notice in place of the message box of a project's discussion, and of the replies on a change's page, for a person who may read and may not write. \"Dev space\" is the project's build area; \"post\" is a verb, to send a message."
   },
   "discussion.archivedNotice": {
-    "text": "This was Homeroom’s project discussion. It is read-only now: Homeroom’s channel is #general.",
-    "description": "Notice above the old discussion channel of the Homeroom project itself, which can still be read and no longer written in. \"Homeroom\" is the product's name and \"#general\" the name of a channel; keep both."
+    "text": "This was Homeroom’s project discussion. It is read-only now: Homeroom’s posts are in its Discussion.",
+    "description": "Notice above the old discussion channel of the Homeroom project itself, which can still be read and no longer written in. \"Homeroom\" is the product's name; \"Discussion\" is the name of the project's place for posts and replies."
   },
   "discussion.door.empty": {
     "text": "Talk with everyone building this app",
@@ -328,8 +328,8 @@
     "description": "Preview of the latest message on the General discussion card of a project's board. {{author}} is the username of the person who wrote it and {{message}} the start of what they wrote."
   },
   "discussion.card.tooltip": {
-    "text": "Open the app's general chat",
-    "description": "Tooltip on the General discussion card of a project's board. \"Open\" is a verb."
+    "text": "Open the project's Discussion",
+    "description": "Tooltip on the Discussion card of a project's board: opens the project's Discussion, its posts and replies. \"Open\" is a verb."
   },
   "discussion.card.titleFor": {
     "text": "General discussion for {{app}}",
@@ -1322,38 +1322,6 @@
   "feed.loadFailed": {
     "text": "Couldn't load the feed right now.",
     "description": "Shown in place of a project's board when its items could not be fetched and nothing was loaded before."
-  },
-  "feed.comment.earlier_one": {
-    "text": "{{count}} earlier reply",
-    "description": "Line above the newest replies shown under a request's card in the feed, saying how many older replies are not shown. {{count}} is that number."
-  },
-  "feed.comment.earlier_other": {
-    "text": "{{count}} earlier replies",
-    "description": "Line above the newest replies shown under a request's card in the feed, saying how many older replies are not shown. {{count}} is that number."
-  },
-  "feed.comment.unknownAuthor": {
-    "text": "unknown",
-    "description": "Shown in place of the author's name on a reply under a request's card when the reply has no known author. Lower case, as a name would sit there."
-  },
-  "feed.comment.botTag": {
-    "text": "bot",
-    "description": "Small tag after the author's name on a reply under a request's card, marking that an automated account wrote the reply, not a person."
-  },
-  "feed.comment.specTitled": {
-    "text": "The plan: {{title}}",
-    "description": "Line at the end of a reply the Homeroom bot wrote under a request, naming the written plan it attached. {{title}} is that plan's title."
-  },
-  "feed.comment.spec": {
-    "text": "The plan",
-    "description": "Line at the end of a reply the Homeroom bot wrote under a request, saying it attached a written plan that has no title."
-  },
-  "feed.comment.showMore": {
-    "text": "Show more",
-    "description": "Button under a long reply on a request's card in the feed that is cut off after a few lines: shows the whole reply."
-  },
-  "feed.comment.showLess": {
-    "text": "Show less",
-    "description": "Button under a long reply on a request's card in the feed after it was expanded: cuts it back to a few lines."
   },
   "visuals.fallbackClaim": {
     "text": "Before & after",

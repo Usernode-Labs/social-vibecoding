@@ -183,7 +183,8 @@ test('a card says up to two lines, what needs you first and in the accent, and a
   assert.match(html, /<svg[^>]*class="wip-activity-chevron h-4 w-4 /);
   assert.match(html, /<b class="wip-item-title block truncate text-\[15px\] font-\[650\] leading-5">Plant Pal<\/b>/);
   // One look (25 Nov 2026): the count that asks for you carries the shared tag part.
-  assert.match(html, /<span class="one-tag block truncate text-\[13px\] font-semibold leading-\[18px\] text-violet-600 dark:text-violet-400" data-home-activity-line="needs" data-ask="">21 need you<\/span>/);
+  // What needs you is the one tag (@/components/ui/state-tag) in its needs-you state.
+  assert.match(html, /<span data-state-tag="needs" class="one-tag one-tag-strong" data-home-activity-line="needs" data-ask="">21 need you<\/span>/);
   assert.match(html, /<span class="block truncate text-\[13px\] leading-\[18px\] text-zinc-500 dark:text-zinc-400" data-home-activity-line="progress">3 in progress<\/span>/);
   assert.doesNotMatch(html, /live this week/, 'two lines at most');
   assert.match(html, /<span class="wip-activity-when block truncate text-xs leading-4 text-zinc-500 dark:text-zinc-400"><time datetime="[^"]+" title="[^"]+">24m ago<\/time><\/span>/i);
@@ -221,7 +222,9 @@ test('the heading leads to the tab, and the sheet keeps its own Recent threads l
   // The sheet reads its list itself, as it always did, and still offers the tab.
   const sheet = read('frontend/src/features/notifications/notifications-sheet.tsx');
   assert.match(sheet, /fetch\(`\/api\/me\/recent-threads\?\$\{params\.toString\(\)\}`/);
-  assert.match(sheet, /aria-selected=\{tab === 'threads'\}/);
+  // The tab is a trigger of the shared strip (@/components/ui/tabs.tsx), which
+  // writes its aria-selected from the strip's value.
+  assert.match(sheet, /<TabsTrigger id="notifications-tab-threads" value="threads">/);
   assert.match(sheet, /if \(!open \|\| !wantedTab\) return;\s*setTab\(wantedTab\);\s*notificationsSheetStore\.set\(\{ tab: null \}\);/);
   // A card's address is the one a project's Workshop and Hub link to; the tab reads it.
   const address = loadTsx('frontend/src/features/ai/filter-address.ts');
@@ -443,7 +446,7 @@ test('A project\'s empty Needs you says so as good news, with the ways on under 
 test('A board card\'s line says who and when first, then the item\'s number as a code', () => {
   const src = read('frontend/src/features/dev-board/workshop/work-row.tsx');
   assert.match(src, /<span className="dev-ws-wrow-sub">\{rowWords\(b, \{ whoFirst: true \}\)\}<\/span>/);
-  assert.match(src, /if \(opts\.whoFirst\) \{\s*if \(b\.by && opts\.by !== false\) parts\.push\(b\.by\);\s*if \(b\.ago && opts\.ago !== false\) parts\.push\(b\.ago\);\s*parts\.push\(codeWords\(b\)\);/);
+  assert.match(src, /if \(opts\.whoFirst\) \{\s*if \(b\.by && opts\.by !== false\) parts\.push\(b\.by\);\s*if \(b\.ago && opts\.ago !== false\) parts\.push\(b\.ago\);\s*if \(opts\.code !== false\) parts\.push\(codeWords\(b\)\);/);
   assert.equal(message('project:workRow.code.request', { number: 6465 }), 'R#6465');
   assert.equal(message('project:workRow.code.change', { number: 5990 }), 'PR#5990');
 });

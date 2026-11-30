@@ -331,7 +331,9 @@ test('opening Needs you while the community list reads the counts asks for them 
   // A window before the load, so the scope publishes its loader beside the
   // page's controller: the two then share one lib/shared-read.ts, as in the
   // shell's bundle.
-  global.window = {};
+  // The page's module graph reaches the message box (the comments under a
+  // change), whose modules listen on the window as they load.
+  global.window = { addEventListener() {}, removeEventListener() {} };
   try {
     const { workshopController, workshopStore } = loadTsx('frontend/src/features/workshop/index.tsx');
     const scope = global.window.UsernodeReact.communityScope;
@@ -385,7 +387,9 @@ test('opening Needs you while the community list reads the counts asks for them 
 test('a first entry whose shared counts read fails still draws the feed (#6591)', async () => {
   const priorWindow = global.window;
   const priorFetch = global.fetch;
-  global.window = {};
+  // The page's module graph reaches the message box (the comments under a
+  // change), whose modules listen on the window as they load.
+  global.window = { addEventListener() {}, removeEventListener() {} };
   try {
     const { workshopController, workshopStore } = loadTsx('frontend/src/features/workshop/index.tsx');
     const asked = [];
@@ -1060,7 +1064,9 @@ test('#4486: the one-row head and the pipeline pin together under the project’
   const head = workshopTsx.slice(workshopTsx.indexOf('<div className="dev-ws-pane-head">'), workshopTsx.indexOf('<div className="dev-ws-pane-body">'));
   assert.match(head, /<div className="dev-ws-allbar" data-ws-allbar="">\s*<PageBack[\s\S]*?eyebrow=\{false\}[\s\S]*?<DevActionsRow/);
   assert.doesNotMatch(head, /GroupStrip/, 'no grouping switch between them (request 6708)');
-  assert.match(head, /\{group === 'stage' \? <StageStrip \/> : null\}/);
+  // 28 Nov 2026: the strip names the board's columns, so it goes with them
+  // when the page is read as the list (../list/board-list.tsx).
+  assert.match(head, /\{group === 'stage' && !listView \? <StageStrip \/> : null\}/);
   assert.match(appCss, /\.dev-ws-pane-head \{\s*position: sticky; top: 0; z-index: 20;/);
   assert.match(appCss, /#dev-workshop \.dev-ws-pane-head \{\s*top: calc\(var\(--ws-pin-top, 0px\) \+ var\(--dev-ws-head-top, 0px\)\);/);
   // Pinned, on By stage, the row and the steps take the sheet's colour.

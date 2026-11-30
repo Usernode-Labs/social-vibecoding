@@ -44,7 +44,8 @@ import { cn } from '@/lib/utils';
 import { useMountedOnReveal } from '../../lib/mount-on-reveal';
 import { Message, RichMessage, useMessages } from '../../lib/i18n/react';
 import { t as translate } from '../../lib/i18n/runtime';
-import { useVisibilityHiddenClass } from '../../lib/visibility-store';
+import { useStoreState } from '../../lib/use-store-state';
+import { useVisibility, useVisibilityHiddenClass } from '../../lib/visibility-store';
 import { FRAME_THEME_PARAM } from '../app-frame/app-frame-policy.js';
 import {
   AUTH_SCREEN_IDS,
@@ -66,7 +67,14 @@ import {
 } from './shared';
 import { DeepLinkBackdrop, type DeepLinkPlace, deepLinkPlace, deepLinkReturnTo, deepLinkTitle } from './deep-link-sign-in';
 import { DeadInvite, InviteJoinBar, InvitePending, inviteTokenFrom, MadeForYou, onInviteLink, useInvitePreview } from './invite-card';
-import { type ReleaseAccount, releaseAccountFromToken } from './login';
+import {
+  type ReleaseAccount,
+  releaseAccountFromToken,
+  releaseTokenFromQuery,
+  type SheetOpening,
+  sheetOpening,
+  takeSignInRoute,
+} from './sign-in-routes';
 import {
   type AccountStep,
   type ReleaseSpend,
@@ -83,6 +91,7 @@ import { type GuestIntent, GuestProject } from '../guest/guest-project';
 import { type GuestApp, NEW_ACCOUNTS_WAIT, newAccountsWait, projectHash } from '../guest/guest-data';
 import { menuIsPopover, VisitorAppMenu, VisitorMark, VisitorSuggestPrompt } from '../guest/visitor-app-menu';
 import { noteSignUpFrom } from './sign-up-from';
+import { watchVisitorPlay } from '../popularity/popularity';
 import { WaitlistCard } from '../guest/waitlist-card';
 import { useWaitlistOptions, type WaitlistOptions, waitlistOptions } from './waitlist-shared';
 import { WelcomePage } from './welcome-page';
@@ -177,8 +186,8 @@ export function takeProviderResult(
  * stays at the FRONT of the class attribute: the prerendered markup is probed
  * for the literal `class="offline-only` (tests/offline-session-boot.test.js,
  * tests/pwa-shell-wiring.test.js) and the component appends `className` after
- * its variants. Spelled as a module constant for the same reason login.tsx
- * does; see the longer note there.
+ * its variants. Spelled as a module constant so the class attribute is one
+ * literal the extractor and those tests both read.
  */
 // `mx-4` is this screen's gutter, which the block needs now that it sits
 // inside the scroller's own unpadded wrapper rather than a padded column.
@@ -852,6 +861,7 @@ export function intentTitle(intent: GuestIntent, t: Translate, waitlist: boolean
     case 'vote': return waitlist ? t('auth:guest.sheet.waitlistVote') : t('auth:guest.sheet.vote');
     case 'ask': return waitlist ? t('auth:guest.sheet.waitlistAsk') : t('auth:guest.sheet.ask');
     case 'chat': return waitlist ? t('auth:guest.sheet.waitlistChat', { project }) : t('auth:guest.sheet.chat', { project });
+    case 'heart': return waitlist ? t('auth:guest.sheet.waitlistHeart', { project }) : t('auth:guest.sheet.heart', { project });
     default: return t('auth:guest.sheet.use', { project });
   }
 }
@@ -899,6 +909,28 @@ export function LandingScreen() {
   // signs in from the email again, while the account it started is not set
   // up yet (src/services/release-links.js), rather than asking for a code.
   const closeSheet = useCallback(() => { setSheet(null); setResume(null); }, []);
+  // One of the sign-in addresses (#login, #login/forgot, #signup[/<address>],
+  // #reset-password/<token>, #register[/<code>], ./sign-in-routes.ts): the
+  // sign-in sheet, open at the step the address is for, over this screen.
+  // Set as the screen shows (landingOnShow), from what AuthScreens.show()
+  // kept, and taken down by any other way here (a Back to #landing). With
+  // the story switched off it is still the sheet: there is no other sign-in.
+  const [routeSheet, setRouteSheet] = useState<{ opening: SheetOpening; releaseToken: string | null } | null>(null);
+  // Down with the screen: signed in (or anywhere else the router goes), the
+  // sheet is not left mounted under the shell, where its Escape would still
+  // close it and send the address back to #landing.
+  const landingVisible = useVisibility(AUTH_SCREEN_IDS.landing, false);
+  useEffect(() => { if (!landingVisible) setRouteSheet(null); }, [landingVisible]);
+  // Closed: the landing itself, under its own address, without a history
+  // entry, so Back does not open the sheet again. Shown through the router,
+  // so it knows the address is the landing's.
+  const closeRouteSheet = useCallback(() => {
+    setRouteSheet(null);
+    try {
+      history.replaceState(history.state, '', legacy().App?._rootUrl?.('#landing') ?? '/#landing');
+    } catch { /* the address stays the sheet's */ }
+    (legacy().AuthScreens?.show as undefined | ((route: string) => void))?.('landing');
+  }, []);
   // A shared link opened while signed out (#5264, ./deep-link-sign-in.tsx):
   // the address it was for (remembered for after the sign-in by the router)
   // and the place it names. Set as the screen shows (landingOnShow), from
@@ -1072,6 +1104,18 @@ export function LandingScreen() {
     // its rungs into.
     launchId: 0,
     timers: [] as number[],
+    // WHAT THE APP GROWS OUT OF (27 Nov 2026). A public project's page hands
+    // the opener the control that was pressed, its Open button or the card's
+    // picture (`pressed`, set by the page's `onOpenInside` and taken by the
+    // very next open). `zoomFrom` is the one the open viewer came out of, so
+    // closing it shrinks into the same control. Both are null for an open
+    // nothing was pressed for (the legacy bridge, a shot): the viewer then
+    // slides in and cuts out, as it always did.
+    pressed: null as Element | null,
+    zoomFrom: null as Element | null,
+    // A visitor's play of the open app, not yet counted: what calls it off
+    // when the app is closed first (../popularity/popularity.ts).
+    stopPlay: null as (() => void) | null,
     unwindingViewerEntry: false,
     anonBackShotRan: false,
   }).current;
@@ -1182,9 +1226,9 @@ export function LandingScreen() {
     setResume(result);
     setSheet(inviteTokenFrom(location.pathname) ? 'join' : 'start');
   }, []);
-  // The story switched off while a release link waited for it: no sheet to
-  // open, so the link goes where it always went, the sign-in screen, which
-  // takes the token from here (./login.tsx).
+  // The story switched off while a release link waited for it: no story to
+  // open it over, so the link goes to #signup, whose sheet takes the token
+  // from here (landingOnShow below).
   // Nothing was spent on load for it (`spendsOnLoad`), and "Signing you in…"
   // goes with the story.
   useEffect(() => {
@@ -1223,6 +1267,8 @@ export function LandingScreen() {
     // this, leaving #landing during that await can open the app behind the
     // next auth screen when the response finally arrives.
     st.launchId = (st.launchId || 0) + 1;
+    st.stopPlay?.();
+    st.stopPlay = null;
     clearViewerCover();
     if (!viewer || viewer.classList.contains('hidden')) return;
     st.openSlug = null;
@@ -1235,6 +1281,10 @@ export function LandingScreen() {
 
   const openLandingApp = useCallback(
     async (app: PublicApp) => {
+      // The control this open was pressed from, taken at once so it can
+      // never be read by a later open that nothing was pressed for.
+      const pressed = st.pressed || null;
+      st.pressed = null;
       const accountRequired = app.requires_login !== false;
       const signedIn = hasSession();
       // Guard the actual viewer entry, not only tile presentation: the legacy
@@ -1325,6 +1375,11 @@ export function LandingScreen() {
       // is its INITIAL navigation away from about:blank — the one browsers
       // elide instead of pushing onto the shared history stack.
       if (frame) frame.src = launchUrl;
+      // HEARTS AND PLAYS: a visitor with no account who keeps the app open is
+      // one play of it today. Somebody signed in is counted from the time
+      // they spend in the app, never from here.
+      st.stopPlay?.();
+      st.stopPlay = signedIn ? null : watchVisitorPlay(slug);
       history.pushState({ svAnonAppViewer: true }, '', location.href);
       // The flex-sibling pitfall (#764): #app-viewer and #auth-landing-scroll
       // are flex:1 siblings, so while BOTH are visible (fn reveals the viewer,
@@ -1332,6 +1387,7 @@ export function LandingScreen() {
       // the kit would measure the viewer's destination as the bottom half.
       // `outEl` lets the kit hide the scroller for its synchronous pre-paint
       // measurement, so the zoom targets the true settled rect.
+      st.zoomFrom = pressed && pressed.isConnected ? pressed : null;
       zoomFx(
         () => {
           viewer.classList.remove('hidden');
@@ -1339,11 +1395,13 @@ export function LandingScreen() {
         {
           type: 'zoom-in',
           el: viewer,
-          // There is no tile to grow out of any more, and `fromEl` is a thunk
-          // precisely so it can say so: the kit then takes the `fallback`
-          // below, which is the transition this call already declared for the
-          // case where the tile had scrolled out of view.
-          fromEl: () => null,
+          // THE APP GROWS OUT OF WHAT WAS PRESSED (27 Nov 2026): a project
+          // page's Open button or its card's picture, the way an app opens
+          // from a tile on a phone's home screen. `fromEl` is a thunk so it
+          // can also say there is nothing to grow out of (an open nothing on
+          // this page was pressed for): the kit then takes the `fallback`
+          // below, as it does when the control has scrolled out of view.
+          fromEl: () => st.zoomFrom,
           outEl: scroller,
           fallback: 'push',
           after: () => scroller.classList.add('hidden'),
@@ -1360,6 +1418,8 @@ export function LandingScreen() {
     if (!viewer || !scroller || viewer.classList.contains('hidden')) return;
     st.openSlug = null;
     setOpenApp(null);
+    st.stopPlay?.();
+    st.stopPlay = null;
     // #931: retire the launch generation and drop the cover before the
     // zoom-out, so a `load` still in flight can't fade a cover back in over
     // the shrinking overlay.
@@ -1370,6 +1430,8 @@ export function LandingScreen() {
     // App.navigateHome makes leaving the App tab. `after` runs exactly once on
     // every path, so the shrinking overlay keeps showing the app's content
     // until it lands.
+    const zoomFrom = st.zoomFrom;
+    st.zoomFrom = null;
     zoomFx(
       () => {
         scroller.classList.remove('hidden');
@@ -1377,8 +1439,12 @@ export function LandingScreen() {
       {
         type: 'zoom-out',
         el: viewer,
-        // Nothing to shrink back into — see the open path above.
-        fromEl: () => null,
+        // Back into the control it grew out of (see the open path above),
+        // read once the page is showing again: the kit's zoom moves the live
+        // viewer, no snapshot, so the frame is safe in it. Nothing was
+        // pressed, or the control is gone or off screen: the kit lands on
+        // nothing and settles at once, the cut this always was.
+        fromEl: () => (zoomFrom && zoomFrom.isConnected ? zoomFrom : null),
         fallback: 'none',
         after: () => {
           viewer.classList.add('hidden');
@@ -1551,7 +1617,19 @@ export function LandingScreen() {
     // already set up gets the story once the check says so, and its link
     // still waits for Get started (the 10 Oct rule): only the sheet spends
     // it. An existing account's `?login=1` link opens Sign in, as before.
-    const link = takeReleaseLink();
+    // One of the sign-in addresses: the sheet at its step (`routeSheet`). A
+    // release link the story could not take waits for #signup's (the effect
+    // above hands it on), so it is not the story's here.
+    const signInRoute = takeSignInRoute();
+    const routeLink = signInRoute?.route === 'signup' && !signInRoute.seg ? takeReleaseLink() : null;
+    flushSync(() => {
+      setRouteSheet(signInRoute ? {
+        opening: sheetOpening(signInRoute.route, signInRoute.seg),
+        releaseToken: signInRoute.route === 'signup' && !signInRoute.seg ? releaseTokenFromQuery() || routeLink?.token || null : null,
+      } : null);
+      if (signInRoute) setSheet(null);
+    });
+    const link = signInRoute ? null : takeReleaseLink();
     if (link) {
       noteSignInBegun();
       flushSync(() => {
@@ -1565,7 +1643,7 @@ export function LandingScreen() {
     // is what joins now, so the story opens with it up. With the story
     // switched off there is no sheet, and the landing's own waitlist pill
     // is the way to join.
-    if (takeStartSheet() && !link) {
+    if (takeStartSheet() && !link && !signInRoute) {
       flushSync(() => { setResume(null); setSheet('start'); });
     }
     // A shared link opened while signed out (#5264): the sheet for the place
@@ -2390,7 +2468,7 @@ export function LandingScreen() {
               signedIn={waitingGuest}
               primaryClass={PRIMARY_PILL}
               onIntent={askFor}
-              onOpenInside={(app) => { void live.current.openLandingApp(app); }}
+              onOpenInside={(app, from) => { st.pressed = from || null; void live.current.openLandingApp(app); }}
               onShare={shareProject}
               onAllCommunities={onBack}
             />
@@ -2530,9 +2608,30 @@ export function LandingScreen() {
           primaryClass={PRIMARY_PILL}
         />
       ) : null}
+      {/*
+          A sign-in address's sheet (`routeSheet`): open at its step, story
+          or no story. Signing in finishes as the full pages did, where the
+          shell's sign-in sends it (a `?return_to=` page included).
+      */}
+      {routeSheet ? (
+        <SignInSheet
+          open
+          title={routeSheet.opening.route === 'signup' ? t('auth:landing.sheet.continue') : t('auth:landing.sheet.signIn')}
+          providers={providers}
+          native={nativeSignIn}
+          phoneLink={phoneSignIn}
+          askName={false}
+          from={routeSheet.opening.route === 'signup' ? 'story' : 'signin'}
+          returnTo="/"
+          route={routeSheet.opening}
+          releaseToken={routeSheet.releaseToken}
+          onClose={closeRouteSheet}
+          primaryClass={PRIMARY_PILL}
+        />
+      ) : null}
       {storyOn ? (
         <SignInSheet
-          open={!gate && !intent && (sheet === 'start' || sheet === 'signin')}
+          open={!gate && !intent && !routeSheet && (sheet === 'start' || sheet === 'signin')}
           title={sheet === 'signin' ? t('auth:landing.sheet.signIn') : accessTitle ?? t('auth:landing.sheet.continue')}
           providers={providers}
           native={nativeSignIn}

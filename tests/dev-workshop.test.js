@@ -322,18 +322,22 @@ test('another app\'s themes never group this app\'s cards', () => {
   assert.equal(v.themes[0].name, 'Everything on the board');
 });
 
-test('a row carries the thread and the GitHub slot the Activity entry carried', () => {
+test('a row carries no conversation: the unfolded card that drew one is gone', () => {
+  // The rows carried the item's thread and its GitHub comment slot for the
+  // sheet a row unfolded into (#1884). Rows open the item's page now, where
+  // the conversation is, so neither rides on a row.
   const AppView = makeAppView();
   seed(AppView);
   AppView._workshopThemes = themes([{ id: 't', name: 'T', items: ['issue:12', 'session:34'] }]);
   const v = AppView._workshopView();
   const t = v.themes[0];
   const issue = t.lanes.find((l) => l.key === 'open').rows[0];
-  assert.equal(issue.commentsFor, 12);
-  assert.deepEqual(plain(issue.thread), { type: 'issue', ref: 12 });
+  assert.equal(issue.commentsFor, undefined);
+  assert.equal(issue.thread, undefined);
   const proposal = t.lanes.find((l) => l.key === 'review').rows[0];
-  assert.deepEqual(plain(proposal.thread), { type: 'session', ref: 34 });
-  assert.equal(proposal.commentsFor, undefined, 'only an issue has a repository conversation');
+  assert.equal(proposal.thread, undefined);
+  assert.equal(AppView._attachRowConversation, undefined);
+  assert.equal(AppView._feedThreadRef, undefined);
 });
 
 test('the lane cap counts what it hides, for "Open on Board"', () => {
@@ -359,9 +363,6 @@ test('the vote strip pins what is owed to the viewer, whatever the filters say',
   let v = AppView._workshopView();
   assert.equal(v.votes.count, 1);
   assert.deepEqual(plain(v.votes.rows.map((r) => r.key)), ['vote:proposal:34']);
-  // #1902: the row carries its thread, so the open card draws a reply box —
-  // the same shape the "mine" lane's rows have.
-  assert.deepEqual(plain(v.votes.rows[0].thread), { type: 'session', ref: 34 });
   // Voted → not owed.
   AppView._proposals[0].my_vote = 'yes';
   v = AppView._workshopView();
@@ -473,13 +474,15 @@ test('the discussion row leads with what it is, not with the last thing said', (
     'and with nothing said yet the standing description takes the preview line');
 });
 
-test('the capture deep link names the first issue row to unfold', () => {
+test('the comment-slot capture deep link is gone: no shot unfolds a row', () => {
+  // `?shot=feed-comments` opened a theme AND unfolded its first issue row,
+  // for the unfolded card's comment tail; that card is gone.
   const AppView = makeAppView();
   seed(AppView);
   AppView._workshopThemes = themes([{ id: 't', name: 'T', items: ['session:34', 'issue:12'] }]);
   assert.equal(AppView._workshopView().autoExpand, null);
   AppView._workshopShot = 'feed-comments';
-  assert.deepEqual(plain(AppView._workshopView().autoExpand), { theme: 't', key: 'issue:12' });
+  assert.equal(AppView._workshopView().autoExpand, null);
 });
 
 test('every return path states `loading`, because the store merges', () => {
@@ -1341,14 +1344,16 @@ test('a lane row\'s last line carries the card\'s state, in the tone the pill al
   // decides whether it can land at all rides beside it as a red tag — which
   // the row already had a seat for, because RowBand draws the card's state
   // chips after the pill at both sizes.
-  assert.match(html, /class="dev-ws-row-state dev-ws-row-state-progress"[^>]*>Vote · \d+\/\d+</,
-    'the state line carries the vote, in the vote\u2019s tone');
+  // The state is the one tag (dev-card.tsx ChangeTag): a vote that waits on
+  // the viewer is its needs-you state, in the server's words.
+  assert.match(html, /data-state-tag="needs" class="one-tag one-tag-strong" data-pill-key="needs_vote"[^>]*><span class="one-tag-words">Vote · \d+\/\d+</,
+    'the state line carries the vote, as the tag that asks for you');
   // The blocker is a tag on the row's tags line (#4486: the brief's words for
   // the card's status tags) — not on the band. The band is the vote and the
   // Vote button.
   // #2222: amber. A predicted conflict the platform resolves by itself is not
   // the reader's move, so it reads as worth knowing, not as a failure.
-  assert.match(html, /<span class="dev-ws-tag" data-tone="warn"[^>]*>Conflicts with main · 2 files<\/span>/);
+  assert.match(html, /<span data-state-tag="plain" class="one-tag one-tag-plain dev-ws-tag"[^>]*>Conflicts with main · 2 files<\/span>/);
   assert.ok(html.indexOf('Conflicts with main') < html.indexOf('dev-ws-row-band'),
     'the tag is above the band, on the meta line');
   assert.ok(!html.includes('dev-ws-row-pill'),
@@ -1365,39 +1370,6 @@ test('a lane row\'s last line carries the card\'s state, in the tone the pill al
   // test below. The head is identical in both sizes, and the duplicate is the
   // card's band, not this one.
   assert.ok(!/\.dev-ws-row-open \.dev-ws-row-band \{ display: none/.test(CSS));
-});
-
-test('an open row IS the Board\'s card, not a headless copy under a row', () => {
-  const unfolded = FOLD.slice(FOLD.indexOf('function UnfoldedRow'), FOLD.indexOf('function voteSpecs'));
-  assert.match(unfolded, /<DevCard model=\{card\} actionEnd=\{placement \? openBtn : undefined\} headEnd=\{<FoldMark open onClick=\{onFold\} \/>\} \/>/);
-
-  // #1799 kept the compressed row as a head and hid the card's head, meta and
-  // status band so they would not repeat it — which made the open state a
-  // third object belonging to neither size. Those rules are GONE, and the card
-  // keeps every bit of chrome the Board gives it.
-  assert.ok(!/\.dev-ws-rowwrap-open[^{]*\.dev-card-head/.test(CSS), 'the head is drawn');
-  assert.ok(!/\.dev-ws-rowwrap-open[^{]*\.dev-card-meta/.test(CSS), 'the meta line is drawn');
-  assert.ok(!/\.dev-ws-rowwrap-open[^{]*\.dev-card-status/.test(CSS), 'the status band is drawn');
-  assert.ok(!/dev-ws-rowwrap-open > \.dev-feed-entry > div:is\(\.dev-card-dense\)/.test(CSS),
-    'and the card is not de-chromed');
-
-  // The wrapper renders ONE of the two, never both.
-  const wrap = FOLD.slice(FOLD.indexOf('function CardRowView'));
-  assert.match(wrap, /\{open \? \(/);
-  assert.match(wrap, /<UnfoldedRow row=\{row\}/);
-  assert.match(wrap, /<FoldedRow row=\{row\}/);
-  assert.ok(wrap.indexOf('<UnfoldedRow') < wrap.indexOf('<FoldedRow'), 'open first, folded in the else');
-
-  // Clicking the open card closes it. The delegated #dev-body handler is
-  // bound BELOW the portal's React root, so a synthetic stopPropagation here
-  // would arrive after it had navigated; the hooks used to come off the open
-  // card's model for that reason. The handler now stands aside for any click
-  // inside a fold wrapper instead, so the model keeps the hooks the checks
-  // select on, at BOTH sizes, and the Board's columns can fold the same way.
-  assert.match(APP_VIEW_SRC, /if \(AppView\._inFoldWrapper\(e\)\) return;/);
-  assert.ok(!/function withoutOpenHooks/.test(FOLD) && !/withoutOpenHooks/.test(WORKSHOP), 'nothing strips them any more');
-  assert.match(FOLD, /\{\.\.\.itemHooks\(c\)\}/, 'the folded row carries the item\u2019s hooks too');
-  assert.ok(!/onCollapse/.test(FOLD), 'and there is no Collapse control');
 });
 
 test('a theme head counts its people AND how much is still open in it', () => {
@@ -1583,62 +1555,6 @@ test('the Workshop renders its strips, its themes and their rows', () => {
   assert.match(html, /aria-pressed="true">By people</, 'the default order is by people');
 });
 
-test('a folded row wears the card\u2019s own edge, number and glyph, and no chevron', () => {
-  const AppView = makeAppView();
-  seed(AppView);
-  // A pull request on GitHub, so its number is a link out (a change kept in
-  // Homeroom draws it as text: the row already opens its page).
-  AppView._proposals[0].pr_url = 'https://github.com/x/y/pull/41';
-  AppView._workshopThemes = themes([{ id: 't', name: 'Theming', items: ['issue:12', 'session:34'] }]);
-  AppView._workshopShot = 'themes';
-  const page = categoryPaneHtml(AppView, 'all');
-  // The fold lives on where it is still drawn, the hub's Your work (#4486:
-  // By category and the board draw the Workshop's row); its rows drawn here
-  // through the same fold, folded.
-  const { ListRowView } = loadTsx('tests/fixtures/dev-card-api.ts');
-  const html = AppView._workshopView().themes.flatMap((t) => t.lanes.flatMap((l) => l.rows))
-    .filter((r) => r.t === 'card')
-    .map((row) => renderToHtml(createElement(ListRowView, {
-      row, fold: { slug: 'demo-app', canPost: true, open: false, onToggle: () => {} },
-    }))).join('');
-
-  // The EDGE, from the card's own edgeFor: an issue with no state wears its
-  // type's amber, a proposal wears its BAR's tone. The row used to carry that
-  // colour as a tinted icon tile the card does not have, so one item opened
-  // on a different mark at each size.
-  //
-  // This proposal is mid-checks and used to wear `neutral`, because the bar
-  // said "Checks starting…". The bar is the vote now, so the edge follows the
-  // vote — which is the edge doing its job, not a regression: the colour down
-  // the side of a row answers the same question the bar does.
-  assert.match(html, /class="dev-ws-row[^"]*"[^>]*data-edge="attention"[^>]*data-ws-row="issue:12"/);
-  assert.match(html, /class="dev-ws-row[^"]*"[^>]*data-edge="vote"[^>]*data-ws-row="proposal:34"/);
-  assert.match(CSS, /\.dev-ws-row\[data-edge="vote"\]\s+\{ --dev-edge: var\(--accent\); \}/);
-  assert.match(CSS, /\.dev-ws-row \{[^}]*inset var\(--dev-edge-w\) 0 0 color-mix/,
-    'drawn as the card draws it: an inset shadow at the same width, not a border');
-
-  // The NUMBER: the card's own meta line, node for node (metaLineNodes), so
-  // the row's number is the same link the card's is, "PR#41" and "#12" alike.
-  // (The row used to re-derive it and matched only "#41", so every proposal
-  // row was missing the thing people cite it by.)
-  assert.match(html, /<span class="dev-ws-row-meta"><a href="[^"]*" target="_blank" rel="noopener" class="font-mono[^"]*"[^>]*>PR#41<\/a>/);
-  assert.match(html, /<span class="dev-ws-row-meta"><a href="[^"]*" target="_blank" rel="noopener" class="font-mono[^"]*"[^>]*>#12<\/a>/, 'and an issue is unchanged');
-  assert.match(FOLD, /<span className="dev-ws-row-meta">\{metaLineNodes\(c\)\}<\/span>/, 'one builder for both sizes');
-  assert.match(FOLD, /closest\('a, button'\)\) return;/, 'a click on the link is the link\'s, not the row\'s');
-
-  // The GLYPH. Same 22px box, no tile, same 18px mark as the card's.
-  assert.match(CSS, /\.dev-ws-row-head > \.dev-card-icon \{[^}]*width: 22px;[^}]*background: transparent/);
-  assert.match(CSS, /\.dev-ws-row-head > \.dev-card-icon > svg \{ width: 18px; height: 18px; \}/);
-
-  // And no chevron: it promises a destination the row does not have.
-  const rows = html.split('data-ws-row="').slice(1);
-  assert.ok(rows.length, 'there are folded rows to check');
-  for (const r of rows) {
-    assert.ok(!r.slice(0, r.indexOf('</div>')).includes('dev-ws-chev'), 'a folded row draws no chevron');
-  }
-  assert.match(page, /dev-ws-theme-foot[\s\S]*?dev-ws-chev/, 'a theme header still does');
-});
-
 test('the card\u2019s facts line keeps its chips instead of flattening them', () => {
   // "Closes #1575 · @alice · design" was drawn as muted text with a dot
   // between, so the two facts most worth not skipping on a proposal card
@@ -1656,53 +1572,6 @@ test('the card\u2019s facts line keeps its chips instead of flattening them', ()
   assert.match(CSS, /\.dev-card-head:has\(> \.dev-card-icon\) ~ \.dev-card-facts \{ padding-inline-start: 30px; \}/);
   assert.ok(!/max-height: 60px;/.test(CSS));
   assert.ok(!/dev-card-band-break|dev-card-status-end/.test(CSS));
-});
-
-test('Open card goes to the item\u2019s page, from the Workshop as from the Board', () => {
-  // This used to assert the opposite: "Open card" built the topic screen's
-  // sections from `_workshopCardBody` and opened them in place, and the pill
-  // only became the link on a second tap ("Open page \u203a", #1886). #1884
-  // round two retires that. One word meant an in-place open on the Workshop
-  // and a navigation on the Board, and which one you got depended on the
-  // screen you had reached the same card from — the last thing about the
-  // card the two surfaces still disagreed on.
-  //
-  // What that costs is reading the ledger and the transcript without leaving
-  // the lander. What it buys is that the label means one thing. The sections
-  // are unchanged and still drawn by topic-head.tsx; the page is where they
-  // live, and the pill goes there.
-  const AppView = makeAppView();
-  seed(AppView);
-  assert.equal(typeof AppView._workshopCardBody, 'undefined',
-    'the in-place builder is retired, not left with no caller');
-
-  const unfolded = FOLD.slice(FOLD.indexOf('export function UnfoldedRow'), FOLD.indexOf('export function voteSpecs'));
-  assert.match(unfolded, /actionEnd=\{placement \? openBtn : undefined\}/, 'the band seat, on both surfaces');
-  assert.match(unfolded, /detail: placement = 'actions',/, 'and it is the default, so the Workshop passes nothing');
-  assert.match(unfolded, /const openBtn = placement && href\s*\? <a className="gc-vote-btn dev-ws-open-btn" href=\{href\} data-ws-open-card=\{row\.key\}>\{t\('project:card\.fold\.openCard'\)\}<\/a>/,
-    'one anchor, one label');
-  assert.equal(message('project:card.fold.openCard'), 'Open card');
-  assert.ok(!/TopicBodySections|readAppView|useState/.test(unfolded),
-    'nothing left that built or held an in-place body');
-  assert.equal(AppView._devTopic, null, 'and reading the source navigated nothing');
-});
-
-test('the open card collapses on a click at the card, not at what it opened', () => {
-  // The wrapper's click closes the row. With a thread and a comment list open
-  // under the card there is a lot of prose to land on, and collapsing the
-  // item because somebody selected a word in it loses their place — so the
-  // two regions below the card are excluded alongside the controls.
-  // `details` is the merge-requirements checklist (#2128): a disclosure the
-  // reader taps open, not a place to fold from. (There were three regions
-  // until #1884 round two sent "Open card" to the item's page on both
-  // surfaces; the ledger is on that page now, not under the card.)
-  const view = FOLD.slice(FOLD.indexOf('function CardRowView'));
-  for (const sel of ['a', 'button', 'input', 'textarea', 'select', 'form', 'details',
-    '\\[data-attr-chip\\]', '\\[data-issue-chip\\]',
-    '\\.dev-feed-thread', '\\.dev-feed-comments']) {
-    assert.match(view, new RegExp(sel), `the guard excludes ${sel}`);
-  }
-  assert.match(view, /el\.closest\(/, 'and it is a closest() test, not a target equality one');
 });
 
 
@@ -1761,36 +1630,36 @@ test('#4457, #4486, #4718: a change up for a vote keeps its vote on its own line
   const brief = { kind: 'change', noun: 'Change', n: 34, by: 'bob', mine: false, category: '', replies: 0, linked: [], closed: [], stage: 'vote', at: 0,
     tags: [{ label: 'Checks running…', tone: 'run' }, { label: 'Preview ready', tone: 'plain', glyph: 'eye' }], vote: { yes: 1, need: 3, ask: true } };
   const html = renderToHtml(createElement(WorkRow, { row: { ...row, brief }, slug: 'demo-app' }));
-  assert.match(html, /<span class="dev-ws-tag" data-tone="run"><span class="dc-status-spinner-arc" aria-hidden="true"><\/span>Checks running…<\/span>/);
+  assert.match(html, /<span data-state-tag="working" class="one-tag one-tag-plain one-tag-working dev-ws-tag"><span class="dc-status-spinner-arc" aria-hidden="true"><\/span>Checks running…<\/span>/);
   // #7182: Homeroom bot's own tone spins too, and paints in the bot's colour.
   const botBrief = { ...brief, tags: [{ label: 'Homeroom bot is building this', tone: 'bot' }] };
   const botHtml = renderToHtml(createElement(WorkRow, { row: { ...row, brief: botBrief }, slug: 'demo-app' }));
-  assert.match(botHtml, /<span class="dev-ws-tag" data-tone="bot"><span class="dc-status-spinner-arc" aria-hidden="true"><\/span>Homeroom bot is building this<\/span>/);
-  assert.match(CSS, /\.dev-ws-tag\[data-tone="bot"\] \{ color: var\(--bot-ink\); background: var\(--bot-tint\); \}/);
+  assert.match(botHtml, /<span data-state-tag="working" class="one-tag one-tag-plain one-tag-working dev-ws-tag"><span class="dc-status-spinner-arc" aria-hidden="true"><\/span>Homeroom bot is building this<\/span>/);
+  // Homeroom bot's own work turns like any other: the one tag's working state.
   // #4499: once the run knows its total, the tag carries a bar instead of
   // "619/732", with the count as its tooltip and the bar's name.
   const runningBrief = { ...brief, tags: [{ label: 'Checks', tone: 'run', title: '619 of 732 checks done. Automated tests are still running.', progress: { done: 619, total: 732, text: '619 of 732 checks done' } }] };
   const running = renderToHtml(createElement(WorkRow, { row: { ...row, brief: runningBrief }, slug: 'demo-app' }));
-  assert.match(running, /<span class="dev-ws-tag" data-tone="run" title="619 of 732 checks done\. Automated tests are still running\."><span class="dc-status-spinner-arc" aria-hidden="true"><\/span>Checks<span class="checks-chip-bar" role="progressbar" aria-valuemin="0" aria-valuemax="732" aria-valuenow="619" aria-label="619 of 732 checks done"><span class="checks-chip-bar-fill" style="width:85%"><\/span><\/span><\/span>/);
+  assert.match(running, /<span data-state-tag="working" class="one-tag one-tag-plain one-tag-working dev-ws-tag" title="619 of 732 checks done\. Automated tests are still running\."><span class="dc-status-spinner-arc" aria-hidden="true"><\/span>Checks<span class="checks-chip-bar" role="progressbar" aria-valuemin="0" aria-valuemax="732" aria-valuenow="619" aria-label="619 of 732 checks done"><span class="checks-chip-bar-fill" style="width:85%"><\/span><\/span><\/span>/);
   // #4486: the thin bar and its "1 of 3 yes" went; the card's own status
-  // pill says it in its own words, at its words' width plus 56px (app.css).
+  // pill says it in its own words, as the one tag (dev-card.tsx ChangeTag)
+  // at its words' width.
   const pill = row.card.pill.state;
-  assert.match(html, new RegExp(`<span class="dev-ws-wvote" data-ws-vote=""><span class="dev-ws-row-state dev-ws-row-state-${pill.tone} dev-ws-wvote-state"[^>]*>${pill.label.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}</span><span class="dev-ws-wvote-btn">`),
-    'the bar, then Vote');
+  assert.match(html, new RegExp(`<span class="dev-ws-wvote" data-ws-vote=""><span data-state-tag="[a-z]+" class="one-tag [a-z -]+ dev-ws-wvote-state"[^>]*>(?:<span class="dc-status-spinner-arc" aria-hidden="true"></span>)?<span class="one-tag-words">${pill.label.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}</span></span><span class="dev-ws-wvote-btn">`),
+    'the tag, then Vote');
   assert.ok(!/dev-ws-wvote-bar|dev-ws-wvote-n|dev-ws-wvote-cell/.test(html), 'no thin bar, no count beside it');
-  assert.match(CSS, /\.dev-ws-wvote-state \{ flex: none; padding: 0 calc\(10px \+ 56px\) 0 10px; \}/);
   // #4718: the vote takes a line of its own under the tags, at the row's
   // far end, on every width — it never rides the tags' line, so rows beside
   // each other keep their pills lined up whatever the tags' length.
   assert.match(html, /<\/span><span class="dev-ws-wrow-votes"><span class="dev-ws-wvote" data-ws-vote="">/, 'the tags line closes, then the votes line opens with the vote');
   const statusLine = html.slice(html.indexOf('<span class="dev-ws-wrow-status">'), html.indexOf('<span class="dev-ws-wrow-votes">'));
   assert.ok(!statusLine.includes('dev-ws-wvote'), 'the tags line holds no vote');
-  assert.match(html, /<span class="dev-ws-tag" data-tone="plain"><svg[^>]*>.*?<\/svg>Preview ready<\/span><\/span><span class="dev-ws-wrow-votes">/, 'a tag without short words draws its label, and the tags line ends before the vote');
+  assert.match(html, /<span data-state-tag="plain" class="one-tag one-tag-plain dev-ws-tag"><svg[^>]*>.*?<\/svg>Preview ready<\/span><\/span><span class="dev-ws-wrow-votes">/, 'a tag without short words draws its label, and the tags line ends before the vote');
   assert.match(CSS, /\.dev-ws-wrow-votes \{ margin-top: 6px; display: flex; align-items: center; \}/);
   assert.match(CSS, /\.dev-ws-wvote \{\s*position: relative; z-index: 1; margin-inline-start: auto;/);
   const short = { ...brief, tags: [{ label: 'Taking before & after screenshots', short: 'Taking screenshots', tone: 'run' }, { label: 'Preview ready', short: 'Preview', tone: 'plain', glyph: 'eye' }] };
   const shortHtml = renderToHtml(createElement(WorkRow, { row: { ...row, brief: short }, slug: 'demo-app' }));
-  assert.match(shortHtml, /<span class="dev-ws-tag" data-tone="run" title="Taking before &amp; after screenshots"><span class="dc-status-spinner-arc" aria-hidden="true"><\/span><span aria-hidden="true">Taking screenshots<\/span><span class="sr-only">Taking before &amp; after screenshots<\/span><\/span>/);
+  assert.match(shortHtml, /<span data-state-tag="working" class="one-tag one-tag-plain one-tag-working dev-ws-tag" title="Taking before &amp; after screenshots"><span class="dc-status-spinner-arc" aria-hidden="true"><\/span><span aria-hidden="true">Taking screenshots<\/span><span class="sr-only">Taking before &amp; after screenshots<\/span><\/span>/);
   assert.match(shortHtml, /title="Preview ready">.*<span aria-hidden="true">Preview<\/span><span class="sr-only">Preview ready<\/span><\/span>/);
   const { voteSpecs } = loadTsx('frontend/src/features/dev-board/card/fold.tsx');
   assert.ok(voteSpecs(row.card), 'the fixture can vote');
@@ -1930,27 +1799,9 @@ test('#1887: a card about your own session opens the CARD, and nothing on it lea
   const row = { t: 'card', key: 'my-session:51', card: AppView._mySessionCardModel({ ...mine }) };
   assert.equal(row.card.attrs['data-session-chip'], '51', 'the card carries the hook the checks name it by');
 
-  // THE OPEN CARD, where a fold still draws one (the fold's own rule, which
-  // a list that unfolds rows in place gets): its pill in the action band,
-  // and nothing under the sheet.
-  const { ListRowView } = loadTsx('tests/fixtures/dev-card-api.ts');
-  const open = renderToHtml(createElement(ListRowView, {
-    row: plain(row), fold: { slug: 'demo-app', canPost: true, open: true, onToggle: () => {} },
-  }));
-  assert.match(open, /^<div class="dev-ws-rowwrap dev-ws-rowwrap-open"><div class="dev-feed-entry dev-ws-sheet" data-ws-sheet="my-session:51"><div class="[^"]*dev-card-dense"[^>]*data-session-chip="51"/,
-    'the open card, hook intact');
-  // The change's page is the pill's, not a line under the sheet (#1886) —
-  // and since #1884 round two the pill IS that link on its first tap, here
-  // as on the Board, rather than opening the sections in place and becoming
-  // the link on a second.
-  assert.match(open, /<a class="gc-vote-btn dev-ws-open-btn" href="#app\/demo-app\/dev\/proposals\/51" data-ws-open-card="my-session:51">Open card<\/a>/,
-    'the open card carries the pill, and it is the page link');
-  assert.ok(!open.includes('Open on its own page'), 'no page link under the sheet');
-  assert.ok(!open.includes('Open page ›'), 'and no second step to reach one');
-  assert.ok(!open.includes('dev-ws-sheet-actions'), 'no line under the sheet');
-  assert.ok(!open.includes('data-ws-open-session'), 'no session link');
-  assert.ok(!open.includes('/dev/sessions/51'), 'and nothing on the card leads to the retired dev chat');
-  assert.ok(!/\.dev-ws-sheet-(actions|sep)\b/.test(CSS), 'nor does the stylesheet keep a rule for that line');
+  // The open card this used to draw (the fold's sheet, its "Open card" pill
+  // the page link) went with the fold; a row opens the change's page itself.
+  assert.ok(!/\.dev-ws-sheet-(actions|sep)\b/.test(CSS), 'no line under a sheet in the stylesheet either');
 
   // The helpers, from the bundle: the card's page is the change's, and the
   // session helper is gone with the link it built.
@@ -1966,13 +1817,12 @@ test('#1887: a card about your own session opens the CARD, and nothing on it lea
   assert.ok(!/switchTab\('dev', parseInt\((?:sessionChip|el)\.dataset\.sessionChip, 10\), 'sessions'\)/.test(APP_VIEW_SRC),
     'no card hook navigates to the session any more');
 
-  // On the Board the open card's "Open card" is the change's page as well,
-  // and there is no line under the card: that page carries the workspace.
-  const board = makeAppView({ location: { search: '?cards=open', hash: '', href: 'http://localhost/?cards=open' } });
+  // On the Board the row links the change's page, and nothing leads to the
+  // retired dev chat.
+  const board = makeAppView();
   seed(board);
   board._mySessions = [{ ...mine }];
   const bh = kanbanHtml(board);
-  assert.match(bh, /<a class="gc-vote-btn dev-ws-open-btn" href="#app\/demo-app\/dev\/proposals\/51" data-ws-open-card="my-session:51">Open card<\/a>/);
   assert.ok(!bh.includes('/dev/sessions/51'), 'the Board links the session from nowhere');
 
   // 5 Nov 2026: the declared check that read the hub's Your work leading
@@ -1982,15 +1832,17 @@ test('#1887: a card about your own session opens the CARD, and nothing on it lea
   assert.ok(!/'mine-session'/.test(APP_VIEW_SRC), 'and so is its shot');
 });
 
-test('the band is Open card\u2019s one seat: the facts-line seat and its inline-actions path are gone', () => {
+test('the facts-line seat and its inline-actions path are gone, and so is the band seat Open card took', () => {
   // `statusLead` put a caller's control at the right end of the facts line
   // and moved the card's own pills up beside it. Nothing passed one once the
   // Workshop's open card took the band seat, and with the facts as a row of
-  // their own there is no line for it to end. One seat, one drawing.
+  // their own there is no line for it to end. The band seat (`actionEnd`)
+  // went with the open card that filled it.
   assert.ok(!CARD_TSX.includes('statusLead'));
   assert.ok(!CARD_TSX.includes('inlineActions'));
   assert.ok(!CARD_TSX.includes('dev-card-status-end'));
-  assert.match(FOLD, /export type DetailPlacement = 'actions' \| false;/);
+  assert.ok(!/actionEnd|headEnd/.test(CARD_TSX));
+  assert.ok(!/DetailPlacement/.test(FOLD));
 });
 
 test('the status row and the facts row are two elements, not one band with a break in it', () => {
@@ -2009,8 +1861,8 @@ test('one hover for both sizes, and a facts line that is not clipped', () => {
   // so two sizes of one object hovered to two different greys. Hard-coding
   // the colour in app.css could not have fixed it: `zinc` is overridden in
   // tailwind.config.js, so a hex from the stock palette would be a THIRD
-  // grey. The row wears the card's own utilities instead.
-  assert.match(FOLD, /className=\{`dev-ws-row hover:bg-zinc-50 dark:hover:bg-zinc-800/);
+  // grey. The row wore the card's own utilities instead, and went with the
+  // fold; app.css keeps no hover fill of its own for it.
   assert.ok(!/\.dev-ws-row:hover \{[^}]*background:/.test(CSS), 'app.css no longer sets the fill');
   assert.ok(!/\.dev-ws-row:hover \{/.test(CSS), 'and no hover rule of its own at all: the fill utility is the whole hover, as it is on the card');
 
@@ -2024,125 +1876,6 @@ test('one hover for both sizes, and a facts line that is not clipped', () => {
 
 
 
-
-test('the end card says what your votes did, in words the platform can stand behind', () => {
-  const { DoneItem, outcomeFor } = loadTsx('frontend/src/features/dev-board/workshop/workshop.tsx');
-  const row = (id, extra = {}) => ({
-    t: 'card', key: `vote:proposal:${id}`, kind: 'vote', ask: 'Should this change go in?',
-    card: { key: `proposal:${id}`, attrs: { 'data-proposal-row': String(id) }, title: { text: `Change ${id}`, title: '' },
-      pill: { state: { yes: 0, majority: 1, key: 'needs_vote', label: 'Vote · 0/1', plainVote: true } }, badges: [], chatCount: null,
-      rail: { menuKey: '', preview: null }, actionPreview: null },
-    yes: { label: 'Yes', act: { fn: 'castVote', args: [id, 'yes'] } }, no: { label: 'No', act: { fn: 'castVote', args: [id, 'no'] } },
-    askAbout: { kind: 'proposal', ref: id }, ...extra,
-  });
-  const fresh = {
-    1: { key: 'merging', label: 'Going live', yes: 1, majority: 1 },
-    2: { key: 'deployed', label: 'Live', yes: 2, majority: 2 },
-    3: { key: 'tally', label: '1 / 3', yes: 1, majority: 3 },
-    5: { key: 'merge_countdown', label: 'Goes live in 2h', yes: 2, majority: 2 },
-  };
-  const prev = global.window;
-  global.window = { AppView: { _needsOutcome: (kind, id) => (kind === 'proposal' ? fresh[id] || null : null) } };
-  try {
-    // Read fresh off the board rows the vote's refresh brought back.
-    const one = outcomeFor(row(1, { lastYes: true }), 'yes');
-    assert.deepEqual({ ...one }, { text: 'Going live', tone: 'progress', over: true, live: false }, 'the Yes that met the rule');
-    assert.equal(outcomeFor(row(2), 'yes').text, 'Live');
-    assert.equal(outcomeFor(row(3), 'yes').text, 'Waiting for 2 more');
-    assert.equal(outcomeFor(row(5), 'yes').text, 'Goes live in 2h', 'a countdown in the pill\'s own words');
-    assert.equal(outcomeFor(row(5, { lastYes: true }), 'yes').over, false, 'and not "going live now" while a clock runs');
-    // A No always carries its line, and the line goes to the author.
-    assert.deepEqual({ ...outcomeFor(row(3), 'no') }, { text: 'Back to the author', tone: undefined, over: false, live: false });
-    // Nothing fresh (another project's change, on the Communities screen):
-    // what the row said before the vote.
-    assert.equal(outcomeFor(row(9, { lastYes: true }), 'yes').text, 'Going live');
-    assert.equal(outcomeFor(row(9), 'yes').text, 'You voted yes', 'a rule with no count to go on');
-    const short = row(9, { card: { ...row(9).card, pill: { state: { yes: 0, majority: 3, key: 'needs_vote', plainVote: true } } } });
-    assert.equal(outcomeFor(short, 'yes').text, 'Waiting for 2 more');
-
-    // The card: every row answered here, the lead when a Yes met a rule.
-    const rows = [row(1, { lastYes: true }), row(2), row(3), row(4)];
-    const answered = { 'vote:proposal:1': 'yes', 'vote:proposal:2': 'yes', 'vote:proposal:3': 'no', 'vote:proposal:4': 'yes' };
-    const html = renderToHtml(createElement(DoneItem, { rows, answered, left: 0, onDone() {}, onBack() {}, onHub() {} }));
-    assert.match(html, /<div class="dev-ws-done-over" role="status" data-ws-done-over="">[\s\S]*?Your yes put it over the line[\s\S]*?Change 1 is going live now\./);
-    assert.match(html, /dev-ws-needs-done-line">All caught up</);
-    assert.match(html, /You reviewed all 4 changes that were waiting on you\./);
-    assert.match(html, /<h3 class="dev-ws-done-did-head">What your votes did<\/h3>/);
-    const did = [...html.matchAll(/data-ws-done-row="vote:proposal:(\d)"><span class="dev-ws-done-did-title">Change \d<\/span><span class="([^"]+)">(?:<svg[\s\S]*?<\/svg>)?([^<]+)</g)]
-      .map((m) => [m[1], m[2], m[3]]);
-    assert.deepEqual(did, [
-      ['1', 'dev-ws-done-status dev-ws-done-status-progress', 'Going live'],
-      ['2', 'dev-ws-done-status dev-ws-done-status-ok', 'Live'],
-      ['3', 'dev-ws-done-status', 'Back to the author'],
-      ['4', 'dev-ws-done-status', 'You voted yes'],
-    ]);
-    // Some skipped, nothing to lead with: "That's it for now", N of M.
-    const some = renderToHtml(createElement(DoneItem, { rows, answered: { 'vote:proposal:3': 'yes' }, left: 3, onDone() {}, onBack() {} }));
-    assert.match(some, /That’s it for now/);
-    assert.match(some, /You reviewed 1 of 4 changes that were waiting on you\. You skipped 3\. They stay above if you change your mind\./);
-    assert.ok(!some.includes('data-ws-done-over'), 'no lead');
-    assert.ok(!some.includes('data-ws-done-hub'), 'no Hub button where none was given');
-    assert.match(some, /data-ws-done-back=""/);
-  } finally { global.window = prev; }
-});
-
-// #5236: the card you just answered counts your vote. The pin holds the row
-// as it was BEFORE the vote (and castVote bumps only yes_count/no_count,
-// while the pill reads qualified_yes_count), so the facts line kept the
-// pre-vote count for the whole session. It reads the board rows the vote's
-// own refresh brought back instead (AppView._needsOutcome, the end card's
-// seam), and keeps the snapshot where nothing fresher can be said.
-test('#5236: the answered card in a project\'s Needs you counts your vote', () => {
-  const { factsFor, VoteSub } = loadTsx('frontend/src/features/dev-board/workshop/workshop.tsx');
-  const row = (id, extra = {}) => ({
-    t: 'card', key: `vote:proposal:${id}`, kind: 'vote', ask: 'Should this change go in?',
-    card: { key: `proposal:${id}`, attrs: { 'data-proposal-row': String(id) }, title: { text: `Change ${id}`, title: '' },
-      pill: { state: { yes: 0, majority: 2, key: 'needs_vote', label: 'Vote · 0/2', plainVote: true } }, badges: [], chatCount: null,
-      rail: { menuKey: '', preview: null }, actionPreview: null },
-    yes: { label: 'Yes', act: { fn: 'castVote', args: [id, 'yes'] } }, no: { label: 'No', act: { fn: 'castVote', args: [id, 'no'] } },
-    askAbout: { kind: 'proposal', ref: id }, ...extra,
-  });
-  const fresh = { 1: { key: 'tally', label: '1 / 2', yes: 1, majority: 2 } };
-  const prev = global.window;
-  global.window = { AppView: { _needsOutcome: (kind, id) => (kind === 'proposal' ? fresh[id] || null : null) } };
-  try {
-    const tally = (r, voted) => factsFor(r, voted).filter((f) => f.key === 'tally').map((f) => f.text);
-    assert.deepEqual(tally(row(1), 'yes'), ['1 of 2 approvals'], 'your vote is counted');
-    assert.deepEqual(tally(row(1), null), ['0 of 2 approvals'], 'an unanswered card is unchanged');
-    assert.deepEqual(tally(row(9), 'yes'), ['0 of 2 approvals'], 'nothing fresh yet: the snapshot, not a guess');
-    // The vote sheet's line under its question counts the same way.
-    const sub = (r, voted) => renderToHtml(createElement(VoteSub, { row: r, voted }));
-    assert.match(sub(row(1), 'yes'), /1 of 2 have said yes so far\./);
-    assert.match(sub(row(9), 'yes'), /0 of 2 have said yes so far\./, 'the snapshot, and it renders');
-  } finally { global.window = prev; }
-});
-
-// #5236, on the Communities feed: its rows carry the counts but no pill, and
-// there is no fresh read for another project's change, so the card adds the
-// viewer's one side to the tally it already had. Safe because the feed only
-// lists changes the viewer had not voted on yet.
-test('#5236: the Communities feed\'s answered card adds your vote to its counts', () => {
-  const { factsFor } = loadTsx('frontend/src/features/dev-board/workshop/workshop.tsx');
-  const reelRow = () => ({
-    t: 'card', key: 'vote:proposal:12', kind: 'vote', ask: 'Should this change go in?',
-    card: { key: 'proposal:12', attrs: { 'data-proposal-row': '12' }, title: { text: 'Change 12', title: '' }, pill: null,
-      badges: [], chatCount: null, rail: { menuKey: '', preview: null }, actionPreview: null },
-    yes: { label: 'Yes', act: { fn: 'castVote', args: [12, 'yes'] } }, no: { label: 'No', act: { fn: 'castVote', args: [12, 'no'] } },
-    askAbout: { kind: 'proposal', ref: 12 },
-    app: { slug: 'garden', name: 'Garden', icon_url: null, icon_emoji: null },
-    tally: { yes: 2, no: 0 },
-  });
-  const tally = (voted) => factsFor(reelRow(), voted).filter((f) => f.key === 'tally').map((f) => f.text);
-  const prev = global.window;
-  // Even where this project's AppView is loaded, the reel counts its own
-  // snapshot: that cached row is not refreshed off the dev tab.
-  global.window = { AppView: { _needsOutcome: () => ({ key: 'tally', label: '', yes: 99, majority: 99 }) } };
-  try {
-    assert.deepEqual(tally('yes'), ['3 yes'], 'your yes is counted on the spot');
-    assert.deepEqual(tally('no'), ['2 yes · 1 no'], 'and your no');
-    assert.deepEqual(tally(null), ['2 yes'], 'unanswered: what the feed said, and a zero says nothing');
-  } finally { global.window = prev; }
-});
 
 // #5466: a vote cast OFF the project page used to leave the kept queue
 // holding the row — `AppView._publishWorkshop` publishes only while
@@ -2217,11 +1950,8 @@ test('the footnote says what is actually happening to the grouping', () => {
   // The name is preceded by the theme's glyph now (#1787); the pin is still
   // on the COPY, which is what these four states are about.
   assert.match(html, /<div class="dev-ws-theme-name">(?:<span class="dev-ws-theme-icon[^>]*>[^<]*<\/span>)?Being placed<\/div>/);
-  // The row's marker: the pseudo-theme is folded on a plain paint, so the
-  // marker is pinned at the source, on the folded row.
-  assert.match(FOLD, /\{row\.placing \? <span className="dev-ws-placing"[^>]*>\{t\('project:card\.fold\.placing'\)\}<\/span> : null\}/);
-  assert.equal(message('project:card.fold.placing'), 'placing…');
-  assert.match(CSS, /\.dev-ws-placing \{/);
+  // The row's "placing…" marker was the folded row's, and went with it.
+  assert.ok(!/\.dev-ws-placing \{/.test(CSS));
 
   AppView._workshopThemes = themes([{ id: 't', name: 'Theming', description: 'd', saying: 's', items: ['issue:12'] }],
     { pending: true, pendingStage: 'discovery', unplaced: ['issue:13', 'session:34', 'session:78'], coverage: { total: 4, placed: 1, unplaced: 3, pending: 0 }, lastError: 'placement: boom' });
@@ -2352,104 +2082,13 @@ function AppView_pollTotal() {
   return m[1].split(',').map((x) => parseInt(x.trim(), 10)).reduce((a, b) => a + b, 0);
 }
 
-test('an unfolded row is the Activity entry: the sheet, the card, the slot, the thread', () => {
-  // The component unfolds from state, so pin the markup at the source: the
-  // entry wrapper and its three children, in the order the feed drew them.
-  const unfolded = FOLD.slice(FOLD.indexOf('function UnfoldedRow'), FOLD.indexOf('function voteSpecs'));
-  assert.match(unfolded, /className="dev-feed-entry dev-ws-sheet"/, 'the sheet wrapper the feed used');
-  assert.match(unfolded, /<DevCard model=\{card\} actionEnd=\{placement \? openBtn : undefined\} headEnd=\{<FoldMark open onClick=\{onFold\} \/>\} \/>/, 'the same card builder');
-  // Minus the rail chevron: inside a fold a click on the card folds it, so the
-  // Board's "this opens" mark would promise a destination the card no longer
-  // has. Everything else on the model is the Board's, untouched.
-  assert.match(unfolded, /const card: DevCardModel = \{ \.\.\.row\.card, rail: \{ \.\.\.row\.card\.rail, chevron: false \} \};/);
-  assert.match(unfolded, /className="dev-feed-comments" data-comments-for=\{String\(row\.commentsFor\)\}/,
-    'the GitHub slot, rendered empty for _fillFeedComments');
-  assert.match(unfolded, /<FeedThread slug=\{slug\} type=\{row\.thread\.type\} refId=\{row\.thread\.ref\} canPost=\{canPost\} \/>/,
-    'the app thread with its reply box');
-  assert.ok(unfolded.indexOf('<DevCard') < unfolded.indexOf('dev-feed-comments')
-    && unfolded.indexOf('dev-feed-comments') < unfolded.indexOf('<FeedThread'), 'in the feed\'s order');
-  // And the module's fillers are re-run when the set of unfolded rows changes.
-  assert.match(WORKSHOP, /callAppView\('_wireFeedComments', host\)/);
-  assert.match(WORKSHOP, /callAppView\('_fillKudosHosts', host\)/);
-});
-
-test('the open sheet is a DIRECT child of the wrapper, the way the check selects it', () => {
-  // The declared check reads
-  //
-  //   #dev-workshop .dev-ws-rowwrap-open > .dev-feed-entry
-  //     > .gc-vote-item.dev-card-dense[data-edge] ~ .dev-feed-thread ...
-  //
-  // and the two `>` in it are the whole point of this test. Hanging the
-  // close-on-click handler on a plain <div> wrapped around the sheet is a
-  // one-line change that renders identically, reviews as harmless and breaks
-  // that selector — it did, on the first submission of #1787's third round.
-  // The source-text test above cannot see it, because the extra element is in
-  // CardRowView and not in UnfoldedRow. So resolve the spine against the real
-  // markup instead: nothing may sit between the wrapper, the sheet and the
-  // card.
-  // #4486: the checks read it on the board with its cards open, which is
-  // where a card is drawn unfolded now (By category unfolds nothing).
-  const AppView = makeAppView();
-  seed(AppView);
-  AppView._getWorkshopGroup = () => 'stage';
-  AppView._cardsOpen = () => true;
-  AppView._workshopShot = 'feed-comments';
-
-  const els = tokenize(workshopHtml(AppView, 'all')).filter((t) => t.kind === 'open');
-  const classOf = (t) => {
-    const a = (t.attrs || []).find((x) => x.name.toLowerCase() === 'class');
-    return a ? String(a.value).split(/\s+/) : [];
-  };
-  const attr = (t, n) => (t.attrs || []).some((x) => x.name.toLowerCase() === n);
-
-  const i = els.findIndex((t) => classOf(t).includes('dev-ws-rowwrap-open'));
-  assert.ok(i >= 0, 'the capture deep link opens a row');
-
-  const sheet = els[i + 1];
-  assert.ok(classOf(sheet).includes('dev-feed-entry'),
-    'the sheet is the wrapper\'s first child, with no element between them');
-
-  const card = els[i + 2];
-  assert.ok(classOf(card).includes('dev-card-dense'),
-    'and the Board\'s dense card is the sheet\'s first child');
-  assert.ok(attr(card, 'data-edge'), 'still carrying its state edge');
-
-  // The fold is the other half: while a row is open its compressed form is
-  // not drawn at all, so nothing can match `.dev-ws-rowwrap-open .dev-ws-row`.
-  const inside = els.slice(i + 1).findIndex((t) => classOf(t).includes('dev-ws-rowwrap'));
-  const end = inside === -1 ? els.length : i + 1 + inside;
-  assert.ok(!els.slice(i, end).some((t) => classOf(t).includes('dev-ws-row')),
-    'the compressed row is gone while the card is up');
-});
-
-test('the Workshop\'s inline comments clamp a long one at four lines (#2556)', () => {
-  const AppView = makeAppView();
-  const long = AppView._feedCommentsHtml([
-    { author: 'alice', body: 'short one', createdAt: at(1) },
-    { author: 'bob', body: 'word '.repeat(400), createdAt: at(1) },
-  ]);
-  // The clamp wraps the author AND the body, because the body renders inline
-  // after the name on this surface — see the rule in app.css.
-  assert.equal((long.match(/class="dev-feed-comment-clamp"/g) || []).length, 2,
-    'every comment in the tail is clamped, long or short');
-  assert.match(long, /<span class="dev-feed-comment-clamp">\s*<span class="dev-feed-comment-author">alice/);
-  // The control ships hidden: only `_clampFeedComments` has a laid-out box,
-  // and a comment that fits in four lines never gets one at all.
-  assert.equal((long.match(/class="dev-feed-comment-toggle [^"]+" aria-expanded="false" hidden>Show more<\/button>/g) || []).length, 2);
-  // The age still lands outside the clamp, where the #1585 check looks.
-  assert.match(long, /<\/span>\s*<span class="dev-feed-comment-time"/);
-});
-
 test('the sheet CSS moved host with the entry, and the Workshop has its own', () => {
   const rules = CSS.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').filter((l) => /^\s*(\.dark\s+)?#dev-feed\b/.test(l));
   assert.deepEqual(rules, [], 'no rule is scoped to the retired #dev-feed');
-  assert.match(CSS, /:is\(#dev-workshop, #dev-kanban\) \.dev-feed-entry \{/);
-  // #1884: the thread and the comment tail are scoped to BOTH card hosts now,
-  // so the same card opened on the Board reads the same as on the Workshop.
-  // `:is()` takes its specificity from its most specific argument, so the rule
-  // still weighs what it did when the id stood alone.
+  // The entry sheet and the comment tail went with the unfolded card; the
+  // reply thread's rules stay, for the Needs-you review that draws it.
+  assert.ok(!/\.dev-feed-entry \{/.test(CSS) && !/\.dev-feed-comments/.test(CSS));
   assert.match(CSS, /:is\(#dev-workshop, #dev-kanban\) \.dev-feed-thread \{/);
-  assert.match(CSS, /:is\(#dev-workshop, #dev-kanban\) \.dev-feed-comments:empty \{ display: none; \}/);
   // The bottom is `--ws-gap` now, not 12px: it is the same air the sticky rail
   // rests on, so the gap under the bar is identical whether the lander fills
   // the scroller (rail at its bottom edge, padding decides) or overflows it
@@ -2457,7 +2096,6 @@ test('the sheet CSS moved host with the entry, and the Workshop has its own', ()
   // depending on the tab. The sides are unchanged.
   assert.match(CSS, /#dev-body:has\(> #dev-workshop\) \{ padding-block: 8px var\(--ws-gap, 8px\); padding-inline: 4px; \}/);
   assert.match(CSS, /\.dev-ws-theme-head \{/);
-  assert.match(CSS, /\.dev-ws-row \{/);
 });
 
 // ── modes, routes, the strip, the checks ─────────────────────────────
@@ -2558,8 +2196,10 @@ test('All items is the board by stage, with no grouping switch, whatever was cho
   // the page's own name says it.
   assert.ok(!html.includes('dev-ws-pane-eyebrow'), 'the eyebrow is gone');
   assert.ok(!/\.dev-ws-pane-eyebrow/.test(CSS), 'and so is the rule that styled it');
-  // #4486: ONE ROW, the page's way back and its name, then the tools.
-  assert.match(html, /class="dev-ws-pane-head"><div class="dev-ws-allbar" data-ws-allbar=""><div class="dev-ws-pagehead" data-ws-pagehead="">[\s\S]*?<h2 class="dev-ws-pagehead-title">All items<\/h2><\/div><\/div><div id="dev-actions"/);
+  // #4486: ONE ROW, the page's way back and its name, then the tools. 28 Nov
+  // 2026: between them, the switch between the board's columns and the list
+  // (a different thing from the grouping switch above: both read by stage).
+  assert.match(html, /class="dev-ws-pane-head"><div class="dev-ws-allbar" data-ws-allbar=""><div class="dev-ws-pagehead" data-ws-pagehead="">[\s\S]*?<h2 class="dev-ws-pagehead-title">All items<\/h2><\/div><\/div><div class="dev-ws-viewbar" data-ws-viewbar="">[\s\S]*?data-board-view-option="board"[\s\S]*?data-board-view-option="list"[\s\S]*?<\/div><\/div><div id="dev-actions"/);
   assert.ok(!html.includes('dev-ws-pagehead-over'), 'and no "Workshop" eyebrow over the name');
   assert.ok(
     !dapp.tests.some((t) => /data-ws-ear/.test(t.expectSelector || '')),
@@ -2572,8 +2212,10 @@ test('All items is the board by stage, with no grouping switch, whatever was cho
   assert.ok(html.includes('Waiting for approval'), 'a step of the pipeline, which only the board draws');
   assert.ok(head.expectSelector.includes('[data-ws-pane]:not(:has([data-ws-group], .dev-ws-themes))'), 'it holds that no switch and no category list is drawn');
   assert.ok(head.expectSelector.includes('.dev-ws-board[data-ws-stage] > #dev-kanban'), 'that the page is the board');
-  assert.ok(head.expectSelector.endsWith('> .dev-ws-allbar:not(:has(.dev-ws-pagehead-over, .dev-ws-eyebrow)) > [data-ws-pagehead]:first-child + #dev-actions'),
-    'and that the tools come straight after the page\'s way back, with no title line');
+  // 28 Nov 2026: between the two, the switch between the board and the list
+  // (../list/), on Board: the page opens as the board.
+  assert.ok(head.expectSelector.endsWith('> .dev-ws-allbar:not(:has(.dev-ws-pagehead-over, .dev-ws-eyebrow)) > [data-ws-pagehead]:first-child + [data-ws-viewbar]:has([data-board-view-option="board"][aria-checked="true"]) + #dev-actions'),
+    'and that the view switch and then the tools come straight after the page\'s way back, with no title line');
   for (const t of dapp.tests) {
     assert.ok(!/data-ws-group|\.dev-ws-group|\.dev-ws-themes \[|data-ws-theme=|shot=themes/.test(`${t.path || ''} ${t.expectSelector || ''}`.replace(head.expectSelector, '')),
       `no other declared check walks the switch or the category cards: ${t.name}`);
@@ -3835,9 +3477,10 @@ test('Needs you is a fitted screen on a phone, in the page-scrolling layout too'
   // the fold — because `.dev-ws` is a flex ITEM whose automatic minimum size
   // is its content, and it was the one link in the chain without
   // `min-height: 0`.
-  // Discussion is the second fitted tab (#852 review): the channel's pane
-  // rests its composer on the foot of the reading area the same way.
-  assert.match(CSS, /#dev-workshop > \.dev-ws\[data-ws-tab="needs"\],\s*#dev-workshop > \.dev-ws\[data-ws-tab="discussion"\],\s*#dev-workshop > \.dev-ws\[data-ws-tab\^="c:"\] \{ min-height: 0; \}/);
+  // A topic's channel is the other fitted tab (#852 review): its pane rests
+  // its composer on the foot of the reading area the same way. The
+  // Discussion is posts now (26 Nov 2026), a page that grows like the Hub.
+  assert.match(CSS, /#dev-workshop > \.dev-ws\[data-ws-tab="needs"\],\s*#dev-workshop > \.dev-ws\[data-ws-tab\^="c:"\] \{ min-height: 0; \}/);
   // ONLY those tabs: the others are meant to grow and scroll inside
   // #dev-forum-scroll, and `.dev-ws-tabbody` is not a scroller itself, so
   // shrinking them would clip what they hold rather than make it reachable.
@@ -3993,8 +3636,9 @@ test('the growing tabs keep the tab-bar clearance at the foot of the scroller (#
   // the last item's foot ended under the fixed tab bar. Measured with the real
   // app.css at 390x844: the last card 13px past the bar's top edge before,
   // 51px clear of it after.
-  // Not the fitted tabs, Needs you and Discussion (#852 review).
-  const rule = /#dev-body:has\(> #dev-workshop > \.dev-ws:not\(\[data-ws-tab="needs"\]\):not\(\[data-ws-tab="discussion"\]\):not\(\[data-ws-tab\^="c:"\]\)\),\s*#dev-workshop:has\(> \.dev-ws:not\(\[data-ws-tab="needs"\]\):not\(\[data-ws-tab="discussion"\]\):not\(\[data-ws-tab\^="c:"\]\)\) \{ flex-shrink: 0; \}/;
+  // Not the fitted tabs, Needs you and a topic's channel (#852 review); the
+  // Discussion grows now, as posts (26 Nov 2026).
+  const rule = /#dev-body:has\(> #dev-workshop > \.dev-ws:not\(\[data-ws-tab="needs"\]\):not\(\[data-ws-tab\^="c:"\]\)\),\s*#dev-workshop:has\(> \.dev-ws:not\(\[data-ws-tab="needs"\]\):not\(\[data-ws-tab\^="c:"\]\)\) \{ flex-shrink: 0; \}/;
   assert.match(CSS, rule, 'the two links above a growing tab do not shrink');
   // It lands AFTER the chain it overrides, so equal-or-higher specificity and
   // source order both favour it.
@@ -4634,8 +4278,45 @@ test('#3651: on All items one header pins, the tabs and the head, in the pane\'s
   assert.doesNotMatch(body, /enabled/, 'and not only from 700px');
 });
 
-
-
+test('#7286: on a phone the pinned place bar paints nothing, so the top bar stays whole', () => {
+  // THE BUG. Scrolled on All items on a phone, an 18px strip in the card's
+  // colour (white in light, near black in dark) lay across the foot of the
+  // blue top bar and cut the back disc, the wordmark, the bell and the
+  // account button. Under 768px the place bar IS the 18px band, tucked under
+  // the header's foot (place-bar.tsx), and the look's fill for a pinned bar
+  // was written at every width, outranking the phone's `background: none`.
+  // From 768px the bar is the panel's first row, so it keeps the fill there.
+  const css = CSS.replace(/\/\*[\s\S]*?\*\//g, '');
+  const rules = [];
+  const stack = [];
+  let prelude = '';
+  for (let i = 0; i < css.length; i += 1) {
+    const ch = css[i];
+    if (ch === '{') {
+      const selector = prelude.trim();
+      rules.push({ selector, body: css.slice(i + 1, css.indexOf('}', i)), at: stack.slice() });
+      stack.push(selector);
+      prelude = '';
+    } else if (ch === '}') {
+      stack.pop();
+      prelude = '';
+    } else {
+      prelude += ch;
+    }
+  }
+  // No rule outside `min-width: 768px` gives the pinned place bar a fill.
+  const pinned = rules.filter((r) => /\[data-ws-pinned\] > \.dev-ws-placebar/.test(r.selector)
+    && /background(-color)?\s*:/.test(r.body));
+  assert.equal(pinned.length, 1, 'one rule fills the pinned place bar');
+  assert.deepEqual(pinned[0].at, ['@media (min-width: 768px)'],
+    'and only from 768px, where the bar is the panel\'s first row');
+  assert.match(pinned[0].body, /background-color: var\(--wip-card-bg\);/);
+  // The head that words scroll under keeps its fill at every width.
+  const heads = rules.filter((r) => /\.dev-ws-pane-head/.test(r.selector)
+    && /background-color: var\(--wip-card-bg\)/.test(r.body));
+  assert.equal(heads.length, 1, 'the pane head is filled once');
+  assert.deepEqual(heads[0].at, [], 'and unconditioned');
+});
 
 test('the strip insets re-measure on every render, or a grouping switch leaves them stale', () => {
   // A REAL BUG, reported from the preview, when this hook still placed the
@@ -4729,9 +4410,12 @@ test('the Workshop keeps no swatch of its own — it imports the one the threads
   assert.equal(swatchFor('ada'), swatchFor('ada'));
   assert.ok(['#5b7553', '#c0532f', '#6fb3a8', '#4a6fa5', '#8a5a83', '#b08344'].includes(swatchFor('ada')),
     'and the colour comes from the shared six');
+  // Dedupe step 2: the sheet's replies are Messages' own row, whose face is
+  // format.tsx's UserAvatar, drawn in that same swatch.
   assert.match(read('frontend/src/features/dev-board/card/feed-thread.tsx'),
-    /import \{ swatchFor \} from '\.\.\/\.\.\/messages\/format';/,
+    /import \{ UserAvatar \} from '\.\.\/\.\.\/messages\/format';/,
     'the sheet reads the same module — that is what makes the two match');
+  assert.match(read('frontend/src/features/messages/format.tsx'), /style=\{\{ backgroundColor: swatchFor\(label\) \}\}/);
 });
 
 // ── The theme order holds between sorts ────────────────────────────────
@@ -4791,7 +4475,7 @@ test('a run that does not know its total yet still shows its bar: "Checks" on th
   const brief = { kind: 'change', noun: 'Change', n: 4577, by: 'bob', mine: false, category: '', replies: 0, linked: [], closed: [], stage: 'run', at: 0,
     tags: [{ label: 'Checks', tone: 'run', title: tag.title, progress: tag.progress }] };
   const html = renderToHtml(createElement(WorkRow, { row: { ...row, brief }, slug: 'demo-app' }));
-  assert.match(html, /<span class="dev-ws-tag" data-tone="run" title="Checks starting\.[^"]*"><span class="dc-status-spinner-arc" aria-hidden="true"><\/span>Checks<span class="checks-chip-bar checks-chip-bar-busy" role="progressbar" aria-valuemin="0" aria-label="Checks starting"><\/span><\/span>/);
+  assert.match(html, /<span data-state-tag="working" class="one-tag one-tag-plain one-tag-working dev-ws-tag" title="Checks starting\.[^"]*"><span class="dc-status-spinner-arc" aria-hidden="true"><\/span>Checks<span class="checks-chip-bar checks-chip-bar-busy" role="progressbar" aria-valuemin="0" aria-label="Checks starting"><\/span><\/span>/);
 });
 
 // #6145 (2 Nov 2026): a row's side panel is portalled to <body>, so it stayed
@@ -4982,18 +4666,18 @@ test('#6098: the card\'s Vote button keeps focus while its vote is sent, and tak
   assert.match(CSS, /\.dev-vote-btn\[aria-disabled="true"\] \{ cursor: progress; opacity: 0\.75; \}/);
 });
 
-test('#6098: the request\'s ballot and its vote to close keep the button that was pressed focused', () => {
+test('#6098: the request\'s ballot keeps the button that was pressed focused, and its vote to close is the one Vote', () => {
   const src = read('frontend/src/features/dev-board/topic/thread-changes.tsx');
-  assert.doesNotMatch(src, /disabled=\{busy\}/, 'neither the ballot nor the close vote is switched off mid-vote');
+  assert.doesNotMatch(src, /disabled=\{busy\}/, 'the ballot is not switched off mid-vote');
   assert.match(src, /data-ballot-option=\{c\.key\}\s*aria-disabled=\{busy \|\| undefined\}/);
-  // #6990: the chosen side is locked too, so it is `busy || on`.
-  assert.match(src, /aria-pressed=\{on\}\s*aria-disabled=\{busy \|\| on \|\| undefined\}\s*data-close-vote=\{side\}\s*data-sending=\{sending \? 'true' : undefined\}/);
   assert.match(src, /onClick=\{\(e\) => \{ if \(!on\) void choose\(c\.pick, e\.currentTarget\); \}\}/, 'the pressed button is what comes back');
-  assert.match(src, /onClick=\{\(e\) => \{ void vote\(side, e\.currentTarget\); \}\}/);
   assert.match(src, /if \(active && active !== document\.body\) return;/, 'only where focus was actually lost');
   assert.match(src, /focus\(\{ preventScroll: true \}\)/, 'and the page does not scroll under it');
   assert.match(src, /refocusAfterVote\(box\.current, 'ballot-option', from, wasFocused\)/);
-  assert.match(src, /refocusAfterVote\(box\.current, 'close-vote', from, wasFocused\)/);
+  // The vote to close and a decision's vote are the change page's Vote
+  // (VoteButton), which takes focus back itself after the picker sends.
+  assert.doesNotMatch(src, /data-close-vote/, 'no Yes and No of their own');
+  assert.equal((src.match(/<VoteButton yes=\{specs\.yes\} no=\{specs\.no\} \/>/g) || []).length, 2);
 });
 
 // ── #6987: a vote that never got sent says so ─────────────────────────
@@ -5004,15 +4688,15 @@ test('#6098: the request\'s ballot and its vote to close keep the button that wa
 // word. The prompt is raced against a watchdog now, and castIssueVote
 // answers true only when the server took the vote (as castVote does).
 
-test('#6987: the Votes card shows "Sending…" on the side that is being sent', () => {
+test('#6987: a vote to close and a decision\'s vote say "Sending…" through the one Vote', () => {
+  // They are the change page's Vote (VoteButton), which reads the sending
+  // store by its call and the decision's id (`castIssueVote:<id>`), as the
+  // change page's own does for `castVote:<id>`.
   const src = read('frontend/src/features/dev-board/topic/thread-changes.tsx');
-  assert.match(src, /import \{ voteSendingStore \} from '\.\.\/card\/cards-store';/);
-  assert.match(src, /const sendingSide = sendingAll\[`castIssueVote:\$\{close\.id\}`\] \|\| null;/, 'a request\'s close vote reads its own key');
-  assert.match(src, /const sendingSide = sendingAll\[`castIssueVote:\$\{g\.id\}`\] \|\| null;/, 'and a decision\'s card reads its own');
-  assert.match(src, /const sending = sendingSide === \(side === 'up' \? 'yes' : 'no'\);/, 'only the side that was sent');
-  assert.match(src, /\{sending \? t\('project:topic\.thread\.close\.sending'\) :/, 'the label replaces Yes or No');
+  assert.match(src, /act: \{ fn: 'castIssueVote', args: \[id, 'up'\] \}/);
+  assert.match(CARD_TSX, /const sendKey = `\$\{yes\.act\?\.fn\}:\$\{String\(yes\.act\?\.args\?\.\[0\] \?\? ''\)\}`;/);
+  assert.match(CARD_TSX, /\{sending \? t\('project:card\.vote\.sending'\) : \(/, 'the face says it is on its way');
   assert.doesNotMatch(src, /disabled=\{busy\}/, 'never switched off mid-vote, so focus stays');
-  assert.equal(message('project:topic.thread.close.sending'), 'Sending…');
 });
 
 test('#6987: castIssueVote answers only when the server took the vote', async () => {

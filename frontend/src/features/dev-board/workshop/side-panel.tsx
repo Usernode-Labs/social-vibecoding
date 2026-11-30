@@ -36,16 +36,15 @@
  * open for the next screen to restore.
  */
 
-import { useEffect, useLayoutEffect, useRef, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 import { ArrowRightIcon, XIcon } from '@/components/ui/icons';
 
 import { useMessages } from '../../../lib/i18n/react';
-import { dirSign } from '../../../lib/i18n/direction';
-import { armOnMove, readSplitWidth, splitKey, startSplitDrag, writeSplitWidth, type SplitDrag } from '../../../lib/split-drag';
 import { callAppView } from '../card/fold';
 import { DetailSlot } from '../../detail/detail-slot';
+import { SideDivider } from './side-divider';
 import { setWorkshopSideActions } from './side-actions';
 import type { TopicRef } from './work-row';
 
@@ -59,11 +58,9 @@ export function TopicSidePanel({ item, onClose }: { item: TopicRef; onClose: () 
   // filter bar: the mount publishes through a `flushSync`
   // (lib/legacy-portals.tsx), which React drops while it is still
   // committing — and an effect body is inside the commit. mountThread then
-  // reads its container before the shell is in the DOM, finds no
-  // `#gc-thread-input`, and skips the whole composer wiring (submit, the
-  // draft, Enter, attachments and the three autocomplete controllers), so
-  // typing @, # or : in the panel's Reply box opened nothing (#4629).
-  // From the microtask the flushSync runs and the composer is wired.
+  // read its container before the shell was in the DOM, and the panel's
+  // Reply box was never wired (#4629). From the microtask the flushSync
+  // runs and the page, its box included, is drawn at once.
   useEffect(() => {
     let live = true;
     queueMicrotask(() => { if (live) void callAppView('openTopicInPanel', item.kind, item.id); });
@@ -124,104 +121,4 @@ export function TopicSidePanel({ item, onClose }: { item: TopicRef; onClose: () 
       </div>
     </aside>
   ), document.body);
-}
-
-/**
- * THE LINE BETWEEN THE LIST AND THE PANEL IS A HANDLE (18 Nov 2026). It
- * shows a grip under the pointer, and dragging it moves the line: the list
- * takes the width it is dragged to and the panel the rest, since both read
- * `--dev-ws-side-list-w` (app.css). The width is kept for the next visit;
- * a double-click goes back to the default. The arrow keys move it too.
- * The list keeps 360px and the panel 440px whatever the drag.
- */
-const LIST_W_KEY = 'homeroom:ws-side-list-w';
-const LIST_MIN = 360;
-const KEY_STEP = 24;
-
-function listWidthValue(px: number): string {
-  // The panel's floor, 440px, and the inset, gap and margin around them.
-  return `clamp(${LIST_MIN}px, ${Math.round(px)}px, calc(var(--platform-usable-w) - 2 * var(--platform-gutter, 0px) - 520px))`;
-}
-
-function applyListWidth(px: number | null): void {
-  if (typeof document === 'undefined') return;
-  if (px == null) document.body.style.removeProperty('--dev-ws-side-list-w');
-  else document.body.style.setProperty('--dev-ws-side-list-w', listWidthValue(px));
-}
-
-/** The list's width on screen now: what a drag starts from. */
-function listWidthNow(): number {
-  const list = document.getElementById('dev-workshop');
-  return list ? list.getBoundingClientRect().width : 600;
-}
-
-const LIST_DRAG: SplitDrag = {
-  start: listWidthNow,
-  apply: applyListWidth,
-  // Keep what the screen shows, not what the pointer reached past a floor.
-  done: () => writeSplitWidth(LIST_W_KEY, listWidthNow()),
-};
-
-/**
- * The grip stands in the middle of the gap the reader SEES: between the
- * list's edge and the page's pill, not the panel's box (which keeps room for
- * the cards' shadows inside it). Both edges are read off the screen, so it
- * holds whatever the list's own insets are; it is placed again when the
- * window changes and as the pointer comes to it, since the pill arrives a
- * moment after the panel.
- */
-function placeDivider(el: HTMLElement | null): void {
-  const panel = el?.parentElement;
-  const list = document.getElementById('dev-workshop');
-  if (!el || !panel || !list) return;
-  const p = panel.getBoundingClientRect();
-  const l = list.getBoundingClientRect();
-  const page = panel.querySelector<HTMLElement>('#gc-thread-bar .messages-thread-header, #gc-thread-head');
-  const c = page ? page.getBoundingClientRect() : p;
-  const rtl = dirSign() < 0;
-  const mid = rtl ? (l.left + c.right) / 2 : (l.right + c.left) / 2;
-  const fromStart = rtl ? p.right - mid : mid - p.left;
-  el.style.insetInlineStart = `${Math.round(fromStart - el.offsetWidth / 2)}px`;
-}
-
-function SideDivider(): ReactNode {
-  const t = useMessages('agent');
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    applyListWidth(readSplitWidth(LIST_W_KEY, LIST_MIN));
-    return () => applyListWidth(null);
-  }, []);
-  useLayoutEffect(() => {
-    const place = () => placeDivider(ref.current);
-    place();
-    const late = window.setTimeout(place, 600);
-    window.addEventListener('resize', place);
-    const disarm = armOnMove(ref.current);
-    return () => { window.clearTimeout(late); window.removeEventListener('resize', place); disarm(); };
-  }, []);
-  const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => startSplitDrag(e, LIST_DRAG);
-  const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>) => {
-    if (splitKey(e.key, KEY_STEP, LIST_DRAG)) e.preventDefault();
-  };
-  const reset = () => {
-    writeSplitWidth(LIST_W_KEY, null);
-    applyListWidth(null);
-  };
-  return (
-    <div
-      className="dev-ws-side-divider split-handle"
-      role="separator"
-      aria-orientation="vertical"
-      aria-label={t('agent:sidePanel.resize')}
-      title={t('agent:sidePanel.resizeTitle')}
-      tabIndex={0}
-      data-ws-side-divider=""
-      ref={ref}
-      onPointerEnter={() => placeDivider(ref.current)}
-      onFocus={() => placeDivider(ref.current)}
-      onPointerDown={onPointerDown}
-      onKeyDown={onKeyDown}
-      onDoubleClick={reset}
-    />
-  );
 }

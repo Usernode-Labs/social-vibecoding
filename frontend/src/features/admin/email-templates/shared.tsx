@@ -12,10 +12,15 @@ import { AdminUI } from '../admin-console.js';
 
 export interface Placeholder { name: string; description: string; kind?: string; fromCode?: boolean }
 
+// For an email of the drip: who it is from, what sends it, when, and what
+// stops it. Nothing sends these yet, so their templates stay drafts.
+export interface DripInfo { from: string; trigger: string; timing: string; skip: string; nudge: boolean }
+
 export interface ActionInfo {
   action: string;
   label: string;
   englishOnly: boolean;
+  drip?: DripInfo | null;
   required: { html: string[]; text: string[] };
   placeholders: Placeholder[];
 }
@@ -26,7 +31,8 @@ export interface TemplateRow {
   name: string;
   layout_family_id: number | null;
   version: number;
-  status: 'live' | 'archived';
+  // A draft is saved and previewed but never sent.
+  status: 'live' | 'archived' | 'draft';
   subject: string;
   preheader: string;
   why: string;
@@ -107,6 +113,8 @@ export function readFailure(status: number, data: any): Failure {
   const said = data && typeof data.error === 'string' && data.error ? data.error : '';
   if (status === 0) return { kind: 'message', message: 'Could not reach the platform. Nothing was changed; try again.' };
   if (status === 409 && data && data.code === 'retry') return { kind: 'retry', message: said || RETRY };
+  // Not a newer version to reload: nothing sends this email yet, so it stays a draft.
+  if (status === 409 && data && data.code === 'not_sending') return { kind: 'message', message: said || 'Nothing sends this email yet, so it stays a draft.' };
   if (status === 409) return { kind: 'conflict', message: said || CONFLICT };
   if (status === 400 && data && Array.isArray(data.errors) && data.errors.length) {
     const errors = data.errors
@@ -185,6 +193,24 @@ export const isLive = (row: { status: string; deleted_at: string | null }) => ro
 
 export function liveTemplate(payload: TemplatesPayload, action: string): TemplateRow | null {
   return payload.templates.find((t) => t.action === action && isLive(t)) || null;
+}
+
+export const isDraft = (row: { status: string; deleted_at: string | null }) => row.status === 'draft' && !row.deleted_at;
+
+/** The action's open draft: the version an admin is still working on, never sent. */
+export function draftTemplate(payload: TemplatesPayload, action: string): TemplateRow | null {
+  return payload.templates.find((t) => t.action === action && isDraft(t)) || null;
+}
+
+/**
+ * The emails that wear a layout: each action whose live version or open draft
+ * names it, once. A draft counts, because deleting the layout moves it too.
+ */
+export function layoutWearers(payload: TemplatesPayload, familyId: number): string[] {
+  return payload.actions
+    .filter((a) => [liveTemplate(payload, a.action), draftTemplate(payload, a.action)]
+      .some((t) => !!t && t.layout_family_id === familyId))
+    .map((a) => a.label);
 }
 
 export function liveLayouts(payload: TemplatesPayload): LayoutRow[] {
@@ -271,7 +297,8 @@ interface KeptBase {
   language?: { locale: string; draft: any; opened: any } | null;
 }
 export type KeptDraft =
-  | (KeptBase & { kind: 'template'; action: string; isNew: boolean })
+  // `version`: 'live' when the live version was being edited beside a waiting draft.
+  | (KeptBase & { kind: 'template'; action: string; isNew: boolean; version?: 'draft' | 'live' })
   | (KeptBase & { kind: 'layout'; familyId: number | null });
 
 const signedInId = (): number | null => {

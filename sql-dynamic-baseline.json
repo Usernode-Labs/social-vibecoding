@@ -250,7 +250,7 @@
     {
       "source": "src/routes/chat.js",
       "kind": "structural-template",
-      "fingerprint": "8fa09856905a3850d87a",
+      "fingerprint": "077933f1d8260a79280b",
       "count": 1,
       "preview": "`SELECT m.id, m.user_id, u.username, m.content, m.msg_type, m.metadata, m.thread_type, m.thread_ref, m.created_at, m.edited_at, m.posted_via, m.deleted_at, m.mo"
     },
@@ -407,6 +407,13 @@
       "fingerprint": "aca74cdfc7794b9a7f9d",
       "count": 1,
       "preview": "MY_FEEDBACK_SELF_APP_SQL"
+    },
+    {
+      "source": "src/routes/feedback.js",
+      "kind": "structural-template",
+      "fingerprint": "a9b88cbfef4272622fbc",
+      "count": 1,
+      "preview": "`SELECT ${appAccess.ACCESS_COLUMNS}, repo_url FROM apps WHERE slug = $1`"
     },
     {
       "source": "src/routes/feedback.js",
@@ -1443,6 +1450,13 @@
       "fingerprint": "d7a070a025b2937f44aa",
       "count": 1,
       "preview": "`SELECT ${appAccess.ACCESS_COLUMNS}, name, community_id FROM apps WHERE slug = $1`"
+    },
+    {
+      "source": "src/services/homeroom-bot-about-project.js",
+      "kind": "structural-template",
+      "fingerprint": "b9371705801b4510dd73",
+      "count": 1,
+      "preview": "`SELECT ${appAccess.ACCESS_COLUMNS}, repo_url FROM apps WHERE id = $1`"
     },
     {
       "source": "src/services/homeroom-bot-activity.js",

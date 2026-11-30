@@ -157,15 +157,15 @@ test('#3977: Approve opens the picker a group\'s vote opens, and reads Approved 
   assert.match(group, /^<button type="button" class="dev-vote-btn" data-vote-btn="open" aria-haspopup="dialog"/);
   assert.match(group, />Vote<svg/);
   // One button, one path: the solo face is the group's button with other
-  // words, so the board, the folded row (fold.tsx) and the change page
-  // (change-head.tsx, its Votes card), which all draw VoteButton, open the picker alike.
+  // words, so the board's row (work-row.tsx) and the change page
+  // (change-head.tsx, its Votes card), which both draw VoteButton, open the picker alike.
   const fn = CARD_SRC.slice(CARD_SRC.indexOf('export function VoteButton('), CARD_SRC.indexOf('export function VotePicker('));
   assert.match(fn, /const approve = !!yes\.approve && yes\.act\?\.fn === 'castVote';/);
   assert.equal((fn.match(/<button\b/g) || []).length, 1, 'no second, one-tap button');
   assert.match(fn, /onClick=\{toggle\}/, 'the press opens the picker (popover on desktop, sheet on touch)');
   assert.doesNotMatch(fn, /send\(yes, null\); \}\}/, 'the one tap is gone');
   assert.match(fn, /approve=\{approve\}/, 'the picker is told it is an approval');
-  for (const file of ['frontend/src/features/dev-board/card/fold.tsx', 'frontend/src/features/dev-board/topic/change-head.tsx']) {
+  for (const file of ['frontend/src/features/dev-board/workshop/work-row.tsx', 'frontend/src/features/dev-board/topic/change-head.tsx']) {
     const src = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
     assert.match(src, /<VoteButton yes=\{[^}]+\} no=\{[^}]+\} \/>/, `${file} draws the same button`);
   }
@@ -255,8 +255,8 @@ test('#4270: ⋯ no longer offers a separate "Don\'t approve"', () => {
   // #3977 left B7's item in place: the same castVote No, whose line castVote
   // asked for by its own prompt. With Approve opening the picker, that was
   // two ways to one No, one of them without the box. It is gone; Don't
-  // approve is the picker's No side (the test above), on the board, the
-  // folded row and the change page alike.
+  // approve is the picker's No side (the test above), on the board's row
+  // and the change page alike.
   const AppView = makeAppView();
   AppView.appData = { slug: 'plant-pal', audience: 'solo' };
   for (const pr of [change(), change({ my_vote: 'yes' }), change({ username: 'someone', user_id: 5 })]) {
@@ -272,21 +272,20 @@ test('#4270: ⋯ no longer offers a separate "Don\'t approve"', () => {
   assert.equal(message('project:card.vote.picker.dontApprove'), 'Don’t approve');
 });
 
-test('#3977: the Needs you tab\'s vote sheet is the same picker, as an approval', () => {
+test('#3977: the Needs you queue\'s row carries the approval, and the one vote picker says Approve', () => {
   // Its row's Yes carries `approve` from `_cardVoteButtonSpecs` (app-view.js
-  // builds the queue; tests/dev-workshop.test.js renders the tab). #5365:
-  // the Yes spec also carries the advisory/uncounted flags the card puts
-  // there, so the feed's item can label a vote that does not decide.
+  // builds the queue). #5365: the Yes spec also carries the advisory/
+  // uncounted flags the card puts there, so a vote that does not decide is
+  // labelled. The picker that says it is the change page's own (VotePicker,
+  // dev-card.tsx); the Needs you reel's inline copy of it is gone.
   assert.match(SRC, /yes: yes \? \{[\s\S]*?\.\.\.\(yes\.approve \? \{ approve: true \} : \{\}\),[\s\S]*?\.\.\.\(yes\.uncounted \? \{ uncounted: true \} : \{\}\),[\s\S]*?\.\.\.\(yes\.advisory \? \{ advisory: true \} : \{\}\),[\s\S]*?\} : null,/);
-  const { NeedsVoteForm } = loadTsx('frontend/src/features/dev-board/workshop/workshop.tsx');
+  const { VotePicker } = loadTsx('frontend/src/features/dev-board/card/dev-card.tsx');
   const noop = () => {};
-  const row = (approve) => ({
-    t: 'card', key: 'needs:proposal:7', kind: 'vote', ask: 'Should this change go in?',
-    yes: { label: 'Yes (0/1)', tally: '0/1', act: { fn: 'castVote', args: [7, 'yes', 3] }, ...(approve ? { approve: true } : {}) },
-    no: { label: 'No (0/1)', tally: '0/1', act: { fn: 'castVote', args: [7, 'no', 3] } },
-  });
-  const draw = (approve, side = 'yes', noChoice = null) => renderToHtml(createElement(NeedsVoteForm, {
-    row: row(approve), slug: 'plant-pal', side, line: '', noChoice,
+  const yes = (approve) => ({ key: 'yes', label: 'Yes (0/1)', tally: '0/1', act: { fn: 'castVote', args: [7, 'yes', 3] }, ...(approve ? { approve: true } : {}) });
+  const no = { key: 'no', label: 'No (0/1)', tally: '0/1', act: { fn: 'castVote', args: [7, 'no', 3] } };
+  const draw = (approve, side = 'yes', noChoice = null) => renderToHtml(createElement(VotePicker, {
+    yes: yes(approve), no, prior: null, side, line: '', noChoice, reasonId: 'vote-7',
+    tally: (a) => a.tally || '', withLine: true, approve,
     onSide: noop, onLine: noop, onNoChoice: noop, onBoxKey: noop, onCancel: noop, onSend: noop,
   }));
   const solo = draw(true);

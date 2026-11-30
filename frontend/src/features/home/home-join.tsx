@@ -32,9 +32,9 @@ export function HomeJoin() {
   // Only while Home is the screen on show (#6591). Home stays mounted behind
   // every other screen, so reading at mount meant every page load, wherever
   // it landed, asked for the whole public directory: the slowest request the
-  // shell makes. The read waits for the first time Home is shown; coming
-  // back to Home asks `readDirectory` again, which answers from the read
-  // already made.
+  // shell makes. The read waits for the first time Home is shown; it includes
+  // its own quiet retries (request #7285), and coming back to Home after a
+  // failure reads again on its own, because a failed round clears the cache.
   const shown = useVisibility('home-screen', true);
   useEffect(() => {
     if (!shown) return undefined;

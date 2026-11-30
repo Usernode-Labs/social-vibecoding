@@ -418,6 +418,10 @@ export function useChannelHandles(): ReadonlySet<string> {
   const list = channels();
   return handleSetFor(list);
 }
+/** The same handles, read once without subscribing (a Discussion post's `#name` links). */
+export function channelHandles(): ReadonlySet<string> {
+  return handleSetFor(channels());
+}
 const handleSets = new WeakMap<ChannelRef[], ReadonlySet<string>>();
 function handleSetFor(list: ChannelRef[]): ReadonlySet<string> {
   let set = handleSets.get(list);
@@ -1313,7 +1317,7 @@ export function close(): void {
 export function embed(
   conversationId: number,
   at: { threadRootId?: number | null; focusMessageId?: number | null } | null = null,
-  { threadsOnly = false }: { threadsOnly?: boolean } = {},
+  { threadsOnly = false, host = null }: { threadsOnly?: boolean; host?: string | null } = {},
 ): void {
   if (!validId(conversationId) || state.route.open) return;
   // #3653: a door into the room can name a place in it — a reply thread to
@@ -1324,6 +1328,11 @@ export function embed(
   const focus = validId(askedFocus) ? askedFocus : null;
   if (state.route.embedded && state.route.conversationId === conversationId) {
     // Already in place: the room stays, and moves to what the door names.
+    // A page that names itself takes it over from the page that held it
+    // (30 Nov 2026, `host`), with the thread or new chat open in it.
+    if (host && state.route.host !== host) {
+      publish({ route: { ...state.route, host } });
+    }
     if (root && state.route.threadRootId !== root) {
       publish({ thread: null, route: { ...state.route, threadRootId: root } });
     }
@@ -1342,6 +1351,7 @@ export function embed(
     route: {
       open: false, embedded: true, conversationId, appSlug: null, threadRootId: root, focusMessageId: focus,
       ...(threadsOnly ? { threadsOnly: true } : {}),
+      ...(host ? { host } : {}),
     },
     thread: null, nextAfter: null, threadError: null, discussionContext: null, discussionError: null, unreadMark: null,
     // A conversation whose stream this embed never reads starts with none of
@@ -1352,9 +1362,15 @@ export function embed(
   void loadThread(conversationId);
 }
 
-/** The page is leaving: close the room it embedded, unless Messages has since taken the store. */
-export function release(conversationId: number): void {
-  if (state.route.embedded && state.route.conversationId === conversationId) close();
+/**
+ * The page is leaving: close the room it embedded, unless Messages has since
+ * taken the store, or (30 Nov 2026) another page holds it now: a page that
+ * names itself (`host`) gives back only a room it holds, or one nobody named.
+ */
+export function release(conversationId: number, host: string | null = null): void {
+  if (!state.route.embedded || state.route.conversationId !== conversationId) return;
+  if (host && state.route.host && state.route.host !== host) return;
+  close();
 }
 
 export function isOpen(): boolean {

@@ -305,7 +305,8 @@ test('#6245: a row pressed in an opened group keeps its place, and a live refres
   assert.match(lists, /onPointerEnter: start,\s+onPointerLeave: end,/, 'the pointer over the band holds it');
   assert.match(lists, /onFocus: \(e: React\.FocusEvent\) => \{ if \(!within\(e\.relatedTarget\)\) start\(\); \},/,
     'a row with keyboard focus holds it too');
-  assert.match(lists, /data-ai-list="work"\s+\{\.\.\.needs\.handlers\}/, 'on Needs you alone');
+  // 30 Nov 2026: every band is drawn in the shared Band frame, which takes the handlers for its section.
+  assert.match(lists, /list="work"\s+flush=\{flush\}\s+sectionRef=\{needs\.ref\}\s+sectionProps=\{needs\.handlers\}/, 'on Needs you alone');
   assert.match(lists, /<BandRows lines=\{needs\.held\}/, 'and it draws the held order');
 
   // Rendered folded, the lit row joins the band's first six (24 Nov 2026).
@@ -1250,7 +1251,7 @@ test('the first render is the prerender: hidden, the bot\'s name, no rows; lists
   assert.match(src, /const conversationUp = columnOpen \|\| !!at\?\.threadRootId;/);
   // 14 Nov 2026: threads only. Nothing of the conversation's own stream is
   // read, drawn or marked read (messages/store.ts loadThreadsOnly).
-  assert.match(src, /<EmbeddedConversation conversationId=\{botId!\} active=\{visible && columnOpen\} at=\{at\} threadsOnly \/>/);
+  assert.match(src, /<EmbeddedConversation conversationId=\{botId!\} active=\{visible && columnOpen\} at=\{at\} threadsOnly host="ai" \/>/);
   assert.match(src, /void loadConversations\(\);/, 'and the list of conversations is read, for the tab\'s badge');
   // Ask Homeroom bot opens a new chat; a private thread opens in the column,
   // and before the page knows its width, by its address.
@@ -1315,7 +1316,7 @@ test('#7140: a thread beside the list sits on the tab\'s own ground, never a whi
   // come back as the thread's (the second copy of the list that did is
   // covered by tests/side-panel.test.js and tests/thread-one-page.test.js).
   const css = read('public/css/app.css');
-  const rule = css.match(/#ai-screen\[data-ai-docked\] \.ai-main-pane:has\(\.dev-private-thread\) \{([^}]*)\}/);
+  const rule = css.match(/:is\(#ai-screen\[data-ai-docked\], #dev-ws-chat\) \.ai-main-pane:has\(\.dev-private-thread\) \{([^}]*)\}/);
   assert.ok(rule, 'the docked column\'s thread rule exists');
   assert.match(rule[1], /background: none;/);
   assert.match(rule[1], /border: 0;/);
@@ -1933,13 +1934,13 @@ test('a request opened beside the bot list fills the column, not a box inside it
   const scope = ':is\\(html\\.in-side-panel\\.side-panel-beside-ai, \\.dev-ws-side\\)';
   assert.match(css, new RegExp(`${scope} #dev-topic-thread \\{\\s*padding-top: 0;\\s*\\}`),
     'the host drops its 12px top shoulder');
-  assert.match(css, new RegExp(`${scope} \\.dev-request,\\n#ai-screen \\.dev-private-thread \\{\\s*/\\*[^*]*\\*/\\s*--thread-gutter: 12px;\\s*max-width: none;\\s*margin-inline: 0;\\s*padding-inline: 0;\\s*\\}`),
+  assert.match(css, new RegExp(`${scope} \\.dev-request,\\n:is\\(#ai-screen, #dev-ws-chat\\) \\.dev-private-thread \\{\\s*/\\*[^*]*\\*/\\s*--thread-gutter: 12px;\\s*max-width: none;\\s*margin-inline: 0;\\s*padding-inline: 0;\\s*\\}`),
     'the page drops its 780px cap and centred 12px side margins');
-  assert.match(css, new RegExp(`${scope} \\.dev-request-sheet,\\n#ai-screen \\.dev-private-thread > \\.dev-request-sheet \\{[^}]*background: transparent;[^}]*backdrop-filter: none;`),
+  assert.match(css, new RegExp(`${scope} \\.dev-request-sheet,\\n:is\\(#ai-screen, #dev-ws-chat\\) \\.dev-private-thread > \\.dev-request-sheet \\{[^}]*background: transparent;[^}]*backdrop-filter: none;`),
     'the sheet takes the column\'s surface instead of painting its own fill and frost');
-  assert.match(css, new RegExp(`${scope} \\.dev-request-sheet,\\n#ai-screen \\.dev-private-thread > \\.dev-request-sheet \\{[^}]*box-shadow: none;`),
+  assert.match(css, new RegExp(`${scope} \\.dev-request-sheet,\\n:is\\(#ai-screen, #dev-ws-chat\\) \\.dev-private-thread > \\.dev-request-sheet \\{[^}]*box-shadow: none;`),
     'and lifts no shadow off it');
-  assert.match(css, new RegExp(`${scope} :is\\(\\.dev-request-bar, \\.dev-request-scroll\\),\\n#ai-screen \\.dev-private-thread > \\.dev-request-sheet > :is\\(\\.dev-request-bar, \\.dev-request-scroll\\) \\{\\s*padding-inline: var\\(--thread-gutter\\);\\s*\\}`),
+  assert.match(css, new RegExp(`${scope} :is\\(\\.dev-request-bar, \\.dev-request-scroll\\),\\n:is\\(#ai-screen, #dev-ws-chat\\) \\.dev-private-thread > \\.dev-request-sheet > :is\\(\\.dev-request-bar, \\.dev-request-scroll\\) \\{\\s*padding-inline: var\\(--thread-gutter\\);\\s*\\}`),
     'the 12px the wrapper gave the content stays on the bar and the transcript');
 });
 
@@ -2019,9 +2020,9 @@ test('the column is held inside the window, and the panel takes its place at its
   assert.doesNotMatch(css, /--side-panel-chosen-w/, 'one width no longer sizes both columns');
   // A wider Main holds its words to the 720px it used to be, so plan cards
   // and replies keep a readable line; below that the gutter is the part's own.
-  assert.match(css, /#ai-screen \.ai-main-pane \.messages-layout\[data-bot-threads\] :is\(\.chat-transcript, \.chat-status, \.chat-composer-bar\):not\(\.dev-request \*\) \{\s+padding-inline: max\(0px, calc\(\(100% - 720px\) \/ 2\)\);\s+\}/,
+  assert.match(css, /:is\(#ai-screen, #dev-ws-chat\) \.ai-main-pane \.messages-layout\[data-bot-threads\] :is\(\.chat-transcript, \.chat-status, \.chat-composer-bar\):not\(\.dev-request \*\) \{\s+padding-inline: max\(0px, calc\(\(100% - 720px\) \/ 2\)\);\s+\}/,
     'a thread\'s transcript, status line and composer are centred inside a wide column');
-  assert.match(css, /#ai-screen \.ai-main-pane \.messages-layout\[data-bot-threads\] \.chat-composer-bar:not\(\.dev-request \*\) \{\s+padding-inline: max\(12px, calc\(\(100% - 720px\) \/ 2\)\);\s+\}/,
+  assert.match(css, /:is\(#ai-screen, #dev-ws-chat\) \.ai-main-pane \.messages-layout\[data-bot-threads\] \.chat-composer-bar:not\(\.dev-request \*\) \{\s+padding-inline: max\(12px, calc\(\(100% - 720px\) \/ 2\)\);\s+\}/,
     'and never narrow its own 12px gutter');
   // 6 Nov 2026 (#6425): the lane is kept only while a column is open.
   assert.match(css, /#ai-screen\[data-ai-docked\]\[data-ai-open\] \{ padding-inline-end: var\(--ai-main-w\); \}/);
@@ -2039,7 +2040,7 @@ test('the column is held inside the window, and the panel takes its place at its
   assert.match(css, /#ai-screen \.ai-main-pane \{[^}]*inset-inline-end: 0;[^}]*width: calc\(var\(--ai-main-w\) \+ var\(--ai-edge, 0px\)\);/);
   // A thread alone in the column has its own head, which pads by the Duo's column (1 Nov 2026).
   // Phone review #70 (23 Nov 2026): and New chat's head, whose ✕ sat under the Wi-Fi ring held sideways.
-  assert.match(css, /#ai-screen \.ai-main-pane \.messages-thread-header\[data-reply-head="alone"\],\n[^\n]*\n[^\n]*\n#ai-screen \.ai-main-pane \[data-bot-new-thread-pane\] > \.messages-thread-header \{\s+padding-inline-end: calc\(16px \+ var\(--ai-edge, 0px\)\);\s+\}/,
+  assert.match(css, /:is\(#ai-screen, #dev-ws-chat\) \.ai-main-pane \.messages-thread-header\[data-reply-head="alone"\],\n[^\n]*\n[^\n]*\n:is\(#ai-screen, #dev-ws-chat\) \.ai-main-pane \[data-bot-new-thread-pane\] > \.messages-thread-header \{\s+padding-inline-end: calc\(16px \+ var\(--ai-edge, 0px\)\);\s+\}/,
     'a thread\'s title and New chat\'s ✕ stop beside the column, not under the clock');
   assert.match(read('frontend/src/features/messages/index.tsx'), /<header className="messages-thread-header" data-reply-head=\{alone \? 'alone' : undefined\}>/);
   assert.doesNotMatch(css, /\.messages-layout \{[^}]*padding-inline-end: var\(--ai-edge/, 'the chat runs under the column, below its head');
@@ -2065,7 +2066,7 @@ test('the column is held inside the window, and the panel takes its place at its
   // dropped too: the list's cards sit 16px (their own margin) from both.
   assert.match(css, /#ai-screen\[data-ai-docked\] \{ padding-inline-start: var\(--platform-rail-w, 0px\); \}/);
   assert.match(css, /#ai-screen \.ai-main-pane \{[^}]*width: calc\(var\(--ai-main-w\) \+ var\(--ai-edge, 0px\)\);/);
-  assert.match(css, /#ai-screen \.ai-main-pane > \.messages-layout \{ flex: 1 1 auto; height: auto; min-height: 0; \}/);
+  assert.match(css, /:is\(#ai-screen, #dev-ws-chat\) \.ai-main-pane > \.messages-layout \{ flex: 1 1 auto; height: auto; min-height: 0; \}/);
   assert.match(css, /html\[data-side-panel\] #ai-screen \.ai-main-pane \{ display: none; \}/);
   assert.match(css, /@media \(min-width: 768px\) \{\s+html\[data-side-panel\] #ai-screen \{ padding-inline-end: var\(--ai-main-w\); \}\s+\}/);
   assert.match(css, /body:has\(#ai-screen:not\(\.hidden\)\) \.side-panel \{\s+width: calc\(var\(--ai-main-w\) \+ var\(--ai-edge, 0px\)\);/, 'so the list does not move');
@@ -2074,7 +2075,7 @@ test('the column is held inside the window, and the panel takes its place at its
   const src = read('frontend/src/features/ai/index.tsx');
   assert.match(src, /import \{ SidePanelDivider \} from '\.\.\/side-panel\/side-panel';/);
   assert.match(src, /import \{\n\s+AI_MAIN_WIDTH_KEY,\n\s+AI_PREVIEW_COLUMN_WIDTH_KEY,\n\s+AI_PREVIEW_WIDTH_KEY,[^}]*\} from '\.\.\/side-panel\/resize';/);
-  assert.match(src, /<aside\s+id="ai-main-pane"\s+ref=\{mainRef\}\s+className="ai-main-pane"[^>]*>\s+<SidePanelDivider\s+panelRef=\{mainRef\}\s+shown=\{columnOpen\}\s+id="ai-main-divider"\s+controls="ai-main-pane"\s+widthKey=\{threeFits \? AI_PREVIEW_COLUMN_WIDTH_KEY : AI_MAIN_WIDTH_KEY\}\s+probe=\{threeFits \? threadProbe : undefined\}\s+watch=\{threeFits \? previewRef : undefined\}\s+collapsed=\{oneUp\}\s+onCollapse=\{snaps \? \(\) => setListClosed\(true\) : undefined\}\s+onRestore=\{snaps \? \(\) => setListClosed\(false\) : undefined\}\s+\/>/,
+  assert.match(src, /<aside\s+id="ai-main-pane"\s+ref=\{mainRef\}\s+className="ai-main-pane"[^>]*>\s+<SidePanelDivider\s+panelRef=\{mainRef\}\s+shown=\{columnOpen\}\s+id="ai-main-divider"\s+controls="ai-main-pane"\s+widthKey=\{threadWidthKey\}\s+probe=\{threeFits \? threadProbe : undefined\}\s+watch=\{threeFits \? previewRef : undefined\}\s+collapsed=\{oneUp\}\s+onCollapse=\{snaps \? \(\) => setListClosed\(true\) : undefined\}\s+onRestore=\{snaps \? \(\) => setListClosed\(false\) : undefined\}\s+\/>/,
     'and the edge is the way the list hides and comes back (#6963)');
   assert.match(read('frontend/src/features/side-panel/side-panel.tsx'), /export function SidePanelDivider\(\{\s+panelRef,\s+shown,\s+id = 'side-panel-divider',\s+controls = 'platform-side-panel',\s+widthKey,/);
 });
@@ -2105,7 +2106,7 @@ test('a preview beside the thread: both edges drag, each the width of the column
   assert.match(src, /\{layout === 'full' \? null : \(\s+<SidePanelDivider\s+panelRef=\{previewRef\}\s+shown=\{columnOpen\}\s+id="ai-preview-divider"\s+controls="ai-preview-pane"\s+widthKey=\{AI_PREVIEW_WIDTH_KEY\}\s+probe=\{previewProbe\}/);
   // The thread's edge keeps the three columns' width, bound and preview while
   // they fit, the list shown or put away (24 Nov 2026).
-  assert.match(src, /const threeFits = detailHere && fits === 'three';/);
+  assert.match(src, /const threeFits = previewHere && fits === 'three';/);
   assert.match(src, /const fits = detailLayout\('bot', \{ phone, wide: three \}\);/);
   assert.match(src, /const endAt = inlineStartOf\(box\);/, 'the thread is measured to where the preview begins');
   assert.match(src, /neighbourMin: listMin \+ Math\.max\(0, roomEnd - endAt\), endAt/,
@@ -2848,9 +2849,13 @@ test('#6838: the list scrolls up and down only; a row never pushes past its band
   // 24 Nov 2026 (the three bands): no chip rail; a row's title truncates (or
   // takes two lines where the list is narrow) and its pill never wraps.
   assert.doesNotMatch(lists, /overflow-x-auto/, 'nothing of the list\'s own scrolls sideways');
-  assert.match(lists, /const PILL = 'inline-flex h-6 shrink-0 items-center whitespace-nowrap /);
+  // The row's word is the one tag now (@/components/ui/state-tag, app.css
+  // `.one-tag`), which never wraps: `white-space: nowrap` on the shared part.
+  assert.match(lists, /<StateTag state="needs" data-ai-row-end="act">/);
+  assert.match(css, /html:root \.one-tag \{[^}]*flex: none;[^}]*white-space: nowrap;/);
   assert.match(lists, /className=\{`ai-row-title block truncate /);
-  assert.match(css, /#ai-screen \.ai-lists \.ai-row-title \{\n  display: -webkit-box;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 2;/);
+  // 30 Nov 2026: the same rule draws a project's All items, Only your work (AiBands in #dev-board-list).
+  assert.match(css, /:is\(#ai-screen, #dev-board-list\) \.ai-lists \.ai-row-title \{\n  display: -webkit-box;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 2;/);
   assert.match(lists, /<KindRail role="group"/, 'Done\'s kind chips ride the shared rail, which scrolls inside itself');
 });
 
@@ -2949,7 +2954,7 @@ test('the list put away beside a preview (24 Nov 2026): halves where three colum
 test('the list put away: one pane, or beside a preview the thread and the preview in halves, where three columns fit', () => {
   const index = read('frontend/src/features/ai/index.tsx');
   assert.match(index, /import \{ listLayout, setDocked, setListClosed, useListClosed \} from '\.\/list-closed';/);
-  assert.match(index, /const listClosed = useListClosed\(\);\s+const \{ snaps, oneUp, layout \} = listLayout\(\{ closed: listClosed, open: columnOpen, preview: detailHere, fits, phone \}\);/,
+  assert.match(index, /const listClosed = useListClosed\(\);\s+const \{ snaps, oneUp, layout \} = listLayout\(\{ closed: listClosed, open: columnOpen, preview: previewHere, fits, phone \}\);/,
     'one reading of the choice, the column and the window');
   assert.match(index, /setDocked\(docked && snaps && !phone\)/, 'the button is offered wherever the list\'s bar snaps');
   assert.match(index, /data-ai-list-closed=\{oneUp \? '' : undefined\}/);

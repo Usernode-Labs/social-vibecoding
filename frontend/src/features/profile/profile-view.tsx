@@ -30,6 +30,7 @@ import { CheckIcon, PencilSquareIcon } from '@/components/ui/icons';
 import { Skeleton, SkeletonGroup } from '@/components/ui/skeleton';
 import { useMessages } from '../../lib/i18n/react';
 import { useStoreState } from '../../lib/use-store-state';
+import { AppsLoadError } from '../apps/load-error';
 import {
   buildProfileView,
   publicAvatarView,
@@ -476,9 +477,19 @@ export function ProfileRoot(): ReactNode {
     );
   }
   if (view.kind === 'error') {
+    // #7284: a profile that could not be read draws the same block every
+    // failed load draws (Home's app list, Communities to join): the warning
+    // mark, what happened, that trying again is safe, then Try again. It
+    // covers the viewer's own profile and someone else's page; retry reads
+    // whichever the address names.
     return (
-      <div className="text-sm text-zinc-500 py-8 text-center dark:text-zinc-400 lg:max-w-2xl lg:mx-auto">
-        {t('profile:screen.loadFailed')}
+      <div className="lg:max-w-2xl lg:mx-auto">
+        <AppsLoadError
+          title={t('profile:screen.loadFailedTitle')}
+          detail={t('profile:screen.loadFailedDetail')}
+          rootAttrs={{ 'data-profile-load-error': '' }}
+          onRetry={() => Profile.retry()}
+        />
       </div>
     );
   }

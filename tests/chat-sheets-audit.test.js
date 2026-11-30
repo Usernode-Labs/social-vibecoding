@@ -31,13 +31,13 @@ test('C03: the phone\'s Messages list keeps the rows\' own type and time', () =>
 });
 
 test('C06: an empty reply box on a request or a channel shows Send faded, as Messages does', () => {
-  const composer = read('frontend/src/features/group-chat/composer.tsx');
-  assert.match(composer, /const files = slot\.attachments\.length \? '' : undefined;/);
-  assert.match(composer, /<form id=\{ids\.form\} className="messages-composer-card" data-gc-files=\{files\}>/);
-  assert.match(composer, /<form id=\{ids\.form\} className="gc-composer-card flex items-end gap-1\.5" data-gc-files=\{files\}>/);
+  // One message box (27 Nov 2026): a request's and a channel's box is
+  // Messages' own, which marks staged files on its card as the chat's did.
+  const composer = read('frontend/src/features/messages/composer.tsx');
+  assert.match(composer, /<div className="messages-composer-card" id=\{ids\.card\} data-gc-files=\{staged\.length \? '' : undefined\}>/);
+  assert.match(read('frontend/src/features/group-chat/composer.tsx'), /<MessageBox place=\{place\}/);
   assert.match(CSS, /\.messages-send:disabled \{ opacity: \.35; \}/);
   assert.match(CSS, /\.messages-composer-card:not\(\[data-gc-files\]\):has\(textarea:placeholder-shown\) \.messages-send \{ opacity: \.35; \}/);
-  assert.match(CSS, /\.gc-composer-card:not\(\[data-gc-files\]\):has\(textarea:placeholder-shown\) \.gc-send \{ opacity: \.35; \}/);
 });
 
 test('C04: a desktop conversation with nothing beside it keeps a reading width', () => {
@@ -48,9 +48,13 @@ test('C04: a desktop conversation with nothing beside it keeps a reading width',
 
 test('D13: the hover bar on somebody else\'s bubble hangs off its name line, beside the message', () => {
   const row = read('frontend/src/features/messages/message-row.tsx');
-  assert.match(row, /const barBesideHead = sided && !mine && !grouped;/);
-  assert.match(row, /\{status\}\{barBesideHead \? actions : null\}<\/div>\}/);
-  assert.match(row, /\{barBesideHead \? null : actions\}\n\s*<MessageActionSheet/);
+  // Dedupe step 2: `barPlacement` decides it once, for every place that
+  // draws the shared row (MessageRowView), which hangs the bar in its head.
+  const view = read('frontend/src/features/messages/message-row-view.tsx');
+  assert.match(row, /barInHead=\{placement === 'head'\}/);
+  assert.match(view, /if \(!sided \|\| mine\) return 'row';\n\s*return grouped \? 'bubble' : 'head';/);
+  assert.match(view, /\{meta\}\n\s*\{barInHead \? bar : null\}\n\s*<\/div>/);
+  assert.match(view, /\{barInHead \? null : bar\}\n\s*\{sheet\}/);
   assert.match(CSS, /\.messages-message-head > \.messages-message-actions \{ top: -10px; inset-inline-end: auto; inset-inline-start: calc\(100% \+ 8px\); \}/);
 });
 

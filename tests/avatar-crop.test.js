@@ -4,8 +4,7 @@
 // the viewer drags and zooms it inside the circle, and accepts or cancels,
 // before anything is staged.
 //
-// The arithmetic is EXECUTED (tests/lib/render-tsx.js `loadTsx`, the harness
-// tests/workshop-swipe-vote.test.js uses for its gesture maths): which way a
+// The arithmetic is EXECUTED (tests/lib/render-tsx.js `loadTsx`): which way a
 // drag moves the square, what zoom keeps still, where the edges stop it, and
 // what reaches the canvas. Each of those wrong is a photo cut from somewhere
 // the viewer did not choose, and nothing on screen would say so until the
@@ -289,7 +288,10 @@ test('it is a kit modal over the editor, presented the way the editor is', () =>
   // The Sheet (lib/sheet.ts) lifts the card into the kit's modal, flags the
   // root, and brings the card home before React removes it.
   assert.match(DIALOG, /const \{ rootRef, panelRef: cardRef \} = useSheet\(\{\s*kind: 'modal',\s*hugDesignWidth: true,/);
-  assert.match(SHEET_LIB, /home: 'placeholder'/);
+  // The Sheet's default home: a standing sheet (the Homeroom menu,
+  // Notifications) asks for 'body' instead, which this card does not.
+  assert.match(SHEET_LIB, /home = 'placeholder'/);
+  assert.doesNotMatch(DIALOG, /home: 'body'/);
   assert.match(SHEET_LIB, /adoptedOn: rootRef\.current \|\| undefined/);
   // Both kit-written nodes render a constant className.
   assert.match(DIALOG, /const ROOT_CLASS = '[^']*';/);
@@ -384,7 +386,7 @@ test('the Photo row says where a photo change stands until Save', () => {
     const html = renderToHtml(createElement(mod.ProfileEditSheet, { avatarUrl: null, initial: 'E', pendingPhoto }));
     return html.match(/id="profile-edit-photo-note"[^>]*>([^<]*)</)[1];
   };
-  assert.match(note(null), /You choose the part that shows before it is used\./);
+  assert.match(note(null), /Any size: big photos are made smaller, and you choose the part that shows\./);
   assert.match(note('new'), /not saved yet\. Press Save/);
   assert.match(note('removed'), /removed when you press Save/);
   assert.match(VIEW, /pendingPhoto=\{state\.pendingAvatarUrl \? 'new' : state\.pendingRemove \? 'removed' : null\}/);
