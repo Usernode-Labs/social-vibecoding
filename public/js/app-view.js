@@ -1231,46 +1231,6 @@ const AppView = {
       if (shot === 'themes') {
         AppView._workshopShot = 'themes';
       }
-      // `?shot=since-visit` gives the page a last visit to be since (#2183).
-      // The since-list is drawn only for a RETURNING reader — a first visit
-      // has no baseline and gets the dashboard alone — so a fresh browser,
-      // which is what the checks and the captures are, never sees its
-      // controls. This seeds the in-memory baseline a month back, before
-      // the Workshop's first paint reads it; nothing is written to storage,
-      // so a human who opens the link is not told they were here.
-      if (shot === 'since-visit') {
-        AppView._workshopSince[slug] = Date.now() - 30 * 86400000;
-      }
-      // `?shot=since-seen` is the quiet visit (#4457): the baseline seeded a
-      // month AHEAD (the staging demo stamps some mock rows past the clock),
-      // so nothing is new and Since your last visit says so in one line,
-      // while Week by week still lists the weeks. Nothing is written to
-      // storage, so a human who opens the link is not told they were here.
-      if (shot === 'since-seen') {
-        AppView._workshopSince[slug] = Date.now() + 30 * 86400000;
-      }
-      // `?shot=week-page` opens this week's own page in the Workshop tab
-      // (#4457): Week by week's first row, pressed through its own handler,
-      // as `?shot=board-open` presses a row, once the row is drawn. A
-      // human's first real gesture stops it, as there.
-      if (shot === 'week-page') {
-        AppView._workshopSince[slug] = Date.now() - 3 * 86400000;
-        let tries = 0;
-        const done = () => {
-          clearInterval(tick);
-          document.removeEventListener('pointerdown', onUserInput, true);
-          document.removeEventListener('keydown', onUserInput, true);
-        };
-        const onUserInput = (e) => { if (!e || e.isTrusted) done(); };
-        document.addEventListener('pointerdown', onUserInput, true);
-        document.addEventListener('keydown', onUserInput, true);
-        const tick = setInterval(() => {
-          if (App.currentApp !== slug || (tries += 1) > 40) { done(); return; }
-          if (document.querySelector('[data-ws-week-page]')) { done(); return; }
-          const row = document.querySelector('button[data-ws-week]');
-          if (row) row.click();
-        }, 300);
-      }
       // `?shot=quick-in-dialog` — the two quick filters after they have moved
       // into the Filters dialog for want of room on the strip's one line.
       //
@@ -13277,6 +13237,21 @@ const AppView = {
   // and the rest are joined into the line by workshop/work-row.tsx. Tag
   // tones: `run` (in flight), `ok` (live, passed), `warn` (worth knowing),
   // `bad` (stops it), `plain`.
+  // 30 Nov 2026: A ROW'S PICTURE on the Workshop's list
+  // (frontend/src/features/dev-board/list/board-list.tsx): the change's
+  // after still from its before & after shots, as the hub's Recently live
+  // reads it (_workshopVisuals), in the small copy the run saved where it
+  // saved one. Null for a request or a decision, and for a change with no
+  // verified shots: the row then shows its project's tile.
+  _briefPicture(kind, it) {
+    if (kind === 'issue' || kind === 'gov' || !it || !it.shots || typeof it.shots !== 'object') return null;
+    const pictures = AppView._workshopVisuals(null, it.shots);
+    if (!pictures || !pictures.protected || !pictures.after) return null;
+    const art = (Array.isArray(it.shots.artifacts) ? it.shots.artifacts : []).find((a) => a && a.url === pictures.after);
+    const thumb = (art && Array.isArray(art.sizes) ? art.sizes : [])
+      .find((copy) => copy && /^\/api\/apps\/[^/?#]+\/proposals\/\d+\/shots\/[0-9a-f]{32}\?size=thumb$/.test(String(copy.url || '')));
+    return thumb ? thumb.url : pictures.after;
+  },
   _workshopBrief(kind, item, card) {
     const it = item || {};
     const meId = App.user && App.user.id;
@@ -13360,6 +13335,7 @@ const AppView = {
       requested: kind === 'proposal' && it.requested_by_me === true && !mineBy,
       category: '',
       replies: 0, linked: [], closed: [], stage: 'worked', at: 0, ago: agoOf(it.created_at), tags, vote: null,
+      pic: AppView._briefPicture(kind, it),
     };
     if (kind === 'issue') {
       const ws = AppView._issueWorkState(it);
@@ -13541,8 +13517,9 @@ const AppView = {
 
   WORKSHOP_SEEN_KEY: 'workshopSeen',
   // A project page's four tabs under its coloured header: the hub (`status`),
-  // Discussion (its channel), Needs you and the Workshop, and All items, the
-  // page under the Workshop, and `plan`, the page under the hub where the
+  // Discussion (its channel), Needs you and the Workshop, and `all`, All
+  // items' old key, which lands on the Workshop now that the Workshop is
+  // that list (30 Nov 2026, _canonicalPlace), and `plan`, the page under the hub where the
   // people who joined read the first version's plan (#4074; visited, never
   // reopened on: _setWorkshopTab keeps the hub). A query param reaches
   // each directly (`?ws=needs`) because the platform's own rule is that a
@@ -13564,6 +13541,25 @@ const AppView = {
   _isWorkshopPlace(key) {
     return AppView.WORKSHOP_TABS.indexOf(key) !== -1
       || (typeof key === 'string' && AppView.WORKSHOP_CHANNEL_RE.test(key));
+  },
+  // 30 Nov 2026: THE WORKSHOP IS ITS LIST. All items (`all`) was a page
+  // under the Workshop; the Workshop draws it now, and its front page is
+  // gone. `all` is still a place an old link, a remembered tab or a history
+  // entry may name, and each lands on the Workshop.
+  _canonicalPlace(key) {
+    return key === 'all' ? 'workshop' : key;
+  },
+  // An old link to the BOARD (?view=kanban, #app/<slug>/board, a link to a
+  // list of requests or changes) opens the Workshop as the board's columns
+  // for that visit: the List is the Workshop's own view, and a board link
+  // asked for the other one. Never stored (features/dev-board/list/prefs.ts
+  // reads it when it loads, and hears it while it is up).
+  _boardViewForVisit: null,
+  _askBoardView() {
+    AppView._boardViewForVisit = 'board';
+    try {
+      window.dispatchEvent(new CustomEvent('usernode:board-view', { detail: { view: 'board' } }));
+    } catch {}
   },
   _workshopModels() {
     const src = (typeof PlatformModels !== 'undefined' && PlatformModels && PlatformModels.MODELS) || null;
@@ -13590,8 +13586,8 @@ const AppView = {
       // the All items tab. An explicit `?ws=` wins, because that is the
       // parameter still being offered.
       AppView._workshopTabUrlOverride = AppView._isWorkshopPlace(v)
-        ? v
-        : (AppView._retiredBoardLink() ? 'all' : null);
+        ? AppView._canonicalPlace(v)
+        : (AppView._retiredBoardLink() ? 'workshop' : null);
     } catch { AppView._workshopTabUrlOverride = null; }
     return AppView._workshopTabUrlOverride;
   },
@@ -13601,7 +13597,10 @@ const AppView = {
   // _setWorkshopTab.
   _overrideWorkshopTab(tab) {
     if (!AppView._isWorkshopPlace(tab)) return;
-    AppView._workshopTabUrlOverride = tab;
+    // `all` is what the board's old addresses ask for: the Workshop, as
+    // the board's columns.
+    if (tab === 'all') AppView._askBoardView();
+    AppView._workshopTabUrlOverride = AppView._canonicalPlace(tab);
   },
   /**
    * Which tab the lander opens on: the deep link, then what you last chose,
@@ -13634,11 +13633,12 @@ const AppView = {
       const stored = key ? window.localStorage.getItem(key) : null;
       // A remembered page (Needs you, All items) reopens as itself, with its
       // way back to the tab it hangs off above it.
-      if (AppView._isWorkshopPlace(stored) && stored !== 'plan') return stored;
-      // A viewer who last left the Dev screen on the Board gets the tab those
-      // columns live in: migrating the retired mode without carrying what it
-      // MEANT would hand them a digest where they had chosen a worklist.
-      if (AppView._storedBoardPreference()) return 'all';
+      if (AppView._isWorkshopPlace(stored) && stored !== 'plan') return AppView._canonicalPlace(stored);
+      // A viewer who last left the Dev screen on the Board gets the place
+      // those columns live in: migrating the retired mode without carrying
+      // what it MEANT would hand them a digest where they had chosen a
+      // worklist.
+      if (AppView._storedBoardPreference()) return 'workshop';
       return 'status';
     } catch { return 'status'; }
   },
@@ -13992,7 +13992,7 @@ const AppView = {
 
   _setWorkshopTab(key, slug) {
     // The plan is gone once it is built, so the page reopens on the hub.
-    const next = AppView._isWorkshopPlace(key) && key !== 'plan' ? key : 'status';
+    const next = AppView._isWorkshopPlace(key) && key !== 'plan' ? AppView._canonicalPlace(key) : 'status';
     // An explicit tap retires the URL override, exactly as `_setViewMode`
     // does — otherwise `?ws=` would keep winning over every later press.
     AppView._workshopTabUrlOverride = null;
@@ -14260,8 +14260,9 @@ const AppView = {
   // Show an entry's tab after a traversal. Remembered the way a press is (so
   // the page mounts on it), and told to a page already up as a TRAVERSAL, so
   // the page switches without pushing an entry of its own.
-  _showHistoryWorkshopTab(slug, tab) {
-    if (!AppView._isWorkshopPlace(tab)) return;
+  _showHistoryWorkshopTab(slug, raw) {
+    if (!AppView._isWorkshopPlace(raw)) return;
+    const tab = AppView._canonicalPlace(raw);
     AppView._setWorkshopTab(tab, slug);
     try {
       window.dispatchEvent(new CustomEvent('usernode:workshop-tab', { detail: { slug: slug || null, tab, traversal: true } }));
@@ -14285,7 +14286,7 @@ const AppView = {
    * it saves it at its top.
    */
   _landOnTab(slug, tab) {
-    const key = AppView._isWorkshopPlace(tab) ? tab : 'status';
+    const key = AppView._isWorkshopPlace(tab) ? AppView._canonicalPlace(tab) : 'status';
     AppView._notePlaceDecided(slug);
     AppView._setWorkshopTab(key, slug);
     try {
@@ -15489,8 +15490,8 @@ const AppView = {
     // Page-counted numbers are floors; server counts never are. The walk
     // marks its own figures with this for the same reason the tiles do.
     const weekCountsPartial = !serverShipped && !!AppView._mergedHasMore;
-    // 24 Nov 2026: the Workshop's path (features/dev-board/workshop/
-    // front-page.tsx) counts its Asked stop with the same lane test the
+    // 24 Nov 2026: the Workshop's path (its front page, retired 30 Nov
+    // 2026) counts its Asked stop with the same lane test the
     // board narrows to (`_devCardInStage('asked')`), and marks the stops
     // where the viewer has threads (`_devCardIsYours`, the Yours filter's
     // reading of "yours": the Homeroom bot tab's threads), each a part of
@@ -16281,8 +16282,9 @@ const AppView = {
 
   // The stored `stage` filter, or null for anything that is not one of the
   // values a figure sets (#5369) — an older tab's storage included. 24 Nov
-  // 2026: and two of the Workshop path's stops (features/dev-board/workshop/
-  // front-page.tsx), Asked and Up for a vote.
+  // 2026: and two of the Workshop path's stops, Asked and Up for a vote
+  // (its front page, retired 30 Nov 2026; a filter stored then still reads,
+  // and its chip still takes it off).
   _kanbanStageValue(stage) {
     return stage === 'open' || stage === 'unclaimed' || stage === 'shipped' || stage === 'asked' || stage === 'votes' ? stage : null;
   },
@@ -16816,8 +16818,8 @@ const AppView = {
   // the box the way clearing the Search chip does. The chip's × dismisses it
   // like any other filter; `applyKanbanFilters` spreads the current set, so
   // the dialog's Done keeps it.
-  // 24 Nov 2026: the Workshop path's "Open the board" (features/dev-board/
-  // workshop/front-page.tsx) opens All items with no stage filter: one a
+  // 24 Nov 2026: the Workshop path's "Open the board" (its front page,
+  // retired 30 Nov 2026) opened All items with no stage filter: one a
   // stop set earlier is taken off, and a search or a filter of the
   // person's own stays (the dot on the door says one is on, #2915).
   clearWorkshopStage() {

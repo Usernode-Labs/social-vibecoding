@@ -11,10 +11,6 @@
     "text": "Needs you",
     "description": "Title of a project's Needs you page: the feed of decisions waiting on this person, one per screen (changes to vote on, requests nobody has taken)."
   },
-  "page.title.allItems": {
-    "text": "All items",
-    "description": "Title shown in the back bar of a project's All items page: the whole board of requests and proposals, opened from the Workshop tab."
-  },
   "page.title.plan": {
     "text": "The plan",
     "description": "Title of the page that shows the plan for a project's first version, opened from its Hub."
@@ -213,7 +209,7 @@
   },
   "page.title.workshop": {
     "text": "Workshop",
-    "description": "Title of a project's Workshop page: the build tab beside its Hub, where the open work, the approval rule and recent changes are listed. A noun, the name of the tab."
+    "description": "Title of a project's Workshop page, at the start of its list's head: the place beside its Hub where the project's work is listed (what needs you, what waits on someone, what is in progress, what is done). A noun, the name of the place."
   },
   "page.loading": {
     "text": "Loading the workshop",
@@ -221,7 +217,7 @@
   },
   "page.backToWorkshop": {
     "text": "Workshop",
-    "description": "Label of the back button at the top of a project's All items page: it names where the button goes, the project's Workshop tab. A noun."
+    "description": "Label of the back button at the top of a page under a project's Workshop (Homeroom bot's slots): it names where the button goes, the project's Workshop. A noun."
   },
   "allItems.lane.more_one": {
     "text": "+{{count}} more in this lane",
@@ -635,221 +631,9 @@
     "text": "Ask Homeroom bot for a change, a fix or an answer",
     "description": "The line under the title of the New chat row on a project's Workshop tab (\"New chat about Garden club\"): what the person can ask Homeroom bot for in the chat it opens."
   },
-  "workshop.front.title": {
-    "text": "What should change in {{project}}?",
-    "description": "The one large heading of the Workshop tab's front page, under the standard look, over a message box to Homeroom bot. {{project}} is the project's name, for example \"What should change in Homeroom?\"."
-  },
-  "workshop.front.ask.placeholder": {
-    "text": "Tell Homeroom bot what to change…",
-    "description": "Placeholder of the message box under the heading of the Workshop tab's front page, under the standard look. Sending what is typed opens a new chat with Homeroom bot about the project, with the words in its box."
-  },
-  "workshop.front.ask.label": {
-    "text": "Tell Homeroom bot what should change in {{project}}",
-    "description": "Accessible name of the message box on the Workshop tab's front page, under the standard look. {{project}} is the project's name."
-  },
-  "workshop.front.ask.send": {
-    "text": "Open a new chat with this",
-    "description": "Accessible name and tooltip of the round send button of the message box on the Workshop tab's front page, under the standard look: it opens a new chat with Homeroom bot about the project with the typed words in its box, ready to send. Nothing is sent yet."
-  },
-  "workshop.front.start.label": {
-    "text": "Ways to start",
-    "description": "Accessible name of the row of starts under the message box on the Workshop tab's front page, under the standard look."
-  },
-  "workshop.front.start.live": {
-    "text": "Edit the app live",
-    "description": "First start under the message box on the Workshop tab's front page, under the standard look, with a small preview icon and the accent tint: opens a new chat with Homeroom bot set to change the project live, which opens a live draft of the app beside the chat. Shown only where that start is offered."
-  },
-  "workshop.front.start.fix": {
-    "text": "Fix an issue",
-    "description": "A start under the message box on the Workshop tab's front page, under the standard look: opens a new chat with Homeroom bot that begins \"I want to fix an issue\", as the same start inside New chat does."
-  },
-  "workshop.front.start.add": {
-    "text": "Add a feature",
-    "description": "A start under the message box on the Workshop tab's front page, under the standard look: opens a new chat with Homeroom bot that begins \"I want to add a feature\", as the same start inside New chat does."
-  },
-  "workshop.front.start.ask": {
-    "text": "Ask a question",
-    "description": "A start under the message box on the Workshop tab's front page, under the standard look: opens a new chat with Homeroom bot that begins \"I have a question about\", as the same start inside New chat does."
-  },
-  "workshop.front.yours.both_one": {
-    "text": "<0>{{count}} needs you</0> · {{progress}} in progress",
-    "description": "Second line of the Your work card beside the heading of the Workshop tab's front page, under the standard look: how many of the person's threads in this project need them ({{count}}) and how many are being worked on ({{progress}}). <0> is the first count, in the accent. English may write the singular without the number; keep {{count}} where the language needs it."
-  },
-  "workshop.front.yours.needs_one": {
-    "text": "<0>{{count}} needs you</0>",
-    "description": "Second line of the Your work card on the Workshop tab's front page, under the standard look: how many of the person's threads in this project need them. <0> is the count, in the accent."
-  },
-  "workshop.front.yours.both_other": {
-    "text": "<0>{{count}} need you</0> · {{progress}} in progress",
-    "description": "Second line of the Your work card beside the heading of the Workshop tab's front page, under the standard look: how many of the person's threads in this project need them ({{count}}) and how many are being worked on ({{progress}}). <0> is the first count, in the accent. English may write the singular without the number; keep {{count}} where the language needs it."
-  },
-  "workshop.front.yours.needs_other": {
-    "text": "<0>{{count}} need you</0>",
-    "description": "Second line of the Your work card on the Workshop tab's front page, under the standard look: how many of the person's threads in this project need them. <0> is the count, in the accent."
-  },
-  "workshop.front.yours.progress_one": {
-    "text": "{{count}} in progress",
-    "description": "Second line of the Your work card on the Workshop tab's front page, under the standard look: how many of the person's threads in this project are being worked on, when none needs them."
-  },
-  "workshop.front.yours.waiting_one": {
-    "text": "{{count}} waiting",
-    "description": "Second line of the Your work card on the Workshop tab's front page, under the standard look: how many of the person's threads in this project wait on somebody else, when nothing needs them or is in progress."
-  },
-  "workshop.front.yours.progress_other": {
-    "text": "{{count}} in progress",
-    "description": "Second line of the Your work card on the Workshop tab's front page, under the standard look: how many of the person's threads in this project are being worked on, when none needs them."
-  },
-  "workshop.front.yours.waiting_other": {
-    "text": "{{count}} waiting",
-    "description": "Second line of the Your work card on the Workshop tab's front page, under the standard look: how many of the person's threads in this project wait on somebody else, when nothing needs them or is in progress."
-  },
-  "workshop.front.yours.empty": {
-    "text": "What you ask for shows up here.",
-    "description": "Second line of the faint Your work card on the Workshop tab's front page, under the standard look, for a visitor or a member with nothing of theirs in this project yet. It is not a link."
-  },
-  "workshop.front.path.title": {
-    "text": "In the workshop now",
-    "description": "Small-caps label of the card on the Workshop tab's front page, under the standard look that draws how a change travels: four stops, Asked, Being built, Up for a vote and Live."
-  },
-  "workshop.front.path.board": {
-    "text": "Open the board",
-    "description": "Link at the top right of the \"In the workshop now\" card on the Workshop tab's front page, under the standard look: opens the project's board (All items) with no stage filter."
-  },
-  "workshop.front.path.boardFiltered": {
-    "text": "Open the board<0></0><1> (filtered)</1>",
-    "description": "The same link as \"Open the board\" on the Workshop tab's front page, under the standard look, while a search or filter is still on in All items. <0></0> is a small dot drawn after the words; <1> is said to screen readers only."
-  },
-  "workshop.front.path.asked.word": {
-    "text": "Asked",
-    "description": "Word under the first stop of the path on the Workshop tab's front page, under the standard look (a yellow circle): the requests nobody is building yet and that are not up for a vote. Pressing it opens the board narrowed to them."
-  },
-  "workshop.front.path.asked.line_one": {
-    "text": "{{count}} suggestion",
-    "description": "Line under \"Asked\" on the path of the Workshop tab's front page, under the standard look: how many requests are at the Asked stop (people's suggestions nobody is building yet and that are not up for a vote). Never shown for zero."
-  },
-  "workshop.front.path.asked.line_other": {
-    "text": "{{count}} suggestions",
-    "description": "Line under \"Asked\" on the path of the Workshop tab's front page, under the standard look: how many requests are at the Asked stop (people's suggestions nobody is building yet and that are not up for a vote). Never shown for zero."
-  },
-  "workshop.front.path.building.word": {
-    "text": "Being built",
-    "description": "Word under the second stop of the path on the Workshop tab's front page, under the standard look (a blue circle): what Homeroom bot is building for this project. Pressing it opens Homeroom bot's builds for the project."
-  },
-  "workshop.front.path.building.line_one": {
-    "text": "{{count}} right now",
-    "description": "Line under \"Being built\" on the path of the Workshop tab's front page, under the standard look: how many builds Homeroom bot has under way or waiting their turn on the project. Never shown for zero."
-  },
-  "workshop.front.path.building.line_other": {
-    "text": "{{count}} right now",
-    "description": "Line under \"Being built\" on the path of the Workshop tab's front page, under the standard look: how many builds Homeroom bot has under way or waiting their turn on the project. Never shown for zero."
-  },
-  "workshop.front.path.votes.word": {
-    "text": "Up for a vote",
-    "description": "Word under the third stop of the path on the Workshop tab's front page, under the standard look (a near-black circle): the changes and group decisions waiting for votes. Pressing it opens the board narrowed to them."
-  },
-  "workshop.front.path.votes.yours": {
-    "text": "Ready for your yes",
-    "description": "The third stop's word on the path of the Workshop tab's front page, under the standard look on a project whose approval rule is the reader's own yes (a project that is just theirs): the changes waiting for it."
-  },
-  "workshop.front.path.votes.line_one": {
-    "text": "{{count}} open",
-    "description": "Line under \"Up for a vote\" on the path of the Workshop tab's front page, under the standard look: how many changes and decisions are up for a vote. Not shown when the pill says how many wait on the reader, nor for zero."
-  },
-  "workshop.front.path.votes.line_other": {
-    "text": "{{count}} open",
-    "description": "Line under \"Up for a vote\" on the path of the Workshop tab's front page, under the standard look: how many changes and decisions are up for a vote. Not shown when the pill says how many wait on the reader, nor for zero."
-  },
-  "workshop.front.path.live.word": {
-    "text": "Live",
-    "description": "Word under the last stop of the path on the Workshop tab's front page, under the standard look (a green circle): the changes that went live. Pressing it opens this week's log."
-  },
-  "workshop.front.path.live.line_one": {
-    "text": "{{count}} this week",
-    "description": "Line under \"Live\" on the path of the Workshop tab's front page, under the standard look: how many changes went live this week. Never shown for zero."
-  },
-  "workshop.front.path.live.lineAtLeast_one": {
-    "text": "{{count}}+ this week",
-    "description": "Line under \"Live\" on the path of the Workshop tab's front page, under the standard look when the count is a floor (only part of the history is loaded): at least {{count}} changes went live this week."
-  },
-  "workshop.front.path.mine_one": {
-    "text": "{{count}} of yours",
-    "description": "In the accent, with the reader's small picture, over a stop of the path on the Workshop tab's front page, under the standard look: how many of the reader's own threads are at that stop."
-  },
-  "workshop.front.path.pill_one": {
-    "text": "{{count}} needs your vote",
-    "description": "Black pill under \"Up for a vote\" on the path of the Workshop tab's front page, under the standard look: how many votes wait on the reader. Pressing it opens Needs you for the project. English may write the singular without the number; keep {{count}} where the language needs it."
-  },
-  "workshop.front.path.pillYours_one": {
-    "text": "{{count}} needs your yes",
-    "description": "Black pill under \"Ready for your yes\" on the path of the Workshop tab's front page, under the standard look, on a project that is just the reader's: how many changes wait for their yes. Pressing it opens Needs you."
-  },
-  "workshop.front.path.live.line_other": {
-    "text": "{{count}} this week",
-    "description": "Line under \"Live\" on the path of the Workshop tab's front page, under the standard look: how many changes went live this week. Never shown for zero."
-  },
-  "workshop.front.path.live.lineAtLeast_other": {
-    "text": "{{count}}+ this week",
-    "description": "Line under \"Live\" on the path of the Workshop tab's front page, under the standard look when the count is a floor (only part of the history is loaded): at least {{count}} changes went live this week."
-  },
-  "workshop.front.path.mine_other": {
-    "text": "{{count}} of yours",
-    "description": "In the accent, with the reader's small picture, over a stop of the path on the Workshop tab's front page, under the standard look: how many of the reader's own threads are at that stop."
-  },
-  "workshop.front.path.pill_other": {
-    "text": "{{count}} need your vote",
-    "description": "Black pill under \"Up for a vote\" on the path of the Workshop tab's front page, under the standard look: how many votes wait on the reader. Pressing it opens Needs you for the project. English may write the singular without the number; keep {{count}} where the language needs it."
-  },
-  "workshop.front.path.pillYours_other": {
-    "text": "{{count}} need your yes",
-    "description": "Black pill under \"Ready for your yes\" on the path of the Workshop tab's front page, under the standard look, on a project that is just the reader's: how many changes wait for their yes. Pressing it opens Needs you."
-  },
-  "workshop.front.lately.title": {
-    "text": "Lately",
-    "description": "Small-caps label of the card on the Workshop tab's front page, under the standard look listing the three last changes that went live, title only."
-  },
-  "workshop.front.lately.fresh_one": {
-    "text": "{{count}} new since you were last here",
-    "description": "Beside the \"Lately\" label on the Workshop tab's front page, under the standard look: how many things moved this week since the reader last opened the Workshop. Not shown for zero, nor on a first visit."
-  },
-  "workshop.front.lately.fresh_other": {
-    "text": "{{count}} new since you were last here",
-    "description": "Beside the \"Lately\" label on the Workshop tab's front page, under the standard look: how many things moved this week since the reader last opened the Workshop. Not shown for zero, nor on a first visit."
-  },
-  "workshop.front.lately.none": {
-    "text": "Nothing has gone live yet.",
-    "description": "The one line of the Lately card on the Workshop tab's front page, under the standard look for a project where no change has gone live."
-  },
-  "workshop.front.weeks.title": {
-    "text": "Live by week",
-    "description": "Small-caps label of the card on the Workshop tab's front page, under the standard look with three bars: how many changes went live this week so far and in each of the two weeks before it."
-  },
-  "workshop.front.weeks.now": {
-    "text": "This week so far",
-    "description": "Label of the first bar in the Live by week card on the Workshop tab's front page, under the standard look: the week that has not finished yet."
-  },
-  "workshop.front.weeks.bar_one": {
-    "text": "{{week}}: {{count}} went live",
-    "description": "Accessible name of a bar in the Live by week card on the Workshop tab's front page, under the standard look, which opens that week's log. {{week}} is the week's label (\"This week so far\", \"Last week\" or its dates)."
-  },
-  "workshop.front.weeks.bar_other": {
-    "text": "{{week}}: {{count}} went live",
-    "description": "Accessible name of a bar in the Live by week card on the Workshop tab's front page, under the standard look, which opens that week's log. {{week}} is the week's label (\"This week so far\", \"Last week\" or its dates)."
-  },
-  "workshop.front.weeks.barAtLeast_one": {
-    "text": "{{week}}: at least {{count}} went live",
-    "description": "Accessible name of a bar in the Live by week card on the Workshop tab's front page, under the standard look when its count is a floor (only part of the history is loaded). {{week}} is the week's label."
-  },
-  "workshop.front.weeks.barAtLeast_other": {
-    "text": "{{week}}: at least {{count}} went live",
-    "description": "Accessible name of a bar in the Live by week card on the Workshop tab's front page, under the standard look when its count is a floor (only part of the history is loaded). {{week}} is the week's label."
-  },
-  "workshop.front.earlier.none": {
-    "text": "No earlier weeks yet.",
-    "description": "Line on the Earlier weeks page under the Workshop (opened from the Workshop tab's front page, under the standard look) for a project in its first week."
-  },
   "workshop.front.private.row": {
     "text": "<0>Private requests</0> · only admins see these",
-    "description": "The quiet row at the foot of the Workshop tab's front page, under the standard look, for platform admins only, with a lock: opens the list of private requests. <0> is the name, in bold."
+    "description": "The quiet row under the list on a project's Workshop, for platform admins only, with a lock: opens the list of private requests. <0> is the name, in bold."
   },
   "workshop.desk.both": {
     "text": "Needs you: <0>{{needs}}</0> · In progress: {{progress}}",
@@ -959,165 +743,9 @@
     "text": "That didn't work. Try again.",
     "description": "Error under an opened private request when posting a comment or closing it failed, in the \"Private requests\" section of a project's Workshop page, shown only to platform admins. A private request is one only platform admins can see, kept in Homeroom and never posted on GitHub."
   },
-  "since.markAllSeen": {
-    "text": "Mark all seen",
-    "description": "Button beside the \"What happened\" label on the Workshop tab of a project's page: marks everything new since the viewer's last visit as seen. Disabled when nothing is new."
-  },
-  "happened.allOfWeek": {
-    "text": "All of this week",
-    "description": "Button under this week's rows in the \"What happened\" card on the Workshop tab of a project's page: opens this week's own page, with everything in it grouped."
-  },
-  "happened.earlierWeeks": {
-    "text": "Earlier weeks",
-    "description": "Button at the foot of the \"What happened\" card on the Workshop tab of a project's page: lists more of the weeks before, one row each."
-  },
-  "happened.kind.request": {
-    "text": "Request",
-    "description": "Name of the small glyph at the start of a row in What happened on a project's Workshop page, read by screen readers and shown as its tooltip: the row is a request somebody filed. A request and the change built for it can share a title, so this tells them apart."
-  },
-  "happened.kind.change": {
-    "text": "Change",
-    "description": "Name of the small glyph at the start of a row in What happened on a project's Workshop page, read by screen readers and shown as its tooltip: the row is a change somebody is building or has put up for a vote. A request and the change built for it can share a title, so this tells them apart."
-  },
-  "happened.kind.live": {
-    "text": "Live",
-    "description": "Name of the small glyph at the start of a row in What happened on a project's Workshop page, read by screen readers and shown as its tooltip: the row is a change that went live in the app. A request and the change built for it can share a title, so this tells them apart."
-  },
-  "happened.kind.vote": {
-    "text": "Vote",
-    "description": "Name of the small glyph at the start of a row in What happened on a project's Workshop page, read by screen readers and shown as its tooltip: the row is a group decision being voted on. A request and the change built for it can share a title, so this tells them apart."
-  },
-  "happened.row.new": {
-    "text": "New",
-    "description": "Spoken name of the dot before a row in the \"What happened\" card on the Workshop tab of a project's page: the item moved since the viewer's last visit."
-  },
-  "happened.row.you": {
-    "text": "You",
-    "description": "Small label on a row in the \"What happened\" card on the Workshop tab of a project's page: the viewer made this change or request."
-  },
-  "happened.row.goingLive": {
-    "text": "Going live",
-    "description": "Small label on a row in the \"What happened\" card on the Workshop tab of a project's page: the change was merged and is still rolling out to the app."
-  },
-  "since.week.thisWeek": {
-    "text": "This week",
-    "description": "Name of the current week, as the bold name of its row in the Week by week list on a project's Workshop tab and as the title of that week's page. Its dates follow it."
-  },
-  "since.week.rangeLive": {
-    "text": "{{start}} → now",
-    "description": "The dates of the week still in progress, beside \"This week\" in the Week by week list of a project's Workshop tab and at the top of that week's page. {{start}} is the week's Monday, for example \"Sep 14\". Keep the arrow."
-  },
-  "since.week.range": {
-    "text": "{{start}} – {{end}}",
-    "description": "The dates of a finished week, as a row's name or beside it in the Week by week list of a project's Workshop tab and at the top of that week's page. {{start}} is its Monday and {{end}} its Sunday, for example \"Aug 25 – Aug 31\"."
-  },
-  "since.projectStarted": {
-    "text": "This project started the week of {{date}}.",
-    "description": "Note under the Week by week list on a project's Workshop tab, once every week is shown. {{date}} is the Monday of the project's first week, a short date such as \"Aug 25\" or \"Aug 25, 2025\"."
-  },
-  "weeks.lastWeek": {
-    "text": "Last week",
-    "description": "Name of the previous calendar week, as the bold name of its row in the Week by week list on a project's Workshop tab and as the title of that week's page."
-  },
-  "weeks.row.fresh_one": {
-    "text": "{{count}} new",
-    "description": "Small mark on a week's row in the Week by week list on a project's Workshop tab. {{count}} is how many things other people did in that week since this person's last visit."
-  },
-  "weeks.row.fresh_other": {
-    "text": "{{count}} new",
-    "description": "Small mark on a week's row in the Week by week list on a project's Workshop tab. {{count}} is how many things other people did in that week since this person's last visit."
-  },
-  "weeks.row.live_one": {
-    "text": "<0>{{count}}</0> live",
-    "description": "Figure at the end of a week's row in the Week by week list on a project's Workshop tab. {{count}} is how many changes went live (were approved and became part of the running project) in that week; the tag makes the number bold."
-  },
-  "weeks.row.live_other": {
-    "text": "<0>{{count}}</0> live",
-    "description": "Figure at the end of a week's row in the Week by week list on a project's Workshop tab. {{count}} is how many changes went live (were approved and became part of the running project) in that week; the tag makes the number bold."
-  },
-  "weeks.row.liveAtLeast_one": {
-    "text": "<0>{{count}}+</0> live",
-    "description": "Figure at the end of a week's row in the Week by week list on a project's Workshop tab, when the count is known to be incomplete. {{count}} is how many changes went live (were approved and became part of the running project) in that week; the tag makes the number bold. Keep the plus sign after it: it means \"at least\"."
-  },
-  "weeks.row.liveAtLeast_other": {
-    "text": "<0>{{count}}+</0> live",
-    "description": "Figure at the end of a week's row in the Week by week list on a project's Workshop tab, when the count is known to be incomplete. {{count}} is how many changes went live (were approved and became part of the running project) in that week; the tag makes the number bold. Keep the plus sign after it: it means \"at least\"."
-  },
   "weekPage.back": {
     "text": "Workshop",
-    "description": "Label of the back button at the top of a week's page inside a project's Workshop tab: it names where the button goes, the Workshop tab itself. A noun, the name of the tab."
-  },
-  "weekPage.meta.nowLive_one": {
-    "text": "{{start}} → now · <0>{{count}}</0> live",
-    "description": "Line under the title of this week's page in a project's Workshop tab: the week's dates so far, then how many changes went live. {{start}} is the week's Monday, for example \"Sep 14\". {{count}} is how many changes went live (were approved and became part of the running project) in that week; the tag makes the number bold. Keep the arrow."
-  },
-  "weekPage.meta.nowLive_other": {
-    "text": "{{start}} → now · <0>{{count}}</0> live",
-    "description": "Line under the title of this week's page in a project's Workshop tab: the week's dates so far, then how many changes went live. {{start}} is the week's Monday, for example \"Sep 14\". {{count}} is how many changes went live (were approved and became part of the running project) in that week; the tag makes the number bold. Keep the arrow."
-  },
-  "weekPage.meta.nowLiveAtLeast_one": {
-    "text": "{{start}} → now · <0>{{count}}+</0> live",
-    "description": "Line under the title of this week's page in a project's Workshop tab, when the count is known to be incomplete: the week's dates so far, then how many changes went live. {{start}} is the week's Monday, for example \"Sep 14\". {{count}} is how many changes went live (were approved and became part of the running project) in that week; the tag makes the number bold. Keep the arrow, and the plus sign after the number: it means \"at least\"."
-  },
-  "weekPage.meta.nowLiveAtLeast_other": {
-    "text": "{{start}} → now · <0>{{count}}+</0> live",
-    "description": "Line under the title of this week's page in a project's Workshop tab, when the count is known to be incomplete: the week's dates so far, then how many changes went live. {{start}} is the week's Monday, for example \"Sep 14\". {{count}} is how many changes went live (were approved and became part of the running project) in that week; the tag makes the number bold. Keep the arrow, and the plus sign after the number: it means \"at least\"."
-  },
-  "weekPage.meta.rangeLive_one": {
-    "text": "{{start}} – {{end}} · <0>{{count}}</0> live",
-    "description": "Line under the title of a finished week's page in a project's Workshop tab: the week's dates, then how many changes went live. {{start}} is its Monday and {{end}} its Sunday, for example \"Aug 25 – Aug 31\". {{count}} is how many changes went live (were approved and became part of the running project) in that week; the tag makes the number bold."
-  },
-  "weekPage.meta.rangeLive_other": {
-    "text": "{{start}} – {{end}} · <0>{{count}}</0> live",
-    "description": "Line under the title of a finished week's page in a project's Workshop tab: the week's dates, then how many changes went live. {{start}} is its Monday and {{end}} its Sunday, for example \"Aug 25 – Aug 31\". {{count}} is how many changes went live (were approved and became part of the running project) in that week; the tag makes the number bold."
-  },
-  "weekPage.meta.rangeLiveAtLeast_one": {
-    "text": "{{start}} – {{end}} · <0>{{count}}+</0> live",
-    "description": "Line under the title of a finished week's page in a project's Workshop tab, when the count is known to be incomplete: the week's dates, then how many changes went live. {{start}} is its Monday and {{end}} its Sunday. {{count}} is how many changes went live (were approved and became part of the running project) in that week; the tag makes the number bold. Keep the plus sign after the number: it means \"at least\"."
-  },
-  "weekPage.meta.rangeLiveAtLeast_other": {
-    "text": "{{start}} – {{end}} · <0>{{count}}+</0> live",
-    "description": "Line under the title of a finished week's page in a project's Workshop tab, when the count is known to be incomplete: the week's dates, then how many changes went live. {{start}} is its Monday and {{end}} its Sunday. {{count}} is how many changes went live (were approved and became part of the running project) in that week; the tag makes the number bold. Keep the plus sign after the number: it means \"at least\"."
-  },
-  "weekPage.none": {
-    "text": "Nothing happened in this week.",
-    "description": "Line on a week's page in a project's Workshop tab when that week genuinely holds no requests, changes or other activity. Shown only after the week's list has finished loading and came back empty."
-  },
-  "weekPage.loading": {
-    "text": "Loading this week…",
-    "description": "Line on a week's page in a project's Workshop tab while the page fetches what happened in that week. Shown under the week's summary line, in place of the list, until the rows arrive."
-  },
-  "weekPage.failed": {
-    "text": "Some of this week could not be loaded. Open it again to try once more.",
-    "description": "Line on a week's page in a project's Workshop tab when part of the week's history failed to load. Opening the week again retries; there is no separate retry button."
-  },
-  "weekPage.group.new": {
-    "text": "New since your last visit",
-    "description": "Heading of the first group on a week's page in a project's Workshop tab: what other people did in that week after this person was last here."
-  },
-  "weekPage.group.votes": {
-    "text": "Waiting for votes",
-    "description": "Heading of a group on a week's page in a project's Workshop tab: proposed changes from that week that members are voting on."
-  },
-  "weekPage.group.live": {
-    "text": "Went live",
-    "description": "Heading of a group on a week's page in a project's Workshop tab: changes from that week that were approved and are now part of the running project."
-  },
-  "weekPage.group.requests": {
-    "text": "New requests",
-    "description": "Heading of a group on a week's page in a project's Workshop tab: requests (asks for something to be built or fixed) filed in that week."
-  },
-  "weekPage.group.worked": {
-    "text": "Being worked on",
-    "description": "Heading of a group on a week's page in a project's Workshop tab: requests and changes from that week that somebody is still working on."
-  },
-  "weekPage.group.showAll_one": {
-    "text": "Show all {{count}}",
-    "description": "Button under the first few rows of a group on a week's page in a project's Workshop tab: shows every row of that group. {{count}} is how many rows the group has."
-  },
-  "weekPage.group.showAll_other": {
-    "text": "Show all {{count}}",
-    "description": "Button under the first few rows of a group on a week's page in a project's Workshop tab: shows every row of that group. {{count}} is how many rows the group has."
+    "description": "Label of the back button at the top of the Private requests page inside a project's Workshop: it names where the button goes, the Workshop itself. A noun, the name of the place."
   },
   "sidePanel.label": {
     "text": "The item's page",
@@ -2205,7 +1833,7 @@
   },
   "hub.recent.all": {
     "text": "All in Workshop",
-    "description": "Link beside the Recently live heading on a project's Hub: opens the project's Workshop, where everything that went live is listed week by week."
+    "description": "Link beside the Recently live heading on a project's Hub: opens the project's Workshop with its Done section open, the changes that went live."
   },
   "hub.recent.byAgo": {
     "text": "{{who}} · {{ago}}",
@@ -5229,7 +4857,7 @@
   },
   "filters.quick.yours": {
     "text": "Yours",
-    "description": "Name of an icon toggle chip in the filter strip, read as its tooltip and by screen readers, above a project's requests and changes (All items, on the Board and the List alike): shows only the person's own work as the Homeroom bot tab reads it: everything they filed, built, claimed, voted on, wrote in or chose Notify me on. On the List it shows the Homeroom bot tab's own sections for the project."
+    "description": "Name of an icon toggle chip in the filter strip, read as its tooltip and by screen readers, above a project's requests and changes (the Workshop, on the Board and the List alike): shows only the person's own work as the Homeroom bot tab reads it: everything they filed, built, claimed, voted on, wrote in or chose Notify me on. On the List it shows the Homeroom bot tab's own sections for the project."
   },
   "filters.search.placeholder": {
     "text": "Search requests, changes, comments or #",
@@ -5451,10 +5079,6 @@
     "text": "Re-running…",
     "description": "Label of the button that runs a proposal's automated checks again, in the 'Proposal checks' dialog, while that request is in flight."
   },
-  "topic.back.allItems": {
-    "text": "All items",
-    "description": "Text of the back chip at the top of a proposal's or request's page when it was opened from the project's All items page (the whole board of requests and proposals under the Workshop tab), which the chip returns to. Shown after a left-pointing chevron."
-  },
   "topic.back.hub": {
     "text": "Hub",
     "description": "Text of the back chip at the top of a proposal's or request's page when the project's page will reopen on its Hub (the project's front page), which the chip returns to. Shown after a left-pointing chevron."
@@ -5486,10 +5110,6 @@
   "topic.back.toChannel": {
     "text": "Back to #{{handle}}",
     "description": "Accessible name of the back chip on a proposal's or request's page that returns to one of the project's chat channels. {{handle}} is the channel's name without its #, such as general."
-  },
-  "topic.back.toAllItems": {
-    "text": "Back to All items",
-    "description": "Accessible name of the back chip on a proposal's or request's page that was opened from the project's All items page. All items is the whole board of the project's requests and proposals, under its Workshop tab."
   },
   "topic.change.descriptionFold": {
     "text": "Description",
@@ -5913,7 +5533,7 @@
   },
   "places.bar.workshop": {
     "text": "Workshop",
-    "description": "Title of the bar at the top of a project's page while its Workshop (or the All items page under it) is on show: names the place you are on. A noun, the name of the place."
+    "description": "Title of the bar at the top of a project's page while its Workshop (or a page under it, such as Homeroom bot's slots) is on show: names the place you are on. A noun, the name of the place."
   },
   "places.bar.button": {
     "text": "{{project}}'s places",
@@ -7256,123 +6876,207 @@
     "description": "Line under a step in the \"How it got here\" timeline: Homeroom bot made the update. Used when the update names no person."
   },
   "boardList.view.name": {
-    "text": "How to show All items",
-    "description": "Accessible name of the two-option switch at the top of a project's All items page, which shows its requests and changes either as the board's columns or as one list."
+    "text": "How to show the Workshop",
+    "description": "Accessible name of the two-option switch at the top of a project's Workshop, which shows its requests and changes either as the board's columns or as one list."
   },
   "boardList.view.board": {
     "text": "Board",
-    "description": "One of two options of the switch at the top of a project's All items page: show the requests and changes as the board's four columns (Requests, Underway, Waiting for approval, Done). The other option is List."
+    "description": "One of two options of the switch at the top of a project's Workshop: show the requests and changes as the board's four columns (Requests, Underway, Waiting for approval, Done). The other option is List."
   },
   "boardList.view.list": {
     "text": "List",
-    "description": "One of two options of the switch at the top of a project's All items page: show the requests and changes as one list in groups (Needs you, Waiting on someone, In progress, Done). The other option is Board."
+    "description": "One of two options of the switch at the top of a project's Workshop: show the requests and changes as one list in groups (Needs you, Waiting on someone, In progress, Done). The other option is Board."
   },
   "boardList.switch.label": {
     "text": "{{project}}: switch to another community's list",
-    "description": "Tooltip and screen-reader name of the chip at the end of the filters' line on a project's All items page, in its List view, which shows the project's name. It opens the Your communities switcher: picking a community opens that community's list, and All projects opens the Homeroom bot tab. {{project}} is the project the list is of."
+    "description": "Tooltip and screen-reader name of the chip at the end of the filters' line on a project's Workshop, in its List view, which shows the project's name. It opens the Your communities switcher: picking a community opens that community's list, and All projects opens the Homeroom bot tab. {{project}} is the project the list is of."
   },
   "boardList.group.needs": {
     "text": "Needs you",
-    "description": "Heading of the first group of the List view of a project's All items page: the things waiting on the person reading (a vote they owe, a plan to review, a question to answer, their own change to fix). Followed by how many there are."
+    "description": "Heading of the first group of the List view of a project's Workshop: the things waiting on the person reading (a vote they owe, a plan to review, a question to answer, their own change to fix). Followed by how many there are."
   },
   "boardList.group.others": {
     "text": "Waiting on someone",
-    "description": "Heading of a group of the List view of a project's All items page: requests where Homeroom bot is waiting for someone to OK a plan, answer a question or decide, then requests nobody has started, which come last. Followed by how many wait on an answer."
+    "description": "Heading of a group of the List view of a project's Workshop: requests where Homeroom bot is waiting for someone to OK a plan, answer a question or decide, then requests nobody has started, which come last. Followed by how many wait on an answer."
   },
   "boardList.group.progress": {
     "text": "In progress",
-    "description": "Heading of a group of the List view of a project's All items page: open work that is moving, from work being made to changes waiting for approval. Followed by how many there are."
+    "description": "Heading of a group of the List view of a project's Workshop: open work that is moving, from work being made to changes waiting for approval. Followed by how many there are."
   },
   "boardList.notStarted": {
     "text": "Not started",
-    "description": "Grey tag at the end of a row in the Waiting on someone group of the List view of a project's All items page: a request nobody has started on yet. These rows come last in the group."
+    "description": "Grey tag at the end of a row in the Waiting on someone group of the List view of a project's Workshop: a request nobody has started on yet. These rows come last in the group."
   },
   "boardList.waiting.notStarted_one": {
     "text": "{{count}} not started",
-    "description": "Beside the Waiting on someone heading of the List view of a project's All items page, after the count of what waits on somebody's answer: how many requests in the group nobody has started yet."
+    "description": "On a project's Workshop, in the one line under Waiting on someone on its card in the list view, after what waits on somebody's answer: how many requests in the section nobody has started yet. Joined to the other fact with a middle dot."
   },
   "boardList.waiting.notStarted_other": {
     "text": "{{count}} not started",
-    "description": "Beside the Waiting on someone heading of the List view of a project's All items page, after the count of what waits on somebody's answer: how many requests in the group nobody has started yet."
-  },
-  "boardList.waiting.spoken_one": {
-    "text": "{{group}}: {{waiting}} waiting for an answer, {{count}} not started",
-    "description": "What a screen reader says for the Waiting on someone heading of the List view of a project's All items page when the group holds requests nobody has started. {{group}} is the heading's name, {{waiting}} how many wait on somebody's answer, {{count}} how many are not started."
-  },
-  "boardList.waiting.spoken_other": {
-    "text": "{{group}}: {{waiting}} waiting for an answer, {{count}} not started",
-    "description": "What a screen reader says for the Waiting on someone heading of the List view of a project's All items page when the group holds requests nobody has started. {{group}} is the heading's name, {{waiting}} how many wait on somebody's answer, {{count}} how many are not started."
-  },
-  "boardList.waiting.spokenNotStarted_one": {
-    "text": "{{group}}: {{count}} not started",
-    "description": "What a screen reader says for the Waiting on someone heading of the List view of a project's All items page when nothing in it waits on an answer and it holds only requests nobody has started. {{group}} is the heading's name, {{count}} how many are not started."
-  },
-  "boardList.waiting.spokenNotStarted_other": {
-    "text": "{{group}}: {{count}} not started",
-    "description": "What a screen reader says for the Waiting on someone heading of the List view of a project's All items page when nothing in it waits on an answer and it holds only requests nobody has started. {{group}} is the heading's name, {{count}} how many are not started."
+    "description": "On a project's Workshop, in the one line under Waiting on someone on its card in the list view, after what waits on somebody's answer: how many requests in the section nobody has started yet. Joined to the other fact with a middle dot."
   },
   "boardList.group.done": {
     "text": "Done",
-    "description": "Heading of the last group of the List view of a project's All items page: changes that have gone live. Followed by how many there are."
+    "description": "Heading of the last group of the List view of a project's Workshop: changes that have gone live. Followed by how many there are."
   },
   "boardList.heading.count_one": {
     "text": "{{group}} · {{count}}",
-    "description": "What a screen reader says for a band's heading in the List view of a project's All items page: the band's name ({{group}}, for example Needs you or Not started) and how many rows it holds ({{count}}). English shows it in both forms."
+    "description": "What a screen reader says for a band's heading in the List view of a project's Workshop: the band's name ({{group}}, for example Needs you or Not started) and how many rows it holds ({{count}}). English shows it in both forms."
   },
   "boardList.heading.count_other": {
     "text": "{{group}} · {{count}}",
-    "description": "What a screen reader says for a band's heading in the List view of a project's All items page: the band's name ({{group}}, for example Needs you or Not started) and how many rows it holds ({{count}})."
+    "description": "What a screen reader says for a band's heading in the List view of a project's Workshop: the band's name ({{group}}, for example Needs you or Not started) and how many rows it holds ({{count}})."
   },
   "boardList.waits.plan": {
     "text": "Waiting on @{{who}} to OK the plan",
-    "description": "Tag at the end of a request's row under Waiting on someone in the List view of a project's All items page: Homeroom bot wrote a plan and waits for the person who asked for the request to approve it. {{who}} is that person's username."
+    "description": "Tag at the end of a request's row under Waiting on someone in the List view of a project's Workshop: Homeroom bot wrote a plan and waits for the person who asked for the request to approve it. {{who}} is that person's username."
   },
   "boardList.waits.question": {
     "text": "Waiting on @{{who}} to answer",
-    "description": "Tag at the end of a request's row under Waiting on someone in the List view of a project's All items page: Homeroom bot asked the person who made the request a question and waits for the answer. {{who}} is that person's username."
+    "description": "Tag at the end of a request's row under Waiting on someone in the List view of a project's Workshop: Homeroom bot asked the person who made the request a question and waits for the answer. {{who}} is that person's username."
   },
   "boardList.waits.decide": {
     "text": "Waiting on @{{who}} to decide",
-    "description": "Tag at the end of a request's row under Waiting on someone in the List view of a project's All items page: Homeroom bot handed a decision back to the person who made the request. {{who}} is that person's username."
+    "description": "Tag at the end of a request's row under Waiting on someone in the List view of a project's Workshop: Homeroom bot handed a decision back to the person who made the request. {{who}} is that person's username."
   },
   "boardList.waits.detail": {
     "text": "Waiting on @{{who}} for more detail",
-    "description": "Tag at the end of a request's row under Waiting on someone in the List view of a project's All items page: Homeroom bot needs the person who made the request to say more before it can build it. {{who}} is that person's username."
+    "description": "Tag at the end of a request's row under Waiting on someone in the List view of a project's Workshop: Homeroom bot needs the person who made the request to say more before it can build it. {{who}} is that person's username."
   },
   "boardList.waits.plain": {
     "text": "Waiting on @{{who}}",
-    "description": "Tag at the end of a request's row under Waiting on someone in the List view of a project's All items page: nothing moves on the request until the person who made it steps in. {{who}} is that person's username."
+    "description": "Tag at the end of a request's row under Waiting on someone in the List view of a project's Workshop: nothing moves on the request until the person who made it steps in. {{who}} is that person's username."
   },
   "boardList.waits.someone": {
     "text": "Waiting on someone",
-    "description": "Tag at the end of a request's row under Waiting on someone in the List view of a project's All items page, when the request does not say who made it: nothing moves until a person steps in."
+    "description": "Tag at the end of a request's row under Waiting on someone in the List view of a project's Workshop, when the request does not say who made it: nothing moves until a person steps in."
   },
   "boardList.live": {
     "text": "Live",
-    "description": "Spoken name of the green tick at the end of a row under Done in the List view of a project's All items page: the change has gone live. Read by screen readers only."
-  },
-  "boardList.empty.filtered": {
-    "text": "Nothing in progress matches.",
-    "description": "Note in place of the rows of the In progress group in the List view of a project's All items page, when a search or a filter is on and no open request or change matches it."
+    "description": "Spoken name of the green tick at the end of a row under Done in the List view of a project's Workshop: the change has gone live. Read by screen readers only."
   },
   "boardList.beside.title": {
     "text": "Click an item to see more",
-    "description": "Heading of an empty outlined box beside the List view of a project's All items page on a wide window, shown until the reader opens an item: an item's page opens in that space."
+    "description": "Heading of an empty outlined box beside the List view of a project's Workshop on a wide window, shown until the reader opens an item: an item's page opens in that space."
   },
   "boardList.beside.sub": {
     "text": "Its thread, votes and preview open here.",
-    "description": "Second line of the empty outlined box beside the List view of a project's All items page on a wide window: says what opens in that space when the reader presses a row."
+    "description": "Second line of the empty outlined box beside the List view of a project's Workshop on a wide window: says what opens in that space when the reader presses a row."
   },
   "boardList.vote.open": {
     "text": "Up for a vote · {{yes}}/{{need}}",
-    "description": "Tag at the end of a change's row under In progress in the List view of a project's All items page: the group is voting on it and nothing more is asked of the reader. {{yes}} is how many yes votes it has and {{need}} how many it needs."
+    "description": "Tag at the end of a change's row under In progress in the List view of a project's Workshop: the group is voting on it and nothing more is asked of the reader. {{yes}} is how many yes votes it has and {{need}} how many it needs."
   },
   "boardList.vote.saidYes": {
     "text": "You said yes · {{yes}}/{{need}}",
-    "description": "Tag at the end of a change's row under In progress in the List view of a project's All items page: the reader has voted yes and it waits on other people's votes. {{yes}} is how many yes votes it has and {{need}} how many it needs."
+    "description": "Tag at the end of a change's row under In progress in the List view of a project's Workshop: the reader has voted yes and it waits on other people's votes. {{yes}} is how many yes votes it has and {{need}} how many it needs."
   },
   "boardList.vote.saidNo": {
     "text": "You said no · {{yes}}/{{need}}",
-    "description": "Tag at the end of a change's row under In progress in the List view of a project's All items page: the reader has voted no and it waits on other people's votes. {{yes}} is how many yes votes it has and {{need}} how many it needs."
+    "description": "Tag at the end of a change's row under In progress in the List view of a project's Workshop: the reader has voted no and it waits on other people's votes. {{yes}} is how many yes votes it has and {{need}} how many it needs."
+  },
+  "boardList.card.needs.votes_one": {
+    "text": "{{count}} vote",
+    "description": "On a project's Workshop, the one line under a section's name on its card in the list view (Needs you): how many of the things that need the person are votes. Joined to the other facts with a middle dot, as in \"2 votes · 1 plan\"."
+  },
+  "boardList.card.needs.votes_other": {
+    "text": "{{count}} votes",
+    "description": "On a project's Workshop, the one line under a section's name on its card in the list view (Needs you): how many of the things that need the person are votes. Joined to the other facts with a middle dot, as in \"2 votes · 1 plan\"."
+  },
+  "boardList.card.needs.plans_one": {
+    "text": "{{count}} plan",
+    "description": "On a project's Workshop, the one line under a section's name on its card in the list view (Needs you): how many are plans Homeroom bot wrote for the person to review before it builds."
+  },
+  "boardList.card.needs.plans_other": {
+    "text": "{{count}} plans",
+    "description": "On a project's Workshop, the one line under a section's name on its card in the list view (Needs you): how many are plans Homeroom bot wrote for the person to review before it builds."
+  },
+  "boardList.card.needs.replies_one": {
+    "text": "{{count}} reply",
+    "description": "On a project's Workshop, the one line under a section's name on its card in the list view (Needs you): how many are conversations where somebody named the person and waits for a reply."
+  },
+  "boardList.card.needs.replies_other": {
+    "text": "{{count}} replies",
+    "description": "On a project's Workshop, the one line under a section's name on its card in the list view (Needs you): how many are conversations where somebody named the person and waits for a reply."
+  },
+  "boardList.card.needs.other_one": {
+    "text": "{{count}} more to look at",
+    "description": "On a project's Workshop, the one line under a section's name on its card in the list view (Needs you): how many other things need the person (a decision, more detail, a build that stopped)."
+  },
+  "boardList.card.needs.other_other": {
+    "text": "{{count}} more to look at",
+    "description": "On a project's Workshop, the one line under a section's name on its card in the list view (Needs you): how many other things need the person (a decision, more detail, a build that stopped)."
+  },
+  "boardList.card.needs.none": {
+    "text": "Nothing waits on you",
+    "description": "On a project's Workshop, the one line under a section's name on its card in the list view (Needs you), when nothing needs the person: the card shows 0 and cannot be opened."
+  },
+  "boardList.card.others.on_one": {
+    "text": "{{count}} waiting on @{{who}}",
+    "description": "On a project's Workshop, the one line under a section's name on its card in the list view (Waiting on someone): how many requests wait for one person's answer. {{who}} is that person's username."
+  },
+  "boardList.card.others.on_other": {
+    "text": "{{count}} waiting on @{{who}}",
+    "description": "On a project's Workshop, the one line under a section's name on its card in the list view (Waiting on someone): how many requests wait for one person's answer. {{who}} is that person's username."
+  },
+  "boardList.card.others.answer_one": {
+    "text": "{{count}} waiting for an answer",
+    "description": "On a project's Workshop, the one line under a section's name on its card in the list view (Waiting on someone): how many requests wait for an answer from people other than the reader."
+  },
+  "boardList.card.others.answer_other": {
+    "text": "{{count}} waiting for an answer",
+    "description": "On a project's Workshop, the one line under a section's name on its card in the list view (Waiting on someone): how many requests wait for an answer from people other than the reader."
+  },
+  "boardList.card.others.none": {
+    "text": "Nothing waits on anyone",
+    "description": "On a project's Workshop, the one line under a section's name on its card in the list view (Waiting on someone), when no request waits on a person and none is unstarted: the card shows 0 and cannot be opened."
+  },
+  "boardList.card.progress.making_one": {
+    "text": "{{count}} being made",
+    "description": "On a project's Workshop, the one line under a section's name on its card in the list view (In progress): how many changes are being built."
+  },
+  "boardList.card.progress.making_other": {
+    "text": "{{count}} being made",
+    "description": "On a project's Workshop, the one line under a section's name on its card in the list view (In progress): how many changes are being built."
+  },
+  "boardList.card.progress.review_one": {
+    "text": "{{count}} waiting for approval",
+    "description": "On a project's Workshop, the one line under a section's name on its card in the list view (In progress): how many changes are built and wait for their checks or the group's vote."
+  },
+  "boardList.card.progress.review_other": {
+    "text": "{{count}} waiting for approval",
+    "description": "On a project's Workshop, the one line under a section's name on its card in the list view (In progress): how many changes are built and wait for their checks or the group's vote."
+  },
+  "boardList.card.progress.none": {
+    "text": "Nothing in progress right now",
+    "description": "On a project's Workshop, the one line under a section's name on its card in the list view (In progress), when nothing is being made or waits for approval: the card shows 0."
+  },
+  "boardList.card.done.week_one": {
+    "text": "went live this week",
+    "description": "On a project's Workshop, the one line under a section's name on its card in the list view (Done): the card's big number, beside it, is how many changes went live this week."
+  },
+  "boardList.card.done.week_other": {
+    "text": "went live this week",
+    "description": "On a project's Workshop, the one line under a section's name on its card in the list view (Done): the card's big number, beside it, is how many changes went live this week."
+  },
+  "boardList.card.done.quiet_one": {
+    "text": "None this week · {{count}} before",
+    "description": "On a project's Workshop, the one line under a section's name on its card in the list view (Done), when nothing went live this week: the big number is 0, and {{count}} is how many went live before."
+  },
+  "boardList.card.done.quiet_other": {
+    "text": "None this week · {{count}} before",
+    "description": "On a project's Workshop, the one line under a section's name on its card in the list view (Done), when nothing went live this week: the big number is 0, and {{count}} is how many went live before."
+  },
+  "boardList.card.done.live_one": {
+    "text": "went live",
+    "description": "On a project's Workshop, the one line under a section's name on its card in the list view (Done), while a search or filter narrows the list, or before this week's count is known: the big number beside it is how many changes went live."
+  },
+  "boardList.card.done.live_other": {
+    "text": "went live",
+    "description": "On a project's Workshop, the one line under a section's name on its card in the list view (Done), while a search or filter narrows the list, or before this week's count is known: the big number beside it is how many changes went live."
+  },
+  "boardList.card.filtered": {
+    "text": "Nothing here matches",
+    "description": "On a project's Workshop, the one line under a section's name on its card in the list view, while a search or filter narrows the list and nothing in that section matches: the card shows 0."
   }
 }

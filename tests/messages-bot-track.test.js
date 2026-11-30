@@ -595,10 +595,10 @@ test('the slots page is a page under the Workshop: its address and its way back'
   const places = loadTsx('frontend/src/features/dev-board/workshop/places.ts');
   assert.equal(places.litPlace('bot'), 'workshop', 'the Workshop stays lit while it is up');
   const ws = read('frontend/src/features/dev-board/workshop/workshop.tsx');
-  assert.match(ws, /return tab === 'all' \|\| tab === 'bot' \? 'workshop' : 'status';/, 'Back goes to the Workshop');
+  assert.match(ws, /return tab === 'bot' \? 'workshop' : 'status';/, 'Back goes to the Workshop');
   assert.match(ws, /\{tab === 'bot' && slug \? \(\s*<BotSlotsPage\s+slug=\{slug\}\s+backLabel=\{t\('project:page\.backToWorkshop'\)\}\s+onBack=\{\(\) => openTab\(pageParent\(tab\)\)\}\s+openKey=\{sideKey\}\s+onOpen=\{openItem\}\s+\/>/);
   // Its rows open beside it, as the Workshop's own do.
-  assert.match(ws, /const sideOpen = !!sideItem && \(tab === 'workshop' \|\| tab === 'all' \|\| tab === 'bot'\);/);
+  assert.match(ws, /const sideOpen = !!sideItem && \(tab === 'workshop' \|\| tab === 'bot'\);/);
   assert.match(ws, /\{sideOpen && sideItem \? <TopicSidePanel item=\{sideItem\} onClose=\{closeSide\} \/> : null\}/);
   assert.match(ws, /data-ws-side-open=\{sideOpen \? '' : undefined\}/);
   // Its door was in the brand look's Workshop tab, which went with that look (26 Nov 2026).

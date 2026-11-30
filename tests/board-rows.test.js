@@ -297,12 +297,16 @@ test('a column is one card: Waiting keeps its order toggle at its top, Done says
     'drawn like the shell’s other lists: the plane, 20px, one hairline');
 });
 
-test('All items in the Workshop: the head is one row, the strip pins with it, and rows open beside the board', () => {
+test('the Workshop as the board: its head is one row, the strip pins with it, and rows open beside the board', () => {
   const AppView = makeAppView();
+  // All items' old address, which opens the Workshop as the board (30 Nov 2026).
   const html = workshopHtml(AppView, 'all');
-  assert.match(html, /<section class="dev-ws-pane" data-ws-pane=""><div class="dev-ws-pane-head"><div class="dev-ws-allbar" data-ws-allbar=""><div class="dev-ws-pagehead" data-ws-pagehead=""><button type="button" class="dev-ws-page-back un-touch-target" data-ws-page-back="" aria-label="Back to Workshop"/);
-  assert.match(html, /<div class="dev-ws-pagehead-text"><h2 class="dev-ws-pagehead-title">All items<\/h2><\/div><\/div><div class="dev-ws-viewbar" data-ws-viewbar="">[\s\S]*?data-board-view-option="board"[\s\S]*?data-board-view-option="list"[\s\S]*?<\/div><\/div><div id="dev-actions"/,
-    'no "Workshop" eyebrow and no grouping switch (request 6708); the Board and List switch (28 Nov 2026), then the tools');
+  assert.match(html, /<div class="dev-ws" data-ws-tab="workshop"/, 'All items\' old key is the Workshop');
+  assert.match(html, /<section class="dev-ws-pane" data-ws-pane=""><div class="dev-ws-pane-head"><div class="dev-ws-allbar" data-ws-allbar=""><div class="dev-ws-viewbar" data-ws-viewbar="">/,
+    'the head leads with the view switch: no way back and no name of its own, the place\'s name being said above it');
+  assert.ok(!html.includes('data-ws-page-back'), 'the Workshop is a place, with no way back of its own');
+  assert.match(html, /<div class="dev-ws-viewbar" data-ws-viewbar="">[\s\S]*?data-board-view-option="board"[\s\S]*?data-board-view-option="list"[\s\S]*?<\/div><\/div><div id="dev-actions"/,
+    'no grouping switch (request 6708); the Board and List switch (28 Nov 2026), then the tools');
   assert.match(html, /<\/div><div id="dev-kanban-tabs" role="tablist" aria-label="Board columns" class="dev-kanban-stages">[\s\S]*?<\/div><\/div><div class="dev-ws-pane-body"><div class="dev-ws-board" data-ws-stage=""><div id="dev-kanban"/,
     'the strip is in the pinned head, the board in the body');
   assert.ok(!html.includes('data-ws-pagebar'), 'no back bar of its own above the pane');
@@ -332,7 +336,7 @@ test('a row is square at rest, so the hairline between rows runs straight', () =
   // The hairline is the row's top border: a corner on the row bent both ends
   // of it down, and every row read as the top of a card of its own.
   assert.match(CSS, /\.dev-ws-wrow \{\s*position: relative; display: flex; align-items: flex-start; gap: 12px;\s*padding: 12px 2px; min-width: 0; border-radius: 0;\s*\}/);
-  assert.match(CSS, /\.dev-ws-wrow \+ \.dev-ws-wrow,\s*\.dev-ws-week \+ \.dev-ws-week \{ border-top: 1px solid var\(--app-sheet-line\); \}/);
+  assert.match(CSS, /\.dev-ws-wrow \+ \.dev-ws-wrow \{ border-top: 1px solid var\(--app-sheet-line\); \}/);
   // Lit (hovered, open beside the board, focused) it takes its corners, and
   // its own line goes clear as the next row's does.
   assert.match(CSS, /\.dev-ws-wrow:is\(:hover, \[data-on\], :has\(> \.dev-ws-wrow-main > \.dev-ws-wrow-link:focus-visible\)\) \{ border-radius: 12px; border-top-color: transparent; \}/);

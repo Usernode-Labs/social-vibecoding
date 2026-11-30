@@ -537,35 +537,35 @@ test('where the page scrolls under the top bar, the bar has a ground from the me
   assert.match(css, /html\[data-browser-scroller\] :is\(#platform-header, #landing-header\) \{\s*position: sticky;\s*top: var\(--browser-banner-h\);\s*z-index: 30;/, 'the bar it rises over');
 });
 
-test('the All items head meets the top bar where the place bar is folded (asked 23 Nov 2026, #7050)', () => {
+test('the Workshop\'s head meets the top bar where the place bar is folded (asked 23 Nov 2026, #7050; All items\' until 30 Nov 2026)', () => {
   const css = read('public', 'css', 'app.css');
   // The place bar is folded from 768px, so its height plus the column gap
   // (`--dev-ws-head-top`, 10px) left a strip cards scrolled through above
   // the pinned head. In that same block the All items head drops it and rests
   // on the top bar's measured foot (`--ws-pin-top`), as the Hub's header does.
   assert.match(css,
-    /html:root body:has\(#platform-header \.header-place-name\) #dev-workshop \.dev-ws\[data-ws-tab="all"\] \.dev-ws-pane-head \{\s*top: var\(--ws-pin-top, 0px\);\s*\}/);
+    /html:root body:has\(#platform-header \.header-place-name\) #dev-workshop \.dev-ws\[data-ws-tab="workshop"\] \.dev-ws-pane-head \{\s*top: var\(--ws-pin-top, 0px\);\s*\}/);
   const fold = css.indexOf('body:has(#platform-header .header-place-name) #dev-workshop .dev-ws > .dev-ws-placebar');
-  const head = css.indexOf('#dev-workshop .dev-ws[data-ws-tab="all"] .dev-ws-pane-head');
+  const head = css.indexOf('#dev-workshop .dev-ws[data-ws-tab="workshop"] .dev-ws-pane-head');
   assert.ok(fold > 0 && head > fold, 'it goes in the 768px block that folds the bar, so it applies exactly when the bar is gone');
   // The base rule keeps the measured gap for every other look and tab.
   assert.match(css, /#dev-workshop \.dev-ws-pane-head \{[^}]*top: calc\(var\(--ws-pin-top, 0px\) \+ var\(--dev-ws-head-top, 0px\)\)/);
 });
 
-test('the All items board starts closer under the top bar (asked 25 Nov 2026, #7154)', () => {
+test('the Workshop\'s list and board start closer under the top bar (asked 25 Nov 2026, #7154; All items\' until 30 Nov 2026)', () => {
   const css = read('public', 'css', 'app.css');
   // The head's card sat about 40px under the bar: the page's top padding plus
   // the tab body's shared 0.75rem. All items keeps only a few pixels of air.
-  const own = css.match(/html:root body:has\(#platform-header \.header-place-name\) #dev-workshop \.dev-ws\[data-ws-tab="all"\] > \.dev-ws-tabbody \{\s*padding-block-start: 0;\s*\}/);
-  assert.ok(own, 'the All items tab body drops the shared padding');
-  const page = css.match(/html:root body:has\(#platform-header \.header-place-name\) #dev-body:has\(> #dev-workshop > \.dev-ws\[data-ws-tab="all"\]\) \{\s*padding-top: 4px;\s*\}/);
+  const own = css.match(/html:root body:has\(#platform-header \.header-place-name\) #dev-workshop \.dev-ws\[data-ws-tab="workshop"\] > \.dev-ws-tabbody \{\s*padding-block-start: 0;\s*\}/);
+  assert.ok(own, 'the Workshop\'s tab body drops the shared padding');
+  const page = css.match(/html:root body:has\(#platform-header \.header-place-name\) #dev-body:has\(> #dev-workshop > \.dev-ws\[data-ws-tab="workshop"\]\) \{\s*padding-top: 4px;\s*\}/);
   assert.ok(page, 'the page keeps 4px above the board');
   // Both sit in the 768px block that folds the place bar, after the shared
   // rule they override (same specificity, so the later rule wins), so the
   // other three places keep 0.75rem and the phones and other looks keep theirs.
-  const shared = css.indexOf('body:has(#platform-header .header-place-name) #dev-workshop .dev-ws:is([data-ws-tab="status"], [data-ws-tab="needs"], [data-ws-tab="all"], [data-ws-tab="workshop"]) > .dev-ws-tabbody { padding-block-start: 0.75rem; }');
+  const shared = css.indexOf('body:has(#platform-header .header-place-name) #dev-workshop .dev-ws:is([data-ws-tab="status"], [data-ws-tab="needs"], [data-ws-tab="workshop"]) > .dev-ws-tabbody { padding-block-start: 0.75rem; }');
   const fold = css.indexOf('body:has(#platform-header .header-place-name) #dev-workshop .dev-ws > .dev-ws-placebar');
-  assert.ok(shared > 0, 'the shared rule still lists all four tabs');
+  assert.ok(shared > 0, 'the shared rule still lists the three places');
   assert.ok(own.index > shared && fold > 0 && own.index > fold, 'it goes in the 768px block, after the rule it overrides');
   assert.ok(page.index > own.index, 'the page padding follows it, in the same block');
 });

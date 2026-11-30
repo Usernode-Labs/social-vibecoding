@@ -1651,7 +1651,13 @@ test('no declared check asks for the cards open; the board’s checks read its r
   // of its own, asked for in the address (`?board=list`); every other check
   // of All items draws the board's columns, so there was none to fold it
   // into. 670 leaves 210 slots.
-  checkCap.assertPinned(DAPP.tests.length, 670);
+  // 670 → 666: −4 (the Workshop is its list, 30 Nov 2026). Its front page
+  // went, and with it the checks that read its hero, its Your work card,
+  // Lately and Live by week, and a week's own page; its path's check became
+  // the one that reads the Workshop opening on its cards, its lit-row check
+  // reads a card with no match, and All items' list check reads the cards
+  // and their picture rows. 666 leaves 214 slots.
+  checkCap.assertPinned(DAPP.tests.length, 666);
   // Every selector fits the runner's cap (app-manifest.js
   // MAX_TEST_SELECTOR_LEN): a longer one is cut mid-token and fails on every
   // build with "was not found".

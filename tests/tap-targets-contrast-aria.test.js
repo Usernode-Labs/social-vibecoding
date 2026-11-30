@@ -147,10 +147,8 @@ test('Q19: each small control named by the audit wears a hit-slop', () => {
   // #4457: the reveals under a list (Earlier weeks, Show N more) sit 4px
   // under its last row, so they take the dense 32px slop rather than the
   // kit's 44px, as Your work's does.
-  const weeks = 'frontend/src/features/dev-board/workshop/week-pages.tsx';
-  has(weeks, /className="dev-ws-reveal touch-target-32"\s+data-ws-weeks-more=""/, 'Earlier weeks');
-  has(weeks, /className="dev-ws-reveal touch-target-32" data-ws-week-group-more=""/, 'a week group\'s Show all N');
-  has(weeks, new RegExp(`className="dev-ws-since-clear ${KIT}"`), 'Mark all seen');
+  // (Earlier weeks, a week group's Show all N and Mark all seen went with
+  // the Workshop's week pages, 30 Nov 2026.)
   // New for you folded into What happened (5 Nov 2026): one Mark all seen,
   // and no Show N more of its own.
   // After-Workshop-B: the Overview's Rules wear the kit's slop.
@@ -287,7 +285,7 @@ const PHONE_TAPS = (() => {
   assert.ok(open > i, 'the block is for phone widths only');
   return CSS.slice(open, CSS.indexOf('\n}', open));
 })();
-const ALL_ITEMS = 'html:root #dev-workshop \\.dev-ws\\[data-ws-tab="all"\\] #dev-kanban';
+const ALL_ITEMS = 'html:root #dev-workshop \\.dev-ws\\[data-ws-tab="workshop"\\] #dev-kanban';
 
 test('7164: Challenges\' tabs are pressed at 44px and the track is drawn where it was', () => {
   const tab = CSS.match(/html:root #leaderboard-screen #standings-tabs\.one-seg > button \{ height: (\d+)px;/);
@@ -324,12 +322,12 @@ test('7164: a thread\'s reaction chips are pressed at 44px, and a chip never los
     'under the chips of its own row only, never under the message');
 });
 
-test('7164: the Workshop\'s head links (Open the board) are pressed at 44px', () => {
-  assert.match(CSS, /html:root #dev-workshop \.dev-ws-front-go \{[^}]*min-height: 2rem;/, 'drawn 32px tall, as before');
-  assert.match(read('frontend/src/features/dev-board/workshop/front-page.tsx'),
-    /className="dev-ws-front-go" data-ws-all-open=""/, 'Open the board is one of them');
-  assert.match(PHONE_TAPS, /html:root #dev-workshop \.dev-ws-front-go \{ position: relative; \}/);
-  assert.match(PHONE_TAPS, /html:root #dev-workshop \.dev-ws-front-go::after \{ content: ""; position: absolute; inset-inline: 0; top: 50%; height: 44px; transform: translateY\(-50%\); \}/);
+test('7164: the Workshop\'s head links (Open the board) went with its front page, and the cards that replace them are a whole row tall', () => {
+  // 30 Nov 2026: the Workshop is its list; what opened the board is its Board
+  // and List switch, and a section opens by a press anywhere on its card.
+  assert.doesNotMatch(CSS, /\.dev-ws-front-go\b/, 'no rule is left for the front page\'s links');
+  assert.match(CSS, /html:root #dev-board-list \.board-card-head \{\s*display: flex; align-items: center; gap: 14px; width: 100%; min-height: 72px;/, 'a card\'s head is its whole width and 72px tall');
+  assert.match(CSS, /@container ai-list \(max-width: 519\.98px\) \{\s*html:root #dev-board-list \.board-card-head \{ gap: 12px; min-height: 64px;/, 'and 64px on a phone');
 });
 
 test('7164: All items\' menu button and category chip are pressed at 44px', () => {

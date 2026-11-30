@@ -166,9 +166,9 @@ function RequestDetail({ slug, request, canWrite, onClosed }: {
 }
 
 /**
- * THE WORKSHOP'S FRONT PAGE KEEPS ONE QUIET ROW FOR THEM (24 Nov 2026):
- * a lock, "Private requests", "only admins see these" and a chevron, at the
- * foot of the page (./front-page.tsx), opening the list as a page of its own
+ * THE WORKSHOP KEEPS ONE QUIET ROW FOR THEM (24 Nov 2026; under its list
+ * since 30 Nov 2026, ./workshop.tsx): a lock, "Private requests", "only
+ * admins see these" and a chevron, opening the list as a page of its own
  * under the Workshop (PrivateRequestsPage). Only for an admin, and only
  * while there are some, as the section was. A door that names one (the
  * bell's row) opens that page, whose list then expands it.
@@ -208,7 +208,7 @@ export function PrivateRequestsDoor({ slug, onOpen }: { slug: string; onOpen: ()
   );
 }
 
-/** The private requests as a page under the Workshop, with the way back (the front page's row opens it). */
+/** The private requests as a page under the Workshop, with the way back (the row under the list opens it). */
 export function PrivateRequestsPage({ slug, onBack }: { slug: string; onBack: () => void }): ReactNode {
   const t = useMessages('project');
   return (

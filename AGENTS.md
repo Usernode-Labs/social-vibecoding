@@ -313,10 +313,9 @@ is no replay plan to write and nothing to verify locally.
   Homeroom bot, or the person's own Claude Code or ChatGPT, for which nothing
   is sent or made here. The send opens that product with the person's own
   words in the link, after the connector steps when it has no connection. A
-  project's Workshop has the same door: the second row of its Your work
-  card, "New chat about <project>" (`dev-board/workshop/your-work.tsx`), and
-  for somebody who has made nothing there yet the three builders in Your
-  work's place (`dev-board/workshop/first-change.tsx`).
+  project's Workshop has the same door: New chat in the Homeroom bot tab's
+  own head line over its list (`dev-board/list/board-list.tsx`), which opens
+  a new chat set to the project beside the list.
   **Home is the page of apps and of the communities to join (One Home,
   #6361).** Its sections are **Pinned apps** (`app_favorites`: a tile opens
   the app; hidden until the first pin), Challenges as a sideways row, then
@@ -395,16 +394,23 @@ is no replay plan to write and nothing to verify locally.
   where it is for it (`place-store.ts`). While an app runs in a
   kept frame its App row carries the green still-open dot, and that
   community keeps its row and its App row in the sidebar until the frame
-  goes (`features/app-frame/live-apps.tsx`). **All
-  items** is a page under the Workshop (its "See all"), with a way back, and
-  the Workshop stays lit in the list while it is up. It reads two ways,
-  the viewer's choice and kept in their browser: **Board**, the four
-  columns, or **List** (`features/dev-board/list/`), the same rows as Needs
-  you, Waiting on someone (what nobody has started last, tagged Not
-  started), In progress and Done, one row a
-  thread, drawn by the Homeroom bot tab's own band and row
-  (`features/ai/lists.tsx` `Band`, `Row`) whether or not **Yours** is on;
-  nothing there folds. **Yours**, the filters' one chip for your own work
+  goes (`features/app-frame/live-apps.tsx`). **The
+  Workshop is the project's work as one list** (30 Nov 2026; it was a
+  front page of numbers and weeks with the list a page under it, All items,
+  whose `all` key and `?ws=all` now land on the Workshop,
+  `AppView._canonicalPlace`, and an old board link opens it as the Board).
+  It reads two ways, the viewer's choice and kept in their browser: **List**
+  (`features/dev-board/list/`), the view it opens on, or **Board**, the four
+  columns. The List is Needs you, Waiting on someone (what nobody has
+  started last, tagged Not started), In progress and Done, one row a thread,
+  each section a **card** (`list-card.tsx`): its number, its name over one
+  line saying what it is made of, its first three things as small pictures,
+  opening in place into the Homeroom bot tab's own rows (`features/ai/lists.tsx`
+  `Row`). Needs you starts open; which are open is the viewer's
+  (`open-cards.ts`, `?cards=` for one visit). Each row leads with its change's
+  after still (`AppView._briefPicture`) or its project's tile. Its pages are
+  Homeroom bot's slots (`?ws=bot`) and, for an admin, Private requests, a
+  row under the list. **Yours**, the filters' one chip for your own work
   on either view (the board's `yours` filter, kept per project with the
   other filters), narrows the Board to the threads you are in and makes the
   List that tab's own bands for the project (`AiBands`, from

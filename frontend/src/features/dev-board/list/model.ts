@@ -238,3 +238,35 @@ export function groupAll<L>({ entries, needs, filtering = false }: {
 export function progressCount<L>(g: Groups<L>): number {
   return g.making.length + g.review.length + g.backlog.length;
 }
+
+/* ── The cards' one line (30 Nov 2026, ./board-list.tsx) ──────────────── */
+
+/** The Needs you feed's kinds that ask for a vote, by their row's key (../../ai/model.ts needsYou). */
+export const VOTE_KEY = /^need:(proposal|governance|ballot):/;
+
+/** What Needs you is made of, for its card's line ("2 votes · 1 plan · 1 reply"). */
+export interface NeedsTally { votes: number; plans: number; replies: number; other: number }
+
+/**
+ * Pure: Needs you's rows by what they ask. A vote (the board's own ask, or
+ * the tab's vote rows); a plan to review (a request Homeroom bot handed back
+ * with its plan: the tab's `plan:` rows, the board's own word `plan`); a
+ * reply (somebody named you: the tab's `named:` rows); anything else.
+ */
+export function needsTally<L>(items: readonly Item<L>[]): NeedsTally {
+  const out: NeedsTally = { votes: 0, plans: 0, replies: 0, other: 0 };
+  for (const item of items) {
+    if (item.end.kind === 'vote' || VOTE_KEY.test(item.key)) out.votes += 1;
+    else if (/^plan:/.test(item.key) || (item.end.kind === 'yours' && item.end.why === 'plan')) out.plans += 1;
+    else if (/^named:/.test(item.key)) out.replies += 1;
+    else out.other += 1;
+  }
+  return out;
+}
+
+/** Pure: who Waiting on someone's answers wait on: the one name when it is one person, else null. */
+export function waitsOn<L>(items: readonly Item<L>[]): string | null {
+  const who = new Set<string>();
+  for (const item of items) if (item.end.kind === 'waits' && item.end.who) who.add(item.end.who);
+  return who.size === 1 ? [...who][0] : null;
+}

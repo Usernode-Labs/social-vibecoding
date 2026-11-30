@@ -11,10 +11,10 @@
  * Its own module so the store (the door's half) and the panel (the taker)
  * can both import it without importing each other.
  *
- * WORDS AND A START TOO (24 Nov 2026). A project's Workshop asks "What
- * should change in Garden club?" over a box of its own and four starts
- * (../dev-board/workshop/front-page.tsx). What was typed there, and which
- * start was pressed, wait here the same way, for the same moment: the new
+ * WORDS AND A START TOO (24 Nov 2026). A door may carry what was typed
+ * into a box of its own and a start (the Workshop's front page did, with
+ * "What should change in Garden club?" and four starts, until 30 Nov
+ * 2026). What was typed there, and which start was pressed, wait here the same way, for the same moment: the new
  * chat opens with the words in its box and the start chosen, exactly as
  * pressing that start inside New chat would (./new-thread.tsx `begin`).
  * Nothing is sent for the person.

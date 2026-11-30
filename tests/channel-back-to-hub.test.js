@@ -44,7 +44,7 @@ function fn(src, name) {
   return src.slice(start, end);
 }
 
-test('one disc: the Workshop\'s page head and the channels draw the same button', () => {
+test('one disc: the pages under a place and the channels draw the same button', () => {
   const button = fn(BACK, 'PageBackButton');
   assert.match(button, /className="dev-ws-page-back un-touch-target"/);
   assert.match(button, /const name = t\('project:pageBack\.backTo', \{ place: label \}\);/);
@@ -52,7 +52,9 @@ test('one disc: the Workshop\'s page head and the channels draw the same button'
   assert.equal(message('project:pageBack.backTo', { place: 'Homeroom' }), 'Back to Homeroom');
   assert.match(button, /<ChevronLeftIcon className="dev-ws-page-back-glyph" aria-hidden="true" \/>/);
   assert.match(fn(BACK, 'PageBack'), /<PageBackButton label=\{label\} onBack=\{onBack\} data-ws-page-back="" \/>/);
-  assert.match(WORKSHOP, /import \{ PageBack \} from '\.\/page-back';/);
+  // The Workshop is a place with no way back of its own (30 Nov 2026); its
+  // one page under it, Private requests, draws the disc, as the bot's slots do.
+  assert.match(read('frontend/src/features/dev-board/workshop/private-requests.tsx'), /import \{ PageBack \} from '\.\/page-back';/);
   assert.doesNotMatch(WORKSHOP, /function PageBack\(/, 'defined once, in page-back.tsx');
   assert.match(SCREEN, /import \{ PageBackButton \} from '\.\.\/dev-board\/workshop\/page-back';/);
 });

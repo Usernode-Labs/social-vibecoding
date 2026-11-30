@@ -1184,7 +1184,6 @@ test('the one tag has three states, drawn once, and no surface keeps a tag look 
     'frontend/src/features/dev-board/card/dev-card.tsx': /<StateTag\n\s*state=\{tagStateOf\(s\)\}/,
     'frontend/src/features/dev-board/card/fold.tsx': /<ChangeTag s=\{afterVote\} detail=\{false\} \/>/,
     'frontend/src/features/dev-board/workshop/work-row.tsx': /<StateTag\n\s*state=\{t\.tone === 'run' \|\| t\.tone === 'bot' \? 'working' : 'plain'\}/,
-    'frontend/src/features/dev-board/workshop/week-pages.tsx': /<StateTag state="working" className="dev-ws-hrow-tag">/,
     'frontend/src/features/dev-board/workshop/hub-cards.tsx': /<StateTag state="needs">/,
     'frontend/src/features/ai/lists.tsx': /<StateTag state="needs" data-ai-row-end="act">/,
     'frontend/src/features/home/needs-you-card.tsx': /<StateTag key=\{key\} state="needs"/,

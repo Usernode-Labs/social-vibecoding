@@ -1032,7 +1032,7 @@ const workshopTsx = read('frontend/src/features/dev-board/workshop/workshop.tsx'
 const kanbanTsx = read('frontend/src/features/dev-board/card/dev-kanban.tsx');
 const appCss = read('public/css/app.css');
 
-test('#4486: a row on All items opens its page beside the board on a wide window, and a tab change closes it', () => {
+test('#4486: a row on the Workshop opens its page beside the board on a wide window, and a tab change closes it', () => {
   // The same panel, from the same handler: a plain click on a wide window,
   // anything else the row's own link (a phone: the page takes the screen).
   assert.match(workshopTsx, /if \(!sideWide\) return;\s*event\.preventDefault\(\);\s*setSideItem/);
@@ -1040,11 +1040,11 @@ test('#4486: a row on All items opens its page beside the board on a wide window
   assert.match(workshopTsx, /<WorkList rows=\{rows\} slug=\{slug\} openKey=\{openKey\} onOpen=\{onOpen\} variant="board" category=\{false\} \/>/,
     'and By category’s');
   // 16 Oct 2026: and from the bot's slots page (?ws=bot), one `sideOpen`.
-  assert.match(workshopTsx, /const sideOpen = !!sideItem && \(tab === 'workshop' \|\| tab === 'all' \|\| tab === 'bot'\);/);
+  assert.match(workshopTsx, /const sideOpen = !!sideItem && \(tab === 'workshop' \|\| tab === 'bot'\);/);
   assert.match(workshopTsx, /\{sideOpen && sideItem \? <TopicSidePanel item=\{sideItem\} onClose=\{closeSide\} \/> : null\}/);
   assert.match(workshopTsx, /data-ws-side-open=\{sideOpen \? '' : undefined\}/);
   // It closes whenever the tab changes, and when the window narrows.
-  assert.match(workshopTsx, /useEffect\(\(\) => \{\s*setSideItem\(null\);\s*if \(tab !== 'workshop'\) setOpenWeek\(null\);\s*\}, \[tab\]\);/);
+  assert.match(workshopTsx, /useEffect\(\(\) => \{\s*setSideItem\(null\);\s*if \(tab !== 'workshop'\) setPrivateUp\(false\);\s*\}, \[tab\]\);/);
   assert.match(workshopTsx, /useEffect\(\(\) => \{\s*if \(!sideWide\) setSideItem\(null\);\s*\}, \[sideWide\]\);/);
   // #6208: the list keeps its reading width at the 24px inset and the panel
   // takes the room it leaves (the width body defines, which the portalled
@@ -1062,7 +1062,9 @@ test('#4486: the one-row head and the pipeline pin together under the project’
   // Both live in the pane head, which is what pins (position: sticky, under
   // the tabs at the measured offset), so the column names stay on screen.
   const head = workshopTsx.slice(workshopTsx.indexOf('<div className="dev-ws-pane-head">'), workshopTsx.indexOf('<div className="dev-ws-pane-body">'));
-  assert.match(head, /<div className="dev-ws-allbar" data-ws-allbar="">\s*<PageBack[\s\S]*?eyebrow=\{false\}[\s\S]*?<DevActionsRow/);
+  // 30 Nov 2026: led by the view switch, with no way back: the Workshop is a place.
+  assert.match(head, /<div className="dev-ws-allbar" data-ws-allbar="">[\s\S]*?<div className="dev-ws-viewbar" data-ws-viewbar="">[\s\S]*?<DevActionsRow/);
+  assert.doesNotMatch(head, /<PageBack\b/);
   assert.doesNotMatch(head, /GroupStrip/, 'no grouping switch between them (request 6708)');
   // 28 Nov 2026: the strip names the board's columns, so it goes with them
   // when the page is read as the list (../list/board-list.tsx).

@@ -1,19 +1,28 @@
 /**
- * ALL ITEMS AS ONE LIST (28 Nov 2026): the board's second view, beside its
- * four columns (../card/dev-kanban.tsx). The same items, read as Needs
- * you, Waiting on someone, In progress and Done. What nobody has started is
- * Waiting on someone's last rows, tagged so (30 Nov 2026): it waits for
+ * THE WORKSHOP AS ONE LIST (28 Nov 2026): the board's items beside its four
+ * columns (../card/dev-kanban.tsx), read as Needs you, Waiting on someone,
+ * In progress and Done; since 30 Nov 2026 the Workshop's own view, the one
+ * it opens on (it was All items, a page under the Workshop). What nobody
+ * has started is Waiting on someone's last rows, tagged so: it waits for
  * somebody to move, as what waits on an answer does, and the Homeroom bot
- * tab calls both "Not moving". It has no band of its own.
+ * tab calls both "Not moving". It has no section of its own.
  *
- * ONE RENDERER (30 Nov 2026): the Homeroom bot tab's. Ticked or not, the
- * list is drawn by ../../ai/lists.tsx: its band (Band, BandHead), its row
- * (Row: the project's tile, its name over the item's number, the title over
- * one small line, one tag at the end), its Show more under a long band, and
- * its look in app.css. Nothing folds, as nothing there does.
+ * CARDS WITH A PEEK (30 Nov 2026), so a first visit is not four long
+ * lists: each section rests as a card (./list-card.tsx) with its number,
+ * its name over one line saying what it is made of, and its first three
+ * things as small pictures, and opens into its rows in place. Needs you
+ * starts open, because its rows are the actions; which are open is the
+ * viewer's own (./open-cards.ts). Each row leads with its change's picture
+ * (its after still, AppView._briefPicture), or its project's tile.
  *
- * Which row is in which band is ./model.ts. This file turns the board's
- * rows into the tab's rows (`entryLine`) and lays out the bands.
+ * ONE RENDERER (30 Nov 2026): the Homeroom bot tab's rows. Inside its
+ * card, a section is drawn by ../../ai/lists.tsx: its row (Row: the
+ * project's tile or the change's picture, its name over the item's number,
+ * the title over one small line, one tag at the end), its Show more under a
+ * long list, and its look in app.css.
+ *
+ * Which row is in which section is ./model.ts. This file turns the board's
+ * rows into the tab's rows (`entryLine`) and lays out the cards.
  *
  * YOURS on (the filters' Yours chip, 30 Nov 2026; it was the List's own
  * "Only your work" box) is the Homeroom bot tab's own three bands narrowed to
@@ -54,7 +63,7 @@ import { botNewAddress, botTabAddress } from '../../ai/door';
 import type { HistoryKind } from '../../ai/filter-address';
 import { useHistory, type HistoryRow } from '../../ai/history';
 import { BAND_FIRST, useAiLines, verbOf, type Line, type LineEnd } from '../../ai/lines';
-import { AiBands, Band, BandHead, BandNote, BandRows, BotHero, HeadCard, LoadingLines, NothingNeedsYou } from '../../ai/lists';
+import { AiBands, BandRows, BotHero, HeadCard } from '../../ai/lists';
 import { NewChatButton } from '../../ai/new-chat-button';
 import { useMessagesSnapshot } from '../../messages/store';
 import { postMentionDismiss } from '../../ai/mention-dismiss';
@@ -62,7 +71,7 @@ import {
   NEED_PILLS, inProgress, liveThisWeek, needsYou, owedCount, upNext, withoutDismissed,
   type AiApp, type AiThread, type AiWork, type NeedItem, type WorkRow,
 } from '../../ai/model';
-import { devKanbanStore } from '../card/cards-store';
+import { devKanbanStore, devWorkshopStore } from '../card/cards-store';
 import { openHref, voteSpecs } from '../card/fold';
 import { FooterView } from '../card/footer';
 import { ListRowView } from '../card/list-rows';
@@ -70,10 +79,12 @@ import { votedSide } from '../card/model';
 import { kanbanFiltersStore } from '../kanban-filters-store';
 import { codeWords, rowWords, type TopicRef } from '../workshop/work-row';
 import {
-  entriesOf, groupAll, restOf, threadOfHref,
+  VOTE_KEY, entriesOf, groupAll, needsTally, restOf, threadOfHref, waitsOn,
   type Entry, type Item, type YourNeed,
 } from './model';
 import { WORKSHOP_CHAT_HOST } from './beside-chat';
+import { ListCard } from './list-card';
+import { setCardOpen, useOpenCards, type CardKey } from './open-cards';
 
 interface Desk {
   work: AiWork | null;
@@ -137,9 +148,6 @@ function appOf(slug: string): AiApp {
   };
 }
 
-/** The Needs you feed's kinds that ask for a vote, by their row's key (../../ai/model.ts needsYou). */
-const VOTE_KEY = /^need:(proposal|governance|ballot):/;
-
 /** What a request of the viewer's own waits on them for, as the tab's pill says it. */
 function yoursPill(why: string | null): string {
   const kind = why === 'plan' ? 'plan' : why === 'decide' ? 'decide' : why === 'stopped' ? 'stopped' : 'detail';
@@ -170,6 +178,10 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   const tm = useMessages('messages');
   const v = useStoreState(devKanbanStore);
   const filters = useStoreState(kanbanFiltersStore);
+  // Which cards are open (./open-cards.ts), and the Workshop's own count of
+  // what went live this week, Done's number.
+  const opened = useOpenCards();
+  const dashboard = useStoreState(devWorkshopStore).dashboard || null;
   const desk = useDeskLists(slug, v);
   // YOURS (30 Nov 2026) is the filters' Yours chip, the page's one way to
   // narrow it to your own work, on the Board and here: on, the list is the
@@ -368,24 +380,24 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
         if (e.ref && openRef && openRef(e.ref)) return;
         if (href && typeof window !== 'undefined') window.location.hash = href;
       },
-      project: app.name || app.slug,
+      // One project's list: the row names its number alone, beside its picture.
+      project: '',
       ref: b.n ? codeWords(b) : '',
       sub: rowWords(b, { whoFirst: true, code: false }),
       end: end || undefined,
       dismiss: tab?.dismiss ?? null,
       fresh: !!tab?.fresh,
+      pic: b.pic || null,
     };
   };
   // A row the tab lists that the board has no row for (a private thread, a
   // thread only the tab's lists reach) is the tab's own line already.
+  // Every row of the list is a picture row: a tab's line too, framed.
   const itemLines = (items: readonly Item<Line>[]): Line[] => items.flatMap((item) => (
-    item.entry ? [entryLine(item)] : item.line ? [item.line] : []
+    item.entry ? [entryLine(item)] : item.line ? [{ ...item.line, pic: item.line.pic ?? null }] : []
   ));
 
-  // ── The bands ──────────────────────────────────────────────────────────
-  // The tab's own (../../ai/lists.tsx Band): its card, its strip, its rows
-  // and its Show more under a long band. Nothing folds. A band keeps the
-  // group's key the page's checks find it by (`data-board-list-group`).
+  // ── The sections' names ────────────────────────────────────────────────
   const names = {
     needs: t('project:boardList.group.needs'),
     others: t('project:boardList.group.others'),
@@ -394,21 +406,11 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   };
   // While the filter bar narrows the board, every match is in sight.
   const first = (n: number) => (filtering ? Infinity : n);
-  const band = (key: string, list: string, head: ReactNode, body: ReactNode) => (
-    <Band flush sheet={key} list={list} sectionProps={{ 'data-board-list-group': key }} head={head}>{body}</Band>
-  );
-  // `empty`: the words beside the name, and its whole spoken name, when a band says it is done (Needs you's "all done").
-  const strip = (name: string, icon: ReactNode, count: number, owe = false, empty: { aside: string; spoken: string } | null = null) => (
-    <BandHead
-      owe={owe}
-      icon={icon}
-      name={name}
-      count={count || null}
-      aside={empty ? empty.aside : null}
-      spoken={count ? t('project:boardList.heading.count', { count, group: name }) : empty ? empty.spoken : name}
-    />
-  );
-  const loadingRows = (name: string) => <LoadingLines label={t('project:kanban.column.loading', { column: name })} />;
+  // While a section is read its card says so, where its line will be.
+  const reading = (name: string) => t('project:kanban.column.loading', { column: name });
+  // Short facts on one line, joined as the language on screen joins them.
+  const facts = (parts: readonly string[]) => parts.filter(Boolean)
+    .reduce((first2, second) => (first2 ? t('project:facts.pair', { first: first2, second }) : second), '');
 
   // ── The head: the tab's own line, over either view ────────────────────
   // New chat opens beside the list where the chat is (the Workshop's
@@ -447,7 +449,7 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
     );
   }
 
-  // ── Everyone's: the board's rows in the tab's bands, what needs you first
+  // ── Everyone's: the board's rows, a card a section, what needs you first
   const waitingNeeds = loading || !desk.settled;
   const doneCol = v.cols.find((c) => c.key === 'done') || null;
   const issuesCol = v.cols.find((c) => c.key === 'issues') || null;
@@ -458,65 +460,126 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   const movingLines = itemLines([...groups.making, ...groups.review]);
   // Waiting on someone: what waits on a person's answer, then what nobody
   // has started, last, each row tagged Not started. Both wait for somebody
-  // to move, as the Homeroom bot tab's "Not moving" says of either. Its head
-  // counts what waits on an answer and says the rest in words ("2 · 67 not
-  // started"), so a long backlog does not bury the few somebody can unblock.
+  // to move, as the Homeroom bot tab's "Not moving" says of either; its
+  // card's line says the two apart ("1 waiting on @jo · 67 not started"),
+  // so a long backlog does not bury the few somebody can unblock.
   const answerLines = itemLines(groups.others);
   const notStarted = t('project:boardList.notStarted');
   const backlogLines = itemLines(groups.backlog).map((line): Line => ({
     ...line, right: notStarted, owe: false, end: { kind: 'state', text: notStarted },
   }));
   const othersLines = [...answerLines, ...backlogLines];
-  const othersHead = (
-    <BandHead
-      icon={<UserGroupIcon />}
-      name={names.others}
-      count={answerLines.length || null}
-      aside={backlogLines.length ? t('project:boardList.waiting.notStarted', { count: backlogLines.length }) : null}
-      spoken={backlogLines.length
-        ? (answerLines.length
-          ? t('project:boardList.waiting.spoken', { group: names.others, waiting: answerLines.length, count: backlogLines.length })
-          : t('project:boardList.waiting.spokenNotStarted', { group: names.others, count: backlogLines.length }))
-        : answerLines.length ? t('project:boardList.heading.count', { count: answerLines.length, group: names.others }) : names.others}
-    />
-  );
   const doneLines = itemLines(groups.done);
   const issuesFoot = issuesCol && issuesCol.footer ? <div className="board-list-foot"><FooterView f={issuesCol.footer} /></div> : null;
+  const doneFoot = doneCol && doneCol.footer ? <div className="board-list-foot"><FooterView f={doneCol.footer} /></div> : null;
+
+  // Each card's one line: what it is made of, or why it is empty.
+  const tally = needsTally(groups.needs);
+  const needsLine = needLines.length ? facts([
+    tally.votes ? t('project:boardList.card.needs.votes', { count: tally.votes }) : '',
+    tally.plans ? t('project:boardList.card.needs.plans', { count: tally.plans }) : '',
+    tally.replies ? t('project:boardList.card.needs.replies', { count: tally.replies }) : '',
+    tally.other ? t('project:boardList.card.needs.other', { count: tally.other }) : '',
+  ]) : t(filtering ? 'project:boardList.card.filtered' : 'project:boardList.card.needs.none');
+  const who = waitsOn(groups.others);
+  const othersLine = othersLines.length ? facts([
+    answerLines.length
+      ? (who ? t('project:boardList.card.others.on', { count: answerLines.length, who }) : t('project:boardList.card.others.answer', { count: answerLines.length }))
+      : '',
+    backlogLines.length ? t('project:boardList.waiting.notStarted', { count: backlogLines.length }) : '',
+  ]) : t(filtering ? 'project:boardList.card.filtered' : 'project:boardList.card.others.none');
+  const progressLine = movingLines.length ? facts([
+    groups.making.length ? t('project:boardList.card.progress.making', { count: groups.making.length }) : '',
+    groups.review.length ? t('project:boardList.card.progress.review', { count: groups.review.length }) : '',
+  ]) : t(filtering ? 'project:boardList.card.filtered' : 'project:boardList.card.progress.none');
+  // Done's number is what went live this week (the Workshop's own count,
+  // AppView's dashboard), its rows everything done, newest first; while the
+  // filter bar narrows the list, what matches.
+  const total = doneCol ? doneCol.count : doneLines.length;
+  const week = dashboard ? Math.max(0, Number(dashboard.shippedWeek) || 0) : null;
+  const doneCount = filtering ? doneLines.length : week ?? total;
+  const doneLine = filtering
+    ? (doneLines.length ? t('project:boardList.card.done.live', { count: doneLines.length }) : t('project:boardList.card.filtered'))
+    : !total ? tm('messages:ai.history.empty')
+      : week == null ? t('project:boardList.card.done.live', { count: total })
+        : week ? t('project:boardList.card.done.week', { count: week })
+          : t('project:boardList.card.done.quiet', { count: total });
+
+  // A card's rows open and shut with it; while the filter bar narrows the
+  // list, every card with a match is open.
+  const toggle = (key: CardKey) => (next: boolean) => setCardOpen(key, next);
   return (
     <div id="dev-board-list" className="board-list" data-board-list="all">
       <div className="ai-lists flex min-w-0 flex-col gap-3">
         {headCard(!loading && desk.settled, needLines.length, movingLines.length)}
-        {/* Empty, each band says so in the tab's own words (../../ai/lists.tsx). */}
-        {band('needs', 'work', strip(names.needs, <UserIcon />, waitingNeeds ? 0 : needLines.length, true,
-          !waitingNeeds && !needLines.length ? { aside: tm('messages:ai.band.allDone'), spoken: tm('messages:ai.band.allDoneSpoken') } : null),
-          waitingNeeds ? loadingRows(names.needs)
-            : needLines.length ? <BandRows lines={needLines} first={first(BAND_FIRST.needs)} />
-              : <NothingNeedsYou progressCount={movingLines.length} />)}
+        <ListCard
+          id="needs"
+          list="work"
+          name={names.needs}
+          icon={<UserIcon />}
+          count={waitingNeeds ? null : needLines.length}
+          line={waitingNeeds ? reading(names.needs) : needsLine}
+          owe
+          peeks={needLines}
+          open={opened.needs}
+          some={needLines.length > 0}
+          held={filtering}
+          onToggle={toggle('needs')}
+        >
+          <BandRows lines={needLines} first={first(BAND_FIRST.needs)} />
+        </ListCard>
 
-        {!loading && (othersLines.length || issuesFoot) ? band('others', 'others', othersHead,
-          <>
-            {othersLines.length ? <BandRows lines={othersLines} first={first(BAND_FIRST.busy)} /> : null}
-            {issuesFoot}
-          </>) : null}
+        <ListCard
+          id="others"
+          list="others"
+          name={names.others}
+          icon={<UserGroupIcon />}
+          count={loading ? null : othersLines.length}
+          line={loading ? reading(names.others) : othersLine}
+          peeks={othersLines}
+          open={opened.others}
+          some={othersLines.length > 0 || !!issuesFoot}
+          held={filtering}
+          onToggle={toggle('others')}
+        >
+          {othersLines.length ? <BandRows lines={othersLines} first={first(BAND_FIRST.busy)} /> : null}
+          {issuesFoot}
+        </ListCard>
 
-        {band('progress', 'busy', strip(names.progress, <ClockIcon />, loading ? 0 : movingLines.length),
-          loading ? loadingRows(names.progress) : (
-            <>
-              {movingLines.length ? <BandRows lines={movingLines} first={first(BAND_FIRST.busy)} />
-                : <BandNote>{filtering ? t('project:boardList.empty.filtered') : tm('messages:ai.band.progressEmpty')}</BandNote>}
-              {extras.map((row) => <div key={row.key} className="board-list-extra"><ListRowView row={row} /></div>)}
-            </>
-          ))}
+        <ListCard
+          id="progress"
+          list="busy"
+          name={names.progress}
+          icon={<ClockIcon />}
+          count={loading ? null : movingLines.length}
+          line={loading ? reading(names.progress) : progressLine}
+          peeks={movingLines}
+          open={opened.progress}
+          some={movingLines.length > 0 || extras.length > 0}
+          held={filtering}
+          onToggle={toggle('progress')}
+        >
+          {movingLines.length ? <BandRows lines={movingLines} first={first(BAND_FIRST.busy)} /> : null}
+          {extras.map((row) => <div key={row.key} className="board-list-extra"><ListRowView row={row} /></div>)}
+        </ListCard>
 
-        {band('done', 'done', strip(names.done, <CheckIcon strokeWidth="2.25" />, loading || doneCol?.pending ? 0 : (doneCol ? doneCol.count : doneLines.length)),
-          loading || doneCol?.pending ? loadingRows(names.done) : (
-            <>
-              {doneCol && doneCol.status ? <p className="board-list-status" title={doneCol.status.title}>{doneCol.status.text}</p> : null}
-              {doneLines.length ? <BandRows lines={doneLines} first={first(BAND_FIRST.done)} />
-                : <BandNote>{tm('messages:ai.history.empty')}</BandNote>}
-              {doneCol && doneCol.footer ? <div className="board-list-foot"><FooterView f={doneCol.footer} /></div> : null}
-            </>
-          ))}
+        <ListCard
+          id="done"
+          list="done"
+          name={names.done}
+          icon={<CheckIcon strokeWidth="2.25" />}
+          count={loading || doneCol?.pending ? null : doneCount}
+          line={loading || doneCol?.pending ? reading(names.done) : doneLine}
+          peeks={doneLines}
+          open={opened.done}
+          some={doneLines.length > 0 || !!doneFoot}
+          held={filtering}
+          onToggle={toggle('done')}
+        >
+          {doneCol && doneCol.status ? <p className="board-list-status" title={doneCol.status.title}>{doneCol.status.text}</p> : null}
+          {doneLines.length ? <BandRows lines={doneLines} first={first(BAND_FIRST.done)} /> : null}
+          {doneFoot}
+        </ListCard>
       </div>
     </div>
   );

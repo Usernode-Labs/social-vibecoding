@@ -477,30 +477,28 @@ test('The board ties a request to the changes made for it', () => {
   const ws = read('frontend/src/features/dev-board/workshop/workshop.tsx');
   assert.doesNotMatch(ws, /boardDoor|traversed\.current/, 'nothing moves the Workshop on to All items');
   assert.doesNotMatch(ws, /_setWorkshopGroup|GroupStrip/, 'in every look since request 6708: there is no switch to put on By stage');
-  assert.match(ws, /useEffect\(\(\) => \(tab === 'all' \? watchBoardLinks\(\) : undefined\), \[tab\]\);/);
+  assert.match(ws, /useEffect\(\(\) => \(tab === 'workshop' \? watchBoardLinks\(\) : undefined\), \[tab\]\);/);
   // Advanced mode is on <html> for the look's one detail kept for it.
   assert.match(read('frontend/src/head.html'), /document\.documentElement\.setAttribute\('data-interface-mode', basic \? 'basic' : 'advanced'\);/);
   assert.match(read('public/css/app.css'), /html:root\[data-interface-mode="basic"\] #dev-kanban \[data-attr-field="category"\] \{ display: none; \}/);
 });
 
-test('The standard look: the Workshop opens on its overview, and the board is the page under it, with its way back (20 Nov 2026)', () => {
+test('The standard look: the Workshop is its list, with the board one press away and no way back of its own (30 Nov 2026)', () => {
   const ws = read('frontend/src/features/dev-board/workshop/workshop.tsx');
-  // The board draws its ties, and no door skips the overview.
-  assert.match(ws, /useEffect\(\(\) => \(tab === 'all' \? watchBoardLinks\(\) : undefined\), \[tab\]\);/);
-  assert.doesNotMatch(ws, /boardDoor/, 'and no look skips the overview any more (Standard (WIP), whose door did, was removed on 24 Nov 2026)');
-  // The board shows its own head, "‹ All items": no rule hides it.
+  // The board draws its ties, on the Workshop now, and no door skips anything.
+  assert.match(ws, /useEffect\(\(\) => \(tab === 'workshop' \? watchBoardLinks\(\) : undefined\), \[tab\]\);/);
+  assert.doesNotMatch(ws, /boardDoor/, 'no look skips to the board (Standard (WIP), whose door did, was removed on 24 Nov 2026)');
+  // The place bar's name over the list is the quiet one, as "Hub" is over the hub.
   const css = read('public/css/app.css').replace(/\/\*[\s\S]*?\*\//g, '');
-  const hiding = [...css.replace(/@media[^{]*\{/g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-    .filter((m) => /\.dev-ws-pagehead\b/.test(m[1]) && /display:\s*none/.test(m[2]))
-    .flatMap((m) => m[1].split(/,(?![^(]*\))/).map((s) => s.trim()).filter((s) => /\.dev-ws-pagehead\b/.test(s)));
-  assert.deepEqual(hiding, [], 'nothing hides the board\'s way back');
-  // "All items" is the page's one heading, so the place's name over it is the quiet one, as "Hub" is over the hub.
-  assert.ok(css.includes('html:root #dev-workshop .dev-ws[data-ws-tab="all"] > .dev-ws-placebar .dev-ws-place-title { font-size: var(--wip-title-size); font-weight: 600; color: var(--wip-ink-muted); }'));
-  // The Workshop tab's declared checks: the overview is the front page there (front-page.tsx, 24 Nov 2026).
-  const front = JSON.parse(read('dapp.json')).tests.filter((check) => (check.expectSelector || '').includes('[data-ws-front'));
-  assert.ok(front.length >= 4, 'the front page has declared checks');
-  for (const check of front) assert.doesNotMatch(check.path, /[?&]skin=/, `"${check.name}" runs in the standard look`);
-  assert.ok(!JSON.parse(read('dapp.json')).tests.some((check) => (check.expectSelector || '').includes('[data-ws-part="overview"]')), 'and nothing looks for the overview it replaced');
+  assert.ok(css.includes('html:root #dev-workshop .dev-ws[data-ws-tab="workshop"] > .dev-ws-placebar .dev-ws-place-title { font-size: var(--wip-title-size); font-weight: 600; color: var(--wip-ink-muted); }'));
+  // The Workshop's declared checks read its cards; the front page's went with it.
+  const checks = JSON.parse(read('dapp.json')).tests;
+  // (Private requests' row keeps its hook, data-ws-front-private: it moved under the list.)
+  assert.ok(!checks.some((check) => /\[data-ws-front(?!-private\])/.test(check.expectSelector || '')), 'no check reads the front page');
+  const cards = checks.filter((check) => (check.expectSelector || '').includes('[data-board-card'));
+  assert.ok(cards.length >= 3, 'the Workshop\'s cards have declared checks');
+  for (const check of cards) assert.doesNotMatch(check.path, /[?&]skin=/, `"${check.name}" runs in the standard look`);
+  assert.ok(!checks.some((check) => (check.expectSelector || '').includes('[data-ws-part="overview"]')), 'and nothing looks for the overview it replaced');
 });
 
 test('The menu is the token set\'s own panel, and a pinned project says who is in it', () => {

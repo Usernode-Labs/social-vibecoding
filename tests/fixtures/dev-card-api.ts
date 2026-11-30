@@ -14,6 +14,9 @@ export { SessionCheckResults, SessionChecks } from '../../frontend/src/features/
 export { FooterView } from '../../frontend/src/features/dev-board/card/footer';
 export { DevWorkshop, orderThemesStable, startHereBotReference } from '../../frontend/src/features/dev-board/workshop/workshop';
 export { publishWorkshopGroup } from '../../frontend/src/features/dev-board/workshop/group-mode-store';
+// 30 Nov 2026: the Workshop opens as the list; a static render of All items'
+// old address (`?ws=all`) asks for the board, as the address does.
+export { setPrefsForTest, resetPrefsForTest } from '../../frontend/src/features/dev-board/list/prefs';
 export { DevKanban, StageStrip } from '../../frontend/src/features/dev-board/card/dev-kanban';
 // #2573: the Workshop's start-here banner gates its button on the SAME store
 // field the Improve panel gates its own "New change" row on, so a test that

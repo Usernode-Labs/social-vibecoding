@@ -543,6 +543,12 @@ export interface RowBrief {
   /** When it was made (epoch ms; 0 when unknown). */
   at: number;
   /**
+   * 30 Nov 2026: the change's after still, for its row's picture on the
+   * Workshop's list (AppView._briefPicture): a same-origin shots URL, or
+   * null for a request, a decision or a change with no verified shots.
+   */
+  pic?: string | null;
+  /**
    * The card's own age, as its meta line says it ("11h ago"), for the row's
    * line in words (#4486). '' when the card names no time.
    */
