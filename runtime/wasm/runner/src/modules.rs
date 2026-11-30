@@ -1,5 +1,6 @@
-//! App modules: fetched by SHA-256, checked against it, compiled here, kept
-//! in memory (least recently used out first, by bytes).
+//! App modules: fetched by SHA-256, checked against it, compiled here (the
+//! runner compiles; an app's process only loads what it compiled), kept in
+//! memory (least recently used out first, by bytes).
 //!
 //! A module is what `/_wasm/build` made: Javy's dynamically linked module
 //! (the app's bytecode; QuickJS itself is the plugin every module shares),
@@ -16,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
-use wasmtime::{Engine, Module};
+use wasmtime::Engine;
 
 /// The guest protocol: runtime.js's ABI.
 pub const ABI: u32 = 1;
@@ -164,7 +165,8 @@ pub fn append_section(wasm: &mut Vec<u8>, name: &str, payload: &[u8]) {
 
 pub struct Loaded {
     pub sha: String,
-    pub module: Module,
+    /// The module compiled for this runner's engine (what an app's process loads).
+    pub compiled: Bytes,
     pub files: Arc<Files>,
     pub size: usize,
 }
@@ -270,11 +272,10 @@ impl Store {
             Some(s) => Files::from_entries(Files::decode(s.clone()).map_err(|e| Miss::Refused(format!("module {sha}: {e}")))?),
             None => Files::default(),
         };
-        let module = Module::new(&self.engine, &wasm).map_err(|e| Miss::Refused(format!("module {sha} does not compile: {e}")))?;
+        let compiled = Bytes::from(self.engine.precompile_module(&wasm).map_err(|e| Miss::Refused(format!("module {sha} does not compile: {e}")))?);
         // The files are slices of the module's bytes; the compiled code comes on top.
-        let image = module.image_range();
-        let size = wasm.len() + (image.end as usize - image.start as usize);
-        let m = Arc::new(Loaded { sha, module, files: Arc::new(files), size });
+        let size = wasm.len() + compiled.len();
+        let m = Arc::new(Loaded { sha, compiled, files: Arc::new(files), size });
         self.insert(m.clone());
         Ok(m)
     }

@@ -2376,6 +2376,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "jsonwebtoken",
+ "libc",
  "reqwest",
  "ring",
  "serde",

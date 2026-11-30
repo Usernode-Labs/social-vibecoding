@@ -2,7 +2,8 @@
 
 use serde_json::{Map, Value};
 use std::io::Write;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::sync::Mutex;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// `2026-11-27T14:55:01.123Z`
 pub fn utc_now() -> String {
@@ -28,6 +29,36 @@ pub fn utc_now() -> String {
     )
 }
 
+/// Lines waiting to be written, when batching is on (`batch`).
+static BATCH: Mutex<Option<Vec<u8>>> = Mutex::new(None);
+/// A batch is written at once past this size.
+const BATCH_MAX: usize = 64 << 10;
+
+/// From now on, lines are written in batches: every `every`, or sooner once
+/// 64 KiB are waiting; an error line is written at once with what waits.
+/// Every line is kept. In a Kata microVM each write to stderr leaves the VM
+/// through the agent and the host's shim, and one write per request cost
+/// the runner's VM about a millisecond of CPU per request (measured on the
+/// cluster, 30 Nov 2026).
+pub fn batch(every: Duration) {
+    *BATCH.lock().unwrap() = Some(Vec::with_capacity(BATCH_MAX));
+    std::thread::Builder::new()
+        .name("log".into())
+        .spawn(move || loop {
+            std::thread::sleep(every);
+            flush();
+        })
+        .expect("the log thread");
+}
+
+/// Writes what waits.
+pub fn flush() {
+    let out = BATCH.lock().unwrap().as_mut().map(std::mem::take);
+    if let Some(out) = out.filter(|o| !o.is_empty()) {
+        let _ = std::io::stderr().lock().write_all(&out);
+    }
+}
+
 /// Writes `{"t":…,"lvl":…,"msg":…, ...fields}` as one line.
 pub fn line(level: &str, msg: &str, fields: Value) {
     let mut m = Map::new();
@@ -41,6 +72,18 @@ pub fn line(level: &str, msg: &str, fields: Value) {
     }
     let mut s = Value::Object(m).to_string();
     s.push('\n');
+    {
+        let mut b = BATCH.lock().unwrap();
+        if let Some(buf) = b.as_mut() {
+            buf.extend_from_slice(s.as_bytes());
+            let full = buf.len() >= BATCH_MAX;
+            drop(b);
+            if full || level == "error" {
+                flush();
+            }
+            return;
+        }
+    }
     let _ = std::io::stderr().lock().write_all(s.as_bytes());
 }
 
@@ -56,6 +99,19 @@ pub fn error(msg: &str, fields: Value) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn batched_lines_wait_for_a_flush() {
+        super::BATCH.lock().unwrap().replace(Vec::new());
+        super::info("one", serde_json::json!({ "a": 1 }));
+        super::info("two", serde_json::json!({}));
+        let waiting = String::from_utf8(super::BATCH.lock().unwrap().clone().unwrap()).unwrap();
+        assert_eq!(waiting.lines().count(), 2);
+        assert!(waiting.contains("\"msg\":\"one\"") && waiting.contains("\"a\":1"));
+        super::flush();
+        assert!(super::BATCH.lock().unwrap().as_ref().unwrap().is_empty());
+        *super::BATCH.lock().unwrap() = None;
+    }
+
     #[test]
     fn time_shape() {
         let t = super::utc_now();

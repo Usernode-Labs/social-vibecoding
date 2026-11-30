@@ -1770,7 +1770,8 @@ function wasmRunnerManifest({ namespace, cfg, name, platformUrl }) {
               { name: 'WASM_RUNNER_TOKEN', ...fromKeys('runner-token') },
               { name: 'USERNODE_JWT_PUBLIC_KEY', ...fromKeys('identity-pubkey') },
               { name: 'WASM_TEST_HOOKS', value: process.env.WASM_TEST_HOOKS === '1' ? '1' : '0' },
-              { name: 'WASM_WARM', value: String(cfg.wasmWarm || 0) },
+              // Only when set: otherwise the runner's own default applies.
+              ...(cfg.wasmWarm == null ? [] : [{ name: 'WASM_WARM', value: String(cfg.wasmWarm) }]),
             ],
             ports: [{ name: 'http', containerPort: 3000 }],
             startupProbe: { ...health, periodSeconds: 1, failureThreshold: 120 },

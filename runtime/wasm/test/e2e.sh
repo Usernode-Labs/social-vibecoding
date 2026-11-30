@@ -10,8 +10,9 @@
 #   WW_SRC=<dir> ...                     add World Weather (a checkout of its repository)
 #   BENCH=1 ...                          also measure CPU and time per request
 #                                        (50 requests a second for BENCH_SECONDS, 20)
-#   WASM_WARM=N ...                      run both runners with warm instances (runner
-#                                        B recycles every 3 requests, WASM_WARM_B to change)
+#   WASM_WARM=N ...                      runner A recycles its warm instances after N
+#                                        requests (200, the runner's default); runner B
+#                                        every 3 (WASM_WARM_B); WASM_WARM=0: both fresh
 #
 # Needs docker and node on the host (and openssl for WW_SRC); npm ci in the
 # Node twins reads the npm registry. Throwaway keys and secrets go to a
@@ -172,7 +173,7 @@ fi
 # Runner A restarts after the kill test's exit, as its pod would. It may
 # call private addresses (the test's slow service and stand-in providers
 # are); B keeps the default.
-WARM_A=${WASM_WARM:-0}
+WARM_A=${WASM_WARM:-200}
 WARM_B=${WASM_WARM_B:-$([ "$WARM_A" -gt 0 ] && echo 3 || echo 0)}
 RUNNER_EXTRA+=(-e WASM_WARM_IDLE_MS="${WASM_WARM_IDLE_MS:-60000}")
 docker run -d --name "$NAME-runner-a" --network "$NET" --restart on-failure --env-file "$OUT/runner.env" -e WASM_FETCH_ALLOW_PRIVATE=1 -e WASM_WARM="$WARM_A" \
