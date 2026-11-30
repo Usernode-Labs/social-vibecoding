@@ -3066,6 +3066,24 @@ html.dark[data-contrast="more"] .dark\:border-zinc-800 { border-color: #48484a; 
   visibility: visible !important;
 }
 
+/* THE WALLET'S SEND FORM RIDES ABOVE THE KEYS (request #7291). The kit stands
+   the sheet on the keyboard's inset, but its panel was capped at 75vh, so with
+   the number pad up the panel's top ran off the screen and the amount being
+   typed could sit out of view. On a phone the cap takes the keyboard's height
+   off the band above it; with the keys down `--un-kb-inset` is 0 and the cap
+   is the 75vh it has always been. The panel is not `platform-sheet-adopted`
+   (the kit reparents it rather than adopting a legacy panel), so no
+   `!important` is needed to win here. */
+.wallet-sheet-panel {
+  max-height: 75vh;
+}
+@media (max-width: 767px) {
+  .wallet-sheet-panel {
+    max-height: min(75vh, calc(100dvh - max(env(safe-area-inset-top, 0px), 12px)
+      - var(--un-kb-inset, 0px) - 3rem));
+  }
+}
+
 /* THE BELL IS A FIXED HEIGHT, and that is the whole point of it.
    Every other surface here is `height:auto` under a cap, so it is as tall as
    whatever it happens to contain. On the notifications sheet that content
@@ -35670,7 +35688,7 @@ html:root #leaderboard-screen .tc-se-card[data-challenge-state="done"] > span:la
 
 /* ══ ALL ITEMS AS ONE LIST (28 Nov 2026, features/dev-board/list/) ══════
    The board's second view: the same items as its four columns, read as
-   Needs you, Waiting on others, In progress and Done, in the Homeroom bot
+   Needs you, Waiting on someone, In progress and Done, in the Homeroom bot
    tab's short row. The switch and the Only your work checkbox sit in the page's
    own bar, after its name; the search and the filters take the line under
    them on the list, where one column has no room beside them. */
@@ -35741,6 +35759,7 @@ html:root body > .dev-ws-side.dev-ws-side-empty {
   align-items: center; justify-content: center; gap: 6px; padding: 24px; text-align: center;
   background: transparent; background-color: transparent; box-shadow: none;
   border: 1.5px dashed var(--app-sheet-line);
+  overflow: visible;
 }
 .dev-ws-side-empty-tile {
   width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; margin-bottom: 10px;

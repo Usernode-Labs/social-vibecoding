@@ -27,6 +27,12 @@
  *      cap unless its maker picks one (9 Nov 2026). The old one keeps
  *      working until turned off. The heading row shows even with no live
  *      links, so Change is always there.
+ *   4. KEPT CURRENT. The counts stay current while the pane is open (#7322:
+ *      a friend joined and the row said "No one has joined yet" until the
+ *      pane was opened again): a quiet re-read when the bell's join notice
+ *      arrives, every 20 seconds while the tab is in view, and when the tab
+ *      comes back or the read is corrected. The wording does not change, and
+ *      a failed re-read leaves what is on screen.
  *
  * ── It is a PANE, for About's reason ──────────────────────────────────
  *
@@ -59,6 +65,7 @@ import {
   forgetPreparedInvite,
   inviteApi,
   inviteLinksUrl,
+  isJoinNotice,
   prepareInvite,
   preparedInvite,
   readInviteState,
@@ -66,6 +73,8 @@ import {
   type InviteOutcome,
   type InviteState,
 } from './invite-data';
+import { onSocketEvent } from '../ai/live';
+import { FRESH, watch } from '../../lib/live-reads';
 import { useMessages } from '../../lib/i18n/react';
 import { t } from '../../lib/i18n/runtime';
 import { withVia } from '../first-session/copy-invite';
@@ -99,6 +108,9 @@ const SECONDARY = 'inline-flex flex-1 basis-0 min-w-0 items-center justify-cente
 const NO_LIMIT = 0;
 const DAY_CHOICES = [NO_LIMIT, 1, 7, 30];
 const USE_CHOICES = [NO_LIMIT, 1, 5, 10, 25, 50, 100];
+
+/** How often the pane re-reads its counts while it is open and in view. */
+export const REFRESH_MS = 20_000;
 
 /** "3 of 25 used · 5 days left", for a row of Your links. */
 export function linkDetail(
@@ -235,6 +247,10 @@ export function InvitePane({ slug, label, unnamed = false, titled = true }: { sl
   const [state, setState] = useState<InviteState | null>(prepared?.state ?? null);
   const [error, setError] = useState<string | null>(prepared?.error ?? null);
   const [busy, setBusy] = useState(false);
+  // The quiet re-read below skips while their own action is in flight;
+  // a ref, so the effect need not be torn down and rebuilt for it.
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
   const [copied, setCopied] = useState(false);
   // The link went out from here (copied or shared): the notification ask.
   const [sentOut, setSentOut] = useState(false);
@@ -280,6 +296,51 @@ export function InvitePane({ slug, label, unnamed = false, titled = true }: { sl
     });
     return () => { live = false; };
   }, [slug, apply]);
+
+  // The counts stay current while the pane is open (request #7322: a friend
+  // joined and the row said "No one has joined yet" until the pane was
+  // opened again). One quiet re-read, from three triggers: the bell's
+  // `member_joined` notice (services/invite-activity.js noteJoined rings the
+  // link's maker), a read every REFRESH_MS while the tab is in view, and a
+  // fresh read when the tab comes back or the read is corrected
+  // (lib/live-reads.ts). It only ever calls setState: the Change form's picks
+  // (`apply` would reset them) and the error line stay as they are, and a
+  // read that fails keeps what is on screen.
+  const loaded = state != null;
+  useEffect(() => {
+    if (!slug || !loaded) return undefined;
+    let live = true;
+    let inFlight = false;
+    const refresh = async () => {
+      if (inFlight || busyRef.current) return;
+      inFlight = true;
+      try {
+        const next = await readInviteState(slug, false, FRESH);
+        if (live) setState(next);
+      } catch {
+        // Kept what is shown: a quiet re-read reports nothing.
+      } finally {
+        inFlight = false;
+      }
+    };
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'hidden') return;
+      void refresh();
+    }, REFRESH_MS);
+    const onVisible = () => { if (document.visibilityState !== 'hidden') void refresh(); };
+    document.addEventListener('visibilitychange', onVisible);
+    const unwatch = watch(() => refresh(), { reads: (u) => u.pathname === inviteLinksUrl(slug) });
+    const offSocket = onSocketEvent((event) => {
+      if (isJoinNotice(event, slug)) void refresh();
+    });
+    return () => {
+      live = false;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      unwatch();
+      offSocket();
+    };
+  }, [slug, loaded]);
 
   const current = state?.links.find((l) => l.mine && l.status === 'live') || null;
   const url = current ? absolute(current.path) : '';

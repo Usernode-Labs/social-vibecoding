@@ -183,7 +183,10 @@ function SendForm({ onSent }: { onSent: () => void }): ReactNode {
   const [sending, setSending] = useState(false);
   const t = useMessages('wallet');
   const toRef = useRef<HTMLInputElement | null>(null);
-  useEffect(() => { toRef.current?.focus(); }, []);
+  // iOS reveals a focused field by panning the page, which would carry the
+  // sheet up with it. The keyboard surface scrolls the field into view inside
+  // the panel instead (request #7291).
+  useEffect(() => { toRef.current?.focus({ preventScroll: true }); }, []);
 
   const submit = async () => {
     const addr = to.trim();
@@ -200,7 +203,10 @@ function SendForm({ onSent }: { onSent: () => void }): ReactNode {
   // has no Return key at all; a tap anywhere outside the field puts it away.
   return (
     <div
-      className="flex flex-col gap-2 p-4 mb-4 rounded-lg border border-zinc-200 dark:border-zinc-800"
+      // `kb-form` / `kb-form-actions`: the form group and the one button the
+      // keyboard surface reveals with the field being typed (`actionOf` in
+      // lib/keyboard-surface.ts). No <form> here, so it needs the classes.
+      className="kb-form flex flex-col gap-2 p-4 mb-4 rounded-lg border border-zinc-200 dark:border-zinc-800"
       onKeyDown={returnKeyHandler({ submit: () => { if (!sending) void submit(); } })}
     >
       <input
@@ -212,7 +218,7 @@ function SendForm({ onSent }: { onSent: () => void }): ReactNode {
         placeholder={t('wallet:send.amountPlaceholder')} aria-label={t('wallet:send.amountLabel')} inputMode="numeric" enterKeyHint="send" className={FIELD}
         value={amount} onChange={(e) => setAmount(e.target.value)}
       />
-      <Button size="flushBold" disabled={sending} onClick={submit}>{t('wallet:send.submit')}</Button>
+      <Button size="flushBold" className="kb-form-actions" disabled={sending} onClick={submit}>{t('wallet:send.submit')}</Button>
       <div className="text-xs text-zinc-500 dark:text-zinc-400">
         {t('wallet:send.confirmNote')}
       </div>
