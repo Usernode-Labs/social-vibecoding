@@ -6215,7 +6215,9 @@ const App = {
   // The Communities tab's page (#communities-screen) is one of them again.
   // Needs you (#workshop-screen) is a page under Home since One Home
   // (#6361), reached from it, not a place of the rail's.
-  _RAIL_ROOTS: ['home-screen', 'communities-screen', 'messages-screen', 'profile-screen', 'ai-screen'],
+  // 1 Dec 2026: #ai-screen (All workshop threads) left the list with its tab:
+  // it is a page under the Communities page, not a place of the rail's.
+  _RAIL_ROOTS: ['home-screen', 'communities-screen', 'messages-screen', 'profile-screen'],
 
   // Whether entering `screenEl` with `preferred` is a switch between places
   // on the desktop rail. The rail has to be on screen now (not hidden inside

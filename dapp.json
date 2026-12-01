@@ -2993,7 +2993,7 @@
     {
       "name": "#communities opens the Communities tab's page with its tab lit: New community in the top row, then All communities (1 Dec 2026: Needs you, opening #needs, beside All workshop threads, opening #homeroom-bot, each the task lists' shut card), Pinned, Joined and the communities to join",
       "path": "/?demo=1#communities",
-      "expectSelector": "body:has(#platform-tab-workshop[aria-current=\"page\"]) #communities-screen:not(.hidden):has(#communities-overview-section:not([hidden]) + #communities-pinned-section:not([hidden]) [data-home-community]):has(#communities-all-cards > [data-ai-sheet=\"needs\"] + [data-ai-sheet=\"threads\"] a[href=\"#homeroom-bot\"] [data-board-card-n]:not(:empty)):has(#communities-all-cards a[href=\"#needs\"] [data-board-card-n]:not(:empty)):has(#communities-all-section) #communities-new-top[data-create-enabled]",
+      "expectSelector": "body:has(#platform-tab-workshop[aria-current=\"page\"]) #communities-screen:not(.hidden):has(#communities-overview-section:not([hidden]) + #communities-pinned-section:not([hidden]) [data-home-community]):has(#communities-all-cards > [data-ai-sheet=\"needs\"] + [data-ai-sheet=\"threads\"] a[href=\"#homeroom-bot\"] [data-board-card-n]:not(:empty)):has(#communities-all-cards a[href=\"#needs\"] [data-board-card-n]:not(:empty)):has(#communities-all-section) button#communities-new-top[data-create-enabled]",
       "expectText": "New community"
     },
     {
