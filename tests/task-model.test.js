@@ -46,6 +46,15 @@ const RULES = 'frontend/src/features/dev-board/list/task-model.ts';
 const r = loadTsx(RULES);
 const say = (w) => (w ? message(w.id, w.values) : null);
 
+// One vm copy of public/js/app-view.js for the whole file: compiling its
+// 1.7 MB is the dearest thing any test here does, and no test changes what a
+// later one reads (only `_ghIssues`, which only the test that sets it uses).
+let appView = null;
+const appViewOnce = () => {
+  if (!appView) appView = require('./lib/app-view-vm').loadAppView();
+  return appView;
+};
+
 test('rule 1: a vote you can cast asks you; one you cast or cannot cast waits for approval, with its tally', () => {
   assert.equal(r.cardOf({ stage: 'approval', asks: 'vote' }), 'needs');
   assert.equal(r.tagOf({ stage: 'approval', asks: 'vote' }), null, 'Needs you keeps the list\'s own verb (Vote, Approve)');
@@ -348,8 +357,7 @@ test('a row\'s picture: the pair from both lists, drawn in the page\'s mode by t
 
   // The Workshop's adapter hands the row the same pair: the light row picture,
   // and the dark copy of the same screen where the run took one.
-  const { loadAppView } = require('./lib/app-view-vm');
-  const AppView = loadAppView();
+  const AppView = appViewOnce();
   const row = (id, theme, extra = {}) => ({ storyId: 's1', viewport: 'desktop', side: 'head', variant: 'context', media: 'png', theme,
     url: `/api/apps/garden/proposals/7/shots/${id}`, row: { url: `/api/apps/garden/proposals/7/shots/${id}?size=row` }, ...extra });
   const a = 'a'.repeat(32);
@@ -390,8 +398,7 @@ test('rule 16: a change whose checks, preview or shots still run is Checking, a 
   assert.equal(l.entryTask(item({ ...change, checking: true, vote: { yes: 0, need: 1, ask: true } }, { kind: 'vote' })).stage, 'checking', 'no vote is asked while it is checked');
 
   // The board says so off what it already reads: a spinning checks or preview chip, or a busy stored row (shots).
-  const { loadAppView } = require('./lib/app-view-vm');
-  const AppView = loadAppView();
+  const AppView = appViewOnce();
   assert.equal(AppView._proposalChecking({ status: 'promoted', check_state: 'pending' }, null), true, 'checks running');
   assert.equal(AppView._proposalChecking({ status: 'promoted', check_state: 'passing' }, { spinner: true }), true, 'shots still being taken');
   assert.equal(AppView._proposalChecking({ status: 'promoted', check_state: 'passing' }, null), false, 'passed: up for a vote');
@@ -400,8 +407,7 @@ test('rule 16: a change whose checks, preview or shots still run is Checking, a 
 });
 
 test('rule 17: claimed is not being made: an old claim, an assignee alone or only closed or quiet sessions is not started', () => {
-  const { loadAppView } = require('./lib/app-view-vm');
-  const AppView = loadAppView();
+  const AppView = appViewOnce();
   const now = Date.parse('2026-12-01T12:00:00Z');
   const ago = (days) => new Date(now - days * 86400000).toISOString();
   const live = (it) => AppView._issueLiveWork(it, now);
@@ -439,8 +445,7 @@ test('rule 17: claimed is not being made: an old claim, an assignee alone or onl
 });
 
 test('rule 18: an open change or session with no activity for 7 days is Not moving, in both lists; an untitled session takes its request\'s title', () => {
-  const { loadAppView } = require('./lib/app-view-vm');
-  const AppView = loadAppView();
+  const AppView = appViewOnce();
   const now = Date.parse('2026-12-01T12:00:00Z');
   assert.equal(AppView._quietFor(now - 7 * 86400000, now), true, 'the 7-day boundary');
   assert.equal(AppView._quietFor(now - 7 * 86400000 + 60000, now), false);
@@ -601,8 +606,7 @@ test('running or waiting: every stage of In progress, in the rules and in both l
     assert.equal(r.runningOf(f), running, JSON.stringify(f));
   }
   // The board says idle off the stored row's own stage word (AppView._idleWork).
-  const { loadAppView } = require('./lib/app-view-vm');
-  const AppView = loadAppView();
+  const AppView = appViewOnce();
   const row = (stage, code) => ({ stage, line: code ? { code } : null, words: phrasesOf({ stage, line: code ? { code } : null }) });
   assert.deepEqual([...AppView.IDLE_STAGE_WORDS].sort(), [...r.IDLE_WORDS].sort(), 'one set of words, in both');
   for (const [stage, code] of [['reading', 'queued'], ['building', 'held_builds'], ['building', 'queued'], ['going_live', 'github_stuck']]) {
@@ -613,7 +617,7 @@ test('running or waiting: every stage of In progress, in the rules and in both l
   }
   assert.equal(AppView._idleWork(null), false);
   const view = read('public/js/app-view.js');
-  assert.match(view, /\.\.\.\(ws && ws\.key === 'bot' && AppView\._idleWork\(AppView\._issueStanding\(it\)\) \? \{ idle: true \} : \{\}\),/);
+  assert.match(view, /\.\.\.\(ws && ws\.key === 'bot' && AppView\._idleWork\(standing\) \? \{ idle: true \} : \{\}\),/);
   assert.match(view, /return \{ \.\.\.out, stage: 'vote', \.\.\.\(AppView\._idleWork\(it\.work\) \? \{ idle: true \} : \{\}\) \};/);
 });
 
@@ -664,8 +668,7 @@ test('the bot tab\'s more specific words stand where they are true; the rules\' 
   assert.equal(r.cardOf(l.entryTask(item({ ...change, mine: true, failing: true }))), 'needs', 'your own: Needs you');
   const req = { ...change, kind: 'request', noun: 'request', vote: null, waits: { why: 'plan', who: 'jo' } };
   assert.equal(say(r.tagOf(l.entryTask({ ...item(req), entry: { ...item(req).entry, col: 'issues' } }))), message('project:boardList.waits.plan', { who: 'jo' }));
-  const { loadAppView } = require('./lib/app-view-vm');
-  const AppView = loadAppView();
+  const AppView = appViewOnce();
   const word = AppView._checkingWord({ work: { stage: 'checking', line: { code: 'syncing' }, words: phrasesOf({ stage: 'checking', line: { code: 'syncing' } }) } });
   assert.equal(word.id, 'core:work.stage.syncing');
   assert.equal(AppView._checkingWord({ work: { stage: 'checking', line: { code: 'checks_running' }, words: phrasesOf({ stage: 'checking', line: { code: 'checks_running' } }) } }), null, 'the plain word: Checking');

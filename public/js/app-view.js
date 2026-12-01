@@ -13559,7 +13559,9 @@ const AppView = {
       const cat = it.category && it.category.top ? AppView._categoryMeta(it.category.top) : null;
       // 28 Nov 2026: Homeroom bot handed it to a person, or stopped on it.
       // The All items list files it under Needs you or Waiting on someone.
-      const st = it.state !== 'closed' ? AppView._issueStanding(it) : null;
+      // Worked out once: In progress's running or waiting reads it too.
+      const standing = AppView._issueStanding(it);
+      const st = it.state !== 'closed' ? standing : null;
       const waits = st && (st.stage === 'waiting_for_you' || st.stage === 'stopped')
         ? { why: st.stage === 'stopped' ? 'stopped' : (st.why || null), who: String(it.created_by_username || it.user || '') }
         : null;
@@ -13581,8 +13583,9 @@ const AppView = {
         live: AppView._issueLiveWork(it),
         // 1 Dec 2026: Homeroom bot has it, and its stored row says nothing
         // runs on it now (waiting its turn, ready to build): In progress
-        // counts it as waiting, not running (task-model.ts runningOf).
-        ...(ws && ws.key === 'bot' && AppView._idleWork(AppView._issueStanding(it)) ? { idle: true } : {}),
+        // counts it as waiting, not running (task-model.ts runningOf). Its
+        // standing is already worked out above for `waits`.
+        ...(ws && ws.key === 'bot' && AppView._idleWork(standing) ? { idle: true } : {}),
         at: ts(it.createdAt || it.created_at), ago: agoOf(it.createdAt || it.created_at),
       };
     }
