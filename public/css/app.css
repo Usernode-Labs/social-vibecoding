@@ -32339,7 +32339,7 @@ html:root:is(:not(.dark):not([data-app-tone="dark"]), .dark:not([data-app-tone="
    the open steps tighter than a wide page's. */
 @media (max-width: 1179.98px) {
   .dev-rail[data-rail-fold="shut"] .dev-rail-pile { display: flex; }
-  .dev-rail[data-rail-fold="shut"] .dev-rail-step:not([data-rail-now]) { display: none; }
+  .dev-rail[data-rail-fold="shut"] .dev-rail-step:not([data-rail-now], [data-rail-after]) { display: none; }
   .dev-rail[data-rail-fold="open"] .dev-rail-less { display: inline-flex; }
   .dev-rail-step { padding: 4px 6px 6px; }
   .dev-rail-step::before { top: 32px; bottom: -2px; }
@@ -35949,6 +35949,35 @@ html:root #dev-workshop .dev-ws[data-ws-new] #dev-kanban-search.dev-ws-search-in
     position: static; width: auto; height: auto; margin: 0; padding: 0;
     overflow: visible; clip: auto; white-space: nowrap;
   }
+}
+/* ONE HEAD BOX (1 Dec 2026): the new Workshop's list draws no Homeroom bot
+   card over its cards (list/board-list.tsx), so New chat, that card's button,
+   ends the head's first line (workshop.tsx `.dev-ws-newchat`): Board/List and
+   the project's switch at the start, a spacer, New chat at the end. The
+   search, Filters and Yours take the line under it at every width, directly
+   over the cards. The button is the sun pill with its words where the list
+   has room for them, the round plus alone where it has not (its words stay
+   its name for a screen reader), as it was on the card. */
+.dev-ws[data-ws-new][data-ws-view="list"] .dev-ws-allbar > .dev-ws-viewbar { flex: 0 0 auto; }
+html:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-new][data-ws-view="list"] .dev-ws-allbar > .dev-ws-switch { order: 0; margin-inline-start: 0; }
+.dev-ws[data-ws-new][data-ws-view="list"] .dev-ws-allbar > .dev-ws-newchat { order: 1; display: inline-flex; flex: none; margin-inline-start: auto; }
+html:root .dev-ws-allbar > .dev-ws-newchat [data-ai-new-chat].one-fab { width: 36px; height: 36px; min-width: 36px; color: #121a0e; }
+html:root .dev-ws-allbar > .dev-ws-newchat [data-ai-new-chat].one-fab:hover { background: var(--one-sun); filter: brightness(.97); }
+html:root .dev-ws-allbar > .dev-ws-newchat [data-ai-new-chat].one-fab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+html:root .dev-ws-allbar > .dev-ws-newchat [data-ai-new-chat].one-fab > svg { width: 19px; height: 19px; stroke-width: 2.1; }
+@container ws-board (min-width: 520px) {
+  html:root .dev-ws-allbar > .dev-ws-newchat [data-ai-new-chat].one-fab { display: inline-flex; gap: 6px; width: auto; padding-inline: 14px 16px; }
+}
+@container ws-board (max-width: 519.98px) {
+  .dev-ws-allbar > .dev-ws-newchat [data-ai-new-chat] > span {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+  }
+}
+@media (max-width: 639px) {
+  .dev-ws[data-ws-new][data-ws-view="list"] .dev-ws-allbar::after { content: ""; order: 2; flex: 0 0 100%; height: 0; }
+  .dev-ws[data-ws-new][data-ws-view="list"] .dev-ws-allbar .dev-ws-search { order: 3; flex: 1 1 140px; min-width: 0; max-width: none; }
+  html:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-new][data-ws-view="list"] .dev-ws-allbar #dev-filter-chips { order: 3; margin-inline-start: 0; }
 }
 /* Private requests' quiet row, under the new Workshop's list, and its page in the reading column it had. */
 html:root #dev-workshop .dev-ws[data-ws-new] .dev-ws-front-private { margin-block-start: 1rem; }

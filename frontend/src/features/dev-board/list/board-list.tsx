@@ -39,6 +39,9 @@
  * tab's head line (BotHero: the Homeroom mark, the counts the bands carry,
  * New chat), and beside the list on a wide window, the tab's own chat
  * (./beside-chat.tsx), whose resting state is a new chat set to this project.
+ * The new Workshop's cards draw no head card (1 Dec 2026): each card carries
+ * its own count, and New chat ends the first line of the Workshop's own head
+ * (../workshop/workshop.tsx `.dev-ws-newchat`), so the list has one head box.
  *
  * A row opens its item beside the list on a wide window (the Workshop's
  * panel, `openRef`) and as its page anywhere else. A private thread of the
@@ -599,7 +602,8 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   return (
     <div id="dev-board-list" className="board-list" data-board-list="all" data-board-list-look="cards">
       <div className="ai-lists flex min-w-0 flex-col gap-3">
-        {headCard(!loading && desk.settled, needLines.length, movingLines.length)}
+        {/* No head card: the Workshop's head ends its first line with New chat
+            (../workshop/workshop.tsx `.dev-ws-newchat`), and the cards carry the counts. */}
         <ListCard
           id="needs"
           list="work"

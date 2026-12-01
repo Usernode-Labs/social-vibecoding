@@ -62,6 +62,7 @@ import {
 } from './request-model';
 import { requestShots, togglePinShot } from './request-shots';
 import { newestPlan, requestRail, type RailOpen } from './rail-model';
+import { projectChangesOnGithub } from '../../../lib/change-ref';
 import { requestFoot } from './card-model';
 import { closeStep, openStep, useLead, useOpenStep } from './step-store';
 import { PlanWords, StepLayer, ThreadBarTile, ThreadCardContext, ThreadFoot, ThreadKicker, WordsBy, threadProjectName } from './thread-card';
@@ -806,7 +807,12 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
     letters,
     ballot: ballotNow,
     lead: r.status.closed ? null : lead,
-  }), [r.asker, r.askedAt, r.bodyMarkdown, r.standing, r.status.closed, specs, layout.changes, standing, track, letters, ballotNow, lead]);
+    // 1 Dec 2026: a closed request's timeline ends at Closed, as its pill
+    // does, then names each change that went on in its own thread.
+    closed: r.status.closed ? { how: r.status.closedHow || 'plain', at: r.status.closedAt || null } : null,
+    spunOut: threadRead.data?.spunOut || null,
+    github: projectChangesOnGithub(),
+  }), [r.asker, r.askedAt, r.bodyMarkdown, r.standing, r.status.closed, r.status.closedHow, r.status.closedAt, specs, layout.changes, standing, track, letters, ballotNow, lead, threadRead.data?.spunOut]);
   // What the timeline's current step already says under its title: the foot
   // does not say it again.
   const nowNote = railSteps.find((step) => step.now)?.note || null;
@@ -845,6 +851,11 @@ export function RequestHead({ r }: { r: RequestView }): ReactNode {
       if (layer) openStep(page, open);
       else if (competes(open.changeId)) openStep(page, { kind: 'change', changeId: open.changeId });
       else showChangeSection(open.changeId);
+      return;
+    }
+    if (open.kind === 'spunOut') {
+      // Its own page now: the change went on in a thread of its own.
+      (window as any).AppView?.openTopic?.('proposal', open.changeId);
       return;
     }
     if (open.kind === 'change' && competes(open.changeId)) {

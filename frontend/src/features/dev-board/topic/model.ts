@@ -624,6 +624,10 @@ export interface RequestStatusView {
   action: { label: string; title?: string; disabled?: boolean; act?: { fn: string; args?: unknown[] }; href?: string } | null;
   /** A closed request: the words that say so, and no stepper. */
   closed: string | null;
+  /** 1 Dec 2026: how a closed request closed (a vote, an admin, or otherwise), for its timeline's last step. */
+  closedHow?: 'vote' | 'admin' | 'plain' | null;
+  /** When it closed, if known. */
+  closedAt?: string | null;
   /**
    * #6387: the row says a change addresses this request, so the page holds
    * the change section's place while the thread is still being read.

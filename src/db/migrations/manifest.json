@@ -635,6 +635,11 @@
       "id": "wasm-previews",
       "sha256": "da34aaba311d065929894e2ac4b1430fddd5241e26ce01920be4e511ad4602f3",
       "schemaSha256": "a79395a22e46d320137e79deec03ed621ec2f9648701db493f72c17febca82b0"
+    },
+    {
+      "id": "request-closed-changes-spin-out",
+      "sha256": "4b18431bbea45af277ea1aabd497fcd29dbe8444ea9922da18b531685f6619b2",
+      "schemaSha256": "31c21e2d89d05881917d08da7301f27f9356f139e63e1ba5c6f72390196a7ff7"
     }
   ]
 }

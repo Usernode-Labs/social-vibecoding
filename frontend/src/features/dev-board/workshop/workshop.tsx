@@ -110,6 +110,8 @@ import { BesideChat, useBotChatId, type ChatAt } from '../list/beside-chat';
 import { closeNewThread, startNewThread } from '../../messages/new-thread';
 import { BoardList } from '../list/board-list';
 import { ListSwitch } from '../list/list-switch';
+import { NewChatButton } from '../../ai/new-chat-button';
+import { botNewAddress } from '../../ai/door';
 import { setPrefs, usePrefs, type BoardView } from '../list/prefs';
 import { openCard } from '../list/open-cards';
 import { newWorkshopOn, useNewWorkshop } from '../../../lib/new-workshop';
@@ -1854,6 +1856,14 @@ export function DevWorkshop(): ReactNode {
     startNewThread(botId, { project: v.slug, builder: 'homeroom' });
     return true;
   };
+  // 1 Dec 2026: the new Workshop's head ends its first line with New chat,
+  // the Homeroom bot card's own button, which the list no longer draws
+  // (../list/board-list.tsx): beside the list where the chat is, else the
+  // Homeroom bot tab's New chat set to this project.
+  const openNewChatFromHead = () => {
+    if (newChatBeside()) return;
+    if (v.slug && typeof window !== 'undefined') window.location.hash = botNewAddress({ project: v.slug });
+  };
   // #4486: ON ALL ITEMS THE BOARD KEEPS ITS PLACE beside the panel. With the
   // panel open its columns are 316px and it scrolls sideways (app.css), so
   // the column the row was tapped in is brought beside the panel, by the
@@ -2712,6 +2722,15 @@ export function DevWorkshop(): ReactNode {
                   iconUrl={own ? app.iconUrl : null}
                   iconEmoji={own ? app.iconEmoji : null}
                 />
+              ) : null}
+              {/* 1 Dec 2026: with the new Workshop on, the head is the list's
+                  one box: Board/List and the switch, then New chat at the end
+                  of the same line (app.css `.dev-ws-newchat`), the search,
+                  Filters and Yours on the line under it, over the cards. */}
+              {newWorkshop && group === 'stage' && listView && slug && signedInViewer() ? (
+                <span className="dev-ws-newchat" data-ws-new-chat="">
+                  <NewChatButton onOpen={openNewChatFromHead} />
+                </span>
               ) : null}
             </div>
             {/* #4486: BY STAGE, THE PIPELINE PINS WITH THE ROW. The board's

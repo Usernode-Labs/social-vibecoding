@@ -619,6 +619,9 @@ async function sweep(pool, { deps = {} } = {}) {
       WHERE m.state = 'voting' AND i.id = m.governance_issue_id AND i.status <> 'open'
         AND i.payload->>'appliedAt' IS NULL`
   );
+  // 1 Dec 2026: a change still open in a closed request's thread goes on in
+  // a thread of its own (thread-spin-out.js spinOutClosed, which never throws).
+  if (deps.spinOut !== false) await require('./thread-spin-out').spinOutClosed(pool);
   return { applied, refused: refused || 0 };
 }
 
