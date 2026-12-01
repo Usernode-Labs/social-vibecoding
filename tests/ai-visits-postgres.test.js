@@ -16,6 +16,10 @@
 //      the gap is past.
 //   6. The routes: 401 signed out, 400 for a `seen` that is not one, and one
 //      person's visit is never another's.
+//   7. A visit is to a place (1 Dec 2026): a project's Workshop list keeps
+//      its own visits, by the same rules, apart from the tab's and from every
+//      other project's; a project the person cannot see is 404 at the route,
+//      and a project deleted takes its visits with it.
 //
 // Run with: TEST_DATABASE_URL=postgres://… node --test tests/ai-visits-postgres.test.js
 
@@ -209,4 +213,54 @@ test('a person\'s visits to the Homeroom bot list', { timeout: 120000 }, async (
     body: '{}',
   });
   assert.equal(crossSite.status, 403);
+
+  // 7. A visit is to a place.
+  const owner = await user('av_owner');
+  const project = async (slug, visibility) => one(
+    `INSERT INTO apps (name, slug, created_by, view_visibility, collab_visibility) VALUES ($1, $1, $2, $3, $3) RETURNING id, slug`,
+    [slug, owner.id, visibility]);
+  const shop = await project('av-shop', 'public');
+  const yard = await project('av-yard', 'public');
+  const hidden = await project('av-hidden', 'private');
+  const seenW = { needs: { 'issue:4': '' }, busy: { 'proposal:7': 'making', 'issue:9': 'backlog' }, done: { 'merged:3': '' } };
+  // A first visit to a project's list has nothing before it, whatever the tab's visits did.
+  const shopFirst = await visits.openVisit(pool, { userId: ada.id, appId: shop.id });
+  assert.equal(shopFirst.since, null);
+  assert.equal(shopFirst.seen, null);
+  const tabBefore = await one(`SELECT last_visit_at, last_visit_seen FROM ai_list_visits WHERE user_id = $1 AND scope = 'tab'`, [ada.id]);
+  assert.ok((await visits.noteVisit(pool, { userId: ada.id, appId: shop.id, token: shopFirst.visit, seen: seenW, left: true })).ok);
+  const shopNext = await visits.openVisit(pool, { userId: ada.id, appId: shop.id });
+  assert.ok(shopNext.since, 'the next visit to the project\'s list measures from the last one');
+  assert.deepEqual(shopNext.seen, seenW);
+  // A row opened there is learnt there alone.
+  assert.ok((await visits.noteOpened(pool, { userId: ada.id, appId: shop.id, token: shopNext.visit, band: 'needs', identity: 'issue:12', standing: '' })).ok);
+  assert.equal((await visits.openVisit(pool, { userId: ada.id, appId: shop.id, token: shopNext.visit })).seen.needs['issue:12'], '');
+  // The tab's visit did not move, nor is another project's list measured from this one.
+  const tabAfter = await one(`SELECT last_visit_at, last_visit_seen FROM ai_list_visits WHERE user_id = $1 AND scope = 'tab'`, [ada.id]);
+  assert.deepEqual(tabAfter, tabBefore, 'a Workshop visit never moves the tab\'s');
+  assert.equal((await visits.openVisit(pool, { userId: ada.id, appId: yard.id })).since, null);
+  assert.equal(visits.scopeOf(null), 'tab');
+  assert.equal(visits.scopeOf(shop.id), `workshop:${shop.id}`);
+  assert.equal(visits.scopeOf('x'), null);
+  assert.equal(await visits.openVisit(pool, { userId: ada.id, appId: -1 }), null);
+  // The routes: `app` names the project; one the person cannot see is 404.
+  const bobShop = await (await post('/api/ai/visit', bob.id, { app: 'av-shop' })).json();
+  assert.equal(bobShop.since, null);
+  assert.equal((await post('/api/ai/visit/seen', bob.id, { app: 'av-shop', visit: bobShop.visit, seen: seenW, left: true })).status, 200);
+  const bobShopNext = await (await post('/api/ai/visit', bob.id, { app: 'av-shop' })).json();
+  assert.deepEqual(bobShopNext.seen, seenW);
+  assert.equal((await post('/api/ai/visit/opened', bob.id, {
+    app: 'av-shop', visit: bobShopNext.visit, band: 'busy', identity: 'proposal:7', standing: 'review',
+  })).status, 200);
+  assert.equal((await (await post('/api/ai/visit', bob.id, { app: 'av-shop', visit: bobShopNext.visit })).json()).seen.busy['proposal:7'], 'review');
+  const bobTab = await (await post('/api/ai/visit', bob.id, { visit: bobAgain.visit })).json();
+  assert.equal('proposal:7' in (bobTab.seen?.busy || {}), false, 'the tab\'s record is the tab\'s');
+  assert.equal((await post('/api/ai/visit', bob.id, { app: 'av-hidden' })).status, 404);
+  assert.equal((await post('/api/ai/visit', bob.id, { app: 'no-such-project' })).status, 404);
+  assert.equal((await post('/api/ai/visit/seen', bob.id, { app: 'av-hidden', visit: bobShop.visit, seen: seenW })).status, 404);
+  assert.equal((await post('/api/ai/visit/opened', bob.id, { app: 7, visit: bobShop.visit, band: 'done', identity: 'x', standing: '' })).status, 404);
+  assert.equal(Number((await one('SELECT COUNT(*) AS n FROM ai_list_visits WHERE app_id = $1', [hidden.id])).n), 0);
+  // A project deleted takes its visits with it.
+  await pool.query('DELETE FROM apps WHERE id = $1', [shop.id]);
+  assert.equal(Number((await one('SELECT COUNT(*) AS n FROM ai_list_visits WHERE app_id = $1', [shop.id])).n), 0);
 });

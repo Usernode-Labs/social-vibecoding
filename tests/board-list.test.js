@@ -172,7 +172,7 @@ test('one renderer: ticked or not, the list is drawn by the Homeroom bot tab\'s 
   assert.doesNotMatch(all, /band\('backlog'/, 'what nobody has started is In progress\'s, not a band of its own');
   assert.match(list, /<Band flush sheet=\{key\} list=\{list\} sectionProps=\{\{ 'data-board-list-group': key \}\} head=\{head\}>/,
     'each band keeps the group key the declared checks find it by');
-  assert.match(all, /<BandRows lines=\{needLines\} first=\{first\(BAND_FIRST\.needs\)\} \/>/, 'Show more as the tab has it');
+  assert.match(all, /<BandRows lines=\{needLines\} first=\{first\(BAND_FIRST\.needs\)\} since=\{newSince\} \/>/, 'Show more as the tab has it (and its line, tests/workshop-new-since.test.js)');
   // No row of this file's own, no fold, no run divider, no Show all of its own.
   for (const gone of [/foldGroup/, /function RowBody/, /const lineRow/, /board-list-run/, /data-board-list-more/, /aria-expanded/]) {
     assert.doesNotMatch(list, gone, String(gone));
@@ -432,12 +432,14 @@ test('what nobody has started is Waiting on someone\'s last rows, tagged so, and
   const list = read(LIST);
   const all = list.slice(list.indexOf('// ── Everyone\'s'), list.indexOf('/** The item a page address names'));
   // In progress is only what moves: being made, then waiting for approval.
-  assert.match(all, /const movingLines = itemLines\(\[\.\.\.groups\.making, \.\.\.groups\.review\]\);/);
-  assert.match(all, /\{movingLines\.length \? <BandRows lines=\{movingLines\} first=\{first\(BAND_FIRST\.busy\)\} \/>/);
+  assert.match(list, /const baseMoving = \[\.\.\.standing\(groups\.making, 'making'\), \.\.\.standing\(groups\.review, 'review'\)\];/);
+  assert.match(all, /const movingLines = movingMarked;/);
+  assert.match(all, /\{movingLines\.length \? <BandRows lines=\{movingLines\} first=\{first\(BAND_FIRST\.busy\)\} since=\{newSince\} lift="moved" \/>/);
   // Waiting on someone: what waits on an answer, then what nobody has started, one band, in that order.
-  assert.match(all, /const othersLines = \[\.\.\.answerLines, \.\.\.backlogLines\];/);
+  assert.match(list, /const baseOthers = \[\s*\.\.\.standing\(groups\.others, 'others'\),\s*\.\.\.standing\(groups\.backlog, 'backlog'\)/);
+  assert.match(all, /const othersLines = othersMarked;/);
   // Each not-started row says so in the row's one grey tag, and asks nothing of anybody.
-  assert.match(all, /itemLines\(groups\.backlog\)\.map\(\(line\): Line => \(\{\s*\.\.\.line, right: notStarted, owe: false, end: \{ kind: 'state', text: notStarted \},/);
+  assert.match(list, /\.\.\.standing\(groups\.backlog, 'backlog'\)\.map\(\(\[line, as\]\) => \[\{\s*\.\.\.line, right: notStarted, owe: false, end: \{ kind: 'state', text: notStarted \},/);
   // The head's pill counts what waits on an answer; the rest is said in words beside it.
   assert.match(all, /count=\{answerLines\.length \|\| null\}/);
   assert.match(all, /aside=\{backlogLines\.length \? t\('project:boardList\.waiting\.notStarted', \{ count: backlogLines\.length \}\) : null\}/);
@@ -624,7 +626,7 @@ test('the new Workshop\'s follow-ups: one Show more in Done, its earlier weeks, 
   assert.equal(d.DONE_WEEKS_FIRST, 3);
   const src = read('frontend/src/features/dev-board/list/done-weeks.tsx');
   assert.match(src, /callAppView\('loadMoreMerged'\);/, 'one press reads on once what is read runs out');
-  assert.match(src, /<BandRows lines=\{drawn\} first=\{Infinity\} lift=\{false\} \/>/, 'the band draws no Show more of its own');
+  assert.match(src, /<BandRows lines=\{drawn\} first=\{Infinity\} lift=\{false\} since=\{since\} \/>/, 'the band draws no Show more of its own');
   assert.match(src, /<WeekRow key=\{week\.key\} week=\{week\} onOpen=\{\(\) => onWeek\?\.\(week\)\} \/>/);
   assert.equal(message('project:boardList.done.weeksHeading'), 'Earlier weeks');
   assert.equal(message('project:boardList.done.allEarlier'), 'All earlier weeks');
@@ -667,7 +669,7 @@ test('the new Workshop\'s cards, more visual: what each is made of drawn under i
   assert.doesNotMatch(list, /live=\{/);
   // The Done card carries no deployment line ("Live in production through PR …").
   assert.doesNotMatch(list.slice(list.indexOf('if (newWorkshop) {'), list.indexOf('// ── Everyone\'s:')), /board-list-status/);
-  assert.match(list, /const newNeeds = groups\.needs\.filter\(\(item\) => !!item\.line\?\.isNew\)\.length;/, 'new since your last visit, the tab\'s own mark');
+  assert.match(list, /const newNeeds = newCount\(needLines\);/, 'new since your last visit to this list, the tab\'s own mark (tests/workshop-new-since.test.js)');
   assert.equal(message('project:boardList.card.fresh', { count: 2 }), '2 new');
   assert.equal(message('project:boardList.card.today', { count: 3 }), '3 today');
   assert.equal(message('project:boardList.card.day', { day: 'Monday', count: 6 }), 'Monday: 6 went live');

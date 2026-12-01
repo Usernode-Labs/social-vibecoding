@@ -37,6 +37,7 @@ import { ChevronDownIcon, ChevronRightIcon } from '@/components/ui/icons';
 import { useMessages } from '../../../lib/i18n/react';
 import { BandNote, BandRows, MORE } from '../../ai/lists';
 import { BAND_FIRST, DONE_STEP, type Line } from '../../ai/lines';
+import { newFirst } from '../../ai/visit';
 import type { FooterSpec } from '../card/model';
 import { WeekRow } from '../workshop/week-pages';
 import type { SinceWeek } from '../workshop/workshop';
@@ -135,9 +136,15 @@ export interface DoneWeeksProps {
   weeks: readonly SinceWeek[];
   onWeek?: (week: SinceWeek) => void;
   onEarlier?: () => void;
+  /**
+   * 1 Dec 2026: when your last visit to this list ended, as its line says it
+   * ("New since 9:40"): what went live since then (each row's `isNew`,
+   * ./visit-marks.ts) comes first, the line under it. '' marks nothing.
+   */
+  since?: string;
 }
 
-export function DoneWeeks({ items, narrowed, footer, weeks, onWeek, onEarlier }: DoneWeeksProps): ReactNode {
+export function DoneWeeks({ items, narrowed, footer, weeks, onWeek, onEarlier, since = '' }: DoneWeeksProps): ReactNode {
   const t = useMessages('project');
   const tm = useMessages('messages');
   const [shown, setShown] = useState<number>(BAND_FIRST.done);
@@ -145,7 +152,9 @@ export function DoneWeeks({ items, narrowed, footer, weeks, onWeek, onEarlier }:
   const pager = !!footer && footer.kind === 'loadMerged';
   const reading = !!footer && footer.kind === 'loadMerged' && footer.loading;
   const now = Date.now();
-  const { lines, more } = doneRows(items, narrowed, pager, now);
+  const rowsNow = doneRows(items, narrowed, pager, now);
+  const lines = newFirst(rowsNow.lines);
+  const { more } = rowsNow;
   const drawn = lines.slice(0, shown);
   const can = lines.length > shown || more;
   const showMore = () => {
@@ -157,7 +166,7 @@ export function DoneWeeks({ items, narrowed, footer, weeks, onWeek, onEarlier }:
   const past = narrowed ? [] : earlierWeeks(weeks, now);
   return (
     <>
-      {drawn.length ? <BandRows lines={drawn} first={Infinity} lift={false} /> : (
+      {drawn.length ? <BandRows lines={drawn} first={Infinity} lift={false} since={since} /> : (
         <BandNote>{narrowed ? t('project:boardList.card.filtered') : t('project:boardList.done.noneThisWeek')}</BandNote>
       )}
       {can ? (
