@@ -543,6 +543,12 @@ export interface RowBrief {
   live?: boolean;
   /** 1 Dec 2026: a change up for a vote whose checks, preview build or shots are still running (AppView._proposalChecking). */
   checking?: boolean;
+  /**
+   * 1 Dec 2026: nothing runs on it now although it is in the pipeline: a
+   * request Homeroom bot has queued or holds ready to build, a change stuck
+   * going live (AppView._idleWork). In progress counts it as waiting.
+   */
+  idle?: boolean;
   /** 1 Dec 2026: a session with no activity for 7 days or more (AppView._quietFor): Not moving. */
   quiet?: boolean;
   /** 1 Dec 2026: while it is checked, its stored row's more specific word ("Syncing with main"; AppView._checkingWord). */

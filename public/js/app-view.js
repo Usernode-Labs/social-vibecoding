@@ -13579,6 +13579,10 @@ const AppView = {
         // 1 Dec 2026 (one task list): whether work on it is live now, which
         // is what "being made" means on the List (_issueLiveWork).
         live: AppView._issueLiveWork(it),
+        // 1 Dec 2026: Homeroom bot has it, and its stored row says nothing
+        // runs on it now (waiting its turn, ready to build): In progress
+        // counts it as waiting, not running (task-model.ts runningOf).
+        ...(ws && ws.key === 'bot' && AppView._idleWork(AppView._issueStanding(it)) ? { idle: true } : {}),
         at: ts(it.createdAt || it.created_at), ago: agoOf(it.createdAt || it.created_at),
       };
     }
@@ -13607,7 +13611,8 @@ const AppView = {
     };
     if (it.status === 'merging') {
       settled(AppView.statusPillState(it));
-      return { ...out, stage: 'vote' };
+      // 1 Dec 2026: stuck going live waits; going live runs (runningOf).
+      return { ...out, stage: 'vote', ...(AppView._idleWork(it.work) ? { idle: true } : {}) };
     }
     if (it.status === 'promoted') {
       checkTags(it);
@@ -15267,6 +15272,23 @@ const AppView = {
     const stage = words && words.stage;
     if (!stage || !stage.id || stage.id === 'core:work.stage.checking') return null;
     return { id: stage.id, ...(stage.values ? { values: stage.values } : {}) };
+  },
+
+  // 1 Dec 2026 (one task list): the stage words of a stored row that waits
+  // although its stage usually runs: queued for Homeroom bot, ready to build
+  // (held for a build slot), stuck going live. The same set as
+  // frontend/src/features/dev-board/list/task-model.ts IDLE_WORDS.
+  IDLE_STAGE_WORDS: new Set(['core:work.stage.notStarted', 'core:work.stage.readyToBuild', 'core:work.stage.stuck']),
+
+  // Whether a stored work row (a request's standing, a change's `work`)
+  // says nothing runs on it now: In progress counts it as waiting.
+  _idleWork(work) {
+    if (!work || typeof work !== 'object') return false;
+    const code = (work.line && work.line.code) || '';
+    if (code === 'github_stuck') return true;
+    if (work.stage === 'reading' && AppView.STANDING_NOT_STARTED.has(code)) return true;
+    const words = AppView._standingWords({ ...work, mine: true });
+    return !!(words && words.stage && AppView.IDLE_STAGE_WORDS.has(words.stage.id));
   },
 
   _issueUnclaimed(it) {

@@ -29,9 +29,7 @@
  *     Needs you          N votes · N plans · N replies · N more to look at
  *     Waiting on someone N waiting on @jo (or for an answer) · N not started
  *                        · N not moving
- *     In progress        N being made (checking counts here: it is not up
- *                        for a vote yet) · N waiting for approval · N almost
- *                        live
+ *     In progress        N running · N waiting (runningOf, below)
  *
  *   A ROW'S TAG (tagOf), by what it means; null keeps the list's own words
  *     Take a look        yours, in Needs you by the rule above
@@ -57,6 +55,24 @@
  *   checking, up for a vote, merging) is said by the tag, so a row's tag and
  *   its card's fact always agree. A row's `word` is its source's own, more
  *   specific word, said where it is true of the stage.
+ *
+ *   RUNNING OR WAITING (runningOf, 1 Dec 2026): In progress's two counts.
+ *     Running            something works on it right now: being made by
+ *                        Homeroom bot, or by a person active within
+ *                        STALL_DAYS (older is stalled, above); checking (its
+ *                        checks, preview or shots, syncing with main, a
+ *                        fix); merging; almost live (going live, or approved
+ *                        while its checks run again)
+ *     Waiting            in the pipeline, but nothing runs on it now: up for
+ *                        a vote (yours cast, or yours to make, not to cast);
+ *                        being made but `idle`: waiting its turn in the
+ *                        bot's queue, or ready to build (held for a build
+ *                        slot); almost live but `idle`: stuck going live
+ *   It is read off the same facts as the tag, so the two agree: a `work` tag
+ *   (the turning mark) is only ever on a running row, and a waiting row's
+ *   tag is a state (Up for a vote, Waiting its turn) or the list's own
+ *   words, which never turn. `idle` is said by each list's adapter from its
+ *   source's stage word (IDLE_WORDS) and moves no row to another card.
  *
  *   ARCHIVED: an archived session or change is done, in Done by the week it
  *   was archived, with Unarchive as its row's action; never In progress.
@@ -148,7 +164,28 @@ export interface TaskFacts {
    * merging, whose words are the rules'.
    */
   word?: TaskWords | null;
+  /**
+   * 1 Dec 2026: in the pipeline, but nothing runs on it now although its
+   * stage is one that usually runs (being made, almost live): waiting its
+   * turn, ready to build (held for a build slot), stuck going live. Its
+   * source's stage word says so (IDLE_WORDS). Counted as waiting (runningOf).
+   */
+  idle?: boolean;
 }
+
+/**
+ * The stage words (src/services/work-stages.json, as each list's source
+ * says them) of a row that waits although its stage usually runs: queued for
+ * the bot ("Not started yet", said "Waiting its turn" here), ready to build
+ * (held for a build slot) and stuck going live. Each list's adapter sets
+ * `idle` off these; public/js/app-view.js IDLE_STAGE_WORDS is the same set
+ * for the Workshop's rows.
+ */
+export const IDLE_WORDS: ReadonlySet<string> = new Set([
+  'core:work.stage.notStarted',
+  'core:work.stage.readyToBuild',
+  'core:work.stage.stuck',
+]);
 
 /** A message of the catalog and its values. */
 export interface TaskWords {
@@ -242,6 +279,24 @@ export function tagOf(f: TaskFacts): TaskTag | null {
   }
 }
 
+/**
+ * Pure: whether something works on an In progress row right now (above):
+ * being made, checking, merging and almost live run unless `idle`; up for a
+ * vote waits. A stage outside In progress is never running.
+ */
+export function runningOf(f: TaskFacts): boolean {
+  switch (f.stage) {
+    case 'checking':
+    case 'merging':
+      return true;
+    case 'making':
+    case 'almost':
+      return !f.idle;
+    default:
+      return false;
+  }
+}
+
 const fact = (id: string, n: number, values: Record<string, string | number> = {}): TaskFact => ({ id, n, values: { count: n, ...values } });
 
 /** Pure: a card's facts, in order, each only above zero. `facts` are its rows'. */
@@ -267,10 +322,12 @@ export function factsOf(card: CardKey, facts: readonly TaskFacts[]): TaskFact[] 
       fact('messages:ai.cards.others.still', count((f) => f.stage === 'stalled')),
     ];
   } else if (card === 'progress') {
+    // Every row of the card is one or the other: running, or waiting.
+    const rows = facts.filter((f) => cardOf(f) === 'progress');
+    const running = rows.filter(runningOf).length;
     out = [
-      fact('project:boardList.card.progress.making', count((f) => f.stage === 'making' || f.stage === 'checking')),
-      fact('project:boardList.card.progress.review', count((f) => f.stage === 'approval')),
-      fact('messages:ai.cards.progress.finishing', count((f) => f.stage === 'almost' || f.stage === 'merging')),
+      fact('project:boardList.card.progress.running', running),
+      fact('project:boardList.card.progress.waiting', rows.length - running),
     ];
   }
   return out.filter((f) => f.n > 0);

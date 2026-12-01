@@ -16,7 +16,8 @@
 //      facts, each only above zero.
 //   2b. Yours (filed or claimed), nobody started it or it stalled with the
 //      move yours: Needs you, "Take a look".
-//   3. In progress's facts: being made, waiting for approval, almost live.
+//   3. In progress's facts: N running · N waiting (runningOf): every stage
+//      of In progress is one or the other, and a working tag only runs.
 //   4. Not started when nobody began it; Not moving when it began and stalled.
 //   5. Done with nothing live this week: "None this week · N before".
 //   6. Needs you: new since your visit first, then newest first.
@@ -28,7 +29,8 @@
 //   19. Waiting on someone with nothing in it is not drawn (a search or a
 //       filter that empties it too); Needs you, In progress and Done are, at 0.
 //   And the invariant: a row's card, its card's fact and its tag come from
-//   the same facts; only being made and almost live keep the list's words.
+//   the same facts; only being made and almost live keep the list's words;
+//   a row with the turning mark is counted as running, never waiting.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -81,15 +83,17 @@ test('rule 2b: yours (filed or claimed) and not started, or stalled with the mov
   assert.deepEqual(r.factsOf('needs', [mine, { stage: 'making', asks: 'vote' }]).map((f) => message(f.id, f.values)), ['1 vote', '1 more to look at']);
 });
 
-test('rule 3: In progress\'s facts: being made, waiting for approval, almost live', () => {
+test('rule 3: In progress\'s facts: N running · N waiting', () => {
   const rows = [
     { stage: 'making' }, { stage: 'making' }, { stage: 'approval', vote: { yes: 1, need: 2 } },
     { stage: 'almost' }, { stage: 'merging' },
   ];
   for (const row of rows) assert.equal(r.cardOf(row), 'progress');
   assert.deepEqual(r.factsOf('progress', rows).map((f) => message(f.id, f.values)),
-    ['2 being made', '1 waiting for approval', '2 almost live']);
-  assert.deepEqual(r.factsOf('progress', [{ stage: 'making' }]).map((f) => f.n), [1]);
+    ['4 running', '1 waiting']);
+  assert.deepEqual(r.factsOf('progress', [{ stage: 'making' }]).map((f) => message(f.id, f.values)), ['1 running'], 'a zero says nothing');
+  assert.deepEqual(r.factsOf('progress', [{ stage: 'approval', vote: null }]).map((f) => message(f.id, f.values)), ['1 waiting']);
+  assert.deepEqual(r.factsOf('progress', []), []);
 });
 
 test('rule 4: Not started when nobody began it, Not moving when it began and stalled', () => {
@@ -235,7 +239,7 @@ test('the shared cards, rendered: a row of yours nobody has started is in Needs 
   assert.match(progress, /Voted already[\s\S]*?data-ai-row-end="state">You said yes · 2\/3</);
   assert.match(needs, /data-board-card-n="">1</);
   assert.match(others, /1 not started/);
-  assert.match(progress, /1 waiting for approval/);
+  assert.match(progress, /data-board-card-line="">1 waiting</, 'a vote you cast waits: nothing runs on it now');
 });
 
 test('rule 19: Waiting on someone is drawn only with something in it; Needs you, In progress and Done are drawn at 0', () => {
@@ -375,7 +379,7 @@ test('rule 16: a change whose checks, preview or shots still run is Checking, a 
   assert.equal(tag.kind, 'work', 'drawn with the turning mark, like the other working tags');
   assert.equal(r.cardOf({ stage: 'checking', yours: true }), 'progress');
   assert.deepEqual(r.factsOf('progress', [{ stage: 'checking', yours: true }, { stage: 'checking' }, { stage: 'approval', vote: { yes: 0, need: 1 } }])
-    .map((f) => message(f.id, f.values)), ['2 being made', '1 waiting for approval'], 'never waiting for approval while it is checked');
+    .map((f) => message(f.id, f.values)), ['2 running', '1 waiting'], 'checking runs; only the vote waits');
 
   const l = loadTsx('frontend/src/features/dev-board/list/model.ts');
   const change = { kind: 'change', noun: 'change', n: 7343, by: 'evan', mine: true, requested: false, category: '', replies: 0, linked: [], closed: [], stage: 'vote', at: 0, ago: '', tags: [], vote: { yes: 0, need: 1, ask: false } };
@@ -494,7 +498,123 @@ test('the invariant: a row\'s tag never contradicts its card; only being made an
     }
   }
   const made = r.factsOf('progress', [{ stage: 'making' }])[0];
-  assert.equal(made.id, r.factsOf('progress', [{ stage: 'checking' }])[0].id, 'Checking is counted as being made');
+  assert.equal(made.id, r.factsOf('progress', [{ stage: 'checking' }])[0].id, 'Checking is counted as running, as being made is');
+  // The turning mark and the count agree: a working tag is only ever on a
+  // running row, and an idle row (waiting) never carries one.
+  for (const stage of stages) {
+    for (const idle of [false, true]) {
+      const f = { stage, idle, vote: stage === 'approval' ? { yes: 0, need: 1 } : null };
+      if (r.cardOf(f) !== 'progress') continue;
+      const tag = r.tagOf(f);
+      if (tag && tag.kind === 'work') assert.equal(r.runningOf(f), true, `${stage}${idle ? ' (idle)' : ''}: its working tag runs`);
+      const [only] = r.factsOf('progress', [f]);
+      assert.equal(only.id, r.runningOf(f) ? 'project:boardList.card.progress.running' : 'project:boardList.card.progress.waiting', stage);
+    }
+  }
+});
+
+// 1 Dec 2026 (the user's call): In progress's line is two counts. Running:
+// something works on it right now. Waiting: in the pipeline, nothing runs on
+// it now. Every stage of In progress, mapped, in both lists; row tags and
+// cards are unchanged.
+test('running or waiting: every stage of In progress, in the rules and in both lists', () => {
+  const ROW = {
+    making: true, checking: true, merging: true, almost: true, approval: false,
+  };
+  for (const [stage, running] of Object.entries(ROW)) {
+    const f = { stage, vote: stage === 'approval' ? { yes: 0, need: 1 } : null };
+    assert.equal(r.cardOf(f), 'progress', stage);
+    assert.equal(r.runningOf(f), running, stage);
+    if (stage === 'making' || stage === 'almost') {
+      assert.equal(r.runningOf({ ...f, idle: true }), false, `${stage}, idle: waiting`);
+      assert.equal(r.cardOf({ ...f, idle: true }), 'progress', `${stage}, idle: still In progress`);
+      assert.deepEqual(r.tagOf({ ...f, idle: true }), r.tagOf(f), `${stage}, idle: its tag unchanged`);
+    }
+  }
+  for (const stage of ['notStarted', 'stalled', 'answer', 'done']) assert.equal(r.runningOf({ stage }), false, `${stage} is never running`);
+  assert.deepEqual([...r.IDLE_WORDS].sort(), ['core:work.stage.notStarted', 'core:work.stage.readyToBuild', 'core:work.stage.stuck']);
+
+  // The bot tab, by the server's own words for each stage.
+  const m = loadTsx('frontend/src/features/ai/model.ts');
+  const { phrasesOf } = require('../src/services/work-state');
+  const t = (stage, code, extra = {}) => {
+    const work = { stage, line: code ? { code } : null, why: null };
+    return { threadId: 1, number: 7, kind: 'work', title: 'T', app: null, change: null, href: '', group: 'next', at: null, work: { ...work, words: phrasesOf(work) }, ...extra };
+  };
+  const tab = [
+    // Running: the bot or a person building it, checks, shots, syncing, going live, merging.
+    [t('reading', 'reply'), true, null],
+    [t('planning', null), true, null],
+    [t('building', null, { by: 'bot' }), true, null],
+    [t('building', 'fixing', { by: 'you', quietDays: 2 }), true, null],
+    [t('checking', 'checks_running'), true, 'Checking'],
+    [t('checking', 'syncing'), true, 'Syncing with main'],
+    [t('checking', 'shots'), true, 'Taking screenshots'],
+    [t('checking', 'approved_checking'), true, null],
+    [t('going_live', null), true, null],
+    [t('going_live', 'github_wait'), true, null],
+    [t('going_live', null, { mergeHeld: true }), true, message('project:boardList.mergingSoon')],
+    // Waiting: up for a vote, waiting its turn, ready to build, stuck going live.
+    [t('up_for_vote', null, { votes: { yes: 0, need: 1 } }), false, 'Up for a vote · 0/1'],
+    [t('reading', 'queued'), false, 'Waiting its turn'],
+    [t('reading', 'on_hold'), false, 'Waiting its turn'],
+    [t('building', 'queued'), false, null],
+    [t('building', 'held_builds'), false, null],
+    [t('building', 'held_waiting'), false, null],
+    [t('going_live', 'github_stuck'), false, null],
+  ];
+  for (const [th, running, tag] of tab) {
+    const f = m.threadTask(th);
+    const name = `${th.work.stage}/${th.work.line?.code || '-'}`;
+    assert.equal(r.cardOf(f), 'progress', name);
+    assert.equal(r.runningOf(f), running, name);
+    assert.equal(say(r.tagOf(f)), tag, `${name}: its tag unchanged`);
+    if (!running) assert.notEqual(r.tagOf(f)?.kind, 'work', `${name}: no turning mark on a waiting row`);
+  }
+  // Without the server's words (an older server), its line says the same.
+  const bare = (stage, code) => ({ threadId: 1, number: 7, kind: 'work', title: 'T', app: null, change: null, href: '', group: 'next', at: null, work: { stage, line: { code } } });
+  assert.equal(r.runningOf(m.threadTask(bare('building', 'held_builds'))), false);
+  assert.equal(r.runningOf(m.threadTask(bare('reading', 'queued'))), false);
+  assert.equal(r.runningOf(m.threadTask(bare('going_live', 'github_stuck'))), false);
+  assert.equal(r.runningOf(m.threadTask(bare('building', 'starting'))), true);
+  const all = tab.map(([th]) => m.threadTask(th));
+  assert.deepEqual(r.factsOf('progress', all).map((f) => message(f.id, f.values)), ['11 running', '7 waiting']);
+
+  // The Workshop's List: the same, off its rows' briefs.
+  const l = loadTsx('frontend/src/features/dev-board/list/model.ts');
+  const brief = (extra = {}) => ({ kind: 'request', noun: 'request', n: 9, by: '', mine: false, requested: false, category: '', replies: 0, linked: [], closed: [], stage: 'request', at: 0, ago: '', tags: [], vote: null, ...extra });
+  const item = (col, b, end = { kind: 'row' }) => ({ key: 'k', entry: { key: 'k', col, row: { t: 'card', key: 'k', card: {}, brief: b }, thread: 'r:9', ref: null }, line: null, end });
+  const change = brief({ kind: 'change', noun: 'change', stage: 'vote', vote: { yes: 0, need: 1, ask: false } });
+  const ws = [
+    [item('inprogress', brief({ live: true })), true],
+    [item('inprogress', brief({ kind: 'change', noun: 'change', stage: 'worked' })), true],
+    [item('inreview', { ...change, checking: true }), true],
+    [item('inreview', { ...change, mergeHeld: true }), true],
+    [item('inreview', { ...change, vote: null }), true],
+    [item('inreview', change), false],
+    [item('inprogress', brief({ live: true, idle: true })), false],
+    [item('inreview', { ...change, vote: null, idle: true }), false],
+  ];
+  for (const [it, running] of ws) {
+    const f = l.entryTask(it);
+    assert.equal(r.cardOf(f), 'progress', JSON.stringify(f));
+    assert.equal(r.runningOf(f), running, JSON.stringify(f));
+  }
+  // The board says idle off the stored row's own stage word (AppView._idleWork).
+  const { loadAppView } = require('./lib/app-view-vm');
+  const AppView = loadAppView();
+  const row = (stage, code) => ({ stage, line: code ? { code } : null, words: phrasesOf({ stage, line: code ? { code } : null }) });
+  assert.deepEqual([...AppView.IDLE_STAGE_WORDS].sort(), [...r.IDLE_WORDS].sort(), 'one set of words, in both');
+  for (const [stage, code] of [['reading', 'queued'], ['building', 'held_builds'], ['building', 'queued'], ['going_live', 'github_stuck']]) {
+    assert.equal(AppView._idleWork(row(stage, code)), true, `${stage}/${code}`);
+  }
+  for (const [stage, code] of [['building', 'starting'], ['building', null], ['going_live', 'github_wait'], ['checking', 'syncing']]) {
+    assert.equal(AppView._idleWork(row(stage, code)), false, `${stage}/${code}`);
+  }
+  assert.equal(AppView._idleWork(null), false);
+  const view = read('public/js/app-view.js');
+  assert.match(view, /\.\.\.\(ws && ws\.key === 'bot' && AppView\._idleWork\(AppView\._issueStanding\(it\)\) \? \{ idle: true \} : \{\}\),/);
+  assert.match(view, /return \{ \.\.\.out, stage: 'vote', \.\.\.\(AppView\._idleWork\(it\.work\) \? \{ idle: true \} : \{\}\) \};/);
 });
 
 // 1 Dec 2026 (the audit of the bot tab's words against #7335's rules): the
