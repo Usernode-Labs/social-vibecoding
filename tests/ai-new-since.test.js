@@ -254,19 +254,23 @@ test('the page\'s visit: read in an effect, a leave said before the next one ope
   // Nothing in the first render: the visit is state, set from an effect's answer.
   assert.match(hook, /const \[visit, setVisit\] = useState<LastVisit \| null>\(null\);/);
   assert.equal((hook.match(/fetch\(/g) || []).length, 3, 'one open, one word, one row opened');
-  assert.match(hook, /export function noteOpened\(band: keyof VisitSeen, identity: string, standing: string, demo = ''\): void/);
+  assert.match(hook, /export function noteOpened\(band: keyof VisitSeen, identity: string, standing: string, demo = '', app = ''\): void/);
   assert.match(hook, /if \(!token\) return;[\s\S]*fetch\(`\/api\/ai\/visit\/opened\$\{demo\}`/, 'a row opened is said with this tab\'s token');
   assert.match(hook, /fetch\(`\/api\/ai\/visit\$\{demo\}`/);
   assert.match(hook, /fetch\(`\/api\/ai\/visit\/seen\$\{demo\}`[\s\S]*keepalive: left,/, 'a leave outlives the page');
   // The next visit waits for the last one's leave.
   assert.match(hook, /void leaving\.current\.then\(\(\) => fetch\(`\/api\/ai\/visit\$\{demo\}`/);
   // A reload or a phone put away keeps this browser tab's token; leaving the tab drops it.
-  assert.match(hook, /window\.sessionStorage\.getItem\(TOKEN_KEY\)/);
+  assert.match(hook, /window\.sessionStorage\.getItem\(key\)/);
+  // 1 Dec 2026: each place keeps its own token, the tab's where it always was.
+  const { tokenKey } = loadTsx('frontend/src/features/ai/use-visit.ts');
+  assert.equal(tokenKey(), 'homeroom:ai-visit');
+  assert.equal(tokenKey('garden'), 'homeroom:ai-visit:workshop:garden');
   assert.match(hook, /window\.addEventListener\('pagehide', away\);/);
   assert.match(hook, /if \(document\.visibilityState === 'hidden'\) away\(\);\s+else open\(\);/);
-  assert.match(hook, /if \(latest\.current\.session === account\) \{\s+leaving\.current = note\(true\);\s+writeToken\(null\);/,
+  assert.match(hook, /if \(latest\.current\.session === account\) \{\s+leaving\.current = note\(true, place\);\s+writeToken\(key, null\);/,
     'leaving the tab ends the visit; the shell naming who is signed in does not');
-  assert.match(hook, /window\.setInterval\(\(\) => \{\s+if \(document\.visibilityState !== 'hidden'\) void note\(false\);\s+\}, VISIT_NOTE_MS\);/);
+  assert.match(hook, /window\.setInterval\(\(\) => \{\s+if \(document\.visibilityState !== 'hidden'\) void note\(false, place\);\s+\}, VISIT_NOTE_MS\);/);
   // The page: what the bands hold, every row, and the visit handed to the standard list only.
   const index = read('frontend/src/features/ai/index.tsx');
   assert.match(index, /const listSeen = useMemo\(\(\) => visitSeen\(rows, progress, waiting, live\), \[rows, progress, waiting, live\]\);/);

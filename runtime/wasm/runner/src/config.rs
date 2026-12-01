@@ -72,6 +72,13 @@ pub struct Config {
     pub warm_memory_bytes: usize,
     /// The memory all warm instances may hold together (warm.rs).
     pub warm_budget_bytes: usize,
+    /// Live updates (streams.rs): event streams kept open, at most this many
+    /// on the runner and for one app database, a heartbeat every
+    /// `stream_heartbeat`, each closed after `stream_max_age`.
+    pub streams_max: usize,
+    pub streams_per_app: usize,
+    pub stream_heartbeat: Duration,
+    pub stream_max_age: Duration,
 }
 
 fn var(k: &str) -> Option<String> {
@@ -153,6 +160,10 @@ impl Config {
                 Some(_) => num::<usize>("WASM_WARM_BUDGET_MB", 512)? << 20,
                 None => crate::warm::default_budget(),
             },
+            streams_max: num("WASM_STREAMS_MAX", 2000)?,
+            streams_per_app: num("WASM_STREAMS_PER_APP", 200)?,
+            stream_heartbeat: Duration::from_secs(num("WASM_STREAM_HEARTBEAT_S", 15)?.max(1)),
+            stream_max_age: Duration::from_secs(num("WASM_STREAM_MAX_S", 1800)?.max(1)),
         })
     }
 }

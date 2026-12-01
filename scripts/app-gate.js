@@ -221,6 +221,19 @@ function anonymousRead(req) {
   return true;
 }
 
+// The runner that ranks highest for `twin` (rendezvous hashing): the same
+// twin and the same runners give the same one on every gate, and a runner
+// that comes or goes moves only the twins that ranked it first.
+function highestFor(twin, addrs) {
+  let best = null;
+  let bestScore = -1;
+  for (const addr of addrs) {
+    const score = crypto.createHash('sha256').update(`${twin}\n${addr}`).digest().readUInt32BE(0);
+    if (score > bestScore || (score === bestScore && addr < best)) { best = addr; bestScore = score; }
+  }
+  return best;
+}
+
 function createGate({
   platformUrl,
   upstreamDomain = '',
@@ -267,14 +280,38 @@ function createGate({
     return addrs;
   }
   // A runner for this send: not one passed over, and not `avoid` (the one the
-  // first send went to) while another is there. null: the Service address.
-  async function pickRunner(name, avoid = null) {
+  // first send went to) while another is there. Of those, the one that ranks
+  // highest for `twin` (rendezvous hashing): every request of one twin goes to
+  // the same runner, which keeps its pages' live updates (runtime/wasm/README.md),
+  // and a runner that comes or goes moves only its own share of twins.
+  // null: the Service address.
+  async function pickRunner(name, avoid = null, twin = '') {
     const now = Date.now();
     const all = await runnersOf(name);
     const fresh = all.filter((a) => !(passedOver.get(a) > now));
     const pool = (fresh.length ? fresh : all).filter((a) => a !== avoid);
     const choices = pool.length ? pool : all;
-    return choices.length ? choices[Math.floor(Math.random() * choices.length)] : null;
+    return choices.length ? highestFor(twin, choices) : null;
+  }
+
+  // The live-update streams this gate holds open to the runners, by twin.
+  // When a twin's requests move to another runner (one passed over, or the
+  // runners changed), its streams on the old one would no longer hear its
+  // writes: they are ended, and their pages reconnect to the new one.
+  const wasmStreams = new Map(); // twin -> Map(end -> runner address)
+  function moveStreams(twin, addr) {
+    const open = wasmStreams.get(twin);
+    if (!open || !addr) return;
+    for (const [end, at] of open) if (at !== addr) end();
+  }
+  function holdStream(twin, addr, end, res) {
+    let open = wasmStreams.get(twin);
+    if (!open) wasmStreams.set(twin, (open = new Map()));
+    open.set(end, addr);
+    res.once('close', () => {
+      open.delete(end);
+      if (!open.size && wasmStreams.get(twin) === open) wasmStreams.delete(twin);
+    });
   }
 
   // One question to the platform. Network failures retry with backoff for
@@ -549,8 +586,14 @@ function createGate({
       if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) headers['x-usernode-op'] = crypto.randomUUID();
       headers['content-length'] = String(body.length);
       const service = upstreamTarget(upstream);
+      const twin = String(req.headers.host || '').toLowerCase().replace(/:\d+$/, '');
+      // A page's live updates (EventSource asks for text/event-stream) stay
+      // open for many minutes: their own connections, so they never hold the
+      // shared pool's sockets that every other request of every twin waits on.
+      const wantsStream = req.method === 'GET' && /text\/event-stream/i.test(String(req.headers.accept || ''));
       const send = async (attempt, avoid) => {
-        const addr = await pickRunner(upstream, avoid).catch(() => null);
+        const addr = await pickRunner(upstream, avoid, twin).catch(() => null);
+        moveStreams(twin, addr);
         const target = addr ? { host: addr, port: service.port } : service;
         const endActivity = activity.begin(upstream, req.url, { method: req.method, userAgent: req.headers['user-agent'] });
         // The resend says so: a runner never applies a test hook to one
@@ -559,7 +602,7 @@ function createGate({
         // A fresh connection for the resend, never the failed one's.
         const proxied = http.request({
           hostname: target.host, port: target.port, path: req.url, method: req.method, headers: sendHeaders,
-          agent: attempt === 1 ? upstreamAgent : false,
+          agent: attempt === 1 && !wantsStream ? upstreamAgent : false,
         }, (upRes) => {
           clearTimeout(connectTimer);
           clearTimeout(answerTimer);
@@ -569,6 +612,9 @@ function createGate({
           const robots = searchRobots.appHostRobots({ host: req.headers.host, url: req.url });
           if (robots) out['x-robots-tag'] = searchRobots.withRobots(out['x-robots-tag'], robots);
           res.writeHead(upRes.statusCode || 502, out);
+          if (addr && req.method === 'GET' && upRes.statusCode === 200 && /^\s*text\/event-stream/i.test(String(upRes.headers['content-type'] || ''))) {
+            holdStream(twin, addr, () => { upRes.unpipe(res); res.end(); proxied.destroy(); }, res);
+          }
           upRes.pipe(res);
         });
         let connected = false;
@@ -704,4 +750,4 @@ function start() {
 
 if (require.main === module) start();
 
-module.exports = { createGate, stripGateCookies, cleanHeaders, anonymousRead, HEALTH_PATH, GATE_HEADERS, start };
+module.exports = { createGate, stripGateCookies, cleanHeaders, anonymousRead, highestFor, HEALTH_PATH, GATE_HEADERS, start };

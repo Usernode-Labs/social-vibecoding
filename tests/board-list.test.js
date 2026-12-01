@@ -172,7 +172,7 @@ test('one renderer: ticked or not, the list is drawn by the Homeroom bot tab\'s 
   assert.doesNotMatch(all, /band\('backlog'/, 'what nobody has started is In progress\'s, not a band of its own');
   assert.match(list, /<Band flush sheet=\{key\} list=\{list\} sectionProps=\{\{ 'data-board-list-group': key \}\} head=\{head\}>/,
     'each band keeps the group key the declared checks find it by');
-  assert.match(all, /<BandRows lines=\{needLines\} first=\{first\(BAND_FIRST\.needs\)\} \/>/, 'Show more as the tab has it');
+  assert.match(all, /<BandRows lines=\{needLines\} first=\{first\(BAND_FIRST\.needs\)\} since=\{newSince\} \/>/, 'Show more as the tab has it (and its line, tests/workshop-new-since.test.js)');
   // No row of this file's own, no fold, no run divider, no Show all of its own.
   for (const gone of [/foldGroup/, /function RowBody/, /const lineRow/, /board-list-run/, /data-board-list-more/, /aria-expanded/]) {
     assert.doesNotMatch(list, gone, String(gone));
@@ -432,12 +432,14 @@ test('what nobody has started is Waiting on someone\'s last rows, tagged so, and
   const list = read(LIST);
   const all = list.slice(list.indexOf('// ── Everyone\'s'), list.indexOf('/** The item a page address names'));
   // In progress is only what moves: being made, then waiting for approval.
-  assert.match(all, /const movingLines = itemLines\(\[\.\.\.groups\.making, \.\.\.groups\.review\]\);/);
-  assert.match(all, /\{movingLines\.length \? <BandRows lines=\{movingLines\} first=\{first\(BAND_FIRST\.busy\)\} \/>/);
+  assert.match(list, /const baseMoving = \[\.\.\.standing\(groups\.making, 'making'\), \.\.\.standing\(groups\.review, 'review'\)\];/);
+  assert.match(all, /const movingLines = movingMarked;/);
+  assert.match(all, /\{movingLines\.length \? <BandRows lines=\{movingLines\} first=\{first\(BAND_FIRST\.busy\)\} since=\{newSince\} lift="moved" \/>/);
   // Waiting on someone: what waits on an answer, then what nobody has started, one band, in that order.
-  assert.match(all, /const othersLines = \[\.\.\.answerLines, \.\.\.backlogLines\];/);
+  assert.match(list, /const baseOthers = \[\s*\.\.\.standing\(groups\.others, 'others'\),\s*\.\.\.standing\(groups\.backlog, 'backlog'\)/);
+  assert.match(all, /const othersLines = othersMarked;/);
   // Each not-started row says so in the row's one grey tag, and asks nothing of anybody.
-  assert.match(all, /itemLines\(groups\.backlog\)\.map\(\(line\): Line => \(\{\s*\.\.\.line, right: notStarted, owe: false, end: \{ kind: 'state', text: notStarted \},/);
+  assert.match(list, /\.\.\.standing\(groups\.backlog, 'backlog'\)\.map\(\(\[line, as\]\) => \[\{\s*\.\.\.line, right: notStarted, owe: false, end: \{ kind: 'state', text: notStarted \},/);
   // The head's pill counts what waits on an answer; the rest is said in words beside it.
   assert.match(all, /count=\{answerLines\.length \|\| null\}/);
   assert.match(all, /aside=\{backlogLines\.length \? t\('project:boardList\.waiting\.notStarted', \{ count: backlogLines\.length \}\) : null\}/);
@@ -624,7 +626,7 @@ test('the new Workshop\'s follow-ups: one Show more in Done, its earlier weeks, 
   assert.equal(d.DONE_WEEKS_FIRST, 3);
   const src = read('frontend/src/features/dev-board/list/done-weeks.tsx');
   assert.match(src, /callAppView\('loadMoreMerged'\);/, 'one press reads on once what is read runs out');
-  assert.match(src, /<BandRows lines=\{drawn\} first=\{Infinity\} lift=\{false\} \/>/, 'the band draws no Show more of its own');
+  assert.match(src, /<BandRows lines=\{drawn\} first=\{Infinity\} lift=\{false\} since=\{since\} \/>/, 'the band draws no Show more of its own');
   assert.match(src, /<WeekRow key=\{week\.key\} week=\{week\} onOpen=\{\(\) => onWeek\?\.\(week\)\} \/>/);
   assert.equal(message('project:boardList.done.weeksHeading'), 'Earlier weeks');
   assert.equal(message('project:boardList.done.allEarlier'), 'All earlier weeks');
@@ -667,7 +669,7 @@ test('the new Workshop\'s cards, more visual: what each is made of drawn under i
   assert.doesNotMatch(list, /live=\{/);
   // The Done card carries no deployment line ("Live in production through PR …").
   assert.doesNotMatch(list.slice(list.indexOf('if (newWorkshop) {'), list.indexOf('// ── Everyone\'s:')), /board-list-status/);
-  assert.match(list, /const newNeeds = groups\.needs\.filter\(\(item\) => !!item\.line\?\.isNew\)\.length;/, 'new since your last visit, the tab\'s own mark');
+  assert.match(list, /const newNeeds = newCount\(needLines\);/, 'new since your last visit to this list, the tab\'s own mark (tests/workshop-new-since.test.js)');
   assert.equal(message('project:boardList.card.fresh', { count: 2 }), '2 new');
   assert.equal(message('project:boardList.card.today', { count: 3 }), '3 today');
   assert.equal(message('project:boardList.card.day', { day: 'Monday', count: 6 }), 'Monday: 6 went live');
@@ -725,6 +727,31 @@ test('the shut card\'s pictures are a deck: a solitaire cascade of up to eight, 
   assert.match(css, /html:root\[dir="rtl"\] :is\(#ai-screen, #dev-board-list\) \.board-card-peek-one \{ transform-origin: 100% 50%; \}/);
   assert.match(css, /html:root :is\(#ai-screen, #dev-board-list\) \.board-card-peek-one\[data-cast\] \{ box-shadow: -4px 0 7px -2px var\(--peek-cast\); \}/);
   assert.match(css, /html:root :is\(#ai-screen, #dev-board-list\) \.board-card-peek-one\[data-board-card-peek-one="glyph"\] \{ background: linear-gradient\(var\(--one-quiet\), var\(--one-quiet\)\), var\(--one-surface\);/, 'opaque, so the cards behind do not show through');
+});
+
+test('an open card\'s head is compact: about 56px, its name and line on one line over a thin bar; a shut card is as it was (1 Dec 2026, option B)', () => {
+  const card = read('frontend/src/features/dev-board/list/list-card.tsx');
+  // The name and its line share a wrapper; the bar and Done's days stand under it.
+  assert.match(card, /<span className="board-card-top">\s*<span className="board-card-name">[\s\S]*?<span className="sr-only">\{spoken\}<\/span>\s*\{!loading && facts\.length > 1 \? <Facts facts=\{facts\} \/> : <span className="board-card-line" data-board-card-line="">\{line\}<\/span>\}\s*<\/span>\s*\{!loading && facts\.length > 1 \? <FactsBar facts=\{facts\} \/> : null\}\s*\{!loading && days && days\.length \? <Days days=\{days\} \/> : null\}/);
+  assert.match(card, /<span className="board-card-bar" aria-hidden="true" data-board-card-bar="">/);
+  const css = read('public/css/app.css');
+  const at = (sel) => `html:root :is\\(#ai-screen, #dev-board-list\\) \\.board-card\\[data-board-card="open"\\] ${sel}`;
+  // The head: 10 by 16, 12 between, at least 56 high, on its fill.
+  assert.match(css, new RegExp(`${at('\\.board-card-head')} \\{ gap: 12px; min-height: 56px; padding: 10px 16px; background: var\\(--one-quiet\\); \\}`));
+  assert.match(css, new RegExp(`${at('\\.board-card-n')} \\{ min-width: 30px; font-size: 22px; line-height: 26px; \\}`));
+  assert.match(css, new RegExp(`${at('\\.board-card-text')} \\{ gap: 6px; \\}`));
+  assert.match(css, new RegExp(`${at('\\.board-card-top')} \\{ flex-direction: row; align-items: center; gap: 14px; \\}`));
+  assert.match(css, new RegExp(`${at('\\.board-card-line')} \\{[^}]*font-size: 13px;`));
+  assert.match(css, new RegExp(`${at('\\.board-card-bar')} \\{ height: 4px; margin-top: 0; \\}`));
+  assert.match(css, new RegExp(`${at('\\.board-card-days')} \\{ height: 18px; margin-top: 0; \\}`));
+  assert.match(css, new RegExp(`${at('\\.board-card-day > b')} \\{ display: none; \\}`), 'no day letters');
+  // Shut, the name stays over its line, as the column did.
+  assert.match(css, /html:root :is\(#ai-screen, #dev-board-list\) \.board-card-top \{ display: flex; flex-direction: column; gap: 4px; min-width: 0; \}/);
+  // Under 520px of list the name and the line may wrap.
+  assert.match(css, new RegExp(`@container ai-list \\(max-width: 519\\.98px\\) \\{[^@]*${at('\\.board-card-top')} \\{ flex-wrap: wrap; gap: 2px 10px; \\}`));
+  // The size eases, but not for reduced motion.
+  assert.match(css, /\.board-card-head \{ transition: min-height \.2s ease, padding \.2s ease, gap \.2s ease; \}/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*html:root :is\(#ai-screen, #dev-board-list\) :is\(\.board-card-head, \.board-card-n\) \{ transition: none; \}/);
 });
 
 test('the list\'s head is a card of its own in every state: thread open, pinned, any width (1 Dec 2026)', () => {

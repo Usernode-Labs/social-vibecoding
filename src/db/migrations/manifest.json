@@ -642,9 +642,14 @@
       "schemaSha256": "31c21e2d89d05881917d08da7301f27f9356f139e63e1ba5c6f72390196a7ff7"
     },
     {
+      "id": "ai-list-visit-scopes",
+      "sha256": "3e39eb5bcd432436ee5bbe3efc318c6082cb48a0e3ebc61272da34e4a245f007",
+      "schemaSha256": "8676fce081bf3a9500550fd3a1dbb2f2afd8202f1da4f7ef29e43d17796af194"
+    },
+    {
       "id": "challenge-week-apps",
       "sha256": "584f4b5e5756e85ebca3eb35cef0f5b2e85c01d4820ef4195a95df2b9b79a1d4",
-      "schemaSha256": "50f1c6645df334198e5748b5a13074087bdbc8aced21699fa1a4f8f792b7b45e"
+      "schemaSha256": "7cd68a66e846f74e80006eff8d330ba27b8090b0253fe8503359678996164d70"
     }
   ]
 }

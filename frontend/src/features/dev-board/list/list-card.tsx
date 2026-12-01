@@ -30,6 +30,11 @@
  * alone. Done draws this week's days instead (`days`, ./done-weeks.tsx
  * doneDays). What is moving rides beside the name: one tag (`badge`, the
  * shell's StateTag) for what is new since your last visit or went live today.
+ *
+ * OPEN, THE HEAD IS COMPACT (1 Dec 2026, option B): about 56px, its number
+ * smaller, the name and its line on one line (`.board-card-top`) and the bar
+ * a thin line under them, so the rows start sooner. Shut, nothing changes:
+ * the name over its line over the bar. app.css draws both.
  */
 
 import { useId, type CSSProperties, type ReactNode, type Ref } from 'react';
@@ -118,22 +123,30 @@ export function peekLines(lines: readonly Line[]): Line[] {
 
 const SHADES = 4;
 
-/** The line as facts, each led by its part's dot; and the bar of those parts. */
+/** The line as facts, each led by its part's dot. */
 function Facts({ facts }: { facts: readonly CardFact[] }): ReactNode {
   return (
-    <>
-      <span className="board-card-line board-card-facts" data-board-card-line="">
-        {facts.map((fact, i) => (
-          <span key={fact.text} className="board-card-fact" data-shade={Math.min(i, SHADES - 1)}>
-            <i className="board-card-key" aria-hidden="true" />
-            {fact.text}
-          </span>
-        ))}
-      </span>
-      <span className="board-card-bar" aria-hidden="true" data-board-card-bar="">
-        {facts.map((fact, i) => <i key={fact.text} data-shade={Math.min(i, SHADES - 1)} style={{ flexGrow: fact.n }} />)}
-      </span>
-    </>
+    <span className="board-card-line board-card-facts" data-board-card-line="">
+      {facts.map((fact, i) => (
+        <span key={fact.text} className="board-card-fact" data-shade={Math.min(i, SHADES - 1)}>
+          <i className="board-card-key" aria-hidden="true" />
+          {fact.text}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+/**
+ * The bar of the facts' parts. It stands outside the name and its line
+ * (`.board-card-top`), so an open card can put those two on one line and
+ * the bar under them (1 Dec 2026, the compact open head).
+ */
+function FactsBar({ facts }: { facts: readonly CardFact[] }): ReactNode {
+  return (
+    <span className="board-card-bar" aria-hidden="true" data-board-card-bar="">
+      {facts.map((fact, i) => <i key={fact.text} data-shade={Math.min(i, SHADES - 1)} style={{ flexGrow: fact.n }} />)}
+    </span>
   );
 }
 
@@ -219,13 +232,16 @@ export function ListCard({
     <>
       <span className="board-card-n" aria-hidden="true" data-board-card-n="">{loading ? '' : count}</span>
       <span className="board-card-text">
-        <span className="board-card-name">
-          <span className="board-card-icon" aria-hidden="true">{icon}</span>
-          <span className="truncate" aria-hidden="true">{name}</span>
-          {!loading && badge ? <StateTag state={badge.state} className="board-card-badge" data-board-card-badge="">{badge.text}</StateTag> : null}
+        <span className="board-card-top">
+          <span className="board-card-name">
+            <span className="board-card-icon" aria-hidden="true">{icon}</span>
+            <span className="truncate" aria-hidden="true">{name}</span>
+            {!loading && badge ? <StateTag state={badge.state} className="board-card-badge" data-board-card-badge="">{badge.text}</StateTag> : null}
+          </span>
+          <span className="sr-only">{spoken}</span>
+          {!loading && facts.length > 1 ? <Facts facts={facts} /> : <span className="board-card-line" data-board-card-line="">{line}</span>}
         </span>
-        <span className="sr-only">{spoken}</span>
-        {!loading && facts.length > 1 ? <Facts facts={facts} /> : <span className="board-card-line" data-board-card-line="">{line}</span>}
+        {!loading && facts.length > 1 ? <FactsBar facts={facts} /> : null}
         {!loading && days && days.length ? <Days days={days} /> : null}
       </span>
       {!loading && !shown && some ? <Peek lines={peeks} /> : null}
