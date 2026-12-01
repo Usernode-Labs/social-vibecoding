@@ -19,6 +19,8 @@ import { useMessages } from '../../lib/i18n/react';
 export type ItemLink =
   | { kind: 'request'; slug: string; number: number }
   | { kind: 'change'; slug: string; session_id: number; pr_number?: number | null }
+  // #7329: a row of this week's apps opens that app, not a page of its own.
+  | { kind: 'app'; slug: string }
   | null;
 
 export type ItemView = {
@@ -33,7 +35,7 @@ export type ItemView = {
 
 export type ItemsView = {
   state: 'loading' | 'error' | 'ready';
-  kind: 'feedback' | 'proposals';
+  kind: 'feedback' | 'proposals' | 'apps';
   weekly: boolean;
   rows?: ItemView[];
 };
@@ -58,7 +60,15 @@ function hrefOf(link: ItemLink): string | null {
     if (!link.slug || !Number.isInteger(id) || id <= 0) return null;
     return changeHref(link.slug, id, link.pr_number);
   }
+  // An app is opened in the shell's own frame by its name, not by an address:
+  // #app/<slug> would open the project's page, and the challenge asks the
+  // person to USE the app. improve-controller.js opens one the same way.
   return null;
+}
+
+// The one that is not an address: the row is a button that opens the app.
+function appSlugOf(link: ItemLink): string | null {
+  return link && link.kind === 'app' && link.slug ? link.slug : null;
 }
 
 export function ChallengeItemList({ view }: { view: ItemsView }): ReactNode {
@@ -111,13 +121,18 @@ export function ChallengeItemList({ view }: { view: ItemsView }): ReactNode {
       <GroupedList className="mx-0">
         {view.rows.map((row) => {
           const href = hrefOf(row.link);
+          const appSlug = appSlugOf(row.link);
           const wordClass = row.accent ? ACCENT : (row.counted ? COUNTED : MUTED);
           return (
             <ListRow
               key={row.key}
-              as={href ? 'a' : 'div'}
+              as={appSlug ? 'button' : (href ? 'a' : 'div')}
               href={href || undefined}
-              chevron={!!href}
+              onClick={appSlug ? () => {
+                (window as { App?: { navigateToApp?(slug: string, view?: string): void } })
+                  .App?.navigateToApp?.(appSlug, 'app');
+              } : undefined}
+              chevron={!!href || !!appSlug}
               title={row.title}
               subtitle={row.subtitle}
               subtitleClassName="whitespace-normal"

@@ -238,6 +238,39 @@ test('planning pays the third app and ignores the ones already credited', () => 
   assert.deepEqual(plan.map((c) => c.points), [0, 500]);
 });
 
+// #7329: the week's featured apps are a counted, windowed measure of their
+// own. At a target of one a single try pays the whole reward, and the source
+// key names the week, so the same app picked again next week is a new unit
+// rather than something already paid.
+test('trying one of this week\'s apps pays once, and the key names the week', () => {
+  const row = challengeRow({
+    measure: 'TRY_FEATURED_APPS', t_category: 'WEEKLY', metric_target: 1, t_metric_target: 1,
+    reward: '300 pts', t_reward: '300 pts',
+  });
+  const weekly = rule({ measure: 'TRY_FEATURED_APPS' });
+  assert.equal(rules.MEASURES.TRY_FEATURED_APPS.counted, true);
+  assert.equal(rules.MEASURES.TRY_FEATURED_APPS.windowed, true);
+  assert.equal(rules.MEASURES.TRY_FEATURED_APPS.payout, 'on_target');
+  const week = new Date(rules.weekStartMs(NOW)).toISOString().slice(0, 10);
+  const plan = rules.planCredits(weekly, row, {
+    candidates: [candidate(7, `week-app:${week}:3`)],
+    now: NOW,
+  });
+  assert.deepEqual(plan.map((c) => c.sourceKey), [`week-app:${week}:3`]);
+  assert.deepEqual(plan.map((c) => c.points), [300]);
+  // Already paid this week: nothing more, whatever else is on the list.
+  const credited = new Map([[7, {
+    keys: new Set([`week-app:${week}:3`]),
+    count: 1,
+    weeks: new Map([[rules.weekStartMs(NOW), 1]]),
+  }]]);
+  assert.deepEqual(rules.planCredits(weekly, row, {
+    candidates: [candidate(7, `week-app:${week}:3`), candidate(7, `week-app:${week}:4`)],
+    credited,
+    now: NOW,
+  }), []);
+});
+
 test('the target is a cap: a fourth app earns nothing more', () => {
   const plan = rules.planCredits(rule(), challengeRow(), {
     candidates: [1, 2, 3, 4].map((n) => candidate(7, `app:${n}`)),
@@ -1729,4 +1762,85 @@ test('progress on a weekly challenge counts this week’s credits only, on every
   assert.match(pub, /AND \$\{COUNTS_THIS_WEEK_SQL\}/, 'the Challenges tab’s list');
   const mobile = fs.readFileSync(path.join(__dirname, '..', 'src/routes/topochain/mobile.js'), 'utf8');
   assert.match(mobile, /isWeekly\(\{ category: item\.category \}\)/, 'and the phone app’s, in JS');
+});
+
+// ─── #7329: the apps a week features ───────────────────────────────────
+
+test('the week’s apps: GET reads this week and next, PUT replaces one week', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: NOW });
+  const week = new Date(rules.weekStartMs(NOW)).toISOString().slice(0, 10);
+  const next = new Date(rules.weekStartMs(NOW) + rules.WEEK_MS).toISOString().slice(0, 10);
+  const written = [];
+  const pool = {
+    async query(sql, params = []) {
+      const q = sql.replace(/\s+/g, ' ').trim();
+      if (q.startsWith('SELECT to_char(w.week_start')) {
+        return { rows: [{ week_start: week, position: 1, app_id: 3, slug: 'orbit-chess', name: 'Orbit Chess' }] };
+      }
+      if (q.startsWith('SELECT id, slug, name, view_visibility, self_hosted FROM apps')) {
+        return {
+          rows: params[0].map((slug) => ({
+            id: slug === 'orbit-chess' ? 3 : 4,
+            slug,
+            name: slug,
+            view_visibility: slug === 'private-one' ? 'private' : 'public',
+            self_hosted: slug === 'platform',
+          })),
+        };
+      }
+      written.push({ sql: q, params });
+      return { rows: [] };
+    },
+    async connect() {
+      return {
+        async query(sql, params) { written.push({ sql: String(sql).replace(/\s+/g, ' ').trim(), params }); return { rows: [] }; },
+        release() {},
+      };
+    },
+  };
+  currentMockPool = pool;
+  const { server, base } = await listen(buildApp('admin'));
+  try {
+    const got = await (await fetch(`${base}/api/v4/admin/challenge-scoring/week-apps`)).json();
+    assert.equal(got.data.this_week.week_start, week);
+    assert.equal(got.data.next_week.week_start, next);
+    assert.deepEqual(got.data.this_week.apps.map((a) => a.slug), ['orbit-chess']);
+    assert.deepEqual(got.data.next_week.apps, []);
+
+    const put = (weekStart, slugs) => fetch(`${base}/api/v4/admin/challenge-scoring/week-apps/${weekStart}`, {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ slugs }),
+    });
+
+    // Two or three public apps, this week or next, and nothing else.
+    assert.equal((await put(week, ['orbit-chess', 'plant-pal'])).status, 200);
+    assert.equal((await put(next, ['orbit-chess', 'plant-pal', 'story-dice'])).status, 200);
+    // An empty list clears the week.
+    assert.equal((await put(week, [])).status, 200);
+    assert.ok(written.some((w) => w.sql.startsWith('DELETE FROM challenge_week_apps')), 'cleared');
+
+    for (const [weekStart, slugs] of [
+      [week, ['only-one']],
+      [week, ['a', 'b', 'c', 'd']],
+      [week, ['orbit-chess', 'orbit-chess']],
+      [week, ['private-one', 'orbit-chess']],
+      [week, ['platform', 'orbit-chess']],
+      ['2026-09-16', ['orbit-chess', 'plant-pal']], // not a Monday, and not this or next week
+      ['2026-01-05', ['orbit-chess', 'plant-pal']], // a Monday, but in the past
+    ]) {
+      const res = await put(weekStart, slugs);
+      assert.equal(res.status, 422, `${weekStart} ${slugs.join(',')}`);
+      assert.ok((await res.json()).details, 'the refusal names the field');
+    }
+
+    // A read-only admin cannot change the week's picks.
+    currentMockPool = pool;
+    const ro = await listen(buildApp('readonly'));
+    try {
+      const res = await fetch(`${ro.base}/api/v4/admin/challenge-scoring/week-apps/${week}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ slugs: ['orbit-chess', 'plant-pal'] }),
+      });
+      assert.equal(res.status, 403);
+    } finally { ro.server.close(); }
+  } finally { server.close(); }
 });

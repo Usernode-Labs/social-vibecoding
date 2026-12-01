@@ -140,6 +140,25 @@ const MEASURES = {
     windowed: true,
     graded: false,
   },
+  // #7329: an admin picks two or three community apps for each week
+  // (challenge_week_apps), and trying any one of them is the challenge. Same
+  // floor as TRY_APPS — ten seconds — and the same window rule: last week's
+  // try is weighed against last week's list, because the scorer joins the
+  // activity's own day to the week that day falls in. An app the person made
+  // never counts, on a First challenge too: the list's whole point is sending
+  // somebody to another builder's app.
+  TRY_FEATURED_APPS: {
+    label: 'Tried this week\'s apps',
+    phrase: 'tries {target} of this week\'s apps',
+    phraseOne: 'tries one of this week\'s apps',
+    summary: `Spent at least ${TRY_APPS_MIN_SECONDS} seconds in an app on that week's list that they did not make. The list is picked for each week.`,
+    unit: 'app',
+    targetUnit: 'apps',
+    counted: true,
+    payout: 'on_target',
+    windowed: true,
+    graded: false,
+  },
   USE_APPS_MINUTES: {
     label: 'Minutes spent using apps',
     phrase: 'spends {target} minutes using apps',

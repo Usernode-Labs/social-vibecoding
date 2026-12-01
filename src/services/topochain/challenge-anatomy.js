@@ -36,6 +36,16 @@ const READS = {
       + `${TRY_APPS_MIN_SECONDS} seconds in, added up across days. Apps they made themselves are left out, except on a First `
       + 'challenge (the season\'s one-time introduction), where they count.',
   },
+  // #7329: the same time as TRY_APPS, narrowed to the week's picked list.
+  TRY_FEATURED_APPS: {
+    tables: ['app_activity', 'apps', 'challenge_week_apps'],
+    key: 'week-app:',
+    keyLabel: 'week-app:<Monday of the week>:<app id>',
+    text: () => 'One row per person, app and week: time inside the window in an app on that week\'s '
+      + `picked list (challenge_week_apps), once it reaches ${TRY_APPS_MIN_SECONDS} seconds. The join is on the `
+      + 'activity\'s own week, so a try is weighed against the list that was up when it happened, and the '
+      + 'same app picked again next week is a new row. Apps they made themselves never count.',
+  },
   USE_APPS_MINUTES: {
     tables: ['app_activity', 'apps'],
     key: 'window:',
