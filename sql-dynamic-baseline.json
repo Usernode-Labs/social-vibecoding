@@ -1685,7 +1685,7 @@
     {
       "source": "src/services/media-store.js",
       "kind": "structural-template",
-      "fingerprint": "06fc5a6477da1e84d73a",
+      "fingerprint": "d8331bb2edcffc591bd4",
       "count": 1,
       "preview": "`SELECT EXISTS ( SELECT 1 FROM shot_run_files WHERE object_key = $1 OR dense_object_key = $1${sizedOf('shot_run_files')} UNION ALL SELECT 1 FROM shot_artifacts "
     },
@@ -2091,7 +2091,7 @@
     {
       "source": "src/services/shots-state.js",
       "kind": "structural-template",
-      "fingerprint": "56d3e02570eb63f250df",
+      "fingerprint": "0c48014b62e3ab3491fa",
       "count": 1,
       "preview": "`SELECT r.*, COALESCE(( SELECT jsonb_agg(jsonb_build_object( 'id', a.id, 'storyId', a.story_id, 'viewport', a.viewport, 'side', a.side, 'variant', a.variant, 'm"
     },

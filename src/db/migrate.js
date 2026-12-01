@@ -512,6 +512,8 @@ const STAGING_SEEDS = Object.freeze([
   stagingSeed('seedStagingShotsNoticed', async (pool, config) => { await seedStagingShotsNoticed(pool); }),
   // After seedStagingDemoAppCard, whose demo app it belongs to.
   stagingSeed('seedStagingShotsScreens', async (pool, config) => { await seedStagingShotsScreens(pool); }),
+  // 1 Dec 2026: two changes with verified shots, for their rows' one picture.
+  stagingSeed('seedStagingRowPictures', async (pool, config) => { await seedStagingRowPictures(pool); }),
   stagingSeed('seedStagingCompetingChanges', async (pool, config) => { await seedStagingCompetingChanges(pool); }),
   stagingSeed('seedStagingShotsFailed', async (pool, config) => { await seedStagingShotsFailed(pool); }),
   stagingSeed('seedStagingLeaderboardProfile', async (pool, config) => { await seedStagingLeaderboardProfile(pool); }),
@@ -13311,6 +13313,226 @@ async function seedStagingShotsNoticed(pool) {
   }
 }
 
+// 1 Dec 2026: ONE row picture per change (services/shots-row-picture.js).
+// Two changes of the shots' member fixture (usernode-capture), up for a
+// vote on a project of their own, each with verified before & after shots
+// on a desktop screen kept at 3x, as a real run keeps them: one adds a 38 px
+// pencil button beside a card's title, the other a wide, short row of three
+// filter chips above the cards. Each run also records a difference the change did not
+// make (a line further down the page), as a real comparison does. So the
+// project's Workshop list (the new Workshop, ?newWorkshop=1) and the
+// Homeroom bot tab, where each change's request is the member's own, have
+// rows to draw a change's picture on: on the before build the whole page
+// shrunk to the row, on the after build its row picture, which this seed has
+// the after build's code make at once (the background pass would make it
+// within a minute). Plain shapes, no words; every title an obviously fake
+// "Staging demo" line; fixed ids, idempotent, and a strict no-op outside
+// staging.
+const STAGING_ROW_PICTURES_APP_ID = 900196;
+const STAGING_ROW_PICTURES = [
+  {
+    sessionId: 999_999_950, number: 900196, story: 'edit-pencil',
+    title: 'Staging demo: a pencil to rename a card',
+    claim: 'Staging demo: a small pencil button sits beside the card title.',
+    focus: 'The pencil button',
+    element: { x: 452, y: 150, w: 38, h: 38 },
+  },
+  {
+    sessionId: 999_999_951, number: 900197, story: 'filter-chips',
+    title: 'Staging demo: a row of filter chips above the cards',
+    claim: 'Staging demo: a short row of filter chips sits above the cards.',
+    focus: 'The filter chips',
+    element: { x: 296, y: 96, w: 260, h: 28 },
+  },
+];
+
+// One screen of the fake project page as an SVG, 1280 x 800 CSS px: a
+// header, a column of rows on the left, two cards; `after` adds the change's
+// own element and the unrelated line lower down.
+function rowPictureDemoSvg(demo, after, dark) {
+  const c = dark
+    ? { ground: '#18181b', bar: '#27272a', line: '#3f3f46', card: '#202023', accent: '#6d8cf5', ink: '#fafafa', other: '#52525b' }
+    : { ground: '#fafaf9', bar: '#e7e5e4', line: '#d6d3d1', card: '#ffffff', accent: '#2563eb', ink: '#ffffff', other: '#a8a29e' };
+  const rect = (x, y, w, h, fill, rx = 0) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}" fill="${fill}"/>`;
+  const parts = [rect(0, 0, 1280, 800, c.ground), rect(0, 0, 1280, 64, c.bar),
+    rect(24, 20, 120, 24, c.line, 12), rect(1180, 18, 76, 28, c.line, 14)];
+  for (let i = 0; i < 9; i += 1) parts.push(rect(24, 96 + i * 44, 220 - (i % 3) * 30, 20, c.line, 10));
+  parts.push(rect(296, 140, 440, 300, c.card, 20), rect(776, 140, 440, 300, c.card, 20));
+  parts.push(rect(320, 160, 120, 18, c.line, 9), rect(800, 160, 160, 18, c.line, 9));
+  for (let i = 0; i < 5; i += 1) {
+    parts.push(rect(320, 210 + i * 40, 380 - (i % 2) * 90, 14, c.bar, 7), rect(800, 210 + i * 40, 360 - (i % 2) * 70, 14, c.bar, 7));
+  }
+  parts.push(rect(296, 480, 920, 120, c.card, 20), rect(320, 508, 300, 16, c.line, 8), rect(320, 544, 520, 14, c.bar, 7));
+  if (after) {
+    const e = demo.element;
+    if (demo.story === 'edit-pencil') {
+      parts.push(rect(e.x, e.y, e.w, e.h, c.accent, 10),
+        `<path d="M${e.x + 11} ${e.y + 27} l2 -7 l11 -11 l5 5 l-11 11 z" fill="${c.ink}"/>`);
+    } else {
+      for (let i = 0; i < 3; i += 1) parts.push(rect(e.x + i * 90, e.y, 80, e.h, c.accent, 14), rect(e.x + i * 90 + 18, e.y + 10, 44, 8, c.ink, 4));
+    }
+    // A difference the change did not make.
+    parts.push(rect(320, 720, 260, 16, c.other, 8));
+  }
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800">${parts.join('')}</svg>`);
+}
+
+async function seedStagingRowPictures(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  const crypto = require('crypto');
+  const sharp = require('sharp');
+  const planContract = require('../services/visible-changes');
+  const shotsState = require('../services/shots-state');
+  const digest = (data) => crypto.createHash('sha256').update(data).digest('hex');
+  try {
+    const { rows: [member] } = await pool.query("SELECT id FROM users WHERE username = 'usernode-capture'");
+    if (!member) return seedSkipped('no user usernode-capture');
+    await pool.query(
+      `INSERT INTO apps (id, name, slug, status, collab_visibility, view_visibility, created_by)
+       VALUES ($1, 'Staging demo: row pictures', 'staging-demo-row-pictures', 'running', 'members', 'public', $2)
+       ON CONFLICT (id) DO NOTHING`,
+      [STAGING_ROW_PICTURES_APP_ID, member.id],
+    );
+    const { rows: [app] } = await pool.query('SELECT id FROM apps WHERE id = $1', [STAGING_ROW_PICTURES_APP_ID]);
+    if (!app) return;
+    await pool.query(
+      `INSERT INTO community_members (community_id, user_id)
+       SELECT community_id, $1 FROM apps WHERE id = $2 AND community_id IS NOT NULL
+       ON CONFLICT DO NOTHING`,
+      [member.id, app.id],
+    );
+    const { rows: [rowColumns] } = await pool.query(
+      `SELECT EXISTS (SELECT 1 FROM information_schema.columns
+                       WHERE table_schema = current_schema() AND table_name = 'shot_artifacts'
+                         AND column_name = 'row_object_key') AS present`);
+    const cleaned = {
+      cleanupComplete: true,
+      cleanupVersion: require('../services/shots-environment').RESOURCE_CLEANUP_VERSION,
+    };
+    for (const [index, demo] of STAGING_ROW_PICTURES.entries()) {
+      const baseSha = String(index + 1).repeat(40).slice(0, 40).replace(/[^0-9a-f]/g, 'a');
+      const headSha = 'e'.repeat(39) + String(index);
+      const runId = `${demo.sessionId}`.padEnd(32, 'f');
+      await pool.query(
+        `INSERT INTO requests (app_id, number, title, body, created_by, created_at, updated_at)
+         SELECT $1::int, $2::int, $3::text, 'Staging demo: obviously fake. Its change shows a row picture.', $4::int,
+                NOW() - INTERVAL '2 days', NOW() - INTERVAL '1 day'
+          WHERE NOT EXISTS (SELECT 1 FROM requests WHERE app_id = $1::int AND number = $2::int)`,
+        [app.id, demo.number, demo.title, member.id],
+      );
+      const intent = planContract.parseIntent({
+        version: 1, impact: 'ui', rationale: demo.claim,
+        stories: [{
+          id: demo.story, claim: demo.claim, persona: 'member',
+          viewports: [{ name: 'desktop', width: 1280, height: 800 }],
+          intent: {
+            startPath: '/', steps: ['Open the project page'], checkpoint: demo.claim,
+            focus: demo.focus, baseState: 'not_present', animation: 'none',
+          },
+        }],
+      });
+      const files = [];
+      for (const side of ['base', 'head']) {
+        for (const theme of ['light', 'dark']) {
+          const svg = rowPictureDemoSvg(demo, side === 'head', theme === 'dark');
+          const one = await sharp(svg, { density: 72 }).flatten().png().toBuffer();
+          const dense = await sharp(svg, { density: 216 }).flatten().png().toBuffer();
+          files.push({
+            id: digest(`staging-row-pictures:${demo.story}:${side}:${theme}`).slice(0, 32),
+            side, theme, data: one, dense, sha256: digest(one),
+          });
+        }
+      }
+      const e = demo.element;
+      const verdict = {
+        passed: true, mode: 'shots', runs: 1,
+        stories: [{ id: demo.story, status: 'ready', files: files.length }],
+        screens: [{
+          viewport: 'desktop', shot: demo.story, stories: [demo.story], foldedAfter: [],
+          width: 1280, widthBefore: 1280, widthAfter: 1280, heightBefore: 800, heightAfter: 800, density: 3,
+          regions: [
+            { story: demo.story, b: [e.x, e.y, e.w, e.h], a: [e.x, e.y, e.w, e.h], bMark: null, aMark: null },
+            { story: null, b: [320, 720, 260, 16], a: [320, 720, 260, 16], bMark: null, aMark: null },
+          ],
+          frames: [{ story: demo.story, b: null, a: [e.x, e.y, e.w, e.h] }],
+        }],
+      };
+      const planHash = digest(`staging-row-pictures:${files.map((file) => file.sha256).join(':')}`);
+      const detail = {
+        ...shotsState.runSummary({
+          id: runId, state: 'verified', intent, base_sha: baseSha, head_sha: headSha,
+          plan_hash: planHash, hard_verdict: verdict,
+        }),
+        intent,
+      };
+      const { rows: inserted } = await pool.query(
+        `INSERT INTO chat_sessions
+           (id, app_id, user_id, branch_name, session_title, pr_title, pr_number, status, linked_issues,
+            promoted_at, check_state, check_phase, mergeability, integration_merges_clean, approval_epoch,
+            reviewed_head_sha, shots_state, shots_run_id, shots_detail, shots_updated_at,
+            created_at, last_activity_at)
+         SELECT $1::int, $2::int, $3::int, $4::text, $5::text, $5::text, $6::int, 'promoted', ARRAY[$6::int]::int[],
+                NOW() - INTERVAL '1 day', 'passing', 'done', 'clean', TRUE, 0,
+                $7::varchar, 'verified', $8::varchar, $9::jsonb, NOW(),
+                NOW() - INTERVAL '2 days', NOW() - INTERVAL '1 day'
+          WHERE NOT EXISTS (SELECT 1 FROM chat_sessions WHERE id = $1::int)
+          RETURNING id`,
+        [demo.sessionId, app.id, member.id, `staging-fixture/row-pictures-${demo.story}`, demo.title, demo.number,
+          headSha, runId, JSON.stringify(detail)],
+      );
+      if (!inserted.length) continue;
+      await pool.query(
+        `INSERT INTO work_states (app_id, item_kind, item_ref, issue_number, session_id, stage, since, vote_open)
+         VALUES ($1::int, 'change', $2::int, $3::int, $2::int, 'up_for_vote', NOW() - INTERVAL '1 day', TRUE)
+         ON CONFLICT (app_id, item_kind, item_ref) DO NOTHING`,
+        [app.id, demo.sessionId, demo.number],
+      );
+      await pool.query(
+        `INSERT INTO shot_runs
+           (id, session_id, base_sha, head_sha, plan_hash, intent, hard_verdict,
+            trace_summary, state, trigger, started_at, completed_at)
+         SELECT $1::varchar, $2::int, $3::varchar, $4::varchar, $5::varchar, $6::jsonb, $7::jsonb, $8::jsonb,
+                'verified', 'staging-fixture', NOW() - INTERVAL '1 day', NOW() - INTERVAL '1 day'
+          WHERE EXISTS (SELECT 1 FROM chat_sessions WHERE id = $2::int)
+            AND NOT wf_holds('shots', 'session:' || $2::int)
+         ON CONFLICT (id) DO NOTHING`,
+        [runId, demo.sessionId, baseSha, headSha, planHash, JSON.stringify(intent), JSON.stringify(verdict),
+          JSON.stringify(cleaned)],
+      );
+      for (const file of files) {
+        await withStagingMedia(pool, file.dense, 'image/png', (tx, dense) => withStagingMediaIn(tx, file.data, (one) => tx.query(
+          `INSERT INTO shot_artifacts
+             (id, run_id, story_id, viewport, side, variant, media, content_type,
+              object_key, width, height, bytes, sha256, theme,
+              density, dense_object_key, dense_width, dense_height, dense_bytes, dense_sha256)
+           SELECT $1::varchar, $2::varchar, $3::varchar, 'desktop', $4::varchar, 'context', 'png', 'image/png',
+                  $5::text, 1280, 800, $6::int, $7::varchar, $8::varchar,
+                  3, $9::text, 3840, 2400, $10::int, $11::varchar
+            WHERE EXISTS (SELECT 1 FROM shot_runs WHERE id = $2::varchar)
+           ON CONFLICT (id) DO NOTHING`,
+          [file.id, runId, demo.story, file.side, one, file.data.length, file.sha256, file.theme,
+            dense.key, file.dense.length, digest(file.dense)])));
+        // The still's smaller copies, as a real run makes them from its
+        // device-density original: what the rows drew before.
+        await seedSizedCopies(pool, { id: file.id, data: file.dense });
+      }
+      if (rowColumns.present) {
+        const { rows: [run] } = await pool.query('SELECT id, intent, hard_verdict FROM shot_runs WHERE id = $1', [runId]);
+        if (run) await require('../services/shots-row-picture').makeForRun(pool, run);
+      }
+    }
+    log.info('db', 'Staging row pictures fixture seeded', { appId: app.id });
+  } catch (err) {
+    log.warn('db', 'Staging row pictures seeding failed', { message: err.message });
+  }
+}
+
+// The 1x still uploaded in the same transaction as its dense original.
+async function withStagingMediaIn(tx, data, write) {
+  const key = await media.put(tx, media.getStore(), data, 'image/png');
+  return write(key);
+}
+
 // A proposal waiting on the shots member's vote whose published before &
 // after shots hold THREE phone screens, so a preview's Needs you can draw a
 // change with several screens (the new review flow's row of screens under
@@ -19593,7 +19815,7 @@ module.exports = {
   markBareDateActivities,
   seedStagingTopicScrollThreads, seedStagingLlmUsage, seedStagingHomeLayout,
   seedStagingAnalyticsCharts, seedStagingSpendDistribution,
-  seedStagingGeneralChannel, seedStagingShotsNoticed, seedStagingShotsScreens, seedStagingCompetingChanges, seedStagingShotsFailed,
+  seedStagingGeneralChannel, seedStagingShotsNoticed, seedStagingShotsScreens, seedStagingRowPictures, seedStagingCompetingChanges, seedStagingShotsFailed,
   seedStagingVisuals, seedStagingGalleryProposals,
   // A test seam: preview-projects-source-repo.test.js counts what a preview's
   // sample apps leave room for under the limit it runs with.
