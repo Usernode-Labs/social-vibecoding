@@ -307,7 +307,9 @@ test('both heads portal the rail into its host', () => {
     assert.match(src, /\{rail \? createPortal\(<ThreadRail steps=\{railSteps\} onOpen=\{openRail\} current=\{openNow\} \/>, rail\) : null\}/, file);
   }
   const request = read('frontend/src/features/dev-board/topic/request-head.tsx');
-  assert.match(request, /if \(open\.kind === 'request' \|\| open\.kind === 'plan' \|\| open\.kind === 'track'\) \{\s*openStep\(page, open\);/, 'the request, a plan and the track open as a step over the card');
+  assert.match(request, /if \(open\.kind === 'request' \|\| open\.kind === 'track'\) \{\s*openStep\(page, open\);/, 'the request and the track open as a step over the card');
+  // 1 Dec 2026: a plan opens in the reader beside the thread, as every other way to read it does.
+  assert.match(request, /if \(open\.kind === 'plan'\) \{\s+const card = specs\.find\(\(spec\) => spec\.key === open\.key\);\s+if \(card\) void openRequestSpec\(card\);/, 'a plan opens in the reader');
   assert.match(request, /showChangeSection\(open\.changeId\)/, 'a competing change opens its own section');
 });
 

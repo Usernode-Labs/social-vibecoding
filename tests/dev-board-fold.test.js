@@ -1657,7 +1657,13 @@ test('no declared check asks for the cards open; the board’s checks read its r
   // its cards, and a card open with its picture rows and Yours alone on the
   // strip. The switch itself folds into Experimental's own check. 672 leaves
   // 208 slots.
-  checkCap.assertPinned(DAPP.tests.length, 672);
+  // 672 → 674: +2 (the decision sits at the foot, 1 Dec 2026). A request's
+  // Build it and Change something are at the foot of its card, read on the
+  // seeded waiting plan #9122, and Homeroom bot's overlap question is a row
+  // of the foot, read on the seeded note on #9115. No check opened either
+  // request's page, so there was none to fold them into. 674 leaves 206
+  // slots.
+  checkCap.assertPinned(DAPP.tests.length, 674);
   // Every selector fits the runner's cap (app-manifest.js
   // MAX_TEST_SELECTOR_LEN): a longer one is cut mid-token and fails on every
   // build with "was not found".

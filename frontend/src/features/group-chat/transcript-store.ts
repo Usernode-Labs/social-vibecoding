@@ -151,6 +151,10 @@ export interface BotOfferView {
   /** #6988: a close offer's request, and the bot's own reason for closing it. */
   issueNumber?: number;
   why?: string;
+  /** 1 Dec 2026: an overlap note's other request, which the request's foot names. */
+  other?: number;
+  /** 1 Dec 2026: what an overlap note's read found: 'duplicate', 'part_of' or 'overlaps'. */
+  overlap?: string;
 }
 
 /** #6305: one project's row on a many-project offer in a thread. */

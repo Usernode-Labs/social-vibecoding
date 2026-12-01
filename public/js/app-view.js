@@ -24435,8 +24435,9 @@ const AppView = {
 
   /**
    * "See the plan" / "See progress" (#6210, 3 Nov 2026): the request's own
-   * page, which is its thread, at the plan with its Build it
-   * (`[data-request-plan]`) or at the bot's progress card
+   * page, which is its thread, at the plan (`[data-request-plan]`, its Build
+   * it at the foot of the card under it since 1 Dec 2026) or at the bot's
+   * progress card
    * (`.dev-request-track`). It used to open the chat with Homeroom bot,
    * where the plan's Build it was; a request's news is on its page now.
    *

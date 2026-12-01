@@ -136,6 +136,17 @@ export interface PlanCardViewProps {
   card?: { summary: string; lines: Array<{ n: number | null; text: string }> } | null;
   /** #6221: Read the whole plan, under its lines. */
   readWhole?: ReactNode;
+  /**
+   * 1 Dec 2026 (the decision sits at the foot): false leaves Build it and
+   * Change something out of the card, for a host that draws them at the foot
+   * of its own card (a request's page, ../dev-board/topic/request-head.tsx).
+   * The questions stay here, with the answers picked.
+   */
+  actions?: boolean;
+  /** The answers picked, when the host keeps them (its Build it sends them). */
+  picked?: Array<string | null>;
+  /** A pick, when the host keeps them. */
+  onPick?: (index: number, answer: string) => void;
 }
 
 /** #4197: a question that was answered, and the answer it went with. */
@@ -268,9 +279,11 @@ export function PlanChoices({ questions, picked, onPick, idBase, top = 'divided'
 export function PlanCardView({
   appName, plan, state, choices = [], busy = false, building, onBuild, onChange, surface = 'messages', progress = null, footer = null,
   request = null, planSpec = null, sub = null, card = null, readWhole = null, settledLine,
+  actions = true, picked: hostPicked, onPick,
 }: PlanCardViewProps) {
   const t = useMessages('messages');
-  const [picked, setPicked] = useState<Array<string | null>>(() => plan.questions.map(() => null));
+  const [ownPicked, setPicked] = useState<Array<string | null>>(() => plan.questions.map(() => null));
+  const picked = hostPicked || ownPicked;
   // Build it pressed on this card: its picks stand in until `choices` land.
   const [builtHere, setBuiltHere] = useState(false);
   const uid = useId();
@@ -290,7 +303,8 @@ export function PlanCardView({
       : (appName ? t('messages:bot.plan.title', { project: appName }) : t('messages:bot.plan.titleUnnamed'));
 
   function choose(index: number, answer: string) {
-    setPicked((current) => current.map((value, i) => (i === index ? answer : value)));
+    if (onPick) onPick(index, answer);
+    else setPicked((current) => current.map((value, i) => (i === index ? answer : value)));
   }
 
   return (
@@ -351,7 +365,7 @@ export function PlanCardView({
           <span>{t(planSpec ? COMPLICATED_PLAN_NOTE_SHOWN : COMPLICATED_PLAN_NOTE)}</span>
         </p>
       ) : null}
-      {open ? (
+      {open && actions ? (
         <>
           <button
             type="button"

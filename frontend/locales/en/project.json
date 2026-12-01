@@ -7055,18 +7055,6 @@
     "text": "The votes so far",
     "description": "Second line in the header of the panel that opens over a change's card when its up-for-a-vote or voted step is pressed in the \"How it got here\" timeline: the panel holds who has voted on the change and how many more votes it needs."
   },
-  "topic.card.layer.planBy": {
-    "text": "The plan, by {{name}}",
-    "description": "Second line in the header of the panel that opens over a thread's card when the Planned step is pressed in the \"How it got here\" timeline. {{name}} is who posted the plan: a username or Homeroom bot."
-  },
-  "topic.card.layer.planLoading": {
-    "text": "Loading the plan…",
-    "description": "Shown in the panel that opens over a thread's card while the plan's text is being fetched."
-  },
-  "topic.card.layer.planFailed": {
-    "text": "The plan could not be loaded. Close this and try again.",
-    "description": "Shown in the panel that opens over a thread's card when the plan's text could not be fetched."
-  },
   "topic.card.layer.requestSub": {
     "text": "The request, as {{name}} wrote it",
     "description": "Second line in the header of the panel that opens over a request's card when the Asked step is pressed in the \"How it got here\" timeline: the panel shows the request's own text. {{name}} is the username of who asked."
@@ -7081,7 +7069,35 @@
   },
   "topic.card.foot.readPlan": {
     "text": "Read plan",
-    "description": "Button at the foot of a request's card when it has a plan: opens the plan over the card."
+    "description": "Button at the foot of a request's card when it has a plan with no card of its own (one a person posted, or Homeroom bot's copy on GitHub): opens the plan in the reader beside the thread."
+  },
+  "topic.card.foot.build": {
+    "text": "Build it",
+    "description": "Main button at the foot of a request's card while Homeroom bot's plan for it waits: starts building what the plan describes, with the answers picked in the plan's card. Any member of the community may press it. The same words as the button on the plan card in the chat with Homeroom bot."
+  },
+  "topic.card.foot.changePlan": {
+    "text": "Change something",
+    "description": "Second button at the foot of a request's card while Homeroom bot's plan for it waits, beside Build it: starts a reply on the request that quotes the plan, so the bot can write a new version of it."
+  },
+  "topic.card.foot.ask.overlaps": {
+    "text": "Request #{{other}} changes the same part of the app. Which should be built first?",
+    "description": "A row at the foot of a request's card, for the person who asked for it, when Homeroom bot found that another request changes the same part of the app. {{other}} is that request's number. Its Choose button opens the bot's choices (build the other first, build this one first, keep them separate)."
+  },
+  "topic.card.foot.ask.partOf": {
+    "text": "This looks like part of request #{{other}}. Should it be built with it?",
+    "description": "A row at the foot of a request's card, for the person who asked for it, when Homeroom bot found that this request is one piece of a larger one. {{other}} is the larger request's number. Its Choose button opens the bot's choices (fold it in, build this one first, keep it separate)."
+  },
+  "topic.card.foot.ask.duplicate": {
+    "text": "This asks for the same thing as request #{{other}}. Close this one, or keep both?",
+    "description": "A row at the foot of a request's card, for the person who asked for it, when Homeroom bot found that another request asks for the same thing. {{other}} is that request's number. Its Choose button opens the bot's choices (propose closing this one as a duplicate, or keep both)."
+  },
+  "topic.card.foot.ask.unnamed": {
+    "text": "Homeroom bot found another request like this one. What should happen?",
+    "description": "A row at the foot of a request's card, for the person who asked for it, when Homeroom bot found another request like it but its note does not say which one. Its Choose button opens the bot's choices."
+  },
+  "topic.card.foot.ask.choose": {
+    "text": "Choose",
+    "description": "Button in the row at the foot of a request's card where Homeroom bot asks about another request like it: opens the bot's choices in the same row. A verb."
   },
   "topic.card.ballot.choosing_one": {
     "text": "Choosing between {{count}} change",

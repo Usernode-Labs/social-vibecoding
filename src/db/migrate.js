@@ -6691,8 +6691,21 @@ async function seedStagingBotOverlap(pool) {
     const { rows: [existingNote] } = await pool.query(
       'SELECT metadata FROM chat_messages WHERE id = $1', [Number(noteId)],
     );
-    // The note already carries its choices: nothing to repair.
-    if (existingNote?.metadata?.homeroomBot?.offer?.id) return;
+    // The note already carries its choices: nothing to repair, but a note
+    // seeded before 1 Dec 2026 is given the other request's number, which
+    // the request's foot names.
+    const seededOffer = existingNote?.metadata?.homeroomBot?.offer;
+    if (seededOffer?.id) {
+      if (!seededOffer.other) {
+        await pool.query(
+          `UPDATE chat_messages
+              SET metadata = jsonb_set(metadata, '{homeroomBot,offer}', (metadata->'homeroomBot'->'offer') || $2::jsonb)
+            WHERE id = $1`,
+          [Number(noteId), JSON.stringify({ other: bigger, overlap: 'part_of' })],
+        );
+      }
+      return;
+    }
     const { rows: [card] } = await pool.query(
       `INSERT INTO bot_cards (place, app_id, kind, args, user_id, chat_message_id)
        VALUES ('thread', $1, 'overlap', $2, $3, $4) RETURNING id`,
@@ -6708,7 +6721,9 @@ async function seedStagingBotOverlap(pool) {
       [Number(noteId), JSON.stringify({
         homeroomBot: {
           kind: 'voice',
-          offer: { id: Number(card.id), kind: 'overlap', status: 'open', forUserId: member },
+          // 1 Dec 2026: the other request and what was found, as bot-cards.js
+          // withThreadCard writes them, for the request's foot.
+          offer: { id: Number(card.id), kind: 'overlap', status: 'open', forUserId: member, other: bigger, overlap: 'part_of' },
           actions,
         },
       })],

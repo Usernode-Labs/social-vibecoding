@@ -64,10 +64,11 @@ import { changeRail, leadRow, type RailOpen } from './rail-model';
 import type { Standing } from '../../../lib/work-state';
 import { changeFoot, changePhase, fixStanding, type ChangePhase } from './card-model';
 import { closeStep, isGates, openStep, useOpenStep } from './step-store';
-import { NoPicture, PlanWords, StepLayer, ThreadBarTile, ThreadCardContext, ThreadFoot, ThreadKicker, WordsBy, threadProjectName } from './thread-card';
+import { NoPicture, StepLayer, ThreadBarTile, ThreadCardContext, ThreadFoot, ThreadKicker, WordsBy, threadProjectName } from './thread-card';
 import { ThreadExits, ThreadShowList } from './thread-exits';
 import { askFix, useChecksExplanation } from './failed-checks';
 import { RequestWords, sentences } from './request-head';
+import { openRequestSpec } from './request-model';
 import { TopicPageContext } from './topic-store';
 import { ThreadItems, pageSlug } from './thread-items';
 import type { ClosesRequest } from './thread-model';
@@ -1055,6 +1056,12 @@ export function ChangeThreadHead({ id, card, body, v, linkedIssues, onIssuesSave
   const openNow = useOpenStep(page);
   useEffect(() => closeStep, [page]);
   const openRail = (open: RailOpen) => {
+    // 1 Dec 2026: the plan it was built from opens in the reader beside the
+    // thread, as every other way to read a plan does.
+    if (open.kind === 'plan') {
+      if (body.plan) void openRequestSpec(body.plan);
+      return;
+    }
     openStep(page, open);
   };
   const cardContext = useMemo(() => ({ card: true, page }), [page]);
@@ -1124,11 +1131,6 @@ export function ChangeThreadHead({ id, card, body, v, linkedIssues, onIssuesSave
           {!v.shots ? <NoPicture none={!!v.shotsNone} phase={phaseOf(v)} stopped={fixStanding(v.testing) === 'stopped'} diagram={body.diagram} diagramLed={!!readDiagram(body.diagram)} /> : null}
           {/* The private suggestion rides at the foot's end, inside its band. */}
           <ChangeFoot id={id} card={card} v={v} page={page} tail={workWithBot} float />
-          {body.plan && openNow?.kind === 'plan' ? (
-            <StepLayer open name="plan" title={body.plan.title || t('project:topic.rail.planned')} sub={body.plan.by && !body.plan.byUnknown && !body.plan.bySystem ? t('project:topic.card.layer.planBy', { name: body.plan.by }) : null} when={body.plan.time || null} onClose={closeStep}>
-              <PlanWords plan={body.plan} />
-            </StepLayer>
-          ) : null}
         </div>
       </article>
       </ThreadCardContext.Provider>
