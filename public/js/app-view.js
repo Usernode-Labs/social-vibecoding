@@ -9059,23 +9059,41 @@ const AppView = {
     };
   },
 
-  // Fix it from the change's page (failed-checks.ts askFix): the viewer's
-  // thread with Homeroom bot about the change (askBotForChanges), where they
-  // ask it to fix what failed. Only for the change's author, on a change
-  // with a blocking failure that is still open to more work. Anybody else
-  // keeps the re-run alone.
+  // Fix it from the change's page (failed-checks.ts askFix). For a change
+  // its author made in their own coding tool (`inThread`), Homeroom bot can
+  // update it when asked in its thread (homeroom-bot-takeover.js mayAsk), so
+  // Fix it writes that ask, naming the first blocking check that failed, in
+  // the page's reply box for them to send. Otherwise it opens their thread
+  // with Homeroom bot about the change (askBotForChanges), which "Ask
+  // privately instead" opens for both. Only for the change's author, on a
+  // change with a blocking failure that is still open to more work. Anybody
+  // else keeps the re-run alone.
   _fixChecksView(item) {
     if (!item || AppView.readOnly || item.check_state !== 'failing' || !item.checks_checked_at) return null;
     if (!['active', 'paused', 'promoted'].includes(item.status)) return null;
     if (!(typeof App !== 'undefined' && App.user && Number(item.user_id) === Number(App.user.id))) return null;
-    const failing = (Array.isArray(item.test_results) ? item.test_results : [])
-      .some((r) => r && typeof r === 'object' && r.status !== 'pass' && !r.advisory);
-    if (!failing) return null;
+    const first = (Array.isArray(item.test_results) ? item.test_results : [])
+      .find((r) => r && typeof r === 'object' && r.status !== 'pass' && !r.advisory);
+    if (!first) return null;
     return {
       changeId: Number(item.id),
       prNumber: parseInt(item.pr_number, 10) || null,
       title: AppView._changeTitle(item),
+      failing: AppView._failingName(item),
+      inThread: !!item.external_agent && !item.is_headless,
     };
+  },
+
+  // The first blocking failure by name, for Fix it's ready message: the
+  // unit suite's first failing test, else the check that failed. Null when
+  // the run names none.
+  _failingName(item) {
+    let r = null;
+    try { r = AppView._failureRow(AppView._checksVerdictView(item)); } catch (_) { r = null; }
+    if (!r) return null;
+    const d = r.unit && r.details && r.details[0];
+    const name = String((d && d.test) || r.name || '').replace(/\s+/g, ' ').trim();
+    return name || null;
   },
 
   // #4452 — the Testing card: the preview build and both kinds of checks
