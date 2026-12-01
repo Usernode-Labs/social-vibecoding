@@ -1907,6 +1907,10 @@ async function annotateDeploymentState(config, pool, app, rows) {
       row.deployment_state = 'deployed';
     } else if ((stalledSha && normalizedSha(row.merge_commit_sha) === stalledSha) || heldBack(row)) {
       row.deployment_state = 'stalled';
+      // 1 Dec 2026 (release stalls): past its one retry, or stuck: its row
+      // reads "Release failed" (release-watch.js phaseOf); while it is only
+      // retrying, slow or carries nothing that ships, "Going live".
+      if (releaseWatch.ESCALATED.has(stall.phase)) row.release_failed = true;
       if (blockedBy) {
         row.release_block = {
           job: blockedBy.failedJob, step: blockedBy.failedStep, reason: blockedBy.failedReason, runUrl: blockedBy.runUrl,
@@ -4846,6 +4850,12 @@ function voteRoutes(config) {
       const releaseStall = appRows[0].self_hosted
         ? await releaseWatch.readStall(pool, appRows[0].id)
         : releaseWatch.describe(null);
+      // 1 Dec 2026 (release stalls): who is looking decides what the banner
+      // says (dev-board/release-stall-store.ts): admins hear every phase,
+      // members only that an update is not live and who is on it; a full
+      // admin may press Re-run release.
+      releaseStall.viewer = req.user && req.user.isAdmin ? 'admin' : 'member';
+      releaseStall.canRerun = !!(releaseStall.canRerun && req.user && req.user.canAdminWrite);
       {
         const freshnessSvc = require('../services/proposal-freshness');
         const integrationSvc = require('../services/integration');

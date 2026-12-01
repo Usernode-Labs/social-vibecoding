@@ -549,6 +549,13 @@ export interface RowBrief {
    * going live (AppView._idleWork). In progress counts it as waiting.
    */
   idle?: boolean;
+  /**
+   * 1 Dec 2026 (release stalls): a merged change of Homeroom itself that the
+   * running build does not carry yet (`going`: "Going live"), or whose
+   * release failed past its one retry, or stuck (`failed`: "Release failed"),
+   * off its row's deployment_state and release_failed (routes/votes.js).
+   */
+  release?: 'going' | 'failed';
   /** 1 Dec 2026: a session with no activity for 7 days or more (AppView._quietFor): Not moving. */
   quiet?: boolean;
   /** 1 Dec 2026: while it is checked, its stored row's more specific word ("Syncing with main"; AppView._checkingWord). */

@@ -31,7 +31,7 @@
 
 import type { ListRow, RowBrief } from '../card/model';
 import { topicRef, type CardRow, type TopicRef } from '../workshop/work-row';
-import { askOfKey, type TaskFacts } from './task-model';
+import { GOING_LIVE_WORD, RELEASE_FAILED_WORD, askOfKey, type TaskFacts } from './task-model';
 
 export type BoardCol = 'issues' | 'inprogress' | 'inreview' | 'done';
 export const BOARD_COLS: readonly BoardCol[] = ['issues', 'inprogress', 'inreview', 'done'];
@@ -301,7 +301,9 @@ export function waitsOn<L>(items: readonly Item<L>[]): string | null {
  *   `idle` (Homeroom bot queued it or holds it ready to build; stuck going
  *                         live)   still being made or almost live, but
  *                         counted as waiting (task-model.ts runningOf)
- *   Done                    done
+ *   Done                    done; a merged change of Homeroom itself not
+ *                         live yet says "Going live" (a working tag), one
+ *                         whose release failed "Release failed"
  */
 export function entryTask<L>(item: Item<L>, myVote: 'yes' | 'no' | null = null): TaskFacts {
   const end = item.end;
@@ -311,6 +313,11 @@ export function entryTask<L>(item: Item<L>, myVote: 'yes' | 'no' | null = null):
     const vb = item.entry?.row.brief;
     return vb?.checking ? { stage: 'checking', yours: !!vb.mine, word: vb.checkingWord || null } : { stage: 'approval', asks: 'vote' };
   }
+  // 1 Dec 2026 (release stalls): merged into Homeroom itself and not live
+  // yet: Done, in the words of its release ("Going live", "Release failed").
+  const released = item.entry && item.entry.col === 'done' ? item.entry.row.brief?.release : null;
+  if (released === 'failed') return { stage: 'done', word: RELEASE_FAILED_WORD };
+  if (released === 'going') return { stage: 'done', word: GOING_LIVE_WORD, going: true };
   if (end.kind === 'tick' || !item.entry) return { stage: 'done' };
   const e = item.entry;
   const b = e.row.brief!;

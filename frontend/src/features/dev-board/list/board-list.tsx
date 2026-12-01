@@ -95,8 +95,8 @@ import {
 } from './model';
 import { WORKSHOP_CHAT_HOST } from './beside-chat';
 import { usePrefs } from './prefs';
-import { TaskCards } from './task-cards';
-import { doneWords, glyphOf, rowNumbers } from './task-model';
+import { TaskCards, withTag } from './task-cards';
+import { doneWords, glyphOf, rowNumbers, type TaskWords } from './task-model';
 import { useProjectSearch } from './project-search';
 import { setCardOpen, useOpenCards, type CardKey } from './open-cards';
 import { DoneWeeks, dayStartUtc, doneDays, doneRows, yoursDoneHead, type DoneItem } from './done-weeks';
@@ -561,7 +561,10 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   const needsMarked = newFirst(baseNeeds.map((line) => mark(line, 'needs')));
   const othersMarked = newFirst(baseOthers.map(([line, as]) => mark(line, 'busy', as)));
   const movingMarked = newFirst(baseMoving.map(([line, as]) => mark(line, 'busy', as)));
-  const doneMarked = baseDone.map((item) => ({ line: mark(item.line, 'done', '', item.at), at: item.at }));
+  // 1 Dec 2026 (release stalls): a Done row whose source says more than
+  // "Live" ("Going live", "Release failed") wears that tag (./task-model.ts).
+  const sayTag = (w: TaskWords) => t(w.id, w.values);
+  const doneMarked = baseDone.map((item) => ({ line: mark(withTag(item.line, sayTag), 'done', '', item.at), at: item.at }));
 
   // ── The bands ──────────────────────────────────────────────────────────
   // The tab's own (../../ai/lists.tsx Band): its card, its strip, its rows

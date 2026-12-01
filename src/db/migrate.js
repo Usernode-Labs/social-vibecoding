@@ -378,6 +378,11 @@ const STAGING_SEEDS = Object.freeze([
   // The merges-paused banner's shots: three fake projects whose main is red,
   // each with a fix request Homeroom bot filed at a different stage.
   stagingSeed('seedStagingMainPausedFix', async (pool, config) => { await seedStagingMainPausedFix(pool); }),
+  // The release banner's shots (1 Dec 2026): Homeroom's own release of a
+  // fake merged change failed twice and Homeroom bot was asked about it, so
+  // the Workshop has the admins' amber line and the members' one line, and
+  // the change's row in Done reads "Release failed".
+  stagingSeed('seedStagingReleaseStall', async (pool, config) => { await seedStagingReleaseStall(pool); }),
   // #6599's shots: the capture member's own built draft, ready to put up for a vote.
   stagingSeed('seedStagingReadyDraftChange', async (pool, config) => { await seedStagingReadyDraftChange(pool); }),
   // #6225's shots: a change of the capture member's up for a vote that
@@ -5912,6 +5917,58 @@ async function seedStagingOwnChangeWaitingOnVote(pool) {
     );
   } catch (err) {
     log.warn('db', 'Staging own-change waiting-on-vote seeding failed', { message: err.message });
+  }
+}
+
+// The release banner (frontend/src/features/dev-board/release-stall-store.ts)
+// on Homeroom's own Workshop. A staging copy runs no release workflow, so a
+// stalled release is seeded on the self-hosted row (apps.release_stall, as
+// services/release-watch.js records one): an obviously fake merged change,
+// PR 9971 at a fake commit, whose release failed, was re-run once
+// automatically and failed again, and the "Release failed: PR 9971" request
+// Homeroom bot was given about it (#9471). Members see "Homeroom's latest
+// update isn't live yet", admins the amber "failed twice" line with Follow
+// it, and the change's row in Done reads "Release failed". Idempotent (the
+// record is written only where none is); a no-op outside staging.
+const RELEASE_STALL_SEED_SHA = 'feedface'.repeat(5);
+async function seedStagingReleaseStall(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  try {
+    const apps = await pool.query('SELECT id, main_sha FROM apps WHERE self_hosted = TRUE ORDER BY id ASC LIMIT 1');
+    const bot = await pool.query("SELECT id FROM users WHERE username = 'homeroom_bot' LIMIT 1");
+    if (!apps.rows.length || !bot.rows.length) return seedSkipped('no self-hosted project or no Homeroom bot account');
+    const appId = apps.rows[0].id;
+    const botId = Number(bot.rows[0].id);
+    await pool.query(
+      `INSERT INTO requests (app_id, number, title, body, created_by, created_at, updated_at)
+       SELECT $1, 9471, 'Release failed: PR 9971', 'Staging demo: obviously fake. The release workflow for PR 9971 failed, Homeroom re-ran it once, and it failed again.', $2,
+              NOW() - INTERVAL '25 minutes', NOW() - INTERVAL '25 minutes'
+        WHERE NOT EXISTS (SELECT 1 FROM requests WHERE app_id = $1 AND number = 9471)`,
+      [appId, botId],
+    );
+    await pool.query(
+      `INSERT INTO chat_sessions
+         (app_id, user_id, status, promoted_at, merged_at, merge_commit_sha, live_at, pr_number, pr_title, branch_name, created_at)
+       SELECT $1, $2, 'merged', NOW() - INTERVAL '50 minutes', NOW() - INTERVAL '40 minutes', $3, NULL, 9971,
+              'Staging demo: a merged change whose release failed', 'staging-fixture/release-stall', NOW() - INTERVAL '1 hour'
+        WHERE NOT EXISTS (SELECT 1 FROM chat_sessions WHERE app_id = $1 AND pr_number = 9971)`,
+      [appId, botId, RELEASE_STALL_SEED_SHA],
+    );
+    const at = (minutes) => new Date(Date.now() - minutes * 60 * 1000).toISOString();
+    const record = {
+      sha: RELEASE_STALL_SEED_SHA, prNumber: 9971, kind: 'workflow_failed',
+      since: at(40), detectedAt: at(10), running: apps.rows[0].main_sha || null,
+      runUrl: null, runStatus: 'completed', runConclusion: 'failure',
+      failedJob: 'Staging demo: build the image', failedStep: null, failedReason: null,
+      runId: 9971,
+      retry: { at: at(35), runId: 9971, attempt: 1, outcome: 'requested', status: 201, failedAgainAt: at(25) },
+      invisible: false,
+      request: { number: 9471, filedAt: at(25), title: 'Release failed: PR 9971' },
+    };
+    await pool.query('UPDATE apps SET release_stall = $2::jsonb WHERE id = $1 AND release_stall IS NULL',
+      [appId, JSON.stringify(record)]);
+  } catch (err) {
+    log.warn('db', 'Staging release stall seeding failed', { message: err.message });
   }
 }
 

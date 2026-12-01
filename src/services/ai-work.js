@@ -1109,11 +1109,39 @@ async function workFor(pool, { user, showSelfHosted = false, deps = {} }) {
   const unread = await (deps.threadReads || require('./thread-reads'))
     .unreadFor(pool, user.id, listed.map((t) => t.threadId));
   for (const t of listed) t.unread = unread.get(t.threadId) || 0;
+  await markReleases(pool, [...lists.next, ...lists.waiting], deps);
   return {
     private: privates,
     ...lists,
     named,
   };
+}
+
+// 1 Dec 2026 (release stalls): a merged change of Homeroom itself that the
+// running build does not carry yet carries its release (`release`, the
+// estimate services/release-watch.js releasesFor gives), and the tab tags it
+// "Going live"; one whose release failed past its one retry, or stuck, is
+// `releaseFailed`, and the tab files it under Done as "Release failed"
+// (frontend/src/features/ai/lines.ts). A child app's change, or one still
+// merging, gets neither and reads as it always did. Never throws.
+async function markReleases(pool, threads, deps = {}) {
+  const going = (threads || []).filter((t) => t && t.work && t.work.stage === 'going_live' && t.change && t.change.id);
+  if (!going.length) return;
+  try {
+    const releaseWatch = deps.releaseWatch || require('./release-watch');
+    const ids = going.map((t) => Number(t.change.id));
+    const [releases, failed] = await Promise.all([
+      releaseWatch.releasesFor(pool, ids),
+      releaseWatch.releaseFailedFor ? releaseWatch.releaseFailedFor(pool, ids) : new Set(),
+    ]);
+    for (const t of going) {
+      const id = Number(t.change.id);
+      if (releases.has(id)) t.release = releases.get(id);
+      if (failed.has(id)) t.releaseFailed = true;
+    }
+  } catch (err) {
+    log.warn('ai-work', 'Could not read the releases of changes going live', { err: err.message });
+  }
 }
 
 // ── The tab's lists, for Homeroom bot's answer (30 Oct 2026) ─────────────

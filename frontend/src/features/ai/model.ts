@@ -32,7 +32,7 @@ import { lineWords, normalizeWorkState, stageWords, standingOfPush, waitsForPlan
 import type { WorkState, WorkStatePush } from '../../lib/work-state';
 import { dayKeyOf } from '../../lib/time-zone';
 import { FAILING_LINES, NOT_STARTED, READY } from '../../lib/work-stages';
-import { IDLE_WORDS, STALL_DAYS, cardOf } from '../dev-board/list/task-model';
+import { GOING_LIVE_WORD, IDLE_WORDS, RELEASE_FAILED_WORD, STALL_DAYS, cardOf } from '../dev-board/list/task-model';
 import type { PicturePair, RowPicture, TaskFacts } from '../dev-board/list/task-model';
 
 export interface AiApp {
@@ -87,6 +87,14 @@ export interface AiThread {
   title: string | null;
   app: AiApp | null;
   change: { id: number; number: number | null } | null;
+  /**
+   * 1 Dec 2026 (release stalls): a merged change of Homeroom itself that the
+   * running build does not carry yet: its release (services/ai-work.js
+   * markReleases). Its row says "Going live". Absent for anything else.
+   */
+  release?: { state: string; etaAt: string | null } | null;
+  /** 1 Dec 2026 (release stalls): merged, and its release failed past its one retry, or stuck: Done, "Release failed". */
+  releaseFailed?: boolean;
   /**
    * #6421: how many requests the thread holds (a change for several requests
    * gathers their threads into one). Absent from an older server, which reads
@@ -1384,8 +1392,14 @@ export function threadTask(t: AiThread): TaskFacts {
     const said = stageWords(t.work, { yours: true });
     return { stage: 'checking', yours, word: said.id === 'core:work.stage.checking' ? null : said };
   }
-  // Stuck going live: approved, but nothing runs on it now (runningOf).
-  if (stage === 'going_live') return idleWord(t) ? { stage: 'almost', yours, idle: true } : { stage: 'almost', yours };
+  // 1 Dec 2026 (release stalls): merged, and its release failed: Done.
+  if (t.releaseFailed) return { stage: 'done', yours, word: RELEASE_FAILED_WORD };
+  // Stuck going live: approved, but nothing runs on it now (runningOf). A
+  // merged change of Homeroom itself waiting for its release: "Going live".
+  if (stage === 'going_live') {
+    const going = t.release ? { word: GOING_LIVE_WORD } : {};
+    return idleWord(t) ? { stage: 'almost', yours, idle: true, ...going } : { stage: 'almost', yours, ...going };
+  }
   // An open change or session of a person's with no activity for a week
   // (the server's quietDays, services/ai-work.js): Not moving.
   if ((stage === 'building' || stage === 'planning') && (t.quietDays || 0) >= STALL_DAYS && t.by !== 'bot') return { stage: 'stalled', yours };

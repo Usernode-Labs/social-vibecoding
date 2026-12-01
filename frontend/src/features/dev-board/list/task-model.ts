@@ -50,6 +50,11 @@
  *                        have)
  *     Merging in a few minutes  approved, while main's tests are run again
  *                        after a first failure (a working tag)
+ *     Going live         a merged change of Homeroom itself that the running
+ *                        build does not carry yet (a working tag; a state
+ *                        while nothing runs on it)
+ *     Release failed     in Done: merged, and its release failed or stuck
+ *                        past the one retry (services/release-watch.js)
  *   Only being made and almost live keep the list's own words (null): every
  *   stage that could contradict them (not started, stalled, an answer,
  *   checking, up for a vote, merging) is said by the tag, so a row's tag and
@@ -171,6 +176,11 @@ export interface TaskFacts {
    * source's stage word says so (IDLE_WORDS). Counted as waiting (runningOf).
    */
   idle?: boolean;
+  /**
+   * 1 Dec 2026 (release stalls): in Done, on its way to the running build
+   * (the Workshop files a merged change under Done at once): its word turns.
+   */
+  going?: boolean;
 }
 
 /**
@@ -181,6 +191,11 @@ export interface TaskFacts {
  * `idle` off these; public/js/app-view.js IDLE_STAGE_WORDS is the same set
  * for the Workshop's rows.
  */
+/** 1 Dec 2026 (release stalls): a merged change of Homeroom itself on its way to the running build. */
+export const GOING_LIVE_WORD: TaskWords = Object.freeze({ id: 'project:boardList.goingLive' }) as TaskWords;
+/** 1 Dec 2026 (release stalls): merged, and its release failed (past its one retry) or stuck: Done, in these words. */
+export const RELEASE_FAILED_WORD: TaskWords = Object.freeze({ id: 'project:boardList.releaseFailed' }) as TaskWords;
+
 export const IDLE_WORDS: ReadonlySet<string> = new Set([
   'core:work.stage.notStarted',
   'core:work.stage.readyToBuild',
@@ -266,6 +281,13 @@ export function tagOf(f: TaskFacts): TaskTag | null {
     // Being made keeps the list's own words, unless its source gave the one that is true ("Waiting its turn").
     case 'making': return f.word ? said('state', f.word) : null;
     case 'merging': return { kind: 'work', id: 'project:boardList.mergingSoon' };
+    // 1 Dec 2026 (release stalls): a merged change of Homeroom itself that is
+    // not the running build says "Going live", turning while its release
+    // runs and still while nothing does (idle); otherwise the list's own words.
+    case 'almost': return f.word ? said(f.idle ? 'state' : 'work', f.word) : null;
+    // Done is drawn by each list, in its own words, except where its source
+    // says something truer of it: a release that failed ("Release failed").
+    case 'done': return f.word ? said(f.going ? 'work' : 'state', f.word) : null;
     case 'approval': {
       const v = f.vote;
       if (!v) return { kind: 'state', id: 'project:boardList.vote.openBare' };
