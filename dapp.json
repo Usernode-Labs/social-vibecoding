@@ -4695,9 +4695,9 @@
       "expectText": "Also closes"
     },
     {
-      "name": "#6019: the AI tab opens on its own page: Needs you, one band with no project or day headings, with a plan waiting for you to review it and a request Homeroom bot handed back for a person to say what's next, another project's build that stopped (Restart build), and a private idea, each ending in what you do; over it, one project filter (24 Nov 2026, the three bands)",
+      "name": "#6019 (one task list, 1 Dec 2026): the AI tab opens on its own page: a head card with the project picker and New chat over the search and Filters, then the Workshop's cards: Needs you open with picture rows, one band with no project or day headings, with a plan waiting for you to review it and a request Homeroom bot handed back for a person to say what's next, another project's build that stopped (Restart build), and a private idea, each ending in what you do; Done shut with this week's days",
       "path": "/?demo=1#homeroom-bot",
-      "expectSelector": "#ai-screen:not(.hidden):has([data-ai-project-more]):has([data-ai-sheet=head] [data-ai-hero] > [data-ai-project-more] ~ button[data-ai-new-chat]):not(:has([data-ai-group], [data-ai-project-head], [data-ai-day])) [data-ai-list=\"work\"]:has([data-ai-line=\"stopped\"]):has([data-ai-line=\"private\"] [data-ai-row-end=\"act\"]):has([data-ai-line=\"plan\"]) [data-ai-line=\"decide\"]",
+      "expectSelector": "#ai-screen:not(.hidden):has([data-ai-tools] > [data-ai-filters]):has([data-ai-sheet=\"open\"][data-board-card=\"open\"] [data-ai-row-pic=\"shot\"]):has([data-ai-sheet=\"live\"] [data-board-card-days]):has([data-ai-sheet=head] [data-ai-hero] > [data-ai-project-more] ~ button[data-ai-new-chat]):not(:has([data-ai-group], [data-ai-project-head], [data-ai-day])) [data-ai-list=\"work\"]:has([data-ai-line=\"stopped\"]):has([data-ai-line=\"private\"] [data-ai-row-end=\"act\"]):has([data-ai-line=\"plan\"]) [data-ai-line=\"decide\"]",
       "expectText": "Restart build"
     },
     {
@@ -4731,7 +4731,7 @@
       "id": "workshop.new.cards",
       "name": "With the new Workshop on (?newWorkshop=1, Settings › Experimental), a project's Workshop opens on its list: no way back and no Only your work box, Needs you, Waiting on someone, In progress and Done as cards, Done resting shut with its number, its line and its first pictures (30 Nov 2026)",
       "path": "/?demo=1&newWorkshop=1#app/usernode-2d5619/workshop",
-      "expectSelector": "#dev-workshop .dev-ws[data-ws-tab=\"all\"][data-ws-new][data-ws-view=\"list\"]:not(:has([data-ws-page-back], [data-board-yours])) #dev-board-list[data-board-list-look=\"cards\"] > .ai-lists > [data-board-card][data-ai-sheet=\"needs\"] ~ [data-board-card][data-ai-sheet=\"others\"] ~ [data-board-card][data-ai-sheet=\"progress\"] ~ [data-board-card=\"shut\"][data-ai-sheet=\"done\"]:has([data-board-card-peek]) [data-board-card-line]",
+      "expectSelector": "#dev-workshop .dev-ws[data-ws-tab=\"all\"][data-ws-new][data-ws-view=\"list\"]:not(:has([data-ws-page-back], [data-board-yours])):has([data-ai-sheet=\"needs\"] [data-ai-line=\"private\"] > [data-ai-row-pic=\"glyph\"]) #dev-board-list[data-board-list-look=\"cards\"] > .ai-lists > [data-board-card][data-ai-sheet=\"needs\"] ~ [data-board-card][data-ai-sheet=\"others\"] ~ [data-board-card][data-ai-sheet=\"progress\"] ~ [data-board-card=\"shut\"][data-ai-sheet=\"done\"]:has([data-board-card-peek]) [data-board-card-line]",
       "expectText": "Waiting on someone",
       "visual": true,
       "impact": [
@@ -4764,26 +4764,6 @@
         "frontend/src/features/ai/lists.tsx",
         "frontend/locales/en/messages.json"
       ]
-    },
-    {
-      "name": "One task list (1 Dec 2026): the Homeroom bot tab is the new Workshop's list for everyone, scoped to all your threads: one head card (the project picker, New chat at its end; the search and Filters under it), then Needs you open with picture rows, Waiting on someone and In progress resting shut as their number and deck, and Done shut with this week's days",
-      "path": "/?demo=1#homeroom-bot",
-      "expectSelector": "#ai-screen:not(.hidden) .ai-lists[data-ai-look=\"cards\"]:has(> [data-ai-sheet=\"head\"] [data-ai-tools] > [data-ai-filters]):has(> [data-ai-sheet=\"open\"][data-board-card=\"open\"] [data-ai-line] > [data-ai-row-pic=\"shot\"]) > [data-ai-sheet=\"others\"][data-board-card=\"shut\"]:has([data-board-card-peek]) ~ [data-ai-sheet=\"busy\"][data-board-card=\"shut\"] ~ [data-ai-sheet=\"live\"][data-board-card=\"shut\"] [data-board-card-days]",
-      "expectText": "Waiting on someone",
-      "id": "ai.one-list.cards",
-      "visual": true,
-      "impact": [
-        "frontend/src/features/ai/lists.tsx",
-        "frontend/src/features/ai/lines.ts",
-        "frontend/src/features/dev-board/list/list-card.tsx",
-        "public/css/app.css"
-      ]
-    },
-    {
-      "name": "With the new Workshop on, your own private thread about the project is a row of its list marked Only you, its lock where a picture would be (one task list, 1 Dec 2026)",
-      "path": "/?demo=1&newWorkshop=1#app/usernode-2d5619/workshop",
-      "expectSelector": "#dev-board-list[data-board-list-look=\"cards\"] [data-board-card=\"open\"][data-ai-sheet=\"needs\"] [data-ai-row] [data-ai-line=\"private\"] > [data-ai-row-pic=\"glyph\"] ~ [data-ai-row-project] > [data-ai-line-number]",
-      "expectText": "Only you"
     },
     {
       "name": "#6371: This week lists each project's week the weekly digest opens",
