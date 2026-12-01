@@ -34925,8 +34925,7 @@ html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) 
 }
 
 /* THE REPLIES' CARD: "30 replies" between two hairlines at its top, then the stream (drawn by the conversation's own
-   rules). On a phone the reply bar floats over the page's foot, as it does today; from 768px it is the card's foot,
-   inside it: the card runs on down to the bar and the bar closes the card. */
+   rules). Its foot is the reply box: THE REPLY BOX IS THE DISCUSSION CARD'S FOOT, below. */
 html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) #gc-thread-messages { padding: 12px 16px; border-radius: 20px; }
 html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) #gc-thread-messages > .messages-reply-count {
   justify-content: center;
@@ -34947,31 +34946,79 @@ html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) 
   height: 1px;
   background: var(--one-line);
 }
-@media (min-width: 768px) {
-  html:root #dev-topic-thread#dev-topic-thread .dev-request[data-thread-page="request"]:has(.dev-thread-card) :is(#gc-thread-scroll, .dev-request-scroll) { grid-template-rows: auto 1fr; }
-  html:root #dev-topic-thread#dev-topic-thread .dev-request[data-thread-page="request"]:has(.dev-thread-card) :is(#gc-thread-scroll, .dev-request-scroll)::after { height: 0; }
-  html:root #dev-topic-thread#dev-topic-thread .dev-request[data-thread-page="request"]:has(.dev-thread-card) #gc-thread-messages {
-    padding-bottom: calc(12px + var(--composer-tuck, 0px));
-    border-end-start-radius: 0;
-    border-end-end-radius: 0;
-    box-shadow: inset 1px 0 0 var(--one-hair), inset -1px 0 0 var(--one-hair), inset 0 1px 0 var(--one-hair);
-  }
-  html:root #dev-topic-thread#dev-topic-thread .dev-request[data-thread-page="request"]:has(.dev-thread-card) .dev-request-sheet > .messages-composer {
-    margin-bottom: 16px;
-    padding: 4px 16px 12px;
-    border-radius: 0 0 20px 20px;
-    background-color: var(--one-surface);
-    box-shadow: inset 1px 0 0 var(--one-hair), inset -1px 0 0 var(--one-hair), inset 0 -1px 0 var(--one-hair);
-  }
-  /* The box is the card's foot, so it keeps the card's edges. Where the page
-     keeps a gutter (`--thread-gutter`: beside the Workshop's list, and in the
-     Homeroom bot tab's column) the card takes it from its scroller's padding,
-     and the box, the scroller's sibling, took it only as the inner padding
-     the rule above replaces: it ran 12px past the card on each side. */
-  html:root:is(.in-side-panel.side-panel-beside-ai) #dev-topic-thread .dev-request[data-thread-page="request"]:has(.dev-thread-card) .dev-request-sheet > .messages-composer,
-  html:root .dev-ws-side #dev-topic-thread .dev-request[data-thread-page="request"]:has(.dev-thread-card) .dev-request-sheet > .messages-composer {
-    margin-inline: var(--thread-gutter, 0px);
-  }
+/* THE REPLY BOX IS THE DISCUSSION CARD'S FOOT (1 Dec 2026). The box stood
+   under the discussion card as a box of its own, on a phone, on a change's
+   page and in a private thread's column; a request's page joined the two
+   from 768px only. Now one set of rules joins them wherever the thread page
+   is drawn: its own page, the Homeroom bot tab's column (the frame), beside
+   the Workshop's List and a private thread's column, at every width. The
+   two stay the nodes they were (the card is in the scroller, the box the
+   sheet's foot after it), so the card squares its lower corners and drops
+   its lower hairline, and the box paints the rest of the same card: its
+   plane, its side and lower hairlines, its lower corners, a hairline across
+   its top, and the card's 16px at its sides. The box is outside the
+   scroller, so it stays pinned at the foot of a long thread, and the card
+   runs on under it (THE CARDS GO UNDER THE PILL AND UNDER THE REPLY BOX).
+   Whatever stands in for the box (the read-only notice, a private thread's
+   "can't send") is a `.platform-safe-bar` there too and is the same foot.
+   With no replies a request's card is not drawn (`:empty` above), so the
+   foot is the whole card. The card's own padding is the 12px over the box
+   the scroller's spacer gave, plus the tuck, so the spacer goes.
+   `.platform-safe-bar` pads the foot for the tab bar and the home indicator
+   (important); inside a card that padding would be the card's, so the foot
+   keeps the card's 12px and clears them as a margin under it. */
+html:root #dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card) {
+  --foot-fill: var(--one-surface);
+  --foot-line: var(--one-hair);
+  --foot-rule: var(--one-line);
+}
+html:root :is(#ai-screen, #dev-ws-chat) .dev-request.dev-private-thread:has(.dev-thread-card) {
+  --foot-fill: var(--thread-card-solid);
+  --foot-line: var(--app-sheet-line);
+  --foot-rule: var(--app-sheet-line);
+}
+html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:is([data-thread-page="request"], [data-thread-page="change"], [data-thread-page="private"]):has(.dev-thread-card) {
+  --foot-r: 20px;
+  --foot-clear: max(var(--platform-tabs-h, 0px), var(--platform-safe-bottom, 0px));
+}
+html:is(.un-kb, .platform-kb-open):root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) { --foot-clear: 0px; }
+/* The card: its lower corners and lower hairline are the foot's. */
+html:root #dev-topic-thread#dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card) #gc-thread-messages,
+html:root :is(#ai-screen, #dev-ws-chat) .dev-request.dev-private-thread:has(.dev-thread-card) .dev-request-scroll > [data-thread-page-replies] {
+  padding-bottom: calc(12px + var(--composer-tuck, 0px));
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+  box-shadow: inset 1px 0 0 var(--foot-line), inset -1px 0 0 var(--foot-line), inset 0 1px 0 var(--foot-line);
+}
+html:root #dev-topic-thread#dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(#gc-thread-messages:not(:empty)) :is(#gc-thread-scroll, .dev-request-scroll)::after,
+html:root :is(#ai-screen, #dev-ws-chat) .dev-request.dev-private-thread:has(.dev-thread-card) .dev-request-scroll::after { height: 0; }
+/* On a wide page the card runs down beside the timeline to the foot. */
+@container thread-page (min-width: 888px) {
+  html:root #dev-topic-thread#dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card) :is(#gc-thread-scroll, .dev-request-scroll) { grid-template-rows: auto 1fr; }
+}
+/* The foot: the box, or what stands in for it. Its margins are the page's
+   gutter, where the cards' scroller has it as padding (a wide page's end
+   margin, past the timeline, is set above and outranks this). */
+html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:is([data-thread-page="request"], [data-thread-page="change"], [data-thread-page="private"]):has(.dev-thread-card) .dev-request-sheet > :is(.messages-composer, .platform-safe-bar) {
+  margin-inline: var(--thread-gutter, 0px);
+}
+html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:is([data-thread-page="request"], [data-thread-page="change"], [data-thread-page="private"]):has(.dev-thread-card) .dev-request-sheet > :is(.messages-composer, .platform-safe-bar) {
+  position: relative;
+  margin-bottom: calc(12px + var(--foot-clear));
+  padding: 12px 16px !important;
+  border-radius: 0 0 var(--foot-r) var(--foot-r);
+  background-color: var(--foot-fill);
+  box-shadow: inset 1px 0 0 var(--foot-line), inset -1px 0 0 var(--foot-line), inset 0 -1px 0 var(--foot-line), inset 0 1px 0 var(--foot-rule);
+}
+html:root #dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(#gc-thread-messages:empty) .dev-request-sheet > :is(.messages-composer, .platform-safe-bar) {
+  border-radius: var(--foot-r);
+  box-shadow: inset 0 0 0 1px var(--foot-line);
+}
+/* Somebody typing: the line between the card and its foot is inside the card. */
+html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:is([data-thread-page="request"], [data-thread-page="change"], [data-thread-page="private"]):has(.dev-thread-card) .dev-request-sheet > .chat-status:not(:empty) {
+  margin-inline: var(--thread-gutter, 0px) calc(var(--thread-gutter, 0px) + var(--composer-end, 0px));
+  background-color: var(--foot-fill);
+  box-shadow: inset 1px 0 0 var(--foot-line), inset -1px 0 0 var(--foot-line);
 }
 @media (min-width: 768px) {
   html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) .dev-request-bar .dev-thread-bar-text > :is(.messages-thread-kicker, .messages-thread-sub) { font-size: 13px; line-height: 18px; }
