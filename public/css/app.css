@@ -31373,16 +31373,11 @@ button.rf-claim-row:active .rf-claim { color: var(--rf-ink); }
   border-inline-start: 1px solid var(--app-sheet-line);
   z-index: auto;
 }
-/* Only while the plan is open in the panel's half (18 Nov 2026): this block
-   used to apply whenever the window was under 1760px, so the panel covered
-   the list on most laptops with no plan open at all. */
-@media (max-width: 1759px) {
-  body:has(.dev-ws-side-body > #gc-spec-side-panel.gc-spec-side-panel-open) #dev-workshop:has(> .dev-ws[data-ws-side-open]) { margin-inline-start: 0; max-width: none; }
-  body:has(.dev-ws-side-body > #gc-spec-side-panel.gc-spec-side-panel-open) .dev-ws-side {
-    inset-inline-start: calc(var(--dev-ws-side-start) + var(--platform-gutter, 0px) + 24px);
-    background: var(--bl-page, var(--home-ground));
-  }
-}
+/* In halves the List steps aside for the plan (1 Dec 2026): it is drawn as
+   the List put away (`data-ws-list-closed`, THE LIST DRAGGED AWAY), set by
+   features/dev-board/workshop/list-closed.ts from the shared rule
+   (features/detail/arrangement.ts). The panel used to widen over the List
+   under 1760px instead, with no way back to the List but closing the plan. */
 
 /* ── ONE HOME (#6361): THE SIDEBAR'S RECENTS ────────────────────────────
    One list under one heading: the communities pinned to its top
@@ -36343,6 +36338,32 @@ html:root[data-ws-list-closed] body > .dev-ws-side.dev-ws-side-empty {
 }
 html[data-ws-list-closed] .dev-ws-side .dev-thread-show-list { display: inline-flex; }
 .dev-ws-side-empty > .dev-ws-side-show-list { position: absolute; top: 12px; inset-inline-start: 12px; }
+
+/* A PREVIEW BESIDE THE WORKSHOP'S COLUMN (1 Dec 2026, features/dev-board/
+   workshop/list-closed.ts, the rule in features/detail/arrangement.ts), as on
+   the Homeroom bot tab. Where the Workshop's room holds the List, the thread
+   and the preview, <html> carries `data-ws-preview="three"` and the List
+   keeps only its 360px floor (over a width dragged wider, which comes back
+   when the preview goes); where it does not, the List steps aside (above)
+   and the two share the column in halves. In the chat beside the List the
+   preview is the column's second half (features/dev-board/list/
+   beside-chat.tsx), drawn as cards as the tab's is. */
+html[data-ws-preview="three"] body { --dev-ws-side-list-w: 360px !important; }
+#dev-ws-chat:has(> .dev-ws-chat-preview) { flex-direction: row; }
+#dev-ws-chat:has(> .dev-ws-chat-preview) > .ai-main-pane { flex: 1 1 50%; min-width: 0; }
+#dev-ws-chat > .dev-ws-chat-preview {
+  position: relative; flex: 1 1 50%; min-width: 0; min-height: 0;
+  display: flex; flex-direction: column;
+  padding: 8px 12px 12px 4px;
+}
+#dev-ws-chat > .dev-ws-chat-preview :is(.detail-card-head, .detail-card-body) {
+  border-radius: 20px;
+  background: var(--detail-card);
+  box-shadow: var(--detail-card-edge);
+}
+#dev-ws-chat > .dev-ws-chat-preview[data-ws-chat-preview="full"] {
+  position: absolute; inset: 0; z-index: 5; padding: 8px 12px; background: var(--home-ground);
+}
 
 /* ══ THE HEAD'S PENCIL (1 Dec 2026, features/dev-board/settings-pencil.tsx) ══
    A project's Settings & rules, opened at once from the first line of a

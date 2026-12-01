@@ -736,7 +736,8 @@ test('the line beside the list snaps the list away as the bot tab\'s does, under
   assert.match(divider, /if \(d\.moved && !d\.collapsed\) keepListWidth\(\);/, 'a drag that put the list away chose no width');
   assert.match(divider, /if \(e\.key === narrow && now <= LIST_MIN \+ 1\) \{\s+e\.preventDefault\(\);\s+setWsListClosed\(true\);/,
     'one more arrow press at the floor puts it away, as on the tab');
-  assert.match(divider, /if \(wsListHidden\(\)\) \{\s+if \(e\.key === widen\) \{\s+e\.preventDefault\(\);\s+setWsListClosed\(false\);/, 'the arrow back brings it back');
+  assert.match(divider, /if \(wsListHidden\(\)\) \{\s+if \(e\.key === widen\) \{\s+e\.preventDefault\(\);\s+(?:\/\/[^\n]*\n\s+)?restoreWsList\(\);/,
+    'the arrow back brings it back (closing a preview it stepped aside for, tests/workshop-preview-column.test.js)');
   assert.match(divider, /aria-valuetext=\{hidden \? t\('agent:sidePanel\.listHidden'\) : undefined\}/, 'the tab\'s words for the hidden list');
   assert.match(divider, /const reset = \(\) => \{\s+\/\/[^\n]*\n\s+setWsListClosed\(false\);/, 'a double-click brings it back too');
 

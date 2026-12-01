@@ -43,14 +43,25 @@ import { ArrowRightIcon, XIcon } from '@/components/ui/icons';
 
 import { useMessages } from '../../../lib/i18n/react';
 import { callAppView } from '../card/fold';
-import { DetailSlot } from '../../detail/detail-slot';
+import { DetailSlot, slotOpens } from '../../detail/detail-slot';
+import { useDetailLayout, useDetailState } from '../../ai/detail';
 import { ShowListButton, SideDivider } from './side-divider';
+import { useWsPreview } from './list-closed';
 import { setWorkshopSideActions } from './side-actions';
 import type { TopicRef } from './work-row';
 
 
 export function TopicSidePanel({ item, onClose }: { item: TopicRef; onClose: () => void }): ReactNode {
   const t = useMessages('project');
+  // A PREVIEW BESIDE THE PAGE (1 Dec 2026), as on the Homeroom bot tab: the
+  // plan, or the change's before and after, the page opened. Where the
+  // Workshop's room holds the List, the page and it, the three side by side;
+  // where it does not, the page and it in halves and the List stepped aside
+  // (./list-closed.ts), back when it closes. One rule for both pages
+  // (../../detail/arrangement.ts), the room measured from the List's start.
+  const detailLayout = useDetailLayout('workshop');
+  const detailOpen = slotOpens(useDetailState().entry);
+  useWsPreview(detailOpen ? detailLayout : null);
   // Mount the page once the host is in the document, and take it down with
   // the panel (or before the next item's).
   //
@@ -119,8 +130,9 @@ export function TopicSidePanel({ item, onClose }: { item: TopicRef; onClose: () 
       <div className="dev-ws-side-body">
         <div key={`${item.kind}:${item.id}`} id="dev-topic-thread" className="dev-ws-side-page" />
         {/* #4875, #6230: the detail column's slot. In halves the page and
-            the plan share the panel; from 1760px all three stand side by
-            side. React owns it (../../detail/detail-slot.tsx). */}
+            the plan share the panel, the List stepped aside; where the
+            Workshop's room holds all three they stand side by side. React
+            owns it (../../detail/detail-slot.tsx). */}
         <DetailSlot key={`spec:${item.kind}:${item.id}`} surface="workshop" resizerLabel={t('project:topic.frame.resizeSpecPanel')} />
       </div>
     </aside>

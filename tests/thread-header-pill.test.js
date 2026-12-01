@@ -246,8 +246,8 @@ test("app.css: from 768px the reply box, the card's foot, keeps the card's edges
   assert.match(CSS, /:is\(html\.in-side-panel\.side-panel-beside-ai, \.dev-ws-side\) \.dev-request,\n:is\(#ai-screen, #dev-ws-chat\) \.dev-private-thread \{[^}]*--thread-gutter: 12px;/);
 });
 
-test('app.css: the Workshop panel covers the list below 1760px only while a plan is open beside the page', () => {
-  assert.match(CSS, /@media \(max-width: 1759px\) \{\s+body:has\(\.dev-ws-side-body > #gc-spec-side-panel\.gc-spec-side-panel-open\) #dev-workshop:has\(> \.dev-ws\[data-ws-side-open\]\) \{ margin-inline-start: 0; max-width: none; \}/);
+test('app.css: the Workshop panel no longer covers the list below 1760px; in halves the List steps aside (1 Dec 2026)', () => {
+  assert.doesNotMatch(CSS, /@media \(max-width: 1759px\) \{\s+body:has\(\.dev-ws-side-body > #gc-spec-side-panel/, 'the List steps aside instead (data-ws-list-closed)');
   assert.doesNotMatch(CSS, /@media \(max-width: 1759px\) \{\s+#dev-workshop:has/, 'not whenever the window is under 1760px');
 });
 

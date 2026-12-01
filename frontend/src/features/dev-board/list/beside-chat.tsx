@@ -32,7 +32,10 @@ import { NewThreadDocked, startNewThread, useNewThread } from '../../messages/ne
 import { useMessagesSnapshot } from '../../messages/store';
 import { knownBotConversation, noteBotConversation } from '../../ai/door';
 import { ListScopeContext } from '../../ai/list-closed';
-import { WS_LIST } from '../workshop/list-closed';
+import { closeDetail, detailEntry, useDetail, useDetailLayout, type DetailEntry } from '../../ai/detail';
+import { DetailPane } from '../../detail/detail-pane';
+import { useMessages } from '../../../lib/i18n/react';
+import { WS_LIST, useWsPreview } from '../workshop/list-closed';
 import { SideDivider } from '../workshop/side-divider';
 
 /** This page's name for the chat it embeds (../../messages/store.ts `host`). */
@@ -66,6 +69,17 @@ export function useBotChatId(wanted: boolean): number | null {
   return botId;
 }
 
+/**
+ * Pure: whether the detail open now is this chat's thread's, to draw beside
+ * it: a design's preview or a request draft said in the thread on screen,
+ * as the bot tab draws one only beside its own thread.
+ */
+export function chatPreviewHere(entry: Pick<DetailEntry, 'kind' | 'ref'> | null | undefined, botId: number, rootId: number | null | undefined): boolean {
+  if (!entry || !rootId) return false;
+  if (entry.kind !== 'design' && entry.kind !== 'draft') return false;
+  return entry.ref.conversationId === botId && entry.ref.rootId === rootId;
+}
+
 export function BesideChat({ botId, slug, at }: {
   botId: number;
   /** The project the list is of: a new chat here is set to it, as the tab's is to the project picked there. */
@@ -77,6 +91,26 @@ export function BesideChat({ botId, slug, at }: {
   const blank = useNewThread(botId);
   const here = !!snap.route.embedded && snap.route.conversationId === botId && snap.route.host === WORKSHOP_CHAT_HOST;
   const threadOpen = here && !!snap.route.threadRootId;
+  // A PREVIEW BESIDE THE THREAD (1 Dec 2026), as on the Homeroom bot tab: a
+  // design's Open preview, or a request draft's, opens the one detail column
+  // (../../ai/detail.ts, drawn by ../../detail/detail-pane.tsx) beside the
+  // thread it was said in. Where the Workshop's room holds the List, the
+  // thread and the preview, the three side by side, the List at its floor;
+  // where it does not, the thread and the preview in halves and the List
+  // stepped aside (../workshop/list-closed.ts), back when the preview closes.
+  const t = useMessages('messages');
+  const detail = useDetail();
+  const layout = useDetailLayout('workshop');
+  const rootId = threadOpen ? snap.route.threadRootId : null;
+  const previewHere = chatPreviewHere(detail, botId, rootId);
+  useWsPreview(previewHere ? layout : null);
+  // The preview is its thread's: another thread, or the chat leaving (an
+  // item opened from the List takes the column), closes it, so it never
+  // stands beside a page it was not opened from.
+  useEffect(() => () => {
+    const entry = detailEntry();
+    if (entry && (entry.kind === 'design' || entry.kind === 'draft') && entry.ref.conversationId === botId && entry.ref.rootId === rootId) closeDetail();
+  }, [botId, rootId]);
   // A thread a row asked for counts as open until the chat has taken it, so
   // the resting new chat below does not close it on its way in.
   const asked = useRef<number | null>(null);
@@ -101,6 +135,17 @@ export function BesideChat({ botId, slug, at }: {
           </NewThreadDocked.Provider>
         </ListScopeContext.Provider>
       </div>
+      {previewHere && detail ? (
+        <section
+          className="dev-ws-chat-preview"
+          data-ws-chat-preview={layout}
+          aria-label={detail.kind === 'draft' ? t('messages:draft.pane.label') : t('messages:design.pane.labelOpening')}
+        >
+          <ListScopeContext.Provider value={WS_LIST}>
+            <DetailPane layout={layout} card />
+          </ListScopeContext.Provider>
+        </section>
+      ) : null}
     </aside>
   ), document.body);
 }
