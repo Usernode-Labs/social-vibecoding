@@ -612,15 +612,19 @@ const ACTIONS = {
       from: EVAN,
       trigger: 'First sign-in to a new account.',
       timing: '1 hour after the first sign-in. Does not wait for any waitlist email.',
-      skip: 'Never skipped.',
+      skip: 'Never skipped. Not sent more than 48 hours after the first sign-in, so turning it on welcomes nobody from before.',
       nudge: false,
+      // services/drip-mail.js sends it, once its template is put live.
+      sending: true,
     },
     placeholders: DRIP_PLACEHOLDERS,
     required: BOTH('unsubscribeUrl'),
     englishOnly: false,
-    sample: { firstName: 'Maya', url: 'https://app.onhomeroom.com/', unsubscribeUrl: 'https://app.onhomeroom.com/mail/unsubscribe?sample=1' },
+    sample: { firstName: 'Maya', url: 'https://app.onhomeroom.com/', unsubscribeUrl: 'https://app.onhomeroom.com/mail/unsubscribe?sample=1', replyTo: 'evan@onhomeroom.com' },
     values: dripValues,
     headers: activityHeaders,
+    // Evan's: a reply goes to his inbox (config.mailEvanReplyTo).
+    replyTo: (payload) => replyAddress(payload.replyTo),
   },
 
   drip_no_project: {
@@ -794,9 +798,18 @@ const ACTIONS = {
   },
 };
 
-/** True for an action nothing sends yet: its template stays a draft. */
+/** True for an email of the drip (actions above with `drip`). */
 function isDrip(kind) {
   return Object.hasOwn(ACTIONS, kind) && !!ACTIONS[kind].drip;
+}
+
+/**
+ * True for a drip email nothing sends yet: its template stays a draft. One
+ * whose sending is built (`drip.sending`) may go live, and going live is
+ * what switches it on.
+ */
+function isUnsent(kind) {
+  return isDrip(kind) && !ACTIONS[kind].drip.sending;
 }
 
 // Own properties only, so a kind named "constructor" is not an action.
@@ -804,4 +817,4 @@ function actionFor(kind) {
   return Object.hasOwn(ACTIONS, kind) ? ACTIONS[kind] : null;
 }
 
-module.exports = { ACTIONS, actionFor, isDrip, dayMonth, admittedDay, replyAddress };
+module.exports = { ACTIONS, actionFor, isDrip, isUnsent, dayMonth, admittedDay, replyAddress };
