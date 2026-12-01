@@ -50,13 +50,13 @@
  * a table.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import type { ReactNode } from 'react';
 
 import {
-  AppWindowIcon, ArrowPathIcon, ArrowRightIcon, BookmarkIcon, BookmarkSolidIcon, ArrowUpTrayIcon, ChevronLeftIcon, ChevronRightIcon, CogIcon, EllipsisHorizontalIcon, EyeIcon, GitHubIcon, GlobeIcon, HashIcon, HomeIcon, KeyIcon, LightBulbIcon, LockIcon,
+  AppWindowIcon, ArrowPathIcon, ArrowRightIcon, BookmarkIcon, BookmarkSolidIcon, ArrowUpTrayIcon, ChevronLeftIcon, ChevronRightIcon, CogIcon, DraftEditIcon, EllipsisHorizontalIcon, EyeIcon, GitHubIcon, GlobeIcon, HashIcon, HomeIcon, KeyIcon, LightBulbIcon, LockIcon,
   PencilSparklesIcon, PencilSquareIcon, UserGroupIcon,
 } from '@/components/ui/icons';
 
@@ -130,7 +130,33 @@ export interface DevActionsRowProps {
    * Open app and Join.
    */
   onCard?: boolean;
+  /**
+   * THE HEAD'S PENCIL (1 Dec 2026, ./settings-pencil.tsx): this menu drawn
+   * as Settings & rules alone, for the project named here, from a round
+   * pencil on the first line of a list's head (the new Workshop's List, the
+   * Homeroom bot tab with one project picked). The rows are this menu's own;
+   * the first list is not drawn, and the panel's back closes it. React drives
+   * it, not `_wirePlusMenu`: the panel goes to <body> in a fixed holder under
+   * the pencil, its ids are taken off as it mounts (the hub's ⋯ keeps
+   * `#dev-plus-menu`, `#dev-plus-settings` and `#dc-secrets-state` to
+   * itself, and both can be on a page), and one listener on the panel does
+   * what `_wirePlusMenu` binds per row (`direct.run`). Null everywhere else.
+   */
+  direct?: SettingsDirect | null;
 }
+
+/** What the pencil's panel needs to act for its project. */
+export interface SettingsDirect {
+  slug: string;
+  name: string;
+  /** The project's record (`GET /api/apps/:slug`'s `app`), for the rows' gates. */
+  app: any;
+  /** Do a row's act, by its `data-plus` key, for the rows `_wirePlusMenu` binds on the ⋯. */
+  run: (key: string) => void;
+}
+
+/** The rows the pencil's panel acts on itself (`_wirePlusMenu`'s, and Topics for its project). */
+const DIRECT_ACTS = new Set(['members', 'rename', 'app-settings', 'domain', 'secrets', 'fork', 'topics']);
 
 /**
  * The shared row shell for every `data-plus` action.
@@ -265,6 +291,12 @@ function PlusRow({
  * through React, and the nodes it looks up are committed by the time any
  * effect runs — which is also before anyone can have tapped.
  */
+/** The pencil's panel goes to <body>; the ⋯'s stays where `_wirePlusMenu` finds it. */
+function portalIf(on: boolean, node: ReactNode): ReactNode {
+  if (!on) return <>{(node as any).props.children}</>;
+  return typeof document !== 'undefined' ? createPortal(node, document.body) : null;
+}
+
 export function DevPlusMenu({
   illustrationApp,
   canManageIllustration,
@@ -281,15 +313,117 @@ export function DevPlusMenu({
   homeCommunity = null,
   visitorView = null,
   onCard = false,
+  direct = null,
 }: DevActionsRowProps): ReactNode {
   const t = useMessages('project');
+  const tChanges = useMessages('changes');
+  const tCore = useMessages('core');
+  // The pencil's own open state: 'menu' for the dropdown, 'sheet' while the
+  // phone's sheet is up (the pencil is lit for both).
+  const [openAs, setOpenAs] = useState<null | 'menu' | 'sheet'>(null);
+  // Where the dropdown's holder stands: over the pencil, fixed.
+  const [at, setAt] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
+  const pencilRef = useRef<HTMLButtonElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  const directRef = useRef(direct);
+  directRef.current = direct;
+  // The open project's record, or the pencil's project's, for the rows' gates.
+  const appData = direct ? direct.app : (typeof window !== 'undefined' ? window.AppView?.appData : null);
   const [editingIllustration, setEditingIllustration] = useState(false);
   const [visiting, setVisiting] = useState(false);
   const [suggesting, setSuggesting] = useState(false);
   const [updating, setUpdating] = useState(false);
+  // The pencil's copy, as it is attached (a ref, so before any effect can
+  // look an id up): its ids off, its back named for what it does here.
+  const attachPanel = (panel: HTMLDivElement | null) => {
+    panelRef.current = panel;
+    if (!direct || !panel) return;
+    for (const el of [panel, ...Array.from(panel.querySelectorAll('[id]'))]) el.removeAttribute('id');
+    panel.querySelector('[data-plus-back]')?.setAttribute('aria-label', t('project:menu.settings.close'));
+  };
   useEffect(() => {
     callAppView('_rewirePlusMenu');
   }, []);
+  // One listener for the pencil's rows: each closes it, the back hands focus
+  // back, and the rows `_wirePlusMenu` binds on the ⋯ act for its project.
+  useEffect(() => {
+    const panel = panelRef.current;
+    if (!direct || !panel) return undefined;
+    const onClick = (e: MouseEvent) => {
+      const row = (e.target as Element | null)?.closest?.('button[data-plus], button[data-plus-back]');
+      if (!row || !panel.contains(row)) return;
+      setOpenAs(null);
+      if (row.hasAttribute('data-plus-back')) {
+        e.stopPropagation();
+        pencilRef.current?.focus({ preventScroll: true });
+        return;
+      }
+      const key = row.getAttribute('data-plus') || '';
+      if (DIRECT_ACTS.has(key)) {
+        e.stopPropagation();
+        directRef.current?.run(key);
+      }
+    };
+    panel.addEventListener('click', onClick, true);
+    return () => panel.removeEventListener('click', onClick, true);
+  }, [!!direct]);
+  // The dropdown open: under the pencil, Escape and a press outside close it
+  // and hand focus back, the arrows move between its rows as on the ⋯'s.
+  useEffect(() => {
+    if (!direct || openAs !== 'menu') return undefined;
+    const place = () => {
+      const r = pencilRef.current?.getBoundingClientRect();
+      if (r) setAt({ top: r.top, left: r.left, width: r.width, height: r.height });
+    };
+    place();
+    const panel = panelRef.current;
+    const first = panel && Array.from(panel.querySelectorAll<HTMLButtonElement>('button[data-plus]:not([disabled])'))
+      .find((el) => el.getClientRects().length > 0);
+    first?.focus({ preventScroll: true });
+    const back = () => { setOpenAs(null); pencilRef.current?.focus({ preventScroll: true }); };
+    const onDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (target && (panelRef.current?.contains(target) || pencilRef.current?.contains(target))) return;
+      setOpenAs(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.preventDefault(); back(); return; }
+      if (panelRef.current && panelRef.current.contains(e.target as Node)) {
+        callAppView('_roveMenuFocus', e, panelRef.current, 'button[data-plus]:not([disabled])', back);
+      }
+    };
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    document.addEventListener('pointerdown', onDown, true);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+      document.removeEventListener('pointerdown', onDown, true);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [!!direct, openAs]);
+  // The pencil pressed: the dropdown from 768px; under it (or on touch) the
+  // + menu's Settings & rules sheet, with Close for its last card: there is
+  // no first list to go back to.
+  const openDirect = () => {
+    if (openAs) { setOpenAs(null); return; }
+    const ui = (window as any).PlatformUI;
+    const narrow = typeof window.matchMedia === 'function' && window.matchMedia('(max-width: 767.98px)').matches;
+    const panel = panelRef.current;
+    const sheetRows = (window as any).AppView?._plusSheetActions;
+    if ((narrow || ui?.isTouch?.()) && ui?.actionSheet && panel && sheetRows) {
+      const rows = Array.from(panel.querySelectorAll('button[data-plus], div[data-plus-group]'));
+      setOpenAs('sheet');
+      Promise.resolve(ui.actionSheet({
+        title: tChanges('changes:board.plusMenu.settingsTitle'),
+        cancelLabel: tCore('core:common.close'),
+        actions: sheetRows(rows),
+      })).finally(() => setOpenAs(null));
+      return;
+    }
+    setOpenAs('menu');
+  };
   // The pin row's glyph: filled while it is pinned.
   const PinIcon = pin?.pinned ? BookmarkSolidIcon : BookmarkIcon;
   // "Suggest to <original>": on a version (docs/plans/versions.md), for its
@@ -338,7 +472,22 @@ export function DevPlusMenu({
         viewer of the self-hosted app: that viewer gets no Fork (the platform
         is not forkable) and no board writes, so the menu would be empty.
     */}
-    <div className={`dev-ws-plus ${readOnly && selfHosted ? 'hidden' : ''}`}>
+    <div className={`dev-ws-plus ${readOnly && selfHosted ? 'hidden' : ''}`} data-ws-settings-pencil={direct ? '' : undefined}>
+      {direct ? (
+        <button
+          ref={pencilRef}
+          type="button"
+          aria-haspopup="true"
+          aria-expanded={openAs ? 'true' : 'false'}
+          aria-label={t('project:menu.settings.pencil', { project: direct.name })}
+          title={t('project:menu.settings.pencil', { project: direct.name })}
+          className="dev-ws-pencil un-touch-target"
+          data-ws-pencil=""
+          onClick={openDirect}
+        >
+          <DraftEditIcon className="dev-ws-pencil-glyph" aria-hidden="true" />
+        </button>
+      ) : (
       <button
         id="dev-plus-btn"
         type="button"
@@ -354,6 +503,12 @@ export function DevPlusMenu({
             name is the label above. */}
         <EllipsisHorizontalIcon className="dev-ws-plus-glyph" aria-hidden="true" />
       </button>
+      )}
+      {/* The pencil's panel: in a holder on <body> standing over the pencil
+          (fixed), so neither head's card nor a column beside it clips or
+          covers it; the panel hangs under it (app.css `.dev-ws-pencil-menu`). */}
+      {portalIf(!!direct, (
+      <div className="dev-ws-pencil-menu" hidden={openAs !== 'menu'} style={at ? { top: at.top, left: at.left, width: at.width, height: at.height } : undefined}>
       {/*
           The desktop dropdown. `end-0` hangs it off the right edge of the
           "+"'s circle (this wrapper, #2934), so it opens leftward into the
@@ -365,9 +520,12 @@ export function DevPlusMenu({
       <div
         id="dev-plus-menu"
         className="hidden absolute end-0 top-full mt-2 z-30 w-64 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-2xl overflow-hidden"
+        ref={attachPanel}
+        data-plus-direct={direct ? '' : undefined}
       >
         {readOnly ? null : (
           <>
+            {direct ? null : (<>
             {/*
                 New change lives in Improve (#1490) — the Homeroom menu's New
                 change button now (#2740 review). Asking for a change is
@@ -484,6 +642,7 @@ export function DevPlusMenu({
               trailing={<ChevronRightIcon className="shrink-0 mt-0.5 w-4 h-4 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />}
               dividerCls={PLUS_ROW_DIVIDER_CLS}
             />
+            </>)}
             <div id="dev-plus-settings" data-plus-settings="" className="dev-plus-settings">
             <button
               type="button"
@@ -559,9 +718,9 @@ export function DevPlusMenu({
               onClick={() => setEditingIllustration(true)}
             /> : null}
             <div data-plus-group="advanced" className={PLUS_GROUP_CLS}>{t('project:menu.settings.group.advanced')}</div>
-            {typeof window !== 'undefined' && ((window.AppView?.appData?.can_manage && !selfHosted)
-              || window.AppView?.appData?.can_delete
-              || window.AppView?.appData?.delete_block === 'shared') ? <PlusRow
+            {typeof window !== 'undefined' && ((appData?.can_manage && !selfHosted)
+              || appData?.can_delete
+              || appData?.delete_block === 'shared') ? <PlusRow
               data-plus="app-settings"
               icon={<KeyIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
               title={t('project:menu.appSettings.title')}
@@ -570,7 +729,7 @@ export function DevPlusMenu({
             {/* #4405: a project's own web address. Owner-set, like secrets,
                 so the same people who manage the app see it; never for the
                 platform's own app, which the deploy pipeline addresses. */}
-            {typeof window !== 'undefined' && window.AppView?.appData?.can_manage && !selfHosted ? <PlusRow
+            {typeof window !== 'undefined' && appData?.can_manage && !selfHosted ? <PlusRow
               data-plus="domain"
               icon={<GlobeIcon className={PLUS_ICON_CLS} aria-hidden="true" />}
               title={t('project:menu.domain.title')}
@@ -655,6 +814,8 @@ export function DevPlusMenu({
           />
         ) : null}
       </div>
+      </div>
+      ))}
     </div>
     </>
   );

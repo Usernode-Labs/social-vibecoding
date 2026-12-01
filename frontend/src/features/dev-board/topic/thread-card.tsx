@@ -12,9 +12,10 @@
  *     over the card. It lies over the card's content and never changes the
  *     card's height; × on its right, Escape, or a press on the dimmed card
  *     closes it (./step-store.ts).
- *   - `PlanWords`, `ShotsWait` and `NoPicture`: a plan's text for the layer,
- *     the well that holds the picture's place before there is one, and what
- *     that well says when there will be no picture.
+ *   - `ShotsWait` and `NoPicture`: the well that holds the picture's place
+ *     before there is one, and what that well says when there will be no
+ *     picture. (A plan is read in the reader beside the thread, never in a
+ *     layer: ./request-model.ts openRequestSpec.)
  */
 
 import { createContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode , type CSSProperties } from 'react';
@@ -22,15 +23,11 @@ import { createPortal } from 'react-dom';
 
 import { SparklesIcon, XIcon } from '@/components/ui/icons';
 
-import { useInnerHtml } from '../../../lib/html';
 import { useMessages } from '../../../lib/i18n/react';
-import { renderSpecHtml } from '../../../lib/spec-html';
-import { SpecDocBody } from '../../group-chat/spec-panel';
 import type { Standing } from '../../../lib/work-state';
 import { AppIconContent, appIconKind } from '../../apps/app-card-view';
 import type { FootTone } from './card-model';
 import { dotLine } from './topic-page';
-import type { RequestSpecCard } from './request-model';
 import { Diagram, readDiagram } from '../../../lib/diagram/diagram';
 
 /**
@@ -361,80 +358,6 @@ export function StepLayer({ open, keep = false, name, title, sub = null, when = 
         <div className="dev-step-body">{children}</div>
       </div>
     </div>
-  );
-}
-
-function demoQuery(): string {
-  try {
-    return new URLSearchParams(window.location.search).get('demo') === '1' ? '?demo=1' : '';
-  } catch {
-    return '';
-  }
-}
-
-/** Markdown as the request's own words are drawn (the platform's renderer, which sanitises). */
-export function markdownHtml(markdown: string): string {
-  const renderer = typeof window !== 'undefined' ? (window as any).PlatformMarkdown : null;
-  if (!renderer?.render) {
-    const escaped = markdown.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
-    return `<div class="dev-issue-body">${escaped}</div>`;
-  }
-  return `<div class="dev-issue-body">${renderer.render(markdown, { images: true })}</div>`;
-}
-
-/**
- * A plan in the layer, as the reader beside the thread draws it: the HTML
- * document's User-facing tab first, with its before and after pictures, and
- * its Technical tab one press away for the code and the files. A plan with no
- * HTML document (older, or HTML specs off) falls back to its markdown, as
- * before. A plan posted on Homeroom is read from its session (the same read
- * the reader makes); the bot's GitHub copy carries its own two halves.
- */
-export function PlanWords({ plan }: { plan: RequestSpecCard }): ReactNode {
-  const t = useMessages('project');
-  const read = plan.read;
-  const own = read.kind === 'text' ? { markdown: read.markdown || '', html: read.html || null } : null;
-  const [state, setState] = useState<{ key: string; markdown: string; html: string | null; failed: boolean }>({ key: '', markdown: '', html: null, failed: false });
-  const key = read.kind === 'shared' ? `${read.sessionId}:${read.version}` : '';
-  useEffect(() => {
-    if (read.kind !== 'shared') return undefined;
-    let live = true;
-    setState({ key, markdown: '', html: null, failed: false });
-    fetch(`/api/sessions/${read.sessionId}/specs/${read.version}${demoQuery()}`, { credentials: 'same-origin' })
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
-      .then((data) => {
-        if (!live) return;
-        const spec = data?.spec || data || {};
-        setState({
-          key,
-          markdown: String(spec.content || ''),
-          html: typeof spec.content_html === 'string' && spec.content_html.trim() ? spec.content_html : null,
-          failed: false,
-        });
-      })
-      .catch(() => { if (live) setState({ key, markdown: '', html: null, failed: true }); });
-    return () => { live = false; };
-    // `key` names the plan and its version.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-  const loaded = own ?? (state.key === key && !state.failed ? state : null);
-  const markup = useMemo(() => markdownHtml(loaded?.markdown || ''), [loaded?.markdown]);
-  // A key of its own, so the screens' radio names never clash with the
-  // reader's while both show the same plan.
-  const doc = useMemo(() => (loaded?.html ? renderSpecHtml(loaded.html, { key: `step-plan-${key}` }) : null), [loaded?.html, key]);
-  const inner = useInnerHtml(markup);
-  if (doc) {
-    return (
-      <div className="dev-step-doc" data-step-plan="">
-        <SpecDocBody body={{ kind: 'spec' as const, ...doc }} />
-      </div>
-    );
-  }
-  if (loaded) return <div className="dev-step-doc" data-step-plan="" dangerouslySetInnerHTML={inner} />;
-  return (
-    <p className="dev-step-plain" role="status">
-      {state.failed ? t('project:topic.card.layer.planFailed') : t('project:topic.card.layer.planLoading')}
-    </p>
   );
 }
 

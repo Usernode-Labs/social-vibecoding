@@ -640,6 +640,11 @@
       "id": "request-closed-changes-spin-out",
       "sha256": "4b18431bbea45af277ea1aabd497fcd29dbe8444ea9922da18b531685f6619b2",
       "schemaSha256": "31c21e2d89d05881917d08da7301f27f9356f139e63e1ba5c6f72390196a7ff7"
+    },
+    {
+      "id": "ai-list-visit-scopes",
+      "sha256": "3e39eb5bcd432436ee5bbe3efc318c6082cb48a0e3ebc61272da34e4a245f007",
+      "schemaSha256": "8676fce081bf3a9500550fd3a1dbb2f2afd8202f1da4f7ef29e43d17796af194"
     }
   ]
 }

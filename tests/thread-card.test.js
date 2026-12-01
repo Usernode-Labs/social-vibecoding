@@ -511,7 +511,8 @@ test('a request with a summary shows it on the card, says what it was written fr
   assert.match(request, /const summary = r\.summary\?\.text \? r\.summary : null;/);
   assert.match(request, /const \{ plans \} = useMemo\(\(\) => plansByChange\(/);
   assert.doesNotMatch(request, /unbuilt\.map/, 'the plan card gives way to Read plan in the foot');
-  assert.match(request, /data-thread-foot-plan=\{plan\.key\} onClick=\{\(\) => openStep\(page, \{ kind: 'plan', key: plan\.key \}\)\}/);
+  // 1 Dec 2026: Read plan opens the reader beside the thread, as every other way to read a plan does.
+  assert.match(request, /data-thread-foot-plan=\{plan\.key\} onClick=\{\(\) => \{ void openRequestSpec\(plan\); \}\}/);
   // The view takes it from the request's read, and only a basis it knows.
   const av = read('public/js/app-view.js');
   assert.match(av, /summary: issue\.summary && typeof issue\.summary\.text === 'string' && issue\.summary\.text\.trim\(\)/);
@@ -945,21 +946,31 @@ test('a request\'s page with one change: the foot is worded from the REQUEST\'s 
   assert.doesNotMatch(others, new RegExp(message('core:work.why.question')), 'the requester\'s wording is theirs alone');
 });
 
-test('Read plan draws the reader\'s plan: the HTML document\'s two tabs, with markdown kept as the fallback', () => {
+// 1 Dec 2026 (the decision sits at the foot): a plan had two viewers, the
+// reader beside the thread and a layer over the card, and which one opened
+// depended on which of four buttons was pressed. Every way to read a plan
+// now opens the reader (the detail column: ../ai/detail.ts), and the layer
+// that drew a plan is gone.
+test('every way to read a plan opens the reader beside the thread, and no layer draws one', () => {
   const card = read(CARD);
-  const panel = read('frontend/src/features/group-chat/spec-panel.tsx');
-  // The reader's body is exported, so both places draw the same two tabs.
-  assert.match(panel, /export function SpecDocBody\(/);
-  assert.match(card, /import \{ SpecDocBody \} from '\.\.\/\.\.\/group-chat\/spec-panel';/);
-  assert.match(card, /import \{ renderSpecHtml \} from '\.\.\/\.\.\/\.\.\/lib\/spec-html';/);
-  // A plan's HTML document is kept beside its markdown, for a plan posted here and for the bot's GitHub copy.
-  assert.match(card, /html: typeof spec\.content_html === 'string' && spec\.content_html\.trim\(\) \? spec\.content_html : null/);
-  assert.match(card, /read\.kind === 'text' \? \{ markdown: read\.markdown \|\| '', html: read\.html \|\| null \}/);
-  // It is drawn by the reader's own body, under its own key.
-  assert.match(card, /renderSpecHtml\(loaded\.html, \{ key: `step-plan-\$\{key\}` \}\)/);
-  assert.match(card, /<SpecDocBody body=\{\{ kind: 'spec' as const, \.\.\.doc \}\} \/>/);
-  // An old plan still opens as the one markdown document it is, and loading and failure are unchanged.
-  assert.match(card, /if \(loaded\) return <div className="dev-step-doc" data-step-plan="" dangerouslySetInnerHTML=\{inner\} \/>;/);
-  assert.match(card, /markdownHtml\(loaded\?\.markdown \|\| ''\)/);
-  assert.match(card, /t\('project:topic\.card\.layer\.planFailed'\) : t\('project:topic\.card\.layer\.planLoading'\)/);
+  const request = read(REQUEST);
+  const change = read(CHANGE);
+  const plan = read('frontend/src/features/dev-board/topic/request-plan.tsx');
+  const transcript = read('frontend/src/features/group-chat/transcript.tsx');
+  // The reader is the detail column's plan.
+  assert.match(read('frontend/src/features/dev-board/topic/request-model.ts'), /detail\.open\(\{\s+kind: 'plan',/);
+  // The foot's Read plan, and the timeline's Planned step on a request's and a change's page.
+  assert.match(request, /data-thread-foot-plan=\{plan\.key\} onClick=\{\(\) => \{ void openRequestSpec\(plan\); \}\}/);
+  assert.match(request, /if \(open\.kind === 'plan'\) \{\s+const card = specs\.find\(\(spec\) => spec\.key === open\.key\);\s+if \(card\) void openRequestSpec\(card\);\s+return;\s+\}/);
+  assert.match(change, /if \(open\.kind === 'plan'\) \{\s+if \(body\.plan\) void openRequestSpec\(body\.plan\);\s+return;\s+\}/);
+  // The plan's card's Read the whole plan, and the line in the replies.
+  assert.match(plan, /data-request-plan-read="" onClick=\{\(\) => \{ void openRequestSpec\(spec\); \}\}/);
+  assert.match(transcript, /card \? \(\) => openRequestSpec\(card\) : undefined/);
+  // No layer draws a plan any more.
+  for (const src of [card, request, change]) {
+    assert.doesNotMatch(src, /PlanWords|data-step-plan|name="plan"/);
+  }
+  for (const id of ['planFailed', 'planLoading', 'planBy']) {
+    assert.equal(require('../frontend/locales/en/project.json')[`topic.card.layer.${id}`], undefined, `topic.card.layer.${id} went with the layer`);
+  }
 });

@@ -4729,9 +4729,9 @@
     },
     {
       "id": "workshop.new.cards",
-      "name": "With the new Workshop on (?newWorkshop=1, Settings › Experimental), a project's Workshop opens on its list: no way back and no Only your work box, Needs you, Waiting on someone, In progress and Done as cards, Done resting shut with its number, its line and its first pictures (30 Nov 2026); one head box, New chat at the end of its first line and no Homeroom bot card over the cards (1 Dec 2026)",
+      "name": "With the new Workshop on (?newWorkshop=1, Settings › Experimental), a project's Workshop opens on its list: no way back and no Only your work box, Needs you, Waiting on someone, In progress and Done as cards, Done resting shut with its number, its line and its first pictures (30 Nov 2026); one head box, New chat at the end of its first line and no Homeroom bot card over the cards (1 Dec 2026); what is new since your last visit to the list tagged on its card (2 new, the demo's last visit, 1 Dec 2026)",
       "path": "/?demo=1&newWorkshop=1#app/usernode-2d5619/workshop",
-      "expectSelector": "#dev-workshop .dev-ws[data-ws-tab=\"all\"][data-ws-new][data-ws-view=\"list\"]:not(:has([data-ws-page-back], [data-board-yours])):has(.dev-ws-allbar > [data-ws-new-chat] [data-ai-new-chat]) #dev-board-list[data-board-list-look=\"cards\"]:not(:has([data-ai-hero])) > .ai-lists > [data-board-card][data-ai-sheet=\"needs\"] ~ [data-board-card][data-ai-sheet=\"others\"] ~ [data-board-card][data-ai-sheet=\"progress\"] ~ [data-board-card=\"shut\"][data-ai-sheet=\"done\"]:has([data-board-card-peek]) [data-board-card-line]",
+      "expectSelector": "#dev-workshop .dev-ws[data-ws-tab=\"all\"][data-ws-new][data-ws-view=\"list\"]:not(:has([data-ws-page-back], [data-board-yours])):has(.dev-ws-allbar > [data-ws-new-chat] [data-ai-new-chat]) #dev-board-list[data-board-list-look=\"cards\"]:not(:has([data-ai-hero])) > .ai-lists > [data-board-card][data-ai-sheet=\"needs\"] ~ [data-ai-sheet=\"others\"] ~ [data-ai-sheet=\"progress\"]:has([data-board-card-badge]) ~ [data-board-card=\"shut\"][data-ai-sheet=\"done\"]:has([data-board-card-peek]) [data-board-card-line]",
       "expectText": "Waiting on someone",
       "visual": true,
       "impact": [
@@ -4785,6 +4785,34 @@
       "expectText": "This offer is no longer available. You can still propose closing this request.",
       "id": "bot-gone-close-offer",
       "impact": [
+        "frontend/src/features/group-chat/transcript.tsx",
+        "public/js/group-chat.js",
+        "src/services/bot-cards.js",
+        "src/db/migrate.js"
+      ]
+    },
+    {
+      "name": "The decision sits at the foot: a request whose plan waits has Change something and Build it at the foot of its card, and the plan's card above has no Build it of its own",
+      "path": "/app/staging-demo-plan-waiting/dev/issues/9122",
+      "expectSelector": "#gc-thread-head .dev-request-root:has(.dev-request-plan[data-request-plan=\"open\"]):not(:has(.dev-request-plan [data-bot-plan-build])) .dev-thread-foot .dev-thread-foot-acts > [data-thread-foot-revise] + [data-thread-foot-build]",
+      "expectText": "Build it",
+      "id": "request-plan-foot",
+      "impact": [
+        "frontend/src/features/dev-board/topic/request-plan.tsx",
+        "frontend/src/features/dev-board/topic/request-head.tsx",
+        "frontend/src/features/messages/bot-plan-view.tsx"
+      ]
+    },
+    {
+      "name": "The decision sits at the foot: Homeroom bot's overlap question is a row at the foot of the request's card with Choose, and its note in the replies points there",
+      "path": "/app/usernode-2d5619/dev/issues/9128",
+      "expectSelector": "body:has(#gc-thread-messages [data-gc-bot-offer-foot]) #gc-thread-head .dev-thread-foot .dev-thread-foot-extra [data-thread-foot-ask] > .dev-thread-foot-q + [data-thread-foot-ask-choose]",
+      "expectText": "This looks like part of request #9126. Should it be built with it?",
+      "id": "request-overlap-foot",
+      "impact": [
+        "frontend/src/features/dev-board/topic/request-ask.tsx",
+        "frontend/src/features/dev-board/topic/request-head.tsx",
+        "frontend/src/features/dev-board/topic/request-model.ts",
         "frontend/src/features/group-chat/transcript.tsx",
         "public/js/group-chat.js",
         "src/services/bot-cards.js",

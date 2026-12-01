@@ -59,6 +59,7 @@ import { RichMessage, useMessages } from '../../../lib/i18n/react';
 import { listText, t as translate } from '../../../lib/i18n/runtime';
 import { agoStamp } from '../../../lib/timestamp';
 import { useStoreState } from '../../../lib/use-store-state';
+import { navStore } from '../../nav/nav-store.js';
 import { useVisibility } from '../../../lib/visibility-store';
 import { Improve } from '../../improve/improve-controller.js';
 import { improveStore } from '../../improve/improve-store.js';
@@ -73,6 +74,7 @@ import type { StagedObject } from '../../messages/types';
 import { devKanbanStore, devWorkshopStore, govVoteSavedStore, voteSavedStore } from '../card/cards-store';
 import { DevKanban, StageStrip, syncStrip } from '../card/dev-kanban';
 import { DevActionsRow, DevPlusMenu } from '../actions-row';
+import { SettingsPencil } from '../settings-pencil';
 import { useDevActions } from '../actions-store';
 import { callAppView } from '../card/fold';
 import type { DevCardModel, DevKanbanView, DevWorkshopView, ListRow, WorkshopTheme } from '../card/model';
@@ -1832,6 +1834,12 @@ export function DevWorkshop(): ReactNode {
   useEffect(() => {
     if (!pageShown) setSideItem(null);
   }, [pageShown]);
+  // 1 Dec 2026: the List is on screen while the shell shows the project's
+  // page (the nav store's screen); it is mounted only on the Workshop's list
+  // view, so its visit (../list/board-list.tsx) ends when the person goes to
+  // another place, another view or another screen.
+  const screen = (useStoreState(navStore) as { screen: string | null }).screen;
+  const listOnScreen = pageShown && screen === 'app-view';
   // 30 Nov 2026: THE LIST'S CHAT, BESIDE IT (../list/beside-chat.tsx). With
   // nothing opened, the place beside the list holds the Homeroom bot tab's
   // chat, as the tab's column does: a new chat set to this project, or a
@@ -2723,6 +2731,12 @@ export function DevWorkshop(): ReactNode {
                   iconEmoji={own ? app.iconEmoji : null}
                 />
               ) : null}
+              {/* 1 Dec 2026: the pencil, right after the switch: this
+                  project's Settings & rules, opened at once
+                  (../settings-pencil.tsx). The new Workshop's List only. */}
+              {newWorkshop && group === 'stage' && listView && slug && signedInViewer() ? (
+                <SettingsPencil slug={slug} name={projectName} />
+              ) : null}
               {/* 1 Dec 2026: with the new Workshop on, the head is the list's
                   one box: Board/List and the switch, then New chat at the end
                   of the same line (app.css `.dev-ws-newchat`), the search,
@@ -2766,6 +2780,7 @@ export function DevWorkshop(): ReactNode {
                       weeks={newWorkshop ? weeks : undefined}
                       onWeek={(w) => openWeekPage(sinceWeekStateKey(w))}
                       onEarlier={() => openFrontPage(EARLIER_WEEKS)}
+                      shown={listOnScreen}
                     />
                   )
                   : <DevKanban openKey={sideKey} onOpen={openItem} />}

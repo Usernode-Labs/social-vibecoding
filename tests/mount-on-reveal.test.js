@@ -195,11 +195,11 @@ test('the prerendered document is a fraction of what it was', () => {
   // so they are no part of hydration. Main stood at 1124, one under the
   // bound; the rest of the headroom is for ordinary edits.
   //
-  // 1150 → 1175 with Members' Invite several (#7314, 1 Dec 2026): the
-  // Members dialog's bulk-invite toggle and its hidden box (label, textarea,
-  // Send, a status line and the results list) prerender with the rest of
-  // that card, which the controller owns and never reconciles. Main stood
-  // at 1150, on the bound; the rest of the headroom is for ordinary edits.
+  // 1150 → 1175 with Members' bulk invite (#7314, 1 Dec 2026): the members
+  // dialog, which prerenders, gained the pane for inviting several people
+  // at once and the list of who was not sent, seven elements. Main stood at
+  // exactly 1150, so the bound failed on main itself; the rest of the
+  // headroom is for ordinary edits.
   const html = read('public/index.html');
   const elements = (html.match(/<[a-zA-Z]/g) || []).length;
   assert.ok(elements < 1175,

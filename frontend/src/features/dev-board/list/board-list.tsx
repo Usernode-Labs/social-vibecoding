@@ -30,10 +30,20 @@
  * rows and ⋯, the same Show more, Done running on into this project's
  * History, and the same notes for a search, an empty band and a read that
  * failed. Nothing about what is yours is decided in this file, so the two
- * pages cannot disagree. Only the marks for what is new since a visit stay
- * the tab's: they measure a visit to the tab, which this page is not.
- * Unticked, the same Needs you leads, each thread drawn as its board row
- * where it has one, and every other open row of the project follows.
+ * pages cannot disagree. Unticked, the same Needs you leads, each thread
+ * drawn as its board row where it has one, and every other open row of the
+ * project follows.
+ *
+ * WHAT IS NEW SINCE YOUR LAST VISIT (1 Dec 2026): the list marks it as the
+ * tab marks its own, with the tab's code: a dot on each new row, the new
+ * rows first with the accent line under them ("New since 9:40"), and a
+ * count on each card's tag or band's heading ("2 new"). It is measured from
+ * your last visit to THIS project's list, not to the tab: a visit of its own
+ * per person per project, kept on the server like the tab's and by the
+ * tab's own hook (../../ai/use-visit.ts, `app`), opened while the list is on
+ * screen and closed when it goes. What counts as new, and what a visit
+ * leaves for the next, is ./visit-marks.ts. Opening a row clears its own
+ * mark at once; a first visit marks nothing but unread rows' dots.
  *
  * THE HEAD AND THE CHAT (30 Nov 2026), as on the tab: over the bands, the
  * tab's head line (BotHero: the Homeroom mark, the counts the bands carry,
@@ -90,6 +100,12 @@ import { setCardOpen, useOpenCards, type CardKey } from './open-cards';
 import { DoneWeeks, dayStartUtc, doneDays, doneRows, type DoneItem } from './done-weeks';
 import { useNewWorkshop } from '../../../lib/new-workshop';
 import type { SinceWeek } from '../workshop/workshop';
+import { noteOpened, useListVisit } from '../../ai/use-visit';
+import {
+  newCount, newFirst, openedHistory, openedNeed, openedThread, sinceWords, visitSeen, withOpened,
+  type LastVisit, type OpenedEntry,
+} from '../../ai/visit';
+import { listSeen, marked, type BusyStanding, type MarkBand } from './visit-marks';
 
 interface Desk {
   work: AiWork | null;
@@ -185,9 +201,11 @@ export interface BoardListProps {
   onWeek?: (week: SinceWeek) => void;
   /** Open the page of every earlier week. */
   onEarlier?: () => void;
+  /** The list is on screen (the project's page is shown): its visit is open while it is. */
+  shown?: boolean;
 }
 
-export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat, weeks = [], onWeek, onEarlier }: BoardListProps): ReactNode {
+export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat, weeks = [], onWeek, onEarlier, shown = true }: BoardListProps): ReactNode {
   const t = useMessages('project');
   const tm = useMessages('messages');
   const v = useStoreState(devKanbanStore);
@@ -216,6 +234,12 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   const [doneRoots, setDoneRoots] = useState<ReadonlySet<number>>(() => new Set());
   const [dismissed, setDismissed] = useState<ReadonlyMap<number, string | null>>(() => new Map());
   useEffect(() => { setDoneRoots(new Set()); setDismissed(new Map()); }, [slug]);
+  // 1 Dec 2026: your last visit to this project's list, as last drawn
+  // (useListVisit, below, with the rows opened since patched in), and the
+  // rows opened during this visit, whose unread dot goes at once too.
+  const [shownVisit, setShownVisit] = useState<LastVisit | null>(null);
+  const [cleared, setCleared] = useState<ReadonlySet<string>>(() => new Set());
+  useEffect(() => { setCleared(new Set()); }, [slug]);
 
   const app = useMemo(() => appOf(slug), [slug]);
   const entries = useMemo(() => entriesOf(v.cols), [v.cols]);
@@ -310,15 +334,18 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
     progress,
     waiting,
     live,
-    openRow: (row: WorkRow) => follow(row.href, row.rootId),
-    openThread: (th: AiThread) => follow(th.href, th.rootId ?? null),
+    openRow: (row: WorkRow) => { if (prefs.yours) seeOpened(openedNeed(row)); follow(row.href, row.rootId); },
+    openThread: (th: AiThread) => { if (prefs.yours) seeOpened(openedThread(th)); follow(th.href, th.rootId ?? null); },
     onDone: markedDone,
     onDismiss: dismissNamed,
     picked: [slug],
     appFor: (s: string) => (s === slug ? app : null),
     history,
-    openHistory: (row: HistoryRow) => follow(row.href, row.rootId ?? null),
+    openHistory: (row: HistoryRow) => { if (prefs.yours) seeOpened(openedHistory(row)); follow(row.href, row.rootId ?? null); },
     historyKind,
+    // 1 Dec 2026: Only your work's bands mark what is new since your last
+    // visit to this list; the other views mark their own rows (below).
+    visit: shownVisit,
     // 1 Dec 2026 (one task list): the new Workshop's rows are picture rows.
     pictures: newWorkshop,
   });
@@ -442,6 +469,69 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
     item.entry ? [entryLine(item)] : item.line ? [newWorkshop ? onlyYou({ ...item.line, pic: item.line.pic ?? null }) : item.line] : []
   ));
 
+  // ── What is new since your last visit to this list (./visit-marks.ts) ─
+  // The rows of each band as both views draw them, before any mark.
+  const notStarted = t('project:boardList.notStarted');
+  const standing = (items: readonly Item<Line>[], as: BusyStanding) => itemLines(items).map((line) => [line, as] as const);
+  const baseNeeds = itemLines(groups.needs);
+  const baseOthers = [
+    ...standing(groups.others, 'others'),
+    ...standing(groups.backlog, 'backlog').map(([line, as]) => [{
+      ...line, right: notStarted, owe: false, end: { kind: 'state', text: notStarted },
+    } as Line, as] as const),
+  ];
+  const baseMoving = [...standing(groups.making, 'making'), ...standing(groups.review, 'review')];
+  // Done: when each went live; on the new Workshop, with the viewer's own
+  // private threads about this project marked done this week, Only you.
+  const closedMine = newWorkshop && !filtering ? lines.liveLines.filter((line) => line.kind === 'closed')
+    .map((line) => ({ line: onlyYou({ ...line, pic: null }), at: Date.parse(String(line.at || '')) || 0 })) : [];
+  const baseDone = [
+    ...groups.done.flatMap((item) => itemLines([item]).map((line) => ({ line, at: Number(item.entry?.row.brief?.at) || 0 }))),
+    ...closedMine,
+  ].sort((a, b) => b.at - a.at);
+  // The visit: open while the list is on screen, its record what the list
+  // holds once the board (this project's) and the tab's lists are read.
+  const visitReady = !loading && desk.settled && v.slug === slug;
+  const record = listSeen({
+    needs: baseNeeds,
+    busy: [...baseOthers, ...baseMoving],
+    done: baseDone.map((item) => item.line),
+  }, read ? visitSeen(rows, progress, waiting, live) : null);
+  const [session, setSession] = useState(0);
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+    const again = () => setSession((n) => n + 1);
+    document.addEventListener('sv:session', again);
+    return () => document.removeEventListener('sv:session', again);
+  }, []);
+  const lastVisit = useListVisit({ visible: shown && signedIn, session, ready: visitReady, seen: record, demo: demoQs(), app: slug });
+  useEffect(() => { setShownVisit(lastVisit); }, [lastVisit]);
+  function seeOpened(entry: OpenedEntry) {
+    if (!lastVisit) return;
+    setShownVisit((now) => withOpened(now ?? lastVisit, ...entry));
+    noteOpened(entry[0], entry[1], entry[2], demoQs(), slug);
+  }
+  const newSince = shownVisit ? sinceWords(shownVisit.since, lines.locale) : '';
+  // A row with its mark, whose opening clears it at once: the record learns
+  // it was seen (seeOpened), and its unread dot goes with it.
+  const mark = (line: Line, band: MarkBand, as = '', at: number | null = null): Line => {
+    if (cleared.has(line.key)) return { ...line, fresh: false, isNew: false };
+    const drawn = marked(line, shownVisit, band, as, at);
+    const open = drawn.open;
+    return {
+      ...drawn,
+      open: () => {
+        setCleared((had) => (had.has(line.key) ? had : new Set([...had, line.key])));
+        seeOpened([band, line.key, as]);
+        open();
+      },
+    };
+  };
+  const needsMarked = newFirst(baseNeeds.map((line) => mark(line, 'needs')));
+  const othersMarked = newFirst(baseOthers.map(([line, as]) => mark(line, 'busy', as)));
+  const movingMarked = newFirst(baseMoving.map(([line, as]) => mark(line, 'busy', as)));
+  const doneMarked = baseDone.map((item) => ({ line: mark(item.line, 'done', '', item.at), at: item.at }));
+
   // ── The bands ──────────────────────────────────────────────────────────
   // The tab's own (../../ai/lists.tsx Band): its card, its strip, its rows
   // and its Show more under a long band. Nothing folds. A band keeps the
@@ -458,9 +548,11 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
     <Band flush sheet={key} list={list} sectionProps={{ 'data-board-list-group': key }} head={head}>{body}</Band>
   );
   // `empty`: the words beside the name, and its whole spoken name, when a band says it is done (Needs you's "all done").
-  const strip = (name: string, icon: ReactNode, count: number, owe = false, empty: { aside: string; spoken: string } | null = null) => (
+  // `news`: how many of its rows are new since your last visit, the tab's "2 new".
+  const strip = (name: string, icon: ReactNode, count: number, owe = false, empty: { aside: string; spoken: string } | null = null, news = 0) => (
     <BandHead
       owe={owe}
+      news={news}
       icon={icon}
       name={name}
       count={count || null}
@@ -519,30 +611,23 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   const doneCol = v.cols.find((c) => c.key === 'done') || null;
   const issuesCol = v.cols.find((c) => c.key === 'issues') || null;
   const extras = restOf(v.cols, 'inprogress');
-  const needLines = itemLines(groups.needs);
-  // In progress: what is being made, then what waits for approval, each row's
-  // tag saying which. Only what moves.
-  const movingLines = itemLines([...groups.making, ...groups.review]);
+  // Each band's rows with their marks, what is new since your last visit
+  // first (above). In progress: what is being made, then what waits for
+  // approval, each row's tag saying which. Only what moves.
+  const needLines = needsMarked;
+  const movingLines = movingMarked;
   // Waiting on someone: what waits on a person's answer, then what nobody
   // has started, last, each row tagged Not started. Both wait for somebody
   // to move, as the Homeroom bot tab's "Not moving" says of either; its
   // card's line says the two apart ("1 waiting on @jo · 67 not started"),
   // so a long backlog does not bury the few somebody can unblock.
-  const answerLines = itemLines(groups.others);
-  const notStarted = t('project:boardList.notStarted');
-  const backlogLines = itemLines(groups.backlog).map((line): Line => ({
-    ...line, right: notStarted, owe: false, end: { kind: 'state', text: notStarted },
-  }));
-  const othersLines = [...answerLines, ...backlogLines];
-  // Done: when each went live, for its weeks (./done-weeks.tsx).
-  // 1 Dec 2026 (one task list): and the viewer's own private threads about
-  // this project marked done this week, Only you, in their place by day.
-  const closedMine: DoneItem[] = filtering ? [] : lines.liveLines.filter((line) => line.kind === 'closed')
-    .map((line) => ({ line: onlyYou({ ...line, pic: null }), at: Date.parse(String(line.at || '')) || 0 }));
-  const doneItems: DoneItem[] = [
-    ...groups.done.flatMap((item) => itemLines([item]).map((line) => ({ line, at: Number(item.entry?.row.brief?.at) || 0 }))),
-    ...closedMine,
-  ].sort((a, b) => b.at - a.at);
+  const answerLines = baseOthers.filter(([, as]) => as === 'others');
+  const backlogLines = baseOthers.filter(([, as]) => as === 'backlog');
+  const othersLines = othersMarked;
+  // Done: when each went live, for its weeks (./done-weeks.tsx), and the
+  // viewer's own private threads about this project marked done this week,
+  // Only you, in their place by day (1 Dec 2026, one task list).
+  const doneItems: DoneItem[] = doneMarked;
   const doneLines = doneItems.map((item) => item.line);
   const issuesFoot = issuesCol && issuesCol.footer ? <div className="board-list-foot"><FooterView f={issuesCol.footer} /></div> : null;
   // Yours narrows the rows as the filter bar does, but leaves the cards as they were.
@@ -574,10 +659,12 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
     [t('project:boardList.card.progress.review', { count: groups.review.length }), groups.review.length],
   ]);
   const progressLine = movingLines.length ? sentence(progressFacts) : none('project:boardList.card.progress.none');
-  // What is moving, beside each name: what arrived in Needs you since your
-  // last visit (the tab's own mark), and what went live today.
+  // What is moving, beside each name: what is new since your last visit to
+  // this list (the tab's own tag, "2 new"), and what went live today.
   const nowMs = Date.now();
-  const newNeeds = groups.needs.filter((item) => !!item.line?.isNew).length;
+  const newNeeds = newCount(needLines);
+  const newOthers = newCount(othersLines);
+  const newMoving = newCount(movingLines);
   const liveToday = doneItems.filter((item) => item.at >= dayStartUtc(nowMs)).length;
   // Done's number is what went live this week (the Workshop's own count,
   // AppView's dashboard), its rows this week's and then each week before
@@ -620,7 +707,7 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
           held={filtering}
           onToggle={toggle('needs')}
         >
-          <BandRows lines={needLines} first={first(BAND_FIRST.needs)} />
+          <BandRows lines={needLines} first={first(BAND_FIRST.needs)} since={newSince} />
         </ListCard>
 
         <ListCard
@@ -631,13 +718,14 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
           count={loading ? null : othersLines.length}
           line={loading ? reading(names.others) : othersLine}
           facts={loading ? undefined : othersFacts}
+          badge={!loading && newOthers ? { text: t('project:boardList.card.fresh', { count: newOthers }), state: 'needs' } : null}
           peeks={othersLines}
           open={opened.others}
           some={othersLines.length > 0 || !!issuesFoot}
           held={filtering}
           onToggle={toggle('others')}
         >
-          {othersLines.length ? <BandRows lines={othersLines} first={first(BAND_FIRST.busy)} /> : null}
+          {othersLines.length ? <BandRows lines={othersLines} first={first(BAND_FIRST.busy)} since={newSince} lift="moved" /> : null}
           {issuesFoot}
         </ListCard>
 
@@ -649,13 +737,14 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
           count={loading ? null : movingLines.length}
           line={loading ? reading(names.progress) : progressLine}
           facts={loading ? undefined : progressFacts}
+          badge={!loading && newMoving ? { text: t('project:boardList.card.fresh', { count: newMoving }), state: 'needs' } : null}
           peeks={movingLines}
           open={opened.progress}
           some={movingLines.length > 0 || extras.length > 0}
           held={filtering}
           onToggle={toggle('progress')}
         >
-          {movingLines.length ? <BandRows lines={movingLines} first={first(BAND_FIRST.busy)} /> : null}
+          {movingLines.length ? <BandRows lines={movingLines} first={first(BAND_FIRST.busy)} since={newSince} lift="moved" /> : null}
           {extras.map((row) => <div key={row.key} className="board-list-extra"><ListRowView row={row} /></div>)}
         </ListCard>
 
@@ -681,6 +770,7 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
             weeks={weeks}
             onWeek={onWeek}
             onEarlier={onEarlier}
+            since={newSince}
           />
         </ListCard>
       </div>
@@ -693,24 +783,23 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   const doneCol = v.cols.find((c) => c.key === 'done') || null;
   const issuesCol = v.cols.find((c) => c.key === 'issues') || null;
   const extras = restOf(v.cols, 'inprogress');
-  const needLines = itemLines(groups.needs);
-  // In progress: what is being made, then what waits for approval, each row's
-  // tag saying which. Only what moves.
-  const movingLines = itemLines([...groups.making, ...groups.review]);
+  // Each band's rows with their marks, what is new since your last visit
+  // first (above). In progress: what is being made, then what waits for
+  // approval, each row's tag saying which. Only what moves.
+  const needLines = needsMarked;
+  const movingLines = movingMarked;
   // Waiting on someone: what waits on a person's answer, then what nobody
   // has started, last, each row tagged Not started. Both wait for somebody
   // to move, as the Homeroom bot tab's "Not moving" says of either. Its head
   // counts what waits on an answer and says the rest in words ("2 · 67 not
   // started"), so a long backlog does not bury the few somebody can unblock.
-  const answerLines = itemLines(groups.others);
-  const notStarted = t('project:boardList.notStarted');
-  const backlogLines = itemLines(groups.backlog).map((line): Line => ({
-    ...line, right: notStarted, owe: false, end: { kind: 'state', text: notStarted },
-  }));
-  const othersLines = [...answerLines, ...backlogLines];
+  const answerLines = baseOthers.filter(([, as]) => as === 'others');
+  const backlogLines = baseOthers.filter(([, as]) => as === 'backlog');
+  const othersLines = othersMarked;
   const othersHead = (
     <BandHead
       icon={<UserGroupIcon />}
+      news={newCount(othersLines)}
       name={names.others}
       count={answerLines.length || null}
       aside={backlogLines.length ? t('project:boardList.waiting.notStarted', { count: backlogLines.length }) : null}
@@ -721,7 +810,9 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
         : answerLines.length ? t('project:boardList.heading.count', { count: answerLines.length, group: names.others }) : names.others}
     />
   );
-  const doneLines = itemLines(groups.done);
+  // Done, newest first, with what went live since your last visit (or has
+  // something unread) before the rest.
+  const doneLines = newFirst(doneMarked.map((item) => item.line));
   const issuesFoot = issuesCol && issuesCol.footer ? <div className="board-list-foot"><FooterView f={issuesCol.footer} /></div> : null;
   return (
     <div id="dev-board-list" className="board-list" data-board-list="all">
@@ -729,31 +820,33 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
         {headCard(!loading && desk.settled, needLines.length, movingLines.length)}
         {/* Empty, each band says so in the tab's own words (../../ai/lists.tsx). */}
         {band('needs', 'work', strip(names.needs, <UserIcon />, waitingNeeds ? 0 : needLines.length, true,
-          !waitingNeeds && !needLines.length ? { aside: tm('messages:ai.band.allDone'), spoken: tm('messages:ai.band.allDoneSpoken') } : null),
+          !waitingNeeds && !needLines.length ? { aside: tm('messages:ai.band.allDone'), spoken: tm('messages:ai.band.allDoneSpoken') } : null,
+          waitingNeeds ? 0 : newCount(needLines)),
           waitingNeeds ? loadingRows(names.needs)
-            : needLines.length ? <BandRows lines={needLines} first={first(BAND_FIRST.needs)} />
+            : needLines.length ? <BandRows lines={needLines} first={first(BAND_FIRST.needs)} since={newSince} />
               : <NothingNeedsYou progressCount={movingLines.length} />)}
 
         {!loading && (othersLines.length || issuesFoot) ? band('others', 'others', othersHead,
           <>
-            {othersLines.length ? <BandRows lines={othersLines} first={first(BAND_FIRST.busy)} /> : null}
+            {othersLines.length ? <BandRows lines={othersLines} first={first(BAND_FIRST.busy)} since={newSince} lift="moved" /> : null}
             {issuesFoot}
           </>) : null}
 
-        {band('progress', 'busy', strip(names.progress, <ClockIcon />, loading ? 0 : movingLines.length),
+        {band('progress', 'busy', strip(names.progress, <ClockIcon />, loading ? 0 : movingLines.length, false, null, loading ? 0 : newCount(movingLines)),
           loading ? loadingRows(names.progress) : (
             <>
-              {movingLines.length ? <BandRows lines={movingLines} first={first(BAND_FIRST.busy)} />
+              {movingLines.length ? <BandRows lines={movingLines} first={first(BAND_FIRST.busy)} since={newSince} lift="moved" />
                 : <BandNote>{filtering ? t('project:boardList.empty.filtered') : tm('messages:ai.band.progressEmpty')}</BandNote>}
               {extras.map((row) => <div key={row.key} className="board-list-extra"><ListRowView row={row} /></div>)}
             </>
           ))}
 
-        {band('done', 'done', strip(names.done, <CheckIcon strokeWidth="2.25" />, loading || doneCol?.pending ? 0 : (doneCol ? doneCol.count : doneLines.length)),
+        {band('done', 'done', strip(names.done, <CheckIcon strokeWidth="2.25" />, loading || doneCol?.pending ? 0 : (doneCol ? doneCol.count : doneLines.length), false, null,
+          loading || doneCol?.pending ? 0 : newCount(doneLines)),
           loading || doneCol?.pending ? loadingRows(names.done) : (
             <>
               {doneCol && doneCol.status ? <p className="board-list-status" title={doneCol.status.title}>{doneCol.status.text}</p> : null}
-              {doneLines.length ? <BandRows lines={doneLines} first={first(BAND_FIRST.done)} />
+              {doneLines.length ? <BandRows lines={doneLines} first={first(BAND_FIRST.done)} since={newSince} />
                 : <BandNote>{tm('messages:ai.history.empty')}</BandNote>}
               {doneCol && doneCol.footer ? <div className="board-list-foot"><FooterView f={doneCol.footer} /></div> : null}
             </>
