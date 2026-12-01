@@ -19,8 +19,8 @@ import { botTabAddress } from './door';
 import type { HistoryKind } from './filter-address';
 import { byMonth, historyGlyph, historyTooltip, historyWords, shortDay, type HistoryRow, type HistoryState } from './history';
 import {
-  changeOnGithub, freshByProject, freshCount, nextWords, notMoving, prWord, railProjects, rankProjects, shortWords, threadWhy, whyOf, withProjects,
-  type AiApp, type AiThread, type Phrase, type WorkRow,
+  changeOnGithub, freshByProject, freshCount, makerOf, nextWords, notMoving, prWord, railProjects, rankProjects, shortWords, threadWhy, whyOf, withProjects,
+  type AiApp, type AiThread, type Maker, type Phrase, type WorkRow,
 } from './model';
 import { cleanQuery, foundDay, markParts, type Found, type MarkPart } from './search';
 import {
@@ -100,6 +100,8 @@ export interface Line {
   sub?: string;
   /** The one thing at the row's end. */
   end?: LineEnd;
+  /** 1 Dec 2026: nobody is moving it (Not moving), for Waiting on someone's card line. */
+  still?: boolean;
   /** Done: which of History's kinds it is, for Done's kind chips (`thread` is All's alone). */
   past?: HistoryKind | 'thread';
   /**
@@ -319,6 +321,27 @@ export interface AiLinesInput {
    * draws no marks.
    */
   visit?: LastVisit | null;
+  /**
+   * 1 Dec 2026 (one task list, ./lists.tsx AiCards): picture rows. Every row
+   * carries `pic` (its picture, or null for what it is, its glyph), and its
+   * second line says who made it and when ("@jo · Sunday"), as the
+   * Workshop's rows do, where who is known. Left out (a project's Only your
+   * work, which keeps the three bands), the rows are as they were.
+   */
+  pictures?: boolean;
+}
+
+/** Pure: the In progress threads that are being made, not waiting on anybody (AiCards' In progress). */
+export function makingOnly(threads: readonly AiThread[]): AiThread[] {
+  return threads.filter((th) => !notMoving(th));
+}
+
+/**
+ * Pure: what waits on somebody else (AiCards' Waiting on someone): every
+ * Waiting thread, and the In progress threads nobody is moving (Not moving).
+ */
+export function waitingOnOthers(progress: readonly AiThread[], waiting: readonly AiThread[]): AiThread[] {
+  return [...progress.filter((th) => notMoving(th)), ...waiting];
 }
 
 /**
@@ -337,6 +360,7 @@ export function showsPicked(picked: readonly string[]): (app: AiApp | null) => b
 export function useAiLines({
   query = '', lit = null, ready, rows, owed, progress, waiting, live, openRow, openThread, onDone, onDismiss,
   picked: pickedIn = [], onPick, appFor, history = null, openHistory, historyKind = null, found, visit = null,
+  pictures = false,
 }: AiLinesInput) {
   const t = useMessages('messages');
   const locale = getDateLocale();
@@ -350,6 +374,15 @@ export function useAiLines({
   const lineOf = (reason: string | null, when: string, alone: string) => (reason
     ? (when ? t('messages:ai.row.reasonWhen', { reason, when }) : reason)
     : alone);
+  // 1 Dec 2026 (picture rows): who made it, then when, as the Workshop's
+  // rows say it; null where who is not known, and the row keeps its line.
+  const whoWhen = (maker: Maker | null | undefined, at: string | null | undefined): string | null => {
+    if (!pictures || !maker) return null;
+    const who = maker.bot ? t('messages:ai.row.byBot') : maker.you ? t('messages:ai.row.byYou') : maker.name ? `@${maker.name}` : '';
+    if (!who) return null;
+    const when = dayWord(at, t, locale, false);
+    return when ? t('messages:ai.row.whoWhen', { who, when }) : who;
+  };
   const say = (p: Phrase | null): string | null => {
     if (!p) return null;
     // A stage's words inside a row's line are translated first.
@@ -422,8 +455,10 @@ export function useAiLines({
       project: projectOf(row.app),
       // A private thread is Only you there, whatever it is about (its reason says that).
       ref: refOf(number, pr, !!row.rootId, row.app),
-      sub: lineOf(say(needReason(row)), dayWord(row.at, t, locale, false), dayWord(row.at, t, locale, true)),
+      sub: whoWhen(row.rootId ? { you: true } : row.maker, row.at)
+        || lineOf(say(needReason(row)), dayWord(row.at, t, locale, false), dayWord(row.at, t, locale, true)),
       end: { kind: 'act', text: t(verbOf(row.pill)) },
+      ...(pictures ? { pic: row.rootId ? null : row.pic ?? null } : {}),
     };
   }));
   const threadLine = (glyph: (th: AiThread) => Glyph) => (th: AiThread): Line => {
@@ -455,12 +490,14 @@ export function useAiLines({
       ref: refOf(th.number, changeOnGithub(th), false),
       // #6158: a thread nobody is moving stays in In progress, its state
       // Not moving; its reason then says where it stopped.
-      sub: lineOf(
+      sub: whoWhen(makerOf(th), th.at) || lineOf(
         say(threadWhy(th)) || (still ? say(shortWords(th)) : null),
         day ? t('messages:ai.when.since', { day }) : '',
         day ? t('messages:ai.when.sinceAlone', { day }) : '',
       ),
       end: { kind: 'state', text: still ? t('messages:ai.state.notMoving') : say(shortWords(th))! },
+      still,
+      ...(pictures ? { pic: th.pic ?? null } : {}),
     };
   };
   const progressShown = progress.filter((x) => shows(x.app));
@@ -511,6 +548,7 @@ export function useAiLines({
         past: 'solo',
         // Mobile polish 05: marked done since the last visit.
         isNew: arrivedInDone(visit, threadIdentity(th), th.at, true),
+        ...(pictures ? { pic: null } : {}),
       };
     }
     // #6233: Live, but this tab runs the build before it: the row asks for
@@ -523,7 +561,7 @@ export function useAiLines({
       right: lacks ? t('messages:ai.short.reload') : dayOf(th.at, t),
       owe: lacks,
       tooltip: t(prWord('messages:ai.live.row', changeOnGithub(th)), { project: th.app?.name || '', number: th.number || '' }),
-      sub: t('messages:ai.done.wentLive', { day: dayWord(th.at, t, locale, false) }),
+      sub: whoWhen(makerOf(th), th.at) || t('messages:ai.done.wentLive', { day: dayWord(th.at, t, locale, false) }),
       end: { kind: 'tick', text: t('core:work.stage.live') },
       // This week's rows are filed as History will file them: a decision is
       // a vote, anything else that went live a change.
@@ -576,6 +614,7 @@ export function useAiLines({
       // Mobile polish 05: finished since the last visit, which had only
       // this week's rows in view (./visit.ts arrivedInDone).
       isNew: arrivedInDone(visit, row.rootId ? `root:${row.rootId}` : `thread:${row.threadId}`, row.at, false),
+      ...(pictures ? { pic: null } : {}),
     };
   }));
   const historyMonths = byMonth(historyLines);
@@ -589,6 +628,14 @@ export function useAiLines({
   // each run in that order.
   const progressLines: Line[] = newFirst(ownFirst(newestFirst(kept([
     ...progressShown.map(threadLine(nextGlyph)),
+    ...waitingShown.map(waitingLine),
+  ]))));
+  // 1 Dec 2026 (one task list, ./lists.tsx AiCards): the cards split In
+  // progress in two, as the Workshop's do: what is being made, and what
+  // waits on somebody else (Waiting, and the threads nobody is moving).
+  const makingLines: Line[] = newFirst(ownFirst(newestFirst(kept(makingOnly(progressShown).map(threadLine(nextGlyph))))));
+  const othersLines: Line[] = newFirst(ownFirst(newestFirst(kept([
+    ...progressShown.filter((th) => notMoving(th)).map(threadLine(nextGlyph)),
     ...waitingShown.map(waitingLine),
   ]))));
   // Done is the whole past: this week's rows (what went live, a private
@@ -670,6 +717,8 @@ export function useAiLines({
     progressShown: progressShown.length,
     // The three bands (./lists.tsx).
     progressLines, doneLines, needCount, progressCount, weekCount,
+    // The cards (1 Dec 2026): In progress in two.
+    makingLines, othersLines,
     // Mobile polish 05: what is new since the last visit, band by band.
     needNew, progressNew, doneNew, newSince,
   };

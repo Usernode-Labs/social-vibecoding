@@ -146,7 +146,8 @@ test('the bands as drawn: the dot, the new rows first, the line, the pill; none 
   ];
   const last = visitOf({ needs: { 'need:proposal:1': '', 'need:proposal:3': '' } });
   const html = renderComponent(LISTS, 'AiLists', props(rows, last));
-  const needs = html.slice(html.indexOf('data-ai-list="work"'), html.indexOf('data-ai-sheet="busy"'));
+  // 1 Dec 2026 (one task list): Needs you is a card, open by default.
+  const needs = html.slice(html.indexOf('data-ai-list="work"'), html.indexOf('data-ai-sheet="others"'));
   // New first, each with its dot; then the line; then what was seen.
   const at = (s) => needs.indexOf(s);
   assert.ok(at('Arrived vote') < at('data-ai-new-line') && at('Unread vote') < at('data-ai-new-line'), 'the new rows sit above the line');
@@ -156,25 +157,24 @@ test('the bands as drawn: the dot, the new rows first, the line, the pill; none 
   // The line is a real separator, with the last visit's time in its words.
   assert.match(needs, /<div role="separator" aria-label="New since [^"]+" class="[^"]*" data-ai-new-line="">/);
   assert.match(needs, /h-\[1\.5px\] min-w-0 flex-1 rounded-full bg-\[color:var\(--accent\)\]/, '1.5px, in the accent: a bar, which no browser snaps to 1px');
-  // The pill: "2 new" beside the heading's own count, which stays 3.
-  assert.match(needs, /data-ai-band-count="">3</, 'the heading keeps its total');
-  assert.match(needs, /bg-\[color:var\(--accent\)\][^"]*text-\[color:var\(--accent-ink\)\]" aria-hidden="true" data-ai-band-new="">2 new</);
-  assert.match(needs, new RegExp(`<span class="sr-only">${message('messages:ai.band.withNew', { heading: message('messages:ai.work.titleCount', { count: 3 }), count: 2 })}</span>`),
-    'a screen reader hears the count with the heading');
+  // The card's tag: "2 new" beside its name, its number still 3.
+  assert.match(needs, /data-board-card-n="">3</, 'the card keeps its total');
+  assert.match(needs, /data-board-card-badge="">2 new</);
   assert.match(needs, /data-ai-new-spoken="">New since your last visit</, 'and a new row says so');
 
-  // A first visit: no line and no count; an unread row keeps today's dot.
+  // A first visit: no line and no tag; an unread row keeps today's dot.
   const first = renderComponent(LISTS, 'AiLists', props(rows, null));
-  assert.ok(!first.includes('data-ai-new-line') && !first.includes('data-ai-band-new') && !first.includes('data-ai-new='), 'nothing from this rule');
+  assert.ok(!first.includes('data-ai-new-line') && !first.includes('data-board-card-badge') && !first.includes('data-ai-new='), 'nothing from this rule');
   assert.equal((first.match(/data-ai-dot=""/g) || []).length, 1, 'the unread row keeps its dot');
-  // Every row new: no line; nothing new: no line and no pill.
+  // Every row new: no line; nothing new: no line and no tag.
   const allNew = renderComponent(LISTS, 'AiLists', props(rows, visitOf({})));
   assert.ok(!allNew.includes('data-ai-new-line'), 'everything new: no line');
-  assert.match(allNew, /data-ai-band-new="">3 new</);
+  assert.match(allNew, /data-board-card-badge="">3 new</);
   const quiet = renderComponent(LISTS, 'AiLists', props([need(1, 'Seen vote')], last));
-  assert.ok(!quiet.includes('data-ai-new-line') && !quiet.includes('data-ai-band-new'), 'nothing new: no line, no count');
+  assert.ok(!quiet.includes('data-ai-new-line') && !quiet.includes('data-board-card-badge'), 'nothing new: no line, no tag');
 
-  // In progress: a move marks its row; Done: what went live since.
+  // In progress and Waiting on someone: a move marks its row, and their
+  // shut cards say how many are new. Done says what went live today.
   const progress = [thread(20, 'next', 'building'), thread(21, 'waiting', 'checking'), thread(22, 'next', 'reading')];
   const live = [thread(30, 'live', 'live', { at: '2026-11-24T11:00:00Z' }), thread(31, 'live', 'live', { at: '2026-11-23T11:00:00Z' })];
   const both = renderComponent(LISTS, 'AiLists', props([need(1, 'Seen vote')], visitOf({
@@ -182,12 +182,10 @@ test('the bands as drawn: the dot, the new rows first, the line, the pill; none 
     busy: { 'thread:20': 'next:building', 'thread:21': 'next:building', 'thread:22': 'next:reading' },
     done: { 'thread:31': '' },
   }), { progress, live }));
-  const busy = both.slice(both.indexOf('data-ai-list="busy"'), both.indexOf('data-ai-sheet="live"'));
-  assert.match(busy, /data-ai-band-new="">1 new</, 'Building to Checking is new in In progress');
-  assert.ok(busy.indexOf('T21') < busy.indexOf('data-ai-new-line') && busy.indexOf('data-ai-new-line') < busy.indexOf('T20'));
-  const done = both.slice(both.indexOf('data-ai-list="live"'));
-  assert.match(done, /data-ai-band-new="">1 new</);
-  assert.ok(done.indexOf('T30') < done.indexOf('data-ai-new-line') && done.indexOf('data-ai-new-line') < done.indexOf('T31'), 'what went live sits above the line');
+  const busy = both.slice(both.indexOf('data-ai-sheet="busy"'), both.indexOf('data-ai-sheet="live"'));
+  assert.match(busy, /data-board-card-badge="">1 new</, 'Building to Checking is new in In progress');
+  const others = both.slice(both.indexOf('data-ai-sheet="others"'), both.indexOf('data-ai-sheet="busy"'));
+  assert.doesNotMatch(others, /data-board-card-badge/, 'nothing waits on anyone');
 
   // Never folded away in Needs you (./model.ts groupRows).
   const { groupRows } = loadTsx(MODEL);
@@ -199,7 +197,6 @@ test('the bands as drawn: the dot, the new rows first, the line, the pill; none 
   const progressMode = groupRows(many, 5, false, 'moved');
   assert.equal(progressMode.shown, 5, 'In progress keeps its default length whatever arrives');
   assert.ok(!progressMode.items.slice(0, 5).includes(many[7]), 'r7 waits behind Show more');
-  assert.match(busy, /data-ai-dot=""/, 'a new row still carries its dot');
 });
 
 test('a row opened stops being new: its dot, its count and its place above the line go; the line keeps its time', () => {
@@ -231,10 +228,10 @@ test('a row opened stops being new: its dot, its count and its place above the l
   const rows = [need(1, 'Seen vote'), need(2, 'Opened vote'), need(3, 'Still new vote')];
   const opened = v.withOpened(last, ...v.openedNeed(rows[1]));
   const html = renderComponent(LISTS, 'AiLists', props(rows, opened));
-  const needs = html.slice(html.indexOf('data-ai-list="work"'), html.indexOf('data-ai-sheet="busy"'));
+  const needs = html.slice(html.indexOf('data-ai-list="work"'), html.indexOf('data-ai-sheet="others"'));
   assert.equal((needs.match(/data-ai-new=""/g) || []).length, 1, 'only the row that was not opened is new');
   assert.equal((needs.match(/data-ai-dot=""/g) || []).length, 1);
-  assert.match(needs, /data-ai-band-new="">1 new</, 'the band says one fewer');
+  assert.match(needs, /data-board-card-badge="">1 new</, 'the card says one fewer');
   assert.ok(needs.indexOf('Still new vote') < needs.indexOf('data-ai-new-line'), 'the row not opened stays above the line');
   assert.ok(needs.indexOf('data-ai-new-line') < needs.indexOf('Opened vote'), 'the opened row sits below it');
   const beforeHtml = renderComponent(LISTS, 'AiLists', props(rows, last));

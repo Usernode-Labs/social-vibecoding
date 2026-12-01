@@ -39,6 +39,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+// 1 Dec 2026 (one task list): the tab draws cards, Needs you open and the
+// rest shut until opened; these renders run no effects, so they ask for
+// every card open (AiLists `openCards`), as the bands were.
+const ALL_CARDS_OPEN = { needs: true, others: true, progress: true, done: true };
 
 const { loadTsx } = require('./lib/render-tsx');
 const { message } = require('./lib/platform-i18n');
@@ -321,7 +325,7 @@ test('#6245: a row pressed in an opened group keeps its place, and a live refres
     href: `#app/garden/dev/changes/${i + 1}`,
     rootId: null,
   }));
-  const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', {
+  const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', { openCards: ALL_CARDS_OPEN,
     hero: null, ready: true, owed: 8,
     rows: eight, lit: 'page:app/garden/dev/changes/7', progress: [], waiting: [], live: [],
     openRow() {}, openThread() {},
@@ -375,7 +379,7 @@ test('#6262: threads with something new get a dot and a bold title, and are neve
     threadId: Number(key.replace(/\D/g, '')) + 40, unread,
   });
   const { renderComponent } = require('./lib/render-tsx');
-  const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', {
+  const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', { openCards: ALL_CARDS_OPEN,
     hero: null, ready: true, owed: 3,
     rows: [line('need:proposal:1', 'New one', app, 2), line('need:proposal:2', 'Old one', app, 0),
       line('need:proposal:3', 'Other project', games, 1)],
@@ -386,7 +390,7 @@ test('#6262: threads with something new get a dot and a bold title, and are neve
   assert.match(html, /data-ai-line="need" data-ai-fresh=""/, 'the row is marked new');
   assert.ok(!html.includes('data-ai-earlier') && !html.includes(' new<'), 'no Earlier line and no count of new');
   // Nothing new: no dot anywhere.
-  const quiet = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', {
+  const quiet = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', { openCards: ALL_CARDS_OPEN,
     hero: null, ready: true, owed: 2,
     rows: [line('need:proposal:1', 'One', app, 0), line('need:proposal:3', 'Two', games, 0)],
     lit: null, progress: [], waiting: [], live: [], openRow() {}, openThread() {},
@@ -470,7 +474,7 @@ test('#6408: Live this week folds after its first few rows whatever is new', () 
     group: 'live', at: '2026-11-06T10:00:00Z', unread: i < 6 ? 1 : 0,
   }));
   const { renderComponent } = require('./lib/render-tsx');
-  const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', {
+  const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', { openCards: ALL_CARDS_OPEN,
     hero: null, ready: true, owed: 0,
     rows: [], lit: null, progress: [], waiting: [], live, openRow() {}, openThread() {},
   });
@@ -505,7 +509,7 @@ test('#6312: the fold\'s box keeps the room a new row\'s dot stands in, folded o
     pill: { id: 'messages:ai.pill.vote' }, href: '#app/garden/dev/issues/1', rootId: null,
     threadId: Number(key.replace(/\D/g, '')) + 40,
   });
-  const html = renderComponent(LISTS, 'AiLists', {
+  const html = renderComponent(LISTS, 'AiLists', { openCards: ALL_CARDS_OPEN,
     hero: null, ready: true, owed: 0,
     rows: many.map((r, i) => line(`need:proposal:${i + 1}`, `Row ${i + 1}`, i === 6 ? 1 : 0)),
     lit: null, progress: [], waiting: [], live: [], openRow() {}, openThread() {},
@@ -551,7 +555,7 @@ test('24 Nov 2026: the bands draw no day lines; each row\'s second line says whe
     sub: { id: 'messages:ai.row.where', values: { project: app.name, number: 1 } },
     pill: { id: 'messages:ai.pill.vote' }, href: '#app/garden/dev/issues/1', rootId: null,
   });
-  const html = renderComponent(LISTS, 'AiLists', {
+  const html = renderComponent(LISTS, 'AiLists', { openCards: ALL_CARDS_OPEN,
     hero: null, ready: true, owed: 3,
     rows: [line('need:proposal:1', 'Today one', today), line('need:proposal:3', 'Yesterday one', yesterday),
       line('need:proposal:2', 'Today two', today), line('need:proposal:4', 'Older one', older)],
@@ -586,7 +590,7 @@ test('24 Nov 2026: the bands draw no day lines; each row\'s second line says whe
     rows: [{ key: 'thread:9', threadId: 9, number: 392, title: 'Watering reminders', app, href: '#app/garden/dev/issues/392', at: older, kind: 'change', outcome: 'live', by: 'bot' }],
     next: null, ready: true, loading: false, failed: false, more() {}, retry() {},
   };
-  const withHistory = renderComponent(LISTS, 'AiLists', {
+  const withHistory = renderComponent(LISTS, 'AiLists', { openCards: ALL_CARDS_OPEN,
     hero: null, ready: true, owed: 0,
     rows: [], progress: [], waiting: [], live: [thread(3, 73, 'live', { at: today })],
     history, openRow() {}, openThread() {}, openHistory() {},
@@ -636,7 +640,7 @@ test('the filter: projects ranked by what needs you most, one control that opens
   assert.equal(message('messages:ai.filter.allProjects'), 'All projects');
   assert.equal(message('messages:ai.filter.someProjects', { count: 2 }), '2 projects');
   const { renderComponent } = require('./lib/render-tsx');
-  const drawn = (picked) => renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', {
+  const drawn = (picked) => renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', { openCards: ALL_CARDS_OPEN,
     ready: true, owed: 0, rows, progress: [], waiting: [], live: [], openRow() {}, openThread() {}, picked,
   });
   const filter = (html) => /<button[^>]*data-ai-project-more=""[^>]*>([\s\S]*?)<\/button>/.exec(html)[1];
@@ -916,13 +920,15 @@ test('#6158: a Waiting row says what it waits on, and a row nobody is moving say
   // progress, its state Not moving, and its reason says where it stopped.
   // Nothing folds it away.
   const { renderComponent } = require('./lib/render-tsx');
-  const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', {
+  const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', { openCards: ALL_CARDS_OPEN,
     hero: null, ready: true, rows: [], owed: 0,
     progress: [], live: [], openRow() {}, openThread() {},
     waiting: [thread(1, 71, 'queued', { work: { line: { code: 'queued', place: 2 } } }), thread(2, 72, 'not_read'), thread(3, 73, 'operator')],
   });
   assert.doesNotMatch(html, /data-ai-still/, 'no fold of its own');
-  assert.match(html, new RegExp(message('messages:ai.band.progressCount', { count: 3 })), 'the band counts every row');
+  // 1 Dec 2026 (one task list): what waits is Waiting on someone's card, split out of In progress.
+  assert.match(html, /data-ai-sheet="others"[\s\S]*?data-board-card-n="">3</, 'its card counts every row');
+  assert.match(html, new RegExp(`data-ai-sheet="others"[\\s\\S]*?${message('messages:ai.cards.others.still', { count: 2 })}`), 'its line says how many are not moving');
   assert.equal((html.match(new RegExp(`data-ai-row-end="state">${message('messages:ai.state.notMoving')}<`, 'g')) || []).length, 2,
     'the two nobody is moving say so');
   assert.match(html, /data-ai-row-end="state">Not started yet</, 'the one in line keeps its stage');
@@ -948,7 +954,7 @@ test('a change waiting only on its before & after screenshots reads "Taking scre
   // 24 Nov 2026: the list's row leads with its project's tile, and ends in the word.
   assert.match(read('frontend/src/features/ai/lines.ts'), /const waitingLine = threadLine\(waitGlyph\);/);
   const { renderComponent } = require('./lib/render-tsx');
-  const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', {
+  const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', { openCards: ALL_CARDS_OPEN,
     hero: null, ready: true, rows: [], owed: 0,
     progress: [], live: [], openRow() {}, openThread() {},
     waiting: [shots],
@@ -997,7 +1003,7 @@ test('#6237: a change on a GitHub-hosted project is "PR N" on the bot tab\'s row
   assert.equal(changeOnGithub(thread(4, 6230, 'vote', { kind: 'change', app })), false);
   // The rendered row's number cell says PR; "#6230" is nowhere on the page.
   const { renderComponent } = require('./lib/render-tsx');
-  const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', {
+  const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', { openCards: ALL_CARDS_OPEN,
     hero: null, ready: true, rows: [], owed: 0,
     progress: [], waiting: [change], live: [], openRow() {}, openThread() {},
   });
@@ -1436,13 +1442,18 @@ test('the screen renders as the prerender does: hidden, the bot\'s name, New cha
   assert.match(html, /<button type="button" title="New chat" data-bot-new-thread="" data-ai-new-chat="" class="[^"]*bg-violet-600[^"]*"><svg[^>]*>.*?<\/svg><span>New chat<\/span><\/button><\/section><div class="[^"]*" data-ai-tools="">/s);
   assert.match(html, /data-ai-tools=""><label[^>]*data-ai-search-box=""><svg[^>]*>[\s\S]*?<\/svg><input type="search"[^>]*placeholder="Search threads…"[^>]*data-ai-search=""[^>]*\/><\/label>/);
   assert.doesNotMatch(html, /data-ai-search-key|data-ai-search-toggle/, 'no key named, no toggle');
-  assert.match(html, /data-ai-hero=""><img src="\/brand\/homeroom-mark\.png" alt=""/, 'the Homeroom mark leads the line');
-  assert.doesNotMatch(html, /data-ai-hero-sub/, 'no counts before the lists are read');
-  // Needs you shows its rows' shape from the first render; In progress and
-  // Done follow once the lists are read, as the cards they replace did, so
-  // the prerendered document stays inside its bound (mount-on-reveal).
-  assert.match(html, /data-ai-sheet="open"[\s\S]*data-ai-loading=""/);
-  assert.doesNotMatch(html, /data-ai-sheet="(?:busy|live)"/);
+  // 1 Dec 2026 (one task list): the head's first line is the project
+  // picker, then New chat at its end; no mark and no counts (the cards say them).
+  assert.match(html, /data-ai-hero=""><div role="heading"[^>]*>Homeroom bot<\/div><button[^>]*data-ai-project-more=""/, 'the project picker leads the line');
+  assert.doesNotMatch(html, /data-ai-hero=""><img/, 'no mark');
+  assert.match(html, /data-ai-tools=""><label[\s\S]*?<\/label><button[^>]*data-ai-filters=""/, 'Filters after the search');
+  assert.doesNotMatch(html, /data-ai-hero-sub/, 'no counts');
+  // The four cards' heads from the first render, each saying it is being
+  // read where its number will be, and no rows: the prerendered document
+  // stays inside its bound (mount-on-reveal).
+  for (const sheet of ['open', 'others', 'busy', 'live']) {
+    assert.match(html, new RegExp(`data-ai-sheet="${sheet}" data-board-card="shut"[\\s\\S]*?data-board-card-n=""><`), `${sheet}'s card, its number to come`);
+  }
   assert.ok(!html.includes('data-ai-lit'), 'nothing is lit before the page knows what its column shows');
 });
 
@@ -1458,12 +1469,12 @@ test('there is no Main Chat row: Needs you leads the lists, a private thread\'s 
   const LISTS = 'frontend/src/features/ai/lists.tsx';
   // 14 Nov 2026: every conversation with the bot is a thread, so the list
   // has no row for the chat itself; the title's sheet is followed by Needs you.
-  const none = renderComponent(LISTS, 'AiLists', props());
+  const none = renderComponent(LISTS, 'AiLists', { openCards: ALL_CARDS_OPEN, ...props() });
   assert.doesNotMatch(none, /data-ai-main-row|data-ai-main-unread|data-ai-sheet="main"|Main Chat/);
-  assert.match(none, /data-ai-sheet="head">[\s\S]*?<\/div><\/div><div class="[^"]*" data-ai-sheet="open">/, 'Needs you follows the head');
+  assert.match(none, /data-ai-sheet="head">[\s\S]*?<\/div><\/div><div class="[^"]*" data-ai-sheet="open"[ >]/, 'Needs you follows the head');
   assert.throws(() => message('messages:ai.main.new', { count: 1 }));
   assert.throws(() => message('messages:store.header.main'));
-  const quiet = renderComponent(LISTS, 'AiLists', props('private:730'));
+  const quiet = renderComponent(LISTS, 'AiLists', { openCards: ALL_CARDS_OPEN, ...props('private:730') });
   // The thread in the column is the lit row, where you are, and only it.
   assert.equal((quiet.match(/data-ai-lit=""/g) || []).length, 1);
   assert.match(quiet, /data-ai-line="private" data-ai-lit="" aria-current="true"><span[^>]*>[\s\S]*?A darker header/);
@@ -1490,7 +1501,7 @@ test('there is no Main Chat row: Needs you leads the lists, a private thread\'s 
   assert.deepEqual(made.map((row) => [row.rootId, row.threadId, row.unread]), [[139, null, 2], [730, null, 0]], 'absent from an older server reads as none');
   assert.equal(freshCount(made), 1);
   assert.match(read(MODEL), /unread: Math\.max\(0, Number\(p\.unread\) \|\| 0\),/);
-  const fresh = renderComponent(LISTS, 'AiLists', props(null, made));
+  const fresh = renderComponent(LISTS, 'AiLists', { openCards: ALL_CARDS_OPEN, ...props(null, made) });
   assert.match(fresh, /data-ai-line="private" data-ai-fresh=""/, 'the row is marked new');
   // The page lights what the column shows (./column.ts): a thread, a page
   // (#6218), or nothing while a new chat holds it.
@@ -1528,40 +1539,42 @@ test('#6160: In progress is a card of its own between Needs you and Done, every 
     hero: null, ready: true, rows: [], owed: 0,
     progress: [], waiting: [], live: [], openRow() {}, openThread() {}, ...extra,
   });
-  const html = renderComponent(LISTS, 'AiLists', props({ progress, waiting, live }));
+  const html = renderComponent(LISTS, 'AiLists', { openCards: ALL_CARDS_OPEN, ...props({ progress, waiting, live }) });
 
+  // 1 Dec 2026 (one task list): four cards, the Workshop's: Needs you,
+  // Waiting on someone (what waits on somebody else, split out of In
+  // progress), In progress, Done.
   const open = html.indexOf('data-ai-sheet="open"');
+  const others = html.indexOf('data-ai-sheet="others"');
   const busy = html.indexOf('data-ai-sheet="busy"');
   const liveAt = html.indexOf('data-ai-sheet="live"');
-  assert.ok(open >= 0 && busy > open && liveAt > busy, 'a card between Needs you and Done');
+  assert.ok(open >= 0 && others > open && busy > others && liveAt > busy, 'Needs you, Waiting on someone, In progress, Done');
 
-  // Needs you's card ends where your to-dos end: none of In progress's rows.
-  const openSheet = html.slice(open, busy);
-  assert.doesNotMatch(openSheet, /data-ai-list="(?:next|up)"/, 'the two sections are gone from Needs you');
+  // Needs you's card ends where your to-dos end: none of the others' rows.
+  const openSheet = html.slice(open, others);
   assert.doesNotMatch(openSheet, /data-ai-line="going_live"/);
-  assert.match(openSheet, /data-ai-list="work"[^>]*><div class="[^"]*" data-ai-band="">/, 'Needs you keeps its own band');
+  assert.match(openSheet, /data-board-card="[a-z]+"[^>]*>[\s\S]*?data-ai-list="work"/, 'Needs you is a card of its own');
 
-  // 24 Nov 2026 (the three bands): In progress, a card of its own: its
-  // strip, a count of everything in it (work under way and waiting
-  // together, the rows nobody is moving among them), and rows that end in a
-  // quiet grey state.
+  // Waiting on someone: every waiting thread, the ones nobody is moving
+  // among them, each ending in its quiet grey state; its first five, then Show 1 more.
+  const othersSheet = html.slice(others, busy);
+  assert.match(othersSheet, /data-board-card-n="">6</, 'its number');
+  assert.equal((othersSheet.match(/data-ai-row-end="state"/g) || []).length, 6, 'every row ends in its state');
+  assert.doesNotMatch(othersSheet, /data-ai-row-end="act"/, 'none asks anything of you');
+  assert.match(othersSheet, new RegExp(message('messages:ai.work.showMore', { count: 1 })));
+  // In progress: what is being made, only.
   const busySheet = html.slice(busy, liveAt);
-  assert.match(busySheet, /data-ai-list="busy"><div class="[^"]*" data-ai-band="">/);
-  assert.match(busySheet, new RegExp(message('messages:ai.band.progressCount', { count: 8 })));
-  assert.match(busySheet, /data-ai-band-count="">8</, 'the count in the strip');
-  assert.equal((busySheet.match(/data-ai-band=""/g) || []).length, 1, 'one strip');
-  assert.equal((busySheet.match(/data-ai-row-end="state"/g) || []).length, 8, 'every row ends in its state');
-  assert.doesNotMatch(busySheet, /data-ai-row-end="act"/, 'none asks anything of you');
-  // One list, no project groups: its first five, then Show 3 more.
+  assert.match(busySheet, /data-board-card-n="">2</);
+  assert.equal((busySheet.match(/data-ai-row-end="state"/g) || []).length, 2);
+  assert.match(busySheet, new RegExp(message('project:boardList.card.progress.making', { count: 1 })), 'its line: one being made');
+  assert.match(busySheet, new RegExp(message('messages:ai.cards.progress.finishing', { count: 1 })), 'and one almost live');
   assert.doesNotMatch(busySheet, /data-ai-group=|data-ai-still/);
-  assert.match(busySheet, new RegExp(message('messages:ai.work.showMore', { count: 3 })));
-  assert.match(busySheet, /data-ai-group-rest=""/);
 
-  // Nothing under way or waiting: the band stays, as all three always do,
-  // and says so in one line.
-  const empty = renderComponent(LISTS, 'AiLists', props());
-  assert.match(empty, /data-ai-sheet="busy"[\s\S]*?data-ai-list="busy"/);
-  assert.match(empty, new RegExp(message('messages:ai.band.progressEmpty')));
+  // Nothing under way or waiting: each card stays, its number 0 and its line
+  // saying so, with nothing to open.
+  const empty = renderComponent(LISTS, 'AiLists', { openCards: ALL_CARDS_OPEN, ...props() });
+  assert.match(empty, new RegExp(`data-ai-sheet="busy"[^>]*data-empty=""[\\s\\S]*?${message('project:boardList.card.progress.none')}`));
+  assert.match(empty, new RegExp(`data-ai-sheet="others"[^>]*data-empty=""[\\s\\S]*?${message('project:boardList.card.others.none')}`));
 });
 
 // #6680 (15 Nov 2026): #6153 folded a design thread filed as a request into
@@ -1637,7 +1650,7 @@ test('#6680: a design thread filed as (or posted on) a request keeps its own row
   // The rows are lit while they are in the column, and the private row is drawn
   // beside the request's own, saying where it went.
   const { renderComponent } = require('./lib/render-tsx');
-  const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', {
+  const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', { openCards: ALL_CARDS_OPEN,
     hero: null, lit: 'private:731', ready: true, rows: [], owed: 0,
     progress: [row], waiting: [], live: [], openRow() {}, openThread() {},
   });
@@ -1645,7 +1658,7 @@ test('#6680: a design thread filed as (or posted on) a request keeps its own row
   assert.doesNotMatch(html, /data-ai-line="private"/);
   assert.equal((html.match(/data-ai-lit=""/g) || []).length, 1);
 
-  const both = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', {
+  const both = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', { openCards: ALL_CARDS_OPEN,
     hero: null, lit: null, ready: true, rows: needsYou(owed, work), owed: 1,
     progress: inProgress([], work), waiting: [], live: [], openRow() {}, openThread() {},
   });
@@ -1716,7 +1729,7 @@ test('#6271: a private thread marked done this week is Live this week\'s, and on
   // the thread, and is lit while that is in the column.
   const { renderComponent } = require('./lib/render-tsx');
   const solo = { rootId: 806, title: 'An app for our garden plot rota', kind: 'idea', app: null, at: null, state: 'done', doneAt: '2026-11-02T12:00:00Z' };
-  const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', {
+  const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', { openCards: ALL_CARDS_OPEN,
     hero: null, lit: 'private:801', ready: true, rows: [], owed: 0,
     progress: [], waiting: [], live: liveThisWeek({ ...work, private: [...work.private, solo] }, now), openRow() {}, openThread() {},
   });
@@ -2372,15 +2385,15 @@ test('#6218: the row whose page is open beside the list is lit, and no other', (
     who: 'all', sub: { id: 'messages:ai.row.where', values: { project: 'Garden club', number: 6212 } },
     pill: null, href: '#app/garden/dev/issues/6212', rootId: null,
   };
-  const needs = renderComponent(LISTS, 'AiLists', props({ rows: [need], lit: 'page:app/garden/dev/issues/6212' }));
+  const needs = renderComponent(LISTS, 'AiLists', { openCards: ALL_CARDS_OPEN, ...props({ rows: [need], lit: 'page:app/garden/dev/issues/6212' }) });
   assert.equal((needs.match(/data-ai-lit=""/g) || []).length, 1, 'one row, the open page\'s own');
   assert.match(needs, /data-ai-line="need" data-ai-lit="" aria-current="true">[\s\S]*?Show the reason beside each credit/);
   const waiting = thread(7, 6212, 'vote');
   const live = thread(8, 6213, 'live', { group: 'live' });
-  const busy = renderComponent(LISTS, 'AiLists', props({ waiting: [waiting], live: [live], lit: 'page:app/garden/dev/issues/6213' }));
+  const busy = renderComponent(LISTS, 'AiLists', { openCards: ALL_CARDS_OPEN, ...props({ waiting: [waiting], live: [live], lit: 'page:app/garden/dev/issues/6213' }) });
   assert.match(busy, /data-ai-line="live" data-ai-lit="" aria-current="true">/);
   assert.equal((busy.match(/data-ai-lit=""/g) || []).length, 1);
-  const none = renderComponent(LISTS, 'AiLists', props({ rows: [need], lit: 'page:app/garden/dev/issues/9999' }));
+  const none = renderComponent(LISTS, 'AiLists', { openCards: ALL_CARDS_OPEN, ...props({ rows: [need], lit: 'page:app/garden/dev/issues/9999' }) });
   assert.ok(!none.includes('data-ai-lit'), 'no row names the open page');
 });
 
@@ -2471,7 +2484,7 @@ test('#6398: the search narrows every list by title, number or project, and says
     live: [at(5, 777, 'live', games, 'Ship the seed catalogue', 'live')],
     openRow() {}, openThread() {},
   };
-  const html = (extra) => renderComponent(LISTS, 'AiLists', { ...all, ...extra });
+  const html = (extra) => renderComponent(LISTS, 'AiLists', { openCards: ALL_CARDS_OPEN, ...all, ...extra });
 
   // No search: every row, nothing folded away.
   const plain = html({ query: '' });
@@ -2483,8 +2496,9 @@ test('#6398: the search narrows every list by title, number or project, and says
   const byTitle = html({ query: 'migration' });
   assert.match(byTitle, /make the migration job cheaper/);
   assert.doesNotMatch(byTitle, /Dark mode|reuse image scan|Seed the garden|Ship the seed/, 'only the matching row');
-  assert.doesNotMatch(byTitle, /data-ai-list="busy"/, 'In progress has no match, so its card is gone');
-  assert.doesNotMatch(byTitle, /data-ai-list="live"/, 'nor Done');
+  // 1 Dec 2026 (one task list): a card with no match stays, its number 0, saying so, with nothing to open.
+  assert.match(byTitle, new RegExp(`data-ai-sheet="busy"[^>]*data-empty=""[\\s\\S]*?${message('project:boardList.card.filtered')}`), 'In progress has no match');
+  assert.match(byTitle, /data-ai-sheet="live"[^>]*data-empty=""/, 'nor Done');
   assert.equal(message('messages:ai.work.titleCount', { count: 1 }), 'Needs you · 1');
   assert.match(byTitle, /Needs you · 1/, 'the Needs you count over its rows is its matches');
 
@@ -2505,9 +2519,9 @@ test('#6398: the search narrows every list by title, number or project, and says
   // A match past a band's first few is drawn, not folded: with no search
   // the seventh row waits behind Show more, and with one it is on the page.
   const many = Array.from({ length: 7 }, (_, i) => need(`need:proposal:${i + 1}`, `Release note ${i + 1}`, app, 500 + i));
-  const folded = renderComponent(LISTS, 'AiLists', { ...all, rows: many, progress: [], waiting: [], live: [], owed: 7 });
+  const folded = renderComponent(LISTS, 'AiLists', { openCards: ALL_CARDS_OPEN, ...all, rows: many, progress: [], waiting: [], live: [], owed: 7 });
   assert.match(folded, /data-ai-group-rest=""/, 'the rest of a band folds away with no search');
-  const matched = renderComponent(LISTS, 'AiLists', { ...all, rows: many, progress: [], waiting: [], live: [], owed: 7, query: 'release note' });
+  const matched = renderComponent(LISTS, 'AiLists', { openCards: ALL_CARDS_OPEN, ...all, rows: many, progress: [], waiting: [], live: [], owed: 7, query: 'release note' });
   assert.doesNotMatch(matched, /data-ai-group-rest=""/, 'every match shows, with no fold over it');
   assert.match(matched, /Release note 7/);
 
@@ -2520,7 +2534,7 @@ test('#6398: the search narrows every list by title, number or project, and says
 
   // Before the lists are read, the skeleton stays and no note is shown.
   const loading = html({ query: 'zzz', ready: false });
-  assert.match(loading, /data-ai-loading=""/);
+  assert.match(loading, /data-ai-sheet="open"[^>]*>[\s\S]*?data-board-card-n=""></, 'Needs you\'s card, its number to come');
   assert.doesNotMatch(loading, /data-ai-search-empty/);
 
   // The box (index.tsx; 24 Nov 2026, the three bands): always on the head
@@ -2571,7 +2585,7 @@ test('the search lists the messages that match under the threads, each a link to
     snippet: 'I want to improve my app.', ranges: [[10, 17]], at: `${year}-11-03T12:00:00.000Z`, ...over,
   });
   const answered = (q, rows, more = false) => ({ q, rows, more, state: 'answered' });
-  const html = (extra) => renderComponent(LISTS, 'AiLists', { ...all, ...extra });
+  const html = (extra) => renderComponent(LISTS, 'AiLists', { openCards: ALL_CARDS_OPEN, ...all, ...extra });
 
   // Nothing of it without a search: the prerender, and the page at rest.
   const rest = html({ query: '', found: answered('improve', [hit()]) });
@@ -2619,9 +2633,11 @@ test('the search lists the messages that match under the threads, each a link to
   assert.ok(chat[2].includes('min-h-[44px]') && chat[2].includes('md:min-h-[36px]'));
   assert.doesNotMatch(card, /data-ai-found-more/, 'nothing about more matches when these are all');
 
-  // Only messages match: no thread card, no "nothing matches" note.
+  // Only messages match: no thread row (1 Dec 2026: each card stays, empty,
+  // as the Workshop's do), no "nothing matches" note.
   const onlyMessages = html({ query: 'my app', found: answered('my app', [hit({ ranges: [[18, 24]] })]) });
-  assert.doesNotMatch(onlyMessages, /data-ai-list="(?:work|busy|live|history)"/);
+  assert.doesNotMatch(onlyMessages, /data-ai-line="(?!found)/, 'no thread row');
+  for (const sheet of ['open', 'others', 'busy', 'live']) assert.match(onlyMessages, new RegExp(`data-ai-sheet="${sheet}"[^>]*data-empty=""`));
   assert.doesNotMatch(onlyMessages, /data-ai-search-empty/, 'a message matched, so the page does not say nothing did');
   assert.match(onlyMessages, /data-ai-list="found"/);
 

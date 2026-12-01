@@ -171,6 +171,12 @@ SELECT t.id, t.app_id, mine.own, mine.wrote, t.number, t.kind, t.title AS thread
        ch.update_coming, ch.update_ask, ch.update_failed,
        dec.id AS decision_id, dec.status AS decision_status, dec.mine AS decision_mine, dec.my_vote AS decision_vote,
        cl.username AS claimed_by, cl.mine AS claimed_mine,
+       -- 1 Dec 2026 (one task list): who made it, for its row's "who · when",
+       -- and its picture: the change's after still, else the request's own
+       -- screenshot (AppView._briefPicture reads the same two for the
+       -- Workshop's rows).
+       ch.author AS change_author, req.author AS request_author, req.created_by AS request_user,
+       ch.shot_artifact, req.image_id AS request_image,
        COALESCE(ch.live_at, ch.merged_at, ch.promoted_at, req.updated_at, t.created_at) AS sort_at,
        -- 1 Nov 2026: their own private thread about its request holds the
        -- bot: it waits for their plan (rules/bot-loop.ts planHoldActiveSql).
@@ -188,7 +194,15 @@ SELECT t.id, t.app_id, mine.own, mine.wrote, t.number, t.kind, t.title AS thread
   JOIN apps a ON a.id = t.app_id
   LEFT JOIN app_collaborators me ON me.app_id = a.id AND me.user_id = $1 AND me.status = 'member'
   LEFT JOIN LATERAL (
-    SELECT r.id, r.title, r.state, r.updated_at FROM requests r
+    SELECT r.id, r.title, r.state, r.updated_at,
+           r.created_by, COALESCE(ru.username, NULLIF(r.author_login, '')) AS author,
+           -- The request's own screenshot, where it was filed from a
+           -- captured screen: the body embeds it as
+           -- ![Screenshot](https://<host>/issue-images/<id>). Only the id is
+           -- read, and drawn from this origin.
+           (regexp_match(r.body, '!\\[[^]]*\\]\\((?:https?://[^/[:space:])]+)?/issue-images/([0-9]{1,12})[#?)[:space:]]'))[1] AS image_id
+      FROM requests r
+      LEFT JOIN users ru ON ru.id = r.created_by
      WHERE r.thread_id = t.id
      ORDER BY (r.number = t.number) DESC, r.number
      LIMIT 1
@@ -197,6 +211,15 @@ SELECT t.id, t.app_id, mine.own, mine.wrote, t.number, t.kind, t.title AS thread
     SELECT cs.id, cs.pr_number, cs.status, cs.user_id, cs.promoted_at, cs.merged_at, cs.live_at,
            cs.last_activity_at, cs.check_state,
            COALESCE(NULLIF(cs.pr_title, ''), NULLIF(cs.session_title, '')) AS title,
+           (SELECT u.username FROM users u WHERE u.id = cs.user_id) AS author,
+           -- Its after still, from verified before & after shots: the first
+           -- declared change's after screen, light, with its small copy.
+           (SELECT a.id FROM shot_artifacts a
+             WHERE cs.shots_state = 'verified' AND a.run_id = cs.shots_run_id
+               AND a.side = 'head' AND a.variant = 'context' AND a.media = 'png'
+               AND a.theme = 'light' AND a.thumb_width IS NOT NULL
+             ORDER BY a.story_id, a.viewport
+             LIMIT 1) AS shot_artifact,
            EXISTS (SELECT 1 FROM pr_votes v
                     WHERE v.session_id = cs.id AND v.user_id = $1
                       AND v.approval_epoch IS NOT DISTINCT FROM cs.approval_epoch) AS voted,
@@ -609,6 +632,32 @@ const stillOf = (t) => (t.work.stage === 'reading' && t.work.line?.code === 'wai
 /** The key a thread's request is matched to its stored state by. */
 const botKey = (slug, number) => `${slug}#${Number(number)}`;
 
+// 1 Dec 2026 (one task list, frontend/src/features/ai/lists.tsx AiCards):
+// a thread's row leads with a picture, as the Workshop's rows do
+// (AppView._briefPicture): its change's after still from verified before &
+// after shots, in its small copy, else its request's own screenshot, else
+// none (the row then shows what it is). Both are same-origin addresses.
+const SHOT_ID_RE = /^[0-9a-f]{32}$/;
+function pictureOf(row) {
+  if (row.slug && row.change_id && SHOT_ID_RE.test(String(row.shot_artifact || ''))) {
+    return `/api/apps/${encodeURIComponent(row.slug)}/proposals/${Number(row.change_id)}/shots/${row.shot_artifact}?size=thumb`;
+  }
+  const image = String(row.request_image || '');
+  return /^[0-9]{1,12}$/.test(image) ? `/issue-images/${image}` : null;
+}
+
+// Who made it, for the row's "who · when": its change's author while a
+// change leads the thread, else whoever filed its request. `whoBot` for
+// Homeroom bot and `whoYou` for the viewer, which the row says in words.
+function whoOf(row, viewerId, botId) {
+  const change = row.change_id != null && row.change_user != null;
+  const id = change ? Number(row.change_user) : row.request_user != null ? Number(row.request_user) : null;
+  const name = change ? row.change_author : row.request_author;
+  if (botId != null && id != null && id === Number(botId)) return { whoBot: true };
+  if (viewerId != null && id != null && id === Number(viewerId)) return { whoYou: true };
+  return name ? { who: String(name) } : {};
+}
+
 function shapeThread(row, viewerId, now, botId, states, viewers) {
   const key = row.slug && row.number != null && row.request_id != null ? botKey(row.slug, row.number) : null;
   const work = (key && states?.get(key)) || (row.change_id && states?.get(`change:${Number(row.change_id)}`)) || null;
@@ -638,6 +687,9 @@ function shapeThread(row, viewerId, now, botId, states, viewers) {
     app: appOf(row),
     change: row.change_id ? { id: Number(row.change_id), number: row.pr_number == null ? null : Number(row.pr_number) } : null,
     href: hrefOf(row),
+    // 1 Dec 2026 (one task list): its row's picture and who made it.
+    pic: pictureOf(row),
+    ...whoOf(row, viewerId, botId),
     ...stand,
     // 24 Nov 2026 (mobile 04): a thread they only wrote in or were named
     // in, not one they asked for, built or follow: In progress draws it
@@ -1219,6 +1271,8 @@ module.exports = {
   PRIVATE_MAX,
   LIVE_DAYS,
   standing,
+  pictureOf,
+  whoOf,
   arrange,
   shapePrivate,
   filedKey,
