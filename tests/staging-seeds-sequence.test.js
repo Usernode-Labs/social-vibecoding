@@ -57,7 +57,7 @@ const BOOT_ORDER = [
   'seedCaptureAdminUser', 'seedStagingLongInbox', 'seedStagingLinkedBrowsers', 'seedStagingDemoUser',
   'seedStagingAdminDetailsUser', 'seedStagingSupportUser', 'seedStagingDuplicateUser',
   'seedSelfApp', 'seedTermsVersions', 'seedStagingPrivateRequest',
-  'seedStagingCollabOnlyVote', 'seedStagingCloseVote', 'seedStagingSpunOutChange', 'seedStagingJoinedBuildOffer', 'seedStagingNamedInThread',
+  'seedStagingCollabOnlyVote', 'seedStagingCloseVote', 'seedStagingSpunOutChange', 'seedStagingNeverBuiltArchived', 'seedStagingJoinedBuildOffer', 'seedStagingNamedInThread',
   'seedStagingBotWaitingRows', 'seedStagingBotHandedBackFix', 'seedStagingChangePictures',
   'seedStagingChangeClaim', 'seedStagingFixInThread', 'seedStagingGoneRequestChange', 'seedStagingBotAlreadyWorks', 'seedStagingBotGoneCloseOffer',
   'seedStagingBotWrongProject', 'seedStagingBotOutdatedReason', 'seedStagingClosedPrivateThread',

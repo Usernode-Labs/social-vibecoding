@@ -337,6 +337,16 @@ export const JOBS: readonly Job[] = Object.freeze([
     },
   },
   {
+    // Changes never built and quiet for 30 days, archived the way a person's
+    // Archive does it, at most 50 a run (services/never-built-archive.js; its
+    // admin switch is the never_built_archive platform setting).
+    name: 'never-built-archive', everyMs: HOUR, leaseMs: 5 * MIN,
+    run: async (_ctx: WorkContext, { pool }: JobDeps) => {
+      const r = await legacy('services/never-built-archive').sweep(pool);
+      return { mode: r.mode, found: r.found, archived: r.archived.length, skipped: r.skipped.length };
+    },
+  },
+  {
     // #6019: thread moves (a merge or a split) whose 24 hours passed with
     // nobody objecting happen, and one whose vote ended without applying it
     // is refused (services/thread-moves.js sweep).

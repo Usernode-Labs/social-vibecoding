@@ -240,6 +240,11 @@ const STAGING_SEEDS = Object.freeze([
   // it was still open, which goes on in its own thread. Obviously fake,
   // staging only.
   stagingSeed('seedStagingSpunOutChange', async (pool, config) => { return seedStagingSpunOutChange(pool); }),
+  // Never-built changes archived by themselves: one of the capture member's
+  // own changes, archived by the system because nothing was ever built on it
+  // and it was quiet for 30 days, so Done and its page show the line.
+  // Obviously fake, staging only.
+  stagingSeed('seedStagingNeverBuiltArchived', async (pool, config) => { return seedStagingNeverBuiltArchived(pool); }),
   // #7027's shots: an invitation to build that its person answered by
   // joining the project another way, so the bell row reads as an offer and
   // the member list tags them "offered to build". Obviously fake, staging
@@ -2494,6 +2499,57 @@ async function seedStagingCloseVote(pool) {
     await tx.query('ROLLBACK');
     log.warn('db', 'Staging close-vote seeding failed', { message: err.message });
   } finally { tx.release(); }
+}
+
+// Never-built changes archived by themselves (services/never-built-archive.js):
+// a fresh staging copy has no change the hourly pass has archived, so its
+// Done row, its page's closed note and the line in its own thread have
+// nothing to show. This seeds one, obviously fake, on a small demo project
+// the shots' member fixture (usernode-capture) owns: their own change with
+// no branch and no pull request, archived two days ago with the reason the
+// pass gives and the line the proposal machine writes for it. Nothing here
+// is a signal the code reads to decide anything. Idempotent by slug and
+// title; strictly a no-op outside staging.
+async function seedStagingNeverBuiltArchived(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return seedSkipped('not staging');
+  const tx = await pool.connect();
+  try {
+    await tx.query('BEGIN');
+    const member = (await tx.query("SELECT id FROM users WHERE username = 'usernode-capture' LIMIT 1")).rows[0];
+    if (!member) { await tx.query('ROLLBACK'); return seedSkipped('no user usernode-capture'); }
+    await tx.query(
+      `INSERT INTO apps (name, slug, status, created_by, view_visibility, collab_visibility)
+       SELECT 'Staging demo: Recipe box', 'staging-demo-never-built', 'running', $1, 'public', 'public'
+        WHERE NOT EXISTS (SELECT 1 FROM apps WHERE slug = 'staging-demo-never-built')`, [member.id]);
+    const app = (await tx.query(
+      "SELECT id, community_id FROM apps WHERE slug = 'staging-demo-never-built'")).rows[0];
+    if (!app) { await tx.query('ROLLBACK'); return seedSkipped('no project'); }
+    if (app.community_id) {
+      await tx.query(
+        `INSERT INTO community_members (community_id, user_id, source) VALUES ($1, $2, 'joined')
+         ON CONFLICT DO NOTHING`, [app.community_id, member.id]);
+    }
+    const title = 'Staging demo: sort recipes by cooking time';
+    const change = (await tx.query(
+      `INSERT INTO chat_sessions (app_id, user_id, session_title, status, close_reason,
+                                  created_at, last_activity_at, archived_at)
+       SELECT $1, $2, $3::text, 'archived', 'never-built',
+              NOW() - INTERVAL '40 days', NOW() - INTERVAL '35 days', NOW() - INTERVAL '2 days'
+        WHERE NOT EXISTS (SELECT 1 FROM chat_sessions WHERE app_id = $1 AND session_title = $3::text)
+       RETURNING id`, [app.id, member.id, title])).rows[0];
+    if (change) {
+      await tx.query(
+        `INSERT INTO chat_messages (app_id, content, msg_type, thread_type, thread_ref, created_at)
+         VALUES ($1, $2, 'system', 'session', $3, NOW() - INTERVAL '2 days')`,
+        [app.id, 'This change was archived automatically: nothing was ever built on it and it was quiet for 30 days. Unarchive brings it back.', change.id]);
+    }
+    await tx.query('COMMIT');
+  } catch (err) {
+    await tx.query('ROLLBACK').catch(() => {});
+    log.warn('db', 'Staging never-built archived change seed failed', { message: err.message });
+    return seedSkipped(`failed: ${err.message}`);
+  } finally { tx.release(); }
+  return undefined;
 }
 
 // 1 Dec 2026's shots (request #7081 / PR #7082): a request closed by vote

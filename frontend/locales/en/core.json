@@ -1011,6 +1011,10 @@
     "text": "It went quiet and was set aside.",
     "description": "One whole sentence saying why a change (a proposed edit to a project) was closed without going live. It follows \"This change was closed without going live.\" on the Votes card of the change's page, and the change's title on a notification row, so the change's name is not repeated. Nobody voted on it or changed it for a long time."
   },
+  "change.closedWhy.neverBuilt": {
+    "text": "It was archived automatically: nothing was ever built on it and it was quiet for 30 days. Unarchive brings it back.",
+    "description": "One whole sentence (two short ones) saying why a change (a proposed edit to a project) was closed without going live. It follows \"This change was closed without going live.\" on the Votes card of the change's page, and the change's title on a notification row, so the change's name is not repeated. Homeroom archived it by itself because no code was ever written for it and nobody touched it for 30 days. Unarchive is the name of the button that reopens it."
+  },
   "change.closedWhy.campaignRefused": {
     "text": "It could not be put up for a vote. The maintenance campaign can make it again.",
     "description": "One whole sentence saying why a change (a proposed edit to a project) was closed without going live. It follows \"This change was closed without going live.\" on the Votes card of the change's page, and the change's title on a notification row, so the change's name is not repeated. A maintenance campaign is an automatic series of upkeep changes."
