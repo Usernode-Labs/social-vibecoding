@@ -112,7 +112,7 @@ export function MembersDialog() {
             layout="none"
             variant="unstyled"
             size="inline"
-            ink="accent"
+            ink="link"
             className="mt-1 font-medium text-start"
           >
             {t('dialogs:members.bulk.toggle')}
@@ -138,7 +138,7 @@ export function MembersDialog() {
               type="button"
               id="members-bulk-send"
               layout="full"
-              size="sm"
+              size="default"
               className="disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {t('dialogs:members.bulk.send')}
