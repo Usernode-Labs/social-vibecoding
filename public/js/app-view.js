@@ -12967,22 +12967,42 @@ const AppView = {
   // verdict on the last merge commit. App state, so it is said once above
   // the cards rather than once per card — the per-card ledger still carries
   // the step, but a collapsed ledger is where the pause hid for an
-  // afternoon. The resume verb is offered on the server's rule (full admin,
-  // not read-only), which is the same rule the route enforces.
+  // afternoon. It says where the fix request stands (`mainCheck.fix`, read
+  // off the request's own work state) and opens it; the test's name is that
+  // request's title. The resume verb is offered on the server's rule (full
+  // admin, not read-only), which is the same rule the route enforces.
   _renderMainPauseNotice() {
     const mc = AppView._proposalsCtx && AppView._proposalsCtx.mainCheck;
     const paused = !!(mc && mc.paused);
-    // "since <sha>" is the red commit the pause is about (pausedSha); while
-    // a newer merge is being re-tested, `sha` is that newer commit instead.
-    const redSha = paused ? (mc.pausedSha || mc.sha) : null;
+    const confirming = paused && !!mc.confirming;
+    const slug = (AppView.appData && AppView.appData.slug) || null;
+    const fix = paused && !confirming && mc.fix && typeof mc.fix === 'object' ? mc.fix : null;
+    const requestNumber = paused && Number.isInteger(mc.requestNumber) && mc.requestNumber > 0
+      ? mc.requestNumber : null;
+    const STEPS = ['planning', 'building', 'checking', 'vote', 'merged', 'stuck'];
+    // A request filed but not readable yet is being worked on; none filed
+    // is Homeroom bot still looking into it.
+    const step = fix && STEPS.includes(fix.step) ? fix.step : (requestNumber ? 'planning' : 'none');
+    const changeId = fix && Number.isInteger(fix.changeId) && fix.changeId > 0 ? fix.changeId : null;
+    const prNumber = fix && Number.isInteger(fix.prNumber) && fix.prNumber > 0 ? fix.prNumber : null;
+    const votes = fix && fix.votes && typeof fix.votes === 'object' ? fix.votes : null;
     AppView._reactDevBoard()?.publishMainPause?.({
       paused,
-      confirming: paused && !!mc.confirming,
-      sha: redSha ? String(redSha).slice(0, 7) : null,
-      failingTest: paused && mc.failingTest ? String(mc.failingTest) : null,
-      canResume: paused && !AppView.readOnly
+      confirming,
+      step,
+      since: fix && typeof fix.since === 'string' ? fix.since : null,
+      votesYes: votes && Number.isFinite(Number(votes.yes)) ? Number(votes.yes) : null,
+      votesRequired: votes && Number(votes.required) > 0 ? Number(votes.required) : null,
+      voteOwed: !!(fix && fix.voteOwed) && !AppView.readOnly,
+      // The request's own page, the door every card to a request uses.
+      requestHref: requestNumber && slug ? `#app/${slug}/dev/issues/${requestNumber}` : null,
+      // The fix change's page, where its vote is.
+      voteHref: changeId && slug
+        ? (prNumber ? `#app/${slug}/dev/changes/${prNumber}/${changeId}` : `#app/${slug}/dev/proposals/${changeId}`)
+        : null,
+      canResume: paused && !confirming && !AppView.readOnly
         && !!(typeof App !== 'undefined' && App.user && App.user.canAdminWrite),
-      slug: (AppView.appData && AppView.appData.slug) || null,
+      slug,
     });
   },
 

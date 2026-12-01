@@ -365,6 +365,9 @@ const STAGING_SEEDS = Object.freeze([
   // #6651's shots: the capture member's own change still waiting on a vote,
   // which the badge counts and Needs you must list.
   stagingSeed('seedStagingOwnChangeWaitingOnVote', async (pool, config) => { await seedStagingOwnChangeWaitingOnVote(pool); }),
+  // The merges-paused banner's shots: three fake projects whose main is red,
+  // each with a fix request Homeroom bot filed at a different stage.
+  stagingSeed('seedStagingMainPausedFix', async (pool, config) => { await seedStagingMainPausedFix(pool); }),
   // #6599's shots: the capture member's own built draft, ready to put up for a vote.
   stagingSeed('seedStagingReadyDraftChange', async (pool, config) => { await seedStagingReadyDraftChange(pool); }),
   // #6225's shots: a change of the capture member's up for a vote that
@@ -5820,6 +5823,133 @@ async function seedStagingOwnChangeWaitingOnVote(pool) {
     );
   } catch (err) {
     log.warn('db', 'Staging own-change waiting-on-vote seeding failed', { message: err.message });
+  }
+}
+
+// The merges-paused banner (frontend/src/features/dev-board/main-pause-
+// store.ts) says where Homeroom bot's fix for a red main stands. A fresh
+// staging copy has no red main: main's suite runs only on a real merge, and
+// nothing in the background runs on a shots copy. So three obviously fake
+// projects, each with no repository (nothing can merge there, so the pause
+// holds nothing real back), carry a confirmed red (main_check_*) and the
+// "Main is failing: …" request Homeroom bot filed for it (main_red_requests),
+// stored as its own request's work state:
+//
+//   staging-demo-main-fix-building   being built, for six minutes
+//   staging-demo-main-fix-vote       up for a vote, 1 of 2, the member owes one
+//   staging-demo-main-fix-stuck      handed back
+//
+// The capture member is a member of each. Never Homeroom's own project,
+// whose pause its merge gate reads. Idempotent by slug; a no-op outside
+// staging.
+const MAIN_PAUSED_FIX_SHA = 'f1a0c0de'.repeat(5);
+async function seedStagingMainPausedFix(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  try {
+    const people = await pool.query(
+      "SELECT id, username FROM users WHERE username IN ('usernode-capture', 'usernode-capture-admin', 'homeroom_bot')",
+    );
+    const member = people.rows.find((row) => row.username === 'usernode-capture');
+    const approver = people.rows.find((row) => row.username === 'usernode-capture-admin');
+    const bot = people.rows.find((row) => row.username === 'homeroom_bot');
+    if (!member) return seedSkipped('no user usernode-capture');
+    if (!approver || !bot) return;
+    const DERIVE_VERSION = 3;
+    const projects = [
+      { slug: 'staging-demo-main-fix-building', name: 'Staging demo: main paused, fix building', stage: 'building', since: "NOW() - INTERVAL '6 minutes'", whose: 'bot' },
+      { slug: 'staging-demo-main-fix-vote', name: 'Staging demo: main paused, fix up for a vote', stage: 'up_for_vote', since: "NOW() - INTERVAL '20 minutes'", whose: 'group', change: true },
+      { slug: 'staging-demo-main-fix-stuck', name: 'Staging demo: main paused, fix handed back', stage: 'waiting_for_you', why: 'decide', since: "NOW() - INTERVAL '1 hour'", whose: 'requester' },
+    ];
+    for (const p of projects) {
+      let appId = (await pool.query('SELECT id FROM apps WHERE slug = $1', [p.slug])).rows[0]?.id;
+      if (!appId) {
+        appId = (await pool.query(
+          `INSERT INTO apps (name, slug, status, created_by, view_visibility, collab_visibility)
+           VALUES ($1, $2, 'running', $3, 'public', 'members')
+           ON CONFLICT (slug) DO NOTHING RETURNING id`,
+          [p.name, p.slug, approver.id],
+        )).rows[0]?.id;
+      }
+      if (!appId) continue;
+      await pool.query(
+        `INSERT INTO community_members (community_id, user_id)
+         SELECT community_id, u FROM apps, unnest($2::int[]) AS u WHERE id = $1 AND community_id IS NOT NULL
+         ON CONFLICT DO NOTHING`,
+        [appId, [member.id, approver.id]],
+      );
+      // A confirmed red at a fake commit, not resumed.
+      await pool.query(
+        `UPDATE apps SET main_check_state = 'failing', main_check_sha = $2, main_check_paused_sha = $2,
+                main_check_resumed_sha = NULL, main_check_at = NOW() - INTERVAL '2 hours',
+                main_check_detail = '{"failureReason":"tests/sample.test.js (1): Staging demo: a sample test that fails"}'::jsonb
+          WHERE id = $1 AND main_check_paused_sha IS DISTINCT FROM $2`,
+        [appId, MAIN_PAUSED_FIX_SHA],
+      );
+      const number = 1;
+      const title = 'Main is failing: Staging demo: a sample test that fails';
+      await pool.query(
+        `INSERT INTO requests (app_id, number, title, body, created_by, created_at, updated_at)
+         SELECT $1, $2, $3, 'Staging demo: obviously fake. Main''s tests fail since a sample commit; Homeroom bot filed this to fix them.', $4,
+                NOW() - INTERVAL '2 hours', NOW() - INTERVAL '10 minutes'
+          WHERE NOT EXISTS (SELECT 1 FROM requests WHERE app_id = $1 AND number = $2)`,
+        [appId, number, title, bot.id],
+      );
+      await pool.query(
+        `INSERT INTO main_red_requests (app_id, red_sha, issue_number, claimed_by)
+         VALUES ($1, $2, $3, 'staging-seed') ON CONFLICT (app_id, red_sha) DO NOTHING`,
+        [appId, MAIN_PAUSED_FIX_SHA, number],
+      );
+      let change = null;
+      if (p.change) {
+        const branch = 'staging-fixture/main-red-fix';
+        change = (await pool.query('SELECT id, pr_number FROM chat_sessions WHERE app_id = $1 AND branch_name = $2', [appId, branch])).rows[0];
+        if (!change) {
+          change = (await pool.query(
+            `INSERT INTO chat_sessions
+               (app_id, user_id, branch_name, session_title, pr_title, pr_number, status, linked_issues,
+                promoted_at, check_state, check_phase, mergeability, integration_merges_clean,
+                approval_epoch, created_at, last_activity_at)
+             VALUES ($1, $2, $3, $4, $4, 2, 'promoted', ARRAY[$5]::int[], NOW() - INTERVAL '20 minutes',
+                     'passing', 'done', 'clean', TRUE, 0, NOW() - INTERVAL '1 hour', NOW() - INTERVAL '20 minutes')
+             RETURNING id, pr_number`,
+            [appId, bot.id, branch, 'Fix the sample test that fails on main', number],
+          )).rows[0];
+        }
+        // Two approvals needed; the other member's Yes is the one in.
+        await pool.query(`UPDATE apps SET approver_policy = 'invited', approvals_required = 2 WHERE id = $1`, [appId]);
+        await pool.query(
+          `INSERT INTO app_approvers (app_id, user_id, status)
+           SELECT $1, u, 'member' FROM unnest($2::int[]) AS u
+           ON CONFLICT (app_id, user_id) DO NOTHING`,
+          [appId, [member.id, approver.id]],
+        );
+        await pool.query(
+          `INSERT INTO pr_votes (session_id, user_id, vote, approval_epoch, created_at)
+           SELECT $1, $2, 'yes', 0, NOW() - INTERVAL '10 minutes'
+            WHERE NOT EXISTS (SELECT 1 FROM pr_votes WHERE session_id = $1 AND user_id = $2 AND approval_epoch = 0)`,
+          [change.id, approver.id],
+        );
+        await pool.query(
+          `INSERT INTO work_states (app_id, item_kind, item_ref, issue_number, session_id, stage, since, vote_open, whose_move, derive_version, standing)
+           VALUES ($1, 'change', $2, $3, $2, 'up_for_vote', NOW() - INTERVAL '20 minutes', TRUE, 'group', $4, jsonb_build_object('v', $4::int))
+           ON CONFLICT (app_id, item_kind, item_ref) DO NOTHING`,
+          [appId, change.id, number, DERIVE_VERSION],
+        );
+      }
+      const standing = change
+        ? { v: DERIVE_VERSION, change: { id: Number(change.id), number: Number(change.pr_number), status: 'promoted', votes: { yes: 1, no: 0 } } }
+        : { v: DERIVE_VERSION };
+      await pool.query(
+        `INSERT INTO work_states (app_id, item_kind, item_ref, issue_number, session_id, stage, why, since,
+                                  vote_open, whose_move, requester_id, lead_change_id, derive_version, standing)
+         VALUES ($1::int, 'request', $2::int, $2::int, $3::int, $4, $5, ${p.since}, $6, $7, $8, $3::bigint, $9::int, $10::jsonb)
+         ON CONFLICT (app_id, item_kind, item_ref) DO NOTHING`,
+        [appId, number, change ? change.id : null, p.stage, p.why || null, !!change, p.whose, bot.id,
+          DERIVE_VERSION, JSON.stringify(standing)],
+      );
+    }
+  } catch (err) {
+    log.warn('db', 'Staging main-paused fix seeding failed', { message: err.message });
   }
 }
 
