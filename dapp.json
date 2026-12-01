@@ -4805,9 +4805,9 @@
     },
     {
       "name": "The decision sits at the foot: Homeroom bot's overlap question is a row at the foot of the request's card with Choose, and its note in the replies points there",
-      "path": "/app/usernode-2d5619/dev/issues/9115",
+      "path": "/app/usernode-2d5619/dev/issues/9127",
       "expectSelector": "body:has(#gc-thread-messages [data-gc-bot-offer-foot]) #gc-thread-head .dev-thread-foot .dev-thread-foot-extra [data-thread-foot-ask] > .dev-thread-foot-q + [data-thread-foot-ask-choose]",
-      "expectText": "This looks like part of request #9114.",
+      "expectText": "Request #9126 changes the same part of the app. Which should be built first?",
       "id": "request-overlap-foot",
       "impact": [
         "frontend/src/features/dev-board/topic/request-ask.tsx",
