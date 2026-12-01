@@ -1709,7 +1709,8 @@ function plainVerdict(v, { overlapCandidates = [], issueNumber = null } = {}) {
   return {
     ...v,
     // #6211: the read's overlap call, kept only when it names one of the
-    // requests it was given and one of the three kinds (homeroom-bot-overlap.js).
+    // requests it was given and one of the kinds offered (homeroom-bot-overlap.js
+    // KINDS: a duplicate or a part, never two asks that only share code).
     overlap: require('./homeroom-bot-overlap').parseOverlap(v.overlap, overlapCandidates, issueNumber),
     question: plain(v.question),
     questionDefault: plain(v.questionDefault),
@@ -4974,7 +4975,7 @@ async function runTriage(pool, config, {
     ? { version: postedPlan.version, author: postedPlan.author || null, screens: postedPlan.screens, markdown: postedPlan.markdown }
     : null;
   // #6211: the board the read is given, so it can say when this request is a
-  // duplicate of, part of, or overlaps an open one. A project's first
+  // duplicate of, or part of, an open one. A project's first
   // version is read alone (there is no board it belongs on), and a read that
   // is not the bot's to speak from has nobody to offer anything.
   const overlapCandidates = liveMode && !requester?.firstVersion
@@ -9150,8 +9151,8 @@ async function actOnVerdict({
       acted = 'build_queued';
     }
   }
-  // #6211: the read found this request is a duplicate of, part of, or
-  // overlaps one on the board: one note in this discussion, after the usual
+  // #6211: the read found this request is a duplicate of, or part of, one
+  // on the board: one note in this discussion, after the usual
   // reply, with the choice for its requester (homeroom-bot-overlap.js). A
   // request with nothing in it, one already done, one asked to be closed, and
   // one filed on the wrong project get none, and neither does a note whose

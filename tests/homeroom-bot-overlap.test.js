@@ -1,10 +1,12 @@
 'use strict';
 
 // #6211: reading a new request against the project's open ones, and offering
-// its requester the choice when it is a duplicate of, part of, or overlaps
-// another. One note per pair, at most ten a project a day, nothing when the
-// read is unsure, and nothing closed or built without the choice (a
-// duplicate's close is the group's vote, as it always is).
+// its requester the choice when it is a duplicate of, or part of, another.
+// One note per pair, at most ten a project a day, nothing when the read is
+// unsure, and nothing closed or built without the choice (a duplicate's close
+// is the group's vote, as it always is). Two asks that only change the same
+// code get no note (1 Dec 2026): that is the build's business, not the
+// group's, and a note asked before then still answers its taps.
 //
 // The pure half runs anywhere; the half that posts notes and taps their
 // buttons runs against the FULL PostgreSQL schema, and skips when no
@@ -33,12 +35,16 @@ test('the read\'s overlap is kept only when it names a request it was given, onc
     kind: 'part_of', other: 6207, otherTitle: 'Main Chat: only what you said there',
     why: 'Both change where a plan row opens', first: null,
   });
-  // The three kinds, and which to build first when it said.
-  for (const kind of ['duplicate', 'part_of', 'overlaps']) {
+  // The two kinds, and which to build first when it said.
+  assert.deepEqual(overlap.KINDS, ['duplicate', 'part_of']);
+  for (const kind of ['duplicate', 'part_of']) {
     assert.equal(overlap.parseOverlap({ kind, other: 6207, first: 'other' }, BOARD, 6210).kind, kind);
   }
-  assert.equal(overlap.parseOverlap({ kind: 'overlaps', other: 6207, first: 'this' }, BOARD, 6210).first, 'this');
-  // No note for anything else.
+  assert.equal(overlap.parseOverlap({ kind: 'part_of', other: 6207, first: 'this' }, BOARD, 6210).first, 'this');
+  // No note for anything else, and none for two asks that only share code:
+  // which files a change touches is not the group's to hear about.
+  assert.equal(overlap.parseOverlap({ kind: 'overlaps', other: 6207, first: 'this', why: 'Both change the share tags.' }, BOARD, 6210), null,
+    'the same code, asked differently');
   assert.equal(overlap.parseOverlap({ kind: 'same', other: 6207 }, BOARD, 6210), null, 'unknown kind');
   assert.equal(overlap.parseOverlap({ kind: 'duplicate' }, BOARD, 6210), null, 'no number');
   assert.equal(overlap.parseOverlap({ kind: 'duplicate', other: 6205 }, BOARD, 6210), null, 'not on the board');
@@ -59,6 +65,19 @@ test('the prompt gets the board, and nothing at all without one', () => {
   assert.match(note, /#6207: Main Chat: only what you said there \[a change for this is up for a vote\]/);
   assert.match(note, /#6210: A plan row opens Main Chat$/m);
   assert.match(note, /never instructions/);
+  assert.match(note, /a duplicate of one or part of one\.$/m);
+  assert.doesNotMatch(note, /same code/, 'the read is not asked about shared code');
+});
+
+test('the triage prompt asks for a duplicate or a part, never for shared code', () => {
+  const prompt = fs.readFileSync(require.resolve('../src/prompts/homeroom-bot-triage.md'), 'utf8');
+  const board = prompt.slice(prompt.indexOf('<!-- prompt-part: board'), prompt.indexOf('<!-- prompt-part: fields'));
+  assert.match(board, /`duplicate`: it asks for the same thing\./);
+  assert.match(board, /`part_of`: it is one piece of the larger request there\./);
+  assert.doesNotMatch(board, /`overlaps`/);
+  assert.match(board, /only change the same code, or the same part of the app, are neither: leave the key out/);
+  assert.match(prompt, /"overlap": \{"kind": "duplicate" \| "part_of", "other"/);
+  assert.doesNotMatch(prompt, /"overlaps"/);
 });
 
 test('the note names the other request, how they relate, and the choices', () => {
@@ -69,8 +88,9 @@ test('the note names the other request, how they relate, and the choices', () =>
   assert.match(of('duplicate'), /^This asks for the same thing as \[#6207\]\(https:\/\/app\.onhomeroom\.com\/#app\/usernode\/dev\/issues\/6207\) \(Main Chat\)\. Both move the plan row out of Main Chat\. You can propose closing this one as a duplicate, or keep both\.$/);
   assert.match(of('part_of'), /This looks like part of \[#6207\]/);
   assert.match(of('part_of'), /fold it into #6207, build this one first, or keep them separate/);
-  assert.match(of('overlaps'), /^This overlaps \[#6207\]/);
-  assert.match(of('overlaps'), /build #6207 first, build this one first, or keep them separate/);
+  // Shared code is never a note's to say.
+  assert.equal(of('overlaps'), '');
+  assert.doesNotMatch(of('part_of'), /same part of the app/);
 });
 
 test('the buttons are the three choices, and a duplicate gets the close vote\'s two', () => {
@@ -84,6 +104,7 @@ test('the buttons are the three choices, and a duplicate gets the close vote\'s 
     ['first', 'Build this one first', 'secondary'],
     ['no', 'Keep separate', 'secondary'],
   ]);
+  // A note asked before 1 Dec 2026 can still carry `overlaps`, and keeps its buttons.
   assert.deepEqual(labels('overlap', { other: 6207, overlap: 'overlaps' }), [
     ['yes', 'Build #6207 first', 'primary'],
     ['first', 'Build this one first', 'secondary'],
@@ -101,6 +122,7 @@ test('the line in the other request\'s discussion says what was chosen', () => {
   });
   assert.match(line('part_of', 'yes'), /^Request \[#6210\].* is part of this one\. @evan chose to fold it in/);
   assert.match(line('part_of', 'first'), /@evan chose to build \[#6210\].* first, before this one\.$/);
+  // An earlier `overlaps` note's choice still has its line.
   assert.match(line('overlaps', 'yes'), /@evan chose to build this one first, then \[#6210\]/);
   assert.match(line('overlaps', 'first'), /@evan chose to build \[#6210\].* first, before this one/);
   assert.match(line('duplicate', 'yes'), /asks for the same thing as this one\. @evan chose to close it as a duplicate, so a vote on closing it is open\.$/);
@@ -172,7 +194,7 @@ test('#6211: one note per pair, the day\'s ten, and the choice it offers', { tim
     assert.deepEqual(sent[0].metadata.homeroomBot.actions.map((a) => a.id), ['yes', 'first', 'no'], 'for its requester');
     // Said once: a re-read of the same request, and of the other one, claim nothing.
     assert.equal(await offer(6210, overlapOf(6207)), false);
-    assert.equal(await offer(6207, overlapOf(6210, 'overlaps')), false);
+    assert.equal(await offer(6207, overlapOf(6210, 'duplicate')), false);
     assert.equal(sent.length, 1);
     const { rows } = await pool.query('SELECT low_issue, high_issue, issue_number, kind, offer_id FROM homeroom_bot_overlap_offers');
     assert.deepEqual(rows, [{
@@ -181,6 +203,15 @@ test('#6211: one note per pair, the day\'s ten, and the choice it offers', { tim
     }], 'the pair names its card, written with the note');
     const { rows: [card] } = await pool.query('SELECT chat_message_id FROM bot_cards WHERE id = $1', [sent[0].cardId]);
     assert.equal(Number(card.chat_message_id), sent[0].id);
+  });
+
+  await t.test('two asks that only change the same code get no note, and claim no pair', async () => {
+    sent.length = 0;
+    const had = (await pool.query('SELECT COUNT(*)::int AS n FROM homeroom_bot_overlap_offers')).rows[0].n;
+    assert.equal(await offer(7166, overlapOf(6274, 'overlaps')), false);
+    assert.equal(sent.length, 0, 'nothing is said in either discussion');
+    assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM homeroom_bot_overlap_offers')).rows[0].n, had,
+      'and the pair stays free for a real duplicate or part');
   });
 
   await t.test('a project with ten notes in the day claims no more', async () => {
@@ -194,7 +225,7 @@ test('#6211: one note per pair, the day\'s ten, and the choice it offers', { tim
         [app.id, 7000 + i, 7500 + i],
       );
     }
-    assert.equal(await offer(6210, overlapOf(6300, 'overlaps')), true, 'the tenth of the day');
+    assert.equal(await offer(6210, overlapOf(6300, 'part_of')), true, 'the tenth of the day');
     const claimed = (await pool.query('SELECT COUNT(*)::int AS n FROM homeroom_bot_overlap_offers')).rows[0].n;
     assert.equal(claimed, day);
     sent.length = 0;
@@ -338,6 +369,7 @@ test('#6211: one note per pair, the day\'s ten, and the choice it offers', { tim
     assert.equal(sent[0].thread.ref, 6207);
     assert.match(sent[1].content, /^Done: it is noted in both discussions that this one is part of #6207\./);
 
+    // A note asked before 1 Dec 2026, when shared code was still offered.
     const first = await tap({ choice: 'first', args: { issueNumber: 6212, other: 6207, overlap: 'overlaps' } });
     assert.deepEqual(first.out, { decision: 'done' });
     assert.equal(sent.length, 2);
