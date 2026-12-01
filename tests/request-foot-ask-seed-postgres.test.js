@@ -42,6 +42,8 @@ test('the foot-ask seed: an open overlap note and a plan on #9127, against the f
 
   const member = (await pool.query(
     "INSERT INTO users (username, password) VALUES ('usernode-capture', 'x') RETURNING id")).rows[0].id;
+  const checker = (await pool.query(
+    "INSERT INTO users (username, password, is_admin) VALUES ('usernode-capture-admin', 'x', TRUE) RETURNING id")).rows[0].id;
   const bot = (await pool.query(
     "INSERT INTO users (username, password, is_synthetic, display_name) VALUES ('homeroom_bot', 'x', TRUE, 'Homeroom bot') RETURNING id")).rows[0].id;
   const appId = (await pool.query(
@@ -97,4 +99,16 @@ test('the foot-ask seed: an open overlap note and a plan on #9127, against the f
   assert.equal(cards[0].id, offer.id);
   assert.equal(cards[0].status, 'open');
   assert.equal(cards[0].user_id, member);
+
+  // #9128: the same note, filed by and asked of the view-only admin fixture
+  // the declared checks sign in as (services/visuals.js).
+  const forCheck = (await pool.query('SELECT created_by FROM requests WHERE app_id = $1 AND number = 9128', [appId])).rows;
+  assert.deepEqual(forCheck.map((r) => r.created_by), [checker]);
+  const checkNotes = (await pool.query(
+    `SELECT id, metadata FROM chat_messages
+      WHERE app_id = $1 AND thread_type = 'issue' AND thread_ref = 9128 AND user_id = $2`, [appId, bot])).rows;
+  assert.equal(checkNotes.length, 1, 'one note, whatever the boots');
+  assert.equal(checkNotes[0].metadata.homeroomBot.offer.forUserId, checker);
+  assert.equal(checkNotes[0].metadata.homeroomBot.offer.other, 9126);
+  assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM bot_cards WHERE chat_message_id = $1', [checkNotes[0].id])).rows[0].n, 1);
 });

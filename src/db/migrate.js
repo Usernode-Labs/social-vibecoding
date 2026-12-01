@@ -6806,7 +6806,9 @@ async function seedStagingBotOverlapBuilt(pool) {
 // the second carrying a plan the capture member posted (its timeline's
 // Planned step) and the note Homeroom bot says when a request is part of
 // another, with its three choices for the member. (#7318: the bot no longer
-// writes the third kind, "overlaps"; part-of and duplicate notes remain.) Nothing
+// writes the third kind, "overlaps"; part-of and duplicate notes remain.)
+// #9128 carries the same note for the view-only admin fixture, whom the
+// declared checks sign in as. Nothing
 // here runs a model and nothing reads these rows to decide anything.
 // Idempotent through the request numbers, the plan's session id and each
 // message's words; a no-op outside staging.
@@ -6866,35 +6868,55 @@ async function seedStagingFootAsk(pool) {
     const note = `This looks like part of [#${other}](${link}) `
       + '(Staging demo: a request page keeps its buttons in one place). Both move where a request\'s buttons are. '
       + `You can fold it into #${other}, build this one first, or keep them separate.`;
-    const { rows: [said] } = await pool.query(
-      `INSERT INTO chat_messages (app_id, user_id, content, msg_type, thread_type, thread_ref, created_at)
-       SELECT $1, $2, $3, 'message', 'issue', $4, NOW() - INTERVAL '46 hours'
-        WHERE NOT EXISTS (SELECT 1 FROM chat_messages
-                           WHERE app_id = $1 AND thread_type = 'issue' AND thread_ref = $4
-                             AND user_id = $2 AND content = $3 AND deleted_at IS NULL)
-       RETURNING id`,
-      [appId, bot, note, number],
+    // The note on request `n`, with its open card for `forUserId`, written as
+    // bot-cards.js withThreadCard writes one.
+    const noteFor = async (n, forUserId) => {
+      const { rows: [said] } = await pool.query(
+        `INSERT INTO chat_messages (app_id, user_id, content, msg_type, thread_type, thread_ref, created_at)
+         SELECT $1, $2, $3, 'message', 'issue', $4, NOW() - INTERVAL '46 hours'
+          WHERE NOT EXISTS (SELECT 1 FROM chat_messages
+                             WHERE app_id = $1 AND thread_type = 'issue' AND thread_ref = $4
+                               AND user_id = $2 AND content = $3 AND deleted_at IS NULL)
+         RETURNING id`,
+        [appId, bot, note, n],
+      );
+      const noteId = said?.id || (await pool.query(
+        `SELECT id FROM chat_messages
+          WHERE app_id = $1 AND thread_type = 'issue' AND thread_ref = $2
+            AND user_id = $3 AND content = $4 AND deleted_at IS NULL
+          ORDER BY id LIMIT 1`,
+        [appId, n, bot, note],
+      )).rows[0]?.id;
+      if (!noteId) return;
+      const { rows: [existing] } = await pool.query('SELECT metadata FROM chat_messages WHERE id = $1', [Number(noteId)]);
+      // The note already carries its choices: nothing to repair.
+      if (existing?.metadata?.homeroomBot?.offer?.id) return;
+      const args = { issueNumber: n, other, overlap: 'part_of' };
+      const { rows: [card] } = await pool.query(
+        `INSERT INTO bot_cards (place, app_id, kind, args, user_id, chat_message_id)
+         VALUES ('thread', $1, 'overlap', $2, $3, $4) RETURNING id`,
+        [appId, JSON.stringify(args), forUserId, Number(noteId)],
+      );
+      const meta = require('../services/bot-cards').withThreadCard({}, { id: Number(card.id), kind: 'overlap', user_id: forUserId, args });
+      await pool.query('UPDATE chat_messages SET metadata = $2 WHERE id = $1', [Number(noteId), JSON.stringify(meta)]);
+    };
+    // #9127's note asks the member, whom the before & after shots sign in as.
+    await noteFor(number, member);
+    // The declared checks sign in as the view-only admin fixture
+    // (services/visuals.js CAPTURE_ADMIN_USERNAME), and a note's question is
+    // only for the person it asks: #9128, the same note filed and asked of
+    // that fixture, is the check's.
+    const admins = await pool.query("SELECT id FROM users WHERE username = 'usernode-capture-admin' LIMIT 1");
+    const checker = Number(admins.rows[0]?.id) || null;
+    if (!checker) return;
+    const forCheck = 9128;
+    await pool.query(
+      `INSERT INTO requests (app_id, number, title, body, created_by, created_at, updated_at)
+       SELECT $1, $2, $3, $4, $5, NOW() - INTERVAL '2 days', NOW() - INTERVAL '2 days'
+        WHERE NOT EXISTS (SELECT 1 FROM requests WHERE app_id = $1 AND number = $2)`,
+      [appId, forCheck, 'Staging demo: the request\'s question sits under its card', 'Staging demo: obviously fake. One piece of #9126, for the declared check.', checker],
     );
-    const noteId = said?.id || (await pool.query(
-      `SELECT id FROM chat_messages
-        WHERE app_id = $1 AND thread_type = 'issue' AND thread_ref = $2
-          AND user_id = $3 AND content = $4 AND deleted_at IS NULL
-        ORDER BY id LIMIT 1`,
-      [appId, number, bot, note],
-    )).rows[0]?.id;
-    if (!noteId) return;
-    const { rows: [existing] } = await pool.query('SELECT metadata FROM chat_messages WHERE id = $1', [Number(noteId)]);
-    // The note already carries its choices: nothing to repair.
-    if (existing?.metadata?.homeroomBot?.offer?.id) return;
-    const args = { issueNumber: number, other, overlap: 'part_of' };
-    const { rows: [card] } = await pool.query(
-      `INSERT INTO bot_cards (place, app_id, kind, args, user_id, chat_message_id)
-       VALUES ('thread', $1, 'overlap', $2, $3, $4) RETURNING id`,
-      [appId, JSON.stringify(args), member, Number(noteId)],
-    );
-    // Its metadata, written as bot-cards.js withThreadCard writes it.
-    const meta = require('../services/bot-cards').withThreadCard({}, { id: Number(card.id), kind: 'overlap', user_id: member, args });
-    await pool.query('UPDATE chat_messages SET metadata = $2 WHERE id = $1', [Number(noteId), JSON.stringify(meta)]);
+    await noteFor(forCheck, checker);
   } catch (err) {
     log.warn('db', 'Staging foot-ask seeding failed', { message: err.message });
   }
