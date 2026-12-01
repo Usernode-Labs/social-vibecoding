@@ -744,14 +744,14 @@ const SEEDS = {
       preheader: `what should we fix?`,
       why: `You are receiving this because you have a Homeroom account.${DRIP_UNSUBSCRIBE}`,
       html: `${DRIP_P}{{#if first_name}}Hey {{first_name}}, Evan here.{{else}}Hey! Evan here.{{/if}}</p>`
-        + `${DRIP_P}You haven't been on <a href="${PRODUCTION_ORIGIN}/" style="color:#1c1c1e;text-decoration:underline">Homeroom</a> in a few weeks, so I'm guessing something didn't work for you.</p>`
+        + `${DRIP_P}You haven't been on <a href="{{url}}" style="color:#1c1c1e;text-decoration:underline">Homeroom</a> in a few weeks, so I'm guessing something didn't work for you.</p>`
         + `${DRIP_P}I'd really like to know what. We're a small team, and the most useful thing anyone can tell us right now is where we fell short.</p>`
         + `${DRIP_P}Was something confusing? Missing? Did your group go quiet? Whatever it is, big or small, I want to know. Just hit reply. I read every one.</p>`
         + `${DRIP_P}And whenever you want to come back, we'll be right here.</p>`
         + `${DRIP_P}Evan</p>`,
       text: `{{#if first_name}}Hey {{first_name}}, Evan here.{{else}}Hey! Evan here.{{/if}}\n\n`
         + `You haven't been on Homeroom in a few weeks, so I'm guessing something didn't work for you.\n`
-        + `${PRODUCTION_ORIGIN}/\n\n`
+        + `{{url}}\n\n`
         + `I'd really like to know what. We're a small team, and the most useful thing anyone can tell us right now is where we fell short.\n\n`
         + `Was something confusing? Missing? Did your group go quiet? Whatever it is, big or small, I want to know. Just hit reply. I read every one.\n\n`
         + `And whenever you want to come back, we'll be right here.\n\n`
