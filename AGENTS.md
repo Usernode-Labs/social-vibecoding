@@ -430,7 +430,15 @@ is no replay plan to write and nothing to verify locally.
   (`features/ai/lists.tsx` `Band`, `Row`) whether or not **Only your work**
   is ticked; nothing there folds. Ticked, the list is that tab's own bands
   for the project (`AiBands`, from `features/ai/lines.ts`), so what is yours
-  is decided, and drawn, in one place. The list's switch, at the far end of
+  is decided, and drawn, in one place. Both Workshops' List marks what is
+  new since your last visit to THAT project's list (1 Dec 2026) as the tab
+  marks its own, with the tab's code: a dot on each new row, the new rows
+  first under the accent line ("New since 9:40"), "2 new" on a card's tag
+  or a band's heading. A visit is kept per person per place on the server
+  (`services/ai-visits.js` `scopeOf`: `'tab'`, or `'workshop:<app id>'`),
+  read and told by the tab's own hook (`features/ai/use-visit.ts`, `app`);
+  what counts as new is `features/dev-board/list/visit-marks.ts`, and the
+  tab's own visits are untouched. The list's switch, at the far end of
   its filters' line (`features/dev-board/list/list-switch.tsx`), opens Your
   communities in its list mode: a pick opens that community's list, and All
   projects is the Homeroom bot tab. A **topic** is a

@@ -38,11 +38,20 @@
 // band's count and its place above the line go. The line's time does not
 // move; a reload within the visit reads the patched record and agrees.
 //
-//   openVisit(db, { userId, token }) → { visit, since, seen }
-//   noteVisit(db, { userId, token, seen, left }) → { ok: true } | null
-//   noteOpened(db, { userId, token, band, identity, standing }) → { ok: true } | null
+// A VISIT IS TO A PLACE (1 Dec 2026). Each place keeps its own visits, by
+// the same rules: the tab's list (no `appId`, scope 'tab'), and each
+// project's Workshop list (`appId`, scope 'workshop:<id>'), which marks what
+// is new there since you last looked at that project's list
+// (frontend/src/features/dev-board/list/board-list.tsx). A visit to one
+// place never moves another's (db/migrations/ai-list-visit-scopes.sql).
+//
+//   openVisit(db, { userId, appId?, token }) → { visit, since, seen }
+//   noteVisit(db, { userId, appId?, token, seen, left }) → { ok: true } | null
+//   noteOpened(db, { userId, appId?, token, band, identity, standing }) → { ok: true } | null
+//   scopeOf(appId) → 'tab' | 'workshop:<id>', or null when appId is not one
 //   parseSeen(raw)  → a cleaned `seen`, or null when it is not one
 //   demoVisit(lists, now) → staging's ?demo=1 answer (routes/ai-work.js)
+//   demoWorkshopVisit(seen, now) → the same for a project's Workshop list
 
 const crypto = require('node:crypto');
 
@@ -152,13 +161,27 @@ async function transaction(pool, fn) {
   }
 }
 
-/** The person's visit row, locked for this transaction, made first if they have none. */
-async function lockRow(db, userId) {
-  await db.query('INSERT INTO ai_list_visits (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING', [userId]);
+/**
+ * Pure: the place a visit is to: the tab's list with no project ('tab'), a
+ * project's Workshop list with one ('workshop:<id>'). Null when `appId` is
+ * given and is not an id, so a caller never writes to a place it did not mean.
+ */
+function scopeOf(appId) {
+  if (appId == null) return 'tab';
+  const id = Number(appId);
+  return Number.isSafeInteger(id) && id > 0 ? `workshop:${id}` : null;
+}
+
+/** The person's visit row for a place, locked for this transaction, made first if they have none. */
+async function lockRow(db, userId, scope, appId) {
+  await db.query(
+    'INSERT INTO ai_list_visits (user_id, scope, app_id) VALUES ($1, $2, $3) ON CONFLICT (user_id, scope) DO NOTHING',
+    [userId, scope, scope === 'tab' ? null : Number(appId)]
+  );
   const { rows: [row] } = await db.query(
     `SELECT v.*, (EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::float8 AS now_ms
-       FROM ai_list_visits v WHERE v.user_id = $1 FOR UPDATE`,
-    [userId]
+       FROM ai_list_visits v WHERE v.user_id = $1 AND v.scope = $2 FOR UPDATE`,
+    [userId, scope]
   );
   return row;
 }
@@ -169,11 +192,12 @@ async function lockRow(db, userId) {
  * held then, both null when no visit has ended yet. `visit` is the tab's
  * token: the one it brought, else a new one, to send with what it sees.
  */
-async function openVisit(pool, { userId, token: raw = null } = {}) {
-  if (!userId) return null;
+async function openVisit(pool, { userId, appId = null, token: raw = null } = {}) {
+  const scope = scopeOf(appId);
+  if (!userId || !scope) return null;
   const token = cleanToken(raw) || newToken();
   return transaction(pool, async (db) => {
-    const row = await lockRow(db, userId);
+    const row = await lockRow(db, userId, scope, appId);
     const nowMs = Number(row.now_ms) || Date.now();
     const step = openStep(row, cleanToken(raw), nowMs);
     let since = row.last_visit_at;
@@ -194,8 +218,8 @@ async function openVisit(pool, { userId, token: raw = null } = {}) {
               left_tab = CASE WHEN $5 OR $6 THEN NULL ELSE left_tab END,
               left_at = CASE WHEN $5 OR $6 THEN NULL ELSE left_at END,
               updated_at = NOW()
-        WHERE user_id = $1`,
-      [userId, since, seen == null ? null : JSON.stringify(seen), JSON.stringify(liveTabs(tabs, nowMs)), step === 'promote', step === 'resume']
+        WHERE user_id = $1 AND scope = $7`,
+      [userId, since, seen == null ? null : JSON.stringify(seen), JSON.stringify(liveTabs(tabs, nowMs)), step === 'promote', step === 'resume', scope]
     );
     return { visit: token, since: iso(since), seen: seen && typeof seen === 'object' ? seen : null };
   });
@@ -207,12 +231,13 @@ async function openVisit(pool, { userId, token: raw = null } = {}) {
  * next visit measures from. A tab leaving while another still has the list
  * open leaves the visit going. Null when `seen` is not one (parseSeen).
  */
-async function noteVisit(pool, { userId, token: raw, seen: rawSeen, left = false } = {}) {
+async function noteVisit(pool, { userId, appId = null, token: raw, seen: rawSeen, left = false } = {}) {
+  const scope = scopeOf(appId);
   const token = cleanToken(raw);
   const seen = parseSeen(rawSeen);
-  if (!userId || !token || !seen) return null;
+  if (!userId || !scope || !token || !seen) return null;
   return transaction(pool, async (db) => {
-    const row = await lockRow(db, userId);
+    const row = await lockRow(db, userId, scope, appId);
     const nowMs = Number(row.now_ms) || Date.now();
     const tabs = liveTabs(row.current_tabs, nowMs);
     if (left) delete tabs[token];
@@ -223,8 +248,8 @@ async function noteVisit(pool, { userId, token: raw, seen: rawSeen, left = false
               left_tab = CASE WHEN $5 THEN $6 ELSE left_tab END,
               left_at = CASE WHEN $5 THEN to_timestamp($2::float8 / 1000) ELSE left_at END,
               updated_at = NOW()
-        WHERE user_id = $1`,
-      [userId, nowMs, JSON.stringify(seen), JSON.stringify(liveTabs(tabs, nowMs)), !!left, token]
+        WHERE user_id = $1 AND scope = $7`,
+      [userId, nowMs, JSON.stringify(seen), JSON.stringify(liveTabs(tabs, nowMs)), !!left, token, scope]
     );
     return { ok: true };
   });
@@ -245,12 +270,13 @@ function cleanOpened({ band, identity, standing } = {}) {
  * record to learn it (`last_visit_seen` is null), so nothing is written.
  * Null when the token, band, identity or standing is not one.
  */
-async function noteOpened(pool, { userId, token: raw, band, identity, standing } = {}) {
+async function noteOpened(pool, { userId, appId = null, token: raw, band, identity, standing } = {}) {
+  const scope = scopeOf(appId);
   const token = cleanToken(raw);
   const entry = cleanOpened({ band, identity, standing });
-  if (!userId || !token || !entry) return null;
+  if (!userId || !scope || !token || !entry) return null;
   return transaction(pool, async (db) => {
-    const row = await lockRow(db, userId);
+    const row = await lockRow(db, userId, scope, appId);
     if (!row.last_visit_seen) return { ok: true };
     const seen = parseSeen(row.last_visit_seen);
     if (!seen) return { ok: true };
@@ -260,8 +286,8 @@ async function noteOpened(pool, { userId, token: raw, band, identity, standing }
     // what it already had, rather than from half a list.
     if (!clean) return { ok: true };
     await db.query(
-      'UPDATE ai_list_visits SET last_visit_seen = $2, updated_at = NOW() WHERE user_id = $1',
-      [userId, JSON.stringify(clean)]
+      'UPDATE ai_list_visits SET last_visit_seen = $2, updated_at = NOW() WHERE user_id = $1 AND scope = $3',
+      [userId, JSON.stringify(clean), scope]
     );
     return { ok: true };
   });
@@ -303,6 +329,34 @@ function demoVisit({ feed = [], work = {}, privateRoots = [] } = {}, now = Date.
   };
 }
 
+/**
+ * Pure: staging's `?demo=1` answer for a project's Workshop list: a last
+ * visit 70 minutes ago that saw what the list holds now (`seen`, which the
+ * page sends with its open on a demo address) but its first two rows of
+ * Needs you, the first row of each standing in its middle band (Waiting on
+ * someone's, In progress's, as the page names them), and its first row of Done, so the before & after shots show the marks on whatever
+ * the staging copy's Workshop lists. Null `seen` (a list not read yet) is a
+ * first visit: nothing marked. The record is the page's own, cleaned as any
+ * is (parseSeen), so nothing it says is taken on trust.
+ */
+function demoWorkshopVisit(rawSeen, now = Date.now(), { needs: dropNeeds = 2, done: dropDone = 1 } = {}) {
+  const seen = parseSeen(rawSeen);
+  if (!seen) return { visit: 'staging-demo-workshop', since: null, seen: null };
+  const drop = (band, n) => Object.fromEntries(Object.entries(band).slice(n));
+  const firsts = new Set();
+  const busy = Object.fromEntries(Object.entries(seen.busy).filter(([, standing]) => {
+    if (firsts.has(standing)) return true;
+    firsts.add(standing);
+    return false;
+  }));
+  return {
+    visit: 'staging-demo-workshop',
+    since: new Date(now - 70 * 60000).toISOString(),
+    seen: { needs: drop(seen.needs, dropNeeds), busy, done: drop(seen.done, dropDone) },
+  };
+}
+
 module.exports = {
   VISIT_GAP_MS, BANDS, MAX_ENTRIES, openVisit, noteVisit, noteOpened, parseSeen, openStep, liveTabs, demoVisit,
+  demoWorkshopVisit, scopeOf,
 };
