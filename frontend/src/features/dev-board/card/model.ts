@@ -540,6 +540,14 @@ export interface RowBrief {
    * list (../list/model.ts) reads it; the columns do not.
    */
   waits?: { why: string | null; who: string } | null;
+  /** 1 Dec 2026 (one task list): a request the viewer has claimed or is making (AppView._issueWorkState's `who`). */
+  claimedYou?: boolean;
+  /**
+   * 1 Dec 2026 (rule 15): an approved change held while its project's main
+   * has its tests run again after a first failure (AppView._mainPauseOf
+   * `confirming`): "Merging in a few minutes".
+   */
+  mergeHeld?: boolean;
   /** When it was made (epoch ms; 0 when unknown). */
   at: number;
   /**

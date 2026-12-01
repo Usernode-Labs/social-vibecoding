@@ -36258,3 +36258,58 @@ html:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-new][data-ws-view="li
 html:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-new][data-ws-view="list"] .dev-ws-allbar:has(> [data-ws-settings-pencil]) > .dev-ws-switch .dev-ws-switch-name {
   max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+
+/* ONE TASK LIST: THE HEAD PINS FROM 768PX, IN BOTH LISTS (1 Dec 2026, rule 8).
+   The Homeroom bot tab's head card and the new Workshop's List head box are
+   one head: from 768px each pins at the top of its scroller while the cards
+   scroll under it, standing on a strip of the page's own ground (the gap
+   above it, its corners and the same gap below), as the Workshop's has since
+   PR #7316: the card is drawn by `::before` and the strip by `::after`, both
+   behind the controls (the head is a stacking context), because the head's
+   own background would be clipped to its corners. On a phone both heads
+   scroll away with the list, so the cards get the whole screen. */
+@media (min-width: 768px) {
+  html:root #ai-screen .ai-lists[data-ai-look="cards"] > [data-ai-sheet="head"] {
+    --ai-head-gap: 8px;
+    position: sticky; top: var(--ai-head-gap); z-index: 20; isolation: isolate;
+    background-color: transparent; box-shadow: none;
+  }
+  html:root #ai-screen .ai-lists[data-ai-look="cards"] > [data-ai-sheet="head"]::before,
+  html:root #ai-screen .ai-lists[data-ai-look="cards"] > [data-ai-sheet="head"]::after {
+    content: ''; position: absolute; pointer-events: none;
+  }
+  html:root #ai-screen .ai-lists[data-ai-look="cards"] > [data-ai-sheet="head"]::before {
+    z-index: -1; inset: 0; border-radius: inherit;
+    background-color: var(--dc-sheet-solid);
+    box-shadow: inset 0 0 0 1px var(--app-sheet-line);
+  }
+  html:root #ai-screen .ai-lists[data-ai-look="cards"] > [data-ai-sheet="head"]::after {
+    z-index: -2; inset: calc(-1 * var(--ai-head-gap)) 0 calc(-1 * var(--list-head-fade));
+    background: var(--home-wallpaper, var(--home-ground));
+    background-attachment: fixed;
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--list-head-fade)), transparent);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - var(--list-head-fade)), transparent);
+  }
+  html[data-browser-scroller] #ai-screen .ai-lists[data-ai-look="cards"] > [data-ai-sheet="head"]::after {
+    background: var(--home-ground);
+  }
+}
+@media (max-width: 767.98px) {
+  html:root #dev-workshop .dev-ws[data-ws-new][data-ws-tab="all"][data-ws-view="list"] .dev-ws-pane-head {
+    position: relative; top: auto;
+  }
+}
+/* BELOW A PINNED HEAD, A FADE, NOT A LINE (1 Dec 2026, rule 8). The ground
+   strip under the head stopped on a hard edge, so a card scrolling up under
+   it was sliced by a band of the page with half a line of text showing. The
+   ground stays behind the head's corners and over its gap above; under it,
+   the strip runs on `--list-head-fade` and fades from the ground to nothing,
+   so what scrolls up goes out softly (the thread page's own head cuts its
+   scroller under its corners instead, which a list that scrolls the page
+   cannot do). One length for both lists' heads. */
+html:root { --list-head-fade: 20px; }
+html:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"][data-ws-head-pinned] .dev-ws-pane-head::after {
+  inset: calc(-1 * var(--ws-head-gap)) 0 calc(-1 * var(--list-head-fade));
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--list-head-fade)), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--list-head-fade)), transparent);
+}

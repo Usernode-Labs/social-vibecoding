@@ -419,7 +419,9 @@ const AppView = {
   _defaultKanbanFilters() {
     // #1935: `assignedToMe` / `yours` are the strip's two quick
     // toggles — one tap, no dialog — for the viewer's own board.
-    return { q: '', priority: null, assignee: null, category: null, needsVote: false, theme: null, assignedToMe: false, yours: false, stage: null };
+    // 1 Dec 2026 (one task list): `kind`, the Homeroom bot tab's kinds
+    // (change, request, vote, solo), which the new Workshop's Filters offers.
+    return { q: '', priority: null, assignee: null, category: null, needsVote: false, theme: null, assignedToMe: false, yours: false, stage: null, kind: null };
   },
   // `?q=<text>` — a deep link to a surface already narrowed to a search, the
   // way `?col=` reaches a column and `?ws=` a tab. Free text, matched by
@@ -492,6 +494,8 @@ const AppView = {
       // With the new Workshop on, "Assigned to you" is not offered, so one
       // left on in storage is dropped rather than narrowing the board unseen.
       if (AppView._newWorkshop()) stored.assignedToMe = false;
+      // The kind is the new Workshop's alone, and only one of the four.
+      if (!AppView._newWorkshop() || !AppView.KANBAN_KINDS.includes(stored.kind)) stored.kind = null;
     } catch { stored = def; }
     // `?yours=1`: All items narrowed to your work, as a link (the Homeroom
     // bot tab's rows, a declared check). Consumed on the first load, as `?q=`
@@ -13538,9 +13542,14 @@ const AppView = {
       const waits = st && (st.stage === 'waiting_for_you' || st.stage === 'stopped')
         ? { why: st.stage === 'stopped' ? 'stopped' : (st.why || null), who: String(it.created_by_username || it.user || '') }
         : null;
+      // 1 Dec 2026 (one task list): claimed or being made by the viewer, as
+      // well as filed by them, is theirs: the List's Needs you takes it when
+      // nobody has started it or it stalled (task-model.ts yoursToMove).
+      const claimedYou = !!ws && ws.who === 'you' && (ws.key === 'claimed' || ws.key === 'working' || ws.key === 'paused');
       return {
         ...base, kind: 'request', noun: 'request', n: Number(it.number) || null, twin: AppView._twinOf(it),
         ...(waits ? { waits } : {}),
+        ...(claimedYou ? { claimedYou: true } : {}),
         category: cat ? cat.label : '', replies: Number(it.chatCount) || 0,
         stage: ws && ws.key !== 'claimed' && ws.key !== 'in_review' ? 'worked' : (ws && ws.key === 'in_review' ? 'vote' : 'request'),
         // Nobody has taken it (the Workshop's "Nobody is on these"), so a
@@ -13583,8 +13592,13 @@ const AppView = {
       // T2.5: its pill is its stored row's words while that row is not up
       // for a vote (_workPill, the change page's header pill).
       const rowPill = AppView._workPill(it, pill);
+      // Rule 15 (1 Dec 2026): approved, and held while main's tests are run
+      // again after a first failure: its row says "Merging in a few minutes".
+      const held = AppView._mainPauseOf(it);
+      const mergeHeld = !!(held && held.confirming) && it.votes_in === true;
       return {
         ...out, stage: 'vote',
+        ...(mergeHeld ? { mergeHeld: true } : {}),
         // A project's first version asks nobody's vote (D1).
         vote: pill ? { yes: pill.yes, need: pill.majority, ask: rowPill === pill && !it.my_vote && !AppView.readOnly && it.first_version !== true } : null,
         ...(rowPill && rowPill !== pill ? { pill: rowPill } : {}),
@@ -16294,9 +16308,25 @@ const AppView = {
     return has(h.sessions, it.id);
   },
 
+  // 1 Dec 2026 (one task list, rule 10): a card's kind as the Homeroom bot
+  // tab's Filters name kinds (frontend/src/features/ai/filter-address.ts
+  // HISTORY_KINDS): a request; a vote (a group decision, a vote to close a
+  // request); a private thread (your own session nobody else can see); else
+  // a change.
+  _devCardKind(kind, item) {
+    const it = item || {};
+    if (kind === 'issue') return 'request';
+    if (kind === 'gov' || (kind === 'merged' && it.row_type === 'close_issue')) return 'vote';
+    if (kind === 'my-session' && !it.shared_at) return 'solo';
+    return 'change';
+  },
+  KANBAN_KINDS: ['change', 'request', 'vote', 'solo'],
+
   _devCardMatches(kind, item, filters) {
     const f = filters || {};
     const it = item || {};
+    // The kind first: it applies to every card, a session's too (below it returns early).
+    if (f.kind && AppView.KANBAN_KINDS.includes(f.kind) && AppView._devCardKind(kind, it) !== f.kind) return false;
     const q = (f.q || '').trim().toLowerCase();
     if (q) {
       let title; let num;
@@ -16457,7 +16487,7 @@ const AppView = {
   _kanbanFiltersActive() {
     const f = AppView._kanbanFilters || {};
     return !!((f.q && f.q.trim()) || f.priority || f.category || f.assignee || f.needsVote || f.theme
-      || f.assignedToMe || f.yours || AppView._kanbanStageValue(f.stage));
+      || f.assignedToMe || f.yours || AppView._kanbanStageValue(f.stage) || f.kind);
   },
 
   // The stored `stage` filter, or null for anything that is not one of the
@@ -16938,7 +16968,7 @@ const AppView = {
       ? (f.assignedToMe && !AppView._newWorkshop() ? 1 : 0) + (f.yours ? 1 : 0)
       : 0;
     return (f.priority ? 1 : 0) + (f.category ? 1 : 0)
-      + (f.assignee ? 1 : 0) + (f.needsVote ? 1 : 0) + (f.theme ? 1 : 0) + quick;
+      + (f.assignee ? 1 : 0) + (f.needsVote ? 1 : 0) + (f.theme ? 1 : 0) + (f.kind ? 1 : 0) + quick;
   },
   // One entry per active filter, in a fixed order — the dismissable chip
   // row's data. The chips themselves (Material selected filter-chip with a
@@ -16966,6 +16996,7 @@ const AppView = {
       });
     }
     if (f.needsVote) chips.push({ key: 'needsVote', label: PlatformI18n.t('changes:board.filterChip.needsVote') });
+    if (f.kind && AppView.KANBAN_KIND_CHIP_IDS[f.kind]) chips.push({ key: 'kind', label: PlatformI18n.t(AppView.KANBAN_KIND_CHIP_IDS[f.kind]) });
     // Same rule as the count: a dismissable chip for a filter whose own
     // toggle is two controls away would be the same state said twice.
     if (AppView._quickFiltersInDialog) {
@@ -16979,6 +17010,13 @@ const AppView = {
     // is the piece this change deliberately leaves.
     if (f.theme) chips.push({ key: 'theme', label: PlatformI18n.t('changes:board.filterChip.category', { category: AppView._workshopThemeName(f.theme) }) });
     return chips;
+  },
+  // The kind chip's whole label, one message per kind (1 Dec 2026).
+  KANBAN_KIND_CHIP_IDS: {
+    change: 'changes:board.filterChip.kindChange',
+    request: 'changes:board.filterChip.kindRequest',
+    vote: 'changes:board.filterChip.kindVote',
+    solo: 'changes:board.filterChip.kindSolo',
   },
   // The priority chip's whole label, one message per priority.
   KANBAN_PRIORITY_CHIP_IDS: {
@@ -17050,6 +17088,7 @@ const AppView = {
         needsVote: !!f.needsVote,
         assignedToMe: !!f.assignedToMe,
         yours: !!f.yours,
+        kind: f.kind || null,
       },
       categories: AppView._kanbanCategoryChoices(),
       assignees: AppView._kanbanAssigneeOptions(),
@@ -17072,6 +17111,7 @@ const AppView = {
       category: n.category || null,
       assignee: n.assignee || null,
       needsVote: !!n.needsVote,
+      kind: AppView.KANBAN_KINDS.includes(n.kind) ? n.kind : null,
       // ONLY WHEN THE DIALOG OWNED THEM. Its values are a snapshot taken at
       // open; if the strip has the toggles instead, the reader may have
       // flipped one since, and writing the stale snapshot back over it would
@@ -18065,8 +18105,11 @@ const AppView = {
 
   // Restore an archived session (delegated from the archived toggle's
   // Unarchive buttons).
-  async _unarchiveSession(sessionId, btn) {
+  // `btn` is the press's own button, which says it is working; the new
+  // Workshop's List presses a picture row instead (1 Dec 2026), and has none.
+  async _unarchiveSession(sessionId, pressed) {
     if (!sessionId) return;
+    const btn = pressed || { textContent: '', disabled: false };
     const original = btn.textContent;
     btn.textContent = '...';
     btn.disabled = true;

@@ -166,6 +166,11 @@ SELECT t.id, t.app_id, mine.own, mine.wrote, t.number, t.kind, t.title AS thread
        ch.id AS change_id, ch.pr_number, ch.status AS change_status, ch.user_id AS change_user,
        ch.title AS change_title, ch.promoted_at, ch.merged_at, ch.live_at, ch.last_activity_at,
        ch.voted, ch.my_vote, ch.check_state, ch.needs_fix,
+       -- 1 Dec 2026 (one task list): its tally while it is up for a vote,
+       -- for the row's "Up for a vote · 2/3"; and whether its project's main
+       -- is having its tests run again after a first failure, which holds an
+       -- approved change's merge for a few minutes (main-watch.js).
+       ch.yes_votes, ch.votes_required, a.main_check_state,
        -- #6282: an update on its way holds the vote the change would ask for.
        -- #6600: and why a takeover's last attempt failed, when it did.
        ch.update_coming, ch.update_ask, ch.update_failed,
@@ -235,6 +240,10 @@ SELECT t.id, t.app_id, mine.own, mine.wrote, t.number, t.kind, t.title AS thread
              WHERE v.session_id = cs.id AND v.user_id = $1
                AND v.approval_epoch IS NOT DISTINCT FROM cs.approval_epoch
              LIMIT 1) AS my_vote,
+           (SELECT COUNT(*) FROM pr_votes v
+             WHERE v.session_id = cs.id AND v.vote = 'yes'
+               AND v.approval_epoch IS NOT DISTINCT FROM cs.approval_epoch)::int AS yes_votes,
+           cs.votes_required,
            -- Waits on its author for a fix, as the Workshop's Waiting on you
            -- read it (AppView._workshopNeedsFix): its checks failed, its
            -- preview did not build, or a merge attempt hit a conflict that
@@ -601,6 +610,18 @@ function standing(row, viewerId, now = new Date(), botId = null, work = null, vi
   // "Syncing with main · You said yes", the same words its page draws, and a
   // push that retired their yes (another approval epoch) has none to show.
   if (row.my_vote === 'yes' || row.my_vote === 'no') out.myVote = row.my_vote;
+  // 1 Dec 2026 (one task list): up for a vote, its tally, for the row's
+  // "Up for a vote · 2/3"; how many it needs only once the server has fixed
+  // it (votes_required), else the row says its yes votes alone.
+  if (state.stage === 'up_for_vote' && row.yes_votes != null) {
+    const need = Number(row.votes_required);
+    out.votes = { yes: Number(row.yes_votes) || 0, need: Number.isInteger(need) && need > 0 ? need : null };
+  }
+  // Rule 15: approved and waiting to merge while main's tests are run again
+  // after a first failure (main-watch.js 'confirming'): "Merging in a few
+  // minutes" on its row.
+  if (status === 'promoted' && row.main_check_state === 'confirming'
+      && (state.stage === 'going_live' || code === 'approved_checking')) out.mergeHeld = true;
   // #6282: what was asked for, on an update on its way.
   if ((state.line?.code === 'revising' || state.line?.code === 'update_queued') && row.update_ask) out.ask = clip(row.update_ask);
   // A request nobody has started on for a week says how long.

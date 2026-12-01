@@ -87,12 +87,15 @@ test('four cards in the Workshop\'s order, Needs you open and the rest shut, eac
   for (const sheet of ['others', 'busy', 'live']) assert.match(html, new RegExp(`data-ai-sheet="${sheet}" data-board-card="shut"`), `${sheet} starts shut`);
   const card = (sheet, next) => html.slice(at(sheet), next ? at(next) : undefined);
   assert.match(card('open', 'others'), /data-board-card-n="">1</);
-  // Waiting on someone: the two that wait, and the one nobody is moving (stopped).
-  assert.match(card('others', 'busy'), /data-board-card-n="">3</);
+  // 1 Dec 2026 (one task list): Waiting on someone is what waits on another
+  // person: the one nobody is moving (stopped).
+  assert.match(card('others', 'busy'), /data-board-card-n="">1</);
   assert.match(card('others', 'busy'), new RegExp(message('messages:ai.cards.others.still', { count: 1 })));
-  assert.match(card('others', 'busy'), new RegExp(message('project:boardList.card.progress.review', { count: 1 })));
-  // In progress: only what is being made.
-  assert.match(card('busy', 'live'), /data-board-card-n="">1</);
+  // In progress: what is being made, a build waiting its turn among it, and
+  // the change up for a vote that is not yours to vote on (rule 1).
+  assert.match(card('busy', 'live'), /data-board-card-n="">3</);
+  assert.match(card('busy', 'live'), new RegExp(message('project:boardList.card.progress.making', { count: 2 })));
+  assert.match(card('busy', 'live'), new RegExp(message('project:boardList.card.progress.review', { count: 1 })));
   // Done: this week's count, its day bar and what went live today.
   assert.match(card('live'), /data-board-card-n="">1</);
   assert.match(card('live'), /data-board-card-days=""/);
@@ -128,12 +131,22 @@ test('rows are picture rows: the picture, else the glyph (a lock for a private t
   assert.match(row('A vote with shots'), /data-ai-line-where="">Garden club · #7</);
 });
 
-test('the lines: Waiting on someone is what waits, and what nobody is moving; In progress the rest', () => {
-  const l = loadTsx('frontend/src/features/ai/lines.ts');
-  const progress = [thread(1, 'building'), thread(2, 'stopped'), thread(3, 'waiting_for_you')];
-  const waiting = [thread(4, 'up_for_vote')];
-  assert.deepEqual(l.makingOnly(progress).map((t) => t.threadId), [1]);
-  assert.deepEqual(l.waitingOnOthers(progress, waiting).map((t) => t.threadId), [2, 3, 4]);
+test('the lines: a thread is placed by the one set of rules (task-model.ts), off its facts (model.ts threadTask)', () => {
+  const m = loadTsx('frontend/src/features/ai/model.ts');
+  const r = loadTsx('frontend/src/features/dev-board/list/task-model.ts');
+  const card = (th) => r.cardOf(m.threadTask(th));
+  assert.equal(card(thread(1, 'building')), 'progress');
+  assert.equal(card(thread(2, 'stopped')), 'others', 'began and stalled: waits on somebody');
+  assert.equal(card(thread(3, 'waiting_for_you', { who: 'jo' })), 'others');
+  assert.equal(m.threadTask(thread(3, 'waiting_for_you', { who: 'jo' })).waitsOn, 'jo');
+  assert.equal(card(thread(4, 'up_for_vote')), 'progress', 'a vote that is not yours to cast (or cast already) waits for approval');
+  assert.equal(card(thread(5, 'reading', { work: { stage: 'reading', line: { code: 'waiting' } } })), 'others', 'nobody has started it');
+  // Rule 2b: yours (filed, or being made by you) and nobody has started it, or it stalled: Needs you.
+  assert.equal(card(thread(6, 'reading', { whoYou: true, work: { stage: 'reading', line: { code: 'waiting' } } })), 'needs');
+  assert.equal(card(thread(7, 'stopped', { by: 'you' })), 'needs');
+  assert.equal(card(thread(8, 'checking')), 'progress');
+  assert.equal(m.threadTask(thread(8, 'going_live', { mergeHeld: true })).stage, 'merging', 'rule 15');
+  assert.deepEqual({ ...m.threadTask(thread(9, 'up_for_vote', { votes: { yes: 2, need: 3 }, myVote: 'yes' })).vote }, { yes: 2, need: 3, mine: 'yes' });
 });
 
 test('Needs you cards and threads carry their picture and who made them', () => {
