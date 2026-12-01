@@ -2131,6 +2131,13 @@
       "preview": "sql"
     },
     {
+      "source": "src/services/thread-spin-out.js",
+      "kind": "runtime-built-identifier",
+      "fingerprint": "0d4a4a2f5ee4c274f7f3",
+      "count": 1,
+      "preview": "SPUN_OUT_SQL"
+    },
+    {
       "source": "src/services/threads.js",
       "kind": "runtime-built-identifier",
       "fingerprint": "3e276e9485da30387b4b",
