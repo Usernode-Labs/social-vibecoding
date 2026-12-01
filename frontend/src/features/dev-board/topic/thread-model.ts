@@ -149,6 +149,13 @@ export interface ThreadPayload {
    * request whose page it is on.
    */
   elsewhere?: ThreadElsewhere[];
+  /**
+   * 1 Dec 2026 (services/thread-spin-out.js): on a change's own thread, the
+   * request it was made for, which closed while it was still open; on a
+   * request's thread, the changes that went on in threads of their own.
+   */
+  spunOutOf?: { number: number; title: string | null; closedAt: string | null; at: string | null } | null;
+  spunOut?: { id: number; number: number | null; title: string | null; at: string | null }[];
 }
 
 export interface ThreadElsewhere {

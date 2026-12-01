@@ -866,6 +866,9 @@ async function threadPage(db, { thread, viewerId = null, owner = null, repo = nu
     items,
     follow,
     elsewhere: await changesElsewhere(db, { thread, numbers: requests, viewerId }),
+    // 1 Dec 2026: a change that went on without its closed request, and
+    // where it came from (spinOutClosed).
+    ...(await require('./thread-spin-out').spinOutFacts(db, { thread, viewerId })),
   };
 }
 
@@ -1014,7 +1017,8 @@ async function closeRivals(db, { appId, prNumber, deps = {} }) {
     if (!won) return [];
     const { rows: rivals } = await db.query(
       `SELECT id, status FROM chat_sessions
-        WHERE thread_id = $1 AND id <> $2 AND status = 'promoted' AND is_headless = FALSE
+        WHERE (thread_id = $1 OR thread_id IN (SELECT id FROM threads WHERE spun_out_of = $1))
+          AND id <> $2 AND status = 'promoted' AND is_headless = FALSE
           AND COALESCE(linked_issues, '{}'::int[]) && COALESCE($3::int[], '{}'::int[])`,
       [won.thread_id, won.id, won.linked_issues || []]
     );
@@ -1076,7 +1080,8 @@ async function closeThreadChanges(db, { appId, threadId, closed: numbers = [], c
   if (!wanted.length) return [];
   const { rows } = await db.query(
     `SELECT id, status FROM chat_sessions
-      WHERE app_id = $1 AND thread_id = $2 AND status = 'promoted' AND is_headless = FALSE
+      WHERE app_id = $1 AND status = 'promoted' AND is_headless = FALSE
+        AND (thread_id = $2 OR thread_id IN (SELECT id FROM threads WHERE spun_out_of = $2))
         AND COALESCE(linked_issues, '{}'::int[]) && $3::int[]
       ORDER BY id`,
     [appId, threadId, wanted]

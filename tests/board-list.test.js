@@ -289,6 +289,29 @@ test('a read of the tab\'s lists that leaves one out says why, in the tab\'s wor
   assert.match(read('frontend/src/features/ai/desk.ts'), /void read\.then\(\(\{ failed \}\) => \{ if \(failed && kept && kept\.read === read\) kept = null; \}\);/);
 });
 
+test('the new Workshop\'s list has one head box: New chat ends its first line, and no Homeroom bot card sits over the cards (1 Dec 2026)', () => {
+  const list = read(LIST);
+  const cards = list.slice(list.indexOf('// ── The new Workshop: the board\'s rows'), list.indexOf('// ── Everyone\'s'));
+  assert.ok(cards.length > 0);
+  assert.doesNotMatch(cards, /headCard\(/, 'the cards carry the counts: no BotHero over them');
+  assert.match(cards, /<div className="ai-lists flex min-w-0 flex-col gap-3">\s*\{\/\*[^]*?\*\/\}\s*<ListCard\s+id="needs"/);
+  // The old Workshop's list and Your work keep the tab's head line.
+  assert.match(list, /\{headCard\(read, lines\.needCount, lines\.progressCount\)\}/);
+  const ws = read('frontend/src/features/dev-board/workshop/workshop.tsx');
+  assert.match(ws, /import \{ NewChatButton \} from '\.\.\/\.\.\/ai\/new-chat-button';/);
+  // In the head's bar, after the switch, only with the new Workshop's list and somebody signed in.
+  const bar = ws.slice(ws.indexOf('<div className="dev-ws-allbar" data-ws-allbar="">'), ws.indexOf('{group === \'stage\' && !listView ? <StageStrip /> : null}'));
+  assert.ok(bar.indexOf('<ListSwitch') > 0 && bar.indexOf('<ListSwitch') < bar.indexOf('data-ws-new-chat'));
+  assert.match(bar, /\{newWorkshop && group === 'stage' && listView && slug && signedInViewer\(\) \? \(\s*<span className="dev-ws-newchat" data-ws-new-chat="">\s*<NewChatButton onOpen=\{openNewChatFromHead\} \/>\s*<\/span>\s*\) : null\}/);
+  // The card's own behaviour: beside the list where the chat is, else the tab's New chat set to this project.
+  assert.match(ws, /const openNewChatFromHead = \(\) => \{\s*if \(newChatBeside\(\)\) return;\s*if \(v\.slug && typeof window !== 'undefined'\) window\.location\.hash = botNewAddress\(\{ project: v\.slug \}\);\s*\};/);
+  // Laid out as one box: the switch beside Board/List, a spacer, New chat at the end; the search and the chips on the line under it.
+  const css = read('public/css/app.css');
+  assert.match(css, /\.dev-ws\[data-ws-new\]\[data-ws-view="list"\] \.dev-ws-allbar > \.dev-ws-newchat \{ order: 1; display: inline-flex; flex: none; margin-inline-start: auto; \}/);
+  assert.match(css, /\.dev-ws\[data-ws-new\]\[data-ws-view="list"\] \.dev-ws-allbar > \.dev-ws-viewbar \{ flex: 0 0 auto; \}/);
+  assert.match(css, /\.dev-ws\[data-ws-new\]\[data-ws-view="list"\] \.dev-ws-allbar::after \{ content: ""; order: 2; flex: 0 0 100%; height: 0; \}/);
+});
+
 test('the list leads with the Homeroom bot tab\'s head, and New chat and a private thread open beside it (30 Nov 2026)', () => {
   const list = read(LIST);
   // The tab's own head line over either view, for somebody signed in.
