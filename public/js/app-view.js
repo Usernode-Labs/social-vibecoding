@@ -13694,9 +13694,14 @@ const AppView = {
       // tests failing, which waits on its author's fix.
       const checkingWord = checking ? AppView._checkingWord(it) : null;
       const failing = !mergeHeld && it.check_state === 'failing';
+      // 1 Dec 2026: a turn running on it (Homeroom bot fixing it, or its
+      // owner's agent) is running: In progress, "Fixing", whatever its
+      // checks say (task-model.ts; the tab reads the same off its change).
+      const turning = !mergeHeld && AppView._sessionBusy(it);
       return {
         ...out, stage: 'vote',
         ...(mergeHeld ? { mergeHeld: true } : {}),
+        ...(turning ? { turning: true } : {}),
         ...(checking ? { checking: true } : {}),
         ...(checkingWord ? { checkingWord } : {}),
         ...(failing ? { failing: true } : {}),

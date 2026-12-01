@@ -550,6 +550,12 @@ export interface RowBrief {
   /** 1 Dec 2026: up for review with its tests failing: it waits on its author's fix. */
   failing?: boolean;
   /**
+   * 1 Dec 2026: a turn is running on the change right now (Homeroom bot's
+   * fix, its owner's agent; AppView._sessionBusy): it is running, whatever
+   * its checks say (./../list/model.ts entryTask).
+   */
+  turning?: boolean;
+  /**
    * A request Homeroom bot has handed to a person, or stopped on: nothing
    * moves until somebody answers (its standing, AppView._issueStanding).
    * `why` is what it waits for ('plan', 'question', 'decide', 'needs_detail',

@@ -5,9 +5,10 @@
  * a question, somebody naming you, a change whose shots are not taken yet.
  * There the frame held the project's tile, which on a list of one project's
  * was the same tile down the whole list. It holds what the row is instead,
- * by the glyph the row already carries (./lines.ts `Glyph`): a ballot for a
- * vote, a bubble for a request, a clock for what waits, a tick for what
- * went live.
+ * by the glyph the row already carries (./lines.ts `Glyph`, picked by the
+ * one rule both lists share, ../dev-board/list/task-model.ts glyphOf): a
+ * bubble for a request, code for a change, a ballot for a vote, a tick for
+ * what went live.
  *
  * Nothing here is new information: the row's words say the same. It is
  * there so a column of frames reads as a column of different things.

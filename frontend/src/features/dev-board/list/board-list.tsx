@@ -96,7 +96,7 @@ import {
 import { WORKSHOP_CHAT_HOST } from './beside-chat';
 import { usePrefs } from './prefs';
 import { TaskCards } from './task-cards';
-import { doneWords } from './task-model';
+import { doneWords, glyphOf, rowNumbers } from './task-model';
 import { useProjectSearch } from './project-search';
 import { setCardOpen, useOpenCards, type CardKey } from './open-cards';
 import { DoneWeeks, dayStartUtc, doneDays, doneRows, yoursDoneHead, type DoneItem } from './done-weeks';
@@ -428,19 +428,11 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   // What a board row is, in the glyph the tab's rows carry: on the new
   // Workshop's picture rows, it stands where a row with no picture has none
   // (../../ai/glyph-tile.tsx). A row the tab listed keeps the tab's.
+  // 1 Dec 2026 (one row, both lists): by the one rule the tab's rows are
+  // drawn by (./task-model.ts glyphOf): what it is, unless it asks you.
   const entryGlyph = (item: Item<Line>): Glyph => {
     if (item.line) return item.line.glyph;
-    const e = item.entry!;
-    const end = item.end;
-    if (end.kind === 'vote') return 'ballot';
-    if (end.kind === 'tick') return 'check';
-    if (end.kind === 'waits' || end.kind === 'yours') {
-      if (end.why === 'question' || end.why === 'needs_detail') return 'chat';
-      if (end.why === 'plan') return end.kind === 'yours' ? 'play' : 'clock';
-      return end.kind === 'yours' ? 'hand' : 'clock';
-    }
-    if (e.row.brief!.kind === 'request') return 'bubble';
-    return e.col === 'inreview' ? 'clock' : 'code';
+    return glyphOf(entryTask(item, myVoteOf(item)), entryKind(item.entry!.row.brief!));
   };
   // The viewer's own vote on a change up for one, off the card's vote specs.
   const myVoteOf = (item: Item<Line>): 'yes' | 'no' | null => {
@@ -461,7 +453,9 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
       kind: b.kind,
       app,
       glyph: newWorkshop ? entryGlyph(item) : 'code',
-      number: Number(b.n) || null,
+      // Its number by the tab's rule too (./task-model.ts rowNumbers): a
+      // change's own, said with what it is for ("PR#7315 · … · for #7329").
+      number: rowNumbers({ kind: entryKind(b), own: Number(b.n) || null, change: b.noun === 'change' ? Number(b.n) || null : null, requests: b.linked }).number,
       title,
       right: end ? end.text : '',
       tooltip: title,
