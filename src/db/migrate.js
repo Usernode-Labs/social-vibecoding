@@ -2509,7 +2509,9 @@ async function seedStagingCloseVote(pool) {
 // no branch and no pull request, archived two days ago with the reason the
 // pass gives and the line the proposal machine writes for it. Nothing here
 // is a signal the code reads to decide anything. Idempotent by slug and
-// title; strictly a no-op outside staging.
+// title; strictly a no-op outside staging. Its id is fixed (9073590, far
+// past any real change's) so its page has one address the shots can open:
+// an archived card on the board is not a link.
 async function seedStagingNeverBuiltArchived(pool) {
   if (process.env.USERNODE_ENV !== 'staging') return seedSkipped('not staging');
   const tx = await pool.connect();
@@ -2531,11 +2533,11 @@ async function seedStagingNeverBuiltArchived(pool) {
     }
     const title = 'Staging demo: sort recipes by cooking time';
     const change = (await tx.query(
-      `INSERT INTO chat_sessions (app_id, user_id, session_title, status, close_reason,
+      `INSERT INTO chat_sessions (id, app_id, user_id, session_title, status, close_reason,
                                   created_at, last_activity_at, archived_at)
-       SELECT $1, $2, $3::text, 'archived', 'never-built',
+       SELECT 9073590, $1, $2, $3::text, 'archived', 'never-built',
               NOW() - INTERVAL '40 days', NOW() - INTERVAL '35 days', NOW() - INTERVAL '2 days'
-        WHERE NOT EXISTS (SELECT 1 FROM chat_sessions WHERE app_id = $1 AND session_title = $3::text)
+        WHERE NOT EXISTS (SELECT 1 FROM chat_sessions WHERE id = 9073590 OR (app_id = $1 AND session_title = $3::text))
        RETURNING id`, [app.id, member.id, title])).rows[0];
     if (change) {
       await tx.query(
