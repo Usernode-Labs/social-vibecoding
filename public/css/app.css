@@ -12271,18 +12271,30 @@ html:root:not(.in-side-panel) body #app-view > #app-content > .dc-lift-strip:has
   background-size: 92% 0.75rem, 88% 0.75rem, 60% 0.625rem, calc(100% - 2rem) 17rem, 34% 0.75rem, 6rem 2.25rem, 6rem 2.25rem;
   background-position: 1rem 1.25rem, 1rem 2.5rem, 1rem 3.75rem, 1rem 5.5rem, 1rem 24.75rem, calc(100% - 7.5rem) 26.5rem, calc(100% - 1rem) 26.5rem;
 }
-/* TWO COLUMNS ON A WIDE WINDOW (asked 20 Nov 2026), as the page is once it has loaded: from 1180px "How it got here"
+/* THE THREAD PAGE ASKS ITS OWN WIDTH (1 Dec 2026). A request's, a change's, a decision's and a private thread's page
+   (group-chat/thread-page.tsx, `.dev-request[data-thread-page]`) is drawn in four places: its own page, the column
+   beside the Homeroom bot tab's lists (a frame), the Workshop's panel beside its list, and a private thread's column.
+   Its one-or-two-column switch used to ask the WINDOW (1180px), which the frame answered with the column's width and
+   the Workshop's panel with the whole window's, so the same page was drawn two ways at one width (#7338). Whatever
+   holds the page is now a container, `thread-page`, and every width rule for the page's own parts asks it: wide from
+   888px of page, which is where the page stood at a 1180px window beside the 212px sidebar. With the sidebar folded,
+   in a wide column or panel, or with the reader open, the page follows the room it has. A phone's rules are still the
+   window's (a separate change). tests/thread-panel-alignment.test.js holds that no window width query styles these
+   parts again. The wide grid's rules keep the weight their old scope had (the `:not(.thread-page-any)`s stand in for
+   the panel and reader exclusions they dropped), so on the full page they win and lose exactly where they did. */
+html:root :has(> .dev-request[data-thread-page]) { container: thread-page / inline-size; }
+/* TWO COLUMNS ON A WIDE PAGE (asked 20 Nov 2026), as the page is once it has loaded: from 888px of page "How it got here"
    stands beside the card, so while the page loads the head and the card keep to their own column and the outline of
    that list stands in the second one (the empty head draws it: the list's own host is not laid out until it has
    something in it). 332px and 20px are the page's own column and gap (`--thread-rail-w`, `--thread-rail-gap`). */
-@media (min-width: 1180px) {
-  html:not(.in-side-panel) #dev-topic-thread:not(.dev-ws-side-page) .dev-request :is(#gc-thread-bar, #gc-thread-head):empty { margin-inline-end: calc(1rem + 332px + 20px); }
+@container thread-page (min-width: 888px) {
+  html:root :is(.gc-tab-body, .dev-ws-side-body) > #dev-topic-thread .dev-request :is(#gc-thread-bar, #gc-thread-head):empty { margin-inline-end: calc(1rem + 332px + 20px); }
   /* The second column stands from the page's top line, beside the head, as "How it got here" does once it is drawn:
      its heading, then five steps, each a disc, a name and a line under it. */
   /* The reply box ends where the card does, as it will once the list beside it is drawn. */
-  html:not(.in-side-panel) #dev-topic-thread:not(.dev-ws-side-page) .dev-request:has(#gc-thread-head:empty) .dev-request-sheet > :is(.messages-composer, .messages-jump, .messages-status-line) { margin-inline-end: calc(332px + 20px); }
-  html:not(.in-side-panel) #dev-topic-thread:not(.dev-ws-side-page) .dev-request #gc-thread-bar:empty { position: relative; }
-  html:not(.in-side-panel) #dev-topic-thread:not(.dev-ws-side-page) .dev-request #gc-thread-bar:empty::after {
+  html:root :is(.gc-tab-body, .dev-ws-side-body) > #dev-topic-thread .dev-request:has(#gc-thread-head:empty) .dev-request-sheet > :is(.messages-composer, .messages-jump, .messages-status-line) { margin-inline-end: calc(332px + 20px); }
+  html:root :is(.gc-tab-body, .dev-ws-side-body) > #dev-topic-thread .dev-request #gc-thread-bar:empty { position: relative; }
+  html:root :is(.gc-tab-body, .dev-ws-side-body) > #dev-topic-thread .dev-request #gc-thread-bar:empty::after {
     content: "";
     position: absolute;
     inset-block-start: 0;
@@ -30594,16 +30606,6 @@ body {
 .dev-ws-side-close { width: 30px; padding: 0; justify-content: center; }
 .dev-ws-side-full { margin-inline-start: auto; }
 .dev-ws-side-page { flex: 1 1 auto; min-height: 0; overflow: auto; }
-/* THE PANEL'S PAGE READS ITS OWN WIDTH (1 Dec 2026). The Homeroom bot tab's
-   column draws the same page in a frame, whose viewport is the column, so
-   the page's width rules (a narrow page's folded rail, its tighter card) ask
-   the column's width there. Here the page is in the Workshop's own document,
-   where a viewport query asks the WINDOW's width, always 1180px or more
-   while the panel is up, and the panel drew the wide page's rules at half
-   their width. The page is a container instead, and each width rule the
-   page's cards read has a container twin beside it (`@container ws-page`),
-   so the panel's page is drawn as the column's is at the same width. */
-html:root .dev-ws-side-page { container: ws-page / inline-size; }
 /* #4875, #6230: the page and, beside it, the detail column. The page and
    the plan share the panel in halves (app.css's detail-column section at the
    foot of this file); below 1180px there is no panel, so a row opens the
@@ -32086,10 +32088,10 @@ html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev
   height: calc(12px + var(--composer-tuck, 0px));
 }
 /* The handle between the card and the timeline: only on a wide page, where
-   the timeline stands beside the card (the 1180px block above). */
+   the timeline stands beside the card (the wide block above, from 888px of page). */
 .dev-request-rail-divider { display: none; }
-@media (min-width: 1180px) {
-  html:root:not(.in-side-panel) .gc-tab-body:not(:has(> .gc-spec-side-panel-open)) #dev-topic-thread:not(.dev-ws-side-page) .dev-request:has(.dev-request-rail:not(:empty)):has(.dev-thread-card) .dev-request-rail-divider {
+@container thread-page (min-width: 888px) {
+  html:root:not(.thread-page-any) :is(.gc-tab-body, .dev-ws-side-body):not(.thread-page-any) > #dev-topic-thread:not(.thread-page-any) .dev-request:has(.dev-request-rail:not(:empty)):has(.dev-thread-card) .dev-request-rail-divider {
     display: block;
     position: absolute;
     z-index: 4;
@@ -32464,20 +32466,7 @@ html:root:is(:not(.dark):not([data-app-tone="dark"]), .dark:not([data-app-tone="
 /* NARROW: one column. The rail sits between the root post and the replies,
    its earlier steps folded into the pile until the reader opens them, and
    the open steps tighter than a wide page's. */
-@media (max-width: 1179.98px) {
-  .dev-rail[data-rail-fold="shut"] .dev-rail-pile { display: flex; }
-  .dev-rail[data-rail-fold="shut"] .dev-rail-step:not([data-rail-now], [data-rail-after]) { display: none; }
-  .dev-rail[data-rail-fold="open"] .dev-rail-less { display: inline-flex; }
-  .dev-rail-step { padding: 4px 6px 6px; }
-  .dev-rail-step::before { top: 32px; bottom: -2px; }
-  .dev-rail-step[data-rail-now] { padding-top: 8px; }
-  .dev-rail-step[data-rail-now]::before { top: 36px; }
-  .dev-rail-line { line-height: 20px; }
-  .dev-rail-desc { line-height: 18px; }
-  .dev-rail-note { margin-top: 6px; padding: 8px 12px; }
-}
-/* Its twin in the Workshop's panel (THE PANEL'S PAGE READS ITS OWN WIDTH). */
-@container ws-page (max-width: 1179.98px) {
+@container thread-page (max-width: 887.98px) {
   .dev-rail[data-rail-fold="shut"] .dev-rail-pile { display: flex; }
   .dev-rail[data-rail-fold="shut"] .dev-rail-step:not([data-rail-now], [data-rail-after]) { display: none; }
   .dev-rail[data-rail-fold="open"] .dev-rail-less { display: inline-flex; }
@@ -32575,8 +32564,8 @@ html.in-side-panel.side-panel-beside-ai .dev-thread-kicker { display: none; }
 /* WIDE: two columns. The page's header row runs across both; under it the
    root post and the replies are cards in the first column, and the rail is
    a card that stays put beside them. */
-@media (min-width: 1180px) {
-  html:root:not(.in-side-panel) .gc-tab-body:not(:has(> .gc-spec-side-panel-open)) #dev-topic-thread:not(.dev-ws-side-page) .dev-request:has(.dev-request-rail:not(:empty)) {
+@container thread-page (min-width: 888px) {
+  html:root:not(.thread-page-any) :is(.gc-tab-body, .dev-ws-side-body):not(.thread-page-any) > #dev-topic-thread:not(.thread-page-any) .dev-request:has(.dev-request-rail:not(:empty)) {
     --thread-rail-w: 332px;
     --thread-rail-gap: 20px;
     /* The reply box ends where the card does (below); the scroller's foot
@@ -32584,17 +32573,17 @@ html.in-side-panel.side-panel-beside-ai .dev-thread-kicker { display: none; }
     --composer-end: calc(var(--thread-rail-w) + var(--thread-rail-gap));
     max-width: 1132px;
   }
-  html:root:not(.in-side-panel) .gc-tab-body:not(:has(> .gc-spec-side-panel-open)) #dev-topic-thread:not(.dev-ws-side-page) .dev-request:has(.dev-request-rail:not(:empty)) .dev-request-scroll {
+  html:root:not(.thread-page-any) :is(.gc-tab-body, .dev-ws-side-body):not(.thread-page-any) > #dev-topic-thread:not(.thread-page-any) .dev-request:has(.dev-request-rail:not(:empty)) .dev-request-scroll {
     display: grid;
     grid-template-columns: minmax(0, 1fr) var(--thread-rail-w);
     column-gap: var(--thread-rail-gap);
     align-content: start;
     padding-bottom: 12px;
   }
-  html:root:not(.in-side-panel) .gc-tab-body:not(:has(> .gc-spec-side-panel-open)) #dev-topic-thread:not(.dev-ws-side-page) .dev-request:has(.dev-request-rail:not(:empty)) :is(#gc-thread-head, #gc-thread-messages) { grid-column: 1; }
-  html:root:not(.in-side-panel) .gc-tab-body:not(:has(> .gc-spec-side-panel-open)) #dev-topic-thread:not(.dev-ws-side-page) .dev-request:has(.dev-request-rail:not(:empty)) #gc-thread-head { grid-row: 1; }
-  html:root:not(.in-side-panel) .gc-tab-body:not(:has(> .gc-spec-side-panel-open)) #dev-topic-thread:not(.dev-ws-side-page) .dev-request:has(.dev-request-rail:not(:empty)) #gc-thread-messages { grid-row: 2; }
-  html:root:not(.in-side-panel) .gc-tab-body:not(:has(> .gc-spec-side-panel-open)) #dev-topic-thread:not(.dev-ws-side-page) .dev-request:has(.dev-request-rail:not(:empty)) .dev-request-rail {
+  html:root:not(.thread-page-any) :is(.gc-tab-body, .dev-ws-side-body):not(.thread-page-any) > #dev-topic-thread:not(.thread-page-any) .dev-request:has(.dev-request-rail:not(:empty)) :is(#gc-thread-head, #gc-thread-messages) { grid-column: 1; }
+  html:root:not(.thread-page-any) :is(.gc-tab-body, .dev-ws-side-body):not(.thread-page-any) > #dev-topic-thread:not(.thread-page-any) .dev-request:has(.dev-request-rail:not(:empty)) #gc-thread-head { grid-row: 1; }
+  html:root:not(.thread-page-any) :is(.gc-tab-body, .dev-ws-side-body):not(.thread-page-any) > #dev-topic-thread:not(.thread-page-any) .dev-request:has(.dev-request-rail:not(:empty)) #gc-thread-messages { grid-row: 2; }
+  html:root:not(.thread-page-any) :is(.gc-tab-body, .dev-ws-side-body):not(.thread-page-any) > #dev-topic-thread:not(.thread-page-any) .dev-request:has(.dev-request-rail:not(:empty)) .dev-request-rail {
     grid-column: 2;
     grid-row: 1 / span 2;
     align-self: start;
@@ -32605,11 +32594,11 @@ html.in-side-panel.side-panel-beside-ai .dev-thread-kicker { display: none; }
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-  html:root:not(.in-side-panel) .gc-tab-body:not(:has(> .gc-spec-side-panel-open)) #dev-topic-thread:not(.dev-ws-side-page) .dev-request:has(.dev-request-rail:not(:empty)) .dev-rail { padding: 16px 10px 8px; }
+  html:root:not(.thread-page-any) :is(.gc-tab-body, .dev-ws-side-body):not(.thread-page-any) > #dev-topic-thread:not(.thread-page-any) .dev-request:has(.dev-request-rail:not(:empty)) .dev-rail { padding: 16px 10px 8px; }
   /* The header row ends where the card does, so ⋯ is on the card and not
      over the timeline. (19 Nov 2026: it says the title, as it does on every
      page; the card under it starts at the words.) */
-  html:root:not(.in-side-panel) .gc-tab-body:not(:has(> .gc-spec-side-panel-open)) #dev-topic-thread:not(.dev-ws-side-page) .dev-request:has(.dev-request-rail:not(:empty)) .dev-request-bar { margin-inline-end: calc(var(--thread-rail-w) + var(--thread-rail-gap)); }
+  html:root:not(.thread-page-any) :is(.gc-tab-body, .dev-ws-side-body):not(.thread-page-any) > #dev-topic-thread:not(.thread-page-any) .dev-request:has(.dev-request-rail:not(:empty)) .dev-request-bar { margin-inline-end: calc(var(--thread-rail-w) + var(--thread-rail-gap)); }
   /* …AND THE TIMELINE STARTS ON THE HEAD'S TOP LINE (20 Nov 2026). From
      19 Nov the head ran on across both columns, over the timeline, and the
      timeline waited under where the full head ended: tightened, the head
@@ -32619,13 +32608,13 @@ html.in-side-panel.side-panel-beside-ai .dev-thread-kicker { display: none; }
      for the card) to the head's own line, and sticks there. The scroller's
      cut at the top is the card column's alone (its mask, below), so the
      timeline is not cut where it now rises into it. */
-  html:root:not(.in-side-panel) .gc-tab-body:not(:has(> .gc-spec-side-panel-open)) #dev-topic-thread:not(.dev-ws-side-page) .dev-request:has(.dev-request-rail:not(:empty)):has(.dev-thread-card) .dev-request-rail {
+  html:root:not(.thread-page-any) :is(.gc-tab-body, .dev-ws-side-body):not(.thread-page-any) > #dev-topic-thread:not(.thread-page-any) .dev-request:has(.dev-request-rail:not(:empty)):has(.dev-thread-card) .dev-request-rail {
     --rail-rise: calc(var(--pill-top) - var(--pill-under));
     top: var(--rail-rise);
     margin-top: var(--rail-rise);
     max-height: calc(100% - var(--pill-top)) !important;
   }
-  html:root:not(.in-side-panel) .gc-tab-body:not(:has(> .gc-spec-side-panel-open)) #dev-topic-thread:not(.dev-ws-side-page) .dev-request:has(.dev-request-rail:not(:empty)) .dev-request-sheet > :is(.messages-composer, .messages-jump, .messages-status-line) {
+  html:root:not(.thread-page-any) :is(.gc-tab-body, .dev-ws-side-body):not(.thread-page-any) > #dev-topic-thread:not(.thread-page-any) .dev-request:has(.dev-request-rail:not(:empty)) .dev-request-sheet > :is(.messages-composer, .messages-jump, .messages-status-line) {
     margin-inline-end: calc(var(--thread-rail-w) + var(--thread-rail-gap));
   }
 }
@@ -32687,8 +32676,7 @@ html.in-side-panel.side-panel-beside-ai .dev-thread-kicker { display: none; }
 .dev-thread-card { position: relative; --foot-x: 16px; --foot-b: 16px; }
 /* The card's own gutters, so the foot's band can reach its edges exactly. */
 .dev-request-root.dev-thread-card { padding: 4px var(--foot-x) var(--foot-b); }
-@media (min-width: 1180px) { .dev-thread-card { --foot-x: 20px; --foot-b: 18px; } }
-@container ws-page (max-width: 1179.98px) { .dev-thread-card { --foot-x: 16px; --foot-b: 16px; } }
+@container thread-page (min-width: 888px) { .dev-thread-card { --foot-x: 20px; --foot-b: 18px; } }
 .dev-thread-card > :first-child:not(.min-w-0) { display: none; }
 .dev-thread-card .messages-message-head { display: none; }
 .dev-thread-kicker { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 13px; line-height: 20px; font-weight: 500; color: var(--text-secondary); overflow-wrap: anywhere; }
@@ -32934,13 +32922,7 @@ html.in-side-panel.side-panel-beside-ai .dev-thread-kicker { display: none; }
 /* The step the thread stands on is boxed, so the eye lands on it. */
 .dev-rail-step[data-rail-now] .dev-rail-press { background: var(--rail-now-box, transparent); box-shadow: inset 0 0 0 1px var(--rail-now-box-line, transparent); }
 .dev-rail-step[data-rail-on] .dev-rail-press { background: color-mix(in srgb, var(--rail-line) 55%, transparent); box-shadow: inset 0 0 0 1px var(--rail-line); }
-@media (max-width: 1179.98px) {
-  .dev-rail-step { padding: 0; }
-  .dev-rail-press { padding: 4px 6px 6px; }
-  .dev-rail-step[data-rail-now] { padding-top: 0; }
-  .dev-rail-step[data-rail-now] .dev-rail-press { padding-top: 8px; }
-}
-@container ws-page (max-width: 1179.98px) {
+@container thread-page (max-width: 887.98px) {
   .dev-rail-step { padding: 0; }
   .dev-rail-press { padding: 4px 6px 6px; }
   .dev-rail-step[data-rail-now] { padding-top: 0; }
@@ -34804,10 +34786,7 @@ html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) 
 }
 html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) #gc-thread-head { padding: 0; }
 html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) #gc-thread-messages { margin-top: 12px; }
-@media (max-width: 1179.98px) {
-  html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) #gc-thread-rail { margin-top: 12px; }
-}
-@container ws-page (max-width: 1179.98px) {
+@container thread-page (max-width: 887.98px) {
   html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) #gc-thread-rail { margin-top: 12px; }
 }
 
