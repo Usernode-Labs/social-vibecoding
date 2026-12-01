@@ -124,6 +124,21 @@ export const AI_LIST_CLOSED_KEY = 'usernode_ai_list_closed_v1';
  *  out the edge must be dragged to bring it back. */
 export const SNAP_PX = 48;
 
+/**
+ * THE SNAP RULE, ONE FOR EVERY LIST THAT CAN BE DRAGGED AWAY (1 Dec 2026).
+ * The bot tab's divider (./side-panel.tsx) and the Workshop's
+ * (../dev-board/workshop/side-divider.tsx) both ask it: `past` is how far
+ * the drag has gone beyond the list's floor, `back` how far the pointer has
+ * come back from where the list was hidden, in CSS pixels along the drag.
+ */
+export function snapsAway(past: number): boolean {
+  return past > SNAP_PX;
+}
+
+export function snapsBack(back: number): boolean {
+  return back > SNAP_PX;
+}
+
 /** The CSS property each key drives on <html>. */
 const WIDTH_PROPERTY: Record<string, string> = {
   [WIDTH_KEY]: '--side-panel-w',
@@ -253,20 +268,20 @@ export function clearStoredWidth(store: StorageLike | null = storage(), key: str
   }
 }
 
-/** Was the bot page's thread list left hidden on this device? */
-export function readListClosed(store: StorageLike | null = storage()): boolean {
+/** Was the bot page's thread list (or, with its own key, the Workshop's) left hidden on this device? */
+export function readListClosed(store: StorageLike | null = storage(), key: string = AI_LIST_CLOSED_KEY): boolean {
   try {
-    return !!store && store.getItem(AI_LIST_CLOSED_KEY) === '1';
+    return !!store && store.getItem(key) === '1';
   } catch {
     return false;
   }
 }
 
-export function writeListClosed(closed: boolean, store: StorageLike | null = storage()): void {
+export function writeListClosed(closed: boolean, store: StorageLike | null = storage(), key: string = AI_LIST_CLOSED_KEY): void {
   try {
     if (!store) return;
-    if (closed) store.setItem(AI_LIST_CLOSED_KEY, '1');
-    else store.removeItem(AI_LIST_CLOSED_KEY);
+    if (closed) store.setItem(key, '1');
+    else store.removeItem(key);
   } catch {
     /* a choice that does not survive a reload is the split next time */
   }

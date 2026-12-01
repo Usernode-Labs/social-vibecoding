@@ -176,7 +176,7 @@ SELECT t.id, t.app_id, mine.own, mine.wrote, t.number, t.kind, t.title AS thread
        -- screenshot (AppView._briefPicture reads the same two for the
        -- Workshop's rows).
        ch.author AS change_author, req.author AS request_author, req.created_by AS request_user,
-       ch.shot_artifact, req.image_id AS request_image,
+       ch.shot_artifact, ch.shot_row, req.image_id AS request_image,
        COALESCE(ch.live_at, ch.merged_at, ch.promoted_at, req.updated_at, t.created_at) AS sort_at,
        -- 1 Nov 2026: their own private thread about its request holds the
        -- bot: it waits for their plan (rules/bot-loop.ts planHoldActiveSql).
@@ -214,12 +214,20 @@ SELECT t.id, t.app_id, mine.own, mine.wrote, t.number, t.kind, t.title AS thread
            (SELECT u.username FROM users u WHERE u.id = cs.user_id) AS author,
            -- Its after still, from verified before & after shots: the first
            -- declared change's after screen, light, with its small copy.
+           -- 1 Dec 2026: its row picture first, the one the Workshop's rows
+           -- read too (services/shots-row-picture.js), else that small copy.
            (SELECT a.id FROM shot_artifacts a
              WHERE cs.shots_state = 'verified' AND a.run_id = cs.shots_run_id
                AND a.side = 'head' AND a.variant = 'context' AND a.media = 'png'
-               AND a.theme = 'light' AND a.thumb_width IS NOT NULL
-             ORDER BY a.story_id, a.viewport
+               AND a.theme = 'light' AND (a.thumb_width IS NOT NULL OR a.row_width IS NOT NULL)
+             ORDER BY (a.row_width IS NOT NULL) DESC, a.story_id, a.viewport
              LIMIT 1) AS shot_artifact,
+           (SELECT a.row_width IS NOT NULL FROM shot_artifacts a
+             WHERE cs.shots_state = 'verified' AND a.run_id = cs.shots_run_id
+               AND a.side = 'head' AND a.variant = 'context' AND a.media = 'png'
+               AND a.theme = 'light' AND (a.thumb_width IS NOT NULL OR a.row_width IS NOT NULL)
+             ORDER BY (a.row_width IS NOT NULL) DESC, a.story_id, a.viewport
+             LIMIT 1) AS shot_row,
            EXISTS (SELECT 1 FROM pr_votes v
                     WHERE v.session_id = cs.id AND v.user_id = $1
                       AND v.approval_epoch IS NOT DISTINCT FROM cs.approval_epoch) AS voted,
@@ -637,10 +645,12 @@ const botKey = (slug, number) => `${slug}#${Number(number)}`;
 // (AppView._briefPicture): its change's after still from verified before &
 // after shots, in its small copy, else its request's own screenshot, else
 // none (the row then shows what it is). Both are same-origin addresses.
+// 1 Dec 2026: the change's row picture where it has one (`?size=row`,
+// services/shots-row-picture.js), the same one the Workshop's rows read.
 const SHOT_ID_RE = /^[0-9a-f]{32}$/;
 function pictureOf(row) {
   if (row.slug && row.change_id && SHOT_ID_RE.test(String(row.shot_artifact || ''))) {
-    return `/api/apps/${encodeURIComponent(row.slug)}/proposals/${Number(row.change_id)}/shots/${row.shot_artifact}?size=thumb`;
+    return `/api/apps/${encodeURIComponent(row.slug)}/proposals/${Number(row.change_id)}/shots/${row.shot_artifact}?size=${row.shot_row === true ? 'row' : 'thumb'}`;
   }
   const image = String(row.request_image || '');
   return /^[0-9]{1,12}$/.test(image) ? `/issue-images/${image}` : null;

@@ -44,7 +44,7 @@ import { ArrowRightIcon, XIcon } from '@/components/ui/icons';
 import { useMessages } from '../../../lib/i18n/react';
 import { callAppView } from '../card/fold';
 import { DetailSlot } from '../../detail/detail-slot';
-import { SideDivider } from './side-divider';
+import { ShowListButton, SideDivider } from './side-divider';
 import { setWorkshopSideActions } from './side-actions';
 import type { TopicRef } from './work-row';
 
@@ -104,6 +104,10 @@ export function TopicSidePanel({ item, onClose }: { item: TopicRef; onClose: () 
     <aside className="dev-ws-side" data-ws-side={`${item.kind}:${item.id}`} aria-label={t('project:sidePanel.label')}>
       <SideDivider />
       <div className="dev-ws-side-bar">
+        {/* The list put away (./list-closed.ts): the way back, first in the
+            bar, as the bot tab's panel draws it. A page with its own pill
+            draws it there (../topic/thread-exits.tsx ThreadShowList). */}
+        <ShowListButton />
         <button type="button" className="dev-ws-side-btn dev-ws-side-close" aria-label={t('core:common.close')} data-ws-side-close="" onClick={onClose}>
           <XIcon aria-hidden="true" />
         </button>

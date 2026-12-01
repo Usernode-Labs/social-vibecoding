@@ -301,6 +301,15 @@ export const JOBS: readonly Job[] = Object.freeze([
     run: (_ctx: WorkContext, { pool, config }: JobDeps) => legacy('services/shots-gc').sweep(config, pool),
   },
   {
+    // A change's one row picture (services/shots-row-picture.js): the newest
+    // verified changes' after screens no pass has looked at yet, a few at a
+    // time, so a change verified now has its picture within a minute and the
+    // ones verified before it existed are taken in turn. Only the newest
+    // build's processes run it: an older build has no row columns.
+    name: 'shots-row-pictures', everyMs: MIN, leaseMs: 5 * MIN, newestOnly: true,
+    run: (_ctx: WorkContext, { pool }: JobDeps) => legacy('services/shots-row-picture').sweep(pool),
+  },
+  {
     // Processes that stopped beating (services/processes.js).
     name: 'process-reap', everyMs: 5 * MIN,
     run: async (_ctx: WorkContext, { pool }: JobDeps) => ({ reaped: await legacy('services/processes').reap(pool) }),

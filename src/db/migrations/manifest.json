@@ -647,9 +647,14 @@
       "schemaSha256": "8676fce081bf3a9500550fd3a1dbb2f2afd8202f1da4f7ef29e43d17796af194"
     },
     {
+      "id": "shots-row-picture",
+      "sha256": "b5074490a3a90c8236334da6d49457f0b7138f8f67b03c4851970f402b150176",
+      "schemaSha256": "cde1dc677f76130d9be582d77c410865e45dbbdd931d085a8f170e45153e1df3"
+    },
+    {
       "id": "drip-welcome-send",
       "sha256": "f44bf99be0eff963d8b87b409a26c263b5ee16bab47a38e25927511fa2e67b98",
-      "schemaSha256": "6f3f04e071089d70f36dfce547e992a49eef0d8db88026d7655a3d961cdc1bce"
+      "schemaSha256": "b72e8c9224fc297ef9e0d3bd491d579d411dce9bd66b8ef2362efceea8354397"
     }
   ]
 }

@@ -249,7 +249,7 @@ test('the empty box beside the list draws the same resize handle an open item ha
   // the list's width can be set before any item is opened. One handle, one
   // saved width, one set of floors.
   const beside = read('frontend/src/features/dev-board/list/beside.tsx');
-  assert.match(beside, /import \{ SideDivider \} from '\.\.\/workshop\/side-divider';/);
+  assert.match(beside, /import \{ ShowListButton, SideDivider \} from '\.\.\/workshop\/side-divider';/);
   assert.match(beside, /className="dev-ws-side dev-ws-side-empty" data-ws-side-empty="">\s*<SideDivider \/>/,
     'the handle is the empty box\'s first child');
 
@@ -262,7 +262,7 @@ test('the empty box beside the list draws the same resize handle an open item ha
   assert.match(workshopSrc, /const pageShown = useVisibility\('app-view', true\);/, 'the same flag the panel goes with');
 
   const panel = read('frontend/src/features/dev-board/workshop/side-panel.tsx');
-  assert.match(panel, /import \{ SideDivider \} from '\.\/side-divider';/);
+  assert.match(panel, /import \{ ShowListButton, SideDivider \} from '\.\/side-divider';/);
   assert.doesNotMatch(panel, /function SideDivider\b/, 'one definition of the handle');
 
   const divider = read('frontend/src/features/dev-board/workshop/side-divider.tsx');
@@ -708,6 +708,64 @@ test('the line beside the list centres its grip in the gap the reader sees, the 
   const src = read('frontend/src/features/dev-board/workshop/side-divider.tsx');
   assert.match(src, /panel\.querySelectorAll<HTMLElement>\('#gc-thread-bar \.messages-thread-header, #gc-thread-head, \.ai-main-pane \.messages-thread-header'\)\)\s*\.map\(\(node\) => node\.getBoundingClientRect\(\)\)\s*\.find\(\(rect\) => rect\.width > 0\)/,
     'the chat column beside the list stands in from its box as an item page\'s pill does, so its head card is the edge');
+});
+
+test('the line beside the list snaps the list away as the bot tab\'s does, under the Workshop\'s own key (1 Dec 2026)', () => {
+  // One snap rule for both dividers (side-panel/resize.ts).
+  const resize = loadTsx('frontend/src/features/side-panel/resize.ts');
+  assert.equal(resize.snapsAway(resize.SNAP_PX), false, 'at the snap point the list stays');
+  assert.equal(resize.snapsAway(resize.SNAP_PX + 1), true, 'past it, the list goes');
+  assert.equal(resize.snapsBack(resize.SNAP_PX + 1), true);
+  assert.equal(resize.snapsBack(resize.SNAP_PX - 10), false);
+  const tab = read('frontend/src/features/side-panel/side-panel.tsx');
+  assert.match(tab, /if \(!snapsBack\(\(e\.clientX - base\) \* dirSign\(\)\)\) return;/, 'the tab asks the same rule to come back');
+  assert.match(tab, /if \(snapsAway\(raw - b\.max\)\) \{/, 'and to go');
+
+  const divider = read('frontend/src/features/dev-board/workshop/side-divider.tsx');
+  assert.match(divider, /if \(snapsAway\(LIST_MIN - raw\)\) \{\s+flushSync\(\(\) => \{ setWsListClosed\(true\); \}\);/,
+    'past the list\'s 360px floor by the snap distance, the list goes');
+  assert.match(divider, /if \(!snapsBack\(\(e\.clientX - \(d\.collapseX \?\? d\.startX\)\) \* sign\)\) return;\s+flushSync\(\(\) => \{ setWsListClosed\(false\); \}\);/,
+    'dragged back out by it, the list returns and the drag carries on');
+  assert.match(divider, /if \(d\.moved && !d\.collapsed\) keepListWidth\(\);/, 'a drag that put the list away chose no width');
+  assert.match(divider, /if \(e\.key === narrow && now <= LIST_MIN \+ 1\) \{\s+e\.preventDefault\(\);\s+setWsListClosed\(true\);/,
+    'one more arrow press at the floor puts it away, as on the tab');
+  assert.match(divider, /if \(wsListHidden\(\)\) \{\s+if \(e\.key === widen\) \{\s+e\.preventDefault\(\);\s+setWsListClosed\(false\);/, 'the arrow back brings it back');
+  assert.match(divider, /aria-valuetext=\{hidden \? t\('agent:sidePanel\.listHidden'\) : undefined\}/, 'the tab\'s words for the hidden list');
+  assert.match(divider, /const reset = \(\) => \{\s+\/\/[^\n]*\n\s+setWsListClosed\(false\);/, 'a double-click brings it back too');
+
+  // The choice: this device's, under the Workshop's own key, shown only while a divider is drawn.
+  const store = new Map();
+  global.window = { localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)), removeItem: (k) => store.delete(k) } };
+  try {
+    const ws = loadTsx('frontend/src/features/dev-board/workshop/list-closed.ts');
+    assert.equal(ws.WS_LIST_CLOSED_KEY, 'homeroom:ws-side-list-closed');
+    assert.notEqual(ws.WS_LIST_CLOSED_KEY, resize.AI_LIST_CLOSED_KEY, 'apart from the tab\'s');
+    ws.setWsListClosed(true);
+    assert.equal(store.get('homeroom:ws-side-list-closed'), '1');
+    assert.equal(ws.wsListHidden(), false, 'no divider drawn: nothing hides');
+    const leave = ws.drawWsDivider();
+    assert.equal(ws.wsListHidden(), true);
+    assert.equal(ws.WS_LIST.shows(), true, 'the column\'s heads offer the way back');
+    leave();
+    assert.equal(ws.wsListHidden(), false, 'the choice waits while no divider is drawn');
+    ws.WS_LIST.restore();
+    assert.equal(store.has('homeroom:ws-side-list-closed'), false);
+  } finally {
+    delete global.window;
+  }
+
+  // The way back is the tab's own control, in the chat's heads and the item's page.
+  const chat = read('frontend/src/features/dev-board/list/beside-chat.tsx');
+  assert.match(chat, /<ListScopeContext\.Provider value=\{WS_LIST\}>/, 'the chat\'s heads bring back the Workshop\'s list');
+  const scope = read('frontend/src/features/ai/list-closed.ts');
+  assert.match(scope, /export const ListScopeContext = createContext<ListScope>\(BOT_LIST\);/, 'the tab\'s list everywhere else');
+  assert.match(divider, /className=\{`messages-thread-action messages-thread-back \$\{className\}`\.trim\(\)\}[\s\S]*?aria-label=\{t\('agent:sidePanel\.showList'\)\}[\s\S]*?<ListBulletIcon aria-hidden="true" \/>/,
+    'the bot tab\'s button, look and words');
+  const css = read('public/css/app.css');
+  assert.match(css, /html\[data-ws-list-closed\] body #dev-workshop \{ visibility: hidden; \}/);
+  assert.match(css, /html\[data-ws-list-closed\] body > \.dev-ws-side \{\s+inset-inline-start: calc\(var\(--dev-ws-side-start\) \+ var\(--platform-gutter, 0px\) \+ 24px - 12px\);/,
+    'the column takes the Workshop\'s width');
+  assert.match(css, /html\[data-ws-list-closed\] \.dev-ws-side \.dev-thread-show-list \{ display: inline-flex; \}/);
 });
 
 test('the shut card\'s pictures are a deck: a solitaire cascade of up to eight, each card 2% smaller than the one in front (30 Nov 2026)', () => {

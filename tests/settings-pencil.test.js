@@ -26,7 +26,13 @@ test('one catalog entry names the pencil, with the project as a named parameter'
   assert.equal(message('project:menu.settings.pencil', { project: 'Homeroom' }), 'Settings & rules for Homeroom');
   assert.match(ROW, /aria-label=\{t\('project:menu\.settings\.pencil', \{ project: direct\.name \}\)\}\s+title=\{t\('project:menu\.settings\.pencil', \{ project: direct\.name \}\)\}/);
   assert.match(ROW, /<DraftEditIcon className="dev-ws-pencil-glyph" aria-hidden="true" \/>/);
-  assert.equal(message('project:menu.settings.close'), 'Close Settings & rules');
+  // Its panel is headed by its title, the project named under it on the bot
+  // tab; the back row is the ⋯'s alone, and so is Leave (not a setting).
+  assert.match(ROW, /<span data-plus-heading-title="">\{t\('project:menu\.settings\.heading'\)\}<\/span>/);
+  assert.match(ROW, /\{direct\.showName \? <span data-plus-heading-sub="">\{direct\.name\}<\/span> : null\}/);
+  assert.match(CSS, /html:root \.dev-ws-pencil-menu \[data-plus-back\] \{ display: none; \}/);
+  assert.match(PENCIL, /onLeave=\{null\}/);
+  assert.match(LISTS, /name=\{onlyPicked\.name \|\| onlyPicked\.slug\} showName \/>/);
 });
 
 test('the pencil renders the ⋯’s own panel, without its first list and without its ids', () => {
@@ -60,15 +66,33 @@ test('it sits right after the project chip on both heads, the bot tab’s with o
   assert.match(WORKSHOP, /\{newWorkshop && group === 'stage' && listView && slug && signedInViewer\(\) \? \(\s+<SettingsPencil slug=\{slug\} name=\{projectName\} \/>/);
   const head = LISTS.slice(LISTS.indexOf('data-ai-project-more=""'));
   assert.ok(head.indexOf('<SettingsPencil') < head.indexOf('{newChat}'));
-  assert.match(LISTS, /\{onlyPicked \? <SettingsPencil slug=\{onlyPicked\.slug\} name=\{onlyPicked\.name \|\| onlyPicked\.slug\} \/> : null\}/);
+  assert.match(LISTS, /\{onlyPicked \? <SettingsPencil slug=\{onlyPicked\.slug\} name=\{onlyPicked\.name \|\| onlyPicked\.slug\} showName \/> : null\}/);
 });
 
 test('whoever can open Settings & rules from the ⋯ sees it; signed out or read-only, nobody', () => {
   assert.match(PENCIL, /if \(!slug \|\| !win\(\)\?\.App\?\.user \|\| !app \|\| app\.can_collaborate === false\) return null;/);
 });
 
+test('the pencil’s panel wears the hub ⋯’s own look, one block for both', () => {
+  assert.match(CSS, /html:root :is\(#dev-workshop \.dev-ws-hero-summary :is\(#dev-plus-menu\), \.dev-ws-pencil-menu > \[data-plus-direct\]\) \{\s+width: 19rem;/);
+  assert.match(CSS, /html:root :is\(#dev-workshop \.dev-ws-hero-summary :is\(#dev-plus-menu\), \.dev-ws-pencil-menu > \[data-plus-direct\]\) :is\(button, a\) > svg:first-child \{/);
+  assert.ok(!/html:root(:where\([^)]*\))? #dev-workshop \.dev-ws-hero-summary :is\(#dev-plus-menu\)/.test(CSS), 'no rule of the look left scoped to the hub alone');
+  assert.match(ROW, /panel\.classList\.remove\('hidden'\);/);
+});
+
 test('a 38px circle with the head’s hairline, the quiet fill under a pointer, the sky tint while open', () => {
   assert.match(CSS, /width: 38px; height: 38px; min-width: 38px;[^}]*border-radius: 9999px;[^}]*box-shadow: inset 0 0 0 1px var\(--app-sheet-line\)/);
   assert.match(CSS, /html:root \.dev-ws-pencil:hover \{ background-color: var\(--one-quiet\); \}/);
   assert.match(CSS, /\.dev-ws-pencil\[aria-expanded="true"\] \{ background-color: var\(--one-sky-tint\); color: var\(--one-sky-ink\); \}/);
+});
+
+test('beside the pencil the switch hugs its content and only shrinks, never stretches', () => {
+  // An intrinsic keyword is not allowed inside min(): `min(14rem, max-content)`
+  // was dropped, and flex-grow stretched the chip past its ⌄.
+  const rule = CSS.match(/\.dev-ws-allbar:has\(> \[data-ws-settings-pencil\]\) > \.dev-ws-switch \{([^}]*)\}/);
+  assert.ok(rule, 'the switch has its rule beside the pencil');
+  assert.match(rule[1], /flex: 1 1 0; min-width: 72px;/);
+  assert.match(rule[1], /max-width: fit-content;/);
+  assert.doesNotMatch(rule[1], /min\([^)]*max-content/);
+  assert.match(CSS, /\.dev-ws-allbar:has\(> \[data-ws-settings-pencil\]\) > \.dev-ws-switch \.dev-ws-switch-name \{\s*max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;/);
 });

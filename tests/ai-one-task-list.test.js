@@ -171,6 +171,8 @@ test('the server\'s pictures are same-origin, and its makers say the bot and you
   const id = 'c'.repeat(32);
   assert.equal(w.pictureOf({ slug: 'garden', change_id: 7, shot_artifact: id, request_image: '12' }),
     `/api/apps/garden/proposals/7/shots/${id}?size=thumb`, 'the change\'s after still first');
+  assert.equal(w.pictureOf({ slug: 'garden', change_id: 7, shot_artifact: id, shot_row: true, request_image: '12' }),
+    `/api/apps/garden/proposals/7/shots/${id}?size=row`, 'its row picture where it has one');
   assert.equal(w.pictureOf({ slug: 'garden', change_id: null, request_image: '12' }), '/issue-images/12', 'else the request\'s screenshot');
   assert.equal(w.pictureOf({ slug: 'garden', change_id: 7, shot_artifact: 'not-an-id', request_image: 'x' }), null, 'nothing that is not an id');
   assert.deepEqual(w.whoOf({ change_id: 7, change_user: 3, change_author: 'homeroom_bot' }, 1, 3), { whoBot: true });
@@ -178,7 +180,8 @@ test('the server\'s pictures are same-origin, and its makers say the bot and you
   assert.deepEqual(w.whoOf({ change_id: null, request_user: 5, request_author: 'jo' }, 1, 3), { who: 'jo' });
   assert.deepEqual(w.whoOf({ change_id: null, request_user: null, request_author: null }, 1, 3), {});
   // The SQL reads both, from the same places the Workshop's rows read them.
-  assert.match(w.THREADS_SQL, /a\.side = 'head' AND a\.variant = 'context' AND a\.media = 'png'\s+AND a\.theme = 'light' AND a\.thumb_width IS NOT NULL/);
+  // 1 Dec 2026: its row picture first (services/shots-row-picture.js), else its small copy.
+  assert.match(w.THREADS_SQL, /a\.side = 'head' AND a\.variant = 'context' AND a\.media = 'png'\s+AND a\.theme = 'light' AND \(a\.thumb_width IS NOT NULL OR a\.row_width IS NOT NULL\)\s+ORDER BY \(a\.row_width IS NOT NULL\) DESC/);
   assert.match(w.THREADS_SQL, /regexp_match\(r\.body, '[^']*issue-images/);
 });
 

@@ -80,7 +80,6 @@ import { panelPage, samePage, titleFor, workshopItemOf } from './routes';
 import {
   AI_MAIN_WIDTH_KEY,
   KEY_STEP,
-  SNAP_PX,
   WIDTH_KEY,
   aiPageUp,
   applyWidth,
@@ -93,6 +92,8 @@ import {
   storedBounds,
   inlineStartOf,
   shownWidth,
+  snapsAway,
+  snapsBack,
   writeStoredWidth,
   type LayoutProbe,
 } from './resize';
@@ -602,7 +603,7 @@ export function SidePanelDivider({
       // other way from where it was hidden, and the pane opens again at the
       // width last chosen.
       const base = d.collapseX ?? d.startX;
-      if ((e.clientX - base) * dirSign() <= SNAP_PX) return;
+      if (!snapsBack((e.clientX - base) * dirSign())) return;
       // The neighbour is drawn back before the room is read (24 Nov 2026):
       // beside a preview the list's return turns halves into three columns
       // again, and the pane reopens inside those, not inside the halves it
@@ -627,7 +628,7 @@ export function SidePanelDivider({
       return;
     }
     const b = bounds(measure());
-    if (raw > b.max + SNAP_PX) {
+    if (snapsAway(raw - b.max)) {
       onCollapse?.();
       d.collapsed = true;
       d.collapseX = e.clientX;

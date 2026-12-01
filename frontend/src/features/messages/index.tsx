@@ -13,7 +13,7 @@ import {
   LockIcon, PlusIcon, SearchIcon, UserGroupIcon, XIcon,
   ChevronRightIcon, HashIcon,
 } from '@/components/ui/icons';
-import { setListClosed, useShowListButton } from '../ai/list-closed';
+import { useListButton } from '../ai/list-closed';
 import { GroupedList, ListRow, ListRowMeta } from '@/components/ui/grouped-list';
 import { Skeleton, SkeletonGroup } from '@/components/ui/skeleton';
 import { placeUnderAnchor, type AnchorRect } from '../../lib/anchor-popover';
@@ -1835,11 +1835,11 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
   // the head, where a phone draws its back arrow, on both heads this thread
   // can have: the compact sheet the bot tab draws it as (#6863) and the
   // plain one every other surface draws.
-  const showList = useShowListButton();
+  const { show: showList, restore: restoreList } = useListButton();
   const showListButton = alone && !onBack && showList ? (
     <button type="button" className="messages-thread-action messages-thread-back" data-reply-show-list=""
       aria-label={t('messages:ai.list.show')} title={t('messages:ai.list.show')}
-      onClick={() => setListClosed(false)}>
+      onClick={restoreList}>
       <ListBulletIcon aria-hidden="true" />
     </button>
   ) : null;

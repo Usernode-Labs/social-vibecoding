@@ -64,7 +64,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, us
 import { Button } from '@/components/ui/button';
 import { ChatComposerBar } from '@/components/ui/chat';
 import { AppWindowIcon, ArrowTopRightOnSquareIcon, ArrowUpIcon, ChatIcon, FlagIcon, ListBulletIcon, PaperClipIcon, PencilSquareIcon, PlayIcon, PlusIcon, SparklesIcon, XIcon } from '@/components/ui/icons';
-import { setListClosed, useShowListButton } from '../ai/list-closed';
+import { useListButton } from '../ai/list-closed';
 import { NewChatInBar, publishNewChatWords } from '../ai/new-chat-bar';
 import { useIsomorphicLayoutEffect } from '../../lib/legacy-dom';
 import { useMenu } from '../../lib/menu';
@@ -390,7 +390,7 @@ export function NewThreadPanel({ conversationId }: { conversationId: number }): 
   const reopen = useContext(LiveStartReopen);
   // #6963: the bot tab's list is hidden, and a new chat under its own head
   // offers the same way back to it.
-  const showList = useShowListButton();
+  const { show: showList, restore: restoreList } = useListButton();
   const [project, setProject] = useState(() => preset?.project || '');
   // The project a door asked a live preview of at once (Start editor), until
   // it is sent or dropped: see START EDITOR, below.
@@ -734,7 +734,7 @@ export function NewThreadPanel({ conversationId }: { conversationId: number }): 
         {showList ? (
           <button type="button" className="messages-thread-action messages-thread-back" data-reply-show-list=""
             aria-label={t('messages:ai.list.show')} title={t('messages:ai.list.show')}
-            onClick={() => setListClosed(false)}>
+            onClick={restoreList}>
             <ListBulletIcon aria-hidden="true" />
           </button>
         ) : null}
