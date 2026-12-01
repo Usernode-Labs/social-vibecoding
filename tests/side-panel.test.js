@@ -2473,8 +2473,8 @@ test('the page\'s list button is the same one a private thread draws, and only a
   assert.match(exits, /export function ThreadShowList\(\): ReactNode \{/);
   assert.match(exits, /className="messages-thread-action messages-thread-back dev-thread-show-list"\s+data-thread-show-list=""\s+aria-label=\{t\('project:sidePanel\.showList'\)\}/,
     'the round list button, named by its tooltip');
-  assert.match(exits, /onClick=\{\(\) => topPanel\(\)\?\.showList\?\.\(\)\}/,
-    'pressing it asks the top document\'s panel controller');
+  assert.match(exits, /if \(e\.currentTarget\.closest\('\.dev-ws-side'\)\) setWsListClosed\(false\);\s+else topPanel\(\)\?\.showList\?\.\(\);/,
+    'pressing it asks the top document\'s panel controller, or in the Workshop\'s panel brings the Workshop\'s list back');
   for (const file of ['request-head.tsx', 'change-head.tsx']) {
     const src = read(`frontend/src/features/dev-board/topic/${file}`);
     assert.match(src, /import \{ ThreadExits, ThreadShowList \} from '\.\/thread-exits';/);

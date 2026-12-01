@@ -36128,6 +36128,25 @@ html:root body > .dev-ws-side.dev-ws-side-empty {
 .dev-ws-side-empty-title { margin: 0; font-size: 17px; font-weight: 700; color: var(--text-primary); }
 .dev-ws-side-empty-sub { margin: 0; font-size: 14px; color: var(--text-muted); }
 
+/* THE LIST DRAGGED AWAY (1 Dec 2026, features/dev-board/workshop/
+   list-closed.ts). The line beside the list snaps it away as the Homeroom bot
+   tab's does: the Workshop is not drawn (kept, so its place in the list is
+   where it was when it comes back) and the column beside it, the chat, the
+   empty box or an item's page, starts where the list did, 24px in, its box
+   12px out of that as on the split. <html> carries the attribute only while
+   a divider is drawn, so every other page and a narrow window are untouched.
+   The list button in the column's head (the bot tab's own, in its look and
+   words) is the way back; the empty box draws one in its corner. */
+html[data-ws-list-closed] body #dev-workshop { visibility: hidden; }
+html[data-ws-list-closed] body > .dev-ws-side {
+  inset-inline-start: calc(var(--dev-ws-side-start) + var(--platform-gutter, 0px) + 24px - 12px);
+}
+html[data-ws-list-closed] body > .dev-ws-side.dev-ws-side-empty {
+  inset-inline-start: calc(var(--dev-ws-side-start) + var(--platform-gutter, 0px) + 24px - 12px);
+}
+html[data-ws-list-closed] .dev-ws-side .dev-thread-show-list { display: inline-flex; }
+.dev-ws-side-empty > .dev-ws-side-show-list { position: absolute; top: 12px; inset-inline-start: 12px; }
+
 /* ══ THE HEAD'S PENCIL (1 Dec 2026, features/dev-board/settings-pencil.tsx) ══
    A project's Settings & rules, opened at once from the first line of a
    list's head, right after its project chip: the new Workshop's List and the
