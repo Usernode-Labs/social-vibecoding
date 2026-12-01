@@ -726,3 +726,28 @@ test('the shut card\'s pictures are a deck: a solitaire cascade of up to eight, 
   assert.match(css, /html:root :is\(#ai-screen, #dev-board-list\) \.board-card-peek-one\[data-cast\] \{ box-shadow: -4px 0 7px -2px var\(--peek-cast\); \}/);
   assert.match(css, /html:root :is\(#ai-screen, #dev-board-list\) \.board-card-peek-one\[data-board-card-peek-one="glyph"\] \{ background: linear-gradient\(var\(--one-quiet\), var\(--one-quiet\)\), var\(--one-surface\);/, 'opaque, so the cards behind do not show through');
 });
+
+test('an open card\'s head is compact: about 56px, its name and line on one line over a thin bar; a shut card is as it was (1 Dec 2026, option B)', () => {
+  const card = read('frontend/src/features/dev-board/list/list-card.tsx');
+  // The name and its line share a wrapper; the bar and Done's days stand under it.
+  assert.match(card, /<span className="board-card-top">\s*<span className="board-card-name">[\s\S]*?<span className="sr-only">\{spoken\}<\/span>\s*\{!loading && facts\.length > 1 \? <Facts facts=\{facts\} \/> : <span className="board-card-line" data-board-card-line="">\{line\}<\/span>\}\s*<\/span>\s*\{!loading && facts\.length > 1 \? <FactsBar facts=\{facts\} \/> : null\}\s*\{!loading && days && days\.length \? <Days days=\{days\} \/> : null\}/);
+  assert.match(card, /<span className="board-card-bar" aria-hidden="true" data-board-card-bar="">/);
+  const css = read('public/css/app.css');
+  const at = (sel) => `html:root :is\\(#ai-screen, #dev-board-list\\) \\.board-card\\[data-board-card="open"\\] ${sel}`;
+  // The head: 10 by 16, 12 between, at least 56 high, on its fill.
+  assert.match(css, new RegExp(`${at('\\.board-card-head')} \\{ gap: 12px; min-height: 56px; padding: 10px 16px; background: var\\(--one-quiet\\); \\}`));
+  assert.match(css, new RegExp(`${at('\\.board-card-n')} \\{ min-width: 30px; font-size: 22px; line-height: 26px; \\}`));
+  assert.match(css, new RegExp(`${at('\\.board-card-text')} \\{ gap: 6px; \\}`));
+  assert.match(css, new RegExp(`${at('\\.board-card-top')} \\{ flex-direction: row; align-items: center; gap: 14px; \\}`));
+  assert.match(css, new RegExp(`${at('\\.board-card-line')} \\{[^}]*font-size: 13px;`));
+  assert.match(css, new RegExp(`${at('\\.board-card-bar')} \\{ height: 4px; margin-top: 0; \\}`));
+  assert.match(css, new RegExp(`${at('\\.board-card-days')} \\{ height: 18px; margin-top: 0; \\}`));
+  assert.match(css, new RegExp(`${at('\\.board-card-day > b')} \\{ display: none; \\}`), 'no day letters');
+  // Shut, the name stays over its line, as the column did.
+  assert.match(css, /html:root :is\(#ai-screen, #dev-board-list\) \.board-card-top \{ display: flex; flex-direction: column; gap: 4px; min-width: 0; \}/);
+  // Under 520px of list the name and the line may wrap.
+  assert.match(css, new RegExp(`@container ai-list \\(max-width: 519\\.98px\\) \\{[^@]*${at('\\.board-card-top')} \\{ flex-wrap: wrap; gap: 2px 10px; \\}`));
+  // The size eases, but not for reduced motion.
+  assert.match(css, /\.board-card-head \{ transition: min-height \.2s ease, padding \.2s ease, gap \.2s ease; \}/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*html:root :is\(#ai-screen, #dev-board-list\) :is\(\.board-card-head, \.board-card-n\) \{ transition: none; \}/);
+});
