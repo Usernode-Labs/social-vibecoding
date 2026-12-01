@@ -24,6 +24,7 @@
 
 import { useEffect, useState } from 'react';
 
+import { FRESH } from '../../lib/live-reads';
 import { inProgress, needsYou, upNext, type AiWork, type NeedItem, type Phrase } from './model';
 
 export interface DeskSummary {
@@ -131,10 +132,10 @@ interface DeskRead<T> {
   reached: boolean;
 }
 
-async function json<T>(path: string): Promise<DeskRead<T>> {
+async function json<T>(path: string, init?: RequestInit): Promise<DeskRead<T>> {
   let res: Response;
   try {
-    res = await fetch(path, { credentials: 'same-origin' });
+    res = await fetch(path, { ...init, credentials: 'same-origin' });
   } catch {
     return { data: null, reached: false };
   }
@@ -156,13 +157,19 @@ export function deskFailure(reads: readonly DeskRead<unknown>[]): DeskFailure {
 /**
  * The tab's two lists, read once for every row on screen, and kept a little
  * while. A list that could not be read is null, and `failed` says why.
+ *
+ * `fresh` (1 Dec 2026) is a read for what just moved (a vote, a checks
+ * verdict, a request filed: ./live.ts): it skips the kept copy and asks past
+ * the service worker's saved one (../../lib/live-reads.ts FRESH), and what
+ * it brings back is kept for the next row to ask.
  */
-export function readDesk(now = Date.now()): Promise<{ work: AiWork | null; needs: NeedItem[] | null; failed: DeskFailure }> {
-  if (kept && now - kept.at < KEEP_MS) return kept.read;
+export function readDesk(now = Date.now(), { fresh = false }: { fresh?: boolean } = {}): Promise<{ work: AiWork | null; needs: NeedItem[] | null; failed: DeskFailure }> {
+  if (!fresh && kept && now - kept.at < KEEP_MS) return kept.read;
   const qs = demo() ? '?demo=1' : '';
+  const init = fresh ? FRESH : undefined;
   const read = Promise.all([
-    json<AiWork>(`/api/ai/work${qs}`),
-    json<{ items?: NeedItem[] }>(`/api/workshop/needs-feed?in=threads${qs ? '&demo=1' : ''}`),
+    json<AiWork>(`/api/ai/work${qs}`, init),
+    json<{ items?: NeedItem[] }>(`/api/workshop/needs-feed?in=threads${qs ? '&demo=1' : ''}`, init),
   ]).then(([work, feed]) => ({
     work: work.data,
     needs: feed.data ? (Array.isArray(feed.data.items) ? feed.data.items : []) : null,

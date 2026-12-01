@@ -123,7 +123,7 @@ import {
 // The old Main Chat addresses, and a message named without its thread: the
 // router hands them to this module's doors (window.UsernodeReact.ai.openOld).
 import { oldAddressPending } from './where';
-import { useLiveLists } from './live';
+import { useLiveLists, withoutVoted, type Voted } from './live';
 import { AiLists } from './lists';
 import { postMentionDismiss } from './mention-dismiss';
 import { bareTab, historyAsked, isBotTabHash, kindOf, progressAddress, progressAsked, projectsOf, waitingAddress, waitingAsked, withFilter, type HistoryKind } from './filter-address';
@@ -997,7 +997,11 @@ export function AiScreen(): ReactNode {
     const slug = column?.at === 'page' ? pageProject(column.route) : null;
     return slug && !projects.has(slug) ? new Set([...projects, slug]) : projects;
   }, [projects, column]);
-  useLiveLists(() => setMoved((n) => n + 1), visible, { projects: shownProjects, botId }, applyPush);
+  // A vote you saved takes its row out of Needs you at once (./live.ts YOUR VOTE).
+  const applyVoted = useCallback((answered: Voted) => {
+    setNeeds((now) => withoutVoted(now, answered));
+  }, []);
+  useLiveLists(() => setMoved((n) => n + 1), visible, { projects: shownProjects, botId }, applyPush, applyVoted);
   // HISTORY (./history.ts): read on each showing, and again when the
   // projects picked or its kind change.
   const [showings, setShowings] = useState(0);
