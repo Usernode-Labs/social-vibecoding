@@ -3037,12 +3037,13 @@ test('the one-pane rule: the list is not drawn and the pane takes the whole room
   const css = read('public/css/app.css');
   // 24 Nov 2026: the pane stops 16px short of the rail (the list's own card
   // margin, folded away), so the thread's card sits 28px from the rail and
-  // the bar has a gap to sit in.
-  assert.match(css, /#ai-screen\[data-ai-docked\]\[data-ai-open\]\[data-ai-list-closed\] \{\n  --ai-main-w: calc\(var\(--ai-room\) - var\(--ai-edge, 0px\) - 16px\);\n\}/,
+  // the bar has a gap to sit in. 1 Dec 2026: that 16px is `--list-edge-gap`,
+  // the figure the Workshop's List reads too (workshop-list-edge-gap.test.js).
+  assert.match(css, /#ai-screen\[data-ai-docked\]\[data-ai-open\]\[data-ai-list-closed\] \{\n  --ai-main-w: calc\(var\(--ai-room\) - var\(--ai-edge, 0px\) - var\(--list-edge-gap, 16px\)\);\n\}/,
     'the pane and its edge stop 16px after the rail, as `--ai-main-w` is what both read');
   assert.match(css, /#ai-screen\[data-ai-docked\]\[data-ai-open\]\[data-ai-list-closed\] \.ai-screen-body \{ display: none; \}/,
     'and the list is out of the page');
-  assert.match(css, /body:has\(#ai-screen\[data-ai-docked\]\[data-ai-open\]\[data-ai-list-closed\]:not\(\.hidden\)\) \{\n  --ai-main-w: calc\(var\(--ai-room\) - var\(--ai-edge, 0px\) - 16px\);\n\}/,
+  assert.match(css, /body:has\(#ai-screen\[data-ai-docked\]\[data-ai-open\]\[data-ai-list-closed\]:not\(\.hidden\)\) \{\n  --ai-main-w: calc\(var\(--ai-room\) - var\(--ai-edge, 0px\) - var\(--list-edge-gap, 16px\)\);\n\}/,
     'a page in Main\'s place, which reads the width from body, takes the room too and leaves the same gap');
   // Beside a preview (halves) the thread gives up the same 16px, and the
   // preview at its widest stops 16px sooner so the thread keeps its 320px.
