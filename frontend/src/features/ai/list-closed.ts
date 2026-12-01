@@ -20,7 +20,7 @@
 import { createContext, useContext, useSyncExternalStore } from 'react';
 
 import { readListClosed, writeListClosed } from '../side-panel/resize';
-import type { DetailLayout } from './detail';
+import { previewArrangement, type DetailLayout } from '../detail/arrangement';
 
 interface ListClosedState {
   closed: boolean;
@@ -117,14 +117,15 @@ export function useListButton(): { show: boolean; restore: () => void } {
 }
 
 /**
- * What the choice makes of the page (24 Nov 2026). `fits` is what the
- * window's width makes of a preview (./detail.ts detailLayout); `layout` is
- * what is drawn. The list's bar snaps beside no preview, or beside one where
- * three columns fit. Put away there, the list leaves the thread and the
- * preview in halves, as a narrower window draws them. Where the width makes
- * halves, or on a phone, the choice changes nothing and waits.
+ * What the choice makes of the page (24 Nov 2026). The rule is the one the
+ * Workshop asks too (../detail/arrangement.ts previewArrangement): `fits` is
+ * what the window's width makes of a preview (./detail.ts detailLayout);
+ * `layout` is what is drawn. The list's bar snaps beside no preview, or
+ * beside one where three columns fit. Put away there, the list leaves the
+ * thread and the preview in halves, as a narrower window draws them. Where
+ * the width makes halves, or on a phone, the choice changes nothing and waits.
  */
-export function listLayout({ closed, open, preview, fits, phone }: {
+export function listLayout(at: {
   /** The choice: the list is hidden. */
   closed: boolean;
   /** Something is open beside the list on a wide screen. */
@@ -134,7 +135,6 @@ export function listLayout({ closed, open, preview, fits, phone }: {
   fits: DetailLayout;
   phone: boolean;
 }): { snaps: boolean; oneUp: boolean; layout: DetailLayout } {
-  const snaps = !preview || fits === 'three';
-  const oneUp = closed && open && snaps && !phone;
-  return { snaps, oneUp, layout: preview && oneUp ? 'halves' : fits };
+  const { snaps, oneUp, layout } = previewArrangement(at);
+  return { snaps, oneUp, layout };
 }

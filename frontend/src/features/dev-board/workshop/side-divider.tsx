@@ -30,7 +30,7 @@ import { useMessages } from '../../../lib/i18n/react';
 import { dirSign } from '../../../lib/i18n/direction';
 import { armOnMove, readSplitWidth, writeSplitWidth } from '../../../lib/split-drag';
 import { snapsAway, snapsBack } from '../../side-panel/resize';
-import { drawWsDivider, setWsListClosed, useWsListHidden, wsListHidden } from './list-closed';
+import { drawWsDivider, restoreWsList, setWsListClosed, useWsListHidden, wsListHidden } from './list-closed';
 
 const LIST_W_KEY = 'homeroom:ws-side-list-w';
 const LIST_MIN = 360;
@@ -179,7 +179,8 @@ export function SideDivider(): ReactNode {
     if (wsListHidden()) {
       if (e.key === widen) {
         e.preventDefault();
-        setWsListClosed(false);
+        // Stepped aside for a preview in halves, the preview gives the room back.
+        restoreWsList();
       }
       return;
     }
@@ -247,7 +248,7 @@ export function ShowListButton({ className = '' }: { className?: string }): Reac
       data-ws-show-list=""
       aria-label={t('agent:sidePanel.showList')}
       title={t('agent:sidePanel.showList')}
-      onClick={() => setWsListClosed(false)}
+      onClick={restoreWsList}
     >
       <ListBulletIcon aria-hidden="true" />
     </button>

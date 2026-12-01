@@ -19,15 +19,28 @@
  * carry the split and hydration has nothing to disagree about.
  */
 
-import { useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 
 import { readListClosed, writeListClosed } from '../../side-panel/resize';
 import type { ListScope } from '../../ai/list-closed';
+import { closeDetail } from '../../ai/detail';
+import { previewArrangement, type DetailLayout } from '../../detail/arrangement';
 
 export const WS_LIST_CLOSED_KEY = 'homeroom:ws-side-list-closed';
 
 let closed: boolean | null = null;
 let drawn = 0;
+/**
+ * A PREVIEW BESIDE THE COLUMN (1 Dec 2026). What a thread opened to read
+ * (a design, a plan, a change's before and after) stands beside it as on the
+ * Homeroom bot tab: where the Workshop's room holds the List, the thread and
+ * the preview, the three side by side, the List at its floor
+ * (`data-ws-preview="three"`); where it does not, the thread and the preview
+ * in halves and the List stepped aside (`aside`, drawn as the List put
+ * away). `aside` is never kept: the preview closing brings the List back.
+ */
+let aside = false;
+let previewAt: DetailLayout | null = null;
 const listeners = new Set<() => void>();
 
 function isClosed(): boolean {
@@ -37,12 +50,16 @@ function isClosed(): boolean {
 
 /** Is the list hidden on screen now: chosen, and a divider drawn? */
 export function wsListHidden(): boolean {
-  return drawn > 0 && isClosed();
+  return drawn > 0 && (isClosed() || aside);
 }
 
 function sync(): void {
   if (typeof document !== 'undefined') {
-    document.documentElement.toggleAttribute('data-ws-list-closed', wsListHidden());
+    const root = document.documentElement;
+    root.toggleAttribute('data-ws-list-closed', wsListHidden());
+    const at = drawn > 0 ? previewAt : null;
+    if (at) root.setAttribute('data-ws-preview', at);
+    else root.removeAttribute('data-ws-preview');
   }
   for (const listener of listeners) listener();
 }
@@ -77,12 +94,54 @@ export function useWsListHidden(): boolean {
   return useSyncExternalStore(subscribe, wsListHidden, () => false);
 }
 
+/**
+ * Bring the List back. Stepped aside for a preview, it comes back by closing
+ * the preview, as the bot tab's does (the tab, or the preview's ×).
+ */
+export function restoreWsList(): void {
+  if (aside) closeDetail();
+  setWsListClosed(false);
+}
+
 /** What the column's heads bring back (../../ai/list-closed.ts ListScopeContext). */
-export const WS_LIST: ListScope = { subscribe, shows: wsListHidden, restore: () => setWsListClosed(false) };
+export const WS_LIST: ListScope = { subscribe, shows: wsListHidden, restore: restoreWsList };
+
+/**
+ * Pure for tests and the hook: set where a preview stands beside the column
+ * (null: none), by the one rule the bot tab asks (previewArrangement).
+ * Returns what is drawn.
+ */
+export function placeWsPreview(fits: DetailLayout | null): DetailLayout | null {
+  const preview = fits != null;
+  const { layout, listAside } = previewArrangement({
+    closed: isClosed(), open: true, preview, fits: fits ?? 'halves', phone: fits === 'full',
+  });
+  const nextAside = preview && listAside && !isClosed();
+  const nextAt = preview ? layout : null;
+  if (nextAside === aside && nextAt === previewAt) return nextAt;
+  aside = nextAside;
+  previewAt = nextAt;
+  sync();
+  return nextAt;
+}
+
+/**
+ * A column beside the List (an item's panel, the chat) with a preview in it
+ * or not: the List steps aside, or narrows to its floor, while it is, and
+ * comes back when it goes. One column at a time, as the dividers are.
+ */
+export function useWsPreview(fits: DetailLayout | null): void {
+  useEffect(() => {
+    placeWsPreview(fits);
+  }, [fits]);
+  useEffect(() => () => { placeWsPreview(null); }, []);
+}
 
 /** For tests: forget the cached choice and the dividers. */
 export function resetWsListClosed(): void {
   closed = null;
   drawn = 0;
+  aside = false;
+  previewAt = null;
   sync();
 }
