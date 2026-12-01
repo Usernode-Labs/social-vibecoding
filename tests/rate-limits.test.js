@@ -175,6 +175,28 @@ test('a check run\'s page loads do not spend the read-position bucket', async ()
   assert.equal(await get(), 200, 'and a throttled write leaves page reads alone');
 });
 
+// #1771 (1 Dec 2026): a check run's ?demo=1 pages post read marks and visits
+// that a staging preview answers from mock rows; once the edge got faster
+// they went past 120 a minute and failed whichever check loaded next.
+test("a staging preview's demo pages do not spend the read-position bucket, and nothing else changes", async () => {
+  const saved = process.env.USERNODE_ENV;
+  process.env.USERNODE_ENV = 'staging';
+  try {
+    const user = 'demo-check-runner';
+    for (let i = 0; i < 300; i++) {
+      const r = await post('/read-mark?demo=1', { user });
+      assert.equal(r.status, 200, `demo read mark #${i + 1} of a check run should pass`);
+    }
+    for (let i = 0; i < 120; i++) assert.equal((await post('/read-mark', { user })).status, 200);
+    assert.equal((await post('/read-mark', { user })).status, 429, 'without ?demo=1 the bucket still stops a runaway client');
+  } finally {
+    if (saved === undefined) delete process.env.USERNODE_ENV; else process.env.USERNODE_ENV = saved;
+  }
+  const prod = 'production-reader';
+  for (let i = 0; i < 120; i++) assert.equal((await post('/read-mark?demo=1', { user: prod })).status, 200);
+  assert.equal((await post('/read-mark?demo=1', { user: prod })).status, 429, 'outside staging, ?demo=1 counts like any request');
+});
+
 test('the page-load reads still have a ceiling of their own', async () => {
   const user = 'runaway-reader';
   const get = async () => (await fetch(`${base}/page-read`, { headers: { 'x-user-id': user } })).status;
