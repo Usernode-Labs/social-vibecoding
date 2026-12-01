@@ -194,8 +194,14 @@ test('the prerendered document is a fraction of what it was', () => {
   // that are always in the bar and shown by app.css in the console alone,
   // so they are no part of hydration. Main stood at 1124, one under the
   // bound; the rest of the headroom is for ordinary edits.
+  //
+  // 1150 → 1175 with Members' bulk invite (#7314, 1 Dec 2026): the members
+  // dialog, which prerenders, gained the pane for inviting several people
+  // at once and the list of who was not sent, seven elements. Main stood at
+  // exactly 1150, so the bound failed on main itself; the rest of the
+  // headroom is for ordinary edits.
   const html = read('public/index.html');
   const elements = (html.match(/<[a-zA-Z]/g) || []).length;
-  assert.ok(elements < 1150,
+  assert.ok(elements < 1175,
     `public/index.html carries ${elements} elements; the two mount-on-reveal interiors alone were 681`);
 });

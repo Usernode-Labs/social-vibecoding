@@ -199,7 +199,7 @@ test('the new Workshop lists your private threads about the project as Only you 
   const src = read('frontend/src/features/dev-board/list/board-list.tsx');
   assert.match(src, /const onlyYou = \(line: Line\): Line => \(line\.done \|\| line\.kind === 'private' \|\| line\.kind === 'closed'\s*\? \{ \.\.\.line, project: '', ref: tm\('messages:ai\.short\.private'\), pic: null \}/);
   assert.match(src, /item\.line \? \[newWorkshop \? onlyYou\(/, 'a private thread in Needs you');
-  assert.match(src, /const closedMine: DoneItem\[\] = filtering \? \[\] : lines\.liveLines\.filter\(\(line\) => line\.kind === 'closed'\)/, 'one marked done this week in Done');
+  assert.match(src, /const closedMine = newWorkshop && !filtering \? lines\.liveLines\.filter\(\(line\) => line\.kind === 'closed'\)/, 'one marked done this week in Done');
   assert.match(src, /pictures: newWorkshop,/, 'picture rows only with the new Workshop on');
 });
 

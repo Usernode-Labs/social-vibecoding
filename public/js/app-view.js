@@ -10758,22 +10758,44 @@ const AppView = {
   // and fork on collaborator state), so a row that mounts later would never be
   // wired. Aborting and re-binding gets both — exactly one handler per node,
   // and newly arrived rows always have one.
+  // A sheet row's words. A row's title can hold a second, quieter run after
+  // its name (App secrets' "No manifest yet", filled into #dc-secrets-state):
+  // two flex items on the desktop menu, with a gap between. `textContent`
+  // has no gap, so the sheet read "App secretsNo manifest yet"; the runs are
+  // joined with a middle dot instead. A title with one run reads as before.
+  _plusRowLabel(titleEl, node) {
+    const runs = Array.from(titleEl?.childNodes || [])
+      .map((part) => (part.textContent || '').replace(/\s+/g, ' ').trim())
+      .filter(Boolean);
+    if (runs.length) return runs.join(' · ');
+    return (titleEl?.textContent || node.textContent).replace(/\s+/g, ' ').trim();
+  },
+  // A Settings & rules sheet's rows, in DOM order, so a group heading arrives
+  // between the rows it heads. A method, not a closure of _wirePlusMenu,
+  // because the head's pencil (actions-row.tsx `direct`) presents the same
+  // panel as the same sheet without the ⋯ being on the page.
+  _plusSheetActions(nodes) {
+    return nodes.map((node) => {
+      if (!node.hasAttribute('data-plus')) {
+        return { heading: true, label: node.textContent.replace(/\s+/g, ' ').trim() };
+      }
+      const titleEl = node.querySelector('[data-plus-title]') || node.querySelector('span');
+      const glyph = node.querySelector('svg')?.cloneNode(true);
+      if (glyph) glyph.removeAttribute('class');
+      return {
+        label: AppView._plusRowLabel(titleEl, node),
+        iconEl: glyph || undefined,
+        // Phone review #115: Leave is red in the sheet as in the menu.
+        destructive: node.hasAttribute('data-plus-destructive'),
+        handler: () => node.click(),
+      };
+    });
+  },
   _wirePlusMenu(content) {
     const btn = document.getElementById('dev-plus-btn');
     const menu = document.getElementById('dev-plus-menu');
     if (!btn || !menu) return;
-    // A sheet row's words. A row's title can hold a second, quieter run after
-    // its name (App secrets' "No manifest yet", filled into #dc-secrets-state):
-    // two flex items on the desktop menu, with a gap between. `textContent`
-    // has no gap, so the sheet read "App secretsNo manifest yet"; the runs are
-    // joined with a middle dot instead. A title with one run reads as before.
-    const rowLabel = (titleEl, node) => {
-      const runs = Array.from(titleEl?.childNodes || [])
-        .map((part) => (part.textContent || '').replace(/\s+/g, ' ').trim())
-        .filter(Boolean);
-      if (runs.length) return runs.join(' · ');
-      return (titleEl?.textContent || node.textContent).replace(/\s+/g, ' ').trim();
-    };
+    const rowLabel = AppView._plusRowLabel;
     AppView._plusMenuAbort?.abort();
     const ac = new AbortController();
     AppView._plusMenuAbort = ac;
@@ -10794,21 +10816,7 @@ const AppView = {
     };
     // A sheet's rows, in DOM order, so a group heading arrives between the
     // rows it heads (see below).
-    const sheetActions = (nodes) => nodes.map((node) => {
-      if (!node.hasAttribute('data-plus')) {
-        return { heading: true, label: node.textContent.replace(/\s+/g, ' ').trim() };
-      }
-      const titleEl = node.querySelector('[data-plus-title]') || node.querySelector('span');
-      const glyph = node.querySelector('svg')?.cloneNode(true);
-      if (glyph) glyph.removeAttribute('class');
-      return {
-        label: rowLabel(titleEl, node),
-        iconEl: glyph || undefined,
-        // Phone review #115: Leave is red in the sheet as in the menu.
-        destructive: node.hasAttribute('data-plus-destructive'),
-        handler: () => node.click(),
-      };
-    });
+    const sheetActions = AppView._plusSheetActions;
     // The rows a keyboard can reach (QA 2026-09-24 Q18).
     const PLUS_ROWS = 'button[data-plus]:not([disabled])';
     // The hub's row to Homeroom bot. Read before the handlers below so the
@@ -24455,8 +24463,9 @@ const AppView = {
 
   /**
    * "See the plan" / "See progress" (#6210, 3 Nov 2026): the request's own
-   * page, which is its thread, at the plan with its Build it
-   * (`[data-request-plan]`) or at the bot's progress card
+   * page, which is its thread, at the plan (`[data-request-plan]`, its Build
+   * it at the foot of the card under it since 1 Dec 2026) or at the bot's
+   * progress card
    * (`.dev-request-track`). It used to open the chat with Homeroom bot,
    * where the plan's Build it was; a request's news is on its page now.
    *

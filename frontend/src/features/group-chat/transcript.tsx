@@ -80,7 +80,7 @@ import { BuildNoteView, buildNoteOf } from '../messages/bot-cards/build-note';
 import { openAppTarget } from '../messages/bot-shared';
 import { setUserBlocked } from '../messages/store';
 import { firstUnreadId, transcriptRow } from '../messages/unread-anchor';
-import { displayName, BOT_NAME, openRequestSpec, replyCount, requestChangesStore, requestStream } from '../dev-board/topic/request-model';
+import { displayName, BOT_NAME, footAskStore, OPEN_ASK_EVENT, openRequestSpec, replyCount, requestChangesStore, requestStream } from '../dev-board/topic/request-model';
 import { changeLine, changeReplyCount, changeStream, keptOnRequest, requestVotePosts } from '../dev-board/topic/change-model';
 import { toast } from '../message-actions/clipboard';
 import { useMessageControls, type MessageControls } from '../message-actions/controls';
@@ -166,6 +166,33 @@ export function BotOfferButtons({ id, offer }: { id: number | null; offer: BotOf
       </div>
     </div>
   );
+}
+
+/**
+ * 1 Dec 2026 (the decision sits at the foot): an overlap note whose question
+ * the request's foot is asking (../dev-board/topic/request-ask.tsx FootAsk)
+ * keeps its words here, and its buttons give way to one line that opens the
+ * choices there. Without the foot, the note keeps its buttons.
+ */
+export function BotOfferInFoot({ id }: { id: number }) {
+  const t = useMessages('chat');
+  return (
+    <button
+      type="button"
+      className="mt-2 text-start text-[13px] font-semibold text-violet-700 hover:underline dark:text-violet-300"
+      data-gc-bot-offer-foot={id}
+      onClick={() => window.dispatchEvent(new CustomEvent(OPEN_ASK_EVENT, { detail: id }))}
+    >
+      {t('chat:group.botOffer.inFoot')}
+    </button>
+  );
+}
+
+/** The offer's buttons, or the line that points at the foot asking its question. */
+function BotOfferChoices({ id, offer }: { id: number | null; offer: BotOfferView }) {
+  const carried = useStoreState(footAskStore).messageId;
+  if (id != null && carried === id) return <BotOfferInFoot id={id} />;
+  return <BotOfferButtons id={id} offer={offer} />;
 }
 
 // The line under an offer whose tap was refused, by the server's code
@@ -901,7 +928,7 @@ export const MessageRow = memo(function MessageRow({ msg, grouped = false, surfa
       ) : null}
       {/* Homeroom bot's offer in a thread: its buttons, for the person it was offered to. */}
       {msg.botOffer && msg.botOffer.forMe && msg.botOffer.status === 'open' && msg.botOffer.actions.length ? (
-        <BotOfferButtons id={msg.id} offer={msg.botOffer} />
+        <BotOfferChoices id={msg.id} offer={msg.botOffer} />
       ) : null}
       {/* Step 3: what became of them (a refused tap, expired, retired, gone), outliving them. */}
       {msg.botOffer && msg.botOffer.forMe ? <BotOfferStatus offer={msg.botOffer} /> : null}

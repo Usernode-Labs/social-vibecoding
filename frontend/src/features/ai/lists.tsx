@@ -70,6 +70,7 @@ import { BAND_FIRST, DONE_STEP, newestFirst, useAiLines, type AiLines, type Foun
 import { lineBefore, newCount, newFirst, type LastVisit } from './visit';
 import { usePhone } from './phone-drawer';
 import { ProjectPicker } from './project-picker';
+import { SettingsPencil } from '../dev-board/settings-pencil';
 import { SmallTile } from './small-tile';
 import { GlyphTile } from './glyph-tile';
 import { HISTORY_KINDS, type HistoryKind } from './filter-address';
@@ -937,6 +938,9 @@ export function AiLists({
             <span className="min-w-0 truncate">{filterWords}</span>
             <ChevronDownIcon className="h-4 w-4 shrink-0 text-zinc-500 dark:text-zinc-400" aria-hidden="true" />
           </button>
+          {/* 1 Dec 2026: with one project picked, its Settings & rules at
+              once, right after the picker (../dev-board/settings-pencil.tsx). */}
+          {onlyPicked ? <SettingsPencil slug={onlyPicked.slug} name={onlyPicked.name || onlyPicked.slug} /> : null}
           <span className="min-w-0 flex-1" aria-hidden="true" />
           {newChat}
         </section>

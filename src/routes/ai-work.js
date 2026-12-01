@@ -340,13 +340,13 @@ function aiWorkRoutes(config = {}) {
   // writes, not a connector's: on no list (services/cli-api-policy.js is
   // fail-closed), same-origin only, never cached.
   //
-  // POST /api/ai/visit { visit? } — the tab is showing the list. `visit` is
+  // POST /api/ai/visit { visit?, app?, seen? } — the tab is showing the list. `visit` is
   // the token this browser tab had before a reload, if any.
   //   → { visit, since: ISO | null, seen: { needs, busy, done } | null }
-  // POST /api/ai/visit/seen { visit, seen, left? } — what the list has in
+  // POST /api/ai/visit/seen { visit, seen, left?, app? } — what the list has in
   // view now, while it is up or (`left`) as it leaves. → { ok: true }; 400
   // when `seen` is not one.
-  // POST /api/ai/visit/opened { visit, band, identity, standing } — a row
+  // POST /api/ai/visit/opened { visit, band, identity, standing, app? } — a row
   // was opened, so the last visit's record learns it was seen and its dot
   // goes for the rest of the visit (24 Nov 2026, #7121). → { ok: true }; 400
   // when the token, band, identity or standing is not one.
@@ -354,10 +354,32 @@ function aiWorkRoutes(config = {}) {
   // `?demo=1` on staging answers a last visit 70 minutes ago that saw every
   // demo row but three (ai-visits.js demoVisit), whatever the fixture account
   // did before, and records nothing, so every shot of the page shows the marks.
+  //
+  // 1 Dec 2026: each body may name a project, `app: <slug>`, for a visit to
+  // that project's Workshop list rather than to the tab (ai-visits.js
+  // scopeOf): its own visits, by the same rules, for a project the person
+  // can see (404 otherwise). On a demo address the Workshop's open carries
+  // what its list holds (`seen`), and the answer is that less a few rows
+  // (ai-visits.js demoWorkshopVisit), so the shots show its marks too.
+  // The place a visit body names: the tab (no `app`), or a project's
+  // Workshop list the person can see. Null when it names one they cannot.
+  const visitPlace = async (req) => {
+    const named = (req.body || {}).app;
+    if (named == null) return { appId: null };
+    if (typeof named !== 'string' || !named || named.length > 255) return null;
+    const app = await appAccess.getAppForUser(pool, named, req.user, 'view', appAccess.ACCESS_COLUMNS);
+    return app ? { appId: app.id } : null;
+  };
+
   router.post('/api/ai/visit', appChatReadLimiter, sameOriginBrowserOnly, async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     try {
       if (!req.user?.id) return res.status(401).json({ error: 'Not authenticated' });
+      const place = await visitPlace(req);
+      if (!place) return res.status(404).json({ error: 'App not found' });
+      if (IS_STAGING && req.query.demo === '1' && place.appId) {
+        return res.json(aiVisits.demoWorkshopVisit((req.body || {}).seen));
+      }
       if (IS_STAGING && req.query.demo === '1') {
         const { DEMO_NEEDS_FEED } = require('./workshop-overview');
         const mine = await demoPrivate(pool, req.user);
@@ -368,7 +390,7 @@ function aiWorkRoutes(config = {}) {
         }));
       }
       const body = req.body || {};
-      return res.json(await aiVisits.openVisit(pool, { userId: req.user.id, token: body.visit ?? null }));
+      return res.json(await aiVisits.openVisit(pool, { userId: req.user.id, appId: place.appId, token: body.visit ?? null }));
     } catch (err) {
       log.error('ai-work', 'Failed to open a visit to the Homeroom bot list', { message: err.message });
       return res.status(500).json({ error: 'Internal server error' });
@@ -380,9 +402,11 @@ function aiWorkRoutes(config = {}) {
     try {
       if (!req.user?.id) return res.status(401).json({ error: 'Not authenticated' });
       if (IS_STAGING && req.query.demo === '1') return res.json({ ok: true });
+      const place = await visitPlace(req);
+      if (!place) return res.status(404).json({ error: 'App not found' });
       const body = req.body || {};
       const noted = await aiVisits.noteVisit(pool, {
-        userId: req.user.id, token: body.visit, seen: body.seen, left: body.left === true,
+        userId: req.user.id, appId: place.appId, token: body.visit, seen: body.seen, left: body.left === true,
       });
       if (!noted) return res.status(400).json({ error: 'A visit token and what the list holds are required' });
       return res.json(noted);
@@ -397,9 +421,11 @@ function aiWorkRoutes(config = {}) {
     try {
       if (!req.user?.id) return res.status(401).json({ error: 'Not authenticated' });
       if (IS_STAGING && req.query.demo === '1') return res.json({ ok: true });
+      const place = await visitPlace(req);
+      if (!place) return res.status(404).json({ error: 'App not found' });
       const body = req.body || {};
       const noted = await aiVisits.noteOpened(pool, {
-        userId: req.user.id, token: body.visit, band: body.band, identity: body.identity, standing: body.standing,
+        userId: req.user.id, appId: place.appId, token: body.visit, band: body.band, identity: body.identity, standing: body.standing,
       });
       if (!noted) return res.status(400).json({ error: 'A visit token, band, identity and standing are required' });
       return res.json(noted);
