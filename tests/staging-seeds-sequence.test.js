@@ -59,7 +59,7 @@ const BOOT_ORDER = [
   'seedSelfApp', 'seedTermsVersions', 'seedStagingPrivateRequest',
   'seedStagingCollabOnlyVote', 'seedStagingCloseVote', 'seedStagingSpunOutChange', 'seedStagingJoinedBuildOffer', 'seedStagingNamedInThread',
   'seedStagingBotWaitingRows', 'seedStagingBotHandedBackFix', 'seedStagingChangePictures',
-  'seedStagingChangeClaim', 'seedStagingFixInThread', 'seedStagingBotAlreadyWorks', 'seedStagingBotGoneCloseOffer',
+  'seedStagingChangeClaim', 'seedStagingFixInThread', 'seedStagingGoneRequestChange', 'seedStagingBotAlreadyWorks', 'seedStagingBotGoneCloseOffer',
   'seedStagingBotWrongProject', 'seedStagingBotOutdatedReason', 'seedStagingClosedPrivateThread',
   'seedStagingShortPrivateThread', 'seedStagingBotReportReply', 'seedStagingBotFailureNotes',
   'seedStagingMainChatLastVisit', 'seedStagingFoldedLiveNotifications', 'seedStagingStorageNotices',
