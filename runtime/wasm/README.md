@@ -38,7 +38,13 @@ platform <──(module by hash)────────────────
   and `X-Usernode-Runtime: wasm`; the gate adds an operation ID to every
   request that is not GET/HEAD/OPTIONS and resends it once, with the same
   ID and `x-usernode-resend: 1`, when the runner fails before sending a
-  response byte.
+  response byte. It sends every request of one twin to the same runner, the
+  one that ranks highest for the twin's address (rendezvous hashing), so a
+  runner that comes or goes moves only its own share of twins. When a
+  twin's requests move, the gate ends its live-update streams on the runner
+  it left, and their pages reconnect where its writes now go. A stream
+  (`Accept: text/event-stream`) has a connection of its own, outside the
+  pool every other request shares.
 - A **runner** trusts nothing it is sent: it checks the pass's signature,
   loads only modules it compiled itself from Wasm whose SHA-256 the pass
   names, and never sees a database password. It never runs an app's code
@@ -77,9 +83,9 @@ signed by the platform with `WASM_PASS_KEY` (PKCS#8), checked with
 ## Runner (`runner/`, port 3000)
 
 - `GET /health` without a pass: 200 `{ok, engine, modules, module_bytes,
-  apps, spares, requests, locked_down, warm, warm_busy, warm_mb}` (`apps`:
-  app processes; `requests`: in flight; `warm_mb`: the warm instances'
-  memory), 503 until an app process has started
+  apps, spares, requests, locked_down, warm, warm_busy, warm_mb, streams}`
+  (`apps`: app processes; `requests`: in flight; `warm_mb`: the warm
+  instances' memory; `streams`: event streams kept open), 503 until an app process has started
   and locked itself down (the first spare at boot); with a pass it is the
   app's own `/health`.
 - Any other request with `x-usernode-pass`: the app's request. Also read:
@@ -251,6 +257,10 @@ shares a process, an address space or a thread with another's.
 | `WASM_WARM_MAX` | 200 | warm instances per runner, least recently used let go first |
 | `WASM_WARM_PER_MODULE` | 4 | warm instances per module, app, database and environment |
 | `WASM_WARM_MEMORY_MB` | `WASM_MEMORY_MB` / 2 | a warm instance whose memory has grown past this is let go after its request |
+| `WASM_STREAMS_MAX` | 2000 | event streams kept open on the runner (live updates); past it, a stream is answered and closed |
+| `WASM_STREAMS_PER_APP` | 200 | event streams kept open for one app database |
+| `WASM_STREAM_HEARTBEAT_S` | 15 | a comment line on each open stream this often, so the proxies in front never close it as idle |
+| `WASM_STREAM_MAX_S` | 1800 | an open stream is closed after this long; its page reconnects |
 | `WASM_WARM_BUDGET_MB` | a quarter of the container's `memory.max` (512 without one) | the memory all warm instances may hold together; past it the least recently used free ones are let go |
 | `WASM_GUEST_DIR`, `WASM_PLUGIN`, `WASM_JAVY`, `WASM_ESBUILD` | the image's | |
 
@@ -359,9 +369,21 @@ What differs from the same code on Node, known:
 - In-memory state lasts one request (a cache, a counter, who is listening).
 - Timers fire only while the request waits for its answer, at once (time
   does not pass for them); those left after the answer are dropped.
-- An event stream (`text/event-stream`, live-updates.js) is answered with
-  what the handler wrote and closed; the page reconnects after its `retry`
-  (3 s), so another person's change shows within seconds, not at once.
+- An event stream (`text/event-stream`, live-updates.js) is kept open by
+  the runner, not the app: what the handler wrote goes out first, then a
+  comment line every 15 s, and `event: change` after every write to
+  `/api/*` the runner answers 2xx for the same app database (batched over
+  100 ms), as live-updates.js does on Node. A change the app announces some
+  other way (`notify()` from a timer) is not sent: timers do not outlive a
+  request here. This needs every write of an app database to reach the
+  runner holding its streams, so the app gate sends each twin to one runner
+  (`scripts/app-gate.js`, `pickRunner`). Gates choose alike from the same
+  runners, but each passes over a failed runner on its own (30 s): a page
+  whose stream went through one gate and its writes through another can
+  then miss changes, until a request of its twin reaches the stream's gate
+  again or the stream reaches `WASM_STREAM_MAX_S`. Past `WASM_STREAMS_MAX` streams on
+  the runner or `WASM_STREAMS_PER_APP` for one app database, a stream is
+  answered and closed, and that page reconnects after its `retry` (3 s).
 - No `Intl`: `localeCompare` is not locale-aware. Engine error messages
   differ (`JSON.parse`'s wording, stack traces).
 - `fs` is read-only; no `child_process`, `net`, sockets, `zlib`, streams,
@@ -461,7 +483,9 @@ SHA-256), which would list the CLI's crates but not the plugin's.
   and its checks, result encoding, transaction statements, the build's file
   rules, the warm pool (binding, busy means fresh, recycling, letting go
   after an error, least recently used, idle, the memory budget and its
-  default), a CPU quota in CPUs, the clocks to the
+  default), live updates (which answers are kept open, which writes
+  announce, batching, heartbeats, a stream's age, a page that goes, the
+  limits), a CPU quota in CPUs, the clocks to the
   millisecond, the slow lane (a run moves to it and finishes; an app over
   its budget starts there) and, on Linux, the lockdown: a sealed process
   keeps memory, time, randomness and stderr, and is killed for opening a

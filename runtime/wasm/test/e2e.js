@@ -472,11 +472,20 @@ async function demo() {
   check(after.status === 200, 'demo: the runner serves on after the time limit', after.status);
   summary.demo = { fetch2_ms: f.json.ms, fetch2_wall_ms: f.ms, spin_ms: spin.ms, spin_status: spin.status, private_blocked_status: blocked.status };
 
-  // The grocery list's live updates: an event stream is answered with what
-  // the handler wrote, then closed (the page reconnects after its retry).
+  // The grocery list's live updates: the runner keeps the event stream open
+  // and sends `event: change` after a write to the same app database.
   const a = APPS.grocery;
-  const sse = await request(`${RUNNER_A}/api/changes`, { headers: { 'x-usernode-pass': mintPass(KEYS, { app: a.app, ses: a.ses, mod: a.mod, db: a.db, user: 7, env: envFor(a) }), 'x-usernode-token': mintToken(KEYS, a.app, 7, 'alice') } });
-  check(sse.status === 200 && String(sse.headers['content-type']).startsWith('text/event-stream') && sse.body.toString().startsWith('retry: 3000'), 'live updates: the stream opens and closes', { status: sse.status, type: sse.headers['content-type'], body: sse.body.toString() });
+  const asAlice = () => ({ 'x-usernode-pass': mintPass(KEYS, { app: a.app, ses: a.ses, mod: a.mod, db: a.db, user: 7, env: envFor(a) }), 'x-usernode-token': mintToken(KEYS, a.app, 7, 'alice') });
+  const sse = await openStream(`${RUNNER_A}/api/changes`, asAlice());
+  const head = await sse.waitFor(/retry: 3000/, 3000);
+  check(sse.status === 200 && String(sse.type).startsWith('text/event-stream') && head, 'live updates: the stream opens with what the app wrote', { status: sse.status, type: sse.type, text: sse.text() });
+  const quiet = await sse.waitFor(/event: change/, 400);
+  check(!quiet, 'live updates: no event while nothing changed', sse.text());
+  const wrote = await request(`${RUNNER_A}/api/items`, { method: 'POST', headers: { ...asAlice(), 'content-type': 'application/json', 'x-usernode-op': 'live-' + crypto.randomBytes(6).toString('hex') }, body: JSON.stringify({ text: 'Live update' }) });
+  const heard = await sse.waitFor(/event: change/, 3000);
+  check(wrote.status === 200 && heard && !sse.ended(), 'live updates: a write is announced on the open stream, which stays open', { write: wrote.status, text: sse.text(), ended: sse.ended() });
+  sse.close();
+  summary.live_updates = { opened: !!head, announced: !!heard };
 
   await processes(get);
   await neighbour(get);
@@ -611,6 +620,38 @@ async function worldWeather() {
 // ---------------------------------------------------------------- 8: time and CPU per request
 
 const keepAlive = new http.Agent({ keepAlive: true, maxSockets: 32 });
+// An event stream read as it arrives: waitFor(re, ms) resolves true once its
+// text matches, false after `ms`; close() ends it.
+function openStream(url, headers) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url);
+    let text = '';
+    let ended = false;
+    const waiters = [];
+    const req = http.request({ host: u.hostname, port: u.port, path: u.pathname + u.search, method: 'GET', headers, agent: false }, (res) => {
+      res.on('data', (c) => { text += c.toString(); waiters.slice().forEach((w) => w()); });
+      res.on('end', () => { ended = true; waiters.slice().forEach((w) => w()); });
+      res.on('error', () => { ended = true; });
+      resolve({
+        status: res.statusCode,
+        type: res.headers['content-type'],
+        text: () => text,
+        ended: () => ended,
+        close: () => req.destroy(),
+        waitFor: (re, ms) => new Promise((done) => {
+          if (re.test(text)) return done(true);
+          const check = () => { if (re.test(text)) { finish(true); } else if (ended) { finish(false); } };
+          const timer = setTimeout(() => finish(false), ms);
+          function finish(v) { clearTimeout(timer); const i = waiters.indexOf(check); if (i >= 0) waiters.splice(i, 1); done(v); }
+          waiters.push(check);
+        }),
+      });
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
 function requestKA(url, headers) {
   return new Promise((resolve, reject) => {
     const req = http.get(url, { headers, agent: keepAlive }, (res) => { res.resume(); res.on('end', () => resolve(res.statusCode)); });

@@ -1,8 +1,9 @@
 // Wasm previews, a pilot (runtime/wasm/README.md): the rules the platform
 // shares about a preview's Wasm twin (src/services/wasm-previews.js), how the
 // databases and the sweeps see a twin's copy, and the app gate's part: the
-// platform's pass passed on, an operation ID on every write, and one more
-// send, with the same ID, when a runner fails before answering.
+// platform's pass passed on, an operation ID on every write, one more send,
+// with the same ID, when a runner fails before answering, and each twin kept
+// on one runner, which holds its pages' live updates.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -11,7 +12,7 @@ const http = require('node:http');
 
 const previews = require('../src/services/wasm-previews');
 const dbManager = require('../src/services/db-manager');
-const { createGate } = require('../scripts/app-gate');
+const { createGate, highestFor } = require('../scripts/app-gate');
 
 const ATTEMPT = 'app_grocery_staging_s101_abc123';
 
@@ -311,6 +312,112 @@ test('a resend goes to another runner, also when the first one accepts and never
   } finally {
     http.request = realRequest;
     for (const s of [gate, silent, answering, platform]) {
+      if (typeof s.closeAllConnections === 'function') s.closeAllConnections();
+      await new Promise((r) => s.close(() => r()));
+    }
+  }
+});
+
+test('each twin ranks the runners the same way, and a runner that goes moves only its own twins', () => {
+  const three = ['10.0.0.1', '10.0.0.2', '10.0.0.3'];
+  const twins = Array.from({ length: 300 }, (_, i) => `app${i}--s${i}--wasm.example`);
+  const first = new Map(twins.map((t) => [t, highestFor(t, three)]));
+  for (const t of twins) assert.equal(highestFor(t, [...three].reverse()), first.get(t), 'the order the addresses come in does not matter');
+  const share = new Map(three.map((a) => [a, twins.filter((t) => first.get(t) === a).length]));
+  for (const [addr, n] of share) assert.ok(n > 60, `${addr} has its share of twins: ${n}`);
+  const two = three.filter((a) => a !== '10.0.0.3');
+  for (const t of twins) {
+    if (first.get(t) !== '10.0.0.3') assert.equal(highestFor(t, two), first.get(t), 'a twin on a runner that stayed does not move');
+  }
+  assert.equal(highestFor('x', []), null);
+});
+
+test('the gate keeps a twin on one runner, its live updates on their own connections, and moves them when that runner fails', async () => {
+  const platform = http.createServer((req, res) => {
+    res.writeHead(200, { 'x-usernode-upstream': 'usernode-wasm-runner', 'x-usernode-runtime': 'wasm', 'x-usernode-pass': 'P.S' });
+    res.end('ok');
+  });
+  const twin = 'grocery--s101--wasm.example';
+  const addrs = ['10.0.0.1', '10.0.0.2'];
+  const preferred = highestFor(twin, addrs);
+  const other = addrs.find((a) => a !== preferred);
+  const seen = []; // { at, method, url, connection }
+  const runner = (at) => http.createServer((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      seen.push({ at, method: req.method, url: req.url, connection: req.headers.connection });
+      if (req.url === '/api/changes') {
+        res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' });
+        res.write('retry: 3000\n\n');
+        return; // kept open, as a runner keeps a live-update stream
+      }
+      // The preferred runner dies on a write, before answering.
+      if (req.method === 'POST' && at === preferred) { req.socket.destroy(); return; }
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end('{"ok":true}');
+    });
+  });
+  const listen = (s) => new Promise((r) => s.listen(0, '127.0.0.1', () => r(s.address().port)));
+  const runners = new Map(addrs.map((a) => [a, runner(a)]));
+  const platformPort = await listen(platform);
+  const ports = new Map();
+  for (const [a, s] of runners) ports.set(a, await listen(s));
+  const gate = createGate({
+    platformUrl: `http://127.0.0.1:${platformPort}`,
+    resolveUpstream: () => ({ host: '127.0.0.1', port: 0 }),
+    resolveRunners: async () => addrs,
+    log: { error() {}, warn() {} },
+  });
+  const realRequest = http.request;
+  http.request = (opts, cb) => realRequest({ ...opts, hostname: '127.0.0.1', port: ports.get(opts.hostname) ?? opts.port }, cb);
+  const gatePort = await listen(gate);
+  const ask = (method, path, body) => new Promise((resolve, reject) => {
+    const req = realRequest({ host: '127.0.0.1', port: gatePort, method, path,
+      headers: { host: twin, ...(body ? { 'content-type': 'application/json' } : {}) } }, (res) => {
+      let d = ''; res.on('data', (c) => { d += c; }); res.on('end', () => resolve({ status: res.statusCode, d }));
+    });
+    req.on('error', reject);
+    req.end(body || undefined);
+  });
+  const stream = () => new Promise((resolve, reject) => {
+    const req = realRequest({ host: '127.0.0.1', port: gatePort, method: 'GET', path: '/api/changes',
+      headers: { host: twin, accept: 'text/event-stream' } }, (res) => {
+      let text = '';
+      const ended = new Promise((r) => { res.on('end', r); res.on('close', r); });
+      res.on('data', (c) => { text += c; });
+      res.once('data', () => resolve({ status: res.statusCode, ended, text: () => text, close: () => req.destroy() }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+  let page;
+  try {
+    for (let i = 0; i < 6; i += 1) assert.equal((await ask('GET', `/api/list?i=${i}`)).status, 200);
+    assert.deepEqual([...new Set(seen.map((s) => s.at))], [preferred], "every request of the twin went to its runner");
+    assert.ok(seen.every((s) => s.connection === 'keep-alive'), 'reads share the pooled connections');
+
+    page = await stream();
+    assert.equal(page.status, 200);
+    assert.match(page.text(), /retry: 3000/);
+    const opened = seen.find((s) => s.url === '/api/changes');
+    assert.equal(opened.at, preferred, 'the page listens where the writes go');
+    assert.equal(opened.connection, 'close', 'a live-update stream has its own connection, outside the pool');
+
+    // Its runner fails a write: the write is answered by the other runner, and
+    // the page's stream on the failed one ends, so the page reconnects there.
+    const write = await ask('POST', '/api/items', '{"text":"milk"}');
+    assert.equal(write.status, 200);
+    assert.equal(seen.filter((s) => s.method === 'POST').at(-1).at, other);
+    const ended = await Promise.race([page.ended.then(() => true), new Promise((r) => setTimeout(() => r(false), 2000))]);
+    assert.ok(ended, "the stream on the runner the twin left was ended");
+
+    const again = await stream();
+    assert.equal(seen.filter((s) => s.url === '/api/changes').at(-1).at, other, 'the page reconnects to the runner its writes now reach');
+    again.close();
+  } finally {
+    page?.close();
+    http.request = realRequest;
+    for (const s of [gate, ...runners.values(), platform]) {
       if (typeof s.closeAllConnections === 'function') s.closeAllConnections();
       await new Promise((r) => s.close(() => r()));
     }
