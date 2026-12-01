@@ -177,7 +177,12 @@ test('the store is published from the promoted list beside the other two notices
   // beside mainCheck.
   assert.match(APP_VIEW_SRC, /releaseStall: promotedData\.releaseStall && typeof promotedData\.releaseStall === 'object'/);
   assert.match(VOTES_SRC,
-    /const releaseStall = appRows\[0\]\.self_hosted\s*\?\s*await releaseWatch\.readStall\(pool, appRows\[0\]\.id\)\s*:\s*releaseWatch\.describe\(null\)/,
+    /let releaseStall = appRows\[0\]\.self_hosted\s*\?\s*await releaseWatch\.readStall\(pool, appRows\[0\]\.id\)\s*:\s*releaseWatch\.describe\(null\)/,
     'read for the platform\'s own row only; a child app\'s panel gets the quiet block without a query');
+  // 1 Dec 2026: the demo stall is ?demo=1 on staging only, on Homeroom's own
+  // project, and only while nothing real is stalled; nothing is stored.
+  assert.match(VOTES_SRC,
+    /if \(IS_STAGING && req\.query\.demo === '1' && appRows\[0\]\.self_hosted && !releaseStall\.stalled\) \{\s*releaseStall = releaseWatch\.describe\(\{ release_stall: DEMO_RELEASE_STALL\(\) \}, null\);/);
+  assert.doesNotMatch(read('src', 'db', 'migrate.js'), /release_stall = /, 'no seed writes a stall every staging copy would show');
   assert.match(VOTES_SRC, /mainCheck,\s*(?:\/\/[^\n]*\n\s*)*releaseStall,/, 'serialized beside mainCheck');
 });

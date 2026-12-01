@@ -288,8 +288,11 @@ test('staging ?demo=1 appends its mock requests, and no row carries a headless r
     // note, and 9119 for #6867, the request whose build waits for building
     // credit, and 9111 for #6752, the request the bot read as filed on the
     // wrong project, whose discussion carries the note and its close vote).
-    // #6503: the similar-title fixture adds one ordinary request.
-    assert.strictEqual(body.issues.length, 30);
+    // #6503: the similar-title fixture adds one ordinary request, and 9007361
+    // (1 Dec 2026) the request Homeroom bot is given about the ?demo=1
+    // release that failed twice (routes/votes.js DEMO_RELEASE_STALL).
+    assert.strictEqual(body.issues.length, 31);
+    assert.ok(body.issues.some((i) => i.number === 9007361), 'the release stall\'s request');
     assert.strictEqual(body.issues.find((i) => i.number === 900001).similar.number, 9006503);
     assert.ok(!body.issues.some((i) => i.number === 900015 || i.number === 900016),
       'the headless work-state mocks are gone');

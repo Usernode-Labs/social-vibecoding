@@ -176,11 +176,6 @@ export interface TaskFacts {
    * source's stage word says so (IDLE_WORDS). Counted as waiting (runningOf).
    */
   idle?: boolean;
-  /**
-   * 1 Dec 2026 (release stalls): in Done, on its way to the running build
-   * (the Workshop files a merged change under Done at once): its word turns.
-   */
-  going?: boolean;
 }
 
 /**
@@ -287,7 +282,7 @@ export function tagOf(f: TaskFacts): TaskTag | null {
     case 'almost': return f.word ? said(f.idle ? 'state' : 'work', f.word) : null;
     // Done is drawn by each list, in its own words, except where its source
     // says something truer of it: a release that failed ("Release failed").
-    case 'done': return f.word ? said(f.going ? 'work' : 'state', f.word) : null;
+    case 'done': return f.word ? said('state', f.word) : null;
     case 'approval': {
       const v = f.vote;
       if (!v) return { kind: 'state', id: 'project:boardList.vote.openBare' };

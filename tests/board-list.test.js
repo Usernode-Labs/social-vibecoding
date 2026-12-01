@@ -433,7 +433,8 @@ test('what nobody has started is Waiting on someone\'s last rows, tagged so, and
   const list = read(LIST);
   const all = list.slice(list.indexOf('// ── Everyone\'s'), list.indexOf('/** The item a page address names'));
   // In progress is only what moves: being made, then waiting for approval.
-  assert.match(list, /const baseMoving = \[\.\.\.standing\(groups\.making, 'making'\), \.\.\.standing\(groups\.review, 'review'\)\];/);
+  // 1 Dec 2026 (release stalls): and a merged change of Homeroom itself not live yet, taken from the board's Done.
+  assert.match(list, /const baseMoving = \[\.\.\.standing\(groups\.making, 'making'\), \.\.\.standing\(groups\.review, 'review'\), \.\.\.standing\(groups\.done\.filter\(goingLive\), 'review'\)\];/);
   assert.match(all, /const movingLines = movingMarked;/);
   assert.match(all, /\{movingLines\.length \? <BandRows lines=\{movingLines\} first=\{first\(BAND_FIRST\.busy\)\} since=\{newSince\} lift="moved" \/>/);
   // Waiting on someone: what waits on an answer, then what nobody has started, one band, in that order.
