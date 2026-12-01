@@ -67,6 +67,123 @@ function runOptionsOf(pkg) {
   return { requires, timeout, childForceExit };
 }
 
+// How many test files run at once, and how much heap each may grow to.
+//
+// A shard Job is a pod with a memory limit (src/services/unit-suite.js
+// UNIT_SUITE_SHARD_MEMORY: 3g, applied as 3Gi, beside 8 CPUs). node:test ran
+// (cores - 1) files at once, 7 there, and V8 sizes each process's heap from
+// the machine's memory, not from its share of the pod's: a file builds
+// hundreds of MB of garbage it would collect much sooner under a smaller
+// limit (tests/dev-workshop.test.js peaks at 424 MB uncapped, 300 MB with a
+// 160 MB old space), so seven of them at their peaks, beside Postgres,
+// passed 3Gi and the kernel killed the pod with no test failing (#7322,
+// #7350, #7353: "BackoffLimitExceeded: OOMKilled").
+//
+// So under a memory limit each file gets an explicit old-space cap
+// (--max-old-space-size) and the concurrency is what that limit holds as
+// well as what the CPUs do: RESERVE_MIB for what is not a test file
+// (Postgres and its backends, this runner, npm), then PROCESS_OVERHEAD_MIB
+// per file on top of its old space (the young generation, code, node
+// itself), and no file below MIN_HEAP_MIB. Whatever the limit leaves over is
+// shared out as heap: 201 MiB each for seven files in the 3Gi pod. Every
+// test file but the two below passed with 201 MiB (1 Dec 2026, the whole
+// suite); dev-workshop, the heaviest of them, fails at 96 and passes at 160.
+// With no limit (a laptop, an unlimited cgroup) nothing changes:
+// (cores - 1) files, V8's own heap size, one pass.
+//
+// Two files need more than any shared cap could give seven at once, so
+// they are named here with what they need and why, and run in a pass of
+// their own (before the rest, with nothing else beside them) rather than
+// raising the cap for every file. Each was measured as the smallest old
+// space it passes in, then rounded up. A file added here must say why.
+//
+// Shard 1 also validates the SQL beside its tests (`npm run lint:sql`,
+// started by the pod's script in src/services/unit-suite.js), and
+// scripts/check-sql.js peaks at 1.3 GB on its own, which RESERVE_MIB does
+// not cover. It is left to run beside the tests as it does: the plan gives
+// shard 1 its lightest share (about 650 MB at its peak over 23 s, measured
+// under these caps), so the two stay inside the limit with Postgres beside
+// them, and holding the tests back for it would add its run to the shard's.
+const MIB = 1024 * 1024;
+const RESERVE_MIB = 768;
+const PROCESS_OVERHEAD_MIB = 128;
+const MIN_HEAP_MIB = 192;
+// A cgroup with no limit reports "max" (v2) or a number near 2^63 (v1).
+const UNLIMITED_BYTES = 2 ** 60;
+const HEAP_OVERRIDES = Object.freeze({
+  'tests/sql-validation.test.js': Object.freeze({
+    heapMiB: 1280,
+    why: 'collects the whole backend SQL inventory in its own process (fails at 1024 MiB, '
+      + '1.25 GB peak RSS), after spawning scripts/check-sql.js, which peaks at 1.3 GB itself',
+  }),
+  'tests/frontend-unresolved-names.test.js': Object.freeze({
+    heapMiB: 512,
+    why: 'parses and binds every frontend/ TypeScript file with the compiler (fails at 384 MiB, '
+      + '0.55 GB peak RSS)',
+  }),
+});
+
+/**
+ * Pure: `{ memoryLimitBytes, cores }` to `{ concurrency, heapMiB }`.
+ * `heapMiB` is null when there is no limit (V8 decides, as before).
+ */
+function shardSizing({ memoryLimitBytes = null, cores = 1 } = {}) {
+  const byCpu = Math.max(Math.floor(cores) - 1, 1);
+  if (!Number.isFinite(memoryLimitBytes) || memoryLimitBytes <= 0 || memoryLimitBytes >= UNLIMITED_BYTES) {
+    return { concurrency: byCpu, heapMiB: null };
+  }
+  const usable = Math.floor(memoryLimitBytes / MIB) - RESERVE_MIB;
+  const byMemory = Math.max(Math.floor(usable / (MIN_HEAP_MIB + PROCESS_OVERHEAD_MIB)), 1);
+  const concurrency = Math.min(byCpu, byMemory);
+  const heapMiB = Math.max(Math.floor(usable / concurrency) - PROCESS_OVERHEAD_MIB, MIN_HEAP_MIB);
+  return { concurrency, heapMiB };
+}
+
+/**
+ * Pure: the files of a shard split into passes, `[{ files, concurrency,
+ * heapMiB }]`, in the order they run. With no memory limit, one pass of
+ * every file as before. Under one, each heap override's files first, as
+ * many at once as the limit holds, then the rest at `sizing`.
+ */
+function shardPasses(files, sizing, { memoryLimitBytes = null, overrides = HEAP_OVERRIDES } = {}) {
+  if (!sizing.heapMiB) return [{ files, concurrency: sizing.concurrency, heapMiB: null }];
+  const usable = Math.floor(memoryLimitBytes / MIB) - RESERVE_MIB;
+  const byHeap = new Map();
+  const rest = [];
+  for (const file of files) {
+    const o = overrides[file];
+    if (o && o.heapMiB > sizing.heapMiB) {
+      if (!byHeap.has(o.heapMiB)) byHeap.set(o.heapMiB, []);
+      byHeap.get(o.heapMiB).push(file);
+    } else rest.push(file);
+  }
+  const passes = [...byHeap.entries()].sort((a, b) => b[0] - a[0]).map(([heapMiB, group]) => ({
+    files: group,
+    concurrency: Math.max(Math.min(group.length, sizing.concurrency, Math.floor(usable / (heapMiB + PROCESS_OVERHEAD_MIB))), 1),
+    heapMiB,
+  }));
+  if (rest.length) passes.push({ files: rest, concurrency: sizing.concurrency, heapMiB: sizing.heapMiB });
+  return passes;
+}
+
+/**
+ * The memory limit this process runs under, in bytes, or null for none.
+ * TEST_SHARD_MEMORY_MB says it outright (to try a pod's sizing locally);
+ * otherwise the cgroup's: memory.max (v2), else memory.limit_in_bytes (v1).
+ */
+function memoryLimit({ env = process.env, read = (f) => fs.readFileSync(f, 'utf8') } = {}) {
+  const mb = Number(env.TEST_SHARD_MEMORY_MB);
+  if (env.TEST_SHARD_MEMORY_MB && Number.isFinite(mb) && mb > 0) return Math.floor(mb * MIB);
+  for (const file of ['/sys/fs/cgroup/memory.max', '/sys/fs/cgroup/memory/memory.limit_in_bytes']) {
+    let text;
+    try { text = String(read(file)).trim(); } catch { continue; }
+    if (text === 'max') return null;
+    const bytes = Number(text);
+    if (Number.isFinite(bytes) && bytes > 0) return bytes >= UNLIMITED_BYTES ? null : bytes;
+  }
+  return null;
+}
+
 function readLedger(file, runnerPid) {
   let text = '';
   try { text = fs.readFileSync(file, 'utf8'); } catch { return []; }
@@ -107,7 +224,7 @@ function runFallback(pkg, shard, files) {
 // The planned files through node:test `run`, as TAP on stdout. Resolves
 // whether the run passed: node's own verdict over every file (its summary's
 // `success`), never a count read off the output.
-function runPlanned(files, opts, ledger) {
+function runPlanned(files, opts, ledger, pass) {
   const { run } = require('node:test');
   const { tap } = require('node:test/reporters');
   // Every test process inherits it, with the preload that writes to it.
@@ -120,14 +237,15 @@ function runPlanned(files, opts, ledger) {
     const finish = (passed) => { if (!done) { done = true; resolve(passed); } };
     const stream = run({
       files,
-      // What `node --test` runs at once.
-      concurrency: Math.max(os.availableParallelism() - 1, 1),
+      // What `node --test` runs at once, bounded by memory (shardSizing).
+      concurrency: pass.concurrency,
       ...(Number.isFinite(opts.timeout) ? { timeout: opts.timeout } : {}),
       execArgv: [
         ...opts.requires.flatMap((r) => ['--require', r]),
         '--require', LEDGER_PRELOAD,
         ...(opts.childForceExit ? ['--test-force-exit'] : []),
         ...(Number.isFinite(opts.timeout) ? [`--test-timeout=${opts.timeout}`] : []),
+        ...(pass.heapMiB ? [`--max-old-space-size=${pass.heapMiB}`] : []),
       ],
     });
     stream.on('test:summary', (d) => { if (d && d.file === undefined) summary = d; });
@@ -166,7 +284,18 @@ async function main() {
   const id = shardPlan.planId(shards);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'test-shard-'));
   const ledger = path.join(dir, 'ledger.jsonl');
-  const passed = await runPlanned(mine, opts, ledger);
+  const limit = memoryLimit();
+  const sizing = shardSizing({ memoryLimitBytes: limit, cores: os.availableParallelism() });
+  const passes = shardPasses(mine, sizing, { memoryLimitBytes: limit });
+  // On stderr: stdout is the TAP and the shard lines the platform reads.
+  process.stderr.write(limit
+    ? `test-shard: ${Math.round(limit / MIB)} MiB memory limit: `
+      + `${passes.map((p) => `${p.files.length} file(s), ${p.concurrency} at once, ${p.heapMiB} MiB old space`).join('; then ')}\n`
+    : `test-shard: no memory limit: ${sizing.concurrency} files at once\n`);
+  let passed = true;
+  // Each pass prints its own TAP and counts; the platform sums a shard's
+  // count lines (src/services/unit-suite.js joinUnitShardOutputs).
+  for (const pass of passes) passed = (await runPlanned(pass.files, opts, ledger, pass)) && passed;
   const check = compare(mine, readLedger(ledger, process.pid));
   fs.rmSync(dir, { recursive: true, force: true });
   process.stdout.write(`# shard ${shard.k}/${shard.n}: ran ${check.ran} of ${mine.length} planned files (${files.length} in all, plan ${id})\n`);
@@ -187,4 +316,7 @@ if (require.main === module) {
   });
 }
 
-module.exports = { compare, readLedger, runOptionsOf, main };
+module.exports = {
+  compare, readLedger, runOptionsOf, shardSizing, shardPasses, memoryLimit, main,
+  HEAP_OVERRIDES, RESERVE_MIB, PROCESS_OVERHEAD_MIB, MIN_HEAP_MIB,
+};
