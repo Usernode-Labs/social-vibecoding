@@ -30496,6 +30496,16 @@ body {
 .dev-ws-side-close { width: 30px; padding: 0; justify-content: center; }
 .dev-ws-side-full { margin-inline-start: auto; }
 .dev-ws-side-page { flex: 1 1 auto; min-height: 0; overflow: auto; }
+/* THE PANEL'S PAGE READS ITS OWN WIDTH (1 Dec 2026). The Homeroom bot tab's
+   column draws the same page in a frame, whose viewport is the column, so
+   the page's width rules (a narrow page's folded rail, its tighter card) ask
+   the column's width there. Here the page is in the Workshop's own document,
+   where a viewport query asks the WINDOW's width, always 1180px or more
+   while the panel is up, and the panel drew the wide page's rules at half
+   their width. The page is a container instead, and each width rule the
+   page's cards read has a container twin beside it (`@container ws-page`),
+   so the panel's page is drawn as the column's is at the same width. */
+html:root .dev-ws-side-page { container: ws-page / inline-size; }
 /* #4875, #6230: the page and, beside it, the detail column. The page and
    the plan share the panel in halves (app.css's detail-column section at the
    foot of this file); below 1180px there is no panel, so a row opens the
@@ -31749,8 +31759,13 @@ html:root:not(.side-panel-beside-ai) :is(#dev-topic-thread, #ai-screen, #dev-ws-
 /* THE WORKSHOP'S PANEL DRAWS NO SHEET. The page lies on the Workshop's own
    ground beside the list, its pill ending in ↗ and ×, so the panel's bar
    is put away. While a plan is open over the list (the 1760px rule above)
-   the panel keeps the page's ground, since it covers the list then. */
-html:root .dev-ws-side {
+   the panel keeps the page's ground, since it covers the list then.
+   1 Dec 2026: a decision's page is the exception, as it is in the Homeroom
+   bot tab's column: its root post and votes are not cards, so they lie on
+   the page's sheet, which the panel keeps (the panel's box, as before). Its
+   bar ends in ↗ and × now as a request's pill does (governance-head.tsx),
+   so the panel's bar is put away for it too. */
+html:root .dev-ws-side:not(:has(.dev-decision)) {
   background: transparent;
   box-shadow: none;
   border-radius: 0;
@@ -31762,8 +31777,8 @@ html:root .dev-ws-side {
   inset-inline-start: calc(var(--dev-ws-side-start) + var(--platform-gutter, 0px) + 24px + var(--dev-ws-side-list-w) + 32px - 12px);
   inset-inline-end: 12px;
 }
-html:root .dev-ws-side:has(.dev-thread-card) > .dev-ws-side-bar { display: none; }
-html:root .dev-ws-side :is(.dev-ws-side-body, .dev-ws-side-page, .dev-request-sheet) { background: transparent !important; }
+html:root .dev-ws-side:has(.dev-thread-card, .dev-decision) > .dev-ws-side-bar { display: none; }
+html:root .dev-ws-side:not(:has(.dev-decision)) :is(.dev-ws-side-body, .dev-ws-side-page, .dev-request-sheet) { background: transparent !important; }
 
 /* THE BOT'S COLUMN DRAWS NO SHEET OR HEADER for a request or a change: the
    page in it draws its own pill, with ↗ and × (side-panel.tsx marks the
@@ -32362,6 +32377,19 @@ html:root:is(:not(.dark):not([data-app-tone="dark"]), .dark:not([data-app-tone="
   .dev-rail-desc { line-height: 18px; }
   .dev-rail-note { margin-top: 6px; padding: 8px 12px; }
 }
+/* Its twin in the Workshop's panel (THE PANEL'S PAGE READS ITS OWN WIDTH). */
+@container ws-page (max-width: 1179.98px) {
+  .dev-rail[data-rail-fold="shut"] .dev-rail-pile { display: flex; }
+  .dev-rail[data-rail-fold="shut"] .dev-rail-step:not([data-rail-now], [data-rail-after]) { display: none; }
+  .dev-rail[data-rail-fold="open"] .dev-rail-less { display: inline-flex; }
+  .dev-rail-step { padding: 4px 6px 6px; }
+  .dev-rail-step::before { top: 32px; bottom: -2px; }
+  .dev-rail-step[data-rail-now] { padding-top: 8px; }
+  .dev-rail-step[data-rail-now]::before { top: 36px; }
+  .dev-rail-line { line-height: 20px; }
+  .dev-rail-desc { line-height: 18px; }
+  .dev-rail-note { margin-top: 6px; padding: 8px 12px; }
+}
 
 /* THE CARDS, at every width: the root post, the timeline and the replies
    are three cards on the page's ground, as the thread design drew them, on
@@ -32561,6 +32589,7 @@ html.in-side-panel.side-panel-beside-ai .dev-thread-kicker { display: none; }
 /* The card's own gutters, so the foot's band can reach its edges exactly. */
 .dev-request-root.dev-thread-card { padding: 4px var(--foot-x) var(--foot-b); }
 @media (min-width: 1180px) { .dev-thread-card { --foot-x: 20px; --foot-b: 18px; } }
+@container ws-page (max-width: 1179.98px) { .dev-thread-card { --foot-x: 16px; --foot-b: 16px; } }
 .dev-thread-card > :first-child:not(.min-w-0) { display: none; }
 .dev-thread-card .messages-message-head { display: none; }
 .dev-thread-kicker { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 13px; line-height: 20px; font-weight: 500; color: var(--text-secondary); overflow-wrap: anywhere; }
@@ -32807,6 +32836,12 @@ html.in-side-panel.side-panel-beside-ai .dev-thread-kicker { display: none; }
 .dev-rail-step[data-rail-now] .dev-rail-press { background: var(--rail-now-box, transparent); box-shadow: inset 0 0 0 1px var(--rail-now-box-line, transparent); }
 .dev-rail-step[data-rail-on] .dev-rail-press { background: color-mix(in srgb, var(--rail-line) 55%, transparent); box-shadow: inset 0 0 0 1px var(--rail-line); }
 @media (max-width: 1179.98px) {
+  .dev-rail-step { padding: 0; }
+  .dev-rail-press { padding: 4px 6px 6px; }
+  .dev-rail-step[data-rail-now] { padding-top: 0; }
+  .dev-rail-step[data-rail-now] .dev-rail-press { padding-top: 8px; }
+}
+@container ws-page (max-width: 1179.98px) {
   .dev-rail-step { padding: 0; }
   .dev-rail-press { padding: 4px 6px 6px; }
   .dev-rail-step[data-rail-now] { padding-top: 0; }
@@ -34662,6 +34697,9 @@ html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) 
 html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) #gc-thread-head { padding: 0; }
 html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) #gc-thread-messages { margin-top: 12px; }
 @media (max-width: 1179.98px) {
+  html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) #gc-thread-rail { margin-top: 12px; }
+}
+@container ws-page (max-width: 1179.98px) {
   html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) #gc-thread-rail { margin-top: 12px; }
 }
 

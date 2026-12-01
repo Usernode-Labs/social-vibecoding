@@ -6704,10 +6704,14 @@ const AppView = {
 
   _requestView(issue) {
     const n = issue.number;
+    // 1 Dec 2026: the topic under the title is the request's own (the one
+    // the group voted), never the board's placement of it. The placement is
+    // read with the Workshop's lists, so the page showed a topic beside the
+    // Workshop's list that the same page in the Homeroom bot tab's column,
+    // or opened by its address, never did. The board's cards keep it.
     const top = issue.category && issue.category.top;
-    const placed = top ? null : AppView._placedCategoryFor('issue', n);
     const meta = top ? AppView._categoryMeta(top) : null;
-    let category = meta ? meta.label : (placed ? placed.name : (top || null));
+    let category = meta ? meta.label : (top || null);
     if (category) category = category.charAt(0).toUpperCase() + category.slice(1);
     const askedAt = issue.createdAt || null;
     const stamp = askedAt && typeof GroupChat !== 'undefined' && GroupChat._stamp
@@ -8255,10 +8259,10 @@ const AppView = {
   // Details sheet and the ⋯ read.
   _changeThreadView(kind, item, card, body) {
     const n = parseInt(item.pr_number, 10) || 0;
+    // 1 Dec 2026: the change's own topic, as a request's (_requestView).
     const top = item.category && item.category.top;
-    const placed = top ? null : AppView._placedCategoryFor('proposal', item.id);
     const meta = top ? AppView._categoryMeta(top) : null;
-    let category = meta ? meta.label : (placed ? placed.name : (top || null));
+    let category = meta ? meta.label : (top || null);
     if (category) category = category.charAt(0).toUpperCase() + category.slice(1);
     const hero = body.hero || {};
     const author = hero.author || PlatformI18n.t('changes:page.thread.authorUnknown');
