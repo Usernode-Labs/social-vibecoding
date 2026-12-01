@@ -1722,7 +1722,10 @@ test('#6208: the open panel takes the room the list leaves, and the list sits at
   // inset: both insets, no width of its own.
   const panel = stripped.slice(stripped.indexOf('.dev-ws-side {'));
   const panelRule = panel.slice(0, panel.indexOf('}'));
-  assert.match(panelRule, /inset-inline-start: calc\(var\(--dev-ws-side-start\) \+ var\(--platform-gutter, 0px\) \+ 24px \+ var\(--dev-ws-side-list-w\) \+ 32px\);/);
+  // (1 Dec 2026: the inset and the gap are named on body, so the List view
+  // can take the bot tab's figures; workshop-list-edge-gap.test.js.)
+  assert.match(panelRule, /inset-inline-start: calc\(var\(--dev-ws-side-start\) \+ var\(--dev-ws-list-inset\) \+ var\(--dev-ws-side-list-w\) \+ var\(--dev-ws-list-gap\)\);/);
+  assert.match(stripped, /--dev-ws-list-inset: calc\(var\(--platform-gutter, 0px\) \+ 24px\);\s*--dev-ws-list-gap: 32px;/);
   assert.match(panelRule, /inset-inline-end: 24px;/);
   assert.doesNotMatch(panelRule, /(^|\s)width: 560px;/);
   // The figures the rule gives (sidebar 212px, gutter 24px): at 1280px the

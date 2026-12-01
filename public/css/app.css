@@ -22430,6 +22430,14 @@ html:not([data-side-strip]):not([data-side-corner]) body:has(#ai-screen:not(.hid
    16px from Main. Without it they sit 16px from both, and the list centres
    between them. */
 #ai-screen[data-ai-docked] { padding-inline-start: var(--platform-rail-w, 0px); }
+/* THE LIST'S EDGE GAP, ONE FIGURE FOR BOTH LISTS (1 Dec 2026). The room a
+   list beside a column leaves between the rail and its cards: the bot tab's
+   cards' own side margin (PLANE in features/ai/lists.tsx reads it), the gap
+   its folded list leaves (below), and where the Workshop's List starts
+   beside its column (`--dev-ws-list-inset`, THE WORKSHOP'S LIST STARTS
+   WHERE THE BOT TAB'S DOES). The gap from a list to the column beside it is
+   this and the column's own 12px. */
+:root { --list-edge-gap: 16px; }
 /* THE BOT TAB'S LIST FILLS THE ROOM BESIDE THE OPEN COLUMN (#6520, 9 Nov
    2026). With something open beside it the body has the room between the
    rail and the open column (the `--ai-main-w` above) to itself, and it
@@ -22461,14 +22469,14 @@ html:not([data-side-strip]):not([data-side-corner]) body:has(#ai-screen:not(.hid
    bar is drawn in the middle of that gap (THE BAR IN THE FOLDED LIST'S GAP,
    below). */
 #ai-screen[data-ai-docked][data-ai-open][data-ai-list-closed] {
-  --ai-main-w: calc(var(--ai-room) - var(--ai-edge, 0px) - 16px);
+  --ai-main-w: calc(var(--ai-room) - var(--ai-edge, 0px) - var(--list-edge-gap, 16px));
 }
 #ai-screen[data-ai-docked][data-ai-open][data-ai-list-closed] .ai-screen-body { display: none; }
 /* A page in Main's place (the shell's side panel, features/side-panel) reads
    the width from body, not from the page: while the list is hidden it takes
    the room too, the way the column does, and leaves the same gap. */
 body:has(#ai-screen[data-ai-docked][data-ai-open][data-ai-list-closed]:not(.hidden)) {
-  --ai-main-w: calc(var(--ai-room) - var(--ai-edge, 0px) - 16px);
+  --ai-main-w: calc(var(--ai-room) - var(--ai-edge, 0px) - var(--list-edge-gap, 16px));
 }
 /* The aside stays mounted, because a thread is opened from the place it is
    handed (`at`); with nothing open beside the lists it is not drawn. */
@@ -30577,6 +30585,11 @@ html:root .dev-ws-hrow-meta > .dev-ws-hrow-tag.one-tag { flex: 0 1 auto; min-wid
 body {
   --dev-ws-side-list-w: min(760px, calc(var(--platform-usable-w) - 2 * var(--platform-gutter, 0px) - 616px));
   --dev-ws-side-start: calc(var(--platform-usable-left) * (1 + var(--rtl-sign)) / 2 + var(--platform-usable-right) * (1 - var(--rtl-sign)) / 2);
+  /* Where the list starts from that edge, and the gap after it to the
+     panel's box: the List view takes the bot tab's figures (THE WORKSHOP'S
+     LIST STARTS WHERE THE BOT TAB'S DOES). */
+  --dev-ws-list-inset: calc(var(--platform-gutter, 0px) + 24px);
+  --dev-ws-list-gap: 32px;
 }
 #dev-workshop:has(> .dev-ws[data-ws-side-open]) {
   margin-inline-start: 24px; margin-inline-end: 0;
@@ -30584,7 +30597,7 @@ body {
 }
 .dev-ws-side {
   position: fixed; z-index: 40;
-  inset-inline-start: calc(var(--dev-ws-side-start) + var(--platform-gutter, 0px) + 24px + var(--dev-ws-side-list-w) + 32px);
+  inset-inline-start: calc(var(--dev-ws-side-start) + var(--dev-ws-list-inset) + var(--dev-ws-side-list-w) + var(--dev-ws-list-gap));
   inset-inline-end: 24px;
   top: calc(var(--browser-banner-h, 0px) + var(--platform-header-h, 3.25rem) + var(--platform-safe-top, 0px) + 8px);
   bottom: 12px;
@@ -31874,7 +31887,7 @@ html:root .dev-ws-side:not(:has(.dev-decision)) {
      shadows), so the box reaches 12px further out on both sides: the cards
      start one gap from the list and end the window's own margin from its
      edge, as the sheet's own edges did. */
-  inset-inline-start: calc(var(--dev-ws-side-start) + var(--platform-gutter, 0px) + 24px + var(--dev-ws-side-list-w) + 32px - 12px);
+  inset-inline-start: calc(var(--dev-ws-side-start) + var(--dev-ws-list-inset) + var(--dev-ws-side-list-w) + var(--dev-ws-list-gap) - 12px);
   inset-inline-end: 12px;
 }
 html:root .dev-ws-side:has(.dev-thread-card, .dev-decision) > .dev-ws-side-bar { display: none; }
@@ -36249,8 +36262,31 @@ html[data-browser-scroller] #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-vie
    there. The item itself is drawn as the Homeroom bot tab draws one: no box
    of its own, its cards on the page, down to the window's edge and foot. */
 html:root body #dev-workshop:has(> .dev-ws[data-ws-tab="all"][data-ws-list-split]) {
-  margin-inline-start: 24px; margin-inline-end: 0;
+  /* From the edge by `--dev-ws-list-inset`, less #dev-body's 4px it
+     already stands in by (the page's gutter is given back, below). */
+  margin-inline-start: calc(var(--dev-ws-list-inset) - 4px); margin-inline-end: 0;
   max-width: var(--dev-ws-side-list-w);
+}
+/* THE WORKSHOP'S LIST STARTS WHERE THE BOT TAB'S DOES (1 Dec 2026). Its
+   cards stood 52px after the rail (the page's 24px gutter, #dev-body's 4px
+   and the list's own 24px) where the bot tab's stand 16px after it; the
+   gap to the column was already the bot tab's 28px. Both read
+   `--list-edge-gap` now, so the list starts that far in and the column
+   (its box 12px out of its cards) that and its 12px after the list. The
+   list dragged away keeps its own placement (THE LIST DRAGGED AWAY), and a
+   phone has no list beside a column. */
+@media (min-width: 768px) {
+  body:has(#dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-list-split]) {
+    --dev-ws-list-inset: var(--list-edge-gap, 16px);
+    --dev-ws-list-gap: calc(var(--list-edge-gap, 16px) + 12px);
+  }
+}
+/* The page's gutter on the rail's side is the list's to place, as the bot
+   tab's is (#ai-screen[data-ai-docked]): the page's strip reaches back over
+   it, so the scroller does not clip the cards a margin under the gutter
+   would have cut (the list's margin above counts from the rail). */
+html:root body #app-content > :has(> #dev-forum-scroll > #dev-body > #dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-list-split]) {
+  margin-inline-start: calc(-1 * var(--platform-gutter, 0px));
 }
 html:root body:has(.dev-ws[data-ws-view="list"]) > .dev-ws-side:not(.dev-ws-side-empty) {
   inset-inline-end: 0; bottom: 0;
