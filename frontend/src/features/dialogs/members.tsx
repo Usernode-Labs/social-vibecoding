@@ -112,8 +112,7 @@ export function MembersDialog() {
             layout="none"
             variant="unstyled"
             size="inline"
-            ink="link"
-            className="mt-1 font-medium text-start"
+            className="mt-1 font-medium text-start text-violet-600 hover:text-violet-500 dark:text-violet-400 dark:hover:text-violet-300"
           >
             {t('dialogs:members.bulk.toggle')}
           </Button>
