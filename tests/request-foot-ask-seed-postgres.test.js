@@ -6,7 +6,7 @@
 // its plan builds, so src/db/migrate.js seedStagingFootAsk stores another,
 // against the full schema here: two obviously fake requests on Homeroom's
 // own project, a plan the capture member posted on #9127, and the bot's
-// "overlaps" note with its open card for the member, written as
+// part-of note with its open card for the member, written as
 // bot-cards.js withThreadCard writes one. A second boot adds nothing, and
 // outside staging it writes nothing.
 
@@ -83,14 +83,14 @@ test('the foot-ask seed: an open overlap note and a plan on #9127, against the f
       WHERE app_id = $1 AND thread_type = 'issue' AND thread_ref = 9127 AND user_id = $2 AND msg_type = 'message'`,
     [appId, bot])).rows;
   assert.equal(notes.length, 1, 'one note, whatever the boots');
-  assert.match(notes[0].content, /changes the same part of the app as this one\. You can build #9126 first, build this one first, or keep them separate\.$/);
+  assert.match(notes[0].content, /^This looks like part of \[#9126\]\(.*\)[\s\S]* You can fold it into #9126, build this one first, or keep them separate\.$/);
   const { offer, actions } = notes[0].metadata.homeroomBot;
   assert.equal(offer.kind, 'overlap');
   assert.equal(offer.status, 'open');
   assert.equal(offer.forUserId, member);
   assert.equal(offer.other, 9126, 'the foot names the other request');
-  assert.equal(offer.overlap, 'overlaps');
-  assert.deepEqual(actions.map((a) => a.label), ['Build #9126 first', 'Build this one first', 'Keep separate']);
+  assert.equal(offer.overlap, 'part_of');
+  assert.deepEqual(actions.map((a) => a.label), ['Fold it into #9126', 'Build this one first', 'Keep separate']);
   const cards = (await pool.query(
     "SELECT id, kind, status, user_id FROM bot_cards WHERE chat_message_id = $1", [notes[0].id])).rows;
   assert.equal(cards.length, 1, 'one card, whatever the boots');

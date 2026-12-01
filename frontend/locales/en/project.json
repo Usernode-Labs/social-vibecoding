@@ -7081,7 +7081,7 @@
   },
   "topic.card.foot.ask.overlaps": {
     "text": "Request #{{other}} changes the same part of the app. Which should be built first?",
-    "description": "A row at the foot of a request's card, for the person who asked for it, when Homeroom bot found that another request changes the same part of the app. {{other}} is that request's number. Its Choose button opens the bot's choices (build the other first, build this one first, keep them separate)."
+    "description": "A row at the foot of a request's card, for the person who asked for it, on a note Homeroom bot wrote before 1 Dec 2026 saying that another request changes the same part of the app (it no longer writes this kind, but the old notes keep their choices). {{other}} is that request's number. Its Choose button opens the bot's choices (build the other first, build this one first, keep them separate)."
   },
   "topic.card.foot.ask.partOf": {
     "text": "This looks like part of request #{{other}}. Should it be built with it?",

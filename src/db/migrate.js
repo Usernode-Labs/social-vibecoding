@@ -6804,8 +6804,9 @@ async function seedStagingBotOverlapBuilt(pool) {
 // is retired once its plan builds (seedStagingBotOverlapBuilt), so no copy
 // has an open one: two obviously fake requests on Homeroom's own project,
 // the second carrying a plan the capture member posted (its timeline's
-// Planned step) and the note Homeroom bot says when another request changes
-// the same part of the app, with its three choices for the member. Nothing
+// Planned step) and the note Homeroom bot says when a request is part of
+// another, with its three choices for the member. (#7318: the bot no longer
+// writes the third kind, "overlaps"; part-of and duplicate notes remain.) Nothing
 // here runs a model and nothing reads these rows to decide anything.
 // Idempotent through the request numbers, the plan's session id and each
 // message's words; a no-op outside staging.
@@ -6825,7 +6826,7 @@ async function seedStagingFootAsk(pool) {
     const number = 9127;
     const requests = [
       [other, 'Staging demo: a request page keeps its buttons in one place', 'Staging demo: obviously fake. The request another one overlaps.'],
-      [number, 'Staging demo: the plan\'s Build it sits under the card', 'Staging demo: obviously fake. It changes the same part of the app as #9126.'],
+      [number, 'Staging demo: the plan\'s Build it sits under the card', 'Staging demo: obviously fake. One piece of #9126.'],
     ];
     for (const [n, title, body] of requests) {
       await pool.query(
@@ -6862,8 +6863,9 @@ async function seedStagingFootAsk(pool) {
     );
     const domain = require('../services/caddy').USERNODE_DOMAIN;
     const link = `https://${domain}/#app/${app.slug}/dev/issues/${other}`;
-    const note = `Request [#${other}](${link}) (Staging demo: a request page keeps its buttons in one place) changes the same part of the app as this one. `
-      + `You can build #${other} first, build this one first, or keep them separate.`;
+    const note = `This looks like part of [#${other}](${link}) `
+      + '(Staging demo: a request page keeps its buttons in one place). Both move where a request\'s buttons are. '
+      + `You can fold it into #${other}, build this one first, or keep them separate.`;
     const { rows: [said] } = await pool.query(
       `INSERT INTO chat_messages (app_id, user_id, content, msg_type, thread_type, thread_ref, created_at)
        SELECT $1, $2, $3, 'message', 'issue', $4, NOW() - INTERVAL '46 hours'
@@ -6884,7 +6886,7 @@ async function seedStagingFootAsk(pool) {
     const { rows: [existing] } = await pool.query('SELECT metadata FROM chat_messages WHERE id = $1', [Number(noteId)]);
     // The note already carries its choices: nothing to repair.
     if (existing?.metadata?.homeroomBot?.offer?.id) return;
-    const args = { issueNumber: number, other, overlap: 'overlaps' };
+    const args = { issueNumber: number, other, overlap: 'part_of' };
     const { rows: [card] } = await pool.query(
       `INSERT INTO bot_cards (place, app_id, kind, args, user_id, chat_message_id)
        VALUES ('thread', $1, 'overlap', $2, $3, $4) RETURNING id`,
