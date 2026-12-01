@@ -29,6 +29,7 @@ mod lane;
 mod lockdown;
 mod modules;
 mod requests;
+mod streams;
 mod warm;
 mod worker;
 mod workers;
@@ -39,6 +40,7 @@ use http_body_util::{BodyExt, Full, Limited};
 use hyper::header::{HeaderName, HeaderValue};
 use hyper::{Method, Request, Response, StatusCode};
 use serde_json::{json, Map, Value};
+use streams::Body;
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::Arc;
@@ -65,6 +67,8 @@ struct State {
     runs: AtomicU64,
     warm: warm::Pool<WarmHandle>,
     requests: requests::RequestLog,
+    /// Live updates: the event streams the runner keeps open (streams.rs).
+    streams: Arc<streams::Streams>,
 }
 
 /// A warm instance: the app's process that holds it, and its number there.
@@ -79,10 +83,15 @@ impl WarmHandle {
     }
 }
 
-type Res = Response<Full<Bytes>>;
+type Res = Response<Body>;
+
+/// A whole answer's body.
+fn full(body: impl Into<Bytes>) -> Body {
+    Full::new(body.into()).boxed_unsync()
+}
 
 fn reply(status: StatusCode, content_type: &str, body: impl Into<Bytes>) -> Res {
-    Response::builder().status(status).header("content-type", content_type).body(Full::new(body.into())).unwrap()
+    Response::builder().status(status).header("content-type", content_type).body(full(body)).unwrap()
 }
 fn json_reply(status: StatusCode, v: Value) -> Res {
     reply(status, "application/json; charset=utf-8", v.to_string())
@@ -200,7 +209,15 @@ async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
     });
     let warm = warm::Pool::new(warm::Config { recycle_after: cfg.warm.max(1), idle: cfg.warm_idle, max: cfg.warm_max, per_module: cfg.warm_per_module, budget: cfg.warm_budget_bytes });
     let requests = requests::RequestLog::new(cfg.log_requests, cfg.log_slow_ms, cfg.log_summary);
-    let state = Arc::new(State { cfg, passes, engine_id, modules, builder, workers, data, fetcher, identity, rid: AtomicU64::new(rid0), runs: AtomicU64::new(0), warm, requests });
+    let streams = streams::Streams::new(streams::Config {
+        max: cfg.streams_max,
+        per_app: cfg.streams_per_app,
+        heartbeat: cfg.stream_heartbeat,
+        max_age: cfg.stream_max_age,
+        // As live-updates.js batches: writes close together are one event.
+        batch: Duration::from_millis(100),
+    });
+    let state = Arc::new(State { cfg, passes, engine_id, modules, builder, workers, data, fetcher, identity, rid: AtomicU64::new(rid0), runs: AtomicU64::new(0), warm, requests, streams });
     {
         let st = state.clone();
         tokio::spawn(async move {
@@ -257,7 +274,7 @@ async fn route(state: Arc<State>, req: Request<hyper::body::Incoming>, peer: Soc
             json_reply(
                 if ok { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE },
                 json!({
-                    "ok": ok, "engine": state.engine_id, "modules": n, "module_bytes": bytes, "warm": warm, "warm_busy": busy, "warm_mb": warm_bytes >> 20,
+                    "ok": ok, "engine": state.engine_id, "modules": n, "module_bytes": bytes, "warm": warm, "warm_busy": busy, "warm_mb": warm_bytes >> 20, "streams": state.streams.count(),
                     "apps": apps, "spares": spares, "requests": requests, "locked_down": lockdown::ENFORCED,
                 }),
             )
@@ -340,7 +357,7 @@ async fn build(state: Arc<State>, req: Request<hyper::body::Incoming>) -> Res {
                 .header("x-build-ms", format!("{:.0}", b.ms))
                 .header("x-bundle-bytes", b.bundle_bytes.to_string())
                 .header("x-files-bytes", b.files_bytes.to_string())
-                .body(Full::new(Bytes::from(b.wasm)))
+                .body(full(b.wasm))
                 .unwrap()
         }
         Err(bundle::BuildError::Refused(why)) => {
@@ -674,8 +691,19 @@ async fn app_request(state: Arc<State>, req: Request<hyper::body::Incoming>, pee
             res = res.header(n, v);
         }
     }
+    // Live updates (streams.rs): a write announces itself to the app
+    // database's open streams, and an event stream is kept open.
+    let db = (pass.app, pass.db.clone());
+    if streams::is_announced_write(&method, &path, r.status) {
+        state.streams.changed(&db);
+    }
+    if streams::is_event_stream(&method, r.status, &r.headers) {
+        if let Some(body) = state.streams.open(db, r.body.clone()) {
+            return res.body(body).unwrap_or_else(|_| refuse(StatusCode::INTERNAL_SERVER_ERROR, "the app's answer was not valid HTTP"));
+        }
+    }
     let body = if method == Method::HEAD || status == StatusCode::NO_CONTENT || status == StatusCode::NOT_MODIFIED { Bytes::new() } else { r.body };
-    res.body(Full::new(body)).unwrap_or_else(|_| refuse(StatusCode::INTERNAL_SERVER_ERROR, "the app's answer was not valid HTTP"))
+    res.body(full(body)).unwrap_or_else(|_| refuse(StatusCode::INTERNAL_SERVER_ERROR, "the app's answer was not valid HTTP"))
 }
 
 /// A warm request is over: its instance is free again if it is sound and
