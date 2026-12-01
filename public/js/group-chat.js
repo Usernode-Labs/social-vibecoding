@@ -1473,6 +1473,13 @@ const GroupChat = {
       ...(rows ? { rows } : {}),
       ...(issueNumber ? { issueNumber } : {}),
       ...(typeof bot.offer.why === 'string' && bot.offer.why.trim() ? { why: bot.offer.why.slice(0, 500) } : {}),
+      // 1 Dec 2026: an overlap note's other request and what the read found,
+      // which the request's foot asks about (request-head.tsx FootAsk). A
+      // note written before it said has neither, and the foot asks plainly.
+      ...(bot.offer.kind === 'overlap' && Number.isSafeInteger(Number(bot.offer.other)) && Number(bot.offer.other) > 0
+        ? { other: Number(bot.offer.other) } : {}),
+      ...(bot.offer.kind === 'overlap' && ['duplicate', 'part_of', 'overlaps'].includes(bot.offer.overlap)
+        ? { overlap: bot.offer.overlap } : {}),
     };
   },
 

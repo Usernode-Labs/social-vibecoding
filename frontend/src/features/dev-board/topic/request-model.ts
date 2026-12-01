@@ -195,25 +195,87 @@ export function newestSpecVersion(specs: RequestSpecCard[]): number | null {
   return versions.length ? Math.max(...versions) : null;
 }
 
+/**
+ * 1 Dec 2026 (the decision sits at the foot): Homeroom bot's overlap note on
+ * this request (#6211) while its choices wait for the person it asks. The
+ * request's foot draws the question and the choices (./request-ask.tsx
+ * FootAsk); the note in the replies keeps its words and points there.
+ */
+export interface RequestAsk {
+  /** The note's message, which a choice is sent for (GroupChat.decideBotOffer). */
+  messageId: number;
+  /** Its card's id. */
+  offerId: number | null;
+  /** What the read found ('duplicate', 'part_of', 'overlaps'), or null from a note that did not say. */
+  overlap: string | null;
+  /** The other request's number, or null from a note that did not say. */
+  other: number | null;
+  actions: { id: 'yes' | 'no' | 'first'; label: string; primary: boolean }[];
+}
+
+/** Pure: the newest overlap note still asking the reader, from the stream's rows, or null. */
+export function requestAsk(rows: readonly TranscriptMessage[]): RequestAsk | null {
+  for (let i = rows.length - 1; i >= 0; i -= 1) {
+    const m = rows[i];
+    const offer = m.botOffer;
+    if (!offer || offer.kind !== 'overlap' || !offer.forMe || offer.status !== 'open' || !offer.actions.length) continue;
+    const messageId = Number(m.id);
+    if (!Number.isSafeInteger(messageId) || messageId <= 0) continue;
+    return {
+      messageId,
+      offerId: Number(offer.id) > 0 ? Number(offer.id) : null,
+      overlap: offer.overlap || null,
+      other: Number(offer.other) > 0 ? Number(offer.other) : null,
+      actions: offer.actions.map((a) => ({ id: a.id, label: a.label, primary: !!a.primary })),
+    };
+  }
+  return null;
+}
+
+function sameAsk(a: RequestAsk | null | undefined, b: RequestAsk | null): boolean {
+  if (!a || !b) return !a && !b;
+  return a.messageId === b.messageId && a.offerId === b.offerId && a.overlap === b.overlap && a.other === b.other
+    && a.actions.length === b.actions.length && a.actions.every((x, i) => x.id === b.actions[i].id && x.label === b.actions[i].label);
+}
+
 export interface RequestThreadState {
   /** The request the rows are for, so a page left behind is not read as this one. */
   number: number | null;
   specs: RequestSpecCard[];
+  /** The overlap note still asking the reader, which the foot draws (`requestAsk`). */
+  ask?: RequestAsk | null;
 }
 
-export const requestThreadStore = createStore<RequestThreadState>({ number: null, specs: [] });
+export const requestThreadStore = createStore<RequestThreadState>({ number: null, specs: [], ask: null });
 
 /** Called by `GroupChat.renderThread` (through mount.ts) on every render of a request's stream. */
 export function publishRequestThread(number: number, rows: TranscriptMessage[]): void {
   const { specs } = requestStream(rows);
+  const ask = requestAsk(rows);
   const prev = requestThreadStore.get();
   // The transcript republishes on every reaction and typing tick; keep the
-  // head's store still unless the specs themselves moved.
+  // head's store still unless the specs or the question themselves moved.
   const same = prev.number === number && prev.specs.length === specs.length
     && prev.specs.every((s, i) => s.key === specs[i].key && s.version === specs[i].version && s.title === specs[i].title && s.time === specs[i].time
-      && s.ended === specs[i].ended);
-  if (!same) requestThreadStore.set({ number, specs });
+      && s.ended === specs[i].ended)
+    && sameAsk(prev.ask, ask);
+  if (!same) requestThreadStore.set({ number, specs, ask });
 }
+
+/**
+ * The overlap note the request's foot is drawing right now, by message id.
+ * While it is, the note's own buttons in the replies give way to a line that
+ * points at the foot (../../group-chat/transcript.tsx); with no foot to draw
+ * it (a change is being built, say), the note keeps its buttons.
+ */
+export const footAskStore = createStore<{ messageId: number | null }>({ messageId: null });
+
+export function carryAsk(messageId: number | null): void {
+  if (footAskStore.get().messageId !== messageId) footAskStore.set({ messageId });
+}
+
+/** Asks the foot to open the choices of the note `detail` (its message id) and bring them into view. */
+export const OPEN_ASK_EVENT = 'request-foot-ask-open';
 
 /**
  * 1 Nov 2026 (one page per thread): the changes in the open request's

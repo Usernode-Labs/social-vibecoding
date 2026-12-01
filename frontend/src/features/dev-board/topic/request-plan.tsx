@@ -8,8 +8,14 @@
  * card is the chat's plan card (../../messages/bot-plan-view.tsx
  * PlanCardView), in the layout of #6221: the plan's title once, who it
  * waits for under it, the plan's own summary and numbered lines (#6220),
- * Read the whole plan, then Build it and Change something with no note above
- * them.
+ * Read the whole plan, and its questions with the answers picked.
+ *
+ * 1 Dec 2026 (the decision sits at the foot): Build it and Change something
+ * are no longer in this card. A change's page has its decision at the foot
+ * of its card (Preview, Vote), and so does a request's now: the page reads
+ * the plan once (`useRequestPlan`), this card draws it to be read, and the
+ * foot (./request-head.tsx RequestFoot) draws `PlanFootActions`, which send
+ * the answers picked here.
  *
  *   - Build it (POST …/bot-plan/build): any member; a non-member's press
  *     meets the Join prompt (../../../lib/join-required.ts), and the
@@ -22,7 +28,7 @@
  * is read in an effect.
  */
 
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { RichMessage, useMessages } from '../../../lib/i18n/react';
 import { changeHref } from '../../../lib/change-href';
@@ -195,11 +201,41 @@ const REFUSALS: Record<string, string> = {
   plan_gone: 'project:topic.request.botPlan.refused.gone',
 };
 
-export function RequestPlan({ slug, number, specs = [] }: { slug: string; number: number; specs?: readonly RequestSpecCard[] }): ReactNode {
+/**
+ * The request's plan, read once for its page, and what its card and its foot
+ * do with it (1 Dec 2026): the card draws it to be read, with its questions;
+ * the foot draws Build it and Change something (`PlanFootActions`), and Build
+ * it sends the answers picked in the card.
+ */
+export interface RequestPlanControl {
+  plan: RequestBotPlan | null;
+  /** Build it was pressed here and is on its way. */
+  busy: boolean;
+  /** What the last Build it pressed here met instead (a message id), or null. */
+  refused: string | null;
+  /** The answer picked for each of the plan's questions; null keeps its suggested one. */
+  picked: Array<string | null>;
+  /** Build it was pressed here for this plan: the card shows the answers it went with. */
+  pressed: boolean;
+  pick: (index: number, answer: string) => void;
+  build: () => void;
+  change: () => void;
+}
+
+/**
+ * Read in an effect, so the first render has no plan (the prerender's, and a
+ * hydration's), and again when a plan is decided, replaced or changed
+ * elsewhere. `enabled` is false while the page draws no plan (a change is
+ * built for the request, or it is closed): nothing is read then.
+ */
+export function useRequestPlan(slug: string, number: number, enabled = true): RequestPlanControl {
   const t = useMessages('project');
   const [plan, setPlan] = useState<RequestBotPlan | null>(null);
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
+  // Picks and a press belong to one plan: a newer plan starts with neither.
+  const [picks, setPicks] = useState<{ runId: number; picked: Array<string | null> }>({ runId: 0, picked: [] });
+  const [pressedRun, setPressedRun] = useState(0);
   const read = useCallback(async () => {
     try {
       const res = await fetch(`/api/apps/${encodeURIComponent(slug)}/issues/${number}/bot-plan`, { credentials: 'same-origin' });
@@ -209,13 +245,117 @@ export function RequestPlan({ slug, number, specs = [] }: { slug: string; number
     }
   }, [slug, number]);
   useEffect(() => {
-    if (!slug || !number) return undefined;
+    if (!enabled || !slug || !number) return undefined;
     void read();
     // A plan decided, replaced or changed elsewhere: read again.
     const again = () => { void read(); };
     window.addEventListener(WORK_CHANGED_EVENT, again);
     return () => window.removeEventListener(WORK_CHANGED_EVENT, again);
-  }, [slug, number, read]);
+  }, [enabled, slug, number, read]);
+  const runId = plan ? plan.runId : 0;
+  const asked = plan ? plan.choices.length : 0;
+  const picked = useMemo(
+    () => (picks.runId === runId && picks.picked.length === asked ? picks.picked : Array.from({ length: asked }, () => null)),
+    [picks, runId, asked],
+  );
+  const pick = (index: number, answer: string) => {
+    setPicks({ runId, picked: picked.map((value, i) => (i === index ? answer : value)) });
+  };
+  const build = () => {
+    if (!plan || busy) return;
+    const answers = picked;
+    setBusy(true);
+    setRefused(null);
+    setPressedRun(plan.runId);
+    void (async () => {
+      try {
+        const res = await fetch(`/api/apps/${encodeURIComponent(slug)}/issues/${number}/bot-plan/build`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ runId: plan.runId, answers }),
+        });
+        if (!res.ok) {
+          const body = await res.json().catch(() => null) as { error?: string } | null;
+          setRefused(REFUSALS[body?.error || ''] || 'project:topic.request.botPlan.refused.other');
+          setPressedRun(0);
+        }
+      } catch {
+        setRefused('project:topic.request.botPlan.refused.other');
+        setPressedRun(0);
+      } finally {
+        setBusy(false);
+        await read();
+      }
+    })();
+  };
+  // Change something: a public reply on the request, quoting the bot's post
+  // of this plan (public/js/group-chat.js setQuote), in the request's own
+  // reply box. Without that post, the box alone.
+  const change = () => {
+    if (!plan) return;
+    const chat = (window as any).GroupChat;
+    if (plan.postId && chat?.setQuote) {
+      chat.setQuote({ source: 'message', refMsgId: plan.postId, author: 'homeroom_bot', snippet: plan.title || t('project:topic.request.botPlan.quote') }, 'thread');
+    }
+    const input = document.getElementById('gc-thread-input') as HTMLTextAreaElement | null;
+    input?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+    input?.focus?.({ preventScroll: true });
+  };
+  return { plan, busy, refused, picked, pressed: runId > 0 && pressedRun === runId, pick, build, change };
+}
+
+/** Pure: the plan waits for Build it, and nothing pressed here is on its way: the foot offers it. */
+export function planWaitsForBuild(ctl: Pick<RequestPlanControl, 'plan' | 'busy'>): boolean {
+  return !!ctl.plan && planCardState(ctl.plan) === 'open' && !ctl.busy;
+}
+
+/** Pure: the answer each of the plan's questions goes with, a question left alone with its suggested one. */
+export function answersOf(plan: RequestBotPlan, picked: ReadonlyArray<string | null>): string[] {
+  return plan.choices.map((q, i) => picked[i] || q.answers[0] || '');
+}
+
+/**
+ * The plan's decision at the foot of the request's card (./request-head.tsx
+ * RequestFoot): Change something, then Build it, the foot's main button,
+ * while the plan waits for it. Nothing once it is pressed: the card says it
+ * is building.
+ */
+export function PlanFootActions({ ctl }: { ctl: RequestPlanControl }): ReactNode {
+  const t = useMessages('project');
+  if (!planWaitsForBuild(ctl)) return null;
+  return (
+    <>
+      <button type="button" className="gc-vote-btn" data-thread-foot-revise="" onClick={ctl.change}>
+        {t('project:topic.card.foot.changePlan')}
+      </button>
+      <button type="button" className="dev-request-primary" data-thread-foot-build="" onClick={ctl.build}>
+        {t('project:topic.card.foot.build')}
+      </button>
+    </>
+  );
+}
+
+/** What a Build it pressed in the foot met instead, under it; null when it went through. */
+export function PlanRefused({ ctl }: { ctl: RequestPlanControl }): ReactNode {
+  const t = useMessages('project');
+  if (!ctl.refused) return null;
+  return <p className="dev-thread-foot-also" role="status" data-request-plan-refused="">{t(ctl.refused)}</p>;
+}
+
+/**
+ * The plan's card, drawn to be read: its title, who it waits for, its
+ * summary and lines, its screens, Read the whole plan and its questions.
+ * Its decision is the foot's (`PlanFootActions`).
+ */
+export function RequestPlan({ slug, number, ctl, specs = [] }: {
+  slug: string;
+  number: number;
+  ctl: RequestPlanControl;
+  specs?: readonly RequestSpecCard[];
+}): ReactNode {
+  const t = useMessages('project');
+  const { plan } = ctl;
   // #6221: the plan's HTML, for its fold-out of before-and-after crops.
   const specKey = plan?.spec?.version ? `${plan.spec.sessionId}/${plan.spec.version}` : '';
   const [specHtml, setSpecHtml] = useState<string | null>(null);
@@ -233,40 +373,6 @@ export function RequestPlan({ slug, number, specs = [] }: { slug: string; number
     return () => { live = false; };
   }, [specKey]);
   if (!plan) return null;
-
-  const build = async (answers: Array<string | null>) => {
-    setBusy(true);
-    setRefused(null);
-    try {
-      const res = await fetch(`/api/apps/${encodeURIComponent(slug)}/issues/${number}/bot-plan/build`, {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ runId: plan.runId, answers }),
-      });
-      if (!res.ok) {
-        const body = await res.json().catch(() => null) as { error?: string } | null;
-        setRefused(REFUSALS[body?.error || ''] || 'project:topic.request.botPlan.refused.other');
-      }
-    } catch {
-      setRefused('project:topic.request.botPlan.refused.other');
-    } finally {
-      setBusy(false);
-      await read();
-    }
-  };
-  // Change something: a public reply on the request, quoting the bot's post
-  // of this plan (public/js/group-chat.js setQuote), in the request's own
-  // reply box. Without that post, the box alone.
-  const change = () => {
-    const chat = (window as any).GroupChat;
-    if (plan.postId && chat?.setQuote) {
-      chat.setQuote({ source: 'message', refMsgId: plan.postId, author: 'homeroom_bot', snippet: plan.title || t('project:topic.request.botPlan.quote') }, 'thread');
-    }
-    const input = document.getElementById('gc-thread-input') as HTMLTextAreaElement | null;
-    input?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
-    input?.focus?.({ preventScroll: true });
-  };
   const spec = plan.spec ? specs.find((card) => card.read.kind === 'shared'
     && card.read.sessionId === plan.spec!.sessionId && (!plan.spec!.version || card.read.version === plan.spec!.version)) || null : null;
   const view: HomeroomBotPlan = {
@@ -283,8 +389,13 @@ export function RequestPlan({ slug, number, specs = [] }: { slug: string; number
         appName=""
         plan={view}
         state={planCardState(plan)}
-        busy={busy}
+        busy={ctl.busy}
         building={plan.state === 'building'}
+        // The decision is the foot's; the answers picked here go with it.
+        actions={false}
+        picked={ctl.picked}
+        onPick={ctl.pick}
+        choices={ctl.pressed ? answersOf(plan, ctl.picked) : undefined}
         // #6860: a settled card says what became of it, in the page's own words.
         settledLine={worked ? (
           <p className="messages-bot-answered" role="status" data-request-plan-settled="">
@@ -293,8 +404,6 @@ export function RequestPlan({ slug, number, specs = [] }: { slug: string; number
         ) : settled ? (
           <p className="messages-bot-answered" role="status" data-request-plan-settled="">{t(settled.id)}</p>
         ) : undefined}
-        onBuild={(answers) => { void build(answers); }}
-        onChange={change}
         surface="request"
         request={plan.title || ''}
         sub={sub ? t(sub.id, sub.values) : null}
@@ -311,21 +420,16 @@ export function RequestPlan({ slug, number, specs = [] }: { slug: string; number
             ) : <span>{t('project:topic.request.botPlan.readWhole')}</span>}
           </button>
         ) : null}
-        footer={plan.change || refused ? (
-          <>
-            {plan.change ? (
-              <a
-                className="mt-1 inline-flex h-9 items-center text-[0.9375rem] font-medium text-violet-700 hover:underline dark:text-violet-300"
-                href={changeHref(slug, plan.change.id, plan.change.number)}
-                data-request-plan-change=""
-              >
-                {plan.change.number
-                  ? t('project:topic.request.botPlan.change', { number: String(plan.change.number) })
-                  : t('project:topic.request.botPlan.changeUnnumbered')}
-              </a>
-            ) : null}
-            {refused ? <p className="messages-bot-answered" role="status" data-request-plan-refused="">{t(refused)}</p> : null}
-          </>
+        footer={plan.change ? (
+          <a
+            className="mt-1 inline-flex h-9 items-center text-[0.9375rem] font-medium text-violet-700 hover:underline dark:text-violet-300"
+            href={changeHref(slug, plan.change.id, plan.change.number)}
+            data-request-plan-change=""
+          >
+            {plan.change.number
+              ? t('project:topic.request.botPlan.change', { number: String(plan.change.number) })
+              : t('project:topic.request.botPlan.changeUnnumbered')}
+          </a>
         ) : null}
       />
     </div>

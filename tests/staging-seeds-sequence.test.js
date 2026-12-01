@@ -66,7 +66,7 @@ const BOOT_ORDER = [
   'seedStagingLiveDraftThread', 'seedStagingOpenLiveDraft', 'seedStagingLimitRefusals', 'seedStagingDesignThread',
   'seedStagingCapturedPageThread', 'seedStagingArtifactsThread', 'seedStagingBotPlanWaiting',
   'seedStagingBotPlanSettled', 'seedStagingBotFollowUp', 'seedStagingBotOverlap',
-  'seedStagingBotOverlapBuilt', 'seedStagingBotTellMeWhen', 'seedStagingBotReplyWaiting',
+  'seedStagingBotOverlapBuilt', 'seedStagingFootAsk', 'seedStagingBotTellMeWhen', 'seedStagingBotReplyWaiting',
   'seedStagingBotStaleDescription', 'seedStagingClosedGoingLive', 'seedStagingBotFixesStopped',
   'seedStagingBotFixesPlatform', 'seedStagingOwnChangeWaitingOnFix', 'seedStagingOwnChangeTakingScreenshots',
   'seedStagingOwnChangeWaitingOnVote', 'seedStagingReadyDraftChange', 'seedStagingClosesListFixture',
