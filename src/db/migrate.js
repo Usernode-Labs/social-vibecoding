@@ -5877,12 +5877,14 @@ async function seedStagingMainPausedFix(pool) {
          ON CONFLICT DO NOTHING`,
         [appId, [member.id, approver.id]],
       );
-      // A confirmed red at a fake commit, not resumed.
+      // A confirmed red at a fake commit, not resumed. A project the
+      // main-check machine holds is its own (a fresh fake project never is).
       await pool.query(
         `UPDATE apps SET main_check_state = 'failing', main_check_sha = $2, main_check_paused_sha = $2,
                 main_check_resumed_sha = NULL, main_check_at = NOW() - INTERVAL '2 hours',
                 main_check_detail = '{"failureReason":"tests/sample.test.js (1): Staging demo: a sample test that fails"}'::jsonb
-          WHERE id = $1 AND main_check_paused_sha IS DISTINCT FROM $2`,
+          WHERE id = $1 AND main_check_paused_sha IS DISTINCT FROM $2
+            AND NOT wf_holds('main-check', 'app:' || id)`,
         [appId, MAIN_PAUSED_FIX_SHA],
       );
       const number = 1;
