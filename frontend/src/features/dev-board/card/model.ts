@@ -460,6 +460,8 @@ export interface ArchivedRow {
   /** The muted card shell's full class attribute, from the module's constants. */
   cls: string;
   icon: CardIconSpec;
+  /** 1 Dec 2026 (one task list): when it was archived (epoch ms; 0 when unknown), for its week of Done. */
+  at?: number;
 }
 
 /** A section divider (the In-progress groups' captions). */
@@ -532,6 +534,27 @@ export interface RowBrief {
   stage: 'request' | 'worked' | 'vote' | 'live';
   /** A request nobody has taken (AppView._issueUnclaimed). */
   unclaimed?: boolean;
+  /**
+   * 1 Dec 2026 (one task list): on a request, whether work on it is live now
+   * (AppView._issueLiveWork): an open change, a session that is not quiet, a
+   * claim younger than 7 days, or Homeroom bot on it. Claimed is not being
+   * made. Absent from an older shell, which reads `unclaimed` instead.
+   */
+  live?: boolean;
+  /** 1 Dec 2026: a change up for a vote whose checks, preview build or shots are still running (AppView._proposalChecking). */
+  checking?: boolean;
+  /** 1 Dec 2026: a session with no activity for 7 days or more (AppView._quietFor): Not moving. */
+  quiet?: boolean;
+  /** 1 Dec 2026: while it is checked, its stored row's more specific word ("Syncing with main"; AppView._checkingWord). */
+  checkingWord?: { id: string; values?: Record<string, string | number> } | null;
+  /** 1 Dec 2026: up for review with its tests failing: it waits on its author's fix. */
+  failing?: boolean;
+  /**
+   * 1 Dec 2026: a turn is running on the change right now (Homeroom bot's
+   * fix, its owner's agent; AppView._sessionBusy): it is running, whatever
+   * its checks say (./../list/model.ts entryTask).
+   */
+  turning?: boolean;
   /**
    * A request Homeroom bot has handed to a person, or stopped on: nothing
    * moves until somebody answers (its standing, AppView._issueStanding).

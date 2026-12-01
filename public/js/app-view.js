@@ -5631,6 +5631,14 @@ const AppView = {
         if (ref.kind === 'gov' && window.PlatformUI && PlatformUI.toast) {
           PlatformUI.toast(PlatformI18n.t('changes:discussion.openFailed'));
         }
+        // 1 Dec 2026: a request this project has no request for (the read
+        // answered, with nothing) says so on its own page, rather than
+        // bouncing to the Workshop as if the tap did nothing.
+        const slot = ref.kind === 'issue' && live() ? document.getElementById('dev-topic-thread') : null;
+        if (slot) {
+          AppView._renderRequestGone(slot, ref.id);
+          return;
+        }
         App.switchTab('dev');
         return;
       }
@@ -6379,6 +6387,58 @@ const AppView = {
     }
   },
   _issueRowReads: null,
+
+  // ── A LINKED REQUEST THAT IS GONE (1 Dec 2026) ──────────────────────
+  //
+  // A change can name a request this project no longer has (its row was
+  // removed or never carried over). The board's lists cannot say so: they
+  // hold open requests only, so a closed one is missing from them too. One
+  // read of the request's own address per project and number answers it: a
+  // 404 is gone, and the change page draws its chip as "#N not found",
+  // plain text. Any other failure is asked again on a later paint. Its own
+  // map, never `_topicIssue`, so the change on screen keeps its topic.
+  _requestGone: new Map(),
+  _requestGoneKey(n) {
+    const slug = (AppView.appData && AppView.appData.slug) || App.currentApp;
+    const num = Number(n);
+    return slug && Number.isInteger(num) && num > 0 ? { slug, num, key: `${slug}:${num}` } : null;
+  },
+  _linkedRequestGone(n) {
+    const k = AppView._requestGoneKey(n);
+    return !!k && AppView._requestGone.get(k.key) === true;
+  },
+  _probeLinkedRequest(n) {
+    const k = AppView._requestGoneKey(n);
+    if (!k || AppView._requestGone.has(k.key) || typeof fetch !== 'function') return;
+    AppView._requestGone.set(k.key, null);
+    fetch(`/api/apps/${encodeURIComponent(k.slug)}/github-issues/${k.num}${AppView._demoQS()}`)
+      .then((res) => {
+        if (res.status === 404) {
+          AppView._requestGone.set(k.key, true);
+          const t = AppView._devTopic;
+          if (t && (t.kind === 'proposal' || t.kind === 'session') && App.currentApp === k.slug) AppView._renderTopicHead();
+        } else if (res.ok) {
+          AppView._requestGone.set(k.key, false);
+        } else {
+          AppView._requestGone.delete(k.key);
+        }
+      })
+      .catch(() => { AppView._requestGone.delete(k.key); });
+  },
+  // A request's address for a request this project does not have: the page
+  // says so where its discussion would be, with a way back to the Workshop,
+  // rather than dropping the reader on the Workshop with no word.
+  _renderRequestGone(host, number) {
+    if (typeof GroupChat !== 'undefined' && GroupChat.unmountThread) GroupChat.unmountThread();
+    host.innerHTML = `
+      <div id="dev-topic-request-gone" data-request-gone="${Number(number) || ''}" class="flex h-full min-h-0 flex-col items-center justify-center gap-3 px-6 py-10 text-center">
+        <p class="text-[15px] font-semibold text-zinc-900 dark:text-zinc-100">${PlatformI18n.htmlText('changes:requestGone.title')}</p>
+        <p class="text-[13px] text-zinc-600 dark:text-zinc-400">${PlatformI18n.htmlText('changes:requestGone.note', { number: Number(number) || '' })}</p>
+        <button type="button" id="dev-topic-request-gone-back" class="inline-flex h-9 items-center rounded-full bg-zinc-100 px-4 text-sm font-semibold text-zinc-800 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700 un-touch-target">${PlatformI18n.htmlText('changes:requestGone.back')}</button>
+      </div>`;
+    const back = host.querySelector('#dev-topic-request-gone-back');
+    if (back) back.addEventListener('click', () => App.switchTab('dev'));
+  },
 
   // #665/#2327: pure predicate behind _renderTopicHead's repaint guard.
   // A live refresh must not remount whichever inline title editor is open
@@ -8038,6 +8098,12 @@ const AppView = {
     }
     body.issues = (item.linked_issues || []).map((n) => {
       const issue = AppView._findItem('issue', Number(n));
+      // 1 Dec 2026: a request the change names that this project no longer
+      // has (its row is gone) is said as such, as plain text: its address
+      // would only open "This request no longer exists".
+      const gone = !issue && AppView._linkedRequestGone(n);
+      if (!issue && !gone) AppView._probeLinkedRequest(n);
+      if (gone) return { n, title: PlatformI18n.t('changes:request.notFound'), href: '', missing: true };
       return { n, title: issue?.title || PlatformI18n.t('changes:request.fallbackTitle', { number: n }), href: body.details.linked.find((link) => Number(link.n) === Number(n))?.href || `#app/${AppView.appData?.slug || App.currentApp}/dev/issues/${n}` };
     });
     // #2371: before review the author still needs something to read. The
@@ -13576,6 +13642,9 @@ const AppView = {
         // Nobody has taken it (the Workshop's "Nobody is on these"), so a
         // row can say so where it would otherwise only name its column.
         unclaimed: AppView._issueUnclaimed(it),
+        // 1 Dec 2026 (one task list): whether work on it is live now, which
+        // is what "being made" means on the List (_issueLiveWork).
+        live: AppView._issueLiveWork(it),
         at: ts(it.createdAt || it.created_at), ago: agoOf(it.createdAt || it.created_at),
       };
     }
@@ -13617,9 +13686,25 @@ const AppView = {
       // again after a first failure: its row says "Merging in a few minutes".
       const held = AppView._mainPauseOf(it);
       const mergeHeld = !!(held && held.confirming) && it.votes_in === true;
+      // 1 Dec 2026 (one task list): its checks, preview build or shots are
+      // still running, so the List tags it Checking, not up for a vote.
+      const checking = !mergeHeld && AppView._proposalChecking(it, rowPill);
+      // Its stored row's own word while it is checked, where that says more
+      // than "Checking" ("Syncing with main", "Taking screenshots"); and its
+      // tests failing, which waits on its author's fix.
+      const checkingWord = checking ? AppView._checkingWord(it) : null;
+      const failing = !mergeHeld && it.check_state === 'failing';
+      // 1 Dec 2026: a turn running on it (Homeroom bot fixing it, or its
+      // owner's agent) is running: In progress, "Fixing", whatever its
+      // checks say (task-model.ts; the tab reads the same off its change).
+      const turning = !mergeHeld && AppView._sessionBusy(it);
       return {
         ...out, stage: 'vote',
         ...(mergeHeld ? { mergeHeld: true } : {}),
+        ...(turning ? { turning: true } : {}),
+        ...(checking ? { checking: true } : {}),
+        ...(checkingWord ? { checkingWord } : {}),
+        ...(failing ? { failing: true } : {}),
         // A project's first version asks nobody's vote (D1).
         vote: pill ? { yes: pill.yes, need: pill.majority, ask: rowPill === pill && !it.my_vote && !AppView.readOnly && it.first_version !== true } : null,
         ...(rowPill && rowPill !== pill ? { pill: rowPill } : {}),
@@ -13635,7 +13720,10 @@ const AppView = {
     });
     if (it.pr_number) checkTags(it);
     if (preview) tags.push({ label: PlatformI18n.t('changes:workshop.row.tag.previewReady'), short: PlatformI18n.t('changes:workshop.row.tag.previewReadyShort'), tone: 'plain', glyph: 'eye' });
-    return { ...out, stage: 'worked' };
+    // 1 Dec 2026 (one task list): a session nobody has touched for a week is
+    // Not moving on the List (task-model.ts STALL_DAYS), not being made.
+    const quiet = !busy && AppView._quietFor(it.last_activity_at || it.created_at);
+    return { ...out, stage: 'worked', ...(quiet ? { quiet: true } : {}) };
   },
 
   // #4486: the two tags that say only the viewer can see something, with a
@@ -15194,6 +15282,64 @@ const AppView = {
    * the card — the Workshop is already drawing the card itself, and drawing
    * it twice is the hybrid this whole line of work exists to stop being.
    */
+  // 1 Dec 2026 (one task list, frontend/src/features/dev-board/list/
+  // task-model.ts): no activity for STALL_DAYS (7: the bot's own CLAIM_DAYS,
+  // src/services/work-state.js, and a paused session's window). Unknown is
+  // not quiet.
+  STALL_DAYS: 7,
+  _quietFor(at, now = Date.now()) {
+    const t = typeof at === 'number' ? at : Date.parse(at || '');
+    return Number.isFinite(t) && t > 0 && now - t >= AppView.STALL_DAYS * 86400000;
+  },
+
+  // 1 Dec 2026 (one task list): whether work on a request is live now, which
+  // is what the List calls being made. Claimed is not being made: an open
+  // change for it (up for a vote or merging), a session that is not quiet
+  // (_quietFor), a claim younger than STALL_DAYS, or Homeroom bot on it. An
+  // old claim, an assignee alone, or only closed or quiet sessions is not.
+  _issueLiveWork(it, now = Date.now()) {
+    if (!it) return false;
+    if (AppView._botOn(it)) return true;
+    const ip = it.in_progress || null;
+    if (!ip) return false;
+    const sessions = Array.isArray(ip.sessions) ? ip.sessions.filter(Boolean) : [];
+    for (const s of sessions) {
+      if (s.status === 'promoted' || s.status === 'merging') return true;
+      if (s.status !== 'active' && s.status !== 'paused') continue;
+      // A session with no time of its own (an older payload) is taken at its word.
+      if (s.busy || !s.lastActivityAt || !AppView._quietFor(s.lastActivityAt, now)) return true;
+    }
+    // An older payload with only a count of sessions: taken at its word.
+    if (!sessions.length && Number(ip.count) > 0) return true;
+    const claims = Array.isArray(ip.claims) ? ip.claims.filter(Boolean) : [];
+    return claims.some((c) => c.claimedAt && !AppView._quietFor(c.claimedAt, now));
+  },
+
+  // 1 Dec 2026 (one task list): a change up for a vote whose checks, preview
+  // build or shots are still running: a spinning chip of statusTagSpecs (the
+  // checks running, a preview building) or a stored row's busy pill
+  // (_workPill: "Taking screenshots"). Failed checks are not: they are the
+  // change's Fix it.
+  _proposalChecking(it, rowPill) {
+    if (!it || it.status !== 'promoted') return false;
+    if (it.check_state === 'failing' || it.check_state === 'error') return false;
+    if (rowPill && rowPill.spinner) return true;
+    return AppView.statusTagSpecs(it).some((spec) => spec.spinner && spec.data && spec.data['data-status-tag'] !== 'resolving');
+  },
+
+  // 1 Dec 2026 (one task list): a change being checked, in its stored row's
+  // stage word ({ id, values }) when that is more specific than Checking, as
+  // the Homeroom bot tab says it (frontend/src/features/ai/model.ts
+  // threadTask). Null for the plain word.
+  _checkingWord(it) {
+    const work = it && it.work && typeof it.work === 'object' ? it.work : null;
+    if (!work || work.stage !== 'checking') return null;
+    const words = AppView._standingWords({ ...work, mine: true });
+    const stage = words && words.stage;
+    if (!stage || !stage.id || stage.id === 'core:work.stage.checking') return null;
+    return { id: stage.id, ...(stage.values ? { values: stage.values } : {}) };
+  },
+
   _issueUnclaimed(it) {
     const ip = it && it.in_progress;
     if (ip && Array.isArray(ip.claims) && ip.claims.length) return false;
@@ -17556,7 +17702,20 @@ const AppView = {
   // so a title with a quote or an ampersand read `&quot;` / `&amp;` on the
   // card.
   _sessionCardLabel(s) {
-    return String(AppView._changeTitle(s) || s.branch_name || PlatformI18n.t('changes:session.fallbackTitle', { id: s.id }));
+    return String(AppView._changeTitle(s) || s.branch_name || AppView._linkedRequestTitle(s)
+      || PlatformI18n.t('changes:session.fallbackTitle', { id: s.id }));
+  },
+
+  // 1 Dec 2026 (one task list): an untitled session for a request is called
+  // by that request's title ("for #3138"), where the board has read it,
+  // rather than "Session #5000". Null when it is for none the board holds.
+  _linkedRequestTitle(s) {
+    const linked = s && Array.isArray(s.linked_issues) ? AppView._sanitizeIssueNumbers(s.linked_issues) : [];
+    if (!linked.length || !Array.isArray(AppView._ghIssues)) return null;
+    const n = Number(linked[0]);
+    const issue = AppView._ghIssues.find((x) => x && Number(x.number) === n);
+    const title = issue && typeof issue.title === 'string' ? issue.title.trim() : '';
+    return title || null;
   },
 
   // The name a change is known by on every screen, or null when it has none.
@@ -18028,6 +18187,8 @@ const AppView = {
       rows: archived.map((s) => ({
         id: s.id,
         label: AppView._sessionCardLabel(s),
+        // 1 Dec 2026 (one task list): when it was archived, for its week of Done.
+        at: Date.parse(s.archived_at || s.last_activity_at || s.updated_at || s.created_at || '') || 0,
         cls: `${AppView.DEV_CARD_CLS} ${AppView.DEV_CARD_MUTED_CLS}`,
         icon: AppView._devCardIcon('session'),
       })),

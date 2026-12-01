@@ -440,7 +440,8 @@ test('what nobody has started is Waiting on someone\'s last rows, tagged so, and
   assert.match(list, /const baseOthers = \[\s*\.\.\.standing\(groups\.others, 'others'\),\s*\.\.\.standing\(groups\.backlog, 'backlog'\)/);
   assert.match(all, /const othersLines = othersMarked;/);
   // Each not-started row says so in the row's one grey tag, and asks nothing of anybody.
-  assert.match(list, /\.\.\.standing\(groups\.backlog, 'backlog'\)\.map\(\(\[line, as\]\) => \[\{\s*\.\.\.line, right: notStarted, owe: false, end: \{ kind: 'state', text: notStarted \},/);
+  // 1 Dec 2026 (one task list): unless its work is live, when it is being made and keeps its own words.
+  assert.match(list, /\.\.\.standing\(groups\.backlog, 'backlog'\)\.map\(\(\[line, as\]\) => \[\(line\.task && line\.task\.stage !== 'notStarted' \? line : \{\s*\.\.\.line, right: notStarted, owe: false, end: \{ kind: 'state', text: notStarted \},/);
   // The head's pill counts what waits on an answer; the rest is said in words beside it.
   assert.match(all, /count=\{answerLines\.length \|\| null\}/);
   assert.match(all, /aside=\{backlogLines\.length \? t\('project:boardList\.waiting\.notStarted', \{ count: backlogLines\.length \}\) : null\}/);
@@ -580,7 +581,7 @@ test('the new Workshop\'s cards: each section rests as its number, its name over
   const list = read(LIST);
   assert.match(list, /\/\/ ── The new Workshop: the board's rows, a card a section, what needs you first\n(?: {2}\/\/[^\n]*\n)* {2}if \(newWorkshop\) \{/);
   assert.match(list, /<div id="dev-board-list" className="board-list" data-board-list="all" data-board-list-look="cards">/);
-  assert.match(list, /const doneCount = narrowed \? doneLines\.length : week \?\? total;/, 'Done\'s number is this week\'s merges');
+  assert.match(list, /const doneCount = filtering \? doneLines\.length : yoursOn \? yoursDone\.week : week \?\? total;/, 'Done\'s number is this week\'s merges, of yours with Yours ticked');
   // 1 Dec 2026 (one task list): the cards are drawn once (task-cards.tsx), every card held open by the one flag.
   assert.match(list, /narrowed=\{filtering\}/, 'while the filter bar narrows the list, every card with a match is open');
   assert.equal((read('frontend/src/features/dev-board/list/task-cards.tsx').match(/held=\{narrowed\}/g) || []).length, 2, 'the three open cards and Done');
@@ -691,7 +692,7 @@ test('the new Workshop\'s cards, more visual: what each is made of drawn under i
   assert.equal(days.findIndex((x) => x.today), 2);
   // The oldest row read is Tuesday's and the history reads on: Monday is not known.
   assert.deepEqual(d.doneDays(items.slice(0, 2), true, now).map((x) => x.n), [null, 1, 1, 0, 0, 0, 0]);
-  assert.match(list, /const doneWeek = !narrowed && doneShown\.lines\.length \? doneDays\(doneItems, doneShown\.more, nowMs\) : null;/);
+  assert.match(list, /const doneWeek = !filtering && doneShown\.lines\.length \? doneDays\(doneItems, doneShown\.more, nowMs\) : null;/);
 
   // More room, and the pictures a size up.
   const css = read('public/css/app.css');
@@ -768,7 +769,7 @@ test('the line beside the list snaps the list away as the bot tab\'s does, under
     'the bot tab\'s button, look and words');
   const css = read('public/css/app.css');
   assert.match(css, /html\[data-ws-list-closed\] body #dev-workshop \{ visibility: hidden; \}/);
-  assert.match(css, /html\[data-ws-list-closed\] body > \.dev-ws-side \{\s+inset-inline-start: calc\(var\(--dev-ws-side-start\) \+ var\(--platform-gutter, 0px\) \+ 24px - 12px\);/,
+  assert.match(css, /html:root\[data-ws-list-closed\] body > \.dev-ws-side \{\s+inset-inline-start: calc\(var\(--dev-ws-side-start\) \+ var\(--platform-gutter, 0px\) \+ 24px - 12px\);/,
     'the column takes the Workshop\'s width');
   assert.match(css, /html\[data-ws-list-closed\] \.dev-ws-side \.dev-thread-show-list \{ display: inline-flex; \}/);
 });
@@ -850,4 +851,38 @@ test('the list\'s head is a card of its own in every state: thread open, pinned,
   assert.ok(css.indexOf(`html:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] { --ws-head-gap: 8px; }`)
     > css.indexOf('#dev-workshop.dev-ws-has-board .dev-ws[data-ws-head-pinned] .dev-ws-pane-head {'), 'after the board\'s pinned head');
   assert.doesNotMatch(css, /\.dev-ws\[data-ws-tab="all"\]:not\(\[data-ws-view/, 'the Board view is not touched');
+});
+
+test('Yours narrows the rows and leaves every shut card as it was: Done keeps its days, its tag and its deck, and says this week (1 Dec 2026)', () => {
+  const list = read(LIST);
+  const body = list.slice(list.indexOf('if (newWorkshop) {'), list.indexOf('// ── Everyone\'s:'));
+  // Only the filter bar's search and filters narrow how the cards are drawn.
+  assert.match(body, /const doneShown = doneRows\(doneItems, filtering,/, 'Done\'s head is this week\'s, of yours, under Yours');
+  assert.match(body, /const doneWeek = !filtering && /, 'Yours keeps Done\'s days');
+  assert.match(body, /badge: !loading && !doneCol\?\.pending && !filtering && liveToday \?/, 'Yours keeps "3 today"');
+  assert.match(body, /peeks: filtering \? doneLines : doneShown\.lines,/, 'the deck is this week\'s, of yours');
+  assert.match(body, /narrowed=\{filtering\}/, 'the open cards are not held open by Yours');
+  assert.doesNotMatch(body, /(?:days|badge|peeks):[^\n]*!narrowed/, 'no shut card\'s look turns off for Yours');
+  assert.match(body, /const doneSaid = yoursOn \? yoursDone\.said : /);
+
+  // Done's line with Yours ticked: this week's, never everything ever.
+  const d = loadTsx('frontend/src/features/dev-board/list/done-weeks.tsx');
+  const now = Date.UTC(2026, 11, 1, 15); // Tuesday 1 Dec 2026
+  const mine = [
+    { line: { key: 'a' }, at: Date.UTC(2026, 11, 1, 9) },
+    { line: { key: 'b' }, at: Date.UTC(2026, 10, 30, 9) },
+    ...Array.from({ length: 363 }, (_, i) => ({ line: { key: `old${i}` }, at: Date.UTC(2026, 10, 20) - i * 3600000 })),
+  ];
+  const head = d.yoursDoneHead(mine, false, now);
+  assert.equal(head.week, 2, 'the number is this week\'s, not 365');
+  assert.deepEqual(head.said, { id: 'project:boardList.card.done.week', values: { count: 2 } });
+  assert.equal(message('project:boardList.card.done.week', { count: 2 }), 'went live this week');
+  const quiet = d.yoursDoneHead(mine.slice(2), true, now);
+  assert.equal(quiet.week, 0);
+  assert.deepEqual(quiet.said, { id: 'project:boardList.card.done.quietMore', values: { count: 363 } });
+  assert.equal(message('project:boardList.card.done.quietMore', { count: 363 }), 'None this week · 363+ before');
+  assert.deepEqual(d.yoursDoneHead(mine.slice(2), false, now).said.id, 'project:boardList.card.done.quiet');
+  // And the days are yours, this week's.
+  assert.deepEqual(d.doneDays(mine, false, now).map((x) => x.n), [1, 1, 0, 0, 0, 0, 0]);
+  assert.deepEqual(d.doneRows(mine, false, false, now).lines.map((l) => l.key), ['a', 'b']);
 });

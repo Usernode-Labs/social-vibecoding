@@ -719,6 +719,22 @@
     "text": "Issue #{{number}}",
     "description": "Stands in for the title of a request (a filed issue) linked to a change when the title is not known. {{number}} is the issue's number."
   },
+  "request.notFound": {
+    "text": "not found",
+    "description": "On a change's page, beside a request's number (for example \"#3138 not found\") in the row of requests the change is for, when this project no longer has that request: it was removed or never carried over. Shown as plain text, not a link. Lowercase: it follows the number."
+  },
+  "requestGone.title": {
+    "text": "This request no longer exists",
+    "description": "Heading on a request's page (a request is something people asked for in a project) when its address names a request this project does not have: it was removed or never carried over."
+  },
+  "requestGone.note": {
+    "text": "There is no request #{{number}} in this project.",
+    "description": "Line under \"This request no longer exists\" on a request's page whose request this project does not have. {{number}} is the number in the address."
+  },
+  "requestGone.back": {
+    "text": "Back to the Workshop",
+    "description": "Button under \"This request no longer exists\" on a request's page whose request is gone: it opens the project's Workshop, where its requests and changes are listed."
+  },
   "request.ref.closedBy": {
     "text": "Closed by",
     "description": "Small heading on a request's page (a request is a filed issue) over the link to the change that deals with it. Used when that change was merged and the request is closed; the change's reference follows."

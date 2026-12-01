@@ -18,25 +18,53 @@
  *                        the next move yours
  *     Waiting on someone it waits on a person who is not you: an answer,
  *                        nobody has started it, or it began and stalled
- *     In progress        being made; up for a vote you have voted on or that
- *                        is not yours to vote on (your own change); being
- *                        checked or going live; merging once main is green
+ *     In progress        being made, or being checked before its vote (its
+ *                        checks, preview or shots still running); up for a
+ *                        vote you have voted on or that is not yours to vote
+ *                        on (your own change); going live; merging once
+ *                        main is green
  *     Done               it went live, or was marked done
  *
  *   ITS FACTS (factsOf), each said only above zero
  *     Needs you          N votes · N plans · N replies · N more to look at
  *     Waiting on someone N waiting on @jo (or for an answer) · N not started
  *                        · N not moving
- *     In progress        N being made · N waiting for approval · N almost live
+ *     In progress        N being made (checking counts here: it is not up
+ *                        for a vote yet) · N waiting for approval · N almost
+ *                        live
  *
  *   A ROW'S TAG (tagOf), by what it means; null keeps the list's own words
  *     Take a look        yours, in Needs you by the rule above
  *     Not started        nobody has begun it
- *     Not moving         it began and stalled
+ *     Not moving         it began and stalled: an open change or session
+ *                        with no activity for STALL_DAYS (7) or more
+ *     Checking           its checks, preview build or shots are still
+ *                        running (a working tag, in its source's own word
+ *                        where that is more specific: Syncing with main,
+ *                        Taking screenshots, Fixing); once they pass it is
+ *                        up for a vote. Failed checks are Needs you's Fix it
+ *                        for its author, and for anyone else Waiting on
+ *                        someone, "Tests are failing" (stalled)
+ *     Waiting on @jo     an answer it waits on, in its card fact's words
+ *     Waiting its turn   being made, queued for Homeroom bot (never "Not
+ *                        started yet" under being made)
  *     Up for a vote · 2/3  waiting for approval (You said yes · 2/3 once you
  *                        have)
  *     Merging in a few minutes  approved, while main's tests are run again
  *                        after a first failure (a working tag)
+ *   Only being made and almost live keep the list's own words (null): every
+ *   stage that could contradict them (not started, stalled, an answer,
+ *   checking, up for a vote, merging) is said by the tag, so a row's tag and
+ *   its card's fact always agree. A row's `word` is its source's own, more
+ *   specific word, said where it is true of the stage.
+ *
+ *   ARCHIVED: an archived session or change is done, in Done by the week it
+ *   was archived, with Unarchive as its row's action; never In progress.
+ *
+ *   BEING MADE is live work only (1 Dec 2026): an open change or session
+ *   that is not stalled, a claim younger than STALL_DAYS, or Homeroom bot on
+ *   it. An old claim, an assignee alone, or only closed or stalled sessions
+ *   is not started.
  *
  *   WHICH CARDS ARE DRAWN (cardShown)
  *     Needs you, In progress and Done are always drawn, a zero included: a
@@ -58,6 +86,22 @@
 
 import type { CardKey } from './open-cards';
 
+/**
+ * Days with no activity after which an open change, a session or a claim
+ * stops counting as being made: the same 7 days as the Homeroom bot's own
+ * claim (src/services/work-state.js CLAIM_DAYS, homeroom-bot.js
+ * CLAIM_TTL_DAYS) and a paused session's window (issue-progress.js).
+ */
+export const STALL_DAYS = 7;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Pure: whether something last active at `at` (epoch ms or a date string) has been quiet for STALL_DAYS or more at `now`. Unknown is not quiet. */
+export function quietSince(at: number | string | null | undefined, now: number = Date.now()): boolean {
+  const t = typeof at === 'number' ? at : Date.parse(String(at || ''));
+  if (!Number.isFinite(t) || t <= 0) return false;
+  return now - t >= STALL_DAYS * DAY_MS;
+}
+
 /** What a row of Needs you asks for, by its kind. */
 export type TaskAsk = 'vote' | 'plan' | 'reply' | 'other';
 
@@ -71,6 +115,8 @@ export type TaskStage =
   | 'answer'
   /** Being made: planned, built, updated. */
   | 'making'
+  /** Its checks, preview build or shots are still running, before its vote. */
+  | 'checking'
   /** Up for a vote. */
   | 'approval'
   /** Being checked, or going live. */
@@ -92,6 +138,16 @@ export interface TaskFacts {
   waitsOn?: string | null;
   /** Up for a vote: yes so far, how many it needs (null when not known), and the viewer's own vote. */
   vote?: { yes: number; need: number | null; mine?: 'yes' | 'no' | null } | null;
+  /** What an answer waits for, by the bot's own word ('plan', 'question', 'decide', 'needs_detail'). */
+  waitsFor?: string | null;
+  /**
+   * 1 Dec 2026: its source's own, more specific word for where it stands
+   * ("Syncing with main", "Taking screenshots", "Fixing", "Waiting its
+   * turn", "Tests are failing"). Said in the tag of a stage it is true of,
+   * in place of the stage's general word; never for not started, a vote or
+   * merging, whose words are the rules'.
+   */
+  word?: TaskWords | null;
 }
 
 /** A message of the catalog and its values. */
@@ -146,12 +202,32 @@ export function askOfKey(key: string): TaskAsk {
   return 'other';
 }
 
+const WAITS_FOR: Readonly<Record<string, string>> = {
+  plan: 'project:boardList.waits.plan',
+  question: 'project:boardList.waits.question',
+  decide: 'project:boardList.waits.decide',
+  needs_detail: 'project:boardList.waits.detail',
+};
+
+/** Pure: what an answer waits on, in words: "Waiting on @jo to OK the plan", "Waiting on @jo", "Waiting on someone". */
+export function waitsWords(waitsFor: string | null | undefined, who: string | null | undefined): TaskWords {
+  if (!who) return { id: 'project:boardList.waits.someone' };
+  return { id: WAITS_FOR[waitsFor || ''] || 'project:boardList.waits.plain', values: { who } };
+}
+
+const said = (kind: TaskTag['kind'], w: TaskWords): TaskTag => ({ kind, id: w.id, ...(w.values ? { values: w.values } : {}) });
+
 /** Pure: a row's tag by what it means, or null where the list's own words stand. */
 export function tagOf(f: TaskFacts): TaskTag | null {
   if (cardOf(f) === 'needs') return yoursToMove(f) ? { kind: 'act', id: 'messages:ai.pill.needsYou' } : null;
   switch (f.stage) {
     case 'notStarted': return { kind: 'state', id: 'project:boardList.notStarted' };
-    case 'stalled': return { kind: 'state', id: 'messages:ai.state.notMoving' };
+    case 'stalled': return said('state', f.word || { id: 'messages:ai.state.notMoving' });
+    // 1 Dec 2026: what it waits on, in the words of its card's fact ("2 waiting on @jo").
+    case 'answer': return said('state', f.word || waitsWords(f.waitsFor, f.waitsOn));
+    case 'checking': return said('work', f.word || { id: 'project:boardList.checking' });
+    // Being made keeps the list's own words, unless its source gave the one that is true ("Waiting its turn").
+    case 'making': return f.word ? said('state', f.word) : null;
     case 'merging': return { kind: 'work', id: 'project:boardList.mergingSoon' };
     case 'approval': {
       const v = f.vote;
@@ -192,7 +268,7 @@ export function factsOf(card: CardKey, facts: readonly TaskFacts[]): TaskFact[] 
     ];
   } else if (card === 'progress') {
     out = [
-      fact('project:boardList.card.progress.making', count((f) => f.stage === 'making')),
+      fact('project:boardList.card.progress.making', count((f) => f.stage === 'making' || f.stage === 'checking')),
       fact('project:boardList.card.progress.review', count((f) => f.stage === 'approval')),
       fact('messages:ai.cards.progress.finishing', count((f) => f.stage === 'almost' || f.stage === 'merging')),
     ];
@@ -284,4 +360,77 @@ export function pictureFor(pic: RowPicture | null | undefined, dark: boolean): s
   if (!pic) return null;
   if (typeof pic === 'string') return pic;
   return (dark && pic.dark) || pic.light || null;
+}
+
+/**
+ * 1 Dec 2026 (one row, both lists): WHAT A ROW IS, which both lists' rows
+ * are filed by (the Filters' kinds, History's): a request, a change, a
+ * decision (`vote`) or a private thread (`solo`).
+ */
+export type TaskKind = 'request' | 'change' | 'vote' | 'solo';
+
+/** The glyphs glyphOf picks from (a subset of ../../ai/lines.ts Glyph, drawn by ../../ai/glyph-tile.tsx). */
+export type TaskGlyph = 'ballot' | 'play' | 'chat' | 'hand' | 'reply' | 'check' | 'bubble' | 'code' | 'lock';
+
+const KIND_GLYPH: Readonly<Record<TaskKind, TaskGlyph>> = { request: 'bubble', change: 'code', vote: 'ballot', solo: 'lock' };
+const ANSWER_GLYPH: Readonly<Record<string, TaskGlyph>> = { plan: 'play', question: 'chat', needs_detail: 'chat', already_works: 'check' };
+
+/**
+ * Pure (1 Dec 2026): A ROW'S GLYPH, the one rule both lists draw by (the
+ * Homeroom bot tab's rows, ../../ai/lines.ts; the Workshop's, ./board-list.tsx),
+ * where a row has no picture. What it is comes first; where it stands is
+ * its tag's to say, so a stalled request is a speech bubble in both lists,
+ * never a clock in one. Only what it asks of you outranks what it is:
+ *   a vote you can cast        ballot
+ *   a plan to OK               play
+ *   somebody named you (@)     reply
+ *   your answer to a question  chat (and to "more detail")
+ *   "it may already work"      a tick (#6306: nothing to decide, only to close)
+ *   any other answer of yours  hand (a decision handed back to you)
+ *   done                       a tick (a private thread: its lock)
+ *   anything else, by kind     request bubble, change code, decision ballot,
+ *                              private thread lock
+ */
+export function glyphOf(f: TaskFacts | null | undefined, kind: TaskKind): TaskGlyph {
+  if (f?.stage === 'done') return kind === 'solo' ? 'lock' : 'check';
+  if (f?.asks === 'vote') return 'ballot';
+  if (f?.asks === 'plan') return 'play';
+  if (f?.asks === 'reply') return 'reply';
+  const answer = !!f && ((f.stage === 'answer' && !!f.yourMove) || (f.asks === 'other' && !!f.waitsFor));
+  if (answer) return ANSWER_GLYPH[f!.waitsFor || ''] || 'hand';
+  return KIND_GLYPH[kind] || 'bubble';
+}
+
+/** The numbers a row names: its own, whether that is a change's, and the requests a change is for. */
+export interface RowNumbers {
+  number: number | null;
+  change: boolean;
+  /** The requests it is for, said after a change's number ("PR 7315 · for #7329"); empty otherwise. */
+  for: number[];
+}
+
+/**
+ * Pure (1 Dec 2026): WHICH NUMBER A ROW SHOWS, in both lists. A row whose
+ * action is on a change (a Vote on it, Fix it) shows that change's number
+ * with the requests it is for, as the Workshop's change rows always have
+ * ("PR#7315 · … · for #7329"). Any other row keeps its own number: a
+ * request's, a change's, a decision's. `own` is the row's own number,
+ * `change` its change's number where it has one, `requests` what that
+ * change is for (the request itself, on a request's row).
+ */
+export function rowNumbers(r: {
+  kind: TaskKind;
+  own: number | null;
+  change?: number | null;
+  requests?: readonly (number | null | undefined)[];
+  asks?: TaskAsk | null;
+  /** The row's action is Fix it (or the bot's try at it) on its change. */
+  fix?: boolean;
+}): RowNumbers {
+  const change = Number(r.change) || null;
+  const requests = (r.requests || []).map(Number).filter((n) => n > 0 && n !== change);
+  const onChange = !!change && (r.asks === 'vote' || !!r.fix);
+  if (onChange) return { number: change, change: true, for: [...new Set(requests)] };
+  if (r.kind === 'change') return { number: Number(r.own) || change, change: true, for: [...new Set(requests)] };
+  return { number: Number(r.own) || null, change: false, for: [] };
 }

@@ -273,7 +273,10 @@ test('a missing item falls back without waiting for a board load', async () => {
   });
 
   await h.AppView._renderTopicSubView(makeEl('content'), ISSUE);
-  assert.deepEqual(h.switchTabCalls, [['dev']], 'fell back once the item read settled');
+  // 1 Dec 2026: a request this project does not have says so on its page,
+  // once the item read settled, rather than bouncing to the Workshop.
+  assert.deepEqual(h.switchTabCalls, [], 'stays on the page');
+  assert.match(h.thread.innerHTML, /id="dev-topic-request-gone"/, 'says the request no longer exists');
   assert.deepEqual(
     h.telemetry.outcomes.map((o) => o.code), ['failure'],
     'topic_load records the failure',

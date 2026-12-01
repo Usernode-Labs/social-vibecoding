@@ -882,7 +882,9 @@ test('#6306: a request the bot found already works says so, and offers Confirm i
   // The glyph is a check, not the raised hand a decision gets: a name the
   // look's list draws (./lines.ts). 24 Nov 2026: the standard list's row
   // leads with its project's tile and ends in the verb.
-  assert.match(read('frontend/src/features/ai/lines.ts'), /if \(kind === 'works'\) return 'check';/);
+  // 1 Dec 2026: by the one rule both lists share (task-model.ts glyphOf).
+  assert.match(read('frontend/src/features/ai/lines.ts'), /if \(kind === 'works'\) return 'already_works';/);
+  assert.equal(loadTsx('frontend/src/features/dev-board/list/task-model.ts').glyphOf({ stage: 'making', asks: 'other', waitsFor: 'already_works' }, 'request'), 'check');
   const { verbOf } = loadTsx(LINES);
   assert.equal(message(verbOf(rows[0].pill)), 'Confirm it works');
 });
@@ -934,14 +936,15 @@ test('#6158: a Waiting row says what it waits on, and a row nobody is moving say
   assert.match(html, new RegExp(`data-ai-sheet="others"[\\s\\S]*?${message('project:boardList.waiting.notStarted', { count: 2 })}`), 'its line says how many nobody has started');
   assert.equal((html.match(new RegExp(`data-ai-row-end="state">${message('project:boardList.notStarted')}<`, 'g')) || []).length, 2,
     'the two nobody has started say so');
-  assert.match(html, /data-ai-sheet="busy"[\s\S]*?data-ai-row-end="state">Not started yet</, 'the one in line keeps its stage, in In progress');
+  // 1 Dec 2026 (the words audit): never "Not started yet" under being made: waiting its turn.
+  assert.match(html, /data-ai-sheet="busy"[\s\S]*?data-ai-row-end="state">Waiting its turn</, 'the one in line is being made, waiting its turn, in In progress');
   assert.match(html, /Number 2 in line/, 'with its second line');
   assert.equal(message('messages:ai.state.notMoving'), 'Not moving');
 });
 
-test('a change waiting only on its before & after screenshots reads "Taking screenshots", with a camera', () => {
+test('a change waiting only on its before & after screenshots reads "Taking screenshots"', () => {
   const { shortWords, nextWords, notMoving } = loadTsx(MODEL);
-  const { waitGlyph } = loadTsx('frontend/src/features/ai/lines.ts');
+  const { glyphOf } = loadTsx('frontend/src/features/dev-board/list/task-model.ts');
   const shots = thread(1, 7, 'checking', { work: { line: { code: 'shots' } } });
   // Its word is its own, not Checking (its tests passed) nor Building
   // (nobody is changing it); its line says the one thing left.
@@ -949,20 +952,22 @@ test('a change waiting only on its before & after screenshots reads "Taking scre
   assert.equal(words(nextWords(shots)),
     'Garden club · #7 · Taking screenshots · Tests passed: only the before and after screenshots are left');
   assert.equal(notMoving(shots), false, 'it is moving: it is not folded under Not moving');
-  // The camera is for that wait alone: tests still running keep the clock.
-  assert.equal(waitGlyph(shots), 'camera');
-  assert.equal(waitGlyph(thread(2, 8, 'checking')), 'clock');
-  assert.equal(waitGlyph(thread(3, 9, 'checking', { work: { line: { code: 'checks_running', minutes: 4 } } })), 'clock');
-  assert.equal(waitGlyph(thread(4, 10, 'queued')), 'clock');
+  // 1 Dec 2026 (one row, both lists): its glyph is what it is, as the
+  // Workshop's row draws it (task-model.ts glyphOf); the tag says the wait.
+  assert.equal(glyphOf({ stage: 'checking' }, 'change'), 'code');
+  assert.equal(glyphOf({ stage: 'checking' }, 'request'), 'bubble');
   // 24 Nov 2026: the list's row leads with its project's tile, and ends in the word.
-  assert.match(read('frontend/src/features/ai/lines.ts'), /const waitingLine = threadLine\(waitGlyph\);/);
+  assert.match(read('frontend/src/features/ai/lines.ts'), /const waitingLine = threadLine;/);
   const { renderComponent } = require('./lib/render-tsx');
   const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', { openCards: ALL_CARDS_OPEN,
     hero: null, ready: true, rows: [], owed: 0,
     progress: [], live: [], openRow() {}, openThread() {},
     waiting: [shots],
   });
-  assert.match(html, /data-ai-row-end="state">Taking screenshots</, 'the state at the row\'s end');
+  // 1 Dec 2026 (one task list): its row's end is a working tag, in its own
+  // more specific word: it is being checked, not up for a vote.
+  assert.match(html, /data-ai-row-end="work"><span class="dc-status-spinner-arc" aria-hidden="true"><\/span>Taking screenshots</, 'the working tag at the row\'s end');
+  assert.match(html, /title="Garden club · #7 · Taking screenshots · Tests passed/);
 });
 
 test('#6237: a change on a GitHub-hosted project is "PR N" on the bot tab\'s rows and tooltips', () => {
@@ -1569,10 +1574,13 @@ test('#6160: In progress is a card of its own between Needs you and Done, every 
   // almost live; its first five, then Show 1 more.
   const busySheet = html.slice(busy, liveAt);
   assert.match(busySheet, /data-board-card-n="">6</);
-  assert.equal((busySheet.match(/data-ai-row-end="state"/g) || []).length, 6, 'every row ends in its state');
-  assert.match(busySheet, new RegExp(message('project:boardList.card.progress.making', { count: 3 })), 'its line: three being made');
+  // 1 Dec 2026: the one being checked ends in the working tag Checking.
+  assert.equal((busySheet.match(/data-ai-row-end="(state|work)"/g) || []).length, 6, 'every row ends in its state');
+  assert.equal((busySheet.match(/data-ai-row-end="work"[^<]*<span[^>]*><\/span>Checking</g) || []).length, 1, 'the one being checked');
+  // 1 Dec 2026: the one being checked is counted as being made, not almost live.
+  assert.match(busySheet, new RegExp(message('project:boardList.card.progress.making', { count: 4 })), 'its line: four being made');
   assert.match(busySheet, new RegExp(message('project:boardList.card.progress.review', { count: 1 })), 'one waiting for approval');
-  assert.match(busySheet, new RegExp(message('messages:ai.cards.progress.finishing', { count: 2 })), 'and two almost live');
+  assert.match(busySheet, new RegExp(message('messages:ai.cards.progress.finishing', { count: 1 })), 'and one almost live');
   assert.match(busySheet, new RegExp(message('messages:ai.work.showMore', { count: 1 })));
   assert.match(busySheet, new RegExp(`data-ai-row-end="state">${message('project:boardList.vote.openBare')}<`), 'a vote with no tally read says it is up for one');
   assert.doesNotMatch(busySheet, /data-ai-group=|data-ai-still/);
@@ -2376,7 +2384,10 @@ test('one column state: where each row goes, the row it lights and its address',
   assert.match(src, /showAddress\(waitingAddress\(picked\)\);/);
   assert.match(src, /showAddress\(progressAddress\(picked\)\);/);
   assert.match(src, /showAddress\(withFilter\('#homeroom-bot', \{ projects: picked \}\)\);/);
-  assert.equal((src.match(/showAddress\(/g) || []).length, 7, 'the column\'s writer, the filter\'s, and Waiting on you\'s and In progress\'s open and close, besides its definition');
+  // 1 Dec 2026 (one task list): and Done's weeks, a week's page and Earlier
+  // weeks opened (openWeek, openEarlierWeeks) and left (closeWeek, twice, and
+  // closeWeeks).
+  assert.equal((src.match(/showAddress\(/g) || []).length, 12, 'the column\'s writer, the filter\'s, Waiting on you\'s and In progress\'s open and close, and the weeks\' open and close, besides its definition');
   assert.match(read('frontend/src/features/ai/lines.ts'), /lit: !!lit && rowKey\(row\) === lit,/);
   assert.match(read('frontend/src/features/ai/lines.ts'), /lit: !!lit && rowKey\(th\) === lit,/);
 });
@@ -3027,12 +3038,13 @@ test('the one-pane rule: the list is not drawn and the pane takes the whole room
   const css = read('public/css/app.css');
   // 24 Nov 2026: the pane stops 16px short of the rail (the list's own card
   // margin, folded away), so the thread's card sits 28px from the rail and
-  // the bar has a gap to sit in.
-  assert.match(css, /#ai-screen\[data-ai-docked\]\[data-ai-open\]\[data-ai-list-closed\] \{\n  --ai-main-w: calc\(var\(--ai-room\) - var\(--ai-edge, 0px\) - 16px\);\n\}/,
+  // the bar has a gap to sit in. 1 Dec 2026: that 16px is `--list-edge-gap`,
+  // the figure the Workshop's List reads too (workshop-list-edge-gap.test.js).
+  assert.match(css, /#ai-screen\[data-ai-docked\]\[data-ai-open\]\[data-ai-list-closed\] \{\n  --ai-main-w: calc\(var\(--ai-room\) - var\(--ai-edge, 0px\) - var\(--list-edge-gap, 16px\)\);\n\}/,
     'the pane and its edge stop 16px after the rail, as `--ai-main-w` is what both read');
   assert.match(css, /#ai-screen\[data-ai-docked\]\[data-ai-open\]\[data-ai-list-closed\] \.ai-screen-body \{ display: none; \}/,
     'and the list is out of the page');
-  assert.match(css, /body:has\(#ai-screen\[data-ai-docked\]\[data-ai-open\]\[data-ai-list-closed\]:not\(\.hidden\)\) \{\n  --ai-main-w: calc\(var\(--ai-room\) - var\(--ai-edge, 0px\) - 16px\);\n\}/,
+  assert.match(css, /body:has\(#ai-screen\[data-ai-docked\]\[data-ai-open\]\[data-ai-list-closed\]:not\(\.hidden\)\) \{\n  --ai-main-w: calc\(var\(--ai-room\) - var\(--ai-edge, 0px\) - var\(--list-edge-gap, 16px\)\);\n\}/,
     'a page in Main\'s place, which reads the width from body, takes the room too and leaves the same gap');
   // Beside a preview (halves) the thread gives up the same 16px, and the
   // preview at its widest stops 16px sooner so the thread keeps its 320px.

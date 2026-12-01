@@ -82,10 +82,16 @@ function placeDivider(el: HTMLElement | null): void {
   const c = page || p;
   const rtl = dirSign() < 0;
   // With the list put away the column starts where the list did, and the
-  // grip stands in the gap before it: from the Workshop's own edge, the
-  // list's 24px inset before its start, to the column's card.
+  // grip stands in the gap before it: from the Workshop's own edge (the
+  // content edge of the box the list stands in, whatever the list's own
+  // inset is) to the column's card.
+  const box = list.parentElement || list;
+  const b = box.getBoundingClientRect();
+  const cs = getComputedStyle(box);
+  const edge = box === list ? (rtl ? l.right : l.left)
+    : rtl ? b.right - (parseFloat(cs.paddingRight) || 0) : b.left + (parseFloat(cs.paddingLeft) || 0);
   const mid = wsListHidden()
-    ? (rtl ? (l.right + 24 + c.right) / 2 : (l.left - 24 + c.left) / 2)
+    ? (rtl ? (edge + c.right) / 2 : (edge + c.left) / 2)
     : (rtl ? (l.left + c.right) / 2 : (l.right + c.left) / 2);
   const fromStart = rtl ? p.right - mid : mid - p.left;
   el.style.insetInlineStart = `${Math.round(fromStart - el.offsetWidth / 2)}px`;

@@ -41,6 +41,7 @@ import { newFirst } from '../../ai/visit';
 import type { FooterSpec } from '../card/model';
 import { WeekRow } from '../workshop/week-pages';
 import type { SinceWeek } from '../workshop/workshop';
+import { doneWords, type TaskWords } from './task-model';
 
 /** The earlier weeks the card lists before All earlier weeks. */
 export const DONE_WEEKS_FIRST = 3;
@@ -113,6 +114,18 @@ export function doneRows(items: readonly DoneItem[], narrowed: boolean, pagerMor
   const week = items.filter((item) => item.at >= start);
   const oldest = items.length ? items[items.length - 1].at : 0;
   return { lines: week.map((item) => item.line), more: pagerMore && (!items.length || oldest >= start) };
+}
+
+/**
+ * Pure (1 Dec 2026): Done's number and line while the filters' Yours is
+ * ticked, which narrows the rows and leaves the card as it was: what of
+ * yours went live this week, or "None this week · N before" (N+ while the
+ * pager reads on), never everything of yours ever as one number.
+ */
+export function yoursDoneHead(items: readonly DoneItem[], pagerMore: boolean, nowMs: number): { week: number; said: TaskWords } {
+  const start = weekStartUtc(nowMs);
+  const week = items.filter((item) => item.at >= start).length;
+  return { week, said: doneWords({ week, before: items.length - week, more: pagerMore }) };
 }
 
 /** Pure: the weeks before this one, newest first (the Workshop's week list, ../workshop/workshop.tsx sinceWeeks). */

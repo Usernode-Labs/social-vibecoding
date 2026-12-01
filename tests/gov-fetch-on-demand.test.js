@@ -343,7 +343,7 @@ test('_renderTopicSubView toasts and falls back when the gov row is truly missin
   assert.match(toasts[0], /discussion/i);
 });
 
-test('a missing ISSUE topic stays silent (unchanged behaviour)', async () => {
+test('a missing ISSUE topic says the request no longer exists, with no toast', async () => {
   const thread = makeEl('dev-topic-thread');
   const fetched = [];
   const { AppView, switchTabCalls, toasts } = makeAppView({
@@ -364,7 +364,10 @@ test('a missing ISSUE topic stays silent (unchanged behaviour)', async () => {
   // #2365: the single-issue fetch is tried first — a closed issue resolves
   // through it (closed-issue-topic.test.js) — and only its miss falls back.
   assert.ok(fetched.some((u) => /\/api\/apps\/demo\/github-issues\/1069/.test(u)), 'asked for the one issue');
-  assert.deepEqual(switchTabCalls, [['dev']], 'fell back to the dev board');
+  // 1 Dec 2026: no bounce to the Workshop; the page says so where its
+  // discussion would be.
+  assert.deepEqual(switchTabCalls, [], 'stays on the request\'s address');
+  assert.match(thread.innerHTML, /This request no longer exists/);
   assert.deepEqual(toasts, [], 'an issue GitHub does not serve misses silently — no toast');
 });
 

@@ -22,8 +22,13 @@
 //   6. Needs you: new since your visit first, then newest first.
 //   7. In progress: a row that moved since your visit at the top.
 //   15. Approved and held while main is re-run: "Merging in a few minutes".
-//   16. Waiting on someone with nothing in it is not drawn (a search or a
+//   16. Checks, preview or shots still running: "Checking", being made.
+//   17. Claimed is not being made: only live work is.
+//   18. An open change or session quiet for 7 days is Not moving.
+//   19. Waiting on someone with nothing in it is not drawn (a search or a
 //       filter that empties it too); Needs you, In progress and Done are, at 0.
+//   And the invariant: a row's card, its card's fact and its tag come from
+//   the same facts; only being made and almost live keep the list's words.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -90,7 +95,10 @@ test('rule 3: In progress\'s facts: being made, waiting for approval, almost liv
 test('rule 4: Not started when nobody began it, Not moving when it began and stalled', () => {
   assert.equal(say(r.tagOf({ stage: 'notStarted' })), 'Not started');
   assert.equal(say(r.tagOf({ stage: 'stalled' })), 'Not moving');
-  assert.equal(r.tagOf({ stage: 'answer', waitsOn: 'jo' }), null, 'what it waits on is said in the list\'s own words');
+  // 1 Dec 2026: what it waits on is said in its card fact's words, not "Not moving".
+  assert.equal(say(r.tagOf({ stage: 'answer', waitsOn: 'jo' })), 'Waiting on @jo');
+  assert.equal(say(r.tagOf({ stage: 'answer', waitsOn: 'jo', waitsFor: 'plan' })), message('project:boardList.waits.plan', { who: 'jo' }));
+  assert.equal(say(r.tagOf({ stage: 'answer' })), 'Waiting on someone');
   assert.equal(r.tagOf({ stage: 'making' }), null);
 });
 
@@ -143,7 +151,9 @@ test('each list maps its own data into the facts: the tab\'s threads (threadTask
   assert.equal(m.threadTask(t('stopped')).stage, 'stalled');
   assert.equal(m.threadTask(t('waiting_for_you', { who: 'jo' })).waitsOn, 'jo');
   assert.equal(m.threadTask(t('up_for_vote', { votes: { yes: 1, need: 2 } })).vote.need, 2);
-  assert.equal(m.threadTask(t('checking')).stage, 'almost');
+  assert.equal(m.threadTask(t('checking')).stage, 'checking', 'its checks still running: Checking');
+  assert.equal(m.threadTask(t('checking', { work: { line: { code: 'checks_failing' } } })).stage, 'stalled', 'failed checks wait on their author: Tests are failing');
+  assert.equal(m.threadTask(t('checking', { work: { line: { code: 'approved_checking' } } })).stage, 'almost', 'approved: almost live');
   assert.equal(m.threadTask(t('reading', { whoYou: true, work: { line: { code: 'waiting' } } })).yours, true);
   // Live case (1 Dec 2026, PR 7335): a change syncing with main that the server
   // grouped under Waiting is In progress, whatever its group; and the person's
@@ -228,7 +238,7 @@ test('the shared cards, rendered: a row of yours nobody has started is in Needs 
   assert.match(progress, /1 waiting for approval/);
 });
 
-test('rule 16: Waiting on someone is drawn only with something in it; Needs you, In progress and Done are drawn at 0', () => {
+test('rule 19: Waiting on someone is drawn only with something in it; Needs you, In progress and Done are drawn at 0', () => {
   assert.equal(r.cardShown('others', 0), false, 'nothing waits: gone');
   assert.equal(r.cardShown('others', 0, true), true, 'a Show more that reads further keeps it');
   assert.equal(r.cardShown('others', 2), true);
@@ -351,4 +361,206 @@ test('a row\'s picture: the pair from both lists, drawn in the page\'s mode by t
   assert.equal(AppView._briefPicture('issue', { body: '![Screenshot](https://h/issue-images/9)' }), '/issue-images/9', 'a request keeps its one screenshot');
   // The tab's server sends the pair too (services/ai-work.js pictureOf, pinned in ai-one-task-list.test.js).
   assert.match(read('src/services/ai-work.js'), /'dark', d\.id, 'darkRow', d\.row_width IS NOT NULL/);
+});
+
+// 1 Dec 2026: three wrong rows on the Workshop List's In progress card
+// ("3 being made · 2 waiting for approval"): the user's own changes just
+// submitted, tagged "Up for a vote · 0/1" while their checks ran; two of
+// their requests counted as being made, tagged "Not started" by the board's
+// own words, because a claim of any age (or an assignee) read as made; and a
+// session quiet for two months counted as being made, tagged "Started".
+test('rule 16: a change whose checks, preview or shots still run is Checking, a working tag, counted as being made', () => {
+  const tag = r.tagOf({ stage: 'checking', yours: true });
+  assert.equal(say(tag), 'Checking');
+  assert.equal(tag.kind, 'work', 'drawn with the turning mark, like the other working tags');
+  assert.equal(r.cardOf({ stage: 'checking', yours: true }), 'progress');
+  assert.deepEqual(r.factsOf('progress', [{ stage: 'checking', yours: true }, { stage: 'checking' }, { stage: 'approval', vote: { yes: 0, need: 1 } }])
+    .map((f) => message(f.id, f.values)), ['2 being made', '1 waiting for approval'], 'never waiting for approval while it is checked');
+
+  const l = loadTsx('frontend/src/features/dev-board/list/model.ts');
+  const change = { kind: 'change', noun: 'change', n: 7343, by: 'evan', mine: true, requested: false, category: '', replies: 0, linked: [], closed: [], stage: 'vote', at: 0, ago: '', tags: [], vote: { yes: 0, need: 1, ask: false } };
+  const item = (b, end = { kind: 'row' }) => ({ key: 'k', entry: { key: 'k', col: 'inreview', row: { t: 'card', key: 'k', card: {}, brief: b }, thread: 'c:1', ref: null }, line: null, end });
+  // Checks running, then passed.
+  assert.equal(say(r.tagOf(l.entryTask(item({ ...change, checking: true })))), 'Checking');
+  assert.equal(say(r.tagOf(l.entryTask(item(change)))), 'Up for a vote · 0/1', 'once they pass: up for a vote');
+  assert.equal(l.entryTask(item({ ...change, checking: true, vote: { yes: 0, need: 1, ask: true } }, { kind: 'vote' })).stage, 'checking', 'no vote is asked while it is checked');
+
+  // The board says so off what it already reads: a spinning checks or preview chip, or a busy stored row (shots).
+  const { loadAppView } = require('./lib/app-view-vm');
+  const AppView = loadAppView();
+  assert.equal(AppView._proposalChecking({ status: 'promoted', check_state: 'pending' }, null), true, 'checks running');
+  assert.equal(AppView._proposalChecking({ status: 'promoted', check_state: 'passing' }, { spinner: true }), true, 'shots still being taken');
+  assert.equal(AppView._proposalChecking({ status: 'promoted', check_state: 'passing' }, null), false, 'passed: up for a vote');
+  assert.equal(AppView._proposalChecking({ status: 'promoted', check_state: 'failing' }, { spinner: true }), false, 'failed: its Fix it');
+  assert.match(read('public/js/app-view.js'), /const checking = !mergeHeld && AppView\._proposalChecking\(it, rowPill\);/);
+});
+
+test('rule 17: claimed is not being made: an old claim, an assignee alone or only closed or quiet sessions is not started', () => {
+  const { loadAppView } = require('./lib/app-view-vm');
+  const AppView = loadAppView();
+  const now = Date.parse('2026-12-01T12:00:00Z');
+  const ago = (days) => new Date(now - days * 86400000).toISOString();
+  const live = (it) => AppView._issueLiveWork(it, now);
+  assert.equal(AppView.STALL_DAYS, 7);
+  assert.equal(live({ in_progress: { claims: [{ username: 'evan', mine: true, claimedAt: ago(52) }] } }), false, 'R#4678: claimed in October');
+  assert.equal(live({ in_progress: { claims: [{ username: 'evan', claimedAt: ago(6.9) }] } }), true, 'a claim this week');
+  assert.equal(live({ in_progress: { claims: [{ username: 'evan', claimedAt: ago(7) }] } }), false, 'the 7-day boundary: quiet');
+  assert.equal(live({ assignee: { top: 'evan' } }), false, 'an assignee alone');
+  assert.equal(live({ in_progress: { sessions: [{ status: 'active', busy: false, lastActivityAt: ago(66) }] } }), false, 'only a quiet session');
+  assert.equal(live({ in_progress: { sessions: [{ status: 'active', busy: false, lastActivityAt: ago(1) }] } }), true, 'a session under way');
+  assert.equal(live({ in_progress: { sessions: [{ status: 'promoted', lastActivityAt: ago(30) }] } }), true, 'an open change for it');
+  assert.equal(live({ in_progress: { count: 1 } }), true, 'an older payload, taken at its word');
+
+  const l = loadTsx('frontend/src/features/dev-board/list/model.ts');
+  const brief = (extra = {}) => ({ kind: 'request', noun: 'request', n: 4678, by: 'evan', mine: false, requested: false, category: '', replies: 0, linked: [], closed: [], stage: 'request', at: 0, ago: '', tags: [], vote: null, ...extra });
+  const item = (col, b) => ({ key: 'k', entry: { key: 'k', col, row: { t: 'card', key: 'k', card: {}, brief: b }, thread: 'r:4678', ref: null }, line: null, end: { kind: 'row' } });
+  // Yours: Needs you, Take a look. Somebody else's: Waiting on someone, Not started. Either column.
+  for (const col of ['issues', 'inprogress']) {
+    const mine = l.entryTask(item(col, brief({ mine: true, unclaimed: false, live: false })));
+    assert.equal(mine.stage, 'notStarted', col);
+    assert.equal(r.cardOf(mine), 'needs', col);
+    assert.equal(say(r.tagOf(mine)), message('messages:ai.pill.needsYou'));
+    const theirs = l.entryTask(item(col, brief({ unclaimed: false, live: false })));
+    assert.equal(r.cardOf(theirs), 'others', col);
+    assert.equal(say(r.tagOf(theirs)), 'Not started');
+    assert.equal(l.entryTask(item(col, brief({ unclaimed: false, live: true }))).stage, 'making', `${col}: live work is being made`);
+  }
+  // The bot tab agrees: the server lapses a claim after CLAIM_DAYS, so the request reads as waiting.
+  assert.match(read('src/services/work-state.js'), /const CLAIM_DAYS = 7;/);
+  const m = loadTsx('frontend/src/features/ai/model.ts');
+  const th = { threadId: 1, number: 4678, kind: 'work', title: 'T', app: null, change: null, href: '', group: 'waiting', at: null, whoYou: true, work: { stage: 'reading', line: { code: 'waiting' } }, quietDays: 52 };
+  assert.equal(r.cardOf(m.threadTask(th)), 'needs');
+  // A "Not started" word never stands on a row being made.
+  assert.match(read('frontend/src/features/dev-board/list/board-list.tsx'), /\(line\.task && line\.task\.stage !== 'notStarted' \? line : \{\s*\.\.\.line, right: notStarted,/);
+});
+
+test('rule 18: an open change or session with no activity for 7 days is Not moving, in both lists; an untitled session takes its request\'s title', () => {
+  const { loadAppView } = require('./lib/app-view-vm');
+  const AppView = loadAppView();
+  const now = Date.parse('2026-12-01T12:00:00Z');
+  assert.equal(AppView._quietFor(now - 7 * 86400000, now), true, 'the 7-day boundary');
+  assert.equal(AppView._quietFor(now - 7 * 86400000 + 60000, now), false);
+  assert.equal(AppView._quietFor(null, now), false, 'unknown is not quiet');
+  assert.equal(r.quietSince(now - 7 * 86400000, now), true);
+  assert.equal(r.quietSince('2026-11-25T12:00:01Z', now), false);
+  assert.equal(r.STALL_DAYS, 7);
+
+  const l = loadTsx('frontend/src/features/dev-board/list/model.ts');
+  const session = { kind: 'change', noun: 'change', n: null, by: 'batun11', mine: false, requested: false, category: '', replies: 0, linked: [3138], closed: [], stage: 'worked', at: 0, ago: '', tags: [], vote: null };
+  const item = (b) => ({ key: 'k', entry: { key: 'k', col: 'inprogress', row: { t: 'card', key: 'k', card: {}, brief: b }, thread: 'r:3138', ref: null }, line: null, end: { kind: 'row' } });
+  const quiet = l.entryTask(item({ ...session, quiet: true }));
+  assert.equal(quiet.stage, 'stalled');
+  assert.equal(r.cardOf(quiet), 'others', 'somebody else\'s: Waiting on someone');
+  assert.equal(say(r.tagOf(quiet)), 'Not moving');
+  assert.equal(r.cardOf(l.entryTask(item({ ...session, mine: true, quiet: true }))), 'needs', 'yours: Needs you, Take a look');
+  assert.equal(l.entryTask(item(session)).stage, 'making');
+
+  // The bot tab: the server's quietDays on a person's open session.
+  const work = require('../src/services/ai-work');
+  const nowD = new Date(now);
+  const row = { state: 'open', change_status: 'active', change_user: 9, change_id: 5000, last_activity_at: new Date(now - 66 * 86400000).toISOString(), own: true };
+  const ws = { stage: 'building', line: null, since: new Date(now - 70 * 86400000).toISOString() };
+  const st = work.standing(row, 9, nowD, 1, ws);
+  assert.equal(st.quietDays, 66);
+  assert.equal(work.standing({ ...row, last_activity_at: new Date(now - 6 * 86400000).toISOString() }, 9, nowD, 1, ws).quietDays, undefined, 'six days: still moving');
+  assert.equal(work.standing({ ...row, change_user: 1 }, 9, nowD, 1, ws)?.quietDays, undefined, 'Homeroom bot\'s own work is never quiet here');
+  const m = loadTsx('frontend/src/features/ai/model.ts');
+  const th = (extra) => ({ threadId: 1, number: 3138, kind: 'work', title: 'T', app: null, change: null, href: '', group: 'next', at: null, work: { stage: 'building' }, ...extra });
+  assert.equal(m.threadTask(th({ quietDays: 66, by: 'you', whoYou: true })).stage, 'stalled');
+  assert.equal(r.cardOf(m.threadTask(th({ quietDays: 66, by: 'you', whoYou: true }))), 'needs');
+  assert.equal(m.threadTask(th({ quietDays: 66, by: 'bot' })).stage, 'making');
+
+  // "Session #5000 · for #3138" is called by #3138's title.
+  AppView._ghIssues = [{ number: 3138, title: 'Sample request title' }];
+  assert.equal(AppView._sessionCardLabel({ id: 5000, linked_issues: [3138] }), 'Sample request title');
+  assert.equal(AppView._sessionCardLabel({ id: 5001, linked_issues: [] }), message('changes:session.fallbackTitle', { id: 5001 }));
+});
+
+test('the invariant: a row\'s tag never contradicts its card; only being made and almost live keep the list\'s own words', () => {
+  const stages = ['notStarted', 'stalled', 'answer', 'making', 'checking', 'approval', 'almost', 'merging'];
+  for (const stage of stages) {
+    for (const yours of [false, true]) {
+      const f = { stage, yours, vote: stage === 'approval' ? { yes: 0, need: 1 } : null };
+      const card = r.cardOf(f);
+      const tag = r.tagOf(f);
+      const facts = r.factsOf(card, [f]);
+      if (card !== 'needs') assert.equal(facts.length, 1, `${stage}: its card counts it once`);
+      if (tag && card === 'progress') {
+        assert.notEqual(tag.id, 'project:boardList.notStarted', stage);
+        assert.notEqual(tag.id, 'messages:ai.state.notMoving', stage);
+      }
+      if (['notStarted', 'stalled', 'answer', 'checking', 'approval', 'merging'].includes(stage)) assert.ok(tag, `${stage}${yours ? ' (yours)' : ''}: said by its tag`);
+      if (tag === null && card === 'progress') assert.ok(['making', 'almost'].includes(stage), `${stage}: the list's own words only while it is being made`);
+    }
+  }
+  const made = r.factsOf('progress', [{ stage: 'making' }])[0];
+  assert.equal(made.id, r.factsOf('progress', [{ stage: 'checking' }])[0].id, 'Checking is counted as being made');
+});
+
+// 1 Dec 2026 (the audit of the bot tab's words against #7335's rules): the
+// bot tab's own words stand wherever they are more specific and true of the
+// card; the rules' words where the old ones contradicted it.
+test('the bot tab\'s more specific words stand where they are true; the rules\' where the old ones contradicted the card', () => {
+  const m = loadTsx('frontend/src/features/ai/model.ts');
+  const { phrasesOf } = require('../src/services/work-state');
+  const t = (stage, code, extra = {}) => {
+    const work = { stage, line: code ? { code } : null, why: extra.why || null };
+    return { threadId: 1, number: 7, kind: 'work', title: 'T', app: null, change: null, href: '', group: 'waiting', at: null, work: { ...work, words: phrasesOf(work) }, ...extra };
+  };
+  const tag = (th) => say(r.tagOf(m.threadTask(th)));
+  const card = (th) => r.cardOf(m.threadTask(th));
+  // Checking, in the stage's own word where it has one.
+  assert.equal(tag(t('checking', 'syncing')), 'Syncing with main');
+  assert.equal(tag(t('checking', 'shots')), 'Taking screenshots');
+  assert.equal(tag(t('checking', 'fixing_check')), 'Fixing');
+  assert.equal(tag(t('checking', 'checks_running')), 'Checking');
+  for (const code of ['syncing', 'shots', 'checks_running']) assert.equal(r.tagOf(m.threadTask(t('checking', code))).kind, 'work', code);
+  // Failing checks of someone else's wait on them; yours are Needs you.
+  assert.equal(tag(t('checking', 'checks_failing')), 'Tests are failing');
+  assert.equal(card(t('checking', 'checks_failing')), 'others');
+  assert.deepEqual(r.factsOf('others', [m.threadTask(t('checking', 'checks_failing'))]).map((f) => message(f.id, f.values)), ['1 not moving']);
+  // Queued for the bot: being made, never "Not started yet" under being made.
+  for (const code of ['queued', 'on_hold', 'cooldown']) {
+    assert.equal(card(t('reading', code)), 'progress', code);
+    assert.equal(tag(t('reading', code)), 'Waiting its turn', code);
+  }
+  assert.equal(r.tagOf(m.threadTask(t('building', 'queued'))), null, 'Ready to build keeps its own word');
+  // Waiting on its requester: "Waiting on @jo", the words of its card's fact, not "Not moving".
+  const ask = t('waiting_for_you', null, { who: 'jo', why: 'plan' });
+  assert.equal(card(ask), 'others');
+  assert.equal(tag(ask), message('project:boardList.waits.plan', { who: 'jo' }));
+  assert.match(r.factsOf('others', [m.threadTask(ask)]).map((f) => message(f.id, f.values))[0], /waiting on @jo/);
+  // Going live keeps the tab's own words.
+  assert.equal(r.tagOf(m.threadTask(t('going_live', 'github_wait'))), null);
+
+  // The Workshop says the same of the same row.
+  const l = loadTsx('frontend/src/features/dev-board/list/model.ts');
+  const change = { kind: 'change', noun: 'change', n: 7, by: 'jo', mine: false, requested: false, category: '', replies: 0, linked: [], closed: [], stage: 'vote', at: 0, ago: '', tags: [], vote: { yes: 0, need: 1, ask: false } };
+  const item = (b) => ({ key: 'k', entry: { key: 'k', col: 'inreview', row: { t: 'card', key: 'k', card: {}, brief: b }, thread: 'c:1', ref: null }, line: null, end: { kind: 'row' } });
+  assert.equal(say(r.tagOf(l.entryTask(item({ ...change, checking: true, checkingWord: { id: 'core:work.stage.syncing' } })))), 'Syncing with main');
+  const failing = l.entryTask(item({ ...change, failing: true }));
+  assert.equal(say(r.tagOf(failing)), 'Tests are failing');
+  assert.equal(r.cardOf(failing), 'others');
+  assert.equal(r.cardOf(l.entryTask(item({ ...change, mine: true, failing: true }))), 'needs', 'your own: Needs you');
+  const req = { ...change, kind: 'request', noun: 'request', vote: null, waits: { why: 'plan', who: 'jo' } };
+  assert.equal(say(r.tagOf(l.entryTask({ ...item(req), entry: { ...item(req).entry, col: 'issues' } }))), message('project:boardList.waits.plan', { who: 'jo' }));
+  const { loadAppView } = require('./lib/app-view-vm');
+  const AppView = loadAppView();
+  const word = AppView._checkingWord({ work: { stage: 'checking', line: { code: 'syncing' }, words: phrasesOf({ stage: 'checking', line: { code: 'syncing' } }) } });
+  assert.equal(word.id, 'core:work.stage.syncing');
+  assert.equal(AppView._checkingWord({ work: { stage: 'checking', line: { code: 'checks_running' }, words: phrasesOf({ stage: 'checking', line: { code: 'checks_running' } }) } }), null, 'the plain word: Checking');
+});
+
+test('an archived session or change is Done, by the week it was archived, keeping Unarchive; never In progress', () => {
+  const board = read('frontend/src/features/dev-board/list/board-list.tsx');
+  const ws = board.slice(board.indexOf('if (newWorkshop) {'), board.indexOf('// ── Everyone\'s:'));
+  assert.match(ws, /const archivedDone: DoneItem\[\] = restOf\(v\.cols, 'inprogress'\)\.flatMap\(\(row\) => \(row\.t === 'archived' \? row\.rows : \[\]\)\)/);
+  assert.match(ws, /task: \{ stage: 'done' \},/);
+  assert.match(ws, /end: \{ kind: 'word', text: t\('project:kanban\.archived\.unarchive'\) \},/);
+  assert.match(ws, /const doneItems: DoneItem\[\] = filtering \? doneMarked : \[\.\.\.doneMarked, \.\.\.archivedDone\]\.sort\(\(a, b\) => b\.at - a\.at\);/);
+  assert.doesNotMatch(ws, /archivedLines/, 'no archived rows drawn in In progress');
+  assert.equal(r.cardOf({ stage: 'done' }), 'done');
+  assert.deepEqual(r.factsOf('progress', [{ stage: 'done' }]), [], 'never counted in In progress\'s facts');
+  // Dated by when it was archived.
+  assert.match(read('public/js/app-view.js'), /at: Date\.parse\(s\.archived_at \|\| s\.last_activity_at \|\| s\.updated_at \|\| s\.created_at \|\| ''\) \|\| 0,/);
 });
