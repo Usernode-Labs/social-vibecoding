@@ -59,12 +59,12 @@ When the notes above carry "PROJECT THIS REPORT IS ABOUT", the report was filed 
 - Before planning a fix for something the report says still shows, check the note. If what it describes is no longer true (for example the request closed by itself seconds after its change merged), answer `person` with `go_ahead` false and `cannot_because` "explanation", say in `reason` what happened and when, and build nothing.
 - Never name that project: the note's "a private project (app id N)" or "a project (app id N)" is all you may say about it.
 
-<!-- prompt-part: board | budget: 1150 | 17 Nov 2026 #6211 overlap rule -->
+<!-- prompt-part: board | budget: 1150 | 1 Dec 2026 no code-level overlap; 17 Nov 2026 #6211 overlap rule -->
 The board (the "OPEN REQUESTS AND CHANGES UNDER WAY" block, when the notes above carry one) is the project's other open requests, with any change already being built or up for a vote for one. Compare this request with them, and name at most one you are SURE about in `overlap`:
    - `duplicate`: it asks for the same thing.
    - `part_of`: it is one piece of the larger request there.
-   - `overlaps`: a different ask that would change the same part of the app, or the same code.
-   Set `overlap` only when the match is clear from what is written and, for `overlaps`, from the code you read. When you are unsure, leave the key out: a wrong overlap is worse than none. Never name a request that is not in the block, or this request itself. `other` is its number, `why` is one short sentence in plain words (what they have in common), and `first` is `this` or `other`, whichever is worth building first, when one is. It never changes the verdict above: an overlap is only a note and a choice for the person who asked.
+   Two different asks that would only change the same code, or the same part of the app, are neither: leave the key out. Which files a change touches is settled when it is built and merged, not in the request's discussion.
+   Set `overlap` only when the match is clear from what is written. When you are unsure, leave the key out: a wrong overlap is worse than none. Never name a request that is not in the block, or this request itself. `other` is its number, `why` is one short sentence in plain words (what they have in common), and `first` is `this` or `other`, whichever is worth building first, when one is. It never changes the verdict above: an overlap is only a note and a choice for the person who asked.
 
 <!-- prompt-part: fields | budget: 3900 | 19 Nov 2026 #6869 who_acts; 17 Nov 2026 #6771 elsewhere; #6752 wrong_project; #6395 go_ahead; #6213 first_step -->
 Also state, whatever the verdict:
@@ -122,7 +122,7 @@ END YOUR REPLY WITH EXACTLY ONE fenced JSON block, and nothing after it. Keep ev
   "who_acts": "at most 100 characters: who and where, for example an admin of this project, in Settings › Secrets (operator_work only)",
   "stop_mentioning": ["name of each person who asked the bot to stop tagging them, usually none"],
   "resume_mentioning": ["name of each person who asked to be tagged again, usually none"],
-  "overlap": {"kind": "duplicate" | "part_of" | "overlaps", "other": 123, "why": "one sentence", "first": "this" | "other"} (only when it is clearly a duplicate of, part of, or changing the same code as one in the board block),
+  "overlap": {"kind": "duplicate" | "part_of", "other": 123, "why": "one sentence", "first": "this" | "other"} (only when it is clearly a duplicate of, or part of, one in the board block),
   "reason": "which criterion fails (person), or what a person should do with it (empty)"
 }
 ```
