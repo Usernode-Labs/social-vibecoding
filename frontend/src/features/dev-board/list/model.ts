@@ -298,6 +298,9 @@ export function waitsOn<L>(items: readonly Item<L>[]): string | null {
  *   approved, held while main is re-run   merging
  *   up for review with no vote (merging, going live)   almost live
  *   being made (Underway)   being made
+ *   `idle` (Homeroom bot queued it or holds it ready to build; stuck going
+ *                         live)   still being made or almost live, but
+ *                         counted as waiting (task-model.ts runningOf)
  *   Done                    done
  */
 export function entryTask<L>(item: Item<L>, myVote: 'yes' | 'no' | null = null): TaskFacts {
@@ -320,7 +323,8 @@ export function entryTask<L>(item: Item<L>, myVote: 'yes' | 'no' | null = null):
   if (b.mergeHeld) return { stage: 'merging', yours };
   if (b.kind === 'request' && e.col !== 'inreview') {
     const live = b.live ?? (e.col === 'issues' ? b.unclaimed === false : true);
-    return { stage: live ? 'making' : 'notStarted', yours };
+    if (!live) return { stage: 'notStarted', yours };
+    return b.idle ? { stage: 'making', yours, idle: true } : { stage: 'making', yours };
   }
   if (e.col === 'issues') return { stage: 'notStarted', yours };
   // 1 Dec 2026: a turn running on the change (Homeroom bot's fix, its
@@ -336,7 +340,7 @@ export function entryTask<L>(item: Item<L>, myVote: 'yes' | 'no' | null = null):
   if (e.col === 'inprogress' && b.quiet) return { stage: 'stalled', yours };
   if (e.col === 'inreview') {
     if (b.vote) return { stage: 'approval', yours, vote: { yes: b.vote.yes, need: b.vote.need || null, mine: myVote } };
-    return { stage: 'almost', yours };
+    return b.idle ? { stage: 'almost', yours, idle: true } : { stage: 'almost', yours };
   }
   return { stage: 'making', yours };
 }

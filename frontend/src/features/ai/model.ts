@@ -31,8 +31,8 @@
 import { lineWords, normalizeWorkState, stageWords, standingOfPush, waitsForPlan, withoutClosedVote } from '../../lib/work-state';
 import type { WorkState, WorkStatePush } from '../../lib/work-state';
 import { dayKeyOf } from '../../lib/time-zone';
-import { FAILING_LINES } from '../../lib/work-stages';
-import { STALL_DAYS, cardOf } from '../dev-board/list/task-model';
+import { FAILING_LINES, NOT_STARTED, READY } from '../../lib/work-stages';
+import { IDLE_WORDS, STALL_DAYS, cardOf } from '../dev-board/list/task-model';
 import type { PicturePair, RowPicture, TaskFacts } from '../dev-board/list/task-model';
 
 export interface AiApp {
@@ -1350,7 +1350,9 @@ export function nextWords(t: AiThread): Phrase {
  *   checking                  being checked (Checking, or its own word); failing:
  *                             stalled, "Tests are failing"; approved: almost live
  *   going_live                almost live; held while main is re-run: merging
- *   queued for the bot        being made, "Waiting its turn"
+ *   queued for the bot        being made, "Waiting its turn"; waiting (idle)
+ *   ready to build            being made, its own words; waiting (idle)
+ *   stuck going live          almost live, its own words; waiting (idle)
  *   anything else             being made                    making
  */
 export function threadTask(t: AiThread): TaskFacts {
@@ -1382,14 +1384,32 @@ export function threadTask(t: AiThread): TaskFacts {
     const said = stageWords(t.work, { yours: true });
     return { stage: 'checking', yours, word: said.id === 'core:work.stage.checking' ? null : said };
   }
-  if (stage === 'going_live') return { stage: 'almost', yours };
+  // Stuck going live: approved, but nothing runs on it now (runningOf).
+  if (stage === 'going_live') return idleWord(t) ? { stage: 'almost', yours, idle: true } : { stage: 'almost', yours };
   // An open change or session of a person's with no activity for a week
   // (the server's quietDays, services/ai-work.js): Not moving.
   if ((stage === 'building' || stage === 'planning') && (t.quietDays || 0) >= STALL_DAYS && t.by !== 'bot') return { stage: 'stalled', yours };
   // Queued for Homeroom bot (its turn, a hold, a pause): being made, so never
   // "Not started yet" under being made: "Waiting its turn".
-  if (stageWords(t.work, { yours: true }).id === 'core:work.stage.notStarted') return { stage: 'making', yours, word: { id: 'core:work.line.queued' } };
+  const word = stageWords(t.work, { yours: true }).id;
+  if (word === 'core:work.stage.notStarted') return { stage: 'making', yours, word: { id: 'core:work.line.queued' }, idle: true };
+  // Ready to build (held for a build slot) keeps its own words, and waits.
+  if (idleWord(t)) return { stage: 'making', yours, idle: true };
   return { stage: 'making', yours };
+}
+
+/**
+ * Pure: whether nothing runs on the thread now although its stage usually
+ * runs (task-model.ts IDLE_WORDS): its stage word says so, or, where the
+ * server sent no words, its line does (queued for a read, ready to build,
+ * stuck going live: src/services/work-stages.json).
+ */
+function idleWord(t: AiThread): boolean {
+  const code = t.work.line?.code || '';
+  if (code === 'github_stuck') return true;
+  if (t.work.stage === 'reading' && NOT_STARTED.has(code)) return true;
+  if (t.work.stage === 'building' && READY.has(code)) return true;
+  return IDLE_WORDS.has(stageWords(t.work, { yours: true }).id);
 }
 
 /**

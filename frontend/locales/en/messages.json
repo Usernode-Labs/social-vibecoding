@@ -6883,14 +6883,6 @@
     "text": "{{count}} not moving",
     "description": "On the Homeroom bot tab's Waiting on someone card, one fact of its line: how many of your threads nobody is moving (waiting on an answer, stopped). Shown beside the other facts, each with a coloured dot."
   },
-  "ai.cards.progress.finishing_one": {
-    "text": "{{count}} almost live",
-    "description": "On the Homeroom bot tab's In progress card, one fact of its line: how many of your threads have a change being checked or going live. Shown beside \"N being made\", each with a coloured dot."
-  },
-  "ai.cards.progress.finishing_other": {
-    "text": "{{count}} almost live",
-    "description": "On the Homeroom bot tab's In progress card, one fact of its line: how many of your threads have a change being checked or going live. Shown beside \"N being made\", each with a coloured dot."
-  },
   "ai.cards.done.quiet": {
     "text": "Nothing went live this week",
     "description": "The Homeroom bot tab's Done card's line when nothing of yours went live this week but earlier work is listed under it."

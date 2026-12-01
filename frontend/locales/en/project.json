@@ -7563,21 +7563,21 @@
     "text": "{{count}} waiting for an answer",
     "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Waiting on someone): how many requests wait for an answer from people other than the reader."
   },
-  "boardList.card.progress.making_one": {
-    "text": "{{count}} being made",
-    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (In progress): how many changes are being built."
+  "boardList.card.progress.running_one": {
+    "text": "{{count}} running",
+    "description": "On a project's Workshop list (with the new Workshop on, Settings > Experimental) and on the Homeroom bot tab, one fact of the line under In progress on its card: how many of its rows something is working on right now (Homeroom bot or a person building it, its checks, preview or screenshots running, syncing with main, going live). Shown beside \"N waiting\", each with a coloured dot and its part of the bar under the line."
   },
-  "boardList.card.progress.making_other": {
-    "text": "{{count}} being made",
-    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (In progress): how many changes are being built."
+  "boardList.card.progress.running_other": {
+    "text": "{{count}} running",
+    "description": "On a project's Workshop list (with the new Workshop on, Settings > Experimental) and on the Homeroom bot tab, one fact of the line under In progress on its card: how many of its rows something is working on right now (Homeroom bot or a person building it, its checks, preview or screenshots running, syncing with main, going live). Shown beside \"N waiting\", each with a coloured dot and its part of the bar under the line."
   },
-  "boardList.card.progress.review_one": {
-    "text": "{{count}} waiting for approval",
-    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (In progress): how many changes are built and wait for their checks or the group's vote."
+  "boardList.card.progress.waiting_one": {
+    "text": "{{count}} waiting",
+    "description": "On a project's Workshop list (with the new Workshop on, Settings > Experimental) and on the Homeroom bot tab, one fact of the line under In progress on its card: how many of its rows are on their way but nothing is working on them right now (up for a vote, waiting their turn for Homeroom bot, ready to build, stuck going live). Shown beside \"N running\", each with a coloured dot and its part of the bar under the line."
   },
-  "boardList.card.progress.review_other": {
-    "text": "{{count}} waiting for approval",
-    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (In progress): how many changes are built and wait for their checks or the group's vote."
+  "boardList.card.progress.waiting_other": {
+    "text": "{{count}} waiting",
+    "description": "On a project's Workshop list (with the new Workshop on, Settings > Experimental) and on the Homeroom bot tab, one fact of the line under In progress on its card: how many of its rows are on their way but nothing is working on them right now (up for a vote, waiting their turn for Homeroom bot, ready to build, stuck going live). Shown beside \"N running\", each with a coloured dot and its part of the bar under the line."
   },
   "boardList.card.progress.none": {
     "text": "Nothing in progress right now",

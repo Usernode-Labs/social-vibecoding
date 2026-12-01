@@ -91,11 +91,12 @@ test('four cards in the Workshop\'s order, Needs you open and the rest shut, eac
   // person: the one nobody is moving (stopped).
   assert.match(card('others', 'busy'), /data-board-card-n="">1</);
   assert.match(card('others', 'busy'), new RegExp(message('messages:ai.cards.others.still', { count: 1 })));
-  // In progress: what is being made, a build waiting its turn among it, and
-  // the change up for a vote that is not yours to vote on (rule 1).
+  // In progress: what is being made (running), and a build waiting its turn
+  // and the change up for a vote that is not yours to vote on (rule 1),
+  // both waiting: nothing runs on them now.
   assert.match(card('busy', 'live'), /data-board-card-n="">3</);
-  assert.match(card('busy', 'live'), new RegExp(message('project:boardList.card.progress.making', { count: 2 })));
-  assert.match(card('busy', 'live'), new RegExp(message('project:boardList.card.progress.review', { count: 1 })));
+  assert.match(card('busy', 'live'), new RegExp(message('project:boardList.card.progress.running', { count: 1 })));
+  assert.match(card('busy', 'live'), new RegExp(message('project:boardList.card.progress.waiting', { count: 2 })));
   // Done: this week's count, its day bar and what went live today.
   assert.match(card('live'), /data-board-card-n="">1</);
   assert.match(card('live'), /data-board-card-days=""/);
