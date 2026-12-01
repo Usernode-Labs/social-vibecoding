@@ -36127,3 +36127,41 @@ html:root body > .dev-ws-side.dev-ws-side-empty {
 .dev-ws-side-empty-tile svg { width: 22px; height: 22px; }
 .dev-ws-side-empty-title { margin: 0; font-size: 17px; font-weight: 700; color: var(--text-primary); }
 .dev-ws-side-empty-sub { margin: 0; font-size: 14px; color: var(--text-muted); }
+
+/* ══ THE HEAD'S PENCIL (1 Dec 2026, features/dev-board/settings-pencil.tsx) ══
+   A project's Settings & rules, opened at once from the first line of a
+   list's head, right after its project chip: the new Workshop's List and the
+   Homeroom bot tab with one project picked. A 38px circle with the head's
+   chips' hairline; under a pointer the quiet fill; while its panel (or the
+   phone's sheet) is open, the sky tint. Its dropdown hangs from its start
+   edge, under it, over the cards. */
+.dev-ws-plus[data-ws-settings-pencil] { position: relative; flex: none; display: inline-flex; }
+.dev-ws-allbar > [data-ws-settings-pencil] { order: 0; }
+html:root .dev-ws-pencil {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 38px; height: 38px; min-width: 38px; padding: 0; border: 0; border-radius: 9999px;
+  background: transparent; color: var(--one-ink);
+  box-shadow: inset 0 0 0 1px var(--app-sheet-line); cursor: pointer;
+  transition: background-color 120ms ease-out, color 120ms ease-out;
+}
+html:root #dev-workshop .dev-ws-allbar .dev-ws-pencil { box-shadow: inset 0 0 0 1px var(--wip-card-line); background-color: var(--wip-card-bg); color: var(--wip-ink); }
+html:root .dev-ws-pencil:hover { background-color: var(--one-quiet); }
+html:root #dev-workshop .dev-ws-allbar .dev-ws-pencil:hover { background-color: var(--one-quiet); }
+html:root .dev-ws-pencil[aria-expanded="true"],
+html:root #dev-workshop .dev-ws-allbar .dev-ws-pencil[aria-expanded="true"] { background-color: var(--one-sky-tint); color: var(--one-sky-ink); }
+html:root .dev-ws-pencil:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+html:root .dev-ws-pencil > .dev-ws-pencil-glyph { width: 18px; height: 18px; stroke-width: 2; }
+html:root .dev-ws-pencil-menu { position: fixed; z-index: 60; pointer-events: none; }
+html:root .dev-ws-pencil-menu > [data-plus-direct] {
+  display: block; inset-inline: 0 auto; width: 18rem; max-width: calc(var(--platform-float-w, 100%) - 16px);
+  max-height: min(70vh, 34rem); overflow-y: auto; text-align: start; pointer-events: auto;
+}
+@media (prefers-reduced-motion: reduce) { html:root .dev-ws-pencil { transition: none; } }
+html:root:where([data-motion="reduce"]) .dev-ws-pencil { transition: none; }
+/* With the pencil beside it, the switch gives way before the line wraps:
+   in a wrapping row an item wraps at its content's width, so the switch
+   starts from nothing and grows to its name, which truncates. Its tile and
+   ⌄ stay. New chat stays at the end of the first line. */
+html:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-new][data-ws-view="list"] .dev-ws-allbar:has(> [data-ws-settings-pencil]) > .dev-ws-switch {
+  flex: 1 1 0; min-width: 72px; max-width: min(14rem, max-content);
+}
