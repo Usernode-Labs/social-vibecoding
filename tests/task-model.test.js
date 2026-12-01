@@ -22,6 +22,8 @@
 //   6. Needs you: new since your visit first, then newest first.
 //   7. In progress: a row that moved since your visit at the top.
 //   15. Approved and held while main is re-run: "Merging in a few minutes".
+//   16. Waiting on someone with nothing in it is not drawn (a search or a
+//       filter that empties it too); Needs you, In progress and Done are, at 0.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -226,6 +228,41 @@ test('the shared cards, rendered: a row of yours nobody has started is in Needs 
   assert.match(progress, /1 waiting for approval/);
 });
 
+test('rule 16: Waiting on someone is drawn only with something in it; Needs you, In progress and Done are drawn at 0', () => {
+  assert.equal(r.cardShown('others', 0), false, 'nothing waits: gone');
+  assert.equal(r.cardShown('others', 0, true), true, 'a Show more that reads further keeps it');
+  assert.equal(r.cardShown('others', 2), true);
+  assert.equal(r.cardShown('others', 0, false, false), true, 'its rows still being read: it stands, its number to come');
+  for (const card of ['needs', 'progress', 'done']) assert.equal(r.cardShown(card, 0), true, `${card} at 0`);
+
+  const noop = () => {};
+  const line = (key, task, title) => ({ key, kind: 'x', app: null, glyph: 'code', number: 1, title, right: 'own words', tooltip: title, why: null, owe: false, open: noop, task, end: { kind: 'state', text: 'own words' }, pic: null });
+  const render = (rows, narrowed = false) => renderComponent('frontend/src/features/dev-board/list/task-cards.tsx', 'TaskCards', {
+    rows,
+    ready: { needs: true, others: true, progress: true },
+    reading: () => 'Reading',
+    names: { needs: 'Needs you', others: 'Waiting on someone', progress: 'In progress', done: 'Done' },
+    lists: { needs: 'work', others: 'others', progress: 'busy', done: 'done' },
+    opened: { needs: true, others: false, progress: false, done: false },
+    onToggle: noop,
+    narrowed,
+    none: (key) => `none:${key}`,
+    plane: '',
+    done: { count: 0, line: 'none:done', peeks: [], some: false, open: false, onToggle: noop, children: null },
+  });
+  // Nothing at all (or a search or filter that left nothing): three cards at 0, no Waiting on someone.
+  for (const narrowed of [false, true]) {
+    const empty = render([], narrowed);
+    assert.doesNotMatch(empty, /data-board-list-group="others"|Waiting on someone/, 'no empty Waiting on someone');
+    for (const key of ['needs', 'progress', 'done']) assert.match(empty, new RegExp(`data-board-list-group="${key}"`), `${key} stays at 0`);
+    assert.match(empty, /none:needs/);
+    assert.match(empty, /none:progress/);
+  }
+  const some = render([line('c', { stage: 'notStarted' }, 'Somebody else')]);
+  assert.match(some, /data-board-list-group="others"/, 'something waits: drawn');
+  assert.doesNotMatch(read('frontend/src/features/ai/lists.tsx') + read('frontend/src/features/dev-board/list/board-list.tsx'), /card\.others\.none/, 'neither list has words for an empty Waiting on someone');
+});
+
 test('rules 8 to 14: the heads, the search, one Filters, one note, a failed read, and no old-style rows on the Workshop\'s cards', () => {
   const css = read('public/css/app.css');
   const pins = css.slice(css.indexOf('/* ONE TASK LIST: THE HEAD PINS FROM 768PX'));
@@ -269,4 +306,49 @@ test('rules 8 to 14: the heads, the search, one Filters, one note, a failed read
   assert.doesNotMatch(ws, /ListRowView|FooterView/);
   assert.match(ws, /more=\{\{ others: othersMore \}\}/);
   assert.match(read('frontend/src/features/ai/lists.tsx'), /const further = !!more && \(!hidden \|\| open\);/);
+});
+
+// 1 Dec 2026: a row's picture is drawn in the page's mode, in both lists. A
+// change's after still comes as its light and dark pair (the tab's server,
+// services/ai-work.js pictureOf; the Workshop's AppView._briefPicture), and
+// the one row (lists.tsx RowTile) and the cards' peek deck pick with
+// pictureFor by the page's mode as it is now (lib/page-theme.ts usePageDark,
+// which follows a switch live). A request's screenshot is one address.
+test('a row\'s picture: the pair from both lists, drawn in the page\'s mode by the one row', () => {
+  const light = '/api/apps/garden/proposals/7/shots/' + 'a'.repeat(32) + '?size=row';
+  const dark = '/api/apps/garden/proposals/7/shots/' + 'b'.repeat(32) + '?size=row';
+  assert.equal(r.pictureFor({ light, dark }, false), light);
+  assert.equal(r.pictureFor({ light, dark }, true), dark);
+  assert.equal(r.pictureFor({ light, dark: null }, true), light, 'no dark copy: the light one in dark mode too');
+  assert.equal(r.pictureFor('/issue-images/12', true), '/issue-images/12', 'a request\'s screenshot is one address in both modes');
+  assert.equal(r.pictureFor(null, true), null);
+  assert.equal(r.pictureFor(undefined, false), null);
+
+  // The one row and the peek deck pick by the live mode; neither list picks on its own.
+  const lists = read('frontend/src/features/ai/lists.tsx');
+  assert.match(lists, /function RowTile\([^)]*pic\?: RowPicture \| null[^)]*\)[^{]*\{[\s\S]{0,400}const dark = usePageDark\(\);\s*if \(pic !== undefined\) \{\s*const src = pictureFor\(pic, dark\);/);
+  const deck = read('frontend/src/features/dev-board/list/list-card.tsx');
+  assert.match(deck, /const dark = usePageDark\(\);[\s\S]{0,400}src: card\.line \? pictureFor\(card\.line\.pic, dark\) : null/);
+  assert.doesNotMatch(deck, /src=\{card\.line\.pic\}/);
+  assert.match(read('frontend/src/lib/page-theme.ts'), /window\.Theme\?\.onChange\?\./, 'the mode is followed live, not read once');
+
+  // The Workshop's adapter hands the row the same pair: the light row picture,
+  // and the dark copy of the same screen where the run took one.
+  const { loadAppView } = require('./lib/app-view-vm');
+  const AppView = loadAppView();
+  const row = (id, theme, extra = {}) => ({ storyId: 's1', viewport: 'desktop', side: 'head', variant: 'context', media: 'png', theme,
+    url: `/api/apps/garden/proposals/7/shots/${id}`, row: { url: `/api/apps/garden/proposals/7/shots/${id}?size=row` }, ...extra });
+  const a = 'a'.repeat(32);
+  const b = 'b'.repeat(32);
+  const c = 'c'.repeat(32);
+  const shots = (artifacts) => ({ state: 'verified', claims: [{ id: 's1', viewports: ['desktop'] }], artifacts });
+  assert.deepEqual({ ...AppView._briefPicture('proposal', { shots: shots([row(b, 'dark'), row(a, 'light')]) }) },
+    { light: `/api/apps/garden/proposals/7/shots/${a}?size=row`, dark: `/api/apps/garden/proposals/7/shots/${b}?size=row` });
+  assert.deepEqual({ ...AppView._briefPicture('proposal', { shots: shots([row(a, 'light')]) }) },
+    { light: `/api/apps/garden/proposals/7/shots/${a}?size=row`, dark: null }, 'no dark copy: null, and the row draws light');
+  assert.deepEqual({ ...AppView._briefPicture('proposal', { shots: shots([row(c, 'dark', { viewport: 'phone' }), row(a, 'light')]) }) },
+    { light: `/api/apps/garden/proposals/7/shots/${a}?size=row`, dark: null }, 'the dark copy is the same screen\'s, never another viewport\'s');
+  assert.equal(AppView._briefPicture('issue', { body: '![Screenshot](https://h/issue-images/9)' }), '/issue-images/9', 'a request keeps its one screenshot');
+  // The tab's server sends the pair too (services/ai-work.js pictureOf, pinned in ai-one-task-list.test.js).
+  assert.match(read('src/services/ai-work.js'), /'dark', d\.id, 'darkRow', d\.row_width IS NOT NULL/);
 });
