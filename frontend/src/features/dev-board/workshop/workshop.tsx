@@ -73,6 +73,7 @@ import type { StagedObject } from '../../messages/types';
 import { devKanbanStore, devWorkshopStore, govVoteSavedStore, voteSavedStore } from '../card/cards-store';
 import { DevKanban, StageStrip, syncStrip } from '../card/dev-kanban';
 import { DevActionsRow, DevPlusMenu } from '../actions-row';
+import { SettingsPencil } from '../settings-pencil';
 import { useDevActions } from '../actions-store';
 import { callAppView } from '../card/fold';
 import type { DevCardModel, DevKanbanView, DevWorkshopView, ListRow, WorkshopTheme } from '../card/model';
@@ -2722,6 +2723,12 @@ export function DevWorkshop(): ReactNode {
                   iconUrl={own ? app.iconUrl : null}
                   iconEmoji={own ? app.iconEmoji : null}
                 />
+              ) : null}
+              {/* 1 Dec 2026: the pencil, right after the switch: this
+                  project's Settings & rules, opened at once
+                  (../settings-pencil.tsx). The new Workshop's List only. */}
+              {newWorkshop && group === 'stage' && listView && slug && signedInViewer() ? (
+                <SettingsPencil slug={slug} name={projectName} />
               ) : null}
               {/* 1 Dec 2026: with the new Workshop on, the head is the list's
                   one box: Board/List and the switch, then New chat at the end
