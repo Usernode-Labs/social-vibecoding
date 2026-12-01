@@ -129,8 +129,9 @@ function RowEnd({ line }: { line: Line }): ReactNode {
   if (!end || !end.text) return null;
   // The row is what you tap, so its word is the one tag (@/components/ui/
   // state-tag): what asks for you ("Vote", "Read", "Review plan") in its
-  // needs-you state, where a thing stands ("Up for a vote") plain.
-  if (end.kind === 'act') return <StateTag state="needs" data-ai-row-end="act">{end.text}</StateTag>;
+  // needs-you state, where a thing stands ("Up for a vote") plain. Only a
+  // decision is filled in the dark: any other ask is the `ask` tint there.
+  if (end.kind === 'act') return <StateTag state="needs" ask={!end.decision} data-ai-row-end="act">{end.text}</StateTag>;
   if (end.kind === 'state') return <StateTag data-ai-row-end="state">{end.text}</StateTag>;
   if (end.kind === 'tick') {
     // A finished thing gets no fill: the tick alone, its word for a screen reader.

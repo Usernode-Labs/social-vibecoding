@@ -2867,7 +2867,8 @@ test('#6838: the list scrolls up and down only; a row never pushes past its band
   assert.doesNotMatch(lists, /overflow-x-auto/, 'nothing of the list\'s own scrolls sideways');
   // The row's word is the one tag now (@/components/ui/state-tag, app.css
   // `.one-tag`), which never wraps: `white-space: nowrap` on the shared part.
-  assert.match(lists, /<StateTag state="needs" data-ai-row-end="act">/);
+  // Dec 2026: an ask that is not a decision wears its `ask` tint in the dark.
+  assert.match(lists, /<StateTag state="needs" ask=\{!end\.decision\} data-ai-row-end="act">/);
   assert.match(css, /html:root \.one-tag \{[^}]*flex: none;[^}]*white-space: nowrap;/);
   assert.match(lists, /className=\{`ai-row-title block truncate /);
   // 30 Nov 2026: the same rule draws a project's All items, Only your work (AiBands in #dev-board-list).
