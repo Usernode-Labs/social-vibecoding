@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyFile } = require('./lib/legacy-script');
 
 function context(username = 'Builder', globals = {}) {
   const c = {
@@ -24,7 +25,7 @@ function context(username = 'Builder', globals = {}) {
   c.window = c;
   c.PlatformI18n = require('./lib/platform-i18n').englishPlatformI18n();
   vm.createContext(c);
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '../public/js/app-view.js'), 'utf8'), c);
+  legacyFile('public/js/app-view.js').runInContext(c);
   vm.runInContext('globalThis.av = AppView', c);
   c.av.appData = { slug: 'example', can_collaborate: true };
   c.av._govProposals = [];

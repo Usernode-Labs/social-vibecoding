@@ -16,6 +16,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 const { loadTsx, renderToHtml, createElement } = require('./lib/render-tsx');
 
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app-view.js'), 'utf8');
@@ -52,7 +53,7 @@ function makeAppView({ fetchImpl, setTimeoutImpl = setTimeout, clearTimeoutImpl 
   sandbox.globalThis = sandbox;
   sandbox.PlatformI18n = require('./lib/platform-i18n').englishPlatformI18n();
   vm.createContext(sandbox);
-  vm.runInContext(`${SRC}\n;globalThis.__AppView = AppView;`, sandbox);
+  legacyScript(SRC, '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   return { AppView: sandbox.__AppView, opened, sandbox };
 }
 

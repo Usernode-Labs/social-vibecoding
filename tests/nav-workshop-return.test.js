@@ -21,6 +21,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 
 const ROOT = path.join(__dirname, '..');
 const read = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
@@ -99,7 +100,7 @@ function router({ catalog = [WHITEBOARD, NOTES], appsLoaded = true, storage = ne
   const move = (url) => { context.location = new URL(url, context.location.href); };
   context.history = { pushState: (_s, _t, url) => move(url), replaceState: (_s, _t, url) => move(url), state: null };
   context.window = context;
-  vm.runInContext(APP_JS, context);
+  legacyScript(APP_JS).runInContext(context);
   context.UsernodeReact = {
     nav: { setScreen() {}, setViewer() {}, park() {} },
     backButton: { set() {} },

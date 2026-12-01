@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyFile } = require('./lib/legacy-script');
 const { loadTsx, renderToHtml, createElement } = require('./lib/render-tsx');
 const { message } = require('./lib/platform-i18n');
 
@@ -22,7 +23,7 @@ function context(user = { id: 42, username: 'Builder' }, extra = {}) {
   require('./lib/repo-link').installRepoLink(c);
   vm.createContext(c);
   for (const path of ['public/js/merge-status.js', 'public/js/app-view.js']) {
-    vm.runInContext(fs.readFileSync(path, 'utf8'), c);
+    legacyFile(path).runInContext(c);
   }
   vm.runInContext('globalThis.av = AppView', c);
   c.av.appData = { slug: 'example', can_collaborate: true };

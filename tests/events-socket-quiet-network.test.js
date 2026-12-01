@@ -17,6 +17,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8');
 
@@ -80,7 +81,7 @@ function makeApp() {
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
-  vm.runInContext(SRC, sandbox);
+  legacyScript(SRC).runInContext(sandbox);
   const App = sandbox.window.App;
   let resyncs = 0;
   const realResync = App.resyncCurrentView;

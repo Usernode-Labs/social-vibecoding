@@ -48,6 +48,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 const { loadTsx, renderToHtml, createElement } = require('./lib/render-tsx');
 
 const ROOT = path.join(__dirname, '..');
@@ -1124,7 +1125,7 @@ function router({ embedded = false, takes = true } = {}) {
     PlatformUI: { transition(fn, opts) { fn(); opts?.after?.(); } },
   });
   context.window = context;
-  vm.runInContext(APP_JS, context);
+  legacyScript(APP_JS).runInContext(context);
   context.UsernodeReact = {
     nav: { setScreen() {}, setViewer() {}, park: (a) => calls.push(['park', a && a.slug]) },
     backButton: { set() {} },

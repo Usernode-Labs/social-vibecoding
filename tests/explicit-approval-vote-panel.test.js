@@ -16,6 +16,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 const { detailsHtml } = require('./lib/dev-card-html');
 
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', 'public', 'js', f), 'utf8');
@@ -47,7 +48,7 @@ function makeAppView(opts = {}) {
   sandbox.globalThis = sandbox;
   sandbox.PlatformI18n = require('./lib/platform-i18n').englishPlatformI18n();
   vm.createContext(sandbox);
-  vm.runInContext(`${MERGE_STATUS_SRC}\n${APP_VIEW_SRC}\n;globalThis.__AppView = AppView;`, sandbox);
+  legacyScript(MERGE_STATUS_SRC, '\n', APP_VIEW_SRC, '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   const AppView = sandbox.__AppView;
   AppView._proposalsCtx = Object.assign(
     { majority: 3, activeUsers: 5, locked: false }, opts.ctx || {}
@@ -207,7 +208,7 @@ test('MergeStatus.lifecycle: a flagged in-vote row keeps its state + gains the f
   sandbox.window = sandbox; sandbox.globalThis = sandbox;
   sandbox.PlatformI18n = require('./lib/platform-i18n').englishPlatformI18n();
   vm.createContext(sandbox);
-  vm.runInContext(`${MERGE_STATUS_SRC};globalThis.__MS = MergeStatus;`, sandbox);
+  legacyScript(MERGE_STATUS_SRC, ';globalThis.__MS = MergeStatus;').runInContext(sandbox);
   const MS = sandbox.__MS;
 
   const flagged = MS.lifecycle(
@@ -344,7 +345,7 @@ test('the browser copy says exactly what the server says, for every reason', () 
   sandbox.window = sandbox; sandbox.globalThis = sandbox;
   sandbox.PlatformI18n = require('./lib/platform-i18n').englishPlatformI18n();
   vm.createContext(sandbox);
-  vm.runInContext(`${MERGE_STATUS_SRC};globalThis.__MS = MergeStatus;`, sandbox);
+  legacyScript(MERGE_STATUS_SRC, ';globalThis.__MS = MergeStatus;').runInContext(sandbox);
   const MS = sandbox.__MS;
   for (const reason of [...serverCopy.REASONS, null, 'not-a-reason']) {
     const c = MS.explicitApprovalCopy(reason);
@@ -456,7 +457,7 @@ test('MergeStatus.lifecycle: votes in, no other member yet, is its own state', (
   sandbox.window = sandbox; sandbox.globalThis = sandbox;
   sandbox.PlatformI18n = require('./lib/platform-i18n').englishPlatformI18n();
   vm.createContext(sandbox);
-  vm.runInContext(`${MERGE_STATUS_SRC};globalThis.__MS = MergeStatus;`, sandbox);
+  legacyScript(MERGE_STATUS_SRC, ';globalThis.__MS = MergeStatus;').runInContext(sandbox);
   const MS = sandbox.__MS;
   const row = {
     status: 'promoted', yes_count: 1, votes_required: 1, check_state: 'passing',

@@ -26,6 +26,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 const { englishPlatformI18n } = require('./lib/platform-i18n');
 
 const VIEW_SRC = fs.readFileSync(
@@ -208,8 +209,8 @@ function makeHarness({ appData = {} } = {}) {
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
-  vm.runInContext(VIEW_SRC, sandbox);
-  vm.runInContext(MEMBERS_SRC, sandbox).init();
+  legacyScript(VIEW_SRC).runInContext(sandbox);
+  legacyScript(MEMBERS_SRC).runInContext(sandbox).init();
 
   const AppView = sandbox.window.AppView;
   AppView.appData = {

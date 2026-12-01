@@ -38,6 +38,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyFile } = require('./lib/legacy-script');
 
 const { loadTsx, renderToHtml, createElement } = require('./lib/render-tsx');
 const { englishPlatformI18n } = require('./lib/platform-i18n');
@@ -263,7 +264,6 @@ test('stacking: above the Get-the-app strip, below the dialogs', () => {
 // ── handoff ───────────────────────────────────────────────────────────────
 
 test('handoff: a Preview press in the side panel\'s document is drawn by the top window', async () => {
-  const SRC = read('public/js/app-view.js');
   const forwarded = [];
   const top = { AppView: { ensureStaging: (...args) => { forwarded.push(args); return 'top'; } } };
   const sandbox = {
@@ -279,7 +279,7 @@ test('handoff: a Preview press in the side panel\'s document is drawn by the top
   sandbox.globalThis = sandbox;
   sandbox.top = top;
   vm.createContext(sandbox);
-  vm.runInContext(`${SRC}\n;globalThis.__AppView = AppView;`, sandbox);
+  legacyFile('public/js/app-view.js', '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   const AppView = sandbox.__AppView;
   AppView.appData = { slug: 'audit-garden', name: 'Audit Garden', audience: 'invited', icon_emoji: '🌱', self_hosted: false };
   const out = await AppView.ensureStaging(9201, null, { md: 'Try it', path: null }, {});
@@ -303,7 +303,6 @@ test('handoff: a Preview press in the side panel\'s document is drawn by the top
 // app-view.js in a vm, with a location and a history that follow each
 // other, and the real bridge over the real store as the island's adapter.
 function appViewAt({ pathname = '/app/audit-garden/dev/issues/21', search = '', hash = '', fetchImpl, embedded = false } = {}) {
-  const SRC = read('public/js/app-view.js');
   const writes = [];
   const location = { origin: 'https://platform.example', hostname: 'platform.example', pathname, search, hash };
   const history = {
@@ -336,7 +335,7 @@ function appViewAt({ pathname = '/app/audit-garden/dev/issues/21', search = '', 
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
-  vm.runInContext(`${SRC}\n;globalThis.__AppView = AppView;`, sandbox);
+  legacyFile('public/js/app-view.js', '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   bridgeMod.stagingBridge.close();
   return { AppView: sandbox.__AppView, sandbox, location, history, writes };
 }

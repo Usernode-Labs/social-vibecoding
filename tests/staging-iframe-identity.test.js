@@ -34,6 +34,7 @@ const { message } = require('./lib/platform-i18n');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 const { englishPlatformI18n } = require('./lib/platform-i18n');
 
 const root = path.join(__dirname, '..');
@@ -191,7 +192,7 @@ async function makeHarness() {
     visualCompare: bridgeMod.visualCompareBridge,
   };
   vm.createContext(sandbox);
-  vm.runInContext(`${SRC}\n;globalThis.__AppView = AppView;`, sandbox);
+  legacyScript(SRC, '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   const AppView = sandbox.__AppView;
   AppView.appData = { slug: 'usernode-2d5619', self_hosted: false };
   AppView._tokenFresh = { slug: AppView.appData.slug, token: 'tok-1', at: Date.now() };

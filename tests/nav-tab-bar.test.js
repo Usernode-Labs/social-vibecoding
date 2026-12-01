@@ -27,6 +27,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 const { loadTsx, renderComponent } = require('./lib/render-tsx');
 const { message } = require('./lib/platform-i18n');
 
@@ -146,7 +147,7 @@ function harness({ phone = false } = {}) {
     PlatformUI: { transition(fn, opts) { fn(); opts?.after?.(); } },
   });
   context.window = context;
-  vm.runInContext(appSource, context);
+  legacyScript(appSource).runInContext(context);
   const { App } = context;
   const lit = [];
   context.UsernodeReact = { nav: { setScreen: (id) => lit.push(id) } };

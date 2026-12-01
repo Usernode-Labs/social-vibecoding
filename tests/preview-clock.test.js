@@ -22,6 +22,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyFile } = require('./lib/legacy-script');
 
 const root = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
@@ -304,7 +305,7 @@ async function makeShell({ react = true, fetch = async () => ({ ok: true, json: 
   sandbox.globalThis = sandbox;
   if (react) sandbox.UsernodeReact = { staging: bridgeMod.stagingBridge };
   vm.createContext(sandbox);
-  vm.runInContext(`${read('public/js/app-view.js')}\n;globalThis.__AppView = AppView;`, sandbox);
+  legacyFile('public/js/app-view.js', '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   const AppView = sandbox.__AppView;
   AppView.appData = { slug: 'bins-1a2b3c', self_hosted: false };
   AppView._tokenFresh = { slug: 'bins-1a2b3c', token: 'tok-1', at: Date.now() };

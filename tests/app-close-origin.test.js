@@ -30,6 +30,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 
 const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
 const APP_JS = read('public/js/app.js');
@@ -174,7 +175,7 @@ function router(start, opts = {}) {
   });
   if (opts.navigationApi !== false) context.navigation = h.navigation;
   context.window = context;
-  vm.runInContext(APP_JS, context);
+  legacyScript(APP_JS).runInContext(context);
   App = context.App;
   context.UsernodeReact = {
     nav: { setScreen() {}, setViewer() {}, park: (app) => parks.push(app) },

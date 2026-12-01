@@ -10,6 +10,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 
 const ROOT = path.join(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
@@ -39,7 +40,7 @@ function harness({ gate = 'open' } = {}) {
     PlatformUI: { transition(fn, opts) { fn(); opts?.after?.(); } },
   });
   context.window = context;
-  vm.runInContext(appSource, context);
+  legacyScript(appSource).runInContext(context);
   const { App } = context;
   context.UsernodeReact = { nav: { setScreen() {} } };
   context.UITelemetry = {

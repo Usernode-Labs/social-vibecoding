@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyFile } = require('./lib/legacy-script');
 
 const { loadTsx } = require('./lib/render-tsx');
 
@@ -36,7 +37,7 @@ function fixture(userId = 7) {
   c.window = c;
   c.PlatformI18n = require('./lib/platform-i18n').englishPlatformI18n();
   vm.createContext(c);
-  vm.runInContext(fs.readFileSync('public/js/app-view.js', 'utf8') + '\nglobalThis.av = AppView;', c);
+  legacyFile('public/js/app-view.js', '\nglobalThis.av = AppView;').runInContext(c);
   const av = c.av;
   av.appData = { slug: 'demo', can_collaborate: true };
   av._repaintDevBody = () => {};

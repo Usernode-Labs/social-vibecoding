@@ -20,6 +20,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 const { renderComponent } = require('./lib/render-tsx');
 
 const ROOT = path.join(__dirname, '..');
@@ -65,7 +66,7 @@ function harness({ stored = null, phone = false, throws = false, user = null, ap
     ...(fetch ? { fetch } : {}),
   });
   context.window = context;
-  vm.runInContext(appSource, context);
+  legacyScript(appSource).runInContext(context);
   const { App } = context;
   context.UsernodeReact = {
     nav: { setScreen() {} },

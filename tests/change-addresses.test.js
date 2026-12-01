@@ -23,6 +23,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyFile } = require('./lib/legacy-script');
 
 const { loadTsx } = require('./lib/render-tsx');
 
@@ -74,7 +75,7 @@ function loadApp(initial = {}) {
     localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },
     navigator: {}, console, setTimeout, clearTimeout, fetch: async () => ({ ok: false }),
   });
-  vm.runInContext(read('public/js/app.js'), context);
+  legacyFile('public/js/app.js').runInContext(context);
   return { App: window.App, AppView, calls, location };
 }
 
@@ -224,7 +225,7 @@ function loadAppView({ pathname = '/app/notes/dev/proposals/7296', fetchAnswer =
   };
   c.window = c;
   vm.createContext(c);
-  vm.runInContext(read('public/js/app-view.js'), c);
+  legacyFile('public/js/app-view.js').runInContext(c);
   vm.runInContext('globalThis.av = AppView', c);
   c.av.appData = { slug: 'notes' };
   return { av: c.av, calls, fetched, location };

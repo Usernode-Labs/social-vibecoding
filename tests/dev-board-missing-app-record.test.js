@@ -26,6 +26,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 
 const VIEW_SRC = fs.readFileSync(
   path.join(__dirname, '..', 'public', 'js', 'app-view.js'),
@@ -127,7 +128,7 @@ function makeHarness(recordAnswers) {
   };
   sandbox.PlatformI18n = require('./lib/platform-i18n').englishPlatformI18n();
   vm.createContext(sandbox);
-  vm.runInContext(VIEW_SRC, sandbox);
+  legacyScript(VIEW_SRC).runInContext(sandbox);
   const AppView = sandbox.window.AppView;
   // Everything outside the record question is beside the point here; keep it
   // inert so the harness needs no more of the shell.

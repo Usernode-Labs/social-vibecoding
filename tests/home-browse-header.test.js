@@ -15,6 +15,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 const { loadTsx, renderToHtml, createElement } = require('./lib/render-tsx');
 const { englishPlatformI18n } = require('./lib/platform-i18n');
 
@@ -74,7 +75,7 @@ function harness({ improveAvailable = true, phone = false } = {}) {
   sandbox.window = sandbox;
   sandbox.PlatformI18n = englishPlatformI18n();
   vm.createContext(sandbox);
-  vm.runInContext(APP, sandbox);
+  legacyScript(APP).runInContext(sandbox);
   const { App } = sandbox;
   App.user = { id: 1 };
   App._setScreenVisible = (id, value) => visible.set(id, value);

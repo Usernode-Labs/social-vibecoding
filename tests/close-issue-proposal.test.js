@@ -16,6 +16,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 const { englishPlatformI18n } = require('./lib/platform-i18n');
 // What a vm-realm object looks like as a plain value.
 const plain = (value) => JSON.parse(JSON.stringify(value));
@@ -624,7 +625,7 @@ function loadAppView({ appData = null, currentApp = null, dialogs = {}, toasts =
   sandbox.PlatformUI = { toast: (...args) => toasts.push(args) };
   sandbox.UsernodeReact = { dialogs };
   vm.createContext(sandbox);
-  vm.runInContext(`${APP_VIEW_SRC}\n;globalThis.__AppView = AppView;`, sandbox);
+  legacyScript(APP_VIEW_SRC, '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   const AppView = sandbox.__AppView;
   AppView.appData = appData;
   return { AppView, sandbox };
