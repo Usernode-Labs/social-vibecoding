@@ -5631,6 +5631,14 @@ const AppView = {
         if (ref.kind === 'gov' && window.PlatformUI && PlatformUI.toast) {
           PlatformUI.toast(PlatformI18n.t('changes:discussion.openFailed'));
         }
+        // 1 Dec 2026: a request this project has no request for (the read
+        // answered, with nothing) says so on its own page, rather than
+        // bouncing to the Workshop as if the tap did nothing.
+        const slot = ref.kind === 'issue' && live() ? document.getElementById('dev-topic-thread') : null;
+        if (slot) {
+          AppView._renderRequestGone(slot, ref.id);
+          return;
+        }
         App.switchTab('dev');
         return;
       }
@@ -6379,6 +6387,58 @@ const AppView = {
     }
   },
   _issueRowReads: null,
+
+  // ── A LINKED REQUEST THAT IS GONE (1 Dec 2026) ──────────────────────
+  //
+  // A change can name a request this project no longer has (its row was
+  // removed or never carried over). The board's lists cannot say so: they
+  // hold open requests only, so a closed one is missing from them too. One
+  // read of the request's own address per project and number answers it: a
+  // 404 is gone, and the change page draws its chip as "#N not found",
+  // plain text. Any other failure is asked again on a later paint. Its own
+  // map, never `_topicIssue`, so the change on screen keeps its topic.
+  _requestGone: new Map(),
+  _requestGoneKey(n) {
+    const slug = (AppView.appData && AppView.appData.slug) || App.currentApp;
+    const num = Number(n);
+    return slug && Number.isInteger(num) && num > 0 ? { slug, num, key: `${slug}:${num}` } : null;
+  },
+  _linkedRequestGone(n) {
+    const k = AppView._requestGoneKey(n);
+    return !!k && AppView._requestGone.get(k.key) === true;
+  },
+  _probeLinkedRequest(n) {
+    const k = AppView._requestGoneKey(n);
+    if (!k || AppView._requestGone.has(k.key) || typeof fetch !== 'function') return;
+    AppView._requestGone.set(k.key, null);
+    fetch(`/api/apps/${encodeURIComponent(k.slug)}/github-issues/${k.num}${AppView._demoQS()}`)
+      .then((res) => {
+        if (res.status === 404) {
+          AppView._requestGone.set(k.key, true);
+          const t = AppView._devTopic;
+          if (t && (t.kind === 'proposal' || t.kind === 'session') && App.currentApp === k.slug) AppView._renderTopicHead();
+        } else if (res.ok) {
+          AppView._requestGone.set(k.key, false);
+        } else {
+          AppView._requestGone.delete(k.key);
+        }
+      })
+      .catch(() => { AppView._requestGone.delete(k.key); });
+  },
+  // A request's address for a request this project does not have: the page
+  // says so where its discussion would be, with a way back to the Workshop,
+  // rather than dropping the reader on the Workshop with no word.
+  _renderRequestGone(host, number) {
+    if (typeof GroupChat !== 'undefined' && GroupChat.unmountThread) GroupChat.unmountThread();
+    host.innerHTML = `
+      <div id="dev-topic-request-gone" data-request-gone="${Number(number) || ''}" class="flex h-full min-h-0 flex-col items-center justify-center gap-3 px-6 py-10 text-center">
+        <p class="text-[15px] font-semibold text-zinc-900 dark:text-zinc-100">${PlatformI18n.htmlText('changes:requestGone.title')}</p>
+        <p class="text-[13px] text-zinc-600 dark:text-zinc-400">${PlatformI18n.htmlText('changes:requestGone.note', { number: Number(number) || '' })}</p>
+        <button type="button" id="dev-topic-request-gone-back" class="inline-flex h-9 items-center rounded-full bg-zinc-100 px-4 text-sm font-semibold text-zinc-800 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700 un-touch-target">${PlatformI18n.htmlText('changes:requestGone.back')}</button>
+      </div>`;
+    const back = host.querySelector('#dev-topic-request-gone-back');
+    if (back) back.addEventListener('click', () => App.switchTab('dev'));
+  },
 
   // #665/#2327: pure predicate behind _renderTopicHead's repaint guard.
   // A live refresh must not remount whichever inline title editor is open
@@ -8038,6 +8098,12 @@ const AppView = {
     }
     body.issues = (item.linked_issues || []).map((n) => {
       const issue = AppView._findItem('issue', Number(n));
+      // 1 Dec 2026: a request the change names that this project no longer
+      // has (its row is gone) is said as such, as plain text: its address
+      // would only open "This request no longer exists".
+      const gone = !issue && AppView._linkedRequestGone(n);
+      if (!issue && !gone) AppView._probeLinkedRequest(n);
+      if (gone) return { n, title: PlatformI18n.t('changes:request.notFound'), href: '', missing: true };
       return { n, title: issue?.title || PlatformI18n.t('changes:request.fallbackTitle', { number: n }), href: body.details.linked.find((link) => Number(link.n) === Number(n))?.href || `#app/${AppView.appData?.slug || App.currentApp}/dev/issues/${n}` };
     });
     // #2371: before review the author still needs something to read. The

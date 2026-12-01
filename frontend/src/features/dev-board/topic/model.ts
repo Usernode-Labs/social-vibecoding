@@ -355,6 +355,8 @@ export interface IssueLink {
   n: number;
   title: string;
   href: string;
+  /** This project no longer has the request: drawn as plain text, no link. */
+  missing?: boolean;
 }
 
 /**
