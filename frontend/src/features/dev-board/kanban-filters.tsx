@@ -37,7 +37,7 @@
  * payload (vocabularies included), and the repaint every control triggers.
  */
 
-import { useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
+import { useLayoutEffect, useRef, useState, type ComponentType } from 'react';
 
 import { useRailFade } from '@/components/ui/chip';
 import { AdjustmentsIcon, SearchIcon, UserCheckIcon, UserIcon, type IconProps } from '@/components/ui/icons';
@@ -258,7 +258,9 @@ export function KanbanFiltersView({
   // 1 Dec 2026 (one task list, rule 9): with the new Workshop on, Ctrl+K
   // (⌘K) puts the cursor in this search while it is on screen, as it does in
   // the Homeroom bot tab's (../ai/search-shortcut.ts, the same listener).
-  useEffect(() => (oneYours && mounted
+  // A listener, not a decision about what is drawn: installed from a layout
+  // effect only because this file keeps to those (no passive effect here).
+  useLayoutEffect(() => (oneYours && mounted
     ? installBotSearchShortcut(() => document.getElementById('dev-kanban-search') as HTMLInputElement | null)
     : undefined), [oneYours, mounted]);
   // The decision is the board's, not this component's: the dialog's payload,
