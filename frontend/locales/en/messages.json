@@ -6782,5 +6782,69 @@
   "newThread.live.pane.close": {
     "text": "Close",
     "description": "Accessible name and tooltip of the × button on the title card of the live preview column beside a new chat with Homeroom bot: closes that column. It stays closed on this device until the Live preview button in the chat's title card brings it back."
+  },
+  "ai.row.byBot": {
+    "text": "Homeroom bot",
+    "description": "On a Homeroom bot tab row's second line, who made the thing: Homeroom bot, before when (\"Homeroom bot · Sunday\")."
+  },
+  "ai.row.byYou": {
+    "text": "You",
+    "description": "On a Homeroom bot tab row's second line, who made the thing when it was the person reading: \"You\", before when (\"You · Sunday\")."
+  },
+  "ai.row.whoWhen": {
+    "text": "{{who}} · {{when}}",
+    "description": "A Homeroom bot tab row's second line, under its title: who made the request or change, then when. {{who}} is a username with its @, \"Homeroom bot\" or \"You\"; {{when}} is a day such as \"today\" or \"Sunday\"."
+  },
+  "ai.filters.button": {
+    "text": "Filters",
+    "description": "The Filters button on the Homeroom bot tab's head, beside the search: opens a menu that narrows the Done card to one kind of finished thing."
+  },
+  "ai.filters.picked": {
+    "text": "Filters: {{kind}}",
+    "description": "The Filters button on the Homeroom bot tab's head while it narrows Done to one kind. {{kind}} is that kind, such as \"Changes\" or \"Votes\"."
+  },
+  "ai.filters.buttonPicked": {
+    "text": "Filters, showing only {{kind}} in Done",
+    "description": "Accessible name of the Filters button on the Homeroom bot tab while Done is narrowed to one kind. {{kind}} is that kind, such as \"Changes\"."
+  },
+  "ai.filters.label": {
+    "text": "Filters",
+    "description": "Accessible name of the menu the Homeroom bot tab's Filters button opens."
+  },
+  "ai.filters.doneHeading": {
+    "text": "Show in Done",
+    "description": "Small heading over the options in the Homeroom bot tab's Filters menu: All, Changes, Requests, Votes, Private threads. Picking one narrows the Done card to it."
+  },
+  "ai.filters.clearKind": {
+    "text": "Show everything in Done, not only {{kind}}",
+    "description": "Accessible name of the chip on the Homeroom bot tab's open Done card that says which kind it is narrowed to; pressing it shows every kind again. {{kind}} is that kind, such as \"Changes\"."
+  },
+  "ai.cards.others.turn_one": {
+    "text": "{{count}} waiting its turn",
+    "description": "On the Homeroom bot tab's Waiting on someone card, one fact of its line: how many of your threads wait for their turn (queued, or held for a slot). Shown beside the other facts, each with a coloured dot."
+  },
+  "ai.cards.others.turn_other": {
+    "text": "{{count}} waiting their turn",
+    "description": "On the Homeroom bot tab's Waiting on someone card, one fact of its line: how many of your threads wait for their turn (queued, or held for a slot). Shown beside the other facts, each with a coloured dot."
+  },
+  "ai.cards.others.still_one": {
+    "text": "{{count}} not moving",
+    "description": "On the Homeroom bot tab's Waiting on someone card, one fact of its line: how many of your threads nobody is moving (waiting on an answer, stopped). Shown beside the other facts, each with a coloured dot."
+  },
+  "ai.cards.others.still_other": {
+    "text": "{{count}} not moving",
+    "description": "On the Homeroom bot tab's Waiting on someone card, one fact of its line: how many of your threads nobody is moving (waiting on an answer, stopped). Shown beside the other facts, each with a coloured dot."
+  },
+  "ai.cards.progress.finishing_one": {
+    "text": "{{count}} almost live",
+    "description": "On the Homeroom bot tab's In progress card, one fact of its line: how many of your threads have a change being checked or going live. Shown beside \"N being made\", each with a coloured dot."
+  },
+  "ai.cards.progress.finishing_other": {
+    "text": "{{count}} almost live",
+    "description": "On the Homeroom bot tab's In progress card, one fact of its line: how many of your threads have a change being checked or going live. Shown beside \"N being made\", each with a coloured dot."
+  },
+  "ai.cards.done.quiet": {
+    "text": "Nothing went live this week",
+    "description": "The Homeroom bot tab's Done card's line when nothing of yours went live this week but earlier work is listed under it."
   }
 }

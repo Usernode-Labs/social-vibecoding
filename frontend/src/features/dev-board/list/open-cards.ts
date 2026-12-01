@@ -28,12 +28,6 @@ export const DEFAULT_OPEN: OpenCards = { needs: true, others: false, progress: f
 
 const KEY = 'devBoardCardsOpen';
 
-let open: OpenCards = DEFAULT_OPEN;
-let loaded = false;
-/** Opened by a door before the list had read what is stored: applied over it. */
-let asked: Partial<Record<CardKey, boolean>> = {};
-const listeners = new Set<() => void>();
-
 const isKey = (key: unknown): key is CardKey => typeof key === 'string' && (CARD_KEYS as readonly string[]).includes(key);
 
 /** Pure: what was stored, read as the cards' state; anything unreadable is the default. */
@@ -59,46 +53,93 @@ export function cardsAsked(search: string | null | undefined): OpenCards | null 
   return { needs: keys.includes('needs'), others: keys.includes('others'), progress: keys.includes('progress'), done: keys.includes('done') };
 }
 
-function load(): void {
-  if (loaded || typeof window === 'undefined') return;
-  loaded = true;
-  let raw: string | null = null;
-  try { raw = window.localStorage.getItem(KEY); } catch { raw = null; }
-  open = { ...(cardsAsked(window.location.search) || storedOpen(raw)), ...asked };
-  asked = {};
-  listeners.forEach((fn) => fn());
+/**
+ * 1 Dec 2026 (one task list): the Homeroom bot tab draws the same four
+ * cards (../../ai/lists.tsx AiCards), and keeps what its viewer opens and
+ * shuts under a key of its own, so opening Done on the tab leaves the
+ * Workshop's Done as it was. One store a key, each the same rules.
+ */
+export const BOT_TAB_KEY = 'aiTabCardsOpen';
+
+export interface CardsStore {
+  /** The cards' state: the defaults in the first render, the viewer's once mounted. */
+  useOpenCards: () => OpenCards;
+  /** Open or shut one card, and keep it so. */
+  setCardOpen: (key: CardKey, value: boolean) => void;
+  /** A door's ask: the card is open when the list is next drawn. */
+  openCard: (key: CardKey) => void;
+  /** For a test: forget what was read. */
+  reset: () => void;
 }
 
-/** Open or shut one card, and keep it so. */
-export function setCardOpen(key: CardKey, value: boolean): void {
-  load();
-  open = { ...open, [key]: value };
-  try { window.localStorage.setItem(KEY, JSON.stringify(open)); } catch { /* a private window keeps it for this visit only */ }
-  listeners.forEach((fn) => fn());
+/** One store of which cards are open, kept in this browser under `key`. */
+export function cardsStore(key: string): CardsStore {
+  let open: OpenCards = DEFAULT_OPEN;
+  let loaded = false;
+  /** Opened by a door before the list had read what is stored: applied over it. */
+  let asked: Partial<Record<CardKey, boolean>> = {};
+  const listeners = new Set<() => void>();
+
+  function load(): void {
+    if (loaded || typeof window === 'undefined') return;
+    loaded = true;
+    let raw: string | null = null;
+    try { raw = window.localStorage.getItem(key); } catch { raw = null; }
+    open = { ...(cardsAsked(window.location.search) || storedOpen(raw)), ...asked };
+    asked = {};
+    listeners.forEach((fn) => fn());
+  }
+
+  function setCardOpen(card: CardKey, value: boolean): void {
+    load();
+    open = { ...open, [card]: value };
+    try { window.localStorage.setItem(key, JSON.stringify(open)); } catch { /* a private window keeps it for this visit only */ }
+    listeners.forEach((fn) => fn());
+  }
+
+  function openCard(card: CardKey): void {
+    if (!isKey(card)) return;
+    if (!loaded) { asked = { ...asked, [card]: true }; return; }
+    setCardOpen(card, true);
+  }
+
+  function subscribe(fn: () => void): () => void {
+    listeners.add(fn);
+    return () => { listeners.delete(fn); };
+  }
+
+  function useOpenCards(): OpenCards {
+    const value = useSyncExternalStore(subscribe, () => open, () => DEFAULT_OPEN);
+    useEffect(() => { load(); }, []);
+    return value;
+  }
+
+  function reset(): void {
+    open = DEFAULT_OPEN;
+    loaded = false;
+    asked = {};
+  }
+
+  return { useOpenCards, setCardOpen, openCard, reset };
 }
+
+/** The Workshop's cards (./board-list.tsx). */
+const workshop = cardsStore(KEY);
+
+/** The Homeroom bot tab's cards (../../ai/lists.tsx AiCards). */
+export const botTabCards = cardsStore(BOT_TAB_KEY);
+
+/** Open or shut one of the Workshop's cards, and keep it so. */
+export const setCardOpen = workshop.setCardOpen;
 
 /** A door's ask: the card is open when the list is next drawn (the hub's "All in Workshop" opens Done). */
-export function openCard(key: CardKey): void {
-  if (!isKey(key)) return;
-  if (!loaded) { asked = { ...asked, [key]: true }; return; }
-  setCardOpen(key, true);
-}
+export const openCard = workshop.openCard;
 
-function subscribe(fn: () => void): () => void {
-  listeners.add(fn);
-  return () => { listeners.delete(fn); };
-}
-
-/** The cards' state: the defaults in the first render, the viewer's once mounted. */
-export function useOpenCards(): OpenCards {
-  const value = useSyncExternalStore(subscribe, () => open, () => DEFAULT_OPEN);
-  useEffect(() => { load(); }, []);
-  return value;
-}
+/** The Workshop cards' state: the defaults in the first render, the viewer's once mounted. */
+export const useOpenCards = workshop.useOpenCards;
 
 /** For a test: forget what was read. */
 export function resetOpenCardsForTest(): void {
-  open = DEFAULT_OPEN;
-  loaded = false;
-  asked = {};
+  workshop.reset();
+  botTabCards.reset();
 }

@@ -48,8 +48,17 @@ function demoWork() {
   const anchor = now >= todayNoon + 3600000 ? todayNoon : todayNoon - 86400000;
   const day = (minutes) => new Date(anchor - minutes * 60000).toISOString();
   const issue = (a, n) => `#app/${a.slug}/dev/issues/${n}`;
+  // 1 Dec 2026 (one task list): the rows' pictures, the starters' own
+  // example screens (public/illustrations/starters/), standing in for a
+  // change's after still or a request's screenshot; and who made each.
+  const pic = (name) => `/illustrations/starters/${name}.png`;
+  // Homeroom itself, so the new Workshop's list on its project has a private
+  // thread of the viewer's to mark Only you (one open, one done this week).
+  const homeroom = { slug: 'usernode-2d5619', name: 'Homeroom', icon_url: null, icon_emoji: null };
   return withWords({
     private: [
+      { rootId: -9106, title: 'Staging demo: a private idea about Homeroom', kind: 'ask', app: homeroom, at: at(1) },
+      { rootId: -9107, title: 'Staging demo: a private thread about Homeroom, marked done', kind: 'idea', app: homeroom, at: at(3), state: 'done', doneAt: at(3) },
       { rootId: -9101, title: 'Staging demo idea: a calendar for the garden', kind: 'idea', app: null, at: at(2) },
       { rootId: -9102, title: 'Staging demo draft: sort by date', kind: 'draft_request', app, at: at(5) },
       // #6250: a private thread filed as a request keeps its row and says
@@ -60,22 +69,22 @@ function demoWork() {
       { rootId: -9104, title: 'Staging demo: a private thread marked done this week', kind: 'idea', app, at: at(6), state: 'done', doneAt: at(6) },
     ],
     needs: [
-      { threadId: -9210, number: 9210, kind: 'work', title: 'Staging demo: a reminder email', app, change: null, href: issue(app, 9210), group: 'needs', work: { stage: 'waiting_for_you', why: 'plan' }, at: at(4), unread: 1 },
-      { threadId: -9214, number: 9214, kind: 'work', title: 'Staging demo: a points table for the season', app, change: null, href: issue(app, 9214), group: 'needs', work: { stage: 'waiting_for_you', why: 'decide' }, at: at(7) },
+      { threadId: -9210, number: 9210, kind: 'work', title: 'Staging demo: a reminder email', app, change: null, href: issue(app, 9210), group: 'needs', work: { stage: 'waiting_for_you', why: 'plan' }, at: at(4), unread: 1, pic: pic('signup-rsvp'), whoYou: true },
+      { threadId: -9214, number: 9214, kind: 'work', title: 'Staging demo: a points table for the season', app, change: null, href: issue(app, 9214), group: 'needs', work: { stage: 'waiting_for_you', why: 'decide' }, at: at(7), whoYou: true },
       { threadId: -9215, number: 9215, kind: 'work', title: 'Staging demo: a high score board', app: game, change: null, href: issue(game, 9215), group: 'needs', work: { stage: 'stopped', reason: 'build_failed' }, at: at(9) },
       // #6284: the bot stopped at its own limit on a change's failing checks.
       // The row's own words and Try again pill are what its shots show.
       { threadId: -9219, number: 9219, kind: 'work', title: 'Staging demo: a change the bot stopped fixing', app, change: { id: -9219, number: 9219 }, href: issue(app, 9219), group: 'needs', work: { stage: 'stopped', reason: 'fix_stopped' }, at: at(10) },
       // A change of the person's own whose checks failed: Fix it.
-      { threadId: -9227, number: 9227, kind: 'work', title: 'Staging demo: your change whose checks failed', app, change: { id: -9227, number: 9228 }, href: issue(app, 9227), group: 'needs', work: { stage: 'checking', line: { code: 'checks_failing' } }, fixYours: true, at: at(12) },
+      { threadId: -9227, number: 9227, kind: 'work', title: 'Staging demo: your change whose checks failed', app, change: { id: -9227, number: 9228 }, href: issue(app, 9227), group: 'needs', work: { stage: 'checking', line: { code: 'checks_failing' } }, fixYours: true, at: at(12), pic: pic('grocery-list'), whoYou: true },
     ],
     next: [
-      { threadId: -9201, number: 9201, kind: 'work', title: 'Staging demo: dark mode', app, change: { id: -9201, number: 9202 }, href: issue(app, 9201), group: 'next', work: { stage: 'going_live' }, at: day(10), unread: 1 },
-      { threadId: -9208, number: 9208, kind: 'work', title: 'Staging demo: tag filter', app, change: { id: -9208, number: 9209 }, href: issue(app, 9208), group: 'next', work: { stage: 'building' }, at: day(20), by: 'bot' },
+      { threadId: -9201, number: 9201, kind: 'work', title: 'Staging demo: dark mode', app, change: { id: -9201, number: 9202 }, href: issue(app, 9201), group: 'next', work: { stage: 'going_live' }, at: day(10), unread: 1, pic: pic('poll-dinner'), whoBot: true },
+      { threadId: -9208, number: 9208, kind: 'work', title: 'Staging demo: tag filter', app, change: { id: -9208, number: 9209 }, href: issue(app, 9208), group: 'next', work: { stage: 'building' }, at: day(20), by: 'bot', whoYou: true },
       { threadId: -9216, number: 9216, kind: 'work', title: 'Staging demo: a sound toggle', app: game, change: null, href: issue(game, 9216), group: 'next', work: { stage: 'building', line: { code: 'claimed', by: 'staging-demo-partner' } }, at: at(5), by: 'someone' },
     ],
     waiting: [
-      { threadId: -9203, number: 9203, kind: 'work', title: 'Staging demo: search the board', app, change: { id: -9203, number: 9204 }, href: issue(app, 9203), group: 'waiting', work: { stage: 'up_for_vote' }, at: day(30), myVote: 'yes' },
+      { threadId: -9203, number: 9203, kind: 'work', title: 'Staging demo: search the board', app, change: { id: -9203, number: 9204 }, href: issue(app, 9203), group: 'waiting', work: { stage: 'up_for_vote' }, at: day(30), myVote: 'yes', pic: pic('tier-list-games'), who: 'staging-demo-partner' },
       { threadId: -9212, number: null, kind: 'decision', title: 'Staging demo: a new card picture', app, change: null, href: `#app/${app.slug}/dev/governance/9212`, group: 'waiting', work: { stage: 'up_for_vote' }, at: day(40), myVote: null },
       { threadId: -9211, number: 9211, kind: 'work', title: 'Staging demo: export to a spreadsheet', app, change: null, href: issue(app, 9211), group: 'waiting', work: { stage: 'building', line: { code: 'held_waiting' } }, at: day(50) },
       { threadId: -9217, number: 9217, kind: 'work', title: 'Staging demo: two-player mode', app: game, change: null, href: issue(game, 9217), group: 'waiting', work: { stage: 'building', line: { code: 'queued' } }, at: at(2) },
@@ -83,9 +92,9 @@ function demoWork() {
       { threadId: -9220, number: 9220, kind: 'work', title: 'Staging demo: a page for each month', app: album, change: null, href: issue(album, 9220), group: 'waiting', work: { stage: 'building', line: { code: 'queued' } }, at: at(4) },
     ],
     live: [
-      { threadId: -9206, number: 9206, kind: 'work', title: 'Staging demo: weekly digest', app, change: { id: -9206, number: 9207 }, href: issue(app, 9206), group: 'live', work: { stage: 'live' }, at: at(30), unread: 1 },
-      { threadId: -9218, number: 9218, kind: 'work', title: 'Staging demo: a pause button', app: game, change: { id: -9218, number: 9219 }, href: issue(game, 9218), group: 'live', work: { stage: 'live' }, at: at(50) },
-      { threadId: -9221, number: 9221, kind: 'work', title: 'Staging demo: a bigger cover picture', app: picture, change: { id: -9221, number: 9222 }, href: issue(picture, 9221), group: 'live', work: { stage: 'live' }, at: at(26) },
+      { threadId: -9206, number: 9206, kind: 'work', title: 'Staging demo: weekly digest', app, change: { id: -9206, number: 9207 }, href: issue(app, 9206), group: 'live', work: { stage: 'live' }, at: at(30), unread: 1, pic: pic('chore-list'), whoBot: true },
+      { threadId: -9218, number: 9218, kind: 'work', title: 'Staging demo: a pause button', app: game, change: { id: -9218, number: 9219 }, href: issue(game, 9218), group: 'live', work: { stage: 'live' }, at: at(50), pic: pic('challenge-steps'), whoYou: true },
+      { threadId: -9221, number: 9221, kind: 'work', title: 'Staging demo: a bigger cover picture', app: picture, change: { id: -9221, number: 9222 }, href: issue(picture, 9221), group: 'live', work: { stage: 'live' }, at: at(26), pic: pic('tier-list-cities'), who: 'staging-demo-partner' },
       { threadId: -9223, number: 9223, kind: 'work', title: 'Staging demo: roll two dice', app: dice, change: { id: -9223, number: 9224 }, href: issue(dice, 9223), group: 'live', work: { stage: 'live' }, at: at(60) },
       { threadId: -9225, number: 9225, kind: 'work', title: 'Staging demo: a hint button', app: puzzle, change: { id: -9225, number: 9226 }, href: issue(puzzle, 9225), group: 'live', work: { stage: 'live' }, at: at(80) },
     ],

@@ -72,16 +72,17 @@ test('Waiting on you has its own address, kept beside the project filter', () =>
   assert.equal(a.bareTab('#homeroom-bot/request/garden/1'), false);
 });
 
-test('the head\'s Needs you count opens the list, and only when something needs you', () => {
-  const rows = [need('need:proposal:1', 'Add a high score table', garden, 473), need('need:question:2', 'Crop before posting', club, 31)];
-  const linked = lists({ rows, owed: 2, onOpenWaiting() {} });
+// 1 Dec 2026 (one task list): the tab's head says no counts (its cards
+// carry them); Waiting on you keeps its address, and the head's line
+// (BotHero) still makes the count the way in for a page that passes one.
+test('BotHero\'s Needs you count opens the list, and only when something needs you', () => {
+  const hero = (extra) => renderComponent(LISTS, 'BotHero', { ready: true, needCount: 0, progressCount: 0, ...extra });
+  const linked = hero({ needCount: 2, onOpenWaiting() {} });
   assert.match(linked, /<button[^>]*data-ai-waiting-open=""[^>]*>Needs you: 2<\/button>/, 'the count is the way in');
   assert.match(linked, new RegExp(`aria-label="${message('messages:ai.waiting.open', { count: 2 })}"`));
   assert.match(linked, /data-ai-hero-sub=""/, 'still the head\'s line');
-  // Nothing needs you: no link to a list of nothing.
-  const none = lists({ rows: [], owed: 0, history: { rows: [], next: null, ready: true, loading: false, failed: false, more() {}, retry() {} }, onOpenWaiting() {} });
-  assert.doesNotMatch(none, /data-ai-waiting-open/, 'a zero is not a link');
-  assert.doesNotMatch(lists({ rows, owed: 2 }), /data-ai-waiting-open/, 'no opener, no link');
+  assert.doesNotMatch(hero({ needCount: 0, onOpenWaiting() {} }), /data-ai-waiting-open/, 'a zero is not a link');
+  assert.doesNotMatch(hero({ needCount: 2 }), /data-ai-waiting-open/, 'no opener, no link');
 });
 
 test('Waiting on you lists every pending item with its action, and nothing else', () => {

@@ -87,7 +87,8 @@ test('a project a link picked is named by the filter even when no list names it,
   assert.match(html, /data-ai-empty="project"/);
   const all = lists({ history: historyState([]) });
   assert.doesNotMatch(all, /data-ai-empty="project"/, 'with nothing picked, the band\'s own line');
-  assert.match(all, /data-ai-empty=""[^>]*>[\s\S]*?<strong[^>]*>Nothing needs you\.<\/strong>/, 'nothing needs you, and nothing is in progress either');
+  // 1 Dec 2026 (one task list): Needs you's card says so on its line, its number 0.
+  assert.match(all, new RegExp(`data-ai-sheet="open"[\\s\\S]*?data-board-card-n="">0<[\\s\\S]*?data-board-card-line="">${message('project:boardList.card.needs.none')}<`), 'nothing needs you');
   assert.match(all, new RegExp(message('messages:ai.filter.allProjects')), 'with nothing picked, All projects');
 });
 
@@ -142,37 +143,43 @@ test('History: Done runs on into it, quiet rows that say how each thing ended (2
   assert.match(row('Swap requests'), new RegExp(message('messages:ai.row.left', { line: '[^<]+' })), 'a community you left says so');
   assert.match(html, /data-ai-history-more=""/, 'Show more while there is more');
   assert.match(html, new RegExp(`data-ai-history-more="">${message('messages:ai.band.showMore')}`), 'with no count');
-  for (const kind of ['all', 'change', 'request', 'vote', 'solo']) assert.match(html, new RegExp(`data-ai-history-kind="${kind}"`));
-  // At rest, five rows and no kind chips; they come once Show more is pressed
-  // (or an address picks a kind).
-  const rest = lists({ history: historyState(rows, { next: '2026-09-10T12:00:00.000Z' }) });
-  assert.doesNotMatch(rest, /data-ai-history-kinds/, 'no kind chips at rest');
-  assert.match(lists({ history: historyState(rows), historyKind: 'change' }), /data-ai-history-kind="change" aria-pressed="true"|aria-pressed="true"[^>]*data-ai-history-kind="change"/, 'a kind picked shows them');
-  // #7059: the kind chips ride the shared fading rail (chip.tsx's FadeRail,
-  // under an alias), and each stays on one line.
+  // 1 Dec 2026 (one task list): History's kinds are options under the
+  // head's Filters (./filters-menu.tsx), not chips under Done's strip; the
+  // button names a kind picked, and Done's open card says it with a way to
+  // clear it. (The kind chips stay on the bands a project's Only your work
+  // draws, AiBands.)
+  assert.doesNotMatch(html, /data-ai-history-kinds/, 'no kind chips on the tab');
+  assert.match(html, /data-ai-sheet="head"[\s\S]*data-ai-tools=""[\s\S]*data-ai-search|data-ai-filters=""/);
+  assert.match(html, /<button[^>]*data-ai-filters=""[^>]*>/, 'Filters on the head');
+  const picked = lists({ history: historyState(rows), historyKind: 'change', doneOpen: 1 });
+  assert.match(picked, /data-ai-filters=""[^>]*data-ai-filter-kind="change"/, 'the button names the kind');
+  assert.match(picked, new RegExp(`data-ai-filters=""[^>]*>[\\s\\S]*?${message('messages:ai.filters.picked', { kind: message('messages:ai.history.kind.change') })}`));
+  assert.match(picked, /data-ai-sheet="live"[\s\S]*data-ai-done-kind="change"/, 'Done says what narrows it');
+  const menu = fs.readFileSync(path.join(ROOT, 'frontend/src/features/ai/filters-menu.tsx'), 'utf8');
+  assert.match(menu, /const options: \(HistoryKind \| null\)\[\] = \[null, \.\.\.HISTORY_KINDS\];/, 'All, then every kind');
+  assert.match(menu, /role="menuitemradio"[\s\S]*data-ai-history-kind=\{option \|\| 'all'\}/);
+  // #7059: the bands' kind chips ride the shared fading rail (chip.tsx's FadeRail, under an alias).
   const src = fs.readFileSync(path.join(ROOT, LISTS), 'utf8');
   assert.match(src, /import \{[^}]*FadeRail as KindRail[^}]*\} from '@\/components\/ui\/chip';/, 'the shared fading rail, under an alias');
   assert.match(src, /<KindRail role="group" aria-label=\{t\('messages:ai\.history\.kind\.label'\)\} className="gap-1\.5 px-1\.5 pt-2 pb-1" data-ai-history-kinds="">/);
-  assert.match(html, /role="group"[^>]*data-ai-history-kinds=""/, 'the rail still reads as the filters\' group');
-  for (const kind of ['all', 'change', 'request', 'vote', 'solo']) {
-    assert.match(html, new RegExp(`class="[^"]*whitespace-nowrap[^"]*"[^>]*data-ai-history-kind="${kind}"`), `${kind}'s chip never wraps`);
-  }
-  // A kind narrows the whole of Done: this week's rows too.
+  // A kind narrows the whole of Done: this week's rows too. (Done drawn
+  // open, as #homeroom-bot/history opens it: a shut card draws no rows.)
   const week = [{ threadId: 70, number: 70, kind: 'request', title: 'Frost alerts', app: garden, change: null, href: '#app/garden/dev/issues/70', group: 'live', work: { stage: 'live', why: null, reason: null, line: null, since: null }, at: new Date().toISOString() }];
-  assert.match(lists({ live: week, history: historyState(rows), historyKind: 'change' }), /Frost alerts/, 'what went live this week is a change');
-  assert.doesNotMatch(lists({ live: week, history: historyState(rows), historyKind: 'vote' }), /Frost alerts/, 'and is no vote');
+  assert.match(lists({ doneOpen: 1, live: week, history: historyState(rows), historyKind: 'change' }), /Frost alerts/, 'what went live this week is a change');
+  assert.doesNotMatch(lists({ doneOpen: 1, live: week, history: historyState(rows), historyKind: 'vote' }), /Frost alerts/, 'and is no vote');
   // A thread both lists carry is shown once.
-  const twice = lists({ live: [{ ...week[0], threadId: 1 }], history: historyState(rows) });
+  const twice = lists({ doneOpen: 1, live: [{ ...week[0], threadId: 1 }], history: historyState(rows) });
   assert.equal((twice.match(/data-ai-line="history-change"[^>]*>[\s\S]{0,1200}?Watering reminders/g) || []).length, 0, 'History\'s copy of a thread this week shows gives way');
   // Narrowed by the project filter, as every band is.
-  const narrowed = lists({ history: historyState(rows), picked: ['book-swap'], appFor: () => club });
+  const narrowed = lists({ doneOpen: 1, history: historyState(rows), picked: ['book-swap'], appFor: () => club });
   assert.match(narrowed, /Swap requests/);
   assert.doesNotMatch(narrowed, /Watering reminders/);
   // Nothing finished: it says so; a read that failed says that, with Try again.
-  assert.match(lists({ history: historyState([]) }), /data-ai-history-empty=""/);
-  assert.match(lists({ history: historyState([], { failed: true }) }), /data-ai-history-failed=""/);
+  // (1 Dec 2026: on its card's line, the card holding nothing to open.)
+  assert.match(lists({ doneOpen: 1, history: historyState([]) }), new RegExp(`data-ai-sheet="live"[^>]*data-empty=""[\\s\\S]*?data-board-card-line="">${message('messages:ai.history.empty')}<`));
+  assert.match(lists({ doneOpen: 1, history: historyState([], { failed: true }) }), /data-ai-history-failed=""/);
   // Until it is read, two bars where its rows will be.
-  assert.match(lists({ history: historyState([], { ready: false }) }), /data-ai-history-loading=""/);
+  assert.match(lists({ doneOpen: 1, history: historyState([], { ready: false }) }), /data-ai-history-loading=""/);
 });
 
 test('History\'s projects join the filter, after the ones with work under way', () => {

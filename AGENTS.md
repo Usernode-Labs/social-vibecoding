@@ -256,8 +256,19 @@ is no replay plan to write and nothing to verify locally.
   every layout since the phone review of 23 Nov 2026; #6019;
   One Home, #6361; the Communities tab came back on 18 Nov 2026). AI is the Homeroom bot's chat, which is not a row of Messages
   and is never drawn on the Messages screen: its page
-  (`frontend/src/features/ai/`) is the lists, with **New chat**, a labelled
-  button beside search, in its head, and from 768px a column beside them
+  (`frontend/src/features/ai/`) is the lists, and from 1 Dec 2026 (one
+  task list) the **Homeroom bot tab is the new Workshop's list** for
+  everyone, scoped to all your threads (`lists.tsx` `AiCards`): one head
+  card (the project picker, then **New chat** at the end of its line; the
+  search and **Filters**, which holds History's kinds,
+  `filters-menu.tsx`, under it; no counts), then the Workshop's four cards
+  (`ListCard`): Needs you (open by default), Waiting on someone (what waits,
+  and what nobody is moving), In progress and Done (this week and its day
+  bar, then Show more on into History: History spans every project and has
+  no page for one week, so no Earlier weeks), what is open kept under the
+  tab's own key (`open-cards.ts` `botTabCards`). The cards keep the bands'
+  sheet names (`open`, `others`, `busy`, `live`), which checks select on.
+  Then from 768px a column beside them
   holding one private thread or a new chat, alone under its own head; on a
   phone the two are one drawer, Messages' own strip (`phone-drawer.tsx`):
   the list the whole screen, under the tab's plain header, and a thread or a
@@ -735,17 +746,20 @@ carry most of them.
   bold row title makes every row a heading. Write them in rem (1rem over
   0.875rem, then 0.9375rem over 0.8125rem), as the primitives do: Settings'
   Text size scales rem, and a size in px stays put when someone turns it up.
-  **The Homeroom bot tab's lists are the one exception** (30 Oct 2026,
-  `frontend/src/features/ai/lists.tsx`): every thread you are in across
-  projects, so a row is one 14px line (a glyph, its number from 768px, its
-  title and one word on the right), grouped under its project's name
-  instead of a tile on each row, 36px on a desktop and 44px on a phone. The
-  line a second row would carry is its tooltip; a phone, where nothing
-  hovers, shows it as a 12px second line only where it is news (a request
-  the bot handed back, a vote that frees a build slot). The word on the
-  right is the row's one tag, in its needs-you state when it asks for you
-  ("Vote", "Read"), plain when it only says where things stand. Do not copy
-  the one-line row into a list without that reason.
+  **The Homeroom bot tab's rows are the one exception** (1 Dec 2026, one
+  task list, `frontend/src/features/ai/lists.tsx` `Row`, which the new
+  Workshop's list draws too): every thread you are in across projects, so a
+  row is a picture row, its picture where the tile would be (the change's
+  after still, the request's own screenshot, else what it is, its glyph; a
+  private thread its lock; `features/ai/lines.ts` `pictures`), the
+  project's name over the thread's number ("Only you" for a private
+  thread), then the title over who made it and when ("@jo · Sunday"), and
+  one tag at its end, in its needs-you state when it asks for you ("Vote",
+  "Read"), plain when it only says where things stand. Under 520px of list
+  (the list's own container query, not the window's) it is the narrow row:
+  the title on up to two lines over one small "project · number" line, a
+  small picture in the tile's place, no second line and no ⋯. Do not copy
+  either row into a list without that reason.
 - **Where something stands is one tag, in three states** (`StateTag`,
   `frontend/@/components/ui/state-tag.tsx`, drawn once as app.css's
   `.one-tag`): `plain` for where it stands, `working` with the turning mark
