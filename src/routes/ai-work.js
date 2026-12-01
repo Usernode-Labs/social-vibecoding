@@ -294,6 +294,32 @@ function aiWorkRoutes(config = {}) {
     }
   });
 
+  // GET /api/apps/:slug/message-search?q= (1 Dec 2026, one task list): the
+  // messages in this project's threads that say q, for the new Workshop's
+  // List, which lists them under its cards as the Homeroom bot tab lists
+  // what was said in your chat with the bot (services/ai-search.js
+  // searchProject).
+  //   → { q, rows: [{ messageId, kind, ref, prNumber, threadTitle, who, mine,
+  //                   snippet, ranges: [start, end][], at }], more }
+  // Who may see the project is the app-access check's; reading is not taking
+  // part, so there is no join gate. A browser's read, limited as the tab's
+  // search is.
+  router.get('/api/apps/:slug/message-search', userDirectoryLimiter, sameOriginBrowserOnly, async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    try {
+      const app = await appAccess.getAppForUser(
+        pool, req.params.slug, req.user, 'view', appAccess.ACCESS_COLUMNS
+      );
+      if (!app) return res.status(404).json({ error: 'App not found' });
+      const q = aiSearch.cleanQuery(req.query.q);
+      if (q.length < aiSearch.MIN_CHARS) return res.json({ q, rows: [], more: false });
+      return res.json(await aiSearch.searchProject(pool, { appId: app.id, userId: req.user?.id ?? null, q }));
+    } catch (err) {
+      log.error('ai-work', 'Failed to search a project\'s threads', { message: err.message });
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
   // GET /api/apps/:slug/threads/yours (5 Nov 2026): which of this project's
   // threads the viewer is in, by the Homeroom bot tab's own rule, for All
   // items' Yours filter (public/js/app-view.js _devCardIsYours).

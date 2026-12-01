@@ -31,6 +31,7 @@
 import { lineWords, normalizeWorkState, stageWords, standingOfPush, waitsForPlan, withoutClosedVote } from '../../lib/work-state';
 import type { WorkState, WorkStatePush } from '../../lib/work-state';
 import { dayKeyOf } from '../../lib/time-zone';
+import type { TaskFacts } from '../dev-board/list/task-model';
 
 export interface AiApp {
   slug: string;
@@ -157,6 +158,18 @@ export interface AiThread {
    * (services/ai-work.js pictureOf). Null or absent: none.
    */
   pic?: string | null;
+  /**
+   * 1 Dec 2026 (one task list): up for a vote, its yes votes this round and
+   * how many it needs (null when the server has not fixed that yet), for its
+   * "Up for a vote · 2/3" tag (services/ai-work.js). Absent: not known.
+   */
+  votes?: { yes: number; need: number | null } | null;
+  /**
+   * 1 Dec 2026 (rule 15): approved, and its project's main is having its
+   * tests run again after a first failure, so its merge waits a few minutes
+   * (services/main-watch.js `confirming`). Absent from an older server.
+   */
+  mergeHeld?: boolean;
   /** 1 Dec 2026: who made it, for its row's "who · when": a username, Homeroom bot, or you. */
   who?: string | null;
   whoBot?: boolean;
@@ -1272,6 +1285,35 @@ function stageLine(t: AiThread): Phrase {
 export function nextWords(t: AiThread): Phrase {
   const words = stageLine(t);
   return changeOnGithub(t) ? { ...words, id: prWord(words.id, true) } : words;
+}
+
+/**
+ * Pure (1 Dec 2026, one task list): a thread of In progress or Waiting as
+ * the one set of rules reads it (../dev-board/list/task-model.ts): where it
+ * stands, whether it is yours (you filed it, or you are building it), and,
+ * up for a vote, its tally. Which card, which tag and which order are the
+ * rules', so the tab and the Workshop's List say the same of the same row.
+ *
+ *   reading, line `waiting`   nobody has started it         notStarted
+ *   stopped                   it began and stalled          stalled
+ *   waiting_for_you           waits on its requester's answer   answer
+ *   up_for_vote               the group's vote (yours is cast, or not yours)   approval
+ *   checking, going_live      almost live; held while main is re-run: merging
+ *   anything else             being made                    making
+ */
+export function threadTask(t: AiThread): TaskFacts {
+  const stage = t.work.stage;
+  const yours = t.whoYou === true || t.by === 'you';
+  if (stage === 'reading' && t.work.line?.code === 'waiting') return { stage: 'notStarted', yours };
+  if (stage === 'stopped') return { stage: 'stalled', yours };
+  if (stage === 'waiting_for_you') return { stage: 'answer', yours, waitsOn: t.whoYou ? null : t.who || null };
+  if (stage === 'up_for_vote') {
+    const v = t.votes || null;
+    return { stage: 'approval', yours, vote: v ? { yes: v.yes, need: v.need, mine: t.myVote || null } : null };
+  }
+  if (t.mergeHeld) return { stage: 'merging', yours };
+  if (stage === 'checking' || stage === 'going_live') return { stage: 'almost', yours };
+  return { stage: 'making', yours };
 }
 
 /**
