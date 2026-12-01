@@ -172,6 +172,10 @@ test('email template admin routes against PostgreSQL', { timeout: 180000 }, asyn
     assert.equal((await live('drip_welcome')).id, draft.id);
     // Putting it live sends nothing by itself: the drip clock does.
     assert.equal(sent.length, 0);
+    // Back to the seeded draft, so the tests below see the drip as seeded
+    // (the typed-note layout worn by drafts only).
+    await pool.query("UPDATE email_templates SET status = 'draft' WHERE id = $1", [draft.id]);
+    assert.equal(await live('drip_welcome'), undefined);
   });
 
   await t.test('a waiting draft is not overwritten unseen, takes a hand correction, and can be discarded', async () => {
