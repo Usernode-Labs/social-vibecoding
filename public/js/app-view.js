@@ -13576,6 +13576,9 @@ const AppView = {
         // Nobody has taken it (the Workshop's "Nobody is on these"), so a
         // row can say so where it would otherwise only name its column.
         unclaimed: AppView._issueUnclaimed(it),
+        // 1 Dec 2026 (one task list): whether work on it is live now, which
+        // is what "being made" means on the List (_issueLiveWork).
+        live: AppView._issueLiveWork(it),
         at: ts(it.createdAt || it.created_at), ago: agoOf(it.createdAt || it.created_at),
       };
     }
@@ -13617,9 +13620,13 @@ const AppView = {
       // again after a first failure: its row says "Merging in a few minutes".
       const held = AppView._mainPauseOf(it);
       const mergeHeld = !!(held && held.confirming) && it.votes_in === true;
+      // 1 Dec 2026 (one task list): its checks, preview build or shots are
+      // still running, so the List tags it Checking, not up for a vote.
+      const checking = !mergeHeld && AppView._proposalChecking(it, rowPill);
       return {
         ...out, stage: 'vote',
         ...(mergeHeld ? { mergeHeld: true } : {}),
+        ...(checking ? { checking: true } : {}),
         // A project's first version asks nobody's vote (D1).
         vote: pill ? { yes: pill.yes, need: pill.majority, ask: rowPill === pill && !it.my_vote && !AppView.readOnly && it.first_version !== true } : null,
         ...(rowPill && rowPill !== pill ? { pill: rowPill } : {}),
@@ -13635,7 +13642,10 @@ const AppView = {
     });
     if (it.pr_number) checkTags(it);
     if (preview) tags.push({ label: PlatformI18n.t('changes:workshop.row.tag.previewReady'), short: PlatformI18n.t('changes:workshop.row.tag.previewReadyShort'), tone: 'plain', glyph: 'eye' });
-    return { ...out, stage: 'worked' };
+    // 1 Dec 2026 (one task list): a session nobody has touched for a week is
+    // Not moving on the List (task-model.ts STALL_DAYS), not being made.
+    const quiet = !busy && AppView._quietFor(it.last_activity_at || it.created_at);
+    return { ...out, stage: 'worked', ...(quiet ? { quiet: true } : {}) };
   },
 
   // #4486: the two tags that say only the viewer can see something, with a
@@ -15194,6 +15204,51 @@ const AppView = {
    * the card — the Workshop is already drawing the card itself, and drawing
    * it twice is the hybrid this whole line of work exists to stop being.
    */
+  // 1 Dec 2026 (one task list, frontend/src/features/dev-board/list/
+  // task-model.ts): no activity for STALL_DAYS (7: the bot's own CLAIM_DAYS,
+  // src/services/work-state.js, and a paused session's window). Unknown is
+  // not quiet.
+  STALL_DAYS: 7,
+  _quietFor(at, now = Date.now()) {
+    const t = typeof at === 'number' ? at : Date.parse(at || '');
+    return Number.isFinite(t) && t > 0 && now - t >= AppView.STALL_DAYS * 86400000;
+  },
+
+  // 1 Dec 2026 (one task list): whether work on a request is live now, which
+  // is what the List calls being made. Claimed is not being made: an open
+  // change for it (up for a vote or merging), a session that is not quiet
+  // (_quietFor), a claim younger than STALL_DAYS, or Homeroom bot on it. An
+  // old claim, an assignee alone, or only closed or quiet sessions is not.
+  _issueLiveWork(it, now = Date.now()) {
+    if (!it) return false;
+    if (AppView._botOn(it)) return true;
+    const ip = it.in_progress || null;
+    if (!ip) return false;
+    const sessions = Array.isArray(ip.sessions) ? ip.sessions.filter(Boolean) : [];
+    for (const s of sessions) {
+      if (s.status === 'promoted' || s.status === 'merging') return true;
+      if (s.status !== 'active' && s.status !== 'paused') continue;
+      // A session with no time of its own (an older payload) is taken at its word.
+      if (s.busy || !s.lastActivityAt || !AppView._quietFor(s.lastActivityAt, now)) return true;
+    }
+    // An older payload with only a count of sessions: taken at its word.
+    if (!sessions.length && Number(ip.count) > 0) return true;
+    const claims = Array.isArray(ip.claims) ? ip.claims.filter(Boolean) : [];
+    return claims.some((c) => c.claimedAt && !AppView._quietFor(c.claimedAt, now));
+  },
+
+  // 1 Dec 2026 (one task list): a change up for a vote whose checks, preview
+  // build or shots are still running: a spinning chip of statusTagSpecs (the
+  // checks running, a preview building) or a stored row's busy pill
+  // (_workPill: "Taking screenshots"). Failed checks are not: they are the
+  // change's Fix it.
+  _proposalChecking(it, rowPill) {
+    if (!it || it.status !== 'promoted') return false;
+    if (it.check_state === 'failing' || it.check_state === 'error') return false;
+    if (rowPill && rowPill.spinner) return true;
+    return AppView.statusTagSpecs(it).some((spec) => spec.spinner && spec.data && spec.data['data-status-tag'] !== 'resolving');
+  },
+
   _issueUnclaimed(it) {
     const ip = it && it.in_progress;
     if (ip && Array.isArray(ip.claims) && ip.claims.length) return false;
@@ -17556,7 +17611,20 @@ const AppView = {
   // so a title with a quote or an ampersand read `&quot;` / `&amp;` on the
   // card.
   _sessionCardLabel(s) {
-    return String(AppView._changeTitle(s) || s.branch_name || PlatformI18n.t('changes:session.fallbackTitle', { id: s.id }));
+    return String(AppView._changeTitle(s) || s.branch_name || AppView._linkedRequestTitle(s)
+      || PlatformI18n.t('changes:session.fallbackTitle', { id: s.id }));
+  },
+
+  // 1 Dec 2026 (one task list): an untitled session for a request is called
+  // by that request's title ("for #3138"), where the board has read it,
+  // rather than "Session #5000". Null when it is for none the board holds.
+  _linkedRequestTitle(s) {
+    const linked = s && Array.isArray(s.linked_issues) ? AppView._sanitizeIssueNumbers(s.linked_issues) : [];
+    if (!linked.length || !Array.isArray(AppView._ghIssues)) return null;
+    const n = Number(linked[0]);
+    const issue = AppView._ghIssues.find((x) => x && Number(x.number) === n);
+    const title = issue && typeof issue.title === 'string' ? issue.title.trim() : '';
+    return title || null;
   },
 
   // The name a change is known by on every screen, or null when it has none.
