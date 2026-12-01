@@ -971,11 +971,20 @@ const notificationBookmarkLimiter = makeLimiter({
 // reaches the bottom, so a busy session posts this often; it is one indexed
 // upsert per call and touches nobody else's state. Sized like the bookmark
 // bucket above, with its own name so the two cannot starve each other.
+//
+// #1771 (1 Dec 2026): on a staging preview, ?demo=1 pages answer all three
+// writes on this bucket from mock rows (routes/ai-work.js: the visit, its
+// seen mark, a mock thread's read), so they spend nobody's budget. A check
+// run opens hundreds of such pages as one account; once the edge stopped
+// adding ~100 ms to every second request (#7334), its posts went past 120
+// a minute and the page that came next failed its check with a 429.
+const stagingDemo = (req) => process.env.USERNODE_ENV === 'staging' && req.query?.demo === '1';
 const appChatReadLimiter = makeLimiter({
   windowMs: 60 * 1000,
   max: 120,
   name: 'app-chat-read',
   keyByUser: true,
+  skip: stagingDemo,
   message: 'Too many read updates. Slow down for a minute.',
 });
 
