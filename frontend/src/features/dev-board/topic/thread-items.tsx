@@ -26,7 +26,8 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { useMessages } from '../../../lib/i18n/react';
+import { RichMessage, useMessages } from '../../../lib/i18n/react';
+import { shortDate } from '../../../lib/timestamp';
 import { FRESH, watch } from '../../../lib/live-reads';
 import { Button } from '@/components/ui/button';
 import { PersonAvatar } from '@/components/ui/feed';
@@ -413,7 +414,11 @@ export function ThreadItems({ slug, number = null, asChange = false, threadId = 
   ] : [];
   useThreadMenu(menuKey, 'thread', menuRows);
   const pending = !!data && (data.moves || []).length > 0;
-  if (!data || (!rows.length && !(inMenu ? (pending || moveOpen) : button))) return null;
+  // 1 Dec 2026: a change that went on in its own thread when the request it
+  // was made for closed says so, and links back to it (thread-spin-out.js).
+  const spunOutOf = data && here.type === 'change' ? data.spunOutOf || null : null;
+  const spunNote = spunOutOf ? <SpunOutOf slug={slug} of={spunOutOf} /> : null;
+  if (!data || (!rows.length && !(inMenu ? (pending || moveOpen) : button))) return spunNote;
   const say = (p: Phrase | string) => (typeof p === 'string' ? p : t(p.id, p.values));
 
   async function press() {
@@ -439,6 +444,8 @@ export function ThreadItems({ slug, number = null, asChange = false, threadId = 
   }
 
   return (
+    <>
+    {spunNote}
     <section className="mt-3" data-thread={data.thread.id} aria-label={t('project:topic.thread.label')}>
       {rows.length || (button && !inMenu) ? <div className="flex items-center justify-between gap-2">
         {rows.length
@@ -502,5 +509,31 @@ export function ThreadItems({ slug, number = null, asChange = false, threadId = 
           : <ThreadMoves slug={slug} data={data} onChanged={changed} />
       ) : null}
     </section>
+    </>
+  );
+}
+
+/**
+ * 1 Dec 2026: the line on a change's own page that says which request it was
+ * made for, and when that request closed: the change was still open then,
+ * so it went on in a thread of its own (services/thread-spin-out.js). The
+ * number opens the request's page.
+ */
+function SpunOutOf({ slug, of }: { slug: string | null; of: NonNullable<ThreadPayload['spunOutOf']> }): ReactNode {
+  const href = slug ? `#app/${encodeURIComponent(slug)}/dev/issues/${of.number}` : `#${of.number}`;
+  const date = of.closedAt ? shortDate(of.closedAt) : '';
+  const open = (event: { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; preventDefault: () => void }) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    openTopic({ kind: 'issue', id: of.number });
+  };
+  return (
+    <p className="dev-change-stale mt-3" role="note" data-thread-spun-out-of={of.number}>
+      <RichMessage
+        id={date ? 'project:topic.thread.spunOutOf' : 'project:topic.thread.spunOutOfOpen'}
+        values={date ? { number: of.number, date } : { number: of.number }}
+        components={[<a key="n" href={href} className="font-semibold text-violet-700 hover:underline dark:text-violet-300" title={of.title || undefined} data-thread-spun-out-request={of.number} onClick={open} />]}
+      />
+    </p>
   );
 }

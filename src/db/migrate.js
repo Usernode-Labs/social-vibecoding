@@ -236,6 +236,10 @@ const STAGING_SEEDS = Object.freeze([
   // #6990's shots: a request with an open vote to close it, so the Votes
   // card that now shows a saved vote at once has a state to show.
   stagingSeed('seedStagingCloseVote', async (pool, config) => { await seedStagingCloseVote(pool); }),
+  // 1 Dec 2026's shots: a request closed by vote while a change started for
+  // it was still open, which goes on in its own thread. Obviously fake,
+  // staging only.
+  stagingSeed('seedStagingSpunOutChange', async (pool, config) => { return seedStagingSpunOutChange(pool); }),
   // #7027's shots: an invitation to build that its person answered by
   // joining the project another way, so the bell row reads as an offer and
   // the member list tags them "offered to build". Obviously fake, staging
@@ -2475,6 +2479,113 @@ async function seedStagingCloseVote(pool) {
     await tx.query('ROLLBACK');
     log.warn('db', 'Staging close-vote seeding failed', { message: err.message });
   } finally { tx.release(); }
+}
+
+// 1 Dec 2026's shots (request #7081 / PR #7082): a request closed by vote
+// ("done by another change") while a change started for it was still open.
+// Before, the change stayed on the closed request's page; after, it goes on
+// in a thread of its own (services/thread-spin-out.js), the request's
+// timeline ends at "Closed by vote" and then names it, and its own page says
+// which request it was for. This writes only rows main's schema holds: the
+// request, its vote to close (applied), and the change in the request's
+// thread, with one reply. On a build that has the spin-out it is run for this
+// project at once, so the after copy shows it without waiting for the clock.
+// A fake project with an obviously fake repository address (so the request's
+// own page resolves, as seedStagingCloseVote explains), fake people, and the
+// shots' member fixture (usernode-capture) as a member. Nothing here is a
+// signal the code reads to decide anything; idempotent by slug, number and
+// branch; strictly a no-op outside staging.
+async function seedStagingSpunOutChange(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return seedSkipped('not staging');
+  const tx = await pool.connect();
+  let appId = null;
+  try {
+    await tx.query('BEGIN');
+    const member = (await tx.query("SELECT id FROM users WHERE username = 'usernode-capture' LIMIT 1")).rows[0];
+    if (!member) { await tx.query('ROLLBACK'); return seedSkipped('no user usernode-capture'); }
+    const person = async (username) => (await tx.query(
+      `INSERT INTO users (username, password, has_platform_access)
+       VALUES ($1, 'staging-demo-not-a-login', TRUE)
+       ON CONFLICT (username) DO UPDATE SET username = EXCLUDED.username
+       RETURNING id`, [username])).rows[0];
+    const asker = await person('staging-demo-spin-asker');
+    const builder = await person('staging-demo-spin-builder');
+    const repoUrl = 'https://github.com/staging-demo/staging-demo-spun-out';
+    await tx.query(
+      `INSERT INTO apps (name, slug, repo_url, status, created_by, view_visibility, collab_visibility)
+       SELECT 'Staging demo: a change that outlived its request', 'staging-demo-spun-out', $2, 'running', $1,
+              'public', 'public'
+        WHERE NOT EXISTS (SELECT 1 FROM apps WHERE slug = 'staging-demo-spun-out')`,
+      [asker.id, repoUrl]);
+    const app = (await tx.query(
+      "SELECT id, community_id FROM apps WHERE slug = 'staging-demo-spun-out'")).rows[0];
+    if (!app) { await tx.query('ROLLBACK'); return seedSkipped('no project'); }
+    appId = app.id;
+    if (app.community_id) {
+      await tx.query(
+        `INSERT INTO community_members (community_id, user_id, source) VALUES ($1, $2, 'joined')
+         ON CONFLICT DO NOTHING`, [app.community_id, member.id]);
+    }
+    const number = 9170;
+    const pr = 9171;
+    await tx.query(
+      `INSERT INTO requests (app_id, number, title, body, created_by, state, state_reason,
+                             created_at, updated_at, closed_at)
+       SELECT $1, $2, 'Staging demo: a dark theme for the settings pages',
+              'Staging demo: obviously fake. The settings pages should follow the dark theme.',
+              $3, 'closed', 'completed', NOW() - INTERVAL '8 days', NOW() - INTERVAL '5 days', NOW() - INTERVAL '5 days'
+        WHERE NOT EXISTS (SELECT 1 FROM requests WHERE app_id = $1 AND number = $2)`,
+      [app.id, number, asker.id]);
+    const thread = (await tx.query(
+      'SELECT thread_id FROM requests WHERE app_id = $1 AND number = $2', [app.id, number])).rows[0];
+    if (!thread || !thread.thread_id) { await tx.query('ROLLBACK'); return seedSkipped('the request has no thread'); }
+    // The vote to close it, applied: the page says "Closed by vote".
+    await tx.query(
+      `INSERT INTO issues (app_id, title, description, kind, payload, created_by, status, thread_id)
+       SELECT $1, 'Close this request', 'Staging demo: obviously fake.', 'close_issue', $2::jsonb, $3, 'closed', $4
+        WHERE NOT EXISTS (
+          SELECT 1 FROM issues i
+           WHERE i.app_id = $1 AND i.kind = 'close_issue' AND i.payload->>'issueNumber' = $5::text)`,
+      [app.id, JSON.stringify({
+        issueNumber: number,
+        reason: 'Done by another change: the new theme switch covers these pages.',
+        appliedAt: new Date(Date.now() - 5 * 86400000).toISOString(),
+        appliedBy: 'vote',
+      }), asker.id, thread.thread_id, number]);
+    // The change started for it, still open, in the request's thread.
+    const change = (await tx.query(
+      `INSERT INTO chat_sessions (app_id, user_id, branch_name, session_title, pr_number, pr_title,
+                                  linked_issues, created_from_issue_number, status, shared_at, promoted_at,
+                                  check_state, integration_merges_clean, pr_summary_md, thread_id, created_at)
+       SELECT $1, $2, 'staging-fixture/spun-out-change', 'Staging demo: dark settings pages',
+              $3, 'Staging demo: dark settings pages', ARRAY[$4]::int[], $4, 'promoted',
+              NOW() - INTERVAL '6 days', NOW() - INTERVAL '6 days', 'passing', TRUE,
+              'Obviously fake: the settings pages follow the dark theme.', $5, NOW() - INTERVAL '7 days'
+        WHERE NOT EXISTS (SELECT 1 FROM chat_sessions
+                           WHERE app_id = $1 AND branch_name = 'staging-fixture/spun-out-change')
+       RETURNING id`,
+      [app.id, builder.id, pr, number, thread.thread_id])).rows[0];
+    if (change) {
+      await tx.query(
+        `INSERT INTO chat_messages (app_id, user_id, content, thread_type, thread_ref, created_at)
+         VALUES ($1, $2, 'Staging demo: still matching the colours on the last two pages.', 'session', $3, NOW() - INTERVAL '6 days')`,
+        [app.id, builder.id, change.id]);
+    }
+    await tx.query('COMMIT');
+  } catch (err) {
+    await tx.query('ROLLBACK').catch(() => {});
+    log.warn('db', 'Staging spun-out change seed failed', { message: err.message });
+    return seedSkipped(`failed: ${err.message}`);
+  } finally { tx.release(); }
+  // Where the build has the spin-out, it moves the change now.
+  try {
+    const { rows } = await pool.query(
+      `SELECT 1 FROM information_schema.columns WHERE table_name = 'threads' AND column_name = 'spun_out_of'`);
+    if (rows.length && appId) await require('../services/thread-spin-out').spinOutClosed(pool, { appId, graceMs: 0 });
+  } catch (err) {
+    log.warn('db', 'Staging spun-out change not moved at once; the clock moves it', { message: err.message });
+  }
+  return undefined;
 }
 
 // #7147's shots: the desktop sidebar keeps ten pinned communities now, not

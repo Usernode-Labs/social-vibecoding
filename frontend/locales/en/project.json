@@ -7530,5 +7530,37 @@
   "boardList.card.dayUnread": {
     "text": "{{day}}: not loaded yet",
     "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the tooltip of one day's small bar on the Done card in the list view, drawn as a dashed outline, when the list has not read that day's finished changes yet. {{day}} is the weekday's name, for example \"Monday\"."
+  },
+  "topic.rail.closedByVote": {
+    "text": "Closed by vote",
+    "description": "Title of the last step in the \"How it got here\" timeline on a request's page (the list of the thread's big events, beside its card), when the group voted to close the request."
+  },
+  "topic.rail.closedByAdmin": {
+    "text": "Closed by an admin",
+    "description": "Title of the last step in the \"How it got here\" timeline on a request's page (the list of the thread's big events, beside its card), when an admin closed the request."
+  },
+  "topic.rail.spunOut": {
+    "text": "Change #{{number}} goes on in its own thread",
+    "description": "Title of a step after Closed in the \"How it got here\" timeline on a request's page (the list of the thread's big events, beside its card): a change started for the request was still open when the request closed, so it moved to a page of its own. {{number}} is the change's number."
+  },
+  "topic.rail.spunOutPr": {
+    "text": "Change PR {{number}} goes on in its own thread",
+    "description": "Title of a step after Closed in the \"How it got here\" timeline on a request's page (the list of the thread's big events, beside its card), on a project whose code is on GitHub (a change's number is written PR, never #): a change started for the request was still open when the request closed, so it moved to a page of its own. {{number}} is the change's number."
+  },
+  "topic.rail.spunOutUnnumbered": {
+    "text": "A change for it goes on in its own thread",
+    "description": "Title of a step after Closed in the \"How it got here\" timeline on a request's page (the list of the thread's big events, beside its card), for a change with no number yet: it was still open when the request closed, so it moved to a page of its own."
+  },
+  "topic.rail.openSpunOut": {
+    "text": "Open its page",
+    "description": "Link under the step that says a change goes on in its own thread, in the \"How it got here\" timeline on a request's page (the list of the thread's big events, beside its card): opens that change's own page."
+  },
+  "topic.thread.spunOutOf": {
+    "text": "This change was made for <0>#{{number}}</0>, which closed on {{date}}. It goes on here, in its own thread.",
+    "description": "Line near the top of a change's own page, when the request it was made for closed while the change was still open, so the change moved to a page of its own. {{number}} is the request's number and <0></0> links to the request's page; {{date}} is the day it closed, already written as a short date."
+  },
+  "topic.thread.spunOutOfOpen": {
+    "text": "This change was made for <0>#{{number}}</0>. It goes on here, in its own thread.",
+    "description": "Line near the top of a change's own page, when the request it was made for closed while the change was still open (so it moved to a page of its own) and the request has since been reopened, or when it is not known when it closed. {{number}} is the request's number and <0></0> links to the request's page."
   }
 }

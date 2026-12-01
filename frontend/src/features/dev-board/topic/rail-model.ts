@@ -32,7 +32,9 @@ export type RailOpen =
   | { kind: 'checks'; changeId: number }
   | { kind: 'votes'; changeId: number }
   | { kind: 'track' }
-  | { kind: 'change'; changeId: number };
+  | { kind: 'change'; changeId: number }
+  /** 1 Dec 2026: a change that went on in a thread of its own after the request closed: its own page. */
+  | { kind: 'spunOut'; changeId: number };
 
 export interface RailStep {
   key: string;
@@ -63,6 +65,12 @@ export interface RailStep {
    * nobody. The prototype's three tones; every note used to be the same wash.
    */
   noteTone: 'act' | 'plain' | 'bad';
+  /**
+   * 1 Dec 2026: a step after where the thread stands (a closed request's
+   * change that went on in its own thread): it is not folded into the pile
+   * of earlier steps on a narrow page.
+   */
+  after?: boolean;
 }
 
 const step = (s: Partial<RailStep> & Pick<RailStep, 'key' | 'icon' | 'title'>): RailStep => ({
@@ -170,11 +178,52 @@ export interface RequestRailInput {
    * about this change, or there is none (`leadRow`).
    */
   lead?: ChangeRailInput | null;
+  /**
+   * 1 Dec 2026: the request is closed, and how (app-view.js
+   * _requestStatusView): the timeline ends at Closed, as the head's pill
+   * does, whatever its stored standing still says about work that went on
+   * without it. Null while it is open, and when a change of its own went
+   * live (its standing then says Live).
+   */
+  closed?: { how: 'vote' | 'admin' | 'plain'; at: string | null } | null;
+  /** 1 Dec 2026: the changes that went on in a thread of their own when it closed (threads.js threadPage `spunOut`). */
+  spunOut?: readonly { id: number; number: number | null }[] | null;
+  /** The project's changes are pull requests on GitHub: a change's number is written PR, never #. */
+  github?: boolean;
+}
+
+/** The Closed step a closed request's timeline ends at, and the changes that went on without it after it. */
+function closedSteps(closed: NonNullable<RequestRailInput['closed']>, spunOut: RequestRailInput['spunOut'], github = false): RailStep[] {
+  const steps: RailStep[] = [step({
+    key: 'now:closed',
+    icon: 'closed',
+    title: closed.how === 'vote' ? { id: 'project:topic.rail.closedByVote' }
+      : closed.how === 'admin' ? { id: 'project:topic.rail.closedByAdmin' } : { id: 'core:work.stage.closed' },
+    at: closed.at,
+    now: true,
+    tone: 'muted',
+    note: { id: 'project:topic.rail.note.closed' },
+  })];
+  for (const c of spunOut || []) {
+    steps.push(step({
+      key: `spun:${c.id}`,
+      icon: 'built',
+      title: c.number != null
+        ? { id: github ? 'project:topic.rail.spunOutPr' : 'project:topic.rail.spunOut', values: { number: c.number } }
+        : { id: 'project:topic.rail.spunOutUnnumbered' },
+      link: { label: { id: 'project:topic.rail.openSpunOut' }, open: { kind: 'spunOut', changeId: c.id } },
+      after: true,
+    }));
+  }
+  return steps;
 }
 
 /** A request's page: asked, planned, each change built, its tests, then where it stands. */
 export function requestRail(input: RequestRailInput): RailStep[] {
-  const { asker, askedAt, specs, changes, standing } = input;
+  const { asker, askedAt, specs, changes } = input;
+  // A closed request stands where its head says: Closed. Its stored row can
+  // still be about a change that was building for it.
+  const standing = input.closed ? null : input.standing;
   const steps: RailStep[] = [step({
     key: 'asked',
     icon: 'asked',
@@ -186,7 +235,7 @@ export function requestRail(input: RequestRailInput): RailStep[] {
   const plan = newestPlan(specs);
   if (plan) steps.push(planStep(plan));
   const many = changes.length > 1;
-  if (input.lead) {
+  if (input.lead && !input.closed) {
     // The page is the request's, so where it stands is the request's row.
     // It used to be the change's: a request whose row said "Stopped: its
     // tests still fail" (the bot gave up fixing them) ended its own page on
@@ -245,7 +294,8 @@ export function requestRail(input: RequestRailInput): RailStep[] {
       }));
     }
   }
-  if (standing) steps.push(nowStep(standing, input.yours !== false, !!input.track, input.ballot || null));
+  if (input.closed) steps.push(...closedSteps(input.closed, input.spunOut || null, !!input.github));
+  else if (standing) steps.push(nowStep(standing, input.yours !== false, !!input.track, input.ballot || null));
   return steps;
 }
 
@@ -523,7 +573,7 @@ function withStoredNow(steps: RailStep[], work: Standing | null, phase: ChangePh
 
 /** The steps before the last one, which a narrow page folds into a pile. */
 export function earlierSteps(steps: RailStep[]): RailStep[] {
-  return steps.filter((s) => !s.now);
+  return steps.filter((s) => !s.now && !s.after);
 }
 
 /** A narrow page folds the earlier steps once there are two or more of them. */

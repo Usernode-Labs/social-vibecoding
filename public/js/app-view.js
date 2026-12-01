@@ -7222,6 +7222,9 @@ const AppView = {
       words: card.says ? card.words : null,
       action,
       closed: closed && !merged ? (when ? t(closedIds.when, { when }) : t(closedIds.alone)) : null,
+      // 1 Dec 2026: how and when, for the timeline's Closed step (topic/rail-model.ts).
+      closedHow: closed && !merged ? how : null,
+      closedAt: closed && !merged ? (issue.closedAt || null) : null,
       // The sentence is where Homeroom bot's work stands, plan included: no
       // "Plan v1 is ready for comments." after it (request-head.tsx).
       botSays: !merged && card.says && card.act !== 'start',

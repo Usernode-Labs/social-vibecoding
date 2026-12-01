@@ -153,6 +153,43 @@ test('up for a vote, approved and going live, live, and closed', () => {
   assert.equal(closed[1].tone, 'muted');
 });
 
+test('1 Dec 2026: a closed request ends at Closed, whatever its row still says, then names the change that went on', () => {
+  const { requestRail, earlierSteps } = loadTsx(MODEL);
+  // #7081: closed by vote while its change was still building; the stored row still said Building.
+  const building = standing({ stage: 'building', change: lead({ status: 'active' }) });
+  const steps = requestRail({
+    ...base, changes: [], standing: building, lead: null,
+    closed: { how: 'vote', at: '2026-11-26T10:00:00Z' },
+    spunOut: [{ id: 91, number: 7082 }],
+  });
+  assert.deepEqual(names(steps), ['Asked', 'Closed by vote', 'Change #7082 goes on in its own thread']);
+  const [, shut, went] = steps;
+  assert.equal(shut.now, true);
+  assert.equal(shut.icon, 'closed');
+  assert.equal(shut.tone, 'muted');
+  assert.equal(shut.at, '2026-11-26T10:00:00Z');
+  assert.equal(shut.since, false);
+  assert.equal(went.now, false);
+  assert.equal(went.after, true, 'after where it stands, never folded into the pile');
+  assert.deepEqual(JSON.parse(JSON.stringify(went.link.open)), { kind: 'spunOut', changeId: 91 });
+  assert.equal(words(went.link.label), 'Open its page');
+  assert.deepEqual(earlierSteps(steps).map((s) => s.key), ['asked']);
+  // On a project on GitHub a change is a PR; an admin's close and a plain one say so.
+  const gh = requestRail({ ...base, standing: building, closed: { how: 'admin', at: null }, spunOut: [{ id: 91, number: 7082 }], github: true });
+  assert.deepEqual(names(gh), ['Asked', 'Closed by an admin', 'Change PR 7082 goes on in its own thread']);
+  const plain = requestRail({ ...base, standing: building, closed: { how: 'plain', at: null } });
+  assert.deepEqual(names(plain), ['Asked', 'Closed']);
+  // Open, the row still words the last step.
+  assert.deepEqual(names(requestRail({ ...base, standing: building, closed: null, spunOut: [{ id: 91, number: 7082 }] })).slice(-1), ['Building']);
+  // The head passes how it closed, and what went on; the step opens the change's own page.
+  const head = read('frontend/src/features/dev-board/topic/request-head.tsx');
+  assert.match(head, /closed: r\.status\.closed \? \{ how: r\.status\.closedHow \|\| 'plain', at: r\.status\.closedAt \|\| null \} : null,\s*spunOut: threadRead\.data\?\.spunOut \|\| null,/);
+  assert.match(head, /if \(open\.kind === 'spunOut'\) \{\s*\/\/[^\n]*\n\s*\(window as any\)\.AppView\?\.openTopic\?\.\('proposal', open\.changeId\);/);
+  assert.match(read('public/js/app-view.js'), /closedHow: closed && !merged \? how : null,\s*closedAt: closed && !merged \? \(issue\.closedAt \|\| null\) : null,/);
+  assert.match(read(RAIL), /data-rail-after=\{s\.after \? '' : undefined\}/);
+  assert.match(read('public/css/app.css'), /\.dev-rail\[data-rail-fold="shut"\] \.dev-rail-step:not\(\[data-rail-now\], \[data-rail-after\]\) \{ display: none; \}/);
+});
+
 test('#7117 discussion: each update after the first is a step of its own', () => {
   const { changeRail } = loadTsx(MODEL);
   const gate = (over = {}) => ({ name: 'Votes', figure: '', tone: 'muted', done: false, note: [], ...over });
@@ -298,7 +335,7 @@ test('the stylesheet: beside the card on a wide page, a folded pile on a narrow 
   assert.ok(page > 0 && page < at && at < next, 'the block sits after the thread page\'s block');
   const block = css.slice(at, next);
   assert.match(block, /\.dev-request-rail:empty \{ display: none; \}/);
-  assert.match(block, /@media \(max-width: 1179\.98px\) \{\s*\.dev-rail\[data-rail-fold="shut"\] \.dev-rail-pile \{ display: flex; \}\s*\.dev-rail\[data-rail-fold="shut"\] \.dev-rail-step:not\(\[data-rail-now\]\) \{ display: none; \}/);
+  assert.match(block, /@media \(max-width: 1179\.98px\) \{\s*\.dev-rail\[data-rail-fold="shut"\] \.dev-rail-pile \{ display: flex; \}\s*\.dev-rail\[data-rail-fold="shut"\] \.dev-rail-step:not\(\[data-rail-now\], \[data-rail-after\]\) \{ display: none; \}/);
   // The wide layout is the one `@media (min-width: 1180px)` block and nothing
   // after it: a later narrow block (the phone's scale) is not part of it.
   const wideAt = block.indexOf('@media (min-width: 1180px)');
