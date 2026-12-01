@@ -2215,6 +2215,12 @@ test('the lists are read again for an event that moves a thread they list, and o
   assert.equal(moves({ type: 'issue_update', appSlug: 'garden', action: 'closed' }), true);
   assert.equal(moves({ type: 'app_version_changed', appSlug: 'garden', sha: 'abc' }), true, 'a merge going live');
   assert.equal(moves({ type: 'vote_update' }), true, 'one that names no project could be about any');
+  // 1 Dec 2026: a checks verdict on a change in one of them (the server names its project).
+  assert.equal(moves({ type: 'session_event', event: 'checks_ready', checkState: 'passed', appSlug: 'garden', sessionId: 4 }), true);
+  assert.equal(moves({ type: 'session_event', event: 'checks_ready', checkState: 'failed', appSlug: 'garden', sessionId: 4 }), true);
+  assert.equal(moves({ type: 'session_event', event: 'checks_ready', checkState: 'passed', appSlug: 'bread', sessionId: 4 }), false);
+  assert.equal(moves({ type: 'session_event', event: 'checks_ready', checkState: 'pending', appSlug: 'garden', sessionId: 4 }), false, 'a run still going moves no row');
+  assert.equal(moves({ type: 'session_event', event: 'cc_progress', appSlug: 'garden', sessionId: 4 }), false, 'nor does a build\'s progress');
   // …and not in one they do not show: those go to everyone who may view it.
   assert.equal(moves({ type: 'vote_update', appSlug: 'bread', sessionId: 4 }), false);
   assert.equal(moves({ type: 'issue_update', appSlug: 'bread' }), false);
@@ -2304,15 +2310,18 @@ test('the page listens while it is shown: the socket through app.js, the bot\'s 
   assert.match(read('public/js/app.js'), /const data = JSON\.parse\(event\.data\);\s+(\/\/[^\n]*\n\s+)*window\.UsernodeReact\?\.aiScreen\?\.handleEvent\?\.\(data\);\s+switch \(data\.type\) \{/);
   assert.match(live, /bridge\.aiScreen = \{ handleEvent \};/);
   // Only while the page is shown, and all of it let go when it is not.
-  assert.match(live, /if \(!visible \|\| typeof window === 'undefined'\) return undefined;/);
-  assert.match(live, /listeners\.add\(onEvent\);\s+window\.addEventListener\(WORK_CHANGED_EVENT, reads\.ask\);\s+document\.addEventListener\('visibilitychange', reads\.seen\);\s+const unwatch = watch\(reads\.ask, \{ reads: isListRead \}\);/);
-  assert.match(live, /reads\.stop\(\);\s+listeners\.delete\(onEvent\);\s+window\.removeEventListener\(WORK_CHANGED_EVENT, reads\.ask\);\s+document\.removeEventListener\('visibilitychange', reads\.seen\);\s+unwatch\(\);/);
+  assert.match(live, /if \(!visible \|\| typeof window === 'undefined'\) return undefined;\s+return listenLive\(latest\);/);
+  // 1 Dec 2026: and a vote this page saved (tests/live-lists.test.js).
+  assert.match(live, /listeners\.add\(onEvent\);\s+const offVotes = onVoteSaved\([\s\S]*?\);\s+window\.addEventListener\(WORK_CHANGED_EVENT, reads\.ask\);\s+document\.addEventListener\('visibilitychange', reads\.seen\);\s+const unwatch = watch\(reads\.ask, \{ reads: isListRead \}\);/);
+  assert.match(live, /reads\.stop\(\);\s+listeners\.delete\(onEvent\);\s+offVotes\(\);\s+window\.removeEventListener\(WORK_CHANGED_EVENT, reads\.ask\);\s+document\.removeEventListener\('visibilitychange', reads\.seen\);\s+unwatch\(\);/);
   // The page: each read it is asked for is the showing's read again, past
   // the worker's saved copy after the first, keeping the lists on a failure.
   const src = read('frontend/src/features/ai/index.tsx');
   // #6595: the page open in the column adds its own project to that set.
   // 11 Nov 2026: and a work_state push is drawn in place first (applyWorkState).
-  assert.match(src, /useLiveLists\(\(\) => setMoved\(\(n\) => n \+ 1\), visible, \{ projects: shownProjects, botId \}, applyPush\);/);
+  // 1 Dec 2026: and a vote you saved leaves Needs you at once (withoutVoted).
+  assert.match(src, /useLiveLists\(\(\) => setMoved\(\(n\) => n \+ 1\), visible, \{ projects: shownProjects, botId \}, applyPush, applyVoted\);/);
+  assert.match(src, /setNeeds\(\(now\) => withoutVoted\(now, answered\)\);/);
   assert.match(src, /setWork\(\(now\) => applyWorkState\(now, null, push\)\.work\);\s+setNeeds\(\(now\) => applyWorkState\(null, now, push\)\.needs\);/);
   assert.match(live, /if \(isWorkStatePush\(event\)\) latest\.current\.apply\?\.\(event\);/);
   assert.match(src, /const init = again \? FRESH : undefined;/);
@@ -2831,7 +2840,7 @@ test('#6595: pageProject reads the project off a page route, and only there', ()
   // so a project that moved there is not missed when it is not listed.
   const index = read('frontend/src/features/ai/index.tsx');
   assert.match(index, /column\?\.at === 'page' \? pageProject\(column\.route\)/);
-  assert.match(index, /useLiveLists\(\(\) => setMoved\(\(n\) => n \+ 1\), visible, \{ projects: shownProjects, botId \}, applyPush\)/);
+  assert.match(index, /useLiveLists\(\(\) => setMoved\(\(n\) => n \+ 1\), visible, \{ projects: shownProjects, botId \}, applyPush, applyVoted\)/);
 });
 
 // #6600: after Homeroom bot took over the person's change and its last try

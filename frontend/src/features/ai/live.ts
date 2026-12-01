@@ -16,8 +16,15 @@
  *     `freshness`, `sync_status`, `staging_ready`) move no row;
  *   - something was asked of you, or what was asked was answered, in any
  *     project (`notification_new`, `notifications_changed`: yours alone);
+ *   - a change's checks finished in a project they show (`session_event`
+ *     `checks_ready` with a verdict: the server names its project, 1 Dec
+ *     2026); a run still going moves no row;
  *   - Homeroom bot started or finished work for you (WORK_CHANGED_EVENT,
  *     which app.js also sends when its socket reconnects);
+ *   - you voted, or took a vote back, anywhere on this page (the board's
+ *     voteSavedStore / govVoteSavedStore, published as the server saves
+ *     it): the row is taken out of Needs you at once (`voted`, YOUR VOTE
+ *     below), and the read follows;
  *   - the chat with the bot had a message: a private thread is listed
  *     once it has a reply, shows what is new in it, and leaves once it is
  *     filed or posted;
@@ -41,10 +48,21 @@
  * at once to the row it holds (`apply`, ./model.ts applyWorkState), so the
  * row's words and a Vote that closed change with the push, not a read later;
  * the read still follows, since which list a row is in is the server's.
+ *
+ * YOUR VOTE (1 Dec 2026). A vote you cast is in your rows at once, not after
+ * the push and the read: a Needs you row asking for it leaves the moment the
+ * server says it is saved (`withoutVoted`), the same moment the board's own
+ * card and the Communities feed drop it. The read after it settles the rest.
+ *
+ * The same pace serves the project's Workshop List (../dev-board/list/
+ * board-list.tsx), which shows these lists narrowed to one project. The
+ * channel is the events socket the shell already holds: no second
+ * connection, and nothing is polled.
  */
 
 import { useEffect, useRef } from 'react';
 
+import { govVoteSavedStore, voteSavedStore } from '../dev-board/card/cards-store';
 import { watch } from '../../lib/live-reads';
 import { isWorkStatePush, type WorkStatePush } from '../../lib/work-state';
 import { WORK_CHANGED_EVENT } from '../messages/bot-shared';
@@ -73,6 +91,7 @@ export interface Showing {
 
 // `work_state`: a request's or a change's stage moved (services/work-state.js).
 const PROJECT_EVENTS: ReadonlySet<string> = new Set(['session_update', 'vote_update', 'issue_update', 'app_version_changed', 'work_state']);
+const CHECKS_EVENT = 'checks_ready';
 const BANNER_ACTIONS: ReadonlySet<string> = new Set(['behind_main', 'freshness', 'sync_status', 'staging_ready']);
 const YOUR_EVENTS: ReadonlySet<string> = new Set(['notification_new', 'notifications_changed']);
 const CHAT_EVENTS: ReadonlySet<string> = new Set(['conversation_message_created', 'conversation_message_updated']);
@@ -86,12 +105,82 @@ export function movesLists(event: SocketEvent | null | undefined, showing: Showi
     // One that names no project could be about any of them.
     return !event.appSlug || showing.projects.has(String(event.appSlug));
   }
+  // A checks verdict moves a change's row ("Testing" to "Up for a vote");
+  // a run starting or ticking does not.
+  if (type === 'session_event') {
+    if (event.event !== CHECKS_EVENT || !event.checkState || event.checkState === 'pending') return false;
+    return !event.appSlug || showing.projects.has(String(event.appSlug));
+  }
   if (YOUR_EVENTS.has(type)) return true;
   if (CHAT_EVENTS.has(type)) {
     const id = Number(event.conversationId ?? event.conversation_id);
     return !!showing.botId && id === showing.botId;
   }
   return false;
+}
+
+/** What a saved vote answered: changes by session id, group decisions by id. */
+export interface Voted {
+  sessions: ReadonlySet<number>;
+  decisions: ReadonlySet<number>;
+}
+
+/** The kinds of a Needs you row that asks for a vote on a change (its id is the change's). */
+const CHANGE_VOTE_KINDS: ReadonlySet<string> = new Set(['proposal', 'ballot']);
+
+/**
+ * Pure: Needs you without the rows a vote you just saved answered. The same
+ * array when nothing goes, so a store that compares by reference keeps still.
+ */
+export function withoutVoted<T extends { kind: string; id: number }>(needs: T[] | null, voted: Voted): T[] | null {
+  if (!needs || (!voted.sessions.size && !voted.decisions.size)) return needs;
+  const left = needs.filter((item) => {
+    const id = Number(item.id);
+    if (CHANGE_VOTE_KINDS.has(item.kind)) return !voted.sessions.has(id);
+    if (item.kind === 'governance') return !voted.decisions.has(id);
+    return true;
+  });
+  return left.length === needs.length ? needs : left;
+}
+
+interface SavedEntry { seq: number }
+
+/**
+ * Pure: the votes saved since `seen` (each entry's `seq` rises with every
+ * save), and the highest seq now. A vote taken back leaves the map, which
+ * is no new entry: the read the caller asks for brings its row back.
+ */
+export function newlySaved(saved: Record<string, SavedEntry | undefined>, seen: number): { ids: Set<number>; seq: number } {
+  const ids = new Set<number>();
+  let seq = seen;
+  for (const [key, entry] of Object.entries(saved || {})) {
+    if (!entry || !(entry.seq > seen)) continue;
+    const id = Number(key);
+    if (Number.isInteger(id) && id > 0) ids.add(id);
+    if (entry.seq > seq) seq = entry.seq;
+  }
+  return { ids, seq };
+}
+
+/**
+ * Every vote this page saves from now on, to `listener`, with what it
+ * answered. Returns the function that stops it. A take-back calls it with
+ * nothing answered, so the caller still reads again.
+ */
+export function onVoteSaved(listener: (voted: Voted) => void): () => void {
+  let seenChange = newlySaved(voteSavedStore.get(), 0).seq;
+  let seenDecision = newlySaved(govVoteSavedStore.get(), 0).seq;
+  const offChange = voteSavedStore.subscribe(() => {
+    const now = newlySaved(voteSavedStore.get(), seenChange);
+    seenChange = now.seq;
+    listener({ sessions: now.ids, decisions: new Set() });
+  });
+  const offDecision = govVoteSavedStore.subscribe(() => {
+    const now = newlySaved(govVoteSavedStore.get(), seenDecision);
+    seenDecision = now.seq;
+    listener({ sessions: new Set(), decisions: now.ids });
+  });
+  return () => { offChange(); offDecision(); };
 }
 
 /** Pure: whether a read lib/live-reads.ts corrects is one of the lists'. */
@@ -170,36 +259,62 @@ export function pacedReads(reread: () => void, hidden: () => boolean = tabHidden
   };
 }
 
+/** What the listening reads each time: the hook's latest arguments. */
+export interface LiveHandlers {
+  reread: () => void;
+  showing: Showing;
+  apply?: ((push: WorkStatePush) => void) | null;
+  voted?: ((answered: Voted) => void) | null;
+}
+
+/**
+ * Listen as `useLiveLists` does while its page is shown, until the function
+ * it returns is called: the socket's events, Homeroom bot's work, a vote you
+ * saved, the browser tab coming back and live reads, each asking for a read
+ * at the pace above. `latest` is read at each event, so the page's newest
+ * handlers answer it.
+ */
+export function listenLive(latest: { readonly current: LiveHandlers }): () => void {
+  const reads = pacedReads(() => latest.current.reread());
+  const onEvent: Listener = (event) => {
+    if (isWorkStatePush(event)) latest.current.apply?.(event);
+    if (movesLists(event, latest.current.showing)) reads.ask();
+  };
+  listeners.add(onEvent);
+  const offVotes = onVoteSaved((answered) => {
+    latest.current.voted?.(answered);
+    reads.ask();
+  });
+  window.addEventListener(WORK_CHANGED_EVENT, reads.ask);
+  document.addEventListener('visibilitychange', reads.seen);
+  const unwatch = watch(reads.ask, { reads: isListRead });
+  return () => {
+    reads.stop();
+    listeners.delete(onEvent);
+    offVotes();
+    window.removeEventListener(WORK_CHANGED_EVENT, reads.ask);
+    document.removeEventListener('visibilitychange', reads.seen);
+    unwatch();
+  };
+}
+
 /**
  * While `visible`, run `reread` again whenever something the lists show
  * may have moved (see the header), at the pace above. A `work_state` push
- * is handed to `apply` first (IN PLACE FIRST above).
+ * is handed to `apply` first (IN PLACE FIRST above), and a vote you saved
+ * to `voted` (YOUR VOTE above).
  */
 export function useLiveLists(
   reread: () => void,
   visible: boolean,
   showing: Showing,
   apply: ((push: WorkStatePush) => void) | null = null,
+  voted: ((answered: Voted) => void) | null = null,
 ): void {
-  const latest = useRef({ reread, showing, apply });
-  latest.current = { reread, showing, apply };
+  const latest = useRef<LiveHandlers>({ reread, showing, apply, voted });
+  latest.current = { reread, showing, apply, voted };
   useEffect(() => {
     if (!visible || typeof window === 'undefined') return undefined;
-    const reads = pacedReads(() => latest.current.reread());
-    const onEvent: Listener = (event) => {
-      if (isWorkStatePush(event)) latest.current.apply?.(event);
-      if (movesLists(event, latest.current.showing)) reads.ask();
-    };
-    listeners.add(onEvent);
-    window.addEventListener(WORK_CHANGED_EVENT, reads.ask);
-    document.addEventListener('visibilitychange', reads.seen);
-    const unwatch = watch(reads.ask, { reads: isListRead });
-    return () => {
-      reads.stop();
-      listeners.delete(onEvent);
-      window.removeEventListener(WORK_CHANGED_EVENT, reads.ask);
-      document.removeEventListener('visibilitychange', reads.seen);
-      unwatch();
-    };
+    return listenLive(latest);
   }, [visible]);
 }

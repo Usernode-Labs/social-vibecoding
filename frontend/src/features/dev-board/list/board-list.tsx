@@ -63,7 +63,7 @@
  * React owns everything under `#dev-board-list`.
  */
 
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { CheckIcon, ClockIcon, UserGroupIcon, UserIcon } from '@/components/ui/icons';
 
@@ -75,11 +75,12 @@ import type { HistoryKind } from '../../ai/filter-address';
 import { useHistory, type HistoryRow } from '../../ai/history';
 import { BAND_FIRST, useAiLines, verbOf, type Glyph, type Line, type LineEnd } from '../../ai/lines';
 import { AiBands, Band, BandHead, BandNote, BandRows, BotHero, FoundCards, HeadCard, LoadingLines, NothingNeedsYou, type BandMore } from '../../ai/lists';
+import { useLiveLists, withoutVoted, type Voted } from '../../ai/live';
 import { NewChatButton } from '../../ai/new-chat-button';
 import { useMessagesSnapshot } from '../../messages/store';
 import { postMentionDismiss } from '../../ai/mention-dismiss';
 import {
-  NEED_PILLS, inProgress, liveThisWeek, needsYou, owedCount, upNext, withoutDismissed,
+  NEED_PILLS, applyWorkState, inProgress, liveThisWeek, needsYou, owedCount, upNext, withoutDismissed,
   type AiApp, type AiThread, type AiWork, type NeedItem, type WorkRow,
 } from '../../ai/model';
 import { devKanbanStore, devWorkshopStore } from '../card/cards-store';
@@ -93,6 +94,7 @@ import {
   entriesOf, entryKind, entryTask, groupAll, restOf, threadOfHref,
   type Entry, type Item, type YourNeed,
 } from './model';
+import type { WorkStatePush } from '../../../lib/work-state';
 import { WORKSHOP_CHAT_HOST } from './beside-chat';
 import { usePrefs } from './prefs';
 import { TaskCards } from './task-cards';
@@ -125,10 +127,31 @@ const NO_DESK: Desk = { work: null, needs: null, failed: null, settled: false };
  * while, so this costs a read only now and then): after mount, when the
  * board publishes again, when Homeroom bot's work moves, and on `retry` (a
  * Try again, or a thread marked done), which reads them afresh.
+ *
+ * LIVE (1 Dec 2026): while the list is on screen it stays current as the
+ * tab does, by the tab's own pace (../../ai/live.ts useLiveLists): a vote,
+ * a checks verdict, a merge, a request filed, claimed or closed on this
+ * project (the events socket's pushes), the browser tab coming back, and a
+ * vote you saved, which leaves Needs you at once. A vote cast by somebody
+ * else showed only after a reload: the kept copy answered every read the
+ * board's own refresh asked for, and nothing else asked.
  */
-function useDeskLists(slug: string, bump: unknown): Desk & { retry: () => void } {
+function useDeskLists(slug: string, bump: unknown, shown: boolean): Desk & { retry: () => void } {
   const [desk, setDesk] = useState<Desk>(NO_DESK);
   const [again, setAgain] = useState(0);
+  const [moved, setMoved] = useState(0);
+  const showing = useMemo(() => ({ projects: new Set([slug]), botId: null }), [slug]);
+  const applyPush = useCallback((push: WorkStatePush) => {
+    setDesk((now) => (now.work || now.needs ? { ...now, ...applyWorkState(now.work, now.needs, push) } : now));
+  }, []);
+  const applyVoted = useCallback((answered: Voted) => {
+    setDesk((now) => {
+      const needs = withoutVoted(now.needs, answered);
+      return needs === now.needs ? now : { ...now, needs };
+    });
+  }, []);
+  useLiveLists(() => setMoved((n) => n + 1), shown, showing, applyPush, applyVoted);
+  const lastMoved = useRef(0);
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
     if (!slug || !(window as unknown as { App?: { user?: unknown } }).App?.user) {
@@ -136,18 +159,22 @@ function useDeskLists(slug: string, bump: unknown): Desk & { retry: () => void }
       return undefined;
     }
     let live = true;
-    const read = () => {
-      void readDesk().then(({ work, needs, failed }) => {
+    // A read for something that moved goes past every kept copy; the first,
+    // and the board's own publishes, may take the kept one.
+    const fresh = moved !== lastMoved.current;
+    lastMoved.current = moved;
+    const read = (past = false) => {
+      void readDesk(Date.now(), { fresh: past }).then(({ work, needs, failed }) => {
         if (live) setDesk({ work, needs, failed, settled: true });
       }, () => {
         if (live) setDesk({ work: null, needs: null, failed: 'failed', settled: true });
       });
     };
-    read();
-    const moved = () => { forgetDesk(); read(); };
-    window.addEventListener('homeroom-bot-work-changed', moved);
-    return () => { live = false; window.removeEventListener('homeroom-bot-work-changed', moved); };
-  }, [slug, bump, again]);
+    read(fresh);
+    const botMoved = () => { forgetDesk(); read(); };
+    window.addEventListener('homeroom-bot-work-changed', botMoved);
+    return () => { live = false; window.removeEventListener('homeroom-bot-work-changed', botMoved); };
+  }, [slug, bump, again, moved]);
   const retry = useCallback(() => { forgetDesk(); setAgain((n) => n + 1); }, []);
   return { ...desk, retry };
 }
@@ -226,7 +253,7 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   const v = useStoreState(devKanbanStore);
   const filters = useStoreState(kanbanFiltersStore);
   const stored = usePrefs();
-  const desk = useDeskLists(slug, v);
+  const desk = useDeskLists(slug, v, shown);
   // 30 Nov 2026: the new Workshop (an experiment): the cards, the picture
   // rows, and the filters' Yours chip as the one switch for your own work.
   const newWorkshop = useNewWorkshop();
