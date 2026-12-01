@@ -26,7 +26,8 @@ test('the welcome\'s timing is the same in its constants and its SQL', () => {
 });
 
 test('the drip emails with their sending built may go live; every other stays a draft', () => {
-  const SENT = ['drip_welcome', 'drip_change_vote', 'drip_change_failed', 'drip_change_live'];
+  const SENT = ['drip_welcome', 'drip_no_project', 'drip_suggest_change', 'drip_alone', 'drip_invite_waiting',
+    'drip_change_vote', 'drip_change_failed', 'drip_change_live'];
   assert.deepEqual([...drip.KINDS], SENT);
   for (const kind of Object.keys(ACTIONS).filter(isDrip)) {
     assert.equal(isUnsent(kind), !SENT.includes(kind), kind);
@@ -100,8 +101,16 @@ test('the nudges: which they are, their limits and their hour, the same in the c
   assert.match(drip.NUDGE_ROOM_SQL, new RegExp(`INTERVAL '7 days'\\) < ${drip.NUDGES_A_WEEK}$`));
   assert.equal(drip.NUDGES_A_DAY, 1, 'one a day is NOT EXISTS in the last day');
   assert.match(drip.AT_SEND_HOUR_SQL, new RegExp(`\\) = ${drip.SEND_HOUR}$`));
-  for (const sql of [drip.ELIGIBLE_CHANGE_VOTE_SQL, drip.ELIGIBLE_CHANGE_FAILED_SQL, drip.ELIGIBLE_CHANGE_LIVE_SQL]) {
+  for (const sql of [drip.ELIGIBLE_CHANGE_VOTE_SQL, drip.ELIGIBLE_CHANGE_FAILED_SQL, drip.ELIGIBLE_CHANGE_LIVE_SQL,
+    drip.ELIGIBLE_NO_PROJECT_SQL, drip.ELIGIBLE_SUGGEST_CHANGE_SQL, drip.ELIGIBLE_ALONE_SQL, drip.ELIGIBLE_INVITE_WAITING_SQL]) {
     assert.ok(sql.includes(drip.NUDGE_ROOM_SQL));
+    assert.ok(!/\bAND false\b/.test(sql), 'every rule is SQL, not a JavaScript value');
+  }
+  for (const sql of [drip.ELIGIBLE_NO_PROJECT_SQL, drip.ELIGIBLE_SUGGEST_CHANGE_SQL, drip.ELIGIBLE_ALONE_SQL, drip.ELIGIBLE_INVITE_WAITING_SQL]) {
+    assert.ok(sql.includes(drip.AT_SEND_HOUR_SQL), 'the project emails go at 11 AM their time');
+  }
+  for (const sql of [drip.ELIGIBLE_SUGGEST_CHANGE_SQL, drip.ELIGIBLE_ALONE_SQL, drip.ELIGIBLE_INVITE_WAITING_SQL]) {
+    assert.ok(sql.includes(drip.LIVE_APP_SQL), 'never Homeroom itself or a project that is not running');
   }
   assert.ok(drip.ELIGIBLE_CHANGE_VOTE_SQL.includes(drip.AT_SEND_HOUR_SQL));
   assert.ok(drip.ELIGIBLE_CHANGE_FAILED_SQL.includes(drip.AT_SEND_HOUR_SQL));
@@ -122,4 +131,14 @@ test('each change email goes where its button says', () => {
   assert.equal(live.url, vote.url);
   assert.equal(live.replyTo, 'evan@onhomeroom.com');
   assert.match(live.unsubscribeUrl, /\/mail\/unsubscribe\?u=3&t=/);
+});
+
+test('the project emails go to the page their button names', () => {
+  const config = { sessionSecret: 'k' };
+  const claimed = { user_id: 3, app_slug: 'run-club', app_name: 'Run Club', display_name: 'Maya' };
+  assert.equal(drip.payloadOf(config, 'drip_no_project', { ...claimed, app_slug: null }).url, 'https://app.onhomeroom.com/#communities');
+  assert.equal(drip.payloadOf(config, 'drip_suggest_change', claimed).url, 'https://app.onhomeroom.com/app/run-club/workshop');
+  assert.equal(drip.payloadOf(config, 'drip_alone', claimed).url, 'https://app.onhomeroom.com/app/run-club');
+  assert.equal(drip.payloadOf(config, 'drip_invite_waiting', claimed).url, 'https://app.onhomeroom.com/app/run-club');
+  assert.equal(drip.payloadOf(config, 'drip_alone', claimed).appName, 'Run Club');
 });
