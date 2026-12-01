@@ -67,30 +67,29 @@ test('In progress has its own address, kept beside the project filter', () => {
   assert.equal(a.progressAddress(), '#homeroom-bot/progress');
 });
 
-test('the head\'s In progress count opens the list, and only when something is in progress', () => {
-  const progress = [building(1, 'Display app logos in profile Projects', garden, 11), building(2, 'Reduce top spacing', club, 12)];
-  const linked = lists({ progress, onOpenProgress() {} });
+// 1 Dec 2026 (one task list): the tab's head says no counts any more (its
+// cards carry them), and In progress keeps its own address. The head's line
+// (BotHero) still makes a count the way in for a page that passes one.
+function hero(extra = {}) {
+  return renderComponent(LISTS, 'BotHero', { ready: true, needCount: 0, progressCount: 0, ...extra });
+}
+
+test('BotHero\'s In progress count opens the list, and only when something is in progress', () => {
+  const linked = hero({ progressCount: 2, onOpenProgress() {} });
   assert.match(linked, /<button[^>]*data-ai-progress-open=""[^>]*>In progress: 2<\/button>/, 'the count is the way in');
   assert.match(linked, new RegExp(`aria-label="${message('messages:ai.progress.open', { count: 2 })}"`));
   // The Nothing needs you wording: the In progress half is a link there too.
-  const clear = lists({ progress, onOpenProgress() {} });
-  assert.match(clear, /Nothing needs you/);
-  assert.match(clear, /data-ai-progress-open=""/);
+  assert.match(linked, /Nothing needs you/);
   // Nothing in progress: no link to a list of nothing.
-  assert.doesNotMatch(lists({ progress: [], onOpenProgress() {} }), /data-ai-progress-open/, 'a zero is not a link');
-  assert.doesNotMatch(lists({ progress }), /data-ai-progress-open/, 'no opener, no link');
+  assert.doesNotMatch(hero({ progressCount: 0, onOpenProgress() {} }), /data-ai-progress-open/, 'a zero is not a link');
+  assert.doesNotMatch(hero({ progressCount: 2 }), /data-ai-progress-open/, 'no opener, no link');
 });
 
-test('the Needs you link still renders beside it', () => {
-  const rows = [{
-    key: 'need:proposal:1', title: 'Add a high score table', app: garden, who: 'all', unread: 0,
-    sub: { id: 'messages:ai.row.where', values: { project: garden.name, number: 473 } },
-    pill: { id: 'messages:ai.pill.vote' }, href: '#app/garden/dev/issues/473', rootId: null, threadId: 473,
-  }];
+test('the tab\'s own head says no counts: its cards carry them (1 Dec 2026)', () => {
   const progress = [building(1, 'Display app logos', garden, 11)];
-  const html = lists({ rows, owed: 1, progress, onOpenWaiting() {}, onOpenProgress() {} });
-  assert.match(html, /data-ai-waiting-open=""/);
-  assert.match(html, /data-ai-progress-open=""/);
+  const html = lists({ progress, onOpenWaiting() {}, onOpenProgress() {} });
+  assert.doesNotMatch(html, /data-ai-hero-sub|data-ai-waiting-open|data-ai-progress-open/);
+  assert.match(html, /data-ai-sheet="busy"[^>]*>[\s\S]*?data-board-card-n="">1</, 'In progress\'s card says its number');
 });
 
 test('In progress lists every thread of the band, and nothing else', () => {

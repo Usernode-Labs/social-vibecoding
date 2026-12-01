@@ -319,6 +319,8 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
     history,
     openHistory: (row: HistoryRow) => follow(row.href, row.rootId ?? null),
     historyKind,
+    // 1 Dec 2026 (one task list): the new Workshop's rows are picture rows.
+    pictures: newWorkshop,
   });
 
   const byKey = new Map(rows.map((row) => [row.key, row]));
@@ -430,8 +432,14 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   // A row the tab lists that the board has no row for (a private thread, a
   // thread only the tab's lists reach) is the tab's own line already.
   // On the new Workshop's list every row is a picture row: a tab's line too, framed.
+  // 1 Dec 2026 (one task list): a private thread of the viewer's is marked
+  // Only you (only they see it) where the row's number would be, its lock
+  // in the picture's place, as the Homeroom bot tab draws it.
+  const onlyYou = (line: Line): Line => (line.done || line.kind === 'private' || line.kind === 'closed'
+    ? { ...line, project: '', ref: tm('messages:ai.short.private'), pic: null }
+    : line);
   const itemLines = (items: readonly Item<Line>[]): Line[] => items.flatMap((item) => (
-    item.entry ? [entryLine(item)] : item.line ? [newWorkshop ? { ...item.line, pic: item.line.pic ?? null } : item.line] : []
+    item.entry ? [entryLine(item)] : item.line ? [newWorkshop ? onlyYou({ ...item.line, pic: item.line.pic ?? null }) : item.line] : []
   ));
 
   // ── The bands ──────────────────────────────────────────────────────────
@@ -527,7 +535,14 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   }));
   const othersLines = [...answerLines, ...backlogLines];
   // Done: when each went live, for its weeks (./done-weeks.tsx).
-  const doneItems: DoneItem[] = groups.done.flatMap((item) => itemLines([item]).map((line) => ({ line, at: Number(item.entry?.row.brief?.at) || 0 })));
+  // 1 Dec 2026 (one task list): and the viewer's own private threads about
+  // this project marked done this week, Only you, in their place by day.
+  const closedMine: DoneItem[] = filtering ? [] : lines.liveLines.filter((line) => line.kind === 'closed')
+    .map((line) => ({ line: onlyYou({ ...line, pic: null }), at: Date.parse(String(line.at || '')) || 0 }));
+  const doneItems: DoneItem[] = [
+    ...groups.done.flatMap((item) => itemLines([item]).map((line) => ({ line, at: Number(item.entry?.row.brief?.at) || 0 }))),
+    ...closedMine,
+  ].sort((a, b) => b.at - a.at);
   const doneLines = doneItems.map((item) => item.line);
   const issuesFoot = issuesCol && issuesCol.footer ? <div className="board-list-foot"><FooterView f={issuesCol.footer} /></div> : null;
   // Yours narrows the rows as the filter bar does, but leaves the cards as they were.

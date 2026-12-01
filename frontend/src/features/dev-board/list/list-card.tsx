@@ -32,7 +32,7 @@
  * shell's StateTag) for what is new since your last visit or went live today.
  */
 
-import { useId, type CSSProperties, type ReactNode } from 'react';
+import { useId, type CSSProperties, type ReactNode, type Ref } from 'react';
 
 import { ChevronDownIcon, ChevronRightIcon } from '@/components/ui/icons';
 import { StateTag, type TagState } from '@/components/ui/state-tag';
@@ -76,6 +76,14 @@ export interface CardFact {
 
 export interface ListCardProps {
   id: CardKey;
+  /**
+   * `data-ai-sheet` where it is not the card's key (1 Dec 2026): the
+   * Homeroom bot tab's cards keep the names its bands had (open, busy, live)
+   * for the checks that find them (../../ai/lists.tsx AiCards).
+   */
+  sheet?: string;
+  /** The card's own element (1 Dec 2026): the bot tab's Done, which #homeroom-bot/history scrolls to. */
+  cardRef?: Ref<HTMLDivElement>;
   /** `data-ai-list` of the section: which of the tab's lists it is. */
   list: string;
   name: string;
@@ -195,7 +203,7 @@ function Peek({ lines }: { lines: readonly Line[] }): ReactNode {
 }
 
 export function ListCard({
-  id, list, name, icon, count, line, facts = [], days = null, badge = null,
+  id, sheet, cardRef, list, name, icon, count, line, facts = [], days = null, badge = null,
   owe = false, peeks = [], open, some, held = false, onToggle, children = null,
 }: ListCardProps): ReactNode {
   const t = useMessages('project');
@@ -233,8 +241,9 @@ export function ListCard({
   );
   return (
     <div
+      ref={cardRef}
       className="board-card"
-      data-ai-sheet={id}
+      data-ai-sheet={sheet || id}
       data-board-card={shown ? 'open' : 'shut'}
       data-owe={owe && count ? '' : undefined}
       data-empty={!loading && !some ? '' : undefined}

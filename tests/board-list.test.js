@@ -592,8 +592,8 @@ test('the new Workshop\'s cards: each section rests as its number, its name over
   assert.equal(AppView._briefPicture('issue', { body: '![a](https://elsewhere.example/x.png) ![b](https://h/issue-images/9abc)' }), null, 'nothing else, and nothing from another kind of address');
   assert.equal(AppView._briefPicture('proposal', {}), null);
   const css = read('public/css/app.css');
-  assert.match(css, /html:root #dev-board-list\[data-board-list-look="cards"\] \.ai-lists \[data-ai-line\] > \.ai-row-pic \{/, 'the picture rows are scoped to the cards');
-  assert.match(css, /@container ai-list \(max-width: 519\.98px\) \{\s*html:root #dev-board-list \.board-card-head \{[^}]*\}\s*html:root #dev-board-list \.board-card-n \{[^}]*\}\s*html:root #dev-board-list \.board-card-peek \{ display: none; \}/, 'and on a phone the pictures go');
+  assert.match(css, /html:root :is\(#ai-screen, #dev-board-list\[data-board-list-look="cards"\]\) \.ai-lists \[data-ai-line\] > \.ai-row-pic \{/, 'the picture rows are scoped to the cards');
+  assert.match(css, /@container ai-list \(max-width: 519\.98px\) \{\s*html:root :is\(#ai-screen, #dev-board-list\) \.board-card-head \{[^}]*\}\s*html:root :is\(#ai-screen, #dev-board-list\) \.board-card-n \{[^}]*\}\s*html:root :is\(#ai-screen, #dev-board-list\) \.board-card-peek \{ display: none; \}/, 'and on a phone the pictures go');
   assert.match(css, /\.dev-ws\[data-ws-new\]\[data-ws-view="list"\] \.dev-ws-allbar \.dev-ws-search \{ order: 3; flex-basis: 160px; min-width: 140px; max-width: none; \}/, 'the search starts the head\'s second line');
 });
 
@@ -688,10 +688,10 @@ test('the new Workshop\'s cards, more visual: what each is made of drawn under i
 
   // More room, and the pictures a size up.
   const css = read('public/css/app.css');
-  assert.match(css, /html:root #dev-board-list \.board-card-head \{\s*display: flex; align-items: center; gap: 18px; width: 100%; min-height: 80px; padding: 18px 20px;/);
-  assert.match(css, /html:root #dev-board-list \.board-card-peek-one \{\s*position: absolute; top: 2px; display: grid; place-items: center; width: 64px; height: 42px;/);
-  assert.match(css, /html:root #dev-board-list\[data-board-list-look="cards"\] > \.ai-lists \{ gap: 16px; \}/);
-  assert.match(css, /html:root #dev-board-list \.board-card \[data-shade="1"\] \{ --board-card-shade: color-mix\(in srgb, var\(--board-card-tone\) 40%, transparent\); \}/);
+  assert.match(css, /html:root :is\(#ai-screen, #dev-board-list\) \.board-card-head \{\s*display: flex; align-items: center; gap: 18px; width: 100%; min-height: 80px; padding: 18px 20px;/);
+  assert.match(css, /html:root :is\(#ai-screen, #dev-board-list\) \.board-card-peek-one \{\s*position: absolute; top: 2px; display: grid; place-items: center; width: 64px; height: 42px;/);
+  assert.match(css, /html:root #dev-board-list\[data-board-list-look="cards"\] > \.ai-lists,\s*html:root #ai-screen \.ai-lists\[data-ai-look="cards"\] \{ gap: 16px; \}/);
+  assert.match(css, /html:root :is\(#ai-screen, #dev-board-list\) \.board-card \[data-shade="1"\] \{ --board-card-shade: color-mix\(in srgb, var\(--board-card-tone\) 40%, transparent\); \}/);
 });
 
 test('beside the list, the line between it and its column shows its grip: the column has no box to clip it (30 Nov 2026)', () => {
@@ -722,7 +722,7 @@ test('the shut card\'s pictures are a deck: a solitaire cascade of up to eight, 
   assert.match(src, /data-cast=\{card\.i < n - 1 \? '' : undefined\}/, 'each card casts onto the one behind it');
   const css = read('public/css/app.css');
   assert.match(css, /border-radius: 10px; overflow: hidden; background: var\(--one-surface\); transform-origin: 0% 50%;/, 'shrunk about its own start edge, so its slice stays in view');
-  assert.match(css, /html:root\[dir="rtl"\] #dev-board-list \.board-card-peek-one \{ transform-origin: 100% 50%; \}/);
-  assert.match(css, /html:root #dev-board-list \.board-card-peek-one\[data-cast\] \{ box-shadow: -4px 0 7px -2px var\(--peek-cast\); \}/);
-  assert.match(css, /html:root #dev-board-list \.board-card-peek-one\[data-board-card-peek-one="glyph"\] \{ background: linear-gradient\(var\(--one-quiet\), var\(--one-quiet\)\), var\(--one-surface\);/, 'opaque, so the cards behind do not show through');
+  assert.match(css, /html:root\[dir="rtl"\] :is\(#ai-screen, #dev-board-list\) \.board-card-peek-one \{ transform-origin: 100% 50%; \}/);
+  assert.match(css, /html:root :is\(#ai-screen, #dev-board-list\) \.board-card-peek-one\[data-cast\] \{ box-shadow: -4px 0 7px -2px var\(--peek-cast\); \}/);
+  assert.match(css, /html:root :is\(#ai-screen, #dev-board-list\) \.board-card-peek-one\[data-board-card-peek-one="glyph"\] \{ background: linear-gradient\(var\(--one-quiet\), var\(--one-quiet\)\), var\(--one-surface\);/, 'opaque, so the cards behind do not show through');
 });

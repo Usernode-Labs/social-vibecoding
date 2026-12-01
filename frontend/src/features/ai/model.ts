@@ -151,6 +151,16 @@ export interface AiThread {
    * In progress draws it below your own. Absent from an older server.
    */
   tookPart?: boolean;
+  /**
+   * 1 Dec 2026 (one task list): its row's picture, a same-origin address:
+   * its change's after still, else its request's own screenshot
+   * (services/ai-work.js pictureOf). Null or absent: none.
+   */
+  pic?: string | null;
+  /** 1 Dec 2026: who made it, for its row's "who · when": a username, Homeroom bot, or you. */
+  who?: string | null;
+  whoBot?: boolean;
+  whoYou?: boolean;
 }
 
 /**
@@ -208,6 +218,8 @@ export interface NeedItem {
   decision?: { kind?: string | null; issueNumber?: number | null } | null;
   /** Who proposed it, by username: Homeroom bot's own changes hold its slots. */
   author?: string | null;
+  /** 1 Dec 2026: a change's before & after shots, as the feed serializes them (shotsPicture reads its after still). */
+  shots?: unknown;
   /**
    * B17: the change is on a project that is just this person's, so their
    * yes alone approves it (workshop-overview.js approvedAlone). Its row says
@@ -309,6 +321,61 @@ export interface WorkRow {
    * Reply opens it at (null for an @ in a request's own text), and Dismiss.
    */
   named?: { messageId: number | null } | null;
+  /** 1 Dec 2026 (one task list): its picture (a change's after still, a request's screenshot), or none. */
+  pic?: string | null;
+  /** 1 Dec 2026: who made it, for its row's "who · when"; absent when not known. */
+  maker?: Maker | null;
+}
+
+/** 1 Dec 2026 (one task list): who made a row's thing: a person by username, Homeroom bot, or you. */
+export interface Maker {
+  name?: string | null;
+  bot?: boolean;
+  you?: boolean;
+}
+
+/** Pure: a thread's maker, as services/ai-work.js whoOf says it. */
+export function makerOf(t: Pick<AiThread, 'who' | 'whoBot' | 'whoYou'>): Maker | null {
+  if (t.whoBot) return { bot: true };
+  if (t.whoYou) return { you: true };
+  return t.who ? { name: t.who } : null;
+}
+
+const SHOT_URL = /^\/api\/apps\/[^/?#]+\/proposals\/-?\d+\/shots\/[0-9a-f]{32}(?:\?size=(?:thumb|screen))?$/;
+
+/**
+ * Pure (1 Dec 2026, one task list): a change's after still from its
+ * verified before & after shots, as a Needs you card carries them
+ * (routes/workshop-overview.js pictureFields): the first declared change's
+ * after screen at its first screen size, light, in its small copy where the
+ * run saved one. Null for anything else. AppView._briefPicture chooses the
+ * same still for the Workshop's rows.
+ */
+export function shotsPicture(shots: unknown): string | null {
+  if (!shots || typeof shots !== 'object') return null;
+  const s = shots as { state?: unknown; claims?: unknown; artifacts?: unknown };
+  if (s.state !== 'verified' || !Array.isArray(s.claims) || !Array.isArray(s.artifacts)) return null;
+  for (const claim of s.claims as { id?: unknown; viewports?: unknown }[]) {
+    if (!claim || typeof claim !== 'object') continue;
+    const viewport = Array.isArray(claim.viewports) && claim.viewports[0] ? String(claim.viewports[0]) : 'desktop';
+    const art = (s.artifacts as Record<string, unknown>[]).find((a) => !!a && a.storyId === claim.id && a.viewport === viewport
+      && a.side === 'head' && a.variant === 'context' && a.media === 'png' && (a.theme || 'light') === 'light'
+      && SHOT_URL.test(String(a.url || '')));
+    if (!art) continue;
+    const sizes = Array.isArray(art.sizes) ? art.sizes as { size?: unknown; url?: unknown }[] : [];
+    const thumb = sizes.find((copy) => !!copy && copy.size === 'thumb' && SHOT_URL.test(String(copy.url || '')));
+    return thumb ? String(thumb.url) : String(art.url);
+  }
+  return null;
+}
+
+/** Homeroom bot's account, as a Needs you card names its author. */
+const BOT_LOGIN = 'homeroom_bot';
+
+/** Pure: a Needs you card's maker: its author, Homeroom bot by its account. */
+export function cardMaker(author: string | null | undefined): Maker | null {
+  if (!author) return null;
+  return String(author).toLowerCase() === BOT_LOGIN ? { bot: true } : { name: String(author) };
 }
 
 /** Pure: rows under their project, once each, in the order the projects first come. */
@@ -865,6 +932,8 @@ export function needsYou(needs: NeedItem[] | null, work: AiWork | null): WorkRow
       threadId: item.threadId ?? null,
       unread: Math.max(0, Number(item.unread) || 0),
       at: item.at || null,
+      pic: item.kind === 'proposal' ? shotsPicture(item.shots) : null,
+      maker: item.kind === 'proposal' || item.kind === 'ballot' ? cardMaker(item.author) : null,
     });
   }
   for (const t of work?.needs || []) {
@@ -899,6 +968,8 @@ export function needsYou(needs: NeedItem[] | null, work: AiWork | null): WorkRow
       threadId: t.threadId,
       unread: Math.max(0, Number(t.unread) || 0),
       at: t.at,
+      pic: t.pic ?? null,
+      maker: makerOf(t),
     });
   }
   // 24 Nov 2026 (mobile 04): somebody named you with @ and you have not

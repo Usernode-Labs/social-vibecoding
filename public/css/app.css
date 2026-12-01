@@ -33322,129 +33322,146 @@ html:root :is(#ai-screen, #dev-board-list) .ai-lists :is([data-ai-group-more], [
    order and shade (`--board-card-tone`, the card's own ink, then paler);
    Done's bar is this week's days. Beside the name, one StateTag ("2 new",
    "3 today"). */
-html:root #dev-board-list .board-card { padding: 6px; }
-html:root #dev-board-list[data-board-list-look="cards"] > .ai-lists { gap: 16px; }
-html:root #dev-board-list .board-card-head {
+html:root :is(#ai-screen, #dev-board-list) .board-card { padding: 6px; }
+html:root #dev-board-list[data-board-list-look="cards"] > .ai-lists,
+html:root #ai-screen .ai-lists[data-ai-look="cards"] { gap: 16px; }
+/* 1 Dec 2026 (one task list): on the Homeroom bot tab the cards stand 16px
+   in from the column's sides, as its head card does (lists.tsx PLANE), and
+   #homeroom-bot/history scrolls Done to 16px under the top. */
+html:root #ai-screen .ai-lists[data-ai-look="cards"] > .board-card { margin-inline: 16px; scroll-margin-top: 16px; }
+html:root :is(#ai-screen, #dev-board-list) .board-card-head {
   display: flex; align-items: center; gap: 18px; width: 100%; min-height: 80px; padding: 18px 20px;
   border: 0; border-radius: 14px; background: none; font: inherit; text-align: start; color: var(--one-ink);
 }
-html:root #dev-board-list button.board-card-head { cursor: pointer; }
-html:root #dev-board-list button.board-card-head:hover { background: var(--one-quiet); }
-html:root #dev-board-list button.board-card-head:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
-html:root #dev-board-list .board-card[data-board-card="open"] .board-card-head { min-height: 64px; background: var(--one-quiet); }
-html:root #dev-board-list .board-card[data-owe] .board-card-head,
-html:root #dev-board-list .board-card[data-owe] button.board-card-head:hover { background: var(--one-sky-tint); color: var(--one-sky-ink); }
-html:root #dev-board-list .board-card[data-owe] button.board-card-head:hover { background: var(--one-sky-tint-hover); }
-html:root #dev-board-list .board-card-n {
+html:root :is(#ai-screen, #dev-board-list) button.board-card-head { cursor: pointer; }
+html:root :is(#ai-screen, #dev-board-list) button.board-card-head:hover { background: var(--one-quiet); }
+html:root :is(#ai-screen, #dev-board-list) button.board-card-head:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
+html:root :is(#ai-screen, #dev-board-list) .board-card[data-board-card="open"] .board-card-head { min-height: 64px; background: var(--one-quiet); }
+html:root :is(#ai-screen, #dev-board-list) .board-card[data-owe] .board-card-head,
+html:root :is(#ai-screen, #dev-board-list) .board-card[data-owe] button.board-card-head:hover { background: var(--one-sky-tint); color: var(--one-sky-ink); }
+html:root :is(#ai-screen, #dev-board-list) .board-card[data-owe] button.board-card-head:hover { background: var(--one-sky-tint-hover); }
+html:root :is(#ai-screen, #dev-board-list) .board-card-n {
   flex: none; min-width: 44px; font-size: 32px; font-weight: 700; line-height: 36px;
   letter-spacing: -0.02em; font-variant-numeric: tabular-nums; text-align: center;
 }
 /* Still being read: a quiet block where the number will be. */
-html:root #dev-board-list .board-card-n:empty::before { content: ""; display: inline-block; width: 28px; height: 28px; border-radius: 8px; background: var(--one-quiet); vertical-align: middle; }
-html:root #dev-board-list .board-card[data-empty] .board-card-n { color: var(--one-ink-3); }
-html:root #dev-board-list .board-card-text { display: flex; flex: 1 1 auto; flex-direction: column; gap: 4px; min-width: 0; }
-html:root #dev-board-list .board-card-name { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 16px; font-weight: 650; line-height: 20px; }
-html:root #dev-board-list .board-card-icon { display: inline-flex; flex: none; }
-html:root #dev-board-list .board-card-icon > svg { width: 19px; height: 19px; }
-html:root #dev-board-list .board-card-line { font-size: 14px; line-height: 19px; color: var(--one-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-html:root #dev-board-list .board-card[data-owe] .board-card-line { color: inherit; opacity: .8; }
+html:root :is(#ai-screen, #dev-board-list) .board-card-n:empty::before { content: ""; display: inline-block; width: 28px; height: 28px; border-radius: 8px; background: var(--one-quiet); vertical-align: middle; }
+html:root :is(#ai-screen, #dev-board-list) .board-card[data-empty] .board-card-n { color: var(--one-ink-3); }
+html:root :is(#ai-screen, #dev-board-list) .board-card-text { display: flex; flex: 1 1 auto; flex-direction: column; gap: 4px; min-width: 0; }
+html:root :is(#ai-screen, #dev-board-list) .board-card-name { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 16px; font-weight: 650; line-height: 20px; }
+html:root :is(#ai-screen, #dev-board-list) .board-card-icon { display: inline-flex; flex: none; }
+html:root :is(#ai-screen, #dev-board-list) .board-card-icon > svg { width: 19px; height: 19px; }
+html:root :is(#ai-screen, #dev-board-list) .board-card-line { font-size: 14px; line-height: 19px; color: var(--one-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html:root :is(#ai-screen, #dev-board-list) .board-card[data-owe] .board-card-line { color: inherit; opacity: .8; }
 /* The shut card's deck (30 Nov 2026, list-card.tsx Peek): a card for each
    thing, up to eight, as a solitaire cascade: the top card at the end, the
    next two 16px further in, then a 5px step for each plain back, every card
    2% smaller than the one in front (shrunk about its own inline-start edge,
    so its slice stays in view), a shade darker, and lifted by a shadow cast
    onto the one behind it. Placed and sized from the component (deckCard). */
-html:root #dev-board-list .board-card-peek {
+html:root :is(#ai-screen, #dev-board-list) .board-card-peek {
   --peek-edge: color-mix(in srgb, var(--one-ink) 17%, transparent);
   --peek-back: color-mix(in srgb, var(--one-surface) 94%, var(--one-ink));
   --peek-cast: rgb(18 26 14 / 0.22);
   --peek-veil-k: 0.32;
   position: relative; display: block; flex: none; height: 46px;
 }
-html:root.dark #dev-board-list .board-card-peek {
+html:root.dark :is(#ai-screen, #dev-board-list) .board-card-peek {
   --peek-back: color-mix(in srgb, var(--one-surface) 88%, var(--one-ink));
   --peek-cast: rgb(0 0 0 / 0.55);
   --peek-veil-k: 1;
 }
-html:root #dev-board-list .board-card-peek-one {
+html:root :is(#ai-screen, #dev-board-list) .board-card-peek-one {
   position: absolute; top: 2px; display: grid; place-items: center; width: 64px; height: 42px;
   border-radius: 10px; overflow: hidden; background: var(--one-surface); transform-origin: 0% 50%;
 }
-html:root[dir="rtl"] #dev-board-list .board-card-peek-one { transform-origin: 100% 50%; }
-html:root #dev-board-list .board-card-peek-one::after {
+html:root[dir="rtl"] :is(#ai-screen, #dev-board-list) .board-card-peek-one { transform-origin: 100% 50%; }
+html:root :is(#ai-screen, #dev-board-list) .board-card-peek-one::after {
   content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
   box-shadow: inset 0 0 0 1px var(--peek-edge);
 }
-html:root #dev-board-list .board-card-peek-one[data-cast] { box-shadow: -4px 0 7px -2px var(--peek-cast); }
-html:root[dir="rtl"] #dev-board-list .board-card-peek-one[data-cast] { box-shadow: 4px 0 7px -2px var(--peek-cast); }
-html:root #dev-board-list .board-card-peek-one[data-board-card-peek-one="back"] { background: var(--peek-back); }
-html:root #dev-board-list .board-card-peek-one > img { width: 100%; height: 100%; object-fit: cover; }
-html:root #dev-board-list .board-card-peek-veil {
+html:root :is(#ai-screen, #dev-board-list) .board-card-peek-one[data-cast] { box-shadow: -4px 0 7px -2px var(--peek-cast); }
+html:root[dir="rtl"] :is(#ai-screen, #dev-board-list) .board-card-peek-one[data-cast] { box-shadow: 4px 0 7px -2px var(--peek-cast); }
+html:root :is(#ai-screen, #dev-board-list) .board-card-peek-one[data-board-card-peek-one="back"] { background: var(--peek-back); }
+html:root :is(#ai-screen, #dev-board-list) .board-card-peek-one > img { width: 100%; height: 100%; object-fit: cover; }
+html:root :is(#ai-screen, #dev-board-list) .board-card-peek-veil {
   position: absolute; inset: 0; pointer-events: none;
   background: rgb(0 0 0); opacity: calc(var(--peek-veil, 0) * var(--peek-veil-k));
 }
-html:root #dev-board-list .board-card-chev { width: 18px; height: 18px; flex: none; color: var(--one-ink-3); }
-html:root #dev-board-list .board-card[data-owe] .board-card-chev { color: inherit; }
-html:root #dev-board-list .board-card-less { display: inline-flex; flex: none; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; white-space: nowrap; color: inherit; opacity: .8; }
-html:root #dev-board-list .board-card-less > .board-card-chev { color: inherit; }
+html:root :is(#ai-screen, #dev-board-list) .board-card-chev { width: 18px; height: 18px; flex: none; color: var(--one-ink-3); }
+html:root :is(#ai-screen, #dev-board-list) .board-card[data-owe] .board-card-chev { color: inherit; }
+html:root :is(#ai-screen, #dev-board-list) .board-card-less { display: inline-flex; flex: none; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; white-space: nowrap; color: inherit; opacity: .8; }
+html:root :is(#ai-screen, #dev-board-list) .board-card-less > .board-card-chev { color: inherit; }
 /* What is moving, beside the name. */
-html:root #dev-board-list .board-card-badge { flex: none; }
+html:root :is(#ai-screen, #dev-board-list) .board-card-badge { flex: none; }
 /* What it is made of: the card's own ink, then each fact paler. */
-html:root #dev-board-list .board-card { --board-card-tone: var(--one-ink-2); }
-html:root #dev-board-list .board-card[data-owe] { --board-card-tone: var(--one-sky-ink); }
-html:root #dev-board-list .board-card[data-ai-sheet="progress"] { --board-card-tone: var(--lit-ink); }
-html:root #dev-board-list .board-card [data-shade="0"] { --board-card-shade: var(--board-card-tone); }
-html:root #dev-board-list .board-card [data-shade="1"] { --board-card-shade: color-mix(in srgb, var(--board-card-tone) 40%, transparent); }
-html:root #dev-board-list .board-card [data-shade="2"] { --board-card-shade: color-mix(in srgb, var(--board-card-tone) 24%, transparent); }
-html:root #dev-board-list .board-card [data-shade="3"] { --board-card-shade: color-mix(in srgb, var(--board-card-tone) 14%, transparent); }
-html:root #dev-board-list .board-card-facts { display: flex; flex-wrap: nowrap; align-items: center; gap: 2px 14px; text-overflow: clip; }
-html:root #dev-board-list .board-card-fact { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
-html:root #dev-board-list .board-card-key { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--board-card-shade); }
-html:root #dev-board-list .board-card-bar { display: flex; gap: 3px; width: min(100%, 320px); height: 8px; margin-top: 4px; }
-html:root #dev-board-list .board-card-bar > i { display: block; flex-basis: 0; min-width: 8px; height: 100%; border-radius: 4px; background: var(--board-card-shade); }
+html:root :is(#ai-screen, #dev-board-list) .board-card { --board-card-tone: var(--one-ink-2); }
+html:root :is(#ai-screen, #dev-board-list) .board-card[data-owe] { --board-card-tone: var(--one-sky-ink); }
+html:root :is(#ai-screen, #dev-board-list) .board-card:is([data-ai-sheet="progress"], [data-ai-sheet="busy"]) { --board-card-tone: var(--lit-ink); }
+html:root :is(#ai-screen, #dev-board-list) .board-card [data-shade="0"] { --board-card-shade: var(--board-card-tone); }
+html:root :is(#ai-screen, #dev-board-list) .board-card [data-shade="1"] { --board-card-shade: color-mix(in srgb, var(--board-card-tone) 40%, transparent); }
+html:root :is(#ai-screen, #dev-board-list) .board-card [data-shade="2"] { --board-card-shade: color-mix(in srgb, var(--board-card-tone) 24%, transparent); }
+html:root :is(#ai-screen, #dev-board-list) .board-card [data-shade="3"] { --board-card-shade: color-mix(in srgb, var(--board-card-tone) 14%, transparent); }
+html:root :is(#ai-screen, #dev-board-list) .board-card-facts { display: flex; flex-wrap: nowrap; align-items: center; gap: 2px 14px; text-overflow: clip; }
+html:root :is(#ai-screen, #dev-board-list) .board-card-fact { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+html:root :is(#ai-screen, #dev-board-list) .board-card-key { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--board-card-shade); }
+html:root :is(#ai-screen, #dev-board-list) .board-card-bar { display: flex; gap: 3px; width: min(100%, 320px); height: 8px; margin-top: 4px; }
+html:root :is(#ai-screen, #dev-board-list) .board-card-bar > i { display: block; flex-basis: 0; min-width: 8px; height: 100%; border-radius: 4px; background: var(--board-card-shade); }
 /* Done's week: a bar a day, green as a finished count is; a day not read yet dashed; a day to come its letter alone. */
-html:root #dev-board-list .board-card-days { display: flex; align-items: flex-end; gap: 6px; height: 34px; margin-top: 4px; }
-html:root #dev-board-list .board-card-day { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; width: 16px; height: 100%; }
-html:root #dev-board-list .board-card-day > i { display: block; width: 12px; height: 3px; border-radius: 3px; background: var(--state-ok); }
-html:root #dev-board-list .board-card-day[data-day="none"] > i { background: var(--one-quiet); }
-html:root #dev-board-list .board-card-day[data-day="unread"] > i { height: 12px; background: transparent; outline: 1px dashed var(--one-field-line); outline-offset: -1px; }
-html:root #dev-board-list .board-card-day[data-day="later"] > i { background: transparent; }
-html:root #dev-board-list .board-card-day > b { font-size: 10px; line-height: 11px; font-weight: 600; color: var(--one-ink-3); }
-html:root #dev-board-list .board-card-day[data-today] > b { color: var(--one-ink); }
-html:root #dev-board-list .board-card-day[data-day="later"] > b { opacity: .55; }
+html:root :is(#ai-screen, #dev-board-list) .board-card-days { display: flex; align-items: flex-end; gap: 6px; height: 34px; margin-top: 4px; }
+html:root :is(#ai-screen, #dev-board-list) .board-card-day { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; width: 16px; height: 100%; }
+html:root :is(#ai-screen, #dev-board-list) .board-card-day > i { display: block; width: 12px; height: 3px; border-radius: 3px; background: var(--state-ok); }
+html:root :is(#ai-screen, #dev-board-list) .board-card-day[data-day="none"] > i { background: var(--one-quiet); }
+html:root :is(#ai-screen, #dev-board-list) .board-card-day[data-day="unread"] > i { height: 12px; background: transparent; outline: 1px dashed var(--one-field-line); outline-offset: -1px; }
+html:root :is(#ai-screen, #dev-board-list) .board-card-day[data-day="later"] > i { background: transparent; }
+html:root :is(#ai-screen, #dev-board-list) .board-card-day > b { font-size: 10px; line-height: 11px; font-weight: 600; color: var(--one-ink-3); }
+html:root :is(#ai-screen, #dev-board-list) .board-card-day[data-today] > b { color: var(--one-ink); }
+html:root :is(#ai-screen, #dev-board-list) .board-card-day[data-day="later"] > b { opacity: .55; }
 @container ai-list (max-width: 519.98px) {
-  html:root #dev-board-list .board-card-facts { flex-wrap: wrap; }
-  html:root #dev-board-list .board-card-bar { width: 100%; }
+  html:root :is(#ai-screen, #dev-board-list) .board-card-facts { flex-wrap: wrap; }
+  html:root :is(#ai-screen, #dev-board-list) .board-card-bar { width: 100%; }
 }
 @container ai-list (max-width: 519.98px) {
-  html:root #dev-board-list .board-card-head { gap: 14px; min-height: 72px; padding: 14px 16px; }
-  html:root #dev-board-list .board-card-n { min-width: 36px; font-size: 28px; line-height: 32px; }
-  html:root #dev-board-list .board-card-peek { display: none; }
-  html:root #dev-board-list .board-card-less { font-size: 0; gap: 0; }
+  html:root :is(#ai-screen, #dev-board-list) .board-card-head { gap: 14px; min-height: 72px; padding: 14px 16px; }
+  html:root :is(#ai-screen, #dev-board-list) .board-card-n { min-width: 36px; font-size: 28px; line-height: 32px; }
+  html:root :is(#ai-screen, #dev-board-list) .board-card-peek { display: none; }
+  html:root :is(#ai-screen, #dev-board-list) .board-card-less { font-size: 0; gap: 0; }
 }
 
 /* ── PICTURE ROWS on the new Workshop's list (30 Nov 2026): each row leads with
    its change's after still (features/ai/lists.tsx RowTile `pic`), or its
    project's tile framed in the picture's place, and its number alone in the
    narrowed column beside it: the list is one project's, so no row names it. */
-html:root #dev-board-list[data-board-list-look="cards"] .ai-lists [data-ai-line] > .ai-row-pic {
+html:root :is(#ai-screen, #dev-board-list[data-board-list-look="cards"]) .ai-lists [data-ai-line] > .ai-row-pic {
   display: inline-flex; align-items: center; justify-content: center; width: 64px; height: 40px;
   border-radius: 9px; background: var(--one-surface); box-shadow: inset 0 0 0 1px var(--one-hair);
 }
-html:root #dev-board-list[data-board-list-look="cards"] .ai-lists [data-ai-line] > .ai-row-pic > img { display: block; width: 100%; height: 100%; object-fit: cover; }
-html:root #dev-board-list[data-board-list-look="cards"] .ai-lists [data-ai-line] > .ai-row-pic > :is(.app-icon-tile, span) { width: 24px; height: 24px; border-radius: 7px; }
+html:root :is(#ai-screen, #dev-board-list[data-board-list-look="cards"]) .ai-lists [data-ai-line] > .ai-row-pic > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+html:root :is(#ai-screen, #dev-board-list[data-board-list-look="cards"]) .ai-lists [data-ai-line] > .ai-row-pic > :is(.app-icon-tile, span) { width: 24px; height: 24px; border-radius: 7px; }
 html:root #dev-board-list[data-board-list-look="cards"] .ai-lists .ai-row-project { width: 3.75rem; }
 /* A row with no picture (a request, a question, a change not shot yet) frames
    what it is, its glyph (features/ai/glyph-tile.tsx), on the quiet fill, and
    so does the shut card's peek: never the project's tile, which on a list of
    one project's was the same tile down the whole list. */
-html:root #dev-board-list[data-board-list-look="cards"] .ai-lists [data-ai-line] > .ai-row-pic[data-ai-row-pic="glyph"] { background: var(--one-quiet); box-shadow: none; color: var(--one-ink-2); }
-html:root #dev-board-list[data-board-list-look="cards"] .ai-lists [data-ai-line] > .ai-row-pic > .ai-row-pic-glyph { width: 20px; height: 20px; }
-html:root #dev-board-list .board-card-peek-one[data-board-card-peek-one="glyph"] { background: linear-gradient(var(--one-quiet), var(--one-quiet)), var(--one-surface); color: var(--one-ink-2); }
-html:root #dev-board-list .board-card[data-owe] .board-card-peek-one[data-board-card-peek-one="glyph"] { color: var(--one-sky-ink); }
-html:root #dev-board-list .board-card-peek-one > .ai-row-pic-glyph { width: 16px; height: 16px; }
-html:root #dev-board-list[data-board-list-look="cards"] .ai-lists [data-ai-row] + [data-ai-row]::before,
-html:root #dev-board-list[data-board-list-look="cards"] .ai-lists [data-ai-row] + [data-ai-group-rest] > div > [data-ai-row]:first-child::before { inset-inline-start: 84px; }
+html:root :is(#ai-screen, #dev-board-list[data-board-list-look="cards"]) .ai-lists [data-ai-line] > .ai-row-pic[data-ai-row-pic="glyph"] { background: var(--one-quiet); box-shadow: none; color: var(--one-ink-2); }
+html:root :is(#ai-screen, #dev-board-list[data-board-list-look="cards"]) .ai-lists [data-ai-line] > .ai-row-pic > .ai-row-pic-glyph { width: 20px; height: 20px; }
+html:root :is(#ai-screen, #dev-board-list) .board-card-peek-one[data-board-card-peek-one="glyph"] { background: linear-gradient(var(--one-quiet), var(--one-quiet)), var(--one-surface); color: var(--one-ink-2); }
+html:root :is(#ai-screen, #dev-board-list) .board-card[data-owe] .board-card-peek-one[data-board-card-peek-one="glyph"] { color: var(--one-sky-ink); }
+html:root :is(#ai-screen, #dev-board-list) .board-card-peek-one > .ai-row-pic-glyph { width: 16px; height: 16px; }
+html:root :is(#ai-screen, #dev-board-list[data-board-list-look="cards"]) .ai-lists [data-ai-row] + [data-ai-row]::before,
+html:root :is(#ai-screen, #dev-board-list[data-board-list-look="cards"]) .ai-lists [data-ai-row] + [data-ai-group-rest] > div > [data-ai-row]:first-child::before { inset-inline-start: 84px; }
+/* 1 Dec 2026 (one task list): the Homeroom bot tab's picture rows keep its
+   project's name over the number, so its column keeps the tab's width
+   (THE ROW BY THE LIST'S OWN WIDTH). Under 520px of list, on the tab and on
+   the new Workshop's list alike, the row is the tab's narrow row (the title
+   on up to two lines over "project · number") with a small picture in the
+   tile's place. */
+@container ai-list (max-width: 519.98px) {
+  html:root :is(#ai-screen, #dev-board-list[data-board-list-look="cards"]) .ai-lists [data-ai-line] > .ai-row-pic { width: 44px; height: 30px; border-radius: 7px; }
+  html:root :is(#ai-screen, #dev-board-list[data-board-list-look="cards"]) .ai-lists [data-ai-line] > .ai-row-pic > .ai-row-pic-glyph { width: 16px; height: 16px; }
+  html:root :is(#ai-screen, #dev-board-list[data-board-list-look="cards"]) .ai-lists [data-ai-row] + [data-ai-row]::before,
+  html:root :is(#ai-screen, #dev-board-list[data-board-list-look="cards"]) .ai-lists [data-ai-row] + [data-ai-group-rest] > div > [data-ai-row]:first-child::before { inset-inline-start: 64px; }
+}
 
 /* ── THE NEW WORKSHOP'S DONE CARD, OPEN (30 Nov 2026, list/done-weeks.tsx):
    this week's rows and their one Show more, then Earlier weeks, a small
