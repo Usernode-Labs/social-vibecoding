@@ -691,3 +691,54 @@ test('an archived session or change is Done, by the week it was archived, keepin
   // Dated by when it was archived.
   assert.match(read('public/js/app-view.js'), /at: Date\.parse\(s\.archived_at \|\| s\.last_activity_at \|\| s\.updated_at \|\| s\.created_at \|\| ''\) \|\| 0,/);
 });
+
+test('release stalls: a merged change of Homeroom itself reads Going live while its release runs, Release failed in Done once it failed', () => {
+  // The rules: Going live turns while its release runs, and is a state while nothing does.
+  assert.deepEqual(r.tagOf({ stage: 'almost', word: r.GOING_LIVE_WORD }), { kind: 'work', id: 'project:boardList.goingLive' });
+  assert.equal(say(r.tagOf({ stage: 'almost', word: r.GOING_LIVE_WORD })), 'Going live');
+  assert.equal(r.tagOf({ stage: 'almost', idle: true, word: r.GOING_LIVE_WORD }).kind, 'state');
+  assert.equal(r.tagOf({ stage: 'almost' }), null, 'any other change keeps the list\'s own words');
+  assert.equal(r.runningOf({ stage: 'almost', word: r.GOING_LIVE_WORD }), true, 'a working tag only on a running row');
+  assert.equal(r.cardOf({ stage: 'done', word: r.RELEASE_FAILED_WORD }), 'done');
+  assert.deepEqual(r.tagOf({ stage: 'done', word: r.RELEASE_FAILED_WORD }), { kind: 'state', id: 'project:boardList.releaseFailed' });
+  assert.equal(say(r.tagOf({ stage: 'done', word: r.RELEASE_FAILED_WORD })), 'Release failed');
+  assert.equal(r.tagOf({ stage: 'done' }), null, 'Done keeps its own words otherwise');
+
+  // The tab: its thread carries the release (services/ai-work.js markReleases).
+  const m = loadTsx('frontend/src/features/ai/model.ts');
+  const th = (extra = {}) => ({ threadId: 1, number: 7, kind: 'work', title: 'T', app: null, change: { id: 4, number: 7 }, href: '', group: 'next', at: null, work: { stage: 'going_live' }, ...extra });
+  assert.equal(say(r.tagOf(m.threadTask(th({ release: { state: 'next', etaAt: null } })))), 'Going live');
+  assert.equal(r.tagOf(m.threadTask(th())), null, 'a child app\'s change, with no release, keeps its words');
+  const failed = m.threadTask(th({ releaseFailed: true, release: { state: 'waiting', etaAt: null } }));
+  assert.equal(r.cardOf(failed), 'done');
+  assert.equal(say(r.tagOf(failed)), 'Release failed');
+
+  // The Workshop: its Done row's brief says where its release is (AppView, off routes/votes.js).
+  const l = loadTsx('frontend/src/features/dev-board/list/model.ts');
+  const brief = { kind: 'live', noun: 'change', n: 9, by: '', mine: false, requested: false, category: '', replies: 0, linked: [], closed: [], stage: 'live', at: 0, ago: '', tags: [], vote: null };
+  const done = (b) => ({ key: 'k', entry: { key: 'k', col: 'done', row: { t: 'card', key: 'k', card: {}, brief: b }, thread: 'c:9', ref: null }, line: null, end: { kind: 'tick' } });
+  // One place for it in both lists: not live yet is In progress, Going live, running; failed is Done.
+  const tabGoing = m.threadTask(th({ release: { state: 'next', etaAt: null } }));
+  const shopGoing = l.entryTask(done({ ...brief, release: 'going' }));
+  for (const [who, f] of [['tab', tabGoing], ['workshop', shopGoing]]) {
+    assert.equal(r.cardOf(f), 'progress', `${who}: not live yet is In progress`);
+    assert.deepEqual(r.tagOf(f), { kind: 'work', id: 'project:boardList.goingLive' }, who);
+    assert.equal(r.runningOf(f), true, `${who}: counted as running`);
+  }
+  assert.deepEqual(r.factsOf('progress', [shopGoing]).map((f) => f.id), ['project:boardList.card.progress.running']);
+  const shopFailed = l.entryTask(done({ ...brief, release: 'failed' }));
+  assert.equal(r.cardOf(shopFailed), 'done');
+  assert.deepEqual(r.tagOf(shopFailed), { kind: 'state', id: 'project:boardList.releaseFailed' });
+  assert.deepEqual(r.tagOf(shopFailed), r.tagOf(failed), 'the same words in both lists');
+  assert.equal(r.cardOf(l.entryTask(done(brief))), 'done', 'live: Done');
+  assert.equal(r.tagOf(l.entryTask(done(brief))), null, 'live: its tick');
+
+  // Where the brief and the Done rows read it.
+  const appView = read('public/js/app-view.js');
+  assert.match(appView, /it\.release_failed === true \? 'failed'\s*: \(it\.deployment_state === 'deploying' \|\| it\.deployment_state === 'stalled'\) \? 'going' : null/);
+  const boardList = read('frontend/src/features/dev-board/list/board-list.tsx');
+  assert.match(boardList, /mark\(withTag\(item\.line, sayTag\), 'done'/);
+  assert.match(boardList, /\.\.\.standing\(groups\.done\.filter\(goingLive\), 'review'\)/, 'the Workshop takes a going-live row out of Done into In progress');
+  assert.match(boardList, /groups\.done\.filter\(\(item\) => !goingLive\(item\)\)/);
+  assert.match(read('src/routes/votes.js'), /if \(releaseWatch\.ESCALATED\.has\(stall\.phase\)\) row\.release_failed = true;/);
+});

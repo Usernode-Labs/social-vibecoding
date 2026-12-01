@@ -382,6 +382,7 @@ export function useAiLines({
   pictures = false, week = null,
 }: AiLinesInput) {
   const t = useMessages('messages');
+  const tp = useMessages('project');
   const locale = getDateLocale();
   // The three bands' row (VERBS above): the project's name, its number as
   // the list writes it, and the second line, its reason then its time.
@@ -542,8 +543,11 @@ export function useAiLines({
       by: th.by || null,
     };
   };
-  const progressShown = progress.filter((x) => shows(x.app));
-  const waitingShown = waiting.filter((x) => shows(x.app));
+  // 1 Dec 2026 (release stalls): a merged change whose release failed is
+  // Done's, "Release failed" (threadTask), not In progress's.
+  const failedShown = [...progress, ...waiting].filter((x) => x.releaseFailed === true && shows(x.app));
+  const progressShown = progress.filter((x) => shows(x.app) && x.releaseFailed !== true);
+  const waitingShown = waiting.filter((x) => shows(x.app) && x.releaseFailed !== true);
   // 2 Nov 2026 (#6160): under way and waiting are one card of their own, in
   // that order within a project so the rows read work first, then the wait.
   // #6158: what is moving leads; the waiting rows nobody is moving fold away
@@ -613,6 +617,19 @@ export function useAiLines({
       // Mobile polish 05: it went live since the last visit, or has
       // messages you have not read.
       isNew: !!visit && ((th.unread || 0) > 0 || arrivedInDone(visit, threadIdentity(th), th.at, true)),
+    };
+  }));
+  // Its row in Done: its tile, and "Release failed" where a live one has its tick.
+  const failedLines: Line[] = kept(failedShown.map((th) => {
+    const failed = tp('project:boardList.releaseFailed');
+    return {
+      ...threadLine(th),
+      key: `failed:${th.threadId}`,
+      glyph: glyphOf({ stage: 'done' }, threadKind(th)),
+      right: failed,
+      end: { kind: 'state', text: failed },
+      task: threadTask(th),
+      past: 'change',
     };
   }));
   const liveBehind = liveLines.some((line) => line.owe);
@@ -692,7 +709,7 @@ export function useAiLines({
   // Mobile polish 05: newest first puts what finished since your last visit
   // at the top already; new first lifts only a seen row's unread messages.
   const doneLines: Line[] = newFirst([
-    ...newestFirst(liveLines).filter(ofKind),
+    ...newestFirst([...failedLines, ...liveLines]).filter(ofKind),
     ...historyLines.filter((line) => !liveIds.has(pastIds.get(line.key) || '') && ofKind(line)),
   ]);
   // Mobile polish 05: how many of each band's rows are new, as its heading's

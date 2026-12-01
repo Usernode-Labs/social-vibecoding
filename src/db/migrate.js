@@ -383,7 +383,6 @@ const STAGING_SEEDS = Object.freeze([
   // The merges-paused banner's shots: three fake projects whose main is red,
   // each with a fix request Homeroom bot filed at a different stage.
   stagingSeed('seedStagingMainPausedFix', async (pool, config) => { await seedStagingMainPausedFix(pool); }),
-  // #6599's shots: the capture member's own built draft, ready to put up for a vote.
   stagingSeed('seedStagingReadyDraftChange', async (pool, config) => { await seedStagingReadyDraftChange(pool); }),
   // #6225's shots: a change of the capture member's up for a vote that
   // closes three requests, one of them filed by someone else, so the Votes

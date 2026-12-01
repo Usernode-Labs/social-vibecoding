@@ -5,4 +5,4 @@
  */
 
 export { DevBoardFrame } from '../../frontend/src/features/dev-board/board-frame';
-export { releaseStallStore, releaseStallText } from '../../frontend/src/features/dev-board/release-stall-store';
+export { releaseStallStore, releaseStallText, releaseStallView } from '../../frontend/src/features/dev-board/release-stall-store';

@@ -97,8 +97,8 @@ import {
 import type { WorkStatePush } from '../../../lib/work-state';
 import { WORKSHOP_CHAT_HOST } from './beside-chat';
 import { usePrefs } from './prefs';
-import { TaskCards } from './task-cards';
-import { doneWords, glyphOf, rowNumbers } from './task-model';
+import { TaskCards, withTag } from './task-cards';
+import { doneWords, glyphOf, rowNumbers, type TaskWords } from './task-model';
 import { useProjectSearch } from './project-search';
 import { setCardOpen, useOpenCards, type CardKey } from './open-cards';
 import { DoneWeeks, dayStartUtc, doneDays, doneRows, yoursDoneHead, type DoneItem } from './done-weeks';
@@ -538,13 +538,17 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
       ...line, right: notStarted, owe: false, end: { kind: 'state', text: notStarted },
     }) as Line, as] as const),
   ];
-  const baseMoving = [...standing(groups.making, 'making'), ...standing(groups.review, 'review')];
+  // 1 Dec 2026 (release stalls): a merged change of Homeroom itself that is
+  // not live yet is In progress, "Going live", in both lists (./model.ts
+  // entryTask); the board's Done column holds it, so it is taken from there.
+  const goingLive = (item: Item<Line>) => !!newWorkshop && item.entry?.col === 'done' && item.entry.row.brief?.release === 'going';
+  const baseMoving = [...standing(groups.making, 'making'), ...standing(groups.review, 'review'), ...standing(groups.done.filter(goingLive), 'review')];
   // Done: when each went live; on the new Workshop, with the viewer's own
   // private threads about this project marked done this week, Only you.
   const closedMine = newWorkshop && !filtering ? lines.liveLines.filter((line) => line.kind === 'closed')
     .map((line) => ({ line: onlyYou({ ...line, pic: null }), at: Date.parse(String(line.at || '')) || 0 })) : [];
   const baseDone = [
-    ...groups.done.flatMap((item) => itemLines([item]).map((line) => ({ line, at: Number(item.entry?.row.brief?.at) || 0 }))),
+    ...groups.done.filter((item) => !goingLive(item)).flatMap((item) => itemLines([item]).map((line) => ({ line, at: Number(item.entry?.row.brief?.at) || 0 }))),
     ...closedMine,
   ].sort((a, b) => b.at - a.at);
   // The visit: open while the list is on screen, its record what the list
@@ -588,7 +592,10 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   const needsMarked = newFirst(baseNeeds.map((line) => mark(line, 'needs')));
   const othersMarked = newFirst(baseOthers.map(([line, as]) => mark(line, 'busy', as)));
   const movingMarked = newFirst(baseMoving.map(([line, as]) => mark(line, 'busy', as)));
-  const doneMarked = baseDone.map((item) => ({ line: mark(item.line, 'done', '', item.at), at: item.at }));
+  // 1 Dec 2026 (release stalls): a Done row whose source says more than
+  // "Live" ("Release failed") wears that tag (./task-model.ts).
+  const sayTag = (w: TaskWords) => t(w.id, w.values);
+  const doneMarked = baseDone.map((item) => ({ line: mark(withTag(item.line, sayTag), 'done', '', item.at), at: item.at }));
 
   // ── The bands ──────────────────────────────────────────────────────────
   // The tab's own (../../ai/lists.tsx Band): its card, its strip, its rows

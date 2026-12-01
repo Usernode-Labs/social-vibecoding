@@ -5139,6 +5139,102 @@
     "text": "Take a look",
     "description": "Button on the amber banner at the top of a project’s page while merges are paused because the automated tests of the main code branch fail. \"main\" is the branch’s name and stays as it is. Homeroom bot could not fix them on its own; opens the fix request so a person can pick it up."
   },
+  "releaseStall.member.notLive": {
+    "text": "Homeroom's latest update isn't live yet. Homeroom bot is looking into it.",
+    "description": "Banner above the platform project's Workshop list, shown to members (not admins) when a merged change of Homeroom itself failed to go live even after an automatic retry, or got stuck. Homeroom bot has been asked to fix it; a 'Follow it' link to that request may follow."
+  },
+  "releaseStall.followIt": {
+    "text": "Follow it",
+    "description": "Link at the end of the release banner on the platform project's Workshop: opens the request Homeroom bot was given about a release that failed, to follow its progress. 'Follow' is a verb."
+  },
+  "releaseStall.rerun": {
+    "text": "Re-run release",
+    "description": "Button in the release banner on the platform project's Workshop, for full admins only: asks GitHub to run the failed release workflow's failed jobs again. 'Re-run' is a verb."
+  },
+  "releaseStall.rerunning": {
+    "text": "Re-running…",
+    "description": "The 'Re-run release' button in the platform project's Workshop release banner while its request to GitHub is under way."
+  },
+  "releaseStall.rerunAsked": {
+    "text": "Asked GitHub to re-run it.",
+    "description": "Short line in the platform project's Workshop release banner after a full admin pressed 'Re-run release' and GitHub accepted the re-run."
+  },
+  "releaseStall.rerunFailed": {
+    "text": "GitHub did not take the re-run. Try again, or re-run it on GitHub.",
+    "description": "Short line in the platform project's Workshop release banner after a full admin pressed 'Re-run release' and the request did not go through."
+  },
+  "releaseStall.admin.retrying.pr": {
+    "text": "The release of PR {{pr}} failed. Retrying it once automatically.",
+    "description": "On the platform project's Workshop, in the banner above the list, for admins: the release workflow for a merged pull request failed, and Homeroom has asked GitHub to run it again once. {{pr}} is the pull request's number. A quiet grey line, not a warning."
+  },
+  "releaseStall.admin.retrying.commit": {
+    "text": "The release of commit {{commit}} failed. Retrying it once automatically.",
+    "description": "On the platform project's Workshop, in the banner above the list, for admins: as the PR version, for a commit pushed straight to main. {{commit}} is the commit's short id."
+  },
+  "releaseStall.admin.slow.pr": {
+    "text": "The release of PR {{pr}} is taking longer than usual.",
+    "description": "On the platform project's Workshop, in the banner above the list, for admins: the release workflow for a merged pull request is still running well past its usual few minutes. {{pr}} is the pull request's number. A quiet grey line."
+  },
+  "releaseStall.admin.slow.commit": {
+    "text": "The release of commit {{commit}} is taking longer than usual.",
+    "description": "On the platform project's Workshop, in the banner above the list, for admins: as the PR version, for a commit pushed straight to main. {{commit}} is the commit's short id."
+  },
+  "releaseStall.admin.failedTwice.pr": {
+    "text": "The release of PR {{pr}} failed twice. Homeroom bot is looking into it.",
+    "description": "On the platform project's Workshop, in the banner above the list, for admins: the release workflow for a merged pull request failed, the automatic retry failed too, and Homeroom bot was asked to fix it. {{pr}} is the pull request's number. An amber warning."
+  },
+  "releaseStall.admin.failedTwice.commit": {
+    "text": "The release of commit {{commit}} failed twice. Homeroom bot is looking into it.",
+    "description": "On the platform project's Workshop, in the banner above the list, for admins: as the PR version, for a commit pushed straight to main. {{commit}} is the commit's short id."
+  },
+  "releaseStall.admin.failed.pr": {
+    "text": "The release of PR {{pr}} failed, and it could not be retried. Homeroom bot is looking into it.",
+    "description": "On the platform project's Workshop, in the banner above the list, for admins: the release workflow for a merged pull request failed and Homeroom was not allowed to run it again, so Homeroom bot was asked to fix it. {{pr}} is the pull request's number. An amber warning."
+  },
+  "releaseStall.admin.failed.commit": {
+    "text": "The release of commit {{commit}} failed, and it could not be retried. Homeroom bot is looking into it.",
+    "description": "On the platform project's Workshop, in the banner above the list, for admins: as the PR version, for a commit pushed straight to main. {{commit}} is the commit's short id."
+  },
+  "releaseStall.admin.stuck.pr": {
+    "text": "PR {{pr}} built, but the site hasn't switched to it. Homeroom bot is looking into it.",
+    "description": "On the platform project's Workshop, in the banner above the list, for admins: the release of a merged pull request was built and published, but the running site is still the previous version; Homeroom bot was asked to fix it. {{pr}} is the pull request's number. An amber warning."
+  },
+  "releaseStall.admin.stuck.commit": {
+    "text": "Commit {{commit}} built, but the site hasn't switched to it. Homeroom bot is looking into it.",
+    "description": "On the platform project's Workshop, in the banner above the list, for admins: as the PR version, for a commit pushed straight to main. {{commit}} is the commit's short id."
+  },
+  "releaseStall.admin.unknown.pr": {
+    "text": "PR {{pr}} merged, but no release run could be found for it. Homeroom bot is looking into it.",
+    "description": "On the platform project's Workshop, in the banner above the list, for admins: a merged pull request has not gone live and GitHub shows no release workflow run for it; Homeroom bot was asked to look. {{pr}} is the pull request's number. An amber warning."
+  },
+  "releaseStall.admin.unknown.commit": {
+    "text": "Commit {{commit}} landed on main, but no release run could be found for it. Homeroom bot is looking into it.",
+    "description": "On the platform project's Workshop, in the banner above the list, for admins: as the PR version, for a commit pushed straight to main. {{commit}} is the commit's short id."
+  },
+  "releaseStall.admin.invisible.pr": {
+    "text": "PR {{pr}} only changed tests, so nothing visible is waiting. It goes out with the next release.",
+    "description": "On the platform project's Workshop, in the banner above the list, for admins: the release of a merged pull request is stuck, but every change waiting changed only tests or documentation, so nobody using Homeroom would notice; the next release carries it. {{pr}} is the pull request's number. A quiet grey line."
+  },
+  "releaseStall.admin.invisible.commit": {
+    "text": "Commit {{commit}} only changed tests, so nothing visible is waiting. It goes out with the next release.",
+    "description": "On the platform project's Workshop, in the banner above the list, for admins: as the PR version, for a commit pushed straight to main. {{commit}} is the commit's short id."
+  },
+  "releaseStall.admin.tag.retrying": {
+    "text": "Retrying the release",
+    "description": "Working tag, with a turning mark, in the admins' release banner on the platform project's Workshop: Homeroom is running the failed release once more."
+  },
+  "releaseStall.admin.tag.releasing": {
+    "text": "Releasing",
+    "description": "Working tag, with a turning mark, in the admins' release banner on the platform project's Workshop: the release is still running, when how long it has taken is not known."
+  },
+  "releaseStall.admin.tag.releasingFor_one": {
+    "text": "Releasing · {{count}} min",
+    "description": "Working tag, with a turning mark, in the admins' release banner on the platform project's Workshop: the release is still running, and has taken {{count}} minute since the change merged. 'min' is short for minutes."
+  },
+  "releaseStall.admin.tag.releasingFor_other": {
+    "text": "Releasing · {{count}} min",
+    "description": "Working tag, with a turning mark, in the admins' release banner on the platform project's Workshop: the release is still running, and has taken {{count}} minutes since the change merged, e.g. 'Releasing · 14 min'. 'min' is short for minutes."
+  },
   "releaseStall.openRun": {
     "text": "Open the workflow run",
     "description": "Link at the end of the amber 'merged but not released' banner on the platform project's page: opens, on GitHub, the run of the release workflow the banner is about. 'Open' is a verb; 'run' is a noun."
@@ -7470,6 +7566,14 @@
   "boardList.checking": {
     "text": "Checking",
     "description": "Working tag, with a turning mark, at the end of a change's row under In progress, on a project's Workshop list and on the Homeroom bot tab: the change was just submitted and its automated checks, preview build or before-and-after screenshots are still running, so it is not up for a vote yet."
+  },
+  "boardList.goingLive": {
+    "text": "Going live",
+    "description": "Tag at the end of a merged change's row on a project's Workshop list and on the Homeroom bot tab, for a change to Homeroom itself: it has merged and the release that carries it is on its way (a working tag with a turning mark while the release runs)."
+  },
+  "boardList.releaseFailed": {
+    "text": "Release failed",
+    "description": "Tag at the end of a merged change's row under Done, on the platform project's Workshop list and on the Homeroom bot tab: the change merged, but the release that should carry it failed even after one automatic retry, or got stuck. Homeroom bot has been asked to fix it."
   },
   "boardList.mergingSoon": {
     "text": "Merging in a few minutes",

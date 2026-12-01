@@ -429,6 +429,11 @@ function stagingMockIssues(repoUrl) {
       + 'Expected: the preference persists across reloads.', 2),
     mk(9006503, '[Mock] Dark mode toggle forgets its setting after refresh',
       'Staging-only sample of a similar open request. Compare the two before deciding.', 3),
+    // 1 Dec 2026 (release stalls): the request Homeroom bot is given about
+    // the ?demo=1 release that failed twice (routes/votes.js DEMO_RELEASE_STALL),
+    // which the release banner's Follow it opens.
+    mk(9007361, '[Mock] Release failed: PR 910138',
+      'Staging-only mock request. The release workflow for PR 910138 failed, Homeroom re-ran its failed jobs once, and it failed again.', 1),
     mk(900002, '[Mock] Add a keyboard shortcut for voting',
       'Staging-only mock issue for previewing the Dev card list.\n\n'
       + 'Power users vote on a lot of proposals — pressing Y/N while a '

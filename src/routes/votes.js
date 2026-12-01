@@ -1513,6 +1513,21 @@ const DEMO_GOING_LIVE_ID = 9100035;
 // ?demo=1: a merge stuck behind a red release run (annotateDeploymentState's
 // release_block), in the words the lockfile gate writes.
 const DEMO_RELEASE_BLOCKED_ID = 9100038;
+// 1 Dec 2026 (release stalls): that merge's stall as release-watch.js records
+// one: re-run once automatically, red again, and Homeroom bot asked in the
+// mock request DEMO_RELEASE_STALL_REQUEST (routes/issues.js). ?demo=1 only.
+const DEMO_RELEASE_STALL_REQUEST = 9007361;
+const DEMO_RELEASE_STALL = () => {
+  const at = (minutes) => new Date(Date.now() - minutes * 60 * 1000).toISOString();
+  return {
+    sha: 'd'.repeat(40), prNumber: 910138, kind: 'workflow_failed', since: at(40), detectedAt: at(10),
+    running: 'e'.repeat(40), runUrl: null, runStatus: 'completed', runConclusion: 'failure',
+    failedJob: 'Audit all three lockfiles', failedStep: null, failedReason: null, runId: 910138,
+    retry: { at: at(35), runId: 910138, attempt: 1, outcome: 'requested', status: 201, failedAgainAt: at(25) },
+    invisible: false,
+    request: { number: DEMO_RELEASE_STALL_REQUEST, filedAt: at(25), title: 'Release failed: PR 910138' },
+  };
+};
 const DEMO_RELEASE_BLOCK = Object.freeze({
   job: 'Audit all three lockfiles',
   step: 'Run node scripts/security-audit.js',
@@ -1907,6 +1922,10 @@ async function annotateDeploymentState(config, pool, app, rows) {
       row.deployment_state = 'deployed';
     } else if ((stalledSha && normalizedSha(row.merge_commit_sha) === stalledSha) || heldBack(row)) {
       row.deployment_state = 'stalled';
+      // 1 Dec 2026 (release stalls): past its one retry, or stuck: its row
+      // reads "Release failed" (release-watch.js phaseOf); while it is only
+      // retrying, slow or carries nothing that ships, "Going live".
+      if (releaseWatch.ESCALATED.has(stall.phase)) row.release_failed = true;
       if (blockedBy) {
         row.release_block = {
           job: blockedBy.failedJob, step: blockedBy.failedStep, reason: blockedBy.failedReason, runUrl: blockedBy.runUrl,
@@ -4843,9 +4862,22 @@ function voteRoutes(config) {
       // carries one, so a child app's panel does not pay the read; the board
       // banner draws it.
       const releaseWatch = require('../services/release-watch');
-      const releaseStall = appRows[0].self_hosted
+      let releaseStall = appRows[0].self_hosted
         ? await releaseWatch.readStall(pool, appRows[0].id)
         : releaseWatch.describe(null);
+      // ?demo=1 on staging, Homeroom's own project with nothing stalled: the
+      // ?demo=1 release-blocked merge (DEMO_RELEASE_BLOCKED_ID, PR 910138)
+      // failed twice and Homeroom bot has the mock request about it, so the
+      // banner's words for each audience can be seen. Nothing is stored.
+      if (IS_STAGING && req.query.demo === '1' && appRows[0].self_hosted && !releaseStall.stalled) {
+        releaseStall = releaseWatch.describe({ release_stall: DEMO_RELEASE_STALL() }, null);
+      }
+      // 1 Dec 2026 (release stalls): who is looking decides what the banner
+      // says (dev-board/release-stall-store.ts): admins hear every phase,
+      // members only that an update is not live and who is on it; a full
+      // admin may press Re-run release.
+      releaseStall.viewer = req.user && req.user.isAdmin ? 'admin' : 'member';
+      releaseStall.canRerun = !!(releaseStall.canRerun && req.user && req.user.canAdminWrite);
       {
         const freshnessSvc = require('../services/proposal-freshness');
         const integrationSvc = require('../services/integration');
@@ -5308,6 +5340,8 @@ function voteRoutes(config) {
         const blockedDemo = rows.find((row) => row.row_type === 'pr' && Number(row.id) === DEMO_RELEASE_BLOCKED_ID);
         if (blockedDemo) {
           blockedDemo.deployment_state = 'stalled';
+          // Past its one retry (DEMO_RELEASE_STALL): "Release failed".
+          blockedDemo.release_failed = true;
           blockedDemo.release_block = { ...DEMO_RELEASE_BLOCK };
         }
         deployment = {

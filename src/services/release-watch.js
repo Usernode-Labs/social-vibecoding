@@ -98,6 +98,8 @@ async function workflowRun(octokit, owner, repo, sha) {
       conclusion: run.conclusion || null,
       url: run.html_url || null,
       id: run.id || null,
+      // Which attempt this is: 2 once the failed jobs were re-run (retryOnce).
+      attempt: Number.isInteger(run.run_attempt) ? run.run_attempt : null,
       // When it started running, for the release estimate (estimate).
       startedAt: run.run_started_at || null,
       // A finished run's last update is when it finished.
@@ -209,6 +211,291 @@ function asRecord(value) {
   return value && typeof value === 'object' && value.sha ? value : null;
 }
 
+// ── After a stall: retry once, then Homeroom bot ──────────────────────
+//
+// A red release run was, every time so far, a one-off (a registry
+// connection that dropped, a runner that went away), and the fix was a
+// person pressing Re-run on GitHub. So the watch does that itself, once per
+// commit: the first time a commit's run is red it re-runs the run's failed
+// jobs (retryOnce) and records the attempt on the stall (`retry`). Only once
+// that re-run is red too (`retry.failedAgainAt`), or GitHub would not let it
+// (403), or the release is stuck somewhere a re-run does not reach (the run
+// succeeded and the site never switched, or there is no run at all), does a
+// request go to Homeroom bot, at the front of its queue (fileStallRequest),
+// the way a red main's does (services/main-red-fix.js). One per commit, its
+// number kept on the stall (`request`), and closed once the release catches
+// up (converged).
+//
+// A stall of commits nobody can see (each changed only tests or docs since
+// the running build; invisibleStall) is still re-run, but files nothing and
+// shows members nothing: the board's banner says it to admins in one quiet
+// line (dev-board/release-stall-store.ts).
+
+// Paths that do not reach what anybody sees: the test suite, the docs (not
+// the legal pages the site serves), the top-level notes, and the agents'
+// own instructions. A prompt under src/prompts/ is behaviour, so a .md
+// anywhere else counts as shipping.
+const UNSHIPPED_PATHS = [
+  /^tests\//,
+  /^docs\/(?!legal\/)/,
+  /^[^/]+\.md$/i,
+  /^\.agents\//,
+  /^\.claude\//,
+  /^\.opencode\//,
+];
+
+/** Pure: whether every changed file is one that does not ship. An empty or unknown list is not. */
+function shipsNothing(files) {
+  const list = Array.isArray(files) ? files.filter((f) => typeof f === 'string' && f) : [];
+  return list.length > 0 && list.every((f) => UNSHIPPED_PATHS.some((re) => re.test(f)));
+}
+
+// What changed between the running build and the stalled commit, off
+// GitHub's compare. True when nothing of it ships, false when something
+// does, null when it could not be read (or the list was cut at GitHub's
+// 300 files, which is never "nothing"). Never throws.
+async function invisibleStall(octokit, owner, repo, running, sha) {
+  if (!running || !sha || !octokit?.rest?.repos?.compareCommitsWithBasehead) return null;
+  try {
+    const { data } = await octokit.rest.repos.compareCommitsWithBasehead({
+      owner, repo, basehead: `${running}...${sha}`, per_page: 100,
+    });
+    const files = ((data && data.files) || []).map((f) => f && f.filename);
+    if (files.length >= 300) return false;
+    return shipsNothing(files);
+  } catch (err) {
+    log.debug('release-watch', 'Could not read what the stalled commits changed', { repo: `${owner}/${repo}`, err: err.message });
+    return null;
+  }
+}
+
+/** Pure: the re-run came back red: a later attempt than the one re-run, or, where GitHub gave no attempt, a finish after the re-run was asked for. */
+function failedAgain(run, retry) {
+  if (!run || run.status !== 'completed' || !FAILED_CONCLUSIONS.has(run.conclusion) || !retry) return false;
+  if (Number.isInteger(run.attempt) && Number.isInteger(retry.attempt)) return run.attempt > retry.attempt;
+  const done = Date.parse(run.completedAt || '');
+  const asked = Date.parse(retry.at || '');
+  return Number.isFinite(done) && Number.isFinite(asked) && done > asked;
+}
+
+// GitHub's "Re-run failed jobs" for one run, with the App installation's
+// client (the writer: services/github.js getOctokit, a conductor's). The
+// poller's own client is that one on a conductor; on web it refuses writes.
+// Answers { outcome, status, error }: requested (GitHub took it), forbidden
+// (403: the installation is not allowed to, which no retry changes),
+// unavailable (no writer here) or failed (anything else). Never throws.
+async function rerunFailedJobs(owner, repo, runId, { writer = null } = {}) {
+  let client = writer;
+  try {
+    if (!client) client = await require('./github').getOctokit(owner);
+    await client.request('POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs', { owner, repo, run_id: runId });
+    return { outcome: 'requested', status: 201, error: null };
+  } catch (err) {
+    const status = Number(err && err.status) || null;
+    const error = String((err && err.message) || 'unknown').split('\n')[0].slice(0, 200);
+    if (status === 403) return { outcome: 'forbidden', status, error };
+    if (!client || (err && (err.code === 'workflow_role_required' || err.code === 'github_read_only'))) {
+      return { outcome: 'unavailable', status, error };
+    }
+    return { outcome: 'failed', status, error };
+  }
+}
+
+// The one automatic retry of a commit's red run, as the stall records it.
+async function retryOnce(owner, repo, run, { now = Date.now(), deps = {} } = {}) {
+  const rerun = deps.rerun || ((o, r, id) => rerunFailedJobs(o, r, id, { writer: deps.writer || null }));
+  const out = await rerun(owner, repo, run.id);
+  const retry = {
+    at: new Date(now).toISOString(),
+    runId: run.id,
+    attempt: Number.isInteger(run.attempt) ? run.attempt : null,
+    outcome: out.outcome,
+    status: out.status ?? null,
+  };
+  const level = out.outcome === 'requested' ? 'info' : 'warn';
+  log[level]('release-watch', 'Re-ran the failed release run once', {
+    repo: `${owner}/${repo}`, runId: run.id, outcome: out.outcome, status: out.status, err: out.error,
+  });
+  return retry;
+}
+
+/**
+ * Pure: where a recorded stall stands, which the banner words per audience
+ * (dev-board/release-stall-store.ts):
+ *
+ *   invisible     nothing that ships is waiting (shipsNothing)
+ *   retrying      red, and its one re-run is asked for or under way
+ *   slow          its run is still going, well past the usual time
+ *   failed_twice  red, and red again after the re-run
+ *   failed        red, and it could not be re-run (403, no writer)
+ *   stuck         the run succeeded and the site has not switched to it
+ *   unknown       no release run could be found
+ */
+function phaseOf(record) {
+  if (!record) return null;
+  if (record.invisible === true) return 'invisible';
+  const retry = record.retry && typeof record.retry === 'object' ? record.retry : null;
+  const asked = !!retry && retry.outcome === 'requested';
+  switch (record.kind) {
+    case 'workflow_failed':
+      if (asked && retry.failedAgainAt) return 'failed_twice';
+      return asked ? 'retrying' : 'failed';
+    case 'workflow_running': return asked && !retry.failedAgainAt ? 'retrying' : 'slow';
+    case 'rollout_missing': return 'stuck';
+    default: return 'unknown';
+  }
+}
+
+/** The phases Homeroom bot is asked about, and that members are told of. */
+const ESCALATED = new Set(['failed_twice', 'failed', 'stuck', 'unknown']);
+
+// A request that could not be filed is tried again after this long, never
+// more often.
+const REQUEST_RETRY_MS = 60 * 60 * 1000;
+
+const shortSha = (sha) => (sha ? String(sha).slice(0, 7) : '');
+
+/** Pure: the request's title and body. */
+function stallRequestText(record, phase = phaseOf(record)) {
+  const who = record.prNumber ? `PR ${record.prNumber}` : `commit ${shortSha(record.sha)}`;
+  const stuck = phase === 'stuck';
+  const title = `${stuck ? 'Release stuck' : 'Release failed'}: ${who}`;
+  const what = {
+    failed_twice: `The release workflow for ${who} (${shortSha(record.sha)}) failed, Homeroom re-ran its failed jobs once, and it failed again.`,
+    failed: `The release workflow for ${who} (${shortSha(record.sha)}) failed, and Homeroom could not re-run it${record.retry && record.retry.status === 403 ? ' (GitHub answered 403: the App is not allowed to re-run workflows)' : ''}.`,
+    stuck: `The release workflow for ${who} (${shortSha(record.sha)}) succeeded, but the site has not switched to that build.`,
+    unknown: `${who} (${shortSha(record.sha)}) merged, but no release workflow run could be found for it.`,
+  }[phase] || `${who} (${shortSha(record.sha)}) merged but is not live.`;
+  const lines = [
+    what,
+    '',
+    `- Still running: ${record.running ? shortSha(record.running) : 'unknown'}`,
+  ];
+  if (record.runUrl) lines.push(`- Workflow run: ${record.runUrl}`);
+  if (record.failedJob || record.failedStep) lines.push(`- Failed in: ${[record.failedJob, record.failedStep].filter(Boolean).join(' › ')}`);
+  if (record.failedReason) lines.push(`- First error: ${record.failedReason}`);
+  lines.push(
+    '',
+    '### What to do',
+    stuck
+      ? '- Find why the rollout did not pick up the published release (Argo CD sync, the migration Job, the Deployment), and fix what in this repository causes it.'
+      : '- Read the failed job\'s log. If the failure comes from this repository (a test, the lockfile audit, the image build), fix it on main as it stands; the next release carries every merge waiting.',
+    '- If it was a one-off on GitHub\'s side, say so here: an admin can press Re-run release on the Workshop.',
+    '',
+    '---',
+    'Filed by Homeroom\'s release watch, which notices when a merged change of Homeroom is not live.',
+  );
+  return { title, body: lines.join('\n') };
+}
+
+async function botFront(pool, app, issueNumber) {
+  try {
+    await require('./homeroom-bot').enqueueFront(pool, { appId: app.id, issueNumber, reason: 'release_stall' });
+  } catch (err) {
+    log.warn('release-watch', 'Could not put the request at the front of the bot\'s queue', { appId: app.id, issueNumber, err: err.message });
+  }
+}
+
+/**
+ * File the stall's request, as Homeroom bot, when its phase is one the bot
+ * is asked about and it has none yet: once per commit, claimed on the record
+ * so two processes never both file it. Resolves the record as it now
+ * stands, or null when nothing was filed. Never throws. `deps.fileBotIssue`
+ * and `deps.front` stand in for GitHub and the bot's queue in tests.
+ */
+async function fileStallRequest(config, pool, app, record, { now = Date.now(), deps = {} } = {}) {
+  const phase = phaseOf(record);
+  if (!record || !ESCALATED.has(phase)) return null;
+  const had = record.request && typeof record.request === 'object' ? record.request : null;
+  if (had && (had.number || had.claimedAt && !had.failedAt)) return null;
+  if (had && had.failedAt && now - Date.parse(had.failedAt) < REQUEST_RETRY_MS) return null;
+  const fileBotIssue = deps.fileBotIssue || (require('./github').isEnabled?.() ? require('./main-watch').fileBotIssue : null);
+  const parsed = require('./github').parseGithubUrl(app.repo_url);
+  if (!fileBotIssue || !parsed) return null;
+  const claimedAt = new Date(now).toISOString();
+  try {
+    const { rowCount } = await pool.query(
+      `UPDATE apps SET release_stall = release_stall || jsonb_build_object('request', jsonb_build_object('claimedAt', $3::text))
+        WHERE id = $1 AND lower(release_stall->>'sha') = lower($2)
+          AND (NOT (release_stall ? 'request') OR (release_stall->'request' ? 'failedAt' AND NOT (release_stall->'request' ? 'number')))`,
+      [app.id, record.sha, claimedAt]);
+    if (!rowCount) return null;
+  } catch (err) {
+    log.warn('release-watch', 'Could not claim the stall\'s request', { appId: app.id, err: err.message });
+    return null;
+  }
+  const { title, body } = stallRequestText(record, phase);
+  let request;
+  try {
+    const number = await fileBotIssue(config, pool, app, parsed, { title, body });
+    request = { number: Number(number), filedAt: claimedAt, title };
+    await (deps.front || botFront)(pool, app, request.number);
+    log.info('release-watch', 'Asked Homeroom bot about a stalled release', { appId: app.id, sha: short(record.sha), phase, issueNumber: request.number });
+  } catch (err) {
+    log.warn('release-watch', 'Could not file the stall\'s request', { appId: app.id, err: err.message });
+    request = { claimedAt, failedAt: new Date(now).toISOString() };
+  }
+  await pool.query(
+    `UPDATE apps SET release_stall = release_stall || jsonb_build_object('request', $3::jsonb)
+      WHERE id = $1 AND lower(release_stall->>'sha') = lower($2)`,
+    [app.id, record.sha, JSON.stringify(request)]).catch((err) => log.warn('release-watch', 'Could not record the stall\'s request', { appId: app.id, err: err.message }));
+  return { ...record, request };
+}
+
+// The stall cleared: its request, if it has one, says so and is closed.
+// Never throws. `deps.github` stands in for GitHub in tests.
+async function closeStallRequest(pool, app, record, { deps = {} } = {}) {
+  const number = Number(record && record.request && record.request.number);
+  if (!Number.isInteger(number) || number <= 0) return false;
+  const github = deps.github || require('./github');
+  const parsed = require('./github').parseGithubUrl(app.repo_url);
+  if (!parsed || (!deps.github && !github.isEnabled?.())) return false;
+  try {
+    await github.createIssueComment(parsed.owner, parsed.repo, number,
+      `The release caught up: ${shortSha(app.main_sha)} is running now and carries ${record.prNumber ? `PR ${record.prNumber}` : shortSha(record.sha)}. Closing this.`);
+    await github.closeIssue(parsed.owner, parsed.repo, number);
+    await pool.query(
+      `UPDATE issues SET status = 'closed' WHERE app_id = $1 AND github_issue_number = $2 AND status = 'open' AND kind = 'general'`,
+      [app.id, number]);
+    await require('./work-state').touched?.(pool, [{ appId: app.id, issueNumber: number }]);
+    return true;
+  } catch (err) {
+    log.warn('release-watch', 'Could not close the stall\'s request', { appId: app.id, issueNumber: number, err: err.message });
+    return false;
+  }
+}
+
+/**
+ * An admin's Re-run release (routes/admin-workflow.js, on a conductor): the
+ * same call as the one automatic retry, for the stall recorded now. Answers
+ * { ok, outcome } or { ok: false, status, code, error }. It is the admin's,
+ * so it never counts as the automatic one, and is kept on the record as
+ * `manualRerun`.
+ */
+async function rerunNow(pool, { userId = null, now = Date.now(), deps = {} } = {}) {
+  const { rows: [app] } = await pool.query(
+    'SELECT id, slug, repo_url, release_stall FROM apps WHERE self_hosted = TRUE ORDER BY id LIMIT 1');
+  const record = asRecord(app && app.release_stall);
+  if (!app || !record) return { ok: false, status: 404, code: 'no_stall', error: 'No release is stalled.' };
+  const runId = Number(record.runId || (record.retry && record.retry.runId));
+  const parsed = require('./github').parseGithubUrl(app.repo_url);
+  if (!Number.isInteger(runId) || runId <= 0 || !parsed) {
+    return { ok: false, status: 409, code: 'no_run', error: 'There is no release run to re-run.' };
+  }
+  const out = await (deps.rerun || ((o, r, id) => rerunFailedJobs(o, r, id, { writer: deps.writer || null })))(parsed.owner, parsed.repo, runId);
+  const manualRerun = { at: new Date(now).toISOString(), by: userId, outcome: out.outcome, status: out.status ?? null };
+  await pool.query(
+    `UPDATE apps SET release_stall = release_stall || jsonb_build_object('manualRerun', $3::jsonb)
+      WHERE id = $1 AND lower(release_stall->>'sha') = lower($2)`,
+    [app.id, record.sha, JSON.stringify(manualRerun)]).catch(() => {});
+  log.info('release-watch', 'An admin re-ran the release run', { appId: app.id, runId, userId, outcome: out.outcome, status: out.status });
+  if (out.outcome === 'requested') return { ok: true, outcome: out.outcome };
+  if (out.outcome === 'forbidden') {
+    return { ok: false, status: 409, code: 'forbidden', error: 'GitHub did not allow Homeroom to re-run it. Re-run it on GitHub instead.' };
+  }
+  return { ok: false, status: 502, code: out.outcome, error: 'GitHub did not take the re-run. Try again in a moment.' };
+}
+
 /**
  * The drift poller found the self-hosted app's main ahead of its running
  * build. `head` is main's tip as the poller fetched it: { sha, committedAt,
@@ -218,7 +505,7 @@ function asRecord(value) {
  *   release_stalled   past it (or the workflow is red); `reported` says
  *                     whether this call was the one that said so
  */
-async function observe(config, pool, app, head, { now = Date.now(), octokit = null } = {}) {
+async function observe(config, pool, app, head, { now = Date.now(), octokit = null, deps = {} } = {}) {
   const sha = head && head.sha;
   const running = app.main_sha || null;
   const committedAt = head && head.committedAt ? Date.parse(head.committedAt) : NaN;
@@ -252,14 +539,35 @@ async function observe(config, pool, app, head, { now = Date.now(), octokit = nu
   }
 
   const previous = asRecord(app.release_stall);
-  if (previous && sameSha(previous.sha, sha) && previous.kind === kind) {
-    return { status: 'release_stalled', slug: app.slug, sha, running, kind, reported: false, record: previous };
+  const same = !!previous && sameSha(previous.sha, sha);
+  // What this commit's stall already holds: its one retry, its one request,
+  // whether anybody would notice. Carried across a change of kind (a red
+  // run whose re-run is under way reads "running", then red again).
+  let retry = same && previous.retry && typeof previous.retry === 'object' ? previous.retry : null;
+  // The re-run came back red: the second failure.
+  const againRed = kind === 'workflow_failed' && !!retry && retry.outcome === 'requested'
+    && !retry.failedAgainAt && failedAgain(run, retry);
+  if (againRed) retry = { ...retry, failedAgainAt: new Date(now).toISOString() };
+  if (same && previous.kind === kind && !againRed) {
+    // A request that could not be filed when the stall was recorded is tried
+    // again, at most once an hour (fileStallRequest), never another one.
+    const filed = await fileStallRequest(config, pool, app, previous, { now, deps });
+    return { status: 'release_stalled', slug: app.slug, sha, running, kind, reported: false, record: filed || previous };
   }
 
   let failure = { job: null, step: null, reason: null };
   if (kind === 'workflow_failed' && octokit && run && run.id) {
     const parsed = require('./github').parseGithubUrl(app.repo_url);
     if (parsed) failure = await runFailure(octokit, parsed.owner, parsed.repo, run.id);
+  }
+  const parsedRepo = require('./github').parseGithubUrl(app.repo_url);
+  // Would anybody notice? Read once per commit, off what it changed since
+  // the running build (invisibleStall).
+  let invisible = same && typeof previous.invisible === 'boolean' ? previous.invisible : null;
+  if (invisible == null && octokit && parsedRepo) invisible = await invisibleStall(octokit, parsedRepo.owner, parsedRepo.repo, running, sha);
+  // A red run is re-run once, the first time this commit's is red.
+  if (kind === 'workflow_failed' && !retry && run && run.id && parsedRepo) {
+    retry = await retryOnce(parsedRepo.owner, parsedRepo.repo, run, { now, deps });
   }
   const record = {
     sha,
@@ -274,6 +582,11 @@ async function observe(config, pool, app, head, { now = Date.now(), octokit = nu
     failedJob: failure.job,
     failedStep: failure.step,
     failedReason: failure.reason,
+    // The run Re-run release re-runs (routes/admin-workflow.js).
+    ...(run && run.id ? { runId: run.id } : {}),
+    ...(retry ? { retry } : {}),
+    ...(typeof invisible === 'boolean' ? { invisible } : {}),
+    ...(same && previous.request ? { request: previous.request } : {}),
   };
   await pool.query('UPDATE apps SET release_stall = $1 WHERE id = $2', [JSON.stringify(record), app.id]);
   // The record above is cleared once the release catches up; this one is
@@ -291,7 +604,9 @@ async function observe(config, pool, app, head, { now = Date.now(), octokit = nu
   // "still running" to "failed" is too. Notifications de-duplicate on
   // unread, so a stall nobody has looked at does not stack.
   await notifyAdmins(pool, app.id);
-  return { status: 'release_stalled', slug: app.slug, sha, running, kind, reported: true, record };
+  // Past the retry, or never retried: Homeroom bot's, once per commit.
+  const filed = await fileStallRequest(config, pool, app, record, { now, deps });
+  return { status: 'release_stalled', slug: app.slug, sha, running, kind, reported: true, record: filed || record };
 }
 
 /**
@@ -299,7 +614,7 @@ async function observe(config, pool, app, head, { now = Date.now(), octokit = nu
  * landed — this is the new process, or a later merge carried the commit)
  * and the banner goes with it. A no-op when nothing was recorded.
  */
-async function converged(config, pool, app) {
+async function converged(config, pool, app, { deps = {} } = {}) {
   const record = asRecord(app.release_stall);
   // The run read for a commit that is running now has nothing left to say,
   // nor has when an undated head was first seen.
@@ -317,7 +632,9 @@ async function converged(config, pool, app) {
   log.info('release-watch', 'The stalled self-app commit is running now', {
     appId: app.id, slug: app.slug, sha: short(record.sha), running: short(app.main_sha),
   });
-  return { cleared: true, record };
+  // Homeroom bot's request about it, if one was filed, is done with.
+  const closedRequest = await closeStallRequest(pool, app, record, { deps });
+  return { cleared: true, record, closedRequest };
 }
 
 // When a look first saw main at a sha it could not date, kept on the row
@@ -344,6 +661,7 @@ function describe(appRow, runningSha = process.env.GIT_SHA || null) {
     return {
       stalled: false, sha: null, prNumber: null, kind: null, since: null, detectedAt: null, running: null, runUrl: null,
       failedJob: null, failedStep: null, failedReason: null,
+      phase: null, retryAt: null, requestNumber: null, invisible: false, canRerun: false,
     };
   }
   const runUrl = /^https:\/\/github\.com\//.test(String(record.runUrl || '')) ? record.runUrl : null;
@@ -362,6 +680,15 @@ function describe(appRow, runningSha = process.env.GIT_SHA || null) {
     failedJob: text(record.failedJob),
     failedStep: text(record.failedStep),
     failedReason: text(record.failedReason),
+    // Where it stands (phaseOf), the one automatic retry, Homeroom bot's
+    // request about it, and whether anything that ships is waiting.
+    phase: phaseOf(record),
+    retryAt: record.retry && typeof record.retry.at === 'string' ? record.retry.at : null,
+    requestNumber: record.request && Number.isInteger(Number(record.request.number)) && Number(record.request.number) > 0
+      ? Number(record.request.number) : null,
+    invisible: record.invisible === true,
+    // A run there is to re-run (Re-run release).
+    canRerun: Number.isInteger(Number(record.runId)) && Number(record.runId) > 0,
   };
 }
 
@@ -681,6 +1008,46 @@ async function releasesFor(pool, sessionIds, opts = {}) {
   return out;
 }
 
+/**
+ * 1 Dec 2026 (release stalls): which of `sessionIds` are merged changes of
+ * the platform's own app whose release failed: the stall recorded now is
+ * past its one retry, or stuck (phaseOf, ESCALATED), and the change is the
+ * stalled commit's own or, behind a red run, one merged before it (the same
+ * changes routes/votes.js marks `stalled`). A Set of ids; empty while the
+ * release is only retrying, slow or invisible. Never throws.
+ */
+async function releaseFailedFor(pool, sessionIds, { runningSha = process.env.GIT_SHA || null } = {}) {
+  const out = new Set();
+  const ids = [...new Set((sessionIds || []).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+  if (!pool || !ids.length) return out;
+  try {
+    const { rows: [app] } = await pool.query('SELECT id, release_stall FROM apps WHERE self_hosted = TRUE ORDER BY id LIMIT 1');
+    if (!app) return out;
+    const stall = describe(app, runningSha);
+    if (!stall.stalled || !ESCALATED.has(stall.phase)) return out;
+    if (await carriedBy(pool, Number(app.id), stall.sha, runningSha)) return out;
+    const order = stall.kind === 'workflow_failed' ? await mergeOrder(pool, Number(app.id), stall.sha) : null;
+    const since = ms(stall.since);
+    const { rows } = await pool.query(
+      `SELECT id, merge_commit_sha, COALESCE(merged_at, created_at) AS at FROM chat_sessions
+        WHERE id = ANY($1::int[]) AND app_id = $2 AND status = 'merged' AND live_at IS NULL`,
+      [ids, app.id]);
+    for (const r of rows) {
+      const id = Number(r.id);
+      const at = ms(r.at);
+      let failed = sameSha(r.merge_commit_sha, stall.sha);
+      if (!failed && stall.kind === 'workflow_failed') {
+        failed = order ? (at != null && (at < order.at || (at === order.at && id <= order.id)))
+          : (since != null && at != null && at <= since);
+      }
+      if (failed) out.add(id);
+    }
+  } catch (err) {
+    log.warn('release-watch', 'Could not read which changes\' releases failed', { err: err.message });
+  }
+  return out;
+}
+
 // The staging demo shows a build that started two minutes ago.
 function demoRelease(now = Date.now()) {
   return estimate({ newestMergedAt: now - 2 * 60 * 1000 });
@@ -690,6 +1057,12 @@ module.exports = {
   observe,
   converged,
   describe,
+  phaseOf,
+  shipsNothing,
+  stallRequestText,
+  fileStallRequest,
+  rerunNow,
+  ESCALATED,
   mergeOrder,
   readStall,
   carriedBy,
@@ -700,6 +1073,7 @@ module.exports = {
   outlook,
   releaseOf,
   releasesFor,
+  releaseFailedFor,
   demoRelease,
   RELEASE_BUILD_MS,
   RELEASE_ROLLOUT_MS,
@@ -707,6 +1081,9 @@ module.exports = {
   _forTest: {
     resetOutlook: () => { outlookCache = null; },
     runFailure,
+    rerunFailedJobs,
+    invisibleStall,
+    failedAgain,
     OUTLOOK_TTL_MS,
     ROLLOUT_LATE_MS,
   },

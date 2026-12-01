@@ -13182,6 +13182,14 @@ const AppView = {
       prNumber: stalled && rs.prNumber ? Number(rs.prNumber) : null,
       running: stalled && rs.running ? String(rs.running).slice(0, 7) : null,
       runUrl,
+      // 1 Dec 2026 (release stalls): where it stands, who is looking and
+      // Homeroom bot's request about it; the store words it per audience.
+      phase: stalled && typeof rs.phase === 'string' ? rs.phase : null,
+      viewer: stalled && rs.viewer === 'admin' ? 'admin' : 'member',
+      since: stalled && typeof rs.since === 'string' ? rs.since : null,
+      requestNumber: stalled && Number(rs.requestNumber) > 0 ? Number(rs.requestNumber) : null,
+      slug: (AppView.appData && AppView.appData.slug) || App.currentApp || null,
+      canRerun: stalled && rs.canRerun === true,
     });
   },
 
@@ -13659,8 +13667,14 @@ const AppView = {
     if (kind === 'merged') {
       const closeRow = it.row_type === 'close_issue';
       settled(AppView.statusPillState(it));
+      // 1 Dec 2026 (release stalls): merged into Homeroom itself and not
+      // live yet (routes/votes.js annotateDeploymentState): "Going live", or
+      // "Release failed" once its release failed past its one retry.
+      const release = closeRow ? null : it.release_failed === true ? 'failed'
+        : (it.deployment_state === 'deploying' || it.deployment_state === 'stalled') ? 'going' : null;
       return {
         ...base, kind: 'live', noun: closeRow ? 'vote' : 'change', n: Number(it.pr_number || it.id) || null,
+        ...(release ? { release } : {}),
         closed: nums(it.linked_issues), replies: Number(it.chat_count) || 0, stage: 'live',
         at: ts(it.merged_at || it.closed_at || it.created_at),
         ago: agoOf(closeRow ? ((it.payload && it.payload.appliedAt) || it.created_at) : it.created_at),
