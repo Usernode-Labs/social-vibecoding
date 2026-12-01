@@ -31,6 +31,8 @@ import { openBotConversation } from '../../messages/api';
 import { NewThreadDocked, startNewThread, useNewThread } from '../../messages/new-thread';
 import { useMessagesSnapshot } from '../../messages/store';
 import { knownBotConversation, noteBotConversation } from '../../ai/door';
+import { ListScopeContext } from '../../ai/list-closed';
+import { WS_LIST } from '../workshop/list-closed';
 import { SideDivider } from '../workshop/side-divider';
 
 /** This page's name for the chat it embeds (../../messages/store.ts `host`). */
@@ -91,10 +93,13 @@ export function BesideChat({ botId, slug, at }: {
     <aside id="dev-ws-chat" className="dev-ws-side dev-ws-side-chat" data-ws-side-chat="">
       <SideDivider />
       <div className="ai-main-pane" data-ai-main="" data-ai-column={blank ? 'new' : threadOpen ? 'thread' : undefined}>
-        {/* The column's resting new chat has no ✕ of its own (NewThreadDocked), as on the tab. */}
-        <NewThreadDocked.Provider value>
-          <EmbeddedConversation conversationId={botId} active at={at} threadsOnly host={WORKSHOP_CHAT_HOST} />
-        </NewThreadDocked.Provider>
+        {/* The column's resting new chat has no ✕ of its own (NewThreadDocked), as on the tab.
+            Its heads' list button brings back the Workshop's list, not the tab's (1 Dec 2026). */}
+        <ListScopeContext.Provider value={WS_LIST}>
+          <NewThreadDocked.Provider value>
+            <EmbeddedConversation conversationId={botId} active at={at} threadsOnly host={WORKSHOP_CHAT_HOST} />
+          </NewThreadDocked.Provider>
+        </ListScopeContext.Provider>
       </div>
     </aside>
   ), document.body);

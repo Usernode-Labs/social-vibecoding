@@ -2989,7 +2989,7 @@ test('the way back to the list: a round head button first in a thread\'s head an
   // It is the list's own glyph — never the rail's SidebarIcon, which is the
   // Messages screen's full-width toggle (messages-full-width.test.js).
   assert.match(messages,
-    /const showList = useShowListButton\(\);\s+const showListButton = alone && !onBack && showList \? \(\s+<button type="button" className="messages-thread-action messages-thread-back" data-reply-show-list=""\s+aria-label=\{t\('messages:ai\.list\.show'\)\} title=\{t\('messages:ai\.list\.show'\)\}\s+onClick=\{\(\) => setListClosed\(false\)\}>\s+<ListBulletIcon aria-hidden="true" \/>/,
+    /const \{ show: showList, restore: restoreList \} = useListButton\(\);\s+const showListButton = alone && !onBack && showList \? \(\s+<button type="button" className="messages-thread-action messages-thread-back" data-reply-show-list=""\s+aria-label=\{t\('messages:ai\.list\.show'\)\} title=\{t\('messages:ai\.list\.show'\)\}\s+onClick=\{restoreList\}>\s+<ListBulletIcon aria-hidden="true" \/>/,
     'the same small round head button as the thread\'s ✕, named by its tooltip');
   const bar = messages.slice(messages.indexOf('<ThreadHeadCard\n              attrs={{ \'data-reply-head\': \'alone\' }}'));
   assert.match(bar.slice(0, 600), /lead=\{showListButton\}/,
@@ -3002,7 +3002,7 @@ test('the way back to the list: a round head button first in a thread\'s head an
   const fresh = read('frontend/src/features/messages/new-thread.tsx');
   const freshHead = fresh.slice(fresh.indexOf('<header className="messages-thread-header">'));
   assert.match(freshHead.slice(0, 600),
-    /\{showList \? \(\s+<button type="button" className="messages-thread-action messages-thread-back" data-reply-show-list=""[^]*?onClick=\{\(\) => setListClosed\(false\)\}/,
+    /\{showList \? \(\s+<button type="button" className="messages-thread-action messages-thread-back" data-reply-show-list=""[^]*?onClick=\{restoreList\}/,
     'a new chat, under its own head, has it too');
   assert.ok(freshHead.indexOf('data-reply-show-list') < freshHead.indexOf('messages-thread-name'),
     'first in the head');

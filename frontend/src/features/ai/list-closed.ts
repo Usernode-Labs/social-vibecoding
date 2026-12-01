@@ -17,7 +17,7 @@
  * carry today's split markup and hydration has nothing to disagree about.
  */
 
-import { useSyncExternalStore } from 'react';
+import { createContext, useContext, useSyncExternalStore } from 'react';
 
 import { readListClosed, writeListClosed } from '../side-panel/resize';
 import type { DetailLayout } from './detail';
@@ -87,6 +87,33 @@ export function useListClosed(): boolean {
 
 export function useShowListButton(): boolean {
   return useSyncExternalStore(subscribe, showsListButton, () => false);
+}
+
+/**
+ * WHOSE LIST A THREAD'S HEAD BRINGS BACK (1 Dec 2026). The bot tab's chat is
+ * drawn in the Workshop too (../dev-board/list/beside-chat.tsx), and there
+ * the list its head's button brings back is the Workshop's, which keeps its
+ * own choice (../dev-board/workshop/list-closed.ts). The column says which
+ * with this context; the bot tab's is the default, so every other surface
+ * reads the store above exactly as before.
+ */
+export interface ListScope {
+  subscribe(listener: () => void): () => void;
+  /** Is the list hidden beside this column right now? */
+  shows(): boolean;
+  /** Bring it back. */
+  restore(): void;
+}
+
+const BOT_LIST: ListScope = { subscribe, shows: showsListButton, restore: () => setListClosed(false) };
+
+export const ListScopeContext = createContext<ListScope>(BOT_LIST);
+
+/** A head's way back to the list: shown while the list beside it is hidden. */
+export function useListButton(): { show: boolean; restore: () => void } {
+  const scope = useContext(ListScopeContext);
+  const show = useSyncExternalStore(scope.subscribe, scope.shows, () => false);
+  return { show, restore: scope.restore };
 }
 
 /**
