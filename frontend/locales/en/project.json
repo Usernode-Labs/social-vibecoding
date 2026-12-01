@@ -3153,11 +3153,35 @@
   },
   "topic.change.gate.fix": {
     "text": "Fix it",
-    "description": "Main button on the Testing card of a change's page, and in its list of checks, when its automated checks failed, shown to the change's author: opens their chat with Homeroom bot about this change, where they can ask it to fix what failed. \"It\" is what failed."
+    "description": "Main button on the Testing card of a change's page, and in its list of checks, when its automated checks failed, shown to the change's author. For a change made in the author's own coding tool it writes a ready message to Homeroom bot in the page's reply box, asking it to fix what failed; for any other change it opens their chat with Homeroom bot about this change. \"It\" is what failed."
   },
   "topic.change.gate.fixNote": {
     "text": "Fix it opens your chat with Homeroom bot about this change, where you can ask it to fix what failed.",
-    "description": "Line under the Fix it button on the Testing card of a change's page, shown to the change's author. \"Homeroom bot\" is the name of Homeroom's assistant; keep it as it is. The \"it\" after \"ask\" is Homeroom bot."
+    "description": "Line under the Fix it button on the Testing card of a change's page, shown to the change's author when the change was made on Homeroom, where Fix it opens their private chat with Homeroom bot. \"Homeroom bot\" is the name of Homeroom's assistant; keep it as it is. The \"it\" after \"ask\" is Homeroom bot."
+  },
+  "topic.change.gate.fixNoteThread": {
+    "text": "Fix it writes a message to Homeroom bot in the reply box below. Send it, and Homeroom bot replies in this thread and updates your change.",
+    "description": "Line under the Fix it button on the Testing card of a change's page, shown to the change's author when they made the change in their own coding tool: Fix it puts a ready message to Homeroom bot in the page's reply box, which they send themselves. \"Homeroom bot\" is the name of Homeroom's assistant; keep it as it is."
+  },
+  "topic.change.gate.fixPrivately": {
+    "text": "Ask privately instead",
+    "description": "Quiet button under a change on its own page and on a request's page, shown to the change's author when its checks failed and its Fix it button writes a message to Homeroom bot in the page's thread: opens their private chat with Homeroom bot about this change instead."
+  },
+  "topic.change.gate.fixAsk": {
+    "text": "please fix what failed in PR {{number}}: {{test}}.",
+    "description": "The ready message Fix it writes in the reply box of a change's page, after an @ mention of Homeroom bot that stays in front of it. The person can edit it before sending. {{number}} is the change's pull request number; {{test}} is the name of the first test or check that failed, as written in the code."
+  },
+  "topic.change.gate.fixAskChecks": {
+    "text": "please fix the failing checks in PR {{number}}.",
+    "description": "The ready message Fix it writes in the reply box of a change's page, after an @ mention of Homeroom bot that stays in front of it, when no failing test is named. The person can edit it before sending. {{number}} is the change's pull request number."
+  },
+  "topic.change.gate.fixAskUnnumbered": {
+    "text": "please fix what failed in this change: {{test}}.",
+    "description": "The ready message Fix it writes in the reply box of a change's page, after an @ mention of Homeroom bot that stays in front of it, for a change with no pull request number yet. The person can edit it before sending. {{test}} is the name of the first test or check that failed, as written in the code."
+  },
+  "topic.change.gate.fixAskChecksUnnumbered": {
+    "text": "please fix the failing checks in this change.",
+    "description": "The ready message Fix it writes in the reply box of a change's page, after an @ mention of Homeroom bot that stays in front of it, for a change with no pull request number and no failing test named. The person can edit it before sending."
   },
   "topic.change.gate.closesHead_one": {
     "text": "Closes {{count}} request when it merges",
@@ -4839,10 +4863,6 @@
     "text": "Settings & rules for {{project}}",
     "description": "Tooltip and accessible name of the round pencil button on the first line of a project's task list head (the Workshop's list, or the Homeroom bot tab with one project picked). It opens that project's Settings & rules panel directly. {{project}} is the project's name."
   },
-  "menu.settings.close": {
-    "text": "Close Settings & rules",
-    "description": "Accessible name of the heading button at the top of a project's Settings & rules panel when it was opened from the pencil button on a list's head: there is no menu behind it, so pressing it closes the panel."
-  },
   "menu.settings.group.people": {
     "text": "People and rules",
     "description": "Small heading in a project's Settings & rules menu, over who can see and change it, its members and its topics."
@@ -5059,37 +5079,65 @@
     "text": "Merge again while main’s tests fail. The pause returns if a later merge fails them too.",
     "description": "Tooltip of the Resume merges button on a project's amber \"merges are paused\" banner, for an admin. \"main\" is the name of the main code branch and stays as it is; \"tests\" are its automated tests. \"Merge\" is a verb."
   },
-  "pause.confirming.plain": {
-    "text": "Main’s tests failed once. Re-running to confirm. Merges are paused meanwhile.",
-    "description": "Amber banner at the top of a project's page after the automated tests of the main code branch failed once and are being run again. \"main\" is the branch's name and stays as it is. Keep it short: it is read on a phone."
+  "pause.fix.working": {
+    "text": "Main’s tests are failing, so merges are paused. Homeroom bot is fixing it.",
+    "description": "Sentence of the amber banner at the top of a project’s page while merges are paused because the automated tests of the main code branch fail. \"main\" is the branch’s name and stays as it is. Homeroom bot (the platform's assistant, a name) is working on the request to fix them. Keep it short: it is read on a phone."
   },
-  "pause.confirming.since": {
-    "text": "Main’s tests failed once since {{commit}}. Re-running to confirm. Merges are paused meanwhile.",
-    "description": "Amber banner at the top of a project's page after the automated tests of the main code branch failed once and are being run again. {{commit}} is the short code of the commit since which they fail. \"main\" stays as it is. Keep it short: it is read on a phone."
+  "pause.fix.ready": {
+    "text": "Main’s tests are failing, so merges are paused. Homeroom bot’s fix is ready.",
+    "description": "Sentence of the amber banner at the top of a project’s page while merges are paused because the automated tests of the main code branch fail. \"main\" is the branch’s name and stays as it is. Homeroom bot's change that fixes them is up for a vote. Keep it short: it is read on a phone."
   },
-  "pause.confirming.test": {
-    "text": "Main’s tests failed once: {{test}}. Re-running to confirm. Merges are paused meanwhile.",
-    "description": "Amber banner at the top of a project's page after the automated tests of the main code branch failed once and are being run again. {{test}} is the name of the first failing test, as the test run printed it. \"main\" stays as it is. Keep it short."
+  "pause.fix.merged": {
+    "text": "The fix is in. Checking main again; merges resume when it passes.",
+    "description": "Sentence of the amber banner at the top of a project’s page while merges are paused because the automated tests of the main code branch fail. \"main\" is the branch’s name and stays as it is. The change that fixes them has merged and the tests are being run again on main. Keep it short: it is read on a phone."
   },
-  "pause.confirming.sinceTest": {
-    "text": "Main’s tests failed once since {{commit}}: {{test}}. Re-running to confirm. Merges are paused meanwhile.",
-    "description": "Amber banner at the top of a project's page after the automated tests of the main code branch failed once and are being run again. {{commit}} is the short code of the commit since which they fail; {{test}} the first failing test. \"main\" stays as it is. Keep it short."
+  "pause.fix.stuck": {
+    "text": "Main’s tests are failing, so merges are paused. Homeroom bot couldn’t fix it on its own.",
+    "description": "Sentence of the amber banner at the top of a project’s page while merges are paused because the automated tests of the main code branch fail. \"main\" is the branch’s name and stays as it is. Homeroom bot stopped or handed the fix request back to people. Keep it short: it is read on a phone."
   },
-  "pause.paused.plain": {
-    "text": "Merges are paused: main’s tests are failing. They resume once a fix lands or an admin resumes them.",
-    "description": "Amber banner at the top of a project's page while the automated tests of the main code branch fail, so approved proposals are not merged. \"main\" is the branch's name and stays as it is; \"resumes\" (verb) is what an admin does with the banner's button. Keep it short."
+  "pause.fix.looking": {
+    "text": "Main’s tests are failing, so merges are paused. Homeroom bot is looking into it.",
+    "description": "Sentence of the amber banner at the top of a project’s page while merges are paused because the automated tests of the main code branch fail. \"main\" is the branch’s name and stays as it is. No request to fix them has been filed yet. Keep it short: it is read on a phone."
   },
-  "pause.paused.since": {
-    "text": "Merges are paused: main’s tests have failed since {{commit}}. They resume once a fix lands or an admin resumes them.",
-    "description": "Amber banner at the top of a project's page while the automated tests of the main code branch fail, so approved proposals are not merged. {{commit}} is the short code of the commit since which they fail. \"main\" stays as it is. Keep it short."
+  "pause.tag.planning": {
+    "text": "Planning the fix",
+    "description": "Small status tag with a turning mark on the amber banner at the top of a project’s page while merges are paused because the automated tests of the main code branch fail. \"main\" is the branch’s name and stays as it is. Homeroom bot is reading the fix request and planning the fix."
   },
-  "pause.paused.test": {
-    "text": "Merges are paused: main’s tests are failing: {{test}}. They resume once a fix lands or an admin resumes them.",
-    "description": "Amber banner at the top of a project's page while the automated tests of the main code branch fail, so approved proposals are not merged. {{test}} is the name of the first failing test, as the test run printed it. \"main\" stays as it is. Keep it short."
+  "pause.tag.building": {
+    "text": "Building the fix",
+    "description": "Small status tag with a turning mark on the amber banner at the top of a project’s page while merges are paused because the automated tests of the main code branch fail. \"main\" is the branch’s name and stays as it is. Homeroom bot is building the fix; shown when how long it has been building is not known."
   },
-  "pause.paused.sinceTest": {
-    "text": "Merges are paused: main’s tests have failed since {{commit}}: {{test}}. They resume once a fix lands or an admin resumes them.",
-    "description": "Amber banner at the top of a project's page while the automated tests of the main code branch fail, so approved proposals are not merged. {{commit}} is the short code of the commit since which they fail; {{test}} the first failing test. \"main\" stays as it is. Keep it short."
+  "pause.tag.buildingFor": {
+    "text": "Building the fix · {{minutes}} min",
+    "description": "Small status tag with a turning mark on the amber banner at the top of a project’s page while merges are paused because the automated tests of the main code branch fail. \"main\" is the branch’s name and stays as it is. Homeroom bot is building the fix. {{minutes}} is how many minutes it has been building; \"min\" is short for minutes."
+  },
+  "pause.tag.checking": {
+    "text": "Checking the fix",
+    "description": "Small status tag with a turning mark on the amber banner at the top of a project’s page while merges are paused because the automated tests of the main code branch fail. \"main\" is the branch’s name and stays as it is. The automated checks of the fix are running."
+  },
+  "pause.tag.vote": {
+    "text": "Up for a vote",
+    "description": "Small status tag on the amber banner at the top of a project’s page while merges are paused because the automated tests of the main code branch fail. \"main\" is the branch’s name and stays as it is. The fix is up for the group's vote; shown when the vote count is not known."
+  },
+  "pause.tag.voteCount": {
+    "text": "Up for a vote · {{yes}} of {{required}}",
+    "description": "Small status tag on the amber banner at the top of a project’s page while merges are paused because the automated tests of the main code branch fail. \"main\" is the branch’s name and stays as it is. The fix is up for the group's vote: {{yes}} people approved it so far, out of the {{required}} approvals it needs."
+  },
+  "pause.tag.checkingMain": {
+    "text": "Checking main",
+    "description": "Small status tag with a turning mark on the amber banner at the top of a project’s page while merges are paused because the automated tests of the main code branch fail. \"main\" is the branch’s name and stays as it is. The fix has merged and main's tests are running again."
+  },
+  "pause.action.follow": {
+    "text": "Follow the fix",
+    "description": "Button on the amber banner at the top of a project’s page while merges are paused because the automated tests of the main code branch fail. \"main\" is the branch’s name and stays as it is. Opens the request Homeroom bot is fixing them in: its plan, change, tests and vote."
+  },
+  "pause.action.vote": {
+    "text": "Vote on the fix",
+    "description": "Button on the amber banner at the top of a project’s page while merges are paused because the automated tests of the main code branch fail. \"main\" is the branch’s name and stays as it is. Shown to someone who can still vote on the change that fixes them; opens where its vote is. 'Vote' is a verb."
+  },
+  "pause.action.look": {
+    "text": "Take a look",
+    "description": "Button on the amber banner at the top of a project’s page while merges are paused because the automated tests of the main code branch fail. \"main\" is the branch’s name and stays as it is. Homeroom bot could not fix them on its own; opens the fix request so a person can pick it up."
   },
   "releaseStall.openRun": {
     "text": "Open the workflow run",

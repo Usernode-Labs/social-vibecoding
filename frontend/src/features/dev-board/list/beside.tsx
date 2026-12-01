@@ -7,7 +7,8 @@
  *
  * The line beside it is the same handle an open item has
  * (../workshop/side-divider.tsx): drag it to resize the list, and both
- * states keep one saved width.
+ * states keep one saved width. Dragged past the list's floor it puts the
+ * list away, as the bot tab's does, and the box's corner offers it back.
  *
  * Into <body>, as the item's own panel is: the Workshop sits inside the
  * page's frosted layers, whose transforms would make `position: fixed`
@@ -20,7 +21,7 @@ import { createPortal } from 'react-dom';
 import { ChatBubbleTailIcon } from '@/components/ui/icons';
 
 import { useMessages } from '../../../lib/i18n/react';
-import { SideDivider } from '../workshop/side-divider';
+import { ShowListButton, SideDivider } from '../workshop/side-divider';
 
 export function BesideEmpty(): ReactNode {
   const t = useMessages('project');
@@ -28,6 +29,7 @@ export function BesideEmpty(): ReactNode {
   return createPortal((
     <aside className="dev-ws-side dev-ws-side-empty" data-ws-side-empty="">
       <SideDivider />
+      <ShowListButton className="dev-ws-side-show-list" />
       <span className="dev-ws-side-empty-tile" aria-hidden="true"><ChatBubbleTailIcon aria-hidden="true" /></span>
       <p className="dev-ws-side-empty-title">{t('project:boardList.beside.title')}</p>
       <p className="dev-ws-side-empty-sub">{t('project:boardList.beside.sub')}</p>
