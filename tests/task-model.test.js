@@ -551,7 +551,9 @@ test('running or waiting: every stage of In progress, in the rules and in both l
     [t('reading', 'reply'), true, null],
     [t('planning', null), true, null],
     [t('building', null, { by: 'bot' }), true, null],
-    [t('building', 'fixing', { by: 'you', quietDays: 2 }), true, null],
+    // #7356: a turn running on its change is "Fixing", a working tag, and runs.
+    [t('building', 'fixing', { by: 'you', quietDays: 2 }), true, message('core:work.stage.fixing')],
+    [t('checking', 'fixing_check'), true, message('core:work.stage.fixing')],
     [t('checking', 'checks_running'), true, 'Checking'],
     [t('checking', 'syncing'), true, 'Syncing with main'],
     [t('checking', 'shots'), true, 'Taking screenshots'],
@@ -583,7 +585,9 @@ test('running or waiting: every stage of In progress, in the rules and in both l
   assert.equal(r.runningOf(m.threadTask(bare('going_live', 'github_stuck'))), false);
   assert.equal(r.runningOf(m.threadTask(bare('building', 'starting'))), true);
   const all = tab.map(([th]) => m.threadTask(th));
-  assert.deepEqual(r.factsOf('progress', all).map((f) => message(f.id, f.values)), ['11 running', '7 waiting']);
+  assert.deepEqual(r.factsOf('progress', all).map((f) => message(f.id, f.values)), ['12 running', '7 waiting']);
+  // Every working tag (the turning mark) in the tab is on a running row.
+  for (const f of all) if (r.tagOf(f)?.kind === 'work') assert.equal(r.runningOf(f), true, JSON.stringify(f));
 
   // The Workshop's List: the same, off its rows' briefs.
   const l = loadTsx('frontend/src/features/dev-board/list/model.ts');
