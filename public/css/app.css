@@ -36161,7 +36161,14 @@ html:root:where([data-motion="reduce"]) .dev-ws-pencil { transition: none; }
 /* With the pencil beside it, the switch gives way before the line wraps:
    in a wrapping row an item wraps at its content's width, so the switch
    starts from nothing and grows to its name, which truncates. Its tile and
-   ⌄ stay. New chat stays at the end of the first line. */
+   ⌄ stay. New chat stays at the end of the first line. It never grows past
+   its content: `max-width: fit-content` stops the grow there (an intrinsic
+   keyword is not allowed inside min(), which is how `min(14rem,
+   max-content)` was dropped and the chip stretched), and the name, not the
+   chip, carries the 12rem cap, truncating with an ellipsis. */
 html:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-new][data-ws-view="list"] .dev-ws-allbar:has(> [data-ws-settings-pencil]) > .dev-ws-switch {
-  flex: 1 1 0; min-width: 72px; max-width: min(14rem, max-content);
+  flex: 1 1 0; min-width: 72px; max-width: 14rem; max-width: -webkit-fit-content; max-width: fit-content;
+}
+html:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-new][data-ws-view="list"] .dev-ws-allbar:has(> [data-ws-settings-pencil]) > .dev-ws-switch .dev-ws-switch-name {
+  max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
