@@ -92,6 +92,7 @@ import { ArrowUpIcon, MicrophoneIcon, PlusIcon, SearchIcon, XIcon } from '@/comp
 import { useMessages } from '../../lib/i18n/react';
 import { KEPT_DRAW_MS, keepCopy, keptCopy } from '../../lib/kept-copies';
 import { FRESH } from '../../lib/live-reads';
+import { threadListPaths } from './tally';
 import { useStoreState } from '../../lib/use-store-state';
 import { useVisibility, useVisibilityHiddenClass } from '../../lib/visibility-store';
 import { EmbeddedConversation } from '../messages';
@@ -588,7 +589,8 @@ export function AiScreen(): ReactNode {
       if (Array.isArray(keptNeeds)) setNeeds(keptNeeds);
     }, KEPT_DRAW_MS);
     // Each list as it lands; the read that left one with nothing to draw is handed on.
-    const workDone = readJson<AiWork>(`/api/ai/work${qs}`, init).then((read) => {
+    const paths = threadListPaths(!!qs);
+    const workDone = readJson<AiWork>(paths.work, init).then((read) => {
       if (!live) return null;
       if (read.data) {
         setWork(read.data);
@@ -600,7 +602,7 @@ export function AiScreen(): ReactNode {
       if (kept) setWork(kept);
       return kept ? null : read;
     });
-    const needsDone = readJson<{ items?: NeedItem[] }>(`/api/workshop/needs-feed?in=threads${qs ? '&demo=1' : ''}`, init).then((read) => {
+    const needsDone = readJson<{ items?: NeedItem[] }>(paths.needs, init).then((read) => {
       if (!live) return null;
       if (read.data) {
         const items = Array.isArray(read.data.items) ? read.data.items : [];

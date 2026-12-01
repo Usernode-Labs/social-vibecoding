@@ -1213,7 +1213,12 @@ test('Homeroom bot answers "where do things stand?" from the lists this page dra
 
 test('Needs you here is the threads you are in, counted in the label\'s ink, with no link to every vote', () => {
   const src = read('frontend/src/features/ai/index.tsx');
-  assert.match(src, /readJson<\{ items\?: NeedItem\[\] \}>\(`\/api\/workshop\/needs-feed\?in=threads\$\{qs \? '&demo=1' : ''\}`, init\)/);
+  assert.match(src, /const paths = threadListPaths\(!!qs\);/);
+  assert.match(src, /readJson<\{ items\?: NeedItem\[\] \}>\(paths\.needs, init\)/);
+  // One spelling of the two addresses, which the Communities page's card reads too (./tally.ts).
+  const { threadListPaths } = loadTsx('frontend/src/features/ai/tally.ts');
+  assert.deepEqual(threadListPaths(true), { work: '/api/ai/work?demo=1', needs: '/api/workshop/needs-feed?in=threads&demo=1' });
+  assert.deepEqual(threadListPaths(false), { work: '/api/ai/work', needs: '/api/workshop/needs-feed?in=threads' });
   // 24 Nov 2026: the band's count is its rows; its heading's spoken name says it.
   assert.match(read('frontend/src/features/ai/lists.tsx'),
     /spoken=\{needLines\.length\s+\? t\('messages:ai\.work\.titleCount', \{ count: needLines\.length \}\)/,
@@ -1255,7 +1260,7 @@ test('the first render is the prerender: hidden, the bot\'s name, no rows; lists
   assert.match(src, /useVisibilityHiddenClass\(screenRef, 'ai-screen', false\);/);
   // Data only once the screen is shown to somebody signed in.
   assert.match(src, /if \(!visible \|\| typeof window === 'undefined' \|\| !\(window as any\)\.App\?\.user\) return undefined;/);
-  assert.match(src, /readJson<AiWork>\(`\/api\/ai\/work\$\{qs\}`, init\)/);
+  assert.match(src, /readJson<AiWork>\(paths\.work, init\)/);
   // The column docked beside it only on a wide window, after mount.
   assert.match(src, /const \[wide, setWide\] = useState\(false\);/);
   assert.match(src, /\{docked \? \(\s*<aside\s+id="ai-main-pane"\s+ref=\{mainRef\}\s+className="ai-main-pane"/);
@@ -1435,7 +1440,7 @@ test('the screen renders as the prerender does: hidden, the bot\'s name, New cha
   assert.match(html, /^(<link rel="preload" as="image" href="\/brand\/homeroom-mark\.png"\/>)?<main id="ai-screen" class="hidden flex-1 overflow-y-auto platform-safe-scroll" data-page-bounce=""/);
   // A level-1 heading by role, not an <h1>: this render is in the served
   // page while the screen is hidden (request #7166, point 4).
-  assert.match(html, /<div role="heading" aria-level="1" class="sr-only">Homeroom bot<\/div>/);
+  assert.match(html, /<div role="heading" aria-level="1" class="sr-only">All workshop threads<\/div>/);
   assert.doesNotMatch(html, /<h1[\s>]/);
   assert.match(html, /Needs you/);
   assert.match(html, /<a href="#homeroom-bot\/new" class="messages-composer-card ai-askbar-card" aria-label="Ask Homeroom bot">/);
@@ -1452,7 +1457,7 @@ test('the screen renders as the prerender does: hidden, the bot\'s name, New cha
   assert.doesNotMatch(html, /data-ai-search-key|data-ai-search-toggle/, 'no key named, no toggle');
   // 1 Dec 2026 (one task list): the head's first line is the project
   // picker, then New chat at its end; no mark and no counts (the cards say them).
-  assert.match(html, /data-ai-hero=""><div role="heading"[^>]*>Homeroom bot<\/div><button[^>]*data-ai-project-more=""/, 'the project picker leads the line');
+  assert.match(html, /data-ai-hero=""><div role="heading"[^>]*>All workshop threads<\/div><button[^>]*data-ai-project-more=""/, 'the project picker leads the line');
   assert.doesNotMatch(html, /data-ai-hero=""><img/, 'no mark');
   assert.match(html, /data-ai-tools=""><label[\s\S]*?<\/label><button[^>]*data-ai-filters=""/, 'Filters after the search');
   assert.doesNotMatch(html, /data-ai-hero-sub/, 'no counts');
@@ -2184,23 +2189,20 @@ test('a plan opened from a request in the side panel is a third column, not a sh
   assert.equal(panelEdgeStore.get().snap, null);
 });
 
-test('the tab says Homeroom bot: a wide seat on a phone, two lines in the Duo column', () => {
-  assert.equal(message('core:tabs.ai'), 'Homeroom bot');
+test('the bot\'s page is All workshop threads, under Communities, and the bar has four seats (1 Dec 2026)', () => {
+  assert.equal(message('messages:ai.hero.name'), 'All workshop threads');
+  assert.equal(message('shell:title.ai'), 'All workshop threads', 'the header names the page');
   const css = read('public/css/app.css');
-  // Five seats, Home · Communities · Homeroom bot · Messages · You (the
-  // Communities tab is back; One Home, #6361, had drawn four). The bot's
-  // holds the longest word, so it is the widest; Communities next, then
-  // Messages, so a lit Messages pill still clears the bot's name (overnight
-  // audit M01).
-  assert.match(css, /#platform-tabs \{ grid-template-columns: 1fr 1\.25fr 1\.4fr 1\.15fr 1fr; \}/,
-    'Homeroom bot, third, takes the wide seat');
-  assert.match(css, /#platform-tabs \{ grid-template-columns: 1fr 1\.2fr 1\.35fr 1\.15fr 1fr; \}/, 'a little less on the smallest phones');
-  assert.match(css, /:is\(#platform-tab-workshop, #platform-tab-ai\) \.platform-tab-label \{\s+letter-spacing: -\.02em;\s+overflow: visible;\s+text-overflow: clip;\s+\}/,
+  // Four seats, Home · Communities · Messages · You: the Homeroom bot tab
+  // left the bar. Communities holds the longest word, so it is the widest,
+  // then Messages, so a lit Messages pill still clears its neighbours.
+  assert.match(css, /#platform-tabs \{ grid-template-columns: 1fr 1\.3fr 1\.15fr 1fr; \}/, 'Communities, second, takes the wide seat');
+  assert.match(css, /#platform-tabs \{ grid-template-columns: 1fr 1\.25fr 1\.15fr 1fr; \}/, 'a little less on the smallest phones');
+  assert.match(css, /#platform-tab-workshop \.platform-tab-label \{\s+letter-spacing: -\.02em;\s+overflow: visible;\s+text-overflow: clip;\s+\}/,
     'tightened and let out of the cell rather than cut');
-  // The Duo column draws icons only (18 Nov 2026), so the bot's name is not
-  // set on two lines there any more: it is the tab's name, clipped.
-  assert.doesNotMatch(css, /html\[data-side-strip\] #platform-tab-ai \.platform-tab-label \{/,
-    'the Duo column: no words drawn, so no two-line name');
+  assert.doesNotMatch(css, /#platform-tab-ai\b/, 'no rule is left for the retired tab');
+  // Its arrow goes up to the Communities page, whose tab is lit on it.
+  assert.match(read('public/js/app.js'), /'ai-screen': \['arrow', '#communities'\],/);
 });
 
 const LIVE = 'frontend/src/features/ai/live.ts';
@@ -2325,7 +2327,7 @@ test('the page listens while it is shown: the socket through app.js, the bot\'s 
   assert.match(src, /setWork\(\(now\) => applyWorkState\(now, null, push\)\.work\);\s+setNeeds\(\(now\) => applyWorkState\(null, now, push\)\.needs\);/);
   assert.match(live, /if \(isWorkStatePush\(event\)\) latest\.current\.apply\?\.\(event\);/);
   assert.match(src, /const init = again \? FRESH : undefined;/);
-  assert.match(src, /readJson<AiWork>\(`\/api\/ai\/work\$\{qs\}`, init\)/);
+  assert.match(src, /readJson<AiWork>\(paths\.work, init\)/);
   // A failed read keeps what is drawn (offline test, 2 Nov 2026: and with
   // nothing drawn, the kept copy or a word of why; tests/messages-offline-kept.test.js).
   assert.match(src, /if \(drawn\.current\.work\) return null;/);

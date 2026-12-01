@@ -61,7 +61,7 @@ test('the head is one card: the project picker, then New chat; the search, then 
     newChat: '<NEW>', search: '<SEARCH>',
   });
   const head = html.slice(html.indexOf('data-ai-sheet="head"'), html.indexOf('data-ai-sheet="open"'));
-  assert.match(head, /data-ai-hero=""><div role="heading" aria-level="1" class="sr-only">Homeroom bot<\/div><button[^>]*data-ai-project-more=""/, 'the picker leads the first line');
+  assert.match(head, /data-ai-hero=""><div role="heading" aria-level="1" class="sr-only">All workshop threads<\/div><button[^>]*data-ai-project-more=""/, 'the picker leads the first line');
   assert.match(head, /data-ai-project-more=""[\s\S]*?<\/button><span class="min-w-0 flex-1" aria-hidden="true"><\/span>&lt;NEW&gt;<\/section>/, 'a spacer, then New chat at its end');
   assert.match(head, /data-ai-tools="">&lt;SEARCH&gt;<button[^>]*data-ai-filters=""/, 'the search, then Filters');
   assert.match(head, new RegExp(`>${message('messages:ai.filters.button')}<`));
@@ -232,7 +232,8 @@ test('the new Workshop lists your private threads about the project as Only you 
   assert.match(src, /pictures: newWorkshop,/, 'picture rows only with the new Workshop on');
 });
 
-test('AGENTS.md describes the tab as the cards', () => {
+test('AGENTS.md describes the page as the cards', () => {
   const agents = read('AGENTS.md');
-  assert.match(agents, /Homeroom bot tab is the new Workshop's list/);
+  assert.match(agents, /It is the new Workshop's list for\s+everyone, scoped to all your threads/);
+  assert.match(agents, /\*\*The Homeroom bot tab left\s+both bars on 1 Dec 2026\*\*/);
 });

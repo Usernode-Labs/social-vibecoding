@@ -31,6 +31,13 @@
  * doneDays). What is moving rides beside the name: one tag (`badge`, the
  * shell's StateTag) for what is new since your last visit or went live today.
  *
+ * A CARD THAT IS A DOOR (1 Dec 2026): the Communities page's All
+ * communities cards (../../communities/all-cards.tsx), Needs you and All
+ * workshop threads, are this card shut, drawn the same way (its number, its
+ * name over its facts, the bar, the deck), and `href` makes the whole head a
+ * link to the page it sums up rather than a disclosure: it never opens in
+ * place. With nothing in it, it is still a link: the page says why.
+ *
  * OPEN, THE HEAD IS COMPACT (1 Dec 2026, option B): about 56px, its number
  * smaller, the name and its line on one line (`.board-card-top`) and the bar
  * a thin line under them, so the rows start sooner. Shut, nothing changes:
@@ -45,7 +52,7 @@ import { StateTag, type TagState } from '@/components/ui/state-tag';
 import { useMessages } from '../../../lib/i18n/react';
 import { getDateLocale } from '../../../lib/i18n/runtime';
 import { GlyphTile } from '../../ai/glyph-tile';
-import type { Line } from '../../ai/lines';
+import type { PeekFace } from '../../ai/tally';
 import type { CardKey } from './open-cards';
 import { usePageDark } from '../../../lib/page-theme';
 import { pictureFor } from './task-model';
@@ -82,7 +89,8 @@ export interface CardFact {
 }
 
 export interface ListCardProps {
-  id: CardKey;
+  /** Which section it is; `threads` is the Communities page's All workshop threads card (a door, `href`). */
+  id: CardKey | 'threads';
   /**
    * `data-ai-sheet` where it is not the card's key (1 Dec 2026): the
    * Homeroom bot tab's cards keep the names its bands had (open, busy, live)
@@ -107,8 +115,15 @@ export interface ListCardProps {
   badge?: { text: string; state: TagState } | null;
   /** It asks for you (Needs you): its number in the accent, its card tinted. */
   owe?: boolean;
-  /** Its rows, for the shut card's pictures. */
-  peeks?: readonly Line[];
+  /** Its rows, for the shut card's pictures (a Line, or just what the deck draws of one). */
+  peeks?: readonly PeekFace[];
+  /**
+   * A door, not a disclosure (above): the head is a link to this address,
+   * named `label`, and the card never opens in place.
+   */
+  href?: string;
+  /** The link's accessible name, with `href`. */
+  label?: string;
   open: boolean;
   /** There is something to open. */
   some: boolean;
@@ -119,7 +134,7 @@ export interface ListCardProps {
 }
 
 /** Pure: the rows a shut card shows, those with a picture first, then the rest in order. */
-export function peekLines(lines: readonly Line[]): Line[] {
+export function peekLines<T extends PeekFace>(lines: readonly T[]): T[] {
   return [...lines.filter((line) => !!line.pic), ...lines.filter((line) => !line.pic)].slice(0, PEEK_MAX);
 }
 
@@ -190,7 +205,7 @@ function Days({ days }: { days: readonly DayBar[] }): ReactNode {
  * with no picture is what it is (../../ai/glyph-tile.tsx). The rest are
  * plain backs. Drawn back to front, so the top card is last and in front.
  */
-function Peek({ lines }: { lines: readonly Line[] }): ReactNode {
+function Peek({ lines }: { lines: readonly PeekFace[] }): ReactNode {
   // 1 Dec 2026: each picture in the page's mode, as the row draws it (task-model.ts pictureFor).
   const dark = usePageDark();
   const n = Math.min(lines.length, DECK_MAX);
@@ -222,7 +237,7 @@ function Peek({ lines }: { lines: readonly Line[] }): ReactNode {
 
 export function ListCard({
   id, sheet, cardRef, list, name, icon, count, line, facts = [], days = null, badge = null,
-  owe = false, peeks = [], open, some, held = false, onToggle, children = null,
+  owe = false, peeks = [], href, label, open, some, held = false, onToggle, children = null,
 }: ListCardProps): ReactNode {
   const t = useMessages('project');
   const tm = useMessages('messages');
@@ -230,8 +245,8 @@ export function ListCard({
   const loading = count == null;
   // Open while it has something; a card that holds nothing, or is still
   // being read, is its head alone.
-  const shown = !loading && some && (open || held);
-  const toggles = !loading && some && !held;
+  const shown = !href && !loading && some && (open || held);
+  const toggles = !href && !loading && some && !held;
   const spoken = count ? t('project:boardList.heading.count', { count, group: name }) : name;
   const head = (
     <>
@@ -250,7 +265,7 @@ export function ListCard({
         {!loading && days && days.length ? <Days days={days} /> : null}
       </span>
       {!loading && !shown && some ? <Peek lines={peeks} /> : null}
-      {toggles ? (
+      {href ? <ChevronRightIcon className="board-card-chev" aria-hidden="true" /> : toggles ? (
         shown ? (
           <span className="board-card-less" data-board-card-less="">
             {tm('messages:ai.work.showLess')}
@@ -271,7 +286,11 @@ export function ListCard({
     >
       <section data-ai-list={list} data-board-list-group={id}>
         <h3 className="m-0">
-          {toggles ? (
+          {href ? (
+            <a href={href} className="board-card-head" aria-label={label} data-board-card-door="">
+              {head}
+            </a>
+          ) : toggles ? (
             <button
               type="button"
               className="board-card-head"

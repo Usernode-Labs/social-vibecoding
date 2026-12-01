@@ -139,6 +139,9 @@ function makeAppView(over) {
   legacyScript(APP_VIEW_SRC, '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   const AppView = sandbox.__AppView;
   AppView.appData = { slug: 'demo-app', can_collaborate: true };
+  // These tests pin the old Workshop, which `?newWorkshop=0` still draws
+  // until it goes after 8 Dec 2026 (frontend/src/lib/new-workshop.ts).
+  AppView._newWorkshop = () => false;
   return AppView;
 }
 
@@ -3975,7 +3978,7 @@ test('10 Nov 2026: somebody who has made nothing here is asked who should build,
   assert.match(src, /new URLSearchParams\(window\.location\.search\)\.get\('demo'\) === '1'\) return Promise\.resolve\(null\);\n\s+const read = fetch\(/, 'asked before anything is read');
   const DAPP_CHECKS = JSON.parse(read('dapp.json')).tests;
   // 24 Nov 2026: on the standard look's front page, which draws no first-change card (its hero does that card's job).
-  assert.ok(DAPP_CHECKS.some((check) => /\?demo=1&ws=workshop#app\//.test(check.path) && /\[data-ws-front="hero"\] > \[data-ws-desk\]/.test(check.expectSelector || '')),
+  assert.ok(DAPP_CHECKS.some((check) => /\?demo=1&ws=workshop&newWorkshop=0#app\//.test(check.path) && /\[data-ws-front="hero"\] > \[data-ws-desk\]/.test(check.expectSelector || '')),
     'the demo Workshop\'s Your work has a declared check');
   assert.doesNotMatch(read('frontend/src/features/dev-board/workshop/front-page.tsx'), /FirstChangeCard|useFirstChange/, 'the front page draws no first-change card');
   assert.match(src, /return \{ show: !closed && !readOnly && !settledLate && firstChangeFor\(desk, read\), close, decided, likely: empty \};/);

@@ -4195,18 +4195,6 @@
     "text": "Your choice could not be saved on this device. Try again.",
     "description": "Error below the mode switch when browser storage refuses a save."
   },
-  "experimental.newWorkshop.label": {
-    "text": "New Workshop",
-    "description": "Label of a switch in Settings > Experimental. On, a project's Workshop opens as its list of work, each section a card, with the board one press away; off, the Workshop is as it was."
-  },
-  "experimental.newWorkshop.on": {
-    "text": "A project's Workshop opens as its list: Needs you, Waiting on someone, In progress and Done as cards, with the board one press away and Yours as the one filter for your own work.",
-    "description": "Explanation below the New Workshop switch in Settings > Experimental while it is on."
-  },
-  "experimental.newWorkshop.off": {
-    "text": "Try the new Workshop: a project's work as one list of cards, with the board one press away.",
-    "description": "Explanation below the New Workshop switch in Settings > Experimental while it is off."
-  },
   "frame.head.purpose": {
     "text": "Your account, your preferences and your tools.",
     "description": "Settings when the interface is drawn in one of the frame's looks (an admin's preview in Settings > Experimental): the one sentence under the title Settings at the head of the page, above the list of sections and the open section."

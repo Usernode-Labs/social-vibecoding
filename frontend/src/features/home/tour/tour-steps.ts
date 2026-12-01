@@ -199,7 +199,9 @@ export const TOUR_STEPS: readonly TourStep[] = [
     id: 'meet-bot',
     title: 'onboarding:tour.step.meetBot.title',
     body: 'onboarding:tour.step.meetBot.body',
-    targets: ['#platform-tab-ai'],
+    // 1 Dec 2026: the bot's tab left the bars; its threads (All workshop
+    // threads) are under Communities, which this step points at instead.
+    targets: ['#platform-tab-workshop'],
     closesPanel: true,
   },
   {

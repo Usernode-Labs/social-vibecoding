@@ -554,7 +554,7 @@ test('the back-slot table and the tab map agree about what is a root', () => {
 
   // The tab bar's own hrefs, so the arrow lands where the tab does rather than
   // at an address this test made up.
-  const HREF = { home: '/', messages: '#messages', workshop: '#communities', me: '#profile', ai: '#homeroom-bot' };
+  const HREF = { home: '/', messages: '#messages', workshop: '#communities', me: '#profile' };
   // The root of each tab: the screen its tab navigates to. #6019: AI is its
   // own page (features/ai/), and Main, the bot's chat, a level under it on
   // the Messages screen; Discover is a page of Home's. The Communities tab
@@ -562,8 +562,10 @@ test('the back-slot table and the tab map agree about what is a root', () => {
   // is Needs you, a page under Home.
   const ROOT = {
     home: 'home-screen', messages: 'messages-screen',
-    workshop: 'communities-screen', me: 'profile-screen', ai: 'ai-screen',
+    workshop: 'communities-screen', me: 'profile-screen',
   };
+  // 1 Dec 2026: the AI tab left the bars; its page is a level under Communities.
+  assert.equal(tabFor['ai-screen'], 'workshop');
 
   for (const [screen, tab] of Object.entries(tabFor)) {
     assert.ok(slots[screen], `${screen} is in the tab map, so it needs a slot`);

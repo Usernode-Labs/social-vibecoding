@@ -1,11 +1,12 @@
 /**
- * THE NEW WORKSHOP (30 Nov 2026), an experiment (../../../lib/new-workshop.ts,
- * Settings › Experimental), draws this list as the Workshop itself: each
+ * THE NEW WORKSHOP (30 Nov 2026; everyone's since 1 Dec 2026,
+ * ../../../lib/new-workshop.ts) draws this list as the Workshop itself: each
  * section a card with a peek (./list-card.tsx: its number, its name over one
  * line saying what it is made of, its first three things as small pictures,
  * opening in place; Needs you starts open, ./open-cards.ts), every row led by
  * its change's after still or its project's tile, and the filters' Yours chip
- * in the place of "Only your work". Off, this list is drawn as below.
+ * in the place of "Only your work". With `?newWorkshop=0` (until 8 Dec
+ * 2026), this list is drawn as below.
  *
  * ALL ITEMS AS ONE LIST (28 Nov 2026): the board's second view, beside its
  * four columns (../card/dev-kanban.tsx). The same items, read as Needs
@@ -74,7 +75,7 @@ import { botNewAddress, botTabAddress } from '../../ai/door';
 import type { HistoryKind } from '../../ai/filter-address';
 import { useHistory, type HistoryRow } from '../../ai/history';
 import { BAND_FIRST, useAiLines, verbOf, type Glyph, type Line, type LineEnd } from '../../ai/lines';
-import { AiBands, Band, BandHead, BandNote, BandRows, BotHero, FoundCards, HeadCard, LoadingLines, NothingNeedsYou, type BandMore } from '../../ai/lists';
+import { AiBands, Band, BandHead, BandNote, BandRows, BotHero, FoundCards, HeadCard, LoadingLines, NothingNeedsYou, PLANE_FLUSH, type BandMore } from '../../ai/lists';
 import { useLiveLists, withoutVoted, type Voted } from '../../ai/live';
 import { NewChatButton } from '../../ai/new-chat-button';
 import { useMessagesSnapshot } from '../../messages/store';
@@ -97,8 +98,8 @@ import {
 import type { WorkStatePush } from '../../../lib/work-state';
 import { WORKSHOP_CHAT_HOST } from './beside-chat';
 import { usePrefs } from './prefs';
-import { TaskCards, withTag } from './task-cards';
-import { doneWords, glyphOf, rowNumbers, type TaskWords } from './task-model';
+import { SearchEmpty, TaskCards, joinFacts, withTag } from './task-cards';
+import { doneWords, glyphOf, noneWordsOf, rowNumbers, type TaskWords } from './task-model';
 import { useProjectSearch } from './project-search';
 import { setCardOpen, useOpenCards, type CardKey } from './open-cards';
 import { DoneWeeks, dayStartUtc, doneDays, doneRows, yoursDoneHead, type DoneItem } from './done-weeks';
@@ -208,11 +209,6 @@ function yoursPill(why: string | null): string {
 }
 
 /** The line under each card with nothing in it. */
-const NONE_IDS = {
-  needs: 'project:boardList.card.needs.none',
-  progress: 'project:boardList.card.progress.none',
-} as const;
-
 /** One of AppView's named actions (the board pager's), as ../card/footer.tsx presses them. */
 function callAppView(fn: string): void {
   const av = typeof window !== 'undefined' ? (window as unknown as { AppView?: Record<string, unknown> }).AppView : null;
@@ -630,8 +626,7 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   // where its line will be; and short facts on one line, joined as the
   // language on screen joins them.
   const reading = (name: string) => t('project:kanban.column.loading', { column: name });
-  const facts = (parts: readonly string[]) => parts.filter(Boolean)
-    .reduce((so, next) => (so ? t('project:facts.pair', { first: so, second: next }) : next), '');
+  const facts = (parts: readonly string[]) => joinFacts(parts, t);
 
   // ── The head: the tab's own line, over either view ────────────────────
   // New chat opens beside the list where the chat is (the Workshop's
@@ -717,7 +712,8 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   const doneLines = doneItems.map((item) => item.line);
   // Yours narrows the rows as the filter bar does, but leaves the cards as they were.
   const narrowed = filtering || yoursOn;
-  const noneId = (key: string) => (filtering ? 'project:boardList.card.filtered' : yoursOn ? 'project:boardList.card.yoursNone' : key);
+  // An empty card's words: the one wording both lists use (./task-model.ts noneWordsOf).
+  const noneId = (key: 'needs' | 'progress' | '') => noneWordsOf(key, { narrowed: filtering, yours: yoursOn });
   // Done's head (its number, line, days, tag and deck) is narrowed by the
   // filter bar alone: Yours leaves it this week's, of yours (1 Dec 2026).
   const doneShown = doneRows(doneItems, filtering, !!doneCol?.footer && doneCol.footer.kind === 'loadMerged', Date.now());
@@ -769,11 +765,11 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   const nothingMatches = !!q && !loading && desk.settled && found.settled
     && !openRows.length && !doneLines.length && !found.foundLines.length;
   const noMatches = nothingMatches ? (
-    <div className="rounded-[20px] bg-[color:var(--dc-sheet-solid)] px-4 py-3 shadow-[inset_0_0_0_1px_var(--app-sheet-line)]" data-ai-search-empty="" data-board-list-empty="">
-      <p className="m-0 text-sm text-zinc-500 dark:text-zinc-400">
-        {t(found.foundFailed ? 'project:boardList.search.noneRows' : 'project:boardList.search.none', { query: q })}
-      </p>
-    </div>
+    <SearchEmpty
+      plane={PLANE_FLUSH}
+      text={t(found.foundFailed ? 'project:boardList.search.noneRows' : 'project:boardList.search.none', { query: q })}
+      data-board-list-empty=""
+    />
   ) : null;
 
   return (
@@ -790,14 +786,14 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
           opened={opened}
           onToggle={(key, next) => setCardOpen(key, next)}
           narrowed={filtering}
-          none={(key) => t(noneId(NONE_IDS[key]))}
+          none={(key) => t(noneId(key))}
           since={newSince}
           extra={{ progress: progressExtra, others: othersNote }}
           more={{ others: othersMore }}
           // RULE 13: the tab's lists could not be read: the tab's card, with Try again.
           failed={desk.settled ? desk.failed : null}
           onRetry={desk.retry}
-          plane="rounded-[20px] bg-[color:var(--dc-sheet-solid)] shadow-[inset_0_0_0_1px_var(--app-sheet-line)]"
+          plane={PLANE_FLUSH}
           noMatches={noMatches}
           found={<FoundCards lines={found} flush project onFoundRetry={found.retry} />}
           done={{

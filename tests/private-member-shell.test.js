@@ -29,12 +29,12 @@ test('the private member\'s walk: the three cards every newcomer gets, and no wa
   assert.deepEqual(steps.map((s) => s.screen), ['home', 'home', 'home']);
   assert.deepEqual(steps.map((s) => s.target), [
     '#app-list .app-card[data-slug="best-brunch"]',
-    '#platform-tab-ai',
+    '#platform-tab-workshop',
     '#platform-tab-workshop',
   ]);
   assert.deepEqual(steps.map((s) => [s.title, s.text]), [
     ['Welcome to Homeroom', 'Best Brunch lives here, on Home.'],
-    ['Homeroom bot', 'It\'s in the Homeroom bot tab. Ask it to make any changes to Best Brunch.'],
+    ['Homeroom bot', 'Find it under Communities, in All workshop threads. Ask it to make any changes to Best Brunch.'],
     ['Communities', 'Best Brunch\'s hub is under Communities. Invite people and decide what changes.'],
   ]);
   // The group's app from a ready-made starter: its example on the bot card.

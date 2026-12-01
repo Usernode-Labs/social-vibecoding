@@ -89,6 +89,27 @@ export interface TaskCardsProps {
   plane: string;
 }
 
+type Say = (id: string, values?: Record<string, string | number>) => string;
+
+/**
+ * Short facts on one line, joined as the language on screen joins them
+ * (`project:facts.pair`): a card's line. One joiner for every card that says
+ * its facts (TaskCards, the List's Done, the Communities page's All
+ * communities cards), so the lists cannot word the same facts two ways.
+ */
+export function joinFacts(parts: readonly string[], say: Say): string {
+  return parts.filter(Boolean).reduce((so, next) => (so ? say('project:facts.pair', { first: so, second: next }) : next), '');
+}
+
+/** A search that matched nothing, anywhere: one quiet note on the cards' plane, in place of them (both lists). */
+export function SearchEmpty({ plane, text, ...data }: { plane: string; text: string } & Record<`data-${string}`, string>): ReactNode {
+  return (
+    <div className={`${plane} px-4 py-3`} data-ai-search-empty="" {...data}>
+      <p className="m-0 text-sm text-zinc-500 dark:text-zinc-400">{text}</p>
+    </div>
+  );
+}
+
 /** Pure: a row as its card draws it: the tag the rules give it, in place of the list's own words where they give one. */
 export function withTag(line: Line, say: (w: TaskWords) => string): Line {
   const tag = line.task ? tagOf(line.task) : null;
@@ -118,8 +139,7 @@ export function TaskCards({
 
   const facts = (key: OpenKey, lines: readonly Line[]): CardFact[] => factsOf(key, lines.map((line) => line.task!))
     .map((f) => ({ text: say(f), n: f.n }));
-  const sentence = (list: readonly CardFact[]) => list.map((f) => f.text)
-    .reduce((so, next) => (so ? tp('project:facts.pair', { first: so, second: next }) : next), '');
+  const sentence = (list: readonly CardFact[]) => joinFacts(list.map((f) => f.text), tp);
   const first = (n: number) => (narrowed ? Infinity : n);
 
   const card = (key: OpenKey, icon: ReactNode, lines: Line[], body: ReactNode) => {

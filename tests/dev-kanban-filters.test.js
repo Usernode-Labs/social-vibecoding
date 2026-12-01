@@ -83,6 +83,9 @@ function makeAppView() {
   // published — and `document.activeElement`, which decides whether a select
   // the reader has open keeps its options.
   sandbox.__AppView.__sandbox = sandbox;
+  // These tests pin the old Workshop, which `?newWorkshop=0` still draws
+  // until it goes after 8 Dec 2026 (frontend/src/lib/new-workshop.ts).
+  sandbox.__AppView._newWorkshop = () => false;
   return sandbox.__AppView;
 }
 

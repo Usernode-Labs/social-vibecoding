@@ -83,7 +83,7 @@ test('the served document carries no <h1> from the bar or a hidden screen (reque
   assert.doesNotMatch(title[0], /role="heading"/, 'and is no heading while it holds only the drawing');
   // The hidden screens keep their level-1 heading for a screen reader.
   assert.match(html, /<div role="heading" aria-level="1" class="settings-frame-title">Settings<\/div>/);
-  assert.match(html, /<div role="heading" aria-level="1" class="sr-only">Homeroom bot<\/div>/);
+  assert.match(html, /<div role="heading" aria-level="1" class="sr-only">All workshop threads<\/div>/);
 });
 
 test('the build still gates on adjacent text children', () => {

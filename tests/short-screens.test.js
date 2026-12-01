@@ -114,20 +114,17 @@ test('the layout audit has the Android app\'s shape, with its navigation bar', a
   assert.match(read('scripts/layout-audit/run.mjs'), /un-platform=\$\{profile\.platform \|\| 'ios'\}/);
 });
 
-test('M01: on a narrow phone the lit Messages pill clears "Homeroom bot"', () => {
-  // Home's and You's short words give Communities', the bot's and Messages'
-  // seats room. Five seats again: the Communities tab is back, second, next
-  // to Home (One Home, #6361, had drawn four).
-  assert.match(APP_CSS, /@media \(max-width: 767\.98px\) \{[\s\S]{0,600}#platform-tabs \{ grid-template-columns: 1fr 1\.25fr 1\.4fr 1\.15fr 1fr; \}/);
-  assert.match(APP_CSS, /@media \(max-width: 374\.98px\) \{[\s\S]{0,300}#platform-tabs \{ grid-template-columns: 1fr 1\.2fr 1\.35fr 1\.15fr 1fr; \}/);
-  // Messages' seat is still wider than Home's and You's, and the bot's the
-  // widest, so the lit Messages pill has the same room beside the bot's name.
+test('M01: on a narrow phone the lit Messages pill clears its neighbours, four seats since 1 Dec 2026', () => {
+  // Home's and You's short words give Communities' and Messages' seats room.
+  // Four seats: the Homeroom bot tab left the bar (its page is under
+  // Communities); the Communities tab is second, next to Home.
+  assert.match(APP_CSS, /@media \(max-width: 767\.98px\) \{[\s\S]{0,600}#platform-tabs \{ grid-template-columns: 1fr 1\.3fr 1\.15fr 1fr; \}/);
+  assert.match(APP_CSS, /@media \(max-width: 374\.98px\) \{[\s\S]{0,300}#platform-tabs \{ grid-template-columns: 1fr 1\.25fr 1\.15fr 1fr; \}/);
+  // Communities' seat is the widest, then Messages', then Home's and You's.
   const seats = /#platform-tabs \{ grid-template-columns: ([^;]+); \}/.exec(APP_CSS)[1].split(' ').map(parseFloat);
-  assert.equal(seats.length, 5);
-  assert.ok(seats[2] > seats[1] && seats[1] > seats[3] && seats[3] > seats[0] && seats[0] === seats[4],
-    'Homeroom bot, then Communities, then Messages, then Home and You');
-  // The audience chips that had to fit at 393 went with All communities'
-  // list (One Home, #6361).
+  assert.equal(seats.length, 4);
+  assert.ok(seats[1] > seats[2] && seats[2] > seats[0] && seats[0] === seats[3],
+    'Communities, then Messages, then Home and You');
 });
 
 test('U03: the header\'s title is on the left from 640px, as on phones and the iPad', () => {

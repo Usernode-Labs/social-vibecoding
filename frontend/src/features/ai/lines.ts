@@ -168,8 +168,17 @@ export function needWaitsFor(key: string): string | null {
   if (kind === 'decide' || kind === 'others_decide' || kind === 'move' || kind === 'close') return 'decide';
   return null;
 }
+/**
+ * A row of Needs you as the one set of rules reads it: it asks for what its
+ * key says. Shared by the page's rows (below) and the Communities page's
+ * All workshop threads card (./tally.ts), so the two count alike.
+ */
+export function needTask(row: Pick<WorkRow, 'key'>): TaskFacts {
+  const waitsFor = needWaitsFor(row.key);
+  return { stage: 'making', asks: askOfKey(row.key), ...(waitsFor ? { waitsFor } : {}) };
+}
 /** A thread's kind, as History files it and its glyph reads it. */
-function threadKind(th: AiThread): TaskKind {
+export function threadKind(th: AiThread): TaskKind {
   return th.kind === 'decision' ? 'vote' : th.kind === 'private' ? 'solo' : th.change ? 'change' : 'request';
 }
 /** A finished item's glyph: what became of it (./history.ts historyGlyph). */
@@ -453,8 +462,7 @@ export function useAiLines({
     const ownPr = row.sub.id === 'messages:ai.row.privateAboutChangePr' || /Pr$/.test(row.sub.id);
     const kind = needKindOf(row);
     // One task list: a row of the Needs you feed asks for what its key says.
-    const waitsFor = needWaitsFor(row.key);
-    const task: TaskFacts = { stage: 'making', asks: askOfKey(row.key), ...(waitsFor ? { waitsFor } : {}) };
+    const task = needTask(row);
     // 1 Dec 2026 (one row, both lists): a Vote or Fix it on a change names
     // the change, then the request it is for ("PR 7315 · for #7329"), as
     // the Workshop's row does; any other row its own number.

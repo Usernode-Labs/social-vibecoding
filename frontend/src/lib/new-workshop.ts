@@ -1,34 +1,31 @@
 /**
- * THE NEW WORKSHOP, AN EXPERIMENT (30 Nov 2026). Off unless the viewer
- * turns it on in Settings › Experimental (../features/settings/
- * new-workshop-control.tsx), and kept on the DEVICE, as Advanced mode is:
- * nothing is stored on the server, and off is exactly the Workshop as it
- * was.
+ * THE NEW WORKSHOP IS EVERYONE'S (1 Dec 2026). It began as an experiment
+ * (30 Nov 2026), a device switch in Settings › Experimental, off by default;
+ * the switch is gone and the new Workshop is the only one offered.
  *
- * On, a project's Workshop is its list: the Workshop place draws what All
- * items drew (AppView._canonicalPlace sends `workshop` to `all`), with no
- * way back and no front page; the list opens as its own view, each section
- * a card with a peek (../features/dev-board/list/list-card.tsx) and every
- * row a picture row; and the filters' Yours is the one switch for your own
- * work on either view ("Assigned to you" and the List's "Only your work"
- * are not offered).
+ * A project's Workshop is its list: the Workshop place draws what All items
+ * drew (AppView._canonicalPlace sends `workshop` to `all`), with no way back
+ * and no front page; the list opens as its own view, each section a card
+ * with a peek (../features/dev-board/list/list-card.tsx) and every row a
+ * picture row; and the filters' Yours is the one switch for your own work on
+ * either view ("Assigned to you" and the List's "Only your work" are not
+ * offered).
  *
- * `?newWorkshop=1` (or `0`) in the address turns it on (or off) for one
- * visit, never written back: a declared check, which runs with nothing
- * stored, can ask for either. public/js/app-view.js reads the same address
- * and key (AppView._newWorkshop), so the two halves always agree.
+ * THE ESCAPE HATCH: `?newWorkshop=0` in the address still draws the old
+ * Workshop for that one visit, never written back (`?newWorkshop=1`, which
+ * declared checks still ask for, is simply the default now).
+ * public/js/app-view.js reads the same address (AppView._newWorkshop), so
+ * the two halves always agree. TEMPORARY: `?newWorkshop=0`, and the old
+ * Workshop's code it reaches, go after 8 Dec 2026, in their own cleanup
+ * proposal.
  *
- * The first render is off (the prerender's, and any hydrating one's); a
- * page reads the device after it mounts.
+ * The first render is off (the prerender's, and any hydrating one's, as it
+ * was while this was a switch); a page turns it on once it mounts, unless the
+ * address asks for the old Workshop. The Workshop draws its rows in effects,
+ * so the first render has nothing of either to show.
  */
 
 import { useEffect, useSyncExternalStore } from 'react';
-
-/** The device's setting: '1' on; anything else, or nothing, off. */
-export const NEW_WORKSHOP_KEY = 'homeroom:newWorkshop';
-
-/** Sent when the switch moves, so a page already up redraws. */
-export const NEW_WORKSHOP_EVENT = 'usernode:new-workshop';
 
 /** Pure: what an address asks for (`?newWorkshop=1` or `0`), or null when it names nothing. */
 export function workshopAsked(search: string | null | undefined): boolean | null {
@@ -37,25 +34,11 @@ export function workshopAsked(search: string | null | undefined): boolean | null
   return asked === '1' ? true : asked === '0' ? false : null;
 }
 
-/** Whether the new Workshop is on here: the address for this visit, else the device. */
+/** Whether the new Workshop is on here: on, unless this visit's address asks for the old one (after 8 Dec 2026: always on). Off with no window: the prerender's. */
 export function newWorkshopOn(): boolean {
   if (forced !== null) return forced;
   if (typeof window === 'undefined') return false;
-  const asked = workshopAsked(window.location.search);
-  if (asked !== null) return asked;
-  try { return window.localStorage.getItem(NEW_WORKSHOP_KEY) === '1'; } catch { return false; }
-}
-
-/** Turn it on or off on this device; false when the device would not keep it. */
-export function saveNewWorkshop(on: boolean): boolean {
-  try {
-    if (on) window.localStorage.setItem(NEW_WORKSHOP_KEY, '1');
-    else window.localStorage.removeItem(NEW_WORKSHOP_KEY);
-  } catch {
-    return false;
-  }
-  try { window.dispatchEvent(new CustomEvent(NEW_WORKSHOP_EVENT, { detail: { on } })); } catch { /* the next page reads it */ }
-  return true;
+  return workshopAsked(window.location.search) !== false;
 }
 
 let forced: boolean | null = null;
@@ -64,18 +47,10 @@ const listeners = new Set<() => void>();
 
 function subscribe(fn: () => void): () => void {
   listeners.add(fn);
-  const onChange = () => fn();
-  const onStorage = (event: StorageEvent) => { if (event.key === NEW_WORKSHOP_KEY || event.key === null) fn(); };
-  window.addEventListener(NEW_WORKSHOP_EVENT, onChange);
-  window.addEventListener('storage', onStorage);
-  return () => {
-    listeners.delete(fn);
-    window.removeEventListener(NEW_WORKSHOP_EVENT, onChange);
-    window.removeEventListener('storage', onStorage);
-  };
+  return () => { listeners.delete(fn); };
 }
 
-/** Whether the new Workshop is on: off in the first render, the device's once mounted. */
+/** Whether the new Workshop is on: off in the first render, on once mounted unless the address says `?newWorkshop=0`. */
 export function useNewWorkshop(): boolean {
   const value = useSyncExternalStore(subscribe, () => (mounted ? newWorkshopOn() : forced ?? false), () => forced ?? false);
   useEffect(() => {
@@ -86,7 +61,7 @@ export function useNewWorkshop(): boolean {
   return value;
 }
 
-/** For a test: hold it on or off (null to read the address and the device again). */
+/** For a test: hold it on or off (null to read the address again). */
 export function setNewWorkshopForTest(on: boolean | null): void {
   forced = on;
   listeners.forEach((fn) => fn());
