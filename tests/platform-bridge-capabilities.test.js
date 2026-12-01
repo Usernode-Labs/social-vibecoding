@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 const SOURCE = fs.readFileSync(path.join(__dirname, '../public/js/app-view.js'), 'utf8');
 
 function harness() {
@@ -34,7 +35,7 @@ function harness() {
     }) };
   };
   vm.createContext(context);
-  vm.runInContext(SOURCE + '\nglobalThis.AppView = AppView;', context);
+  legacyScript(SOURCE, '\nglobalThis.AppView = AppView;').runInContext(context);
   const view = context.AppView;
   view.appData = { slug: 'unrelated-private-project' };
   view._appFrameDom._slug = 'mounted-app';

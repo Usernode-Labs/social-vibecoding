@@ -19,6 +19,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 const { englishPlatformI18n } = require('./lib/platform-i18n');
 
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app-view.js'), 'utf8');
@@ -100,7 +101,7 @@ function makeHarness({ embeddedPanel = false, hash = '#app/demo/dev/issues/7', t
     liveReads: { resync },
   };
   vm.createContext(sandbox);
-  vm.runInContext(`${SRC}\n;globalThis.__AppView = AppView;`, sandbox);
+  legacyScript(SRC, '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   const AppView = sandbox.__AppView;
   AppView.appData = { slug: 'demo' };
   AppView._renderTopicHead = () => {};

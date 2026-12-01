@@ -24,6 +24,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 
 const ROOT = path.join(__dirname, '..');
 const SRC = fs.readFileSync(path.join(ROOT, 'public/js/app-view.js'), 'utf8');
@@ -70,7 +71,7 @@ function makeAppView() {
   sandbox.PlatformI18n = require('./lib/platform-i18n').englishPlatformI18n();
   require('./lib/repo-link').installRepoLink(sandbox);
   vm.createContext(sandbox);
-  vm.runInContext(`${SRC}\n;globalThis.__AppView = AppView;`, sandbox);
+  legacyScript(SRC, '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   const AppView = sandbox.__AppView;
   AppView._proposalsCtx = { majority: 1 };
   AppView._visualsOpen = new Set();

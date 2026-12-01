@@ -29,6 +29,7 @@ const { message } = require('./lib/platform-i18n');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 
 const { workshopHtml, kanbanHtml, api: devCardApi } = require('./lib/dev-card-html');
 // 24 Nov 2026: the Workshop tab is its front page (tests/workshop-front-page.test.js).
@@ -135,7 +136,7 @@ function makeAppView(over) {
   // (frontend/src/lib/repo-link.js, published as window.RepoLink).
   require('./lib/repo-link').installRepoLink(sandbox);
   vm.createContext(sandbox);
-  vm.runInContext(`${APP_VIEW_SRC}\n;globalThis.__AppView = AppView;`, sandbox);
+  legacyScript(APP_VIEW_SRC, '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   const AppView = sandbox.__AppView;
   AppView.appData = { slug: 'demo-app', can_collaborate: true };
   return AppView;

@@ -32,6 +32,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 const { englishPlatformI18n } = require('./lib/platform-i18n');
 
 const VIEW_SRC = fs.readFileSync(
@@ -141,11 +142,11 @@ function makeHarness(elements) {
   // We deliberately read it back off `window`, so these tests only pass if
   // app-view.js actually exposes `window.AppView = AppView` (the bug that
   // made the drawer handlers' `if (window.AppView)` check fail on device).
-  vm.runInContext(VIEW_SRC, sandbox);
+  legacyScript(VIEW_SRC).runInContext(sandbox);
   // …then the island's controller, exactly as its init() does in the browser:
   // Object.assign's every MembersDialog method back onto the live AppView, so
   // `AppView.openMembersModal` and friends resolve for the legacy callers.
-  vm.runInContext(MEMBERS_SRC, sandbox).init();
+  legacyScript(MEMBERS_SRC).runInContext(sandbox).init();
 
   return { AppView: sandbox.window.AppView, clock, warnings, sandbox };
 }
@@ -170,8 +171,8 @@ test('app-view.js exposes AppView on window (drawer handlers can reach it)', () 
   };
   sandbox.window = sandbox; sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
-  vm.runInContext(VIEW_SRC, sandbox);
-  vm.runInContext(MEMBERS_SRC, sandbox).init();
+  legacyScript(VIEW_SRC).runInContext(sandbox);
+  legacyScript(MEMBERS_SRC).runInContext(sandbox).init();
   assert.equal(typeof sandbox.window.AppView, 'object', 'window.AppView is set');
   assert.equal(typeof sandbox.window.AppView.openMembersModal, 'function', 'openMembersModal reachable via window.AppView');
   assert.equal(typeof sandbox.window.AppView.openShareModal, 'function', 'openShareModal reachable via window.AppView');

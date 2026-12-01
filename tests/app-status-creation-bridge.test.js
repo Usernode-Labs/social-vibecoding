@@ -18,6 +18,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 
 const SRC = fs.readFileSync(
   path.join(__dirname, '..', 'public', 'js', 'app.js'), 'utf8',
@@ -72,7 +73,7 @@ function makeApp({ bridge = true } = {}) {
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
-  vm.runInContext(`${SRC}\n;globalThis.__App = App;`, sandbox);
+  legacyScript(SRC, '\n;globalThis.__App = App;').runInContext(sandbox);
   return { App: sandbox.__App, appView, pending, published, renders: () => renders };
 }
 

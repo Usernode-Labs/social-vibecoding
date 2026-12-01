@@ -34,6 +34,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 const { englishPlatformI18n } = require('./lib/platform-i18n');
 
 const root = path.join(__dirname, '..');
@@ -458,7 +459,7 @@ function loadGroupChat() {
   };
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
-  vm.runInContext(`${gcJs}\nglobalThis.__M = { GroupChat };`, sandbox);
+  legacyScript(gcJs, '\nglobalThis.__M = { GroupChat };').runInContext(sandbox);
   return sandbox.__M.GroupChat;
 }
 

@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyFile } = require('./lib/legacy-script');
 
 function harness() {
   const listeners = new Map();
@@ -40,7 +41,7 @@ function harness() {
     async fetch(url, options) { requests.push({ url, body: JSON.parse(options.body) }); },
   });
   context.window = context;
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '../public/js/app-view.js'), 'utf8'), context);
+  legacyFile('public/js/app-view.js').runInContext(context);
   const view = context.AppView;
   view._appFrame = () => ({ evict(slug) { evicted.push(slug); } });
   view.appData = { slug: 'example' };

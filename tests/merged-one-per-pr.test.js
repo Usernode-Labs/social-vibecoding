@@ -16,6 +16,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const Module = require('module');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 const path = require('node:path');
 
 const APP_VIEW_SRC = fs.readFileSync(
@@ -51,7 +52,7 @@ function makeAppView() {
   sandbox.globalThis = sandbox;
   sandbox.PlatformI18n = require('./lib/platform-i18n').englishPlatformI18n();
   vm.createContext(sandbox);
-  vm.runInContext(`${APP_VIEW_SRC}\n;globalThis.__AppView = AppView;`, sandbox);
+  legacyScript(APP_VIEW_SRC, '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   return sandbox.__AppView;
 }
 

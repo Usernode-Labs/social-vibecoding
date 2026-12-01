@@ -11,6 +11,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyFile } = require('./lib/legacy-script');
 
 const { loadTsx, renderToHtml, createElement } = require('./lib/render-tsx');
 const { englishPlatformI18n, message } = require('./lib/platform-i18n');
@@ -32,7 +33,7 @@ function appView({ user = { id: 42, username: 'maya' }, activeUsers = 9, audienc
   };
   c.window = c;
   vm.createContext(c);
-  for (const p of ['public/js/merge-status.js', 'public/js/app-view.js']) vm.runInContext(read(p), c);
+  for (const p of ['public/js/merge-status.js', 'public/js/app-view.js']) legacyFile(p).runInContext(c);
   vm.runInContext('globalThis.av = AppView', c);
   c.av.appData = { slug: 'usernode-2d5619', can_collaborate: true, audience };
   c.av._proposalsCtx = { majority: 2, activeUsers, locked: false };
