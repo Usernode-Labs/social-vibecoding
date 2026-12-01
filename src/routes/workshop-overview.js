@@ -729,6 +729,13 @@ const needsFeedSql = ({ inThreads = false } = {}) => `
              FROM requests r
             WHERE r.app_id = o.app_id AND r.number = ANY(o.linked_issues)
             ORDER BY r.number LIMIT 1) END AS ballot_for,
+         -- 1 Dec 2026: the request the bot's question is about, whose own
+         -- title the Homeroom bot tab's row carries (the one its page's
+         -- head shows), as the Workshop's row for it does.
+         CASE WHEN o.kind = 'question' AND o.number IS NOT NULL THEN (
+           SELECT jsonb_build_object('number', r.number, 'title', r.title)
+             FROM requests r
+            WHERE r.app_id = o.app_id AND r.number = o.number) END AS question_for,
          -- #5365: whether this viewer's vote is counted at all (a test
          -- account's is not) — the identity/app-access half of the question;
          -- viewerDecides below covers the approver-and-rules half.
@@ -1136,6 +1143,13 @@ function requestOf(row) {
   return { request: { number: Number(forRow.number), title: forRow.title || null } };
 }
 
+/** 1 Dec 2026: the request the bot's question is about (NEEDS_FEED_SQL's question_for), `{ request }`, else nothing. */
+function questionRequestOf(row) {
+  const forRow = row.question_for && typeof row.question_for === 'object' ? row.question_for : null;
+  if (!forRow || forRow.number == null) return {};
+  return { request: { number: Number(forRow.number), title: forRow.title || null } };
+}
+
 const FEED_KINDS = new Set(['proposal', 'governance', 'question']);
 
 function shapeNeedsFeed(rows, { inThreads = false } = {}) {
@@ -1150,6 +1164,7 @@ function shapeNeedsFeed(rows, { inThreads = false } = {}) {
     author: row.author || null,
     number: row.number == null ? null : Number(row.number),
     ...(row.kind === 'proposal' && !ballot ? requestOf(row) : {}),
+    ...(row.kind === 'question' ? questionRequestOf(row) : {}),
     epoch: row.epoch == null ? null : Number(row.epoch),
     at: row.at instanceof Date ? row.at.toISOString() : (row.at || null),
     yes: row.yes == null ? null : Number(row.yes),
