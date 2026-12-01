@@ -660,6 +660,11 @@
       "id": "drip-change-emails",
       "sha256": "27e7ea47b2fcd33bccca6c176f3b1eb34b7a430f301292df439a99e00a78855b",
       "schemaSha256": "2c147679a6880395d0d09250c99eb14b5badcc2e44aee2c1630daf92625b11a4"
+    },
+    {
+      "id": "drip-mail-scope",
+      "sha256": "247f6c6d1ef19b762eea13efbfef14e383fa88a51a9a9f920ee871c97b3c69ea",
+      "schemaSha256": "1add5ded2945aba1eaef940d9d827b474414adfe6c905be03bad2b5a0ae38c66"
     }
   ]
 }

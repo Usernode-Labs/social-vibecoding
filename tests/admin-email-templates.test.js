@@ -87,7 +87,7 @@ test('email template admin routes against PostgreSQL', { timeout: 180000 }, asyn
     const welcome = res.body.actions.find((a) => a.action === 'drip_welcome');
     assert.ok(welcome.drip && welcome.drip.trigger && welcome.drip.from, 'a drip email says when it is sent and who from');
     assert.equal(welcome.drip.sending, true, 'the welcome has its sending');
-    assert.ok(!res.body.actions.find((a) => a.action === 'drip_no_project').drip.sending);
+    assert.ok(!res.body.actions.find((a) => a.action === 'drip_missed').drip.sending);
     const otp = res.body.actions.find((a) => a.action === 'otp');
     assert.deepEqual(otp.required, { html: ['code'], text: ['code'] });
     assert.ok(otp.placeholders.some((p) => p.name === 'code'));
@@ -148,10 +148,10 @@ test('email template admin routes against PostgreSQL', { timeout: 180000 }, asyn
   });
 
   await t.test('a drip email nothing sends yet can be drafted but not put live', async () => {
-    const { rows: [draft] } = await pool.query("SELECT * FROM email_templates WHERE action = 'drip_no_project' AND status = 'draft' AND deleted_at IS NULL");
+    const { rows: [draft] } = await pool.query("SELECT * FROM email_templates WHERE action = 'drip_missed' AND status = 'draft' AND deleted_at IS NULL");
     assert.ok(draft, 'seeded as a draft');
-    assert.equal(await live('drip_no_project'), undefined);
-    const fields = { action: 'drip_no_project', name: draft.name, layoutFamilyId: draft.layout_family_id, subject: 'Together, edited', preheader: draft.preheader, why: draft.why, html: draft.html, text: draft.text, expectedDraftId: draft.id };
+    assert.equal(await live('drip_missed'), undefined);
+    const fields = { action: 'drip_missed', name: draft.name, layoutFamilyId: draft.layout_family_id, subject: 'Missed, edited', preheader: draft.preheader, why: draft.why, html: draft.html, text: draft.text, expectedDraftId: draft.id };
     const saved = await call('POST', '/api/admin/email-templates/draft', fields);
     assert.equal(saved.status, 200, JSON.stringify(saved.body));
     const putLive = await call('POST', `/api/admin/email-templates/${draft.id}/publish`, {});
@@ -159,7 +159,7 @@ test('email template admin routes against PostgreSQL', { timeout: 180000 }, asyn
     assert.equal(putLive.body.code, 'not_sending');
     const { expectedDraftId, ...direct } = fields;
     assert.equal((await call('POST', '/api/admin/email-templates', direct)).status, 409);
-    assert.equal(await live('drip_no_project'), undefined);
+    assert.equal(await live('drip_missed'), undefined);
     assert.equal(sent.length, 0);
   });
 

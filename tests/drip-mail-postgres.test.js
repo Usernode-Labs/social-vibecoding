@@ -294,6 +294,129 @@ test('the welcome: first sign-ins, who is owed it, the switch, the claim and the
       assert.ok(r.items.every((i) => ['drip_welcome', 'drip_change_vote', 'drip_change_live'].includes(i.input.kind)), JSON.stringify(r.items));
     });
 
+    // ── The project emails ───────────────────────────────────────────
+    const running = async (ownerId, created = new Date()) => {
+      const { rows: [made] } = await pool.query(
+        `INSERT INTO apps (name, slug, created_by, status, created_at) VALUES ($1, $1, $2, 'running', $3) RETURNING id`,
+        [`drip-proj-${++appN}-${crypto.randomBytes(3).toString('hex')}`, ownerId, created]);
+      // Its community is made by a trigger after the insert.
+      return (await pool.query('SELECT id, slug, community_id FROM apps WHERE id = $1', [made.id])).rows[0];
+    };
+    const member = (app, userId, source = 'joined', joined = new Date()) => pool.query(
+      `INSERT INTO community_members (community_id, user_id, source, joined_at) VALUES ($1, $2, $3, $4)
+       ON CONFLICT (community_id, user_id) DO UPDATE SET source = EXCLUDED.source, joined_at = EXCLUDED.joined_at`,
+      [app.community_id, userId, source, joined]);
+    const firstSignIn = (userId, at) => pool.query(
+      `INSERT INTO account_first_sign_ins (user_id, signed_in_at) VALUES ($1, $2)
+       ON CONFLICT (user_id) DO UPDATE SET signed_in_at = EXCLUDED.signed_in_at`, [userId, at]);
+    const link = async (app, makerId, { created = new Date(), shared = null } = {}) => (await pool.query(
+      `INSERT INTO community_invites (token, community_id, app_id, created_by, expires_at, created_at, shared_at)
+       VALUES ($1, $2, $3, $4, NOW() + INTERVAL '30 days', $5, $6) RETURNING id`,
+      [crypto.randomBytes(8).toString('hex'), app.community_id, app.id, makerId, created, shared])).rows[0].id;
+    const owedPairs = async (sql) => (await pool.query(sql, [100])).rows.map((r) => `${r.user_id}:${r.app_id == null ? '' : r.app_id}`);
+
+    await t.test('no project yet: 1 to 3 days after the first sign-in, in no project as a member, at 11 AM', async () => {
+      const lone = await user(); await HOUR11(lone); await firstSignIn(lone, ago(30));
+      const pinned = await user(); await HOUR11(pinned); await firstSignIn(pinned, ago(30));
+      const someone = await user();
+      const theirs = await running(someone);
+      await member(theirs, pinned, 'favorite');
+      const joined = await user(); await HOUR11(joined); await firstSignIn(joined, ago(30));
+      await member(theirs, joined, 'joined');
+      const early = await user(); await HOUR11(early); await firstSignIn(early, ago(5));
+      const owed = await owedPairs(drip.OWED_NO_PROJECT_SQL);
+      assert.ok(owed.includes(`${lone}:`), owed.join(','));
+      assert.ok(owed.includes(`${pinned}:`), 'a pin is not being in a project');
+      assert.ok(!owed.includes(`${joined}:`), 'they joined one');
+      assert.ok(!owed.includes(`${early}:`), 'not before a day');
+    });
+
+    await t.test('how to suggest a change: a day after joining, nothing done yet, about the project that deployed last', async () => {
+      const owner = await user();
+      const quiet = await running(owner);
+      const busy = await running(owner);
+      await pool.query("UPDATE apps SET last_deploy_at = NOW() - INTERVAL '1 hour' WHERE id = $1", [busy.id]);
+      const p = await user(); await HOUR11(p);
+      await member(quiet, p, 'joined', ago(30));
+      await member(busy, p, 'joined', ago(30));
+      assert.ok((await owedPairs(drip.OWED_SUGGEST_CHANGE_SQL)).includes(`${p}:${busy.id}`));
+      const voter = await user(); await HOUR11(voter);
+      await member(quiet, voter, 'joined', ago(30));
+      const ch = await change(quiet.id, owner, { created: ago(40) });
+      await pool.query("INSERT INTO pr_votes (session_id, user_id, vote) VALUES ($1, $2, 'yes')", [ch, voter]);
+      assert.ok(!(await owedPairs(drip.OWED_SUGGEST_CHANGE_SQL)).some((x) => x.startsWith(`${voter}:`)), 'they voted');
+      const maker = await user(); await HOUR11(maker);
+      const own = await running(maker);
+      await member(own, maker, 'creator', ago(30));
+      assert.ok(!(await owedPairs(drip.OWED_SUGGEST_CHANGE_SQL)).some((x) => x.startsWith(`${maker}:`)), 'making is not joining');
+    });
+
+    await t.test('not alone in here: 3 to 5 days after making a project nobody else joined', async () => {
+      const p = await user(); await HOUR11(p);
+      const empty = await running(p, ago(24 * 3 + 2));
+      const owed = await owedPairs(drip.OWED_ALONE_SQL);
+      assert.ok(owed.includes(`${p}:${empty.id}`), owed.join(','));
+      const q = await user(); await HOUR11(q);
+      const full = await running(q, ago(24 * 3 + 2));
+      await member(full, await user(), 'joined');
+      assert.ok(!(await owedPairs(drip.OWED_ALONE_SQL)).includes(`${q}:${full.id}`), 'someone joined');
+      const r = await user(); await HOUR11(r);
+      const fresh = await running(r, ago(24));
+      assert.ok(!(await owedPairs(drip.OWED_ALONE_SQL)).includes(`${r}:${fresh.id}`), 'not before day 3');
+      const hr = await user(); await HOUR11(hr);
+      const homeroom = await running(hr, ago(24 * 3 + 2));
+      await pool.query('UPDATE apps SET self_hosted = TRUE WHERE id = $1', [homeroom.id]);
+      assert.ok(!(await owedPairs(drip.OWED_ALONE_SQL)).includes(`${hr}:${homeroom.id}`), 'never Homeroom itself');
+    });
+
+    await t.test('invite still waiting: 4 days after the latest invite, nobody joined through one, once a project', async () => {
+      const p = await user(); await HOUR11(p);
+      const app = await running(p, ago(24 * 10));
+      await link(app, p, { created: ago(24 * 4 + 2) });
+      const owed = await owedPairs(drip.OWED_INVITE_WAITING_SQL);
+      assert.ok(owed.includes(`${p}:${app.id}`), 'a link made counts as sent, shared or not');
+      const q = await user(); await HOUR11(q);
+      const qApp = await running(q, ago(24 * 10));
+      const qLink = await link(qApp, q, { created: ago(24 * 5), shared: ago(24 * 4 + 2) });
+      await pool.query("INSERT INTO community_invite_redemptions (invite_id, user_id, status) VALUES ($1, $2, 'joined')", [qLink, await user()]);
+      assert.ok(!(await owedPairs(drip.OWED_INVITE_WAITING_SQL)).includes(`${q}:${qApp.id}`), 'someone joined through it');
+      const r = await user(); await HOUR11(r);
+      const rApp = await running(r, ago(24 * 10));
+      await pool.query(`INSERT INTO app_email_invites (app_id, email, invited_by, created_at) VALUES ($1, $2, $3, $4)`,
+        [rApp.id, `friend${++n}@example.test`, r, ago(24 * 4 + 2)]);
+      assert.ok((await owedPairs(drip.OWED_INVITE_WAITING_SQL)).includes(`${r}:${rApp.id}`), 'an email invite counts');
+      await link(rApp, r, { created: ago(2) });
+      assert.ok(!(await owedPairs(drip.OWED_INVITE_WAITING_SQL)).includes(`${r}:${rApp.id}`), 'a newer invite starts the wait again');
+    });
+
+    await t.test('once live, a project email is sent once a project, with its name and page, and settles after', async () => {
+      await pool.query('DELETE FROM drip_mail_sends');
+      const p = await user({ displayName: 'Lea' }); await HOUR11(p);
+      const a1 = await running(p, ago(24 * 10));
+      await link(a1, p, { created: ago(24 * 4 + 2) });
+      await putKindLive('drip_invite_waiting');
+      mailPool = await (async () => { const { Pool: P } = require('pg'); return new P({ connectionString: String(url), max: 2 }); })();
+      const before = sent.length;
+      const r1 = await drip.sendItem(config, pool, { kind: 'drip_invite_waiting', userId: p, appId: a1.id });
+      assert.equal(r1.said, 'sent');
+      const m = sent[sent.length - 1];
+      assert.equal(m.kind, 'drip_invite_waiting');
+      assert.equal(m.appName, a1.slug);
+      assert.equal(m.url, `https://app.onhomeroom.com/app/${a1.slug}`);
+      assert.deepEqual(await drip.sendItem(config, pool, { kind: 'drip_invite_waiting', userId: p, appId: a1.id }), { said: 'settled' });
+      const { rows: [row] } = await pool.query("SELECT scope, app_id FROM drip_mail_sends WHERE user_id = $1 AND kind = 'drip_invite_waiting'", [p]);
+      assert.deepEqual([row.scope, row.app_id], [String(a1.id), a1.id]);
+      // A second project waits for tomorrow (one nudge a day), then goes too.
+      const a2 = await running(p, ago(24 * 10));
+      await link(a2, p, { created: ago(24 * 4 + 1) });
+      assert.ok(!(await owedPairs(drip.OWED_INVITE_WAITING_SQL)).includes(`${p}:${a2.id}`));
+      await pool.query("UPDATE drip_mail_sends SET sent_at = NOW() - INTERVAL '25 hours' WHERE user_id = $1", [p]);
+      assert.ok((await owedPairs(drip.OWED_INVITE_WAITING_SQL)).includes(`${p}:${a2.id}`), 'once a project, not once a person');
+      assert.equal(sent.length, before + 1);
+      await mailPool.end();
+      mailPool = fresh;
+    });
+
     await t.test('a send the mailer refused before any provider had it is owed again', async () => {
       const id = await user(); await signIn(id, ago(3));
       const claimed = await drip.claimWelcome(pool, id);

@@ -1405,6 +1405,48 @@
     {
       "source": "src/services/drip-mail.js",
       "kind": "runtime-built-identifier",
+      "fingerprint": "482344b7aef1cc668c14",
+      "count": 1,
+      "preview": "OWED_ALONE_SQL"
+    },
+    {
+      "source": "src/services/drip-mail.js",
+      "kind": "runtime-built-identifier",
+      "fingerprint": "4bc0867c7e6ce7a65031",
+      "count": 1,
+      "preview": "CLAIM_SUGGEST_CHANGE_SQL"
+    },
+    {
+      "source": "src/services/drip-mail.js",
+      "kind": "runtime-built-identifier",
+      "fingerprint": "88ef589e1c5a80c55a7c",
+      "count": 1,
+      "preview": "OWED_SUGGEST_CHANGE_SQL"
+    },
+    {
+      "source": "src/services/drip-mail.js",
+      "kind": "runtime-built-identifier",
+      "fingerprint": "8e36ceac6181196be10f",
+      "count": 1,
+      "preview": "OWED_NO_PROJECT_SQL"
+    },
+    {
+      "source": "src/services/drip-mail.js",
+      "kind": "runtime-built-identifier",
+      "fingerprint": "94973dc178fae770e356",
+      "count": 1,
+      "preview": "CLAIM_NO_PROJECT_SQL"
+    },
+    {
+      "source": "src/services/drip-mail.js",
+      "kind": "runtime-built-identifier",
+      "fingerprint": "bb694ef4bcc2f7542d5a",
+      "count": 1,
+      "preview": "CLAIM_ALONE_SQL"
+    },
+    {
+      "source": "src/services/drip-mail.js",
+      "kind": "runtime-built-identifier",
       "fingerprint": "bfbf289d32ec3f258387",
       "count": 1,
       "preview": "CLAIM_CHANGE_VOTE_SQL"
@@ -1412,9 +1454,23 @@
     {
       "source": "src/services/drip-mail.js",
       "kind": "runtime-built-identifier",
+      "fingerprint": "bffcac694251630abc04",
+      "count": 1,
+      "preview": "OWED_INVITE_WAITING_SQL"
+    },
+    {
+      "source": "src/services/drip-mail.js",
+      "kind": "runtime-built-identifier",
       "fingerprint": "d88db06257c1f137768b",
       "count": 1,
       "preview": "OWED_CHANGE_VOTE_SQL"
+    },
+    {
+      "source": "src/services/drip-mail.js",
+      "kind": "runtime-built-identifier",
+      "fingerprint": "dd49373f1f6661ca7c4b",
+      "count": 1,
+      "preview": "CLAIM_INVITE_WAITING_SQL"
     },
     {
       "source": "src/services/drip-mail.js",
