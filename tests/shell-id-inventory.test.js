@@ -536,6 +536,19 @@ const ADDED_IDS = {
   'settings-high-contrast-note': 'The sentence under the High contrast switch (features/settings/sections/accessibility.tsx), named by the switch\'s aria-describedby so a screen reader reads it with the switch (#6510).',
   'settings-reduce-motion-note': 'The sentence under the Reduce motion switch, named by the switch\'s aria-describedby (#6510).',
   'settings-card-previews-note': 'The sentence under the Play previews switch, named by the switch\'s aria-describedby (#6510).',
+  // ── #7325: Invite several, in Members ──────────────────────────────
+  // features/dialogs/members.tsx inside #members-invite-section: a paste of
+  // many usernames, each sent as its own single invite to the existing route,
+  // with one result row per name and a Retry failed that carries only the
+  // names that were not sent. The box ships hidden and empty and
+  // members-controller.js owns every node in it, as it owns the rest of the
+  // dialog's interior.
+  'members-bulk-toggle': 'The "Invite several" link under the one-name invite field of the "Members & approvals" dialog; it opens the bulk box (#7325).',
+  'members-bulk-box': 'The bulk invite box itself, shut until the link is pressed (#7325).',
+  'members-bulk-input': 'The Usernames textarea a paste goes into, in the bulk invite box (#7325).',
+  'members-bulk-send': 'The Invite all button under it, which reads Retry failed once a run left names that were not sent (#7325).',
+  'members-bulk-status': 'The line that counts a run\'s results (invited, not sent, already in) and says what stopped an empty or too-long paste (#7325).',
+  'members-bulk-results': 'The list of pasted names with each one\'s result, hidden until a run has an answer (#7325).',
   // ── #6371: This week, the page the weekly digest opens ─────────────
   'weekly-digest-screen': 'This week (frontend/src/features/weekly-digest/index.tsx, #week): what each project did in the last seven days, which the Friday "Your weekly digest is ready" row opens. Ships hidden and empty; the read runs from its controller\'s open(), so the prerender and the first client render agree. App.REACT_SCREEN_IDS lists it, as it lists #workshop-screen.',
   // ── One Home (#6361): Home's sections for communities ─────────────

@@ -1879,6 +1879,74 @@
     "text": "This person only takes invitations from people in projects with them. Send them an invite link instead.",
     "description": "Error under the invite field of the \"Members & approvals\" dialog when the person's Privacy setting allows invitations only from people who share a project with them."
   },
+  "members.bulk.toggle": {
+    "text": "Invite several",
+    "description": "Link under the invite field of the \"Members & approvals\" dialog of an app. It opens a box to paste many usernames and invite them together."
+  },
+  "members.bulk.label": {
+    "text": "Usernames",
+    "description": "Label above the box, in the \"Members & approvals\" dialog, where many usernames are pasted to invite them at once."
+  },
+  "members.bulk.placeholder": {
+    "text": "One per line, or separated by commas or spaces",
+    "description": "Greyed text inside the empty bulk invite box of the \"Members & approvals\" dialog, explaining how the pasted usernames may be separated."
+  },
+  "members.bulk.send": {
+    "text": "Invite all",
+    "description": "Button under the bulk invite box of the \"Members & approvals\" dialog. It invites every pasted username."
+  },
+  "members.bulk.retry": {
+    "text": "Retry failed",
+    "description": "The same button after a bulk invite run left some names unsent. It sends only what is now in the box: the names that were not sent, and any the inviter fixed."
+  },
+  "members.bulk.progress": {
+    "text": "Inviting {{done}} of {{total}}…",
+    "description": "Shown under the bulk invite box of the \"Members & approvals\" dialog while the invitations are being sent one after another. {{done}} is the name in flight, {{total}} how many there are."
+  },
+  "members.bulk.summary": {
+    "text": "{{invited}} invited, {{notSent}} not sent, {{already}} already in",
+    "description": "Counts the result of a bulk invite run, under the box in the \"Members & approvals\" dialog. {{invited}} went out, {{notSent}} failed, {{already}} were already members or had an invite waiting."
+  },
+  "members.bulk.empty": {
+    "text": "Paste at least one username",
+    "description": "Error under the bulk invite box of the \"Members & approvals\" dialog when the button is pressed with nothing in the box."
+  },
+  "members.bulk.tooMany": {
+    "text": "Paste up to {{max}} names at a time",
+    "description": "Error under the bulk invite box of the \"Members & approvals\" dialog when the paste holds more names than one run takes. {{max}} is the most that can be sent at once (a number)."
+  },
+  "members.bulk.status.invited": {
+    "text": "Invited",
+    "description": "One pasted username's result in the bulk invite result list of the \"Members & approvals\" dialog: their invite went out."
+  },
+  "members.bulk.status.already": {
+    "text": "Already in",
+    "description": "One pasted username's result in the bulk invite result list: there was nothing to do, because they are a member or already have an invite waiting."
+  },
+  "members.bulk.status.failed": {
+    "text": "Not sent",
+    "description": "One pasted username's result in the bulk invite result list: the invite was not sent, and a line under it says why."
+  },
+  "members.bulk.reason.unknownUser": {
+    "text": "No account has this username",
+    "description": "Why a pasted username in the bulk invite result list was not sent: no account carries that name, so it is probably a typo."
+  },
+  "members.bulk.reason.alreadyMember": {
+    "text": "Already a member",
+    "description": "Why one pasted username in the bulk invite result list is marked Already in: they belong to the project already."
+  },
+  "members.bulk.reason.alreadyInvited": {
+    "text": "Already has an invite waiting",
+    "description": "Why one pasted username in the bulk invite result list is marked Already in: their invitation was sent earlier and has not been accepted yet."
+  },
+  "members.bulk.reason.self": {
+    "text": "That's you",
+    "description": "Why one pasted username in the bulk invite result list is marked Already in: it is the inviter's own username."
+  },
+  "members.bulk.reason.generic": {
+    "text": "Could not send. Try again.",
+    "description": "Why a pasted username in the bulk invite result list was not sent, when the server gave no reason of its own (for example the connection failed)."
+  },
   "members.collaborators.heading": {
     "text": "Members",
     "description": "Label above the list of the people in the app's community who may build changes for it, in the \"Members & approvals\" dialog of an app. The same word as the dialog's title."
