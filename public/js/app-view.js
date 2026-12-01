@@ -13301,12 +13301,33 @@ const AppView = {
     // and drawn from this origin, so nothing loads from another host.
     if (kind === 'issue') return AppView._requestPicture(it);
     if (kind === 'gov' || !it || !it.shots || typeof it.shots !== 'object') return null;
+    // 1 Dec 2026: ONE row picture per change, made on the server once its
+    // shots are verified (services/shots-row-picture.js): the after screen
+    // cut around the first change's own element, 192 x 120. The Homeroom bot
+    // tab reads the same one (services/ai-work.js). In the page's mode, as
+    // _workshopVisuals picks: dark where the run took one, else light.
+    const row = AppView._rowPicture(it.shots);
+    if (row) return row;
     const pictures = AppView._workshopVisuals(null, it.shots);
     if (!pictures || !pictures.protected || !pictures.after) return null;
     const art = (Array.isArray(it.shots.artifacts) ? it.shots.artifacts : []).find((a) => a && a.url === pictures.after);
     const thumb = (art && Array.isArray(art.sizes) ? art.sizes : [])
       .find((copy) => copy && /^\/api\/apps\/[^/?#]+\/proposals\/\d+\/shots\/[0-9a-f]{32}\?size=thumb$/.test(String(copy.url || '')));
     return thumb ? thumb.url : pictures.after;
+  },
+  // A change's row picture's address (`?size=row`), or null while it has
+  // none: a change verified before the copy existed until the background
+  // pass reaches it, or one with nothing to cut it from.
+  _rowPicture(shots, theme = null) {
+    if (!shots || typeof shots !== 'object' || shots.state !== 'verified') return null;
+    const ok = (a) => a && a.side === 'head' && a.variant === 'context' && a.media === 'png' && a.row
+      && /^\/api\/apps\/[^/?#]+\/proposals\/\d+\/shots\/[0-9a-f]{32}\?size=row$/.test(String(a.row.url || ''));
+    const rows = (Array.isArray(shots.artifacts) ? shots.artifacts : []).filter(ok);
+    if (!rows.length) return null;
+    const mode = theme === 'dark' || theme === 'light' ? theme : AppView.resolvedTheme();
+    const pick = (mode === 'dark' && rows.find((a) => a.theme === 'dark'))
+      || rows.find((a) => (a.theme || 'light') === 'light');
+    return pick ? pick.row.url : null;
   },
   _requestPicture(it) {
     const body = it && typeof it.body === 'string' ? it.body : '';

@@ -647,9 +647,14 @@
       "schemaSha256": "8676fce081bf3a9500550fd3a1dbb2f2afd8202f1da4f7ef29e43d17796af194"
     },
     {
+      "id": "shots-row-picture",
+      "sha256": "b5074490a3a90c8236334da6d49457f0b7138f8f67b03c4851970f402b150176",
+      "schemaSha256": "cde1dc677f76130d9be582d77c410865e45dbbdd931d085a8f170e45153e1df3"
+    },
+    {
       "id": "challenge-week-apps",
       "sha256": "584f4b5e5756e85ebca3eb35cef0f5b2e85c01d4820ef4195a95df2b9b79a1d4",
-      "schemaSha256": "7cd68a66e846f74e80006eff8d330ba27b8090b0253fe8503359678996164d70"
+      "schemaSha256": "8698408d2ebc9a27c2d911efd8c177937214e2e15aba35bbe9f59a7de99019c8"
     }
   ]
 }

@@ -174,9 +174,15 @@ async function removeOrphan(pool, store, key, cutoff) {
           AND table_name IN ('shot_run_files', 'shot_artifacts')`);
     const sizedOf = (table) => (sized.some((row) => row.table_name === table)
       ? ' OR thumb_object_key = $1 OR screen_object_key = $1' : '');
+    // A change's row picture (services/shots-row-picture.js), by a later
+    // migration still: asked for the same way.
+    const { rows: rowColumn } = await tx.query(
+      `SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'shot_artifacts' AND column_name = 'row_object_key'`);
+    const rowOf = rowColumn.length ? ' OR row_object_key = $1' : '';
     const { rows: [references] } = await tx.query(`SELECT EXISTS (
       SELECT 1 FROM shot_run_files WHERE object_key = $1 OR dense_object_key = $1${sizedOf('shot_run_files')}
-      UNION ALL SELECT 1 FROM shot_artifacts WHERE object_key = $1 OR dense_object_key = $1${sizedOf('shot_artifacts')}
+      UNION ALL SELECT 1 FROM shot_artifacts WHERE object_key = $1 OR dense_object_key = $1${sizedOf('shot_artifacts')}${rowOf}
       UNION ALL SELECT 1 FROM shots_eval_artifacts WHERE object_key = $1
       UNION ALL SELECT 1 FROM shot_diagnostic_artifacts WHERE object_key = $1
       UNION ALL SELECT 1 FROM session_visuals WHERE object_key = $1
