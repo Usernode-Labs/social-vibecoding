@@ -3091,6 +3091,7 @@ const CLOSE_REASON_IDS = Object.freeze({
   'request-closed': 'core:change.closedWhy.requestClosed',
   'red-checks': 'core:change.closedWhy.redChecks',
   'stale-pr': 'core:change.closedWhy.stale',
+  'never-built': 'core:change.closedWhy.neverBuilt',
   'campaign-refused': 'core:change.closedWhy.campaignRefused',
   'pr-closed': 'core:change.closedWhy.prClosed',
   'pr-merged': 'core:change.closedWhy.prMerged',

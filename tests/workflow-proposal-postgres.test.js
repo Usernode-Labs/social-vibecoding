@@ -640,6 +640,32 @@ test('proposal machine against the full PostgreSQL schema', { timeout: 180000 },
     assert.equal(await rows(bot, b), 0, 'a synthetic author gets no bell row');
   });
 
+  await t.test('P13c a never-built change archived by the system says so in its own thread, with no pull request', async () => {
+    defaults();
+    // services/never-built-archive.js: paused, no branch, no PR, no commit.
+    const s = await session({ status: 'paused', pr: false });
+    await pool.query('UPDATE chat_sessions SET branch_name = NULL, reviewed_head_sha = NULL, pr_title = NULL WHERE id = $1', [s.id]);
+    const id = await send(s, 'Close', { from: 'paused', reason: 'never-built', userId: null, username: null });
+    await settle();
+    assert.equal((await outcome(id)).result, 'accepted');
+    const r = await row(s);
+    assert.deepEqual([r.status, r.close_reason, !!r.archived_at], ['archived', 'never-built', true]);
+    const lines = (await pool.query(
+      `SELECT content, msg_type FROM chat_messages WHERE thread_type = 'session' AND thread_ref = $1`, [s.id])).rows;
+    assert.deepEqual(lines, [{
+      content: 'This change was archived automatically: nothing was ever built on it and it was quiet for 30 days. Unarchive brings it back.',
+      msg_type: 'system',
+    }]);
+    assert.equal((await pool.query(`SELECT 1 FROM chat_messages WHERE app_id = $1 AND thread_type IS DISTINCT FROM 'session'`, [s.app_id])).rowCount, 0,
+      'nothing in any channel');
+    assert.equal((await workOf(s, WORK.close)).length, 0, 'no pull request to close');
+    // A person's own withdrawal of a change with no pull request still writes no line.
+    const mine = await session({ status: 'paused', pr: false });
+    await send(mine, 'Close', { from: 'paused', reason: 'manual', userId: mine.owner.id, username: mine.owner.username }, route);
+    await settle();
+    assert.equal((await pool.query(`SELECT 1 FROM chat_messages WHERE thread_type = 'session' AND thread_ref = $1`, [mine.id])).rowCount, 0);
+  });
+
   await t.test('P14 a close a newer move overtook is refused; merging and merged are past closing', async () => {
     defaults();
     const s = await session({ status: 'promoted', promotedAgo: 0 });
