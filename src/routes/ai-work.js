@@ -126,7 +126,7 @@ function withWords(lists) {
 // and a community the person left, so its months, its projects, its kinds
 // and Earlier months all have something to show. Its second page is the
 // `before` the first one names.
-function demoHistory({ before = null, project = null, kind = null } = {}, now = Date.now()) {
+function demoFinished({ project = null, kind = null } = {}, now = Date.now()) {
   const app = { slug: 'staging-demo-your-app', name: 'Staging demo app', icon_url: null, icon_emoji: null };
   const game = { slug: 'staging-demo-emoji-icon', name: 'Staging demo emoji icon', icon_url: null, icon_emoji: '🎮' };
   const left = { slug: 'staging-demo-left', name: 'Staging demo community you left', icon_url: null, icon_emoji: '📚' };
@@ -148,10 +148,13 @@ function demoHistory({ before = null, project = null, kind = null } = {}, now = 
     { key: 'thread:-9314', threadId: -9314, number: null, title: 'Staging demo: club colours, passed', app: game, href: `#app/${game.slug}/dev/governance/9314`, at: day(50), kind: 'vote', outcome: 'passed', decision: true, myVote: 'yes' },
     { key: 'thread:-9315', threadId: -9315, number: 9315, title: 'Staging demo: a first version', app, href: issue(app, 9315), at: day(60), kind: 'change', outcome: 'live', by: 'bot' },
   ];
+  return all.filter((r) => (!project || (r.app && r.app.slug === project)) && (!kind || r.kind === kind));
+}
+
+function demoHistory({ before = null, project = null, kind = null } = {}, now = Date.now()) {
+  const day = (days) => new Date(now - days * 86400000).toISOString();
   const cut = aiHistory.parseBefore(before);
-  const rows = all.filter((r) => (!cut || r.at < cut)
-    && (!project || (r.app && r.app.slug === project))
-    && (!kind || r.kind === kind));
+  const rows = demoFinished({ project, kind }, now).filter((r) => !cut || r.at < cut);
   // Two pages: what finished in the last five weeks, then the rest.
   const page = cut ? rows : rows.filter((r) => r.at >= day(35));
   const rest = rows.length > page.length;
@@ -267,6 +270,55 @@ function aiWorkRoutes(config = {}) {
       return res.json(await aiHistory.historyFor(pool, { user: req.user, showSelfHosted, before, project, kind }));
     } catch (err) {
       log.error('ai-work', 'Failed to read the AI tab\'s history', { message: err.message });
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
+  // GET /api/ai/history/weeks (1 Dec 2026, one task list): Done's earlier
+  // weeks on the Homeroom bot tab, across every project: each week before
+  // this one in which something of theirs finished, with how many went live
+  // (services/ai-history.js weeksFor). The same filters as History.
+  //   ?project=<slug>  ?kind=change|request|vote|solo
+  //   → { weeks: [{ start: ISO Monday, live, done, partial? }] }
+  router.get('/api/ai/history/weeks', async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    try {
+      if (!req.user?.id) return res.status(401).json({ error: 'Not authenticated' });
+      const project = typeof req.query.project === 'string' && req.query.project ? req.query.project : null;
+      const kind = aiHistory.KINDS.has(req.query.kind) ? req.query.kind : null;
+      if (IS_STAGING && req.query.demo === '1') {
+        const monday = new Date(aiHistory.mondayUtc(Date.now())).toISOString();
+        return res.json({ weeks: aiHistory.weekBuckets(demoFinished({ project, kind }).filter((r) => r.at < monday)) });
+      }
+      const showSelfHosted = !!req.user.isAdmin || !!config.selfAppPublicVoting;
+      return res.json(await aiHistory.weeksFor(pool, { user: req.user, showSelfHosted, project, kind }));
+    } catch (err) {
+      log.error('ai-work', 'Failed to read the AI tab\'s weeks', { message: err.message });
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
+  // GET /api/ai/history/week?start=<YYYY-MM-DD> (1 Dec 2026): one of those
+  // weeks' own page, what finished in it across every project, newest
+  // first (services/ai-history.js weekFor). `start` is the week's Monday.
+  //   → { start, rows: Row[], partial }
+  router.get('/api/ai/history/week', async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    try {
+      if (!req.user?.id) return res.status(401).json({ error: 'Not authenticated' });
+      const start = aiHistory.parseWeek(req.query.start);
+      if (start == null) return res.status(400).json({ error: 'Invalid week' });
+      const project = typeof req.query.project === 'string' && req.query.project ? req.query.project : null;
+      const kind = aiHistory.KINDS.has(req.query.kind) ? req.query.kind : null;
+      if (IS_STAGING && req.query.demo === '1') {
+        const from = new Date(start).toISOString();
+        const to = new Date(start + 7 * 86400000).toISOString();
+        return res.json({ start: from, rows: demoFinished({ project, kind }).filter((r) => r.at >= from && r.at < to), partial: false });
+      }
+      const showSelfHosted = !!req.user.isAdmin || !!config.selfAppPublicVoting;
+      return res.json(await aiHistory.weekFor(pool, { user: req.user, showSelfHosted, start, project, kind }));
+    } catch (err) {
+      log.error('ai-work', 'Failed to read a week of the AI tab\'s history', { message: err.message });
       return res.status(500).json({ error: 'Internal server error' });
     }
   });
@@ -551,4 +603,4 @@ function aiWorkRoutes(config = {}) {
   return router;
 }
 
-module.exports = { aiWorkRoutes, demoWork, demoHistory };
+module.exports = { aiWorkRoutes, demoWork, demoHistory, demoFinished };

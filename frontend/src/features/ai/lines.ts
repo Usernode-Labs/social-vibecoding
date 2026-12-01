@@ -334,6 +334,12 @@ export interface AiLinesInput {
   appFor?: (slug: string) => AiApp | null;
   history?: HistoryState | null;
   openHistory?: (row: HistoryRow) => void;
+  /**
+   * 1 Dec 2026 (one task list): the rows of the week whose page is open
+   * (Done's earlier weeks, ./week-page.tsx), drawn as History's rows are.
+   * Left out: no week is open.
+   */
+  week?: readonly HistoryRow[] | null;
   /** Done's kind chip (History's): the three bands' Done keeps only that kind, this week's rows too. */
   historyKind?: HistoryKind | null;
   /**
@@ -387,7 +393,7 @@ export function showsPicked(picked: readonly string[]): (app: AiApp | null) => b
 export function useAiLines({
   query = '', lit = null, ready, rows, owed, progress, waiting, live, openRow, openThread, onDone, onDismiss,
   picked: pickedIn = [], onPick, appFor, history = null, openHistory, historyKind = null, found, visit = null,
-  pictures = false,
+  pictures = false, week = null,
 }: AiLinesInput) {
   const t = useMessages('messages');
   const locale = getDateLocale();
@@ -614,7 +620,7 @@ export function useAiLines({
   // HISTORY (5 Nov 2026, ./history.ts): what has finished, by month, then by
   // project, in the quiet rows Live this week draws. Narrowed by the chips
   // above, as every list is; its own chips pick a kind.
-  const historyLines = kept((history?.rows || []).filter((row) => shows(row.app)).map((row): Line & { at: string | null } => {
+  const historyLine = (row: HistoryRow): Line & { at: string | null } => {
     const glyph = historyGlyph(row);
     const pr = !!row.change && !!row.app?.changesOnGithub;
     // Done: what went live ends in a tick and says so; anything else ends
@@ -651,7 +657,11 @@ export function useAiLines({
       isNew: arrivedInDone(visit, row.rootId ? `root:${row.rootId}` : `thread:${row.threadId}`, row.at, false),
       ...(pictures ? { pic: null } : {}),
     };
-  }));
+  };
+  const historyLines = kept((history?.rows || []).filter((row) => shows(row.app)).map(historyLine));
+  // 1 Dec 2026: an open week's page, the same rows, narrowed as History is
+  // (one project picked is the server's; several are narrowed here).
+  const weekLines = kept((week || []).filter((row) => shows(row.app) && (!historyKind || row.kind === historyKind)).map(historyLine));
   const historyMonths = byMonth(historyLines);
   // THE THREE BANDS (24 Nov 2026, ./lists.tsx). Every thread is in one of
   // three places, newest first in each, with no project or day headings.
@@ -746,7 +756,7 @@ export function useAiLines({
     // the lists (the hero under the bot's name asks the same question).
     progressShown: progressShown.length,
     // The three bands (./lists.tsx).
-    progressLines, doneLines, needCount, progressCount, weekCount,
+    progressLines, doneLines, needCount, progressCount, weekCount, weekLines,
     // Mobile polish 05: what is new since the last visit, band by band.
     needNew, progressNew, doneNew, newSince,
   };

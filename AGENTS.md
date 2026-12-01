@@ -281,8 +281,14 @@ is no replay plan to write and nothing to verify locally.
   or that is not yours to cast, "Up for a vote · 2/3") and almost live
   ("Merging in a few minutes" while main is re-run), a row that moved since
   your visit on top. Done with nothing live this week says "None this week ·
-  N before"; on the tab it runs on into History, which spans every project
-  and has no page for one week, so no Earlier weeks there.
+  N before". On the tab Done is the Workshop's Done (1 Dec 2026,
+  `dev-board/list/done-weeks.tsx` `DoneWeeks`): this week's rows, one Show
+  more, then a row a week before it (`GET /api/ai/history/weeks`, filed by
+  Monday UTC), each opening that week's page across every project
+  (`#homeroom-bot/week/<Monday>`, `features/ai/week-page.tsx` on
+  `week-pages.tsx` `WeekTop`), and All earlier weeks the list of them
+  (`#homeroom-bot/weeks`). A search, a filter or `#homeroom-bot/history`
+  keeps History's run.
   Then from 768px a column beside them
   holding one private thread or a new chat, alone under its own head; on a
   phone the two are one drawer, Messages' own strip (`phone-drawer.tsx`):

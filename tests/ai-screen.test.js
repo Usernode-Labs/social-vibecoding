@@ -2383,7 +2383,10 @@ test('one column state: where each row goes, the row it lights and its address',
   assert.match(src, /showAddress\(waitingAddress\(picked\)\);/);
   assert.match(src, /showAddress\(progressAddress\(picked\)\);/);
   assert.match(src, /showAddress\(withFilter\('#homeroom-bot', \{ projects: picked \}\)\);/);
-  assert.equal((src.match(/showAddress\(/g) || []).length, 7, 'the column\'s writer, the filter\'s, and Waiting on you\'s and In progress\'s open and close, besides its definition');
+  // 1 Dec 2026 (one task list): and Done's weeks, a week's page and Earlier
+  // weeks opened (openWeek, openEarlierWeeks) and left (closeWeek, twice, and
+  // closeWeeks).
+  assert.equal((src.match(/showAddress\(/g) || []).length, 12, 'the column\'s writer, the filter\'s, Waiting on you\'s and In progress\'s open and close, and the weeks\' open and close, besides its definition');
   assert.match(read('frontend/src/features/ai/lines.ts'), /lit: !!lit && rowKey\(row\) === lit,/);
   assert.match(read('frontend/src/features/ai/lines.ts'), /lit: !!lit && rowKey\(th\) === lit,/);
 });
