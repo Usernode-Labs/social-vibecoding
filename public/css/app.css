@@ -36191,3 +36191,42 @@ html:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-new][data-ws-view="li
 html:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-new][data-ws-view="list"] .dev-ws-allbar:has(> [data-ws-settings-pencil]) > .dev-ws-switch .dev-ws-switch-name {
   max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+
+/* ONE TASK LIST: THE HEAD PINS FROM 768PX, IN BOTH LISTS (1 Dec 2026, rule 8).
+   The Homeroom bot tab's head card and the new Workshop's List head box are
+   one head: from 768px each pins at the top of its scroller while the cards
+   scroll under it, standing on a strip of the page's own ground (the gap
+   above it, its corners and the same gap below), as the Workshop's has since
+   PR #7316: the card is drawn by `::before` and the strip by `::after`, both
+   behind the controls (the head is a stacking context), because the head's
+   own background would be clipped to its corners. On a phone both heads
+   scroll away with the list, so the cards get the whole screen. */
+@media (min-width: 768px) {
+  html:root #ai-screen .ai-lists[data-ai-look="cards"] > [data-ai-sheet="head"] {
+    --ai-head-gap: 8px;
+    position: sticky; top: var(--ai-head-gap); z-index: 20; isolation: isolate;
+    background-color: transparent; box-shadow: none;
+  }
+  html:root #ai-screen .ai-lists[data-ai-look="cards"] > [data-ai-sheet="head"]::before,
+  html:root #ai-screen .ai-lists[data-ai-look="cards"] > [data-ai-sheet="head"]::after {
+    content: ''; position: absolute; pointer-events: none;
+  }
+  html:root #ai-screen .ai-lists[data-ai-look="cards"] > [data-ai-sheet="head"]::before {
+    z-index: -1; inset: 0; border-radius: inherit;
+    background-color: var(--dc-sheet-solid);
+    box-shadow: inset 0 0 0 1px var(--app-sheet-line);
+  }
+  html:root #ai-screen .ai-lists[data-ai-look="cards"] > [data-ai-sheet="head"]::after {
+    z-index: -2; inset: calc(-1 * var(--ai-head-gap)) 0;
+    background: var(--home-wallpaper, var(--home-ground));
+    background-attachment: fixed;
+  }
+  html[data-browser-scroller] #ai-screen .ai-lists[data-ai-look="cards"] > [data-ai-sheet="head"]::after {
+    background: var(--home-ground);
+  }
+}
+@media (max-width: 767.98px) {
+  html:root #dev-workshop .dev-ws[data-ws-new][data-ws-tab="all"][data-ws-view="list"] .dev-ws-pane-head {
+    position: relative; top: auto;
+  }
+}

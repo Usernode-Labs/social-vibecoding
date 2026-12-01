@@ -516,8 +516,8 @@
     "description": "Chip above a project's Workshop list showing that only group decisions put to a vote are shown (picked as the Kind under Filters); pressing it removes the filter."
   },
   "board.filterChip.kindSolo": {
-    "text": "Private threads",
-    "description": "Chip above a project's Workshop list showing that only the reader's own private work is shown (picked as the Kind under Filters); pressing it removes the filter."
+    "text": "Only you",
+    "description": "Chip above a project's Workshop list showing that only the reader's own private work, nobody else's to see, is shown (picked as the Kind under Filters); pressing it removes the filter."
   },
   "board.filterChip.assignedToYou": {
     "text": "Assigned to you",

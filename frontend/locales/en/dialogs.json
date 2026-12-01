@@ -764,8 +764,8 @@
     "description": "Option of the Kind dropdown in the Filters dialog of a project's Workshop list: only group decisions put to a vote (a rename, closing a request, and so on)."
   },
   "boardFilters.kind.solo": {
-    "text": "Private threads",
-    "description": "Option of the Kind dropdown in the Filters dialog of a project's Workshop list: only the reader's own private work nobody else can see."
+    "text": "Only you",
+    "description": "Option of the Kind dropdown in the Filters dialog of a project's Workshop list: only the reader's own private work nobody else can see (the Homeroom bot tab's Filters say it the same way)."
   },
   "boardFilters.priority.label": {
     "text": "Priority",
