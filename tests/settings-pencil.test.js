@@ -72,3 +72,14 @@ test('a 38px circle with the head’s hairline, the quiet fill under a pointer, 
   assert.match(CSS, /html:root \.dev-ws-pencil:hover \{ background-color: var\(--one-quiet\); \}/);
   assert.match(CSS, /\.dev-ws-pencil\[aria-expanded="true"\] \{ background-color: var\(--one-sky-tint\); color: var\(--one-sky-ink\); \}/);
 });
+
+test('beside the pencil the switch hugs its content and only shrinks, never stretches', () => {
+  // An intrinsic keyword is not allowed inside min(): `min(14rem, max-content)`
+  // was dropped, and flex-grow stretched the chip past its ⌄.
+  const rule = CSS.match(/\.dev-ws-allbar:has\(> \[data-ws-settings-pencil\]\) > \.dev-ws-switch \{([^}]*)\}/);
+  assert.ok(rule, 'the switch has its rule beside the pencil');
+  assert.match(rule[1], /flex: 1 1 0; min-width: 72px;/);
+  assert.match(rule[1], /max-width: fit-content;/);
+  assert.doesNotMatch(rule[1], /min\([^)]*max-content/);
+  assert.match(CSS, /\.dev-ws-allbar:has\(> \[data-ws-settings-pencil\]\) > \.dev-ws-switch \.dev-ws-switch-name \{\s*max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;/);
+});
