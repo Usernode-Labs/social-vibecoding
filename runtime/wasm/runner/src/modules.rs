@@ -16,7 +16,7 @@ use bytes::Bytes;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use wasmtime::Engine;
 
 /// The guest protocol: runtime.js's ABI.
@@ -171,6 +171,22 @@ pub struct Loaded {
     pub size: usize,
 }
 
+/// The waits before each new try of a module fetch that failed for a reason
+/// that may pass: a 5xx on the way to the platform, a connection refused or
+/// cut. On the cluster (1 Dec 2026) a new runner's first fetch, 25 s after it
+/// started, was answered 503 on its way to the platform, and the member's
+/// request failed with it; the same fetch worked a moment later. A 404, a
+/// refusal of the token and a timeout are final: waiting does not change them.
+const FETCH_WAITS_MS: [u64; 2] = [250, 1000];
+
+/// How one try of a fetch failed.
+enum Fetch {
+    /// No point trying again.
+    Final(Miss),
+    /// May pass: try again after a wait.
+    Passing(String),
+}
+
 /// One fetch-and-compile that every request asking for the same module waits on.
 type Loading = Arc<tokio::sync::OnceCell<Result<Arc<Loaded>, Miss>>>;
 
@@ -186,6 +202,8 @@ pub struct Store {
     url: Option<String>,
     token: String,
     cap: usize,
+    /// Waits before each new try of a failed fetch (`FETCH_WAITS_MS`).
+    fetch_waits: Vec<Duration>,
     cache: Mutex<(HashMap<String, Entry>, u64, usize)>,
     loading: tokio::sync::Mutex<HashMap<String, Loading>>,
 }
@@ -217,6 +235,7 @@ impl Store {
             url,
             token,
             cap,
+            fetch_waits: FETCH_WAITS_MS.iter().map(|&ms| Duration::from_millis(ms)).collect(),
             cache: Mutex::new((HashMap::new(), 0, 0)),
             loading: tokio::sync::Mutex::new(HashMap::new()),
         })
@@ -309,19 +328,18 @@ impl Store {
         let Some(base) = &self.url else {
             return Err(Miss::Unknown(format!("unknown module {sha}")));
         };
-        let res = self
-            .http
-            .get(format!("{base}/{sha}"))
-            .bearer_auth(&self.token)
-            .send()
-            .await
-            .map_err(|e| Miss::Unavailable(format!("fetching module {sha}: {e}")))?;
-        match res.status().as_u16() {
-            200 => {}
-            404 => return Err(Miss::Unknown(format!("unknown module {sha}"))),
-            s => return Err(Miss::Unavailable(format!("fetching module {sha}: status {s}"))),
-        }
-        let bytes = res.bytes().await.map_err(|e| Miss::Unavailable(format!("fetching module {sha}: {e}")))?;
+        let mut waits = self.fetch_waits.iter();
+        let bytes = loop {
+            match self.fetch_once(base, sha).await {
+                Ok(b) => break b,
+                Err(Fetch::Final(m)) => return Err(m),
+                Err(Fetch::Passing(why)) => {
+                    let Some(&wait) = waits.next() else { return Err(Miss::Unavailable(why)) };
+                    wasm_common::log::warn("module fetch failed, trying again", serde_json::json!({ "mod": sha, "reason": why, "in_ms": wait.as_millis() as u64 }));
+                    tokio::time::sleep(wait).await;
+                }
+            }
+        };
         let got = wasm_common::sha256_hex(&bytes);
         if got != sha {
             return Err(Miss::Refused(format!("module {sha}: the bytes fetched hash to {got}")));
@@ -330,6 +348,22 @@ impl Store {
         // Compiling is CPU work; keep it off the threads serving requests.
         let engine_bytes = bytes.clone();
         tokio::task::block_in_place(|| store.load(engine_bytes))
+    }
+
+    /// One try at the module's bytes.
+    async fn fetch_once(&self, base: &str, sha: &str) -> Result<Bytes, Fetch> {
+        let failed = |e: reqwest::Error| {
+            let why = format!("fetching module {sha}: {e}");
+            if e.is_timeout() { Fetch::Final(Miss::Unavailable(why)) } else { Fetch::Passing(why) }
+        };
+        let res = self.http.get(format!("{base}/{sha}")).bearer_auth(&self.token).send().await.map_err(failed)?;
+        match res.status().as_u16() {
+            200 => {}
+            404 => return Err(Fetch::Final(Miss::Unknown(format!("unknown module {sha}")))),
+            s if s >= 500 => return Err(Fetch::Passing(format!("fetching module {sha}: status {s}"))),
+            s => return Err(Fetch::Final(Miss::Unavailable(format!("fetching module {sha}: status {s}")))),
+        }
+        res.bytes().await.map_err(failed)
     }
 }
 
@@ -388,6 +422,79 @@ mod tests {
     async fn unknown_without_an_endpoint() {
         let store = Store::new(Engine::default(), "e1".into(), None, "t".into(), 1 << 20).unwrap();
         assert!(matches!(store.get(&"0".repeat(64)).await, Err(Miss::Unknown(_))));
+    }
+
+    /// A stand-in for the platform's module endpoint: each connection gets the
+    /// next answer (status, body), then is closed. Counts the requests.
+    async fn endpoint(answers: Vec<(u16, Bytes)>) -> (String, Arc<std::sync::atomic::AtomicUsize>) {
+        use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/internal/wasm/modules", l.local_addr().unwrap());
+        let n = Arc::new(AtomicUsize::new(0));
+        let counted = n.clone();
+        tokio::spawn(async move {
+            let mut answers = answers.into_iter();
+            while let Ok((mut s, _)) = l.accept().await {
+                counted.fetch_add(1, SeqCst);
+                let (status, body) = answers.next().unwrap_or((500, Bytes::new()));
+                let mut head = Vec::new();
+                let mut buf = [0u8; 1024];
+                while !head.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match s.read(&mut buf).await {
+                        Ok(0) | Err(_) => break,
+                        Ok(k) => head.extend_from_slice(&buf[..k]),
+                    }
+                }
+                let _ = s.write_all(format!("HTTP/1.1 {status} X\r\ncontent-length: {}\r\nconnection: close\r\n\r\n", body.len()).as_bytes()).await;
+                let _ = s.write_all(&body).await;
+                let _ = s.shutdown().await;
+            }
+        });
+        (url, n)
+    }
+
+    fn quick(store: &mut Store) {
+        store.fetch_waits = vec![Duration::from_millis(1), Duration::from_millis(1)];
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_fetch_that_may_pass_is_tried_again() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let m = module("e1", 10);
+        let sha = wasm_common::sha256_hex(&m);
+        // A 503 then the module: loaded on the second try.
+        let (url, n) = endpoint(vec![(503, Bytes::new()), (200, m.clone())]).await;
+        let mut store = Store::new(Engine::default(), "e1".into(), Some(url), "t".into(), 1 << 20).unwrap();
+        quick(&mut store);
+        assert!(store.get(&sha).await.is_ok());
+        assert_eq!(n.load(SeqCst), 2);
+        // Three 5xx in a row: given up after the two waits, and the request is told why.
+        let (url, n) = endpoint(vec![(503, Bytes::new()), (502, Bytes::new()), (503, Bytes::new())]).await;
+        let mut store = Store::new(Engine::default(), "e1".into(), Some(url), "t".into(), 1 << 20).unwrap();
+        quick(&mut store);
+        assert!(matches!(store.get(&sha).await, Err(Miss::Unavailable(why)) if why.contains("status 503")));
+        assert_eq!(n.load(SeqCst), 3);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_fetch_that_cannot_pass_is_not() {
+        use std::sync::atomic::Ordering::SeqCst;
+        let sha = wasm_common::sha256_hex(&module("e1", 10));
+        for (status, unknown) in [(404, true), (401, false)] {
+            let (url, n) = endpoint(vec![(status, Bytes::new()), (200, module("e1", 10))]).await;
+            let mut store = Store::new(Engine::default(), "e1".into(), Some(url), "t".into(), 1 << 20).unwrap();
+            quick(&mut store);
+            let r = store.get(&sha).await;
+            assert!(if unknown { matches!(r, Err(Miss::Unknown(_))) } else { matches!(r, Err(Miss::Unavailable(_))) }, "status {status}");
+            assert_eq!(n.load(SeqCst), 1, "status {status}: one try");
+        }
+        // Bytes that hash to another name: refused, not tried again.
+        let (url, n) = endpoint(vec![(200, module("e1", 11)), (200, module("e1", 10))]).await;
+        let mut store = Store::new(Engine::default(), "e1".into(), Some(url), "t".into(), 1 << 20).unwrap();
+        quick(&mut store);
+        assert!(matches!(store.get(&sha).await, Err(Miss::Refused(_))));
+        assert_eq!(n.load(SeqCst), 1);
     }
 
     #[test]
