@@ -11,7 +11,7 @@ const threadMentions = require('../services/thread-mentions');
 const aiVisits = require('../services/ai-visits');
 const log = require('../services/logger');
 const { sameOriginBrowserOnly } = require('../middleware/same-site-browser');
-const { appChatReadLimiter, appChatLoadLimiter, userDirectoryLimiter } = require('../middleware/rate-limits');
+const { appChatReadLimiter, appChatLoadLimiter, appOpenMarkLimiter, userDirectoryLimiter } = require('../middleware/rate-limits');
 
 const IS_STAGING = process.env.USERNODE_ENV === 'staging';
 
@@ -371,7 +371,7 @@ function aiWorkRoutes(config = {}) {
     return app ? { appId: app.id } : null;
   };
 
-  router.post('/api/ai/visit', appChatReadLimiter, sameOriginBrowserOnly, async (req, res) => {
+  router.post('/api/ai/visit', appOpenMarkLimiter, sameOriginBrowserOnly, async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     try {
       if (!req.user?.id) return res.status(401).json({ error: 'Not authenticated' });
@@ -397,7 +397,7 @@ function aiWorkRoutes(config = {}) {
     }
   });
 
-  router.post('/api/ai/visit/seen', appChatReadLimiter, sameOriginBrowserOnly, async (req, res) => {
+  router.post('/api/ai/visit/seen', appOpenMarkLimiter, sameOriginBrowserOnly, async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     try {
       if (!req.user?.id) return res.status(401).json({ error: 'Not authenticated' });
@@ -416,7 +416,7 @@ function aiWorkRoutes(config = {}) {
     }
   });
 
-  router.post('/api/ai/visit/opened', appChatReadLimiter, sameOriginBrowserOnly, async (req, res) => {
+  router.post('/api/ai/visit/opened', appOpenMarkLimiter, sameOriginBrowserOnly, async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     try {
       if (!req.user?.id) return res.status(401).json({ error: 'Not authenticated' });
@@ -441,7 +441,7 @@ function aiWorkRoutes(config = {}) {
   // thread_ref }, where the type is 'issue' (a request's number), 'session'
   // (a chat_sessions id) or 'governance' (an issues id). Reading is not
   // taking part, so there is no join gate; the thread must be this app's.
-  router.post('/api/apps/:slug/threads/read', appChatReadLimiter, sameOriginBrowserOnly, async (req, res) => {
+  router.post('/api/apps/:slug/threads/read', appOpenMarkLimiter, sameOriginBrowserOnly, async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     try {
       if (!req.user?.id) return res.status(401).json({ error: 'Not authenticated' });
