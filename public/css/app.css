@@ -15742,9 +15742,10 @@ html:root #feedback-modal :is(button, a, label, summary, [role="button"]) {
   :where(html[data-motion="reduce"]) [data-dialog-sheet] [data-modal-backdrop] > div { transition: none; }
 }
 
-/* THE COMMENT SHEET (#4554): the comment box on a phone, a slide-up sheet of
-   its own (features/comment-pin/comment-pin.tsx renders it with the same
-   plane fill and hairline as the sign-in sheet's). It slides up once, on
+/* THE COMMENT COMPOSER (#4554): the comment box on a phone, a slide-up sheet
+   of its own at the foot of the screen (features/comment-pin/comment-pin.tsx
+   renders it with the same plane fill and hairline as the sign-in sheet's):
+   the draft title, the words, and one row of controls. It slides up once, on
    mount, by keyframe — its open state is React's, not a class toggle. */
 .comment-sheet-in { animation: comment-sheet-up 200ms ease-out; }
 @keyframes comment-sheet-up {
@@ -15819,16 +15820,6 @@ html:root #feedback-modal :is(button, a, label, summary, [role="button"]) {
 :where(html[data-motion="reduce"]) .comment-shot-ground-in,
 :where(html[data-motion="reduce"]) .comment-shot-label-in,
 :where(html[data-motion="reduce"]) .comment-bar-in { animation: none; }
-/* The sheet's grabber, the same handle the feedback sheet's carries — the
-   component renders it only on a phone, so no media query here. */
-.comment-sheet-grabber {
-  width: 36px;
-  height: 4px;
-  margin: 0 auto 10px;
-  border-radius: 2px;
-  background: var(--border);
-  flex: none;
-}
 /* THE COMMENT SHEET STAYS UNDER THE BAR (iPhone 17 simulator, 12 Oct 2026).
    With the keyboard up the sheet grew past the top of the screen, over the
    bar and its Done and Form, under the status bar, and nothing was left to
@@ -15864,31 +15855,23 @@ html.platform-kb-open #comment-pin-box.comment-sheet {
   padding-bottom: var(--comment-sheet-pb);
   background-color: var(--dc-sheet-solid);
 }
-/* And its head the same at the top (14 Oct 2026): the grabber, where the
-   request goes, Minimize and ✕ stay at the sheet's top edge while the rest
-   scrolls under them. Under the close-up and scrolled away with the keys
-   up, the ✕ was hard to find. Held the sheet's top padding (p-3) higher,
-   for the same reason the actions row is held lower. */
-#comment-pin-box.comment-sheet .comment-sheet-head {
-  position: sticky;
-  top: -0.75rem;
-  z-index: 1;
-  flex: none;
-  margin-top: -0.75rem;
-  padding-top: 0.75rem;
-  background-color: var(--dc-sheet-solid);
-}
-/* The phone's small box (the comment before its sheet) comes in beside its
-   pin rather than appearing in a frame. Opacity and transform only. */
-.comment-small-in { animation: comment-small-in 160ms ease-out; }
-@keyframes comment-small-in {
-  from { opacity: 0; transform: translateY(4px) scale(0.97); }
-}
+/* THE PICTURE ZOOMS TO THE COMMENT (phone). While a comment is being
+   written on a phone the picture of the page zooms toward its pin inside its
+   own window (comment-pin.tsx `zoomFrame`), so the spot stays in sight above
+   the composer and the keyboard; it eases there, and back when the field is
+   left. The pins ride the same move (`left`/`top`: a handful of 30px
+   buttons, for a quarter second). Nothing moves on a computer: the picture
+   is never zoomed there and a pin only changes place when it is put
+   somewhere else, which this eases too. */
+.comment-shot-zoom { transform-origin: 0 0; transition: transform 240ms cubic-bezier(0.3, 0.7, 0.2, 1); }
+.comment-pin-move { transition: left 240ms cubic-bezier(0.3, 0.7, 0.2, 1), top 240ms cubic-bezier(0.3, 0.7, 0.2, 1); }
 @media (prefers-reduced-motion: reduce) {
-  .comment-small-in { animation: none; }
+  .comment-shot-zoom,
+  .comment-pin-move { transition: none; }
 }
 /* Reduce motion setting (#6510): the same, when Settings asks for it. */
-:where(html[data-motion="reduce"]) .comment-small-in { animation: none; }
+:where(html[data-motion="reduce"]) .comment-shot-zoom,
+:where(html[data-motion="reduce"]) .comment-pin-move { transition: none; }
 /* THE PAPERCLIP'S POPOVER (#4127): Photo and Video, in the vote popover's
    frame (.dev-vote-pop / .messages-new-pop: same radius, surface, hairline
    and shadow) and the "+" menu's rows. Absolute under the paperclip rather
