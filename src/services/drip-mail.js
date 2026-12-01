@@ -56,8 +56,26 @@
 // The windows that end ("not past a week", "within 3 days") are what keep
 // switching one on from mailing people about changes long gone.
 //
+// THE PROJECT EMAILS. Four about a person's first projects, at 11 AM their
+// time:
+//   - drip_no_project: 1 to 3 days after the first sign-in, they have made
+//     no project and joined none as a member (a pin, or the platform's own
+//     community everyone is in, does not count).
+//   - drip_suggest_change: 1 to 3 days after joining somebody else's
+//     project, they have never suggested a change, voted or filed a request.
+//     About the one of those they joined that deployed last.
+//   - drip_alone: 3 to 5 days after making a project, nobody else has
+//     joined it. About the newest such project.
+//   - drip_invite_waiting: 4 to 6 days after their latest invite to a
+//     project (a link, counted from when it was shared, else made: the
+//     first-session screen shares without saying so; or an email invite),
+//     nobody has joined through any invite of theirs to it. Once a project
+//     (drip_mail_sends.scope is its id), about the one they invited to last.
+// Homeroom's own project (self_hosted) and a project that is not running are
+// never one of these.
+//
 // They are NUDGES: at most one a day and three a week a person, counted over
-// all three (the welcome is not a nudge). Their time is the person's own
+// all of them (the welcome is not a nudge). Their time is the person's own
 // (users.timezone, an IANA name; none or one PostgreSQL does not know is UTC).
 
 const log = require('./logger');
@@ -70,9 +88,15 @@ const WELCOME = 'drip_welcome';
 const CHANGE_VOTE = 'drip_change_vote';
 const CHANGE_FAILED = 'drip_change_failed';
 const CHANGE_LIVE = 'drip_change_live';
-const KINDS = Object.freeze([WELCOME, CHANGE_VOTE, CHANGE_FAILED, CHANGE_LIVE]);
+const NO_PROJECT = 'drip_no_project';
+const SUGGEST_CHANGE = 'drip_suggest_change';
+const ALONE = 'drip_alone';
+const INVITE_WAITING = 'drip_invite_waiting';
+const KINDS = Object.freeze([WELCOME, NO_PROJECT, SUGGEST_CHANGE, ALONE, INVITE_WAITING, CHANGE_VOTE, CHANGE_FAILED, CHANGE_LIVE]);
+// The ones about a project (`appId` in their targets).
+const PROJECT_KINDS = Object.freeze([SUGGEST_CHANGE, ALONE, INVITE_WAITING]);
 // The ones counted by the nudge limits (actions.js `drip.nudge`).
-const NUDGES = Object.freeze([CHANGE_VOTE, CHANGE_FAILED, CHANGE_LIVE]);
+const NUDGES = Object.freeze([NO_PROJECT, SUGGEST_CHANGE, ALONE, INVITE_WAITING, CHANGE_VOTE, CHANGE_FAILED, CHANGE_LIVE]);
 const NUDGES_A_DAY = 1;
 const NUDGES_A_WEEK = 3;
 // The hour, in the person's own time, a timed nudge goes out.
@@ -114,6 +138,9 @@ const REACHABLE_SQL = `u.email IS NOT NULL
    AND u.email_confirmed IS TRUE
    AND u.activity_email IS NOT FALSE
    AND u.is_synthetic IS NOT TRUE
+   AND u.test_account_created_at IS NULL
+   AND u.anonymised_at IS NULL
+   AND u.participation_restricted_at IS NULL
    AND NOT EXISTS (SELECT 1 FROM mail_suppressions ms WHERE ms.recipient = lower(u.email))`;
 
 // The welcome is due: an hour after the first sign-in, and not past 48.
@@ -146,7 +173,7 @@ const CLAIM_WELCOME_SQL = `WITH claimed AS (
    WHERE f.user_id = $1
      AND ${WELCOME_DUE_SQL}
      AND ${REACHABLE_SQL}
-  ON CONFLICT (user_id, kind) DO NOTHING
+  ON CONFLICT (user_id, kind, scope) DO NOTHING
   RETURNING user_id, sent_at
 )
 SELECT c.user_id, c.sent_at::text AS claimed_at, u.email, u.locale, u.display_name
@@ -186,11 +213,11 @@ const AT_SEND_HOUR_SQL = `EXTRACT(HOUR FROM NOW() AT TIME ZONE ${ZONE_SQL}) = 11
 // Room for a nudge: none in the last day, fewer than three in the last week.
 const NUDGE_ROOM_SQL = `NOT EXISTS (SELECT 1 FROM drip_mail_sends n
       WHERE n.user_id = u.id
-        AND n.kind IN ('drip_change_vote', 'drip_change_failed', 'drip_change_live')
+        AND n.kind IN ('drip_no_project', 'drip_suggest_change', 'drip_alone', 'drip_invite_waiting', 'drip_change_vote', 'drip_change_failed', 'drip_change_live')
         AND n.sent_at > NOW() - INTERVAL '1 day')
    AND (SELECT COUNT(*) FROM drip_mail_sends n
       WHERE n.user_id = u.id
-        AND n.kind IN ('drip_change_vote', 'drip_change_failed', 'drip_change_live')
+        AND n.kind IN ('drip_no_project', 'drip_suggest_change', 'drip_alone', 'drip_invite_waiting', 'drip_change_vote', 'drip_change_failed', 'drip_change_live')
         AND n.sent_at > NOW() - INTERVAL '7 days') < 3`;
 
 const eligible = (kind, window, rules) => `SELECT c.person AS user_id, c.id AS session_id
@@ -246,7 +273,7 @@ const claim = (kind, eligibleSql) => `WITH claimed AS (
   SELECT e.user_id, '${kind}', e.session_id
     FROM (${eligibleSql}) e
    WHERE e.user_id = $1 AND e.session_id = $2
-  ON CONFLICT (user_id, kind) DO NOTHING
+  ON CONFLICT (user_id, kind, scope) DO NOTHING
   RETURNING user_id, session_id, sent_at
 )
 SELECT k.user_id, k.session_id, k.sent_at::text AS claimed_at, u.email, u.locale, u.display_name,
@@ -258,6 +285,128 @@ SELECT k.user_id, k.session_id, k.sent_at::text AS claimed_at, u.email, u.locale
 const CLAIM_CHANGE_VOTE_SQL = claim(CHANGE_VOTE, ELIGIBLE_CHANGE_VOTE_SQL);
 const CLAIM_CHANGE_FAILED_SQL = claim(CHANGE_FAILED, ELIGIBLE_CHANGE_FAILED_SQL);
 const CLAIM_CHANGE_LIVE_SQL = claim(CHANGE_LIVE, ELIGIBLE_CHANGE_LIVE_SQL);
+
+// ── The project emails, in SQL ─────────────────────────────────────────
+
+// A project these may be about: running, and not Homeroom's own.
+const LIVE_APP_SQL = `a.status = 'running' AND a.self_hosted IS NOT TRUE`;
+
+// Being in a project, as a person means it: made it, works on it, or joined
+// it. A pin ('favorite'), the platform's own community ('auto') and the
+// one-time backfills ('active', 'voter') are not.
+const MEMBER_SOURCES_SQL = `('creator', 'collaborator', 'joined')`;
+
+const unsentTo = (kind) => `NOT EXISTS (SELECT 1 FROM drip_mail_sends d WHERE d.user_id = u.id AND d.kind = '${kind}')`;
+
+// Each lists `user_id`, `app_id` (NULL for none) and `rank` (the first one
+// a person's owed row takes, ascending).
+const ELIGIBLE_NO_PROJECT_SQL = `SELECT u.id AS user_id, NULL::int AS app_id, f.signed_in_at AS rank
+    FROM account_first_sign_ins f
+    JOIN users u ON u.id = f.user_id
+    LEFT JOIN pg_timezone_names tzn ON tzn.name = u.timezone
+   WHERE f.signed_in_at <= NOW() - INTERVAL '1 day'
+     AND f.signed_in_at > NOW() - INTERVAL '3 days'
+     AND NOT EXISTS (SELECT 1 FROM community_members m JOIN apps a ON a.community_id = m.community_id
+                      WHERE m.user_id = u.id AND m.source IN ${MEMBER_SOURCES_SQL} AND a.self_hosted IS NOT TRUE)
+     AND ${REACHABLE_SQL}
+     AND ${unsentTo(NO_PROJECT)}
+     AND ${NUDGE_ROOM_SQL}
+     AND ${AT_SEND_HOUR_SQL}`;
+
+// The newest deploy first, so its rank is the deploy time turned around.
+const ELIGIBLE_SUGGEST_CHANGE_SQL = `SELECT u.id AS user_id, a.id AS app_id,
+         -EXTRACT(EPOCH FROM COALESCE(a.last_deploy_at, m.joined_at)) AS rank
+    FROM community_members m
+    JOIN apps a ON a.community_id = m.community_id
+    JOIN users u ON u.id = m.user_id
+    LEFT JOIN pg_timezone_names tzn ON tzn.name = u.timezone
+   WHERE m.source IN ('collaborator', 'joined')
+     AND a.created_by IS DISTINCT FROM u.id
+     AND ${LIVE_APP_SQL}
+     AND m.joined_at <= NOW() - INTERVAL '1 day'
+     AND m.joined_at > NOW() - INTERVAL '3 days'
+     AND NOT EXISTS (SELECT 1 FROM pr_votes pv WHERE pv.user_id = u.id)
+     AND NOT EXISTS (SELECT 1 FROM issue_votes iv WHERE iv.user_id = u.id)
+     AND NOT EXISTS (SELECT 1 FROM issues i WHERE i.created_by = u.id)
+     AND NOT EXISTS (SELECT 1 FROM chat_sessions cs WHERE cs.user_id = u.id AND ${ownChange('cs')})
+     AND ${REACHABLE_SQL}
+     AND ${unsentTo(SUGGEST_CHANGE)}
+     AND ${NUDGE_ROOM_SQL}
+     AND ${AT_SEND_HOUR_SQL}`;
+
+const ELIGIBLE_ALONE_SQL = `SELECT u.id AS user_id, a.id AS app_id, -EXTRACT(EPOCH FROM a.created_at) AS rank
+    FROM apps a
+    JOIN users u ON u.id = a.created_by
+    LEFT JOIN pg_timezone_names tzn ON tzn.name = u.timezone
+   WHERE ${LIVE_APP_SQL}
+     AND a.created_at <= NOW() - INTERVAL '3 days'
+     AND a.created_at > NOW() - INTERVAL '5 days'
+     AND NOT EXISTS (SELECT 1 FROM community_members m
+                      WHERE m.community_id = a.community_id AND m.user_id <> u.id AND m.source IN ${MEMBER_SOURCES_SQL})
+     AND ${REACHABLE_SQL}
+     AND ${unsentTo(ALONE)}
+     AND ${NUDGE_ROOM_SQL}
+     AND ${AT_SEND_HOUR_SQL}`;
+
+// Their latest invite to each project: a link (when it was shared, else when
+// it was made) or an email invite.
+const ELIGIBLE_INVITE_WAITING_SQL = `SELECT u.id AS user_id, a.id AS app_id, -EXTRACT(EPOCH FROM s.at) AS rank
+    FROM (SELECT x.user_id, x.app_id, MAX(x.at) AS at
+            FROM (SELECT i.created_by AS user_id, i.app_id, COALESCE(i.shared_at, i.created_at) AS at
+                    FROM community_invites i
+                   WHERE i.created_by IS NOT NULL AND i.revoked_at IS NULL
+                  UNION ALL
+                  SELECT e.invited_by, e.app_id, e.created_at
+                    FROM app_email_invites e
+                   WHERE e.invited_by IS NOT NULL) x
+           GROUP BY x.user_id, x.app_id) s
+    JOIN users u ON u.id = s.user_id
+    JOIN apps a ON a.id = s.app_id
+    LEFT JOIN pg_timezone_names tzn ON tzn.name = u.timezone
+   WHERE ${LIVE_APP_SQL}
+     AND s.at <= NOW() - INTERVAL '4 days'
+     AND s.at > NOW() - INTERVAL '6 days'
+     AND NOT EXISTS (SELECT 1 FROM community_invite_redemptions r
+                       JOIN community_invites ri ON ri.id = r.invite_id
+                      WHERE ri.created_by = u.id AND ri.app_id = a.id AND r.status = 'joined')
+     AND NOT EXISTS (SELECT 1 FROM app_email_invites ce
+                      WHERE ce.invited_by = u.id AND ce.app_id = a.id AND ce.claimed_at IS NOT NULL)
+     AND NOT EXISTS (SELECT 1 FROM drip_mail_sends d
+                      WHERE d.user_id = u.id AND d.kind = 'drip_invite_waiting' AND d.scope = a.id::text)
+     AND ${REACHABLE_SQL}
+     AND ${NUDGE_ROOM_SQL}
+     AND ${AT_SEND_HOUR_SQL}`;
+
+// Who is owed one now: one project a person (the lowest rank), at most $1.
+const owedProject = (eligibleSql) => `SELECT DISTINCT ON (e.user_id) e.user_id, e.app_id
+    FROM (${eligibleSql}) e
+   ORDER BY e.user_id, e.rank, e.app_id
+   LIMIT $1`;
+const OWED_NO_PROJECT_SQL = owedProject(ELIGIBLE_NO_PROJECT_SQL);
+const OWED_SUGGEST_CHANGE_SQL = owedProject(ELIGIBLE_SUGGEST_CHANGE_SQL);
+const OWED_ALONE_SQL = owedProject(ELIGIBLE_ALONE_SQL);
+const OWED_INVITE_WAITING_SQL = owedProject(ELIGIBLE_INVITE_WAITING_SQL);
+
+// The claim for this person and project ($2, NULL for none), and what the
+// send needs. `scope` is the project for an email that goes once a project.
+const claimProject = (kind, eligibleSql, scope) => `WITH claimed AS (
+  INSERT INTO drip_mail_sends (user_id, kind, scope, app_id)
+  SELECT e.user_id, '${kind}', ${scope}, e.app_id
+    FROM (${eligibleSql}) e
+   WHERE e.user_id = $1 AND e.app_id IS NOT DISTINCT FROM $2::int
+   LIMIT 1
+  ON CONFLICT (user_id, kind, scope) DO NOTHING
+  RETURNING user_id, app_id, sent_at
+)
+SELECT k.user_id, NULL::int AS session_id, k.sent_at::text AS claimed_at, u.email, u.locale, u.display_name,
+       a.name AS app_name, a.slug AS app_slug, NULL::int AS pr_number
+  FROM claimed k
+  JOIN users u ON u.id = k.user_id
+  LEFT JOIN apps a ON a.id = k.app_id`;
+const CLAIM_NO_PROJECT_SQL = claimProject(NO_PROJECT, ELIGIBLE_NO_PROJECT_SQL, `''`);
+const CLAIM_SUGGEST_CHANGE_SQL = claimProject(SUGGEST_CHANGE, ELIGIBLE_SUGGEST_CHANGE_SQL, `''`);
+const CLAIM_ALONE_SQL = claimProject(ALONE, ELIGIBLE_ALONE_SQL, `''`);
+const CLAIM_INVITE_WAITING_SQL = claimProject(INVITE_WAITING, ELIGIBLE_INVITE_WAITING_SQL, `e.app_id::text`);
 
 const UNCLAIM_SQL = `DELETE FROM drip_mail_sends
    WHERE user_id = $1 AND kind = $2 AND sent_at = $3::timestamptz`;
@@ -301,6 +450,23 @@ async function claimChange(pool, kind, userId, sessionId) {
   return rows[0] || null;
 }
 
+/**
+ * Claim project email `kind` for `userId` about project `appId` (null for
+ * none): what the send needs, or null when it is not owed.
+ */
+async function claimProjectEmail(pool, kind, userId, appId) {
+  if (!validId(userId)) return null;
+  if (kind !== NO_PROJECT && !validId(appId)) return null;
+  const params = [Number(userId), kind === NO_PROJECT ? null : Number(appId)];
+  // Written out, not chosen, so the SQL inventory can read each statement.
+  let rows = [];
+  if (kind === NO_PROJECT) ({ rows } = await pool.query(CLAIM_NO_PROJECT_SQL, params));
+  else if (kind === SUGGEST_CHANGE) ({ rows } = await pool.query(CLAIM_SUGGEST_CHANGE_SQL, params));
+  else if (kind === ALONE) ({ rows } = await pool.query(CLAIM_ALONE_SQL, params));
+  else if (kind === INVITE_WAITING) ({ rows } = await pool.query(CLAIM_INVITE_WAITING_SQL, params));
+  return rows[0] || null;
+}
+
 // What each email is sent with, from its claim.
 function payloadOf(config, kind, claimed) {
   const userId = Number(claimed.user_id);
@@ -311,7 +477,13 @@ function payloadOf(config, kind, claimed) {
     unsubscribeUrl: activityMail.unsubscribeUrl(userId, secretOf(config)),
   };
   if (kind === WELCOME) return { ...base, url: `${PRODUCTION_ORIGIN}/`, replyTo: evanReplyTo(config) };
+  // "Find something to build": the Communities page, with its communities to join.
+  if (kind === NO_PROJECT) return { ...base, url: `${PRODUCTION_ORIGIN}/#communities` };
   const project = { appName: claimed.app_name || '', appSlug: claimed.app_slug || '' };
+  // "Suggest a change in {app}": its Workshop.
+  if (kind === SUGGEST_CHANGE) return { ...base, ...project, url: appWebPath(PRODUCTION_ORIGIN, claimed.app_slug, 'workshop') };
+  // "Invite people to {app}", "Share your invite again": its page, whose Invite is on the Hub.
+  if (kind === ALONE || kind === INVITE_WAITING) return { ...base, ...project, url: appWebPath(PRODUCTION_ORIGIN, claimed.app_slug) };
   const change = changeLink(PRODUCTION_ORIGIN, claimed.app_slug, claimed.session_id, claimed.pr_number);
   if (kind === CHANGE_VOTE) return { ...base, ...project, url: change };
   // "Try again in {app}": the project's Workshop, where a change is started.
@@ -372,10 +544,18 @@ async function owedOf(pool, kind, limit) {
   let rows = [];
   // Written out, not chosen, so the SQL inventory can read each statement.
   if (kind === WELCOME) ({ rows } = await pool.query(OWED_WELCOME_SQL, [limit]));
+  else if (kind === NO_PROJECT) ({ rows } = await pool.query(OWED_NO_PROJECT_SQL, [limit]));
+  else if (kind === SUGGEST_CHANGE) ({ rows } = await pool.query(OWED_SUGGEST_CHANGE_SQL, [limit]));
+  else if (kind === ALONE) ({ rows } = await pool.query(OWED_ALONE_SQL, [limit]));
+  else if (kind === INVITE_WAITING) ({ rows } = await pool.query(OWED_INVITE_WAITING_SQL, [limit]));
   else if (kind === CHANGE_VOTE) ({ rows } = await pool.query(OWED_CHANGE_VOTE_SQL, [limit]));
   else if (kind === CHANGE_FAILED) ({ rows } = await pool.query(OWED_CHANGE_FAILED_SQL, [limit]));
   else if (kind === CHANGE_LIVE) ({ rows } = await pool.query(OWED_CHANGE_LIVE_SQL, [limit]));
-  return rows.map((r) => ({ userId: Number(r.user_id), sessionId: r.session_id == null ? null : Number(r.session_id) }));
+  return rows.map((r) => ({
+    userId: Number(r.user_id),
+    sessionId: r.session_id == null ? null : Number(r.session_id),
+    appId: r.app_id == null ? null : Number(r.app_id),
+  }));
 }
 
 /**
@@ -393,10 +573,10 @@ async function owedTargets(config, pool, { limit = PER_RUN } = {}) {
     if (room <= 0) break;
     if (!(await isLive(pool, kind))) continue;
     on.push(kind);
-    for (const { userId, sessionId } of await owedOf(pool, kind, room)) {
+    for (const { userId, sessionId, appId } of await owedOf(pool, kind, room)) {
       items.push({
-        target: `drip:${kind}:${userId}`,
-        input: sessionId == null ? { kind, userId } : { kind, userId, sessionId },
+        target: appId == null ? `drip:${kind}:${userId}` : `drip:${kind}:${userId}:${appId}`,
+        input: { kind, userId, ...(sessionId == null ? {} : { sessionId }), ...(appId == null ? {} : { appId }) },
       });
       room -= 1;
     }
@@ -410,14 +590,18 @@ async function owedTargets(config, pool, { limit = PER_RUN } = {}) {
  * kernel/steps.ts) keeps both, so an item run again after a restart sends a
  * claimed email rather than finding it claimed and sending nothing.
  */
-async function sendItem(config, pool, { kind, userId, sessionId = null }, steps = null) {
+async function sendItem(config, pool, { kind, userId, sessionId = null, appId = null }, steps = null) {
   const once = steps && typeof steps.once === 'function' ? (key, fn) => steps.once(key, fn) : (_key, fn) => fn();
   if (!KINDS.includes(kind) || !validId(userId)) return { said: 'settled' };
-  if (kind !== WELCOME && !validId(sessionId)) return { said: 'settled' };
+  const aboutChange = [CHANGE_VOTE, CHANGE_FAILED, CHANGE_LIVE].includes(kind);
+  if (aboutChange && !validId(sessionId)) return { said: 'settled' };
+  if (PROJECT_KINDS.includes(kind) && !validId(appId)) return { said: 'settled' };
   if (!secretOf(config) || !(await isLive(pool, kind))) return { said: 'off' };
-  const claimed = await once('claim', () => (kind === WELCOME
-    ? claimWelcome(pool, userId)
-    : claimChange(pool, kind, userId, sessionId)));
+  const claimed = await once('claim', () => {
+    if (kind === WELCOME) return claimWelcome(pool, userId);
+    if (aboutChange) return claimChange(pool, kind, userId, sessionId);
+    return claimProjectEmail(pool, kind, userId, appId);
+  });
   if (!claimed) return { said: 'settled' };
   const sent = await once('sent', () => deliver(config, pool, kind, claimed));
   return { said: (sent && sent.status) || 'sent' };
@@ -428,7 +612,12 @@ module.exports = {
   CHANGE_VOTE,
   CHANGE_FAILED,
   CHANGE_LIVE,
+  NO_PROJECT,
+  SUGGEST_CHANGE,
+  ALONE,
+  INVITE_WAITING,
   KINDS,
+  PROJECT_KINDS,
   NUDGES,
   NUDGES_A_DAY,
   NUDGES_A_WEEK,
@@ -456,10 +645,24 @@ module.exports = {
   CLAIM_CHANGE_VOTE_SQL,
   CLAIM_CHANGE_FAILED_SQL,
   CLAIM_CHANGE_LIVE_SQL,
+  LIVE_APP_SQL,
+  ELIGIBLE_NO_PROJECT_SQL,
+  ELIGIBLE_SUGGEST_CHANGE_SQL,
+  ELIGIBLE_ALONE_SQL,
+  ELIGIBLE_INVITE_WAITING_SQL,
+  OWED_NO_PROJECT_SQL,
+  OWED_SUGGEST_CHANGE_SQL,
+  OWED_ALONE_SQL,
+  OWED_INVITE_WAITING_SQL,
+  CLAIM_NO_PROJECT_SQL,
+  CLAIM_SUGGEST_CHANGE_SQL,
+  CLAIM_ALONE_SQL,
+  CLAIM_INVITE_WAITING_SQL,
   UNCLAIM_SQL,
   isLive,
   claimWelcome,
   claimChange,
+  claimProjectEmail,
   payloadOf,
   deliver,
   deliverWelcome,

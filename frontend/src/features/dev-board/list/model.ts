@@ -327,6 +327,13 @@ export function entryTask<L>(item: Item<L>, myVote: 'yes' | 'no' | null = null):
     return b.idle ? { stage: 'making', yours, idle: true } : { stage: 'making', yours };
   }
   if (e.col === 'issues') return { stage: 'notStarted', yours };
+  // 1 Dec 2026: a turn running on the change (Homeroom bot's fix, its
+  // owner's agent) is running, whatever its checks say: "Fixing" while they
+  // failed, else its checks' own word. Only with no turn running does a
+  // failed change of yours wait on your fix.
+  if (e.col === 'inreview' && b.turning) {
+    return { stage: 'checking', yours, word: b.failing ? { id: 'core:work.stage.fixing' } : b.checkingWord || null };
+  }
   if (b.checking) return { stage: 'checking', yours, word: b.checkingWord || null };
   // Its tests failed: it waits on its author's fix, as the Homeroom bot tab says it.
   if (e.col === 'inreview' && b.failing) return { stage: 'stalled', yours, yourMove: !!b.mine, word: { id: 'core:work.line.checksFailing' } };

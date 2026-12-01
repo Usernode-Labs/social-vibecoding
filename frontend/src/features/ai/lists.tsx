@@ -86,10 +86,11 @@ import { dayStartUtc, doneDays, DoneWeeks, weekStartUtc } from '../dev-board/lis
 import type { SinceWeek } from '../dev-board/workshop/workshop';
 
 // The plane a list stands on, as GroupedList draws one: the sheet's solid
-// fill, 20px, one inset hairline, 16px in from the column's sides. Complete
-// literals for Tailwind.
+// fill, 20px, one inset hairline, 16px in from the column's sides (app.css
+// `--list-edge-gap`, which the Workshop's List reads for its own edge).
+// Complete literals for Tailwind.
 const SHEET = 'rounded-[20px] bg-[color:var(--dc-sheet-solid)] shadow-[inset_0_0_0_1px_var(--app-sheet-line)]';
-const PLANE = `mx-4 ${SHEET}`;
+const PLANE = `mx-[var(--list-edge-gap,16px)] ${SHEET}`;
 // A band's card: the plane, with the strip and the rows 6px inside it.
 const BAND = `${PLANE} p-1.5`;
 // The same two flush with the column, for a page whose column has its own

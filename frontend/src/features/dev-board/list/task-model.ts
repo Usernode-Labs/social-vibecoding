@@ -418,3 +418,76 @@ export function pictureFor(pic: RowPicture | null | undefined, dark: boolean): s
   if (typeof pic === 'string') return pic;
   return (dark && pic.dark) || pic.light || null;
 }
+
+/**
+ * 1 Dec 2026 (one row, both lists): WHAT A ROW IS, which both lists' rows
+ * are filed by (the Filters' kinds, History's): a request, a change, a
+ * decision (`vote`) or a private thread (`solo`).
+ */
+export type TaskKind = 'request' | 'change' | 'vote' | 'solo';
+
+/** The glyphs glyphOf picks from (a subset of ../../ai/lines.ts Glyph, drawn by ../../ai/glyph-tile.tsx). */
+export type TaskGlyph = 'ballot' | 'play' | 'chat' | 'hand' | 'reply' | 'check' | 'bubble' | 'code' | 'lock';
+
+const KIND_GLYPH: Readonly<Record<TaskKind, TaskGlyph>> = { request: 'bubble', change: 'code', vote: 'ballot', solo: 'lock' };
+const ANSWER_GLYPH: Readonly<Record<string, TaskGlyph>> = { plan: 'play', question: 'chat', needs_detail: 'chat', already_works: 'check' };
+
+/**
+ * Pure (1 Dec 2026): A ROW'S GLYPH, the one rule both lists draw by (the
+ * Homeroom bot tab's rows, ../../ai/lines.ts; the Workshop's, ./board-list.tsx),
+ * where a row has no picture. What it is comes first; where it stands is
+ * its tag's to say, so a stalled request is a speech bubble in both lists,
+ * never a clock in one. Only what it asks of you outranks what it is:
+ *   a vote you can cast        ballot
+ *   a plan to OK               play
+ *   somebody named you (@)     reply
+ *   your answer to a question  chat (and to "more detail")
+ *   "it may already work"      a tick (#6306: nothing to decide, only to close)
+ *   any other answer of yours  hand (a decision handed back to you)
+ *   done                       a tick (a private thread: its lock)
+ *   anything else, by kind     request bubble, change code, decision ballot,
+ *                              private thread lock
+ */
+export function glyphOf(f: TaskFacts | null | undefined, kind: TaskKind): TaskGlyph {
+  if (f?.stage === 'done') return kind === 'solo' ? 'lock' : 'check';
+  if (f?.asks === 'vote') return 'ballot';
+  if (f?.asks === 'plan') return 'play';
+  if (f?.asks === 'reply') return 'reply';
+  const answer = !!f && ((f.stage === 'answer' && !!f.yourMove) || (f.asks === 'other' && !!f.waitsFor));
+  if (answer) return ANSWER_GLYPH[f!.waitsFor || ''] || 'hand';
+  return KIND_GLYPH[kind] || 'bubble';
+}
+
+/** The numbers a row names: its own, whether that is a change's, and the requests a change is for. */
+export interface RowNumbers {
+  number: number | null;
+  change: boolean;
+  /** The requests it is for, said after a change's number ("PR 7315 · for #7329"); empty otherwise. */
+  for: number[];
+}
+
+/**
+ * Pure (1 Dec 2026): WHICH NUMBER A ROW SHOWS, in both lists. A row whose
+ * action is on a change (a Vote on it, Fix it) shows that change's number
+ * with the requests it is for, as the Workshop's change rows always have
+ * ("PR#7315 · … · for #7329"). Any other row keeps its own number: a
+ * request's, a change's, a decision's. `own` is the row's own number,
+ * `change` its change's number where it has one, `requests` what that
+ * change is for (the request itself, on a request's row).
+ */
+export function rowNumbers(r: {
+  kind: TaskKind;
+  own: number | null;
+  change?: number | null;
+  requests?: readonly (number | null | undefined)[];
+  asks?: TaskAsk | null;
+  /** The row's action is Fix it (or the bot's try at it) on its change. */
+  fix?: boolean;
+}): RowNumbers {
+  const change = Number(r.change) || null;
+  const requests = (r.requests || []).map(Number).filter((n) => n > 0 && n !== change);
+  const onChange = !!change && (r.asks === 'vote' || !!r.fix);
+  if (onChange) return { number: change, change: true, for: [...new Set(requests)] };
+  if (r.kind === 'change') return { number: Number(r.own) || change, change: true, for: [...new Set(requests)] };
+  return { number: Number(r.own) || null, change: false, for: [] };
+}

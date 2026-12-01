@@ -5223,6 +5223,10 @@
     "text": "{{project}} · #{{number}} · Conflicts with main: Homeroom resolves it once you approve",
     "description": "The AI tab's main view, Needs you: tooltip of the Vote row of a change that conflicts with main and that only a yes can move. {{project}} is the project's name and {{number}} the request or change number."
   },
+  "ai.row.refFor": {
+    "text": "{{ref}} · for {{requests}}",
+    "description": "The Homeroom bot tab's row for a vote on a change, or Fix it on one: the change's number ({{ref}}, such as \"PR 7315\" or \"#7315\"), then the request or requests it is for ({{requests}}, such as \"#7329\"), after the project's name."
+  },
   "ai.row.project": {
     "text": "{{project}}",
     "description": "The AI tab's main view: the person's work with Homeroom bot across every project, and their private threads with it. Tooltip of a row (its whole line; read by a screen reader too) that needs the person and has no number: the project's name."

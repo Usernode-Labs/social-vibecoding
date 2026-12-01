@@ -90,6 +90,11 @@ const RULES = {
   drip_change_vote: { minGapMs: DAY_MS, perWindow: 1, windowMs: DAY_MS },
   drip_change_failed: { minGapMs: DAY_MS, perWindow: 1, windowMs: DAY_MS },
   drip_change_live: { minGapMs: DAY_MS, perWindow: 1, windowMs: DAY_MS },
+  // The drip's project emails: one a day at most, as every nudge of the drip.
+  drip_no_project: { minGapMs: DAY_MS, perWindow: 1, windowMs: DAY_MS },
+  drip_suggest_change: { minGapMs: DAY_MS, perWindow: 1, windowMs: DAY_MS },
+  drip_alone: { minGapMs: DAY_MS, perWindow: 1, windowMs: DAY_MS },
+  drip_invite_waiting: { minGapMs: DAY_MS, perWindow: 1, windowMs: DAY_MS },
 };
 
 const DEFAULT_MAX_PER_HOUR = 300;
@@ -112,7 +117,7 @@ const REMINDER_MAX_PER_HOUR = 60;
 // a clock sends them to everybody owed one, and that must never be what stops
 // a sign-in code. Its clock sends fewer an hour than this (drip-mail.js
 // PER_RUN), and one the cap refuses is owed again, not lost.
-const DRIP_KINDS = new Set(['drip_welcome', 'drip_change_vote', 'drip_change_failed', 'drip_change_live']);
+const DRIP_KINDS = new Set(['drip_welcome', 'drip_no_project', 'drip_suggest_change', 'drip_alone', 'drip_invite_waiting', 'drip_change_vote', 'drip_change_failed', 'drip_change_live']);
 const DRIP_MAX_PER_HOUR = 100;
 
 // Every kind with a budget of its own; the rest share the global cap.

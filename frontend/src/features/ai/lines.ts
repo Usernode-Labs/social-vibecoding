@@ -22,7 +22,7 @@ import {
   changeOnGithub, threadTask, freshByProject, freshCount, makerOf, nextWords, notMoving, prWord, railProjects, rankProjects, shortWords, threadWhy, whyOf, withProjects,
   type AiApp, type AiThread, type Maker, type Phrase, type WorkRow,
 } from './model';
-import { askOfKey, type RowPicture, type TaskFacts } from '../dev-board/list/task-model';
+import { askOfKey, glyphOf, rowNumbers, type RowPicture, type TaskFacts, type TaskKind } from '../dev-board/list/task-model';
 import { cleanQuery, foundDay, markParts, type Found, type MarkPart } from './search';
 import {
   arrivedInDone, arrivedInNeeds, movedInProgress, newCount, newFirst, sinceWords, threadIdentity, type LastVisit,
@@ -152,39 +152,25 @@ export interface FoundLine {
   go?: () => void;
 }
 
-/** Needs you's glyph, by what the row asks. */
-function needGlyph(row: WorkRow): Glyph {
-  const kind = row.key.startsWith('need:') ? row.key.split(':')[1] : row.key.split(':')[0];
-  if (kind === 'question' || kind === 'bot_question') return 'chat';
-  if (kind === 'plan') return 'play';
-  if (kind === 'decide') return 'hand';
-  // #6306: the ask is already there: nothing to decide, only to close.
-  if (kind === 'works') return 'check';
-  if (kind === 'stopped') return 'again';
-  if (kind === 'fix_stopped') return 'again';
-  if (kind === 'fix_yours') return 'warning';
-  if (kind === 'bot_fix_failed') return 'warning';
-  if (kind === 'private') return 'lock';
-  // Mobile 04: somebody named you; you reply.
-  if (kind === 'named') return 'reply';
-  return 'ballot';
-}
-/** In progress's glyph, by its stage. */
-function nextGlyph(t: AiThread): Glyph {
-  const code = t.work.line?.code;
-  if (t.work.stage === 'going_live') return 'upload';
-  if (t.work.stage === 'reading' || t.work.stage === 'planning') return 'eye';
-  if (code === 'fixing') return 'cog';
-  // #6282: an update is the bot following up on it.
-  if (code === 'revising') return 'reply';
-  return 'code';
-}
 /**
- * Waiting's glyph: a clock, or a camera while the only thing its change
- * waits on is its before & after screenshots.
+ * 1 Dec 2026 (one row, both lists): what a Needs you row waits for, by its
+ * key, for its glyph (../dev-board/list/task-model.ts glyphOf): the bot's
+ * question and a request for more detail ask an answer, a hand-back a
+ * decision. Null for a row that asks something else.
  */
-export function waitGlyph(t: AiThread): Glyph {
-  return t.work.stage === 'checking' && t.work.line?.code === 'shots' ? 'camera' : 'clock';
+export function needWaitsFor(key: string): string | null {
+  const kind = key.startsWith('need:') ? key.split(':')[1] : key.split(':')[0];
+  if (kind === 'question' || kind === 'bot_question') return 'question';
+  if (kind === 'detail') return 'needs_detail';
+  if (kind === 'plan') return 'plan';
+  // #6306: the ask is already there: nothing to decide, only to close.
+  if (kind === 'works') return 'already_works';
+  if (kind === 'decide' || kind === 'others_decide' || kind === 'move' || kind === 'close') return 'decide';
+  return null;
+}
+/** A thread's kind, as History files it and its glyph reads it. */
+function threadKind(th: AiThread): TaskKind {
+  return th.kind === 'decision' ? 'vote' : th.kind === 'private' ? 'solo' : th.change ? 'change' : 'request';
 }
 /** A finished item's glyph: what became of it (./history.ts historyGlyph). */
 const HISTORY_GLYPH: Record<ReturnType<typeof historyGlyph>, Glyph> = { live: 'check', closed: 'x', request: 'bubble', vote: 'ballot', private: 'lock' };
@@ -462,15 +448,26 @@ export function useAiLines({
   const freshProjects = freshByProject(needRowsShown);
 
   const needLines: Line[] = kept(needRowsShown.map((row) => {
-    const number = Number(row.sub.values?.number) || null;
-    const pr = row.sub.id === 'messages:ai.row.privateAboutChangePr' || /Pr$/.test(row.sub.id);
+    const own = Number(row.sub.values?.number) || null;
+    const ownPr = row.sub.id === 'messages:ai.row.privateAboutChangePr' || /Pr$/.test(row.sub.id);
+    const kind = needKindOf(row);
+    // One task list: a row of the Needs you feed asks for what its key says.
+    const waitsFor = needWaitsFor(row.key);
+    const task: TaskFacts = { stage: 'making', asks: askOfKey(row.key), ...(waitsFor ? { waitsFor } : {}) };
+    // 1 Dec 2026 (one row, both lists): a Vote or Fix it on a change names
+    // the change, then the request it is for ("PR 7315 · for #7329"), as
+    // the Workshop's row does; any other row its own number.
+    const nums = rowNumbers({ kind, own, change: row.change?.number, requests: row.change?.for, asks: task.asks, fix: /^(fix_yours|bot_fix_failed):/.test(row.key) });
+    const onChange = !!row.change && nums.number === row.change.number;
+    const number = nums.number;
+    const pr = onChange ? !!row.app?.changesOnGithub : ownPr;
     return {
       key: row.key,
       kind: row.key.startsWith('need:') ? 'need' : row.key.split(':')[0],
       app: row.app,
-      glyph: needGlyph(row),
+      glyph: glyphOf(task, kind),
       number,
-      pr: row.sub.id === 'messages:ai.row.privateAboutChangePr',
+      pr: onChange ? pr : row.sub.id === 'messages:ai.row.privateAboutChangePr',
       title: row.title,
       // B07 (audit 2 Nov 2026): a private idea in no project sits under the
       // Only you heading already, so its row does not say it again.
@@ -487,25 +484,30 @@ export function useAiLines({
       at: row.at,
       project: projectOf(row.app),
       // A private thread is Only you there, whatever it is about (its reason says that).
-      ref: refOf(number, pr, !!row.rootId, row.app),
+      ref: onChange && nums.for.length && !row.rootId
+        ? t('messages:ai.row.refFor', { ref: refOf(number, pr, false), requests: nums.for.map((n) => t('messages:ai.live.number', { number: n })).join(', ') })
+        : refOf(number, pr, !!row.rootId, row.app),
       sub: whoWhen(row.rootId ? { you: true } : row.maker, row.at)
         || lineOf(say(needReason(row)), dayWord(row.at, t, locale, false), dayWord(row.at, t, locale, true)),
       end: { kind: 'act', text: t(verbOf(row.pill)), decision: DECISION_VERBS.has(verbOf(row.pill)) },
       ...(pictures ? { pic: row.rootId ? null : row.pic ?? null } : {}),
-      // One task list: a row of the Needs you feed asks for what its key says.
-      task: { stage: 'making', asks: askOfKey(row.key) },
-      past: needKindOf(row),
+      task,
+      past: kind,
     };
   }));
-  const threadLine = (glyph: (th: AiThread) => Glyph) => (th: AiThread): Line => {
+  const threadLine = (th: AiThread): Line => {
     const still = notMoving(th);
     const day = dayWord(th.at, t, locale, false);
+    const task = threadTask(th);
+    const kind = threadKind(th);
     return {
       key: String(th.threadId),
       kind: th.work.stage,
       app: th.app,
-      glyph: glyph(th),
-      number: th.number,
+      // 1 Dec 2026 (one row, both lists): what it is, unless it asks you.
+      glyph: glyphOf(task, kind),
+      // Its own number (rowNumbers): a request's, or a change's alone.
+      number: rowNumbers({ kind, own: th.number, change: th.change?.number }).number,
       pr: changeOnGithub(th),
       title: th.title || '',
       requests: th.requests || 0,
@@ -535,8 +537,8 @@ export function useAiLines({
       still,
       ...(pictures ? { pic: th.pic ?? null } : {}),
       // One task list: where it stands, as the one set of rules reads it.
-      task: threadTask(th),
-      past: th.kind === 'decision' ? 'vote' : th.kind === 'private' ? 'solo' : th.change ? 'change' : 'request',
+      task,
+      past: kind,
       by: th.by || null,
     };
   };
@@ -548,12 +550,12 @@ export function useAiLines({
   // under one head.
   const movingShown = waitingShown.filter((th) => !notMoving(th));
   const stillShown = waitingShown.filter((th) => notMoving(th));
-  const waitingLine = threadLine(waitGlyph);
+  const waitingLine = threadLine;
   // #6398: while searching, the rows nobody is moving join the ones under
   // way in the one card, so a match is never hidden inside the fold; and
   // nothing matching is folded away either (first = Infinity below).
   const movingLines: Line[] = [
-    ...progressShown.map(threadLine(nextGlyph)),
+    ...progressShown.map(threadLine),
     ...movingShown.map(waitingLine),
   ];
   const stillLines: Line[] = searching ? [] : stillShown.map(waitingLine);
@@ -569,7 +571,7 @@ export function useAiLines({
         key: `closed:${th.rootId}`,
         kind: 'closed',
         app: th.app,
-        glyph: 'lock',
+        glyph: glyphOf({ stage: 'done' }, 'solo'),
         number: null,
         title: th.title || '',
         right: dayOf(th.at, t),
@@ -597,7 +599,8 @@ export function useAiLines({
     // reload, once for every row this tab is older than.)
     const lacks = tabLacks({ liveAt: th.at, mergedAt: th.mergedAt, id: th.changeId, appSlug: th.app?.slug }, tab);
     return {
-      ...threadLine(() => 'check')(th),
+      ...threadLine(th),
+      glyph: glyphOf({ stage: 'done' }, threadKind(th)),
       right: lacks ? t('messages:ai.short.reload') : dayOf(th.at, t),
       owe: lacks,
       tooltip: t(prWord('messages:ai.live.row', changeOnGithub(th)), { project: th.app?.name || '', number: th.number || '' }),
@@ -672,7 +675,7 @@ export function useAiLines({
   // Mobile polish 05: what is new since your last visit before all of it,
   // each run in that order.
   const progressLines: Line[] = newFirst(ownFirst(newestFirst(kept([
-    ...progressShown.map(threadLine(nextGlyph)),
+    ...progressShown.map(threadLine),
     ...waitingShown.map(waitingLine),
   ]))));
   // 1 Dec 2026 (one task list): the cards take every one of these rows and

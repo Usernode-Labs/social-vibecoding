@@ -32,7 +32,7 @@ import { lineWords, normalizeWorkState, stageWords, standingOfPush, waitsForPlan
 import type { WorkState, WorkStatePush } from '../../lib/work-state';
 import { dayKeyOf } from '../../lib/time-zone';
 import { FAILING_LINES, NOT_STARTED, READY } from '../../lib/work-stages';
-import { IDLE_WORDS, STALL_DAYS } from '../dev-board/list/task-model';
+import { IDLE_WORDS, STALL_DAYS, cardOf } from '../dev-board/list/task-model';
 import type { PicturePair, RowPicture, TaskFacts } from '../dev-board/list/task-model';
 
 export interface AiApp {
@@ -225,7 +225,11 @@ export interface NeedItem {
   href?: string | null;
   /** A pick between competing changes: the request they compete for. */
   ballot?: { number?: number | null; title?: string | null } | null;
-  /** A change for a request: the request it closes (absent from an older server). */
+  /**
+   * A change for a request: the request it closes (absent from an older
+   * server). 1 Dec 2026: on the bot's question, the request it asks about,
+   * whose own title its row carries (the title its page's head shows).
+   */
   request?: { number?: number | null; title?: string | null } | null;
   /**
    * A group decision's facts (routes/workshop-overview.js decisionFacts): what
@@ -347,6 +351,13 @@ export interface WorkRow {
    * ../dev-board/topic/failed-checks.ts).
    */
   fixChange?: number | null;
+  /**
+   * 1 Dec 2026 (one row, both lists): a row whose action is on a change (a
+   * Vote on it, Fix it): that change's number and the requests it is for,
+   * which its row names as the Workshop's does ("PR 7315 · for #7329",
+   * ../dev-board/list/task-model.ts rowNumbers). Absent on any other row.
+   */
+  change?: { number: number | null; for: number[] } | null;
 }
 
 /** 1 Dec 2026 (one task list): who made a row's thing: a person by username, Homeroom bot, or you. */
@@ -877,6 +888,11 @@ export function namedRows(needs: NeedItem[] | null, work: AiWork | null): AiName
   const taken = new Set<number>();
   for (const item of needs || []) if (Number(item.threadId) > 0) taken.add(Number(item.threadId));
   for (const t of work?.needs || []) if (!isOwed(owed, t)) taken.add(t.threadId);
+  // 1 Dec 2026: a thread its own facts put in Needs you anyway (your change
+  // whose tests failed, with no turn running on it) keeps its own row
+  // there: an @ row with Dismiss beside it would only hand the row back to
+  // Needs you when dismissed, so it is not offered.
+  for (const t of [...(work?.next || []), ...(work?.waiting || [])]) if (cardOf(threadTask(t)) === 'needs') taken.add(t.threadId);
   return (work?.named || []).filter((n) => !taken.has(n.threadId) && !isOwed(owed, n));
 }
 
@@ -935,7 +951,12 @@ export function needsYou(needs: NeedItem[] | null, work: AiWork | null): WorkRow
     const conflicted = item.kind === 'proposal' && item.conflictOnYes === true;
     rows.push({
       key: `need:${item.kind}:${item.id}`,
-      title: (item.kind === 'ballot' && item.ballot?.title) || item.title || '',
+      // 1 Dec 2026: a row is called what its thread's page calls it in its
+      // head: the bot's question by its request's own title (the question
+      // is its page's last message, not its name).
+      title: (item.kind === 'ballot' && item.ballot?.title)
+        || (item.kind === 'question' && item.request?.title)
+        || item.title || '',
       app,
       who: 'all',
       // A vote on a change of Homeroom bot's, where a request of yours waits
@@ -962,6 +983,10 @@ export function needsYou(needs: NeedItem[] | null, work: AiWork | null): WorkRow
       at: item.at || null,
       pic: item.kind === 'proposal' ? shotsPicture(item.shots) : null,
       maker: item.kind === 'proposal' || item.kind === 'ballot' ? cardMaker(item.author) : null,
+      // A vote on a change: its number, and the request it is for.
+      ...(item.kind === 'proposal' && Number(item.number) > 0
+        ? { change: { number: Number(item.number), for: Number(item.request?.number) > 0 ? [Number(item.request!.number)] : [] } }
+        : {}),
     });
   }
   for (const t of work?.needs || []) {
@@ -999,6 +1024,10 @@ export function needsYou(needs: NeedItem[] | null, work: AiWork | null): WorkRow
       pic: t.pic ?? null,
       maker: makerOf(t),
       ...(kind === 'fix_yours' && Number(t.change?.id) > 0 ? { fixChange: Number(t.change!.id) } : {}),
+      // Fix it on a change: its number, and the request its thread is for.
+      ...((kind === 'fix_yours' || kind === 'bot_fix_failed') && Number(t.change?.number) > 0
+        ? { change: { number: Number(t.change!.number), for: t.kind !== 'change' && Number(t.number) > 0 ? [Number(t.number)] : [] } }
+        : {}),
     });
   }
   // 24 Nov 2026 (mobile 04): somebody named you with @ and you have not
@@ -1332,6 +1361,10 @@ export function threadTask(t: AiThread): TaskFacts {
   const code = t.work.line?.code || '';
   if (stage === 'reading' && code === 'waiting') return { stage: 'notStarted', yours };
   if (stage === 'stopped') return { stage: 'stalled', yours };
+  // 1 Dec 2026: a turn running on its change (Homeroom bot fixing what its
+  // tests found, services/work-state.js withUpdate) is running, whatever its
+  // checks say: In progress, "Fixing". Never Needs you while it runs.
+  if (code === 'fixing' || code === 'fixing_check') return { stage: 'checking', yours, word: { id: 'core:work.stage.fixing' } };
   // It waits on its requester: when that is you (you filed it), the move is yours (rule 2b).
   if (stage === 'waiting_for_you') return { stage: 'answer', yours, yourMove: t.whoYou === true, waitsOn: t.whoYou ? null : t.who || null, waitsFor: t.work.why || null };
   if (stage === 'up_for_vote') {

@@ -96,10 +96,10 @@ import {
 import { WORKSHOP_CHAT_HOST } from './beside-chat';
 import { usePrefs } from './prefs';
 import { TaskCards } from './task-cards';
-import { doneWords } from './task-model';
+import { doneWords, glyphOf, rowNumbers } from './task-model';
 import { useProjectSearch } from './project-search';
 import { setCardOpen, useOpenCards, type CardKey } from './open-cards';
-import { DoneWeeks, dayStartUtc, doneDays, doneRows, type DoneItem } from './done-weeks';
+import { DoneWeeks, dayStartUtc, doneDays, doneRows, yoursDoneHead, type DoneItem } from './done-weeks';
 import { useNewWorkshop } from '../../../lib/new-workshop';
 import type { SinceWeek } from '../workshop/workshop';
 import { noteOpened, useListVisit } from '../../ai/use-visit';
@@ -428,19 +428,11 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   // What a board row is, in the glyph the tab's rows carry: on the new
   // Workshop's picture rows, it stands where a row with no picture has none
   // (../../ai/glyph-tile.tsx). A row the tab listed keeps the tab's.
+  // 1 Dec 2026 (one row, both lists): by the one rule the tab's rows are
+  // drawn by (./task-model.ts glyphOf): what it is, unless it asks you.
   const entryGlyph = (item: Item<Line>): Glyph => {
     if (item.line) return item.line.glyph;
-    const e = item.entry!;
-    const end = item.end;
-    if (end.kind === 'vote') return 'ballot';
-    if (end.kind === 'tick') return 'check';
-    if (end.kind === 'waits' || end.kind === 'yours') {
-      if (end.why === 'question' || end.why === 'needs_detail') return 'chat';
-      if (end.why === 'plan') return end.kind === 'yours' ? 'play' : 'clock';
-      return end.kind === 'yours' ? 'hand' : 'clock';
-    }
-    if (e.row.brief!.kind === 'request') return 'bubble';
-    return e.col === 'inreview' ? 'clock' : 'code';
+    return glyphOf(entryTask(item, myVoteOf(item)), entryKind(item.entry!.row.brief!));
   };
   // The viewer's own vote on a change up for one, off the card's vote specs.
   const myVoteOf = (item: Item<Line>): 'yes' | 'no' | null => {
@@ -461,7 +453,9 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
       kind: b.kind,
       app,
       glyph: newWorkshop ? entryGlyph(item) : 'code',
-      number: Number(b.n) || null,
+      // Its number by the tab's rule too (./task-model.ts rowNumbers): a
+      // change's own, said with what it is for ("PR#7315 · … · for #7329").
+      number: rowNumbers({ kind: entryKind(b), own: Number(b.n) || null, change: b.noun === 'change' ? Number(b.n) || null : null, requests: b.linked }).number,
       title,
       right: end ? end.text : '',
       tooltip: title,
@@ -690,7 +684,9 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   // Yours narrows the rows as the filter bar does, but leaves the cards as they were.
   const narrowed = filtering || yoursOn;
   const noneId = (key: string) => (filtering ? 'project:boardList.card.filtered' : yoursOn ? 'project:boardList.card.yoursNone' : key);
-  const doneShown = doneRows(doneItems, narrowed, !!doneCol?.footer && doneCol.footer.kind === 'loadMerged', Date.now());
+  // Done's head (its number, line, days, tag and deck) is narrowed by the
+  // filter bar alone: Yours leaves it this week's, of yours (1 Dec 2026).
+  const doneShown = doneRows(doneItems, filtering, !!doneCol?.footer && doneCol.footer.kind === 'loadMerged', Date.now());
   // Every open row, whichever band the board had it in, for the rules to place.
   const openRows = [...needsMarked, ...othersMarked, ...movingMarked];
 
@@ -724,13 +720,15 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   const liveToday = doneItems.filter((item) => item.at >= dayStartUtc(nowMs)).length;
   const total = doneCol ? doneCol.count : doneLines.length;
   const week = dashboard ? Math.max(0, Number(dashboard.shippedWeek) || 0) : null;
-  const doneCount = narrowed ? doneLines.length : week ?? total;
-  const doneSaid = doneWords({ week, before: week ? 0 : total });
-  const doneLine = narrowed
+  const yoursDone = yoursDoneHead(doneItems, !!doneCol?.footer && doneCol.footer.kind === 'loadMerged', nowMs);
+  const doneCount = filtering ? doneLines.length : yoursOn ? yoursDone.week : week ?? total;
+  const doneSaid = yoursOn ? yoursDone.said : doneWords({ week, before: week ? 0 : total });
+  const doneLine = filtering || (yoursOn && !doneLines.length)
     ? (doneLines.length ? t('project:boardList.card.done.live', { count: doneLines.length }) : t(noneId('')))
     : t(doneSaid.id, doneSaid.values);
-  // Done's week, a bar a day, while the list is the whole project's.
-  const doneWeek = !narrowed && doneShown.lines.length ? doneDays(doneItems, doneShown.more, nowMs) : null;
+  // Done's week, a bar a day, unless a search or filter narrows the list:
+  // with Yours ticked it is your week (1 Dec 2026).
+  const doneWeek = !filtering && doneShown.lines.length ? doneDays(doneItems, doneShown.more, nowMs) : null;
 
   // RULE 12: a search that matches nothing, rows or messages: one note.
   const q = (filters.q || '').trim();
@@ -772,8 +770,8 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
             count: loading || doneCol?.pending ? null : doneCount,
             line: loading || doneCol?.pending ? reading(names.done) : doneLine,
             days: loading || doneCol?.pending ? null : doneWeek,
-            badge: !loading && !doneCol?.pending && !narrowed && liveToday ? { text: t('project:boardList.card.today', { count: liveToday }), state: 'plain' } : null,
-            peeks: narrowed ? doneLines : doneShown.lines,
+            badge: !loading && !doneCol?.pending && !filtering && liveToday ? { text: t('project:boardList.card.today', { count: liveToday }), state: 'plain' } : null,
+            peeks: filtering ? doneLines : doneShown.lines,
             open: opened.done,
             some: doneLines.length > 0 || !!doneCol?.footer || (!narrowed && weeks.some((w) => !w.live)),
             onToggle: (next) => setCardOpen('done', next),

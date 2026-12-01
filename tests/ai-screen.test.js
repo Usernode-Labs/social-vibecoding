@@ -882,7 +882,9 @@ test('#6306: a request the bot found already works says so, and offers Confirm i
   // The glyph is a check, not the raised hand a decision gets: a name the
   // look's list draws (./lines.ts). 24 Nov 2026: the standard list's row
   // leads with its project's tile and ends in the verb.
-  assert.match(read('frontend/src/features/ai/lines.ts'), /if \(kind === 'works'\) return 'check';/);
+  // 1 Dec 2026: by the one rule both lists share (task-model.ts glyphOf).
+  assert.match(read('frontend/src/features/ai/lines.ts'), /if \(kind === 'works'\) return 'already_works';/);
+  assert.equal(loadTsx('frontend/src/features/dev-board/list/task-model.ts').glyphOf({ stage: 'making', asks: 'other', waitsFor: 'already_works' }, 'request'), 'check');
   const { verbOf } = loadTsx(LINES);
   assert.equal(message(verbOf(rows[0].pill)), 'Confirm it works');
 });
@@ -940,9 +942,9 @@ test('#6158: a Waiting row says what it waits on, and a row nobody is moving say
   assert.equal(message('messages:ai.state.notMoving'), 'Not moving');
 });
 
-test('a change waiting only on its before & after screenshots reads "Taking screenshots", with a camera', () => {
+test('a change waiting only on its before & after screenshots reads "Taking screenshots"', () => {
   const { shortWords, nextWords, notMoving } = loadTsx(MODEL);
-  const { waitGlyph } = loadTsx('frontend/src/features/ai/lines.ts');
+  const { glyphOf } = loadTsx('frontend/src/features/dev-board/list/task-model.ts');
   const shots = thread(1, 7, 'checking', { work: { line: { code: 'shots' } } });
   // Its word is its own, not Checking (its tests passed) nor Building
   // (nobody is changing it); its line says the one thing left.
@@ -950,13 +952,12 @@ test('a change waiting only on its before & after screenshots reads "Taking scre
   assert.equal(words(nextWords(shots)),
     'Garden club · #7 · Taking screenshots · Tests passed: only the before and after screenshots are left');
   assert.equal(notMoving(shots), false, 'it is moving: it is not folded under Not moving');
-  // The camera is for that wait alone: tests still running keep the clock.
-  assert.equal(waitGlyph(shots), 'camera');
-  assert.equal(waitGlyph(thread(2, 8, 'checking')), 'clock');
-  assert.equal(waitGlyph(thread(3, 9, 'checking', { work: { line: { code: 'checks_running', minutes: 4 } } })), 'clock');
-  assert.equal(waitGlyph(thread(4, 10, 'queued')), 'clock');
+  // 1 Dec 2026 (one row, both lists): its glyph is what it is, as the
+  // Workshop's row draws it (task-model.ts glyphOf); the tag says the wait.
+  assert.equal(glyphOf({ stage: 'checking' }, 'change'), 'code');
+  assert.equal(glyphOf({ stage: 'checking' }, 'request'), 'bubble');
   // 24 Nov 2026: the list's row leads with its project's tile, and ends in the word.
-  assert.match(read('frontend/src/features/ai/lines.ts'), /const waitingLine = threadLine\(waitGlyph\);/);
+  assert.match(read('frontend/src/features/ai/lines.ts'), /const waitingLine = threadLine;/);
   const { renderComponent } = require('./lib/render-tsx');
   const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', { openCards: ALL_CARDS_OPEN,
     hero: null, ready: true, rows: [], owed: 0,
@@ -3038,12 +3039,13 @@ test('the one-pane rule: the list is not drawn and the pane takes the whole room
   const css = read('public/css/app.css');
   // 24 Nov 2026: the pane stops 16px short of the rail (the list's own card
   // margin, folded away), so the thread's card sits 28px from the rail and
-  // the bar has a gap to sit in.
-  assert.match(css, /#ai-screen\[data-ai-docked\]\[data-ai-open\]\[data-ai-list-closed\] \{\n  --ai-main-w: calc\(var\(--ai-room\) - var\(--ai-edge, 0px\) - 16px\);\n\}/,
+  // the bar has a gap to sit in. 1 Dec 2026: that 16px is `--list-edge-gap`,
+  // the figure the Workshop's List reads too (workshop-list-edge-gap.test.js).
+  assert.match(css, /#ai-screen\[data-ai-docked\]\[data-ai-open\]\[data-ai-list-closed\] \{\n  --ai-main-w: calc\(var\(--ai-room\) - var\(--ai-edge, 0px\) - var\(--list-edge-gap, 16px\)\);\n\}/,
     'the pane and its edge stop 16px after the rail, as `--ai-main-w` is what both read');
   assert.match(css, /#ai-screen\[data-ai-docked\]\[data-ai-open\]\[data-ai-list-closed\] \.ai-screen-body \{ display: none; \}/,
     'and the list is out of the page');
-  assert.match(css, /body:has\(#ai-screen\[data-ai-docked\]\[data-ai-open\]\[data-ai-list-closed\]:not\(\.hidden\)\) \{\n  --ai-main-w: calc\(var\(--ai-room\) - var\(--ai-edge, 0px\) - 16px\);\n\}/,
+  assert.match(css, /body:has\(#ai-screen\[data-ai-docked\]\[data-ai-open\]\[data-ai-list-closed\]:not\(\.hidden\)\) \{\n  --ai-main-w: calc\(var\(--ai-room\) - var\(--ai-edge, 0px\) - var\(--list-edge-gap, 16px\)\);\n\}/,
     'a page in Main\'s place, which reads the width from body, takes the room too and leaves the same gap');
   // Beside a preview (halves) the thread gives up the same 16px, and the
   // preview at its widest stops 16px sooner so the thread keeps its 320px.

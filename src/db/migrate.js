@@ -265,6 +265,9 @@ const STAGING_SEEDS = Object.freeze([
   // requester made in Claude Code, whose checks failed, so their Fix it writes
   // a message to Homeroom bot in that page's reply box. Staging only.
   stagingSeed('seedStagingFixInThread', async (pool, config) => { await seedStagingFixInThread(pool); }),
+  // A change that names a request the project does not have, so its page
+  // draws that request's chip as "#9149 not found". Staging only.
+  stagingSeed('seedStagingGoneRequestChange', async (pool, config) => { await seedStagingGoneRequestChange(pool); }),
   // #6306's shots: a request the bot read and found already works, so Needs
   // you says "Already works" with Propose to close and the request's page
   // says why. Staging has no model, so the bot's note is stored.
@@ -3593,6 +3596,40 @@ async function seedStagingFixInThread(pool) {
     );
   } catch (err) {
     log.warn('db', 'Staging Fix it in the thread seeding failed', { message: err.message });
+  }
+}
+
+// A change whose request is gone: change PR 9903 names request #9149, which
+// the project has no row for (removed, or never carried over), so the change
+// page's "for" chip reads "#9149 not found" as plain text and the request's
+// own address says "This request no longer exists". Built by the staging
+// demo person. Obviously fake; idempotent by its change number; a no-op
+// outside staging. No request #9149 is written: its absence is the state.
+async function seedStagingGoneRequestChange(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  try {
+    const apps = await pool.query('SELECT id FROM apps WHERE self_hosted = TRUE ORDER BY id ASC LIMIT 1');
+    const builder = await pool.query("SELECT id FROM users WHERE username = 'staging-demo-user' LIMIT 1");
+    if (!apps.rows.length || !builder.rows.length) return seedSkipped('no self-hosted project or no builder');
+    const appId = apps.rows[0].id;
+    const taken = await pool.query(
+      `SELECT 1 FROM requests WHERE app_id = $1 AND number = 9149
+       UNION ALL SELECT 1 FROM issues WHERE app_id = $1 AND github_issue_number = 9149 LIMIT 1`,
+      [appId],
+    );
+    if (taken.rows.length) return seedSkipped('request #9149 exists on this copy');
+    await pool.query(
+      `INSERT INTO chat_sessions
+         (app_id, user_id, status, shared_at, linked_issues, pr_number, pr_title, pr_summary_md, branch_name, created_at)
+       SELECT $1, $2, 'active', NOW() - INTERVAL '2 days', '{9149}', 9903,
+              'Staging demo: a change whose request is gone',
+              'Staging demo: obviously fake. The request it was made for no longer exists.',
+              'feature/staging-demo-gone-request', NOW() - INTERVAL '2 days'
+        WHERE NOT EXISTS (SELECT 1 FROM chat_sessions WHERE app_id = $1 AND pr_number = 9903)`,
+      [appId, Number(builder.rows[0].id)],
+    );
+  } catch (err) {
+    log.warn('db', 'Staging gone-request change seeding failed', { message: err.message });
   }
 }
 
