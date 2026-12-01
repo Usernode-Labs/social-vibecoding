@@ -37,7 +37,7 @@ async function call(user, headers = {}) {
   app.use(express.json());
   app.use((req, _res, next) => { req.user = user; next(); });
   app.use(adminWorkflowRoutes({}));
-  const server = app.listen(0);
+  const server = await new Promise((resolve) => { const s = app.listen(0, () => resolve(s)); });
   try {
     const { port } = server.address();
     const res = await fetch(`http://127.0.0.1:${port}/api/admin/release-stall/rerun`, {
