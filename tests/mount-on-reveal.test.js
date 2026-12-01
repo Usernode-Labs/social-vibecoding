@@ -194,8 +194,14 @@ test('the prerendered document is a fraction of what it was', () => {
   // that are always in the bar and shown by app.css in the console alone,
   // so they are no part of hydration. Main stood at 1124, one under the
   // bound; the rest of the headroom is for ordinary edits.
+  //
+  // 1150 → 1175 with Members' Invite several (#7314, 1 Dec 2026): the
+  // Members dialog's bulk-invite toggle and its hidden box (label, textarea,
+  // Send, a status line and the results list) prerender with the rest of
+  // that card, which the controller owns and never reconciles. Main stood
+  // at 1150, on the bound; the rest of the headroom is for ordinary edits.
   const html = read('public/index.html');
   const elements = (html.match(/<[a-zA-Z]/g) || []).length;
-  assert.ok(elements < 1150,
+  assert.ok(elements < 1175,
     `public/index.html carries ${elements} elements; the two mount-on-reveal interiors alone were 681`);
 });
