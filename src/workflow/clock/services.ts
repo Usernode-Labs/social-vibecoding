@@ -527,6 +527,21 @@ export const JOBS: readonly Job[] = Object.freeze([
     },
   },
   {
+    // The drip's emails (services/drip-mail.js): each account owed one a
+    // target, claimed by an insert into drip_mail_sends and sent once. Off
+    // until an admin puts the email's template live; paced under the drip's
+    // own hourly mail budget.
+    name: 'drip-mail', everyMs: 10 * MIN,
+    run: (_ctx: WorkContext, { config, pool }: JobDeps) => legacy('services/drip-mail').owedTargets(config, pool),
+    item: {
+      concurrency: 2,
+      maxAttempts: 3,
+      run: (ctx: WorkContext, { config, pool }: JobDeps) => legacy('services/drip-mail').sendItem(config, pool, {
+        kind: String(ctx.input.input?.kind || ''), userId: Number(ctx.input.input?.userId),
+      }, ctx.steps()),
+    },
+  },
+  {
     // "Let them all in" (#6633): the people who were waiting when an admin
     // turned the waitlist off, admitted a few a beat under the release
     // email's switch and the mail budget (services/waitlist-open.js). A
