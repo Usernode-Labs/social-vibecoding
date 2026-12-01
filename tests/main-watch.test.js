@@ -588,6 +588,85 @@ test('mergePause: reads the pause column with the rest', async () => {
   assert.match(pool.calls[0].sql, /main_check_resumed_sha, main_check_paused_sha\s+FROM apps WHERE id = \$1/);
 });
 
+// The board's banner says where the fix for a confirmed red stands, read off
+// the fix request's own stored work state (services/work-state.js), so it
+// never says something the request's page does not.
+test('fixStepOf: the fix request\'s stage, as the banner\'s six steps', () => {
+  const step = (stage, more = {}) => mainWatch.fixStepOf({ stage, ...more });
+  assert.equal(step('reading'), 'planning');
+  assert.equal(step('planning'), 'planning');
+  assert.equal(step('building'), 'building');
+  assert.equal(step('checking'), 'checking');
+  assert.equal(step('up_for_vote'), 'vote');
+  assert.equal(step('going_live'), 'vote', 'approved, on its way in: not merged yet');
+  assert.equal(step('going_live', { change: { status: 'merged' } }), 'merged');
+  assert.equal(step('live'), 'merged');
+  assert.equal(step('closed', { doneBy: { prNumber: 6302 } }), 'merged');
+  assert.equal(step('closed'), 'stuck', 'closed with nothing merged');
+  assert.equal(step('waiting_for_you', { why: 'decide' }), 'stuck', 'handed back');
+  assert.equal(step('stopped', { reason: 'build_failed' }), 'stuck');
+  assert.equal(mainWatch.fixStepOf(null), null);
+});
+
+function pausePool({ confirming = false } = {}) {
+  return {
+    calls: [],
+    async query(sql, params) {
+      this.calls.push({ sql, params });
+      if (/FROM apps WHERE id/.test(sql)) {
+        return { rows: [{ main_check_state: confirming ? 'confirming' : 'failing', main_check_sha: 'a'.repeat(40),
+          main_check_at: new Date(), main_check_detail: { failureReason: 'tests/x.test.js (1): x' },
+          main_check_resumed_sha: null, main_check_paused_sha: 'a'.repeat(40) }] };
+      }
+      if (/FROM main_red_requests/.test(sql)) return { rows: [{ issue_number: 6301 }] };
+      throw new Error(`unexpected query: ${sql}`);
+    },
+  };
+}
+
+test('mergePause({ fix: true }): a confirmed pause carries where its fix request stands', async () => {
+  const workState = require('../src/services/work-state');
+  const saved = { ensure: workState.ensure, forRequests: workState.forRequests };
+  const asked = [];
+  workState.ensure = async (_db, items) => { asked.push(items); };
+  workState.forRequests = async (_db, appId, numbers) => new Map([[6301, {
+    stage: 'up_for_vote', since: '2026-12-01T11:00:00.000Z', voteOpen: true,
+    change: { id: 9001, number: 6302, status: 'promoted' },
+  }]]);
+  try {
+    const out = await mainWatch.mergePause(pausePool(), 12, { fix: true });
+    assert.equal(out.requestNumber, 6301);
+    assert.deepEqual(out.fix, { step: 'vote', since: '2026-12-01T11:00:00.000Z', changeId: 9001, prNumber: 6302, voteOpen: true });
+    assert.deepEqual(asked, [[{ appId: 12, issueNumber: 6301 }]], 'made first for a request with no row yet');
+
+    // The merge gate does not ask, and pays no read for it.
+    asked.length = 0;
+    const gate = await mainWatch.mergePause(pausePool(), 12);
+    assert.equal(gate.fix, undefined);
+    assert.equal(asked.length, 0);
+
+    // A first red being re-run names no fix: its banner is not shown.
+    const confirming = await mainWatch.mergePause(pausePool({ confirming: true }), 12, { fix: true });
+    assert.equal(confirming.fix, null);
+
+    // An unreadable standing names none, and pauses as before.
+    workState.forRequests = async () => { throw new Error('boom'); };
+    const unread = await mainWatch.mergePause(pausePool(), 12, { fix: true });
+    assert.equal(unread.paused, true);
+    assert.equal(unread.fix, null);
+  } finally {
+    Object.assign(workState, saved);
+  }
+});
+
+test('the board\'s read asks for the fix, counts its votes and offers the vote only to who owes one', () => {
+  const votes = require('node:fs').readFileSync(path.join(__dirname, '..', 'src', 'routes', 'votes.js'), 'utf8');
+  assert.match(votes, /mergePause\(pool, appRows\[0\]\.id, \{ fix: true \}\)/);
+  assert.match(votes, /mainCheck\.fix\.votes = fixRow && fixRow\.votes_required != null/);
+  assert.match(votes, /SELECT cs\.id FROM chat_sessions cs WHERE cs\.id = ANY\(\$2::int\[\]\) AND \$\{OWED_PROPOSALS_WHERE\}`,\n\s*\[userId, \[mainCheck\.fix\.changeId\]\]/,
+    'the Needs you feed\'s own test of an owed vote');
+});
+
 test('a main run labels its Jobs with its queue row, so a successor can find them', () => {
   const src = require('node:fs').readFileSync(path.join(__dirname, '..', 'src/services/main-watch.js'), 'utf8');
   assert.match(src, /\.\.\.\(slot\.runId \? \{ previewRunId: slot\.runId \} : \{\}\)/);

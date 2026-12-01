@@ -4809,7 +4809,30 @@ function voteRoutes(config) {
       // The app's main, as services/main-watch.js last saw it. One read per
       // panel, not per row: a red main pauses every merge on the app, and
       // the provisional ledger below names that step off these columns.
-      const mainCheck = await require('../services/main-watch').mergePause(pool, appRows[0].id);
+      const mainCheck = await require('../services/main-watch').mergePause(pool, appRows[0].id, { fix: true });
+      // The board's banner says where the fix for a red stands; while it is
+      // up for a vote, it counts the votes as the fix's own card does (this
+      // panel's gate, above) and offers this viewer the vote only while they
+      // still owe one, by the Needs you feed's own test.
+      if (mainCheck.fix && mainCheck.fix.changeId) {
+        const fixRow = rows.find((r) => Number(r.id) === mainCheck.fix.changeId);
+        mainCheck.fix.votes = fixRow && fixRow.votes_required != null
+          ? { yes: Number(fixRow.qualified_yes_count ?? fixRow.yes_count) || 0, required: Number(fixRow.votes_required) || 1 }
+          : null;
+        mainCheck.fix.voteOwed = false;
+        if (mainCheck.fix.step === 'vote' && mainCheck.fix.voteOpen && userId) {
+          try {
+            const { OWED_PROPOSALS_WHERE } = require('./workshop-overview');
+            const { rows: owed } = await pool.query(
+              `SELECT cs.id FROM chat_sessions cs WHERE cs.id = ANY($2::int[]) AND ${OWED_PROPOSALS_WHERE}`,
+              [userId, [mainCheck.fix.changeId]],
+            );
+            mainCheck.fix.voteOwed = owed.length > 0;
+          } catch (err) {
+            log.warn('votes', 'main fix vote-owed read failed', { message: err.message });
+          }
+        }
+      }
       // And, for the platform's own app, a merged commit that has not become
       // the running release (services/release-watch.js). Only that row ever
       // carries one, so a child app's panel does not pay the read; the board
