@@ -298,6 +298,7 @@ async function getForSession(pool, sessionId, { headSha = null } = {}) {
                 'density', a.density, 'denseWidth', a.dense_width, 'denseHeight', a.dense_height,
                 'thumbWidth', a.thumb_width, 'thumbHeight', a.thumb_height,
                 'screenWidth', a.screen_width, 'screenHeight', a.screen_height,
+                'rowWidth', a.row_width, 'rowHeight', a.row_height, 'rowRect', a.row_rect,
                 'placeholder', a.placeholder,
                 'sha256', a.sha256,
                 'focusRect', a.focus_rect, 'stageLabels', a.stage_labels,
@@ -336,6 +337,7 @@ async function getPublishedRuns(pool, runIds) {
                 'density', a.density, 'denseWidth', a.dense_width, 'denseHeight', a.dense_height,
                 'thumbWidth', a.thumb_width, 'thumbHeight', a.thumb_height,
                 'screenWidth', a.screen_width, 'screenHeight', a.screen_height,
+                'rowWidth', a.row_width, 'rowHeight', a.row_height, 'rowRect', a.row_rect,
                 'placeholder', a.placeholder,
                 'focusRect', a.focus_rect, 'stageLabels', a.stage_labels,
                 'part', a.part, 'scale', a.scale
