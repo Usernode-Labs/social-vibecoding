@@ -96,14 +96,24 @@ export function ChallengeItemList({ view }: { view: ItemsView }): ReactNode {
     );
   }
   if (view.state === 'error' || !view.rows?.length) {
+    // #7329: an empty week is the list itself, with one row saying so — the
+    // heading over a card, as the spec draws it. Every other empty list keeps
+    // its plain sentence.
+    const emptyApps = view.state !== 'error' && view.kind === 'apps';
     return (
       <section data-tc-items className="flex flex-col">
         <SectionHeading title={heading} />
-        <p className="text-sm text-zinc-600 dark:text-zinc-400">
-          {view.state === 'error'
-            ? t('leaderboard:challenges.items.error')
-            : t(`leaderboard:challenges.items.empty.${view.kind}`)}
-        </p>
+        {emptyApps ? (
+          <GroupedList className="mx-0">
+            <ListRow chevron={false} title={t('leaderboard:challenges.items.empty.apps')} />
+          </GroupedList>
+        ) : (
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+            {view.state === 'error'
+              ? t('leaderboard:challenges.items.error')
+              : t(`leaderboard:challenges.items.empty.${view.kind}`)}
+          </p>
+        )}
         {view.state === 'error' ? (
           <button
             type="button" id="tc-se-items-retry" className={RETRY}
