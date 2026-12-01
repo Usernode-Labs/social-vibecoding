@@ -440,7 +440,8 @@ test('what nobody has started is Waiting on someone\'s last rows, tagged so, and
   assert.match(list, /const baseOthers = \[\s*\.\.\.standing\(groups\.others, 'others'\),\s*\.\.\.standing\(groups\.backlog, 'backlog'\)/);
   assert.match(all, /const othersLines = othersMarked;/);
   // Each not-started row says so in the row's one grey tag, and asks nothing of anybody.
-  assert.match(list, /\.\.\.standing\(groups\.backlog, 'backlog'\)\.map\(\(\[line, as\]\) => \[\{\s*\.\.\.line, right: notStarted, owe: false, end: \{ kind: 'state', text: notStarted \},/);
+  // 1 Dec 2026 (one task list): unless its work is live, when it is being made and keeps its own words.
+  assert.match(list, /\.\.\.standing\(groups\.backlog, 'backlog'\)\.map\(\(\[line, as\]\) => \[\(line\.task && line\.task\.stage !== 'notStarted' \? line : \{\s*\.\.\.line, right: notStarted, owe: false, end: \{ kind: 'state', text: notStarted \},/);
   // The head's pill counts what waits on an answer; the rest is said in words beside it.
   assert.match(all, /count=\{answerLines\.length \|\| null\}/);
   assert.match(all, /aside=\{backlogLines\.length \? t\('project:boardList\.waiting\.notStarted', \{ count: backlogLines\.length \}\) : null\}/);

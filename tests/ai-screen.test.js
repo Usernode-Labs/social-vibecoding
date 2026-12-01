@@ -962,7 +962,11 @@ test('a change waiting only on its before & after screenshots reads "Taking scre
     progress: [], live: [], openRow() {}, openThread() {},
     waiting: [shots],
   });
-  assert.match(html, /data-ai-row-end="state">Taking screenshots</, 'the state at the row\'s end');
+  // 1 Dec 2026 (one task list): its row's end is the working tag Checking,
+  // the same for every change whose checks, preview or shots still run; its
+  // own words stay in its line and tooltip.
+  assert.match(html, /data-ai-row-end="work"><span class="dc-status-spinner-arc" aria-hidden="true"><\/span>Checking</, 'the working tag at the row\'s end');
+  assert.match(html, /title="Garden club · #7 · Taking screenshots · Tests passed/);
 });
 
 test('#6237: a change on a GitHub-hosted project is "PR N" on the bot tab\'s rows and tooltips', () => {
@@ -1569,10 +1573,13 @@ test('#6160: In progress is a card of its own between Needs you and Done, every 
   // almost live; its first five, then Show 1 more.
   const busySheet = html.slice(busy, liveAt);
   assert.match(busySheet, /data-board-card-n="">6</);
-  assert.equal((busySheet.match(/data-ai-row-end="state"/g) || []).length, 6, 'every row ends in its state');
-  assert.match(busySheet, new RegExp(message('project:boardList.card.progress.making', { count: 3 })), 'its line: three being made');
+  // 1 Dec 2026: the one being checked ends in the working tag Checking.
+  assert.equal((busySheet.match(/data-ai-row-end="(state|work)"/g) || []).length, 6, 'every row ends in its state');
+  assert.equal((busySheet.match(/data-ai-row-end="work"[^<]*<span[^>]*><\/span>Checking</g) || []).length, 1, 'the one being checked');
+  // 1 Dec 2026: the one being checked is counted as being made, not almost live.
+  assert.match(busySheet, new RegExp(message('project:boardList.card.progress.making', { count: 4 })), 'its line: four being made');
   assert.match(busySheet, new RegExp(message('project:boardList.card.progress.review', { count: 1 })), 'one waiting for approval');
-  assert.match(busySheet, new RegExp(message('messages:ai.cards.progress.finishing', { count: 2 })), 'and two almost live');
+  assert.match(busySheet, new RegExp(message('messages:ai.cards.progress.finishing', { count: 1 })), 'and one almost live');
   assert.match(busySheet, new RegExp(message('messages:ai.work.showMore', { count: 1 })));
   assert.match(busySheet, new RegExp(`data-ai-row-end="state">${message('project:boardList.vote.openBare')}<`), 'a vote with no tally read says it is up for one');
   assert.doesNotMatch(busySheet, /data-ai-group=|data-ai-still/);
