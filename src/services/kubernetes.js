@@ -53,6 +53,19 @@ function httpProbes({ startupFailureThreshold }) {
   };
 }
 
+// For the app namespace's shared backends (the asset server, the app gate),
+// which every release replaces. Kubernetes takes a replaced Pod out of its
+// Service and signals it at the same moment, and the ingress's Envoy, which
+// retries nothing, hears of the removal a moment later: a backend that stops
+// accepting on SIGTERM turns that moment's requests into 503s (17 in two
+// seconds on one app when a release rolled the gates, 2 Dec 2026). The sleep
+// keeps the Pod serving until Envoy has stopped sending to it; SIGTERM comes
+// after. The platform's own Pods do the same (the chart's preStop).
+const ENDPOINT_DRAIN_SECONDS = 5;
+function sharedBackendLifecycle() {
+  return { preStop: { sleep: { seconds: ENDPOINT_DRAIN_SECONDS } } };
+}
+
 let clients;
 
 function setClientsForTest(value) { clients = value; }
@@ -965,6 +978,7 @@ async function ensurePlatformAssetBackend(config, { readyTimeoutMs = 45000, retr
               env: platformAssetEnv(config),
               ports: [{ name: 'http', containerPort: 3000 }],
               ...httpProbes({ startupFailureThreshold: 60 }),
+              lifecycle: sharedBackendLifecycle(),
               resources: { requests: { cpu: '25m', memory: '64Mi' }, limits: { cpu: '500m', memory: '256Mi' } },
               securityContext: containerSecurityContext(),
             }],
@@ -1127,6 +1141,9 @@ function appGateDeploymentManifest({ namespace, image, cfg, platformUrl }) {
           automountServiceAccountToken: false,
           securityContext: nodePodSecurityContext(),
           ...sharedBackendPlacement(cfg, selectorLabels),
+          // The preStop sleep, the gate's drain (scripts/app-gate.js
+          // DRAIN_MS) and a margin.
+          terminationGracePeriodSeconds: 30,
           containers: [{
             name: 'gate', image, imagePullPolicy: 'IfNotPresent',
             command: ['node', 'scripts/app-gate.js'],
@@ -1141,6 +1158,7 @@ function appGateDeploymentManifest({ namespace, image, cfg, platformUrl }) {
             startupProbe: { ...health, periodSeconds: 1, failureThreshold: 60 },
             readinessProbe: { ...health, periodSeconds: 2, failureThreshold: 3 },
             livenessProbe: { ...health, periodSeconds: 15, failureThreshold: 3 },
+            lifecycle: sharedBackendLifecycle(),
             resources: { requests: { cpu: '100m', memory: '96Mi' }, limits: { cpu: '1', memory: '384Mi' } },
             securityContext: containerSecurityContext(),
           }],
