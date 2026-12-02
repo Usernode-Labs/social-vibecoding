@@ -10,8 +10,13 @@ const { Pool } = require('pg');
 const sleep = require('../src/services/production-sleep');
 const { createActivity } = require('../src/services/gateway-activity');
 const kubernetes = require('../src/services/kubernetes');
+const { APP_SLEEP_LOCK } = require('../src/services/advisory-locks');
 const INITIAL_SHA = '1'.repeat(40);
 const OTHER_SHA = '2'.repeat(40);
+// Wake keys are bucketed to ten seconds off a real clock, so two requests a
+// moment apart can land in different buckets. The database subtests hand the
+// sleep service this fixed mid-bucket time instead.
+const WAKE_NOW = Date.UTC(2026, 0, 1, 12, 0, 5);
 const REVISION_LABEL = 'social.usernode.io/source-revision';
 
 test('production sleep defaults to fourteen days and validates reasoned exceptions', (t) => {
@@ -181,7 +186,7 @@ test('production sleep uses real SQL claims and session locks', { timeout: 12000
       async row() { return (await pool.query('SELECT * FROM app_runtime_sleep WHERE app_id = $1', [app.id])).rows[0]; },
       async age() { await pool.query(`UPDATE app_runtime_sleep SET last_request_at = now() - interval '2 hours' WHERE app_id = $1`, [app.id]); },
     };
-    fx.deps = { kubernetes: {
+    fx.deps = { now: () => WAKE_NOW, kubernetes: {
       async appGateActivity() {
         if (fx.telemetryError) throw new Error('gateway unavailable');
         return [{ version: 1, now: Date.now(), upstreams: { [slug]: { active: fx.active, lastRequestAt: fx.lastRequestAt } } }];
@@ -356,14 +361,25 @@ test('production sleep uses real SQL claims and session locks', { timeout: 12000
       sleep.access(pool, fx.app.id, '/api/write', { config: fx.config, deps: fx.deps })));
     assert.ok(decisions.every((d) => !d.ready));
     assert.equal(new Set(fx.wakes.map((w) => w.key)).size, 1);
-    let finish; let started;
+    let finish; let started; let held; let during;
     const waiting = new Promise((resolve) => { started = resolve; });
-    fx.wait = () => { started(); return new Promise((resolve) => { finish = resolve; }); };
+    fx.wait = async () => {
+      // A readiness wait must not hold the activity admission lock. Look the
+      // lock up directly while the wait is running: a held lock fails here at
+      // once, rather than through a wall-clock race.
+      const { rows: [locks] } = await pool.query(
+        `SELECT count(*)::int AS n FROM pg_locks
+          WHERE locktype = 'advisory' AND classid = $1::oid AND objid = $2::oid
+            AND objsubid = 2 AND granted`, [APP_SLEEP_LOCK, fx.app.id]);
+      held = locks.n;
+      assert.equal(held, 0, 'a readiness wait must not hold the activity admission lock');
+      during = await sleep.access(pool, fx.app.id, '/', { config: fx.config, deps: fx.deps });
+      started();
+      return new Promise((resolve) => { finish = resolve; });
+    };
     const wake = sleep.wake(fx.config, pool, fx.app.id, { deps: fx.deps });
     await waiting;
-    // A readiness wait must not hold the activity admission lock.
-    const during = await Promise.race([sleep.access(pool, fx.app.id, '/', { config: fx.config, deps: fx.deps }),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('activity lock held through readiness')), 1000))]);
+    assert.equal(held, 0);
     assert.equal(during.ready, false);
     finish(); assert.equal((await wake).status, 'started');
     assert.equal((await fx.row()).asleep_at, null);
