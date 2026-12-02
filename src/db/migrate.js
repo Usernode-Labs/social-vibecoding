@@ -5489,8 +5489,8 @@ async function seedStagingBotFiledLiveCard(pool) {
     // The thread the filing is in, so the bot tab lists it. Kept out of the
     // branch above so a copy that already has the messages still gets it.
     await pool.query(
-      `INSERT INTO private_threads (user_id, conversation_id, root_message_id, app_id, kind, state)
-       VALUES ($1, $2, $3, $4, 'idea', 'open')
+      `INSERT INTO private_threads (user_id, conversation_id, root_message_id, app_id, kind, state, title, title_source)
+       VALUES ($1, $2, $3, $4, 'idea', 'open', 'Staging demo: the bot files what you asked', 'person')
        ON CONFLICT (root_message_id) DO NOTHING`,
       [member.id, conversationId, rootId, app.id],
     );
