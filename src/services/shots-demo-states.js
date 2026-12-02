@@ -2638,16 +2638,24 @@ const STATES = [
     // 2 Dec 2026 (#7382): a signed-in member with nothing left waiting on
     // Needs you. Every earlier state that leaves the ordinary member owing a
     // vote is installed by now, so this one, last, votes for a second test
-    // member on every change and open group decision in the projects that
-    // member is in. A test account's votes are recorded but never counted,
-    // so no other state's tally or threshold moves. No chat line or
-    // notification is written: a page with nothing waiting shows none.
+    // member on every change and open group decision in the project that
+    // member is in. That project is the work-status family's Songbook, not
+    // the platform's own community: the states that leave the ordinary
+    // member owing a vote all live there, and their tallies are read back as
+    // fixtures (one yes and one no on the close vote, one vote on the
+    // visibility change), so a test account's vote would change what those
+    // checks read. Songbook's one owed change is the only thing that would
+    // wait on this member, and the votes below clear it. A test account's
+    // votes are recorded but never counted, so no tally or threshold moves.
+    // No chat line or notification is written: a page with nothing waiting
+    // shows none.
     id: 'shots-demo-caught-up-member-needs-empty-v1',
     persona: 'caught_up_member',
     needs: {
       users: ['id', 'username', 'password', 'is_admin', 'admin_readonly', 'can_create_apps', 'has_platform_access',
         'platform_access_granted_at', 'test_account_created_at', 'tour_done_at', 'communities_onboarded_at',
         'created_at'],
+      apps: ['id', 'slug', 'community_id'],
       pr_votes: ['session_id', 'user_id', 'vote', 'approval_epoch', 'created_at'],
       issue_votes: ['issue_id', 'user_id', 'vote', 'created_at'],
       chat_sessions: ['id', 'app_id', 'status', 'approval_epoch', 'is_headless'],
@@ -2659,7 +2667,7 @@ const STATES = [
       'SELECT 1 FROM users WHERE id = $1 OR username = $2',
       [shotsFixtures.CAUGHT_UP_MEMBER_USER_ID, shotsFixtures.CAUGHT_UP_MEMBER_USERNAME]
     )).rowCount === 0,
-    async install(client, ctx) {
+    async install(client) {
       const id = shotsFixtures.CAUGHT_UP_MEMBER_USER_ID;
       await client.query(
         `INSERT INTO users
@@ -2670,13 +2678,19 @@ const STATES = [
                  NOW() - INTERVAL '30 days', NOW() - INTERVAL '30 days')`,
         [id, shotsFixtures.CAUGHT_UP_MEMBER_USERNAME]
       );
-      await client.query(
-        `INSERT INTO app_collaborators (app_id, user_id, status, accepted_at)
-         VALUES ($1, $2, 'member', NOW())
-         ON CONFLICT (app_id, user_id)
-         DO UPDATE SET status = 'member', accepted_at = COALESCE(app_collaborators.accepted_at, NOW())`,
-        [ctx.appId, id]
-      );
+      // Songbook, the earlier states' project of somebody else's. When a
+      // revision could not hold those states it is absent, and the member is
+      // in no project: Needs you is still empty, which is the state wanted.
+      const project = await client.query('SELECT id FROM apps WHERE slug = $1', [WORK_STATUS_APP_SLUG]);
+      if (project.rowCount) {
+        await client.query(
+          `INSERT INTO app_collaborators (app_id, user_id, status, accepted_at)
+           VALUES ($1, $2, 'member', NOW())
+           ON CONFLICT (app_id, user_id)
+           DO UPDATE SET status = 'member', accepted_at = COALESCE(app_collaborators.accepted_at, NOW())`,
+          [project.rows[0].id, id]
+        );
+      }
       // Every promoted change in a project whose community the member
       // belongs to, whether or not it is open for a vote today, so a change
       // that opens later in the run is covered too.
@@ -2706,13 +2720,15 @@ const STATES = [
          ON CONFLICT DO NOTHING`,
         [id]
       );
-      const note = ' A change put up for a vote during the run in another browser would appear here as usual.';
+      // A change put up for a vote during the run in another browser would
+      // appear as usual; the one owed now, Songbook's updated chorus, is
+      // voted on above.
       return {
         shows: [
           { state: 'Needs you across your projects with nothing left: every change and decision already carries '
-            + `your vote, so the page says "Nothing is waiting on your vote in any of your projects."${note}`,
+            + 'your vote, so the page says "Nothing is waiting on your vote in any of your projects."',
             path: '/#needs' },
-          { state: `The Needs you card under All communities reads "Nothing needs you".${note}`,
+          { state: 'The Needs you card under All communities reads "Nothing needs you".',
             path: '/#communities' },
         ],
       };
