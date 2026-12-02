@@ -133,7 +133,11 @@ signed by the platform with `WASM_PASS_KEY` (PKCS#8), checked with
   set) and `log` (the app's console) when it printed anything; 401 without
   the token, 502 for the pass or the module.
 - Modules: on a miss, `GET ${WASM_MODULE_URL}/<sha256>` with the bearer
-  token (404: unknown module); the bytes must hash to the name. Compiled
+  token (404: unknown module); the bytes must hash to the name. A fetch
+  answered with a 5xx, or whose connection was refused or cut, is tried
+  again after 0.25 s and after 1 s more (a new runner's first fetch was once
+  answered 503 on its way to the platform); a 404, any other status and a
+  timeout are final. Compiled
   modules are kept in memory (LRU by bytes, `WASM_MODULE_CACHE_MB`); a
   module asked for by many requests at once is fetched once. A module built
   by a runner with another engine (another Javy) is refused with 502 "built
