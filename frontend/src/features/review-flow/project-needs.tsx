@@ -24,10 +24,13 @@ const DESC_BESIDE = '(min-width: 1280px)';
 
 /**
  * Whether what a change does is shown beside it, not under the arrow in its
- * bar: on a project's own Needs you, on a large screen. Read after mount, so the first render knows no width.
+ * bar: on a large screen. A project's own Needs you always draws it; Needs
+ * you's own page (#needs, every project's) asks for it too (`everywhere`,
+ * asked 2 Dec 2026), so the two pages read the same. Read after mount, so the
+ * first render knows no width.
  */
-export function useDescBeside(slug?: string, project?: string): boolean {
-  const drawn = useDrawn(slug, project);
+export function useDescBeside(slug?: string, project?: string, everywhere = false): boolean {
+  const drawn = useDrawn(slug, project) || everywhere;
   const [large, setLarge] = useState(false);
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;

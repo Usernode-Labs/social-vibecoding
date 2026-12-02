@@ -9184,7 +9184,11 @@ html:root #dev-workshop .wip-hero-preview > .wip-hero-preview-pic { position: ab
    columns, and under it the ways on into the project as three doors in a
    row. With nothing waiting, the good news stands where the rows would: a
    tick in the "going well" colour, a heading and its line. */
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] :is(.rf-run, .wip-needs) { display: flex; flex-direction: column; gap: 0.5rem; max-width: none; margin: 0; padding: 0; }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) :is(.rf-run, .wip-needs) { display: flex; flex-direction: column; gap: 0.5rem; max-width: none; margin: 0; padding: 0; }
+/* Needs you's own page (#needs, every project's) is drawn as a project's is (asked 2 Dec 2026): the 672px column it
+   was given gives way to the page's own gutters, type and action accent, so its change, side card and end page are
+   the project's own. The id outranks Tailwind's `.max-w-2xl` even though tailwind.css is loaded last. */
+html:root #workshop-screen > div:has(> [data-workshop-pane="needs"]) { max-width: none; padding-inline: var(--wip-gutter); font-family: var(--wip-font); --accent: var(--wip-ink-action); }
 /* The place's own name bar spans the page too (on the hub as well), so the name starts where the cards do. */
 html:root #dev-workshop .dev-ws:is([data-ws-tab="status"], [data-ws-tab="needs"]) > .dev-ws-placebar,
 html:root #dev-workshop .dev-ws[data-ws-tab="all"] > .dev-ws-placebar { max-width: none; margin-inline: 0; }
@@ -9853,8 +9857,8 @@ html:root #dev-workshop .dev-ws[data-ws-tab="bot"] [data-ws-bot-slots-body] > .u
   /* Its width is the bar's beside the sidebar (the usable box), less the 12.5rem kept for the bell and account on its right and 11rem for the page's name ("Hub", "Workshop") on its left. It was min(36rem, 38vw), which cut the sentence at "moves off GitHu…" on a 1440px window with 300px of the bar empty beside it. */
   html:root body:has(#platform-header .header-place-name) #dev-forum-scroll:has(> #dev-body > #dev-workshop > .dev-ws:is([data-ws-tab="status"], [data-ws-tab="all"], [data-ws-tab="workshop"], [data-ws-tab="bot"])) > #dev-code-pause-notice > [data-code-pause] { max-width: calc(var(--platform-usable-w) - 12.5rem - 11rem); margin-top: 0; }
 }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-run > .rf-feed-note { padding: 0; text-align: start; font-size: var(--wip-link-size); color: var(--wip-ink-muted); }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] [data-needs-pages-list] {
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-run > .rf-feed-note { padding: 0; text-align: start; font-size: var(--wip-link-size); color: var(--wip-ink-muted); }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) [data-needs-pages-list] {
   display: grid;
   grid-template-columns: repeat(var(--wip-cols, 1), minmax(0, 1fr));
   gap: 0.25rem var(--wip-col-gap);
@@ -9864,17 +9868,17 @@ html:root #dev-workshop .dev-ws[data-ws-tab="needs"] [data-needs-pages-list] {
   background-color: var(--wip-card-bg);
   box-shadow: inset 0 0 0 1px var(--wip-card-line), var(--wip-card-shadow);
 }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] [data-needs-page-row] {
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) [data-needs-page-row] {
   gap: var(--wip-tile-gap);
   padding: 0.5rem var(--wip-cell-pad);
   border: 0;
   border-radius: var(--wip-radius-inner);
   box-shadow: none;
 }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] [data-needs-page-row]:hover { background-color: var(--wip-ghost); }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] [data-needs-page-row] .workshop-reel-tile { border-radius: var(--wip-item-icon-radius); }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] [data-needs-page-row] .ui-lrow-tx > :first-child { font-size: var(--wip-title-size); font-weight: var(--wip-title-weight); color: var(--wip-ink); }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] [data-needs-page-row] .ui-lrow-tx > :last-child:not(:first-child) { font-size: var(--wip-link-size); color: var(--wip-ink-muted); }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) [data-needs-page-row]:hover { background-color: var(--wip-ghost); }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) [data-needs-page-row] .workshop-reel-tile { border-radius: var(--wip-item-icon-radius); }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) [data-needs-page-row] .ui-lrow-tx > :first-child { font-size: var(--wip-title-size); font-weight: var(--wip-title-weight); color: var(--wip-ink); }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) [data-needs-page-row] .ui-lrow-tx > :last-child:not(:first-child) { font-size: var(--wip-link-size); color: var(--wip-ink-muted); }
 .wip-ways { margin-top: var(--wip-row-gap); display: flex; flex-direction: column; gap: 0.5rem; }
 .wip-ways-label {
   margin: 0;
@@ -9974,16 +9978,16 @@ html:root #dev-forum-scroll:has(> #dev-body > #dev-workshop > .dev-ws[data-ws-ta
    room for, a picture of the brand's (the people) in place of the little pile, the two lines, its one action as a
    button of its own width and the way back as a link, then the ways on into the project along its foot. */
 html:root { --wip-needs-end-room: calc(100dvh - 12.5rem); --wip-needs-end-art: 13rem; }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-run.rf-feed-done { max-width: none; }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-end-alone { width: 100%; min-height: var(--wip-needs-end-room); margin: 0; padding: 2.5rem 1.5rem 1.5rem; justify-content: flex-start; border-radius: var(--wip-card-radius); background: var(--wip-card-bg); box-shadow: 0 0 0 1px var(--wip-card-line); }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-end-alone > :is(.rf-end-stack, .rf-end-mark) { display: none; }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-end-alone > .rf-end-art { display: block; width: auto; max-width: 100%; height: var(--wip-needs-end-art); margin-block: auto 1.25rem; object-fit: contain; }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-end-alone .rf-end-title { color: var(--wip-ink); }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-end-alone .rf-end-line { color: var(--wip-ink-soft); }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-end-alone .rf-end-btn { align-self: center; min-width: 14rem; padding-inline: 1.5rem; }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-end-alone .rf-end-back { height: auto; margin-top: 0.875rem; color: var(--wip-ink); font-size: var(--wip-link-size); text-decoration: underline; text-underline-offset: 3px; }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-end-alone > .wip-ways { align-self: stretch; margin-top: auto; padding-top: 2rem; text-align: start; }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-end-alone > :is(.rf-end-btn, .rf-end-back):last-child { margin-bottom: auto; }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-run.rf-feed-done { max-width: none; }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-end-alone { width: 100%; min-height: var(--wip-needs-end-room); margin: 0; padding: 2.5rem 1.5rem 1.5rem; justify-content: flex-start; border-radius: var(--wip-card-radius); background: var(--wip-card-bg); box-shadow: 0 0 0 1px var(--wip-card-line); }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-end-alone > :is(.rf-end-stack, .rf-end-mark) { display: none; }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-end-alone > .rf-end-art { display: block; width: auto; max-width: 100%; height: var(--wip-needs-end-art); margin-block: auto 1.25rem; object-fit: contain; }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-end-alone .rf-end-title { color: var(--wip-ink); }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-end-alone .rf-end-line { color: var(--wip-ink-soft); }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-end-alone .rf-end-btn { align-self: center; min-width: 14rem; padding-inline: 1.5rem; }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-end-alone .rf-end-back { height: auto; margin-top: 0.875rem; color: var(--wip-ink); font-size: var(--wip-link-size); text-decoration: underline; text-underline-offset: 3px; }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-end-alone > .wip-ways { align-self: stretch; margin-top: auto; padding-top: 2rem; text-align: start; }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-end-alone > :is(.rf-end-btn, .rf-end-back):last-child { margin-bottom: auto; }
 /* WHAT A CHANGE DOES, BESIDE IT (asked 20 Nov 2026). From 1280px a project's Needs you keeps the card that the arrow in
    the change's bar opens (its summary, who made it, the way to its page and the three ways to look closer) open at the
    change's far side; review-flow.tsx marks the page (`data-rf-beside`) and takes the card out of hiding. Narrower, the
@@ -9996,61 +10000,61 @@ html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-end-alone > :is(.rf-end
    positioned box here, so the side card, though it is written inside it, is laid out in the pair and not clipped to
    the change's round corners; the scrim, which no longer meets those corners either, is given them. */
 html:root { --wip-needs-main: 45rem; --wip-needs-gap: 1.25rem; --wip-needs-side: 20.75rem; } /* 720 + 20 + 332: the change's own column is 720px where the card alone is 520 (asked 20 Nov 2026); the gap and the side card are a request page's timeline's (24 Nov 2026) */
-html:root #dev-workshop .rf-page-wrap[data-rf-beside] {
+html:root :is(#dev-workshop, #workshop-screen) .rf-page-wrap[data-rf-beside] {
   width: min(100%, calc(var(--wip-needs-main) + var(--wip-needs-gap) + var(--wip-needs-side)));
   margin-inline: auto;
   padding-inline-end: calc(var(--wip-needs-gap) + var(--wip-needs-side));
 }
-html:root #dev-workshop .rf-page-wrap[data-rf-beside] > .rf-page { position: static; width: 100%; }
-html:root #dev-workshop .rf-page-wrap[data-rf-beside] .rf-scrim { inset-inline-end: calc(var(--wip-needs-gap) + var(--wip-needs-side)); border-radius: var(--wip-card-radius); }
+html:root :is(#dev-workshop, #workshop-screen) .rf-page-wrap[data-rf-beside] > .rf-page { position: static; width: 100%; }
+html:root :is(#dev-workshop, #workshop-screen) .rf-page-wrap[data-rf-beside] .rf-scrim { inset-inline-end: calc(var(--wip-needs-gap) + var(--wip-needs-side)); border-radius: var(--wip-card-radius); }
 /* The side card: placed at the pair's far end, top-aligned, and no taller than the pair, which is the change's card's
    height; a column, so what it holds shrinks to it and its words scroll. */
-html:root #dev-workshop .rf-page-wrap[data-rf-beside] .rf-desc-wrap { inset-block: 0 auto; inset-inline: auto 0; width: var(--wip-needs-side); max-height: 100%; display: flex; flex-direction: column; overflow: hidden; pointer-events: auto; }
-html:root #dev-workshop .rf-page-wrap[data-rf-beside] .rf-desc { position: static; min-height: 0; padding: 1rem; border-radius: 0; background: none; box-shadow: none; transform: none; transition: none; }
-html:root #dev-workshop .rf-page-wrap[data-rf-beside] :is(.rf-desc-foot, .rf-desc-help) { margin-inline: 0; }
-html:root #dev-workshop .rf-page-wrap[data-rf-beside] .rf-bar-toggle { display: none; }
+html:root :is(#dev-workshop, #workshop-screen) .rf-page-wrap[data-rf-beside] .rf-desc-wrap { inset-block: 0 auto; inset-inline: auto 0; width: var(--wip-needs-side); max-height: 100%; display: flex; flex-direction: column; overflow: hidden; pointer-events: auto; }
+html:root :is(#dev-workshop, #workshop-screen) .rf-page-wrap[data-rf-beside] .rf-desc { position: static; min-height: 0; padding: 1rem; border-radius: 0; background: none; box-shadow: none; transform: none; transition: none; }
+html:root :is(#dev-workshop, #workshop-screen) .rf-page-wrap[data-rf-beside] :is(.rf-desc-foot, .rf-desc-help) { margin-inline: 0; }
+html:root :is(#dev-workshop, #workshop-screen) .rf-page-wrap[data-rf-beside] .rf-bar-toggle { display: none; }
 /* While a sheet is up on the change (a No's reason, Ask privately, Discussion, Try it) and the scrim dims its card, the
    side card dims the same, so it does not look like the thing to press; a tap on it puts the sheet away, as a tap on
    the scrim does (review-flow.tsx). Its dim is the one it has narrower, over the change, unused beside it till now. */
-html:root #dev-workshop .rf-page-wrap[data-rf-beside] .rf-desc-dim { z-index: 1; background: var(--wip-scrim); opacity: 0; pointer-events: none; }
-html:root #dev-workshop .rf-page-wrap[data-rf-beside] > .rf-page:has(> .rf-scrim-on) .rf-desc-dim { opacity: 1; pointer-events: auto; }
+html:root :is(#dev-workshop, #workshop-screen) .rf-page-wrap[data-rf-beside] .rf-desc-dim { z-index: 1; background: var(--wip-scrim); opacity: 0; pointer-events: none; }
+html:root :is(#dev-workshop, #workshop-screen) .rf-page-wrap[data-rf-beside] > .rf-page:has(> .rf-scrim-on) .rf-desc-dim { opacity: 1; pointer-events: auto; }
 /* THE VOTE CARD'S INSIDE LINES (proposal, 20 Nov 2026). The card is the look's card (its colour, one hairline, its
    corners) and nothing inside it is ruled off: no line above the vote, a soft hairline round the picture in place of
    its dark edge and shadow. Beside the change, what it does is the same card, on its own (24 Nov 2026). */
 /* The flow's own page colour is the card's, so its bar and the stage behind the picture are the card's colour too. */
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-page-wrap { --rf-page: var(--wip-card-bg); }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-page { border-radius: var(--wip-card-radius); background: var(--wip-card-bg); box-shadow: 0 0 0 1px var(--wip-card-line); }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-sheet { background: none; box-shadow: none; }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-plate-btn { box-shadow: 0 0 0 1px var(--wip-card-line); }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-page-wrap[data-rf-beside] .rf-desc-wrap { border-radius: var(--wip-card-radius); background: var(--wip-card-bg); box-shadow: 0 0 0 1px var(--wip-card-line); }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-page-wrap[data-rf-beside] .rf-desc-help { border-radius: 0; background: none; box-shadow: inset 0 1px 0 var(--wip-soft-line); }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-page-wrap { --rf-page: var(--wip-card-bg); }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-page { border-radius: var(--wip-card-radius); background: var(--wip-card-bg); box-shadow: 0 0 0 1px var(--wip-card-line); }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-sheet { background: none; box-shadow: none; }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-plate-btn { box-shadow: 0 0 0 1px var(--wip-card-line); }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-page-wrap[data-rf-beside] .rf-desc-wrap { border-radius: var(--wip-card-radius); background: var(--wip-card-bg); box-shadow: 0 0 0 1px var(--wip-card-line); }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-page-wrap[data-rf-beside] .rf-desc-help { border-radius: 0; background: none; box-shadow: inset 0 1px 0 var(--wip-soft-line); }
 /* THE VOTE CARD'S SMALL CONTROLS ARE THE KIT'S (asked 20 Nov 2026). The three ways to look closer are doors as the
    hub's are: each glyph on a tile of its own mark colour (yellow, blue, green), a soft rule between rows. The way back
    and the arrow are the kit's quiet round control, the one the hero's ⋯ is. */
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-help-row { gap: 0.75rem; min-height: 3rem; padding-inline: 0.25rem; color: var(--wip-ink); font-size: var(--wip-title-size); font-weight: var(--wip-title-weight); }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-help-row > svg:first-child { box-sizing: border-box; width: 2rem; height: 2rem; padding: 0.375rem; border-radius: var(--wip-item-icon-radius); background-color: var(--wip-mark-1-bg); color: var(--wip-mark-1-ink); }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-help-row[data-rf-help="talk"] > svg:first-child { background-color: var(--wip-mark-2-bg); color: var(--wip-mark-2-ink); }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-help-row[data-rf-help="try"] > svg:first-child { background-color: var(--wip-mark-3-bg); color: var(--wip-mark-3-ink); }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-help-row > svg:last-child { color: var(--wip-ink-muted); }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-help-row + .rf-help-row::before { inset-inline-start: 2.75rem; background: var(--wip-soft-line); }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-help-row:hover { background-color: var(--wip-soft-bg); }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] :is(.rf-back, .rf-bar-toggle) { width: 2rem; height: 2rem; margin: 0.375rem 0.25rem; border-radius: var(--wip-radius-pill); background-color: var(--wip-hero-glass); box-shadow: inset 0 0 0 1px var(--wip-hero-glass-line); color: var(--wip-ink); }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] :is(.rf-back, .rf-bar-toggle):is(:hover, :focus-visible) { background-color: var(--wip-soft-bg-on); }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] :is(.rf-back, .rf-bar-toggle) > svg { width: 1.125rem; height: 1.125rem; }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-help-row { gap: 0.75rem; min-height: 3rem; padding-inline: 0.25rem; color: var(--wip-ink); font-size: var(--wip-title-size); font-weight: var(--wip-title-weight); }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-help-row > svg:first-child { box-sizing: border-box; width: 2rem; height: 2rem; padding: 0.375rem; border-radius: var(--wip-item-icon-radius); background-color: var(--wip-mark-1-bg); color: var(--wip-mark-1-ink); }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-help-row[data-rf-help="talk"] > svg:first-child { background-color: var(--wip-mark-2-bg); color: var(--wip-mark-2-ink); }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-help-row[data-rf-help="try"] > svg:first-child { background-color: var(--wip-mark-3-bg); color: var(--wip-mark-3-ink); }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-help-row > svg:last-child { color: var(--wip-ink-muted); }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-help-row + .rf-help-row::before { inset-inline-start: 2.75rem; background: var(--wip-soft-line); }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-help-row:hover { background-color: var(--wip-soft-bg); }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) :is(.rf-back, .rf-bar-toggle) { width: 2rem; height: 2rem; margin: 0.375rem 0.25rem; border-radius: var(--wip-radius-pill); background-color: var(--wip-hero-glass); box-shadow: inset 0 0 0 1px var(--wip-hero-glass-line); color: var(--wip-ink); }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) :is(.rf-back, .rf-bar-toggle):is(:hover, :focus-visible) { background-color: var(--wip-soft-bg-on); }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) :is(.rf-back, .rf-bar-toggle) > svg { width: 1.125rem; height: 1.125rem; }
 /* THE VOTE CARD, TIGHTENED (proposal, 20 Nov 2026). The line that says why you voted takes no room until there is one,
    so the vote sits right under the picture. Beside the change, what it does is said once: the short claim over the
    picture gives way to the full text at its side, which scrolls in its own room, in the look's reading ink, so the way
    to the change's page and the three doors under it are always in view. */
 /* The change's title is read whole: it wraps onto as many lines as it needs, where the bar cut it with an ellipsis (asked 20 Nov 2026). */
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-bar-title { white-space: normal; text-wrap: pretty; }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-why-off { height: 0; margin: 0; }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-sheet-inner { padding-top: 0.75rem; }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-page-wrap[data-rf-beside] .rf-claim-row { display: none; }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-page-wrap[data-rf-beside] .rf-desc { display: flex; flex-direction: column; overflow: hidden; }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-page-wrap[data-rf-beside] .rf-desc > * { flex: none; }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-page-wrap[data-rf-beside] .rf-desc > .rf-desc-text { flex: 0 1 auto; min-height: 3.75rem; overflow-y: auto; font-size: 0.875rem; line-height: 1.25rem; color: var(--wip-ink-soft); }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-page-wrap[data-rf-beside] .rf-desc > .rf-desc-app { color: var(--wip-ink); }
-html:root #dev-workshop .dev-ws[data-ws-tab="needs"] .rf-page-wrap[data-rf-beside] .rf-desc > .rf-desc-by { color: var(--wip-ink-muted); }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-bar-title { white-space: normal; text-wrap: pretty; }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-why-off { height: 0; margin: 0; }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-sheet-inner { padding-top: 0.75rem; }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-page-wrap[data-rf-beside] .rf-claim-row { display: none; }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-page-wrap[data-rf-beside] .rf-desc { display: flex; flex-direction: column; overflow: hidden; }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-page-wrap[data-rf-beside] .rf-desc > * { flex: none; }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-page-wrap[data-rf-beside] .rf-desc > .rf-desc-text { flex: 0 1 auto; min-height: 3.75rem; overflow-y: auto; font-size: 0.875rem; line-height: 1.25rem; color: var(--wip-ink-soft); }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-page-wrap[data-rf-beside] .rf-desc > .rf-desc-app { color: var(--wip-ink); }
+html:root :is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"]) .rf-page-wrap[data-rf-beside] .rf-desc > .rf-desc-by { color: var(--wip-ink-muted); }
 /* THE BOARD (All items), framed as Home and the hub are: on the page's own
    ground with no sheet behind it, under the place's name as a label of the
    look (both shared with the hub and Needs you, above). Under Standard
