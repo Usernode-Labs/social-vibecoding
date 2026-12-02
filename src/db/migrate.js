@@ -17409,6 +17409,37 @@ async function seedStagingArchiveProposalFixtures(pool, config) {
     );
   }
 
+  // 2 Dec 2026 (#7377): the shots' member fixture (usernode-capture) needs an
+  // archived change of their own in Done, because that row is what now opens
+  // the change while its Unarchive button is the only press that restores it.
+  // The fixture above belongs to the first account, so the member's own
+  // archived list never held one and the shots had nothing to show. Obviously
+  // fake and idempotent on the branch name.
+  const archivedMineBranch = 'staging-fixture/archive-member-done';
+  const { rows: [capture] } = await pool.query(
+    "SELECT id FROM users WHERE username = 'usernode-capture' LIMIT 1"
+  );
+  if (capture) {
+    const { rows: mineExisting } = await pool.query(
+      'SELECT id FROM chat_sessions WHERE app_id = $1 AND branch_name = $2 LIMIT 1',
+      [appId, archivedMineBranch]
+    );
+    if (!mineExisting.length) {
+      await pool.query(
+        `INSERT INTO chat_sessions
+           (app_id, user_id, branch_name, pr_number, pr_title, status,
+            created_at, promoted_at, archived_at)
+         VALUES
+           ($1, $2, $3, 9399,
+            'Staging demo: an archived change in Done',
+            'archived',
+            NOW() - INTERVAL '9 days', NOW() - INTERVAL '9 days',
+            NOW() - INTERVAL '2 days')`,
+        [appId, capture.id, archivedMineBranch]
+      );
+    }
+  }
+
   // #6100: the shots' own member (usernode-capture) made a change the vote
   // set aside, so a fresh staging copy can show why a change was closed, on
   // its page and in its author's bell. Obviously fake and written only here:
