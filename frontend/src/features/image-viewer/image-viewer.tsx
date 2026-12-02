@@ -221,7 +221,7 @@ export function ImageViewer({ src, alt, onClose, detail }: {
   // A request's screenshot can live on another site (a GitHub upload); see
   // `isRemoteFile`.
   const remote = isRemoteFile(src);
-  const pill = 'inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-white/15 text-white text-sm font-semibold';
+  const pill = 'inline-flex items-center gap-1.5 h-10 px-4 rounded-full bg-black/60 text-white text-sm font-semibold';
   return createPortal(
     <div
       className="fixed inset-0 z-[2200] flex items-center justify-center bg-black/90"
@@ -311,7 +311,7 @@ export function ImageViewer({ src, alt, onClose, detail }: {
         <button
           ref={closeRef}
           type="button"
-          className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-white/15 text-white"
+          className="inline-flex items-center justify-center w-11 h-11 rounded-full bg-black/60 text-white"
           aria-label={t('core:common.close')}
           data-image-viewer-close=""
           onClick={() => onCloseRef.current()}
