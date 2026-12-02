@@ -152,7 +152,8 @@ USER root
 # aligned with the JSONL event shapes src/agents/codex-openrouter.js parses.
 ARG CODEX_VERSION=0.146.0
 RUN npm install -g @openai/codex@${CODEX_VERSION}
-RUN npm install -g @modelcontextprotocol/sdk@1.32.2 zod@3.25.76
+RUN npm install -g @modelcontextprotocol/sdk@1.32.2 zod@3.25.76 cross-spawn@7.1.2 \
+  && node -e "const fs=require('fs'),path=require('path');const roots=['/usr/local/lib/node_modules/@modelcontextprotocol/sdk','/usr/local/lib/node_modules/cross-spawn'];const found=[];const walk=(dir)=>{if(!fs.existsSync(dir))return;const pkg=path.join(dir,'package.json');if(fs.existsSync(pkg)){try{const j=JSON.parse(fs.readFileSync(pkg,'utf8'));if(j.name==='cross-spawn')found.push({dir:dir,version:j.version});}catch(e){}}const nm=path.join(dir,'node_modules');if(fs.existsSync(nm)){for(const name of fs.readdirSync(nm)){const sub=name.charAt(0)==='@'?fs.readdirSync(path.join(nm,name)).map((n)=>path.join(nm,name,n)):[path.join(nm,name)];for(const s of sub){if(fs.existsSync(s)&&fs.statSync(s).isDirectory())walk(s);}}}};for(const root of roots)walk(root);if(!found.length){console.error('cross-spawn not found under the installed MCP SDK or global modules');process.exit(1);}for(const item of found){const parts=item.version.split('.').map(Number);const ok=parts[0]>7||(parts[0]===7&&parts[1]>=1);console.log('cross-spawn '+item.version+' at '+item.dir+(ok?' (ok)':' (too old)'));if(!ok)process.exitCode=1;}if(process.exitCode)process.exit(process.exitCode);"
 
 # #6536: the sync parse gate transforms .ts/.tsx/.jsx with the esbuild the
 # frontend pins, so it works even when the checkout's own packages are not
