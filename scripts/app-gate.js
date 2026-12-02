@@ -74,6 +74,10 @@ function stripGateCookies(cookieHeader) {
 }
 
 const HEALTH_PATH = '/__usernode_gate/health';
+// How long a replaced gate lets what it is answering finish before it ends
+// the rest. The Deployment's terminationGracePeriodSeconds covers its
+// preStop sleep, this, and a margin (services/kubernetes.js).
+const DRAIN_MS = 20_000;
 const SERVICE_NAME_RE = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 // Hop-by-hop headers (RFC 9110 7.6.1) never cross a proxy.
 const HOP_BY_HOP = new Set([
@@ -659,7 +663,14 @@ function createGate({
     socket.end(Buffer.concat([Buffer.from(lines.join('\r\n')), decision.body]));
   }
 
+  // Sockets handed over to a WebSocket pipe: the HTTP server no longer
+  // closes them, so a drain ends them itself.
+  const upgraded = new Set();
+  let draining = false;
+
   async function onUpgrade(req, socket, head) {
+    upgraded.add(socket);
+    socket.once('close', () => upgraded.delete(socket));
     socket.on('error', () => socket.destroy());
     let decision;
     try {
@@ -700,6 +711,8 @@ function createGate({
   }
 
   const server = http.createServer((req, res) => {
+    // Draining: this connection ends with this answer.
+    if (draining) res.setHeader('connection', 'close');
     onRequest(req, res).catch((err) => {
       log.error?.('[app-gate] request failed', err.message);
       if (!res.headersSent) {
@@ -717,6 +730,27 @@ function createGate({
   server.keepAliveTimeout = 75_000;
   server.headersTimeout = 76_000;
   server.runtimeActivity = activity.snapshot;
+  // A release replaced this pod. Its preStop sleep (services/kubernetes.js)
+  // has already kept it serving until the ingress's Envoy stopped sending to
+  // it, so what is left is what was in flight: accept nothing new, let each
+  // answer finish and close its connection, and after `graceMs` end what is
+  // still open (a stream, a WebSocket, a wake still waiting), whose clients
+  // reconnect through the other gate. Resolves once nothing is left.
+  server.drain = (graceMs = DRAIN_MS) => new Promise((resolve) => {
+    draining = true;
+    // A connection whose answer has gone out is idle: close it now, not at
+    // its keep-alive timeout.
+    const sweep = setInterval(() => server.closeIdleConnections(), 250);
+    const cut = setTimeout(() => {
+      server.closeAllConnections();
+      for (const socket of upgraded) socket.destroy();
+    }, graceMs);
+    server.close(() => {
+      clearInterval(sweep);
+      clearTimeout(cut);
+      resolve();
+    });
+  });
   return server;
 }
 
@@ -736,13 +770,15 @@ function start() {
     res.end(JSON.stringify({ ...server.runtimeActivity(), podUid: process.env.GATE_POD_UID || '' }));
   });
   telemetry.listen(Number(process.env.GATE_ACTIVITY_PORT || 3001));
+  // SIGTERM: drain, then exit. The activity port keeps answering until then,
+  // so what this pod is still serving stays visible. A second signal exits
+  // at once.
   let shuttingDown = false;
   const shutdown = () => {
-    if (shuttingDown) return;
+    if (shuttingDown) process.exit(0);
     shuttingDown = true;
-    server.close();
-    telemetry.close();
-    setTimeout(() => process.exit(0), 3000).unref();
+    server.drain(DRAIN_MS).then(() => process.exit(0));
+    setTimeout(() => process.exit(0), DRAIN_MS + 2000).unref();
   };
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
@@ -750,4 +786,4 @@ function start() {
 
 if (require.main === module) start();
 
-module.exports = { createGate, stripGateCookies, cleanHeaders, anonymousRead, highestFor, HEALTH_PATH, GATE_HEADERS, start };
+module.exports = { createGate, stripGateCookies, cleanHeaders, anonymousRead, highestFor, HEALTH_PATH, DRAIN_MS, GATE_HEADERS, start };

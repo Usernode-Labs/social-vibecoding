@@ -223,6 +223,9 @@ test('the asset backend runs the platform image and is not mistaken for an app',
   assert.deepEqual(container.args || [], []);
   assert.ok(deployment.spec.replicas >= 2, 'no single-replica restart gap on every app page load');
   assert.equal(deployment.spec.strategy.rollingUpdate.maxUnavailable, 0);
+  // Every release replaces it: a replica keeps serving until the ingress has
+  // stopped sending to it, and only then is signalled.
+  assert.deepEqual(container.lifecycle, { preStop: { sleep: { seconds: 5 } } });
   // The edge sends asset requests to the replicas in turn, so a replica in
   // the other zone made every second asset 36 ms instead of 2 (1 Dec 2026):
   // both prefer the apps' zone (the database primary's) and spread over hosts.

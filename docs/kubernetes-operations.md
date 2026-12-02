@@ -1176,6 +1176,16 @@ prefixes keep going straight to `usernode-platform-assets`.
 The gate holds no keys and reads no database. It fails closed: if the platform
 cannot be asked for 15 seconds, the visitor gets 503.
 
+Every release replaces the gate's replicas (and the asset backend's), one at a
+time. Kubernetes signals a replaced Pod at the moment it leaves the Service,
+and Cilium's Envoy, which retries nothing, hears of it a moment later, so a
+5-second `preStop` sleep keeps the Pod serving until Envoy has stopped sending
+to it. On `SIGTERM` the gate then accepts nothing new, lets what it is
+answering finish, and after 20 seconds (`DRAIN_MS`) ends what is still open
+(a stream, a WebSocket), whose clients reconnect through the other replica.
+Without the sleep, one app saw 17 requests answered 503 in two seconds when a
+release rolled the gates (2 Dec 2026).
+
 What it needs (the infra repository's foundation chart provides both in its
 tenant network policy, `tenantNetworkPolicy.enabled`):
 
