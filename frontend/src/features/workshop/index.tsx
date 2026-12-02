@@ -241,6 +241,22 @@ async function feedFrom(res: Response | null): Promise<{ feed: NeedsFeedItem[]; 
 }
 
 /**
+ * The feed as this page lists it, read for somewhere else (1 Dec 2026): the
+ * Communities page's Needs you card (../communities/all-cards.tsx) says how
+ * many things this page will show, so it reads the same address and leaves
+ * out the same answered votes. The current answer, past the worker's saved
+ * copy, as refreshNeeds() asks; null when it could not be read. The page's
+ * own store is untouched.
+ */
+export async function readNeedsFeed(): Promise<{ feed: NeedsFeedItem[]; capped: boolean } | null> {
+  try {
+    return await feedFrom(await fetch(`/api/workshop/needs-feed${demoQuery()}`, { cache: 'no-cache' }).catch(() => null));
+  } catch {
+    return null;
+  }
+}
+
+/**
  * The legacy seam, the same shape as `window.UsernodeReact.messages`.
  *
  * `App.navigateToWorkshop()` calls `open()` on the still-hidden root and

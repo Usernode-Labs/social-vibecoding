@@ -350,6 +350,24 @@ export function factsOf(card: CardKey, facts: readonly TaskFacts[]): TaskFact[] 
   return out.filter((f) => f.n > 0);
 }
 
+/**
+ * What an empty card says (1 Dec 2026, one task list): the same words on
+ * both lists, which kept a copy each until then. A card left empty by a
+ * search or a filter says that instead (`project:boardList.card.filtered`),
+ * and the Workshop's Yours its own (`project:boardList.card.yoursNone`).
+ */
+export const NONE_WORDS: Readonly<Record<'needs' | 'progress', string>> = Object.freeze({
+  needs: 'project:boardList.card.needs.none',
+  progress: 'project:boardList.card.progress.none',
+});
+
+/** Pure: the message id an empty card's line is: narrowed by a search or filter, by Yours, or its own. */
+export function noneWordsOf(key: 'needs' | 'progress' | '', { narrowed = false, yours = false }: { narrowed?: boolean; yours?: boolean } = {}): string {
+  if (narrowed) return 'project:boardList.card.filtered';
+  if (yours) return 'project:boardList.card.yoursNone';
+  return key ? NONE_WORDS[key] : '';
+}
+
 /** What the order reads off a row. */
 export interface Ordered {
   key: string;

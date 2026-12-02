@@ -215,6 +215,12 @@ export function pressLitTab(screen: string | null, { stopAtCommunity = false }: 
     if (rung === 'top') toTop(el);
     return rung;
   }
+  // All workshop threads (#ai-screen, 1 Dec 2026) is a page under the
+  // Communities page, so the lit tab goes up to it, as the header's arrow does.
+  if (screen === 'ai-screen') {
+    goToCommunity(null);
+    return 'root';
+  }
   // The other screen that lights the tab: a community's own (#app-view on
   // its `dev` tab; the app itself lights none, nor do its change threads).
   if (screen !== 'app-view') return 'none';

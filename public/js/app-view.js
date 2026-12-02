@@ -13842,20 +13842,16 @@ const AppView = {
     return AppView.WORKSHOP_TABS.indexOf(key) !== -1
       || (typeof key === 'string' && AppView.WORKSHOP_CHANNEL_RE.test(key));
   },
-  // 30 Nov 2026: THE NEW WORKSHOP, AN EXPERIMENT (Settings › Experimental,
-  // frontend/src/lib/new-workshop.ts, which reads the same address and key).
-  // Off by default, and off is the Workshop as it was. On, a project's
-  // Workshop is its list: the Workshop place draws what All items drew
-  // (`all`, with no way back), and the filters' Yours is the one switch for
-  // your own work ("Assigned to you" is not offered).
-  NEW_WORKSHOP_KEY: 'homeroom:newWorkshop',
+  // THE NEW WORKSHOP IS EVERYONE'S (1 Dec 2026; frontend/src/lib/new-workshop.ts
+  // reads the same address). A project's Workshop is its list: the Workshop
+  // place draws what All items drew (`all`, with no way back), and the
+  // filters' Yours is the one switch for your own work ("Assigned to you" is
+  // not offered). `?newWorkshop=0` draws the old Workshop for one visit, an
+  // escape hatch that goes after 8 Dec 2026 with the old Workshop's code.
   _newWorkshop() {
     try {
-      const asked = new URLSearchParams(window.location.search).get('newWorkshop');
-      if (asked === '1') return true;
-      if (asked === '0') return false;
-      return window.localStorage.getItem(AppView.NEW_WORKSHOP_KEY) === '1';
-    } catch { return false; }
+      return new URLSearchParams(window.location.search).get('newWorkshop') !== '0';
+    } catch { return true; }
   },
   // The place a key is drawn as: with the new Workshop on, the Workshop is
   // the page All items was.

@@ -252,8 +252,9 @@ export function SwitcherBody(): ReactNode {
             data-switcher-community="all"
             data-switcher-bot=""
             onClick={() => goToCommunityList(null)}
-            // The Homeroom bot tab's own glyph, in the All row's ring: it
-            // goes to that tab, with every project's work.
+            // The Homeroom bot's glyph, in the All row's ring: it goes to
+            // All workshop threads (the bot tab's page until 1 Dec 2026),
+            // with every project's work.
             leading={(
               <span className="community-switcher-tile community-switcher-tile-all" aria-hidden="true">
                 <HomeroomBotIcon />

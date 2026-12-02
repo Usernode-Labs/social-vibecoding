@@ -79,8 +79,8 @@ import type { Found } from './search';
 import { BOT_AVATAR } from '../messages/format';
 import { FiltersButton, KIND_WORDS, WHO_WORDS } from './filters-menu';
 import { botTabCards, type CardKey } from '../dev-board/list/open-cards';
-import { TaskCards } from '../dev-board/list/task-cards';
-import { doneWords, pictureFor, type RowPicture } from '../dev-board/list/task-model';
+import { SearchEmpty, TaskCards } from '../dev-board/list/task-cards';
+import { doneWords, noneWordsOf, pictureFor, type RowPicture } from '../dev-board/list/task-model';
 import { usePageDark } from '../../lib/page-theme';
 import { dayStartUtc, doneDays, DoneWeeks, weekStartUtc } from '../dev-board/list/done-weeks';
 import type { SinceWeek } from '../dev-board/workshop/workshop';
@@ -95,7 +95,8 @@ const PLANE = `mx-[var(--list-edge-gap,16px)] ${SHEET}`;
 const BAND = `${PLANE} p-1.5`;
 // The same two flush with the column, for a page whose column has its own
 // margin (a project's All items, AiBands `flush`).
-const PLANE_FLUSH = SHEET;
+/** The cards' plane flush with their column: the Workshop's List draws its own with it too (../dev-board/list/board-list.tsx). */
+export const PLANE_FLUSH = SHEET;
 const BAND_FLUSH = `${SHEET} p-1.5`;
 // A chip on a sheet: the sheet's own hairline round it, so a white chip does not melt into it.
 const CHIP_EDGE = 'shadow-[inset_0_0_0_1px_var(--app-sheet-line)]';
@@ -1597,11 +1598,8 @@ export function AiCards(props: AiBandsProps): ReactNode {
   // Every open row, Needs you's and every thread under way or waiting, for
   // the one set of rules to place, narrowed by the head's Filters.
   const rows = [...needLines, ...progressLines].filter((line) => passesFilters(line, historyKind, assignee));
-  const none = (id: string) => (narrowed ? tp('project:boardList.card.filtered') : tp(id));
-  const NONE = {
-    needs: 'project:boardList.card.needs.none',
-    progress: 'project:boardList.card.progress.none',
-  } as const;
+  // An empty card's words: the List's own (../dev-board/list/task-model.ts noneWordsOf).
+  const none = (key: 'needs' | 'progress') => tp(noneWordsOf(key, { narrowed }));
 
   // DONE: this week's days and what went live today, from the rows read.
   const nowMs = Date.now();
@@ -1643,17 +1641,13 @@ export function AiCards(props: AiBandsProps): ReactNode {
       opened={opened}
       onToggle={(key, next) => botTabCards.setCardOpen(key, next)}
       narrowed={narrowed}
-      none={(key) => none(NONE[key])}
+      none={none}
       since={newSince}
       failed={failed}
       onRetry={onRetry}
       plane={plane}
       // #6398: nothing on the page matched the search: one short note in place of the cards.
-      noMatches={noMatches ? (
-        <div className={`${plane} px-4 py-3`} data-ai-search-empty="">
-          <p className="m-0 text-sm text-zinc-500 dark:text-zinc-400">{noneWords}</p>
-        </div>
-      ) : null}
+      noMatches={noMatches ? <SearchEmpty plane={plane} text={noneWords} /> : null}
       top={ready && nothingHere && !doneLines.length && onlyApp ? (
         <div className={`${plane} px-4 py-3`} data-ai-empty="project">
           <p className="m-0 text-sm text-zinc-500 dark:text-zinc-400">{t('messages:ai.filter.emptyProject', { project: onlyApp.name || onlyApp.slug })}</p>

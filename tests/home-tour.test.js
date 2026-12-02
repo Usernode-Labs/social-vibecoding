@@ -129,22 +129,17 @@ test('every step points at a REAL control, and nothing is illustrated', () => {
   // Home (#6361) had no tab and pointed at Home's Pinned communities; the
   // tab is back (18 Nov 2026) and Home no longer lists them.
   assert.deepEqual([...byId.communities.targets], ['#platform-tab-workshop', '#home-join-section']);
-  // #4604, moved by #6019: the bot's own tab. It left the Messages list for
-  // that tab, so a stop pointing at Messages pointed at a screen without it.
-  assert.deepEqual([...byId['meet-bot'].targets], ['#platform-tab-ai']);
+  // #4604, moved by #6019 to the bot's own tab, and on 1 Dec 2026 to the
+  // Communities tab: the bot's tab left the bars, and its page (All workshop
+  // threads) is under Communities.
+  assert.deepEqual([...byId['meet-bot'].targets], ['#platform-tab-workshop']);
   assert.equal(message(byId['meet-bot'].title), 'Meet Homeroom bot');
-  assert.match(message(byId['meet-bot'].body), /^Your AI assistant to build a change, file an idea or fix a bug for you\. Find it in the Homeroom bot tab\.$/);
-  assert.ok(message(byId['meet-bot'].body).includes(`the ${message('core:tabs.ai')} tab`),
+  assert.match(message(byId['meet-bot'].body), /^Your AI assistant to build a change, file an idea or fix a bug for you\. Find its threads under Communities, in All workshop threads\.$/);
+  assert.ok(message(byId['meet-bot'].body).includes(message('core:tabs.communities')),
     'the step calls the tab what the tab calls itself');
-  assert.match(read('frontend/src/features/nav/tab-bar.tsx'),
-    /\{ key: 'ai' as const, label: 'core:tabs\.ai', href: '#homeroom-bot'/,
-    'the tab the step points at is the bot\'s');
-  assert.equal(message('core:tabs.ai'), 'Homeroom bot');
-  // It is drawn on both bars: the one tab app.css takes off the phone's is
-  // Discover, and the phone's order names this one.
+  assert.ok(message(byId['meet-bot'].body).includes(message('messages:ai.hero.name')), 'and the page what the page calls itself');
   const tabsCss = read('public/css/app.css');
-  assert.doesNotMatch(tabsCss, /#platform-tab-ai \{ display: none/);
-  assert.match(tabsCss, /#platform-tab-ai \{ order: -3; \}/, 'third on the phone\'s bar, after Home and Communities');
+  assert.doesNotMatch(tabsCss, /#platform-tab-ai\b/);
   // The Communities tab the first step points at is drawn on both bars too.
   assert.doesNotMatch(tabsCss, /#platform-tab-workshop \{ display: none/);
   assert.match(tabsCss, /#platform-tab-workshop \{ order: -4; \}/, 'second on the phone\'s bar, next to Home');

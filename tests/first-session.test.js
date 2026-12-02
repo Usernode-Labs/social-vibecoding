@@ -32,7 +32,7 @@ test('the walk on Home: three cards, each ringing one place, with Next, and Done
   // bot built, a game, an import) gets the bot card's words without one.
   assert.deepEqual(steps.map((s) => [s.screen, s.target, s.title, s.text]), [
     ['home', '#app-list .app-card[data-slug="sunday-run-club"]', 'Welcome to Homeroom', 'Sunday Run Club lives here, on Home.'],
-    ['home', '#platform-tab-ai', 'Homeroom bot', 'It\'s in the Homeroom bot tab. Ask it to make any changes to Sunday Run Club.'],
+    ['home', '#platform-tab-workshop', 'Homeroom bot', 'Find it under Communities, in All workshop threads. Ask it to make any changes to Sunday Run Club.'],
     ['home', '#platform-tab-workshop', 'Communities', 'Sunday Run Club\'s hub is under Communities. Invite people and decide what changes.'],
   ]);
   assert.deepEqual(homeWalkSteps({ slug: 'sunday-run-club', name: 'Sunday Run Club', example: null }), steps, 'null is no example');
@@ -41,7 +41,7 @@ test('the walk on Home: three cards, each ringing one place, with Next, and Done
   const best = homeWalkSteps({ slug: 'best-eats', name: 'Best Eats', example: 'add a cheap eats tier' });
   assert.deepEqual(best.map((s) => [s.target, s.title, s.text]), [
     ['#app-list .app-card[data-slug="best-eats"]', 'Welcome to Homeroom', 'Best Eats lives here, on Home.'],
-    ['#platform-tab-ai', 'Homeroom bot', 'Ask it for changes, like “add a cheap eats tier”.'],
+    ['#platform-tab-workshop', 'Homeroom bot', 'Ask it for changes, like “add a cheap eats tier”.'],
     ['#platform-tab-workshop', 'Communities', 'Best Eats\'s hub is under Communities. Invite people and decide what changes.'],
   ]);
   const plain = homeWalkSteps({ slug: 'best-eats', name: 'Best Eats' });
@@ -156,8 +156,8 @@ const idsNamed = (steps) => [...new Set(steps
 
 test('every id the tour points at is one the shell ships', () => {
   const { homeWalkSteps, lookAroundSteps } = loadTsx(`${DIR}/tour-steps.ts`);
-  assert.deepEqual(idsNamed(homeWalkSteps({ slug: 'x' })), ['app-list', 'platform-tab-ai', 'platform-tab-workshop']);
-  assert.deepEqual(idsNamed(lookAroundSteps()), ['home-create-tile', 'home-join-section', 'home-new-project-top', 'platform-tab-ai', 'platform-tab-workshop']);
+  assert.deepEqual(idsNamed(homeWalkSteps({ slug: 'x' })), ['app-list', 'platform-tab-workshop']);
+  assert.deepEqual(idsNamed(lookAroundSteps()), ['home-create-tile', 'home-join-section', 'home-new-project-top', 'platform-tab-workshop']);
   // New project is React's: the grid's last tile, or its compact form on the
   // Show-all line while the folded grid holds the tile back (two components,
   // one on screen at a time, sharing the id), and in a look that draws it
@@ -186,15 +186,15 @@ test('every id the tour points at is one the shell ships', () => {
   assert.equal((read('frontend/src/features/nav/tab-bar.tsx').match(/id="platform-tabs"/g) || []).length, 1);
   assert.equal((read('frontend/src/features/nav/parked-strip.tsx').match(/id="platform-parked"/g) || []).length, 1);
   // The tab bar draws its tabs' ids from their keys, and dapp.json's checks
-  // select the AI tab and the Communities tab by these.
-  assert.ok(read('dapp.json').includes('#platform-tab-ai'));
+  // select the Communities tab by this one (the AI tab left the bars on
+  // 1 Dec 2026: a check holds that it is gone).
   assert.ok(read('dapp.json').includes('#platform-tab-workshop'));
 });
 
-test('the AI step and the communities steps point at the bar\'s own tabs, the same elements on a phone and the rail', () => {
+test('the bot\'s step and the communities steps point at the bar\'s own Communities tab, the same element on a phone and the rail (the bot\'s page is under it since 1 Dec 2026)', () => {
   const { homeWalkSteps, lookAroundSteps } = loadTsx(`${DIR}/tour-steps.ts`);
-  assert.deepEqual(homeWalkSteps({ slug: 'x' }).slice(1).map((s) => s.target), ['#platform-tab-ai', '#platform-tab-workshop']);
-  assert.deepEqual(lookAroundSteps().slice(1).map((s) => s.target), ['#home-join-section', '#platform-tab-workshop', '#platform-tab-ai']);
+  assert.deepEqual(homeWalkSteps({ slug: 'x' }).slice(1).map((s) => s.target), ['#platform-tab-workshop', '#platform-tab-workshop']);
+  assert.deepEqual(lookAroundSteps().slice(1).map((s) => s.target), ['#home-join-section', '#platform-tab-workshop', '#platform-tab-workshop']);
   // The Communities tab is drawn on both bars again (18 Nov 2026), so the
   // step that points at it has something on screen at every width.
   assert.doesNotMatch(read('public/css/app.css'), /#platform-tab-workshop \{ display: none/);
@@ -203,9 +203,9 @@ test('the AI step and the communities steps point at the bar\'s own tabs, the sa
   const bar = read('frontend/src/features/nav/tab-bar.tsx');
   assert.match(bar, /\{ key: 'workshop' as const, label: 'core:tabs\.communities', href: '#communities', Icon: UserGroupIcon \}/);
   assert.match(bar, /\{ key: 'messages' as const, label: 'core:tabs\.messages', href: '#messages', Icon: ChatIcon \}/);
-  assert.match(bar, /\{ key: 'ai' as const, label: 'core:tabs\.ai', href: '#homeroom-bot', Icon: HomeroomBotIcon \}/);
-  assert.deepEqual(['communities', 'messages', 'ai'].map((tab) => message(`core:tabs.${tab}`)),
-    ['Communities', 'Messages', 'Homeroom bot']);
+  assert.doesNotMatch(bar, /key: 'ai' as const/, 'no Homeroom bot tab (1 Dec 2026)');
+  assert.deepEqual(['communities', 'messages'].map((tab) => message(`core:tabs.${tab}`)),
+    ['Communities', 'Messages']);
   assert.match(bar, /id=\{`platform-tab-\$\{key\}`\}/);
   assert.equal((bar.match(/id="platform-tabs"/g) || []).length, 1);
 });
@@ -895,7 +895,7 @@ test('"Look around first" has its own four cards on Home, each pointing at one p
     ['home', '#home-create-tile, #home-new-project-top', 'Make something any time', 'New project starts a community and its app.'],
     ['home', '#home-join-section', 'Find a community to join', 'Open any one, pin it, or join it.'],
     ['home', '#platform-tab-workshop', 'Communities you join show up here', 'Each one has its own hub and discussion.'],
-    ['home', '#platform-tab-ai', 'Homeroom bot has its own tab', 'It makes apps with you. You can always find it here.'],
+    ['home', '#platform-tab-workshop', 'Homeroom bot is under Communities', 'It makes apps with you. Its threads are in All workshop threads, on this tab\'s page.'],
   ]);
   // Nobody is taken anywhere: no step is a tap, each rings its place, and
   // the last one ends it.

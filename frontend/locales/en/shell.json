@@ -316,8 +316,8 @@
     "description": "Title shown in the header bar, and as the browser tab's title, on the Communities page, which lists the communities the person pinned and the others they are in."
   },
   "title.ai": {
-    "text": "Homeroom bot",
-    "description": "Title shown in the header bar, and as the browser tab's title, on the Homeroom bot page, where the person chats with Homeroom bot, Homeroom's AI assistant. The bot's name, the same as its navigation tab."
+    "text": "All workshop threads",
+    "description": "Title shown in the header bar, and as the browser tab's title, on the page of the person's threads with Homeroom bot (Homeroom's AI assistant) across every project they are in: their work in every project's Workshop, and their private threads with the bot. Reached from the Communities tab's page and from a project's Workshop's All projects."
   },
   "title.platformStatus": {
     "text": "Platform status",

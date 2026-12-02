@@ -6215,7 +6215,9 @@ const App = {
   // The Communities tab's page (#communities-screen) is one of them again.
   // Needs you (#workshop-screen) is a page under Home since One Home
   // (#6361), reached from it, not a place of the rail's.
-  _RAIL_ROOTS: ['home-screen', 'communities-screen', 'messages-screen', 'profile-screen', 'ai-screen'],
+  // 1 Dec 2026: #ai-screen (All workshop threads) left the list with its tab:
+  // it is a page under the Communities page, not a place of the rail's.
+  _RAIL_ROOTS: ['home-screen', 'communities-screen', 'messages-screen', 'profile-screen'],
 
   // Whether entering `screenEl` with `preferred` is a switch between places
   // on the desktop rail. The rail has to be on screen now (not hidden inside
@@ -6794,8 +6796,9 @@ const App = {
     // Passed explicitly rather than mapped, for the reason the bridge's own
     // note gives.
     //
-    // …EXCEPT A THREAD OPENED FROM THE HOMEROOM BOT TAB'S PAGE (_isBotTopic),
-    // which is that tab's.
+    // …EXCEPT A THREAD OPENED FROM ALL WORKSHOP THREADS (_isBotTopic), the
+    // Homeroom bot tab's page until 1 Dec 2026, which is that page's: `ai`,
+    // which the bar lights as Communities, the page's own tab now.
     window.UsernodeReact?.nav?.setScreen?.(
       screen,
       screen === 'app-view' && !inApp
@@ -9157,9 +9160,10 @@ const App = {
     // This week (#6371) is a page under Home too: the weekly digest row
     // opens it, and its arrow goes back up.
     'weekly-digest-screen': ['arrow', '/'],
-    // #6019 follow-up: the AI tab's page is a tab root; Main is a level
-    // under it (the Messages store's syncChrome points its arrow here).
-    'ai-screen': ['none'],
+    // #6019 follow-up: the AI tab's page was a tab root. 1 Dec 2026: the tab
+    // left the bars and the page (All workshop threads) is a level under the
+    // Communities page, whose tab is lit on it: its arrow goes up there.
+    'ai-screen': ['arrow', '#communities'],
     'profile-screen': ['none'],
     'app-view': ['close'],
     'leaderboard-screen': ['arrow', '#profile'],

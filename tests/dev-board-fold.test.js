@@ -187,7 +187,8 @@ test('no declared check asks for the cards open; the board’s checks read its r
 
   const rows = DAPP.tests.find((t) => t.name === '#app/<slug>/board resolves onto the stage pane, its cards drawn as the Workshop’s rows (#4486)');
   assert.ok(rows, 'the board route check pins the rows');
-  assert.equal(rows.path, '/?demo=1#app/usernode-2d5619/board');
+  // `newWorkshop=0` (1 Dec 2026): the board's checks pin the old Workshop's board until it goes after 8 Dec 2026.
+  assert.equal(rows.path, '/?demo=1&newWorkshop=0#app/usernode-2d5619/board');
   assert.match(rows.expectSelector, /\[data-ws-stage\] #dev-kanban \.dev-kanban-col \.dev-kanban-card \.dev-ws-wrow\.dev-ws-brow\[data-issue-row\]/);
 
   const open = DAPP.tests.find((t) => /shot=board-open/.test(t.path || ''));

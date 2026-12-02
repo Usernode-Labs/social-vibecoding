@@ -507,6 +507,13 @@ const RETIRED_IDS = {
 
 // Ids a conversion chunk deliberately added, each with the reason.
 const ADDED_IDS = {
+  // ── All communities (1 Dec 2026) ────────────────────────────────────
+  // features/communities/all-cards.tsx: the Communities page's first
+  // section, above Pinned, its two cards (Needs you, All workshop threads)
+  // drawn by the task lists' ListCard as doors. Prerendered hidden, its
+  // numbers to come.
+  'communities-overview-section': 'The Communities page\'s All communities section, above Pinned: Needs you and All workshop threads, each a card that opens its page (1 Dec 2026).',
+  'communities-all-cards': 'The grid of the All communities section\'s two cards: stacked on a phone, side by side from 768px (app.css).',
   'admin-open-tabs': 'The Admin console’s open-section tabs, hosted separately from its desktop sidebar so the dashboard keeps its workspace layout.',
   // ── The native-offline proposal (18 Nov 2026) ──────────────────────
   // features/header/connection-status.tsx: the header's word on the
@@ -766,13 +773,14 @@ const ADDED_IDS = {
   // same change (see RETIRED_IDS).
   'platform-tabs': '#2718: the shell\'s five sections as a permanent bar at the foot of every platform screen — Home, Discover, Messages, Workshop, Me. A React island (frontend/src/features/nav/tab-bar.tsx) and a direct child of <body>, not a child of any screen root: a bar rebuilt on every screen swap is a bar that flickers when you use it. `position: fixed` rather than a flex item at the end of the body column, because on `html[data-browser-scroller]` routes the DOCUMENT scrolls and body height goes `auto`, so a flex child there leaves the screen with the page. It ships VISIBLE, which is what the prerendered document carries; the three routes that hide it (a running app, chromeless, the signed-out shell) publish `platform-tabs` false through the visibility store, and App._syncPlatformTabs is the one place that decides.',
   'platform-tab-home': '#2718: the Home tab. The one tab whose href is a real path (`/`) rather than a hash route, so a cmd-click opens the launcher in a new tab; a plain click is intercepted and handed to App.navigateHome(), guarded by NavLink.isNativeClick exactly as the app menu\'s Home row was.',
-  // #6019: Discover left the phone's bar for a page Home's Discover block
-  // opens; its seat there went to AI, the Homeroom bot's chat, which left
-  // the Messages list. The desktop rail keeps a Discover tab (29 Oct 2026).
-  'platform-tab-ai': '#6019: the AI tab, to #homeroom-bot (#ai until 29 Oct 2026): the Homeroom bot\'s chat, lit while it is the conversation on the Messages screen (features/nav/tab-bar.tsx). Takes the seat the Discover tab (#platform-tab-discover, #2718) had on the phone\'s bar, which left it for a page of Home\'s there.',
+  // #platform-tab-ai and #platform-tabs-ai-badge left this map on 1 Dec
+  // 2026: the Homeroom bot tab (#6019) left both bars, Home · Communities ·
+  // Messages · You. Its page (#ai-screen, All workshop threads) stays, under
+  // Communities, which carries the bot's unread count in
+  // #platform-tabs-badge-communities. Both were only ever ADDED ids, so they
+  // simply leave.
   // #6019 follow-up: the AI tab's own page, which #homeroom-bot opens.
   'ai-screen': '#6019 follow-up: the AI tab\'s main view (features/ai/index.tsx): Your work, In progress (Up next until 29 Oct 2026) and Live this week, with Main, the chat with Homeroom bot, docked beside it on a wide window. Ships hidden and empty; its lists load in effects.',
-  'platform-tabs-ai-badge': '#6019: the AI tab\'s unread count, the bot chat\'s unread messages; ships hidden with no text, as #platform-tabs-badge does.',
   'platform-tab-messages': '#2718: the Messages tab, to #messages. The only tab that can carry a count (see #platform-tabs-badge).',
   'platform-tab-workshop': '#2718: the Workshop tab, to #workshop — which of your apps wants something from you, the question Home does not answer.',
   'platform-tab-me': '#2718: the Me tab, to #profile. Challenges, Settings, Wallet, Validator and Admin are all reached from it, which is what keeps the bar to five: a sixth tab would be a section nobody opens daily.',
@@ -1327,7 +1335,7 @@ const ADDED_IDS = {
   // The channels moved out of Messages onto their communities' hubs, so the
   // Channels filter (#2783, added above as messages-filter-channels) is gone
   // with the section it narrowed to; it was never in the baseline.
-  'platform-tabs-badge-communities': 'The Communities tab\'s quiet count: how many of your communities\' channels (#general, Homeroom\'s, among them) have unread messages. The channels live on each community\'s hub now rather than in Messages, so the count moved with them. Rendered always, hidden at zero, for the same reason as #platform-tabs-badge.',
+  'platform-tabs-badge-communities': 'The Communities tab\'s quiet count: how many of your communities\' channels (#general, Homeroom\'s, among them) have unread messages, and since 1 Dec 2026 the Homeroom bot conversation\'s unread messages too (its tab, and #platform-tabs-ai-badge, left the bars; its page is under Communities). The channels live on each community\'s hub now rather than in Messages, so the count moved with them. Rendered always, hidden at zero, for the same reason as #platform-tabs-badge.',
   // ── The settings restructure: Account opens with a Profile part ─────
   'settings-profile-section': 'The Profile part at the head of Settings\' Account page (features/settings/sections/profile.tsx): who is signed in, and the way to Me\'s Edit profile sheet, where name, photo, bio and the public page are edited. Settings had no route to that sheet, so someone who came to Settings to change their name found only the username form. A settings-pane root with a stable id, like its siblings; it mounts on reveal, never in the prerender.',
   'settings-profile-card': 'The Profile part\'s one control: an anchor to #profile?edit (features/profile/profile.js opens the Edit profile sheet off that address, as #profile?friends opens Friends), showing the avatar, the name and the @handle. dapp.json selects on it to pin that a bare #settings now opens Account.',

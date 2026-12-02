@@ -163,7 +163,7 @@ test('one renderer: ticked or not, the list is drawn by the Homeroom bot tab\'s 
   // 30 Nov 2026: everyone's work is drawn with the tab's own parts too, so
   // ticking Only your work changes what is listed, never how it looks.
   const list = read(LIST);
-  assert.match(list, /import \{ AiBands, Band, BandHead, BandNote, BandRows, BotHero, FoundCards, HeadCard, LoadingLines, NothingNeedsYou, type BandMore \} from '\.\.\/\.\.\/ai\/lists';/);
+  assert.match(list, /import \{ AiBands, Band, BandHead, BandNote, BandRows, BotHero, FoundCards, HeadCard, LoadingLines, NothingNeedsYou, PLANE_FLUSH, type BandMore \} from '\.\.\/\.\.\/ai\/lists';/);
   const all = list.slice(list.indexOf('// ── Everyone\'s'), list.indexOf('/** The item a page address names'));
   assert.match(all, /<div className="ai-lists flex min-w-0 flex-col gap-3">/, 'in the tab\'s column, where its look applies');
   for (const key of ['needs', 'others', 'progress', 'done']) {
@@ -316,7 +316,7 @@ test('the new Workshop\'s list has one head box: New chat ends its first line, a
 test('the list leads with the Homeroom bot tab\'s head, and New chat and a private thread open beside it (30 Nov 2026)', () => {
   const list = read(LIST);
   // The tab's own head line over either view, for somebody signed in.
-  assert.match(list, /import \{ AiBands, Band, BandHead, BandNote, BandRows, BotHero, FoundCards, HeadCard, LoadingLines, NothingNeedsYou, type BandMore \} from '\.\.\/\.\.\/ai\/lists';/);
+  assert.match(list, /import \{ AiBands, Band, BandHead, BandNote, BandRows, BotHero, FoundCards, HeadCard, LoadingLines, NothingNeedsYou, PLANE_FLUSH, type BandMore \} from '\.\.\/\.\.\/ai\/lists';/);
   assert.match(list, /<HeadCard flush>\s*<BotHero heading=\{false\} ready=\{ready\} needCount=\{needCount\} progressCount=\{progressCount\} newChat=\{<NewChatButton onOpen=\{openNewChat\} \/>\} \/>\s*<\/HeadCard>/);
   assert.match(list, /\{headCard\(read, lines\.needCount, lines\.progressCount\)\}/, 'ticked: the tab\'s own counts');
   assert.match(list, /\{headCard\(!loading && desk\.settled, needLines\.length, movingLines\.length\)\}/, 'unticked: the bands\' counts, In progress\'s being what moves');
@@ -468,30 +468,40 @@ test('what nobody has started is Waiting on someone\'s last rows, tagged so, and
   assert.deepEqual(keys(g.backlog), ['issue:21']);
 });
 
-test('the new Workshop is an experiment, off by default: a device switch in Settings › Experimental, or ?newWorkshop=1 for one visit (30 Nov 2026)', () => {
+test('the new Workshop is everyone\'s (1 Dec 2026): no Settings switch, and ?newWorkshop=0 the old one for one visit until 8 Dec 2026', () => {
   const nw = loadTsx('frontend/src/lib/new-workshop.ts');
   assert.equal(nw.workshopAsked('?newWorkshop=1'), true);
   assert.equal(nw.workshopAsked('?newWorkshop=0'), false);
-  assert.equal(nw.workshopAsked('?ws=all'), null, 'an address that names nothing leaves it to the device');
-  assert.equal(nw.newWorkshopOn(), false, 'off with no device to read');
-  // The two halves read the same address and the same key.
-  assert.equal(nw.NEW_WORKSHOP_KEY, 'homeroom:newWorkshop');
+  assert.equal(nw.workshopAsked('?ws=all'), null, 'an address that names nothing asks for nothing');
+  assert.equal(nw.newWorkshopOn(), false, 'off with no window: the prerender\'s first render');
+  const had = global.window;
+  try {
+    global.window = { location: { search: '' } };
+    assert.equal(nw.newWorkshopOn(), true, 'on in a page whose address asks for nothing');
+    global.window = { location: { search: '?newWorkshop=0' } };
+    assert.equal(nw.newWorkshopOn(), false, 'the escape hatch');
+  } finally {
+    if (had === undefined) delete global.window; else global.window = had;
+  }
+  assert.equal(nw.NEW_WORKSHOP_KEY, undefined, 'no device setting is read or kept');
+  assert.match(read('frontend/src/lib/new-workshop.ts'), /go after 8 Dec 2026/, 'the escape hatch is dated');
+  // The two halves read the same address.
   const appView = read('public/js/app-view.js');
-  assert.match(appView, /NEW_WORKSHOP_KEY: 'homeroom:newWorkshop',/);
-  assert.match(appView, /const asked = new URLSearchParams\(window\.location\.search\)\.get\('newWorkshop'\);\s*if \(asked === '1'\) return true;\s*if \(asked === '0'\) return false;\s*return window\.localStorage\.getItem\(AppView\.NEW_WORKSHOP_KEY\) === '1';/);
-  // The switch, in Experimental, beside Advanced mode, kept on the device.
+  assert.doesNotMatch(appView, /NEW_WORKSHOP_KEY/);
+  assert.match(appView, /_newWorkshop\(\) \{\n\s*try \{\n\s*return new URLSearchParams\(window\.location\.search\)\.get\('newWorkshop'\) !== '0';/);
+  assert.match(appView, /escape hatch that goes after 8 Dec 2026/);
+  // The switch is gone from Experimental; Advanced mode stays.
   const section = read('frontend/src/features/settings/sections/experimental.tsx');
-  assert.match(section, /<InterfaceModeControl \/>\s*<\/div>\s*<div className="ui-card">\s*<NewWorkshopControl \/>/);
-  const control = read('frontend/src/features/settings/new-workshop-control.tsx');
-  assert.match(control, /const saved = saveNewWorkshop\(next\);/);
-  assert.match(control, /\{t\('settings:experimental\.interfaceMode\.device'\)\}/, 'it says the choice is kept on this device');
-  assert.equal(message('settings:experimental.newWorkshop.label'), 'New Workshop');
+  assert.match(section, /<InterfaceModeControl \/>/);
+  assert.doesNotMatch(section, /NewWorkshopControl/);
+  assert.equal(fs.existsSync(path.join(ROOT, 'frontend/src/features/settings/new-workshop-control.tsx')), false);
+  assert.equal(JSON.parse(read('frontend/locales/en/settings.json'))['experimental.newWorkshop.label'], undefined);
   const check = JSON.parse(read('dapp.json')).tests.find((t) => t.id === 'settings-interface-mode');
-  assert.match(check.expectSelector, /\[data-new-workshop="off"\] input\[data-new-workshop-switch\]:not\(:checked\)/, 'off by default');
+  assert.match(check.expectSelector, /:not\(:has\(\[data-new-workshop\]\)\)/, 'the check holds that the switch is gone');
 
   // Off, every place is its own page; on, the Workshop place is All items, the list.
   const AppView = loadAppView();
-  assert.equal(AppView._newWorkshop(), false);
+  AppView._newWorkshop = () => false;
   assert.equal(AppView._canonicalPlace('workshop'), 'workshop');
   AppView._newWorkshop = () => true;
   assert.equal(AppView._canonicalPlace('workshop'), 'all');
@@ -525,8 +535,9 @@ test('with the new Workshop on, the list is its own view, the board one press aw
   assert.equal(p.storedChoice(null), null);
   // An old board route asks AppView for the board, on the new Workshop only.
   const AppView = loadAppView();
+  AppView._newWorkshop = () => false;
   AppView._overrideWorkshopTab('all');
-  assert.equal(AppView._boardViewForVisit, null, 'off: the board is the default anyway');
+  assert.equal(AppView._boardViewForVisit, null, 'off (?newWorkshop=0): the board is the default anyway');
   AppView._newWorkshop = () => true;
   AppView._overrideWorkshopTab('all');
   assert.equal(AppView._boardViewForVisit, 'board');
@@ -561,8 +572,8 @@ test('the new Workshop\'s cards: each section rests as its number, its name over
 
   const card = read('frontend/src/features/dev-board/list/list-card.tsx');
   assert.match(card, /export const PEEK_MAX = 3;/);
-  assert.match(card, /<h3 className="m-0">\s*\{toggles \? \(\s*<button\s+type="button"\s+className="board-card-head"\s+aria-expanded=\{shown\}/);
-  assert.match(card, /const shown = !loading && some && \(open \|\| held\);\s*const toggles = !loading && some && !held;/);
+  assert.match(card, /<h3 className="m-0">\s*\{href \? \(\s*<a href=\{href\} className="board-card-head" aria-label=\{label\} data-board-card-door="">\s*\{head\}\s*<\/a>\s*\) : toggles \? \(\s*<button\s+type="button"\s+className="board-card-head"\s+aria-expanded=\{shown\}/);
+  assert.match(card, /const shown = !href && !loading && some && \(open \|\| held\);\s*const toggles = !href && !loading && some && !held;/, 'a door (the Communities page\'s cards, 1 Dec 2026) never opens in place');
   assert.match(card, /\{!loading && !shown && some \? <Peek lines=\{peeks\} \/> : null\}/, 'no pictures beside a number still being read');
   assert.match(card, /<section data-ai-list=\{list\} data-board-list-group=\{id\}>/);
 
@@ -600,7 +611,7 @@ test('the new Workshop\'s cards: each section rests as its number, its name over
   assert.equal(AppView._briefPicture('proposal', {}), null);
   const css = read('public/css/app.css');
   assert.match(css, /html:root :is\(#ai-screen, #dev-board-list\[data-board-list-look="cards"\]\) \.ai-lists \[data-ai-line\] > \.ai-row-pic \{/, 'the picture rows are scoped to the cards');
-  assert.match(css, /@container ai-list \(max-width: 519\.98px\) \{\s*html:root :is\(#ai-screen, #dev-board-list\) \.board-card-head \{[^}]*\}\s*html:root :is\(#ai-screen, #dev-board-list\) \.board-card-n \{[^}]*\}\s*html:root :is\(#ai-screen, #dev-board-list\) \.board-card-peek \{ display: none; \}/, 'and on a phone the pictures go');
+  assert.match(css, /@container ai-list \(max-width: 519\.98px\) \{\s*html:root :is\(#ai-screen, #dev-board-list, #communities-all-cards\) \.board-card-head \{[^}]*\}\s*html:root :is\(#ai-screen, #dev-board-list, #communities-all-cards\) \.board-card-n \{[^}]*\}\s*html:root :is\(#ai-screen, #dev-board-list, #communities-all-cards\) \.board-card-peek \{ display: none; \}/, 'and on a phone the pictures go');
   assert.match(css, /\.dev-ws\[data-ws-new\]\[data-ws-view="list"\] \.dev-ws-allbar \.dev-ws-search \{ order: 3; flex-basis: 160px; min-width: 140px; max-width: none; \}/, 'the search starts the head\'s second line');
 });
 
@@ -697,10 +708,10 @@ test('the new Workshop\'s cards, more visual: what each is made of drawn under i
 
   // More room, and the pictures a size up.
   const css = read('public/css/app.css');
-  assert.match(css, /html:root :is\(#ai-screen, #dev-board-list\) \.board-card-head \{\s*display: flex; align-items: center; gap: 18px; width: 100%; min-height: 80px; padding: 18px 20px;/);
-  assert.match(css, /html:root :is\(#ai-screen, #dev-board-list\) \.board-card-peek-one \{\s*position: absolute; top: 2px; display: grid; place-items: center; width: 64px; height: 42px;/);
+  assert.match(css, /html:root :is\(#ai-screen, #dev-board-list, #communities-all-cards\) \.board-card-head \{\s*display: flex; align-items: center; gap: 18px; width: 100%; min-height: 80px; padding: 18px 20px;/);
+  assert.match(css, /html:root :is\(#ai-screen, #dev-board-list, #communities-all-cards\) \.board-card-peek-one \{\s*position: absolute; top: 2px; display: grid; place-items: center; width: 64px; height: 42px;/);
   assert.match(css, /html:root #dev-board-list\[data-board-list-look="cards"\] > \.ai-lists,\s*html:root #ai-screen \.ai-lists\[data-ai-look="cards"\] \{ gap: 16px; \}/);
-  assert.match(css, /html:root :is\(#ai-screen, #dev-board-list\) \.board-card \[data-shade="1"\] \{ --board-card-shade: color-mix\(in srgb, var\(--board-card-tone\) 40%, transparent\); \}/);
+  assert.match(css, /html:root :is\(#ai-screen, #dev-board-list, #communities-all-cards\) \.board-card \[data-shade="1"\] \{ --board-card-shade: color-mix\(in srgb, var\(--board-card-tone\) 40%, transparent\); \}/);
 });
 
 test('beside the list, the line between it and its column shows its grip: the column has no box to clip it (30 Nov 2026)', () => {
@@ -791,9 +802,9 @@ test('the shut card\'s pictures are a deck: a solitaire cascade of up to eight, 
   assert.match(src, /data-cast=\{card\.i < n - 1 \? '' : undefined\}/, 'each card casts onto the one behind it');
   const css = read('public/css/app.css');
   assert.match(css, /border-radius: 10px; overflow: hidden; background: var\(--one-surface\); transform-origin: 0% 50%;/, 'shrunk about its own start edge, so its slice stays in view');
-  assert.match(css, /html:root\[dir="rtl"\] :is\(#ai-screen, #dev-board-list\) \.board-card-peek-one \{ transform-origin: 100% 50%; \}/);
-  assert.match(css, /html:root :is\(#ai-screen, #dev-board-list\) \.board-card-peek-one\[data-cast\] \{ box-shadow: -4px 0 7px -2px var\(--peek-cast\); \}/);
-  assert.match(css, /html:root :is\(#ai-screen, #dev-board-list\) \.board-card-peek-one\[data-board-card-peek-one="glyph"\] \{ background: linear-gradient\(var\(--one-quiet\), var\(--one-quiet\)\), var\(--one-surface\);/, 'opaque, so the cards behind do not show through');
+  assert.match(css, /html:root\[dir="rtl"\] :is\(#ai-screen, #dev-board-list, #communities-all-cards\) \.board-card-peek-one \{ transform-origin: 100% 50%; \}/);
+  assert.match(css, /html:root :is\(#ai-screen, #dev-board-list, #communities-all-cards\) \.board-card-peek-one\[data-cast\] \{ box-shadow: -4px 0 7px -2px var\(--peek-cast\); \}/);
+  assert.match(css, /html:root :is\(#ai-screen, #dev-board-list, #communities-all-cards\) \.board-card-peek-one\[data-board-card-peek-one="glyph"\] \{ background: linear-gradient\(var\(--one-quiet\), var\(--one-quiet\)\), var\(--one-surface\);/, 'opaque, so the cards behind do not show through');
 });
 
 test('an open card\'s head is compact: about 56px, its name and line on one line over a thin bar; a shut card is as it was (1 Dec 2026, option B)', () => {
@@ -802,7 +813,7 @@ test('an open card\'s head is compact: about 56px, its name and line on one line
   assert.match(card, /<span className="board-card-top">\s*<span className="board-card-name">[\s\S]*?<span className="sr-only">\{spoken\}<\/span>\s*\{!loading && facts\.length > 1 \? <Facts facts=\{facts\} \/> : <span className="board-card-line" data-board-card-line="">\{line\}<\/span>\}\s*<\/span>\s*\{!loading && facts\.length > 1 \? <FactsBar facts=\{facts\} \/> : null\}\s*\{!loading && days && days\.length \? <Days days=\{days\} \/> : null\}/);
   assert.match(card, /<span className="board-card-bar" aria-hidden="true" data-board-card-bar="">/);
   const css = read('public/css/app.css');
-  const at = (sel) => `html:root :is\\(#ai-screen, #dev-board-list\\) \\.board-card\\[data-board-card="open"\\] ${sel}`;
+  const at = (sel) => `html:root :is\\(#ai-screen, #dev-board-list, #communities-all-cards\\) \\.board-card\\[data-board-card="open"\\] ${sel}`;
   // The head: 10 by 16, 12 between, at least 56 high, on its fill.
   assert.match(css, new RegExp(`${at('\\.board-card-head')} \\{ gap: 12px; min-height: 56px; padding: 10px 16px; background: var\\(--one-quiet\\); \\}`));
   assert.match(css, new RegExp(`${at('\\.board-card-n')} \\{ min-width: 30px; font-size: 22px; line-height: 26px; \\}`));
@@ -813,12 +824,12 @@ test('an open card\'s head is compact: about 56px, its name and line on one line
   assert.match(css, new RegExp(`${at('\\.board-card-days')} \\{ height: 18px; margin-top: 0; \\}`));
   assert.match(css, new RegExp(`${at('\\.board-card-day > b')} \\{ display: none; \\}`), 'no day letters');
   // Shut, the name stays over its line, as the column did.
-  assert.match(css, /html:root :is\(#ai-screen, #dev-board-list\) \.board-card-top \{ display: flex; flex-direction: column; gap: 4px; min-width: 0; \}/);
+  assert.match(css, /html:root :is\(#ai-screen, #dev-board-list, #communities-all-cards\) \.board-card-top \{ display: flex; flex-direction: column; gap: 4px; min-width: 0; \}/);
   // Under 520px of list the name and the line may wrap.
   assert.match(css, new RegExp(`@container ai-list \\(max-width: 519\\.98px\\) \\{[^@]*${at('\\.board-card-top')} \\{ flex-wrap: wrap; gap: 2px 10px; \\}`));
   // The size eases, but not for reduced motion.
   assert.match(css, /\.board-card-head \{ transition: min-height \.2s ease, padding \.2s ease, gap \.2s ease; \}/);
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*html:root :is\(#ai-screen, #dev-board-list\) :is\(\.board-card-head, \.board-card-n\) \{ transition: none; \}/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*html:root :is\(#ai-screen, #dev-board-list, #communities-all-cards\) :is\(\.board-card-head, \.board-card-n\) \{ transition: none; \}/);
 });
 
 test('the list\'s head is a card of its own in every state: thread open, pinned, any width (1 Dec 2026)', () => {
