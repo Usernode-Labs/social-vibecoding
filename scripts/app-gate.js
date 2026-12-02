@@ -107,6 +107,14 @@ const WASM_PASS_OVER_MS = 30_000;
 const WASM_PODS_SUFFIX = '-pods';
 const WASM_PODS_TTL_MS = 5000;
 const WASM_PODS_RECHECK_MS = 1000;
+// How long a kept connection to an app may sit unused before this closes it.
+// An app's server closes an idle connection too (Node's after 5 s), and a
+// request sent on it just as it does is lost with a reset. Node's pool takes
+// an app's `Keep-Alive: timeout` hint only to shorten a limit of its own:
+// with none, it kept every connection until the app closed it. Under Node's
+// 5 s, so this side closes first; a reset that still happens on a reused
+// connection is sent once more (proxy below).
+const UPSTREAM_IDLE_MS = 4000;
 // What a refusal may carry back to the visitor. `set-cookie` is what makes
 // the sign-in hop work at all: the redirect that starts it sets the state
 // cookie, and the callback's sets the access cookie (every value, when
@@ -131,6 +139,10 @@ function cleanHeaders(headers) {
 
 function clientIp(req) {
   return String(req.socket?.remoteAddress || '').replace(/^::ffff:/, '');
+}
+
+function hasBody(req) {
+  return req.headers['transfer-encoding'] != null || Number(req.headers['content-length'] || 0) > 0;
 }
 
 function forwardedFor(req) {
@@ -252,6 +264,7 @@ function createGate({
   wasmConnectMs = WASM_CONNECT_MS,
   wasmAnswerMs = WASM_ANSWER_MS,
   wasmRecheckMs = WASM_PODS_RECHECK_MS,
+  upstreamIdleMs = UPSTREAM_IDLE_MS,
   decisionTimeoutMs = 10_000,
   retryWindowMs = 15_000,
   anonCacheMs = ANON_CACHE_MS,
@@ -265,7 +278,10 @@ function createGate({
   const platformAgent = platform.protocol === 'https:'
     ? new https.Agent({ keepAlive: true, maxSockets: 256 })
     : new http.Agent({ keepAlive: true, maxSockets: 256 });
-  const upstreamAgent = new http.Agent({ keepAlive: true, maxSockets: 1024 });
+  // `timeout` closes a pooled connection idle that long. On a connection in
+  // use it only reports the quiet, which nothing here acts on, so a long
+  // answer or stream is never cut by it.
+  const upstreamAgent = new http.Agent({ keepAlive: true, maxSockets: 1024, timeout: upstreamIdleMs });
   const transport = platform.protocol === 'https:' ? https : http;
 
   const anonDecisions = new Map(); // host -> { at, decision }
@@ -519,62 +535,81 @@ function createGate({
     if (decision.headers['x-usernode-runtime'] === 'wasm') return proxyWasm(req, res, decision, upstream);
     const applink = String(decision.headers['x-usernode-applink'] || '');
     const target = upstreamTarget(upstream);
-    const endActivity = activity.begin(upstream, req.url, { method: req.method, userAgent: req.headers['user-agent'] });
-    const proxied = http.request({
-      hostname: target.host,
-      port: target.port,
-      path: req.url,
-      method: req.method,
-      headers: upstreamHeaders(req, decision),
-      agent: upstreamAgent,
-    }, (upRes) => {
-      upRes.once('end', endActivity);
-      upRes.once('close', endActivity);
-      // The chromeless rescue: an app that answers a top-level visit with
-      // 401 is sent to the platform's view of it, carrying the path.
-      if (upRes.statusCode === 401 && applink && isDocumentVisit(req)) {
-        upRes.resume();
-        res.writeHead(302, { location: `${applink}?path=${req.url}`, 'cache-control': 'no-store' });
-        return res.end();
-      }
-      const headers = cleanHeaders(upRes.headers);
-      // Offline apps (src/services/offline-cache.js): when the platform's
-      // answer says so, the app's pages and files stay fresh for 30 days.
-      if (decision.headers[offlineCache.DECISION_HEADER] === offlineCache.DECISION_APP) {
-        const cc = offlineCache.appCacheControl({
-          method: req.method,
-          url: req.url,
-          status: upRes.statusCode,
-          cacheControl: headers['cache-control'],
-          setCookie: headers['set-cookie'],
-        });
-        if (cc) {
-          headers['cache-control'] = cc;
-          delete headers.expires;
-          delete headers.pragma;
+    const toApp = upstreamHeaders(req, decision);
+    // A read with no body can be sent again as it was.
+    const resendable = (req.method === 'GET' || req.method === 'HEAD') && !hasBody(req);
+    let proxied = null;
+    const send = (attempt) => {
+      const endActivity = activity.begin(upstream, req.url, { method: req.method, userAgent: req.headers['user-agent'] });
+      let answered = false;
+      // The resend takes a new connection, never one from the pool.
+      const sent = http.request({
+        hostname: target.host,
+        port: target.port,
+        path: req.url,
+        method: req.method,
+        headers: toApp,
+        agent: attempt === 1 ? upstreamAgent : false,
+      }, (upRes) => {
+        answered = true;
+        upRes.once('end', endActivity);
+        upRes.once('close', endActivity);
+        // The chromeless rescue: an app that answers a top-level visit with
+        // 401 is sent to the platform's view of it, carrying the path.
+        if (upRes.statusCode === 401 && applink && isDocumentVisit(req)) {
+          upRes.resume();
+          res.writeHead(302, { location: `${applink}?path=${req.url}`, 'cache-control': 'no-store' });
+          return res.end();
         }
-      }
-      // Search engines (src/services/search-robots.js): an API answer, the
-      // platform's own paths and anything on a preview are never pages.
-      const robots = searchRobots.appHostRobots({ host: req.headers.host, url: req.url });
-      if (robots) headers['x-robots-tag'] = searchRobots.withRobots(headers['x-robots-tag'], robots);
-      const version = assetVersionOf(decision);
-      if (version && req.method === 'GET' && upRes.statusCode === 200
-        && /^\s*text\/html\b/i.test(String(headers['content-type'] || ''))) {
-        return sendVersionedPage(upRes, res, 200, headers, version);
-      }
-      res.writeHead(upRes.statusCode || 502, headers);
-      upRes.pipe(res);
-      return undefined;
-    });
-    proxied.on('error', (err) => {
-      endActivity();
-      log.warn?.('[app-gate] upstream failed', upstream, err.code || err.message);
-      if (res.headersSent) { res.destroy(); return; }
-      unavailable(req, res);
-    });
+        const headers = cleanHeaders(upRes.headers);
+        // Offline apps (src/services/offline-cache.js): when the platform's
+        // answer says so, the app's pages and files stay fresh for 30 days.
+        if (decision.headers[offlineCache.DECISION_HEADER] === offlineCache.DECISION_APP) {
+          const cc = offlineCache.appCacheControl({
+            method: req.method,
+            url: req.url,
+            status: upRes.statusCode,
+            cacheControl: headers['cache-control'],
+            setCookie: headers['set-cookie'],
+          });
+          if (cc) {
+            headers['cache-control'] = cc;
+            delete headers.expires;
+            delete headers.pragma;
+          }
+        }
+        // Search engines (src/services/search-robots.js): an API answer, the
+        // platform's own paths and anything on a preview are never pages.
+        const robots = searchRobots.appHostRobots({ host: req.headers.host, url: req.url });
+        if (robots) headers['x-robots-tag'] = searchRobots.withRobots(headers['x-robots-tag'], robots);
+        const version = assetVersionOf(decision);
+        if (version && req.method === 'GET' && upRes.statusCode === 200
+          && /^\s*text\/html\b/i.test(String(headers['content-type'] || ''))) {
+          return sendVersionedPage(upRes, res, 200, headers, version);
+        }
+        res.writeHead(upRes.statusCode || 502, headers);
+        upRes.pipe(res);
+        return undefined;
+      });
+      proxied = sent;
+      sent.on('error', (err) => {
+        endActivity();
+        // A kept connection the app closed as this went out (UPSTREAM_IDLE_MS):
+        // the app never saw the request, or saw a read it can answer twice.
+        if (attempt === 1 && resendable && !answered && sent.reusedSocket && err.code === 'ECONNRESET'
+          && !req.aborted && !req.socket?.destroyed) {
+          log.warn?.('[app-gate] app closed a kept connection as the request went out; sending once more on a new one', upstream);
+          send(2);
+          return;
+        }
+        log.warn?.('[app-gate] upstream failed', upstream, err.code || err.message);
+        if (res.headersSent) { res.destroy(); return; }
+        unavailable(req, res);
+      });
+      if (attempt === 1) req.pipe(sent); else sent.end();
+    };
     req.on('aborted', () => proxied.destroy());
-    req.pipe(proxied);
+    send(1);
     return undefined;
   }
 
