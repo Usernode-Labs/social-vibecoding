@@ -91,6 +91,19 @@ test('a send goes over the chat\'s socket, with the box\'s files, to the thread 
   assert.match(send[1], /if \(ids\.length\) payload\.attachmentIds = ids;/);
 });
 
+// #7387: a send here goes over the chat's socket, and the chat's place has no
+// store send to clear the saved draft under `app:<slug>[:<type>:<ref>]`, so
+// the box clears its own draft beside its state. The sent words then stay
+// gone when the thread is reopened, while an unsent draft is still kept.
+test('#7387: a send empties the saved draft for the box\'s scope', () => {
+  const src = stripped(read('frontend/src/features/messages/composer.tsx'));
+  const fn = src.match(/function submit\(\) \{([\s\S]*?)\n {2}\}/);
+  assert.ok(fn, 'submit() found');
+  assert.match(fn[1], /setValue\(''\); setAttachments\(\[\]\); setObject\(null\);/);
+  assert.match(fn[1], /setDraft\(scope, ''\);/);
+  assert.match(fn[1], /setDraftAttachments\(scope, \[\]\);/);
+});
+
 // ── The staged reply ──────────────────────────────────────────────────
 
 test('the staged reply is the box\'s chip, worded as the chat words it', () => {
