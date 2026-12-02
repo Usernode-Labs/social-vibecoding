@@ -1094,6 +1094,43 @@ test('each demo state reads back the way its screen needs it', { timeout: 180000
   ]);
   assert.ok(closeLines.every((row) => row.content
     === 'staging-demo-general-lin proposed closing issue #900001: "[Mock] Dark mode toggle resets after refresh"'));
+
+  // 2 Dec 2026 (#7380): a request Homeroom bot filed and handed back to a
+  // person to decide, on a project of somebody else's the member is in. Its
+  // author is the bot (so the list names it), its look found a person's
+  // decision owed, and its note is the last word in its discussion.
+  assert.ok(result.installed.some((state) => state.id === 'shots-demo-member-bot-request-waiting-v1'));
+  const { rows: [botWaiting] } = await pool.query(
+    `SELECT r.created_by, u.username, u.is_synthetic, r.author_login, a.name AS app_name
+       FROM requests r JOIN users u ON u.id = r.created_by JOIN apps a ON a.id = r.app_id
+      WHERE r.app_id = $1 AND r.number = $2`,
+    [demoStates.IDS.botWaitingApp, demoStates.IDS.botWaitingRequest]
+  );
+  assert.deepEqual([botWaiting.username, botWaiting.is_synthetic, botWaiting.author_login, botWaiting.app_name],
+    ['homeroom_bot', true, 'homeroom_bot', '[shots fixture] Reading circle']);
+  const { rows: [look] } = await pool.query(
+    `SELECT mode, verdict, determined FROM homeroom_bot_runs
+      WHERE app_id = $1 AND issue_number = $2 ORDER BY id DESC LIMIT 1`,
+    [demoStates.IDS.botWaitingApp, demoStates.IDS.botWaitingRequest]
+  );
+  assert.deepEqual([look.mode, look.verdict, look.determined], ['live', 'person', true]);
+  const { rows: [noteRow] } = await pool.query(
+    `SELECT p.kind, m.user_id, m.thread_type, m.thread_ref, m.content,
+            (SELECT COUNT(*)::int FROM chat_messages later
+              WHERE later.app_id = m.app_id AND later.thread_type = 'issue' AND later.thread_ref = m.thread_ref
+                AND later.id > m.id) AS later
+       FROM homeroom_bot_posts p JOIN chat_messages m ON m.id = p.thread_message_id
+      WHERE p.app_id = $1 AND p.issue_number = $2 ORDER BY p.id DESC LIMIT 1`,
+    [demoStates.IDS.botWaitingApp, demoStates.IDS.botWaitingRequest]
+  );
+  assert.deepEqual([noteRow.kind, Number(noteRow.user_id), noteRow.thread_type, Number(noteRow.thread_ref),
+    noteRow.later], ['person', Number(botWaiting.created_by), 'issue', demoStates.IDS.botWaitingRequest, 0]);
+  assert.match(noteRow.content, /A person needs to decide this one/);
+  await workState.ensure(pool, [{ appId: demoStates.IDS.botWaitingApp, issueNumber: demoStates.IDS.botWaitingRequest }]);
+  const waiting = (await workState.forRequests(pool, demoStates.IDS.botWaitingApp,
+    [demoStates.IDS.botWaitingRequest])).get(Number(demoStates.IDS.botWaitingRequest));
+  assert.deepEqual([waiting.stage, waiting.why], ['waiting_for_you', 'decide'],
+    'its look handed it back to a person to decide');
 });
 
 // 18 Nov 2026 (#6822): a declared change about a screen both copies already
