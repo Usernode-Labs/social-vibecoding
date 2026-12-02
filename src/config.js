@@ -699,6 +699,20 @@ function load() {
         ? 'always' : 'serving',
       workerImage: process.env.KUBERNETES_WORKER_IMAGE || '',
       captureImage: process.env.KUBERNETES_CAPTURE_IMAGE || '',
+      // Wasm previews (services/wasm-previews.js, runtime/wasm/README.md):
+      // the runner and data service images, by digest like the worker's,
+      // the RuntimeClass the runners' microVMs use, and how many runners.
+      wasmRunnerImage: process.env.KUBERNETES_WASM_RUNNER_IMAGE || '',
+      wasmDataImage: process.env.KUBERNETES_WASM_DATA_IMAGE || '',
+      wasmRuntimeClass: process.env.KUBERNETES_WASM_RUNTIME_CLASS || 'kata',
+      wasmRunnerReplicas: Math.max(1, parseInt(process.env.KUBERNETES_WASM_RUNNER_REPLICAS || '2', 10) || 2),
+      // Unset: the runner's own default, warm instances (an app's instance
+      // serves up to 200 of its requests, keeping its globals between them
+      // as its container does). 0: a fresh instance per request. N: up to N
+      // requests per instance (runtime/wasm/README.md, "Warm instances").
+      wasmWarm: process.env.KUBERNETES_WASM_WARM
+        ? Math.max(0, parseInt(process.env.KUBERNETES_WASM_WARM, 10) || 0)
+        : null,
       // The dedicated node pool check Jobs prefer, as the pool nodes' label
       // `key=value` (for example `usernodelabs.org/node-pool=cpu-heavy`).
       // Empty spreads checks over every node (services/kubernetes.js,
@@ -1070,6 +1084,9 @@ function load() {
     // (services/waitlist-reminders.js): it asks the reader to reply and say
     // what put them off, so a person must read it. Optional, like the above.
     mailReplyTo: (process.env.PLATFORM_MAIL_REPLY_TO || '').trim() || 'support@usernodelabs.org',
+    // Where a reply to one of Evan's drip emails goes (services/drip-mail.js):
+    // they say he reads every reply, so it is his inbox. Optional.
+    mailEvanReplyTo: (process.env.PLATFORM_MAIL_EVAN_REPLY_TO || '').trim() || 'evan@onhomeroom.com',
   };
 
   for (const [name, value] of [

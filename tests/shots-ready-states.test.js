@@ -108,13 +108,12 @@ test('the states the October changes went unshot for are ready-made on Homeroom\
   // its turn, which no state makes, so it is warned about the model; and
   // the nearly spent allowance is the full admin's, so a member's change
   // that needs it is told whose it is. 18 Nov 2026: a request's hand-off to
-  // a person is on its page now, never in the chat with the bot, and the
-  // state that drew it there is retired, so PR 4763's line is told nothing
-  // ready-made holds it.
-  assert.equal(own.warnings.length, 3);
+  // a person is on its page now, never in the chat with the bot. 2 Dec 2026
+  // (#7380): a request the bot filed and handed back is a ready-made state
+  // for the member, so PR 4763's person card is held too.
+  assert.equal(own.warnings.length, 2);
   assert.match(own.warnings[0], /^low-credits-note seems to need a weekly allowance nearly spent, and the ready-made state that holds it on these copies is for full_admin \(see availableStates\)\. Declare the change for full_admin, or add hints\.setup/);
   assert.match(own.warnings[1], /^working-line seems to need a live reply from a model/);
-  assert.match(own.warnings[2], /^person-card seems to need a Homeroom bot hand-off that needs a person to decide, and no ready-made state on these copies holds it \(see availableStates\)/);
   const asFullAdmin = declare(story('low-credits-note', held.stories[1].claim,
     { persona: 'full_admin', steps: held.stories[1].intent.steps }));
   assert.deepEqual(warned(asFullAdmin, true), [], 'declared for the persona the state is for');

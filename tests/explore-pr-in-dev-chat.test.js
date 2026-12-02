@@ -23,6 +23,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 const { mergedCardHtml, proposalCardHtml } = require('./lib/dev-card-html');
 
 const SRC = fs.readFileSync(
@@ -67,7 +68,7 @@ function makeHarness() {
   // (frontend/src/lib/repo-link.js, published as window.RepoLink).
   require('./lib/repo-link').installRepoLink(sandbox);
   vm.createContext(sandbox);
-  vm.runInContext(`${SRC}\n;globalThis.__AppView = AppView;`, sandbox);
+  legacyScript(SRC, '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   const AppView = sandbox.__AppView;
   AppView.appData = { slug: 'test-app' };
   // _refreshSessionCaches hits three endpoints; the tests set _mySessions

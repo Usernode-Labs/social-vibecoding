@@ -1472,7 +1472,7 @@ const WHERE = Object.freeze({
 });
 
 /** The system prompt of a turn in `place`. Pure apart from the platform rules it reads. */
-function systemPrompt({ app, place, tools, today = new Date(), platformRules = null, takeover = false }) {
+function systemPrompt({ app, place, tools, today = new Date(), platformRules = null, takeover = false, planStopped = false }) {
   const has = (name) => tools.some((t) => t.function.name === name);
   const can = [
     // #6537: a change its author made in their own coding tool, and its
@@ -1481,7 +1481,10 @@ function systemPrompt({ app, place, tools, today = new Date(), platformRules = n
     has('update_change') && !takeover ? '- Change one of your own changes that is up for a vote when somebody says how it should behave (update_change), even when they say it partly as a question, such as \'only if X, should it not do Y?\': describe the change in your own words, precisely enough for a coding agent. Queue it first, without reading the code, which is read when the update builds, and answer the question part from what the change already does. It is queued for the change\'s next update, behind any update running now, and the result says which. Say so; never say it is done, since it is not made yet. A question that asks nothing different of the change is not a change: answer it.' : null,
     has('offer_withdraw') ? '- Offer to withdraw your change when the person who asked for its request, or the project\'s owner, wants it dropped (offer_withdraw). Nothing happens until they tap Withdraw it under your reply: say so.' : null,
     has('start_request') ? '- Start this request now, or read it again, when somebody asks you to build it (start_request). The result says what happens; say exactly that. When it gives a link or changeLink, include them as written. When its result has `said`, reply with that and nothing else.' : null,
-    has('change_plan') ? '- Your plan for this request waits for its requester to say Build it. Them saying to build it or go ahead is start_request, which builds the plan as they saw it. Somebody asking for something in the plan to change is change_plan, which plans it again with their words. A question about the plan or where it stands is answered from the facts, and changes nothing.' : null,
+    has('change_plan') && !planStopped ? '- Your plan for this request waits for its requester to say Build it. Them saying to build it or go ahead is start_request, which builds the plan as they saw it. Somebody asking for something in the plan to change is change_plan, which plans it again with their words. A question about the plan or where it stands is answered from the facts, and changes nothing.' : null,
+    // 30 Nov 2026: Pourover Coffee #21 was told "I can't post or publish a
+    // plan version" with no tool that plans in reach.
+    has('change_plan') && planStopped ? '- Your plan for this request was shown to its requester and stopped waiting for Build it, and nothing was built from it. Somebody asking for the plan again, a revised plan, or something in it to change is change_plan: it plans it again with their words, and the new plan comes here for its requester to say Build it. A question about the plan or where it stands is answered from the facts, and changes nothing.' : null,
     // Step 5 (11 Nov 2026): only what changes the ask reads it again.
     has('ask_changed') ? '- When somebody changes what this request asks for (something added, dropped or done differently), call ask_changed with what changed in one line: you read the request again soon, with their words. Say so, and never what that read will decide. A question, a status check or thanks gets a reply only: never ask_changed for those. Asking you to build it or start now is start_request. When somebody says Turn this into a fix about an explanation you answered, that changes what the request asks for: ask_changed.' : null,
     // #6684: the person who asked for this request (or its project's owner)
@@ -1673,6 +1676,9 @@ const QUIET_TOOL = fn('stay_quiet', 'Say nothing: the newest messages are people
  */
 function toolsFor(place, {
   ownChange = false, otherChange = false, requestChange = false, openChangeCount = 0, platform = false, planWaiting = false,
+  // 30 Nov 2026: a plan its requester was shown, stopped and never built
+  // (homeroom-bot-dm.js stoppedPlanRun): asked for again, it is planned again.
+  planStopped = false,
   // #6537: somebody else's change, made in Claude Code or Codex, whose
   // author (or an admin) is the one writing: the bot may update it.
   takeoverChange = false,
@@ -1744,6 +1750,9 @@ function toolsFor(place, {
     // longer reads the request again by itself (homeroom-bot.js
     // unaddressedActivityByIssue): a change to the plan is asked for here.
     if (planWaiting) tools.push(fn('change_plan', 'Plan this request again with what they asked to change in your plan.', {}, []));
+    // 30 Nov 2026: the same, once that plan stopped waiting unbuilt: asking
+    // for the plan again, or a revised one, plans it again here.
+    else if (planStopped) tools.push(fn('change_plan', 'Plan this request again, with what they asked: your plan for it was shown to its requester and stopped waiting for Build it. The new plan comes here for them to say Build it.', {}, []));
     // Step 5 (11 Nov 2026): a comment is read as a change to the request
     // only when the voice says it is one (homeroom-bot.js refreshApp); with
     // a change of its up, update_change takes it, and under a plan waiting
@@ -2118,6 +2127,12 @@ async function converse(pool, cfg, { app, place, bot, settings, messages, fresh,
   const planWaiting = place.type === 'issue'
     ? (await Promise.resolve().then(() => dmModule(deps).waitingPlanRun(pool, app.id, place.ref)).catch(() => null))?.complicated === true
     : false;
+  // 30 Nov 2026: a plan its requester was shown that stopped waiting and was
+  // never built. Asking for it again plans it again (change_plan), as under a
+  // waiting one: Pourover Coffee #21's "post the revised plan" found no tool.
+  const planStopped = place.type === 'issue' && !planWaiting && !requestChange
+    ? !!(await Promise.resolve().then(() => dmModule(deps).stoppedPlanRun(pool, app.id, place.ref)).catch(() => null))
+    : false;
   // #6537: a change its author made in Claude Code or Codex, and its author
   // (or an admin) is the one writing.
   const takeoverChange = !!change && !ownChange && Number(change.user_id) !== Number(bot.id)
@@ -2137,7 +2152,7 @@ async function converse(pool, cfg, { app, place, bot, settings, messages, fresh,
   const tools = toolsFor(place, {
     ownChange, takeoverChange, otherChange: !!change && Number(change.user_id) !== Number(bot.id),
     requestChange: requestChange?.status === 'promoted', openChangeCount: open.length, platform: !!platform,
-    planWaiting, steerable,
+    planWaiting, planStopped, steerable,
     picturesAllowed: threadPictures.offered({ user: speaker, settings }),
   });
   const ctx = {
@@ -2228,7 +2243,7 @@ async function converse(pool, cfg, { app, place, bot, settings, messages, fresh,
       `Answer what was said to you in ${answerTo}${fresh.length > addressed.length ? ', reading the messages around them' : ''}.`,
     ].join('\n');
     const msgs = [
-      { role: 'system', content: systemPrompt({ app, place, tools, platformRules: safePlatformRules(mayor), takeover: takeoverChange }) },
+      { role: 'system', content: systemPrompt({ app, place, tools, platformRules: safePlatformRules(mayor), takeover: takeoverChange, planStopped }) },
       // With pictures, the words and then each picture after its own line: a
       // provider that refuses them is asked again without (askModel).
       { role: 'user', content: pictures.parts.length ? [{ type: 'text', text: words }, ...pictures.parts] : words },

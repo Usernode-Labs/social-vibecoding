@@ -22,6 +22,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyFile, legacySource } = require('./lib/legacy-script');
 const checkHistory = require('../src/services/check-history');
 
 const ROOT = path.join(__dirname, '..');
@@ -148,9 +149,7 @@ test('the chip prints a rate worth printing, and nothing else', () => {
   sandbox.window = sandbox; sandbox.globalThis = sandbox;
   sandbox.PlatformI18n = require('./lib/platform-i18n').englishPlatformI18n();
   vm.createContext(sandbox);
-  vm.runInContext(
-    `${read('public/js/merge-status.js')}\n`
-    + `${read('public/js/app-view.js')}\n;globalThis.__AppView = AppView;`, sandbox);
+  legacyFile('public/js/merge-status.js', '\n', legacySource('public/js/app-view.js'), '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   const AppView = sandbox.__AppView;
   assert.equal(AppView._flakePercent(null), null, 'never failed');
   assert.equal(AppView._flakePercent(0.02), null, 'below the floor is not worth a chip on every row');
@@ -205,9 +204,7 @@ test('the reason says how many runs disagreed, before it says what broke', () =>
   sandbox.window = sandbox; sandbox.globalThis = sandbox;
   sandbox.PlatformI18n = require('./lib/platform-i18n').englishPlatformI18n();
   vm.createContext(sandbox);
-  vm.runInContext(
-    `${read('public/js/merge-status.js')}\n`
-    + `${read('public/js/app-view.js')}\n;globalThis.__AppView = AppView;`, sandbox);
+  legacyFile('public/js/merge-status.js', '\n', legacySource('public/js/app-view.js'), '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   const AppView = sandbox.__AppView;
   assert.equal(AppView._checkReason({ runs: 3, fails: 1, failureReason: 'Selector not found' }),
     'Failed 1 of 3 runs on this build. Selector not found');

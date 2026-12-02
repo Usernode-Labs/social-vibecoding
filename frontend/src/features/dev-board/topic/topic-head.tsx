@@ -1288,7 +1288,14 @@ export function IssueAssociations({
         </div>
       </form>
   );
-  const chip = (issue: IssueLink) => (
+  const chip = (issue: IssueLink) => issue.missing ? (
+    <span
+      key={issue.n}
+      className="dev-ws-chip dev-topic-issue"
+      data-issue-ref={issue.n}
+      data-issue-missing=""
+    ><b>{`#${issue.n}`}</b><span>{issue.title}</span></span>
+  ) : (
     <a
       key={issue.n}
       href={issue.href}

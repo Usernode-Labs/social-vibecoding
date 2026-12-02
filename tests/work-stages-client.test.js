@@ -32,6 +32,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyFile } = require('./lib/legacy-script');
 
 const { loadTsx } = require('./lib/render-tsx');
 const { englishPlatformI18n, message } = require('./lib/platform-i18n');
@@ -346,7 +347,7 @@ function appView() {
   };
   c.window = c;
   vm.createContext(c);
-  vm.runInContext(fs.readFileSync(path.join(ROOT, 'public/js/app-view.js'), 'utf8'), c);
+  legacyFile('public/js/app-view.js').runInContext(c);
   vm.runInContext('globalThis.av = AppView', c);
   return { av: c.av };
 }

@@ -21,6 +21,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 const { webcrypto } = require('node:crypto');
 
 const root = path.join(__dirname, '..');
@@ -114,7 +115,7 @@ function load({
   sandbox.globalThis = sandbox;
   sandbox.parent = framed ? parent : sandbox;
   vm.createContext(sandbox);
-  vm.runInContext(BLOCK, sandbox);
+  legacyScript(BLOCK).runInContext(sandbox);
   return {
     offline: sandbox.usernode.offline,
     storage,

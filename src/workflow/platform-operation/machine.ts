@@ -26,6 +26,8 @@ export const OPERATIONS: ReadonlySet<string> = new Set([
   'fork.update', 'work.share', 'work.submit', 'work.discard',
   // an admin's release of a faulted workflow instance (web may not write one)
   'workflow.release',
+  // an admin's Re-run release of a stalled release of Homeroom itself
+  'release.rerun',
 ]);
 // What an operation's input may weigh: what a route captured, never a file.
 export const MAX_INPUT_BYTES = 64 * 1024;

@@ -85,8 +85,7 @@ const AppView = {
   // (`request_comments`, routes/chat.js), so the page paints the whole
   // discussion once instead of fetching the comments after paint. This is
   // that answer's one writer; `GroupChat` calls it before the render that
-  // merges the comments into the thread (`_requestThreadRows`). The feed's
-  // own lazy preview (`_wireFeedComments`) still fills the same cache.
+  // merges the comments into the thread (`_requestThreadRows`).
   _takeIssueComments(slug, ref, payload) {
     if (!slug || ref == null || !payload) return;
     AppView._ghComments.set(AppView._ghCommentsKey(slug, Number(ref)), {
@@ -420,7 +419,9 @@ const AppView = {
   _defaultKanbanFilters() {
     // #1935: `assignedToMe` / `yours` are the strip's two quick
     // toggles — one tap, no dialog — for the viewer's own board.
-    return { q: '', priority: null, assignee: null, category: null, needsVote: false, theme: null, assignedToMe: false, yours: false, stage: null };
+    // 1 Dec 2026 (one task list): `kind`, the Homeroom bot tab's kinds
+    // (change, request, vote, solo), which the new Workshop's Filters offers.
+    return { q: '', priority: null, assignee: null, category: null, needsVote: false, theme: null, assignedToMe: false, yours: false, stage: null, kind: null };
   },
   // `?q=<text>` — a deep link to a surface already narrowed to a search, the
   // way `?col=` reaches a column and `?ws=` a tab. Free text, matched by
@@ -490,6 +491,11 @@ const AppView = {
     try {
       const parsed = raw ? JSON.parse(raw) : null;
       if (parsed && typeof parsed === 'object') stored = { ...def, ...parsed };
+      // With the new Workshop on, "Assigned to you" is not offered, so one
+      // left on in storage is dropped rather than narrowing the board unseen.
+      if (AppView._newWorkshop()) stored.assignedToMe = false;
+      // The kind is the new Workshop's alone, and only one of the four.
+      if (!AppView._newWorkshop() || !AppView.KANBAN_KINDS.includes(stored.kind)) stored.kind = null;
     } catch { stored = def; }
     // `?yours=1`: All items narrowed to your work, as a link (the Homeroom
     // bot tab's rows, a declared check). Consumed on the first load, as `?q=`
@@ -628,46 +634,25 @@ const AppView = {
     return stamp(b) - stamp(a) || Number(b.item?.id || 0) - Number(a.item?.id || 0)
       || String(a.kind).localeCompare(String(b.kind));
   },
-  // Was this click (or key) inside a fold wrapper — a Workshop row, a Board
-  // row, or the open card either folds to (card/fold.tsx)? The fold owns
-  // those; the delegated handlers above stand aside for them.
+  // Was this click (or key) inside a Workshop or Board row? #4486: All
+  // items' columns draw the Workshop's row (workshop/work-row.tsx), which
+  // carries the item's hooks and opens the item's page through its own
+  // link, beside the board on a wide window. A click inside one that lands
+  // off the link (the status bar, the 💬 count) is the row's too, so the
+  // delegated handlers above stand aside for `.dev-ws-wrow`. (The name is
+  // from the fold, the row that unfolded in place, which is gone.)
   //
-  // Read off `composedPath()`, NOT `e.target.closest()`, and the difference
-  // is the whole bug this replaced. The fold's React listener sits on the
-  // portal host inside #dev-body, so it runs BEFORE the handler here, and
-  // React flushes the state update it makes in a microtask. On a real
-  // click the browser runs microtasks between listeners, so by the time
-  // the event reaches #dev-body the row that was clicked has already been
-  // replaced by the card (or the card by the row): `e.target` is a detached
-  // node, `closest()` from it finds no wrapper, the guard missed, and the
-  // row's own data-issue-row hook opened the item full-screen. The composed
-  // path is captured when dispatch begins and still holds the ancestors the
-  // target had. A scripted `el.click()` runs no microtask mid-dispatch, so
-  // the target is still attached and the old check passed — which is why
-  // the ?shot=board-open capture's predecessor could not catch this.
-  //
-  // #4486: AND THE BOARD'S ROWS. All items' columns and By category's lanes
-  // draw the Workshop's row (workshop/work-row.tsx), which carries the item's
-  // hooks like the folded card it replaced and opens the item's page through
-  // its own link, beside the board on a wide window. A click inside one that
-  // lands off the link (the status bar, the 💬 count) is the row's too, so
-  // the handler stands aside for `.dev-ws-wrow` as it does for a fold.
+  // Read off `composedPath()`, NOT `e.target.closest()`: a React listener on
+  // the portal host inside #dev-body runs BEFORE the handler here, and a
+  // repaint it causes can detach `e.target` by the time the event arrives,
+  // so `closest()` from it would find no row. The composed path is captured
+  // when dispatch begins and still holds the ancestors the target had.
   _inFoldWrapper(e) {
-    const own = (n) => !!(n && n.classList
-      && (n.classList.contains('dev-ws-rowwrap') || n.classList.contains('dev-ws-wrow')));
+    const own = (n) => !!(n && n.classList && n.classList.contains('dev-ws-wrow'));
     const path = e && typeof e.composedPath === 'function' ? e.composedPath() : null;
     if (path && path.length) return path.some(own);
     const t = e && e.target;
-    return !!(t && typeof t.closest === 'function' && t.closest('.dev-ws-rowwrap, .dev-ws-wrow'));
-  },
-  // `?cards=open` — every board card drawn unfolded: the board as it was
-  // before its columns folded their cards to rows (#1787), and the state the
-  // declared checks that read a card's inner anatomy run in. Read on every
-  // view build like ?col=, never stored: it describes this page load.
-  _cardsOpen() {
-    try {
-      return new URLSearchParams(window.location.search).get('cards') === 'open';
-    } catch { return false; }
+    return !!(t && typeof t.closest === 'function' && t.closest('.dev-ws-wrow'));
   },
   // Active tab as used by the render — never trusts the field blindly, so a
   // bad assignment can't produce a board with every column hidden.
@@ -1241,36 +1226,11 @@ const AppView = {
           (scope || head)?.querySelector(want)?.click();
         }, 300);
       }
-      // #1585's check asserts that a feed issue row previews its recent
-      // comments, and it had no route that could show one.
-      //
-      // The rows are real and so are the comments. What is not reachable
-      // from a plain URL is the STATE: the comment slots fill from an
-      // IntersectionObserver (see _wireFeedComments — thirty issues must not
-      // fire thirty requests on paint), and the feed is a chronological merge
-      // of issues, proposals, governance rows, shared sessions, the
-      // discussion and merged work. On a busy app the first ISSUE row sits
-      // well below the fold, so nothing scrolls to it, so nothing fills it,
-      // and the check read a screen on which its own claim was simply not
-      // being made. It passed or failed on how busy the app had been that
-      // hour, which is not a test.
-      //
-      // So this link goes to the first slot and fills it. Directly, not by
-      // scrolling and hoping the observer fires: the observer is an
-      // OPTIMISATION and racing it is what made the check flaky in the first
-      // place. `_fillFeedComments` is the same function the observer calls,
-      // through the same cache and the same endpoint, so this exercises the
-      // product's path rather than a second one written for a test.
-      //
-      // It scrolls too, because a before/after capture has to SHOW the row.
-      // Pure UI state: one GET the observer would have made anyway, no
-      // writes, not env-gated — so the "before" side of a capture works.
       // Every theme starts shut, so a THEME's contents — the stage lanes and
       // the folded rows in them — are now only reachable by tapping one. This
       // is the URL that reaches them: it opens the first theme and stops
       // there, leaving every row folded, which is what the declared check for
-      // the lanes selects. `feed-comments` below opens a theme AND unfolds a
-      // row inside it, so it cannot stand in for this one.
+      // the lanes selects.
       if (shot === 'themes') {
         AppView._workshopShot = 'themes';
       }
@@ -1379,38 +1339,6 @@ const AppView = {
           if (document.querySelector('.dev-ws-side[data-ws-side]')) { done(); return; }
           const row = document.querySelector('#dev-kanban .dev-ws-wrow-link');
           if (row) row.click();
-        }, 300);
-      }
-      if (shot === 'feed-comments') {
-        // The slot only exists inside an unfolded card. #4486: By category's
-        // rows open the item's page and no longer unfold, so the checks ride
-        // this link on the board with its cards open (`group=stage&cards=open`),
-        // where every card is drawn unfolded; this fills the first slot and
-        // brings it on screen. (The view model's autoExpand still opens the
-        // theme that row is in, for a By category route.)
-        AppView._workshopShot = 'feed-comments';
-        let tries = 0;
-        const done = () => {
-          clearInterval(tick);
-          document.removeEventListener('pointerdown', onUserInput, true);
-          document.removeEventListener('keydown', onUserInput, true);
-        };
-        // A human who opens this link must not be scrolled around after
-        // their first real gesture. Same guard the ⋯ menu link uses.
-        const onUserInput = (e) => { if (!e || e.isTrusted) done(); };
-        document.addEventListener('pointerdown', onUserInput, true);
-        document.addEventListener('keydown', onUserInput, true);
-        const tick = setInterval(() => {
-          // Give up on a route change, and cap the window so a link left
-          // open in a real tab cannot keep polling.
-          if (App.currentApp !== slug || (tries += 1) > 40) { done(); return; }
-          const slot = document.querySelector('#dev-workshop .dev-feed-comments[data-comments-for]');
-          if (!slot) return; // the workshop's fetches have not landed yet
-          // Arrived: the slot has rendered a comment. Stop, but leave the
-          // page where it is.
-          if (slot.querySelector('.dev-feed-comment-time')) { done(); return; }
-          slot.scrollIntoView({ block: 'center' });
-          AppView._fillFeedComments(slot);
         }, 300);
       }
       // #3620: `?shot=tab-back` walks the reported flow, which a declared check
@@ -5154,17 +5082,15 @@ const AppView = {
       // in place — and every repaint collapsed the list again. Open/closed
       // is component state now (card/list-rows.tsx) and survives repaints,
       // so both the branch and that helper are gone.
-      // A card inside a fold wrapper — the Workshop's rows, and the Board's
-      // columns since they fold too (card/fold.tsx) — is the fold's: its own
-      // handler opens and closes it, and the open card's "Open page ›" pill
-      // (#1886) is the route out. Both sizes keep their data-*-row hooks so the checks and the
-      // lookups below still find the item; this is what stops a click on
-      // them opening it full-screen. See _inFoldWrapper for why it reads the
-      // event's path rather than the target's ancestors.
+      // A Workshop or Board row opens its item's page through its own link.
+      // The row keeps its data-*-row hook so the checks and the lookups below
+      // still find the item; this is what stops a click elsewhere on it
+      // opening the item full-screen as well. See _inFoldWrapper for why it
+      // reads the event's path rather than the target's ancestors.
       //
       // It sits ABOVE the control guard rather than below it so the
       // discussion branch can sit between the two. Both arms only `return`,
-      // so which one a click on a link inside a fold takes is not
+      // so which one a click on a link inside a row takes is not
       // observable; `_inFoldWrapper` is a pure read of the event path.
       if (AppView._inFoldWrapper(e)) return;
       // The general discussion's row. It is not a topic — the chat is a
@@ -5212,7 +5138,7 @@ const AppView = {
     // Space activate, mirroring the old strip's per-row keydown wiring.
     bodyEl.addEventListener('keydown', (ev) => {
       if (ev.key !== 'Enter' && ev.key !== ' ') return;
-      // The folded row handles its own Enter and Space (it is the toggle).
+      // A Workshop or Board row handles its own keys (its link).
       if (AppView._inFoldWrapper(ev)) return;
       const el = ev.target.closest
         && ev.target.closest('[data-session-chip], [data-shared-session-row]');
@@ -5704,6 +5630,14 @@ const AppView = {
         if (App._abandonWorkshopResume?.()) return;
         if (ref.kind === 'gov' && window.PlatformUI && PlatformUI.toast) {
           PlatformUI.toast(PlatformI18n.t('changes:discussion.openFailed'));
+        }
+        // 1 Dec 2026: a request this project has no request for (the read
+        // answered, with nothing) says so on its own page, rather than
+        // bouncing to the Workshop as if the tap did nothing.
+        const slot = ref.kind === 'issue' && live() ? document.getElementById('dev-topic-thread') : null;
+        if (slot) {
+          AppView._renderRequestGone(slot, ref.id);
+          return;
         }
         App.switchTab('dev');
         return;
@@ -6454,6 +6388,58 @@ const AppView = {
   },
   _issueRowReads: null,
 
+  // ── A LINKED REQUEST THAT IS GONE (1 Dec 2026) ──────────────────────
+  //
+  // A change can name a request this project no longer has (its row was
+  // removed or never carried over). The board's lists cannot say so: they
+  // hold open requests only, so a closed one is missing from them too. One
+  // read of the request's own address per project and number answers it: a
+  // 404 is gone, and the change page draws its chip as "#N not found",
+  // plain text. Any other failure is asked again on a later paint. Its own
+  // map, never `_topicIssue`, so the change on screen keeps its topic.
+  _requestGone: new Map(),
+  _requestGoneKey(n) {
+    const slug = (AppView.appData && AppView.appData.slug) || App.currentApp;
+    const num = Number(n);
+    return slug && Number.isInteger(num) && num > 0 ? { slug, num, key: `${slug}:${num}` } : null;
+  },
+  _linkedRequestGone(n) {
+    const k = AppView._requestGoneKey(n);
+    return !!k && AppView._requestGone.get(k.key) === true;
+  },
+  _probeLinkedRequest(n) {
+    const k = AppView._requestGoneKey(n);
+    if (!k || AppView._requestGone.has(k.key) || typeof fetch !== 'function') return;
+    AppView._requestGone.set(k.key, null);
+    fetch(`/api/apps/${encodeURIComponent(k.slug)}/github-issues/${k.num}${AppView._demoQS()}`)
+      .then((res) => {
+        if (res.status === 404) {
+          AppView._requestGone.set(k.key, true);
+          const t = AppView._devTopic;
+          if (t && (t.kind === 'proposal' || t.kind === 'session') && App.currentApp === k.slug) AppView._renderTopicHead();
+        } else if (res.ok) {
+          AppView._requestGone.set(k.key, false);
+        } else {
+          AppView._requestGone.delete(k.key);
+        }
+      })
+      .catch(() => { AppView._requestGone.delete(k.key); });
+  },
+  // A request's address for a request this project does not have: the page
+  // says so where its discussion would be, with a way back to the Workshop,
+  // rather than dropping the reader on the Workshop with no word.
+  _renderRequestGone(host, number) {
+    if (typeof GroupChat !== 'undefined' && GroupChat.unmountThread) GroupChat.unmountThread();
+    host.innerHTML = `
+      <div id="dev-topic-request-gone" data-request-gone="${Number(number) || ''}" class="flex h-full min-h-0 flex-col items-center justify-center gap-3 px-6 py-10 text-center">
+        <p class="text-[15px] font-semibold text-zinc-900 dark:text-zinc-100">${PlatformI18n.htmlText('changes:requestGone.title')}</p>
+        <p class="text-[13px] text-zinc-600 dark:text-zinc-400">${PlatformI18n.htmlText('changes:requestGone.note', { number: Number(number) || '' })}</p>
+        <button type="button" id="dev-topic-request-gone-back" class="inline-flex h-9 items-center rounded-full bg-zinc-100 px-4 text-sm font-semibold text-zinc-800 hover:bg-zinc-200 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700 un-touch-target">${PlatformI18n.htmlText('changes:requestGone.back')}</button>
+      </div>`;
+    const back = host.querySelector('#dev-topic-request-gone-back');
+    if (back) back.addEventListener('click', () => App.switchTab('dev'));
+  },
+
   // #665/#2327: pure predicate behind _renderTopicHead's repaint guard.
   // A live refresh must not remount whichever inline title editor is open
   // and discard the author's typed text. Open changes have both
@@ -6775,17 +6761,48 @@ const AppView = {
   // #6680: the viewer's own private thread that filed this request (or posted
   // its plan there), which the page links back to. The server fills it for
   // the thread's owner only; absent from an older server.
+  // 1 Dec 2026: with the design the plan was made from, when it says so
+  // (`designVersion`, and `artifactId` for a thread's later artifact), so the
+  // card's "Open design v…" door (request-head.tsx) has what it reads.
+  // Keeping the root alone left the door undrawn on every surface.
   _fromThreadOf(issue) {
-    const rootId = Number(issue?.fromThread?.rootId);
-    return Number.isSafeInteger(rootId) && rootId > 0 ? { rootId } : null;
+    const from = issue?.fromThread;
+    const rootId = Number(from?.rootId);
+    if (!Number.isSafeInteger(rootId) || rootId <= 0) return null;
+    const out = { rootId };
+    const version = Number(from.designVersion);
+    if (Number.isSafeInteger(version) && version > 0) out.designVersion = version;
+    const artifact = Number(from.artifactId);
+    if (Number.isSafeInteger(artifact) && artifact > 0) out.artifactId = artifact;
+    return out;
+  },
+
+  // 1 Dec 2026: the request's own read (`_fetchIssueByNumber`, held in
+  // `_topicIssue`) when the row the page draws from is another copy of the
+  // same request: the board's list row, which `_findItem` prefers and which
+  // every board load replaces. Only the own read carries Homeroom bot's
+  // summary and the viewer's `fromThread`, so the card reads those from it
+  // rather than falling back to the asker's words after a list reload.
+  _requestOwnRead(issue) {
+    const read = AppView._topicIssue;
+    if (!issue || !read || read === issue) return null;
+    if (Number(read.number) !== Number(issue.number)) return null;
+    if (AppView._topicIssueSlug !== (AppView.appData && AppView.appData.slug)) return null;
+    return read;
   },
 
   _requestView(issue) {
     const n = issue.number;
+    // 1 Dec 2026: the topic under the title is the request's own (the one
+    // the group voted), never the board's placement of it. The placement is
+    // read with the Workshop's lists, so the page showed a topic beside the
+    // Workshop's list that the same page in the Homeroom bot tab's column,
+    // or opened by its address, never did. The board's cards keep it.
+    const own = AppView._requestOwnRead(issue);
+    const summarySrc = issue.summary || (own && own.summary) || null;
     const top = issue.category && issue.category.top;
-    const placed = top ? null : AppView._placedCategoryFor('issue', n);
     const meta = top ? AppView._categoryMeta(top) : null;
-    let category = meta ? meta.label : (placed ? placed.name : (top || null));
+    let category = meta ? meta.label : (top || null);
     if (category) category = category.charAt(0).toUpperCase() + category.slice(1);
     const askedAt = issue.createdAt || null;
     const stamp = askedAt && typeof GroupChat !== 'undefined' && GroupChat._stamp
@@ -6803,11 +6820,11 @@ const AppView = {
       title: issue.title || '',
       similar: AppView._twinOf(issue),
       // #6680: the thread the viewer filed it from, for the link under its words.
-      fromThread: AppView._fromThreadOf(issue),
+      fromThread: AppView._fromThreadOf(issue.fromThread || !own ? issue : own),
       // Homeroom bot's summary of the thread (services/request-summary.js),
       // which the card shows in place of the asker's words once there is one.
-      summary: issue.summary && typeof issue.summary.text === 'string' && issue.summary.text.trim()
-        ? { text: issue.summary.text.trim(), basis: ['plan', 'change', 'changes'].includes(issue.summary.basis) ? issue.summary.basis : 'plan' }
+      summary: summarySrc && typeof summarySrc.text === 'string' && summarySrc.text.trim()
+        ? { text: summarySrc.text.trim(), basis: ['plan', 'change', 'changes'].includes(summarySrc.basis) ? summarySrc.basis : 'plan' }
         : null,
       titleEditing: canEditTitle && AppView._editingIssueTitle === n ? { issue: n, initial: issue.title || '' } : null,
       bodyHtml: words.text.trim() ? AppView._issueBodyHtml({ body: words.text }) : '',
@@ -7300,6 +7317,9 @@ const AppView = {
       words: card.says ? card.words : null,
       action,
       closed: closed && !merged ? (when ? t(closedIds.when, { when }) : t(closedIds.alone)) : null,
+      // 1 Dec 2026: how and when, for the timeline's Closed step (topic/rail-model.ts).
+      closedHow: closed && !merged ? how : null,
+      closedAt: closed && !merged ? (issue.closedAt || null) : null,
       // The sentence is where Homeroom bot's work stands, plan included: no
       // "Plan v1 is ready for comments." after it (request-head.tsx).
       botSays: !merged && card.says && card.act !== 'start',
@@ -8078,6 +8098,12 @@ const AppView = {
     }
     body.issues = (item.linked_issues || []).map((n) => {
       const issue = AppView._findItem('issue', Number(n));
+      // 1 Dec 2026: a request the change names that this project no longer
+      // has (its row is gone) is said as such, as plain text: its address
+      // would only open "This request no longer exists".
+      const gone = !issue && AppView._linkedRequestGone(n);
+      if (!issue && !gone) AppView._probeLinkedRequest(n);
+      if (gone) return { n, title: PlatformI18n.t('changes:request.notFound'), href: '', missing: true };
       return { n, title: issue?.title || PlatformI18n.t('changes:request.fallbackTitle', { number: n }), href: body.details.linked.find((link) => Number(link.n) === Number(n))?.href || `#app/${AppView.appData?.slug || App.currentApp}/dev/issues/${n}` };
     });
     // #2371: before review the author still needs something to read. The
@@ -8330,10 +8356,10 @@ const AppView = {
   // Details sheet and the ⋯ read.
   _changeThreadView(kind, item, card, body) {
     const n = parseInt(item.pr_number, 10) || 0;
+    // 1 Dec 2026: the change's own topic, as a request's (_requestView).
     const top = item.category && item.category.top;
-    const placed = top ? null : AppView._placedCategoryFor('proposal', item.id);
     const meta = top ? AppView._categoryMeta(top) : null;
-    let category = meta ? meta.label : (placed ? placed.name : (top || null));
+    let category = meta ? meta.label : (top || null);
     if (category) category = category.charAt(0).toUpperCase() + category.slice(1);
     const hero = body.hero || {};
     const author = hero.author || PlatformI18n.t('changes:page.thread.authorUnknown');
@@ -8644,6 +8670,7 @@ const AppView = {
     'request-closed': 'core:change.closedWhy.requestClosed',
     'red-checks': 'core:change.closedWhy.redChecks',
     'stale-pr': 'core:change.closedWhy.stale',
+    'never-built': 'core:change.closedWhy.neverBuilt',
     'campaign-refused': 'core:change.closedWhy.campaignRefused',
     'pr-closed': 'core:change.closedWhy.prClosed',
     'pr-merged': 'core:change.closedWhy.prMerged',
@@ -9134,23 +9161,41 @@ const AppView = {
     };
   },
 
-  // Fix it from the change's page (failed-checks.ts askFix): the viewer's
-  // thread with Homeroom bot about the change (askBotForChanges), where they
-  // ask it to fix what failed. Only for the change's author, on a change
-  // with a blocking failure that is still open to more work. Anybody else
-  // keeps the re-run alone.
+  // Fix it from the change's page (failed-checks.ts askFix). For a change
+  // its author made in their own coding tool (`inThread`), Homeroom bot can
+  // update it when asked in its thread (homeroom-bot-takeover.js mayAsk), so
+  // Fix it writes that ask, naming the first blocking check that failed, in
+  // the page's reply box for them to send. Otherwise it opens their thread
+  // with Homeroom bot about the change (askBotForChanges), which "Ask
+  // privately instead" opens for both. Only for the change's author, on a
+  // change with a blocking failure that is still open to more work. Anybody
+  // else keeps the re-run alone.
   _fixChecksView(item) {
     if (!item || AppView.readOnly || item.check_state !== 'failing' || !item.checks_checked_at) return null;
     if (!['active', 'paused', 'promoted'].includes(item.status)) return null;
     if (!(typeof App !== 'undefined' && App.user && Number(item.user_id) === Number(App.user.id))) return null;
-    const failing = (Array.isArray(item.test_results) ? item.test_results : [])
-      .some((r) => r && typeof r === 'object' && r.status !== 'pass' && !r.advisory);
-    if (!failing) return null;
+    const first = (Array.isArray(item.test_results) ? item.test_results : [])
+      .find((r) => r && typeof r === 'object' && r.status !== 'pass' && !r.advisory);
+    if (!first) return null;
     return {
       changeId: Number(item.id),
       prNumber: parseInt(item.pr_number, 10) || null,
       title: AppView._changeTitle(item),
+      failing: AppView._failingName(item),
+      inThread: !!item.external_agent && !item.is_headless,
     };
+  },
+
+  // The first blocking failure by name, for Fix it's ready message: the
+  // unit suite's first failing test, else the check that failed. Null when
+  // the run names none.
+  _failingName(item) {
+    let r = null;
+    try { r = AppView._failureRow(AppView._checksVerdictView(item)); } catch (_) { r = null; }
+    if (!r) return null;
+    const d = r.unit && r.details && r.details[0];
+    const name = String((d && d.test) || r.name || '').replace(/\s+/g, ' ').trim();
+    return name || null;
   },
 
   // #4452 — the Testing card: the preview build and both kinds of checks
@@ -10627,6 +10672,13 @@ const AppView = {
         AppView._topicGov = known;
       }
     }
+    // 1 Dec 2026: the board's list row a request paints from first carries
+    // no Homeroom bot summary and no "from your thread" link: only the
+    // request's own read sends them (routes/issues.js). So a request the list
+    // holds is read once as well, sharing `_issueRowReads` with a burst, and
+    // the card takes the summary when it lands (`_requestOwnRead`).
+    const ownRead = kind === 'issue' && known
+      ? Promise.resolve(AppView._fetchIssueByNumber(id)).catch(() => null) : null;
     const itemRead = known ? Promise.resolve(known) : (async () => {
       if (kind === 'gov') return AppView._fetchGovProposalById(id);
       if (kind === 'issue') return AppView._fetchIssueByNumber(id);
@@ -10652,6 +10704,9 @@ const AppView = {
         Promise.all([
           Promise.resolve(itemRead).catch(() => null),
           Promise.resolve(threadRead).catch(() => null),
+          // While the previous page is held, the request's own read is
+          // waited for too, so its card paints once, with the summary.
+          Promise.resolve(ownRead).catch(() => null),
         ]).then(() => true),
         new Promise((resolve) => setTimeout(() => resolve(false), AppView.TOPIC_SWAP_CAP_MS)),
       ]));
@@ -10706,6 +10761,11 @@ const AppView = {
     // that, so the panel paints once more when it has.
     await new Promise((resolve) => setTimeout(resolve, 0));
     if (current()) AppView._renderTopicHead();
+    // The request's own read, when it lands after the first paint.
+    if (ownRead) {
+      const row = await ownRead;
+      if (row && current()) AppView._renderTopicHead();
+    }
   },
   // `kind`/`id` name the panel's own item: a panel closing after its page
   // gave way to another topic (#4480) leaves that topic's thread alone.
@@ -10833,22 +10893,44 @@ const AppView = {
   // and fork on collaborator state), so a row that mounts later would never be
   // wired. Aborting and re-binding gets both — exactly one handler per node,
   // and newly arrived rows always have one.
+  // A sheet row's words. A row's title can hold a second, quieter run after
+  // its name (App secrets' "No manifest yet", filled into #dc-secrets-state):
+  // two flex items on the desktop menu, with a gap between. `textContent`
+  // has no gap, so the sheet read "App secretsNo manifest yet"; the runs are
+  // joined with a middle dot instead. A title with one run reads as before.
+  _plusRowLabel(titleEl, node) {
+    const runs = Array.from(titleEl?.childNodes || [])
+      .map((part) => (part.textContent || '').replace(/\s+/g, ' ').trim())
+      .filter(Boolean);
+    if (runs.length) return runs.join(' · ');
+    return (titleEl?.textContent || node.textContent).replace(/\s+/g, ' ').trim();
+  },
+  // A Settings & rules sheet's rows, in DOM order, so a group heading arrives
+  // between the rows it heads. A method, not a closure of _wirePlusMenu,
+  // because the head's pencil (actions-row.tsx `direct`) presents the same
+  // panel as the same sheet without the ⋯ being on the page.
+  _plusSheetActions(nodes) {
+    return nodes.map((node) => {
+      if (!node.hasAttribute('data-plus')) {
+        return { heading: true, label: node.textContent.replace(/\s+/g, ' ').trim() };
+      }
+      const titleEl = node.querySelector('[data-plus-title]') || node.querySelector('span');
+      const glyph = node.querySelector('svg')?.cloneNode(true);
+      if (glyph) glyph.removeAttribute('class');
+      return {
+        label: AppView._plusRowLabel(titleEl, node),
+        iconEl: glyph || undefined,
+        // Phone review #115: Leave is red in the sheet as in the menu.
+        destructive: node.hasAttribute('data-plus-destructive'),
+        handler: () => node.click(),
+      };
+    });
+  },
   _wirePlusMenu(content) {
     const btn = document.getElementById('dev-plus-btn');
     const menu = document.getElementById('dev-plus-menu');
     if (!btn || !menu) return;
-    // A sheet row's words. A row's title can hold a second, quieter run after
-    // its name (App secrets' "No manifest yet", filled into #dc-secrets-state):
-    // two flex items on the desktop menu, with a gap between. `textContent`
-    // has no gap, so the sheet read "App secretsNo manifest yet"; the runs are
-    // joined with a middle dot instead. A title with one run reads as before.
-    const rowLabel = (titleEl, node) => {
-      const runs = Array.from(titleEl?.childNodes || [])
-        .map((part) => (part.textContent || '').replace(/\s+/g, ' ').trim())
-        .filter(Boolean);
-      if (runs.length) return runs.join(' · ');
-      return (titleEl?.textContent || node.textContent).replace(/\s+/g, ' ').trim();
-    };
+    const rowLabel = AppView._plusRowLabel;
     AppView._plusMenuAbort?.abort();
     const ac = new AbortController();
     AppView._plusMenuAbort = ac;
@@ -10869,21 +10951,7 @@ const AppView = {
     };
     // A sheet's rows, in DOM order, so a group heading arrives between the
     // rows it heads (see below).
-    const sheetActions = (nodes) => nodes.map((node) => {
-      if (!node.hasAttribute('data-plus')) {
-        return { heading: true, label: node.textContent.replace(/\s+/g, ' ').trim() };
-      }
-      const titleEl = node.querySelector('[data-plus-title]') || node.querySelector('span');
-      const glyph = node.querySelector('svg')?.cloneNode(true);
-      if (glyph) glyph.removeAttribute('class');
-      return {
-        label: rowLabel(titleEl, node),
-        iconEl: glyph || undefined,
-        // Phone review #115: Leave is red in the sheet as in the menu.
-        destructive: node.hasAttribute('data-plus-destructive'),
-        handler: () => node.click(),
-      };
-    });
+    const sheetActions = AppView._plusSheetActions;
     // The rows a keyboard can reach (QA 2026-09-24 Q18).
     const PLUS_ROWS = 'button[data-plus]:not([disabled])';
     // The hub's row to Homeroom bot. Read before the handlers below so the
@@ -11162,10 +11230,33 @@ const AppView = {
   // fills `live_at`, which statusPillState reads; without it a freshly merged
   // row must carry `live_at: null` or it would read ✓ Live too early.
   noteSessionMerged(sessionId, appSlug, opts) {
-    if (!appSlug || AppView._devDataSlug !== appSlug) return false;
     const id = Number(sessionId);
     if (!Number.isFinite(id)) return false;
     const live = !!(opts && opts.live);
+    // #7296: the chat's vote card resolves ONLY from AppView.voteState
+    // (GroupChat._resolvePr), and that snapshot holds its own row objects,
+    // not the board lists below. Patch it first and tell the chat to
+    // re-derive its cards, so a merge flips them in place instead of at the
+    // next snapshot read. Session ids are global, so this is safe even when
+    // another app's lists are loaded and off the dev tab.
+    const vs = AppView.voteState;
+    const held = vs && vs.bySession ? vs.bySession[String(id)] : null;
+    let patch = null;
+    if (held && (held.status === 'promoted' || held.status === 'merging'
+        || (live && held.status === 'merged'))) {
+      const kept = held.live_at !== null && held.live_at !== undefined;
+      patch = { status: 'merged', live_at: live ? (kept ? held.live_at : new Date().toISOString()) : null };
+      Object.assign(held, patch);
+      // Both maps must name the same patched row, or the card resolves the
+      // stale copy by PR number.
+      if (vs.byPrNumber && held.pr_number != null) {
+        vs.byPrNumber[String(held.pr_number)] = held;
+      }
+      if (typeof GroupChat !== 'undefined' && GroupChat.refreshVoteControls) {
+        GroupChat.refreshVoteControls();
+      }
+    }
+    if (!appSlug || AppView._devDataSlug !== appSlug) return false;
     // The lists _topicRowFor reads. The open topic row is often the very
     // object in _proposals, so patch each row object once.
     const rows = [];
@@ -11175,8 +11266,10 @@ const AppView = {
     }
     if (AppView._topicProposal && Number(AppView._topicProposal.id) === id
         && !rows.includes(AppView._topicProposal)) rows.push(AppView._topicProposal);
-    let patch = null;
     for (const row of rows) {
+      // The snapshot row may BE a board row (publishVoteState shares them),
+      // and it was already patched above.
+      if (row === held) continue;
       const moving = row.status === 'promoted' || row.status === 'merging';
       // A second merged event is a no-op, except that `live` fills `live_at`
       // on a row that merged before production ran it.
@@ -11935,6 +12028,30 @@ const AppView = {
     return run;
   },
 
+  // #7296: build AppView.voteState from a promoted list and a merged list.
+  // A change can appear in BOTH — /promoted was read before the merge and
+  // /merged after it — and the merged row is the authority. Indexing
+  // promoted first and merged last lets the merged row win in both maps;
+  // the old `[...merged, ...promoted]` let the stale promoted copy shadow it.
+  // A promoted row with no merged twin is unchanged, and the PR-number map
+  // stays keyed only by rows that carry one. Close-issue rows stay OUT of
+  // voteState: it is a PR concept keyed by chat_sessions ids, and issues.id
+  // can collide with those numerically.
+  _buildVoteState(mergedRows, promoted, majority, activeUsers) {
+    const rows = Array.isArray(promoted) ? promoted : [];
+    const merged = (Array.isArray(mergedRows) ? mergedRows : [])
+      .filter((r) => r && (r.row_type || 'pr') === 'pr');
+    const voteRows = [...rows, ...merged];
+    return {
+      bySession: Object.fromEntries(voteRows.map((pr) => [String(pr.id), pr])),
+      byPrNumber: Object.fromEntries(
+        voteRows.filter((pr) => pr.pr_number != null).map((pr) => [String(pr.pr_number), pr])
+      ),
+      majority: majority || 1,
+      activeUsers: activeUsers || 1,
+    };
+  },
+
   // Fetch the vote snapshot (promoted + merged) that powers the vote cards
   // under a chat's rows about a change (AppView.voteState — see
   // group-chat.js refreshVoteControls). The chat sub-tab calls this in
@@ -11948,18 +12065,10 @@ const AppView = {
       const promotedData = promotedRes.ok ? await promotedRes.json() : { promoted: [] };
       const merged = mergedRes.ok ? (await mergedRes.json()).merged : [];
       const promoted = promotedData.promoted || [];
-      // Promoted/merging fill in last so an open PR's live row always
-      // wins over its merged snapshot.
-      const voteRows = [...(merged || []), ...promoted];
       promoted.forEach((pr) => AppView._overlayPendingVote(pr));
-      AppView.voteState = {
-        bySession: Object.fromEntries(voteRows.map((pr) => [String(pr.id), pr])),
-        byPrNumber: Object.fromEntries(
-          voteRows.filter((pr) => pr.pr_number != null).map((pr) => [String(pr.pr_number), pr])
-        ),
-        majority: promotedData.majority || 1,
-        activeUsers: promotedData.activeUsers || 1,
-      };
+      AppView.voteState = AppView._buildVoteState(
+        merged, promoted, promotedData.majority, promotedData.activeUsers
+      );
       if (typeof GroupChat !== 'undefined' && GroupChat.refreshVoteControls) {
         GroupChat.refreshVoteControls();
       }
@@ -12700,18 +12809,7 @@ const AppView = {
       // so the first phase is whole, and once from the fresh rows when the
       // Done list lands.
       const publishVoteState = (mergedRows) => {
-        const voteRows = [
-          ...(mergedRows || []).filter((r) => (r.row_type || 'pr') === 'pr'),
-          ...promoted,
-        ];
-        AppView.voteState = {
-          bySession: Object.fromEntries(voteRows.map((pr) => [String(pr.id), pr])),
-          byPrNumber: Object.fromEntries(
-            voteRows.filter((pr) => pr.pr_number != null).map((pr) => [String(pr.pr_number), pr])
-          ),
-          majority,
-          activeUsers,
-        };
+        AppView.voteState = AppView._buildVoteState(mergedRows, promoted, majority, activeUsers);
         if (typeof GroupChat !== 'undefined' && GroupChat.refreshVoteControls) {
           GroupChat.refreshVoteControls();
         }
@@ -13012,22 +13110,42 @@ const AppView = {
   // verdict on the last merge commit. App state, so it is said once above
   // the cards rather than once per card — the per-card ledger still carries
   // the step, but a collapsed ledger is where the pause hid for an
-  // afternoon. The resume verb is offered on the server's rule (full admin,
-  // not read-only), which is the same rule the route enforces.
+  // afternoon. It says where the fix request stands (`mainCheck.fix`, read
+  // off the request's own work state) and opens it; the test's name is that
+  // request's title. The resume verb is offered on the server's rule (full
+  // admin, not read-only), which is the same rule the route enforces.
   _renderMainPauseNotice() {
     const mc = AppView._proposalsCtx && AppView._proposalsCtx.mainCheck;
     const paused = !!(mc && mc.paused);
-    // "since <sha>" is the red commit the pause is about (pausedSha); while
-    // a newer merge is being re-tested, `sha` is that newer commit instead.
-    const redSha = paused ? (mc.pausedSha || mc.sha) : null;
+    const confirming = paused && !!mc.confirming;
+    const slug = (AppView.appData && AppView.appData.slug) || null;
+    const fix = paused && !confirming && mc.fix && typeof mc.fix === 'object' ? mc.fix : null;
+    const requestNumber = paused && Number.isInteger(mc.requestNumber) && mc.requestNumber > 0
+      ? mc.requestNumber : null;
+    const STEPS = ['planning', 'building', 'checking', 'vote', 'merged', 'stuck'];
+    // A request filed but not readable yet is being worked on; none filed
+    // is Homeroom bot still looking into it.
+    const step = fix && STEPS.includes(fix.step) ? fix.step : (requestNumber ? 'planning' : 'none');
+    const changeId = fix && Number.isInteger(fix.changeId) && fix.changeId > 0 ? fix.changeId : null;
+    const prNumber = fix && Number.isInteger(fix.prNumber) && fix.prNumber > 0 ? fix.prNumber : null;
+    const votes = fix && fix.votes && typeof fix.votes === 'object' ? fix.votes : null;
     AppView._reactDevBoard()?.publishMainPause?.({
       paused,
-      confirming: paused && !!mc.confirming,
-      sha: redSha ? String(redSha).slice(0, 7) : null,
-      failingTest: paused && mc.failingTest ? String(mc.failingTest) : null,
-      canResume: paused && !AppView.readOnly
+      confirming,
+      step,
+      since: fix && typeof fix.since === 'string' ? fix.since : null,
+      votesYes: votes && Number.isFinite(Number(votes.yes)) ? Number(votes.yes) : null,
+      votesRequired: votes && Number(votes.required) > 0 ? Number(votes.required) : null,
+      voteOwed: !!(fix && fix.voteOwed) && !AppView.readOnly,
+      // The request's own page, the door every card to a request uses.
+      requestHref: requestNumber && slug ? `#app/${slug}/dev/issues/${requestNumber}` : null,
+      // The fix change's page, where its vote is.
+      voteHref: changeId && slug
+        ? (prNumber ? `#app/${slug}/dev/changes/${prNumber}/${changeId}` : `#app/${slug}/dev/proposals/${changeId}`)
+        : null,
+      canResume: paused && !confirming && !AppView.readOnly
         && !!(typeof App !== 'undefined' && App.user && App.user.canAdminWrite),
-      slug: (AppView.appData && AppView.appData.slug) || null,
+      slug,
     });
   },
 
@@ -13064,6 +13182,14 @@ const AppView = {
       prNumber: stalled && rs.prNumber ? Number(rs.prNumber) : null,
       running: stalled && rs.running ? String(rs.running).slice(0, 7) : null,
       runUrl,
+      // 1 Dec 2026 (release stalls): where it stands, who is looking and
+      // Homeroom bot's request about it; the store words it per audience.
+      phase: stalled && typeof rs.phase === 'string' ? rs.phase : null,
+      viewer: stalled && rs.viewer === 'admin' ? 'admin' : 'member',
+      since: stalled && typeof rs.since === 'string' ? rs.since : null,
+      requestNumber: stalled && Number(rs.requestNumber) > 0 ? Number(rs.requestNumber) : null,
+      slug: (AppView.appData && AppView.appData.slug) || App.currentApp || null,
+      canRerun: stalled && rs.canRerun === true,
     });
   },
 
@@ -13315,52 +13441,6 @@ const AppView = {
     gov: 'gov',
   },
 
-  // A feed row's own discussion thread, addressed exactly as _renderTopicThread
-  // addresses it — same namespaces, same ids, so a reply typed in the feed and
-  // the thread under the opened topic are one conversation.
-  //
-  // `merged` and `discussion` get none. A merged row is a completed thing
-  // whose conversation lives on the proposal it came from, and the discussion
-  // row IS the app's general chat — a reply box under a row that opens a chat
-  // would be a second way to post into the same stream, two lines apart.
-  _feedThreadRef(it) {
-    const item = it && it.item;
-    if (!item) return null;
-    if (it.kind === 'issue') {
-      return item.number != null ? { type: 'issue', ref: item.number } : null;
-    }
-    if (it.kind === 'proposal' || it.kind === 'shared-session') {
-      return item.id != null ? { type: 'session', ref: item.id } : null;
-    }
-    if (it.kind === 'gov') {
-      return item.id != null ? { type: 'governance', ref: item.id } : null;
-    }
-    return null;
-  },
-
-  // Hang the item's conversation on a card row: the app's own thread (the
-  // reply box) and, for an issue, its recent GitHub comments.
-  //
-  // #1884: the Workshop's rows carried both and the Board's carried
-  // neither, so the SAME card read as two different objects depending on
-  // which view you opened it from — the Board's had no reply box and no
-  // comment preview under it. Every surface that builds a card row calls
-  // this now, which is what stops the two drifting apart again; the fold
-  // renders whatever the row carries (card/fold.tsx UnfoldedRow).
-  //
-  // `my-session` is addressed as `shared-session`, the way _workshopRows
-  // has always addressed it: the thread is per session id, and whether the
-  // session is shared yet does not change which conversation it is.
-  _attachRowConversation(row, kind, item) {
-    if (!row || !item) return row;
-    const th = AppView._feedThreadRef({
-      kind: kind === 'my-session' ? 'shared-session' : kind, item,
-    });
-    if (th) row.thread = th;
-    if (kind === 'issue' && item.number != null) row.commentsFor = item.number;
-    return row;
-  },
-
   // #4457: what the Workshop's rows say about an item, in words — the row
   // is the title, one line in the board's words ("PR #4456 · evan · for
   // #4455 · 4m ago", #4486), then small tags for what is happening on it
@@ -13370,6 +13450,63 @@ const AppView = {
   // and the rest are joined into the line by workshop/work-row.tsx. Tag
   // tones: `run` (in flight), `ok` (live, passed), `warn` (worth knowing),
   // `bad` (stops it), `plain`.
+  // 30 Nov 2026: A ROW'S PICTURE on the new Workshop's list
+  // (frontend/src/features/dev-board/list/board-list.tsx): the change's
+  // after still from its before & after shots, as the hub's Recently live
+  // reads it (_workshopVisuals), in the small copy the run saved where it
+  // saved one; for a request, its own captured screen. Null for a decision,
+  // a request filed without a screenshot and a change with no verified
+  // shots: the row then shows what it is (features/ai/glyph-tile.tsx).
+  _briefPicture(kind, it) {
+    // 30 Nov 2026: a request's picture is its own screenshot, where it was
+    // filed from a captured screen: the body embeds it as
+    // ![Screenshot](https://<host>/issue-images/<id>). Only the id is read,
+    // and drawn from this origin, so nothing loads from another host.
+    if (kind === 'issue') return AppView._requestPicture(it);
+    if (kind === 'gov' || !it || !it.shots || typeof it.shots !== 'object') return null;
+    // 1 Dec 2026: ONE row picture per change, made on the server once its
+    // shots are verified (services/shots-row-picture.js): the after screen
+    // cut around the first change's own element, 192 x 120. The Homeroom bot
+    // tab reads the same one (services/ai-work.js).
+    // 1 Dec 2026: in BOTH modes, { light, dark } (dark null where the run
+    // took none), the same pair the tab's server sends: the one row both
+    // lists draw (frontend/src/features/ai/lists.tsx RowTile) picks by the
+    // page's mode as it is now, and follows a switch without a reload.
+    const row = AppView._rowPictures(it.shots);
+    if (row) return row;
+    const still = (theme) => {
+      const pictures = AppView._workshopVisuals(null, it.shots, theme);
+      if (!pictures || !pictures.protected || !pictures.after) return null;
+      const art = (Array.isArray(it.shots.artifacts) ? it.shots.artifacts : []).find((a) => a && a.url === pictures.after);
+      if (theme === 'dark' && (!art || art.theme !== 'dark')) return null;
+      const thumb = (art && Array.isArray(art.sizes) ? art.sizes : [])
+        .find((copy) => copy && /^\/api\/apps\/[^/?#]+\/proposals\/\d+\/shots\/[0-9a-f]{32}\?size=thumb$/.test(String(copy.url || '')));
+      return thumb ? thumb.url : pictures.after;
+    };
+    const light = still('light');
+    return light ? { light, dark: still('dark') } : null;
+  },
+  // 1 Dec 2026: a change's row pictures in both modes, { light, dark }: the
+  // light one, and the dark copy of the same screen (story and viewport)
+  // where the run took one, else null. Null while it has no light one.
+  _rowPictures(shots) {
+    const light = AppView._rowArtifact(shots, 'light');
+    if (!light) return null;
+    const dark = AppView._rowArtifact(shots, 'dark', light);
+    return { light: light.row.url, dark: dark ? dark.row.url : null };
+  },
+  _rowArtifact(shots, theme, like = null) {
+    if (!shots || typeof shots !== 'object' || shots.state !== 'verified') return null;
+    const ok = (a) => a && a.side === 'head' && a.variant === 'context' && a.media === 'png' && a.row
+      && /^\/api\/apps\/[^/?#]+\/proposals\/\d+\/shots\/[0-9a-f]{32}\?size=row$/.test(String(a.row.url || ''));
+    return (Array.isArray(shots.artifacts) ? shots.artifacts : []).find((a) => ok(a) && (a.theme || 'light') === theme
+      && (!like || (a.storyId === like.storyId && a.viewport === like.viewport))) || null;
+  },
+  _requestPicture(it) {
+    const body = it && typeof it.body === 'string' ? it.body : '';
+    const m = /!\[[^\]]*\]\((?:https?:\/\/[^/\s)]+)?\/issue-images\/(\d{1,12})(?=[#?)\s])/.exec(body);
+    return m ? `/issue-images/${m[1]}` : null;
+  },
   _workshopBrief(kind, item, card) {
     const it = item || {};
     const meId = App.user && App.user.id;
@@ -13453,6 +13590,7 @@ const AppView = {
       requested: kind === 'proposal' && it.requested_by_me === true && !mineBy,
       category: '',
       replies: 0, linked: [], closed: [], stage: 'worked', at: 0, ago: agoOf(it.created_at), tags, vote: null,
+      pic: AppView._briefPicture(kind, it),
     };
     if (kind === 'issue') {
       const ws = AppView._issueWorkState(it);
@@ -13494,21 +13632,53 @@ const AppView = {
         });
       }
       const cat = it.category && it.category.top ? AppView._categoryMeta(it.category.top) : null;
+      // 28 Nov 2026: Homeroom bot handed it to a person, or stopped on it.
+      // The All items list files it under Needs you or Waiting on someone.
+      // Worked out once: In progress's running or waiting reads it too.
+      const standing = AppView._issueStanding(it);
+      const st = it.state !== 'closed' ? standing : null;
+      // #7379: a request Homeroom bot filed waits on a person, not on the
+      // bot: naming the bot as the one to answer read as if it held things
+      // up. No who, so the tag takes the list's unknown-author words
+      // ("Waiting on someone"). Its author line still names the bot (`who`).
+      const waits = st && (st.stage === 'waiting_for_you' || st.stage === 'stopped')
+        ? { why: st.stage === 'stopped' ? 'stopped' : (st.why || null), who: isBot ? '' : String(it.created_by_username || it.user || '') }
+        : null;
+      // 1 Dec 2026 (one task list): claimed or being made by the viewer, as
+      // well as filed by them, is theirs: the List's Needs you takes it when
+      // nobody has started it or it stalled (task-model.ts yoursToMove).
+      const claimedYou = !!ws && ws.who === 'you' && (ws.key === 'claimed' || ws.key === 'working' || ws.key === 'paused');
       return {
         ...base, kind: 'request', noun: 'request', n: Number(it.number) || null, twin: AppView._twinOf(it),
+        ...(waits ? { waits } : {}),
+        ...(claimedYou ? { claimedYou: true } : {}),
         category: cat ? cat.label : '', replies: Number(it.chatCount) || 0,
         stage: ws && ws.key !== 'claimed' && ws.key !== 'in_review' ? 'worked' : (ws && ws.key === 'in_review' ? 'vote' : 'request'),
         // Nobody has taken it (the Workshop's "Nobody is on these"), so a
         // row can say so where it would otherwise only name its column.
         unclaimed: AppView._issueUnclaimed(it),
+        // 1 Dec 2026 (one task list): whether work on it is live now, which
+        // is what "being made" means on the List (_issueLiveWork).
+        live: AppView._issueLiveWork(it),
+        // 1 Dec 2026: Homeroom bot has it, and its stored row says nothing
+        // runs on it now (waiting its turn, ready to build): In progress
+        // counts it as waiting, not running (task-model.ts runningOf). Its
+        // standing is already worked out above for `waits`.
+        ...(ws && ws.key === 'bot' && AppView._idleWork(standing) ? { idle: true } : {}),
         at: ts(it.createdAt || it.created_at), ago: agoOf(it.createdAt || it.created_at),
       };
     }
     if (kind === 'merged') {
       const closeRow = it.row_type === 'close_issue';
       settled(AppView.statusPillState(it));
+      // 1 Dec 2026 (release stalls): merged into Homeroom itself and not
+      // live yet (routes/votes.js annotateDeploymentState): "Going live", or
+      // "Release failed" once its release failed past its one retry.
+      const release = closeRow ? null : it.release_failed === true ? 'failed'
+        : (it.deployment_state === 'deploying' || it.deployment_state === 'stalled') ? 'going' : null;
       return {
         ...base, kind: 'live', noun: closeRow ? 'vote' : 'change', n: Number(it.pr_number || it.id) || null,
+        ...(release ? { release } : {}),
         closed: nums(it.linked_issues), replies: Number(it.chat_count) || 0, stage: 'live',
         at: ts(it.merged_at || it.closed_at || it.created_at),
         ago: agoOf(closeRow ? ((it.payload && it.payload.appliedAt) || it.created_at) : it.created_at),
@@ -13529,7 +13699,8 @@ const AppView = {
     };
     if (it.status === 'merging') {
       settled(AppView.statusPillState(it));
-      return { ...out, stage: 'vote' };
+      // 1 Dec 2026: stuck going live waits; going live runs (runningOf).
+      return { ...out, stage: 'vote', ...(AppView._idleWork(it.work) ? { idle: true } : {}) };
     }
     if (it.status === 'promoted') {
       checkTags(it);
@@ -13538,8 +13709,29 @@ const AppView = {
       // T2.5: its pill is its stored row's words while that row is not up
       // for a vote (_workPill, the change page's header pill).
       const rowPill = AppView._workPill(it, pill);
+      // Rule 15 (1 Dec 2026): approved, and held while main's tests are run
+      // again after a first failure: its row says "Merging in a few minutes".
+      const held = AppView._mainPauseOf(it);
+      const mergeHeld = !!(held && held.confirming) && it.votes_in === true;
+      // 1 Dec 2026 (one task list): its checks, preview build or shots are
+      // still running, so the List tags it Checking, not up for a vote.
+      const checking = !mergeHeld && AppView._proposalChecking(it, rowPill);
+      // Its stored row's own word while it is checked, where that says more
+      // than "Checking" ("Syncing with main", "Taking screenshots"); and its
+      // tests failing, which waits on its author's fix.
+      const checkingWord = checking ? AppView._checkingWord(it) : null;
+      const failing = !mergeHeld && it.check_state === 'failing';
+      // 1 Dec 2026: a turn running on it (Homeroom bot fixing it, or its
+      // owner's agent) is running: In progress, "Fixing", whatever its
+      // checks say (task-model.ts; the tab reads the same off its change).
+      const turning = !mergeHeld && AppView._sessionBusy(it);
       return {
         ...out, stage: 'vote',
+        ...(mergeHeld ? { mergeHeld: true } : {}),
+        ...(turning ? { turning: true } : {}),
+        ...(checking ? { checking: true } : {}),
+        ...(checkingWord ? { checkingWord } : {}),
+        ...(failing ? { failing: true } : {}),
         // A project's first version asks nobody's vote (D1).
         vote: pill ? { yes: pill.yes, need: pill.majority, ask: rowPill === pill && !it.my_vote && !AppView.readOnly && it.first_version !== true } : null,
         ...(rowPill && rowPill !== pill ? { pill: rowPill } : {}),
@@ -13555,7 +13747,10 @@ const AppView = {
     });
     if (it.pr_number) checkTags(it);
     if (preview) tags.push({ label: PlatformI18n.t('changes:workshop.row.tag.previewReady'), short: PlatformI18n.t('changes:workshop.row.tag.previewReadyShort'), tone: 'plain', glyph: 'eye' });
-    return { ...out, stage: 'worked' };
+    // 1 Dec 2026 (one task list): a session nobody has touched for a week is
+    // Not moving on the List (task-model.ts STALL_DAYS), not being made.
+    const quiet = !busy && AppView._quietFor(it.last_activity_at || it.created_at);
+    return { ...out, stage: 'worked', ...(quiet ? { quiet: true } : {}) };
   },
 
   // #4486: the two tags that say only the viewer can see something, with a
@@ -13651,6 +13846,34 @@ const AppView = {
     return AppView.WORKSHOP_TABS.indexOf(key) !== -1
       || (typeof key === 'string' && AppView.WORKSHOP_CHANNEL_RE.test(key));
   },
+  // THE NEW WORKSHOP IS EVERYONE'S (1 Dec 2026; frontend/src/lib/new-workshop.ts
+  // reads the same address). A project's Workshop is its list: the Workshop
+  // place draws what All items drew (`all`, with no way back), and the
+  // filters' Yours is the one switch for your own work ("Assigned to you" is
+  // not offered). `?newWorkshop=0` draws the old Workshop for one visit, an
+  // escape hatch that goes after 8 Dec 2026 with the old Workshop's code.
+  _newWorkshop() {
+    try {
+      return new URLSearchParams(window.location.search).get('newWorkshop') !== '0';
+    } catch { return true; }
+  },
+  // The place a key is drawn as: with the new Workshop on, the Workshop is
+  // the page All items was.
+  _canonicalPlace(key) {
+    return key === 'workshop' && AppView._newWorkshop() ? 'all' : key;
+  },
+  // With the new Workshop on, the list is the view it opens on, so an old
+  // link to the BOARD (#app/<slug>/board, a link to a list of requests or
+  // changes) asks for the board's columns for that visit
+  // (frontend/src/features/dev-board/list/prefs.ts reads it when it loads,
+  // and hears it while it is up). Never stored.
+  _boardViewForVisit: null,
+  _askBoardView() {
+    AppView._boardViewForVisit = 'board';
+    try {
+      window.dispatchEvent(new CustomEvent('usernode:board-view', { detail: { view: 'board' } }));
+    } catch {}
+  },
   _workshopModels() {
     const src = (typeof PlatformModels !== 'undefined' && PlatformModels && PlatformModels.MODELS) || null;
     if (!src || typeof src !== 'object') return { list: [], selected: null };
@@ -13676,7 +13899,7 @@ const AppView = {
       // the All items tab. An explicit `?ws=` wins, because that is the
       // parameter still being offered.
       AppView._workshopTabUrlOverride = AppView._isWorkshopPlace(v)
-        ? v
+        ? AppView._canonicalPlace(v)
         : (AppView._retiredBoardLink() ? 'all' : null);
     } catch { AppView._workshopTabUrlOverride = null; }
     return AppView._workshopTabUrlOverride;
@@ -13687,7 +13910,10 @@ const AppView = {
   // _setWorkshopTab.
   _overrideWorkshopTab(tab) {
     if (!AppView._isWorkshopPlace(tab)) return;
-    AppView._workshopTabUrlOverride = tab;
+    // `all` is what the board's old addresses ask for: with the new Workshop
+    // on, the Workshop, as the board's columns.
+    if (tab === 'all' && AppView._newWorkshop()) AppView._askBoardView();
+    AppView._workshopTabUrlOverride = AppView._canonicalPlace(tab);
   },
   /**
    * Which tab the lander opens on: the deep link, then what you last chose,
@@ -13720,7 +13946,7 @@ const AppView = {
       const stored = key ? window.localStorage.getItem(key) : null;
       // A remembered page (Needs you, All items) reopens as itself, with its
       // way back to the tab it hangs off above it.
-      if (AppView._isWorkshopPlace(stored) && stored !== 'plan') return stored;
+      if (AppView._isWorkshopPlace(stored) && stored !== 'plan') return AppView._canonicalPlace(stored);
       // A viewer who last left the Dev screen on the Board gets the tab those
       // columns live in: migrating the retired mode without carrying what it
       // MEANT would hand them a digest where they had chosen a worklist.
@@ -14078,7 +14304,7 @@ const AppView = {
 
   _setWorkshopTab(key, slug) {
     // The plan is gone once it is built, so the page reopens on the hub.
-    const next = AppView._isWorkshopPlace(key) && key !== 'plan' ? key : 'status';
+    const next = AppView._isWorkshopPlace(key) && key !== 'plan' ? AppView._canonicalPlace(key) : 'status';
     // An explicit tap retires the URL override, exactly as `_setViewMode`
     // does — otherwise `?ws=` would keep winning over every later press.
     AppView._workshopTabUrlOverride = null;
@@ -14346,8 +14572,9 @@ const AppView = {
   // Show an entry's tab after a traversal. Remembered the way a press is (so
   // the page mounts on it), and told to a page already up as a TRAVERSAL, so
   // the page switches without pushing an entry of its own.
-  _showHistoryWorkshopTab(slug, tab) {
-    if (!AppView._isWorkshopPlace(tab)) return;
+  _showHistoryWorkshopTab(slug, raw) {
+    if (!AppView._isWorkshopPlace(raw)) return;
+    const tab = AppView._canonicalPlace(raw);
     AppView._setWorkshopTab(tab, slug);
     try {
       window.dispatchEvent(new CustomEvent('usernode:workshop-tab', { detail: { slug: slug || null, tab, traversal: true } }));
@@ -14371,7 +14598,7 @@ const AppView = {
    * it saves it at its top.
    */
   _landOnTab(slug, tab) {
-    const key = AppView._isWorkshopPlace(tab) ? tab : 'status';
+    const key = AppView._isWorkshopPlace(tab) ? AppView._canonicalPlace(tab) : 'status';
     AppView._notePlaceDecided(slug);
     AppView._setWorkshopTab(key, slug);
     try {
@@ -14494,7 +14721,7 @@ const AppView = {
   // started a chain of its own, and a busy board could be polling the
   // endpoint (which rebuilds the server's input) several times per interval.
   _workshopPollTimer: null,
-  // 'feed-comments' while that capture deep link is active — see the ?shot=
+  // 'themes' while that capture deep link is active — see the ?shot=
   // block in _applyShotDeepLink.
   _workshopShot: null,
 
@@ -15078,6 +15305,81 @@ const AppView = {
    * the card — the Workshop is already drawing the card itself, and drawing
    * it twice is the hybrid this whole line of work exists to stop being.
    */
+  // 1 Dec 2026 (one task list, frontend/src/features/dev-board/list/
+  // task-model.ts): no activity for STALL_DAYS (7: the bot's own CLAIM_DAYS,
+  // src/services/work-state.js, and a paused session's window). Unknown is
+  // not quiet.
+  STALL_DAYS: 7,
+  _quietFor(at, now = Date.now()) {
+    const t = typeof at === 'number' ? at : Date.parse(at || '');
+    return Number.isFinite(t) && t > 0 && now - t >= AppView.STALL_DAYS * 86400000;
+  },
+
+  // 1 Dec 2026 (one task list): whether work on a request is live now, which
+  // is what the List calls being made. Claimed is not being made: an open
+  // change for it (up for a vote or merging), a session that is not quiet
+  // (_quietFor), a claim younger than STALL_DAYS, or Homeroom bot on it. An
+  // old claim, an assignee alone, or only closed or quiet sessions is not.
+  _issueLiveWork(it, now = Date.now()) {
+    if (!it) return false;
+    if (AppView._botOn(it)) return true;
+    const ip = it.in_progress || null;
+    if (!ip) return false;
+    const sessions = Array.isArray(ip.sessions) ? ip.sessions.filter(Boolean) : [];
+    for (const s of sessions) {
+      if (s.status === 'promoted' || s.status === 'merging') return true;
+      if (s.status !== 'active' && s.status !== 'paused') continue;
+      // A session with no time of its own (an older payload) is taken at its word.
+      if (s.busy || !s.lastActivityAt || !AppView._quietFor(s.lastActivityAt, now)) return true;
+    }
+    // An older payload with only a count of sessions: taken at its word.
+    if (!sessions.length && Number(ip.count) > 0) return true;
+    const claims = Array.isArray(ip.claims) ? ip.claims.filter(Boolean) : [];
+    return claims.some((c) => c.claimedAt && !AppView._quietFor(c.claimedAt, now));
+  },
+
+  // 1 Dec 2026 (one task list): a change up for a vote whose checks, preview
+  // build or shots are still running: a spinning chip of statusTagSpecs (the
+  // checks running, a preview building) or a stored row's busy pill
+  // (_workPill: "Taking screenshots"). Failed checks are not: they are the
+  // change's Fix it.
+  _proposalChecking(it, rowPill) {
+    if (!it || it.status !== 'promoted') return false;
+    if (it.check_state === 'failing' || it.check_state === 'error') return false;
+    if (rowPill && rowPill.spinner) return true;
+    return AppView.statusTagSpecs(it).some((spec) => spec.spinner && spec.data && spec.data['data-status-tag'] !== 'resolving');
+  },
+
+  // 1 Dec 2026 (one task list): a change being checked, in its stored row's
+  // stage word ({ id, values }) when that is more specific than Checking, as
+  // the Homeroom bot tab says it (frontend/src/features/ai/model.ts
+  // threadTask). Null for the plain word.
+  _checkingWord(it) {
+    const work = it && it.work && typeof it.work === 'object' ? it.work : null;
+    if (!work || work.stage !== 'checking') return null;
+    const words = AppView._standingWords({ ...work, mine: true });
+    const stage = words && words.stage;
+    if (!stage || !stage.id || stage.id === 'core:work.stage.checking') return null;
+    return { id: stage.id, ...(stage.values ? { values: stage.values } : {}) };
+  },
+
+  // 1 Dec 2026 (one task list): the stage words of a stored row that waits
+  // although its stage usually runs: queued for Homeroom bot, ready to build
+  // (held for a build slot), stuck going live. The same set as
+  // frontend/src/features/dev-board/list/task-model.ts IDLE_WORDS.
+  IDLE_STAGE_WORDS: new Set(['core:work.stage.notStarted', 'core:work.stage.readyToBuild', 'core:work.stage.stuck']),
+
+  // Whether a stored work row (a request's standing, a change's `work`)
+  // says nothing runs on it now: In progress counts it as waiting.
+  _idleWork(work) {
+    if (!work || typeof work !== 'object') return false;
+    const code = (work.line && work.line.code) || '';
+    if (code === 'github_stuck') return true;
+    if (work.stage === 'reading' && AppView.STANDING_NOT_STARTED.has(code)) return true;
+    const words = AppView._standingWords({ ...work, mine: true });
+    return !!(words && words.stage && AppView.IDLE_STAGE_WORDS.has(words.stage.id));
+  },
+
   _issueUnclaimed(it) {
     const ip = it && it.in_progress;
     if (ip && Array.isArray(ip.claims) && ip.claims.length) return false;
@@ -15185,9 +15487,9 @@ const AppView = {
     const add = (kind, item, lane, build) => {
       const card = build();
       if (!card) return;
-      const row = AppView._attachRowConversation({
+      const row = {
         t: 'card', key: card.key, card, brief: AppView._workshopBrief(kind, item, card),
-      }, kind, item);
+      };
       const created = createdOf(kind, item);
       if (baseline && created > baseline) row.fresh = true;
       const people = [];
@@ -15280,13 +15582,6 @@ const AppView = {
     // and a reference, and NOTHING else. The server looks the item up from
     // that pair (services/workshop-ask.js) rather than trusting anything
     // the client says about it, so this carries an address, never content.
-    //
-    // #1902: it also carries the item's THREAD, exactly as the "mine" lane
-    // does. Without it `UnfoldedRow` renders no <FeedThread>, so a card
-    // opened from the Needs-you deck had no reply box — the one place a
-    // reader most wants to ask a question before voting. `kind` is passed
-    // because the ref is per-kind (session / governance). The feed's
-    // comments sheet reads the same reference.
     const voteRow = (card, item, kind) => {
       if (!card) return null;
       const row = {
@@ -15316,7 +15611,7 @@ const AppView = {
         // and "What it touches" with whether nothing on screen changes.
         ...AppView._workshopPicture(kind, item),
       };
-      return kind ? AppView._attachRowConversation(row, kind, item) : row;
+      return row;
     };
     // EVERY owed row, not the first few. "N more waiting on you" used to send
     // the viewer to the Board with a filter set — it left the lander, it
@@ -15761,15 +16056,7 @@ const AppView = {
 
     // ── The capture deep link ──
     let autoExpand = null;
-    if (AppView._workshopShot === 'feed-comments') {
-      for (const t of drawn) {
-        for (const l of t.lanes) {
-          const r = l.rows.find((row) => row.commentsFor != null);
-          if (r) { autoExpand = { theme: t.id, key: r.key }; break; }
-        }
-        if (autoExpand) break;
-      }
-    } else if (AppView._workshopShot === 'themes') {
+    if (AppView._workshopShot === 'themes') {
       // The theme only. An empty `key` names no row, so every row in it stays
       // folded — which is the state the lanes check is about.
       const first = drawn.find((t) => t.lanes.some((l) => l.rows.length));
@@ -15852,395 +16139,6 @@ const AppView = {
   },
 
 
-  // A comment thread as the FEED shows it: the last few, flat, no card chrome.
-  //
-  // Deliberately not _issueCommentsHtml. That one is the opened-topic view —
-  // every comment, each in its own bordered box, under a "Discussion" heading.
-  // Inline in a stream the point is the opposite: enough to see what people
-  // said without leaving, and no chrome competing with the row above it. So
-  // this shows the LAST few (a thread's tail is the live part), as plain
-  // indented lines, with a count when there is more behind them.
-  FEED_COMMENT_PREVIEW: 2,
-
-  // How many issue slots fill on paint, before the observer takes over.
-  //
-  // The lazy fill below bounds its cost by REQUEST COUNT -- "a feed of thirty
-  // issues must not fire thirty requests on paint" -- but it was implemented
-  // as a bound on VIEWPORT POSITION, which is not the same thing in a stream
-  // that mixes issues with proposals, sessions and merged work. On an app with
-  // live proposal activity the first issue row can sit well below the fold, so
-  // every inline preview stayed empty until the reader scrolled to it one row
-  // at a time, and a preview nobody sees on the screen it belongs to is not
-  // doing its job.
-  //
-  // Counting from the SLOT list rather than from the stream makes this
-  // independent of where the issues land: the first few issue rows fill
-  // whether they are rows 1-3 or rows 12, 15 and 20. Three keeps the paint
-  // cost an order of magnitude under the thirty the comment above is about.
-  FEED_COMMENT_EAGER: 3,
-
-  // #2556: how many lines of one comment the preview shows before the
-  // "Show more" under it. The same four the two React comment surfaces
-  // clamp at (frontend/src/features/dev-board/comment-clamp.tsx); the number
-  // itself lives in public/css/app.css, on `.dev-feed-comment-clamp`.
-  FEED_COMMENT_CLAMP_LINES: 4,
-
-  // The Browse screen's "Show more", transcribed.
-  //
-  // That control is `<Button variant="neutral" ink="neutral" size="xsText">`
-  // (frontend/src/features/apps/browse-list.tsx), and this preview is filled
-  // by innerHTML from this file rather than by React, so the primitive is
-  // not reachable here. The string below is what that call site's cva table
-  // emits, group by group, and tests/dev-comment-clamp.test.js holds the two
-  // to each other so they cannot drift apart silently.
-  //
-  // Every class is a COMPLETE literal: Tailwind's extractor is a regex over
-  // source text and a name assembled from fragments compiles to nothing.
-  FEED_COMMENT_TOGGLE_CLASS:
-    'rounded-lg bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700'
-    + ' px-3 py-1 text-xs font-medium text-zinc-900 dark:text-zinc-100 transition-colors',
-
-  _feedCommentsHtml(comments) {
-    const list = Array.isArray(comments) ? comments : [];
-    if (!list.length) return '';
-    const renderMd = (typeof PlatformMarkdown !== 'undefined' && PlatformMarkdown.render)
-      ? (s) => PlatformMarkdown.render(s)
-      : (s) => `<pre class="whitespace-pre-wrap font-sans">${escapeHtml(s)}</pre>`;
-    const tail = list.slice(-AppView.FEED_COMMENT_PREVIEW);
-    const hidden = list.length - tail.length;
-    const more = hidden > 0
-      ? `<div class="dev-feed-comment-more">${PlatformI18n.htmlText('changes:feed.comment.earlier', { count: hidden })}</div>`
-      : '';
-    const rows = tail.map((c) => {
-      const isBot = AppView._isBotCommentAuthor(c.author);
-      const author = c.author ? escapeHtml(c.author) : PlatformI18n.htmlText('changes:feed.comment.unknownAuthor');
-      const botTag = isBot
-        ? ` <span class="text-[0.9375rem] text-sky-700 dark:text-sky-400">${PlatformI18n.htmlText('changes:feed.comment.botTag')}</span>`
-        : '';
-      // #1808: the age, with the unelided instant one hover away.
-      const age = relStamp(c.createdAt);
-      const ageHtml = age.text
-        ? `<span class="dev-feed-comment-time" title="${escapeAttr(age.title)}">${escapeHtml(age.text)}</span>`
-        : '';
-      // #2556: the author and the body share one clamped box, because the
-      // body renders INLINE after the name here — clamping the body alone
-      // would count its lines from the wrong left edge. The control is the
-      // clamp's sibling so it is never inside what it hides, and it ships
-      // `hidden`: only a measurement can say whether this comment is long,
-      // and only `_clampFeedComments` below has a laid-out box to measure.
-      // #3490: Homeroom bot's spec is its sentence and the spec's title
-      // here; the request's own page draws the spec itself.
-      const spec = AppView._botSpecOf(c);
-      const specLine = spec
-        ? `<span class="dev-feed-comment-spec">${spec.title ? PlatformI18n.htmlText('changes:feed.comment.specTitled', { title: spec.title }) : PlatformI18n.htmlText('changes:feed.comment.spec')}</span>`
-        : '';
-      return `<div class="dev-feed-comment">
-          <span class="dev-feed-comment-main">
-            <span class="dev-feed-comment-clamp">
-              <span class="dev-feed-comment-author">${author}</span>${botTag}
-              <span class="dev-feed-comment-body">${renderMd(spec ? spec.lead : (c.body || ''))}${specLine}</span>
-            </span>
-            <button type="button" class="dev-feed-comment-toggle ${AppView.FEED_COMMENT_TOGGLE_CLASS}" aria-expanded="false" hidden>${PlatformI18n.htmlText('changes:feed.comment.showMore')}</button>
-          </span>
-          ${ageHtml}
-        </div>`;
-    }).join('');
-    return `${more}${rows}`;
-  },
-
-  // ── Inline comments, loaded lazily ────────────────────────────────
-  //
-  // A feed of thirty issues must not fire thirty requests on paint, and most
-  // of them are below the fold anyway. So each slot is filled when its row is
-  // actually scrolled to, through one IntersectionObserver over the feed.
-  //
-  // The existing per-issue cache (`_ghComments`) and the existing endpoint do
-  // the work — this is the same data the opened-topic view already fetches, so
-  // opening a row you have scrolled past costs nothing, and a row whose thread
-  // you have already read paints from cache with no request at all.
-  //
-  // The observer is rebuilt on every render because _rerenderWorkshop replaces
-  // the container's innerHTML, which detaches every node it was watching.
-  _feedCommentObserver: null,
-
-  // #2556's companion, rebuilt on the same schedule and for the same reason:
-  // it watches the clamped boxes so "Show more" appears and disappears with
-  // the width, and a repaint detaches every node it was watching.
-  _feedClampObserver: null,
-
-  // The roots asked for since the last wiring pass. One board paint asks many
-  // times over: the Workshop's layout effect, each of the four columns', and
-  // the repaint that published them all call `_wireFeedComments` in the same
-  // task. On the platform's own board with every card open that was 17 calls
-  // in one load (October 2026). They are collected here and wired ONCE, in a
-  // microtask, which still runs before the frame those callers drew is shown.
-  _feedWireRoots: null,
-
-  // What each slot is showing: slot node -> the HTML last written into it. A
-  // slot already showing exactly what a fill would write is left alone,
-  // because writing the same HTML again is not free: the stylesheet has to be
-  // re-applied to everything the write could have touched, and with every
-  // card open that was the whole board each time. The HTML itself is what is
-  // compared, not the cached answer it came from, because a comment's age
-  // ("5m ago") is in it: a slot is written again as soon as what it would say
-  // has changed, and not before. Weak, so a slot a repaint dropped is forgotten.
-  _feedCommentsPainted: null,
-
-  // Comment requests on the wire, by `_ghCommentsKey`. `_ghComments` is only
-  // written when an answer lands, so it cannot say "already asked", and
-  // every wiring pass asks for the first few slots again. Before this, one
-  // load of that board fetched the same three threads six times each.
-  _ghCommentsInFlight: {},
-
-  _wireFeedComments(root) {
-    if (AppView._feedCommentObserver) {
-      AppView._feedCommentObserver.disconnect();
-      AppView._feedCommentObserver = null;
-    }
-    if (AppView._feedClampObserver) {
-      AppView._feedClampObserver.disconnect();
-      AppView._feedClampObserver = null;
-    }
-    // A teardown also forgets what was queued: the pass an earlier call
-    // scheduled must not rebuild the observers this one just dropped.
-    if (!root) { AppView._feedWireRoots = null; return; }
-    // ONE PASS PER PAINT (see `_feedWireRoots`). The first caller of a task
-    // schedules it; the others only add their root.
-    if (!AppView._feedWireRoots) {
-      AppView._feedWireRoots = new Set();
-      Promise.resolve().then(() => AppView._wireFeedCommentsNow());
-    }
-    AppView._feedWireRoots.add(root);
-  },
-
-  _wireFeedCommentsNow() {
-    const roots = AppView._feedWireRoots;
-    AppView._feedWireRoots = null;
-    if (!roots) return;
-    // The call that queued this pass dropped the clamp observer, and with it
-    // every comment it was watching, under these roots or not. Whatever is
-    // still on the page is watched again; a slot painted below adds its own.
-    AppView._watchFeedClamps(document);
-    // Callers overlap (a column passes the whole board, and so does the
-    // repaint), so a slot is taken once, in the order it was first found.
-    // A root replaced between the call and this pass has nothing live in it.
-    const slots = [];
-    const seen = new Set();
-    for (const root of roots) {
-      if (root.isConnected === false) continue;
-      for (const slot of root.querySelectorAll('.dev-feed-comments[data-comments-for]')) {
-        if (seen.has(slot)) continue;
-        seen.add(slot);
-        slots.push(slot);
-      }
-    }
-    if (!slots.length) return;
-    // The first few outright, wherever they sit in the stream. Also the whole
-    // behaviour where IntersectionObserver is unavailable, which used to fill
-    // nothing at all. "First" is by POSITION, not "the first few still
-    // unfilled": that would fill three more on every pass and walk the whole
-    // feed in a handful of repaints.
-    const lazy = slots.slice(AppView.FEED_COMMENT_EAGER);
-    for (const slot of slots.slice(0, AppView.FEED_COMMENT_EAGER)) {
-      AppView._fillFeedComments(slot);
-    }
-    if (!lazy.length || typeof IntersectionObserver !== 'function') return;
-    const observer = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
-        // Once per row: unobserve BEFORE the await, or a fast scroll can
-        // queue the same fetch several times over.
-        observer.unobserve(entry.target);
-        AppView._fillFeedComments(
-          entry.target.querySelector('.dev-feed-comments[data-comments-for]')
-        );
-      }
-    }, { rootMargin: '200px 0px' });
-    // WATCH THE ROW, NOT THE SLOT. The slot ships EMPTY -- that is the whole
-    // point of filling it lazily -- and `#dev-workshop .dev-feed-comments:empty`
-    // in public/css/app.css is `display: none`, so that it leaves no gap
-    // under a row with nothing to show. A `display: none` element has no box,
-    // an IntersectionObserver never reports one as intersecting, and so the
-    // callback below never ran: the slot was never filled, so it stayed
-    // `:empty`, so it stayed `display: none`. A deadlock, and it took out
-    // every inline comment preview in the feed rather than merely delaying
-    // one.
-    //
-    // The row is the right target anyway, and is what the comment above
-    // already describes -- "each slot is filled when its ROW is actually
-    // scrolled to". It always has a box, so the presentation rule and the
-    // lazy fill stop being coupled at all. Falling back to the slot keeps
-    // the old behaviour for any markup that is not inside an entry.
-    for (const slot of lazy) observer.observe(slot.closest('.dev-feed-entry') || slot);
-    AppView._feedCommentObserver = observer;
-  },
-
-  // ── "Show more" on a long comment (#2556) ─────────────────────────
-  //
-  // MEASURED, never counted. The same comment is three lines inside a
-  // desktop card and nine in a phone's column, and a character threshold
-  // gets one of those wrong whichever number it picks -- so the control
-  // appears only when the clamped box is actually hiding something, and a
-  // comment of exactly four short lines keeps the markup it has always had.
-  //
-  // `scrollHeight` is the whole content and `clientHeight` the four lines on
-  // screen. The 1px slack is for sub-pixel line heights: a body that lands a
-  // fraction over four lines must not offer a "Show more" that reveals
-  // nothing.
-  //
-  // The READ and the WRITE are two functions on purpose. Asking for
-  // `scrollHeight` makes the browser finish every style and layout change
-  // made so far, and showing or hiding the control is such a change, so
-  // measuring and toggling one comment after another pays for the page once
-  // per comment. The observer below reads all of them, then writes all of
-  // them.
-  _feedCommentOverflows(clamp) {
-    return clamp.scrollHeight - clamp.clientHeight > 1;
-  },
-
-  // `overflows` is the measurement when the caller already has it; left out,
-  // it is taken here.
-  _syncFeedCommentToggle(clamp, overflows) {
-    const main = clamp && clamp.parentElement;
-    const btn = main && main.querySelector('.dev-feed-comment-toggle');
-    if (!btn) return;
-    // An expanded comment keeps its control: it is the way back.
-    const hide = clamp.classList.contains('is-expanded')
-      ? false
-      : !(overflows === undefined ? AppView._feedCommentOverflows(clamp) : overflows);
-    // Only when it changes. The observer reports every box again after each
-    // wiring pass, and most of them have not moved.
-    if (btn.hidden !== hide) btn.hidden = hide;
-  },
-
-  // Watch the clamped boxes under `root`. The observer reports each box once
-  // when it is first watched (provided it has a size) and again whenever the
-  // size changes, and it does so after layout, when a measurement costs
-  // nothing. So it is both the first measurement and the tracking afterwards.
-  _watchFeedClamps(root, clamps) {
-    if (typeof ResizeObserver !== 'function') return;
-    const list = clamps || (root ? [...root.querySelectorAll('.dev-feed-comment-clamp')] : []);
-    if (!list.length) return;
-    if (!AppView._feedClampObserver) {
-      AppView._feedClampObserver = new ResizeObserver((entries) => {
-        const measured = entries.map((entry) => AppView._feedCommentOverflows(entry.target));
-        entries.forEach((entry, i) => AppView._syncFeedCommentToggle(entry.target, measured[i]));
-      });
-    }
-    for (const clamp of list) AppView._feedClampObserver.observe(clamp);
-  },
-
-  _clampFeedComments(root) {
-    if (!root) return;
-    const clamps = [...root.querySelectorAll('.dev-feed-comment-clamp')];
-    if (!clamps.length) return;
-    const observed = typeof ResizeObserver === 'function';
-    for (const clamp of clamps) {
-      const btn = clamp.parentElement
-        && clamp.parentElement.querySelector('.dev-feed-comment-toggle');
-      if (!btn) continue;
-      // One listener per node, and the nodes are fresh on every paint --
-      // `_fillFeedComments` replaces the slot's innerHTML outright.
-      btn.addEventListener('click', (e) => {
-        // The row sits under #dev-body's delegated handler, which opens the
-        // topic for a click anywhere on a card. Expanding a comment is not
-        // a request to leave the feed.
-        e.preventDefault();
-        e.stopPropagation();
-        const expanded = clamp.classList.toggle('is-expanded');
-        btn.setAttribute('aria-expanded', String(expanded));
-        btn.textContent = expanded ? PlatformI18n.t('changes:feed.comment.showLess') : PlatformI18n.t('changes:feed.comment.showMore');
-      });
-      // NOT MEASURED HERE when there is an observer to do it. This runs on
-      // the line after `innerHTML` was written, and a measurement there made
-      // the browser restyle the page before it could answer: with every card
-      // open, 30 such passes over about 9,000 elements, two of the board's
-      // four and a half seconds of work on load. The control ships `hidden`,
-      // which is also the right answer for a box that has no size yet.
-      if (!observed) AppView._syncFeedCommentToggle(clamp);
-    }
-    // A card that is still folded gives every clamp a zero height, and
-    // `#dev-workshop .dev-feed-comments:empty` hides an unfilled slot
-    // outright -- the same deadlock the observer note above is about. The
-    // ResizeObserver is what measures once the box exists, and what tracks
-    // the width afterwards.
-    AppView._watchFeedClamps(root, clamps);
-  },
-
-  // Is this slot already showing exactly `html`?
-  _feedSlotShows(node, html) {
-    const painted = AppView._feedCommentsPainted;
-    if (!painted || painted.get(node) !== html) return false;
-    // ...and still holding it. Nothing else writes into a slot, but one that
-    // was emptied anyway is filled again rather than believed.
-    return html === '' || !!node.firstChild;
-  },
-
-  async _fillFeedComments(slot) {
-    if (!slot) return;
-    const number = parseInt(slot.getAttribute('data-comments-for'), 10);
-    if (!Number.isFinite(number)) return;
-
-    // Re-resolve by number rather than holding the node: a WS repaint between
-    // the request and its answer detaches this one, and writing into an
-    // orphan would silently drop the comments.
-    const paint = (entry) => {
-      // Document-wide, not `#dev-workshop`-wide: the Board draws the same
-      // slot inside its unfolded cards now (#1884), and the same issue can
-      // legitimately hold a slot in more than one place at once — the
-      // Workshop's stage pane IS the Board's columns. Every live slot for
-      // this number gets the answer; a detached one is simply not found.
-      const html = AppView._feedCommentsHtml(entry.comments);
-      const live = document.querySelectorAll(
-        `.dev-feed-comments[data-comments-for="${number}"]`
-      );
-      if (!AppView._feedCommentsPainted) AppView._feedCommentsPainted = new WeakMap();
-      for (const node of live) {
-        // Already showing exactly this (see `_feedCommentsPainted`): nothing
-        // is written, so nothing has to be measured again either, and a
-        // comment the reader expanded stays expanded.
-        if (AppView._feedSlotShows(node, html)) continue;
-        node.innerHTML = html;
-        AppView._feedCommentsPainted.set(node, html);
-        AppView._clampFeedComments(node);
-      }
-    };
-
-    const slug = AppView.appData && AppView.appData.slug;
-    if (!slug) return;
-    const key = AppView._ghCommentsKey(slug, number);
-    const cached = AppView._ghComments.get(key);
-    if (cached) { paint(cached); return; }
-
-    // One request per issue, however many slots and passes ask (see
-    // `_ghCommentsInFlight`). The caller that joins does not wait for the
-    // answer: `paint` finds every live slot for this number when it lands,
-    // this one included.
-    if (AppView._ghCommentsInFlight[key]) return;
-    AppView._ghCommentsInFlight[key] = true;
-    try {
-      const res = await fetch(
-        `/api/apps/${slug}/github-issues/${number}/comments${AppView._demoQS()}`
-      );
-      if (!res.ok) return;
-      const data = await res.json();
-      const entry = {
-        comments: Array.isArray(data.comments) ? data.comments : [],
-        truncated: !!data.truncated,
-      };
-      AppView._ghComments.set(key, entry);
-      // The slots are found by number alone, so an answer that lands after
-      // another app opened would land in that app's slots for the same
-      // number. It is kept for its own app, and painted only there.
-      if ((AppView.appData && AppView.appData.slug) === slug) paint(entry);
-    } catch (_) {
-      /* best-effort: the row simply shows no replies */
-    } finally {
-      // Whatever happened, the next ask is free to try again.
-      delete AppView._ghCommentsInFlight[key];
-    }
-  },
-
   // Re-render the feed in place from the cached data, then re-mount the
   // expanded card's thread + roster (innerHTML replacement wipes any
   // previous mount).
@@ -16266,11 +16164,8 @@ const AppView = {
       react.mountWorkshop(el);
       react.publishWorkshop(AppView._workshopView());
     }
-    // Rebuilt every time: the publish above replaced every node the previous
-    // observer was watching. The store flushes synchronously (see
-    // features/dev-board/mount.ts), so the fresh slots are already in the
-    // DOM on this line — exactly as they were after an innerHTML assignment.
-    AppView._wireFeedComments(el);
+    // The store flushes synchronously (see features/dev-board/mount.ts), so
+    // the fresh kudos hosts are already in the DOM on this line.
     AppView._fillKudosHosts(el);
     AppView._refreshAiAvailability();
     AppView._startMergeCountdownTimer();
@@ -16620,9 +16515,25 @@ const AppView = {
     return has(h.sessions, it.id);
   },
 
+  // 1 Dec 2026 (one task list, rule 10): a card's kind as the Homeroom bot
+  // tab's Filters name kinds (frontend/src/features/ai/filter-address.ts
+  // HISTORY_KINDS): a request; a vote (a group decision, a vote to close a
+  // request); a private thread (your own session nobody else can see); else
+  // a change.
+  _devCardKind(kind, item) {
+    const it = item || {};
+    if (kind === 'issue') return 'request';
+    if (kind === 'gov' || (kind === 'merged' && it.row_type === 'close_issue')) return 'vote';
+    if (kind === 'my-session' && !it.shared_at) return 'solo';
+    return 'change';
+  },
+  KANBAN_KINDS: ['change', 'request', 'vote', 'solo'],
+
   _devCardMatches(kind, item, filters) {
     const f = filters || {};
     const it = item || {};
+    // The kind first: it applies to every card, a session's too (below it returns early).
+    if (f.kind && AppView.KANBAN_KINDS.includes(f.kind) && AppView._devCardKind(kind, it) !== f.kind) return false;
     const q = (f.q || '').trim().toLowerCase();
     if (q) {
       let title; let num;
@@ -16704,7 +16615,7 @@ const AppView = {
       // Assigned to you exactly when you started it — the same reading the
       // named-person filter above gives it. Yours is the Homeroom bot tab's
       // own reading (_devCardIsYours), which a session you started passes.
-      if (f.assignedToMe && !AppView._devCardIsMine(kind, it)) return false;
+      if (f.assignedToMe && !AppView._newWorkshop() && !AppView._devCardIsMine(kind, it)) return false;
       if (f.yours && !AppView._devCardIsYours(kind, it)) return false;
       return themeOk();
     }
@@ -16737,7 +16648,8 @@ const AppView = {
     // as authorship too. Governance rows are never assigned, so they drop
     // out of "Assigned to you" rather than all matching it.
     if (f.yours && !AppView._devCardIsYours(kind, it)) return false;
-    if (f.assignedToMe) {
+    // (With the new Workshop on, Yours is the one such toggle.)
+    if (f.assignedToMe && !AppView._newWorkshop()) {
       const me = AppView._viewerUsername();
       if (!me || kind === 'gov') return false;
       if (kind === 'issue') {
@@ -16782,7 +16694,7 @@ const AppView = {
   _kanbanFiltersActive() {
     const f = AppView._kanbanFilters || {};
     return !!((f.q && f.q.trim()) || f.priority || f.category || f.assignee || f.needsVote || f.theme
-      || f.assignedToMe || f.yours || AppView._kanbanStageValue(f.stage));
+      || f.assignedToMe || f.yours || AppView._kanbanStageValue(f.stage) || f.kind);
   },
 
   // The stored `stage` filter, or null for anything that is not one of the
@@ -16935,6 +16847,7 @@ const AppView = {
   // as it does for every other filter change.
   _toggleKanbanQuickFilter(key) {
     if (key !== 'assignedToMe' && key !== 'yours') return;
+    if (key === 'assignedToMe' && AppView._newWorkshop()) return;
     AppView._kanbanFilters[key] = !AppView._kanbanFilters[key];
     if (key === 'yours' && AppView._kanbanFilters.yours) AppView._loadYours();
     AppView._repaintBoardSurface();
@@ -17053,8 +16966,12 @@ const AppView = {
       // the Filters dialog for want of room; the strip measures and says so
       // through `_setQuickFiltersInDialog`.
       quick: (AppView._viewerUsername() && !AppView._quickFiltersInDialog)
-        ? { assignedToMe: !!f.assignedToMe, yours: !!f.yours }
+        ? (AppView._newWorkshop() ? { yours: !!f.yours } : { assignedToMe: !!f.assignedToMe, yours: !!f.yours })
         : null,
+      // Yours, wherever its toggle is drawn: with the new Workshop on, the
+      // List reads it to draw the Homeroom bot tab's own bands for the
+      // project (features/dev-board/list/board-list.tsx). Nobody's signed out.
+      yours: !!(AppView._viewerUsername() && f.yours),
     };
   },
 
@@ -17255,10 +17172,10 @@ const AppView = {
     // strip's own toggles on screen the count would be reporting a filter the
     // reader can already see the state of, one control to the right.
     const quick = AppView._quickFiltersInDialog
-      ? (f.assignedToMe ? 1 : 0) + (f.yours ? 1 : 0)
+      ? (f.assignedToMe && !AppView._newWorkshop() ? 1 : 0) + (f.yours ? 1 : 0)
       : 0;
     return (f.priority ? 1 : 0) + (f.category ? 1 : 0)
-      + (f.assignee ? 1 : 0) + (f.needsVote ? 1 : 0) + (f.theme ? 1 : 0) + quick;
+      + (f.assignee ? 1 : 0) + (f.needsVote ? 1 : 0) + (f.theme ? 1 : 0) + (f.kind ? 1 : 0) + quick;
   },
   // One entry per active filter, in a fixed order — the dismissable chip
   // row's data. The chips themselves (Material selected filter-chip with a
@@ -17286,10 +17203,11 @@ const AppView = {
       });
     }
     if (f.needsVote) chips.push({ key: 'needsVote', label: PlatformI18n.t('changes:board.filterChip.needsVote') });
+    if (f.kind && AppView.KANBAN_KIND_CHIP_IDS[f.kind]) chips.push({ key: 'kind', label: PlatformI18n.t(AppView.KANBAN_KIND_CHIP_IDS[f.kind]) });
     // Same rule as the count: a dismissable chip for a filter whose own
     // toggle is two controls away would be the same state said twice.
     if (AppView._quickFiltersInDialog) {
-      if (f.assignedToMe) chips.push({ key: 'assignedToMe', label: PlatformI18n.t('changes:board.filterChip.assignedToYou') });
+      if (f.assignedToMe && !AppView._newWorkshop()) chips.push({ key: 'assignedToMe', label: PlatformI18n.t('changes:board.filterChip.assignedToYou') });
       if (f.yours) chips.push({ key: 'yours', label: PlatformI18n.t('changes:board.filterChip.yours') });
     }
     // `theme` is the GROUPING-membership filter (it follows a card's linked
@@ -17299,6 +17217,13 @@ const AppView = {
     // is the piece this change deliberately leaves.
     if (f.theme) chips.push({ key: 'theme', label: PlatformI18n.t('changes:board.filterChip.category', { category: AppView._workshopThemeName(f.theme) }) });
     return chips;
+  },
+  // The kind chip's whole label, one message per kind (1 Dec 2026).
+  KANBAN_KIND_CHIP_IDS: {
+    change: 'changes:board.filterChip.kindChange',
+    request: 'changes:board.filterChip.kindRequest',
+    vote: 'changes:board.filterChip.kindVote',
+    solo: 'changes:board.filterChip.kindSolo',
   },
   // The priority chip's whole label, one message per priority.
   KANBAN_PRIORITY_CHIP_IDS: {
@@ -17370,6 +17295,7 @@ const AppView = {
         needsVote: !!f.needsVote,
         assignedToMe: !!f.assignedToMe,
         yours: !!f.yours,
+        kind: f.kind || null,
       },
       categories: AppView._kanbanCategoryChoices(),
       assignees: AppView._kanbanAssigneeOptions(),
@@ -17392,6 +17318,7 @@ const AppView = {
       category: n.category || null,
       assignee: n.assignee || null,
       needsVote: !!n.needsVote,
+      kind: AppView.KANBAN_KINDS.includes(n.kind) ? n.kind : null,
       // ONLY WHEN THE DIALOG OWNED THEM. Its values are a snapshot taken at
       // open; if the strip has the toggles instead, the reader may have
       // flipped one since, and writing the stale snapshot back over it would
@@ -17440,10 +17367,6 @@ const AppView = {
       react.publishKanban(AppView._lastKanbanView);
     }
     AppView._fillKudosHosts(board);
-    // The comment slots an unfolded card ships empty, same as the Workshop's
-    // repaint does (#1884). The store flushed synchronously above, so the
-    // slots this walks are the ones just rendered.
-    AppView._wireFeedComments(board);
     AppView._refreshAiAvailability();
     AppView._updateKanbanFilterBarUI();
     AppView._reanchorCardMenu();
@@ -17558,22 +17481,15 @@ const AppView = {
     }
     const doneDeployment = AppView._doneDeploymentStatus();
 
-    // `refOf` names the kind and item the row's conversation hangs off
-    // (_attachRowConversation). A column that passes none gets a bare row:
-    // Done is built from merged rows, and a merged thing's conversation
-    // lives on the proposal it came from, which is what _feedThreadRef
-    // already declines to address.
-    //
     // #4486: every row carries its `brief`, what the Workshop's row says in
     // words (`_workshopBrief`), as the Workshop tab's lists do: the columns
-    // draw that row now. `briefOf` names the kind for a column whose rows
-    // hang no conversation.
+    // draw that row now. `refOf` names the kind and item it is said of;
+    // `briefOf` does the same for the Done column, built from merged rows.
     const cardRows = (items, build, refOf, briefOf) => items.map((it) => {
       const card = build(it);
       const ref = refOf ? refOf(it) : null;
       const b = ref || (briefOf ? briefOf(it) : null);
-      const row = { t: 'card', key: card.key, card, ...(b ? { brief: AppView._workshopBrief(b.kind, b.item, card) } : {}) };
-      return ref ? AppView._attachRowConversation(row, ref.kind, ref.item) : row;
+      return { t: 'card', key: card.key, card, ...(b ? { brief: AppView._workshopBrief(b.kind, b.item, card) } : {}) };
     });
     const emptyNote = filtering ? PlatformI18n.t('changes:board.column.emptyFiltered') : PlatformI18n.t('changes:board.column.empty');
 
@@ -17637,13 +17553,11 @@ const AppView = {
     // The In progress column's own empty note has to come after its rows are
     // built: the archived toggle counts as content even with no cards.
     if (!cols[1].rows.length) cols[1].empty = emptyNote;
-    // `slug` is what the open card's page link ("Open page ›") is built
-    // from; `unfolded` is the ?cards=open state (every card at full size).
+    // `slug` is what each row's link to its item's page is built from.
     const slug = (AppView.appData && AppView.appData.slug) || App.currentApp || '';
     return {
       activeTab: AppView._activeKanbanTab(), cols, loading: !AppView._devBoardDrawable(),
-      slug, canPost: !!(AppView.appData && AppView.appData.can_collaborate),
-      unfolded: AppView._cardsOpen(),
+      slug,
     };
   },
 
@@ -17822,13 +17736,26 @@ const AppView = {
   // #dev-body handler in renderDevView, so repaints stay cheap.
 
   // PLAIN TEXT, not HTML (#3010). Every reader is a React card model
-  // (card/fold.tsx and card/list-rows.tsx render it as a text child and a
+  // (the board's row and card/list-rows.tsx render it as a text child and a
   // `title` attribute) or ConfirmModal's title, all of which escape it
   // themselves. It returned escapeHtml's output from the innerHTML days,
   // so a title with a quote or an ampersand read `&quot;` / `&amp;` on the
   // card.
   _sessionCardLabel(s) {
-    return String(AppView._changeTitle(s) || s.branch_name || PlatformI18n.t('changes:session.fallbackTitle', { id: s.id }));
+    return String(AppView._changeTitle(s) || s.branch_name || AppView._linkedRequestTitle(s)
+      || PlatformI18n.t('changes:session.fallbackTitle', { id: s.id }));
+  },
+
+  // 1 Dec 2026 (one task list): an untitled session for a request is called
+  // by that request's title ("for #3138"), where the board has read it,
+  // rather than "Session #5000". Null when it is for none the board holds.
+  _linkedRequestTitle(s) {
+    const linked = s && Array.isArray(s.linked_issues) ? AppView._sanitizeIssueNumbers(s.linked_issues) : [];
+    if (!linked.length || !Array.isArray(AppView._ghIssues)) return null;
+    const n = Number(linked[0]);
+    const issue = AppView._ghIssues.find((x) => x && Number(x.number) === n);
+    const title = issue && typeof issue.title === 'string' ? issue.title.trim() : '';
+    return title || null;
   },
 
   // The name a change is known by on every screen, or null when it has none.
@@ -18007,10 +17934,9 @@ const AppView = {
   },
 
   // One of the viewer's own session cards, as a MODEL (card/model.ts).
-  // The whole card is the tap target — it opens the CARD: unfolded in place
-  // inside a fold (card/fold.tsx), or the change's page from the delegated
-  // #dev-body handler — so the inner controls stay real buttons inside a
-  // role="button" div.
+  // The whole card is the tap target — it opens the change's page, through
+  // the board row's link or the delegated #dev-body handler — so the inner
+  // controls stay real buttons inside a role="button" div.
   _mySessionCardModel(s) {
     const label = AppView._sessionCardLabel(s);
     const imported = s.source === 'imported';
@@ -18140,7 +18066,7 @@ const AppView = {
       actions,
       actionPreview: null,
       // `preview` goes to the rail, not the action band. The chevron rides
-      // with it: a tap on the card opens it (the fold draws its own mark).
+      // with it: a tap on the card opens it.
       rail: { menuKey: AppView._registerCardMenu(`session:${s.id}`, menu), chevron: true, preview },
       extra: [],
       dense: true,
@@ -18301,6 +18227,8 @@ const AppView = {
       rows: archived.map((s) => ({
         id: s.id,
         label: AppView._sessionCardLabel(s),
+        // 1 Dec 2026 (one task list): when it was archived, for its week of Done.
+        at: Date.parse(s.archived_at || s.last_activity_at || s.updated_at || s.created_at || '') || 0,
         cls: `${AppView.DEV_CARD_CLS} ${AppView.DEV_CARD_MUTED_CLS}`,
         icon: AppView._devCardIcon('session'),
       })),
@@ -18336,8 +18264,7 @@ const AppView = {
     const note = AppView._sessionFilterNoteRow(regularSessionCount);
     if (note) rows.push(note);
     // #4486: each card row carries its brief, the words the board's row says.
-    const cardRow = (card, e) => AppView._attachRowConversation(
-      { t: 'card', key: card.key, card, brief: AppView._workshopBrief(e.kind, e.item, card) }, e.kind, e.item);
+    const cardRow = (card, e) => ({ t: 'card', key: card.key, card, brief: AppView._workshopBrief(e.kind, e.item, card) });
     // #4486: your private sessions lead the column as rows of their own,
     // each tagged "Only you" with a lock (`_workshopBrief`), where the
     // "Yours · not shared" divider used to say it over all of them. One on a
@@ -18400,8 +18327,11 @@ const AppView = {
 
   // Restore an archived session (delegated from the archived toggle's
   // Unarchive buttons).
-  async _unarchiveSession(sessionId, btn) {
+  // `btn` is the press's own button, which says it is working; the new
+  // Workshop's List presses a picture row instead (1 Dec 2026), and has none.
+  async _unarchiveSession(sessionId, pressed) {
     if (!sessionId) return;
+    const btn = pressed || { textContent: '', disabled: false };
     const original = btn.textContent;
     btn.textContent = '...';
     btn.disabled = true;
@@ -18740,10 +18670,6 @@ const AppView = {
         unread: false,
         bookmarked: false,
         flash: false,
-        canEdit: false,
-        showEdit: false,
-        showBookmark: false,
-        showReact: false,
         quote: null,
         reactions: [],
         attachments: [],
@@ -23654,7 +23580,11 @@ const AppView = {
     );
     if (chip) return chip;
     const card = document.querySelector(targetType === 'issue'
-      ? `[data-ref-issue="${targetRef}"]`
+      // A request's own page and card carry `data-ref-issue`; the board's
+      // folded row keeps only `data-issue-row` (fold.tsx ITEM_HOOKS), and
+      // looking for the first alone left a request row's "Assign" and
+      // "Set priority" opening nothing there.
+      ? `[data-ref-issue="${targetRef}"], [data-issue-row="${targetRef}"]`
       // #4455: on a change's own page, its root post.
       : `[data-proposal-row="${targetRef}"], [data-shared-session-row="${targetRef}"], [data-change-root="${targetRef}"]`);
     if (!card) return null;
@@ -24872,8 +24802,9 @@ const AppView = {
 
   /**
    * "See the plan" / "See progress" (#6210, 3 Nov 2026): the request's own
-   * page, which is its thread, at the plan with its Build it
-   * (`[data-request-plan]`) or at the bot's progress card
+   * page, which is its thread, at the plan (`[data-request-plan]`, its Build
+   * it at the foot of the card under it since 1 Dec 2026) or at the bot's
+   * progress card
    * (`.dev-request-track`). It used to open the chat with Homeroom bot,
    * where the plan's Build it was; a request's news is on its page now.
    *
@@ -25716,8 +25647,8 @@ const AppView = {
   //
   // Deliberately a NEW function rather than a rewrite of voteCountPill:
   // group-chat.js's inline vote rows and home-panels.js's "Your proposals"
-  // strip still consume voteCountPill / MergeStatus.pillHtml, and migrating
-  // them is separate follow-up work.
+  // strip consumed voteCountPill (and MergeStatus.pillHtml, since deleted
+  // with no caller left), and migrating them was separate follow-up work.
   //
   // `kind` ∈ 'proposal' | 'gov' | 'merged'. Pure given (item, opts) apart
   // from reading _proposalsCtx for the fallbacks, so it unit-tests cleanly.
@@ -26889,7 +26820,6 @@ const AppView = {
   // behindBadgeHtml) are GONE: the composite status pill derives
   // "Conflict resolution failed" and "Behind main · N" from blockReasons()
   // and renders them itself, and no other surface ever called them.
-  // MergeStatus.badgeHtml still covers the home strip's equivalents.
 
   // #967: the "built with …" provenance chip for a proposal that arrived
   // through the hosted MCP connector — the code was written by the

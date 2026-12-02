@@ -138,6 +138,15 @@ function withThreadCard(metadata, card) {
             ...(typeof args.why === 'string' && args.why.trim() ? { why: args.why.slice(0, 500) } : {}),
           }
           : {}),
+        // 1 Dec 2026 (the decision sits at the foot): an overlap note names
+        // the other request and what the read found, so the request's foot
+        // can ask the question in its own words (request-head.tsx FootAsk).
+        ...(card.kind === 'overlap'
+          ? {
+            ...(positive(args.other) ? { other: positive(args.other) } : {}),
+            ...(['duplicate', 'part_of', 'overlaps'].includes(args.overlap) ? { overlap: args.overlap } : {}),
+          }
+          : {}),
       },
       actions: offerActions(card.kind, card.id, args),
     },

@@ -128,7 +128,7 @@ function numberWords(b: RowBrief): string {
 }
 
 /** An item's number as a short code: "R#6465" for a request, "PR#5990" for a change; anything else in its usual words. */
-function codeWords(b: RowBrief): string {
+export function codeWords(b: RowBrief): string {
   if (b.n && b.noun === 'request') return translate('project:workRow.code.request', { number: b.n });
   if (b.n && b.noun === 'change') return translate('project:workRow.code.change', { number: b.n });
   return numberWords(b);
@@ -159,19 +159,27 @@ export function rowWords(b: RowBrief, opts: {
    * change is for or closed. The other looks keep the number first.
    */
   whoFirst?: boolean;
+  /**
+   * With whoFirst, say the item's short code (the default). The All items
+   * list leaves it out (30 Nov 2026): the Homeroom bot tab's row it is drawn
+   * in says the number in its own column, from codeWords.
+   */
+  code?: boolean;
 } = {}): string {
   const parts: string[] = [];
   for (const lead of typeof opts.lead === 'string' ? [opts.lead] : (opts.lead || [])) if (lead) parts.push(lead);
   if (opts.whoFirst) {
     if (b.by && opts.by !== false) parts.push(b.by);
     if (b.ago && opts.ago !== false) parts.push(b.ago);
-    parts.push(codeWords(b));
+    if (opts.code !== false) parts.push(codeWords(b));
     if (b.linked.length && b.kind !== 'live') {
       parts.push(translate('project:workRow.for', { count: b.linked.length, requests: numbers(b.linked) }));
     }
     if (b.closed.length && b.kind === 'live') {
       parts.push(translate('project:workRow.closed', { count: b.closed.length, requests: numbers(b.closed) }));
     }
+    // Without its code a row can have nothing else to say.
+    if (!parts.length) return '';
     return parts.reduce((first, second) => translate('project:workRow.facts.pair', { first, second }));
   }
   parts.push(numberWords(b));

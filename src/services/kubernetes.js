@@ -53,6 +53,19 @@ function httpProbes({ startupFailureThreshold }) {
   };
 }
 
+// For the app namespace's shared backends (the asset server, the app gate),
+// which every release replaces. Kubernetes takes a replaced Pod out of its
+// Service and signals it at the same moment, and the ingress's Envoy, which
+// retries nothing, hears of the removal a moment later: a backend that stops
+// accepting on SIGTERM turns that moment's requests into 503s (17 in two
+// seconds on one app when a release rolled the gates, 2 Dec 2026). The sleep
+// keeps the Pod serving until Envoy has stopped sending to it; SIGTERM comes
+// after. The platform's own Pods do the same (the chart's preStop).
+const ENDPOINT_DRAIN_SECONDS = 5;
+function sharedBackendLifecycle(seconds = ENDPOINT_DRAIN_SECONDS) {
+  return { preStop: { sleep: { seconds } } };
+}
+
 let clients;
 
 function setClientsForTest(value) { clients = value; }
@@ -661,6 +674,28 @@ function databaseAffinity(cfg, environment) {
   };
 }
 
+// The shared backends every app request crosses (the app gate, the asset
+// backend) run where the apps run, one replica per host. With no rule of
+// their own, the scheduler's default spread put one of the two replicas in
+// each zone, and the edge's Envoy sends requests to the two in turn: on
+// 2026-12-01 every second app request went through Falkenstein and back three
+// times (edge to gate, gate to platform, gate to app), 108 ms where the
+// Helsinki replica took 5, and every second asset 36 ms where it took 2.
+// They prefer the database primary's zone, as apps do (databaseAffinity),
+// and spread over hosts so losing one node never takes both. A pod's own
+// spread replaces the scheduler's default one, which is what sent a replica
+// to the other zone. Both are preferences: a full zone still schedules them.
+function sharedBackendPlacement(cfg, selectorLabels) {
+  return {
+    ...databaseAffinity(cfg, 'production'),
+    topologySpreadConstraints: [{
+      maxSkew: 1, topologyKey: 'kubernetes.io/hostname', whenUnsatisfiable: 'ScheduleAnyway',
+      nodeAffinityPolicy: 'Honor', nodeTaintsPolicy: 'Honor',
+      labelSelector: { matchLabels: selectorLabels },
+    }],
+  };
+}
+
 // The app's ready Pod, for the deploy log (the node it was scheduled on) and
 // for the creation timing (podStartTimeline). Best effort: a lookup that
 // fails or finds no ready Pod returns null and never fails the deploy that
@@ -931,6 +966,7 @@ async function ensurePlatformAssetBackend(config, { readyTimeoutMs = 45000, retr
             // Dockerfile.kubernetes runs as UID 1000; keep the explicit pod
             // identity aligned with it for the shared asset backend.
             securityContext: nodePodSecurityContext(),
+            ...sharedBackendPlacement(cfg, selectorLabels),
             containers: [{
               name: 'assets', image, imagePullPolicy: 'IfNotPresent',
               // The platform's node:22-alpine image provides Node on PATH.
@@ -942,6 +978,7 @@ async function ensurePlatformAssetBackend(config, { readyTimeoutMs = 45000, retr
               env: platformAssetEnv(config),
               ports: [{ name: 'http', containerPort: 3000 }],
               ...httpProbes({ startupFailureThreshold: 60 }),
+              lifecycle: sharedBackendLifecycle(),
               resources: { requests: { cpu: '25m', memory: '64Mi' }, limits: { cpu: '500m', memory: '256Mi' } },
               securityContext: containerSecurityContext(),
             }],
@@ -1103,6 +1140,10 @@ function appGateDeploymentManifest({ namespace, image, cfg, platformUrl }) {
           serviceAccountName: cfg.generatedAppServiceAccount,
           automountServiceAccountToken: false,
           securityContext: nodePodSecurityContext(),
+          ...sharedBackendPlacement(cfg, selectorLabels),
+          // The preStop sleep, the gate's drain (scripts/app-gate.js
+          // DRAIN_MS) and a margin.
+          terminationGracePeriodSeconds: 30,
           containers: [{
             name: 'gate', image, imagePullPolicy: 'IfNotPresent',
             command: ['node', 'scripts/app-gate.js'],
@@ -1117,6 +1158,7 @@ function appGateDeploymentManifest({ namespace, image, cfg, platformUrl }) {
             startupProbe: { ...health, periodSeconds: 1, failureThreshold: 60 },
             readinessProbe: { ...health, periodSeconds: 2, failureThreshold: 3 },
             livenessProbe: { ...health, periodSeconds: 15, failureThreshold: 3 },
+            lifecycle: sharedBackendLifecycle(),
             resources: { requests: { cpu: '100m', memory: '96Mi' }, limits: { cpu: '1', memory: '384Mi' } },
             securityContext: containerSecurityContext(),
           }],
@@ -1694,6 +1736,264 @@ async function restorePreviewAttempt(config, name, attempt, servingN, claim = 0)
     if (restored !== 'missing') return restored;
   }
   return await deleteAttemptDeployment(config, name, own) ? 'deleted' : 'superseded';
+}
+
+// ── Wasm previews: the runners and the data service ──────────────────────
+//
+// A switched project's proposals get a Wasm twin beside their Node preview
+// (services/wasm-previews.js, runtime/wasm/README.md). Its backend runs on
+// shared runners, each a Kata microVM (KUBERNETES_WASM_RUNTIME_CLASS), and
+// reaches its database only through the data service. Both live in the app
+// namespace, made here the way the app gate is: by the platform, from images
+// pinned by digest (KUBERNETES_WASM_RUNNER_IMAGE, _DATA_IMAGE), only on a
+// deploy with WASM_PREVIEWS=on. The newest build applies them when it starts
+// (the `wasm-backends` clock job, src/workflow/clock/services.ts), so a
+// release's runner reaches the twins already up; a twin build applies them
+// too if that has not run yet in its process.
+//
+//   runners       managed-by social-vibecoding-wasm (WASM_MANAGED_BY): the
+//                 gate and the platform reach them on 3000; they reach the
+//                 data service, the platform's module address and the
+//                 internet, and no database. One per node, and no init
+//                 container (work in one kills a Kata VM 45 s in).
+//   data service  plain containers beside the preview database: only the
+//                 runners reach it, and it reaches only the preview database.
+//                 The infra policies for Wasm previews say all of this.
+//
+// The keys come from the platform's own environment and go into one Secret
+// each: the runners get the pass's public half, their token and the identity
+// key; the data service the pass's public half and the database secret.
+const WASM_RUNNER_HEALTH = '/health';
+const WASM_KEYS_SECRET = 'usernode-wasm-keys';
+// How long a replaced runner keeps serving before it is stopped. The gates
+// send a twin's requests to a runner by its own address, from a list they
+// read at most every 5 s (WASM_PODS_TTL_MS in scripts/app-gate.js), so a
+// replaced runner is still sent requests for that long, and its replacement
+// is not in the list yet. It has no SIGTERM handler, and Kata's agent turns
+// SIGTERM into SIGKILL for such a process: without the wait it is gone the
+// instant it is replaced (9 errors in 12,000 when the runners were rolled at
+// 50 requests a second, 2 Dec 2026). CoreDNS does not cache cluster.local,
+// so 10 s covers the gates' 5 s and the Endpoints' own delay with room.
+const WASM_RUNNER_DRAIN_SECONDS = 10;
+
+// Their own identity, not an app runtime's: the app namespace's runtime
+// policies (which let the gate, the platform and preview workers in, and a
+// preview out to its database) never select them, and the infra policies
+// for Wasm previews say exactly who reaches each (foundation
+// templates/wasm-runners.yaml).
+const WASM_MANAGED_BY = 'social-vibecoding-wasm';
+function wasmLabels(name) {
+  return {
+    'app.kubernetes.io/part-of': PART_OF,
+    'app.kubernetes.io/name': name,
+    'app.kubernetes.io/managed-by': WASM_MANAGED_BY,
+  };
+}
+
+function wasmRunnerManifest({ namespace, cfg, name, platformUrl }) {
+  const selectorLabels = { 'social.usernode.io/runtime-name': name };
+  const health = { httpGet: { path: WASM_RUNNER_HEALTH, port: 'http' } };
+  const fromKeys = (key) => ({ valueFrom: { secretKeyRef: { name: WASM_KEYS_SECRET, key } } });
+  return {
+    apiVersion: 'apps/v1', kind: 'Deployment',
+    metadata: { name, namespace, labels: wasmLabels(name) },
+    spec: {
+      replicas: cfg.wasmRunnerReplicas || 2,
+      // One runner per node and as many runners as Kata nodes: a new runner
+      // has nowhere to start beside an old one, so they are replaced one at
+      // a time and the others carry the load meanwhile. A replaced runner
+      // keeps answering what the gates still send it for
+      // WASM_RUNNER_DRAIN_SECONDS (its preStop).
+      strategy: { type: 'RollingUpdate', rollingUpdate: { maxUnavailable: 1, maxSurge: 0 } },
+      selector: { matchLabels: selectorLabels },
+      template: {
+        metadata: { labels: { ...wasmLabels(name), ...selectorLabels } },
+        spec: {
+          runtimeClassName: cfg.wasmRuntimeClass || 'kata',
+          serviceAccountName: cfg.generatedAppServiceAccount,
+          automountServiceAccountToken: false,
+          securityContext: nodePodSecurityContext(),
+          // One runner per node: losing a node loses half of them, not all.
+          affinity: { podAntiAffinity: { requiredDuringSchedulingIgnoredDuringExecution: [
+            { labelSelector: { matchLabels: selectorLabels }, topologyKey: 'kubernetes.io/hostname' },
+          ] } },
+          containers: [{
+            name: 'runner', image: cfg.wasmRunnerImage, imagePullPolicy: 'IfNotPresent',
+            env: [
+              { name: 'PORT', value: '3000' },
+              { name: 'WASM_MODULE_URL', value: `${String(platformUrl || '').replace(/\/$/, '')}/internal/wasm/modules` },
+              { name: 'WASM_DATA_ADDR', value: `${require('./wasm-previews').DATA_NAME}.${namespace}.svc:3000` },
+              { name: 'WASM_PASS_PUBKEY', ...fromKeys('pass-pubkey') },
+              { name: 'WASM_RUNNER_TOKEN', ...fromKeys('runner-token') },
+              { name: 'USERNODE_JWT_PUBLIC_KEY', ...fromKeys('identity-pubkey') },
+              { name: 'WASM_TEST_HOOKS', value: process.env.WASM_TEST_HOOKS === '1' ? '1' : '0' },
+              // Only when set: otherwise the runner's own default applies.
+              ...(cfg.wasmWarm == null ? [] : [{ name: 'WASM_WARM', value: String(cfg.wasmWarm) }]),
+            ],
+            ports: [{ name: 'http', containerPort: 3000 }],
+            startupProbe: { ...health, periodSeconds: 1, failureThreshold: 120 },
+            readinessProbe: { ...health, periodSeconds: 2, failureThreshold: 3 },
+            livenessProbe: { ...health, periodSeconds: 15, failureThreshold: 3 },
+            lifecycle: sharedBackendLifecycle(WASM_RUNNER_DRAIN_SECONDS),
+            // Requests equal limits: the microVM is sized from them.
+            resources: { requests: { cpu: '1', memory: '2Gi' }, limits: { cpu: '1', memory: '2Gi' } },
+            securityContext: containerSecurityContext(),
+          }],
+        },
+      },
+    },
+  };
+}
+
+function wasmDataManifest({ namespace, cfg, name, pgHost, pgPort }) {
+  const selectorLabels = { 'social.usernode.io/runtime-name': name };
+  const fromKeys = (key) => ({ valueFrom: { secretKeyRef: { name: WASM_KEYS_SECRET, key } } });
+  return {
+    apiVersion: 'apps/v1', kind: 'Deployment',
+    metadata: { name, namespace, labels: wasmLabels(name) },
+    spec: {
+      replicas: 2,
+      strategy: { type: 'RollingUpdate', rollingUpdate: { maxUnavailable: 0, maxSurge: 1 } },
+      selector: { matchLabels: selectorLabels },
+      template: {
+        metadata: { labels: { ...wasmLabels(name), ...selectorLabels } },
+        spec: {
+          serviceAccountName: cfg.generatedAppServiceAccount,
+          automountServiceAccountToken: false,
+          securityContext: nodePodSecurityContext(),
+          ...databaseAffinity(cfg, 'staging'),
+          containers: [{
+            name: 'data', image: cfg.wasmDataImage, imagePullPolicy: 'IfNotPresent',
+            env: [
+              { name: 'PORT', value: '3000' },
+              // The address, not a name to look up on every new connection:
+              // the cluster's DNS answers from the other site (35 ms a lookup).
+              { name: 'WASM_PG_HOST', value: String(pgHost || '') },
+              { name: 'WASM_PG_PORT', value: String(pgPort || 5432) },
+              { name: 'CAP', value: '20' }, { name: 'PER_APP', value: '4' }, { name: 'IDLE_MS', value: '5000' },
+              { name: 'WASM_PASS_PUBKEY', ...fromKeys('pass-pubkey') },
+              { name: 'WASM_DB_SECRET', ...fromKeys('db-secret') },
+            ],
+            ports: [{ name: 'data', containerPort: 3000 }],
+            readinessProbe: { tcpSocket: { port: 'data' }, periodSeconds: 2, failureThreshold: 3 },
+            resources: { requests: { cpu: '250m', memory: '128Mi' }, limits: { cpu: '1', memory: '512Mi' } },
+            securityContext: containerSecurityContext(),
+          }],
+        },
+      },
+    },
+  };
+}
+
+// The preview database server's address, from the platform's own
+// STAGING_DB_ADMIN_URL (never its credentials), resolved once here so the
+// data service is handed an address.
+async function previewDatabaseAddress() {
+  const raw = process.env.STAGING_DB_ADMIN_URL || '';
+  if (!raw) throw new Error('STAGING_DB_ADMIN_URL is not set: Wasm twins need the preview database server');
+  const url = new URL(raw);
+  const { address } = await require('dns').promises.lookup(url.hostname);
+  return { host: address, port: Number(url.port) || 5432 };
+}
+
+let wasmBackends = null;
+let wasmBackendsRetryAfter = 0;
+
+/**
+ * The runners and the data service, up and answering: their Services,
+ * Secret and Deployments in the app namespace. Memoised per process with
+ * the gate's cool-off; null when the deploy has Wasm previews off.
+ */
+async function ensureWasmBackends(config, { readyTimeoutMs = 240000, retryAfterMs = 300000 } = {}) {
+  const previews = require('./wasm-previews');
+  if (!previews.deployOn(config)) return null;
+  if (wasmBackends) return wasmBackends;
+  if (Date.now() < wasmBackendsRetryAfter) return null;
+  wasmBackends = (async () => {
+    const cfg = config.kubernetes;
+    if (!cfg.wasmRunnerImage?.includes('@sha256:') || !cfg.wasmDataImage?.includes('@sha256:')) {
+      throw new Error('KUBERNETES_WASM_RUNNER_IMAGE and KUBERNETES_WASM_DATA_IMAGE must be immutable digests');
+    }
+    const platformUrl = process.env.PLATFORM_INTERNAL_URL || '';
+    if (!platformUrl) throw new Error('PLATFORM_INTERNAL_URL is not set; runners have nowhere to fetch modules from');
+    const runnerToken = process.env.WASM_RUNNER_TOKEN || '';
+    if (runnerToken.length < 32) throw new Error('WASM_RUNNER_TOKEN is not set (32 characters at least)');
+    const identityKey = process.env.IFRAME_JWT_PUBLIC_KEY || process.env.USERNODE_JWT_PUBLIC_KEY || '';
+    if (!identityKey) throw new Error('The identity public key is not set; runners cannot check who is signed in');
+    const namespace = cfg.appNamespace;
+    const { core, apps } = getClients();
+    const pg = await previewDatabaseAddress();
+    const stringData = {
+      'pass-pubkey': previews.passPublicKey(),
+      'runner-token': runnerToken,
+      'identity-pubkey': identityKey,
+      'db-secret': (() => { previews.dbPassword('app_x_staging_s1_000000_w'); return process.env.WASM_DB_SECRET; })(),
+    };
+    await upsert(core, 'readNamespacedSecret', 'createNamespacedSecret', 'replaceNamespacedSecret', namespace, {
+      apiVersion: 'v1', kind: 'Secret', type: 'Opaque',
+      metadata: { name: WASM_KEYS_SECRET, namespace, labels: wasmLabels(WASM_KEYS_SECRET) },
+      stringData,
+    });
+    for (const name of [previews.RUNNER_NAME, previews.DATA_NAME]) {
+      await upsert(core, 'readNamespacedService', 'createNamespacedService', 'replaceNamespacedService', namespace, {
+        apiVersion: 'v1', kind: 'Service', metadata: { name, namespace, labels: wasmLabels(name) },
+        spec: { selector: { 'social.usernode.io/runtime-name': name }, ports: [{ name: 'http', port: 3000, targetPort: 3000 }], type: 'ClusterIP' },
+      });
+    }
+    // The runners one by one, for the gate (scripts/app-gate.js): its resend
+    // goes to another runner than the one that failed, which the Service's
+    // address cannot promise. Only ready runners are listed.
+    const pods = `${previews.RUNNER_NAME}-pods`;
+    await upsert(core, 'readNamespacedService', 'createNamespacedService', 'replaceNamespacedService', namespace, {
+      apiVersion: 'v1', kind: 'Service', metadata: { name: pods, namespace, labels: wasmLabels(pods) },
+      spec: {
+        clusterIP: 'None', selector: { 'social.usernode.io/runtime-name': previews.RUNNER_NAME },
+        ports: [{ name: 'http', port: 3000, targetPort: 3000 }],
+      },
+    });
+    await upsert(apps, 'readNamespacedDeployment', 'createNamespacedDeployment', 'replaceNamespacedDeployment', namespace,
+      wasmDataManifest({ namespace, cfg, name: previews.DATA_NAME, pgHost: pg.host, pgPort: pg.port }));
+    await upsert(apps, 'readNamespacedDeployment', 'createNamespacedDeployment', 'replaceNamespacedDeployment', namespace,
+      wasmRunnerManifest({ namespace, cfg, name: previews.RUNNER_NAME, platformUrl }));
+    await waitForDeployment(namespace, previews.DATA_NAME, { timeoutMs: readyTimeoutMs });
+    await waitForDeployment(namespace, previews.RUNNER_NAME, { timeoutMs: readyTimeoutMs });
+    return { runner: previews.RUNNER_NAME, data: previews.DATA_NAME, namespace };
+  })().catch((err) => {
+    wasmBackends = null;
+    wasmBackendsRetryAfter = Date.now() + retryAfterMs;
+    throw err;
+  });
+  return wasmBackends;
+}
+
+/** The runners' in-cluster origin, for the platform's own calls (build, setup). */
+function wasmRunnerOrigin(config) {
+  const namespace = config?.kubernetes?.appNamespace || process.env.APP_NAMESPACE || 'social-apps';
+  return `http://${require('./wasm-previews').RUNNER_NAME}.${namespace}.svc:3000`;
+}
+
+/**
+ * The twin's Ingress: its own host (`<slug>--s<id>--wasm`), the platform's
+ * asset paths, and everything else through the app gate, which names the
+ * runners for it (edge-gate.js). Its name is the twin's runtime name.
+ */
+async function applyTwinIngress(config, { app, sessionId, name, hostname }) {
+  const cfg = config.kubernetes;
+  if (appGateMode(config) !== 'on') throw new Error('A Wasm twin is reached only through the app gate (APP_GATE=on)');
+  const namespace = cfg.appNamespace;
+  const { networking } = getClients();
+  const resourceLabels = {
+    ...labels({ appId: app.id, sessionId, environment: 'staging' }),
+    'social.usernode.io/runtime-name': name,
+    'social.usernode.io/wasm-twin': 'true',
+  };
+  await upsert(networking, 'readNamespacedIngress', 'createNamespacedIngress', 'replaceNamespacedIngress', namespace,
+    appIngressManifest({ name, namespace, hostname, resourceLabels, cfg, assetBackend: true, gateBackend: APP_GATE_NAME }));
+}
+
+async function deleteTwinIngress(config, name) {
+  const { networking } = getClients();
+  await deleteIfPresent(networking, 'deleteNamespacedIngress', name, config.kubernetes.appNamespace);
 }
 
 // ── A preview asleep (#6157) ─────────────────────────────────────────────
@@ -4351,6 +4651,8 @@ async function execInWorker(config, runtimeName, command, stdinText = null, { ti
 }
 
 module.exports = {
+  ensureWasmBackends, wasmRunnerOrigin, applyTwinIngress, deleteTwinIngress,
+  _wasmManifestsForTest: { wasmRunnerManifest, wasmDataManifest },
   batchWorkPlacement, waitForBatchPool,
   reconcileAppResourceProfiles,
   readProductionForSleep, scaleProductionForSleep, appGateActivity,

@@ -301,6 +301,15 @@ export const JOBS: readonly Job[] = Object.freeze([
     run: (_ctx: WorkContext, { pool, config }: JobDeps) => legacy('services/shots-gc').sweep(config, pool),
   },
   {
+    // A change's one row picture (services/shots-row-picture.js): the newest
+    // verified changes' after screens no pass has looked at yet, a few at a
+    // time, so a change verified now has its picture within a minute and the
+    // ones verified before it existed are taken in turn. Only the newest
+    // build's processes run it: an older build has no row columns.
+    name: 'shots-row-pictures', everyMs: MIN, leaseMs: 5 * MIN, newestOnly: true,
+    run: (_ctx: WorkContext, { pool }: JobDeps) => legacy('services/shots-row-picture').sweep(pool),
+  },
+  {
     // Processes that stopped beating (services/processes.js).
     name: 'process-reap', everyMs: 5 * MIN,
     run: async (_ctx: WorkContext, { pool }: JobDeps) => ({ reaped: await legacy('services/processes').reap(pool) }),
@@ -325,6 +334,16 @@ export const JOBS: readonly Job[] = Object.freeze([
     run: async (ctx: WorkContext, { config }: JobDeps) => {
       const r = await legacy('services/check-retention').sweep(config, { shouldStop: stopped(ctx) });
       return { examined: r.examined, eligible: r.eligible, deleted: r.deleted.length };
+    },
+  },
+  {
+    // Changes never built and quiet for 30 days, archived the way a person's
+    // Archive does it, at most 50 a run (services/never-built-archive.js; its
+    // admin switch is the never_built_archive platform setting).
+    name: 'never-built-archive', everyMs: HOUR, leaseMs: 5 * MIN,
+    run: async (_ctx: WorkContext, { pool }: JobDeps) => {
+      const r = await legacy('services/never-built-archive').sweep(pool);
+      return { mode: r.mode, found: r.found, archived: r.archived.length, skipped: r.skipped.length };
     },
   },
   {
@@ -527,6 +546,23 @@ export const JOBS: readonly Job[] = Object.freeze([
     },
   },
   {
+    // The drip's emails (services/drip-mail.js): each account owed one a
+    // target, claimed by an insert into drip_mail_sends and sent once. Off
+    // until an admin puts the email's template live; paced under the drip's
+    // own hourly mail budget.
+    name: 'drip-mail', everyMs: 10 * MIN,
+    run: (_ctx: WorkContext, { config, pool }: JobDeps) => legacy('services/drip-mail').owedTargets(config, pool),
+    item: {
+      concurrency: 2,
+      maxAttempts: 3,
+      run: (ctx: WorkContext, { config, pool }: JobDeps) => legacy('services/drip-mail').sendItem(config, pool, {
+        kind: String(ctx.input.input?.kind || ''), userId: Number(ctx.input.input?.userId),
+        sessionId: ctx.input.input?.sessionId == null ? null : Number(ctx.input.input.sessionId),
+        appId: ctx.input.input?.appId == null ? null : Number(ctx.input.input.appId),
+      }, ctx.steps()),
+    },
+  },
+  {
     // "Let them all in" (#6633): the people who were waiting when an admin
     // turned the waitlist off, admitted a few a beat under the release
     // email's switch and the mail budget (services/waitlist-open.js). A
@@ -709,6 +745,20 @@ export const JOBS: readonly Job[] = Object.freeze([
     run: (_ctx: WorkContext, { config }: JobDeps) => (legacy('services/application-runtime').mode(config) === 'kubernetes'
       ? legacy('services/kubernetes').reconcileAppGateIngresses(config)
       : { off: true }),
+  },
+  {
+    // The Wasm previews' runners and data service take this build's images
+    // when it starts (services/kubernetes.js ensureWasmBackends, once per
+    // process), not at the next twin build: a release that changes the
+    // runner reaches the twins already up. An image this release did not
+    // change keeps its digest, so its pods are left alone. Nothing where
+    // Wasm previews are off. The newest build's images, as for the gate.
+    name: 'wasm-backends', everyMs: 10 * MIN, newestOnly: true, leaseMs: 5 * MIN,
+    run: async (_ctx: WorkContext, { config }: JobDeps) => {
+      if (legacy('services/application-runtime').mode(config) !== 'kubernetes') return { off: true };
+      const applied = await legacy('services/kubernetes').ensureWasmBackends(config);
+      return applied ? { applied: applied.runner } : { off: true };
+    },
   },
   {
     // Apps moving to another domain (USERNODE_LEGACY_APPS_DOMAIN,

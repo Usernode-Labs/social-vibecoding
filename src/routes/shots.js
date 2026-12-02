@@ -192,9 +192,12 @@ function shotsRoutes(config, { store = mediaStore.getStore(config) } = {}) {
           ? run.hard_verdict.stories.map((story) => (story?.status === 'ready'
             ? { ...story, status: shots.resultStatus(story) } : story))
           : [],
-        // What the shots agent noticed broken on the after build, as stored.
+        // What the shots agent noticed broken on the after build, as stored,
+        // each with who wrote it (`source`): the viewer leaves out the
+        // automated 'diff' one.
         shotNotices: shots.isShotsVerdict(run.hard_verdict) && Array.isArray(run.hard_verdict.notices)
-          ? run.hard_verdict.notices : [],
+          ? run.hard_verdict.notices.map((entry) => (entry && typeof entry === 'object'
+            ? { ...entry, source: shots.noticeSource(entry) } : entry)) : [],
         // #7172: the demo-data seeds that wrote nothing on each copy.
         seedNotes: shots.isShotsVerdict(run.hard_verdict)
           ? view.cleanSeedNotes(run.hard_verdict.seeds) : [],
@@ -297,15 +300,18 @@ function shotsRoutes(config, { store = mediaStore.getStore(config) } = {}) {
       // gets the 1x copy every other address serves.
       const dense = req.query.density === 'device' && await view.viewerSeesDense(pool, req.user);
       // #6825: a still's smaller copy at its own address. Anything but these
-      // two words is ignored, and served the original as before.
-      const size = req.query.size === 'thumb' || req.query.size === 'screen' ? req.query.size : null;
+      // words is ignored, and served the original as before. `row` (1 Dec
+      // 2026) is a change's row picture, cut from its after screen
+      // (services/shots-row-picture.js): the same still, the same rule.
+      const size = ['thumb', 'screen', 'row'].includes(req.query.size) ? req.query.size : null;
       const { rows } = await pool.query(
         `SELECT CASE WHEN $4 THEN COALESCE(a.dense_sha256, a.sha256) ELSE a.sha256 END AS sha256,
                 CASE WHEN $4 THEN COALESCE(a.dense_object_key, a.object_key) ELSE a.object_key END AS object_key,
                 CASE WHEN $4 THEN COALESCE(a.dense_bytes, a.bytes) ELSE a.bytes END AS bytes,
                 a.content_type, a.variant,
                 a.thumb_sha256, a.thumb_object_key, a.thumb_bytes, a.thumb_content_type,
-                a.screen_sha256, a.screen_object_key, a.screen_bytes, a.screen_content_type
+                a.screen_sha256, a.screen_object_key, a.screen_bytes, a.screen_content_type,
+                a.row_sha256, a.row_object_key, a.row_bytes, a.row_content_type
            FROM shot_artifacts a
            JOIN shot_runs r ON r.id = a.run_id
            JOIN chat_sessions s ON s.id = r.session_id

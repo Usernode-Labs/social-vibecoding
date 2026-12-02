@@ -19,6 +19,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 const { englishPlatformI18n } = require('./lib/platform-i18n');
 
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app-view.js'), 'utf8');
@@ -52,7 +53,7 @@ function makeAppView(over = {}) {
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
-  vm.runInContext(`${SRC}\n;globalThis.__AppView = AppView;`, sandbox);
+  legacyScript(SRC, '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   const AppView = sandbox.__AppView;
   AppView.__sandbox = sandbox;
   return AppView;
@@ -153,7 +154,7 @@ test('the board load itself applies the overlay before publishing', () => {
   const code = SRC.slice(SRC.indexOf('async _fetchDevData(slug'), SRC.indexOf('async _loadDevFeed('));
   const overlay = code.indexOf('promoted.forEach((pr) => AppView._overlayPendingVote(pr));');
   assert.ok(overlay > -1, '_fetchDevData re-applies pending votes');
-  assert.ok(overlay < code.indexOf('AppView.voteState = {'), 'before the chat rows are built from the same objects');
+  assert.ok(overlay < code.indexOf('AppView.voteState = AppView._buildVoteState('), 'before the chat rows are built from the same objects');
   assert.ok(overlay < code.indexOf('AppView._proposals = promoted;'), 'and before the board list is published');
 });
 

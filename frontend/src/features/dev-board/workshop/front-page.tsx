@@ -12,7 +12,7 @@
  *   └─────────────────────────────────────────────────┘  └──────────────┘
  *   IN THE WORKSHOP NOW                                  Open the board ›
  *     ● Asked ───── ● Being built ───── ● Up for a vote ───── ● Live
- *     68 waiting     5 right now         [6 need your vote]     127 this week
+ *     68 suggestions 5 right now         [6 need your vote]     127 this week
  *   ─ 🛡 A change goes live when its checks pass and evan or snait says yes.
  *   LATELY  4 new since you were last here    All of this week ›  │ LIVE BY WEEK
  *   ✓ three things that went live, title only                     │ ▇▇▇ ▅▅ ▆▆
@@ -54,6 +54,7 @@
 
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 
+import { PersonAvatar } from '@/components/ui/feed';
 import {
   AppWindowIcon, ArrowUpIcon, BallotIcon, ChatIcon, CheckIcon, ChevronRightIcon, CodeIcon, DescriptionIcon, FlagIcon,
 } from '@/components/ui/icons';
@@ -66,7 +67,7 @@ import { projectTabAddress } from '../../ai/filter-address';
 import type { Phrase } from '../../ai/model';
 import { SpeakButton } from '../../dictation/speak-button';
 import { platformSlug } from '../../messages/channel-hub';
-import { BOT_AVATAR, swatchFor } from '../../messages/format';
+import { BOT_AVATAR } from '../../messages/format';
 import { carryWordsToNewChat } from '../../messages/new-chat-carry';
 import { LIVE_START, NEW_THREAD_STARTS, offersLive } from '../../messages/new-thread';
 import { callAppView } from '../card/fold';
@@ -129,7 +130,7 @@ export interface FrontStop {
 }
 
 /**
- * Pure: the line under a stop's word ("68 waiting"), or null: a zero, a
+ * Pure: the line under a stop's word ("68 suggestions"), or null: a zero, a
  * number not yet read, or the vote stop while its pill says the number.
  */
 export function stopLine(stop: FrontStop, pill: boolean): Phrase | null {
@@ -368,9 +369,7 @@ function YoursDoor({ slug, name, viewer }: { slug: string; name: string; viewer:
 
 function Faces({ who, n }: { who: Viewer | null; n: number }): ReactNode {
   if (!who) return null;
-  const face = (i: number) => (who.avatarUrl
-    ? <img key={i} className="dev-ws-front-face" src={who.avatarUrl} alt="" />
-    : <i key={i} className="dev-ws-front-face" style={{ background: swatchFor(who.username) }}>{who.username.charAt(0).toUpperCase()}</i>);
+  const face = (i: number) => <PersonAvatar key={i} name={who.username} src={who.avatarUrl} size={null} className="dev-ws-front-face" />;
   return <span className="dev-ws-front-faces" aria-hidden="true">{Array.from({ length: Math.min(2, n) }, (_, i) => face(i))}</span>;
 }
 

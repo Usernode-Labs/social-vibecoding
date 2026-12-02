@@ -21,6 +21,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyFile } = require('./lib/legacy-script');
 const { message } = require('./lib/platform-i18n');
 
 const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
@@ -59,7 +60,7 @@ function harness({ wide = true, railHidden = false } = {}) {
     AppView,
   });
   context.window = context;
-  vm.runInContext(read('public/js/app.js'), context);
+  legacyFile('public/js/app.js').runInContext(context);
   return { App: context.App, AppView, element, context };
 }
 

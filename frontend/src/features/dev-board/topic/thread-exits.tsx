@@ -26,6 +26,7 @@ import { ExpandIcon, ListBulletIcon, XIcon } from '@/components/ui/icons';
 
 import { useMessages } from '../../../lib/i18n/react';
 import { isEmbeddedPanel } from '../../../lib/side-panel-mode';
+import { setWsListClosed } from '../workshop/list-closed';
 import { workshopSideActions } from '../workshop/side-actions';
 
 type TopPanel = { close?: () => void; expand?: () => void; showList?: () => void };
@@ -56,7 +57,8 @@ export function act(event: Pick<MouseEvent<HTMLButtonElement>, 'currentTarget'>,
 /**
  * The way back to the bot's thread list while the list is hidden (#6973).
  * Drawn first in the head, as a private thread draws it, on every surface
- * and shown by app.css only beside the bot page's hidden list.
+ * and shown by app.css only beside the bot page's hidden list, or in the
+ * Workshop's panel while the Workshop's list is put away (1 Dec 2026).
  */
 export function ThreadShowList(): ReactNode {
   const t = useMessages('project');
@@ -67,7 +69,11 @@ export function ThreadShowList(): ReactNode {
       data-thread-show-list=""
       aria-label={t('project:sidePanel.showList')}
       title={t('project:sidePanel.showList')}
-      onClick={() => topPanel()?.showList?.()}
+      onClick={(e) => {
+        // In the Workshop's panel it is the Workshop's list (../workshop/list-closed.ts).
+        if (e.currentTarget.closest('.dev-ws-side')) setWsListClosed(false);
+        else topPanel()?.showList?.();
+      }}
     >
       <ListBulletIcon aria-hidden="true" />
     </button>

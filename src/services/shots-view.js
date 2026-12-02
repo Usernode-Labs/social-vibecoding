@@ -90,8 +90,10 @@ function cleanShotResults(value) {
 // What the shots agent noticed broken on the after build besides the
 // declared changes: a handful of short notes, each where it shows (one of
 // this run's declared changes and a screen name), which after shot shows it
-// if one does, and whether the before build has it too. Advisory: shown
-// under "Also noticed" and nothing else reads them.
+// if one does, whether the before build has it too, and who wrote it
+// (`source`: 'agent', or 'diff' for the automated "something else changed"
+// one, which the viewer leaves out). Advisory: shown under "Also noticed"
+// and nothing else reads them.
 function cleanShotNotices(value, claims) {
   if (!Array.isArray(value)) return [];
   const ids = new Set((claims || []).map((claim) => claim.id));
@@ -103,6 +105,7 @@ function cleanShotNotices(value, claims) {
       screen: entry.screen,
       shot: entry.shot === 'screen' || entry.shot === 'element' ? entry.shot : null,
       alsoBefore: entry.alsoBefore === true || entry.alsoBefore === false ? entry.alsoBefore : 'unknown',
+      source: shotsFiles.noticeSource(entry),
     }));
 }
 
@@ -153,7 +156,7 @@ function cleanScreens(screens, claims) {
 // `?size=screen`.
 function artifactUrl(slug, sessionId, artifactId, { dense = false, size = null } = {}) {
   if (!ARTIFACT_ID_RE.test(String(artifactId || ''))) return null;
-  const query = size === 'thumb' || size === 'screen' ? `?size=${size}` : dense ? '?density=device' : '';
+  const query = ['thumb', 'screen', 'row'].includes(size) ? `?size=${size}` : dense ? '?density=device' : '';
   return `/api/apps/${encodeURIComponent(slug)}/proposals/${Number(sessionId)}/shots/${artifactId}${query}`;
 }
 
@@ -176,6 +179,25 @@ function cleanSizes(artifact, { slug, sessionId }) {
     sizes.push({ size, url: artifactUrl(slug, sessionId, artifact.id, { size }), width, height });
   }
   return sizes;
+}
+
+// A change's row picture (services/shots-row-picture.js): its after screen
+// cut around the element its first declared change is about, 192 x 120,
+// with the part of the screen it shows (`rect`, CSS px). Only on the after
+// screen the run made it from; null for every other still and for one the
+// background pass has not reached yet. Never one of `sizes`: it is a part of
+// the screen, not the whole, so no srcset may pick it.
+function cleanRow(artifact, { slug, sessionId }) {
+  const width = artifact?.rowWidth;
+  const height = artifact?.rowHeight;
+  if (artifact?.side !== 'head' || artifact?.variant !== 'context' || artifact?.media !== 'png'
+      || !wholePx(width) || !wholePx(height) || width < 1 || height < 1) return null;
+  const rect = artifact.rowRect;
+  return {
+    url: artifactUrl(slug, sessionId, artifact.id, { size: 'row' }),
+    width, height,
+    rect: rect && ['x', 'y', 'w', 'h'].every((key) => wholePx(rect[key])) ? { x: rect.x, y: rect.y, w: rect.w, h: rect.h } : null,
+  };
 }
 
 // A still kept at device density as well (services/shots-density.js): its
@@ -266,6 +288,7 @@ function cleanArtifacts(items, { slug, sessionId, verified, dense = false }) {
       // them lists none, and a slot falls back to `url`.
       sizes: artifact.media === 'png' ? cleanSizes(artifact, { slug, sessionId }) : [],
       placeholder: artifact.media === 'png' ? cleanPlaceholder(artifact.placeholder) : null,
+      row: cleanRow(artifact, { slug, sessionId }),
     };
   }).concat(closeups);
 }
@@ -506,6 +529,7 @@ async function getForSessions(pool, sessions, slug, { viewer = null } = {}) {
                   'density', a.density, 'denseWidth', a.dense_width, 'denseHeight', a.dense_height,
                   'thumbWidth', a.thumb_width, 'thumbHeight', a.thumb_height,
                   'screenWidth', a.screen_width, 'screenHeight', a.screen_height,
+                  'rowWidth', a.row_width, 'rowHeight', a.row_height, 'rowRect', a.row_rect,
                   'placeholder', a.placeholder,
                   'focusRect', a.focus_rect, 'stageLabels', a.stage_labels,
                   'part', a.part, 'scale', a.scale

@@ -24,6 +24,7 @@
 
 import { useEffect, useState } from 'react';
 
+import { FRESH } from '../../lib/live-reads';
 import { inProgress, needsYou, upNext, type AiWork, type NeedItem, type Phrase } from './model';
 
 export interface DeskSummary {
@@ -112,30 +113,72 @@ export function deskLine(d: DeskSummary): Phrase | null {
 }
 
 const KEEP_MS = 20000;
-let kept: { at: number; read: Promise<{ work: AiWork | null; needs: NeedItem[] | null }> } | null = null;
+let kept: { at: number; read: Promise<{ work: AiWork | null; needs: NeedItem[] | null; failed: DeskFailure }> } | null = null;
 
 function demo(): boolean {
   return typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('demo') === '1';
 }
 
-async function json<T>(path: string): Promise<T | null> {
+/**
+ * Why a read of the lists came back empty-handed, as the Homeroom bot tab
+ * says it (./index.tsx ListsFailure): no answer from the server
+ * ('unreachable'), or an error ('failed'). Null when both lists arrived.
+ */
+export type DeskFailure = 'unreachable' | 'failed' | null;
+
+interface DeskRead<T> {
+  data: T | null;
+  /** The server answered, whatever it said. */
+  reached: boolean;
+}
+
+async function json<T>(path: string, init?: RequestInit): Promise<DeskRead<T>> {
+  let res: Response;
   try {
-    const res = await fetch(path, { credentials: 'same-origin' });
-    return res.ok ? (await res.json()) as T : null;
+    res = await fetch(path, { ...init, credentials: 'same-origin' });
   } catch {
-    return null;
+    return { data: null, reached: false };
+  }
+  if (!res.ok) return { data: null, reached: true };
+  try {
+    return { data: (await res.json()) as T, reached: true };
+  } catch {
+    return { data: null, reached: true };
   }
 }
 
-/** The tab's two lists, read once for every row on screen, and kept a little while. */
-export function readDesk(now = Date.now()): Promise<{ work: AiWork | null; needs: NeedItem[] | null }> {
-  if (kept && now - kept.at < KEEP_MS) return kept.read;
+/** Pure: why the two reads left a list out, as the tab words it; null when neither did. */
+export function deskFailure(reads: readonly DeskRead<unknown>[]): DeskFailure {
+  const missing = reads.filter((read) => read.data == null);
+  if (!missing.length) return null;
+  return missing.some((read) => !read.reached) ? 'unreachable' : 'failed';
+}
+
+/**
+ * The tab's two lists, read once for every row on screen, and kept a little
+ * while. A list that could not be read is null, and `failed` says why.
+ *
+ * `fresh` (1 Dec 2026) is a read for what just moved (a vote, a checks
+ * verdict, a request filed: ./live.ts): it skips the kept copy and asks past
+ * the service worker's saved one (../../lib/live-reads.ts FRESH), and what
+ * it brings back is kept for the next row to ask.
+ */
+export function readDesk(now = Date.now(), { fresh = false }: { fresh?: boolean } = {}): Promise<{ work: AiWork | null; needs: NeedItem[] | null; failed: DeskFailure }> {
+  if (!fresh && kept && now - kept.at < KEEP_MS) return kept.read;
   const qs = demo() ? '?demo=1' : '';
+  const init = fresh ? FRESH : undefined;
   const read = Promise.all([
-    json<AiWork>(`/api/ai/work${qs}`),
-    json<{ items?: NeedItem[] }>(`/api/workshop/needs-feed?in=threads${qs ? '&demo=1' : ''}`),
-  ]).then(([work, feed]) => ({ work, needs: feed ? (Array.isArray(feed.items) ? feed.items : []) : null }));
+    json<AiWork>(`/api/ai/work${qs}`, init),
+    json<{ items?: NeedItem[] }>(`/api/workshop/needs-feed?in=threads${qs ? '&demo=1' : ''}`, init),
+  ]).then(([work, feed]) => ({
+    work: work.data,
+    needs: feed.data ? (Array.isArray(feed.data.items) ? feed.data.items : []) : null,
+    failed: deskFailure([work, feed]),
+  }));
   kept = { at: now, read };
+  // A read that left a list out is not kept: the next row to ask, or a Try
+  // again, reads again.
+  void read.then(({ failed }) => { if (failed && kept && kept.read === read) kept = null; });
   return read;
 }
 

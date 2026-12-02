@@ -32,7 +32,7 @@ test('the walk on Home: three cards, each ringing one place, with Next, and Done
   // bot built, a game, an import) gets the bot card's words without one.
   assert.deepEqual(steps.map((s) => [s.screen, s.target, s.title, s.text]), [
     ['home', '#app-list .app-card[data-slug="sunday-run-club"]', 'Welcome to Homeroom', 'Sunday Run Club lives here, on Home.'],
-    ['home', '#platform-tab-ai', 'Homeroom bot', 'It\'s in the Homeroom bot tab. Ask it to make any changes to Sunday Run Club.'],
+    ['home', '#platform-tab-workshop', 'Homeroom bot', 'Find it under Communities, in All workshop threads. Ask it to make any changes to Sunday Run Club.'],
     ['home', '#platform-tab-workshop', 'Communities', 'Sunday Run Club\'s hub is under Communities. Invite people and decide what changes.'],
   ]);
   assert.deepEqual(homeWalkSteps({ slug: 'sunday-run-club', name: 'Sunday Run Club', example: null }), steps, 'null is no example');
@@ -41,7 +41,7 @@ test('the walk on Home: three cards, each ringing one place, with Next, and Done
   const best = homeWalkSteps({ slug: 'best-eats', name: 'Best Eats', example: 'add a cheap eats tier' });
   assert.deepEqual(best.map((s) => [s.target, s.title, s.text]), [
     ['#app-list .app-card[data-slug="best-eats"]', 'Welcome to Homeroom', 'Best Eats lives here, on Home.'],
-    ['#platform-tab-ai', 'Homeroom bot', 'Ask it for changes, like “add a cheap eats tier”.'],
+    ['#platform-tab-workshop', 'Homeroom bot', 'Ask it for changes, like “add a cheap eats tier”.'],
     ['#platform-tab-workshop', 'Communities', 'Best Eats\'s hub is under Communities. Invite people and decide what changes.'],
   ]);
   const plain = homeWalkSteps({ slug: 'best-eats', name: 'Best Eats' });
@@ -138,7 +138,10 @@ test('a step in the Homeroom menu opens it, closes it when the reader moves on, 
   // shuts the menu under the step pointing into it.
   const ctx = read('frontend/src/features/app-context/index.tsx');
   assert.match(ctx, /const FIRST_SESSION_TOUR = '\[data-first-session-tour\]';/);
-  assert.match(ctx, /tour\?\.contains\(t\) \|\| firstSession\?\.contains\(t\)\)\) return;/);
+  // The menu's outside press is the Sheet's now (lib/sheet.ts `outside`),
+  // and the island names what it spares.
+  assert.match(ctx, /tour\?\.contains\(target\) \|\| firstSession\?\.contains\(target\)\)/);
+  assert.match(ctx, /outside: \{ inside: sparedFromOutside \}/);
 });
 
 // Every selector a step names: what it cuts out, what it draws alongside,
@@ -153,8 +156,8 @@ const idsNamed = (steps) => [...new Set(steps
 
 test('every id the tour points at is one the shell ships', () => {
   const { homeWalkSteps, lookAroundSteps } = loadTsx(`${DIR}/tour-steps.ts`);
-  assert.deepEqual(idsNamed(homeWalkSteps({ slug: 'x' })), ['app-list', 'platform-tab-ai', 'platform-tab-workshop']);
-  assert.deepEqual(idsNamed(lookAroundSteps()), ['home-create-tile', 'home-join-section', 'home-new-project-top', 'platform-tab-ai', 'platform-tab-workshop']);
+  assert.deepEqual(idsNamed(homeWalkSteps({ slug: 'x' })), ['app-list', 'platform-tab-workshop']);
+  assert.deepEqual(idsNamed(lookAroundSteps()), ['home-create-tile', 'home-join-section', 'home-new-project-top', 'platform-tab-workshop']);
   // New project is React's: the grid's last tile, or its compact form on the
   // Show-all line while the folded grid holds the tile back (two components,
   // one on screen at a time, sharing the id), and in a look that draws it
@@ -183,15 +186,15 @@ test('every id the tour points at is one the shell ships', () => {
   assert.equal((read('frontend/src/features/nav/tab-bar.tsx').match(/id="platform-tabs"/g) || []).length, 1);
   assert.equal((read('frontend/src/features/nav/parked-strip.tsx').match(/id="platform-parked"/g) || []).length, 1);
   // The tab bar draws its tabs' ids from their keys, and dapp.json's checks
-  // select the AI tab and the Communities tab by these.
-  assert.ok(read('dapp.json').includes('#platform-tab-ai'));
+  // select the Communities tab by this one (the AI tab left the bars on
+  // 1 Dec 2026: a check holds that it is gone).
   assert.ok(read('dapp.json').includes('#platform-tab-workshop'));
 });
 
-test('the AI step and the communities steps point at the bar\'s own tabs, the same elements on a phone and the rail', () => {
+test('the bot\'s step and the communities steps point at the bar\'s own Communities tab, the same element on a phone and the rail (the bot\'s page is under it since 1 Dec 2026)', () => {
   const { homeWalkSteps, lookAroundSteps } = loadTsx(`${DIR}/tour-steps.ts`);
-  assert.deepEqual(homeWalkSteps({ slug: 'x' }).slice(1).map((s) => s.target), ['#platform-tab-ai', '#platform-tab-workshop']);
-  assert.deepEqual(lookAroundSteps().slice(1).map((s) => s.target), ['#home-join-section', '#platform-tab-workshop', '#platform-tab-ai']);
+  assert.deepEqual(homeWalkSteps({ slug: 'x' }).slice(1).map((s) => s.target), ['#platform-tab-workshop', '#platform-tab-workshop']);
+  assert.deepEqual(lookAroundSteps().slice(1).map((s) => s.target), ['#home-join-section', '#platform-tab-workshop', '#platform-tab-workshop']);
   // The Communities tab is drawn on both bars again (18 Nov 2026), so the
   // step that points at it has something on screen at every width.
   assert.doesNotMatch(read('public/css/app.css'), /#platform-tab-workshop \{ display: none/);
@@ -200,9 +203,9 @@ test('the AI step and the communities steps point at the bar\'s own tabs, the sa
   const bar = read('frontend/src/features/nav/tab-bar.tsx');
   assert.match(bar, /\{ key: 'workshop' as const, label: 'core:tabs\.communities', href: '#communities', Icon: UserGroupIcon \}/);
   assert.match(bar, /\{ key: 'messages' as const, label: 'core:tabs\.messages', href: '#messages', Icon: ChatIcon \}/);
-  assert.match(bar, /\{ key: 'ai' as const, label: 'core:tabs\.ai', href: '#homeroom-bot', Icon: HomeroomBotIcon \}/);
-  assert.deepEqual(['communities', 'messages', 'ai'].map((tab) => message(`core:tabs.${tab}`)),
-    ['Communities', 'Messages', 'Homeroom bot']);
+  assert.doesNotMatch(bar, /key: 'ai' as const/, 'no Homeroom bot tab (1 Dec 2026)');
+  assert.deepEqual(['communities', 'messages'].map((tab) => message(`core:tabs.${tab}`)),
+    ['Communities', 'Messages']);
   assert.match(bar, /id=\{`platform-tab-\$\{key\}`\}/);
   assert.equal((bar.match(/id="platform-tabs"/g) || []).length, 1);
 });
@@ -586,7 +589,7 @@ test('neither way in hands over a picture or a description: the app is what they
 
 test('the people row: up to five faces, then +N, each in the colour the shell gives that name', () => {
   const { PeopleRow, peopleOf, moreThan, PEOPLE_FACES } = loadTsx(`${DIR}/people-faces.tsx`);
-  const { swatchFor } = loadTsx('frontend/src/features/messages/format.tsx');
+  const { swatchFor } = loadTsx('frontend/src/lib/community-color.ts');
   assert.equal(PEOPLE_FACES, 5);
   const names = ['maya', 'priya', 'sam', 'jordan', 'ada', 'lee', 'kim'];
   assert.deepEqual(peopleOf(names.map((username) => ({ username, id: 1 }))).map((p) => p.username), names.slice(0, 5));
@@ -596,10 +599,12 @@ test('the people row: up to five faces, then +N, each in the colour the shell gi
   assert.equal(moreThan(2, 2), 0);
   assert.equal(moreThan(2, null), 0);
   const many = renderToHtml(createElement(PeopleRow, { people: peopleOf(names.map((username) => ({ username }))), count: 8, size: 'lg' }));
-  assert.equal((many.match(/h-10 w-10/g) || []).length, 6, 'five faces and the +N');
+  // The faces are the one round person picture (PersonAvatar) at its 44px
+  // set size; the row's 40px faces were a size of their own.
+  assert.equal((many.match(/h-11 w-11/g) || []).length, 6, 'five faces and the +N');
   assert.match(many, /data-people-more=""[^>]*>\+3</);
   assert.match(many, /class="sr-only">8 people</);
-  assert.match(many, new RegExp(`background:${swatchFor('maya')}">M<`));
+  assert.match(many, new RegExp(`background-color:${swatchFor('maya')}" aria-hidden="true">M<`));
   const two = renderToHtml(createElement(PeopleRow, { people: [{ username: 'maya' }, { username: 'priya' }], count: 2, size: 'lg' }));
   assert.doesNotMatch(two, /data-people-more/);
   assert.match(two, /class="sr-only">2 people</);
@@ -890,7 +895,7 @@ test('"Look around first" has its own four cards on Home, each pointing at one p
     ['home', '#home-create-tile, #home-new-project-top', 'Make something any time', 'New project starts a community and its app.'],
     ['home', '#home-join-section', 'Find a community to join', 'Open any one, pin it, or join it.'],
     ['home', '#platform-tab-workshop', 'Communities you join show up here', 'Each one has its own hub and discussion.'],
-    ['home', '#platform-tab-ai', 'Homeroom bot has its own tab', 'It makes apps with you. You can always find it here.'],
+    ['home', '#platform-tab-workshop', 'Homeroom bot is under Communities', 'It makes apps with you. Its threads are in All workshop threads, on this tab\'s page.'],
   ]);
   // Nobody is taken anywhere: no step is a tap, each rings its place, and
   // the last one ends it.

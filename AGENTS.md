@@ -251,16 +251,59 @@ is no replay plan to write and nothing to verify locally.
   owns are **projects**. Use "project" in user-facing copy where the app is
   the thing being built; keep "app" where it is the thing being used (the
   App tab, Pinned apps).
-- **The phone's bar is Home · Communities · AI · Messages · You, and the
+- **The phone's bar is Home · Communities · Messages · You, and the
   desktop sidebar draws the same order, then Recents and You** (one order on
-  every layout since the phone review of 23 Nov 2026; #6019;
-  One Home, #6361; the Communities tab came back on 18 Nov 2026). AI is the Homeroom bot's chat, which is not a row of Messages
-  and is never drawn on the Messages screen: its page
-  (`frontend/src/features/ai/`) is the lists, with **New chat**, a labelled
-  button beside search, in its head, and from 768px a column beside them
+  every layout since the phone review of 23 Nov 2026; One Home, #6361; the
+  Communities tab came back on 18 Nov 2026). **The Homeroom bot tab left
+  both bars on 1 Dec 2026** (it had one since #6019; `#platform-tab-ai` is
+  retired): the bot's chat is not a row of Messages and is never drawn on
+  the Messages screen, and its page, **All workshop threads**
+  (`#homeroom-bot`, `#ai-screen`, `frontend/src/features/ai/`, its head and
+  the header named so), is a page under Communities: the Communities tab is
+  lit on it and on a topic opened from it (`App._isBotTopic` publishes
+  `ai`, which `tab-bar.tsx` lights as Communities), its header's arrow and
+  the lit tab go up to `#communities`, and the bot conversation's unread
+  count rides Communities' grey count (`#platform-tabs-badge-communities`).
+  It is reached from the Communities page's All workshop threads card and
+  the Workshop switcher's All projects; every old door (`#homeroom-bot…`,
+  `/thread/<id>`, `/new`, `/request/…`, a bell row, Ask Homeroom bot)
+  lands there as before (`features/ai/door.ts`), and New chat stays in its
+  head and in each project's Workshop. It is the new Workshop's list for
+  everyone, scoped to all your threads (`lists.tsx` `AiCards`): one head
+  card, pinned from 768px on a strip of the page's ground and scrolling away
+  on a phone (the project picker, then **New chat** at the end of its line;
+  the search, which finds messages too and takes ⌘K, and **Filters**: a kind
+  and who it is assigned to, `filters-menu.tsx`, narrowing every card; no
+  counts), then the Workshop's four cards, what is open kept under the page's
+  own key (`open-cards.ts` `botTabCards`). The cards keep the bands' sheet
+  names (`open`, `others`, `busy`, `live`), which checks select on.
+  **Both lists are drawn by one component with one set of rules**
+  (`features/dev-board/list/task-cards.tsx` `TaskCards`,
+  `task-model.ts`): which card a row is in, its card's facts, its tag and the
+  cards' order are decided there, off the facts each row carries
+  (`Line.task`: `ai/model.ts` `threadTask` for a thread, `list/model.ts`
+  `entryTask` for a Workshop row). Change a rule there, never in an adapter.
+  Needs you is what asks you (a vote you can still cast, a plan, a reply, a
+  fix) and what is yours (filed or claimed) that nobody started or that
+  stalled with the move yours ("Take a look"), new since your visit first,
+  then newest, held still under the pointer. Waiting on someone is what
+  waits on another person ("N waiting on @jo", "N not started", "N not
+  moving"). In progress is being made, waiting for approval (a vote you cast
+  or that is not yours to cast, "Up for a vote · 2/3") and almost live
+  ("Merging in a few minutes" while main is re-run), a row that moved since
+  your visit on top. Done with nothing live this week says "None this week ·
+  N before". On the tab Done is the Workshop's Done (1 Dec 2026,
+  `dev-board/list/done-weeks.tsx` `DoneWeeks`): this week's rows, one Show
+  more, then a row a week before it (`GET /api/ai/history/weeks`, filed by
+  Monday UTC), each opening that week's page across every project
+  (`#homeroom-bot/week/<Monday>`, `features/ai/week-page.tsx` on
+  `week-pages.tsx` `WeekTop`), and All earlier weeks the list of them
+  (`#homeroom-bot/weeks`). A search, a filter or `#homeroom-bot/history`
+  keeps History's run.
+  Then from 768px a column beside them
   holding one private thread or a new chat, alone under its own head; on a
   phone the two are one drawer, Messages' own strip (`phone-drawer.tsx`):
-  the list the whole screen, under the tab's plain header, and a thread or a
+  the list the whole screen, under the page's plain header, and a thread or a
   new chat slid in from its right, never an empty level.
   **Every conversation with the bot is a thread (14 Nov 2026): there is no
   Main Chat**, the one mixed stream the chat used to open on, and nothing is
@@ -268,8 +311,8 @@ is no replay plan to write and nothing to verify locally.
   (`EmbeddedConversation threadsOnly`, `store.ts` `loadThreadsOnly`): the
   conversation's own stream is never read, drawn or marked read; a thread
   marks itself read when it is drawn, its row carries its own new mark, and
-  the tab's badge is the conversation's `unreadCount`, which the server
-  counts across threads. Every way into the chat (an address, a bell row, a
+  the Communities tab's count carries the conversation's `unreadCount`,
+  which the server counts across threads. Every way into the chat (an address, a bell row, a
   door that asks Homeroom bot) lands there through `features/ai/door.ts`,
   and opens the thread it is about (`lib/thread-about.ts` for a change), a
   project's first-version thread, or a new chat set to its project, with
@@ -332,7 +375,16 @@ is no replay plan to write and nothing to verify locally.
   (`home_community_pins`, `services/home-pins.js`, `/api/me/home-pins`: a
   tile opens the hub), then **Joined** (the ones you are in and have not
   pinned; Edit lets each be pinned), New community, which starts a project,
-  and Communities to join. The two pins are separate acts
+  and Communities to join. Above Pinned, **All communities** is two of
+  the task lists' cards shut, as doors (`features/communities/all-cards.tsx`,
+  `ListCard` with `href`; side by side from 768px, stacked on a phone):
+  **Needs you**, which opens `#needs` and counts what that page lists (its
+  feed, `readNeedsFeed`, the decisions owed to you), and **All workshop
+  threads**, which opens `#homeroom-bot` and counts what its cards hold, by
+  the page's own reads and rules (`features/ai/tally.ts` `threadsTally`:
+  need you, running, waiting, done this week). The two Needs you numbers
+  can differ: the page's own Needs you also holds your work nobody started,
+  plans and replies. The two pins are separate acts
   and neither joins: you may pin what you have not joined. Joining pins the
   community (`communities.join`); leaving unpins it and keeps the app's
   pin. Signed out, the landing is the guest's Home, its pins kept on the
@@ -372,8 +424,11 @@ is no replay plan to write and nothing to verify locally.
   (`lib/community-color.ts`: dapp.json's `icon.color`, else read off the
   icon) and is navigated by one list of **places**
   (`features/dev-board/workshop/project-places.tsx`): **Hub** (who it is
-  for and who was active this week, the actions, For you: votes owed, your
-  work and the chat's last line, then Recently live; no charts),
+  for and who was active this week, the actions, hearts and plays
+  (`features/popularity/`: how many times the app was played, one per
+  person per day, and how many accounts gave it a heart, with the heart to
+  give one), For you: votes owed, your work and the chat's last line, then
+  Recently live; no charts),
   **Needs you** and **Workshop**, a line, then **Channels** (**#general**)
   under its heading; a topic's channel is reached from the Hub's Topics card
   and its own address. Place keys are
@@ -392,9 +447,52 @@ is no replay plan to write and nothing to verify locally.
   where it is for it (`place-store.ts`). While an app runs in a
   kept frame its App row carries the green still-open dot, and that
   community keeps its row and its App row in the sidebar until the frame
-  goes (`features/app-frame/live-apps.tsx`). **All
+  goes (`features/app-frame/live-apps.tsx`). **The new Workshop** is
+  everyone's (1 Dec 2026; an experiment behind a Settings › Experimental
+  switch from 30 Nov, now gone): `frontend/src/lib/new-workshop.ts`,
+  `AppView._newWorkshop`. `?newWorkshop=0` draws the old Workshop for one
+  visit, an escape hatch that goes after 8 Dec 2026 with the old Workshop's
+  code, which stays in place, unused, until that cleanup; the declared
+  checks that pinned the old Workshop ask for it by that address until
+  then. The Workshop place draws All items
+  (`AppView._canonicalPlace` sends `workshop` to `all`) with no way back and
+  as its List by default, each section a card with a peek
+  (`features/dev-board/list/list-card.tsx`, `open-cards.ts`; its line's
+  facts drawn as a bar of matching parts, Done's as this week's days; its
+  pictures a deck of up to eight, a solitaire cascade), every row a
+  picture row (`AppView._briefPicture`; its glyph where it has no picture,
+  `features/ai/glyph-tile.tsx`), Done this week's rows with one Show more
+  and then the earlier weeks, each opening its week's page (`done-weeks.tsx`),
+  and the filters' Yours as the one switch for your own work, which narrows
+  the cards and leaves them as they were. Its cards are All workshop threads' own
+  (`TaskCards`, the same rules): its search also lists what was said in the
+  project's threads (`list/project-search.ts`,
+  `GET /api/apps/:slug/message-search`), its Filters add that page's kinds, a
+  search with no match anywhere is one note, a failed read that page's card
+  with Try again, and an archived session is a picture row. With
+  `?newWorkshop=0`, everything below holds. **All
   items** is a page under the Workshop (its "See all"), with a way back, and
-  the Workshop stays lit in the list while it is up. A **topic** is a
+  the Workshop stays lit in the list while it is up. It reads two ways,
+  the viewer's choice and kept in their browser: **Board**, the four
+  columns, or **List** (`features/dev-board/list/`), the same rows as Needs
+  you, Waiting on someone (what nobody has started last, tagged Not
+  started), In progress and Done, one row a
+  thread, drawn by All workshop threads' own band and row
+  (`features/ai/lists.tsx` `Band`, `Row`) whether or not **Only your work**
+  is ticked; nothing there folds. Ticked, the list is that tab's own bands
+  for the project (`AiBands`, from `features/ai/lines.ts`), so what is yours
+  is decided, and drawn, in one place. Both Workshops' List marks what is
+  new since your last visit to THAT project's list (1 Dec 2026) as the tab
+  marks its own, with that page's code: a dot on each new row, the new rows
+  first under the accent line ("New since 9:40"), "2 new" on a card's tag
+  or a band's heading. A visit is kept per person per place on the server
+  (`services/ai-visits.js` `scopeOf`: `'tab'`, or `'workshop:<app id>'`),
+  read and told by that page's own hook (`features/ai/use-visit.ts`, `app`);
+  what counts as new is `features/dev-board/list/visit-marks.ts`, and the
+  tab's own visits are untouched. The list's switch, at the far end of
+  its filters' line (`features/dev-board/list/list-switch.tsx`), opens Your
+  communities in its list mode: a pick opens that community's list, and All
+  projects is All workshop threads. A **topic** is a
   channel and a category at once: an entry of dapp.json's `topics`,
   reconciled into `app_category_registry` (origin `'topic'`) when a change
   merges, its channel a `'category'` thread; a new topic, a rename, a merge
@@ -648,9 +746,9 @@ between them is about the SURFACE each is drawn for, not about styling.
 
 - **The platform shell** — `frontend/@/components/ui/**`. shadcn primitives,
   hand-rolled, `cssVariables: false`, in the platform's `zinc`/`violet`
-  palette. Twenty-one modules today: `alert`, `button`,
+  palette. Twenty modules today: `alert`, `button`,
   `chat`, `chip`, `dialog`, `feed`, `field`, `grouped-list`, `icon-tile`,
-  `icons`, `input`, `label`, `page-header`, `password-input`, `progress-ring`,
+  `icons`, `input`, `label`, `password-input`, `progress-ring`,
   `select`, `skeleton`, `switch`, `tabs`, `textarea`, `wordmark`.
   Count them in the directory rather than trusting this line — it has been
   stale before, and a primitive nobody knows exists gets hand-written instead.
@@ -707,17 +805,20 @@ carry most of them.
   bold row title makes every row a heading. Write them in rem (1rem over
   0.875rem, then 0.9375rem over 0.8125rem), as the primitives do: Settings'
   Text size scales rem, and a size in px stays put when someone turns it up.
-  **The Homeroom bot tab's lists are the one exception** (30 Oct 2026,
-  `frontend/src/features/ai/lists.tsx`): every thread you are in across
-  projects, so a row is one 14px line (a glyph, its number from 768px, its
-  title and one word on the right), grouped under its project's name
-  instead of a tile on each row, 36px on a desktop and 44px on a phone. The
-  line a second row would carry is its tooltip; a phone, where nothing
-  hovers, shows it as a 12px second line only where it is news (a request
-  the bot handed back, a vote that frees a build slot). The word on the
-  right is the row's one tag, in its needs-you state when it asks for you
-  ("Vote", "Read"), plain when it only says where things stand. Do not copy
-  the one-line row into a list without that reason.
+  **All workshop threads' rows are the one exception** (1 Dec 2026, one
+  task list, `frontend/src/features/ai/lists.tsx` `Row`, which the new
+  Workshop's list draws too): every thread you are in across projects, so a
+  row is a picture row, its picture where the tile would be (the change's
+  after still, the request's own screenshot, else what it is, its glyph; a
+  private thread its lock; `features/ai/lines.ts` `pictures`), the
+  project's name over the thread's number ("Only you" for a private
+  thread), then the title over who made it and when ("@jo · Sunday"), and
+  one tag at its end, in its needs-you state when it asks for you ("Vote",
+  "Read"), plain when it only says where things stand. Under 520px of list
+  (the list's own container query, not the window's) it is the narrow row:
+  the title on up to two lines over one small "project · number" line, a
+  small picture in the tile's place, no second line and no ⋯. Do not copy
+  either row into a list without that reason.
 - **Where something stands is one tag, in three states** (`StateTag`,
   `frontend/@/components/ui/state-tag.tsx`, drawn once as app.css's
   `.one-tag`): `plain` for where it stands, `working` with the turning mark
@@ -749,6 +850,19 @@ carry most of them.
   A finished progress bar may be green (`--state-ok`, with a green check and
   figure, as a change page's Votes and Testing cards are): there the end is
   the good news, while a bar still moving is drawn in `--lit-ink`.
+- **In the dark, light ink stops near APCA Lc 90 and a large light fill
+  under Lc 85** (THE DARK INK CEILING, `public/css/app.css`, Dec 2026). On
+  a near-black page a light thing is a light source: `#fff`, `#f5f5f7`, the
+  brand's `#fffeea` and the sun `#ffee6f` measured Lc 94 to 106 there and
+  glared, and WCAG 2 has no upper limit to catch it. A dark rule names a
+  `--dark-*` token (`--dark-ink`, `--dark-cream-ink`, `--dark-cream-fill`,
+  `--dark-sun`, …) rather than a literal; `dark:text-zinc-100`, `-zinc-50`
+  and `-white` are remapped to `--dark-ink` there, so read the hex, not the
+  key. More contrast sets every token back to the value it replaced. In the
+  dark only a decision (Vote, Approve, Choose a version) is a filled tag;
+  any other ask is `StateTag`'s `ask` tint. Light mode is unchanged.
+  `tests/dark-ink-ceiling.test.js` measures the tokens and fails on a
+  bright literal in a dark rule.
 - **Say it in words or a very obvious glyph, and let zero say nothing.** A
   count on a row is a phrase ("2 in progress · 3 to vote") or a number
   beside a glyph so obvious that nobody needs a legend to read it, like

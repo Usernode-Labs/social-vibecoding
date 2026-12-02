@@ -31,6 +31,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyFile } = require('./lib/legacy-script');
 
 const live = require('../src/services/first-version-live');
 const watch = require('../worker/usernode-live-watch');
@@ -259,7 +260,6 @@ test('N7: the newest BUILD, never a follow-up run on its proposal, is what the c
 // ── The App tab ──────────────────────────────────────────────────────────
 
 function makeAppView() {
-  const SRC = read('public/js/app-view.js');
   const hosts = {
     'app-content': { id: 'app-content', isConnected: true },
     'app-view': { attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, getAttribute(k) { return this.attrs[k] ?? null; } },
@@ -296,7 +296,7 @@ function makeAppView() {
   sandbox.globalThis = sandbox;
   sandbox.PlatformI18n = require('./lib/platform-i18n').englishPlatformI18n();
   vm.createContext(sandbox);
-  vm.runInContext(`${SRC}\n;globalThis.__AppView = AppView;`, sandbox);
+  legacyFile('public/js/app-view.js', '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   return { AppView: sandbox.__AppView, calls, shown: () => shown, sandbox };
 }
 

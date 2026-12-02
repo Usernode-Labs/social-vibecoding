@@ -22,6 +22,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 
 const ROOT = path.join(__dirname, '..');
 const appSource = fs.readFileSync(path.join(ROOT, 'public/js/app.js'), 'utf8');
@@ -121,7 +122,7 @@ function harness({ routes, snapshotBoot = true, session = memoryStorage(), confi
     },
   });
   context.window = context;
-  vm.runInContext(appSource, context);
+  legacyScript(appSource).runInContext(context);
   const { App } = context;
   // The screens themselves are out of scope: record that Home was painted.
   App.restoreFromHash = () => painted.push(`${location.pathname}${location.search}`);

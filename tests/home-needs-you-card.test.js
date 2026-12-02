@@ -222,7 +222,9 @@ test('the heading leads to the tab, and the sheet keeps its own Recent threads l
   // The sheet reads its list itself, as it always did, and still offers the tab.
   const sheet = read('frontend/src/features/notifications/notifications-sheet.tsx');
   assert.match(sheet, /fetch\(`\/api\/me\/recent-threads\?\$\{params\.toString\(\)\}`/);
-  assert.match(sheet, /aria-selected=\{tab === 'threads'\}/);
+  // The tab is a trigger of the shared strip (@/components/ui/tabs.tsx), which
+  // writes its aria-selected from the strip's value.
+  assert.match(sheet, /<TabsTrigger id="notifications-tab-threads" value="threads">/);
   assert.match(sheet, /if \(!open \|\| !wantedTab\) return;\s*setTab\(wantedTab\);\s*notificationsSheetStore\.set\(\{ tab: null \}\);/);
   // A card's address is the one a project's Workshop and Hub link to; the tab reads it.
   const address = loadTsx('frontend/src/features/ai/filter-address.ts');
@@ -444,7 +446,7 @@ test('A project\'s empty Needs you says so as good news, with the ways on under 
 test('A board card\'s line says who and when first, then the item\'s number as a code', () => {
   const src = read('frontend/src/features/dev-board/workshop/work-row.tsx');
   assert.match(src, /<span className="dev-ws-wrow-sub">\{rowWords\(b, \{ whoFirst: true \}\)\}<\/span>/);
-  assert.match(src, /if \(opts\.whoFirst\) \{\s*if \(b\.by && opts\.by !== false\) parts\.push\(b\.by\);\s*if \(b\.ago && opts\.ago !== false\) parts\.push\(b\.ago\);\s*parts\.push\(codeWords\(b\)\);/);
+  assert.match(src, /if \(opts\.whoFirst\) \{\s*if \(b\.by && opts\.by !== false\) parts\.push\(b\.by\);\s*if \(b\.ago && opts\.ago !== false\) parts\.push\(b\.ago\);\s*if \(opts\.code !== false\) parts\.push\(codeWords\(b\)\);/);
   assert.equal(message('project:workRow.code.request', { number: 6465 }), 'R#6465');
   assert.equal(message('project:workRow.code.change', { number: 5990 }), 'PR#5990');
 });

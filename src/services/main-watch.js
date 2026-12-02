@@ -184,8 +184,70 @@ function describe(appRow) {
   };
 }
 
-/** Is this app's merging paused by a red main? */
-async function mergePause(pool, appId) {
+// Where the fix for a red stands, as the banner on every project's page says
+// it (frontend/src/features/dev-board/main-pause-store.ts): one of six steps,
+// read off the fix request's stored work state (services/work-state.js), the
+// same row its own page and Homeroom bot's tab draw, so the banner never says
+// something the request's page does not.
+//
+//   planning   Homeroom bot is reading it or writing the plan
+//   building   it is building the fix (`since`: when the build started)
+//   checking   the fix's checks are running
+//   vote       the fix is up for a vote, or approved and on its way in
+//   merged     the fix has merged; main is being checked again
+//   stuck      the bot handed it back, stopped, or the request closed unfixed
+//
+// Pure: the step of a stored row, or null when there is no row.
+function fixStepOf(work) {
+  if (!work || !work.stage) return null;
+  const change = work.change && typeof work.change === 'object' ? work.change : null;
+  const merged = (change && change.status === 'merged')
+    || work.stage === 'live'
+    || (work.stage === 'closed' && !!(work.doneBy && (work.doneBy.prNumber || work.doneBy.sessionId)));
+  if (merged) return 'merged';
+  switch (work.stage) {
+    case 'reading':
+    case 'planning': return 'planning';
+    case 'building': return 'building';
+    case 'checking': return 'checking';
+    case 'up_for_vote':
+    case 'going_live': return 'vote';
+    default: return 'stuck';
+  }
+}
+
+// The fix block mergePause carries when asked (`{ fix: true }`): the step,
+// since when, and the change that carries the fix. Never throws: a request
+// whose standing cannot be read answers null and the banner says only that
+// merges are paused.
+async function fixOf(pool, appId, requestNumber) {
+  if (!pool || appId == null || !Number.isInteger(requestNumber) || requestNumber <= 0) return null;
+  try {
+    const workState = require('./work-state');
+    await workState.ensure(pool, [{ appId: Number(appId), issueNumber: requestNumber }]);
+    const work = (await workState.forRequests(pool, appId, [requestNumber])).get(requestNumber) || null;
+    const step = fixStepOf(work);
+    if (!step) return null;
+    const change = work.change && typeof work.change === 'object' ? work.change : null;
+    return {
+      step,
+      since: work.since || null,
+      changeId: change && Number(change.id) > 0 ? Number(change.id) : null,
+      prNumber: change && Number(change.number) > 0 ? Number(change.number) : null,
+      voteOpen: !!work.voteOpen,
+    };
+  } catch (err) {
+    log.warn('main-watch', 'fix standing read failed; not naming it', { appId, requestNumber, err: err.message });
+    return null;
+  }
+}
+
+/**
+ * Is this app's merging paused by a red main? With `{ fix: true }` (the
+ * board's read, routes/votes.js), a confirmed pause also carries where the
+ * fix request stands (`fix`, fixOf); the merge gate does not ask for it.
+ */
+async function mergePause(pool, appId, { fix = false } = {}) {
   if (!pool || appId == null) return { paused: false, state: null };
   try {
     const { rows } = await pool.query(
@@ -208,6 +270,9 @@ async function mergePause(pool, appId) {
           [appId, String(redSha).toLowerCase()]
         );
         verdict.requestNumber = filed[0] ? Number(filed[0].issue_number) : null;
+        // Only a confirmed red names its fix: a first red being re-run shows
+        // no banner, and nothing was filed for it yet.
+        if (fix) verdict.fix = verdict.confirming ? null : await fixOf(pool, appId, verdict.requestNumber);
       } catch (err) {
         log.warn('main-watch', 'red request read failed; not naming it', { appId, err: err.message });
         verdict.requestNumber = null;
@@ -933,6 +998,8 @@ async function runMainSuite(config, pool, { app, sha, resumeRunId = null, onRunI
 
 module.exports = {
   mergePause,
+  fixStepOf,
+  fixOf,
   describe,
   classify,
   firstFailingTest,

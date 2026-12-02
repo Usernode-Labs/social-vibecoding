@@ -9,6 +9,7 @@
 const { Router } = require('express');
 const { getPool } = require('../db/pool');
 const { adminMiddleware, requireAdminWrite } = require('../middleware/admin');
+const { sameOriginBrowserOnly } = require('../middleware/same-site-browser');
 const log = require('../services/logger');
 
 const kernel = () => require('../workflow/kernel/index.ts');
@@ -98,6 +99,21 @@ function adminWorkflowRoutes(config) {
         payload && typeof payload === 'object' ? payload : {}, req.user);
       res.status(outcome.reason === 'not_authorized' ? 403 : outcome.status === 'pending' ? 202 : 200).json(outcome);
     } catch (err) { fail(res, err, 'Workflow admin event'); }
+  });
+
+  // 1 Dec 2026 (release stalls): Re-run release, on the Workshop's banner for
+  // a release of Homeroom itself that failed. The same GitHub call as the
+  // watch's one automatic retry (services/release-watch.js rerunNow), made
+  // on a conductor: web may not write to GitHub. Full admins only.
+  router.post('/api/admin/release-stall/rerun', adminMiddleware, requireAdminWrite, sameOriginBrowserOnly, async (req, res) => {
+    try {
+      const role = require('../services/process-role');
+      const out = role.runsWorkflow(role.processRole())
+        ? await require('../services/release-watch').rerunNow(pool, { userId: req.user.id })
+        : await require('../services/platform-operations').request({ op: 'release.rerun', userId: req.user.id, input: {} });
+      if (out.ok) return res.json({ ok: true, outcome: out.outcome || 'requested' });
+      return res.status(out.status || 500).json({ error: out.error || 'Internal server error', code: out.code || null });
+    } catch (err) { fail(res, err, 'Release re-run'); }
   });
 
   return router;

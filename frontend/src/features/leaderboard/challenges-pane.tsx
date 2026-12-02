@@ -194,6 +194,9 @@ type DetailView = {
   // #6986: on the "Get a proposal accepted" challenge, what counts, under the
   // rail: the viewer's own change, or one built for a request they filed.
   proposalsNote?: string | null;
+  // #7329: and on "Try this week's apps", what makes a try count, under the
+  // rail: ten seconds in one of the week's apps, never one you made.
+  weekAppsNote?: string | null;
   invites?: {
     state: 'loading' | 'error' | 'ready';
     people?: { key: string; name: string; word: string; reason: string }[];
@@ -659,6 +662,9 @@ export function DetailPage({ view }: { view: DetailView }): ReactNode {
       {/* #6986: the same for an accepted proposal, whose count also comes
           from a request the viewer filed that somebody else built. */}
       {view.proposalsNote ? <p className={PROSE}>{view.proposalsNote}</p> : null}
+      {/* #7329: the same for this week's apps, whose count is one try in an
+          app somebody else made. */}
+      {view.weekAppsNote ? <p className={PROSE}>{view.weekAppsNote}</p> : null}
       {/* #4036: the same for a feedback report, whose own project and
           scheduled, graded count are what a stuck rail is usually about. */}
       {view.feedbackNote ? <p className={PROSE}>{view.feedbackNote}</p> : null}

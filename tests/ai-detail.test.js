@@ -29,8 +29,8 @@ test('the layout rule: three where the surface has room, halves where it does no
   // are in halves and the list steps aside.
   assert.equal(detailLayout('bot', { phone: false, wide: true }), 'three');
   assert.equal(detailLayout('bot', { phone: false, wide: false }), 'halves');
-  // Workshop: WORKSHOP_THREE is 1760px; the panel only exists from 1180px,
-  // so below it the panel's own width gives halves.
+  // Workshop: its room is measured (../detail/arrangement.ts); `wide` says
+  // that room already holds its floors.
   assert.equal(detailLayout('workshop', { phone: false, wide: true }), 'three');
   assert.equal(detailLayout('workshop', { phone: false, wide: false }), 'halves');
   // A request's own page: TOPIC_DOCK is 1024px, where the detail docks.
@@ -41,7 +41,7 @@ test('the layout rule: three where the surface has room, halves where it does no
 test('the breakpoints are the surfaces\' real widths', () => {
   const detail = loadTsx('frontend/src/features/ai/detail.ts');
   assert.equal(detail.THREE_COLUMNS, '(min-width: 1500px)');
-  assert.equal(detail.WORKSHOP_THREE, '(min-width: 1760px)');
+  assert.equal(detail.WORKSHOP_THREE, '(min-width: 1152px)', 'the Workshop\'s floors, for a window with no sidebar');
   assert.equal(detail.TOPIC_DOCK, '(min-width: 1024px)');
   assert.equal(detail.DETAIL_PHONE, '(max-width: 767px)');
 });

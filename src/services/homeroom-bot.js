@@ -1709,7 +1709,8 @@ function plainVerdict(v, { overlapCandidates = [], issueNumber = null } = {}) {
   return {
     ...v,
     // #6211: the read's overlap call, kept only when it names one of the
-    // requests it was given and one of the three kinds (homeroom-bot-overlap.js).
+    // requests it was given and one of the kinds offered (homeroom-bot-overlap.js
+    // KINDS: a duplicate or a part, never two asks that only share code).
     overlap: require('./homeroom-bot-overlap').parseOverlap(v.overlap, overlapCandidates, issueNumber),
     question: plain(v.question),
     questionDefault: plain(v.questionDefault),
@@ -2885,6 +2886,9 @@ function triagePromptFor({
   // #6252: the person the last note named said to go ahead in their chat with
   // the bot ({ by: username }), so what that note left for them is decided.
   goAhead = null,
+  // 30 Nov 2026: a complicated change's plan, shown to its requester, being
+  // planned again ({ requester: username }): its ready verdict builds nothing.
+  replan = null,
   // The App bench studio's pack guidance (services/bench/packs.js). The
   // live bot never passes any, and then the prompt is what it always was.
   guidance = null,
@@ -2931,6 +2935,7 @@ function triagePromptFor({
     firstVersion ? planChangeNote(planChange) : null,
     deciderNote(decider),
     goAheadNote(goAhead),
+    replanNote(replan),
     live.guidanceLines(guidance).join('\n').trim() || null,
     triageReference({ readsImages }), triageClosing(issueNumber),
   ].filter(Boolean).join('\n\n');
@@ -3215,6 +3220,30 @@ function goAheadNote(goAhead) {
     `@${by}, who your last note on this request named, said to go ahead ${inThread
       ? 'in this request\'s discussion just now, in reply to your last note. Their words are below in the discussion.'
       : 'in their private chat with you just now. Their words are not in the discussion below.'} What that note left for a person to decide is decided: judge the rest as usual. Do not return \`person\` for it again. Database changes that could lose data already stored are still \`person\`, with \`go_ahead\` false and \`cannot_because\` "destructive_db"; \`reason\` says what kind of change this is in plain words, once. It never names the person who gave the go-ahead or anybody who said it in the third person, and never says somebody has to approve it. So is operator work outside this app, with \`cannot_because\` "operator_work"; a key the app declares in \`dapp.json\` \`secrets\` is not. So is a request that only asks for an explanation, with \`cannot_because\` "explanation": \`reason\` is its answer. Nothing else is \`go_ahead\` false.`,
+  ].join('\n');
+}
+
+/**
+ * 30 Nov 2026: this look plans again a complicated change whose plan its
+ * requester was shown (plannedWithRequester), so its `ready` verdict builds
+ * nothing: the look forces the plan path, and the new plan waits for their
+ * Build it as the last one did. The read was never told. On Pourover
+ * Coffee #21 the requester asked for one change to plan v2, "Plan only for
+ * now", and the bot's own reply said "Nothing is built until you say Build
+ * it". The read took those for a reason not to plan, and returned `person`
+ * with `operator_work`, naming the requester's own Build it as the setup
+ * outside the code. #14, the same words a second earlier, got its plan.
+ * `{ requester }` names who says Build it; null says nothing (the prompt is
+ * what it always was, as the benchmark replays an older look). Pure.
+ */
+function replanNote(replan) {
+  if (!replan) return null;
+  const name = typeof replan.requester === 'string' ? replan.requester.trim() : '';
+  const who = name ? `@${name}` : 'its requester';
+  return [
+    '==== YOUR PLAN FOR THIS REQUEST, MADE AGAIN ====',
+    '',
+    `Your plan for this request was shown to ${who} and has not become a change. This read plans it again: a \`ready\` verdict here builds nothing. Its new plan goes to ${who}, and nothing is built until ${name ? 'they say' : 'it says'} Build it. "Plan only for now", "not yet" and "Nothing is built until you say Build it" in the discussion are that wait: never a reason for \`person\` or a \`question\`, and never \`operator_work\`. Plan it as the discussion asks now, and keep what nobody asked to change.`,
   ].join('\n');
 }
 
@@ -3859,13 +3888,17 @@ function rememberedRead({ threadId, model, continued = 0, now = Date.now() }) {
  * reference are earlier in the same conversation; the format is restated
  * last, as triageClosing does. Pure.
  */
-function continuedTriagePrompt({ seed, issueNumber, personPlan = null }) {
+function continuedTriagePrompt({ seed, issueNumber, personPlan = null, replan = null }) {
   return [
     `==== REQUEST #${issueNumber} HAS CHANGED SINCE YOU READ IT ====`,
     'Somebody has added to the request you decided earlier in this conversation. Here it is as it stands now, in full: its title, its description, its comments and its discussion.',
     seed,
     live.screenshotNote(seed).join('\n').trim() || null,
     personPlanTriageNote(personPlan),
+    // 30 Nov 2026: a plan being made again is said on a continued read too,
+    // which is how a re-plan is usually read (the plan's own read, minutes
+    // earlier, in the same conversation).
+    replanNote(replan),
     '==== DECIDE IT AGAIN ====',
     'Decide it again, by the same instructions as before, taking in what is new. You have already read the code it touches: read only what the change needs, and do not repeat reads you made before. The app\'s code may have changed since then, so check any file your verdict depends on rather than relying on memory.',
     `END YOUR REPLY WITH EXACTLY ONE fenced JSON block in the same format as before, for issue #${issueNumber}, and nothing after it:\n${VERDICT_FORMAT}\n${VERDICT_KEYS_LINE}`,
@@ -4877,6 +4910,14 @@ async function runTriage(pool, config, {
   if (liveMode && !goAhead) {
     goAhead = await threadGoAhead(pool, { app, issueNumber, botId: bot.id, requester, decider });
   }
+  // 30 Nov 2026: a complicated change whose plan its requester was shown is
+  // planned with them again whatever this read says (the verdict below), so
+  // the read is told its ready verdict builds nothing and the plan waits for
+  // their Build it (replanNote). Never throws.
+  const replan = liveMode && !requester?.firstVersion
+    && await plannedWithRequester(pool, { appId: app.id, issueNumber })
+    ? { requester: requester?.username || null }
+    : null;
   // 2026-10-04: and who is in its project, so the plan is about its real
   // people rather than the sketch's sample ones.
   const members = liveMode && requester?.firstVersion
@@ -4934,7 +4975,7 @@ async function runTriage(pool, config, {
     ? { version: postedPlan.version, author: postedPlan.author || null, screens: postedPlan.screens, markdown: postedPlan.markdown }
     : null;
   // #6211: the board the read is given, so it can say when this request is a
-  // duplicate of, part of, or overlaps an open one. A project's first
+  // duplicate of, or part of, an open one. A project's first
   // version is read alone (there is no board it belongs on), and a read that
   // is not the bot's to speak from has nobody to offer anything.
   const overlapCandidates = liveMode && !requester?.firstVersion
@@ -4978,6 +5019,8 @@ async function runTriage(pool, config, {
     ...(personPlan ? { personPlan } : {}),
     // #6252: a go-ahead said in the person's chat, when this look carries one.
     goAhead,
+    // 30 Nov 2026: a plan its requester was shown, being made again.
+    ...(replan ? { replan } : {}),
     // #6211: the board the read was given, so it can offer an overlap.
     ...(overlapCandidates.length ? { overlapCandidates } : {}),
     // #6869: the app's state and the same report elsewhere, when there are.
@@ -5014,6 +5057,8 @@ async function runTriage(pool, config, {
   };
   // #6252: and the go-ahead, so the benchmark replays the prompt it read.
   snapshot.extra.goAhead = goAhead;
+  // 30 Nov 2026: and a plan being made again, for the same reason.
+  if (replan) snapshot.extra.replan = replan;
   // #6211: and the board it read, so the replay says the same thing.
   if (overlapCandidates.length) snapshot.extra.overlapCandidates = overlapCandidates;
   // #6869: and the app's state and the same report elsewhere, for the replay.
@@ -5151,7 +5196,9 @@ async function runTriage(pool, config, {
           // changed: one it would not resume (another CLI's, #3296) leaves a
           // fresh conversation, which needs the whole prompt.
           continuedTurn = !!resumeThreadId && !!ctx?.resumeSessionId;
-          const turnPrompt = continuedTurn ? continuedTriagePrompt({ seed, issueNumber, personPlan: promptInput.personPlan }) : wholePrompt;
+          const turnPrompt = continuedTurn
+            ? continuedTriagePrompt({ seed, issueNumber, personPlan: promptInput.personPlan, replan: promptInput.replan || null })
+            : wholePrompt;
           return worker.execInWorker(session.id, {
             mode: 'scout',
             // No `onUsage` here, deliberately (#3035): neither agent the bot
@@ -9104,8 +9151,8 @@ async function actOnVerdict({
       acted = 'build_queued';
     }
   }
-  // #6211: the read found this request is a duplicate of, part of, or
-  // overlaps one on the board: one note in this discussion, after the usual
+  // #6211: the read found this request is a duplicate of, or part of, one
+  // on the board: one note in this discussion, after the usual
   // reply, with the choice for its requester (homeroom-bot-overlap.js). A
   // request with nothing in it, one already done, one asked to be closed, and
   // one filed on the wrong project get none, and neither does a note whose
@@ -12899,6 +12946,7 @@ module.exports = {
   starterOfApp,
   deciderNote,
   goAheadNote,
+  replanNote,
   threadGoAhead,
   threadAnsweredGoAhead,
   whoDecides,

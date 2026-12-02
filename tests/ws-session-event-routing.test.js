@@ -198,6 +198,38 @@ test('checks and previews still reach everyone who may view the app', async () =
   stranger.terminate();
 });
 
+test('a checks verdict names its project for the lists; a run\'s own stream does not change', async () => {
+  // 1 Dec 2026 (tests/live-lists.test.js): the Homeroom bot tab lists several
+  // projects, and read again only for a move in one of them. A verdict named
+  // only its session, so it moved no list. The slug comes from the routing
+  // lookup the event already makes, and only the fan-out events carry it.
+  const stranger = await openEvents('stranger');
+  const owner = await openEvents('owner');
+  await settle();
+  ws.broadcastGlobal({ type: 'session_event', sessionId: 100, event: 'checks_ready', checkState: 'failed' });
+  ws.broadcastGlobal({ type: 'session_event', sessionId: 100, event: 'checks_ready', checkState: 'passed', appSlug: 'public-app' });
+  ws.broadcastGlobal(progress(100, 'npm test'));
+  await settle();
+  const verdicts = sessionEvents(stranger, 100).filter((m) => m.event === 'checks_ready');
+  assert.deepEqual(verdicts.map((m) => [m.checkState, m.appSlug]), [['failed', 'public-app'], ['passed', 'public-app']]);
+  const own = sessionEvents(owner, 100).find((m) => m.event === 'cc_progress');
+  assert.ok(own, 'the owner still has their run');
+  assert.equal(own.appSlug, undefined, 'a stream only its owner hears is left as it was');
+  for (const s of [stranger, owner]) s.terminate();
+});
+
+test('a vote reaches every viewer of the project as one small vote_update', async () => {
+  // The vote route's push (routes/votes.js pushVoteUpdate): who may view the
+  // project hears which change moved, never its tally or its rows.
+  const stranger = await openEvents('stranger');
+  await settle();
+  ws.pushVoteUpdate({ sessionId: 100, appSlug: 'public-app', merged: false });
+  await settle();
+  const pushed = stranger.received.filter((m) => m.type === 'vote_update');
+  assert.deepEqual(pushed, [{ type: 'vote_update', sessionId: 100, appSlug: 'public-app', merged: false }]);
+  stranger.terminate();
+});
+
 test('on a view-private app they reach members and the owner, not outsiders', async () => {
   const stranger = await openEvents('stranger');
   const member = await openEvents('member');

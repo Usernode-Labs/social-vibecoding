@@ -146,8 +146,9 @@ test('the Workshop\'s panel offers the pill its actions while open, and draws a 
   const src = read('frontend/src/features/dev-board/workshop/side-panel.tsx');
   assert.match(src, /setWorkshopSideActions\(\{ close: onClose, openFull \}\);\s+return \(\) => setWorkshopSideActions\(null\);/);
   assert.match(src, /<SideDivider \/>\s+<div className="dev-ws-side-bar">/, 'the handle is the panel\'s first child');
-  assert.match(src, /role="separator"[\s\S]{0,80}aria-orientation="vertical"/);
-  assert.match(src, /const LIST_W_KEY = 'homeroom:ws-side-list-w';/, 'the width is kept for the next visit');
+  const divider = read('frontend/src/features/dev-board/workshop/side-divider.tsx');
+  assert.match(divider, /role="separator"[\s\S]{0,80}aria-orientation="vertical"/);
+  assert.match(divider, /const LIST_W_KEY = 'homeroom:ws-side-list-w';/, 'the width is kept for the next visit');
 });
 
 test('the bot column steps its header aside for a request\'s or a change\'s page, never for a decision\'s', () => {
@@ -165,14 +166,14 @@ test('app.css: the head floats over the scroller, the panels draw no sheet, the 
   const at = CSS.indexOf('ONE THREAD, ONE HEADER (18 Nov 2026)');
   assert.ok(at > 0);
   const block = CSS.slice(at);
-  assert.match(block, /:is\(#dev-topic-thread, #ai-screen\) \.dev-request:has\(\.dev-thread-card\) \.dev-request-bar \{\s+display: block !important;\s+position: absolute;/);
+  assert.match(block, /:is\(#dev-topic-thread, #ai-screen, #dev-ws-chat\) \.dev-request:has\(\.dev-thread-card\) \.dev-request-bar \{\s+display: block !important;\s+position: absolute;/);
   // 19 Nov 2026: a card, the cards' 20px corners and edge, its tile and ⋯
   // level at the top, where the capsule was a pill with a drop shadow.
   assert.match(block, /\.dev-request-bar \.messages-thread-header \{\s+pointer-events: auto;\s+display: flex;\s+align-items: flex-start;[\s\S]{0,140}border-radius: 20px;\s+background: var\(--thread-card-solid, var\(--dc-sheet-solid\)\);\s+box-shadow: var\(--thread-card-edge, inset 0 0 0 1px var\(--app-sheet-line\)\);\n\}/);
   assert.doesNotMatch(block.slice(0, block.indexOf('THE VOTE FOLDS INTO THE HEADER')), /border-radius: 999px;\s+background: var\(--thread-card-solid/, 'no capsule');
   // The scroller starts under the head's measured height (thread-head-fit.ts).
   assert.match(block, /--pill-h: var\(--thread-head-h, 104px\);/);
-  assert.match(block, /:is\(\.dev-ws-side, \.in-side-panel body\) \.dev-request:has\(\.dev-thread-card\),\n[^{]*#ai-screen \.dev-private-thread:has\(\.dev-thread-card\) \{ --pill-top: 0px; \}/,
+  assert.match(block, /:is\(\.dev-ws-side, \.in-side-panel body\) \.dev-request:has\(\.dev-thread-card\),\n[^{]*:is\(#ai-screen, #dev-ws-chat\) \.dev-private-thread:has\(\.dev-thread-card\) \{ --pill-top: 0px; \}/,
     'in a panel the head starts on the column\'s top line');
   // The title in two lines, the small line over it, a request's and a change's alike.
   assert.match(block, /:is\(#gc-thread-bar, \.dev-request-bar\) :is\(\.messages-thread-name\.dev-request-bar-title, \.dev-thread-bar-title\) \{\s+display: -webkit-box;\s+-webkit-box-orient: vertical;\s+-webkit-line-clamp: 2;/);
@@ -188,10 +189,13 @@ test('app.css: the head floats over the scroller, the panels draw no sheet, the 
   assert.match(block, /\.dev-request:has\(\.dev-thread-card\) \.dev-thread-card > div > \.dev-request-title:not\(:has\(input\)\) \{ display: none; \}/);
   assert.match(block, /\.dev-request-scroll \{\s+padding-top: var\(--pill-under\) !important;\s+scroll-padding-top: var\(--pill-under\);/);
   assert.match(block, /\.dev-request:has\(\.dev-thread-card\) \.dev-thread-kicker \{ display: none; \}/);
-  assert.match(block, /:is\(\.dev-ws-side, html\.in-side-panel\.side-panel-beside-ai\) \.dev-thread-exits,\n#ai-screen \.dev-private-thread \.dev-thread-exits \{ display: inline-flex; \}/,
+  assert.match(block, /:is\(\.dev-ws-side, html\.in-side-panel\.side-panel-beside-ai\) \.dev-thread-exits,\n:is\(#ai-screen, #dev-ws-chat\) \.dev-private-thread \.dev-thread-exits \{ display: inline-flex; \}/,
     'the discs show only in a panel, and in the bot tab\'s column');
-  assert.match(block, /html:root \.dev-ws-side \{\s+background: transparent;\s+box-shadow: none;/);
-  assert.match(block, /\.dev-ws-side:has\(\.dev-thread-card\) > \.dev-ws-side-bar \{ display: none; \}/);
+  // 1 Dec 2026: a decision's page keeps its sheet there, as in the bot
+  // tab's column, and its own bar's ↗ and × put the panel's bar away too.
+  assert.match(block, /html:root \.dev-ws-side:not\(:has\(\.dev-decision\)\) \{\s+background: transparent;\s+box-shadow: none;/);
+  assert.match(block, /\.dev-ws-side:has\(\.dev-thread-card, \.dev-decision\) > \.dev-ws-side-bar \{ display: none; \}/);
+  assert.match(block, /html:root \.dev-ws-side:not\(:has\(\.dev-decision\)\) :is\(\.dev-ws-side-body, \.dev-ws-side-page, \.dev-request-sheet\) \{ background: transparent !important; \}/);
 });
 
 test('app.css: the cards go under the pill and under the reply box, and no further', () => {
@@ -211,22 +215,65 @@ test('app.css: the cards go under the pill and under the reply box, and no furth
   assert.match(block, /\bmask-size: calc\(100% - var\(--composer-end, 0px\)\) calc\(100% - var\(--composer-tuck, 0px\)\), calc\(100% - var\(--composer-end, 0px\)\) var\(--composer-tuck, 0px\), var\(--composer-end, 0px\) 100%;/);
   assert.match(block, /\bmask-position: var\(--cards-x\) 0, var\(--cards-x\) 100%, calc\(\(1 \+ var\(--rtl-sign\)\) \* 50%\) 0;/);
   // The reply box is as wide as the cards over it: the bar has no side padding.
-  assert.match(block, /:is\(#dev-topic-thread, #ai-screen\) \.dev-request:has\(\.dev-thread-card\) \.dev-request-sheet > \.messages-composer \{ padding-inline: var\(--thread-gutter, 0px\); \}/);
+  assert.match(block, /:is\(#dev-topic-thread, #ai-screen, #dev-ws-chat\) \.dev-request:has\(\.dev-thread-card\) \.dev-request-sheet > \.messages-composer \{ padding-inline: var\(--thread-gutter, 0px\); \}/);
   // The scroller runs on under the card by its corner radius.
   assert.match(CSS, /\.messages-composer-card \{\n  border-radius: 22px;/, 'the tuck is the card\'s corner radius');
   assert.match(block, /\.dev-request-sheet:has\(> \.chat-status:empty \+ \.messages-composer > \.messages-composer-card\):not\(:has\(> \.messages-composer > :not\(\.hidden, :empty\) ~ \.messages-composer-card\)\) > :is\(#gc-thread-scroll, \.dev-request-scroll\) \{\n  --composer-tuck: 22px;\n  margin-bottom: calc\(-1 \* var\(--composer-tuck\)\);\n\}/);
   // The newest reply ends 12px over the box, plus the tuck, by a spacer: WebKit
   // leaves a grid scroller's end padding out of what it scrolls, and the wide
   // page's scroller is the two-column grid.
-  assert.match(block, /:is\(#dev-topic-thread, #ai-screen\) \.dev-request:has\(\.dev-thread-card\) :is\(#gc-thread-scroll, \.dev-request-scroll\) \{ padding-bottom: 0 !important; \}/);
-  assert.match(block, /:is\(#dev-topic-thread, #ai-screen\) \.dev-request:has\(\.dev-thread-card\) :is\(#gc-thread-scroll, \.dev-request-scroll\)::after \{\n  content: "";\n  display: block;\n  grid-column: 1 \/ -1;\n  height: calc\(12px \+ var\(--composer-tuck, 0px\)\);\n\}/);
+  assert.match(block, /:is\(#dev-topic-thread, #ai-screen, #dev-ws-chat\) \.dev-request:has\(\.dev-thread-card\) :is\(#gc-thread-scroll, \.dev-request-scroll\) \{ padding-bottom: 0 !important; \}/);
+  assert.match(block, /:is\(#dev-topic-thread, #ai-screen, #dev-ws-chat\) \.dev-request:has\(\.dev-thread-card\) :is\(#gc-thread-scroll, \.dev-request-scroll\)::after \{\n  content: "";\n  display: block;\n  grid-column: 1 \/ -1;\n  height: calc\(12px \+ var\(--composer-tuck, 0px\)\);\n\}/);
   assert.doesNotMatch(block, /> :is\(#gc-thread-scroll, \.dev-request-scroll\) \{[^}]*padding-bottom: calc/, 'no end padding for WebKit to drop');
   // On a wide page the reply box ends where the card does, before the timeline.
   assert.match(CSS, /--thread-rail-gap: 20px;\n[\s\S]{0,200}--composer-end: calc\(var\(--thread-rail-w\) \+ var\(--thread-rail-gap\)\);/);
 });
 
-test('app.css: the Workshop panel covers the list below 1760px only while a plan is open beside the page', () => {
-  assert.match(CSS, /@media \(max-width: 1759px\) \{\s+body:has\(\.dev-ws-side-body > #gc-spec-side-panel\.gc-spec-side-panel-open\) #dev-workshop:has\(> \.dev-ws\[data-ws-side-open\]\) \{ margin-inline-start: 0; max-width: none; \}/);
+test("app.css: the reply box is the discussion card's foot, in all four places the thread page is drawn, at every width", () => {
+  const at = CSS.indexOf("/* THE REPLY BOX IS THE DISCUSSION CARD'S FOOT (1 Dec 2026).");
+  assert.ok(at > 0, 'the rule is in app.css');
+  const block = CSS.slice(at, CSS.indexOf('\n@media', at));
+  // One rule set, asked of no window width: a phone joins them too.
+  assert.doesNotMatch(block, /@media/);
+  assert.doesNotMatch(CSS, /from 768px it is the card's foot/, 'the 768px-only join is gone');
+  const kinds = ':is\\(\\[data-thread-page="request"\\], \\[data-thread-page="change"\\], \\[data-thread-page="private"\\]\\):has\\(\\.dev-thread-card\\)';
+  // The places: its own page, the bot tab's frame and beside the Workshop's
+  // List are all #dev-topic-thread; a private thread is #ai-screen's or the
+  // Workshop's chat's.
+  const where = ':is\\(#dev-topic-thread, #ai-screen, #dev-ws-chat\\) \\.dev-request';
+  // The card squares its lower corners and leaves its lower hairline to the foot.
+  assert.match(block, /#dev-topic-thread#dev-topic-thread \.dev-request:is\(\[data-thread-page="request"\], \[data-thread-page="change"\]\):has\(\.dev-thread-card\) #gc-thread-messages,\nhtml:root :is\(#ai-screen, #dev-ws-chat\) \.dev-request\.dev-private-thread:has\(\.dev-thread-card\) \.dev-request-scroll > \[data-thread-page-replies\] \{\n  padding-bottom: calc\(12px \+ var\(--composer-tuck, 0px\)\);\n  border-end-start-radius: 0;\n  border-end-end-radius: 0;\n  box-shadow: inset 1px 0 0 var\(--foot-line\), inset -1px 0 0 var\(--foot-line\), inset 0 1px 0 var\(--foot-line\);\n\}/);
+  // The box (or the notice in its place) paints the rest of the same card:
+  // its plane, its sides and foot, its lower corners, a hairline across its top
+  // and the card's 16px at its sides; the tab bar's clearance is a margin under it.
+  const foot = block.match(new RegExp(`${where}${kinds} \\.dev-request-sheet > :is\\(\\.messages-composer, \\.platform-safe-bar\\) \\{([^}]*)\\}`, 'g'));
+  assert.ok(foot && foot.length === 2, 'the margins and the look');
+  assert.match(foot[0], /margin-inline: var\(--thread-gutter, 0px\);/);
+  assert.match(foot[1], /margin-bottom: calc\(12px \+ var\(--foot-clear\)\);/);
+  assert.match(foot[1], /padding: 12px 16px !important;/, 'beats .platform-safe-bar\'s important padding');
+  assert.match(foot[1], /border-radius: 0 0 var\(--foot-r\) var\(--foot-r\);/);
+  assert.match(foot[1], /background-color: var\(--foot-fill\);/);
+  assert.match(foot[1], /box-shadow: inset 1px 0 0 var\(--foot-line\), inset -1px 0 0 var\(--foot-line\), inset 0 -1px 0 var\(--foot-line\), inset 0 1px 0 var\(--foot-rule\);/);
+  // One plane: the public page's cards are the look's surface, a private
+  // thread's its own card colour.
+  assert.match(block, /\{\n  --foot-fill: var\(--one-surface\);\n  --foot-line: var\(--one-hair\);\n  --foot-rule: var\(--one-line\);\n\}/);
+  assert.match(block, /\{\n  --foot-fill: var\(--thread-card-solid\);\n  --foot-line: var\(--app-sheet-line\);\n  --foot-rule: var\(--app-sheet-line\);\n\}/);
+  assert.match(block, /--foot-clear: max\(var\(--platform-tabs-h, 0px\), var\(--platform-safe-bottom, 0px\)\);/);
+  assert.match(block, /html:is\(\.un-kb, \.platform-kb-open\):root [^{]+\{ --foot-clear: 0px; \}/, 'no tab-bar gap over the keyboard');
+  // With no replies the request's card is not drawn, so the foot is the whole card.
+  assert.match(block, /:has\(#gc-thread-messages:empty\) \.dev-request-sheet > :is\(\.messages-composer, \.platform-safe-bar\) \{\n  border-radius: var\(--foot-r\);\n  box-shadow: inset 0 0 0 1px var\(--foot-line\);\n\}/);
+  // The card's padding replaces the spacer only while the card is there.
+  assert.match(block, /:has\(#gc-thread-messages:not\(:empty\)\) :is\(#gc-thread-scroll, \.dev-request-scroll\)::after,/);
+  // Someone typing: the line is inside the card.
+  assert.match(block, /\.dev-request-sheet > \.chat-status:not\(:empty\) \{\n  margin-inline: var\(--thread-gutter, 0px\) calc\(var\(--thread-gutter, 0px\) \+ var\(--composer-end, 0px\)\);\n  background-color: var\(--foot-fill\);/);
+  // A wide page's card runs down beside the timeline to its foot, a change's too.
+  assert.match(block, /@container thread-page \(min-width: 888px\) \{\n  html:root #dev-topic-thread#dev-topic-thread \.dev-request:is\(\[data-thread-page="request"\], \[data-thread-page="change"\]\):has\(\.dev-thread-card\) :is\(#gc-thread-scroll, \.dev-request-scroll\) \{ grid-template-rows: auto 1fr; \}/);
+  // The gutter's two places still set it, and a private thread's column.
+  assert.match(CSS, /:is\(html\.in-side-panel\.side-panel-beside-ai, \.dev-ws-side\) \.dev-request,\n:is\(#ai-screen, #dev-ws-chat\) \.dev-private-thread \{[^}]*--thread-gutter: 12px;/);
+});
+
+test('app.css: the Workshop panel no longer covers the list below 1760px; in halves the List steps aside (1 Dec 2026)', () => {
+  assert.doesNotMatch(CSS, /@media \(max-width: 1759px\) \{\s+body:has\(\.dev-ws-side-body > #gc-spec-side-panel/, 'the List steps aside instead (data-ws-list-closed)');
   assert.doesNotMatch(CSS, /@media \(max-width: 1759px\) \{\s+#dev-workshop:has/, 'not whenever the window is under 1760px');
 });
 
@@ -361,10 +408,11 @@ test('the head measures itself while full and tightens once the thread scrolls (
 test('on a wide page the head is the thread column\'s, and the timeline stands level with it (20 Nov 2026)', () => {
   // The head no longer overrides the wide layout's own width for the bar.
   const one = CSS.slice(CSS.indexOf('ONE THREAD, ONE HEADER (18 Nov 2026)'));
-  const bar = one.match(/:is\(#dev-topic-thread, #ai-screen\) \.dev-request:has\(\.dev-thread-card\) \.dev-request-bar \{[^}]*\}/);
+  const bar = one.match(/:is\(#dev-topic-thread, #ai-screen, #dev-ws-chat\) \.dev-request:has\(\.dev-thread-card\) \.dev-request-bar \{[^}]*\}/);
   assert.ok(bar, 'the head\'s bar rule');
   assert.doesNotMatch(bar[0], /margin-inline-end/, 'the bar takes the wide layout\'s end margin');
-  const scope = 'html:root:not(.in-side-panel) .gc-tab-body:not(:has(> .gc-spec-side-panel-open)) #dev-topic-thread:not(.dev-ws-side-page) .dev-request:has(.dev-request-rail:not(:empty))';
+  // 1 Dec 2026: on a wide PAGE (888px of it, wherever it is drawn), not a wide window.
+  const scope = 'html:root:not(.thread-page-any) :is(.gc-tab-body, .dev-ws-side-body):not(.thread-page-any) > #dev-topic-thread:not(.thread-page-any) .dev-request:has(.dev-request-rail:not(:empty))';
   const esc = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   assert.match(CSS, new RegExp(`${esc(scope)} \\.dev-request-bar \\{ margin-inline-end: calc\\(var\\(--thread-rail-w\\) \\+ var\\(--thread-rail-gap\\)\\); \\}`));
   // The timeline rises from under the head's height to the head's top line, and sticks there.
@@ -386,7 +434,7 @@ test('the head eases between its sizes and is measured only once it has settled 
   const at = CSS.indexOf('THE HEAD EASES (20 Nov 2026)');
   assert.ok(at > 0);
   const block = CSS.slice(at, at + 3000);
-  assert.match(block, /:is\(#dev-topic-thread, #ai-screen\) \.dev-request:has\(\.dev-thread-card\) \.dev-thread-bar-tile \{ transition: width 180ms ease, height 180ms ease, border-radius 180ms ease, font-size 180ms ease; \}/);
+  assert.match(block, /:is\(#dev-topic-thread, #ai-screen, #dev-ws-chat\) \.dev-request:has\(\.dev-thread-card\) \.dev-thread-bar-tile \{ transition: width 180ms ease, height 180ms ease, border-radius 180ms ease, font-size 180ms ease; \}/);
   assert.match(block, /\.dev-request:has\(\.dev-thread-card\) > \.dev-request-back \{ transition: top 180ms ease; \}/, 'the way back stays level with the tile');
   assert.match(CSS, /\.dev-request-bar > \.messages-thread-header \{ transition: border-radius 180ms ease, padding 180ms ease, box-shadow 180ms ease; \}/);
 
@@ -453,10 +501,10 @@ test('a private thread with the bot is drawn on the public thread\'s page, from 
   // name the AI screen beside the topic page, and a panel's name the private page.
   assert.doesNotMatch(CSS, /\.messages-reply-pane\[data-bot-sheet\] > \.messages-thread-header/, 'no copy of the head');
   assert.doesNotMatch(CSS, /max-width: 446px/, 'no strip in the middle of the column');
-  assert.match(CSS, /:is\(#dev-topic-thread, #ai-screen\) \.dev-request:has\(\.dev-thread-card\) \.dev-request-bar \{\s+display: block !important;/);
-  assert.match(CSS, /:is\(html\.in-side-panel\.side-panel-beside-ai, \.dev-ws-side\) \.dev-request,\n#ai-screen \.dev-private-thread \{\n  \/\* The page's gutter[^*]*\*\/\n  --thread-gutter: 12px;/);
-  assert.match(CSS, /#ai-screen \.dev-private-thread :is\(\[data-thread-page-post\], \[data-thread-page-replies\]\) \{\n  min-width: 0;\n  border-radius: var\(--thread-card-r\);/, 'its two cards are painted as a panel\'s');
-  assert.match(CSS, /#ai-screen \.dev-private-thread:has\(\.dev-thread-card\) \.dev-request-bar \.dev-thread-bar-tile\.dev-thread-bar-face \{ border-radius: 999px; \}/, 'its tile is the round face');
+  assert.match(CSS, /:is\(#dev-topic-thread, #ai-screen, #dev-ws-chat\) \.dev-request:has\(\.dev-thread-card\) \.dev-request-bar \{\s+display: block !important;/);
+  assert.match(CSS, /:is\(html\.in-side-panel\.side-panel-beside-ai, \.dev-ws-side\) \.dev-request,\n:is\(#ai-screen, #dev-ws-chat\) \.dev-private-thread \{\n  \/\* The page's gutter[^*]*\*\/\n  --thread-gutter: 12px;/);
+  assert.match(CSS, /:is\(#ai-screen, #dev-ws-chat\) \.dev-private-thread :is\(\[data-thread-page-post\], \[data-thread-page-replies\]\) \{\n  min-width: 0;\n  border-radius: var\(--thread-card-r\);/, 'its two cards are painted as a panel\'s');
+  assert.match(CSS, /:is\(#ai-screen, #dev-ws-chat\) \.dev-private-thread:has\(\.dev-thread-card\) \.dev-request-bar \.dev-thread-bar-tile\.dev-thread-bar-face \{ border-radius: 999px; \}/, 'its tile is the round face');
   // The head's word button is sized to its word, never the 36px disc.
   assert.match(CSS, /\.dev-request-bar \.messages-thread-action\.dev-thread-head-text \{\n  width: auto;\n  padding-inline: 14px;/);
 });

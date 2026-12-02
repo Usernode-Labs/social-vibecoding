@@ -837,17 +837,17 @@
     },
     {
       "name": "Dev board: session cards carry the live working spinner (#1038)",
-      "path": "/?demo=1&cards=open#app/usernode-2d5619/board",
+      "path": "/?demo=1&newWorkshop=0#app/usernode-2d5619/board",
       "expectSelector": "#dev-body [data-session-chip=\"990102\"] .dc-status-spinner-arc, #dev-body [data-shared-session-row=\"990001\"] .dc-status-spinner-arc"
     },
     {
       "name": "The platform's own Workshop is a plain Workshop panel, with no close button (#2799)",
-      "path": "/?demo=1&cards=open#app/usernode-2d5619/board",
+      "path": "/?demo=1&newWorkshop=0#app/usernode-2d5619/board",
       "expectSelector": "body:has(#app-view:not(.hidden) #dev-body) #back-btn.hidden #back-icon-close.hidden"
     },
     {
       "name": "An app's Workshop is the platform surface the header frosts over (#2806)",
-      "path": "/?demo=1&cards=open#app/usernode-2d5619/board",
+      "path": "/?demo=1&newWorkshop=0#app/usernode-2d5619/board",
       "expectSelector": "body:has(#app-view:not(.hidden)[data-app-surface=\"platform\"] #dev-body) #platform-header"
     },
     {
@@ -933,13 +933,13 @@
     {
       "name": "Your changes' old address lands on the bot tab's Done, opened into History and narrowed to changes",
       "path": "/?demo=1#profile/your-changes",
-      "expectSelector": "#ai-screen [data-ai-sheet=\"live\"] [data-ai-history-kind=\"change\"][aria-pressed=\"true\"]",
+      "expectSelector": "#ai-screen:has([data-ai-sheet=\"head\"] [data-ai-filters][data-ai-filter-kind=\"change\"]) [data-ai-sheet=\"live\"][data-board-card=\"open\"] [data-ai-done-kind=\"change\"]",
       "expectText": "Changes"
     },
     {
       "name": "Your requests' old address lands on the bot tab's Done, opened into History and narrowed to requests",
       "path": "/?demo=1#profile/your-requests",
-      "expectSelector": "#ai-screen [data-ai-sheet=\"live\"] [data-ai-history-kind=\"request\"][aria-pressed=\"true\"]",
+      "expectSelector": "#ai-screen:has([data-ai-sheet=\"head\"] [data-ai-filters][data-ai-filter-kind=\"request\"]) [data-ai-sheet=\"live\"][data-board-card=\"open\"] [data-ai-done-kind=\"request\"]",
       "expectText": "Requests"
     },
     {
@@ -972,22 +972,21 @@
       "expectText": "Whole-season standings"
     },
     {
-      "name": "Send Feedback: no kudos bounty (#964, #5249), up to three images (#3027), video (#3940) behind one paperclip (#4127)",
+      "name": "Send Feedback: no kudos bounty (#964, #5249), no line about images until one is attached (#3027, 1 Dec 2026), video (#3940) behind one paperclip (#4127)",
       "path": "/?shot=feedback",
-      "expectSelector": "#feedback-form:has(#feedback-screenshot-count:not(.hidden)):has(#feedback-attach-btn:not(.hidden,:disabled)+.hidden>#feedback-video-btn:not(.hidden)) #feedback-bounty-row.hidden #feedback-bounty-checkbox:not(:checked)",
-      "expectText": "You can attach up to 3 images."
+      "expectSelector": "#feedback-form:has(#feedback-screenshot-count.hidden:empty):has(#feedback-attach-btn:not(.hidden,:disabled)+.hidden>#feedback-video-btn:not(.hidden)) #feedback-bounty-row.hidden #feedback-bounty-checkbox:not(:checked)"
     },
     {
-      "name": "A first request is congratulated in a lasting confirmation (#1583, UI overhaul)",
+      "name": "A first request is told so in the one lasting confirmation (#1583, 1 Dec 2026)",
       "path": "/?shot=feedback-first#app/usernode-2d5619/dev",
-      "expectSelector": "body:has(#feedback-modal:not(.hidden)) #feedback-first-success:not(.hidden)",
-      "expectText": "Congratulations on your first request!"
+      "expectSelector": "body:has(#feedback-modal:not(.hidden)) #feedback-sent:not(.hidden) #feedback-sent-title",
+      "expectText": "Your first request is in!"
     },
     {
-      "name": "A first request offers Build it now, this app's board and Your requests (#1583, #3186)",
+      "name": "A posted request is answered with Done and View this request, and no other way on to choose between (#3186, #6897, 1 Dec 2026)",
       "path": "/?shot=feedback-first#app/usernode-2d5619/dev",
-      "expectSelector": "#feedback-first-success:not(.hidden):has(#feedback-first-fix:not(:disabled)) #feedback-first-board:not(:disabled) + #feedback-first-mine",
-      "expectText": "Build it now"
+      "expectSelector": "#feedback-sent:not(.hidden):not(:has(#feedback-sent-work, #feedback-sent-chat, #feedback-sent-mine, #feedback-sent-fix)) #feedback-sent-done + #feedback-sent-request:not(.hidden)",
+      "expectText": "View this request"
     },
     {
       "name": "With kudos parked, a spent allowance leaves Send Feedback's bounty row hidden and unpainted (#964, #5249)",
@@ -1031,10 +1030,9 @@
     },
     {
       "id": "feedback.destination-choice",
-      "name": "With an app open, the app is preselected as the destination and Post request is live (#5992)",
+      "name": "With an app open, the app is preselected as the destination, named on the one chip, and Post is live (#5992, 1 Dec 2026)",
       "path": "/?shot=feedback-choose",
-      "expectSelector": "body:has(#feedback-modal:not(.hidden)):has(#feedback-target-label + #feedback-target + #feedback-target-hint.hidden):has(#feedback-target-app[aria-checked=\"true\"]):has(#feedback-target-platform[aria-checked=\"false\"]) #feedback-submit:not(:disabled)",
-      "expectText": "Where should this go?",
+      "expectSelector": "body:has(#feedback-modal:not(.hidden)):has(#feedback-target-chip:not(.hidden) + #feedback-target-plain.hidden + #feedback-target.hidden):has(#feedback-target-hint.hidden):has(#feedback-target-app[aria-checked=\"true\"]):has(#feedback-target-platform[aria-checked=\"false\"]) #feedback-submit:not(:disabled)",
       "visual": true,
       "impact": [
         "frontend/src/features/dialogs/feedback.tsx",
@@ -1042,9 +1040,9 @@
       ]
     },
     {
-      "name": "With only one destination reachable it stays selected and Post request is live (#2707)",
+      "name": "With only one destination reachable it stays selected, named in plain words with no menu, and Post is live (#2707, 1 Dec 2026)",
       "path": "/?shot=feedback",
-      "expectSelector": "body:has(#feedback-modal:not(.hidden)):has(#feedback-target-platform[aria-checked=\"true\"]):has(#feedback-target-hint.hidden) #feedback-submit:not(:disabled)"
+      "expectSelector": "body:has(#feedback-modal:not(.hidden)):has(#feedback-target-platform[aria-checked=\"true\"]):has(#feedback-target-hint.hidden):has(#feedback-target-chip.hidden + #feedback-target-plain:not(.hidden)) #feedback-submit:not(:disabled)"
     },
     {
       "name": "Challenges: every unfinished Home poster draws its progress meter (#4563; posters since 20 Nov 2026)",
@@ -1086,32 +1084,6 @@
       "expectSelector": "#home-challenges-section [data-wip-challenges]:not(:has(h3)):not(:has(.wip-poster[data-state=done])) > .wip-posters > .wip-poster"
     },
     {
-      "name": "Dev board: one composite status pill and a menu trigger per card (card-as-pointer)",
-      "path": "/?demo=1&view=kanban&cards=open#app/usernode-2d5619/dev",
-      "expectSelector": "#dev-kanban .gc-vote-item .dev-card-meta > .dev-chat-badge, #dev-kanban .gc-vote-item [data-card-menu]",
-      "expectText": "Work on this with Homeroom bot"
-    },
-    {
-      "name": "Dev board: a card's type icon sits on its title row, not halfway down the card",
-      "path": "/?demo=1&cards=open#app/usernode-2d5619/board",
-      "expectSelector": "#dev-body .gc-vote-item > .flex-1 > .dev-card-head > span[class*=\"rounded-lg\"] + .dev-card-head-main"
-    },
-    {
-      "name": "Dev board: a card's meta line is the first row under the head, tabbed in under the title by CSS rather than nested in the indent",
-      "path": "/?demo=1&cards=open#app/usernode-2d5619/board",
-      "expectSelector": "#dev-body .gc-vote-item > .flex-1:first-child > .dev-card-head + .dev-card-meta"
-    },
-    {
-      "name": "Dev board: the bar row and the action band span the card's full width; the meta line and the facts row are tabbed in",
-      "path": "/?demo=1&cards=open#app/usernode-2d5619/board",
-      "expectSelector": "#dev-body .gc-vote-item > .flex-1:first-child > .dev-card-head ~ .dev-card-badges, #dev-body .gc-vote-item > .flex-1:first-child > .dev-card-head ~ .gc-card-actions"
-    },
-    {
-      "name": "Dev board: a card renders its head, meta line, status row and action band in order; the facts row rides between only when there are facts",
-      "path": "/?demo=1&cards=open#app/usernode-2d5619/board",
-      "expectSelector": "#dev-body .gc-vote-item > .flex-1:first-child > .dev-card-head + .dev-card-meta + .dev-card-badges.dev-card-status + .gc-card-actions"
-    },
-    {
       "name": "#4455: a change’s page is a Messages thread: the Workshop chip and one header pill (18 Nov 2026: the project's tile first, \"Change #N\", the project and its category, the ⋯ disc, then the panel-only open-as-page and close discs; the header draws no arrow), the change as the root post (who, when, the title, its summary as a quote), the Votes card above the Testing card; the steps are in Details",
       "path": "/?demo=1#app/usernode-2d5619/dev/proposals/9000043",
       "expectSelector": "body:has(#back-btn.hidden) .dev-change:has(#gc-thread-back .dev-topic-back):has(#gc-thread-bar .dev-thread-bar-tile + * .messages-thread-sub):has(#gc-thread-bar [data-card-menu] + [data-thread-exits] [data-thread-exit=\"close\"]) [data-change-root=\"9000043\"][data-thread-card=\"change\"]:has(.dev-thread-kicker[data-thread-kicker=\"change\"]):has(.dev-thread-foot[data-thread-foot] .dev-thread-foot-head) [data-step-layer=\"gates\"] [data-change-gate=\"votes\"] + [data-change-gate=\"testing\"]",
@@ -1142,16 +1114,16 @@
       "expectText": "Request #900003"
     },
     {
-      "name": "Dev board, round three: the vote is one button beside the state bar; \"Still yes?\" (#1688); no kudos slot (#5249)",
-      "path": "/?demo=1&view=kanban&cards=open#app/usernode-2d5619/dev",
-      "expectSelector": "#dev-kanban-col-inreview:has([data-vote-btn=\"prior-yes\"]):not(:has([data-kudos-host],.dev-thanks-pill)) .gc-vote-item .dev-card-status > .dev-status-pill-block + .dev-vote-btn[data-vote-btn=\"open\"][aria-haspopup=\"dialog\"]",
+      "name": "Dev board, round three: the vote is one button beside the state bar, on the row; \"Still yes?\" (#1688); no kudos slot (#5249)",
+      "path": "/?demo=1&view=kanban&newWorkshop=0#app/usernode-2d5619/dev",
+      "expectSelector": "#dev-kanban-col-inreview:has([data-vote-btn=\"prior-yes\"]):not(:has([data-kudos-host],.dev-thanks-pill)) .dev-ws-wrow .dev-ws-row-band > [data-state-tag] + .dev-ws-row-trailing > .dev-vote-btn[data-vote-btn=\"open\"][aria-haspopup=\"dialog\"]",
       "expectText": "Vote"
     },
     {
       "id": "dev-board.proposal-preview",
-      "name": "Dev board: Preview is a labelled pill at the band's right end, just before the hamburger that closes it",
-      "path": "/?demo=1&view=kanban&cards=open#app/usernode-2d5619/dev",
-      "expectSelector": "#dev-kanban .gc-vote-item .gc-card-actions > .gc-vote-btn-preview:not(.gc-vote-btn-icon) + .dev-card-menu-btn[data-card-menu]:last-child, #dev-kanban .gc-vote-item .gc-card-actions > .dev-ws-open-btn ~ .gc-vote-btn-preview:not(.gc-vote-btn-icon)",
+      "name": "Dev board: a change whose preview is ready says Preview on its row",
+      "path": "/?demo=1&view=kanban&newWorkshop=0#app/usernode-2d5619/dev",
+      "expectSelector": "#dev-kanban .dev-ws-wrow[data-proposal-row] .dev-ws-wrow-status > .dev-ws-tag[title=\"Preview ready\"] > .sr-only",
       "expectText": "Preview",
       "visual": true,
       "impact": [
@@ -1167,87 +1139,18 @@
     },
     {
       "name": "Dev board (#4486): a column is one card of rows, the Workshop’s, each with the card’s ☰ and no fold mark",
-      "path": "/?demo=1&view=kanban#app/usernode-2d5619/dev",
+      "path": "/?demo=1&view=kanban&newWorkshop=0#app/usernode-2d5619/dev",
       "expectSelector": "#dev-kanban .dev-kanban-col > .dev-kanban-card > .dev-ws-wlist > .dev-ws-wrow.dev-ws-brow:not(:has(.dev-fold-mark)) > .dev-ws-wrow-menu > button.dev-card-menu-btn[data-card-menu]"
     },
     {
-      "name": "Dev board: the open card's fold mark is the same glyph stretched open, and the button that folds the card",
-      "path": "/?demo=1&view=kanban&cards=open#app/usernode-2d5619/dev",
-      "expectSelector": "#dev-kanban .dev-ws-rowwrap-open > .dev-ws-sheet > .gc-vote-item .dev-card-head > button.dev-fold-mark[data-open=\"1\"][aria-expanded=\"true\"][aria-label] > svg > path.dev-fold-bar"
-    },
-    {
-      "name": "Dev board, round three: every card wears a tone-keyed left edge, and a glyph where the tile was",
-      "path": "/?demo=1&view=kanban&cards=open#app/usernode-2d5619/dev",
-      "expectSelector": "#dev-kanban .gc-vote-item.dev-card-dense[data-edge] > .flex-1 > .dev-card-head > .dev-card-icon.rounded-lg + .dev-card-head-main"
-    },
-    {
-      "name": "Dev board: the card's facts are a row of their own under the status row, tabbed in with the meta line",
-      "path": "/?demo=1&view=kanban&cards=open#app/usernode-2d5619/dev",
-      "expectSelector": "#dev-kanban .gc-vote-item .dev-card-status ~ .dev-card-badges.dev-card-facts > .dev-badge"
-    },
-    {
-      "name": "A blocked proposal keeps a vote bar rather than a block label",
-      "path": "/?demo=1&cards=open#app/usernode-2d5619/board",
-      "expectSelector": "#dev-body [data-proposal-row=\"9000050\"] .dev-card-status > .dev-status-pill-block",
+      "name": "A blocked proposal keeps its vote bar, and says why in a tag on its row",
+      "path": "/?demo=1&newWorkshop=0#app/usernode-2d5619/board",
+      "expectSelector": "#dev-kanban [data-proposal-row=\"9000050\"]:has(.dev-ws-row-band > [data-state-tag] + .dev-ws-row-trailing .dev-vote-btn) .dev-ws-wrow-status > .dev-ws-tag",
       "expectText": "Checks failing"
-    },
-    {
-      "name": "...and says why in tags on the meta line above it",
-      "path": "/?demo=1&cards=open#app/usernode-2d5619/board",
-      "expectSelector": "#dev-body [data-proposal-row=\"9000050\"] .dev-card-meta > [data-status-tag=\"checks_failing\"]",
-      "expectText": "Checks failing"
-    },
-    {
-      "name": "Dev board, round three: a second action pill can fold into the menu (one-line band)",
-      "path": "/?demo=1&view=kanban&cards=open#app/usernode-2d5619/dev",
-      "expectSelector": "#dev-kanban-col-issues [data-issue-row] .gc-card-actions > .gc-vote-btn[data-act=\"markIssueInProgress\"][data-fold]",
-      "expectText": "Claim it"
-    },
-    {
-      "name": "With its cards open the board draws each as the Activity sheet: the card, its thread, the send disc",
-      "path": "/?demo=1&ws=all&group=stage&cards=open&shot=feed-comments#app/usernode-2d5619/workshop",
-      "expectSelector": "#dev-workshop .dev-ws-rowwrap-open > .dev-feed-entry > .gc-vote-item.dev-card-dense[data-edge] ~ .dev-feed-thread > .dev-feed-reply .messages-composer-card:has(textarea[aria-label=\"Reply to this item\"]) button.messages-send"
-    },
-    {
-      "name": "A board card unfolds into the same sheet the Workshop's does: the comment tail and the reply box under it (#1884)",
-      "path": "/?demo=1&view=kanban&cards=open#app/usernode-2d5619/dev",
-      "expectSelector": "#dev-kanban .dev-ws-rowwrap-open > .dev-ws-sheet > .gc-vote-item.dev-card-dense[data-issue-row] ~ .dev-feed-comments[data-comments-for] ~ .dev-feed-thread > .dev-feed-reply .messages-composer-card:has(textarea[aria-label=\"Reply to this item\"]) button.messages-send"
-    },
-    {
-      "name": "Dev board: an issue card with no pills drops its status band instead of reserving an empty row (#1139)",
-      "path": "/?demo=1&cards=open#app/usernode-2d5619/board",
-      "expectSelector": "#dev-body [data-issue-row=\"900013\"] .dev-card-meta + .dev-card-badges.dev-card-status[data-empty=\"1\"] + .gc-card-actions"
-    },
-    {
-      "name": "Dev board: an issue's tags ride its meta line beside the number; the status band keeps only states (#1139)",
-      "path": "/?demo=1&cards=open#app/usernode-2d5619/board",
-      "expectSelector": "#dev-body [data-issue-row=\"900001\"] .dev-card-head + .dev-card-meta > button.attr-chip.dev-badge[data-attr-field=\"priority\"] ~ button.attr-chip.dev-badge[data-attr-field=\"assignee\"]"
-    },
-    {
-      "name": "Dev board: a card title wraps in full, as the folded row's does, with no clamp and no tooltip standing in for it",
-      "path": "/?demo=1&view=kanban&cards=open#app/usernode-2d5619/dev",
-      "expectSelector": "#dev-kanban .gc-vote-item .dev-card-head-main > .dev-card-title:not(.dev-card-title-clamp):not([title])"
-    },
-    {
-      "name": "Dev board: Closes-#N rides the meta line as a tag, beside the number; the status row keeps the bar and the vote",
-      "path": "/?demo=1&cards=open#app/usernode-2d5619/board",
-      "expectSelector": "#dev-body .gc-vote-item .dev-card-meta > .dev-badge[data-issue-chip]"
-    },
-    {
-      "name": "Dev board: an issue card offers its claim toggle as a pill, not only in ⋯",
-      "path": "/?demo=1&cards=open#app/usernode-2d5619/board",
-      "expectSelector": "#dev-body [data-issue-row] .gc-card-actions .gc-vote-btn[data-act=\"markIssueInProgress\"]",
-      "expectText": "Claim it"
-    },
-    {
-      "name": "Dev board: the Underway column names the exact state — a paused session says \"Paused\", not \"In progress\" (#1112)",
-      "path": "/?demo=1&view=kanban&col=inprogress&cards=open#app/usernode-2d5619/dev",
-      "expectSelector": "#dev-kanban-col-inprogress [data-issue-row=\"900014\"] .dev-card-facts .dev-badge[data-work-state=\"paused\"]",
-      "expectText": "Paused"
     },
     {
       "name": "Dev board: an issue whose proposal is up for a vote is still ON the board (#1251)",
-      "path": "/?demo=1&view=kanban&col=inprogress#app/usernode-2d5619/dev",
+      "path": "/?demo=1&view=kanban&col=inprogress&newWorkshop=0#app/usernode-2d5619/dev",
       "expectSelector": "#dev-kanban-col-inprogress [data-issue-row=\"900017\"]"
     },
     {
@@ -1257,58 +1160,43 @@
       "expectText": "opens up for someone else"
     },
     {
-      "name": "Dev board: your own session card offers its visibility toggle as a pill",
-      "path": "/?demo=1&view=kanban&col=inprogress&cards=open#app/usernode-2d5619/dev",
-      "expectSelector": "#dev-kanban-col-inprogress [data-session-chip] .gc-card-actions .gc-vote-btn[data-act=\"_setSessionShared\"]"
-    },
-    {
       "name": "Dev board: Underway leads with your private sessions, tagged Only you with a lock, and keeps its dividers (#4486)",
-      "path": "/?demo=1&view=kanban&col=inprogress#app/usernode-2d5619/dev",
+      "path": "/?demo=1&view=kanban&col=inprogress&newWorkshop=0#app/usernode-2d5619/dev",
       "expectSelector": "#dev-kanban-col-inprogress.dev-kanban-col-active .dev-kanban-card:has(.dev-col-divider-label) > .dev-ws-wlist:first-child > .dev-ws-wrow[data-session-chip]:first-child .dev-ws-tag:first-child > svg",
       "expectText": "Only you"
     },
     {
       "name": "Dev board: every ⋯ menu row leads with an aligned icon",
-      "path": "/?demo=1&view=kanban&shot=card-menu&cards=open#app/usernode-2d5619/dev",
+      "path": "/?demo=1&view=kanban&shot=card-menu&newWorkshop=0#app/usernode-2d5619/dev",
       "expectSelector": ".dev-card-menu .dev-card-menu-item .dev-card-menu-icon[aria-hidden=\"true\"] + .dev-card-menu-label"
     },
     {
       "name": "Dev board: a session card’s menu opens (and survives the board’s own repaints)",
-      "path": "/?demo=1&view=kanban&col=inprogress&shot=card-menu&cards=open#app/usernode-2d5619/dev",
+      "path": "/?demo=1&view=kanban&col=inprogress&shot=card-menu&newWorkshop=0#app/usernode-2d5619/dev",
       "expectSelector": "#dev-kanban-col-inprogress [data-session-chip] [data-card-menu][aria-expanded=\"true\"]"
     },
     {
       "name": "Dev board: the ⋯ menu’s assignee row OPENS the assignee picker (it used to do nothing on desktop)",
-      "path": "/?demo=1&view=kanban&shot=card-menu&card=issue:900009&row=assignee&cards=open#app/usernode-2d5619/dev",
+      "path": "/?demo=1&view=kanban&shot=card-menu&card=proposal:9000043&row=assignee&newWorkshop=0#app/usernode-2d5619/dev",
       "expectSelector": "#attr-popover #attr-assignee-input",
       "expectText": "Assigned person"
     },
     {
-      "name": "Assignee picker: the viewer’s own pick renders as a re-clickable toggle — deselect by clicking again (#1187)",
-      "path": "/?demo=1&view=kanban&shot=card-menu&card=issue:900009&row=assignee&cards=open#app/usernode-2d5619/dev",
-      "expectSelector": "#attr-popover .attr-opt[data-attr-opt-mine=\"1\"][title]"
-    },
-    {
-      "name": "Dev board: the same ⋯ row mechanism opens the priority picker in the list view",
-      "path": "/?demo=1&shot=card-menu&card=issue:900009&row=priority&cards=open#app/usernode-2d5619/board",
+      "name": "Dev board: the same ⋯ row mechanism opens the priority picker",
+      "path": "/?demo=1&shot=card-menu&card=proposal:9000043&row=priority&newWorkshop=0#app/usernode-2d5619/board",
       "expectSelector": "#attr-popover .attr-opt[data-attr-opt-value=\"high\"]",
       "expectText": "Priority"
     },
     {
       "name": "Dev board: every ⋯ menu row declares its meaning, so a picker row is addressable",
-      "path": "/?demo=1&view=kanban&shot=card-menu&card=issue:900009&cards=open#app/usernode-2d5619/dev",
+      "path": "/?demo=1&view=kanban&shot=card-menu&card=issue:900009&newWorkshop=0#app/usernode-2d5619/dev",
       "expectSelector": ".dev-card-menu [data-menu-idx][data-menu-row=\"assignee\"]"
     },
     {
       "name": "Issue cards can be shared to a chat or a discussion from the hamburger menu (#1956, #3660)",
-      "path": "/?demo=1&view=kanban&shot=card-menu&card=issue:900009&cards=open#app/usernode-2d5619/dev",
+      "path": "/?demo=1&view=kanban&shot=card-menu&card=issue:900009&newWorkshop=0#app/usernode-2d5619/dev",
       "expectSelector": ".dev-card-menu [data-menu-idx][data-menu-row=\"share\"]",
       "expectText": "Share to…"
-    },
-    {
-      "name": "Dev board: attribute chips keep the small label inside the 20px box",
-      "path": "/?demo=1&view=kanban&cards=open#app/usernode-2d5619/dev",
-      "expectSelector": "#dev-kanban button.attr-chip.dev-badge[data-attr-field=\"priority\"]"
     },
     {
       "name": "#4453: everything that is not the next step is behind the request sheet's ⋯ disc (priority, category and assignee, the author's edits, the claim), and the card's chips are gone (B10c, #2427)",
@@ -1317,7 +1205,7 @@
     },
     {
       "name": "Dev board cards offer Explore in a coding agent — on the card face or in its ⋯ menu (#827, #1135)",
-      "path": "/?demo=1&shot=card-menu&card=proposal:9000043&cards=open#app/usernode-2d5619/board",
+      "path": "/?demo=1&shot=card-menu&card=proposal:9000043&newWorkshop=0#app/usernode-2d5619/board",
       "expectSelector": "[data-proposal-id=\"9000043\"][title^=\"Open your thread with Homeroom bot about this change\"], .dev-card-menu [data-menu-idx][title^=\"Open your thread with Homeroom bot about this change\"]",
       "expectText": "Explore in a coding agent"
     },
@@ -1329,7 +1217,7 @@
     },
     {
       "name": "Proposal cards can be shared to a chat or a discussion from the hamburger menu (#1956, #3660)",
-      "path": "/?demo=1&shot=card-menu&card=proposal:9000043&cards=open#app/usernode-2d5619/board",
+      "path": "/?demo=1&shot=card-menu&card=proposal:9000043&newWorkshop=0#app/usernode-2d5619/board",
       "expectSelector": ".dev-card-menu [data-menu-idx][data-menu-row=\"share\"]",
       "expectText": "Share to…"
     },
@@ -1593,19 +1481,8 @@
       "expectText": "1 of 2 app slots used"
     },
     {
-      "name": "Issue cards show every action that fits the band, each foldable; the rest fold into the menu behind the hamburger",
-      "path": "/?demo=1&cards=open#app/usernode-2d5619/board",
-      "expectText": "Work on this with Homeroom bot",
-      "expectSelector": "#dev-kanban-col-issues .gc-vote-item .gc-card-actions > [data-act=\"workOnIssueWithBot\"][data-fold=\"1\"] ~ [data-card-menu]"
-    },
-    {
-      "name": "Session/proposal cards render reverse #N issue chips",
-      "path": "/?demo=1&cards=open#app/usernode-2d5619/board",
-      "expectSelector": "[data-issue-chip]"
-    },
-    {
       "name": "Board cards name the auto-drafted category they were placed in (#1933)",
-      "path": "/?demo=1&cards=open#app/usernode-2d5619/board",
+      "path": "/?demo=1&newWorkshop=0#app/usernode-2d5619/board",
       "expectSelector": "#dev-kanban [data-issue-row=\"900001\"] [data-attr-chip][data-attr-field=\"category\"][data-attr-target-type=\"issue\"][data-attr-target-ref=\"900001\"]",
       "expectText": "[Mock] Appearance & theming"
     },
@@ -1627,8 +1504,14 @@
       "expectText": "Suggest an improvement"
     },
     {
+      "name": "The mark's menu over an app leads its list with Start editor, the app's live draft one press away (27 Nov 2026)",
+      "path": "/?demo=1&shot=improve#app/staging-demo-app/dev",
+      "expectSelector": "#apps-switcher-sheet[data-open] > #improve-quick-actions + #switcher-nav > #app-menu-editor-card:first-child > button#app-menu-row-editor",
+      "expectText": "Start editor"
+    },
+    {
       "name": "The Homeroom menu opens anchored under the mark, not as a panel in the middle of the screen (#2784)",
-      "path": "/?demo=1&shot=improve#app/usernode-2d5619/board",
+      "path": "/?demo=1&shot=improve&newWorkshop=0#app/usernode-2d5619/board",
       "expectSelector": "body:has(#platform-mark-btn[aria-expanded=\"true\"]) #apps-switcher-sheet[data-open][style*=\"--menu-anchor-top\"][style*=\"--menu-anchor-left\"] #improve-quick-actions > #improve-row-feedback",
       "expectText": "Suggest an improvement"
     },
@@ -1640,18 +1523,18 @@
     },
     {
       "name": "Custom category chip renders on a Dev card (#780)",
-      "path": "/?demo=1&cards=open#app/usernode-2d5619/board",
+      "path": "/?demo=1&newWorkshop=0#app/usernode-2d5619/board",
       "expectText": "Staging demo perf"
     },
     {
       "name": "A draft PR is linked on its owner's Underway card (#2866)",
-      "path": "/?demo=1&shot=card-menu&card=session:990103&cards=open#app/usernode-2d5619/board",
+      "path": "/?demo=1&shot=card-menu&card=session:990103&newWorkshop=0#app/usernode-2d5619/board",
       "expectSelector": ".dev-card-menu [data-menu-idx][title=\"https://github.com/Usernode-Labs/social-vibecoding/pull/990103\"]",
       "expectText": "View PR on GitHub"
     },
     {
       "name": "A shared Underway card exposes its draft PR link (#2866)",
-      "path": "/?demo=1&shot=card-menu&card=session:990002&cards=open#app/usernode-2d5619/board",
+      "path": "/?demo=1&shot=card-menu&card=session:990002&newWorkshop=0#app/usernode-2d5619/board",
       "expectSelector": ".dev-card-menu [data-menu-idx][title=\"https://github.com/Usernode-Labs/social-vibecoding/pull/990002\"]",
       "expectText": "View PR on GitHub"
     },
@@ -2150,19 +2033,19 @@
     },
     {
       "name": "A project's Workshop tab opens on its front page: its one question, a box to Homeroom bot with its mic and send, and four starts under it, Edit the app live first (24 Nov 2026)",
-      "path": "/?demo=1&ws=workshop#app/usernode-2d5619/dev",
+      "path": "/?demo=1&ws=workshop&newWorkshop=0#app/usernode-2d5619/dev",
       "expectSelector": "#dev-body #dev-workshop .dev-ws-tabbody > .dev-ws-front > [data-ws-front=\"hero\"]:has(> .dev-ws-front-ask-side > form[data-ws-front-ask] > input + [data-dictation] + button[data-ws-front-send]) [data-ws-front-starts] > button[data-ws-front-start=\"live\"]:first-child + [data-ws-front-start=\"fix\"] + [data-ws-front-start=\"add\"] + [data-ws-front-start=\"ask\"]:last-child",
       "expectText": "What should change in Homeroom?"
     },
     {
       "name": "Workshop: Your work is one card beside the question, a door to Homeroom bot narrowed to this project with your threads peeking out of it, or a faint card that is not a door while nothing of yours is here",
-      "path": "/?demo=1&ws=workshop#app/usernode-2d5619/dev",
+      "path": "/?demo=1&ws=workshop&newWorkshop=0#app/usernode-2d5619/dev",
       "expectSelector": "#dev-body #dev-workshop .dev-ws-tabbody > .dev-ws-front > [data-ws-front=\"hero\"] > [data-ws-desk]:is(:has(> a[data-ws-desk-open][href=\"#homeroom-bot?project=usernode-2d5619\"] > .dev-ws-front-stack[aria-hidden=\"true\"] + .dev-ws-front-yours-cap), [data-ws-desk-empty]:has(> [data-ghost] > .dev-ws-front-yours-cap):not(:has(a)))",
       "expectText": "Your work"
     },
     {
       "name": "Hub: For you's Workshop row opens the project's Workshop",
-      "path": "/?demo=1&ws=status#app/usernode-2d5619/workshop",
+      "path": "/?demo=1&ws=status&newWorkshop=0#app/usernode-2d5619/workshop",
       "expectSelector": "#dev-workshop .dev-ws[data-ws-tab=\"status\"] > .dev-ws-tabbody > .dev-ws-hub-cols > .dev-ws-hub-side > [data-ws-hub-for-you] > .dev-ws-foryou > button[data-ws-workshop-row]",
       "expectText": "Workshop"
     },
@@ -2203,16 +2086,9 @@
       "expectText": "Set aside in"
     },
     {
-      "name": "A passed close proposal whose window elapsed shows the closing spinner (#1010)",
-      "path": "/?demo=1&cards=open#app/usernode-2d5619/board",
-      "expectSelector": "[data-gov-row='9100074'] .gc-merging-badge .dc-status-spinner-arc",
-      "expectText": "Closing issue #900011"
-    },
-    {
-      "name": "A long-stalled close proposal degrades to the retry copy, no spinner (#1010)",
-      "path": "/?demo=1&cards=open#app/usernode-2d5619/board",
-      "expectSelector": "[data-gov-row='9100075'] .gc-checks-running-badge",
-      "expectText": "Close pending, will retry automatically"
+      "name": "A passed close proposal whose window elapsed says it is closing, on its disabled Vote (#1010)",
+      "path": "/?demo=1&newWorkshop=0#app/usernode-2d5619/board",
+      "expectSelector": "#dev-kanban [data-gov-row='9100074'] .dev-vote-btn[disabled][title^=\"Closing issue #900011\"]"
     },
     {
       "name": "A vote to close opens the request's page, not the old governance view (#6439)",
@@ -2221,9 +2097,9 @@
       "expectText": "Request #900011"
     },
     {
-      "name": "An illustration proposal card previews the proposed image beside the current one (#2086)",
-      "path": "/?demo=1&cards=open#app/usernode-2d5619/board",
-      "expectSelector": "[data-gov-row='9100077'] [data-illustration-preview] [data-illustration-side='proposed'] img[alt]",
+      "name": "An illustration proposal's page previews the proposed image beside the current one (#2086)",
+      "path": "/?demo=1#app/usernode-2d5619/dev/governance/9100077",
+      "expectSelector": "#gc-thread-head [data-gov-root='9100077'] [data-illustration-preview] [data-illustration-side='proposed'] img[alt]",
       "expectText": "Proposed"
     },
     {
@@ -2246,7 +2122,7 @@
     },
     {
       "name": "#2603: a governance card's vote is the same picker a change's is, so the reason box opens with it",
-      "path": "/?demo=1&cards=open#app/usernode-2d5619/board",
+      "path": "/?demo=1&newWorkshop=0#app/usernode-2d5619/board",
       "expectSelector": "[data-gov-row='9100072'] .dev-vote-btn[data-vote-btn=\"open\"][aria-haspopup=\"dialog\"]",
       "expectText": "Vote"
     },
@@ -2314,7 +2190,7 @@
     },
     {
       "name": "A retired ?view=kanban deep link resolves onto the Workshop's stage pane",
-      "path": "/?demo=1&view=kanban#app/usernode-2d5619/dev",
+      "path": "/?demo=1&view=kanban&newWorkshop=0#app/usernode-2d5619/dev",
       "expectSelector": "#dev-body #dev-workshop [data-ws-stage] #dev-kanban"
     },
     {
@@ -2339,13 +2215,13 @@
     },
     {
       "name": "Kanban filter bar renders above the board",
-      "path": "/?demo=1#app/usernode-2d5619/board",
+      "path": "/?demo=1&newWorkshop=0#app/usernode-2d5619/board",
       "expectSelector": "#dev-kanban-search"
     },
     {
       "id": "board.quick-filters-in-dialog",
       "name": "When the strip runs out of room the two quick filters become switches in Filters",
-      "path": "/?demo=1&ws=all&shot=quick-in-dialog#app/usernode-2d5619/workshop",
+      "path": "/?demo=1&ws=all&shot=quick-in-dialog&newWorkshop=0#app/usernode-2d5619/workshop",
       "expectSelector": "body:has(#board-filters-modal:not(.hidden)) label:has(#board-filters-assignedtome) + label:has(#board-filters-createdbyme)",
       "expectText": "Only items the group voted onto you",
       "visual": true,
@@ -2357,44 +2233,55 @@
     },
     {
       "name": "...and the strip itself no longer draws them",
-      "path": "/?demo=1&ws=all&shot=quick-in-dialog#app/usernode-2d5619/workshop",
+      "path": "/?demo=1&ws=all&shot=quick-in-dialog&newWorkshop=0#app/usernode-2d5619/workshop",
       "expectSelector": "#dev-filter-row:not(:has([data-quick-filter])) #dev-kanban-filters-btn"
     },
     {
+      "id": "board.list-view",
+      "name": "All items as one list: Needs you, In progress and Done in short rows, beside the board's columns",
+      "path": "/?demo=1&ws=all&board=list&newWorkshop=0#app/usernode-2d5619/workshop",
+      "expectSelector": "#dev-workshop .dev-ws[data-ws-view=\"list\"]:has([data-board-view-option=\"list\"][aria-checked=\"true\"]) #dev-board-list:has([data-board-list-group=\"needs\"]):has([data-board-list-group=\"done\"]) [data-board-list-group=\"progress\"] [data-ai-row] [data-ai-line-title]",
+      "visual": true,
+      "impact": [
+        "frontend/src/features/dev-board/list/**",
+        "frontend/src/features/dev-board/workshop/workshop.tsx"
+      ]
+    },
+    {
       "name": "With room on the line the strip keeps them, and Filters does not offer them",
-      "path": "/?demo=1&ws=all#app/usernode-2d5619/workshop",
+      "path": "/?demo=1&ws=all&newWorkshop=0#app/usernode-2d5619/workshop",
       "expectSelector": "#dev-filter-row [data-quick-filter=\"assignedToMe\"] ~ [data-quick-filter=\"yours\"]",
       "expectText": "Yours"
     },
     {
       "name": "The board person filter lives in the Filters dialog (matches assignees or authors, #1404)",
-      "path": "/?demo=1&view=kanban#app/usernode-2d5619/dev",
+      "path": "/?demo=1&view=kanban&newWorkshop=0#app/usernode-2d5619/dev",
       "expectSelector": "#board-filters-modal #board-filters-assignee"
     },
     {
       "name": "Mobile kanban tab strip ships one tab per column (#814)",
-      "path": "/?demo=1#app/usernode-2d5619/board",
+      "path": "/?demo=1&newWorkshop=0#app/usernode-2d5619/board",
       "expectSelector": "#dev-kanban-tabs [data-kanban-tab=\"inreview\"]"
     },
     {
       "name": "Kanban board marks exactly one active column for the tabs (#814)",
-      "path": "/?demo=1#app/usernode-2d5619/board",
+      "path": "/?demo=1&newWorkshop=0#app/usernode-2d5619/board",
       "expectSelector": "#dev-kanban[data-kanban-active=\"issues\"] .dev-kanban-col-active"
     },
     {
       "name": "?col= deep link selects that kanban tab (#814)",
-      "path": "/?demo=1&col=done#app/usernode-2d5619/board",
+      "path": "/?demo=1&col=done&newWorkshop=0#app/usernode-2d5619/board",
       "expectSelector": "#dev-kanban[data-kanban-active=\"done\"] #dev-kanban-col-done.dev-kanban-col-active"
     },
     {
-      "name": "Done keeps task attributes, a live change's ✓ Live is green (#3873), and a Closed issue opens in Homeroom (#2423)",
-      "path": "/?demo=1&view=kanban&col=done&cards=open#app/usernode-2d5619/dev",
-      "expectSelector": "#dev-kanban-col-done:has([data-gov-row=\"9100060\"] .attr-chip):has([data-proposal-row=\"9100027\"] .dev-card-meta > button.dev-badge[data-issue-chip=\"900006\"]):has([data-proposal-row=\"9100027\"][data-edge=\"ok\"] .gc-vote-count-ok)",
+      "name": "Done keeps task attributes, a live change's ✓ Live is green (#3873), and a change names the request it closed (#2423)",
+      "path": "/?demo=1&view=kanban&col=done&newWorkshop=0#app/usernode-2d5619/dev",
+      "expectSelector": "#dev-kanban-col-done:has([data-gov-row=\"9100060\"] .attr-chip):has([data-proposal-row=\"9100027\"][data-ws-for=\"900006\"] .dev-ws-wrow-status > .dev-ws-wrow-live[data-state-tag])",
       "expectText": "Closed #900006"
     },
     {
       "name": "?view=kanban still reaches the board's columns, whatever is stored (#814)",
-      "path": "/?demo=1&view=kanban#app/usernode-2d5619/dev",
+      "path": "/?demo=1&view=kanban&newWorkshop=0#app/usernode-2d5619/dev",
       "expectSelector": "#dev-kanban-tabs [data-kanban-tab=\"done\"]"
     },
     {
@@ -2404,7 +2291,7 @@
     },
     {
       "name": "A project's page opens on its Hub, the place bar naming it, with who is around this week on the hero and the votes you owe as For you's first door",
-      "path": "/?demo=1&ws=status#app/usernode-2d5619/workshop",
+      "path": "/?demo=1&ws=status&newWorkshop=0#app/usernode-2d5619/workshop",
       "expectSelector": ".dev-ws[data-ws-tab=\"status\"]:has(> [data-ws-band][data-place-bar=\"status\"]):has(.dev-ws-hero [data-ws-active-people]) > .dev-ws-tabbody > .dev-ws-hub-cols > .dev-ws-hub-side > [data-ws-hub-for-you] > .dev-ws-foryou > [data-ws-hub-needs-votes] > button[data-ws-hub-needs-open]",
       "expectText": "to vote"
     },
@@ -2426,12 +2313,12 @@
     },
     {
       "name": "A retired ?view=kanban link lands on the stage pane, and a tap on a row opens its page beside the board (#4486), its header pill ending in Open as a page and Close (18 Nov 2026)",
-      "path": "/?demo=1&view=kanban&shot=board-open#app/usernode-2d5619/dev",
+      "path": "/?demo=1&view=kanban&shot=board-open&newWorkshop=0#app/usernode-2d5619/dev",
       "expectSelector": "body:has(.dev-ws-side[data-ws-side] #dev-topic-thread [data-thread-exits] > [data-thread-exit=\"expand\"][aria-label=\"Open as a page\"] + [data-thread-exit=\"close\"]) #dev-workshop [data-ws-stage] #dev-kanban .dev-ws-wrow[data-on] > .dev-ws-wrow-main > a.dev-ws-wrow-link[aria-current=\"true\"]"
     },
     {
       "name": "#app/<slug>/board resolves onto the stage pane, its cards drawn as the Workshop’s rows (#4486)",
-      "path": "/?demo=1#app/usernode-2d5619/board",
+      "path": "/?demo=1&newWorkshop=0#app/usernode-2d5619/board",
       "expectSelector": "#dev-body #dev-workshop [data-ws-stage] #dev-kanban .dev-kanban-col .dev-kanban-card .dev-ws-wrow.dev-ws-brow[data-issue-row] > .dev-ws-wrow-main > a.dev-ws-wrow-link[href*=\"/dev/issues/\"]"
     },
     {
@@ -2442,9 +2329,9 @@
     },
     {
       "id": "workshop.grouping-ear",
-      "name": "All items' head is one row: the way back and its name, then the tools, with no grouping switch and no eyebrow over the page's name; the page is the board by stage (#4486, request 6708)",
-      "path": "/?demo=1&ws=all#app/usernode-2d5619/workshop",
-      "expectSelector": "#dev-body #dev-workshop [data-ws-pane]:not(:has([data-ws-group], .dev-ws-themes)):has(> .dev-ws-pane-body > .dev-ws-board[data-ws-stage] > #dev-kanban) > .dev-ws-pane-head > .dev-ws-allbar:not(:has(.dev-ws-pagehead-over, .dev-ws-eyebrow)) > [data-ws-pagehead]:first-child + #dev-actions",
+      "name": "All items' head is one row: the way back and its name, the Board and List switch with Board chosen, then the tools, with no grouping switch and no eyebrow over the page's name; the page opens as the board by stage (#4486, request 6708)",
+      "path": "/?demo=1&ws=all&newWorkshop=0#app/usernode-2d5619/workshop",
+      "expectSelector": "#dev-body #dev-workshop [data-ws-pane]:not(:has([data-ws-group], .dev-ws-themes)):has(> .dev-ws-pane-body > .dev-ws-board[data-ws-stage] > #dev-kanban) > .dev-ws-pane-head > .dev-ws-allbar:not(:has(.dev-ws-pagehead-over, .dev-ws-eyebrow)) > [data-ws-pagehead]:first-child + [data-ws-viewbar]:has([data-board-view-option=\"board\"][aria-checked=\"true\"]) + #dev-actions",
       "expectText": "Waiting for approval",
       "visual": true,
       "impact": [
@@ -2457,23 +2344,23 @@
     },
     {
       "name": "All items' one-row head and the pipeline's steps pin together, over the board's own columns (#4486)",
-      "path": "/?demo=1&ws=all#app/usernode-2d5619/workshop",
+      "path": "/?demo=1&ws=all&newWorkshop=0#app/usernode-2d5619/workshop",
       "expectSelector": "#dev-body #dev-workshop [data-ws-pane] > .dev-ws-pane-head:has(> #dev-kanban-tabs[role=\"tablist\"] > [data-kanban-tab=\"done\"]) > .dev-ws-allbar > #dev-actions"
     },
     {
       "name": "An old ?group=category link lands on the board's own columns: All items has one view (request 6708)",
-      "path": "/?demo=1&ws=all&group=category#app/usernode-2d5619/workshop",
+      "path": "/?demo=1&ws=all&group=category&newWorkshop=0#app/usernode-2d5619/workshop",
       "expectSelector": "#dev-body #dev-workshop [data-ws-pane] > .dev-ws-pane-body > .dev-ws-board[data-ws-stage] > #dev-kanban #dev-kanban-col-issues .dev-ws-wrow"
     },
     {
       "name": "The Workshop carries the board's search and filter bar, and keeps it when the search matches nothing (#2090)",
-      "path": "/?demo=1&ws=all&q=nothing-matches-this#app/usernode-2d5619/workshop",
+      "path": "/?demo=1&ws=all&q=nothing-matches-this&newWorkshop=0#app/usernode-2d5619/workshop",
       "expectSelector": "#dev-body #dev-workshop [data-ws-pane] > .dev-ws-pane-head #dev-actions #dev-kanban-filterbar #dev-kanban-search",
       "expectText": "No matching cards"
     },
     {
       "name": "Workshop: the Workshop is the place lit, a dot on its row and on Open the board says All items' search is still on, and the search leaves the path whole, with no 'nothing matches' note (#2915, #4417)",
-      "path": "/?demo=1&ws=workshop&q=nothing-matches-this#app/usernode-2d5619/workshop",
+      "path": "/?demo=1&ws=workshop&q=nothing-matches-this&newWorkshop=0#app/usernode-2d5619/workshop",
       "expectSelector": "body:has([data-places] [data-place=\"workshop\"][aria-current=\"page\"] [data-ws-filtered]) #dev-workshop .dev-ws[data-ws-tab=\"workshop\"]:not(:has([data-ws-empty])):has(> [data-place-bar=\"workshop\"]) [data-ws-front=\"path\"]:has(> .dev-ws-front-head > button[data-ws-all-open] [data-ws-filtered]) [data-ws-front-stop=\"asked\"][data-n]",
       "expectText": "Open the board"
     },
@@ -2485,17 +2372,12 @@
     },
     {
       "name": "Dev board: the search reads issue bodies, not only titles (#2089)",
-      "path": "/?demo=1&cards=open&q=viewport#app/usernode-2d5619/board",
+      "path": "/?demo=1&q=viewport&newWorkshop=0#app/usernode-2d5619/board",
       "expectSelector": "#dev-body [data-issue-row=\"900003\"]"
     },
     {
-      "name": "An unfolded card has an auto-growing reply box and send arrow (#1584)",
-      "path": "/?demo=1&ws=all&group=stage&cards=open&shot=feed-comments#app/usernode-2d5619/workshop",
-      "expectSelector": "#dev-workshop .dev-feed-entry .dev-feed-thread > .dev-feed-reply textarea[aria-label=\"Reply to this item\"] ~ button.messages-send:disabled"
-    },
-    {
       "name": "A project's Needs you draws the review flow, one change's page at a time",
-      "path": "/?demo=1&ws=needs#app/usernode-2d5619/workshop",
+      "path": "/?demo=1&ws=needs&newWorkshop=0#app/usernode-2d5619/workshop",
       "expectSelector": "#dev-workshop [data-rf-project=\"usernode-2d5619\"] [data-review-flow]"
     },
     {
@@ -2505,7 +2387,7 @@
     },
     {
       "name": "#2761: on the Workshop the menu's Go to community hub row is a plain link, not a selected toggle segment",
-      "path": "/?demo=1#app/usernode-2d5619/workshop",
+      "path": "/?demo=1&newWorkshop=0#app/usernode-2d5619/workshop",
       "expectSelector": "#apps-switcher-sheet #switcher-nav > a#app-menu-row-workshop:not([aria-current])"
     },
     {
@@ -2515,72 +2397,67 @@
     },
     {
       "name": "Homeroom's Discussion is a place of its own: #general as posts under the page's own header, the box to start one wearing the formatting row (Bold through Insert link, #6035/#6653), and Mute at the end of its heading (#5303), with no chat view of #general left (26 Nov 2026)",
-      "path": "/?demo=1&ws=discussion#app/usernode-2d5619/workshop",
+      "path": "/?demo=1&ws=discussion&newWorkshop=0#app/usernode-2d5619/workshop",
       "expectSelector": "#app-view:not(.hidden) .dev-ws[data-ws-tab=\"discussion\"] [data-ws-discussion-page] > [data-ws-hub-discussion=\"page\"]:has(> .dev-ws-hub-discussion-head > button[data-ws-channel-mute]) > form[data-ws-discussion-compose=\"post\"] > .messages-format-bar[data-ws-discussion-format][role=\"toolbar\"] > .messages-format-btn[data-format=\"bold\"] ~ .messages-format-btn[data-format=\"strike\"] ~ .messages-format-btn[data-format=\"bullet\"] ~ .messages-format-btn[data-format=\"link\"]",
       "expectText": "Discussion"
     },
     {
       "name": "Back from a project's Workshop returns to its Hub, not the screen the project was opened from (#3620): ?shot=tab-back presses the Workshop's place, then goes Back",
-      "path": "/?demo=1&ws=status&shot=tab-back#app/usernode-2d5619/workshop",
+      "path": "/?demo=1&ws=status&shot=tab-back&newWorkshop=0#app/usernode-2d5619/workshop",
       "expectSelector": "html[data-shot-tab-back=\"status\"] #app-view:not(.hidden) .dev-ws[data-ws-tab=\"status\"] > [data-place-bar=\"status\"] [data-place-title]",
       "expectText": "Hub"
     },
     {
       "name": "The Workshop does not draw the discussion card too — one fact, one shape per view",
-      "path": "/?demo=1#app/usernode-2d5619/workshop",
+      "path": "/?demo=1&newWorkshop=0#app/usernode-2d5619/workshop",
       "expectSelector": "#dev-forum-scroll:not(:has(#dev-chat-card)) #dev-workshop"
     },
     {
       "name": "The Workshop's Lately lists what went live as links to their pages, says what is new since your last visit beside All of this week, and Live by week draws this week's bar first, each bar opening its week (#2183, #4457; 24 Nov 2026)",
-      "path": "/?demo=1&shot=since-visit&ws=workshop#app/usernode-2d5619/workshop",
+      "path": "/?demo=1&shot=since-visit&ws=workshop&newWorkshop=0#app/usernode-2d5619/workshop",
       "expectSelector": "#dev-workshop [data-ws-front=\"lately-pair\"] > [data-ws-front=\"lately\"]:has(> .dev-ws-front-head > [data-ws-front-fresh] + button[data-ws-week=\"thisWeek\"][data-ws-week-all]):has(+ [data-ws-front=\"weeks\"] > .dev-ws-front-bars > button[data-ws-week=\"thisWeek\"][data-now]:first-child) > .dev-ws-front-list > .dev-ws-front-row > a.dev-ws-front-row-link[href*=\"/dev/\"]",
       "expectText": "new since you were last here"
     },
     {
       "name": "This week's All of this week opens the week as its own page in the Workshop tab, with the way back and its items grouped (#3947, #4457)",
-      "path": "/?demo=1&shot=week-page&ws=workshop#app/usernode-2d5619/workshop",
+      "path": "/?demo=1&shot=week-page&ws=workshop&newWorkshop=0#app/usernode-2d5619/workshop",
       "expectSelector": "#dev-body #dev-workshop .dev-ws[data-ws-tab=\"workshop\"] .dev-ws-weekpage[data-ws-week-page=\"thisWeek\"] > [data-ws-pagehead]:has(button[data-ws-page-back]) ~ [data-ws-week-group] > .dev-ws-wlist > .dev-ws-wrow",
       "expectText": "This week"
     },
     {
       "name": "A project's hub ends on what went live lately: the last three changes as pictures that open their pages, with its door to the Workshop, where what landed is listed week by week (#3510)",
-      "path": "/?demo=1&ws=status#app/usernode-2d5619/workshop",
+      "path": "/?demo=1&ws=status&newWorkshop=0#app/usernode-2d5619/workshop",
       "expectSelector": "#dev-workshop .dev-ws[data-ws-tab=\"status\"] > .dev-ws-tabbody > .dev-ws-hub-cols > .dev-ws-hub-side > [data-ws-hub-recent]:has(button[data-ws-recent-all]) li:nth-child(3) > a.dev-ws-recent-card[href*=\"/dev/changes/\"] > .dev-ws-recent-pic + .dev-ws-recent-title",
       "expectText": "Recently live"
     },
     {
       "name": "A project page's places are Hub, Needs you and Workshop, a line, then the Discussion (its #general, as posts) under Channels, with no Topics group (#4417)",
-      "path": "/?demo=1&ws=status#app/usernode-2d5619/workshop",
+      "path": "/?demo=1&ws=status&newWorkshop=0#app/usernode-2d5619/workshop",
       "expectSelector": "[data-places=\"usernode-2d5619\"] > nav > [data-place=\"status\"][aria-current=\"page\"] + [data-place=\"needs\"] + [data-place=\"workshop\"] + [role=\"separator\"] + [data-places-group=\"channels\"]:last-child > [data-place=\"discussion\"]",
       "expectText": "Discussion"
     },
     {
       "name": "On a wide window the sidebar's Recents lists your communities with the one you are on lit, each row carrying its pin at the row's end (#3709, D; One Home #6361; #7070)",
-      "path": "/?demo=1#app/usernode-2d5619/workshop",
+      "path": "/?demo=1&newWorkshop=0#app/usernode-2d5619/workshop",
       "expectSelector": "#platform-tabs > #platform-rail-communities > .platform-rail-row[data-rail-row=\"usernode-2d5619\"] > a.platform-rail-community[aria-current=\"page\"] ~ .platform-rail-pin[aria-pressed]",
       "expectText": "Homeroom"
     },
     {
       "name": "The hub's discussion is its Discussion card (#general as posts, with a Start a post box and the sort), beside the thin column on a wide window, For you has no #general row, and Suggest an improvement leads the hero's ⋯, Build it now next (#852 review, B8; 26 Nov 2026)",
-      "path": "/?demo=1&ws=status#app/usernode-2d5619/workshop",
+      "path": "/?demo=1&ws=status&newWorkshop=0#app/usernode-2d5619/workshop",
       "expectSelector": "#dev-workshop .dev-ws[data-ws-tab=\"status\"]:has(> .dev-ws-tabbody > .dev-ws-hub-cols[data-ws-hub-cols=\"two\"] > [data-ws-hub-discussion=\"full\"] > form[data-ws-discussion-compose=\"post\"] + [data-ws-discussion-sort]):not(:has([data-ws-hub-for-you] [data-ws-channel])):not(:has([data-ws-start-change])) #dev-plus-menu > [data-plus=\"issue\"]:first-child",
       "expectText": "Discussion"
     },
     {
       "name": "The Discussion's first address (?ws=posts) still opens it, with the box to start a post and its row lit in the places list (26 Nov 2026)",
-      "path": "/?demo=1&ws=posts#app/usernode-2d5619/workshop",
+      "path": "/?demo=1&ws=posts&newWorkshop=0#app/usernode-2d5619/workshop",
       "expectSelector": "body:has([data-places=\"usernode-2d5619\"] [data-place=\"discussion\"][aria-current=\"page\"]) #dev-workshop .dev-ws[data-ws-tab=\"posts\"] [data-ws-discussion-page] > [data-ws-hub-discussion=\"page\"] > form[data-ws-discussion-compose=\"post\"]"
     },
     {
       "name": "The Workshop's path: four stops a change travels, in order, under In the workshop now, the approval rule its last line, and for an admin Private requests' quiet row at the page's foot (#3487, #3528, #5048; 24 Nov 2026)",
-      "path": "/?demo=1&ws=workshop#app/usernode-2d5619/workshop",
+      "path": "/?demo=1&ws=workshop&newWorkshop=0#app/usernode-2d5619/workshop",
       "expectSelector": "#dev-workshop .dev-ws[data-ws-tab=\"workshop\"] > .dev-ws-tabbody > .dev-ws-front:has(> button[data-ws-front-private]:last-child) > [data-ws-front=\"hero\"]:first-child + [data-ws-front=\"path\"]:has(> [data-ws-front-rule]:last-child > [data-ws-approval-rules] > [data-ws-community-rule]) > [data-ws-front-stops] > .dev-ws-front-run[aria-hidden=\"true\"] + [data-ws-front-stop=\"asked\"] + [data-ws-front-stop=\"building\"] + [data-ws-front-stop=\"votes\"] + [data-ws-front-stop=\"live\"]",
       "expectText": "goes live when its checks pass"
-    },
-    {
-      "name": "Kanban cards show the assignee initial-avatar",
-      "path": "/?demo=1&cards=open#app/usernode-2d5619/board",
-      "expectSelector": ".attr-avatar"
     },
     {
       "name": "The Filters dialog offers the category select (Streamlined Concept)",
@@ -2589,63 +2466,52 @@
     },
     {
       "name": "Shared demo session renders in the In progress area",
-      "path": "/?demo=1#app/usernode-2d5619/board",
+      "path": "/?demo=1&newWorkshop=0#app/usernode-2d5619/board",
       "expectText": "Staging demo shared session"
     },
     {
-      "name": "Shared Underway card shows a direct PR link before review (#2866)",
-      "path": "/?demo=1&cards=open#app/usernode-2d5619/board",
-      "expectSelector": "[data-shared-session-row=\"990002\"] .dev-card-meta a[href=\"https://github.com/Usernode-Labs/social-vibecoding/pull/990002\"]",
-      "expectText": "PR#990002"
-    },
-    {
       "name": "Own private sessions say Only you, with the line the divider carried as their tooltip (#4486)",
-      "path": "/?demo=1#app/usernode-2d5619/board",
+      "path": "/?demo=1&newWorkshop=0#app/usernode-2d5619/board",
       "expectText": "Only you",
       "expectSelector": "#dev-kanban .dev-ws-wrow .dev-ws-tag[title=\"Only you can see your active sessions here. Their code is public.\"]"
     },
     {
-      "name": "Shared session cards show the owner subtitle",
-      "path": "/?demo=1&cards=open#app/usernode-2d5619/board",
-      "expectText": "is working on this"
-    },
-    {
       "name": "Homeroom bot's Done is the whole past: History's finished work runs on under this week's, with no month headings and, once opened (#homeroom-bot/history opens it), the kind chips for Me › Your work's old tabs",
       "path": "/?demo=1#homeroom-bot/history",
-      "expectSelector": "#ai-screen:not(:has([data-ai-sheet=\"history\"], [data-ai-history-month])) [data-ai-sheet=\"live\"]:has([data-ai-history-kinds]) [data-ai-line=\"history-change\"]",
+      "expectSelector": "#ai-screen:not(:has([data-ai-sheet=\"history\"], [data-ai-history-month])):has([data-ai-sheet=\"head\"] [data-ai-filters]) [data-ai-sheet=\"live\"][data-board-card=\"open\"] [data-ai-line=\"history-change\"]",
       "expectText": "Staging demo: a calendar sync, closed"
     },
     {
       "name": "Visible own session renders under the Yours-visible divider",
-      "path": "/?demo=1#app/usernode-2d5619/board",
+      "path": "/?demo=1&newWorkshop=0#app/usernode-2d5619/board",
       "expectText": "Yours · visible",
       "expectSelector": ".dev-col-divider-label[title^=\"Visible to everyone, including a live preview\"]"
     },
     {
       "name": "Visible own session offers its public discussion from the ⋯ menu",
-      "path": "/?demo=1&shot=card-menu&card=session:990103&cards=open#app/usernode-2d5619/board",
+      "path": "/?demo=1&shot=card-menu&card=session:990103&newWorkshop=0#app/usernode-2d5619/board",
       "expectText": "Open public discussion",
       "expectSelector": ".dev-card-menu [data-menu-idx][title=\"Open the public discussion on this session\"]"
     },
     {
       "name": "Sleeping shared preview still renders its card with a Preview pill (#689)",
-      "path": "/?demo=1#app/usernode-2d5619/board",
+      "path": "/?demo=1&newWorkshop=0#app/usernode-2d5619/board",
       "expectText": "[Mock] Shared session, preview asleep"
     },
     {
       "name": "Demo archived row surfaces the Show archived toggle",
-      "path": "/?demo=1#app/usernode-2d5619/board",
+      "path": "/?demo=1&newWorkshop=0#app/usernode-2d5619/board",
       "expectText": "Show archived"
     },
     {
       "name": "Close-issue governance card renders in the dev board",
-      "path": "/?demo=1#app/usernode-2d5619/board",
+      "path": "/?demo=1&newWorkshop=0#app/usernode-2d5619/board",
       "expectSelector": "#close-issue-form",
       "expectText": "Close issue #900001"
     },
     {
       "name": "Issue filed after a saved order surfaces on the board (#617)",
-      "path": "/?demo=1#app/usernode-2d5619/board",
+      "path": "/?demo=1&newWorkshop=0#app/usernode-2d5619/board",
       "expectText": "[Mock] Newly filed issue — should render on top"
     },
     {
@@ -2662,7 +2528,7 @@
     },
     {
       "name": "Checks-starting mock proposal shows the in-progress badge",
-      "path": "/?demo=1#app/usernode-2d5619/board",
+      "path": "/?demo=1&newWorkshop=0#app/usernode-2d5619/board",
       "expectText": "Checks starting"
     },
     {
@@ -2712,7 +2578,7 @@
     },
     {
       "name": "Imported PR proposal card shows the Imported PR badge (#687)",
-      "path": "/?demo=1#app/usernode-2d5619/board",
+      "path": "/?demo=1&newWorkshop=0#app/usernode-2d5619/board",
       "expectText": "Imported PR"
     },
     {
@@ -2934,9 +2800,9 @@
       "expectSelector": "#platform-header:not(:has(#messages-btn)):has(#platform-mark-btn) #notifications-btn"
     },
     {
-      "name": "The sidebar's markup order: Home, then Homeroom bot (AI) above Messages, then Communities, then Recents (the pinned group, then the rest), then you; app.css draws Communities second on every layout (phone review #81)",
+      "name": "The sidebar's markup order: Home, then Messages, then Communities, then Recents (the pinned group, then the rest), then you; app.css draws Communities second on every layout (phone review #81); no Homeroom bot tab on either bar, its page under Communities (1 Dec 2026)",
       "path": "/?shot=app-context&demo=1",
-      "expectSelector": "#platform-tabs #platform-tab-home + #platform-tab-ai[href=\"#homeroom-bot\"] + #platform-tab-messages + #platform-tab-workshop[href=\"#communities\"] + #platform-rail-pinned + #platform-rail-communities + #platform-tab-me"
+      "expectSelector": "#platform-tabs:not(:has(#platform-tab-ai, a.platform-tab[href=\"#homeroom-bot\"])) #platform-tab-home + #platform-tab-messages + #platform-tab-workshop[href=\"#communities\"] + #platform-rail-pinned + #platform-rail-communities + #platform-tab-me"
     },
     {
       "name": "Messages is a tab on the bar, with a seat for its count (#2718)",
@@ -2982,7 +2848,7 @@
     {
       "name": "A direct conversation puts your own message on the right in its tinted bubble, with no avatar, and the other person's on the left in a plain bubble with their avatar (#5680)",
       "path": "/?demo=1#messages/910001",
-      "expectSelector": ".messages-layout .messages-thread-direct:has(.messages-message-bubble:not(.messages-message-self)>img+.messages-bubble-wrap>.messages-bubble) .messages-message-self>.messages-bubble-wrap:first-child>.messages-message-head+.messages-bubble"
+      "expectSelector": ".messages-layout .messages-thread-direct:has(.messages-message-bubble:not(.messages-message-self)>span+.messages-bubble-wrap>.messages-bubble) .messages-message-self>.messages-bubble-wrap:first-child>.messages-message-head+.messages-bubble"
     },
     {
       "name": "...and the sheet carries the conversation's own title row, and ends in the message box: the \"+\", field, Speak and send disc on one row, its character count marked as not near the limit, which a phone does not lay out, so there it is one compact line (#3735, #4389)",
@@ -3125,9 +2991,9 @@
       "expectText": "Go to community"
     },
     {
-      "name": "#communities opens the Communities tab's page with its tab lit: New community in the top row, then Pinned, Joined and the communities to join",
+      "name": "#communities opens the Communities tab's page with its tab lit: New community in the top row, then All communities (1 Dec 2026: Needs you, opening #needs, beside All workshop threads, opening #homeroom-bot, each the task lists' shut card), Pinned, Joined and the communities to join",
       "path": "/?demo=1#communities",
-      "expectSelector": "body:has(#platform-tab-workshop[aria-current=\"page\"]) #communities-screen:not(.hidden):has(#communities-pinned-section:not([hidden]) [data-home-community]):has(#communities-all-section) button#communities-new-top[data-create-enabled]",
+      "expectSelector": "body:has(#platform-tab-workshop[aria-current=\"page\"]) #communities-screen:not(.hidden):has(#communities-overview-section:not([hidden]) + #communities-pinned-section:not([hidden]) [data-home-community]):has(#communities-all-cards > [data-ai-sheet=\"needs\"] + [data-ai-sheet=\"threads\"] a[href=\"#homeroom-bot\"] [data-board-card-n]:not(:empty)):has(#communities-all-cards a[href=\"#needs\"] [data-board-card-n]:not(:empty)):has(#communities-all-section) button#communities-new-top[data-create-enabled]",
       "expectText": "New community"
     },
     {
@@ -3493,7 +3359,7 @@
     },
     {
       "name": "Read-only demo app's Dev tab renders its seeded proposal (#621)",
-      "path": "/app/staging-demo-readonly/dev?ws=all&group=stage&col=inreview",
+      "path": "/app/staging-demo-readonly/dev?ws=all&group=stage&col=inreview&newWorkshop=0",
       "expectText": "Staging demo read-only proposal"
     },
     {
@@ -3589,11 +3455,6 @@
       "name": "A persisted staging sample appears in expanded Pinned apps",
       "path": "/?demo=1&shot=home-apps",
       "expectSelector": ".app-card[data-slug='staging-demo-your-app']"
-    },
-    {
-      "name": "Applied close-issue proposal renders as an Issue close card in Completed/Done",
-      "path": "/?demo=1&cards=open#app/usernode-2d5619/board",
-      "expectText": "closed by vote"
     },
     {
       "name": "Legacy #topochain/leaderboard lands on the Leaderboard screen's Topochain tab",
@@ -3719,7 +3580,7 @@
     },
     {
       "name": "A failed imported preview offers Retry preview (#866)",
-      "path": "/?demo=1&shot=card-menu&card=proposal:9000043&cards=open#app/usernode-2d5619/board",
+      "path": "/?demo=1&shot=card-menu&card=proposal:9000043&newWorkshop=0#app/usernode-2d5619/board",
       "expectText": "Retry preview",
       "expectSelector": ".dev-card-menu [data-menu-idx][title=\"Try building this proposal's staging preview again\"]"
     },
@@ -4126,7 +3987,7 @@
     },
     {
       "name": "…and from a request opened on it, the same chip to the same screen (#2916)",
-      "path": "/?demo=1&view=kanban#app/usernode-2d5619/dev/issues/900014",
+      "path": "/?demo=1&view=kanban&newWorkshop=0#app/usernode-2d5619/dev/issues/900014",
       "expectSelector": "body:has(#platform-header a#back-btn.hidden) #gc-thread-back:has(> a.dev-topic-back:first-child[href=\"#app/usernode-2d5619/workshop\"]) + .dev-request-sheet"
     },
     {
@@ -4151,7 +4012,7 @@
     },
     {
       "name": "A connector-imported proposal names the coding agent that built it (#967)",
-      "path": "/?demo=1#app/usernode-2d5619/board",
+      "path": "/?demo=1&newWorkshop=0#app/usernode-2d5619/board",
       "expectText": "Built with Claude Code"
     },
     {
@@ -4178,17 +4039,17 @@
     },
     {
       "name": "The Filters button is a chip in the actions row (Streamlined Concept); the + moved to the tab strip",
-      "path": "/?demo=1&view=kanban#app/usernode-2d5619/dev",
+      "path": "/?demo=1&view=kanban&newWorkshop=0#app/usernode-2d5619/dev",
       "expectSelector": "#dev-actions > #dev-kanban-filterbar #dev-kanban-filters-btn.rounded-full"
     },
     {
       "name": "Re-pointed: the filter chips hold the actions row alone; the ⋯ is the hub hero's, not the pane's",
-      "path": "/?demo=1&view=kanban#app/usernode-2d5619/dev",
+      "path": "/?demo=1&view=kanban&newWorkshop=0#app/usernode-2d5619/dev",
       "expectSelector": "#dev-workshop:not(:has(#dev-plus-btn)) [data-ws-pane] #dev-actions > #dev-kanban-filterbar:last-child"
     },
     {
       "name": "The Filters dialog offers the priority select (Streamlined Concept)",
-      "path": "/?demo=1&view=kanban#app/usernode-2d5619/dev",
+      "path": "/?demo=1&view=kanban&newWorkshop=0#app/usernode-2d5619/dev",
       "expectSelector": "#board-filters-modal #board-filters-priority"
     },
     {
@@ -4198,7 +4059,7 @@
     },
     {
       "name": "Re-pointed: the Workshop's actions row shows the filled filter bar; the ⋯ it sat beside is the hub's",
-      "path": "/?demo=1&ws=all&view=workshop#app/usernode-2d5619/dev",
+      "path": "/?demo=1&ws=all&view=workshop&newWorkshop=0#app/usernode-2d5619/dev",
       "expectSelector": "#dev-workshop:not(:has(#dev-plus-btn)) [data-ws-pane] #dev-actions > #dev-kanban-filterbar:not(:empty):last-child"
     },
     {
@@ -4211,31 +4072,6 @@
       "name": "The Notifications sheet is a flat list of rows (#1385)",
       "path": "/?shot=notifications&demo=1",
       "expectSelector": "#notifications-sheet:not(:has([data-group-toggle]))"
-    },
-    {
-      "name": "An unfolded card is a card on a sheet",
-      "path": "/?demo=1&ws=all&group=stage&cards=open&shot=feed-comments&view=workshop#app/usernode-2d5619/dev",
-      "expectSelector": "#dev-workshop .dev-feed-entry > .gc-vote-item"
-    },
-    {
-      "name": "An unfolded issue card shows recent comments with relative ages (#1585)",
-      "path": "/?demo=1&ws=all&group=stage&cards=open&shot=feed-comments&view=workshop#app/usernode-2d5619/dev",
-      "expectSelector": "#dev-workshop .dev-feed-entry .dev-feed-comments[data-comments-for] .dev-feed-comment-time"
-    },
-    {
-      "id": "dev-board.long-comment-show-more",
-      "name": "A long comment in a card's recent comments shows four lines and a Show more (#2556)",
-      "path": "/?demo=1&ws=all&group=stage&cards=open&shot=feed-comments&view=workshop#app/usernode-2d5619/dev",
-      "expectSelector": "#dev-workshop .dev-feed-entry .dev-feed-comments[data-comments-for] .dev-feed-comment-clamp + button.dev-feed-comment-toggle:not([hidden])",
-      "expectText": "Show more",
-      "visual": true,
-      "impact": [
-        "frontend/src/features/dev-board/comment-clamp.tsx",
-        "frontend/src/features/dev-board/issue-comments.tsx",
-        "frontend/src/features/dev-board/card/feed-thread.tsx",
-        "public/css/app.css",
-        "public/js/app-view.js"
-      ]
     },
     {
       "name": "#4453: a request's replies are one stream in the order they were written: a GitHub comment between two Homeroom messages, in the same row, with \"on GitHub\" after its time",
@@ -4371,23 +4207,13 @@
     {
       "name": "An app's channel draws a person's message as a Discord-style named row, flat text under their name and stamp with no bubble (#2783)",
       "path": "/app/usernode-2d5619/dev/chat",
-      "expectSelector": "#gc-messages:not(:has(.gc-bubble)) > .gc-msg:not(.gc-msg-self) > .min-w-0 > div > .gc-msg-content"
+      "expectSelector": "#gc-messages:not(:has(.gc-bubble)) > .gc-msg.messages-message:not(.messages-message-bubble):not(.gc-msg-self) > .min-w-0 > .messages-message-head + .gc-msg-content"
     },
     {
       "name": "The same project by its channel's old Messages address is its Discussion, saying nothing was posted, too (#3653): Homeroom's activity is not a post",
       "path": "/#messages/app/staging-demo-quiet",
       "expectSelector": "#app-view:not(.hidden) .dev-ws[data-ws-tab=\"discussion\"][data-ws-slug=\"staging-demo-quiet\"] [data-ws-discussion-page] > [data-ws-hub-discussion=\"page\"]:not(:has([data-ws-discussion-message], .gc-event)) [data-ws-discussion-empty]",
       "expectText": "Nothing posted yet"
-    },
-    {
-      "name": "#1808: an unfolded card's comment preview stamps each reply and hovers the full instant",
-      "path": "/?demo=1&ws=all&group=stage&cards=open&shot=feed-comments&view=workshop#app/usernode-2d5619/dev",
-      "expectSelector": "#dev-workshop .dev-feed-entry .dev-feed-comments[data-comments-for] .dev-feed-comment-time[title]"
-    },
-    {
-      "name": "#1808: a board card's age is its own element, so the exact instant is one hover away",
-      "path": "/?demo=1&cards=open#app/usernode-2d5619/board",
-      "expectSelector": "#dev-body .gc-vote-item .dev-card-meta span[title]"
     },
     {
       "name": "#1808: a conversation row's age carries both the machine instant and the unelided one",
@@ -4453,45 +4279,45 @@
       "expectText": "replies"
     },
     {
-      "name": "#2038: an approved proposal being brought up to date says so on the card",
-      "path": "/?demo=1&view=kanban&cards=open#app/usernode-2d5619/dev",
-      "expectSelector": "#dev-kanban .gc-vote-item [data-status-tag=\"integrating\"]",
+      "name": "#2038: an approved proposal being brought up to date says so on its row",
+      "path": "/?demo=1&view=kanban&newWorkshop=0#app/usernode-2d5619/dev",
+      "expectSelector": "#dev-kanban [data-proposal-row=\"9000082\"] .dev-ws-wrow-status > .dev-ws-tag[data-state-tag=\"working\"] > .dc-status-spinner-arc",
       "expectText": "Bringing up to date"
     },
     {
-      "name": "#2221: a refused merge names the next action, not the actor who refused",
-      "path": "/?demo=1&view=kanban&cards=open#app/usernode-2d5619/dev",
-      "expectSelector": "#dev-kanban .gc-vote-item [data-status-tag=\"merge_conflict\"]",
+      "name": "#2221: a refused merge names the next action on its row, not the actor who refused",
+      "path": "/?demo=1&view=kanban&newWorkshop=0#app/usernode-2d5619/dev",
+      "expectSelector": "#dev-kanban [data-proposal-row=\"9000083\"] .dev-ws-wrow-status > .dev-ws-tag",
       "expectText": "Needs author to sync with main"
     },
     {
-      "name": "#2038: automatic conflict resolution says nobody has to act",
-      "path": "/?demo=1&view=kanban&cards=open#app/usernode-2d5619/dev",
-      "expectSelector": "#dev-kanban .gc-vote-item [data-status-tag=\"resolving\"]",
+      "name": "#2038: automatic conflict resolution says nobody has to act, on its row",
+      "path": "/?demo=1&view=kanban&newWorkshop=0#app/usernode-2d5619/dev",
+      "expectSelector": "#dev-kanban [data-proposal-row=\"9000003\"] .dev-ws-wrow-status > .dev-ws-tag[data-state-tag=\"working\"] > .dc-status-spinner-arc",
       "expectText": "Resolving conflicts automatically"
     },
     {
-      "name": "#2061: a locked app's admin-approval requirement is on the card at last",
-      "path": "/?demo=1&view=kanban&cards=open#app/usernode-2d5619/dev",
-      "expectSelector": "#dev-kanban [data-proposal-row=\"9000092\"] [data-req-headline]",
+      "name": "#2061: a locked app's admin-approval requirement heads the change's steps",
+      "path": "/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000092",
+      "expectSelector": ".dev-details-card .dev-topic-steps .dev-steps-headline",
       "expectText": "Waiting on an admin"
     },
     {
-      "name": "#6643: a change held for an admin says so on its card, with the reason",
-      "path": "/?demo=1&view=kanban&cards=open#app/usernode-2d5619/dev",
-      "expectSelector": "#dev-kanban [data-proposal-row=\"9000097\"] [data-release-hold]",
+      "name": "#6643: a change held for an admin says so in its steps, with the reason",
+      "path": "/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000097",
+      "expectSelector": ".dev-details-card .dev-topic-steps .dev-step-waiting[data-req-gate] .dev-step-line",
       "expectText": "It lets the app send tokens."
     },
     {
       "name": "#2061: an automatic step says nobody has to act",
-      "path": "/?demo=1&view=kanban&cards=open#app/usernode-2d5619/dev",
-      "expectSelector": "#dev-kanban [data-proposal-row=\"9000091\"] [data-req-headline]",
+      "path": "/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000091",
+      "expectSelector": ".dev-details-card .dev-topic-steps .dev-steps-headline",
       "expectText": "Nothing needs you"
     },
     {
-      "name": "#2061: the checklist lists the steps after the one it is stuck on",
-      "path": "/?demo=1&view=kanban&cards=open#app/usernode-2d5619/dev",
-      "expectSelector": "#dev-kanban [data-proposal-row=\"9000093\"] [data-req-gate=\"checks\"][data-req-state=\"blocked\"] ~ [data-req-gate][data-req-state=\"pending\"]"
+      "name": "#2061: the steps list the ones after the step a change is stuck on",
+      "path": "/?demo=1&details=1#app/usernode-2d5619/dev/proposals/9000093",
+      "expectSelector": ".dev-details-card .dev-topic-steps [data-req-gate=\"checks\"][data-req-state=\"blocked\"] ~ [data-req-gate][data-req-state=\"pending\"]"
     },
     {
       "name": "#2219: the app-permission prompt names the app and what it is asking for",
@@ -4583,7 +4409,7 @@
     },
     {
       "name": "About is the app's page (nav prototype): Open, Add to your apps, and its builders with what each has merged",
-      "path": "/?shot=app-about&demo=1&about=app#app/staging-demo-forkable/workshop",
+      "path": "/?shot=app-about&demo=1&about=app&newWorkshop=0#app/staging-demo-forkable/workshop",
       "expectSelector": "#apps-switcher-sheet[data-open] #app-about-pane:has(#app-about-actions > #app-about-add) #app-about-contributors [data-contributor]",
       "expectText": "14 changes live"
     },
@@ -4641,7 +4467,7 @@
     },
     {
       "name": "#4417, v3: on a desktop a project's places are nested under its row in the sidebar, the place on show lit there (Needs you), with no column beside it",
-      "path": "/?demo=1&ws=needs#app/usernode-2d5619/workshop",
+      "path": "/?demo=1&ws=needs&newWorkshop=0#app/usernode-2d5619/workshop",
       "expectSelector": "body:not(:has(#platform-section-column)) #platform-rail-communities > [data-rail-row=\"usernode-2d5619\"]:has(> [aria-current=\"page\"][data-rail-open]) + .platform-rail-nest [data-place=\"needs\"][aria-current=\"page\"]",
       "expectText": "Needs you"
     },
@@ -4652,7 +4478,7 @@
     },
     {
       "name": "#2740 review: an app's own Workshop has no back control, like the platform's (#2843) — no ✕ that opens the app",
-      "path": "/?demo=1#app/staging-demo-invited-approvers/workshop",
+      "path": "/?demo=1&newWorkshop=0#app/staging-demo-invited-approvers/workshop",
       "expectSelector": "body:has(#app-view:not(.hidden) #dev-body) a#back-btn.hidden #back-icon-close.hidden"
     },
     {
@@ -4666,10 +4492,10 @@
       "expectSelector": "body.rail-pinned:has(#app-view:not(.hidden)):has(#platform-tabs:not(.hidden) #platform-tab-workshop:not([aria-label*=\", on \"])):not(:has(#platform-rail-peek)) #platform-header .platform-header-left:has(> a#back-btn.hidden) > #sidebar-toggle[aria-pressed=\"true\"]"
     },
     {
-      "name": "An agent chat's old address opens the Homeroom bot tab: the thread its history was moved under, or the tab's own page when it had none (agent chats retired, 15 Nov 2026)",
+      "name": "An agent chat's old address opens the Homeroom bot's page, All workshop threads (the Homeroom bot tab's until 1 Dec 2026), with Communities lit: the thread its history was moved under, or the page itself when it had none (agent chats retired, 15 Nov 2026)",
       "path": "/#agent/990801",
-      "expectSelector": "body:has(#platform-tab-ai[aria-current=\"page\"]):has(#messages-screen.hidden) #ai-screen:not(.hidden) [data-ai-hero] button[data-ai-new-chat]",
-      "expectText": "New chat"
+      "expectSelector": "body:has(#platform-tab-workshop[aria-current=\"page\"]):not(:has(#platform-tab-ai)):has(#messages-screen.hidden) #ai-screen:not(.hidden) [data-ai-hero] button[data-ai-new-chat]",
+      "expectText": "All workshop threads"
     },
     {
       "name": "#2387/#2905: every post carries one hover bar (recent reactions, the picker, reply, and one ⋯ disc for the rest), and a post with replies says how many",
@@ -4717,10 +4543,10 @@
       "expectSelector": "#app-view:not(.hidden) .dev-ws[data-ws-tab=\"discussion\"] [data-ws-discussion-page] > [data-ws-hub-discussion=\"page\"] [data-ws-discussion-thread=\"earlier\"] [data-ws-discussion-earlier-reactions] > button[data-emoji=\"❤️\"]"
     },
     {
-      "name": "Signed out, a public project's page is two columns from 1024px: its Discussion beside the rest, read only, its posts with their pictures, and Start a post… asking the visitor to sign in (f-so2, 26 Nov 2026)",
+      "name": "Signed out, a public project's page is two columns from 768px: its Discussion beside the rest, read only, its posts with their pictures, Start a post… and the reply field under a post's replies asking the visitor to sign in; the way back is a sticker chip and the card's picture opens the app (f-so2, 26 and 27 Nov 2026); the side column has the hearts and plays card, its plays and its heart button",
       "path": "/app/staging-guest-page-busy?shot=anon",
       "persona": "guest",
-      "expectSelector": "#auth-landing-screen:not(.hidden) [data-guest-project=\"staging-guest-page-busy\"] [data-guest-cols] > [data-guest-talk] [data-guest-discussion-full] [data-ws-hub-discussion]:not(:has(.dh-actions, form[data-ws-discussion-compose])):has([data-ws-discussion-files] img.dc-msg-att-img) button[data-ws-discussion-sign-in] .dh-sign-in",
+      "expectSelector": "#auth-landing-screen:not(.hidden) [data-guest-project]:has([data-guest-all-communities].h-9):has([data-project-preview-open]) [data-guest-cols]:has([data-guest-side] [data-guest-popularity] [data-hearts-plays-used]):has([data-heart][aria-pressed=\"false\"]) > [data-guest-talk] [data-guest-discussion-full] [data-ws-hub-discussion]:not(:has(.dh-actions, [data-ws-discussion-compose])):has([data-ws-discussion-files] img):has(.dh-reply + [data-ws-discussion-sign-in-reply]) [data-ws-discussion-sign-in] .dh-sign-in",
       "expectText": "Sign in to post",
       "allowConsoleErrors": true
     },
@@ -4790,7 +4616,7 @@
     },
     {
       "name": "Homeroom bot's slots, a page under a project's Workshop: what holds each slot with where it is, the requests waiting for one in order, each saying what it asks and opening beside the page, the ones a person took apart, and every other open request by where the bot is on it: up next with its older requests, and those left to people (16 Oct 2026)",
-      "path": "/?demo=1&ws=bot#app/usernode-2d5619/workshop",
+      "path": "/?demo=1&ws=bot&newWorkshop=0#app/usernode-2d5619/workshop",
       "expectSelector": "#dev-workshop [data-ws-bot-slots-page]:has([data-ws-bot-waiting] [data-ws-bot-slot-excerpt]):has([data-ws-bot-taken] [data-ws-open]):has([data-ws-bot-up-next] [data-ws-bot-older-badge]):has([data-ws-bot-left]) [data-ws-bot-slots-building=\"5/5\"]",
       "expectText": "Building 5 of 5"
     },
@@ -4839,11 +4665,11 @@
       "allowConsoleErrors": true
     },
     {
-      "name": "Signed out, 3 loads: #apps opens the same searchable Home (#6507), its community cards each a picture and one link to its page with no Try it on the card, not \"could not load\" (#6015; One Home, #6361)",
+      "name": "Signed out, 3 loads: #apps opens the same searchable Home (#6507), its community cards each a picture and one link to its page with no Try it on the card, not \"could not load\" (#6015; One Home, #6361); the sort menu is a chip with its own chevron",
       "path": "/?shot=anon#apps",
       "repeat": 3,
       "persona": "guest",
-      "expectSelector": "#auth-landing-screen:not(.hidden):not(:has([data-guest-retry])) [data-guest-discover]:has([data-guest-search]) [data-guest-card]:has(> [data-guest-card-cover]):not(:has([data-guest-try])) a[data-guest-card-link][href^=\"/app/\"]",
+      "expectSelector": "#auth-landing-screen:not(.hidden):not(:has([data-guest-retry])) [data-guest-discover]:has([data-guest-search]):has(.wip-sort > select[data-home-join-sort] + .wip-sort-mark) [data-guest-card]:has(> [data-guest-card-cover]):not(:has([data-guest-try])) a[data-guest-card-link][href^=\"/app/\"]",
       "allowConsoleErrors": true
     },
     {
@@ -4867,9 +4693,9 @@
       "expectText": "Also closes"
     },
     {
-      "name": "#6019: the AI tab opens on its own page: Needs you, one band with no project or day headings, with a plan waiting for you to review it and a request Homeroom bot handed back for a person to say what's next, another project's build that stopped (Restart build), and a private idea, each ending in what you do; over it, one project filter (24 Nov 2026, the three bands)",
+      "name": "#6019 (one task list, 1 Dec 2026): the AI tab opens on its own page: a head card with the project picker and New chat over the search and Filters, then the Workshop's cards: Needs you open with picture rows, one band with no project or day headings, with a plan waiting for you to review it and a request Homeroom bot handed back for a person to say what's next, another project's build that stopped (Restart build), and a private idea, each ending in what you do; Done shut with this week's days",
       "path": "/?demo=1#homeroom-bot",
-      "expectSelector": "#ai-screen:not(.hidden):has([data-ai-project-more]):has([data-ai-sheet=head] [data-ai-hero-sub] button[data-ai-waiting-open]):not(:has([data-ai-group], [data-ai-project-head], [data-ai-day])) [data-ai-list=\"work\"]:has([data-ai-line=\"stopped\"]):has([data-ai-line=\"private\"] [data-ai-row-end=\"act\"]):has([data-ai-line=\"plan\"]) [data-ai-line=\"decide\"]",
+      "expectSelector": "#ai-screen:not(.hidden):has([data-ai-tools] > [data-ai-filters]):has([data-ai-sheet=\"open\"][data-board-card=\"open\"] [data-ai-row-pic=\"shot\"]):has([data-ai-sheet=\"live\"] [data-board-card-days]):has([data-ai-sheet=head] [data-ai-hero] > [data-ai-project-more] ~ button[data-ai-new-chat]):not(:has([data-ai-group], [data-ai-project-head], [data-ai-day])) [data-ai-list=\"work\"]:has([data-ai-line=\"stopped\"]):has([data-ai-line=\"private\"] [data-ai-row-end=\"act\"]):has([data-ai-line=\"plan\"]) [data-ai-line=\"decide\"]",
       "expectText": "Restart build"
     },
     {
@@ -4879,28 +4705,54 @@
       "expectText": "Waiting on you"
     },
     {
-      "name": "#6544 (#6019, #6160): the AI tab's In progress band, its own card after Needs you, holds your work under way and what waits on someone else (going live, being built, other people's votes on a change or a group decision), each ending in its grey state; mobile polish 05: with how many are new since your last visit in its heading and a line under the new ones",
-      "path": "/?demo=1#homeroom-bot",
-      "expectSelector": "#ai-screen:not(.hidden) [data-ai-sheet=\"open\"] + [data-ai-sheet=\"busy\"] [data-ai-list=\"busy\"]:has([data-ai-line=\"going_live\"]):has([data-ai-line=\"building\"]):has([data-ai-band-new]):has([role=\"separator\"][data-ai-new-line]) [data-ai-line=\"up_for_vote\"] [data-ai-row-end=\"state\"]",
+      "name": "#6544 (#6019, #6160; one task list, 1 Dec 2026): the AI tab's Waiting on someone card holds what waits on another person (a request nobody has started, ending in its grey state), and In progress, the card after it, what is moving: a change up for a vote you cannot cast or have cast, being built, going live",
+      "path": "/?demo=1&cards=others,progress#homeroom-bot",
+      "expectSelector": "#ai-screen:not(.hidden) [data-ai-sheet=\"others\"][data-board-card=\"open\"]:has([data-ai-line=\"reading\"] [data-ai-row-end=\"state\"]) + [data-ai-sheet=\"busy\"][data-board-card=\"open\"] [data-ai-list=\"busy\"]:has([data-ai-line=\"up_for_vote\"] [data-ai-row-end=\"state\"]):has([data-ai-line=\"building\"]) [data-ai-line=\"going_live\"] [data-ai-row-end=\"state\"]",
       "expectText": "Going live"
     },
     {
-      "name": "Experimental offers the interface mode switch",
+      "name": "Experimental offers the interface mode switch, and New Workshop's, off by default (30 Nov 2026)",
       "path": "/?demo=1#settings/experimental",
-      "expectSelector": "#settings-experimental-section [data-interface-mode] input[type=\"checkbox\"]",
+      "expectSelector": "#settings-experimental-section:not(:has([data-new-workshop])) [data-interface-mode] input[type=\"checkbox\"]",
       "expectText": "Advanced mode",
       "id": "settings-interface-mode",
       "visual": true,
       "impact": [
         "frontend/src/features/settings/interface-mode*",
         "frontend/src/features/settings/sections/experimental.tsx",
-        "frontend/locales/en/settings.json"
+        "frontend/locales/en/settings.json",
+        "frontend/src/lib/new-workshop.ts"
       ]
     },
     {
-      "name": "#6271 (4 Nov 2026): a private thread marked done this week is listed under Live this week, with its lock and the day it closed",
-      "path": "/?demo=1#homeroom-bot",
-      "expectSelector": "#ai-screen:not(.hidden) [data-ai-sheet=\"live\"] [data-ai-line=\"closed\"]",
+      "id": "workshop.new.cards",
+      "name": "With the new Workshop on (?newWorkshop=1, Settings › Experimental), a project's Workshop opens on its list: no way back and no Only your work box, Needs you, Waiting on someone, In progress and Done as cards, Done resting shut with its number, its line and its first pictures (30 Nov 2026); one head box, New chat at the end of its first line and no Homeroom bot card over the cards (1 Dec 2026); what is new since your last visit to the list tagged on its card (2 new, the demo's last visit, 1 Dec 2026)",
+      "path": "/?demo=1&newWorkshop=1#app/usernode-2d5619/workshop",
+      "expectSelector": "#dev-workshop .dev-ws[data-ws-tab=\"all\"][data-ws-new][data-ws-view=\"list\"]:not(:has([data-ws-page-back], [data-board-yours])):has(.dev-ws-allbar > [data-ws-new-chat] [data-ai-new-chat]) #dev-board-list[data-board-list-look=\"cards\"]:not(:has([data-ai-hero])) > .ai-lists > [data-board-card][data-ai-sheet=\"needs\"] ~ [data-ai-sheet=\"others\"] ~ [data-ai-sheet=\"progress\"]:has([data-board-card-badge]) ~ [data-board-card=\"shut\"][data-ai-sheet=\"done\"]:has([data-board-card-peek]) [data-board-card-line]",
+      "expectText": "Waiting on someone",
+      "visual": true,
+      "impact": [
+        "frontend/src/features/dev-board/list/**",
+        "frontend/src/features/dev-board/workshop/workshop.tsx",
+        "frontend/src/lib/new-workshop.ts"
+      ]
+    },
+    {
+      "id": "workshop.new.open-card",
+      "name": "With the new Workshop on, a card opens in place (In progress, by ?cards=), each row led by its change's picture or what it is, the filters offer Yours alone, and the search is the app's own field, its glyph in a pill (30 Nov 2026; one task list, 1 Dec 2026: with Needs you open too, your own private thread about the project is one of its rows, its lock in the picture's place)",
+      "path": "/?demo=1&newWorkshop=1&cards=needs,progress#app/usernode-2d5619/workshop",
+      "expectSelector": "body:has(#dev-filter-row [data-quick-filter=\"yours\"]):has(#dev-filter-row > label.dev-ws-search[data-kanban-search-box] > #dev-kanban-search):not(:has([data-quick-filter=\"assignedToMe\"])) #dev-board-list[data-board-list-look=\"cards\"]:has([data-ai-line=\"private\"] > [data-ai-row-pic=\"glyph\"]) [data-board-card=\"open\"][data-ai-sheet=\"progress\"] > [data-board-list-group=\"progress\"] > [data-board-card-body] [data-ai-row] [data-ai-line] > [data-ai-row-pic] ~ [data-ai-row-project] > [data-ai-line-number]",
+      "expectText": "Show less",
+      "impact": [
+        "frontend/src/features/dev-board/list/**",
+        "frontend/src/features/dev-board/kanban-filters.tsx",
+        "frontend/src/lib/new-workshop.ts"
+      ]
+    },
+    {
+      "name": "#6271 (4 Nov 2026): a private thread marked done this week is listed under Live this week, with its lock and the day it closed; and (1 Dec 2026, one task list) Done goes on into the Workshop's Earlier weeks, a row a week",
+      "path": "/?demo=1&cards=done#homeroom-bot",
+      "expectSelector": "#ai-screen:not(.hidden) [data-ai-sheet=\"live\"]:has([data-ai-done-weeks] [data-board-done-weeks] [data-ws-week]) [data-ai-line=\"closed\"]",
       "expectText": "Private thread · Closed",
       "id": "ai-live-closed-private-thread",
       "visual": true,
@@ -4930,6 +4782,34 @@
       "expectText": "This offer is no longer available. You can still propose closing this request.",
       "id": "bot-gone-close-offer",
       "impact": [
+        "frontend/src/features/group-chat/transcript.tsx",
+        "public/js/group-chat.js",
+        "src/services/bot-cards.js",
+        "src/db/migrate.js"
+      ]
+    },
+    {
+      "name": "The decision sits at the foot: a request whose plan waits has Change something and Build it at the foot of its card, and the plan's card above has no Build it of its own",
+      "path": "/app/staging-demo-plan-waiting/dev/issues/9122",
+      "expectSelector": "#gc-thread-head .dev-request-root:has(.dev-request-plan[data-request-plan=\"open\"]):not(:has(.dev-request-plan [data-bot-plan-build])) .dev-thread-foot .dev-thread-foot-acts > [data-thread-foot-revise] + [data-thread-foot-build]",
+      "expectText": "Build it",
+      "id": "request-plan-foot",
+      "impact": [
+        "frontend/src/features/dev-board/topic/request-plan.tsx",
+        "frontend/src/features/dev-board/topic/request-head.tsx",
+        "frontend/src/features/messages/bot-plan-view.tsx"
+      ]
+    },
+    {
+      "name": "The decision sits at the foot: Homeroom bot's overlap question is a row at the foot of the request's card with Choose, and its note in the replies points there",
+      "path": "/app/usernode-2d5619/dev/issues/9128",
+      "expectSelector": "body:has(#gc-thread-messages [data-gc-bot-offer-foot]) #gc-thread-head .dev-thread-foot .dev-thread-foot-extra [data-thread-foot-ask] > .dev-thread-foot-q + [data-thread-foot-ask-choose]",
+      "expectText": "This looks like part of request #9126. Should it be built with it?",
+      "id": "request-overlap-foot",
+      "impact": [
+        "frontend/src/features/dev-board/topic/request-ask.tsx",
+        "frontend/src/features/dev-board/topic/request-head.tsx",
+        "frontend/src/features/dev-board/topic/request-model.ts",
         "frontend/src/features/group-chat/transcript.tsx",
         "public/js/group-chat.js",
         "src/services/bot-cards.js",

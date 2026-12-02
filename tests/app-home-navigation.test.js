@@ -8,6 +8,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyFile } = require('./lib/legacy-script');
 const { englishPlatformI18n } = require('./lib/platform-i18n');
 const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 
@@ -61,7 +62,7 @@ function harness() {
     PlatformI18n: englishPlatformI18n(),
   });
   context.window = context;
-  vm.runInContext(read('public/js/app.js'), context);
+  legacyFile('public/js/app.js').runInContext(context);
   const { App } = context;
   // Only rendering/network infrastructure is replaced. Visibility publications
   // are applied synchronously, as the React screen hook does in the browser.

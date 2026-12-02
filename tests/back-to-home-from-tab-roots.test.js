@@ -23,6 +23,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 
 const APP_JS = fs.readFileSync(path.join(__dirname, '..', 'public/js/app.js'), 'utf8');
 const ORIGIN = 'https://homeroom.test';
@@ -98,7 +99,7 @@ function router() {
     }, { get: (t, k) => (k in t ? t[k] : noop) }),
   });
   context.window = context;
-  vm.runInContext(APP_JS, context);
+  legacyScript(APP_JS).runInContext(context);
   App = context.App;
   let messagesOpen = false;
   let workshopOpen = false;

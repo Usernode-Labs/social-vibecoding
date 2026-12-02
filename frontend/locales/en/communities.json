@@ -331,6 +331,14 @@
     "text": "Every community you are in",
     "description": "Second line of the All communities row in the Your communities switcher while the list is still loading, so there is no count to show yet."
   },
+  "switcher.allProjects.name": {
+    "text": "All projects",
+    "description": "Row of the Your communities switcher, under the recent communities, when it is opened from a project's All items list (in place of All communities): leaves that project's list and opens the All workshop threads page, which lists the person's work across every project."
+  },
+  "switcher.allProjects.where": {
+    "text": "In All workshop threads",
+    "description": "Second line of the All projects row in the Your communities switcher opened from a project's All items list: says the row opens All workshop threads (the page's name on screen), which lists the person's work and threads with Homeroom bot across every project."
+  },
   "switcher.loading": {
     "text": "Loading your communities…",
     "description": "Note in the Your communities switcher while the list of the person's communities is loading."
@@ -766,5 +774,61 @@
   "review.end.backToProject": {
     "text": "Back to the Workshop",
     "description": "Button at the end of a project's Needs you in the review flow, once every waiting change has been shown: opens the project's Workshop."
+  },
+  "page.all.title": {
+    "text": "All communities",
+    "description": "Small-caps heading at the top of the Communities page, over two cards that sum up every community the person is in: Needs you and All workshop threads."
+  },
+  "page.all.needs.name": {
+    "text": "Needs you",
+    "description": "Name on the first card under All communities on the Communities page: everything waiting on the person's decision across all their communities (votes, questions). Pressing it opens the Needs you page. The same words as that page's name."
+  },
+  "page.all.needs.none": {
+    "text": "Nothing needs you",
+    "description": "Line on the Needs you card on the Communities page when nothing across the person's communities waits on their decision. The card's number is 0 beside it."
+  },
+  "page.all.needs.open": {
+    "text": "Open Needs you: {{count}} waiting on you",
+    "description": "Accessible name of the Needs you card on the Communities page, which opens the Needs you page. {{count}} is how many decisions wait on the person across all their communities."
+  },
+  "page.all.threads.name": {
+    "text": "All workshop threads",
+    "description": "Name on the second card under All communities on the Communities page: every Workshop thread the person is in, across all their projects, and their private threads with Homeroom bot. Pressing it opens the page of that name."
+  },
+  "page.all.threads.none": {
+    "text": "No workshop threads yet",
+    "description": "Line on the All workshop threads card on the Communities page when the person is in no Workshop thread in any project and nothing went live this week. The card's number is 0 beside it."
+  },
+  "page.all.threads.open": {
+    "text": "Open All workshop threads: {{count}} threads",
+    "description": "Accessible name of the All workshop threads card on the Communities page, which opens the page of that name. {{count}} is how many threads the card counts (open ones, and those done this week)."
+  },
+  "page.all.threads.needs_one": {
+    "text": "{{count}} needs you",
+    "description": "One fact on the All workshop threads card on the Communities page, led by a dot: how many of the person's Workshop threads ask something of them (a vote, a plan, a reply, a fix). The plural form follows {{count}}."
+  },
+  "page.all.threads.needs_other": {
+    "text": "{{count}} need you",
+    "description": "One fact on the All workshop threads card on the Communities page, led by a dot: how many of the person's Workshop threads ask something of them (a vote, a plan, a reply, a fix). The plural form follows {{count}}."
+  },
+  "page.all.threads.waiting_one": {
+    "text": "{{count}} waiting",
+    "description": "One fact on the All workshop threads card on the Communities page, led by a dot: how many threads are in the pipeline with nothing running on them now (waiting on another person, for approval, or their turn). The plural form follows {{count}}."
+  },
+  "page.all.threads.waiting_other": {
+    "text": "{{count}} waiting",
+    "description": "One fact on the All workshop threads card on the Communities page, led by a dot: how many threads are in the pipeline with nothing running on them now (waiting on another person, for approval, or their turn). The plural form follows {{count}}."
+  },
+  "page.all.threads.done_one": {
+    "text": "{{count}} done this week",
+    "description": "One fact on the All workshop threads card on the Communities page, led by a dot: how many of the person's threads went live or were marked done this week (since Monday). The plural form follows {{count}}."
+  },
+  "page.all.threads.done_other": {
+    "text": "{{count}} done this week",
+    "description": "One fact on the All workshop threads card on the Communities page, led by a dot: how many of the person's threads went live or were marked done this week (since Monday). The plural form follows {{count}}."
+  },
+  "page.all.unreachable": {
+    "text": "Couldn’t load. Open it to try again.",
+    "description": "Line on a card under All communities on the Communities page (Needs you or All workshop threads) when its numbers could not be read. Pressing the card opens its page, which reads them again."
   }
 }

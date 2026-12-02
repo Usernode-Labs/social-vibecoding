@@ -4,7 +4,7 @@ import { fetchJson, send } from './api.ts';
 import { BTN, PANEL_CLS } from './tokens.ts';
 import {
   Badge, CheckField, EmptyState, ErrorState, Field, FormActions, FormError, FormGrid, FormSection,
-  Input, List, Options, Panel, ScreenHeader, Select, Skeleton, Textarea, fmt,
+  Input, List, Options, Panel, ScreenHeader, Segmented, Select, Skeleton, Textarea, fmt,
 } from './ui.tsx';
 import type { Column } from './ui.tsx';
 
@@ -220,6 +220,160 @@ function ScheduleCard({ schedule, write, busy, onRun }: {
           </button>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+// ── #7329: the apps a week features ────────────────────────────────────
+//
+// The "Try this week's apps" challenge pays for ten seconds in one of two or
+// three public community projects picked for the week. The list is one for
+// the whole platform and turns over each Monday, so it can be set for this
+// week and for next week ahead of time — which is the one thing an operator
+// wants that a single list of fields cannot say.
+//
+// A slug rather than a picker: this is the programme console, the same
+// screen that binds rules by typing numbers, and the slug is what the
+// project's address carries. The name under each field is the server's
+// answer for the saved list, so a typo is visible before Save.
+
+type WeekApps = {
+  week_start: string;
+  apps: { position: number; app_id: number; slug: string; name: string }[];
+};
+
+function weekLabel(weekStart: string): string {
+  const d = new Date(`${weekStart}T12:00:00Z`);
+  if (Number.isNaN(d.getTime())) return weekStart;
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
+function WeekAppsCard({ write }: { write: boolean }) {
+  const [data, setData] = useState<{ this_week: WeekApps; next_week: WeekApps } | null>(null);
+  const [side, setSide] = useState<'this' | 'next'>('this');
+  const [slugs, setSlugs] = useState<string[]>(['', '', '']);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  const week = data ? (side === 'this' ? data.this_week : data.next_week) : null;
+
+  const load = useCallback(async () => {
+    const res = await fetchJson('/api/v4/admin/challenge-scoring/week-apps');
+    if (res.ok && res.data?.success) setData(res.data.data);
+  }, []);
+
+  useEffect(() => { void load(); }, [load]);
+
+  // The fields follow the week the switch is on: its saved picks, padded to
+  // the three fields the card always shows.
+  useEffect(() => {
+    const picked = week?.apps || [];
+    setSlugs([0, 1, 2].map((i) => picked[i]?.slug || ''));
+    setSaved(false);
+    setError(null);
+  }, [side, data]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const nameOf = (slug: string): string | null => {
+    const wanted = slug.trim().toLowerCase();
+    if (!wanted) return null;
+    const app = (week?.apps || []).find((a) => String(a.slug).toLowerCase() === wanted);
+    return app ? app.name : null;
+  };
+
+  const save = async () => {
+    // The server's gate is the real one; this keeps a read-only admin from
+    // sending at all, the way every other mutating control here does.
+    if (!canWrite()) return;
+    if (!week) return;
+    setBusy(true);
+    setError(null);
+    setSaved(false);
+    const res = await send('PUT', `/api/v4/admin/challenge-scoring/week-apps/${week.week_start}`, {
+      slugs: slugs.map((s) => s.trim()).filter(Boolean),
+    });
+    setBusy(false);
+    if (!res.ok) {
+      // A 422 says which slug is wrong, in the server's own words.
+      const details = res.data?.details;
+      const first = details && typeof details === 'object'
+        ? Object.values(details).flat().find((v) => typeof v === 'string') : null;
+      setError(String(first || res.data?.error || 'Could not save this week’s apps.'));
+      return;
+    }
+    setSaved(true);
+    await load();
+  };
+
+  return (
+    <div id="admin-topo-cs-week-apps" className={`${PANEL_CLS} mb-4 px-4 py-4 text-sm sm:px-5`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="font-semibold">This week&rsquo;s apps</div>
+        {write ? (
+          <Segmented
+            id="admin-topo-cs-week-apps-side"
+            label="Which week"
+            value={side}
+            options={[{ value: 'this', label: 'This week' }, { value: 'next', label: 'Next week' }]}
+            onChange={(v) => setSide(v as 'this' | 'next')}
+          />
+        ) : null}
+      </div>
+      <p className="mt-1 text-zinc-500 dark:text-zinc-400">
+        {week ? `Week of Monday ${weekLabel(week.week_start)}. ` : ''}
+        {'Pick two or three public community apps. People try them for the Try this week’s apps challenge.'}
+      </p>
+      {!write ? (
+        <ul className="mt-2 flex flex-col gap-1">
+          {(week?.apps || []).map((a) => (
+            <li key={a.app_id} className="text-zinc-700 dark:text-zinc-300">
+              <span className="font-medium">{a.name}</span>
+              <span className="text-zinc-500 dark:text-zinc-400">{` · ${a.slug}`}</span>
+            </li>
+          ))}
+          {week && !week.apps.length ? (
+            <li className="text-zinc-500 dark:text-zinc-400">No apps picked for this week.</li>
+          ) : null}
+        </ul>
+      ) : (
+        <>
+          <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-3">
+            {slugs.map((value, i) => {
+              const name = nameOf(value);
+              return (
+                <div key={i}>
+                  <label className="sr-only" htmlFor={`admin-topo-cs-week-apps-slug-${i}`}>{`App ${i + 1} slug`}</label>
+                  <Input
+                    id={`admin-topo-cs-week-apps-slug-${i}`}
+                    value={value}
+                    placeholder="project-slug"
+                    onChange={(e) => {
+                      const next = [...slugs];
+                      next[i] = e.target.value;
+                      setSlugs(next);
+                      setSaved(false);
+                    }}
+                  />
+                  {name ? <div className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">{name}</div> : null}
+                </div>
+              );
+            })}
+          </div>
+          <div className="mt-3 flex items-center gap-3">
+            <button
+              id="admin-topo-cs-week-apps-save"
+              type="button"
+              className={BTN.primarySm}
+              disabled={busy || !week}
+              onClick={save}
+            >
+              {busy ? 'Saving…' : 'Save'}
+            </button>
+            {saved ? <span className="text-xs text-emerald-700 dark:text-emerald-400">Saved.</span> : null}
+          </div>
+          <FormError message={error} />
+        </>
+      )}
     </div>
   );
 }
@@ -1002,6 +1156,9 @@ function ChallengeScoringScreen() {
       />
 
       <ScheduleCard schedule={payload?.schedule || null} write={write} busy={busy} onRun={run} />
+
+      {/* #7329: the apps the week's "Try this week's apps" challenge lists. */}
+      <WeekAppsCard write={write} />
 
       {preview ? (
         <div id="admin-topo-cs-preview" className="mb-4">

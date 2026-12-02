@@ -66,6 +66,7 @@ import { useMessages } from '../../../lib/i18n/react';
 import { useStoreState } from '../../../lib/use-store-state';
 import { backsToBot, improveStore, topicBackHref, topicWorkshopHref } from '../../improve/improve-store.js';
 import { placeHandle } from '../workshop/places';
+import { newWorkshopOn } from '../../../lib/new-workshop';
 
 function onBackClick(event: MouseEvent<HTMLAnchorElement>): void {
   const nav = (window as unknown as {
@@ -114,7 +115,8 @@ const CHIP_TEXT: Record<ChipKey, { label: string; name: string }> = {
  * (../workshop/place-store.ts itemReturnPlace).
  */
 export function placeChip(workshopTab: string | null): { to: ChipKey; handle?: string } {
-  if (workshopTab === 'all') return { to: 'allItems' };
+  // With the new Workshop on (../../../lib/new-workshop.ts), All items is the Workshop itself.
+  if (workshopTab === 'all') return newWorkshopOn() ? { to: 'workshop' } : { to: 'allItems' };
   if (workshopTab === 'status' || workshopTab === 'plan') return { to: 'hub' };
   if (workshopTab === 'needs') return { to: 'needs' };
   // #general is the Discussion, named in words (26 Nov 2026).

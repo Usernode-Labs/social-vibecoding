@@ -42,6 +42,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 const { kanbanHtml } = require('./lib/dev-card-html');
 const { SW_VERSION } = require('../public/sw.js');
 
@@ -83,7 +84,7 @@ function makeCtx(over) {
   sandbox.globalThis = sandbox;
   sandbox.PlatformI18n = require('./lib/platform-i18n').englishPlatformI18n();
   vm.createContext(sandbox);
-  vm.runInContext(`${APP_VIEW_SRC}\n;globalThis.__AppView = AppView;`, sandbox);
+  legacyScript(APP_VIEW_SRC, '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   return sandbox;
 }
 
@@ -723,5 +724,5 @@ test('All items is one column until the four fit whole, by its pane, and a switc
   // One way back on a phone, and one Filters button in words.
   assert.match(css, /@media \(max-width: 767\.98px\) \{\n  #dev-workshop \.dev-ws\[data-ws-tab="all"\] \.dev-ws-allbar \[data-ws-page-back\] \{ display: none; \}\n\}/);
   const filters = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'src', 'features', 'dev-board', 'kanban-filters.tsx'), 'utf8');
-  assert.match(filters, /const fits = measuredFits && !phone;/);
+  assert.match(filters, /const fits = measuredFits && \(oneYours \|\| !phone\);/);
 });

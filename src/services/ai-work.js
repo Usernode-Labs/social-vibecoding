@@ -166,11 +166,22 @@ SELECT t.id, t.app_id, mine.own, mine.wrote, t.number, t.kind, t.title AS thread
        ch.id AS change_id, ch.pr_number, ch.status AS change_status, ch.user_id AS change_user,
        ch.title AS change_title, ch.promoted_at, ch.merged_at, ch.live_at, ch.last_activity_at,
        ch.voted, ch.my_vote, ch.check_state, ch.needs_fix,
+       -- 1 Dec 2026 (one task list): its tally while it is up for a vote,
+       -- for the row's "Up for a vote · 2/3"; and whether its project's main
+       -- is having its tests run again after a first failure, which holds an
+       -- approved change's merge for a few minutes (main-watch.js).
+       ch.yes_votes, ch.votes_required, a.main_check_state,
        -- #6282: an update on its way holds the vote the change would ask for.
        -- #6600: and why a takeover's last attempt failed, when it did.
        ch.update_coming, ch.update_ask, ch.update_failed,
        dec.id AS decision_id, dec.status AS decision_status, dec.mine AS decision_mine, dec.my_vote AS decision_vote,
        cl.username AS claimed_by, cl.mine AS claimed_mine,
+       -- 1 Dec 2026 (one task list): who made it, for its row's "who · when",
+       -- and its picture: the change's after still, else the request's own
+       -- screenshot (AppView._briefPicture reads the same two for the
+       -- Workshop's rows).
+       ch.author AS change_author, req.author AS request_author, req.created_by AS request_user,
+       ch.shot_pick, req.image_id AS request_image,
        COALESCE(ch.live_at, ch.merged_at, ch.promoted_at, req.updated_at, t.created_at) AS sort_at,
        -- 1 Nov 2026: their own private thread about its request holds the
        -- bot: it waits for their plan (rules/bot-loop.ts planHoldActiveSql).
@@ -188,7 +199,15 @@ SELECT t.id, t.app_id, mine.own, mine.wrote, t.number, t.kind, t.title AS thread
   JOIN apps a ON a.id = t.app_id
   LEFT JOIN app_collaborators me ON me.app_id = a.id AND me.user_id = $1 AND me.status = 'member'
   LEFT JOIN LATERAL (
-    SELECT r.id, r.title, r.state, r.updated_at FROM requests r
+    SELECT r.id, r.title, r.state, r.updated_at,
+           r.created_by, COALESCE(ru.username, NULLIF(r.author_login, '')) AS author,
+           -- The request's own screenshot, where it was filed from a
+           -- captured screen: the body embeds it as
+           -- ![Screenshot](https://<host>/issue-images/<id>). Only the id is
+           -- read, and drawn from this origin.
+           (regexp_match(r.body, '!\\[[^]]*\\]\\((?:https?://[^/[:space:])]+)?/issue-images/([0-9]{1,12})[#?)[:space:]]'))[1] AS image_id
+      FROM requests r
+      LEFT JOIN users ru ON ru.id = r.created_by
      WHERE r.thread_id = t.id
      ORDER BY (r.number = t.number) DESC, r.number
      LIMIT 1
@@ -197,6 +216,29 @@ SELECT t.id, t.app_id, mine.own, mine.wrote, t.number, t.kind, t.title AS thread
     SELECT cs.id, cs.pr_number, cs.status, cs.user_id, cs.promoted_at, cs.merged_at, cs.live_at,
            cs.last_activity_at, cs.check_state,
            COALESCE(NULLIF(cs.pr_title, ''), NULLIF(cs.session_title, '')) AS title,
+           (SELECT u.username FROM users u WHERE u.id = cs.user_id) AS author,
+           -- Its after still, from verified before & after shots: the first
+           -- declared change's after screen, light, with its small copy.
+           -- 1 Dec 2026: its row picture first, the one the Workshop's rows
+           -- read too (services/shots-row-picture.js), else that small copy.
+           -- 1 Dec 2026: and the same screen's dark copy (same story and
+           -- viewport), where the run took one, so the row is drawn in the
+           -- page's mode (pictureOf; the client picks, live).
+           (SELECT json_build_object('light', l.id, 'lightRow', l.row_width IS NOT NULL,
+                                     'dark', d.id, 'darkRow', d.row_width IS NOT NULL)
+              FROM (SELECT a.id, a.row_width, a.story_id, a.viewport FROM shot_artifacts a
+                     WHERE cs.shots_state = 'verified' AND a.run_id = cs.shots_run_id
+                       AND a.side = 'head' AND a.variant = 'context' AND a.media = 'png'
+                       AND a.theme = 'light' AND (a.thumb_width IS NOT NULL OR a.row_width IS NOT NULL)
+                     ORDER BY (a.row_width IS NOT NULL) DESC, a.story_id, a.viewport
+                     LIMIT 1) l
+              LEFT JOIN LATERAL (
+                SELECT a.id, a.row_width FROM shot_artifacts a
+                 WHERE a.run_id = cs.shots_run_id AND a.story_id = l.story_id AND a.viewport = l.viewport
+                   AND a.side = 'head' AND a.variant = 'context' AND a.media = 'png'
+                   AND a.theme = 'dark' AND (a.thumb_width IS NOT NULL OR a.row_width IS NOT NULL)
+                 ORDER BY (a.row_width IS NOT NULL) DESC
+                 LIMIT 1) d ON TRUE) AS shot_pick,
            EXISTS (SELECT 1 FROM pr_votes v
                     WHERE v.session_id = cs.id AND v.user_id = $1
                       AND v.approval_epoch IS NOT DISTINCT FROM cs.approval_epoch) AS voted,
@@ -204,6 +246,10 @@ SELECT t.id, t.app_id, mine.own, mine.wrote, t.number, t.kind, t.title AS thread
              WHERE v.session_id = cs.id AND v.user_id = $1
                AND v.approval_epoch IS NOT DISTINCT FROM cs.approval_epoch
              LIMIT 1) AS my_vote,
+           (SELECT COUNT(*) FROM pr_votes v
+             WHERE v.session_id = cs.id AND v.vote = 'yes'
+               AND v.approval_epoch IS NOT DISTINCT FROM cs.approval_epoch)::int AS yes_votes,
+           cs.votes_required,
            -- Waits on its author for a fix, as the Workshop's Waiting on you
            -- read it (AppView._workshopNeedsFix): its checks failed, its
            -- preview did not build, or a merge attempt hit a conflict that
@@ -570,11 +616,33 @@ function standing(row, viewerId, now = new Date(), botId = null, work = null, vi
   // "Syncing with main · You said yes", the same words its page draws, and a
   // push that retired their yes (another approval epoch) has none to show.
   if (row.my_vote === 'yes' || row.my_vote === 'no') out.myVote = row.my_vote;
+  // 1 Dec 2026 (one task list): up for a vote, its tally, for the row's
+  // "Up for a vote · 2/3"; how many it needs only once the server has fixed
+  // it (votes_required), else the row says its yes votes alone.
+  if (state.stage === 'up_for_vote' && row.yes_votes != null) {
+    const need = Number(row.votes_required);
+    out.votes = { yes: Number(row.yes_votes) || 0, need: Number.isInteger(need) && need > 0 ? need : null };
+  }
+  // Rule 15: approved and waiting to merge while main's tests are run again
+  // after a first failure (main-watch.js 'confirming'): "Merging in a few
+  // minutes" on its row.
+  if (status === 'promoted' && row.main_check_state === 'confirming'
+      && (state.stage === 'going_live' || code === 'approved_checking')) out.mergeHeld = true;
   // #6282: what was asked for, on an update on its way.
   if ((state.line?.code === 'revising' || state.line?.code === 'update_queued') && row.update_ask) out.ask = clip(row.update_ask);
   // A request nobody has started on for a week says how long.
   if (state.stage === 'reading' && state.line?.code === 'waiting' && row.request_at) {
     const quiet = Math.floor((now - new Date(row.request_at)) / DAY_MS);
+    if (quiet >= 7) out.quietDays = quiet;
+  }
+  // 1 Dec 2026 (one task list): a person's own session for it, open and not
+  // yet up for a vote, with no activity for a week (the 7 days of a claim,
+  // CLAIM_DAYS, and of a paused session) says how long: the tab tags it Not
+  // moving (frontend/src/features/ai/model.ts threadTask). Homeroom bot's
+  // own work is never quiet here: its clocks are its own.
+  if ((state.stage === 'building' || state.stage === 'planning') && status && status !== 'promoted'
+      && status !== 'merging' && !byBot && row.last_activity_at) {
+    const quiet = Math.floor((now - new Date(row.last_activity_at)) / DAY_MS);
     if (quiet >= 7) out.quietDays = quiet;
   }
   return out;
@@ -609,6 +677,43 @@ const stillOf = (t) => (t.work.stage === 'reading' && t.work.line?.code === 'wai
 /** The key a thread's request is matched to its stored state by. */
 const botKey = (slug, number) => `${slug}#${Number(number)}`;
 
+// 1 Dec 2026 (one task list, frontend/src/features/ai/lists.tsx AiCards):
+// a thread's row leads with a picture, as the Workshop's rows do
+// (AppView._briefPicture): its change's after still from verified before &
+// after shots, in its small copy, else its request's own screenshot, else
+// none (the row then shows what it is). Both are same-origin addresses.
+// 1 Dec 2026: the change's row picture where it has one (`?size=row`,
+// services/shots-row-picture.js), the same one the Workshop's rows read.
+// 1 Dec 2026: a change's still is the pair { light, dark } (dark null where
+// the run took none), and the row draws the one in the page's mode
+// (frontend/src/features/dev-board/list/task-model.ts pictureFor). A
+// request's screenshot exists in one mode, so it stays one address.
+const SHOT_ID_RE = /^[0-9a-f]{32}$/;
+function pictureOf(row) {
+  const pick = row.shot_pick && typeof row.shot_pick === 'object' ? row.shot_pick : null;
+  if (row.slug && row.change_id && pick && SHOT_ID_RE.test(String(pick.light || ''))) {
+    const shot = (id, rowCopy) => `/api/apps/${encodeURIComponent(row.slug)}/proposals/${Number(row.change_id)}/shots/${id}?size=${rowCopy === true ? 'row' : 'thumb'}`;
+    return {
+      light: shot(pick.light, pick.lightRow),
+      dark: SHOT_ID_RE.test(String(pick.dark || '')) ? shot(pick.dark, pick.darkRow) : null,
+    };
+  }
+  const image = String(row.request_image || '');
+  return /^[0-9]{1,12}$/.test(image) ? `/issue-images/${image}` : null;
+}
+
+// Who made it, for the row's "who · when": its change's author while a
+// change leads the thread, else whoever filed its request. `whoBot` for
+// Homeroom bot and `whoYou` for the viewer, which the row says in words.
+function whoOf(row, viewerId, botId) {
+  const change = row.change_id != null && row.change_user != null;
+  const id = change ? Number(row.change_user) : row.request_user != null ? Number(row.request_user) : null;
+  const name = change ? row.change_author : row.request_author;
+  if (botId != null && id != null && id === Number(botId)) return { whoBot: true };
+  if (viewerId != null && id != null && id === Number(viewerId)) return { whoYou: true };
+  return name ? { who: String(name) } : {};
+}
+
 function shapeThread(row, viewerId, now, botId, states, viewers) {
   const key = row.slug && row.number != null && row.request_id != null ? botKey(row.slug, row.number) : null;
   const work = (key && states?.get(key)) || (row.change_id && states?.get(`change:${Number(row.change_id)}`)) || null;
@@ -638,6 +743,9 @@ function shapeThread(row, viewerId, now, botId, states, viewers) {
     app: appOf(row),
     change: row.change_id ? { id: Number(row.change_id), number: row.pr_number == null ? null : Number(row.pr_number) } : null,
     href: hrefOf(row),
+    // 1 Dec 2026 (one task list): its row's picture and who made it.
+    pic: pictureOf(row),
+    ...whoOf(row, viewerId, botId),
     ...stand,
     // 24 Nov 2026 (mobile 04): a thread they only wrote in or were named
     // in, not one they asked for, built or follow: In progress draws it
@@ -1001,11 +1109,39 @@ async function workFor(pool, { user, showSelfHosted = false, deps = {} }) {
   const unread = await (deps.threadReads || require('./thread-reads'))
     .unreadFor(pool, user.id, listed.map((t) => t.threadId));
   for (const t of listed) t.unread = unread.get(t.threadId) || 0;
+  await markReleases(pool, [...lists.next, ...lists.waiting], deps);
   return {
     private: privates,
     ...lists,
     named,
   };
+}
+
+// 1 Dec 2026 (release stalls): a merged change of Homeroom itself that the
+// running build does not carry yet carries its release (`release`, the
+// estimate services/release-watch.js releasesFor gives), and the tab tags it
+// "Going live"; one whose release failed past its one retry, or stuck, is
+// `releaseFailed`, and the tab files it under Done as "Release failed"
+// (frontend/src/features/ai/lines.ts). A child app's change, or one still
+// merging, gets neither and reads as it always did. Never throws.
+async function markReleases(pool, threads, deps = {}) {
+  const going = (threads || []).filter((t) => t && t.work && t.work.stage === 'going_live' && t.change && t.change.id);
+  if (!going.length) return;
+  try {
+    const releaseWatch = deps.releaseWatch || require('./release-watch');
+    const ids = going.map((t) => Number(t.change.id));
+    const [releases, failed] = await Promise.all([
+      releaseWatch.releasesFor(pool, ids),
+      releaseWatch.releaseFailedFor ? releaseWatch.releaseFailedFor(pool, ids) : new Set(),
+    ]);
+    for (const t of going) {
+      const id = Number(t.change.id);
+      if (releases.has(id)) t.release = releases.get(id);
+      if (failed.has(id)) t.releaseFailed = true;
+    }
+  } catch (err) {
+    log.warn('ai-work', 'Could not read the releases of changes going live', { err: err.message });
+  }
 }
 
 // ── The tab's lists, for Homeroom bot's answer (30 Oct 2026) ─────────────
@@ -1219,6 +1355,8 @@ module.exports = {
   PRIVATE_MAX,
   LIVE_DAYS,
   standing,
+  pictureOf,
+  whoOf,
   arrange,
   shapePrivate,
   filedKey,

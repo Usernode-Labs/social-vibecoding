@@ -850,15 +850,26 @@ function sessionRouting(sessionId, meta, data) {
   };
 }
 
+// 1 Dec 2026: an event that fans out to the app's viewers (a checks verdict,
+// a preview) names its project, from the routing lookup it already made, so
+// a list of several projects (features/ai/live.ts movesLists) can tell
+// whether it shows that change without a read. Only the slug: the viewers it
+// reaches may already see the project, and the data stays out of it.
+function withProjectSlug(data, routing) {
+  if (!routing.fanout || !routing.appSlug || data.appSlug) return data;
+  return { ...data, appSlug: routing.appSlug };
+}
+
 function broadcastSessionEvent(data) {
   const sessionId = positiveSessionId(data.sessionId);
   const run = (meta) => {
     if (!meta) return;
     const routing = sessionRouting(sessionId, meta, data);
-    deliverSessionEvent(data, routing);
+    const payload = withProjectSlug(data, routing);
+    deliverSessionEvent(payload, routing);
     // One queue per session, so a run's stream costs a few NOTIFYs a
     // second however fast it writes (ws-bus.js publishBatched).
-    wsBus.publishBatched(`session:${sessionId}`, 'session', routing, data);
+    wsBus.publishBatched(`session:${sessionId}`, 'session', routing, payload);
   };
   const entry = sessionMetaFor(sessionId);
   // Events of one session keep their order: while an earlier one still

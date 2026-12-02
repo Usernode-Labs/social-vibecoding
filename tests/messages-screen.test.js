@@ -51,7 +51,7 @@ test('Messages is a hidden React-owned top-level screen with global navigation',
   // (`MAX_TEST_SELECTOR_LEN`, tests/proposal-tests-manifest.test.js) would
   // clip them, and the render tests pin them.
   assert.ok(dapp.tests.some((entry) => entry.expectSelector
-    === '#platform-tabs #platform-tab-home + #platform-tab-ai[href="#homeroom-bot"]'
+    === '#platform-tabs:not(:has(#platform-tab-ai, a.platform-tab[href="#homeroom-bot"])) #platform-tab-home'
       + ' + #platform-tab-messages + #platform-tab-workshop[href="#communities"]'
       + ' + #platform-rail-pinned + #platform-rail-communities + #platform-tab-me'),
   'a declared check pins the bar order');

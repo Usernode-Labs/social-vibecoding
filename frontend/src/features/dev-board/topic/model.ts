@@ -355,6 +355,8 @@ export interface IssueLink {
   n: number;
   title: string;
   href: string;
+  /** This project no longer has the request: drawn as plain text, no link. */
+  missing?: boolean;
 }
 
 /**
@@ -624,6 +626,10 @@ export interface RequestStatusView {
   action: { label: string; title?: string; disabled?: boolean; act?: { fn: string; args?: unknown[] }; href?: string } | null;
   /** A closed request: the words that say so, and no stepper. */
   closed: string | null;
+  /** 1 Dec 2026: how a closed request closed (a vote, an admin, or otherwise), for its timeline's last step. */
+  closedHow?: 'vote' | 'admin' | 'plain' | null;
+  /** When it closed, if known. */
+  closedAt?: string | null;
   /**
    * #6387: the row says a change addresses this request, so the page holds
    * the change section's place while the thread is still being read.
@@ -674,15 +680,24 @@ export interface ChecksExplainView {
 }
 
 /**
- * Fix it from the change's page (./failed-checks.ts): the change whose
- * thread with Homeroom bot it opens. Only for the change's author, on a
- * change still open to more work (app-view.js `_fixChecksView`).
+ * Fix it from the change's page (./failed-checks.ts): the change Homeroom
+ * bot is asked to fix. Only for the change's author, on a change still open
+ * to more work (app-view.js `_fixChecksView`).
  */
 export interface FixChecksView {
   changeId: number;
   prNumber: number | null;
   /** The change's title, for a thread started about it. */
   title?: string | null;
+  /** The first blocking check that failed, named in the ready message. */
+  failing?: string | null;
+  /**
+   * Homeroom bot can update the change when asked in its thread: its author
+   * made it in their own coding tool (services/homeroom-bot-takeover.js
+   * mayAsk). Fix it then writes the message in the page's reply box; else it
+   * opens the private thread.
+   */
+  inThread?: boolean;
 }
 
 /** #4455: the Votes card or the Testing card under a change's summary. */

@@ -27,6 +27,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 const { loadTsx, renderComponent } = require('./lib/render-tsx');
 const { message } = require('./lib/platform-i18n');
 
@@ -37,6 +38,8 @@ const appSource = read('public/js/app.js');
 const css = read('public/css/app.css');
 
 // ── 1. The map ────────────────────────────────────────────────────────
+
+const css0 = () => fs.readFileSync(path.join(__dirname, '..', 'public/css/app.css'), 'utf8');
 
 test('every screen root but the app view belongs to a tab', () => {
   const { TAB_FOR_SCREEN } = loadTsx('frontend/src/features/nav/nav-store.js');
@@ -72,7 +75,8 @@ test('the tabs are the ones the bar renders', () => {
   // others you are in. One Home (#6361) had left it none. Needs you, the
   // page left of the old Communities screen, is still Home's. The tab also
   // lights for a project's own Workshop (app.js, below).
-  assert.deepEqual(sections, ['ai', 'home', 'me', 'messages', 'workshop']);
+  assert.deepEqual(sections, ['home', 'me', 'messages', 'workshop']);
+  assert.equal(TAB_FOR_SCREEN['ai-screen'], 'workshop', 'All workshop threads is under Communities (1 Dec 2026)');
   assert.equal(TAB_FOR_SCREEN['communities-screen'], 'workshop', 'the key is still `workshop`');
   assert.equal(TAB_FOR_SCREEN['workshop-screen'], 'home', 'Needs you is a page under Home');
   assert.deepEqual({ ...RAIL_TAB_FOR_SCREEN }, {});
@@ -83,8 +87,11 @@ test('the tabs are the ones the bar renders', () => {
   // The sidebar's order is the markup's; app.css orders the phone's five,
   // with Communities next to Home (One Home, #6361: AI above Messages,
   // Discover gone).
-  assert.deepEqual(keys, ['home', 'ai', 'messages', 'workshop', 'me']);
-  assert.match(bar, /const tab = routedTab === 'messages' && bot \? 'ai' : routedTab;/);
+  // 1 Dec 2026: the Homeroom bot tab left both bars; its page, All workshop
+  // threads, is under Communities, which is lit there (`ai` is still what
+  // the router publishes for it, and for a topic opened from it).
+  assert.deepEqual(keys, ['home', 'messages', 'workshop', 'me']);
+  assert.match(bar, /const tab = \(routedTab === 'messages' && bot\) \|\| routedTab === 'ai' \? 'workshop' : routedTab;/);
   assert.match(read('frontend/src/features/messages/store.ts'),
     /bot: !!state\.route\.open && !!botId && state\.route\.conversationId === botId,/);
 });
@@ -94,9 +101,10 @@ test('the tabs are the ones the bar renders', () => {
 test('the initial render is the markup the prerender ships', () => {
   const html = renderComponent('frontend/src/features/nav/tab-bar.tsx', 'PlatformTabs', {});
 
-  for (const key of ['home', 'messages', 'ai', 'workshop', 'me']) {
+  for (const key of ['home', 'messages', 'workshop', 'me']) {
     assert.match(html, new RegExp(`id="platform-tab-${key}"`), `#platform-tab-${key} renders`);
   }
+  assert.doesNotMatch(html, /id="platform-tab-ai"|id="platform-tabs-ai-badge"|href="#homeroom-bot"/, 'no Homeroom bot tab (1 Dec 2026)');
   assert.match(html, /id="platform-tabs"/);
 
   // NO tab is lit before the router has said anything. The store's INITIAL is
@@ -117,7 +125,7 @@ test('Home is the one tab addressed as a path, so a modified click opens a tab',
   const html = renderComponent('frontend/src/features/nav/tab-bar.tsx', 'PlatformTabs', {});
   assert.match(html, /id="platform-tab-home"[^>]*href="\/"/);
   for (const [key, href] of [
-    ['messages', '#messages'], ['ai', '#homeroom-bot'],
+    ['messages', '#messages'],
     ['workshop', '#communities'], ['me', '#profile'],
   ]) {
     assert.match(html, new RegExp(`id="platform-tab-${key}"[^>]*href="${href.replace('#', '\\#')}"`));
@@ -146,7 +154,7 @@ function harness({ phone = false } = {}) {
     PlatformUI: { transition(fn, opts) { fn(); opts?.after?.(); } },
   });
   context.window = context;
-  vm.runInContext(appSource, context);
+  legacyScript(appSource).runInContext(context);
   const { App } = context;
   const lit = [];
   context.UsernodeReact = { nav: { setScreen: (id) => lit.push(id) } };
@@ -1043,26 +1051,17 @@ test('a plain press on another tab lights it and slides first; the router answer
   assert.match(src, /if \(!pending\.current \|\| pending\.current\.key !== tab\) return;\s*pending\.current\.cancel\(\);\s*pending\.current = null;\s*setPressed\(null\);/);
 });
 
-// #6714: a press on the AI tab from a project's page carries that project
-// into the tab's address, so its filter offers it and starts on it.
-test('#6714: the AI tab pressed from a project carries the project, and nothing else does', () => {
+// #6714 carried a project into the AI tab's address when it was pressed from
+// a project's page. The tab left the bars on 1 Dec 2026; the Workshop
+// switcher's All projects and the Communities page's card open its page.
+test('the Homeroom bot tab is gone from both bars, and every tab press takes its own href (1 Dec 2026)', () => {
   const src = read('frontend/src/features/nav/tab-bar.tsx');
-  const at = src.indexOf('function tabHref(');
-  const href = src.slice(at, src.indexOf('/**', at));
-  assert.match(href, /if \(key !== 'ai' \|\| navStore\.get\(\)\.screen !== 'app-view'\) return href;/,
-    'only the AI tab, and only on a project');
-  assert.match(href, /\.App\?\.currentApp;/, 'the project on screen');
-  assert.match(href, /return botTabAddress\(slug \|\| null\);/, 'its chip, chosen');
+  assert.doesNotMatch(src, /function tabHref\(/);
+  assert.doesNotMatch(src, /key: 'ai' as const/);
+  assert.doesNotMatch(src, /botTabAddress/);
   const click = src.slice(src.indexOf('const onTabClick = '), src.indexOf('return (', src.indexOf('const onTabClick = ')));
-  assert.match(click, /const ask = href;\s*href = tabHref\(key, href\);/,
-    'the press resolves its destination, the rendered href kept to tell them apart');
-  assert.match(click, /press\(event\.currentTarget, key, \(\) => goToTab\(key, href\), fallback\)/,
-    'the press navigates to the addressed destination');
-  assert.match(click, /if \(href !== ask\) \{\s*event\.preventDefault\(\);\s*window\.location\.assign\(href\);\s*return;\s*\}/,
-    'a press the pill cannot slide takes the addressed destination');
-  // The rendered href stays the bare tab: the prerender and a modified click
-  // (a new tab) are unchanged.
-  assert.match(src, /\{ key: 'ai' as const, label: 'core:tabs\.ai', href: '#homeroom-bot', Icon: HomeroomBotIcon \},/);
+  assert.match(click, /press\(event\.currentTarget, key, \(\) => goToTab\(key, href\), fallback\)/);
+  assert.equal(JSON.parse(read('frontend/locales/en/core.json'))['tabs.ai'], undefined, 'its label is gone');
 });
 
 // ── #5730: a Communities press from Me or Messages lands on Communities ──
@@ -1405,10 +1404,11 @@ test('#2795, #2798: the peeked strip is the frosted one and fades; a blue hover 
     'the outline fades in with the fill');
 });
 
-test('#6194: the bot\'s count says what it counts when pointed at', () => {
+test('#6194: the bot\'s count says what it counts when pointed at, on Communities since 1 Dec 2026', () => {
   const src = read('frontend/src/features/nav/tab-bar.tsx');
-  // The AI badge's tooltip is built from the count the badge shows.
-  assert.match(src, /title=\{t\('core:tabs\.unreadAiTitle', \{ count: ai \}\)\}/);
+  // The bot's unread messages ride Communities' grey count, whose tooltip says them.
+  assert.match(src, /count=\{communities \+ ai\}\s*id="platform-tabs-badge-communities"/);
+  assert.match(src, /title=\{ai \? t\('core:tabs\.unreadAiTitle', \{ count: ai \}\) : undefined\}/);
   // Only above zero: at zero the badge is hidden, and the prerender (count 0)
   // ships no title, so the first client render still agrees.
   assert.match(src, /title=\{count > 0 \? title : undefined\}/);
@@ -1432,19 +1432,21 @@ test('the folded Duo\'s corner shifts the bar\'s cells, never its shape (6072)',
 
 test('the bar is read in the order it is drawn, on every layout; the markup keeps the rail\'s (audit N01, phone review #81)', () => {
   const { TAB_DRAWN_ORDER, tabReadingOrder } = loadTsx('frontend/src/features/nav/tab-bar.tsx');
-  // The five, then the sidebar's Recents and the foot, in the order app.css's
-  // `order` draws them (TWO ORDERS, ONE MARKUP): Communities, fourth in the
-  // markup, is second, on the phone's bar, the Duo's strip and the sidebar.
+  // The four (1 Dec 2026: the Homeroom bot tab left the bars), then the
+  // sidebar's Recents and the foot, in the order app.css's `order` draws
+  // them (TWO ORDERS, ONE MARKUP): Communities, third in the markup, is
+  // second, on the phone's bar, the Duo's strip and the sidebar.
   assert.deepEqual([...TAB_DRAWN_ORDER], [
-    'platform-tab-home', 'platform-tab-workshop', 'platform-tab-ai', 'platform-tab-messages',
+    'platform-tab-home', 'platform-tab-workshop', 'platform-tab-messages',
     'platform-rail-pinned', 'platform-rail-communities', 'platform-tab-me', 'platform-rail-settings',
   ]);
+  assert.doesNotMatch(css0(), /#platform-tab-ai\b/, 'no rule is left for the retired tab');
   const css = fs.readFileSync(path.join(__dirname, '..', 'public/css/app.css'), 'utf8');
   const block = css.slice(css.indexOf('/* TWO ORDERS, ONE MARKUP'));
-  const drawn = ['home', 'ai', 'messages', 'workshop']
+  const drawn = ['home', 'messages', 'workshop']
     .map((k) => [k, Number(new RegExp(`\\n#platform-tab-${k} \\{ order: (-?\\d+); \\}`).exec(block)[1])])
     .sort((a, b) => a[1] - b[1]).map(([k]) => `platform-tab-${k}`);
-  assert.deepEqual(TAB_DRAWN_ORDER.slice(0, 4), drawn, 'aria-owns follows the bar\'s own order');
+  assert.deepEqual(TAB_DRAWN_ORDER.slice(0, 3), drawn, 'aria-owns follows the bar\'s own order');
   // ONE ORDER ON EVERY LAYOUT: the four rules stand outside any media query.
   const rules = block.slice(0, block.indexOf('#platform-tab-messages { order: -2; }'));
   assert.doesNotMatch(rules.slice(rules.lastIndexOf('*/')), /@media/, 'not the phone\'s alone');
@@ -1476,7 +1478,6 @@ test('the Tab key moves through the bar in its drawn order, on every layout (aud
   const markup = [
     ['app-left', null], // iPhone Duo's Apps section: first in the markup and drawn first
     ['home', 'platform-tab-home'],
-    ['ai', 'platform-tab-ai'],
     ['messages', 'platform-tab-messages'],
     ['communities', 'platform-tab-workshop'],
     ['pin-a', 'platform-rail-pinned'],
@@ -1486,7 +1487,7 @@ test('the Tab key moves through the bar in its drawn order, on every layout (aud
     ['settings', 'platform-rail-settings'],
   ];
   const order = drawnFocusOrder(markup, (item) => item[1]).map((item) => item[0]);
-  assert.deepEqual(order, ['app-left', 'home', 'communities', 'ai', 'messages', 'pin-a', 'recent-a', 'recent-b', 'me', 'settings'],
+  assert.deepEqual(order, ['app-left', 'home', 'communities', 'messages', 'pin-a', 'recent-a', 'recent-b', 'me', 'settings'],
     'Communities next to Home, Recents in their own order, you and your settings last');
   const src = fs.readFileSync(path.join(__dirname, '..', 'frontend/src/features/nav/tab-bar.tsx'), 'utf8');
   assert.match(src, /bar\.addEventListener\('keydown', onKey\);/, 'from the effect, never in the prerender');

@@ -17,6 +17,10 @@
  *
  *   Search (from 768px)  filters both groups by name. A phone has no field:
  *                        the two groups fit a screen or two.
+ *   All communities      two cards above the groups (./all-cards.tsx, 1 Dec
+ *                        2026): Needs you, which opens `#needs`, and All
+ *                        workshop threads, which opens `#homeroom-bot`, the
+ *                        Homeroom bot tab's page until the tab left the bars.
  *   Pinned               `home_community_pins` (services/home-pins.js), the
  *                        account's list. Edit lets each be unpinned, which
  *                        moves it to Joined when you are a member; a pin made
@@ -66,6 +70,7 @@ import { ActionTile, HEAD_ACTION, NeedsTile, PinTile } from '../home/pinned-comm
 import { matchesQuery, rankCommunities } from '../home/use-home-query';
 import { WipCard, WipCta, WipHeadMore } from '../home/wip-kit';
 import { CommunityPageCard, type CardCommunity } from './card';
+import { AllCommunitiesCards } from './all-cards';
 
 /** A group drawn as community cards (./card.tsx): app.css `.cm-grid` lays them out. */
 const CARDS = 'cm-grid';
@@ -278,6 +283,10 @@ export function CommunitiesScreen() {
             </WipCta>
           ) : null}
         </div>
+
+        {/* ALL COMMUNITIES (1 Dec 2026, ./all-cards.tsx): Needs you and All
+            workshop threads, every community at once, above Pinned. */}
+        <AllCommunitiesCards shown={shown} ready={state.ready} />
 
         <section id="communities-pinned-section" className="px-3" hidden={!showPinned}>
           <SectionHeading action={editOn === 'pinned' ? edit : null}>

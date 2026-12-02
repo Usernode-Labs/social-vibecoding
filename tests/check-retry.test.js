@@ -17,6 +17,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyFile, legacySource } = require('./lib/legacy-script');
 const visuals = require('../src/services/visuals');
 const { message } = require('./lib/platform-i18n');
 
@@ -148,9 +149,7 @@ test('the row keeps its reason when it only passed because of a retry', () => {
   sandbox.window = sandbox; sandbox.globalThis = sandbox;
   sandbox.PlatformI18n = require('./lib/platform-i18n').englishPlatformI18n();
   vm.createContext(sandbox);
-  vm.runInContext(
-    `${read('public/js/merge-status.js')}\n`
-    + `${read('public/js/app-view.js')}\n;globalThis.__AppView = AppView;`, sandbox);
+  legacyFile('public/js/merge-status.js', '\n', legacySource('public/js/app-view.js'), '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   const AppView = sandbox.__AppView;
   assert.equal(
     AppView._checkReason({ runs: 4, fails: 2, passedOnRetry: true, failureReason: '1 console error on load' }),
@@ -191,9 +190,7 @@ test('the unit suite\'s failure excerpts reach the verdict row and are drawn und
   sandbox.window = sandbox; sandbox.globalThis = sandbox;
   sandbox.PlatformI18n = require('./lib/platform-i18n').englishPlatformI18n();
   vm.createContext(sandbox);
-  vm.runInContext(
-    `${read('public/js/merge-status.js')}\n`
-    + `${read('public/js/app-view.js')}\n;globalThis.__AppView = AppView;`, sandbox);
+  legacyFile('public/js/merge-status.js', '\n', legacySource('public/js/app-view.js'), '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   const v = sandbox.__AppView._checksVerdictView({
     check_state: 'failing',
     test_results: [{

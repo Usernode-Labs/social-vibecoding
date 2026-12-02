@@ -36,6 +36,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 const { loadTsx, renderToHtml, createElement } = require('./lib/render-tsx');
 
 const ROOT = path.join(__dirname, '..');
@@ -215,7 +216,7 @@ function router({ launcher = [WHITEBOARD, PLATFORM], record = null, known = [] }
     },
   });
   context.window = context;
-  vm.runInContext(APP_JS, context);
+  legacyScript(APP_JS).runInContext(context);
   context.UsernodeReact = {
     nav: {
       setScreen() {}, setViewer() {}, park: (app) => parks.push(app),

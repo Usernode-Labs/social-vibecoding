@@ -11,7 +11,7 @@ const threadMentions = require('../services/thread-mentions');
 const aiVisits = require('../services/ai-visits');
 const log = require('../services/logger');
 const { sameOriginBrowserOnly } = require('../middleware/same-site-browser');
-const { appChatReadLimiter, appChatLoadLimiter, userDirectoryLimiter } = require('../middleware/rate-limits');
+const { appChatReadLimiter, appChatLoadLimiter, appOpenMarkLimiter, userDirectoryLimiter } = require('../middleware/rate-limits');
 
 const IS_STAGING = process.env.USERNODE_ENV === 'staging';
 
@@ -48,8 +48,17 @@ function demoWork() {
   const anchor = now >= todayNoon + 3600000 ? todayNoon : todayNoon - 86400000;
   const day = (minutes) => new Date(anchor - minutes * 60000).toISOString();
   const issue = (a, n) => `#app/${a.slug}/dev/issues/${n}`;
+  // 1 Dec 2026 (one task list): the rows' pictures, the starters' own
+  // example screens (public/illustrations/starters/), standing in for a
+  // change's after still or a request's screenshot; and who made each.
+  const pic = (name) => `/illustrations/starters/${name}.png`;
+  // Homeroom itself, so the new Workshop's list on its project has a private
+  // thread of the viewer's to mark Only you (one open, one done this week).
+  const homeroom = { slug: 'usernode-2d5619', name: 'Homeroom', icon_url: null, icon_emoji: null };
   return withWords({
     private: [
+      { rootId: -9106, title: 'Staging demo: a private idea about Homeroom', kind: 'ask', app: homeroom, at: at(1) },
+      { rootId: -9107, title: 'Staging demo: a private thread about Homeroom, marked done', kind: 'idea', app: homeroom, at: at(3), state: 'done', doneAt: at(3) },
       { rootId: -9101, title: 'Staging demo idea: a calendar for the garden', kind: 'idea', app: null, at: at(2) },
       { rootId: -9102, title: 'Staging demo draft: sort by date', kind: 'draft_request', app, at: at(5) },
       // #6250: a private thread filed as a request keeps its row and says
@@ -60,32 +69,41 @@ function demoWork() {
       { rootId: -9104, title: 'Staging demo: a private thread marked done this week', kind: 'idea', app, at: at(6), state: 'done', doneAt: at(6) },
     ],
     needs: [
-      { threadId: -9210, number: 9210, kind: 'work', title: 'Staging demo: a reminder email', app, change: null, href: issue(app, 9210), group: 'needs', work: { stage: 'waiting_for_you', why: 'plan' }, at: at(4), unread: 1 },
-      { threadId: -9214, number: 9214, kind: 'work', title: 'Staging demo: a points table for the season', app, change: null, href: issue(app, 9214), group: 'needs', work: { stage: 'waiting_for_you', why: 'decide' }, at: at(7) },
+      { threadId: -9210, number: 9210, kind: 'work', title: 'Staging demo: a reminder email', app, change: null, href: issue(app, 9210), group: 'needs', work: { stage: 'waiting_for_you', why: 'plan' }, at: at(4), unread: 1, pic: pic('signup-rsvp'), whoYou: true },
+      { threadId: -9214, number: 9214, kind: 'work', title: 'Staging demo: a points table for the season', app, change: null, href: issue(app, 9214), group: 'needs', work: { stage: 'waiting_for_you', why: 'decide' }, at: at(7), whoYou: true },
       { threadId: -9215, number: 9215, kind: 'work', title: 'Staging demo: a high score board', app: game, change: null, href: issue(game, 9215), group: 'needs', work: { stage: 'stopped', reason: 'build_failed' }, at: at(9) },
       // #6284: the bot stopped at its own limit on a change's failing checks.
       // The row's own words and Try again pill are what its shots show.
       { threadId: -9219, number: 9219, kind: 'work', title: 'Staging demo: a change the bot stopped fixing', app, change: { id: -9219, number: 9219 }, href: issue(app, 9219), group: 'needs', work: { stage: 'stopped', reason: 'fix_stopped' }, at: at(10) },
       // A change of the person's own whose checks failed: Fix it.
-      { threadId: -9227, number: 9227, kind: 'work', title: 'Staging demo: your change whose checks failed', app, change: { id: -9227, number: 9228 }, href: issue(app, 9227), group: 'needs', work: { stage: 'checking', line: { code: 'checks_failing' } }, fixYours: true, at: at(12) },
+      { threadId: -9227, number: 9227, kind: 'work', title: 'Staging demo: your change whose checks failed', app, change: { id: -9227, number: 9228 }, href: issue(app, 9227), group: 'needs', work: { stage: 'checking', line: { code: 'checks_failing' } }, fixYours: true, at: at(12), pic: pic('grocery-list'), whoYou: true },
     ],
     next: [
-      { threadId: -9201, number: 9201, kind: 'work', title: 'Staging demo: dark mode', app, change: { id: -9201, number: 9202 }, href: issue(app, 9201), group: 'next', work: { stage: 'going_live' }, at: day(10), unread: 1 },
-      { threadId: -9208, number: 9208, kind: 'work', title: 'Staging demo: tag filter', app, change: { id: -9208, number: 9209 }, href: issue(app, 9208), group: 'next', work: { stage: 'building' }, at: day(20), by: 'bot' },
+      { threadId: -9201, number: 9201, kind: 'work', title: 'Staging demo: dark mode', app, change: { id: -9201, number: 9202 }, href: issue(app, 9201), group: 'next', work: { stage: 'going_live' }, at: day(10), unread: 1, pic: pic('poll-dinner'), whoBot: true },
+      { threadId: -9208, number: 9208, kind: 'work', title: 'Staging demo: tag filter', app, change: { id: -9208, number: 9209 }, href: issue(app, 9208), group: 'next', work: { stage: 'building' }, at: day(20), by: 'bot', whoYou: true },
       { threadId: -9216, number: 9216, kind: 'work', title: 'Staging demo: a sound toggle', app: game, change: null, href: issue(game, 9216), group: 'next', work: { stage: 'building', line: { code: 'claimed', by: 'staging-demo-partner' } }, at: at(5), by: 'someone' },
+      // 1 Dec 2026 (one task list): a change of the person's own, started and
+      // left alone for twelve days: Not moving, in Needs you (Take a look).
+      { threadId: -9230, number: 9230, kind: 'work', title: 'Staging demo: a change you started and left', app: game, change: { id: -9230, number: 9231 }, href: issue(game, 9230), group: 'next', work: { stage: 'building' }, at: at(300), by: 'you', whoYou: true, quietDays: 12 },
     ],
     waiting: [
-      { threadId: -9203, number: 9203, kind: 'work', title: 'Staging demo: search the board', app, change: { id: -9203, number: 9204 }, href: issue(app, 9203), group: 'waiting', work: { stage: 'up_for_vote' }, at: day(30), myVote: 'yes' },
+      { threadId: -9203, number: 9203, kind: 'work', title: 'Staging demo: search the board', app, change: { id: -9203, number: 9204 }, href: issue(app, 9203), group: 'waiting', work: { stage: 'up_for_vote' }, at: day(30), myVote: 'yes', pic: pic('tier-list-games'), who: 'staging-demo-partner' },
       { threadId: -9212, number: null, kind: 'decision', title: 'Staging demo: a new card picture', app, change: null, href: `#app/${app.slug}/dev/governance/9212`, group: 'waiting', work: { stage: 'up_for_vote' }, at: day(40), myVote: null },
       { threadId: -9211, number: 9211, kind: 'work', title: 'Staging demo: export to a spreadsheet', app, change: null, href: issue(app, 9211), group: 'waiting', work: { stage: 'building', line: { code: 'held_waiting' } }, at: day(50) },
       { threadId: -9217, number: 9217, kind: 'work', title: 'Staging demo: two-player mode', app: game, change: null, href: issue(game, 9217), group: 'waiting', work: { stage: 'building', line: { code: 'queued' } }, at: at(2) },
       { threadId: -9205, number: 9205, kind: 'work', title: 'Staging demo: print view', app, change: null, href: issue(app, 9205), group: 'waiting', work: { stage: 'reading', line: { code: 'waiting' } }, at: at(240), quietDays: 10 },
       { threadId: -9220, number: 9220, kind: 'work', title: 'Staging demo: a page for each month', app: album, change: null, href: issue(album, 9220), group: 'waiting', work: { stage: 'building', line: { code: 'queued' } }, at: at(4) },
+      // 1 Dec 2026 (one task list): the person's own change just submitted,
+      // its checks still running: Checking, being made, not up for a vote.
+      { threadId: -9232, number: 9232, kind: 'work', title: 'Staging demo: your change being checked', app: game, change: { id: -9232, number: 9233 }, href: issue(game, 9232), group: 'waiting', work: { stage: 'checking' }, at: at(1), by: 'you', whoYou: true },
+      // And a request of theirs whose claim lapsed twelve days ago: not
+      // started, so Needs you, Take a look.
+      { threadId: -9234, number: 9234, kind: 'work', title: 'Staging demo: your request, claimed and left', app: game, change: null, href: issue(game, 9234), group: 'waiting', work: { stage: 'reading', line: { code: 'waiting' } }, at: at(290), whoYou: true, quietDays: 12 },
     ],
     live: [
-      { threadId: -9206, number: 9206, kind: 'work', title: 'Staging demo: weekly digest', app, change: { id: -9206, number: 9207 }, href: issue(app, 9206), group: 'live', work: { stage: 'live' }, at: at(30), unread: 1 },
-      { threadId: -9218, number: 9218, kind: 'work', title: 'Staging demo: a pause button', app: game, change: { id: -9218, number: 9219 }, href: issue(game, 9218), group: 'live', work: { stage: 'live' }, at: at(50) },
-      { threadId: -9221, number: 9221, kind: 'work', title: 'Staging demo: a bigger cover picture', app: picture, change: { id: -9221, number: 9222 }, href: issue(picture, 9221), group: 'live', work: { stage: 'live' }, at: at(26) },
+      { threadId: -9206, number: 9206, kind: 'work', title: 'Staging demo: weekly digest', app, change: { id: -9206, number: 9207 }, href: issue(app, 9206), group: 'live', work: { stage: 'live' }, at: at(30), unread: 1, pic: pic('chore-list'), whoBot: true },
+      { threadId: -9218, number: 9218, kind: 'work', title: 'Staging demo: a pause button', app: game, change: { id: -9218, number: 9219 }, href: issue(game, 9218), group: 'live', work: { stage: 'live' }, at: at(50), pic: pic('challenge-steps'), whoYou: true },
+      { threadId: -9221, number: 9221, kind: 'work', title: 'Staging demo: a bigger cover picture', app: picture, change: { id: -9221, number: 9222 }, href: issue(picture, 9221), group: 'live', work: { stage: 'live' }, at: at(26), pic: pic('tier-list-cities'), who: 'staging-demo-partner' },
       { threadId: -9223, number: 9223, kind: 'work', title: 'Staging demo: roll two dice', app: dice, change: { id: -9223, number: 9224 }, href: issue(dice, 9223), group: 'live', work: { stage: 'live' }, at: at(60) },
       { threadId: -9225, number: 9225, kind: 'work', title: 'Staging demo: a hint button', app: puzzle, change: { id: -9225, number: 9226 }, href: issue(puzzle, 9225), group: 'live', work: { stage: 'live' }, at: at(80) },
     ],
@@ -108,7 +126,7 @@ function withWords(lists) {
 // and a community the person left, so its months, its projects, its kinds
 // and Earlier months all have something to show. Its second page is the
 // `before` the first one names.
-function demoHistory({ before = null, project = null, kind = null } = {}, now = Date.now()) {
+function demoFinished({ project = null, kind = null } = {}, now = Date.now()) {
   const app = { slug: 'staging-demo-your-app', name: 'Staging demo app', icon_url: null, icon_emoji: null };
   const game = { slug: 'staging-demo-emoji-icon', name: 'Staging demo emoji icon', icon_url: null, icon_emoji: '🎮' };
   const left = { slug: 'staging-demo-left', name: 'Staging demo community you left', icon_url: null, icon_emoji: '📚' };
@@ -130,10 +148,13 @@ function demoHistory({ before = null, project = null, kind = null } = {}, now = 
     { key: 'thread:-9314', threadId: -9314, number: null, title: 'Staging demo: club colours, passed', app: game, href: `#app/${game.slug}/dev/governance/9314`, at: day(50), kind: 'vote', outcome: 'passed', decision: true, myVote: 'yes' },
     { key: 'thread:-9315', threadId: -9315, number: 9315, title: 'Staging demo: a first version', app, href: issue(app, 9315), at: day(60), kind: 'change', outcome: 'live', by: 'bot' },
   ];
+  return all.filter((r) => (!project || (r.app && r.app.slug === project)) && (!kind || r.kind === kind));
+}
+
+function demoHistory({ before = null, project = null, kind = null } = {}, now = Date.now()) {
+  const day = (days) => new Date(now - days * 86400000).toISOString();
   const cut = aiHistory.parseBefore(before);
-  const rows = all.filter((r) => (!cut || r.at < cut)
-    && (!project || (r.app && r.app.slug === project))
-    && (!kind || r.kind === kind));
+  const rows = demoFinished({ project, kind }, now).filter((r) => !cut || r.at < cut);
   // Two pages: what finished in the last five weeks, then the rest.
   const page = cut ? rows : rows.filter((r) => r.at >= day(35));
   const rest = rows.length > page.length;
@@ -253,6 +274,55 @@ function aiWorkRoutes(config = {}) {
     }
   });
 
+  // GET /api/ai/history/weeks (1 Dec 2026, one task list): Done's earlier
+  // weeks on the Homeroom bot tab, across every project: each week before
+  // this one in which something of theirs finished, with how many went live
+  // (services/ai-history.js weeksFor). The same filters as History.
+  //   ?project=<slug>  ?kind=change|request|vote|solo
+  //   → { weeks: [{ start: ISO Monday, live, done, partial? }] }
+  router.get('/api/ai/history/weeks', async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    try {
+      if (!req.user?.id) return res.status(401).json({ error: 'Not authenticated' });
+      const project = typeof req.query.project === 'string' && req.query.project ? req.query.project : null;
+      const kind = aiHistory.KINDS.has(req.query.kind) ? req.query.kind : null;
+      if (IS_STAGING && req.query.demo === '1') {
+        const monday = new Date(aiHistory.mondayUtc(Date.now())).toISOString();
+        return res.json({ weeks: aiHistory.weekBuckets(demoFinished({ project, kind }).filter((r) => r.at < monday)) });
+      }
+      const showSelfHosted = !!req.user.isAdmin || !!config.selfAppPublicVoting;
+      return res.json(await aiHistory.weeksFor(pool, { user: req.user, showSelfHosted, project, kind }));
+    } catch (err) {
+      log.error('ai-work', 'Failed to read the AI tab\'s weeks', { message: err.message });
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
+  // GET /api/ai/history/week?start=<YYYY-MM-DD> (1 Dec 2026): one of those
+  // weeks' own page, what finished in it across every project, newest
+  // first (services/ai-history.js weekFor). `start` is the week's Monday.
+  //   → { start, rows: Row[], partial }
+  router.get('/api/ai/history/week', async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    try {
+      if (!req.user?.id) return res.status(401).json({ error: 'Not authenticated' });
+      const start = aiHistory.parseWeek(req.query.start);
+      if (start == null) return res.status(400).json({ error: 'Invalid week' });
+      const project = typeof req.query.project === 'string' && req.query.project ? req.query.project : null;
+      const kind = aiHistory.KINDS.has(req.query.kind) ? req.query.kind : null;
+      if (IS_STAGING && req.query.demo === '1') {
+        const from = new Date(start).toISOString();
+        const to = new Date(start + 7 * 86400000).toISOString();
+        return res.json({ start: from, rows: demoFinished({ project, kind }).filter((r) => r.at >= from && r.at < to), partial: false });
+      }
+      const showSelfHosted = !!req.user.isAdmin || !!config.selfAppPublicVoting;
+      return res.json(await aiHistory.weekFor(pool, { user: req.user, showSelfHosted, start, project, kind }));
+    } catch (err) {
+      log.error('ai-work', 'Failed to read a week of the AI tab\'s history', { message: err.message });
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
   // GET /api/ai/search?q=<words> (13 Nov 2026): the Homeroom bot tab's
   // search, in what was said: the signed-in person's own chat with Homeroom
   // bot and its threads (services/ai-search.js), the newest matches first.
@@ -281,6 +351,32 @@ function aiWorkRoutes(config = {}) {
       return res.json(await aiSearch.searchFor(pool, { user: req.user, q }));
     } catch (err) {
       log.error('ai-work', 'Failed to search the chat with Homeroom bot', { message: err.message });
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
+  // GET /api/apps/:slug/message-search?q= (1 Dec 2026, one task list): the
+  // messages in this project's threads that say q, for the new Workshop's
+  // List, which lists them under its cards as the Homeroom bot tab lists
+  // what was said in your chat with the bot (services/ai-search.js
+  // searchProject).
+  //   → { q, rows: [{ messageId, kind, ref, prNumber, threadTitle, who, mine,
+  //                   snippet, ranges: [start, end][], at }], more }
+  // Who may see the project is the app-access check's; reading is not taking
+  // part, so there is no join gate. A browser's read, limited as the tab's
+  // search is.
+  router.get('/api/apps/:slug/message-search', userDirectoryLimiter, sameOriginBrowserOnly, async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    try {
+      const app = await appAccess.getAppForUser(
+        pool, req.params.slug, req.user, 'view', appAccess.ACCESS_COLUMNS
+      );
+      if (!app) return res.status(404).json({ error: 'App not found' });
+      const q = aiSearch.cleanQuery(req.query.q);
+      if (q.length < aiSearch.MIN_CHARS) return res.json({ q, rows: [], more: false });
+      return res.json(await aiSearch.searchProject(pool, { appId: app.id, userId: req.user?.id ?? null, q }));
+    } catch (err) {
+      log.error('ai-work', 'Failed to search a project\'s threads', { message: err.message });
       return res.status(500).json({ error: 'Internal server error' });
     }
   });
@@ -331,13 +427,13 @@ function aiWorkRoutes(config = {}) {
   // writes, not a connector's: on no list (services/cli-api-policy.js is
   // fail-closed), same-origin only, never cached.
   //
-  // POST /api/ai/visit { visit? } — the tab is showing the list. `visit` is
+  // POST /api/ai/visit { visit?, app?, seen? } — the tab is showing the list. `visit` is
   // the token this browser tab had before a reload, if any.
   //   → { visit, since: ISO | null, seen: { needs, busy, done } | null }
-  // POST /api/ai/visit/seen { visit, seen, left? } — what the list has in
+  // POST /api/ai/visit/seen { visit, seen, left?, app? } — what the list has in
   // view now, while it is up or (`left`) as it leaves. → { ok: true }; 400
   // when `seen` is not one.
-  // POST /api/ai/visit/opened { visit, band, identity, standing } — a row
+  // POST /api/ai/visit/opened { visit, band, identity, standing, app? } — a row
   // was opened, so the last visit's record learns it was seen and its dot
   // goes for the rest of the visit (24 Nov 2026, #7121). → { ok: true }; 400
   // when the token, band, identity or standing is not one.
@@ -345,10 +441,32 @@ function aiWorkRoutes(config = {}) {
   // `?demo=1` on staging answers a last visit 70 minutes ago that saw every
   // demo row but three (ai-visits.js demoVisit), whatever the fixture account
   // did before, and records nothing, so every shot of the page shows the marks.
-  router.post('/api/ai/visit', appChatReadLimiter, sameOriginBrowserOnly, async (req, res) => {
+  //
+  // 1 Dec 2026: each body may name a project, `app: <slug>`, for a visit to
+  // that project's Workshop list rather than to the tab (ai-visits.js
+  // scopeOf): its own visits, by the same rules, for a project the person
+  // can see (404 otherwise). On a demo address the Workshop's open carries
+  // what its list holds (`seen`), and the answer is that less a few rows
+  // (ai-visits.js demoWorkshopVisit), so the shots show its marks too.
+  // The place a visit body names: the tab (no `app`), or a project's
+  // Workshop list the person can see. Null when it names one they cannot.
+  const visitPlace = async (req) => {
+    const named = (req.body || {}).app;
+    if (named == null) return { appId: null };
+    if (typeof named !== 'string' || !named || named.length > 255) return null;
+    const app = await appAccess.getAppForUser(pool, named, req.user, 'view', appAccess.ACCESS_COLUMNS);
+    return app ? { appId: app.id } : null;
+  };
+
+  router.post('/api/ai/visit', appOpenMarkLimiter, sameOriginBrowserOnly, async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     try {
       if (!req.user?.id) return res.status(401).json({ error: 'Not authenticated' });
+      const place = await visitPlace(req);
+      if (!place) return res.status(404).json({ error: 'App not found' });
+      if (IS_STAGING && req.query.demo === '1' && place.appId) {
+        return res.json(aiVisits.demoWorkshopVisit((req.body || {}).seen));
+      }
       if (IS_STAGING && req.query.demo === '1') {
         const { DEMO_NEEDS_FEED } = require('./workshop-overview');
         const mine = await demoPrivate(pool, req.user);
@@ -359,21 +477,23 @@ function aiWorkRoutes(config = {}) {
         }));
       }
       const body = req.body || {};
-      return res.json(await aiVisits.openVisit(pool, { userId: req.user.id, token: body.visit ?? null }));
+      return res.json(await aiVisits.openVisit(pool, { userId: req.user.id, appId: place.appId, token: body.visit ?? null }));
     } catch (err) {
       log.error('ai-work', 'Failed to open a visit to the Homeroom bot list', { message: err.message });
       return res.status(500).json({ error: 'Internal server error' });
     }
   });
 
-  router.post('/api/ai/visit/seen', appChatReadLimiter, sameOriginBrowserOnly, async (req, res) => {
+  router.post('/api/ai/visit/seen', appOpenMarkLimiter, sameOriginBrowserOnly, async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     try {
       if (!req.user?.id) return res.status(401).json({ error: 'Not authenticated' });
       if (IS_STAGING && req.query.demo === '1') return res.json({ ok: true });
+      const place = await visitPlace(req);
+      if (!place) return res.status(404).json({ error: 'App not found' });
       const body = req.body || {};
       const noted = await aiVisits.noteVisit(pool, {
-        userId: req.user.id, token: body.visit, seen: body.seen, left: body.left === true,
+        userId: req.user.id, appId: place.appId, token: body.visit, seen: body.seen, left: body.left === true,
       });
       if (!noted) return res.status(400).json({ error: 'A visit token and what the list holds are required' });
       return res.json(noted);
@@ -383,14 +503,16 @@ function aiWorkRoutes(config = {}) {
     }
   });
 
-  router.post('/api/ai/visit/opened', appChatReadLimiter, sameOriginBrowserOnly, async (req, res) => {
+  router.post('/api/ai/visit/opened', appOpenMarkLimiter, sameOriginBrowserOnly, async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     try {
       if (!req.user?.id) return res.status(401).json({ error: 'Not authenticated' });
       if (IS_STAGING && req.query.demo === '1') return res.json({ ok: true });
+      const place = await visitPlace(req);
+      if (!place) return res.status(404).json({ error: 'App not found' });
       const body = req.body || {};
       const noted = await aiVisits.noteOpened(pool, {
-        userId: req.user.id, token: body.visit, band: body.band, identity: body.identity, standing: body.standing,
+        userId: req.user.id, appId: place.appId, token: body.visit, band: body.band, identity: body.identity, standing: body.standing,
       });
       if (!noted) return res.status(400).json({ error: 'A visit token, band, identity and standing are required' });
       return res.json(noted);
@@ -406,7 +528,7 @@ function aiWorkRoutes(config = {}) {
   // thread_ref }, where the type is 'issue' (a request's number), 'session'
   // (a chat_sessions id) or 'governance' (an issues id). Reading is not
   // taking part, so there is no join gate; the thread must be this app's.
-  router.post('/api/apps/:slug/threads/read', appChatReadLimiter, sameOriginBrowserOnly, async (req, res) => {
+  router.post('/api/apps/:slug/threads/read', appOpenMarkLimiter, sameOriginBrowserOnly, async (req, res) => {
     res.set('Cache-Control', 'private, no-store');
     try {
       if (!req.user?.id) return res.status(401).json({ error: 'Not authenticated' });
@@ -481,4 +603,4 @@ function aiWorkRoutes(config = {}) {
   return router;
 }
 
-module.exports = { aiWorkRoutes, demoWork, demoHistory };
+module.exports = { aiWorkRoutes, demoWork, demoHistory, demoFinished };

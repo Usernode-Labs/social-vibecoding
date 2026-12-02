@@ -48,6 +48,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 const { loadTsx, renderToHtml, createElement } = require('./lib/render-tsx');
 
 const ROOT = path.join(__dirname, '..');
@@ -1124,7 +1125,7 @@ function router({ embedded = false, takes = true } = {}) {
     PlatformUI: { transition(fn, opts) { fn(); opts?.after?.(); } },
   });
   context.window = context;
-  vm.runInContext(APP_JS, context);
+  legacyScript(APP_JS).runInContext(context);
   context.UsernodeReact = {
     nav: { setScreen() {}, setViewer() {}, park: (a) => calls.push(['park', a && a.slug]) },
     backButton: { set() {} },
@@ -1337,7 +1338,9 @@ test('what the top window owns stands down in the panel\'s document', () => {
   // The service worker (registered by the top window).
   assert.match(read('frontend/src/lib/service-worker.ts'), /if \(isEmbeddedPanel\(\)\) return;\s*container\.register\('\/sw\.js', \{ updateViaCache: 'none' \}\)/);
   // A frame's history entries are the top's: no dismiss records.
-  assert.match(read('frontend/src/lib/back-stack.ts'), /if \(typeof window !== 'undefined' && !isEmbeddedPanel\(\)\) \{\s*shared = createBackStack\(window\);/);
+  // A stand-in `window` with no events (a test's) claims nothing either: the
+  // Sheet and the Menu reach this module from more of the tree now.
+  assert.match(read('frontend/src/lib/back-stack.ts'), /if \(typeof window !== 'undefined' && typeof window\.addEventListener === 'function' && !isEmbeddedPanel\(\)\) \{\s*shared = createBackStack\(window\);/);
   // The first-run gates and the tour (the top window presents them, once).
   assert.match(read('frontend/src/features/auth/username-first-run.js'), /classList\?\.contains\('in-side-panel'\)\) \{\s*UsernameFirstRun\._resolve\(\);/);
   assert.match(read('frontend/src/features/settings/terms-first-run.js'), /classList\?\.contains\('in-side-panel'\)\) \{\s*TermsFirstRun\._resolve\(\);/);
@@ -2471,8 +2474,8 @@ test('the page\'s list button is the same one a private thread draws, and only a
   assert.match(exits, /export function ThreadShowList\(\): ReactNode \{/);
   assert.match(exits, /className="messages-thread-action messages-thread-back dev-thread-show-list"\s+data-thread-show-list=""\s+aria-label=\{t\('project:sidePanel\.showList'\)\}/,
     'the round list button, named by its tooltip');
-  assert.match(exits, /onClick=\{\(\) => topPanel\(\)\?\.showList\?\.\(\)\}/,
-    'pressing it asks the top document\'s panel controller');
+  assert.match(exits, /if \(e\.currentTarget\.closest\('\.dev-ws-side'\)\) setWsListClosed\(false\);\s+else topPanel\(\)\?\.showList\?\.\(\);/,
+    'pressing it asks the top document\'s panel controller, or in the Workshop\'s panel brings the Workshop\'s list back');
   for (const file of ['request-head.tsx', 'change-head.tsx']) {
     const src = read(`frontend/src/features/dev-board/topic/${file}`);
     assert.match(src, /import \{ ThreadExits, ThreadShowList \} from '\.\/thread-exits';/);

@@ -34,6 +34,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 
 const { createElement, loadTsx, renderToHtml } = require('./lib/render-tsx');
 
@@ -181,7 +182,7 @@ function router(start, { platform = null, launchRecords = false, channels = {} }
     }, { get: (t, k) => (k in t ? t[k] : noop) }),
   });
   context.window = context;
-  vm.runInContext(APP_JS, context);
+  legacyScript(APP_JS).runInContext(context);
   const App = context.App;
   context.PlatformTarget = { slug: () => platform };
   context.UsernodeReact = {

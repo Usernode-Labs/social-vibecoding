@@ -77,10 +77,10 @@ test('the places: the column\'s own list, with no topic rows and no fold', () =>
 test('the markup: Messages has nothing nested under it, and Communities, then Recents, follow it (7 Nov 2026)', () => {
   const html = renderComponent('frontend/src/features/nav/tab-bar.tsx', 'PlatformTabs', {});
   assert.match(html, /<span class="platform-tab-label">Messages<\/span><\/a><a id="platform-tab-workshop"/,
-    'Messages, then the Communities row (#6019; One Home #6361 put AI above Messages)');
+    'Messages, then the Communities row');
   assert.match(html, /<span class="platform-tab-label">Communities<\/span><\/a><div id="platform-rail-pinned"/,
     'and Recents under it');
-  assert.ok(html.indexOf('id="platform-tab-ai"') < html.indexOf('id="platform-tab-messages"'), 'AI above Messages');
+  assert.match(html, /<span class="platform-tab-label">Home<\/span><\/a><a id="platform-tab-messages"/, 'Home, then Messages: no Homeroom bot tab (1 Dec 2026)');
   assert.doesNotMatch(html, /platform-rail-nest|platform-rail-conversations/);
   // The sidebar nests under a community's row alone: the conversations it
   // held under Messages (v3) and the module that worked them out are gone.
@@ -133,7 +133,7 @@ test('the pages: the inbox\'s list beside a conversation, the list as the page w
   assert.doesNotMatch(css, /body:has\(#platform-tabs:not\(\.hidden\):not\(\.platform-tabs-peek\):not\(\.platform-tabs-folded\)\) \.dev-ws-places-btn \{\n    display: none;\n  \}/);
 });
 
-test('the look: one indent a level, one unbroken line, the parent unfilled; AI a sparkle', () => {
+test('the look: one indent a level, one unbroken line, the parent unfilled', () => {
   const css = block1024();
   assert.match(css, /\.platform-rail-nest-in::before \{\n    content: "";\n    position: absolute;\n    top: 2px;\n    bottom: 6px;\n    inset-inline-start: 18px;\n    width: 1px;/, 'one line under the parent\'s tile, past the sub-headers, at the start edge');
   assert.match(css, /\.platform-rail-nest :is\(\.dev-ws-place, \.platform-rail-sub\) \{[^}]*margin-inline-start: 24px;[^}]*\}/);
@@ -143,9 +143,9 @@ test('the look: one indent a level, one unbroken line, the parent unfilled; AI a
   assert.doesNotMatch(css, /platform-rail-conversations/);
   assert.match(css, /--platform-rail-full: 212px;/, 'the deeper rows need 212px');
   const bar = read('frontend/src/features/nav/tab-bar.tsx');
-  // #6019: the Homeroom bot tab wears the bot's picture in line, not a
-  // sparkle. One Home (#6361): Discover's compass is gone; its directory is
-  // Home's Communities to join.
-  assert.match(bar, /\{ key: 'ai' as const, label: 'core:tabs\.ai', href: '#homeroom-bot', Icon: HomeroomBotIcon \}/);
+  // #6019's Homeroom bot tab left the bars on 1 Dec 2026 (its page is under
+  // Communities). One Home (#6361): Discover's compass is gone; its
+  // directory is Home's Communities to join.
+  assert.doesNotMatch(bar, /key: 'ai' as const|HomeroomBotIcon/);
   assert.doesNotMatch(bar, /key: 'discover'|CompassIcon/);
 });

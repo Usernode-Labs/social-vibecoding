@@ -45,6 +45,7 @@
 //   GATE_UPSTREAM_PORT    the apps' Service port (default 3000)
 //   PORT                  this server's port (default 3000)
 
+const crypto = require('crypto');
 const http = require('http');
 const https = require('https');
 const net = require('net');
@@ -73,6 +74,10 @@ function stripGateCookies(cookieHeader) {
 }
 
 const HEALTH_PATH = '/__usernode_gate/health';
+// How long a replaced gate lets what it is answering finish before it ends
+// the rest. The Deployment's terminationGracePeriodSeconds covers its
+// preStop sleep, this, and a margin (services/kubernetes.js).
+const DRAIN_MS = 20_000;
 const SERVICE_NAME_RE = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 // Hop-by-hop headers (RFC 9110 7.6.1) never cross a proxy.
 const HOP_BY_HOP = new Set([
@@ -81,7 +86,27 @@ const HOP_BY_HOP = new Set([
 ]);
 // Headers only the platform may set on what the app receives. A client that
 // sends one has it discarded before anything else happens.
-const GATE_HEADERS = ['x-usernode-identity', 'x-usernode-upstream', 'x-usernode-gate', 'x-usernode-applink', 'x-usernode-cache', 'x-usernode-runtime-sleep', 'x-usernode-asset-version'];
+const GATE_HEADERS = ['x-usernode-identity', 'x-usernode-upstream', 'x-usernode-gate', 'x-usernode-applink', 'x-usernode-cache', 'x-usernode-runtime-sleep', 'x-usernode-asset-version',
+  // A Wasm twin's pass, its runtime and each write's operation ID
+  // (runtime/wasm/README.md): only the platform and this gate set them.
+  'x-usernode-pass', 'x-usernode-runtime', 'x-usernode-op', 'x-usernode-resend'];
+// A Wasm twin's request is held whole so it can be sent again: the largest.
+const WASM_MAX_BODY = 10 * 1024 * 1024;
+// A runner that has not accepted the connection by then is taken as gone,
+// and one that has not begun its answer by then too (an app's own time limit
+// is far shorter); either way the request is sent once more, to another
+// runner, and the failed one is passed over for a while.
+const WASM_CONNECT_MS = 2000;
+const WASM_ANSWER_MS = 30_000;
+const WASM_PASS_OVER_MS = 30_000;
+// The runners one by one: a headless Service beside the runner Service
+// (services/kubernetes.js), whose addresses are the ready runners'. Looked up
+// at most every few seconds, and again after a runner fails, at most once a
+// second: a runner that went may have a replacement the list does not name
+// yet.
+const WASM_PODS_SUFFIX = '-pods';
+const WASM_PODS_TTL_MS = 5000;
+const WASM_PODS_RECHECK_MS = 1000;
 // What a refusal may carry back to the visitor. `set-cookie` is what makes
 // the sign-in hop work at all: the redirect that starts it sets the state
 // cookie, and the callback's sets the access cookie (every value, when
@@ -203,12 +228,30 @@ function anonymousRead(req) {
   return true;
 }
 
+// The runner that ranks highest for `twin` (rendezvous hashing): the same
+// twin and the same runners give the same one on every gate, and a runner
+// that comes or goes moves only the twins that ranked it first.
+function highestFor(twin, addrs) {
+  let best = null;
+  let bestScore = -1;
+  for (const addr of addrs) {
+    const score = crypto.createHash('sha256').update(`${twin}\n${addr}`).digest().readUInt32BE(0);
+    if (score > bestScore || (score === bestScore && addr < best)) { best = addr; bestScore = score; }
+  }
+  return best;
+}
+
 function createGate({
   platformUrl,
   upstreamDomain = '',
   upstreamPort = 3000,
   // Test seam: where a Service name connects.
   resolveUpstream = null,
+  // Test seam: the runners' addresses (default: the headless Service in DNS).
+  resolveRunners = null,
+  wasmConnectMs = WASM_CONNECT_MS,
+  wasmAnswerMs = WASM_ANSWER_MS,
+  wasmRecheckMs = WASM_PODS_RECHECK_MS,
   decisionTimeoutMs = 10_000,
   retryWindowMs = 15_000,
   anonCacheMs = ANON_CACHE_MS,
@@ -230,6 +273,63 @@ function createGate({
   const upstreamTarget = (name) => (resolveUpstream
     ? resolveUpstream(name)
     : { host: upstreamDomain ? `${name}.${upstreamDomain}` : name, port: upstreamPort });
+
+  // The Wasm runners by address, so a resend can go to another runner than
+  // the one that failed: a Service address may hand it to the same one.
+  const runnerAddrs = new Map(); // service name -> { at, addrs: the lookup's promise, shared by the sends that wait on it }
+  const passedOver = new Map(); // address -> until
+  async function runnersOf(name) {
+    if (resolveRunners) return resolveRunners(name);
+    const hit = runnerAddrs.get(name);
+    if (hit && Date.now() - hit.at < WASM_PODS_TTL_MS) return hit.addrs;
+    const host = upstreamDomain ? `${name}${WASM_PODS_SUFFIX}.${upstreamDomain}` : `${name}${WASM_PODS_SUFFIX}`;
+    const addrs = require('dns').promises.resolve4(host).catch(() => []);
+    runnerAddrs.set(name, { at: Date.now(), addrs });
+    return addrs;
+  }
+  // A runner failed: the next send reads the list again, unless it was read
+  // within wasmRecheckMs.
+  function recheckRunners(name) {
+    const hit = runnerAddrs.get(name);
+    if (hit && Date.now() - hit.at >= wasmRecheckMs) runnerAddrs.delete(name);
+  }
+  // A runner for this send: not one passed over, and not `avoid` (the one the
+  // first send went to). Of those, the one that ranks highest for `twin`
+  // (rendezvous hashing): every request of one twin goes to the same runner,
+  // which keeps its pages' live updates (runtime/wasm/README.md), and a
+  // runner that comes or goes moves only its own share of twins. A resend
+  // never goes back to `avoid`: with no other runner listed (a replaced
+  // runner's successor not in the list yet), it takes the Service address,
+  // which reaches only ready runners.
+  // null: the Service address.
+  async function pickRunner(name, avoid = null, twin = '') {
+    const now = Date.now();
+    const all = await runnersOf(name);
+    const fresh = all.filter((a) => !(passedOver.get(a) > now));
+    const pool = (fresh.length ? fresh : all).filter((a) => a !== avoid);
+    const choices = pool.length || avoid ? pool : all;
+    return choices.length ? highestFor(twin, choices) : null;
+  }
+
+  // The live-update streams this gate holds open to the runners, by twin.
+  // When a twin's requests move to another runner (one passed over, or the
+  // runners changed), its streams on the old one would no longer hear its
+  // writes: they are ended, and their pages reconnect to the new one.
+  const wasmStreams = new Map(); // twin -> Map(end -> runner address)
+  function moveStreams(twin, addr) {
+    const open = wasmStreams.get(twin);
+    if (!open || !addr) return;
+    for (const [end, at] of open) if (at !== addr) end();
+  }
+  function holdStream(twin, addr, end, res) {
+    let open = wasmStreams.get(twin);
+    if (!open) wasmStreams.set(twin, (open = new Map()));
+    open.set(end, addr);
+    res.once('close', () => {
+      open.delete(end);
+      if (!open.size && wasmStreams.get(twin) === open) wasmStreams.delete(twin);
+    });
+  }
 
   // One question to the platform. Network failures retry with backoff for
   // a rolling restart's worth of time; an ANSWER is never retried.
@@ -416,6 +516,7 @@ function createGate({
       res.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' });
       return res.end('502 Bad Gateway');
     }
+    if (decision.headers['x-usernode-runtime'] === 'wasm') return proxyWasm(req, res, decision, upstream);
     const applink = String(decision.headers['x-usernode-applink'] || '');
     const target = upstreamTarget(upstream);
     const endActivity = activity.begin(upstream, req.url, { method: req.method, userAgent: req.headers['user-agent'] });
@@ -477,6 +578,96 @@ function createGate({
     return undefined;
   }
 
+  // A Wasm twin's request (runtime/wasm/README.md): to the runners with the
+  // platform's pass, every write with an operation ID, and sent once more,
+  // with the same ID, when a runner fails before answering. The data service
+  // keeps each write's result under its ID, so the second send answers what
+  // the first committed instead of writing again.
+  function proxyWasm(req, res, decision, upstream) {
+    const chunks = [];
+    let size = 0;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > WASM_MAX_BODY) { req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('error', () => res.destroy());
+    req.on('end', async () => {
+      if (size > WASM_MAX_BODY) {
+        res.writeHead(413, { 'content-type': 'text/plain; charset=utf-8' });
+        return res.end('413 Payload Too Large');
+      }
+      const body = Buffer.concat(chunks);
+      const headers = upstreamHeaders(req, decision);
+      headers['x-usernode-pass'] = String(decision.headers['x-usernode-pass'] || '');
+      if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) headers['x-usernode-op'] = crypto.randomUUID();
+      headers['content-length'] = String(body.length);
+      const service = upstreamTarget(upstream);
+      const twin = String(req.headers.host || '').toLowerCase().replace(/:\d+$/, '');
+      // A page's live updates (EventSource asks for text/event-stream) stay
+      // open for many minutes: their own connections, so they never hold the
+      // shared pool's sockets that every other request of every twin waits on.
+      const wantsStream = req.method === 'GET' && /text\/event-stream/i.test(String(req.headers.accept || ''));
+      const send = async (attempt, avoid) => {
+        const addr = await pickRunner(upstream, avoid, twin).catch(() => null);
+        moveStreams(twin, addr);
+        const target = addr ? { host: addr, port: service.port } : service;
+        const endActivity = activity.begin(upstream, req.url, { method: req.method, userAgent: req.headers['user-agent'] });
+        // The resend says so: a runner never applies a test hook to one
+        // (runtime/wasm/README.md), so the runner it reaches carries it out.
+        const sendHeaders = attempt === 1 ? headers : { ...headers, 'x-usernode-resend': '1' };
+        // A fresh connection for the resend, never the failed one's.
+        const proxied = http.request({
+          hostname: target.host, port: target.port, path: req.url, method: req.method, headers: sendHeaders,
+          agent: attempt === 1 && !wantsStream ? upstreamAgent : false,
+        }, (upRes) => {
+          clearTimeout(connectTimer);
+          clearTimeout(answerTimer);
+          upRes.once('end', endActivity);
+          upRes.once('close', endActivity);
+          const out = cleanHeaders(upRes.headers);
+          const robots = searchRobots.appHostRobots({ host: req.headers.host, url: req.url });
+          if (robots) out['x-robots-tag'] = searchRobots.withRobots(out['x-robots-tag'], robots);
+          res.writeHead(upRes.statusCode || 502, out);
+          if (addr && req.method === 'GET' && upRes.statusCode === 200 && /^\s*text\/event-stream/i.test(String(upRes.headers['content-type'] || ''))) {
+            holdStream(twin, addr, () => { upRes.unpipe(res); res.end(); proxied.destroy(); }, res);
+          }
+          upRes.pipe(res);
+        });
+        let connected = false;
+        proxied.on('socket', (socket) => {
+          if (!socket.connecting) connected = true;
+          else socket.once('connect', () => { connected = true; });
+        });
+        const connectTimer = setTimeout(() => {
+          if (!connected) proxied.destroy(new Error('runner did not accept the connection in time'));
+        }, wasmConnectMs);
+        const answerTimer = setTimeout(() => proxied.destroy(new Error('runner did not begin its answer in time')), wasmAnswerMs);
+        proxied.on('error', (err) => {
+          clearTimeout(connectTimer);
+          clearTimeout(answerTimer);
+          endActivity();
+          if (res.headersSent) { res.destroy(); return; }
+          if (addr) {
+            passedOver.set(addr, Date.now() + WASM_PASS_OVER_MS);
+            recheckRunners(upstream);
+          }
+          if (attempt === 1 && !req.aborted) {
+            log.warn?.('[app-gate] Wasm runner failed before answering; sending once more to another', upstream, addr || '', err.code || err.message);
+            send(2, addr);
+            return;
+          }
+          log.warn?.('[app-gate] upstream failed', upstream, err.code || err.message);
+          unavailable(req, res);
+        });
+        proxied.end(body);
+      };
+      send(1, null);
+      return undefined;
+    });
+    return undefined;
+  }
+
   function writeRefusalToSocket(socket, decision) {
     const lines = [`HTTP/1.1 ${decision.status} ${http.STATUS_CODES[decision.status] || 'Error'}`];
     for (const name of RELAYED) {
@@ -488,7 +679,14 @@ function createGate({
     socket.end(Buffer.concat([Buffer.from(lines.join('\r\n')), decision.body]));
   }
 
+  // Sockets handed over to a WebSocket pipe: the HTTP server no longer
+  // closes them, so a drain ends them itself.
+  const upgraded = new Set();
+  let draining = false;
+
   async function onUpgrade(req, socket, head) {
+    upgraded.add(socket);
+    socket.once('close', () => upgraded.delete(socket));
     socket.on('error', () => socket.destroy());
     let decision;
     try {
@@ -529,6 +727,8 @@ function createGate({
   }
 
   const server = http.createServer((req, res) => {
+    // Draining: this connection ends with this answer.
+    if (draining) res.setHeader('connection', 'close');
     onRequest(req, res).catch((err) => {
       log.error?.('[app-gate] request failed', err.message);
       if (!res.headersSent) {
@@ -546,6 +746,27 @@ function createGate({
   server.keepAliveTimeout = 75_000;
   server.headersTimeout = 76_000;
   server.runtimeActivity = activity.snapshot;
+  // A release replaced this pod. Its preStop sleep (services/kubernetes.js)
+  // has already kept it serving until the ingress's Envoy stopped sending to
+  // it, so what is left is what was in flight: accept nothing new, let each
+  // answer finish and close its connection, and after `graceMs` end what is
+  // still open (a stream, a WebSocket, a wake still waiting), whose clients
+  // reconnect through the other gate. Resolves once nothing is left.
+  server.drain = (graceMs = DRAIN_MS) => new Promise((resolve) => {
+    draining = true;
+    // A connection whose answer has gone out is idle: close it now, not at
+    // its keep-alive timeout.
+    const sweep = setInterval(() => server.closeIdleConnections(), 250);
+    const cut = setTimeout(() => {
+      server.closeAllConnections();
+      for (const socket of upgraded) socket.destroy();
+    }, graceMs);
+    server.close(() => {
+      clearInterval(sweep);
+      clearTimeout(cut);
+      resolve();
+    });
+  });
   return server;
 }
 
@@ -565,13 +786,15 @@ function start() {
     res.end(JSON.stringify({ ...server.runtimeActivity(), podUid: process.env.GATE_POD_UID || '' }));
   });
   telemetry.listen(Number(process.env.GATE_ACTIVITY_PORT || 3001));
+  // SIGTERM: drain, then exit. The activity port keeps answering until then,
+  // so what this pod is still serving stays visible. A second signal exits
+  // at once.
   let shuttingDown = false;
   const shutdown = () => {
-    if (shuttingDown) return;
+    if (shuttingDown) process.exit(0);
     shuttingDown = true;
-    server.close();
-    telemetry.close();
-    setTimeout(() => process.exit(0), 3000).unref();
+    server.drain(DRAIN_MS).then(() => process.exit(0));
+    setTimeout(() => process.exit(0), DRAIN_MS + 2000).unref();
   };
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
@@ -579,4 +802,4 @@ function start() {
 
 if (require.main === module) start();
 
-module.exports = { createGate, stripGateCookies, cleanHeaders, anonymousRead, HEALTH_PATH, GATE_HEADERS, start };
+module.exports = { createGate, stripGateCookies, cleanHeaders, anonymousRead, highestFor, HEALTH_PATH, DRAIN_MS, GATE_HEADERS, start };

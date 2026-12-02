@@ -961,8 +961,10 @@ test('workflow kernel against the full PostgreSQL schema', { timeout: 180000 }, 
       return current && new Date(current).getTime() > new Date(firstUntil).getTime();
     }, { label: 'a lease renewal to land before renewing fails', timeoutMs: BUSY_MS });
     failRenew = true;
-    const { rows: [{ lease_until: until }] } = await pool.query(`SELECT lease_until FROM wf_work WHERE work_key = 'k7f-w'`);
     await running;
+    // Read after the handler stopped: every later renewal was refused, so the
+    // row holds the last lease that landed, not one still in flight.
+    const { rows: [{ lease_until: until }] } = await pool.query(`SELECT lease_until FROM wf_work WHERE work_key = 'k7f-w'`);
     assert.ok(aborted, 'stopped by its own process');
     assert.ok(aborted < new Date(until).getTime(), 'before another process could claim it');
     failRenew = false;

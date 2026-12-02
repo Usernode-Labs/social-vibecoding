@@ -38,15 +38,17 @@ RUN npm install --global npm@11.21.1 undici@6.29.1 \
 # The four krb5 libraries are named for the same reason (audit of 23 Nov 2026:
 # 1.21.3-5+deb13u2 or later). The check below fails the build if the mirror
 # still ships anything older. libexpat1 is named for the same reason (audit of
-# 26 Nov 2026: trixie's 2.7.1-2 or later).
-ARG BASE_PACKAGES_REFRESHED=2026-11-26
+# 26 Nov 2026: trixie's 2.7.1-2 or later). openssl and libssl3t64 are named so
+# this layer rebuilds and takes Debian's current OpenSSL instead of a cached
+# one (audit of 2 Dec 2026).
+ARG BASE_PACKAGES_REFRESHED=2026-12-02
 RUN echo "base packages refreshed: ${BASE_PACKAGES_REFRESHED}" \
   && apt-get update && apt-get upgrade -y --no-install-recommends \
   && apt-get install -y --no-install-recommends \
     git curl wget ca-certificates unzip python3 make g++ linux-libc-dev \
     librsvg2-bin \
     libgssapi-krb5-2 libk5crypto3 libkrb5-3 libkrb5support0 \
-    libexpat1 \
+    libexpat1 openssl libssl3t64 \
   && v="$(dpkg-query -W -f='${Version}' linux-libc-dev)" \
   && { dpkg --compare-versions "$v" ge 6.12.118-1 \
        || { echo "linux-libc-dev $v is older than 6.12.118-1" >&2; exit 1; }; } \
@@ -150,7 +152,8 @@ USER root
 # aligned with the JSONL event shapes src/agents/codex-openrouter.js parses.
 ARG CODEX_VERSION=0.146.0
 RUN npm install -g @openai/codex@${CODEX_VERSION}
-RUN npm install -g @modelcontextprotocol/sdk@1.32.2 zod@3.25.76
+RUN npm install -g @modelcontextprotocol/sdk@1.32.2 zod@3.25.76 cross-spawn@7.1.2 \
+  && node -e "const fs=require('fs'),path=require('path');const roots=['/usr/local/lib/node_modules/@modelcontextprotocol/sdk','/usr/local/lib/node_modules/cross-spawn'];const found=[];const walk=(dir)=>{if(!fs.existsSync(dir))return;const pkg=path.join(dir,'package.json');if(fs.existsSync(pkg)){try{const j=JSON.parse(fs.readFileSync(pkg,'utf8'));if(j.name==='cross-spawn')found.push({dir:dir,version:j.version});}catch(e){}}const nm=path.join(dir,'node_modules');if(fs.existsSync(nm)){for(const name of fs.readdirSync(nm)){const sub=name.charAt(0)==='@'?fs.readdirSync(path.join(nm,name)).map((n)=>path.join(nm,name,n)):[path.join(nm,name)];for(const s of sub){if(fs.existsSync(s)&&fs.statSync(s).isDirectory())walk(s);}}}};for(const root of roots)walk(root);if(!found.length){console.error('cross-spawn not found under the installed MCP SDK or global modules');process.exit(1);}for(const item of found){const parts=item.version.split('.').map(Number);const ok=parts[0]>7||(parts[0]===7&&parts[1]>=1);console.log('cross-spawn '+item.version+' at '+item.dir+(ok?' (ok)':' (too old)'));if(!ok)process.exitCode=1;}if(process.exitCode)process.exit(process.exitCode);"
 
 # #6536: the sync parse gate transforms .ts/.tsx/.jsx with the esbuild the
 # frontend pins, so it works even when the checkout's own packages are not

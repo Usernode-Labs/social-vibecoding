@@ -17,10 +17,10 @@
  * carry today's split markup and hydration has nothing to disagree about.
  */
 
-import { useSyncExternalStore } from 'react';
+import { createContext, useContext, useSyncExternalStore } from 'react';
 
 import { readListClosed, writeListClosed } from '../side-panel/resize';
-import type { DetailLayout } from './detail';
+import { previewArrangement, type DetailLayout } from '../detail/arrangement';
 
 interface ListClosedState {
   closed: boolean;
@@ -90,14 +90,42 @@ export function useShowListButton(): boolean {
 }
 
 /**
- * What the choice makes of the page (24 Nov 2026). `fits` is what the
- * window's width makes of a preview (./detail.ts detailLayout); `layout` is
- * what is drawn. The list's bar snaps beside no preview, or beside one where
- * three columns fit. Put away there, the list leaves the thread and the
- * preview in halves, as a narrower window draws them. Where the width makes
- * halves, or on a phone, the choice changes nothing and waits.
+ * WHOSE LIST A THREAD'S HEAD BRINGS BACK (1 Dec 2026). The bot tab's chat is
+ * drawn in the Workshop too (../dev-board/list/beside-chat.tsx), and there
+ * the list its head's button brings back is the Workshop's, which keeps its
+ * own choice (../dev-board/workshop/list-closed.ts). The column says which
+ * with this context; the bot tab's is the default, so every other surface
+ * reads the store above exactly as before.
  */
-export function listLayout({ closed, open, preview, fits, phone }: {
+export interface ListScope {
+  subscribe(listener: () => void): () => void;
+  /** Is the list hidden beside this column right now? */
+  shows(): boolean;
+  /** Bring it back. */
+  restore(): void;
+}
+
+const BOT_LIST: ListScope = { subscribe, shows: showsListButton, restore: () => setListClosed(false) };
+
+export const ListScopeContext = createContext<ListScope>(BOT_LIST);
+
+/** A head's way back to the list: shown while the list beside it is hidden. */
+export function useListButton(): { show: boolean; restore: () => void } {
+  const scope = useContext(ListScopeContext);
+  const show = useSyncExternalStore(scope.subscribe, scope.shows, () => false);
+  return { show, restore: scope.restore };
+}
+
+/**
+ * What the choice makes of the page (24 Nov 2026). The rule is the one the
+ * Workshop asks too (../detail/arrangement.ts previewArrangement): `fits` is
+ * what the window's width makes of a preview (./detail.ts detailLayout);
+ * `layout` is what is drawn. The list's bar snaps beside no preview, or
+ * beside one where three columns fit. Put away there, the list leaves the
+ * thread and the preview in halves, as a narrower window draws them. Where
+ * the width makes halves, or on a phone, the choice changes nothing and waits.
+ */
+export function listLayout(at: {
   /** The choice: the list is hidden. */
   closed: boolean;
   /** Something is open beside the list on a wide screen. */
@@ -107,7 +135,6 @@ export function listLayout({ closed, open, preview, fits, phone }: {
   fits: DetailLayout;
   phone: boolean;
 }): { snaps: boolean; oneUp: boolean; layout: DetailLayout } {
-  const snaps = !preview || fits === 'three';
-  const oneUp = closed && open && snaps && !phone;
-  return { snaps, oneUp, layout: preview && oneUp ? 'halves' : fits };
+  const { snaps, oneUp, layout } = previewArrangement(at);
+  return { snaps, oneUp, layout };
 }

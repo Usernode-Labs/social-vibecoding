@@ -109,6 +109,52 @@ function wireRetry(list, retry, load) {
   if (btn) btn.addEventListener('click', () => { void load(); });
 }
 
+// ── Invite several (#7325) ──────────────────────────────────────────
+//
+// Members invited one name at a time and said nothing about the rest of a
+// paste. The box sends each name as its OWN single invite — the same route,
+// the same checks, the same pending invite row — so the per-name reasons are
+// exactly the ones a single invite gives.
+const BULK_MAX_NAMES = 50;
+
+// Pasted usernames: new lines, commas, semicolons or spaces. A leading @ is
+// dropped, empty pieces are skipped, and a name pasted twice is sent once
+// (compared without case, keeping the first spelling).
+function splitInviteNames(text) {
+  const seen = new Set();
+  const names = [];
+  for (const piece of String(text ?? '').split(/[\s,;]+/)) {
+    const name = piece.replace(/^@+/, '').trim();
+    if (!name) continue;
+    const lower = name.toLowerCase();
+    if (seen.has(lower)) continue;
+    seen.add(lower);
+    names.push(name);
+  }
+  return names;
+}
+
+// One name's answer from POST /api/apps/:slug/invites, in one of three words:
+// invited, already (in — nothing to do) or failed (not sent, with a reason).
+// A thrown request arrives here as (null, null) and counts as failed.
+function bulkInviteOutcome(res, data) {
+  const body = data && typeof data === 'object' ? data : {};
+  const code = typeof body.code === 'string' ? body.code : '';
+  if (res && res.ok) return { status: 'invited' };
+  if (code === 'self') return { status: 'already', reasonId: 'dialogs:members.bulk.reason.self' };
+  if (code === 'already_member') return { status: 'already', reasonId: 'dialogs:members.bulk.reason.alreadyMember' };
+  if (code === 'already_invited') return { status: 'already', reasonId: 'dialogs:members.bulk.reason.alreadyInvited' };
+  if (code === 'unknown_user') return { status: 'failed', reasonId: 'dialogs:members.bulk.reason.unknownUser' };
+  // #5104: they take invitations only from people in projects with them —
+  // the same sentence a single invite shows.
+  if (code === 'contact_restricted') return { status: 'failed', reasonId: 'dialogs:members.invite.contactRestricted' };
+  // Anything else says what the server said, or the generic line.
+  const error = typeof body.error === 'string' ? body.error.trim() : '';
+  return error
+    ? { status: 'failed', reasonText: error }
+    : { status: 'failed', reasonId: 'dialogs:members.bulk.reason.generic' };
+}
+
 const MembersDialog = {
   // ── Members & approvals modal ──────────────────────────────────────
   //
@@ -226,6 +272,8 @@ const MembersDialog = {
     const input = document.getElementById('members-invite-input');
     if (input) input.value = '';
     AppView._hideInviteSuggestions();
+    // #7325: each open starts with the Invite several box shut and empty.
+    AppView._resetBulkInvite();
     if (isPrivate && appData.can_collaborate) await AppView.loadCollaborators();
     if (showApprovers) await AppView.loadApprovers();
     // #788: collab-level — everyone who can see the modal can see who
@@ -297,6 +345,11 @@ const MembersDialog = {
     placeholder('members-initial-approver-input', PlatformI18n.t('dialogs:members.initialApprovers.placeholder'));
     placeholder('members-approver-invite-input', PlatformI18n.t('dialogs:members.approvers.invitePlaceholder'));
     placeholder('members-appadmins-input', PlatformI18n.t('dialogs:members.appAdmins.placeholder'));
+    text('#members-bulk-toggle', PlatformI18n.t('dialogs:members.bulk.toggle'));
+    placeholder('members-bulk-input', PlatformI18n.t('dialogs:members.bulk.placeholder'));
+    // The send button's word follows the last run (Invite all or Retry
+    // failed), so it keeps its state rather than the catalog's default.
+    if (typeof AppView._setBulkSendLabel === 'function') AppView._setBulkSendLabel();
   },
 
   // The language changed, or this namespace's text arrived: repaint what this
@@ -349,6 +402,30 @@ const MembersDialog = {
         }
         if (e.key === 'Escape') AppView._hideInviteSuggestions();
       });
+    }
+
+    // Invite several (#7325): the link opens and shuts the box, and the
+    // button sends (or retries) what is in it.
+    const bulkToggle = document.getElementById('members-bulk-toggle');
+    if (bulkToggle) {
+      const freshToggle = bulkToggle.cloneNode(true);
+      bulkToggle.parentNode.replaceChild(freshToggle, bulkToggle);
+      freshToggle.addEventListener('click', () => {
+        const box = document.getElementById('members-bulk-box');
+        if (!box) return;
+        const opening = box.classList.contains('hidden');
+        box.classList.toggle('hidden', !opening);
+        if (opening) {
+          const bulkInput = document.getElementById('members-bulk-input');
+          if (bulkInput) bulkInput.focus();
+        }
+      });
+    }
+    const bulkSend = document.getElementById('members-bulk-send');
+    if (bulkSend) {
+      const freshSend = bulkSend.cloneNode(true);
+      bulkSend.parentNode.replaceChild(freshSend, bulkSend);
+      freshSend.addEventListener('click', () => { void AppView.sendBulkInvites(); });
     }
 
     // Proposal-approvals pills + at-least count (issue #646).
@@ -655,6 +732,128 @@ const MembersDialog = {
         status.className = 'text-sm mt-2 import-status--err';
       }
     }
+  },
+
+  // ── Invite several (#7325) ─────────────────────────────────────────
+
+  // True once a run left names that were not sent: the send button then
+  // reads Retry failed, and the box holds only those names.
+  _bulkRetry: false,
+
+  _setBulkSendLabel() {
+    const btn = document.getElementById('members-bulk-send');
+    if (!btn) return;
+    btn.textContent = PlatformI18n.t(AppView._bulkRetry
+      ? 'dialogs:members.bulk.retry'
+      : 'dialogs:members.bulk.send');
+  },
+
+  // Every open starts with the box shut, empty and reading Invite all.
+  _resetBulkInvite() {
+    const box = document.getElementById('members-bulk-box');
+    if (box) box.classList.add('hidden');
+    const input = document.getElementById('members-bulk-input');
+    if (input) input.value = '';
+    const status = document.getElementById('members-bulk-status');
+    if (status) { status.textContent = ''; status.className = 'text-sm'; }
+    const results = document.getElementById('members-bulk-results');
+    if (results) { results.innerHTML = ''; results.classList.add('hidden'); }
+    AppView._bulkRetry = false;
+    AppView._setBulkSendLabel();
+  },
+
+  // Send each name on its own, one after another, so the server's checks and
+  // notifications behave exactly as for a single invite and the progress line
+  // can say which name is in flight.
+  async sendBulkInvites() {
+    const input = document.getElementById('members-bulk-input');
+    const status = document.getElementById('members-bulk-status');
+    const btn = document.getElementById('members-bulk-send');
+    if (!input || !AppView.appData) return;
+    const names = splitInviteNames(input.value);
+    if (!names.length) {
+      if (status) {
+        status.textContent = PlatformI18n.t('dialogs:members.bulk.empty');
+        status.className = 'text-sm import-status--err';
+      }
+      return;
+    }
+    if (names.length > BULK_MAX_NAMES) {
+      if (status) {
+        status.textContent = PlatformI18n.t('dialogs:members.bulk.tooMany', { max: BULK_MAX_NAMES });
+        status.className = 'text-sm import-status--err';
+      }
+      return;
+    }
+    if (btn) btn.disabled = true;
+    const slug = AppView.appData.slug;
+    const results = [];
+    try {
+      for (let i = 0; i < names.length; i += 1) {
+        if (status) {
+          status.textContent = PlatformI18n.t('dialogs:members.bulk.progress', {
+            done: i + 1, total: names.length,
+          });
+          status.className = 'text-sm';
+        }
+        let res = null;
+        let data = {};
+        try {
+          res = await fetch(`/api/apps/${slug}/invites`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ username: names[i] }),
+          });
+          data = await res.json().catch(() => ({}));
+        } catch {
+          // A network error is one name not sent, not the whole run.
+          res = null;
+          data = {};
+        }
+        results.push({ name: names[i], ...bulkInviteOutcome(res, data) });
+      }
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+    AppView._renderBulkResults(results);
+    // Everyone invited shows up in the Members list below, as a single
+    // invite does today.
+    AppView.loadCollaborators();
+  },
+
+  _renderBulkResults(results) {
+    const rows = Array.isArray(results) ? results : [];
+    const counts = { invited: 0, already: 0, failed: 0 };
+    rows.forEach((r) => { counts[r.status] = (counts[r.status] || 0) + 1; });
+    const status = document.getElementById('members-bulk-status');
+    if (status) {
+      status.textContent = PlatformI18n.t('dialogs:members.bulk.summary', {
+        invited: counts.invited, notSent: counts.failed, already: counts.already,
+      });
+      status.className = `text-sm ${counts.failed ? 'import-status--err' : 'import-status--ok'}`;
+    }
+    const list = document.getElementById('members-bulk-results');
+    if (list) {
+      list.innerHTML = rows.map((r) => {
+        const word = r.status === 'invited'
+          ? `<span class="import-status--ok">${PlatformI18n.htmlText('dialogs:members.bulk.status.invited')}</span>`
+          : (r.status === 'already'
+            ? `<span class="text-zinc-500 dark:text-zinc-400">${PlatformI18n.htmlText('dialogs:members.bulk.status.already')}</span>`
+            : `<span class="import-status--err">${PlatformI18n.htmlText('dialogs:members.bulk.status.failed')}</span>`);
+        const reason = r.status === 'invited'
+          ? ''
+          : `<div class="text-xs text-zinc-500 dark:text-zinc-400">${r.reasonId ? PlatformI18n.htmlText(r.reasonId) : escapeHtml(r.reasonText)}</div>`;
+        return `<div class="px-3 py-2"><span class="font-medium">@${escapeHtml(r.name)}</span> ${word}${reason}</div>`;
+      }).join('');
+      list.classList.toggle('hidden', !rows.length);
+    }
+    // The box keeps only the names that were not sent, so a typo can be
+    // fixed there and Retry failed sends just those.
+    const failed = rows.filter((r) => r.status === 'failed').map((r) => r.name);
+    const input = document.getElementById('members-bulk-input');
+    if (input) input.value = failed.join('\n');
+    AppView._bulkRetry = failed.length > 0;
+    AppView._setBulkSendLabel();
   },
 
   // ── Proposal-approval governance (issue #646) ───────────────────────
@@ -1377,4 +1576,4 @@ export function init() {
   }
 }
 
-export { MembersDialog };
+export { MembersDialog, splitInviteNames, bulkInviteOutcome };

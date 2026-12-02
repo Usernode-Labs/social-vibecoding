@@ -39,6 +39,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+// 1 Dec 2026 (one task list): the tab draws cards, Needs you open and the
+// rest shut until opened; these renders run no effects, so they ask for
+// every card open (AiLists `openCards`), as the bands were.
+const ALL_CARDS_OPEN = { needs: true, others: true, progress: true, done: true };
 
 const { loadTsx } = require('./lib/render-tsx');
 const { message } = require('./lib/platform-i18n');
@@ -154,7 +158,7 @@ test('Needs you: the feed, then the bot\'s plans waiting for Build it, then priv
   assert.doesNotMatch(index, /openBotRequest/, 'no row opens Main Chat at a plan');
   // 24 Nov 2026 (mobile 04): a thread somebody named you in opens at the
   // message that named you (group-chat.js revealInThread), on the same page.
-  assert.match(index, /const openRow = \(row: WorkRow\) => \{\s+seeOpened\(openedNeed\(row\)\);\s+markThreadRead\(row\.threadId, row\.app, row\.rootId\);\s+if \(row\.rootId\) \{\s+openPrivate\(row\.rootId\);\s+return;\s+\}[\s\S]*?const messageId = row\.named\?\.messageId;\s+const slug = row\.app\?\.slug;\s+if \(messageId && slug\) \(window as any\)\.GroupChat\?\.revealInThread\?\.\(slug, messageId\);\s+if \(openPage\(row\.href, row\.app, row\.title, aboutRow\(row\)\) && messageId && slug\) sidePanel\(\)\?\.revealMessage\?\.\(slug, messageId\);\s+\};/,
+  assert.match(index, /const openRow = \(row: WorkRow\) => \{\s+seeOpened\(openedNeed\(row\)\);\s+markThreadRead\(row\.threadId, row\.app, row\.rootId\);\s+if \(row\.rootId\) \{\s+openPrivate\(row\.rootId\);\s+return;\s+\}[\s\S]*?const messageId = row\.named\?\.messageId;\s+const slug = row\.app\?\.slug;\s+if \(messageId && slug\) \(window as any\)\.GroupChat\?\.revealInThread\?\.\(slug, messageId\);[\s\S]*?const href = row\.fixChange && row\.href \? withFixFlag\(row\.href, row\.fixChange\) : row\.href;\s+if \(openPage\(href, row\.app, row\.title, aboutRow\(row\)\) && messageId && slug\) sidePanel\(\)\?\.revealMessage\?\.\(slug, messageId\);\s+\};/,
     'every other row opens its own page, and opening it clears what is new');
   // Private threads: a lock on the tile, and where they stand.
   assert.deepEqual([rows[5].who, words(rows[5].sub)], ['solo', 'Only you · Not in a community yet']);
@@ -305,7 +309,8 @@ test('#6245: a row pressed in an opened group keeps its place, and a live refres
   assert.match(lists, /onPointerEnter: start,\s+onPointerLeave: end,/, 'the pointer over the band holds it');
   assert.match(lists, /onFocus: \(e: React\.FocusEvent\) => \{ if \(!within\(e\.relatedTarget\)\) start\(\); \},/,
     'a row with keyboard focus holds it too');
-  assert.match(lists, /data-ai-list="work"\s+\{\.\.\.needs\.handlers\}/, 'on Needs you alone');
+  // 30 Nov 2026: every band is drawn in the shared Band frame, which takes the handlers for its section.
+  assert.match(lists, /list="work"\s+flush=\{flush\}\s+sectionRef=\{needs\.ref\}\s+sectionProps=\{needs\.handlers\}/, 'on Needs you alone');
   assert.match(lists, /<BandRows lines=\{needs\.held\}/, 'and it draws the held order');
 
   // Rendered folded, the lit row joins the band's first six (24 Nov 2026).
@@ -320,7 +325,7 @@ test('#6245: a row pressed in an opened group keeps its place, and a live refres
     href: `#app/garden/dev/changes/${i + 1}`,
     rootId: null,
   }));
-  const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', {
+  const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', { openCards: ALL_CARDS_OPEN,
     hero: null, ready: true, owed: 8,
     rows: eight, lit: 'page:app/garden/dev/changes/7', progress: [], waiting: [], live: [],
     openRow() {}, openThread() {},
@@ -374,7 +379,7 @@ test('#6262: threads with something new get a dot and a bold title, and are neve
     threadId: Number(key.replace(/\D/g, '')) + 40, unread,
   });
   const { renderComponent } = require('./lib/render-tsx');
-  const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', {
+  const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', { openCards: ALL_CARDS_OPEN,
     hero: null, ready: true, owed: 3,
     rows: [line('need:proposal:1', 'New one', app, 2), line('need:proposal:2', 'Old one', app, 0),
       line('need:proposal:3', 'Other project', games, 1)],
@@ -385,7 +390,7 @@ test('#6262: threads with something new get a dot and a bold title, and are neve
   assert.match(html, /data-ai-line="need" data-ai-fresh=""/, 'the row is marked new');
   assert.ok(!html.includes('data-ai-earlier') && !html.includes(' new<'), 'no Earlier line and no count of new');
   // Nothing new: no dot anywhere.
-  const quiet = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', {
+  const quiet = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', { openCards: ALL_CARDS_OPEN,
     hero: null, ready: true, owed: 2,
     rows: [line('need:proposal:1', 'One', app, 0), line('need:proposal:3', 'Two', games, 0)],
     lit: null, progress: [], waiting: [], live: [], openRow() {}, openThread() {},
@@ -469,7 +474,7 @@ test('#6408: Live this week folds after its first few rows whatever is new', () 
     group: 'live', at: '2026-11-06T10:00:00Z', unread: i < 6 ? 1 : 0,
   }));
   const { renderComponent } = require('./lib/render-tsx');
-  const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', {
+  const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', { openCards: ALL_CARDS_OPEN,
     hero: null, ready: true, owed: 0,
     rows: [], lit: null, progress: [], waiting: [], live, openRow() {}, openThread() {},
   });
@@ -504,7 +509,7 @@ test('#6312: the fold\'s box keeps the room a new row\'s dot stands in, folded o
     pill: { id: 'messages:ai.pill.vote' }, href: '#app/garden/dev/issues/1', rootId: null,
     threadId: Number(key.replace(/\D/g, '')) + 40,
   });
-  const html = renderComponent(LISTS, 'AiLists', {
+  const html = renderComponent(LISTS, 'AiLists', { openCards: ALL_CARDS_OPEN,
     hero: null, ready: true, owed: 0,
     rows: many.map((r, i) => line(`need:proposal:${i + 1}`, `Row ${i + 1}`, i === 6 ? 1 : 0)),
     lit: null, progress: [], waiting: [], live: [], openRow() {}, openThread() {},
@@ -550,7 +555,7 @@ test('24 Nov 2026: the bands draw no day lines; each row\'s second line says whe
     sub: { id: 'messages:ai.row.where', values: { project: app.name, number: 1 } },
     pill: { id: 'messages:ai.pill.vote' }, href: '#app/garden/dev/issues/1', rootId: null,
   });
-  const html = renderComponent(LISTS, 'AiLists', {
+  const html = renderComponent(LISTS, 'AiLists', { openCards: ALL_CARDS_OPEN,
     hero: null, ready: true, owed: 3,
     rows: [line('need:proposal:1', 'Today one', today), line('need:proposal:3', 'Yesterday one', yesterday),
       line('need:proposal:2', 'Today two', today), line('need:proposal:4', 'Older one', older)],
@@ -585,7 +590,7 @@ test('24 Nov 2026: the bands draw no day lines; each row\'s second line says whe
     rows: [{ key: 'thread:9', threadId: 9, number: 392, title: 'Watering reminders', app, href: '#app/garden/dev/issues/392', at: older, kind: 'change', outcome: 'live', by: 'bot' }],
     next: null, ready: true, loading: false, failed: false, more() {}, retry() {},
   };
-  const withHistory = renderComponent(LISTS, 'AiLists', {
+  const withHistory = renderComponent(LISTS, 'AiLists', { openCards: ALL_CARDS_OPEN,
     hero: null, ready: true, owed: 0,
     rows: [], progress: [], waiting: [], live: [thread(3, 73, 'live', { at: today })],
     history, openRow() {}, openThread() {}, openHistory() {},
@@ -635,7 +640,7 @@ test('the filter: projects ranked by what needs you most, one control that opens
   assert.equal(message('messages:ai.filter.allProjects'), 'All projects');
   assert.equal(message('messages:ai.filter.someProjects', { count: 2 }), '2 projects');
   const { renderComponent } = require('./lib/render-tsx');
-  const drawn = (picked) => renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', {
+  const drawn = (picked) => renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', { openCards: ALL_CARDS_OPEN,
     ready: true, owed: 0, rows, progress: [], waiting: [], live: [], openRow() {}, openThread() {}, picked,
   });
   const filter = (html) => /<button[^>]*data-ai-project-more=""[^>]*>([\s\S]*?)<\/button>/.exec(html)[1];
@@ -877,7 +882,9 @@ test('#6306: a request the bot found already works says so, and offers Confirm i
   // The glyph is a check, not the raised hand a decision gets: a name the
   // look's list draws (./lines.ts). 24 Nov 2026: the standard list's row
   // leads with its project's tile and ends in the verb.
-  assert.match(read('frontend/src/features/ai/lines.ts'), /if \(kind === 'works'\) return 'check';/);
+  // 1 Dec 2026: by the one rule both lists share (task-model.ts glyphOf).
+  assert.match(read('frontend/src/features/ai/lines.ts'), /if \(kind === 'works'\) return 'already_works';/);
+  assert.equal(loadTsx('frontend/src/features/dev-board/list/task-model.ts').glyphOf({ stage: 'making', asks: 'other', waitsFor: 'already_works' }, 'request'), 'check');
   const { verbOf } = loadTsx(LINES);
   assert.equal(message(verbOf(rows[0].pill)), 'Confirm it works');
 });
@@ -915,23 +922,29 @@ test('#6158: a Waiting row says what it waits on, and a row nobody is moving say
   // progress, its state Not moving, and its reason says where it stopped.
   // Nothing folds it away.
   const { renderComponent } = require('./lib/render-tsx');
-  const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', {
+  const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', { openCards: ALL_CARDS_OPEN,
     hero: null, ready: true, rows: [], owed: 0,
     progress: [], live: [], openRow() {}, openThread() {},
     waiting: [thread(1, 71, 'queued', { work: { line: { code: 'queued', place: 2 } } }), thread(2, 72, 'not_read'), thread(3, 73, 'operator')],
   });
   assert.doesNotMatch(html, /data-ai-still/, 'no fold of its own');
-  assert.match(html, new RegExp(message('messages:ai.band.progressCount', { count: 3 })), 'the band counts every row');
-  assert.equal((html.match(new RegExp(`data-ai-row-end="state">${message('messages:ai.state.notMoving')}<`, 'g')) || []).length, 2,
-    'the two nobody is moving say so');
-  assert.match(html, /data-ai-row-end="state">Not started yet</, 'the one in line keeps its stage');
+  // 1 Dec 2026 (one task list): what waits on another person is Waiting on
+  // someone's card; nobody has started those two, so each says Not started
+  // (rule 4: Not moving is for what began and stalled). The one waiting its
+  // turn to be read is In progress's, keeping its stage.
+  assert.match(html, /data-ai-sheet="others"[\s\S]*?data-board-card-n="">2</, 'its card counts what waits on a person');
+  assert.match(html, new RegExp(`data-ai-sheet="others"[\\s\\S]*?${message('project:boardList.waiting.notStarted', { count: 2 })}`), 'its line says how many nobody has started');
+  assert.equal((html.match(new RegExp(`data-ai-row-end="state">${message('project:boardList.notStarted')}<`, 'g')) || []).length, 2,
+    'the two nobody has started say so');
+  // 1 Dec 2026 (the words audit): never "Not started yet" under being made: waiting its turn.
+  assert.match(html, /data-ai-sheet="busy"[\s\S]*?data-ai-row-end="state">Waiting its turn</, 'the one in line is being made, waiting its turn, in In progress');
   assert.match(html, /Number 2 in line/, 'with its second line');
   assert.equal(message('messages:ai.state.notMoving'), 'Not moving');
 });
 
-test('a change waiting only on its before & after screenshots reads "Taking screenshots", with a camera', () => {
+test('a change waiting only on its before & after screenshots reads "Taking screenshots"', () => {
   const { shortWords, nextWords, notMoving } = loadTsx(MODEL);
-  const { waitGlyph } = loadTsx('frontend/src/features/ai/lines.ts');
+  const { glyphOf } = loadTsx('frontend/src/features/dev-board/list/task-model.ts');
   const shots = thread(1, 7, 'checking', { work: { line: { code: 'shots' } } });
   // Its word is its own, not Checking (its tests passed) nor Building
   // (nobody is changing it); its line says the one thing left.
@@ -939,20 +952,22 @@ test('a change waiting only on its before & after screenshots reads "Taking scre
   assert.equal(words(nextWords(shots)),
     'Garden club · #7 · Taking screenshots · Tests passed: only the before and after screenshots are left');
   assert.equal(notMoving(shots), false, 'it is moving: it is not folded under Not moving');
-  // The camera is for that wait alone: tests still running keep the clock.
-  assert.equal(waitGlyph(shots), 'camera');
-  assert.equal(waitGlyph(thread(2, 8, 'checking')), 'clock');
-  assert.equal(waitGlyph(thread(3, 9, 'checking', { work: { line: { code: 'checks_running', minutes: 4 } } })), 'clock');
-  assert.equal(waitGlyph(thread(4, 10, 'queued')), 'clock');
+  // 1 Dec 2026 (one row, both lists): its glyph is what it is, as the
+  // Workshop's row draws it (task-model.ts glyphOf); the tag says the wait.
+  assert.equal(glyphOf({ stage: 'checking' }, 'change'), 'code');
+  assert.equal(glyphOf({ stage: 'checking' }, 'request'), 'bubble');
   // 24 Nov 2026: the list's row leads with its project's tile, and ends in the word.
-  assert.match(read('frontend/src/features/ai/lines.ts'), /const waitingLine = threadLine\(waitGlyph\);/);
+  assert.match(read('frontend/src/features/ai/lines.ts'), /const waitingLine = threadLine;/);
   const { renderComponent } = require('./lib/render-tsx');
-  const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', {
+  const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', { openCards: ALL_CARDS_OPEN,
     hero: null, ready: true, rows: [], owed: 0,
     progress: [], live: [], openRow() {}, openThread() {},
     waiting: [shots],
   });
-  assert.match(html, /data-ai-row-end="state">Taking screenshots</, 'the state at the row\'s end');
+  // 1 Dec 2026 (one task list): its row's end is a working tag, in its own
+  // more specific word: it is being checked, not up for a vote.
+  assert.match(html, /data-ai-row-end="work"><span class="dc-status-spinner-arc" aria-hidden="true"><\/span>Taking screenshots</, 'the working tag at the row\'s end');
+  assert.match(html, /title="Garden club · #7 · Taking screenshots · Tests passed/);
 });
 
 test('#6237: a change on a GitHub-hosted project is "PR N" on the bot tab\'s rows and tooltips', () => {
@@ -996,7 +1011,7 @@ test('#6237: a change on a GitHub-hosted project is "PR N" on the bot tab\'s row
   assert.equal(changeOnGithub(thread(4, 6230, 'vote', { kind: 'change', app })), false);
   // The rendered row's number cell says PR; "#6230" is nowhere on the page.
   const { renderComponent } = require('./lib/render-tsx');
-  const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', {
+  const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', { openCards: ALL_CARDS_OPEN,
     hero: null, ready: true, rows: [], owed: 0,
     progress: [], waiting: [change], live: [], openRow() {}, openThread() {},
   });
@@ -1198,7 +1213,12 @@ test('Homeroom bot answers "where do things stand?" from the lists this page dra
 
 test('Needs you here is the threads you are in, counted in the label\'s ink, with no link to every vote', () => {
   const src = read('frontend/src/features/ai/index.tsx');
-  assert.match(src, /readJson<\{ items\?: NeedItem\[\] \}>\(`\/api\/workshop\/needs-feed\?in=threads\$\{qs \? '&demo=1' : ''\}`, init\)/);
+  assert.match(src, /const paths = threadListPaths\(!!qs\);/);
+  assert.match(src, /readJson<\{ items\?: NeedItem\[\] \}>\(paths\.needs, init\)/);
+  // One spelling of the two addresses, which the Communities page's card reads too (./tally.ts).
+  const { threadListPaths } = loadTsx('frontend/src/features/ai/tally.ts');
+  assert.deepEqual(threadListPaths(true), { work: '/api/ai/work?demo=1', needs: '/api/workshop/needs-feed?in=threads&demo=1' });
+  assert.deepEqual(threadListPaths(false), { work: '/api/ai/work', needs: '/api/workshop/needs-feed?in=threads' });
   // 24 Nov 2026: the band's count is its rows; its heading's spoken name says it.
   assert.match(read('frontend/src/features/ai/lists.tsx'),
     /spoken=\{needLines\.length\s+\? t\('messages:ai\.work\.titleCount', \{ count: needLines\.length \}\)/,
@@ -1240,7 +1260,7 @@ test('the first render is the prerender: hidden, the bot\'s name, no rows; lists
   assert.match(src, /useVisibilityHiddenClass\(screenRef, 'ai-screen', false\);/);
   // Data only once the screen is shown to somebody signed in.
   assert.match(src, /if \(!visible \|\| typeof window === 'undefined' \|\| !\(window as any\)\.App\?\.user\) return undefined;/);
-  assert.match(src, /readJson<AiWork>\(`\/api\/ai\/work\$\{qs\}`, init\)/);
+  assert.match(src, /readJson<AiWork>\(paths\.work, init\)/);
   // The column docked beside it only on a wide window, after mount.
   assert.match(src, /const \[wide, setWide\] = useState\(false\);/);
   assert.match(src, /\{docked \? \(\s*<aside\s+id="ai-main-pane"\s+ref=\{mainRef\}\s+className="ai-main-pane"/);
@@ -1250,7 +1270,7 @@ test('the first render is the prerender: hidden, the bot\'s name, no rows; lists
   assert.match(src, /const conversationUp = columnOpen \|\| !!at\?\.threadRootId;/);
   // 14 Nov 2026: threads only. Nothing of the conversation's own stream is
   // read, drawn or marked read (messages/store.ts loadThreadsOnly).
-  assert.match(src, /<EmbeddedConversation conversationId=\{botId!\} active=\{visible && columnOpen\} at=\{at\} threadsOnly \/>/);
+  assert.match(src, /<EmbeddedConversation conversationId=\{botId!\} active=\{visible && columnOpen\} at=\{at\} threadsOnly host="ai" \/>/);
   assert.match(src, /void loadConversations\(\);/, 'and the list of conversations is read, for the tab\'s badge');
   // Ask Homeroom bot opens a new chat; a private thread opens in the column,
   // and before the page knows its width, by its address.
@@ -1315,7 +1335,7 @@ test('#7140: a thread beside the list sits on the tab\'s own ground, never a whi
   // come back as the thread's (the second copy of the list that did is
   // covered by tests/side-panel.test.js and tests/thread-one-page.test.js).
   const css = read('public/css/app.css');
-  const rule = css.match(/#ai-screen\[data-ai-docked\] \.ai-main-pane:has\(\.dev-private-thread\) \{([^}]*)\}/);
+  const rule = css.match(/:is\(#ai-screen\[data-ai-docked\], #dev-ws-chat\) \.ai-main-pane:has\(\.dev-private-thread\) \{([^}]*)\}/);
   assert.ok(rule, 'the docked column\'s thread rule exists');
   assert.match(rule[1], /background: none;/);
   assert.match(rule[1], /border: 0;/);
@@ -1420,7 +1440,7 @@ test('the screen renders as the prerender does: hidden, the bot\'s name, New cha
   assert.match(html, /^(<link rel="preload" as="image" href="\/brand\/homeroom-mark\.png"\/>)?<main id="ai-screen" class="hidden flex-1 overflow-y-auto platform-safe-scroll" data-page-bounce=""/);
   // A level-1 heading by role, not an <h1>: this render is in the served
   // page while the screen is hidden (request #7166, point 4).
-  assert.match(html, /<div role="heading" aria-level="1" class="sr-only">Homeroom bot<\/div>/);
+  assert.match(html, /<div role="heading" aria-level="1" class="sr-only">All workshop threads<\/div>/);
   assert.doesNotMatch(html, /<h1[\s>]/);
   assert.match(html, /Needs you/);
   assert.match(html, /<a href="#homeroom-bot\/new" class="messages-composer-card ai-askbar-card" aria-label="Ask Homeroom bot">/);
@@ -1433,15 +1453,20 @@ test('the screen renders as the prerender does: hidden, the bot\'s name, New cha
   // key named (the device is not known until after mount).
   assert.doesNotMatch(html, /data-ai-main-row|data-ai-sheet="main"|Main Chat/);
   assert.match(html, /<button type="button" title="New chat" data-bot-new-thread="" data-ai-new-chat="" class="[^"]*bg-violet-600[^"]*"><svg[^>]*>.*?<\/svg><span>New chat<\/span><\/button><\/section><div class="[^"]*" data-ai-tools="">/s);
-  assert.match(html, /data-ai-tools=""><label[^>]*data-ai-search-box=""><svg[^>]*>[\s\S]*?<\/svg><input type="search"[^>]*placeholder="Search threads…"[^>]*data-ai-search=""[^>]*\/><\/label>/);
+  assert.match(html, /data-ai-tools=""><label[^>]*data-ai-search-box=""><svg[^>]*>[\s\S]*?<\/svg><input type="search"[^>]*placeholder="Search requests, changes, comments or #"[^>]*data-ai-search=""[^>]*\/><\/label>/);
   assert.doesNotMatch(html, /data-ai-search-key|data-ai-search-toggle/, 'no key named, no toggle');
-  assert.match(html, /data-ai-hero=""><img src="\/brand\/homeroom-mark\.png" alt=""/, 'the Homeroom mark leads the line');
-  assert.doesNotMatch(html, /data-ai-hero-sub/, 'no counts before the lists are read');
-  // Needs you shows its rows' shape from the first render; In progress and
-  // Done follow once the lists are read, as the cards they replace did, so
-  // the prerendered document stays inside its bound (mount-on-reveal).
-  assert.match(html, /data-ai-sheet="open"[\s\S]*data-ai-loading=""/);
-  assert.doesNotMatch(html, /data-ai-sheet="(?:busy|live)"/);
+  // 1 Dec 2026 (one task list): the head's first line is the project
+  // picker, then New chat at its end; no mark and no counts (the cards say them).
+  assert.match(html, /data-ai-hero=""><div role="heading"[^>]*>All workshop threads<\/div><button[^>]*data-ai-project-more=""/, 'the project picker leads the line');
+  assert.doesNotMatch(html, /data-ai-hero=""><img/, 'no mark');
+  assert.match(html, /data-ai-tools=""><label[\s\S]*?<\/label><button[^>]*data-ai-filters=""/, 'Filters after the search');
+  assert.doesNotMatch(html, /data-ai-hero-sub/, 'no counts');
+  // The four cards' heads from the first render, each saying it is being
+  // read where its number will be, and no rows: the prerendered document
+  // stays inside its bound (mount-on-reveal).
+  for (const sheet of ['open', 'others', 'busy', 'live']) {
+    assert.match(html, new RegExp(`data-ai-sheet="${sheet}" data-board-card="shut"[\\s\\S]*?data-board-card-n=""><`), `${sheet}'s card, its number to come`);
+  }
   assert.ok(!html.includes('data-ai-lit'), 'nothing is lit before the page knows what its column shows');
 });
 
@@ -1457,12 +1482,12 @@ test('there is no Main Chat row: Needs you leads the lists, a private thread\'s 
   const LISTS = 'frontend/src/features/ai/lists.tsx';
   // 14 Nov 2026: every conversation with the bot is a thread, so the list
   // has no row for the chat itself; the title's sheet is followed by Needs you.
-  const none = renderComponent(LISTS, 'AiLists', props());
+  const none = renderComponent(LISTS, 'AiLists', { openCards: ALL_CARDS_OPEN, ...props() });
   assert.doesNotMatch(none, /data-ai-main-row|data-ai-main-unread|data-ai-sheet="main"|Main Chat/);
-  assert.match(none, /data-ai-sheet="head">[\s\S]*?<\/div><\/div><div class="[^"]*" data-ai-sheet="open">/, 'Needs you follows the head');
+  assert.match(none, /data-ai-sheet="head">[\s\S]*?<\/div><\/div><div class="[^"]*" data-ai-sheet="open"[ >]/, 'Needs you follows the head');
   assert.throws(() => message('messages:ai.main.new', { count: 1 }));
   assert.throws(() => message('messages:store.header.main'));
-  const quiet = renderComponent(LISTS, 'AiLists', props('private:730'));
+  const quiet = renderComponent(LISTS, 'AiLists', { openCards: ALL_CARDS_OPEN, ...props('private:730') });
   // The thread in the column is the lit row, where you are, and only it.
   assert.equal((quiet.match(/data-ai-lit=""/g) || []).length, 1);
   assert.match(quiet, /data-ai-line="private" data-ai-lit="" aria-current="true"><span[^>]*>[\s\S]*?A darker header/);
@@ -1471,8 +1496,8 @@ test('there is no Main Chat row: Needs you leads the lists, a private thread\'s 
   // Phone review #140: a private thread's row is lit whole, its ⋯ inside the tint.
   assert.match(src, /const LIT_ROW_WHOLE = '[^']*rounded-xl bg-\[color:var\(--lit-tint\)\]';/);
   assert.match(src, /const LIT_INK_ROW = `(?![^`]*bg-\[)[^`]*text-\[color:var\(--lit-ink\)\] \$\{FOCUS\}`;/, 'its button keeps the ink and no fill of its own');
-  // Mobile 04: lit whole with its Dismiss too.
-  assert.match(src, /const whole = !!line\.lit && \(!!done \|\| !!dismiss\);/);
+  // Mobile 04: lit whole with its Dismiss too. 2 Dec 2026 (#7377): and its own action (Unarchive).
+  assert.match(src, /const whole = !!line\.lit && \(!!done \|\| !!dismiss \|\| !!action\);/);
   assert.match(src, /<div className=\{whole \? LIT_ROW_WHOLE : 'flex min-w-0 items-center'\} data-ai-row="" data-ai-line-done=\{done \? '' : undefined\}>/);
   assert.match(src, /<RowButton line=\{line\} inLitRow=\{whole\} \/>/);
   assert.doesNotMatch(src, /MainChatRow|MAIN_LIT|main\.(lit|unread|open)/);
@@ -1489,7 +1514,7 @@ test('there is no Main Chat row: Needs you leads the lists, a private thread\'s 
   assert.deepEqual(made.map((row) => [row.rootId, row.threadId, row.unread]), [[139, null, 2], [730, null, 0]], 'absent from an older server reads as none');
   assert.equal(freshCount(made), 1);
   assert.match(read(MODEL), /unread: Math\.max\(0, Number\(p\.unread\) \|\| 0\),/);
-  const fresh = renderComponent(LISTS, 'AiLists', props(null, made));
+  const fresh = renderComponent(LISTS, 'AiLists', { openCards: ALL_CARDS_OPEN, ...props(null, made) });
   assert.match(fresh, /data-ai-line="private" data-ai-fresh=""/, 'the row is marked new');
   // The page lights what the column shows (./column.ts): a thread, a page
   // (#6218), or nothing while a new chat holds it.
@@ -1527,40 +1552,51 @@ test('#6160: In progress is a card of its own between Needs you and Done, every 
     hero: null, ready: true, rows: [], owed: 0,
     progress: [], waiting: [], live: [], openRow() {}, openThread() {}, ...extra,
   });
-  const html = renderComponent(LISTS, 'AiLists', props({ progress, waiting, live }));
+  const html = renderComponent(LISTS, 'AiLists', { openCards: ALL_CARDS_OPEN, ...props({ progress, waiting, live }) });
 
+  // 1 Dec 2026 (one task list): four cards, the Workshop's: Needs you,
+  // Waiting on someone (what waits on somebody else, split out of In
+  // progress), In progress, Done.
   const open = html.indexOf('data-ai-sheet="open"');
+  const others = html.indexOf('data-ai-sheet="others"');
   const busy = html.indexOf('data-ai-sheet="busy"');
   const liveAt = html.indexOf('data-ai-sheet="live"');
-  assert.ok(open >= 0 && busy > open && liveAt > busy, 'a card between Needs you and Done');
+  assert.ok(open >= 0 && others > open && busy > others && liveAt > busy, 'Needs you, Waiting on someone, In progress, Done');
 
-  // Needs you's card ends where your to-dos end: none of In progress's rows.
-  const openSheet = html.slice(open, busy);
-  assert.doesNotMatch(openSheet, /data-ai-list="(?:next|up)"/, 'the two sections are gone from Needs you');
+  // Needs you's card ends where your to-dos end: none of the others' rows.
+  const openSheet = html.slice(open, others);
   assert.doesNotMatch(openSheet, /data-ai-line="going_live"/);
-  assert.match(openSheet, /data-ai-list="work"[^>]*><div class="[^"]*" data-ai-band="">/, 'Needs you keeps its own band');
+  assert.match(openSheet, /data-board-card="[a-z]+"[^>]*>[\s\S]*?data-ai-list="work"/, 'Needs you is a card of its own');
 
-  // 24 Nov 2026 (the three bands): In progress, a card of its own: its
-  // strip, a count of everything in it (work under way and waiting
-  // together, the rows nobody is moving among them), and rows that end in a
-  // quiet grey state.
+  // 1 Dec 2026 (one task list): Waiting on someone is what waits on another
+  // person: here the two nobody has started, each ending in its quiet state.
+  const othersSheet = html.slice(others, busy);
+  assert.match(othersSheet, /data-board-card-n="">2</, 'its number');
+  assert.equal((othersSheet.match(/data-ai-row-end="state"/g) || []).length, 2, 'every row ends in its state');
+  assert.doesNotMatch(othersSheet, /data-ai-row-end="act"/, 'none asks anything of you');
+  // In progress: what is being made (a build held for a slot and a read in
+  // line among it), the vote that is not yours to cast (rule 1), and what is
+  // almost live; its first five, then Show 1 more.
   const busySheet = html.slice(busy, liveAt);
-  assert.match(busySheet, /data-ai-list="busy"><div class="[^"]*" data-ai-band="">/);
-  assert.match(busySheet, new RegExp(message('messages:ai.band.progressCount', { count: 8 })));
-  assert.match(busySheet, /data-ai-band-count="">8</, 'the count in the strip');
-  assert.equal((busySheet.match(/data-ai-band=""/g) || []).length, 1, 'one strip');
-  assert.equal((busySheet.match(/data-ai-row-end="state"/g) || []).length, 8, 'every row ends in its state');
-  assert.doesNotMatch(busySheet, /data-ai-row-end="act"/, 'none asks anything of you');
-  // One list, no project groups: its first five, then Show 3 more.
+  assert.match(busySheet, /data-board-card-n="">6</);
+  // 1 Dec 2026: the one being checked ends in the working tag Checking.
+  assert.equal((busySheet.match(/data-ai-row-end="(state|work)"/g) || []).length, 6, 'every row ends in its state');
+  assert.equal((busySheet.match(/data-ai-row-end="work"[^<]*<span[^>]*><\/span>Checking</g) || []).length, 1, 'the one being checked');
+  // 1 Dec 2026: its line is two counts. Running: going live, the bot
+  // building, the one being checked. Waiting: the vote, the build held for a
+  // slot (Ready to build) and the read in line (Waiting its turn).
+  assert.match(busySheet, new RegExp(message('project:boardList.card.progress.running', { count: 3 })), 'its line: three running');
+  assert.match(busySheet, new RegExp(message('project:boardList.card.progress.waiting', { count: 3 })), 'and three waiting');
+  assert.match(busySheet, new RegExp(message('messages:ai.work.showMore', { count: 1 })));
+  assert.match(busySheet, new RegExp(`data-ai-row-end="state">${message('project:boardList.vote.openBare')}<`), 'a vote with no tally read says it is up for one');
   assert.doesNotMatch(busySheet, /data-ai-group=|data-ai-still/);
-  assert.match(busySheet, new RegExp(message('messages:ai.work.showMore', { count: 3 })));
-  assert.match(busySheet, /data-ai-group-rest=""/);
 
-  // Nothing under way or waiting: the band stays, as all three always do,
-  // and says so in one line.
-  const empty = renderComponent(LISTS, 'AiLists', props());
-  assert.match(empty, /data-ai-sheet="busy"[\s\S]*?data-ai-list="busy"/);
-  assert.match(empty, new RegExp(message('messages:ai.band.progressEmpty')));
+  // Nothing under way or waiting: In progress stays, its number 0 and its
+  // line saying so, with nothing to open; Waiting on someone, empty, is gone.
+  const empty = renderComponent(LISTS, 'AiLists', { openCards: ALL_CARDS_OPEN, ...props() });
+  assert.match(empty, new RegExp(`data-ai-sheet="busy"[^>]*data-empty=""[\\s\\S]*?${message('project:boardList.card.progress.none')}`));
+  assert.doesNotMatch(empty, /data-ai-sheet="others"/, 'an empty Waiting on someone is not drawn');
+  assert.match(empty, /data-ai-sheet="open"/, 'Needs you is, at 0');
 });
 
 // #6680 (15 Nov 2026): #6153 folded a design thread filed as a request into
@@ -1636,7 +1672,7 @@ test('#6680: a design thread filed as (or posted on) a request keeps its own row
   // The rows are lit while they are in the column, and the private row is drawn
   // beside the request's own, saying where it went.
   const { renderComponent } = require('./lib/render-tsx');
-  const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', {
+  const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', { openCards: ALL_CARDS_OPEN,
     hero: null, lit: 'private:731', ready: true, rows: [], owed: 0,
     progress: [row], waiting: [], live: [], openRow() {}, openThread() {},
   });
@@ -1644,7 +1680,7 @@ test('#6680: a design thread filed as (or posted on) a request keeps its own row
   assert.doesNotMatch(html, /data-ai-line="private"/);
   assert.equal((html.match(/data-ai-lit=""/g) || []).length, 1);
 
-  const both = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', {
+  const both = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', { openCards: ALL_CARDS_OPEN,
     hero: null, lit: null, ready: true, rows: needsYou(owed, work), owed: 1,
     progress: inProgress([], work), waiting: [], live: [], openRow() {}, openThread() {},
   });
@@ -1715,7 +1751,7 @@ test('#6271: a private thread marked done this week is Live this week\'s, and on
   // the thread, and is lit while that is in the column.
   const { renderComponent } = require('./lib/render-tsx');
   const solo = { rootId: 806, title: 'An app for our garden plot rota', kind: 'idea', app: null, at: null, state: 'done', doneAt: '2026-11-02T12:00:00Z' };
-  const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', {
+  const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', { openCards: ALL_CARDS_OPEN,
     hero: null, lit: 'private:801', ready: true, rows: [], owed: 0,
     progress: [], waiting: [], live: liveThisWeek({ ...work, private: [...work.private, solo] }, now), openRow() {}, openThread() {},
   });
@@ -1746,7 +1782,7 @@ test('the column from 768px: one thread, or a new chat, alone under its own head
   assert.match(src, /const showAt = \(next: BotAt\) => \{\s+if \(!next\.threadRootId\) return;\s+sidePanel\(\)\?\.close\?\.\(\);\s+closeNewThread\(\);\s+if \(!detail \|\| detail\.kind === 'design'\) \{\s+if \(next\.threadRootId !== detail\?\.ref\.rootId\) putAway\(\);\s+\}\s+setAt\(\{ \.\.\.next \}\);\s+(?:\/\/[^\n]*\n\s+)*if \(botId\) embed\(botId, next, \{ threadsOnly: true \}\);\s+if \(phone\) setLevel\(1\);\s+\};/);
   // Mobile 04: openPage says whether the column took the page, so Reply can
   // hand its message to the column's own document.
-  assert.match(src, /openPage\(row\.href, row\.app, row\.title, aboutRow\(row\)\)/);
+  assert.match(src, /openPage\(href, row\.app, row\.title, aboutRow\(row\)\)/);
   assert.match(src, /const took = openPublic\(href, app, title\);\s+if \(took\) underPanel\(\);\s+return took;/);
   // 3 Nov 2026: the address is the column's, written by one effect (#6215).
   assert.match(src, /const underPanel = \(\) => \{\s+closeNewThread\(\);\s+if \(openRoot\) closeThread\(\);\s+\};/);
@@ -1792,7 +1828,7 @@ test('a thread opens on this page: beside the list in its column, or on its page
   // #6153: a request filed from a private thread opens that thread first.
   assert.match(src, /const openThread = \(th: AiThread\) => \{(\s+\/\/[^\n]*)*\s+seeOpened\(openedThread\(th\)\);\s+markThreadRead\(th\.threadId, th\.app, th\.rootId\);(\s+\/\/[^\n]*)*\s+if \(th\.rootId\) \{\s+openPrivate\(th\.rootId\);\s+return;\s+\}\s+openPage\(th\.href, th\.app, th\.title, aboutRow\(th\)\);/,
     'In progress, Waiting and Live this week');
-  assert.match(src, /if \(openPage\(row\.href, row\.app, row\.title, aboutRow\(row\)\) && messageId && slug\) sidePanel\(\)\?\.revealMessage\?\.\(slug, messageId\);\s+\};/, 'and Needs you');
+  assert.match(src, /if \(openPage\(href, row\.app, row\.title, aboutRow\(row\)\) && messageId && slug\) sidePanel\(\)\?\.revealMessage\?\.\(slug, messageId\);\s+\};/, 'and Needs you');
   const { isTopicHref } = loadTsx(MODEL);
   assert.equal(isTopicHref('#app/garden/dev/issues/12'), true);
   assert.equal(isTopicHref('#app/garden/dev/changes/12'), true);
@@ -1933,13 +1969,13 @@ test('a request opened beside the bot list fills the column, not a box inside it
   const scope = ':is\\(html\\.in-side-panel\\.side-panel-beside-ai, \\.dev-ws-side\\)';
   assert.match(css, new RegExp(`${scope} #dev-topic-thread \\{\\s*padding-top: 0;\\s*\\}`),
     'the host drops its 12px top shoulder');
-  assert.match(css, new RegExp(`${scope} \\.dev-request,\\n#ai-screen \\.dev-private-thread \\{\\s*/\\*[^*]*\\*/\\s*--thread-gutter: 12px;\\s*max-width: none;\\s*margin-inline: 0;\\s*padding-inline: 0;\\s*\\}`),
+  assert.match(css, new RegExp(`${scope} \\.dev-request,\\n:is\\(#ai-screen, #dev-ws-chat\\) \\.dev-private-thread \\{\\s*/\\*[^*]*\\*/\\s*--thread-gutter: 12px;\\s*max-width: none;\\s*margin-inline: 0;\\s*padding-inline: 0;\\s*\\}`),
     'the page drops its 780px cap and centred 12px side margins');
-  assert.match(css, new RegExp(`${scope} \\.dev-request-sheet,\\n#ai-screen \\.dev-private-thread > \\.dev-request-sheet \\{[^}]*background: transparent;[^}]*backdrop-filter: none;`),
+  assert.match(css, new RegExp(`${scope} \\.dev-request-sheet,\\n:is\\(#ai-screen, #dev-ws-chat\\) \\.dev-private-thread > \\.dev-request-sheet \\{[^}]*background: transparent;[^}]*backdrop-filter: none;`),
     'the sheet takes the column\'s surface instead of painting its own fill and frost');
-  assert.match(css, new RegExp(`${scope} \\.dev-request-sheet,\\n#ai-screen \\.dev-private-thread > \\.dev-request-sheet \\{[^}]*box-shadow: none;`),
+  assert.match(css, new RegExp(`${scope} \\.dev-request-sheet,\\n:is\\(#ai-screen, #dev-ws-chat\\) \\.dev-private-thread > \\.dev-request-sheet \\{[^}]*box-shadow: none;`),
     'and lifts no shadow off it');
-  assert.match(css, new RegExp(`${scope} :is\\(\\.dev-request-bar, \\.dev-request-scroll\\),\\n#ai-screen \\.dev-private-thread > \\.dev-request-sheet > :is\\(\\.dev-request-bar, \\.dev-request-scroll\\) \\{\\s*padding-inline: var\\(--thread-gutter\\);\\s*\\}`),
+  assert.match(css, new RegExp(`${scope} :is\\(\\.dev-request-bar, \\.dev-request-scroll\\),\\n:is\\(#ai-screen, #dev-ws-chat\\) \\.dev-private-thread > \\.dev-request-sheet > :is\\(\\.dev-request-bar, \\.dev-request-scroll\\) \\{\\s*padding-inline: var\\(--thread-gutter\\);\\s*\\}`),
     'the 12px the wrapper gave the content stays on the bar and the transcript');
 });
 
@@ -2019,9 +2055,9 @@ test('the column is held inside the window, and the panel takes its place at its
   assert.doesNotMatch(css, /--side-panel-chosen-w/, 'one width no longer sizes both columns');
   // A wider Main holds its words to the 720px it used to be, so plan cards
   // and replies keep a readable line; below that the gutter is the part's own.
-  assert.match(css, /#ai-screen \.ai-main-pane \.messages-layout\[data-bot-threads\] :is\(\.chat-transcript, \.chat-status, \.chat-composer-bar\):not\(\.dev-request \*\) \{\s+padding-inline: max\(0px, calc\(\(100% - 720px\) \/ 2\)\);\s+\}/,
+  assert.match(css, /:is\(#ai-screen, #dev-ws-chat\) \.ai-main-pane \.messages-layout\[data-bot-threads\] :is\(\.chat-transcript, \.chat-status, \.chat-composer-bar\):not\(\.dev-request \*\) \{\s+padding-inline: max\(0px, calc\(\(100% - 720px\) \/ 2\)\);\s+\}/,
     'a thread\'s transcript, status line and composer are centred inside a wide column');
-  assert.match(css, /#ai-screen \.ai-main-pane \.messages-layout\[data-bot-threads\] \.chat-composer-bar:not\(\.dev-request \*\) \{\s+padding-inline: max\(12px, calc\(\(100% - 720px\) \/ 2\)\);\s+\}/,
+  assert.match(css, /:is\(#ai-screen, #dev-ws-chat\) \.ai-main-pane \.messages-layout\[data-bot-threads\] \.chat-composer-bar:not\(\.dev-request \*\) \{\s+padding-inline: max\(12px, calc\(\(100% - 720px\) \/ 2\)\);\s+\}/,
     'and never narrow its own 12px gutter');
   // 6 Nov 2026 (#6425): the lane is kept only while a column is open.
   assert.match(css, /#ai-screen\[data-ai-docked\]\[data-ai-open\] \{ padding-inline-end: var\(--ai-main-w\); \}/);
@@ -2039,7 +2075,7 @@ test('the column is held inside the window, and the panel takes its place at its
   assert.match(css, /#ai-screen \.ai-main-pane \{[^}]*inset-inline-end: 0;[^}]*width: calc\(var\(--ai-main-w\) \+ var\(--ai-edge, 0px\)\);/);
   // A thread alone in the column has its own head, which pads by the Duo's column (1 Nov 2026).
   // Phone review #70 (23 Nov 2026): and New chat's head, whose ✕ sat under the Wi-Fi ring held sideways.
-  assert.match(css, /#ai-screen \.ai-main-pane \.messages-thread-header\[data-reply-head="alone"\],\n[^\n]*\n[^\n]*\n#ai-screen \.ai-main-pane \[data-bot-new-thread-pane\] > \.messages-thread-header \{\s+padding-inline-end: calc\(16px \+ var\(--ai-edge, 0px\)\);\s+\}/,
+  assert.match(css, /:is\(#ai-screen, #dev-ws-chat\) \.ai-main-pane \.messages-thread-header\[data-reply-head="alone"\],\n[^\n]*\n[^\n]*\n:is\(#ai-screen, #dev-ws-chat\) \.ai-main-pane \[data-bot-new-thread-pane\] > \.messages-thread-header \{\s+padding-inline-end: calc\(16px \+ var\(--ai-edge, 0px\)\);\s+\}/,
     'a thread\'s title and New chat\'s ✕ stop beside the column, not under the clock');
   assert.match(read('frontend/src/features/messages/index.tsx'), /<header className="messages-thread-header" data-reply-head=\{alone \? 'alone' : undefined\}>/);
   assert.doesNotMatch(css, /\.messages-layout \{[^}]*padding-inline-end: var\(--ai-edge/, 'the chat runs under the column, below its head');
@@ -2065,7 +2101,7 @@ test('the column is held inside the window, and the panel takes its place at its
   // dropped too: the list's cards sit 16px (their own margin) from both.
   assert.match(css, /#ai-screen\[data-ai-docked\] \{ padding-inline-start: var\(--platform-rail-w, 0px\); \}/);
   assert.match(css, /#ai-screen \.ai-main-pane \{[^}]*width: calc\(var\(--ai-main-w\) \+ var\(--ai-edge, 0px\)\);/);
-  assert.match(css, /#ai-screen \.ai-main-pane > \.messages-layout \{ flex: 1 1 auto; height: auto; min-height: 0; \}/);
+  assert.match(css, /:is\(#ai-screen, #dev-ws-chat\) \.ai-main-pane > \.messages-layout \{ flex: 1 1 auto; height: auto; min-height: 0; \}/);
   assert.match(css, /html\[data-side-panel\] #ai-screen \.ai-main-pane \{ display: none; \}/);
   assert.match(css, /@media \(min-width: 768px\) \{\s+html\[data-side-panel\] #ai-screen \{ padding-inline-end: var\(--ai-main-w\); \}\s+\}/);
   assert.match(css, /body:has\(#ai-screen:not\(\.hidden\)\) \.side-panel \{\s+width: calc\(var\(--ai-main-w\) \+ var\(--ai-edge, 0px\)\);/, 'so the list does not move');
@@ -2153,23 +2189,20 @@ test('a plan opened from a request in the side panel is a third column, not a sh
   assert.equal(panelEdgeStore.get().snap, null);
 });
 
-test('the tab says Homeroom bot: a wide seat on a phone, two lines in the Duo column', () => {
-  assert.equal(message('core:tabs.ai'), 'Homeroom bot');
+test('the bot\'s page is All workshop threads, under Communities, and the bar has four seats (1 Dec 2026)', () => {
+  assert.equal(message('messages:ai.hero.name'), 'All workshop threads');
+  assert.equal(message('shell:title.ai'), 'All workshop threads', 'the header names the page');
   const css = read('public/css/app.css');
-  // Five seats, Home · Communities · Homeroom bot · Messages · You (the
-  // Communities tab is back; One Home, #6361, had drawn four). The bot's
-  // holds the longest word, so it is the widest; Communities next, then
-  // Messages, so a lit Messages pill still clears the bot's name (overnight
-  // audit M01).
-  assert.match(css, /#platform-tabs \{ grid-template-columns: 1fr 1\.25fr 1\.4fr 1\.15fr 1fr; \}/,
-    'Homeroom bot, third, takes the wide seat');
-  assert.match(css, /#platform-tabs \{ grid-template-columns: 1fr 1\.2fr 1\.35fr 1\.15fr 1fr; \}/, 'a little less on the smallest phones');
-  assert.match(css, /:is\(#platform-tab-workshop, #platform-tab-ai\) \.platform-tab-label \{\s+letter-spacing: -\.02em;\s+overflow: visible;\s+text-overflow: clip;\s+\}/,
+  // Four seats, Home · Communities · Messages · You: the Homeroom bot tab
+  // left the bar. Communities holds the longest word, so it is the widest,
+  // then Messages, so a lit Messages pill still clears its neighbours.
+  assert.match(css, /#platform-tabs \{ grid-template-columns: 1fr 1\.3fr 1\.15fr 1fr; \}/, 'Communities, second, takes the wide seat');
+  assert.match(css, /#platform-tabs \{ grid-template-columns: 1fr 1\.25fr 1\.15fr 1fr; \}/, 'a little less on the smallest phones');
+  assert.match(css, /#platform-tab-workshop \.platform-tab-label \{\s+letter-spacing: -\.02em;\s+overflow: visible;\s+text-overflow: clip;\s+\}/,
     'tightened and let out of the cell rather than cut');
-  // The Duo column draws icons only (18 Nov 2026), so the bot's name is not
-  // set on two lines there any more: it is the tab's name, clipped.
-  assert.doesNotMatch(css, /html\[data-side-strip\] #platform-tab-ai \.platform-tab-label \{/,
-    'the Duo column: no words drawn, so no two-line name');
+  assert.doesNotMatch(css, /#platform-tab-ai\b/, 'no rule is left for the retired tab');
+  // Its arrow goes up to the Communities page, whose tab is lit on it.
+  assert.match(read('public/js/app.js'), /'ai-screen': \['arrow', '#communities'\],/);
 });
 
 const LIVE = 'frontend/src/features/ai/live.ts';
@@ -2184,6 +2217,12 @@ test('the lists are read again for an event that moves a thread they list, and o
   assert.equal(moves({ type: 'issue_update', appSlug: 'garden', action: 'closed' }), true);
   assert.equal(moves({ type: 'app_version_changed', appSlug: 'garden', sha: 'abc' }), true, 'a merge going live');
   assert.equal(moves({ type: 'vote_update' }), true, 'one that names no project could be about any');
+  // 1 Dec 2026: a checks verdict on a change in one of them (the server names its project).
+  assert.equal(moves({ type: 'session_event', event: 'checks_ready', checkState: 'passed', appSlug: 'garden', sessionId: 4 }), true);
+  assert.equal(moves({ type: 'session_event', event: 'checks_ready', checkState: 'failed', appSlug: 'garden', sessionId: 4 }), true);
+  assert.equal(moves({ type: 'session_event', event: 'checks_ready', checkState: 'passed', appSlug: 'bread', sessionId: 4 }), false);
+  assert.equal(moves({ type: 'session_event', event: 'checks_ready', checkState: 'pending', appSlug: 'garden', sessionId: 4 }), false, 'a run still going moves no row');
+  assert.equal(moves({ type: 'session_event', event: 'cc_progress', appSlug: 'garden', sessionId: 4 }), false, 'nor does a build\'s progress');
   // …and not in one they do not show: those go to everyone who may view it.
   assert.equal(moves({ type: 'vote_update', appSlug: 'bread', sessionId: 4 }), false);
   assert.equal(moves({ type: 'issue_update', appSlug: 'bread' }), false);
@@ -2273,19 +2312,22 @@ test('the page listens while it is shown: the socket through app.js, the bot\'s 
   assert.match(read('public/js/app.js'), /const data = JSON\.parse\(event\.data\);\s+(\/\/[^\n]*\n\s+)*window\.UsernodeReact\?\.aiScreen\?\.handleEvent\?\.\(data\);\s+switch \(data\.type\) \{/);
   assert.match(live, /bridge\.aiScreen = \{ handleEvent \};/);
   // Only while the page is shown, and all of it let go when it is not.
-  assert.match(live, /if \(!visible \|\| typeof window === 'undefined'\) return undefined;/);
-  assert.match(live, /listeners\.add\(onEvent\);\s+window\.addEventListener\(WORK_CHANGED_EVENT, reads\.ask\);\s+document\.addEventListener\('visibilitychange', reads\.seen\);\s+const unwatch = watch\(reads\.ask, \{ reads: isListRead \}\);/);
-  assert.match(live, /reads\.stop\(\);\s+listeners\.delete\(onEvent\);\s+window\.removeEventListener\(WORK_CHANGED_EVENT, reads\.ask\);\s+document\.removeEventListener\('visibilitychange', reads\.seen\);\s+unwatch\(\);/);
+  assert.match(live, /if \(!visible \|\| typeof window === 'undefined'\) return undefined;\s+return listenLive\(latest\);/);
+  // 1 Dec 2026: and a vote this page saved (tests/live-lists.test.js).
+  assert.match(live, /listeners\.add\(onEvent\);\s+const offVotes = onVoteSaved\([\s\S]*?\);\s+window\.addEventListener\(WORK_CHANGED_EVENT, reads\.ask\);\s+document\.addEventListener\('visibilitychange', reads\.seen\);\s+const unwatch = watch\(reads\.ask, \{ reads: isListRead \}\);/);
+  assert.match(live, /reads\.stop\(\);\s+listeners\.delete\(onEvent\);\s+offVotes\(\);\s+window\.removeEventListener\(WORK_CHANGED_EVENT, reads\.ask\);\s+document\.removeEventListener\('visibilitychange', reads\.seen\);\s+unwatch\(\);/);
   // The page: each read it is asked for is the showing's read again, past
   // the worker's saved copy after the first, keeping the lists on a failure.
   const src = read('frontend/src/features/ai/index.tsx');
   // #6595: the page open in the column adds its own project to that set.
   // 11 Nov 2026: and a work_state push is drawn in place first (applyWorkState).
-  assert.match(src, /useLiveLists\(\(\) => setMoved\(\(n\) => n \+ 1\), visible, \{ projects: shownProjects, botId \}, applyPush\);/);
+  // 1 Dec 2026: and a vote you saved leaves Needs you at once (withoutVoted).
+  assert.match(src, /useLiveLists\(\(\) => setMoved\(\(n\) => n \+ 1\), visible, \{ projects: shownProjects, botId \}, applyPush, applyVoted\);/);
+  assert.match(src, /setNeeds\(\(now\) => withoutVoted\(now, answered\)\);/);
   assert.match(src, /setWork\(\(now\) => applyWorkState\(now, null, push\)\.work\);\s+setNeeds\(\(now\) => applyWorkState\(null, now, push\)\.needs\);/);
   assert.match(live, /if \(isWorkStatePush\(event\)\) latest\.current\.apply\?\.\(event\);/);
   assert.match(src, /const init = again \? FRESH : undefined;/);
-  assert.match(src, /readJson<AiWork>\(`\/api\/ai\/work\$\{qs\}`, init\)/);
+  assert.match(src, /readJson<AiWork>\(paths\.work, init\)/);
   // A failed read keeps what is drawn (offline test, 2 Nov 2026: and with
   // nothing drawn, the kept copy or a word of why; tests/messages-offline-kept.test.js).
   assert.match(src, /if \(drawn\.current\.work\) return null;/);
@@ -2354,7 +2396,10 @@ test('one column state: where each row goes, the row it lights and its address',
   assert.match(src, /showAddress\(waitingAddress\(picked\)\);/);
   assert.match(src, /showAddress\(progressAddress\(picked\)\);/);
   assert.match(src, /showAddress\(withFilter\('#homeroom-bot', \{ projects: picked \}\)\);/);
-  assert.equal((src.match(/showAddress\(/g) || []).length, 7, 'the column\'s writer, the filter\'s, and Waiting on you\'s and In progress\'s open and close, besides its definition');
+  // 1 Dec 2026 (one task list): and Done's weeks, a week's page and Earlier
+  // weeks opened (openWeek, openEarlierWeeks) and left (closeWeek, twice, and
+  // closeWeeks).
+  assert.equal((src.match(/showAddress\(/g) || []).length, 12, 'the column\'s writer, the filter\'s, Waiting on you\'s and In progress\'s open and close, and the weeks\' open and close, besides its definition');
   assert.match(read('frontend/src/features/ai/lines.ts'), /lit: !!lit && rowKey\(row\) === lit,/);
   assert.match(read('frontend/src/features/ai/lines.ts'), /lit: !!lit && rowKey\(th\) === lit,/);
 });
@@ -2371,15 +2416,15 @@ test('#6218: the row whose page is open beside the list is lit, and no other', (
     who: 'all', sub: { id: 'messages:ai.row.where', values: { project: 'Garden club', number: 6212 } },
     pill: null, href: '#app/garden/dev/issues/6212', rootId: null,
   };
-  const needs = renderComponent(LISTS, 'AiLists', props({ rows: [need], lit: 'page:app/garden/dev/issues/6212' }));
+  const needs = renderComponent(LISTS, 'AiLists', { openCards: ALL_CARDS_OPEN, ...props({ rows: [need], lit: 'page:app/garden/dev/issues/6212' }) });
   assert.equal((needs.match(/data-ai-lit=""/g) || []).length, 1, 'one row, the open page\'s own');
   assert.match(needs, /data-ai-line="need" data-ai-lit="" aria-current="true">[\s\S]*?Show the reason beside each credit/);
   const waiting = thread(7, 6212, 'vote');
   const live = thread(8, 6213, 'live', { group: 'live' });
-  const busy = renderComponent(LISTS, 'AiLists', props({ waiting: [waiting], live: [live], lit: 'page:app/garden/dev/issues/6213' }));
+  const busy = renderComponent(LISTS, 'AiLists', { openCards: ALL_CARDS_OPEN, ...props({ waiting: [waiting], live: [live], lit: 'page:app/garden/dev/issues/6213' }) });
   assert.match(busy, /data-ai-line="live" data-ai-lit="" aria-current="true">/);
   assert.equal((busy.match(/data-ai-lit=""/g) || []).length, 1);
-  const none = renderComponent(LISTS, 'AiLists', props({ rows: [need], lit: 'page:app/garden/dev/issues/9999' }));
+  const none = renderComponent(LISTS, 'AiLists', { openCards: ALL_CARDS_OPEN, ...props({ rows: [need], lit: 'page:app/garden/dev/issues/9999' }) });
   assert.ok(!none.includes('data-ai-lit'), 'no row names the open page');
 });
 
@@ -2470,7 +2515,7 @@ test('#6398: the search narrows every list by title, number or project, and says
     live: [at(5, 777, 'live', games, 'Ship the seed catalogue', 'live')],
     openRow() {}, openThread() {},
   };
-  const html = (extra) => renderComponent(LISTS, 'AiLists', { ...all, ...extra });
+  const html = (extra) => renderComponent(LISTS, 'AiLists', { openCards: ALL_CARDS_OPEN, ...all, ...extra });
 
   // No search: every row, nothing folded away.
   const plain = html({ query: '' });
@@ -2482,8 +2527,9 @@ test('#6398: the search narrows every list by title, number or project, and says
   const byTitle = html({ query: 'migration' });
   assert.match(byTitle, /make the migration job cheaper/);
   assert.doesNotMatch(byTitle, /Dark mode|reuse image scan|Seed the garden|Ship the seed/, 'only the matching row');
-  assert.doesNotMatch(byTitle, /data-ai-list="busy"/, 'In progress has no match, so its card is gone');
-  assert.doesNotMatch(byTitle, /data-ai-list="live"/, 'nor Done');
+  // 1 Dec 2026 (one task list): a card with no match stays, its number 0, saying so, with nothing to open.
+  assert.match(byTitle, new RegExp(`data-ai-sheet="busy"[^>]*data-empty=""[\\s\\S]*?${message('project:boardList.card.filtered')}`), 'In progress has no match');
+  assert.match(byTitle, /data-ai-sheet="live"[^>]*data-empty=""/, 'nor Done');
   assert.equal(message('messages:ai.work.titleCount', { count: 1 }), 'Needs you · 1');
   assert.match(byTitle, /Needs you · 1/, 'the Needs you count over its rows is its matches');
 
@@ -2504,9 +2550,9 @@ test('#6398: the search narrows every list by title, number or project, and says
   // A match past a band's first few is drawn, not folded: with no search
   // the seventh row waits behind Show more, and with one it is on the page.
   const many = Array.from({ length: 7 }, (_, i) => need(`need:proposal:${i + 1}`, `Release note ${i + 1}`, app, 500 + i));
-  const folded = renderComponent(LISTS, 'AiLists', { ...all, rows: many, progress: [], waiting: [], live: [], owed: 7 });
+  const folded = renderComponent(LISTS, 'AiLists', { openCards: ALL_CARDS_OPEN, ...all, rows: many, progress: [], waiting: [], live: [], owed: 7 });
   assert.match(folded, /data-ai-group-rest=""/, 'the rest of a band folds away with no search');
-  const matched = renderComponent(LISTS, 'AiLists', { ...all, rows: many, progress: [], waiting: [], live: [], owed: 7, query: 'release note' });
+  const matched = renderComponent(LISTS, 'AiLists', { openCards: ALL_CARDS_OPEN, ...all, rows: many, progress: [], waiting: [], live: [], owed: 7, query: 'release note' });
   assert.doesNotMatch(matched, /data-ai-group-rest=""/, 'every match shows, with no fold over it');
   assert.match(matched, /Release note 7/);
 
@@ -2519,7 +2565,7 @@ test('#6398: the search narrows every list by title, number or project, and says
 
   // Before the lists are read, the skeleton stays and no note is shown.
   const loading = html({ query: 'zzz', ready: false });
-  assert.match(loading, /data-ai-loading=""/);
+  assert.match(loading, /data-ai-sheet="open"[^>]*>[\s\S]*?data-board-card-n=""></, 'Needs you\'s card, its number to come');
   assert.doesNotMatch(loading, /data-ai-search-empty/);
 
   // The box (index.tsx; 24 Nov 2026, the three bands): always on the head
@@ -2533,7 +2579,9 @@ test('#6398: the search narrows every list by title, number or project, and says
   assert.match(box, /<SearchIcon className="h-4 w-4 shrink-0" aria-hidden="true" \/>/);
   assert.match(box, /placeholder=\{t\('messages:ai\.search\.placeholder'\)\}\s+aria-label=\{t\('messages:ai\.search\.label'\)\}/, 'named for what it does');
   assert.match(box, /data-ai-search=""/);
-  assert.equal(message('messages:ai.search.placeholder'), 'Search threads…');
+  // 1 Dec 2026 (one task list, rule 9): one placeholder, the Workshop list's.
+  assert.equal(message('messages:ai.search.placeholder'), 'Search requests, changes, comments or #');
+  assert.equal(message('messages:ai.search.placeholder'), message('project:filters.search.placeholder'));
   // On a computer it names Ctrl+K (⌘K on a Mac), which puts the cursor in it
   // while the tab is showing (./search-shortcut.ts); never in the prerender.
   assert.match(box, /searchHint === 'none' \? null : \(\s+<kbd className="ai-search-key /);
@@ -2570,7 +2618,7 @@ test('the search lists the messages that match under the threads, each a link to
     snippet: 'I want to improve my app.', ranges: [[10, 17]], at: `${year}-11-03T12:00:00.000Z`, ...over,
   });
   const answered = (q, rows, more = false) => ({ q, rows, more, state: 'answered' });
-  const html = (extra) => renderComponent(LISTS, 'AiLists', { ...all, ...extra });
+  const html = (extra) => renderComponent(LISTS, 'AiLists', { openCards: ALL_CARDS_OPEN, ...all, ...extra });
 
   // Nothing of it without a search: the prerender, and the page at rest.
   const rest = html({ query: '', found: answered('improve', [hit()]) });
@@ -2618,9 +2666,13 @@ test('the search lists the messages that match under the threads, each a link to
   assert.ok(chat[2].includes('min-h-[44px]') && chat[2].includes('md:min-h-[36px]'));
   assert.doesNotMatch(card, /data-ai-found-more/, 'nothing about more matches when these are all');
 
-  // Only messages match: no thread card, no "nothing matches" note.
+  // Only messages match: no thread row (1 Dec 2026: each card stays, empty,
+  // as the Workshop's do, but Waiting on someone, which is gone empty), no
+  // "nothing matches" note.
   const onlyMessages = html({ query: 'my app', found: answered('my app', [hit({ ranges: [[18, 24]] })]) });
-  assert.doesNotMatch(onlyMessages, /data-ai-list="(?:work|busy|live|history)"/);
+  assert.doesNotMatch(onlyMessages, /data-ai-line="(?!found)/, 'no thread row');
+  for (const sheet of ['open', 'busy', 'live']) assert.match(onlyMessages, new RegExp(`data-ai-sheet="${sheet}"[^>]*data-empty=""`));
+  assert.doesNotMatch(onlyMessages, /data-ai-sheet="others"/, 'the search left Waiting on someone empty: gone');
   assert.doesNotMatch(onlyMessages, /data-ai-search-empty/, 'a message matched, so the page does not say nothing did');
   assert.match(onlyMessages, /data-ai-list="found"/);
 
@@ -2700,7 +2752,7 @@ test('#6738: the words a result was opened by stay marked in the message it open
 
   // The list hands the row's message and query to that press.
   for (const face of ['frontend/src/features/ai/lists.tsx']) {
-    assert.match(read(face), /onClick=\{\(e\) => followFound\(e, line\.href, \{ messageId: line\.messageId, q: line\.q \}\)\}/, face);
+    assert.match(read(face), /\n {8}followFound\(e, line\.href, \{ messageId: line\.messageId, q: line\.q \}\);\n {6}\}\}/, face);
   }
   assert.match(read('frontend/src/features/ai/lines.ts'), /messageId: row\.messageId,\s*q: found\.q,/,
     'the line carries the message its link opens, and the query the answer was for');
@@ -2790,7 +2842,7 @@ test('#6595: pageProject reads the project off a page route, and only there', ()
   // so a project that moved there is not missed when it is not listed.
   const index = read('frontend/src/features/ai/index.tsx');
   assert.match(index, /column\?\.at === 'page' \? pageProject\(column\.route\)/);
-  assert.match(index, /useLiveLists\(\(\) => setMoved\(\(n\) => n \+ 1\), visible, \{ projects: shownProjects, botId \}, applyPush\)/);
+  assert.match(index, /useLiveLists\(\(\) => setMoved\(\(n\) => n \+ 1\), visible, \{ projects: shownProjects, botId \}, applyPush, applyVoted\)/);
 });
 
 // #6600: after Homeroom bot took over the person's change and its last try
@@ -2850,10 +2902,12 @@ test('#6838: the list scrolls up and down only; a row never pushes past its band
   assert.doesNotMatch(lists, /overflow-x-auto/, 'nothing of the list\'s own scrolls sideways');
   // The row's word is the one tag now (@/components/ui/state-tag, app.css
   // `.one-tag`), which never wraps: `white-space: nowrap` on the shared part.
-  assert.match(lists, /<StateTag state="needs" data-ai-row-end="act">/);
+  // Dec 2026: an ask that is not a decision wears its `ask` tint in the dark.
+  assert.match(lists, /<StateTag state="needs" ask=\{!end\.decision\} data-ai-row-end="act">/);
   assert.match(css, /html:root \.one-tag \{[^}]*flex: none;[^}]*white-space: nowrap;/);
   assert.match(lists, /className=\{`ai-row-title block truncate /);
-  assert.match(css, /#ai-screen \.ai-lists \.ai-row-title \{\n  display: -webkit-box;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 2;/);
+  // 30 Nov 2026: the same rule draws a project's All items, Only your work (AiBands in #dev-board-list).
+  assert.match(css, /:is\(#ai-screen, #dev-board-list\) \.ai-lists \.ai-row-title \{\n  display: -webkit-box;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 2;/);
   assert.match(lists, /<KindRail role="group"/, 'Done\'s kind chips ride the shared rail, which scrolls inside itself');
 });
 
@@ -2971,7 +3025,7 @@ test('the way back to the list: a round head button first in a thread\'s head an
   // It is the list's own glyph — never the rail's SidebarIcon, which is the
   // Messages screen's full-width toggle (messages-full-width.test.js).
   assert.match(messages,
-    /const showList = useShowListButton\(\);\s+const showListButton = alone && !onBack && showList \? \(\s+<button type="button" className="messages-thread-action messages-thread-back" data-reply-show-list=""\s+aria-label=\{t\('messages:ai\.list\.show'\)\} title=\{t\('messages:ai\.list\.show'\)\}\s+onClick=\{\(\) => setListClosed\(false\)\}>\s+<ListBulletIcon aria-hidden="true" \/>/,
+    /const \{ show: showList, restore: restoreList \} = useListButton\(\);\s+const showListButton = alone && !onBack && showList \? \(\s+<button type="button" className="messages-thread-action messages-thread-back" data-reply-show-list=""\s+aria-label=\{t\('messages:ai\.list\.show'\)\} title=\{t\('messages:ai\.list\.show'\)\}\s+onClick=\{restoreList\}>\s+<ListBulletIcon aria-hidden="true" \/>/,
     'the same small round head button as the thread\'s ✕, named by its tooltip');
   const bar = messages.slice(messages.indexOf('<ThreadHeadCard\n              attrs={{ \'data-reply-head\': \'alone\' }}'));
   assert.match(bar.slice(0, 600), /lead=\{showListButton\}/,
@@ -2984,7 +3038,7 @@ test('the way back to the list: a round head button first in a thread\'s head an
   const fresh = read('frontend/src/features/messages/new-thread.tsx');
   const freshHead = fresh.slice(fresh.indexOf('<header className="messages-thread-header">'));
   assert.match(freshHead.slice(0, 600),
-    /\{showList \? \(\s+<button type="button" className="messages-thread-action messages-thread-back" data-reply-show-list=""[^]*?onClick=\{\(\) => setListClosed\(false\)\}/,
+    /\{showList \? \(\s+<button type="button" className="messages-thread-action messages-thread-back" data-reply-show-list=""[^]*?onClick=\{restoreList\}/,
     'a new chat, under its own head, has it too');
   assert.ok(freshHead.indexOf('data-reply-show-list') < freshHead.indexOf('messages-thread-name'),
     'first in the head');
@@ -2996,12 +3050,13 @@ test('the one-pane rule: the list is not drawn and the pane takes the whole room
   const css = read('public/css/app.css');
   // 24 Nov 2026: the pane stops 16px short of the rail (the list's own card
   // margin, folded away), so the thread's card sits 28px from the rail and
-  // the bar has a gap to sit in.
-  assert.match(css, /#ai-screen\[data-ai-docked\]\[data-ai-open\]\[data-ai-list-closed\] \{\n  --ai-main-w: calc\(var\(--ai-room\) - var\(--ai-edge, 0px\) - 16px\);\n\}/,
+  // the bar has a gap to sit in. 1 Dec 2026: that 16px is `--list-edge-gap`,
+  // the figure the Workshop's List reads too (workshop-list-edge-gap.test.js).
+  assert.match(css, /#ai-screen\[data-ai-docked\]\[data-ai-open\]\[data-ai-list-closed\] \{\n  --ai-main-w: calc\(var\(--ai-room\) - var\(--ai-edge, 0px\) - var\(--list-edge-gap, 16px\)\);\n\}/,
     'the pane and its edge stop 16px after the rail, as `--ai-main-w` is what both read');
   assert.match(css, /#ai-screen\[data-ai-docked\]\[data-ai-open\]\[data-ai-list-closed\] \.ai-screen-body \{ display: none; \}/,
     'and the list is out of the page');
-  assert.match(css, /body:has\(#ai-screen\[data-ai-docked\]\[data-ai-open\]\[data-ai-list-closed\]:not\(\.hidden\)\) \{\n  --ai-main-w: calc\(var\(--ai-room\) - var\(--ai-edge, 0px\) - 16px\);\n\}/,
+  assert.match(css, /body:has\(#ai-screen\[data-ai-docked\]\[data-ai-open\]\[data-ai-list-closed\]:not\(\.hidden\)\) \{\n  --ai-main-w: calc\(var\(--ai-room\) - var\(--ai-edge, 0px\) - var\(--list-edge-gap, 16px\)\);\n\}/,
     'a page in Main\'s place, which reads the width from body, takes the room too and leaves the same gap');
   // Beside a preview (halves) the thread gives up the same 16px, and the
   // preview at its widest stops 16px sooner so the thread keeps its 320px.

@@ -2,6 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const { legacyFile } = require('./lib/legacy-script');
 const { cardHtml } = require('./lib/dev-card-html');
 const { loadTsx, renderToHtml, createElement } = require('./lib/render-tsx');
 
@@ -13,7 +14,7 @@ function appView(user = { id: 42 }) {
   context.window = context;
   context.PlatformI18n = require('./lib/platform-i18n').englishPlatformI18n();
   vm.createContext(context);
-  vm.runInContext(fs.readFileSync('public/js/app-view.js', 'utf8') + '\n;globalThis.av = AppView;', context);
+  legacyFile('public/js/app-view.js', '\n;globalThis.av = AppView;').runInContext(context);
   return context.av;
 }
 

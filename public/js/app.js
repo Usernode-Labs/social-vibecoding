@@ -2106,10 +2106,11 @@ const App = {
         },
       }]);
     }
-    // #3186: `feedback-sent` is every other filed report's confirmation, with
-    // its "See your feedback". Filing needs GitHub, which a preview does not
-    // have, so like `feedback-first` it is posed through the controller's own
-    // hook and writes nothing.
+    // #3186: `feedback-sent` is a filed report's confirmation; `feedback-bot`
+    // is it where Homeroom bot builds the request and `feedback-first` is it
+    // for somebody's first request (one confirmation since 1 Dec 2026).
+    // Filing needs GitHub, which a preview does not have, so each is posed
+    // through the controller's own hook and writes nothing.
     if (shot === 'feedback-first' || shot === 'feedback-sent' || shot === 'feedback-bot') window.FeedbackQueue?.seedDisplayOnly?.([]);
     if (offline) {
       try { window.Offline?.forceOffline(); } catch (err) { /* ignore */ }
@@ -2157,7 +2158,7 @@ const App = {
         if (shot === 'feedback-first') {
           let firstTries = App.IMPROVE_SHOT_TRIES;
           const showFirst = () => {
-            const success = document.getElementById('feedback-first-success');
+            const success = document.getElementById('feedback-sent');
             if (success && !success.classList.contains('hidden')) return;
             App._simulateFirstFeedback?.();
             if (--firstTries > 0) setTimeout(showFirst, App.IMPROVE_SHOT_INTERVAL_MS);
@@ -2167,7 +2168,7 @@ const App = {
         if (shot === 'feedback-bot') {
           let botTries = App.IMPROVE_SHOT_TRIES;
           const showBot = () => {
-            const sent = document.getElementById('feedback-sent-chat');
+            const sent = document.getElementById('feedback-sent');
             if (sent && !sent.classList.contains('hidden')) return;
             App._simulateFeedbackBot?.();
             if (--botTries > 0) setTimeout(showBot, App.IMPROVE_SHOT_INTERVAL_MS);
@@ -3709,6 +3710,9 @@ const App = {
   // the socket reopening and the probe it nudges say the same thing.
   _lastResyncAt: 0,
   RESYNC_SETTLE_MS: 5000,
+  // #7296: the last time coming back to the tab re-read the screen (the dev
+  // board and the chat's vote cards), so alt-tabbing does not repeat it.
+  _lastForegroundViewReadAt: 0,
   // A resync_hint is that same nudge arriving over the socket, and several can
   // follow one another for a burst of writes: they take the same settle gap,
   // with the last one getting its sweep.
@@ -3783,6 +3787,28 @@ const App = {
         AppView.refreshToken?.();
       }
     }
+    // #7296: the dev branch above re-reads the vote snapshot for the app the
+    // board has loaded. A chat mounted anywhere else (a project channel in
+    // Messages, the Homeroom bot tab) reads the snapshot of ITS app, so ask
+    // for that one when its rows about a change are on screen. Optional call:
+    // several unit tests slice this method out of a bare sandbox.
+    App._resyncVoteSnapshot?.();
+  },
+
+  // #7296: a merge missed while the tab was frozen (or the phone was locked)
+  // can leave a chat's vote card on "up for a vote". Re-read the snapshot the
+  // cards resolve from when a row about a change is on screen — unless the
+  // dev tab is already re-reading that same app (refreshDevData reads it).
+  _resyncVoteSnapshot() {
+    const chatSlug = typeof GroupChat !== 'undefined' ? GroupChat.appSlug : null;
+    if (!chatSlug) return null;
+    if (App.currentTab === 'dev' && App.currentApp === chatSlug) return null;
+    if (typeof AppView === 'undefined' || !AppView.loadVoteState) return null;
+    if (typeof document === 'undefined' || typeof document.querySelector !== 'function') return null;
+    if (!document.querySelector('#gc-messages [data-vote-session], #gc-thread-messages [data-vote-session]')) {
+      return null;
+    }
+    return AppView.loadVoteState(chatSlug);
   },
 
   /**
@@ -5149,6 +5175,16 @@ const App = {
         ? (qIdx === -1 ? rawHash : rawHash.slice(0, qIdx))
         : pathRoute;
       const fragQuery = qIdx === -1 ? '' : rawHash.slice(qIdx + 1);
+      // The Homeroom bot tab's Fix it (frontend/src/lib/fix-flag.ts): the
+      // change whose page opens with a ready message to Homeroom bot in its
+      // reply box. Held for the page, which reads it once
+      // (dev-board/topic/failed-checks.ts), since the route below is
+      // rewritten without the fragment's query.
+      const fixFlag = fragQuery.split('&path=')[0].match(/(?:^|&)fix=(\d+)(?:&|$)/);
+      if (fixFlag && !fragQuery.startsWith('path=')) {
+        window.__usernodeFixFlag = { changeId: Number(fixFlag[1]), at: Date.now() };
+        try { window.dispatchEvent(new Event('usernode:fix-flag')); } catch (_) { /* read when the page's Fix it is drawn */ }
+      }
 
       // ── An admin's invite link to Homeroom (/welcome/<code>) ────────
       // Signed out, it is the landing, whose sign-up sheet opens by itself
@@ -6179,7 +6215,9 @@ const App = {
   // The Communities tab's page (#communities-screen) is one of them again.
   // Needs you (#workshop-screen) is a page under Home since One Home
   // (#6361), reached from it, not a place of the rail's.
-  _RAIL_ROOTS: ['home-screen', 'communities-screen', 'messages-screen', 'profile-screen', 'ai-screen'],
+  // 1 Dec 2026: #ai-screen (All workshop threads) left the list with its tab:
+  // it is a page under the Communities page, not a place of the rail's.
+  _RAIL_ROOTS: ['home-screen', 'communities-screen', 'messages-screen', 'profile-screen'],
 
   // Whether entering `screenEl` with `preferred` is a switch between places
   // on the desktop rail. The rail has to be on screen now (not hidden inside
@@ -6758,8 +6796,9 @@ const App = {
     // Passed explicitly rather than mapped, for the reason the bridge's own
     // note gives.
     //
-    // …EXCEPT A THREAD OPENED FROM THE HOMEROOM BOT TAB'S PAGE (_isBotTopic),
-    // which is that tab's.
+    // …EXCEPT A THREAD OPENED FROM ALL WORKSHOP THREADS (_isBotTopic), the
+    // Homeroom bot tab's page until 1 Dec 2026, which is that page's: `ai`,
+    // which the bar lights as Communities, the page's own tab now.
     window.UsernodeReact?.nav?.setScreen?.(
       screen,
       screen === 'app-view' && !inApp
@@ -9121,9 +9160,10 @@ const App = {
     // This week (#6371) is a page under Home too: the weekly digest row
     // opens it, and its arrow goes back up.
     'weekly-digest-screen': ['arrow', '/'],
-    // #6019 follow-up: the AI tab's page is a tab root; Main is a level
-    // under it (the Messages store's syncChrome points its arrow here).
-    'ai-screen': ['none'],
+    // #6019 follow-up: the AI tab's page was a tab root. 1 Dec 2026: the tab
+    // left the bars and the page (All workshop threads) is a level under the
+    // Communities page, whose tab is lit on it: its arrow goes up there.
+    'ai-screen': ['arrow', '#communities'],
     'profile-screen': ['none'],
     'app-view': ['close'],
     'leaderboard-screen': ['arrow', '#profile'],
@@ -9704,6 +9744,23 @@ App._foregroundResync = () => {
   // tab unverified — no socket, frozen lists, no bell — until a reload.
   if (App._sessionFromSnapshot && !(window.Offline?.isOffline?.() === true)) {
     App._reconcileSession().catch(() => {});
+  }
+  // #7296: a merge broadcast (or the board read behind it) missed while the
+  // tab was frozen stays missed. Re-read what is on screen at most once every
+  // FOREGROUND_STALE_MS, so alt-tabbing does not repeat the reads: the dev
+  // board when that is the app in view, and the chat's vote snapshot (which
+  // the dev board's own read covers when it loaded that same app).
+  const staleAfter = (typeof SessionState !== 'undefined' && SessionState.FOREGROUND_STALE_MS)
+    || 30000;
+  const now = Date.now();
+  if (now - (App._lastForegroundViewReadAt || 0) >= staleAfter
+      && now - (App._lastResyncAt || 0) >= staleAfter) {
+    App._lastForegroundViewReadAt = now;
+    if (App.currentApp && App.currentTab === 'dev'
+        && typeof AppView !== 'undefined' && AppView.appData) {
+      try { AppView.refreshDevData('all'); } catch { /* bare sandboxes */ }
+    }
+    try { App._resyncVoteSnapshot(); } catch { /* bare sandboxes */ }
   }
 };
 // Guarded: app.js is loaded into bare vm sandboxes by several unit tests,

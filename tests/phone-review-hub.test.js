@@ -31,6 +31,9 @@ function withAppView(fn, currentApp = null) {
   };
   delete require.cache[require.resolve('../public/js/app-view.js')];
   const AppView = require('../public/js/app-view.js');
+  // These tests pin the old Workshop, which `?newWorkshop=0` still draws
+  // until it goes after 8 Dec 2026 (frontend/src/lib/new-workshop.ts).
+  AppView._newWorkshop = () => false;
   try {
     return fn(AppView, stored);
   } finally {

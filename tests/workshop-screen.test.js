@@ -1062,9 +1062,11 @@ test('#4486: the one-row head and the pipeline pin together under the project’
   // Both live in the pane head, which is what pins (position: sticky, under
   // the tabs at the measured offset), so the column names stay on screen.
   const head = workshopTsx.slice(workshopTsx.indexOf('<div className="dev-ws-pane-head">'), workshopTsx.indexOf('<div className="dev-ws-pane-body">'));
-  assert.match(head, /<div className="dev-ws-allbar" data-ws-allbar="">\s*<PageBack[\s\S]*?eyebrow=\{false\}[\s\S]*?<DevActionsRow/);
+  assert.match(head, /<div className="dev-ws-allbar" data-ws-allbar="">[\s\S]{0,400}?<PageBack[\s\S]*?eyebrow=\{false\}[\s\S]*?<DevActionsRow/);
   assert.doesNotMatch(head, /GroupStrip/, 'no grouping switch between them (request 6708)');
-  assert.match(head, /\{group === 'stage' \? <StageStrip \/> : null\}/);
+  // 28 Nov 2026: the strip names the board's columns, so it goes with them
+  // when the page is read as the list (../list/board-list.tsx).
+  assert.match(head, /\{group === 'stage' && !listView \? <StageStrip \/> : null\}/);
   assert.match(appCss, /\.dev-ws-pane-head \{\s*position: sticky; top: 0; z-index: 20;/);
   assert.match(appCss, /#dev-workshop \.dev-ws-pane-head \{\s*top: calc\(var\(--ws-pin-top, 0px\) \+ var\(--dev-ws-head-top, 0px\)\);/);
   // Pinned, on By stage, the row and the steps take the sheet's colour.
@@ -1201,10 +1203,10 @@ test('#6380: the Workshop takes the item the column left for it, and sets that p
   assert.match(workshopTsx, /const sideWide = useMediaFlag\(WORKSHOP_SIDE_QUERY\);/);
   assert.doesNotMatch(workshopTsx, /const SIDE_QUERY = /);
   // Taken only where the panel can be, and into the panel's item.
-  assert.match(workshopTsx, /if \(!v\.slug \|\| tab !== 'workshop' \|\| !sideWide \|\| !pageShown\) return;\s*const slug = v\.slug;\s*void takeWorkshopPanelItem\(slug\)\.then\(\(ref\) => \{\s*if \(live && ref && slug === v\.slug\) setSideItem\(ref\);/);
+  assert.match(workshopTsx, /if \(!v\.slug \|\| tab !== canonicalTab\('workshop', newWorkshop\) \|\| !sideWide \|\| !pageShown\) return;\s*const slug = v\.slug;\s*void takeWorkshopPanelItem\(slug\)\.then\(\(ref\) => \{\s*if \(live && ref && slug === v\.slug\) setSideItem\(ref\);/);
   // And a page already up takes it too, a turn later, from the event.
   assert.match(workshopTsx, /window\.addEventListener\('usernode:workshop-panel-target', onTarget\);/);
-  assert.match(workshopTsx, /\}, \[v\.slug, tab, sideWide, pageShown\]\);/);
+  assert.match(workshopTsx, /\}, \[v\.slug, tab, sideWide, pageShown, newWorkshop\]\);/);
   // It runs AFTER the resets that would wipe it: a page mounting straight
   // onto the stash keeps it.
   const at = workshopTsx.indexOf('takeWorkshopPanelItem(slug)');

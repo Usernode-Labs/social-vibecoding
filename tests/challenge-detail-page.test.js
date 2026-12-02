@@ -535,3 +535,56 @@ test('#7152: detailView publishes the list on those two challenges only', () => 
   };
   assert.equal(pane.detailView().items, null, 'any other challenge draws no list');
 });
+
+// ── #7329: this week's apps ────────────────────────────────────────────
+
+const WEEK_APPS_CHALLENGE = {
+  id: 7, card_preview: { goal: 'Try this week’s apps' },
+  counted_by: { measure: 'TRY_FEATURED_APPS', target: 1 },
+};
+
+test('#7329: itemsView reads this week’s apps as Try it, Tried or Yours', () => {
+  const pane = loadItemsController();
+  pane._detailChallenge = WEEK_APPS_CHALLENGE;
+  pane._items = {
+    measure: 'TRY_FEATURED_APPS', target: 1, weekly: true, week_start: '2026-11-30',
+    items: [
+      { key: 'week-app:2026-11-30:1', title: 'Orbit Chess', description: 'Quick chess against friends.', status: 'not_tried', link: { kind: 'app', slug: 'orbit-chess' } },
+      { key: 'week-app:2026-11-30:2', title: 'Plant Pal', description: 'Reminders to water your plants.', status: 'tried', link: { kind: 'app', slug: 'plant-pal' } },
+      { key: 'week-app:2026-11-30:3', title: 'Word Garden', description: '', status: 'own', link: { kind: 'app', slug: 'word-garden' } },
+    ],
+  };
+  const view = pane.itemsView();
+  assert.equal(view.kind, 'apps');
+  assert.equal(view.weekly, true);
+  assert.deepEqual(view.rows.map((r) => r.word), ['Try it', 'Tried', 'Yours']);
+  assert.deepEqual(view.rows.map((r) => r.accent), [true, false, false]);
+  assert.deepEqual(view.rows.map((r) => r.counted), [false, true, false]);
+  assert.equal(view.rows[0].subtitle, 'Quick chess against friends.');
+  assert.deepEqual(view.rows[0].link, { kind: 'app', slug: 'orbit-chess' });
+  assert.equal(pane.detailView().items.kind, 'apps', 'the page draws the list');
+  assert.equal(pane.detailView().weekAppsNote, message('leaderboard:challenges.weekApps.note'));
+});
+
+test('#7329: an app row is a button that opens the app, with its own words', () => {
+  const html = render({
+    ...VIEW,
+    weekAppsNote: message('leaderboard:challenges.weekApps.note'),
+    items: {
+      state: 'ready',
+      kind: 'apps',
+      weekly: true,
+      rows: [
+        { key: '1', title: 'Orbit Chess', subtitle: 'Quick chess against friends.', word: 'Try it', accent: true, counted: false, link: { kind: 'app', slug: 'orbit-chess' } },
+        { key: '2', title: 'Word Garden', subtitle: '', word: 'Yours', accent: false, counted: false, link: { kind: 'app', slug: 'word-garden' } },
+      ],
+    },
+  });
+  assert.match(html, />This week&#x27;s apps</);
+  assert.match(html, /Open one of this week&#x27;s apps and stay at least 10 seconds\./);
+  assert.match(html, /<button[^>]*>[\s\S]*?Orbit Chess/);
+  assert.match(html, /text-violet-700 dark:text-violet-400">Try it</);
+  assert.doesNotMatch(html, /href="#app\/orbit-chess"/, 'an app is opened, not linked to its page');
+  assert.match(render({ ...VIEW, items: { state: 'ready', kind: 'apps', weekly: true, rows: [] } }),
+    /No apps have been picked for this week yet\./);
+});

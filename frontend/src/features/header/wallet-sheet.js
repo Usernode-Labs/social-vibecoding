@@ -22,6 +22,7 @@ import { walletSheetStore, WALLET_EMPTY } from './wallet-sheet-store';
 import { mountWalletSheet, unmountWalletSheet } from './wallet-sheet-body';
 import { t } from '../../lib/i18n/runtime';
 import { requireAdult } from '../auth/adult-gate';
+import { attachKeyboardSurface } from '../../lib/keyboard-surface';
 
 (function () {
   'use strict';
@@ -52,6 +53,7 @@ import { requireAdult } from '../auth/adult-gate';
     _state: null,     // last getWalletState snapshot
     _records: null,   // last Social-owned transaction receipt items
     _sheet: null,
+    _kbDetach: null,  // the panel's keyboard surface, while the sheet is open
     _timer: null,
     _walletSupported: false,
     _submissionSupported: false,
@@ -379,7 +381,10 @@ import { requireAdult } from '../auth/adult-gate';
       if (WalletSheet._sheet) return;
 
       const panel = document.createElement('div');
-      panel.className = 'px-4 pb-4 max-h-[75vh] overflow-y-auto';
+      // The 75vh cap lives in app.css now, where the phone rule takes the
+      // keyboard's height off it (request #7291). A Tailwind utility here
+      // would override that cap at equal specificity.
+      panel.className = 'wallet-sheet-panel px-4 pb-4 overflow-y-auto';
       const title = document.createElement('div');
       title.className = 'text-lg font-bold py-3';
       title.textContent = t('wallet:sheet.title');
@@ -392,10 +397,19 @@ import { requireAdult } from '../auth/adult-gate';
         contentEl: panel,
         // Drop the portal BEFORE the kit discards the node it lives in.
         onDismiss: () => {
+          // Detach before the kit discards the node the panel lives in.
+          if (WalletSheet._kbDetach) {
+            WalletSheet._kbDetach();
+            WalletSheet._kbDetach = null;
+          }
           unmountWalletSheet(bodyEl);
           WalletSheet._sheet = null;
         },
       });
+      // The kit's sheet already stands on the keys (`--un-kb-inset`), so the
+      // panel rides nothing; it only needs the reveal inside its own scroller
+      // (request #7291: the number pad covered the amount field).
+      WalletSheet._kbDetach = attachKeyboardSurface(panel);
       // The store already holds what the body draws, so the mount paints the
       // current snapshot with no separate first render.
       mountWalletSheet(bodyEl);

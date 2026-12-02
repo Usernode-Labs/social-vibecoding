@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 
 const source = fs.readFileSync(path.join(__dirname, '../public/js/app-view.js'), 'utf8');
 const plain = value => JSON.parse(JSON.stringify(value));
@@ -49,7 +50,7 @@ function fixture(rows = Array.from({ length: 100 }, (_, i) => row(i + 1))) {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
-  vm.runInContext(`${source}\nglobalThis.subject = AppView;`, sandbox);
+  legacyScript(source, '\nglobalThis.subject = AppView;').runInContext(sandbox);
   const av = sandbox.subject;
   av.appData = { slug: 'demo' };
   av._repaintDevBody = () => { state.repaints += 1; };
