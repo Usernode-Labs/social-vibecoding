@@ -2,7 +2,7 @@
  * HOMEROOM BOT'S QUESTION AT THE FOOT OF THE REQUEST'S CARD (1 Dec 2026).
  *
  * A thread's decision sits at the foot of its card: a change's Preview and
- * Vote, a request's Build it (./request-plan.tsx PlanFootActions). Homeroom
+ * Vote, a request's Build it (./request-plan.tsx PlanActions). Homeroom
  * bot's overlap note (#6211: this request overlaps another, is part of it,
  * or asks for the same thing) asked its question only in the replies, under
  * its words, and nothing at the foot said the bot was asking. Now the foot
