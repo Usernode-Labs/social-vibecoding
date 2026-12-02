@@ -10,12 +10,12 @@
  * waits for under it, the plan's own summary and numbered lines (#6220),
  * Read the whole plan, and its questions with the answers picked.
  *
- * 1 Dec 2026 (the decision sits at the foot): Build it and Change something
- * are no longer in this card. A change's page has its decision at the foot
- * of its card (Preview, Vote), and so does a request's now: the page reads
- * the plan once (`useRequestPlan`), this card draws it to be read, and the
- * foot (./request-head.tsx RequestFoot) draws `PlanFootActions`, which send
- * the answers picked here.
+ * 1 Dec 2026 (the decision sits under the plan): the page reads the plan
+ * once (`useRequestPlan`), this card draws it to be read, and directly under
+ * it `PlanActions` draws Build it and Change something, which send the
+ * answers picked here. A refused Build it is said under them (`PlanRefused`).
+ * The card's foot (./request-head.tsx RequestFoot) keeps the line saying
+ * where the request stands, and Read plan only for a plan with no card.
  *
  *   - Build it (POST …/bot-plan/build): any member; a non-member's press
  *     meets the Join prompt (../../../lib/join-required.ts), and the
@@ -202,10 +202,10 @@ const REFUSALS: Record<string, string> = {
 };
 
 /**
- * The request's plan, read once for its page, and what its card and its foot
- * do with it (1 Dec 2026): the card draws it to be read, with its questions;
- * the foot draws Build it and Change something (`PlanFootActions`), and Build
- * it sends the answers picked in the card.
+ * The request's plan, read once for its page, and what its card does with it
+ * (1 Dec 2026): the card draws it to be read, with its questions, and draws
+ * Build it and Change something (`PlanActions`) directly under it; Build it
+ * sends the answers picked in the card.
  */
 export interface RequestPlanControl {
   plan: RequestBotPlan | null;
@@ -305,7 +305,7 @@ export function useRequestPlan(slug: string, number: number, enabled = true): Re
   return { plan, busy, refused, picked, pressed: runId > 0 && pressedRun === runId, pick, build, change };
 }
 
-/** Pure: the plan waits for Build it, and nothing pressed here is on its way: the foot offers it. */
+/** Pure: the plan waits for Build it, and nothing pressed here is on its way: the plan's card offers it. */
 export function planWaitsForBuild(ctl: Pick<RequestPlanControl, 'plan' | 'busy'>): boolean {
   return !!ctl.plan && planCardState(ctl.plan) === 'open' && !ctl.busy;
 }
@@ -316,12 +316,11 @@ export function answersOf(plan: RequestBotPlan, picked: ReadonlyArray<string | n
 }
 
 /**
- * The plan's decision at the foot of the request's card (./request-head.tsx
- * RequestFoot): Change something, then Build it, the foot's main button,
- * while the plan waits for it. Nothing once it is pressed: the card says it
- * is building.
+ * The plan's decision directly under its card (RequestPlan below): Change
+ * something, then Build it, the main button, while the plan waits for it.
+ * Nothing once it is pressed: the card says it is building.
  */
-export function PlanFootActions({ ctl }: { ctl: RequestPlanControl }): ReactNode {
+export function PlanActions({ ctl }: { ctl: RequestPlanControl }): ReactNode {
   const t = useMessages('project');
   if (!planWaitsForBuild(ctl)) return null;
   return (
@@ -336,7 +335,7 @@ export function PlanFootActions({ ctl }: { ctl: RequestPlanControl }): ReactNode
   );
 }
 
-/** What a Build it pressed in the foot met instead, under it; null when it went through. */
+/** What a Build it pressed met instead, under the buttons; null when it went through. */
 export function PlanRefused({ ctl }: { ctl: RequestPlanControl }): ReactNode {
   const t = useMessages('project');
   if (!ctl.refused) return null;
@@ -346,7 +345,8 @@ export function PlanRefused({ ctl }: { ctl: RequestPlanControl }): ReactNode {
 /**
  * The plan's card, drawn to be read: its title, who it waits for, its
  * summary and lines, its screens, Read the whole plan and its questions.
- * Its decision is the foot's (`PlanFootActions`).
+ * Its decision sits directly under it (`PlanActions`), with a refused
+ * Build it's words under the buttons (`PlanRefused`).
  */
 export function RequestPlan({ slug, number, ctl, specs = [] }: {
   slug: string;
@@ -432,6 +432,12 @@ export function RequestPlan({ slug, number, ctl, specs = [] }: {
           </a>
         ) : null}
       />
+      {planWaitsForBuild(ctl) ? (
+        <div className="dev-thread-foot-acts dev-request-plan-acts" data-request-plan-acts="">
+          <PlanActions ctl={ctl} />
+        </div>
+      ) : null}
+      <PlanRefused ctl={ctl} />
     </div>
   );
 }

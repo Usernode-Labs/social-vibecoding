@@ -47,7 +47,7 @@ import { normalizeBotTrack } from '../../messages/api';
 import type { BotTrack } from '../../messages/types';
 import { normalizeWorkState, type Standing, type WorkState } from '../../../lib/work-state';
 import { TrackCard, trackClock, trackEyebrow, trackLinks } from '../../messages/bot-track';
-import { PlanFootActions, PlanRefused, RequestPlan, useRequestPlan, type RequestPlanControl } from './request-plan';
+import { RequestPlan, useRequestPlan, type RequestPlanControl } from './request-plan';
 import type { RequestStatusView, RequestView } from './model';
 import { TranslateNote, useTranslate } from '../../messages/translate';
 import { ThreadHeadCard } from './thread-head';
@@ -580,13 +580,12 @@ export function plansByChange(
  * sentence box under the words and Homeroom bot's progress card, which the
  * timeline's last step now opens over the card.
  *
- * 1 Dec 2026 (the decision sits at the foot): as on a change's page, the
- * request's decision is here. While Homeroom bot's plan waits for Build it,
- * the foot carries Build it and Change something (./request-plan.tsx
- * PlanFootActions); the plan's card above is for reading, with its own Read
- * the whole plan, so the foot's Read plan is only for a plan with no card (a
- * plan posted by a person, or the bot's copy on GitHub). Read plan opens the
- * reader beside the thread, as every other way to read a plan does.
+ * 1 Dec 2026 (the decision sits under the plan): a request's decision is
+ * drawn under the plan's card above (./request-plan.tsx PlanActions), where
+ * the plan is read. The foot keeps the line saying where the request stands,
+ * and Read plan is only for a plan with no card (a plan posted by a person,
+ * or the bot's copy on GitHub). Read plan opens the reader beside the
+ * thread, as every other way to read a plan does.
  */
 function RequestFoot({ s, specs, standing, yours, track, plan: planCtl = null, ask = null, echo = '' }: {
   /** The note under the timeline's current step: a sentence it carries is not repeated here. */
@@ -596,7 +595,7 @@ function RequestFoot({ s, specs, standing, yours, track, plan: planCtl = null, a
   standing: WorkState | null;
   yours: boolean;
   track: BotTrack | null;
-  /** Homeroom bot's plan, when its card is drawn above: its decision is drawn here. */
+  /** Homeroom bot's plan, when its card is drawn above: Read plan stays here only for a plan with no card. */
   plan?: RequestPlanControl | null;
   /** Homeroom bot's overlap question for the reader, asked in a row of the foot (./request-ask.tsx). */
   ask?: RequestAsk | null;
@@ -639,7 +638,6 @@ function RequestFoot({ s, specs, standing, yours, track, plan: planCtl = null, a
   const extra = [
     ask && !s.closed ? <FootAsk key="ask" ask={ask} /> : null,
     s.fine ? <p key="fine" className="dev-thread-foot-also" data-thread-foot-fine="">{s.fine}</p> : null,
-    planCtl?.refused ? <PlanRefused key="refused" ctl={planCtl} /> : null,
   ].filter(Boolean);
   return (
     <ThreadFoot
@@ -654,7 +652,6 @@ function RequestFoot({ s, specs, standing, yours, track, plan: planCtl = null, a
           {t('project:topic.card.foot.readPlan')}
         </button>
       ) : null}
-      {planCtl && !s.closed ? <PlanFootActions ctl={planCtl} /> : null}
       {a ? (a.href ? (
         <a className="dev-request-primary" href={a.href} title={a.title}>{a.label}</a>
       ) : (
