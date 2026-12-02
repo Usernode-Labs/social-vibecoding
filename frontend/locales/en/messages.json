@@ -5819,6 +5819,10 @@
     "text": "{{project}} · {{ref}}",
     "description": "The Homeroom bot tab's thread list, drawn as three bands: Needs you (what asks something of the person), In progress (being built, checked or waiting on somebody else) and Done (everything finished). The small line under a row's title where the list is narrow: the project's name ({{project}}) and the thread's number ({{ref}}, such as \"#6277\" or \"PR 7077\"), or \"Only you\" for a private thread."
   },
+  "ai.row.closes": {
+    "text": "Closes #{{number}}",
+    "description": "The Homeroom bot tab's and the Workshop's task list: the second line of a row for a vote to close a request, naming the request ({{number}}) it would close, before the day."
+  },
   "ai.row.left": {
     "text": "{{line}} · You left",
     "description": "The Homeroom bot tab's thread list, drawn as three bands: Needs you (what asks something of the person), In progress (being built, checked or waiting on somebody else) and Done (everything finished). Second line of a Done row from a private community the person has left: {{line}} is the row's own line (\"Went live Oct 3\", \"Closed · Nov 2\"), then that they left it."

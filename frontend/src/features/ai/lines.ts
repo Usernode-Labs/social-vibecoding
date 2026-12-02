@@ -118,6 +118,12 @@ export interface Line {
   /** 1 Dec 2026 (rule 10): who is making it, for the Filters' Assigned to: you, Homeroom bot, or someone else. */
   by?: 'you' | 'bot' | 'someone' | null;
   /**
+   * 2 Dec 2026 (request #7388): the request a vote would close. Its row is
+   * tinted and its second line says "Closes #{{number}}" (../lists.tsx
+   * CLOSE_ROW).
+   */
+  closes?: number | null;
+  /**
    * 30 Nov 2026: a picture row (the Workshop's list,
    * ../dev-board/list/board-list.tsx): the row's change's after still,
    * drawn in the tile's place, or null for a picture row with no picture
@@ -504,8 +510,12 @@ export function useAiLines({
         ? t('messages:ai.row.refFor', { ref: refOf(number, pr, false), requests: nums.for.map((n) => t('messages:ai.live.number', { number: n })).join(', ') })
         : refOf(number, pr, !!row.rootId, row.app),
       sub: whoWhen(row.rootId ? { you: true } : row.maker, row.at)
-        || lineOf(say(needReason(row)), dayWord(row.at, t, locale, false), dayWord(row.at, t, locale, true)),
+        || (row.closes
+          // 2 Dec 2026 (request #7388): a vote to close a request names it.
+          ? lineOf(t('messages:ai.row.closes', { number: row.closes }), dayWord(row.at, t, locale, false), dayWord(row.at, t, locale, true))
+          : lineOf(say(needReason(row)), dayWord(row.at, t, locale, false), dayWord(row.at, t, locale, true))),
       end: { kind: 'act', text: t(verbOf(row.pill)), decision: DECISION_VERBS.has(verbOf(row.pill)) },
+      ...(row.closes ? { closes: row.closes } : {}),
       ...(pictures ? { pic: row.rootId ? null : row.pic ?? null } : {}),
       task,
       past: kind,

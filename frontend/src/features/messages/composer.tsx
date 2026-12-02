@@ -1175,7 +1175,12 @@ export function MessageBox({ place, scroller }: { place: ComposerPlace; scroller
     if (sendKind === 'save') { saveTyped(); return; }
     setError(''); place.typing?.(false);
     const input = { content: value.trim(), attachmentIds: attachments.map((item) => item.id), attachments, object: object ? referenceOf(object) : undefined };
+    // The sent words are not a draft: a box that only sends over the socket
+    // (the group chat's) never reaches the store's own clear, so its saved
+    // draft is cleared here beside the box's state. Clearing before the send
+    // leaves the store's failure restore untouched.
     setValue(''); setAttachments([]); setObject(null);
+    setDraft(scope, ''); setDraftAttachments(scope, []);
     requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
     Promise.resolve(place.send(input))
       .then(() => { placeRef.current.onSent?.(); })

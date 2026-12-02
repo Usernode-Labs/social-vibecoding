@@ -4789,9 +4789,9 @@
       ]
     },
     {
-      "name": "The decision sits at the foot: a request whose plan waits has Change something and Build it at the foot of its card, and the plan's card above has no Build it of its own",
+      "name": "The decision sits under the plan: a request whose plan waits has Change something and Build it directly under the plan's card, and the card's foot no longer carries them",
       "path": "/app/staging-demo-plan-waiting/dev/issues/9122",
-      "expectSelector": "#gc-thread-head .dev-request-root:has(.dev-request-plan[data-request-plan=\"open\"]):not(:has(.dev-request-plan [data-bot-plan-build])) .dev-thread-foot .dev-thread-foot-acts > [data-thread-foot-revise] + [data-thread-foot-build]",
+      "expectSelector": "#gc-thread-head .dev-request-root:not(:has(.dev-thread-foot [data-thread-foot-build])) .dev-request-plan[data-request-plan=\"open\"]:not(:has([data-bot-plan-build])) > [data-request-plan-acts] > [data-thread-foot-revise] + [data-thread-foot-build]",
       "expectText": "Build it",
       "id": "request-plan-foot",
       "impact": [

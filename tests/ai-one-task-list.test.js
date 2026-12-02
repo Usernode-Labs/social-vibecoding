@@ -237,3 +237,39 @@ test('AGENTS.md describes the page as the cards', () => {
   assert.match(agents, /It is the new Workshop's list for\s+everyone, scoped to all your threads/);
   assert.match(agents, /\*\*The Homeroom bot tab left\s+both bars on 1 Dec 2026\*\*/);
 });
+
+test('a vote to close a request is tinted and says which request it closes (#7388)', () => {
+  const { needsYou } = loadTsx('frontend/src/features/ai/model.ts');
+  const at = new Date().toISOString();
+  const close = {
+    kind: 'governance', id: 5, title: 'Close issue #170: "Merge conflict in PR #76"', app: garden, at,
+    decision: { kind: 'close_issue', issueNumber: 170 },
+  };
+  const [row] = needsYou([close], null);
+  assert.equal(row.closes, 170, 'the row names the request it would close');
+  // A close vote whose request number the server does not send keeps none.
+  assert.equal(needsYou([{ ...close, id: 6, decision: { kind: 'close_issue', issueNumber: null } }], null)[0].closes, undefined);
+  // Every other decision, and every vote on a change, keeps none.
+  assert.equal(needsYou([{ ...close, id: 7, decision: { kind: 'rename', newName: 'Garden' } }], null)[0].closes, undefined);
+  const vote = {
+    key: 'need:proposal:9', title: 'A change vote', app: garden, who: 'all', unread: 0,
+    sub: { id: 'messages:ai.row.where', values: { project: garden.name, number: 9 } },
+    pill: { id: 'messages:ai.pill.vote' }, href: '#app/garden/dev/changes/9', rootId: null, threadId: 9, at,
+  };
+  const html = lists({ rows: [row, vote], owed: 2 });
+  // The close row is tinted amber, names its request, and keeps its Vote tag.
+  const closeButton = html.match(/<button[^>]*data-ai-closes="170"[^>]*>/)[0];
+  assert.match(closeButton, /bg-\[color:var\(--state-attention-bg\)\]/);
+  assert.match(closeButton, /data-ai-line="need"/);
+  assert.match(html, new RegExp(message('messages:ai.row.closes', { number: 170 })));
+  assert.equal((html.match(new RegExp(message('core:work.stage.upForVote'), 'g')) || []).length, 1, 'only the change vote still says Up for a vote');
+  assert.match(html, /data-ai-row-end="act">Vote</);
+  // No other row carries the marker.
+  assert.equal((html.match(/data-ai-closes=/g) || []).length, 1);
+  // The row open beside the list keeps the lit tint, not the amber one.
+  const { rowKey } = loadTsx('frontend/src/features/ai/column.ts');
+  const lit = lists({ rows: [row], owed: 1, lit: rowKey(row) });
+  const litButton = lit.match(/<button[^>]*data-ai-closes="170"[^>]*>/)[0];
+  assert.match(litButton, /data-ai-lit=""/);
+  assert.doesNotMatch(litButton, /state-attention-bg/);
+});
