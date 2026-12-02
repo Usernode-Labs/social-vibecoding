@@ -890,19 +890,38 @@ const GroupChat = {
         // markup spliced into a reconciled tree: the row carried none of the
         // component's handlers and the next store update erased it.
         //
+        // #7386: the one follow records where it put the reader, so the scroll
+        // event it causes is not read as the reader leaving the bottom.
+        const followNow = () => {
+          if (typeof scroll._gcFollow === 'function') scroll._gcFollow();
+          else scroll.scrollTop = scroll.scrollHeight;
+        };
         // A request's page (#4453) renders the whole stream again instead:
         // its rows are merged with the GitHub comments, and a spec posted
         // live has to reach the head's spec cards and status card too.
         if (a.language === 'request') {
           GroupChat.renderThread({ keepScroll: true });
-          if (nearBottom) scroll.scrollTop = scroll.scrollHeight;
+          if (nearBottom) {
+            // The render is batched (#4453), so the row is not drawn yet: wait
+            // for the frame, then move to the height the newest reply actually
+            // has, so it settles above the reply box instead of cut off under
+            // it. A thread swapped out first, or a reader who scrolled up
+            // meanwhile, is left alone.
+            const settle = () => {
+              if (GroupChat._threadScrollEl() !== scroll || !GroupChat._threadPinned) return;
+              followNow();
+            };
+            if (typeof requestAnimationFrame === 'function') requestAnimationFrame(settle);
+            else if (typeof setTimeout === 'function') setTimeout(settle, 0);
+            else settle();
+          }
           return;
         }
         GroupChat._react()?.appendTranscriptMessage(
           GroupChat._messageView(msg, { language: GroupChat.activeThread && GroupChat.activeThread.language, number: GroupChat.activeThread && GroupChat.activeThread.ref }),
           'thread',
         );
-        if (nearBottom) scroll.scrollTop = scroll.scrollHeight;
+        if (nearBottom) followNow();
         return;
       }
     }
@@ -2463,13 +2482,21 @@ const GroupChat = {
   // is never moved. The keyboard's own scrolls are held as the general
   // chat's are (lib/keyboard-hold.ts).
   _attachThreadFollow(scroll) {
-    if (!scroll || scroll._gcFollowBound) return;
+    if (!scroll) return;
+    // A fresh mount has not followed anything yet; a mark left by the thread
+    // this pane showed before must not re-pin it.
+    scroll._gcFollowedAt = null;
+    if (scroll._gcFollowBound) return;
     scroll._gcFollowBound = true;
     const follow = () => {
       if (GroupChat._threadPinned && GroupChat._threadScrollEl() === scroll) {
         scroll.scrollTop = scroll.scrollHeight;
+        // Where our own follow put it, read back after the browser clamped.
+        // The incoming path moves through this same follow (below).
+        scroll._gcFollowedAt = scroll.scrollTop;
       }
     };
+    scroll._gcFollow = follow;
     const hold = window.UsernodeKeyboardHold
       ? window.UsernodeKeyboardHold.attach(scroll, {
         pinned: () => !!GroupChat._threadPinned,
@@ -2484,6 +2511,15 @@ const GroupChat = {
       }
       GroupChat._threadPinned =
         scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < GroupChat.THREAD_FOLLOW_PX;
+      // #7386: our own follow's scroll event can be delivered after a tall
+      // reply has grown the stream past the point it put the reader, which
+      // read as the reader leaving the bottom and stopped the follow, cutting
+      // the reply off under the reply box. That is not their scroll: a reader
+      // scrolling up is always above where the follow left them.
+      const followedAt = scroll._gcFollowedAt;
+      if (!GroupChat._threadPinned && typeof followedAt === 'number' && scroll.scrollTop >= followedAt) {
+        GroupChat._threadPinned = true;
+      }
     }, { passive: true });
     if (typeof ResizeObserver === 'undefined') return;
     // A short thread fits with room to spare, so nobody scrolled it and the
@@ -2521,7 +2557,12 @@ const GroupChat = {
   holdReadingPosition(el) {
     if (!el) return;
     const holds = (box) => !!box && (box === el || (typeof box.contains === 'function' && box.contains(el)));
-    if (holds(GroupChat._threadScrollEl())) GroupChat._threadPinned = false;
+    const scroll = GroupChat._threadScrollEl();
+    if (holds(scroll)) {
+      GroupChat._threadPinned = false;
+      // #7386: the growth below the opened message must not re-pin it either.
+      scroll._gcFollowedAt = null;
+    }
     if (holds(document.getElementById('gc-messages'))) GroupChat._lockedToBottom = false;
   },
 
