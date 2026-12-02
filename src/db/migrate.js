@@ -623,6 +623,10 @@ const STAGING_SEEDS = Object.freeze([
   stagingSeed('seedStagingCountedCredit', async (pool, config) => { await seedStagingCountedCredit(pool, config); }),
   // #7152: the feedback challenge whose itemized report list the shots show.
   stagingSeed('seedStagingChallengeItems', async (pool, config) => { await seedStagingChallengeItems(pool); }),
+  // #7329: after it, on the season event it seeds: the "Try this week's apps"
+  // challenge and this week's three apps, for the member's page and the
+  // admin's This week's apps card.
+  stagingSeed('seedStagingWeekApps', async (pool, config) => { await seedStagingWeekApps(pool); }),
   // Must run AFTER seedStagingTopochain (it decorates the same three viewer
   // identities) and AFTER seedStagingLeaderboardProfile (it decorates that
   // seed's 900001 / 900002 fixture accounts).
@@ -19333,6 +19337,77 @@ async function seedStagingChallengeItems(pool) {
     );
   } catch (err) {
     log.warn('db', 'Staging challenge items seed skipped', { message: err.message });
+  }
+}
+
+// #7329's shots: the "Try this week's apps" challenge and one week's picks.
+//
+// A fresh staging copy has neither — the challenge is made with the console's
+// own templates, and the picks are an admin's weekly act — so the member's
+// page would only ever show its empty state and the admin's card no fields
+// filled in. Obviously fake, idempotent, and it writes no activity or credit
+// rows: what counts is the scorer's business, and the page reads "Try it" for
+// every app until somebody really tries one.
+async function seedStagingWeekApps(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  const EVENT_SEASON_ID = 900501;
+  try {
+    await pool.query(
+      `INSERT INTO challenge_templates
+         (id, category, goal, task, reward, description, illustration, created_at, updated_at)
+       VALUES (900514, 'WEEKLY', 'Try this week''s apps',
+               'Try an app somebody else made this week.',
+               '300 pts', 'Weekly fixture for the week''s featured apps (#7329).',
+               'try-three-apps', NOW(), NOW())
+       ON CONFLICT (id) DO NOTHING`
+    );
+    // Monday-aligned: the challenge's window covers this week and next, so a
+    // preview rebooted on any day of the week still has it open.
+    await pool.query(
+      `INSERT INTO challenges
+         (id, season_event_id, challenge_template_id, schedule_start, schedule_end,
+          enabled, display_order, completed, created_at, updated_at)
+       VALUES (900732, $1, 900514,
+               date_trunc('week', NOW()) - INTERVAL '7 days',
+               date_trunc('week', NOW()) + INTERVAL '21 days',
+               TRUE, 7, FALSE, NOW(), NOW())
+       ON CONFLICT (id) DO NOTHING`,
+      [EVENT_SEASON_ID]
+    );
+    await pool.query(
+      `INSERT INTO challenge_scoring_rules
+         (id, name, measure, challenge_template_id, challenge_id, target,
+          points, interval_minutes, last_scored_at, enabled, notes, created_at, updated_at)
+       VALUES (900903, 'Staging demo: try this week''s apps',
+               'TRY_FEATURED_APPS', NULL, 900732, 1, 300, 10,
+               NOW() - INTERVAL '4 minutes', TRUE,
+               'Staging demo: backs the week''s-apps challenge (#7329).',
+               NOW(), NOW())
+       ON CONFLICT (id) DO NOTHING`
+    );
+    const { rows: viewerRows } = await pool.query(
+      "SELECT id FROM users WHERE username = 'usernode-capture'");
+    if (!viewerRows.length) return;
+    const VIEWER = viewerRows[0].id;
+    // Three public projects the member did not make, so every row can be
+    // tried and none reads as Yours. Ones with a description first: that line
+    // is the row's second line on the page.
+    const { rows: appRows } = await pool.query(
+      `SELECT id FROM apps
+        WHERE created_by IS NOT NULL AND created_by <> $1
+          AND view_visibility = 'public' AND self_hosted IS NOT TRUE
+        ORDER BY (COALESCE(manifest_snapshot->>'description', '') = '') ASC, id ASC
+        LIMIT 3`, [VIEWER]);
+    for (let i = 0; i < appRows.length; i += 1) {
+      await pool.query(
+        `INSERT INTO challenge_week_apps (week_start, position, app_id, set_at)
+         VALUES (date_trunc('week', NOW())::date, $1, $2, NOW())
+         ON CONFLICT DO NOTHING`,
+        [i + 1, appRows[i].id]
+      );
+    }
+  } catch (err) {
+    log.warn('db', 'Staging week apps seed skipped', { message: err.message });
   }
 }
 

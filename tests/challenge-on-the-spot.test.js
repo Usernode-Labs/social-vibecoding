@@ -342,13 +342,15 @@ test('every door runs the measures it can complete, and only those', () => {
     join: ['COMMUNITY_JOINED', 'COMMUNITY_APP_CREATED'],
     vote: ['VOTE_CAST'],
     feedback: ['FEEDBACK_SENT'],
-    appTime: ['TRY_APPS'],
+    // #7329: the week's featured apps cross the same 10 second floor on the
+    // same heartbeat, so the card ticks while the person is still in the app.
+    appTime: ['TRY_APPS', 'TRY_FEATURED_APPS'],
   });
   assert.equal(scorer.JOIN_MEASURES, scorer.ON_THE_SPOT.join);
   const all = Object.values(scorer.ON_THE_SPOT).flat();
   for (const measure of all) assert.equal(rules.MEASURES[measure].graded, false, measure);
-  assert.deepEqual(all.filter((m) => rules.MEASURES[m].counted), ['TRY_APPS'],
-    'the one counted measure on the spot is the one scoreOn locks for');
+  assert.deepEqual(all.filter((m) => rules.MEASURES[m].counted), ['TRY_APPS', 'TRY_FEATURED_APPS'],
+    'the counted measures on the spot are the ones scoreOn locks for');
   assert.ok(!all.includes('INVITES_JOINED'), 'its "three and no more" waits for the locked schedule');
 });
 

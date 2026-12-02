@@ -102,6 +102,27 @@ const VIEWER_PROPOSALS_SQL = `
    ORDER BY vs.session_id ASC
 `;
 
+// #7329: the week's featured apps (challenge_week_apps), with the viewer's
+// own seconds in each one during that week and whether they made it. The
+// status is decided here from the same credit the scorer pays by, so the word
+// on a row can never disagree with the count.
+const VIEWER_WEEK_APPS_SQL = `
+  SELECT w.position, w.app_id, a.slug, a.name,
+         LEFT(a.manifest_snapshot->>'description', 140) AS description,
+         (a.created_by IS NOT DISTINCT FROM $2) AS own,
+         COALESCE(act.seconds, 0) AS seconds
+    FROM challenge_week_apps w
+    JOIN apps a ON a.id = w.app_id
+    LEFT JOIN (
+      SELECT app_id, SUM(seconds_spent) AS seconds
+        FROM app_activity
+       WHERE user_id = $2 AND date >= $1::date AND date < ($1::date + INTERVAL '7 days')
+       GROUP BY app_id
+    ) act ON act.app_id = w.app_id
+   WHERE w.week_start = $1::date
+   ORDER BY w.position ASC
+`;
+
 const FEEDBACK_ORDER = Object.freeze({ counted: 0, grading: 1 });
 const PROPOSAL_ORDER = Object.freeze({
   up_for_vote: 0, going_live: 1, live: 2, closed: 3,
@@ -192,20 +213,36 @@ async function challengeItems(pool, { userId, challengeId, now = Date.now() } = 
   // ── 1. The rule row for this challenge ────────────────────────────────
   const { rows: ruleRows } = await pool.query(scorer.RULE_CHALLENGES_SQL, [scorer.ONBOARDING_LIMIT]);
   const row = ruleRows.find((r) => Number(r.challenge_id) === challenge
-    && (r.measure === 'USEFUL_FEEDBACK' || r.measure === 'PROPOSAL_ACCEPTED')
+    && (r.measure === 'USEFUL_FEEDBACK' || r.measure === 'PROPOSAL_ACCEPTED'
+      || r.measure === 'TRY_FEATURED_APPS')
     && r.rule_enabled !== false);
   if (!row) return null;
   const rule = ruleOf(row);
   const window = rules.resolveWindow(row, { now });
   const target = rules.effectiveTarget(rule, row);
   const weekly = rules.isWeekly(row);
-  const perItem = itemWindow(window, weekly, now);
-  const startIso = new Date(perItem.startMs).toISOString();
-  const endIso = new Date(perItem.endMs).toISOString();
 
   // ── 2. The viewer's credits on this challenge ─────────────────────────
   const { rows: creditRows } = await pool.query(VIEWER_CREDITS_SQL, [challenge, viewer]);
   const { map: credited, byKey: creditsByKey } = creditedState(creditRows, viewer);
+
+  // #7329: the week's apps are the whole list — every one of them, always
+  // this week's, whatever the challenge's own dates.
+  if (row.measure === 'TRY_FEATURED_APPS') {
+    const weekStartMs = rules.weekStartMs(now);
+    const items = await weekAppItems(pool, { viewer, weekStartMs, creditsByKey });
+    return {
+      measure: 'TRY_FEATURED_APPS',
+      target: Number.isFinite(target) ? target : null,
+      weekly,
+      week_start: new Date(weekStartMs).toISOString().slice(0, 10),
+      items,
+    };
+  }
+
+  const perItem = itemWindow(window, weekly, now);
+  const startIso = new Date(perItem.startMs).toISOString();
+  const endIso = new Date(perItem.endMs).toISOString();
 
   const measure = row.measure === 'PROPOSAL_ACCEPTED' ? 'PROPOSAL_ACCEPTED' : 'USEFUL_FEEDBACK';
 
@@ -230,6 +267,29 @@ async function challengeItems(pool, { userId, challengeId, now = Date.now() } = 
     weekly,
     items: items.slice(0, ITEM_LIMIT),
   };
+}
+
+// One row per app on this week's list: Tried once the viewer has the credit
+// or the ten seconds the scorer pays on, Yours for an app they made (which
+// never counts), and Try it otherwise.
+async function weekAppItems(pool, { viewer, weekStartMs, creditsByKey }) {
+  const weekStart = new Date(weekStartMs).toISOString().slice(0, 10);
+  const { rows } = await pool.query(VIEWER_WEEK_APPS_SQL, [weekStart, viewer]);
+  return rows.map((r) => {
+    const key = `week-app:${weekStart}:${r.app_id}`;
+    const seconds = Number(r.seconds) || 0;
+    const status = r.own === true
+      ? 'own'
+      : (creditsByKey.has(key) || seconds >= rules.TRY_APPS_MIN_SECONDS ? 'tried' : 'not_tried');
+    return {
+      key,
+      title: r.name || r.slug || '',
+      description: r.description || '',
+      status,
+      at: null,
+      link: r.slug ? { kind: 'app', slug: r.slug } : null,
+    };
+  });
 }
 
 async function feedbackItems(pool, {

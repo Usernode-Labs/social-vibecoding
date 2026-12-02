@@ -188,6 +188,29 @@ const TRY_APPS_SQL = `
    LIMIT $4
 `;
 
+// #7329: the same floor, but only in an app on that week's list
+// (challenge_week_apps). The join is on the activity's OWN week, so a try is
+// always weighed against the list that was up when it happened, and the same
+// app featured again in a later week is a fresh unit. An app the person made
+// never counts here, on any challenge: the list exists to send somebody to
+// another builder's app.
+const TRY_FEATURED_APPS_SQL = `
+  SELECT aa.user_id, aa.app_id, a.name AS app_name, w.week_start,
+         MAX(aa.date) AS last_date, SUM(aa.seconds_spent) AS seconds
+    FROM app_activity aa
+    JOIN apps a ON a.id = aa.app_id
+    JOIN challenge_week_apps w
+      ON w.app_id = aa.app_id
+     AND w.week_start = date_trunc('week', aa.date)::date
+   WHERE aa.date >= $1::date AND aa.date <= $2::date
+     AND aa.user_id IS NOT NULL
+     AND a.created_by IS DISTINCT FROM aa.user_id
+   GROUP BY aa.user_id, aa.app_id, a.name, w.week_start
+  HAVING SUM(aa.seconds_spent) >= $3
+   ORDER BY aa.user_id ASC, w.week_start ASC, MAX(aa.date) ASC, aa.app_id ASC
+   LIMIT $4
+`;
+
 // Total active seconds across apps the person did not make.
 const USE_APPS_MINUTES_SQL = `
   SELECT aa.user_id, MAX(aa.date) AS last_date, SUM(aa.seconds_spent) AS seconds
@@ -519,6 +542,7 @@ const VOTE_CAST_SQL = `
 // against a recording pool and holds the two to the same text.
 const MEASURE_SQL = Object.freeze({
   TRY_APPS: TRY_APPS_SQL,
+  TRY_FEATURED_APPS: TRY_FEATURED_APPS_SQL,
   USE_APPS_MINUTES: USE_APPS_MINUTES_SQL,
   PROPOSAL_SENT: PROPOSAL_SENT_SQL,
   PROPOSAL_ACCEPTED: PROPOSAL_ACCEPTED_SQL,
@@ -533,6 +557,15 @@ const MEASURE_SQL = Object.freeze({
 });
 
 const isoOf = (v) => (v instanceof Date ? v.toISOString() : (v == null ? null : String(v)));
+
+// The calendar date a `date` column holds, as the day it is: node-postgres
+// hands a DATE back as a Date at LOCAL midnight, and a source key built from
+// toISOString() would then name the wrong day east of UTC.
+const ymdOf = (v) => {
+  if (v == null) return '';
+  if (!(v instanceof Date)) return String(v).slice(0, 10);
+  return `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}`;
+};
 // A `date` column has no time, and node-postgres hands it back as a Date at
 // LOCAL midnight. Taking that Date as-is stamps the credit a day early on any
 // server east of UTC — which is not merely cosmetic: activity on the FIRST
@@ -577,6 +610,26 @@ async function loadCandidates(pool, measure, window, { target, ownApps = false }
         activityAt: isoOf(times.get(`${r.user_id}:${r.app_id}`)?.activity_at) || dateToIso(r.last_date),
         timestampPrecision: times.get(`${r.user_id}:${r.app_id}`)?.timestamp_precision || 'day',
         description: `Tried ${r.app_name || `app #${r.app_id}`}`,
+      })).sort((a, b) => Number(a.userId) - Number(b.userId)
+        || Date.parse(a.activityAt) - Date.parse(b.activityAt)
+        || a.sourceKey.localeCompare(b.sourceKey));
+    }
+    case 'TRY_FEATURED_APPS': {
+      const { rows } = await pool.query(TRY_FEATURED_APPS_SQL,
+        [startIso, endIso, TRY_APPS_MIN_SECONDS, CANDIDATE_LIMIT]);
+      const times = await appUsageTimes(pool, rows, window,
+        { seconds: TRY_APPS_MIN_SECONDS, perApp: true });
+      return rows.filter((r) => {
+        const time = times.get(`${r.user_id}:${r.app_id}`);
+        return !time || time.activity_at !== null;
+      }).map((r) => ({
+        userId: r.user_id,
+        // The week is part of the key: the same app featured again next week
+        // is a new unit, and last week's credit cannot block this week's.
+        sourceKey: `week-app:${ymdOf(r.week_start)}:${r.app_id}`,
+        activityAt: isoOf(times.get(`${r.user_id}:${r.app_id}`)?.activity_at) || dateToIso(r.last_date),
+        timestampPrecision: times.get(`${r.user_id}:${r.app_id}`)?.timestamp_precision || 'day',
+        description: `Tried ${r.app_name || `app #${r.app_id}`} (this week's apps)`,
       })).sort((a, b) => Number(a.userId) - Number(b.userId)
         || Date.parse(a.activityAt) - Date.parse(b.activityAt)
         || a.sourceKey.localeCompare(b.sourceKey));
@@ -1417,7 +1470,9 @@ async function tickLocked(pool, config, { now, lastAggregateCheckAt }) {
 const JOIN_MEASURES = Object.freeze(['COMMUNITY_JOINED', 'COMMUNITY_APP_CREATED']);
 const VOTE_MEASURES = Object.freeze(['VOTE_CAST']);
 const FEEDBACK_MEASURES = Object.freeze(['FEEDBACK_SENT']);
-const APP_TIME_MEASURES = Object.freeze(['TRY_APPS']);
+// Both app-time measures cross their floor on the same heartbeat, so the card
+// ticks while the person is still in the app (scoreOnAppTime).
+const APP_TIME_MEASURES = Object.freeze(['TRY_APPS', 'TRY_FEATURED_APPS']);
 // Every door and what it runs, as data for the one reader that needs the
 // whole map: the admin's "How it scores" panel (./challenge-anatomy.js),
 // which tells an operator choosing a rule's interval that it is the backstop.
