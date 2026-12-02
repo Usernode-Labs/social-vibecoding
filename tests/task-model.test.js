@@ -678,12 +678,15 @@ test('the bot tab\'s more specific words stand where they are true; the rules\' 
   assert.equal(AppView._checkingWord({ work: { stage: 'checking', line: { code: 'checks_running' }, words: phrasesOf({ stage: 'checking', line: { code: 'checks_running' } }) } }), null, 'the plain word: Checking');
 });
 
-test('an archived session or change is Done, by the week it was archived, keeping Unarchive; never In progress', () => {
+test('an archived session or change is Done, by the week it was archived, with Unarchive its own button; never In progress', () => {
   const board = read('frontend/src/features/dev-board/list/board-list.tsx');
   const ws = board.slice(board.indexOf('if (newWorkshop) {'), board.indexOf('// ── Everyone\'s:'));
   assert.match(ws, /const archivedDone: DoneItem\[\] = restOf\(v\.cols, 'inprogress'\)\.flatMap\(\(row\) => \(row\.t === 'archived' \? row\.rows : \[\]\)\)/);
   assert.match(ws, /task: \{ stage: 'done' \},/);
-  assert.match(ws, /end: \{ kind: 'word', text: t\('project:kanban\.archived\.unarchive'\) \},/);
+  assert.match(ws, /open: \(\) => follow\(changeHref\(slug, r\.id\), null\),/);
+  assert.match(ws, /action: \{\s*text: t\('project:kanban\.archived\.unarchive'\),\s*title: t\('project:kanban\.archived\.restoreTitle'\),/);
+  assert.match(ws, /press: \(\) => \(window as unknown as \{ AppView\?: \{ _unarchiveSession\?: \(id: number\) => Promise<unknown> \} \}\)\.AppView\?\._unarchiveSession\?\.\(r\.id\),/);
+  assert.doesNotMatch(ws, /end: \{ kind: 'word', text: t\('project:kanban\.archived\.unarchive'\) \},/, 'the row ends in its own button, not a plain word');
   assert.match(ws, /const doneItems: DoneItem\[\] = filtering \? doneMarked : \[\.\.\.doneMarked, \.\.\.archivedDone\]\.sort\(\(a, b\) => b\.at - a\.at\);/);
   assert.doesNotMatch(ws, /archivedLines/, 'no archived rows drawn in In progress');
   assert.equal(r.cardOf({ stage: 'done' }), 'done');

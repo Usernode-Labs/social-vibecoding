@@ -100,4 +100,24 @@ test('the single-change read carries the viewer\'s vote on an earlier version', 
   const body = await res.json();
   assert.equal(body.proposal.my_vote, null, 'his yes is not on the current version');
   assert.equal(body.proposal.my_prior_vote, 'yes', 'but the card can offer "Still yes?" for it');
+
+  // #7377: an archived change's row opens the change to be read. Its owner
+  // may read it through this same address (status archived, never merged);
+  // somebody else's archive stays hidden.
+  const archived = async (owner, pr) => (await pool.query(
+    `INSERT INTO chat_sessions (app_id, user_id, status, archived_at, branch_name, pr_number)
+     VALUES ($1, $2, 'archived', NOW(), $3, $4) RETURNING id`,
+    [app.id, owner.id, `test/${crypto.randomBytes(4).toString('hex')}`, pr],
+  )).rows[0].id;
+  const mineArchived = await archived(sam, 6278);
+  const ownRes = await fetch(`${base}/api/apps/${app.slug}/proposals/${mineArchived}`, {
+    headers: { 'sec-fetch-site': 'same-origin' },
+  });
+  assert.equal(ownRes.status, 200, 'its owner reads an archived change');
+  assert.equal((await ownRes.json()).proposal.status, 'archived', 'and it is drawn as archived');
+  const otherArchived = await archived(ada, 6279);
+  const otherRes = await fetch(`${base}/api/apps/${app.slug}/proposals/${otherArchived}`, {
+    headers: { 'sec-fetch-site': 'same-origin' },
+  });
+  assert.equal(otherRes.status, 404, 'somebody else\'s archive is not opened by this read');
 });

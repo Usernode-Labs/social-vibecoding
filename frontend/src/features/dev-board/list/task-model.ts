@@ -80,7 +80,8 @@
  *   source's stage word (IDLE_WORDS) and moves no row to another card.
  *
  *   ARCHIVED: an archived session or change is done, in Done by the week it
- *   was archived, with Unarchive as its row's action; never In progress.
+ *   was archived. Its row opens the change; Unarchive is its own button, the
+ *   row's one action (2 Dec 2026, #7377); never In progress.
  *
  *   BEING MADE is live work only (1 Dec 2026): an open change or session
  *   that is not stalled, a claim younger than STALL_DAYS, or Homeroom bot on

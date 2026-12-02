@@ -131,6 +131,31 @@ test('on the three bands: Reply at the row\'s end, Dismiss beside it, on a phone
   assert.deepEqual(ownFirst([{ k: 'a', tookPart: true }, { k: 'b' }, { k: 'c', tookPart: true }, { k: 'd' }]).map((r) => r.k), ['b', 'd', 'a', 'c']);
 });
 
+test('a row\'s own action is a separate bordered button, outside the row press and the ⋯\'s room', () => {
+  // #7377: an archived Done row opens the change, and only its Unarchive
+  // button restores it. The button is the row's sibling, never inside it.
+  const { Row } = loadTsx(LISTS);
+  const line = {
+    key: 'archived:7', kind: 'archived', app, glyph: 'code', number: null,
+    title: 'Connector: let assistants make projects', right: 'Unarchive',
+    tooltip: 'Connector: let assistants make projects', why: null, owe: false,
+    open() {}, project: '', ref: '', sub: 'Archived', pic: null,
+    action: { text: 'Unarchive', title: 'Restore this session (reopens its PR)', press() {} },
+  };
+  const html = renderComponent(LISTS, 'Row', { line });
+  assert.match(html, /<button[^>]*title="Restore this session \(reopens its PR\)"[^>]*data-ai-row-action=""[^>]*>Unarchive<\/button>/);
+  // The row's own press is one button before it, and the ⋯'s room comes
+  // after it, so a narrow row (app.css .ai-row-menu) keeps the action.
+  assert.ok(html.indexOf('data-ai-line="archived"') < html.indexOf('data-ai-row-action=""'));
+  const htmlNoAction = renderComponent(LISTS, 'Row', { line: { ...line, action: null } });
+  assert.doesNotMatch(htmlNoAction, /data-ai-row-action/, 'only a row that has an action draws one');
+  // A hairline border, no fill, and disabled while its press runs.
+  const src = read(LISTS);
+  assert.match(src, /const ROW_ACTION = `inline-flex min-h-\[44px\] md:min-h-\[36px\][^`]*border border-zinc-300[^`]*disabled:opacity-60[^`]*dark:border-zinc-600/);
+  assert.match(src, /\{action \? \(\s*<button\s+type="button"\s+className=\{ROW_ACTION\}[\s\S]{0,200}disabled=\{busy\}\s+data-ai-row-action=""/);
+  assert.ok(src.indexOf('data-ai-row-action=""') < src.indexOf('<span className="ai-row-menu'), 'before the ⋯\'s room, not inside it');
+});
+
 test('the page dismisses at once, keeps it on the server, and Reply opens the thread at the message', () => {
   const index = read('frontend/src/features/ai/index.tsx');
   // 30 Nov 2026: one request for the two pages that draw the row (./mention-dismiss.ts).

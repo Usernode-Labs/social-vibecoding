@@ -87,6 +87,13 @@ export interface Line {
    * beside Reply at the row's end, which waves the @ off.
    */
   dismiss?: (() => void) | null;
+  /**
+   * 2 Dec 2026 (request #7377): the one action the row carries, drawn as its
+   * own bordered button at the row's end, outside the row's own press (as
+   * `dismiss` is): an archived Done row's Unarchive. `press` runs while the
+   * button says nothing else and is disabled until it settles.
+   */
+  action?: { text: string; title: string; press: () => Promise<unknown> | void } | null;
   /** Mobile 04: a thread you only wrote or were named in, which In progress draws below your own. */
   tookPart?: boolean;
   /** History: a row in a private community the person left (its project's name says so). */

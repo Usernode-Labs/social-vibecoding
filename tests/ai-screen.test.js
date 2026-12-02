@@ -1496,8 +1496,8 @@ test('there is no Main Chat row: Needs you leads the lists, a private thread\'s 
   // Phone review #140: a private thread's row is lit whole, its ⋯ inside the tint.
   assert.match(src, /const LIT_ROW_WHOLE = '[^']*rounded-xl bg-\[color:var\(--lit-tint\)\]';/);
   assert.match(src, /const LIT_INK_ROW = `(?![^`]*bg-\[)[^`]*text-\[color:var\(--lit-ink\)\] \$\{FOCUS\}`;/, 'its button keeps the ink and no fill of its own');
-  // Mobile 04: lit whole with its Dismiss too.
-  assert.match(src, /const whole = !!line\.lit && \(!!done \|\| !!dismiss\);/);
+  // Mobile 04: lit whole with its Dismiss too. 2 Dec 2026 (#7377): and its own action (Unarchive).
+  assert.match(src, /const whole = !!line\.lit && \(!!done \|\| !!dismiss \|\| !!action\);/);
   assert.match(src, /<div className=\{whole \? LIT_ROW_WHOLE : 'flex min-w-0 items-center'\} data-ai-row="" data-ai-line-done=\{done \? '' : undefined\}>/);
   assert.match(src, /<RowButton line=\{line\} inLitRow=\{whole\} \/>/);
   assert.doesNotMatch(src, /MainChatRow|MAIN_LIT|main\.(lit|unread|open)/);

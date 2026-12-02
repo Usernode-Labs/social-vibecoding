@@ -68,6 +68,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 
 import { CheckIcon, ClockIcon, UserGroupIcon, UserIcon } from '@/components/ui/icons';
 
+import { changeHref } from '../../../lib/change-href';
 import { useMessages } from '../../../lib/i18n/react';
 import { useStoreState } from '../../../lib/use-store-state';
 import { forgetDesk, readDesk, type DeskFailure } from '../../ai/desk';
@@ -680,8 +681,10 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   // viewer's own private threads about this project marked done this week,
   // Only you, in their place by day (1 Dec 2026, one task list).
   // 1 Dec 2026 (one task list): an archived session or change is done, in
-  // Done by the week it was archived, keeping Unarchive as its row's action
-  // (as a done private thread keeps Reopen); it never sits in In progress.
+  // Done by the week it was archived; it never sits in In progress.
+  // 2 Dec 2026 (#7377): its row only opens the change, and Unarchive is its
+  // own bordered button at the row's end, the one press that restores it
+  // (as a done private thread keeps Reopen).
   const archivedDone: DoneItem[] = restOf(v.cols, 'inprogress').flatMap((row) => (row.t === 'archived' ? row.rows : [])).map((r) => ({
     line: {
       key: `archived:${r.id}`,
@@ -691,16 +694,18 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
       number: null,
       title: r.label,
       right: t('project:kanban.archived.unarchive'),
-      tooltip: t('project:kanban.archived.restoreTitle'),
+      tooltip: r.label,
       why: null,
       owe: false,
-      open: () => {
-        (window as unknown as { AppView?: { _unarchiveSession?: (id: number) => void } }).AppView?._unarchiveSession?.(r.id);
-      },
+      open: () => follow(changeHref(slug, r.id), null),
       project: '',
       ref: '',
       sub: t('project:kanban.archived.state'),
-      end: { kind: 'word', text: t('project:kanban.archived.unarchive') },
+      action: {
+        text: t('project:kanban.archived.unarchive'),
+        title: t('project:kanban.archived.restoreTitle'),
+        press: () => (window as unknown as { AppView?: { _unarchiveSession?: (id: number) => Promise<unknown> } }).AppView?._unarchiveSession?.(r.id),
+      },
       pic: null,
       task: { stage: 'done' },
       at: r.at ? new Date(r.at).toISOString() : null,
