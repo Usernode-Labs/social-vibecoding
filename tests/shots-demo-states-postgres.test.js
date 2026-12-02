@@ -185,9 +185,16 @@ async function seedCopy(pool) {
 }
 
 // The generated schema is big, so it is loaded once per run into a template
-// database, and each test's two copies are made from it. Only the schema goes
-// in: seedCopy and ensureFullAdminIdentity stay per copy, because the full
+// database, and the file's one pair of copies is made from it. Only the schema
+// goes in: seedCopy and ensureFullAdminIdentity stay per copy, because the full
 // admin identity depends on the copy's run and side.
+//
+// The pair is made ONCE and reset between tests, rather than created and
+// dropped by each test. DROP DATABASE forces Postgres checkpoint work, and six
+// pairs of a schema-sized database can take this file past the test runner's
+// 180-second limit on a loaded server (that timeout is what brought the check
+// here twice before). Rebuilding the two copies' schemas in place restores
+// exactly what a fresh copy from the template holds, at a fraction of the cost.
 // A pool that waits for a free connection forever never reaches its statement
 // timeout: node-postgres starts that only once a query has a client. Bound the
 // wait too, so a busy server fails the step in seconds and names it.
@@ -207,6 +214,8 @@ function within(promise, ms, label) {
 }
 let template = null;
 let templateReady = null;
+let pairReady = null;
+let pairUsed = false;
 
 function ensureTemplate() {
   if (!templateReady) {
@@ -253,57 +262,113 @@ async function dropCopy(admin, name, t) {
   }
 }
 
+// What a fresh copy from the template holds, written into a copy that is being
+// reused: the seed personas and the full admin identity.
+async function seedSide({ pool, input }) {
+  await seedCopy(pool);
+  await shotsFixtures.ensureFullAdminIdentity(input);
+}
+
+// Put a reused copy back to a fresh one: drop what the last test wrote, put the
+// schema back, and seed it exactly as a new copy is seeded.
+async function resetSide(side) {
+  await side.pool.query('DROP SCHEMA public CASCADE');
+  await side.pool.query('CREATE SCHEMA public');
+  await side.pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
+  await seedSide(side);
+}
+
+// The file's one pair of copies, made once from the template. Memoized,
+// including its failure (a template that could not be built is not rebuilt for
+// every test), so a busy server costs one bounded wait, not six.
+function makePairOnce() {
+  if (pairReady) return pairReady;
+  pairReady = (async () => {
+    const admin = new Pool({ connectionString: DSN, connectionTimeoutMillis: 2000, max: 2, ...TIMEOUTS });
+    try { await admin.query('SELECT 1'); } catch (err) {
+      await admin.end();
+      if (process.env.TEST_DATABASE_URL) throw err;
+      return null;
+    }
+    try {
+      await ensureTemplate();
+    } catch (err) {
+      await admin.end();
+      throw err;
+    }
+    const runId = crypto.randomBytes(16).toString('hex');
+    const sides = {};
+    const closers = [];
+    Object.defineProperty(sides, 'closers', { value: closers, enumerable: false });
+    Object.defineProperty(sides, 'admin', { value: admin, enumerable: false });
+    for (const side of ['base', 'head']) {
+      const name = dbManager.shotsDbName(SLUG, runId, side);
+      await admin.query(`CREATE DATABASE ${name} TEMPLATE ${template}`);
+      const url = new URL(DSN); url.pathname = `/${name}`;
+      const pool = new Pool({ connectionString: String(url), max: 4, ...CONNECT, ...TIMEOUTS });
+      const input = { databaseUrl: String(url), slug: SLUG, runId, side, selfAppSlug: SLUG };
+      sides[side] = { name, pool, input };
+      await within(seedSide(sides[side]), 30_000, `seeding ${name}`);
+    }
+    return sides;
+  })();
+  return pairReady;
+}
+
 async function pairOfCopies(t) {
-  const admin = new Pool({ connectionString: DSN, connectionTimeoutMillis: 2000, max: 2, ...TIMEOUTS });
-  try { await admin.query('SELECT 1'); } catch (err) {
-    await admin.end();
-    if (process.env.TEST_DATABASE_URL) throw err;
+  const copies = await makePairOnce();
+  if (!copies) {
     t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check');
     return null;
   }
-  try {
-    await ensureTemplate();
-  } catch (err) {
-    await admin.end();
-    throw err;
+  // The first test takes the pair as it was made; every later one starts from
+  // the same fresh state by rebuilding both copies' schemas in place.
+  if (pairUsed) {
+    // One side at a time: DROP SCHEMA … CASCADE takes a lock on every object
+    // it removes, and two of these in flight at once can exhaust the server's
+    // lock table ("out of shared memory"). Serial keeps each transaction well
+    // inside it.
+    await within((async () => {
+      await resetSide(copies.base);
+      await resetSide(copies.head);
+    })(), 120_000, 'resetting the shots copies');
   }
-  const runId = crypto.randomBytes(16).toString('hex');
-  const sides = {};
-  const closers = [];
-  Object.defineProperty(sides, 'closers', { value: closers, enumerable: false });
-  for (const side of ['base', 'head']) {
-    const name = dbManager.shotsDbName(SLUG, runId, side);
-    await admin.query(`CREATE DATABASE ${name} TEMPLATE ${template}`);
-    const url = new URL(DSN); url.pathname = `/${name}`;
-    const pool = new Pool({ connectionString: String(url), max: 4, ...CONNECT, ...TIMEOUTS });
-    await within(seedCopy(pool), 30_000, `seeding ${name}`);
-    const input = { databaseUrl: String(url), slug: SLUG, runId, side, selfAppSlug: SLUG };
-    await within(shotsFixtures.ensureFullAdminIdentity(input), 30_000, `setting up the full admin on ${name}`);
-    sides[side] = { name, pool, input };
-  }
+  pairUsed = true;
+  copies.closers.length = 0;
   t.after(async () => {
-    for (const close of closers) {
+    for (const close of copies.closers) {
       try { await close(); } catch (err) { t.diagnostic(`could not close a server: ${err.message}`); }
     }
-    for (const { pool, name } of Object.values(sides)) {
-      try {
-        await within(pool.end(), 10_000, `closing ${name}`);
-      } catch (err) {
-        t.diagnostic(err.message);
-      }
-      await dropCopy(admin, name, t);
-    }
-    try {
-      await within(admin.end(), 10_000, 'closing the admin pool');
-    } catch (err) {
-      t.diagnostic(err.message);
-    }
   });
-  return sides;
+  return copies;
 }
 
-// The template goes once, at the end of the file, even when a test failed.
+// The pair and the template go once, at the end of the file, even when a test
+// failed. The pair's databases are dropped here rather than by each test: that
+// is the expensive step, and paying it once keeps the file inside its limit.
 after(async () => {
+  if (pairReady) {
+    const copies = await pairReady.catch(() => null);
+    const diag = { diagnostic: (msg) => console.error(`shots-demo-states: ${msg}`) };
+    if (copies) {
+      for (const close of copies.closers) {
+        try { await close(); } catch (err) { console.error(`shots-demo-states: could not close a server: ${err.message}`); }
+      }
+      for (const { pool, name } of Object.values(copies)) {
+        try {
+          await within(pool.end(), 10_000, `closing ${name}`);
+        } catch (err) {
+          console.error(`shots-demo-states: ${err.message}`);
+        }
+        await dropCopy(copies.admin, name, diag);
+      }
+      try {
+        await within(copies.admin.end(), 10_000, 'closing the pair admin pool');
+      } catch (err) {
+        console.error(`shots-demo-states: ${err.message}`);
+      }
+    }
+  }
   if (!templateReady) return;
   await templateReady.catch(() => {});
   const admin = new Pool({ connectionString: DSN, connectionTimeoutMillis: 2000, max: 1, ...TIMEOUTS });
