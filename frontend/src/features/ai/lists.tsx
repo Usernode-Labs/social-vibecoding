@@ -247,18 +247,47 @@ function RowButton({ line, inLitRow = false }: { line: Line; inLitRow?: boolean 
 const DISMISS = `inline-flex min-h-[44px] md:min-h-[36px] shrink-0 items-center rounded-xl px-2.5 text-[13px] font-semibold text-zinc-500 hover:bg-zinc-900/[0.035] hover:text-zinc-700 active:bg-zinc-900/[0.06] dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-zinc-200 dark:active:bg-white/[0.08] ${FOCUS}`;
 
 /**
+ * 2 Dec 2026 (#7377): a row's one action (./lines.ts `action`), Unarchive on
+ * an archived Done row. Dismiss's quiet grey words and target, with a
+ * hairline border so it reads as a button apart from the row it sits on, and
+ * no fill: it is never the accent pill. Disabled, it dims while the press
+ * runs (its words stay as they are).
+ */
+const ROW_ACTION = `inline-flex min-h-[44px] md:min-h-[36px] shrink-0 items-center rounded-xl border border-zinc-300/80 px-2.5 text-[13px] font-semibold text-zinc-500 hover:bg-zinc-900/[0.035] hover:text-zinc-700 active:bg-zinc-900/[0.06] disabled:opacity-60 dark:border-zinc-600 dark:text-zinc-400 dark:hover:bg-white/[0.05] dark:hover:text-zinc-200 dark:active:bg-white/[0.08] ${FOCUS}`;
+
+/**
  * A row, and its ⋯ where it has one (#6159: a private thread's, with Mark
  * done). Every wide row keeps the ⋯'s room (`ai-row-menu`), so the pills
  * line up down the band whichever rows have one; app.css takes it away on a
  * narrow row, where Mark done is the thread's own ⋯ in its head. A thread
- * somebody named you in has Dismiss after its Reply (mobile 04).
+ * somebody named you in has Dismiss after its Reply (mobile 04), and a row
+ * with its own `action` (an archived Done row's Unarchive, #7377) has that
+ * button there instead, outside the ⋯'s room so a phone keeps it.
  */
 export function Row({ line }: { line: Line }): ReactNode {
   const t = useMessages('messages');
   const done = line.done;
   const dismiss = line.dismiss;
-  // Lit whole, its ⋯ or its Dismiss inside the tint (phone review #140).
-  const whole = !!line.lit && (!!done || !!dismiss);
+  const action = line.action;
+  // The action's own press: busy until it settles, so it cannot be pressed
+  // twice; its words stay (no "..." here, which belonged to the button the
+  // row itself used to be).
+  const [busy, setBusy] = useState(false);
+  const live = useRef(true);
+  useEffect(() => () => { live.current = false; }, []);
+  const pressAction = async () => {
+    if (!action || busy) return;
+    setBusy(true);
+    try {
+      await action.press();
+    } catch {
+      // The press reports its own failure; the button is usable again below.
+    } finally {
+      if (live.current) setBusy(false);
+    }
+  };
+  // Lit whole, its ⋯, its Dismiss or its action inside the tint (phone review #140).
+  const whole = !!line.lit && (!!done || !!dismiss || !!action);
   return (
     <div className={whole ? LIT_ROW_WHOLE : 'flex min-w-0 items-center'} data-ai-row="" data-ai-line-done={done ? '' : undefined}>
       <div className="min-w-0 flex-1"><RowButton line={line} inLitRow={whole} /></div>
@@ -272,6 +301,18 @@ export function Row({ line }: { line: Line }): ReactNode {
           data-ai-dismiss=""
         >
           {t('messages:ai.named.dismiss')}
+        </button>
+      ) : null}
+      {action ? (
+        <button
+          type="button"
+          className={ROW_ACTION}
+          onClick={pressAction}
+          title={action.title}
+          disabled={busy}
+          data-ai-row-action=""
+        >
+          {action.text}
         </button>
       ) : null}
       <span className="ai-row-menu flex w-8 shrink-0 items-center justify-center">

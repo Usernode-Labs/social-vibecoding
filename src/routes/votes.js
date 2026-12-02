@@ -5552,7 +5552,11 @@ async function readProposalRow(ctx, req, gatedApp, id) {
      WHERE cs.app_id = $1 AND cs.id = $3
        AND (cs.status IN ('promoted', 'merging', 'merged')
          OR (cs.status IN ('active', 'paused')
-           AND (cs.user_id = $2 OR cs.shared_at IS NOT NULL)))
+           AND (cs.user_id = $2 OR cs.shared_at IS NOT NULL))
+         -- #7377: an archived change's row now opens the change to be read,
+         -- so its owner's own archived row is answered here too. Nobody
+         -- else's archive is opened by this read.
+         OR (cs.status = 'archived' AND cs.user_id = $2))
      LIMIT 1`,
     [gatedApp.id, userId, id]
   );
