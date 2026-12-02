@@ -145,6 +145,15 @@ test('a request row says when Homeroom bot handed it to a person', () => {
   const standing = (stage, why) => ({ stage, why, line: null, whoseMove: 'requester', since: null, mine: false });
   assert.deepEqual(plain(AppView._workshopBrief('issue', issue({ standing: standing('waiting_for_you', 'plan') }), null).waits), { why: 'plan', who: 'pat' });
   assert.deepEqual(plain(AppView._workshopBrief('issue', issue({ standing: standing('stopped', null) }), null).waits), { why: 'stopped', who: 'pat' });
+  assert.deepEqual(
+    plain(AppView._workshopBrief('issue', issue({ user: 'homeroom_bot', created_by_username: 'homeroom_bot', standing: standing('waiting_for_you', 'decide') }), null).waits),
+    { why: 'decide', who: '' },
+    'the bot filed it, so the tag says "Waiting on someone", not "Waiting on @homeroom_bot"',
+  );
+  assert.deepEqual(
+    plain(AppView._workshopBrief('issue', issue({ user: 'homeroom_bot', created_by_username: 'homeroom_bot', standing: standing('stopped', null) }), null).waits),
+    { why: 'stopped', who: '' },
+  );
   assert.equal(AppView._workshopBrief('issue', issue({ standing: standing('building', null) }), null).waits, undefined);
   assert.equal(AppView._workshopBrief('issue', issue({}), null).waits, undefined);
 });
