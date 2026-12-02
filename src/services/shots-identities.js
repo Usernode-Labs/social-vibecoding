@@ -61,6 +61,21 @@ function mintInvitedTokens(appId) {
   };
 }
 
+// The caught-up member's token (#7382), minted the same way: from the fixed
+// fixture identity. Such a token can only become a session inside a shots
+// clone whose demo state inserted the matching member with platform access;
+// a child app's copies hold no such user.
+function mintCaughtUpToken(appId) {
+  return {
+    caught_up_member: visuals.mintCaptureToken({
+      id: fixtures.CAUGHT_UP_MEMBER_USER_ID,
+      username: fixtures.CAUGHT_UP_MEMBER_USERNAME,
+      usernode_pubkey: null,
+      locale: 'en',
+    }, appId, { previewOnly: true }),
+  };
+}
+
 // What the guest browser is to the app it shoots, and the token it carries
 // if any. Homeroom's own copies show a browser with no session their
 // signed-out pages, so it needs nothing. A child app learns of a visitor
@@ -104,6 +119,9 @@ const ADMIN_PERSONAS = new Set(['read_only_admin', 'full_admin']);
 // Homeroom's own invited fixtures (#4437): they exist only in the paired
 // disposable copies of Homeroom itself, never in a child app's.
 const INVITED_PERSONAS = new Set(['invited_member', 'invited_member_listed']);
+// The caught-up member (#7382) is Homeroom's own fixture too, present only in
+// Homeroom's paired copies.
+const CAUGHT_UP_PERSONAS = new Set(['caught_up_member']);
 
 // What follows either role warning: what the shots can and cannot do.
 const ROLE_ADVICE = 'A screen the app keeps for particular accounts (its creator, a list of usernames or ids) '
@@ -160,6 +178,13 @@ async function personaWarnings(pool, app, intent, { selfApp = false } = {}) {
         + 'that browser cannot sign in here. If the change is for an ordinary signed-in person, declare it '
         + 'again with persona member.');
     }
+    const caughtUp = signedIn.filter((story) => CAUGHT_UP_PERSONAS.has(story.persona)).map((story) => story.id);
+    if (caughtUp.length) {
+      warnings.push(`${caughtUp.join(', ')} ${caughtUp.length > 1 ? 'are' : 'is'} declared for the caught-up `
+        + 'member, but caught_up_member is one of Homeroom\'s own fixture people, present only in the paired '
+        + 'copies of Homeroom itself: this app\'s copies hold no such account, so that browser cannot sign in '
+        + 'here. If the change is for an ordinary signed-in person, declare it again with persona member.');
+    }
     const admins = signedIn.filter((story) => ADMIN_PERSONAS.has(story.persona)).map((story) => story.id);
     if (admins.length) {
       warnings.push(`${admins.join(', ')} ${admins.length > 1 ? 'are' : 'is'} declared for an administrator `
@@ -178,4 +203,4 @@ async function personaWarnings(pool, app, intent, { selfApp = false } = {}) {
   return warnings;
 }
 
-module.exports = { mintShotsAuthTokens, mintInvitedTokens, shotsGuestKind, shotsGuestIdentity, personaWarnings };
+module.exports = { mintShotsAuthTokens, mintInvitedTokens, mintCaughtUpToken, shotsGuestKind, shotsGuestIdentity, personaWarnings };

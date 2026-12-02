@@ -228,6 +228,7 @@ function buildTurnSecretEnv({
   anthropicProxyJwt, prodDebugJwt, openrouterApiKey,
   shotsJwt, shotsMemberToken, shotsAdminToken, shotsFullAdminToken,
   shotsGuestToken = null, shotsInvitedMemberToken = null, shotsInvitedMemberListedToken = null,
+  shotsCaughtUpMemberToken = null,
   homeroomMcpToken = null,
 }) {
   const {
@@ -306,6 +307,10 @@ function buildTurnSecretEnv({
     if (shotsInvitedMemberListedToken != null) {
       env.SHOTS_INVITED_MEMBER_LISTED_TOKEN = requireNonEmptySecret(shotsInvitedMemberListedToken,
         'shotsInvitedMemberListedToken');
+    }
+    if (shotsCaughtUpMemberToken != null) {
+      env.SHOTS_CAUGHT_UP_MEMBER_TOKEN = requireNonEmptySecret(shotsCaughtUpMemberToken,
+        'shotsCaughtUpMemberToken');
     }
   }
   if (homeroomMcpToken && HOMEROOM_READ_MODES.has(mode)) env.HOMEROOM_MCP_TOKEN = homeroomMcpToken;
@@ -568,12 +573,12 @@ const SHOTS_DIAGNOSTIC_PHASES = new Set([
 
 // Each persona's browser server, and its phone browser (`_phone`), and
 // either one's twin for the before side (`_before`).
-const SHOTS_BROWSER_SERVER = /^browser_(member|admin|full_admin|guest|invited_member|invited_member_listed)(_phone)?(?:_before)?$/;
+const SHOTS_BROWSER_SERVER = /^browser_(member|admin|full_admin|guest|invited_member|invited_member_listed|caught_up_member)(_phone)?(?:_before)?$/;
 // A browser server's name as a run lists the ones to twin.
-const SHOTS_TWIN_SERVER = /^browser_(member|admin|full_admin|guest|invited_member|invited_member_listed)(_phone)?$/;
+const SHOTS_TWIN_SERVER = /^browser_(member|admin|full_admin|guest|invited_member|invited_member_listed|caught_up_member)(_phone)?$/;
 // The personas a shots turn may give a phone browser (visible-changes.PERSONAS).
 const SHOTS_PERSONAS = new Set([
-  'member', 'read_only_admin', 'full_admin', 'guest', 'invited_member', 'invited_member_listed',
+  'member', 'read_only_admin', 'full_admin', 'guest', 'invited_member', 'invited_member_listed', 'caught_up_member',
 ]);
 // Which desktop browser servers a shots run starts (services/
 // shots-orchestrator.js declaredBrowserPersonas, worker/
@@ -1185,11 +1190,11 @@ function applyStreamEvent(event, onProgress, state) {
       browserFullAdminToolCount: mcpToolCount(systemEvent.tools, 'browser_full_admin'),
       browserGuestToolCount: mcpToolCount(systemEvent.tools, 'browser_guest'),
       browserInvitedToolCount: collectionCount(systemEvent.tools) == null ? null
-        : ['invited_member', 'invited_member_listed'].reduce((sum, persona) => (
+        : ['invited_member', 'invited_member_listed', 'caught_up_member'].reduce((sum, persona) => (
           sum + mcpToolCount(systemEvent.tools, `browser_${persona}`)), 0),
       // Every phone browser's together: a turn has one per persona that needs it.
       browserPhoneToolCount: collectionCount(systemEvent.tools) == null ? null
-        : ['member', 'admin', 'full_admin', 'guest', 'invited_member', 'invited_member_listed']
+        : ['member', 'admin', 'full_admin', 'guest', 'invited_member', 'invited_member_listed', 'caught_up_member']
           .reduce((sum, persona) => (
             sum + mcpToolCount(systemEvent.tools, `browser_${persona}_phone`)), 0),
     });
@@ -4000,6 +4005,7 @@ async function execInWorker(sessionId, {
       shotsGuestToken: shotsAuthTokens?.guest ?? null,
       shotsInvitedMemberToken: shotsAuthTokens?.invited_member ?? null,
       shotsInvitedMemberListedToken: shotsAuthTokens?.invited_member_listed ?? null,
+      shotsCaughtUpMemberToken: shotsAuthTokens?.caught_up_member ?? null,
       homeroomMcpToken: homeroomGrant ? homeroomGrant.token : null,
     });
     if (turnSource) secretEnv.PROJECT_SOURCE_TOKEN = turnSource.token;
