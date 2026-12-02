@@ -31,7 +31,8 @@ const { listPublicApps } = require('../src/services/public-app-directory');
 const conversations = require('../src/services/conversations');
 const botActivity = require('../src/services/homeroom-bot-activity');
 const mayor = require('../src/services/homeroom-bot-mayor');
-const { currentVotePredicateSql } = require('../src/services/pr-vote-revision');
+const { currentVotePredicateSql, countedVotePredicateSql } = require('../src/services/pr-vote-revision');
+const { needsFeedFor } = require('../src/routes/workshop-overview');
 const { composeInProgress } = require('../src/routes/issues');
 const { resolveIssueProposalRefs } = require('../src/services/issue-proposal-ref');
 const notificationsSvc = require('../src/services/notifications');
@@ -393,7 +394,7 @@ test('demo states go into both shots copies or neither, once', { timeout: 180000
 
   // The brief tells the agent who each state is for and where it is.
   for (const state of result.installed) {
-    assert.ok(['member', 'read_only_admin', 'full_admin', 'guest'].includes(state.persona), state.id);
+    assert.ok(['member', 'read_only_admin', 'full_admin', 'guest', 'caught_up_member'].includes(state.persona), state.id);
     assert.ok(state.shows.length && state.shows.every((item) => item.state && item.path.startsWith('/')), state.id);
   }
 });
@@ -413,7 +414,8 @@ test('each demo state reads back the way its screen needs it', { timeout: 180000
   const pool = base.pool;
   const ids = Object.fromEntries((await pool.query(
     `SELECT username, id FROM users WHERE username IN
-       ('usernode-capture', 'usernode-capture-admin', 'usernode-shots-full-admin', 'staging-demo-general-lin')`))
+       ('usernode-capture', 'usernode-capture-admin', 'usernode-shots-full-admin', 'staging-demo-general-lin',
+        'usernode-shots-caught-up')`))
     .rows.map((row) => [row.username, Number(row.id)]));
   const member = ids['usernode-capture'];
 
@@ -432,10 +434,13 @@ test('each demo state reads back the way its screen needs it', { timeout: 180000
   assert.deepEqual(tail.map((row) => row.msg_type), ['vote']);
 
   // A proposal of the member's to make the app private, flagged as the
-  // platform flags one, whose only Yes is its author's.
+  // platform flags one. Its current votes are its author's yes and the
+  // caught-up member's uncounted test-account yes (#7382); the counted tally
+  // below stays the author's alone.
   const { rows: [visibility] } = await pool.query(
     `SELECT cs.user_id, cs.status, cs.branch_name, cs.requires_explicit_approval, cs.explicit_approval_reason,
-            COUNT(pv.*) FILTER (WHERE ${currentVotePredicateSql('pv', 'cs')})::int AS counted
+            COUNT(pv.*) FILTER (WHERE ${currentVotePredicateSql('pv', 'cs')})::int AS current,
+            COUNT(pv.*) FILTER (WHERE ${countedVotePredicateSql('pv', 'cs')})::int AS counted
        FROM chat_sessions cs LEFT JOIN pr_votes pv ON pv.session_id = cs.id
       WHERE cs.id = $1
       GROUP BY cs.id`,
@@ -443,7 +448,7 @@ test('each demo state reads back the way its screen needs it', { timeout: 180000
   );
   assert.deepEqual(visibility, {
     user_id: member, status: 'promoted', branch_name: 'visibility/shots-fixture-990858',
-    requires_explicit_approval: true, explicit_approval_reason: 'visibility', counted: 1,
+    requires_explicit_approval: true, explicit_approval_reason: 'visibility', current: 2, counted: 1,
   });
 
   // A live Ready verdict with its build, on the self app.
@@ -1066,8 +1071,10 @@ test('each demo state reads back the way its screen needs it', { timeout: 180000
   const { rows: [closeVote] } = await pool.query(
     `SELECT i.kind, i.status, i.payload, i.created_by, i.thread_id,
             i.thread_id = (SELECT t.id FROM threads t WHERE t.app_id = i.app_id AND t.number = $3) AS on_request,
-            (SELECT COUNT(*)::int FROM issue_votes v WHERE v.issue_id = i.id AND v.vote = 'up') AS yes,
-            (SELECT COUNT(*)::int FROM issue_votes v WHERE v.issue_id = i.id AND v.vote = 'down') AS no,
+            (SELECT COUNT(*)::int FROM issue_votes v WHERE v.issue_id = i.id AND v.vote = 'up'
+              AND counts_toward_outcome(v.user_id, i.app_id)) AS yes,
+            (SELECT COUNT(*)::int FROM issue_votes v WHERE v.issue_id = i.id AND v.vote = 'down'
+              AND counts_toward_outcome(v.user_id, i.app_id)) AS no,
             (SELECT COUNT(*)::int FROM issue_votes v WHERE v.issue_id = i.id AND v.user_id = $2) AS mine
        FROM issues i WHERE i.id = $1`,
     [demoStates.IDS.closeVote, member, 900001]
@@ -1095,8 +1102,35 @@ test('each demo state reads back the way its screen needs it', { timeout: 180000
   assert.ok(closeLines.every((row) => row.content
     === 'staging-demo-general-lin proposed closing issue #900001: "[Mock] Dark mode toggle resets after refresh"'));
 
-  // 2 Dec 2026 (#7380): a request Homeroom bot filed and handed back to a
-  // person to decide, on a project of somebody else's the member is in. Its
+  // 2 Dec 2026 (#7382): a second test member who has already voted on every
+  // change and decision waiting in their projects, so Needs you is empty. Its
+  // votes are recorded but never counted, so the close vote above still
+  // counts one yes and one no, and the ordinary member still owes it.
+  const caughtUp = ids['usernode-shots-caught-up'];
+  const platformAppId = (await pool.query('SELECT id FROM apps WHERE slug = $1', [SLUG])).rows[0].id;
+  for (const { pool: copy } of [base, head]) {
+    const { rows: [row] } = await copy.query(
+      `SELECT u.username, u.has_platform_access, u.test_account_created_at IS NOT NULL AS test_account,
+              EXISTS (SELECT 1 FROM community_members cm
+                       WHERE cm.user_id = u.id AND cm.community_id = a.community_id) AS in_community,
+              EXISTS (SELECT 1 FROM app_collaborators ac
+                       WHERE ac.app_id = a.id AND ac.user_id = u.id AND ac.status = 'member') AS collaborator,
+              (SELECT COUNT(*)::int FROM pr_votes pv
+                WHERE pv.user_id = u.id AND pv.vote = 'yes') AS yes_votes
+         FROM users u, apps a WHERE u.id = $1 AND a.id = $2`,
+      [caughtUp, platformAppId]
+    );
+    assert.deepEqual([row.username, row.has_platform_access, row.test_account, row.in_community, row.collaborator],
+      ['usernode-shots-caught-up', true, true, true, true]);
+    assert.ok(row.yes_votes > 0, 'it voted yes on the changes waiting');
+  }
+  assert.deepEqual(await needsFeedFor(pool, { user: { id: caughtUp, isAdmin: false }, showSelfHosted: true }), [],
+    'nothing is left waiting on the caught-up member');
+  const memberOwed = await needsFeedFor(pool, { user: { id: member, isAdmin: false }, showSelfHosted: true });
+  assert.ok(memberOwed.some((item) => item.id === demoStates.IDS.closeVote),
+    'the ordinary member still owes the close vote');
+
+
   // author is the bot (so the list names it), its look found a person's
   // decision owed, and its note is the last word in its discussion.
   assert.ok(result.installed.some((state) => state.id === 'shots-demo-member-bot-request-waiting-v1'));

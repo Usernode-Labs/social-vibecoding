@@ -34,6 +34,12 @@ const INVITED_MEMBER_USER_ID = 2147483001;
 const INVITED_MEMBER_USERNAME = 'usernode-shots-invited';
 const INVITED_MEMBER_LISTED_USER_ID = 2147483002;
 const INVITED_MEMBER_LISTED_USERNAME = 'usernode-shots-invited-listed';
+// 2 Dec 2026 (#7382): the caught-up member, a signed-in test member who has
+// already voted on everything waiting in their projects, so Needs you is
+// empty. Its row is written by the shots demo state of that name; this id is
+// minted into a token the same way the invited fixtures' are.
+const CAUGHT_UP_MEMBER_USER_ID = 2147483003;
+const CAUGHT_UP_MEMBER_USERNAME = 'usernode-shots-caught-up';
 const INVITED_FIRST_VISIT_PROFILE = 'platform-invited-member-first-visit-v1';
 const INVITED_LISTED_PROFILE = 'platform-invited-member-listed-v1';
 const INVITE_LINK_PROFILE = 'platform-guest-invite-link-v1';
@@ -466,6 +472,8 @@ module.exports = {
   INVITED_MEMBER_USERNAME,
   INVITED_MEMBER_LISTED_USER_ID,
   INVITED_MEMBER_LISTED_USERNAME,
+  CAUGHT_UP_MEMBER_USER_ID,
+  CAUGHT_UP_MEMBER_USERNAME,
   INVITED_FIRST_VISIT_PROFILE,
   INVITED_LISTED_PROFILE,
   INVITE_LINK_PROFILE,

@@ -16,7 +16,8 @@ const { loadTrustedHostedAppOrigins } = require('./shots-hosted-origins');
 const reportedPersona = (persona) => (
   persona === 'member' ? 'member' : persona === 'full_admin' ? 'full_admin'
     : persona === 'guest' ? 'guest' : persona === 'invited_member' ? 'invited_member'
-      : persona === 'invited_member_listed' ? 'invited_member_listed' : 'admin'
+      : persona === 'invited_member_listed' ? 'invited_member_listed'
+        : persona === 'caught_up_member' ? 'caught_up_member' : 'admin'
 );
 // What the guest browser starts from: no cookie and no storage on any origin.
 const SIGNED_OUT_STATE = '{"cookies":[],"origins":[]}\n';
@@ -164,6 +165,11 @@ async function main(progress) {
   }
   if (process.env.SHOTS_INVITED_MEMBER_LISTED_TOKEN) {
     personas.invited_member_listed = String(process.env.SHOTS_INVITED_MEMBER_LISTED_TOKEN);
+  }
+  // The caught-up member (#7382) joins the same way: its demo state, installed
+  // on the platform's own paired copies, wrote the matching account.
+  if (process.env.SHOTS_CAUGHT_UP_MEMBER_TOKEN) {
+    personas.caught_up_member = String(process.env.SHOTS_CAUGHT_UP_MEMBER_TOKEN);
   }
   if (origins.length !== 2 || !outputDir || !proxy || Object.values(personas).some((value) => !value)) {
     throw new Error('Shots browser bootstrap configuration is incomplete.');

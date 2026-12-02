@@ -193,23 +193,28 @@ test('every shots browser, the guest\'s included, is denied the tools that run c
 test('the invited fixtures\' browsers start only when a run names them', () => {
   const worker = fs.readFileSync(path.join(__dirname, '..', 'src', 'services', 'worker.js'), 'utf8');
   assert.match(worker,
-    /browser_\(member\|admin\|full_admin\|guest\|invited_member\|invited_member_listed\)\(_phone\)\?\$/);
+    /browser_\(member\|admin\|full_admin\|guest\|invited_member\|invited_member_listed\|caught_up_member\)\(_phone\)\?\$/);
   const claudeRunner = read('run-cc.sh');
   assert.match(claudeRunner, /: "\$\{SHOTS_INVITED_MEMBER_TOKEN:=\}"/);
   assert.match(claudeRunner, /: "\$\{SHOTS_INVITED_MEMBER_LISTED_TOKEN:=\}"/);
+  assert.match(claudeRunner, /: "\$\{SHOTS_CAUGHT_UP_MEMBER_TOKEN:=\}"/);
   assert.match(claudeRunner, /mkdir -p "\$SHOTS_DIR\/invited_member"/);
   assert.match(claudeRunner, /mkdir -p "\$SHOTS_DIR\/invited_member_listed"/);
+  assert.match(claudeRunner, /mkdir -p "\$SHOTS_DIR\/caught_up_member"/);
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shots-invited-config-'));
   try {
     const plain = writeConfig(dir);
     assert.ok(!('browser_invited_member' in plain.config.mcpServers), 'no invited browser without the run naming one');
     const named = writeConfig(dir, {
-      SHOTS_BROWSER_PERSONAS: '["member","read_only_admin","full_admin","guest","invited_member","invited_member_listed"]',
-      SHOTS_PHONE_PERSONAS: '["invited_member_listed"]',
+      SHOTS_BROWSER_PERSONAS: '["member","read_only_admin","full_admin","guest","invited_member","invited_member_listed","caught_up_member"]',
+      SHOTS_PHONE_PERSONAS: '["invited_member_listed","caught_up_member"]',
     });
     assert.ok(named.config.mcpServers.browser_invited_member);
     assert.ok(named.config.mcpServers.browser_invited_member_listed);
+    // #7382: the caught-up member starts only when a run names it.
+    assert.ok(named.config.mcpServers.browser_caught_up_member);
+    assert.ok(named.config.mcpServers.browser_caught_up_member_phone);
     // A phone browser reads its persona's saved state, so it starts only
     // beside the desktop browser the run also starts.
     assert.ok(named.config.mcpServers.browser_invited_member_listed_phone);
@@ -238,7 +243,7 @@ test('the guest browser is never signed in, and its optional token never outlive
   assert.match(claudeRunner, /: "\$\{SHOTS_GUEST_TOKEN:=\}"/);
   assert.match(claudeRunner, /"guest":17895/);
   assert.match(claudeRunner,
-    /unset SHOTS_MEMBER_TOKEN SHOTS_ADMIN_TOKEN SHOTS_FULL_ADMIN_TOKEN SHOTS_GUEST_TOKEN \\?\n\s*SHOTS_INVITED_MEMBER_TOKEN SHOTS_INVITED_MEMBER_LISTED_TOKEN\n/);
+    /unset SHOTS_MEMBER_TOKEN SHOTS_ADMIN_TOKEN SHOTS_FULL_ADMIN_TOKEN SHOTS_GUEST_TOKEN \\?\n\s*SHOTS_INVITED_MEMBER_TOKEN SHOTS_INVITED_MEMBER_LISTED_TOKEN SHOTS_CAUGHT_UP_MEMBER_TOKEN\n/);
 });
 
 test('on Homeroom\'s own pairs every signed-in persona makes the copies\' first-view demo data on both sides', async () => {
@@ -1663,7 +1668,7 @@ test('a run\'s declared browsers each get a twin for the before side, the same b
   const runner = read('run-cc.sh');
   assert.match(runner, /for SHOTS_TWIN_SERVER in "browser_\$\{SHOTS_TWIN_PERSONA\}_before" "browser_\$\{SHOTS_TWIN_PERSONA\}_phone_before"; do/);
   assert.match(runner, /for SHOTS_TWIN_DENIED in browser_evaluate browser_run_code browser_run_code_unsafe browser_file_upload browser_drop; do/);
-  assert.match(runner, /for SHOTS_TWIN_PERSONA in member admin full_admin guest invited_member invited_member_listed; do/);
+  assert.match(runner, /for SHOTS_TWIN_PERSONA in member admin full_admin guest invited_member invited_member_listed caught_up_member; do/);
   // The platform hands the list on, and refuses anything but browser servers.
   const worker = fs.readFileSync(path.join(__dirname, '..', 'src', 'services', 'worker.js'), 'utf8');
   assert.match(worker, /SHOTS_TWIN_BROWSERS: JSON\.stringify\(\[\.\.\.new Set\(shotsTwinBrowsers\)\]\)/);

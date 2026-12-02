@@ -362,6 +362,7 @@ const BROWSER_TOOLS = Object.freeze({
   guest: 'browser_guest',
   invited_member: 'browser_invited_member',
   invited_member_listed: 'browser_invited_member_listed',
+  caught_up_member: 'browser_caught_up_member',
 });
 const phoneTool = (persona) => `${BROWSER_TOOLS[persona]}_phone`;
 // The invited fixtures' personas (#4437): their browsers start only for a
@@ -369,6 +370,9 @@ const phoneTool = (persona) => `${BROWSER_TOOLS[persona]}_phone`;
 // copies, where their fixtures were installed. The four ordinary personas'
 // browsers start on every run, as before.
 const INVITED_PERSONAS = new Set(['invited_member', 'invited_member_listed']);
+// The caught-up member (#7382) is an opt-in fixture too: its browser starts
+// only for a run that names it, and only where the pair installed its state.
+const OPT_IN_PERSONAS = new Set([...INVITED_PERSONAS, 'caught_up_member']);
 const ORDINARY_PERSONAS = Object.freeze(['member', 'read_only_admin', 'full_admin', 'guest']);
 // Which desktop browsers this run starts (worker/write-shots-mcp-config.js
 // reads it as SHOTS_BROWSER_PERSONAS): the four ordinary ones, plus an
@@ -379,7 +383,7 @@ function declaredBrowserPersonas(intent, availableFixtures = []) {
   const installed = new Set((availableFixtures || []).map((fixture) => fixture.persona));
   return [
     ...ORDINARY_PERSONAS,
-    ...[...INVITED_PERSONAS].filter((persona) => wanted.has(persona) && installed.has(persona)),
+    ...[...OPT_IN_PERSONAS].filter((persona) => wanted.has(persona) && installed.has(persona)),
   ];
 }
 
@@ -678,7 +682,7 @@ function shotsBrief({
   const testingPaths = testingPathsForSession(session);
   const phones = new Set(planContract.phonePersonas(intent));
   const invitedInstalled = new Set((deployment.availableFixtures || [])
-    .map((fixture) => (INVITED_PERSONAS.has(fixture?.persona) ? fixture.persona : null))
+    .map((fixture) => (OPT_IN_PERSONAS.has(fixture?.persona) ? fixture.persona : null))
     .filter(Boolean));
   const browser = (persona, who) => ({
     tool: BROWSER_TOOLS[persona],
@@ -722,6 +726,11 @@ function shotsBrief({
       ...(invitedInstalled.has('invited_member_listed') ? {
         invited_member_listed: browser('invited_member_listed',
           'the same kind of private member, but one who has been Home and is on the platform waitlist; '
+          + 'the fixture exists only in these two throwaway copies'),
+      } : {}),
+      ...(invitedInstalled.has('caught_up_member') ? {
+        caught_up_member: browser('caught_up_member',
+          'a member who has already voted on everything waiting in their projects, so Needs you is empty; '
           + 'the fixture exists only in these two throwaway copies'),
       } : {}),
     },
@@ -995,7 +1004,7 @@ function recordAgentDiagnostic(metrics, raw) {
   }
   if (raw.signal === 'SIGTERM' || raw.signal === 'SIGINT') event.signal = raw.signal;
   if (['base', 'head', 'hosted', 'outside'].includes(raw.side)) event.side = raw.side;
-  if (['member', 'admin', 'full_admin', 'guest', 'invited_member', 'invited_member_listed'].includes(raw.persona)) event.persona = raw.persona;
+  if (['member', 'admin', 'full_admin', 'guest', 'invited_member', 'invited_member_listed', 'caught_up_member'].includes(raw.persona)) event.persona = raw.persona;
   // A call in the persona's phone browser rather than its desktop one.
   if (raw.phone === true) event.phone = true;
   if (['intent_start', 'declared_check', 'other'].includes(raw.routeHint)) {
@@ -1032,7 +1041,7 @@ function recordAgentDiagnostic(metrics, raw) {
       || kind === 'browser_call_start' || kind === 'browser_call_pending'
       || kind === 'browser_call_end') {
     event.tool = AGENT_DIAGNOSTIC_TOOLS.has(raw.tool) ? raw.tool : 'other';
-    if (['member', 'admin', 'full_admin', 'guest', 'invited_member', 'invited_member_listed'].includes(raw.persona)) event.persona = raw.persona;
+    if (['member', 'admin', 'full_admin', 'guest', 'invited_member', 'invited_member_listed', 'caught_up_member'].includes(raw.persona)) event.persona = raw.persona;
     if (['base', 'head', 'outside'].includes(raw.side)) event.side = raw.side;
     if (Number.isSafeInteger(raw.routeOrdinal) && raw.routeOrdinal > 0
         && raw.routeOrdinal <= 1000) event.routeOrdinal = raw.routeOrdinal;
@@ -1493,13 +1502,15 @@ async function dispatchAgent(config, pool, {
   // their browsers: browserPersonas carries an invited persona only when
   // the pair installed its fixture, and only Homeroom's own copies can hold
   // a session for one.
-  const invitedPersonas = Array.isArray(a.browserPersonas)
-    ? a.browserPersonas.filter((persona) => INVITED_PERSONAS.has(persona)) : [];
+  const optInPersonas = Array.isArray(a.browserPersonas)
+    ? a.browserPersonas.filter((persona) => OPT_IN_PERSONAS.has(persona)) : [];
   const authTokens = {
     ...await deps.identities.mintShotsAuthTokens(pool, app.id, { selfApp: a.selfApp === true }),
     ...(guest.token ? { guest: guest.token } : {}),
-    ...(a.selfApp === true && invitedPersonas.length
+    ...(a.selfApp === true && optInPersonas.some((persona) => INVITED_PERSONAS.has(persona))
       ? await deps.identities.mintInvitedTokens(app.id) : {}),
+    ...(a.selfApp === true && optInPersonas.includes('caught_up_member')
+      ? await deps.identities.mintCaughtUpToken(app.id) : {}),
   };
   await shotsControl.extend(pool, runId, Date.now() + budgetMs + CONTROL_SLACK_MS);
   let progressAt = 0;

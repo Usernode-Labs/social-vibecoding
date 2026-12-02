@@ -2634,6 +2634,90 @@ const STATES = [
       };
     },
   },
+  {
+    // 2 Dec 2026 (#7382): a signed-in member with nothing left waiting on
+    // Needs you. Every earlier state that leaves the ordinary member owing a
+    // vote is installed by now, so this one, last, votes for a second test
+    // member on every change and open group decision in the projects that
+    // member is in. A test account's votes are recorded but never counted,
+    // so no other state's tally or threshold moves. No chat line or
+    // notification is written: a page with nothing waiting shows none.
+    id: 'shots-demo-caught-up-member-needs-empty-v1',
+    persona: 'caught_up_member',
+    needs: {
+      users: ['id', 'username', 'password', 'is_admin', 'admin_readonly', 'can_create_apps', 'has_platform_access',
+        'platform_access_granted_at', 'test_account_created_at', 'tour_done_at', 'communities_onboarded_at',
+        'created_at'],
+      pr_votes: ['session_id', 'user_id', 'vote', 'approval_epoch', 'created_at'],
+      issue_votes: ['issue_id', 'user_id', 'vote', 'created_at'],
+      chat_sessions: ['id', 'app_id', 'status', 'approval_epoch', 'is_headless'],
+      issues: ['id', 'app_id', 'status', 'kind'],
+      community_members: ['community_id', 'user_id'],
+      app_collaborators: ['app_id', 'user_id', 'status', 'accepted_at'],
+    },
+    free: async (client) => (await client.query(
+      'SELECT 1 FROM users WHERE id = $1 OR username = $2',
+      [shotsFixtures.CAUGHT_UP_MEMBER_USER_ID, shotsFixtures.CAUGHT_UP_MEMBER_USERNAME]
+    )).rowCount === 0,
+    async install(client, ctx) {
+      const id = shotsFixtures.CAUGHT_UP_MEMBER_USER_ID;
+      await client.query(
+        `INSERT INTO users
+           (id, username, password, is_admin, admin_readonly, can_create_apps, has_platform_access,
+            platform_access_granted_at, test_account_created_at, tour_done_at, communities_onboarded_at, created_at)
+         VALUES ($1, $2, '__shots_not_a_login__', FALSE, FALSE, FALSE, TRUE,
+                 NOW() - INTERVAL '30 days', NOW() - INTERVAL '30 days', NOW() - INTERVAL '30 days',
+                 NOW() - INTERVAL '30 days', NOW() - INTERVAL '30 days')`,
+        [id, shotsFixtures.CAUGHT_UP_MEMBER_USERNAME]
+      );
+      await client.query(
+        `INSERT INTO app_collaborators (app_id, user_id, status, accepted_at)
+         VALUES ($1, $2, 'member', NOW())
+         ON CONFLICT (app_id, user_id)
+         DO UPDATE SET status = 'member', accepted_at = COALESCE(app_collaborators.accepted_at, NOW())`,
+        [ctx.appId, id]
+      );
+      // Every promoted change in a project whose community the member
+      // belongs to, whether or not it is open for a vote today, so a change
+      // that opens later in the run is covered too.
+      await client.query(
+        `INSERT INTO pr_votes (session_id, user_id, vote, approval_epoch, created_at)
+         SELECT cs.id, $1, 'yes', cs.approval_epoch, NOW() - INTERVAL '30 minutes'
+           FROM chat_sessions cs
+           JOIN apps a ON a.id = cs.app_id
+          WHERE cs.status = 'promoted' AND cs.is_headless = FALSE
+            AND EXISTS (SELECT 1 FROM community_members cm
+                         WHERE cm.community_id = a.community_id AND cm.user_id = $1)
+         ON CONFLICT (session_id, user_id)
+         DO UPDATE SET vote = 'yes', approval_epoch = EXCLUDED.approval_epoch`,
+        [id]
+      );
+      // Every open group decision in those projects. A close vote is in
+      // issue_votes too, so this clears that one from the feed as well; a
+      // non-governance row getting an 'up' is harmless.
+      await client.query(
+        `INSERT INTO issue_votes (issue_id, user_id, vote, created_at)
+         SELECT i.id, $1, 'up', NOW() - INTERVAL '30 minutes'
+           FROM issues i
+           JOIN apps a ON a.id = i.app_id
+          WHERE i.status = 'open'
+            AND EXISTS (SELECT 1 FROM community_members cm
+                         WHERE cm.community_id = a.community_id AND cm.user_id = $1)
+         ON CONFLICT DO NOTHING`,
+        [id]
+      );
+      const note = ' A change put up for a vote during the run in another browser would appear here as usual.';
+      return {
+        shows: [
+          { state: 'Needs you across your projects with nothing left: every change and decision already carries '
+            + `your vote, so the page says "Nothing is waiting on your vote in any of your projects."${note}`,
+            path: '/#needs' },
+          { state: `The Needs you card under All communities reads "Nothing needs you".${note}`,
+            path: '/#communities' },
+        ],
+      };
+    },
+  },
 ];
 
 // ── Context ─────────────────────────────────────────────────────────────

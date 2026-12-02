@@ -33,7 +33,7 @@ const deviceDensity = process.env.SHOTS_DEVICE_DENSITY === '1';
 const PHONE_DENSITY = 3;
 const DESKTOP_DENSITY = 3;
 const PERSONA_DIRS = Object.freeze([
-  'member', 'admin', 'full_admin', 'guest', 'invited_member', 'invited_member_listed',
+  'member', 'admin', 'full_admin', 'guest', 'invited_member', 'invited_member_listed', 'caught_up_member',
 ]);
 // Each browser may have a twin for the before side (`member_before`,
 // `member_phone_before`; write-shots-mcp-config.js), so both sides of a state

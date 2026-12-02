@@ -21,9 +21,11 @@ const IMPACTS = Object.freeze(['ui', 'motion', 'none']);
 // `guest` is a browser that is not signed in: what a signed-out visitor sees.
 // `invited_member` and `invited_member_listed` are Homeroom's own invited
 // fixtures (#4437): private members without platform access, in two states,
-// present only on the platform's own paired copies.
+// present only on the platform's own paired copies. `caught_up_member`
+// (#7382) is Homeroom's own fixture member whose Needs you is empty, present
+// only there too.
 const PERSONAS = Object.freeze([
-  'member', 'read_only_admin', 'full_admin', 'guest', 'invited_member', 'invited_member_listed',
+  'member', 'read_only_admin', 'full_admin', 'guest', 'invited_member', 'invited_member_listed', 'caught_up_member',
 ]);
 const ANIMATIONS = Object.freeze(['none', 'steps', 'motion']);
 const CONTROLLED_FAILURE_LABEL = 'Controlled test: deliberately block the declared API GET on both revisions.';
