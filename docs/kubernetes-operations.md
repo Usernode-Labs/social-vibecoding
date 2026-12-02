@@ -314,7 +314,9 @@ set `server.keepAliveTimeout` to 75 seconds. This gives the ingress's 60-second
 upstream idle timeout a 15-second margin to retire unused connections before
 Node closes them. Preserve this ordering if the ingress timeout changes.
 Node's default keep-alive buffer remains in effect; request and header timeouts
-are separate and unchanged.
+are separate and unchanged. The app-host gate keeps the same order toward the
+apps: it closes a connection idle for 4 seconds, before an app on Node's
+5-second default would (see "App-host gate").
 
 The platform setting takes effect when the updated server is deployed. Existing
 child-app repositories and previews built from older commits retain their own
@@ -1195,6 +1197,18 @@ reads the list again and resends once, never to that same runner: with none
 other listed, to the runner Service, which reaches only ready runners. Without
 both, a rollout of the runners cost 9 of 12,000 requests at 50 a second
 (2 Dec 2026).
+
+The gate keeps its connections to the apps open between requests, and closes
+one left idle for 4 seconds (`UPSTREAM_IDLE_MS`). An app closes an idle
+connection too (on Node's default, after 5 seconds; see "HTTP keep-alive
+ordering"), and a request sent on it just as it does is lost with a reset.
+Node's connection pool shortens its own idle limit to an app's
+`Keep-Alive: timeout` hint, but without a limit of its own it kept each
+connection until the app closed it. A GET or HEAD with no body that still
+fails with a reset on a reused connection is sent once more on a new one; a
+write never is, since the app may have acted on it. Before this, the gate logs
+of the 8 days up to 2 Dec 2026 hold 4 lone resets on apps, most likely this
+race, each answered with the restarting page.
 
 What it needs (the infra repository's foundation chart provides both in its
 tenant network policy, `tenantNetworkPolicy.enabled`):

@@ -472,6 +472,104 @@ test('a refused WebSocket handshake gets the refusal and nothing else', async ()
   assert.match(data, /Not found$/);
 });
 
+// ── Kept connections to an app ──────────────────────────────────────────
+
+// An app that counts its connections and, on a path starting with /cut,
+// drops the connection instead of answering: on the second request a
+// connection carries (`/cut-kept`, as an app closing an idle connection
+// just as the gate reuses it) or on the first (`/cut-new`).
+async function connectionCountingApp() {
+  const seen = { connections: 0, requests: [] };
+  const perSocket = new WeakMap();
+  const server = http.createServer((req, res) => {
+    const nth = (perSocket.get(req.socket) || 0) + 1;
+    perSocket.set(req.socket, nth);
+    seen.requests.push(`${req.method} ${req.url} #${nth}`);
+    if ((req.url === '/cut-kept' && nth === 2) || req.url === '/cut-new') {
+      req.socket.destroy();
+      return;
+    }
+    req.resume();
+    req.on('end', () => {
+      res.writeHead(200, { 'content-type': 'text/plain' });
+      res.end(`answer ${nth}`);
+    });
+  });
+  server.on('connection', () => { seen.connections += 1; });
+  const port = await listen(server);
+  return { server, port, seen };
+}
+
+function sendTo(port, pathname, method = 'GET', body = null) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, path: pathname, method, agent: false,
+      headers: { host: 'a.onhomeroom.com' } }, (res) => {
+      let text = '';
+      res.on('data', (c) => { text += c; });
+      res.on('end', () => resolve({ status: res.statusCode, text }));
+    });
+    req.on('error', reject);
+    if (body) req.write(body);
+    req.end();
+  });
+}
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test('a connection to an app left idle is closed by the gate before the app would close it', async () => {
+  const app2 = await connectionCountingApp();
+  const kept = createGate({ platformUrl: `http://127.0.0.1:${platformPort}`,
+    resolveUpstream: () => ({ host: '127.0.0.1', port: app2.port }), anonCacheMs: 0, upstreamIdleMs: 250, log: silent });
+  const port = await listen(kept);
+  try {
+    assert.equal((await sendTo(port, '/one')).status, 200);
+    await pause(20);
+    assert.equal((await sendTo(port, '/two')).status, 200);
+    assert.equal(app2.seen.connections, 1, 'a request soon after reuses the kept connection');
+    await pause(700);
+    assert.equal((await sendTo(port, '/three')).status, 200);
+    assert.equal(app2.seen.connections, 2, 'one after the idle limit opens a new one');
+  } finally {
+    await close(kept);
+    await close(app2.server);
+  }
+});
+
+test('a read whose kept connection the app drops is sent once more on a new one; a write, or a new connection, is not', async () => {
+  const app2 = await connectionCountingApp();
+  const warned = [];
+  const kept = createGate({ platformUrl: `http://127.0.0.1:${platformPort}`,
+    resolveUpstream: () => ({ host: '127.0.0.1', port: app2.port }), anonCacheMs: 0,
+    log: { error() {}, warn: (...args) => warned.push(args.join(' ')) } });
+  const port = await listen(kept);
+  try {
+    assert.equal((await sendTo(port, '/warm')).status, 200);
+    await pause(20);
+    const read = await sendTo(port, '/cut-kept');
+    assert.deepEqual(read, { status: 200, text: 'answer 1' });
+    assert.deepEqual(app2.seen.requests, ['GET /warm #1', 'GET /cut-kept #2', 'GET /cut-kept #1']);
+    assert.equal(app2.seen.connections, 2);
+    assert.ok(warned.some((w) => /sending once more on a new one/.test(w)), warned.join('\n'));
+
+    // A write is never sent twice: the app may have acted on it.
+    app2.seen.requests.length = 0;
+    assert.equal((await sendTo(port, '/warm')).status, 200);
+    await pause(20);
+    const write = await sendTo(port, '/cut-kept', 'POST', 'x=1');
+    assert.deepEqual(write, { status: 503, text: 'restarting' });
+    assert.deepEqual(app2.seen.requests, ['GET /warm #1', 'POST /cut-kept #2']);
+
+    // A new connection dropped is the app failing, not the race: not resent.
+    app2.seen.requests.length = 0;
+    const fresh = await sendTo(port, '/cut-new');
+    assert.equal(fresh.status, 503);
+    assert.deepEqual(app2.seen.requests, ['GET /cut-new #1']);
+  } finally {
+    await close(kept);
+    await close(app2.server);
+  }
+});
+
 // ── A release: the replaced gate drains ─────────────────────────────────
 
 function getFrom(port, pathname, agent) {
