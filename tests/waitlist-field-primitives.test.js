@@ -338,19 +338,20 @@ test('7164: a field box that names a text size is 16px under 768px', () => {
     .filter((l) => /^'[^']*'[,;]?$/.test(l) && /\b(?:border|bg-|px-)/.test(l));
   const input = lines('frontend/@/components/ui/input.tsx');
   const select = lines('frontend/@/components/ui/select.tsx');
-  assert.ok(input.length >= 12 && select.length >= 3, 'both tables were read');
+  assert.ok(input.length >= 10 && select.length >= 3, 'both tables were read');
   const SMALL = /(?<![\w:-])text-(?:xs|sm|\[(?:1[0-5](?:\.\d+)?px|0\.\d+rem)\])/;
   for (const line of [...input, ...select]) {
     assert.ok(!SMALL.test(line), `a box is under 16px on a phone: ${line}`);
   }
   // The small size is still there from 768px: nothing changed on a desktop.
   const sized = [...input, ...select].filter((l) => /(?<![\w:-])text-base\b/.test(l));
-  assert.equal(sized.length, 10, 'seven boxes of Input and the three of Select');
+  assert.equal(sized.length, 7, 'four boxes of Input and the three of Select');
   for (const line of sized) {
     assert.match(line, /\btext-base (?:leading-5 )?md:text-(?:sm|xs)\b/, line);
   }
-  // The feed's reply box keeps its 20px line at both sizes: `md:text-xs`
-  // brings a line height of its own, and a variant lands after `leading-5`.
-  const reply = input.find((l) => l.includes('rounded-2xl'));
-  assert.match(reply, /text-base leading-5 md:text-xs md:leading-5/);
+  // The Activity feed's reply box (`activityReply`, `text-base leading-5
+  // md:text-xs md:leading-5`) is not here any more: every message box is
+  // Messages' own now (one message box, 27 Nov 2026), so there is no third
+  // size to pin in this table. What remains is the rule above, on every box
+  // the code still draws.
 });
