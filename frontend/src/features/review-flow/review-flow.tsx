@@ -591,8 +591,9 @@ export function ReviewFlow({ items, error, capped, onDone, doneLabel, onAnswered
   // What the change does in full, dropped from under the bar over the page.
   const [desc, setDesc] = useState(false);
   // On a large screen a project's own Needs you keeps that card open beside the change instead of under the arrow
-  // (./project-needs.tsx useDescBeside, asked 20 Nov 2026).
-  const beside = useDescBeside(slug, project);
+  // (./project-needs.tsx useDescBeside, asked 20 Nov 2026). Needs you's own page (#needs, every project's) draws it
+  // the same way (asked 2 Dec 2026), so the two pages read alike.
+  const beside = useDescBeside(slug, project, header === 'communities');
   const [barTop, setBarTop] = useState(0);
   // The run is fixed once it starts: a vote takes its change out of the
   // controller's feed, and the run must not move under you.

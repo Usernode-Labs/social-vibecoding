@@ -891,7 +891,7 @@ test('an opened screen is framed on its declared change, at real size at most', 
 // edge nothing covers it, and the brand look draws its card line there too.
 test('the vote card\'s hairline is drawn outside its edge, so every side shows it', () => {
   const css = read('public/css/app.css');
-  const rule = css.match(/^html:root #dev-workshop \.dev-ws\[data-ws-tab="needs"\] \.rf-page \{([^}]*)\}$/m);
+  const rule = css.match(/^html:root :is\(#dev-workshop \.dev-ws\[data-ws-tab="needs"\], #workshop-screen \[data-workshop-pane="needs"\]\) \.rf-page \{([^}]*)\}$/m);
   assert.ok(rule, 'the standard look\'s Needs you vote card rule is there');
   const shadow = (rule[1].match(/box-shadow:\s*([^;]*);/) || [])[1];
   assert.equal(shadow && shadow.trim(), '0 0 0 1px var(--wip-card-line)',
@@ -925,6 +925,25 @@ test('on a wide window the run is one column as wide as the page', () => {
   assert.match(src, /t\('communities:reel\.pages\.note'\)/);
   assert.match(src, /<div ref=\{anchorRef\} className="rf-run rf-loading" data-review-flow=""/);
 });
+test('Needs you\'s own page draws as a project\'s does: what a change does beside it, the same card and end page (2 Dec 2026)', () => {
+  const flow = read('frontend/src/features/review-flow/review-flow.tsx');
+  const needs = read('frontend/src/features/review-flow/project-needs.tsx');
+  const css = read('public/css/app.css');
+  // The run asks for the side card on the cross-project page too, where there is no project to name it.
+  assert.match(flow, /const beside = useDescBeside\(slug, project, header === 'communities'\);/);
+  // The hook honours the third argument: the side card is drawn with or without a project.
+  assert.match(needs, /export function useDescBeside\(slug\?: string, project\?: string, everywhere = false\): boolean \{/);
+  assert.match(needs, /const drawn = useDrawn\(slug, project\) \|\| everywhere;/);
+  // app.css matches the cross-project pane wherever it draws a project's Needs you.
+  const scope = ':is(#dev-workshop .dev-ws[data-ws-tab="needs"], #workshop-screen [data-workshop-pane="needs"])';
+  assert.ok(css.includes(`html:root ${scope} .rf-page {`), 'the change card is the look\'s card here too');
+  assert.ok(css.includes(`html:root ${scope} .rf-end-alone {`), 'the end page is the look\'s page here too');
+  assert.ok(css.includes(`html:root ${scope} .rf-page-wrap { --rf-page: var(--wip-card-bg); }`), 'its page ground is the card\'s colour');
+  assert.ok(css.includes('html:root :is(#dev-workshop, #workshop-screen) .rf-page-wrap[data-rf-beside] {'), 'the side card is placed beside the change here too');
+  // The 672px column it was given gives way to the page\'s own gutters and type.
+  assert.ok(css.includes('html:root #workshop-screen > div:has(> [data-workshop-pane="needs"]) { max-width: none;'), 'the page takes the look\'s width, type and accent');
+});
+
 test('a small change inside a close-up is drawn from it, big and sharp; without one it keeps the still\'s size', () => {
   const small = { ...SCREEN, regions: [{ n: 1, b: [100, 300, 50, 20], a: [100, 300, 50, 20] }] };
   const card = { w: 358, h: 358 };
