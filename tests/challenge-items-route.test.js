@@ -171,3 +171,34 @@ test('the challenge answers the envelope, scoped to the session user', async () 
     assert.equal(state.calls[0].userId, SESSIONS.other.user_id);
   });
 });
+
+// #7329: the same route carries "Try this week's apps" with no new endpoint.
+// The list is the platform's week, not the viewer's records, so its rows are
+// apps to open, each with the word the page draws.
+test('#7329: the route hands on the week\'s apps, one row an app to open', async () => {
+  await withServer(async (base, state) => {
+    state.result = {
+      measure: 'TRY_FEATURED_APPS',
+      target: 1,
+      weekly: true,
+      week_start: '2026-11-30',
+      items: [{
+        key: 'week-app:2026-11-30:21',
+        title: 'Orbit Chess',
+        description: 'Quick chess against friends.',
+        status: 'not_tried',
+        link: { kind: 'app', slug: 'orbit-chess' },
+      }],
+    };
+    const res = await fetch(`${base}/challenges-api/me/challenge-items?challenge_id=732`, {
+      headers: sessionHeaders,
+    });
+    assert.equal(res.status, 200);
+    const body = await res.json();
+    assert.deepEqual(body.data, state.result);
+    assert.equal(body.data.items[0].link.kind, 'app');
+    assert.equal(body.data.items[0].link.slug, 'orbit-chess');
+    assert.equal(state.calls[0].challengeId, 732);
+    assert.equal(state.calls[0].userId, SESSIONS.maker.user_id);
+  });
+});

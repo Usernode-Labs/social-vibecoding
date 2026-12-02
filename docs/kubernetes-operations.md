@@ -1186,6 +1186,16 @@ answering finish, and after 20 seconds (`DRAIN_MS`) ends what is still open
 Without the sleep, one app saw 17 requests answered 503 in two seconds when a
 release rolled the gates (2 Dec 2026).
 
+The Wasm runners are replaced one at a time too, but the gate reaches them by
+their own addresses, which it reads from DNS and keeps for 5 seconds, not
+through Envoy. A runner has no `SIGTERM` handler, and Kata stops such a
+process at once, so its `preStop` sleep is 10 seconds: it keeps answering
+until every gate's list has dropped it. A gate whose request fails on a runner
+reads the list again and resends once, never to that same runner: with none
+other listed, to the runner Service, which reaches only ready runners. Without
+both, a rollout of the runners cost 9 of 12,000 requests at 50 a second
+(2 Dec 2026).
+
 What it needs (the infra repository's foundation chart provides both in its
 tenant network policy, `tenantNetworkPolicy.enabled`):
 

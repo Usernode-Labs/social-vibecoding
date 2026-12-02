@@ -665,6 +665,11 @@
       "id": "drip-mail-scope",
       "sha256": "247f6c6d1ef19b762eea13efbfef14e383fa88a51a9a9f920ee871c97b3c69ea",
       "schemaSha256": "1add5ded2945aba1eaef940d9d827b474414adfe6c905be03bad2b5a0ae38c66"
+    },
+    {
+      "id": "challenge-week-apps",
+      "sha256": "584f4b5e5756e85ebca3eb35cef0f5b2e85c01d4820ef4195a95df2b9b79a1d4",
+      "schemaSha256": "ee0becb0b6c66de705a2e605be6e164121014aa271301c6218b5c9b2b01d931c"
     }
   ]
 }

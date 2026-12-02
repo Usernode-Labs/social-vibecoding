@@ -303,6 +303,34 @@
     "text": "A proposal counts when it is accepted and goes live this week: a change you made, or a change built for a request you filed, whoever built it. A change an admin forced live does not count. Counts run on a schedule, so a new one shows here a little later.",
     "description": "Under the progress rail on the Get a proposal accepted challenge's page: the plain-language rule the scorer pays by."
   },
+  "challenges.weekApps.note": {
+    "text": "Open one of this week's apps and stay at least 10 seconds. Apps you made don't count. The list changes every Monday.",
+    "description": "Under the progress rail on the Try this week's apps challenge's page: the plain-language rule the scorer pays by."
+  },
+  "challenges.items.heading.apps": {
+    "text": "This week's apps",
+    "description": "Heading over the list of the apps picked for this week on the Try this week's apps challenge's page."
+  },
+  "challenges.items.heading.appsWeek": {
+    "text": "This week's apps",
+    "description": "The same heading on the weekly Try this week's apps challenge, whose list is always this week's, so it reads the same."
+  },
+  "challenges.items.empty.apps": {
+    "text": "No apps have been picked for this week yet.",
+    "description": "The list on the Try this week's apps challenge's page when nobody has picked the week's apps."
+  },
+  "challenges.items.word.tryIt": {
+    "text": "Try it",
+    "description": "The word on a row of this week's apps: the viewer has not tried this app yet, and opening it is what counts."
+  },
+  "challenges.items.word.tried": {
+    "text": "Tried",
+    "description": "The word on a row of this week's apps: the viewer has spent enough time in this app this week for it to count."
+  },
+  "challenges.items.word.yours": {
+    "text": "Yours",
+    "description": "The word on a row of this week's apps: the viewer made this app, so spending time in it does not count for them."
+  },
   "challenges.items.heading.feedback": {
     "text": "Your reports",
     "description": "Heading over the list of the viewer's own reports on the Send useful feedback challenge's page, when the challenge is not weekly."

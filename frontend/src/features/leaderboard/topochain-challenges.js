@@ -1169,7 +1169,8 @@ const TopochainChallenges = {
     if (TopochainChallenges._isBlockProduction(challenge)) TopochainChallenges._loadBpState();
     if (TopochainChallenges._isInvites(challenge)) TopochainChallenges._loadInvites();
     if (TopochainChallenges._isUsefulFeedback(challenge)
-        || TopochainChallenges._isProposalAccepted(challenge)) TopochainChallenges._loadItems();
+        || TopochainChallenges._isProposalAccepted(challenge)
+        || TopochainChallenges._isWeekApps(challenge)) TopochainChallenges._loadItems();
   },
 
   closeChallengeDetail(type = 'none') {
@@ -1452,6 +1453,13 @@ const TopochainChallenges = {
     return !!(by && by.measure === 'PROPOSAL_ACCEPTED');
   },
 
+  // #7329: whether the page is the "Try this week's apps" challenge, whose
+  // list is the week's picks rather than the viewer's own records.
+  _isWeekApps(c) {
+    const by = c && c.counted_by;
+    return !!(by && by.measure === 'TRY_FEATURED_APPS');
+  },
+
   // Whether a list row is scored by connected accounts ("Connect X and
   // GitHub"): the server's `counted_by` names the rule's measure, the same
   // key _isInvites keys on.
@@ -1711,7 +1719,8 @@ const TopochainChallenges = {
   // "this week", and one row per item with its word and grey line.
   itemsView() {
     const challenge = TopochainChallenges._detailChallenge;
-    const kind = TopochainChallenges._isUsefulFeedback(challenge) ? 'feedback' : 'proposals';
+    const kind = TopochainChallenges._isWeekApps(challenge) ? 'apps'
+      : TopochainChallenges._isUsefulFeedback(challenge) ? 'feedback' : 'proposals';
     const challengeWeekly = TopochainChallenges._isWeekly(challenge);
     const data = TopochainChallenges._items;
     if (data === undefined) return { state: 'loading', kind, weekly: challengeWeekly };
@@ -1741,6 +1750,23 @@ const TopochainChallenges = {
   _itemRow(item, kind, target) {
     const it = item || {};
     const t = (key, values) => PlatformI18n.t(`leaderboard:challenges.items.${key}`, values);
+    // #7329: an app row is the app's name over its own description, and the
+    // word is what trying it would do: Try it asks, Tried is done, Yours
+    // cannot count. The row opens the app.
+    if (kind === 'apps') {
+      const status = String(it.status || '');
+      const word = status === 'tried' ? t('word.tried')
+        : status === 'own' ? t('word.yours') : t('word.tryIt');
+      return {
+        key: TopochainChallenges.str(it.key),
+        title: TopochainChallenges.str(it.title),
+        subtitle: TopochainChallenges.str(it.description),
+        word,
+        accent: status === 'not_tried',
+        counted: status === 'tried',
+        link: it.link || null,
+      };
+    }
     const project = TopochainChallenges.str(it.app_name).trim();
     const count = Number.isInteger(target) && target > 0 ? target : null;
     let word;
@@ -1910,6 +1936,11 @@ const TopochainChallenges = {
       proposalsNote: TopochainChallenges._isProposalAccepted(challenge)
         ? PlatformI18n.t('leaderboard:challenges.proposals.note')
         : null,
+      // #7329: and what makes a try count, under the rail on the challenge
+      // whose list is the week's apps.
+      weekAppsNote: TopochainChallenges._isWeekApps(challenge)
+        ? PlatformI18n.t('leaderboard:challenges.weekApps.note')
+        : null,
       invites: TopochainChallenges._isInvites(challenge)
         ? TopochainChallenges.invitesView()
         : null,
@@ -1917,6 +1948,7 @@ const TopochainChallenges = {
       // reports or proposals, every item with the status it has.
       items: TopochainChallenges._isUsefulFeedback(challenge)
         || TopochainChallenges._isProposalAccepted(challenge)
+        || TopochainChallenges._isWeekApps(challenge)
         ? TopochainChallenges.itemsView()
         : null,
       // A block-production challenge draws the viewer's step instead of the

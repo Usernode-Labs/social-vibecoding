@@ -234,6 +234,40 @@ function bindingConflict(err) {
     && err.constraint.endsWith('_unique');
 }
 
+// #7329: a week's picks, in the card's own shape. `week_start` is the Monday
+// the list belongs to, as a plain date.
+const WEEK_APPS_SQL = `
+  SELECT to_char(w.week_start, 'YYYY-MM-DD') AS week_start, w.position, w.app_id, a.slug, a.name
+    FROM challenge_week_apps w
+    JOIN apps a ON a.id = w.app_id
+   WHERE w.week_start = ANY(ARRAY[$1::date, $2::date])
+   ORDER BY w.week_start ASC, w.position ASC
+`;
+
+const WEEK_APPS_APPS_SQL = `
+  SELECT id, slug, name, view_visibility, self_hosted
+    FROM apps
+   WHERE slug = ANY($1::text[])
+`;
+
+// The Monday `ms` falls in, as the date the table stores.
+const ymd = (ms) => new Date(ms).toISOString().slice(0, 10);
+
+function weekOf(weekStartMs, rows) {
+  const week = ymd(weekStartMs);
+  return {
+    week_start: week,
+    apps: rows
+      .filter((r) => String(r.week_start).slice(0, 10) === week)
+      .map((r) => ({
+        position: Number(r.position),
+        app_id: Number(r.app_id),
+        slug: r.slug,
+        name: r.name,
+      })),
+  };
+}
+
 function challengeScoringAdminRoutes(config) {
   const router = Router();
   const pool = getPool(config);
@@ -361,6 +395,109 @@ function challengeScoringAdminRoutes(config) {
     } catch (err) {
       log.error('topochain-admin', 'DELETE /admin/challenge-scoring/rules failed', { message: err.message });
       return fail(res, 500, 'Failed to delete the rule.');
+    }
+  });
+
+  // ── #7329: the apps a week features ─────────────────────────────────
+  //
+  // The "Try this week's apps" challenge pays for ten seconds in one of two
+  // or three public community apps picked for the week. The pick is a list
+  // per Monday (challenge_week_apps), one for the whole platform, and this
+  // pair of routes is how an operator sets it: this week's, and next week's
+  // ahead of time so the list turns over while nobody is watching.
+  //
+  // One request carries both weeks, because that is how the card reads them.
+  router.get('/api/v4/admin/challenge-scoring/week-apps', async (req, res) => {
+    try {
+      const thisWeek = rules.weekStartMs(Date.now());
+      const nextWeek = thisWeek + rules.WEEK_MS;
+      const { rows } = await pool.query(WEEK_APPS_SQL, [ymd(thisWeek), ymd(nextWeek)]);
+      return ok(res, {
+        data: {
+          this_week: weekOf(thisWeek, rows),
+          next_week: weekOf(nextWeek, rows),
+        },
+      });
+    } catch (err) {
+      log.error('topochain-admin', 'GET /admin/challenge-scoring/week-apps failed', { message: err.message });
+      return fail(res, 500, 'Failed to read the week’s apps.');
+    }
+  });
+
+  // Replace one week's list. 0 slugs clears the week; otherwise two or three
+  // distinct public apps, none of them the platform's own. Anything else is a
+  // 422 naming what is wrong, so the operator fixes it in the field they
+  // typed rather than guessing from silence.
+  router.put('/api/v4/admin/challenge-scoring/week-apps/:weekStart', adminWriteGate, async (req, res) => {
+    const thisWeek = rules.weekStartMs(Date.now());
+    const nextWeek = thisWeek + rules.WEEK_MS;
+    const weekStart = String(req.params.weekStart || '');
+    if (weekStart !== ymd(thisWeek) && weekStart !== ymd(nextWeek)) {
+      return fail(res, 422, 'The given data was invalid.', {
+        details: { week_start: ['The week must be this week or next week.'] },
+      });
+    }
+    const body = req.body || {};
+    if (!Array.isArray(body.slugs)) {
+      return fail(res, 422, 'The given data was invalid.', {
+        details: { slugs: ['Send the apps as a list of slugs.'] },
+      });
+    }
+    const slugs = body.slugs.map((s) => (typeof s === 'string' ? s.trim() : ''));
+    const filled = slugs.filter(Boolean);
+    if (filled.length && (filled.length < 2 || filled.length > 3)) {
+      return fail(res, 422, 'The given data was invalid.', {
+        details: { slugs: ['Pick two or three apps, or none to clear the week.'] },
+      });
+    }
+    if (new Set(filled).size !== filled.length) {
+      return fail(res, 422, 'The given data was invalid.', {
+        details: { slugs: ['The same app cannot be picked twice in a week.'] },
+      });
+    }
+    try {
+      let apps = [];
+      if (filled.length) {
+        const { rows } = await pool.query(WEEK_APPS_APPS_SQL, [filled]);
+        const bySlug = new Map(rows.map((r) => [r.slug, r]));
+        for (const slug of filled) {
+          const app = bySlug.get(slug);
+          if (!app) {
+            return fail(res, 422, 'The given data was invalid.', {
+              details: { slugs: [`There is no project with the slug “${slug}”.`] },
+            });
+          }
+          if (app.view_visibility !== 'public' || app.self_hosted === true) {
+            return fail(res, 422, 'The given data was invalid.', {
+              details: { slugs: [`“${slug}” is not a public community project, so not every member can open it.`] },
+            });
+          }
+        }
+        apps = filled.map((slug) => bySlug.get(slug));
+      }
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('DELETE FROM challenge_week_apps WHERE week_start = $1::date', [weekStart]);
+        for (let i = 0; i < apps.length; i += 1) {
+          await client.query(
+            `INSERT INTO challenge_week_apps (week_start, position, app_id, set_by, set_at)
+             VALUES ($1::date, $2, $3, $4, NOW())`,
+            [weekStart, i + 1, apps[i].id, req.user ? req.user.id : null],
+          );
+        }
+        await client.query('COMMIT');
+      } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw err;
+      } finally {
+        client.release();
+      }
+      const { rows } = await pool.query(WEEK_APPS_SQL, [weekStart, weekStart]);
+      return ok(res, { data: weekOf(Date.parse(`${weekStart}T00:00:00Z`), rows) });
+    } catch (err) {
+      log.error('topochain-admin', 'PUT /admin/challenge-scoring/week-apps failed', { message: err.message });
+      return fail(res, 500, 'Failed to save the week’s apps.');
     }
   });
 

@@ -62,8 +62,8 @@ function httpProbes({ startupFailureThreshold }) {
 // keeps the Pod serving until Envoy has stopped sending to it; SIGTERM comes
 // after. The platform's own Pods do the same (the chart's preStop).
 const ENDPOINT_DRAIN_SECONDS = 5;
-function sharedBackendLifecycle() {
-  return { preStop: { sleep: { seconds: ENDPOINT_DRAIN_SECONDS } } };
+function sharedBackendLifecycle(seconds = ENDPOINT_DRAIN_SECONDS) {
+  return { preStop: { sleep: { seconds } } };
 }
 
 let clients;
@@ -1765,6 +1765,16 @@ async function restorePreviewAttempt(config, name, attempt, servingN, claim = 0)
 // key; the data service the pass's public half and the database secret.
 const WASM_RUNNER_HEALTH = '/health';
 const WASM_KEYS_SECRET = 'usernode-wasm-keys';
+// How long a replaced runner keeps serving before it is stopped. The gates
+// send a twin's requests to a runner by its own address, from a list they
+// read at most every 5 s (WASM_PODS_TTL_MS in scripts/app-gate.js), so a
+// replaced runner is still sent requests for that long, and its replacement
+// is not in the list yet. It has no SIGTERM handler, and Kata's agent turns
+// SIGTERM into SIGKILL for such a process: without the wait it is gone the
+// instant it is replaced (9 errors in 12,000 when the runners were rolled at
+// 50 requests a second, 2 Dec 2026). CoreDNS does not cache cluster.local,
+// so 10 s covers the gates' 5 s and the Endpoints' own delay with room.
+const WASM_RUNNER_DRAIN_SECONDS = 10;
 
 // Their own identity, not an app runtime's: the app namespace's runtime
 // policies (which let the gate, the platform and preview workers in, and a
@@ -1791,7 +1801,9 @@ function wasmRunnerManifest({ namespace, cfg, name, platformUrl }) {
       replicas: cfg.wasmRunnerReplicas || 2,
       // One runner per node and as many runners as Kata nodes: a new runner
       // has nowhere to start beside an old one, so they are replaced one at
-      // a time and the others carry the load meanwhile.
+      // a time and the others carry the load meanwhile. A replaced runner
+      // keeps answering what the gates still send it for
+      // WASM_RUNNER_DRAIN_SECONDS (its preStop).
       strategy: { type: 'RollingUpdate', rollingUpdate: { maxUnavailable: 1, maxSurge: 0 } },
       selector: { matchLabels: selectorLabels },
       template: {
@@ -1822,6 +1834,7 @@ function wasmRunnerManifest({ namespace, cfg, name, platformUrl }) {
             startupProbe: { ...health, periodSeconds: 1, failureThreshold: 120 },
             readinessProbe: { ...health, periodSeconds: 2, failureThreshold: 3 },
             livenessProbe: { ...health, periodSeconds: 15, failureThreshold: 3 },
+            lifecycle: sharedBackendLifecycle(WASM_RUNNER_DRAIN_SECONDS),
             // Requests equal limits: the microVM is sized from them.
             resources: { requests: { cpu: '1', memory: '2Gi' }, limits: { cpu: '1', memory: '2Gi' } },
             securityContext: containerSecurityContext(),
