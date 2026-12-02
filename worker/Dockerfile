@@ -38,15 +38,17 @@ RUN npm install --global npm@11.21.1 undici@6.29.1 \
 # The four krb5 libraries are named for the same reason (audit of 23 Nov 2026:
 # 1.21.3-5+deb13u2 or later). The check below fails the build if the mirror
 # still ships anything older. libexpat1 is named for the same reason (audit of
-# 26 Nov 2026: trixie's 2.7.1-2 or later).
-ARG BASE_PACKAGES_REFRESHED=2026-11-26
+# 26 Nov 2026: trixie's 2.7.1-2 or later). openssl and libssl3t64 are named so
+# this layer rebuilds and takes Debian's current OpenSSL instead of a cached
+# one (audit of 2 Dec 2026).
+ARG BASE_PACKAGES_REFRESHED=2026-12-02
 RUN echo "base packages refreshed: ${BASE_PACKAGES_REFRESHED}" \
   && apt-get update && apt-get upgrade -y --no-install-recommends \
   && apt-get install -y --no-install-recommends \
     git curl wget ca-certificates unzip python3 make g++ linux-libc-dev \
     librsvg2-bin \
     libgssapi-krb5-2 libk5crypto3 libkrb5-3 libkrb5support0 \
-    libexpat1 \
+    libexpat1 openssl libssl3t64 \
   && v="$(dpkg-query -W -f='${Version}' linux-libc-dev)" \
   && { dpkg --compare-versions "$v" ge 6.12.118-1 \
        || { echo "linux-libc-dev $v is older than 6.12.118-1" >&2; exit 1; }; } \
