@@ -300,6 +300,10 @@ const STAGING_SEEDS = Object.freeze([
   // answer when asked for the link. Staging has no model, so both replies
   // are stored messages.
   stagingSeed('seedStagingBotReportReply', async (pool, config) => { await seedStagingBotReportReply(pool); }),
+  // #7385's shots: the bot's reply that files a request carries that
+  // request's live card. Staging has no model and files nothing, so the
+  // filing reply and its request are stored. Obviously fake, staging only.
+  stagingSeed('seedStagingBotFiledLiveCard', async (pool, config) => { await seedStagingBotFiledLiveCard(pool); }),
   // #6581's shots: a request whose build failed twice, with a reply under the
   // first failure note. The change keeps that note and posts the second note
   // below it. Staging runs no build, so the thread is seeded.
@@ -5378,6 +5382,120 @@ async function seedStagingBotReportReply(pool) {
     }
   } catch (err) {
     log.warn('db', 'Staging bot report reply seeding failed', { message: err.message });
+  }
+}
+
+// #7385's shots: the bot's reply that files a request from the chat carries
+// that request's live card, so the person can open it and act on it there.
+// A staging copy runs no model and files nothing, so the filing reply and
+// the request it names are stored. The queue row gives the card a track
+// (Queued), as a real filing does. Obviously fake, idempotent by its
+// stagingDemo key, and strictly a no-op outside staging.
+async function seedStagingBotFiledLiveCard(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  try {
+    const apps = await pool.query('SELECT id, name, slug FROM apps WHERE self_hosted = TRUE ORDER BY id ASC LIMIT 1');
+    const app = apps.rows[0];
+    if (!app) return seedSkipped('no self-hosted project');
+    await pool.query(
+      `INSERT INTO users (username, password, is_synthetic, display_name)
+       VALUES ('homeroom_bot', 'staging-demo-not-a-login', TRUE, 'Homeroom bot')
+       ON CONFLICT (username) DO UPDATE SET is_synthetic = TRUE`,
+    );
+    const people = await pool.query(
+      `SELECT id, username FROM users WHERE username IN ('usernode-capture', 'homeroom_bot')`,
+    );
+    const member = people.rows.find((row) => row.username === 'usernode-capture');
+    const bot = people.rows.find((row) => row.username === 'homeroom_bot');
+    if (!member || !bot || member.id === bot.id) return seedSkipped('no user usernode-capture or Homeroom bot');
+    const number = 9131;
+    const title = 'Staging demo: stop the sample checks timing out';
+    await pool.query(
+      `INSERT INTO requests (app_id, number, title, body, created_by, created_at, updated_at)
+       SELECT $1, $2, $3, 'Staging demo: obviously fake.', $4, NOW() - INTERVAL '10 minutes', NOW() - INTERVAL '10 minutes'
+        WHERE NOT EXISTS (SELECT 1 FROM requests WHERE app_id = $1 AND number = $2)`,
+      [app.id, number, title, member.id],
+    );
+    await pool.query(
+      `INSERT INTO homeroom_bot_requesters (app_id, issue_number, user_id, issue_title)
+       VALUES ($1, $2, $3, $4) ON CONFLICT (app_id, issue_number) DO NOTHING`,
+      [app.id, number, member.id, title],
+    );
+    // The card's track: the request the bot queued to read.
+    await pool.query(
+      `INSERT INTO homeroom_bot_queue (app_id, issue_number, priority, reason, requested_by, enqueued_at)
+       SELECT $1, $2, 2, 'refresh', $3, NOW() - INTERVAL '10 minutes'
+        WHERE NOT EXISTS (SELECT 1 FROM homeroom_bot_queue WHERE app_id = $1 AND issue_number = $2)`,
+      [app.id, number, member.id],
+    );
+    const low = Math.min(member.id, bot.id);
+    const high = Math.max(member.id, bot.id);
+    const found = await pool.query(
+      'SELECT conversation_id FROM conversation_direct_pairs WHERE user_low_id = $1 AND user_high_id = $2',
+      [low, high],
+    );
+    let conversationId = found.rows[0]?.conversation_id;
+    if (!conversationId) {
+      const created = await pool.query(
+        'INSERT INTO conversations (kind, created_by) VALUES (\'direct\', $1) RETURNING id',
+        [member.id],
+      );
+      conversationId = created.rows[0].id;
+      await pool.query(
+        `INSERT INTO conversation_direct_pairs (conversation_id, user_low_id, user_high_id)
+         VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`,
+        [conversationId, low, high],
+      );
+    }
+    await pool.query(
+      `INSERT INTO conversation_members (conversation_id, user_id, role, status)
+       VALUES ($1, $2, 'member', 'member'), ($1, $3, 'member', 'member')
+       ON CONFLICT (conversation_id, user_id) DO UPDATE SET status = 'member'`,
+      [conversationId, member.id, bot.id],
+    );
+    const key = 'staging-demo-bot-filed-live-card';
+    const had = await pool.query(
+      'SELECT id FROM conversation_messages WHERE conversation_id = $1 AND sender_id = $2 AND idempotency_key = $3',
+      [conversationId, member.id, key],
+    );
+    let rootId = had.rows[0]?.id;
+    if (!rootId) {
+      rootId = (await pool.query(
+        `INSERT INTO conversation_messages (conversation_id, sender_id, content, idempotency_key, created_at)
+         VALUES ($1, $2, 'Staging demo: the sample checks keep timing out. Can you fix that?', $3, NOW() - INTERVAL '10 minutes')
+         RETURNING id`,
+        [conversationId, member.id, key],
+      )).rows[0].id;
+      const liveWork = { appSlug: app.slug, appName: app.name || app.slug, issueNumber: number, title };
+      const filed = await pool.query(
+        `INSERT INTO conversation_messages (conversation_id, sender_id, content, thread_root_id, metadata, created_at)
+         VALUES ($1, $2, $3, $4, $5::jsonb, NOW() - INTERVAL '9 minutes')
+         RETURNING id`,
+        [conversationId, bot.id,
+          `**${app.name || app.slug}** · request #${number}: ${title}\n\nFiled. I'll look at it now. How it goes shows on its page.`,
+          rootId, JSON.stringify({
+            homeroomBot: {
+              kind: 'filed', appSlug: app.slug, appName: app.name || app.slug, issueNumber: number, issueTitle: title, liveWork,
+            },
+          })],
+      );
+      // The request's own card, which the live card replaces once its track is read.
+      await pool.query(
+        `INSERT INTO conversation_message_objects (message_id, position, object_type, app_id, object_ref)
+         VALUES ($1, 0, 'github_issue', $2, $3) ON CONFLICT (message_id, position) DO NOTHING`,
+        [filed.rows[0].id, app.id, number],
+      );
+    }
+    // The thread the filing is in, so the bot tab lists it. Kept out of the
+    // branch above so a copy that already has the messages still gets it.
+    await pool.query(
+      `INSERT INTO private_threads (user_id, conversation_id, root_message_id, app_id, kind, state, title, title_source)
+       VALUES ($1, $2, $3, $4, 'idea', 'open', 'Staging demo: the bot files what you asked', 'person')
+       ON CONFLICT (root_message_id) DO NOTHING`,
+      [member.id, conversationId, rootId, app.id],
+    );
+  } catch (err) {
+    log.warn('db', 'Staging bot filed live card seeding failed', { message: err.message });
   }
 }
 
