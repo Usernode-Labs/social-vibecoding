@@ -37,6 +37,23 @@ test('the sent quote keeps its compact in-transcript form', () => {
   const quoted = rule('.gc-quoted');
   assert.match(quoted, /border-radius: 4px;/);
   assert.match(quoted, /max-width: min\(560px, 100%\);/);
+  // The author sits on its own line over one clipped snippet line.
+  assert.match(quoted, /flex-direction: column;/);
+  assert.match(quoted, /align-items: flex-start;/);
+  assert.match(quoted, /gap: 0;/);
+  const author = rule('.gc-quoted-author');
+  assert.match(author, /font-size: 11px;/);
+  assert.match(author, /font-weight: 600;/);
+  assert.match(author, /color: var\(--accent\);/);
+  assert.match(author, /white-space: nowrap;/);
+  assert.match(author, /text-overflow: ellipsis;/);
+  const snippet = rule('.gc-quoted-snippet');
+  assert.match(snippet, /font-size: 12px;/);
+  assert.match(snippet, /color: var\(--text-muted\);/);
+  assert.match(snippet, /white-space: nowrap;/);
+  assert.match(snippet, /min-width: 0;/);
+  assert.match(snippet, /max-width: 100%;/);
+  assert.match(snippet, /text-overflow: ellipsis;/);
   assert.doesNotMatch(css, /\.gc-quoted,\s*\n\.gc-reply-preview-inner \{/, 'no longer one shared rule');
 });
 
