@@ -213,6 +213,10 @@ test('the runners are Kata microVMs with no init container, one per node, and th
   assert.equal(data.spec.template.metadata.labels['social.usernode.io/environment'], undefined);
   // Replaced one at a time: with one runner per node and as many runners as nodes, a surge has nowhere to go.
   assert.deepEqual(runner.spec.strategy.rollingUpdate, { maxUnavailable: 1, maxSurge: 0 });
+  // A replaced runner keeps serving while the gates' lists still name it: Kata stops one without a SIGTERM
+  // handler at once (9 errors in 12,000 when the runners were rolled, 2 Dec 2026).
+  assert.deepEqual(pod.containers[0].lifecycle, { preStop: { sleep: { seconds: 10 } } });
+  assert.ok(10 < (pod.terminationGracePeriodSeconds ?? 30), 'the wait fits in the grace period');
   const dataEnv = new Map(dataPod.containers[0].env.map((e) => [e.name, e]));
   assert.equal(dataEnv.get('WASM_PG_HOST').value, '10.0.0.5');
   assert.ok(dataEnv.get('WASM_DB_SECRET').valueFrom.secretKeyRef);
@@ -315,6 +319,106 @@ test('a resend goes to another runner, also when the first one accepts and never
       if (typeof s.closeAllConnections === 'function') s.closeAllConnections();
       await new Promise((r) => s.close(() => r()));
     }
+  }
+});
+
+// A gate in front of fake runners, all on 127.0.0.1 and told apart by port: `runners` maps an address to its
+// server, `service` is the runner Service's. Returns the gate's ask(method, path) and a close().
+async function gateOverRunners({ runners, service, ...options }) {
+  const platform = http.createServer((req, res) => {
+    res.writeHead(200, { 'x-usernode-upstream': 'usernode-wasm-runner', 'x-usernode-runtime': 'wasm', 'x-usernode-pass': 'P.S' });
+    res.end('ok');
+  });
+  const listen = (s) => new Promise((r) => s.listen(0, '127.0.0.1', () => r(s.address().port)));
+  const platformPort = await listen(platform);
+  const servicePort = await listen(service);
+  const ports = new Map();
+  for (const [addr, s] of runners) ports.set(addr, await listen(s));
+  const gate = createGate({
+    platformUrl: `http://127.0.0.1:${platformPort}`,
+    resolveUpstream: () => ({ host: '127.0.0.1', port: servicePort }),
+    log: { error() {}, warn() {} },
+    ...options,
+  });
+  const realRequest = http.request;
+  http.request = (opts, cb) => realRequest({ ...opts, hostname: '127.0.0.1', port: ports.get(opts.hostname) ?? opts.port }, cb);
+  const gatePort = await listen(gate);
+  const ask = (method, path) => new Promise((resolve, reject) => {
+    const req = realRequest({ host: '127.0.0.1', port: gatePort, method, path, headers: { host: 'grocery--s101--wasm.example' } }, (res) => {
+      let d = ''; res.on('data', (c) => { d += c; }); res.on('end', () => resolve({ status: res.statusCode, d }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+  const close = async () => {
+    http.request = realRequest;
+    for (const s of [gate, ...runners.values(), service, platform]) {
+      if (typeof s.closeAllConnections === 'function') s.closeAllConnections();
+      await new Promise((r) => s.close(() => r()));
+    }
+  };
+  return { ask, close };
+}
+// A runner that answers every request, keeping each one's headers.
+function answeringRunner(seen) {
+  return http.createServer((req, res) => {
+    req.resume();
+    req.on('end', () => { seen.push(req.headers); res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"ok":true}'); });
+  });
+}
+
+test('a resend never goes back to the runner it failed on: with no other listed, the Service address takes it', async () => {
+  // A rollout of the runners (2 Dec 2026): the gate's list named only the runner being replaced, already gone,
+  // and the resend went to that same runner, so the visitor got the restarting page.
+  const gone = [];
+  const replaced = http.createServer((req) => { gone.push(req.headers); req.socket.destroy(); });
+  const viaService = [];
+  const { ask, close } = await gateOverRunners({
+    runners: new Map([['10.0.0.1', replaced]]),
+    service: answeringRunner(viaService),
+    resolveRunners: async () => ['10.0.0.1'],
+  });
+  try {
+    assert.equal((await ask('GET', '/api/list')).status, 200);
+    assert.equal(gone.length, 1, 'the failed runner was asked once');
+    assert.equal(viaService.length, 1, 'the resend went to the Service address');
+    assert.equal(viaService[0]['x-usernode-resend'], '1');
+  } finally {
+    await close();
+  }
+});
+
+test('after a runner fails, the gate reads the runners again, so the resend reaches its replacement', async () => {
+  // The list is kept 5 s: read again on a failure, the resend finds the runner that replaced the failed one.
+  const dns = require('node:dns');
+  const realResolve = dns.promises.resolve4;
+  const lookups = [];
+  dns.promises.resolve4 = async (host) => { lookups.push(host); return lookups.length === 1 ? ['10.0.0.1'] : ['10.0.0.2']; };
+  const gone = [];
+  const replacement = [];
+  const viaService = [];
+  const { ask, close } = await gateOverRunners({
+    runners: new Map([
+      ['10.0.0.1', http.createServer((req) => { gone.push(req.headers); req.socket.destroy(); })],
+      ['10.0.0.2', answeringRunner(replacement)],
+    ]),
+    service: answeringRunner(viaService),
+    wasmRecheckMs: 0,
+  });
+  try {
+    assert.equal((await ask('GET', '/api/list')).status, 200);
+    assert.deepEqual(lookups, ['usernode-wasm-runner-pods', 'usernode-wasm-runner-pods'], 'read again after the failure');
+    assert.equal(gone.length, 1);
+    assert.equal(replacement.length, 1, 'the resend reached the replacement');
+    assert.equal(replacement[0]['x-usernode-resend'], '1');
+    assert.equal(viaService.length, 0);
+    // A request soon after uses the list just read.
+    assert.equal((await ask('GET', '/api/list')).status, 200);
+    assert.equal(lookups.length, 2);
+    assert.equal(replacement.length, 2);
+  } finally {
+    dns.promises.resolve4 = realResolve;
+    await close();
   }
 });
 

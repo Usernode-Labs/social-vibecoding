@@ -44,7 +44,14 @@ platform <──(module by hash)────────────────
   twin's requests move, the gate ends its live-update streams on the runner
   it left, and their pages reconnect where its writes now go. A stream
   (`Accept: text/event-stream`) has a connection of its own, outside the
-  pool every other request shares.
+  pool every other request shares. The resend never goes back to the
+  runner that failed: the gate reads the runners' addresses again (it keeps
+  them 5 s otherwise, and reads them at most once a second after a
+  failure) and, with no other runner listed, sends it to the Service
+  address, which reaches only ready runners. A replaced runner keeps
+  serving for 10 s (its preStop, `src/services/kubernetes.js`), longer than
+  the gate keeps that list: it has no SIGTERM handler, and Kata stops such
+  a process at once.
 - A **runner** trusts nothing it is sent: it checks the pass's signature,
   loads only modules it compiled itself from Wasm whose SHA-256 the pass
   names, and never sees a database password. It never runs an app's code

@@ -101,9 +101,12 @@ const WASM_ANSWER_MS = 30_000;
 const WASM_PASS_OVER_MS = 30_000;
 // The runners one by one: a headless Service beside the runner Service
 // (services/kubernetes.js), whose addresses are the ready runners'. Looked up
-// at most every few seconds.
+// at most every few seconds, and again after a runner fails, at most once a
+// second: a runner that went may have a replacement the list does not name
+// yet.
 const WASM_PODS_SUFFIX = '-pods';
 const WASM_PODS_TTL_MS = 5000;
+const WASM_PODS_RECHECK_MS = 1000;
 // What a refusal may carry back to the visitor. `set-cookie` is what makes
 // the sign-in hop work at all: the redirect that starts it sets the state
 // cookie, and the callback's sets the access cookie (every value, when
@@ -248,6 +251,7 @@ function createGate({
   resolveRunners = null,
   wasmConnectMs = WASM_CONNECT_MS,
   wasmAnswerMs = WASM_ANSWER_MS,
+  wasmRecheckMs = WASM_PODS_RECHECK_MS,
   decisionTimeoutMs = 10_000,
   retryWindowMs = 15_000,
   anonCacheMs = ANON_CACHE_MS,
@@ -272,29 +276,38 @@ function createGate({
 
   // The Wasm runners by address, so a resend can go to another runner than
   // the one that failed: a Service address may hand it to the same one.
-  const runnerAddrs = new Map(); // service name -> { at, addrs }
+  const runnerAddrs = new Map(); // service name -> { at, addrs: the lookup's promise, shared by the sends that wait on it }
   const passedOver = new Map(); // address -> until
   async function runnersOf(name) {
     if (resolveRunners) return resolveRunners(name);
     const hit = runnerAddrs.get(name);
     if (hit && Date.now() - hit.at < WASM_PODS_TTL_MS) return hit.addrs;
     const host = upstreamDomain ? `${name}${WASM_PODS_SUFFIX}.${upstreamDomain}` : `${name}${WASM_PODS_SUFFIX}`;
-    const addrs = await require('dns').promises.resolve4(host).catch(() => []);
+    const addrs = require('dns').promises.resolve4(host).catch(() => []);
     runnerAddrs.set(name, { at: Date.now(), addrs });
     return addrs;
   }
+  // A runner failed: the next send reads the list again, unless it was read
+  // within wasmRecheckMs.
+  function recheckRunners(name) {
+    const hit = runnerAddrs.get(name);
+    if (hit && Date.now() - hit.at >= wasmRecheckMs) runnerAddrs.delete(name);
+  }
   // A runner for this send: not one passed over, and not `avoid` (the one the
-  // first send went to) while another is there. Of those, the one that ranks
-  // highest for `twin` (rendezvous hashing): every request of one twin goes to
-  // the same runner, which keeps its pages' live updates (runtime/wasm/README.md),
-  // and a runner that comes or goes moves only its own share of twins.
+  // first send went to). Of those, the one that ranks highest for `twin`
+  // (rendezvous hashing): every request of one twin goes to the same runner,
+  // which keeps its pages' live updates (runtime/wasm/README.md), and a
+  // runner that comes or goes moves only its own share of twins. A resend
+  // never goes back to `avoid`: with no other runner listed (a replaced
+  // runner's successor not in the list yet), it takes the Service address,
+  // which reaches only ready runners.
   // null: the Service address.
   async function pickRunner(name, avoid = null, twin = '') {
     const now = Date.now();
     const all = await runnersOf(name);
     const fresh = all.filter((a) => !(passedOver.get(a) > now));
     const pool = (fresh.length ? fresh : all).filter((a) => a !== avoid);
-    const choices = pool.length ? pool : all;
+    const choices = pool.length || avoid ? pool : all;
     return choices.length ? highestFor(twin, choices) : null;
   }
 
@@ -635,7 +648,10 @@ function createGate({
           clearTimeout(answerTimer);
           endActivity();
           if (res.headersSent) { res.destroy(); return; }
-          if (addr) passedOver.set(addr, Date.now() + WASM_PASS_OVER_MS);
+          if (addr) {
+            passedOver.set(addr, Date.now() + WASM_PASS_OVER_MS);
+            recheckRunners(upstream);
+          }
           if (attempt === 1 && !req.aborted) {
             log.warn?.('[app-gate] Wasm runner failed before answering; sending once more to another', upstream, addr || '', err.code || err.message);
             send(2, addr);
