@@ -52,7 +52,10 @@ function isAsleep(deployment) {
     && deployment.metadata?.labels?.['social.usernode.io/environment'] === 'production';
 }
 
-async function requestWake(appId, asleepAt, { deps = {}, now = Date.now() } = {}) {
+// `now` may come from `deps` so a caller (the database check) can put several
+// requests in one 10-second bucket; production never sets it. A later
+// destructuring default can read `deps`, which is bound before it.
+async function requestWake(appId, asleepAt, { deps = {}, now = deps.now ? deps.now() : Date.now() } = {}) {
   const workflow = deps.workflow || require('../workflow/platform.ts');
   await workflow.reportAppWake(appId, `app-wake:${appId}:${new Date(asleepAt).getTime()}:${Math.floor(now / 10000)}`);
 }
