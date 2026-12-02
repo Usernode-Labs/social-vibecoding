@@ -111,6 +111,8 @@ const READY_STATES = Object.freeze([
   ['shots-demo-member-vote-after-update-v1', 'a change back up for a vote once its update has landed', ['member']],
   ['shots-demo-member-close-vote-v1', 'a request with an open vote to close it, one yes and one no in, yours still owed',
     ['member']],
+  ['shots-demo-member-close-vote-needs-v1', 'an open vote to close a request listed on its own in your Needs you',
+    ['member']],
 ].map(([id, name, personas]) => Object.freeze({ id, name, personas: Object.freeze(personas) })));
 
 // The states a declared change can need that a copy holds only when
@@ -206,7 +208,7 @@ const NEEDS = Object.freeze([
     // vote, so the words name closing rather than "up for a vote".
     needs: 'an open vote to close a request',
     test: /\b(?:(?:open )?vote to close (?:a |the |this |its )?request|close[- ]vote|proposal to close (?:a |the |this )?request|proposed closing (?:it|a request|the request))\b/i,
-    states: ['shots-demo-member-close-vote-v1'],
+    states: ['shots-demo-member-close-vote-v1', 'shots-demo-member-close-vote-needs-v1'],
   },
   { needs: 'a friend request', test: /\bfriend requests?\b/i, states: ['shots-demo-member-friend-request-v1'] },
   { needs: 'a remix', test: /\b(?:remix(?:ed|es)?|suggest (?:this|it) back)\b/i, states: ['shots-demo-member-remix-v1'] },

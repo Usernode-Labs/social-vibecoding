@@ -33,6 +33,7 @@ const botActivity = require('../src/services/homeroom-bot-activity');
 const mayor = require('../src/services/homeroom-bot-mayor');
 const { currentVotePredicateSql } = require('../src/services/pr-vote-revision');
 const { composeInProgress } = require('../src/routes/issues');
+const { needsFeedFor } = require('../src/routes/workshop-overview');
 const { resolveIssueProposalRefs } = require('../src/services/issue-proposal-ref');
 const notificationsSvc = require('../src/services/notifications');
 const liveDrafts = require('../src/services/live-drafts');
@@ -745,8 +746,11 @@ test('each demo state reads back the way its screen needs it', { timeout: 180000
   assert.equal(after.length, messages.length, 'no message under the card');
   const settled = after.find((m) => m.id === offered.id).metadata.homeroomBot.outcome;
   assert.deepEqual([settled.state, settled.text], ['failed', 'I couldn\'t propose closing it just now. Try again in a minute.']);
-  assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM issues WHERE kind = \'close_issue\' AND id <> $1',
-    [demoStates.IDS.closeVote])).rows[0].n, 0);
+  // The failed tap wrote no close_issue row of its own; the two demo states'
+  // rows are the only ones (#7390 added the second).
+  assert.equal((await pool.query(
+    'SELECT COUNT(*)::int AS n FROM issues WHERE kind = \'close_issue\' AND id NOT IN ($1, $2)',
+    [demoStates.IDS.closeVote, demoStates.IDS.closeVoteNeeds])).rows[0].n, 0);
 
   // Second to last of the older pairs in the same chat, the bot's drafted
   // request (#4605): quoting the member's message that asked for one, with
@@ -1160,6 +1164,70 @@ test('each demo state reads back the way its screen needs it', { timeout: 180000
   assert.ok(closeLines.every((row) => row.content
     === 'staging-demo-general-lin proposed closing issue #900001: "[Mock] Dark mode toggle resets after refresh"'));
 
+  // 2 Dec 2026 (#7390): a second open vote to close a request, on a mock
+  // request no change closes, so Needs you lists it as its own decision
+  // instead of folding it into the change that closes 900001-900010.
+  const { rows: [closeNeeds] } = await pool.query(
+    `SELECT i.kind, i.status, i.payload, i.created_by, i.thread_id,
+            i.thread_id = (SELECT t.id FROM threads t WHERE t.app_id = i.app_id AND t.number = $3) AS on_request,
+            (SELECT COUNT(*)::int FROM issue_votes v WHERE v.issue_id = i.id AND v.vote = 'up') AS yes,
+            (SELECT COUNT(*)::int FROM issue_votes v WHERE v.issue_id = i.id AND v.vote = 'down') AS no,
+            (SELECT COUNT(*)::int FROM issue_votes v WHERE v.issue_id = i.id AND v.user_id = $2) AS mine
+       FROM issues i WHERE i.id = $1`,
+    [demoStates.IDS.closeVoteNeeds, member, 9006503]
+  );
+  assert.deepEqual([closeNeeds.kind, closeNeeds.status, closeNeeds.payload, Number(closeNeeds.created_by)],
+    ['close_issue', 'open', {
+      issueNumber: 9006503,
+      issueTitle: '[Mock] Dark mode toggle forgets its setting after refresh',
+      reason: 'Dark mode stays on after a refresh now, so this looks done.',
+    }, ids['staging-demo-general-lin']]);
+  assert.ok(closeNeeds.thread_id, 'the trigger joined the request\'s thread');
+  assert.equal(closeNeeds.on_request, true);
+  assert.deepEqual([closeNeeds.yes, closeNeeds.no, closeNeeds.mine], [1, 1, 0]);
+  const { rows: closeNeedsLines } = await pool.query(
+    `SELECT thread_type, thread_ref, msg_type, content FROM chat_messages
+      WHERE (thread_type = 'governance' AND thread_ref = $1)
+         OR (thread_type = 'issue' AND thread_ref = $2
+             AND content LIKE 'staging-demo-general-lin proposed closing issue%')
+      ORDER BY thread_type`,
+    [demoStates.IDS.closeVoteNeeds, 9006503]
+  );
+  assert.deepEqual(closeNeedsLines.map((row) => [row.thread_type, Number(row.thread_ref), row.msg_type]), [
+    ['governance', demoStates.IDS.closeVoteNeeds, 'system'],
+    ['issue', 9006503, 'system'],
+  ]);
+  assert.ok(closeNeedsLines.every((row) => row.content
+    === 'staging-demo-general-lin proposed closing issue #9006503: '
+      + '"[Mock] Dark mode toggle forgets its setting after refresh"'));
+  // Through the member's Needs you feed: this close vote is a governance row
+  // of its own. Write the staging seed's change that also closes
+  // 900001-900010 (src/db/migrate.js, seedStagingChangeAlsoCloses), as a real
+  // copy holds it: Needs you folds the first close vote into its ballot, while
+  // this one stays a row of its own.
+  await pool.query(
+    `INSERT INTO chat_sessions
+       (app_id, user_id, branch_name, pr_title, pr_number, status, linked_issues,
+        shared_at, approval_epoch, created_at)
+     SELECT a.id, u.id, 'staging-fixture/change-also-closes',
+            '[staging fixture] Ten small fixes for the request pages', 96231, 'promoted',
+            ARRAY[900001, 900002, 900003, 900004, 900005, 900006, 900007, 900008, 900009, 900010],
+            NOW(), 1, NOW() - INTERVAL '5 minutes'
+       FROM apps a, users u
+      WHERE a.slug = $1 AND u.username = 'usernode-capture'`,
+    [SLUG]
+  );
+  const needs = await needsFeedFor(pool, { user: { id: member } });
+  const closeNeedsRow = needs.find((item) => item.kind === 'governance' && item.id === demoStates.IDS.closeVoteNeeds);
+  assert.ok(closeNeedsRow, 'the member\'s Needs you lists the close vote');
+  assert.deepEqual(closeNeedsRow.decision, {
+    kind: 'close_issue', issueNumber: 9006503,
+    issueTitle: '[Mock] Dark mode toggle forgets its setting after refresh',
+    reason: 'Dark mode stays on after a refresh now, so this looks done.',
+  });
+  assert.ok(!needs.some((item) => item.kind === 'governance' && item.id === demoStates.IDS.closeVote),
+    'the close vote a change also closes is folded into its ballot');
+
   // 2 Dec 2026 (#7380): a request Homeroom bot filed and handed back to a
   // person to decide, on a project of somebody else's the member is in. Its
   // author is the bot (so the list names it), its look found a person's
@@ -1196,6 +1264,34 @@ test('each demo state reads back the way its screen needs it', { timeout: 180000
     [demoStates.IDS.botWaitingRequest])).get(Number(demoStates.IDS.botWaitingRequest));
   assert.deepEqual([waiting.stage, waiting.why], ['waiting_for_you', 'decide'],
     'its look handed it back to a person to decide');
+});
+
+// 2 Dec 2026 (#7390): the second close vote is its own row on Needs you, so
+// a second install must not write a second one.
+test('the Needs you close vote installs twice without a second row', { timeout: 180000 }, async (t) => {
+  const copies = await pairOfCopies(t);
+  if (!copies) return;
+  const { base, head } = copies;
+  const id = 'shots-demo-member-close-vote-needs-v1';
+  const first = await demoStates.installDemoStates({ base: base.input, head: head.input }, [id]);
+  assert.deepEqual(first.skipped, []);
+  assert.deepEqual(first.installed.map((state) => state.id), [id]);
+  for (const side of [base, head]) {
+    assert.ok(!(await demoStates.inspectDemoStates(side.input)).includes(id), `${side.name} holds it already`);
+  }
+  const again = await demoStates.installDemoStates({ base: base.input, head: head.input }, [id]);
+  assert.ok(!again.installed.some((state) => state.id === id), 'a second install adds nothing');
+  const platformApp = Number((await base.pool.query('SELECT id FROM apps WHERE slug = $1', [SLUG])).rows[0].id);
+  for (const side of [base, head]) {
+    const { rows: [held] } = await side.pool.query(
+      `SELECT (SELECT COUNT(*)::int FROM issues
+                WHERE app_id = $1 AND kind = 'close_issue' AND status = 'open'
+                  AND (payload->>'issueNumber')::int = 9006503) AS open_close,
+              (SELECT COUNT(*)::int FROM issue_votes WHERE issue_id = $2) AS votes`,
+      [platformApp, demoStates.IDS.closeVoteNeeds]
+    );
+    assert.deepEqual([held.open_close, held.votes], [1, 2], side.name);
+  }
 });
 
 // 18 Nov 2026 (#6822): a declared change about a screen both copies already
