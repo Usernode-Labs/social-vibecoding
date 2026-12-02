@@ -117,6 +117,10 @@ const LIT_ROW = `group relative flex min-h-[44px] w-full min-w-0 items-center ga
 // A row with its ⋯: lit whole, the ⋯ inside the tint (phone review #140).
 const LIT_ROW_WHOLE = 'flex min-w-0 items-center rounded-xl bg-[color:var(--lit-tint)]';
 const LIT_INK_ROW = `group relative flex min-h-[44px] w-full min-w-0 items-center gap-3 rounded-xl px-3 py-2 text-start text-[color:var(--lit-ink)] ${FOCUS}`;
+// 2 Dec 2026 (request #7388): a vote to close a request wears the amber
+// "needs a look" tint the app already has, so it stands out from a vote on a
+// change. A lit row keeps its lit tint, so the open row stays obvious.
+const CLOSE_ROW = `group relative flex min-h-[44px] w-full min-w-0 items-center gap-3 rounded-xl px-3 py-2 text-start hover:bg-zinc-900/[0.035] active:bg-zinc-900/[0.06] dark:hover:bg-white/[0.05] dark:active:bg-white/[0.08] bg-[color:var(--state-attention-bg)] ${FOCUS}`;
 
 /**
  * #6262: the dot in the row's leading padding, so rows with and without one
@@ -189,10 +193,11 @@ function RowButton({ line, inLitRow = false }: { line: Line; inLitRow?: boolean 
   return (
     <button
       type="button"
-      className={line.lit ? (inLitRow ? LIT_INK_ROW : LIT_ROW) : ROW}
+      className={line.lit ? (inLitRow ? LIT_INK_ROW : LIT_ROW) : line.closes ? CLOSE_ROW : ROW}
       onClick={line.open}
       title={tooltip}
       data-ai-line={line.kind}
+      data-ai-closes={line.closes ? String(line.closes) : undefined}
       data-ai-lit={line.lit ? '' : undefined}
       data-ai-fresh={line.fresh ? '' : undefined}
       data-ai-new={line.isNew ? '' : undefined}

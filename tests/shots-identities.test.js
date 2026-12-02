@@ -51,6 +51,21 @@ test('the invited fixtures\' tokens name only the identities installed in dispos
   }
 });
 
+// The caught-up member (#7382), minted the same way: only a shots clone whose
+// demo state inserted the matching test account can turn its token into a
+// session.
+test('the caught-up member\'s token names only the identity its demo state installs', () => {
+  const original = visuals.mintCaptureToken;
+  visuals.mintCaptureToken = (user, appId) => `${appId}:${user.id}:${user.username}`;
+  try {
+    assert.deepEqual(identities.mintCaughtUpToken(42), {
+      caught_up_member: `42:${fixtures.CAUGHT_UP_MEMBER_USER_ID}:${fixtures.CAUGHT_UP_MEMBER_USERNAME}`,
+    });
+  } finally {
+    visuals.mintCaptureToken = original;
+  }
+});
+
 // The guest browser is not signed in. A guest token goes only where the
 // production edge would give one (services/edge-gate.js): a view-public,
 // unsuspended child app, with app-host sign-in on and a guest signer.
@@ -224,6 +239,18 @@ test('persona warnings say no shots browser is a child app\'s creator or admin',
   assert.deepEqual(await warn([story('first-visit', 'invited_member', 'A private member sees the welcome.')],
     { selfApp: true }), [], 'Homeroom\'s own copies hold the invited fixtures');
 
+  // #7382: the caught-up member is Homeroom's own fixture too.
+  const caughtUp = await warn([
+    story('empty-needs', 'caught_up_member', 'The Needs you page says nothing is waiting.'),
+  ]);
+  assert.equal(caughtUp.length, 1);
+  assert.match(caughtUp[0], /^empty-needs is declared for the caught-up member/);
+  assert.match(caughtUp[0], /present only in the paired copies of Homeroom itself/);
+  assert.match(caughtUp[0], /declare it again with persona member/);
+  assert.deepEqual(await warn([
+    story('empty-needs', 'caught_up_member', 'The Needs you page says nothing is waiting.'),
+  ], { selfApp: true }), [], 'Homeroom\'s own copies hold the caught-up member');
+
   // Homeroom's own copies: the administrator personas are its administrators.
   assert.deepEqual(await warn([
     story('merge-panel', 'full_admin', 'The admin console shows a merge panel.'),
@@ -241,6 +268,7 @@ test('all Homeroom shots personas carry preview-only authority', async () => {
   const tokens = {
     ...await identities.mintShotsAuthTokens(pool, 42, { selfApp: true }),
     ...identities.mintInvitedTokens(42),
+    ...identities.mintCaughtUpToken(42),
   };
   for (const [persona, token] of Object.entries(tokens)) {
     assert.equal(platformJwt.verifyAppIdentityToken(token, { appId: 42, allowPreview: true }).env, 'preview', persona);

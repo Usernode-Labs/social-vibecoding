@@ -765,6 +765,7 @@ function traceOf(out: any): Json {
 const SIGN_IN_PERSONAS: Readonly<Record<string, string>> = {
   member: 'the member', admin: 'the admin', full_admin: 'the full admin', guest: 'the guest',
   invited_member: 'the invited member', invited_member_listed: 'the invited member',
+  caught_up_member: 'the caught-up member',
 };
 
 // A dispatch that failed while signing in to the preview, before the agent's

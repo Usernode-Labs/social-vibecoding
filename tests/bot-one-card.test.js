@@ -194,6 +194,15 @@ test('what came of a tapped offer is said on its card, as its record', async () 
   });
   assert.deepEqual(out, { messageId: 900, inPlace: true, outcome: { text: 'Filed as request #12.', state: 'done', kind: 'filed', issueNumber: 12 } });
   assert.deepEqual(patched, [{ id: 900, patch: { outcome: out.outcome }, opts: { conversationId: 41, userId: 7 } }]);
+  // #7385: a filed reply's live card is written beside the outcome, so the
+  // card's own actions (Request #N, Vote when it is time) follow the request.
+  const live = { appSlug: 'plant-pal', appName: 'Plant Pal', issueNumber: 12, title: 'Dark mode' };
+  const withLive = await mayor.settleOnCard({}, dm, {
+    action: { id: 6, message_id: 903 }, user: { id: 7 },
+    content: 'Filed as request #12.', extra: { metadata: { kind: 'filed', issueNumber: 12 }, liveWork: live },
+  });
+  assert.deepEqual(patched.at(-1).patch, { outcome: withLive.outcome, liveWork: live });
+  assert.deepEqual(withLive, { messageId: 903, inPlace: true, outcome: withLive.outcome }, 'the act\'s answer is unchanged');
   const failed = await mayor.settleOnCard({}, dm, { action: { id: 5, message_id: 901 }, user: { id: 7 }, content: 'I couldn\'t post it just now.', extra: { failed: true } });
   assert.equal(failed.outcome.state, 'failed');
   // A card that cannot be written never fails the act.
@@ -214,6 +223,18 @@ test('settleOffer answers a tap on its card, and typed words with words', () => 
   const designs = read('src/services/design-threads.js');
   assert.match(designs, /if \(notice\) \{\n      await dm\.sendDm\(pool, \{/);
   assert.match(designs, /\.\.\.\(notice \? \{\} : \{ said: postedLine \}\),/);
+});
+
+test('a filed request\'s reply carries its own live card, typed or on its card', () => {
+  const src = read('src/services/homeroom-bot-mayor.js');
+  const settle = src.slice(src.indexOf('async function settleOffer('), src.indexOf('// 18 Nov 2026: what a tapped no leaves'));
+  // Built once, after the activity card's branch, which returns with its own
+  // card so the request is never followed by two.
+  assert.match(settle, /const live = \{\};\n    noteLiveWork\(live, app, filed\.issueNumber, action\.title\);/);
+  assert.ok(settle.indexOf('return card;') < settle.indexOf('const live = {};'), 'the activity card returns before a second card is built');
+  // Both replies carry it: the tap's card (beside the outcome) and the typed
+  // answer (in its metadata), so the live card's actions show in either.
+  assert.equal((settle.match(/liveWork: live\.liveWork/g) || []).length, 2);
 });
 
 test('the card draws what came of it in place of the "You chose" line, with no fill', () => {

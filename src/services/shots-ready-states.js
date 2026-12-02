@@ -113,6 +113,10 @@ const READY_STATES = Object.freeze([
     ['member']],
   ['shots-demo-member-close-vote-needs-v1', 'an open vote to close a request listed on its own in your Needs you',
     ['member']],
+  // 2 Dec 2026 (#7382): a second test member who has already voted on
+  // everything waiting in their projects, so Needs you is empty.
+  ['shots-demo-caught-up-member-needs-empty-v1',
+    'a member with nothing left waiting on Needs you (every change already voted on)', ['caught_up_member']],
 ].map(([id, name, personas]) => Object.freeze({ id, name, personas: Object.freeze(personas) })));
 
 // The states a declared change can need that a copy holds only when
@@ -248,12 +252,21 @@ const NEEDS = Object.freeze([
     live: true,
   },
   {
+    // 2 Dec 2026 (#7382): a member with nothing left on Needs you. It is a
+    // second fixture account (the caught-up member), because the ordinary
+    // member still owes votes in several other ready-made states.
+    needs: 'a member with nothing left waiting on Needs you',
+    test: /\b(?:all caught up|nothing (?:is |left )*(?:waiting|to vote)|nothing needs you|(?:empty|no) needs you|needs you (?:page )?(?:is )?empty)\b/i,
+    states: ['shots-demo-caught-up-member-needs-empty-v1'],
+  },
+  {
     needs: 'an empty state, or an account with nothing of its own yet',
     test: /\b(?:new (?:user|member|account|player)s?|brand[- ]new (?:user|member|account)s?|first[- ]time (?:user|member|visitor)s?|(?:has|have)(?:n't| not| never) (?:\w+ ){0,2}yet|no \w+ (?:\w+ )?yet|empty state)\b/i,
     states: [],
     // The guest browser IS a visitor with nothing yet; the invited members
-    // are fixtures whose own fresh state is the fixture (#4437).
-    skipPersonas: ['guest', 'invited_member', 'invited_member_listed'],
+    // are fixtures whose own fresh state is the fixture (#4437); the
+    // caught-up member's empty Needs you is the state above.
+    skipPersonas: ['guest', 'invited_member', 'invited_member_listed', 'caught_up_member'],
   },
 ]);
 

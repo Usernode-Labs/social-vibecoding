@@ -6936,6 +6936,13 @@ async function settleOffer(pool, config, {
         return card;
       }
     }
+    // #7385: the reply that files a request carries the request's own live
+    // card too, so the person can follow it and act on it (open it, vote once
+    // its change is up) without leaving the chat. Filing that starts the
+    // activity card above returns with it: that card already follows the
+    // request, so no second one is added there.
+    const live = {};
+    noteLiveWork(live, app, filed.issueNumber, action.title);
     // #4097: the request's line leads, which Messages draws as the card it
     // carries, so the card is said once and in its place.
     const line = require('./homeroom-bot-dm').requestLine({ appName: name, issueNumber: filed.issueNumber, issueTitle: action.title });
@@ -6944,6 +6951,7 @@ async function settleOffer(pool, config, {
         ? 'I\'ll look at it now. How it goes shows on its page.'
         : `I don't build on ${name} yet, so it waits in its requests for the group.`}`, {
         metadata: { kind: 'filed', issueNumber: Number(filed.issueNumber) },
+        liveWork: live.liveWork,
       });
     }
     return ack(
@@ -6955,6 +6963,7 @@ async function settleOffer(pool, config, {
         objects: [{ type: 'issue', appId: Number(app.id), issueNumber: filed.issueNumber }],
         metadata: {
           kind: 'filed', appSlug: app.slug, appName: name, issueNumber: filed.issueNumber, issueTitle: action.title,
+          liveWork: live.liveWork,
         },
       },
     );
@@ -7008,7 +7017,11 @@ async function settleOnCard(pool, dm, { action, user, content, extra = {} }) {
     ...(meta.filedNext && typeof meta.filedNext === 'object' ? { filedNext: meta.filedNext } : {}),
   };
   try {
-    await dm.setQuestionState(pool, Number(action.message_id), { outcome }, {
+    // #7385: a filed reply's live card rides beside the outcome, so a tap's
+    // card shows the request's actions too (the same merge, the same push).
+    await dm.setQuestionState(pool, Number(action.message_id), {
+      outcome, ...(extra.liveWork ? { liveWork: extra.liveWork } : {}),
+    }, {
       conversationId: action.conversation_id, userId: user.id,
     });
   } catch (err) {

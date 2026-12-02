@@ -12,7 +12,8 @@ const { redactDiagnosticText } = require('./shots-orchestrator');
 
 const CODE_RE = /^[a-z0-9_]{1,48}$/;
 const SIDES = new Set(['base', 'head', 'hosted', 'outside']);
-const PERSONAS = new Set(['member', 'admin', 'full_admin', 'guest', 'invited_member', 'invited_member_listed']);
+const PERSONAS = new Set(['member', 'admin', 'full_admin', 'guest', 'invited_member', 'invited_member_listed',
+  'caught_up_member']);
 const OUTCOMES = new Set([
   'ok', 'error', 'tool_error', 'rpc_error', 'unparsed', 'server_exit', 'loaded',
   'invalid', 'request_error', 'invalid_catalog', 'http_error', 'network_error',

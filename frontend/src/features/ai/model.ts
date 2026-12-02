@@ -366,6 +366,12 @@ export interface WorkRow {
    * ../dev-board/list/task-model.ts rowNumbers). Absent on any other row.
    */
   change?: { number: number | null; for: number[] } | null;
+  /**
+   * 2 Dec 2026 (request #7388): a vote to close a request names the request it
+   * would close. Its row is tinted and says "Closes #{{number}}" in place of
+   * "Up for a vote"; absent on every other row.
+   */
+  closes?: number | null;
 }
 
 /** 1 Dec 2026 (one task list): who made a row's thing: a person by username, Homeroom bot, or you. */
@@ -957,6 +963,9 @@ export function needsYou(needs: NeedItem[] | null, work: AiWork | null): WorkRow
     const waiting = item.waitingOn && item.waitingOn.length ? waitingRow(item.waitingOn) : null;
     // #6531: a conflicting change only a yes can move says so on its Vote row.
     const conflicted = item.kind === 'proposal' && item.conflictOnYes === true;
+    // 2 Dec 2026 (request #7388): a vote to close a request, and which one.
+    const closing = item.kind === 'governance' && item.decision?.kind === 'close_issue'
+      ? Number(item.decision.issueNumber) : 0;
     rows.push({
       key: `need:${item.kind}:${item.id}`,
       // 1 Dec 2026: a row is called what its thread's page calls it in its
@@ -995,6 +1004,7 @@ export function needsYou(needs: NeedItem[] | null, work: AiWork | null): WorkRow
       ...(item.kind === 'proposal' && Number(item.number) > 0
         ? { change: { number: Number(item.number), for: Number(item.request?.number) > 0 ? [Number(item.request!.number)] : [] } }
         : {}),
+      ...(closing > 0 ? { closes: closing } : {}),
     });
   }
   for (const t of work?.needs || []) {

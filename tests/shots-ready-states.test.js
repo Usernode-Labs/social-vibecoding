@@ -265,6 +265,25 @@ test('an open vote to close a request is ready-made for the member', () => {
     .some((each) => each.name === state.name), 'its name is in availableStates');
 });
 
+// 2 Dec 2026 (#7382): a change to the empty Needs you page. The ordinary
+// member still owes votes in other ready-made states, so the empty page is a
+// second fixture member's, and only that persona is told it is ready-made.
+test('a member with nothing left waiting on Needs you is ready-made for the caught-up member', () => {
+  const claim = 'Needs you says nothing is waiting on your vote.';
+  assert.deepEqual(warned(declare(story('caught-up', claim, { persona: 'caught_up_member' })), true), [],
+    'the caught-up member\'s state holds it');
+  const [asMember] = warned(declare(story('caught-up', claim, { persona: 'member' })), true);
+  assert.match(asMember, /^caught-up seems to need a member with nothing left waiting on Needs you, and the ready-made state that holds it on these copies is for caught_up_member \(see availableStates\)\./);
+  const state = readyStates.READY_STATES.find((each) => each.id === 'shots-demo-caught-up-member-needs-empty-v1');
+  assert.ok(state, 'the state is listed');
+  assert.deepEqual([...state.personas], ['caught_up_member']);
+  assert.ok(readyStates.declarationAdvice(declare(story('caught-up', claim, { persona: 'caught_up_member' })),
+    { selfApp: true }).availableStates.some((each) => each.name === state.name), 'its name is in availableStates');
+  // A child app's copies have no ready-made states at all.
+  const [child] = warned(declare(story('caught-up', claim, { persona: 'caught_up_member' })), false);
+  assert.match(child, /this app's copies have no ready-made states/);
+});
+
 // 18 Nov 2026 (#6822): PR #6819's change (an update on its way takes a
 // change out of Needs you) could not be shot: no copy held a change being
 // updated. Its family is ready-made for the member now.
