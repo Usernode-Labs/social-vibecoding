@@ -15049,8 +15049,9 @@ a.gc-event-box:focus-visible { outline: 2px solid var(--accent); outline-offset:
    it sits on (#2391). */
 .gc-quoted {
   display: flex;
-  align-items: center;
-  gap: 8px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
   border-inline-start: 3px solid var(--accent);
   border-radius: 4px;
   background: var(--bg-card);
@@ -15060,6 +15061,27 @@ a.gc-event-box:focus-visible { outline: 2px solid var(--accent); outline-offset:
   cursor: pointer;
 }
 .gc-quoted:hover { filter: brightness(1.08); }
+.gc-quoted-author {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  white-space: nowrap;
+  flex-shrink: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.gc-quoted-snippet {
+  font-size: 12px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* A nowrap line in a flex column sizes to its content, so it needs a
+     max-width to hold it to the block for the ellipsis to show. */
+  min-width: 0;
+  max-width: 100%;
+}
 
 .gc-msg-flash { animation: gcMsgFlash 1.5s ease-out; }
 @keyframes gcMsgFlash {
