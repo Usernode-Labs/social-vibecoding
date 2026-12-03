@@ -197,6 +197,9 @@ type DetailView = {
   // #7329: and on "Try this week's apps", what makes a try count, under the
   // rail: ten seconds in one of the week's apps, never one you made.
   weekAppsNote?: string | null;
+  // #7394: and on "Use apps for N minutes" while it is Not started, which app
+  // time counts, under the rail.
+  useAppsNote?: string | null;
   invites?: {
     state: 'loading' | 'error' | 'ready';
     people?: { key: string; name: string; word: string; reason: string }[];
@@ -652,6 +655,10 @@ export function DetailPage({ view }: { view: DetailView }): ReactNode {
           that it is due now), so a rail that has not moved yet is explained.
           The same small grey note the points line uses; no action, no box. */}
       {view.scoringNote ? <p className={NOTE} data-challenge-scoring>{view.scoringNote}</p> : null}
+      {/* #7394: on "Use apps for N minutes" while it is Not started, which
+          app time counts: only time in an app open in front of the viewer.
+          The same small grey note, right under the count's own line. */}
+      {view.useAppsNote ? <p className={NOTE} data-challenge-use-apps>{view.useAppsNote}</p> : null}
       {/* #6592: the organiser's one-line task — what to do to start and
           finish — right under the rail. It is their own words, so no heading
           and no label: the same plain prose the notes below it use. */}

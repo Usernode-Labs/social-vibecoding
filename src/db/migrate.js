@@ -631,6 +631,9 @@ const STAGING_SEEDS = Object.freeze([
   // challenge and this week's three apps, for the member's page and the
   // admin's This week's apps card.
   stagingSeed('seedStagingWeekApps', async (pool, config) => { await seedStagingWeekApps(pool); }),
+  // #7394: after it, on the same event: a "Use apps for 10 minutes" challenge
+  // with no app time yet, so a not-started page can show which time counts.
+  stagingSeed('seedStagingUseAppsMinutes', async (pool, config) => { await seedStagingUseAppsMinutes(pool); }),
   // Must run AFTER seedStagingTopochain (it decorates the same three viewer
   // identities) and AFTER seedStagingLeaderboardProfile (it decorates that
   // seed's 900001 / 900002 fixture accounts).
@@ -19557,6 +19560,52 @@ async function seedStagingWeekApps(pool) {
     }
   } catch (err) {
     log.warn('db', 'Staging week apps seed skipped', { message: err.message });
+  }
+}
+
+// #7394: a "Use apps for 10 minutes" challenge with no app time yet, so a
+// not-started page can show which app time the scorer counts. The template
+// carries no metric_type: the rail reads "Not started" rather than a
+// fraction, exactly as the production challenge did when the request was
+// filed. The rule's measure is what the page keys the note on.
+async function seedStagingUseAppsMinutes(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  const EVENT_SEASON_ID = 900501;
+  try {
+    await pool.query(
+      `INSERT INTO challenge_templates
+         (id, category, goal, task, reward, description, illustration, created_at, updated_at)
+       VALUES (900517, 'WEEKLY', 'Use apps for 10 minutes',
+               'Spend 10 minutes this week using apps. Any apps, any mix.',
+               '1,000 pts', 'Weekly fixture for the app-time note (#7394).',
+               'ten-minutes-in-apps', NOW(), NOW())
+       ON CONFLICT (id) DO NOTHING`
+    );
+    // Monday-aligned, like the week's-apps fixture, so it is open whenever a
+    // preview reboots.
+    await pool.query(
+      `INSERT INTO challenges
+         (id, season_event_id, challenge_template_id, schedule_start, schedule_end,
+          enabled, display_order, completed, created_at, updated_at)
+       VALUES (900733, $1, 900517,
+               date_trunc('week', NOW()) - INTERVAL '7 days',
+               date_trunc('week', NOW()) + INTERVAL '21 days',
+               TRUE, 8, FALSE, NOW(), NOW())
+       ON CONFLICT (id) DO NOTHING`,
+      [EVENT_SEASON_ID]
+    );
+    await pool.query(
+      `INSERT INTO challenge_scoring_rules
+         (id, name, measure, challenge_template_id, challenge_id, target,
+          points, interval_minutes, last_scored_at, enabled, notes, created_at, updated_at)
+       VALUES (900904, 'Staging demo: app time in minutes',
+               'USE_APPS_MINUTES', NULL, 900733, 10,
+               1000, 10, NOW() - INTERVAL '9 minutes', TRUE,
+               'Staging demo: backs the app-time note (#7394).', NOW(), NOW())
+       ON CONFLICT (id) DO NOTHING`
+    );
+  } catch (err) {
+    log.warn('db', 'Staging use-apps-minutes seed skipped', { message: err.message });
   }
 }
 

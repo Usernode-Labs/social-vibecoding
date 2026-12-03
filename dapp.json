@@ -3503,6 +3503,12 @@
       "expectSelector": "#tc-se-detail-overlay:not(.hidden) #tc-se-detail-panel [role=progressbar][aria-valuetext] ~ p[data-challenge-scoring]:has(+ [data-challenge-task])"
     },
     {
+      "name": "Use apps for 10 minutes says which app time counts while it is not started (#7394)",
+      "path": "/#leaderboard/challenges/900501/900733",
+      "expectText": "Only time in an app that is open in front of you counts",
+      "expectSelector": "#tc-se-detail-overlay:not(.hidden) #tc-se-detail-panel [role=progressbar][aria-valuetext] ~ p[data-challenge-use-apps]"
+    },
+    {
       "name": "Imported proposal mid-build shows the Preview building pill (#866, #2585)",
       "path": "/?demo=1#app/usernode-2d5619/dev/proposals/9000042",
       "expectSelector": "button.gc-vote-btn.gc-vote-btn-building[disabled]",

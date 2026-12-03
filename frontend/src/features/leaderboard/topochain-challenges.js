@@ -1460,6 +1460,13 @@ const TopochainChallenges = {
     return !!(by && by.measure === 'TRY_FEATURED_APPS');
   },
 
+  // #7394: whether the page is the "Use apps for N minutes" challenge, whose
+  // count is time spent in apps rather than a number of tries.
+  _isUseAppsMinutes(c) {
+    const by = c && c.counted_by;
+    return !!(by && by.measure === 'USE_APPS_MINUTES');
+  },
+
   // Whether a list row is scored by connected accounts ("Connect X and
   // GitHub"): the server's `counted_by` names the rule's measure, the same
   // key _isInvites keys on.
@@ -1940,6 +1947,12 @@ const TopochainChallenges = {
       // whose list is the week's apps.
       weekAppsNote: TopochainChallenges._isWeekApps(challenge)
         ? PlatformI18n.t('leaderboard:challenges.weekApps.note')
+        : null,
+      // #7394: while the challenge is Not started, under the rail, which app
+      // time counts — time only adds up while an app is open in front of the
+      // viewer, so a long open app can still show Not started.
+      useAppsNote: TopochainChallenges._isUseAppsMinutes(challenge) && rail.state === 'new'
+        ? PlatformI18n.t('leaderboard:challenges.useApps.note')
         : null,
       invites: TopochainChallenges._isInvites(challenge)
         ? TopochainChallenges.invitesView()

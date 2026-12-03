@@ -566,6 +566,45 @@ test('#7329: itemsView reads this week’s apps as Try it, Tried or Yours', () =
   assert.equal(pane.detailView().weekAppsNote, message('leaderboard:challenges.weekApps.note'));
 });
 
+// ── #7394: Use apps for N minutes ──────────────────────────────────────
+
+const USE_APPS_CHALLENGE = {
+  id: 8, card_preview: { goal: 'Use apps for 10 minutes' },
+  counted_by: { measure: 'USE_APPS_MINUTES', target: 10 },
+};
+
+test('#7394: a not-started Use apps challenge explains which app time counts', () => {
+  const pane = loadItemsController();
+  pane._detailChallenge = USE_APPS_CHALLENGE;
+  assert.equal(pane.detailView().state, 'new');
+  assert.equal(pane.detailView().useAppsNote, message('leaderboard:challenges.useApps.note'));
+
+  pane._detailChallenge = { ...USE_APPS_CHALLENGE, progress: { current: 4, target: 10 } };
+  assert.equal(pane.detailView().state, 'progress');
+  assert.equal(pane.detailView().useAppsNote, null, 'no note once it is started');
+  pane._detailChallenge = { ...USE_APPS_CHALLENGE, progress: { done: true } };
+  assert.equal(pane.detailView().state, 'done');
+  assert.equal(pane.detailView().useAppsNote, null, 'nor once it is done');
+
+  pane._detailChallenge = WEEK_APPS_CHALLENGE;
+  assert.equal(pane.detailView().useAppsNote, null, 'another measure draws no note');
+});
+
+test('#7394: the Use apps note draws under the counting line, in the same grey note', () => {
+  const scoring = message('leaderboard:challenges.scoring.note',
+    { every: '10 minutes', last: '9 minutes', next: '1 minute' });
+  const note = message('leaderboard:challenges.useApps.note');
+  const html = render({ ...VIEW, scoringNote: scoring, useAppsNote: note });
+  const scoringAt = html.indexOf('data-challenge-scoring');
+  const noteAt = html.indexOf('data-challenge-use-apps');
+  assert.ok(scoringAt !== -1 && noteAt !== -1, 'both lines are drawn');
+  assert.ok(noteAt > scoringAt, 'the new line comes after the counting line');
+  assert.ok(noteAt > html.indexOf('role="progressbar"'), 'and under the rail');
+  assert.ok(html.includes('<p class="text-[0.8125rem] text-zinc-500 dark:text-zinc-400" data-challenge-use-apps="true">'));
+  assert.ok(html.includes(`>${note.replaceAll("'", '&#x27;')}<`), 'the sentence reads in full');
+  assert.doesNotMatch(render(VIEW), /data-challenge-use-apps/, 'no note without the field');
+});
+
 test('#7329: an app row is a button that opens the app, with its own words', () => {
   const html = render({
     ...VIEW,

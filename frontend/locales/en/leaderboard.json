@@ -307,6 +307,10 @@
     "text": "Open one of this week's apps and stay at least 10 seconds. Apps you made don't count. The list changes every Monday.",
     "description": "Under the progress rail on the Try this week's apps challenge's page: the plain-language rule the scorer pays by."
   },
+  "challenges.useApps.note": {
+    "text": "Only time in an app that is open in front of you counts. Time in a background tab, or after a minute without tapping, scrolling or typing, does not. Apps you made don't count.",
+    "description": "Under the progress rail on the Use apps for N minutes challenge's page while it is not started: which time in apps the scorer counts."
+  },
   "challenges.items.heading.apps": {
     "text": "This week's apps",
     "description": "Heading over the list of the apps picked for this week on the Try this week's apps challenge's page."
