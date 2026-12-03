@@ -363,6 +363,10 @@ const STAGING_SEEDS = Object.freeze([
   // marked out of date, so the note under it has a state to show.
   stagingSeed('seedStagingBotStaleDescription', async (pool, config) => { await seedStagingBotStaleDescription(pool); }),
   stagingSeed('seedStagingClosedGoingLive', async (pool, config) => { await seedStagingClosedGoingLive(pool); }),
+  // #7397's shots: a request closed on its page whose thread is still open
+  // and whose stored stage never caught up, so Needs you had a closed request
+  // with "Take a look". Obviously fake, staging only.
+  stagingSeed('seedStagingClosedRequestShots', async (pool, config) => { await seedStagingClosedRequestShots(pool); }),
   // #6284's shots: a bot change whose checks failed after the bot stopped at
   // its own limit of three fixes, so the Testing card and the Homeroom bot
   // page have the stopped state to show (and Let it try again).
@@ -924,6 +928,68 @@ async function seedStagingClosedGoingLive(pool) {
   } catch (err) {
     await tx.query('ROLLBACK');
     log.warn('db', 'Staging closed request going-live seed failed', { message: err.message });
+  } finally { tx.release(); }
+}
+
+// #7397's shots: a request closed on its page (requests.state) while its
+// thread stays open and its stored work state never caught up, because the
+// bot's request_closed fact reads the legacy `issues` twin and
+// homeroom_bot_closed_requests, never this row. Before the fix, All workshop
+// threads listed it under Needs you with "Take a look"; after it, the row is
+// gone from the open cards and History still lists it. Filed by the shots'
+// member fixture (usernode-capture) on the self-hosted Homeroom project,
+// obviously fake, with no issues twin and no closed-request row. Idempotent
+// by request number; strictly a no-op outside staging.
+async function seedStagingClosedRequestShots(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return seedSkipped('not staging');
+  const tx = await pool.connect();
+  try {
+    await tx.query('BEGIN');
+    const member = (await tx.query("SELECT id FROM users WHERE username = 'usernode-capture' LIMIT 1")).rows[0];
+    const app = (await tx.query('SELECT id FROM apps WHERE self_hosted = TRUE ORDER BY id ASC LIMIT 1')).rows[0];
+    if (!member || !app) { await tx.query('ROLLBACK'); return seedSkipped('no self-hosted project or no user usernode-capture'); }
+    const number = 9175;
+    const title = 'Staging demo: a request that was closed';
+    await tx.query(
+      `INSERT INTO requests (app_id, number, title, body, created_by, state, created_at, updated_at, closed_at)
+       SELECT $1, $2, $3, 'Staging demo: obviously fake. This request was closed, and its thread is still open.',
+              $4, 'closed', NOW() - INTERVAL '30 days', NOW() - INTERVAL '5 days', NOW() - INTERVAL '5 days'
+        WHERE NOT EXISTS (SELECT 1 FROM requests WHERE app_id = $1 AND number = $2)`,
+      [app.id, number, title, member.id],
+    );
+    const thread = (await tx.query(
+      `INSERT INTO threads (app_id, number)
+       SELECT $1, $2
+        WHERE NOT EXISTS (SELECT 1 FROM threads WHERE app_id = $1 AND number = $2)
+       RETURNING id`,
+      [app.id, number],
+    )).rows[0];
+    if (thread) {
+      await tx.query(
+        'UPDATE requests SET thread_id = $1 WHERE app_id = $2 AND number = $3 AND thread_id IS NULL',
+        [thread.id, app.id, number],
+      );
+    }
+    // The member follows it (threadsInSql `own`), as the person who filed it.
+    await tx.query(
+      `INSERT INTO thread_followers (thread_id, user_id)
+       SELECT t.id, $2 FROM threads t WHERE t.app_id = $1 AND t.number = $3
+       ON CONFLICT (thread_id, user_id) DO NOTHING`,
+      [app.id, member.id, number],
+    );
+    // The state the report is about: the thread is still open while its
+    // request is closed (a thread move or merge can leave it so). The
+    // requests trigger above closes it as the request's state is written,
+    // so open it again here, as the row the report saw.
+    await tx.query(
+      `UPDATE threads SET state = 'open', closed_at = NULL
+        WHERE app_id = $1 AND number = $2 AND merged_into IS NULL`,
+      [app.id, number],
+    );
+    await tx.query('COMMIT');
+  } catch (err) {
+    await tx.query('ROLLBACK');
+    log.warn('db', 'Staging closed-request seed failed', { message: err.message });
   } finally { tx.release(); }
 }
 

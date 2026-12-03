@@ -269,6 +269,30 @@ test('the Wasm images pass the release image check: no Node probe, patched base,
   assert.doesNotMatch(runner, /registry\.npmjs\.org\/@esbuild/, "npm's prebuilt esbuild carries an old Go");
 });
 
+test('the engine plugin is built from plugin/ on the pinned Javy, and the guest uses its row builder when there', () => {
+  const fs = require('node:fs');
+  const runner = fs.readFileSync(require.resolve('../runtime/wasm/Dockerfile.runner'), 'utf8');
+  // Javy's stock plugin has no __rows: the image's plugin is ours, made ready by the pinned Javy.
+  assert.doesNotMatch(runner, /javy emit-plugin/);
+  assert.match(runner, /\nCOPY plugin \.\/\n/);
+  assert.match(runner, /cargo build --release --locked \\\n && cp target\/wasm32-wasip1\/release\/plugin\.wasm /);
+  assert.match(runner, /echo "\$\{sdk_sha\}  \/tmp\/wasi-sdk\.tar\.gz" \| sha256sum -c -/, 'the WASI SDK is pinned by SHA-256');
+  assert.match(runner, /javy init-plugin \/tmp\/plugin-build\.wasm -o \/opt\/wasm\/plugin\.wasm/);
+  assert.match(runner, /ARG JAVY_VERSION=9\.1\.0\n/);
+  const manifest = fs.readFileSync(require.resolve('../runtime/wasm/plugin/Cargo.toml'), 'utf8');
+  assert.match(manifest, /javy-plugin-api = \{ version = "=7\.1\.0", features = \["json"\] \}/, "the plugin API Javy 9.1.0's own plugin uses");
+  const lock = fs.readFileSync(require.resolve('../runtime/wasm/plugin/Cargo.lock'), 'utf8');
+  for (const [name, version] of [['rquickjs-sys', '0.12.0'], ['rquickjs-core', '0.12.0'], ['simd-json', '0.17.0']]) {
+    assert.match(lock, new RegExp(`name = "${name}"\\nversion = "${version.replace(/\./g, '\\.')}"`), `${name} at Javy 9.1.0's own version`);
+  }
+  const lib = fs.readFileSync(require.resolve('../runtime/wasm/plugin/src/lib.rs'), 'utf8');
+  assert.match(lib, /import_namespace!\("javy-default-plugin-v4"\)/);
+  assert.match(lib, /\.set\("__rows", Func::from\(rows::native_rows\)\)/);
+  const guest = fs.readFileSync(require.resolve('../runtime/wasm/guest/runtime.js'), 'utf8');
+  assert.match(guest, /const nativeRows = typeof __rows === 'function' \? __rows : null;/, 'a plugin without it still works');
+  assert.match(guest, /f\.indexOf\('__proto__'\) === -1/, 'assigning __proto__ sets the prototype: that stays with the loop');
+});
+
 test('a resend goes to another runner, also when the first one accepts and never answers', async () => {
   // Two runners by address (the headless Service): one hangs, one answers.
   const platform = http.createServer((req, res) => {
