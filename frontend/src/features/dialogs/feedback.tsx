@@ -32,7 +32,7 @@ import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { DialogCard, DialogRoot } from '@/components/ui/dialog';
-import { CameraIcon, ChatIcon, ChevronDownIcon, DescriptionIcon, PaperclipIcon, PhotoIcon, VideoCameraIcon, XIcon } from '@/components/ui/icons';
+import { CameraIcon, ChatIcon, ChevronDownIcon, DescriptionIcon, PhotoIcon, PlusIcon, VideoCameraIcon, XIcon } from '@/components/ui/icons';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -429,26 +429,6 @@ export function FeedbackDialog() {
           </label>
         </div>
         {/*
-            #5048: file it as a private request, which only platform admins
-            can see. Shown to full admins only (the controller unhides it);
-            ticked, the request is kept in Homeroom and never becomes a
-            GitHub issue, so the bounty and app-state rows hide and nothing
-            attached goes with it. Same utility classes as the rows around it.
-        */}
-        <div id="feedback-private-row" className="hidden mt-2">
-          <label className="flex items-start gap-2 cursor-pointer select-none">
-            <input id="feedback-private-checkbox" type="checkbox" className="accent-violet-500 w-4 h-4 mt-0.5" />
-            <span className="text-xs text-zinc-600 dark:text-zinc-400">
-              <RichMessage
-                id="dialogs:feedback.private.label"
-                components={[<span className="font-medium text-zinc-700 dark:text-zinc-300" />]}
-              />
-              <br />
-              <span className="text-zinc-500 dark:text-zinc-500">{t('dialogs:feedback.private.note')}</span>
-            </span>
-          </label>
-        </div>
-        {/*
             #964: opt-in kudos bounty on the issue this dialog is about to
             file. Starts UNCHECKED on every open (the controller's _open) —
             filing feedback must never quietly spend someone's weekly
@@ -516,13 +496,14 @@ export function FeedbackDialog() {
         >
           <ControllerText id="dialogs:feedback.queue.retry" />
         </button>
-        {/* ONE ROW OF CONTROLS (1 Dec 2026): where it goes, the two ways to
-            attach, and Post at the end. #4033: the row stays on screen while
-            the form above it scrolls (a long description, the kudos row).
-            `.feedback-actions` in app.css pins it to the bottom of the kit
-            modal, which is the scroller. Its two popovers open UPWARD
-            (`.feedback-pop-up`), over the form: under the row there is only
-            the card's edge, which cut the paperclip's menu off. */}
+        {/* ONE ROW OF CONTROLS (1 Dec 2026): where it goes, the + that adds
+            a screenshot, photo, clip or private choice (#7402), and Post at
+            the end. #4033: the row stays on screen while the form above it
+            scrolls (a long description, the kudos row). `.feedback-actions`
+            in app.css pins it to the bottom of the kit modal, which is the
+            scroller. Its two popovers open UPWARD (`.feedback-pop-up`), over
+            the form: under the row there is only the card's edge, which cut
+            the + menu off. */}
         <div className="feedback-actions flex items-center gap-2 mt-4">
           {/*
               WHERE IT GOES: one chip, "To Audit Garden", where the question
@@ -585,29 +566,25 @@ export function FeedbackDialog() {
             </div>
           </div>
           {/*
-              #4127: Photos and the video picker are the two rows of a small
-              popover on one paperclip button (#feedback-attach-btn), drawn in
-              the vote popover's frame. The rows keep their ids, so the
+              #4127 / #7402: one + button opens a small popover holding every
+              way to add something: the screenshot row (only where the device
+              can take one), Photo, Video, and — for a platform admin — the
+              Private request choice. The rows keep their ids, so the
               controller's handlers, limits and disabled states are what they
               were; it also opens and closes the popover (outside click,
-              Escape, a choice). Popover, rows, paperclip and the screenshot
-              button all render hidden for the same hydration reason as the
-              rest of the card: the controller shows them on open.
+              Escape, a choice). Popover, rows and the + button all render
+              hidden for the same hydration reason as the rest of the card:
+              the controller shows them on open.
 
-              The screenshot button is its camera alone (1 Dec 2026). Its
-              words stay for a screen reader: the controller still writes
-              them ("Attach screenshot", "Attach another", "Take screenshot"
-              in the app). Every control in the row is a 44px target.
+              Ticking Private request hides the picture rows, because a
+              private request carries none. The private row's label has no
+              `disabled`; the controller paints its visibility. Every control
+              in the row is a 44px target.
           */}
-          <button
-            id="feedback-screenshot-btn"
-            type="button"
-            className="hidden inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-900 dark:text-zinc-100 transition-colors"
-          >
-            <CameraIcon className="w-5 h-5" aria-hidden="true" />
-            <span data-screenshot-label="" className="sr-only"><ControllerText id="dialogs:feedback.screenshot.attach" /></span>
-          </button>
-          <div className="relative shrink-0">
+          {/* No `relative` here: the wider + menu (#7402) anchors to the
+              sticky row itself, so it opens from the row's end edge and its
+              264px fit inside the card on a phone and a computer. */}
+          <div className="shrink-0">
             <button
               id="feedback-attach-btn"
               type="button"
@@ -618,9 +595,18 @@ export function FeedbackDialog() {
               title={t('dialogs:feedback.attach.button')}
               className="hidden inline-flex h-11 w-11 items-center justify-center rounded-full bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-900 dark:text-zinc-100 transition-colors"
             >
-              <PaperclipIcon className="w-5 h-5" aria-hidden="true" />
+              <PlusIcon className="w-5 h-5" aria-hidden="true" />
             </button>
             <div id="feedback-attach-menu" role="menu" aria-label={t('dialogs:feedback.attach.menu')} className="feedback-attach-pop feedback-pop-up hidden">
+              <button
+                id="feedback-screenshot-btn"
+                type="button"
+                role="menuitem"
+                className="feedback-attach-option hidden"
+              >
+                <CameraIcon aria-hidden="true" />
+                <span data-screenshot-label=""><ControllerText id="dialogs:feedback.screenshot.attach" /></span>
+              </button>
               <button
                 id="feedback-screenshot-picker-btn"
                 type="button"
@@ -639,6 +625,24 @@ export function FeedbackDialog() {
                 <VideoCameraIcon aria-hidden="true" />
                 <span data-video-label=""><ControllerText id="dialogs:feedback.video.add" /></span>
               </button>
+              {/*
+                  #5048: file it as a private request, which only platform
+                  admins can see. Shown to full admins only (the controller
+                  unhides it); ticked, the request is kept in Homeroom and
+                  never becomes a GitHub issue, so the picture rows hide and
+                  nothing attached goes with it.
+              */}
+              <label id="feedback-private-row" className="feedback-attach-option feedback-private-option hidden">
+                <input id="feedback-private-checkbox" type="checkbox" role="menuitemcheckbox" className="accent-violet-500 w-4 h-4 mt-0.5" />
+                <span className="text-xs text-zinc-600 dark:text-zinc-400">
+                  <RichMessage
+                    id="dialogs:feedback.private.label"
+                    components={[<span className="font-medium text-zinc-700 dark:text-zinc-300" />]}
+                  />
+                  <br />
+                  <span className="text-zinc-500 dark:text-zinc-500">{t('dialogs:feedback.private.note')}</span>
+                </span>
+              </label>
             </div>
           </div>
           {/* `ms-auto` puts Post at the row's end. A spacer between would cost

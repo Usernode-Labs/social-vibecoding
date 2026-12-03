@@ -16067,10 +16067,16 @@ html.platform-kb-open #comment-pin-box.comment-sheet {
    row there is always the form. The destination's is as wide as its longest
    name, up to the card. */
 .feedback-attach-pop.feedback-pop-up { top: auto; bottom: calc(100% + 6px); }
-/* The paperclip's hangs from its end edge: the paperclip sits toward the
-   row's end, and from its start edge a long destination name pushed the
-   menu off a phone's screen. */
+/* The + menu hangs from the bottom row's end edge. #7402: it anchors to the
+   sticky row itself (its wrapper has no `relative`), because the wider menu
+   cannot fit to the left of the + button, which sits just after the
+   destination chip; from the row's end edge there is room for it in the card
+   on a phone and a computer. */
 #feedback-attach-menu.feedback-pop-up { inset-inline-start: auto; inset-inline-end: 0; }
+/* #7402: the + menu's last row is the private choice, whose note wraps under
+   its label. The menu is wider so that note fits inside the frame. */
+#feedback-attach-menu { width: 264px; max-width: calc(var(--platform-float-w) - 48px); }
+.feedback-private-option { align-items: flex-start; font-weight: 400; cursor: pointer; border-top: 1px solid var(--border); }
 #feedback-target.feedback-pop-up { width: max-content; min-width: 168px; max-width: min(280px, calc(var(--platform-float-w) - 48px)); }
 /* A chosen destination is lit by the controller (tint, ink, ring); its row
    keeps that under the pointer instead of the menu's grey hover. */

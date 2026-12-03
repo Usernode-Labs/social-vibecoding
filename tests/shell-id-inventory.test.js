@@ -635,8 +635,8 @@ const ADDED_IDS = {
   'feedback-target-chip-label': '1 Dec 2026: the chip\'s words, written by feedback-controller.js on each open and each choice ("To <name>", or "Where should this go?" while nothing is chosen). Ships empty: the prerendered markup cannot know which app is open.',
   'feedback-target-plain': '1 Dec 2026: the same words as plain text, shown in the chip\'s place when only one destination is reachable, so there is no menu to open on a choice of one. Ships empty and hidden.',
   // ── #5048: private requests ──────────────────────────────────────────────
-  'feedback-private-row': '#5048: the Suggest an improvement dialog\'s "Private request" box, which files the request in Homeroom only (POST /api/private-requests) where only platform admins can see it, never as a GitHub issue. Ships hidden; feedback-controller.js shows it to full admins on each open.',
-  'feedback-private-checkbox': '#5048: the box itself, unticked on every open.',
+  'feedback-private-row': '#5048: the Suggest an improvement dialog\'s "Private request" box, which files the request in Homeroom only (POST /api/private-requests) where only platform admins can see it, never as a GitHub issue. Since #7402 it is the + menu\'s last row. Ships hidden; feedback-controller.js shows it to full admins on each open.',
+  'feedback-private-checkbox': '#5048: the box itself, the + menu\'s last row since #7402, unticked on every open.',
   'feedback-sent-edit': '#4803: correct a just-filed request from its confirmation for five minutes.',
   'feedback-edit': '#4803: shared correction form, initially hidden; its controller owns the fields and visibility.',
   'feedback-edit-heading': '#4803: accessible heading of the feedback correction form.',
@@ -656,8 +656,8 @@ const ADDED_IDS = {
   'share-homeroom-address': '#4405: the "Also at <homeroom host>" line under Share\'s link, shown only when the link offered is the project\'s custom domain. Ships hidden and empty.',
   // ── #4127: one paperclip for Photo and Video in Send feedback ─────────
   'feedback-queue-retry': '#3994: Try again under Send feedback\'s status line, shown while a message saved on this device has not been sent. It sends the outbox now (FeedbackQueue.retryNow) instead of waiting for reconnect, sign-in or the backoff timer. Shown and worded by ./feedback-controller.',
-  'feedback-attach-btn': '#4127: the paperclip in Send feedback\'s attachment row. It opens #feedback-attach-menu, which holds the Photo (#feedback-screenshot-picker-btn) and Video (#feedback-video-btn) rows that were two buttons of their own, so the row fits on one line. dapp.json\'s feedback check selects on it.',
-  'feedback-attach-menu': '#4127: the paperclip\'s popover, in the vote popover\'s frame. Opened and closed by ./feedback-controller (outside click, Escape, a choice).',
+  'feedback-attach-btn': '#4127: the + button (the paperclip until #7402) in Send feedback\'s bottom row. It opens #feedback-attach-menu, which holds the Screenshot (#feedback-screenshot-btn), Photo (#feedback-screenshot-picker-btn), Video (#feedback-video-btn) and Private request (#feedback-private-row) rows, so the row fits on one line. dapp.json\'s feedback check selects on it.',
+  'feedback-attach-menu': '#4127: the + button\'s popover, in the vote popover\'s frame. Since #7402 it also holds the private choice. Opened and closed by ./feedback-controller (outside click, Escape, a choice).',
   'report-modal': '#2721 shared reporting dialog',
   // ── B8: Suggest an improvement answered by Homeroom bot ─────────────────
   'feedback-sent-line': 'B8: the line under the filed-request confirmation\'s heading, worded by the controller: "Your idea is on the board now.", or, where Homeroom bot builds it, "Homeroom bot is building it now, usually about 8 minutes. ...". 1 Dec 2026: a first request leads it with "You just helped shape <app>."',

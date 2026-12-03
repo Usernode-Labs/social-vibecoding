@@ -530,10 +530,13 @@ export function init() {
       } else bountyNote.textContent = t('dialogs:feedback.bounty.costRemaining', { count: remaining, limit });
       bountyRow.classList.remove('hidden');
     };
-    // Shown to full admins only, unticked on every open.
+    // Shown to full admins only, unticked on every open. It is the + menu's
+    // last row (#7402), so the button is repainted with it: an admin whose
+    // picture rows are used up still has the private choice.
     const resetPrivateRow = () => {
       privateCheckbox.checked = false;
       privateRow.classList.toggle('hidden', !App.user?.canAdminWrite);
+      paintAttachButton();
     };
     privateCheckbox.addEventListener('change', () => {
       if (privateCheckbox.checked) {
@@ -544,6 +547,11 @@ export function init() {
         resetBountyRow();
         stateRow.classList.toggle('hidden', !(stateAvailable && feedbackTarget === 'app'));
       }
+      // #7402: a private request takes no pictures or clips, so the menu's
+      // picture rows step aside while it is ticked. The menu stays open so
+      // the note and the change are visible.
+      paintScreenshotActions();
+      paintVideoActions();
       if (!submitBusy) feedbackBtn.textContent = restingSubmitLabel();
     });
     // The selected option is LIT, as the place you are is (the lit tab, the
@@ -937,14 +945,14 @@ export function init() {
     // this module's, like every other node inside the card.
     const screenshotPreview = document.getElementById('feedback-screenshot-preview');
     const screenshotCount = document.getElementById('feedback-screenshot-count');
-    // #4127: Photos and the video picker are the two rows of a popover under
-    // one paperclip button (feedback.tsx), so the row stays on one line. The
-    // rows keep their own handlers below; this block only opens and closes
-    // the popover and keeps the paperclip in step with the rows: shown while
-    // either row is, inert while both are.
+    // #4127 / #7402: Screenshot, Photo, Video and the private choice are the
+    // rows of a popover under one + button (feedback.tsx), so the row stays
+    // on one line. The rows keep their own handlers below; this block only
+    // opens and closes the popover and keeps the + in step with the rows:
+    // shown while any row is, inert while every shown row is.
     const attachBtn = document.getElementById('feedback-attach-btn');
     const attachMenu = document.getElementById('feedback-attach-menu');
-    const attachRows = [screenshotPickerBtn, document.getElementById('feedback-video-btn')];
+    const attachRows = [screenshotBtn, screenshotPickerBtn, document.getElementById('feedback-video-btn'), privateRow];
     const attachMenuOpen = () => !!attachMenu && !attachMenu.classList.contains('hidden');
     const setAttachMenuOpen = (open) => {
       if (!attachMenu || !attachBtn) return;
@@ -1203,8 +1211,8 @@ export function init() {
       screenshotLabel.textContent = nativeCaptureSupported
         ? (count ? t('dialogs:feedback.screenshot.takeAnother') : t('dialogs:feedback.screenshot.take'))
         : (count ? t('dialogs:feedback.screenshot.attachAnother') : t('dialogs:feedback.screenshot.attach'));
-      screenshotBtn.classList.toggle('hidden', full || !canCapture);
-      screenshotPickerBtn.classList.toggle('hidden', full);
+      screenshotBtn.classList.toggle('hidden', full || !canCapture || privateChosen());
+      screenshotPickerBtn.classList.toggle('hidden', full || privateChosen());
       paintAttachButton();
       // #3027: say how many fit, so the second picture is not a guess. Once
       // there is a first one (1 Dec 2026): on an empty form the line was a
@@ -1592,6 +1600,8 @@ export function init() {
     };
 
     screenshotBtn.addEventListener('click', () => {
+      // #4127 / #7402: a choice closes the + menu.
+      setAttachMenuOpen(false);
       if (screenshotBtn.disabled || screenshots.length >= MAX_SCREENSHOTS) return;
       const nativeAttempt = nativeCaptureSupported;
       void runCapture(nativeAttempt
@@ -1691,8 +1701,9 @@ export function init() {
     const videoUploading = () => !!(video && video.uploading);
 
     const paintVideoActions = () => {
-      videoBtn.classList.remove('hidden');
-      // #4127: a row in the paperclip's popover, beside "Photo".
+      // #7402: hidden while a private request is chosen, which takes no clips.
+      videoBtn.classList.toggle('hidden', privateChosen());
+      // #4127: a row in the + menu's popover, beside "Photo".
       videoLabel.textContent = video ? t('dialogs:feedback.video.replace') : t('dialogs:feedback.video.add');
       paintAttachButton();
       videoPreview.classList.toggle('hidden', !video);

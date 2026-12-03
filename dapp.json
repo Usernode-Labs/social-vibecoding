@@ -972,9 +972,9 @@
       "expectText": "Whole-season standings"
     },
     {
-      "name": "Send Feedback: no kudos bounty (#964, #5249), no line about images until one is attached (#3027, 1 Dec 2026), video (#3940) behind one paperclip (#4127)",
+      "name": "Send Feedback: no kudos bounty (#964, #5249), no line about images until one is attached (#3027, 1 Dec 2026), video (#3940) and the screenshot behind one + (#4127, #7402)",
       "path": "/?shot=feedback",
-      "expectSelector": "#feedback-form:has(#feedback-screenshot-count.hidden:empty):has(#feedback-attach-btn:not(.hidden,:disabled)+.hidden>#feedback-video-btn:not(.hidden)) #feedback-bounty-row.hidden #feedback-bounty-checkbox:not(:checked)"
+      "expectSelector": "#feedback-form:has(#feedback-screenshot-count.hidden:empty):has(#feedback-screenshot-btn):has(#feedback-attach-btn:not(.hidden,:disabled)+.hidden>#feedback-video-btn:not(.hidden)) #feedback-bounty-row.hidden #feedback-bounty-checkbox:not(:checked)"
     },
     {
       "name": "A first request is told so in the one lasting confirmation (#1583, 1 Dec 2026)",
