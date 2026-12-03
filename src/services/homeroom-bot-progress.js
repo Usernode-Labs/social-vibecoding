@@ -829,15 +829,20 @@ async function changeBotFix(pool, sessionId, { viewer = null } = {}) {
  * (app_id, github_issue_number), so a join could duplicate rows); null: no
  * mirrored issue, or a first version before its request is filed. Null reads
  * as not closed, unless the bot recorded its close (a request with no row of
- * ours: homeroom-bot-closed-requests.js recordClosed). The bot page's rows
- * and a request's track read it one way.
+ * ours: homeroom-bot-closed-requests.js recordClosed). A request Homeroom
+ * itself closed (`requests.state`, the field threads.js shows as 'closed',
+ * set by requests.js close/reopen) reads closed too, so a close by vote, by
+ * an admin or by hand is not missed. The bot page's rows and a request's
+ * track read it one way.
  */
 function requestClosedSql({ appId = 'm.app_id', issueNumber = 'm.issue_number' } = {}) {
   return `(COALESCE((SELECT ri.status = 'closed' FROM issues ri
                       WHERE ri.app_id = ${appId} AND ri.github_issue_number = ${issueNumber}
                       ORDER BY ri.id DESC LIMIT 1), FALSE)
              OR EXISTS (SELECT 1 FROM homeroom_bot_closed_requests cr
-                         WHERE cr.app_id = ${appId} AND cr.issue_number = ${issueNumber} AND cr.closed_at IS NOT NULL))`;
+                         WHERE cr.app_id = ${appId} AND cr.issue_number = ${issueNumber} AND cr.closed_at IS NOT NULL)
+             OR EXISTS (SELECT 1 FROM requests rr
+                         WHERE rr.app_id = ${appId} AND rr.number = ${issueNumber} AND rr.state = 'closed'))`;
 }
 
 /**

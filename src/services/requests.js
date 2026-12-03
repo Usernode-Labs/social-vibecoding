@@ -299,6 +299,11 @@ async function close(owner, repo, number, { reason = null, closedBy = null } = {
     `state = 'closed', state_reason = $3, closed_at = COALESCE(closed_at, NOW()), closed_by = COALESCE($4, closed_by)`,
     [why, closedBy]);
   log.info('requests', 'Request closed', { repo: `${owner}/${repo}`, number, reason: why });
+  // Its stored work state is derived again at once, so the lists say closed
+  // without waiting for the sweep. A lazy require keeps requests.js and
+  // work-state.js apart; touched never throws, so the close still stands.
+  const app = await requireApp(owner, repo);
+  await require('./work-state').touched(db(), [{ appId: app.id, issueNumber: Number(number) }]);
   await closeWithItsParts(owner, repo, number);
   return raw;
 }
@@ -329,6 +334,9 @@ async function reopen(owner, repo, number) {
   const raw = await updateRow(owner, repo, number,
     `state = 'open', state_reason = 'reopened', closed_at = NULL, closed_by = NULL`, []);
   log.info('requests', 'Request reopened', { repo: `${owner}/${repo}`, number });
+  // Reopening puts it back on the lists at once, as closing takes it off.
+  const app = await requireApp(owner, repo);
+  await require('./work-state').touched(db(), [{ appId: app.id, issueNumber: Number(number) }]);
   return raw;
 }
 

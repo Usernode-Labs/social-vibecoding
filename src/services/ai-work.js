@@ -542,8 +542,14 @@ function standing(row, viewerId, now = new Date(), botId = null, work = null, vi
     return { group: 'live', work: stored, at: iso(liveAt),
       mergedAt: iso(row.merged_at), changeId: Number(row.change_id) || null };
   }
-  // A merge closes its request before the release carrying it is live.
-  if ((row.state !== 'open' && state.stage !== 'going_live') || state.stage === 'closed') return null;
+  // A merge closes its request before the release carrying it is live. Any
+  // other close (a close vote, an admin, by hand) takes it off the moving
+  // lists too, whatever its stored row still says: the request's own state is
+  // read here (rows written before requestClosedSql knew `requests.state`
+  // still say reading or waiting, and #1548 showed that as Needs you).
+  if ((row.state !== 'open' && state.stage !== 'going_live')
+      || state.stage === 'closed'
+      || (row.request_state === 'closed' && state.stage !== 'going_live')) return null;
   const decides = viewer?.decides === true
     || (state.requesterId != null && Number(state.requesterId) === Number(viewerId));
   // The bot's question is the Needs you feed's Answer.
