@@ -435,10 +435,19 @@ test('a resend never goes back to the runner it failed on: with no other listed,
 
 test('after a runner fails, the gate reads the runners again, so the resend reaches its replacement', async () => {
   // The list is kept 5 s: read again on a failure, the resend finds the runner that replaced the failed one.
+  // The runners are read through the system's resolver (dns.lookup), which completes the short name with the
+  // pod's search domains; dns.resolve4 does not, and in the cluster it found no runner at all (3 Dec 2026).
   const dns = require('node:dns');
+  const realLookup = dns.promises.lookup;
   const realResolve = dns.promises.resolve4;
   const lookups = [];
-  dns.promises.resolve4 = async (host) => { lookups.push(host); return lookups.length === 1 ? ['10.0.0.1'] : ['10.0.0.2']; };
+  const resolve4Calls = [];
+  dns.promises.lookup = async (host, opts) => {
+    lookups.push(host);
+    assert.deepEqual(opts, { all: true, family: 4 }, 'every address of the name, IPv4');
+    return [{ address: lookups.length === 1 ? '10.0.0.1' : '10.0.0.2', family: 4 }];
+  };
+  dns.promises.resolve4 = async (host) => { resolve4Calls.push(host); return []; };
   const gone = [];
   const replacement = [];
   const viaService = [];
@@ -461,7 +470,9 @@ test('after a runner fails, the gate reads the runners again, so the resend reac
     assert.equal((await ask('GET', '/api/list')).status, 200);
     assert.equal(lookups.length, 2);
     assert.equal(replacement.length, 2);
+    assert.deepEqual(resolve4Calls, [], 'never dns.resolve4, which skips the search domains');
   } finally {
+    dns.promises.lookup = realLookup;
     dns.promises.resolve4 = realResolve;
     await close();
   }
