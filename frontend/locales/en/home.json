@@ -1115,6 +1115,10 @@
     "text": "No communities yet.",
     "description": "Line in Communities to join when there are no public communities at all to list, signed in or out."
   },
+  "join.emptyExplore": {
+    "text": "Explore apps above to see what people are building.",
+    "description": "Second line under \"No communities yet.\" on the signed-out Home, pointing a visitor to the Explore apps button above the list."
+  },
   "join.failed": {
     "text": "Couldn't load communities.",
     "description": "Line in Communities to join when the public directory could not be read."

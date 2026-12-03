@@ -360,9 +360,18 @@ export function CommunitiesToJoin({ apps, failed = false, exclude, signedIn, que
           ))}
         </div>
         </>
-      ) : featured.length ? null : (
+      ) : featured.length ? null : !pool.length && !kind && !query ? (
+        // A visitor's empty directory is a deliberate state, not a missing
+        // list (#7399): centered at body size, with a line pointing on.
+        <div data-guest-empty-all="" className="flex flex-col items-center gap-1.5 px-4 py-10 text-center">
+          <p className="text-[15px] text-zinc-600 dark:text-zinc-300">{t('home:join.empty')}</p>
+          {signedIn ? null : (
+            <p className="text-sm text-zinc-500 dark:text-zinc-400">{t('home:join.emptyExplore')}</p>
+          )}
+        </div>
+      ) : (
         <p className="py-4 text-[14px] text-zinc-500 dark:text-zinc-400">
-          {!pool.length && !kind && !query ? t('home:join.empty') : t('home:join.allJoined')}
+          {t('home:join.allJoined')}
         </p>
       )}
       {more ? (

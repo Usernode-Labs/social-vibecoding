@@ -2482,7 +2482,7 @@ export function LandingScreen() {
           {guestPages && !guestProject && !linkPending ? (
             <GuestDiscover
               apps={apps}
-              failed={appsFailed && !apps}
+              failed={appsFailed}
               signedIn={waitingGuest}
               onOpenInside={(app) => { void live.current.openLandingApp(app); }}
               onRetry={() => { st.appsReady = live.current.loadLandingApps(); }}

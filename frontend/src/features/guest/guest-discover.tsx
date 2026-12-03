@@ -58,6 +58,7 @@ import { ArrowRightShortIcon, SearchIcon, XIcon } from '@/components/ui/icons';
 import { cn } from '@/lib/utils';
 
 import { useMessages } from '../../lib/i18n/react';
+import { AppsLoadError, InlineError } from '../apps/load-error';
 import { matchesSearch } from '../../lib/search-rank.js';
 import { useStoreState } from '../../lib/use-store-state';
 import { CommunitiesToJoin } from '../home/communities-to-join';
@@ -408,23 +409,31 @@ export function GuestDiscover({ apps, failed, hero, onRetry, signedIn = false, o
         ) : null}
       </div>
 
-      {failed ? (
-        <div className="flex flex-col items-center gap-3 px-4 py-6">
-          <p className="text-center text-[15px] text-zinc-500 dark:text-zinc-400">{t('auth:guest.loadFailed')}</p>
-          {onRetry ? (
-            <button
-              type="button"
-              data-guest-retry=""
-              className="min-h-11 self-center rounded-full bg-white px-5 text-[15px] font-semibold text-zinc-900 shadow-[inset_0_0_0_1px_var(--app-sheet-line)] hover:bg-zinc-50 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
-              onClick={onRetry}
-            >
-              {t('auth:guest.retry')}
-            </button>
-          ) : null}
+      {failed && !apps ? (
+        // #7399: the same warning block as the app list's on Home, with its
+        // icon, what happened and Try again, rather than a bare line.
+        <div className="flex flex-col items-center px-4 py-6">
+          <AppsLoadError
+            title={th('home:join.failed')}
+            detail={th('home:join.failedDetail')}
+            retryLabel={t('auth:guest.retry')}
+            retryAttrs={{ 'data-guest-retry': '' }}
+            onRetry={onRetry}
+          />
         </div>
       ) : (
         // The visitor's cards are the signed-in Home's, from one path (#6609).
         <div className="px-1">
+          {failed ? (
+            // A cached list is still worth showing, but say it could not be
+            // read fresh, with a way to try again (#7399).
+            <InlineError
+              message={th('home:join.failed')}
+              onRetry={onRetry}
+              retryAttrs={{ 'data-guest-retry': '' }}
+              className="mb-3 px-2"
+            />
+          ) : null}
           <CommunitiesToJoin
             apps={apps}
             exclude={EMPTY}

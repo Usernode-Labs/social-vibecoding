@@ -731,12 +731,12 @@ test('while the directory loads, placeholders; when it cannot be read, a line an
   assert.match(loading, /aria-busy="true"/);
   assert.doesNotMatch(loading, /data-guest-card=/);
   const failed = renderComponent(DISCOVER, 'GuestDiscover', discoverProps({ apps: null, failed: true }));
-  assert.ok(text(failed).includes(message('auth:guest.loadFailed')));
+  assert.ok(text(failed).includes(message('home:join.failed')), 'the shared block names what could not load');
   // Without a way to read again, only the sentence.
   assert.doesNotMatch(failed, /data-guest-retry=/);
   // With one, the button under it says so (#6007).
   const retried = renderComponent(DISCOVER, 'GuestDiscover', discoverProps({ apps: null, failed: true, onRetry() {} }));
-  assert.ok(text(retried).includes(message('auth:guest.loadFailed')));
+  assert.ok(text(retried).includes(message('home:join.failed')), 'the shared block names what could not load');
   const button = retried.match(/<button[^>]*data-guest-retry=""[^>]*>([\s\S]*?)<\/button>/);
   assert.ok(button, 'a Try again button under the failure line');
   assert.equal(text(button[1]).join(' '), message('auth:guest.retry'));
