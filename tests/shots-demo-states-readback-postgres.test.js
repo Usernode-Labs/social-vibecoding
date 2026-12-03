@@ -336,8 +336,12 @@ test("the member's chat with Homeroom bot and its threads read back", { timeout:
   assert.equal(after.length, messages.length, 'no message under the card');
   const settled = after.find((m) => m.id === offered.id).metadata.homeroomBot.outcome;
   assert.deepEqual([settled.state, settled.text], ['failed', 'I couldn\'t propose closing it just now. Try again in a minute.']);
-  assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM issues WHERE kind = \'close_issue\' AND id <> $1',
-    [demoStates.IDS.closeVote])).rows[0].n, 0);
+  // The copies hold the two states' own open close votes and no other: the
+  // one a change closes (#6989) and the one Needs you lists (#7390), so the
+  // failed tap above added none.
+  assert.equal((await pool.query(
+    'SELECT COUNT(*)::int AS n FROM issues WHERE kind = \'close_issue\' AND id <> ALL($1::bigint[])',
+    [[demoStates.IDS.closeVote, demoStates.IDS.closeVoteNeeds]])).rows[0].n, 0);
 
   // Second to last of the older pairs in the same chat, the bot's drafted
   // request (#4605): quoting the member's message that asked for one, with
