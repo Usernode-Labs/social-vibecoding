@@ -33325,6 +33325,17 @@ html:root #platform-header #notifications-btn > svg { stroke-width: 1.8; }
     color: var(--one-ink);
   }  html:root #platform-header .platform-header-left:has(> #back-btn:not(.hidden)) { margin-inline-end: -4px; }
 }
+/* THE ✕ THAT CLOSES AN APP IS DARK IN THE DARK (#7401). On a phone it wore the back arrow's cream disc
+   (--one-back-bg), which glowed against the night bar. It is drawn as the desktop header already draws it:
+   the dark card, one thin cream hairline and the light ink. The values are literals because --one-surface
+   and --one-field-line keep their light values under a dark-toned app in the light shell; --dark-cream-ink
+   is declared on :root for every look, and More contrast raises it. The house and chevron states never
+   match (their glyph is the shown one then), and Android keeps its bare glyph. */
+html:root:is(.dark:not([data-app-tone="light"]), [data-app-tone="dark"]):not(.un-android) #platform-header #back-btn:has(> #back-icon-close:not(.hidden)) {
+  background: #171715;                                    /* the dark card, --one-surface's dark value */
+  box-shadow: inset 0 0 0 1px rgb(255 254 234 / 0.18);    /* --one-field-line's dark value */
+  color: var(--dark-cream-ink);                           /* --one-ink's dark value */
+}
 /* A SECTION'S OWN ACTION (design review, 25 Nov 2026). The words after a section's label (Edit and Done, See all,
    Show all, All in Workshop, View all activity) are the label row's own ink at 14/600, with no underline and no
    chevron: the label beside them already says what they act on, so they need no more than their weight. An action
