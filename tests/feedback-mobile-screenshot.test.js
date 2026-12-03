@@ -36,16 +36,14 @@ test('all image sources converge on the existing attachment path', () => {
 });
 
 test('mobile screenshot controls keep their tap targets', () => {
-  // 1 Dec 2026: the capture button and the paperclip are icons in the form's
-  // bottom row, each a 44px target (the shell's size, the Post button's
-  // beside them); they were 48px-high buttons in a row of their own.
-  for (const id of ['feedback-screenshot-btn', 'feedback-attach-btn']) {
-    const at = dialog.indexOf(`id="${id}"`);
-    const tag = dialog.slice(at, dialog.indexOf('>', dialog.indexOf('className="', at)));
-    assert.match(tag, /\bh-11 w-11\b/, `#${id} is 44px square`);
-  }
-  // The capture button's words are still there, for a screen reader.
-  assert.match(dialog, /<span data-screenshot-label="" className="sr-only"><ControllerText id="dialogs:feedback\.screenshot\.attach" \/><\/span>/);
+  // #7402: the + button is the form's one 44px icon in its bottom row (the
+  // screenshot row moved inside its menu).
+  const at = dialog.indexOf('id="feedback-attach-btn"');
+  const tag = dialog.slice(at, dialog.indexOf('>', dialog.indexOf('className="', at)));
+  assert.match(tag, /\bh-11 w-11\b/, '#feedback-attach-btn is 44px square');
+  // The capture choice is a row of the + menu, its words visible.
+  assert.match(dialog, /id="feedback-attach-menu"[\s\S]*?id="feedback-screenshot-btn"[\s\S]*?role="menuitem"[\s\S]*?<CameraIcon aria-hidden="true" \/>\s*<span data-screenshot-label="">/);
+  assert.match(dialog, /<span data-screenshot-label=""><ControllerText id="dialogs:feedback\.screenshot\.attach" \/><\/span>/);
   // #3027: the remove buttons are per thumbnail now, built by the controller.
   const thumb = controller.slice(
     controller.indexOf('const renderScreenshotThumb = (shot) =>'),
@@ -57,8 +55,9 @@ test('mobile screenshot controls keep their tap targets', () => {
 test('a degraded native probe is retried and never hides Photos', () => {
   assert.match(controller, /info\?\.degraded === true/);
   assert.match(controller, /probeNativeCaptureSupport\(sequence, false\)/);
-  // Photos hides only when the image limit is reached (#3027), never on a probe.
-  assert.match(controller, /screenshotPickerBtn\.classList\.toggle\('hidden', full\)/);
+  // Photos hides only when the image limit is reached (#3027), never on a
+  // probe; a private request hides it too (#7402).
+  assert.match(controller, /screenshotPickerBtn\.classList\.toggle\('hidden', full \|\| privateChosen\(\)\)/);
 });
 
 // ── #1284: a failed capture must never cost the user their words ─────────

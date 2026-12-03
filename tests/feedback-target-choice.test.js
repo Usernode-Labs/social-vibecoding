@@ -853,10 +853,10 @@ test('the chip and its popover are in the bottom row, and both popovers open upw
   const tsx = fs.readFileSync(path.join(__dirname, '..', 'frontend/src/features/dialogs/feedback.tsx'), 'utf8');
   const row = tsx.slice(tsx.indexOf('<div className="feedback-actions flex items-center gap-2 mt-4">'));
   const order = ['id="feedback-target-chip"', 'id="feedback-target-plain"', 'id="feedback-target"', 'id="feedback-target-app"',
-    'id="feedback-target-platform"', 'id="feedback-screenshot-btn"', 'id="feedback-attach-btn"', 'id="feedback-attach-menu"',
-    'id="feedback-submit"'].map((id) => row.indexOf(id));
+    'id="feedback-target-platform"', 'id="feedback-attach-btn"', 'id="feedback-attach-menu"', 'id="feedback-screenshot-btn"',
+    'id="feedback-screenshot-picker-btn"', 'id="feedback-video-btn"', 'id="feedback-private-row"', 'id="feedback-submit"'].map((id) => row.indexOf(id));
   assert.ok(order.every((at) => at > 0), 'all in the one row');
-  assert.deepEqual([...order].sort((a, b) => a - b), order, 'where it goes, the two ways to attach, then Post');
+  assert.deepEqual([...order].sort((a, b) => a - b), order, 'where it goes, the + and its menu, then Post');
   assert.match(row, /<div id="feedback-target" role="radiogroup" aria-label=\{t\('dialogs:feedback\.target\.label'\)\} className="feedback-attach-pop feedback-pop-up hidden">/);
   assert.match(row, /<div id="feedback-attach-menu" role="menu" aria-label=\{t\('dialogs:feedback\.attach\.menu'\)\} className="feedback-attach-pop feedback-pop-up hidden">/);
   // Under the row there is only the card's edge, which cut the paperclip's

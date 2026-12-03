@@ -573,3 +573,43 @@ test('the editor countdown follows elapsed time and does not reset after Cancel'
   h.advance(240000); await h.fireTimers(239000);
   assert.equal(h.el('feedback-sent-edit').classList.contains('hidden'), true);
 });
+
+// #7402: the private choice leaves the form body and becomes the + menu's
+// last row. Ticking it hides the picture rows, because a private request
+// carries no pictures or clips; unticking brings them back. Only platform
+// admins see it, as before.
+test('#7402: Private request is the + menu\'s last row and hides the picture rows while ticked', () => {
+  const at = (id) => TSX.indexOf(`id="${id}"`);
+  const menuAt = at('feedback-attach-menu');
+  assert.ok(menuAt > 0, 'the + menu is rendered');
+  const rows = ['feedback-screenshot-btn', 'feedback-screenshot-picker-btn', 'feedback-video-btn',
+    'feedback-private-row', 'feedback-private-checkbox'].map(at);
+  assert.ok(rows.every((pos) => pos > menuAt && pos < at('feedback-submit')), 'all rows sit inside the + menu');
+  assert.deepEqual([...rows].sort((a, b) => a - b), rows, 'Screenshot, Photo, Video, then the private choice');
+  assert.match(TSX.slice(menuAt, at('feedback-private-checkbox')), /id="feedback-private-row" className="feedback-attach-option feedback-private-option hidden"/);
+  assert.match(TSX.slice(at('feedback-private-checkbox') - 60, at('feedback-private-checkbox') + 140), /role="menuitemcheckbox"/);
+
+  // A platform admin sees the row; ticking it hides Photo and Video.
+  const admin = harness({ response: {} });
+  admin.sandbox.App.user.canAdminWrite = true;
+  admin.sandbox.App.openFeedbackModal();
+  const row = admin.el('feedback-private-row');
+  const photo = admin.el('feedback-screenshot-picker-btn');
+  const video = admin.el('feedback-video-btn');
+  assert.equal(row.classList.contains('hidden'), false, 'an admin sees the private row');
+  assert.equal(photo.classList.contains('hidden'), false);
+  assert.equal(video.classList.contains('hidden'), false);
+  admin.el('feedback-private-checkbox').checked = true;
+  admin.el('feedback-private-checkbox').fire('change');
+  assert.equal(row.classList.contains('hidden'), false, 'the private row stays, ticked');
+  assert.equal(photo.classList.contains('hidden'), true, 'Photo steps aside');
+  assert.equal(video.classList.contains('hidden'), true, 'Video steps aside');
+  admin.el('feedback-private-checkbox').checked = false;
+  admin.el('feedback-private-checkbox').fire('change');
+  assert.equal(photo.classList.contains('hidden'), false, 'unticking brings Photo back');
+  assert.equal(video.classList.contains('hidden'), false, 'and Video');
+
+  // A member never sees it.
+  const member = harness({ response: {} });
+  assert.equal(member.el('feedback-private-row').classList.contains('hidden'), true, 'a member has no private row');
+});

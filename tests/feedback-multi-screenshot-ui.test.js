@@ -516,14 +516,15 @@ test('#4065: a drop with nothing usable says what the form takes', async () => {
   assert.match(h.el('feedback-status').textContent, /image or a video/i);
 });
 
-test('#4127: Photo and Video sit behind one paperclip whose popover a choice closes', async () => {
+test('#4127: Photo and Video sit behind one + whose popover a choice closes (#7402: with the screenshot too)', async () => {
   const h = makeHarness();
   h.open();
   const attach = h.el('feedback-attach-btn');
   const menu = h.el('feedback-attach-menu');
+  const shot = h.el('feedback-screenshot-btn');
   const photo = h.el('feedback-screenshot-picker-btn');
   const video = h.el('feedback-video-btn');
-  assert.equal(attach.classList.contains('hidden'), false, 'the paperclip is on the row');
+  assert.equal(attach.classList.contains('hidden'), false, 'the + is on the row');
   assert.equal(attach.disabled, false);
   assert.equal(menu.classList.contains('hidden'), true, 'its popover starts closed');
   assert.equal(photo.classList.contains('hidden'), false);
@@ -531,7 +532,7 @@ test('#4127: Photo and Video sit behind one paperclip whose popover a choice clo
   assert.equal(video.querySelector('[data-video-label]') !== null, true);
 
   await attach.click();
-  assert.equal(menu.classList.contains('hidden'), false, 'pressing the paperclip opens it');
+  assert.equal(menu.classList.contains('hidden'), false, 'pressing the + opens it');
   assert.equal(attach.getAttribute('aria-expanded'), 'true');
   await attach.click();
   assert.equal(menu.classList.contains('hidden'), true, 'pressing it again closes it');
@@ -544,6 +545,15 @@ test('#4127: Photo and Video sit behind one paperclip whose popover a choice clo
   await attach.click();
   await video.click();
   assert.equal(menu.classList.contains('hidden'), true, 'choosing Video closes it');
+
+  // #7402: the screenshot row is the menu's first row, and choosing it closes
+  // the menu first. Its capture path needs a real capture surface, so the
+  // harness never shows the row (ScreenshotSelect.isSupported is false); the
+  // markup and the handler's close are what is checked here.
+  assert.match(DIALOG_TEXT, /id="feedback-attach-menu"[\s\S]*?id="feedback-screenshot-btn"[\s\S]*?id="feedback-screenshot-picker-btn"[\s\S]*?id="feedback-video-btn"/);
+  const shotHandler = CONTROLLER_TEXT.slice(CONTROLLER_TEXT.indexOf("screenshotBtn.addEventListener('click'"));
+  assert.match(shotHandler.slice(0, shotHandler.indexOf('});') + 3), /setAttachMenuOpen\(false\);/,
+    'choosing Screenshot closes the menu, as Photo and Video do');
 
   // Full of images: the Photo row steps aside, the paperclip stays for Video.
   await h.pick('a.png', 'b.png', 'c.png');

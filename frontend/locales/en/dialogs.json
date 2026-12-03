@@ -1285,19 +1285,19 @@
   },
   "feedback.screenshot.attach": {
     "text": "Attach screenshot",
-    "description": "Button in the \"Suggest an improvement\" dialog on a computer: lets the person mark an area of the page to attach as a picture."
+    "description": "Row of the + menu in the \"Suggest an improvement\" dialog on a computer: lets the person mark an area of the page to attach as a picture."
   },
   "feedback.screenshot.attachAnother": {
     "text": "Attach another",
-    "description": "The same button in the \"Suggest an improvement\" dialog once at least one picture is attached: attaches another screenshot."
+    "description": "The same + menu row in the \"Suggest an improvement\" dialog once at least one picture is attached: attaches another screenshot."
   },
   "feedback.screenshot.take": {
     "text": "Take screenshot",
-    "description": "Button in the \"Suggest an improvement\" dialog in the mobile app: captures the screen behind the dialog and attaches it."
+    "description": "Row of the + menu in the \"Suggest an improvement\" dialog in the mobile app: captures the screen behind the dialog and attaches it."
   },
   "feedback.screenshot.takeAnother": {
     "text": "Take another",
-    "description": "The same button in the \"Suggest an improvement\" dialog in the mobile app once at least one picture is attached: takes another screenshot."
+    "description": "The same + menu row in the \"Suggest an improvement\" dialog in the mobile app once at least one picture is attached: takes another screenshot."
   },
   "feedback.screenshot.attached_one": {
     "text": "{{attached}} of {{count}} images attached.",
@@ -1420,24 +1420,24 @@
     "description": "Status line of the \"Suggest an improvement\" dialog when files dropped on the dialog are neither images nor video."
   },
   "feedback.attach.button": {
-    "text": "Attach a photo or video",
-    "description": "Accessible name and tooltip of the paperclip button in the \"Suggest an improvement\" dialog: opens a small menu with Photo and Video."
+    "text": "Add a screenshot, photo or video",
+    "description": "Accessible name and tooltip of the + button in the bottom row of the \"Suggest an improvement\" dialog: opens a small menu with Screenshot, Photo, Video and, for platform admins, Private request."
   },
   "feedback.attach.menu": {
     "text": "Attach",
-    "description": "Accessible name of the small menu the paperclip button of the \"Suggest an improvement\" dialog opens. A verb."
+    "description": "Accessible name of the small menu the + button of the \"Suggest an improvement\" dialog opens. A verb."
   },
   "feedback.attach.photo": {
     "text": "Photo",
-    "description": "Row of the paperclip menu in the \"Suggest an improvement\" dialog: picks one or more pictures from the device to attach."
+    "description": "Row of the + menu in the \"Suggest an improvement\" dialog: picks one or more pictures from the device to attach."
   },
   "feedback.video.add": {
     "text": "Video",
-    "description": "Row of the paperclip menu in the \"Suggest an improvement\" dialog: picks a video clip from the device to attach."
+    "description": "Row of the + menu in the \"Suggest an improvement\" dialog: picks a video clip from the device to attach."
   },
   "feedback.video.replace": {
     "text": "Replace video",
-    "description": "The Video row of the paperclip menu in the \"Suggest an improvement\" dialog once a clip is attached: picks a different clip in its place."
+    "description": "The Video row of the + menu in the \"Suggest an improvement\" dialog once a clip is attached: picks a different clip in its place."
   },
   "feedback.video.view": {
     "text": "View video",
@@ -1513,11 +1513,11 @@
   },
   "feedback.private.label": {
     "text": "<0>Private request</0>: only platform admins can see it",
-    "description": "Label of a checkbox in the \"Suggest an improvement\" dialog, shown only to platform admins. Ticked, the request is hidden from everyone who is not a platform admin. The numbered tag makes the first part darker."
+    "description": "Last row of the + menu in the \"Suggest an improvement\" dialog, shown only to platform admins. Ticked, the request is hidden from everyone who is not a platform admin. The numbered tag makes the first part darker."
   },
   "feedback.private.note": {
     "text": "Kept in Homeroom only, never posted on GitHub. Pictures, clips and kudos are not attached.",
-    "description": "Small grey note under the \"Private request\" checkbox in the \"Suggest an improvement\" dialog. GitHub is the public site where ordinary requests are posted."
+    "description": "Small grey note under the \"Private request\" row of the + menu in the \"Suggest an improvement\" dialog. GitHub is the public site where ordinary requests are posted."
   },
   "feedback.private.offline": {
     "text": "Couldn't file the private request. Check your connection and try again; your words are still here.",
