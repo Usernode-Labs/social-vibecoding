@@ -93,18 +93,21 @@ test('governance routes through the workflow machine', { timeout: 120000 }, asyn
   const { appendEvent } = require('../src/workflow/kernel/index.ts');
   const router = issueRoutes(config);
   const adminRouter = require('../src/routes/admin-workflow').adminWorkflowRoutes(config);
-  // Every governance decision settled before the runtime stops: stopping
-  // while one runs leaves its work `running` until its lease ends (a minute),
-  // and its queries would outlive the pool this check closes. Only this
-  // machine's rows and the items running now: the clock's own jobs re-arm
-  // themselves, so waiting for those to stop would never end.
+  // Every decision settled, and nothing of any other machine left to run,
+  // before the runtime stops and the pool this check closes is ended. Work is
+  // drained first, while the pipeline slots can still apply its results
+  // (quiesce ends them), then the runtime stops claiming, so a claim made as
+  // it stops cannot start work against that pool, and what was already
+  // running finishes before the caller closes anything. The clock's own jobs
+  // re-arm themselves, so their rows are not waited on: stop() aborts them
+  // and waits for the ones it started.
   let unsettled = [];
-  const quiet = async () => waitFor(async () => {
+  const idle = () => waitFor(async () => {
     const { rows } = await pool.query(
       `SELECT machine, key, kind, work_key, status FROM wf_work
-        WHERE machine = 'governance-proposal' AND status <> 'settled'
+        WHERE machine <> 'clock' AND status <> 'settled'
        UNION ALL SELECT machine, key, type, request_key, status FROM wf_events
-        WHERE machine = 'governance-proposal' AND status = 'pending'`);
+        WHERE machine <> 'clock' AND status = 'pending'`);
     unsettled = rows;
     return platform.workflowWorkRunning() === 0 && !rows.length;
   }, {
@@ -112,6 +115,15 @@ test('governance routes through the workflow machine', { timeout: 120000 }, asyn
     timeoutMs: 10000,
     detail: () => `unsettled: ${JSON.stringify(unsettled)}`,
   });
+  const quiet = async () => {
+    await idle();
+    await platform.quiesceWorkflow();
+    await waitFor(async () => platform.workflowWorkRunning() === 0, {
+      label: 'the work already started has finished',
+      timeoutMs: 10000,
+      detail: () => `unsettled: ${JSON.stringify(unsettled)}`,
+    });
+  };
   t.after(async () => {
     try {
       await quiet();
