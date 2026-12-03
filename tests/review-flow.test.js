@@ -944,6 +944,55 @@ test('Needs you\'s own page draws as a project\'s does: what a change does besid
   assert.ok(css.includes('html:root #workshop-screen > div:has(> [data-workshop-pane="needs"]) { max-width: none;'), 'the page takes the look\'s width, type and accent');
 });
 
+test('Needs you\'s own page, with nothing waiting anywhere, shows the caught-up card and three doors on (3 Dec 2026)', () => {
+  const flow = read('frontend/src/features/review-flow/review-flow.tsx');
+  const needs = read('frontend/src/features/review-flow/project-needs.tsx');
+  // The empty branch draws the card on the cross-project page, and hands the Home door the page's own way back.
+  assert.match(flow, /<ProjectNeedsEmpty slug=\{slug\} project=\{project\} everywhere=\{header === 'communities'\} onHome=\{onDone\} anchorRef=\{anchorRef\}>/);
+  // The plain line stays for every other caller.
+  assert.match(flow, /data-needs-empty="" data-review-flow="">/);
+  // Drawn with no project, it speaks for every project and offers its own doors.
+  assert.match(needs, /const drawn = useDrawn\(slug, project\) \|\| everywhere;/);
+  assert.match(needs, /project \? t\('communities:reel\.emptyProject', \{ project \}\) : t\('communities:reel\.empty'\)/);
+  assert.match(needs, /\{project \? <ProjectWaysIn slug=\{slug\} project=\{project\} \/> : <NeedsWaysOn onHome=\{onHome\} \/>\}/);
+  assert.match(needs, /openCommunitiesPage/);
+  assert.match(needs, /window\.location\.hash = BOT_TAB/);
+  for (const id of [
+    'communities:reel.caughtUp.all.communities.title', 'communities:reel.caughtUp.all.communities.text',
+    'communities:reel.caughtUp.all.threads.title', 'communities:reel.caughtUp.all.threads.text',
+    'communities:reel.caughtUp.all.home.title', 'communities:reel.caughtUp.all.home.text',
+  ]) assert.ok(needs.includes(`t('${id}')`), `${id} is drawn`);
+
+  // The card as a person gets it: the look's check mark, its heading and the cross-project sentence, then three doors.
+  const mod = loadTsx('frontend/src/features/review-flow/project-needs.tsx');
+  const ref = { current: null };
+  const html = renderToHtml(createElement(mod.ProjectNeedsEmpty, { everywhere: true, onHome: () => {}, anchorRef: ref },
+    createElement('p', { className: 'rf-feed-note', 'data-needs-empty': '', 'data-review-flow': '' }, 'fallback')));
+  assert.match(html, /^<div class="wip-needs" data-needs-empty="" data-review-flow="">/, 'the wrapper is kept');
+  assert.match(html, /class="wip-caught"/);
+  assert.match(html, /class="wip-caught-title">You&#x27;re all caught up</);
+  assert.match(html, /class="wip-caught-text">Nothing is waiting on your vote in any of your projects\.</);
+  assert.match(html, /class="wip-ways" data-needs-ways=""/);
+  assert.match(html, />While you&#x27;re here</);
+  assert.doesNotMatch(html, /See what&#x27;s being built/, 'a project\'s own doors are not drawn here');
+  for (const [mark, title, text] of [
+    ['1', 'Your communities', 'Every community you are in'],
+    ['2', 'All workshop threads', 'What is being built across your projects'],
+    ['3', 'Home', 'Your pinned apps and communities to join'],
+  ]) {
+    assert.match(html, new RegExp(`data-mark="${mark}"`));
+    assert.ok(html.includes(`class="wip-caught-door-title">${title}<`), `${title} is a door`);
+    assert.ok(html.includes(`class="wip-caught-door-sub">${text}<`), `${title}'s line is drawn`);
+  }
+
+  // A project's own page is untouched: its name in the sentence, its own three doors.
+  const projectHtml = renderToHtml(createElement(mod.ProjectNeedsEmpty, { slug: 'plant-pal', project: 'Plant Pal', anchorRef: ref },
+    createElement('p', null, 'fallback')));
+  assert.match(projectHtml, /class="wip-caught-text">Nothing is waiting on your vote in Plant Pal\.</);
+  assert.match(projectHtml, /See what&#x27;s being built/);
+  assert.doesNotMatch(projectHtml, /All workshop threads/);
+});
+
 test('a small change inside a close-up is drawn from it, big and sharp; without one it keeps the still\'s size', () => {
   const small = { ...SCREEN, regions: [{ n: 1, b: [100, 300, 50, 20], a: [100, 300, 50, 20] }] };
   const card = { w: 358, h: 358 };
