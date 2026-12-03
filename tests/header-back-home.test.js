@@ -52,6 +52,7 @@ const STORE = read('frontend/src/features/header/back-button-store.js');
 const MOUNT = read('frontend/src/features/header/mount.ts');
 const IMPROVE_CONTROLLER = read('frontend/src/features/improve/improve-controller.js');
 const IMPROVE_STORE = read('frontend/src/features/improve/improve-store.js');
+const CSS = read('public/css/app.css');
 
 // ── 1. The three modes exist end to end ────────────────────────────────
 
@@ -232,6 +233,58 @@ test('the derived answer outranks the imperative one, and only inside an app', (
     "and 'home' resolves its own href rather than relying on a caller to "
     + 'pass one');
   assert.match(HEADER, /const \{ mode, href: resolvedBackHref, paneBack \} = useBackSlot\(\);/);
+});
+
+// ── 4b. The ✕ in the dark (#7401) ──────────────────────────────────────
+
+// Comments stripped, lengths kept, so a brace scan can tell whether a rule
+// stands inside a width query.
+function withoutComments(css) {
+  return css.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '));
+}
+
+// How many @media blocks enclose `index` (0 means the rule is at the top).
+function mediaDepthAt(css, index) {
+  const s = withoutComments(css);
+  const stack = [];
+  let start = 0;
+  for (let i = 0; i < index; i++) {
+    const ch = s[i];
+    if (ch === '{') { stack.push(s.slice(start, i).trim()); start = i + 1; }
+    else if (ch === '}') { stack.pop(); start = i + 1; }
+    else if (ch === ';' && !stack.length) start = i + 1;
+  }
+  return stack.filter((p) => p.startsWith('@media')).length;
+}
+
+test('the ✕ that closes an app is drawn dark in the dark (#7401)', () => {
+  // The bug: on a phone the close button inherited the back arrow's cream
+  // disc (--one-back-bg = --dark-cream-fill), a near-white button on the
+  // night bar. It is drawn as the desktop header already draws it.
+  const SELECTOR = 'html:root:is(.dark:not([data-app-tone="light"]), [data-app-tone="dark"]):not(.un-android) #platform-header #back-btn:has(> #back-icon-close:not(.hidden))';
+  const at = CSS.indexOf(SELECTOR);
+  assert.ok(at >= 0, 'app.css declares the dark close button rule');
+  assert.equal(mediaDepthAt(CSS, at), 0,
+    'it stands outside every width query, so it wins on a phone and on a computer');
+  const open = CSS.indexOf('{', at);
+  const body = CSS.slice(open + 1, CSS.indexOf('}', open));
+
+  // It only paints while the ✕ is the glyph on show: :has() matches nothing
+  // on the arrow or home states, so the cream disc stays for the back arrow.
+  assert.match(SELECTOR, /:has\(> #back-icon-close:not\(\.hidden\)\)/);
+  assert.match(SELECTOR, /\.dark:not\(\[data-app-tone="light"\]\)/,
+    'the dark theme, except over a light app (which keeps today\'s look)');
+  assert.match(SELECTOR, /\[data-app-tone="dark"\]/,
+    'and a dark app under the light theme, on a phone and on a computer');
+  assert.match(SELECTOR, /:not\(\.un-android\)/, "Android's bare ✕ keeps no disc");
+  assert.match(body, /background:\s*#171715;/, 'the dark card colour');
+  assert.match(body, /box-shadow:\s*inset 0 0 0 1px rgb\(255 254 234 \/ 0\.18\);/,
+    "the desktop rule's one thin cream hairline");
+  assert.match(body, /color:\s*var\(--dark-cream-ink\);/, "the dark look's light ink");
+  // The arrow is untouched: the cream disc token still resolves that way in
+  // the dark, so this is the ✕'s state alone.
+  assert.match(CSS, /html:root\.dark \{[^}]*--one-back-bg: var\(--dark-cream-fill\);/,
+    'the back arrow keeps its cream disc');
 });
 
 // ── 5. The Improve store, actually executed ───────────────────────────
