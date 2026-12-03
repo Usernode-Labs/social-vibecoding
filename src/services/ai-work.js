@@ -542,6 +542,14 @@ function standing(row, viewerId, now = new Date(), botId = null, work = null, vi
     return { group: 'live', work: stored, at: iso(liveAt),
       mergedAt: iso(row.merged_at), changeId: Number(row.change_id) || null };
   }
+  // #7397: a request closed on its page (requests.state) is finished, even
+  // when its thread is still open and its stored stage has not caught up
+  // (the bot's request_closed fact reads the legacy twin, never this row).
+  // Closed means nothing more is asked of anyone, so it leaves every open
+  // list; History still lists it (services/ai-history.js reads requests by
+  // state). A change of it still up for a vote, merging or merged keeps its
+  // row, so a vote or a release in flight is never hidden.
+  if (row.request_state === 'closed' && !['promoted', 'merging', 'merged'].includes(status)) return null;
   // A merge closes its request before the release carrying it is live.
   if ((row.state !== 'open' && state.stage !== 'going_live') || state.stage === 'closed') return null;
   const decides = viewer?.decides === true
