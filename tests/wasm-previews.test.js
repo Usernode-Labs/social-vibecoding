@@ -195,7 +195,8 @@ test('the runners are Kata microVMs with no init container, one per node, and th
     assert.ok(env.get(key).valueFrom.secretKeyRef, `${key} comes from the Secret`);
   }
   assert.equal(env.get('WASM_MODULE_URL').value, 'http://platform/internal/wasm/modules');
-  assert.equal(env.get('WASM_DATA_ADDR').value, `${previews.DATA_NAME}.social-apps.svc:3000`);
+  // Every data service replica by address: the runner keeps each database on one of them.
+  assert.equal(env.get('WASM_DATA_ADDR').value, `${previews.DATA_NAME}-pods.social-apps.svc:3000`);
   // Warm instances are the runner's own default: the platform passes WASM_WARM
   // only when KUBERNETES_WASM_WARM sets it (0 turns them off).
   assert.equal(env.has('WASM_WARM'), false);
@@ -219,8 +220,28 @@ test('the runners are Kata microVMs with no init container, one per node, and th
   assert.ok(10 < (pod.terminationGracePeriodSeconds ?? 30), 'the wait fits in the grace period');
   const dataEnv = new Map(dataPod.containers[0].env.map((e) => [e.name, e]));
   assert.equal(dataEnv.get('WASM_PG_HOST').value, '10.0.0.5');
+  // A login per busy app, held while it is busy: 200 busy apps fit the two replicas' caps (27 Nov: a cap of 20 each
+  // logged in for almost every statement). An app's share is on one replica; logins at once are bounded.
+  assert.deepEqual(['CAP', 'PER_APP', 'LOGINS', 'IDLE_MS'].map((k) => dataEnv.get(k).value), ['100', '8', '4', '5000']);
+  assert.ok(Number(dataEnv.get('CAP').value) * data.spec.replicas <= 400 - 100, 'the twins leave the preview server room');
   assert.ok(dataEnv.get('WASM_DB_SECRET').valueFrom.secretKeyRef);
   assert.equal(dataPod.containers[0].ports[0].containerPort, 3000);
+});
+
+test('the runners reach the data service replicas one by one, and the gate the runners', () => {
+  const previews = require('../src/services/wasm-previews');
+  const { wasmServiceManifests } = require('../src/services/kubernetes')._wasmManifestsForTest;
+  const byName = new Map(wasmServiceManifests('social-apps').map((s) => [s.metadata.name, s]));
+  // Headless: the replicas' own addresses, ready ones only, so a database stays on one data service replica.
+  const dataPods = byName.get(`${previews.DATA_NAME}-pods`);
+  assert.equal(dataPods.spec.clusterIP, 'None');
+  assert.equal(dataPods.spec.publishNotReadyAddresses, undefined);
+  assert.deepEqual(dataPods.spec.selector, { 'social.usernode.io/runtime-name': previews.DATA_NAME });
+  assert.equal(dataPods.spec.ports[0].port, 3000);
+  assert.equal(byName.get(`${previews.RUNNER_NAME}-pods`).spec.clusterIP, 'None');
+  // The Service addresses stay: the gate's fallback, and the previous release's runners while they are replaced.
+  for (const name of [previews.RUNNER_NAME, previews.DATA_NAME]) assert.equal(byName.get(name).spec.type, 'ClusterIP');
+  for (const s of byName.values()) assert.equal(s.metadata.labels['app.kubernetes.io/managed-by'], 'social-vibecoding-wasm');
 });
 
 test('the chart keeps the runner\'s warm default: KUBERNETES_WASM_WARM only when config.wasmWarm is set', {
