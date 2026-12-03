@@ -1666,7 +1666,12 @@ test('no declared check asks for the cards open; the board’s checks read its r
   // admin fixture the checks sign in as (#9115's is retired once its plan
   // builds). No check opened either request's page, so there was none to
   // fold them into. 674 leaves 206 slots.
-  checkCap.assertPinned(DAPP.tests.length, 674);
+  // 674 → 675: +1 (the app-time note, 3 Dec 2026). A not-started "Use apps
+  // for 10 minutes" challenge says which app time the scorer counts, read on
+  // the seeded #900733 page. No check opened that challenge (the one on
+  // "Progress is counted every" reads #900730, a different measure), so there
+  // was none to fold it into. 675 leaves 205 slots.
+  checkCap.assertPinned(DAPP.tests.length, 675);
   // Every selector fits the runner's cap (app-manifest.js
   // MAX_TEST_SELECTOR_LEN): a longer one is cut mid-token and fails on every
   // build with "was not found".

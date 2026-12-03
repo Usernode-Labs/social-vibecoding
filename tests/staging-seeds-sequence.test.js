@@ -109,7 +109,7 @@ const BOOT_ORDER = [
   'seedStagingBench', 'seedStagingTaste', 'seedStagingStudio',
   'seedStagingBotConfigs', 'seedStagingUnreadableReply', 'seedStagingPlatformEnv',
   'seedStagingTopochain', 'seedStagingInviteChallengeStatuses', 'seedStagingFirstChallenges',
-  'seedStagingCountedCredit', 'seedStagingChallengeItems', 'seedStagingWeekApps', 'seedStagingProfileCustomization', 'seedStagingProfileProjects',
+  'seedStagingCountedCredit', 'seedStagingChallengeItems', 'seedStagingWeekApps', 'seedStagingUseAppsMinutes', 'seedStagingProfileCustomization', 'seedStagingProfileProjects',
   'seedStagingBotBuiltDeleteApp', 'seedStagingPhoneFailures', 'seedStagingPlatformMail', 'seedStagingPinnedCommunities',
   'seedStagingEmojiThreadRequest', 'seedStagingDiscussion', 'seedStagingHubContributors',
   'seedStagingGuestProjectPage', 'seedStagingGuestDiscussion', 'seedStagingHeartsAndPlays', 'seedStagingFeedback',
