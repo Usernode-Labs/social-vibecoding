@@ -129,22 +129,17 @@ test('every step points at a REAL control, and nothing is illustrated', () => {
   // Home (#6361) had no tab and pointed at Home's Pinned communities; the
   // tab is back (18 Nov 2026) and Home no longer lists them.
   assert.deepEqual([...byId.communities.targets], ['#platform-tab-workshop', '#home-join-section']);
-  // #4604, moved by #6019: the bot's own tab. It left the Messages list for
-  // that tab, so a stop pointing at Messages pointed at a screen without it.
-  assert.deepEqual([...byId['meet-bot'].targets], ['#platform-tab-ai']);
+  // #4604, moved by #6019 to the bot's own tab, and on 1 Dec 2026 to the
+  // Communities tab: the bot's tab left the bars, and its page (All workshop
+  // threads) is under Communities.
+  assert.deepEqual([...byId['meet-bot'].targets], ['#platform-tab-workshop']);
   assert.equal(message(byId['meet-bot'].title), 'Meet Homeroom bot');
-  assert.match(message(byId['meet-bot'].body), /^Your AI assistant to build a change, file an idea or fix a bug for you\. Find it in the Homeroom bot tab\.$/);
-  assert.ok(message(byId['meet-bot'].body).includes(`the ${message('core:tabs.ai')} tab`),
+  assert.match(message(byId['meet-bot'].body), /^Your AI assistant to build a change, file an idea or fix a bug for you\. Find its threads under Communities, in All workshop threads\.$/);
+  assert.ok(message(byId['meet-bot'].body).includes(message('core:tabs.communities')),
     'the step calls the tab what the tab calls itself');
-  assert.match(read('frontend/src/features/nav/tab-bar.tsx'),
-    /\{ key: 'ai' as const, label: 'core:tabs\.ai', href: '#homeroom-bot'/,
-    'the tab the step points at is the bot\'s');
-  assert.equal(message('core:tabs.ai'), 'Homeroom bot');
-  // It is drawn on both bars: the one tab app.css takes off the phone's is
-  // Discover, and the phone's order names this one.
+  assert.ok(message(byId['meet-bot'].body).includes(message('messages:ai.hero.name')), 'and the page what the page calls itself');
   const tabsCss = read('public/css/app.css');
-  assert.doesNotMatch(tabsCss, /#platform-tab-ai \{ display: none/);
-  assert.match(tabsCss, /#platform-tab-ai \{ order: -3; \}/, 'third on the phone\'s bar, after Home and Communities');
+  assert.doesNotMatch(tabsCss, /#platform-tab-ai\b/);
   // The Communities tab the first step points at is drawn on both bars too.
   assert.doesNotMatch(tabsCss, /#platform-tab-workshop \{ display: none/);
   assert.match(tabsCss, /#platform-tab-workshop \{ order: -4; \}/, 'second on the phone\'s bar, next to Home');
@@ -192,13 +187,15 @@ test("a press on the tour never dismisses the menu it is pointing into", () => {
   // popover closes on any click outside it. The tour's card sits outside it,
   // so Next counted as an outside click: the menu shut, the next step (which
   // needs it) fell back to the menu step, and Next on step 4 landed on
-  // step 3. The outside-click listener spares the tour's whole overlay.
+  // step 3. The outside press spares the tour's whole overlay: it is the
+  // Sheet's (lib/sheet.ts `outside`), and the island says what it spares.
   const MENU_SRC = read('frontend/src/features/app-context/index.tsx');
   assert.match(MENU_SRC, /const TOUR_ID = 'home-tour';/);
-  const onDoc = MENU_SRC.slice(MENU_SRC.indexOf('const onDoc = (event: Event) => {'));
-  const body = onDoc.slice(0, onDoc.indexOf('void AppContext.close();'));
+  assert.match(MENU_SRC, /outside: \{ inside: sparedFromOutside \}/);
+  const spared = MENU_SRC.slice(MENU_SRC.indexOf('function sparedFromOutside(target: Element): boolean {'));
+  const body = spared.slice(0, spared.indexOf('\n}\n'));
   assert.match(body, /const tour = document\.getElementById\(TOUR_ID\);/);
-  assert.match(body, /if \(t && \(sheet\?\.contains\(t\) \|\| mark\?\.contains\(t\) \|\| tour\?\.contains\(t\) \|\| firstSession\?\.contains\(t\)\)\) return;/);
+  assert.match(body, /return !!\(mark\?\.contains\(target\) \|\| tour\?\.contains\(target\) \|\| firstSession\?\.contains\(target\)\);/);
   // And the id it spares is the overlay's root, which holds the card, the
   // shades and every button the tour draws.
   assert.match(OVERLAY_SRC, /ref=\{rootRef\}\s*id="home-tour"/);

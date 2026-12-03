@@ -27,6 +27,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 const {
   api, cardHtml, hasAction, listRowHtml, mySessionCardHtml, sharedSessionCardHtml,
 } = require('./lib/dev-card-html');
@@ -83,7 +84,7 @@ function makeCtx(over) {
   // (frontend/src/lib/repo-link.js, published as window.RepoLink).
   require('./lib/repo-link').installRepoLink(sandbox);
   vm.createContext(sandbox);
-  vm.runInContext(`${APP_VIEW_SRC}\n;globalThis.__AppView = AppView;`, sandbox);
+  legacyScript(APP_VIEW_SRC, '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   return sandbox;
 }
 
@@ -580,7 +581,7 @@ test.after(() => { for (const store of stores) store._reset(); });
 
 function makeAppViewWithStore() {
   const sandbox = makeCtx();
-  vm.runInContext(SESSION_STATE_SRC, sandbox);
+  legacyScript(SESSION_STATE_SRC).runInContext(sandbox);
   stores.push(sandbox.window.SessionState);
   return { AppView: sandbox.__AppView, SessionState: sandbox.window.SessionState };
 }

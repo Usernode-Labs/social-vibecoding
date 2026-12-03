@@ -144,8 +144,10 @@ test('the "+" sits beside the search, and opens a choice rather than guessing (#
   assert.match(fn, /id="messages-new"/);
   assert.match(fn, /aria-haspopup=\{touch \? 'dialog' : 'menu'\}/, 'a menu for a pointer, the dialog itself on touch');
   // THE VOTE POPUP'S MECHANICS, shared rather than copied: placement from
-  // the button's rect, dismissal on outside click / Escape / scroll / resize.
-  assert.match(fn, /useAnchoredDismiss\(open, \[btnRef, popRef\], shut\);/);
+  // the button's rect, dismissal on outside click / Escape / scroll / resize,
+  // through the Menu (lib/menu.ts), which builds on the same helper.
+  assert.match(fn, /useMenu\(open, \{ trigger: btnRef, panel: popRef, onClose: shut, move: true \}\);/);
+  assert.match(read('frontend/src/lib/menu.ts'), /useAnchoredDismiss\(open, \[trigger, options\.panel\], close, \{/);
   // B8: sized to its rows.
   assert.match(fn, /placeUnderAnchor\(rect, \{ width: 260, height: 54 \* NEW_CHOICES\.length \+ 2 \}/);
   assert.match(fn, /createPortal\(/, 'portalled, so the list\'s scroller cannot clip it');
@@ -338,7 +340,9 @@ test('#5393: a group row shows its members\' faces and names the person who spok
     'joined members only, and never the viewer');
   assert.match(faces, /\.slice\(0, 2\)/, 'two faces at most');
   assert.match(faces, /<span className="messages-group-faces" aria-hidden="true">/, 'two members: the stacked pair');
-  assert.match(faces, /<UserAvatar user=\{others\[0\]\} size="sm" shape="square" \/>/, 'each face the kit\'s own sm square');
+  // Each face is a person, so round (UserAvatar draws a person with
+  // PersonAvatar whatever shape it is asked for); `sm` is its 28px.
+  assert.match(faces, /<UserAvatar user=\{others\[0\]\} size="sm" \/>/, 'each face the kit\'s own sm picture');
   // The row draws it for a group the viewer is in; a DM and an unanswered
   // invitation keep today's tile.
   const row = SCREEN.slice(SCREEN.indexOf('const ConversationRow = memo('), SCREEN.indexOf('const NEW_CHOICES = ['));

@@ -31,6 +31,7 @@
 import { Button } from '@/components/ui/button';
 import { DialogCard, DialogRoot } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 
 import { useMessages } from '../../lib/i18n/react';
 import { useIsomorphicLayoutEffect } from '../../lib/legacy-dom';
@@ -97,6 +98,57 @@ export function MembersDialog() {
             </div>
           </div>
           <div id="members-invite-status" className="text-sm mt-2">
+          </div>
+          {/*
+              #7325: Invite several. A paste of many usernames, each sent as a
+              single invite to the same route, with a result row per name and
+              a Retry failed that carries only the names that were not sent.
+              The controller owns every node in this box; like the rest of the
+              card it is rendered once, hidden, and never reconciled.
+          */}
+          <Button
+            type="button"
+            id="members-bulk-toggle"
+            layout="none"
+            variant="unstyled"
+            size="inline"
+            className="mt-1 font-medium text-start text-violet-600 hover:text-violet-500 dark:text-violet-400 dark:hover:text-violet-300"
+          >
+            {t('dialogs:members.bulk.toggle')}
+          </Button>
+          <div id="members-bulk-box" className="hidden mt-2 space-y-2">
+            <label
+              htmlFor="members-bulk-input"
+              className="block text-sm font-medium text-zinc-500 dark:text-zinc-400 mb-1"
+            >
+              {t('dialogs:members.bulk.label')}
+            </label>
+            <Textarea
+              id="members-bulk-input"
+              rows={3}
+              autoComplete="off"
+              spellCheck="false"
+              box="dialog"
+              hint="muted"
+              ring="seamless"
+              placeholder={t('dialogs:members.bulk.placeholder')}
+            />
+            <Button
+              type="button"
+              id="members-bulk-send"
+              layout="full"
+              size="default"
+              className="disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {t('dialogs:members.bulk.send')}
+            </Button>
+            <p id="members-bulk-status" className="text-sm">
+            </p>
+            <div
+              id="members-bulk-results"
+              className="hidden max-h-56 overflow-y-auto divide-y divide-zinc-100 dark:divide-zinc-800 rounded-lg border border-zinc-200 dark:border-zinc-800 text-sm"
+            >
+            </div>
           </div>
         </div>
         <div id="members-list-section" className="hidden mb-4">

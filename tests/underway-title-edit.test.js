@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const { legacyFile } = require('./lib/legacy-script');
 const { cardHtml } = require('./lib/dev-card-html');
 
 function context(user = { id: 42, username: 'Builder' }) {
@@ -32,8 +33,8 @@ function context(user = { id: 42, username: 'Builder' }) {
   c.window = c;
   c.PlatformI18n = require('./lib/platform-i18n').englishPlatformI18n();
   vm.createContext(c);
-  vm.runInContext(fs.readFileSync('public/js/merge-status.js', 'utf8'), c);
-  vm.runInContext(fs.readFileSync('public/js/app-view.js', 'utf8'), c);
+  legacyFile('public/js/merge-status.js').runInContext(c);
+  legacyFile('public/js/app-view.js').runInContext(c);
   vm.runInContext('globalThis.av = AppView', c);
   c.av.appData = { slug: 'example', can_collaborate: true };
   return { av: c.av, c, elements, calls };

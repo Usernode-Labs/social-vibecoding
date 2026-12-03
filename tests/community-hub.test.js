@@ -59,30 +59,31 @@ const community = (over = {}) => ({
   ...over,
 });
 
-test('the sidebar reads Home, AI, Messages, Communities, you; the phone\'s bar puts Communities next to Home; Discover is gone (#6019, One Home #6361)', () => {
+test('the sidebar reads Home, Messages, Communities, you; the phone\'s bar puts Communities next to Home; Discover and the Homeroom bot tab are gone (One Home #6361; 1 Dec 2026)', () => {
   // A tab's label is a message id; the word is what the English catalog holds for it.
   const order = [...TABS.matchAll(/\{ key: '([a-z]+)' as const, label: '(core:tabs\.[A-Za-z]+)'/g)].map((m) => [m[1], message(m[2])]);
   // The markup is the desktop rail's order (Evan, 29 Oct 2026), the bot
   // above Messages since One Home (#6361).
-  assert.deepEqual(order.map((o) => o[0]), ['ai', 'messages', 'workshop', 'me'],
+  assert.deepEqual(order.map((o) => o[0]), ['messages', 'workshop', 'me'],
     'after Home, whose entry is written across lines; Discover\'s tab is gone');
   // app.css lays the phone's five out with `order`: Communities, fourth in
   // the markup, is second on the bar. The tab is drawn on both bars again
   // (18 Nov 2026): its page holds your communities, not Home.
   const css = read('public/css/app.css');
   const phone = css.slice(css.indexOf('/* TWO ORDERS, ONE MARKUP'));
-  assert.match(phone, /#platform-tab-home \{ order: -5; \}\s*#platform-tab-workshop \{ order: -4; \}\s*#platform-tab-ai \{ order: -3; \}\s*#platform-tab-messages \{ order: -2; \}/);
+  assert.match(phone, /#platform-tab-home \{ order: -5; \}\s*#platform-tab-workshop \{ order: -4; \}\s*#platform-tab-messages \{ order: -2; \}/);
   assert.doesNotMatch(css, /#platform-tab-workshop \{ display: none/, 'nothing hides the tab');
   assert.doesNotMatch(TABS, /key: 'discover'/);
-  assert.deepEqual(order.find((o) => o[0] === 'ai'), ['ai', 'Homeroom bot'], 'the bot\'s own name (Evan, 29 Oct 2026)');
+  assert.equal(order.find((o) => o[0] === 'ai'), undefined, 'the bot\'s tab left the bars (1 Dec 2026)');
   assert.deepEqual(order.find((o) => o[0] === 'workshop'), ['workshop', 'Communities'],
     'the key stays `workshop`; the word is Communities');
   assert.match(TABS, /key: 'workshop' as const, label: 'core:tabs\.communities', href: '#communities', Icon: UserGroupIcon/);
   // The channels' count rides the Communities tab, the conversations' the
   // Messages tab, and the Messages store writes both.
-  assert.match(TABS, /key === 'workshop' \? \(\s*<TabBadge count=\{communities\} id="platform-tabs-badge-communities"/);
+  // …and since 1 Dec 2026 the bot's unread messages, which its tab carried.
+  assert.match(TABS, /key === 'workshop' \? \(\s*<TabBadge\s*count=\{communities \+ ai\}\s*id="platform-tabs-badge-communities"/);
   assert.match(STORE, /messages: state\.conversations\s*\.filter\(\(item\) => item\.kind !== 'channel' && !item\.homeroomBot && item\.unreadCount > 0\)\.length,/,
-    'the bot\'s chat counts on AI, not Messages');
+    'the bot\'s chat counts on Communities, not Messages');
   assert.match(STORE, /communities: state\.conversations\.filter\(\(item\) => item\.kind === 'channel' && item\.unreadCount > 0\)\.length\s*\+ state\.discussions\.filter\(\(item\) => item\.section !== 'more' && \(item\.unreadCount \|\| 0\) > 0\)\.length,/);
 });
 
@@ -111,7 +112,7 @@ test('a project page is its places, Hub, Needs you, Workshop and #general, with 
   // back is the Workshop place.
   assert.ok(!/pageBar/.test(LANDER), 'no back bar of its own');
   assert.equal(message('project:page.backToWorkshop'), 'Workshop');
-  assert.match(LANDER, /<div className="dev-ws-allbar" data-ws-allbar="">\s*<PageBack\s+label=\{t\('project:page\.backToWorkshop'\)\}\s+title=\{pageTitle\(tab\)\}\s+onBack=\{\(\) => openTab\(pageParent\(tab\)\)\}\s+eyebrow=\{false\}/);
+  assert.match(LANDER, /<div className="dev-ws-allbar" data-ws-allbar="">[\s\S]{0,400}?\{newWorkshop \? null : \(\s*<PageBack\s+label=\{t\('project:page\.backToWorkshop'\)\}\s+title=\{pageTitle\(tab\)\}\s+onBack=\{\(\) => openTab\(pageParent\(tab\)\)\}\s+eyebrow=\{false\}/);
   assert.match(LANDER, /\{band\}\s*\{tray\}/);
   // The hub's order, as agreed (the hub as the project's summary; 15 Oct
   // 2026): the hero (what it is, who is around, what you can do), the first
@@ -144,7 +145,7 @@ test('a project page is its places, Hub, Needs you, Workshop and #general, with 
   assert.match(read(HUB), /const claims = Math\.max\(0, Number\(unclaimed\) \|\| 0\);/, 'the requests are the view model\'s unclaimed count, not queue rows');
   // Each row is a door to its place.
   assert.match(hub, /onNeeds=\{\(\) => openTab\('needs'\)\}\s+onWork=\{\(\) => openTab\('workshop'\)\}\s+onDiscussion=\{\(\) => openTab\('discussion'\)\}/);
-  assert.match(hub, /<RecentlyLive slug=\{slug\} rows=\{v\.recentLive\} onAll=\{\(\) => openTab\('workshop'\)\} own=\{ownLive\} ident=\{recentIdent\} month=\{community\?\.activity\?\.shipped_month\} \/>/, 'All in Workshop is the Workshop place, and so is "N more live this month"');
+  assert.match(hub, /<RecentlyLive slug=\{slug\} rows=\{v\.recentLive\} onAll=\{\(\) => \{ if \(newWorkshop\) openCard\('done'\); openTab\('workshop'\); \}\} own=\{ownLive\} ident=\{recentIdent\} month=\{community\?\.activity\?\.shipped_month\} \/>/, 'All in Workshop is the Workshop place, and so is "N more live this month"');
   const { ForYouCard } = loadTsx(HUB);
   const quiet = renderToHtml(createElement(ForYouCard, {
     slug: 'garden', queue: [], mine: null, alone: true,
@@ -180,8 +181,8 @@ test('a project page is its places, Hub, Needs you, Workshop and #general, with 
   assert.match(av, /_isWorkshopPlace\(key\) \{\n\s*return AppView\.WORKSHOP_TABS\.indexOf\(key\) !== -1\n\s*\|\| \(typeof key === 'string' && AppView\.WORKSHOP_CHANNEL_RE\.test\(key\)\);/);
   // 26 Nov 2026: the plan is not reopened on; the Discussion (`posts`) is a
   // place of its own, so it is, and it lights its own row.
-  assert.match(av, /const next = AppView\._isWorkshopPlace\(key\) && key !== 'plan' \? key : 'status';/);
-  assert.match(av, /if \(AppView\._isWorkshopPlace\(stored\) && stored !== 'plan'\) return stored;/);
+  assert.match(av, /const next = AppView\._isWorkshopPlace\(key\) && key !== 'plan' \? AppView\._canonicalPlace\(key\) : 'status';/);
+  assert.match(av, /if \(AppView\._isWorkshopPlace\(stored\) && stored !== 'plan'\) return AppView\._canonicalPlace\(stored\);/);
   const { litPlace } = loadTsx('frontend/src/features/dev-board/workshop/places.ts');
   assert.equal(litPlace('posts'), 'discussion', 'the Discussion\'s first address lights its row');
   assert.equal(litPlace('plan'), 'status', 'Hub stays lit over the plan');

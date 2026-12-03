@@ -69,9 +69,10 @@ export const TAB_FOR_SCREEN = Object.freeze({
   // and the others you are in. The tab's key is still `workshop`.
   'communities-screen': 'workshop',
   'messages-screen': 'messages',
-  // #6019 follow-up: the AI tab's own page. Main, the chat with the bot, is
-  // a conversation of the Messages screen, lit as AI by the bar itself.
-  'ai-screen': 'ai',
+  // #6019 follow-up: the AI tab's own page. 1 Dec 2026: the tab left the
+  // bars, and its page (All workshop threads) is a page under Communities,
+  // which is lit on it (its header's arrow goes up to `#communities`).
+  'ai-screen': 'workshop',
   // One Home (#6361): Needs you, the page left of the Communities screen, is
   // a page under Home, reached from it.
   'workshop-screen': 'home',
@@ -108,9 +109,10 @@ export const RAIL_TAB_FOR_SCREEN = Object.freeze({});
  *   prerendered document shows.
  * @property {number} messages  Unread conversations, for the Messages tab's
  *   badge. Zero renders no badge element at all, which is the prerender.
- * @property {number} ai  Unread messages in the Homeroom bot's chat, for the
- *   AI tab's badge (#6019: the chat is the AI tab's, and left the Messages
- *   list). Zero renders no badge, which is the prerender.
+ * @property {number} ai  Unread messages in the Homeroom bot's chat (#6019:
+ *   the chat left the Messages list), carried by the Communities tab's count
+ *   since the AI tab left the bars (1 Dec 2026). Zero renders no badge, which
+ *   is the prerender.
  * @property {boolean} bot  The Homeroom bot's chat is the conversation on the
  *   Messages screen: the AI tab is lit there instead of Messages. Written by
  *   the Messages store; false is the prerender.

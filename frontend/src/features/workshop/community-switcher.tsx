@@ -27,6 +27,13 @@
  * goes up a level, to the community, its top, then All communities
  * (./tab-ladder.ts).
  *
+ * A project's All items list opens it too (30 Nov 2026, from the switch at
+ * the far end of its filters' line, ../dev-board/list/list-switch.tsx), in
+ * a list mode: the same rows, but a pick opens that community's own list,
+ * and the All communities row is All projects, the Homeroom bot tab
+ * (./community-scope.ts goToCommunityList), drawn first, above Recent. It
+ * hangs from the switch's right edge.
+ *
  * ── Two presentations ──────────────────────────────────────────────────
  *
  * On a phone it is a sheet from the floor, presented by the Sheet
@@ -45,7 +52,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 import { ListRow } from '@/components/ui/grouped-list';
-import { CheckIcon, PlusIcon, SearchIcon, UserGroupIcon } from '@/components/ui/icons';
+import { CheckIcon, HomeroomBotIcon, PlusIcon, SearchIcon, UserGroupIcon } from '@/components/ui/icons';
 import { AppIconContent, appIconKind } from '../apps/app-card-view';
 import { useMessages } from '../../lib/i18n/react';
 import { t as translate } from '../../lib/i18n/runtime';
@@ -57,12 +64,14 @@ import { navStore } from '../nav/nav-store.js';
 import { pinnedAppsStore } from '../nav/pinned-apps-store.js';
 import { railCommunities, readKept } from '../nav/rail-communities';
 import {
-  closeSwitcher, communityScopeStore, goToCommunity, openSwitcher, type CommunityInfo, type SwitcherFrom,
+  closeSwitcher, communityScopeStore, goToCommunity, goToCommunityList, openSwitcher, type CommunityInfo, type SwitcherFrom,
 } from './community-scope';
 import { COMMUNITY_SHORTCUT_KEYS, installCommunityShortcut } from './community-shortcut';
 import { matchRows } from './sections';
 
 const WIDE = '(min-width: 768px)';
+/** The menu's width, app.css `.community-switcher-menu`. */
+const MENU_WIDTH = 364;
 
 function useWide(): boolean {
   const [wide, setWide] = useState(() => {
@@ -111,7 +120,7 @@ function Waiting({ n }: { n: number }) {
   return <span className="community-switcher-waiting" data-switcher-waiting="">{t('communities:switcher.toVote', { count: n })}</span>;
 }
 
-function Row({ info, current }: { info: CommunityInfo; current: boolean }) {
+function Row({ info, current, go }: { info: CommunityInfo; current: boolean; go: (slug: string) => void }) {
   // Subscribed: the second line (switcherSub) is read in the language on screen.
   useMessages('communities');
   const color = useCommunityColor({ color: info.iconColor, iconUrl: info.iconUrl, iconEmoji: info.iconEmoji, key: info.slug });
@@ -124,7 +133,7 @@ function Row({ info, current }: { info: CommunityInfo; current: boolean }) {
       data-switcher-community={info.slug}
       aria-current={current ? 'true' : undefined}
       style={current ? { background: `color-mix(in srgb, ${color} 12%, transparent)` } : undefined}
-      onClick={() => goToCommunity(info.slug)}
+      onClick={() => go(info.slug)}
       leading={(
         <span className="app-icon-tile community-switcher-tile" data-icon={appIconKind(app as never)} aria-hidden="true">
           <AppIconContent app={app as never} />
@@ -185,7 +194,12 @@ export function SwitcherBody(): ReactNode {
   const { viewer } = useStoreState(navStore);
   const { apps: pins } = useStoreState(pinnedAppsStore);
   const [query, setQuery] = useState('');
-  const all = !st.slug;
+  // Opened from a project's All items list (30 Nov 2026): a pick opens that
+  // community's list, and the All row is All projects, the Homeroom bot tab
+  // (./community-scope.ts goToCommunityList). Everything else is the same.
+  const list = st.switcher === 'list';
+  const go = list ? goToCommunityList : goToCommunity;
+  const all = !st.slug && !list;
   const rowsOf = (slugs: readonly string[]) => slugs.map((slug) => st.info[slug]).filter(Boolean) as CommunityInfo[];
   // This device's order, read when the switcher opens: never in a
   // prerendered document, since the switcher is not in one.
@@ -220,19 +234,44 @@ export function SwitcherBody(): ReactNode {
               e.currentTarget.closest('.community-switcher')?.querySelector<HTMLButtonElement>('.community-switcher-list .community-switcher-row')?.focus();
             } else if (e.key === 'Enter' && found[0]) {
               e.preventDefault();
-              goToCommunity(found[0].slug);
+              go(found[0].slug);
             }
           }}
         />
       </label>
       {/* Up and Down move between the rows, as in the Homeroom menu. */}
       <div className="community-switcher-list" onKeyDown={roveRows}>
+        {/* 30 Nov 2026: in the list's switcher, All projects comes first,
+            above Recent and any search, so the way back to every project's
+            work is the first row. */}
+        {list ? (
+          <ListRow
+            as="button"
+            inset="none"
+            className={SWITCHER_ROW}
+            data-switcher-community="all"
+            data-switcher-bot=""
+            onClick={() => goToCommunityList(null)}
+            // The Homeroom bot's glyph, in the All row's ring: it goes to
+            // All workshop threads (the bot tab's page until 1 Dec 2026),
+            // with every project's work.
+            leading={(
+              <span className="community-switcher-tile community-switcher-tile-all" aria-hidden="true">
+                <HomeroomBotIcon />
+              </span>
+            )}
+            title={t('communities:switcher.allProjects.name')}
+            subtitle={t('communities:switcher.allProjects.where')}
+            trailing={<><Waiting n={Number(st.totalNeeds) || 0} /><SwitcherTick on={false} /></>}
+            chevron={false}
+          />
+        ) : null}
         {st.list == null ? (
           <p className="community-switcher-note" data-switcher-loading="">{t('communities:switcher.loading')}</p>
         ) : q ? (
           found.length ? (
             <div role="group" aria-label={t('communities:switcher.search.results')} data-switcher-results="">
-              {found.map((info) => <Row key={info.slug} info={info} current={st.slug === info.slug} />)}
+              {found.map((info) => <Row key={info.slug} info={info} current={st.slug === info.slug} go={go} />)}
             </div>
           ) : (
             <p className="community-switcher-note" data-switcher-none="">{t('communities:switcher.search.none', { query: q })}</p>
@@ -242,10 +281,10 @@ export function SwitcherBody(): ReactNode {
             <h3 className="community-switcher-section" id="switcher-recent-label">
               <span>{t('communities:switcher.recent')}</span>
             </h3>
-            {recent.map((info) => <Row key={info.slug} info={info} current={st.slug === info.slug} />)}
+            {recent.map((info) => <Row key={info.slug} info={info} current={st.slug === info.slug} go={go} />)}
           </div>
         ) : null}
-        <ListRow
+        {list ? null : <ListRow
           as="button"
           inset="none"
           className={SWITCHER_ROW}
@@ -266,7 +305,7 @@ export function SwitcherBody(): ReactNode {
           subtitle={st.list ? t('communities:switcher.all.count', { count: st.list.length }) : t('communities:switcher.all.every')}
           trailing={<><Waiting n={Number(st.totalNeeds) || 0} /><SwitcherTick on={all} /></>}
           chevron={false}
-        />
+        />}
         {/* #3543: two ways out, not one. "Join or start a community" went
             to Discover, where there is nothing to start; Start opens the
             new-project dialog, which asks who it is for first. */}
@@ -355,18 +394,22 @@ function SwitcherMenu(): ReactNode {
     panel,
     onClose: closeSwitcher,
     keys: 'panel',
-    inside: (target) => !!target.closest('[data-community-switch]'),
+    inside: (target) => !!target.closest('[data-community-switch], [data-ws-list-switch]'),
     initialFocus: (el) => focusTarget(el, st.switcher),
   });
   // Under what opened it (the header's name, or its "Communities ⌄"); with no box
   // to hang from, under the header's left edge. ⌘K opens it from nowhere in
   // particular, so it comes down in the middle of the window, as a search.
+  // The All items list's switch sits at its row's far end, so the menu
+  // hangs from its right edge instead, kept 8px inside the window.
   const a = st.anchor;
   const style: Record<string, string> = st.switcher === 'shortcut'
     ? { left: '50%', top: '12vh', transform: 'translateX(-50%)' }
-    : a
-      ? { left: `${Math.max(8, Math.round(a.left))}px`, top: `${Math.round(a.bottom + 8)}px` }
-      : { left: '240px', top: '64px' };
+    : a && st.switcher === 'list'
+      ? { left: `${Math.round(Math.max(8, Math.min(a.right - MENU_WIDTH, window.innerWidth - MENU_WIDTH - 8)))}px`, top: `${Math.round(a.bottom + 8)}px` }
+      : a
+        ? { left: `${Math.max(8, Math.round(a.left))}px`, top: `${Math.round(a.bottom + 8)}px` }
+        : { left: '240px', top: '64px' };
   return (
     <div
       ref={panel}

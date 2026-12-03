@@ -25,6 +25,7 @@ const { message } = require('./lib/platform-i18n');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 const { englishPlatformI18n } = require('./lib/platform-i18n');
 
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app-view.js'), 'utf8');
@@ -93,7 +94,7 @@ function makeAppView(fetchImpl, { stubSwap = true, uiTelemetry = null } = {}) {
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
-  vm.runInContext(`${SRC}\n;globalThis.__AppView = AppView;`, sandbox);
+  legacyScript(SRC, '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   const AppView = sandbox.__AppView;
   AppView.appData = { slug: 'usernode-2d5619', self_hosted: true };
   AppView._tokenFresh = { slug: AppView.appData.slug, token: 'test-token', at: Date.now() };

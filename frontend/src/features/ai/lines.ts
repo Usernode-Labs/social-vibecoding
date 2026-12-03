@@ -19,9 +19,10 @@ import { botTabAddress } from './door';
 import type { HistoryKind } from './filter-address';
 import { byMonth, historyGlyph, historyTooltip, historyWords, shortDay, type HistoryRow, type HistoryState } from './history';
 import {
-  changeOnGithub, freshByProject, freshCount, nextWords, notMoving, prWord, railProjects, rankProjects, shortWords, threadWhy, whyOf, withProjects,
-  type AiApp, type AiThread, type Phrase, type WorkRow,
+  changeOnGithub, threadTask, freshByProject, freshCount, makerOf, nextWords, notMoving, prWord, railProjects, rankProjects, shortWords, threadWhy, whyOf, withProjects,
+  type AiApp, type AiThread, type Maker, type Phrase, type WorkRow,
 } from './model';
+import { askOfKey, glyphOf, rowNumbers, type RowPicture, type TaskFacts, type TaskKind } from '../dev-board/list/task-model';
 import { cleanQuery, foundDay, markParts, type Found, type MarkPart } from './search';
 import {
   arrivedInDone, arrivedInNeeds, movedInProgress, newCount, newFirst, sinceWords, threadIdentity, type LastVisit,
@@ -40,8 +41,11 @@ export type Glyph =
  * for how anything else ended (`word`).
  */
 export interface LineEnd {
-  kind: 'act' | 'state' | 'tick' | 'word';
+  /** 1 Dec 2026: `work`, a tag for something under way (a working tag, ../dev-board/list/task-model.ts). */
+  kind: 'act' | 'state' | 'tick' | 'word' | 'work';
   text: string;
+  /** An `act` that is a decision (Vote, Approve, Choose a version): the one filled tag in the dark. */
+  decision?: boolean;
 }
 
 export interface Line {
@@ -83,6 +87,13 @@ export interface Line {
    * beside Reply at the row's end, which waves the @ off.
    */
   dismiss?: (() => void) | null;
+  /**
+   * 2 Dec 2026 (request #7377): the one action the row carries, drawn as its
+   * own bordered button at the row's end, outside the row's own press (as
+   * `dismiss` is): an archived Done row's Unarchive. `press` runs while the
+   * button says nothing else and is disabled until it settles.
+   */
+  action?: { text: string; title: string; press: () => Promise<unknown> | void } | null;
   /** Mobile 04: a thread you only wrote or were named in, which In progress draws below your own. */
   tookPart?: boolean;
   /** History: a row in a private community the person left (its project's name says so). */
@@ -100,8 +111,34 @@ export interface Line {
   sub?: string;
   /** The one thing at the row's end. */
   end?: LineEnd;
-  /** Done: which of History's kinds it is, for Done's kind chips (`thread` is All's alone). */
+  /** 1 Dec 2026: nobody is moving it (Not moving), for Waiting on someone's card line. */
+  still?: boolean;
+  /** Which of History's kinds it is, for the Filters' kinds (`thread` is All's alone). 1 Dec 2026: every row has one, open rows too. */
   past?: HistoryKind | 'thread';
+  /** 1 Dec 2026 (rule 10): who is making it, for the Filters' Assigned to: you, Homeroom bot, or someone else. */
+  by?: 'you' | 'bot' | 'someone' | null;
+  /**
+   * 2 Dec 2026 (request #7388): the request a vote would close. Its row is
+   * tinted and its second line says "Closes #{{number}}" (../lists.tsx
+   * CLOSE_ROW).
+   */
+  closes?: number | null;
+  /**
+   * 30 Nov 2026: a picture row (the Workshop's list,
+   * ../dev-board/list/board-list.tsx): the row's change's after still,
+   * drawn in the tile's place, or null for a picture row with no picture
+   * yet, whose project's tile is framed in the picture's place. Left out
+   * (the tab's own rows), the row has its plain tile. A change's still is
+   * its light and dark pair, drawn in the page's mode (task-model.ts
+   * pictureFor); a request's screenshot is one address.
+   */
+  pic?: RowPicture | null;
+  /**
+   * 1 Dec 2026 (one task list): what the row is, as the one set of rules
+   * reads it (../dev-board/list/task-model.ts): which card it is in, its tag
+   * and its place in its card's order. Set on every open row of the cards.
+   */
+  task?: TaskFacts;
 }
 
 /**
@@ -124,41 +161,38 @@ export interface FoundLine {
   date: string;
   /** The row's accessible name and tooltip: who wrote it, its words, where and when. */
   name: string;
+  /** 1 Dec 2026: follow it another way than the tab's door (the Workshop's List, its panel beside the list). */
+  go?: () => void;
 }
 
-/** Needs you's glyph, by what the row asks. */
-function needGlyph(row: WorkRow): Glyph {
-  const kind = row.key.startsWith('need:') ? row.key.split(':')[1] : row.key.split(':')[0];
-  if (kind === 'question' || kind === 'bot_question') return 'chat';
-  if (kind === 'plan') return 'play';
-  if (kind === 'decide') return 'hand';
+/**
+ * 1 Dec 2026 (one row, both lists): what a Needs you row waits for, by its
+ * key, for its glyph (../dev-board/list/task-model.ts glyphOf): the bot's
+ * question and a request for more detail ask an answer, a hand-back a
+ * decision. Null for a row that asks something else.
+ */
+export function needWaitsFor(key: string): string | null {
+  const kind = key.startsWith('need:') ? key.split(':')[1] : key.split(':')[0];
+  if (kind === 'question' || kind === 'bot_question') return 'question';
+  if (kind === 'detail') return 'needs_detail';
+  if (kind === 'plan') return 'plan';
   // #6306: the ask is already there: nothing to decide, only to close.
-  if (kind === 'works') return 'check';
-  if (kind === 'stopped') return 'again';
-  if (kind === 'fix_stopped') return 'again';
-  if (kind === 'fix_yours') return 'warning';
-  if (kind === 'bot_fix_failed') return 'warning';
-  if (kind === 'private') return 'lock';
-  // Mobile 04: somebody named you; you reply.
-  if (kind === 'named') return 'reply';
-  return 'ballot';
-}
-/** In progress's glyph, by its stage. */
-function nextGlyph(t: AiThread): Glyph {
-  const code = t.work.line?.code;
-  if (t.work.stage === 'going_live') return 'upload';
-  if (t.work.stage === 'reading' || t.work.stage === 'planning') return 'eye';
-  if (code === 'fixing') return 'cog';
-  // #6282: an update is the bot following up on it.
-  if (code === 'revising') return 'reply';
-  return 'code';
+  if (kind === 'works') return 'already_works';
+  if (kind === 'decide' || kind === 'others_decide' || kind === 'move' || kind === 'close') return 'decide';
+  return null;
 }
 /**
- * Waiting's glyph: a clock, or a camera while the only thing its change
- * waits on is its before & after screenshots.
+ * A row of Needs you as the one set of rules reads it: it asks for what its
+ * key says. Shared by the page's rows (below) and the Communities page's
+ * All workshop threads card (./tally.ts), so the two count alike.
  */
-export function waitGlyph(t: AiThread): Glyph {
-  return t.work.stage === 'checking' && t.work.line?.code === 'shots' ? 'camera' : 'clock';
+export function needTask(row: Pick<WorkRow, 'key'>): TaskFacts {
+  const waitsFor = needWaitsFor(row.key);
+  return { stage: 'making', asks: askOfKey(row.key), ...(waitsFor ? { waitsFor } : {}) };
+}
+/** A thread's kind, as History files it and its glyph reads it. */
+export function threadKind(th: AiThread): TaskKind {
+  return th.kind === 'decision' ? 'vote' : th.kind === 'private' ? 'solo' : th.change ? 'change' : 'request';
 }
 /** A finished item's glyph: what became of it (./history.ts historyGlyph). */
 const HISTORY_GLYPH: Record<ReturnType<typeof historyGlyph>, Glyph> = { live: 'check', closed: 'x', request: 'bubble', vote: 'ballot', private: 'lock' };
@@ -191,6 +225,17 @@ const VERBS: Readonly<Record<string, string>> = {
   // Mobile 04: somebody named you with @.
   'messages:ai.pill.named': 'messages:ai.pill.reply',
 };
+
+/**
+ * The verbs that are a decision: a vote, an approval, a pick between
+ * versions. Their tag stays filled in the dark; any other ask (Reply, Read,
+ * Fix it) is StateTag's `ask` tint there (app.css, THE DARK INK CEILING).
+ */
+export const DECISION_VERBS: ReadonlySet<string> = new Set([
+  'messages:ai.pill.vote',
+  'messages:ai.pill.approve',
+  'messages:ai.pill.pick',
+]);
 
 /** A Needs you row's verb: its pill's (VERBS where that is no verb), or Read for a private thread. */
 export function verbOf(pill: Phrase | null): string {
@@ -297,6 +342,12 @@ export interface AiLinesInput {
   appFor?: (slug: string) => AiApp | null;
   history?: HistoryState | null;
   openHistory?: (row: HistoryRow) => void;
+  /**
+   * 1 Dec 2026 (one task list): the rows of the week whose page is open
+   * (Done's earlier weeks, ./week-page.tsx), drawn as History's rows are.
+   * Left out: no week is open.
+   */
+  week?: readonly HistoryRow[] | null;
   /** Done's kind chip (History's): the three bands' Done keeps only that kind, this week's rows too. */
   historyKind?: HistoryKind | null;
   /**
@@ -311,6 +362,27 @@ export interface AiLinesInput {
    * draws no marks.
    */
   visit?: LastVisit | null;
+  /**
+   * 1 Dec 2026 (one task list, ./lists.tsx AiCards): picture rows. Every row
+   * carries `pic` (its picture, or null for what it is, its glyph), and its
+   * second line says who made it and when ("@jo · Sunday"), as the
+   * Workshop's rows do, where who is known. Left out (a project's Only your
+   * work, which keeps the three bands), the rows are as they were.
+   */
+  pictures?: boolean;
+}
+
+/**
+ * Pure (1 Dec 2026, rule 10): the kind of a row of Needs you, as History
+ * files the finished ones, for the Filters' kinds: a vote on a decision, a
+ * private thread, a change (a vote on one, a pick between versions, a fix),
+ * else a request.
+ */
+export function needKindOf(row: Pick<WorkRow, 'key' | 'rootId'>): HistoryKind {
+  if (/^need:governance:/.test(row.key)) return 'vote';
+  if (row.rootId || /^private:/.test(row.key)) return 'solo';
+  if (/^need:(proposal|ballot):|^(fix_yours|bot_fix_failed):/.test(row.key)) return 'change';
+  return 'request';
 }
 
 /**
@@ -329,8 +401,10 @@ export function showsPicked(picked: readonly string[]): (app: AiApp | null) => b
 export function useAiLines({
   query = '', lit = null, ready, rows, owed, progress, waiting, live, openRow, openThread, onDone, onDismiss,
   picked: pickedIn = [], onPick, appFor, history = null, openHistory, historyKind = null, found, visit = null,
+  pictures = false, week = null,
 }: AiLinesInput) {
   const t = useMessages('messages');
+  const tp = useMessages('project');
   const locale = getDateLocale();
   // The three bands' row (VERBS above): the project's name, its number as
   // the list writes it, and the second line, its reason then its time.
@@ -342,6 +416,15 @@ export function useAiLines({
   const lineOf = (reason: string | null, when: string, alone: string) => (reason
     ? (when ? t('messages:ai.row.reasonWhen', { reason, when }) : reason)
     : alone);
+  // 1 Dec 2026 (picture rows): who made it, then when, as the Workshop's
+  // rows say it; null where who is not known, and the row keeps its line.
+  const whoWhen = (maker: Maker | null | undefined, at: string | null | undefined): string | null => {
+    if (!pictures || !maker) return null;
+    const who = maker.bot ? t('messages:ai.row.byBot') : maker.you ? t('messages:ai.row.byYou') : maker.name ? `@${maker.name}` : '';
+    if (!who) return null;
+    const when = dayWord(at, t, locale, false);
+    return when ? t('messages:ai.row.whoWhen', { who, when }) : who;
+  };
   const say = (p: Phrase | null): string | null => {
     if (!p) return null;
     // A stage's words inside a row's line are translated first.
@@ -388,15 +471,25 @@ export function useAiLines({
   const freshProjects = freshByProject(needRowsShown);
 
   const needLines: Line[] = kept(needRowsShown.map((row) => {
-    const number = Number(row.sub.values?.number) || null;
-    const pr = row.sub.id === 'messages:ai.row.privateAboutChangePr' || /Pr$/.test(row.sub.id);
+    const own = Number(row.sub.values?.number) || null;
+    const ownPr = row.sub.id === 'messages:ai.row.privateAboutChangePr' || /Pr$/.test(row.sub.id);
+    const kind = needKindOf(row);
+    // One task list: a row of the Needs you feed asks for what its key says.
+    const task = needTask(row);
+    // 1 Dec 2026 (one row, both lists): a Vote or Fix it on a change names
+    // the change, then the request it is for ("PR 7315 · for #7329"), as
+    // the Workshop's row does; any other row its own number.
+    const nums = rowNumbers({ kind, own, change: row.change?.number, requests: row.change?.for, asks: task.asks, fix: /^(fix_yours|bot_fix_failed):/.test(row.key) });
+    const onChange = !!row.change && nums.number === row.change.number;
+    const number = nums.number;
+    const pr = onChange ? !!row.app?.changesOnGithub : ownPr;
     return {
       key: row.key,
       kind: row.key.startsWith('need:') ? 'need' : row.key.split(':')[0],
       app: row.app,
-      glyph: needGlyph(row),
+      glyph: glyphOf(task, kind),
       number,
-      pr: row.sub.id === 'messages:ai.row.privateAboutChangePr',
+      pr: onChange ? pr : row.sub.id === 'messages:ai.row.privateAboutChangePr',
       title: row.title,
       // B07 (audit 2 Nov 2026): a private idea in no project sits under the
       // Only you heading already, so its row does not say it again.
@@ -413,20 +506,34 @@ export function useAiLines({
       at: row.at,
       project: projectOf(row.app),
       // A private thread is Only you there, whatever it is about (its reason says that).
-      ref: refOf(number, pr, !!row.rootId, row.app),
-      sub: lineOf(say(needReason(row)), dayWord(row.at, t, locale, false), dayWord(row.at, t, locale, true)),
-      end: { kind: 'act', text: t(verbOf(row.pill)) },
+      ref: onChange && nums.for.length && !row.rootId
+        ? t('messages:ai.row.refFor', { ref: refOf(number, pr, false), requests: nums.for.map((n) => t('messages:ai.live.number', { number: n })).join(', ') })
+        : refOf(number, pr, !!row.rootId, row.app),
+      sub: whoWhen(row.rootId ? { you: true } : row.maker, row.at)
+        || (row.closes
+          // 2 Dec 2026 (request #7388): a vote to close a request names it.
+          ? lineOf(t('messages:ai.row.closes', { number: row.closes }), dayWord(row.at, t, locale, false), dayWord(row.at, t, locale, true))
+          : lineOf(say(needReason(row)), dayWord(row.at, t, locale, false), dayWord(row.at, t, locale, true))),
+      end: { kind: 'act', text: t(verbOf(row.pill)), decision: DECISION_VERBS.has(verbOf(row.pill)) },
+      ...(row.closes ? { closes: row.closes } : {}),
+      ...(pictures ? { pic: row.rootId ? null : row.pic ?? null } : {}),
+      task,
+      past: kind,
     };
   }));
-  const threadLine = (glyph: (th: AiThread) => Glyph) => (th: AiThread): Line => {
+  const threadLine = (th: AiThread): Line => {
     const still = notMoving(th);
     const day = dayWord(th.at, t, locale, false);
+    const task = threadTask(th);
+    const kind = threadKind(th);
     return {
       key: String(th.threadId),
       kind: th.work.stage,
       app: th.app,
-      glyph: glyph(th),
-      number: th.number,
+      // 1 Dec 2026 (one row, both lists): what it is, unless it asks you.
+      glyph: glyphOf(task, kind),
+      // Its own number (rowNumbers): a request's, or a change's alone.
+      number: rowNumbers({ kind, own: th.number, change: th.change?.number }).number,
       pr: changeOnGithub(th),
       title: th.title || '',
       requests: th.requests || 0,
@@ -447,28 +554,37 @@ export function useAiLines({
       ref: refOf(th.number, changeOnGithub(th), false),
       // #6158: a thread nobody is moving stays in In progress, its state
       // Not moving; its reason then says where it stopped.
-      sub: lineOf(
+      sub: whoWhen(makerOf(th), th.at) || lineOf(
         say(threadWhy(th)) || (still ? say(shortWords(th)) : null),
         day ? t('messages:ai.when.since', { day }) : '',
         day ? t('messages:ai.when.sinceAlone', { day }) : '',
       ),
       end: { kind: 'state', text: still ? t('messages:ai.state.notMoving') : say(shortWords(th))! },
+      still,
+      ...(pictures ? { pic: th.pic ?? null } : {}),
+      // One task list: where it stands, as the one set of rules reads it.
+      task,
+      past: kind,
+      by: th.by || null,
     };
   };
-  const progressShown = progress.filter((x) => shows(x.app));
-  const waitingShown = waiting.filter((x) => shows(x.app));
+  // 1 Dec 2026 (release stalls): a merged change whose release failed is
+  // Done's, "Release failed" (threadTask), not In progress's.
+  const failedShown = [...progress, ...waiting].filter((x) => x.releaseFailed === true && shows(x.app));
+  const progressShown = progress.filter((x) => shows(x.app) && x.releaseFailed !== true);
+  const waitingShown = waiting.filter((x) => shows(x.app) && x.releaseFailed !== true);
   // 2 Nov 2026 (#6160): under way and waiting are one card of their own, in
   // that order within a project so the rows read work first, then the wait.
   // #6158: what is moving leads; the waiting rows nobody is moving fold away
   // under one head.
   const movingShown = waitingShown.filter((th) => !notMoving(th));
   const stillShown = waitingShown.filter((th) => notMoving(th));
-  const waitingLine = threadLine(waitGlyph);
+  const waitingLine = threadLine;
   // #6398: while searching, the rows nobody is moving join the ones under
   // way in the one card, so a match is never hidden inside the fold; and
   // nothing matching is folded away either (first = Infinity below).
   const movingLines: Line[] = [
-    ...progressShown.map(threadLine(nextGlyph)),
+    ...progressShown.map(threadLine),
     ...movingShown.map(waitingLine),
   ];
   const stillLines: Line[] = searching ? [] : stillShown.map(waitingLine);
@@ -484,7 +600,7 @@ export function useAiLines({
         key: `closed:${th.rootId}`,
         kind: 'closed',
         app: th.app,
-        glyph: 'lock',
+        glyph: glyphOf({ stage: 'done' }, 'solo'),
         number: null,
         title: th.title || '',
         right: dayOf(th.at, t),
@@ -503,6 +619,7 @@ export function useAiLines({
         past: 'solo',
         // Mobile polish 05: marked done since the last visit.
         isNew: arrivedInDone(visit, threadIdentity(th), th.at, true),
+        ...(pictures ? { pic: null } : {}),
       };
     }
     // #6233: Live, but this tab runs the build before it: the row asks for
@@ -511,18 +628,33 @@ export function useAiLines({
     // reload, once for every row this tab is older than.)
     const lacks = tabLacks({ liveAt: th.at, mergedAt: th.mergedAt, id: th.changeId, appSlug: th.app?.slug }, tab);
     return {
-      ...threadLine(() => 'check')(th),
+      ...threadLine(th),
+      glyph: glyphOf({ stage: 'done' }, threadKind(th)),
       right: lacks ? t('messages:ai.short.reload') : dayOf(th.at, t),
       owe: lacks,
       tooltip: t(prWord('messages:ai.live.row', changeOnGithub(th)), { project: th.app?.name || '', number: th.number || '' }),
-      sub: t('messages:ai.done.wentLive', { day: dayWord(th.at, t, locale, false) }),
+      sub: whoWhen(makerOf(th), th.at) || t('messages:ai.done.wentLive', { day: dayWord(th.at, t, locale, false) }),
       end: { kind: 'tick', text: t('core:work.stage.live') },
+      task: { stage: 'done' },
       // This week's rows are filed as History will file them: a decision is
       // a vote, anything else that went live a change.
       past: th.kind === 'decision' ? 'vote' : 'change',
       // Mobile polish 05: it went live since the last visit, or has
       // messages you have not read.
       isNew: !!visit && ((th.unread || 0) > 0 || arrivedInDone(visit, threadIdentity(th), th.at, true)),
+    };
+  }));
+  // Its row in Done: its tile, and "Release failed" where a live one has its tick.
+  const failedLines: Line[] = kept(failedShown.map((th) => {
+    const failed = tp('project:boardList.releaseFailed');
+    return {
+      ...threadLine(th),
+      key: `failed:${th.threadId}`,
+      glyph: glyphOf({ stage: 'done' }, threadKind(th)),
+      right: failed,
+      end: { kind: 'state', text: failed },
+      task: threadTask(th),
+      past: 'change',
     };
   }));
   const liveBehind = liveLines.some((line) => line.owe);
@@ -533,7 +665,7 @@ export function useAiLines({
   // HISTORY (5 Nov 2026, ./history.ts): what has finished, by month, then by
   // project, in the quiet rows Live this week draws. Narrowed by the chips
   // above, as every list is; its own chips pick a kind.
-  const historyLines = kept((history?.rows || []).filter((row) => shows(row.app)).map((row): Line & { at: string | null } => {
+  const historyLine = (row: HistoryRow): Line & { at: string | null } => {
     const glyph = historyGlyph(row);
     const pr = !!row.change && !!row.app?.changesOnGithub;
     // Done: what went live ends in a tick and says so; anything else ends
@@ -568,8 +700,13 @@ export function useAiLines({
       // Mobile polish 05: finished since the last visit, which had only
       // this week's rows in view (./visit.ts arrivedInDone).
       isNew: arrivedInDone(visit, row.rootId ? `root:${row.rootId}` : `thread:${row.threadId}`, row.at, false),
+      ...(pictures ? { pic: null } : {}),
     };
-  }));
+  };
+  const historyLines = kept((history?.rows || []).filter((row) => shows(row.app)).map(historyLine));
+  // 1 Dec 2026: an open week's page, the same rows, narrowed as History is
+  // (one project picked is the server's; several are narrowed here).
+  const weekLines = kept((week || []).filter((row) => shows(row.app) && (!historyKind || row.kind === historyKind)).map(historyLine));
   const historyMonths = byMonth(historyLines);
   // THE THREE BANDS (24 Nov 2026, ./lists.tsx). Every thread is in one of
   // three places, newest first in each, with no project or day headings.
@@ -580,9 +717,12 @@ export function useAiLines({
   // Mobile polish 05: what is new since your last visit before all of it,
   // each run in that order.
   const progressLines: Line[] = newFirst(ownFirst(newestFirst(kept([
-    ...progressShown.map(threadLine(nextGlyph)),
+    ...progressShown.map(threadLine),
     ...waitingShown.map(waitingLine),
   ]))));
+  // 1 Dec 2026 (one task list): the cards take every one of these rows and
+  // Needs you's, and place each by the one set of rules
+  // (../dev-board/list/task-model.ts), off its `task`.
   // Done is the whole past: this week's rows (what went live, a private
   // thread marked done), then History's, each thread once, narrowed to the
   // kind its chips pick. History is read newest first and reads that kind
@@ -594,7 +734,7 @@ export function useAiLines({
   // Mobile polish 05: newest first puts what finished since your last visit
   // at the top already; new first lifts only a seen row's unread messages.
   const doneLines: Line[] = newFirst([
-    ...newestFirst(liveLines).filter(ofKind),
+    ...newestFirst([...failedLines, ...liveLines]).filter(ofKind),
     ...historyLines.filter((line) => !liveIds.has(pastIds.get(line.key) || '') && ofKind(line)),
   ]);
   // Mobile polish 05: how many of each band's rows are new, as its heading's
@@ -661,7 +801,7 @@ export function useAiLines({
     // the lists (the hero under the bot's name asks the same question).
     progressShown: progressShown.length,
     // The three bands (./lists.tsx).
-    progressLines, doneLines, needCount, progressCount, weekCount,
+    progressLines, doneLines, needCount, progressCount, weekCount, weekLines,
     // Mobile polish 05: what is new since the last visit, band by band.
     needNew, progressNew, doneNew, newSince,
   };

@@ -153,6 +153,43 @@ test('up for a vote, approved and going live, live, and closed', () => {
   assert.equal(closed[1].tone, 'muted');
 });
 
+test('1 Dec 2026: a closed request ends at Closed, whatever its row still says, then names the change that went on', () => {
+  const { requestRail, earlierSteps } = loadTsx(MODEL);
+  // #7081: closed by vote while its change was still building; the stored row still said Building.
+  const building = standing({ stage: 'building', change: lead({ status: 'active' }) });
+  const steps = requestRail({
+    ...base, changes: [], standing: building, lead: null,
+    closed: { how: 'vote', at: '2026-11-26T10:00:00Z' },
+    spunOut: [{ id: 91, number: 7082 }],
+  });
+  assert.deepEqual(names(steps), ['Asked', 'Closed by vote', 'Change #7082 goes on in its own thread']);
+  const [, shut, went] = steps;
+  assert.equal(shut.now, true);
+  assert.equal(shut.icon, 'closed');
+  assert.equal(shut.tone, 'muted');
+  assert.equal(shut.at, '2026-11-26T10:00:00Z');
+  assert.equal(shut.since, false);
+  assert.equal(went.now, false);
+  assert.equal(went.after, true, 'after where it stands, never folded into the pile');
+  assert.deepEqual(JSON.parse(JSON.stringify(went.link.open)), { kind: 'spunOut', changeId: 91 });
+  assert.equal(words(went.link.label), 'Open its page');
+  assert.deepEqual(earlierSteps(steps).map((s) => s.key), ['asked']);
+  // On a project on GitHub a change is a PR; an admin's close and a plain one say so.
+  const gh = requestRail({ ...base, standing: building, closed: { how: 'admin', at: null }, spunOut: [{ id: 91, number: 7082 }], github: true });
+  assert.deepEqual(names(gh), ['Asked', 'Closed by an admin', 'Change PR 7082 goes on in its own thread']);
+  const plain = requestRail({ ...base, standing: building, closed: { how: 'plain', at: null } });
+  assert.deepEqual(names(plain), ['Asked', 'Closed']);
+  // Open, the row still words the last step.
+  assert.deepEqual(names(requestRail({ ...base, standing: building, closed: null, spunOut: [{ id: 91, number: 7082 }] })).slice(-1), ['Building']);
+  // The head passes how it closed, and what went on; the step opens the change's own page.
+  const head = read('frontend/src/features/dev-board/topic/request-head.tsx');
+  assert.match(head, /closed: r\.status\.closed \? \{ how: r\.status\.closedHow \|\| 'plain', at: r\.status\.closedAt \|\| null \} : null,\s*spunOut: threadRead\.data\?\.spunOut \|\| null,/);
+  assert.match(head, /if \(open\.kind === 'spunOut'\) \{\s*\/\/[^\n]*\n\s*\(window as any\)\.AppView\?\.openTopic\?\.\('proposal', open\.changeId\);/);
+  assert.match(read('public/js/app-view.js'), /closedHow: closed && !merged \? how : null,\s*closedAt: closed && !merged \? \(issue\.closedAt \|\| null\) : null,/);
+  assert.match(read(RAIL), /data-rail-after=\{s\.after \? '' : undefined\}/);
+  assert.match(read('public/css/app.css'), /\.dev-rail\[data-rail-fold="shut"\] \.dev-rail-step:not\(\[data-rail-now\], \[data-rail-after\]\) \{ display: none; \}/);
+});
+
 test('#7117 discussion: each update after the first is a step of its own', () => {
   const { changeRail } = loadTsx(MODEL);
   const gate = (over = {}) => ({ name: 'Votes', figure: '', tone: 'muted', done: false, note: [], ...over });
@@ -270,7 +307,9 @@ test('both heads portal the rail into its host', () => {
     assert.match(src, /\{rail \? createPortal\(<ThreadRail steps=\{railSteps\} onOpen=\{openRail\} current=\{openNow\} \/>, rail\) : null\}/, file);
   }
   const request = read('frontend/src/features/dev-board/topic/request-head.tsx');
-  assert.match(request, /if \(open\.kind === 'request' \|\| open\.kind === 'plan' \|\| open\.kind === 'track'\) \{\s*openStep\(page, open\);/, 'the request, a plan and the track open as a step over the card');
+  assert.match(request, /if \(open\.kind === 'request' \|\| open\.kind === 'track'\) \{\s*openStep\(page, open\);/, 'the request and the track open as a step over the card');
+  // 1 Dec 2026: a plan opens in the reader beside the thread, as every other way to read it does.
+  assert.match(request, /if \(open\.kind === 'plan'\) \{\s+const card = specs\.find\(\(spec\) => spec\.key === open\.key\);\s+if \(card\) void openRequestSpec\(card\);/, 'a plan opens in the reader');
   assert.match(request, /showChangeSection\(open\.changeId\)/, 'a competing change opens its own section');
 });
 
@@ -298,10 +337,11 @@ test('the stylesheet: beside the card on a wide page, a folded pile on a narrow 
   assert.ok(page > 0 && page < at && at < next, 'the block sits after the thread page\'s block');
   const block = css.slice(at, next);
   assert.match(block, /\.dev-request-rail:empty \{ display: none; \}/);
-  assert.match(block, /@media \(max-width: 1179\.98px\) \{\s*\.dev-rail\[data-rail-fold="shut"\] \.dev-rail-pile \{ display: flex; \}\s*\.dev-rail\[data-rail-fold="shut"\] \.dev-rail-step:not\(\[data-rail-now\]\) \{ display: none; \}/);
-  // The wide layout is the one `@media (min-width: 1180px)` block and nothing
-  // after it: a later narrow block (the phone's scale) is not part of it.
-  const wideAt = block.indexOf('@media (min-width: 1180px)');
+  assert.match(block, /@container thread-page \(max-width: 887\.98px\) \{\s*\.dev-rail\[data-rail-fold="shut"\] \.dev-rail-pile \{ display: flex; \}\s*\.dev-rail\[data-rail-fold="shut"\] \.dev-rail-step:not\(\[data-rail-now\], \[data-rail-after\]\) \{ display: none; \}/);
+  // The wide layout is the one `@container thread-page (min-width: 888px)`
+  // block and nothing after it: a later narrow block (the phone's scale) is
+  // not part of it. (1 Dec 2026: the page's width, not the window's.)
+  const wideAt = block.indexOf('@container thread-page (min-width: 888px)');
   let wideDepth = 0;
   let wideEnd = block.indexOf('{', wideAt);
   for (; wideEnd < block.length; wideEnd++) {
@@ -310,9 +350,12 @@ test('the stylesheet: beside the card on a wide page, a folded pile on a narrow 
   }
   const wide = block.slice(wideAt, wideEnd + 1);
   const scope = 'html:root:not(.in-side-panel) .gc-tab-body:not(:has(> .gc-spec-side-panel-open)) #dev-topic-thread:not(.dev-ws-side-page) .dev-request:has(.dev-request-rail:not(:empty))';
+  // Wherever the page is drawn: the full page, the bot tab's column and the
+  // Workshop's panel, with the reader open or not; the container decides.
+  const wideScope = 'html:root:not(.thread-page-any) :is(.gc-tab-body, .dev-ws-side-body):not(.thread-page-any) > #dev-topic-thread:not(.thread-page-any) .dev-request:has(.dev-request-rail:not(:empty))';
   const rules = wide.split('\n').filter((line) => /^\s*html/.test(line));
   assert.ok(rules.length >= 9, 'the wide layout has its rules');
-  for (const line of rules) assert.ok(line.trim().startsWith(scope), `scoped to a page and no open reader: ${line.trim().slice(0, 80)}`);
+  for (const line of rules) assert.ok(line.trim().startsWith(wideScope), `scoped to the thread page: ${line.trim().slice(0, 80)}`);
   assert.match(wide, /\.dev-request-scroll \{\s*display: grid;\s*grid-template-columns: minmax\(0, 1fr\) var\(--thread-rail-w\);/);
   assert.match(wide, /\.dev-request-rail \{\s*grid-column: 2;\s*grid-row: 1 \/ span 2;\s*align-self: start;\s*position: sticky;/);
   // The cards are cards at every width (a phone's three, a desktop's two
@@ -327,7 +370,7 @@ test('the stylesheet: beside the card on a wide page, a folded pile on a narrow 
   for (const line of cards.split('\n').filter((l) => /^html/.test(l))) {
     const reader = 'html:root .gc-tab-body:has(> .gc-spec-side-panel-open) .dev-request:has(.dev-request-rail:not(:empty)) .dev-request-sheet';
     assert.ok(line.startsWith(scope) || line.startsWith(panel) || line.startsWith(reader) || line.startsWith('html.in-side-panel.side-panel-beside-ai .dev-thread-kicker')
-      || line.startsWith('html:root #ai-screen .dev-private-thread'),
+      || line.startsWith('html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread'),
       `scoped as the wide layout is, or to a side panel: ${line.slice(0, 80)}`);
   }
   assert.match(cards, /--thread-card: var\(--thread-card-look, var\(--dc-sheet-fill\)\);/);
@@ -336,16 +379,16 @@ test('the stylesheet: beside the card on a wide page, a folded pile on a narrow 
 });
 
 // #7171: the rail's height cap was written for the wide sticky column, but it
-// applied at every width. Below 1180px the rail is in normal flow, has no
+// applied at every width. Below 888px of page the rail is in normal flow, has no
 // `overflow`, and its last step painted over the first reply. The cap now
 // lives only where the rail is sticky.
 test('the narrow rail is not height-capped', () => {
   const css = read('public/css/app.css');
 
-  // The ranges of every `@media (min-width: 1180px)` block, so what is left
+  // The ranges of every `@container thread-page (min-width: 888px)` block, so what is left
   // is every rule that applies at any other width.
   const ranges = [];
-  const header = '@media (min-width: 1180px)';
+  const header = '@container thread-page (min-width: 888px)';
   for (let i = 0; ;) {
     const at = css.indexOf(header, i);
     if (at < 0) break;
@@ -407,9 +450,11 @@ test("a phone's thread page uses one scale", () => {
   assert.equal(value('.dev-rail-name'), '0.9375rem');
   assert.equal(value('.dev-thread-foot-head'), '0.9375rem');
   assert.match(block, /\.messages-thread-name \{ font-size: 1\.125rem;/, "the head's title is the one larger line");
-  assert.match(block, /\.flex > \.truncate \{ font-size: 0\.9375rem; \}/, 'the reply name is the words\' size');
-  assert.match(block, /\.flex > \.shrink-0 \{ font-size: 0\.8125rem; \}/, 'the reply time is the times\' size');
-  assert.match(block, /\.gc-msg-content \{ font-size: 0\.9375rem; line-height: 1\.4; \}/, 'the reply words are 15 over 1.4');
+  // Dedupe step 2: the replies are Messages' own rows (MessageRowView), so
+  // Messages' rules size their name, time and words; this block sets none.
+  assert.doesNotMatch(block, /\.gc-msg > \.min-w-0/, 'no second scale for the replies');
+  assert.match(css, /html:root \.messages-message\.messages-message-bubble \.messages-message-head \{ [^}]*font-size: 15px;/, 'the reply name');
+  assert.match(css, /html:root \.messages-message\.messages-message-bubble \.messages-message-head time,\nhtml:root \.messages-message\.messages-message-bubble \.messages-message-head time ~ span \{ [^}]*font-size: 12px;/, 'the reply time');
 
   // No in-between size survives in it.
   for (const m of block.matchAll(/font-size:\s*([^;]+);/g)) {

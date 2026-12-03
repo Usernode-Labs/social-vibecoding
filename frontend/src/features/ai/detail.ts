@@ -25,6 +25,10 @@
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
+import { BOT_FLOORS, WORKSHOP_FLOORS, previewFit, threeNeeds, useRoom, workshopRoom, type DetailLayout } from '../detail/arrangement';
+
+export type { DetailLayout };
+
 /**
  * `preview` (Nov 2026) is a change's running preview standing in the column.
  * The column only makes room for it: the preview itself is drawn by the
@@ -117,13 +121,17 @@ export interface DetailState {
   raw: string | null;
 }
 
-export type DetailLayout = 'three' | 'halves' | 'full';
 export type DetailSurface = 'bot' | 'workshop' | 'topic';
 
-/** Where the bot page's three columns fit (the design preview's own breakpoint). */
-export const THREE_COLUMNS = '(min-width: 1500px)';
-/** Where the Workshop's list, page and detail fit side by side. */
-export const WORKSHOP_THREE = '(min-width: 1760px)';
+/** Where the bot page's three columns fit: its floors (../detail/arrangement.ts BOT_FLOORS). */
+export const THREE_COLUMNS = `(min-width: ${threeNeeds(BOT_FLOORS)}px)`;
+/**
+ * The Workshop's three columns are MEASURED (1 Dec 2026): from where its List
+ * starts to the window's edge, against WORKSHOP_FLOORS (useDetailLayout).
+ * This query is only what a window with no sidebar needs, kept for callers
+ * that cannot measure.
+ */
+export const WORKSHOP_THREE = `(min-width: ${threeNeeds(WORKSHOP_FLOORS)}px)`;
 /** Where a request's own page docks its detail beside the page. */
 export const TOPIC_DOCK = '(min-width: 1024px)';
 /** A phone: the detail takes the whole screen. */
@@ -136,9 +144,14 @@ export function detailThreeQuery(surface: DetailSurface): string {
   return THREE_COLUMNS;
 }
 
-/** The detail's layout on this surface, read from its own media queries. */
+/**
+ * The detail's layout on this surface. The Workshop measures its own room
+ * (../detail/arrangement.ts workshopRoom) and asks the one rule both pages
+ * ask, previewFit; a request's own page reads its dock query.
+ */
 export function useDetailLayout(surface: DetailSurface): DetailLayout {
   const [flags, setFlags] = useState({ phone: false, wide: false });
+  const room = useRoom(surface === 'workshop' ? workshopRoom : undefined);
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return undefined;
     const phone = window.matchMedia(DETAIL_PHONE);
@@ -152,21 +165,24 @@ export function useDetailLayout(surface: DetailSurface): DetailLayout {
       wide.removeEventListener?.('change', sync);
     };
   }, [surface]);
+  if (surface === 'workshop') return previewFit({ phone: flags.phone, room, floors: WORKSHOP_FLOORS });
   return detailLayout(surface, flags);
 }
 
 /**
  * Pure: how the detail stands beside the thread, by the surface and its
- * media flags. `three` on a topic page means docked beside the page, with its
- * own remembered width (there is no list there to make three columns of).
+ * media flags: `wide` is the surface's room already found to hold its three
+ * columns. The same rule as ../detail/arrangement.ts previewFit, which the
+ * pages that measure their room call directly. `three` on a topic page means
+ * docked beside the page, with its own remembered width (there is no list
+ * there to make three columns of).
  */
 export function detailLayout(
   surface: DetailSurface,
   { phone, wide }: { phone: boolean; wide: boolean },
 ): DetailLayout {
-  if (phone) return 'full';
-  if (surface === 'workshop') return wide ? 'three' : 'halves';
-  return wide ? 'three' : 'halves';
+  const floors = surface === 'workshop' ? WORKSHOP_FLOORS : BOT_FLOORS;
+  return previewFit({ phone, room: wide ? threeNeeds(floors) : 0, floors });
 }
 
 const CLOSED: DetailState = { entry: null, title: '', subtitle: null, canCopy: false, body: null, raw: null };
@@ -333,10 +349,11 @@ function drawnIn(doc: Document | undefined): boolean {
   try {
     const slot = doc.getElementById('gc-spec-side-panel');
     if (slot && slot.classList.contains('gc-spec-side-panel-open')) return true;
-    const pane = doc.querySelector('[data-ai-preview-pane]');
-    return !!pane
-      && typeof pane.getClientRects === 'function'
-      && pane.getClientRects().length > 0;
+    // The bot tab's preview pane, or the Workshop's beside its chat (1 Dec
+    // 2026, ../dev-board/list/beside-chat.tsx): whichever is on screen.
+    return Array.from(doc.querySelectorAll('[data-ai-preview-pane], [data-ws-chat-preview]')).some((pane) => (
+      typeof pane.getClientRects === 'function' && pane.getClientRects().length > 0
+    ));
   } catch {
     return false;
   }

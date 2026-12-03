@@ -177,6 +177,9 @@ test('a red release workflow is reported at once: the record and the admins noti
     running: RUNNING, runUrl: RUN_URL, runStatus: 'completed', runConclusion: 'failure',
     // This token cannot list the run's jobs: what failed stays unsaid.
     failedJob: null, failedStep: null, failedReason: null,
+    runId: 35461203746,
+    // Its one retry: this process has no writer to ask GitHub with.
+    retry: { at: new Date(now).toISOString(), runId: 35461203746, attempt: null, outcome: 'unavailable', status: null },
   });
   assert.equal(pool.queries.find((q) => /SET release_stall = \$1/.test(q.sql)).params[1], 10);
 
@@ -499,6 +502,7 @@ test('describe: the API block, resolved against the build that is answering', ()
   const quiet = {
     stalled: false, sha: null, prNumber: null, kind: null, since: null, detectedAt: null, running: null, runUrl: null,
     failedJob: null, failedStep: null, failedReason: null,
+    phase: null, retryAt: null, requestNumber: null, invisible: false, canRerun: false,
   };
   assert.deepEqual(releaseWatch.describe(null, RUNNING), quiet);
   assert.deepEqual(releaseWatch.describe({}, RUNNING), quiet, 'a row from before the column');
@@ -507,6 +511,7 @@ test('describe: the API block, resolved against the build that is answering', ()
     stalled: true, sha: MERGED, prNumber: 2589, kind: 'workflow_failed',
     since: record.since, detectedAt: record.detectedAt, running: RUNNING, runUrl: RUN_URL,
     failedJob: null, failedStep: null, failedReason: null,
+    phase: 'failed', retryAt: null, requestNumber: null, invisible: false, canRerun: false,
   }, 'a record from before the failure was read');
   assert.deepEqual(releaseWatch.describe({ release_stall: {
     ...record, failedJob: 'Audit all three lockfiles', failedStep: 'Run node scripts/security-audit.js', failedReason: '  ',
@@ -514,6 +519,7 @@ test('describe: the API block, resolved against the build that is answering', ()
     stalled: true, sha: MERGED, prNumber: 2589, kind: 'workflow_failed',
     since: record.since, detectedAt: record.detectedAt, running: RUNNING, runUrl: RUN_URL,
     failedJob: 'Audit all three lockfiles', failedStep: 'Run node scripts/security-audit.js', failedReason: null,
+    phase: 'failed', retryAt: null, requestNumber: null, invisible: false, canRerun: false,
   }, 'what failed, and an empty reason reads as none');
   assert.deepEqual(releaseWatch.describe({ release_stall: JSON.stringify(record) }, RUNNING).stalled, true, 'JSONB as text');
   // The build that is answering IS the stalled commit: the release landed

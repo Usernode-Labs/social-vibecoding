@@ -17,6 +17,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyFile } = require('./lib/legacy-script');
 const { englishPlatformI18n, message } = require('./lib/platform-i18n');
 
 const ROOT = path.join(__dirname, '..');
@@ -35,7 +36,7 @@ function appView() {
   c.PlatformI18n = englishPlatformI18n();
   vm.createContext(c);
   for (const p of ['public/js/merge-status.js', 'public/js/app-view.js']) {
-    vm.runInContext(fs.readFileSync(path.join(ROOT, p), 'utf8'), c);
+    legacyFile(p).runInContext(c);
   }
   vm.runInContext('globalThis.av = AppView', c);
   c.av.appData = { slug: 'example' };

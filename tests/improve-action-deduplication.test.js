@@ -17,6 +17,7 @@ const { message } = require('./lib/platform-i18n');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 const { loadTsx, renderToHtml, createElement } = require('./lib/render-tsx');
 const { decodeEntities } = require('./helpers/html-tokens');
 const { runModules, makeStoreStub } = require('./helpers/bundle-module');
@@ -185,7 +186,7 @@ function menuHarness(touch) {
   };
   sandbox.window = sandbox;
   vm.createContext(sandbox);
-  vm.runInContext(VIEW, sandbox);
+  legacyScript(VIEW).runInContext(sandbox);
   const { AppView } = sandbox;
   AppView.refreshDevChatSecretsState = () => {};
   for (const [method, action] of Object.entries({

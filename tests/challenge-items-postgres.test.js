@@ -56,7 +56,21 @@ async function connectPool() {
       slug TEXT, name TEXT,
       view_visibility TEXT NOT NULL DEFAULT 'public',
       self_hosted BOOLEAN NOT NULL DEFAULT FALSE,
-      repo_url TEXT);
+      repo_url TEXT, manifest_snapshot JSONB);
+    CREATE TABLE app_activity (
+      id BIGSERIAL PRIMARY KEY,
+      user_id INTEGER REFERENCES users(id),
+      app_id INTEGER REFERENCES apps(id),
+      date DATE NOT NULL,
+      seconds_spent INTEGER NOT NULL DEFAULT 0);
+    -- #7329: the apps picked for each week.
+    CREATE TABLE challenge_week_apps (
+      week_start DATE NOT NULL,
+      position SMALLINT NOT NULL,
+      app_id INTEGER NOT NULL REFERENCES apps(id) ON DELETE CASCADE,
+      set_by INTEGER, set_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      PRIMARY KEY (week_start, position),
+      UNIQUE (week_start, app_id));
     CREATE TABLE app_collaborators (
       app_id INTEGER NOT NULL REFERENCES apps(id),
       user_id INTEGER NOT NULL REFERENCES users(id),
@@ -498,6 +512,67 @@ test('the itemized list against a real PostgreSQL', async (t) => {
     // Up for vote first, then the live ones, then closed.
     assert.equal(data.items[0].state, 'up_for_vote');
     assert.equal(data.items[data.items.length - 1].state, 'closed');
+  });
+
+  // #7329: the week's picks, each row's word read off the same seconds and
+  // credits the scorer pays by.
+  await t.test('this week\'s apps read as Try it, Tried or Yours', async () => {
+    const viewer = await seedUser(pool, 'triallist');
+    const other = await seedUser(pool, 'appmaker');
+    const challengeId = await seedChallenge(pool, eventId, {
+      measure: 'TRY_FEATURED_APPS', target: 1, points: 300, category: 'WEEKLY',
+    });
+    const week = new Date(rules.weekStartMs(NOW)).toISOString().slice(0, 10);
+    const today = new Date(NOW).toISOString().slice(0, 10);
+
+    await seedApp(pool, { id: 21, communityId: 1, createdBy: other, slug: 'orbit-chess', name: 'Orbit Chess' });
+    await seedApp(pool, { id: 22, communityId: 1, createdBy: viewer, slug: 'word-garden', name: 'Word Garden' });
+    await seedApp(pool, { id: 23, communityId: 1, createdBy: other, slug: 'story-dice', name: 'Story Dice' });
+    await pool.query(
+      `UPDATE apps SET manifest_snapshot = '{"description":"Quick chess against friends."}'::jsonb WHERE id = 21`);
+    for (const [position, appId] of [[1, 21], [2, 22], [3, 23]]) {
+      await pool.query(
+        'INSERT INTO challenge_week_apps (week_start, position, app_id) VALUES ($1::date, $2, $3)', [week, position, appId]);
+    }
+    // Ten seconds in Orbit Chess: the scorer's floor.
+    await pool.query(
+      'INSERT INTO app_activity (user_id, app_id, date, seconds_spent) VALUES ($1, 21, $2::date, 12)', [viewer, today]);
+    // Two seconds in Story Dice: looked, not tried.
+    await pool.query(
+      'INSERT INTO app_activity (user_id, app_id, date, seconds_spent) VALUES ($1, 23, $2::date, 2)', [viewer, today]);
+
+    const data = await challengeItems(pool, { userId: viewer, challengeId, now: NOW });
+    assert.equal(data.measure, 'TRY_FEATURED_APPS');
+    assert.equal(data.weekly, true);
+    assert.equal(data.week_start, week);
+    assert.deepEqual(data.items.map((i) => i.status), ['tried', 'own', 'not_tried']);
+    assert.deepEqual(data.items.map((i) => i.key), [
+      `week-app:${week}:21`, `week-app:${week}:22`, `week-app:${week}:23`,
+    ]);
+    assert.equal(data.items[0].title, 'Orbit Chess');
+    assert.equal(data.items[0].description, 'Quick chess against friends.');
+    assert.deepEqual(data.items[0].link, { kind: 'app', slug: 'orbit-chess' });
+
+    // A credit alone is Tried, even with no seconds recorded on this copy.
+    await pool.query(
+      `INSERT INTO user_activities (user_id, season_event_id, activity_type, points, metadata, activity_at, challenge_id)
+       VALUES ($1, 1, 'challenge_scoring', 300, $2, $3, $4)`,
+      [viewer, JSON.stringify({ source_key: `week-app:${week}:23` }), new Date(NOW - HOUR), challengeId]);
+    const credited = await challengeItems(pool, { userId: viewer, challengeId, now: NOW });
+    assert.deepEqual(credited.items.map((i) => i.status), ['tried', 'own', 'tried']);
+
+    // The list is one for the whole platform: a second challenge scoring the
+    // same measure reads the same picks.
+    const otherChallenge = await seedChallenge(pool, eventId, {
+      measure: 'TRY_FEATURED_APPS', target: 1, points: 300, category: 'WEEKLY',
+    });
+    const sameList = await challengeItems(pool, { userId: viewer, challengeId: otherChallenge, now: NOW });
+    assert.deepEqual(sameList.items.map((i) => i.key), data.items.map((i) => i.key));
+
+    // A week nobody picked has no rows at all, so the page says so.
+    await pool.query('DELETE FROM challenge_week_apps WHERE week_start = $1::date', [week]);
+    const empty = await challengeItems(pool, { userId: viewer, challengeId, now: NOW });
+    assert.deepEqual(empty.items, []);
   });
 
   await t.test('a challenge another measure scores has no list', async () => {

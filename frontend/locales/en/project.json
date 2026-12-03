@@ -724,12 +724,12 @@
     "description": "Word under the first stop of the path on the Workshop tab's front page, under the standard look (a yellow circle): the requests nobody is building yet and that are not up for a vote. Pressing it opens the board narrowed to them."
   },
   "workshop.front.path.asked.line_one": {
-    "text": "{{count}} waiting",
-    "description": "Line under \"Asked\" on the path of the Workshop tab's front page, under the standard look: how many requests are waiting. Never shown for zero."
+    "text": "{{count}} suggestion",
+    "description": "Line under \"Asked\" on the path of the Workshop tab's front page, under the standard look: how many requests are at the Asked stop (people's suggestions nobody is building yet and that are not up for a vote). Never shown for zero."
   },
   "workshop.front.path.asked.line_other": {
-    "text": "{{count}} waiting",
-    "description": "Line under \"Asked\" on the path of the Workshop tab's front page, under the standard look: how many requests are waiting. Never shown for zero."
+    "text": "{{count}} suggestions",
+    "description": "Line under \"Asked\" on the path of the Workshop tab's front page, under the standard look: how many requests are at the Asked stop (people's suggestions nobody is building yet and that are not up for a vote). Never shown for zero."
   },
   "workshop.front.path.building.word": {
     "text": "Being built",
@@ -2065,7 +2065,7 @@
   },
   "hub.discussion.signInToPost": {
     "text": "Sign in to post",
-    "description": "At the far end of the \"Start a post…\" box on a public project's Discussion, as a signed-out visitor sees it: the box asks them to sign in before they can post."
+    "description": "At the far end of the \"Start a post…\" box on a public project's Discussion, and of the reply box under a post's replies, as a signed-out visitor sees them: the box asks them to sign in before they can post or reply."
   },
   "hub.discussion.reply.placeholder": {
     "text": "Reply in thread…",
@@ -3153,11 +3153,35 @@
   },
   "topic.change.gate.fix": {
     "text": "Fix it",
-    "description": "Main button on the Testing card of a change's page, and in its list of checks, when its automated checks failed, shown to the change's author: opens their chat with Homeroom bot about this change, where they can ask it to fix what failed. \"It\" is what failed."
+    "description": "Main button on the Testing card of a change's page, and in its list of checks, when its automated checks failed, shown to the change's author. For a change made in the author's own coding tool it writes a ready message to Homeroom bot in the page's reply box, asking it to fix what failed; for any other change it opens their chat with Homeroom bot about this change. \"It\" is what failed."
   },
   "topic.change.gate.fixNote": {
     "text": "Fix it opens your chat with Homeroom bot about this change, where you can ask it to fix what failed.",
-    "description": "Line under the Fix it button on the Testing card of a change's page, shown to the change's author. \"Homeroom bot\" is the name of Homeroom's assistant; keep it as it is. The \"it\" after \"ask\" is Homeroom bot."
+    "description": "Line under the Fix it button on the Testing card of a change's page, shown to the change's author when the change was made on Homeroom, where Fix it opens their private chat with Homeroom bot. \"Homeroom bot\" is the name of Homeroom's assistant; keep it as it is. The \"it\" after \"ask\" is Homeroom bot."
+  },
+  "topic.change.gate.fixNoteThread": {
+    "text": "Fix it writes a message to Homeroom bot in the reply box below. Send it, and Homeroom bot replies in this thread and updates your change.",
+    "description": "Line under the Fix it button on the Testing card of a change's page, shown to the change's author when they made the change in their own coding tool: Fix it puts a ready message to Homeroom bot in the page's reply box, which they send themselves. \"Homeroom bot\" is the name of Homeroom's assistant; keep it as it is."
+  },
+  "topic.change.gate.fixPrivately": {
+    "text": "Ask privately instead",
+    "description": "Quiet button under a change on its own page and on a request's page, shown to the change's author when its checks failed and its Fix it button writes a message to Homeroom bot in the page's thread: opens their private chat with Homeroom bot about this change instead."
+  },
+  "topic.change.gate.fixAsk": {
+    "text": "please fix what failed in PR {{number}}: {{test}}.",
+    "description": "The ready message Fix it writes in the reply box of a change's page, after an @ mention of Homeroom bot that stays in front of it. The person can edit it before sending. {{number}} is the change's pull request number; {{test}} is the name of the first test or check that failed, as written in the code."
+  },
+  "topic.change.gate.fixAskChecks": {
+    "text": "please fix the failing checks in PR {{number}}.",
+    "description": "The ready message Fix it writes in the reply box of a change's page, after an @ mention of Homeroom bot that stays in front of it, when no failing test is named. The person can edit it before sending. {{number}} is the change's pull request number."
+  },
+  "topic.change.gate.fixAskUnnumbered": {
+    "text": "please fix what failed in this change: {{test}}.",
+    "description": "The ready message Fix it writes in the reply box of a change's page, after an @ mention of Homeroom bot that stays in front of it, for a change with no pull request number yet. The person can edit it before sending. {{test}} is the name of the first test or check that failed, as written in the code."
+  },
+  "topic.change.gate.fixAskChecksUnnumbered": {
+    "text": "please fix the failing checks in this change.",
+    "description": "The ready message Fix it writes in the reply box of a change's page, after an @ mention of Homeroom bot that stays in front of it, for a change with no pull request number and no failing test named. The person can edit it before sending."
   },
   "topic.change.gate.closesHead_one": {
     "text": "Closes {{count}} request when it merges",
@@ -4727,26 +4751,6 @@
     "text": "Unarchive",
     "description": "Button on a row of the archived-sessions list: restores that coding session. A verb."
   },
-  "card.fold.fold": {
-    "text": "Fold the card",
-    "description": "Accessible name of the mark at the top right of an open card: collapses the card back to its one-row form. \"Fold\" is a verb."
-  },
-  "card.fold.new": {
-    "text": "new",
-    "description": "Small lower-case marker after an item's title in a project's lists: the item arrived or changed since the person's last visit."
-  },
-  "card.fold.placing": {
-    "text": "placing…",
-    "description": "Small lower-case marker after an item's title on the Workshop tab while Homeroom is still sorting the item into one of the project's themes."
-  },
-  "card.fold.placingTitle": {
-    "text": "Being placed into a category",
-    "description": "Tooltip on the \"placing…\" marker after an item's title: Homeroom is still sorting the item into a theme."
-  },
-  "card.fold.openCard": {
-    "text": "Open card",
-    "description": "Link button on an unfolded card: goes to that proposal's or request's own page. \"Open\" is a verb."
-  },
   "feedThread.reply.placeholder": {
     "text": "Reply…",
     "description": "Placeholder of the reply box under an open card: the person writes a reply in that proposal's or request's discussion thread. A verb."
@@ -4854,6 +4858,10 @@
   "menu.settings.back": {
     "text": "Back to the menu",
     "description": "Accessible name of the heading button at the top of the settings panel in a project's ⋯ menu: returns from the settings rows to the menu's first list."
+  },
+  "menu.settings.pencil": {
+    "text": "Settings & rules for {{project}}",
+    "description": "Tooltip and accessible name of the round pencil button on the first line of a project's task list head (the Workshop's list, or the Homeroom bot tab with one project picked). It opens that project's Settings & rules panel directly. {{project}} is the project's name."
   },
   "menu.settings.group.people": {
     "text": "People and rules",
@@ -5071,37 +5079,161 @@
     "text": "Merge again while main’s tests fail. The pause returns if a later merge fails them too.",
     "description": "Tooltip of the Resume merges button on a project's amber \"merges are paused\" banner, for an admin. \"main\" is the name of the main code branch and stays as it is; \"tests\" are its automated tests. \"Merge\" is a verb."
   },
-  "pause.confirming.plain": {
-    "text": "Main’s tests failed once. Re-running to confirm. Merges are paused meanwhile.",
-    "description": "Amber banner at the top of a project's page after the automated tests of the main code branch failed once and are being run again. \"main\" is the branch's name and stays as it is. Keep it short: it is read on a phone."
+  "pause.fix.working": {
+    "text": "Main’s tests are failing, so merges are paused. Homeroom bot is fixing it.",
+    "description": "Sentence of the amber banner at the top of a project’s page while merges are paused because the automated tests of the main code branch fail. \"main\" is the branch’s name and stays as it is. Homeroom bot (the platform's assistant, a name) is working on the request to fix them. Keep it short: it is read on a phone."
   },
-  "pause.confirming.since": {
-    "text": "Main’s tests failed once since {{commit}}. Re-running to confirm. Merges are paused meanwhile.",
-    "description": "Amber banner at the top of a project's page after the automated tests of the main code branch failed once and are being run again. {{commit}} is the short code of the commit since which they fail. \"main\" stays as it is. Keep it short: it is read on a phone."
+  "pause.fix.ready": {
+    "text": "Main’s tests are failing, so merges are paused. Homeroom bot’s fix is ready.",
+    "description": "Sentence of the amber banner at the top of a project’s page while merges are paused because the automated tests of the main code branch fail. \"main\" is the branch’s name and stays as it is. Homeroom bot's change that fixes them is up for a vote. Keep it short: it is read on a phone."
   },
-  "pause.confirming.test": {
-    "text": "Main’s tests failed once: {{test}}. Re-running to confirm. Merges are paused meanwhile.",
-    "description": "Amber banner at the top of a project's page after the automated tests of the main code branch failed once and are being run again. {{test}} is the name of the first failing test, as the test run printed it. \"main\" stays as it is. Keep it short."
+  "pause.fix.merged": {
+    "text": "The fix is in. Checking main again; merges resume when it passes.",
+    "description": "Sentence of the amber banner at the top of a project’s page while merges are paused because the automated tests of the main code branch fail. \"main\" is the branch’s name and stays as it is. The change that fixes them has merged and the tests are being run again on main. Keep it short: it is read on a phone."
   },
-  "pause.confirming.sinceTest": {
-    "text": "Main’s tests failed once since {{commit}}: {{test}}. Re-running to confirm. Merges are paused meanwhile.",
-    "description": "Amber banner at the top of a project's page after the automated tests of the main code branch failed once and are being run again. {{commit}} is the short code of the commit since which they fail; {{test}} the first failing test. \"main\" stays as it is. Keep it short."
+  "pause.fix.stuck": {
+    "text": "Main’s tests are failing, so merges are paused. Homeroom bot couldn’t fix it on its own.",
+    "description": "Sentence of the amber banner at the top of a project’s page while merges are paused because the automated tests of the main code branch fail. \"main\" is the branch’s name and stays as it is. Homeroom bot stopped or handed the fix request back to people. Keep it short: it is read on a phone."
   },
-  "pause.paused.plain": {
-    "text": "Merges are paused: main’s tests are failing. They resume once a fix lands or an admin resumes them.",
-    "description": "Amber banner at the top of a project's page while the automated tests of the main code branch fail, so approved proposals are not merged. \"main\" is the branch's name and stays as it is; \"resumes\" (verb) is what an admin does with the banner's button. Keep it short."
+  "pause.fix.looking": {
+    "text": "Main’s tests are failing, so merges are paused. Homeroom bot is looking into it.",
+    "description": "Sentence of the amber banner at the top of a project’s page while merges are paused because the automated tests of the main code branch fail. \"main\" is the branch’s name and stays as it is. No request to fix them has been filed yet. Keep it short: it is read on a phone."
   },
-  "pause.paused.since": {
-    "text": "Merges are paused: main’s tests have failed since {{commit}}. They resume once a fix lands or an admin resumes them.",
-    "description": "Amber banner at the top of a project's page while the automated tests of the main code branch fail, so approved proposals are not merged. {{commit}} is the short code of the commit since which they fail. \"main\" stays as it is. Keep it short."
+  "pause.tag.planning": {
+    "text": "Planning the fix",
+    "description": "Small status tag with a turning mark on the amber banner at the top of a project’s page while merges are paused because the automated tests of the main code branch fail. \"main\" is the branch’s name and stays as it is. Homeroom bot is reading the fix request and planning the fix."
   },
-  "pause.paused.test": {
-    "text": "Merges are paused: main’s tests are failing: {{test}}. They resume once a fix lands or an admin resumes them.",
-    "description": "Amber banner at the top of a project's page while the automated tests of the main code branch fail, so approved proposals are not merged. {{test}} is the name of the first failing test, as the test run printed it. \"main\" stays as it is. Keep it short."
+  "pause.tag.building": {
+    "text": "Building the fix",
+    "description": "Small status tag with a turning mark on the amber banner at the top of a project’s page while merges are paused because the automated tests of the main code branch fail. \"main\" is the branch’s name and stays as it is. Homeroom bot is building the fix; shown when how long it has been building is not known."
   },
-  "pause.paused.sinceTest": {
-    "text": "Merges are paused: main’s tests have failed since {{commit}}: {{test}}. They resume once a fix lands or an admin resumes them.",
-    "description": "Amber banner at the top of a project's page while the automated tests of the main code branch fail, so approved proposals are not merged. {{commit}} is the short code of the commit since which they fail; {{test}} the first failing test. \"main\" stays as it is. Keep it short."
+  "pause.tag.buildingFor": {
+    "text": "Building the fix · {{minutes}} min",
+    "description": "Small status tag with a turning mark on the amber banner at the top of a project’s page while merges are paused because the automated tests of the main code branch fail. \"main\" is the branch’s name and stays as it is. Homeroom bot is building the fix. {{minutes}} is how many minutes it has been building; \"min\" is short for minutes."
+  },
+  "pause.tag.checking": {
+    "text": "Checking the fix",
+    "description": "Small status tag with a turning mark on the amber banner at the top of a project’s page while merges are paused because the automated tests of the main code branch fail. \"main\" is the branch’s name and stays as it is. The automated checks of the fix are running."
+  },
+  "pause.tag.vote": {
+    "text": "Up for a vote",
+    "description": "Small status tag on the amber banner at the top of a project’s page while merges are paused because the automated tests of the main code branch fail. \"main\" is the branch’s name and stays as it is. The fix is up for the group's vote; shown when the vote count is not known."
+  },
+  "pause.tag.voteCount": {
+    "text": "Up for a vote · {{yes}} of {{required}}",
+    "description": "Small status tag on the amber banner at the top of a project’s page while merges are paused because the automated tests of the main code branch fail. \"main\" is the branch’s name and stays as it is. The fix is up for the group's vote: {{yes}} people approved it so far, out of the {{required}} approvals it needs."
+  },
+  "pause.tag.checkingMain": {
+    "text": "Checking main",
+    "description": "Small status tag with a turning mark on the amber banner at the top of a project’s page while merges are paused because the automated tests of the main code branch fail. \"main\" is the branch’s name and stays as it is. The fix has merged and main's tests are running again."
+  },
+  "pause.action.follow": {
+    "text": "Follow the fix",
+    "description": "Button on the amber banner at the top of a project’s page while merges are paused because the automated tests of the main code branch fail. \"main\" is the branch’s name and stays as it is. Opens the request Homeroom bot is fixing them in: its plan, change, tests and vote."
+  },
+  "pause.action.vote": {
+    "text": "Vote on the fix",
+    "description": "Button on the amber banner at the top of a project’s page while merges are paused because the automated tests of the main code branch fail. \"main\" is the branch’s name and stays as it is. Shown to someone who can still vote on the change that fixes them; opens where its vote is. 'Vote' is a verb."
+  },
+  "pause.action.look": {
+    "text": "Take a look",
+    "description": "Button on the amber banner at the top of a project’s page while merges are paused because the automated tests of the main code branch fail. \"main\" is the branch’s name and stays as it is. Homeroom bot could not fix them on its own; opens the fix request so a person can pick it up."
+  },
+  "releaseStall.member.notLive": {
+    "text": "Homeroom's latest update isn't live yet. Homeroom bot is looking into it.",
+    "description": "Banner above the platform project's Workshop list, shown to members (not admins) when a merged change of Homeroom itself failed to go live even after an automatic retry, or got stuck. Homeroom bot has been asked to fix it; a 'Follow it' link to that request may follow."
+  },
+  "releaseStall.followIt": {
+    "text": "Follow it",
+    "description": "Link at the end of the release banner on the platform project's Workshop: opens the request Homeroom bot was given about a release that failed, to follow its progress. 'Follow' is a verb."
+  },
+  "releaseStall.rerun": {
+    "text": "Re-run release",
+    "description": "Button in the release banner on the platform project's Workshop, for full admins only: asks GitHub to run the failed release workflow's failed jobs again. 'Re-run' is a verb."
+  },
+  "releaseStall.rerunning": {
+    "text": "Re-running…",
+    "description": "The 'Re-run release' button in the platform project's Workshop release banner while its request to GitHub is under way."
+  },
+  "releaseStall.rerunAsked": {
+    "text": "Asked GitHub to re-run it.",
+    "description": "Short line in the platform project's Workshop release banner after a full admin pressed 'Re-run release' and GitHub accepted the re-run."
+  },
+  "releaseStall.rerunFailed": {
+    "text": "GitHub did not take the re-run. Try again, or re-run it on GitHub.",
+    "description": "Short line in the platform project's Workshop release banner after a full admin pressed 'Re-run release' and the request did not go through."
+  },
+  "releaseStall.admin.retrying.pr": {
+    "text": "The release of PR {{pr}} failed. Retrying it once automatically.",
+    "description": "On the platform project's Workshop, in the banner above the list, for admins: the release workflow for a merged pull request failed, and Homeroom has asked GitHub to run it again once. {{pr}} is the pull request's number. A quiet grey line, not a warning."
+  },
+  "releaseStall.admin.retrying.commit": {
+    "text": "The release of commit {{commit}} failed. Retrying it once automatically.",
+    "description": "On the platform project's Workshop, in the banner above the list, for admins: as the PR version, for a commit pushed straight to main. {{commit}} is the commit's short id."
+  },
+  "releaseStall.admin.slow.pr": {
+    "text": "The release of PR {{pr}} is taking longer than usual.",
+    "description": "On the platform project's Workshop, in the banner above the list, for admins: the release workflow for a merged pull request is still running well past its usual few minutes. {{pr}} is the pull request's number. A quiet grey line."
+  },
+  "releaseStall.admin.slow.commit": {
+    "text": "The release of commit {{commit}} is taking longer than usual.",
+    "description": "On the platform project's Workshop, in the banner above the list, for admins: as the PR version, for a commit pushed straight to main. {{commit}} is the commit's short id."
+  },
+  "releaseStall.admin.failedTwice.pr": {
+    "text": "The release of PR {{pr}} failed twice. Homeroom bot is looking into it.",
+    "description": "On the platform project's Workshop, in the banner above the list, for admins: the release workflow for a merged pull request failed, the automatic retry failed too, and Homeroom bot was asked to fix it. {{pr}} is the pull request's number. An amber warning."
+  },
+  "releaseStall.admin.failedTwice.commit": {
+    "text": "The release of commit {{commit}} failed twice. Homeroom bot is looking into it.",
+    "description": "On the platform project's Workshop, in the banner above the list, for admins: as the PR version, for a commit pushed straight to main. {{commit}} is the commit's short id."
+  },
+  "releaseStall.admin.failed.pr": {
+    "text": "The release of PR {{pr}} failed, and it could not be retried. Homeroom bot is looking into it.",
+    "description": "On the platform project's Workshop, in the banner above the list, for admins: the release workflow for a merged pull request failed and Homeroom was not allowed to run it again, so Homeroom bot was asked to fix it. {{pr}} is the pull request's number. An amber warning."
+  },
+  "releaseStall.admin.failed.commit": {
+    "text": "The release of commit {{commit}} failed, and it could not be retried. Homeroom bot is looking into it.",
+    "description": "On the platform project's Workshop, in the banner above the list, for admins: as the PR version, for a commit pushed straight to main. {{commit}} is the commit's short id."
+  },
+  "releaseStall.admin.stuck.pr": {
+    "text": "PR {{pr}} built, but the site hasn't switched to it. Homeroom bot is looking into it.",
+    "description": "On the platform project's Workshop, in the banner above the list, for admins: the release of a merged pull request was built and published, but the running site is still the previous version; Homeroom bot was asked to fix it. {{pr}} is the pull request's number. An amber warning."
+  },
+  "releaseStall.admin.stuck.commit": {
+    "text": "Commit {{commit}} built, but the site hasn't switched to it. Homeroom bot is looking into it.",
+    "description": "On the platform project's Workshop, in the banner above the list, for admins: as the PR version, for a commit pushed straight to main. {{commit}} is the commit's short id."
+  },
+  "releaseStall.admin.unknown.pr": {
+    "text": "PR {{pr}} merged, but no release run could be found for it. Homeroom bot is looking into it.",
+    "description": "On the platform project's Workshop, in the banner above the list, for admins: a merged pull request has not gone live and GitHub shows no release workflow run for it; Homeroom bot was asked to look. {{pr}} is the pull request's number. An amber warning."
+  },
+  "releaseStall.admin.unknown.commit": {
+    "text": "Commit {{commit}} landed on main, but no release run could be found for it. Homeroom bot is looking into it.",
+    "description": "On the platform project's Workshop, in the banner above the list, for admins: as the PR version, for a commit pushed straight to main. {{commit}} is the commit's short id."
+  },
+  "releaseStall.admin.invisible.pr": {
+    "text": "PR {{pr}} only changed tests, so nothing visible is waiting. It goes out with the next release.",
+    "description": "On the platform project's Workshop, in the banner above the list, for admins: the release of a merged pull request is stuck, but every change waiting changed only tests or documentation, so nobody using Homeroom would notice; the next release carries it. {{pr}} is the pull request's number. A quiet grey line."
+  },
+  "releaseStall.admin.invisible.commit": {
+    "text": "Commit {{commit}} only changed tests, so nothing visible is waiting. It goes out with the next release.",
+    "description": "On the platform project's Workshop, in the banner above the list, for admins: as the PR version, for a commit pushed straight to main. {{commit}} is the commit's short id."
+  },
+  "releaseStall.admin.tag.retrying": {
+    "text": "Retrying the release",
+    "description": "Working tag, with a turning mark, in the admins' release banner on the platform project's Workshop: Homeroom is running the failed release once more."
+  },
+  "releaseStall.admin.tag.releasing": {
+    "text": "Releasing",
+    "description": "Working tag, with a turning mark, in the admins' release banner on the platform project's Workshop: the release is still running, when how long it has taken is not known."
+  },
+  "releaseStall.admin.tag.releasingFor_one": {
+    "text": "Releasing · {{count}} min",
+    "description": "Working tag, with a turning mark, in the admins' release banner on the platform project's Workshop: the release is still running, and has taken {{count}} minute since the change merged. 'min' is short for minutes."
+  },
+  "releaseStall.admin.tag.releasingFor_other": {
+    "text": "Releasing · {{count}} min",
+    "description": "Working tag, with a turning mark, in the admins' release banner on the platform project's Workshop: the release is still running, and has taken {{count}} minutes since the change merged, e.g. 'Releasing · 14 min'. 'min' is short for minutes."
   },
   "releaseStall.openRun": {
     "text": "Open the workflow run",
@@ -7075,18 +7207,6 @@
     "text": "The votes so far",
     "description": "Second line in the header of the panel that opens over a change's card when its up-for-a-vote or voted step is pressed in the \"How it got here\" timeline: the panel holds who has voted on the change and how many more votes it needs."
   },
-  "topic.card.layer.planBy": {
-    "text": "The plan, by {{name}}",
-    "description": "Second line in the header of the panel that opens over a thread's card when the Planned step is pressed in the \"How it got here\" timeline. {{name}} is who posted the plan: a username or Homeroom bot."
-  },
-  "topic.card.layer.planLoading": {
-    "text": "Loading the plan…",
-    "description": "Shown in the panel that opens over a thread's card while the plan's text is being fetched."
-  },
-  "topic.card.layer.planFailed": {
-    "text": "The plan could not be loaded. Close this and try again.",
-    "description": "Shown in the panel that opens over a thread's card when the plan's text could not be fetched."
-  },
   "topic.card.layer.requestSub": {
     "text": "The request, as {{name}} wrote it",
     "description": "Second line in the header of the panel that opens over a request's card when the Asked step is pressed in the \"How it got here\" timeline: the panel shows the request's own text. {{name}} is the username of who asked."
@@ -7101,7 +7221,35 @@
   },
   "topic.card.foot.readPlan": {
     "text": "Read plan",
-    "description": "Button at the foot of a request's card when it has a plan: opens the plan over the card."
+    "description": "Button at the foot of a request's card when it has a plan with no card of its own (one a person posted, or Homeroom bot's copy on GitHub): opens the plan in the reader beside the thread."
+  },
+  "topic.card.foot.build": {
+    "text": "Build it",
+    "description": "Main button at the foot of a request's card while Homeroom bot's plan for it waits: starts building what the plan describes, with the answers picked in the plan's card. Any member of the community may press it. The same words as the button on the plan card in the chat with Homeroom bot."
+  },
+  "topic.card.foot.changePlan": {
+    "text": "Change something",
+    "description": "Second button at the foot of a request's card while Homeroom bot's plan for it waits, beside Build it: starts a reply on the request that quotes the plan, so the bot can write a new version of it."
+  },
+  "topic.card.foot.ask.overlaps": {
+    "text": "Request #{{other}} changes the same part of the app. Which should be built first?",
+    "description": "A row at the foot of a request's card, for the person who asked for it, on a note Homeroom bot wrote before 1 Dec 2026 saying that another request changes the same part of the app (it no longer writes this kind, but the old notes keep their choices). {{other}} is that request's number. Its Choose button opens the bot's choices (build the other first, build this one first, keep them separate)."
+  },
+  "topic.card.foot.ask.partOf": {
+    "text": "This looks like part of request #{{other}}. Should it be built with it?",
+    "description": "A row at the foot of a request's card, for the person who asked for it, when Homeroom bot found that this request is one piece of a larger one. {{other}} is the larger request's number. Its Choose button opens the bot's choices (fold it in, build this one first, keep it separate)."
+  },
+  "topic.card.foot.ask.duplicate": {
+    "text": "This asks for the same thing as request #{{other}}. Close this one, or keep both?",
+    "description": "A row at the foot of a request's card, for the person who asked for it, when Homeroom bot found that another request asks for the same thing. {{other}} is that request's number. Its Choose button opens the bot's choices (propose closing this one as a duplicate, or keep both)."
+  },
+  "topic.card.foot.ask.unnamed": {
+    "text": "Homeroom bot found another request like this one. What should happen?",
+    "description": "A row at the foot of a request's card, for the person who asked for it, when Homeroom bot found another request like it but its note does not say which one. Its Choose button opens the bot's choices."
+  },
+  "topic.card.foot.ask.choose": {
+    "text": "Choose",
+    "description": "Button in the row at the foot of a request's card where Homeroom bot asks about another request like it: opens the bot's choices in the same row. A verb."
   },
   "topic.card.ballot.choosing_one": {
     "text": "Choosing between {{count}} change",
@@ -7278,5 +7426,377 @@
   "topic.rail.byBot": {
     "text": "By Homeroom bot.",
     "description": "Line under a step in the \"How it got here\" timeline: Homeroom bot made the update. Used when the update names no person."
+  },
+  "boardList.view.name": {
+    "text": "How to show All items",
+    "description": "Accessible name of the two-option switch at the top of a project's All items page, which shows its requests and changes either as the board's columns or as one list."
+  },
+  "boardList.view.board": {
+    "text": "Board",
+    "description": "One of two options of the switch at the top of a project's All items page: show the requests and changes as the board's four columns (Requests, Underway, Waiting for approval, Done). The other option is List."
+  },
+  "boardList.view.list": {
+    "text": "List",
+    "description": "One of two options of the switch at the top of a project's All items page: show the requests and changes as one list in groups (Needs you, Waiting on someone, In progress, Done). The other option is Board."
+  },
+  "boardList.yours.label": {
+    "text": "Only your work",
+    "description": "Label of a checkbox at the top of a project's All items page, in its List view. Ticked, the list shows only the person's own work on this project, the same threads the Homeroom bot tab lists for them."
+  },
+  "boardList.switch.label": {
+    "text": "{{project}}: switch to another community's list",
+    "description": "Tooltip and screen-reader name of the chip at the end of the filters' line on a project's All items page, in its List view, which shows the project's name. It opens the Your communities switcher: picking a community opens that community's list, and All projects opens the Homeroom bot tab. {{project}} is the project the list is of."
+  },
+  "boardList.group.needs": {
+    "text": "Needs you",
+    "description": "Heading of the first group of the List view of a project's All items page: the things waiting on the person reading (a vote they owe, a plan to review, a question to answer, their own change to fix). Followed by how many there are."
+  },
+  "boardList.group.others": {
+    "text": "Waiting on someone",
+    "description": "Heading of a group of the List view of a project's All items page: requests where Homeroom bot is waiting for someone to OK a plan, answer a question or decide, then requests nobody has started, which come last. Followed by how many wait on an answer."
+  },
+  "boardList.group.progress": {
+    "text": "In progress",
+    "description": "Heading of a group of the List view of a project's All items page: open work that is moving, from work being made to changes waiting for approval. Followed by how many there are."
+  },
+  "boardList.notStarted": {
+    "text": "Not started",
+    "description": "Grey tag at the end of a row in the Waiting on someone group of the List view of a project's All items page: a request nobody has started on yet. These rows come last in the group."
+  },
+  "boardList.waiting.notStarted_one": {
+    "text": "{{count}} not started",
+    "description": "Beside the Waiting on someone heading of the List view of a project's All items page, after the count of what waits on somebody's answer: how many requests in the group nobody has started yet."
+  },
+  "boardList.waiting.notStarted_other": {
+    "text": "{{count}} not started",
+    "description": "Beside the Waiting on someone heading of the List view of a project's All items page, after the count of what waits on somebody's answer: how many requests in the group nobody has started yet."
+  },
+  "boardList.waiting.spoken_one": {
+    "text": "{{group}}: {{waiting}} waiting for an answer, {{count}} not started",
+    "description": "What a screen reader says for the Waiting on someone heading of the List view of a project's All items page when the group holds requests nobody has started. {{group}} is the heading's name, {{waiting}} how many wait on somebody's answer, {{count}} how many are not started."
+  },
+  "boardList.waiting.spoken_other": {
+    "text": "{{group}}: {{waiting}} waiting for an answer, {{count}} not started",
+    "description": "What a screen reader says for the Waiting on someone heading of the List view of a project's All items page when the group holds requests nobody has started. {{group}} is the heading's name, {{waiting}} how many wait on somebody's answer, {{count}} how many are not started."
+  },
+  "boardList.waiting.spokenNotStarted_one": {
+    "text": "{{group}}: {{count}} not started",
+    "description": "What a screen reader says for the Waiting on someone heading of the List view of a project's All items page when nothing in it waits on an answer and it holds only requests nobody has started. {{group}} is the heading's name, {{count}} how many are not started."
+  },
+  "boardList.waiting.spokenNotStarted_other": {
+    "text": "{{group}}: {{count}} not started",
+    "description": "What a screen reader says for the Waiting on someone heading of the List view of a project's All items page when nothing in it waits on an answer and it holds only requests nobody has started. {{group}} is the heading's name, {{count}} how many are not started."
+  },
+  "boardList.group.done": {
+    "text": "Done",
+    "description": "Heading of the last group of the List view of a project's All items page: changes that have gone live. Followed by how many there are."
+  },
+  "boardList.heading.count_one": {
+    "text": "{{group}} · {{count}}",
+    "description": "What a screen reader says for a band's heading in the List view of a project's All items page: the band's name ({{group}}, for example Needs you or Not started) and how many rows it holds ({{count}}). English shows it in both forms."
+  },
+  "boardList.heading.count_other": {
+    "text": "{{group}} · {{count}}",
+    "description": "What a screen reader says for a band's heading in the List view of a project's All items page: the band's name ({{group}}, for example Needs you or Not started) and how many rows it holds ({{count}})."
+  },
+  "boardList.waits.plan": {
+    "text": "Waiting on @{{who}} to OK the plan",
+    "description": "Tag at the end of a request's row under Waiting on someone in the List view of a project's All items page: Homeroom bot wrote a plan and waits for the person who asked for the request to approve it. {{who}} is that person's username."
+  },
+  "boardList.waits.question": {
+    "text": "Waiting on @{{who}} to answer",
+    "description": "Tag at the end of a request's row under Waiting on someone in the List view of a project's All items page: Homeroom bot asked the person who made the request a question and waits for the answer. {{who}} is that person's username."
+  },
+  "boardList.waits.decide": {
+    "text": "Waiting on @{{who}} to decide",
+    "description": "Tag at the end of a request's row under Waiting on someone in the List view of a project's All items page: Homeroom bot handed a decision back to the person who made the request. {{who}} is that person's username."
+  },
+  "boardList.waits.detail": {
+    "text": "Waiting on @{{who}} for more detail",
+    "description": "Tag at the end of a request's row under Waiting on someone in the List view of a project's All items page: Homeroom bot needs the person who made the request to say more before it can build it. {{who}} is that person's username."
+  },
+  "boardList.waits.plain": {
+    "text": "Waiting on @{{who}}",
+    "description": "Tag at the end of a request's row under Waiting on someone in the List view of a project's All items page: nothing moves on the request until the person who made it steps in. {{who}} is that person's username."
+  },
+  "boardList.waits.someone": {
+    "text": "Waiting on someone",
+    "description": "Tag at the end of a request's row under Waiting on someone in the List view of a project's All items page, when the request does not say who made it: nothing moves until a person steps in."
+  },
+  "boardList.live": {
+    "text": "Live",
+    "description": "Spoken name of the green tick at the end of a row under Done in the List view of a project's All items page: the change has gone live. Read by screen readers only."
+  },
+  "boardList.empty.filtered": {
+    "text": "Nothing in progress matches.",
+    "description": "Note in place of the rows of the In progress group in the List view of a project's All items page, when a search or a filter is on and no open request or change matches it."
+  },
+  "boardList.beside.title": {
+    "text": "Click an item to see more",
+    "description": "Heading of an empty outlined box beside the List view of a project's All items page on a wide window, shown until the reader opens an item: an item's page opens in that space."
+  },
+  "boardList.beside.sub": {
+    "text": "Its thread, votes and preview open here.",
+    "description": "Second line of the empty outlined box beside the List view of a project's All items page on a wide window: says what opens in that space when the reader presses a row."
+  },
+  "boardList.vote.open": {
+    "text": "Up for a vote · {{yes}}/{{need}}",
+    "description": "Tag at the end of a change's row under In progress in the List view of a project's All items page: the group is voting on it and nothing more is asked of the reader. {{yes}} is how many yes votes it has and {{need}} how many it needs."
+  },
+  "boardList.vote.saidYes": {
+    "text": "You said yes · {{yes}}/{{need}}",
+    "description": "Tag at the end of a change's row under In progress in the List view of a project's All items page: the reader has voted yes and it waits on other people's votes. {{yes}} is how many yes votes it has and {{need}} how many it needs."
+  },
+  "boardList.vote.saidNo": {
+    "text": "You said no · {{yes}}/{{need}}",
+    "description": "Tag at the end of a change's row under In progress in the List view of a project's All items page: the reader has voted no and it waits on other people's votes. {{yes}} is how many yes votes it has and {{need}} how many it needs."
+  },
+  "boardList.vote.openBare": {
+    "text": "Up for a vote",
+    "description": "Tag at the end of a change's row under In progress, on a project's Workshop list and on the Homeroom bot tab: the group is voting on it and nothing more is asked of the reader, and how many votes it has is not known here."
+  },
+  "boardList.vote.openYes_one": {
+    "text": "Up for a vote · {{count}} yes",
+    "description": "Tag at the end of a change's row under In progress, on a project's Workshop list and on the Homeroom bot tab: the group is voting on it and nothing more is asked of the reader. {{count}} is how many yes votes it has; how many it needs is not known here."
+  },
+  "boardList.vote.openYes_other": {
+    "text": "Up for a vote · {{count}} yes",
+    "description": "Tag at the end of a change's row under In progress, on a project's Workshop list and on the Homeroom bot tab: the group is voting on it and nothing more is asked of the reader. {{count}} is how many yes votes it has; how many it needs is not known here."
+  },
+  "boardList.checking": {
+    "text": "Checking",
+    "description": "Working tag, with a turning mark, at the end of a change's row under In progress, on a project's Workshop list and on the Homeroom bot tab: the change was just submitted and its automated checks, preview build or before-and-after screenshots are still running, so it is not up for a vote yet."
+  },
+  "boardList.goingLive": {
+    "text": "Going live",
+    "description": "Tag at the end of a merged change's row on a project's Workshop list and on the Homeroom bot tab, for a change to Homeroom itself: it has merged and the release that carries it is on its way (a working tag with a turning mark while the release runs)."
+  },
+  "boardList.releaseFailed": {
+    "text": "Release failed",
+    "description": "Tag at the end of a merged change's row under Done, on the platform project's Workshop list and on the Homeroom bot tab: the change merged, but the release that should carry it failed even after one automatic retry, or got stuck. Homeroom bot has been asked to fix it."
+  },
+  "boardList.mergingSoon": {
+    "text": "Merging in a few minutes",
+    "description": "Working tag at the end of a change's row under In progress, on a project's Workshop list and on the Homeroom bot tab: the change is approved and waits to merge while the project's tests are run once more after a first failure, which takes a few minutes."
+  },
+  "boardList.search.title": {
+    "text": "In this project's messages",
+    "description": "Name of the card under the cards of a project's Workshop list (new Workshop on) while a search is on: the messages people wrote in the project's requests, changes and decisions that contain what was searched for."
+  },
+  "boardList.search.count_one": {
+    "text": "In this project's messages · {{count}}",
+    "description": "Spoken name of the card of messages a search found on a project's Workshop list (new Workshop on). {{count}} is how many it lists."
+  },
+  "boardList.search.count_other": {
+    "text": "In this project's messages · {{count}}",
+    "description": "Spoken name of the card of messages a search found on a project's Workshop list (new Workshop on). {{count}} is how many it lists."
+  },
+  "boardList.search.row": {
+    "text": "{{who}}: {{snippet}} · {{place}} · {{date}}",
+    "description": "Accessible name and tooltip of one message a search found on a project's Workshop list: who wrote it, the words round the match, the request, change or decision it was written in, and its day."
+  },
+  "boardList.search.untitled": {
+    "text": "A thread",
+    "description": "Where a message a search found on a project's Workshop list was written, when its request, change or decision has no title to name it by."
+  },
+  "boardList.search.someone": {
+    "text": "Someone",
+    "description": "Who wrote a message a search found on a project's Workshop list, when the account is gone or unnamed."
+  },
+  "boardList.search.failed": {
+    "text": "This project's messages could not be searched.",
+    "description": "Note under the cards of a project's Workshop list when searching the messages people wrote in it failed; a Try again button follows."
+  },
+  "boardList.search.none": {
+    "text": "Nothing in this project or its messages matches “{{query}}”",
+    "description": "The one note in place of the cards of a project's Workshop list when neither a row nor a message matches the search. {{query}} is what was typed."
+  },
+  "boardList.search.noneRows": {
+    "text": "No requests or changes match “{{query}}”",
+    "description": "The one note in place of the cards of a project's Workshop list when no row matches the search and its messages could not be searched. {{query}} is what was typed."
+  },
+  "boardList.card.needs.votes_one": {
+    "text": "{{count}} vote",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Needs you): how many of the things that need the person are votes. Joined to the other facts with a middle dot, as in \"2 votes · 1 plan\"."
+  },
+  "boardList.card.needs.votes_other": {
+    "text": "{{count}} votes",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Needs you): how many of the things that need the person are votes. Joined to the other facts with a middle dot, as in \"2 votes · 1 plan\"."
+  },
+  "boardList.card.needs.plans_one": {
+    "text": "{{count}} plan",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Needs you): how many are plans Homeroom bot wrote for the person to review before it builds."
+  },
+  "boardList.card.needs.plans_other": {
+    "text": "{{count}} plans",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Needs you): how many are plans Homeroom bot wrote for the person to review before it builds."
+  },
+  "boardList.card.needs.replies_one": {
+    "text": "{{count}} reply",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Needs you): how many are conversations where somebody named the person and waits for a reply."
+  },
+  "boardList.card.needs.replies_other": {
+    "text": "{{count}} replies",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Needs you): how many are conversations where somebody named the person and waits for a reply."
+  },
+  "boardList.card.needs.other_one": {
+    "text": "{{count}} more to look at",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Needs you): how many other things need the person (a decision, more detail, a build that stopped)."
+  },
+  "boardList.card.needs.other_other": {
+    "text": "{{count}} more to look at",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Needs you): how many other things need the person (a decision, more detail, a build that stopped)."
+  },
+  "boardList.card.needs.none": {
+    "text": "Nothing waits on you",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Needs you), when nothing needs the person: the card shows 0 and cannot be opened."
+  },
+  "boardList.card.others.on_one": {
+    "text": "{{count}} waiting on @{{who}}",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Waiting on someone): how many requests wait for one person's answer. {{who}} is that person's username."
+  },
+  "boardList.card.others.on_other": {
+    "text": "{{count}} waiting on @{{who}}",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Waiting on someone): how many requests wait for one person's answer. {{who}} is that person's username."
+  },
+  "boardList.card.others.answer_one": {
+    "text": "{{count}} waiting for an answer",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Waiting on someone): how many requests wait for an answer from people other than the reader."
+  },
+  "boardList.card.others.answer_other": {
+    "text": "{{count}} waiting for an answer",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Waiting on someone): how many requests wait for an answer from people other than the reader."
+  },
+  "boardList.card.progress.running_one": {
+    "text": "{{count}} running",
+    "description": "On a project's Workshop list (with the new Workshop on, Settings > Experimental) and on the Homeroom bot tab, one fact of the line under In progress on its card: how many of its rows something is working on right now (Homeroom bot or a person building it, its checks, preview or screenshots running, syncing with main, going live). Shown beside \"N waiting\", each with a coloured dot and its part of the bar under the line."
+  },
+  "boardList.card.progress.running_other": {
+    "text": "{{count}} running",
+    "description": "On a project's Workshop list (with the new Workshop on, Settings > Experimental) and on the Homeroom bot tab, one fact of the line under In progress on its card: how many of its rows something is working on right now (Homeroom bot or a person building it, its checks, preview or screenshots running, syncing with main, going live). Shown beside \"N waiting\", each with a coloured dot and its part of the bar under the line."
+  },
+  "boardList.card.progress.waiting_one": {
+    "text": "{{count}} waiting",
+    "description": "On a project's Workshop list (with the new Workshop on, Settings > Experimental) and on the Homeroom bot tab, one fact of the line under In progress on its card: how many of its rows are on their way but nothing is working on them right now (up for a vote, waiting their turn for Homeroom bot, ready to build, stuck going live). Shown beside \"N running\", each with a coloured dot and its part of the bar under the line."
+  },
+  "boardList.card.progress.waiting_other": {
+    "text": "{{count}} waiting",
+    "description": "On a project's Workshop list (with the new Workshop on, Settings > Experimental) and on the Homeroom bot tab, one fact of the line under In progress on its card: how many of its rows are on their way but nothing is working on them right now (up for a vote, waiting their turn for Homeroom bot, ready to build, stuck going live). Shown beside \"N running\", each with a coloured dot and its part of the bar under the line."
+  },
+  "boardList.card.progress.none": {
+    "text": "Nothing in progress right now",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (In progress), when nothing is being made or waits for approval: the card shows 0."
+  },
+  "boardList.card.done.week_one": {
+    "text": "went live this week",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Done): the card's big number, beside it, is how many changes went live this week."
+  },
+  "boardList.card.done.week_other": {
+    "text": "went live this week",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Done): the card's big number, beside it, is how many changes went live this week."
+  },
+  "boardList.card.done.quiet_one": {
+    "text": "None this week · {{count}} before",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Done), when nothing went live this week: the big number is 0, and {{count}} is how many went live before."
+  },
+  "boardList.card.done.quiet_other": {
+    "text": "None this week · {{count}} before",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Done), when nothing went live this week: the big number is 0, and {{count}} is how many went live before."
+  },
+  "boardList.card.done.quietMore_one": {
+    "text": "None this week · {{count}}+ before",
+    "description": "On the Homeroom bot tab, the one line under Done's name on its card, when nothing went live this week: the big number is 0, and {{count}} is how many finished before as far as the list has read; the + says there are more, older ones."
+  },
+  "boardList.card.done.quietMore_other": {
+    "text": "None this week · {{count}}+ before",
+    "description": "On the Homeroom bot tab, the one line under Done's name on its card, when nothing went live this week: the big number is 0, and {{count}} is how many finished before as far as the list has read; the + says there are more, older ones."
+  },
+  "boardList.card.done.live_one": {
+    "text": "went live",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Done), while a search or filter narrows the list, or before this week's count is known: the big number beside it is how many changes went live."
+  },
+  "boardList.card.done.live_other": {
+    "text": "went live",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Done), while a search or filter narrows the list, or before this week's count is known: the big number beside it is how many changes went live."
+  },
+  "boardList.card.filtered": {
+    "text": "Nothing here matches",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view, while a search or filter narrows the list and nothing in that section matches: the card shows 0."
+  },
+  "boardList.card.yoursNone": {
+    "text": "Nothing of yours here",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view, while the filters' Yours switch narrows the list to the viewer's own work and nothing in that section is theirs: the card shows 0."
+  },
+  "boardList.done.noneThisWeek": {
+    "text": "Nothing went live this week",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, inside the open Done card in the list view, where this week's finished changes would be listed, when none went live since Monday. The weeks before it are listed under it."
+  },
+  "boardList.done.weeksHeading": {
+    "text": "Earlier weeks",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, a small heading inside the open Done card in the list view, over one row for each week before this one (its dates and how many changes went live), each opening that week's page."
+  },
+  "boardList.done.allEarlier": {
+    "text": "All earlier weeks",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, a button under the first few earlier weeks inside the open Done card in the list view: opens a page listing every week before this one."
+  },
+  "boardList.card.fresh_one": {
+    "text": "{{count}} new",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, a small tag beside the name of the Needs you card in the list view: how many of the things that need the viewer arrived since their last visit."
+  },
+  "boardList.card.fresh_other": {
+    "text": "{{count}} new",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, a small tag beside the name of the Needs you card in the list view: how many of the things that need the viewer arrived since their last visit."
+  },
+  "boardList.card.today_one": {
+    "text": "{{count}} today",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, a small tag beside the name of the Done card in the list view: how many changes went live today."
+  },
+  "boardList.card.today_other": {
+    "text": "{{count}} today",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, a small tag beside the name of the Done card in the list view: how many changes went live today."
+  },
+  "boardList.card.day_one": {
+    "text": "{{day}}: {{count}} went live",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the tooltip of one day's small bar on the Done card in the list view, which draws this week a bar a day. {{day}} is the weekday's name, for example \"Monday\"."
+  },
+  "boardList.card.day_other": {
+    "text": "{{day}}: {{count}} went live",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the tooltip of one day's small bar on the Done card in the list view, which draws this week a bar a day. {{day}} is the weekday's name, for example \"Monday\"."
+  },
+  "boardList.card.dayUnread": {
+    "text": "{{day}}: not loaded yet",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the tooltip of one day's small bar on the Done card in the list view, drawn as a dashed outline, when the list has not read that day's finished changes yet. {{day}} is the weekday's name, for example \"Monday\"."
+  },
+  "topic.rail.closedByVote": {
+    "text": "Closed by vote",
+    "description": "Title of the last step in the \"How it got here\" timeline on a request's page (the list of the thread's big events, beside its card), when the group voted to close the request."
+  },
+  "topic.rail.closedByAdmin": {
+    "text": "Closed by an admin",
+    "description": "Title of the last step in the \"How it got here\" timeline on a request's page (the list of the thread's big events, beside its card), when an admin closed the request."
+  },
+  "topic.rail.spunOut": {
+    "text": "Change #{{number}} goes on in its own thread",
+    "description": "Title of a step after Closed in the \"How it got here\" timeline on a request's page (the list of the thread's big events, beside its card): a change started for the request was still open when the request closed, so it moved to a page of its own. {{number}} is the change's number."
+  },
+  "topic.rail.spunOutPr": {
+    "text": "Change PR {{number}} goes on in its own thread",
+    "description": "Title of a step after Closed in the \"How it got here\" timeline on a request's page (the list of the thread's big events, beside its card), on a project whose code is on GitHub (a change's number is written PR, never #): a change started for the request was still open when the request closed, so it moved to a page of its own. {{number}} is the change's number."
+  },
+  "topic.rail.spunOutUnnumbered": {
+    "text": "A change for it goes on in its own thread",
+    "description": "Title of a step after Closed in the \"How it got here\" timeline on a request's page (the list of the thread's big events, beside its card), for a change with no number yet: it was still open when the request closed, so it moved to a page of its own."
+  },
+  "topic.rail.openSpunOut": {
+    "text": "Open its page",
+    "description": "Link under the step that says a change goes on in its own thread, in the \"How it got here\" timeline on a request's page (the list of the thread's big events, beside its card): opens that change's own page."
+  },
+  "topic.thread.spunOutOf": {
+    "text": "This change was made for <0>#{{number}}</0>, which closed on {{date}}. It goes on here, in its own thread.",
+    "description": "Line near the top of a change's own page, when the request it was made for closed while the change was still open, so the change moved to a page of its own. {{number}} is the request's number and <0></0> links to the request's page; {{date}} is the day it closed, already written as a short date."
+  },
+  "topic.thread.spunOutOfOpen": {
+    "text": "This change was made for <0>#{{number}}</0>. It goes on here, in its own thread.",
+    "description": "Line near the top of a change's own page, when the request it was made for closed while the change was still open (so it moved to a page of its own) and the request has since been reopened, or when it is not known when it closed. {{number}} is the request's number and <0></0> links to the request's page."
   }
 }

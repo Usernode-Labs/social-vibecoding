@@ -5,4 +5,4 @@
  */
 
 export { DevBoardFrame } from '../../frontend/src/features/dev-board/board-frame';
-export { mainPauseStore, mainPauseText } from '../../frontend/src/features/dev-board/main-pause-store';
+export { mainPauseStore, mainPauseText, mainPauseTag, mainPauseAction } from '../../frontend/src/features/dev-board/main-pause-store';

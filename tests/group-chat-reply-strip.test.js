@@ -4,6 +4,11 @@
 // capped at 560px — under a 22px-radius composer card, and a reply to a
 // platform message (#2390) read "Replying to message". It now follows the
 // Messages screen's reply draft, and its label names what it replies to.
+//
+// One message box (27 Nov 2026): the chat's box is Messages' own, so the
+// strip IS the Messages reply draft (`.messages-reply-draft`), drawn by the
+// box from the chip the chat words (features/group-chat/composer.tsx
+// replyChip); the chat's own strip and its rules are gone.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { englishPlatformI18n } = require('./lib/platform-i18n');
@@ -21,25 +26,34 @@ const rule = (sel) => {
 };
 
 test('the strip is the Messages reply draft: full width, accent tint, open rounded edge', () => {
-  const strip = rule('.gc-reply-preview-inner');
-  assert.match(strip, /border-inline-start: 3px solid var\(--accent\);/);
-  assert.match(strip, /border-start-start-radius: 0; border-start-end-radius: 12px; border-end-end-radius: 12px; border-end-start-radius: 0;/);
-  assert.match(strip, /background: var\(--accent-tint\);/);
-  assert.doesNotMatch(strip, /max-width/, 'spans the composer, not capped at 560px');
   assert.match(css, /\.messages-reply-draft \{[^}]*border-start-start-radius: 0; border-start-end-radius: 12px; border-end-end-radius: 12px; border-end-start-radius: 0;[^}]*background: var\(--accent-tint\);/,
     'the Messages screen draws its draft the same way');
-});
-
-test('its text is at the composer reading size, and its dismiss is a legible glyph', () => {
-  assert.match(css, /\n\.gc-reply-preview-label \{ font-size: 13px; font-weight: 700; \}/);
-  assert.match(css, /\n\.gc-reply-preview-snippet \{ font-size: 15px; \}/);
-  assert.match(rule('.gc-reply-preview-x'), /font-size: 20px;/);
+  assert.doesNotMatch(css, /\.gc-reply-preview/, 'the chat\'s own strip is gone');
+  const box = fs.readFileSync(path.join(root, 'frontend/src/features/messages/composer.tsx'), 'utf8');
+  assert.match(box, /\{reply \? <div className="messages-reply-draft"><div className="min-w-0"><span className="font-semibold">\{reply\.title\}<\/span><p className="truncate">\{reply\.snippet\}<\/p>/);
 });
 
 test('the sent quote keeps its compact in-transcript form', () => {
   const quoted = rule('.gc-quoted');
   assert.match(quoted, /border-radius: 4px;/);
   assert.match(quoted, /max-width: min\(560px, 100%\);/);
+  // The author sits on its own line over one clipped snippet line.
+  assert.match(quoted, /flex-direction: column;/);
+  assert.match(quoted, /align-items: flex-start;/);
+  assert.match(quoted, /gap: 0;/);
+  const author = rule('.gc-quoted-author');
+  assert.match(author, /font-size: 11px;/);
+  assert.match(author, /font-weight: 600;/);
+  assert.match(author, /color: var\(--accent\);/);
+  assert.match(author, /white-space: nowrap;/);
+  assert.match(author, /text-overflow: ellipsis;/);
+  const snippet = rule('.gc-quoted-snippet');
+  assert.match(snippet, /font-size: 12px;/);
+  assert.match(snippet, /color: var\(--text-muted\);/);
+  assert.match(snippet, /white-space: nowrap;/);
+  assert.match(snippet, /min-width: 0;/);
+  assert.match(snippet, /max-width: 100%;/);
+  assert.match(snippet, /text-overflow: ellipsis;/);
   assert.doesNotMatch(css, /\.gc-quoted,\s*\n\.gc-reply-preview-inner \{/, 'no longer one shared rule');
 });
 
@@ -78,13 +92,11 @@ function labelFor(replyDraft) {
   return published[0].quote;
 }
 
-// What the strip says for a staged reply: the composer's own render of it.
+// What the strip says for a staged reply: the chip the box draws.
+const { replyChip } = require('./lib/render-tsx').loadTsx('frontend/src/features/group-chat/composer.tsx');
 function lineFor(replyDraft) {
-  const html = renderComponent('frontend/src/features/group-chat/composer.tsx', 'ComposerSlotsView', {
-    scope: 'general',
-    slot: { quote: labelFor(replyDraft), attachError: null, attachments: [], status: '' },
-  });
-  return (/<span class="gc-reply-preview-label">([^<]*)<\/span>/.exec(html) || [])[1];
+  const i18n = englishPlatformI18n();
+  return replyChip((id, values) => i18n.t(id, values), labelFor(replyDraft)).title;
 }
 
 test('the label names what the reply is to', () => {
@@ -124,6 +136,8 @@ test('tapping a row that names nobody keeps that through the row, the quote and 
   assert.equal(labelFor(realSharer).unnamed, null);
   // The transcript writes the attribute the quote reads.
   const transcript = fs.readFileSync(path.join(root, 'frontend/src/features/group-chat/transcript.tsx'), 'utf8');
-  assert.equal((transcript.match(/data-username-missing=\{msg\.usernameMissing \? '' : undefined\}/g) || []).length, 2);
+  // Dedupe step 2: a person's row and a GitHub comment hand the attribute to
+  // the shared row (MessageRowView `attrs`).
+  assert.equal((transcript.match(/'data-username-missing': msg\.usernameMissing \? '' : undefined,/g) || []).length, 2);
   assert.match(transcript, /data-shared-by-unknown=\{spec\.sharedByUnknown \? '' : undefined\}/);
 });

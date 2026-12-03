@@ -223,7 +223,8 @@ test('the pages say what is below their tabs: All items on the project page, a r
   const workshop = read('frontend/src/features/dev-board/workshop/workshop.tsx');
   const climb = /const climb = \(\) => \{([\s\S]*?)\n  \};/.exec(workshop);
   assert.ok(climb, 'the page\'s climb');
-  assert.match(climb[1], /const next = pageParent\(was\);/);
+  // (30 Nov 2026: through canonicalTab, as every way a tab arrives, for the new Workshop, an experiment.)
+  assert.match(climb[1], /const next = canonicalTab\(pageParent\(was, nw\), nw\);/);
   assert.match(climb[1], /callAppView\('_pushWorkshopTab', v\.slug, was, next\);/, 'a new entry, as a tab press pushes');
   assert.doesNotMatch(climb[1], /_upWorkshopTab/);
   assert.match(climb[1], /callAppView\('_saveFeedScroll', v\.slug, 0\);\s*scrollToHead\(hostRef\.current\);/, 'at its top');
@@ -243,7 +244,7 @@ test('the pages say what is below their tabs: All items on the project page, a r
   assert.match(switcher, /opens from three places, all through the same store/);
   assert.match(switcher, /The phone's tab held\s*\* opened it too \(#3701\) until the drawer's list replaced it there/);
   assert.doesNotMatch(switcher, /lit sidebar row goes back/);
-  assert.match(switcher, /t\.closest\('\[data-community-switch\]'\)/, 'a press on the rail row closes the menu like any other');
+  assert.match(switcher, /t\.closest\('\[data-community-switch\], \[data-ws-list-switch\]'\)/, 'a press on the rail row closes the menu like any other');
 });
 
 // ── #5708: a return to the Communities tab keeps the place you left ───

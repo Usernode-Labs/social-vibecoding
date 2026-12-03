@@ -25,31 +25,46 @@ const { tapsNow } = require('./lib/bot-replies');
 const { pairOfCopies, cleanupPair, loadAppView, serveStandings, SLUG } = require('./lib/shots-demo-pair');
 
 // Each demo state reads back through the platform's own code the way its
-// screen needs it, installed once on the pair and read here. Split from the
-// both-or-neither pin (tests/shots-demo-states-postgres.test.js) and the
-// chat and existing-screen cases (tests/shots-demo-states-chat-postgres.test.js)
-// so each file gets its own Node test-runner limit.
+// screen needs it. Split from one 740-line case into four, one per group of
+// states, so a failure or a hang names its group and the file stays inside
+// the Node test-runner's limit. The states are installed once and read by
+// every group: nothing here writes before a later group's read except where
+// the original case did (a second install, a tap on an offer), so the pair is
+// not reset between them.
 
 after(cleanupPair);
 
-test('each demo state reads back the way its screen needs it', { timeout: 180000 }, async (t) => {
-  const copies = await pairOfCopies(t);
-  if (!copies) return;
-  const { base, head } = copies;
-  const result = await demoStates.installDemoStates({ base: base.input, head: head.input }, demoStates.STATE_IDS);
-  assert.deepEqual(result.skipped, []);
-  // An author declaring a change is told the same people each is for
-  // (shots-ready-states.js) as the brief tells the shots agent.
-  const ready = new Map(readyStates.READY_STATES.map((state) => [state.id, state]));
-  for (const state of result.installed) {
-    assert.deepEqual([...ready.get(state.id).personas], [state.persona, ...(state.alsoFor || [])], state.id);
+let installOnce = null;
+// Install every state once for this file, as the original single case did,
+// and assert the ready-state personas match the brief. Memoized including its
+// failure, so a later group fails at once with the same error.
+function installedOnce(copies) {
+  if (!installOnce) {
+    installOnce = (async () => {
+      const result = await demoStates.installDemoStates(
+        { base: copies.base.input, head: copies.head.input }, demoStates.STATE_IDS);
+      assert.deepEqual(result.skipped, []);
+      // An author declaring a change is told the same people each is for
+      // (shots-ready-states.js) as the brief tells the shots agent.
+      const ready = new Map(readyStates.READY_STATES.map((state) => [state.id, state]));
+      for (const state of result.installed) {
+        assert.deepEqual([...ready.get(state.id).personas], [state.persona, ...(state.alsoFor || [])], state.id);
+      }
+      const pool = copies.base.pool;
+      const ids = Object.fromEntries((await pool.query(
+        `SELECT username, id FROM users WHERE username IN
+           ('usernode-capture', 'usernode-capture-admin', 'usernode-shots-full-admin', 'staging-demo-general-lin')`))
+        .rows.map((row) => [row.username, Number(row.id)]));
+      return { result, pool, ids, member: ids['usernode-capture'] };
+    })();
   }
-  const pool = base.pool;
-  const ids = Object.fromEntries((await pool.query(
-    `SELECT username, id FROM users WHERE username IN
-       ('usernode-capture', 'usernode-capture-admin', 'usernode-shots-full-admin', 'staging-demo-general-lin')`))
-    .rows.map((row) => [row.username, Number(row.id)]));
-  const member = ids['usernode-capture'];
+  return installOnce;
+}
+
+test('proposals, challenges, remix and project room read back', { timeout: 180000 }, async (t) => {
+  const copies = await pairOfCopies(t, { reset: false });
+  if (!copies) return;
+  const { pool, ids, member } = await installedOnce(copies);
 
   // A proposal whose only vote is the member's, on an earlier version.
   const { rows: [votes] } = await pool.query(
@@ -219,6 +234,13 @@ test('each demo state reads back the way its screen needs it', { timeout: 180000
   await pool.query(`UPDATE apps SET status = 'error' WHERE id = $1`, [demoStates.IDS.firstVersionApp]);
   assert.equal((await appAllowance.read(pool, { id: member })).quota.remaining, 6);
   await pool.query(`UPDATE apps SET status = 'running' WHERE id = $1`, [demoStates.IDS.firstVersionApp]);
+});
+
+test("the member's chat with Homeroom bot and its threads read back", { timeout: 180000 }, async (t) => {
+  const copies = await pairOfCopies(t, { reset: false });
+  if (!copies) return;
+  const { pool, member } = await installedOnce(copies);
+  const { loadTsx } = require('./lib/render-tsx');
 
   // The member's chat with the Homeroom bot, read as the member: its cards
   // through the cards' own reader. Nothing went to the bell.
@@ -314,8 +336,12 @@ test('each demo state reads back the way its screen needs it', { timeout: 180000
   assert.equal(after.length, messages.length, 'no message under the card');
   const settled = after.find((m) => m.id === offered.id).metadata.homeroomBot.outcome;
   assert.deepEqual([settled.state, settled.text], ['failed', 'I couldn\'t propose closing it just now. Try again in a minute.']);
-  assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM issues WHERE kind = \'close_issue\' AND id <> $1',
-    [demoStates.IDS.closeVote])).rows[0].n, 0);
+  // The copies hold the two states' own open close votes and no other: the
+  // one a change closes (#6989) and the one Needs you lists (#7390), so the
+  // failed tap above added none.
+  assert.equal((await pool.query(
+    'SELECT COUNT(*)::int AS n FROM issues WHERE kind = \'close_issue\' AND id <> ALL($1::bigint[])',
+    [[demoStates.IDS.closeVote, demoStates.IDS.closeVoteNeeds]])).rows[0].n, 0);
 
   // Second to last of the older pairs in the same chat, the bot's drafted
   // request (#4605): quoting the member's message that asked for one, with
@@ -431,6 +457,12 @@ test('each demo state reads back the way its screen needs it', { timeout: 180000
     chatHref: '#homeroom-bot',
   });
   assert.deepEqual(fileOffer.metadata.homeroomBot.actions.map((a) => a.label), ['File it', 'Not now']);
+});
+
+test('requests, standings and the bell read back', { timeout: 180000 }, async (t) => {
+  const copies = await pairOfCopies(t, { reset: false });
+  if (!copies) return;
+  const { pool, ids, member } = await installedOnce(copies);
 
   // A request whose change waits for approval, as the Requests board reads
   // it (routes/issues.js GET /github-issues): the change in progress on it,
@@ -525,16 +557,16 @@ test('each demo state reads back the way its screen needs it', { timeout: 180000
   }
   // A second install re-writes the same grade onto the same row: nothing
   // new appears, and the row count stays at two per player.
-  const again = await demoStates.installDemoStates({ base: base.input, head: head.input },
+  const again = await demoStates.installDemoStates({ base: copies.base.input, head: copies.head.input },
     ['shots-demo-standings-graded-v1']);
   assert.deepEqual(again.skipped, []);
   assert.deepEqual(again.installed.map((s) => s.id), ['shots-demo-standings-graded-v1']);
-  const { rows: [activities] } = await base.pool.query(
+  const { rows: [activities] } = await copies.base.pool.query(
     `SELECT COUNT(*)::int AS n, COUNT(DISTINCT user_id)::int AS players FROM user_activities
       WHERE metadata->>'fixture' = $1 AND challenge_id = ANY($2::bigint[])`,
     ['shots-demo', [900505, 900506]]);
   assert.deepEqual(activities, { n: 6, players: 3 });
-  const { rows: [graded] } = await base.pool.query(
+  const { rows: [graded] } = await copies.base.pool.query(
     `SELECT COUNT(*)::int AS n FROM user_activities
       WHERE metadata->>'fixture' = $1 AND metadata ? 'grade'`, ['shots-demo']);
   assert.equal(graded.n, 1, 'exactly one graded fixture row, still');
@@ -576,6 +608,12 @@ test('each demo state reads back the way its screen needs it', { timeout: 180000
     `SELECT pv.vote, cs.user_id, cs.status FROM pr_votes pv JOIN chat_sessions cs ON cs.id = pv.session_id
       WHERE pv.session_id = $1 AND pv.user_id = $2`, [demoStates.IDS.votedLiveProposal, member]);
   assert.deepEqual([votedOn.vote, votedOn.user_id, votedOn.status], ['yes', ids['usernode-capture-admin'], 'merged']);
+});
+
+test('Your work and change progress read back', { timeout: 180000 }, async (t) => {
+  const copies = await pairOfCopies(t, { reset: false });
+  if (!copies) return;
+  const { result, pool, ids, member } = await installedOnce(copies);
 
   // A change Homeroom bot built from the member's request, up for a vote:
   // the bot's account made it, from the request it links, and the shared
@@ -728,4 +766,41 @@ test('each demo state reads back the way its screen needs it', { timeout: 180000
   ]);
   assert.ok(closeLines.every((row) => row.content
     === 'staging-demo-general-lin proposed closing issue #900001: "[Mock] Dark mode toggle resets after refresh"'));
+
+  // 2 Dec 2026 (#7380): a request Homeroom bot filed and handed back to a
+  // person to decide, on a project of somebody else's the member is in. Its
+  // author is the bot (so the list names it), its look found a person's
+  // decision owed, and its note is the last word in its discussion.
+  assert.ok(result.installed.some((state) => state.id === 'shots-demo-member-bot-request-waiting-v1'));
+  const { rows: [botWaiting] } = await pool.query(
+    `SELECT r.created_by, u.username, u.is_synthetic, r.author_login, a.name AS app_name
+       FROM requests r JOIN users u ON u.id = r.created_by JOIN apps a ON a.id = r.app_id
+      WHERE r.app_id = $1 AND r.number = $2`,
+    [demoStates.IDS.botWaitingApp, demoStates.IDS.botWaitingRequest]
+  );
+  assert.deepEqual([botWaiting.username, botWaiting.is_synthetic, botWaiting.author_login, botWaiting.app_name],
+    ['homeroom_bot', true, 'homeroom_bot', '[shots fixture] Reading circle']);
+  const { rows: [look] } = await pool.query(
+    `SELECT mode, verdict, determined FROM homeroom_bot_runs
+      WHERE app_id = $1 AND issue_number = $2 ORDER BY id DESC LIMIT 1`,
+    [demoStates.IDS.botWaitingApp, demoStates.IDS.botWaitingRequest]
+  );
+  assert.deepEqual([look.mode, look.verdict, look.determined], ['live', 'person', true]);
+  const { rows: [noteRow] } = await pool.query(
+    `SELECT p.kind, m.user_id, m.thread_type, m.thread_ref, m.content,
+            (SELECT COUNT(*)::int FROM chat_messages later
+              WHERE later.app_id = m.app_id AND later.thread_type = 'issue' AND later.thread_ref = m.thread_ref
+                AND later.id > m.id) AS later
+       FROM homeroom_bot_posts p JOIN chat_messages m ON m.id = p.thread_message_id
+      WHERE p.app_id = $1 AND p.issue_number = $2 ORDER BY p.id DESC LIMIT 1`,
+    [demoStates.IDS.botWaitingApp, demoStates.IDS.botWaitingRequest]
+  );
+  assert.deepEqual([noteRow.kind, Number(noteRow.user_id), noteRow.thread_type, Number(noteRow.thread_ref),
+    noteRow.later], ['person', Number(botWaiting.created_by), 'issue', demoStates.IDS.botWaitingRequest, 0]);
+  assert.match(noteRow.content, /A person needs to decide this one/);
+  await workState.ensure(pool, [{ appId: demoStates.IDS.botWaitingApp, issueNumber: demoStates.IDS.botWaitingRequest }]);
+  const waiting = (await workState.forRequests(pool, demoStates.IDS.botWaitingApp,
+    [demoStates.IDS.botWaitingRequest])).get(Number(demoStates.IDS.botWaitingRequest));
+  assert.deepEqual([waiting.stage, waiting.why], ['waiting_for_you', 'decide'],
+    'its look handed it back to a person to decide');
 });

@@ -50,9 +50,8 @@ import { releaseSentence } from '../../../lib/release-eta';
 import { useReleaseNow } from '../../../lib/use-release-now';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Avatar } from '@/components/ui/feed';
+import { PersonAvatar } from '@/components/ui/feed';
 import { CheckIcon, EllipsisHorizontalIcon, XIcon } from '@/components/ui/icons';
-import { swatchFor } from '../../group-chat/swatch';
 import { AppIconContent, appIconKind } from '../../apps/app-card-view';
 import { askToFit, upstreamAction } from '../../versions/upstream';
 import { useInlineImageViewer } from '../../image-viewer/image-viewer';
@@ -65,10 +64,11 @@ import { changeRail, leadRow, type RailOpen } from './rail-model';
 import type { Standing } from '../../../lib/work-state';
 import { changeFoot, changePhase, fixStanding, type ChangePhase } from './card-model';
 import { closeStep, isGates, openStep, useOpenStep } from './step-store';
-import { NoPicture, PlanWords, StepLayer, ThreadBarTile, ThreadCardContext, ThreadFoot, ThreadKicker, WordsBy, threadProjectName } from './thread-card';
+import { NoPicture, StepLayer, ThreadBarTile, ThreadCardContext, ThreadFoot, ThreadKicker, WordsBy, threadProjectName } from './thread-card';
 import { ThreadExits, ThreadShowList } from './thread-exits';
-import { askFix, useChecksExplanation } from './failed-checks';
+import { askFix, useChecksExplanation, useFixFromAddress } from './failed-checks';
 import { RequestWords, sentences } from './request-head';
+import { openRequestSpec } from './request-model';
 import { TopicPageContext } from './topic-store';
 import { ThreadItems, pageSlug } from './thread-items';
 import type { ClosesRequest } from './thread-model';
@@ -197,8 +197,10 @@ const GatesShut = createContext(false);
 
 /**
  * The Testing card's Fix it, for the change's author, with the re-run beside
- * it (./failed-checks.ts askFix): the author's thread with Homeroom bot
- * about the change.
+ * it (./failed-checks.ts askFix): a ready message to Homeroom bot in the
+ * page's reply box, or, for a change made on Homeroom, the author's thread
+ * with Homeroom bot about it. Where the message goes in the thread, the quiet
+ * button under the change reads "Ask privately instead" (./work-with-bot.tsx).
  */
 function FixRow({ fix, rerun }: { fix: FixChecksView; rerun: ReactNode }): ReactNode {
   const t = useMessages('project');
@@ -363,6 +365,8 @@ export function GateCard({ which, g, action, rerun = null, id, closes = [], line
   const now = useReleaseNow(g.release);
   const release = g.release ? releaseSentence(g.release, now) : null;
   const explanation = useChecksExplanation(g.explain);
+  // The bot tab's Fix it opened this page for this change (?fix=<id>).
+  useFixFromAddress(g.fix);
   // What went wrong, over the line: the lead ("One of this change's checks
   // failed on its preview.") and the sentence, as one paragraph in the
   // card's own ink. The page the failing check opened rides at its end,
@@ -375,7 +379,7 @@ export function GateCard({ which, g, action, rerun = null, id, closes = [], line
   // The note's sentences arrive worded (AppView._changeThreadView); the door
   // into Details rides at the paragraph's end, in one message with them.
   const lines = g.explain
-    ? [g.authorNote, g.fix ? t('project:topic.change.gate.fixNote') : null]
+    ? [g.authorNote, g.fix ? t(g.fix.inThread ? 'project:topic.change.gate.fixNoteThread' : 'project:topic.change.gate.fixNote') : null]
     : (release ? [...g.note, t('project:topic.change.gate.release', { release })] : g.note);
   const note = sentences(lines);
   const door = <button type="button" className="dev-change-gate-link" onClick={open} />;
@@ -921,6 +925,8 @@ export function ChangeFoot({ id, card, v, page, ballot = false, tail = null, flo
   const now = useReleaseNow(v.votes.release);
   const release = v.votes.release ? releaseSentence(v.votes.release, now) : null;
   const failed = foot.key === 'failed';
+  // The bot tab's Fix it opened this page for this change (?fix=<id>).
+  useFixFromAddress(failed ? v.testing.fix : null);
   // The line under the headline: short facts, then the card's own sentences.
   // The long account of what failed is in the layer See what failed opens,
   // and what an approved change waits on is the timeline's note.
@@ -1056,6 +1062,12 @@ export function ChangeThreadHead({ id, card, body, v, linkedIssues, onIssuesSave
   const openNow = useOpenStep(page);
   useEffect(() => closeStep, [page]);
   const openRail = (open: RailOpen) => {
+    // 1 Dec 2026: the plan it was built from opens in the reader beside the
+    // thread, as every other way to read a plan does.
+    if (open.kind === 'plan') {
+      if (body.plan) void openRequestSpec(body.plan);
+      return;
+    }
     openStep(page, open);
   };
   const cardContext = useMemo(() => ({ card: true, page }), [page]);
@@ -1067,6 +1079,7 @@ export function ChangeThreadHead({ id, card, body, v, linkedIssues, onIssuesSave
       number={v.number}
       voting={!!v.votes.facts?.length}
       botAtWork={v.testing.botFix === 'fixing' || v.testing.botFix === 'queued'}
+      instead={!!v.testing.fix?.inThread}
     />
   );
   return (
@@ -1077,9 +1090,7 @@ export function ChangeThreadHead({ id, card, body, v, linkedIssues, onIssuesSave
       {images.viewer}
       <ThreadCardContext.Provider value={cardContext}>
       <article className="messages-message dev-request-root dev-change-root dev-thread-card" data-change-root={id ?? ''} data-thread-card="change">
-        <Avatar shape="square" size="sm" color={swatchFor(v.author)} aria-hidden="true">
-          {(v.author || '?').charAt(0).toUpperCase()}
-        </Avatar>
+        <PersonAvatar name={v.author} size={36} aria-hidden="true" />
         <div className="min-w-0 flex-1" {...images.scope}>
           <ThreadKicker kind="change" number={v.number} category={v.category} />
           <div className="messages-message-head">
@@ -1127,11 +1138,6 @@ export function ChangeThreadHead({ id, card, body, v, linkedIssues, onIssuesSave
           {!v.shots ? <NoPicture none={!!v.shotsNone} phase={phaseOf(v)} stopped={fixStanding(v.testing) === 'stopped'} diagram={body.diagram} diagramLed={!!readDiagram(body.diagram)} /> : null}
           {/* The private suggestion rides at the foot's end, inside its band. */}
           <ChangeFoot id={id} card={card} v={v} page={page} tail={workWithBot} float />
-          {body.plan && openNow?.kind === 'plan' ? (
-            <StepLayer open name="plan" title={body.plan.title || t('project:topic.rail.planned')} sub={body.plan.by && !body.plan.byUnknown && !body.plan.bySystem ? t('project:topic.card.layer.planBy', { name: body.plan.by }) : null} when={body.plan.time || null} onClose={closeStep}>
-              <PlanWords plan={body.plan} />
-            </StepLayer>
-          ) : null}
         </div>
       </article>
       </ThreadCardContext.Provider>

@@ -460,6 +460,8 @@ export interface ArchivedRow {
   /** The muted card shell's full class attribute, from the module's constants. */
   cls: string;
   icon: CardIconSpec;
+  /** 1 Dec 2026 (one task list): when it was archived (epoch ms; 0 when unknown), for its week of Done. */
+  at?: number;
 }
 
 /** A section divider (the In-progress groups' captions). */
@@ -472,19 +474,6 @@ export interface DividerSpec {
  * One row of a card column — the feed's pinned-sessions block and the
  * kanban In-progress column share the shape.
  */
-/**
- * The app's own discussion thread for a feed row, addressed the way
- * `GroupChat.mountThread` addresses it — see ./feed-thread.tsx.
- *
- * Separate from `commentsFor`, which names an issue's GITHUB thread and is
- * read-only. A row can carry both: the GitHub conversation above, the app's
- * own (with the reply box) below.
- */
-export interface FeedThreadRef {
-  type: 'issue' | 'session' | 'governance';
-  ref: number;
-}
-
 /** One small tag on a Workshop row: what is happening on the item. */
 /**
  * How far a check run is (#4499): drawn as a thin bar inside the checks
@@ -545,8 +534,67 @@ export interface RowBrief {
   stage: 'request' | 'worked' | 'vote' | 'live';
   /** A request nobody has taken (AppView._issueUnclaimed). */
   unclaimed?: boolean;
+  /**
+   * 1 Dec 2026 (one task list): on a request, whether work on it is live now
+   * (AppView._issueLiveWork): an open change, a session that is not quiet, a
+   * claim younger than 7 days, or Homeroom bot on it. Claimed is not being
+   * made. Absent from an older shell, which reads `unclaimed` instead.
+   */
+  live?: boolean;
+  /** 1 Dec 2026: a change up for a vote whose checks, preview build or shots are still running (AppView._proposalChecking). */
+  checking?: boolean;
+  /**
+   * 1 Dec 2026: nothing runs on it now although it is in the pipeline: a
+   * request Homeroom bot has queued or holds ready to build, a change stuck
+   * going live (AppView._idleWork). In progress counts it as waiting.
+   */
+  idle?: boolean;
+  /**
+   * 1 Dec 2026 (release stalls): a merged change of Homeroom itself that the
+   * running build does not carry yet (`going`: "Going live"), or whose
+   * release failed past its one retry, or stuck (`failed`: "Release failed"),
+   * off its row's deployment_state and release_failed (routes/votes.js).
+   */
+  release?: 'going' | 'failed';
+  /** 1 Dec 2026: a session with no activity for 7 days or more (AppView._quietFor): Not moving. */
+  quiet?: boolean;
+  /** 1 Dec 2026: while it is checked, its stored row's more specific word ("Syncing with main"; AppView._checkingWord). */
+  checkingWord?: { id: string; values?: Record<string, string | number> } | null;
+  /** 1 Dec 2026: up for review with its tests failing: it waits on its author's fix. */
+  failing?: boolean;
+  /**
+   * 1 Dec 2026: a turn is running on the change right now (Homeroom bot's
+   * fix, its owner's agent; AppView._sessionBusy): it is running, whatever
+   * its checks say (./../list/model.ts entryTask).
+   */
+  turning?: boolean;
+  /**
+   * A request Homeroom bot has handed to a person, or stopped on: nothing
+   * moves until somebody answers (its standing, AppView._issueStanding).
+   * `why` is what it waits for ('plan', 'question', 'decide', 'needs_detail',
+   * 'already_works', or 'stopped'); `who` is who asked for it. The All items
+   * list (../list/model.ts) reads it; the columns do not.
+   */
+  waits?: { why: string | null; who: string } | null;
+  /** 1 Dec 2026 (one task list): a request the viewer has claimed or is making (AppView._issueWorkState's `who`). */
+  claimedYou?: boolean;
+  /**
+   * 1 Dec 2026 (rule 15): an approved change held while its project's main
+   * has its tests run again after a first failure (AppView._mainPauseOf
+   * `confirming`): "Merging in a few minutes".
+   */
+  mergeHeld?: boolean;
   /** When it was made (epoch ms; 0 when unknown). */
   at: number;
+  /**
+   * 30 Nov 2026: the change's after still, for its row's picture on the
+   * Workshop's list (AppView._briefPicture): a same-origin shots URL, or
+   * null for a request, a decision or a change with no verified shots.
+   * 1 Dec 2026: a change's still as its light and dark pair (dark null where
+   * the run took none), drawn in the page's mode; a request's screenshot as
+   * one address (../list/task-model.ts RowPicture, pictureFor).
+   */
+  pic?: string | { light: string; dark?: string | null } | null;
   /**
    * The card's own age, as its meta line says it ("11h ago"), for the row's
    * line in words (#4486). '' when the card names no time.
@@ -575,8 +623,6 @@ export type ListRow =
     t: 'card';
     key: string;
     card: DevCardModel;
-    commentsFor?: number | null;
-    thread?: FeedThreadRef | null;
     /** Arrived since the viewer's last Workshop visit — the "new" marker. */
     fresh?: boolean;
     /**
@@ -1122,15 +1168,8 @@ export interface KanbanColView {
 export interface DevKanbanView {
   activeTab: string;
   cols: KanbanColView[];
-  /** The app, for the open card's page link ("Open page ›", #1886). */
+  /** The app, for each row's link to its item's page. */
   slug?: string;
-  canPost?: boolean;
-  /**
-   * `?cards=open`: every card drawn unfolded — the board as it was before its
-   * columns folded, and the state the declared checks that read a card's
-   * anatomy run in.
-   */
-  unfolded?: boolean;
   /**
    * True until the board's first fetch lands. Every column draws placeholder
    * cards, and its count draws as a bar rather than `· 0` — an empty board

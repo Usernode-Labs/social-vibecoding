@@ -6936,6 +6936,13 @@ async function settleOffer(pool, config, {
         return card;
       }
     }
+    // #7385: the reply that files a request carries the request's own live
+    // card too, so the person can follow it and act on it (open it, vote once
+    // its change is up) without leaving the chat. Filing that starts the
+    // activity card above returns with it: that card already follows the
+    // request, so no second one is added there.
+    const live = {};
+    noteLiveWork(live, app, filed.issueNumber, action.title);
     // #4097: the request's line leads, which Messages draws as the card it
     // carries, so the card is said once and in its place.
     const line = require('./homeroom-bot-dm').requestLine({ appName: name, issueNumber: filed.issueNumber, issueTitle: action.title });
@@ -6944,6 +6951,7 @@ async function settleOffer(pool, config, {
         ? 'I\'ll look at it now. How it goes shows on its page.'
         : `I don't build on ${name} yet, so it waits in its requests for the group.`}`, {
         metadata: { kind: 'filed', issueNumber: Number(filed.issueNumber) },
+        liveWork: live.liveWork,
       });
     }
     return ack(
@@ -6955,6 +6963,7 @@ async function settleOffer(pool, config, {
         objects: [{ type: 'issue', appId: Number(app.id), issueNumber: filed.issueNumber }],
         metadata: {
           kind: 'filed', appSlug: app.slug, appName: name, issueNumber: filed.issueNumber, issueTitle: action.title,
+          liveWork: live.liveWork,
         },
       },
     );
@@ -7008,7 +7017,11 @@ async function settleOnCard(pool, dm, { action, user, content, extra = {} }) {
     ...(meta.filedNext && typeof meta.filedNext === 'object' ? { filedNext: meta.filedNext } : {}),
   };
   try {
-    await dm.setQuestionState(pool, Number(action.message_id), { outcome }, {
+    // #7385: a filed reply's live card rides beside the outcome, so a tap's
+    // card shows the request's actions too (the same merge, the same push).
+    await dm.setQuestionState(pool, Number(action.message_id), {
+      outcome, ...(extra.liveWork ? { liveWork: extra.liveWork } : {}),
+    }, {
       conversationId: action.conversation_id, userId: user.id,
     });
   } catch (err) {
@@ -7702,6 +7715,13 @@ async function startRequest(pool, ctx, args) {
  * the plan stops waiting, its cards close, and a new look goes first in the
  * queue, reading their words where they wrote them. The same gates as
  * start_request, and whoever asks pays as there.
+ *
+ * 30 Nov 2026: and on a request whose plan its requester was shown stopped
+ * waiting and was never built (homeroom-bot-dm.js stoppedPlanRun), asking
+ * for the plan again plans it again the same way, with no wait to end.
+ * Pourover Coffee #21: a re-plan ended in a note instead of a plan, and
+ * "post the revised plan" was answered "I can't post or publish a plan
+ * version".
  */
 async function replanRequest(pool, ctx, args) {
   const { user, settings, deps } = ctx;
@@ -7723,17 +7743,28 @@ async function replanRequest(pool, ctx, args) {
     return { ok: false, error: `You are not building on ${name} now, so its plan cannot be redone. Nothing was changed.` };
   }
   const plan = await dm.waitingPlanRun(pool, app.id, n);
-  if (!plan) return { ok: false, error: 'No plan of yours waits for Build it on it, so there is nothing to plan again. Nothing was changed.' };
+  const stopped = plan ? null : await dm.stoppedPlanRun(pool, app.id, n);
+  if (!plan && !stopped) {
+    return { ok: false, error: 'No plan of yours waits for Build it on it, or stopped unbuilt, so there is nothing to plan again. Nothing was changed.' };
+  }
   // A first version's plan is changed from its card in its maker's chat (homeroom-bot-dm.js changePlan).
-  if (!plan.complicated) return { ok: false, error: 'Its plan is changed from the plan card in its maker\'s chat with you. Nothing was changed.' };
+  if (plan && !plan.complicated) return { ok: false, error: 'Its plan is changed from the plan card in its maker\'s chat with you. Nothing was changed.' };
+  // A stopped plan is planned again only while nothing else of yours is on
+  // its way for the request: a change up for a vote, or a build.
+  if (stopped && (await liveModule(deps).openBotProposal(pool, ctx.bot.id, app.id, n).catch(() => null)
+    || await pendingBuild(pool, app.id, n).catch(() => false))) {
+    return { ok: false, error: 'Your work on it is already on its way, so its plan is not made again. Check request_detail for where it stands. Nothing was changed.' };
+  }
   if (await dm.overWeeklyAllowance(pool, settings, user.id)) {
     return { ok: false, error: 'Their building time for this week is used up, so it cannot be planned again this week. Nothing was changed. It resets on Monday.' };
   }
   const bot = botModule(deps);
-  await bot.retireWaitingPlans(pool, {
-    appId: app.id, issueNumber: n, why: theirs ? 'its requester asked to change the plan' : 'somebody asked to change the plan',
-    note: 'replaced', deps: { dm, ws: deps.ws || null },
-  });
+  if (plan) {
+    await bot.retireWaitingPlans(pool, {
+      appId: app.id, issueNumber: n, why: theirs ? 'its requester asked to change the plan' : 'somebody asked to change the plan',
+      note: 'replaced', deps: { dm, ws: deps.ws || null },
+    });
+  }
   await bot.enqueueFront(pool, {
     appId: app.id, issueNumber: n, userId: user.id, reason: 'plan_change', payerId: theirs ? null : user.id,
   });
@@ -7741,9 +7772,12 @@ async function replanRequest(pool, ctx, args) {
   noteLiveWork(ctx, app, n);
   ctx.cards.push({ type: 'issue', appId: Number(app.id), issueNumber: n });
   require('./bot-work-changed').noteWorkChanged(user.id, deps);
+  const forWhom = requester?.username ? `, for @${requester.username} to say Build it` : '';
   return {
     ok: true,
-    replanning: `The plan stopped waiting, and you plan it again next with what was asked here. The new plan comes here${requester?.username ? `, for @${requester.username} to say Build it` : ''}.`,
+    replanning: plan
+      ? `The plan stopped waiting, and you plan it again next with what was asked here. The new plan comes here${forWhom}.`
+      : `You plan it again next with what was asked here. The new plan comes here${forWhom}.`,
   };
 }
 

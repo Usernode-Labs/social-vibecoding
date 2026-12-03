@@ -314,7 +314,9 @@ set `server.keepAliveTimeout` to 75 seconds. This gives the ingress's 60-second
 upstream idle timeout a 15-second margin to retire unused connections before
 Node closes them. Preserve this ordering if the ingress timeout changes.
 Node's default keep-alive buffer remains in effect; request and header timeouts
-are separate and unchanged.
+are separate and unchanged. The app-host gate keeps the same order toward the
+apps: it closes a connection idle for 4 seconds, before an app on Node's
+5-second default would (see "App-host gate").
 
 The platform setting takes effect when the updated server is deployed. Existing
 child-app repositories and previews built from older commits retain their own
@@ -1175,6 +1177,38 @@ prefixes keep going straight to `usernode-platform-assets`.
 
 The gate holds no keys and reads no database. It fails closed: if the platform
 cannot be asked for 15 seconds, the visitor gets 503.
+
+Every release replaces the gate's replicas (and the asset backend's), one at a
+time. Kubernetes signals a replaced Pod at the moment it leaves the Service,
+and Cilium's Envoy, which retries nothing, hears of it a moment later, so a
+5-second `preStop` sleep keeps the Pod serving until Envoy has stopped sending
+to it. On `SIGTERM` the gate then accepts nothing new, lets what it is
+answering finish, and after 20 seconds (`DRAIN_MS`) ends what is still open
+(a stream, a WebSocket), whose clients reconnect through the other replica.
+Without the sleep, one app saw 17 requests answered 503 in two seconds when a
+release rolled the gates (2 Dec 2026).
+
+The Wasm runners are replaced one at a time too, but the gate reaches them by
+their own addresses, which it reads from DNS and keeps for 5 seconds, not
+through Envoy. A runner has no `SIGTERM` handler, and Kata stops such a
+process at once, so its `preStop` sleep is 10 seconds: it keeps answering
+until every gate's list has dropped it. A gate whose request fails on a runner
+reads the list again and resends once, never to that same runner: with none
+other listed, to the runner Service, which reaches only ready runners. Without
+both, a rollout of the runners cost 9 of 12,000 requests at 50 a second
+(2 Dec 2026).
+
+The gate keeps its connections to the apps open between requests, and closes
+one left idle for 4 seconds (`UPSTREAM_IDLE_MS`). An app closes an idle
+connection too (on Node's default, after 5 seconds; see "HTTP keep-alive
+ordering"), and a request sent on it just as it does is lost with a reset.
+Node's connection pool shortens its own idle limit to an app's
+`Keep-Alive: timeout` hint, but without a limit of its own it kept each
+connection until the app closed it. A GET or HEAD with no body that still
+fails with a reset on a reused connection is sent once more on a new one; a
+write never is, since the app may have acted on it. Before this, the gate logs
+of the 8 days up to 2 Dec 2026 hold 4 lone resets on apps, most likely this
+race, each answered with the restarting page.
 
 What it needs (the infra repository's foundation chart provides both in its
 tenant network policy, `tenantNetworkPolicy.enabled`):

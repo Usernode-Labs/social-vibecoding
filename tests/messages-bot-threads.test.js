@@ -64,7 +64,8 @@ test('threads are kept in rooms and in the chat with Homeroom bot, never in a ch
 
 test('the row, the transcript, the thread pane, the composer and the store all ask the one helper', () => {
   const row = read('frontend/src/features/messages/message-row.tsx');
-  assert.match(row, /const threads = threadsAllowed\(\{ kind, homeroomBot: botChat \}\);/);
+  // Dedupe step 2: the row hands the helper's answer to the one rule.
+  assert.match(row, /threadable: threadsAllowed\(\{ kind, homeroomBot: botChat \}\),/);
   assert.doesNotMatch(row, /kind !== 'direct';/, 'no second reading of who has threads');
   const screen = read('frontend/src/features/messages/index.tsx');
   assert.match(screen, /const botChat = kind === 'direct' && threadsAllowed\(active\);/);
@@ -139,7 +140,9 @@ test('the composer inside a request\'s thread says what a reply is about', () =>
   assert.equal(catalog('messages:composer.placeholderBotThreadFirstVersion'), 'Reply about this first version…');
   const composer = read('frontend/src/features/messages/composer.tsx');
   // One look (25 Nov 2026): out of a thread the box names who it goes to ("Message pat_parrot"), else "Message…".
-  assert.match(composer, /placeholder=\{inThread \? threadPlaceholder : mainPlaceholder\}/);
+  // One message box (27 Nov 2026): MessageComposer hands the box its words.
+  assert.match(composer, /placeholder: inThread \? threadPlaceholder : mainPlaceholder,/);
+  assert.match(composer, /placeholder=\{place\.placeholder\}/);
   assert.match(composer, /const mainPlaceholder = toName \? t\('messages:composer\.placeholderTo', \{ name: toName \}\) : t\('messages:composer\.placeholder'\);/);
   assert.equal(catalog('messages:composer.placeholderTo'), 'Message {{name}}');
   assert.match(composer, /botRequest\.firstVersion \? t\('messages:composer\.placeholderBotThreadFirstVersion'/);

@@ -20,6 +20,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyFile, legacySource } = require('./lib/legacy-script');
 
 const { failingResultsOnly, forListing, wantsFailingResults } = require('../src/services/list-test-results');
 const listResults = require('../src/services/list-test-results');
@@ -81,8 +82,8 @@ test('the shell asks for the list form, by one spelling', () => {
   assert.match(view, /const activeQs = AppView\._withDemo\('results=failing&include_imported=1'\);/);
   assert.match(view, /shared-sessions\$\{AppView\._withDemo\('results=failing'\)\}/);
   assert.match(view, /sessions\$\{AppView\._withDemo\('status=archived'\)\}/);
-  assert.match(read('public/js/group-chat.js'), /\/promoted\?results=failing/);
-  assert.match(read('frontend/src/features/dev-board/card/ref-typeahead.tsx'), /\/promoted\?results=failing/);
+  // One message box (27 Nov 2026): every box's `#` list reads one copy.
+  assert.match(read('frontend/src/features/group-chat/chat-sources.ts'), /\/promoted\?results=failing/);
 });
 
 function loadAppView() {
@@ -103,9 +104,7 @@ function loadAppView() {
   sandbox.window = sandbox; sandbox.globalThis = sandbox;
   sandbox.PlatformI18n = require('./lib/platform-i18n').englishPlatformI18n();
   vm.createContext(sandbox);
-  vm.runInContext(
-    `${read('public/js/merge-status.js')}\n`
-    + `${read('public/js/app-view.js')}\n;globalThis.__AppView = AppView;`, sandbox);
+  legacyFile('public/js/merge-status.js', '\n', legacySource('public/js/app-view.js'), '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   return sandbox.__AppView;
 }
 

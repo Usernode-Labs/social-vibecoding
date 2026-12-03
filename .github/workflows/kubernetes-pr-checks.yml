@@ -177,6 +177,41 @@ jobs:
             sh scripts/create-image-sbom.sh "security-$COMPONENT" "$out/sbom.spdx.json"
             sh scripts/check-image-security.sh "security-$COMPONENT" "$out" "$out/sbom.spdx.json" "$COMPONENT"
           fi
+      # Wasm previews' two images (runtime/wasm) are released beside these and
+      # get the release's own check here, in the platform image's job, so a
+      # change that would fail it is caught before it merges: #7278 put them
+      # in the release unchecked and every release failed until #7279. Only
+      # when the change touches them or their check.
+      - name: Build and scan the Wasm previews images
+        if: matrix.component == 'platform' && steps.inputs.outputs.scan != 'false'
+        shell: bash
+        env:
+          SECURITY_BASELINE_REVISION: ${{ github.event.pull_request.base.sha }}
+          SECURITY_SCAN_PLATFORM: linux/amd64
+        run: |
+          set -euo pipefail
+          if git diff --quiet HEAD^1 HEAD -- runtime/wasm scripts/check-image-security.sh scripts/check-published-image.sh \
+              scripts/security-findings.js scripts/image-spdx.js scripts/create-image-sbom.sh scripts/security-image-baseline.js; then
+            echo "Wasm previews images: unchanged by this change, not built." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          for component in wasm-runner wasm-data; do
+            out="$RUNNER_TEMP/security-$component"
+            mkdir -p "$out"
+            docker buildx build --load --pull --platform linux/amd64 -t "security-$component" \
+              -f "runtime/wasm/Dockerfile.${component#wasm-}" runtime/wasm
+            sh scripts/create-image-sbom.sh "security-$component" "$out/sbom.spdx.json"
+            sh scripts/check-image-security.sh "security-$component" "$out" "$out/sbom.spdx.json" "$component"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.component == 'platform' && steps.inputs.outputs.scan != 'false'
+        with:
+          name: pr-image-security-wasm
+          path: |
+            ${{ runner.temp }}/security-wasm-runner/
+            ${{ runner.temp }}/security-wasm-data/
+          if-no-files-found: ignore
+          retention-days: 30
       - name: Verify capture browser and media
         if: matrix.component == 'capture' && steps.inputs.outputs.scan != 'false'
         timeout-minutes: 2

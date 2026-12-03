@@ -33,6 +33,9 @@ const PERSONAS = Object.freeze({
   // their own storage state for one in --state-dir.
   invited_member: { dir: 'invited_member', server: 'browser_invited_member' },
   invited_member_listed: { dir: 'invited_member_listed', server: 'browser_invited_member_listed' },
+  // #7382: a dry run has no caught-up member either, so its browser starts
+  // signed out unless the author supplies a storage state.
+  caught_up_member: { dir: 'caught_up_member', server: 'browser_caught_up_member' },
 });
 // A phone screen's browser presents as this device, as a hosted turn's does
 // (worker/write-shots-mcp-config.js); tests/shots-dry-run.test.js pins the pair.

@@ -12,9 +12,10 @@
  *     over the card. It lies over the card's content and never changes the
  *     card's height; × on its right, Escape, or a press on the dimmed card
  *     closes it (./step-store.ts).
- *   - `PlanWords`, `ShotsWait` and `NoPicture`: a plan's text for the layer,
- *     the well that holds the picture's place before there is one, and what
- *     that well says when there will be no picture.
+ *   - `ShotsWait` and `NoPicture`: the well that holds the picture's place
+ *     before there is one, and what that well says when there will be no
+ *     picture. (A plan is read in the reader beside the thread, never in a
+ *     layer: ./request-model.ts openRequestSpec.)
  */
 
 import { createContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode , type CSSProperties } from 'react';
@@ -22,13 +23,11 @@ import { createPortal } from 'react-dom';
 
 import { SparklesIcon, XIcon } from '@/components/ui/icons';
 
-import { useInnerHtml } from '../../../lib/html';
 import { useMessages } from '../../../lib/i18n/react';
 import type { Standing } from '../../../lib/work-state';
 import { AppIconContent, appIconKind } from '../../apps/app-card-view';
 import type { FootTone } from './card-model';
 import { dotLine } from './topic-page';
-import type { RequestSpecCard } from './request-model';
 import { Diagram, readDiagram } from '../../../lib/diagram/diagram';
 
 /**
@@ -359,61 +358,6 @@ export function StepLayer({ open, keep = false, name, title, sub = null, when = 
         <div className="dev-step-body">{children}</div>
       </div>
     </div>
-  );
-}
-
-function demoQuery(): string {
-  try {
-    return new URLSearchParams(window.location.search).get('demo') === '1' ? '?demo=1' : '';
-  } catch {
-    return '';
-  }
-}
-
-/** Markdown as the request's own words are drawn (the platform's renderer, which sanitises). */
-export function markdownHtml(markdown: string): string {
-  const renderer = typeof window !== 'undefined' ? (window as any).PlatformMarkdown : null;
-  if (!renderer?.render) {
-    const escaped = markdown.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>');
-    return `<div class="dev-issue-body">${escaped}</div>`;
-  }
-  return `<div class="dev-issue-body">${renderer.render(markdown, { images: true })}</div>`;
-}
-
-/**
- * A plan's text, for the layer. A plan posted on Homeroom is read from its
- * session (the same read the reader beside the thread makes); the bot's
- * GitHub copy carries its own text.
- */
-export function PlanWords({ plan }: { plan: RequestSpecCard }): ReactNode {
-  const t = useMessages('project');
-  const read = plan.read;
-  const own = read.kind === 'text' ? markdownHtml(read.markdown || '') : null;
-  const [state, setState] = useState<{ key: string; html: string | null; failed: boolean }>({ key: '', html: null, failed: false });
-  const key = read.kind === 'shared' ? `${read.sessionId}:${read.version}` : '';
-  useEffect(() => {
-    if (read.kind !== 'shared') return undefined;
-    let live = true;
-    setState({ key, html: null, failed: false });
-    fetch(`/api/sessions/${read.sessionId}/specs/${read.version}${demoQuery()}`, { credentials: 'same-origin' })
-      .then((res) => (res.ok ? res.json() : Promise.reject(new Error(String(res.status)))))
-      .then((data) => {
-        if (!live) return;
-        const spec = data?.spec || data || {};
-        setState({ key, html: markdownHtml(String(spec.content || '')), failed: false });
-      })
-      .catch(() => { if (live) setState({ key, html: null, failed: true }); });
-    return () => { live = false; };
-    // `key` names the plan and its version.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-  const html = own ?? (state.key === key ? state.html : null);
-  const inner = useInnerHtml(html || '');
-  if (html) return <div className="dev-step-doc" data-step-plan="" dangerouslySetInnerHTML={inner} />;
-  return (
-    <p className="dev-step-plain" role="status">
-      {state.failed ? t('project:topic.card.layer.planFailed') : t('project:topic.card.layer.planLoading')}
-    </p>
   );
 }
 

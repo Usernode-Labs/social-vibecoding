@@ -94,6 +94,14 @@ const IDS = Object.freeze({
   // #7137's guest project app, which took the next id while this was being
   // reviewed.
   closeVote: 990890,
+  // 2 Dec 2026 (#7380): a project of the maker's the member is in, whose one
+  // request Homeroom bot filed and handed back to a person to decide.
+  botWaitingApp: 990891,
+  // A request number on that project (a number, not a row id).
+  botWaitingRequest: 990892,
+  // 2 Dec 2026 (#7390): an open vote to close a request that no change
+  // closes, so the member's own Needs you list shows it as a row.
+  closeVoteNeeds: 990893,
 });
 const RESERVED_RANGE = Object.freeze([990840, 990895]);
 
@@ -160,6 +168,14 @@ const CLOSE_VOTE = Object.freeze({
   proposer: 'staging-demo-general-lin',
   other: 'staging-demo-general-ada',
 });
+// #7390: an open vote to close this staging mock request (src/routes/issues.js
+// stagingMockIssues), which the seeded change that closes 900001-900010 leaves
+// alone. Needs you therefore lists the close vote as its own row, not folded
+// into that change's ballot.
+const CLOSE_VOTE_NEEDS_REQUEST = Object.freeze({
+  number: 9006503,
+  title: '[Mock] Dark mode toggle forgets its setting after refresh',
+});
 // #6251: the picture the seeded request draft carries, so the shots show the
 // thumbnail the real draft copies from the person's message. An obviously
 // fake screenshot (240x144, grey bars on a card), its own 32-hex id.
@@ -204,6 +220,18 @@ const WORK_STATUS_HEADS = Object.freeze({
   updated: 'd'.repeat(40),
   landed: 'e'.repeat(40),
 });
+// 2 Dec 2026 (#7380): a project of the maker's the member is in, whose one
+// request Homeroom bot filed and then handed back to a person to decide. It
+// has no repository, so a copy lists its stored request, and the member
+// neither filed it nor owns the project: on the project's list it waits on
+// the person who did, the bot.
+const BOT_WAITING_APP_SLUG = 'shots-demo-bot-request-reading-circle';
+const BOT_WAITING_APP_NAME = '[shots fixture] Reading circle';
+const BOT_WAITING_REQUEST_TITLE = '[shots fixture] Add a weekly reading goal';
+const BOT_WAITING_REASON = '[shots fixture] Whether the goal is for each person or the whole group '
+  + 'is the group\'s call.';
+const BOT_WAITING_NOTE = '[shots fixture] A person needs to decide this one: should the weekly goal be '
+  + 'for each person or for the whole group? Reply here once it is decided.';
 // The staging mock request nothing else marks with a change, a claim or a
 // run (src/routes/issues.js stagingMockIssues; the staging seeds' change
 // that closes ten requests names 900001-900010), so it opens on the copies
@@ -1729,6 +1757,105 @@ const STATES = [
     },
   },
   {
+    // 2 Dec 2026 (#7380): a request Homeroom bot filed and then handed back
+    // to a person to decide, with its note in the request's discussion and
+    // no answer. The project is the maker's and the member is in it, so the
+    // member filed neither and does not own it: on the project's Workshop
+    // list it sits under Waiting on someone, tagged "Waiting on
+    // @homeroom_bot to decide". No copy has a model, so the look and its
+    // note are stored rows, as a real one leaves them. Its project has no
+    // repository, so the request's own stored page opens on a copy too.
+    id: 'shots-demo-member-bot-request-waiting-v1',
+    persona: 'member',
+    needs: {
+      users: ['id', 'username', 'is_synthetic'],
+      apps: ['id', 'name', 'slug', 'status', 'created_by', 'collab_visibility', 'view_visibility', 'icon_emoji',
+        'created_at'],
+      app_collaborators: ['app_id', 'user_id', 'status', 'accepted_at'],
+      requests: ['app_id', 'number', 'title', 'body', 'created_by', 'author_login', 'created_at', 'updated_at',
+        'thread_id'],
+      threads: ['id', 'app_id', 'number'],
+      homeroom_bot_requesters: ['app_id', 'issue_number', 'user_id', 'issue_title', 'created_at'],
+      homeroom_bot_runs: ['app_id', 'issue_number', 'mode', 'verdict', 'determined', 'reason', 'duration_ms',
+        'created_at'],
+      homeroom_bot_posts: ['app_id', 'issue_number', 'run_id', 'kind', 'thread_message_id', 'created_at'],
+      chat_messages: ['app_id', 'user_id', 'content', 'msg_type', 'thread_type', 'thread_ref', 'created_at'],
+    },
+    free: async (client, ctx) => {
+      const maker = await client.query('SELECT 1 FROM users WHERE username = $1', [APPROVED_APP_MAKER]);
+      const taken = await client.query('SELECT 1 FROM apps WHERE slug = $1', [BOT_WAITING_APP_SLUG]);
+      const request = await client.query('SELECT 1 FROM requests WHERE app_id = $1 AND number = $2',
+        [IDS.botWaitingApp, IDS.botWaitingRequest]);
+      return maker.rowCount === 1 && taken.rowCount === 0 && request.rowCount === 0
+        && await idsFree(client, 'apps', [IDS.botWaitingApp])
+        && await botAccountFree(client, ctx);
+    },
+    async install(client, ctx) {
+      const botId = await botAccount(client);
+      const maker = (await client.query('SELECT id FROM users WHERE username = $1',
+        [APPROVED_APP_MAKER])).rows[0];
+      if (!maker) throw new Error('The bot request fixture lost its maker.');
+      const number = IDS.botWaitingRequest;
+      // As the create route makes a project, with the member invited and in:
+      // a private community of two, its maker the staging seeds' own person.
+      await client.query(
+        `INSERT INTO apps (id, name, slug, status, created_by, collab_visibility, view_visibility, icon_emoji,
+                           created_at)
+         VALUES ($1, $2, $3, 'running', $4, 'private', 'private', $5, NOW() - INTERVAL '9 days')`,
+        [IDS.botWaitingApp, BOT_WAITING_APP_NAME, BOT_WAITING_APP_SLUG, maker.id, '📚']
+      );
+      await client.query(
+        `INSERT INTO app_collaborators (app_id, user_id, status, accepted_at)
+         VALUES ($1, $2, 'member', NOW() - INTERVAL '9 days'), ($1, $3, 'member', NOW() - INTERVAL '8 days')
+         ON CONFLICT DO NOTHING`,
+        [IDS.botWaitingApp, maker.id, ctx.member.id]
+      );
+      // Filed by the bot, so the list names it as the request's author; its
+      // thread comes from requests_attach_thread.
+      await client.query(
+        `INSERT INTO requests (app_id, number, title, body, created_by, author_login, created_at, updated_at)
+         VALUES ($1, $2, $3, 'A demo request: obviously fake.', $4, $5,
+                 NOW() - INTERVAL '2 hours', NOW() - INTERVAL '2 hours')`,
+        [IDS.botWaitingApp, number, BOT_WAITING_REQUEST_TITLE, botId, BOT_USERNAME]
+      );
+      await client.query(
+        `INSERT INTO homeroom_bot_requesters (app_id, issue_number, user_id, issue_title, created_at)
+         VALUES ($1, $2, $3, $4, NOW() - INTERVAL '2 hours')`,
+        [IDS.botWaitingApp, number, botId, BOT_WAITING_REQUEST_TITLE]
+      );
+      // Its look handed the request back to a person to decide (verdict
+      // 'person' without already_done), so work-state derives 'decide'.
+      const { rows: [run] } = await client.query(
+        `INSERT INTO homeroom_bot_runs
+           (app_id, issue_number, mode, verdict, determined, reason, duration_ms, created_at)
+         VALUES ($1, $2, 'live', 'person', TRUE, $3, 41000, NOW() - INTERVAL '90 minutes')
+         RETURNING id`,
+        [IDS.botWaitingApp, number, BOT_WAITING_REASON]
+      );
+      // The bot's note in the request's discussion, with nothing after it.
+      const { rows: [note] } = await client.query(
+        `INSERT INTO chat_messages
+           (app_id, user_id, content, msg_type, thread_type, thread_ref, created_at)
+         VALUES ($1, $2, $3, 'message', 'issue', $4, NOW() - INTERVAL '90 minutes')
+         RETURNING id`,
+        [IDS.botWaitingApp, botId, BOT_WAITING_NOTE, number]
+      );
+      await client.query(
+        `INSERT INTO homeroom_bot_posts (app_id, issue_number, run_id, kind, thread_message_id, created_at)
+         VALUES ($1, $2, $3, 'person', $4, NOW() - INTERVAL '90 minutes')`,
+        [IDS.botWaitingApp, number, run.id, note.id]
+      );
+      return {
+        shows: [
+          { state: `The project "${BOT_WAITING_APP_NAME}" whose Workshop list is open: under Waiting on someone, one row for request #${number} ("${BOT_WAITING_REQUEST_TITLE}"), tagged "Waiting on @homeroom_bot to decide".`,
+            path: `/#app/${BOT_WAITING_APP_SLUG}/workshop` },
+          { state: 'The request\'s own page: Homeroom bot\'s note asking a person to decide, with no answer under it.',
+            path: `/#app/${BOT_WAITING_APP_SLUG}/dev/issues/${number}` },
+        ],
+      };
+    },
+  },
+  {
     // Free app slots for the member and the read-only admin. The states
     // above give the member four projects (the remix, the book club, the
     // walking club and the puzzle club) against the allowance of two
@@ -2515,6 +2642,182 @@ const STATES = [
             + 'No are both offered. A tap on either would record your vote, so do not tap.',
           path: `/#app/${ctx.selfAppSlug}/dev/issues/${number}`,
         }],
+      };
+    },
+  },
+  {
+    // #7390: the same open vote to close a request, on a mock request no
+    // change closes, so the member's Needs you list shows it as its own
+    // decision rather than folding it into a change's ballot. The rows are
+    // the create route's own (src/routes/issues.js), as the state above.
+    id: 'shots-demo-member-close-vote-needs-v1',
+    persona: 'member',
+    needs: {
+      issues: ['id', 'app_id', 'title', 'description', 'kind', 'created_by', 'status', 'payload', 'thread_id',
+        'created_at'],
+      issue_votes: ['issue_id', 'user_id', 'vote', 'created_at'],
+      chat_messages: ['app_id', 'user_id', 'content', 'msg_type', 'thread_type', 'thread_ref', 'created_at'],
+    },
+    free: async (client, ctx) => {
+      const people = await client.query(
+        'SELECT COUNT(*)::int AS n FROM users WHERE username IN ($1, $2)',
+        [CLOSE_VOTE.proposer, CLOSE_VOTE.other]
+      );
+      const taken = await client.query(
+        `SELECT 1 FROM issues
+          WHERE app_id = $1 AND kind = 'close_issue' AND status = 'open'
+            AND (payload->>'issueNumber')::int = $2`,
+        [ctx.appId, CLOSE_VOTE_NEEDS_REQUEST.number]
+      );
+      return people.rows[0].n === 2 && taken.rowCount === 0
+        && await idsFree(client, 'issues', [IDS.closeVoteNeeds]);
+    },
+    async install(client, ctx) {
+      const people = (await client.query(
+        'SELECT id, username FROM users WHERE username IN ($1, $2)',
+        [CLOSE_VOTE.proposer, CLOSE_VOTE.other]
+      )).rows;
+      const proposer = people.find((row) => row.username === CLOSE_VOTE.proposer);
+      const other = people.find((row) => row.username === CLOSE_VOTE.other);
+      if (!proposer || !other) throw new Error('The close vote lost its fake people.');
+      const { number, title } = CLOSE_VOTE_NEEDS_REQUEST;
+      const { reason } = CLOSE_VOTE;
+      await client.query(
+        `INSERT INTO issues (id, app_id, title, description, kind, created_by, status, payload, created_at)
+         VALUES ($1, $2, $3, $4, 'close_issue', $5, 'open', $6::jsonb, NOW() - INTERVAL '40 minutes')`,
+        [IDS.closeVoteNeeds, ctx.appId, `Close issue #${number}: "${title}"`.slice(0, 512), reason, proposer.id,
+          JSON.stringify({ issueNumber: number, issueTitle: title, reason })]
+      );
+      await client.query(
+        `INSERT INTO issue_votes (issue_id, user_id, vote, created_at)
+         VALUES ($1, $2, 'up', NOW() - INTERVAL '35 minutes'),
+                ($1, $3, 'down', NOW() - INTERVAL '20 minutes')`,
+        [IDS.closeVoteNeeds, proposer.id, other.id]
+      );
+      // As sendSystemMessage posts it: the governance line under the vote,
+      // and the request's own thread so the request's followers see it.
+      const content = `${proposer.username} proposed closing issue #${number}: "${title}"`;
+      await client.query(
+        `INSERT INTO chat_messages (app_id, content, msg_type, thread_type, thread_ref, created_at)
+         VALUES ($1, $2, 'system', 'governance', $3, NOW() - INTERVAL '40 minutes'),
+                ($1, $2, 'system', 'issue', $4, NOW() - INTERVAL '40 minutes')`,
+        [ctx.appId, content, IDS.closeVoteNeeds, number]
+      );
+      return {
+        shows: [
+          {
+            state: `Your Needs you list has "Close request #${number}" as its own "Close a request" decision: `
+              + 'staging-demo-general-lin proposed closing it, with its reason, and it is not folded into a '
+              + 'change\'s ballot. Your vote is still owed; do not vote.',
+            path: '/#needs',
+          },
+          {
+            state: `Request #${number} ("${title}") open on its page: the Votes card counts one yes and one no, `
+              + 'so it still needs yours, and Yes and No are both offered. A tap on either would record your '
+              + 'vote, so do not tap.',
+            path: `/#app/${ctx.selfAppSlug}/dev/issues/${number}`,
+          },
+        ],
+      };
+    },
+  },
+  {
+    // 2 Dec 2026 (#7382): a signed-in member with nothing left waiting on
+    // Needs you. Every earlier state that leaves the ordinary member owing a
+    // vote is installed by now, so this one, last, votes for a second test
+    // member on every change and open group decision in the project that
+    // member is in. That project is the work-status family's Songbook, not
+    // the platform's own community: the states that leave the ordinary
+    // member owing a vote all live there, and their tallies are read back as
+    // fixtures (one yes and one no on the close vote, one vote on the
+    // visibility change), so a test account's vote would change what those
+    // checks read. Songbook's one owed change is the only thing that would
+    // wait on this member, and the votes below clear it. A test account's
+    // votes are recorded but never counted, so no tally or threshold moves.
+    // No chat line or notification is written: a page with nothing waiting
+    // shows none.
+    id: 'shots-demo-caught-up-member-needs-empty-v1',
+    persona: 'caught_up_member',
+    needs: {
+      users: ['id', 'username', 'password', 'is_admin', 'admin_readonly', 'can_create_apps', 'has_platform_access',
+        'platform_access_granted_at', 'test_account_created_at', 'tour_done_at', 'communities_onboarded_at',
+        'created_at'],
+      apps: ['id', 'slug', 'community_id'],
+      pr_votes: ['session_id', 'user_id', 'vote', 'approval_epoch', 'created_at'],
+      issue_votes: ['issue_id', 'user_id', 'vote', 'created_at'],
+      chat_sessions: ['id', 'app_id', 'status', 'approval_epoch', 'is_headless'],
+      issues: ['id', 'app_id', 'status', 'kind'],
+      community_members: ['community_id', 'user_id'],
+      app_collaborators: ['app_id', 'user_id', 'status', 'accepted_at'],
+    },
+    free: async (client) => (await client.query(
+      'SELECT 1 FROM users WHERE id = $1 OR username = $2',
+      [shotsFixtures.CAUGHT_UP_MEMBER_USER_ID, shotsFixtures.CAUGHT_UP_MEMBER_USERNAME]
+    )).rowCount === 0,
+    async install(client) {
+      const id = shotsFixtures.CAUGHT_UP_MEMBER_USER_ID;
+      await client.query(
+        `INSERT INTO users
+           (id, username, password, is_admin, admin_readonly, can_create_apps, has_platform_access,
+            platform_access_granted_at, test_account_created_at, tour_done_at, communities_onboarded_at, created_at)
+         VALUES ($1, $2, '__shots_not_a_login__', FALSE, FALSE, FALSE, TRUE,
+                 NOW() - INTERVAL '30 days', NOW() - INTERVAL '30 days', NOW() - INTERVAL '30 days',
+                 NOW() - INTERVAL '30 days', NOW() - INTERVAL '30 days')`,
+        [id, shotsFixtures.CAUGHT_UP_MEMBER_USERNAME]
+      );
+      // Songbook, the earlier states' project of somebody else's. When a
+      // revision could not hold those states it is absent, and the member is
+      // in no project: Needs you is still empty, which is the state wanted.
+      const project = await client.query('SELECT id FROM apps WHERE slug = $1', [WORK_STATUS_APP_SLUG]);
+      if (project.rowCount) {
+        await client.query(
+          `INSERT INTO app_collaborators (app_id, user_id, status, accepted_at)
+           VALUES ($1, $2, 'member', NOW())
+           ON CONFLICT (app_id, user_id)
+           DO UPDATE SET status = 'member', accepted_at = COALESCE(app_collaborators.accepted_at, NOW())`,
+          [project.rows[0].id, id]
+        );
+      }
+      // Every promoted change in a project whose community the member
+      // belongs to, whether or not it is open for a vote today, so a change
+      // that opens later in the run is covered too.
+      await client.query(
+        `INSERT INTO pr_votes (session_id, user_id, vote, approval_epoch, created_at)
+         SELECT cs.id, $1, 'yes', cs.approval_epoch, NOW() - INTERVAL '30 minutes'
+           FROM chat_sessions cs
+           JOIN apps a ON a.id = cs.app_id
+          WHERE cs.status = 'promoted' AND cs.is_headless = FALSE
+            AND EXISTS (SELECT 1 FROM community_members cm
+                         WHERE cm.community_id = a.community_id AND cm.user_id = $1)
+         ON CONFLICT (session_id, user_id)
+         DO UPDATE SET vote = 'yes', approval_epoch = EXCLUDED.approval_epoch`,
+        [id]
+      );
+      // Every open group decision in those projects. A close vote is in
+      // issue_votes too, so this clears that one from the feed as well; a
+      // non-governance row getting an 'up' is harmless.
+      await client.query(
+        `INSERT INTO issue_votes (issue_id, user_id, vote, created_at)
+         SELECT i.id, $1, 'up', NOW() - INTERVAL '30 minutes'
+           FROM issues i
+           JOIN apps a ON a.id = i.app_id
+          WHERE i.status = 'open'
+            AND EXISTS (SELECT 1 FROM community_members cm
+                         WHERE cm.community_id = a.community_id AND cm.user_id = $1)
+         ON CONFLICT DO NOTHING`,
+        [id]
+      );
+      // A change put up for a vote during the run in another browser would
+      // appear as usual; the one owed now, Songbook's updated chorus, is
+      // voted on above.
+      return {
+        shows: [
+          { state: 'Needs you across your projects with nothing left: every change and decision already carries '
+            + 'your vote, so the page says "Nothing is waiting on your vote in any of your projects."',
+            path: '/#needs' },
+          { state: 'The Needs you card under All communities reads "Nothing needs you".',
+            path: '/#communities' },
+        ],
       };
     },
   },

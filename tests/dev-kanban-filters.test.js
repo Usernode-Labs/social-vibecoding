@@ -13,6 +13,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 const { renderComponent } = require('./lib/render-tsx');
 const { message } = require('./lib/platform-i18n');
 const { kanbanHtml } = require('./lib/dev-card-html');
@@ -64,7 +65,7 @@ function makeCtx(over) {
   sandbox.globalThis = sandbox;
   sandbox.PlatformI18n = require('./lib/platform-i18n').englishPlatformI18n();
   vm.createContext(sandbox);
-  vm.runInContext(`${APP_VIEW_SRC}\n;globalThis.__AppView = AppView;`, sandbox);
+  legacyScript(APP_VIEW_SRC, '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   return sandbox;
 }
 
@@ -82,12 +83,15 @@ function makeAppView() {
   // published — and `document.activeElement`, which decides whether a select
   // the reader has open keeps its options.
   sandbox.__AppView.__sandbox = sandbox;
+  // These tests pin the old Workshop, which `?newWorkshop=0` still draws
+  // until it goes after 8 Dec 2026 (frontend/src/lib/new-workshop.ts).
+  sandbox.__AppView._newWorkshop = () => false;
   return sandbox.__AppView;
 }
 
 // Default (empty) filters — the fast-path that must match everything.
 // #5369: `stage` (the Overview figures' filter) is part of the model too.
-const none = { q: '', priority: null, assignee: null, category: null, needsVote: false, theme: null, assignedToMe: false, yours: false, stage: null };
+const none = { q: '', priority: null, assignee: null, category: null, needsVote: false, theme: null, assignedToMe: false, yours: false, stage: null, kind: null };
 
 const issue = (over) => ({
   number: 42, title: 'Dark mode toggle resets', created_by_username: 'evan',
@@ -231,7 +235,7 @@ test('selecting either sort immediately republishes the visible column in Worksh
     a._getViewMode = () => mode;
     a._getWorkshopGroup = () => 'stage';
     a._workshopView = () => ({});
-    for (const fn of ['_wireFeedComments', '_fillKudosHosts', '_refreshAiAvailability',
+    for (const fn of ['_fillKudosHosts', '_refreshAiAvailability',
       '_startMergeCountdownTimer', '_reanchorCardMenu']) a[fn] = () => {};
     const published = [];
     a._reactDevBoard = () => ({
@@ -659,7 +663,7 @@ test('_saveKanbanFilters round-trips through _loadKanbanFilters under the slug',
   AppView._kanbanFilters = { q: 'dark', priority: 'high', assignee: 'sam', category: 'bug', needsVote: true };
   AppView._saveKanbanFilters('my-app');
   assert.deepEqual(plain(AppView._loadKanbanFilters('my-app')),
-    { q: 'dark', priority: 'high', assignee: 'sam', category: 'bug', needsVote: true, theme: null, assignedToMe: false, yours: false, stage: null });
+    { q: 'dark', priority: 'high', assignee: 'sam', category: 'bug', needsVote: true, theme: null, assignedToMe: false, yours: false, stage: null, kind: null });
 });
 
 test('_saveKanbanFilters clears the key when filters are at defaults', () => {
@@ -695,7 +699,7 @@ test('filters survive a second tab: localStorage is shared, a tab session is not
   // A second tab has its own empty sessionStorage but the same localStorage.
   const b = makeCtx({ localStorage: shared, sessionStorage: makeMemoryStore() }).__AppView;
   assert.deepEqual(plain(b._loadKanbanFilters('my-app')),
-    { q: 'dark', priority: 'high', assignee: null, category: null, needsVote: false, theme: null, assignedToMe: false, yours: false, stage: null });
+    { q: 'dark', priority: 'high', assignee: null, category: null, needsVote: false, theme: null, assignedToMe: false, yours: false, stage: null, kind: null });
   // The filters no longer live in the per-tab store at all.
   assert.equal(sandboxA.sessionStorage.getItem(`${a.KANBAN_FILTERS_KEY}:my-app`), null);
 });
@@ -753,7 +757,7 @@ test('_loadKanbanFilters merges over defaults for a partial stored object', () =
   store.setItem(`${AppView.KANBAN_FILTERS_KEY}:my-app`, JSON.stringify({ q: 'hi' }));
   // Missing fields fall back to their defaults rather than becoming undefined.
   assert.deepEqual(plain(AppView._loadKanbanFilters('my-app')),
-    { q: 'hi', priority: null, assignee: null, category: null, needsVote: false, theme: null, assignedToMe: false, yours: false, stage: null });
+    { q: 'hi', priority: null, assignee: null, category: null, needsVote: false, theme: null, assignedToMe: false, yours: false, stage: null, kind: null });
 });
 
 test('_loadKanbanFilters yields defaults on corrupt stored JSON', () => {
@@ -1433,7 +1437,9 @@ test('a declared check reading the filter bar asks for the All-items sub-view (w
     if (!/#app\/[^/]+\/workshop\b/.test(p)) continue;
     const sel = t.expectSelector || t.expectNoSelector || '';
     if (!ALL_ITEMS_ONLY.some((n) => sel.includes(n))) continue;
-    if (!/[?&]ws=all(&|$|#)/.test(p)) offenders.push(`${t.name} → ${p}`);
+    // (With the new Workshop on, ?newWorkshop=1, an experiment of 30 Nov
+    // 2026, the Workshop place IS the All-items pane, so its own route mounts it.)
+    if (!/[?&]ws=all(&|$|#)/.test(p) && !/[?&]newWorkshop=1(&|$|#)/.test(p)) offenders.push(`${t.name} → ${p}`);
   }
   assert.deepEqual(offenders.join('\n'), '',
     'these workshop-route checks read All-items nodes without ws=all');
@@ -1456,6 +1462,13 @@ test('the defaults carry stage: null, and an unknown value is not a filter', () 
   assert.equal(AppView._kanbanStageValue('asked'), 'asked');
   assert.equal(AppView._kanbanStageValue('votes'), 'votes');
   assert.equal(AppView._kanbanStageValue('bogus'), null, 'an older tab\'s stored value degrades to null');
+  // 1 Dec 2026 (one task list): the kind, the new Workshop's alone, starts as every kind.
+  assert.equal(AppView._defaultKanbanFilters().kind, null);
+  assert.equal(AppView._devCardKind('issue', {}), 'request');
+  assert.equal(AppView._devCardKind('gov', {}), 'vote');
+  assert.equal(AppView._devCardKind('merged', { row_type: 'close_issue' }), 'vote');
+  assert.equal(AppView._devCardKind('my-session', {}), 'solo');
+  assert.equal(AppView._devCardKind('proposal', {}), 'change');
   assert.equal(AppView._kanbanStageValue(undefined), null);
 });
 

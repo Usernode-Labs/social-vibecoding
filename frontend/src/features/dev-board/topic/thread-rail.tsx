@@ -124,7 +124,7 @@ export function ThreadRail({ steps, onOpen, current = null }: {
             </>
           );
           return (
-            <li key={s.key} className="dev-rail-step" data-rail-step={s.key} data-rail-now={s.now ? '' : undefined} data-rail-tone={s.tone || undefined} data-rail-on={on ? '' : undefined}>
+            <li key={s.key} className="dev-rail-step" data-rail-step={s.key} data-rail-now={s.now ? '' : undefined} data-rail-after={s.after ? '' : undefined} data-rail-tone={s.tone || undefined} data-rail-on={on ? '' : undefined}>
               {opens ? (
                 // The whole step is the press: it opens its content over the card.
                 <button type="button" className="dev-rail-press" data-rail-press={opens.kind} aria-current={on ? 'true' : undefined} onClick={() => onOpen(opens)}>

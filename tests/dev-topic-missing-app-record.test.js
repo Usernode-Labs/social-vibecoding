@@ -31,6 +31,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 const { englishPlatformI18n } = require('./lib/platform-i18n');
 
 const VIEW_SRC = fs.readFileSync(
@@ -150,7 +151,7 @@ function makeHarness(recordAnswers) {
     },
   };
   vm.createContext(sandbox);
-  vm.runInContext(VIEW_SRC, sandbox);
+  legacyScript(VIEW_SRC).runInContext(sandbox);
   const AppView = sandbox.window.AppView;
   AppView.refreshToken = async () => {};
   AppView.prefetchDevData = () => {};

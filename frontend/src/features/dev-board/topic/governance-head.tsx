@@ -30,13 +30,13 @@ import { createPortal } from 'react-dom';
 
 import { RichMessage, useMessages } from '../../../lib/i18n/react';
 import { t as translate } from '../../../lib/i18n/runtime';
-import { Avatar } from '@/components/ui/feed';
+import { PersonAvatar } from '@/components/ui/feed';
 import { EllipsisHorizontalIcon } from '@/components/ui/icons';
-import { swatchFor } from '../../group-chat/swatch';
 import { ChangeTag, IllustrationPreviewRow } from '../card/dev-card';
 import type { StatusPillState } from '../card/model';
 import { Roster } from './topic-head';
 import { TopicBack } from './topic-back';
+import { ThreadExits, ThreadShowList } from './thread-exits';
 import { governanceView, outcomeLine, type GovernanceView } from './governance-model';
 import { GovVote } from './thread-changes';
 
@@ -61,6 +61,12 @@ export function GovernanceBar({ g }: { g: GovernanceView }): ReactNode {
   const pill = g.votes.open ? (g.pill as StatusPillState | null) : endedPill(g, translate);
   return (
     <header className="messages-thread-header">
+      {/* 1 Dec 2026: in the Workshop's panel the bar ends in ↗ and × as a
+          request's and a change's pill does (./thread-exits.tsx), where the
+          Homeroom bot tab's column has its ⋯ and ×, instead of the panel's
+          own bar over the page. app.css shows them only in a panel, and the
+          column draws its own head over a decision, so it shows neither. */}
+      <ThreadShowList />
       <div className="min-w-0 flex-1">
         <div className="flex min-w-0 items-center gap-2">
           <div className="messages-thread-kicker min-w-0" data-gov-kicker="">{t(g.kicker.id, g.kicker.values)}</div>
@@ -80,6 +86,7 @@ export function GovernanceBar({ g }: { g: GovernanceView }): ReactNode {
           <EllipsisHorizontalIcon aria-hidden="true" />
         </button>
       ) : null}
+      <ThreadExits />
     </header>
   );
 }
@@ -190,9 +197,7 @@ export function GovernanceHead({ row, view = null }: { row: any; view?: Governan
       {back ? createPortal(<TopicBack />, back) : null}
       {bar ? createPortal(<GovernanceBar g={g} />, bar) : null}
       <article className="messages-message dev-request-root" data-gov-root={g.id}>
-        <Avatar shape="square" size="sm" color={swatchFor(who)} aria-hidden="true">
-          {(who || '?').charAt(0).toUpperCase()}
-        </Avatar>
+        <PersonAvatar name={who} size={36} aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <div className="messages-message-head">
             <span className="messages-message-author">{who}</span>

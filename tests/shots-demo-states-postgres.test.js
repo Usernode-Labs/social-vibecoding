@@ -88,7 +88,7 @@ test('demo states go into both shots copies or neither, once', { timeout: 180000
 
   // The brief tells the agent who each state is for and where it is.
   for (const state of result.installed) {
-    assert.ok(['member', 'read_only_admin', 'full_admin', 'guest'].includes(state.persona), state.id);
+    assert.ok(['member', 'read_only_admin', 'full_admin', 'guest', 'caught_up_member'].includes(state.persona), state.id);
     assert.ok(state.shows.length && state.shows.every((item) => item.state && item.path.startsWith('/')), state.id);
   }
 });

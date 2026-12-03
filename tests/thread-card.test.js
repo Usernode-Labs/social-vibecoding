@@ -101,7 +101,7 @@ test('in a side panel the thread is the same three cards, and the picture is one
   const panel = 'html:root :is(.dev-ws-side, .in-side-panel body, .gc-tab-body:has(> .gc-spec-side-panel-open)) #dev-topic-thread .dev-request:has(.dev-request-rail:not(:empty))';
   const esc = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   // 20 Nov 2026: a private thread in the bot tab's column is the same page, and its two cards the same cards.
-  const priv = 'html:root #ai-screen .dev-private-thread';
+  const priv = 'html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread';
   assert.match(css, new RegExp(`${esc(panel)} :is\\(#gc-thread-head, #gc-thread-messages, \\.dev-request-rail\\),\\n${esc(priv)} :is\\(\\[data-thread-page-post\\], \\[data-thread-page-replies\\]\\) \\{\\s*min-width: 0;\\s*border-radius: var\\(--thread-card-r\\);\\s*background: var\\(--thread-card\\);`));
   // 25 Nov 2026 (#7122): the panel's sheet paints no ground, as a private
   // thread's does: the cards lie on whatever is behind the panel.
@@ -111,8 +111,8 @@ test('in a side panel the thread is the same three cards, and the picture is one
   // opened in the column (the side panel, which paints nothing) does: no
   // ground of its own, and the column's pane paints nothing round it.
   assert.doesNotMatch(css, new RegExp(`${esc(priv)} > \\.dev-request-sheet \\{ background: var\\(--thread-ground-look`));
-  assert.match(css, /#ai-screen \.dev-private-thread > \.dev-request-sheet \{\n  background: transparent;/);
-  assert.match(css, /#ai-screen\[data-ai-docked\] \.ai-main-pane:has\(\.dev-private-thread\) \{\n  background: none;\n  border: 0;\n  border-radius: 0;\n\}/);
+  assert.match(css, /:is\(#ai-screen, #dev-ws-chat\) \.dev-private-thread > \.dev-request-sheet \{\n  background: transparent;/);
+  assert.match(css, /:is\(#ai-screen\[data-ai-docked\], #dev-ws-chat\) \.ai-main-pane:has\(\.dev-private-thread\) \{\n  background: none;\n  border: 0;\n  border-radius: 0;\n\}/);
   assert.match(css, /html\.in-side-panel\.side-panel-beside-ai \.dev-thread-kicker \{ display: none; \}/, 'the panel\'s head already names the project and the number');
   // The picture: one picture with one switch (the slider), and under it each
   // change is one quiet line; the expanded viewer says more.
@@ -511,10 +511,15 @@ test('a request with a summary shows it on the card, says what it was written fr
   assert.match(request, /const summary = r\.summary\?\.text \? r\.summary : null;/);
   assert.match(request, /const \{ plans \} = useMemo\(\(\) => plansByChange\(/);
   assert.doesNotMatch(request, /unbuilt\.map/, 'the plan card gives way to Read plan in the foot');
-  assert.match(request, /data-thread-foot-plan=\{plan\.key\} onClick=\{\(\) => openStep\(page, \{ kind: 'plan', key: plan\.key \}\)\}/);
+  // 1 Dec 2026: Read plan opens the reader beside the thread, as every other way to read a plan does.
+  assert.match(request, /data-thread-foot-plan=\{plan\.key\} onClick=\{\(\) => \{ void openRequestSpec\(plan\); \}\}/);
   // The view takes it from the request's read, and only a basis it knows.
+  // 1 Dec 2026: the row the page draws from, else the request's own read
+  // when that row is the board list's copy (tests/topic-open-reads.test.js).
   const av = read('public/js/app-view.js');
-  assert.match(av, /summary: issue\.summary && typeof issue\.summary\.text === 'string' && issue\.summary\.text\.trim\(\)/);
+  assert.match(av, /const summarySrc = issue\.summary \|\| \(own && own\.summary\) \|\| null;/);
+  assert.match(av, /summary: summarySrc && typeof summarySrc\.text === 'string' && summarySrc\.text\.trim\(\)/);
+  assert.match(av, /\['plan', 'change', 'changes'\]\.includes\(summarySrc\.basis\)/);
 });
 
 test('the card\'s picture is the one before & after viewer: the slider, tiles for its screens, the changes beside them', () => {
@@ -943,4 +948,33 @@ test('a request\'s page with one change: the foot is worded from the REQUEST\'s 
   });
   assert.match(others, new RegExp(`<b class="dev-thread-foot-head">${message('core:work.whyOthers.question')}</b>`));
   assert.doesNotMatch(others, new RegExp(message('core:work.why.question')), 'the requester\'s wording is theirs alone');
+});
+
+// 1 Dec 2026 (the decision sits at the foot): a plan had two viewers, the
+// reader beside the thread and a layer over the card, and which one opened
+// depended on which of four buttons was pressed. Every way to read a plan
+// now opens the reader (the detail column: ../ai/detail.ts), and the layer
+// that drew a plan is gone.
+test('every way to read a plan opens the reader beside the thread, and no layer draws one', () => {
+  const card = read(CARD);
+  const request = read(REQUEST);
+  const change = read(CHANGE);
+  const plan = read('frontend/src/features/dev-board/topic/request-plan.tsx');
+  const transcript = read('frontend/src/features/group-chat/transcript.tsx');
+  // The reader is the detail column's plan.
+  assert.match(read('frontend/src/features/dev-board/topic/request-model.ts'), /detail\.open\(\{\s+kind: 'plan',/);
+  // The foot's Read plan, and the timeline's Planned step on a request's and a change's page.
+  assert.match(request, /data-thread-foot-plan=\{plan\.key\} onClick=\{\(\) => \{ void openRequestSpec\(plan\); \}\}/);
+  assert.match(request, /if \(open\.kind === 'plan'\) \{\s+const card = specs\.find\(\(spec\) => spec\.key === open\.key\);\s+if \(card\) void openRequestSpec\(card\);\s+return;\s+\}/);
+  assert.match(change, /if \(open\.kind === 'plan'\) \{\s+if \(body\.plan\) void openRequestSpec\(body\.plan\);\s+return;\s+\}/);
+  // The plan's card's Read the whole plan, and the line in the replies.
+  assert.match(plan, /data-request-plan-read="" onClick=\{\(\) => \{ void openRequestSpec\(spec\); \}\}/);
+  assert.match(transcript, /card \? \(\) => openRequestSpec\(card\) : undefined/);
+  // No layer draws a plan any more.
+  for (const src of [card, request, change]) {
+    assert.doesNotMatch(src, /PlanWords|data-step-plan|name="plan"/);
+  }
+  for (const id of ['planFailed', 'planLoading', 'planBy']) {
+    assert.equal(require('../frontend/locales/en/project.json')[`topic.card.layer.${id}`], undefined, `topic.card.layer.${id} went with the layer`);
+  }
 });

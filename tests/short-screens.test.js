@@ -74,12 +74,12 @@ test('B25: on the Duo held sideways a thread in the bot tab\'s column stops at t
 });
 
 test('B13: the bot list\'s heading keeps its line where the list is narrow', () => {
-  assert.match(rule('#ai-screen [data-ai-hero]'), /container-type: inline-size;/);
+  assert.match(rule(':is(#ai-screen, #dev-board-list) [data-ai-hero]'), /container-type: inline-size;/);
   // 24 Nov 2026 (the three bands): the line is the mark, the counts and New
   // chat's round plus, so the mark keeps its place at the 352px list beside
   // a thread and steps aside only at the 280px floor.
-  assert.match(APP_CSS, /@container \(max-width: 299\.98px\) \{\n  #ai-screen \[data-ai-hero\] > img \{ display: none; \}\n\}/);
-  assert.match(APP_CSS, /@container \(max-width: 260px\) \{\n  #ai-screen \[data-ai-hero\] h1 \{ font-size: 1\.25rem; \}\n\}/);
+  assert.match(APP_CSS, /@container \(max-width: 299\.98px\) \{\n  :is\(#ai-screen, #dev-board-list\) \[data-ai-hero\] > img \{ display: none; \}\n\}/);
+  assert.match(APP_CSS, /@container \(max-width: 260px\) \{\n  :is\(#ai-screen, #dev-board-list\) \[data-ai-hero\] h1 \{ font-size: 1\.25rem; \}\n\}/);
   // The hero is still marked so for the rule to find it (the list's head card draws it).
   assert.match(read('frontend/src/features/ai/lists.tsx'), /<section className="flex items-center gap-3 px-4 pt-3" data-ai-hero="">\n\s+<img src=\{BOT_AVATAR\}/);
 });
@@ -114,20 +114,17 @@ test('the layout audit has the Android app\'s shape, with its navigation bar', a
   assert.match(read('scripts/layout-audit/run.mjs'), /un-platform=\$\{profile\.platform \|\| 'ios'\}/);
 });
 
-test('M01: on a narrow phone the lit Messages pill clears "Homeroom bot"', () => {
-  // Home's and You's short words give Communities', the bot's and Messages'
-  // seats room. Five seats again: the Communities tab is back, second, next
-  // to Home (One Home, #6361, had drawn four).
-  assert.match(APP_CSS, /@media \(max-width: 767\.98px\) \{[\s\S]{0,600}#platform-tabs \{ grid-template-columns: 1fr 1\.25fr 1\.4fr 1\.15fr 1fr; \}/);
-  assert.match(APP_CSS, /@media \(max-width: 374\.98px\) \{[\s\S]{0,300}#platform-tabs \{ grid-template-columns: 1fr 1\.2fr 1\.35fr 1\.15fr 1fr; \}/);
-  // Messages' seat is still wider than Home's and You's, and the bot's the
-  // widest, so the lit Messages pill has the same room beside the bot's name.
+test('M01: on a narrow phone the lit Messages pill clears its neighbours, four seats since 1 Dec 2026', () => {
+  // Home's and You's short words give Communities' and Messages' seats room.
+  // Four seats: the Homeroom bot tab left the bar (its page is under
+  // Communities); the Communities tab is second, next to Home.
+  assert.match(APP_CSS, /@media \(max-width: 767\.98px\) \{[\s\S]{0,600}#platform-tabs \{ grid-template-columns: 1fr 1\.3fr 1\.15fr 1fr; \}/);
+  assert.match(APP_CSS, /@media \(max-width: 374\.98px\) \{[\s\S]{0,300}#platform-tabs \{ grid-template-columns: 1fr 1\.25fr 1\.15fr 1fr; \}/);
+  // Communities' seat is the widest, then Messages', then Home's and You's.
   const seats = /#platform-tabs \{ grid-template-columns: ([^;]+); \}/.exec(APP_CSS)[1].split(' ').map(parseFloat);
-  assert.equal(seats.length, 5);
-  assert.ok(seats[2] > seats[1] && seats[1] > seats[3] && seats[3] > seats[0] && seats[0] === seats[4],
-    'Homeroom bot, then Communities, then Messages, then Home and You');
-  // The audience chips that had to fit at 393 went with All communities'
-  // list (One Home, #6361).
+  assert.equal(seats.length, 4);
+  assert.ok(seats[1] > seats[2] && seats[2] > seats[0] && seats[0] === seats[3],
+    'Communities, then Messages, then Home and You');
 });
 
 test('U03: the header\'s title is on the left from 640px, as on phones and the iPad', () => {

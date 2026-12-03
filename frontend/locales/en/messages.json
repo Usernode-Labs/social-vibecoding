@@ -171,6 +171,14 @@
     "text": "React with {{emoji}}",
     "description": "Accessible name of a quick-reaction button on a message: adds that emoji as your reaction. {{emoji}} is the emoji's English name, for example \"thumbs up\"."
   },
+  "actions.reactionChip_one": {
+    "text": "{{emoji}}: {{count}} reaction",
+    "description": "Accessible name of a reaction chip under a message (the emoji and how many people reacted with it); pressing it adds or takes back your own. {{emoji}} is the emoji's English name, for example \"thumbs up\"."
+  },
+  "actions.reactionChip_other": {
+    "text": "{{emoji}}: {{count}} reactions",
+    "description": "Accessible name of a reaction chip under a message (the emoji and how many people reacted with it); pressing it adds or takes back your own. {{emoji}} is the emoji's English name, for example \"thumbs up\"."
+  },
   "actions.addReaction": {
     "text": "Add reaction",
     "description": "Accessible name and tooltip of the smiley button on a message: opens the emoji picker to choose a reaction."
@@ -5036,8 +5044,8 @@
     "description": "Link at the end of the one-line strip at the top of a private thread with Homeroom bot that was filed as a request (or posted on one as its plan); the strip says where that request stands (its status, then a five-step bar). Opens the request's page. \"Open\" is a verb; {{number}} is the request's number, keep the #."
   },
   "ai.hero.name": {
-    "text": "Homeroom bot",
-    "description": "The AI tab's main view: the person's work with Homeroom bot across every project, and their private threads with it. Its heading, the bot's name, beside its picture."
+    "text": "All workshop threads",
+    "description": "The name of the page of the person's work with Homeroom bot across every project, and their private threads with it (it was the Homeroom bot tab's page; it is under the Communities tab now). Read out as the page's heading, and shown in the bar above it on a phone while a new chat is open beside it."
   },
   "ai.hero.both": {
     "text": "Needs you: {{needs}} · In progress: {{next}}",
@@ -5214,6 +5222,10 @@
   "ai.row.voteConflict": {
     "text": "{{project}} · #{{number}} · Conflicts with main: Homeroom resolves it once you approve",
     "description": "The AI tab's main view, Needs you: tooltip of the Vote row of a change that conflicts with main and that only a yes can move. {{project}} is the project's name and {{number}} the request or change number."
+  },
+  "ai.row.refFor": {
+    "text": "{{ref}} · for {{requests}}",
+    "description": "The Homeroom bot tab's row for a vote on a change, or Fix it on one: the change's number ({{ref}}, such as \"PR 7315\" or \"#7315\"), then the request or requests it is for ({{requests}}, such as \"#7329\"), after the project's name."
   },
   "ai.row.project": {
     "text": "{{project}}",
@@ -5699,6 +5711,22 @@
     "text": "Done",
     "description": "The Homeroom bot tab's thread list, drawn as three bands: Needs you (what asks something of the person), In progress (being built, checked or waiting on somebody else) and Done (everything finished). Heading of the third band: everything in the past that needs nothing, what went live and what closed, this week and before."
   },
+  "ai.weeks.back": {
+    "text": "Homeroom bot",
+    "description": "Label of the back button at the top of a week's page (and of the list of earlier weeks) on the Homeroom bot tab, opened from a week's row in its Done card: it names where the button goes, the tab itself. A noun, the bot's name as the tab is called."
+  },
+  "ai.weeks.rows": {
+    "text": "What finished this week",
+    "description": "Name, read by screen readers, of the list on a week's page on the Homeroom bot tab: everything of the person's that finished in that week (went live, closed, decided), across all their projects."
+  },
+  "ai.weeks.partial_one": {
+    "text": "Showing the first {{count}} of this week.",
+    "description": "Note under the list on a week's page on the Homeroom bot tab when the week held more finished things than the page reads at once. {{count}} is how many are listed."
+  },
+  "ai.weeks.partial_other": {
+    "text": "Showing the first {{count}} of this week.",
+    "description": "Note under the list on a week's page on the Homeroom bot tab when the week held more finished things than the page reads at once. {{count}} is how many are listed."
+  },
   "ai.band.thisWeek_one": {
     "text": "{{count}} this week",
     "description": "The Homeroom bot tab's thread list, drawn as three bands: Needs you (what asks something of the person), In progress (being built, checked or waiting on somebody else) and Done (everything finished). Beside the Done band's heading, in the lighter weight: how many threads finished in the last seven days ({{count}}). Not a count of everything the band can show."
@@ -5791,6 +5819,10 @@
     "text": "{{project}} · {{ref}}",
     "description": "The Homeroom bot tab's thread list, drawn as three bands: Needs you (what asks something of the person), In progress (being built, checked or waiting on somebody else) and Done (everything finished). The small line under a row's title where the list is narrow: the project's name ({{project}}) and the thread's number ({{ref}}, such as \"#6277\" or \"PR 7077\"), or \"Only you\" for a private thread."
   },
+  "ai.row.closes": {
+    "text": "Closes #{{number}}",
+    "description": "The Homeroom bot tab's and the Workshop's task list: the second line of a row for a vote to close a request, naming the request ({{number}}) it would close, before the day."
+  },
   "ai.row.left": {
     "text": "{{line}} · You left",
     "description": "The Homeroom bot tab's thread list, drawn as three bands: Needs you (what asks something of the person), In progress (being built, checked or waiting on somebody else) and Done (everything finished). Second line of a Done row from a private community the person has left: {{line}} is the row's own line (\"Went live Oct 3\", \"Closed · Nov 2\"), then that they left it."
@@ -5860,8 +5892,8 @@
     "description": "The Homeroom bot tab's thread list, drawn as three bands: Needs you (what asks something of the person), In progress (being built, checked or waiting on somebody else) and Done (everything finished). Accessible name of the project filter at the top of the list. {{shown}} is what it says on screen: All projects, a project's name, or how many are picked."
   },
   "ai.search.placeholder": {
-    "text": "Search threads…",
-    "description": "The Homeroom bot tab's thread list, drawn as three bands: Needs you (what asks something of the person), In progress (being built, checked or waiting on somebody else) and Done (everything finished). Placeholder inside the search field at the top of the list. It finds threads by title, number or project, and the messages in them."
+    "text": "Search requests, changes, comments or #",
+    "description": "Placeholder inside the search field at the top of the Homeroom bot tab's list, the same words as the search on a project's Workshop list. It finds threads by title, number or project, and the messages in them; '#' means an item's number can be typed."
   },
   "ai.search.keyMac": {
     "text": "⌘K",
@@ -6437,11 +6469,11 @@
   },
   "ai.why.quiet_one": {
     "text": "Quiet for {{count}} day",
-    "description": "The AI tab's main view: the person's work with Homeroom bot across every project, and their private threads with it. A row's second line: nobody has started on the request, and nothing happened on it for this many days. {{count}} is a number."
+    "description": "The AI tab's main view: the person's work with Homeroom bot across every project, and their private threads with it. A row's second line: nobody has started on the request, or a change somebody began is not moving, and nothing happened on it for this many days. {{count}} is a number."
   },
   "ai.why.quiet_other": {
     "text": "Quiet for {{count}} days",
-    "description": "The AI tab's main view: the person's work with Homeroom bot across every project, and their private threads with it. A row's second line: nobody has started on the request, and nothing happened on it for this many days. {{count}} is a number."
+    "description": "The AI tab's main view: the person's work with Homeroom bot across every project, and their private threads with it. A row's second line: nobody has started on the request, or a change somebody began is not moving, and nothing happened on it for this many days. {{count}} is a number."
   },
   "ai.why.botBuilding": {
     "text": "Homeroom bot is building it",
@@ -6774,5 +6806,89 @@
   "newThread.live.pane.close": {
     "text": "Close",
     "description": "Accessible name and tooltip of the × button on the title card of the live preview column beside a new chat with Homeroom bot: closes that column. It stays closed on this device until the Live preview button in the chat's title card brings it back."
+  },
+  "ai.row.byBot": {
+    "text": "Homeroom bot",
+    "description": "On a Homeroom bot tab row's second line, who made the thing: Homeroom bot, before when (\"Homeroom bot · Sunday\")."
+  },
+  "ai.row.byYou": {
+    "text": "You",
+    "description": "On a Homeroom bot tab row's second line, who made the thing when it was the person reading: \"You\", before when (\"You · Sunday\")."
+  },
+  "ai.row.whoWhen": {
+    "text": "{{who}} · {{when}}",
+    "description": "A Homeroom bot tab row's second line, under its title: who made the request or change, then when. {{who}} is a username with its @, \"Homeroom bot\" or \"You\"; {{when}} is a day such as \"today\" or \"Sunday\"."
+  },
+  "ai.filters.button": {
+    "text": "Filters",
+    "description": "The Filters button on the Homeroom bot tab's head, beside the search: opens a menu that narrows every card of the list to one kind of thing, or to what one person or Homeroom bot is doing."
+  },
+  "ai.filters.picked": {
+    "text": "Filters: {{kind}}",
+    "description": "The Filters button on the Homeroom bot tab's head while it narrows the list to one pick. {{kind}} is that pick, such as \"Changes\", \"Votes\" or \"Homeroom bot\"."
+  },
+  "ai.filters.buttonPicked": {
+    "text": "Filters, showing only {{kind}}",
+    "description": "Accessible name of the Filters button on the Homeroom bot tab while the list is narrowed to one pick. {{kind}} is that pick, such as \"Changes\" or \"Homeroom bot\"."
+  },
+  "ai.filters.label": {
+    "text": "Filters",
+    "description": "Accessible name of the menu the Homeroom bot tab's Filters button opens."
+  },
+  "ai.filters.kindHeading": {
+    "text": "Kind",
+    "description": "Small heading over the first group of options in the Homeroom bot tab's Filters menu: All, Changes, Requests, Votes, Private threads. Picking one narrows every card of the list to it."
+  },
+  "ai.filters.whoHeading": {
+    "text": "Assigned to",
+    "description": "Small heading over the second group of options in the Homeroom bot tab's Filters menu: Anyone, You, Homeroom bot. Picking one narrows every card of the list to what that one is making."
+  },
+  "ai.filters.who.anyone": {
+    "text": "Anyone",
+    "description": "Option in the Homeroom bot tab's Filters menu, under Assigned to: show what anybody is making, the list not narrowed by who."
+  },
+  "ai.filters.who.you": {
+    "text": "You",
+    "description": "Option in the Homeroom bot tab's Filters menu, under Assigned to: show only what the reader is making themselves. Also the chip on Done's open card while it is picked."
+  },
+  "ai.filters.who.bot": {
+    "text": "Homeroom bot",
+    "description": "Option in the Homeroom bot tab's Filters menu, under Assigned to: show only what Homeroom bot (the platform's AI builder) is making. Also the chip on Done's open card while it is picked."
+  },
+  "ai.filters.clearWho": {
+    "text": "Show what anyone is making, not only {{who}}",
+    "description": "Accessible name of the chip on the Homeroom bot tab's open Done card that says who the list is narrowed to; pressing it shows everyone's again. {{who}} is \"You\" or \"Homeroom bot\"."
+  },
+  "ai.filters.pickedTwo": {
+    "text": "Filters · 2",
+    "description": "The Filters button on the Homeroom bot tab's head while two picks narrow the list, a kind and who it is assigned to. 2 is that count, written as a numeral."
+  },
+  "ai.filters.buttonPickedTwo": {
+    "text": "Filters, showing only {{kind}} assigned to {{who}}",
+    "description": "Accessible name of the Filters button on the Homeroom bot tab while the list is narrowed to a kind and to who it is assigned to. {{kind}} is the kind, such as \"Changes\"; {{who}} is \"You\" or \"Homeroom bot\"."
+  },
+  "ai.filters.clearKind": {
+    "text": "Show every kind, not only {{kind}}",
+    "description": "Accessible name of the chip on the Homeroom bot tab's open Done card that says which kind the list is narrowed to; pressing it shows every kind again. {{kind}} is that kind, such as \"Changes\"."
+  },
+  "ai.cards.others.turn_one": {
+    "text": "{{count}} waiting its turn",
+    "description": "On the Homeroom bot tab's Waiting on someone card, one fact of its line: how many of your threads wait for their turn (queued, or held for a slot). Shown beside the other facts, each with a coloured dot."
+  },
+  "ai.cards.others.turn_other": {
+    "text": "{{count}} waiting their turn",
+    "description": "On the Homeroom bot tab's Waiting on someone card, one fact of its line: how many of your threads wait for their turn (queued, or held for a slot). Shown beside the other facts, each with a coloured dot."
+  },
+  "ai.cards.others.still_one": {
+    "text": "{{count}} not moving",
+    "description": "On the Homeroom bot tab's Waiting on someone card, one fact of its line: how many of your threads nobody is moving (waiting on an answer, stopped). Shown beside the other facts, each with a coloured dot."
+  },
+  "ai.cards.others.still_other": {
+    "text": "{{count}} not moving",
+    "description": "On the Homeroom bot tab's Waiting on someone card, one fact of its line: how many of your threads nobody is moving (waiting on an answer, stopped). Shown beside the other facts, each with a coloured dot."
+  },
+  "ai.cards.done.quiet": {
+    "text": "Nothing went live this week",
+    "description": "The Homeroom bot tab's Done card's line when nothing of yours went live this week but earlier work is listed under it."
   }
 }

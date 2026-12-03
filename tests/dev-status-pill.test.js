@@ -22,6 +22,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 const { api, mergedCardHtml } = require('./lib/dev-card-html');
 const { message } = require('./lib/platform-i18n');
 const { loadTsx, renderToHtml, createElement } = require('./lib/render-tsx');
@@ -77,7 +78,7 @@ function makeAppView(opts) {
   sandbox.globalThis = sandbox;
   sandbox.PlatformI18n = require('./lib/platform-i18n').englishPlatformI18n();
   vm.createContext(sandbox);
-  vm.runInContext(`${MERGE_STATUS_SRC}\n${SRC}\n;globalThis.__AppView = AppView;`, sandbox);
+  legacyScript(MERGE_STATUS_SRC, '\n', SRC, '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   const AppView = sandbox.__AppView;
   AppView._proposalsCtx = { majority: o.majority != null ? o.majority : 3 };
   AppView._mergedCtx = { majority: 3 };
@@ -209,12 +210,14 @@ test('a live card wears the green pill and the green edge; one going live stays 
   assert.match(going, /^<div class="gc-vote-item[^"]*"[^>]*data-edge="neutral"/);
   assert.match(going, /gc-vote-count-neutral[^"]*"[^>]*><span class="gc-vote-count-label">Going live…<\/span>/);
 
+  // The declared check reads the board's Done row, where people see it: the
+  // full card that drew this pill on the board (`?cards=open`) is gone.
   const DAPP = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'dapp.json'), 'utf8'));
   const check = DAPP.tests.find((t) => /#3873/.test(t.name || ''));
-  assert.ok(check, 'a declared check pins the green Live card');
+  assert.ok(check, 'a declared check pins the green Live row');
   assert.match(check.path, /[?&]demo=1[&#][\s\S]*col=done/);
   assert.ok(check.expectSelector.includes(
-    ':has([data-proposal-row="9100027"][data-edge="ok"] .gc-vote-count-ok)'));
+    ':has([data-proposal-row="9100027"][data-ws-for="900006"] .dev-ws-wrow-status > .dev-ws-wrow-live[data-state-tag])'));
 });
 
 test('the Done summary reports a child app’s latest delivery outcome', () => {
@@ -990,17 +993,16 @@ test('the declared checks still describe the row the tags are actually on', () =
   const fs2 = require('node:fs');
   const path2 = require('node:path');
   const dapp = JSON.parse(fs2.readFileSync(path2.join(__dirname, '..', 'dapp.json'), 'utf8'));
+  // The blocked-proposal pair read the full board card (`?cards=open`), which
+  // is gone; it is one check on the board's row now: the row keeps its vote
+  // band, and says why in a tag.
   const mine = dapp.tests.filter((t) => /9000050/.test(t.expectSelector || ''));
-  assert.equal(mine.length, 2, 'the blocked-proposal pair');
-  const bar = mine.find((t) => /dev-status-pill-block/.test(t.expectSelector));
-  const tags = mine.find((t) => /data-status-tag/.test(t.expectSelector));
-  assert.ok(bar && tags);
-  assert.match(bar.expectSelector, /\.dev-card-status > \.dev-status-pill-block/,
-    'the bar check reads the status row');
-  assert.match(tags.expectSelector, /\.dev-card-meta > \[data-status-tag="[a-z_-]+"\]/,
-    'the tags check reads the META line, and names the tag it wants');
-  assert.ok(!/dev-card-facts/.test(tags.expectSelector),
-    'and not the facts row they used to be on');
+  assert.equal(mine.length, 1, 'one check on the blocked proposal\'s row');
+  assert.match(mine[0].expectSelector, /\[data-proposal-row="9000050"\]:has\(\.dev-ws-row-band > \[data-state-tag\]/,
+    'the row keeps its vote band');
+  assert.match(mine[0].expectSelector, /\.dev-ws-wrow-status > \.dev-ws-tag$/,
+    'and says why in a tag');
+  assert.equal(mine[0].expectText, 'Checks failing');
   // NAMED, not positional. `.dev-card-meta > .dev-badge` matched — but its
   // first hit on the detail head is an unset attr placeholder ("Set
   // priority"), which renders before the status tags there and would have
@@ -1177,6 +1179,11 @@ test('the one tag has three states, drawn once, and no surface keeps a tag look 
   assert.match(css, /html:root \.one-tag \{ display: inline-flex;[^}]*background: transparent; color: var\(--one-ink-2\);[^}]*box-shadow: inset 0 0 0 1px var\(--one-field-line\);/);
   assert.match(css, /html:root \.one-tag\.one-tag-strong \{ background: var\(--one-tag-strong-bg\); color: var\(--one-tag-strong-ink\); box-shadow: none; \}/);
   assert.doesNotMatch(css, /one-tag-(?:grey|quiet)|--one-tag-bg|--one-tag-ink\b/, 'the grey, quiet and blue tags are gone');
+  // Dec 2026: `ask` is no fourth state. It is the needs pill, unchanged in light (it falls back to the strong pill's
+  // tokens) and a tint in the dark, so only a decision is filled there (THE DARK INK CEILING).
+  assert.equal(html({ state: 'needs', ask: true }), '<span data-state-tag="needs" class="one-tag one-tag-strong one-tag-ask">Words</span>');
+  assert.equal(html({ state: 'plain', ask: true }), '<span data-state-tag="plain" class="one-tag one-tag-plain">Words</span>', 'ask modifies needs only');
+  assert.match(css, /html:root \.one-tag\.one-tag-strong\.one-tag-ask \{ background: var\(--one-tag-ask-bg, var\(--one-tag-strong-bg\)\); color: var\(--one-tag-ask-ink, var\(--one-tag-strong-ink\)\); \}/);
   assert.doesNotMatch(css, /\.dev-ws-tag\[data-tone|\.dev-ws-hrow-tag\[data-tone|\.dev-ws-row-state|\.dev-ws-foryou-pill/, 'no surface repaints its tag by tone');
   // Each surface draws it.
   const uses = {
@@ -1185,7 +1192,7 @@ test('the one tag has three states, drawn once, and no surface keeps a tag look 
     'frontend/src/features/dev-board/workshop/work-row.tsx': /<StateTag\n\s*state=\{t\.tone === 'run' \|\| t\.tone === 'bot' \? 'working' : 'plain'\}/,
     'frontend/src/features/dev-board/workshop/week-pages.tsx': /<StateTag state="working" className="dev-ws-hrow-tag">/,
     'frontend/src/features/dev-board/workshop/hub-cards.tsx': /<StateTag state="needs">/,
-    'frontend/src/features/ai/lists.tsx': /<StateTag state="needs" data-ai-row-end="act">/,
+    'frontend/src/features/ai/lists.tsx': /<StateTag state="needs" ask=\{!end\.decision\} data-ai-row-end="act">/,
     'frontend/src/features/home/needs-you-card.tsx': /<StateTag key=\{key\} state="needs"/,
     'frontend/src/features/communities/card.tsx': /<StateTag state="needs" className="cm-card-votes"/,
   };

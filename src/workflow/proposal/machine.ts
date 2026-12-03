@@ -650,6 +650,9 @@ function closedLine(r: Row, reason: string, byOwner: boolean, base: string | nul
     case 'request-closed': return `${l} was withdrawn: the request it was built for is closed.`;
     case 'red-checks': return `${l} was withdrawn: its checks failed and nobody changed it for a few days.`;
     case 'stale-pr': return `${l} went quiet and was set aside. It can always come back as a new change.`;
+    // Never built and quiet for 30 days (services/never-built-archive.js).
+    // It has no pull request, so this line is written without one.
+    case 'never-built': return `${l} was archived automatically: nothing was ever built on it and it was quiet for 30 days. Unarchive brings it back.`;
     case 'campaign-refused': return `${l} could not be put up for a vote and was closed. The maintenance campaign can make it again.`;
     case 'pr-closed': return `${l} was closed on GitHub, so it is closed here too.`;
     case 'pr-merged': return `${l} was merged on GitHub before it went up for a vote, so it is closed here.`;
@@ -667,6 +670,10 @@ function closedLine(r: Row, reason: string, byOwner: boolean, base: string | nul
     default: return `${l} was withdrawn.`;
   }
 }
+
+// The closes whose line is written even with no pull request: the change
+// was archived because it never got one (services/never-built-archive.js).
+const LINE_WITHOUT_PR: ReadonlySet<string> = new Set(['never-built']);
 
 // The closes that follow GitHub's own (services/pr-import-sync.js).
 const GITHUB_SETTLED: ReadonlySet<string> = new Set(['pr-closed', 'pr-merged', 'merged-elsewhere']);
@@ -821,7 +828,9 @@ function close(s: Live, e: Event<any>, f: Facts, reason: string, more: { byOwner
   // #6100: why, and whose it is, so its page and its author's bell can say it.
   const writes: DomainWrite[] = [{ type: 'closed', eventId: e.id, sessionId: d.sessionId, appId: d.appId,
     reason, ownerId: row.userId, byOwner: !!more.byOwner }];
-  if (row.prNumber) writes.push(line(e, d, closedLine(row, reason, !!more.byOwner, more.base ?? null)));
+  // A close's line goes in the change's own thread when it has a pull
+  // request, and for the closes that are about a change that never got one.
+  if (row.prNumber || LINE_WITHOUT_PR.has(reason)) writes.push(line(e, d, closedLine(row, reason, !!more.byOwner, more.base ?? null)));
   if (reason === 'request-closed') {
     // A change of the Homeroom bot's withdrawn because every request it is
     // for was closed (homeroom-bot-closed-requests.js): each request's

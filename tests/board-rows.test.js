@@ -10,7 +10,7 @@
 //     status bar and Vote across the row, and ☰ carrying the card's own menu
 //     key; Done leads its tags with the short "✓ Live" bar instead;
 //   * the row keeps the item's hooks, and opens the item's page;
-//   * `?cards=open` still draws every card unfolded;
+//   * `?cards=open`, which drew every card unfolded, is gone;
 //   * a private session on a request folds into that request's row, and one
 //     on no request is its own row at the top of Underway, tagged "Only you";
 //   * the column heads are one stage strip: steps with icon, count and arrow,
@@ -25,6 +25,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 const { kanbanHtml, workshopHtml } = require('./lib/dev-card-html');
 const { loadTsx, renderToHtml, createElement } = require('./lib/render-tsx');
 const { englishPlatformI18n, message } = require('./lib/platform-i18n');
@@ -62,7 +63,7 @@ function makeAppView({ search = '', mySessions = [] } = {}) {
   };
   sandbox.window = sandbox; sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
-  vm.runInContext(`${APP_VIEW_SRC}\n;globalThis.__AppView = AppView;`, sandbox);
+  legacyScript(APP_VIEW_SRC, '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   const AppView = sandbox.__AppView;
   AppView.appData = { slug: 'demo-app', can_collaborate: true };
   AppView._ghIssues = [
@@ -199,24 +200,26 @@ test('the row’s parts: its source', () => {
   assert.match(ROW, /\{menuKey \? <span className="dev-ws-wrow-menu"><MenuTrigger menuKey=\{menuKey\} \/><\/span> : null\}/);
   // The delegated card-open handler stands aside for a click in a row: the
   // row's own link opens the page, beside the board on a wide window.
-  assert.match(APP_VIEW_SRC, /n\.classList\.contains\('dev-ws-rowwrap'\) \|\| n\.classList\.contains\('dev-ws-wrow'\)/);
+  assert.match(APP_VIEW_SRC, /n\.classList && n\.classList\.contains\('dev-ws-wrow'\)/);
   const AppView = makeAppView();
   const row = { classList: { contains: (c) => c === 'dev-ws-wrow' } };
   const leaf = { closest: () => null };
   assert.equal(AppView._inFoldWrapper({ target: leaf, composedPath: () => [leaf, row] }), true);
 });
 
-test('?cards=open still draws every card unfolded, the board as it was', () => {
+test('?cards=open is gone: the board draws its rows whatever the address says', () => {
+  // It drew every card unfolded, the board as it was before #1787, for the
+  // declared checks that read a card's inner parts; nobody using the app
+  // could reach it, and those checks read the rows now.
   const AppView = makeAppView({ search: '?cards=open&demo=1' });
   const view = AppView._kanbanView();
-  assert.equal(view.unfolded, true);
+  assert.ok(!('unfolded' in view));
   const cards = view.cols.reduce((n, c) => n + c.rows.filter((r) => r.t === 'card').length, 0);
   const html = kanbanHtml(AppView);
-  assert.equal(count(html, /class="dev-ws-rowwrap dev-ws-rowwrap-open"/g), cards, 'every card open');
-  assert.equal(count(html, /class="gc-vote-item [^"]*dev-card-dense"/g), cards);
-  assert.ok(!html.includes('dev-ws-brow'), 'and no row drawn beside them');
-  assert.match(html, /<div id="dev-kanban" data-kanban-active="issues" data-cards-open="">/);
-  assert.match(KANBAN, /\} else if \(unfolded\) \{\s*cards = \(\s*<div className="space-y-2">/);
+  assert.equal(count(html, /class="dev-ws-wrow dev-ws-brow"/g), cards, 'one row per card');
+  assert.ok(!html.includes('gc-vote-item'), 'and no card face');
+  assert.match(html, /<div id="dev-kanban" data-kanban-active="issues">/);
+  assert.ok(!/unfolded|cards=open/.test(KANBAN), 'the column has no unfolded branch');
 });
 
 test('a private session on a request folds into that request’s row; one on no request leads Underway, tagged Only you', () => {
@@ -299,8 +302,8 @@ test('All items in the Workshop: the head is one row, the strip pins with it, an
   const AppView = makeAppView();
   const html = workshopHtml(AppView, 'all');
   assert.match(html, /<section class="dev-ws-pane" data-ws-pane=""><div class="dev-ws-pane-head"><div class="dev-ws-allbar" data-ws-allbar=""><div class="dev-ws-pagehead" data-ws-pagehead=""><button type="button" class="dev-ws-page-back un-touch-target" data-ws-page-back="" aria-label="Back to Workshop"/);
-  assert.match(html, /<div class="dev-ws-pagehead-text"><h2 class="dev-ws-pagehead-title">All items<\/h2><\/div><\/div><div id="dev-actions"/,
-    'no "Workshop" eyebrow and no grouping switch (request 6708), then the tools');
+  assert.match(html, /<div class="dev-ws-pagehead-text"><h2 class="dev-ws-pagehead-title">All items<\/h2><\/div><\/div><div class="dev-ws-viewbar" data-ws-viewbar="">[\s\S]*?data-board-view-option="board"[\s\S]*?data-board-view-option="list"[\s\S]*?<\/div><\/div><div id="dev-actions"/,
+    'no "Workshop" eyebrow and no grouping switch (request 6708); the Board and List switch (28 Nov 2026), then the tools');
   assert.match(html, /<\/div><div id="dev-kanban-tabs" role="tablist" aria-label="Board columns" class="dev-kanban-stages">[\s\S]*?<\/div><\/div><div class="dev-ws-pane-body"><div class="dev-ws-board" data-ws-stage=""><div id="dev-kanban"/,
     'the strip is in the pinned head, the board in the body');
   assert.ok(!html.includes('data-ws-pagebar'), 'no back bar of its own above the pane');

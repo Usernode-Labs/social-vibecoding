@@ -1,8 +1,8 @@
 'use strict';
 
 // The pair of throwaway PostgreSQL copies the shots demo-state tests build.
-// Moved here so the checks can live in three files, each with its own Node
-// test-runner limit (see tests/shots-demo-states-postgres.test.js).
+// Moved here so the checks can live in three files, each with its own
+// Node test-runner limit (see tests/shots-demo-states-postgres.test.js).
 // The memo state below is per process, so each test file gets its own
 // template and its own pair, and each calls cleanupPair in its own after().
 

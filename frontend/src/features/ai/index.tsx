@@ -92,6 +92,7 @@ import { ArrowUpIcon, MicrophoneIcon, PlusIcon, SearchIcon, XIcon } from '@/comp
 import { useMessages } from '../../lib/i18n/react';
 import { KEPT_DRAW_MS, keepCopy, keptCopy } from '../../lib/kept-copies';
 import { FRESH } from '../../lib/live-reads';
+import { threadListPaths } from './tally';
 import { useStoreState } from '../../lib/use-store-state';
 import { useVisibility, useVisibilityHiddenClass } from '../../lib/visibility-store';
 import { EmbeddedConversation } from '../messages';
@@ -123,10 +124,13 @@ import {
 // The old Main Chat addresses, and a message named without its thread: the
 // router hands them to this module's doors (window.UsernodeReact.ai.openOld).
 import { oldAddressPending } from './where';
-import { useLiveLists } from './live';
+import { useLiveLists, withoutVoted, type Voted } from './live';
 import { AiLists } from './lists';
+import { postMentionDismiss } from './mention-dismiss';
 import { bareTab, historyAsked, isBotTabHash, kindOf, progressAddress, progressAsked, projectsOf, waitingAddress, waitingAsked, withFilter, type HistoryKind } from './filter-address';
-import { useHistory, type HistoryRow } from './history';
+import { useHistory, useHistoryWeek, useHistoryWeeks, type HistoryRow } from './history';
+import { TabEarlierWeeks, TabWeekPage, WEEKS_ADDRESS, weekAddress, weekAsked, weekFor, weeksAsked } from './week-page';
+import type { SinceWeek } from '../dev-board/workshop/workshop';
 import { cleanQuery, useBotSearch } from './search';
 import { clearSearchMark, currentSearchMark } from './search-mark';
 import { communityScopeStore } from '../workshop/community-scope';
@@ -143,6 +147,7 @@ import {
 import type { WorkStatePush } from '../../lib/work-state';
 import { noteOpened, useListVisit } from './use-visit';
 import { openedHistory, openedNeed, openedThread, visitSeen, withOpened, type OpenedEntry } from './visit';
+import { withFixFlag } from '../../lib/fix-flag';
 
 // 1 Nov 2026: the column is docked from 768px, where a phone's drawer ends.
 const WIDE = '(min-width: 768px)';
@@ -392,6 +397,13 @@ export function AiScreen(): ReactNode {
   // (`#homeroom-bot/progress`). Only one of the two is open at a time.
   const [progressOpen, setProgressOpen] = useState(false);
   const progressWas = useRef(false);
+  // DONE'S WEEKS (1 Dec 2026, one task list, ./week-page.tsx): a week's
+  // page (`#homeroom-bot/week/<Monday>`) or every earlier week
+  // (`#homeroom-bot/weeks`), in place of the cards under the same head. A
+  // week opened from the list of them goes back to it; else to the tab.
+  const [weekOpen, setWeekOpen] = useState<number | null>(null);
+  const [weeksOpen, setWeeksOpen] = useState(false);
+  const weekFromList = useRef(false);
   const historyRef = useRef<HTMLDivElement | null>(null);
   // THE SEARCH BOX DOES NOT OUTLIVE THE VISIT (phone review, 23 Nov 2026, #3
   // and S14). This screen stays mounted while another is shown, so what was
@@ -438,6 +450,21 @@ export function AiScreen(): ReactNode {
       setProgressOpen(false);
     }
     progressWas.current = askedProgress;
+    const askedWeek = weekAsked(hash);
+    if (askedWeek != null) {
+      setWeekOpen(askedWeek);
+      setWeeksOpen(false);
+      setWaitingOpen(false);
+      setProgressOpen(false);
+    } else if (weeksAsked(hash)) {
+      setWeekOpen(null);
+      setWeeksOpen(true);
+      setWaitingOpen(false);
+      setProgressOpen(false);
+    } else if (bareTab(hash) || askedWaiting || askedProgress || historyAsked(hash)) {
+      setWeekOpen(null);
+      setWeeksOpen(false);
+    }
   };
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
@@ -491,6 +518,33 @@ export function AiScreen(): ReactNode {
     setProgressOpen(false);
     showAddress(withFilter('#homeroom-bot', { projects: picked }));
   };
+  // A week's row opens its page; All earlier weeks the list of them; the
+  // way back on each goes where the week was opened from.
+  const openWeek = (week: SinceWeek) => {
+    weekFromList.current = weeksOpen;
+    setWeekOpen(week.startMs);
+    setWeeksOpen(false);
+    showAddress(withFilter(weekAddress(week.startMs), { projects: picked, kind: historyKind }));
+  };
+  const openEarlierWeeks = () => {
+    setWeekOpen(null);
+    setWeeksOpen(true);
+    showAddress(withFilter(WEEKS_ADDRESS, { projects: picked, kind: historyKind }));
+  };
+  const closeWeek = () => {
+    setWeekOpen(null);
+    if (weekFromList.current) {
+      weekFromList.current = false;
+      setWeeksOpen(true);
+      showAddress(withFilter(WEEKS_ADDRESS, { projects: picked, kind: historyKind }));
+      return;
+    }
+    showAddress(withFilter('#homeroom-bot', { projects: picked, kind: historyKind }));
+  };
+  const closeWeeks = () => {
+    setWeeksOpen(false);
+    showAddress(withFilter('#homeroom-bot', { projects: picked, kind: historyKind }));
+  };
   // A project a link picked that no list names yet: its chip, from what
   // the Communities tab knows of it, else by its address alone, so the
   // lists still say there is nothing of yours there rather than showing
@@ -535,7 +589,8 @@ export function AiScreen(): ReactNode {
       if (Array.isArray(keptNeeds)) setNeeds(keptNeeds);
     }, KEPT_DRAW_MS);
     // Each list as it lands; the read that left one with nothing to draw is handed on.
-    const workDone = readJson<AiWork>(`/api/ai/work${qs}`, init).then((read) => {
+    const paths = threadListPaths(!!qs);
+    const workDone = readJson<AiWork>(paths.work, init).then((read) => {
       if (!live) return null;
       if (read.data) {
         setWork(read.data);
@@ -547,7 +602,7 @@ export function AiScreen(): ReactNode {
       if (kept) setWork(kept);
       return kept ? null : read;
     });
-    const needsDone = readJson<{ items?: NeedItem[] }>(`/api/workshop/needs-feed?in=threads${qs ? '&demo=1' : ''}`, init).then((read) => {
+    const needsDone = readJson<{ items?: NeedItem[] }>(paths.needs, init).then((read) => {
       if (!live) return null;
       if (read.data) {
         const items = Array.isArray(read.data.items) ? read.data.items : [];
@@ -915,12 +970,7 @@ export function AiScreen(): ReactNode {
       });
       (window as any).PlatformUI?.toast?.(t('messages:ai.named.dismissFailed'));
     };
-    void fetch(`/api/apps/${encodeURIComponent(slug)}/threads/mentions/dismiss${demoQuery()}`, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ thread_id: threadId }),
-    }).then((res) => { if (!res.ok) undo(); }).catch(undo);
+    void postMentionDismiss(slug, threadId, demoQuery()).then((ok) => { if (!ok) undo(); });
   };
   const allRows = useMemo(
     () => needsYou(needs, listedWork).map(cleared),
@@ -949,7 +999,11 @@ export function AiScreen(): ReactNode {
     const slug = column?.at === 'page' ? pageProject(column.route) : null;
     return slug && !projects.has(slug) ? new Set([...projects, slug]) : projects;
   }, [projects, column]);
-  useLiveLists(() => setMoved((n) => n + 1), visible, { projects: shownProjects, botId }, applyPush);
+  // A vote you saved takes its row out of Needs you at once (./live.ts YOUR VOTE).
+  const applyVoted = useCallback((answered: Voted) => {
+    setNeeds((now) => withoutVoted(now, answered));
+  }, []);
+  useLiveLists(() => setMoved((n) => n + 1), visible, { projects: shownProjects, botId }, applyPush, applyVoted);
   // HISTORY (./history.ts): read on each showing, and again when the
   // projects picked or its kind change.
   const [showings, setShowings] = useState(0);
@@ -991,6 +1045,11 @@ export function AiScreen(): ReactNode {
     kind: historyKind,
     demo: !!demoQuery(),
   });
+  // 1 Dec 2026 (one task list): Done's earlier weeks, read as History is,
+  // and the open week's own rows, read when its page opens.
+  const signedInNow = mounted && typeof window !== 'undefined' && !!(window as any).App?.user;
+  const weeks = useHistoryWeeks({ showing: showings, signedIn: signedInNow, projects: picked, kind: historyKind, demo: !!demoQuery() });
+  const weekRead = useHistoryWeek({ startMs: weekOpen, signedIn: signedInNow, projects: picked, kind: historyKind, demo: !!demoQuery() });
   // #homeroom-bot/history: the card, scrolled to once it has drawn.
   const scrolledFor = useRef(0);
   useEffect(() => {
@@ -1138,7 +1197,11 @@ export function AiScreen(): ReactNode {
     const messageId = row.named?.messageId;
     const slug = row.app?.slug;
     if (messageId && slug) (window as any).GroupChat?.revealInThread?.(slug, messageId);
-    if (openPage(row.href, row.app, row.title, aboutRow(row)) && messageId && slug) sidePanel()?.revealMessage?.(slug, messageId);
+    // Fix it on your own change: its page opens with a ready message to
+    // Homeroom bot in its reply box (`?fix=<change id>`, read once by the
+    // page: dev-board/topic/failed-checks.ts). The row stays the same item.
+    const href = row.fixChange && row.href ? withFixFlag(row.href, row.fixChange) : row.href;
+    if (openPage(href, row.app, row.title, aboutRow(row)) && messageId && slug) sidePanel()?.revealMessage?.(slug, messageId);
   };
   const openThread = (th: AiThread) => {
     seeOpened(openedThread(th));
@@ -1193,7 +1256,7 @@ export function AiScreen(): ReactNode {
   useEffect(() => {
     if (!mounted || !visible || !botId) return;
     const before = addressed.current;
-    const now = `${shown}|${detailSlot ? JSON.stringify(detailSlot) : ''}|${waitingOpen ? 'waiting' : ''}|${progressOpen ? 'progress' : ''}`;
+    const now = `${shown}|${detailSlot ? JSON.stringify(detailSlot) : ''}|${waitingOpen ? 'waiting' : ''}|${progressOpen ? 'progress' : ''}|${weekOpen ?? ''}|${weeksOpen ? 'weeks' : ''}`;
     addressed.current = now;
     if (before === undefined) return;
     if (before === now) return;
@@ -1206,9 +1269,11 @@ export function AiScreen(): ReactNode {
     const base = href !== BOT_TAB ? href
       : waitingOpen ? waitingAddress()
         : progressOpen ? progressAddress()
-          : href;
+          : weekOpen != null ? weekAddress(weekOpen)
+            : weeksOpen ? WEEKS_ADDRESS
+              : href;
     showAddress(withFilter(base, { projects: filterRef.current.picked, kind: filterRef.current.historyKind }));
-  }, [mounted, visible, botId, shown, detailSlot, waitingOpen, progressOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mounted, visible, botId, shown, detailSlot, waitingOpen, progressOpen, weekOpen, weeksOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   // A page the side panel takes is the column's: no design preview beside it.
   useEffect(() => { if (panel.open && detail?.kind === 'design') putAway(); }, [panel.open, detail]); // eslint-disable-line react-hooks/exhaustive-deps
   // On a phone the column slides back to the list; the address is the page's.
@@ -1450,6 +1515,22 @@ export function AiScreen(): ReactNode {
           progressOpen={progressOpen}
           onOpenProgress={openProgress}
           onCloseProgress={closeProgress}
+          weeks={weeks.ready && !weeks.failed ? weeks.weeks : null}
+          onWeek={openWeek}
+          onEarlierWeeks={openEarlierWeeks}
+          week={weekOpen != null ? weekRead.rows : null}
+          page={weekOpen != null ? (lines) => (
+            <TabWeekPage
+              week={weekFor(weeks.weeks, weekOpen)}
+              lines={lines.weekLines}
+              loading={weekRead.loading}
+              failed={weekRead.failed}
+              partial={weekRead.partial}
+              onBack={closeWeek}
+            />
+          ) : weeksOpen ? () => (
+            <TabEarlierWeeks weeks={weeks.weeks} onWeek={openWeek} onBack={closeWeeks} />
+          ) : null}
         />
         <div className="ai-askbar-gap" aria-hidden="true" />
       </div>
@@ -1536,7 +1617,7 @@ export function AiScreen(): ReactNode {
               {/* With the preview's column beside it, Start is there, not in the head. */}
               <LiveStartBeside.Provider value={waitingNew}>
                 <LiveStartReopen.Provider value={liveNew && liveClosed ? showLiveColumn : null}>
-                  <EmbeddedConversation conversationId={botId!} active={visible && columnOpen} at={at} threadsOnly />
+                  <EmbeddedConversation conversationId={botId!} active={visible && columnOpen} at={at} threadsOnly host="ai" />
                 </LiveStartReopen.Provider>
               </LiveStartBeside.Provider>
             </NewThreadDocked.Provider>

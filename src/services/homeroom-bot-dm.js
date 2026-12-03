@@ -3405,6 +3405,30 @@ async function waitingPlanRun(pool, appId, issueNumber) {
 }
 
 /**
+ * 30 Nov 2026: a complicated change's plan its requester was shown that no
+ * longer waits for Build it and was never built: the request's newest live
+ * ready read, whose plan stopped (replaced, a week unanswered) with no build
+ * and no change. Asked on the request for the plan again, the bot plans it
+ * again (homeroom-bot-mayor.js replanRequest). Pourover Coffee #21: a re-plan
+ * ended in a note instead of a plan, so nothing waited, and "post the revised
+ * plan" found no tool that plans: "I can't post or publish a plan version".
+ * { id }, or null (a first version's plan is not complicated).
+ */
+async function stoppedPlanRun(pool, appId, issueNumber) {
+  const { rows: [run] = [] } = await pool.query(
+    `SELECT id, (plan->>'complicated')::boolean IS TRUE AS complicated, awaiting_go_at, build_ok,
+            build_session_id, proposal_session_id
+       FROM homeroom_bot_runs
+      WHERE app_id = $1 AND issue_number = $2 AND mode = 'live' AND verdict = 'ready'
+      ORDER BY id DESC LIMIT 1`,
+    [appId, issueNumber],
+  );
+  const stopped = run && run.complicated === true && run.awaiting_go_at == null && run.build_ok === false
+    && run.build_session_id == null && run.proposal_session_id == null;
+  return stopped ? { id: Number(run.id) } : null;
+}
+
+/**
  * Papote #3 (18 Oct 2026): Build it, said to the bot by a complicated
  * change's requester (start_request, in their chat or on the request) under
  * the plan waiting for it. Through the plan's card in their chat when it is
@@ -7678,6 +7702,7 @@ module.exports = {
   waitingPlan,
   // Papote #3: Build it said to the bot (start_request).
   waitingPlanRun,
+  stoppedPlanRun,
   buildWaitingPlan,
   // 13 Oct 2026: a first version's plan answered on the made screen.
   buildFromAnswers,

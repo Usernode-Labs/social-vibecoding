@@ -31,6 +31,9 @@
 import { lineWords, normalizeWorkState, stageWords, standingOfPush, waitsForPlan, withoutClosedVote } from '../../lib/work-state';
 import type { WorkState, WorkStatePush } from '../../lib/work-state';
 import { dayKeyOf } from '../../lib/time-zone';
+import { FAILING_LINES, NOT_STARTED, READY } from '../../lib/work-stages';
+import { GOING_LIVE_WORD, IDLE_WORDS, RELEASE_FAILED_WORD, STALL_DAYS, cardOf } from '../dev-board/list/task-model';
+import type { PicturePair, RowPicture, TaskFacts } from '../dev-board/list/task-model';
 
 export interface AiApp {
   slug: string;
@@ -84,6 +87,14 @@ export interface AiThread {
   title: string | null;
   app: AiApp | null;
   change: { id: number; number: number | null } | null;
+  /**
+   * 1 Dec 2026 (release stalls): a merged change of Homeroom itself that the
+   * running build does not carry yet: its release (services/ai-work.js
+   * markReleases). Its row says "Going live". Absent for anything else.
+   */
+  release?: { state: string; etaAt: string | null } | null;
+  /** 1 Dec 2026 (release stalls): merged, and its release failed past its one retry, or stuck: Done, "Release failed". */
+  releaseFailed?: boolean;
   /**
    * #6421: how many requests the thread holds (a change for several requests
    * gathers their threads into one). Absent from an older server, which reads
@@ -151,6 +162,29 @@ export interface AiThread {
    * In progress draws it below your own. Absent from an older server.
    */
   tookPart?: boolean;
+  /**
+   * 1 Dec 2026 (one task list): its row's picture, a same-origin address:
+   * its change's after still, else its request's own screenshot
+   * (services/ai-work.js pictureOf): the still as its light and dark pair,
+   * the screenshot as one address. Null or absent: none.
+   */
+  pic?: RowPicture | null;
+  /**
+   * 1 Dec 2026 (one task list): up for a vote, its yes votes this round and
+   * how many it needs (null when the server has not fixed that yet), for its
+   * "Up for a vote · 2/3" tag (services/ai-work.js). Absent: not known.
+   */
+  votes?: { yes: number; need: number | null } | null;
+  /**
+   * 1 Dec 2026 (rule 15): approved, and its project's main is having its
+   * tests run again after a first failure, so its merge waits a few minutes
+   * (services/main-watch.js `confirming`). Absent from an older server.
+   */
+  mergeHeld?: boolean;
+  /** 1 Dec 2026: who made it, for its row's "who · when": a username, Homeroom bot, or you. */
+  who?: string | null;
+  whoBot?: boolean;
+  whoYou?: boolean;
 }
 
 /**
@@ -199,7 +233,11 @@ export interface NeedItem {
   href?: string | null;
   /** A pick between competing changes: the request they compete for. */
   ballot?: { number?: number | null; title?: string | null } | null;
-  /** A change for a request: the request it closes (absent from an older server). */
+  /**
+   * A change for a request: the request it closes (absent from an older
+   * server). 1 Dec 2026: on the bot's question, the request it asks about,
+   * whose own title its row carries (the title its page's head shows).
+   */
   request?: { number?: number | null; title?: string | null } | null;
   /**
    * A group decision's facts (routes/workshop-overview.js decisionFacts): what
@@ -208,6 +246,8 @@ export interface NeedItem {
   decision?: { kind?: string | null; issueNumber?: number | null } | null;
   /** Who proposed it, by username: Homeroom bot's own changes hold its slots. */
   author?: string | null;
+  /** 1 Dec 2026: a change's before & after shots, as the feed serializes them (shotsPicture reads its after still). */
+  shots?: unknown;
   /**
    * B17: the change is on a project that is just this person's, so their
    * yes alone approves it (workshop-overview.js approvedAlone). Its row says
@@ -309,6 +349,86 @@ export interface WorkRow {
    * Reply opens it at (null for an @ in a request's own text), and Dismiss.
    */
   named?: { messageId: number | null } | null;
+  /** 1 Dec 2026 (one task list): its picture (a change's after still, light and dark; a request's screenshot), or none. */
+  pic?: RowPicture | null;
+  /** 1 Dec 2026: who made it, for its row's "who · when"; absent when not known. */
+  maker?: Maker | null;
+  /**
+   * Fix it on your own change whose checks failed: the change, whose page
+   * opens with a ready message to Homeroom bot in its reply box (`?fix=<id>`,
+   * ../dev-board/topic/failed-checks.ts).
+   */
+  fixChange?: number | null;
+  /**
+   * 1 Dec 2026 (one row, both lists): a row whose action is on a change (a
+   * Vote on it, Fix it): that change's number and the requests it is for,
+   * which its row names as the Workshop's does ("PR 7315 · for #7329",
+   * ../dev-board/list/task-model.ts rowNumbers). Absent on any other row.
+   */
+  change?: { number: number | null; for: number[] } | null;
+  /**
+   * 2 Dec 2026 (request #7388): a vote to close a request names the request it
+   * would close. Its row is tinted and says "Closes #{{number}}" in place of
+   * "Up for a vote"; absent on every other row.
+   */
+  closes?: number | null;
+}
+
+/** 1 Dec 2026 (one task list): who made a row's thing: a person by username, Homeroom bot, or you. */
+export interface Maker {
+  name?: string | null;
+  bot?: boolean;
+  you?: boolean;
+}
+
+/** Pure: a thread's maker, as services/ai-work.js whoOf says it. */
+export function makerOf(t: Pick<AiThread, 'who' | 'whoBot' | 'whoYou'>): Maker | null {
+  if (t.whoBot) return { bot: true };
+  if (t.whoYou) return { you: true };
+  return t.who ? { name: t.who } : null;
+}
+
+const SHOT_URL = /^\/api\/apps\/[^/?#]+\/proposals\/-?\d+\/shots\/[0-9a-f]{32}(?:\?size=(?:thumb|screen))?$/;
+
+/**
+ * Pure (1 Dec 2026, one task list): a change's after still from its
+ * verified before & after shots, as a Needs you card carries them
+ * (routes/workshop-overview.js pictureFields): the first declared change's
+ * after screen at its first screen size, light, in its small copy where the
+ * run saved one. Null for anything else. AppView._briefPicture chooses the
+ * same still for the Workshop's rows.
+ */
+export function shotsPicture(shots: unknown): PicturePair | null {
+  if (!shots || typeof shots !== 'object') return null;
+  const s = shots as { state?: unknown; claims?: unknown; artifacts?: unknown };
+  if (s.state !== 'verified' || !Array.isArray(s.claims) || !Array.isArray(s.artifacts)) return null;
+  for (const claim of s.claims as { id?: unknown; viewports?: unknown }[]) {
+    if (!claim || typeof claim !== 'object') continue;
+    const viewport = Array.isArray(claim.viewports) && claim.viewports[0] ? String(claim.viewports[0]) : 'desktop';
+    // 1 Dec 2026: the same screen in each mode, its dark copy where the run took one.
+    const still = (theme: 'light' | 'dark'): string | null => {
+      const art = (s.artifacts as Record<string, unknown>[]).find((a) => !!a && a.storyId === claim.id && a.viewport === viewport
+        && a.side === 'head' && a.variant === 'context' && a.media === 'png' && (a.theme || 'light') === theme
+        && SHOT_URL.test(String(a.url || '')));
+      if (!art) return null;
+      const sizes = Array.isArray(art.sizes) ? art.sizes as { size?: unknown; url?: unknown }[] : [];
+      const thumb = sizes.find((copy) => !!copy && copy.size === 'thumb' && SHOT_URL.test(String(copy.url || '')));
+      return thumb ? String(thumb.url) : String(art.url);
+    };
+    const light = still('light');
+    if (!light) continue;
+    return { light, dark: still('dark') };
+  }
+  return null;
+}
+
+/** Homeroom bot's account, as a Needs you card names its author. */
+const BOT_LOGIN = 'homeroom_bot';
+
+/** Pure: a Needs you card's maker: its author, Homeroom bot by its account. */
+export function cardMaker(author: string | null | undefined): Maker | null {
+  if (!author) return null;
+  return String(author).toLowerCase() === BOT_LOGIN ? { bot: true } : { name: String(author) };
 }
 
 /** Pure: rows under their project, once each, in the order the projects first come. */
@@ -782,6 +902,11 @@ export function namedRows(needs: NeedItem[] | null, work: AiWork | null): AiName
   const taken = new Set<number>();
   for (const item of needs || []) if (Number(item.threadId) > 0) taken.add(Number(item.threadId));
   for (const t of work?.needs || []) if (!isOwed(owed, t)) taken.add(t.threadId);
+  // 1 Dec 2026: a thread its own facts put in Needs you anyway (your change
+  // whose tests failed, with no turn running on it) keeps its own row
+  // there: an @ row with Dismiss beside it would only hand the row back to
+  // Needs you when dismissed, so it is not offered.
+  for (const t of [...(work?.next || []), ...(work?.waiting || [])]) if (cardOf(threadTask(t)) === 'needs') taken.add(t.threadId);
   return (work?.named || []).filter((n) => !taken.has(n.threadId) && !isOwed(owed, n));
 }
 
@@ -838,9 +963,17 @@ export function needsYou(needs: NeedItem[] | null, work: AiWork | null): WorkRow
     const waiting = item.waitingOn && item.waitingOn.length ? waitingRow(item.waitingOn) : null;
     // #6531: a conflicting change only a yes can move says so on its Vote row.
     const conflicted = item.kind === 'proposal' && item.conflictOnYes === true;
+    // 2 Dec 2026 (request #7388): a vote to close a request, and which one.
+    const closing = item.kind === 'governance' && item.decision?.kind === 'close_issue'
+      ? Number(item.decision.issueNumber) : 0;
     rows.push({
       key: `need:${item.kind}:${item.id}`,
-      title: (item.kind === 'ballot' && item.ballot?.title) || item.title || '',
+      // 1 Dec 2026: a row is called what its thread's page calls it in its
+      // head: the bot's question by its request's own title (the question
+      // is its page's last message, not its name).
+      title: (item.kind === 'ballot' && item.ballot?.title)
+        || (item.kind === 'question' && item.request?.title)
+        || item.title || '',
       app,
       who: 'all',
       // A vote on a change of Homeroom bot's, where a request of yours waits
@@ -865,6 +998,13 @@ export function needsYou(needs: NeedItem[] | null, work: AiWork | null): WorkRow
       threadId: item.threadId ?? null,
       unread: Math.max(0, Number(item.unread) || 0),
       at: item.at || null,
+      pic: item.kind === 'proposal' ? shotsPicture(item.shots) : null,
+      maker: item.kind === 'proposal' || item.kind === 'ballot' ? cardMaker(item.author) : null,
+      // A vote on a change: its number, and the request it is for.
+      ...(item.kind === 'proposal' && Number(item.number) > 0
+        ? { change: { number: Number(item.number), for: Number(item.request?.number) > 0 ? [Number(item.request!.number)] : [] } }
+        : {}),
+      ...(closing > 0 ? { closes: closing } : {}),
     });
   }
   for (const t of work?.needs || []) {
@@ -899,6 +1039,13 @@ export function needsYou(needs: NeedItem[] | null, work: AiWork | null): WorkRow
       threadId: t.threadId,
       unread: Math.max(0, Number(t.unread) || 0),
       at: t.at,
+      pic: t.pic ?? null,
+      maker: makerOf(t),
+      ...(kind === 'fix_yours' && Number(t.change?.id) > 0 ? { fixChange: Number(t.change!.id) } : {}),
+      // Fix it on a change: its number, and the request its thread is for.
+      ...((kind === 'fix_yours' || kind === 'bot_fix_failed') && Number(t.change?.number) > 0
+        ? { change: { number: Number(t.change!.number), for: t.kind !== 'change' && Number(t.number) > 0 ? [Number(t.number)] : [] } }
+        : {}),
     });
   }
   // 24 Nov 2026 (mobile 04): somebody named you with @ and you have not
@@ -1204,6 +1351,92 @@ export function nextWords(t: AiThread): Phrase {
 }
 
 /**
+ * Pure (1 Dec 2026, one task list): a thread of In progress or Waiting as
+ * the one set of rules reads it (../dev-board/list/task-model.ts): where it
+ * stands, whether it is yours (you filed it, or you are building it), and,
+ * up for a vote, its tally. Which card, which tag and which order are the
+ * rules', so the tab and the Workshop's List say the same of the same row.
+ * The server's own grouping (`group`: next or waiting) is NOT read: a change
+ * the machine is working on (syncing with main, building, checking, its
+ * preview) waits on nobody, so it is In progress whichever list the server
+ * put it in, and Waiting on someone is only what waits on a person.
+ *
+ *   reading, line `waiting`   nobody has started it         notStarted
+ *   stopped                   it began and stalled          stalled
+ *   waiting_for_you           waits on its requester's answer   answer
+ *   up_for_vote               the group's vote (yours is cast, or not yours)   approval
+ *   checking                  being checked (Checking, or its own word); failing:
+ *                             stalled, "Tests are failing"; approved: almost live
+ *   going_live                almost live; held while main is re-run: merging
+ *   queued for the bot        being made, "Waiting its turn"; waiting (idle)
+ *   ready to build            being made, its own words; waiting (idle)
+ *   stuck going live          almost live, its own words; waiting (idle)
+ *   anything else             being made                    making
+ */
+export function threadTask(t: AiThread): TaskFacts {
+  const stage = t.work.stage;
+  const yours = t.whoYou === true || t.by === 'you';
+  const code = t.work.line?.code || '';
+  if (stage === 'reading' && code === 'waiting') return { stage: 'notStarted', yours };
+  if (stage === 'stopped') return { stage: 'stalled', yours };
+  // 1 Dec 2026: a turn running on its change (Homeroom bot fixing what its
+  // tests found, services/work-state.js withUpdate) is running, whatever its
+  // checks say: In progress, "Fixing". Never Needs you while it runs.
+  if (code === 'fixing' || code === 'fixing_check') return { stage: 'checking', yours, word: { id: 'core:work.stage.fixing' } };
+  // It waits on its requester: when that is you (you filed it), the move is yours (rule 2b).
+  if (stage === 'waiting_for_you') return { stage: 'answer', yours, yourMove: t.whoYou === true, waitsOn: t.whoYou ? null : t.who || null, waitsFor: t.work.why || null };
+  if (stage === 'up_for_vote') {
+    const v = t.votes || null;
+    return { stage: 'approval', yours, vote: v ? { yes: v.yes, need: v.need, mine: t.myVote || null } : null };
+  }
+  if (t.mergeHeld) return { stage: 'merging', yours };
+  // 1 Dec 2026: checks, the preview build or the shots still running are
+  // being checked, not up for a vote yet: "Checking", or the stage's own
+  // more specific word ("Syncing with main", "Taking screenshots",
+  // "Fixing"). Failed checks wait on their author's fix (theirs is Needs
+  // you's Fix it, by the server's fixYours): Not moving, "Tests are
+  // failing". Approved, its checks run again on the way in: almost live.
+  if (stage === 'checking') {
+    if (FAILING_LINES.has(code)) return { stage: 'stalled', yours, word: { id: 'core:work.line.checksFailing' } };
+    if (code === 'approved_checking') return { stage: 'almost', yours };
+    const said = stageWords(t.work, { yours: true });
+    return { stage: 'checking', yours, word: said.id === 'core:work.stage.checking' ? null : said };
+  }
+  // 1 Dec 2026 (release stalls): merged, and its release failed: Done.
+  if (t.releaseFailed) return { stage: 'done', yours, word: RELEASE_FAILED_WORD };
+  // Stuck going live: approved, but nothing runs on it now (runningOf). A
+  // merged change of Homeroom itself waiting for its release: "Going live".
+  if (stage === 'going_live') {
+    const going = t.release ? { word: GOING_LIVE_WORD } : {};
+    return idleWord(t) ? { stage: 'almost', yours, idle: true, ...going } : { stage: 'almost', yours, ...going };
+  }
+  // An open change or session of a person's with no activity for a week
+  // (the server's quietDays, services/ai-work.js): Not moving.
+  if ((stage === 'building' || stage === 'planning') && (t.quietDays || 0) >= STALL_DAYS && t.by !== 'bot') return { stage: 'stalled', yours };
+  // Queued for Homeroom bot (its turn, a hold, a pause): being made, so never
+  // "Not started yet" under being made: "Waiting its turn".
+  const word = stageWords(t.work, { yours: true }).id;
+  if (word === 'core:work.stage.notStarted') return { stage: 'making', yours, word: { id: 'core:work.line.queued' }, idle: true };
+  // Ready to build (held for a build slot) keeps its own words, and waits.
+  if (idleWord(t)) return { stage: 'making', yours, idle: true };
+  return { stage: 'making', yours };
+}
+
+/**
+ * Pure: whether nothing runs on the thread now although its stage usually
+ * runs (task-model.ts IDLE_WORDS): its stage word says so, or, where the
+ * server sent no words, its line does (queued for a read, ready to build,
+ * stuck going live: src/services/work-stages.json).
+ */
+function idleWord(t: AiThread): boolean {
+  const code = t.work.line?.code || '';
+  if (code === 'github_stuck') return true;
+  if (t.work.stage === 'reading' && NOT_STARTED.has(code)) return true;
+  if (t.work.stage === 'building' && READY.has(code)) return true;
+  return IDLE_WORDS.has(stageWords(t.work, { yours: true }).id);
+}
+
+/**
  * #6158: the Waiting rows nobody is moving, which the tab folds under one
  * "Not moving" head: not started on, or waiting on somebody else's move.
  */
@@ -1249,5 +1482,5 @@ export function heroWords(needs: number, next: number, fresh = 0): Phrase | null
  * wait there for the next topic opened from anywhere.
  */
 export function isTopicHref(href: string | null | undefined): boolean {
-  return /^#?app\/[^/]+\/dev\/(issues|changes|proposals|governance|shared)\/\d+(?:\/\d+)?$/.test(String(href || ''));
+  return /^#?app\/[^/]+\/dev\/(issues|changes|proposals|governance|shared)\/\d+(?:\/\d+)?(?:\?[^#]*)?$/.test(String(href || ''));
 }

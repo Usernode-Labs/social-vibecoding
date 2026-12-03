@@ -88,116 +88,15 @@ const GroupChat = {
   replyDraft: null,
   _tap: null,
 
-  // #25: emoji reactions. Long-press (or hover button) opens the reaction
-  // bar; `_pressTimer` arms the long-press, `_longPressed` swallows the
-  // trailing click so it doesn't also quote. `_reactBar` is the lazily
-  // built floating picker.
-  _pressTimer: null,
-  _longPressed: false,
-  // True while a pointer is held down on a message row. Used to gate the
-  // drag-vs-hold decision that toggles native text selection (hold =
-  // react bar + no selection; drag = re-enable selection).
-  _pressActive: false,
-  _reactBar: null,
-  _reactBarDismiss: null,
-  _reactBarOpenedAt: 0,
-  // The bar's two moving parts, mirrored here because they are published
-  // rather than toggled in place: whether the `＋` grid is expanded, and
-  // whether the pointed-at row offers Edit. See
-  // frontend/src/features/group-chat/reaction-bar-store.ts.
-  _reactBarGridOpen: false,
-  _reactBarEditable: false,
+  // #25: emoji reactions. Every row a transcript draws (a person's message,
+  // a notice, a shared plan) carries the shared hover bar and, on a long
+  // press, the shared sheet (features/message-actions/controls.tsx), which
+  // offer what the one rule allows (features/message-actions/rules.ts). The
+  // floating reaction bar this module built, armed by its own long press,
+  // is gone with the rows that needed it.
   // Shell-injected staging iframe token, captured at script load so SPA
   // history rewrites can't lose it before a (re)connect needs it.
   _bootToken: new URLSearchParams(location.search).get('token'),
-  QUICK_REACTIONS: ['\u{1F44D}', '\u2764\uFE0F', '\u{1F602}', '\u{1F62E}', '\u{1F622}', '\u{1F64F}'],
-  // Full picker grid, ordered by category (smileys \u2192 gestures \u2192 hearts \u2192
-  // animals \u2192 food \u2192 activities \u2192 objects \u2192 symbols) so related emoji sit
-  // together while scrolling. Rendered flat; the CSS grid handles layout.
-  GRID_REACTIONS: [
-    // Smileys & emotion
-    '\uD83D\uDE00', '\uD83D\uDE01', '\uD83D\uDE02', '\uD83E\uDD23', '\uD83D\uDE0A', '\uD83D\uDE07', '\uD83D\uDE42', '\uD83D\uDE09',
-    '\uD83D\uDE0D', '\uD83E\uDD70', '\uD83D\uDE18', '\uD83D\uDE0B', '\uD83D\uDE1C', '\uD83E\uDD2A', '\uD83D\uDE0E', '\uD83E\uDD13',
-    '\uD83E\uDD73', '\uD83E\uDD29', '\uD83D\uDE0F', '\uD83D\uDE05', '\uD83D\uDE2C', '\uD83D\uDE43', '\uD83D\uDE0C', '\uD83D\uDE34',
-    '\uD83E\uDD24', '\uD83D\uDE2A', '\uD83D\uDE2E', '\uD83D\uDE32', '\uD83D\uDE33', '\uD83E\uDD7A', '\uD83D\uDE22', '\uD83D\uDE2D',
-    '\uD83D\uDE24', '\uD83D\uDE20', '\uD83D\uDE21', '\uD83E\uDD2C', '\uD83E\uDD2F', '\uD83E\uDD75', '\uD83E\uDD76', '\uD83D\uDE31',
-    '\uD83D\uDE28', '\uD83D\uDE30', '\uD83E\uDD17', '\uD83E\uDD14', '\uD83E\uDD2D', '\uD83E\uDD2B', '\uD83D\uDE44', '\uD83D\uDE12',
-    '\uD83D\uDE1E', '\uD83D\uDE14', '\uD83D\uDE1F', '\uD83D\uDE15', '\uD83D\uDE16', '\uD83D\uDE2B', '\uD83D\uDE29', '\uD83E\uDD22',
-    '\uD83E\uDD2E', '\uD83E\uDD27', '\uD83D\uDE37', '\uD83E\uDD12', '\uD83E\uDD20', '\uD83E\uDD11', '\uD83D\uDE08', '\uD83D\uDC80',
-    '\uD83D\uDC7B', '\uD83D\uDC7D', '\uD83E\uDD16', '\uD83D\uDCA9', '\uD83E\uDD21', '\uD83D\uDE3A', '\uD83D\uDE48', '\uD83D\uDE49',
-    '\uD83D\uDE4A', '\uD83D\uDE36', '\uD83D\uDE10', '\uD83E\uDD74',
-    // Gestures & hands
-    '\uD83D\uDC4D', '\uD83D\uDC4E', '\uD83D\uDC4C', '\uD83E\uDD0C', '\u270C\uFE0F', '\uD83E\uDD1E', '\uD83E\uDD1F', '\uD83E\uDD18',
-    '\uD83E\uDD19', '\uD83D\uDC4B', '\uD83D\uDD90\uFE0F', '\u270B', '\uD83D\uDC4A', '\u270A', '\uD83E\uDD1B', '\uD83E\uDD1C',
-    '\uD83D\uDC4F', '\uD83D\uDE4C', '\uD83E\uDD1D', '\uD83D\uDE4F', '\uD83D\uDCAA', '\uD83D\uDD95', '\u261D\uFE0F', '\uD83D\uDC46',
-    '\uD83D\uDC47', '\uD83D\uDC48', '\uD83D\uDC49', '\u270D\uFE0F', '\uD83E\uDD32', '\uD83D\uDC40', '\uD83E\uDDE0', '\uD83D\uDDE3\uFE0F',
-    '\uD83D\uDC81', '\uD83D\uDE45', '\uD83D\uDE46', '\uD83E\uDD37', '\uD83E\uDD26', '\uD83E\uDDCE', '\uD83C\uDFC3', '\uD83D\uDC83',
-    // Hearts
-    '\u2764\uFE0F', '\uD83E\uDDE1', '\uD83D\uDC9B', '\uD83D\uDC9A', '\uD83D\uDC99', '\uD83D\uDC9C', '\uD83D\uDDA4', '\uD83E\uDD0D',
-    '\uD83E\uDD0E', '\uD83D\uDC95', '\uD83D\uDC9E', '\uD83D\uDC93', '\uD83D\uDC97', '\uD83D\uDC96', '\uD83D\uDC98', '\uD83D\uDC9D',
-    '\uD83D\uDC94', '\u2763\uFE0F', '\uD83D\uDC9F', '\uD83D\uDC8C',
-    // Animals & nature
-    '\uD83D\uDC36', '\uD83D\uDC31', '\uD83D\uDC2D', '\uD83D\uDC39', '\uD83D\uDC30', '\uD83E\uDD8A', '\uD83D\uDC3B', '\uD83D\uDC3C',
-    '\uD83D\uDC28', '\uD83D\uDC2F', '\uD83E\uDD81', '\uD83D\uDC2E', '\uD83D\uDC37', '\uD83D\uDC38', '\uD83D\uDC35', '\uD83D\uDC14',
-    '\uD83D\uDC27', '\uD83D\uDC26', '\uD83E\uDD86', '\uD83E\uDD85', '\uD83E\uDD89', '\uD83D\uDC22', '\uD83D\uDC0D', '\uD83D\uDC19',
-    '\uD83E\uDD80', '\uD83D\uDC2C', '\uD83D\uDC33', '\uD83E\uDD88', '\uD83E\uDD8B', '\uD83D\uDC1D', '\uD83D\uDC1E', '\uD83D\uDC0C',
-    '\uD83C\uDF38', '\uD83C\uDF39', '\uD83C\uDF3B', '\uD83C\uDF35', '\uD83C\uDF32', '\uD83C\uDF40', '\uD83C\uDF08', '\u2B50',
-    '\uD83C\uDF1F', '\u2728', '\u26A1', '\u2600\uFE0F', '\uD83C\uDF19', '\u2601\uFE0F', '\uD83C\uDF27\uFE0F', '\u2744\uFE0F',
-    '\uD83C\uDF0A', '\uD83C\uDF0D',
-    // Food & drink
-    '\uD83C\uDF4E', '\uD83C\uDF4C', '\uD83C\uDF49', '\uD83C\uDF47', '\uD83C\uDF53', '\uD83C\uDF52', '\uD83C\uDF51', '\uD83E\uDD6D',
-    '\uD83C\uDF4D', '\uD83E\uDD51', '\uD83C\uDF45', '\uD83E\uDD55', '\uD83C\uDF3D', '\uD83C\uDF5E', '\uD83E\uDDC0', '\uD83E\uDD5A',
-    '\uD83E\uDD53', '\uD83C\uDF54', '\uD83C\uDF5F', '\uD83C\uDF55', '\uD83C\uDF2D', '\uD83C\uDF2E', '\uD83C\uDF2F', '\uD83C\uDF63',
-    '\uD83C\uDF5C', '\uD83C\uDF5D', '\uD83C\uDF7F', '\uD83C\uDF69', '\uD83C\uDF6A', '\uD83C\uDF82', '\uD83C\uDF70', '\uD83E\uDDC1',
-    '\uD83C\uDF6B', '\uD83C\uDF6C', '\uD83C\uDF6D', '\u2615', '\uD83C\uDF75', '\uD83E\uDD64', '\uD83C\uDF7A', '\uD83C\uDF7B',
-    '\uD83E\uDD42', '\uD83C\uDF77', '\uD83C\uDF78', '\uD83E\uDD43',
-    // Activities & sports
-    '\u26BD', '\uD83C\uDFC0', '\uD83C\uDFC8', '\u26BE', '\uD83C\uDFBE', '\uD83C\uDFD0', '\uD83C\uDFB1', '\uD83C\uDFD3',
-    '\uD83C\uDFF8', '\uD83E\uDD4A', '\u26F3', '\uD83C\uDFA3', '\uD83C\uDFBD', '\u26F7\uFE0F', '\uD83C\uDFC2', '\uD83C\uDFC6',
-    '\uD83E\uDD47', '\uD83E\uDD48', '\uD83E\uDD49', '\uD83C\uDFC5', '\uD83C\uDFAE', '\uD83D\uDD79\uFE0F', '\uD83C\uDFB2', '\uD83E\uDDE9',
-    '\u265F\uFE0F', '\uD83C\uDFAF', '\uD83C\uDFB3', '\uD83C\uDFA4', '\uD83C\uDFA7', '\uD83C\uDFB8', '\uD83E\uDD41', '\uD83C\uDFB9',
-    '\uD83C\uDFBA', '\uD83C\uDFBB', '\uD83C\uDFAC', '\uD83C\uDFA8', '\uD83C\uDFAD', '\uD83C\uDFAA', '\uD83C\uDF9F\uFE0F', '\uD83C\uDFB0',
-    // Travel & objects
-    '\uD83D\uDE80', '\u2708\uFE0F', '\uD83D\uDE97', '\uD83D\uDE95', '\uD83D\uDE8C', '\uD83D\uDEB2', '\uD83D\uDEF4', '\uD83C\uDFCD\uFE0F',
-    '\uD83D\uDE82', '\uD83D\uDEA2', '\u26F5', '\uD83D\uDDFA\uFE0F', '\uD83C\uDFE0', '\uD83C\uDFD6\uFE0F', '\uD83C\uDFD4\uFE0F', '\uD83D\uDDFD',
-    '\uD83D\uDCBB', '\uD83D\uDDA5\uFE0F', '\u2328\uFE0F', '\uD83D\uDDB1\uFE0F', '\uD83D\uDCF1', '\uD83D\uDCF7', '\uD83C\uDFA5', '\uD83D\uDCFA',
-    '\uD83D\uDCFB', '\u23F0', '\u231A', '\uD83D\uDD0B', '\uD83D\uDD0C', '\uD83D\uDCA1', '\uD83D\uDD26', '\uD83D\uDD6F\uFE0F',
-    '\uD83D\uDEE0\uFE0F', '\uD83D\uDD27', '\uD83D\uDD28', '\u2699\uFE0F', '\uD83E\uDDF2', '\uD83D\uDD11', '\uD83D\uDD12', '\uD83D\uDD13',
-    '\uD83D\uDCCC', '\uD83D\uDCCE', '\u2702\uFE0F', '\uD83D\uDCCF', '\uD83D\uDCDA', '\uD83D\uDCD6', '\uD83D\uDCDD', '\u270F\uFE0F',
-    '\uD83D\uDCE6', '\uD83C\uDF81', '\uD83C\uDF88', '\uD83C\uDF89', '\uD83C\uDF8A', '\uD83D\uDED2', '\uD83D\uDCB0', '\uD83D\uDCB5',
-    '\uD83D\uDCB3', '\uD83D\uDC8E',
-    // Symbols
-    '\u2705', '\u2611\uFE0F', '\u274C', '\u274E', '\u26A0\uFE0F', '\uD83D\uDEAB', '\u2757', '\u2753',
-    '\u203C\uFE0F', '\u2049\uFE0F', '\uD83D\uDCAF', '\uD83D\uDD25', '\uD83D\uDCA5', '\uD83D\uDCAB', '\uD83D\uDCA2', '\uD83D\uDCA4',
-    '\uD83D\uDCAC', '\uD83D\uDCAD', '\uD83D\uDDE8\uFE0F', '\uD83D\uDD14', '\uD83D\uDD15', '\uD83C\uDFB5', '\uD83C\uDFB6', '\u2795',
-    '\u2796', '\u2797', '\u2716\uFE0F', '\u267E\uFE0F', '\uD83D\uDCB2', '\u00A9\uFE0F', '\u00AE\uFE0F', '\u2122\uFE0F',
-    '\uD83D\uDD34', '\uD83D\uDFE0', '\uD83D\uDFE1', '\uD83D\uDFE2', '\uD83D\uDD35', '\uD83D\uDFE3', '\u26AB', '\u26AA',
-    '\uD83D\uDD3A', '\uD83D\uDD3B', '\uD83D\uDD04', '\uD83D\uDD01', '\u25B6\uFE0F', '\u23F8\uFE0F', '\u23E9', '\u23EA',
-    '\uD83C\uDD97', '\uD83C\uDD92', '\uD83C\uDD95', '\uD83C\uDD93', '\uD83D\uDD1D', '\uD83D\uDD1A', '\uD83D\uDD1C', '\uD83C\uDFC1',
-    '\uD83D\uDEA9', '\uD83C\uDFF3\uFE0F', '\uD83C\uDFF4', '\uD83D\uDC1B',
-  ],
-
-  // In-progress draft helpers — preserved across tab switches *and* page
-  // refreshes (via localStorage). Keyed by app slug (plus the thread key
-  // for thread composers, #194) so each surface has its own draft.
-  // Cleared on send.
-  _draftKey(slug, threadKey) {
-    return threadKey
-      ? `usernode:gc-draft:${slug}:${threadKey}`
-      : `usernode:gc-draft:${slug}`;
-  },
-  getDraft(slug, threadKey) {
-    if (!slug) return '';
-    try { return localStorage.getItem(GroupChat._draftKey(slug, threadKey)) || ''; }
-    catch { return ''; }
-  },
-  setDraft(slug, value, threadKey) {
-    if (!slug) return;
-    try {
-      if (value) localStorage.setItem(GroupChat._draftKey(slug, threadKey), value);
-      else localStorage.removeItem(GroupChat._draftKey(slug, threadKey));
-    } catch {}
-  },
 
   // ── #194: thread-scoped chat state ──────────────────────────────────
   // One WS connection, multiple render targets: the general stream
@@ -450,10 +349,6 @@ const GroupChat = {
     // And where reading stood when it opened (_takeUnreadMark).
     GroupChat._unreadMark = null;
     GroupChat._unreadOpened = false;
-    GroupChat._longPressed = false;
-    GroupChat._pressActive = false;
-    GroupChat._clearPressTimer();
-    GroupChat._closeReactionBar();
     GroupChat.activeThread = keep;
 
     GroupChat._openSocket();
@@ -995,19 +890,38 @@ const GroupChat = {
         // markup spliced into a reconciled tree: the row carried none of the
         // component's handlers and the next store update erased it.
         //
+        // #7386: the one follow records where it put the reader, so the scroll
+        // event it causes is not read as the reader leaving the bottom.
+        const followNow = () => {
+          if (typeof scroll._gcFollow === 'function') scroll._gcFollow();
+          else scroll.scrollTop = scroll.scrollHeight;
+        };
         // A request's page (#4453) renders the whole stream again instead:
         // its rows are merged with the GitHub comments, and a spec posted
         // live has to reach the head's spec cards and status card too.
         if (a.language === 'request') {
           GroupChat.renderThread({ keepScroll: true });
-          if (nearBottom) scroll.scrollTop = scroll.scrollHeight;
+          if (nearBottom) {
+            // The render is batched (#4453), so the row is not drawn yet: wait
+            // for the frame, then move to the height the newest reply actually
+            // has, so it settles above the reply box instead of cut off under
+            // it. A thread swapped out first, or a reader who scrolled up
+            // meanwhile, is left alone.
+            const settle = () => {
+              if (GroupChat._threadScrollEl() !== scroll || !GroupChat._threadPinned) return;
+              followNow();
+            };
+            if (typeof requestAnimationFrame === 'function') requestAnimationFrame(settle);
+            else if (typeof setTimeout === 'function') setTimeout(settle, 0);
+            else settle();
+          }
           return;
         }
         GroupChat._react()?.appendTranscriptMessage(
           GroupChat._messageView(msg, { language: GroupChat.activeThread && GroupChat.activeThread.language, number: GroupChat.activeThread && GroupChat.activeThread.ref }),
           'thread',
         );
-        if (nearBottom) scroll.scrollTop = scroll.scrollHeight;
+        if (nearBottom) followNow();
         return;
       }
     }
@@ -1125,7 +1039,9 @@ const GroupChat = {
     return typeof AppView !== 'undefined' && !!AppView.readOnly;
   },
 
-  send(content, thread) {
+  // `attachmentIds`: the files the box uploaded for this message (one
+  // message box, 27 Nov 2026: the box holds them, as Messages' does).
+  send(content, thread, attachmentIds) {
     if (GroupChat._readOnly()) return;
     // #194: thread sends carry their scope.
     const payload = { type: 'chat', content };
@@ -1156,15 +1072,10 @@ const GroupChat = {
       payload.quote = GroupChat._wireQuote(quote);
     }
 
-    // #694: consume this composer scope's uploaded attachments. Entries
-    // still uploading are never consumed (the submit handlers block the
-    // send while any upload is in flight).
-    const atts = GroupChat._takePendingAttachments(thread);
-    if (atts.length) payload.attachmentIds = atts.map((a) => a.id);
-    // #2938: whatever the error line said was about the composer this send
-    // just emptied — a "Still uploading" notice from an earlier tap above
-    // all, which nothing else would ever take down.
-    GroupChat._setAttachError(null, thread);
+    // #694: the files the box uploaded for this message. The box never
+    // sends while one is still uploading.
+    const ids = Array.isArray(attachmentIds) ? attachmentIds.filter((id) => typeof id === 'string' && id) : [];
+    if (ids.length) payload.attachmentIds = ids;
 
     if (GroupChat.ws && GroupChat.ws.readyState === 1) {
       GroupChat._inFlight.set(payload.clientKey, payload);
@@ -1398,15 +1309,6 @@ const GroupChat = {
       // row says so quietly; the reason was decided when it was posted
       // (`metadata.homeroomBotSkip` on both loaded and live rows).
       botSkipped: postedVia === 'agent' && !!(meta && meta.homeroomBotSkip),
-      canEdit: msg.userId === App.user?.id || msg.user_id === App.user?.id,
-      // The three header controls, gated exactly as the string template gated
-      // them: edit is your own message and not read-only (#621), react is not
-      // read-only, save needs a signed-in viewer.
-      showEdit: kind === 'message'
-        && (msg.userId === App.user?.id || msg.user_id === App.user?.id)
-        && !GroupChat._readOnly(),
-      showReact: !GroupChat._readOnly(),
-      showBookmark: !!(window.App && App.user),
       quote: q && !deleted ? {
         icon: q.source === 'pr' ? '\u{1F500}' : (q.source === 'spec' ? '\u{1F4CB}' : '\u21A9'),
         username: q.author || (q.source === 'pr' ? (q.prNumber ? PlatformI18n.t('chat:group.quote.pr', { number: q.prNumber }) : PlatformI18n.t('chat:group.quote.prUnnumbered')) : PlatformI18n.t('chat:group.quote.system')),
@@ -1590,6 +1492,13 @@ const GroupChat = {
       ...(rows ? { rows } : {}),
       ...(issueNumber ? { issueNumber } : {}),
       ...(typeof bot.offer.why === 'string' && bot.offer.why.trim() ? { why: bot.offer.why.slice(0, 500) } : {}),
+      // 1 Dec 2026: an overlap note's other request and what the read found,
+      // which the request's foot asks about (request-head.tsx FootAsk). A
+      // note written before it said has neither, and the foot asks plainly.
+      ...(bot.offer.kind === 'overlap' && Number.isSafeInteger(Number(bot.offer.other)) && Number(bot.offer.other) > 0
+        ? { other: Number(bot.offer.other) } : {}),
+      ...(bot.offer.kind === 'overlap' && ['duplicate', 'part_of', 'overlaps'].includes(bot.offer.overlap)
+        ? { overlap: bot.offer.overlap } : {}),
     };
   },
 
@@ -1884,7 +1793,6 @@ const GroupChat = {
     // #6228: switching threads shows the new thread's kept bot line, or none.
     GroupChat._syncBotStatus();
 
-    const threadKey = GroupChat.threadKey(type, ref);
     // A quote staged in the general composer must not ride along into a
     // thread send (and vice versa — see unmountThread): entering a thread
     // is a fresh composer context.
@@ -1914,12 +1822,13 @@ const GroupChat = {
     const previousList = container.querySelector('#gc-thread-messages');
     if (previousList) GroupChat._react()?.unmountTranscript(previousList);
     GroupChat._react()?.mountThreadShell(container, {
+      slug,
+      thread: { type, ref: Number(ref) },
       fill,
       withHeader,
       readOnly: !!opts.readOnly,
       notice: opts.notice || PlatformI18n.t('chat:group.thread.readOnly'),
       placeholder: opts.placeholder || PlatformI18n.t('chat:group.thread.placeholder'),
-      maxLength: GC_MAX_MESSAGE_LEN,
       request: fill && language === 'request',
       change: fill && language === 'change',
       // #6440: a governance vote's page, the same sheet as a request's.
@@ -1953,79 +1862,6 @@ const GroupChat = {
       // app.css keys the thread's own tint off this: a bubbled row carries
       // its own surface. Written the way `renderThread` writes data-loaded.
       msgsEl.dataset.language = language;
-    }
-
-    const form = container.querySelector('#gc-thread-form');
-    const input = container.querySelector('#gc-thread-input');
-    // #4517: the shell is React's now, so moving from one topic's page to
-    // another's in the same host keeps the SAME form and input nodes. Every
-    // listener below closes over this mount's `{ type, ref }`, and the ones
-    // an earlier mount bound were still on those nodes — the oldest ran first
-    // and sent the message to the topic opened earlier, emptying the input
-    // before this mount's own handler could see it. Each mount drops the
-    // previous mount's listeners before it binds its own.
-    const signal = GroupChat._rewireThreadComposer();
-    if (form && input) {
-      const saved = GroupChat.getDraft(slug, threadKey);
-      if (saved) input.value = saved;
-      GroupChat._autoGrowTextarea(input);
-      const submitThread = () => {
-        const content = input.value.trim();
-        // #694: attachments-only sends are allowed; in-flight uploads
-        // block the send (input keeps its text).
-        const threadScope = { type, ref };
-        if (GroupChat.attachmentsUploading(threadScope)) {
-          GroupChat._setAttachError(GroupChat.UPLOAD_WAIT_NOTICE, threadScope);
-          return;
-        }
-        if (!content && !GroupChat.hasPendingAttachments(threadScope)) return;
-        GroupChat.send(content, threadScope);
-        input.value = '';
-        GroupChat.setDraft(slug, '', threadKey);
-        GroupChat._autoGrowTextarea(input);
-      };
-      form.addEventListener('submit', (e) => {
-        e.preventDefault();
-        submitThread();
-      }, { signal });
-      input.addEventListener('input', () => {
-        GroupChat.setDraft(slug, input.value, threadKey);
-        GroupChat._autoGrowTextarea(input);
-        GroupChat.sendTyping({ type, ref });
-      }, { signal });
-      // Enter sends by the one rule every message box keeps
-      // (frontend/src/lib/enter-sends.ts, via `_enterSends`). Bubble phase so
-      // the autocomplete's capture-phase Enter handling wins while its
-      // dropdown is open.
-      input.addEventListener('keydown', (e) => {
-        if (GroupChat._enterSends(e)) {
-          e.preventDefault();
-          submitThread();
-        }
-      }, { signal });
-      // #694: paperclip / paste / drag-and-drop attachment wiring for
-      // this thread's composer.
-      GroupChat.setupAttachments({ type, ref }, signal);
-      // #87/#130 parity with the general composer: @mention, #/PR#
-      // reference and `:emoji` autocomplete on the thread input.
-      if (typeof MentionAutocomplete !== 'undefined') {
-        MentionAutocomplete.attach(input, slug);
-      }
-      if (typeof RefAutocomplete !== 'undefined') {
-        RefAutocomplete.attach(input, slug);
-      }
-      // `:th` emoji shortcodes, and `:tada:` → 🎉 (same as the general one).
-      if (typeof EmojiAutocomplete !== 'undefined') {
-        EmojiAutocomplete.attach(input);
-      }
-      // #15 parity: Escape clears a staged reply quote (when the input is
-      // empty so we don't fight other Escape semantics mid-typing).
-      input.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && GroupChat.replyDraft && !input.value) {
-          e.preventDefault();
-          GroupChat.clearQuote();
-        }
-      }, { signal });
     }
 
     GroupChat.renderThread();
@@ -2074,21 +1910,7 @@ const GroupChat = {
     GroupChat._threadHost = null;
     // #6228: no thread on screen, so no bot line.
     GroupChat._syncBotStatus();
-    // #4517: nothing typed into a left thread's composer may still post to it.
-    GroupChat._threadComposerWiring?.abort();
-    GroupChat._threadComposerWiring = null;
     clearTimeout(GroupChat._threadTypingTimer);
-  },
-
-  // #4517: the thread composer's listeners belong to ONE mount, the topic it
-  // was mounted for. The form and input outlive a mount (React keeps them
-  // across topics), so each mount aborts the last one's listeners here and
-  // binds its own with the signal this returns.
-  _threadComposerWiring: null,
-  _rewireThreadComposer() {
-    GroupChat._threadComposerWiring?.abort();
-    GroupChat._threadComposerWiring = new AbortController();
-    return GroupChat._threadComposerWiring.signal;
   },
 
   // #6262: the Homeroom bot page marks a thread with something new by a dot
@@ -2660,13 +2482,21 @@ const GroupChat = {
   // is never moved. The keyboard's own scrolls are held as the general
   // chat's are (lib/keyboard-hold.ts).
   _attachThreadFollow(scroll) {
-    if (!scroll || scroll._gcFollowBound) return;
+    if (!scroll) return;
+    // A fresh mount has not followed anything yet; a mark left by the thread
+    // this pane showed before must not re-pin it.
+    scroll._gcFollowedAt = null;
+    if (scroll._gcFollowBound) return;
     scroll._gcFollowBound = true;
     const follow = () => {
       if (GroupChat._threadPinned && GroupChat._threadScrollEl() === scroll) {
         scroll.scrollTop = scroll.scrollHeight;
+        // Where our own follow put it, read back after the browser clamped.
+        // The incoming path moves through this same follow (below).
+        scroll._gcFollowedAt = scroll.scrollTop;
       }
     };
+    scroll._gcFollow = follow;
     const hold = window.UsernodeKeyboardHold
       ? window.UsernodeKeyboardHold.attach(scroll, {
         pinned: () => !!GroupChat._threadPinned,
@@ -2681,6 +2511,15 @@ const GroupChat = {
       }
       GroupChat._threadPinned =
         scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < GroupChat.THREAD_FOLLOW_PX;
+      // #7386: our own follow's scroll event can be delivered after a tall
+      // reply has grown the stream past the point it put the reader, which
+      // read as the reader leaving the bottom and stopped the follow, cutting
+      // the reply off under the reply box. That is not their scroll: a reader
+      // scrolling up is always above where the follow left them.
+      const followedAt = scroll._gcFollowedAt;
+      if (!GroupChat._threadPinned && typeof followedAt === 'number' && scroll.scrollTop >= followedAt) {
+        GroupChat._threadPinned = true;
+      }
     }, { passive: true });
     if (typeof ResizeObserver === 'undefined') return;
     // A short thread fits with room to spare, so nobody scrolled it and the
@@ -2718,7 +2557,12 @@ const GroupChat = {
   holdReadingPosition(el) {
     if (!el) return;
     const holds = (box) => !!box && (box === el || (typeof box.contains === 'function' && box.contains(el)));
-    if (holds(GroupChat._threadScrollEl())) GroupChat._threadPinned = false;
+    const scroll = GroupChat._threadScrollEl();
+    if (holds(scroll)) {
+      GroupChat._threadPinned = false;
+      // #7386: the growth below the opened message must not re-pin it either.
+      scroll._gcFollowedAt = null;
+    }
     if (holds(document.getElementById('gc-messages'))) GroupChat._lockedToBottom = false;
   },
 
@@ -3022,71 +2866,27 @@ const GroupChat = {
   // container. Bound once (idempotent) — the same shape the spec card's own
   // delegate had before its button became a React control (see openSharedSpec).
   //
-  // Interaction model (#15 + #25, mobile-first):
+  // Interaction model (#15, mobile-first):
   //   • quick tap         → quote the row (#15)
-  //   • long-press (hold) → open the reaction bar (#25, WhatsApp-style)
-  //   • hover react button→ open the reaction bar (desktop)
-  //   • tap a reaction pill → toggle that emoji for you
   //   • drag / text-select → neither (handled by the move threshold)
+  // A row's reactions, its hover bar and its long-press sheet are the row's
+  // own React controls (features/message-actions/controls.tsx).
   _attachQuoteHandlers(container) {
     if (container._gcQuoteBound) return;
     container._gcQuoteBound = true;
 
-    const ROW_SEL = '.gc-msg, .gc-msg-system, .gc-spec-card';
     // #2390: tap-to-quote also takes the general chat's proposal events.
-    // Only the tap: long-press and the react button stay on ROW_SEL, because
-    // an event carries no reactions (#2366). Its box is an anchor, so a tap
-    // on the box still opens the proposal (the `a, button` rule below) and a
-    // tap anywhere else on the row stages the reply.
-    const QUOTE_SEL = `${ROW_SEL}, .gc-event`;
+    // Its box is an anchor, so a tap on the box still opens the proposal (the
+    // `a, button` rule below) and a tap anywhere else on the row stages the
+    // reply.
+    const QUOTE_SEL = '.gc-msg, .gc-msg-system, .gc-spec-card, .gc-event';
 
+    // Where the press began, so a tap can be told from a drag that selects
+    // text (`_isCleanTap`). A long press is the row's own: the shared sheet
+    // (features/message-actions/action-sheet.tsx), on every kind of row.
     container.addEventListener('pointerdown', (e) => {
       GroupChat._tap = { x: e.clientX, y: e.clientY };
-      GroupChat._longPressed = false;
-      GroupChat._pressActive = false;
-      GroupChat._clearPressTimer();
-      // Don't arm long-press on interactive children (links, buttons,
-      // pills, the quote block) — those have their own click semantics.
-      if (e.target.closest('a, button, .gc-quoted, .gc-ref, .msgx-bar')) return;
-      const row = e.target.closest(ROW_SEL);
-      if (!row || !container.contains(row)) return;
-      // #2387: a person's row answers a long press itself — the shared
-      // message sheet (features/message-actions) — so this module's bar
-      // stands down for it and keeps only the system and spec rows.
-      if (row.classList.contains('gc-msg')) return;
-      // Suppress native text selection while the press is stationary, so a
-      // long-press opens the reaction bar cleanly instead of highlighting
-      // the message text (and popping the iOS selection magnifier). If the
-      // user drags past the threshold (pointermove below) we hand selection
-      // back so a deliberate drag still selects text.
-      GroupChat._pressActive = true;
-      GroupChat._setMsgSelect(container, false);
-      GroupChat._pressTimer = setTimeout(() => {
-        GroupChat._pressTimer = null;
-        GroupChat._longPressed = true;
-        GroupChat._openReactionBar(row);
-      }, 450);
     }, true);
-
-    container.addEventListener('pointermove', (e) => {
-      if (!GroupChat._pressActive || !GroupChat._tap) return;
-      const dist = Math.abs(e.clientX - GroupChat._tap.x) + Math.abs(e.clientY - GroupChat._tap.y);
-      if (dist <= 8) return; // tiny jitter — keep the timer + selection suppressed
-      // Real drag: the user is selecting text (desktop) or scrolling
-      // (touch), not long-pressing. Cancel the reaction timer and re-enable
-      // selection so the drag highlights text.
-      GroupChat._clearPressTimer();
-      GroupChat._setMsgSelect(container, true);
-    }, true);
-
-    const endPress = () => {
-      GroupChat._clearPressTimer();
-      GroupChat._pressActive = false;
-      // Restore the default (selectable) state for the next gesture.
-      GroupChat._setMsgSelect(container, true);
-    };
-    container.addEventListener('pointerup', endPress, true);
-    container.addEventListener('pointercancel', endPress, true);
 
     container.addEventListener('click', (e) => {
       // #2387: the shared bar, its picker and menu, and the thread chip are
@@ -3103,41 +2903,11 @@ const GroupChat = {
       // pill calls `GroupChat.sendReact` from an onClick in
       // features/group-chat/transcript.tsx instead. It is a <button>, so the
       // tap-to-quote tail below already declines it.
-      // #1280: save/unsave button → toggle this message in the viewer's
-      // own saved list. Handled before tap-to-quote (like Edit below) so
-      // the click doesn't also stage a reply.
-      const saveBtn = e.target.closest('.gc-msg-save');
-      if (saveBtn) {
-        const row = saveBtn.closest('[data-msg-id]');
-        const id = row && parseInt(row.dataset.msgId || '', 10);
-        if (id) GroupChat.toggleBookmark(id);
-        return;
-      }
-      // Edit button (own ordinary messages) → swap the row into an inline
-      // editor. Handled before tap-to-quote so the click doesn't also stage
-      // a reply.
-      const editBtn = e.target.closest('.gc-msg-edit');
-      if (editBtn) {
-        const row = editBtn.closest('[data-msg-id]');
-        const id = row && parseInt(row.dataset.msgId || '', 10);
-        if (id) GroupChat._startEdit(id);
-        return;
-      }
       // Clicks inside an open inline editor (textarea, notice span, or any
       // other non-button descendant) belong to the editor — it manages its
       // own behaviour through the listeners attached in _startEdit. Handled
       // before tap-to-quote so the click doesn't also stage a reply.
       if (e.target.closest('.gc-edit')) return;
-      // Hover react button (desktop) → open the bar for this row.
-      const addBtn = e.target.closest('.gc-react-add');
-      if (addBtn) {
-        const row = addBtn.closest(ROW_SEL);
-        if (row) GroupChat._openReactionBar(row);
-        return;
-      }
-      // A long-press already opened the bar — swallow the trailing click
-      // so it doesn't also quote the row.
-      if (GroupChat._longPressed) { GroupChat._longPressed = false; return; }
       // #130: PR / issue reference chips reveal the matching row in the
       // activity drawer (GitHub fallback when it isn't there); #4668: a chip
       // with an address is a real link — Ctrl/Cmd/Shift/Alt click and the
@@ -3225,49 +2995,15 @@ const GroupChat = {
     if (href) location.hash = href;
   },
 
-  _clearPressTimer() {
-    if (GroupChat._pressTimer) {
-      clearTimeout(GroupChat._pressTimer);
-      GroupChat._pressTimer = null;
-    }
-  },
-
-  // Toggle native text selection on the messages list. Disabled at the
-  // start of a press so a stationary long-press reacts (instead of
-  // selecting/highlighting text); re-enabled as soon as a drag is detected
-  // so drag-to-select still works.
-  _setMsgSelect(container, enabled) {
-    const c = container || document.getElementById('gc-messages');
-    if (!c) return;
-    const v = enabled ? '' : 'none';
-    c.style.userSelect = v;
-    c.style.webkitUserSelect = v;
-  },
-
-  // ── #25: reaction rendering ─────────────────────────────────────────
+  // ── #25 and #1280: reactions and saving ─────────────────────────────
   //
-  // `_renderReactionPills` and `_renderReactionsHtml` lived here — the pills
-  // and their (possibly empty) container as an HTML string. Both are
-  // features/group-chat/transcript.tsx's `<Reactions>` now, and the empty
-  // container is still always rendered so `.gc-reactions:empty` keeps
-  // collapsing its margin.
-
-  // `_renderReactAddBtn` lived here — the desktop hover affordance that opens
-  // the bar. It is transcript.tsx's `RowActions` now, gated by the same
-  // `showReact` (#621: no reactions read-only) and still `tabindex="-1"` so it
-  // stays out of the tab order; touch devices long-press instead, and CSS
-  // hides it where there is no hover.
-
-  // ── #1280: save (bookmark) a message ────────────────────────────────
-
-  // `_renderBookmarkBtn`, `_bookmarkSvg` and the two Heroicons path constants
-  // lived here. The button is transcript.tsx's `<RowActions>` now, drawing
-  // frontend/@/components/ui/icons.tsx's BookmarkIcon / BookmarkSolidIcon
-  // directly — so the duplicated path data this file used to carry, and the
-  // test that kept the two copies in step, are both gone rather than stale.
-  // What stays is the RULE the button ran on: `showBookmark` in `_messageView`
-  // (a signed-in viewer, and no `_readOnly()` gate — #621, saving writes
-  // nothing to the app) and the optimistic flip in `_paintBookmark` below.
+  // The reaction chips, the bookmark and every other act on a row are drawn
+  // by the row (features/message-actions/reactions.tsx and controls.tsx) and
+  // offered by the one rule (features/message-actions/rules.ts): react and
+  // reply need a reader who may write here (#621), save needs only a
+  // signed-in one, since saving writes nothing to the app. What stays here
+  // are the acts themselves: `sendReact` over the socket, and the optimistic
+  // flip in `_paintBookmark` below.
 
   // Toggle the save state of one message. Optimistic: the button flips
   // immediately (a save is a personal, instantly-reversible act, and a
@@ -3816,7 +3552,6 @@ const GroupChat = {
     if (GroupChat.ws && GroupChat.ws.readyState === 1) {
       GroupChat.ws.send(JSON.stringify({ type: 'react', messageId, emoji }));
     }
-    GroupChat._closeReactionBar();
   },
 
   // ── message editing ─────────────────────────────────────────────────
@@ -3841,12 +3576,10 @@ const GroupChat = {
   _COMPOSER_MAX_PX: 140, // ~5–6 lines before it scrolls
   _autoGrowTextarea(el) {
     if (!el) return;
-    // The scroller the box takes height from, if any: the thread's transcript
-    // for its composer, the room's list for the general composer. An inline
-    // editor sits INSIDE the transcript, so nothing is kept at its bottom.
-    const scroller = el.id === 'gc-thread-input' ? GroupChat._threadScrollEl()
-      : el.id === 'gc-input' ? document.getElementById('gc-messages')
-        : null;
+    // Only the inline editor grows here now (the message boxes are
+    // Messages' own, which measure themselves). It sits INSIDE the
+    // transcript, so nothing is kept at its bottom.
+    const scroller = null;
     const fit = window.UsernodeAutoGrow && window.UsernodeAutoGrow.fit;
     if (fit) {
       fit(el, el.value, { max: GroupChat._COMPOSER_MAX_PX, scroller });
@@ -3931,11 +3664,6 @@ const GroupChat = {
     const { title } = GroupChat._stamp(ts);
     return title ? PlatformI18n.t('chat:group.row.editedAt', { when: title }) : PlatformI18n.t('chat:group.row.editedTooltip');
   },
-
-  // `_renderEditBtn` lived here — the desktop hover pencil for your own
-  // message, hidden on touch via CSS because the long-press bar carries Edit
-  // there. It is transcript.tsx's `RowActions` now, gated by the same
-  // `showEdit` (#621: no edits read-only).
 
   // Locate a message (and its containing thread state, if any) by id across
   // the general stream and every cached thread.
@@ -4085,130 +3813,6 @@ const GroupChat = {
     gc.patchTranscriptMessage(messageId, patch);
   },
 
-  // ── #25: reaction bar (WhatsApp-style quick row + curated grid) ──────
-
-  _ensureReactionBar() {
-    if (GroupChat._reactBar) return GroupChat._reactBar;
-    const bar = document.createElement('div');
-    bar.id = 'gc-react-bar';
-    bar.className = 'gc-react-bar hidden';
-    bar.addEventListener('click', (e) => {
-      const em = e.target.closest('.gc-react-bar-emoji');
-      if (em) { GroupChat._reactFromBar(em.dataset.emoji); return; }
-      if (e.target.closest('.gc-react-bar-edit')) {
-        const id = parseInt(bar.dataset.msgId || '', 10);
-        GroupChat._closeReactionBar();
-        if (id) GroupChat._startEdit(id);
-        return;
-      }
-      if (e.target.closest('.gc-react-bar-report')) {
-        const id = parseInt(bar.dataset.msgId || '', 10);
-        GroupChat._closeReactionBar();
-        if (id) window.UsernodeReact?.dialogs?.report?.open({ targetType: 'app_message', target: id, label: PlatformI18n.t('chat:group.report.selected') });
-        return;
-      }
-      if (e.target.closest('.gc-react-bar-more')) {
-        GroupChat._reactBarGridOpen = !GroupChat._reactBarGridOpen;
-        GroupChat._publishReactBar();
-      }
-    });
-    document.body.appendChild(bar);
-    // The HOST stays ours — position:fixed, appended to the body, pointed at a
-    // row and placed by measurement on every open — and its CHILDREN are
-    // features/group-chat/reaction-bar.tsx's, mounted once here. The emoji sets
-    // ride along as props because they never change.
-    window.UsernodeReact?.groupChat?.mountReactionBar?.(bar, {
-      quick: GroupChat.QUICK_REACTIONS,
-      grid: GroupChat.GRID_REACTIONS,
-    });
-    GroupChat._reactBar = bar;
-    return bar;
-  },
-
-  _publishReactBar() {
-    window.UsernodeReact?.groupChat?.publishReactionBar?.({
-      gridOpen: !!GroupChat._reactBarGridOpen,
-      editable: !!GroupChat._reactBarEditable,
-      reportable: !!GroupChat._reactBarReportable,
-      readOnly: GroupChat._readOnly(),
-    });
-  },
-
-  _openReactionBar(row) {
-    if (!App.user) return;
-    const id = row && parseInt(row.dataset.msgId || '', 10);
-    if (!id) return;
-    const bar = GroupChat._ensureReactionBar();
-    bar.dataset.msgId = String(id);
-    // Every open starts collapsed, and Edit is offered only on the viewer's
-    // own ordinary messages. Publishing goes through flushSync
-    // (features/group-chat/mount.ts), so the pencil is in or out of the DOM
-    // before the measurement below decides where the bar fits.
-    GroupChat._reactBarGridOpen = false;
-    GroupChat._reactBarReportable = row.classList.contains('gc-msg') && !row.classList.contains('gc-msg-self');
-    GroupChat._reactBarEditable = !GroupChat._readOnly() && row.classList.contains('gc-msg')
-      && row.classList.contains('gc-msg-self');
-    GroupChat._publishReactBar();
-    bar.classList.remove('hidden');
-    GroupChat._reactBarOpenedAt = Date.now();
-
-    // Position above the row (fall back to below if it would clip the top).
-    const r = row.getBoundingClientRect();
-    const bw = bar.offsetWidth || 280;
-    const bh = bar.offsetHeight || 44;
-    const left = Math.min(Math.max(8, r.left), window.innerWidth - bw - 8);
-    let top = r.top - bh - 6;
-    if (top < 8) top = Math.min(r.bottom + 6, window.innerHeight - bh - 8);
-    bar.style.left = `${left}px`;
-    bar.style.top = `${top}px`;
-
-    if (!GroupChat._reactBarDismiss) {
-      GroupChat._reactBarDismiss = (ev) => {
-        if (ev.type === 'keydown') { if (ev.key === 'Escape') GroupChat._closeReactionBar(); return; }
-        if (ev.type === 'click') {
-          // Ignore the click that opened the bar (long-press release or the
-          // hover button's own click).
-          if (Date.now() - (GroupChat._reactBarOpenedAt || 0) < 350) return;
-          if (GroupChat._reactBar && GroupChat._reactBar.contains(ev.target)) return;
-          GroupChat._closeReactionBar();
-          return;
-        }
-        GroupChat._closeReactionBar(); // scroll
-      };
-    }
-    setTimeout(() => {
-      document.addEventListener('click', GroupChat._reactBarDismiss, true);
-      document.addEventListener('keydown', GroupChat._reactBarDismiss, true);
-      // #363: dismiss on scroll of whichever stream is mounted — the general
-      // chat (#gc-messages) or a topic thread's unified scroller
-      // (#gc-thread-scroll).
-      const msgs = document.getElementById('gc-messages');
-      if (msgs) msgs.addEventListener('scroll', GroupChat._reactBarDismiss, true);
-      const tscroll = document.getElementById('gc-thread-scroll');
-      if (tscroll) tscroll.addEventListener('scroll', GroupChat._reactBarDismiss, true);
-    }, 0);
-  },
-
-  _closeReactionBar() {
-    const bar = GroupChat._reactBar;
-    if (bar) { bar.classList.add('hidden'); bar.removeAttribute('data-msg-id'); }
-    if (GroupChat._reactBarDismiss) {
-      document.removeEventListener('click', GroupChat._reactBarDismiss, true);
-      document.removeEventListener('keydown', GroupChat._reactBarDismiss, true);
-      const msgs = document.getElementById('gc-messages');
-      if (msgs) msgs.removeEventListener('scroll', GroupChat._reactBarDismiss, true);
-      const tscroll = document.getElementById('gc-thread-scroll');
-      if (tscroll) tscroll.removeEventListener('scroll', GroupChat._reactBarDismiss, true);
-    }
-  },
-
-  _reactFromBar(emoji) {
-    const bar = GroupChat._reactBar;
-    const id = bar && parseInt(bar.dataset.msgId || '', 10);
-    if (id && emoji) GroupChat.sendReact(id, emoji);
-    GroupChat._closeReactionBar();
-  },
-
   // ── per-message unread dot ──────────────────────────────────────────
 
   // `_unreadDotHtml` lived here. The dot is `unread` on the row's view model
@@ -4272,342 +3876,23 @@ const GroupChat = {
 
   // ── #694: file attachments ──────────────────────────────────────────
   //
-  // Upload-before-send (#450): each picked/pasted/dropped file is
-  // validated client-side (mirroring src/services/attachments.js
-  // validateChatUpload), POSTed as raw octet-stream to
-  // /api/apps/:slug/chat-attachments, and parked in `pendingAttachments`
-  // (rendered as a strip above the composer, reusing the dc-attach-*
-  // styles) until the message sends with the attachment ids on the WS
-  // 'chat' payload. Entries are keyed by composer scope (general vs a
-  // specific thread) so a tab switch never leaks uploads between
-  // composers. Orphans left by removed or abandoned uploads are GC'd
-  // server-side after 24h.
-  pendingAttachments: [],
+  // A message's files are uploaded by its box, Messages' own (one message
+  // box, 27 Nov 2026: features/group-chat/composer.tsx), which holds them
+  // until it sends and hands their ids to `send`. What stays here is how a
+  // sent message's files are drawn and opened.
   _attachClickWired: false,
-
-  // Mirrors the server caps closely enough for instant feedback on
-  // obvious size problems; the server remains authoritative.
-  ATTACH_LIMITS: {
-    maxPerMessage: 4,
-    maxImageBytes: 4 * 1024 * 1024,
-    maxMarkdownBytes: 512 * 1024,
-    maxHtmlBytes: 2 * 1024 * 1024,
-    maxTextBytes: 200 * 1024,
-    maxBinaryBytes: 10 * 1024 * 1024,
-    imageExts: ['png', 'jpg', 'jpeg', 'gif', 'webp'],
-  },
 
   _attachSlug() {
     return GroupChat._appSlug()
       || GroupChat.appSlug || null;
   },
 
-  // Composer scope key: pending uploads belong to the composer they were
-  // added in (`<slug>|general` or `<slug>|<type>:<ref>`).
-  _attachScopeKey(thread) {
-    const slug = GroupChat._attachSlug() || '';
-    return thread && thread.type ? `${slug}|${thread.type}:${thread.ref}` : `${slug}|general`;
-  },
-
-  _pendingFor(thread) {
-    const key = GroupChat._attachScopeKey(thread);
-    return GroupChat.pendingAttachments.filter((a) => a.scope === key);
-  },
-
-  hasPendingAttachments(thread) {
-    return GroupChat._pendingFor(thread).some((a) => a.id);
-  },
-
-  attachmentsUploading(thread) {
-    return GroupChat._pendingFor(thread).some((a) => a.uploading);
-  },
-
-  // Remove and return this scope's uploaded entries — called by send().
-  _takePendingAttachments(thread) {
-    const key = GroupChat._attachScopeKey(thread);
-    const taken = GroupChat.pendingAttachments.filter((a) => a.scope === key && a.id);
-    if (!taken.length) return [];
-    GroupChat.pendingAttachments = GroupChat.pendingAttachments.filter((a) => !taken.includes(a));
-    for (const a of taken) {
-      if (a.objectUrl) { try { URL.revokeObjectURL(a.objectUrl); } catch { /* already revoked */ } }
-    }
-    GroupChat._renderAttachStrip(thread);
-    return taken;
-  },
-
-  // Wire the paperclip button, hidden file input, clipboard paste, and
-  // drag-and-drop for one composer. `thread` null = the general composer
-  // (ids gc-*), else the thread composer (ids gc-thread-*). Idempotent
-  // per mount: the thread composer's nodes survive a remount (#4517), so its
-  // caller passes the mount's `signal` and the previous mount's listeners,
-  // which carry the previous topic's scope, are gone before these bind.
-  setupAttachments(thread, signal) {
-    const t = thread || null;
-    const btn = document.getElementById(t ? 'gc-thread-attach-btn' : 'gc-attach-btn');
-    const fileInput = document.getElementById(t ? 'gc-thread-file-input' : 'gc-file-input');
-    if (!btn || !fileInput) return;
-
-    // Pending uploads from other composer scopes are dropped (their
-    // server rows fall to the 24h orphan sweep — harmless).
-    const key = GroupChat._attachScopeKey(t);
-    GroupChat.pendingAttachments = GroupChat.pendingAttachments.filter((a) => a.scope === key);
-    GroupChat._renderAttachStrip(t);
-
-    const opts = signal ? { signal } : undefined;
-    btn.addEventListener('click', () => fileInput.click(), opts);
-    fileInput.addEventListener('change', () => {
-      if (fileInput.files?.length) GroupChat._addFiles(fileInput.files, t);
-      fileInput.value = '';
-    }, opts);
-
-    // Paste an image straight from the clipboard (screenshots).
-    const textarea = document.getElementById(t ? 'gc-thread-input' : 'gc-input');
-    if (textarea) {
-      textarea.addEventListener('paste', (e) => {
-        const items = e.clipboardData?.items || [];
-        const files = [];
-        for (const item of items) {
-          if (item.kind === 'file') {
-            const f = item.getAsFile();
-            if (f) {
-              // Clipboard images often arrive nameless — synthesize one.
-              if (!f.name || f.name === 'image.png' || !/\./.test(f.name)) {
-                const ext = (f.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
-                const named = new File([f], `pasted-image-${Date.now() % 100000}.${ext}`, { type: f.type });
-                files.push(named);
-              } else {
-                files.push(f);
-              }
-            }
-          }
-        }
-        if (files.length) {
-          e.preventDefault();
-          GroupChat._addFiles(files, t);
-        }
-      }, opts);
-    }
-
-    // Drag-and-drop onto the message area or the composer.
-    const dropEls = [
-      document.getElementById(t ? 'gc-thread-form' : 'gc-form'),
-      document.getElementById(t ? 'gc-thread-messages' : 'gc-messages'),
-    ];
-    for (const el of dropEls) {
-      if (!el) continue;
-      el.addEventListener('dragover', (e) => { e.preventDefault(); }, opts);
-      el.addEventListener('drop', (e) => {
-        if (e.dataTransfer?.files?.length) {
-          e.preventDefault();
-          GroupChat._addFiles(e.dataTransfer.files, t);
-        }
-      }, opts);
-    }
-    GroupChat._wireDropZone(dropEls, t);
-  },
-
-  // #4065: show the drop zone while a file is held over the composer or its
-  // messages. The drop itself is the listener above; this only counts the
-  // drag in and out (features/attachments/file-drag.tsx's tracker, reached
-  // through the bridge) and publishes `dragging` into the composer's slot,
-  // where the React card draws the outline. One tracker per composer scope,
-  // shared by both elements, so moving from the messages to the box is one
-  // drag. Never lit on a read-only thread, where nothing can be dropped.
-  _dropTrackers: { general: null, thread: null },
-  _wireDropZone(els, thread) {
-    const api = typeof window !== 'undefined' && window.UsernodeReact && window.UsernodeReact.fileDrag;
-    if (!api || !api.createFileDragTracker) return;
-    const scope = GroupChat._composerScope(thread);
-    const previous = GroupChat._dropTrackers[scope];
-    if (previous) { previous.reset(); previous.dispose(); }
-    const tracker = api.createFileDragTracker({
-      isDisabled: () => GroupChat._readOnly(),
-      onChange: (dragging) => GroupChat._publishComposer(scope, { dragging }),
-    });
-    GroupChat._dropTrackers[scope] = tracker;
-    for (const el of els) {
-      if (!el) continue;
-      // The form survives a re-render now (it is React's), so its listeners
-      // are bound once and read whichever tracker is current for the scope.
-      if (el._gcDropZone) continue;
-      el._gcDropZone = true;
-      el.addEventListener('dragenter', (e) => GroupChat._dropTrackers[scope]?.enter(e));
-      el.addEventListener('dragleave', (e) => GroupChat._dropTrackers[scope]?.leave(e));
-      el.addEventListener('drop', () => GroupChat._dropTrackers[scope]?.reset());
-    }
-  },
-
-  // The line a drop or a pick shows when it left files out: the first reason,
-  // and how many more went with it (#4065).
-  _refusalSummary(first, more) {
-    const api = typeof window !== 'undefined' && window.UsernodeReact && window.UsernodeReact.fileDrag;
-    if (api && api.refusalSummary) return api.refusalSummary(first, more);
-    return first;
-  },
-
-  // Mirror the server's classifier (src/services/attachments.js
-  // validateChatUpload) closely enough for instant feedback; UTF-8
-  // sniffing reads the bytes, cheap under the 10 MB cap.
-  async _classifyChatFile(file) {
-    const L = GroupChat.ATTACH_LIMITS;
-    const ext = (file.name.toLowerCase().match(/\.([a-z0-9]+)$/) || [])[1] || '';
-    if (L.imageExts.includes(ext)) {
-      if (file.size > L.maxImageBytes) {
-        return { error: PlatformI18n.t('chat:group.attach.tooBig.image', { file: file.name, megabytes: Math.round(L.maxImageBytes / 1024 / 1024) }) };
-      }
-      return { kind: 'image' };
-    }
-    if (ext === 'md' || ext === 'markdown') {
-      if (file.size > L.maxMarkdownBytes) {
-        return { error: PlatformI18n.t('chat:group.attach.tooBig.markdown', { file: file.name, kilobytes: Math.round(L.maxMarkdownBytes / 1024) }) };
-      }
-      return { kind: 'markdown' };
-    }
-    if (ext === 'html' || ext === 'htm') {
-      if (file.size > L.maxHtmlBytes) {
-        return { error: PlatformI18n.t('chat:group.attach.tooBig.html', { file: file.name, megabytes: Math.round(L.maxHtmlBytes / 1024 / 1024) }) };
-      }
-      return { kind: 'html' };
-    }
-    if (file.size > L.maxBinaryBytes) {
-      return { error: PlatformI18n.t('chat:group.attach.tooBig.other', { file: file.name, megabytes: Math.round(L.maxBinaryBytes / 1024 / 1024) }) };
-    }
-    if (file.size <= L.maxTextBytes) {
-      try {
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        if (!bytes.includes(0)) {
-          new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-          return { kind: 'text' };
-        }
-      } catch { /* non-UTF-8 → binary */ }
-    }
-    return { kind: 'binary' };
-  },
-
-  async _addFiles(fileList, thread) {
-    if (GroupChat._readOnly()) return;
-    const slug = GroupChat._attachSlug();
-    if (!slug) return;
-    GroupChat._setAttachError(null, thread);
-    const key = GroupChat._attachScopeKey(thread);
-    const L = GroupChat.ATTACH_LIMITS;
-    // #4065: one line for every file this drop or pick left out — the first
-    // reason, and how many more went with it — not whichever came last.
-    let firstRefusal = null;
-    let refused = 0;
-    const refuse = (reason, count = 1) => {
-      firstRefusal = firstRefusal || reason;
-      refused += count;
-      GroupChat._setAttachError(GroupChat._refusalSummary(firstRefusal, refused - 1), thread);
-    };
-    const files = Array.from(fileList);
-    for (let i = 0; i < files.length; i += 1) {
-      const file = files[i];
-      if (GroupChat.pendingAttachments.filter((a) => a.scope === key).length >= L.maxPerMessage) {
-        refuse(PlatformI18n.t('chat:group.attach.maxPerMessage', { count: L.maxPerMessage }), files.length - i);
-        break;
-      }
-      const classified = await GroupChat._classifyChatFile(file);
-      if (classified.error) {
-        refuse(classified.error);
-        continue;
-      }
-      const entry = {
-        scope: key,
-        // Stable identity for the strip's rows. `id` arrives only when the
-        // upload finishes, and the filename is not unique — two shots pasted
-        // in a row are both `pasted-image-<n>.png` only by luck.
-        key: `p${(GroupChat._attachSeq += 1)}`,
-        uploading: true,
-        id: null,
-        kind: classified.kind,
-        filename: file.name,
-        sizeBytes: file.size,
-        meta: null,
-        objectUrl: classified.kind === 'image' ? URL.createObjectURL(file) : null,
-      };
-      GroupChat.pendingAttachments.push(entry);
-      GroupChat._renderAttachStrip(thread);
-      try {
-        const res = await fetch(`/api/apps/${slug}/chat-attachments?filename=${encodeURIComponent(file.name)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/octet-stream' },
-          body: file,
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) throw new Error(PlatformI18n.errorText(data) || PlatformI18n.t('chat:group.attach.uploadFailedStatus', { status: res.status }));
-        entry.id = data.id;
-        entry.kind = data.kind;
-        entry.meta = data.meta || null;
-        entry.uploading = false;
-        // #2938: a send tapped mid-upload left the wait notice up; once the
-        // last upload in this composer lands there is nothing to wait for.
-        if (!GroupChat.attachmentsUploading(thread)
-            && GroupChat._attachWaiting[GroupChat._composerScope(thread)]) {
-          GroupChat._setAttachError(null, thread);
-        }
-      } catch (err) {
-        GroupChat.pendingAttachments = GroupChat.pendingAttachments.filter((a) => a !== entry);
-        if (entry.objectUrl) { try { URL.revokeObjectURL(entry.objectUrl); } catch { /* already revoked */ } }
-        GroupChat._setAttachError(err.message || PlatformI18n.t('chat:group.attach.uploadFailed'), thread);
-      }
-      GroupChat._renderAttachStrip(thread);
-    }
-  },
-
-  // The React bridge for one composer. Both are one renderer in
-  // features/group-chat/composer.tsx, so every writer below names a SCOPE
-  // ('general' | 'thread') where it used to pick an element id.
+  // The React bridge for the two boxes' slots: the staged reply and the
+  // status line (features/group-chat/composer-store.ts), by SCOPE
+  // ('general' | 'thread').
   _publishComposer(scope, patch) {
     GroupChat._react()?.publishComposer?.(scope, patch);
   },
-
-  // The scope for a `thread` argument, which is how every attachment path
-  // spells the same choice.
-  _composerScope(thread) {
-    return thread ? 'thread' : 'general';
-  },
-
-  _attachSeq: 0,
-
-  // Remove by INDEX, because that is what a serialisable view model can carry:
-  // the live entry holds a File and an object URL and never leaves this module.
-  _removeAttachmentAt(index, scope) {
-    const thread = scope === 'thread' ? GroupChat.activeThread : null;
-    GroupChat._removeAttachment(GroupChat._pendingFor(thread)[index], thread);
-  },
-
-  _removeAttachment(entry, thread) {
-    if (!entry || entry.uploading) return;
-    GroupChat.pendingAttachments = GroupChat.pendingAttachments.filter((a) => a !== entry);
-    if (entry.objectUrl) { try { URL.revokeObjectURL(entry.objectUrl); } catch { /* already revoked */ } }
-    // Server row stays until the 24h orphan sweep — harmless.
-    GroupChat._setAttachError(null, thread);
-    GroupChat._renderAttachStrip(thread);
-  },
-
-  // The error line above the composer. Its `hidden` follows from the text now
-  // — the component draws the row either way, so the module has one thing to
-  // say rather than two to keep in step.
-  _setAttachError(msg, thread) {
-    const scope = GroupChat._composerScope(thread);
-    GroupChat._attachErrors[scope] = msg || null;
-    // Whether the line is the wait notice is state, taken as it is set: the
-    // notice's words follow the language on screen and are not compared later.
-    GroupChat._attachWaiting[scope] = !!msg && msg === GroupChat.UPLOAD_WAIT_NOTICE;
-    GroupChat._publishComposer(scope, { attachError: msg || null });
-  },
-
-  // What each composer's error line currently says, so an upload finishing
-  // can take down the wait notice without erasing a real error (#2938).
-  _attachErrors: { general: null, thread: null },
-
-  // Shown when Send is tapped while an attachment is still uploading.
-  // A getter: read in the language on screen each time it is shown.
-  get UPLOAD_WAIT_NOTICE() { return PlatformI18n.t('chat:group.attach.stillUploading'); },
-
-  // Whether each composer's error line is that wait notice (see _setAttachError).
-  _attachWaiting: { general: false, thread: false },
 
   _humanAttSize(bytes) {
     const n = Number(bytes) || 0;
@@ -4623,8 +3908,9 @@ const GroupChat = {
   // both places that put a filename into markup are components now, so the
   // hazard and its guard go together.
   //
-  // `_attachKindBadgeHtml` went with the composer strip it wrapped. The label
-  // itself stays, because both strips read it.
+  // `_attachKindBadgeHtml` went with the composer strip it wrapped, and the
+  // strip with the old box. The label stays, because a sent message's files
+  // read it.
 
   // Small kind badge for chips ("MD", "HTML", "BIN"). Null for image/text.
   _attachKindBadge(a) {
@@ -4632,21 +3918,6 @@ const GroupChat = {
     if (a.kind === 'html') return 'HTML';
     if (a.kind === 'binary') return 'BIN';
     return null;
-  },
-
-  _renderAttachStrip(thread) {
-    GroupChat._publishComposer(GroupChat._composerScope(thread), {
-      attachments: GroupChat._pendingFor(thread).map((a) => ({
-        key: a.key || `p${a.id || a.filename}`,
-        name: a.filename || PlatformI18n.t('chat:group.attachment.unnamed'),
-        unnamed: !a.filename,
-        kind: a.kind,
-        badge: GroupChat._attachKindBadge(a),
-        size: GroupChat._humanAttSize(a.sizeBytes),
-        thumbUrl: a.objectUrl || null,
-        uploading: !!a.uploading,
-      })),
-    });
   },
 
   // The files on a message, from the server-derived metadata.attachments
@@ -6107,1038 +5378,6 @@ function decorateGuardedMentions(textNode, value) {
   else textNode.nodeValue = plain;
 }
 
-// ── #87: @mention autocomplete ─────────────────────────────────────────
-//
-// Composer dropdown that opens when the user types `@` in #gc-input and
-// suggests usernames participating in this app's chat. Self-contained:
-// the only integration points are MentionAutocomplete.attach() (called
-// from AppView.renderGroupChatTab when the input is (re)created) and the
-// shared `escapeHtml` helper above.
-//
-// Matching parity is the whole game (see spec): the trigger regex and the
-// inserted text MUST use the same character class the server's MENTION_RE
-// (`src/services/notifications.js`) recognizes — `[A-Za-z0-9_]`, length
-// 1..32, only when the `@` is preceded by a non-word char or start. A
-// suggestion that inserts a string the server won't parse as a mention is
-// worse than no autocomplete, so both ends derive from MENTION_CHARS.
-const MentionAutocomplete = {
-  // Character class shared with the server-side mention parser.
-  MENTION_CHARS: 'A-Za-z0-9_',
-  MAX_LEN: 32,
-  // How many filtered names to keep (the menu scrolls; CSS caps the
-  // visible height). Plenty for prefix-filtered participant lists.
-  MAX_RESULTS: 50,
-  // Cache freshness: a stale list only means a just-joined user isn't
-  // suggested yet, which is fine. Re-fetch when older than this.
-  CACHE_TTL_MS: 2 * 60 * 1000,
-  // The server caps the whole list at this many (src/routes/chat.js). A list
-  // that long may have left somebody out, so a prefix it cannot fill is also
-  // asked of the server by what was typed (?q=), as the hub's channel box
-  // does (#3361).
-  FULL_LIST: 500,
-  PREFIX_DEBOUNCE_MS: 150,
-
-  _cacheBySlug: new Map(), // slug -> { users: [username...], fetchedAt }
-  _prefixBySlug: new Map(), // slug -> Map(lowercased prefix -> [username...])
-  _prefixTimer: null,
-  _prefixAsked: null, // `${slug}\n${prefix}` of the lookup in flight or due
-  _input: null,
-  _slug: null,
-  _menu: null,
-  _items: [],     // currently-shown usernames
-  _active: -1,    // highlighted index into _items
-  _open: false,
-  _tokenStart: -1, // index of the `@` in input.value for the active token
-  _composing: false,
-  _dismissBound: null,
-
-  get _triggerRe() {
-    // Anchored to the caret: boundary (start or non-word char), `@`, then
-    // up to MAX_LEN mention chars, end-of-substring.
-    return new RegExp(
-      `(^|[^${this.MENTION_CHARS}])@([${this.MENTION_CHARS}]{0,${this.MAX_LEN}})$`
-    );
-  },
-
-  // Wire (or re-wire) the controller onto a freshly-rendered composer.
-  // Idempotent per element; called on every group-chat tab mount. The
-  // candidates are warmed when the box is focused, before the first
-  // keystroke, rather than on every mount (see RefAutocomplete.attach).
-  attach(input, slug) {
-    if (!input) return;
-    // #4571: remember the slug on the element too, so a composer kept across
-    // topic mounts (#4517) picks up the new project when its listener
-    // retakes the menu below. The singleton stays "whoever attached last"
-    // here; the per-event `own()` is what makes the menu follow the box
-    // being typed in.
-    input._gcMentionSlug = slug;
-    MentionAutocomplete._input = input;
-    MentionAutocomplete._slug = slug;
-    if (document.activeElement === input) MentionAutocomplete._loadCandidates(slug);
-
-    if (input._gcMentionBound) return;
-    input._gcMentionBound = true;
-
-    // The menu answers for ONE box at a time — whichever was used last.
-    // Without this, a composer mounted after this one (the side panel's
-    // thread beside a tab's, or vice versa) left this box's keystrokes
-    // reading the other's value and caret, and no menu opened.
-    const own = () => {
-      if (MentionAutocomplete._input !== input) {
-        MentionAutocomplete.close();
-        MentionAutocomplete._input = input;
-        MentionAutocomplete._slug = input._gcMentionSlug;
-      }
-    };
-    input.addEventListener('focus', () => {
-      own();
-      MentionAutocomplete._loadCandidates(MentionAutocomplete._slug);
-    });
-
-    input.addEventListener('compositionstart', () => { MentionAutocomplete._composing = true; });
-    input.addEventListener('compositionend', () => {
-      MentionAutocomplete._composing = false;
-      own(); MentionAutocomplete._sync();
-    });
-    input.addEventListener('input', () => { own(); MentionAutocomplete._sync(); });
-    input.addEventListener('click', () => { own(); MentionAutocomplete._sync(); });
-    input.addEventListener('keyup', (e) => {
-      // The keys we manage in the capture-phase keydown handler don't
-      // change the token; skip re-detecting on their keyup.
-      if (['ArrowUp', 'ArrowDown', 'Enter', 'Tab', 'Escape'].includes(e.key)) return;
-      own(); MentionAutocomplete._sync();
-    });
-    // Capture phase so we win over the composer's own keydown handler and
-    // the form's implicit Enter-submit while the menu is open.
-    input.addEventListener('keydown', (e) => MentionAutocomplete._onKeydown(e), true);
-    input.addEventListener('blur', () => {
-      // Defer so a mousedown on a menu option (which we preventDefault to
-      // keep focus) can run first.
-      setTimeout(() => { if (document.activeElement !== input) MentionAutocomplete.close(); }, 0);
-    });
-  },
-
-  async _loadCandidates(slug) {
-    if (!slug) return;
-    const cached = MentionAutocomplete._cacheBySlug.get(slug);
-    if (cached && (Date.now() - cached.fetchedAt) < MentionAutocomplete.CACHE_TTL_MS) return;
-    try {
-      const res = await fetch(`/api/apps/${slug}/mention-suggestions`);
-      if (!res.ok) return;
-      const { users, bot } = await res.json();
-      const names = Array.isArray(users)
-        ? users.map((u) => (u && u.username) || '').filter(Boolean)
-        : [];
-      // B9: Homeroom bot, when it answers this viewer on this project.
-      MentionAutocomplete._cacheBySlug.set(slug, { users: names, bot: !!(bot && bot.username), fetchedAt: Date.now() });
-      // What prefix lookups found is as old as the list it widened.
-      MentionAutocomplete._prefixBySlug.delete(slug);
-      // If the user already has an open `@token` while we were fetching,
-      // refresh the menu now that we have data.
-      if (MentionAutocomplete._input === document.activeElement) MentionAutocomplete._sync();
-    } catch { /* offline / transient — next keystroke retries via TTL */ }
-  },
-
-  _candidates() {
-    const c = MentionAutocomplete._cacheBySlug.get(MentionAutocomplete._slug);
-    const whole = (c && c.users) || [];
-    const asked = MentionAutocomplete._prefixBySlug.get(MentionAutocomplete._slug);
-    if (!asked || !asked.size) return whole;
-    // The whole list first (its order is the server's: friends, then the
-    // people who have spoken), then anybody a prefix lookup found beyond it.
-    const seen = new Set(whole);
-    const out = whole.slice();
-    for (const names of asked.values()) {
-      for (const name of names) if (!seen.has(name)) { seen.add(name); out.push(name); }
-    }
-    return out;
-  },
-
-  // The whole list is capped and this prefix did not fill the menu from it:
-  // ask the server for the people matching what has been typed. Debounced;
-  // an answer is used only if the token under the caret is still the one
-  // asked about, and a refusal or failure (a 429 included) is not
-  // remembered, so a later keystroke asks again.
-  _maybeLookup(query, shown) {
-    const slug = MentionAutocomplete._slug;
-    const c = MentionAutocomplete._cacheBySlug.get(slug);
-    if (!slug || !query || !c || c.users.length < MentionAutocomplete.FULL_LIST) return;
-    if (shown >= MentionAutocomplete.MAX_RESULTS) return;
-    const key = query.toLowerCase();
-    const asked = MentionAutocomplete._prefixBySlug.get(slug);
-    if (asked && asked.has(key)) return;
-    const id = `${slug}\n${key}`;
-    if (MentionAutocomplete._prefixAsked === id) return;
-    clearTimeout(MentionAutocomplete._prefixTimer);
-    MentionAutocomplete._prefixAsked = id;
-    MentionAutocomplete._prefixTimer = setTimeout(async () => {
-      MentionAutocomplete._prefixTimer = null;
-      let names = null;
-      try {
-        const res = await fetch(`/api/apps/${slug}/mention-suggestions?q=${encodeURIComponent(query)}`);
-        if (res.ok) {
-          const { users } = await res.json();
-          names = Array.isArray(users) ? users.map((u) => (u && u.username) || '').filter(Boolean) : [];
-        }
-      } catch { /* offline / transient — the next keystroke asks again */ }
-      if (MentionAutocomplete._prefixAsked === id) MentionAutocomplete._prefixAsked = null;
-      if (!names) return;
-      // Stale: the person has typed on, or moved to another room, since.
-      const token = MentionAutocomplete._detectToken();
-      if (MentionAutocomplete._slug !== slug || !token || token.query.toLowerCase() !== key) return;
-      if (!MentionAutocomplete._prefixBySlug.has(slug)) MentionAutocomplete._prefixBySlug.set(slug, new Map());
-      MentionAutocomplete._prefixBySlug.get(slug).set(key, names);
-      MentionAutocomplete._sync();
-    }, MentionAutocomplete.PREFIX_DEBOUNCE_MS);
-  },
-
-  // Detect an active mention token immediately before the caret.
-  // Returns { start, query } or null.
-  _detectToken() {
-    const input = MentionAutocomplete._input;
-    if (!input) return null;
-    const caret = input.selectionStart;
-    if (caret == null || caret !== input.selectionEnd) return null; // ignore ranges
-    const before = input.value.slice(0, caret);
-    const m = before.match(MentionAutocomplete._triggerRe);
-    if (!m) return null;
-    const query = m[2];
-    const start = m.index + m[1].length; // index of the `@`
-    return { start, query };
-  },
-
-  // B9: the bot's row in the list (its handle; it inserts its display form).
-  BOT: 'homeroom_bot',
-  BOT_NAME: 'Homeroom bot',
-
-  _filter(query) {
-    const q = query.toLowerCase();
-    const out = [];
-    // B9: Homeroom bot leads whenever what was typed matches it (a bare @ does).
-    const c = MentionAutocomplete._cacheBySlug.get(MentionAutocomplete._slug);
-    if (c && c.bot && (MentionAutocomplete.BOT.startsWith(q) || MentionAutocomplete.BOT_NAME.toLowerCase().replace(' ', '').startsWith(q))) {
-      out.push(MentionAutocomplete.BOT);
-    }
-    for (const name of MentionAutocomplete._candidates()) {
-      if (name.toLowerCase() === MentionAutocomplete.BOT) continue;
-      if (!q || name.toLowerCase().startsWith(q)) {
-        out.push(name);
-        if (out.length >= MentionAutocomplete.MAX_RESULTS) break;
-      }
-    }
-    return out;
-  },
-
-  // Re-evaluate the token under the caret and open/close/refresh the menu.
-  _sync() {
-    if (MentionAutocomplete._composing) return;
-    const token = MentionAutocomplete._detectToken();
-    if (!token) { MentionAutocomplete.close(); return; }
-    const items = MentionAutocomplete._filter(token.query);
-    MentionAutocomplete._maybeLookup(token.query, items.length);
-    if (!items.length) { MentionAutocomplete.close(); return; }
-    MentionAutocomplete._tokenStart = token.start;
-    MentionAutocomplete._items = items;
-    // Keep a valid highlighted row; reset to the top when the set changes.
-    MentionAutocomplete._active = 0;
-    MentionAutocomplete._render();
-  },
-
-  _ensureMenu() {
-    if (MentionAutocomplete._menu) return MentionAutocomplete._menu;
-    const menu = document.createElement('div');
-    menu.id = 'gc-mention-menu';
-    menu.className = 'gc-mention-menu hidden';
-    menu.setAttribute('role', 'listbox');
-    // mousedown (not click) so we can preventDefault and keep the input
-    // focused — a blur-then-click would close the menu before the click.
-    menu.addEventListener('mousedown', (e) => {
-      const opt = e.target.closest('.gc-mention-option');
-      if (!opt) return;
-      e.preventDefault();
-      MentionAutocomplete.accept(opt.dataset.username);
-    });
-    document.body.appendChild(menu);
-    // The HOST stays ours — it is position:fixed, appended to the body,
-    // measured against the composer on every render — and its CHILDREN are
-    // features/group-chat/autocomplete.tsx's, mounted once here.
-    window.UsernodeReact?.groupChat?.mountMentionMenu?.(menu);
-    MentionAutocomplete._menu = menu;
-    return menu;
-  },
-
-  _publish() {
-    const me = (App.user?.username || '').toLowerCase();
-    window.UsernodeReact?.groupChat?.publishMentionMenu?.(
-      MentionAutocomplete._items.map((name) => ({
-        username: name,
-        // Decided here, where the viewer is known.
-        you: name.toLowerCase() === me,
-        // B9: Homeroom bot's row wears its name, its mark and its AI badge.
-        ...(name === MentionAutocomplete.BOT ? { bot: true, displayName: MentionAutocomplete.BOT_NAME } : {}),
-      })),
-      MentionAutocomplete._active
-    );
-  },
-
-  _render() {
-    const menu = MentionAutocomplete._ensureMenu();
-    // Publishing goes through flushSync (features/group-chat/mount.ts), so the
-    // rows exist before _position() measures the menu's height on the line
-    // after next — the synchronous contract the innerHTML assignment gave.
-    MentionAutocomplete._publish();
-
-    if (!MentionAutocomplete._open) {
-      menu.classList.remove('hidden');
-      MentionAutocomplete._open = true;
-      MentionAutocomplete._bindDismiss();
-    }
-    MentionAutocomplete._position();
-  },
-
-  // Anchor above the composer (input lives at the bottom of the pane),
-  // flipping below if it would clip the top. Matches the input width.
-  _position() {
-    const input = MentionAutocomplete._input;
-    const menu = MentionAutocomplete._menu;
-    if (!input || !menu) return;
-    const r = input.getBoundingClientRect();
-    menu.style.left = `${r.left}px`;
-    menu.style.width = `${r.width}px`;
-    const h = menu.offsetHeight || 0;
-    let top = r.top - h - 4;
-    if (top < 8) top = Math.min(r.bottom + 4, window.innerHeight - h - 8);
-    menu.style.top = `${top}px`;
-  },
-
-  _bindDismiss() {
-    if (MentionAutocomplete._dismissBound) return;
-    MentionAutocomplete._dismissBound = (e) => {
-      if (e.type === 'scroll') { MentionAutocomplete.close(); return; }
-      if (MentionAutocomplete._menu && MentionAutocomplete._menu.contains(e.target)) return;
-      if (e.target === MentionAutocomplete._input) return;
-      MentionAutocomplete.close();
-    };
-    document.addEventListener('mousedown', MentionAutocomplete._dismissBound, true);
-    const msgs = document.getElementById('gc-messages');
-    if (msgs) msgs.addEventListener('scroll', MentionAutocomplete._dismissBound, true);
-  },
-
-  close() {
-    if (!MentionAutocomplete._open) return;
-    MentionAutocomplete._open = false;
-    MentionAutocomplete._active = -1;
-    MentionAutocomplete._items = [];
-    MentionAutocomplete._tokenStart = -1;
-    if (MentionAutocomplete._menu) {
-      MentionAutocomplete._menu.classList.add('hidden');
-      MentionAutocomplete._publish();
-    }
-    if (MentionAutocomplete._dismissBound) {
-      document.removeEventListener('mousedown', MentionAutocomplete._dismissBound, true);
-      const msgs = document.getElementById('gc-messages');
-      if (msgs) msgs.removeEventListener('scroll', MentionAutocomplete._dismissBound, true);
-      MentionAutocomplete._dismissBound = null;
-    }
-  },
-
-  // An arrow key moves the highlight and nothing else. It used to walk every
-  // option element toggling a class and scrolling the winner into view; the
-  // class follows from the render now, and the scroll is an effect in
-  // features/group-chat/autocomplete.tsx keyed on this index.
-  _move(delta) {
-    const n = MentionAutocomplete._items.length;
-    if (!n) return;
-    MentionAutocomplete._active = (MentionAutocomplete._active + delta + n) % n;
-    MentionAutocomplete._publish();
-  },
-
-  // Capture-phase keydown. Consumes the event (preventing the composer's
-  // own handler + the form's Enter-submit) only when the menu is open and
-  // the key is one we own.
-  _onKeydown(e) {
-    if (!MentionAutocomplete._open) return;
-    switch (e.key) {
-      case 'ArrowDown':
-        e.preventDefault(); e.stopPropagation(); MentionAutocomplete._move(1); break;
-      case 'ArrowUp':
-        e.preventDefault(); e.stopPropagation(); MentionAutocomplete._move(-1); break;
-      case 'Enter':
-      case 'Tab': {
-        const name = MentionAutocomplete._items[MentionAutocomplete._active];
-        if (name) {
-          e.preventDefault(); e.stopPropagation();
-          MentionAutocomplete.accept(name);
-        }
-        break;
-      }
-      case 'Escape':
-        e.preventDefault(); e.stopPropagation(); MentionAutocomplete.close(); break;
-      default:
-        break;
-    }
-  },
-
-  // Replace the active `@token` with `@username ` (trailing space), keep
-  // within maxlength, restore the caret, and fire a synthetic `input`
-  // event so the composer's own handlers (draft persistence + typing
-  // indicator) run exactly as if the user typed it.
-  accept(username) {
-    const input = MentionAutocomplete._input;
-    if (!input || !username || MentionAutocomplete._tokenStart < 0) { MentionAutocomplete.close(); return; }
-    const caret = input.selectionStart;
-    const value = input.value;
-    const before = value.slice(0, MentionAutocomplete._tokenStart);
-    const after = value.slice(caret);
-    // B9: the bot goes in as "@Homeroom bot", which the server reads as it.
-    const insert = `@${username === MentionAutocomplete.BOT ? MentionAutocomplete.BOT_NAME : username} `;
-    const next = before + insert + after;
-
-    const max = parseInt(input.getAttribute('maxlength') || '0', 10);
-    if (max && next.length > max) {
-      // Wouldn't fit — leave the user's text untouched rather than
-      // silently truncating their message.
-      MentionAutocomplete.close();
-      return;
-    }
-
-    input.value = next;
-    const pos = (before + insert).length;
-    input.setSelectionRange(pos, pos);
-    MentionAutocomplete.close();
-    input.focus();
-    // Run the existing #gc-input `input` listener (draft save + sendTyping).
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  },
-};
-
-// ── #130: PR / issue reference autocomplete ─────────────────────────────
-//
-// Composer dropdown that opens when the user types `PR#` (open PRs only)
-// or a bare `#` (open issues first, then open PRs) in #gc-input. Modeled
-// directly on MentionAutocomplete above: same menu element pattern,
-// capture-phase keydown, _detectToken/_sync/accept lifecycle, blur/dismiss
-// handling, and positioning anchored above the composer. Candidates come
-// from the endpoints the activity panel already uses (/promoted +
-// /github-issues) — no new API.
-//
-// Unlike @mentions there is no server-side parser to stay in sync with:
-// refs are a pure display convention (renderRefChips above), so the only
-// contract is that accept() inserts the canonical `PR#N` / `#N` forms the
-// renderer chips. Selecting a PR from the bare-`#` combined menu inserts
-// the canonical `PR#N`, not `#N`.
-const RefAutocomplete = {
-  MAX_RESULTS: 50,
-  // Stale list only means a just-opened PR/issue isn't suggested for a
-  // couple of minutes (the issues endpoint is itself cached server-side
-  // for 5) — users can still type the number manually and it chips fine.
-  CACHE_TTL_MS: 2 * 60 * 1000,
-
-  _cacheBySlug: new Map(), // slug -> { prs: [...], issues: [...], fetchedAt }
-  _input: null,
-  _slug: null,
-  _menu: null,
-  _items: [],      // currently-shown { number, title, kind: 'pr'|'issue' }
-  _active: -1,
-  _open: false,
-  _tokenStart: -1, // index of the token start (the `P` or `#`) in input.value
-  _composing: false,
-  _dismissBound: null,
-
-  // Anchored at the caret: boundary (start or non-word, non-& char), then
-  // `PR#` / `PR #` (PR mode) or bare `#` (combined mode), then a
-  // digits-only query, end of substring. Typing a non-digit after the `#`
-  // stops matching and the menu closes. The `&` exclusion mirrors
-  // renderRefChips' boundary so the dropdown never triggers where the
-  // renderer wouldn't chip. The `@` vs `#` triggers are mutually exclusive
-  // at one caret position, so this menu and MentionAutocomplete's can't
-  // both be open at once.
-  //
-  // #2783: a bare `#` also offers the viewer's CHANNELS, and a query that
-  // starts with a letter (`#gen`) narrows to them — the same split the
-  // renderer makes, where `#123` is an issue and `#general` a channel.
-  _triggerRe: /(^|[^\w&])(pr ?#|#)(\d{0,7}|[A-Za-z][A-Za-z0-9-]{0,39})$/i,
-
-  // Wire (or re-wire) the controller onto a freshly-rendered composer.
-  // Idempotent per element; called on every group-chat tab mount. Warms the
-  // candidates when the box is focused — before the first keystroke, as it
-  // always was — rather than on every mount: the list is the app's open
-  // proposals and GitHub issues, a read no screen that merely SHOWS a chat
-  // needed (on the platform app, two of the board's largest).
-  attach(input, slug) {
-    if (!input) return;
-    // #4571: the slug on the element, as MentionAutocomplete now keeps it —
-    // a composer kept across topic mounts picks up the new project when its
-    // listener retakes the menu below.
-    input._gcRefSlug = slug;
-    RefAutocomplete._input = input;
-    RefAutocomplete._slug = slug;
-    if (document.activeElement === input) RefAutocomplete._loadCandidates(slug);
-
-    if (input._gcRefBound) return;
-    input._gcRefBound = true;
-
-    // Same retarget as the mention menu's `own()`: the menu answers for
-    // whichever composer was used last, so a box typed into after another
-    // was mounted still opens its own list.
-    const own = () => {
-      if (RefAutocomplete._input !== input) {
-        RefAutocomplete.close();
-        RefAutocomplete._input = input;
-        RefAutocomplete._slug = input._gcRefSlug;
-      }
-    };
-    input.addEventListener('focus', () => {
-      own();
-      RefAutocomplete._loadCandidates(RefAutocomplete._slug);
-    });
-
-    input.addEventListener('compositionstart', () => { RefAutocomplete._composing = true; });
-    input.addEventListener('compositionend', () => {
-      RefAutocomplete._composing = false;
-      own(); RefAutocomplete._sync();
-    });
-    input.addEventListener('input', () => { own(); RefAutocomplete._sync(); });
-    input.addEventListener('click', () => { own(); RefAutocomplete._sync(); });
-    input.addEventListener('keyup', (e) => {
-      if (['ArrowUp', 'ArrowDown', 'Enter', 'Tab', 'Escape'].includes(e.key)) return;
-      own(); RefAutocomplete._sync();
-    });
-    // Capture phase so we win over the composer's own keydown handler and
-    // the form's implicit Enter-submit while the menu is open. Only
-    // consumes keys while this menu is open, so it can't fight
-    // MentionAutocomplete's identical handler.
-    input.addEventListener('keydown', (e) => RefAutocomplete._onKeydown(e), true);
-    input.addEventListener('blur', () => {
-      setTimeout(() => { if (document.activeElement !== input) RefAutocomplete.close(); }, 0);
-    });
-  },
-
-  async _loadCandidates(slug) {
-    if (!slug) return;
-    const cached = RefAutocomplete._cacheBySlug.get(slug);
-    if (cached && (Date.now() - cached.fetchedAt) < RefAutocomplete.CACHE_TTL_MS) return;
-    try {
-      const [prRes, issueRes] = await Promise.all([
-        // `results=failing`: numbers and titles are all this reads; the list
-        // form is the Workshop's own spelling (AppView._listQS), so one copy.
-        fetch(`/api/apps/${slug}/promoted?results=failing`),
-        fetch(`/api/apps/${slug}/github-issues`),
-      ]);
-      const prData = prRes.ok ? await prRes.json() : {};
-      const issueData = issueRes.ok ? await issueRes.json() : {};
-      // Open (promoted/merging) PRs — the same set the drawer's "Open PRs"
-      // section shows. Merged PRs are intentionally not suggested; they're
-      // still clickable once rendered as chips.
-      const prs = (Array.isArray(prData.promoted) ? prData.promoted : [])
-        .filter((pr) => pr.pr_number != null)
-        .map((pr) => ({ number: pr.pr_number, title: pr.pr_title || PlatformI18n.t('chat:group.ref.byUser', { username: pr.username || '' }), kind: 'pr' }));
-      const issues = (Array.isArray(issueData.issues) ? issueData.issues : [])
-        .map((i) => ({ number: i.number, title: i.title || '', kind: 'issue' }));
-      RefAutocomplete._cacheBySlug.set(slug, { prs, issues, fetchedAt: Date.now() });
-      // If the user already has an open token while we were fetching,
-      // refresh the menu now that we have data.
-      if (RefAutocomplete._input === document.activeElement) RefAutocomplete._sync();
-    } catch { /* offline / transient — next keystroke retries via TTL */ }
-  },
-
-  // Detect an active ref token immediately before the caret.
-  // Returns { start, query, mode: 'pr'|'combined' } or null.
-  _detectToken() {
-    const input = RefAutocomplete._input;
-    if (!input) return null;
-    const caret = input.selectionStart;
-    if (caret == null || caret !== input.selectionEnd) return null; // ignore ranges
-    const before = input.value.slice(0, caret);
-    const m = before.match(RefAutocomplete._triggerRe);
-    if (!m) return null;
-    // A PR is a number, never a channel.
-    if (m[2].length > 1 && !/^\d*$/.test(m[3])) return null;
-    return {
-      start: m.index + m[1].length,
-      query: m[3],
-      mode: m[2].length > 1 ? 'pr' : 'combined',
-    };
-  },
-
-  // Prefix-match on the stringified number ("1" matches #1, #12, #130).
-  // Combined mode lists the issues block first, then PRs.
-  _filter(query, mode) {
-    const c = RefAutocomplete._cacheBySlug.get(RefAutocomplete._slug) || {};
-    const q = String(query || '').toLowerCase();
-    // #2783: the viewer's channels, from the Messages store. Offered on a
-    // bare `#` (after the issues and PRs) and alone once the query is a word.
-    let channels = [];
-    if (mode !== 'pr' && !/^\d+$/.test(q)) {
-      try {
-        channels = (window.UsernodeReact?.messages?.channels?.() || [])
-          .map((item) => ({ number: item.handle, title: item.name || '', kind: 'channel' }));
-      } catch { channels = []; }
-    }
-    const word = /^[a-z]/.test(q);
-    const pool = mode === 'pr'
-      ? (c.prs || [])
-      : word ? channels : [...(c.issues || []), ...(c.prs || []), ...channels];
-    const out = [];
-    for (const item of pool) {
-      if (!q || String(item.number).toLowerCase().startsWith(q)) {
-        out.push(item);
-        if (out.length >= RefAutocomplete.MAX_RESULTS) break;
-      }
-    }
-    return out;
-  },
-
-  // Re-evaluate the token under the caret and open/close/refresh the menu.
-  _sync() {
-    if (RefAutocomplete._composing) return;
-    const token = RefAutocomplete._detectToken();
-    if (!token) { RefAutocomplete.close(); return; }
-    const items = RefAutocomplete._filter(token.query, token.mode);
-    if (!items.length) { RefAutocomplete.close(); return; }
-    RefAutocomplete._tokenStart = token.start;
-    RefAutocomplete._items = items;
-    RefAutocomplete._active = 0;
-    RefAutocomplete._render();
-  },
-
-  _ensureMenu() {
-    if (RefAutocomplete._menu) return RefAutocomplete._menu;
-    const menu = document.createElement('div');
-    menu.id = 'gc-ref-menu';
-    // Reuse the mention menu/option styling so positioning + theming come
-    // for free; gc-ref-option only widens the row gap for the badge.
-    menu.className = 'gc-mention-menu hidden';
-    menu.setAttribute('role', 'listbox');
-    // mousedown (not click) so we can preventDefault and keep the input
-    // focused — a blur-then-click would close the menu before the click.
-    menu.addEventListener('mousedown', (e) => {
-      const opt = e.target.closest('.gc-mention-option');
-      if (!opt) return;
-      e.preventDefault();
-      RefAutocomplete.accept(opt.dataset.kind, opt.dataset.number);
-    });
-    document.body.appendChild(menu);
-    // Same split as the mention menu: ours to place, React's to fill.
-    window.UsernodeReact?.groupChat?.mountRefMenu?.(menu);
-    RefAutocomplete._menu = menu;
-    return menu;
-  },
-
-  _publish() {
-    window.UsernodeReact?.groupChat?.publishRefMenu?.(
-      RefAutocomplete._items.map((item) => ({
-        kind: item.kind,
-        number: item.number,
-        title: item.title || '',
-      })),
-      RefAutocomplete._active
-    );
-  },
-
-  _render() {
-    const menu = RefAutocomplete._ensureMenu();
-    // Publishing goes through flushSync (features/group-chat/mount.ts), so the
-    // rows exist before _position() measures the menu's height on the line
-    // after next — the synchronous contract the innerHTML assignment gave.
-    RefAutocomplete._publish();
-
-    if (!RefAutocomplete._open) {
-      menu.classList.remove('hidden');
-      RefAutocomplete._open = true;
-      RefAutocomplete._bindDismiss();
-    }
-    RefAutocomplete._position();
-  },
-
-  // Anchor above the composer, flipping below if it would clip the top.
-  // Matches the input width — same mechanics as MentionAutocomplete.
-  _position() {
-    const input = RefAutocomplete._input;
-    const menu = RefAutocomplete._menu;
-    if (!input || !menu) return;
-    const r = input.getBoundingClientRect();
-    menu.style.left = `${r.left}px`;
-    menu.style.width = `${r.width}px`;
-    const h = menu.offsetHeight || 0;
-    let top = r.top - h - 4;
-    if (top < 8) top = Math.min(r.bottom + 4, window.innerHeight - h - 8);
-    menu.style.top = `${top}px`;
-  },
-
-  _bindDismiss() {
-    if (RefAutocomplete._dismissBound) return;
-    RefAutocomplete._dismissBound = (e) => {
-      if (e.type === 'scroll') { RefAutocomplete.close(); return; }
-      if (RefAutocomplete._menu && RefAutocomplete._menu.contains(e.target)) return;
-      if (e.target === RefAutocomplete._input) return;
-      RefAutocomplete.close();
-    };
-    document.addEventListener('mousedown', RefAutocomplete._dismissBound, true);
-    const msgs = document.getElementById('gc-messages');
-    if (msgs) msgs.addEventListener('scroll', RefAutocomplete._dismissBound, true);
-  },
-
-  close() {
-    if (!RefAutocomplete._open) return;
-    RefAutocomplete._open = false;
-    RefAutocomplete._active = -1;
-    RefAutocomplete._items = [];
-    RefAutocomplete._tokenStart = -1;
-    if (RefAutocomplete._menu) {
-      RefAutocomplete._menu.classList.add('hidden');
-      RefAutocomplete._publish();
-    }
-    if (RefAutocomplete._dismissBound) {
-      document.removeEventListener('mousedown', RefAutocomplete._dismissBound, true);
-      const msgs = document.getElementById('gc-messages');
-      if (msgs) msgs.removeEventListener('scroll', RefAutocomplete._dismissBound, true);
-      RefAutocomplete._dismissBound = null;
-    }
-  },
-
-  // Same as the mention menu's: the index is the state, the class and the
-  // scroll follow from it.
-  _move(delta) {
-    const n = RefAutocomplete._items.length;
-    if (!n) return;
-    RefAutocomplete._active = (RefAutocomplete._active + delta + n) % n;
-    RefAutocomplete._publish();
-  },
-
-  // Capture-phase keydown. Consumes the event only when the menu is open
-  // and the key is one we own.
-  _onKeydown(e) {
-    if (!RefAutocomplete._open) return;
-    switch (e.key) {
-      case 'ArrowDown':
-        e.preventDefault(); e.stopPropagation(); RefAutocomplete._move(1); break;
-      case 'ArrowUp':
-        e.preventDefault(); e.stopPropagation(); RefAutocomplete._move(-1); break;
-      case 'Enter':
-      case 'Tab': {
-        const item = RefAutocomplete._items[RefAutocomplete._active];
-        if (item) {
-          e.preventDefault(); e.stopPropagation();
-          RefAutocomplete.accept(item.kind, item.number);
-        }
-        break;
-      }
-      case 'Escape':
-        e.preventDefault(); e.stopPropagation(); RefAutocomplete.close(); break;
-      default:
-        break;
-    }
-  },
-
-  // Replace the active token with the canonical form — `PR#N ` for a PR,
-  // `#N ` for an issue (trailing space) — keep within maxlength, restore
-  // the caret, and fire a synthetic `input` event so draft persistence and
-  // the typing indicator run exactly as if the user typed it.
-  accept(kind, number) {
-    const input = RefAutocomplete._input;
-    if (!input || !number || RefAutocomplete._tokenStart < 0) { RefAutocomplete.close(); return; }
-    const caret = input.selectionStart;
-    const value = input.value;
-    const before = value.slice(0, RefAutocomplete._tokenStart);
-    const after = value.slice(caret);
-    const insert = kind === 'pr' ? `PR#${number} ` : `#${number} `; // a channel is `#handle `
-    const next = before + insert + after;
-
-    const max = parseInt(input.getAttribute('maxlength') || '0', 10);
-    if (max && next.length > max) {
-      // Wouldn't fit — leave the user's text untouched rather than
-      // silently truncating their message.
-      RefAutocomplete.close();
-      return;
-    }
-
-    input.value = next;
-    const pos = (before + insert).length;
-    input.setSelectionRange(pos, pos);
-    RefAutocomplete.close();
-    input.focus();
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  },
-};
-
-// ── `:shortcode` emoji autocomplete ─────────────────────────────────────
-//
-// Discord's `:th` → "Emoji matching :th" → `👍 :thumbsup:`, in #gc-input and
-// #gc-thread-input. Modeled on MentionAutocomplete and RefAutocomplete above:
-// same body-level menu host (`#gc-emoji-menu`, children React's —
-// features/group-chat/autocomplete.tsx), same capture-phase keydown, same
-// _detectToken/_sync/accept lifecycle, same dismiss and positioning. Two
-// differences:
-//
-//   - The matching is not here. The emoji, their shortcodes and the token
-//     rules are features/message-actions/emoji-shortcodes.ts, which the
-//     Messages composer uses directly; this module calls the same functions
-//     through window.UsernodeReact.groupChat. Before the bundle has loaded
-//     there is nothing to call, and the menu simply does not open.
-//   - A complete, known `:tada:` becomes 🎉 the moment its closing colon is
-//     typed, menu or no menu (_convert, from the `input` listener).
-//
-// A `:` only starts a token at the start of the text or after whitespace or
-// an opening bracket, so `10:30` and `https://` never open it, and the query
-// is name characters only — so it never shares a caret with an `@name` or a
-// `#123` token, and at most one of the three menus is open at once.
-const EmojiAutocomplete = {
-  MAX_RESULTS: 8,
-
-  _input: null,
-  _menu: null,
-  _items: [],      // currently-shown { emoji, shortcode }
-  _active: -1,
-  _open: false,
-  _tokenStart: -1, // index of the `:` in input.value for the active token
-  _query: '',
-  _composing: false,
-  _dismissBound: null,
-
-  _api() {
-    const api = window.UsernodeReact?.groupChat;
-    return api && typeof api.emojiShortcodeToken === 'function' ? api : null;
-  },
-
-  // Wire (or re-wire) the controller onto a freshly-rendered composer.
-  // Idempotent per element; called on every group-chat tab mount and every
-  // thread mount. Each listener re-targets the controller at ITS input, so
-  // the general composer and an open thread's never answer for each other.
-  attach(input) {
-    if (!input) return;
-    EmojiAutocomplete._input = input;
-
-    if (input._gcEmojiBound) return;
-    input._gcEmojiBound = true;
-
-    const own = () => {
-      if (EmojiAutocomplete._input !== input) {
-        EmojiAutocomplete.close();
-        EmojiAutocomplete._input = input;
-      }
-    };
-    input.addEventListener('compositionstart', () => { EmojiAutocomplete._composing = true; });
-    input.addEventListener('compositionend', () => {
-      EmojiAutocomplete._composing = false;
-      own(); EmojiAutocomplete._sync();
-    });
-    input.addEventListener('input', (e) => {
-      own();
-      // Only a typed colon completes a code — not a paste, and not the
-      // synthetic `input` accept() and _convert() dispatch themselves.
-      if (e.inputType === 'insertText' && e.data === ':' && EmojiAutocomplete._convert()) return;
-      EmojiAutocomplete._sync();
-    });
-    input.addEventListener('click', () => { own(); EmojiAutocomplete._sync(); });
-    input.addEventListener('keyup', (e) => {
-      if (['ArrowUp', 'ArrowDown', 'Enter', 'Tab', 'Escape'].includes(e.key)) return;
-      own(); EmojiAutocomplete._sync();
-    });
-    // Capture phase so we win over the composer's own keydown handler and
-    // the form's implicit Enter-submit while the menu is open. Only
-    // consumes keys while this menu is open, so it can't fight the mention
-    // and reference menus' identical handlers.
-    input.addEventListener('keydown', (e) => {
-      if (EmojiAutocomplete._input === input) EmojiAutocomplete._onKeydown(e);
-    }, true);
-    input.addEventListener('blur', () => {
-      setTimeout(() => { if (document.activeElement !== input) EmojiAutocomplete.close(); }, 0);
-    });
-  },
-
-  // Detect an active `:query` immediately before the caret.
-  // Returns { start, query } or null.
-  _detectToken() {
-    const input = EmojiAutocomplete._input;
-    const api = EmojiAutocomplete._api();
-    if (!input || !api) return null;
-    return api.emojiShortcodeToken(input.value, input.selectionStart, input.selectionEnd);
-  },
-
-  // Re-evaluate the token under the caret and open/close/refresh the menu.
-  _sync() {
-    if (EmojiAutocomplete._composing) return;
-    const token = EmojiAutocomplete._detectToken();
-    if (!token) { EmojiAutocomplete.close(); return; }
-    const items = EmojiAutocomplete._api().matchEmojiShortcodes(token.query, EmojiAutocomplete.MAX_RESULTS);
-    if (!items.length) { EmojiAutocomplete.close(); return; }
-    EmojiAutocomplete._tokenStart = token.start;
-    EmojiAutocomplete._query = token.query;
-    EmojiAutocomplete._items = items;
-    EmojiAutocomplete._active = 0;
-    EmojiAutocomplete._render();
-  },
-
-  _ensureMenu() {
-    if (EmojiAutocomplete._menu) return EmojiAutocomplete._menu;
-    const menu = document.createElement('div');
-    menu.id = 'gc-emoji-menu';
-    // The mention menu's box; its rows are gc-mention-option too, so the
-    // hover and highlight are theirs. No role on the host: the heading is not
-    // an option, so the listbox is a child (autocomplete.tsx).
-    menu.className = 'gc-mention-menu gc-emoji-menu hidden';
-    // mousedown (not click) so we can preventDefault and keep the input
-    // focused — a blur-then-click would close the menu before the click.
-    menu.addEventListener('mousedown', (e) => {
-      const opt = e.target.closest('.gc-emoji-option');
-      if (!opt) return;
-      e.preventDefault();
-      EmojiAutocomplete.accept(opt.dataset.emoji);
-    });
-    document.body.appendChild(menu);
-    // Same split as the other two menus: ours to place, React's to fill.
-    window.UsernodeReact?.groupChat?.mountEmojiMenu?.(menu);
-    EmojiAutocomplete._menu = menu;
-    return menu;
-  },
-
-  _publish() {
-    window.UsernodeReact?.groupChat?.publishEmojiMenu?.(
-      EmojiAutocomplete._query,
-      EmojiAutocomplete._items.map((item) => ({ emoji: item.emoji, shortcode: item.shortcode })),
-      EmojiAutocomplete._active
-    );
-  },
-
-  _render() {
-    const menu = EmojiAutocomplete._ensureMenu();
-    // Publishing goes through flushSync (features/group-chat/mount.ts), so the
-    // rows exist before _position() measures the menu's height.
-    EmojiAutocomplete._publish();
-
-    if (!EmojiAutocomplete._open) {
-      menu.classList.remove('hidden');
-      EmojiAutocomplete._open = true;
-      EmojiAutocomplete._bindDismiss();
-    }
-    EmojiAutocomplete._position();
-  },
-
-  // Anchor above the composer, flipping below if it would clip the top.
-  // Matches the input width — same mechanics as MentionAutocomplete.
-  _position() {
-    const input = EmojiAutocomplete._input;
-    const menu = EmojiAutocomplete._menu;
-    if (!input || !menu) return;
-    const r = input.getBoundingClientRect();
-    menu.style.left = `${r.left}px`;
-    menu.style.width = `${r.width}px`;
-    const h = menu.offsetHeight || 0;
-    let top = r.top - h - 4;
-    if (top < 8) top = Math.min(r.bottom + 4, window.innerHeight - h - 8);
-    menu.style.top = `${top}px`;
-  },
-
-  _bindDismiss() {
-    if (EmojiAutocomplete._dismissBound) return;
-    EmojiAutocomplete._dismissBound = (e) => {
-      if (e.type === 'scroll') { EmojiAutocomplete.close(); return; }
-      if (EmojiAutocomplete._menu && EmojiAutocomplete._menu.contains(e.target)) return;
-      if (e.target === EmojiAutocomplete._input) return;
-      EmojiAutocomplete.close();
-    };
-    document.addEventListener('mousedown', EmojiAutocomplete._dismissBound, true);
-    const msgs = document.getElementById('gc-messages');
-    if (msgs) msgs.addEventListener('scroll', EmojiAutocomplete._dismissBound, true);
-  },
-
-  close() {
-    if (!EmojiAutocomplete._open) return;
-    EmojiAutocomplete._open = false;
-    EmojiAutocomplete._active = -1;
-    EmojiAutocomplete._items = [];
-    EmojiAutocomplete._tokenStart = -1;
-    EmojiAutocomplete._query = '';
-    if (EmojiAutocomplete._menu) {
-      EmojiAutocomplete._menu.classList.add('hidden');
-      EmojiAutocomplete._publish();
-    }
-    if (EmojiAutocomplete._dismissBound) {
-      document.removeEventListener('mousedown', EmojiAutocomplete._dismissBound, true);
-      const msgs = document.getElementById('gc-messages');
-      if (msgs) msgs.removeEventListener('scroll', EmojiAutocomplete._dismissBound, true);
-      EmojiAutocomplete._dismissBound = null;
-    }
-  },
-
-  // The index is the state; the class and the scroll follow from it.
-  _move(delta) {
-    const n = EmojiAutocomplete._items.length;
-    if (!n) return;
-    EmojiAutocomplete._active = (EmojiAutocomplete._active + delta + n) % n;
-    EmojiAutocomplete._publish();
-  },
-
-  // Capture-phase keydown. Consumes the event only when the menu is open
-  // and the key is one we own.
-  _onKeydown(e) {
-    if (!EmojiAutocomplete._open || e.isComposing) return;
-    switch (e.key) {
-      case 'ArrowDown':
-        e.preventDefault(); e.stopPropagation(); EmojiAutocomplete._move(1); break;
-      case 'ArrowUp':
-        e.preventDefault(); e.stopPropagation(); EmojiAutocomplete._move(-1); break;
-      case 'Enter':
-      case 'Tab': {
-        if (e.key === 'Tab' && e.shiftKey) break;
-        const item = EmojiAutocomplete._items[EmojiAutocomplete._active];
-        if (item) {
-          e.preventDefault(); e.stopPropagation();
-          EmojiAutocomplete.accept(item.emoji);
-        }
-        break;
-      }
-      case 'Escape':
-        e.preventDefault(); e.stopPropagation(); EmojiAutocomplete.close(); break;
-      default:
-        break;
-    }
-  },
-
-  // Put `emoji` and a space where the `:query` token was, restore the caret,
-  // and fire a synthetic `input` event so draft persistence and the typing
-  // indicator run exactly as if the user typed it.
-  accept(emoji) {
-    const input = EmojiAutocomplete._input;
-    if (!input || !emoji || EmojiAutocomplete._tokenStart < 0) { EmojiAutocomplete.close(); return; }
-    const caret = input.selectionStart;
-    const value = input.value;
-    const before = value.slice(0, EmojiAutocomplete._tokenStart);
-    const insert = `${emoji} `;
-    const next = before + insert + value.slice(caret);
-    // `:query` is at least three characters and an emoji plus a space at
-    // most four, but the maxlength rule is the other menus', so keep it.
-    const max = parseInt(input.getAttribute('maxlength') || '0', 10);
-    if (max && next.length > max) { EmojiAutocomplete.close(); return; }
-
-    input.value = next;
-    const pos = (before + insert).length;
-    input.setSelectionRange(pos, pos);
-    EmojiAutocomplete.close();
-    input.focus();
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  },
-
-  // A typed closing colon that completes a known code — `:tada:` — swaps the
-  // code for its emoji in place. True when it did (the synthetic `input` it
-  // dispatches has already re-synced every menu).
-  _convert() {
-    const input = EmojiAutocomplete._input;
-    const api = EmojiAutocomplete._api();
-    if (!input || !api || input.selectionStart !== input.selectionEnd) return false;
-    const done = api.completedEmojiShortcode(input.value, input.selectionStart);
-    if (!done) return false;
-    const value = input.value;
-    input.value = value.slice(0, done.start) + done.emoji + value.slice(done.end);
-    const pos = done.start + done.emoji.length;
-    input.setSelectionRange(pos, pos);
-    EmojiAutocomplete.close();
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    return true;
-  },
-};
-
 // Expose on window so app.js's WS dispatcher can reconcile the in-chat
 // unread dots on notification events. (A top-level `const` is a lexical
 // global accessible by bare name within the realm, but is NOT a property
@@ -7158,6 +5397,3 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
     GroupChat._renderStatusLine();
   });
 }
-window.MentionAutocomplete = MentionAutocomplete;
-window.RefAutocomplete = RefAutocomplete;
-window.EmojiAutocomplete = EmojiAutocomplete;

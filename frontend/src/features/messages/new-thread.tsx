@@ -64,9 +64,10 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, us
 import { Button } from '@/components/ui/button';
 import { ChatComposerBar } from '@/components/ui/chat';
 import { AppWindowIcon, ArrowTopRightOnSquareIcon, ArrowUpIcon, ChatIcon, FlagIcon, ListBulletIcon, PaperClipIcon, PencilSquareIcon, PlayIcon, PlusIcon, SparklesIcon, XIcon } from '@/components/ui/icons';
-import { setListClosed, useShowListButton } from '../ai/list-closed';
+import { useListButton } from '../ai/list-closed';
 import { NewChatInBar, publishNewChatWords } from '../ai/new-chat-bar';
 import { useIsomorphicLayoutEffect } from '../../lib/legacy-dom';
+import { useMenu } from '../../lib/menu';
 import { createStore } from '../../lib/plain-store.js';
 import { wantsKeyboardFocus } from '../message-actions/focus';
 import { useComposerKeyboard } from '../../lib/composer-keyboard';
@@ -177,6 +178,23 @@ export function leadWith(words: string, lead?: string | null): string {
   return `${first}: ${typed}`;
 }
 
+/**
+ * Pure: what becomes of a live start a door asked for (an app's menu, Start
+ * editor), for the project `asked`:
+ *   drop  the new chat is no longer that request: another project is
+ *         picked, the person began typing, or their own Claude Code or
+ *         ChatGPT is to work on it. Nothing is sent for them.
+ *   wait  the project's name is not read yet (the message names the app),
+ *         the start is not offered yet, or a send or upload is under way.
+ *   send  now, as the head's Live preview button would.
+ */
+export function liveAskNext({ asked, project, typed, own, named, ready, holding }: {
+  asked: string; project: string; typed: boolean; own: boolean; named: boolean; ready: boolean; holding: boolean;
+}): 'drop' | 'wait' | 'send' {
+  if (!asked || asked !== project || typed || own) return 'drop';
+  return named && ready && !holding ? 'send' : 'wait';
+}
+
 // Which conversation a blank thread is open beside, or none.
 let blankIn: number | null = null;
 const listeners = new Set<() => void>();
@@ -198,6 +216,12 @@ export interface NewThreadPreset {
   words?: string | null;
   /** And a start to choose, by its key, as pressing it here would (`begin`). */
   start?: string | null;
+  /**
+   * 27 Nov 2026: start the live preview at once, as the head's Live preview
+   * button does (an app's menu, Start editor: ./new-chat-carry.ts
+   * carryLiveStartToNewChat). The one door that sends for the person.
+   */
+  send?: boolean;
 }
 
 // The last door's settings, and how many doors have named any: a thread
@@ -229,12 +253,25 @@ export function startNewThread(conversationId: number, fresh?: NewThreadPreset |
         placeholder: held.object ? held.placeholder : (fresh?.placeholder ?? null),
         words: held.words,
         start: held.start,
+        send: held.send,
       }
     : fresh || null;
   if (preset) presetTurn += 1;
   blankIn = conversationId;
   openTurn += 1;
   notify();
+}
+
+/**
+ * The project the last door asked a live preview of at once, and only once:
+ * the request goes with the asking, so a new chat drawn again later (the
+ * window resized, the tab left and come back to) sends nothing.
+ */
+function takeLiveAsk(): string {
+  if (!preset?.send) return '';
+  const asked = preset.project || '';
+  preset = { ...preset, send: false };
+  return asked;
 }
 
 /** The chat a new chat is open in right now, else null: the live answer, for a caller that cannot wait for a render. */
@@ -353,8 +390,11 @@ export function NewThreadPanel({ conversationId }: { conversationId: number }): 
   const reopen = useContext(LiveStartReopen);
   // #6963: the bot tab's list is hidden, and a new chat under its own head
   // offers the same way back to it.
-  const showList = useShowListButton();
+  const { show: showList, restore: restoreList } = useListButton();
   const [project, setProject] = useState(() => preset?.project || '');
+  // The project a door asked a live preview of at once (Start editor), until
+  // it is sent or dropped: see START EDITOR, below.
+  const [autoLive, setAutoLive] = useState('');
   const [picking, setPicking] = useState(false);
   const [words, setWords] = useState('');
   const [busy, setBusy] = useState(false);
@@ -374,7 +414,8 @@ export function NewThreadPanel({ conversationId }: { conversationId: number }): 
   const uploadSeq = useRef(0);
   const [addOpen, setAddOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-  const addRef = useRef<HTMLDivElement>(null);
+  const addBtnRef = useRef<HTMLButtonElement>(null);
+  const addMenuRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const chipRef = useRef<HTMLButtonElement | null>(null);
   // Who works on it: Homeroom bot, or the person's own Claude Code or ChatGPT.
@@ -462,7 +503,10 @@ export function NewThreadPanel({ conversationId }: { conversationId: number }): 
     setPrompt(preset.placeholder || null);
     setMissed(false);
     if (takeWords(preset) || preset.object) toField();
+    setAutoLive(takeLiveAsk());
   }, [turn]); // eslint-disable-line react-hooks/exhaustive-deps
+  // The first render's door may have asked for the live preview too.
+  useEffect(() => { const asked = takeLiveAsk(); if (asked) setAutoLive(asked); }, []);
   // The words a door carried go in once the starts are read, with the caret after them.
   useEffect(() => { if (takeWords(preset)) toField(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // A door's item arrives with the caret in the box, ready for the question.
@@ -556,21 +600,14 @@ export function NewThreadPanel({ conversationId }: { conversationId: number }): 
   // #4065: the same drop zone a reply thread has, in the same shared tracker.
   const drop = useFileDrag({ onFiles: (files) => { void addFiles(files); } });
 
-  // The "+" menu closes the way every other transient panel in the shell
-  // does: a press outside it, or Escape. Bound only while it is open.
-  useEffect(() => {
-    if (!addOpen) return undefined;
-    const onDown = (event: MouseEvent) => {
-      if (!addRef.current?.contains(event.target as Node)) setAddOpen(false);
-    };
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setAddOpen(false); };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [addOpen]);
+  // The "+" menu is the Menu's (lib/menu.ts), as every other menu in the
+  // shell is: a press outside it, Escape, Back, its row's keys, and focus in
+  // and back to the "+".
+  const { panelProps: addPanelProps } = useMenu(addOpen, {
+    trigger: addBtnRef,
+    panel: addMenuRef,
+    onClose: () => setAddOpen(false),
+  });
 
   /** The field, focused with its caret at the end of what it holds. */
   const toField = () => {
@@ -661,6 +698,19 @@ export function NewThreadPanel({ conversationId }: { conversationId: number }): 
     liveStartActs = { start: () => acts.current.start(), pick: (slug) => acts.current.pick(slug) };
     return () => { liveStartActs = null; liveStartStore.set(null); };
   }, []);
+  // START EDITOR (27 Nov 2026): a door asked for the live preview at once (an
+  // app's menu, ../app-context/app-context-sheet.tsx). It is sent once the
+  // project's name is read, so the message names the app as its own button
+  // would. A new chat that has become something else (another project, words
+  // of the person's own) sends nothing: liveAskNext.
+  const named = !!(project && scope.info[project]?.name);
+  useEffect(() => {
+    if (!autoLive) return;
+    const next = liveAskNext({ asked: autoLive, project, typed: !!words.trim(), own: !!own, named, ready: liveReady, holding });
+    if (next === 'wait') return;
+    setAutoLive('');
+    if (next === 'send') startLive();
+  }, [autoLive, project, words, own, named, liveReady, holding]); // eslint-disable-line react-hooks/exhaustive-deps
   // In the head: the start itself where there is no column beside, or the way back to a column that was closed.
   const liveInHead = reopen ? !own && !setup : liveReady && !beside;
 
@@ -684,7 +734,7 @@ export function NewThreadPanel({ conversationId }: { conversationId: number }): 
         {showList ? (
           <button type="button" className="messages-thread-action messages-thread-back" data-reply-show-list=""
             aria-label={t('messages:ai.list.show')} title={t('messages:ai.list.show')}
-            onClick={() => setListClosed(false)}>
+            onClick={restoreList}>
             <ListBulletIcon aria-hidden="true" />
           </button>
         ) : null}
@@ -820,10 +870,10 @@ export function NewThreadPanel({ conversationId }: { conversationId: number }): 
             <input ref={fileRef} type="file" multiple className="hidden" onChange={(event) => { void addFiles([...(event.target.files || [])]); event.target.value = ''; }} />
             {/* The same "+" and menu a reply thread offers. The cap disables the
                 Attach files ROW, never the "+" itself. */}
-            <div className="messages-composer-add" ref={addRef}>
-              <button type="button" className="messages-composer-action" onClick={() => setAddOpen((open) => !open)} aria-haspopup="menu" aria-expanded={addOpen} aria-label={t('messages:composer.addToMessage')} title={t('messages:composer.addToMessage')}><PlusIcon aria-hidden="true" /></button>
+            <div className="messages-composer-add">
+              <button ref={addBtnRef} type="button" className="messages-composer-action" onClick={() => setAddOpen((open) => !open)} aria-haspopup="menu" aria-expanded={addOpen} aria-label={t('messages:composer.addToMessage')} title={t('messages:composer.addToMessage')}><PlusIcon aria-hidden="true" /></button>
               {addOpen ? (
-                <div className="messages-composer-menu" role="menu" aria-label={t('messages:composer.addToMessage')}>
+                <div ref={addMenuRef} className="messages-composer-menu" role="menu" aria-label={t('messages:composer.addToMessage')} {...addPanelProps}>
                   <button type="button" role="menuitem" disabled={attachments.length + uploading >= MAX_ATTACHMENTS} onClick={() => { setAddOpen(false); fileRef.current?.click(); }}>
                     <PaperClipIcon aria-hidden="true" />
                     <span>{t('messages:composer.attachFiles')}</span>

@@ -343,7 +343,9 @@ test('the glyphs that do NOT prerender are the ones that render behind state', (
     // only once a thread has loaded.
     'M4.5 12.75l6 6 9-13.5',
     'M12 4v16m8-8H4',
-    'M12 5.5v13',
+    // FoldMarkIcon's three paths (its bar and its two chevrons) left this
+    // list and the module together: only the unfolded board card's fold
+    // mark drew them.
     // ClockIcon left this list with the change preview's redesign (Nov
     // 2026): the line under its header draws the clock for a change shown
     // at a set moment, rendered (hidden) in the static document.
@@ -408,8 +410,6 @@ test('the glyphs that do NOT prerender are the ones that render behind state', (
     // tab, which is likewise a press away. It LEFT this list with the
     // change preview's redesign (Nov 2026): the preview header's Comment
     // button draws it unconditionally, in the static document.
-    'M8.25 15L12 18.75 15.75 15',
-    'M8.25 9L12 5.25 15.75 9',
     'M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z',
     'M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z',
     // THE LIGHTBULB and THE BALLOT (three paths) ARE BACK on this list
@@ -486,12 +486,12 @@ test('the glyphs that do NOT prerender are the ones that render behind state', (
     'M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z',
     'M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z',
     'M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z',
-    // #4666: You or the group's bolt and Make your own's sliders, drawn in
-    // the Who can see & change it sheet and the invite sheet's presets, both
-    // of which render only once opened.
+    // #4666: You or the group's bolt, drawn in the Who can see & change it
+    // sheet and the invite sheet's presets, which render only once opened.
+    // (Its sliders, AdjustmentsIcon, left this list on 1 Dec 2026: the
+    // Homeroom bot tab's Filters button draws them on its head from the
+    // first render.)
     'M13 3 5 13.5h6l-1 7.5 8-10.5h-6l1-7.5Z',
-    'M4 7h9M17 7h3M4 17h3M11 17h9',
-    'M13 7a2 2 0 104 0 2 2 0 00-4 0zM7 17a2 2 0 104 0 2 2 0 00-4 0z',
     // #4916: the board's filter strip draws as icons, the sliders above for
     // Filters and these person glyphs for Assigned to you and Created by
     // you, and All items' grouping tabs draw the tag (category) and the

@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 
 const root = path.join(__dirname, '..');
 const appSource = fs.readFileSync(path.join(root, 'public/js/app.js'), 'utf8');
@@ -84,7 +85,7 @@ function loadApp(initial = {}) {
     localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },
     navigator: {}, console, setTimeout, clearTimeout, fetch: async () => ({ ok: false }),
   });
-  vm.runInContext(appSource, context);
+  legacyScript(appSource).runInContext(context);
   const App = window.App;
   App._departingScreen = () => element;
   App._setScreenVisible = () => {};

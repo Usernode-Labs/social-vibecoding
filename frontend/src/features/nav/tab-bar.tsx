@@ -70,7 +70,6 @@ import {
   ChatIcon,
   CogIcon,
   HomeIcon,
-  HomeroomBotIcon,
   UserGroupIcon,
   UserIcon,
 } from '@/components/ui/icons';
@@ -86,7 +85,6 @@ import {
 } from '../workshop/community-scope';
 import { CommunitySwitcher } from '../workshop/community-switcher';
 import { pressLitTab } from '../workshop/tab-ladder';
-import { botTabAddress } from '../ai/filter-address';
 import { navStore } from './nav-store.js';
 import { runningAppStore } from './parked-store.js';
 import { SideApps } from './side-apps';
@@ -100,26 +98,24 @@ import { schedulePress, type PendingPress } from './tab-press';
 /**
  * The tabs, in the DESKTOP SIDEBAR's order: the markup is that order.
  *
- * WHY THESE, and why in this order: Home is the launcher, AI is your chat
- * with the Homeroom bot, Messages is the people and agents you talk to,
- * Communities is the ones you are in, and You is your own account.
- * Challenges, Settings, Wallet, Validator and Admin are all reached from
- * You, which is why five is enough on a phone.
+ * WHY THESE, and why in this order: Home is the launcher, Communities is
+ * the ones you are in (and, under it, All workshop threads, your work with
+ * Homeroom bot across every project), Messages is the people and agents you
+ * talk to, and You is your own account. Challenges, Settings, Wallet,
+ * Validator and Admin are all reached from You, which is why four is enough
+ * on a phone.
  *
- * TWO ORDERS, ONE MARKUP (Evan, 29 Oct 2026). The desktop sidebar reads
- * Home, Homeroom bot, Messages, Communities, then Recents (the communities
- * you pinned and the ones you opened last) and you at its foot; the phone's
- * bar reads Home · Communities · Homeroom bot · Messages · You. The markup
- * is the SIDEBAR's order, so a keyboard's focus order on a desktop is the
- * order on screen, and app.css lays the phone's five cells out with `order`
- * ("TWO ORDERS, ONE MARKUP" there).
+ * TWO ORDERS, ONE MARKUP (Evan, 29 Oct 2026). The markup is Home, Messages,
+ * Communities, You (the desktop sidebar's order then); app.css lays the
+ * cells out with `order` ("TWO ORDERS, ONE MARKUP" there).
  *
  * ONE ORDER NOW (phone review #81, 23 Nov 2026): the sidebar is laid out by
- * the same `order` as the phone's bar, Home, Communities, Homeroom bot,
- * Messages, then Recents and you, so turning a phone (an iPhone Duo's cover,
- * upright and sideways) never moves a tab. The markup keeps this order for
- * the declared checks; useTabReadingOrder gives the drawn one to screen
- * readers and the Tab key.
+ * the same `order` as the phone's bar, so turning a phone (an iPhone Duo's
+ * cover, upright and sideways) never moves a tab. Since 1 Dec 2026 that
+ * order is Home · Communities · Messages · You, then on the sidebar Recents
+ * and you: the Homeroom bot tab, third, left both bars (TABS below). The
+ * markup keeps its order for the declared checks; useTabReadingOrder gives
+ * the drawn one to screen readers and the Tab key.
  *
  * THE COMMUNITIES TAB IS BACK (18 Nov 2026). One Home (#6361) had drawn it
  * on neither bar and kept your communities on Home, as Pinned communities.
@@ -149,13 +145,13 @@ const TABS = [
     href: '/',
     Icon: HomeIcon,
   },
-  // #6019: the Homeroom bot's chat, which left the Messages list for a tab
-  // of its own. `#homeroom-bot` opens it (app.js; `#ai`, its old address,
-  // still does), and the tab is lit while it is the
-  // conversation on screen (the nav store's `bot`). Its glyph is the bot's
-  // own picture in line, not a sparkle (29 Oct 2026). One Home (#6361) put
-  // it above Messages, on the phone's bar and the desktop sidebar alike.
-  { key: 'ai' as const, label: 'core:tabs.ai', href: '#homeroom-bot', Icon: HomeroomBotIcon },
+  // THE HOMEROOM BOT TAB LEFT THE BARS (1 Dec 2026). #6019 had given the
+  // bot's chat a tab of its own; its page is All workshop threads now
+  // (`#homeroom-bot`, ../ai/), every thread you are in across projects,
+  // reached from the Communities page's All communities card and the
+  // Workshop switcher's All projects. It lights Communities, which carries
+  // its unread count. `#platform-tab-ai` is retired
+  // (tests/shell-id-inventory.test.js RETIRED_IDS).
   { key: 'messages' as const, label: 'core:tabs.messages', href: '#messages', Icon: ChatIcon },
   { key: 'workshop' as const, label: 'core:tabs.communities', href: '#communities', Icon: UserGroupIcon },
   // "You", signed in or not (N7 of the 19 Oct polish board); the accessible
@@ -992,25 +988,12 @@ function goToTab(key: string, href: string): void {
 }
 
 /**
- * Where a tab press goes (#6714). The AI tab pressed from a project's page
- * carries that project into its address (`botTabAddress`), so the project's
- * filter offers it and starts on it; All stays one tap away. From anywhere
- * else, and for every other tab, the rendered href is what it has always
- * been.
- */
-function tabHref(key: string, href: string): string {
-  if (key !== 'ai' || navStore.get().screen !== 'app-view') return href;
-  const slug = (window as unknown as { App?: { currentApp?: string | null } }).App?.currentApp;
-  return botTabAddress(slug || null);
-}
-
-/**
  * THE BAR IS READ IN THE ORDER IT IS SEEN (audit N01, 1 Nov 2026), ON
  * EVERY LAYOUT (phone review #81, 23 Nov 2026).
  *
  * The markup is the sidebar's old order (TWO ORDERS, ONE MARKUP above), and
  * the declared checks pin that sibling chain, so the drawn order is laid out
- * with `order` in app.css: Home, Communities, Homeroom bot, Messages, then
+ * with `order` in app.css: Home, Communities, Messages, then
  * the sidebar's Recents (the pinned and the recent), then you and your
  * settings. It used to be the phone's bar alone; the sidebar kept the
  * markup's order, so turning an iPhone Duo sideways moved Communities from
@@ -1037,7 +1020,6 @@ function tabHref(key: string, href: string): string {
 export const TAB_DRAWN_ORDER = [
   'platform-tab-home',
   'platform-tab-workshop',
-  'platform-tab-ai',
   'platform-tab-messages',
   'platform-rail-pinned',
   'platform-rail-communities',
@@ -1111,9 +1093,11 @@ export function PlatformTabs() {
   // shell) publish `false` once the router has run.
   const visible = useVisibility('platform-tabs', true);
   const { tab: routedTab, messages, communities, ai, bot, screen, peek, peekOut, railOpen, viewer } = useStoreState(navStore);
-  // #6019: the Homeroom bot's chat is on the Messages screen, and is the AI
-  // tab's: AI is lit there, not Messages.
-  const tab = routedTab === 'messages' && bot ? 'ai' : routedTab;
+  // #6019: the Homeroom bot's chat is on the Messages screen, and is not a
+  // row of Messages. 1 Dec 2026: the bot's page (All workshop threads) is a
+  // page under Communities, so Communities is lit there, on a topic opened
+  // from it (App._isBotTopic publishes `ai`) and on the bot's chat.
+  const tab = (routedTab === 'messages' && bot) || routedTab === 'ai' ? 'workshop' : routedTab;
   // THE COMMUNITY THE FOURTH TAB IS ON (../workshop/community-scope.ts). Read
   // from storage by this effect, which is flushed with the hydration itself
   // (main.tsx hydrates in flushSync), so before the first paint; the viewer's
@@ -1216,7 +1200,6 @@ export function PlatformTabs() {
     // untouched); `ask` is that rendered address, kept to tell the two apart
     // where no pill can slide.
     const ask = href;
-    href = tabHref(key, href);
     if (key !== lit && press(event.currentTarget, key, () => goToTab(key, href), fallback)) {
       event.preventDefault();
       return;
@@ -1368,15 +1351,6 @@ export function PlatformTabs() {
                 declared check keeps finding it inside the Messages tab.
             */}
             {key === 'messages' ? <TabBadge count={messages} label={t('core:tabs.unreadConversations')} /> : null}
-            {/* #6019: the bot's chat has something unread. */}
-            {key === 'ai' ? (
-              <TabBadge
-                count={ai}
-                id="platform-tabs-ai-badge"
-                label={t('core:tabs.unreadAi')}
-                title={t('core:tabs.unreadAiTitle', { count: ai })}
-              />
-            ) : null}
             {/*
                 THE CHANNELS' COUNT, on Communities. A project's channel lives
                 on its hub now, not in Messages, so "something was said in a
@@ -1384,8 +1358,20 @@ export function PlatformTabs() {
                 your communities' channels have unread messages (#general is
                 Homeroom's). The same quiet grey disc, for the same reason.
             */}
+            {/*
+                …AND THE BOT'S (1 Dec 2026): its conversation's unread
+                count, which its own tab carried until the tab left the bars.
+                Its page is under Communities now, so the count is too: one
+                grey disc, the rooms with something unread and the bot's
+                unread messages together, and its title says each.
+            */}
             {key === 'workshop' ? (
-              <TabBadge count={communities} id="platform-tabs-badge-communities" label={t('core:tabs.unreadChannels')} />
+              <TabBadge
+                count={communities + ai}
+                id="platform-tabs-badge-communities"
+                label={ai && !communities ? t('core:tabs.unreadAi') : t('core:tabs.unreadChannels')}
+                title={ai ? t('core:tabs.unreadAiTitle', { count: ai }) : undefined}
+              />
             ) : null}
             {key === 'workshop' ? <VotesBadge count={votes} /> : null}
           </span>

@@ -82,17 +82,24 @@ test('email template admin routes against PostgreSQL', { timeout: 180000 }, asyn
   await t.test('the list answers any admin with every action, template and layout', async () => {
     const res = await call('GET', '/api/admin/email-templates', undefined, 'view');
     assert.equal(res.status, 200);
-    assert.equal(res.body.actions.length, 17);
+    // 17 the sender sends, and the 11 drip emails, sent once they are put live (the welcome) or not sent yet.
+    assert.equal(res.body.actions.length, 28);
+    const welcome = res.body.actions.find((a) => a.action === 'drip_welcome');
+    assert.ok(welcome.drip && welcome.drip.trigger && welcome.drip.from, 'a drip email says when it is sent and who from');
+    assert.equal(welcome.drip.sending, true, 'the welcome has its sending');
+    assert.ok(!res.body.actions.find((a) => a.action === 'drip_missed').drip.sending);
     const otp = res.body.actions.find((a) => a.action === 'otp');
     assert.deepEqual(otp.required, { html: ['code'], text: ['code'] });
     assert.ok(otp.placeholders.some((p) => p.name === 'code'));
     assert.ok(res.body.actions.find((a) => a.action === 'build_ready').placeholders.find((p) => p.name === 'lead').fromCode);
     assert.equal(res.body.templates.filter((r) => r.status === 'live').length, 17);
+    // Every drip email, and the staged invite wording, wait as drafts.
+    assert.equal(res.body.templates.filter((r) => r.status === 'draft').length, 12);
     assert.ok(Array.isArray(res.body.templates[0].locales));
     assert.ok(res.body.layouts.length >= 1);
     const layouts = await call('GET', '/api/admin/email-layouts', undefined, 'view');
     assert.equal(layouts.status, 200);
-    assert.equal(layouts.body.layouts[0].usedBy.length, 17);
+    assert.ok(layouts.body.layouts[0].usedBy.length >= 17);
     const outsider = await call('GET', '/api/admin/email-templates', undefined, 'none');
     assert.notEqual(outsider.status, 200, 'not an admin: adminMiddleware turns them away');
   });
@@ -105,6 +112,8 @@ test('email template admin routes against PostgreSQL', { timeout: 180000 }, asyn
       ['POST', `/api/admin/email-templates/${current.id}/restore`, { expectedLiveId: current.id }],
       ['DELETE', `/api/admin/email-templates/${current.id}`, { replacementId: current.id }],
       ['POST', '/api/admin/email-templates/test', { action: 'otp', fields: otpBody(current) }],
+      ['POST', '/api/admin/email-templates/draft', otpBody(current, { subject: 'A draft' })],
+      ['POST', `/api/admin/email-templates/${current.id}/publish`, { expectedLiveId: current.id }],
       ['POST', '/api/admin/email-layouts', { familyId: layout.family_id, name: 'x', html: '{{content}}', text: '{{content}}', expectedLiveId: layout.id }],
       ['POST', `/api/admin/email-layouts/${layout.id}/restore`, { expectedLiveId: layout.id }],
       ['DELETE', `/api/admin/email-layouts/${layout.family_id}`, {}],
@@ -118,6 +127,106 @@ test('email template admin routes against PostgreSQL', { timeout: 180000 }, asyn
     assert.equal((await eventsOf()).length, before);
     assert.equal((await live('otp')).id, current.id);
     assert.equal(sent.length, 0);
+  });
+
+  await t.test('a draft is saved beside the live version, sends nothing, and goes live only when put live', async () => {
+    const current = await live('password_reset');
+    const body = { ...otpBody(current, { action: 'password_reset', subject: 'Reset, drafted' }) };
+    delete body.expectedLiveId;
+    const saved = await call('POST', '/api/admin/email-templates/draft', body);
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    assert.equal(saved.body.template.status, 'draft');
+    assert.equal((await live('password_reset')).id, current.id, 'the live version is untouched');
+    // A second save continues the same draft.
+    const again = await call('POST', '/api/admin/email-templates/draft', { ...body, subject: 'Reset, drafted again', expectedDraftId: saved.body.template.id });
+    assert.equal(again.status, 200, JSON.stringify(again.body));
+    assert.equal(again.body.template.id, saved.body.template.id);
+    const published = await call('POST', `/api/admin/email-templates/${saved.body.template.id}/publish`, { expectedLiveId: current.id });
+    assert.equal(published.status, 200, JSON.stringify(published.body));
+    assert.equal((await live('password_reset')).subject, 'Reset, drafted again');
+    assert.equal(sent.length, 0);
+  });
+
+  await t.test('a drip email nothing sends yet can be drafted but not put live', async () => {
+    const { rows: [draft] } = await pool.query("SELECT * FROM email_templates WHERE action = 'drip_missed' AND status = 'draft' AND deleted_at IS NULL");
+    assert.ok(draft, 'seeded as a draft');
+    assert.equal(await live('drip_missed'), undefined);
+    const fields = { action: 'drip_missed', name: draft.name, layoutFamilyId: draft.layout_family_id, subject: 'Missed, edited', preheader: draft.preheader, why: draft.why, html: draft.html, text: draft.text, expectedDraftId: draft.id };
+    const saved = await call('POST', '/api/admin/email-templates/draft', fields);
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    const putLive = await call('POST', `/api/admin/email-templates/${draft.id}/publish`, {});
+    assert.equal(putLive.status, 409);
+    assert.equal(putLive.body.code, 'not_sending');
+    const { expectedDraftId, ...direct } = fields;
+    assert.equal((await call('POST', '/api/admin/email-templates', direct)).status, 409);
+    assert.equal(await live('drip_missed'), undefined);
+    assert.equal(sent.length, 0);
+  });
+
+  await t.test('the welcome, whose sending is built, goes live from its draft: that switches it on', async () => {
+    const { rows: [draft] } = await pool.query("SELECT * FROM email_templates WHERE action = 'drip_welcome' AND status = 'draft' AND deleted_at IS NULL");
+    assert.ok(draft, 'seeded as a draft');
+    assert.equal(await live('drip_welcome'), undefined);
+    const putLive = await call('POST', `/api/admin/email-templates/${draft.id}/publish`, {});
+    assert.equal(putLive.status, 200, JSON.stringify(putLive.body));
+    assert.equal((await live('drip_welcome')).id, draft.id);
+    // Putting it live sends nothing by itself: the drip clock does.
+    assert.equal(sent.length, 0);
+    // Back to the seeded draft, so the tests below see the drip as seeded
+    // (the typed-note layout worn by drafts only).
+    await pool.query("UPDATE email_templates SET status = 'draft' WHERE id = $1", [draft.id]);
+    assert.equal(await live('drip_welcome'), undefined);
+  });
+
+  await t.test('a waiting draft is not overwritten unseen, takes a hand correction, and can be discarded', async () => {
+    const current = await live('password_reset');
+    const body = { ...otpBody(current, { action: 'password_reset', subject: 'Reset, a second draft' }) };
+    delete body.expectedLiveId;
+    const saved = await call('POST', '/api/admin/email-templates/draft', body);
+    assert.equal(saved.status, 200, JSON.stringify(saved.body));
+    const draft = saved.body.template;
+    // A save that did not open this draft (a new template pointed at the email).
+    const blind = await call('POST', '/api/admin/email-templates/draft', { ...body, subject: 'Written over it' });
+    assert.equal(blind.status, 409);
+    assert.equal(blind.body.code, 'conflict');
+    // A language of the draft is corrected by hand, as the live version's is.
+    const french = { subject: 'Réinitialisation', preheader: draft.preheader, why: draft.why, html: draft.html, text: draft.text };
+    const corrected = await call('PUT', `/api/admin/email-templates/${draft.id}/translations/fr`, french);
+    assert.equal(corrected.status, 200, JSON.stringify(corrected.body));
+    const { rows: [fr] } = await pool.query("SELECT subject, origin FROM email_template_translations WHERE template_id = $1 AND locale = 'fr'", [draft.id]);
+    assert.deepEqual(fr, { subject: 'Réinitialisation', origin: 'admin' });
+    // An earlier version still refuses one: nobody gets it.
+    const { rows: [archived] } = await pool.query("SELECT id FROM email_templates WHERE action = 'password_reset' AND status = 'archived' AND deleted_at IS NULL LIMIT 1");
+    assert.equal((await call('PUT', `/api/admin/email-templates/${archived.id}/translations/fr`, french)).status, 409);
+    // Discarded: gone from the action, the live version untouched, and not offered to restore.
+    const discarded = await call('DELETE', `/api/admin/email-templates/${draft.id}`, { expectedLiveId: current.id });
+    assert.equal(discarded.status, 200, JSON.stringify(discarded.body));
+    assert.equal(discarded.body.liveId, null);
+    const { rows: [gone] } = await pool.query('SELECT status, deleted_at FROM email_templates WHERE id = $1', [draft.id]);
+    assert.equal(gone.status, 'draft');
+    assert.ok(gone.deleted_at);
+    assert.equal((await live('password_reset')).id, current.id);
+    assert.equal((await call('POST', `/api/admin/email-templates/${draft.id}/restore`, { expectedLiveId: current.id })).status, 404);
+    assert.equal((await call('POST', `/api/admin/email-templates/${draft.id}/publish`, { expectedLiveId: current.id })).status, 404);
+    // And the email can be drafted again.
+    const next = await call('POST', '/api/admin/email-templates/draft', body);
+    assert.equal(next.status, 200, JSON.stringify(next.body));
+    assert.notEqual(next.body.template.id, draft.id);
+    await call('DELETE', `/api/admin/email-templates/${next.body.template.id}`, { expectedLiveId: current.id });
+    assert.equal(sent.length, 0);
+  });
+
+  await t.test('a layout only drafts wear is not deleted from under them', async () => {
+    const { rows: [note] } = await pool.query("SELECT family_id, id FROM email_layouts WHERE name = 'Evan, typed note' AND status = 'live' AND deleted_at IS NULL");
+    assert.ok(note, 'the typed-note layout is seeded');
+    assert.equal(await pool.query("SELECT 1 FROM email_templates WHERE layout_family_id = $1 AND status = 'live' AND deleted_at IS NULL", [note.family_id]).then((r) => r.rowCount), 0);
+    const layouts = await call('GET', '/api/admin/email-layouts', undefined, 'view');
+    const listed = layouts.body.layouts.find((l) => l.id === note.id);
+    assert.ok(listed.usedBy.length >= 1 && listed.usedBy.every((u) => u.draft === true), 'its drafts are named as using it');
+    const bare = await call('DELETE', `/api/admin/email-layouts/${note.family_id}`, { expectedLiveId: note.id });
+    assert.equal(bare.status, 422, JSON.stringify(bare.body));
+    const { rows: [still] } = await pool.query('SELECT deleted_at FROM email_layouts WHERE id = $1', [note.id]);
+    assert.equal(still.deleted_at, null);
   });
 
   await t.test('saving otp without {{code}} is 400 naming code', async () => {

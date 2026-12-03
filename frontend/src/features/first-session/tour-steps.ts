@@ -218,8 +218,9 @@ export function homeWalkSteps({ slug, name, example = null }: HomeWalkProject): 
       // The tab bar's own tabs, the same elements on a phone's bar and on
       // the rail from 768px up (features/nav/tab-bar.tsx).
       screen: 'home',
-      // #6019: the Homeroom bot's chat is the AI tab.
-      target: '#platform-tab-ai',
+      // 1 Dec 2026: the Homeroom bot's page (All workshop threads) is under
+      // Communities, so its card points at that tab.
+      target: COMMUNITIES_TAB,
       ringed: true,
       title: translate('onboarding:firstSession.walk.bot.title'),
       text: example
@@ -275,8 +276,9 @@ export function lookAroundSteps(): TourStep[] {
     },
     {
       screen: 'home',
-      // #6019: the Homeroom bot's chat is the AI tab.
-      target: '#platform-tab-ai',
+      // 1 Dec 2026: the Homeroom bot's page (All workshop threads) is under
+      // Communities, so its card points at that tab.
+      target: COMMUNITIES_TAB,
       ringed: true,
       title: translate('onboarding:firstSession.tour.look.bot.title'),
       text: translate('onboarding:firstSession.tour.look.bot.text'),

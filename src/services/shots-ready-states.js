@@ -84,6 +84,8 @@ const READY_STATES = Object.freeze([
     ['member']],
   ['shots-demo-guest-project-open-v1', 'a signed-out visitor\'s public project page whose app opens for a guest (Open <name>)',
     ['guest']],
+  ['shots-demo-member-bot-request-waiting-v1', 'a request Homeroom bot filed and handed back to a person to decide, waiting on its list',
+    ['member']],
   ['shots-demo-room-to-make-v1', 'free app slots to make a project, which never finishes setting up on the copies',
     ['member', 'read_only_admin']],
   ['shots-demo-member-voted-change-live-v1', 'a change you voted on that went live, with its row in your bell',
@@ -109,6 +111,12 @@ const READY_STATES = Object.freeze([
   ['shots-demo-member-vote-after-update-v1', 'a change back up for a vote once its update has landed', ['member']],
   ['shots-demo-member-close-vote-v1', 'a request with an open vote to close it, one yes and one no in, yours still owed',
     ['member']],
+  ['shots-demo-member-close-vote-needs-v1', 'an open vote to close a request listed on its own in your Needs you',
+    ['member']],
+  // 2 Dec 2026 (#7382): a second test member who has already voted on
+  // everything waiting in their projects, so Needs you is empty.
+  ['shots-demo-caught-up-member-needs-empty-v1',
+    'a member with nothing left waiting on Needs you (every change already voted on)', ['caught_up_member']],
 ].map(([id, name, personas]) => Object.freeze({ id, name, personas: Object.freeze(personas) })));
 
 // The states a declared change can need that a copy holds only when
@@ -149,9 +157,9 @@ const NEEDS = Object.freeze([
     needs: 'a Homeroom bot hand-off that needs a person to decide',
     test: /\bneeds? a (?:person|human|decision)\b|\bwho decides\b/i,
     // 18 Nov 2026: a request's hand-off is said on its page now, not in the
-    // chat with the bot, and the state that drew it in the chat is retired.
-    // Nothing ready-made holds it, so a change that needs it is told so.
-    states: [],
+    // chat with the bot. 2 Dec 2026 (#7380): a request the bot filed and
+    // handed back is a ready-made state on its project's list.
+    states: ['shots-demo-member-bot-request-waiting-v1'],
   },
   {
     // 16 Oct 2026: how the bot's rings read in the bell.
@@ -204,7 +212,7 @@ const NEEDS = Object.freeze([
     // vote, so the words name closing rather than "up for a vote".
     needs: 'an open vote to close a request',
     test: /\b(?:(?:open )?vote to close (?:a |the |this |its )?request|close[- ]vote|proposal to close (?:a |the |this )?request|proposed closing (?:it|a request|the request))\b/i,
-    states: ['shots-demo-member-close-vote-v1'],
+    states: ['shots-demo-member-close-vote-v1', 'shots-demo-member-close-vote-needs-v1'],
   },
   { needs: 'a friend request', test: /\bfriend requests?\b/i, states: ['shots-demo-member-friend-request-v1'] },
   { needs: 'a remix', test: /\b(?:remix(?:ed|es)?|suggest (?:this|it) back)\b/i, states: ['shots-demo-member-remix-v1'] },
@@ -244,12 +252,21 @@ const NEEDS = Object.freeze([
     live: true,
   },
   {
+    // 2 Dec 2026 (#7382): a member with nothing left on Needs you. It is a
+    // second fixture account (the caught-up member), because the ordinary
+    // member still owes votes in several other ready-made states.
+    needs: 'a member with nothing left waiting on Needs you',
+    test: /\b(?:all caught up|nothing (?:is |left )*(?:waiting|to vote)|nothing needs you|(?:empty|no) needs you|needs you (?:page )?(?:is )?empty)\b/i,
+    states: ['shots-demo-caught-up-member-needs-empty-v1'],
+  },
+  {
     needs: 'an empty state, or an account with nothing of its own yet',
     test: /\b(?:new (?:user|member|account|player)s?|brand[- ]new (?:user|member|account)s?|first[- ]time (?:user|member|visitor)s?|(?:has|have)(?:n't| not| never) (?:\w+ ){0,2}yet|no \w+ (?:\w+ )?yet|empty state)\b/i,
     states: [],
     // The guest browser IS a visitor with nothing yet; the invited members
-    // are fixtures whose own fresh state is the fixture (#4437).
-    skipPersonas: ['guest', 'invited_member', 'invited_member_listed'],
+    // are fixtures whose own fresh state is the fixture (#4437); the
+    // caught-up member's empty Needs you is the state above.
+    skipPersonas: ['guest', 'invited_member', 'invited_member_listed', 'caught_up_member'],
   },
 ]);
 

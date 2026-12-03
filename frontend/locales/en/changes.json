@@ -503,6 +503,22 @@
     "text": "Waiting on you",
     "description": "Chip above the Workshop board showing that only the proposals the viewer has not voted on yet are shown."
   },
+  "board.filterChip.kindChange": {
+    "text": "Changes",
+    "description": "Chip above a project's Workshop list showing that only changes are shown (picked as the Kind under Filters); pressing it removes the filter."
+  },
+  "board.filterChip.kindRequest": {
+    "text": "Requests",
+    "description": "Chip above a project's Workshop list showing that only requests are shown (picked as the Kind under Filters); pressing it removes the filter."
+  },
+  "board.filterChip.kindVote": {
+    "text": "Votes",
+    "description": "Chip above a project's Workshop list showing that only group decisions put to a vote are shown (picked as the Kind under Filters); pressing it removes the filter."
+  },
+  "board.filterChip.kindSolo": {
+    "text": "Only you",
+    "description": "Chip above a project's Workshop list showing that only the reader's own private work, nobody else's to see, is shown (picked as the Kind under Filters); pressing it removes the filter."
+  },
   "board.filterChip.assignedToYou": {
     "text": "Assigned to you",
     "description": "Chip above the Workshop board showing that only the cards assigned to the viewer are shown."
@@ -702,6 +718,22 @@
   "request.fallbackTitle": {
     "text": "Issue #{{number}}",
     "description": "Stands in for the title of a request (a filed issue) linked to a change when the title is not known. {{number}} is the issue's number."
+  },
+  "request.notFound": {
+    "text": "not found",
+    "description": "On a change's page, beside a request's number (for example \"#3138 not found\") in the row of requests the change is for, when this project no longer has that request: it was removed or never carried over. Shown as plain text, not a link. Lowercase: it follows the number."
+  },
+  "requestGone.title": {
+    "text": "This request no longer exists",
+    "description": "Heading on a request's page (a request is something people asked for in a project) when its address names a request this project does not have: it was removed or never carried over."
+  },
+  "requestGone.note": {
+    "text": "There is no request #{{number}} in this project.",
+    "description": "Line under \"This request no longer exists\" on a request's page whose request this project does not have. {{number}} is the number in the address."
+  },
+  "requestGone.back": {
+    "text": "Back to the Workshop",
+    "description": "Button under \"This request no longer exists\" on a request's page whose request is gone: it opens the project's Workshop, where its requests and changes are listed."
   },
   "request.ref.closedBy": {
     "text": "Closed by",
@@ -1322,38 +1354,6 @@
   "feed.loadFailed": {
     "text": "Couldn't load the feed right now.",
     "description": "Shown in place of a project's board when its items could not be fetched and nothing was loaded before."
-  },
-  "feed.comment.earlier_one": {
-    "text": "{{count}} earlier reply",
-    "description": "Line above the newest replies shown under a request's card in the feed, saying how many older replies are not shown. {{count}} is that number."
-  },
-  "feed.comment.earlier_other": {
-    "text": "{{count}} earlier replies",
-    "description": "Line above the newest replies shown under a request's card in the feed, saying how many older replies are not shown. {{count}} is that number."
-  },
-  "feed.comment.unknownAuthor": {
-    "text": "unknown",
-    "description": "Shown in place of the author's name on a reply under a request's card when the reply has no known author. Lower case, as a name would sit there."
-  },
-  "feed.comment.botTag": {
-    "text": "bot",
-    "description": "Small tag after the author's name on a reply under a request's card, marking that an automated account wrote the reply, not a person."
-  },
-  "feed.comment.specTitled": {
-    "text": "The plan: {{title}}",
-    "description": "Line at the end of a reply the Homeroom bot wrote under a request, naming the written plan it attached. {{title}} is that plan's title."
-  },
-  "feed.comment.spec": {
-    "text": "The plan",
-    "description": "Line at the end of a reply the Homeroom bot wrote under a request, saying it attached a written plan that has no title."
-  },
-  "feed.comment.showMore": {
-    "text": "Show more",
-    "description": "Button under a long reply on a request's card in the feed that is cut off after a few lines: shows the whole reply."
-  },
-  "feed.comment.showLess": {
-    "text": "Show less",
-    "description": "Button under a long reply on a request's card in the feed after it was expanded: cuts it back to a few lines."
   },
   "visuals.fallbackClaim": {
     "text": "Before & after",

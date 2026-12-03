@@ -161,6 +161,17 @@ const Notifications = {
   // network-only. Failed reads preserve the last rendered snapshot while the
   // Social coordinator retains and retries the invalidation.
   _networkFreshnessFloor: false,
+  // #7294: a refresh that started before a local read (opening a row, a
+  // swipe clear, a push tap) must not land afterwards and write its older
+  // account-wide count back over the optimistic clear — the bell went back
+  // to 1 and stayed until a reload. `_localReadSeq` is bumped when a read
+  // begins, and a refresh captures it (plus whether a read was already in
+  // flight) before its fetch; a reply from before a read is set aside whole,
+  // and `_refreshAfterRead` queues one fresh read to replace it once the
+  // last read has met the server.
+  _localReadSeq: 0,
+  _readsInFlight: 0,
+  _refreshAfterRead: false,
 
   init() {
     // THE UI OVERHAUL merged the bell into the hamburger, so #notifications-btn
@@ -207,6 +218,11 @@ const Notifications = {
 
   async refresh(options) {
     const generation = ++Notifications._refreshGeneration;
+    // #7294: what the badge looked like when this read STARTED. A local read
+    // that begins after this point (or was already in flight here) makes
+    // this answer older than the clear, however fresh the network made it.
+    const readSeqAtStart = Notifications._localReadSeq;
+    const readPendingAtStart = Notifications._readsInFlight > 0;
     try {
       // ?demo=1 forwarding (preserved on the page URL): staging injects
       // mock session-related rows on the first page so the cog drawer's
@@ -274,6 +290,17 @@ const Notifications = {
         if (timeout) clearTimeout(timeout);
       }
       if (generation !== Notifications._refreshGeneration) return false;
+      // #7294: the same rule for a read. If one began after this refresh
+      // started, or was in flight when it did, this reply may predate the
+      // read's POST and would put its old count and unread dot back. Set the
+      // whole reply aside — items, cursors, count and badge are untouched —
+      // and ask again: straight away when no read is running, otherwise once
+      // the last one settles (_endLocalRead runs the queued read).
+      if (Notifications._localReadSeq !== readSeqAtStart || readPendingAtStart) {
+        if (Notifications._readsInFlight === 0) Notifications.refresh();
+        else Notifications._refreshAfterRead = true;
+        return false;
+      }
       Notifications.items = Array.isArray(data.notifications)
         ? data.notifications.filter(Notifications._shown) : [];
       Notifications.invites = Array.isArray(data.pendingInvites) ? data.pendingInvites : [];
@@ -834,6 +861,24 @@ const Notifications = {
     }
   },
 
+  // #7294: bracket a local read that optimistically changes the badge. The
+  // sequence marks that a read has begun, and the in-flight count keeps a
+  // refresh that started before it from being trusted; when the last read
+  // settles, one refresh that was set aside is run to pick up anything the
+  // server has that the clear did not.
+  _beginLocalRead() {
+    Notifications._localReadSeq += 1;
+    Notifications._readsInFlight += 1;
+  },
+
+  _endLocalRead() {
+    Notifications._readsInFlight = Math.max(0, Notifications._readsInFlight - 1);
+    if (Notifications._readsInFlight === 0 && Notifications._refreshAfterRead) {
+      Notifications._refreshAfterRead = false;
+      Notifications.refresh();
+    }
+  },
+
   // Resolves whether the server took it (#3538). The row click ignores the
   // answer, as it always has, because it is already on its way somewhere
   // else; clearNotification below reads it to put a refused clear back.
@@ -848,6 +893,9 @@ const Notifications = {
     // race it for the count (21 Oct 2026: opening a folded row sent the row's
     // own read beside its group's, and the slower answer won).
     if (item && item.readAt) return true;
+    // #7294: from here until the POST settles, a refresh reply is older than
+    // this read (see refresh()). Bracketed so a failure still settles it.
+    Notifications._beginLocalRead();
     if (item) {
       item.readAt = new Date().toISOString();
       if (Notifications.unread > 0) Notifications.unread -= 1;
@@ -870,6 +918,9 @@ const Notifications = {
     } catch (err) {
       console.warn('[notifications] markOneRead failed', err);
       return false;
+    } finally {
+      // #7294: runs the refresh this read set aside, if any, straight away.
+      Notifications._endLocalRead();
     }
   },
 
@@ -921,6 +972,10 @@ const Notifications = {
       Notifications._renderList();
       return true;
     }
+    // #7294: bracket the optimistic clear too (a swipe or the ×), so a
+    // refresh reply that started before it cannot put the row and its count
+    // back. Runs until the request below settles, refused or taken.
+    Notifications._beginLocalRead();
     const stamp = new Date().toISOString();
     for (const n of members) n.readAt = stamp;
     Notifications.unread = Math.max(0, Notifications.unread - members.length);
@@ -931,24 +986,29 @@ const Notifications = {
     // #449's reason, for one row: an open chat may be drawing a dot for a
     // mention that was just cleared.
     window.GroupChat?.reconcileDotsFromNotifications?.();
-    // ONE REQUEST FOR THE WHOLE CLEAR (21 Oct 2026). A story card is several
-    // notifications, and one request per member raced: each answer carried
-    // the count after its own row only, so the slower one put "Unread (2)"
-    // back on screen after the clear had said 1. `{ ids }` reads them all in
-    // one statement and answers with the count after all of them.
-    if (await Notifications._markIdsRead(members.map((n) => n.id))) return true;
-    // A refresh that landed meanwhile replaced `items` with the server's own
-    // rows, which already say what is true. Only a notification still in
-    // hand, still carrying this clear's stamp, is this clear's to put back,
-    // and the count goes back up by what was put back.
-    const refused = members.filter((n) => n.readAt === stamp && Notifications.items.includes(n));
-    for (const n of refused) n.readAt = null;
-    Notifications.unread += refused.length;
-    Notifications._renderBadge();
-    Notifications._renderList();
-    window.GroupChat?.reconcileDotsFromNotifications?.();
-    window.PlatformUI?.toast?.(t('notifications:toast.clearFailed'));
-    return false;
+    try {
+      // ONE REQUEST FOR THE WHOLE CLEAR (21 Oct 2026). A story card is several
+      // notifications, and one request per member raced: each answer carried
+      // the count after its own row only, so the slower one put "Unread (2)"
+      // back on screen after the clear had said 1. `{ ids }` reads them all in
+      // one statement and answers with the count after all of them.
+      if (await Notifications._markIdsRead(members.map((n) => n.id))) return true;
+      // A refresh that landed meanwhile replaced `items` with the server's own
+      // rows, which already say what is true. Only a notification still in
+      // hand, still carrying this clear's stamp, is this clear's to put back,
+      // and the count goes back up by what was put back.
+      const refused = members.filter((n) => n.readAt === stamp && Notifications.items.includes(n));
+      for (const n of refused) n.readAt = null;
+      Notifications.unread += refused.length;
+      Notifications._renderBadge();
+      Notifications._renderList();
+      window.GroupChat?.reconcileDotsFromNotifications?.();
+      window.PlatformUI?.toast?.(t('notifications:toast.clearFailed'));
+      return false;
+    } finally {
+      // #7294: settles the read, and runs any refresh it set aside.
+      Notifications._endLocalRead();
+    }
   },
 
   // #5289: a grouped row ("3 changes you voted on are live") opens its
@@ -1493,13 +1553,21 @@ const Notifications = {
       // a same-value hash assignment fires no `hashchange`, so clicking a
       // notification for the app/tab already on screen wouldn't re-render.
       // openAppTab always renders (and keeps the URL in sync internally).
-      const chatKinds = new Set(['mention', 'reply', 'reaction', 'thread_reply', 'issue_thread_reply', 'change_thread_reply']);
+      // #7272: a first message, and a small group's discussion message, are
+      // chat messages too: when their message sits on a topic thread they
+      // open that thread, as a mention or a reply there does. A first
+      // message Homeroom bot filed as a request ("Asked for a change") keeps
+      // the channel it has always opened.
+      const chatKinds = new Set(['mention', 'reply', 'reaction', 'thread_reply', 'issue_thread_reply',
+        'first_message', 'channel_message', 'change_thread_reply']);
+      const askedFirstMessage = item.kind === 'first_message' && item.requestNumber != null;
+      const routeChat = chatKinds.has(item.kind) && !askedFirstMessage;
       // #2387: a message in a REPLY thread (thread_type 'message', its ref
       // the thread's first message) opens that thread beside the channel,
       // at the address the server worked out for the row — which the router
       // takes to the project page's Discussion tab, the thread open there
       // (#3653).
-      if (chatKinds.has(item.kind) && item.threadType === 'message' && item.threadRef != null) {
+      if (routeChat && item.threadType === 'message' && item.threadRef != null) {
         const root = parseInt(item.threadRef, 10);
         const href = typeof item.href === 'string' && item.href.startsWith('#messages/app/')
           ? item.href
@@ -1519,7 +1587,7 @@ const Notifications = {
       // (`#messages/app/<slug>/c/<topic>/m/<id>`, which the router takes to
       // the channel's place). A reply in one of its reply threads is a
       // 'message' row above, whose address names the topic too.
-      if (chatKinds.has(item.kind) && item.threadType === 'category' && item.threadRef != null) {
+      if (routeChat && item.threadType === 'category' && item.threadRef != null) {
         const topic = parseInt(item.threadRef, 10);
         const message = parseInt(item.chatMessageId, 10);
         const href = typeof item.href === 'string' && item.href.startsWith('#messages/app/')
@@ -1533,7 +1601,7 @@ const Notifications = {
           return;
         }
       }
-      if (chatKinds.has(item.kind) && item.threadType && item.threadRef != null) {
+      if (routeChat && item.threadType && item.threadRef != null) {
         const kindMap = { issue: 'issue', session: 'proposal', governance: 'gov' };
         const topicKind = kindMap[item.threadType];
         const topicId = parseInt(item.threadRef, 10);
@@ -3023,6 +3091,7 @@ const CLOSE_REASON_IDS = Object.freeze({
   'request-closed': 'core:change.closedWhy.requestClosed',
   'red-checks': 'core:change.closedWhy.redChecks',
   'stale-pr': 'core:change.closedWhy.stale',
+  'never-built': 'core:change.closedWhy.neverBuilt',
   'campaign-refused': 'core:change.closedWhy.campaignRefused',
   'pr-closed': 'core:change.closedWhy.prClosed',
   'pr-merged': 'core:change.closedWhy.prMerged',
@@ -4317,6 +4386,21 @@ function rowWords(n) {
     // rang) it is called that. Several people's hellos folded into one row
     // stay hellos.
     const asked = n.kind === 'first_message' && count === 1 && n.requestNumber != null;
+    // #7272: the first message counts anywhere in the project, so a question
+    // on a request is not a greeting. Where the message sits decides the
+    // words; the channel keeps "Said hi".
+    const firstMessageWords = () => {
+      if (n.threadType === 'issue') {
+        const story = storyIssueOf(n);
+        const ref = Number(n.threadRef);
+        const number = Number.isSafeInteger(story) && story > 0 ? story
+          : (Number.isSafeInteger(ref) && ref > 0 ? ref : null);
+        if (number) return t('notifications:row.inviteLink.wroteOnRequest', { number });
+      }
+      if (n.threadType === 'session') return t('notifications:row.inviteLink.commentedOnChange');
+      if (n.threadType === 'governance') return t('notifications:row.inviteLink.commentedOnDecision');
+      return null;
+    };
     return {
       ...base,
       wrap: true,
@@ -4328,7 +4412,7 @@ function rowWords(n) {
           : t('notifications:row.inviteLink.joined'), null)
         : headline(asked ? t('notifications:row.inviteLink.asked')
           : (count > 1 ? t('notifications:row.inviteLink.saidHiWithOthers', { count: count - 1 })
-            : t('notifications:row.inviteLink.saidHi')), messageWords(n.messageContent))),
+            : (firstMessageWords() || t('notifications:row.inviteLink.saidHi'))), messageWords(n.messageContent))),
     };
   }
 

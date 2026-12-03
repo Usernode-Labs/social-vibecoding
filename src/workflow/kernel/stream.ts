@@ -94,16 +94,34 @@ export class Signals {
   // its body would otherwise not hear a kind's slot come free).
   #observers = new Map<string, Set<(payload: string) => void>>();
   #stopped = false;
+  // A reconnect scheduled after a lost connection, and a connection attempt
+  // already under way: stop() ends both before its pool may be closed.
+  #reconnect: ReturnType<typeof setTimeout> | null = null;
+  #starting: Promise<void> | null = null;
 
   constructor(pool: Pool, log: Logger) { this.#pool = pool; this.#log = log; }
 
   get listening(): boolean { return this.#client !== null; }
 
-  async start(): Promise<void> {
-    if (this.#client || this.#stopped) return;
+  start(): Promise<void> {
+    if (this.#client || this.#stopped) return Promise.resolve();
+    // One connection attempt at a time: a reconnect and a caller asking
+    // again share the one under way rather than open a second.
+    if (this.#starting) return this.#starting;
+    const starting = this.#connect().finally(() => {
+      if (this.#starting === starting) this.#starting = null;
+    });
+    this.#starting = starting;
+    return starting;
+  }
+
+  async #connect(): Promise<void> {
     let giveBack: ((err?: Error) => void) | null = null;
     try {
       const client = await this.#pool.connect();
+      // stop() began while this waited for a connection: give the client
+      // back at once instead of listening on one the pool may be ending.
+      if (this.#stopped) { client.release(); return; }
       const onNotification = (msg: { channel: string; payload?: string }) => this.wake(msg.channel, msg.payload);
       // The connection goes back to the pool once. Our listeners come off
       // with it: the pool watches an idle connection itself, and one of ours
@@ -116,7 +134,16 @@ export class Signals {
         giveBack!(err);
         // Sleepers waiting for notifications go back to polling until then.
         this.wakeAll();
-        if (!this.#stopped) setTimeout(() => { this.start(); }, 1000).unref?.();
+        if (!this.#stopped) {
+          // Kept, so stop() clears it: a reconnect must not connect to a
+          // pool the caller is closing.
+          const timer = setTimeout(() => {
+            if (this.#reconnect === timer) this.#reconnect = null;
+            void this.start();
+          }, 1000);
+          timer.unref?.();
+          this.#reconnect = timer;
+        }
       };
       giveBack = (err?: Error) => {
         if (released) return;
@@ -131,6 +158,13 @@ export class Signals {
       await client.query('LISTEN wf_outcome');
       await client.query('LISTEN wf_work');
       await client.query('LISTEN wf_timer');
+      if (this.#stopped) {
+        // The LISTENs outlived a stop that began under them: nothing keeps
+        // this client, so give it back before stop() ends the pool.
+        await client.query('UNLISTEN *').catch(() => {});
+        giveBack?.();
+        return;
+      }
       this.#client = client;
       this.#giveBack = giveBack;
       // Whatever was announced while nobody listened: look once.
@@ -143,11 +177,16 @@ export class Signals {
 
   async stop(): Promise<void> {
     this.#stopped = true;
+    if (this.#reconnect) { clearTimeout(this.#reconnect); this.#reconnect = null; }
+    this.wakeAll();
+    // A connection attempt already under way is waited for: one that got a
+    // client listens and is given back below, or gives it back itself.
+    const starting = this.#starting;
+    if (starting) await starting.catch(() => {});
     const client = this.#client;
     const giveBack = this.#giveBack;
     this.#client = null;
     this.#giveBack = null;
-    this.wakeAll();
     if (client) {
       await client.query('UNLISTEN *').catch(() => {});
       giveBack?.();

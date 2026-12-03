@@ -25,6 +25,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript } = require('./lib/legacy-script');
 const { englishPlatformI18n } = require('./lib/platform-i18n');
 
 const SRC = fs.readFileSync(
@@ -131,7 +132,7 @@ function makeAppView({ board = null, fetchImpl } = {}) {
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
-  vm.runInContext(`${SRC}\n;globalThis.__AppView = AppView;`, sandbox);
+  legacyScript(SRC, '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   const AppView = sandbox.__AppView;
   AppView.appData = { slug: 'demo' };
   if (board) AppView._loadDevData = () => board.promise;
@@ -273,7 +274,10 @@ test('a missing item falls back without waiting for a board load', async () => {
   });
 
   await h.AppView._renderTopicSubView(makeEl('content'), ISSUE);
-  assert.deepEqual(h.switchTabCalls, [['dev']], 'fell back once the item read settled');
+  // 1 Dec 2026: a request this project does not have says so on its page,
+  // once the item read settled, rather than bouncing to the Workshop.
+  assert.deepEqual(h.switchTabCalls, [], 'stays on the page');
+  assert.match(h.thread.innerHTML, /id="dev-topic-request-gone"/, 'says the request no longer exists');
   assert.deepEqual(
     h.telemetry.outcomes.map((o) => o.code), ['failure'],
     'topic_load records the failure',
@@ -404,7 +408,7 @@ function makeHeadAppView() {
   sandbox.window = sandbox;
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
-  vm.runInContext(`${SRC}\n;globalThis.__AppView = AppView;`, sandbox);
+  legacyScript(SRC, '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   const AppView = sandbox.__AppView;
   AppView.appData = { slug: 'a' };
   AppView._topicViewFor = () => ({ card: {}, body: {} });

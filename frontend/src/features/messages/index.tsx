@@ -13,7 +13,7 @@ import {
   LockIcon, PlusIcon, SearchIcon, UserGroupIcon, XIcon,
   ChevronRightIcon, HashIcon,
 } from '@/components/ui/icons';
-import { setListClosed, useShowListButton } from '../ai/list-closed';
+import { useListButton } from '../ai/list-closed';
 import { GroupedList, ListRow, ListRowMeta } from '@/components/ui/grouped-list';
 import { Skeleton, SkeletonGroup } from '@/components/ui/skeleton';
 import { placeUnderAnchor, type AnchorRect } from '../../lib/anchor-popover';
@@ -25,8 +25,8 @@ import { t as translate } from '../../lib/i18n/runtime';
 import { useIsomorphicLayoutEffect } from '../../lib/legacy-dom';
 import { unmountLegacyPortal } from '../../lib/legacy-portals';
 import { confirmAction } from '../../lib/confirm';
-import { useMenuKeyboard } from '../../lib/menu-keys';
-import { anchorRectOf, useAnchoredDismiss } from '../../lib/popover-dismiss';
+import { useMenu } from '../../lib/menu';
+import { anchorRectOf } from '../../lib/popover-dismiss';
 import { matchesSearch } from '../../lib/search-rank.js';
 import { agoStamp, timeOfDay } from '../../lib/timestamp';
 import { getTimeZone, inZone, zonedDay } from '../../lib/time-zone';
@@ -51,14 +51,13 @@ import { ThreadDoneMenu } from './private-thread-done';
 import { MessageComposer } from './composer';
 import { InboxToEnd } from './inbox-to-end';
 import { ListDivider } from './list-divider';
-import { dropOnComposer, useComposerDropReady } from './pane-drop';
-import { DropOverlay, useFileDrag } from '../attachments/file-drag';
+import { usePaneDrop } from './pane-drop';
+import { DropOverlay } from '../attachments/file-drag';
 import { useMessagesDrawer } from './phone-drawer';
 import { CreateConversationDialog } from './create-dialog';
 import { ConversationMembersDialog } from './members-dialog';
 import { fullTime, UserAvatar, senderName } from './format';
 import { DiscussionRow, MessageRow } from './message-row';
-import { useDismiss } from '../message-actions/use-dismiss';
 import { ShareItemDialog } from './share-dialog';
 import { ShareToDialog } from './share-to-dialog';
 import { JumpToLatest } from './jump-to-latest';
@@ -143,17 +142,6 @@ function openDialog(name: 'messagesCreate' | 'messagesMembers' | 'messagesShare'
   window.UsernodeReact?.dialogs?.[name]?.open(payload);
 }
 
-/**
- * #6254: the whole thread pane takes a dropped file, not only the box at its
- * foot. The composer for this pane's scope owns the upload (./pane-drop), so
- * the pane asks whether one is drawn — an awaiting or cannot-send thread
- * shows no outline and drops nothing — and hands the files over.
- */
-function usePaneDrop(scope: ComposerScope) {
-  const ready = useComposerDropReady(scope);
-  return useFileDrag({ disabled: !ready, onFiles: (files) => { dropOnComposer(scope, files); } });
-}
-
 function conversationPeer(conversation: ConversationSummary) {
   const currentUserId = typeof window !== 'undefined' ? Number(window.App?.user?.id) : 0;
   return conversation.peer || (conversation.kind === 'direct'
@@ -182,8 +170,8 @@ function directPerson(conversation: ConversationSummary) {
  * 44px box the `lg` square takes, so the row's own geometry (the 74px
  * separator inset) holds. The viewer is never one of the faces. One other
  * member is their face at full size; nobody known keeps the title's
- * initials, as today. A member with no photo falls back to their initials
- * tile, the way avatars look everywhere else.
+ * initials in the group's rounded-square tile. A face is a person's round
+ * picture (@/components/ui/feed.tsx PersonAvatar), as everywhere else.
  */
 function GroupFaces({ conversation }: { conversation: Pick<ConversationSummary, 'members' | 'title'> }) {
   const viewerId = typeof window !== 'undefined' ? Number(window.App?.user?.id) : 0;
@@ -193,12 +181,12 @@ function GroupFaces({ conversation }: { conversation: Pick<ConversationSummary, 
   if (others.length === 2) {
     return (
       <span className="messages-group-faces" aria-hidden="true">
-        <UserAvatar user={others[0]} size="sm" shape="square" />
-        <UserAvatar user={others[1]} size="sm" shape="square" />
+        <UserAvatar user={others[0]} size="sm" />
+        <UserAvatar user={others[1]} size="sm" />
       </span>
     );
   }
-  if (others.length === 1) return <UserAvatar user={others[0]} size="lg" shape="square" />;
+  if (others.length === 1) return <UserAvatar user={others[0]} size="lg" />;
   return <UserAvatar user={null} title={conversation.title} size="lg" shape="square" />;
 }
 
@@ -377,9 +365,9 @@ function MessagesGuide() {
  * The "+" and its popover (#2778), beside the search since the filter strip
  * went (16 Oct 2026).
  *
- * The popover is placed and dismissed exactly as the vote picker's desktop
- * home is — lib/anchor-popover.ts and lib/popover-dismiss.ts are that code,
- * shared — and portalled to
+ * The popover is placed as the vote picker's desktop home is
+ * (lib/anchor-popover.ts), hangs off the "+" through the Menu (lib/menu.ts,
+ * which dismisses it as lib/popover-dismiss.ts does), and is portalled to
  * the body so the list's own scroller cannot clip it.
  *
  * ON TOUCH IT OPENS THE DIALOG ITSELF (phone review #124, 23 Nov 2026). It
@@ -406,8 +394,9 @@ function NewMessageButton() {
   const popRef = useRef<HTMLDivElement>(null);
   const open = !!rect;
   const shut = () => setRect(null);
-  useAnchoredDismiss(open, [btnRef, popRef], shut);
-  const menuKeys = useMenuKeyboard(open, popRef, btnRef, shut);
+  // The Menu (lib/menu.ts): a press outside, Escape, Back, a scroll that
+  // moves the "+", the rows' keys, and focus in and back to the "+".
+  const { panelProps } = useMenu(open, { trigger: btnRef, panel: popRef, onClose: shut, move: true });
   // What the press opens, for a screen reader: read after hydration, so the
   // prerender and the first render agree on the menu.
   const [touch, setTouch] = useState(false);
@@ -454,7 +443,7 @@ function NewMessageButton() {
           aria-label={t('messages:inbox.new.menuName')}
           style={{ top: `${pos.top}px`, left: `${pos.left}px` }}
           onClick={(event) => event.stopPropagation()}
-          onKeyDown={menuKeys.onKeyDown}
+          {...panelProps}
         >
           {NEW_CHOICES.map((item) => (
             <button
@@ -543,8 +532,8 @@ function ConversationRowSkeleton() {
           <ListRow
             key={i}
             chevron={false}
-            // The `lg` square UserAvatar's 44px box.
-            leading={<Skeleton shape="block" className="w-11 h-11 shrink-0 rounded-xl" />}
+            // The `lg` UserAvatar's 44px box: a person's round picture.
+            leading={<Skeleton shape="block" className="w-11 h-11 shrink-0 rounded-full" />}
             title={<Skeleton className={i % 2 ? 'w-28' : 'w-36'} />}
             subtitle={<Skeleton shape="muted" className={i % 3 ? 'w-3/5' : 'w-2/5'} />}
             // The trailing time's short bar.
@@ -945,8 +934,8 @@ function ThreadHeader() {
   // outside it and on Escape (it used to stay open until its own button was
   // pressed again), takes focus to its first row when it opens, moves
   // between rows on the arrow keys, and hands focus back to the ⋯ on
-  // Escape. Hooks before the early return below, so their order is stable.
-  const menuWrapRef = useRef<HTMLDivElement>(null);
+  // Escape: the Menu's (lib/menu.ts), Back included. Hooks before the early
+  // return below, so their order is stable.
   const menuRef = useRef<HTMLDivElement>(null);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
   // #3407: #general's hub is the platform project's, whose slug may land
@@ -954,11 +943,10 @@ function ThreadHeader() {
   // the disc's label and its press come from that one value.
   const hubBack = generalHubBack(usePlatformSlug(active?.kind === 'channel'));
   const closeMenu = () => setMenu(false);
-  useDismiss(menu, [menuWrapRef, menuRef], closeMenu);
   const toggleMenu = () => {
     setMenu((open) => !open);
   };
-  const menuKeys = useMenuKeyboard(menu, menuRef, menuBtnRef, closeMenu);
+  const { panelProps: menuPanelProps } = useMenu(menu, { trigger: menuBtnRef, panel: menuRef, onClose: closeMenu });
   // Another conversation is another header: a menu left open does not follow.
   useEffect(() => { setMenu(false); }, [active?.id]);
   const peer = active ? conversationPeer(active) : null;
@@ -1045,7 +1033,7 @@ function ThreadHeader() {
     <>
       {active.kind === 'group' ? <button type="button" onClick={() => openDialog('messagesMembers')} className="messages-thread-action" aria-label={t('messages:header.groupMembers')} title={t('messages:header.groupMembers')}><UserGroupIcon aria-hidden="true" /></button> : null}
       <FullWidthToggle />
-      <div className="relative" ref={menuWrapRef}>
+      <div className="relative">
         <button ref={menuBtnRef} type="button" onClick={toggleMenu} className="messages-thread-action" aria-label={t('messages:header.actions')} aria-haspopup="menu" aria-expanded={menu}><EllipsisHorizontalIcon aria-hidden="true" /></button>
         {menu ? (
           <div
@@ -1053,7 +1041,7 @@ function ThreadHeader() {
             className="messages-thread-menu"
             role="menu"
             aria-label={t('messages:header.actions')}
-            onKeyDown={menuKeys.onKeyDown}
+            {...menuPanelProps}
           >
             {active.kind === 'group' && active.canManage
               ? <button type="button" role="menuitem" data-rename-group="" onClick={() => { menuBtnRef.current?.focus({ preventScroll: true }); void renameGroup(); }}>{t('messages:header.menu.rename')}</button>
@@ -1198,12 +1186,11 @@ function AppDiscussionThread({ slug }: { slug: string }) {
     const view = (window as any).AppView;
     const chat = (window as any).UsernodeReact?.groupChat;
     // OUT OF REACT'S COMMIT (#2783). renderGroupChatTab mounts the chat as a
-    // portal and then, on its next line, looks up `#gc-input` to wire the
-    // composer — send on Enter, drafts, the @ and # menus. The portal is
-    // published inside flushSync, which cannot flush while React is still
-    // committing this effect, so the input did not exist yet and the
-    // composer of a channel opened here was never wired: nothing typed in it
-    // sent. A macrotask later the commit is over and the portal lands at once.
+    // portal published inside flushSync, which cannot flush while React is
+    // still committing this effect: the pane, its box included, did not
+    // exist yet when the lines after the mount ran (they wired the old
+    // composer once). A macrotask later the commit is over and the portal
+    // lands at once.
     let live = true;
     const timer = window.setTimeout(() => {
       if (live) view?.renderGroupChatTab?.({ host: el, slug, name, readOnly, archived });
@@ -1737,7 +1724,7 @@ function ThreadActivityRow({ replies }: { replies: ConversationMessage[] }) {
       timeTitle={fullTime(last.createdAt)}
       replies={replies.map((reply) => ({
         key: reply.clientKey || reply.id,
-        face: <span className="msgx-thread-face"><UserAvatar user={reply.sender} size="sm" shape="square" /></span>,
+        face: <span className="msgx-thread-face"><UserAvatar user={reply.sender} size="sm" /></span>,
         // N14: a bot by its name ("Homeroom bot"), a person by @username.
         name: reply.sender.bot ? senderName(reply.sender, { bare: true }) : reply.sender.username,
         bot: !!reply.sender.bot,
@@ -1779,8 +1766,8 @@ function ReplyRowSkeleton() {
     <SkeletonGroup label={t('messages:replies.loading')}>
       {Array.from({ length: 4 }, (_, i) => (
         <div key={i} className="messages-message" aria-hidden="true">
-          {/* The md square UserAvatar's 36px box. */}
-          <Skeleton shape="block" className="h-9 w-9 rounded-xl" />
+          {/* The md UserAvatar's 36px box: a person's round picture. */}
+          <Skeleton shape="block" className="h-9 w-9 rounded-full" />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <Skeleton className="w-24" />
@@ -1848,11 +1835,11 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
   // the head, where a phone draws its back arrow, on both heads this thread
   // can have: the compact sheet the bot tab draws it as (#6863) and the
   // plain one every other surface draws.
-  const showList = useShowListButton();
+  const { show: showList, restore: restoreList } = useListButton();
   const showListButton = alone && !onBack && showList ? (
     <button type="button" className="messages-thread-action messages-thread-back" data-reply-show-list=""
       aria-label={t('messages:ai.list.show')} title={t('messages:ai.list.show')}
-      onClick={() => setListClosed(false)}>
+      onClick={restoreList}>
       <ListBulletIcon aria-hidden="true" />
     </button>
   ) : null;
@@ -2594,9 +2581,16 @@ export function ChannelLoading(): ReactNode {
   );
 }
 
-export function EmbeddedConversation({ conversationId, active, at = null, threadsOnly = false, onBack = null }: {
+export function EmbeddedConversation({ conversationId, active, at = null, threadsOnly = false, onBack = null, host = null }: {
   conversationId: number;
   active: boolean;
+  /**
+   * 30 Nov 2026: which page this copy is, where two pages embed the same
+   * conversation (the Homeroom bot tab's column and a project's All items
+   * list). It draws the room only while it holds the route, and gives back
+   * only what it holds (store.ts `embed`, `release`). Null: as before.
+   */
+  host?: string | null;
   /**
    * 14 Nov 2026: this copy is the chat with Homeroom bot on its tab
    * (features/ai/), a column of 400 to 720px (or a phone's drawer), where
@@ -2617,7 +2611,8 @@ export function EmbeddedConversation({ conversationId, active, at = null, thread
   at?: { threadRootId: number | null; focusMessageId: number | null } | null;
 }) {
   const snap = useMessagesSnapshot();
-  const here = !!snap.route.embedded && snap.route.conversationId === conversationId;
+  const here = !!snap.route.embedded && snap.route.conversationId === conversationId
+    && (!host || !snap.route.host || snap.route.host === host);
   const messagesOpen = snap.route.open;
   const atRef = useRef(at);
   atRef.current = at;
@@ -2629,13 +2624,13 @@ export function EmbeddedConversation({ conversationId, active, at = null, thread
   };
   useEffect(() => {
     if (!active || messagesOpen) return undefined;
-    embed(conversationId, take(), { threadsOnly });
-    return () => release(conversationId);
-  }, [active, messagesOpen, conversationId, threadsOnly]); // eslint-disable-line react-hooks/exhaustive-deps
+    embed(conversationId, take(), { threadsOnly, host });
+    return () => release(conversationId, host);
+  }, [active, messagesOpen, conversationId, threadsOnly, host]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!active || messagesOpen) return;
     const next = take();
-    if (next) embed(conversationId, next, { threadsOnly });
+    if (next) embed(conversationId, next, { threadsOnly, host });
   }, [at]); // eslint-disable-line react-hooks/exhaustive-deps
   // #6071 follow-up: a new chat with Homeroom bot, in the thread's place.
   const blank = useNewThread(conversationId) && here && !snap.route.threadRootId;

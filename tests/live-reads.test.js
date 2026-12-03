@@ -24,6 +24,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyScript, legacyFile } = require('./lib/legacy-script');
 
 const { loadTsx } = require('./lib/render-tsx');
 
@@ -288,7 +289,7 @@ function loadGroupChat({ fetch, liveReads, onScreen = false, extra = {} } = {}) 
   sandbox.globalThis = sandbox;
   window.App = sandbox.App;
   vm.createContext(sandbox);
-  vm.runInContext(`${gcJs}\nglobalThis.__M = { GroupChat };`, sandbox);
+  legacyScript(gcJs, '\nglobalThis.__M = { GroupChat };').runInContext(sandbox);
   return sandbox.__M.GroupChat;
 }
 
@@ -924,7 +925,7 @@ function loadAppView({ fetch, liveReads, currentTab = 'dev' } = {}) {
   sandbox.globalThis = sandbox;
   sandbox.PlatformI18n = require('./lib/platform-i18n').englishPlatformI18n();
   vm.createContext(sandbox);
-  vm.runInContext(`${read('public/js/app-view.js')}\n;globalThis.__AppView = AppView;`, sandbox);
+  legacyFile('public/js/app-view.js', '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   const AppView = sandbox.__AppView;
   AppView.appData = { slug: 'demo' };
   AppView._renderTopicHead = () => {};

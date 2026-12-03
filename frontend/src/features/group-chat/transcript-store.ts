@@ -151,6 +151,10 @@ export interface BotOfferView {
   /** #6988: a close offer's request, and the bot's own reason for closing it. */
   issueNumber?: number;
   why?: string;
+  /** 1 Dec 2026: an overlap note's other request, which the request's foot names. */
+  other?: number;
+  /** 1 Dec 2026: what an overlap note's read found: 'duplicate', 'part_of' or 'overlaps'. */
+  overlap?: string;
 }
 
 /** #6305: one project's row on a many-project offer in a thread. */
@@ -410,20 +414,10 @@ export interface TranscriptMessage {
    * next repaint would have swept away mid-animation.
    */
   flash: boolean;
-  canEdit: boolean;
-  /**
-   * Whether each of the row's three header controls renders. The module
-   * decides — `_readOnly()` and `App.user` are its state, not the
-   * component's — which is the same split every other field here runs under.
-   *
-   * They were MISSING from this type and from the component until the
-   * conversion was checked against a seeded chat: the legacy row emitted an
-   * edit button, a save button and an add-reaction button, and the first
-   * React transcript silently rendered none of the three.
-   */
-  showEdit: boolean;
-  showBookmark: boolean;
-  showReact: boolean;
+  // What the viewer can do with the row (edit, save, react, …) is not on the
+  // model: the row asks the one rule (../message-actions/rules.ts) with the
+  // facts here (`mine`, `kind`, `deleted`, `canThread`, `canAskBot`) and the
+  // module's `_readOnly()`.
   quote: Quote | null;
   reactions: Reaction[];
   /** The files on this message, already resolved to URLs. Empty for most rows. */

@@ -58,7 +58,7 @@
  * exists on the Dev route. Chunk H (#1085) folds it into the main tree.
  */
 
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { ReactNode } from 'react';
 
@@ -68,7 +68,8 @@ import {
 } from '@/components/ui/icons';
 
 import { Alert } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { StateTag } from '@/components/ui/state-tag';
 
 import { DevActionsRow } from './actions-row';
 import { useMessages } from '../../lib/i18n/react';
@@ -77,8 +78,10 @@ import { useDevViewMode } from './view-mode-store';
 import { discussionStore, type DiscussionState } from './discussion-store';
 import { skeletonKanbanHtml, skeletonListHtml } from './card/skeleton';
 import { isChannelPlace } from './workshop/places';
-import { mainPauseStore, mainPauseText, type MainPauseState } from './main-pause-store';
-import { releaseStallStore, releaseStallText, type ReleaseStallState } from './release-stall-store';
+import {
+  mainPauseAction, mainPauseShown, mainPauseStore, mainPauseTag, mainPauseText, type MainPauseState,
+} from './main-pause-store';
+import { releaseStallStore, releaseStallView, type ReleaseStallState } from './release-stall-store';
 import { codePauseStore, type CodePauseState } from './code-pause-store';
 
 /** `AppView.DEV_CARD_CLS`, unchanged. Passed in so there is one source of truth. */
@@ -243,41 +246,76 @@ function DiscussionCard({ cardCls, cardHoverCls }: { cardCls: string; cardHoverC
  * The "merges are paused" banner (./main-pause-store.ts). Amber, because it
  * is a condition somebody may need to act on, and above the cards, because
  * it is the one fact that applies to every card at once: a red main pauses
- * the app's merges, whatever each proposal's own vote and checks say. The
- * sentence names the test; for an admin it carries the verb, which calls
- * the same `AppView.resumeMainMerges` the per-card ledger's button does, so
- * there is one resume path and one toast.
+ * the app's merges, whatever each proposal's own vote and checks say.
+ *
+ * It says where Homeroom bot's fix stands: one sentence, the fix's stage as
+ * the one StateTag (with its turning mark while something is under way), and
+ * one door, to the fix request's page or, for a viewer who can still vote on
+ * the fix, to where its vote is. For an admin it ends with "Resume merges",
+ * a quiet link, which calls the same `AppView.resumeMainMerges` the per-card
+ * ledger's button does, so there is one resume path and one toast. A first
+ * red being re-run shows nothing.
  */
 function MainPauseNotice(): ReactNode {
-  // Subscribed: mainPauseText reads the runtime's `t`.
+  // Subscribed: mainPauseText, mainPauseTag and mainPauseAction read the runtime's `t`.
   const t = useMessages('project');
   const s = useStoreState<MainPauseState>(mainPauseStore);
   const btnRef = useRef<HTMLButtonElement>(null);
-  if (!s.paused) return null;
+  // A build's minutes move on while the banner is up: once a minute, and
+  // only while it says them. The first render reads the clock as it is.
+  const [now, setNow] = useState(() => Date.now());
+  const ticking = mainPauseShown(s) && s.step === 'building';
+  useEffect(() => {
+    if (!ticking) return undefined;
+    setNow(Date.now());
+    const id = window.setInterval(() => setNow(Date.now()), 60000);
+    return () => window.clearInterval(id);
+  }, [ticking]);
+  if (!mainPauseShown(s)) return null;
   const resume = () => {
     if (!s.slug) return;
     window.AppView?.resumeMainMerges?.(s.slug, btnRef.current);
   };
+  const tag = mainPauseTag(s, now);
+  const action = mainPauseAction(s);
   return (
     <Alert
       variant="notice"
       density="compact"
-      data-main-pause={s.confirming ? 'confirming' : 'paused'}
+      data-main-pause={s.step}
     >
-      <div className="flex items-start gap-3">
-        <span className="flex-1 min-w-0">{mainPauseText(s)}</span>
-        {s.canResume && !s.confirming ? (
-          <Button
-            ref={btnRef}
-            variant="neutral"
-            ink="neutral"
-            size="xs"
-            className="shrink-0"
-            onClick={resume}
-            title={t('project:pause.resumeHint')}
-          >
-            {t('project:pause.resume')}
-          </Button>
+      <div className="flex flex-col gap-2">
+        <span className="min-w-0">{mainPauseText(s)}</span>
+        {tag || action || s.canResume ? (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            {tag ? (
+              <StateTag state={tag.state} data-main-pause-tag="">
+                {tag.text}
+              </StateTag>
+            ) : null}
+            {action ? (
+              <a
+                href={action.href}
+                data-main-pause-action={action.kind}
+                className={buttonVariants({ variant: 'neutral', ink: 'neutral', size: 'xs', layout: 'shrink' })}
+              >
+                {action.text}
+              </a>
+            ) : null}
+            {s.canResume ? (
+              <Button
+                ref={btnRef}
+                variant="link"
+                size="link"
+                ink="link"
+                className="ms-auto"
+                onClick={resume}
+                title={t('project:pause.resumeHint')}
+              >
+                {t('project:pause.resume')}
+              </Button>
+            ) : null}
+          </div>
         ) : null}
       </div>
     </Alert>
@@ -286,42 +324,124 @@ function MainPauseNotice(): ReactNode {
 
 /**
  * The "merged but not released" banner (./release-stall-store.ts), for the
- * platform's own app. Amber like the pause banner: a merged proposal reads
- * "merged" on its card while production still serves the previous commit,
- * and the people who can re-run the release need to hear it from the board
- * rather than from a user asking why the fix is not live. The workflow run
- * is a plain link: the URL is GitHub's own `html_url`, and the store only
- * carries it when it is on github.com.
+ * platform's own app, worded for whoever is looking (releaseStallView).
+ * Members hear only that the latest update is not live and that Homeroom bot
+ * is on it, and nothing while the release is retrying, slow or carries
+ * nothing anybody would see. Admins see every phase: a quiet line while it is
+ * handled (retrying once, slow, tests only), amber once Homeroom bot is
+ * asked. The workflow run is a plain link: the URL is GitHub's own
+ * `html_url`, and the store only carries it when it is on github.com. Re-run
+ * release (full admins) posts to the admin route that asks a conductor to
+ * re-run the run's failed jobs.
  */
 function ReleaseStallNotice(): ReactNode {
-  // Subscribed: releaseStallText reads the runtime's `t`.
+  // Subscribed: releaseStallView reads the runtime's `t`.
   const t = useMessages('project');
   const s = useStoreState<ReleaseStallState>(releaseStallStore);
-  if (!s.stalled) return null;
+  const [rerun, setRerun] = useState<'idle' | 'busy' | 'asked' | 'failed'>('idle');
+  // How long a slow release has taken moves on while it is up: once a minute.
+  const [now, setNow] = useState(() => Date.now());
+  const view = releaseStallView(s, now);
+  const ticking = !!view && view.phase === 'slow';
+  useEffect(() => {
+    if (!ticking) return undefined;
+    setNow(Date.now());
+    const id = window.setInterval(() => setNow(Date.now()), 60000);
+    return () => window.clearInterval(id);
+  }, [ticking]);
+  if (!view) return null;
+  const askRerun = async () => {
+    if (rerun === 'busy') return;
+    setRerun('busy');
+    try {
+      const resp = await fetch('/api/admin/release-stall/rerun', { method: 'POST', headers: { 'Content-Type': 'application/json' } });
+      setRerun(resp.ok ? 'asked' : 'failed');
+    } catch {
+      setRerun('failed');
+    }
+  };
+  const quiet = view.tone === 'quiet';
+  const body = (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      {/* One text child per element: adjacent text runs fail hydration (React #418). */}
+      <span className="min-w-0">{view.text}</span>
+      {view.tag ? (
+        <StateTag state={view.tag.work ? 'working' : 'plain'} data-release-stall-tag="">
+          {view.tag.text}
+        </StateTag>
+      ) : null}
+      {view.followHref ? (
+        <a
+          href={view.followHref}
+          data-release-stall-follow=""
+          className={buttonVariants({ variant: 'neutral', ink: 'neutral', size: 'xs', layout: 'shrink' })}
+        >
+          {t('project:releaseStall.followIt')}
+        </a>
+      ) : null}
+      {view.rerun === 'button' && rerun !== 'asked' ? (
+        <Button
+          variant="neutral"
+          ink="neutral"
+          size="xs"
+          layout="shrink"
+          data-release-stall-rerun="button"
+          disabled={rerun === 'busy'}
+          onClick={askRerun}
+        >
+          {rerun === 'busy' ? t('project:releaseStall.rerunning') : t('project:releaseStall.rerun')}
+        </Button>
+      ) : null}
+      {view.rerun === 'quiet' && rerun !== 'asked' ? (
+        <Button
+          variant="link"
+          size="link"
+          ink="link"
+          data-release-stall-rerun="quiet"
+          disabled={rerun === 'busy'}
+          onClick={askRerun}
+        >
+          {rerun === 'busy' ? t('project:releaseStall.rerunning') : t('project:releaseStall.rerun')}
+        </Button>
+      ) : null}
+      {view.runUrl ? (
+        <a
+          href={view.runUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="underline underline-offset-2"
+        >
+          {t('project:releaseStall.openRun')}
+        </a>
+      ) : null}
+      {rerun === 'asked' || rerun === 'failed' ? (
+        <span role="status" className="min-w-0">
+          {rerun === 'asked' ? t('project:releaseStall.rerunAsked') : t('project:releaseStall.rerunFailed')}
+        </span>
+      ) : null}
+    </div>
+  );
+  if (quiet) {
+    return (
+      <div
+        data-release-stall={view.phase}
+        data-release-stall-kind={s.kind || 'unknown'}
+        title={view.detail || undefined}
+        className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-2 text-sm text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900/40 dark:text-zinc-400"
+      >
+        {body}
+      </div>
+    );
+  }
   return (
     <Alert
       variant="notice"
       density="compact"
-      data-release-stall={s.kind || 'unknown'}
+      data-release-stall={view.phase}
+      data-release-stall-kind={s.kind || 'unknown'}
+      title={view.detail || undefined}
     >
-      <div className="flex items-start gap-3">
-        <span className="flex-1 min-w-0">
-          {/* One text child, then the link with its own leading margin: a
-              bare {' '} between them would be two adjacent text runs, which
-              hydration rejects (React #418; tests/shell-build.test.js). */}
-          {releaseStallText(s)}
-          {s.runUrl ? (
-            <a
-              href={s.runUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="ms-1 underline underline-offset-2"
-            >
-              {t('project:releaseStall.openRun')}
-            </a>
-          ) : null}
-        </span>
-      </div>
+      {body}
     </Alert>
   );
 }
@@ -355,8 +475,9 @@ export function DevBoardFrame({
   cardCls,
   cardHoverCls,
 }: DevBoardFrameProps) {
-  const mainPaused = useStoreState<MainPauseState>(mainPauseStore).paused;
-  const releaseStalled = useStoreState<ReleaseStallState>(releaseStallStore).stalled;
+  const mainPaused = mainPauseShown(useStoreState<MainPauseState>(mainPauseStore));
+  // The slot shows only when the banner draws something for this viewer.
+  const releaseStalled = !!releaseStallView(useStoreState<ReleaseStallState>(releaseStallStore));
   const codePaused = useStoreState<CodePauseState>(codePauseStore).paused;
   // The toolbar's home depends on the surface — see the DevActionsRow render
   // below. Subscribing the frame to the mode is safe for the one node this
@@ -421,8 +542,9 @@ export function DevBoardFrame({
         className="flex-1 min-h-0 overflow-y-auto overscroll-contain platform-safe-scroll"
       >
         {/*
-            The merges-paused banner (services/main-watch.js). One store
-            field, one writer, one spelling. Absent — not hidden — while merges are not paused,
+            The merges-paused banner (services/main-watch.js). One store,
+            one writer, one spelling. Absent — not hidden — while merges are
+            not paused or a first red is being re-run,
             so a board that is fine carries no extra node.
         */}
         <div id="dev-main-pause-notice" className={mainPaused ? 'px-3 pt-2' : 'px-3 pt-2 hidden'}>

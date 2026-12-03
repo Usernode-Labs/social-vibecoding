@@ -89,6 +89,8 @@ const OPERATIONS = new Map([
   ['work.discard', () => require('./fork-operations')],
   // an admin's release of a faulted workflow instance
   ['workflow.release', () => require('./workflow-release-operation')],
+  // an admin's Re-run release of a stalled release of Homeroom itself
+  ['release.rerun', () => require('./release-rerun-operation')],
 ]);
 
 // The requester as the auth middleware builds `req.user`, read now: an

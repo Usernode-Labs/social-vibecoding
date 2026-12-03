@@ -156,13 +156,14 @@ test('Profile opens on who you are, across the page', () => {
     assert.ok(b.includes(`.${hook}`), `and the block reads ${hook}`);
   }
   assert.ok(!view.includes('profile-id-sub'), 'no sub-line under the name');
-  // #7135: the picture is the uploaded photo or the account's generated one,
-  // clipped to the editorial square by the same avatar class and its own
-  // overflow, so it never spills past the radius.
-  assert.match(view, /profile-id-avatar[^"`]*rounded-full[^"`]*object-cover/,
-    'a real picture keeps the round frame and its crop');
-  assert.match(view, /profile-id-avatar[^"`]*overflow-hidden/,
-    'the empty frame still clips itself to the radius');
+  // #7135: the picture is the uploaded photo or the account's generated one.
+  // It is the one round person picture (PersonAvatar, whose photo is cut to
+  // its circle), sized by this block through .profile-id-avatar. It was the
+  // editorial rounded square; a person is round everywhere now, so the block
+  // sets no radius of its own on it.
+  assert.match(view, /<PersonAvatar name=\{null\} src=\{identity\.avatarUrl\} size=\{56\} aria-hidden="true" className="profile-id-avatar" \/>/,
+    'the picture, or the empty frame for an unknown account');
+  assert.doesNotMatch(b, /\.profile-id-avatar \{[^}]*border-radius/, 'round: no editorial radius');
   assert.doesNotMatch(view, /\/brand\/groups\/avatar-/, 'the two-person drawing no longer stands in for a photo');
   assert.match(b, /#profile-identity-card #profile-edit-btn \{[^}]*background: var\(--wip-btn-1-bg\);/, 'Edit profile is the main action');
 });
@@ -220,6 +221,20 @@ test('Settings keeps the one profile form, and the profile screen edits in its h
   assert.match(html, /maxLength="280"/);
   assert.equal((html.match(/<form/g) || []).length, 1);
   assert.equal((html.match(/<h2/g) || []).length, 0, 'the retired heading is gone');
+  // #7281: the empty bio has a hint, the name has its tidy note, and the
+  // actions row is on screen with Save waiting for a change.
+  assert.match(html, /placeholder="profile:edit\.about\.placeholder"/);
+  assert.match(html, /profile-details-note[^>]*>profile:edit\.name\.tidyNote/);
+  assert.match(html, /class="profile-details-actions"/);
+  const submitTag = (markup) => (markup.match(/<button type="submit"[^>]*>/) || [])[0] || '';
+  assert.match(submitTag(html), /disabled=""/, 'an unchanged profile cannot be saved');
+  // A stored "iqiyi." is already a change once tidied, so Save is live.
+  const trailing = renderToHtml(createElement(ProfileDetailsCard, {
+    user: { username: 'iqiyi', displayName: 'iqiyi.', bio: '' },
+    id: 'settings-profile-details',
+    embedded: true,
+  }));
+  assert.doesNotMatch(submitTag(trailing), /disabled=""/, 'a name the tidying would change can be saved');
   const view = read('frontend', 'src', 'features', 'profile', 'profile-view.tsx');
   assert.doesNotMatch(view, /ProfileDetailsCard/, 'the profile screen no longer mounts the card');
   assert.match(view, /<InlineNameEdit/, 'the hero keeps the pencil');

@@ -19,6 +19,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { legacyFile, legacySource } = require('./lib/legacy-script');
 const { englishPlatformI18n } = require('./lib/platform-i18n');
 
 const ROOT = path.join(__dirname, '..');
@@ -171,9 +172,7 @@ function loadAppView({ fetchImpl } = {}) {
   sandbox.window = sandbox; sandbox.globalThis = sandbox;
   sandbox.PlatformI18n = englishPlatformI18n();
   vm.createContext(sandbox);
-  vm.runInContext(
-    `${read('public/js/merge-status.js')}\n`
-    + `${read('public/js/app-view.js')}\n;globalThis.__AppView = AppView;`, sandbox);
+  legacyFile('public/js/merge-status.js', '\n', legacySource('public/js/app-view.js'), '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   return { AppView: sandbox.__AppView, calls };
 }
 

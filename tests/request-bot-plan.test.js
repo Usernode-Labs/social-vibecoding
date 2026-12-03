@@ -210,15 +210,80 @@ test('the request\'s page draws the plan once it is read, with Build it, and Cha
   assert.match(src, /\/bot-plan\/build`, \{\s+method: 'POST'/);
   // Read in an effect: the first render is empty, the prerender's.
   const { renderComponent } = require('./lib/render-tsx');
-  assert.equal(renderComponent('frontend/src/features/dev-board/topic/request-plan.tsx', 'RequestPlan', { slug: 'garden', number: 12 }), '');
-  assert.match(read('frontend/src/features/dev-board/topic/request-head.tsx'),
-    /\{working \|\| r\.status\.closed \|\| !slug \? null : <RequestPlan slug=\{slug\} number=\{r\.number\} specs=\{specs\} \/>\}/);
+  const none = { plan: null, busy: false, refused: null, picked: [], pressed: false, pick() {}, build() {}, change() {} };
+  assert.equal(renderComponent('frontend/src/features/dev-board/topic/request-plan.tsx', 'RequestPlan', { slug: 'garden', number: 12, ctl: none }), '');
+  // 1 Dec 2026: the page reads the plan once, for its card and its foot.
+  const head = read('frontend/src/features/dev-board/topic/request-head.tsx');
+  assert.match(head, /const planShown = !working && !r\.status\.closed && !!slug;\s+const planCtl = useRequestPlan\(slug \|\| '', r\.number, planShown\);/);
+  assert.match(head, /\{planShown && slug \? <RequestPlan slug=\{slug\} number=\{r\.number\} ctl=\{planCtl\} specs=\{specs\} \/> : null\}/);
+  assert.match(head, /plan=\{planShown \? planCtl : null\}/);
   // The words.
   assert.equal(message('project:topic.request.botPlan.subYours', { number: '6210' }), 'Plan for #6210 · waiting for you');
   assert.equal(message('project:topic.request.botPlan.subTheirs', { number: '6210', requester: 'evan' }), '@evan\'s plan for #6210 · any member can build it');
   // 11 Nov 2026 (one model): the status card above it says the standing's
   // own words, the ones the Homeroom bot tab says for it.
   assert.equal(message('changes:request.status.lead.stands', { stage: message('core:work.why.plan') }), 'Waiting for you to OK the plan.');
+});
+
+// 1 Dec 2026 (the decision sits under the plan): a change's page has its
+// decision at the foot of its card (Preview, Vote). A request's page draws
+// the plan's card for reading, with its questions, and Change something and
+// Build it directly under it. The card's foot keeps the line saying where the
+// request stands, and Read plan only for a plan with no card of its own.
+test('the plan\'s Build it and Change something sit directly under the plan\'s card, not in the card\'s foot', () => {
+  const { renderComponent } = require('./lib/render-tsx');
+  const PLAN = 'frontend/src/features/dev-board/topic/request-plan.tsx';
+  const card = loadTsx(PLAN);
+  const waiting = card.planFromRead({ plan: {
+    runId: 4436, state: 'waiting', title: 'Bigger poster type', summary: 'The first line gets bigger.',
+    lines: [{ n: 1, text: 'The first line is set larger.' }], choices: [{ question: 'Which line?', answers: ['The first', 'All of them'] }],
+    spec: null, postId: 31, requester: 'evan', mine: true, changing: false,
+  } });
+  const ctl = (over = {}) => ({ plan: waiting, busy: false, refused: null, picked: [null], pressed: false, pick() {}, build() {}, change() {}, ...over });
+  // Under the card: Change something, then Build it, its main button.
+  const acts = renderComponent(PLAN, 'PlanActions', { ctl: ctl() });
+  assert.match(acts, /<button type="button" class="gc-vote-btn" data-thread-foot-revise="">Change something<\/button><button type="button" class="dev-request-primary" data-thread-foot-build="">Build it<\/button>/);
+  assert.equal(message('project:topic.card.foot.build'), message('messages:bot.plan.build'), 'the chat card\'s words');
+  assert.equal(message('project:topic.card.foot.changePlan'), message('messages:bot.plan.change'));
+  // Nothing to press once Build it is on its way, while a change to the plan is, or once it is decided.
+  assert.equal(renderComponent(PLAN, 'PlanActions', { ctl: ctl({ busy: true }) }), '');
+  assert.equal(renderComponent(PLAN, 'PlanActions', { ctl: ctl({ plan: { ...waiting, changing: true } }) }), '');
+  assert.equal(renderComponent(PLAN, 'PlanActions', { ctl: ctl({ plan: { ...waiting, state: 'building' } }) }), '');
+  assert.equal(renderComponent(PLAN, 'PlanActions', { ctl: ctl({ plan: null }) }), '');
+  assert.equal(card.planWaitsForBuild(ctl()), true);
+  assert.equal(card.planWaitsForBuild(ctl({ busy: true })), false);
+  // Build it sends the answers picked in the card; a question left alone goes with its suggested answer.
+  assert.deepEqual(card.answersOf(waiting, [null]), ['The first']);
+  assert.deepEqual(card.answersOf(waiting, ['All of them']), ['All of them']);
+  // A refused Build it is said under the buttons.
+  assert.match(renderComponent(PLAN, 'PlanRefused', { ctl: ctl({ refused: 'project:topic.request.botPlan.refused.other' }) }),
+    new RegExp(`<p class="dev-thread-foot-also" role="status" data-request-plan-refused="">${message('project:topic.request.botPlan.refused.other')}</p>`));
+  assert.equal(renderComponent(PLAN, 'PlanRefused', { ctl: ctl() }), '');
+  // The card draws the plan and its questions, then the row right under it, and no Build it of its own.
+  const drawn = renderComponent(PLAN, 'RequestPlan', { slug: 'bake', number: 9122, ctl: ctl() });
+  assert.match(drawn, /data-request-plan="open"/);
+  assert.match(drawn, /The first line is set larger\./);
+  assert.match(drawn, /Which line\?/, 'its questions stay in the card');
+  assert.match(drawn, /data-request-plan-acts=""><button type="button" class="gc-vote-btn" data-thread-foot-revise="">Change something<\/button><button type="button" class="dev-request-primary" data-thread-foot-build="">Build it<\/button>/);
+  assert.ok(drawn.indexOf('The first line is set larger.') < drawn.indexOf('data-request-plan-acts'), 'the buttons come after the plan\'s lines');
+  assert.doesNotMatch(drawn, /data-bot-plan-build|data-bot-plan-change/);
+  // Nothing to press once Build it is on its way, nor while a change to the plan is on its way.
+  assert.doesNotMatch(renderComponent(PLAN, 'RequestPlan', { slug: 'bake', number: 9122, ctl: ctl({ busy: true }) }), /data-request-plan-acts/);
+  assert.doesNotMatch(renderComponent(PLAN, 'RequestPlan', { slug: 'bake', number: 9122, ctl: ctl({ plan: { ...waiting, changing: true } }) }), /data-request-plan-acts/);
+  // A refused Build it draws the buttons again, with the refusal line under them.
+  const refused = renderComponent(PLAN, 'RequestPlan', { slug: 'bake', number: 9122, ctl: ctl({ refused: 'project:topic.request.botPlan.refused.other' }) });
+  assert.match(refused, /data-request-plan-acts/);
+  assert.match(refused, new RegExp(`<p class="dev-thread-foot-also" role="status" data-request-plan-refused="">${message('project:topic.request.botPlan.refused.other')}</p>`));
+  const src = read(PLAN);
+  assert.match(src, /actions=\{false\}\s+picked=\{ctl\.picked\}\s+onPick=\{ctl\.pick\}/);
+  // The chat's card keeps its own buttons.
+  const view = read('frontend/src/features/messages/bot-plan-view.tsx');
+  assert.match(view, /actions = true, picked: hostPicked, onPick,/);
+  assert.match(view, /\{open && actions \? \(/);
+  // The foot draws neither the buttons nor the refusal, and keeps Read plan only for a plan with no card of its own.
+  const head = read('frontend/src/features/dev-board/topic/request-head.tsx');
+  assert.doesNotMatch(head, /PlanFootActions|PlanRefused/);
+  assert.match(head, /const plan = s\.closed \|\| planCtl\?\.plan \? null : newestPlan\(specs\);/);
 });
 
 // #6860 (19 Nov 2026): a plan whose build is over is drawn with what became

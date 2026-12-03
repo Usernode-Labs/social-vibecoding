@@ -16,7 +16,7 @@ const http = require('node:http');
 const net = require('node:net');
 const { brotliCompressSync } = require('node:zlib');
 
-const { createGate, HEALTH_PATH } = require('../scripts/app-gate');
+const { createGate, HEALTH_PATH, DRAIN_MS } = require('../scripts/app-gate');
 const { createActivity } = require('../src/services/gateway-activity');
 const kubernetes = require('../src/services/kubernetes');
 
@@ -472,6 +472,172 @@ test('a refused WebSocket handshake gets the refusal and nothing else', async ()
   assert.match(data, /Not found$/);
 });
 
+// ── Kept connections to an app ──────────────────────────────────────────
+
+// An app that counts its connections and, on a path starting with /cut,
+// drops the connection instead of answering: on the second request a
+// connection carries (`/cut-kept`, as an app closing an idle connection
+// just as the gate reuses it) or on the first (`/cut-new`).
+async function connectionCountingApp() {
+  const seen = { connections: 0, requests: [] };
+  const perSocket = new WeakMap();
+  const server = http.createServer((req, res) => {
+    const nth = (perSocket.get(req.socket) || 0) + 1;
+    perSocket.set(req.socket, nth);
+    seen.requests.push(`${req.method} ${req.url} #${nth}`);
+    if ((req.url === '/cut-kept' && nth === 2) || req.url === '/cut-new') {
+      req.socket.destroy();
+      return;
+    }
+    req.resume();
+    req.on('end', () => {
+      res.writeHead(200, { 'content-type': 'text/plain' });
+      res.end(`answer ${nth}`);
+    });
+  });
+  server.on('connection', () => { seen.connections += 1; });
+  const port = await listen(server);
+  return { server, port, seen };
+}
+
+function sendTo(port, pathname, method = 'GET', body = null) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, path: pathname, method, agent: false,
+      headers: { host: 'a.onhomeroom.com' } }, (res) => {
+      let text = '';
+      res.on('data', (c) => { text += c; });
+      res.on('end', () => resolve({ status: res.statusCode, text }));
+    });
+    req.on('error', reject);
+    if (body) req.write(body);
+    req.end();
+  });
+}
+
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test('a connection to an app left idle is closed by the gate before the app would close it', async () => {
+  const app2 = await connectionCountingApp();
+  const kept = createGate({ platformUrl: `http://127.0.0.1:${platformPort}`,
+    resolveUpstream: () => ({ host: '127.0.0.1', port: app2.port }), anonCacheMs: 0, upstreamIdleMs: 250, log: silent });
+  const port = await listen(kept);
+  try {
+    assert.equal((await sendTo(port, '/one')).status, 200);
+    await pause(20);
+    assert.equal((await sendTo(port, '/two')).status, 200);
+    assert.equal(app2.seen.connections, 1, 'a request soon after reuses the kept connection');
+    await pause(700);
+    assert.equal((await sendTo(port, '/three')).status, 200);
+    assert.equal(app2.seen.connections, 2, 'one after the idle limit opens a new one');
+  } finally {
+    await close(kept);
+    await close(app2.server);
+  }
+});
+
+test('a read whose kept connection the app drops is sent once more on a new one; a write, or a new connection, is not', async () => {
+  const app2 = await connectionCountingApp();
+  const warned = [];
+  const kept = createGate({ platformUrl: `http://127.0.0.1:${platformPort}`,
+    resolveUpstream: () => ({ host: '127.0.0.1', port: app2.port }), anonCacheMs: 0,
+    log: { error() {}, warn: (...args) => warned.push(args.join(' ')) } });
+  const port = await listen(kept);
+  try {
+    assert.equal((await sendTo(port, '/warm')).status, 200);
+    await pause(20);
+    const read = await sendTo(port, '/cut-kept');
+    assert.deepEqual(read, { status: 200, text: 'answer 1' });
+    assert.deepEqual(app2.seen.requests, ['GET /warm #1', 'GET /cut-kept #2', 'GET /cut-kept #1']);
+    assert.equal(app2.seen.connections, 2);
+    assert.ok(warned.some((w) => /sending once more on a new one/.test(w)), warned.join('\n'));
+
+    // A write is never sent twice: the app may have acted on it.
+    app2.seen.requests.length = 0;
+    assert.equal((await sendTo(port, '/warm')).status, 200);
+    await pause(20);
+    const write = await sendTo(port, '/cut-kept', 'POST', 'x=1');
+    assert.deepEqual(write, { status: 503, text: 'restarting' });
+    assert.deepEqual(app2.seen.requests, ['GET /warm #1', 'POST /cut-kept #2']);
+
+    // A new connection dropped is the app failing, not the race: not resent.
+    app2.seen.requests.length = 0;
+    const fresh = await sendTo(port, '/cut-new');
+    assert.equal(fresh.status, 503);
+    assert.deepEqual(app2.seen.requests, ['GET /cut-new #1']);
+  } finally {
+    await close(kept);
+    await close(app2.server);
+  }
+});
+
+// ── A release: the replaced gate drains ─────────────────────────────────
+
+function getFrom(port, pathname, agent) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, path: pathname, agent,
+      headers: { host: 'a.onhomeroom.com' } }, (res) => {
+      let text = '';
+      res.on('data', (c) => { text += c; });
+      res.on('end', () => resolve({ status: res.statusCode, text }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+test('a replaced gate finishes the answer in flight, then closes, and takes nothing new', async () => {
+  let arrived; const reached = new Promise((r) => { arrived = r; });
+  let answer; const held = new Promise((r) => { answer = r; });
+  const slow = http.createServer(async (req, res) => {
+    arrived();
+    await held;
+    res.writeHead(200, { 'content-type': 'text/plain' });
+    res.end('finished');
+  });
+  const slowPort = await listen(slow);
+  const replaced = createGate({ platformUrl: `http://127.0.0.1:${platformPort}`,
+    resolveUpstream: () => ({ host: '127.0.0.1', port: slowPort }), anonCacheMs: 0, log: silent });
+  const port = await listen(replaced);
+  const agent = new http.Agent({ keepAlive: true });
+  try {
+    const inFlight = getFrom(port, '/in-flight', agent);
+    await reached;
+    const started = Date.now();
+    const drained = replaced.drain(5000);
+    await assert.rejects(getFrom(port, '/too-late', agent), { code: 'ECONNREFUSED' });
+    answer();
+    assert.deepEqual(await inFlight, { status: 200, text: 'finished' });
+    // Its kept-alive connection is closed as soon as the answer has gone,
+    // not at the deadline or the keep-alive timeout.
+    await drained;
+    assert.ok(Date.now() - started < 2000, `drained after ${Date.now() - started} ms`);
+  } finally {
+    agent.destroy();
+    await close(slow);
+  }
+});
+
+test('at its deadline a replaced gate ends what is still open, such as a WebSocket', async () => {
+  const replaced = createGate({ platformUrl: `http://127.0.0.1:${platformPort}`,
+    resolveUpstream: () => ({ host: '127.0.0.1', port: appPort }), anonCacheMs: 0, log: silent });
+  const port = await listen(replaced);
+  const socket = await new Promise((resolve, reject) => {
+    const s = net.connect(port, '127.0.0.1', () => {
+      s.write(['GET /ws HTTP/1.1', 'host: a.onhomeroom.com', 'connection: Upgrade', 'upgrade: websocket',
+        'sec-websocket-key: dGhlIHNhbXBsZSBub25jZQ==', 'sec-websocket-version: 13'].join('\r\n') + '\r\n\r\n');
+    });
+    let data = '';
+    s.on('data', (d) => { data += d; if (data.includes('\r\n\r\n')) resolve(s); });
+    s.on('error', reject);
+  });
+  const ended = new Promise((resolve) => socket.once('close', resolve));
+  const started = Date.now();
+  await replaced.drain(300);
+  await ended;
+  const took = Date.now() - started;
+  assert.ok(took >= 250 && took < 2000, `ended after ${took} ms`);
+});
+
 // ── Routing: the switch, and what it writes ─────────────────────────────
 
 const CFG = { ingressClassName: 'cilium', appTlsSecretName: 'social-apps-wildcard-tls' };
@@ -541,6 +707,56 @@ test('the gate Deployment: two replicas, never both down, no credentials, asks o
   assert.equal(d.spec.template.metadata.labels['app.kubernetes.io/name'], 'usernode-app-gate');
   assert.notEqual(d.metadata.labels['app.kubernetes.io/managed-by'], 'social-vibecoding-runtime',
     'not listed as an app');
+});
+
+test('a replaced gate keeps serving until the ingress stops sending to it, then drains within its grace', () => {
+  // Envoy hears that a Pod left the Service a moment after the Pod is
+  // signalled, and retries nothing: a gate that stopped at once turned that
+  // moment into 503s for every app (2 Dec 2026).
+  const d = kubernetes._appGateDeploymentManifestForTest({
+    namespace: 'social-apps', image: 'registry/platform@sha256:abc',
+    cfg: { generatedAppServiceAccount: 'social-generated-app' },
+    platformUrl: 'http://social-vibecoding.social-platform.svc.cluster.local:3000',
+  });
+  const pod = d.spec.template.spec;
+  const { lifecycle } = pod.containers[0];
+  assert.deepEqual(lifecycle, { preStop: { sleep: { seconds: 5 } } });
+  assert.ok(pod.terminationGracePeriodSeconds >= lifecycle.preStop.sleep.seconds + DRAIN_MS / 1000 + 2,
+    'the sleep and the drain both end before the kubelet kills it');
+});
+
+test('the gate Deployment runs where the apps run, one replica per host', () => {
+  // The edge sends requests to the two replicas in turn. With one of them in
+  // the other zone, every second app request crossed between the sites three
+  // times: 108 ms where the near replica took 5 (1 Dec 2026).
+  const manifest = (cfg) => kubernetes._appGateDeploymentManifestForTest({
+    namespace: 'social-apps', image: 'registry/platform@sha256:abc', cfg,
+    platformUrl: 'http://social-vibecoding.social-platform.svc.cluster.local:3000',
+  });
+  const d = manifest({ generatedAppServiceAccount: 'social-generated-app',
+    previewDatabaseNamespace: 'database-ns', previewDatabaseCluster: 'writer-cluster' });
+  const pod = d.spec.template.spec;
+  assert.deepEqual(pod.affinity, { podAffinity: { preferredDuringSchedulingIgnoredDuringExecution: [{
+    weight: 100,
+    podAffinityTerm: {
+      namespaces: ['database-ns'],
+      labelSelector: { matchLabels: { 'cnpg.io/cluster': 'writer-cluster', 'cnpg.io/instanceRole': 'primary' } },
+      topologyKey: 'topology.kubernetes.io/zone',
+    },
+  }] } }, 'the database primary’s zone, which apps and previews prefer too');
+  assert.equal(pod.affinity.podAffinity.requiredDuringSchedulingIgnoredDuringExecution, undefined,
+    'a preference: a full zone still schedules the gate');
+  const spread = [{
+    maxSkew: 1, topologyKey: 'kubernetes.io/hostname', whenUnsatisfiable: 'ScheduleAnyway',
+    nodeAffinityPolicy: 'Honor', nodeTaintsPolicy: 'Honor',
+    labelSelector: { matchLabels: d.spec.selector.matchLabels },
+  }];
+  assert.deepEqual(pod.topologySpreadConstraints, spread,
+    'its own spread over hosts, which replaces the scheduler’s default spread across zones');
+  // No database named (a cluster without one): no zone preference, still one per host.
+  const plain = manifest({ generatedAppServiceAccount: 'social-generated-app' }).spec.template.spec;
+  assert.equal(plain.affinity, undefined);
+  assert.deepEqual(plain.topologySpreadConstraints, spread);
 });
 
 function fakeNetworking(ingresses) {
