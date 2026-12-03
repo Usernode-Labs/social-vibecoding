@@ -223,6 +223,8 @@ async function buildAndDeployStagingInner(config, session, app, commitHash, { at
   // the build as well as the checks (#4696).
   const timings = { startedAt: buildStartedAt };
   reportBuildStep(config, session, 'source_fetch', timings, buildStartedAt);
+  // The Wasm twin's work (wasm-runtime startTwin), when this preview has one.
+  let twinWork = null;
 
   try {
     // 1. Clone the PR branch
@@ -293,6 +295,7 @@ async function buildAndDeployStagingInner(config, session, app, commitHash, { at
     const wasmPreviews = require('./wasm-previews');
     const twinDb = await wasmPreviews.enabledFor(config, getPool(config), app.id).catch(() => false)
       ? wasmPreviews.twinDb(attempt.dbName) : null;
+    const twinHost = twinDb ? caddy.stagingHostname(app.slug, `s${session.id}${wasmPreviews.HOST_SUFFIX}`) : null;
     const rootOnly = !applicationRuntime.buildReadsWholeSource(config) && !twinDb;
 
     await docker.execFileAsync('rm', ['-rf', cloneDir]).catch(() => {});
@@ -516,15 +519,19 @@ async function buildAndDeployStagingInner(config, session, app, commitHash, { at
         timings.cloneMs = Date.now() - cloneStartedAt;
       }
     };
-    // The twin's database, beside the image and the clone; its module once
-    // the Node preview is up (finishTwin). Never the preview's failure: what
-    // fails is logged and the preview serves without a twin.
-    // Only on the preview database server, which the data service reaches:
-    // refused before any copy is made when that server is not taking clones.
-    const twinStartedAt = Date.now();
-    const twinWork = twinDb ? Promise.allSettled([
-      dbManager.cloneDatabase(prodDbName, twinDb, { viaTemplate: true, previewServerOnly: true }),
-    ]) : null;
+    // The Wasm twin, beside the image and the clone: its database copy,
+    // its module (the runner makes its stylesheet in Wasm), its setup and
+    // route; finishTwin takes it once the Node preview is up. Never the
+    // preview's failure: what fails is logged and the preview serves
+    // without a twin. Its copy goes only to the preview database server,
+    // which the data service reaches: refused before any copy is made when
+    // that server is not taking clones.
+    if (twinDb) {
+      twinWork = require('./wasm-runtime').startTwin(config, getPool(config), {
+        app, sessionId: session.id, db: twinDb, hostname: twinHost, sourceDir: cloneDir,
+        clone: () => dbManager.cloneDatabase(prodDbName, twinDb, { viaTemplate: true, previewServerOnly: true }),
+      });
+    }
     let build, cloned;
     try {
       if (parallelPreparation) {
@@ -542,9 +549,9 @@ async function buildAndDeployStagingInner(config, session, app, commitHash, { at
         cloned = await cloneDatabase();
       }
     } finally {
-      if (twinWork) await twinWork;
-      // A twin's build reads the checkout after the deploy (finishTwin).
-      if (!twinDb) await docker.execFileAsync('rm', ['-rf', cloneDir]).catch(() => {});
+      // The twin reads the tree once, as it starts; then the checkout goes.
+      if (twinWork) await twinWork.archived.catch(() => {});
+      await docker.execFileAsync('rm', ['-rf', cloneDir]).catch(() => {});
     }
     // The clone says which server it was made on (the preview server when
     // STAGING_DB_ADMIN_URL names one). The container keeps this URL for its
@@ -636,7 +643,7 @@ async function buildAndDeployStagingInner(config, session, app, commitHash, { at
     }
     const { hostname, url: stagingUrl } = deployed;
     const twin = twinWork ? await finishTwin(config, {
-      app, session, db: twinDb, work: await twinWork, sourceDir: cloneDir, startedAt: twinStartedAt,
+      app, session, db: twinDb, hostname: twinHost, early: twinWork,
       nodeRef: { runtimeKind: deployed.runtimeKind, runtimeName: deployed.runtimeName },
     }) : null;
 
@@ -684,6 +691,12 @@ async function buildAndDeployStagingInner(config, session, app, commitHash, { at
     };
   } catch (err) {
     log.error('staging', 'Staging build failed', { sessionId: session.id, err: err.message });
+    // A twin still at work stops, and nothing of it outlives the attempt
+    // (its copy goes with the attempt's databases).
+    if (twinWork) {
+      twinWork.abort();
+      await twinWork.settled;
+    }
     // Cleanup on failure — short grace, this container is being discarded.
     // Best-effort (the build already failed; nothing downstream forgets this
     // container, and the by-name sweeper is the backstop) but logged rather
@@ -709,45 +722,29 @@ async function buildAndDeployStagingInner(config, session, app, commitHash, { at
   }
 }
 
-// The Wasm twin's last steps once the Node preview is up: its database's
-// login, the app's setup run and its route (services/wasm-runtime.js). Its
+// The Wasm twin once the Node preview is up (wasm-runtime finishTwin): its
 // record, or null with the reason logged: a twin never fails the preview.
-async function finishTwin(config, { app, session, db, work, sourceDir, nodeRef, startedAt }) {
-  const wasmRuntime = require('./wasm-runtime');
-  // The Node preview's publication waits for this, so it has a deadline of
-  // its own (wasm-runtime TWIN_DEADLINE_MS): past it, no twin this time.
-  const deadline = AbortSignal.timeout(wasmRuntime.TWIN_DEADLINE_MS);
-  // When each step ended, from the twin's database copy starting: the pilot
-  // reads them for how long a twin takes to be ready (its W4).
-  const timeline = {};
-  const mark = (step) => { timeline[step] = Date.now() - startedAt; };
+// The timeline says when each step ended, from the twin's start beside the
+// image build: the pilot reads `routed` for how long a twin takes to be
+// ready (its W4), and `previewUp` for when the Node preview was.
+async function finishTwin(config, { app, session, db, hostname, early, nodeRef }) {
   try {
-    const [clonedTwin] = work;
-    mark('cloned');
-    if (clonedTwin.status === 'rejected') {
-      log.warn('staging', 'Wasm twin not built', { sessionId: session.id, app: app.slug, err: clonedTwin.reason?.message });
-      return null;
-    }
-    const stylesheet = await wasmRuntime.nodeStylesheet(config, nodeRef, { signal: deadline });
-    const built = await wasmRuntime.buildModule(config, getPool(config), { app, sourceDir, stylesheet, signal: deadline });
-    mark('built');
-    const twin = await wasmRuntime.prepareTwin(config, {
-      app, sessionId: session.id, db, cloned: clonedTwin.value, moduleHash: built.moduleHash, signal: deadline,
-      hostname: caddy.stagingHostname(app.slug, `s${session.id}${require('./wasm-previews').HOST_SUFFIX}`),
+    const done = await require('./wasm-runtime').finishTwin(config, getPool(config), early, {
+      app, sessionId: session.id, db, hostname, nodeRef,
     });
-    mark('routed');
+    // stylesheet: made (`built`) in Wasm, or why not, when the Node
+    // preview's was sent instead (nodeStylesheetBytes).
     log.info('staging', 'Wasm twin ready', {
-      sessionId: session.id, app: app.slug, url: twin.url, moduleBytes: built.size, buildMs: built.ms,
-      setupMs: twin.setupMs, stylesheetBytes: stylesheet ? stylesheet.length : 0, timeline,
+      sessionId: session.id, app: app.slug, url: done.twin.url, moduleBytes: done.built.size, buildMs: done.built.ms,
+      setupMs: done.twin.setupMs, stylesheet: done.made.stylesheet, stylesheetReason: done.made.stylesheetReason,
+      stylesheetMs: done.made.stylesheetMs, nodeStylesheetBytes: done.nodeBytes, timeline: done.timeline,
     });
-    return { ...twin, timeline };
+    return { ...done.twin, timeline: done.timeline };
   } catch (err) {
     log.warn('staging', 'Wasm twin not ready', {
-      sessionId: session.id, app: app.slug, err: err.message, timedOut: deadline.aborted, timeline,
+      sessionId: session.id, app: app.slug, err: err.message, timedOut: Boolean(err.timedOut), timeline: early.timeline,
     });
     return null;
-  } finally {
-    await docker.execFileAsync('rm', ['-rf', sourceDir]).catch(() => {});
   }
 }
 

@@ -4,9 +4,20 @@
 // gets one; runtime/wasm/README.md describes the runtime): what the
 // preview's build does for it, beside the Node preview it already makes.
 //
+//   startTwin     as the preview's build starts, beside its Node image: the
+//                 twin's database copy and its module at once, then its
+//                 setup and route (pilot threshold W4: a twin ready within
+//                 15 s of its database copy starting, measured in its
+//                 timeline as `routed`).
+//   finishTwin    once the Node preview is up: the twin startTwin made, or,
+//                 for a module the runner could give no stylesheet, the
+//                 module again with the Node preview's, then setup and route.
 //   buildModule   the commit's tree goes to a runner, which bundles and
 //                 compiles it inside its microVM and answers the module; the
 //                 platform stores it by its SHA-256 and runs nothing of it.
+//                 The runner makes the project's stylesheet in Wasm when its
+//                 build is the template's Tailwind command
+//                 (runtime/wasm/README.md, "The stylesheet").
 //   prepareTwin   after its database is cloned: the owner login gets the
 //                 password the data service derives, the app's setup code
 //                 runs once against it (what a container does at every boot),
@@ -74,15 +85,17 @@ async function readReason(res) {
 }
 
 /**
- * Build the commit's module on a runner and store it. Answers
- * { moduleHash, size, ms }. A build the runner refuses (an npm package the
- * adapters do not cover, a syntax error) throws with `wasmBuild: true` and
- * the runner's reason.
+ * Build the commit's module on a runner and store it, from `archive` (the
+ * tree as sourceArchive read it) or `sourceDir`. Answers { moduleHash, size,
+ * ms, stylesheet, stylesheetReason, stylesheetMs }: `stylesheet` is how the
+ * module got public/tailwind.css (stylesheetOf). A build the runner refuses
+ * (an npm package the adapters do not cover, a syntax error) throws with
+ * `wasmBuild: true` and the runner's reason.
  */
-async function buildModule(config, pool, { app, sourceDir, stylesheet = null, signal = null }) {
+async function buildModule(config, pool, { app, sourceDir = null, archive = null, stylesheet = null, signal = null }) {
   const started = Date.now();
   await untilAborted(kubernetes().ensureWasmBackends(config), signal);
-  const archive = await sourceArchive(sourceDir);
+  if (!archive) archive = await sourceArchive(sourceDir);
   // The stylesheet, when there is one, goes first and the runner places it
   // (runtime/wasm/README.md, "Build"): the platform writes nothing into the tree.
   const css = stylesheet && stylesheet.length ? stylesheet : null;
@@ -105,7 +118,101 @@ async function buildModule(config, pool, { app, sourceDir, stylesheet = null, si
     `INSERT INTO wasm_modules (sha256, bytes, size, app_id) VALUES ($1, $2, $3, $4)
      ON CONFLICT (sha256) DO UPDATE SET used_at = NOW()`,
     [moduleHash, bytes, bytes.length, app.id]);
-  return { moduleHash, size: bytes.length, ms: Date.now() - started };
+  const madeMs = res.headers.get('x-wasm-stylesheet-ms');
+  return { moduleHash, size: bytes.length, ms: Date.now() - started, ...stylesheetOf(res, Boolean(css)), stylesheetMs: madeMs == null ? null : Number(madeMs) };
+}
+
+/**
+ * How the module got its stylesheet, from the runner's `x-wasm-stylesheet`:
+ * `sent` (the platform's), `built` (made in Wasm), or `none` or `failed`
+ * with the reason. A runner from before it says nothing: sent, or none.
+ */
+function stylesheetOf(res, sent) {
+  const said = String(res.headers.get('x-wasm-stylesheet') || '').trim();
+  if (!said) return { stylesheet: sent ? 'sent' : 'none', stylesheetReason: sent ? null : 'the runner does not make stylesheets' };
+  const i = said.indexOf(';');
+  if (i < 0) return { stylesheet: said, stylesheetReason: null };
+  return { stylesheet: said.slice(0, i).trim(), stylesheetReason: said.slice(i + 1).trim() || null };
+}
+
+/**
+ * The twin, started with its preview's build, beside the Node image. Its
+ * database copy (`clone`, which makes it) and its module at once, from the
+ * tree read once here; then, when the runner made the module's stylesheet,
+ * the app's setup and the twin's route. Answers at once:
+ *   archived  settles once the tree is read: the checkout may go then;
+ *   settled   never rejects: { cloned, built, twin, error } (the first two
+ *             as Promise.allSettled has them), once nothing runs any more;
+ *   abort()   stops what can be stopped (the copy finishes first);
+ *   timeline  when each step ended, in ms from `startedAt`.
+ * A module the runner could give no stylesheet is not set up here:
+ * finishTwin builds it again with the Node preview's.
+ */
+function startTwin(config, pool, { app, sessionId, db, hostname, sourceDir, clone, startedAt = Date.now() }) {
+  const stop = new AbortController();
+  const timeline = {};
+  const mark = (step) => { timeline[step] = Date.now() - startedAt; };
+  const archived = sourceArchive(sourceDir);
+  archived.catch(() => {}); // its rejection is the build's, read below
+  const cloning = Promise.resolve().then(clone).then((v) => { mark('cloned'); return v; });
+  const building = archived.then((archive) => buildModule(config, pool, { app, archive, signal: stop.signal }))
+    .then((v) => { mark('built'); return v; });
+  const settled = (async () => {
+    const [cloned, built] = await Promise.allSettled([cloning, building]);
+    const out = { cloned, built, twin: null, error: null };
+    if (cloned.status !== 'fulfilled' || built.status !== 'fulfilled' || built.value.stylesheet !== 'built') return out;
+    try {
+      out.twin = await prepareTwin(config, {
+        app, sessionId, db, cloned: cloned.value, moduleHash: built.value.moduleHash, hostname, signal: stop.signal,
+      });
+      mark('routed');
+    } catch (err) {
+      out.error = err;
+    }
+    return out;
+  })();
+  return { archived, settled, abort: () => stop.abort(), timeline, startedAt };
+}
+
+/**
+ * The twin startTwin started, once its Node preview is up; the preview's
+ * publication waits for this, at most TWIN_DEADLINE_MS (`deadlineMs`), then
+ * stops the twin's work and goes on without one. Answers { twin, built,
+ * made, nodeBytes, timeline }: twin as the preview machine keeps it
+ * (workflow/preview/machine.ts Served.twin), built the module it serves,
+ * made how the runner answered for a stylesheet of its own, nodeBytes the
+ * Node preview's stylesheet when it was sent instead. Throws why there is
+ * none (`timedOut` when the deadline passed).
+ */
+async function finishTwin(config, pool, early, { app, sessionId, db, hostname, nodeRef, deadlineMs = TWIN_DEADLINE_MS }) {
+  const { timeline } = early;
+  const mark = (step) => { timeline[step] = Date.now() - early.startedAt; };
+  mark('previewUp');
+  const deadline = AbortSignal.timeout(deadlineMs);
+  const stopEarly = () => early.abort();
+  deadline.addEventListener('abort', stopEarly, { once: true });
+  const late = (err) => Object.assign(err, { timedOut: deadline.aborted });
+  try {
+    const got = await early.settled;
+    if (got.cloned.status !== 'fulfilled') throw late(new Error(`The twin's database was not copied: ${got.cloned.reason?.message}`));
+    if (got.built.status !== 'fulfilled') throw late(got.built.reason instanceof Error ? got.built.reason : new Error(String(got.built.reason)));
+    if (got.error) throw late(got.error);
+    const made = got.built.value;
+    if (got.twin) return { twin: got.twin, built: made, made, nodeBytes: null, timeline };
+    // No stylesheet made in Wasm: the module again, with the Node preview's.
+    const stylesheet = await nodeStylesheet(config, nodeRef, { signal: deadline });
+    const built = await buildModule(config, pool, { app, archive: await early.archived, stylesheet, signal: deadline });
+    mark('rebuilt');
+    const twin = await prepareTwin(config, {
+      app, sessionId, db, cloned: got.cloned.value, moduleHash: built.moduleHash, hostname, signal: deadline,
+    });
+    mark('routed');
+    return { twin, built, made, nodeBytes: stylesheet ? stylesheet.length : 0, timeline };
+  } catch (err) {
+    throw late(err);
+  } finally {
+    deadline.removeEventListener('abort', stopEarly);
+  }
 }
 
 /**
@@ -147,7 +254,8 @@ async function removeTwin(config, { appId, sessionId }) {
  * the same commit: its image built it from the project's own Tailwind
  * config, which the platform never runs. Sent to the runner beside the
  * source (buildModule), never written into the checkout, so the twin's
- * module carries it. Best effort: a twin without it still works.
+ * module carries it: for a project whose stylesheet the runner does not
+ * make itself (finishTwin). Best effort: a twin without it still works.
  */
 async function nodeStylesheet(config, nodeRef, { signal = null, retriesMs = STYLESHEET_RETRIES_MS } = {}) {
   const origin = require('./application-runtime').appOrigin(config, nodeRef);
@@ -234,5 +342,5 @@ async function sweepModules(pool) {
 
 module.exports = {
   MAX_SOURCE_BYTES, MAX_STYLESHEET_BYTES, TWIN_DEADLINE_MS, twinRuntimeName, sourceArchive, buildModule, nodeStylesheet,
-  prepareTwin, removeTwin, moduleBytes, sweepModules,
+  startTwin, finishTwin, prepareTwin, removeTwin, moduleBytes, sweepModules,
 };

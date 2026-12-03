@@ -1,0 +1,14 @@
+{
+  "name": "wasm-stylesheet",
+  "private": true,
+  "description": "The project's Tailwind stylesheet, built in Wasm (../README.md, \"The stylesheet\"). Versions as the app template's lockfile has them.",
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "path-browserify": "1.0.1",
+    "postcss": "8.5.28",
+    "tailwindcss": "3.4.17"
+  },
+  "overrides": {
+    "postcss-selector-parser": "7.1.7"
+  }
+}

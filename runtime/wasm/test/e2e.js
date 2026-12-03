@@ -1,6 +1,9 @@
 'use strict';
 // The end-to-end check, driven by e2e.sh once its containers are up:
-//   1. build the grocery-list and sign-up-sheet projects through runner A;
+//   1. build the grocery-list and sign-up-sheet projects through runner A:
+//      the grocery list's stylesheet made by the runner in Wasm, the sign-up
+//      sheet's sent beside its source; a stylesheet the runner does not make
+//      (none, failed, a config that makes a host call) still gets a module;
 //   2. run each one's setup through runner B (which fetches the module by hash);
 //   3. walk through each app on its Node twin and its Wasm twin and compare
 //      every answer (status, content type, body with times normalised);
@@ -42,12 +45,13 @@ const PG_CONTAINER = env('PG_CONTAINER');
 const runnerToken = fs.readFileSync(path.join(KEYS, 'runner.token'), 'utf8').trim();
 
 const APPS = {
-  grocery: { app: 201, ses: 301, db: 'app_grocery_staging_s301_a1b2c3_w', name: 'Grocery Test', slug: 'grocery-test', node: env('NODE_GROCERY'), tgz: env('GROCERY_TGZ') },
+  // makeCss: the runner makes the stylesheet (none is sent beside the source).
+  grocery: { app: 201, ses: 301, db: 'app_grocery_staging_s301_a1b2c3_w', name: 'Grocery Test', slug: 'grocery-test', node: env('NODE_GROCERY'), tgz: env('GROCERY_TGZ'), makeCss: true },
   signup: { app: 202, ses: 302, db: 'app_signup_staging_s302_d4e5f6_w', name: 'Signup Test', slug: 'signup-test', node: env('NODE_SIGNUP'), tgz: env('SIGNUP_TGZ') },
 };
 if (process.env.WW_TGZ) {
   // World Weather goes to runner A: its outside services are private addresses here.
-  APPS.ww = { app: 203, ses: 303, db: 'app_ww_staging_s303_c0ffee_w', name: 'World Weather', slug: 'world-weather', node: env('NODE_WW'), tgz: env('WW_TGZ'), runner: RUNNER_A };
+  APPS.ww = { app: 203, ses: 303, db: 'app_ww_staging_s303_c0ffee_w', name: 'World Weather', slug: 'world-weather', node: env('NODE_WW'), tgz: env('WW_TGZ'), runner: RUNNER_A, makeCss: true };
 }
 const PEOPLE = { alice: 7, bob: 8, carol: 9 };
 
@@ -84,10 +88,12 @@ function sql(db, query) {
 async function build(name) {
   const a = APPS[name];
   const t0 = Date.now();
-  // The built stylesheet goes beside the source, first in the body (<tgz>.css).
+  // The built stylesheet goes beside the source, first in the body (<tgz>.css),
+  // unless the runner is to make it.
   const headers = { authorization: `Bearer ${runnerToken}` };
   let source = fs.readFileSync(a.tgz);
-  if (fs.existsSync(a.tgz + '.css')) {
+  const send = !a.makeCss && fs.existsSync(a.tgz + '.css');
+  if (send) {
     const css = fs.readFileSync(a.tgz + '.css');
     headers['x-wasm-stylesheet-length'] = String(css.length);
     source = Buffer.concat([css, source]);
@@ -100,7 +106,61 @@ async function build(name) {
   check(crypto.createHash('sha256').update(body).digest('hex') === sha, `build ${name}: x-module-sha256 names the bytes`);
   fs.writeFileSync(path.join(MODULES, sha), body);
   a.mod = sha;
-  summary.builds[name] = { ms: Number(res.headers['x-build-ms']), wall_ms: wall, module_bytes: body.length, bundle_bytes: Number(res.headers['x-bundle-bytes']), files_bytes: Number(res.headers['x-files-bytes']), source_bytes: fs.statSync(a.tgz).size };
+  const css = String(res.headers['x-wasm-stylesheet'] || '');
+  const want = send ? 'sent' : 'built';
+  check(css.split(';')[0] === want, `build ${name}: the stylesheet was ${want}`, css);
+  summary.builds[name] = {
+    ms: Number(res.headers['x-build-ms']), wall_ms: wall, module_bytes: body.length, bundle_bytes: Number(res.headers['x-bundle-bytes']), files_bytes: Number(res.headers['x-files-bytes']), source_bytes: fs.statSync(a.tgz).size,
+    stylesheet: css, stylesheet_ms: res.headers['x-wasm-stylesheet-ms'] ? Number(res.headers['x-wasm-stylesheet-ms']) : undefined,
+  };
+}
+
+/** A small project's tree as a gzip tar: { path: text }. */
+function smallProject(files) {
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'wasm-e2e-'));
+  for (const [rel, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    fs.writeFileSync(path.join(dir, rel), text);
+  }
+  const tgz = path.join(dir, 'p.tgz');
+  execFileSync('tar', ['-C', dir, '-czf', tgz, ...Object.keys(files)]);
+  return fs.readFileSync(tgz);
+}
+
+async function stylesheetBuilds() {
+  // The template's build, and a config: each still gets its module, and the answer says why it has no stylesheet.
+  const template = (config, build) => smallProject({
+    'package.json': JSON.stringify({ scripts: { build: build || 'npm run build:css', 'build:css': 'tailwindcss -c tailwind.config.js -i styles/tailwind-input.css -o public/tailwind.css --minify' }, devDependencies: { tailwindcss: '3.4.17' } }),
+    'server.js': "const express = require('express');\nconst app = express();\napp.use(express.static(__dirname + '/public'));\napp.listen(3000);\n",
+    'public/index.html': '<p class="p-4 text-red-500">hi</p>',
+    'styles/tailwind-input.css': '@tailwind base;\n@tailwind components;\n@tailwind utilities;\n',
+    'tailwind.config.js': config,
+  });
+  // A host call: what an app's guest writes to ask the runner for something
+  // ('C', then its calls), then the read that waits for the answer.
+  const hostCall = [
+    "const f = Uint8Array.from('C' + JSON.stringify({ calls: [{ k: 'rand', n: 4 }] }), (c) => c.charCodeAt(0));",
+    'const n = new Uint8Array(4); new DataView(n.buffer).setUint32(0, f.length, true);',
+    'Javy.IO.writeSync(1, n); Javy.IO.writeSync(1, f); Javy.IO.readSync(0, new Uint8Array(64));',
+    "module.exports = { content: ['./public/**/*.html'] };",
+  ].join('\n');
+  const cases = [
+    { name: 'made', tgz: template("module.exports = { content: ['./public/**/*.html'] };"), want: 'built', has: null },
+    { name: 'not the template\'s build', tgz: template('module.exports = {};', 'node build.js'), want: 'none', has: 'build script' },
+    { name: 'a plugin it does not have', tgz: template("module.exports = { content: ['./public/**/*.html'], plugins: [require('@tailwindcss/forms')] };"), want: 'failed', has: '@tailwindcss/forms' },
+    { name: 'a config that makes a host call', tgz: template(hostCall), want: 'failed', has: 'host call' },
+  ];
+  summary.builds.stylesheets = {};
+  for (const c of cases) {
+    const res = await request(`${RUNNER_A}/_wasm/build`, { method: 'POST', headers: { authorization: `Bearer ${runnerToken}` }, body: c.tgz });
+    const css = String(res.headers['x-wasm-stylesheet'] || '');
+    check(res.status === 200, `stylesheet, ${c.name}: the module is built`, `${res.status} ${res.body.toString().slice(0, 300)}`);
+    check(css.split(';')[0] === c.want && (!c.has || css.includes(c.has)), `stylesheet, ${c.name}: ${c.want}${c.has ? ` (${c.has})` : ''}`, css);
+    summary.builds.stylesheets[c.name] = css;
+  }
+  // The runner still serves after the process that made a host call was stopped.
+  const again = await request(`${RUNNER_A}/_wasm/build`, { method: 'POST', headers: { authorization: `Bearer ${runnerToken}` }, body: cases[0].tgz });
+  check(again.status === 200 && String(again.headers['x-wasm-stylesheet']) === 'built', 'stylesheet: made again after a stopped one', String(again.headers['x-wasm-stylesheet']));
 }
 
 async function refusedBuild() {
@@ -775,6 +835,7 @@ async function memory() {
     await build('grocery');
     await build('signup');
     await refusedBuild();
+    await stylesheetBuilds();
     await setup('grocery');
     await setup('signup');
     // The data service refuses a pass whose database is not a twin: every query fails, the app answers 500.

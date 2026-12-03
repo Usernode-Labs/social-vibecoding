@@ -1,0 +1,1 @@
+module.exports = { EOL: '\n', platform: () => 'linux', type: () => 'Linux', release: () => '', arch: () => 'x64', homedir: () => '/', tmpdir: () => '/tmp', cpus: () => [], hostname: () => 'stylesheet' };

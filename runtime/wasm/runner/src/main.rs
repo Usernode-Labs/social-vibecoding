@@ -30,6 +30,7 @@ mod lockdown;
 mod modules;
 mod requests;
 mod streams;
+mod stylesheet;
 mod warm;
 mod worker;
 mod workers;
@@ -57,6 +58,8 @@ struct State {
     engine_id: String,
     modules: modules::Store,
     builder: bundle::Builder,
+    /// Makes the stylesheet of a build sent without one (stylesheet.rs).
+    stylesheet: Option<stylesheet::Maker>,
     workers: Arc<workers::Pool>,
     data: Arc<data::DataClient>,
     fetcher: Arc<fetch::Fetcher>,
@@ -160,6 +163,10 @@ async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
     let passes = PassKey::from_base64(&cfg.pass_pubkey)?;
     let engine = engine::compiler()?;
     let (plugin_compiled, engine_id) = compile_plugin(&engine, &cfg)?;
+    let stylesheet_guest = match &cfg.stylesheet {
+        Some(p) => Some(stylesheet::compile(p, &engine)?),
+        None => None,
+    };
     let modules = modules::Store::new(engine, engine_id.clone(), cfg.module_url.clone(), cfg.runner_token.clone(), cfg.module_cache_bytes)?;
     let builder = bundle::Builder::new(
         cfg.guest_dir.clone(),
@@ -208,7 +215,9 @@ async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
         modules_each: 4,
         start_timeout: Duration::from_secs(10),
     });
+    let stylesheet = stylesheet_guest.map(|m| stylesheet::Maker::new(m, workers.clone(), cfg.stylesheet_cpu_limit, cfg.memory_bytes));
     let started = json!({
+        "stylesheet": stylesheet.as_ref().map(|m| short(m.sha()).to_string()),
         "port": port, "engine": engine_id, "workers": cfg.workers, "test_hooks": cfg.test_hooks, "module_url": cfg.module_url.is_some(),
         "warm": cfg.warm, "warm_budget_mb": cfg.warm_budget_bytes >> 20, "apps_max": cfg.apps_max, "spares": cfg.spares, "locked_down": lockdown::ENFORCED, "cpus": cpus,
     });
@@ -222,7 +231,7 @@ async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
         // As live-updates.js batches: writes close together are one event.
         batch: Duration::from_millis(100),
     });
-    let state = Arc::new(State { cfg, passes, engine_id, modules, builder, workers, data, fetcher, identity, rid: AtomicU64::new(rid0), runs: AtomicU64::new(0), warm, requests, streams });
+    let state = Arc::new(State { cfg, passes, engine_id, modules, builder, stylesheet, workers, data, fetcher, identity, rid: AtomicU64::new(rid0), runs: AtomicU64::new(0), warm, requests, streams });
     {
         let st = state.clone();
         tokio::spawn(async move {
@@ -307,8 +316,8 @@ async fn body_of(req: Request<hyper::body::Incoming>, limit: usize) -> Result<By
     }
 }
 
-/// The most a stylesheet sent beside the source may be.
-const MAX_STYLESHEET: usize = 2 << 20;
+/// The most a stylesheet sent beside the source may be (as one made here).
+const MAX_STYLESHEET: usize = stylesheet::MAX_CSS;
 
 /// `x-wasm-stylesheet-length`, if sent: 1 to 2 MiB.
 fn stylesheet_length(headers: &hyper::HeaderMap) -> Result<Option<usize>, String> {
@@ -318,6 +327,20 @@ fn stylesheet_length(headers: &hyper::HeaderMap) -> Result<Option<usize>, String
         return Err(format!("x-wasm-stylesheet-length must be 1 to {MAX_STYLESHEET} bytes"));
     }
     Ok(Some(n))
+}
+
+/// `x-wasm-stylesheet`: the word, then `; ` and the reason for none or failed
+/// (on one line, in visible ASCII, at most 300 characters).
+fn stylesheet_header(o: &stylesheet::Outcome) -> HeaderValue {
+    let text = match o.reason() {
+        Some(why) => {
+            let why: String = why.chars().map(|c| if c.is_ascii_graphic() || c == ' ' { c } else { ' ' }).collect();
+            let why = why.split_whitespace().collect::<Vec<_>>().join(" ");
+            format!("{}; {}", o.word(), why.chars().take(300).collect::<String>())
+        }
+        None => o.word().to_string(),
+    };
+    HeaderValue::from_str(&text).unwrap_or(HeaderValue::from_static("failed"))
 }
 
 fn round(ms: f64) -> f64 {
@@ -335,6 +358,8 @@ async fn build(state: Arc<State>, req: Request<hyper::body::Incoming>) -> Res {
     }
     // `x-wasm-stylesheet-length: N`: the body is N bytes of the built
     // stylesheet, then the gzip tar. The runner puts it at public/tailwind.css.
+    // Without one, the runner makes it if it can; `x-wasm-stylesheet` says
+    // how the module got one: sent, built, or none or failed with the reason.
     let css_len = match stylesheet_length(req.headers()) {
         Ok(n) => n,
         Err(why) => return refuse(StatusCode::UNPROCESSABLE_ENTITY, &why),
@@ -349,21 +374,31 @@ async fn build(state: Arc<State>, req: Request<hyper::body::Incoming>) -> Res {
         None => None,
     };
     let source_bytes = body.len();
-    match state.builder.build(body, stylesheet, &state.modules).await {
+    match state.builder.build(body, stylesheet, state.stylesheet.as_ref(), &state.modules).await {
         Ok(b) => {
+            let (css_ms, css_bytes) = match &b.stylesheet {
+                stylesheet::Outcome::Built { bytes, ms } => (Some(round(*ms)), Some(*bytes)),
+                _ => (None, None),
+            };
             log::info(
                 "built",
-                json!({ "mod": b.sha, "ms": round(b.ms), "bytes": b.wasm.len(), "bundle_bytes": b.bundle_bytes, "files_bytes": b.files_bytes, "source_bytes": source_bytes }),
+                json!({
+                    "mod": b.sha, "ms": round(b.ms), "bytes": b.wasm.len(), "bundle_bytes": b.bundle_bytes, "files_bytes": b.files_bytes, "source_bytes": source_bytes,
+                    "stylesheet": b.stylesheet.word(), "stylesheet_reason": b.stylesheet.reason(), "stylesheet_ms": css_ms, "stylesheet_bytes": css_bytes,
+                }),
             );
-            Response::builder()
+            let mut r = Response::builder()
                 .status(StatusCode::OK)
                 .header("content-type", "application/wasm")
                 .header("x-module-sha256", &b.sha)
                 .header("x-build-ms", format!("{:.0}", b.ms))
                 .header("x-bundle-bytes", b.bundle_bytes.to_string())
                 .header("x-files-bytes", b.files_bytes.to_string())
-                .body(full(b.wasm))
-                .unwrap()
+                .header("x-wasm-stylesheet", stylesheet_header(&b.stylesheet));
+            if let Some(ms) = css_ms {
+                r = r.header("x-wasm-stylesheet-ms", format!("{ms:.0}"));
+            }
+            r.body(full(b.wasm)).unwrap()
         }
         Err(bundle::BuildError::Refused(why)) => {
             log::info("build refused", json!({ "reason": why, "source_bytes": source_bytes }));
@@ -460,7 +495,7 @@ async fn setup(state: Arc<State>, req: Request<hyper::body::Incoming>) -> Res {
     ));
     let id = state.runs.fetch_add(1, Relaxed) + 1;
     let run = json!({ "mod": module.sha, "cpu_ms": state.cfg.setup_cpu_limit.as_millis() as u64, "memory": state.cfg.memory_bytes });
-    let (mut reply_rx, done_rx) = worker.start(id, &run, &request_frame(&head, &[]), calls, module.files.clone());
+    let (mut reply_rx, done_rx) = worker.start(id, &run, &request_frame(&head, &[]), Some(calls), module.files.clone());
     let done = match tokio::time::timeout(state.cfg.setup_timeout, done_rx).await {
         Ok(Ok(d)) => d,
         Ok(Err(_)) => return refuse(StatusCode::INTERNAL_SERVER_ERROR, "the setup run failed"),
@@ -640,7 +675,7 @@ async fn app_request(state: Arc<State>, req: Request<hyper::body::Incoming>, pee
     });
     let id = state.runs.fetch_add(1, Relaxed) + 1;
     let run = json!({ "mod": module.sha, "cpu_ms": state.cfg.cpu_limit.as_millis() as u64, "memory": state.cfg.memory_bytes, "warm": warm_id, "test": process_hook });
-    let (reply_rx, done_rx) = worker.start(id, &run, &request_frame(&head, &body), calls, module.files.clone());
+    let (reply_rx, done_rx) = worker.start(id, &run, &request_frame(&head, &body), Some(calls), module.files.clone());
 
     let r = match tokio::time::timeout(state.cfg.request_timeout, reply_rx).await {
         Ok(Ok(r)) => r,
@@ -729,6 +764,18 @@ fn finish_warm(state: &State, warm_id: Option<u64>, done: Option<&workers::Done>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stylesheet_header_is_one_clean_line() {
+        use stylesheet::Outcome;
+        assert_eq!(stylesheet_header(&Outcome::Sent), "sent");
+        assert_eq!(stylesheet_header(&Outcome::Built { bytes: 10, ms: 1.0 }), "built");
+        let h = stylesheet_header(&Outcome::Failed(format!("tailwind.config.js did not bundle:\n  \u{2715} {}", "x".repeat(400))));
+        let h = h.to_str().unwrap();
+        assert!(h.starts_with("failed; tailwind.config.js did not bundle: x"), "{h}");
+        assert_eq!(h.len(), "failed; ".len() + 300);
+        assert_eq!(stylesheet_header(&Outcome::None("no build script".into())), "none; no build script");
+    }
 
     #[test]
     fn test_hooks_never_on_a_resend() {
