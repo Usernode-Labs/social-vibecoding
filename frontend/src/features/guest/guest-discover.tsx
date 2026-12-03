@@ -409,7 +409,7 @@ export function GuestDiscover({ apps, failed, hero, onRetry, signedIn = false, o
         ) : null}
       </div>
 
-      {failed && !apps ? (
+      {failed && !apps?.length ? (
         // #7399: the same warning block as the app list's on Home, with its
         // icon, what happened and Try again, rather than a bare line.
         <div className="flex flex-col items-center px-4 py-6">

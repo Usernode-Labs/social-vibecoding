@@ -732,6 +732,11 @@ test('while the directory loads, placeholders; when it cannot be read, a line an
   assert.doesNotMatch(loading, /data-guest-card=/);
   const failed = renderComponent(DISCOVER, 'GuestDiscover', discoverProps({ apps: null, failed: true }));
   assert.ok(text(failed).includes(message('home:join.failed')), 'the shared block names what could not load');
+  // An empty list is nothing fresh to show: it gets the whole warning block,
+  // not a line above empty cards (#7399).
+  const failedEmpty = renderComponent(DISCOVER, 'GuestDiscover', discoverProps({ apps: [], failed: true, onRetry() {} }));
+  assert.match(failedEmpty, /data-apps-load-error=""/);
+  assert.doesNotMatch(failedEmpty, /data-guest-card=/);
   // Without a way to read again, only the sentence.
   assert.doesNotMatch(failed, /data-guest-retry=/);
   // With one, the button under it says so (#6007).
