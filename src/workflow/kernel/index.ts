@@ -195,6 +195,10 @@ export function createRuntime(opts: RuntimeOptions) {
       const claimed = await claim(service, kind, room);
       if (claimed.full) full.set(kind, Date.now() + Math.min(Math.max(claimed.freeInMs ?? FULL_RECHECK_MS, 1000), FULL_RECHECK_MS));
       for (const w of claimed.items) {
+        // Claimed just as this process began stopping or quiescing: do not
+        // start it. The claim is left to lapse (the next process takes it)
+        // rather than run against a pool this one is about to end.
+        if (stopping.signal.aborted || quiesced) continue;
         const run = execute(service, w, stopping.signal, () => quiesced || stopping.signal.aborted)
           .catch((err) => log.error('workflow', 'work execution failed', { kind, workId: w.id, message: err?.message }))
           .finally(() => { set.delete(run); full.delete(kind); signals.wake('wf_work', kind); });
