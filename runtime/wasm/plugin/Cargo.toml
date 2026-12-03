@@ -1,0 +1,32 @@
+# The engine plugin every app module runs on: Javy 9.1.0's default plugin
+# (QuickJS through javy-plugin-api 7.1.0, the same configuration) plus the
+# runtime's native helpers (src/rows.rs). Built for wasm32-wasip1 and made
+# into the image's plugin by `javy init-plugin` (Dockerfile.runner).
+#
+# Its own workspace: it builds for wasm32-wasip1 only (.cargo/config.toml),
+# while the runner and the data service build for the host.
+[package]
+name = "wasm-plugin"
+version = "0.1.0"
+edition = "2024"
+# src/shared_config is Javy's (Apache-2.0 WITH LLVM-exception); the rest is
+# the runtime's, like the other crates here.
+license = "UNLICENSED"
+publish = false
+
+[lib]
+name = "plugin"
+crate-type = ["cdylib"]
+
+[dependencies]
+anyhow = "1.0"
+javy-plugin-api = { version = "=7.1.0", features = ["json"] }
+serde = { version = "1.0", default-features = false, features = ["derive"] }
+serde_json = "1.0"
+
+[workspace]
+
+[profile.release]
+# As Javy's own release profile builds its plugin.
+lto = true
+opt-level = 3

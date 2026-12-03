@@ -1,0 +1,7 @@
+# The plugin only builds for wasm32-wasip1, with SIMD as Javy builds its own
+# (its JSON builtins are simd-json).
+[build]
+target = "wasm32-wasip1"
+
+[target.wasm32-wasip1]
+rustflags = ["-C", "target-feature=+simd128"]
