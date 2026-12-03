@@ -947,14 +947,14 @@ test('Needs you\'s own page draws as a project\'s does: what a change does besid
 test('Needs you\'s own page, with nothing waiting anywhere, shows the caught-up card and three doors on (3 Dec 2026)', () => {
   const flow = read('frontend/src/features/review-flow/review-flow.tsx');
   const needs = read('frontend/src/features/review-flow/project-needs.tsx');
-  // The empty branch draws the card on the cross-project page, and hands the Home door the page's own way back.
-  assert.match(flow, /<ProjectNeedsEmpty slug=\{slug\} project=\{project\} everywhere=\{header === 'communities'\} onHome=\{onDone\} anchorRef=\{anchorRef\}>/);
+  // The empty branch keeps the one call every caller makes: with no project it is Needs you's own page.
+  assert.match(flow, /<ProjectNeedsEmpty slug=\{slug\} project=\{project\} anchorRef=\{anchorRef\}>/);
   // The plain line stays for every other caller.
   assert.match(flow, /data-needs-empty="" data-review-flow="">/);
   // Drawn with no project, it speaks for every project and offers its own doors.
-  assert.match(needs, /const drawn = useDrawn\(slug, project\) \|\| everywhere;/);
+  assert.match(needs, /const drawn = useDrawn\(slug, project\) \|\| \(!slug && !project\);/);
   assert.match(needs, /project \? t\('communities:reel\.emptyProject', \{ project \}\) : t\('communities:reel\.empty'\)/);
-  assert.match(needs, /\{project \? <ProjectWaysIn slug=\{slug\} project=\{project\} \/> : <NeedsWaysOn onHome=\{onHome\} \/>\}/);
+  assert.match(needs, /\{project \? <ProjectWaysIn slug=\{slug\} project=\{project\} \/> : <NeedsWaysOn \/>\}/);
   assert.match(needs, /openCommunitiesPage/);
   assert.match(needs, /window\.location\.hash = BOT_TAB/);
   for (const id of [
@@ -966,7 +966,7 @@ test('Needs you\'s own page, with nothing waiting anywhere, shows the caught-up 
   // The card as a person gets it: the look's check mark, its heading and the cross-project sentence, then three doors.
   const mod = loadTsx('frontend/src/features/review-flow/project-needs.tsx');
   const ref = { current: null };
-  const html = renderToHtml(createElement(mod.ProjectNeedsEmpty, { everywhere: true, onHome: () => {}, anchorRef: ref },
+  const html = renderToHtml(createElement(mod.ProjectNeedsEmpty, { anchorRef: ref },
     createElement('p', { className: 'rf-feed-note', 'data-needs-empty': '', 'data-review-flow': '' }, 'fallback')));
   assert.match(html, /^<div class="wip-needs" data-needs-empty="" data-review-flow="">/, 'the wrapper is kept');
   assert.match(html, /class="wip-caught"/);

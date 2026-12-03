@@ -1039,7 +1039,7 @@ export function ReviewFlow({ items, error, capped, onDone, doneLabel, onAnswered
     }
     // One look draws this as good news with the ways on under it (./project-needs.tsx); every other, this line.
     return (
-      <ProjectNeedsEmpty slug={slug} project={project} everywhere={header === 'communities'} onHome={onDone} anchorRef={anchorRef}>
+      <ProjectNeedsEmpty slug={slug} project={project} anchorRef={anchorRef}>
         <p ref={anchorRef as never} className="rf-feed-note px-4 pt-3 text-sm text-zinc-500 dark:text-zinc-400" data-needs-empty="" data-review-flow="">{project ? t('communities:reel.emptyProject', { project }) : t('communities:reel.empty')}</p>
       </ProjectNeedsEmpty>
     );

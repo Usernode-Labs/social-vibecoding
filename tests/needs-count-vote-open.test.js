@@ -307,7 +307,12 @@ test('a project\'s own page says nothing waits in that project; Needs you speaks
   const own = html({ header: 'project', project: 'Garden Club', grows: true });
   assert.match(own, /data-needs-empty=""[^>]*>Nothing is waiting on your vote in Garden Club\.<\/p>/);
   assert.doesNotMatch(own, /in any of your projects/);
-  assert.match(html({}), /data-needs-empty=""[^>]*>Nothing is waiting on your vote in any of your projects\.<\/p>/);
+  // Needs you's own page, across every project, says it as the caught-up card
+  // (3 Dec 2026): the same sentence, as the card's line rather than a bare one.
+  const all = html({});
+  assert.match(all, /class="wip-caught-title">You&#x27;re all caught up</);
+  assert.match(all, /class="wip-caught-text">Nothing is waiting on your vote in any of your projects\.<\/p>/);
+  assert.doesNotMatch(all, /in Garden Club/);
   assert.match(WORKSHOP_TSX, /<ProjectReviewFlow slug=\{slug\} onDone=\{\(\) => upTab\('status'\)\} project=\{projectName\} \/>/);
   assert.match(FLOW_SRC, /project=\{project\}\s+grows/);
 });

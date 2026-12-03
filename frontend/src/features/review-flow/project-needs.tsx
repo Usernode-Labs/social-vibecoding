@@ -74,13 +74,15 @@ export function ProjectWaysIn({ slug, project }: { slug?: string; project?: stri
     try { win.AppView?._landOnTab?.(slug, place); } catch { /* the page opens on what it remembers */ }
     win.App?.navigateToApp?.(slug, 'dev');
   };
+  const door = (mark: string, place: string, glyph: ReactNode, title: string, text: string) =>
+    caughtDoor(mark, glyph, title, text, () => go(place));
   return (
     <section className="wip-ways" data-needs-ways="">
       <h3 className="wip-ways-label"><span className="wip-head-words">{t('communities:reel.caughtUp.next')}</span></h3>
       <div className="wip-caught-doors">
-        {caughtDoor('1', <SparklesIcon className="wip-caught-door-glyph" />, t('communities:reel.caughtUp.workshop.title'), t('communities:reel.caughtUp.workshop.text'), () => go('workshop'))}
-        {caughtDoor('3', <ChatIcon className="wip-caught-door-glyph" />, t('communities:reel.caughtUp.discussion.title'), t('communities:reel.caughtUp.discussion.text'), () => go('discussion'))}
-        {caughtDoor('2', <PlayIcon className="wip-caught-door-glyph" />, t('communities:reel.caughtUp.hub.title', { project }), t('communities:reel.caughtUp.hub.text'), () => go('status'))}
+        {door('1', 'workshop', <SparklesIcon className="wip-caught-door-glyph" />, t('communities:reel.caughtUp.workshop.title'), t('communities:reel.caughtUp.workshop.text'))}
+        {door('3', 'discussion', <ChatIcon className="wip-caught-door-glyph" />, t('communities:reel.caughtUp.discussion.title'), t('communities:reel.caughtUp.discussion.text'))}
+        {door('2', 'status', <PlayIcon className="wip-caught-door-glyph" />, t('communities:reel.caughtUp.hub.title', { project }), t('communities:reel.caughtUp.hub.text'))}
       </div>
     </section>
   );
@@ -91,10 +93,11 @@ export function ProjectWaysIn({ slug, project }: { slug?: string; project?: stri
  * nothing waits anywhere: your communities, all workshop threads, and Home.
  * The same doors a project's page offers, under the same label.
  */
-export function NeedsWaysOn({ onHome }: { onHome?: () => void }): ReactNode {
+export function NeedsWaysOn(): ReactNode {
   const t = useMessages('communities');
   const home = () => {
-    if (onHome) onHome();
+    const app = (window as { App?: { navigateHome?: () => void } }).App;
+    if (app?.navigateHome) app.navigateHome();
     else window.location.hash = '';
   };
   return (
@@ -111,22 +114,19 @@ export function NeedsWaysOn({ onHome }: { onHome?: () => void }): ReactNode {
 
 /**
  * Nothing waits: good news, said as a heading on a card, with the ways on
- * under it. `children` is the plain line drawn anywhere else. `everywhere`
- * draws the same card on Needs you's own page (#needs, every project's),
- * where the ways on are `NeedsWaysOn`'s instead of a project's.
+ * under it. `children` is the plain line drawn anywhere else. With no
+ * project it is Needs you's own page (#needs, every project's), which draws
+ * the same card with no project to name and its own ways on.
  */
-export function ProjectNeedsEmpty({ slug, project, everywhere = false, onHome, anchorRef, children }: {
+export function ProjectNeedsEmpty({ slug, project, anchorRef, children }: {
   slug?: string;
   project?: string;
-  /** Needs you's own page, across every project: draw the card with no project. */
-  everywhere?: boolean;
-  /** Where the Home door goes: the page's own way back, when Home is the step before. */
-  onHome?: () => void;
   anchorRef: RefObject<HTMLDivElement | null>;
   children: ReactNode;
 }): ReactNode {
   const t = useMessages('communities');
-  const drawn = useDrawn(slug, project) || everywhere;
+  // Needs you's own page names no project: it draws this card too (3 Dec 2026).
+  const drawn = useDrawn(slug, project) || (!slug && !project);
   if (!drawn) return children;
   return (
     <div ref={anchorRef} className="wip-needs" data-needs-empty="" data-review-flow="">
@@ -135,7 +135,7 @@ export function ProjectNeedsEmpty({ slug, project, everywhere = false, onHome, a
         <h3 className="wip-caught-title">{t('communities:reel.caughtUp.title')}</h3>
         <p className="wip-caught-text">{project ? t('communities:reel.emptyProject', { project }) : t('communities:reel.empty')}</p>
       </div>
-      {project ? <ProjectWaysIn slug={slug} project={project} /> : <NeedsWaysOn onHome={onHome} />}
+      {project ? <ProjectWaysIn slug={slug} project={project} /> : <NeedsWaysOn />}
     </div>
   );
 }
