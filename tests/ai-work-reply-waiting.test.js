@@ -151,3 +151,54 @@ test('#6807: a change waiting on a fix for the check it fails on is In progress,
   const stopped = standing(botChange, 7, NOW, 99, stored(failing));
   assert.deepEqual([stopped.group, stopped.botFixFailed], ['needs', true]);
 });
+
+// #7396 (26 Oct 2026): request #1548 was closed, yet its thread (still
+// `open`) stayed in Needs you because its stored work state was a reading or
+// waiting one: requestClosedSql read only the legacy issues mirror, and
+// nothing re-derived the row at the close. standing now reads the request's
+// own closed state, so a stale stored row cannot outlive the close.
+test('#7396: a closed request leaves the moving lists whatever its stored state says', () => {
+  const closed = { ...row, request_state: 'closed' };
+  const reading = stored({ ...handedBack, queue_id: 3, started_at: '2026-11-03T16:52:00Z', reply_at: '2026-11-03T16:50:00Z' });
+  assert.equal(reading.stage, 'reading');
+  assert.equal(standing(closed, 7, NOW, 99, reading), null, 'the requester');
+  assert.equal(standing({ ...closed, own: false, wrote: true }, 8, NOW, 99, reading), null,
+    'someone who only wrote in it');
+  const waiting = stored(handedBack);
+  assert.deepEqual([waiting.stage, waiting.why], ['waiting_for_you', 'decide']);
+  assert.equal(standing(closed, 7, NOW, 99, waiting), null, 'no Needs you');
+  // While it is open, both are unchanged.
+  assert.equal(standing(row, 7, NOW, 99, reading).group, 'next');
+  assert.equal(standing(row, 7, NOW, 99, waiting).group, 'needs');
+});
+
+test('#7396: a closed request keeps its Going live and Live this week rows', () => {
+  const closed = { ...row, request_state: 'closed' };
+  // THREADS_SQL joins the thread's change and gives its own status, which is
+  // what the closed guard reads: a release in flight is never hidden.
+  const goingLive = stored({ proposal_status: 'merging', proposal_at: '2026-11-03T15:00:00Z' });
+  assert.equal(goingLive.stage, 'going_live');
+  assert.equal(standing({ ...closed, change_status: 'merging' }, 7, NOW, 99, goingLive).group, 'next',
+    'closed by its merge, but its release is not live yet');
+  const live = stored({ proposal_status: 'merged', merged_at: '2026-11-02T15:00:00Z' });
+  assert.equal(live.stage, 'live');
+  assert.equal(standing({ ...closed, change_status: 'merged' }, 7, NOW, 99, live).group, 'live', 'Done this week stays');
+});
+
+test('#7396: a request Homeroom closed reads closed in requestClosedSql', () => {
+  const sql = require('../src/services/homeroom-bot-progress')
+    .requestClosedSql({ appId: 'x.app_id', issueNumber: 'x.num' });
+  assert.match(sql, /FROM requests rr/);
+  assert.match(sql, /rr\.app_id = x\.app_id/);
+  assert.match(sql, /rr\.number = x\.num/);
+  assert.match(sql, /rr\.state = 'closed'/);
+});
+
+test('#7396: closing and reopening a request refresh its stored work state', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const src = fs.readFileSync(path.join(__dirname, '../src/services/requests.js'), 'utf8');
+  const body = (name, next) => src.slice(src.indexOf(`async function ${name}(`), src.indexOf(`async function ${next}(`));
+  assert.match(body('close', 'closeWithItsParts'), /require\('\.\/work-state'\)\.touched\(db\(\)/);
+  assert.match(body('reopen', 'comment'), /require\('\.\/work-state'\)\.touched\(db\(\)/);
+});

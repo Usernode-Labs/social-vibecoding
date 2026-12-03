@@ -244,6 +244,15 @@ test('the AI tab\'s work against the full schema', { timeout: 120000 }, async (t
   const busyWork = await aiWork.workFor(pool, { user: { id: cara.id }, deps: { bot, ...planned } });
   assert.deepEqual(busyWork.needs.map((r) => `${r.title}:${r.work.stage}:${r.work.why}`), ['Her old plan:waiting_for_you:plan'],
     'the bot\'s plan waits for her Build it');
+  // #7396: a request Homeroom itself closed (`requests.state`, set by
+  // requests.js close/reopen) reads closed even with no legacy issues mirror
+  // and no bot record of the close; an open one beside it does not.
+  const closedSql = require('../src/services/homeroom-bot-progress')
+    .requestClosedSql({ appId: '$1::int', issueNumber: '$2::int' });
+  const closedRead = await one(`SELECT ${closedSql} AS closed`, [busy.id, 300]);
+  assert.equal(closedRead.closed, true, 'requests.state = closed reads closed');
+  const openRead = await one(`SELECT ${closedSql} AS closed`, [busy.id, 200]);
+  assert.equal(openRead.closed, false, 'an open request is not closed');
   assert.ok(aiWork.THREADS_MAX > 80, 'more than the 80 that cut a week off');
   assert.equal(busyWork.live.length, 90, 'Live this week reads all 90 of her week');
 

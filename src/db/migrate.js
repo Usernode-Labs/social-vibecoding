@@ -675,6 +675,9 @@ const STAGING_SEEDS = Object.freeze([
   // Hearts and plays on that project, for its card, its hub and its
   // signed-out page (services/app-popularity.js).
   stagingSeed('seedStagingHeartsAndPlays', async (pool, config) => seedStagingHeartsAndPlays(pool)),
+  // #7396's shots: a request closed while its thread stayed open and its
+  // stored state still said it waited for its asker, so Needs you listed it.
+  stagingSeed('seedStagingClosedRequestWaiting', async (pool, config) => { await seedStagingClosedRequestWaiting(pool); }),
   // #4803: feedback is private in clones and GitHub writes are unavailable.
   stagingSeed('seedStagingFeedback', async (pool, config) => { await require('../services/staging-feedback').seedStagingFeedback(pool, config); }),
 ]);
@@ -20304,6 +20307,69 @@ async function seedStagingPlatformMail(pool) {
   }
 }
 
+// #7396's shots (26 Oct 2026): a request Homeroom closed while its thread
+// stayed open and its stored work state still said it waited for the person
+// who filed it, the shape #1548 was found in (the list said Needs you while
+// its page said closed). The bot's own look handed it back; the before copy
+// reads only the legacy mirror and the bot's own close record, so it still
+// derives waiting_for_you / decide and lists it, while the after copy reads
+// the request's own state and drops it. Filed by the shots' member fixture
+// (usernode-capture) on the self-hosted project, obviously fake, idempotent
+// by request number, and a no-op outside staging.
+async function seedStagingClosedRequestWaiting(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  const NUMBER = 9185;
+  try {
+    const apps = await pool.query('SELECT id FROM apps WHERE self_hosted = TRUE ORDER BY id ASC LIMIT 1');
+    const people = await pool.query("SELECT id FROM users WHERE username = 'usernode-capture' LIMIT 1");
+    if (!apps.rows.length || !people.rows.length) {
+      return seedSkipped('no self-hosted project or no user usernode-capture');
+    }
+    const appId = apps.rows[0].id;
+    const userId = people.rows[0].id;
+    const title = 'Staging demo: a request closed while it still waited for a look';
+    await pool.query(
+      `INSERT INTO requests (app_id, number, title, body, created_by, state, state_reason, closed_at, created_at, updated_at)
+       SELECT $1, $2, $3, 'Staging demo: obviously fake. Its request is closed; its stored work state still said it waited for its asker.', $4,
+              'closed', 'completed', NOW() - INTERVAL '2 days', NOW() - INTERVAL '9 days', NOW() - INTERVAL '1 hour'
+        WHERE NOT EXISTS (SELECT 1 FROM requests WHERE app_id = $1 AND number = $2)`,
+      [appId, NUMBER, title, userId],
+    );
+    // The bot's look that handed it back: where only the legacy mirror and
+    // the bot's own close record decide that it is closed, that derives
+    // waiting_for_you / decide (Needs you).
+    await pool.query(
+      `INSERT INTO homeroom_bot_runs (app_id, issue_number, mode, verdict, created_at)
+       SELECT $1, $2, 'live', 'person', NOW() - INTERVAL '3 days'
+        WHERE NOT EXISTS (SELECT 1 FROM homeroom_bot_runs
+                           WHERE app_id = $1 AND issue_number = $2 AND mode = 'live' AND verdict = 'person')`,
+      [appId, NUMBER],
+    );
+    await pool.query(
+      `INSERT INTO homeroom_bot_requesters (app_id, issue_number, user_id, issue_title)
+       VALUES ($1, $2, $3, $4) ON CONFLICT (app_id, issue_number) DO NOTHING`,
+      [appId, NUMBER, userId, title],
+    );
+    // The row the list showed before: still waiting for them.
+    await pool.query(
+      `INSERT INTO work_states (app_id, item_kind, item_ref, issue_number, stage, why, since, whose_move, requester_id)
+       VALUES ($1, 'request', $2, $2, 'waiting_for_you', 'decide', NOW() - INTERVAL '3 days', 'requester', $3)
+       ON CONFLICT (app_id, item_kind, item_ref) DO NOTHING`,
+      [appId, NUMBER, userId],
+    );
+    // #1548's thread stayed open beside the closed request. The insert's own
+    // state refresh closes it, so put it back open: a closed request in an
+    // open thread is the shape the report found.
+    await pool.query(
+      `UPDATE threads SET state = 'open', closed_at = NULL
+        WHERE app_id = $1 AND number = $2 AND merged_into IS NULL`,
+      [appId, NUMBER],
+    );
+  } catch (err) {
+    log.warn('db', 'Staging closed-request-waiting seeding failed', { message: err.message });
+  }
+}
+
 // seedStagingTopochain is exported alongside migrate() solely so
 // tests/topochain-staging-seed.test.js can invoke it directly against a
 // mock pool (idempotency/param-flow behaviour, not just a source-text
@@ -20385,6 +20451,8 @@ module.exports = {
   seedStagingAnalyticsCharts, seedStagingSpendDistribution,
   seedStagingGeneralChannel, seedStagingShotsNoticed, seedStagingShotsScreens, seedStagingRowPictures, seedStagingCompetingChanges, seedStagingShotsFailed,
   seedStagingVisuals, seedStagingGalleryProposals,
+  // #7396's shots: the closed request Needs you used to list.
+  seedStagingClosedRequestWaiting,
   // A test seam: preview-projects-source-repo.test.js counts what a preview's
   // sample apps leave room for under the limit it runs with.
   seedStagingAppCapApps,
