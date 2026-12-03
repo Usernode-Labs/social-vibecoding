@@ -3,25 +3,30 @@
 //! 1. Unpack into a temporary directory (regular files only; no absolute
 //!    paths, no `..`, no links: nothing is written outside it; at most 100
 //!    MiB and 20,000 entries). A tree wrapped in one top directory is
-//!    unwrapped. A stylesheet sent beside the source (the platform built it)
-//!    is written to public/tailwind.css, replacing whatever was there and
-//!    never through a link.
-//! 2. Find the server entry: server.js, else package.json's main.
-//! 3. Give each source file its own __dirname and __filename (the bundle
+//!    unwrapped.
+//! 2. The stylesheet, at public/tailwind.css, replacing whatever was there
+//!    and never through a link: the one sent beside the source (the
+//!    platform built it), else, when the project's build is the template's
+//!    Tailwind command, one made here in Wasm from the project's files as
+//!    they came (stylesheet.rs). The answer says which
+//!    (`x-wasm-stylesheet`).
+//! 3. Find the server entry: server.js, else package.json's main.
+//! 4. Give each source file its own __dirname and __filename (the bundle
 //!    is one file; the project lives at /app as in its container).
-//! 4. Bundle with esbuild: the entry and everything it requires, with
+//! 5. Bundle with esbuild: the entry and everything it requires, with
 //!    express, pg, jsonwebtoken and Node's modules pointed at the adapters
 //!    (guest/aliases.json); async functions lowered to generators over the
 //!    guest's Promise. A package nothing covers fails here, by name.
-//! 5. Compile with Javy against the image's plugin (dynamic linking: the
+//! 6. Compile with Javy against the image's plugin (dynamic linking: the
 //!    module is the app's bytecode only).
-//! 6. Append the project's files (public/, words.json, data) and the
+//! 7. Append the project's files (public/, words.json, data) and the
 //!    module's meta as custom sections, and compile it here once to check
 //!    it (and keep it: this runner can serve it at once).
 //!
 //! Answers the module with its SHA-256, or 422 with the reason.
 
 use crate::modules::{self, Files, Meta};
+use crate::stylesheet::{self, Maker, Outcome};
 use anyhow::{anyhow, Context, Result};
 use bytes::Bytes;
 use std::collections::BTreeMap;
@@ -57,6 +62,7 @@ pub struct Built {
     pub ms: f64,
     pub bundle_bytes: usize,
     pub files_bytes: usize,
+    pub stylesheet: Outcome,
 }
 
 pub struct Builder {
@@ -101,19 +107,31 @@ impl Builder {
         names.join(", ")
     }
 
-    pub async fn build(&self, tar_gz: Bytes, stylesheet: Option<Bytes>, store: &modules::Store) -> Result<Built, BuildError> {
+    /// A module from `tar_gz`, with the stylesheet sent, else one `maker` makes.
+    pub async fn build(&self, tar_gz: Bytes, stylesheet: Option<Bytes>, maker: Option<&Maker>, store: &modules::Store) -> Result<Built, BuildError> {
         let _permit = self.permits.acquire().await.map_err(|_| BuildError::Failed("shutting down".into()))?;
         let t0 = Instant::now();
         let deadline = t0 + self.timeout;
         let dir = tempfile::Builder::new().prefix("wasm-build-").tempdir_in(&self.work_dir).map_err(|e| BuildError::Failed(format!("temporary directory: {e}")))?;
         let work = dir.path().to_path_buf();
 
-        // Unpack and prepare (file system work, off the async threads).
+        // Unpack (file system work, off the async threads).
         let w2 = work.clone();
-        let runtime_js = self.guest_dir.join("runtime.js");
-        let prepared = tokio::task::spawn_blocking(move || prepare(&tar_gz, stylesheet.as_deref(), &w2, &runtime_js))
-            .await
-            .map_err(|e| BuildError::Failed(e.to_string()))??;
+        let root = tokio::task::spawn_blocking(move || unpacked(&tar_gz, &w2)).await.map_err(|e| BuildError::Failed(e.to_string()))??;
+
+        // The stylesheet, before step 4 changes any source.
+        let stylesheet = match (stylesheet, maker) {
+            (Some(css), _) => {
+                place_stylesheet(&root, &css)?;
+                Outcome::Sent
+            }
+            (None, None) => Outcome::None("this runner makes no stylesheets (WASM_STYLESHEET is not set)".into()),
+            (None, Some(m)) => self.make_stylesheet(m, &root, &work, deadline).await?,
+        };
+
+        // Prepare.
+        let (r2, runtime_js) = (root.clone(), self.guest_dir.join("runtime.js"));
+        let prepared = tokio::task::spawn_blocking(move || prepare(&r2, &runtime_js)).await.map_err(|e| BuildError::Failed(e.to_string()))??;
 
         // Bundle.
         let mut args: Vec<String> = vec![
@@ -170,7 +188,63 @@ impl Builder {
         let sha = wasm_common::sha256_hex(&wasm);
         let bytes = Bytes::from(wasm.clone());
         tokio::task::block_in_place(|| store.load(bytes)).map_err(|e| BuildError::Failed(format!("the built module does not load: {e}")))?;
-        Ok(Built { wasm, sha, ms: t0.elapsed().as_secs_f64() * 1e3, bundle_bytes, files_bytes })
+        Ok(Built { wasm, sha, ms: t0.elapsed().as_secs_f64() * 1e3, bundle_bytes, files_bytes, stylesheet })
+    }
+
+    /// The project's stylesheet, made in Wasm and placed; or why there is none.
+    /// A project whose stylesheet cannot be made here still gets its module.
+    async fn make_stylesheet(&self, maker: &Maker, root: &Path, work: &Path, deadline: Instant) -> Result<Outcome, BuildError> {
+        let t = Instant::now();
+        let r2 = root.to_path_buf();
+        let read = tokio::task::spawn_blocking(move || stylesheet::plan(&r2).map(|plan| (stylesheet::text_files(&r2), plan)))
+            .await
+            .map_err(|e| BuildError::Failed(e.to_string()))?;
+        let (files, plan) = match read {
+            Err(why) => return Ok(Outcome::None(why)),
+            Ok((Err(why), _)) => return Ok(Outcome::Failed(why)),
+            Ok((Ok(files), plan)) => (files, plan),
+        };
+        // The config, bundled with what it requires from the project:
+        // esbuild reads it and runs none of it. Tailwind's own modules are
+        // the guest's (stylesheet/compiler.js).
+        let config = match &plan.config {
+            None => None,
+            Some(c) => {
+                let out = work.join("tailwind-config.js");
+                let args: Vec<String> = vec![
+                    c.clone(),
+                    "--bundle".into(),
+                    "--format=cjs".into(),
+                    "--platform=neutral".into(),
+                    "--target=es2020".into(),
+                    "--supported:async-await=false".into(),
+                    "--supported:async-generator=false".into(),
+                    "--supported:for-await=false".into(),
+                    "--supported:top-level-await=false".into(),
+                    "--main-fields=main,module".into(),
+                    "--external:tailwindcss".into(),
+                    "--external:tailwindcss/*".into(),
+                    "--external:@tailwindcss/*".into(),
+                    "--charset=utf8".into(),
+                    "--log-level=error".into(),
+                    "--color=false".into(),
+                    format!("--outfile={}", out.display()),
+                ];
+                let ran = run(&self.esbuild, &args, root, deadline).await?;
+                if !ran.ok {
+                    return Ok(Outcome::Failed(format!("{c} did not bundle: {}", clean(&ran.stderr, work))));
+                }
+                Some(std::fs::read_to_string(&out).map_err(|e| BuildError::Failed(format!("reading the config's bundle: {e}")))?)
+            }
+        };
+        let job = stylesheet::job(&plan, &files, config.as_deref());
+        match maker.make(&job, deadline).await {
+            Ok(css) => {
+                place_stylesheet(root, &css)?;
+                Ok(Outcome::Built { bytes: css.len(), ms: t.elapsed().as_secs_f64() * 1e3 })
+            }
+            Err(why) => Ok(Outcome::Failed(why)),
+        }
     }
 
     /// esbuild's errors, as a person would want them.
@@ -215,8 +289,8 @@ struct Prepared {
     files: Vec<(String, Vec<u8>)>,
 }
 
-/// Unpacks, finds the entry, rewrites __dirname, writes the bundle's entry, collects the files.
-fn prepare(tar_gz: &[u8], stylesheet: Option<&[u8]>, work: &Path, runtime_js: &Path) -> Result<Prepared, BuildError> {
+/// Unpacks into `work`/src; the project's root (a tree wrapped in one directory is unwrapped).
+fn unpacked(tar_gz: &[u8], work: &Path) -> Result<PathBuf, BuildError> {
     let src = work.join("src");
     std::fs::create_dir_all(&src).map_err(|e| BuildError::Failed(e.to_string()))?;
     unpack(tar_gz, &src)?;
@@ -227,9 +301,12 @@ fn prepare(tar_gz: &[u8], stylesheet: Option<&[u8]>, work: &Path, runtime_js: &P
             root = dirs[0].clone();
         }
     }
-    if let Some(css) = stylesheet {
-        place_stylesheet(&root, css)?;
-    }
+    Ok(root)
+}
+
+/// Finds the entry, rewrites __dirname, writes the bundle's entry, collects the files.
+fn prepare(root: &Path, runtime_js: &Path) -> Result<Prepared, BuildError> {
+    let root = root.to_path_buf();
     let entry = if root.join("server.js").is_file() {
         "server.js".to_string()
     } else {
@@ -274,7 +351,7 @@ fn prepare(tar_gz: &[u8], stylesheet: Option<&[u8]>, work: &Path, runtime_js: &P
     Ok(Prepared { root, entry, files })
 }
 
-/// Writes the stylesheet the platform built to `public/tailwind.css`. Neither
+/// Writes the stylesheet to `public/tailwind.css`. Neither
 /// `public` nor the file is ever followed if it is a link: a link or a file
 /// where the directory goes, and a link or a file where the stylesheet goes,
 /// are removed and made again.

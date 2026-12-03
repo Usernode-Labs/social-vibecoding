@@ -114,8 +114,9 @@ signed by the platform with `WASM_PASS_KEY` (PKCS#8), checked with
   hard links, devices are left out, and an entry with `..` or an absolute
   path refuses the build, so nothing is ever written outside the build
   directory). With `x-wasm-stylesheet-length: N` (1 to 2 MiB, else 422),
-  the body is N bytes of the built stylesheet, then the tar; the runner
-  writes it to `public/tailwind.css` of the unpacked tree, replacing a link
+  the body is N bytes of the built stylesheet, then the tar; without it the
+  runner makes the stylesheet itself when it can (see "The stylesheet").
+  Either goes to `public/tailwind.css` of the unpacked tree, replacing a link
   or file at `public` or at that path and never following one (a directory
   at `public/tailwind.css` refuses the build). Bundles the server entry (`server.js`, else
   `package.json` `main`) with esbuild, pointing `express`, `pg`,
@@ -123,15 +124,16 @@ signed by the platform with `WASM_PASS_KEY` (PKCS#8), checked with
   adapters (`guest/aliases.json`), then compiles it with Javy (dynamic,
   against the image's engine). The project's files go into the module as
   they are (see "What a module is"). Answers the module (`application/wasm`)
-  with `x-module-sha256`, `x-build-ms`, `x-bundle-bytes` and
-  `x-files-bytes`, or 422 `{"error": "<reason>"}` (an npm package or Node
-  module the adapters do not cover, by name; a syntax error).
-- **The build runs no project code.** Tailwind's build would (it loads the
-  project's `tailwind.config.js`), so the runner does not run it: the
-  platform sends the stylesheet it built (the Node twin's image build makes
-  it) beside the source with `x-wasm-stylesheet-length`, and writes nothing
-  into the checkout; without it the page has no stylesheet (or the one the
-  tree carries).
+  with `x-module-sha256`, `x-build-ms`, `x-bundle-bytes`, `x-files-bytes`
+  and `x-wasm-stylesheet` (how the module got its stylesheet: `sent`,
+  `built` with `x-wasm-stylesheet-ms`, or `none; <why>` or
+  `failed; <why>`, the module then built without one), or 422
+  `{"error": "<reason>"}` (an npm package or Node module the adapters do
+  not cover, by name; a syntax error).
+- **The build runs no project code natively.** The one piece of project
+  code it runs is the Tailwind config, and that only inside Wasm, in an app
+  process of its own (see "The stylesheet"). Everything else is read:
+  esbuild bundles and Javy compiles, and neither runs what it reads.
 - `POST /_wasm/setup`, the bearer token and a `setup` pass: runs the
   module's top-level code once with queries allowed (the `CREATE TABLE IF NOT
   EXISTS` a container runs at every boot: a generated project's `start()`,
@@ -178,6 +180,45 @@ signed by the platform with `WASM_PASS_KEY` (PKCS#8), checked with
   write leaves the VM through the agent and the host's shim, and a write
   per request cost the runner's VM about a millisecond of CPU per request
   (measured on the cluster, 30 Nov 2026).
+
+### The stylesheet
+
+A project's page links `/tailwind.css`, which its image build compiles
+with the Tailwind CLI from the project's own config. A twin started
+beside that image build (the platform's `startTwin`, pilot threshold W4)
+cannot wait for it, so the runner makes the stylesheet the same way, in
+Wasm (`stylesheet/`, `runner/src/stylesheet.rs`):
+
+- **Only the template's build.** `package.json`'s `build` script (or the
+  script it names with `npm run`) is `tailwindcss` (or `npx tailwindcss`)
+  with nothing but `-c`/`--config`, `-i`/`--input`, `-o public/tailwind.css`,
+  `-m`/`--minify` and `--no-autoprefixer`, every path inside the project,
+  and the project's Tailwind is 3.4.17 (the lockfile's, else
+  `package.json`'s exact version). Anything else answers `none; <why>`,
+  and the platform sends the Node preview's stylesheet in a second build.
+- **The guest.** Tailwind 3.4.17 with its CLI's plugins (postcss-import,
+  autoprefixer, cssnano, the CLI's own formatting), bundled by esbuild
+  and compiled by Javy at image build into `/opt/wasm/stylesheet.wasm`
+  (`WASM_STYLESHEET`; unset: the runner makes none). It reads the project
+  from the job, never from a disk, and carries its own Promise and job
+  queue, since the engine has no event loop. Its output matched the
+  Tailwind CLI's byte for byte for the grocery list, the sign-up sheet and
+  World Weather (measured on the test VM, 3 Dec 2026).
+- **The job.** The project's UTF-8 files of at most 2 MiB each (8 MiB
+  together; no `node_modules`, `.git` or lockfiles), read before the build
+  changes any, and the config bundled by esbuild to CommonJS with what it
+  requires from the project; `tailwindcss` itself and `@tailwindcss/*`
+  stay outside. Inside the guest the config may require only Tailwind's
+  own modules (`tailwindcss/colors`, `/defaultTheme`, `/defaultConfig`,
+  `/plugin`, `/resolveConfig`): a plugin package it does not carry answers
+  `failed; <why>`.
+- **Its process.** A fresh app process of its own (`Pool::one_off`),
+  nobody's tenant, let go when the stylesheet is made: the same lockdown,
+  memory (`WASM_MEMORY_MB`) and a CPU limit of its own
+  (`WASM_STYLESHEET_CPU_MS`). The run may make no host call: one stops
+  the process, and the answer says so.
+- **Time.** About 1.4 s for each starter and World Weather on the test VM
+  (measured, 3 Dec 2026), within the build's own limit.
 
 ### App processes
 
@@ -258,6 +299,8 @@ shares a process, an address space or a thread with another's.
 | `WASM_MODULE_CACHE_MB` | 512 | compiled modules kept |
 | `WASM_BUILD_DIR` | `/tmp` | must be writable (an emptyDir with a read-only root) |
 | `WASM_BUILD_CONCURRENCY`, `WASM_BUILD_TIMEOUT_MS` | 2, 120000 | |
+| `WASM_STYLESHEET` | the image's `/opt/wasm/stylesheet.wasm` | the stylesheet guest (see "The stylesheet"); empty: builds make no stylesheet |
+| `WASM_STYLESHEET_CPU_MS` | 30000 | running time one stylesheet may use |
 | `WASM_FETCH_TIMEOUT_MS` | 30000 | an app's outside call |
 | `WASM_FETCH_ALLOW_PRIVATE` | 0 | 1 lets apps call private, loopback and link-local addresses (tests only) |
 | `WASM_FETCH_EXTRA_CA` | none | a PEM bundle apps' outside calls trust besides the usual roots (tests only: stand-in providers) |
@@ -546,7 +589,9 @@ by the platform when it clones the database.
 ## Images
 
 `Dockerfile.runner` (the runner, Javy 9.1.0, esbuild 0.28.2, the engine
-plugin built from `plugin/` with WASI SDK 24.0, the guest) and `Dockerfile.data` (the data
+plugin built from `plugin/` with WASI SDK 24.0, the guest, the stylesheet
+guest built from `stylesheet/` with its packages pinned by
+`stylesheet/package-lock.json`) and `Dockerfile.data` (the data
 service), both with build context `runtime/wasm`, no build target. Built by
 `.github/workflows/build-kubernetes-images.yml` as the `wasm-runner` and
 `wasm-data` components (linux/amd64; they build on arm64 too). Debian trixie
@@ -565,7 +610,10 @@ Building it from source with `cargo auditable` was tried and stopped: the
 so the plugin must be built first for wasm32-wasip1. The plugin itself is
 now built from source (`plugin/`, its crates pinned by `plugin/Cargo.lock`),
 but as a Wasm file, not a binary the scan reads, so its crates are not in
-the SBOM either.
+the SBOM either. The same holds for the stylesheet guest: Tailwind,
+PostCSS and the rest of `stylesheet/package-lock.json` are inside
+`stylesheet.wasm`, and the Node stage that bundles them is not in the
+image.
 
 ## Tests
 
@@ -586,9 +634,11 @@ the SBOM either.
   images, `KEEP=1` leaves them up): Postgres 17, the data service, two
   runners, a stand-in module endpoint, and each starter on Node beside it.
   It generates the `grocery-list` and `signup-shifts` projects with the
-  platform's own generator (`src/services/template.js`), builds them (the
-  stylesheet sent beside the source, as the platform sends it) through
-  runner A, sets them up through runner B (which fetches the modules by
+  platform's own generator (`src/services/template.js`), builds them
+  through runner A (the grocery list's stylesheet made by the runner, the
+  sign-up sheet's sent beside the source; small projects for a stylesheet
+  the runner does not make, one it cannot, and a config that makes a host
+  call), sets them up through runner B (which fetches the modules by
   hash), compares every answer of a walkthrough per app with the Node twin
   (signed in, as another person, signed out), kills runner A after a commit
   (a write, and a transaction) and resends to B with the same operation ID

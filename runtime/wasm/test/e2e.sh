@@ -81,8 +81,9 @@ for p in grocery signup; do
   docker run --rm -v "$OUT/proj/$p:/app" -w /app "$NODE_IMAGE" \
     sh -c 'npm ci --include=dev --no-audit --no-fund --loglevel=error >/dev/null && npm run build >/dev/null' >&2
   # The Wasm twin's source: the tree without node_modules and without the
-  # stylesheet, which goes beside it (x-wasm-stylesheet-length), as the
-  # platform sends it: it writes nothing into the checkout.
+  # stylesheet, as the platform sends it: it writes nothing into the
+  # checkout. The sign-up sheet's build sends the Node twin's stylesheet
+  # beside it (x-wasm-stylesheet-length); the grocery list's runner makes its own.
   tar -C "$OUT/proj/$p" --exclude=node_modules --exclude=./public/tailwind.css -czf "$OUT/$p.tgz" .
   cp "$OUT/proj/$p/public/tailwind.css" "$OUT/$p.tgz.css"
 done

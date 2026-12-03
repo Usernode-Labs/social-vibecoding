@@ -38,6 +38,18 @@ RUN CGO_ENABLED=0 GOTOOLCHAIN=local GOBIN=/out \
     go install -trimpath "github.com/evanw/esbuild/cmd/esbuild@v${ESBUILD_VERSION}" \
   && test "$(/out/esbuild --version)" = "${ESBUILD_VERSION}"
 
+# The stylesheet guest (stylesheet/, README.md "The stylesheet"): Tailwind and
+# its CLI's plugins, from that directory's lockfile, bundled into one file for
+# Javy (stylesheet/build.sh). Only the bundle leaves this stage, compiled to
+# Wasm in the tools stage below; no package of it reaches the image. The
+# output is the same on any build machine.
+FROM --platform=${BUILDPLATFORM} node:22.23.4-alpine AS stylesheet-build
+WORKDIR /stylesheet
+COPY stylesheet/package.json stylesheet/package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund --loglevel=error
+COPY stylesheet ./
+RUN sh ./build.sh /opt/stylesheet.js
+
 # The engine plugin (plugin/): Javy's default plugin plus the runtime's native
 # helpers, for wasm32-wasip1. QuickJS's C is compiled with the WASI SDK and
 # its bindings made with libclang, as Javy builds its own plugin. The output
@@ -74,6 +86,7 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=plugin-build /opt/plugin-build.wasm /tmp/plugin-build.wasm
+COPY --from=stylesheet-build /opt/stylesheet.js /tmp/stylesheet.js
 RUN set -eu; \
     case "${TARGETARCH}" in \
       amd64) javy=x86_64-linux; javy_sha=a68b122d48eb3dfc1b801d4e14c39271fde3638243d3272d206e376ac9189e39 ;; \
@@ -90,6 +103,9 @@ RUN set -eu; \
     javy init-plugin /tmp/plugin-build.wasm -o /opt/wasm/plugin.wasm; \
     rm /tmp/plugin-build.wasm; \
     javy --version
+# The stylesheet guest, compiled against that same engine, as an app's module is.
+RUN javy build -C dynamic=y -C plugin=/opt/wasm/plugin.wasm -C source=omitted -o /opt/wasm/stylesheet.wasm /tmp/stylesheet.js \
+ && rm /tmp/stylesheet.js
 
 FROM ${DEBIAN_IMAGE} AS runner
 # The base image's own packages are upgraded first, as the platform's images
@@ -102,11 +118,13 @@ RUN apt-get update \
 COPY --from=tools /usr/local/bin/javy /usr/local/bin/
 COPY --from=esbuild-build /out/esbuild /usr/local/bin/esbuild
 COPY --from=tools /opt/wasm/plugin.wasm /opt/wasm/plugin.wasm
+COPY --from=tools /opt/wasm/stylesheet.wasm /opt/wasm/stylesheet.wasm
 COPY guest /opt/wasm/guest
 COPY --from=build /usr/local/bin/wasm-runner /usr/local/bin/wasm-runner
 ENV PORT=3000 \
     WASM_GUEST_DIR=/opt/wasm/guest \
     WASM_PLUGIN=/opt/wasm/plugin.wasm \
+    WASM_STYLESHEET=/opt/wasm/stylesheet.wasm \
     WASM_JAVY=/usr/local/bin/javy \
     WASM_ESBUILD=/usr/local/bin/esbuild \
     WASM_BUILD_DIR=/tmp

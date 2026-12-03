@@ -87,6 +87,8 @@ enum Status {
 struct Pending {
     /// None while a host call runs.
     calls: Option<Box<Calls>>,
+    /// A run that may make no host call (a stylesheet build): one stops its process.
+    no_calls: bool,
     files: Arc<Files>,
     reply: Option<oneshot::Sender<Reply>>,
     done: Option<oneshot::Sender<Done>>,
@@ -189,11 +191,13 @@ impl Worker {
     }
 
     /// Starts run `id`: its answer comes on the first receiver, how it
-    /// ended (always, last) on the second.
-    pub fn start(&self, id: u64, head: &Value, input: &[u8], calls: Box<Calls>, files: Arc<Files>) -> (oneshot::Receiver<Reply>, oneshot::Receiver<Done>) {
+    /// ended (always, last) on the second. Without `calls`, the run may make
+    /// no host call: one stops the process, and the run ends with that.
+    pub fn start(&self, id: u64, head: &Value, input: &[u8], calls: Option<Box<Calls>>, files: Arc<Files>) -> (oneshot::Receiver<Reply>, oneshot::Receiver<Done>) {
         let (reply, reply_rx) = oneshot::channel();
         let (done, done_rx) = oneshot::channel();
-        self.pending.lock().unwrap().insert(id, Pending { calls: Some(calls), files, reply: Some(reply), done: Some(done) });
+        let no_calls = calls.is_none();
+        self.pending.lock().unwrap().insert(id, Pending { calls, no_calls, files, reply: Some(reply), done: Some(done) });
         self.inflight.fetch_add(1, Relaxed);
         self.touch();
         // The process may have gone since it was handed out: its end was
@@ -230,12 +234,18 @@ impl Worker {
         self.send(ipc::SHUTDOWN, 0, &[]);
     }
 
+    /// Lets a process taken with `Pool::one_off` go.
+    pub fn let_go(&self) {
+        self.shutdown();
+    }
+
     fn on_call(self: &Arc<Self>, id: u64, payload: Vec<u8>) -> Result<(), String> {
         let calls = {
             let mut p = self.pending.lock().unwrap();
             match p.get_mut(&id) {
                 // Stopped meanwhile.
                 None => return Ok(()),
+                Some(e) if e.no_calls => return Err("it made a host call in a run that may make none".into()),
                 Some(e) => e.calls.take().ok_or("two host calls at once for one request")?,
             }
         };
@@ -376,6 +386,29 @@ impl Pool {
         Ok(w)
     }
 
+    /// A process of its own for one piece of work that is no app database's
+    /// (a stylesheet build, stylesheet.rs), ready: a spare, or a new one. It
+    /// is nobody's tenant, so nothing else is ever sent to it; the caller
+    /// lets it go (`Worker::let_go`) when the work is done.
+    pub async fn one_off(self: &Arc<Self>) -> Result<Arc<Worker>, Refused> {
+        let w = {
+            let mut g = self.inner.lock().unwrap();
+            loop {
+                match g.spares.pop_front() {
+                    Some(s) if s.is_gone() => continue,
+                    Some(s) => break s,
+                    None => break self.spawn().map_err(|e| Refused::Failed(format!("starting a process: {e}")))?,
+                }
+            }
+        };
+        self.top_up();
+        if let Err(e) = w.ready(self.cfg.start_timeout).await {
+            w.let_go();
+            return Err(Refused::Failed(e));
+        }
+        Ok(w)
+    }
+
     fn top_up(self: &Arc<Self>) {
         let mut g = self.inner.lock().unwrap();
         g.spares.retain(|w| !w.is_gone());
@@ -505,7 +538,9 @@ impl Pool {
             };
             let reason = format!("{why}; {status}");
             status_tx.send_replace(Status::Gone(reason.clone()));
-            let failed = w2.fail_all(&status);
+            // A process the runner stopped: its runs say why (a host call
+            // where none may be made, a bad frame); otherwise how it ended.
+            let failed = w2.fail_all(if kill { &reason } else { &status });
             pool.forget(&w2);
             let t = w2.tenant();
             let line = json!({ "worker": w2.seq, "pid": w2.pid, "app": t.as_ref().map(|t| t.app), "db": t.as_ref().map(|t| t.db.clone()), "why": reason, "requests_failed": failed });

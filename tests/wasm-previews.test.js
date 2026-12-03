@@ -623,3 +623,131 @@ test("the Node preview's stylesheet is asked for again while the preview is stil
   done.abort();
   assert.deepEqual(await run(['down'], { signal: done.signal }), { got: null, calls: 1 }, "past the twin's deadline: no second try");
 });
+
+// ── The twin, started with the build (wasm-runtime startTwin, finishTwin) ──
+
+// The runner, the cluster and the databases stood in for: `build(n, sent)`
+// answers the n-th module build (sent: the stylesheet's length, if one was
+// sent beside the source), `setup(signal)` the app's setup.
+async function withTwinRig({ build, setup }, fn) {
+  const runtime = require('../src/services/wasm-runtime');
+  const k8s = require('../src/services/kubernetes');
+  const fsp = require('node:fs/promises');
+  const os = require('node:os');
+  const path = require('node:path');
+  const saved = {
+    ensure: k8s.ensureWasmBackends, origin: k8s.wasmRunnerOrigin, ingress: k8s.applyTwinIngress,
+    password: dbManager.setTwinOwnerPassword, fetch: globalThis.fetch,
+  };
+  const env = { ...passEnv, WASM_RUNNER_TOKEN: 'r'.repeat(40), WASM_DB_SECRET: 's'.repeat(40) };
+  const savedEnv = new Map(Object.keys(env).map((k) => [k, process.env[k]]));
+  Object.assign(process.env, env);
+  previews._resetForTest();
+  const seen = { builds: [], setups: 0, routes: [], nodeStylesheets: 0 };
+  k8s.ensureWasmBackends = async () => ({});
+  k8s.wasmRunnerOrigin = () => 'http://runner.test';
+  k8s.applyTwinIngress = async (_config, { hostname }) => { seen.routes.push(hostname); };
+  dbManager.setTwinOwnerPassword = async () => {};
+  globalThis.fetch = async (url, opts = {}) => {
+    const { pathname } = new URL(url);
+    if (pathname === '/_wasm/build') {
+      const sent = opts.headers['x-wasm-stylesheet-length'];
+      seen.builds.push(sent ? Number(sent) : null);
+      return build(seen.builds.length, sent ? Number(sent) : null);
+    }
+    if (pathname === '/_wasm/setup') { seen.setups += 1; return setup(opts.signal); }
+    if (pathname === '/tailwind.css') {
+      seen.nodeStylesheets += 1;
+      return new Response('body{color:red}', { headers: { 'content-type': 'text/css' } });
+    }
+    throw new Error(`unexpected request ${url}`);
+  };
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), 'twin-src-'));
+  await fsp.writeFile(path.join(dir, 'server.js'), 'require("express")().listen(3000);\n');
+  const start = (extra = {}) => runtime.startTwin({}, { query: async () => ({ rows: [], rowCount: 1 }) }, {
+    app: { id: 5, slug: 'grocery', name: 'Grocery' }, sessionId: 101, db: previews.twinDb(ATTEMPT), hostname: 'grocery--s101--wasm.test',
+    sourceDir: dir, clone: async () => ({ server: dbManager.PREVIEW_SERVER }), ...extra,
+  });
+  const finish = (early, opts = {}) => runtime.finishTwin({}, { query: async () => ({ rows: [], rowCount: 1 }) }, early, {
+    app: { id: 5, slug: 'grocery', name: 'Grocery' }, sessionId: 101, db: previews.twinDb(ATTEMPT), hostname: 'grocery--s101--wasm.test',
+    nodeRef: { runtimeKind: 'docker', runtimeName: 'node-preview' }, ...opts,
+  });
+  try {
+    return await fn({ start, finish, seen });
+  } finally {
+    Object.assign(k8s, { ensureWasmBackends: saved.ensure, wasmRunnerOrigin: saved.origin, applyTwinIngress: saved.ingress });
+    dbManager.setTwinOwnerPassword = saved.password;
+    globalThis.fetch = saved.fetch;
+    for (const [k, v] of savedEnv) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+    previews._resetForTest();
+    await fsp.rm(dir, { recursive: true, force: true });
+  }
+}
+
+function moduleAnswer(stylesheet, { n = 1 } = {}) {
+  const bytes = Buffer.from(`module ${n}`);
+  const headers = { 'x-module-sha256': crypto.createHash('sha256').update(bytes).digest('hex') };
+  if (stylesheet) headers['x-wasm-stylesheet'] = stylesheet;
+  if (stylesheet === 'built') headers['x-wasm-stylesheet-ms'] = '1200';
+  return new Response(bytes, { headers });
+}
+const setupOk = async () => new Response(JSON.stringify({ ok: true, ms: 4 }), { headers: { 'content-type': 'application/json' } });
+
+test('a twin starts with the build: its stylesheet made in Wasm, it is set up and routed before the Node preview is up', async () => {
+  await withTwinRig({ build: () => moduleAnswer('built'), setup: setupOk }, async ({ start, finish, seen }) => {
+    const early = start();
+    await early.archived;
+    const got = await early.settled;
+    assert.ok(got.twin, 'set up and routed on its own');
+    assert.deepEqual(Object.keys(early.timeline).sort(), ['built', 'cloned', 'routed']);
+    assert.deepEqual(seen.builds, [null], 'one build, no stylesheet sent');
+    assert.deepEqual(seen.routes, ['grocery--s101--wasm.test']);
+    const done = await finish(early);
+    assert.equal(done.twin, got.twin, 'the twin started is the one kept');
+    assert.deepEqual([done.made.stylesheet, done.made.stylesheetMs, done.nodeBytes], ['built', 1200, null]);
+    assert.equal(seen.nodeStylesheets, 0, "the Node preview's stylesheet is not asked for");
+    assert.ok('previewUp' in done.timeline);
+  });
+});
+
+test("a twin whose stylesheet the runner does not make gets the Node preview's, after the deploy", async () => {
+  for (const said of ['none; the build script is not a Tailwind command this builds', null]) {
+    await withTwinRig({ build: (n) => moduleAnswer(n === 1 ? said : 'sent', { n }), setup: setupOk }, async ({ start, finish, seen }) => {
+      const early = start();
+      const got = await early.settled;
+      assert.equal(got.twin, null, 'not set up without its stylesheet');
+      assert.equal(seen.setups, 0);
+      const done = await finish(early);
+      assert.deepEqual(seen.builds, [null, 'body{color:red}'.length], 'built again with the Node preview\'s stylesheet');
+      assert.equal(seen.nodeStylesheets, 1);
+      assert.equal(done.made.stylesheet, 'none');
+      assert.equal(done.made.stylesheetReason, said ? 'the build script is not a Tailwind command this builds' : 'the runner does not make stylesheets');
+      assert.equal(done.built.stylesheet, 'sent');
+      assert.equal(done.twin.mod, crypto.createHash('sha256').update('module 2').digest('hex'), 'the module served is the second one');
+      assert.ok(done.timeline.rebuilt <= done.timeline.routed);
+    });
+  }
+});
+
+test('a twin the runner refuses is not built twice, and one past its deadline stops and leaves the preview without it', async () => {
+  const refused = () => new Response('the npm package sharp is not covered by the adapters', { status: 422 });
+  await withTwinRig({ build: refused, setup: setupOk }, async ({ start, finish, seen }) => {
+    await assert.rejects(finish(start()), (err) => err.wasmBuild === true && /sharp/.test(err.message) && !err.timedOut);
+    assert.deepEqual(seen.builds, [null], 'one try');
+  });
+  const hangs = (signal) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))));
+  await withTwinRig({ build: () => moduleAnswer('built'), setup: hangs }, async ({ start, finish, seen }) => {
+    const early = start();
+    await assert.rejects(finish(early, { deadlineMs: 50 }), (err) => err.timedOut === true);
+    assert.equal(seen.routes.length, 0, 'not routed');
+    assert.equal((await early.settled).twin, null);
+  });
+});
+
+test('the staging build starts the twin before its image, lets the checkout go once read, and stops the twin when it fails', () => {
+  const src = require('node:fs').readFileSync(require.resolve('../src/services/staging.js'), 'utf8');
+  const started = src.indexOf("require('./wasm-runtime').startTwin(");
+  assert.ok(started > 0 && started < src.indexOf('await Promise.allSettled([buildImage(), cloneDatabase()])'), 'started before the image build');
+  assert.match(src, /if \(twinWork\) await twinWork\.archived\.catch\(\(\) => \{\}\);\n\s+await docker\.execFileAsync\('rm', \['-rf', cloneDir\]\)/);
+  assert.match(src, /log\.error\('staging', 'Staging build failed'[^\n]*\n(?:\s*\/\/[^\n]*\n)*\s*if \(twinWork\) \{\n\s*twinWork\.abort\(\);\n\s*await twinWork\.settled;/);
+});

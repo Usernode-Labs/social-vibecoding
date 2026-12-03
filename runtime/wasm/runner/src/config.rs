@@ -55,6 +55,11 @@ pub struct Config {
     pub build_dir: PathBuf,
     pub build_concurrency: usize,
     pub build_timeout: Duration,
+    /// The stylesheet guest (stylesheet.rs): a build sent without a
+    /// stylesheet has it made with this. None: such a build has none.
+    pub stylesheet: Option<PathBuf>,
+    /// Running time the stylesheet guest may use for one stylesheet.
+    pub stylesheet_cpu_limit: Duration,
     pub fetch_allow_private: bool,
     pub fetch_timeout: Duration,
     /// A PEM bundle an app's outside calls trust besides the usual roots (tests only).
@@ -144,6 +149,8 @@ impl Config {
             build_dir: var("WASM_BUILD_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir),
             build_concurrency: num("WASM_BUILD_CONCURRENCY", 2)?.max(1),
             build_timeout: Duration::from_millis(num("WASM_BUILD_TIMEOUT_MS", 120_000)?),
+            stylesheet: var("WASM_STYLESHEET").filter(|p| !p.is_empty()).map(PathBuf::from),
+            stylesheet_cpu_limit: Duration::from_millis(num("WASM_STYLESHEET_CPU_MS", 30_000)?),
             fetch_allow_private: var("WASM_FETCH_ALLOW_PRIVATE").as_deref() == Some("1"),
             fetch_timeout: Duration::from_millis(num("WASM_FETCH_TIMEOUT_MS", 30_000)?),
             fetch_extra_ca: var("WASM_FETCH_EXTRA_CA").map(PathBuf::from),
