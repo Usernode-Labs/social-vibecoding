@@ -299,7 +299,14 @@ function createGate({
     const hit = runnerAddrs.get(name);
     if (hit && Date.now() - hit.at < WASM_PODS_TTL_MS) return hit.addrs;
     const host = upstreamDomain ? `${name}${WASM_PODS_SUFFIX}.${upstreamDomain}` : `${name}${WASM_PODS_SUFFIX}`;
-    const addrs = require('dns').promises.resolve4(host).catch(() => []);
+    // The system's resolver, as the proxied requests use: it completes a short
+    // name with the pod's DNS search domains. `dns.resolve4` asks for the name
+    // as written, so in a cluster the short name found nothing and every send
+    // took the Service address, a resend too, which could hand it back to the
+    // runner that had just failed (seen live on 3 Dec 2026).
+    const addrs = require('dns').promises.lookup(host, { all: true, family: 4 })
+      .then((found) => [...new Set(found.map((a) => a.address))])
+      .catch(() => []);
     runnerAddrs.set(name, { at: Date.now(), addrs });
     return addrs;
   }
