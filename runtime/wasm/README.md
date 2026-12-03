@@ -356,6 +356,34 @@ file's bytes are sent by the runner and never enter the instance. The
 project is at `/app`, as in its container. The same tree and runner image
 give the same module, byte for byte.
 
+## The engine plugin (`plugin/`)
+
+QuickJS, as every module links against it: Javy 9.1.0's default plugin
+(javy-plugin-api 7.1.0, the same configuration, the same import namespace,
+and the release's own versions of rquickjs and simd-json in its
+`Cargo.lock`), plus the runtime's native helpers. `Dockerfile.runner`
+builds it for wasm32-wasip1 and has the pinned Javy make it ready
+(`javy init-plugin`: optimized, then initialized with Wizer), where the
+image used to take the plugin `javy emit-plugin` makes. `src/shared_config`
+is Javy's code, copied unchanged (Apache-2.0 WITH LLVM-exception).
+
+- **`__rows(rows, names, kinds)`** builds node-pg's row objects from the
+  data service's rows in compiled code: each column's name an atom once per
+  result, each row one object, its properties defined in column order. The
+  guest's JavaScript loop was a fetched row's largest cost: 7.3 µs a row
+  against Node's 1.6 on the test VM, 2.0 µs built here (2 Dec 2026). A
+  timestamp column becomes a `Date` there; the columns with another
+  conversion (custom parsers, dates, bytes, floats sent as text, arrays) are
+  finished by the guest afterwards. The guest keeps its own loop for array
+  rows, a column named `__proto__` (assigning it sets the prototype) and a
+  plugin without `__rows`.
+
+A change to the plugin changes its hash, so every module is built again,
+as an engine upgrade does. Each Javy upgrade means this crate follows: the
+default plugin's `src/lib.rs` and `src/shared_config` at that tag, its
+lockfile's engine versions, and the C interface `src/rows.rs` uses
+(`JS_NewObject`, `JS_DefinePropertyValue`, `JS_NewDate`, atoms).
+
 ## The guest (`guest/`)
 
 `runtime.js` is bundled first into every module: one request per instance,
@@ -464,7 +492,7 @@ by the platform when it clones the database.
 ## Images
 
 `Dockerfile.runner` (the runner, Javy 9.1.0, esbuild 0.28.2, the engine
-plugin `javy emit-plugin` makes, the guest) and `Dockerfile.data` (the data
+plugin built from `plugin/` with WASI SDK 24.0, the guest) and `Dockerfile.data` (the data
 service), both with build context `runtime/wasm`, no build target. Built by
 `.github/workflows/build-kubernetes-images.yml` as the `wasm-runner` and
 `wasm-data` components (linux/amd64; they build on arm64 too). Debian trixie
@@ -477,14 +505,13 @@ built by an arm64 runner is refused by an amd64 one.
 The Rust binaries are built with `cargo auditable` and esbuild is compiled
 from source, so the image's SBOM lists their crates and Go modules.
 **Known gap: Javy.** Its CLI is the prebuilt release binary, pinned by
-SHA-256; what it contains (Wasmtime, Wizer, the QuickJS plugin it emits,
-which every module runs on) is invisible to the image scan. Building it
-from source with `cargo auditable` was tried and stopped: the 9.1.0 CLI's
-`build.rs` embeds `target/wasm32-wasip1/release/plugin.wasm`, so the
-plugin must be built first for wasm32-wasip1, which compiles QuickJS's C
-with a WASI SDK. Not done. A narrower option, not taken either: build the
-CLI from source around the release's own `plugin.wasm` (pinned by its
-SHA-256), which would list the CLI's crates but not the plugin's.
+SHA-256; what it contains (Wasmtime, Wizer) is invisible to the image scan.
+Building it from source with `cargo auditable` was tried and stopped: the
+9.1.0 CLI's `build.rs` embeds `target/wasm32-wasip1/release/plugin.wasm`,
+so the plugin must be built first for wasm32-wasip1. The plugin itself is
+now built from source (`plugin/`, its crates pinned by `plugin/Cargo.lock`),
+but as a Wasm file, not a binary the scan reads, so its crates are not in
+the SBOM either.
 
 ## Tests
 

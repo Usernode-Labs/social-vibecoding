@@ -589,15 +589,56 @@ function pgError(r) {
   if (err.code && !err.severity) err.severity = 'ERROR';
   return err;
 }
+// A column's conversion, chosen once per result: null when the JSON value is
+// already what node-pg gives.
+function converterFor(oid) {
+  if (customParsers.has(oid) || oid === 1082 || oid === 17 || oid === 700 || oid === 701 || ARRAY_ELEM.has(oid)) return (v) => convert(oid, v);
+  if (DATE_OIDS.has(oid)) return (v) => (typeof v === 'number' ? new Date(v) : v);
+  return null;
+}
+// The plugin's row builder (plugin/src/rows.rs), when the plugin has it: it
+// makes the row objects in compiled code. A column's kind there: 0 the value
+// as it is, 1 a timestamp (a number becomes a Date), 2 converted here after.
+const nativeRows = typeof __rows === 'function' ? __rows : null;
+function nativeKind(oid) {
+  if (customParsers.has(oid) || oid === 1082 || oid === 17 || oid === 700 || oid === 701 || ARRAY_ELEM.has(oid)) return 2;
+  return DATE_OIDS.has(oid) ? 1 : 0;
+}
 function finishResult(r, rowMode) {
   if (r.e !== undefined) throw pgError(r);
-  const fields = (r.f || []).map((name, i) => ({ name, dataTypeID: r.t[i] }));
-  const rows = (r.rows || []).map((row) => {
-    if (rowMode === 'array') return row.map((v, i) => convert(r.t[i], v));
-    const o = {};
-    for (let i = 0; i < row.length; i++) o[r.f[i]] = convert(r.t[i], row[i]);
-    return o;
-  });
+  const f = r.f || [];
+  const t = r.t || [];
+  const fields = f.map((name, i) => ({ name, dataTypeID: t[i] }));
+  const src = r.rows || [];
+  const nc = f.length;
+  let rows;
+  // `__proto__` stays with the loop below: assigning it sets the object's
+  // prototype, which a defined property would not.
+  if (nativeRows !== null && rowMode !== 'array' && f.indexOf('__proto__') === -1) {
+    const kinds = t.map(nativeKind);
+    rows = nativeRows(src, f, kinds);
+    for (let i = 0; i < nc; i++) {
+      // Finished here, unless a later column of the same name replaced it (the last one wins, as in node-pg).
+      if (kinds[i] !== 2 || f.indexOf(f[i], i + 1) !== -1) continue;
+      const c = converterFor(t[i]);
+      const k = f[i];
+      for (let j = 0; j < rows.length; j++) { const v = rows[j][k]; if (v !== null) rows[j][k] = c(v); }
+    }
+  } else {
+    const conv = t.map(converterFor);
+    rows = new Array(src.length);
+    for (let j = 0; j < src.length; j++) {
+      const row = src[j];
+      if (rowMode === 'array') {
+        for (let i = 0; i < nc; i++) { const c = conv[i]; if (c !== null && row[i] !== null) row[i] = c(row[i]); }
+        rows[j] = row;
+        continue;
+      }
+      const o = {};
+      for (let i = 0; i < nc; i++) { const v = row[i]; const c = conv[i]; o[f[i]] = c === null || v === null ? v : c(v); }
+      rows[j] = o;
+    }
+  }
   return { command: r.cmd || null, rowCount: r.n === undefined ? rows.length : r.n, rows, fields, oid: null, rowAsArray: rowMode === 'array' };
 }
 

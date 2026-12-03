@@ -38,12 +38,42 @@ RUN CGO_ENABLED=0 GOTOOLCHAIN=local GOBIN=/out \
     go install -trimpath "github.com/evanw/esbuild/cmd/esbuild@v${ESBUILD_VERSION}" \
   && test "$(/out/esbuild --version)" = "${ESBUILD_VERSION}"
 
+# The engine plugin (plugin/): Javy's default plugin plus the runtime's native
+# helpers, for wasm32-wasip1. QuickJS's C is compiled with the WASI SDK and
+# its bindings made with libclang, as Javy builds its own plugin. The output
+# is the same on any build machine, so this stage runs on the builder's own
+# platform (its WASI SDK is the builder's).
+FROM --platform=${BUILDPLATFORM} ${RUST_IMAGE} AS plugin-build
+ARG BUILDARCH
+ARG WASI_SDK_VERSION=24.0
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates clang curl libclang-dev \
+ && rm -rf /var/lib/apt/lists/*
+RUN set -eu; \
+    case "${BUILDARCH}" in \
+      amd64) sdk=x86_64-linux; sdk_sha=c6c38aab56e5de88adf6c1ebc9c3ae8da72f88ec2b656fb024eda8d4167a0bc5 ;; \
+      arm64) sdk=arm64-linux;  sdk_sha=ae6c1417ea161e54bc54c0a168976af57a0c6e53078857886057a71a0d928646 ;; \
+      *) echo "unsupported build architecture ${BUILDARCH}" >&2; exit 1 ;; \
+    esac; \
+    curl -fsSL -o /tmp/wasi-sdk.tar.gz "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION%%.*}/wasi-sdk-${WASI_SDK_VERSION}-${sdk}.tar.gz"; \
+    echo "${sdk_sha}  /tmp/wasi-sdk.tar.gz" | sha256sum -c -; \
+    mkdir -p /opt/wasi-sdk; tar -xzf /tmp/wasi-sdk.tar.gz -C /opt/wasi-sdk --strip-components 1; rm /tmp/wasi-sdk.tar.gz; \
+    rustup target add wasm32-wasip1
+ENV WASI_SDK=/opt/wasi-sdk
+WORKDIR /plugin
+COPY plugin ./
+RUN --mount=type=cache,id=wasm-cargo-registry,target=/usr/local/cargo/registry \
+    --mount=type=cache,id=wasm-plugin-target,target=/plugin/target \
+    cargo build --release --locked \
+ && cp target/wasm32-wasip1/release/plugin.wasm /opt/plugin-build.wasm
+
 FROM ${DEBIAN_IMAGE} AS tools
 ARG TARGETARCH
 ARG JAVY_VERSION=9.1.0
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl \
  && rm -rf /var/lib/apt/lists/*
+COPY --from=plugin-build /opt/plugin-build.wasm /tmp/plugin-build.wasm
 RUN set -eu; \
     case "${TARGETARCH}" in \
       amd64) javy=x86_64-linux; javy_sha=a68b122d48eb3dfc1b801d4e14c39271fde3638243d3272d206e376ac9189e39 ;; \
@@ -54,9 +84,11 @@ RUN set -eu; \
     echo "${javy_sha}  /tmp/javy.gz" | sha256sum -c -; \
     gunzip /tmp/javy.gz; install -m 0755 /tmp/javy /usr/local/bin/javy; \
     mkdir -p /opt/wasm; \
-    # The engine every module links against: the plugin of this very Javy,
-    # so what the build compiles against and what the runner runs are one file.
-    javy emit-plugin -o /opt/wasm/plugin.wasm; \
+    # The engine every module links against: the plugin built above, made
+    # ready by this very Javy (optimized, then initialized with Wizer), so
+    # what the build compiles against and what the runner runs are one file.
+    javy init-plugin /tmp/plugin-build.wasm -o /opt/wasm/plugin.wasm; \
+    rm /tmp/plugin-build.wasm; \
     javy --version
 
 FROM ${DEBIAN_IMAGE} AS runner
