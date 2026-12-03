@@ -347,7 +347,7 @@ test('a non-ok response is surfaced (the 409 that used to be silent)', async () 
 
 test('a non-ok response with no body still says something', async () => {
   const h = await voteWith({}, { ok: false, status: 500 });
-  assert.match(h.toasts[0], /Vote failed \(HTTP 500\)/);
+  assert.match(h.toasts[0], /Vote failed\. Try again in a moment\./);
 });
 
 test('a thrown fetch parks the failure copy on the card', async () => {

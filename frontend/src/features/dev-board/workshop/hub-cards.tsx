@@ -75,6 +75,8 @@ import { IconTile } from '@/components/ui/icon-tile';
 import { ArrowPathIcon, ArrowUpTrayIcon, BallotIcon, BoardIcon, ChatIcon, CheckIcon, ChevronRightIcon, ClockIcon, HashIcon, SparklesIcon } from '@/components/ui/icons';
 import { StateTag } from '@/components/ui/state-tag';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { InlineError } from '../../apps/load-error';
+import { plainErrorText } from '../../../lib/error-text';
 import { RichMessage, useMessages } from '../../../lib/i18n/react';
 import { t as translate } from '../../../lib/i18n/runtime';
 import { agoStamp } from '../../../lib/timestamp';
@@ -1376,7 +1378,7 @@ export function UpdateCard({ slug, data }: { slug: string; data: CommunityPayloa
       if (!href) throw new Error(t('project:hub.update.failed'));
       goTo(href);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('project:hub.update.failed'));
+      setError(plainErrorText(err, t('project:hub.update.failed')));
     } finally {
       setBusy(false);
     }
@@ -1388,7 +1390,7 @@ export function UpdateCard({ slug, data }: { slug: string; data: CommunityPayloa
     try {
       setAsked((await askToFit(slug, 'project:hub.update.failed')) || '');
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('project:hub.update.failed'));
+      setError(plainErrorText(err, t('project:hub.update.failed')));
     } finally {
       setBusy(false);
     }
@@ -1414,7 +1416,7 @@ export function UpdateCard({ slug, data }: { slug: string; data: CommunityPayloa
             </p>
           ) : null}
           <p className="dev-ws-strip-text" data-ws-update-line="">{line}</p>
-          {error ? <p className="dev-ws-share-sent" role="alert">{error}</p> : null}
+          {error ? <InlineError className="dev-ws-share-sent" message={error} /> : null}
           <div className="dev-ws-share-actions">
             {kind === 'fit' ? (
               <Button type="button" variant="pillAccent" size="sm" data-ws-update-fit="" disabled={busy} onClick={() => { void fit(); }}>

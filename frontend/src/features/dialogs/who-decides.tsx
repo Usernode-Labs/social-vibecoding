@@ -44,6 +44,8 @@ import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
 
 import { changeHref } from '../../lib/change-href';
+import { InlineError } from '../apps/load-error';
+import { plainErrorText } from '../../lib/error-text';
 import { useMessages } from '../../lib/i18n/react';
 import { agoStamp } from '../../lib/timestamp';
 import { radioGroupKeys } from '../../lib/radio-group';
@@ -252,7 +254,7 @@ export function WhoDecidesDialog() {
       setOpened({ sessionId: result.sessionId, prNumber: result.prNumber });
       void reloadCommunity(slug);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('dialogs:whoDecides.error'));
+      setError(plainErrorText(err, t('dialogs:whoDecides.error')));
     } finally {
       pending.current = false;
       setBusy(false);
@@ -531,7 +533,7 @@ export function WhoDecidesDialog() {
               <p className="mt-1 text-[13px] leading-snug text-zinc-500 dark:text-zinc-400">{t('dialogs:whoDecides.nothingSub')}</p>
             </>
           )}
-          {error ? <p className="mt-2 text-[13px] text-red-700 dark:text-red-400" role="alert" data-who-error="">{error}</p> : null}
+          {error ? <InlineError className="mt-2 text-[13px]" rootAttrs={{ 'data-who-error': '' }} message={error} /> : null}
         </div>
       </>
     );

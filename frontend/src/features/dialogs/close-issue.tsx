@@ -33,6 +33,8 @@ import { Button } from '@/components/ui/button';
 import { DialogCard, DialogRoot } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 
+import { InlineError } from '../apps/load-error';
+import { plainErrorText } from '../../lib/error-text';
 import { RichMessage, useMessages } from '../../lib/i18n/react';
 import { useHiddenClass } from '../../lib/legacy-dom';
 import { useDialog } from './use-dialog';
@@ -125,11 +127,11 @@ export function CloseIssueDialog() {
       });
       if (!resp.ok) {
         const data = await resp.json().catch(() => ({}));
-        setError(data.error || t('dialogs:closeIssue.error.http', { status: resp.status }));
+        setError(data.error || t('dialogs:closeIssue.error.failed'));
         return;
       }
     } catch (fetchErr) {
-      setError(t('dialogs:closeIssue.error.detail', { reason: (fetchErr as Error).message }));
+      setError(plainErrorText(fetchErr, t('dialogs:closeIssue.error.failed')));
       return;
     } finally {
       setBusy(false);
@@ -200,8 +202,8 @@ export function CloseIssueDialog() {
               {t('dialogs:closeIssue.reason.hint')}
             </p>
           </div>
-          <div id="close-issue-error" ref={errorRef} className="text-red-700 dark:text-red-400 text-sm hidden">
-            {error}
+          <div id="close-issue-error" ref={errorRef} className="hidden">
+            {error ? <InlineError message={error} /> : null}
           </div>
           <div className="flex gap-3">
             <button

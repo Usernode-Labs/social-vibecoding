@@ -13,6 +13,8 @@
 
 import { useState } from 'react';
 
+import { InlineError } from '../../apps/load-error';
+import { plainErrorText } from '../../../lib/error-text';
 import { useMessages } from '../../../lib/i18n/react';
 import { decideCard, type BotCardProps } from './index';
 
@@ -121,7 +123,7 @@ export function BuildNoteView({ data, busy = false, error = null, onAction }: Bu
           </button>
         </div>
       ) : null}
-      {error ? <p className="text-sm text-red-700 dark:text-red-400" role="alert">{error}</p> : null}
+      {error ? <InlineError className="text-sm" message={error} /> : null}
     </div>
   );
 }
@@ -137,7 +139,7 @@ export function BuildNoteCard({ message, card }: BotCardProps) {
     try {
       await decideCard(message, action);
     } catch (err) {
-      setError(err instanceof Error && err.message ? err.message : t('messages:botCards.buildNote.failed'));
+      setError(plainErrorText(err, t('messages:botCards.buildNote.failed')));
     } finally {
       setBusy(false);
     }

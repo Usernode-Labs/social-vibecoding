@@ -21,6 +21,8 @@ import { cardRunLabel, cardRunStarts } from '../../lib/card-runs';
 import { useComposerKeyboard } from '../../lib/composer-keyboard';
 import { dirSign, ownDirection } from '../../lib/i18n/direction';
 import { useMessages } from '../../lib/i18n/react';
+import { InlineError } from '../apps/load-error';
+import { plainErrorText } from '../../lib/error-text';
 import { t as translate } from '../../lib/i18n/runtime';
 import { useIsomorphicLayoutEffect } from '../../lib/legacy-dom';
 import { unmountLegacyPortal } from '../../lib/legacy-portals';
@@ -832,7 +834,7 @@ function InvitationBanner() {
   async function answer(action: 'accept' | 'decline') {
     setBusy(true); setError('');
     try { await respond(action); }
-    catch (err) { setError(err instanceof Error ? err.message : t('messages:invitation.error.respond')); }
+    catch (err) { setError(plainErrorText(err, t('messages:invitation.error.respond'))); }
     finally { setBusy(false); }
   }
   async function declineAndBlock() {
@@ -846,12 +848,12 @@ function InvitationBanner() {
       await api.setBlock(requesterId, true);
       await finishDirectBlock(conversationId);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('messages:invitation.error.declineBlock'));
+      setError(plainErrorText(err, t('messages:invitation.error.declineBlock')));
     } finally { setBusy(false); }
   }
   return (
     <div className="messages-invitation">
-      <div className="min-w-0 flex-1"><strong>{active.kind === 'direct' ? t('messages:invitation.messageRequest') : t('messages:invitation.groupInvitation')}</strong>{active.kind === 'group' ? <p className="messages-invitation-group">{t('messages:invitation.groupSummary', { title: active.title, count: active.memberCount || 0 })}</p> : null}{active.inviteNote ? (<><p>{requesterUser?.unnamed ? t('messages:invitation.addedYouWithNoteUnknown', { note: active.inviteNote }) : requesterUser?.username ? t('messages:invitation.addedYouWithNote', { username: requesterUser.username, note: active.inviteNote }) : t('messages:invitation.addedYouWithNoteSomeone', { note: active.inviteNote })}</p><p>{t('messages:invitation.historyNotice')}</p></>) : (<p>{requesterUser?.unnamed ? t('messages:invitation.invitedByUnknown') : requesterUser?.username ? t('messages:invitation.invitedBy', { username: requesterUser.username }) : t('messages:invitation.invitedBySomeone')}</p>)}{error ? <span role="alert">{error}</span> : null}</div>
+      <div className="min-w-0 flex-1"><strong>{active.kind === 'direct' ? t('messages:invitation.messageRequest') : t('messages:invitation.groupInvitation')}</strong>{active.kind === 'group' ? <p className="messages-invitation-group">{t('messages:invitation.groupSummary', { title: active.title, count: active.memberCount || 0 })}</p> : null}{active.inviteNote ? (<><p>{requesterUser?.unnamed ? t('messages:invitation.addedYouWithNoteUnknown', { note: active.inviteNote }) : requesterUser?.username ? t('messages:invitation.addedYouWithNote', { username: requesterUser.username, note: active.inviteNote }) : t('messages:invitation.addedYouWithNoteSomeone', { note: active.inviteNote })}</p><p>{t('messages:invitation.historyNotice')}</p></>) : (<p>{requesterUser?.unnamed ? t('messages:invitation.invitedByUnknown') : requesterUser?.username ? t('messages:invitation.invitedBy', { username: requesterUser.username }) : t('messages:invitation.invitedBySomeone')}</p>)}{error ? <InlineError className="mt-1" message={error} /> : null}</div>
       <div className="messages-invite-actions">
         <button type="button" disabled={busy} onClick={() => void answer('decline')} className="messages-invite-decline">{t('messages:invitation.decline')}</button>
         {requesterUser?.id ? <button type="button" disabled={busy} onClick={() => void declineAndBlock()} className="messages-invite-block">{requesterUser.unnamed ? t('messages:invitation.declineAndBlockUnknown') : t('messages:invitation.declineAndBlock', { username: requesterUser.username })}</button> : null}
@@ -970,7 +972,7 @@ function ThreadHeader() {
     if (!conversationId) return;
     setBusy(true);
     try { await setUserBlocked(peer.id, true); }
-    catch (err) { window.PlatformUI?.toast?.(err instanceof Error ? err.message : t('messages:header.block.failed')); }
+    catch (err) { window.PlatformUI?.toast?.(plainErrorText(err, t('messages:header.block.failed'))); }
     finally { setBusy(false); setMenu(false); }
   }
   // QA 2026-09-24 Q14: rename, for whoever the server lets rename — the
@@ -989,7 +991,7 @@ function ThreadHeader() {
     const next = await ui.prompt({ title: t('messages:header.rename.title'), value: current, placeholder: t('messages:header.rename.placeholder'), confirmLabel: t('core:common.save'), maxLength: 80 });
     if (next == null) return;
     try { await renameConversation(next); }
-    catch (err) { ui.toast?.(err instanceof Error ? err.message : t('messages:header.rename.failed')); }
+    catch (err) { ui.toast?.(plainErrorText(err, t('messages:header.rename.failed'))); }
   }
   const channel = active.kind === 'channel';
   const invited = active.membershipStatus === 'invited';

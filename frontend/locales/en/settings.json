@@ -3152,7 +3152,7 @@
     "description": "Status line in Settings > OpenRouter after the person's own OpenRouter key was saved: it is stored encrypted, and voice input (speaking a message instead of typing it) now uses it."
   },
   "openrouter.key.networkError": {
-    "text": "Network error: {{reason}}",
+    "text": "Couldn't reach Homeroom. Check your connection and try again.",
     "description": "Status line in Settings > OpenRouter when saving the key did not reach the server. {{reason}} is the browser's own technical message."
   },
   "openrouter.key.removeFailed": {
@@ -3212,7 +3212,7 @@
     "description": "Status under the change-password form in Settings > Password while the new password is being saved."
   },
   "password.status.networkError": {
-    "text": "Network error: {{reason}}",
+    "text": "Couldn't reach Homeroom. Check your connection and try again.",
     "description": "Status under the change-password form in Settings > Password when the request did not reach the server. {{reason}} is the browser's own technical message."
   },
   "username.status.enterNew": {
@@ -3256,7 +3256,7 @@
     "description": "Status under the change-username form in Settings > Username after the change. {{username}} is the new username; keep the @ before it."
   },
   "username.status.networkError": {
-    "text": "Network error: {{reason}}",
+    "text": "Couldn't reach Homeroom. Check your connection and try again.",
     "description": "Status under the change-username form in Settings > Username when the request did not reach the server. {{reason}} is the browser's own technical message."
   },
   "signOut.failed": {
@@ -3268,7 +3268,7 @@
     "description": "Status under the list of apps allowed to spend the person's AI allowance, in Settings > App AI permissions, when the rows are sample data on a preview server and a change was tried."
   },
   "grants.status.networkError": {
-    "text": "Network error: {{reason}}",
+    "text": "Couldn't reach Homeroom. Check your connection and try again.",
     "description": "Status under the list of apps allowed to spend the person's AI allowance, in Settings > App AI permissions when the request did not reach the server. {{reason}} is the browser's own technical message."
   },
   "grants.status.invalidCap": {
@@ -3332,7 +3332,7 @@
     "description": "Status under the notification preferences (which kinds of app notifications the person receives) in Settings > Notifications, when the rows are sample data on a preview server and a change was tried."
   },
   "notificationPrefs.status.networkError": {
-    "text": "Network error: {{reason}}",
+    "text": "Couldn't reach Homeroom. Check your connection and try again.",
     "description": "Status under the notification preferences (which kinds of app notifications the person receives) in Settings > Notifications when the request did not reach the server. {{reason}} is the browser's own technical message."
   },
   "notificationPrefs.status.saveFailed": {
@@ -3360,7 +3360,7 @@
     "description": "Status under the list of device permissions granted to apps, in Settings > App device permissions, when the rows are sample data on a preview server and a change was tried."
   },
   "appPermissions.status.networkError": {
-    "text": "Network error: {{reason}}",
+    "text": "Couldn't reach Homeroom. Check your connection and try again.",
     "description": "Status under the list of device permissions granted to apps, in Settings > App device permissions when the request did not reach the server. {{reason}} is the browser's own technical message."
   },
   "appPermissions.revoke.confirmTitle": {
@@ -3452,7 +3452,7 @@
     "description": "Status in Settings > Homeroom Wallet when linking a crypto wallet to the account could not be started and the server gave no reason."
   },
   "wallet.status.networkError": {
-    "text": "Network error: {{reason}}",
+    "text": "Couldn't reach Homeroom. Check your connection and try again.",
     "description": "Status in Settings > Homeroom Wallet when the request did not reach the server. {{reason}} is the browser's own technical message."
   },
   "wallet.status.linked": {

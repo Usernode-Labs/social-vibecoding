@@ -1204,7 +1204,7 @@
     "description": "Error above the chat message box when more files were chosen than one message may carry. {{count}} is the limit."
   },
   "group.attach.uploadFailedStatus": {
-    "text": "Upload failed (HTTP {{status}})",
+    "text": "Upload failed. Try again in a moment.",
     "description": "Error above the chat message box when a file could not be uploaded and the server gave no reason. {{status}} is the HTTP status code, a number such as 500."
   },
   "group.attach.uploadFailed": {
@@ -1216,11 +1216,11 @@
     "description": "Notice above the chat message box when Send was pressed while an attached file is still uploading; the message is not sent yet."
   },
   "group.file.loadFailedStatus": {
-    "text": "Couldn't load {{file}} (HTTP {{status}})",
+    "text": "Couldn't load {{file}}. Try again in a moment.",
     "description": "Shown in the side panel when a Markdown file attached to a chat message could not be fetched for viewing. {{file}} is the file's name; {{status}} is the HTTP status code, a number such as 404."
   },
   "group.file.loadFailedStatusUnnamed": {
-    "text": "Couldn't load file (HTTP {{status}})",
+    "text": "Couldn't load file. Try again in a moment.",
     "description": "Shown in the side panel when a Markdown file attached to a chat message could not be fetched for viewing. Used when the attached file has no name; \"file\" is written as it has always been shown. {{status}} is the HTTP status number."
   },
   "group.file.loadFailed": {
@@ -1244,7 +1244,7 @@
     "description": "Shown in the side panel when a plan shared in a chat no longer exists. 'The sharer' is the person who shared it; a 'session' is the piece of work with the AI builder that the plan belonged to."
   },
   "group.spec.loadFailed": {
-    "text": "Failed to load plan (HTTP {{status}}).",
+    "text": "Failed to load plan. Try again in a moment.",
     "description": "Shown in the side panel when a plan shared in a chat could not be fetched. {{status}} is the HTTP status code, a number such as 500."
   },
   "group.spec.empty": {

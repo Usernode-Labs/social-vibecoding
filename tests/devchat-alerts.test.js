@@ -196,8 +196,10 @@ test('settings reports queue outcomes and never turns a countdown into a deliver
       setInterval: (fn) => { tick = fn; return 1; },
       clearInterval() {},
       _clearAlertsTestCountdown() {},
-      // The slice reads its text through settings.js's `tr`.
+      // The slice reads its text through settings.js's `tr`, and failures
+      // through its guarded wording helper (#7399).
       tr: englishPlatformI18n().t,
+      _plainErrorText: (err, fallback) => (err && err.message) || fallback || 'Something went wrong on our side. Try again in a moment.',
     };
     sandbox.window = sandbox;
     vm.runInNewContext(TEST_ALERT, sandbox);

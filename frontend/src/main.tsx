@@ -62,6 +62,9 @@ import { hydrateRoot } from 'react-dom/client';
 // Publishes window.PlatformI18n and follows the session's language. First,
 // so the adapter exists before any legacy module's init() can ask for it.
 import './lib/i18n/runtime';
+// Publishes window.PlatformErrorText for the classic scripts (#7399), before
+// any legacy module's init() can show a failure.
+import './lib/error-text';
 import { Shell } from './Shell';
 import './lib/overlay-scrim-bridge';
 import { bootStep } from './lib/boot-guard';

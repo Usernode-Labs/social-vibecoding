@@ -6,6 +6,8 @@ import { XIcon } from '@/components/ui/icons';
 import { Input } from '@/components/ui/input';
 import { confirmAction } from '../../lib/confirm';
 import { useMessages } from '../../lib/i18n/react';
+import { InlineError } from '../apps/load-error';
+import { plainErrorText } from '../../lib/error-text';
 import { useDialog } from '../dialogs/use-dialog';
 import * as api from './api';
 import { inviteMembers, leave, removeMember, useMessagesSnapshot } from './store';
@@ -60,7 +62,7 @@ export function ConversationMembersDialog() {
     if (!selected.length) return;
     setBusy(true); setError('');
     try { await inviteMembers(selected.map((user) => user.id), note.trim() || undefined); setSelected([]); setQuery(''); setNote(''); }
-    catch (err) { setError(err instanceof Error ? err.message : t('messages:members.error.invite')); }
+    catch (err) { setError(plainErrorText(err, t('messages:members.error.invite'))); }
     finally { setBusy(false); }
   }
 
@@ -70,7 +72,7 @@ export function ConversationMembersDialog() {
     if (!ok) return;
     setBusy(true); setError('');
     try { await removeMember(user.id); }
-    catch (err) { setError(err instanceof Error ? err.message : t('messages:members.error.remove')); }
+    catch (err) { setError(plainErrorText(err, t('messages:members.error.remove'))); }
     finally { setBusy(false); }
   }
 
@@ -87,7 +89,7 @@ export function ConversationMembersDialog() {
     if (!ok) return;
     setBusy(true); setError('');
     try { await leave(); dialog.close(); }
-    catch (err) { setError(err instanceof Error ? err.message : t('messages:members.error.leave')); }
+    catch (err) { setError(plainErrorText(err, t('messages:members.error.leave'))); }
     finally { setBusy(false); }
   }
 
@@ -121,7 +123,7 @@ export function ConversationMembersDialog() {
             <Button type="button" className="mt-3 w-full" disabled={busy || !selected.length} onClick={() => void invite()}>{busy ? t('messages:members.inviting') : selected.length ? t('messages:members.inviteCount', { count: selected.length }) : t('messages:members.inviteNone')}</Button>
           </div>
         ) : null}
-        {error ? <p role="alert" className="mt-3 text-xs text-red-700 dark:text-red-400">{error}</p> : null}
+        {error ? <InlineError className="mt-3 text-xs" message={error} /> : null}
         <div className="mt-4 pt-4 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
           <button type="button" disabled={busy} onClick={() => void leaveCurrent()} className="text-xs text-red-700 dark:text-red-400 disabled:opacity-50">{t('messages:members.leaveGroup')}</button>
           <Button type="button" variant="neutral" ink="neutral" onClick={dialog.close}>{t('core:common.done')}</Button>

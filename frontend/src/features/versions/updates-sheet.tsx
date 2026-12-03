@@ -28,6 +28,8 @@ import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 
+import { InlineError } from '../apps/load-error';
+import { plainErrorText } from '../../lib/error-text';
 import { RichMessage, useMessages } from '../../lib/i18n/react';
 import { useSheet } from '../../lib/sheet';
 import { proposeFollow, upstreamAction, upstreamAnswered, useUpstream } from './upstream';
@@ -59,7 +61,7 @@ export function UpdatesSheet({ slug, original, onClose }: {
     try {
       setProposed((await proposeFollow(slug, next, 'project:updates.follow.failed')) || '');
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('project:updates.follow.failed'));
+      setError(plainErrorText(err, t('project:updates.follow.failed')));
     } finally {
       setBusy(null);
     }
@@ -71,7 +73,7 @@ export function UpdatesSheet({ slug, original, onClose }: {
     try {
       await upstreamAction(slug, 'share', { share: next }, 'project:updates.share.failed');
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('project:updates.share.failed'));
+      setError(plainErrorText(err, t('project:updates.share.failed')));
     } finally {
       setBusy(null);
     }
@@ -117,9 +119,9 @@ export function UpdatesSheet({ slug, original, onClose }: {
             </label>
           ) : null}
           {!up && upstreamAnswered(slug) ? (
-            <p role="alert" className="text-sm text-red-700 dark:text-red-400">{t('project:updates.load.failed')}</p>
+            <InlineError message={t('project:updates.load.failed')} />
           ) : null}
-          {error ? <p role="alert" className="text-sm text-red-700 dark:text-red-400">{error}</p> : null}
+          {error ? <InlineError message={error} /> : null}
         </div>
         <div className="flex gap-3 mt-5">
           <Button type="button" className="min-h-[44px] flex-1" onClick={onClose}>{t('core:common.done')}</Button>

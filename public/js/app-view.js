@@ -8297,7 +8297,7 @@ const AppView = {
       }
       if (AppView.appData?.slug === slug) await AppView._loadDevData();
     } catch (error) {
-      PlatformUI.toast(error?.name === 'TypeError' ? PlatformI18n.t('changes:page.actions.networkError') : error.message);
+      PlatformUI.toast(error?.name === 'TypeError' ? PlatformI18n.t('changes:page.actions.networkError') : _plainErrorText(error));
     } finally {
       AppView._changeActions.delete(Number(id));
       repaint();
@@ -12949,7 +12949,15 @@ const AppView = {
       // parts on their placeholders, rather than replacing itself with an
       // error for a read that failed halfway.
       if (AppView._devBoardDrawable()) return;
-      body.innerHTML = `<div class="text-xs text-zinc-500 dark:text-zinc-400">${PlatformI18n.htmlText('changes:feed.loadFailed')}</div>`;
+      // The shared warning block (#7399), with a Try again that runs this
+      // same read.
+      body.innerHTML = _loadErrorHtml({
+        title: PlatformI18n.t('changes:feed.loadFailedTitle'),
+        detail: PlatformI18n.t('core:error.generic'),
+        retryAttr: 'data-dev-board-retry',
+      });
+      body.querySelector('[data-dev-board-retry]')
+        ?.addEventListener('click', () => { void AppView._loadDevFeed(opts); });
       return;
     }
     AppView._paintDevBoardEarly();
@@ -18320,7 +18328,7 @@ const AppView = {
         });
       }
     } catch (err) {
-      PlatformUI.toast(PlatformI18n.t('changes:session.visibility.failed', { error: err.message }));
+      PlatformUI.toast(PlatformI18n.t('changes:session.visibility.failed', { error: _plainErrorText(err) }));
       if (btn) { btn.disabled = false; btn.textContent = original; }
     }
   },
@@ -18348,7 +18356,7 @@ const AppView = {
         PlatformUI.alert({ title: PlatformI18n.t('changes:session.unarchive.restoredTitle'), message: PlatformI18n.t('changes:session.unarchive.restoredMessage') });
       }
     } catch (err) {
-      PlatformUI.toast(PlatformI18n.t('changes:session.unarchive.failedWith', { error: err.message }));
+      PlatformUI.toast(PlatformI18n.t('changes:session.unarchive.failedWith', { error: _plainErrorText(err) }));
       btn.textContent = original;
       btn.disabled = false;
       return;
@@ -18378,7 +18386,7 @@ const AppView = {
         return false;
       }
     } catch (err) {
-      PlatformUI.toast(PlatformI18n.t('changes:session.archive.failedWith', { error: err.message }));
+      PlatformUI.toast(PlatformI18n.t('changes:session.archive.failedWith', { error: _plainErrorText(err) }));
       return false;
     }
     AppView._pushArchiveUndo({ id: sessionId, title: name, verb: 'archived' });
@@ -18450,7 +18458,7 @@ const AppView = {
         body = await resp.json().catch(() => ({}));
       } catch (err) {
         stack.push(entry);
-        AppView._showArchiveUndoToast(PlatformI18n.t('changes:session.unarchive.failedWith', { error: err.message }), true);
+        AppView._showArchiveUndoToast(PlatformI18n.t('changes:session.unarchive.failedWith', { error: _plainErrorText(err) }), true);
         return;
       }
       if (resp.status === 404) {
@@ -19452,7 +19460,7 @@ const AppView = {
       AppView.refreshDevData('main-check-resume');
       return true;
     } catch (err) {
-      PlatformUI.toast(PlatformI18n.t('changes:step.resume.failedWith', { error: err.message }));
+      PlatformUI.toast(PlatformI18n.t('changes:step.resume.failedWith', { error: _plainErrorText(err) }));
       if (btn) { btn.disabled = false; btn.textContent = PlatformI18n.t('changes:step.resume.label'); }
     } finally {
       AppView._resumeMainInFlight = false;
@@ -22163,7 +22171,7 @@ const AppView = {
       if (typeof window.dispatchEvent === 'function') window.dispatchEvent(new CustomEvent('change-detail-refresh', { detail: Number(sessionId) }));
       return true;
     } catch (err) {
-      PlatformUI.toast(PlatformI18n.t('changes:tryAgain.failedWith', { error: err.message }));
+      PlatformUI.toast(PlatformI18n.t('changes:tryAgain.failedWith', { error: _plainErrorText(err) }));
       if (btn) { btn.disabled = false; btn.textContent = PlatformI18n.t('changes:tryAgain.label'); }
     } finally {
       AppView._tryAgainInFlight.delete(sessionId);
@@ -22203,7 +22211,7 @@ const AppView = {
       if (typeof window.dispatchEvent === 'function') window.dispatchEvent(new CustomEvent('change-detail-refresh', { detail: Number(sessionId) }));
       return true;
     } catch (err) {
-      PlatformUI.toast(PlatformI18n.t('changes:checks.recheck.failedWith', { error: err.message }));
+      PlatformUI.toast(PlatformI18n.t('changes:checks.recheck.failedWith', { error: _plainErrorText(err) }));
       if (btn) { btn.disabled = false; btn.textContent = PlatformI18n.t('changes:recheck.label'); }
     } finally {
       AppView._recheckInFlight.delete(sessionId);
@@ -23072,7 +23080,7 @@ const AppView = {
       await AppView.openTopic('proposal', sessionId);
     } catch (err) {
       if (window.PlatformUI && PlatformUI.toast) {
-        PlatformUI.toast(PlatformI18n.t('changes:proposal.askApproval.failedWith', { error: err.message }));
+        PlatformUI.toast(PlatformI18n.t('changes:proposal.askApproval.failedWith', { error: _plainErrorText(err) }));
       }
       if (btn) {
         btn.disabled = false;
@@ -23108,7 +23116,7 @@ const AppView = {
         return;
       }
     } catch (err) {
-      PlatformUI.toast(PlatformI18n.t('changes:proposal.withdraw.failedWith', { error: err.message }));
+      PlatformUI.toast(PlatformI18n.t('changes:proposal.withdraw.failedWith', { error: _plainErrorText(err) }));
       return;
     }
     // #6132: withdrawing archives the session, so Undo brings it back.
@@ -23150,7 +23158,7 @@ const AppView = {
         return;
       }
     } catch (err) {
-      PlatformUI.toast(PlatformI18n.t('changes:proposal.moveBack.failedWith', { error: err.message }));
+      PlatformUI.toast(PlatformI18n.t('changes:proposal.moveBack.failedWith', { error: _plainErrorText(err) }));
       return;
     }
     await AppView._loadDevFeed();
@@ -23183,7 +23191,7 @@ const AppView = {
         return;
       }
     } catch (err) {
-      PlatformUI.toast(PlatformI18n.t('changes:governance.withdraw.failedWith', { error: err.message }));
+      PlatformUI.toast(PlatformI18n.t('changes:governance.withdraw.failedWith', { error: _plainErrorText(err) }));
       return;
     }
     await AppView._loadDevFeed();
@@ -23970,7 +23978,7 @@ const AppView = {
         AppView._renderAttrPopoverBody(data);
       }
     } catch (err) {
-      PlatformUI.toast(PlatformI18n.t('changes:attributes.vote.saveFailedWith', { error: err.message }));
+      PlatformUI.toast(PlatformI18n.t('changes:attributes.vote.saveFailedWith', { error: _plainErrorText(err) }));
     }
   },
 
@@ -23996,7 +24004,7 @@ const AppView = {
         AppView._renderAttrPopoverBody(data);
       }
     } catch (err) {
-      PlatformUI.toast(PlatformI18n.t('changes:attributes.vote.removeFailedWith', { error: err.message }));
+      PlatformUI.toast(PlatformI18n.t('changes:attributes.vote.removeFailedWith', { error: _plainErrorText(err) }));
     }
   },
 
@@ -24152,7 +24160,7 @@ const AppView = {
       }
       AppView.refreshDevData('vote');
     } catch (err) {
-      PlatformUI.toast(PlatformI18n.t('changes:proposal.undo.failedWith', { error: err.message }));
+      PlatformUI.toast(PlatformI18n.t('changes:proposal.undo.failedWith', { error: _plainErrorText(err) }));
     } finally {
       AppView._voteInFlight.delete(key);
     }
@@ -24212,7 +24220,7 @@ const AppView = {
       }
       AppView.refreshDevData('vote');
     } catch (err) {
-      PlatformUI.toast(PlatformI18n.t('changes:governance.adminApply.failedWith', { error: err.message }));
+      PlatformUI.toast(PlatformI18n.t('changes:governance.adminApply.failedWith', { error: _plainErrorText(err) }));
     } finally {
       AppView._voteInFlight.delete(key);
     }
@@ -24760,7 +24768,7 @@ const AppView = {
         : PlatformI18n.t('changes:issue.bot.onIt'));
       AppView.refreshDevData('issue');
     } catch (err) {
-      PlatformUI.toast(PlatformI18n.t('changes:issue.bot.askFailedWith', { error: err.message }));
+      PlatformUI.toast(PlatformI18n.t('changes:issue.bot.askFailedWith', { error: _plainErrorText(err) }));
     } finally {
       AppView._askingBot = false;
     }
@@ -24794,7 +24802,7 @@ const AppView = {
         : PlatformI18n.t('changes:issue.bot.onIt'));
       AppView.refreshDevData('issue');
     } catch (err) {
-      PlatformUI.toast(PlatformI18n.t('changes:issue.bot.askFailedWith', { error: err.message }));
+      PlatformUI.toast(PlatformI18n.t('changes:issue.bot.askFailedWith', { error: _plainErrorText(err) }));
     } finally {
       AppView._askingBot = false;
     }
@@ -25516,7 +25524,7 @@ const AppView = {
       window.Kudos?.Budget?.refresh?.();
       AppView._repaintCards();
     } catch (err) {
-      PlatformUI.toast(PlatformI18n.t('changes:issue.bounty.failedWith', { error: err.message }));
+      PlatformUI.toast(PlatformI18n.t('changes:issue.bounty.failedWith', { error: _plainErrorText(err) }));
     } finally {
       AppView._bountyInFlight.delete(key);
     }
@@ -25563,7 +25571,7 @@ const AppView = {
         App._liveRefresh('issue', null, { appSlug: slug, issueNumber });
       }
     } catch (err) {
-      PlatformUI.toast(PlatformI18n.t('changes:issue.claim.failedWith', { error: err.message }));
+      PlatformUI.toast(PlatformI18n.t('changes:issue.claim.failedWith', { error: _plainErrorText(err) }));
     }
   },
 
@@ -25609,7 +25617,7 @@ const AppView = {
         App._liveRefresh('issue', null, { appSlug: slug, issueNumber });
       }
     } catch (err) {
-      PlatformUI.toast(PlatformI18n.t('changes:issue.claim.clearFailedWith', { error: err.message }));
+      PlatformUI.toast(PlatformI18n.t('changes:issue.claim.clearFailedWith', { error: _plainErrorText(err) }));
     }
   },
 
@@ -27330,7 +27338,7 @@ const AppView = {
       PlatformUI.toast(PlatformI18n.t('changes:shots.toast.takingAgain'));
       AppView.refreshDevData('shots');
     } catch (error) {
-      PlatformUI.toast(PlatformI18n.t('changes:shots.toast.takeAgainFailed', { error: error.message }));
+      PlatformUI.toast(PlatformI18n.t('changes:shots.toast.takeAgainFailed', { error: _plainErrorText(error) }));
     } finally {
       if (button) button.disabled = false;
     }
@@ -27352,7 +27360,7 @@ const AppView = {
       PlatformUI.toast(result.stopped ? PlatformI18n.t('changes:shots.toast.stopped') : PlatformI18n.t('changes:shots.toast.alreadyFinished'));
       AppView.refreshDevData('shots');
     } catch (error) {
-      PlatformUI.toast(PlatformI18n.t('changes:shots.toast.stopFailed', { error: error.message }));
+      PlatformUI.toast(PlatformI18n.t('changes:shots.toast.stopFailed', { error: _plainErrorText(error) }));
     } finally {
       if (button) button.disabled = false;
     }
@@ -28548,7 +28556,7 @@ const AppView = {
       }
       AppView.refreshDevData('vote');
     } catch (err) {
-      PlatformUI.toast(PlatformI18n.t('changes:vote.forceMerge.failed', { error: err.message }));
+      PlatformUI.toast(PlatformI18n.t('changes:vote.forceMerge.failed', { error: _plainErrorText(err) }));
     } finally {
       AppView._voteInFlight.delete(key);
     }
@@ -29328,7 +29336,7 @@ const AppView = {
       // park on the failure copy rather than pretending nothing happened.
       finish('failed', err && err.message);
       PlatformUI.toast((err && err.message)
-        ? PlatformI18n.t('changes:vote.toast.failed', { error: err.message })
+        ? PlatformI18n.t('changes:vote.toast.failed', { error: _plainErrorText(err) })
         : PlatformI18n.t('changes:vote.toast.failedConnection'));
       return false;
     } finally {
@@ -33118,4 +33126,23 @@ if (typeof window !== 'undefined') {
   if (window.SessionState) {
     SessionState.subscribe(AppView._onSessionStateChanged);
   }
+}
+
+// #7399: the plain words for a failure, and the shared warning block. The
+// server test suite evaluates pieces of this file on their own, where the
+// platform seam may be absent, so both fall back rather than throw.
+function _plainErrorText(err, fallback) {
+  if (typeof PlatformUI !== 'undefined' && PlatformUI && typeof PlatformUI.errorText === 'function') {
+    return PlatformUI.errorText(err, fallback);
+  }
+  return fallback || (err && err.message)
+    || (typeof PlatformI18n !== 'undefined' ? PlatformI18n.t('core:error.generic') : 'Something went wrong on our side. Try again in a moment.');
+}
+function _loadErrorHtml(o) {
+  if (typeof PlatformUI !== 'undefined' && PlatformUI && typeof PlatformUI.loadErrorHtml === 'function') {
+    return PlatformUI.loadErrorHtml(o);
+  }
+  const title = o && o.title ? o.title : '';
+  const retry = o && o.retryAttr ? `<button type="button" ${o.retryAttr}>Retry</button>` : '';
+  return `<div class="text-sm text-zinc-700 dark:text-zinc-300" ${o && o.rootAttr ? o.rootAttr : ''}><span>${title}</span>${retry}</div>`;
 }

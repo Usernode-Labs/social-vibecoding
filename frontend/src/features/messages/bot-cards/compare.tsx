@@ -22,6 +22,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 
 import { CheckIcon } from '@/components/ui/icons';
 
+import { InlineError } from '../../apps/load-error';
+import { plainErrorText } from '../../../lib/error-text';
 import { useMessages } from '../../../lib/i18n/react';
 import { ArtifactFrame } from '../../artifact/frame';
 import { currentSheets } from '../../artifact/frame-doc';
@@ -134,7 +136,7 @@ export function CompareCard({ message, conversationId, card }: BotCardProps): Re
         ? t('messages:botCards.compare.keepNowWords')
         : t('messages:botCards.compare.pickWords', { version: item.version }));
     } catch (err) {
-      setError(err instanceof Error && err.message ? err.message : t('messages:botCards.compare.failed'));
+      setError(plainErrorText(err, t('messages:botCards.compare.failed')));
     } finally {
       setBusy(false);
     }
@@ -234,7 +236,7 @@ export function CompareCard({ message, conversationId, card }: BotCardProps): Re
       {proposing && design && pickedVersion ? (
         <ProposeCard design={design} version={pickedVersion} onClose={() => setProposing(false)} onDone={() => setProposing(false)} />
       ) : null}
-      {error ? <p className="messages-bot-note" role="alert">{error}</p> : null}
+      {error ? <InlineError className="messages-bot-note" message={error} /> : null}
     </div>
   );
 }

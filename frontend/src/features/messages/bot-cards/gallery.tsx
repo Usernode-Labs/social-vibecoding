@@ -21,6 +21,8 @@ import { createPortal } from 'react-dom';
 
 import { CheckIcon } from '@/components/ui/icons';
 
+import { InlineError } from '../../apps/load-error';
+import { plainErrorText } from '../../../lib/error-text';
 import { useMessages } from '../../../lib/i18n/react';
 import { ArtifactFrame } from '../../artifact/frame';
 import { ImageViewer, openInViewer } from '../../image-viewer/image-viewer';
@@ -155,7 +157,7 @@ export function GalleryCard({ message, card }: BotCardProps): ReactNode {
     try {
       await run();
     } catch (err) {
-      setError(err instanceof Error && err.message ? err.message : t('messages:botCards.gallery.failed'));
+      setError(plainErrorText(err, t('messages:botCards.gallery.failed')));
     } finally {
       setBusy(null);
     }
@@ -248,7 +250,7 @@ export function GalleryCard({ message, card }: BotCardProps): ReactNode {
           {t('messages:botCards.gallery.seeVote')}
         </a>
       ) : null}
-      {error ? <p className="messages-bot-note" role="alert">{error}</p> : null}
+      {error ? <InlineError className="messages-bot-note" message={error} /> : null}
       <p className="messages-bot-note" data-bot-gallery-paid="">{t('messages:botCards.gallery.paid')}</p>
     </div>
   );

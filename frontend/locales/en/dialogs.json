@@ -391,13 +391,9 @@
     "text": "Propose reopen",
     "description": "Button in the reopen-issue dialog: starts the group vote on reopening the issue. \"reopen\" is the act of reopening the issue."
   },
-  "reopenIssue.error.http": {
-    "text": "Proposal failed (HTTP {{status}}).",
-    "description": "Error in the reopen-issue dialog when the server refused and gave no reason. {{status}} is the numeric HTTP status code."
-  },
-  "reopenIssue.error.detail": {
-    "text": "Proposal failed: {{reason}}",
-    "description": "Error in the reopen-issue dialog when the request could not be sent. {{reason}} is the browser's own description of what went wrong."
+  "reopenIssue.error.failed": {
+    "text": "Couldn't start the vote. Try again in a moment.",
+    "description": "Error in the reopen-issue dialog when the request failed and Homeroom gave no reason a person could act on."
   },
   "closeIssue.explanation": {
     "text": "This opens a group vote. If it passes, the issue is closed here and on GitHub.",
@@ -419,13 +415,9 @@
     "text": "Propose close",
     "description": "Button in the close-issue dialog: starts the group vote on closing the issue. \"close\" is the act of closing the issue."
   },
-  "closeIssue.error.http": {
-    "text": "Proposal failed (HTTP {{status}}).",
-    "description": "Error in the close-issue dialog when the server refused and gave no reason. {{status}} is the numeric HTTP status code."
-  },
-  "closeIssue.error.detail": {
-    "text": "Proposal failed: {{reason}}",
-    "description": "Error in the close-issue dialog when the request could not be sent. {{reason}} is the browser's own description of what went wrong."
+  "closeIssue.error.failed": {
+    "text": "Couldn't start the vote. Try again in a moment.",
+    "description": "Error in the close-issue dialog when the request failed and Homeroom gave no reason a person could act on."
   },
   "closeIssue.error.noApp": {
     "text": "Couldn’t tell which project this request belongs to. Reload and try again.",
@@ -968,7 +960,7 @@
     "description": "Error on a create-project form when the request could not reach the server."
   },
   "createApp.error.status": {
-    "text": "Homeroom couldn’t create the project ({{status}}). Try again in a moment.",
+    "text": "Homeroom couldn’t create the project. Try again in a moment.",
     "description": "Error on a create-project form when the server refused and gave no reason. {{status}} is the numeric HTTP status code. Homeroom is the product's name."
   },
   "fork.title.named": {
@@ -1052,7 +1044,7 @@
     "description": "Brief message at the bottom of the screen after the person's version was asked for but its progress cannot be shown; the dialog closes and Home opens."
   },
   "fork.retry.http": {
-    "text": "Retry failed (HTTP {{status}}).",
+    "text": "Retry failed. Try again in a moment.",
     "description": "Shown under \"Details\" in the progress panel when asking the server to retry making a version that failed was refused without a reason. {{status}} is the numeric HTTP status code."
   },
   "fork.retry.unreachable": {
@@ -2240,8 +2232,8 @@
     "description": "Status line at the bottom of the secrets dialog, in red, when the redeploy could not be started. {{reason}} is the server's explanation or a short technical reason."
   },
   "secrets.loadFailed": {
-    "text": "Failed to load: {{reason}}",
-    "description": "Error in place of the list in the secrets dialog. {{reason}} is a short technical reason such as \"HTTP 500\"."
+    "text": "Couldn't load the secrets",
+    "description": "Title of the warning block in place of the list in the secrets dialog when it could not be read. The line under it says what to try."
   },
   "secrets.noManifest": {
     "text": "No manifest snapshot yet. Once this app's first deploy completes the declared secrets show up here.",
@@ -3694,5 +3686,17 @@
   "feedback.edit.tooLong": {
     "text": "The title or words are too long. Shorten them and try again.",
     "description": "Notice when a feedback correction exceeds the field or full request length limit."
+  },
+  "appSettings.error.loadTitle": {
+    "text": "Couldn't load app settings",
+    "description": "Title of the warning block in the app settings dialog when its contents could not be read. The line under it says what happened and what to try."
+  },
+  "appNotifications.error.loadTitle": {
+    "text": "Couldn't load notification settings",
+    "description": "Title of the warning block in an app's notification settings when they could not be read."
+  },
+  "appDomain.error.loadTitle": {
+    "text": "Couldn't load the domain settings",
+    "description": "Title of the warning block in the custom-domain dialog when its contents could not be read."
   }
 }

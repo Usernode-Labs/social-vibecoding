@@ -12,6 +12,7 @@ import type { ReactNode } from 'react';
 import { EllipsisHorizontalIcon } from '@/components/ui/icons';
 
 import { useMessages } from '../../lib/i18n/react';
+import { plainErrorText } from '../../lib/error-text';
 import { useMenu } from '../../lib/menu';
 import { noteThreadName } from './private-thread-bar';
 import type { PrivateThreadState } from './private-thread-bar';
@@ -95,7 +96,7 @@ export function ThreadDoneMenu({ rootId, done, name = null, onChanged, onRenamed
       noteThreadName(rootId, where.title);
       onRenamed?.(where.title || next);
     } catch (err) {
-      ui.toast?.(err instanceof Error && err.message ? err.message : t('messages:privateThread.renameFailed'));
+      ui.toast?.(plainErrorText(err, t('messages:privateThread.renameFailed')));
     }
   };
   return (

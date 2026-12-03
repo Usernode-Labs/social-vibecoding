@@ -968,7 +968,7 @@
     "description": "Error shown in the Staking sheet when the address of the service that supplies epoch records is invalid."
   },
   "staking.error.http": {
-    "text": "Epoch data service returned HTTP {{status}}. Please retry.",
+    "text": "Couldn't load the epoch data. Try again in a moment.",
     "description": "Error shown in the Staking sheet when the service that supplies epoch records answered with an error. {{status}} is the numeric HTTP status code; keep \"HTTP\"."
   },
   "staking.error.emptyResponse": {

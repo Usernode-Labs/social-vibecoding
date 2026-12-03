@@ -43,6 +43,8 @@ import { AppIconContent, appIconKind } from '../apps/app-card-view';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { useMessages } from '../../lib/i18n/react';
+import { InlineError } from '../apps/load-error';
+import { plainErrorText } from '../../lib/error-text';
 import { t as translate } from '../../lib/i18n/runtime';
 import { pageLinkFor } from '../ai/door';
 import { useDialog } from '../dialogs/use-dialog';
@@ -194,7 +196,7 @@ export function shareError(err: unknown, choice: Pick<ShareDestination, 'kind' |
   const status = Number((err as { status?: unknown } | null)?.status) || 0;
   if (choice.kind === 'discussion' && status === 404) return translate('messages:shareTo.error.cannotPost', { discussion: choice.label });
   if (status === 429) return translate('messages:shareTo.error.tooFast');
-  return err instanceof Error && err.message ? err.message : translate('messages:shareTo.error.failed');
+  return plainErrorText(err, translate('messages:shareTo.error.failed'));
 }
 
 function matches(row: ShareDestination, query: string): boolean {
@@ -346,7 +348,7 @@ export function ShareToDialog() {
         {choice?.kind === 'discussion' ? (
           <p className="mt-2 text-xs text-zinc-500 dark:text-zinc-400">{t('messages:shareTo.discussionNote', { discussion: choice.label })}</p>
         ) : null}
-        {error ? <p role="alert" className="mt-3 text-xs text-red-700 dark:text-red-400">{error}</p> : null}
+        {error ? <InlineError className="mt-3 text-xs" message={error} /> : null}
         <div className="mt-5 flex justify-end gap-2">
           <Button type="button" variant="neutral" ink="neutral" disabled={sending} onClick={dialog.close}>{t('core:common.cancel')}</Button>
           <Button type="button" disabled={!item || !choice || sending} onClick={() => void send()}>{sending ? t('messages:shareTo.sharing') : t('messages:shareTo.send')}</Button>

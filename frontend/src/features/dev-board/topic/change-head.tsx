@@ -44,6 +44,8 @@ import { createPortal } from 'react-dom';
 
 import { Html } from '../../../lib/html';
 import { Diagram, readDiagram } from '../../../lib/diagram/diagram';
+import { InlineError } from '../../apps/load-error';
+import { plainErrorText } from '../../../lib/error-text';
 import { RichMessage, useMessages } from '../../../lib/i18n/react';
 import { listText, t as translate } from '../../../lib/i18n/runtime';
 import { releaseSentence } from '../../../lib/release-eta';
@@ -1327,7 +1329,7 @@ export function UpstreamDecline({ u, id }: { u: ChangeUpstreamView; id: number |
       await upstreamAction(slug, 'skip', {}, 'project:topic.change.upstream.skip.failed');
       refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('project:topic.change.upstream.skip.failed'));
+      setError(plainErrorText(err, t('project:topic.change.upstream.skip.failed')));
     } finally {
       setBusy(false);
     }
@@ -1340,7 +1342,7 @@ export function UpstreamDecline({ u, id }: { u: ChangeUpstreamView; id: number |
     try {
       setAsked((await askToFit(slug, 'project:topic.change.upstream.fit.failed')) || '');
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('project:topic.change.upstream.fit.failed'));
+      setError(plainErrorText(err, t('project:topic.change.upstream.fit.failed')));
     } finally {
       setBusy(false);
     }
@@ -1365,7 +1367,7 @@ export function UpstreamDecline({ u, id }: { u: ChangeUpstreamView; id: number |
             />
           </span>
         ) : null}
-        {error ? <span className="dev-change-upstream-skip-sub dev-change-upstream-warn" role="alert">{error}</span> : null}
+        {error ? <InlineError className="dev-change-upstream-skip-sub dev-change-upstream-warn" message={error} /> : null}
       </span>
       <span className="dev-change-upstream-skip-actions">
         {fit && asked === null ? (

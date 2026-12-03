@@ -26,6 +26,14 @@ function setup(fetch) {
     confirmation:'Test App',accessDraft:'private',accessChanged:true,accessProposalOpen:false,
     sharedAck:false,setSharedAck(v){s.sharedAck=v;},JSON,t,
     pending:{current:false},generation:{current:0},fetch,Error,Promise,
+    // #7399: the module now runs failures through the shared wording helper;
+    // these handlers are extracted into this sandbox without its import.
+    plainErrorText(err, fallback){
+      const message = err && typeof err.message === 'string' ? err.message : '';
+      if (err instanceof TypeError || /Failed to fetch|Load failed/i.test(message)) return "Couldn't reach Homeroom. Check your connection and try again.";
+      if (!message || /HTTP \d{3}/.test(message)) return fallback || 'Something went wrong on our side. Try again in a moment.';
+      return message;
+    },
     setApp(v){s.app=v;},setConfirmation(v){s.confirmation=v;},setError(v){s.error=v;},
     setLoading(v){s.loading=v;},setBusy(v){s.busy=v;},
     setAccessDraft(v){s.accessDraft=v;},setAccessMessage(v){s.accessMessage=v;},

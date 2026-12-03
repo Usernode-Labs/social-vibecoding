@@ -2,6 +2,8 @@ import { memo, useEffect, useRef, useState } from 'react';
 
 import { useSearchMark } from '../ai/search-mark';
 import { useMessages } from '../../lib/i18n/react';
+import { InlineError } from '../apps/load-error';
+import { plainErrorText } from '../../lib/error-text';
 import { openReport } from '../dialogs/report';
 import {
   deleteMessage, discardFailed, edit, markUnread, messageAddress, openThread, react, retrySend, scopeKey, setReply,
@@ -266,20 +268,20 @@ export const MessageRow = memo(function MessageRow({
     if (!content || content === message.content) { setEditing(false); return; }
     setBusy(true); setNotice('');
     try { await edit(message.id, content); setEditing(false); }
-    catch (err) { setNotice(err instanceof Error ? err.message : t('messages:row.error.edit')); }
+    catch (err) { setNotice(plainErrorText(err, t('messages:row.error.edit'))); }
     finally { setBusy(false); }
   }
 
   async function toggle(emoji: string) {
     setNotice('');
     try { await react(message.id, emoji); }
-    catch (err) { setNotice(err instanceof Error ? err.message : t('messages:row.error.reaction')); }
+    catch (err) { setNotice(plainErrorText(err, t('messages:row.error.reaction'))); }
   }
 
   async function save() {
     setNotice('');
     try { await toggleSaved(message.id); }
-    catch (err) { setNotice(err instanceof Error ? err.message : t('messages:row.error.saved')); }
+    catch (err) { setNotice(plainErrorText(err, t('messages:row.error.saved'))); }
   }
 
   function startEdit() { setEditValue(message.content); setEditing(true); }
@@ -330,7 +332,7 @@ export const MessageRow = memo(function MessageRow({
           try { await setUserBlocked(senderId, true); } finally { setBusy(false); }
         },
       } : null,
-      failed: (err, fallback) => setNotice(err instanceof Error ? err.message : fallback),
+      failed: (err, fallback) => setNotice(plainErrorText(err, fallback)),
     },
     preview: { who: senderName(message.sender, { bare: true }), text: message.content },
     barClassName: `messages-message-actions ${placement === 'bubble' ? 'msgx-bar-on-bubble' : ''}`,
@@ -478,7 +480,7 @@ export const MessageRow = memo(function MessageRow({
           onOpen={() => openThread(message.id)}
         />
       ) : null}
-      {notice ? <p role="status" className="mt-1 text-sm text-red-700 dark:text-red-400">{notice}</p> : null}
+      {notice ? <InlineError className="mt-1 text-sm" message={notice} /> : null}
     </>
   );
 

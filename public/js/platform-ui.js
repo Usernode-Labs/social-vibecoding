@@ -87,6 +87,42 @@
       return !!kit();
     },
 
+    /** What to show for a failed request (#7399): a sentence Homeroom's
+        server wrote for a person, or one of two plain lines for a failed
+        connection and everything technical. `PlatformErrorText` is the
+        bundle's helper (frontend/src/lib/error-text.ts); without it the
+        caller's fallback, else the generic line. */
+    errorText(err, fallback) {
+      const helper = window.PlatformErrorText;
+      if (typeof helper === 'function') return helper(err, fallback);
+      if (fallback) return fallback;
+      return window.PlatformI18n ? PlatformI18n.t('core:error.generic') : 'Something went wrong on our side. Try again in a moment.';
+    },
+
+    /** The shared warning block, as markup (#7399), for the legacy
+        innerHTML hosts. The same tree and class strings as
+        features/apps/load-error.tsx `AppsLoadError`; `retryAttr` is raw
+        markup for the retry button's hooks (`data-…-retry`), and
+        `onRetry` is wired by the host through delegation. */
+    loadErrorHtml(opts) {
+      const o = opts || {};
+      const escapedTitle = String(o.title == null ? '' : o.title).replace(/[&<>"']/g, (c) => (
+        { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+      ));
+      const escapedDetail = String(o.detail == null ? '' : o.detail).replace(/[&<>"']/g, (c) => (
+        { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
+      ));
+      const retry = o.retryAttr
+        ? `<button type="button" ${o.retryAttr} class="mt-1 rounded-full bg-violet-600 hover:bg-violet-500 px-5 py-2.5 text-[15px] font-semibold text-white transition-colors">${window.PlatformI18n ? PlatformI18n.t('core:common.tryAgain') : 'Try again'}</button>`
+        : '';
+      return '<div role="alert" data-apps-load-error=""' + (o.rootAttr ? ' ' + o.rootAttr : '') + ' class="apps-load-error flex flex-col items-center gap-2 px-6 py-8 text-center">'
+        + '<svg class="h-8 w-8 text-amber-600 dark:text-amber-400" aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.732 0 2.814-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z"/></svg>'
+        + `<p class="text-[15px] font-semibold text-zinc-900 dark:text-zinc-100">${escapedTitle}</p>`
+        + `<p class="max-w-xs text-sm text-zinc-500 dark:text-zinc-400">${escapedDetail}</p>`
+        + retry
+        + '</div>';
+    },
+
     /** Transient, non-blocking feedback ("Copied", "Failed to save").
         Fire-and-forget; returns the kit handle or null.
 

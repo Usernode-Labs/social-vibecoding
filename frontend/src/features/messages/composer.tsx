@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button';
 import { ChatComposerBar } from '@/components/ui/chat';
 import { ArrowUpIcon, ArrowUpTrayIcon, BoldIcon, CheckIcon, CopyIcon, FormatTextIcon, HeadingIcon, ItalicIcon, LinkIcon, ListBulletIcon, PaperClipIcon, PlusIcon, QuoteIcon, SaveDraftIcon, StrikethroughIcon, UnderlineIcon } from '@/components/ui/icons';
 import { RichMessage, useMessages } from '../../lib/i18n/react';
+import { InlineError } from '../apps/load-error';
+import { plainErrorText } from '../../lib/error-text';
 import * as api from './api';
 import { applyFormat, hasFormatting, normalizeLinkUrl, type FormatKind } from './composer-format';
 import { waitingFor } from './waiting-for';
@@ -640,7 +642,7 @@ export function MessageBox({ place, scroller }: { place: ComposerPlace; scroller
     const input = { content: text, attachmentIds: attachments.map((item) => item.id), attachments, object: object ? referenceOf(object) : undefined };
     setValue(''); setAttachments([]); setObject(null);
     Promise.resolve(place.send(input))
-      .catch((err) => setError(err instanceof Error ? err.message : t('messages:composer.sendFailed')));
+      .catch((err) => setError(plainErrorText(err, t('messages:composer.sendFailed'))));
   }
   // Edit a draft: its words go back in the box, and what was typed there is
   // kept as another draft first.
@@ -1129,7 +1131,7 @@ export function MessageBox({ place, scroller }: { place: ComposerPlace; scroller
         updateAttachments(startScope, (items) => [...items, attachment]);
         forgetPending(key);
       }
-      catch (err) { setError(err instanceof Error ? err.message : t('messages:composer.uploadFailed', { file: file.name })); forgetPending(key); }
+      catch (err) { setError(plainErrorText(err, t('messages:composer.uploadFailed', { file: file.name }))); forgetPending(key); }
     }
   }
 
@@ -1184,7 +1186,7 @@ export function MessageBox({ place, scroller }: { place: ComposerPlace; scroller
     requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
     Promise.resolve(place.send(input))
       .then(() => { placeRef.current.onSent?.(); })
-      .catch((err) => setError(err instanceof Error ? err.message : t('messages:composer.sendFailed')));
+      .catch((err) => setError(plainErrorText(err, t('messages:composer.sendFailed'))));
   }
 
   const addRows = !!place.upload || shares || isChannel;
@@ -1386,7 +1388,7 @@ export function MessageBox({ place, scroller }: { place: ComposerPlace; scroller
           </Button>
         ) : null}
       </div>
-      {error ? <p role="alert" className="mt-1 text-xs text-red-700 dark:text-red-400">{error}</p> : null}
+      {error ? <InlineError className="mt-1 text-xs" message={error} /> : null}
       {/* What the keys do, said where there is a keyboard and only once the
           text already runs to a second line (typed with Shift + Enter, or
           pasted): the box has grown by then, so the first keystroke still

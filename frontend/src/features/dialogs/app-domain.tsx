@@ -25,6 +25,8 @@ import { Button } from '@/components/ui/button';
 import { DialogCard, DialogRoot } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 
+import { AppsLoadError, InlineError } from '../apps/load-error';
+import { plainErrorText } from '../../lib/error-text';
 import { useMessages } from '../../lib/i18n/react';
 import { t as translate } from '../../lib/i18n/runtime';
 import { shortDate } from '../../lib/timestamp';
@@ -125,7 +127,7 @@ export function AppDomainDialog() {
       if (!response.ok) throw new Error(body.error || t('dialogs:appDomain.error.load'));
       if (current === generation.current) setData(body as DomainPayload);
     } catch (err) {
-      if (current === generation.current) setError(err instanceof Error ? err.message : t('dialogs:appDomain.error.load'));
+      if (current === generation.current) setError(plainErrorText(err, t('dialogs:appDomain.error.load')));
     } finally {
       if (current === generation.current) setLoading(false);
     }
@@ -167,7 +169,7 @@ export function AppDomainDialog() {
       if (next) setData(next);
       else await load(slug.current);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('dialogs:appDomain.error.generic'));
+      setError(plainErrorText(err, t('dialogs:appDomain.error.generic')));
     } finally {
       pending.current = false;
       setBusy(false);
@@ -220,11 +222,15 @@ export function AppDomainDialog() {
       <h2 className="text-lg font-bold mb-1">{t('dialogs:appDomain.title')}</h2>
       <p className="text-sm text-zinc-500 dark:text-zinc-400 mb-4">{appName}</p>
       {loading ? <p role="status" className="text-sm text-zinc-500 dark:text-zinc-400 mb-4">{t('dialogs:appDomain.loading')}</p> : null}
-      <p
-        id="app-domain-error"
-        role="alert"
-        className={`${error ? '' : 'hidden'} text-sm text-red-700 dark:text-red-400 mb-4`}
-      >{error}</p>
+      <div id="app-domain-error" className={`${error ? '' : 'hidden'} mb-4`}>
+        {error && !data ? (
+          <AppsLoadError
+            title={t('dialogs:appDomain.error.loadTitle')}
+            detail={error}
+            onRetry={() => void load(slug.current)}
+          />
+        ) : error ? <InlineError message={error} /> : null}
+      </div>
 
       {data && !domain ? (
         <form onSubmit={add} className="space-y-3">

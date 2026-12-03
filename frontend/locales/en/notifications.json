@@ -1820,7 +1820,7 @@
     "description": "Sentence on an invitation in the notifications sheet, shown when the viewer has already joined the project and the invitation to work on it is still waiting. The names in <0> and <1> are shown bold. A person whose name is not known offered the viewer the right to build an app whose name is not known either."
   },
   "invite.acceptFailed": {
-    "text": "Accept failed (HTTP {{status}})",
+    "text": "Couldn't accept the invitation. Try again in a moment.",
     "description": "Brief message shown when accepting an invitation failed and the server gave no reason. {{status}} is the numeric HTTP status code; keep \"HTTP\"."
   },
   "invite.acceptedBuild": {

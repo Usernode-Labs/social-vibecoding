@@ -20,6 +20,46 @@ import { useMessages } from '../../lib/i18n/react';
 /** The message id of the line under the title: what happened and what to try. */
 export const APPS_LOAD_ERROR_DETAIL = 'discover:loadError.detail';
 
+/**
+ * The warning LINE, for an action that did not go through (#7399).
+ *
+ * The same amber warning icon as the block above, at text size, one plain
+ * sentence, and Try again only where trying the same thing again can help.
+ * An action whose own button (Send, Save, Propose close) already does the
+ * same thing again leaves the line without a button.
+ */
+export function InlineError({ message, onRetry, retryAttrs, rootAttrs, className = '' }: {
+  message: string;
+  onRetry?: () => void;
+  retryAttrs?: Record<string, string>;
+  rootAttrs?: Record<string, string>;
+  className?: string;
+}) {
+  const t = useMessages('core');
+  return (
+    <p
+      {...rootAttrs}
+      role="alert"
+      className={`flex items-start gap-2 text-sm text-zinc-700 dark:text-zinc-300 ${className}`}
+    >
+      <WarningTriangleIcon className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+      <span>
+        {message}
+        {onRetry ? (
+          <button
+            type="button"
+            className="ml-1 font-semibold text-violet-700 hover:underline dark:text-violet-400"
+            onClick={onRetry}
+            {...retryAttrs}
+          >
+            {t('core:common.tryAgain')}
+          </button>
+        ) : null}
+      </span>
+    </p>
+  );
+}
+
 export function AppsLoadError({ title, onRetry, detail, retryLabel, retryAttrs, rootAttrs, className = '' }: {
   title: string;
   /** Omit it where there is nothing to try again: the block then draws no button. */
