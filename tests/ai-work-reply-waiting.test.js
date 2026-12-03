@@ -174,13 +174,15 @@ test('#7396: a closed request leaves the moving lists whatever its stored state 
 
 test('#7396: a closed request keeps its Going live and Live this week rows', () => {
   const closed = { ...row, request_state: 'closed' };
+  // THREADS_SQL joins the thread's change and gives its own status, which is
+  // what the closed guard reads: a release in flight is never hidden.
   const goingLive = stored({ proposal_status: 'merging', proposal_at: '2026-11-03T15:00:00Z' });
   assert.equal(goingLive.stage, 'going_live');
-  assert.equal(standing(closed, 7, NOW, 99, goingLive).group, 'next',
+  assert.equal(standing({ ...closed, change_status: 'merging' }, 7, NOW, 99, goingLive).group, 'next',
     'closed by its merge, but its release is not live yet');
   const live = stored({ proposal_status: 'merged', merged_at: '2026-11-02T15:00:00Z' });
   assert.equal(live.stage, 'live');
-  assert.equal(standing(closed, 7, NOW, 99, live).group, 'live', 'Done this week stays');
+  assert.equal(standing({ ...closed, change_status: 'merged' }, 7, NOW, 99, live).group, 'live', 'Done this week stays');
 });
 
 test('#7396: a request Homeroom closed reads closed in requestClosedSql', () => {
