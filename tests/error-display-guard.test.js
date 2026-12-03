@@ -1,6 +1,6 @@
 'use strict';
 
-// test:changed: always (fast; #7399)
+// test:changed: when frontend/locales/en/ (member-facing error wording; #7399)
 //
 // No member-facing sentence names an HTTP status number or describes a raw
 // browser message as something a person should read. The admin console keeps

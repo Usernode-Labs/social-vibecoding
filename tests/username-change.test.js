@@ -1002,7 +1002,7 @@ test('rate limits: a minute between codes, five renames an hour, and the mail th
 
 const vm = require('node:vm');
 
-const { englishPlatformI18n } = require('./lib/platform-i18n');
+const { englishPlatformI18n, message } = require('./lib/platform-i18n');
 
 const SETTINGS_SOURCE = read('frontend/src/features/settings/settings.js');
 
@@ -1127,7 +1127,9 @@ test('a rejected request leaves the button usable rather than stuck', async () =
   await Settings.changeUsername();
 
   assert.equal(calls.length, 1);
-  assert.match(els['cu-status'].textContent, /^Network error: /);
+  assert.equal(els['cu-status'].textContent,
+    message('settings:username.status.networkError'),
+    'a failed connection says what happened and what to try, not the browser\'s own words');
   assert.equal(els['cu-save'].disabled, false,
     'the finally has to be the only exit, or a throw strands the form');
 });

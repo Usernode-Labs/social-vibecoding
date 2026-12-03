@@ -48,7 +48,7 @@ export function InlineError({ message, onRetry, retryAttrs, rootAttrs, className
         {onRetry ? (
           <button
             type="button"
-            className="ml-1 font-semibold text-violet-700 hover:underline dark:text-violet-400"
+            className="ms-1 font-semibold text-violet-700 hover:underline dark:text-violet-400"
             onClick={onRetry}
             {...retryAttrs}
           >
