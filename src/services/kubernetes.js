@@ -1822,7 +1822,9 @@ function wasmRunnerManifest({ namespace, cfg, name, platformUrl }) {
             env: [
               { name: 'PORT', value: '3000' },
               { name: 'WASM_MODULE_URL', value: `${String(platformUrl || '').replace(/\/$/, '')}/internal/wasm/modules` },
-              { name: 'WASM_DATA_ADDR', value: `${require('./wasm-previews').DATA_NAME}.${namespace}.svc:3000` },
+              // Every data service replica by address (the headless Service,
+              // wasmServiceManifests): each database is kept on one of them.
+              { name: 'WASM_DATA_ADDR', value: `${require('./wasm-previews').DATA_NAME}-pods.${namespace}.svc:3000` },
               { name: 'WASM_PASS_PUBKEY', ...fromKeys('pass-pubkey') },
               { name: 'WASM_RUNNER_TOKEN', ...fromKeys('runner-token') },
               { name: 'USERNODE_JWT_PUBLIC_KEY', ...fromKeys('identity-pubkey') },
@@ -1870,7 +1872,17 @@ function wasmDataManifest({ namespace, cfg, name, pgHost, pgPort }) {
               // the cluster's DNS answers from the other site (35 ms a lookup).
               { name: 'WASM_PG_HOST', value: String(pgHost || '') },
               { name: 'WASM_PG_PORT', value: String(pgPort || 5432) },
-              { name: 'CAP', value: '20' }, { name: 'PER_APP', value: '4' }, { name: 'IDLE_MS', value: '5000' },
+              // A login per busy app at most, held while it is busy. 100 a
+              // replica, 200 in all (about 2.7 MiB of the server's memory each,
+              // measured on Postgres 18): app logins share the preview server's
+              // 297 unreserved slots with the Node previews, about 256 of them
+              // free at a 3 Dec 2026 reading. 170 busy apps keep one each
+              // (measured; with 200 one replica is usually a few over its cap
+              // and logs in for a share of its requests). PER_APP is an app's whole share now
+              // that one replica holds it (it was 4 on each of two). At most 4
+              // logins at once a replica, so more busy apps than the cap slow
+              // down instead of swamping Postgres with logins.
+              { name: 'CAP', value: '100' }, { name: 'PER_APP', value: '8' }, { name: 'LOGINS', value: '4' }, { name: 'IDLE_MS', value: '5000' },
               { name: 'WASM_PASS_PUBKEY', ...fromKeys('pass-pubkey') },
               { name: 'WASM_DB_SECRET', ...fromKeys('db-secret') },
             ],
@@ -1883,6 +1895,31 @@ function wasmDataManifest({ namespace, cfg, name, pgHost, pgPort }) {
       },
     },
   };
+}
+
+// The Wasm backends' Services. Each Service address (ClusterIP) sends a
+// connection to any ready replica: the gate's fallback for the runners, and
+// the data service's for runners of the previous release while they are
+// replaced. The headless ones list the ready replicas one by one:
+//   - the runners, for the gate (scripts/app-gate.js): its resend goes to
+//     another runner than the one that failed, which the Service's address
+//     cannot promise;
+//   - the data service, for the runners: each database's frames go to one
+//     replica (runtime/wasm/runner/src/data.rs), so its connections are held
+//     once, not by every replica (27 Nov: 200 busy apps over two replicas of
+//     20 logged in for almost every statement and queued for minutes).
+function wasmServiceManifests(namespace) {
+  const previews = require('./wasm-previews');
+  const service = (name, selected, spec) => ({
+    apiVersion: 'v1', kind: 'Service', metadata: { name, namespace, labels: wasmLabels(name) },
+    spec: { selector: { 'social.usernode.io/runtime-name': selected }, ports: [{ name: 'http', port: 3000, targetPort: 3000 }], ...spec },
+  });
+  return [
+    service(previews.RUNNER_NAME, previews.RUNNER_NAME, { type: 'ClusterIP' }),
+    service(previews.DATA_NAME, previews.DATA_NAME, { type: 'ClusterIP' }),
+    service(`${previews.RUNNER_NAME}-pods`, previews.RUNNER_NAME, { clusterIP: 'None' }),
+    service(`${previews.DATA_NAME}-pods`, previews.DATA_NAME, { clusterIP: 'None' }),
+  ];
 }
 
 // The preview database server's address, from the platform's own
@@ -1934,23 +1971,9 @@ async function ensureWasmBackends(config, { readyTimeoutMs = 240000, retryAfterM
       metadata: { name: WASM_KEYS_SECRET, namespace, labels: wasmLabels(WASM_KEYS_SECRET) },
       stringData,
     });
-    for (const name of [previews.RUNNER_NAME, previews.DATA_NAME]) {
-      await upsert(core, 'readNamespacedService', 'createNamespacedService', 'replaceNamespacedService', namespace, {
-        apiVersion: 'v1', kind: 'Service', metadata: { name, namespace, labels: wasmLabels(name) },
-        spec: { selector: { 'social.usernode.io/runtime-name': name }, ports: [{ name: 'http', port: 3000, targetPort: 3000 }], type: 'ClusterIP' },
-      });
+    for (const service of wasmServiceManifests(namespace)) {
+      await upsert(core, 'readNamespacedService', 'createNamespacedService', 'replaceNamespacedService', namespace, service);
     }
-    // The runners one by one, for the gate (scripts/app-gate.js): its resend
-    // goes to another runner than the one that failed, which the Service's
-    // address cannot promise. Only ready runners are listed.
-    const pods = `${previews.RUNNER_NAME}-pods`;
-    await upsert(core, 'readNamespacedService', 'createNamespacedService', 'replaceNamespacedService', namespace, {
-      apiVersion: 'v1', kind: 'Service', metadata: { name: pods, namespace, labels: wasmLabels(pods) },
-      spec: {
-        clusterIP: 'None', selector: { 'social.usernode.io/runtime-name': previews.RUNNER_NAME },
-        ports: [{ name: 'http', port: 3000, targetPort: 3000 }],
-      },
-    });
     await upsert(apps, 'readNamespacedDeployment', 'createNamespacedDeployment', 'replaceNamespacedDeployment', namespace,
       wasmDataManifest({ namespace, cfg, name: previews.DATA_NAME, pgHost: pg.host, pgPort: pg.port }));
     await upsert(apps, 'readNamespacedDeployment', 'createNamespacedDeployment', 'replaceNamespacedDeployment', namespace,
@@ -4652,7 +4675,7 @@ async function execInWorker(config, runtimeName, command, stdinText = null, { ti
 
 module.exports = {
   ensureWasmBackends, wasmRunnerOrigin, applyTwinIngress, deleteTwinIngress,
-  _wasmManifestsForTest: { wasmRunnerManifest, wasmDataManifest },
+  _wasmManifestsForTest: { wasmRunnerManifest, wasmDataManifest, wasmServiceManifests },
   batchWorkPlacement, waitForBatchPool,
   reconcileAppResourceProfiles,
   readProductionForSleep, scaleProductionForSleep, appGateActivity,

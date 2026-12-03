@@ -23,6 +23,8 @@ use wasm_common::log;
 /// What one request's host calls need, and what they counted.
 pub struct Calls {
     pub pass_raw: String,
+    /// The pass's database: its frames go to the data service replica that keeps its connections.
+    pub db: String,
     pub rid: u64,
     pub op: Option<String>,
     seq: u32,
@@ -40,9 +42,10 @@ pub struct Calls {
 
 impl Calls {
     #[allow(clippy::too_many_arguments)]
-    pub fn new(pass_raw: String, rid: u64, op: Option<String>, data: Arc<DataClient>, fetcher: Arc<Fetcher>, identity: Arc<Identity>, files: Arc<Files>, deadline: Instant) -> Self {
+    pub fn new(pass_raw: String, db: String, rid: u64, op: Option<String>, data: Arc<DataClient>, fetcher: Arc<Fetcher>, identity: Arc<Identity>, files: Arc<Files>, deadline: Instant) -> Self {
         Calls {
             pass_raw,
+            db,
             rid,
             op,
             seq: 0,
@@ -172,13 +175,14 @@ impl Calls {
         let op = self.op.clone();
         let kill = self.kill_after_commit;
         let data = self.data.clone();
-        let pool_fut = run_pool(data.clone(), pass.clone(), rid, op.clone(), pool_q, kill);
+        let db = self.db.clone();
+        let pool_fut = run_pool(data.clone(), db.clone(), pass.clone(), rid, op.clone(), pool_q, kill);
         let client_futs: Vec<_> = clients
             .into_iter()
             .map(|(c, steps)| {
                 let stream = self.pinned.remove(&c);
                 let open = self.tx_open.contains(&c);
-                run_client(data.clone(), pass.clone(), rid, op.clone(), c, steps, stream, open, kill)
+                run_client(data.clone(), db.clone(), pass.clone(), rid, op.clone(), c, steps, stream, open, kill)
             })
             .collect();
         let left = self.deadline.saturating_duration_since(Instant::now());
@@ -277,7 +281,7 @@ impl Calls {
 }
 
 /// The pool's queries: one frame (a batch when several).
-async fn run_pool(data: Arc<DataClient>, pass: String, rid: u64, op: Option<String>, qs: Vec<PoolQuery>, kill: bool) -> Vec<(usize, String)> {
+async fn run_pool(data: Arc<DataClient>, db: String, pass: String, rid: u64, op: Option<String>, qs: Vec<PoolQuery>, kill: bool) -> Vec<(usize, String)> {
     if qs.is_empty() {
         return vec![];
     }
@@ -286,7 +290,7 @@ async fn run_pool(data: Arc<DataClient>, pass: String, rid: u64, op: Option<Stri
     if qs.len() == 1 {
         let (idx, sql, params, seq) = &qs[0];
         let frame = json!({ "pass": pass, "r": rid, "c": 0, "s": sql, "p": params, "op": op, "seq": seq.unwrap_or(0) }).to_string();
-        let r = match data.call(frame.as_bytes(), retry_ok).await {
+        let r = match data.call(&db, frame.as_bytes(), retry_ok).await {
             Ok(s) => s,
             Err(e) => error_json(e),
         };
@@ -297,7 +301,7 @@ async fn run_pool(data: Arc<DataClient>, pass: String, rid: u64, op: Option<Stri
     }
     let items: Vec<Value> = qs.iter().map(|(_, s, p, seq)| json!({ "s": s, "p": p, "op": op, "seq": seq.unwrap_or(0) })).collect();
     let frame = json!({ "pass": pass, "r": rid, "c": 0, "b": items }).to_string();
-    let answers: Vec<String> = match data.call(frame.as_bytes(), retry_ok).await {
+    let answers: Vec<String> = match data.call(&db, frame.as_bytes(), retry_ok).await {
         Ok(s) => match serde_json::from_str::<BatchAnswer>(&s) {
             Ok(b) if b.rs.len() == qs.len() => b.rs.into_iter().map(|r| r.get().to_string()).collect(),
             // The service refused the whole frame (a bad pass): every query gets its answer.
@@ -320,6 +324,7 @@ struct BatchAnswer {
 #[allow(clippy::too_many_arguments)]
 async fn run_client(
     data: Arc<DataClient>,
+    db: String,
     pass: String,
     rid: u64,
     op: Option<String>,
@@ -334,7 +339,7 @@ async fn run_client(
         match step {
             ClientStep::Query { idx, sql, params, seq } => {
                 let frame = json!({ "pass": pass, "r": rid, "c": c, "s": sql, "p": params, "op": op, "seq": seq.unwrap_or(0) }).to_string();
-                let (r, s) = data.call_pinned(stream.take(), frame.as_bytes()).await;
+                let (r, s) = data.call_pinned(&db, stream.take(), frame.as_bytes()).await;
                 stream = s;
                 let r = match r {
                     Ok(r) => r,
@@ -366,7 +371,7 @@ async fn run_client(
             ClientStep::Release { idx } => {
                 if let Some(s) = stream.take() {
                     let frame = json!({ "pass": pass, "r": rid, "c": c, "rel": true }).to_string();
-                    let (r, s) = data.call_pinned(Some(s), frame.as_bytes()).await;
+                    let (r, s) = data.call_pinned(&db, Some(s), frame.as_bytes()).await;
                     if let (Ok(_), Some(s)) = (&r, s) {
                         data.put_back(s);
                     }

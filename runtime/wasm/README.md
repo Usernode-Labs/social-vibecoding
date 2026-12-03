@@ -235,7 +235,7 @@ shares a process, an address space or a thread with another's.
 | `WASM_PASS_PUBKEY` | required | raw Ed25519 public key, base64 |
 | `WASM_RUNNER_TOKEN` | required | bearer for build, setup and module fetches |
 | `WASM_MODULE_URL` | none | without it, only modules built on this runner |
-| `WASM_DATA_ADDR` | required | the data service, `host:port` (looked up once, again after a failure) |
+| `WASM_DATA_ADDR` | required | every data service replica, `host:port` of a name that lists them (the headless Service): each database's frames go to one replica (see "Connections"). Looked up again every 10 s in the background and after a failure |
 | `USERNODE_JWT_PUBLIC_KEY` | none | PEM; `\n` written as two characters is accepted. Without it everyone is signed out |
 | `USERNODE_GUEST_JWT_PUBLIC_KEY` | none | PEM (ES256), for apps that verify guest tokens |
 | `WORKERS` | CPUs | the runner's threads |
@@ -478,10 +478,64 @@ can differ from the one the first attempt would have sent. Statements run
 in the same order on both attempts as long as the app's code takes the
 same path, which those values can change.
 
+### Connections
+
+Each twin database has its own login, so a Postgres connection serves one
+database only, and a new one is a login: a new server process, the password
+check, the database's catalog read again and every statement prepared
+again, about 4 ms of the server's CPU (Postgres 18: 4.4 ms a request with a
+login each, 0.6 ms without). So the aim is a login per busy app, not per
+request:
+
+- **One replica per database.** The runner sends a database's frames to one
+  data service replica, picked by rendezvous hashing of the database's name
+  over the replicas the address lists, so only that replica holds its
+  connections. A replica coming or going moves only its share; one that
+  cannot be reached is passed over for 10 s.
+- **A cap sized for many busy apps.** Each replica holds up to `CAP`
+  connections, at most `PER_APP` for one database; one idle `IDLE_MS` is
+  closed, and at the cap an idle connection of another database, picked
+  at random, is closed to make room. Not the least recently used one:
+  busy apps come back at a steady pace, so that is the one needed next,
+  and a replica a few apps over its cap would log in for every request.
+- **Logins bounded, waiting in order.** At most `LOGINS` logins at once per
+  replica. A caller with no idle connection of its database and no room
+  waits in arrival order, up to 10 s: a connection handed back goes first
+  to a caller of the same database (no login), room to the first caller
+  that can use it. More busy apps than the cap then cost a login per
+  request at a pace Postgres keeps up with, instead of swamping it.
+
+Measured on pc-ryzen5 (Docker, Postgres 18.1 with 1.5 CPUs, two replicas,
+one runner; 200 grocery list twins at one request a second each, a fifth
+of them an add and a delete): with a cap of 20 per replica, every
+request logged in, one run held at the edge (p99 0.2 s) and three tipped
+over (1.8 to 1.9 logins per request, p99 15 to 22 s and growing); with
+one replica per database, 120 each and 8 per app, 200 logins in all,
+0.55 ms of Postgres CPU per request against 4.4 to 7.3, and a p99 of 7 to
+8 ms. With 400 twins
+against the 240 connections, a login for most requests but steady: p99
+0.45 s for the whole run, nothing queued, Postgres at two thirds of its
+CPU. A held login costs the server about 2.7 MiB.
+
+Measured on the cluster too (Kata, production's images and limits, two
+runners and two replicas, a Postgres with the preview server's settings
+and 10 CPUs; 3 Dec 2026), with the same 200 twins: neither side
+collapsed, since a login a request took about 2 of the 10 CPUs. One
+replica per database made 200 logins in all instead of one a request:
+1.0 ms of Postgres CPU per request against 8.1, 4.5 ms for the whole path
+against 12, and a p99 of 18 to 19 ms against 25 to 33.
+
+With the platform's cap of 100 (test VM, 3 Dec 2026), 170 busy twins made
+170 logins in all (p99 8 ms). With 200 the hash rarely splits them 100
+and 100: a replica 3 apps over its cap logged in for about 1 in 20 of its
+requests, one 14 over for 1 in 5. Closing the least recently used idle
+connection instead, a replica one app over logged in for 3 of every 4.
+
 Env: `PORT` (3000), `WASM_PASS_PUBKEY`, `WASM_DB_SECRET`, `WASM_PG_HOST`
 (looked up once, again after a failure), `WASM_PG_PORT` (5432), `CAP`
-(connections per replica, 20), `PER_APP` (per database, 4), `IDLE_MS`
-(5000), `WORKERS`, `WASM_STATEMENT_TIMEOUT_MS` (30000),
+(connections per replica, 20; the platform sets 100), `PER_APP` (per
+database, 4; the platform sets 8), `LOGINS` (logins at once, 4),
+`IDLE_MS` (5000), `WORKERS`, `WASM_STATEMENT_TIMEOUT_MS` (30000),
 `WASM_IDLE_TX_TIMEOUT_MS` (15000: Postgres ends a transaction left idle
 longer). No TLS to Postgres.
 

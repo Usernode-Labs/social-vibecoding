@@ -449,6 +449,7 @@ async fn setup(state: Arc<State>, req: Request<hyper::body::Incoming>) -> Res {
     let head = json!({ "m": "SETUP", "u": "/", "h": [], "env": app_env(&state, &pass), "setup": true });
     let calls = Box::new(calls::Calls::new(
         raw,
+        pass.db.clone(),
         state.rid.fetch_add(1, Relaxed),
         None,
         state.data.clone(),
@@ -624,6 +625,7 @@ async fn app_request(state: Arc<State>, req: Request<hyper::body::Incoming>, pee
     }
     let mut calls = Box::new(calls::Calls::new(
         raw,
+        pass.db.clone(),
         state.rid.fetch_add(1, Relaxed),
         op,
         state.data.clone(),
