@@ -9,8 +9,9 @@
 //! port; a `{"ctl":"health"}` or `{"ctl":"stats"}` frame answers too.
 //!
 //! Env: PORT, WASM_PASS_PUBKEY, WASM_DB_SECRET, WASM_PG_HOST, WASM_PG_PORT,
-//! CAP (connections per replica, 20), PER_APP (per database, 4), IDLE_MS
-//! (5000), WORKERS (threads), WASM_STATEMENT_TIMEOUT_MS (30000),
+//! CAP (connections per replica, 20), PER_APP (per database, 4), LOGINS
+//! (logins at once, 4), IDLE_MS (5000), WORKERS (threads),
+//! WASM_STATEMENT_TIMEOUT_MS (30000),
 //! WASM_IDLE_TX_TIMEOUT_MS (15000: a transaction left idle longer is ended
 //! by Postgres).
 
@@ -55,12 +56,13 @@ async fn serve() -> Result<()> {
         secret,
         cap: env_or("CAP", 20usize).max(1),
         per_db: env_or("PER_APP", 4usize).max(1),
+        logins: env_or("LOGINS", 4usize).max(1),
         idle: Duration::from_millis(env_or("IDLE_MS", 5000u64)),
         statement_timeout_ms: env_or("WASM_STATEMENT_TIMEOUT_MS", 30_000u64),
         idle_tx_timeout_ms: env_or("WASM_IDLE_TX_TIMEOUT_MS", 15_000u64),
     };
     let port: u16 = env_or("PORT", 3000u16);
-    let started = json!({ "port": port, "pg": format!("{}:{}", cfg.host, cfg.port), "cap": cfg.cap, "per_app": cfg.per_db, "idle_ms": cfg.idle.as_millis() as u64 });
+    let started = json!({ "port": port, "pg": format!("{}:{}", cfg.host, cfg.port), "cap": cfg.cap, "per_app": cfg.per_db, "logins": cfg.logins, "idle_ms": cfg.idle.as_millis() as u64 });
     let pools = Pools::new(cfg);
     let svc = Arc::new(Service::new(key, pools.clone()));
 
