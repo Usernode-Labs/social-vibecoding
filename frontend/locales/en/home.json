@@ -344,7 +344,7 @@
     "description": "Replaces the label of \"Check for updates\" in an app's menu while the check is running."
   },
   "menu.checkUpdates.failedHttp": {
-    "text": "Check failed (HTTP {{status}})",
+    "text": "Couldn't check for updates. Try again in a moment.",
     "description": "Brief notice when \"Check for updates\" failed and the server gave no message. {{status}} is the HTTP status number, such as 500."
   },
   "menu.checkUpdates.failed": {
@@ -376,7 +376,7 @@
     "description": "Tooltip of \"Unlock app\" in an app's menu. A merge is the acceptance of a change into the app."
   },
   "menu.lock.failedHttp": {
-    "text": "Lock toggle failed (HTTP {{status}})",
+    "text": "Couldn't change the lock. Try again in a moment.",
     "description": "Brief notice when locking or unlocking an app failed and the server gave no message. {{status}} is the HTTP status number."
   },
   "menu.lock.failed": {
@@ -1114,6 +1114,10 @@
   "join.empty": {
     "text": "No communities yet.",
     "description": "Line in Communities to join when there are no public communities at all to list, signed in or out."
+  },
+  "join.emptyExplore": {
+    "text": "Explore apps above to see what people are building.",
+    "description": "Second line under \"No communities yet.\" on the signed-out Home, pointing a visitor to the Explore apps button above the list."
   },
   "join.failed": {
     "text": "Couldn't load communities.",

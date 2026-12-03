@@ -27,6 +27,8 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react';
 
+import { InlineError } from '../apps/load-error';
+import { plainErrorText } from '../../lib/error-text';
 import { useMessages } from '../../lib/i18n/react';
 import { requestAppPicture } from '../comment-pin/picture';
 import * as api from '../messages/api';
@@ -161,7 +163,7 @@ export function PreviewPinLayer({ draft }: { draft: LiveDraft | null }): ReactNo
       stopPreviewPins();
       void loadReplyThread(conversationId, draft.rootId, true);
     } catch (err) {
-      setError(err instanceof Error && err.message ? err.message : t('messages:previewPin.failed'));
+      setError(plainErrorText(err, t('messages:previewPin.failed')));
     } finally {
       setSending(false);
     }
@@ -200,7 +202,7 @@ export function PreviewPinLayer({ draft }: { draft: LiveDraft | null }): ReactNo
               onChange={(event) => setNote(event.target.value)}
               autoFocus
             />
-            {error ? <span className="staging-pin-error" role="alert">{error}</span> : null}
+            {error ? <InlineError className="staging-pin-error" message={error} /> : null}
             <span className="staging-pin-acts">
               <button type="button" className="staging-draft-quiet" onClick={() => { setPin(null); setNote(''); }}>
                 {t('messages:previewPin.cancel')}

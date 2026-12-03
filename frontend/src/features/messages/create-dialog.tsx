@@ -6,6 +6,8 @@ import { XIcon } from '@/components/ui/icons';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useMessages } from '../../lib/i18n/react';
+import { InlineError } from '../apps/load-error';
+import { plainErrorText } from '../../lib/error-text';
 import { useDialog } from '../dialogs/use-dialog';
 import * as api from './api';
 import { createDirect, createGroup, setUserBlocked } from './store';
@@ -70,7 +72,7 @@ export function CreateConversationDialog() {
     }
     setSubmitting(true); setError('');
     try { await createDirect(user.id); dialog.close(); }
-    catch (err) { setError(err instanceof Error ? err.message : t('messages:create.error.direct')); }
+    catch (err) { setError(plainErrorText(err, t('messages:create.error.direct'))); }
     finally { setSubmitting(false); }
   }
 
@@ -78,7 +80,7 @@ export function CreateConversationDialog() {
     if (!title.trim() || !selected.length) return;
     setSubmitting(true); setError('');
     try { await createGroup(title.trim(), selected.map((user) => user.id), note.trim() || undefined); dialog.close(); }
-    catch (err) { setError(err instanceof Error ? err.message : t('messages:create.error.group')); }
+    catch (err) { setError(plainErrorText(err, t('messages:create.error.group'))); }
     finally { setSubmitting(false); }
   }
 
@@ -91,7 +93,7 @@ export function CreateConversationDialog() {
     try {
       await setUserBlocked(user.id, false);
       setBlocked((current) => current.filter((item) => item.id !== user.id));
-    } catch (err) { setError(err instanceof Error ? err.message : t('messages:create.error.unblock')); }
+    } catch (err) { setError(plainErrorText(err, t('messages:create.error.unblock'))); }
   }
 
   return (
@@ -150,7 +152,7 @@ export function CreateConversationDialog() {
             </div>
           ))}
         </div>
-        {error ? <p role="alert" className="mt-3 text-xs text-red-700 dark:text-red-400">{error}</p> : null}
+        {error ? <InlineError className="mt-3 text-xs" message={error} /> : null}
         <div className="mt-4 pt-4 border-t border-zinc-200 dark:border-zinc-800 flex items-center gap-2">
           <button type="button" onClick={() => void loadBlocked()} className="text-xs text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200">{t('messages:create.blockedPeople')}</button>
           {/* #124: one way to close, the X in the head; a Cancel here said it twice. */}

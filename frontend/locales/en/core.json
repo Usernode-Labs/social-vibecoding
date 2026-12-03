@@ -271,6 +271,14 @@
     "text": "Try again",
     "description": "Generic button, used only where the control is exactly this and nothing about the place changes its meaning: repeats an action that failed."
   },
+  "error.unreachable": {
+    "text": "Couldn't reach Homeroom. Check your connection and try again.",
+    "description": "Shown wherever a request never reached the server, in place of the browser's own words such as Failed to fetch. Says what happened and what to try."
+  },
+  "error.generic": {
+    "text": "Something went wrong on our side. Try again in a moment.",
+    "description": "Shown wherever a request failed and Homeroom gave no reason a person could act on, in place of a status code or a bare error code."
+  },
   "common.save": {
     "text": "Save",
     "description": "Generic button, used only where the control is exactly this and nothing about the place changes its meaning: saves the form it is on."

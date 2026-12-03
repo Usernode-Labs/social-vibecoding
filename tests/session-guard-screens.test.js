@@ -183,7 +183,7 @@ function appsReader() {
   return { read, shown };
 }
 
-const FAILED_LINE = message('auth:guest.loadFailed');
+const FAILED_LINE = message('home:join.failed');
 /** Guest Discover as the landing draws it from what the read showed, as text. */
 const discover = (shown) => renderComponent('frontend/src/features/guest/guest-discover.tsx', 'GuestDiscover', {
   apps: shown.apps, failed: shown.failed.at(-1) === true, hero: null, primaryClass: 'pill', onOpenInside() {},

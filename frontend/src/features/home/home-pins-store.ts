@@ -26,6 +26,7 @@
  * copy the service worker saved is what left the number stuck. A counts read
  * that fails keeps the numbers already on screen instead of zeroing them.
  */
+import { plainErrorText } from '../../lib/error-text';
 import { keepCopy, keptCopy, keptLoaded } from '../../lib/kept-copies';
 import { createStore } from '../../lib/plain-store.js';
 import { sharedJson } from '../../lib/shared-read';
@@ -281,7 +282,7 @@ export async function setHomePin(pin: Omit<HomePin, 'member'> & { member?: boole
     return true;
   } catch (err) {
     homePinsStore.set({ pins: before });
-    toast(say.failed(err instanceof Error ? err.message : String(err)));
+    toast(say.failed(plainErrorText(err)));
     return false;
   }
 }

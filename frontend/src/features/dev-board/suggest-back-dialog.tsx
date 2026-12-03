@@ -29,6 +29,8 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { AppsLoadError, InlineError } from '../apps/load-error';
+import { plainErrorText } from '../../lib/error-text';
 
 import { RichMessage, useMessages } from '../../lib/i18n/react';
 import { t as translate } from '../../lib/i18n/runtime';
@@ -125,6 +127,7 @@ export function SuggestBackDialog({ slug, copyName, original, onClose }: {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
   const [sent, setSent] = useState<{ href: string } | null>(null);
   // The shas left unticked; every change starts ticked.
   const [unpicked, setUnpicked] = useState<ReadonlySet<string>>(() => new Set());
@@ -143,11 +146,11 @@ export function SuggestBackDialog({ slug, copyName, original, onClose }: {
       })
       .catch((err) => {
         if (controller.signal.aborted) return;
-        setError(err instanceof Error ? err.message : t('project:suggestBack.error.load'));
+        setError(plainErrorText(err, t('project:suggestBack.error.load')));
         setLoading(false);
       });
     return () => controller.abort();
-  }, [endpoint]);
+  }, [endpoint, reloadKey]);
 
 
   async function send() {
@@ -166,8 +169,8 @@ export function SuggestBackDialog({ slug, copyName, original, onClose }: {
         return;
       }
       setSent({ href: data.href });
-    } catch {
-      setError(t('project:suggestBack.error.network'));
+    } catch (err) {
+      setError(plainErrorText(err, t('project:suggestBack.error.network')));
     } finally {
       setBusy(false);
     }
@@ -254,7 +257,14 @@ export function SuggestBackDialog({ slug, copyName, original, onClose }: {
                 {openHref ? <a href={openHref} className={LINK} onClick={onClose}>{t('project:suggestBack.openProposal')}</a> : null}
               </p>
             ) : null}
-            {error ? <p role="alert" className="text-sm text-red-700 dark:text-red-400 mt-3">{error}</p> : null}
+            {error && !view ? (
+              <AppsLoadError
+                className="mt-3"
+                title={t('project:suggestBack.error.loadTitle')}
+                detail={error}
+                onRetry={() => { setError(''); setLoading(true); setReloadKey((k) => k + 1); }}
+              />
+            ) : error ? <InlineError className="mt-3" message={error} /> : null}
           </>
         )}
         <div className="flex gap-3 mt-5">

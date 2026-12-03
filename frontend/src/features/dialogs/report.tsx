@@ -3,6 +3,8 @@ import { Button } from '@/components/ui/button';
 import { DialogCard, DialogRoot } from '@/components/ui/dialog';
 import { GroupedList, ListRow, SectionHeader } from '@/components/ui/grouped-list';
 import { CheckIcon } from '@/components/ui/icons';
+import { InlineError } from '../apps/load-error';
+import { plainErrorText } from '../../lib/error-text';
 import { arrowStep } from '../../lib/i18n/direction';
 import { useMessages } from '../../lib/i18n/react';
 import { useDialog } from './use-dialog';
@@ -125,7 +127,7 @@ export function ReportDialog() {
       telemetry?.outcome?.(attemptId, 'failure', {
         errorCode: responseReceived ? 'invalid_response' : 'network',
       });
-      setError((err as Error).message);
+      setError(plainErrorText(err, t('dialogs:report.error.send')));
     }
     finally { setBusy(false); }
   }
@@ -145,7 +147,7 @@ export function ReportDialog() {
         (window as any).Home?.load?.();
         (window as any).Notifications?.refresh?.();
       }
-    } catch (err) { setError((err as Error).message); }
+    } catch (err) { setError(plainErrorText(err, t('dialogs:report.error.block'))); }
     finally { setBusy(false); }
   }
   return <DialogRoot id="report-modal" ref={dialog.rootRef} {...dialog.backdropProps}>
@@ -182,7 +184,7 @@ export function ReportDialog() {
           <Button type="submit" disabledStyle="block" disabled={busy || !reason || (reason === 'other' && !detail.trim())}>{busy ? t('dialogs:report.sending') : t('dialogs:report.submit')}</Button>
         </div>
       </form>}
-      {error ? <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-400">{error}</p> : null}
+      {error ? <InlineError className="mt-3" message={error} /> : null}
       </> : null}
     </DialogCard>
   </DialogRoot>;

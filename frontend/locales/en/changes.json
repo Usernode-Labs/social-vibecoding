@@ -1640,7 +1640,7 @@
     "description": "Line under the title of a card for a pull request imported from GitHub when neither its author nor its importer is known."
   },
   "session.visibility.failedHttp": {
-    "text": "Failed (HTTP {{status}}).",
+    "text": "Failed. Try again in a moment.",
     "description": "Toast shown when making a change in progress visible to everyone, or hiding it again, was refused by the server without an explanation. {{status}} is the HTTP status number, for example 500."
   },
   "session.visibility.failed": {
@@ -1680,7 +1680,7 @@
     "description": "Confirm button of the dialog that asks whether to archive a change in progress or an imported pull request. A verb."
   },
   "session.archive.failedHttp": {
-    "text": "Archive failed (HTTP {{status}}).",
+    "text": "Archive failed. Try again in a moment.",
     "description": "Toast shown when archiving a change in progress was refused by the server without an explanation. {{status}} is the HTTP status number."
   },
   "session.archive.failedWith": {
@@ -2072,7 +2072,7 @@
     "description": "Label of the \"Resume merges\" button while the request is being sent."
   },
   "step.resume.failedHttp": {
-    "text": "Resume failed (HTTP {{status}}).",
+    "text": "Resume failed. Try again in a moment.",
     "description": "Toast shown when the server refused to resume merges and gave no explanation. {{status}} is the HTTP status number."
   },
   "step.resume.failedWith": {
@@ -4128,7 +4128,7 @@
     "description": "Small print in the checks note on a proposal's page saying why the run of checks now in progress began: routine maintenance of the platform."
   },
   "checks.recheck.failedHttp": {
-    "text": "Re-run failed (HTTP {{status}}).",
+    "text": "Re-run failed. Try again in a moment.",
     "description": "Toast shown when asking to run a proposal's automated checks again failed and the server gave no message. {{status}} is the HTTP status number."
   },
   "checks.recheck.failedWith": {
@@ -4368,7 +4368,7 @@
     "description": "Confirm button of the dialog that withdraws a governance proposal. A verb."
   },
   "governance.withdraw.failedHttp": {
-    "text": "Withdraw failed (HTTP {{status}}).",
+    "text": "Withdraw failed. Try again in a moment.",
     "description": "Toast shown when withdrawing a governance proposal failed and the server gave no message. \"Withdraw\" is a noun here: the withdrawal. {{status}} is the HTTP status number."
   },
   "governance.withdraw.failedWith": {
@@ -4452,7 +4452,7 @@
     "description": "Label of the \"Ask for approval\" button on an imported pull request's card while the request to put it up for a vote is being sent."
   },
   "proposal.askApproval.failedHttp": {
-    "text": "Could not ask for approval on this change (HTTP {{status}}).",
+    "text": "Could not ask for approval on this change. Try again in a moment.",
     "description": "Toast shown when putting an imported change up for a vote failed and the server gave no message. {{status}} is the HTTP status number."
   },
   "proposal.askApproval.failedWith": {
@@ -4472,7 +4472,7 @@
     "description": "Confirm button of the dialog that withdraws the person's own proposal. A verb."
   },
   "proposal.withdraw.failedHttp": {
-    "text": "Withdraw failed (HTTP {{status}}).",
+    "text": "Withdraw failed. Try again in a moment.",
     "description": "Toast shown when withdrawing a proposal failed and the server gave no message. \"Withdraw\" is a noun here: the withdrawal. {{status}} is the HTTP status number."
   },
   "proposal.withdraw.failedWith": {
@@ -4492,7 +4492,7 @@
     "description": "Confirm button of the dialog that takes a proposal out of the vote and back to the Underway column."
   },
   "proposal.moveBack.failedHttp": {
-    "text": "Could not move it back (HTTP {{status}}).",
+    "text": "Could not move it back. Try again in a moment.",
     "description": "Toast shown when taking a proposal back to Underway failed and the server gave no message. \"it\" is the proposal. {{status}} is the HTTP status number."
   },
   "proposal.moveBack.failedWith": {
@@ -4660,7 +4660,7 @@
     "description": "Confirm button of the dialog that undoes a merged change. \"Open\" is a verb: create the pull request that reverses the change."
   },
   "proposal.undo.failedHttp": {
-    "text": "Undo failed (HTTP {{status}}).",
+    "text": "Undo failed. Try again in a moment.",
     "description": "Toast shown when undoing a merged change failed and the server gave no message. \"Undo\" is a noun here. {{status}} is the HTTP status number."
   },
   "proposal.undo.failedWith": {
@@ -4716,7 +4716,7 @@
     "description": "Confirm button of the dialog an admin sees before carrying out a governance proposal at once, without waiting for the vote, for a change to a setting or illustration: applies the change."
   },
   "governance.adminApply.failedHttp": {
-    "text": "Admin apply failed (HTTP {{status}}).",
+    "text": "Admin apply failed. Try again in a moment.",
     "description": "Toast shown when an admin's attempt to carry out a governance proposal at once failed and the server gave no message. \"Admin apply\" is a noun: the admin's forced apply. {{status}} is the HTTP status number."
   },
   "governance.adminApply.failedWith": {
@@ -4848,7 +4848,7 @@
     "description": "Line under (and tooltip of) the \"Ask Homeroom bot to build this\" button on a request: how long the bot usually takes before there is something to try. {{count}} is a number of minutes."
   },
   "issue.bot.askFailedHttp": {
-    "text": "Couldn't ask Homeroom bot just now (HTTP {{status}}).",
+    "text": "Couldn't ask Homeroom bot just now. Try again in a moment.",
     "description": "Toast shown when asking Homeroom bot to build a request failed and the server gave no message. \"Homeroom bot\" is the bot's name. {{status}} is the HTTP status number."
   },
   "issue.bot.askFailedWith": {
@@ -5048,7 +5048,7 @@
     "description": "Tooltip of the card, in the Workshop's completed list, of a governance proposal that closed a request; pressing the card opens the proposal's page. \"Open\" is a verb."
   },
   "issue.bounty.failedHttp": {
-    "text": "Couldn't place bounty (HTTP {{status}}).",
+    "text": "Couldn't place bounty. Try again in a moment.",
     "description": "Toast shown when promising kudos on a request (a bounty) failed and the server gave no message. {{status}} is the HTTP status number."
   },
   "issue.bounty.failedWith": {
@@ -5056,7 +5056,7 @@
     "description": "Toast shown when promising kudos on a request (a bounty) failed. {{error}} is the error's own message."
   },
   "issue.claim.failedHttp": {
-    "text": "Couldn't pick this up (HTTP {{status}}).",
+    "text": "Couldn't pick this up. Try again in a moment.",
     "description": "Toast shown when \"Claim it\" on a request failed and the server gave no message. \"pick this up\" means take on the request. {{status}} is the HTTP status number."
   },
   "issue.claim.failedWith": {
@@ -5068,7 +5068,7 @@
     "description": "Stands in for the viewer's username in the list of people working on a request, in the rare case their account is not loaded. Lower case."
   },
   "issue.claim.clearFailedHttp": {
-    "text": "Couldn't stop working on this (HTTP {{status}}).",
+    "text": "Couldn't stop working on this. Try again in a moment.",
     "description": "Toast shown when \"Stop working on this\" on a request failed and the server gave no message. {{status}} is the HTTP status number."
   },
   "issue.claim.clearFailedWith": {
@@ -7508,7 +7508,7 @@
     "description": "Confirm button of the administrator's force-merge confirmation: makes the proposal go live at once, skipping the vote. A verb."
   },
   "vote.forceMerge.failedHttp": {
-    "text": "Force-merge failed (HTTP {{status}}).",
+    "text": "Force-merge failed. Try again in a moment.",
     "description": "Brief notice when an administrator's force-merge of a proposal failed and the server gave no reason. {{status}} is the HTTP status code, a number."
   },
   "vote.forceMerge.failed": {
@@ -7556,7 +7556,7 @@
     "description": "Second button of the prompt shown after pressing Yes on a vote: casts the Yes vote without adding a line."
   },
   "vote.toast.failedHttp": {
-    "text": "Vote failed (HTTP {{status}}).",
+    "text": "Vote failed. Try again in a moment.",
     "description": "Brief notice when a vote on a proposal or a request was refused and the server gave no reason. {{status}} is the HTTP status code, a number."
   },
   "vote.toast.notSent": {
@@ -7592,7 +7592,7 @@
     "description": "Brief notice when a Yes or No was pressed on a change that left the vote after the list showing it was read: the vote was not counted because the change is no longer being decided."
   },
   "vote.toast.undoFailedHttp": {
-    "text": "Couldn't take your vote back (HTTP {{status}}).",
+    "text": "Couldn't take your vote back. Try again in a moment.",
     "description": "Brief notice when the viewer pressed Undo after voting on a proposal and the server refused without giving a reason; their vote still stands. {{status}} is the HTTP status code, a number."
   },
   "vote.toast.undoNotSent": {
@@ -7864,7 +7864,7 @@
     "description": "Error handed back to an embedded app, which may show it to its user, when Homeroom could not read which permissions the person has given this app."
   },
   "bridge.uploadFailed": {
-    "text": "Upload failed ({{status}}).",
+    "text": "Upload failed. Try again in a moment.",
     "description": "Error handed back to an embedded app, which may show it to its user, when saving a file to the app's storage failed and the server gave no reason. {{status}} is the HTTP status code, a number."
   },
   "bridge.fileNotFound": {
@@ -7872,11 +7872,11 @@
     "description": "Error handed back to an embedded app, which may show it to its user, when the app asked for a stored file that does not exist."
   },
   "bridge.deleteFailed": {
-    "text": "Delete failed ({{status}}).",
+    "text": "Delete failed. Try again in a moment.",
     "description": "Error handed back to an embedded app, which may show it to its user, when deleting a file from the app's storage failed and the server gave no reason. {{status}} is the HTTP status code, a number."
   },
   "bridge.usageFailed": {
-    "text": "Usage read failed ({{status}}).",
+    "text": "Usage read failed. Try again in a moment.",
     "description": "Error handed back to an embedded app, which may show it to its user, when reading how much storage the app uses failed and the server gave no reason. {{status}} is the HTTP status code, a number."
   },
   "bridge.network": {
@@ -7884,7 +7884,7 @@
     "description": "Error handed back to an embedded app, which may show it to its user, when a request for the app's stored files or for the member directory could not reach Homeroom's server. \"The platform\" is Homeroom."
   },
   "bridge.directoryLookupFailed": {
-    "text": "Directory lookup failed ({{status}}).",
+    "text": "Directory lookup failed. Try again in a moment.",
     "description": "Error handed back to an embedded app, which may show it to its user, when looking up a member in Homeroom's directory failed and the server gave no reason. {{status}} is the HTTP status code, a number."
   },
   "dialog.permission.title": {
@@ -8948,7 +8948,7 @@
     "description": "Toast after someone lets Homeroom bot try once more at a change's failing checks."
   },
   "tryAgain.failedHttp": {
-    "text": "Could not let it try again ({{status}}).",
+    "text": "Could not let it try again. Try again in a moment.",
     "description": "Toast when letting Homeroom bot try again failed with an HTTP status."
   },
   "tryAgain.failedWith": {
@@ -9290,5 +9290,9 @@
   "governance.menu.copyLinkDone": {
     "text": "Link copied",
     "description": "Brief notice after pressing Copy link on a governance vote's page: the link is on the clipboard."
+  },
+  "feed.loadFailedTitle": {
+    "text": "Couldn't load the Workshop",
+    "description": "Title of the warning block that replaces a project's board when its items could not be read at all."
   }
 }

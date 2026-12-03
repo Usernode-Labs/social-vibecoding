@@ -99,10 +99,15 @@ function rosterName(username) {
 // What a roster that could not be read says, in the dialog's own words, and
 // the button that reads it again (wired by the caller): no status code.
 function rosterFailedHtml(messageId, retry) {
-  return `<div class="flex items-center justify-between gap-3 px-3 py-2 text-sm text-zinc-600 dark:text-zinc-300" data-members-load-failed="${escapeAttr(retry)}">`
-    + `<span class="min-w-0">${PlatformI18n.htmlText(messageId)}</span>`
-    + `<button type="button" data-members-retry="${escapeAttr(retry)}" class="shrink-0 min-h-[44px] px-2 text-sm font-semibold text-violet-700 hover:underline dark:text-violet-400">${PlatformI18n.htmlText('dialogs:members.retry')}</button>`
-    + '</div>';
+  // The shared warning block (#7399), in the dialog's own words. Hooks the
+  // declared checks select on stay: the root's data-members-load-failed and
+  // the button's data-members-retry.
+  return _loadErrorHtml({
+    title: PlatformI18n.t(messageId),
+    detail: PlatformI18n.t('core:error.generic'),
+    rootAttr: `data-members-load-failed="${escapeAttr(retry)}"`,
+    retryAttr: `data-members-retry="${escapeAttr(retry)}"`,
+  });
 }
 function wireRetry(list, retry, load) {
   const btn = list.querySelector(`[data-members-retry="${retry}"]`);
@@ -671,7 +676,7 @@ const MembersDialog = {
           }
           AppView.loadCollaborators();
         } catch (err) {
-          PlatformUI.toast(PlatformI18n.t('dialogs:members.collaborators.removeFailed', { reason: err.message }));
+          PlatformUI.toast(PlatformI18n.t('dialogs:members.collaborators.removeFailed', { reason: _plainErrorText(err) }));
           btn.disabled = false;
         }
       });
@@ -728,7 +733,7 @@ const MembersDialog = {
       AppView.loadCollaborators();
     } catch (err) {
       if (status) {
-        status.textContent = err.message;
+        status.textContent = _plainErrorText(err);
         status.className = 'text-sm mt-2 import-status--err';
       }
     }
@@ -1091,7 +1096,7 @@ const MembersDialog = {
       // No proposal opened — the draft highlight would misreport the
       // app's settings, so repaint from the real ones.
       AppView._renderMembersGovPills();
-      setStatus(PlatformI18n.t('dialogs:members.governance.failed', { reason: err.message }), true);
+      setStatus(PlatformI18n.t('dialogs:members.governance.failed', { reason: _plainErrorText(err) }), true);
     }
   },
 
@@ -1411,7 +1416,7 @@ const MembersDialog = {
       AppView._setAppAdminsStatus(PlatformI18n.t('dialogs:members.appAdmins.opened', { number: data.prNumber }), false);
     } catch (err) {
       // No proposal opened — keep the draft so nothing typed is lost.
-      AppView._setAppAdminsStatus(PlatformI18n.t('dialogs:members.appAdmins.failed', { reason: err.message }), true);
+      AppView._setAppAdminsStatus(PlatformI18n.t('dialogs:members.appAdmins.failed', { reason: _plainErrorText(err) }), true);
     }
   },
 
@@ -1487,7 +1492,7 @@ const MembersDialog = {
           if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
           AppView.loadApprovers();
         } catch (err) {
-          PlatformUI.toast(PlatformI18n.t('dialogs:members.approvers.removeFailed', { reason: err.message }));
+          PlatformUI.toast(PlatformI18n.t('dialogs:members.approvers.removeFailed', { reason: _plainErrorText(err) }));
           btn.disabled = false;
         }
       });
@@ -1540,7 +1545,7 @@ const MembersDialog = {
       AppView.loadApprovers();
     } catch (err) {
       if (status) {
-        status.textContent = err.message;
+        status.textContent = _plainErrorText(err);
         status.className = 'text-sm mt-2 import-status--err';
       }
     }
@@ -1577,3 +1582,22 @@ export function init() {
 }
 
 export { MembersDialog, splitInviteNames, bulkInviteOutcome };
+
+// #7399: the plain words for a failure, and the shared warning block. The
+// server test suite evaluates pieces of this file on their own, where the
+// platform seam may be absent, so both fall back rather than throw.
+function _plainErrorText(err, fallback) {
+  if (typeof PlatformUI !== 'undefined' && PlatformUI && typeof PlatformUI.errorText === 'function') {
+    return PlatformUI.errorText(err, fallback);
+  }
+  return fallback || (err && err.message)
+    || (typeof PlatformI18n !== 'undefined' ? PlatformI18n.t('core:error.generic') : 'Something went wrong on our side. Try again in a moment.');
+}
+function _loadErrorHtml(o) {
+  if (typeof PlatformUI !== 'undefined' && PlatformUI && typeof PlatformUI.loadErrorHtml === 'function') {
+    return PlatformUI.loadErrorHtml(o);
+  }
+  const title = o && o.title ? o.title : '';
+  const retry = o && o.retryAttr ? `<button type="button" ${o.retryAttr}>Retry</button>` : '';
+  return `<div class="text-sm text-zinc-700 dark:text-zinc-300" ${o && o.rootAttr ? o.rootAttr : ''}><span>${title}</span>${retry}</div>`;
+}

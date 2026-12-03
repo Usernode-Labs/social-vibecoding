@@ -72,6 +72,8 @@ import { createStore } from '../../lib/plain-store.js';
 import { wantsKeyboardFocus } from '../message-actions/focus';
 import { useComposerKeyboard } from '../../lib/composer-keyboard';
 import { RichMessage, useMessages } from '../../lib/i18n/react';
+import { InlineError } from '../apps/load-error';
+import { plainErrorText } from '../../lib/error-text';
 import { useAutoGrow } from '../../lib/use-auto-grow';
 import { useComposerStack } from '../../lib/use-composer-stack';
 import { enterSends, useEnterSends } from '../../lib/enter-sends';
@@ -591,7 +593,7 @@ export function NewThreadPanel({ conversationId }: { conversationId: number }): 
         setAttachments((items) => [...items, attachment]);
         forgetPending(key);
       } catch (err) {
-        setError(err instanceof Error && err.message ? err.message : t('messages:composer.uploadFailed', { file: file.name }));
+        setError(plainErrorText(err, t('messages:composer.uploadFailed', { file: file.name })));
         forgetPending(key);
       }
     }
@@ -677,7 +679,7 @@ export function NewThreadPanel({ conversationId }: { conversationId: number }): 
       // A live start: the column beside the thread says the draft is opening (../ai/index.tsx).
       if (lead) liveOpeningStore.set({ rootId: made.rootId, name: appName });
     } catch (err) {
-      setError(err instanceof Error && err.message ? err.message : t('messages:newThread.failed'));
+      setError(plainErrorText(err, t('messages:newThread.failed')));
     } finally {
       setBusy(false);
     }
@@ -910,7 +912,7 @@ export function NewThreadPanel({ conversationId }: { conversationId: number }): 
               </button>
             )}
           </div>
-          {error ? <p role="alert" className="mt-1 text-xs text-red-700 dark:text-red-400">{error}</p> : null}
+          {error ? <InlineError className="mt-1 text-xs" message={error} /> : null}
           {keysHint ? <p className="mt-1 px-3 text-end text-[11px] leading-[15px] text-zinc-500 dark:text-zinc-400" data-enter-hint="">{t('messages:composer.newLineHint')}</p> : null}
           <div className="messages-composer-count mt-1 px-1 flex justify-end h-[15px]" data-near-limit={nearLimit ? '' : undefined} aria-hidden={!words.length}><span className={`text-[10px] leading-[15px] ${nearLimit ? 'text-amber-800 dark:text-amber-300' : 'text-zinc-500 dark:text-zinc-400'}`}>{words.length ? `${words.length}/8000` : ''}</span></div>
         </div>

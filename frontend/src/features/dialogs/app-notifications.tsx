@@ -37,6 +37,8 @@ import { useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { DialogCard, DialogRoot } from '@/components/ui/dialog';
 
+import { AppsLoadError, InlineError } from '../apps/load-error';
+import { plainErrorText } from '../../lib/error-text';
 import { useMessages } from '../../lib/i18n/react';
 import { useDialog } from './use-dialog';
 
@@ -68,7 +70,7 @@ export function AppNotificationsDialog(): ReactNode {
       setAppName(data.app?.name || target);
       setCategories(data.categories || []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('dialogs:appNotifications.error.load'));
+      setError(plainErrorText(err, t('dialogs:appNotifications.error.load')));
     } finally {
       setLoading(false);
     }
@@ -106,7 +108,7 @@ export function AppNotificationsDialog(): ReactNode {
       if (!res.ok) throw new Error(data.error || t('dialogs:appNotifications.error.save'));
       setCategories(data.categories || []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('dialogs:appNotifications.error.save'));
+      setError(plainErrorText(err, t('dialogs:appNotifications.error.save')));
     } finally {
       setBusy(false);
     }
@@ -169,9 +171,18 @@ export function AppNotificationsDialog(): ReactNode {
           ))}
         </div>
 
-        {error ? (
-          <div id="app-notifications-error" className="text-sm text-red-700 mt-3 dark:text-red-400">
-            {error}
+        {error && !loading && categories.length === 0 ? (
+          <AppsLoadError
+            className="mt-3"
+            title={t('dialogs:appNotifications.error.loadTitle')}
+            detail={error}
+            onRetry={() => void load(slug)}
+          />
+        ) : null}
+
+        {error && categories.length > 0 ? (
+          <div id="app-notifications-error" className="mt-3">
+            <InlineError message={error} />
           </div>
         ) : null}
 

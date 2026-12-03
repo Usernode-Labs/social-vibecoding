@@ -32,6 +32,8 @@ import { createPortal } from 'react-dom';
 import type { FormEvent, KeyboardEvent, ReactNode, SyntheticEvent } from 'react';
 
 import { Html } from '../../../lib/html';
+import { InlineError } from '../../apps/load-error';
+import { plainErrorText } from '../../../lib/error-text';
 import { RichMessage, useMessages } from '../../../lib/i18n/react';
 import { t as translate } from '../../../lib/i18n/runtime';
 import { FRESH, watch } from '../../../lib/live-reads';
@@ -1281,7 +1283,7 @@ export function IssueAssociations({
           </div> : null}
           <p className="mt-1.5 text-xs text-zinc-500 dark:text-zinc-400">{t('project:topic.requests.searchHelp')}</p>
         </div>
-        {error ? <p role="alert" className="text-xs text-red-700 dark:text-red-400">{error}</p> : null}
+        {error ? <InlineError className="text-xs" message={error} /> : null}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="pillNeutral" size="xsText" ink="neutral" onClick={cancelEditor} disabled={saving}>{t('core:common.cancel')}</Button>
           <Button type="submit" variant="pillAccent" size="xsText" disabledStyle="dim" disabled={saving || !changed}>{saving ? t('project:topic.requests.saving') : t('project:topic.requests.save')}</Button>
@@ -2065,7 +2067,7 @@ function IssueBody(
       setEditing(false);
       if (typeof av?._renderTopicHead === 'function') av._renderTopicHead();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('project:topic.request.body.saveFailed'));
+      setError(plainErrorText(err, t('project:topic.request.body.saveFailed')));
     } finally {
       setSaving(false);
     }
@@ -2103,7 +2105,7 @@ function IssueBody(
             disabled={saving}
             onChange={(event) => setDraft(event.currentTarget.value)}
           />
-          {error ? <p role="alert" className="text-xs text-red-700 dark:text-red-400">{error}</p> : null}
+          {error ? <InlineError className="text-xs" message={error} /> : null}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="pillNeutral" size="xsText" ink="neutral" onClick={cancel} disabled={saving}>{t('core:common.cancel')}</Button>
             <Button type="submit" variant="pillAccent" size="xsText" disabledStyle="dim" disabled={saving}>{saving ? t('project:topic.request.body.saving') : t('project:topic.request.body.save')}</Button>

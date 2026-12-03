@@ -17,6 +17,8 @@
 
 import { useEffect, useState } from 'react';
 
+import { InlineError } from '../../apps/load-error';
+import { plainErrorText } from '../../../lib/error-text';
 import { useMessages } from '../../../lib/i18n/react';
 import { decideCard } from './index';
 import type { BotCardProps } from './index';
@@ -86,7 +88,7 @@ export function ConfirmCard({ message, card }: BotCardProps) {
         secret: secret && str(secret.value) ? { label: str(secret.label), value: str(secret.value) } : null,
       });
     } catch (err) {
-      setError(err instanceof Error && err.message ? err.message : t('messages:botCards.confirm.failedTap'));
+      setError(plainErrorText(err, t('messages:botCards.confirm.failedTap')));
     } finally {
       setBusy(null);
     }
@@ -148,7 +150,7 @@ export function ConfirmCard({ message, card }: BotCardProps) {
           <span className="text-[0.8125rem] leading-[1.125rem] text-zinc-500 dark:text-zinc-400">{t('messages:botCards.confirm.secretNote')}</span>
         </div>
       ) : null}
-      {error ? <p className="m-0 text-[0.8125rem] leading-[1.125rem] text-[color:var(--state-blocked)]" role="alert">{error}</p> : null}
+      {error ? <InlineError className="m-0 text-[0.8125rem] leading-[1.125rem]" message={error} /> : null}
     </div>
   );
 }

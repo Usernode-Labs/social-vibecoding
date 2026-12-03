@@ -37,6 +37,12 @@ const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const { renderComponent } = require('./lib/render-tsx');
 const { shellMarkup } = require('./lib/shell-markup');
 const { englishPlatformI18n, message } = require('./lib/platform-i18n');
+// #7399: the wording helper the sliced handlers call.
+function plainErrorText(err, fallback) {
+  const text = err && typeof err.message === 'string' ? err.message : '';
+  if (!text || /HTTP \d{3}/.test(text)) return fallback || 'Something went wrong on our side. Try again in a moment.';
+  return text;
+}
 
 // The markup the shell renders — document plus the settings panes, which
 // mount on first reveal (tests/lib/shell-markup.js).
@@ -2273,8 +2279,8 @@ async function runPermissionRevokeAll({ open = false, confirm = true, fail = [],
   };
   const window = { AppView: { forgetToken: (slug) => { calls.forgot.push(slug); calls.order.push('forget'); } } };
   const tr = englishPlatformI18n().t;
-  const host = new Function('tr', 'ConfirmModal', 'fetch', 'window',
-    `return {${sliceMethod(settingsJs, '_onPermissionRevokeAll')}};`)(tr, ConfirmModal, fetch, window);
+  const host = new Function('tr', 'ConfirmModal', 'fetch', 'window', '_plainErrorText',
+    `return {${sliceMethod(settingsJs, '_onPermissionRevokeAll')}};`)(tr, ConfirmModal, fetch, window, plainErrorText);
   host._setAppPermissionsStatus = (text, kind) => calls.status.push([text, kind]);
   host._isDemoGrant = () => demo;
   host._renderAppPermissions = () => { calls.rendered += 1; };
@@ -2341,7 +2347,7 @@ test('Revoke all keeps going past a refusal and never claims more than it did (#
   assert.equal(refused.rendered, 0);
 
   const offline = await runPermissionRevokeAll({ throws: ['geolocation', 'camera', 'display-capture'] });
-  assert.deepEqual(offline.status, [['Network error: offline', 'error']]);
+  assert.deepEqual(offline.status, [[message('settings:appPermissions.status.networkError'), 'error']]);
 });
 
 // #6512 item 5, the dated part: a device permission says when it was allowed,
@@ -2433,8 +2439,8 @@ async function runPermissionRevoke({ open = false, openWhileDeleting, confirm = 
   };
   const window = { AppView: { forgetToken: (slug) => { calls.forgot.push(slug); calls.order.push('forget'); } } };
   const tr = englishPlatformI18n().t;
-  const host = new Function('tr', 'ConfirmModal', 'fetch', 'window',
-    `return {${sliceMethod(settingsJs, '_onPermissionRevoke')}};`)(tr, ConfirmModal, fetch, window);
+  const host = new Function('tr', 'ConfirmModal', 'fetch', 'window', '_plainErrorText',
+    `return {${sliceMethod(settingsJs, '_onPermissionRevoke')}};`)(tr, ConfirmModal, fetch, window, plainErrorText);
   host._setAppPermissionsStatus = (text, kind) => calls.status.push([text, kind]);
   host._isDemoGrant = () => false;
   host._renderAppPermissions = () => { calls.rendered += 1; };

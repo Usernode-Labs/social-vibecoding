@@ -17,6 +17,8 @@
 
 import { useState } from 'react';
 
+import { InlineError } from '../../apps/load-error';
+import { plainErrorText } from '../../../lib/error-text';
 import { useMessages } from '../../../lib/i18n/react';
 import { i18n } from '../../../lib/i18n/runtime';
 import { decideCard, sayAsMe, type BotCardProps } from './index';
@@ -292,7 +294,7 @@ export function BatchCardView({ data, busy = false, error = null, onBuild, onAns
           ))}
         </div>
       ) : null}
-      {error ? <p className="text-sm text-red-700 dark:text-red-400" role="alert">{error}</p> : null}
+      {error ? <InlineError className="text-sm" message={error} /> : null}
     </div>
   );
 }
@@ -308,7 +310,7 @@ export function BatchCard({ message, card }: BotCardProps) {
     try {
       await run();
     } catch (err) {
-      setError(err instanceof Error && err.message ? err.message : t('messages:botCards.batch.failed'));
+      setError(plainErrorText(err, t('messages:botCards.batch.failed')));
     } finally {
       setBusy(false);
     }

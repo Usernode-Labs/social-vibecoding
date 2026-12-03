@@ -3,6 +3,8 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { DialogCard, DialogRoot } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { AppsLoadError, InlineError } from '../apps/load-error';
+import { plainErrorText } from '../../lib/error-text';
 import { RichMessage, useMessages } from '../../lib/i18n/react';
 import { t as translate } from '../../lib/i18n/runtime';
 import { useHiddenClass } from '../../lib/legacy-dom';
@@ -85,7 +87,7 @@ export function AppSettingsDialog() {
       if (!response.ok) throw new Error(data.error || t('dialogs:appSettings.error.load'));
       if (current === generation.current) setApp(data.app);
     } catch (err) {
-      if (current === generation.current) setError(err instanceof Error ? err.message : t('dialogs:appSettings.error.load'));
+      if (current === generation.current) setError(plainErrorText(err, t('dialogs:appSettings.error.load')));
     } finally {
       if (current === generation.current) setLoading(false);
     }
@@ -132,7 +134,7 @@ export function AppSettingsDialog() {
         throw new Error(data.error || t('dialogs:appSettings.danger.error'));
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('dialogs:appSettings.danger.error'));
+      setError(plainErrorText(err, t('dialogs:appSettings.danger.error')));
       return;
     } finally {
       pending.current = false;
@@ -170,8 +172,15 @@ export function AppSettingsDialog() {
         />
       </Alert> : null}
       {loading ? <p role="status" className="text-sm text-zinc-500 dark:text-zinc-400 mb-4">{t('dialogs:appSettings.loading')}</p> : null}
-      {error ? <p role="alert" className="text-sm text-red-700 dark:text-red-400 mb-4">{error}</p> : null}
-      {!loading && !app && error ? <Button onClick={() => void load(slug.current)}>{t('core:common.retry')}</Button> : null}
+      {!loading && !app && error ? (
+        <AppsLoadError
+          className="mb-4"
+          title={t('dialogs:appSettings.error.loadTitle')}
+          detail={error}
+          onRetry={() => void load(slug.current)}
+        />
+      ) : null}
+      {app && error ? <InlineError className="mb-4" message={error} /> : null}
       <section
         id="app-access-section"
         className={`mb-4 ${app?.can_manage && !app.self_hosted ? '' : 'hidden'}`}

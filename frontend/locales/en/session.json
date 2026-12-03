@@ -604,7 +604,7 @@
     "description": "Replaces the \"Retry deploy\" button's label while the request to deploy the app again is being sent."
   },
   "buildLog.retryFailed": {
-    "text": "Retry failed (HTTP {{status}})",
+    "text": "Retry failed. Try again in a moment.",
     "description": "Toast shown when the request to deploy an app again was refused and the server gave no message. {{status}} is the HTTP status number, such as 500."
   }
 }

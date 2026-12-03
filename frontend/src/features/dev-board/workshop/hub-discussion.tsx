@@ -83,6 +83,8 @@ import {
   ReplyArrowIcon, StrikethroughIcon, ThreadIcon, UnderlineIcon,
 } from '@/components/ui/icons';
 
+import { InlineError } from '../../apps/load-error';
+import { plainErrorText } from '../../../lib/error-text';
 import { useMessages } from '../../../lib/i18n/react';
 import { messageStamp, shortDate } from '../../../lib/timestamp';
 import { enterSends, isTouchInput } from '../../../lib/enter-sends';
@@ -1754,7 +1756,7 @@ function Composer({ kind, boxRef, viewer, placeholder, label, sendLabel, onSend,
     try {
       ids = await Promise.all(staged.map((item) => upload(item.file)));
     } catch (error) {
-      setFailed(error instanceof Error && error.message ? error.message : tm('messages:composer.uploadFailed'));
+      setFailed(plainErrorText(error, tm('messages:composer.uploadFailed')));
       setSending(false);
       return;
     }
@@ -1869,7 +1871,7 @@ function Composer({ kind, boxRef, viewer, placeholder, label, sendLabel, onSend,
           <PendingStripRows items={pending} onRemove={(at) => setStaged((held) => held.filter((_, i) => i !== at))} />
         </div>
       ) : null}
-      {failed ? <p className="dh-send-failed" role="alert" data-ws-discussion-send-failed="">{failed}</p> : null}
+      {failed ? <InlineError className="dh-send-failed" rootAttrs={{ 'data-ws-discussion-send-failed': '' }} message={failed} /> : null}
     </form>
   );
 }

@@ -1228,7 +1228,7 @@
     "description": "Error under the repository address field when the check could not reach the server."
   },
   "firstSession.import.error.checkFailed": {
-    "text": "Check failed (HTTP {{status}}).",
+    "text": "Couldn't check the repository. Try again in a moment.",
     "description": "Error under the repository address field when the check failed and the server gave no reason. \"Check\" is a noun here. {{status}} is the numeric HTTP status code, for example 502."
   },
   "firstSession.import.error.notImported": {

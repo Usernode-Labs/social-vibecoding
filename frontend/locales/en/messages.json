@@ -40,7 +40,7 @@
     "description": "Error under the message box when several chosen files were refused. {{reason}} is a complete sentence saying why the first one was refused, kept first; {{count}} is how many other files were also left out."
   },
   "friends.error.requestFailed": {
-    "text": "Request failed ({{status}})",
+    "text": "Couldn't do that. Try again in a moment.",
     "description": "Error shown when a friend action failed and the server gave no explanation. {{status}} is the HTTP status number."
   },
   "friends.error.cannotAdd": {
@@ -2428,7 +2428,7 @@
     "description": "Title of a conversation that has no name and whose other member is not known. A noun."
   },
   "api.requestFailed": {
-    "text": "Request failed ({{status}})",
+    "text": "Couldn't do that. Try again in a moment.",
     "description": "Error in Messages when a request to the server failed and the server gave no explanation. \"Request\" is a noun, the network request. {{status}} is the HTTP status number."
   },
   "api.sendTimedOut": {
@@ -2440,7 +2440,7 @@
     "description": "Error in Messages when you try to start a conversation with someone, or invite them to a group, and their Privacy setting allows that only from people who share a project with them. It must not say anything else about the person."
   },
   "api.uploadFailed": {
-    "text": "Upload failed ({{status}})",
+    "text": "Couldn't upload the file. Try again in a moment.",
     "description": "Error under the message box when uploading an attachment failed and the server gave no explanation. {{status}} is the HTTP status number."
   },
   "api.untitledItem": {

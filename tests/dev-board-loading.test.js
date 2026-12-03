@@ -297,7 +297,7 @@ test('_loadDevData distinguishes not-ready from failed, and the feed respects it
   const fn = code.slice(code.indexOf('async _loadDevFeed('),
     code.indexOf('_repaintDevBody() {', code.indexOf('async _loadDevFeed(')));
   const nullGuard = fn.indexOf('if (ok === null) return;');
-  const failure = fn.indexOf("PlatformI18n.htmlText('changes:feed.loadFailed')");
+  const failure = fn.indexOf("PlatformI18n.t('changes:feed.loadFailedTitle')");
   assert.equal(require('./lib/platform-i18n').message('changes:feed.loadFailed'), "Couldn't load the feed right now.");
   assert.notEqual(nullGuard, -1, '_loadDevFeed returns early on null');
   assert.ok(nullGuard < failure,

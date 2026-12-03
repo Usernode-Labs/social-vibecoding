@@ -42,7 +42,7 @@ test('it is the kit’s one-field dialog, pre-filled with the current name and c
   assert.match(HEADER, /const current = active\?\.title \|\| '';/);
   assert.match(HEADER, /if \(next == null\) return;/, 'Cancel changes nothing');
   assert.equal(message('messages:header.rename.failed'), 'Couldn’t rename this group.');
-  assert.match(HEADER, /catch \(err\) \{ ui\.toast\?\.\(err instanceof Error \? err\.message : t\('messages:header\.rename\.failed'\)\); \}/);
+  assert.match(HEADER, /catch \(err\) \{ ui\.toast\?\.\(plainErrorText\(err, t\('messages:header\.rename\.failed'\)\)\); \}/);
 });
 
 test('the header counts "1 member" and "N members", and an invitee reads the invitation, not "0 members"', () => {

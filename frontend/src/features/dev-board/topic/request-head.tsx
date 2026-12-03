@@ -32,6 +32,8 @@ import type { FormEvent, MouseEvent as ReactMouseEvent, ReactNode } from 'react'
 import { createPortal } from 'react-dom';
 
 import { useInnerHtml } from '../../../lib/html';
+import { InlineError } from '../../apps/load-error';
+import { plainErrorText } from '../../../lib/error-text';
 import { RichMessage, useMessages } from '../../../lib/i18n/react';
 import { t as translate } from '../../../lib/i18n/runtime';
 import { useStoreState } from '../../../lib/use-store-state';
@@ -465,7 +467,7 @@ function RequestEditor({ r, onClose }: { r: RequestView; onClose: () => void }):
       onClose();
       call('_renderTopicHead');
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('project:topic.request.body.saveFailed'));
+      setError(plainErrorText(err, t('project:topic.request.body.saveFailed')));
     } finally {
       setSaving(false);
     }
@@ -485,7 +487,7 @@ function RequestEditor({ r, onClose }: { r: RequestView; onClose: () => void }):
         disabled={saving}
         onChange={(event) => setDraft(event.currentTarget.value)}
       />
-      {error ? <p role="alert" className="text-xs text-red-700 dark:text-red-400">{error}</p> : null}
+      {error ? <InlineError className="text-xs" message={error} /> : null}
       <div className="flex justify-end gap-2">
         <Button type="button" variant="pillNeutral" size="xsText" ink="neutral" onClick={onClose} disabled={saving}>{t('core:common.cancel')}</Button>
         <Button type="submit" variant="pillAccent" size="xsText" disabledStyle="dim" disabled={saving}>{saving ? t('project:topic.request.editor.saving') : t('core:common.save')}</Button>

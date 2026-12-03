@@ -812,7 +812,7 @@
               status.textContent = tr('settings:alerts.test.after.queued');
             }, 1000);
           } catch (err) {
-            if (status) status.textContent = err.message || tr('settings:alerts.test.failed');
+            if (status) status.textContent = _plainErrorText(err, tr('settings:alerts.test.failed'));
           } finally {
             alertsTest.disabled = false;
           }
@@ -2395,7 +2395,7 @@
         // A failed reload says nothing rather than an old count.
         this._setNavStatus('connectors', null);
         this._publishConnectors({ phase: 'idle', tools: [] });
-        status.textContent = err.message || tr('settings:connectors.load.failed');
+        status.textContent = _plainErrorText(err, tr('settings:connectors.load.failed'));
         status.classList.remove('hidden', 'text-emerald-700', 'dark:text-emerald-400');
         status.classList.add('text-red-700', 'dark:text-red-400');
       }
@@ -2786,7 +2786,7 @@
       } catch (err) {
         if (button) button.disabled = false;
         if (status) {
-          status.textContent = err.message || tr('settings:connectors.disconnect.failed');
+          status.textContent = _plainErrorText(err, tr('settings:connectors.disconnect.failed'));
           status.classList.remove('hidden', 'text-emerald-700', 'dark:text-emerald-400');
           status.classList.add('text-red-700', 'dark:text-red-400');
         }
@@ -2831,7 +2831,7 @@
         done();
         return true;
       } catch (err) {
-        say(err.message || tr('settings:connectors.rename.failedRetry'), false);
+        say(_plainErrorText(err, tr('settings:connectors.rename.failedRetry')), false);
         return false;
       }
     },
@@ -3242,7 +3242,7 @@
       } catch (err) {
         if (button) button.disabled = false;
         if (status) {
-          status.textContent = err.message || tr('settings:socialIdentity.unlink.failed');
+          status.textContent = _plainErrorText(err, tr('settings:socialIdentity.unlink.failed'));
           status.classList.remove('hidden', 'text-emerald-700', 'dark:text-emerald-400');
           status.classList.add('text-red-700', 'dark:text-red-400');
         }
@@ -3323,7 +3323,7 @@
       } catch (err) {
         if (loadId !== this._cliTokenLoadId) return;
         if (!this._cliTokens.length) this._publishCliTokens({ phase: 'idle', tokens: [] });
-        status.textContent = err.message || tr('settings:cliTokens.load.failed');
+        status.textContent = _plainErrorText(err, tr('settings:cliTokens.load.failed'));
         status.classList.remove('hidden', 'text-emerald-700', 'dark:text-emerald-400');
         status.classList.add('text-red-700', 'dark:text-red-400');
       } finally {
@@ -3395,7 +3395,7 @@
         await this._loadCliTokens(true);
       } catch (err) {
         if (status) {
-          status.textContent = err.message || tr('settings:cliTokens.revoke.failed');
+          status.textContent = _plainErrorText(err, tr('settings:cliTokens.revoke.failed'));
           status.classList.remove('hidden', 'text-emerald-700', 'dark:text-emerald-400');
           status.classList.add('text-red-700', 'dark:text-red-400');
         }
@@ -3429,7 +3429,7 @@
         // A newer choice replaced this one, and reports for itself.
         if (!applied) return;
       } catch (err) {
-        return fail(saving ? (err.message || i18n.t('settings:language.saveFailed')) : i18n.t('settings:language.loadFailed'));
+        return fail(saving ? (_plainErrorText(err, i18n.t('settings:language.saveFailed'))) : i18n.t('settings:language.loadFailed'));
       }
       if (status) {
         status.textContent = i18n.t('settings:language.saved');
@@ -3598,7 +3598,7 @@
         this._mobilePushLoading = false;
         this._mobilePushPreferences = null;
         this._renderMobilePushPreferences(
-          tr('settings:mobilePush.loadFailed', { reason: err.message }), true
+          tr('settings:mobilePush.loadFailed', { reason: _plainErrorText(err) }), true
         );
       }
     },
@@ -3629,7 +3629,7 @@
       } catch (err) {
         this._mobilePushPreferences[category] = previous;
         this._mobilePushSaving = false;
-        this._renderMobilePushPreferences(tr('settings:mobilePush.saveFailed', { reason: err.message }), true);
+        this._renderMobilePushPreferences(tr('settings:mobilePush.saveFailed', { reason: _plainErrorText(err) }), true);
         if (window.PlatformUI) PlatformUI.toast(tr('settings:mobilePush.saveFailedToast'));
       }
     },
@@ -3833,7 +3833,7 @@
         input.value = '';
         await this._refreshOpenRouter();
       } catch (err) {
-        this._setOrStatus(tr('settings:openrouter.key.networkError', { reason: err.message }), 'error');
+        this._setOrStatus(tr('settings:openrouter.key.networkError', { reason: _plainErrorText(err) }), 'error');
       } finally {
         if (saveBtn) saveBtn.disabled = false;
       }
@@ -3975,7 +3975,7 @@
         if (err && err.message && err.message.includes('denied')) {
           this._setCpStatus(tr('settings:password.status.signatureDenied'), 'error');
         } else {
-          this._setCpStatus(tr('settings:password.status.walletChangeFailed', { reason: String(err.message || err) }), 'error');
+          this._setCpStatus(tr('settings:password.status.walletChangeFailed', { reason: _plainErrorText(err) }), 'error');
         }
       } finally {
         btn.disabled = false;
@@ -4076,7 +4076,7 @@
         const codeEl = document.getElementById('cu-code');
         try { codeEl?.focus?.({ preventScroll: true }); } catch { /* ignore */ }
       } catch (err) {
-        this._setCuStatus(tr('settings:username.status.networkError', { reason: err.message }), 'error');
+        this._setCuStatus(tr('settings:username.status.networkError', { reason: _plainErrorText(err) }), 'error');
       } finally {
         btn.disabled = false;
       }
@@ -4144,7 +4144,7 @@
           'ok',
         );
       } catch (err) {
-        this._setCuStatus(tr('settings:username.status.networkError', { reason: err.message }), 'error');
+        this._setCuStatus(tr('settings:username.status.networkError', { reason: _plainErrorText(err) }), 'error');
       } finally {
         btn.disabled = false;
       }
@@ -4188,7 +4188,7 @@
         }
         this._setCpStatus(j.first ? tr('settings:password.status.set') : tr('settings:password.status.changed'), 'ok');
       } catch (err) {
-        this._setCpStatus(tr('settings:password.status.networkError', { reason: err.message }), 'error');
+        this._setCpStatus(tr('settings:password.status.networkError', { reason: _plainErrorText(err) }), 'error');
       } finally {
         btn.disabled = false;
       }
@@ -4486,7 +4486,7 @@
         status(tr('settings:grants.status.capUpdated'), 'ok');
         this._renderLlmGrants();
       } catch (err) {
-        status(tr('settings:grants.status.networkError', { reason: err.message }), 'error');
+        status(tr('settings:grants.status.networkError', { reason: _plainErrorText(err) }), 'error');
       }
     },
 
@@ -4509,7 +4509,7 @@
         // re-render is what makes the new value stick.
         this._renderLlmGrants();
       } catch (err) {
-        status(tr('settings:grants.status.networkError', { reason: err.message }), 'error');
+        status(tr('settings:grants.status.networkError', { reason: _plainErrorText(err) }), 'error');
         this._renderLlmGrants();
       }
     },
@@ -4533,7 +4533,7 @@
         status(tr('settings:grants.status.revoked'), 'ok');
         this._renderLlmGrants();
       } catch (err) {
-        status(tr('settings:grants.status.networkError', { reason: err.message }), 'error');
+        status(tr('settings:grants.status.networkError', { reason: _plainErrorText(err) }), 'error');
       }
     },
 
@@ -4576,7 +4576,7 @@
           : tr('settings:grants.status.reenabled'), 'ok');
         this._renderLlmGrants();
       } catch (err) {
-        status(tr('settings:grants.status.networkError', { reason: err.message }), 'error');
+        status(tr('settings:grants.status.networkError', { reason: _plainErrorText(err) }), 'error');
       }
     },
 
@@ -4709,7 +4709,7 @@
         status(tr('settings:notificationPrefs.status.saved'), 'ok');
         this._renderNotificationPrefs();
       } catch (err) {
-        status(tr('settings:notificationPrefs.status.networkError', { reason: err.message }), 'error');
+        status(tr('settings:notificationPrefs.status.networkError', { reason: _plainErrorText(err) }), 'error');
       }
     },
 
@@ -4732,7 +4732,7 @@
         status(tr('settings:notificationPrefs.status.reset'), 'ok');
         this._renderNotificationPrefs();
       } catch (err) {
-        status(tr('settings:notificationPrefs.status.networkError', { reason: err.message }), 'error');
+        status(tr('settings:notificationPrefs.status.networkError', { reason: _plainErrorText(err) }), 'error');
       }
     },
 
@@ -4794,7 +4794,7 @@
           : tr('settings:appPermissions.status.revoked'), 'ok');
         this._renderAppPermissions();
       } catch (err) {
-        status(tr('settings:appPermissions.status.networkError', { reason: err.message }), 'error');
+        status(tr('settings:appPermissions.status.networkError', { reason: _plainErrorText(err) }), 'error');
       }
     },
 
@@ -4839,7 +4839,7 @@
           const j = await r.json().catch(() => ({}));
           failure = j.error || tr('settings:appPermissions.status.revokeFailed');
         } catch (err) {
-          failure = tr('settings:appPermissions.status.networkError', { reason: err.message });
+          failure = tr('settings:appPermissions.status.networkError', { reason: _plainErrorText(err) });
         }
       }
       if (!revoked) { status(failure, 'error'); return; }
@@ -4891,7 +4891,7 @@
         status(tr('settings:appPermissions.status.reenabled'), 'ok');
         this._renderAppPermissions();
       } catch (err) {
-        status(tr('settings:appPermissions.status.networkError', { reason: err.message }), 'error');
+        status(tr('settings:appPermissions.status.networkError', { reason: _plainErrorText(err) }), 'error');
       }
     },
 
@@ -4962,7 +4962,7 @@
         this._startWalletCountdown();
         this._renderWalletSection();
       } catch (err) {
-        this._setWalletStatus(tr('settings:wallet.status.networkError', { reason: err.message }), 'error');
+        this._setWalletStatus(tr('settings:wallet.status.networkError', { reason: _plainErrorText(err) }), 'error');
         btn.disabled = false;
       }
     },
@@ -5030,7 +5030,7 @@
         this._renderWalletSection();
         this._setWalletStatus(tr('settings:wallet.status.unlinked'), 'ok');
       } catch (err) {
-        this._setWalletStatus(tr('settings:wallet.status.networkError', { reason: err.message }), 'error');
+        this._setWalletStatus(tr('settings:wallet.status.networkError', { reason: _plainErrorText(err) }), 'error');
       }
     },
 
@@ -6841,3 +6841,22 @@
   // happens after the island's own markup is in the document, which is the
   // ordering every id-bound listener below depends on.
 })();
+
+// #7399: the plain words for a failure, and the shared warning block. The
+// server test suite evaluates pieces of this file on their own, where the
+// platform seam may be absent, so both fall back rather than throw.
+function _plainErrorText(err, fallback) {
+  if (typeof PlatformUI !== 'undefined' && PlatformUI && typeof PlatformUI.errorText === 'function') {
+    return PlatformUI.errorText(err, fallback);
+  }
+  return fallback || (err && err.message)
+    || (typeof PlatformI18n !== 'undefined' ? PlatformI18n.t('core:error.generic') : 'Something went wrong on our side. Try again in a moment.');
+}
+function _loadErrorHtml(o) {
+  if (typeof PlatformUI !== 'undefined' && PlatformUI && typeof PlatformUI.loadErrorHtml === 'function') {
+    return PlatformUI.loadErrorHtml(o);
+  }
+  const title = o && o.title ? o.title : '';
+  const retry = o && o.retryAttr ? `<button type="button" ${o.retryAttr}>Retry</button>` : '';
+  return `<div class="text-sm text-zinc-700 dark:text-zinc-300" ${o && o.rootAttr ? o.rootAttr : ''}><span>${title}</span>${retry}</div>`;
+}

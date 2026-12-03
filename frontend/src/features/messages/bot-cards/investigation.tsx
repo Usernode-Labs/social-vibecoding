@@ -22,6 +22,8 @@
 
 import { useState } from 'react';
 
+import { InlineError } from '../../apps/load-error';
+import { plainErrorText } from '../../../lib/error-text';
 import { useMessages } from '../../../lib/i18n/react';
 import { getLanguage } from '../../../lib/i18n/runtime';
 import type { BotCardProps } from './index';
@@ -178,7 +180,7 @@ export function InvestigationCard({ message, card }: BotCardProps) {
     try {
       await decideCard(message, action);
     } catch (err) {
-      setError(err instanceof Error && err.message ? err.message : t('messages:botCards.investigation.failed'));
+      setError(plainErrorText(err, t('messages:botCards.investigation.failed')));
     } finally {
       setBusy(null);
     }
@@ -260,7 +262,7 @@ export function InvestigationCard({ message, card }: BotCardProps) {
           </>
         ) : null}
       </div>
-      {error ? <p className="text-[0.8125rem] text-red-700 dark:text-red-400" role="alert">{error}</p> : null}
+      {error ? <InlineError className="text-[0.8125rem]" message={error} /> : null}
     </div>
   );
 }

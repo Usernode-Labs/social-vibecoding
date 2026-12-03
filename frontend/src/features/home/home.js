@@ -2383,7 +2383,7 @@ const Home = {
       // renders, and a stale slug would expand the grid for an app that is
       // not there.
       Home._revealSlug = null;
-      PlatformUI.toast(message('home:myApps.updateFailed', { reason: err.message }));
+      PlatformUI.toast(message('home:myApps.updateFailed', { reason: _plainErrorText(err) }));
       await Home.load();
       if (typeof onChange === 'function') onChange();
     }
@@ -2484,8 +2484,8 @@ const Home = {
       if (app && prev) Object.assign(app, prev);
       Home._revealSlug = null;
       PlatformUI.toast(desired
-        ? message('home:membership.joinFailed', { reason: err.message })
-        : message('home:membership.leaveFailed', { reason: err.message }));
+        ? message('home:membership.joinFailed', { reason: _plainErrorText(err) })
+        : message('home:membership.leaveFailed', { reason: _plainErrorText(err) }));
       await Home.load();
       if (typeof onChange === 'function') onChange();
       return false;
@@ -2524,7 +2524,7 @@ const Home = {
       if (desired && data && data.joined === true) Home._announceMembership(slug, true);
     } catch (err) {
       Home._revealSlug = null;
-      PlatformUI.toast(message('home:myApps.updateFailed', { reason: err.message }));
+      PlatformUI.toast(message('home:myApps.updateFailed', { reason: _plainErrorText(err) }));
     }
     await Home.load();
     if (typeof onChange === 'function') onChange();
@@ -2598,7 +2598,7 @@ const Home = {
             fetch(`/api/apps/${data.slug}/redeploy`, { method: 'POST' })
               .then((r) => r.ok ? r.json() : r.json().then((j) => Promise.reject(new Error(j.error || `HTTP ${r.status}`))))
               .then(() => PlatformUI.toast(message('home:check.rebuild.started')))
-              .catch((err) => PlatformUI.toast(message('home:check.rebuild.failed', { reason: err.message })));
+              .catch((err) => PlatformUI.toast(message('home:check.rebuild.failed', { reason: _plainErrorText(err) })));
           });
         }
         return;
@@ -2929,7 +2929,7 @@ const Home = {
     try {
       await window.usernode.removeHomeScreenShortcut(id);
     } catch (err) {
-      PlatformUI.toast(message('home:widget.removeFailed', { reason: String((err && err.message) || err) }));
+      PlatformUI.toast(message('home:widget.removeFailed', { reason: _plainErrorText(err) }));
       await Home._refreshWidgetItems();
       Home.render();
     }
@@ -2945,7 +2945,7 @@ const Home = {
     try {
       await window.usernode.reorderHomeScreenShortcuts(ids);
     } catch (err) {
-      PlatformUI.toast(message('home:widget.reorderFailed', { reason: String((err && err.message) || err) }));
+      PlatformUI.toast(message('home:widget.reorderFailed', { reason: _plainErrorText(err) }));
       await Home._refreshWidgetItems();
       Home.render();
     }
@@ -4666,7 +4666,7 @@ ${basic ? '' : `<div class="card-menu-slug">${escapeHtml(app.slug)}</div><div cl
       }
       return true;
     } catch (err) {
-      const msg = String((err && err.message) || err);
+      const msg = _plainErrorText(err);
       if (!/denied/i.test(msg)) PlatformUI.toast(message('home:menu.phoneHome.addFailed', { reason: msg }));
       return false;
     }
@@ -4708,7 +4708,7 @@ ${basic ? '' : `<div class="card-menu-slug">${escapeHtml(app.slug)}</div><div cl
         Home.reportCheckResult(data);
       }
     } catch (err) {
-      PlatformUI.toast(message('home:menu.checkUpdates.failed', { reason: err.message }));
+      PlatformUI.toast(message('home:menu.checkUpdates.failed', { reason: _plainErrorText(err) }));
     } finally {
       Home.closeCardMenu();
       await Home.load();
@@ -4730,7 +4730,7 @@ ${basic ? '' : `<div class="card-menu-slug">${escapeHtml(app.slug)}</div><div cl
       }
       Home.updateAppCardLock(app.slug, nextLocked);
     } catch (err) {
-      PlatformUI.toast(message('home:menu.lock.failed', { reason: err.message }));
+      PlatformUI.toast(message('home:menu.lock.failed', { reason: _plainErrorText(err) }));
     }
   },
 
@@ -5538,4 +5538,23 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
       if (!Home._loadInFlight && homeOwesRead()) Home.load();
     }, HOME_RECOVERY_MS);
   });
+}
+
+// #7399: the plain words for a failure, and the shared warning block. The
+// server test suite evaluates pieces of this file on their own, where the
+// platform seam may be absent, so both fall back rather than throw.
+function _plainErrorText(err, fallback) {
+  if (typeof PlatformUI !== 'undefined' && PlatformUI && typeof PlatformUI.errorText === 'function') {
+    return PlatformUI.errorText(err, fallback);
+  }
+  return fallback || (err && err.message)
+    || (typeof PlatformI18n !== 'undefined' ? PlatformI18n.t('core:error.generic') : 'Something went wrong on our side. Try again in a moment.');
+}
+function _loadErrorHtml(o) {
+  if (typeof PlatformUI !== 'undefined' && PlatformUI && typeof PlatformUI.loadErrorHtml === 'function') {
+    return PlatformUI.loadErrorHtml(o);
+  }
+  const title = o && o.title ? o.title : '';
+  const retry = o && o.retryAttr ? `<button type="button" ${o.retryAttr}>Retry</button>` : '';
+  return `<div class="text-sm text-zinc-700 dark:text-zinc-300" ${o && o.rootAttr ? o.rootAttr : ''}><span>${title}</span>${retry}</div>`;
 }

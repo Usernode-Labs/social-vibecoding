@@ -7798,5 +7798,9 @@
   "topic.thread.spunOutOfOpen": {
     "text": "This change was made for <0>#{{number}}</0>. It goes on here, in its own thread.",
     "description": "Line near the top of a change's own page, when the request it was made for closed while the change was still open (so it moved to a page of its own) and the request has since been reopened, or when it is not known when it closed. {{number}} is the request's number and <0></0> links to the request's page."
+  },
+  "suggestBack.error.loadTitle": {
+    "text": "Couldn't load the changes",
+    "description": "Title of the warning block in the Suggest back sheet when the list of changes from the original could not be read."
   }
 }

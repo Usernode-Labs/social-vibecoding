@@ -11,6 +11,8 @@
 
 import { useState } from 'react';
 
+import { InlineError } from '../../apps/load-error';
+import { plainErrorText } from '../../../lib/error-text';
 import { useMessages } from '../../../lib/i18n/react';
 import { issueRefHref } from '../channels';
 import { decideCard, type BotCardProps } from './index';
@@ -235,7 +237,7 @@ export function FileManyCardView({ data, busy, error, ticked, chosen, onToggle, 
           {t('messages:botCards.fileMany.filedAll', { count: picks.length || data.rows.filter((r) => r.issueNumber).length })}
         </p>
       ) : null}
-      {error ? <p className="mt-1 text-sm text-red-700 dark:text-red-400" role="alert">{error}</p> : null}
+      {error ? <InlineError className="mt-1 text-sm" message={error} /> : null}
     </CardShell>
   );
 }
@@ -259,7 +261,7 @@ export function FileManyCard({ message, card }: BotCardProps) {
     try {
       await decideCard(message, action, value);
     } catch (err) {
-      setError(err instanceof Error && err.message ? err.message : t('messages:botCards.fileMany.busy'));
+      setError(plainErrorText(err, t('messages:botCards.fileMany.busy')));
     } finally {
       setBusy(false);
     }

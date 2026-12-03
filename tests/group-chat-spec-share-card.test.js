@@ -184,7 +184,7 @@ test('View full plan owns its in-flight state, and the store owns the fetch', ()
   assert.match(detail, /say\('chat:group\.spec\.gone'/);
   assert.match(message('chat:group.spec.gone'), /This plan is no longer available/);
   assert.match(detail, /say\('chat:group\.spec\.loadFailed', \{ status: resp\.status \}/);
-  assert.equal(message('chat:group.spec.loadFailed', { status: 500 }), 'Failed to load plan (HTTP 500).');
+  assert.equal(message('chat:group.spec.loadFailed', { status: 500 }), 'Failed to load plan. Try again in a moment.');
   assert.match(detail, /say\('chat:group\.spec\.error', \{ message: \(err as Error\)\?\.message/);
   assert.equal(message('chat:group.spec.error', { message: 'x' }), 'Error: x');
   // The delegate that used to do all this is gone, along with the DOM

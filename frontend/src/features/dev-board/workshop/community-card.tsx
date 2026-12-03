@@ -77,6 +77,8 @@ import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNod
 import { Button } from '@/components/ui/button';
 import { PersonAvatar } from '@/components/ui/feed';
 import { ChevronRightIcon, LockIcon, PlayIcon, ShieldCheckIcon, UserGroupIcon, UserIcon, UserPlusIcon, XIcon } from '@/components/ui/icons';
+import { InlineError } from '../../apps/load-error';
+import { plainErrorText } from '../../../lib/error-text';
 import { RichMessage, useMessages } from '../../../lib/i18n/react';
 import { listText, t as translate } from '../../../lib/i18n/runtime';
 import { offerJoin, registerJoinAnchor } from '../../../lib/join-required';
@@ -877,7 +879,7 @@ function MakePublic({ slug, name, onOpened }: {
       setOpen(false);
       if (proposed) onOpened();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t('project:communityCard.audienceChange.failed'));
+      setError(plainErrorText(err, t('project:communityCard.audienceChange.failed')));
     } finally {
       setBusy(false);
     }
@@ -913,7 +915,7 @@ function MakePublic({ slug, name, onOpened }: {
         >
           <p className="dev-ws-ask-q">{t('project:communityCard.makePublic.question', { project: name })}</p>
           <p className="dev-ws-vote-sub">{t(MAKE_PUBLIC_LINE)}</p>
-          {error ? <p className="dev-ws-audience-error" role="alert" data-ws-audience-error="">{error}</p> : null}
+          {error ? <InlineError className="dev-ws-audience-error" rootAttrs={{ 'data-ws-audience-error': '' }} message={error} /> : null}
           <div className="dev-ws-answer-row">
             <button
               type="button"

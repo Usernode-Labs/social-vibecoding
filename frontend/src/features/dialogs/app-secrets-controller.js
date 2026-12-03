@@ -156,7 +156,15 @@ const Secrets = {
           ?.scrollIntoView({ block: 'start' });
       }
     } catch (err) {
-      list.innerHTML = `<p class="text-sm text-red-700 dark:text-red-400">${htmlText('dialogs:secrets.loadFailed', { reason: err.message })}</p>`;
+      // The shared warning block (#7399): a plain line in place of a status
+      // code, and a Try again that runs the same read.
+      list.innerHTML = _loadErrorHtml({
+        title: htmlText('dialogs:secrets.loadFailed'),
+        detail: _plainErrorText(err),
+        retryAttr: 'data-app-secrets-retry',
+      });
+      list.querySelector('[data-app-secrets-retry]')
+        ?.addEventListener('click', () => { void Secrets._load(slug, opts); });
     }
   },
 
@@ -859,3 +867,22 @@ export function init() {
 }
 
 export { Secrets };
+
+// #7399: the plain words for a failure, and the shared warning block. The
+// server test suite evaluates pieces of this file on their own, where the
+// platform seam may be absent, so both fall back rather than throw.
+function _plainErrorText(err, fallback) {
+  if (typeof PlatformUI !== 'undefined' && PlatformUI && typeof PlatformUI.errorText === 'function') {
+    return PlatformUI.errorText(err, fallback);
+  }
+  return fallback || (err && err.message)
+    || (typeof PlatformI18n !== 'undefined' ? PlatformI18n.t('core:error.generic') : 'Something went wrong on our side. Try again in a moment.');
+}
+function _loadErrorHtml(o) {
+  if (typeof PlatformUI !== 'undefined' && PlatformUI && typeof PlatformUI.loadErrorHtml === 'function') {
+    return PlatformUI.loadErrorHtml(o);
+  }
+  const title = o && o.title ? o.title : '';
+  const retry = o && o.retryAttr ? `<button type="button" ${o.retryAttr}>Retry</button>` : '';
+  return `<div class="text-sm text-zinc-700 dark:text-zinc-300" ${o && o.rootAttr ? o.rootAttr : ''}><span>${title}</span>${retry}</div>`;
+}

@@ -34,6 +34,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { ChatIcon, ChevronLeftIcon, XIcon } from '@/components/ui/icons';
 
 import { useMessages } from '../../lib/i18n/react';
+import { InlineError } from '../apps/load-error';
+import { plainErrorText } from '../../lib/error-text';
 import { DetailActions, useDetailCard, useDetailLabel, versionWords } from '../detail/detail-card';
 import { ArtifactFrame } from '../artifact/frame';
 import { currentSheets, type FramePin } from '../artifact/frame-doc';
@@ -453,7 +455,7 @@ export function ProposeCard({ design, version, onClose, onDone }: {
       onDone();
       onClose();
     } catch (err) {
-      setError(err instanceof Error && err.message ? err.message : t('messages:design.propose.failed'));
+      setError(plainErrorText(err, t('messages:design.propose.failed')));
     } finally {
       setBusy(false);
     }
@@ -476,7 +478,7 @@ export function ProposeCard({ design, version, onClose, onDone }: {
         {t('messages:design.propose.notesLabel')}
         <textarea className="min-h-[64px] rounded-xl bg-white p-2 text-[15px] text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100" value={notes} maxLength={2000} onChange={(event) => setNotes(event.target.value)} />
       </label>
-      {error ? <p className="text-[13px] text-red-600" role="alert">{error}</p> : null}
+      {error ? <InlineError className="text-[13px]" message={error} /> : null}
       <div className="flex justify-end gap-2">
         <button type="button" className={QUIET} onClick={onClose}>{t('messages:design.propose.cancel')}</button>
         <button type="submit" className={FILLED} disabled={busy || !title.trim()}>{on ? t('messages:design.propose.sendOn') : t('messages:design.propose.send')}</button>
