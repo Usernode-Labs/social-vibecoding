@@ -227,6 +227,8 @@ export interface HomeroomBotMeta {
    * action, and no message under it says it again.
    */
   outcome?: BotOutcome;
+  /** 4 Dec 2026: the message's own words as a fixed line's code, when they are one (./bot-words.ts). */
+  words?: BotLineWords;
   /**
    * 18 Nov 2026: the request a reply queued or started work on, drawn under
    * it as a card that follows it live (./bot-live-card.tsx).
@@ -235,8 +237,22 @@ export interface HomeroomBotMeta {
 }
 
 /** 18 Nov 2026: what came of an offer (services/homeroom-bot-mayor.js settleOnCard). */
+/**
+ * 4 Dec 2026: a fixed line of the bot's, as a code and its values
+ * (services/bot-line-words.js), worded in the reader's language by
+ * ./bot-words.ts in place of the stored English.
+ */
+export interface BotLineWords {
+  code: string;
+  project?: string;
+  number?: string;
+  title?: string;
+}
+
 export interface BotOutcome {
   text: string;
+  /** 4 Dec 2026: the same words as a fixed line's code, when they are one (./bot-words.ts). */
+  words?: BotLineWords;
   state: 'done' | 'declined' | 'failed';
   kind?: string;
   issueNumber?: number;

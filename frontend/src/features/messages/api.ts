@@ -1,6 +1,7 @@
 import { normalizeWorkState, wordsOf } from '../../lib/work-state';
 import type {
   BotLiveWork,
+  BotLineWords,
   BotOutcome,
   DesignPin,
   PreviewPin,
@@ -388,8 +389,26 @@ export function normalizeBotMeta(input: unknown): { homeroomBot: HomeroomBotMeta
       ...(normalizeBotOutcome(pick(bot, 'outcome')) ? { outcome: normalizeBotOutcome(pick(bot, 'outcome'))! } : {}),
       // 18 Nov 2026: the request a reply started work on (./bot-live-card.tsx).
       ...(normalizeLiveWork(pick(bot, 'liveWork')) ? { liveWork: normalizeLiveWork(pick(bot, 'liveWork'))! } : {}),
+      // 4 Dec 2026: a fixed line's code, worded in the reader's language (./bot-words.ts).
+      ...(normalizeLineWords(pick(bot, 'words')) ? { words: normalizeLineWords(pick(bot, 'words'))! } : {}),
     },
   };
+}
+
+/** 4 Dec 2026: a fixed line's code and values as the server stores them (services/bot-line-words.js), or null. */
+export function normalizeLineWords(input: unknown): BotLineWords | null {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const row = record(input);
+  const code = text(pick(row, 'code')).slice(0, 60);
+  if (!/^[a-z][a-z_]*$/.test(code)) return null;
+  const value = (key: string) => {
+    const raw = pick(row, key);
+    return (typeof raw === 'number' && Number.isFinite(raw) ? String(raw) : text(raw)).slice(0, 240);
+  };
+  const project = value('project');
+  const number = value('number');
+  const title = value('title');
+  return { code, ...(project ? { project } : {}), ...(number ? { number } : {}), ...(title ? { title } : {}) };
 }
 
 const OUTCOME_STATES: ReadonlySet<string> = new Set(['done', 'declined', 'failed']);
@@ -404,9 +423,11 @@ export function normalizeBotOutcome(input: unknown): BotOutcome | null {
   const issueNumber = strictId(pick(row, 'issueNumber'));
   const kind = text(pick(row, 'kind')).slice(0, 40);
   const next = normalizeFiledNext(pick(row, 'filedNext'));
+  const line = normalizeLineWords(pick(row, 'words'));
   return {
     text: words, state: state as BotOutcome['state'],
     ...(kind ? { kind } : {}), ...(issueNumber ? { issueNumber } : {}), ...(next ? { filedNext: next } : {}),
+    ...(line ? { words: line } : {}),
   };
 }
 

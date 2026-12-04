@@ -10,6 +10,7 @@ import type { Made } from '../first-session/make';
 import { AnsweredChoices } from './bot-plan-view';
 import { filedNextLine, useTrackOf } from './bot-track';
 import { plainText } from './plain-text';
+import { botLine, draftAnswerLabel } from './bot-words';
 import type { MessagesApiError } from './api';
 import { answerBotQuestion, quoteInComposer, tapBotAction } from './store';
 import type { BotOutcome, ConversationMessage, HomeroomBotAction, HomeroomBotMeta } from './types';
@@ -83,7 +84,8 @@ export function OfferOutcome({ outcome }: { outcome: BotOutcome }) {
     >
       {Icon ? <Icon className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : null}
       <div className="min-w-0">
-        <p className="m-0">{plainText(outcome.text)}</p>
+        {/* 4 Dec 2026: a fixed line is worded in the reader's language (./bot-words.ts). */}
+        <p className="m-0">{plainText(botLine(outcome.words) || outcome.text)}</p>
         {next ? <p className="m-0 mt-0.5" data-bot-outcome-next={outcome.filedNext?.say}>{next}</p> : null}
       </div>
     </div>
@@ -393,7 +395,8 @@ function BotActions({ message, meta, conversationId, hidePrompts = false }: {
               data-bot-prompt={action.type === 'prompt' ? '' : undefined}
               onClick={() => press(action)}
             >
-              <span>{action.label}</span>
+              {/* 4 Dec 2026: a draft's own two answers, in the reader's language (./bot-words.ts). */}
+              <span>{meta.kind === 'confirm' ? draftAnswerLabel(action) : action.label}</span>
             </button>
           ))}
         </div>

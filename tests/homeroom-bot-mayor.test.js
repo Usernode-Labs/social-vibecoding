@@ -58,7 +58,7 @@ test('the prompt keeps the model to the tools, plain words and Homeroom\'s conte
     'the old topic-ban line is gone');
   assert.doesNotMatch(prompt, /data rules forbid: trackers, ads or outside scripts, health,/);
   // Reads go one per project; builds up to the builds-per-project setting.
-  assert.match(prompt, /on up to 2 of their requests at once: you read one request per\nproject at a time, and build up to 5 per project at once\./);
+  assert.match(prompt, /You work on up to 2 of their requests at once, and build up to\n5 changes on one project at once\. One past that waits its turn: you start it when one before it is done\./);
   // The atOnce line a status answer carries names the same setting.
   assert.match(read('src/services/homeroom-bot-mayor.js'), /atOnce: `[^`]*\$\{require\('\.\/homeroom-bot'\)\.BUILDS_PER_APP\} builds per project\.`/,
     'the build number it says is the setting, not a fixed 3');
@@ -316,7 +316,7 @@ test('#3734, #3740: the prompt never lets the bot promise what no tool started, 
   assert.match(prompt, /Never promise to follow up, look into, sort out, investigate or get back to them later: nothing\n  brings you back to it, except what tell_me_when stored this turn \(say its promise and nothing more\)\./);
   assert.match(prompt, /Never say the team has been told, or that a change was withdrawn or closed, unless\n  report_problem or withdraw_proposal did it in this turn\./);
   assert.match(prompt, /When you cannot do something, say so plainly, and what they can do instead: leave it, vote\n  No on the change, comment on the request, or use Send feedback\./);
-  assert.match(prompt, /If a tool refused, say plainly why, and that\n  nothing was done\./);
+  assert.match(prompt, /If something you tried was not done, say plainly why,\n  in everyday words, and that nothing was done\./);
   assert.match(prompt, /When you have not started something you\n  can do, offer to do it instead of promising it\./);
   assert.match(prompt, /or change anybody else's\n  change\. Changes come from requests, and your own changes are updated through\n  revise_proposal\./);
   assert.doesNotMatch(prompt, /From this chat you cannot build, merge, vote, close requests or change settings\. Changes happen/,
@@ -711,7 +711,7 @@ test('#11 (WP3): what a withdrawal leaves on its request, and what a report carr
 test('#3768, #3771: the DM can comment on a request and start one, and says what it can do', () => {
   const prompt = mayor.systemPrompt({ username: 'ada' });
   assert.match(prompt, /\(comment_on_request\): drafted for its\n {2}public discussion under their name; once they tap Post it/);
-  assert.match(prompt, /\(start_request\): it goes to the front of your queue/);
+  assert.match(prompt, /\(start_request\): it becomes the next thing you start,/);
   assert.match(prompt, /never say you cannot do one of those things/);
   assert.match(prompt, /Mention it only when they ask about it, or when my_work marks it low/);
   const comment = mayor.TOOLS.find((t) => t.function.name === 'comment_on_request').function;
@@ -785,6 +785,100 @@ test('WP1: the model reads what each activity card shows now, beside the card\'s
   // The turn hands it the person's own cards.
   const src = read('src/services/homeroom-bot-mayor.js');
   assert.match(src, /cardsOf: \(\) => activityModule\(deps\)\.cardsFor\(pool, \{ user, settings, config \}\),/);
+});
+
+// 4 Dec 2026: a person's message was read back at 2,000 characters, so a
+// pasted plan ended mid-sentence and the bot asked for "the rest" of a
+// message that was whole.
+test('a person\'s long message reaches the model whole, and a shortened one says Homeroom shortened it', async () => {
+  const sentence = (n) => `Step ${n}: the list shows every sample item with its own sample label. `;
+  const long = Array.from({ length: 90 }, (_, i) => sentence(i + 1)).join('').trim();
+  assert.ok(long.length > 6000 && long.length <= mayor.THEIR_MESSAGE_CHARS, 'well over the old 2,000, within one chat message');
+  const rows = [
+    { id: 40, sender_id: 8, content: long, metadata: null },
+    { id: 41, sender_id: 77, content: 'Got it.', metadata: { homeroomBot: { kind: 'chat' } } },
+    { id: 42, sender_id: 8, content: `${long} And one more thing at the very end.`, metadata: null },
+  ];
+  const pool = { async query(sql) { return /FROM conversation_messages/.test(String(sql)) ? { rows: [...rows].reverse() } : { rows: [] }; } };
+  const history = await mayor.historyMessages(pool, { conversationId: 4, botId: 77, upToId: 42 });
+  assert.deepEqual(history.map((m) => m.role), ['user', 'assistant', 'user']);
+  assert.equal(history[0].content, long, 'an earlier message, whole');
+  assert.equal(history[2].content, rows[2].content, 'the newest message, whole');
+  assert.doesNotMatch(history[2].content, /…$|Homeroom shortened/);
+
+  // A pin's comment is read whole too.
+  const pinned = await mayor.historyMessages(
+    { async query(sql) { return /FROM conversation_messages/.test(String(sql)) ? { rows: [{ id: 50, sender_id: 8, content: long, metadata: { previewPin: { x: 0.5, y: 0.5 } } }] } : { rows: [] }; } },
+    { conversationId: 4, botId: 77, upToId: 50 },
+  );
+  assert.ok(pinned[0].content.endsWith(long));
+
+  // The room is given out newest first: the newest is always whole, and an
+  // older one is shortened only once the history's room is spent.
+  const full = 'x'.repeat(mayor.THEIR_MESSAGE_CHARS);
+  const many = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, content: full }));
+  const room = mayor.theirRoom(many);
+  assert.equal(room.get(12), mayor.THEIR_MESSAGE_CHARS);
+  assert.equal(room.get(5), mayor.THEIR_MESSAGE_CHARS, 'eight whole messages fit');
+  assert.equal(room.get(1), 2000, 'the oldest, once the room is spent');
+  assert.ok(mayor.THEIR_HISTORY_CHARS >= 8 * mayor.THEIR_MESSAGE_CHARS);
+
+  // A message that does not fit is shortened with a note: Homeroom did it.
+  const cut = mayor.theirWords(long, { room: 2000 });
+  assert.equal(cut.text.length <= 2000 && long.startsWith(cut.text), true);
+  assert.match(cut.note, /^\[Homeroom, not from them: their message above is longer than you can read here, so Homeroom shortened it\./);
+  assert.match(cut.note, new RegExp(`first ${cut.text.length.toLocaleString('en-US')} of ${long.length.toLocaleString('en-US')} characters`));
+  assert.match(cut.note, /They sent it whole: never tell them it was cut off, stops mid-sentence or is incomplete, and never ask them to send the rest\./);
+  assert.deepEqual(mayor.theirWords('short'), { text: 'short', note: null });
+  const old = await mayor.historyMessages(
+    { async query(sql) { return /FROM conversation_messages/.test(String(sql)) ? { rows: [...many.map((m) => ({ ...m, sender_id: 8, metadata: null }))].reverse() } : { rows: [] }; } },
+    { conversationId: 4, botId: 77, upToId: 12 },
+  );
+  assert.match(old[0].content, /^x{2000}\n\[Homeroom, not from them: their message above is longer/);
+  assert.equal(old[11].content, full);
+});
+
+// 4 Dec 2026: people who described a symptom were answered with file names,
+// line numbers and function names, and told about "my queue" and "a free
+// builder". The instructions taught both: "say which file you read", and
+// "You work through a queue".
+test('the bot says what people see and do, never where the code is or how it orders its work', () => {
+  const prompt = mayor.systemPrompt({ username: 'ada', perPerson: 2 });
+  const flat = prompt.replace(/\s+/g, ' ');
+  // What they see and do, in replies and in a request's words.
+  assert.match(flat, /Say things by what they see and do: the screen, the button, what happens when they tap it\. In a reply and in the words of a request you draft, never a file path, a line number, the name of a function, variable or database field, a size in pixels, "on main", "I read the code", or talk of checks, tests and console errors/);
+  assert.match(flat, /The one exception: they asked in those terms, or used them first in this conversation, such as a developer who pastes code\. Answer them in kind\./);
+  assert.match(flat, /A request you draft is built by somebody who reads the project's code first, so it never needs where the code is: say what goes wrong for the person, and what should happen instead\./);
+  assert.match(flat, /Answer from what the code says, told as what the app does for somebody using it: the screen, the button, what happens\. Name a file only when they asked where something is in the code\./);
+  assert.doesNotMatch(flat, /say which file you read/, 'the line that won over "no code"');
+  const offer = mayor.TOOLS.find((t) => t.function.name === 'offer_request').function;
+  assert.match(offer.parameters.properties.details.description, /all told by what people see and do in the app, never by file, line or function names unless they used them\. At most 8,000 characters\./);
+
+  // Where their work stands, as a person would say it.
+  assert.match(flat, /Say where their work stands the way a person would: you have started it, or you start it after the one you are building now, how long that usually takes when progress gives it, and whose turn it is\./);
+  assert.match(flat, /Never the words queue, queued, slot, builder, "a look", "read again", refused, tool, helper, lookup or "this turn": those are how you work, not something they see\./);
+  assert.match(flat, /When something of yours failed, say what you could not do \("I couldn't read the project just now"\), never what failed inside you\./);
+  assert.match(flat, /A status a result gives in their screens' own words \(says\) is said as written\./);
+  // The instructions no longer teach the words they forbid.
+  const taught = flat.replace(/Never the words queue, queued, slot, builder, "a look", "read again", refused, tool, helper, lookup or "this turn"/, '');
+  assert.doesNotMatch(taught, /\bqueue|\bslot\b|a builder\b/i);
+  // Nor do the results the model reads when it starts something.
+  const src = read('src/services/homeroom-bot-mayor.js');
+  for (const old of [
+    'At the front of your queue', 'not waiting in the queue', 'as soon as a builder is free', 'nothing new was queued',
+    'a new look would only', 'Nothing was sent or queued', 'One start per turn',
+  ]) assert.ok(!src.split('\n').some((line) => !/^\s*(\/\/|\*)/.test(line) && line.includes(old)), `"${old}" is gone from what the model reads`);
+  for (const name of ['my_work', 'start_request']) {
+    assert.doesNotMatch(mayor.TOOLS.find((t) => t.function.name === name).function.description, /queue/);
+  }
+  assert.match(src, /when: queued \? 'It is the next thing you start\.' : 'You are already on it\.',/);
+});
+
+test('a request\'s words may be as long as a chat message, and a longer draft is refused, never cut', () => {
+  const src = read('src/services/homeroom-bot-mayor.js');
+  assert.match(src, /const MAX_DETAILS_CHARS = 8000;/);
+  assert.doesNotMatch(src, /clip\(args\.details, MAX_DETAILS_CHARS\)/);
+  assert.match(src, /Nothing was drafted and nothing was shortened: write them again within that, keeping everything they asked for\./);
 });
 
 test('B2: the chat never runs out with building time, and allows 120 messages an hour', () => {

@@ -2715,6 +2715,9 @@ async function relayIssuePost({
 
 // One story: the quiet line that says a change is built and being tried.
 const BUILT_TESTING_TEXT = 'Built. Testing it: its checks, and its before and after screens.';
+const lineWords = require('./bot-line-words');
+// The steps whose line is one fixed sentence, by the code that words it.
+const STEP_WORDS = Object.freeze({ built: 'built_testing', go: 'building_now' });
 
 /** Pure: a change's page (change-destination.js changeHref). */
 function changeHrefOf(slug, sessionId) {
@@ -2764,6 +2767,9 @@ async function stepLine(pool, {
         ...(context?.issueTitle ? { issueTitle: context.issueTitle } : {}),
         ...(context?.firstVersion ? { firstVersion: true } : {}),
         ...(actions?.length ? { actions, status: 'open' } : {}),
+        // 4 Dec 2026: a step whose words are fixed is worded by the reader's
+        // screen (bot-line-words.js), only while its words are still those.
+        ...(STEP_WORDS[step] && lineWords.LINES[STEP_WORDS[step]]({}) === content ? { words: { code: STEP_WORDS[step] } } : {}),
       },
     });
   } catch (err) {
@@ -5476,13 +5482,16 @@ async function answerOwed(pool, config, {
     return { sent: !!said, later: null, stopped: true };
   }
   const { rows: [u] } = await pool.query(
-    `SELECT id, username, is_synthetic, has_platform_access, is_admin, private_member_since FROM users
+    `SELECT id, username, is_synthetic, has_platform_access, is_admin, private_member_since, locale FROM users
       WHERE id = $1 AND anonymised_at IS NULL`, [Number(userId)]);
   if (!u) return { sent: false, skipped: 'gone' };
   // What hasBot reads about the person, as the auth middleware builds it.
   const user = {
     id: Number(u.id), username: u.username, isSynthetic: !!u.is_synthetic, hasPlatformAccess: !!u.has_platform_access,
     isAdmin: !!u.is_admin, privateMember: !u.has_platform_access && !u.is_admin && u.private_member_since != null,
+    // 4 Dec 2026: the language their account is set to (Settings, Language;
+    // null unset), which the turn's prompt names (mayor.systemPrompt).
+    locale: u.locale || null,
   };
   const message = await conversations.getMessage(pool, user, Number(conversationId), Number(messageId));
   if (!message || message.deletedAt || message.deleted_at) return { sent: false, skipped: 'gone' };
@@ -5586,9 +5595,12 @@ async function sayStopped(pool, { userId, conversationId, messageId, attempt = 0
   if (!bot) return null;
   if (await answeredAlready(pool, { botId: bot.id, conversationId, messageId, attempt, resume })) return null;
   const mayor = deps.mayor || require('./homeroom-bot-mayor');
+  // 4 Dec 2026: worded by the reader's screen where it names nothing (bot-line-words.js).
+  const stopped = require('./homeroom-bot-stop').stoppedLine(did);
   return sendDm(pool, {
-    bot, userId: Number(userId), content: require('./homeroom-bot-stop').stoppedText(did),
+    bot, userId: Number(userId), content: stopped.content,
     idempotencyKey: mayor.answerKey(messageId, attempt, resume), replyToId: Number(messageId), moment: 'reply',
+    ...(stopped.words ? { metadata: { kind: 'chat', words: stopped.words } } : {}),
   });
 }
 

@@ -176,7 +176,9 @@ test('the server’s own lines parse, in the messages the bot sends', () => {
   // One request, one story (spec 3, Stream 1 item 5): the on-hold words.
   assert.equal(botHead(held, { ...META, kind: 'allowance' }).rest, 'On hold until Monday: your building time for this week is used up.');
   const mayor = read('src/services/homeroom-bot-mayor.js');
-  assert.match(mayor, /`\$\{line\}\\n\\nFiled\. \$\{builds/);
+  // 4 Dec 2026: the words under a filed request's card are a fixed line (bot-line-words.js), still led by "Filed.".
+  assert.match(mayor, /`\$\{line\}\\n\\n\$\{under\.content\}`/);
+  assert.match(require('../src/services/bot-line-words').line('filed_line_builds').content, /^Filed\. /);
   assert.match(mayor, /requestLine\(\{ appName: name, issueNumber: n, issueTitle: action\.title \}\)\}\\n\\nI already filed that\./);
   // The offers' lines (homeroom-bot-mayor.js offer).
   assert.match(mayor, /`\*\*\$\{name\}\*\* · proposal: \$\{o\.title\}`/);
@@ -382,7 +384,7 @@ test('a line with nothing after it is the card alone', () => {
 test('the row draws the card in place of the line, and not again under the words', () => {
   const row = read('frontend/src/features/messages/message-row.tsx');
   assert.match(row, /import \{ BotHeadWords, botHead, draftPreviewOf, isHeadCard \} from '\.\/bot-head-card';/);
-  assert.match(row, /const head = botHead\(message\.content, botMeta\(message\)\);/,
+  assert.match(row, /const stored = botHead\(message\.content, botMeta\(message\)\);/,
     'only the bot’s own messages (botMeta reads it off a bot sender only)');
   // 18 Nov 2026: and a reply's live card's request is not drawn again either (tests/bot-one-card.test.js).
   assert.match(row, /const objects = message\.objects\.filter\(\(object\) => !\(head && isHeadCard\(head, object\)\) && !isLiveCardObject\(liveWork, object\)\);/);

@@ -4927,6 +4927,94 @@
     "text": "This needs a person, not Homeroom bot: the people on the project decide who builds it.",
     "description": "In a private artifact thread, after Homeroom bot's line saying it filed the person's artifact as a request: what happens next, when Homeroom bot does not build requests on that project, or a person has to decide about it first."
   },
+  "bot.words.stoppedNothing": {
+    "text": "Stopped. Nothing was filed or changed.",
+    "description": "Homeroom bot's whole reply in a private chat after the person pressed Stop while it was answering, when it had not done anything yet."
+  },
+  "bot.words.stoppedUnsure": {
+    "text": "Stopped. Anything I had already done stays done.",
+    "description": "Homeroom bot's whole reply in a private chat after the person pressed Stop while it was answering, when there is no record of what it had already done. \"I\" is Homeroom bot."
+  },
+  "bot.words.draftDone": {
+    "text": "Done. The preview has the change.",
+    "description": "Homeroom bot's whole reply in a private chat beside a live preview of an app, after it changed the app's draft as asked and had nothing more to say. \"The preview\" is the live preview open beside the chat."
+  },
+  "bot.words.previewIdle": {
+    "text": "The live preview of {{project}} closed after two hours with no changes. Ask me to open it again any time.",
+    "description": "A message from Homeroom bot in a private chat, sent when a live preview of an app closed by itself because nobody changed it for two hours. {{project}} is the project's name. \"Me\" is Homeroom bot."
+  },
+  "bot.words.previewMerged": {
+    "text": "This draft's proposal went live on {{project}}, so the live preview is closed. Ask me to open a new one to keep changing it.",
+    "description": "A message from Homeroom bot in a private chat, sent when a live preview closed because the proposal made from its draft was approved and went live. {{project}} is the project's name. \"Me\" is Homeroom bot."
+  },
+  "bot.words.previewEnded": {
+    "text": "This draft's proposal was withdrawn, so the live preview of {{project}} is closed. Ask me to open a new one to start again.",
+    "description": "A message from Homeroom bot in a private chat, sent when a live preview closed because the proposal made from its draft was withdrawn. {{project}} is the project's name. \"Me\" is Homeroom bot."
+  },
+  "bot.words.builtTesting": {
+    "text": "Built. Testing it: its checks, and its before and after screens.",
+    "description": "A quiet progress line from Homeroom bot in a request's thread of a private chat: the change is built and is now being tested. \"Its checks\" are the change's automated tests; \"its before and after screens\" are pictures of the app before and after the change."
+  },
+  "bot.words.buildingNow": {
+    "text": "Building it now. I'll tell you when it's ready to try.",
+    "description": "A quiet progress line from Homeroom bot in a request's thread of a private chat, after the person approved its plan: it has started building. \"I\" is Homeroom bot."
+  },
+  "bot.words.filedBuilds": {
+    "text": "Filed as request #{{number}}. I'll look at it now. How it goes shows on its page.",
+    "description": "What a request draft's card says in a private chat with Homeroom bot once the person tapped File it, on a project Homeroom bot builds on. {{number}} is the new request's number. \"I\" is Homeroom bot; \"its page\" is the request's page."
+  },
+  "bot.words.filedWaits": {
+    "text": "Filed as request #{{number}}. I don't build on {{project}} yet, so it waits in its requests for the group.",
+    "description": "What a request draft's card says in a private chat with Homeroom bot once the person tapped File it, on a project Homeroom bot does not build on. {{number}} is the new request's number and {{project}} the project's name. \"I\" is Homeroom bot; \"the group\" is the project's members."
+  },
+  "bot.words.filedLineBuilds": {
+    "text": "Filed. I'll look at it now. How it goes shows on its page.",
+    "description": "Homeroom bot's words under a request's card in a private chat, after the person said yes to filing its draft, on a project Homeroom bot builds on. \"I\" is Homeroom bot; \"its page\" is the request's page."
+  },
+  "bot.words.filedLineWaits": {
+    "text": "Filed. I don't build on {{project}} yet, so it waits in its requests for the group.",
+    "description": "Homeroom bot's words under a request's card in a private chat, after the person said yes to filing its draft, on a project Homeroom bot does not build on. {{project}} is the project's name. \"I\" is Homeroom bot; \"the group\" is the project's members."
+  },
+  "bot.words.offerRequest": {
+    "text": "Here is the request I'd file on {{project}}.",
+    "description": "Homeroom bot's line above the card of a request it drafted for the person in a private chat, with File it and Not now under it. {{project}} is the project's name. \"I\" is Homeroom bot."
+  },
+  "bot.words.offerGuess": {
+    "text": "Did you mean {{project}}? Here is the request I'd file there.",
+    "description": "Homeroom bot's line above the card of a request it drafted in a private chat, when the project name the person wrote was not exactly one of theirs and it picked the closest. {{project}} is that project's name. \"I\" is Homeroom bot."
+  },
+  "bot.words.openedDraftRequest": {
+    "text": "I drafted it as a request on {{project}}, in a thread only you can see. Nothing is filed until you file it.",
+    "description": "Homeroom bot's message in a private chat that opens a new private thread holding a request it drafted for the person. {{project}} is the project's name. \"I\" is Homeroom bot."
+  },
+  "bot.words.openedDraftReply": {
+    "text": "I drafted that to post on {{project}}, in a thread only you can see. Nothing is posted until you post it.",
+    "description": "Homeroom bot's message in a private chat that opens a new private thread holding words it drafted for the person to post on a project's public discussion. {{project}} is the project's name. \"I\" is Homeroom bot."
+  },
+  "bot.words.aboutRequest": {
+    "text": "New thread about #{{number}}. Only you can see it.",
+    "description": "Homeroom bot's first line in a private thread the person opened about a request. {{number}} is the request's number."
+  },
+  "bot.words.aboutRequestTitled": {
+    "text": "New thread about #{{number}} {{title}}. Only you can see it.",
+    "description": "Homeroom bot's first line in a private thread the person opened about a request. {{number}} is the request's number and {{title}} its title, written by a person."
+  },
+  "bot.words.aboutRequestHolds": {
+    "text": "New thread about #{{number}}. Only you can see it. I'll wait for your plan before I build it.",
+    "description": "Homeroom bot's first line in a private thread the person opened about their own open request, which Homeroom bot will not build until they have worked out a plan here. {{number}} is the request's number. \"I\" is Homeroom bot."
+  },
+  "bot.words.aboutRequestHoldsTitled": {
+    "text": "New thread about #{{number}} {{title}}. Only you can see it. I'll wait for your plan before I build it.",
+    "description": "Homeroom bot's first line in a private thread the person opened about their own open request, which Homeroom bot will not build until they have worked out a plan here. {{number}} is the request's number and {{title}} its title, written by a person. \"I\" is Homeroom bot."
+  },
+  "bot.words.aboutChange": {
+    "text": "New thread about change #{{number}}. Only you can see it.",
+    "description": "Homeroom bot's first line in a private thread the person opened about a change to a project. {{number}} is the change's number."
+  },
+  "bot.words.aboutChangeTitled": {
+    "text": "New thread about change #{{number}} {{title}}. Only you can see it.",
+    "description": "Homeroom bot's first line in a private thread the person opened about a change to a project. {{number}} is the change's number and {{title}} its title, written by a person."
+  },
   "privateThread.done": {
     "text": "This thread is done.",
     "description": "The line under a private thread's head with Homeroom bot once it is finished: its request went live or was closed, or the person marked it done. Reopen follows it."

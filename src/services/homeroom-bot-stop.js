@@ -254,7 +254,21 @@ function stoppedText(did) {
   return `Stopped. I had already ${shown.join(', ')} and more; all of it stays as it is.`;
 }
 
+/**
+ * 4 Dec 2026: the same line as { content, words } (bot-line-words.js): the
+ * two that name nothing carry a code the reader's screen words in their
+ * language; one that names what was done is said as written (`words` null).
+ */
+function stoppedLine(did) {
+  const content = stoppedText(did);
+  const lines = require('./bot-line-words');
+  if (content === NOTHING_TEXT) return lines.line('stopped_nothing');
+  if (content === UNSURE_TEXT) return lines.line('stopped_unsure');
+  return { content, words: null };
+}
+
 module.exports = {
+  stoppedLine,
   STOP_POLL_MS,
   STOPPED,
   NOTHING_TEXT,

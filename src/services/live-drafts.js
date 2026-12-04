@@ -323,6 +323,8 @@ const CLOSED_LINES = Object.freeze({
   idle: (d) => `The live preview of ${d.app_name || d.app_slug} closed after two hours with no changes. Ask me to open it again any time.`,
 });
 
+const CLOSED_WORDS = Object.freeze({ proposal_merged: 'preview_merged', proposal_ended: 'preview_ended', idle: 'preview_idle' });
+
 /**
  * A draft that is still worked on, kept or closed (C): resolves true when it
  * stays, false when it was closed now (its thread told in one line). Never
@@ -346,6 +348,8 @@ async function settle(pool, draft, deps = {}) {
         bot, userId: Number(draft.user_id), threadRootId: Number(draft.root_message_id), moment: null,
         idempotencyKey: `live-draft-closed-${Number(draft.id)}`,
         content: CLOSED_LINES[why](draft),
+        // 4 Dec 2026: worded by the reader's screen (bot-line-words.js).
+        metadata: { kind: 'chat', words: require('./bot-line-words').line(CLOSED_WORDS[why], { project: draft.app_name || draft.app_slug }).words },
       }).catch((err) => log.warn('live-drafts', 'Could not say a draft closed', { draftId: draft.id, err: err.message }));
     }
     noteChanged({ ...draft, state: 'closed' }, {}, deps);
