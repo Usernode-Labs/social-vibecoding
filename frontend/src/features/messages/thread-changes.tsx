@@ -1,6 +1,7 @@
 /**
  * ONE THREAD, EVERY STEP (4 Dec 2026): the changes going in a private thread
- * with Homeroom bot, as lines in its head card.
+ * with Homeroom bot, as lines in its discussion card, under the opening
+ * message, so they scroll with the discussion.
  *
  *   Night theme                         Your turn
  *   Plant Pal
@@ -21,15 +22,16 @@
  *   - one line is open, with the five steps under it and, once the change
  *     has a public thread, the way to it; the others are folded to their
  *     step's name and the turn. Tapping a line opens it and folds the rest;
- *   - past three lines the head says how many there are and how many need
+ *   - past three lines the card says how many there are and how many need
  *     the reader, with Show all.
  *
  * The turn is the one tag for where something stands (StateTag): `needs`
  * when it is the reader's, `working` while the bot plans or builds, `plain`
  * for anything else. Nothing here draws a tag of its own.
  *
- * With no change going the head is as it always was: this draws nothing.
- * Scrolled, or with the keyboard up, the open line folds too (app.css, ONE
+ * With no change going the card is as it always was: this draws nothing.
+ * Beside the chat, where the lines stand loose under the thread's header,
+ * the keyboard up folds the open line too (app.css, ONE
  * THREAD, EVERY STEP), so the lines never take the thread's room.
  */
 
@@ -77,9 +79,9 @@ const KINDS: ReadonlySet<string> = new Set(['plan', 'request', 'draft']);
 const STEPS_KNOWN: ReadonlySet<string> = new Set(['plan', 'build', 'vote', 'live']);
 const TURNS: ReadonlySet<string> = new Set(['you', 'planning', 'building', 'waiting', 'line', 'paused', 'posted', 'editing', 'live']);
 
-/** The most lines a head keeps: the server sends fewer (its MAX_CHANGES). */
+/** The most lines a thread keeps: the server sends fewer (its MAX_CHANGES). */
 export const MAX_THREAD_CHANGES = 12;
-/** How many lines the head lists before it says the rest in one line. */
+/** How many lines are listed before it says the rest in one line. */
 export const CHANGES_SHOWN = 3;
 
 function positive(value: unknown): number | undefined {
@@ -148,7 +150,7 @@ export function threadChangesOf(input: unknown): ThreadChange[] {
   return out;
 }
 
-/** Pure: the order the head lists them in: what waits for the reader first, then oldest first (the server's order). */
+/** Pure: the order they are listed in: what waits for the reader first, then oldest first (the server's order). */
 export function orderChanges(list: readonly ThreadChange[]): ThreadChange[] {
   return [...list.filter((c) => c.turn === 'you'), ...list.filter((c) => c.turn !== 'you')];
 }
@@ -250,7 +252,7 @@ function StepLine({ change }: { change: ThreadChange }): ReactNode {
 }
 
 /**
- * The thread's changes, in its head. `changes` is the list as the thread's
+ * The thread's changes, under its opening message. `changes` is the list as the thread's
  * state holds it (./private-thread-bar.tsx usePrivateThread); nothing is
  * drawn with none.
  */

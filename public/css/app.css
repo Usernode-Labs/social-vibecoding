@@ -36647,8 +36647,9 @@ html:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"][data-ws-
    A private thread with Homeroom bot holds a change's whole story, so its
    page says where each change stands and what can be done about it:
 
-     - THE HEAD'S LINES (features/messages/thread-changes.tsx): the changes
-       going in the thread, inside the head card, under a hairline. One line
+     - THE THREAD'S LINES (features/messages/thread-changes.tsx): the
+       changes going in the thread, in the discussion card under its opening
+       message, so they scroll with it. One line
        is open, with the five steps under it (Ask, Plan, Build, Vote, Live)
        and the way to its public thread; the others are folded to their
        step's name and the turn. The turn is the one tag (`.one-tag`), which
@@ -36665,27 +36666,41 @@ html:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"][data-ws-
    is a token that already turns in the dark, so there is no dark rule here.
    The reply box is untouched: it stays the foot of the discussion card. */
 
-/* The head card takes a second row: its lines are its last child, as wide
-   as the card. The card is measured whole (thread-head-fit.ts), so the page
-   starts under the lines. */
-html:root :is(#ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) .dev-request-bar .messages-thread-header:has(> .thread-changes) { flex-wrap: wrap; row-gap: 0; }
-.messages-thread-header > .thread-changes { flex: 0 0 100%; order: 10; margin-top: 10px; }
-/* Where the head keeps room at its start for the way back (a phone), the
-   lines do not: they start at the card's own edge, under the disc. */
-html:root:not(.side-panel-beside-ai) :is(#ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card):has(> .dev-request-back:not(:empty)) .dev-request-bar .messages-thread-header > .thread-changes {
-  flex-basis: calc(100% + 46px);
-  margin-inline-start: -46px;
+/* ONE DISCUSSION CARD. In a private thread the opening line is the
+   discussion's first message, not a request of its own, so its part and the
+   replies' part are drawn as one card, from the card's top down to the reply
+   box at its foot. The opening part keeps the top corners and the upper
+   hairline; the replies carry on under it with no gap, their sides' hairline
+   only (their lower edge is the box's, above). With nothing to hold, the
+   opening part is not drawn and the replies' part is the card's top again. */
+html:root :is(#ai-screen, #dev-ws-chat) .dev-request.dev-private-thread:has(.dev-thread-card) .dev-request-scroll > [data-thread-page-post] {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+  box-shadow: inset 1px 0 0 var(--foot-line), inset -1px 0 0 var(--foot-line), inset 0 1px 0 var(--foot-line);
 }
+html:root :is(#ai-screen, #dev-ws-chat) .dev-request.dev-private-thread:has(.dev-thread-card) .dev-request-scroll > [data-thread-page-post]:not(:has(> .dev-thread-card:empty)) + [data-thread-page-replies] {
+  margin-top: 0;
+  border-start-start-radius: 0;
+  border-start-end-radius: 0;
+  box-shadow: inset 1px 0 0 var(--foot-line), inset -1px 0 0 var(--foot-line);
+}
+/* A band that ended the opening card (Filed, the live preview) now runs on
+   into the replies: square below. */
+html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread [data-thread-page-post] .dev-thread-foot[data-thread-foot-end] { border-end-start-radius: 0; border-end-end-radius: 0; }
+
+/* The lines sit in the card's opening part, under its message and as wide
+   as its words, and scroll with the discussion: nothing in them is held in
+   the head. A thread begun from New chat has no message to show, and the
+   lines lead the card. */
 .thread-changes {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  /* On a phone the lines take at most about a third of the screen, the head
-     with them about two fifths; more than fits scrolls inside the head,
-     over the summary, which stays in sight. */
-  max-height: min(32dvh, 17rem);
   border-top: 1px solid var(--app-sheet-line);
 }
+html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread .dev-thread-card > .thread-changes { margin-top: 12px; }
+html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread .dev-thread-card > .thread-changes:first-child { display: flex; margin-top: 0; border-top: 0; }
+html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread .dev-request-root.dev-thread-card:has(> .thread-changes:first-child) { padding-top: 6px; }
 .thread-changes-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .thread-changes-more { flex: none; }
 .thread-change + .thread-change,
@@ -36725,12 +36740,6 @@ html:root:not(.side-panel-beside-ai) :is(#ai-screen, #dev-ws-chat) .dev-request:
 /* The open line says its step in the row of steps under it. */
 .thread-change[data-open] .thread-change-stepword { display: none; }
 html:root .thread-change-brief > .thread-change-turn { flex: 0 1 auto; min-width: 0; }
-/* IN THE HEAD CARD the working tag's mark is still. The head is measured
-   only once nothing in it is moving (thread-head-fit.ts waits for every
-   animation under it to finish), and a mark that turns without end never
-   finishes: with one in the head the page was never told the head's height,
-   and the opening card lay under it. The words say it is under way. */
-.messages-thread-header > .thread-changes .thread-change-turn > .dc-status-spinner-arc { animation: none; }
 .thread-change-body { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 2px 0 12px; }
 .thread-change-steps {
   align-self: stretch;
@@ -36791,27 +36800,17 @@ html:root .thread-change-brief > .thread-change-turn { flex: 0 1 auto; min-width
   :is(.thread-change-open, .bot-plan-link):hover { background: var(--one-quiet, var(--dc-raised)); }
   .thread-changes-all:hover { color: var(--text-primary); }
 }
-/* SCROLLED, the head tightens, and so do its lines: every line folds to its
-   step's name and its turn, so the thread keeps its room. */
-.dev-request[data-thread-head-tight] .messages-thread-header > .thread-changes { margin-top: 6px; }
-.dev-request[data-thread-head-tight] .thread-change-body { display: none; }
-.dev-request[data-thread-head-tight] .thread-change[data-open] .thread-change-stepword { display: inline; }
-.dev-request[data-thread-head-tight] .thread-change-head { min-height: 40px; padding-block: 4px; }
-.dev-request[data-thread-head-tight] .thread-change-app { display: none; }
-/* Three lines at most while scrolled, whatever Show all listed; the summary says the rest. */
-.dev-request[data-thread-head-tight] .thread-change:nth-child(n+4) { display: none; }
-/* WITH THE KEYBOARD UP there is room for one line: the first, folded. */
-html:is(.un-kb, .platform-kb-open) .thread-change-body,
-html:is(.un-kb, .platform-kb-open) .thread-change ~ .thread-change,
-html:is(.un-kb, .platform-kb-open) .thread-changes-more,
-html:is(.un-kb, .platform-kb-open) .thread-change-app { display: none; }
-html:is(.un-kb, .platform-kb-open) .thread-change[data-open] .thread-change-stepword { display: inline; }
-html:is(.un-kb, .platform-kb-open) .thread-change-head { min-height: 40px; padding-block: 4px; }
 /* A change that is live says so once: its tag, not its step's name too. */
 html:root .thread-change[data-turn="live"] .thread-change-stepword { display: none; }
 /* Beside the chat (not the bot tab's own page) the lines stand loose under
-   the thread's plain header, where its note stood. */
-.thread-changes.thread-changes-loose { flex: none; padding: 0 16px; border-top: 0; border-bottom: 1px solid var(--app-sheet-line); }
+   the thread's plain header, where its note stood, and stay there while the
+   chat scrolls: on a phone they take at most about a third of the screen,
+   and more than fits scrolls inside them, over the summary. */
+.thread-changes.thread-changes-loose { flex: none; max-height: min(32dvh, 17rem); padding: 0 16px; border-top: 0; border-bottom: 1px solid var(--app-sheet-line); }
+/* WITH THE KEYBOARD UP there is room there for one line: the first, folded. */
+html:is(.un-kb, .platform-kb-open) .thread-changes-loose :is(.thread-change-body, .thread-change ~ .thread-change, .thread-changes-more, .thread-change-app) { display: none; }
+html:is(.un-kb, .platform-kb-open) .thread-changes-loose .thread-change[data-open] .thread-change-stepword { display: inline; }
+html:is(.un-kb, .platform-kb-open) .thread-changes-loose .thread-change-head { min-height: 40px; padding-block: 4px; }
 
 /* THE EDITOR BUTTON: the head's word pill; dark while its pane is open. A
    head with it, Artifacts, the menu and the close button gives its title
@@ -36846,6 +36845,14 @@ html:root :is(#ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) .dev-
 }
 /* The draft card is not a message's: it stands in the replies with a row's own inset. */
 .draft-card { margin: 8px 16px; }
+/* EVERY BOX IN THE DISCUSSION CARD HAS ITS OUTLINE. The bot's other cards
+   in a message (the ready card, the card of work under way, a request's or
+   a change's card, a file) are filled with the messages' surface, which is
+   the discussion card's own white here: without their hairline they had no
+   edge at all. They take the plan card's: the hairline alone, no lift. */
+html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread .messages-message :is([data-bot-ready], [data-bot-live], .messages-object-card, .messages-attachment, .messages-pending-object) {
+  box-shadow: inset 0 0 0 1px var(--app-sheet-line);
+}
 .bot-plan-eyebrow { margin: 0; font-size: 0.8125rem; line-height: 1.125rem; color: var(--text-muted); }
 .bot-plan-title { margin: -4px 0 0; font-size: 1.0625rem; line-height: 1.375rem; font-weight: 700; letter-spacing: -0.005em; color: var(--text-primary); overflow-wrap: anywhere; }
 .bot-plan-project { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin: -4px 0 0; font-size: 0.8125rem; line-height: 1.125rem; color: var(--text-muted); }
@@ -36909,7 +36916,7 @@ html:root .bot-plan-acts > .bot-plan-link { min-height: 36px; }
 
 /* From 768px rows read at a desktop's distance: a size down, as every row. */
 @media (min-width: 768px) {
-  .thread-changes { max-height: min(40dvh, 19rem); }
+  .thread-changes.thread-changes-loose { max-height: min(40dvh, 19rem); }
   .thread-change-head { min-height: 44px; }
   .thread-change-title { font-size: 0.9375rem; line-height: 1.25rem; }
   .thread-change-open, .bot-plan-link { min-height: 32px; padding: 0 12px; }

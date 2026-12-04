@@ -2300,8 +2300,8 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
   // Every other thread keeps the pane below.
   const page = sheet;
   // 4 Dec 2026 (one thread, every step): the changes going in the thread are
-  // lines of its head (./thread-changes.tsx). With any, the head says where
-  // each stands, so the opening card's foot does not say where the thread's
+  // lines under its opening message (./thread-changes.tsx). With any, they say
+  // where each stands, so the opening card's foot does not say where the thread's
   // request went a second time; a done thread, and one made into a project,
   // keep their foot.
   const showChanges = privateMine && hasThreadChanges(privateWhere);
@@ -2396,10 +2396,6 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
                       </button>
                     </span>
                   )}
-                  {/* 4 Dec 2026: the changes going in the thread, as the
-                      head's last lines: inside the card, so the page starts
-                      under them (thread-head-fit.ts measures the head). */}
-                  {showChanges ? <ThreadChanges changes={privateWhere?.changes} /> : null}
                 </>
               )}
             />
@@ -2416,10 +2412,15 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
               page is always drawn as cards (app.css reads the card). A thread
               begun from New chat shows no opening line (the bot's "New
               thread.", above), so its card holds only where the thread stands,
-              and with nothing to hold it is not drawn at all. */}
+              and with nothing to hold it is not drawn at all. 4 Dec 2026:
+              it and the replies are one discussion card (app.css, ONE
+              DISCUSSION CARD), and the changes going in the thread are its
+              lines under the opening message, so they scroll with the
+              discussion rather than sit in the head. */}
           <div className="dev-thread-page-post" data-thread-page-post="">
             <div className="dev-request-root dev-thread-card" data-thread-card="">
               {rootRow ? <div className="min-w-0">{rootRow}</div> : null}
+              {showChanges ? <ThreadChanges changes={privateWhere?.changes} /> : null}
               {footShown ? (
                 <PrivateThreadFoot where={privateWhere} rootId={privateRoot}
                   onChanged={(state) => { if (privateWhere) setPrivateWhere({ ...privateWhere, state }); }} />

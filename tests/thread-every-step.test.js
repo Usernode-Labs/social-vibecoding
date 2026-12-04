@@ -461,7 +461,12 @@ test('the thread page mounts every part, for the reader\'s own private thread al
   const index = read(`${DIR}/index.tsx`);
   assert.match(index, /const \{ draft: liveDraft, enabled: draftsOn \} = useLiveDraftState\(privateMine && privateRoot \? privateRoot : null\);/,
     'the draft is watched in every state of the thread, not only while it is open');
-  assert.match(index, /\{showChanges \? <ThreadChanges changes=\{privateWhere\?\.changes\} \/> : null\}/, 'the lines are inside the head card');
+  // The lines are the discussion card's, under its opening message, and
+  // scroll with it: the head no longer holds them.
+  assert.match(index, /\{rootRow \? <div className="min-w-0">\{rootRow\}<\/div> : null\}\n\s*\{showChanges \? <ThreadChanges changes=\{privateWhere\?\.changes\} \/> : null\}/,
+    'the lines are under the opening message, in the discussion card');
+  const exits = index.slice(index.indexOf('exits={('), index.indexOf('foot={(', index.indexOf('exits={(')));
+  assert.doesNotMatch(exits, /ThreadChanges/, 'not in the head');
   assert.match(index, /<ThreadChanges changes=\{privateWhere\?\.changes\} className="thread-changes-loose" \/>/);
   assert.match(index, /\{privateMine \? <DraftChangesCard draft=\{liveDraft\} \/> : null\}/);
   assert.match(index, /<EditorButton /);
@@ -481,10 +486,17 @@ test('the thread page mounts every part, for the reader\'s own private thread al
   }
   assert.match(block, /@media \(min-width: 768px\)/, 'phone first, then a desktop');
   assert.match(block, /@media \(prefers-reduced-motion: reduce\)/);
-  assert.match(block, /\[data-thread-head-tight\]/, 'scrolled, the open line folds');
-  // The head is measured once nothing under it is moving (thread-head-fit.ts),
-  // so nothing in its lines may move without end.
-  assert.match(block, /\.messages-thread-header > \.thread-changes \.thread-change-turn > \.dc-status-spinner-arc \{ animation: none; \}/);
+  // One discussion card: the opening part keeps the top corners, the replies
+  // carry on under it with no gap, and the lines scroll with them.
+  assert.match(block, /ONE DISCUSSION CARD/);
+  assert.match(block, /\.dev-request-scroll > \[data-thread-page-post\] \{\n\s*border-end-start-radius: 0;\n\s*border-end-end-radius: 0;/);
+  assert.match(block, /\[data-thread-page-post\]:not\(:has\(> \.dev-thread-card:empty\)\) \+ \[data-thread-page-replies\] \{\n\s*margin-top: 0;\n\s*border-start-start-radius: 0;/);
+  assert.match(block, /\.dev-thread-card > \.thread-changes:first-child \{ display: flex;/, 'a thread from New chat: the lines lead the card');
+  assert.doesNotMatch(block, /\[data-thread-head-tight\]|\.messages-thread-header > \.thread-changes/, 'nothing of them is held in the head');
+  assert.match(block, /\.thread-changes\.thread-changes-loose \{[^}]*max-height:/, 'beside the chat they stand loose, at most a third of a phone');
+  // Every box in the discussion card has its edge: the bot's cards are filled
+  // with the card's own white there, so each takes the hairline.
+  assert.match(block, /\.dev-private-thread \.messages-message :is\(\[data-bot-ready\], \[data-bot-live\], \.messages-object-card, \.messages-attachment, \.messages-pending-object\) \{\n\s*box-shadow: inset 0 0 0 1px var\(--app-sheet-line\);/);
   assert.doesNotMatch(block, /animation:(?! none)/, 'and no animation of this block\'s own');
   assert.doesNotMatch(block, /\u2014/, 'no em dash');
   assert.doesNotMatch(block, /#fff\b|#ffffff|:\s*white\b/i, 'no bright literal: the tokens carry light and dark');
