@@ -36852,6 +36852,31 @@ html:root :is(#ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) .dev-
 html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread .messages-message :is([data-bot-ready], [data-bot-live], .messages-object-card, .messages-attachment, .messages-pending-object) {
   box-shadow: inset 0 0 0 1px var(--app-sheet-line);
 }
+/* THE WORDS IN COLOUR, as Messages draws a conversation: a private thread
+   is one, between the person and Homeroom bot. The rows stay the thread's
+   (face, name and time over the words); only the words a row says itself
+   are drawn as a bubble. Yours on the right in sky tint (--one-bubble-out),
+   the corner under your face square; the bot's on the left in cream
+   (--one-bubble-in), its first corner square. A card, the bot's laid-out
+   answers and its quiet step lines keep their own look, and words inside a
+   card are the card's: none of them is the row's own words. */
+html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread .messages-message > .min-w-0 > .messages-markdown {
+  width: fit-content;
+  max-width: min(88%, 40rem);
+  margin-top: 4px;
+  padding: 8px 12px;
+  border-radius: 16px;
+  border-start-start-radius: 4px;
+  background: var(--one-bubble-in);
+  color: var(--one-ink);
+}
+html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread .messages-message-self > .min-w-0 > .messages-markdown {
+  margin-inline-start: auto;
+  border-start-start-radius: 16px;
+  border-start-end-radius: 4px;
+  background: var(--one-bubble-out);
+  text-align: start;
+}
 .bot-plan-eyebrow { margin: 0; font-size: 0.8125rem; line-height: 1.125rem; color: var(--text-muted); }
 .bot-plan-title { margin: -4px 0 0; font-size: 1.0625rem; line-height: 1.375rem; font-weight: 700; letter-spacing: -0.005em; color: var(--text-primary); overflow-wrap: anywhere; }
 .bot-plan-project { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin: -4px 0 0; font-size: 0.8125rem; line-height: 1.125rem; color: var(--text-muted); }

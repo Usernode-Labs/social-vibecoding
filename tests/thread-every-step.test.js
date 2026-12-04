@@ -497,6 +497,11 @@ test('the thread page mounts every part, for the reader\'s own private thread al
   // Every box in the discussion card has its edge: the bot's cards are filled
   // with the card's own white there, so each takes the hairline.
   assert.match(block, /\.dev-private-thread \.messages-message :is\(\[data-bot-ready\], \[data-bot-live\], \.messages-object-card, \.messages-attachment, \.messages-pending-object\) \{\n\s*box-shadow: inset 0 0 0 1px var\(--app-sheet-line\);/);
+  // The words in colour, as Messages draws a conversation: the bot's in cream
+  // on the left, yours in sky tint on the right. Only a row's own words (its
+  // direct child), so a card's text keeps the card's look.
+  assert.match(block, /\.dev-private-thread \.messages-message > \.min-w-0 > \.messages-markdown \{[^}]*background: var\(--one-bubble-in\);/);
+  assert.match(block, /\.dev-private-thread \.messages-message-self > \.min-w-0 > \.messages-markdown \{[^}]*margin-inline-start: auto;[^}]*background: var\(--one-bubble-out\);/);
   assert.doesNotMatch(block, /animation:(?! none)/, 'and no animation of this block\'s own');
   assert.doesNotMatch(block, /\u2014/, 'no em dash');
   assert.doesNotMatch(block, /#fff\b|#ffffff|:\s*white\b/i, 'no bright literal: the tokens carry light and dark');
