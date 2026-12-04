@@ -675,6 +675,11 @@
       "id": "preview-sleep-asked",
       "sha256": "8bca8a90e865baae56eb45eb24125cac99ad72ce83d0206f978408d7b49edb08",
       "schemaSha256": "fa7c214fe03b87b7bc10adacca007cda29e277585e3f328936360931fb2f801a"
+    },
+    {
+      "id": "demo-accounts",
+      "sha256": "43de6ef383c72758cf6fef042fd5381c7d8db01ff6ed0ad25106fa50680998a1",
+      "schemaSha256": "83414dd8b6992ad5134e780d8ec3489960398d7f7720f8507e9004932681088a"
     }
   ]
 }

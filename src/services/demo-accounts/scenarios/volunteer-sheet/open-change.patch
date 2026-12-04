@@ -1,0 +1,20 @@
+diff --git a/public/app.js b/public/app.js
+--- a/public/app.js
++++ b/public/app.js
+@@ -248,6 +248,16 @@
+     line.appendChild(shape);
+     // A full slot says so where its button would be.
+     if (!s.full) line.appendChild(h('span', 'text-small text-muted', count(s.open, 'spot', 'spots') + ' open'));
++    // Which shifts still need people, at a glance: more than half its spots
++    // open, or just one left.
++    var need = s.full ? null
++      : s.open > s.size / 2 ? ['needs', 'Needs people', 'bg-danger/10 text-danger']
++        : s.open === 1 && s.size > 1 ? ['last', 'One spot left', 'bg-raised text-fg'] : null;
++    if (need) {
++      var tag = h('span', 'rounded-full px-2 py-0.5 text-small font-semibold ' + need[2], need[1]);
++      tag.setAttribute('data-need', need[0]);
++      line.appendChild(tag);
++    }
+     return line;
+   }
+ 
