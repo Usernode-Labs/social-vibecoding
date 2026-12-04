@@ -7243,7 +7243,7 @@ html:root {
   /* The Communities page's own ground: the page's unless a config names another. */
   --wip-page-bg-communities: var(--wip-page-bg);
   --wip-soft-line: color-mix(in srgb, var(--wip-ink) 6%, transparent); /* a rule inside a card (over a community's week): softer than the card's hairline */
-  --wip-card-line-hover: color-mix(in srgb, var(--wip-ink) 15%, transparent); /* a card's edge under the pointer: a shade deeper, not the ink */
+  --wip-card-line-hover: color-mix(in srgb, var(--wip-ink) 24%, transparent); /* a card's edge under the pointer: a shade deeper, not the ink */
   --wip-scrim: rgb(0 0 0 / 0.62); /* over a card while a sheet on the card beside it is up: the vote's own dim (.rf-scrim), so the two cards dim alike */
   --wip-thumb: 6rem;         /* a change's picture in a list: a thumbnail at its side */
   --wip-hero-pad: 1.25rem;
@@ -7306,8 +7306,9 @@ html:root {
   --wip-goal-poster-deep: var(--wip-poster-deep);
   /* The soft disc under a title's chevron when the pointer is on the title */
   --wip-head-disc: var(--wip-count-bg);
-  /* A card's lift off the page: none here, where its edge is a hairline. */
-  --wip-card-shadow: 0 0 transparent;
+  /* A card's lift off the page: the shared short lift (--one-lift, ONE LOOK · SHARED PARTS, at the end of this
+     file), under its hairline. A box inside a card reads --wip-card-line alone and takes none. */
+  --wip-card-shadow: var(--one-lift, 0 0 transparent);
   /* A placeholder's fill: a tenth of the ink, on whatever it sits on */
   --wip-skeleton: color-mix(in srgb, var(--wip-ink) 10%, transparent);
   /* Space */
@@ -7442,7 +7443,7 @@ html:root {
   --wip-page-bg: #fffeea;
   --wip-font: 'Geist', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --wip-card-bg: #ffffff;
-  --wip-card-line: rgb(0 0 0 / 0.1);
+  --wip-card-line: rgb(0 0 0 / 0.14); /* with --one-hair: a card's one hairline */
   --wip-ink: #000000;
   --wip-ink-soft: rgb(0 0 0 / 0.72);
   --wip-ink-muted: rgb(0 0 0 / 0.6);
@@ -7518,7 +7519,7 @@ html:root.dark {
   --wip-mark-3-ink: #a9cf97;
   --wip-page-bg: #0b0b0c; /* the shell's own dark ground, so the page and its frame are one black */
   --wip-card-bg: #171715;
-  --wip-card-line: rgb(255 254 234 / 0.14);
+  --wip-card-line: rgb(255 254 234 / 0.2);
   /* The cream words and the sun fills read THE DARK INK CEILING's tokens. */
   --wip-ink: var(--dark-cream-ink);
   --wip-ink-soft: rgb(255 254 234 / 0.78);
@@ -12953,7 +12954,7 @@ html:root #communities-screen .cm-grid[data-cm-grid="joined"] :is(.cm-card-membe
     overflow: hidden;
     border-radius: 20px;
     background: var(--one-surface);
-    box-shadow: inset 0 0 0 1px var(--one-hair);
+    box-shadow: var(--one-card-edge);
   }
   html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card {
     min-height: 60px;
@@ -33068,7 +33069,15 @@ html:root {
   --one-red-tint-hover: #f8dcd6;
   --one-link-line: #3090e1;        /* the underline of a text action, and the keyboard's focus ring */
   --one-surface: #ffffff;          /* a card */
-  --one-hair: rgb(18 26 14 / 0.08);   /* a card's one hairline */
+  --one-hair: rgb(18 26 14 / 0.14);   /* a card's one hairline */
+  --one-hair-on: rgb(18 26 14 / 0.24); /* a card's hairline under the pointer: a shade deeper */
+  /* A card's short lift off the page (4 Dec 2026): the hairline alone left a white card on the cream page hard to
+     tell from it. Two layers in the deck's blue-black (--app-sheet-shadow-*), kept under the card (-8px spread) so
+     nothing shows at its sides and cards 8px apart do not shade each other. */
+  --one-lift: 0 1px 2px rgb(24 39 75 / 0.08), 0 8px 20px -8px rgb(24 39 75 / 0.18);
+  /* A top-level card's edge: the hairline and the lift. A box inside a card (a post, a field, a picture) takes the
+     hairline alone. */
+  --one-card-edge: inset 0 0 0 1px var(--one-hair), var(--one-lift);
   --one-line: rgb(18 26 14 / 0.10);   /* a separator between rows */
   --one-field-line: rgb(18 26 14 / 0.14); /* a search field's or a chip's hairline */
   --one-quiet: rgb(18 26 14 / 0.06);  /* a quiet fill: a segmented track, a quiet tag */
@@ -33126,7 +33135,10 @@ html:root.dark {
   --one-red-tint: rgb(255 156 138 / 0.16);
   --one-red-tint-hover: rgb(255 156 138 / 0.24);
   --one-surface: var(--wip-card-bg, #171715);
-  --one-hair: rgb(255 254 234 / 0.10);
+  --one-hair: rgb(255 254 234 / 0.20);
+  --one-hair-on: rgb(255 254 234 / 0.32);
+  /* Deeper, not softer: a shadow has to out-darken the ground to show at all (see --app-sheet-shadow-*'s dark note). */
+  --one-lift: 0 1px 2px rgb(0 0 0 / 0.6), 0 10px 24px -8px rgb(0 0 0 / 0.7);
   --one-line: rgb(255 254 234 / 0.12);
   --one-field-line: rgb(255 254 234 / 0.18);
   --one-quiet: rgb(255 254 234 / 0.08);
@@ -33375,7 +33387,7 @@ html:root :is(#ai-screen, #dev-board-list) .ai-lists > [data-ai-sheet],
 html:root :is(#ai-screen, #dev-board-list) .ai-lists > :is([data-ai-search-empty], [data-ai-search-failed]) {
   background: var(--one-surface);
   border-radius: 20px;
-  box-shadow: inset 0 0 0 1px var(--one-hair);
+  box-shadow: var(--one-card-edge);
 }
 
 /* ── The head card: the mark, the counts and the +; then search and the menu chip. ── */
@@ -33715,7 +33727,7 @@ html:root :is(#dev-board-list, #ai-screen) .board-done-weeks .dev-ws-week + .dev
    the cards' 16px side margin, and the list of weeks sits on the cards' own
    surface with their hairline, as a card does. */
 html:root #ai-screen .ai-week-page { margin: 0 16px 16px; }
-html:root #ai-screen [data-ai-weeks-page] .dev-ws-wlist { margin-top: 8px; overflow: hidden; border-radius: 20px; background: var(--one-surface); box-shadow: inset 0 0 0 1px var(--one-hair); }
+html:root #ai-screen [data-ai-weeks-page] .dev-ws-wlist { margin-top: 8px; overflow: hidden; border-radius: 20px; background: var(--one-surface); box-shadow: var(--one-card-edge); }
 html:root #ai-screen [data-ai-weeks-page] .dev-ws-week { padding: 12px 16px; }
 html:root #ai-screen [data-ai-weeks-page] .dev-ws-week + .dev-ws-week { border-top-color: var(--one-hair); }
 html:root #dev-workshop .dev-ws[data-ws-new] [data-ws-weeks-page] > .dev-ws-wlist { display: flex; flex-direction: column; gap: var(--wip-col-gap); margin: 0; border: 0; }
@@ -33843,12 +33855,12 @@ html.platform-kb-open:root #ai-screen .ai-drawer [data-bot-new-thread-pane] {
 html:root #ai-screen .ai-drawer [data-bot-new-thread-pane]::before {
   content: ""; grid-row: 2 / -1; grid-column: 1; z-index: -1;
   margin: 10px var(--thread-gutter) 0; border-radius: var(--thread-card-r);
-  background: var(--one-surface); box-shadow: inset 0 0 0 1px var(--one-hair);
+  background: var(--one-surface); box-shadow: var(--one-card-edge);
 }
 html:root #ai-screen .ai-drawer [data-bot-new-thread-pane] > * { grid-column: 1; }
 html:root #ai-screen .ai-drawer [data-bot-new-thread-pane] > .messages-thread-header {
   position: relative; inset: auto; grid-row: 1; gap: 12px; min-height: 68px; margin-inline: var(--thread-gutter); padding: 12px 14px;
-  border-radius: var(--thread-card-r); background: var(--one-surface); box-shadow: inset 0 0 0 1px var(--one-hair);
+  border-radius: var(--thread-card-r); background: var(--one-surface); box-shadow: var(--one-card-edge);
 }
 html:root #ai-screen .ai-drawer [data-bot-new-thread-pane] > .messages-thread-header .messages-thread-name { font-size: 19px; font-weight: 700; line-height: 24px; letter-spacing: -0.012em; color: var(--one-ink); }
 html:root #ai-screen .ai-drawer [data-bot-new-thread-pane] > .messages-thread-header .messages-thread-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 400; line-height: 18px; color: var(--one-ink-2); }
@@ -33871,7 +33883,7 @@ html:root body:has(#ai-screen:not(.hidden)) #platform-header .nav-drawer-title:h
 html:root :is(#ai-screen, #dev-ws-chat) .ai-main-pane .messages-layout > [data-bot-new-thread-docked] {
   --thread-card: var(--one-surface);
   --thread-card-solid: var(--one-surface);
-  --thread-card-edge: inset 0 0 0 1px var(--one-hair);
+  --thread-card-edge: var(--one-card-edge);
 }
 html:root :is(#ai-screen, #dev-ws-chat) .ai-main-pane .messages-layout > [data-bot-new-thread-docked]::before { margin-top: 10px; }
 html:root :is(#ai-screen, #dev-ws-chat) .ai-main-pane .messages-layout > [data-bot-new-thread-docked] > .messages-thread-header {
@@ -34043,13 +34055,16 @@ html:root #messages-screen .messages-list-pane .messages-section-aside {
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
+/* The list is the shared card: GroupedList draws its ground and corners, and here, on the page, it takes the card's
+   edge (the hairline and the lift) in place of the primitive's own hairline. */
+html:root #messages-screen .messages-list-pane .ui-glist { box-shadow: var(--one-card-edge); }
 /* The list's own states on the wash: an empty inbox is a white card whose Start is the page's main action (the sun
    sticker); a search that found nothing offers its way back as a secondary action, flat in sky tint. */
 html:root #messages-screen .messages-list-pane .messages-empty {
   margin: 16px 0 0;
   border-radius: 20px;
   background: var(--one-surface);
-  box-shadow: inset 0 0 0 1px var(--one-hair);
+  box-shadow: var(--one-card-edge);
   color: var(--one-ink-2);
 }
 html:root #messages-screen .messages-list-pane .messages-empty h3 { color: var(--one-ink); }
@@ -34119,7 +34134,7 @@ html:root #messages-screen .messages-layout > :is(.messages-thread-pane:not(.mes
   z-index: -1;
   border-radius: 20px;
   background: var(--one-surface);
-  box-shadow: inset 0 0 0 1px var(--one-hair);
+  box-shadow: var(--one-card-edge);
 }
 html:root #messages-screen .messages-layout > :is(.messages-thread-pane:not(.messages-no-selection), .messages-reply-pane) > :not(.messages-reply-resizer, .messages-drop-overlay) { grid-column: 1; min-width: 0; }
 html:root #messages-screen .messages-layout > :is(.messages-thread-pane:not(.messages-no-selection), .messages-reply-pane) > .messages-thread-header { grid-row: 1; }
@@ -34142,7 +34157,7 @@ html:root #messages-screen .messages-layout > :is(.messages-thread-pane:not(.mes
   padding: 12px 14px;
   border-radius: 20px;
   background: var(--one-surface);
-  box-shadow: inset 0 0 0 1px var(--one-hair);
+  box-shadow: var(--one-card-edge);
 }
 html:root #messages-screen .messages-thread-header > :is(span, img, .messages-group-faces):first-child,
 html:root #messages-screen .messages-thread-header > .messages-group-faces {
@@ -34430,7 +34445,7 @@ html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody > .dev-w
   background-image:
     radial-gradient(70% 90% at 100% 0%, var(--one-hub-wash-a), transparent 70%),
     radial-gradient(60% 80% at 0% 100%, var(--one-hub-wash-b), transparent 70%);
-  box-shadow: inset 0 0 0 1px var(--one-hair);
+  box-shadow: var(--one-card-edge);
   color: var(--one-ink);
 }
 html:root[dir="rtl"] #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody > .dev-ws-hero-summary {
@@ -34546,7 +34561,7 @@ html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-actions #dev-plus-btn 
 html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody [data-ws-hub-for-you] > .dev-ws-foryou > * {
   border-radius: 20px;
   background-color: var(--one-surface);
-  box-shadow: inset 0 0 0 1px var(--one-hair);
+  box-shadow: var(--one-card-edge);
   min-height: 0;
 }
 html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody [data-ws-hub-for-you] .dev-ws-foryou :is(.wip-hub-door, .dev-ws-foryou-row) {
@@ -34579,7 +34594,7 @@ html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody [data-ws
     padding: 0;
     border-radius: 20px;
     background-color: var(--one-surface);
-    box-shadow: inset 0 0 0 1px var(--one-hair);
+    box-shadow: var(--one-card-edge);
   }
   html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody [data-ws-hub-for-you] > .dev-ws-foryou > * {
     position: relative;
@@ -34605,7 +34620,7 @@ html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody [data-ws
 @media (min-width: 768px) {
   html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody { column-gap: 12px; }
   html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody [data-ws-hub-for-you] > .dev-ws-foryou > * + * { margin-top: 0; }
-  html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody [data-ws-hub-for-you] > .dev-ws-foryou > :hover { box-shadow: inset 0 0 0 1px var(--one-field-line); }
+  html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody [data-ws-hub-for-you] > .dev-ws-foryou > :hover { box-shadow: inset 0 0 0 1px var(--one-hair-on), var(--one-lift); }
 }
 /* Stacked one to a row (768 to 1199px), the doors stand 8px apart. */
 @media (min-width: 768px) and (max-width: 1199.98px) {
@@ -34620,7 +34635,7 @@ html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody [data-ws
   overflow: hidden;
   border-radius: 20px;
   background-color: var(--one-surface);
-  box-shadow: inset 0 0 0 1px var(--one-hair);
+  box-shadow: var(--one-card-edge);
 }
 html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody [data-ws-hub-recent] .dev-ws-recent-list { gap: 0; }
 html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody [data-ws-hub-recent] .dev-ws-recent-item { position: relative; }
@@ -34718,9 +34733,9 @@ html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody [data-ws
     padding: 12px 14px;
     border-radius: 20px;
     background-color: var(--one-surface);
-    box-shadow: inset 0 0 0 1px var(--one-hair);
+    box-shadow: var(--one-card-edge);
   }
-  html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody [data-ws-hub-recent] .dev-ws-recent-card:hover { background-color: var(--one-surface); box-shadow: inset 0 0 0 1px var(--one-field-line); }
+  html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody [data-ws-hub-recent] .dev-ws-recent-card:hover { background-color: var(--one-surface); box-shadow: inset 0 0 0 1px var(--one-hair-on), var(--one-lift); }
   html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody [data-ws-hub-recent] .dev-ws-recent-pic { width: 52px; height: 52px; border-radius: 12px; }
   html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody [data-ws-hub-recent] .dev-ws-recent-pic .dev-ws-recent-app { font-size: 24px; }
   html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody [data-ws-hub-recent] .dev-ws-recent-title {
@@ -34736,7 +34751,7 @@ html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody [data-ws
     padding: 0 14px;
     border-radius: 20px;
     background-color: var(--one-surface);
-    box-shadow: inset 0 0 0 1px var(--one-hair);
+    box-shadow: var(--one-card-edge);
   }
 }
 
@@ -34763,7 +34778,7 @@ html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody :is([dat
   padding: 0;
   border-radius: 20px;
   background-color: var(--one-surface);
-  box-shadow: inset 0 0 0 1px var(--one-hair);
+  box-shadow: var(--one-card-edge);
 }
 html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody :is([data-ws-hub-contributors], [data-ws-hub-topics], [data-ws-hub-versions]) .dev-ws-foryou > * + * { border-top: 0; }
 /* Topics and From its versions are the same card of rows: a small tile, the row's two lines at the ramp. */
@@ -34828,7 +34843,7 @@ html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) 
 html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) .dev-request-bar .messages-thread-header {
   gap: 12px;
   background-color: var(--one-surface);
-  box-shadow: inset 0 0 0 1px var(--one-hair);
+  box-shadow: var(--one-card-edge);
 }
 html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card):not([data-thread-head-tight]) .dev-request-bar .messages-thread-header { padding-block: 14px; padding-inline-end: 16px; }
 html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) .dev-thread-bar-tile {
@@ -34861,7 +34876,7 @@ html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) 
 /* The cards under it: one hairline each, no lift. */
 html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) :is(#gc-thread-head, #gc-thread-rail, #gc-thread-messages) {
   background-color: var(--one-surface);
-  box-shadow: inset 0 0 0 1px var(--one-hair);
+  box-shadow: var(--one-card-edge);
 }
 html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) #gc-thread-head { padding: 0; }
 html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) #gc-thread-messages { margin-top: 12px; }
@@ -35104,7 +35119,7 @@ html:root #dev-workshop .dev-ws-front-pill {
   box-shadow: none;
 }
 html:root #dev-workshop .dev-ws-front-pill:is(:hover, :active) { translate: none; scale: none; background-color: var(--one-tag-strong-bg); }
-html:root #dev-workshop :is(.dev-ws-front-hero, .dev-ws-front-path, .dev-ws-front-card) { box-shadow: inset 0 0 0 1px var(--one-hair); }
+html:root #dev-workshop :is(.dev-ws-front-hero, .dev-ws-front-path, .dev-ws-front-card) { box-shadow: var(--one-card-edge); }
 html:root #dev-workshop .dev-ws-front-yours-text > b { font: var(--one-row-title); color: var(--one-ink); }
 html:root #dev-workshop .dev-ws-front-yours-text > span { margin-top: 2px; font: var(--one-row-sub); color: var(--one-ink-2); }
 html:root #dev-workshop .dev-ws-front-go { font-size: 14px; font-weight: 600; color: var(--one-ink); }
@@ -35166,7 +35181,7 @@ html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody [data-ws
     overflow: hidden;
     border-radius: 20px;
     background-color: var(--one-surface);
-    box-shadow: inset 0 0 0 1px var(--one-hair);
+    box-shadow: var(--one-card-edge);
   }
   html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody .dev-ws-hub-side [data-ws-hub-recent] .dev-ws-recent-list { grid-template-columns: minmax(0, 1fr); gap: 0; }
   html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody .dev-ws-hub-side [data-ws-hub-recent] .dev-ws-recent-card {
@@ -35220,7 +35235,7 @@ html:root :is(#dev-workshop, [data-discussion-host]) .dev-ws-hub-discussion {
   padding: 0 0 12px;
   border-radius: 20px;
   background-color: var(--one-surface);
-  box-shadow: inset 0 0 0 1px var(--one-hair);
+  box-shadow: var(--one-card-edge);
 }
 html:root.dark :is(#dev-workshop, [data-discussion-host]) .dev-ws-hub-discussion { --dh-outline: rgb(255 254 234 / 0.22); --dh-reply-ground: rgb(255 254 234 / 0.04); }
 html:root :is(#dev-workshop, [data-discussion-host]) .dev-ws-hub-discussion-head { padding: 12px 16px 4px; }
@@ -35548,8 +35563,8 @@ html:root :is(#home-screen, #communities-screen) {
   --wip-card-radius: 20px;
   --cm-bg: var(--one-surface);
   --cm-radius: 20px;
-  --cm-edge: inset 0 0 0 1px var(--one-hair);
-  --cm-edge-on: inset 0 0 0 1px var(--one-field-line);
+  --cm-edge: var(--one-card-edge);
+  --cm-edge-on: inset 0 0 0 1px var(--one-hair-on), var(--one-lift);
   /* Sections stand closer: a label, then its card, a short step apart. */
   --wip-row-gap: 1.125rem;
 }
@@ -35829,7 +35844,7 @@ html:root #profile-recent-activity ul {
   border: 0;
   border-radius: 20px;
   background: var(--one-surface);
-  box-shadow: inset 0 0 0 1px var(--one-hair);
+  box-shadow: var(--one-card-edge);
 }
 /* A project you helped build: the shared card, with its picture as a band
    across its top (the sky, or the green and the sun's washes in turn). */
@@ -35837,6 +35852,7 @@ html:root #profile-live-projects .profile-project-card {
   --pp-band: var(--ed-sky-veil), var(--ed-sky) center / cover no-repeat;
   border-color: var(--one-hair);
   border-radius: 20px;
+  box-shadow: var(--one-lift);
 }
 html:root #profile-live-projects .profile-project-card:nth-child(3n+2) { --pp-band: linear-gradient(160deg, var(--ed-lit-bg), color-mix(in srgb, var(--ed-lit-bg) 40%, var(--one-surface))); }
 html:root #profile-live-projects .profile-project-card:nth-child(3n) { --pp-band: linear-gradient(160deg, var(--ed-stat-bg), color-mix(in srgb, var(--ed-stat-bg) 40%, var(--one-surface))); }
@@ -35900,7 +35916,7 @@ html:root #settings-root .settings-filter {
 html:root #settings-mobile-menu-host .ui-glist {
   border-radius: 20px;
   background: var(--one-surface);
-  box-shadow: inset 0 0 0 1px var(--one-hair);
+  box-shadow: var(--one-card-edge);
 }
 html:root #settings-mobile-menu-host .settings-menu-row { gap: 12px; min-height: 52px; padding: 10px 14px; }
 html:root #settings-mobile-menu-host .settings-menu-row::after { inset-inline-start: 56px; background-color: var(--one-line); }
@@ -35927,7 +35943,7 @@ html:root #settings-root #settings-sidebar-col.settings-side-sheet {
   border: 0;
   border-radius: 20px;
   background: var(--one-surface);
-  box-shadow: inset 0 0 0 1px var(--one-hair);
+  box-shadow: var(--one-card-edge);
 }
 html:root #settings-nav-desktop .ui-search { background: var(--one-surface); }
 html:root #settings-nav-desktop .ui-card {
@@ -35965,6 +35981,7 @@ html:root #settings-nav-desktop h2.ui-cap { padding-inline: 6px; color: var(--on
 html:root #settings-section-content > [data-settings-section]:not(.hidden):has(> :not(.hidden)) {
   border-color: var(--one-hair);
   background: var(--one-surface);
+  box-shadow: var(--one-lift);
 }
 /* Sign-in's rows: the row's title in the sans, and Change a text action. */
 html:root #settings-section-content :is(#settings-username-section, #settings-email-section, #settings-password-section, [data-settings-section="username"], [data-settings-section="email"], [data-settings-section="password"]) .ui-lrow-t {
@@ -36016,7 +36033,7 @@ html:root #leaderboard-screen #lb-your-standing {
   padding: 16px;
   border-radius: 20px;
   background: var(--one-surface);
-  box-shadow: inset 0 0 0 1px var(--one-hair);
+  box-shadow: var(--one-card-edge);
 }
 html:root #lb-your-standing > p:first-child > span:first-child { color: var(--one-ink); font-size: 2rem; font-weight: 800; line-height: 1.1; }
 html:root #lb-your-standing > p + p { margin-top: 6px; color: var(--one-ink-2); font: var(--one-row-sub); }
@@ -36031,7 +36048,7 @@ html:root #leaderboard-screen :is(#tc-se-history-how, [data-history-challenge]) 
   border: 0;
   border-radius: 20px;
   background: var(--one-surface);
-  box-shadow: inset 0 0 0 1px var(--one-hair);
+  box-shadow: var(--one-card-edge);
 }
 html:root #leaderboard-screen [data-history-challenge] > div:first-child > span:last-child { color: var(--one-points); font-weight: 600; }
 /* A challenge: the shared card, its big icon on a warm grey tile, its title
@@ -36042,12 +36059,14 @@ html:root #leaderboard-screen .tc-se-card {
   border: 0;
   border-radius: 20px;
   background: var(--one-surface);
-  box-shadow: inset 0 0 0 1px var(--one-hair);
+  box-shadow: var(--one-card-edge);
 }
 html:root #leaderboard-screen .tc-se-card:not([data-challenge-state="done"]) { align-items: flex-start; gap: 12px; padding: 12px; }
-html:root #leaderboard-screen .tc-se-card.ring-1 { box-shadow: inset 0 0 0 1.5px var(--one-progress), inset 0 0 0 1px var(--one-hair); }
+/* A list on the page (GroupedList) is the shared card too: its edge here, in place of the primitive's hairline. */
+html:root #leaderboard-screen .ui-glist { box-shadow: var(--one-card-edge); }
+html:root #leaderboard-screen .tc-se-card.ring-1 { box-shadow: inset 0 0 0 1.5px var(--one-progress), var(--one-card-edge); }
 @media (hover: hover) {
-  html:root #leaderboard-screen .tc-se-card:hover { box-shadow: inset 0 0 0 1px var(--one-field-line); }
+  html:root #leaderboard-screen .tc-se-card:hover { box-shadow: inset 0 0 0 1px var(--one-hair-on), var(--one-lift); }
   html:root #leaderboard-screen .tc-se-card.ring-1:hover { box-shadow: inset 0 0 0 1.5px var(--one-tile-b-ink); }
 }
 html:root #leaderboard-screen .tc-se-card > [aria-hidden="true"]:first-child {

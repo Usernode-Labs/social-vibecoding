@@ -837,6 +837,11 @@ carry most of them.
   them: `--dc-sheet-solid` (tone `plane`) or white, `rounded-[20px]`, and an
   inset `--app-sheet-line` hairline. A list drawn outside the primitive
   spells the same three values.
+  On a page, a top-level card also takes a short lift under its hairline:
+  `--one-card-edge` (`--one-hair` and `--one-lift`, in `app.css`'s ONE LOOK ·
+  SHARED PARTS; the kit's cards read the same lift as `--wip-card-shadow`).
+  A box inside a card (a post, a field, a nav group in a sheet) takes the
+  hairline alone, never a second lift.
 - **One accent, with three jobs kept apart.**
   - `violet-*` (the blue: `tailwind.config.js` overrides it) and `--accent`
     mark an action, or a number that asks for the viewer ("3 to vote").
