@@ -4626,7 +4626,8 @@ function stillWaitingMessage({ line = null, names, slug, issueNumber, sessionId 
  */
 async function sweepWaitingVotes(pool, deps = {}) {
   try {
-    const { countedVotePredicateSql } = require('./pr-vote-revision');
+    // Their Yes, whichever version it was cast on: whether it counts for
+    // this one is approvalState's to say, below (`already`).
     const { rows } = await pool.query(
       `SELECT cs.id AS session_id, cs.approval_epoch, a.id AS app_id, a.slug, a.name, r.issue_number, q.user_id
          FROM chat_sessions cs
@@ -4638,7 +4639,6 @@ async function sweepWaitingVotes(pool, deps = {}) {
          JOIN homeroom_bot_requesters q
            ON q.app_id = cs.app_id AND q.issue_number = r.issue_number AND q.first_version IS NOT TRUE
          JOIN pr_votes pv ON pv.session_id = cs.id AND pv.user_id = q.user_id AND pv.vote = 'yes'
-          AND ${countedVotePredicateSql('pv', 'cs')}
         WHERE cs.status = 'promoted' AND cs.is_headless IS NOT TRUE
           AND pv.created_at <= NOW() - ($2::bigint * INTERVAL '1 millisecond')
           AND pv.created_at > NOW() - ($3::bigint * INTERVAL '1 millisecond')

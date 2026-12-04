@@ -410,9 +410,14 @@ async function tellTaken(pool, { app, bot, holders, deps = {} }) {
       const n = Number(row.issue_number);
       const who = (holders.get(n) || []).find((h) => h.username && !same(h.username, row.requester));
       if (!who) continue;
+      // 4 Dec 2026 (one thread, every step): said in the private thread the
+      // request was posted from, when it has one (homeroom-bot-dm.js threadHomeOf).
+      const home = typeof dm.threadHomeOf === 'function'
+        ? await dm.threadHomeOf(pool, { appId: Number(app.id), issueNumber: n, userId: Number(row.user_id) }).catch(() => null) : null;
       const sent = await dm.sendDm(pool, {
         bot,
         userId: Number(row.user_id),
+        ...(home ? { home: home.rootId } : {}),
         content: takenText({ title: row.issue_title, username: who.username }),
         metadata: {
           kind: 'request_taken', appSlug: app.slug, appName: app.name || app.slug, issueNumber: n,
