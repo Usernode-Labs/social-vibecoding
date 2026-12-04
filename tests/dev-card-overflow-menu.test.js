@@ -316,7 +316,7 @@ test('proposal menu: Copy link copies the change’s address, and only says so w
   assert.equal(items[0].icon, 'link');
   items[0].act();
   await new Promise((resolve) => setTimeout(resolve, 0));
-  assert.deepEqual(copied, ['https://h.test/#app/plant-pal/dev/proposals/4209']);
+  assert.deepEqual(copied, ['https://h.test/app/plant-pal/dev/proposals/4209']);
   assert.deepEqual(toasts, ['Link copied']);
   // A refused clipboard is silent, as on a governance vote's page.
   ok = false;

@@ -50,8 +50,18 @@ export function toast(text: string): void {
  * An absolute link to a place in this app: the shell's own origin and path,
  * with the hash route. The query string is dropped — it carries the staging
  * token and the demo flag, neither of which belongs in a link someone pastes.
+ *
+ * A change's page is copied as its clean path (`/app/<slug>/dev/changes/<N>`)
+ * instead (request 7407): a browser never sends what follows `#` to the
+ * server, so a link previewer (Slack, iMessage, X) fetching a `#app/…` link
+ * gets the front page and its card. The path is served with the change's own
+ * title, status and picture, and opens the same page in the app.
  */
+const CHANGE_ROUTE_RE = /^app\/[a-z0-9][a-z0-9-]{0,254}\/dev\/(?:changes|proposals)\/\d+(?:\/\d+)?$/;
+
 export function absoluteLink(hash: string): string {
   const { origin, pathname } = window.location;
-  return `${origin}${pathname}${hash.startsWith('#') ? hash : `#${hash}`}`;
+  const route = hash.startsWith('#') ? hash.slice(1) : hash;
+  if (pathname === '/' && CHANGE_ROUTE_RE.test(route)) return `${origin}/${route}`;
+  return `${origin}${pathname}#${route}`;
 }

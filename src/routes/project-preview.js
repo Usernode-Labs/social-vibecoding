@@ -12,6 +12,14 @@
 //                                     head and its page in words in its
 //                                     body: for a public project only.
 //   GET /api/public/apps/:slug/cover.png   its 1200 x 630 cover.
+//   GET /app/:slug/dev/changes/:pr    a change's page, by its pull request
+//   GET /app/:slug/dev/proposals/:id  number or its own id: the shell with
+//                                     the change's link preview in its head
+//                                     (services/change-preview.js), for a
+//                                     change the public board shows.
+//   GET /api/public/apps/:slug/changes/:id/picture.png   its 1200 x 630
+//                                     picture: title, status, project.
+//   GET /api/public/link-preview.png  the front page's 1200 x 630 picture.
 //   GET /embed/:slug                  the project inside a post on X, for a
 //                                     public project somebody with no
 //                                     account can use (services/
@@ -41,6 +49,7 @@ const { getPool } = require('../db/pool');
 const log = require('../services/logger');
 const { listPublicApps } = require('../services/public-app-directory');
 const preview = require('../services/project-preview');
+const changePreview = require('../services/change-preview');
 const embed = require('../services/project-embed');
 const { applyShellDocumentHeaders, shellAssetCacheControl } = require('../services/static-cache');
 const { publicProjectReadLimiter } = require('../middleware/rate-limits');
@@ -143,6 +152,8 @@ function projectPreviewRoutes(config) {
   const pool = getPool(config);
   const entries = new Map();
   const covers = new Map();
+  const changes = new Map();
+  const pictures = new Map();
   let sitemap = null;
   let landingLinks = null;
 
@@ -358,6 +369,125 @@ function projectPreviewRoutes(config) {
     } catch (err) {
       log.error('project-preview', 'Serving the page about private communities failed', { err: err.message });
       return next();
+    }
+  });
+
+  // ── A change's link preview (request 7407, services/change-preview.js) ──
+  // A change is previewed only on a project the public directory lists
+  // (entryFor), and only when the project's board already shows it to
+  // anybody: up for a vote, going live, live, closed after it got a pull
+  // request, or shared to the board. A private thread's draft, a session
+  // nobody shared and anything on a private project fall through to the
+  // shell with its generic tags, so a pasted link discloses nothing.
+  // Static text, each whole, so the SQL checker reads both (sql-validation).
+  // Several sessions can share a pull request number; the newest one that is
+  // listed is the change its page shows.
+  const CHANGE_BY_ID_SQL = `SELECT cs.id, cs.pr_number, cs.pr_title, cs.proposed_pr_title, cs.session_title,
+         cs.status, cs.pr_summary_md, COALESCE(cs.merged_at, cs.archived_at, cs.promoted_at) AS moved_at
+    FROM chat_sessions cs
+   WHERE cs.app_id = $1 AND cs.id = $2
+     AND (cs.status IN ('promoted', 'merging', 'merged')
+          OR (cs.status IN ('archived', 'closed') AND cs.pr_number IS NOT NULL)
+          OR cs.shared_at IS NOT NULL)`;
+  const CHANGE_BY_PR_SQL = `SELECT cs.id, cs.pr_number, cs.pr_title, cs.proposed_pr_title, cs.session_title,
+         cs.status, cs.pr_summary_md, COALESCE(cs.merged_at, cs.archived_at, cs.promoted_at) AS moved_at
+    FROM chat_sessions cs
+   WHERE cs.app_id = $1 AND cs.pr_number = $2
+     AND (cs.status IN ('promoted', 'merging', 'merged')
+          OR (cs.status IN ('archived', 'closed') AND cs.pr_number IS NOT NULL)
+          OR cs.shared_at IS NOT NULL)
+   ORDER BY cs.id DESC LIMIT 1`;
+
+  async function changeFor(app, { id = null, pr = null }) {
+    const key = `${app.slug}|${id || ''}|${pr || ''}`;
+    const hit = changes.get(key);
+    if (hit && hit.expiresAt > Date.now()) return hit.row;
+    const { rows } = id
+      ? await pool.query(CHANGE_BY_ID_SQL, [app.id, id])
+      : await pool.query(CHANGE_BY_PR_SQL, [app.id, pr]);
+    const row = rows[0] || null;
+    if (changes.size >= ENTRY_MAX) changes.clear();
+    changes.set(key, { row, expiresAt: Date.now() + ENTRY_TTL_MS });
+    return row;
+  }
+
+  const NUMBER_RE = /^[1-9][0-9]{0,9}$/;
+
+  async function serveChange(req, res, next, lookup) {
+    if (!req.accepts('html')) return next();
+    const slug = String(req.params.slug || '');
+    if (!SLUG_RE.test(slug)) return next();
+    try {
+      const entry = await entryFor(slug);
+      if (!entry) return next();
+      const row = await changeFor(entry.app, lookup);
+      if (!row) return next();
+      const html = await fs.promises.readFile(INDEX_PATH, 'utf8');
+      const tags = changePreview.changeTags(row, entry.app, {
+        origin: requestOrigin(req) || '',
+        canonical: listedOrigin(req),
+      });
+      res.setHeader('Cache-Control', shellAssetCacheControl('index.html'));
+      applyShellDocumentHeaders(res, INDEX_PATH);
+      return res.type('html').send(preview.withHead(html, tags, changePreview.changeDocumentTitle(row, entry.app)));
+    } catch (err) {
+      log.error('project-preview', 'Serving a change page failed', { slug, err: err.message });
+      return next();
+    }
+  }
+
+  const signedOut = (req, res, next) => (req.user ? next('route') : next());
+  // `/dev/changes/<N>/<sessionId>` names one of several changes sharing a number.
+  router.get(['/app/:slug/dev/changes/:pr', '/app/:slug/dev/changes/:pr/:id'], signedOut, publicProjectReadLimiter, (req, res, next) => {
+    const pr = String(req.params.pr || '');
+    const id = req.params.id === undefined ? null : String(req.params.id);
+    if (!NUMBER_RE.test(pr) || (id !== null && !NUMBER_RE.test(id))) return next();
+    return serveChange(req, res, next, id ? { id: Number(id) } : { pr: Number(pr) });
+  });
+  router.get('/app/:slug/dev/proposals/:id', signedOut, publicProjectReadLimiter, (req, res, next) => {
+    const id = String(req.params.id || '');
+    if (!NUMBER_RE.test(id)) return next();
+    return serveChange(req, res, next, { id: Number(id) });
+  });
+
+  // The front page's picture (project-preview.js LANDING_PICTURE): drawn
+  // once per process, the same bytes for everybody.
+  let brandPicture = null;
+  router.get(preview.LANDING_PICTURE.path, publicProjectReadLimiter, async (req, res) => {
+    try {
+      if (!brandPicture) brandPicture = await changePreview.brandPng();
+      res.set('Content-Type', 'image/png');
+      res.set('X-Content-Type-Options', 'nosniff');
+      res.set('Cache-Control', 'public, max-age=86400');
+      return res.send(brandPicture);
+    } catch (err) {
+      log.error('project-preview', 'Drawing the front page\'s picture failed', { err: err.message });
+      return res.status(500).end();
+    }
+  });
+
+  router.get('/api/public/apps/:slug/changes/:id/picture.png', publicProjectReadLimiter, async (req, res) => {
+    const slug = String(req.params.slug || '');
+    const id = String(req.params.id || '');
+    if (!SLUG_RE.test(slug) || !NUMBER_RE.test(id)) return res.status(404).end();
+    try {
+      const entry = await entryFor(slug);
+      const row = entry ? await changeFor(entry.app, { id: Number(id) }) : null;
+      if (!row) return res.status(404).end();
+      const key = `${slug}|${changePreview.changePicturePath(slug, row)}|${changePreview.changeTitle(row)}|${entry.app.name || ''}`;
+      let png = pictures.get(key);
+      if (!png) {
+        png = await changePreview.changePng(row, entry.app);
+        if (pictures.size >= COVER_MAX) pictures.clear();
+        pictures.set(key, png);
+      }
+      res.set('Content-Type', 'image/png');
+      res.set('X-Content-Type-Options', 'nosniff');
+      res.set('Cache-Control', 'public, max-age=3600');
+      return res.send(png);
+    } catch (err) {
+      log.error('project-preview', 'Drawing a change picture failed', { slug, id, err: err.message });
+      return res.status(500).end();
     }
   });
 

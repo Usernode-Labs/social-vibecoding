@@ -131,18 +131,18 @@ test('the front page, signed out: a title that says what Homeroom is, a picture,
     `<meta name="description" content="${preview.LANDING_DESCRIPTION}">`,
     '<meta name="twitter:card" content="summary_large_image">',
     `<meta name="twitter:title" content="${preview.LANDING_TITLE}">`,
-    '<meta name="twitter:image" content="https://app.example/brand/sky.webp">',
-    '<meta property="og:image" content="https://app.example/brand/sky.webp">',
-    '<meta property="og:image:type" content="image/webp">',
-    '<meta property="og:image:width" content="1920">',
-    '<meta property="og:image:height" content="1080">',
+    '<meta name="twitter:image" content="https://app.example/api/public/link-preview.png">',
+    '<meta property="og:image" content="https://app.example/api/public/link-preview.png">',
+    '<meta property="og:image:type" content="image/png">',
+    '<meta property="og:image:width" content="1200">',
+    '<meta property="og:image:height" content="630">',
   ]) assert.ok(tags.includes(tag), tag);
   // The configured address names everything: the request's own host names nothing.
   assert.doesNotMatch(tags, /forged/);
-  // The picture is a file the repository has, at the size the tags say, on a public path.
-  const picture = fs.readFileSync(path.join(__dirname, '..', 'public', preview.LANDING_PICTURE.path));
-  assert.deepEqual(preview.pictureSize(picture), { width: preview.LANDING_PICTURE.width, height: preview.LANDING_PICTURE.height });
-  assert.match(read('src/middleware/auth.js').match(/const PUBLIC_PATHS = \[([\s\S]*?)\];/)[1], /'\/brand\/',/);
+  // The picture is drawn at the size the tags say (tests/change-preview.test.js),
+  // on a public path.
+  assert.deepEqual([preview.LANDING_PICTURE.width, preview.LANDING_PICTURE.height], [1200, 630]);
+  assert.match(read('src/middleware/auth.js').match(/const PUBLIC_PATHS = \[([\s\S]*?)\];/)[1], /'\/api\/public\/',/);
 
   const blocks = ldJson(tags);
   assert.equal(blocks.length, 1);
@@ -158,7 +158,7 @@ test('the front page, signed out: a title that says what Homeroom is, a picture,
   // no og:url; the picture comes from where the page was asked for.
   const staging = preview.landingTags({ origin: 'https://pr-1.example', canonical: null });
   assert.doesNotMatch(staging, /rel="canonical"|og:url/);
-  assert.match(staging, /<meta property="og:image" content="https:\/\/pr-1\.example\/brand\/sky\.webp">/);
+  assert.match(staging, /<meta property="og:image" content="https:\/\/pr-1\.example\/api\/public\/link-preview\.png">/);
   // A value that is not an origin is never written into the page.
   const odd = preview.landingTags({ origin: 'javascript:alert(1)', canonical: 'https://app.example/"><script>' });
   assert.doesNotMatch(odd, /rel="canonical"|og:url|og:image|ld\+json|alert/);
@@ -238,7 +238,7 @@ test('GET /: signed out, the shell carries the front page\'s tags; its address i
       assert.match(html, /<title>Homeroom: make apps together, one vote at a time<\/title>/);
       assert.match(html, /<link rel="canonical" href="https:\/\/app\.example\/">/);
       assert.match(html, /<meta property="og:url" content="https:\/\/app\.example\/">/);
-      assert.match(html, /<meta property="og:image" content="https:\/\/app\.example\/brand\/sky\.webp">/);
+      assert.match(html, /<meta property="og:image" content="https:\/\/app\.example\/api\/public\/link-preview\.png">/);
       assert.doesNotMatch(html, /forged\.example/);
       assert.equal((html.match(/name="description"/g) || []).length, 1);
       assert.equal((html.match(/<title>/g) || []).length, 1);
