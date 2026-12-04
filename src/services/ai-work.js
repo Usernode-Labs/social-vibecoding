@@ -1054,7 +1054,7 @@ async function alsoRows(pool, also, own) {
  * serializeConversation reads the same predicate), so opening a thread
  * clears its share of it.
  */
-async function privateFor(pool, { user, deps = {} }) {
+async function privateFor(pool, { user, heads: withHeads = true, deps = {} }) {
   const dm = deps.dm || require('./homeroom-bot-dm');
   const bot = deps.bot !== undefined ? deps.bot : await dm.botAccount(pool);
   if (!bot) return [];
@@ -1063,6 +1063,19 @@ async function privateFor(pool, { user, deps = {} }) {
   const unread = await (deps.privateThreads || require('./private-threads'))
     .unreadFor(pool, user.id, privates.map((p) => p.rootId));
   for (const p of privates) p.unread = unread.get(p.rootId) || 0;
+  // 4 Dec 2026: where each open thread's head stands (its changes' steps and
+  // whose turn), so the list places it by that rather than always under
+  // Needs you (private-thread-changes.js headsFor).
+  // A reader that only lists the threads (private-threads.js listOwnThreads) asks for none.
+  const open = withHeads ? privates.filter((p) => p.state !== 'done' && p.resultDone !== true) : [];
+  if (open.length) {
+    const heads = await (deps.threadChanges || require('./private-thread-changes'))
+      .headsFor(pool, { user, rootIds: open.map((p) => p.rootId), deps });
+    for (const p of open) {
+      const head = heads.get(p.rootId);
+      if (head && head.length) p.head = head;
+    }
+  }
   return privates;
 }
 
@@ -1208,6 +1221,9 @@ function threadSays(t, slotVotes = 0) {
  * an open one is not posted yet.
  */
 function privateSays(p) {
+  // 4 Dec 2026: where its head stands, when a change is going in it.
+  const head = require('./private-thread-changes').headSays(p?.head);
+  if (head) return `their private thread with Homeroom bot: ${head}`;
   const n = Number(p?.resultRef);
   if (p?.state === 'filed' && n > 0) return `their private thread with Homeroom bot, filed as #${n}`;
   if (p?.state === 'posted' && n > 0) return `their private thread with Homeroom bot, posted on #${n}`;
@@ -1277,7 +1293,13 @@ function listsOf(needs, work, { botUsername = null } = {}) {
     const request = threadRequest(t);
     if (t.app && request) listed.add(requestKey(t.app.slug, request));
   }
-  const privates = unfiledPrivate(work?.private, listed);
+  // 4 Dec 2026: a private thread whose head is under way (building, in line,
+  // waiting on other people's votes) is In progress's, as the tab places it
+  // (model.ts privateTask); one that asks them something stays Needs you's.
+  const { headAsks } = require('./private-thread-changes');
+  const allPrivates = unfiledPrivate(work?.private, listed);
+  const privates = allPrivates.filter((p) => headAsks(p.head));
+  const privatesMoving = allPrivates.filter((p) => !headAsks(p.head));
   // 24 Nov 2026 (mobile 04): the threads somebody named them in with @, one
   // row each, unless the thread already has a Needs you row (a vote it owes
   // them wins); while it stands the thread is in no other list.
@@ -1299,7 +1321,10 @@ function listsOf(needs, work, { botUsername = null } = {}) {
       ...named.map((n) => row(n.app, n.number, n.title, namedSays(n))),
       ...privates.map((p) => row(p.app, null, p.title, privateSays(p))),
     ],
-    inProgress: (work?.next || []).filter(moving).map((t) => row(t.app, t.number, t.title, threadSays(t))),
+    inProgress: [
+      ...(work?.next || []).filter(moving).map((t) => row(t.app, t.number, t.title, threadSays(t))),
+      ...privatesMoving.map((p) => row(p.app, null, p.title, privateSays(p))),
+    ],
     waiting: (work?.waiting || []).filter(moving).map((t) => row(t.app, t.number, t.title, threadSays(t, slotVotes(t)))),
     liveThisWeek: [
       ...(work?.live || []).map((t) => row(t.app, t.number, t.title, 'Live')),

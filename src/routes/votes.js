@@ -3882,6 +3882,17 @@ function voteRoutes(config) {
       // and the discussion shows it once. Handed first, so it is there
       // whichever way the hand-off goes.
       const handed = await handToBot();
+      // 4 Dec 2026: a vote against Homeroom bot's change is said to whoever
+      // asked for it, in the private thread they follow the request in
+      // (homeroom-bot-dm.js noteVoteAgainst): who, their reason, and what
+      // happens next. Never to the voter themselves, once per vote, and
+      // nothing for a request with no such thread. Not waited for: the vote
+      // is recorded whether or not the line is said. Never throws.
+      if (vote === 'no') {
+        Promise.resolve(botDm.noteVoteAgainst?.(pool, {
+          sessionId: session.id, voter: req.user, reason: recordedReason, revising: !!handed?.ok,
+        })).catch(() => {});
+      }
       const shownReason = handed?.ok ? null : recordedReason;
       const voteLine = shownReason
         ? `${req.user.username} voted ${vote}: “${shownReason}”`

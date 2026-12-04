@@ -185,8 +185,11 @@ export function needWaitsFor(key: string): string | null {
  * A row of Needs you as the one set of rules reads it: it asks for what its
  * key says. Shared by the page's rows (below) and the Communities page's
  * All workshop threads card (./tally.ts), so the two count alike.
+ * 4 Dec 2026: a private thread whose head says where it stands carries its
+ * own facts (./model.ts privateTask), which place it.
  */
-export function needTask(row: Pick<WorkRow, 'key'>): TaskFacts {
+export function needTask(row: Pick<WorkRow, 'key'> & { task?: TaskFacts }): TaskFacts {
+  if (row.task) return row.task;
   const waitsFor = needWaitsFor(row.key);
   return { stage: 'making', asks: askOfKey(row.key), ...(waitsFor ? { waitsFor } : {}) };
 }

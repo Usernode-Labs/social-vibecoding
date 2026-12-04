@@ -187,8 +187,11 @@ test('the File it promise is kept, or not promised at all', { timeout: 180000 },
     assert.ok(content.includes('Show insights week by week, not only as a total.'));
     const card = metadata.homeroomBot;
     assert.equal(card.kind, 'confirm');
-    assert.deepEqual(card.answers, ['File it', 'Not now']);
-    assert.deepEqual(card.actions.map((a) => a.label), ['File it', 'Not now']);
+    // 4 Dec 2026 (one thread, every step): on a project the bot builds on
+    // the draft's card is its plan card, and its buttons are the plan's.
+    assert.deepEqual(card.answers, ['Build it', 'Just post it']);
+    assert.deepEqual(card.actions.map((a) => a.label), ['Build it', 'Just post it']);
+    assert.equal(card.planOffer.title, 'Week by week tracking in insights');
     assert.equal(card.status, 'open');
     const action = await actionOf(drea);
     assert.equal(action.kind, 'file_request');
@@ -200,6 +203,11 @@ test('the File it promise is kept, or not promised at all', { timeout: 180000 },
   });
 
   await t.test('B: a refused offer leaves no promise in what is sent', async () => {
+    // Ola is not a member, and here she could not join by herself either
+    // (building is by invitation). Where she could, the offer is a plan card
+    // that joins her first (tests/homeroom-bot-plan-card-postgres.test.js).
+    await pool.query("UPDATE apps SET collab_visibility = 'private' WHERE id = $1", [app.id]);
+    t.after(() => pool.query("UPDATE apps SET collab_visibility = 'public' WHERE id = $1", [app.id]).catch(() => {}));
     const sent = await turn(ola, 'Can you file a request on Rilo for week by week tracking in insights?', scripted([
       [['reply', { text: 'I\'ve drafted the request for Rilo.' }]],
       [['offer_request', { project: 'Rilo', title: 'Week by week tracking in insights', details: 'Show insights week by week, not only as a total.', doneWhen: ['It does what was asked.'] }]],
@@ -216,6 +224,7 @@ test('the File it promise is kept, or not promised at all', { timeout: 180000 },
     assert.equal(content, mayor.BROKEN_TEXT);
     assert.ok((await lastTurnFailures(ola)).includes('claims:drafted'));
     assert.equal(await actionOf(ola), null, 'no offer row');
+    await pool.query("UPDATE apps SET collab_visibility = 'public' WHERE id = $1", [app.id]);
   });
 
   await t.test('C: a turn that drafted the request and then failed its reply round still sends the card', async () => {
@@ -225,10 +234,12 @@ test('the File it promise is kept, or not promised at all', { timeout: 180000 },
     const { content, metadata } = await messageOf(sent.messageId);
     const card = metadata.homeroomBot;
     assert.equal(card.kind, 'confirm');
-    assert.deepEqual(card.answers, ['File it', 'Not now']);
+    assert.deepEqual(card.answers, ['Build it', 'Just post it']);
     assert.equal(card.status, 'open');
-    // The offer's own default line, since the model's reply never arrived.
-    assert.match(content, /^Here is the request I'd file on Rilo\.\n\n\*\*Rilo\*\* · new request: Week by week tracking in insights/);
+    // The plan card's own default line, since the model's reply never
+    // arrived, worded by the reader's screen from its code.
+    assert.match(content, /^Here is what I would build on Rilo\.\n\n\*\*Rilo\*\* · new request: Week by week tracking in insights/);
+    assert.deepEqual(card.words, { code: 'plan_offer', project: 'Rilo' });
     const action = await actionOf(tess);
     assert.equal(action.kind, 'file_request');
     assert.equal(action.message_id, sent.messageId);

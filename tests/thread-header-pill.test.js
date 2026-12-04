@@ -490,7 +490,9 @@ test('a private thread with the bot is drawn on the public thread\'s page, from 
   assert.match(messages, /<ThreadHeadCard\s+attrs=\{\{ 'data-reply-head': 'alone' \}\}\s+tile=\{<span className="dev-thread-bar-tile dev-thread-bar-face" data-reply-avatar="">/);
   assert.match(messages, /<div className="messages-thread-sub" data-private-thread-sub="">/, 'the lock line is the small line\'s part that gives way first');
   // 20 Nov 2026 (live-draft review, I): the head's Artifacts button, a pill sized to its word.
-  assert.match(messages, /<ArtifactsButton [^>]*\n\s*hasArtifact=\{isDesignThread\(root, replies\)\} liveDraft=\{liveDraft\}\n\s*className="messages-thread-action messages-thread-preview dev-thread-head-text" \/>/);
+  // 4 Dec 2026: where the head has the Editor button, that button stands for the draft, and this one for designs and pages.
+  assert.match(messages, /<ArtifactsButton [^>]*\n\s*hasArtifact=\{isDesignThread\(root, replies\)\} liveDraft=\{editorShown \? null : liveDraft\} editor=\{editorShown\}\n\s*className="messages-thread-action messages-thread-preview dev-thread-head-text" \/>/);
+  assert.match(messages, /<EditorButton rootId=\{privateRoot\} draft=\{liveDraft\} enabled=\{editorOn\}\n\s*className="messages-thread-action messages-thread-preview dev-thread-head-text" \/>/);
   assert.match(read('frontend/src/features/messages/artifacts-button.tsx'), /<button type="button" className=\{className\} data-reply-preview="" data-reply-artifacts=""/);
   // The opening message is the first card, its foot where the thread went; the replies the second.
   assert.match(messages, /<div className="dev-thread-page-post" data-thread-page-post="">\s*<div className="dev-request-root dev-thread-card" data-thread-card="">/);

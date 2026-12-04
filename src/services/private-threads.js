@@ -89,9 +89,17 @@ async function ownRoot(pool, { user, bot, rootId }) {
  * the bot. Only then does the thread say "Only you can see this thread" and
  * offer its doors; the bot's own lines with no row of theirs are not.
  */
-async function stateOf(pool, { user, rootId, bot = null, deps = {} }) {
+async function stateOf(pool, { user, rootId, bot = null, deps = {}, changes = true }) {
+  // 4 Dec 2026 (one thread, every step): the changes still going in it, one
+  // line each at its head (private-thread-changes.js changesFor): `changes`,
+  // oldest first, [] with none. `changes: false` for a caller that only
+  // wants where the thread went.
+  const changesOf = async (thread) => (changes && user?.id
+    ? (deps.threadChanges || require('./private-thread-changes')).changesFor(pool, { user, rootId, thread, deps })
+    : []);
   const { rows: [row] } = await pool.query(
     `SELECT p.state, p.result_ref, p.kind, p.title AS own_title, p.title_source,
+            p.app_id, p.about_kind, p.about_number,
             a.slug, a.name, t.number AS target_number,
             d.title AS design_title, d.kind AS artifact_kind,
             (SELECT MAX(v.version) FROM design_versions v WHERE v.private_thread_id = p.id) AS design_version,
@@ -109,7 +117,10 @@ async function stateOf(pool, { user, rootId, bot = null, deps = {} }) {
   if (!row) {
     const who = bot || deps.bot || await (deps.dm || require('./homeroom-bot-dm')).botAccount(pool);
     const mine = !!(await ownRoot(pool, { user, bot: who, rootId }));
-    return { state: 'open', kind: 'idea', app: null, target: null, mine };
+    return {
+      state: 'open', kind: 'idea', app: null, target: null, mine,
+      ...(changes ? { changes: mine ? await changesOf({}) : [] } : {}),
+    };
   }
   const app = row.slug ? { slug: row.slug, name: row.name || row.slug } : null;
   // The project's name, or the one the thread's first message names when
@@ -141,6 +152,12 @@ async function stateOf(pool, { user, rootId, bot = null, deps = {} }) {
     // it out of its thread), so its thread offers no New project for it.
     ...(!app && row.design_version != null && (row.artifact_kind || 'design') === 'design'
       ? { design: { title: row.design_title || null, version: Number(row.design_version) } } : {}),
+    ...(changes ? {
+      changes: await changesOf({
+        about_kind: row.about_kind || null, about_number: row.about_number == null ? null : Number(row.about_number),
+        app_id: row.app_id == null ? null : Number(row.app_id), slug: row.slug || null, name: row.name || null,
+      }),
+    } : {}),
   };
 }
 
@@ -168,7 +185,7 @@ async function opened(pool, { user, rootId, project, deps }) {
   const bot = deps.bot || await dm.botAccount(pool);
   const root = await ownRoot(pool, { user, bot, rootId });
   if (!root) return { ok: false, status: 404, error: 'No such thread' };
-  const was = await stateOf(pool, { user, rootId: root.id, bot });
+  const was = await stateOf(pool, { user, rootId: root.id, bot, changes: false });
   if (was.state !== 'open') return { ok: false, status: 409, error: 'already_done', ...was };
   const app = project ? await mayor.findApp(pool, String(project)) : null;
   if (!app || !(await mayor.canView(pool, app, user))) return { ok: false, status: 404, error: 'No such project' };
@@ -484,12 +501,19 @@ async function startAbout(pool, { user, app, kind, number, deps = {} }) {
  * The bot waits no longer for a plan on request `issueNumber` of `appId`:
  * every hold on it (or only `userId`'s) is lifted, `by` 'plan' (a plan was
  * posted on the request) or 'go' (they tapped Let the bot build it now),
- * and the lane is asked to look again. Resolves { lifted }: how many threads
- * held it. Phase C calls this when a plan is posted from a private thread.
+ * and the lane is asked to look again. Resolves { lifted }: how many holds
+ * it had. Phase C calls this when a plan is posted from a private thread.
+ *
+ * 4 Dec 2026 (one thread, every step): a request posted from a private
+ * thread without asking for it to be built (bot_request_holds: the plan
+ * card's "Just post it") is held the same way and lifted here too, so "Let
+ * the bot build it now" on its page starts it as Build it on its card does.
  */
 async function liftHold(pool, { appId, issueNumber, by = 'plan', userId = null, deps = {} }) {
   const n = Number(issueNumber);
   if (!appId || !Number.isSafeInteger(n) || n <= 0) return { lifted: 0 };
+  const how = by === 'go' ? 'go' : 'plan';
+  const who = userId == null ? null : Number(userId);
   const { rows } = await pool.query(
     `UPDATE private_threads
         SET hold_lifted_at = NOW(), hold_lifted_by = $3, updated_at = NOW()
@@ -497,10 +521,23 @@ async function liftHold(pool, { appId, issueNumber, by = 'plan', userId = null, 
         AND holds_bot AND hold_lifted_at IS NULL
         AND ($4::int IS NULL OR user_id = $4)
       RETURNING id`,
-    [Number(appId), n, by === 'go' ? 'go' : 'plan', userId == null ? null : Number(userId)],
+    [Number(appId), n, how, who],
   );
-  if (rows.length) {
-    log.info('private-threads', 'The bot no longer waits for a plan', { appId: Number(appId), issueNumber: n, by, threads: rows.length });
+  const posted = await liftPostedHold(pool, { appId, issueNumber: n, by: how, userId: who });
+  // The card it was posted from says it is being built now (its own Build
+  // it gives way), whoever's page lifted it.
+  if (posted) {
+    try {
+      await (deps.mayor || require('./homeroom-bot-mayor')).notePostedStarted(pool, { appId: Number(appId), issueNumber: n, deps });
+    } catch (err) {
+      log.warn('private-threads', 'Could not say on its card that a posted request was started', { err: err.message });
+    }
+  }
+  const lifted = rows.length + posted;
+  if (lifted) {
+    log.info('private-threads', 'The bot no longer waits for a plan', {
+      appId: Number(appId), issueNumber: n, by, threads: rows.length, posted,
+    });
     try {
       const lane = deps.lane || require('../workflow/platform.ts');
       await lane.botRefresh(Number(appId));
@@ -508,13 +545,41 @@ async function liftHold(pool, { appId, issueNumber, by = 'plan', userId = null, 
       log.warn('private-threads', 'Could not ask the bot to look again', { err: err.message });
     }
   }
-  return { lifted: rows.length };
+  return { lifted };
+}
+
+/**
+ * 4 Dec 2026: the hold of a request posted without a build
+ * (bot_request_holds) is lifted, for everybody or only when it is
+ * `userId`'s. Resolves how many it lifted (0 or 1: one hold per request).
+ * The first to lift it wins: a second finds none. Never throws.
+ */
+async function liftPostedHold(pool, { appId, issueNumber, by = 'go', userId = null }) {
+  const n = Number(issueNumber);
+  if (!appId || !Number.isSafeInteger(n) || n <= 0) return 0;
+  try {
+    const { rows } = await pool.query(
+      `UPDATE bot_request_holds
+          SET lifted_at = NOW(), lifted_by = $3
+        WHERE app_id = $1 AND issue_number = $2 AND lifted_at IS NULL
+          AND ($4::int IS NULL OR user_id = $4)
+        RETURNING id`,
+      [Number(appId), n, by === 'go' ? 'go' : 'plan', userId == null ? null : Number(userId)],
+    );
+    return rows.length;
+  } catch (err) {
+    log.warn('private-threads', 'Could not lift the hold of a posted request', { appId: Number(appId), issueNumber: n, err: err.message });
+    return 0;
+  }
 }
 
 /**
  * The requests among `numbers` on `appId` that `userId`'s own private
  * thread holds the bot on now (planHoldActiveSql): Map(number → { rootId,
  * href }), for the request page's "Homeroom bot is waiting for your plan."
+ * 4 Dec 2026: and the ones they posted without a build (bot_request_holds),
+ * each with the thread it was posted from (`posted: true`; `rootId` and
+ * `href` null once that thread is gone).
  */
 async function holdsFor(pool, { appId, userId, numbers }) {
   const list = [...new Set((numbers || []).map(Number).filter((n) => Number.isSafeInteger(n) && n > 0))];
@@ -528,6 +593,21 @@ async function holdsFor(pool, { appId, userId, numbers }) {
     [Number(appId), Number(userId), list],
   );
   for (const r of rows) out.set(Number(r.about_number), { rootId: Number(r.root_message_id), href: threadHref(r.root_message_id) });
+  try {
+    const { rows: posted } = await pool.query(
+      `SELECT h.issue_number, h.root_message_id FROM bot_request_holds h
+        WHERE h.app_id = $1 AND h.user_id = $2 AND h.issue_number = ANY($3::int[]) AND h.lifted_at IS NULL
+        ORDER BY h.id`,
+      [Number(appId), Number(userId), list],
+    );
+    for (const r of posted) {
+      if (out.has(Number(r.issue_number))) continue;
+      const root = r.root_message_id == null ? null : Number(r.root_message_id);
+      out.set(Number(r.issue_number), { rootId: root, href: root ? threadHref(root) : null, posted: true });
+    }
+  } catch (err) {
+    log.warn('private-threads', 'Could not read the posted requests the bot holds', { appId: Number(appId), err: err.message });
+  }
   return out;
 }
 
@@ -1151,7 +1231,7 @@ async function listOwnThreads(pool, { user, olderThan = null, limit = 20, deps =
   const aiHistory = deps.aiHistory || require('./ai-history');
   const conversations = deps.conversations || require('./conversations');
   const [active, past] = await Promise.all([
-    olderThan ? [] : aiWork.privateFor(pool, { user, deps: { bot } }),
+    olderThan ? [] : aiWork.privateFor(pool, { user, heads: false, deps: { bot } }),
     aiHistory.historyFor(pool, { user, kind: 'solo', before: olderThan, limit, deps: { bot } }),
   ]);
   const listed = new Set(active.map((p) => Number(p.rootId)));
@@ -1188,6 +1268,6 @@ module.exports = {
   unreadFor, unreadInChat, markThreadRead, markThreadUnread,
   earlierRootFor, firstVersionRootFor, placeOfMessage, threadOfMessage, whereFor, readOwnThread, listOwnThreads,
   ownRoot, stateOf, fileIt, postIt, startThread, startLine, CHANGE_KINDS, MAX_TEXT, MAX_TITLE,
-  ABOUT_KINDS, aboutLine, aboutWords, aboutTarget, startAbout, liftHold, holdsFor, aboutContext, draftOnChangeLines, threadHref,
+  ABOUT_KINDS, aboutLine, aboutWords, aboutTarget, startAbout, liftHold, liftPostedHold, holdsFor, aboutContext, draftOnChangeLines, threadHref,
   markDone, reopen, reopenOnReply, finishForRequest, autoTitle, rename,
 };

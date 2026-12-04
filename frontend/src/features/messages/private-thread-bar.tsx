@@ -67,6 +67,8 @@ import { MakeSheet } from './bot-make';
 import { reopenThread } from './private-thread-done';
 import { TrackBar, trackShort, trackStateWord, useTrackOf } from './bot-track';
 import { ThreadFoot } from '../dev-board/topic/thread-card';
+import { LIVE_DRAFT_EVENT } from './live-draft-bar';
+import { threadChangesOf, type ThreadChange } from './thread-changes';
 import type { BotTrack } from './types';
 
 export interface PrivateThreadState {
@@ -112,6 +114,35 @@ export interface PrivateThreadState {
    * says "Made into {project}." with a link, and New project is gone.
    */
   made?: boolean;
+  /**
+   * 4 Dec 2026 (one thread, every step): the changes going in the thread,
+   * oldest first, each with its step and whose turn it is
+   * (services/private-thread-changes.js). The head draws them as lines
+   * (./thread-changes.tsx); absent or empty, the head is as it was.
+   */
+  changes?: ThreadChange[];
+}
+
+/**
+ * The window event that has an open private thread read where it stands
+ * again (4 Dec 2026): a card in it was answered, or its draft changed, so
+ * its head's lines may have moved. Told by the thread's own pane
+ * (./index.tsx), which sees its cards change.
+ */
+export const PRIVATE_THREAD_EVENT = 'private-thread-changed';
+
+/** Pure: where a thread stands as the server sent it, its changes read field by field (./thread-changes.tsx). */
+export function privateThreadStateOf(data: unknown): PrivateThreadState | null {
+  if (!data || typeof data !== 'object' || typeof (data as { state?: unknown }).state !== 'string') return null;
+  const row = data as PrivateThreadState & { changes?: unknown };
+  const changes = threadChangesOf(row.changes);
+  const { changes: _sent, ...rest } = row;
+  return changes.length ? { ...rest, changes } : rest;
+}
+
+/** Pure: whether the thread's head draws its changes as lines: it is the reader's own, and something is going in it. */
+export function hasThreadChanges(where: PrivateThreadState | null | undefined): boolean {
+  return !!where && where.mine !== false && Array.isArray(where.changes) && where.changes.length > 0;
 }
 
 export type Door = 'new';
@@ -334,9 +365,10 @@ export function usePrivateThread(rootId: number | null): [PrivateThreadState | n
       fetch(`/api/conversations/homeroom-bot/threads/${rootId}`, { credentials: 'same-origin' })
         .then((res) => (res.ok ? res.json() : null))
         .then((data) => {
-          if (!data || typeof data.state !== 'string') return;
-          noteThreadName(rootId, data.title);
-          if (live) setWhere(data);
+          const next = privateThreadStateOf(data);
+          if (!next) return;
+          noteThreadName(rootId, next.title);
+          if (live) setWhere(next);
         })
         .catch(() => {});
     };
@@ -344,9 +376,14 @@ export function usePrivateThread(rootId: number | null): [PrivateThreadState | n
     // #6764: an automatic title written after the bot's answer reaches an
     // open head without a reload, as the lists re-read on the same push.
     window.addEventListener('homeroom-bot-work-changed', read);
+    // 4 Dec 2026: the head's lines follow the thread's cards and its draft.
+    window.addEventListener(PRIVATE_THREAD_EVENT, read);
+    window.addEventListener(LIVE_DRAFT_EVENT, read);
     return () => {
       live = false;
       window.removeEventListener('homeroom-bot-work-changed', read);
+      window.removeEventListener(PRIVATE_THREAD_EVENT, read);
+      window.removeEventListener(LIVE_DRAFT_EVENT, read);
     };
   }, [rootId]);
   return [where, setWhere];

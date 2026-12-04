@@ -14,6 +14,7 @@ import { useReleaseNow } from '../../lib/use-release-now';
 import * as api from './api';
 import { afterYesWords, countOf, waitingWords, type AfterYes } from './approval-words';
 import { approvedHere, ensureBotActivity, loadBotActivity, noteApprovedHere, useBotActivity } from './bot-activity-store';
+import { NudgeButton, NudgeSaid, useNudge, type Nudge } from './bot-nudge';
 import { botMeta } from './bot-question';
 import { quoteInComposer } from './store';
 import type {
@@ -421,6 +422,42 @@ export interface ReadyCardViewProps {
   /** For a test: the moment and the locale the day it goes live is worded in. */
   now?: Date;
   locale?: string;
+  /** 4 Dec 2026: the change the card is of, for its public thread and its nudge. */
+  sessionId?: number | null;
+  /** 4 Dec 2026: the nudge of the people it still waits on (./bot-nudge.tsx); none, no button. */
+  nudge?: Nudge | null;
+}
+
+/**
+ * Pure (4 Dec 2026, one thread, every step): what an approved card that
+ * still waits on other people adds under its line: how many approvals are in
+ * of how many it needs, and who a nudge would go to. Null for any other
+ * card: one not approved by its reader, one with nothing left but going
+ * live, or one whose approvals are in and waits on something else.
+ */
+export function waitingOnOthers(
+  state: ReadyCardState, next: HomeroomBotGoesLive | null, needed: number | null,
+): { yes: number | null; needed: number | null; names: string[]; more: number } | null {
+  if (state !== 'approved' || !next || next.soon || next.waits || !(next.missing > 0)) return null;
+  const total = needed !== null && needed >= next.missing ? needed : null;
+  return {
+    yes: total !== null ? total - next.missing : null,
+    needed: total,
+    names: next.waitingOn || [],
+    more: Math.max(Number(next.more) || 0, 0),
+  };
+}
+
+/**
+ * Pure (4 Dec 2026): the change's public thread, from its card: its
+ * request's page when the card names the request, else the change's own.
+ */
+export function publicThreadHref(meta: Pick<HomeroomBotMeta, 'appSlug' | 'issueNumber' | 'firstVersion' | 'sessionId'>, sessionId: number | null = null): string | null {
+  if (!meta.appSlug) return null;
+  const n = Number(meta.issueNumber);
+  if (Number.isInteger(n) && n > 0 && !meta.firstVersion) return `#app/${encodeURIComponent(meta.appSlug)}/dev/issues/${n}`;
+  const change = typeof meta.sessionId === 'number' && meta.sessionId > 0 ? meta.sessionId : sessionId;
+  return change ? `#app/${encodeURIComponent(meta.appSlug)}/dev/proposals/${change}` : null;
 }
 
 /**
@@ -435,6 +472,7 @@ export function readyMoving(state: ReadyCardState, next: HomeroomBotGoesLive | n
 /** One card, from its message and its state: pure, so a test can draw every state. */
 export function ReadyCardView({
   meta, state, actions, fresh = null, error = null, busy = false, onPress, goesLive = null, now, locale,
+  sessionId = null, nudge = null,
 }: ReadyCardViewProps) {
   const t = useMessages('messages');
   const canApprove = actions.some((action) => action.type === 'vote');
@@ -458,6 +496,10 @@ export function ReadyCardView({
   const requestKey = meta.appSlug && Number.isInteger(n) && n > 0 && !meta.firstVersion
     ? `${meta.appSlug}#${n}`
     : undefined;
+  // 4 Dec 2026: approved by its reader and still waiting on others: how many
+  // approvals are in, a nudge for the people it waits on, and its public thread.
+  const others = waitingOnOthers(state, next, countOf(fresh?.approval?.needed) ?? countOf(meta.ready?.needed));
+  const publicHref = others ? publicThreadHref(meta, sessionId) : null;
   return (
     <div
       className="mt-1 flex max-w-[480px] flex-col gap-2.5 rounded-2xl bg-[color:var(--messages-surface)] px-3 py-2.5"
@@ -487,7 +529,19 @@ export function ReadyCardView({
           {waiting ? <p className="text-[0.8125rem] leading-[1.125rem] text-zinc-500 dark:text-zinc-400" data-bot-ready-waiting="">{waiting}</p> : null}
         </div>
       </div>
+      {others && others.yes !== null && others.needed !== null ? (
+        <p className="bot-ready-count" data-bot-ready-count="">{t('messages:ready.approvals', { yes: others.yes, count: others.needed })}</p>
+      ) : null}
       {line ? <p className="messages-bot-answered" role="status">{line}</p> : null}
+      {others && ((nudge && others.names.length) || publicHref) ? (
+        <div className="messages-bot-answers bot-plan-acts" role="group" aria-label={t('messages:ready.waitingActs')} data-bot-ready-waiting-acts="">
+          {nudge && others.names.length ? (
+            <NudgeButton nudge={nudge} names={others.names} more={others.more} className="messages-bot-secondary" hook={{ 'data-bot-ready-action': 'nudge' }} />
+          ) : null}
+          {publicHref ? <a className="bot-plan-link" href={publicHref} data-bot-ready-action="open">{t('messages:ready.openPublic')}</a> : null}
+        </div>
+      ) : null}
+      {others && nudge ? <NudgeSaid nudge={nudge} /> : null}
       {actions.length ? (
         <div className="messages-bot-answers" role="group" aria-label={t('messages:bot.ready.choices')}>
           {actions.map((action) => (
@@ -538,6 +592,12 @@ export function BotReadyCard({ message, conversationId }: { message: Conversatio
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const t = useMessages('messages');
+  // 4 Dec 2026: the change the card is of, for its nudge and its public
+  // thread: the one it was sent for, else its Try it's or its Approve's.
+  const changeId = (typeof meta?.sessionId === 'number' && meta.sessionId > 0 ? meta.sessionId : null)
+    || (meta?.actions || []).find((action) => (action.type === 'preview' || action.type === 'vote') && typeof action.sessionId === 'number')?.sessionId
+    || null;
+  const nudge = useNudge(changeId);
   if (!meta?.ready) return null;
   const all = meta.actions || [];
   // #5483: a Yes cast here is kept for the page's lifetime, at the version it
@@ -597,6 +657,7 @@ export function BotReadyCard({ message, conversationId }: { message: Conversatio
   return (
     <ReadyCardView
       meta={meta} state={state} actions={actions} fresh={fresh} error={error} busy={busy} goesLive={goesLive || kept?.goesLive || null}
+      sessionId={changeId} nudge={changeId ? nudge : null}
       onPress={(action) => { void press(action); }}
     />
   );

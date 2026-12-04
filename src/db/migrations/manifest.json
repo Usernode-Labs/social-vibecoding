@@ -680,6 +680,21 @@
       "id": "demo-accounts",
       "sha256": "5d4f4fcd997cc750f4ad2266a1eb271821cb88c26a3755d7859cf12b1ab4420d",
       "schemaSha256": "9c518a9d9595eca52d480defa067b05bf1fbd26cf756b8f4d706bf878ce48e1b"
+    },
+    {
+      "id": "live-drafts-title",
+      "sha256": "2d26cb0d8f94d074e58e82a4ac25b123d7d819bfa95a5458c5dba962058fc004",
+      "schemaSha256": "15713f91f78ade6a048e59d3660c8982d195f672c89b86a907548dc9c95fad58"
+    },
+    {
+      "id": "live-drafts-undo",
+      "sha256": "e16cbe00f274d43640f5f0e2d505dcae0eb738db851f70a9e9afab060a7729a8",
+      "schemaSha256": "3b686b5ce46d9f8f958527f9a4e4493a818ddd7b9930d3be3b0aee732ec2f240"
+    },
+    {
+      "id": "bot-request-holds",
+      "sha256": "1ba1070eedd6e0613d0ab68e12a7f3c062b263d07822098b846ccbab00e90391",
+      "schemaSha256": "6a985714d13f7cfeb9a4d231f37482d5accb55790b9a687468864b2fc7c728da"
     }
   ]
 }

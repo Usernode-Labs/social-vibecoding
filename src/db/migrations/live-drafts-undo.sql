@@ -1,0 +1,22 @@
+-- 4 Dec 2026: the last change in a live draft can be undone
+-- (services/live-drafts.js undoLast, POST /api/live-drafts/:id/undo). The
+-- undo is one more commit on the draft's branch that puts back every file
+-- the change touched, and the change's row in live_draft_edits is deleted.
+-- That commit is not an edit, so it has no row of its own, yet the draft's
+-- head is now a commit no edit names, and the rule that counts the edits
+-- "not in the proposal yet" finds the proposal's edits by the commit the
+-- proposal is at (live_drafts.proposed_head_sha). A proposal moved to such
+-- a head by Update proposal would match no edit, and every edit would read
+-- as not in it.
+--
+--   restored_sha  the undo commit after which the draft's code is this
+--                 edit's again: set on the newest edit left when the one
+--                 after it is undone, unless the proposal is already at
+--                 this edit. An edit is the one the proposal is at when
+--                 proposed_head_sha is its commit_sha or its restored_sha.
+--                 NULL for an edit nothing was undone back to, as every
+--                 edit before this was.
+--
+-- Only ADDS a nullable column, so a build from before keeps reading and
+-- writing live_draft_edits as it did. The table stays staging:private.
+ALTER TABLE live_draft_edits ADD COLUMN IF NOT EXISTS restored_sha VARCHAR(40);

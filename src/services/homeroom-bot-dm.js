@@ -1018,9 +1018,19 @@ async function storyAppId(pool, metadata, root) {
 async function sendDm(pool, {
   bot, userId, content, metadata = null, idempotencyKey = null, objects = null, replyToId = null, withoutCards = null,
   moment = undefined, threadRootId = undefined, hello = null, card = null, postKind = null, thread = null,
-  keepSuggestions = false,
+  keepSuggestions = false, home = null,
 }) {
   if (!bot?.id || !userId) return null;
+  // 4 Dec 2026: `home`, the first message of the private thread a request
+  // was posted from (threadHomeOf). Its news is said there: the thread is
+  // where the person follows the change. It names the thread outright, and
+  // it rings nothing by itself (the request's stage rings its requester's
+  // bell, services/work-state.js) unless the caller says a moment.
+  const homeRoot = conversations.strictId(home);
+  if (homeRoot) {
+    threadRootId = homeRoot;
+    if (moment === undefined) moment = null;
+  }
   // Step 4 (11 Nov 2026): this is the bot's posting function's transport for
   // a person's chat with it (services/bot-post.js): every message, and every
   // one its rules refuse, is recorded there, keyed by its idempotency key in
@@ -1038,8 +1048,10 @@ async function sendDm(pool, {
   // its requester's bell rings from its stage (services/work-state.js).
   // Nothing about it goes into Main Chat, a request card's thread or a
   // private thread. A first version's news is the exception: it has no
-  // request page yet.
-  if (conversations.isRequestNewsMeta(metadata)) {
+  // request page yet. 4 Dec 2026: so is the news of a request posted from a
+  // private thread, said in that thread (`home`); every other request's is
+  // as quiet as before.
+  if (conversations.isRequestNewsMeta(metadata) && !homeRoot) {
     log.info('homeroom-bot-dm', 'A request\'s news is said on its page, not sent', {
       userId, kind: metadata?.kind || null, issueNumber: metadata?.issueNumber || null,
     });
@@ -1059,6 +1071,15 @@ async function sendDm(pool, {
     conversationId: opened.conversationId, userId, threadRootId, replyToId, metadata, thread,
   });
   const root = place.root || null;
+  // A request's news with a home goes there or nowhere: a home that is gone
+  // (its first message deleted with nothing under it) never opens a thread.
+  if (homeRoot && Number(root) !== homeRoot) {
+    log.info('homeroom-bot-dm', 'A request\'s thread is gone; its news is said on its page, not sent', {
+      userId, kind: metadata?.kind || null, issueNumber: metadata?.issueNumber || null,
+    });
+    await record('refused');
+    return null;
+  }
   if (root) input.thread_root_id = root;
   else {
     // The line that opens a thread for what they asked quotes it (quotable).
@@ -1676,6 +1697,86 @@ async function requestStart(pool, { userId, appId, issueNumber }) {
   return rows[0]?.reply_to_id ?? null;
 }
 
+// ── A request's thread home (4 Dec 2026) ─────────────────────────────────
+//
+// On 5 Nov 2026 a request's news was taken out of the chat with the bot
+// (docs/plans/bot-one-model.md, decision 6 and step 4): it is said on the
+// request's own page. One kind of request is the exception since 4 Dec 2026:
+// one its requester posted from a private thread with the bot (the plan card
+// there, Build it or Just post it), or one they opened a thread about. That
+// thread is where they follow the change, so its news is said there: one
+// activity card updated in place, and a new message only when the bot needs
+// them (a question, a plan to agree, a change ready to approve, a stop) or it
+// is done (live). Every other request stays exactly as quiet as before.
+
+// The private threads that are a conversation about work. Never the bot's
+// hello, Earlier chat or a note of its own (nobody asked for anything there),
+// and never a first version's thread, whose news has its own rules.
+const HOME_THREAD_KINDS = Object.freeze(['draft_request', 'draft_reply', 'idea', 'ask', 'design']);
+
+/**
+ * The private thread request `issueNumber` on `appId` is followed in by
+ * `userId`, its requester: { rootId, cardMessageId, conversationId }, or
+ * null. It is the thread they posted the request from (their decided
+ * `file_request` card that carries its number, said in a thread of theirs),
+ * the newest when there are several; else the thread they opened about the
+ * request. A thread that is done is no home: its head says so, and writing
+ * in it brings it back. `cardMessageId` is the card the request was posted
+ * from (null for a thread about it). Reads only.
+ */
+async function threadHomeOf(pool, { appId, issueNumber, userId }) {
+  const n = Number(issueNumber);
+  const app = Number(appId);
+  const who = Number(userId);
+  if (!(app > 0) || !(who > 0) || !Number.isInteger(n) || n <= 0) return null;
+  const { rows: [posted] = [] } = await pool.query(
+    `SELECT p.root_message_id, p.conversation_id, c.message_id
+       FROM bot_cards c
+       JOIN conversation_messages m ON m.id = c.message_id AND m.deleted_at IS NULL
+       JOIN private_threads p ON p.root_message_id = COALESCE(m.thread_root_id, m.id) AND p.user_id = c.user_id
+      WHERE c.place = 'dm' AND c.kind = 'file_request' AND c.status = 'done'
+        AND c.user_id = $1 AND c.app_id = $2 AND c.issue_number = $3
+        AND p.state <> 'done' AND p.kind = ANY($4::text[])
+      ORDER BY c.id DESC
+      LIMIT 1`,
+    [who, app, n, HOME_THREAD_KINDS],
+  );
+  if (posted) {
+    return {
+      rootId: Number(posted.root_message_id), cardMessageId: Number(posted.message_id),
+      conversationId: Number(posted.conversation_id) || null,
+    };
+  }
+  const { rows: [about] = [] } = await pool.query(
+    `SELECT p.root_message_id, p.conversation_id
+       FROM private_threads p
+       JOIN conversation_messages m ON m.id = p.root_message_id
+      WHERE p.user_id = $1 AND p.app_id = $2 AND p.about_kind = 'request' AND p.about_number = $3
+        AND p.state <> 'done' AND p.kind = ANY($4::text[])
+      ORDER BY p.id DESC
+      LIMIT 1`,
+    [who, app, n, HOME_THREAD_KINDS],
+  );
+  return about
+    ? { rootId: Number(about.root_message_id), cardMessageId: null, conversationId: Number(about.conversation_id) || null }
+    : null;
+}
+
+/**
+ * threadHomeOf for a caller whose news is best-effort: a read that fails is
+ * no home (the request stays quiet, as before), logged. Never throws.
+ */
+async function threadHomeFor(pool, { appId, issueNumber, userId }) {
+  try {
+    return await threadHomeOf(pool, { appId, issueNumber, userId });
+  } catch (err) {
+    log.warn('homeroom-bot-dm', 'Could not read a request\'s thread home (its news stays on its page)', {
+      appId, issueNumber, err: err.message,
+    });
+    return null;
+  }
+}
+
 // ── The weekly allowance ─────────────────────────────────────────────────
 
 /**
@@ -1754,6 +1855,17 @@ function weekKey(now = new Date()) {
  * (homeroom-bot-mayor.js start_request). `line` (#4097), the request's line,
  * leads it when it is said outside the request's thread.
  */
+/**
+ * Pure (4 Dec 2026): the same stop said in a request's thread home, where
+ * it is a message of its own: when the time comes back, and that the build
+ * starts by itself then.
+ */
+function homeOverAllowanceText({ line = null, appName, group = false }) {
+  const said = 'Your building time for this week is used up. It comes back on Monday, and I\'ll start building this by myself then.'
+    + (group ? ` Someone else in ${appName} can ask me to build it sooner.` : '');
+  return line ? `${line}\n\n${said}` : said;
+}
+
 function overAllowanceText({ line = null, appName, group = false }) {
   const said = group
     ? `On hold until Monday: your building time for this week is used up. Someone else in ${appName} can ask me for it sooner.`
@@ -1800,6 +1912,29 @@ async function noteOverAllowance(pool, { settings, requester, payer = null, app,
       bot, userId: who.userId, app, issueNumber, step: 'on_hold', key: `hrbot-step-held-${app.id}-${issueNumber}-${weekKey()}`,
       content: overAllowanceText({ appName, group }),
     });
+    // 4 Dec 2026: and its thread home, when it has one, says it as a stop:
+    // when the time comes back, that the build starts by itself then, and
+    // one button. Once a week per request (its key); the bell's notice
+    // below is the ring.
+    const home = requester && !requester.firstVersion
+      ? await threadHomeFor(pool, { appId: app.id, issueNumber, userId: who.userId }) : null;
+    if (home) {
+      const sender = bot || await botAccount(pool);
+      if (sender) {
+        await sendDm(pool, {
+          bot: sender, userId: who.userId, home: home.rootId,
+          idempotencyKey: `hrbot-home-held-${app.id}-${issueNumber}-${weekKey()}`,
+          content: homeOverAllowanceText({ line: requestLine(context), appName, group }),
+          metadata: {
+            kind: 'allowance', inform: true, appSlug: app.slug, appName, issueNumber: Number(issueNumber),
+            ...(context.issueTitle ? { issueTitle: context.issueTitle } : {}),
+            actions: [HOME_DROP_ACTION], status: 'open',
+          },
+        }).catch((err) => log.warn('homeroom-bot-dm', 'Could not say a held build in its thread home', {
+          app: app.slug, issueNumber, err: err.message,
+        }));
+      }
+    }
   }
   // One notice for every held request, in the bell.
   return require('./homeroom-bot-notices').ring(pool, {
@@ -2453,7 +2588,14 @@ async function relayIssuePost({
   // post does not tag them either (untaggedRequester reads `quiet`). A first
   // version's news is still told, as it has no request page yet.
   const asked = await requesterOf(pool, app.id, issueNumber);
-  if (asked && !asked.firstVersion) {
+  // 4 Dec 2026: but a request posted from a private thread, or with a thread
+  // opened about it, is followed there (threadHomeOf): its news is said in
+  // that thread, by the rules below. A durable caller (`strict`) retries a
+  // read that failed; anybody else's request stays quiet on one.
+  const home = asked && !asked.firstVersion
+    ? await (strict ? threadHomeOf : threadHomeFor)(pool, { appId: app.id, issueNumber, userId: asked.userId })
+    : null;
+  if (asked && !asked.firstVersion && !home) {
     // Newer news on a request closes a question still open from before in
     // their chat with the bot (its stage then reads where the request is,
     // not a question nobody will answer there), as it did when the news was
@@ -2486,8 +2628,11 @@ async function relayIssuePost({
     dm = { ...dm, tries: tries?.n || 0 };
   }
   // #3767 / one story: the request's card in their chat with the bot, whose
-  // thread everything about the request is said in.
-  const shown = await cardShown(pool, requester.userId, app.id, issueNumber);
+  // thread everything about the request is said in. A request with a thread
+  // home has its card in that thread, among whatever else the thread holds:
+  // its news is said in the thread itself, names the request, and adds no
+  // quiet line (where it stands is the card's to show, and the head's).
+  const shown = home ? null : await cardShown(pool, requester.userId, app.id, issueNumber);
   const context = {
     appName: app.name || app.slug,
     appSlug: app.slug,
@@ -2511,7 +2656,7 @@ async function relayIssuePost({
       return { conversationId: null, messageId: null, stale: true, userId: requester.userId, username: requester.username };
     }
   }
-  if (cardOnly(kind, dm)) {
+  if (cardOnly(kind, dm) || (home && homeQuiet(kind, dm))) {
     // Their card and tray read it from the records; the post does not tag
     // them for it either (untaggedRequester). It is still the request's
     // newest news: a question about it is not waiting for an answer now.
@@ -2628,6 +2773,9 @@ async function relayIssuePost({
   };
   if (!metadata.said) delete metadata.said;
   if (!metadata.waiting) delete metadata.waiting;
+  // 4 Dec 2026: a stop said in the request's thread home offers what a tap
+  // can do there (homeStopActions): Try again, Change the plan, Drop it.
+  if (home && metadata.actions === STUCK_ACTIONS[kind]) metadata.actions = homeStopActions(kind, dm);
   // #6752: a request filed on the wrong project offers the close vote
   // instead (its folded offer below), not a Go ahead that would build it.
   if (dm.wrongProject && STUCK_ACTIONS[kind]) {
@@ -2646,7 +2794,7 @@ async function relayIssuePost({
   }) : null;
   if (offer) Object.assign(metadata, offer.metadata);
   // Step 3: its card is written with the message (sendDm `card`).
-  const started = shown ? null : await requestStart(pool, { userId: requester.userId, appId: app.id, issueNumber });
+  const started = shown || home ? null : await requestStart(pool, { userId: requester.userId, appId: app.id, issueNumber });
   const sent = await sendDm(pool, {
     bot,
     userId: requester.userId,
@@ -2658,7 +2806,12 @@ async function relayIssuePost({
     objects: dm.card ? [] : cardsFor(kind, dm, app, issueNumber).filter((c) => !(shown && c.type === 'issue')),
     // #3707: news about a request they started here points back at it.
     replyToId: started,
-    ...(shown ? { threadRootId: shown.messageId } : await outsideCardThread(pool, started)),
+    // 4 Dec 2026: in its thread home, when it has one (sendDm `home`: it
+    // rings nothing there; the request's stage rings its requester's bell).
+    // The request's own card is not attached again there: the thread is
+    // about it.
+    ...(home ? { home: home.rootId, objects: dm.card ? [] : cardsFor(kind, dm, app, issueNumber).filter((c) => c.type !== 'issue') }
+      : shown ? { threadRootId: shown.messageId } : await outsideCardThread(pool, started)),
     // 16 Oct 2026: said, and rings nothing (`quiet`, homeroom-bot.js
     // actOnVerdict): an older request's first read that is not ready to
     // try, and a request that names who builds it. Its card and the bot's
@@ -2707,10 +2860,53 @@ async function relayIssuePost({
     });
     return told;
   }
-  log.info('homeroom-bot-dm', 'Told the requester in their DM', {
+  log.info('homeroom-bot-dm', home ? 'Told the requester in the request\'s thread home' : 'Told the requester in their DM', {
     app: app.slug, issueNumber, kind, userId: requester.userId, question: asks,
   });
   return told;
+}
+
+/**
+ * Pure (4 Dec 2026): news that is no message in a request's thread home,
+ * beyond what is quiet everywhere (cardOnly): a build waiting its turn (the
+ * project's builds or the bot's changes are all in use), which the thread's
+ * head line says, and a build that did not finish while the bot is already
+ * trying it again by itself (a retry owed, or an upload GitHub refused for
+ * now): nothing is asked of them, and the card says where it is.
+ */
+function homeQuiet(kind, dm = null) {
+  if (typeof kind === 'string' && kind.startsWith('held_')) return true;
+  if (kind !== 'build_failed') return false;
+  return dm?.retrying === true || buildFailedCause(dm?.reason).cause === 'push';
+}
+
+// What to tap under a stop said in a request's thread home. Try again is
+// STUCK_ACTIONS' own (the person's words, quoting the stop: the bot's turn
+// starts the request again, homeroom-bot-mayor.js start_request). Change the
+// plan quotes the stop in the box for them to write what should be different.
+// Drop it is their words to the bot too, which offers to close the request
+// or withdraw its change: nothing is dropped without their second tap there.
+const STUCK_ACTIONS_TRY_AGAIN = Object.freeze({ id: 'try_again', label: 'Try again', style: 'primary', type: 'prompt', quote: true });
+const HOME_DROP_ACTION = Object.freeze({ id: 'drop', label: 'Drop it', style: 'secondary', type: 'prompt', quote: true });
+const HOME_BUILD_FAILED_ACTIONS = Object.freeze([
+  STUCK_ACTIONS_TRY_AGAIN,
+  Object.freeze({ id: 'change_plan', label: 'Change the plan', style: 'secondary', type: 'reply' }),
+  HOME_DROP_ACTION,
+]);
+
+/**
+ * Pure: the buttons under a stop in a request's thread home (STUCK_ACTIONS
+ * for a first version's). A build that did not finish offers Try again,
+ * Change the plan and Drop it; one that starts again by itself (it waits for
+ * building credit) or that a person stopped offers no Change the plan, and
+ * only what a tap can do: Drop it, and Try again after a person's stop.
+ */
+function homeStopActions(kind, dm = null) {
+  if (kind !== 'build_failed') return STUCK_ACTIONS[kind];
+  const cause = buildFailedCause(dm?.reason).cause;
+  if (cause === 'credit') return [HOME_DROP_ACTION];
+  if (cause === 'stopped') return [STUCK_ACTIONS_TRY_AGAIN, HOME_DROP_ACTION];
+  return HOME_BUILD_FAILED_ACTIONS;
 }
 
 // One story: the quiet line that says a change is built and being tried.
@@ -2906,13 +3102,18 @@ async function sendPlanCard(pool, { app, issueNumber, runId, plan, bot, ws = nul
   // plan is asked on its request's page, where it is posted; no card goes to
   // the requester's chat with the bot, so nothing is tried and retried here
   // (homeroom-bot.js sendRunPlan: a stop on a complicated plan waits).
-  if (plan.complicated === true) return { messageId: null, stop: 'on_request' };
+  // 4 Dec 2026: but one whose request has a thread home (threadHomeOf) is
+  // also asked there, as a card with its Build it: a plan to agree is one of
+  // the times the bot needs its requester.
+  const home = plan.complicated === true && !requester.firstVersion
+    ? await threadHomeFor(pool, { appId: app.id, issueNumber, userId: requester.userId }) : null;
+  if (plan.complicated === true && !home) return { messageId: null, stop: 'on_request' };
   const name = app.name || app.slug;
   const questions = (plan.questions || []).slice(0, 2);
   // #4488: a complicated change on an existing project: not a first version,
   // with its spec (read on the request, whose card goes under the plan).
   const complicated = plan.complicated === true;
-  const planStarted = await requestStart(pool, { userId: requester.userId, appId: app.id, issueNumber });
+  const planStarted = home ? null : await requestStart(pool, { userId: requester.userId, appId: app.id, issueNumber });
   // Step 3 (11 Nov 2026): Build it's card, written with the plan's message
   // (sendDm `card`); it names its request, whose standing retires it once
   // the plan stops waiting (bot-cards.js retireFor).
@@ -2935,17 +3136,20 @@ async function sendPlanCard(pool, { app, issueNumber, runId, plan, bot, ws = nul
       },
       actionId: null, status: 'open',
     },
-    ...(complicated ? { objects: cardsFor(PLAN_KIND, {}, app, issueNumber) } : {}),
+    ...(complicated && !home ? { objects: cardsFor(PLAN_KIND, {}, app, issueNumber) } : {}),
     // 13 Oct 2026: a plan its maker already decided on the made screen
     // (homeroom-bot.js planFromEarly) rings nothing: it is built at once.
     ...(quiet ? { moment: null } : {}),
+    // In the request's thread home (sendDm `home`: the request's stage
+    // rings its requester's bell, not this message).
+    ...(home ? { home: home.rootId } : {}),
     replyToId: planStarted,
     // B02 (audit 2 Nov 2026): never under a request's card, whose thread only
     // opens its page or hub: in Main, where a plan waiting on them is drawn
     // whole, or in the private thread the request started in, where every
     // door to the plan follows it (waitingPlan's threadRootId, the track's
     // askThreadId).
-    ...await outsideCardThread(pool, planStarted),
+    ...(home ? {} : await outsideCardThread(pool, planStarted)),
   });
   if (!sent?.messageId) return null;
   if (sent.duplicate) return sent;
@@ -3010,9 +3214,14 @@ async function closePlanCards(pool, runIds, { stopped = false, ws = null, bot = 
       if (!stopped) continue;
       try {
         sender = sender || await botAccount(pool);
+        // 4 Dec 2026: a plan asked in its request's thread home says there
+        // that it stopped; any other request's plan says so on its page.
+        const home = row.first_version ? null
+          : await threadHomeFor(pool, { appId: row.app_id, issueNumber: row.issue_number, userId: row.user_id });
         await sendDm(pool, {
           bot: sender,
           userId: row.user_id,
+          ...(home ? { home: home.rootId } : {}),
           content: planStoppedText(row.app_name),
           // The request it is about, as a card: a bot message quotes only
           // the person's own (quotable).
@@ -3894,12 +4103,16 @@ async function approvalState(pool, { sessionId, userId = null }) {
     kind: 'pr', id, openedAt: session.opened_at,
     explicitApproval: session.explicit_approval === true, authorId: session.user_id ?? null, fresh: true,
   });
-  const { rows: yes } = await pool.query(
-    `SELECT pv.user_id FROM pr_votes pv JOIN chat_sessions cs ON cs.id = pv.session_id
-      WHERE pv.session_id = $1 AND pv.vote = 'yes' AND ${countedVotePredicateSql('pv', 'cs')}`,
+  // 4 Dec 2026: the counted No votes too. Somebody who voted against it has
+  // answered: the change no longer waits on them (needsYesFrom), and the
+  // thread it was asked in says it is the asker's move (private-thread-changes.js).
+  const { rows: cast } = await pool.query(
+    `SELECT pv.user_id, pv.vote FROM pr_votes pv JOIN chat_sessions cs ON cs.id = pv.session_id
+      WHERE pv.session_id = $1 AND pv.vote IN ('yes', 'no') AND ${countedVotePredicateSql('pv', 'cs')}`,
     [id],
   );
-  const yesIds = new Set(yes.map((r) => Number(r.user_id)));
+  const yesIds = new Set(cast.filter((r) => r.vote === 'yes').map((r) => Number(r.user_id)));
+  const noIds = new Set(cast.filter((r) => r.vote === 'no').map((r) => Number(r.user_id)));
   const who = Number(userId) || null;
   const counts = !!who && (electorate.approverIds == null || electorate.approverIds.map(Number).includes(who));
   const already = !!who && yesIds.has(who);
@@ -3908,7 +4121,7 @@ async function approvalState(pool, { sessionId, userId = null }) {
   const have = Math.max(Number(gate.qualifiedYes) || 0, 0);
   const missing = gate.thresholdMet ? 0 : Math.max(needed - have, 1);
   return {
-    session, gov, electorate, gate, yesIds, needed, have, missing,
+    session, gov, electorate, gate, yesIds, noIds, needed, have, missing,
     counts, already,
     last: !firstVersion && counts && !already && have + 1 >= needed,
     audience: session.audience,
@@ -3945,7 +4158,7 @@ async function needsYesFrom(pool, state, { except = [] } = {}) {
       ids = rows.map((r) => r.user_id);
     }
   }
-  const skip = new Set([...state.yesIds, Number(state.session.user_id), ...except.map(Number)]);
+  const skip = new Set([...state.yesIds, ...(state.noIds || []), Number(state.session.user_id), ...except.map(Number)]);
   const wanted = [...new Set(ids.map(Number))].filter((n) => Number.isInteger(n) && !skip.has(n));
   if (!wanted.length) return [];
   const { rows } = await pool.query(
@@ -4234,9 +4447,524 @@ async function readyApproval(pool, sessionId, userId, work = null) {
       approved: !!state.already,
       waitingOn: names.slice(0, 3),
       more: Math.max(names.length - 3, 0),
+      // Somebody's counted No is in (4 Dec 2026): the asker's move.
+      ...((state.noIds?.size || 0) > 0 ? { against: true } : {}),
     },
     ...(state.already ? { goesLive: goesLiveAfterYes(state.gate, names, work) } : {}),
   };
+}
+
+// ── Waiting on other people's votes (4 Dec 2026) ─────────────────────────
+//
+// A change that has its requester's Yes and still waits on other people is
+// theirs to move along from the private thread they follow it in: Nudge
+// reminds the people it waits on (nudgeApprovers, the route
+// POST /api/conversations/homeroom-bot/nudge/:sessionId), the bot comes back
+// once after a day to offer it (sweepWaitingVotes), and a vote against is
+// said there with the voter's reason (noteVoteAgainst).
+
+// What remembers a nudge: one row of `events` per asker and change (no table
+// of its own). `vote_wait_said` is the bot's own come-back, once per epoch.
+const NUDGE_EVENT = 'vote_nudge';
+const WAIT_SAID_EVENT = 'vote_wait_said';
+const NUDGE_EVERY_MS = 24 * 60 * 60 * 1000;
+// The come-back: after a day of waiting, and never for a wait older than a week.
+const WAIT_SAID_AFTER_MS = 24 * 60 * 60 * 1000;
+const WAIT_SAID_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** A request's public thread, the page its change lives on. */
+function requestHrefOf(slug, issueNumber) {
+  return `#app/${encodeURIComponent(slug)}/dev/issues/${Number(issueNumber)}`;
+}
+
+/**
+ * One change, for whoever may act on its vote from the chat with the bot:
+ * its app, status, author, and the request the bot built it for with that
+ * request's requester (both null for a change of a person's own). Null when
+ * there is no such change.
+ */
+async function changeForAsker(pool, sessionId) {
+  const { rows: [row] = [] } = await pool.query(
+    `SELECT cs.id, cs.user_id, cs.status, cs.approval_epoch, cs.pr_title, a.id AS app_id, a.slug, a.name,
+            (SELECT r.issue_number FROM homeroom_bot_runs r
+              WHERE r.proposal_session_id = cs.id OR r.build_session_id = cs.id
+              ORDER BY r.id DESC LIMIT 1) AS issue_number
+       FROM chat_sessions cs JOIN apps a ON a.id = cs.app_id
+      WHERE cs.id = $1 AND cs.is_headless IS NOT TRUE`,
+    [Number(sessionId)],
+  );
+  if (!row) return null;
+  const issueNumber = Number(row.issue_number) || null;
+  return {
+    sessionId: Number(row.id), authorId: Number(row.user_id) || null, status: row.status,
+    epoch: Number(row.approval_epoch) || 0, title: row.pr_title || null,
+    app: { id: Number(row.app_id), slug: row.slug, name: row.name },
+    issueNumber,
+    requester: issueNumber ? await requesterOf(pool, Number(row.app_id), issueNumber) : null,
+  };
+}
+
+/** Pure: the day a nudge is counted on (UTC), for its notification's detail. */
+function nudgeDay(now = new Date()) {
+  return now.toISOString().slice(0, 10).replace(/-/g, '');
+}
+
+/**
+ * Nudge: `user` asks the people one change still waits on to look at it.
+ * Theirs to ask when they made the change or asked Homeroom bot for it;
+ * anybody else's is no such change. Each person it waits on (needsYesFrom,
+ * never the asker) gets the bell's "ready to try" row and its push again
+ * (kind `change_ready`, their Changes ready setting respected), at most once
+ * a day per person, and the asker may nudge a change once in 24 hours
+ * (`events`, type `vote_nudge`).
+ * Resolves { ok: true, nudged: [username], count }, or
+ * { ok: false, status, code, error, retryAt? }: 404 `not_found`, 409
+ * `nothing_to_nudge` (not up for a vote, nobody left to ask, or nobody who
+ * can be told), 409 `too_soon` with `retryAt`. Throws on a failed read.
+ */
+async function nudgeApprovers(pool, config, { user, sessionId, deps = {} } = {}) {
+  const id = Number(sessionId);
+  const who = Number(user?.id);
+  const none = { ok: false, status: 404, code: 'not_found', error: 'No such change.' };
+  if (!Number.isInteger(id) || id <= 0 || !Number.isInteger(who) || who <= 0) return none;
+  const change = await changeForAsker(pool, id);
+  if (!change || (change.authorId !== who && Number(change.requester?.userId) !== who)) return none;
+  const nothing = (error) => ({ ok: false, status: 409, code: 'nothing_to_nudge', error });
+  if (change.status !== 'promoted') return nothing('It is not waiting on anybody\'s vote now.');
+  const state = await approvalState(pool, { sessionId: id, userId: who });
+  const waiting = state && state.missing > 0 ? await needsYesFrom(pool, state, { except: [who] }) : [];
+  if (!waiting.length) return nothing('Nobody is left to nudge.');
+  const told = await require('./notification-preferences').filterUsersByCategory(pool, {
+    userIds: waiting, appId: change.app.id, categoryKey: 'changes_ready',
+  });
+  if (!told.length) return nothing('The people it waits on have turned these reminders off.');
+  const now = deps.now instanceof Date ? deps.now : new Date();
+  const detail = `epoch:${change.epoch}:nudge:${nudgeDay(now)}`;
+  const client = await pool.connect();
+  let rows = [];
+  try {
+    await client.query('BEGIN');
+    // One asker's two taps decide in turn.
+    await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`hrbot-vote-nudge:${id}:${who}`]);
+    const { rows: [last] = [] } = await client.query(
+      `SELECT created_at FROM events
+        WHERE event_type = $1 AND session_id = $2 AND user_id = $3
+          AND created_at > $4::timestamptz - ($5::bigint * INTERVAL '1 millisecond')
+        ORDER BY created_at DESC LIMIT 1`,
+      [NUDGE_EVENT, id, who, now.toISOString(), NUDGE_EVERY_MS],
+    );
+    if (last) {
+      await client.query('ROLLBACK');
+      return {
+        ok: false, status: 409, code: 'too_soon', error: 'You nudged them less than a day ago.',
+        retryAt: new Date(new Date(last.created_at).getTime() + NUDGE_EVERY_MS).toISOString(),
+      };
+    }
+    ({ rows } = await client.query(
+      `INSERT INTO notifications (user_id, app_id, session_id, source_user_id, kind, detail)
+       SELECT u, $2, $3, $4, 'change_ready', $5::text
+         FROM UNNEST($1::int[]) AS u
+        WHERE NOT EXISTS (
+          SELECT 1 FROM notifications n
+           WHERE n.user_id = u AND n.session_id = $3 AND n.kind = 'change_ready' AND n.detail = $5::text
+        )
+       RETURNING id, user_id, app_id, session_id, source_user_id, kind, detail, created_at`,
+      [told, change.app.id, id, who, detail],
+    ));
+    if (!rows.length) {
+      // Somebody else nudged the same people today: nobody is told twice.
+      await client.query('ROLLBACK');
+      return nothing('They were already nudged today.');
+    }
+    await client.query(
+      `INSERT INTO events (user_id, app_id, session_id, event_type, metadata, created_at)
+       VALUES ($1, $2, $3, $4, $5::jsonb, $6::timestamptz)`,
+      [who, change.app.id, id, NUDGE_EVENT, JSON.stringify({ told: rows.map((r) => Number(r.user_id)), epoch: change.epoch }), now.toISOString()],
+    );
+    await client.query('COMMIT');
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+  const notifications = deps.notifications || require('./notifications');
+  for (const row of rows) await notifications.hydrateAndPush(pool, row).catch(() => {});
+  const nudged = await usernamesOf(pool, rows.map((r) => Number(r.user_id)));
+  log.info('homeroom-bot-dm', 'Nudged the people a change waits on', { sessionId: id, userId: who, people: nudged.length });
+  return { ok: true, nudged, count: nudged.length };
+}
+
+/** Pure: "jo", "jo and sam", "jo, sam and 2 more", from who a change waits on. */
+function waitingNames(names, more = 0) {
+  const list = (names || []).filter((n) => typeof n === 'string' && n);
+  const extra = Math.max(Number(more) || 0, 0);
+  if (!list.length) return '';
+  if (list.length === 1) return extra ? `${list[0]} and ${extra} more` : list[0];
+  if (list.length === 2 && !extra) return `${list[0]} and ${list[1]}`;
+  return `${list[0]}, ${list[1]} and ${list.length - 2 + extra} more`;
+}
+
+/**
+ * Pure: the bot's come-back on a change that still waits on other people:
+ * its words and its two buttons, Nudge (the route above, action type
+ * `nudge`) and the request's public thread.
+ */
+function stillWaitingMessage({ line = null, names, slug, issueNumber, sessionId }) {
+  const who = waitingNames(names);
+  const said = `Still waiting on ${who}. Want me to nudge them?`;
+  return {
+    content: line ? `${line}\n\n${said}` : said,
+    actions: [
+      { id: 'nudge', label: names.length === 1 ? `Nudge ${names[0]}` : 'Nudge them', style: 'primary', type: 'nudge', sessionId: Number(sessionId) },
+      { id: 'open', label: 'Open public thread', style: 'secondary', type: 'open', target: requestHrefOf(slug, issueNumber) },
+    ],
+  };
+}
+
+/**
+ * The bot's refresh (sweepUnproposedBuilds runs it): a change of the bot's
+ * that has had its requester's Yes for a day and still waits on other people
+ * is said once, per version, in the request's thread home: "Still waiting on
+ * <name>. Want me to nudge them?" with Nudge and Open public thread. Quiet:
+ * it rings nothing, and counts as unread in the thread. A request with no
+ * thread home hears nothing. Resolves how many it said; never throws.
+ */
+async function sweepWaitingVotes(pool, deps = {}) {
+  try {
+    // Their Yes, whichever version it was cast on: whether it counts for
+    // this one is approvalState's to say, below (`already`).
+    const { rows } = await pool.query(
+      `SELECT cs.id AS session_id, cs.approval_epoch, a.id AS app_id, a.slug, a.name, r.issue_number, q.user_id
+         FROM chat_sessions cs
+         JOIN users bu ON bu.id = cs.user_id AND bu.username = $1
+         JOIN apps a ON a.id = cs.app_id
+         JOIN LATERAL (
+           SELECT x.issue_number FROM homeroom_bot_runs x WHERE x.proposal_session_id = cs.id ORDER BY x.id DESC LIMIT 1
+         ) r ON TRUE
+         JOIN homeroom_bot_requesters q
+           ON q.app_id = cs.app_id AND q.issue_number = r.issue_number AND q.first_version IS NOT TRUE
+         JOIN pr_votes pv ON pv.session_id = cs.id AND pv.user_id = q.user_id AND pv.vote = 'yes'
+        WHERE cs.status = 'promoted' AND cs.is_headless IS NOT TRUE
+          AND pv.created_at <= NOW() - ($2::bigint * INTERVAL '1 millisecond')
+          AND pv.created_at > NOW() - ($3::bigint * INTERVAL '1 millisecond')
+          AND NOT EXISTS (
+            SELECT 1 FROM events e
+             WHERE e.event_type = $4 AND e.session_id = cs.id AND e.user_id = q.user_id
+               AND e.metadata->>'epoch' = cs.approval_epoch::text
+          )
+        ORDER BY pv.created_at LIMIT 20`,
+      [BOT_USERNAME, WAIT_SAID_AFTER_MS, WAIT_SAID_WINDOW_MS, WAIT_SAID_EVENT],
+    );
+    if (!rows.length) return 0;
+    const settings = await settingsModule().readSettings(pool);
+    const bot = deps.bot || await botAccount(pool);
+    if (!bot) return 0;
+    let said = 0;
+    for (const row of rows) {
+      try {
+        const sessionId = Number(row.session_id);
+        const issueNumber = Number(row.issue_number);
+        const userId = Number(row.user_id);
+        const app = { id: Number(row.app_id), slug: row.slug, name: row.name };
+        const requester = await requesterOf(pool, app.id, issueNumber);
+        const home = requester && await botWorksFor(pool, settings, requester)
+          ? await threadHomeOf(pool, { appId: app.id, issueNumber, userId }) : null;
+        const state = home ? await approvalState(pool, { sessionId, userId }) : null;
+        const names = state && state.already && state.missing > 0
+          ? await usernamesOf(pool, await needsYesFrom(pool, state, { except: [userId] })) : [];
+        let sent = null;
+        if (names.length) {
+          const message = stillWaitingMessage({
+            line: requestLine({ appName: app.name || app.slug, issueNumber, issueTitle: requester.issueTitle, firstVersion: false }),
+            names, slug: app.slug, issueNumber, sessionId,
+          });
+          sent = await sendDm(pool, {
+            bot, userId, home: home.rootId, content: message.content,
+            idempotencyKey: `hrbot-still-waiting-${sessionId}-${Number(row.approval_epoch) || 0}`,
+            metadata: {
+              kind: 'confirm', status: 'open', mirrors: false, inform: true, appSlug: app.slug, appName: app.name || app.slug,
+              issueNumber, sessionId, actions: message.actions,
+              waitingOn: names.slice(0, 3), ...(names.length > 3 ? { more: names.length - 3 } : {}),
+            },
+          });
+        }
+        // Looked at once per version, said or not: a request with no thread
+        // home, or nobody left to wait on, is not read again every pass.
+        await pool.query(
+          `INSERT INTO events (user_id, app_id, session_id, event_type, metadata)
+           VALUES ($1, $2, $3, $4, $5::jsonb)`,
+          [userId, app.id, sessionId, WAIT_SAID_EVENT, JSON.stringify({
+            epoch: String(Number(row.approval_epoch) || 0), said: !!sent?.messageId, messageId: sent?.messageId || null,
+          })],
+        );
+        if (sent?.messageId && !sent.duplicate) said += 1;
+      } catch (err) {
+        log.warn('homeroom-bot-dm', 'Could not come back on a change still waiting on votes', {
+          sessionId: row.session_id, err: err.message,
+        });
+      }
+    }
+    return said;
+  } catch (err) {
+    log.warn('homeroom-bot-dm', 'Could not look for changes still waiting on votes', { err: err.message });
+    return 0;
+  }
+}
+
+/**
+ * Pure: what the requester reads when somebody votes against the change the
+ * bot built for them: who, their reason in their own words, and what happens
+ * next, which is true either way: `revising`, the bot was handed their words
+ * and looks at them now (handVoteLine); else nothing changes by itself.
+ */
+function voteAgainstText({ line = null, voter, reason = null, revising = false }) {
+  const why = typeof reason === 'string' && reason.trim() ? `: "${clip(reason.trim(), 600)}"` : '.';
+  const next = revising
+    ? 'I\'m reading what they wrote now. If it needs a change I\'ll make it, and tell you here when there is a new version to try.'
+    : 'Their vote counts against it, and nothing else changes by itself. You can answer them in the public thread, or tell me here what to change.';
+  const said = `@${voter} voted against it${why}\n\n${next}`;
+  return line ? `${line}\n\n${said}` : said;
+}
+
+/**
+ * Somebody voted against one of the bot's changes (routes/votes.js, beside
+ * handVoteLine): whoever asked for it is told in the request's thread home,
+ * once per vote (its key: the change, the voter, the version). Never the
+ * voter themselves, never a request with no thread home, and never where the
+ * bot does not work for them. An answer to nothing they wrote, so it rings
+ * as the bot's replies do: nothing else tells a requester of a No. Resolves
+ * what sendDm did, or null. Never throws.
+ */
+async function noteVoteAgainst(pool, { sessionId, voter, reason = null, revising = false, deps = {} } = {}) {
+  try {
+    const id = Number(sessionId);
+    const voterId = Number(voter?.id);
+    if (!Number.isInteger(id) || id <= 0 || !voterId || !voter?.username) return null;
+    const change = await changeForAsker(pool, id);
+    const requester = change?.requester;
+    if (!requester || requester.firstVersion || Number(requester.userId) === voterId) return null;
+    const settings = await settingsModule().readSettings(pool);
+    if (!(await botWorksFor(pool, settings, requester))) return null;
+    const home = await threadHomeOf(pool, { appId: change.app.id, issueNumber: change.issueNumber, userId: requester.userId });
+    if (!home) return null;
+    const bot = deps.bot || await botAccount(pool);
+    if (!bot) return null;
+    const appName = change.app.name || change.app.slug;
+    const sent = await sendDm(pool, {
+      bot, userId: requester.userId, home: home.rootId, moment: 'reply',
+      idempotencyKey: `hrbot-vote-no-${id}-${voterId}-${change.epoch}`,
+      content: voteAgainstText({
+        line: requestLine({ appName, issueNumber: change.issueNumber, issueTitle: requester.issueTitle, firstVersion: false }),
+        voter: voter.username, reason, revising,
+      }),
+      metadata: {
+        kind: 'confirm', status: 'open', mirrors: false, inform: true, appSlug: change.app.slug, appName,
+        issueNumber: change.issueNumber, sessionId: id, votedNo: { by: voter.username, revising: !!revising },
+        actions: [
+          { id: 'open', label: 'Open public thread', style: 'primary', type: 'open', target: requestHrefOf(change.app.slug, change.issueNumber) },
+          ...(revising ? [] : [{ id: 'change', label: 'Change something', style: 'secondary', type: 'reply' }]),
+        ],
+      },
+    });
+    if (sent?.messageId && !sent.duplicate) {
+      log.info('homeroom-bot-dm', 'Told the requester of a vote against their change', { sessionId: id, userId: requester.userId });
+    }
+    return sent;
+  } catch (err) {
+    log.warn('homeroom-bot-dm', 'Could not tell the requester of a vote against their change', { sessionId, err: err.message });
+    return null;
+  }
+}
+
+// ── "approve", typed under a ready card (4 Dec 2026) ─────────────────────
+
+// The words that are the Approve button, typed (approveByWords). Only words
+// that name the approval: a bare "yes" or "looks good" under a ready card
+// is the conversation's.
+const APPROVE_WORDS = new Set([
+  'approve', 'approve it', 'approve this', 'approved', 'i approve', 'i approve it',
+  'looks good approve', 'looks good approve it', 'looks great approve', 'looks great approve it',
+  'yes approve', 'yes approve it', 'ok approve', 'ok approve it', 'okay approve', 'okay approve it',
+  'approve please', 'approve it please', 'please approve', 'please approve it',
+]);
+
+/** Pure: whether a message is the Approve button's words (APPROVE_WORDS). */
+function isApproveWord(text) {
+  const words = String(text || '').replace(LEADING_MENTIONS_RE, '').toLowerCase()
+    .replace(/[.,;:!]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return APPROVE_WORDS.has(words);
+}
+
+let votesRouter = null;
+
+/**
+ * POST /api/sessions/:id/vote { vote: 'yes', expectedEpoch } as `user`, run
+ * in-process through the route itself (as homeroom-bot-live.js promoteAsBot
+ * runs the promote route): the same guards, the same refusals, the same
+ * merge check as the Approve button's request. Resolves { status, body };
+ * never throws.
+ */
+function voteAsPerson({ config, user, sessionId, epoch, router = null }) {
+  let target;
+  try {
+    target = router || (votesRouter ||= require('../routes/votes').voteRoutes(config));
+  } catch (err) {
+    return Promise.resolve({ status: 500, body: { error: err.message } });
+  }
+  const url = `/api/sessions/${Number(sessionId)}/vote`;
+  return new Promise((resolve) => {
+    let statusCode = 200;
+    let settled = false;
+    const res = new (require('node:events').EventEmitter)();
+    const done = (value) => {
+      if (settled) return;
+      settled = true;
+      // What the route's rate limiter listens for (a refused vote is not counted).
+      res.emit('finish');
+      resolve(value);
+    };
+    const req = {
+      method: 'POST', url, originalUrl: url, baseUrl: '', path: url,
+      headers: {}, query: {}, params: {}, cookies: {},
+      body: { vote: 'yes', expectedEpoch: Number(epoch) || 0 },
+      user,
+      get() { return undefined; },
+      header() { return undefined; },
+    };
+    Object.assign(res, {
+      statusCode: 200,
+      headersSent: false,
+      locals: {},
+      status(code) { statusCode = code; this.statusCode = code; return this; },
+      json(body) { this.headersSent = true; done({ status: statusCode, body }); return this; },
+      send(body) { this.headersSent = true; done({ status: statusCode, body }); return this; },
+      end() { this.headersSent = true; done({ status: statusCode, body: null }); return this; },
+      set() { return this; },
+      setHeader() {},
+      getHeader() { return undefined; },
+    });
+    try {
+      target.handle(req, res, (err) => done({
+        status: err ? 500 : 404,
+        body: { error: err ? err.message : 'vote route not found' },
+      }));
+    } catch (err) {
+      done({ status: 500, body: { error: err.message } });
+    }
+  });
+}
+
+/** Pure: what the bot says once a typed "approve" was cast, from the vote's own answer. */
+function approvedByWordsText(body = {}) {
+  const lead = 'Approved.';
+  if (body.merged) return `${lead} It's going live now.`;
+  if (body.codeMissing) return `${lead} It can't go live until its code is back; I'll tell you here when it is.`;
+  const live = body.goesLive;
+  if (live?.soon) return `${lead} It goes live in a minute or two.`;
+  if (live?.waits?.line) return `${lead} ${live.waits.line}`;
+  if (live && Number(live.missing) > 0) {
+    const n = Number(live.missing);
+    const need = n === 1 ? 'one more yes' : `${n} more yeses`;
+    const who = waitingNames(live.waitingOn, live.more);
+    return who ? `${lead} It still needs ${need}: it's waiting on ${who}.` : `${lead} It still needs ${need}.`;
+  }
+  if (live?.at) return `${lead} It goes live once its voting time is over.`;
+  return `${lead} I'll tell you here when it's live.`;
+}
+
+/**
+ * Pure: why a typed approve was refused, in plain words, from the vote
+ * route's answer: its own sentence where it has one for people, and never a
+ * code or the platform's words for a change.
+ */
+function approveRefusalWords(out) {
+  const body = out?.body && typeof out.body === 'object' ? out.body : {};
+  const code = typeof body.code === 'string' ? body.code : null;
+  if (code === 'not_up_for_vote') return 'it is not up for a vote any more.';
+  if (code === 'join_required') return 'join the project first, from its page.';
+  if (out?.status === 404) return 'it is not up for a vote, or not yours to approve.';
+  if (out?.status === 429) return 'that was too many votes in a minute. Try again shortly.';
+  const said = [body.message, body.error].find((w) => typeof w === 'string' && /\s/.test(w.trim()));
+  if (!said || /\b(session|sessions|PR|commit|branch|issue)\b/i.test(said) || said.includes('\u2014')) {
+    return out?.status >= 500 || !out?.status
+      ? 'something went wrong on my side. Try the Approve button.'
+      : 'the vote was refused. Open the change to see why.';
+  }
+  return clip(said.trim(), 300);
+}
+
+/**
+ * "approve" typed in a thread whose newest open card of the bot's is a
+ * change ready to approve casts their Yes exactly as its Approve button does
+ * (voteAsPerson, with the card's epoch), decided here, before any model
+ * reads the words. Resolves { handled: false } when the words are not that,
+ * or the thread's newest open card offers no Approve; else { handled: true,
+ * sent }, the bot's answer: what happens next, or why the vote was refused,
+ * in the route's own words. The answer says how it was pressed
+ * (`pressed: { button: 'approve', by: 'words' }`).
+ */
+async function approveByWords(pool, config, { bot, user, conversationId, message, deps = {} }) {
+  if (!bot?.id || !user?.id || !message?.id || !isApproveWord(message.content)) return { handled: false };
+  let rootId = Number(message.threadRootId ?? message.thread_root_id) || null;
+  if (!rootId) {
+    const { rows: [row] = [] } = await pool.query(
+      'SELECT id, thread_root_id FROM conversation_messages WHERE id = $1 AND conversation_id = $2',
+      [Number(message.id), Number(conversationId)],
+    );
+    rootId = Number(row?.thread_root_id) || Number(row?.id) || null;
+  }
+  if (!rootId) return { handled: false };
+  // The thread's newest card still asking for something. A line that only
+  // tells them of something (`inform`: a vote against, still waiting, the
+  // week used up) asks nothing, and does not stand between them and the card.
+  const { rows: [card] = [] } = await pool.query(
+    `SELECT m.id, m.metadata->'homeroomBot' AS meta
+       FROM conversation_messages m
+      WHERE m.conversation_id = $1 AND m.sender_id = $2 AND m.deleted_at IS NULL
+        AND (m.thread_root_id = $3 OR m.id = $3)
+        AND m.metadata->'homeroomBot'->>'status' = 'open'
+        AND COALESCE(m.metadata->'homeroomBot'->>'inform', '') <> 'true'
+      ORDER BY m.id DESC LIMIT 1`,
+    [Number(conversationId), Number(bot.id), rootId],
+  );
+  const meta = card?.meta;
+  const approve = meta?.ready && Array.isArray(meta.actions)
+    ? meta.actions.find((a) => a && a.id === 'approve' && a.type === 'vote') : null;
+  const sessionId = Number(approve?.sessionId ?? meta?.sessionId);
+  if (!approve || !Number.isInteger(sessionId) || sessionId <= 0) return { handled: false };
+  // Who the vote is cast as: the person, with what the session's own
+  // sign-in would say of them (a view-only admin does not write as one).
+  const { rows: [account] = [] } = await pool.query(
+    'SELECT id, username, is_admin, admin_readonly FROM users WHERE id = $1 AND is_synthetic IS NOT TRUE', [Number(user.id)],
+  );
+  if (!account) return { handled: false };
+  const voter = {
+    ...user, id: Number(account.id), username: account.username, isAdmin: !!account.is_admin,
+    adminReadonly: !!account.admin_readonly, canAdminWrite: !!account.is_admin && !account.admin_readonly,
+  };
+  const cast = deps.castVote || voteAsPerson;
+  const out = await cast({ config, user: voter, sessionId, epoch: Number(approve.epoch ?? meta.epoch) || 0 });
+  const ok = out?.status >= 200 && out.status < 300 && out.body?.ok !== false;
+  const refusal = ok ? null : approveRefusalWords(out);
+  const sent = await sendDm(pool, {
+    bot, userId: user.id, replyToId: message.id, moment: 'reply',
+    idempotencyKey: `hrbot-ack-${Number(message.id)}`,
+    content: ok ? approvedByWordsText(out.body) : `I couldn't approve it: ${refusal}`,
+    metadata: {
+      kind: 'ack',
+      ...(meta.appSlug ? { appSlug: meta.appSlug } : {}),
+      ...(meta.appName ? { appName: meta.appName } : {}),
+      ...(Number(meta.issueNumber) > 0 ? { issueNumber: Number(meta.issueNumber) } : {}),
+      sessionId,
+      pressed: { button: 'approve', by: 'words' },
+      ...(ok ? {} : { refused: true }),
+    },
+  });
+  log.info('homeroom-bot-dm', ok ? 'Approved a change from typed words' : 'A typed approve was refused', {
+    sessionId, userId: user.id, status: out?.status || null,
+  });
+  return { handled: true, sent };
 }
 
 /**
@@ -4454,14 +5182,18 @@ async function noteNeedsLook(pool, { sessionId = null, runId = null, why = 'chec
     const context = {
       appName: run.name || run.slug, issueNumber, issueTitle: requester.issueTitle, firstVersion: requester.firstVersion,
     };
+    // 4 Dec 2026: a request with a thread home hears this stop there.
+    const home = requester.firstVersion ? null
+      : await (strict ? threadHomeOf : threadHomeFor)(pool, { appId: run.id, issueNumber, userId: requester.userId });
     // One story: said in the request's thread (and the main chat), when it has one.
-    const card = await cardShown(pool, requester.userId, run.id, issueNumber);
-    const started = card ? null : await requestStart(pool, { userId: requester.userId, appId: run.id, issueNumber });
+    const card = home ? null : await cardShown(pool, requester.userId, run.id, issueNumber);
+    const started = card || home ? null : await requestStart(pool, { userId: requester.userId, appId: run.id, issueNumber });
     const sent = await sendDm(pool, {
       bot,
       userId: requester.userId,
       replyToId: started,
-      ...(card ? { threadRootId: card.messageId } : await outsideCardThread(pool, started)),
+      ...(home ? { home: home.rootId }
+        : card ? { threadRootId: card.messageId } : await outsideCardThread(pool, started)),
       idempotencyKey: why === 'checks'
         ? `hrbot-needs-look-checks-${id}-${Number(run.approval_epoch) || 0}`
         : `hrbot-needs-look-built-${id}`,
@@ -4529,6 +5261,12 @@ async function sweepUnproposedBuilds(pool, deps = {}) {
   } catch (err) {
     log.warn('homeroom-bot-dm', 'Could not look for builds that recorded no proposal', { err: err.message });
     return 0;
+  } finally {
+    // 4 Dec 2026: the same refresh comes back on a change that still waits
+    // on other people's votes a day after its requester's Yes
+    // (sweepWaitingVotes, which never throws). Here because this is the
+    // pass the bot's refresh already runs from this module.
+    await sweepWaitingVotes(pool, deps);
   }
 }
 
@@ -4648,10 +5386,16 @@ async function noteProposalMerged(pool, session, { deps = {} } = {}) {
   const bot = await botAccount(pool);
   if (!bot) return null;
   await closeOpenQuestions(pool, { userId: requester.userId, appId: run.app_id, issueNumber: run.issue_number });
+  // 4 Dec 2026: a request with a thread home hears it is live there, read
+  // before the threads are finished (a done thread is no home).
+  const home = requester.firstVersion ? null
+    : await (deps.strict ? threadHomeOf : threadHomeFor)(pool, {
+      appId: run.app_id, issueNumber: run.issue_number, userId: requester.userId,
+    });
   // One story: every change's requester hears it is live, in the request's
   // thread and the main chat (a moment that rings), with its Open button. A
   // first version also offers its community and inviting people to it.
-  const card = await cardShown(pool, requester.userId, run.app_id, run.issue_number);
+  const card = home ? null : await cardShown(pool, requester.userId, run.app_id, run.issue_number);
   const context = {
     appName: run.name || run.slug, issueNumber: run.issue_number,
     issueTitle: requester.issueTitle, firstVersion: requester.firstVersion,
@@ -4662,7 +5406,7 @@ async function noteProposalMerged(pool, session, { deps = {} } = {}) {
   // #4231: a new project's first version also offers its community and
   // inviting people to it.
   const actions = open ? [open, ...(context.firstVersion ? firstLiveActions({ slug: run.slug }) : [])] : [];
-  const liveStarted = card ? null : await requestStart(pool, { userId: requester.userId, appId: run.app_id, issueNumber: run.issue_number });
+  const liveStarted = card || home ? null : await requestStart(pool, { userId: requester.userId, appId: run.app_id, issueNumber: run.issue_number });
   const sent = await sendDm(pool, {
     bot,
     userId: requester.userId,
@@ -4670,7 +5414,8 @@ async function noteProposalMerged(pool, session, { deps = {} } = {}) {
     // B23 (audit 2 Nov 2026): beside its card in Main; with no card, never in
     // another request's card's thread, where nobody saw it, but in the
     // thread the request started in when that is the person's own.
-    ...(card ? { threadRootId: card.messageId } : await outsideCardThread(pool, liveStarted)),
+    ...(home ? { home: home.rootId }
+      : card ? { threadRootId: card.messageId } : await outsideCardThread(pool, liveStarted)),
     idempotencyKey: `hrbot-merged-${session.id}`,
     content: mergedText({
       line: card ? null : requestLine(context), appName: context.appName, live, platform, card: !!open, change: !context.firstVersion,
@@ -4709,6 +5454,14 @@ function doneLine({ how, issueNumber }) {
  */
 async function finishRequestThreads(pool, { app, issueNumber, how = 'live', saidIn = null, deps = {} }) {
   try {
+    // 4 Dec 2026: the requester's thread home is told how its request ended
+    // (the line below is a request's news, which every other thread's page
+    // says instead). Read before the threads are finished: a done thread is
+    // no home.
+    const asked = await requesterOf(pool, app.id, issueNumber).catch(() => null);
+    const home = asked && !asked.firstVersion
+      && await botWorksFor(pool, await settingsModule().readSettings(pool), asked).catch(() => false)
+      ? await threadHomeFor(pool, { appId: app.id, issueNumber, userId: asked.userId }) : null;
     const roots = await require('./private-threads').finishForRequest(pool, { appId: app.id, issueNumber, deps });
     if (!roots.length) return 0;
     const bot = deps.bot || await botAccount(pool);
@@ -4716,8 +5469,10 @@ async function finishRequestThreads(pool, { app, issueNumber, how = 'live', said
     let said = 0;
     for (const { userId, rootId } of roots) {
       if (saidIn && Number(saidIn) === Number(rootId)) continue;
+      const theirs = home && Number(home.rootId) === Number(rootId) && Number(asked.userId) === Number(userId);
       const sent = await sendDm(pool, {
         bot, userId, threadRootId: rootId, moment: null, content: doneLine({ how, issueNumber }),
+        ...(theirs ? { home: rootId } : {}),
         idempotencyKey: `hrbot-thread-done-${rootId}-${how}-${Number(issueNumber)}`,
         metadata: { kind: 'step', step: 'done', appSlug: app.slug, appName: app.name || app.slug, issueNumber: Number(issueNumber) },
       }).catch(() => null);
@@ -5695,6 +6450,12 @@ async function answerUserMessage(pool, config, { bot, user, settings, conversati
   // it went to the model, which answered "Filed: … #14" for a request that
   // was never filed.
   let turnDeps = deps;
+  // 4 Dec 2026: "approve" typed under a change ready to approve is its
+  // Approve button, cast as the tap casts it and never read by the model.
+  if (!quoted) {
+    const approved = await approveByWords(pool, config, { bot, user, conversationId, message, deps });
+    if (approved.handled) return approved.sent;
+  }
   if (!quoted && typeof mayor.decideTyped === 'function') {
     const typed = await mayor.decideTyped(pool, config, { bot, user, settings, conversationId, message, deps });
     if (typed?.sent) return typed.sent;
@@ -6269,7 +7030,7 @@ function promptActions(labels) {
  * message in the composer for them to write the detail it asks for.
  */
 const STUCK_ACTIONS = Object.freeze({
-  build_failed: Object.freeze([{ id: 'try_again', label: 'Try again', style: 'primary', type: 'prompt', quote: true }]),
+  build_failed: Object.freeze([STUCK_ACTIONS_TRY_AGAIN]),
   blocked: Object.freeze([{ id: 'add_detail', label: 'Add detail', style: 'primary', type: 'reply' }]),
   empty: Object.freeze([{ id: 'add_detail', label: 'Add detail', style: 'primary', type: 'reply' }]),
   person: Object.freeze([{ id: 'go_ahead', label: 'Go ahead', style: 'primary', type: 'prompt', quote: true }]),
@@ -7689,6 +8450,24 @@ module.exports = {
   MAX_READY_APPROVALS,
   readyStateOf,
   readyStates,
+  // 4 Dec 2026: a request followed in a private thread, and its votes.
+  readyApproval,
+  threadHomeOf,
+  HOME_THREAD_KINDS,
+  homeQuiet,
+  homeStopActions,
+  homeOverAllowanceText,
+  nudgeApprovers,
+  NUDGE_EVERY_MS,
+  stillWaitingMessage,
+  sweepWaitingVotes,
+  voteAgainstText,
+  noteVoteAgainst,
+  isApproveWord,
+  approveByWords,
+  approvedByWordsText,
+  approveRefusalWords,
+  voteAsPerson,
   openAppAction,
   firstLiveActions,
   // The bring-a-friend nudge's words and buttons (invite-nudge.js).

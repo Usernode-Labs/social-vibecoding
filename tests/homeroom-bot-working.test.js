@@ -969,7 +969,8 @@ test('the card ends the transcript where the answer lands, in Main Chat and in a
   assert.match(screen, /const typists = conversationId \? typingUsers\(conversationId\) : \[\];\n\s+const working = snap\.nextAfter \? null : workingBot\(typists\);\n\s+const typing = typingBesides\(typists, working\);/);
   assert.match(screen, /\{rows\}\n\s+\{working \? <BotWorkingCard typist=\{working\} \/> : null\}\n\s+\{\/\* #2387: a message link opened the transcript part-way back\. \*\/\}/);
   assert.match(screen, /const threadWorking = workingBot\(threadTypists\);\n\s+const threadTyping = typingBesides\(threadTypists, threadWorking\);/);
-  assert.match(screen, /\}\)\}\n\s+\{threadWorking \? <BotWorkingCard typist=\{threadWorking\} \/> : null\}\n\s+\{privateRoot && privateMine && root \? \(/);
+  // 4 Dec 2026: the draft's card follows the newest message, and the working card still ends the thread.
+  assert.match(screen, /\}\)\}\n\s+\{\/\* 4 Dec 2026: [^\n]*\*\/\}\n\s+\{privateMine \? <DraftChangesCard draft=\{liveDraft\} \/> : null\}\n\s+\{threadWorking \? <BotWorkingCard typist=\{threadWorking\} \/> : null\}\n\s+\{privateRoot && privateMine && root \? \(/);
   // The foot is as #6091 left it: the status line still follows Jump to
   // latest, and #6426's Welcome back card sits between it and the box.
   // #6810 hands the box the scroller it sits under, so a collapse it forces

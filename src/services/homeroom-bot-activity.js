@@ -207,6 +207,9 @@ function jobCardKey(jobKey) {
 async function sendCard(pool, {
   app, issueNumber, requester, bot, key, startedAt = null, filed = false, queued = false, lowAllowance = false,
   allowanceUsedUp = false, dm, hello = null, lookAt = null, go = false, waitsForFirstVersion = false,
+  // The request's thread home, when the caller has read it (null: it has
+  // none). Omitted: read here.
+  home,
 }) {
   const context = {
     appName: app.name || app.slug,
@@ -235,6 +238,17 @@ async function sendCard(pool, {
     // project's icon, when it has one, is the row's tile.
     ...(go ? { thanks: true, ...(app.icon_emoji ? { appEmoji: String(app.icon_emoji) } : {}) } : {}),
   };
+  // 4 Dec 2026: a request posted from a private thread, or with a thread
+  // opened about it, is followed there (dm.threadHomeOf): its one card is
+  // said in that thread, and updates in place as every card does. Every
+  // other request that is not a first version has no card (sendDm refuses
+  // it): where it stands is on its page.
+  const place = home === undefined ? await homeOf(pool, { app, issueNumber, requester, dm }) : home;
+  if (place) {
+    return dm.sendDm(pool, {
+      bot, userId: requester.userId, content: words, metadata, idempotencyKey: key, home: place.rootId,
+    });
+  }
   const started = await dm.requestStart(pool, { userId: requester.userId, appId: app.id, issueNumber });
   return dm.sendDm(pool, {
     bot,
@@ -256,6 +270,23 @@ async function sendCard(pool, {
     replyToId: started,
     ...(typeof dm.outsideCardThread === 'function' ? await dm.outsideCardThread(pool, started) : {}),
   });
+}
+
+/**
+ * 4 Dec 2026: the private thread a request that is not a first version is
+ * followed in (homeroom-bot-dm.js threadHomeOf), or null. Never throws: a
+ * read that fails is no home, and the request has no card, as before.
+ */
+async function homeOf(pool, { app, issueNumber, requester, dm }) {
+  if (requester?.firstVersion || typeof dm.threadHomeOf !== 'function') return null;
+  try {
+    return await dm.threadHomeOf(pool, { appId: app.id, issueNumber, userId: requester.userId });
+  } catch (err) {
+    log.warn('homeroom-bot-activity', 'Could not read a request\'s thread home (no card for it)', {
+      app: app?.slug, issueNumber, err: err.message,
+    });
+    return null;
+  }
 }
 
 /**
@@ -294,14 +325,17 @@ async function recordCard(pool, sent, { userId, appId, issueNumber }) {
  * B4: the card that already follows one of `userId`'s requests, its newest
  * still in the DM: { messageId, conversationId, lookAt }, or null.
  */
-async function requestCard(pool, { userId, appId, issueNumber }) {
+async function requestCard(pool, { userId, appId, issueNumber, rootId = null }) {
+  // `rootId` (4 Dec 2026): only a card said in that thread, the request's
+  // thread home. A card from before the request had one is not in it.
   const { rows } = await pool.query(
     `SELECT d.message_id, d.conversation_id, m.metadata->'homeroomBot'->>'lookAt' AS look_at
        FROM homeroom_bot_dm_messages d
        JOIN conversation_messages m ON m.id = d.message_id AND m.deleted_at IS NULL
       WHERE d.user_id = $1 AND d.app_id = $2 AND d.issue_number = $3 AND d.kind = 'activity'
+        AND ($4::int IS NULL OR m.thread_root_id = $4)
       ORDER BY d.message_id DESC LIMIT 1`,
-    [userId, appId, issueNumber],
+    [userId, appId, issueNumber, rootId == null ? null : Number(rootId)],
   );
   if (!rows[0]) return null;
   return { messageId: Number(rows[0].message_id), conversationId: Number(rows[0].conversation_id) || null, lookAt: rows[0].look_at || null };
@@ -348,7 +382,11 @@ async function startCard(pool, {
     const s = settings || await settingsModule(deps).readSettings(pool);
     if (!(await require('./homeroom-bot-verified').worksFor(dm, pool, s, requester))) return null;
     const payer = payerUserId === undefined ? requester.userId : payerUserId;
-    const existing = await requestCard(pool, { userId: requester.userId, appId: app.id, issueNumber: n });
+    // 4 Dec 2026: a request with a thread home has its card there.
+    const home = await homeOf(pool, { app, issueNumber: n, requester, dm });
+    const existing = await requestCard(pool, {
+      userId: requester.userId, appId: app.id, issueNumber: n, ...(home ? { rootId: home.rootId } : {}),
+    });
     // One story per request: every request gets a card, however it was
     // asked (the chat with the bot, Suggest an improvement, the request's
     // page, the board, a project's chat). The card is the root of the
@@ -367,7 +405,8 @@ async function startCard(pool, {
       if (row && !outcomeOf(row) && buildUnderWay(row)) {
         return { messageId: existing.messageId, conversationId: existing.conversationId, duplicate: true, continued: true };
       }
-      if (reading) await noteReading(pool, { app, issueNumber: n, requester, bot, jobKey, card: existing, reason, dm });
+      // In a thread home the card alone says a look began: no quiet line.
+      if (reading && !home) await noteReading(pool, { app, issueNumber: n, requester, bot, jobKey, card: existing, reason, dm });
       // #6133: the card already exists, so its words cannot warn any more:
       // the week is checked as the look starts, before it spends more of it.
       if (reading) await noteLowAllowance(pool, { app, issueNumber: n, requester, bot, payerUserId: payer, settings: s, deps });
@@ -398,15 +437,20 @@ async function startCard(pool, {
       if (lowAllowance && !allowanceUsedUp && typeof dm.noteAllowanceLow === 'function') {
         await dm.noteAllowanceLow(pool, { bot, userId: requester.userId, app });
       }
-      return null;
+      // 4 Dec 2026: but one with a thread home has its card, in that thread.
+      if (!home) return null;
     }
     // 2026-10-05: a request filed or queued while the project's first
     // version is not live waits for it, and its card says so.
     const waits = (filed || queued) && !requester.firstVersion
       ? await waitsForFirstVersion(pool, app, n, deps) : false;
     const sent = await sendCard(pool, {
-      app, issueNumber: n, requester, bot, key: jobCardKey(jobKey), filed, queued, lowAllowance, allowanceUsedUp, dm, hello,
-      waitsForFirstVersion: waits,
+      app, issueNumber: n, requester, bot, key: jobCardKey(jobKey), filed, queued, dm,
+      // In a thread home the hello and the week nearly spent were said on
+      // their own, above; a week already spent is still the card's to say.
+      lowAllowance: home ? allowanceUsedUp : lowAllowance, allowanceUsedUp,
+      hello: home ? null : hello,
+      waitsForFirstVersion: waits, home,
     });
     if (!sent?.messageId || sent.duplicate) return sent || null;
     await recordCard(pool, sent, { userId: requester.userId, appId: app.id, issueNumber: n });
@@ -416,6 +460,9 @@ async function startCard(pool, {
     // One story: the thread's first lines say where the request came from,
     // and that the bot is reading it when it is.
     const card = { messageId: Number(sent.messageId), conversationId: Number(sent.conversationId) || null };
+    // A thread home's card adds no quiet lines: the thread is the person's
+    // own conversation, and where the request came from is said above it.
+    if (home) return sent;
     if (!requester.firstVersion && typeof dm.noteStep === 'function') {
       await dm.noteStep(pool, {
         bot, userId: requester.userId, app, issueNumber: n, step: 'origin', key: `hrbot-step-origin-${sent.messageId}`,

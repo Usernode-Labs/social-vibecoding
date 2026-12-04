@@ -6,6 +6,7 @@ import { useMessages } from '../../lib/i18n/react';
 import { t as translate } from '../../lib/i18n/runtime';
 import { InviteSheet } from '../first-session/made';
 import { MakeSheet, ProjectOfferCard } from './bot-make';
+import { NudgeButton, NudgeSaid, useNudge } from './bot-nudge';
 import type { Made } from '../first-session/make';
 import { AnsweredChoices } from './bot-plan-view';
 import { filedNextLine, useTrackOf } from './bot-track';
@@ -74,7 +75,8 @@ export function OfferRefused({ refusal }: { refusal: OfferRefusal | null }) {
  */
 export function OfferOutcome({ outcome }: { outcome: BotOutcome }) {
   const next = outcome.filedNext ? filedNextLine(outcome.filedNext) : null;
-  const Icon = outcome.state === 'failed' ? WarningTriangleIcon : outcome.state === 'done' ? CheckIcon : null;
+  // 4 Dec 2026: a plan card's own three (filed, posted, editor) are done too (./bot-plan-offer.tsx).
+  const Icon = outcome.state === 'failed' ? WarningTriangleIcon : outcome.state === 'declined' ? null : CheckIcon;
   return (
     <div
       className={`mt-1 flex max-w-[480px] items-start gap-1.5 text-[0.8125rem] leading-[1.125rem] ${outcome.state === 'failed' ? 'text-red-700 dark:text-red-400' : 'text-zinc-500 dark:text-zinc-400'}`}
@@ -324,6 +326,9 @@ function BotActions({ message, meta, conversationId, hidePrompts = false }: {
   // came from, once the vote is decided.
   const pastVote = !!track && VOTE_DECIDED.has(track.work.stage);
   const actions = (meta.actions || []).filter((action) => !(pastPlan && action.id === 'read_plan') && !(pastVote && action.id === 'vote'));
+  // 4 Dec 2026 (one thread, every step): a Nudge button reminds the people a
+  // change waits on, and stays, reading "Nudged" (./bot-nudge.tsx).
+  const nudge = useNudge(actions.find((action) => action.type === 'nudge')?.sessionId ?? null);
   if (!actions.length) return null;
   const invite = inviteMade(meta);
   const settled = meta.status === 'answered' || meta.status === 'closed';
@@ -384,7 +389,11 @@ function BotActions({ message, meta, conversationId, hidePrompts = false }: {
     <div className="messages-bot-question" data-bot-question={meta.status || 'open'}>
       {open ? (
         <div className="messages-bot-answers" role="group" aria-label={meta.question || (prompts ? t('messages:bot.actions.questionsYouCanAsk') : suggestions ? t('messages:bot.actions.whatNext') : t('messages:bot.actions.choices'))}>
-          {actions.map((action, index) => (
+          {actions.map((action, index) => (action.type === 'nudge' ? (
+            <NudgeButton key={action.id} nudge={nudge} label={action.label}
+              className={action.style === 'primary' ? 'messages-bot-primary' : 'messages-bot-secondary'}
+              hook={{ 'data-bot-answer': index === 0 ? 'default' : 'other' }} />
+          ) : (
             <button
               key={action.id}
               type="button"
@@ -398,9 +407,10 @@ function BotActions({ message, meta, conversationId, hidePrompts = false }: {
               {/* 4 Dec 2026: a draft's own two answers, in the reader's language (./bot-words.ts). */}
               <span>{meta.kind === 'confirm' ? draftAnswerLabel(action) : action.label}</span>
             </button>
-          ))}
+          )))}
         </div>
       ) : null}
+      {open ? <NudgeSaid nudge={nudge} /> : null}
       {!settled ? <OfferRefused refusal={refused} /> : null}
       {posts ? (
         <p className="messages-bot-note">

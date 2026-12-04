@@ -78,6 +78,14 @@
 // draft does. One whose working session was itself proposed before this is
 // a change: it keeps its page and its place on the lists (draftSessionSql).
 //
+// 4 Dec 2026: a draft can carry a title (open's `title`, kept on a new draft
+// only), says what is in it (describe's `changes`: its edits in order, each
+// in the proposal or not yet), and its newest edit can be undone while it is
+// not in the proposal (undoLast). An undo is one more commit that puts every
+// file the edit touched back as it was before it, made on a conductor (the
+// `draft.undo` platform operation, undoOperation and undoEdit here), and the
+// edit's row is deleted: the undo is not an edit itself.
+//
 // An admin can switch drafts off for everyone (`live_drafts_enabled` in
 // platform_settings, Admin › Limits): no new draft opens and no edit runs.
 
@@ -173,14 +181,31 @@ function liveToken(config, draftId) {
 
 // ── Reading drafts ──────────────────────────────────────────────────────
 
-// `pending_edits`: the edits saved after the head the draft's proposal is at
-// (C), all of them when that head is none of its edits' commits (a draft
-// opened on its person's own proposal: every edit is after its start).
+// The newest edit of draft `d` that its proposal holds: the one the head
+// the proposal is at (`proposed_head_sha`) is the commit of, or (4 Dec 2026)
+// the one an undo put the draft's code back to with that commit
+// (`restored_sha`, undoEdit). 0 when that head is none of them (no proposal,
+// or a draft opened on its person's own proposal: every edit is after its
+// start). The one rule both `pending_edits` and `changes` read, so "N not in
+// the proposal yet" and each change's `inProposal` can never disagree.
+const PROPOSED_EDIT_SQL = `COALESCE((SELECT MAX(x.id) FROM live_draft_edits x
+       WHERE x.draft_id = d.id AND d.proposed_head_sha IN (x.commit_sha, x.restored_sha)), 0)`;
+// What describe() lists at most: the newest edits of a draft.
+const MAX_CHANGES = 30;
+const MAX_CHANGE_SUMMARY = 160;
+const MAX_TITLE = 120;
+
+// `pending_edits`: the edits saved after the one the draft's proposal holds
+// (C, PROPOSED_EDIT_SQL above): all of them when it holds none.
+// `changes` (4 Dec 2026): the draft's newest MAX_CHANGES edits, oldest
+// first, each with its place among all of them (`n`, from 1), its summary
+// and whether the proposal holds it. Read with the row, so whoever
+// describes a draft has them and no list of drafts reads them one by one.
 // `built_on_*`: the proposal it started from, when it did not start from main.
 const DRAFT_COLUMNS = `d.id, d.app_id, d.user_id, d.private_thread_id, d.root_message_id, d.session_id, d.state,
   d.base_sha, d.head_sha, d.edits, d.live_state, d.last_error, d.created_at, d.updated_at,
   d.proposal_session_id, d.proposed_head_sha, d.proposed_at, d.followup_path, d.followup_armed_at,
-  d.built_on_session_id,
+  d.built_on_session_id, d.title,
   a.slug AS app_slug, a.name AS app_name, a.repo_url,
   cs.branch_name, cs.status AS session_status, cs.staging_url, cs.staging_commit_sha,
   cs.staging_runtime_kind, cs.staging_runtime_name, cs.pr_number, cs.last_activity_at,
@@ -190,8 +215,12 @@ const DRAFT_COLUMNS = `d.id, d.app_id, d.user_id, d.private_thread_id, d.root_me
   bs.user_id AS built_on_user_id,
   (SELECT pt.conversation_id FROM private_threads pt WHERE pt.id = d.private_thread_id) AS conversation_id,
   (SELECT COUNT(*)::int FROM live_draft_edits e
-     WHERE e.draft_id = d.id AND e.id > COALESCE((SELECT MAX(x.id) FROM live_draft_edits x
-       WHERE x.draft_id = d.id AND x.commit_sha = d.proposed_head_sha), 0)) AS pending_edits`;
+     WHERE e.draft_id = d.id AND e.id > ${PROPOSED_EDIT_SQL}) AS pending_edits,
+  (SELECT COALESCE(json_agg(json_build_object('n', c.n, 'summary', c.summary,
+            'inProposal', c.id <= ${PROPOSED_EDIT_SQL}) ORDER BY c.id), '[]'::json)
+     FROM (SELECT e.id, e.summary, (ROW_NUMBER() OVER (ORDER BY e.id))::int AS n
+             FROM live_draft_edits e WHERE e.draft_id = d.id
+            ORDER BY e.id DESC LIMIT ${MAX_CHANGES}) c) AS changes`;
 const DRAFT_JOINS = `FROM live_drafts d
   JOIN apps a ON a.id = d.app_id
   LEFT JOIN chat_sessions cs ON cs.id = d.session_id
@@ -490,11 +519,49 @@ function builtOnOf(draft) {
   };
 }
 
+/** Pure: text on one line, clipped to `max` characters (an ellipsis where it was cut). */
+function oneLine(value, max) {
+  const text = String(value ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+  return text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;
+}
+
+/**
+ * Pure (4 Dec 2026): a draft's title as it is kept: plain text on one line,
+ * no em dash (services/em-dashes.js), at most MAX_TITLE characters. Null for
+ * anything that is not text, or is empty.
+ */
+function titleOf(value) {
+  if (typeof value !== 'string') return null;
+  const line = value.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!line) return null;
+  const text = require('./em-dashes').withoutEmDashes(line).replace(/\u2014/g, '-').replace(/\s+/g, ' ').trim();
+  return text.slice(0, MAX_TITLE).trim() || null;
+}
+
+/**
+ * Pure (4 Dec 2026): the changes in a draft, oldest first, as the row read
+ * them (DRAFT_COLUMNS' `changes`): [{ n, summary, inProposal }]. A row read
+ * some other way has none.
+ */
+function changesOf(draft) {
+  let list = draft?.changes;
+  if (typeof list === 'string') {
+    try { list = JSON.parse(list); } catch { list = null; }
+  }
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((c) => c && Number.isSafeInteger(Number(c.n)) && Number(c.n) > 0)
+    .slice(-MAX_CHANGES)
+    .map((c) => ({ n: Number(c.n), summary: oneLine(c.summary, MAX_CHANGE_SUMMARY), inProposal: c.inProposal === true }));
+}
+
 /** Pure: a draft as the client reads it. */
 function describe(draft) {
   if (!draft) return null;
   return {
     id: Number(draft.id),
+    // 4 Dec 2026: what it is for, when it was opened with a title.
+    title: typeof draft.title === 'string' && draft.title.trim() ? draft.title.trim() : null,
     state: draft.state,
     live: liveStateOf(draft),
     sessionId: draft.session_id ? Number(draft.session_id) : null,
@@ -524,6 +591,9 @@ function describe(draft) {
     // 24 Nov 2026: the proposal it started from, when not main ("Builds on
     // PR #N"). `linked`: the person's own, which the draft is on (above).
     builtOn: builtOnOf(draft),
+    // 4 Dec 2026: what is in it, oldest first (its newest MAX_CHANGES):
+    // each change's number, its summary, and whether the proposal has it.
+    changes: changesOf(draft),
     error: draft.last_error || null,
     updatedAt: draft.updated_at ? new Date(draft.updated_at).toISOString() : null,
   };
@@ -682,11 +752,12 @@ function proposalStart(proposal, { app, user }) {
  * (`rootId`, its root message), or answer the one already open there.
  * 24 Nov 2026: `proposalNumber` (a PR number in the thread's project) or
  * `proposalSessionId` starts it from that proposal instead of main
- * (proposalStart). Resolves `{ status, body }`: 200 with `{ ok, draft,
- * reused, replaced? }` (`replaced`: the thread's empty draft from main,
- * closed for this one), else why not.
+ * (proposalStart). 4 Dec 2026: `title` names a NEW draft (titleOf); one that
+ * is already open keeps the title it has, or none. Resolves `{ status, body }`:
+ * 200 with `{ ok, draft, reused, replaced? }` (`replaced`: the thread's empty
+ * draft from main, closed for this one), else why not.
  */
-async function open(pool, config, { user, rootId, proposalNumber = null, proposalSessionId = null, deps = {} }) {
+async function open(pool, config, { user, rootId, proposalNumber = null, proposalSessionId = null, title = null, deps = {} }) {
   if (!user?.id) return refuse(401, 'sign_in', 'Sign in first.');
   if (!(await enabled(pool))) return refuse(503, 'drafts_off', 'App previews in chats are switched off right now.');
   const wantsProposal = Number(proposalNumber) > 0 || Number(proposalSessionId) > 0;
@@ -803,10 +874,10 @@ async function open(pool, config, { user, rootId, proposalNumber = null, proposa
     // someone else's it is an open draft that names what it builds on.
     const { rows: [row] } = await pool.query(
       `INSERT INTO live_drafts (app_id, user_id, private_thread_id, root_message_id, session_id,
-                                state, built_on_session_id, proposal_session_id, proposed_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $8::int IS NULL THEN NULL ELSE NOW() END) RETURNING id`,
+                                state, built_on_session_id, proposal_session_id, proposed_at, title)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $8::int IS NULL THEN NULL ELSE NOW() END, $9) RETURNING id`,
       [app.id, user.id, thread.id, Number(rootId), session.id, from?.own ? 'proposed' : 'open',
-        from ? Number(from.row.id) : null, from?.own ? Number(from.row.id) : null],
+        from ? Number(from.row.id) : null, from?.own ? Number(from.row.id) : null, titleOf(title)],
     );
     draft = row;
   } catch (err) {
@@ -1457,6 +1528,305 @@ async function applyEdit(pool, config, { draftId, userId, files, summary, deps =
   return { ok: true, head, preview };
 }
 
+// ── Undoing the last change (4 Dec 2026) ───────────────────────────────
+//
+// The draft's newest edit can be taken back while the proposal does not
+// hold it. An undo is one more commit on the draft's branch: every file the
+// edit touched is put back as it was at the edit before it (the draft's
+// start, for its first edit), and a file the edit made is deleted. The
+// edit's row is deleted with it and the draft counts one edit fewer: the
+// undo is not an edit, and it is on no list.
+//
+// Two halves, as Update proposal has. undoLast is the route's: it checks the
+// draft, asks a conductor for the commit (the `draft.undo` platform
+// operation, undoOperation below, which runs undoEdit: a web process makes
+// no code-host write), then writes the same files into the running preview
+// and tells the person's tabs, as an edit does.
+//
+// After an undo the draft's head is a commit no edit names. So that "not in
+// the proposal yet" stays right once Update proposal has moved the proposal
+// to such a head, the newest edit left is told that commit
+// (live_draft_edits.restored_sha, read by PROPOSED_EDIT_SQL). With nothing
+// left after the edit the proposal holds, nothing is pending, and Update
+// proposal answers `nothing_new`: an undo alone changes nothing a vote sees.
+//
+// It is not refused while the preview is being built, as an edit is not
+// (Propose is: what goes up for a vote is what they saw). A change that
+// broke the preview's build leaves the draft 'rebuilding' until a build
+// serves its head, and that is the change a person most needs to undo.
+
+/**
+ * The draft's newest edit and the one before it (rows of live_draft_edits,
+ * or null), the newest with whether the proposal holds it (`in_proposal`,
+ * PROPOSED_EDIT_SQL) and whether the draft is being put up for a vote right
+ * now (`proposing`, the propose claim).
+ */
+async function lastEdits(pool, draftId) {
+  const { rows } = await pool.query(
+    `SELECT e.id, e.commit_sha, e.summary, e.paths, (e.id <= ${PROPOSED_EDIT_SQL}) AS in_proposal,
+            (d.proposing_at IS NOT NULL AND d.proposing_at >= NOW() - make_interval(secs => $2)) AS proposing
+       FROM live_draft_edits e JOIN live_drafts d ON d.id = e.draft_id
+      WHERE e.draft_id = $1 ORDER BY e.id DESC LIMIT 2`,
+    [Number(draftId), PROPOSE_CLAIM_MS / 1000],
+  );
+  return { newest: rows[0] || null, prev: rows[1] || null };
+}
+
+/**
+ * Whether the draft's newest edit can be undone now: resolves
+ * `{ newest, prev, repo }`, or `{ no: { status, code, message } }` with why
+ * not. The one gate both halves of an undo read (undoLast, undoEdit).
+ */
+async function undoGate(pool, draft) {
+  const no = (status, code, message) => ({ no: { status, code, message } });
+  if (!editable(draft)) return no(404, 'no_draft', 'No open draft of yours.');
+  if (!(await enabled(pool))) return no(503, 'drafts_off', 'App previews in chats are switched off right now.');
+  const { newest, prev } = await lastEdits(pool, draft.id);
+  if (!newest) return no(409, 'nothing_to_undo', 'There is nothing to undo in this draft.');
+  if (newest.in_proposal) {
+    return no(409, 'nothing_to_undo', 'That change is already in the vote, so it cannot be undone here.');
+  }
+  // Being put up for a vote right now: what goes up must not change under it.
+  if (newest.proposing) return no(409, 'proposing', 'It is being put up for a vote right now.');
+  const repo = repoOf(draft);
+  if (!draft.session_id || !draft.branch_name || !repo) {
+    return no(409, 'not_undoable', 'This draft cannot be changed any more.');
+  }
+  return { newest, prev, repo };
+}
+
+const NOT_UNDONE = 'The change could not be undone just now. Try again in a moment.';
+
+/**
+ * The files that put `edit` back: each path it touched as it was at `before`
+ * (the commit of the edit before it, or the draft's start), `{ path,
+ * content }`, or `{ path, delete: true }` for one that was not there then and
+ * is there now. Null when `before` cannot be read, so that a commit that is
+ * missing is never read as "none of these files existed".
+ */
+async function undoFiles(draft, repo, edit, before, deps = {}) {
+  const github = deps.github || require('./github');
+  const tree = await github.listRepoFiles(repo.owner, repo.repo, before);
+  if (!tree || !Array.isArray(tree.files)) return null;
+  const had = new Set(tree.files.map((f) => f.path));
+  const paths = [...new Set((Array.isArray(edit.paths) ? edit.paths : []).map((p) => supervisor().safePath(p)).filter(Boolean))];
+  const files = [];
+  for (const p of paths) {
+    const text = await github.getFileContent(repo.owner, repo.repo, p, before);
+    if (typeof text === 'string') { files.push({ path: p, content: text }); continue; }
+    // Listed at that commit, yet it has no text to read: not ours to guess.
+    if (had.has(p)) return null;
+    const now = await github.getFileContent(repo.owner, repo.repo, p, exact(draft.head_sha) || draft.branch_name);
+    if (now != null) files.push({ path: p, delete: true });
+  }
+  return files;
+}
+
+/**
+ * The conductor's half of an undo (`draft.undo`): the commit that puts the
+ * draft's newest edit back, and the draft's own record of it. `editId` is
+ * the edit the person saw as the newest: when it no longer is (an edit
+ * landed, or a second tap), nothing is undone. Runs where code-host writes
+ * may, each write kept as a step (`steps`, services/durable-steps.js), so a
+ * retry never commits twice. Resolves `{ ok: true, head, since, summary,
+ * paths }` (`since`: the head before it, `paths`: what the commit changed),
+ * or `{ ok: false, status, code, error }`.
+ */
+async function undoEdit(pool, config, { draftId, userId, editId, steps = null, deps = {} }) {
+  const kept = steps && typeof steps.once === 'function' ? steps : require('./durable-steps').none();
+  const no = (status, code, error) => ({ ok: false, status, code, error });
+  const first = await byId(pool, draftId, { userId });
+  if (!first) return no(404, 'no_draft', 'No open draft of yours.');
+  // One undo of a draft at a time: two taps are one undo, never two.
+  const locked = deps.withLock || ((id, fn) => require('./proposal-update').withProposalLock(pool, id, fn));
+  return locked(first.session_id, async () => {
+    const pushed = await kept.once('push', async () => {
+      const draft = await byId(pool, draftId, { userId });
+      const gate = await undoGate(pool, draft);
+      if (gate.no) return no(gate.no.status, gate.no.code, gate.no.message);
+      const { newest, prev, repo } = gate;
+      if (Number(newest.id) !== Number(editId)) {
+        return no(409, 'draft_changed', 'This draft changed just now, so nothing was undone. Look at it again first.');
+      }
+      const before = exact(prev ? prev.commit_sha : draft.base_sha);
+      if (!before) return no(409, 'not_undoable', 'This draft cannot be changed any more.');
+      const github = deps.github || require('./github');
+      const summary = String(newest.summary || '').replace(/\s+/g, ' ').trim();
+      let files;
+      let head = exact(draft.head_sha);
+      try {
+        files = await undoFiles(draft, repo, newest, before, deps);
+        if (files == null) {
+          log.warn('live-drafts', 'A draft edit cannot be put back: its files before it cannot be read', { draftId: draft.id, editId: newest.id });
+          return no(503, 'not_undone', NOT_UNDONE);
+        }
+        // Nothing to put back (its files are already as they were): only
+        // the draft's own record changes.
+        if (files.length) {
+          const commit = await github.pushFiles(repo.owner, repo.repo, files, {
+            branch: draft.branch_name, message: `Undo: ${summary || 'the last change'}`.slice(0, 200),
+          });
+          head = exact(commit?.sha);
+        }
+      } catch (err) {
+        log.warn('live-drafts', 'A draft edit could not be undone', { draftId: draft.id, editId: newest.id, err: err.message });
+        return no(503, 'not_undone', NOT_UNDONE);
+      }
+      if (!head) return no(503, 'not_undone', NOT_UNDONE);
+      return {
+        ok: true, head, since: exact(draft.head_sha), editId: Number(newest.id), prevId: prev ? Number(prev.id) : null,
+        summary, paths: files.map((f) => f.path),
+      };
+    });
+    if (!pushed.ok) return pushed;
+    await kept.once('record', async () => {
+      // One statement, so the row, the count and the head move together. A
+      // second run finds the row gone and changes nothing. The newest edit
+      // left is told the undo's commit (restored_sha, above), unless the
+      // proposal is at that edit already.
+      const { rows: [row] } = await pool.query(
+        `WITH gone AS (
+           DELETE FROM live_draft_edits WHERE id = $2 AND draft_id = $1 RETURNING id
+         ), moved AS (
+           UPDATE live_drafts d SET head_sha = $3, edits = GREATEST(d.edits - 1, 0), updated_at = NOW()
+            WHERE d.id = $1 AND EXISTS (SELECT 1 FROM gone)
+            RETURNING d.id, d.proposed_head_sha
+         ), back AS (
+           UPDATE live_draft_edits e SET restored_sha = $3
+             FROM moved m
+            WHERE e.id = $4::int AND e.draft_id = m.id
+              AND (m.proposed_head_sha IS NULL OR (m.proposed_head_sha <> e.commit_sha
+                   AND (e.restored_sha IS NULL OR m.proposed_head_sha <> e.restored_sha)))
+            RETURNING e.id
+         )
+         SELECT (SELECT COUNT(*)::int FROM gone) AS gone, (SELECT COUNT(*)::int FROM back) AS back`,
+        [Number(draftId), pushed.editId, pushed.head, pushed.prevId],
+      );
+      return { recorded: true, gone: row?.gone || 0 };
+    });
+    log.info('live-drafts', 'Draft edit undone', { draftId: Number(draftId), editId: pushed.editId, head: pushed.head, files: pushed.paths.length });
+    return { ok: true, head: pushed.head, since: pushed.since, summary: pushed.summary, paths: pushed.paths };
+  });
+}
+
+/**
+ * `draft.undo`, as a platform operation (services/platform-operations.js:
+ * `authorize` and `run`, on a conductor). Input: { draftId, editId }, where
+ * `editId` is the change the person saw as the newest. The draft is its
+ * author's alone, and they must still be able to change the project; both
+ * are read again on every attempt. Its writes are undoEdit's steps.
+ */
+const undoOperation = {
+  async authorize({ pool }, request, user) {
+    const none = { status: 404, code: 'no_draft', error: 'No open draft of yours.' };
+    const idOf = (value) => (Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : null);
+    if (!idOf(request?.input?.draftId) || !idOf(request?.input?.editId)) return { status: 400, code: 'bad_request', error: 'bad_request' };
+    const draft = await byId(pool, request.input.draftId, { userId: user?.id });
+    if (!draft || Number(draft.app_id) !== Number(request.appId) || !editable(draft)) return none;
+    const access = require('./app-access');
+    const { rows: [app] } = await pool.query('SELECT * FROM apps WHERE id = $1', [draft.app_id]);
+    if (!app || !(await access.checkAppAccess(pool, app, user, 'collab'))) return none;
+    return null;
+  },
+  async run({ config, pool }, request, user, steps) {
+    return undoEdit(pool, config, {
+      draftId: Number(request.input.draftId), userId: Number(user.id), editId: Number(request.input.editId), steps,
+    });
+  },
+};
+
+/** The files to write into the preview after an undo: `paths` as they are at `head` (a file gone there is deleted). Null when they cannot be read. */
+async function filesAt(draft, paths, head, deps = {}) {
+  const repo = repoOf(draft);
+  if (!repo || !exact(head)) return null;
+  const github = deps.github || require('./github');
+  const files = [];
+  try {
+    for (const p of paths || []) {
+      const safe = supervisor().safePath(p);
+      if (!safe) continue;
+      const content = await github.getFileContent(repo.owner, repo.repo, safe, exact(head));
+      files.push(content == null ? { path: safe, delete: true } : { path: safe, content });
+    }
+  } catch { return null; }
+  return files;
+}
+
+/**
+ * The undo's commit, from wherever it may be made: a conductor, asked for
+ * `draft.undo` and waited for, as Update proposal asks for `draft.update`.
+ * Where this build's platform operations do not list `draft.undo`
+ * (services/platform-operations.js OPERATIONS and
+ * src/workflow/platform-operation/machine.ts, which must both name it for a
+ * web process to reach a conductor), it is made here when this process may
+ * write to the code host itself (one that runs the workflow: local
+ * development, a staging preview, a conductor), and refused at once on one
+ * that may not, never left waiting for a conductor that will not take it.
+ * Resolves undoEdit's answer.
+ */
+async function askUndo(pool, config, { draft, user, editId, deps = {} }) {
+  const ops = deps.platformOperations || require('./platform-operations');
+  if (deps.platformOperations || ops.OPERATIONS?.has?.('draft.undo')) {
+    return ops.request({
+      op: 'draft.undo', appId: Number(draft.app_id), userId: Number(user.id),
+      input: { draftId: Number(draft.id), editId },
+    });
+  }
+  const roles = require('./process-role');
+  if (roles.runsWorkflow(deps.processRole || roles.processRole())) {
+    return undoEdit(pool, config, { draftId: Number(draft.id), userId: Number(user.id), editId, deps });
+  }
+  log.error('live-drafts', 'draft.undo is not a platform operation of this build, and this process may not write to the code host', { draftId: draft.id });
+  return { ok: false, status: 503, code: 'not_undone', error: NOT_UNDONE };
+}
+
+/**
+ * Undo the newest edit of `user`'s draft (POST /api/live-drafts/:id/undo):
+ * only the newest, and only while the proposal does not hold it. The commit
+ * is made on a conductor (`draft.undo`, undoEdit); then the files it changed
+ * are written into the running preview and the person's tabs are told, as
+ * after an edit. Nothing here is public: the proposal is not touched.
+ * Resolves `{ status, body }`: 200 with `{ ok, draft, undone: { summary } }`,
+ * else why not.
+ */
+async function undoLast(pool, config, { user, draftId, deps = {} }) {
+  if (!user?.id) return refuse(401, 'sign_in', 'Sign in first.');
+  const draft = await byId(pool, draftId, { userId: user.id });
+  if (!editable(draft)) return refuse(404, 'no_draft', 'No open draft of yours.');
+  // One whose proposal is over closes here, as on any other read of it.
+  if (!(await settle(pool, draft, deps))) return refuse(404, 'no_draft', 'No open draft of yours.');
+  const gate = await undoGate(pool, draft);
+  if (gate.no) return refuse(gate.no.status, gate.no.code, gate.no.message);
+  const out = await askUndo(pool, config, { draft, user, editId: Number(gate.newest.id), deps });
+  if (!out?.ok) {
+    log.warn('live-drafts', 'A draft edit was not undone', { draftId: draft.id, status: out?.status, error: out?.error });
+    return {
+      status: out?.status || 500,
+      body: { ok: false, error: out?.code || 'not_undone', message: out?.error || NOT_UNDONE },
+    };
+  }
+  const head = exact(out.head);
+  await pool.query('UPDATE chat_sessions SET last_activity_at = NOW() WHERE id = $1', [draft.session_id]).catch(() => {});
+  // Changed again: it is the one in use, and the others make room for it.
+  await makeRoom(pool, config, { userId: draft.user_id, keepSessionId: draft.session_id, deps });
+  // The same files, in the running preview: as an edit's are (applyEdit).
+  const files = await filesAt(draft, out.paths, head, deps);
+  const preview = files == null
+    ? await rebuild(pool, config, { ...draft, head_sha: head }, 'unreadable', deps)
+    : await sendToPreview(pool, config, { draft, files, since: exact(out.since) || exact(draft.head_sha), head, deps });
+  if (preview.ok && !preview.rebuilding && !preview.catchingUp) {
+    await pool.query("UPDATE live_drafts SET live_state = 'live', last_error = NULL WHERE id = $1", [draft.id]);
+  } else if (!preview.ok) {
+    await pool.query('UPDATE live_drafts SET last_error = $2 WHERE id = $1', [draft.id,
+      preview.crashed ? 'The app did not start after the last change was undone.'
+        : preview.buildFailed ? 'The app did not build once the last change was undone, so the preview still shows that change.'
+          : String(preview.error || '').slice(0, 500)]);
+  }
+  const now = await byId(pool, draft.id);
+  noteChanged(now, { reload: !!preview.ok && !preview.rebuilding }, deps);
+  return { status: 200, body: { ok: true, draft: describe(now), undone: { summary: oneLine(out.summary, MAX_CHANGE_SUMMARY) } } };
+}
+
 // ── Putting it up for a vote, or away ───────────────────────────────────
 
 /**
@@ -1787,5 +2157,6 @@ module.exports = {
   listFiles, readFile, open, supervisorCommand, runtimeFor, noteDeployed,
   draftableFor, platformRunsInPlace, proposalRow, proposalStart, builtOnOf, stackOf,
   filesBetween, sendToPreview, syncPreview, applyEdit, proposalText, propose, updateProposal, close,
+  titleOf, changesOf, undoLast, undoEdit, undoOperation, MAX_CHANGES,
   previewStatus, changesSince, armFollowup, followUp, followupLine, FOLLOWUP_MAX_AGE_MS,
 };

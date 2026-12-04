@@ -209,9 +209,14 @@ async function tellDoneElsewhere(pool, { appId, numbers, deps = {}, strict = fal
     const tray = deps.workChanged || require('./bot-work-changed');
     for (const row of rows) {
       const n = Number(row.issue_number);
+      // 4 Dec 2026 (one thread, every step): said in the private thread the
+      // request was posted from, when it has one (homeroom-bot-dm.js threadHomeOf).
+      const home = typeof dm.threadHomeOf === 'function'
+        ? await dm.threadHomeOf(pool, { appId: Number(appId), issueNumber: n, userId: Number(row.user_id) }).catch(() => null) : null;
       const sent = await dm.sendDm(pool, {
         bot,
         userId: Number(row.user_id),
+        ...(home ? { home: home.rootId } : {}),
         content: doneElsewhereText({ title: row.issue_title, username: row.username }),
         metadata: {
           kind: 'request_closed', appSlug: row.slug, appName: row.name || row.slug, issueNumber: n,

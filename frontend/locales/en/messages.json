@@ -4983,6 +4983,18 @@
     "text": "Did you mean {{project}}? Here is the request I'd file there.",
     "description": "Homeroom bot's line above the card of a request it drafted in a private chat, when the project name the person wrote was not exactly one of theirs and it picked the closest. {{project}} is that project's name. \"I\" is Homeroom bot."
   },
+  "bot.words.planOffer": {
+    "text": "Here is what I would build on {{project}}.",
+    "description": "Homeroom bot's line above its plan card in a private chat: the request it drafted and the steps it would build, with Build it and Just post it under it. {{project}} is the project's name. \"I\" is Homeroom bot."
+  },
+  "bot.words.postedWaits": {
+    "text": "Posted as request #{{number}}. Nobody is building it yet.",
+    "description": "What Homeroom bot's plan card says after the person tapped Just post it: the request is public and waits, with a Build it button under it. {{number}} is the request's number."
+  },
+  "bot.words.editorWorking": {
+    "text": "Working on it in the editor.",
+    "description": "What Homeroom bot's plan card says after the person chose to work on the plan in the editor first: nothing was posted, and the change is being made in the thread's live editor."
+  },
   "bot.words.openedDraftRequest": {
     "text": "I drafted it as a request on {{project}}, in a thread only you can see. Nothing is filed until you file it.",
     "description": "Homeroom bot's message in a private chat that opens a new private thread holding a request it drafted for the person. {{project}} is the project's name. \"I\" is Homeroom bot."
@@ -6978,5 +6990,381 @@
   "ai.cards.done.quiet": {
     "text": "Nothing went live this week",
     "description": "The Homeroom bot tab's Done card's line when nothing of yours went live this week but earlier work is listed under it."
+  },
+  "threadChanges.label": {
+    "text": "Changes in this thread",
+    "description": "Accessible name of the list of changes in the head card of a private thread with Homeroom bot. Each line is one change: its title, its project, how far it is and whose turn it is."
+  },
+  "threadChanges.turn.you": {
+    "text": "Your turn",
+    "description": "In a private thread with Homeroom bot, the head card lists the changes going in that thread, one line each. The small tag on a line when the change waits for the reader: a question to answer, a plan to agree to, or a vote to cast."
+  },
+  "threadChanges.turn.planning": {
+    "text": "Bot is planning",
+    "description": "In a private thread with Homeroom bot, the head card lists the changes going in that thread, one line each. The small tag on a line while Homeroom bot is writing the plan for that change. \"Bot\" is Homeroom bot."
+  },
+  "threadChanges.turn.building": {
+    "text": "Bot is building",
+    "description": "In a private thread with Homeroom bot, the head card lists the changes going in that thread, one line each. The small tag on a line while Homeroom bot is building that change. \"Bot\" is Homeroom bot."
+  },
+  "threadChanges.turn.waitingVotes": {
+    "text": "Waiting on votes",
+    "description": "In a private thread with Homeroom bot, the head card lists the changes going in that thread, one line each. The small tag on a line when the change is up for a vote and waits for other people's votes, and nobody in particular is named."
+  },
+  "threadChanges.turn.waitingOn": {
+    "text": "Waiting on {{name}}",
+    "description": "In a private thread with Homeroom bot, the head card lists the changes going in that thread, one line each. The small tag on a line when the change waits for one named person. {{name}} is that person's account name, for example maya."
+  },
+  "threadChanges.turn.waitingOnMore_one": {
+    "text": "Waiting on {{name}} +{{count}}",
+    "description": "In a private thread with Homeroom bot, the head card lists the changes going in that thread, one line each. The small tag on a line when the change waits for a named person and one more. {{name}} is the first person's account name and {{count}} is how many other people it also waits for. Kept very short: it sits in a small tag."
+  },
+  "threadChanges.turn.waitingOnMore_other": {
+    "text": "Waiting on {{name}} +{{count}}",
+    "description": "In a private thread with Homeroom bot, the head card lists the changes going in that thread, one line each. The small tag on a line when the change waits for a named person and several more. {{name}} is the first person's account name and {{count}} is how many other people it also waits for. Kept very short: it sits in a small tag."
+  },
+  "threadChanges.turn.line": {
+    "text": "Next in line",
+    "description": "In a private thread with Homeroom bot, the head card lists the changes going in that thread, one line each. The small tag on a line when the change waits its turn to be built, behind other work."
+  },
+  "threadChanges.turn.paused": {
+    "text": "Paused",
+    "description": "In a private thread with Homeroom bot, the head card lists the changes going in that thread, one line each. The small tag on a line when work on the change is paused, for example because the week's allowance is used up."
+  },
+  "threadChanges.turn.posted": {
+    "text": "Posted, not started",
+    "description": "In a private thread with Homeroom bot, the head card lists the changes going in that thread, one line each. The small tag on a line when the change was posted as a request and nobody has started building it."
+  },
+  "threadChanges.turn.editing": {
+    "text": "Editing live",
+    "description": "In a private thread with Homeroom bot, the head card lists the changes going in that thread, one line each. The small tag on a line when the change is a draft the reader is working on in the editor, a live copy of the project beside the chat."
+  },
+  "threadChanges.turn.live": {
+    "text": "Live",
+    "description": "In a private thread with Homeroom bot, the head card lists the changes going in that thread, one line each. The small tag on a line when the change is live: it has been approved and is part of the project now."
+  },
+  "threadChanges.step.ask": {
+    "text": "Ask",
+    "description": "One of the five steps shown under a change in the head of a private thread with Homeroom bot, in order: Ask, Plan, Build, Vote, Live. The first step: the person asked for the change. A single short word, shown as a label under a small bar."
+  },
+  "threadChanges.step.plan": {
+    "text": "Plan",
+    "description": "One of the five steps shown under a change in the head of a private thread with Homeroom bot, in order: Ask, Plan, Build, Vote, Live. The second step: the change is being planned. A single short word, shown as a label under a small bar and, on a folded line, as the step the change is at."
+  },
+  "threadChanges.step.build": {
+    "text": "Build",
+    "description": "One of the five steps shown under a change in the head of a private thread with Homeroom bot, in order: Ask, Plan, Build, Vote, Live. The third step: the change is being built. A single short word, shown as a label under a small bar and, on a folded line, as the step the change is at."
+  },
+  "threadChanges.step.vote": {
+    "text": "Vote",
+    "description": "One of the five steps shown under a change in the head of a private thread with Homeroom bot, in order: Ask, Plan, Build, Vote, Live. The fourth step: the change is up for the group's vote. A noun here, a single short word, shown as a label under a small bar and, on a folded line, as the step the change is at."
+  },
+  "threadChanges.step.live": {
+    "text": "Live",
+    "description": "One of the five steps shown under a change in the head of a private thread with Homeroom bot, in order: Ask, Plan, Build, Vote, Live. The last step: the change is live in the project. A single short word, shown as a label under a small bar and, on a folded line, as the step the change is at."
+  },
+  "threadChanges.steps": {
+    "text": "How far it is",
+    "description": "Accessible name of the row of five steps (Ask, Plan, Build, Vote, Live) under a change in the head of a private thread with Homeroom bot."
+  },
+  "threadChanges.stepDone": {
+    "text": "Done",
+    "description": "Read by screen readers after the name of a step a change has already passed, in the row of five steps in the head of a private thread with Homeroom bot. Sighted readers see a check mark instead."
+  },
+  "threadChanges.openPublic": {
+    "text": "Open public thread",
+    "description": "Link under a change in the head of a private thread with Homeroom bot: opens the change's public thread, the page where the whole group discusses it and votes on it."
+  },
+  "threadChanges.going_one": {
+    "text": "{{count}} change going",
+    "description": "Summary line in the head of a private thread with Homeroom bot when it holds more changes than it lists. {{count}} is how many changes are not live yet; this form is for one. Joined to how many need the reader by a separator, for example \"4 changes going · 2 need you\"."
+  },
+  "threadChanges.going_other": {
+    "text": "{{count}} changes going",
+    "description": "Summary line in the head of a private thread with Homeroom bot when it holds more changes than it lists. {{count}} is how many changes are not live yet. Joined to how many need the reader by a separator, for example \"4 changes going · 2 need you\"."
+  },
+  "threadChanges.needYou_one": {
+    "text": "{{count}} needs you",
+    "description": "Second part of the summary line in the head of a private thread with Homeroom bot: how many of its changes wait for the reader. This form is for one change. Shown after how many changes are going, for example \"4 changes going · 1 needs you\"."
+  },
+  "threadChanges.needYou_other": {
+    "text": "{{count}} need you",
+    "description": "Second part of the summary line in the head of a private thread with Homeroom bot: how many of its changes wait for the reader. Shown after how many changes are going, for example \"4 changes going · 2 need you\"."
+  },
+  "threadChanges.allLive_one": {
+    "text": "{{count}} change live",
+    "description": "Summary line in the head of a private thread with Homeroom bot when it holds more changes than it lists and every one of them is live. This form is for one change."
+  },
+  "threadChanges.allLive_other": {
+    "text": "{{count}} changes live",
+    "description": "Summary line in the head of a private thread with Homeroom bot when it holds more changes than it lists and every one of them is live. {{count}} is how many."
+  },
+  "threadChanges.showAll": {
+    "text": "Show all",
+    "description": "Button beside the summary line in the head of a private thread with Homeroom bot: lists every change in the thread, not only the first three."
+  },
+  "threadChanges.showFewer": {
+    "text": "Show fewer",
+    "description": "Button beside the summary line in the head of a private thread with Homeroom bot, once every change is listed: goes back to listing the first three."
+  },
+  "threadChanges.earlier.planAgreed": {
+    "text": "Plan agreed",
+    "description": "In a private thread with Homeroom bot, an earlier card about a change is folded to one short line once a newer card about the same change follows it; a tap opens the card again. This line stands for the card that held the plan, after the person agreed to it and the build was asked for."
+  },
+  "threadChanges.earlier.posted": {
+    "text": "Request posted",
+    "description": "In a private thread with Homeroom bot, an earlier card about a change is folded to one short line once a newer card about the same change follows it; a tap opens the card again. This line stands for the card that held the plan, after it was posted as a request without anybody building it yet."
+  },
+  "threadChanges.earlier.buildStarted": {
+    "text": "Build started",
+    "description": "In a private thread with Homeroom bot, an earlier card about a change is folded to one short line once a newer card about the same change follows it; a tap opens the card again. This line stands for the card that said Homeroom bot started building the change."
+  },
+  "threadChanges.earlier.built": {
+    "text": "Built",
+    "description": "In a private thread with Homeroom bot, an earlier card about a change is folded to one short line once a newer card about the same change follows it; a tap opens the card again. This line stands for an earlier card that said the change was built and ready to try."
+  },
+  "planOffer.heading": {
+    "text": "Here is what I would build",
+    "description": "Small heading at the top of the plan card Homeroom bot sends in a private thread, above the request's title and the steps it would take. \"I\" is Homeroom bot."
+  },
+  "planOffer.headingSettled": {
+    "text": "The plan",
+    "description": "Small heading at the top of Homeroom bot's plan card in a private thread once the person has answered it, above the request's title and its steps."
+  },
+  "planOffer.projectGuess": {
+    "text": "{{project}} (my guess)",
+    "description": "On the plan card Homeroom bot sends in a private thread: what it would build for a request, with buttons to go ahead. The line naming the project the request would go to, when Homeroom bot guessed which project is meant. {{project}} is the project's name. \"my\" is Homeroom bot's."
+  },
+  "planOffer.wrongProject": {
+    "text": "Wrong project",
+    "description": "On the plan card Homeroom bot sends in a private thread: what it would build for a request, with buttons to go ahead. A small link beside the project's name: the person says the request belongs to another project, and Homeroom bot asks which."
+  },
+  "planOffer.wrongProjectWords": {
+    "text": "Wrong project",
+    "description": "The words sent as the person's own message in the thread when they tap Wrong project on Homeroom bot's plan card. Homeroom bot reads them and asks which project is meant."
+  },
+  "planOffer.build": {
+    "text": "Build it",
+    "description": "On the plan card Homeroom bot sends in a private thread: what it would build for a request, with buttons to go ahead. The main button: posts the request and has Homeroom bot start building it."
+  },
+  "planOffer.change": {
+    "text": "Change something",
+    "description": "On the plan card Homeroom bot sends in a private thread: what it would build for a request, with buttons to go ahead. Button: puts the card in the reply box as a quote so the person can write what should be different about the plan."
+  },
+  "planOffer.post": {
+    "text": "Just post it",
+    "description": "On the plan card Homeroom bot sends in a private thread: what it would build for a request, with buttons to go ahead. Button: posts the request for the group to see without anybody building it yet."
+  },
+  "planOffer.editor": {
+    "text": "Work on it in the editor first",
+    "description": "On the plan card Homeroom bot sends in a private thread: what it would build for a request, with buttons to go ahead. Button: opens the editor, a live copy of the project beside the chat, so the person can make the change there with Homeroom bot before anything is posted."
+  },
+  "planOffer.joinBuild": {
+    "text": "Join and build it",
+    "description": "On the plan card Homeroom bot sends in a private thread: what it would build for a request, with buttons to go ahead. The main button when the person is not a member of the project yet: joins the project, posts the request and has Homeroom bot start building it."
+  },
+  "planOffer.joinPost": {
+    "text": "Join and just post it",
+    "description": "On the plan card Homeroom bot sends in a private thread: what it would build for a request, with buttons to go ahead. Button when the person is not a member of the project yet: joins the project and posts the request without anybody building it yet."
+  },
+  "planOffer.notNow": {
+    "text": "Not now",
+    "description": "On the plan card Homeroom bot sends in a private thread: what it would build for a request, with buttons to go ahead. Button when the person is not a member of the project yet: turns the plan down, so nothing is joined and nothing is posted."
+  },
+  "planOffer.replaced": {
+    "text": "Replaced by a newer plan",
+    "description": "One quiet line that stands in place of a plan card of Homeroom bot's in a private thread once a newer plan card for the same thing follows it."
+  },
+  "planOffer.postedActs": {
+    "text": "What to do with the posted request",
+    "description": "Accessible name of the buttons on Homeroom bot's plan card after the request was posted without anybody building it: Build it, and Open public thread."
+  },
+  "planOffer.openPublic": {
+    "text": "Open public thread",
+    "description": "Link on Homeroom bot's plan card after the request was posted: opens the request's public thread, the page where the whole group discusses it."
+  },
+  "draftCard.label": {
+    "text": "Your draft",
+    "description": "Accessible name of the draft card in a private thread with Homeroom bot: the card that lists the changes the person made in the editor and what can be done with them."
+  },
+  "draftCard.inDraft_one": {
+    "text": "In your draft, {{count}} change",
+    "description": "On the draft card in a private thread with Homeroom bot, which lists what the person changed in the editor (a live copy of the project beside the chat). The small heading: how many changes the draft holds. This form is for one change."
+  },
+  "draftCard.inDraft_other": {
+    "text": "In your draft, {{count}} changes",
+    "description": "On the draft card in a private thread with Homeroom bot, which lists what the person changed in the editor (a live copy of the project beside the chat). The small heading: how many changes the draft holds. {{count}} is that number."
+  },
+  "draftCard.upForVote": {
+    "text": "Up for a vote",
+    "description": "On the draft card in a private thread with Homeroom bot, which lists what the person changed in the editor (a live copy of the project beside the chat). The small heading once the draft was put up for the group's vote and every change in it is part of that vote."
+  },
+  "draftCard.notInVote": {
+    "text": "Not in the vote yet",
+    "description": "On the draft card in a private thread with Homeroom bot, which lists what the person changed in the editor (a live copy of the project beside the chat). The small heading when the draft was put up for a vote and the person has changed it again since: those newer changes are not part of the vote."
+  },
+  "draftCard.titleFallback": {
+    "text": "Changes to {{project}}",
+    "description": "On the draft card in a private thread with Homeroom bot, which lists what the person changed in the editor (a live copy of the project beside the chat). The card's title when the draft was not given a name. {{project}} is the project's name."
+  },
+  "draftCard.pendingTitle_one": {
+    "text": "{{count}} new change in your draft",
+    "description": "On the draft card in a private thread with Homeroom bot, which lists what the person changed in the editor (a live copy of the project beside the chat). The card's title when the draft holds a change made after it was put up for a vote. This form is for one change."
+  },
+  "draftCard.pendingTitle_other": {
+    "text": "{{count}} new changes in your draft",
+    "description": "On the draft card in a private thread with Homeroom bot, which lists what the person changed in the editor (a live copy of the project beside the chat). The card's title when the draft holds changes made after it was put up for a vote. {{count}} is how many."
+  },
+  "draftCard.note": {
+    "text": "You can see it in the editor. Nothing is posted yet.",
+    "description": "On the draft card in a private thread with Homeroom bot, which lists what the person changed in the editor (a live copy of the project beside the chat). The line under the list of changes while the draft is the person's alone: nobody else can see it, and it can be looked at in the editor."
+  },
+  "draftCard.pendingNote_one": {
+    "text": "Adding it starts the vote again.",
+    "description": "On the draft card in a private thread with Homeroom bot, which lists what the person changed in the editor (a live copy of the project beside the chat). The line under the one change made after the draft was put up for a vote: adding that change to the vote makes everybody vote again. \"it\" is the one new change; a translation may use {{count}}."
+  },
+  "draftCard.pendingNote_other": {
+    "text": "Adding them starts the vote again.",
+    "description": "On the draft card in a private thread with Homeroom bot, which lists what the person changed in the editor (a live copy of the project beside the chat). The line under the changes made after the draft was put up for a vote: adding them to the vote makes everybody vote again. \"them\" is the {{count}} new changes."
+  },
+  "draftCard.voteNote": {
+    "text": "Every change in your draft is in the vote.",
+    "description": "On the draft card in a private thread with Homeroom bot, which lists what the person changed in the editor (a live copy of the project beside the chat). The line under the list of changes once the draft is up for a vote and nothing was changed since."
+  },
+  "draftCard.acts": {
+    "text": "What to do with your draft",
+    "description": "Accessible name of the row of buttons on the draft card in a private thread with Homeroom bot."
+  },
+  "draftCard.undoLast": {
+    "text": "Undo last change",
+    "description": "On the draft card in a private thread with Homeroom bot, which lists what the person changed in the editor (a live copy of the project beside the chat). Button: takes back the newest change in the draft."
+  },
+  "draftCard.undoing": {
+    "text": "Undoing…",
+    "description": "On the draft card in a private thread with Homeroom bot, which lists what the person changed in the editor (a live copy of the project beside the chat). The Undo button's words while the newest change is being taken back."
+  },
+  "draftCard.more": {
+    "text": "Make more changes",
+    "description": "On the draft card in a private thread with Homeroom bot, which lists what the person changed in the editor (a live copy of the project beside the chat). Button: puts the cursor in the reply box so the person can tell Homeroom bot what else to change. It sends nothing."
+  },
+  "draftCard.propose": {
+    "text": "Put it up for a vote",
+    "description": "On the draft card in a private thread with Homeroom bot, which lists what the person changed in the editor (a live copy of the project beside the chat). The main button: puts the draft's changes up for the project's vote, as the person's own change."
+  },
+  "draftCard.proposing": {
+    "text": "Putting it up for a vote…",
+    "description": "On the draft card in a private thread with Homeroom bot, which lists what the person changed in the editor (a live copy of the project beside the chat). The main button's words while the draft is being put up for a vote."
+  },
+  "draftCard.add_one": {
+    "text": "Add it to the vote",
+    "description": "On the draft card in a private thread with Homeroom bot, which lists what the person changed in the editor (a live copy of the project beside the chat). The main button when one change was made after the draft was put up for a vote: adds that change to the vote. A translation may use {{count}}."
+  },
+  "draftCard.add_other": {
+    "text": "Add them to the vote",
+    "description": "On the draft card in a private thread with Homeroom bot, which lists what the person changed in the editor (a live copy of the project beside the chat). The main button when several changes were made after the draft was put up for a vote: adds those {{count}} changes to the vote."
+  },
+  "draftCard.adding": {
+    "text": "Adding to the vote…",
+    "description": "On the draft card in a private thread with Homeroom bot, which lists what the person changed in the editor (a live copy of the project beside the chat). The main button's words while the newer changes are being added to the vote."
+  },
+  "draftCard.undoIt_one": {
+    "text": "Undo it",
+    "description": "On the draft card in a private thread with Homeroom bot, which lists what the person changed in the editor (a live copy of the project beside the chat). Button when one change was made after the draft was put up for a vote: takes that change back. A translation may use {{count}}."
+  },
+  "draftCard.undoIt_other": {
+    "text": "Undo the last one",
+    "description": "On the draft card in a private thread with Homeroom bot, which lists what the person changed in the editor (a live copy of the project beside the chat). Button when several changes were made after the draft was put up for a vote: takes back the newest of those {{count}} changes."
+  },
+  "draftCard.openPublic": {
+    "text": "Open public thread",
+    "description": "On the draft card in a private thread with Homeroom bot, which lists what the person changed in the editor (a live copy of the project beside the chat). Link once the draft is up for a vote: opens the change's public thread, the page where the group discusses it and votes."
+  },
+  "pressed.build": {
+    "text": "Your words pressed Build it",
+    "description": "One small line under a card of Homeroom bot's in a private thread, when the person answered in typed words and Homeroom bot pressed the card's button for them. Here the button was Build it, on a plan card. \"Build it\" is that button's name."
+  },
+  "pressed.post": {
+    "text": "Your words pressed Just post it",
+    "description": "One small line under a card of Homeroom bot's in a private thread, when the person answered in typed words and Homeroom bot pressed the card's button for them. Here the button was Just post it, on a plan card. \"Just post it\" is that button's name."
+  },
+  "pressed.no": {
+    "text": "Your words pressed Not now",
+    "description": "One small line under a card of Homeroom bot's in a private thread, when the person answered in typed words and Homeroom bot pressed the card's button for them. Here the button was Not now, on a plan card. \"Not now\" is that button's name."
+  },
+  "pressed.start": {
+    "text": "Your words pressed Build it",
+    "description": "One small line under a card of Homeroom bot's in a private thread, when the person answered in typed words and Homeroom bot pressed the card's button for them. Here the button was Build it, on a plan card whose request was already posted. \"Build it\" is that button's name."
+  },
+  "pressed.approve": {
+    "text": "Your words pressed Approve",
+    "description": "One small line under a card of Homeroom bot's in a private thread, when the person answered in typed words and Homeroom bot pressed the card's button for them. Here the button was Approve, on a card for a change that is ready to try. \"Approve\" is that button's name."
+  },
+  "pressed.editor": {
+    "text": "Your words pressed Work on it in the editor first",
+    "description": "One small line under a card of Homeroom bot's in a private thread, when the person answered in typed words and Homeroom bot pressed the card's button for them. Here the button was Work on it in the editor first, on a plan card. \"Work on it in the editor first\" is that button's name."
+  },
+  "ready.approvals_one": {
+    "text": "{{yes}} of {{count}} approval",
+    "description": "On Homeroom bot's card for a change that is ready to try, once the reader has approved it and it still waits for other people's approval. How many approvals are in. {{yes}} is how many people approved so far and {{count}} is how many approvals the change needs; this form is for a change that needs one."
+  },
+  "ready.approvals_other": {
+    "text": "{{yes}} of {{count}} approvals",
+    "description": "On Homeroom bot's card for a change that is ready to try, once the reader has approved it and it still waits for other people's approval. How many approvals are in. {{yes}} is how many people approved so far and {{count}} is how many approvals the change needs, for example \"1 of 2 approvals\"."
+  },
+  "ready.waitingActs": {
+    "text": "While it waits",
+    "description": "Accessible name of the row under an approved change's card that still waits for other people: the Nudge button and the link to its public thread."
+  },
+  "ready.openPublic": {
+    "text": "Open public thread",
+    "description": "On Homeroom bot's card for a change that is ready to try, once the reader has approved it and it still waits for other people's approval. Link: opens the change's public thread, the page where the group discusses it and votes."
+  },
+  "ready.nudgeOne": {
+    "text": "Nudge {{name}}",
+    "description": "On Homeroom bot's card for a change that is ready to try, once the reader has approved it and it still waits for other people's approval. Button: Homeroom bot reminds the one person the change waits for. {{name}} is that person's account name, for example maya."
+  },
+  "ready.nudgeThem": {
+    "text": "Nudge them",
+    "description": "On Homeroom bot's card for a change that is ready to try, once the reader has approved it and it still waits for other people's approval. Button: Homeroom bot reminds the several people the change waits for."
+  },
+  "ready.nudging": {
+    "text": "Nudging…",
+    "description": "The Nudge button's words on Homeroom bot's card while the reminder is being sent to the people the change waits for."
+  },
+  "ready.nudged": {
+    "text": "Nudged",
+    "description": "The Nudge button's words on Homeroom bot's card after the reminder was sent to the people the change waits for. The button can no longer be pressed."
+  },
+  "ready.nudgeTooSoon": {
+    "text": "Already nudged today.",
+    "description": "Line under the Nudge button on Homeroom bot's card when the people the change waits for were already reminded today: only one reminder a day is sent."
+  },
+  "ready.nudgeNobody": {
+    "text": "There is nobody left to nudge.",
+    "description": "Line under the Nudge button on Homeroom bot's card when the change no longer waits for anybody, so no reminder was sent."
+  },
+  "ready.nudgeFailed": {
+    "text": "Couldn’t send the nudge. Try again.",
+    "description": "Error under the Nudge button on Homeroom bot's card when the reminder to the people the change waits for could not be sent."
+  },
+  "ready.nudgeUnreachable": {
+    "text": "Couldn’t reach Homeroom. Try again.",
+    "description": "Error under the Nudge button on Homeroom bot's card when the reminder could not be sent because the server could not be reached. Homeroom is the product's name."
+  },
+  "threadEditor.button": {
+    "text": "Editor",
+    "description": "Button in the head of a private thread with Homeroom bot. The editor is a live copy of the project shown beside the chat, which the person changes by telling Homeroom bot what to change. The button opens it, and shows or hides it once it is open."
+  },
+  "threadEditor.start": {
+    "text": "Open the editor",
+    "description": "Tooltip and accessible name of the Editor button in the head of a private thread with Homeroom bot, before the thread has a draft: starts a live copy of the project beside the chat."
+  },
+  "threadEditor.show": {
+    "text": "Show the editor",
+    "description": "Tooltip and accessible name of the Editor button in the head of a private thread with Homeroom bot when the thread has a draft and its editor is hidden: shows it beside the chat again."
+  },
+  "threadEditor.hide": {
+    "text": "Hide the editor",
+    "description": "Tooltip and accessible name of the Editor button in the head of a private thread with Homeroom bot while the editor is open beside the chat: puts it away. The draft is kept."
   }
 }

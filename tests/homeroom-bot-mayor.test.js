@@ -1028,7 +1028,8 @@ test('#4525: offering a vote on closing a request, as the model and the person s
 test('#6251: offer_request carries pictures, related requests, where it happened and Done when', () => {
   const tool = mayor.TOOLS.find((t) => t.function.name === 'offer_request').function;
   assert.deepEqual(Object.keys(tool.parameters.properties).sort(),
-    ['attachmentIds', 'context', 'details', 'doneWhen', 'named', 'project', 'projects', 'related', 'title', 'undecided']);
+    // 4 Dec 2026 (one thread, every step): and its plan, and whether it takes an earlier plan's place.
+    ['attachmentIds', 'context', 'details', 'doneWhen', 'named', 'plan', 'project', 'projects', 'related', 'replacesPlan', 'title', 'undecided']);
   assert.ok(tool.parameters.required.includes('doneWhen'), 'a draft always says what done looks like');
   assert.deepEqual(tool.parameters.properties.related.items.properties.relation.enum,
     ['same', 'part_of', 'depends_on', 'build_together']);
@@ -1638,4 +1639,120 @@ test('#6566: report_problem returns the report\'s number and link, with a card, 
   assert.equal(again.sent, 'Already filed as #6564 in Homeroom\'s Workshop. Nothing new was filed.');
   assert.deepEqual(repeatCtx.cards, [{ type: 'issue', appId: 9, issueNumber: 6564 }]);
   assert.equal(filed.length, 1, 'nothing new was filed');
+});
+
+// ── 4 Dec 2026 (one thread, every step): the plan card ──
+
+test('the plan card: its buttons, its steps and what its message carries', () => {
+  assert.equal(mayor.planCard({ kind: 'file_request', args: { plan: true } }), true);
+  assert.equal(mayor.planCard({ kind: 'file_request', args: {} }), false, 'the File it card of a project the bot does not build on');
+  assert.equal(mayor.planCard({ kind: 'post_reply', args: { plan: true } }), false);
+  assert.equal(mayor.planCard(null), false);
+
+  assert.deepEqual(mayor.planAnswers(false), ['Build it', 'Not now', 'Just post it']);
+  assert.deepEqual(mayor.planAnswers(true), ['Join and build it', 'Not now', 'Join and just post it']);
+  assert.deepEqual(mayor.planActions(false), [
+    { id: 'yes', label: 'Build it', style: 'primary', type: 'server' },
+    { id: 'post', label: 'Just post it', style: 'secondary', type: 'server' },
+  ]);
+  assert.deepEqual(mayor.planActions(true).map((a) => [a.id, a.label]), [
+    ['yes', 'Join and build it'], ['post', 'Join and just post it'], ['no', 'Not now'],
+  ]);
+
+  // Steps: one to five short lines, their bullets and numbers dropped, no em dash.
+  assert.deepEqual(mayor.planSteps(['1. Add a field', '- Filter as they type', '  ', null, 'Show a count \u2014 always', 'six', 'seven', 'eight']),
+['Add a field', 'Filter as they type', 'Show a count: always', 'six', 'seven']);
+  assert.deepEqual(mayor.planSteps('Add a field'), []);
+  assert.ok(mayor.planSteps(['x'.repeat(500)])[0].length <= 160);
+
+  const app = { slug: 'note-board' };
+  assert.deepEqual(mayor.planMeta({ app, name: 'Note board', actionId: 7, title: 'Add a search box', steps: ['Add a field'], editor: true }), {
+    kind: 'confirm', appSlug: 'note-board', appName: 'Note board', actionId: 7, question: 'Build this on Note board?',
+    answers: ['Build it', 'Just post it'], actions: mayor.planActions(false), status: 'open', mirrors: false,
+    planOffer: { title: 'Add a search box', steps: ['Add a field'], editor: true },
+  });
+  const join = mayor.planMeta({ app, name: 'Note board', actionId: 8, title: 'Dark theme', join: true, editor: true, guess: true });
+  assert.deepEqual(join.answers, ['Join and build it', 'Join and just post it']);
+  assert.deepEqual(join.planOffer, { title: 'Dark theme', join: true, guess: true }, 'no editor before they are a member; no steps when it has none');
+
+  // What the model is told it showed.
+  const shown = mayor.planShown({ name: 'Note board', editor: true, steps: 2 });
+  assert.match(shown, /^They see your plan under your reply, "Here is what I would build", with Build it, Change something and Just post it, and Work on it in the editor first\./);
+  assert.match(shown, /Do not ask "shall I file it\?" as well/);
+  assert.doesNotMatch(shown, /It has no steps/);
+  assert.match(mayor.planShown({ name: 'Note board' }), /It has no steps: pass plan next time, one to five short lines\./);
+  assert.match(mayor.planShown({ name: 'Note board', join: true, steps: 1 }), /with Join and build it, Join and just post it and Not now: they are not a member of Note board yet, and the tap joins them first\./);
+  assert.match(mayor.planShown({ name: 'Note board', guess: true, replaced: true, steps: 1 }),
+    /Note board is your guess at the project they named, and the card has a Wrong project button\..* The plan you offered before in this thread is closed: this one takes its place\./);
+});
+
+test('a filed request carries its plan as a numbered list, after its Done when checks', () => {
+  const body = mayor.requestBody({
+    details: 'Search notes by their text.',
+    extras: { doneWhen: ['It does what was asked.'], plan: ['Add a search field above the notes', 'Filter the notes as she types'] },
+    username: 'ada',
+  });
+  assert.match(body, /\*\*Done when\*\*\n- It does what was asked\.\n\n\*\*Plan\*\*\n1\. Add a search field above the notes\n2\. Filter the notes as she types\n/);
+  const plain = mayor.requestBody({ details: 'Search notes by their text.', extras: { doneWhen: ['It does what was asked.'] }, username: 'ada' });
+  assert.match(plain, /\*\*Done when\*\*\n- It does what was asked\.\n/);
+  assert.doesNotMatch(plain, /\*\*Plan\*\*/, 'no plan, no section');
+});
+
+test('words that press a plan card\'s buttons are read as such, and the old words keep their meaning', () => {
+  const read = (text) => mayor.typedDecision(text);
+  // Build it's words are a request's yes, marked as the plan's.
+  for (const text of ['Build it', 'yes, build it', 'Build it please.', 'go ahead and build it!']) {
+    assert.deepEqual(read(text), { yes: true, plain: false, kind: 'file_request', build: true }, text);
+  }
+  // Just post it is a plan card's alone, typographic apostrophes and all.
+  for (const text of ['Just post it', 'only post it', 'Post it, don\u2019t build it', 'post it but don\'t build it.']) {
+    assert.deepEqual(read(text), { yes: true, plain: false, kind: 'file_request', post: true }, text);
+  }
+  for (const text of ['Start it', 'start building it', 'please start it']) {
+    assert.deepEqual(read(text), { yes: true, plain: false, kind: 'file_request', start: true }, text);
+  }
+  // As before: File it files, "post it" is a reply draft's own yes, Not now declines.
+  assert.deepEqual(read('File it'), { yes: true, plain: false, kind: 'file_request' });
+  assert.deepEqual(read('yes, file it'), { yes: true, plain: false, kind: 'file_request' });
+  assert.equal(read('post it').kind, 'post_reply');
+  assert.equal(read('post it').post, undefined);
+  assert.deepEqual([read('not now').yes, read('not now').kind], [false, 'file_request']);
+  assert.equal(read('build it into the header'), null, 'a sentence is the model\'s to read');
+});
+
+test('the prompt offers one plan card where the bot builds, asks with answers to tap, and never votes for anyone', () => {
+  const lines = mayor.planCardLines().join('\n');
+  assert.match(lines, /that offer is ONE plan card, "Here is what I would build"/);
+  assert.match(lines, /Pass plan with it: one to five short steps/);
+  assert.match(lines, /never ask "shall I file it\?" or "want me to\n {2}build it\?" as well, and never offer the request first and a plan for it second: the card is both\./);
+  assert.match(lines, /offer the whole plan again as it now stands with replacesPlan: true: the earlier card closes/);
+  assert.match(lines, /ask "Which project is it for\?"/);
+  assert.match(lines, /Where the\n {2}answer is a matter of taste, one of the answers is "You decide"\./);
+  assert.match(lines, /ask once before you draft anything: "One change or N\?"/);
+  assert.match(lines, /"N separate changes", "One change" and "Let me pick"/);
+  assert.match(lines, /say where it stands: from the changes listed for this thread when there are any, else from progress\./);
+  assert.match(lines, /You cannot vote, approve or press a button for them\./);
+  assert.doesNotMatch(lines, /\u2014/);
+  const prompt = mayor.systemPrompt({ username: 'ada' });
+  assert.ok(prompt.includes(lines), 'and the chat\'s prompt carries them');
+  // The editor's turn is told what the plan card's "Work on it in the editor first" sends.
+  assert.equal(mayor.EDITOR_SAY, 'Start on this plan in the editor.');
+  assert.ok(mayor.draftThreadLines({ state: 'open', appName: 'Note board', appSlug: 'note-board' }).join('\n').includes(mayor.EDITOR_SAY));
+});
+
+test('a decided plan card reads back to the model as what came of it', () => {
+  const card = { kind: 'file_request', args: { plan: true }, title: 'Add a search box', app_name: 'Note board', status: 'done', issue_number: 41, details: 'Search notes by their text.' };
+  assert.equal(
+    mayor.planHistoryLine({ card, meta: { outcome: { state: 'posted' } } }),
+    '[Homeroom: under this reply, you put your plan card for "Add a search box" on Note board. They tapped Just post it: it is posted as request #41 and nobody is building it. It starts when they say Build it on that card or tell you to start it (start_request).]',
+  );
+  assert.equal(
+    mayor.planHistoryLine({ card: { ...card, issue_number: null }, meta: { outcome: { state: 'editor' }, draftExtras: { plan: ['Add a field', 'Filter as they type'] } } }),
+    '[Homeroom: under this reply, you put your plan card for "Add a search box" on Note board. They chose to work on it in the editor first, so nothing was filed: this thread\'s draft is where it is made. The plan: Search notes by their text. Its steps: 1. Add a field 2. Filter as they type]',
+  );
+  assert.match(mayor.planHistoryLine({ card: { ...card, status: 'retired', retired_reason: 'superseded' }, meta: {} }), /A newer plan of yours took its place, so its buttons went\.\]$/);
+  // Open, built or declined: today's line says it (historyMessages), not this one.
+  assert.equal(mayor.planHistoryLine({ card: { ...card, status: 'open' }, meta: {} }), null);
+  assert.equal(mayor.planHistoryLine({ card, meta: { outcome: { state: 'filed' } } }), null);
+  assert.equal(mayor.planHistoryLine({ card: { ...card, args: {} }, meta: { outcome: { state: 'posted' } } }), null, 'never the File it card');
 });

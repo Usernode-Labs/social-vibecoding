@@ -93,7 +93,10 @@ type Parsed = Pick<BotHead, 'kind' | 'appName' | 'issueNumber' | 'title'>;
 /** Pure: what one paragraph names, when it is one of the bot's lines about what `meta` names. */
 function lineOf(paragraph: string, meta: HomeroomBotMeta): Parsed | null {
   const text = paragraph.trim();
-  if (meta.kind === 'confirm') {
+  // 4 Dec 2026: a confirm that only tells about a request (a vote against
+  // it, or who it still waits on: homeroom-bot-dm.js noteVoteAgainst,
+  // sweepWaitingVotes) leads with the request's own line, read below.
+  if (meta.kind === 'confirm' && !(meta.inform && REQUEST_LINE.test(text))) {
     const offer = OFFER_LINE.exec(text);
     if (!offer || offer[1] !== meta.appName) return null;
     // 31 Oct 2026: a draft that File it filed carries its number
@@ -181,7 +184,7 @@ export function foldsDraft(head: BotHead): boolean {
  * button that shows the whole of it. Drawn closed, so the first render is
  * the same everywhere.
  */
-function DraftFold({ rest, children }: { rest: string; children: ReactNode }) {
+export function DraftFold({ rest, children }: { rest: string; children: ReactNode }) {
   const t = useMessages('messages');
   const [open, setOpen] = useState(false);
   const gist = draftGist(rest);

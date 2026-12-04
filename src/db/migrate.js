@@ -322,6 +322,12 @@ const STAGING_SEEDS = Object.freeze([
   stagingSeed('seedStagingLiveDraftThread', async (pool, config) => { await seedStagingLiveDraftThread(pool); }),
   // 27 Nov 2026 (request 7262): a thread whose draft is not proposed yet, for the preview header's shots.
   stagingSeed('seedStagingOpenLiveDraft', async (pool, config) => { await seedStagingOpenLiveDraft(pool); }),
+  // 4 Dec 2026 (one thread, every step): a private thread that holds three
+  // changes at once, so its head shows a line for each (waiting its turn,
+  // posted and not started, a plan waiting for its answer) and its newest
+  // reply is the plan card. Staging has no model, so the cards are stored,
+  // on the fake project the two seeds above use. Obviously fake, staging only.
+  stagingSeed('seedStagingThreadChanges', async (pool, config) => { await seedStagingThreadChanges(pool); }),
   // #6901's shots: while the server is full, Admin → Limits says how many
   // people were turned away, and the bell has a refusal notice. A fresh
   // staging copy has no run of refusals at all, and staging notifies nobody,
@@ -5565,6 +5571,154 @@ async function seedStagingBotFiledLiveCard(pool) {
     );
   } catch (err) {
     log.warn('db', 'Staging bot filed live card seeding failed', { message: err.message });
+  }
+}
+
+// 4 Dec 2026 (one thread, every step): a private thread with Homeroom bot
+// walks a change from asking to live, and one thread can hold several. Its
+// head shows one line for each change still going (private-thread-changes.js)
+// and the bot's plan for a change is one card with the request in it: Build
+// it, Change something, Just post it, Work on it in the editor first. A
+// staging copy runs no model, so the thread is stored: the shots' member
+// fixture (usernode-capture) asks for three things on their own fake project
+// (seedStagingStorageNotices made it theirs), and the bot's three plan cards
+// stand at three places:
+//
+//   a shopping list     Build it was tapped: request #9133, in the bot's
+//                       line to be read (its queue row gives it a track)
+//   a search box        Just post it was tapped: request #9134, posted, and
+//                       held so nobody builds it (bot_request_holds)
+//   shorter rows        not answered yet: the plan card with its buttons
+//
+// The hold's table is this proposal's own, so a copy without it (the before
+// side of the shots) keeps the thread and its cards and skips that one row.
+// Nothing here is a signal the bot reads to decide anything: staging runs no
+// bot. Idempotent through the root message's key and the thread's unique
+// root; strictly a no-op outside staging.
+async function seedStagingThreadChanges(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  try {
+    const app = (await pool.query("SELECT id, name, slug FROM apps WHERE slug = 'staging-demo-recipe-box' LIMIT 1")).rows[0];
+    if (!app) return seedSkipped('no project staging-demo-recipe-box');
+    const name = app.name || app.slug;
+    const people = await pool.query(
+      "SELECT id, username FROM users WHERE username IN ('usernode-capture', 'homeroom_bot')",
+    );
+    const member = people.rows.find((row) => row.username === 'usernode-capture');
+    const bot = people.rows.find((row) => row.username === 'homeroom_bot');
+    if (!member || !bot || member.id === bot.id) return seedSkipped('no user usernode-capture or Homeroom bot');
+    const conversationId = (await pool.query(
+      'SELECT conversation_id FROM conversation_direct_pairs WHERE user_low_id = $1 AND user_high_id = $2',
+      [Math.min(member.id, bot.id), Math.max(member.id, bot.id)],
+    )).rows[0]?.conversation_id;
+    if (!conversationId) return seedSkipped('no chat between usernode-capture and Homeroom bot');
+    const built = { number: 9133, title: 'Staging demo: a shopping list from a recipe' };
+    const posted = { number: 9134, title: 'Staging demo: a search box over the recipes' };
+    const waiting = { title: 'Staging demo: shorter rows in the recipe list' };
+    for (const request of [built, posted]) {
+      await pool.query(
+        `INSERT INTO requests (app_id, number, title, body, created_by, created_at, updated_at)
+         SELECT $1, $2, $3, 'Staging demo: obviously fake.', $4, NOW() - INTERVAL '8 minutes', NOW() - INTERVAL '8 minutes'
+          WHERE NOT EXISTS (SELECT 1 FROM requests WHERE app_id = $1 AND number = $2)`,
+        [app.id, request.number, request.title, member.id],
+      );
+      await pool.query(
+        `INSERT INTO homeroom_bot_requesters (app_id, issue_number, user_id, issue_title)
+         VALUES ($1, $2, $3, $4) ON CONFLICT (app_id, issue_number) DO NOTHING`,
+        [app.id, request.number, member.id, request.title],
+      );
+    }
+    // The built one's track: the request waits in the bot's line to be read.
+    await pool.query(
+      `INSERT INTO homeroom_bot_queue (app_id, issue_number, priority, reason, requested_by, enqueued_at)
+       SELECT $1, $2, 2, 'refresh', $3, NOW() - INTERVAL '8 minutes'
+        WHERE NOT EXISTS (SELECT 1 FROM homeroom_bot_queue WHERE app_id = $1 AND issue_number = $2)`,
+      [app.id, built.number, member.id],
+    );
+    const key = 'staging-demo-thread-changes';
+    let rootId = (await pool.query(
+      'SELECT id FROM conversation_messages WHERE conversation_id = $1 AND sender_id = $2 AND idempotency_key = $3',
+      [conversationId, member.id, key],
+    )).rows[0]?.id;
+    if (!rootId) {
+      rootId = (await pool.query(
+        `INSERT INTO conversation_messages (conversation_id, sender_id, content, idempotency_key, created_at)
+         VALUES ($1, $2, $3, $4, NOW() - INTERVAL '9 minutes') RETURNING id`,
+        [conversationId, member.id,
+          'Staging demo: three things. A shopping list from a recipe, a search box over the recipes, and the rows of the list are too tall.',
+          key],
+      )).rows[0].id;
+      // One plan card: its bot_cards row, then its message, which names the row.
+      const card = async ({ title, details, steps, minutesAgo, status, issueNumber = null, outcome = null, extra = {} }) => {
+        const row = (await pool.query(
+          `INSERT INTO bot_cards (place, user_id, conversation_id, app_id, kind, title, details, status, issue_number,
+                                  created_at, decided_at, expires_at)
+           VALUES ('dm', $1, $2, $3, 'file_request', $4, $5, $6, $7, NOW() - make_interval(mins => $8::int),
+                   CASE WHEN $6 = 'open' THEN NULL ELSE NOW() - make_interval(mins => $8::int) + INTERVAL '30 seconds' END,
+                   NOW() + INTERVAL '14 days')
+           RETURNING id`,
+          [member.id, conversationId, app.id, title, details, status, issueNumber, minutesAgo],
+        )).rows[0];
+        const message = (await pool.query(
+          `INSERT INTO conversation_messages (conversation_id, sender_id, content, thread_root_id, metadata, created_at)
+           VALUES ($1, $2, $3, $4, $5::jsonb, NOW() - make_interval(mins => $6::int)) RETURNING id`,
+          [conversationId, bot.id, `Here is what I would build.\n\n**${name}** · new request: ${title}\n\n${details}`, rootId,
+            JSON.stringify({
+              homeroomBot: {
+                kind: 'confirm', appSlug: app.slug, appName: name, actionId: Number(row.id),
+                question: `Build this on ${name}?`, answers: ['Build it', 'Just post it'],
+                actions: [
+                  { id: 'yes', label: 'Build it', style: 'primary', type: 'server' },
+                  { id: 'post', label: 'Just post it', style: 'secondary', type: 'server' },
+                ],
+                status: status === 'open' ? 'open' : 'answered', mirrors: false,
+                planOffer: { title, steps, editor: true },
+                ...(outcome ? { outcome } : {}),
+                ...extra,
+              },
+            }), minutesAgo],
+        )).rows[0];
+        await pool.query('UPDATE bot_cards SET message_id = $2 WHERE id = $1', [row.id, message.id]);
+      };
+      await card({
+        ...built, minutesAgo: 8, status: 'done', issueNumber: built.number,
+        details: 'Staging demo: a button on a recipe that puts what it needs on one shopping list.',
+        steps: ['Add the button to a recipe', 'Put what it needs on the list', 'Tick things off as you shop'],
+        outcome: {
+          text: `Posted as request #${built.number}. I am on it.`, state: 'filed', kind: 'file_request', issueNumber: built.number,
+        },
+        extra: { liveWork: { appSlug: app.slug, appName: name, issueNumber: built.number, title: built.title } },
+      });
+      await card({
+        ...posted, minutesAgo: 7, status: 'done', issueNumber: posted.number,
+        details: 'Staging demo: a search box over the recipes that narrows the list as you type.',
+        steps: ['Add the box over the list', 'Narrow the list as you type', 'Say so when nothing matches'],
+        outcome: {
+          text: `Posted as request #${posted.number}. Nobody is building it yet.`, state: 'posted', kind: 'file_request',
+          issueNumber: posted.number,
+        },
+      });
+      await card({
+        ...waiting, minutesAgo: 6, status: 'open',
+        details: 'Staging demo: each row of the recipe list is 72px tall. They would be 56px, so more fit on a phone.',
+        steps: ['Make each row 56px tall', 'Keep the tap target at 44px', 'Check the list on a phone'],
+      });
+    }
+    await pool.query(
+      `INSERT INTO private_threads (user_id, conversation_id, root_message_id, app_id, kind, state, result_ref, title, title_source)
+       VALUES ($1, $2, $3, $4, 'idea', 'filed', $5, 'Staging demo: three changes in one thread', 'person')
+       ON CONFLICT (root_message_id) DO NOTHING`,
+      [member.id, conversationId, rootId, app.id, built.number],
+    );
+    // Posted, and nobody builds it. The table is new with this proposal: a
+    // copy without it keeps everything above.
+    await pool.query(
+      `INSERT INTO bot_request_holds (app_id, issue_number, user_id, root_message_id)
+       VALUES ($1, $2, $3, $4) ON CONFLICT (app_id, issue_number) DO NOTHING`,
+      [app.id, posted.number, member.id, rootId],
+    ).catch(() => {});
+  } catch (err) {
+    log.warn('db', 'Staging thread changes seeding failed', { message: err.message });
   }
 }
 
@@ -20385,6 +20539,8 @@ module.exports = {
   seedStagingLiveDraftThread,
   // 27 Nov 2026 (request 7262): its shots' thread, before the draft is proposed.
   seedStagingOpenLiveDraft,
+  // 4 Dec 2026 (one thread, every step): its own suite runs it (tests/thread-changes-seed-postgres.test.js).
+  seedStagingThreadChanges,
   migrateAppDbsToPerRole,
   markChangesWithoutWorkState,
   seedStagingTranslations,

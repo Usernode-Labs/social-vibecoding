@@ -423,15 +423,23 @@ async function compareFiles(owner, repo, basehead, charBudget = 60000, { cap = 3
 
 // ── Writes ────────────────────────────────────────────────────────────
 
-/** Commit `files` ({ path, content }) on top of `branch` and move it there. GitHub's commit shape. */
+/**
+ * Commit `files` ({ path, content }) on top of `branch` and move it there.
+ * 4 Dec 2026: a file given as { path, delete: true } is taken out instead (a
+ * live draft's undo of a change that made a new file). GitHub's commit shape.
+ */
 async function pushFiles(owner, repo, files, { branch = 'main', message = 'Initial commit' } = {}) {
   require('./code-host-write').requireCodeHostWrite('hosted-git.pushFiles');
   const dir = await mirror(owner, repo);
   const parent = await resolve(dir, branch);
   if (!parent) throw notFound(`Branch ${branch} not found`);
   const writes = [];
-  for (const f of files) writes.push({ path: f.path, sha: await writeBlob(dir, String(f.content ?? '')), mode: '100644' });
-  const tree = await buildTree(dir, `${parent}^{tree}`, { writes });
+  const deletes = [];
+  for (const f of files) {
+    if (f.delete) deletes.push(f.path);
+    else writes.push({ path: f.path, sha: await writeBlob(dir, String(f.content ?? '')), mode: '100644' });
+  }
+  const tree = await buildTree(dir, `${parent}^{tree}`, { writes, deletes });
   const sha = await commitTree(dir, tree, [parent], message);
   await moveRef(owner, repo, dir, branch, parent, sha);
   log.info('hosted-git', 'Files pushed', { repo: `${owner}/${repo}`, branch, fileCount: files.length });

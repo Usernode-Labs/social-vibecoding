@@ -3,6 +3,8 @@ import type {
   BotLiveWork,
   BotLineWords,
   BotOutcome,
+  BotPlanOffer,
+  BotPressed,
   DesignPin,
   PreviewPin,
   ShowingRef,
@@ -139,7 +141,8 @@ const BOT_QUESTION_STATES = new Set(['open', 'answered', 'closed']);
 // 1 Nov 2026: `design` (the screen picker) retired: the bot draws a screen
 // from words now, and an old Pick the screen button is no longer drawn.
 // `make` opens the sheet that makes a project from a design (./bot-make.tsx).
-const BOT_ACTION_TYPES = new Set(['server', 'open', 'prompt', 'preview', 'vote', 'reply', 'invite', 'make']);
+// 4 Dec 2026 (one thread, every step): `nudge` reminds the people a change waits on.
+const BOT_ACTION_TYPES = new Set(['server', 'open', 'prompt', 'preview', 'vote', 'reply', 'invite', 'make', 'nudge']);
 const MAX_BOT_ACTIONS = 3;
 
 /** B3: a bot message's buttons, as types.ts HomeroomBotAction: at most three, one primary. */
@@ -156,8 +159,9 @@ function normalizeBotActions(input: unknown): HomeroomBotAction[] {
     const target = type === 'open' ? inAppHref(pick(row, 'target')) : null;
     if (type === 'open' && !target) continue;
     // B7: the change a preview or a vote is of, and the version a vote is for.
-    const sessionId = type === 'preview' || type === 'vote' ? strictId(pick(row, 'sessionId')) : null;
-    if ((type === 'preview' || type === 'vote') && !sessionId) continue;
+    const ofChange = type === 'preview' || type === 'vote' || type === 'nudge';
+    const sessionId = ofChange ? strictId(pick(row, 'sessionId')) : null;
+    if (ofChange && !sessionId) continue;
     const epoch = type === 'vote' && Number.isInteger(pick(row, 'epoch')) ? Number(pick(row, 'epoch')) : null;
     const style = pick(row, 'style') === 'primary' && !primary ? 'primary' : 'secondary';
     if (style === 'primary') primary = true;
@@ -332,6 +336,9 @@ export function normalizeBotMeta(input: unknown): { homeroomBot: HomeroomBotMeta
       issueTitle: optional('issueTitle'),
       ...(pick(bot, 'firstVersion') === true ? { firstVersion: true } : {}),
       ...(pick(bot, 'mirrors') === true ? { mirrors: true } : {}),
+      // 4 Dec 2026: a confirm that only tells (a vote against, who it still
+      // waits on): its request line is drawn as the request's card (./bot-head-card.tsx).
+      ...(pick(bot, 'inform') === true ? { inform: true } : {}),
       question: optional('question'),
       ...(answers.length ? { answers } : {}),
       ...(BOT_QUESTION_STATES.has(status) ? { status: status as HomeroomBotMeta['status'] } : {}),
@@ -391,6 +398,9 @@ export function normalizeBotMeta(input: unknown): { homeroomBot: HomeroomBotMeta
       ...(normalizeLiveWork(pick(bot, 'liveWork')) ? { liveWork: normalizeLiveWork(pick(bot, 'liveWork'))! } : {}),
       // 4 Dec 2026: a fixed line's code, worded in the reader's language (./bot-words.ts).
       ...(normalizeLineWords(pick(bot, 'words')) ? { words: normalizeLineWords(pick(bot, 'words'))! } : {}),
+      // 4 Dec 2026 (one thread, every step): the request and its plan in one card, and words that pressed a button.
+      ...(normalizePlanOffer(pick(bot, 'planOffer')) ? { planOffer: normalizePlanOffer(pick(bot, 'planOffer'))! } : {}),
+      ...(normalizePressed(pick(bot, 'pressed')) ? { pressed: normalizePressed(pick(bot, 'pressed'))! } : {}),
     },
   };
 }
@@ -411,7 +421,38 @@ export function normalizeLineWords(input: unknown): BotLineWords | null {
   return { code, ...(project ? { project } : {}), ...(number ? { number } : {}), ...(title ? { title } : {}) };
 }
 
-const OUTCOME_STATES: ReadonlySet<string> = new Set(['done', 'declined', 'failed']);
+// 4 Dec 2026: a plan card's own three (types.ts BotOutcome).
+const OUTCOME_STATES: ReadonlySet<string> = new Set(['done', 'declined', 'failed', 'filed', 'posted', 'editor']);
+
+const PRESSED_BUTTONS: ReadonlySet<string> = new Set(['build', 'post', 'no', 'start', 'approve', 'editor']);
+
+/** 4 Dec 2026: what a plan card would build, as the server stores it, or null. */
+export function normalizePlanOffer(input: unknown): BotPlanOffer | null {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const row = record(input);
+  const title = text(pick(row, 'title')).trim().slice(0, 300);
+  if (!title) return null;
+  const steps = array(pick(row, 'steps'))
+    .filter((step): step is string => typeof step === 'string' && !!step.trim())
+    .map((step) => step.trim().slice(0, 300))
+    .slice(0, 5);
+  return {
+    title,
+    ...(steps.length ? { steps } : {}),
+    ...(pick(row, 'join') === true ? { join: true } : {}),
+    ...(pick(row, 'editor') === true ? { editor: true } : {}),
+    ...(pick(row, 'guess') === true ? { guess: true } : {}),
+  };
+}
+
+/** 4 Dec 2026: the button a person's words pressed, or null for one this client does not know. */
+export function normalizePressed(input: unknown): BotPressed | null {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return null;
+  const row = record(input);
+  const button = text(pick(row, 'button'));
+  // Only words press a button for somebody: a tap needs no line saying so.
+  return pick(row, 'by') === 'words' && PRESSED_BUTTONS.has(button) ? { button: button as BotPressed['button'], by: 'words' } : null;
+}
 
 /** 18 Nov 2026: what came of an offer as the server stores it (homeroom-bot-mayor.js settleOnCard), or null. */
 export function normalizeBotOutcome(input: unknown): BotOutcome | null {
@@ -1588,12 +1629,58 @@ export async function withdrawChange(sessionId: number): Promise<{ ok: boolean; 
   return { ok: false, error: errorText(data) || t('messages:api.withdraw.failed') };
 }
 
-export async function decideBotAction(actionId: number, choice: string, answers?: string[]): Promise<{ label: string | null }> {
+/**
+ * What a tap on a bot card's button came to. 4 Dec 2026 (one thread, every
+ * step): a plan card's "Work on it in the editor first" also answers the
+ * draft it started (`draft`, as /api/live-drafts sends one) and the words to
+ * send as the person's own message (`say`).
+ */
+export interface BotDecision {
+  label: string | null;
+  choice: string | null;
+  draft: unknown;
+  say: string | null;
+}
+
+export async function decideBotAction(actionId: number, choice: string, answers?: string[]): Promise<BotDecision> {
   // B6: Build it under a plan carries the answers tapped, in order.
   const data = record(await request<unknown>(`/api/conversations/homeroom-bot/actions/${actionId}`, {
     method: 'POST', body: JSON.stringify(answers ? { choice, answers } : { choice }),
   }));
-  return { label: text(pick(data, 'label')) || null };
+  const draft = pick(data, 'draft');
+  return {
+    label: text(pick(data, 'label')) || null,
+    choice: text(pick(data, 'choice')) || null,
+    draft: draft && typeof draft === 'object' && !Array.isArray(draft) ? draft : null,
+    say: text(pick(data, 'say')).trim().slice(0, 4000) || null,
+  };
+}
+
+/**
+ * 4 Dec 2026 (one thread, every step): remind the people a change still
+ * waits on. The server allows one a day for a change: `tooSoon` is its 409.
+ */
+export async function nudgeChange(sessionId: number): Promise<{ ok: boolean; tooSoon: boolean; count: number; error: string | null }> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/conversations/homeroom-bot/nudge/${sessionId}`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+  } catch {
+    return { ok: false, tooSoon: false, count: 0, error: t('messages:ready.nudgeUnreachable') };
+  }
+  const data = record(await response.json().catch(() => ({})));
+  if (response.ok) return { ok: true, tooSoon: false, count: countOf(pick(data, 'count')) || 0, error: null };
+  if (response.status === 409 && pick(data, 'code') === 'too_soon') {
+    return { ok: false, tooSoon: true, count: 0, error: t('messages:ready.nudgeTooSoon') };
+  }
+  if (response.status === 409 && pick(data, 'code') === 'nothing_to_nudge') {
+    return { ok: false, tooSoon: false, count: 0, error: t('messages:ready.nudgeNobody') };
+  }
+  return { ok: false, tooSoon: false, count: 0, error: t('messages:ready.nudgeFailed') };
 }
 
 /** An open request a draft overlaps, as the draft says it. `relation` is null for one this client does not know. */

@@ -209,8 +209,11 @@ test('a refusal on the header\'s line goes once the draft is proposed (24 Nov 20
 test('the messages pane reads the draft on an open thread of theirs, with no bar; a newly opened draft brings its preview up', () => {
   const pane = read('frontend/src/features/messages/index.tsx');
   assert.doesNotMatch(pane, /<LiveDraftBar/);
-  assert.match(pane, /import \{ useLiveDraft \} from '\.\/live-draft-bar';/);
-  assert.match(pane, /const liveDraft = useLiveDraft\(privateMine && privateRoot && privateWhere\?\.state === 'open' \? privateRoot : null\);/);
+  // 4 Dec 2026 (one thread, every step): the draft is read in every state of
+  // their own thread, with whether one can start there, for the head's Editor
+  // button and the draft's card (editor-button.tsx, draft-changes-card.tsx).
+  assert.match(pane, /import \{ useLiveDraftState \} from '\.\/live-draft-bar';/);
+  assert.match(pane, /const \{ draft: liveDraft, enabled: draftsOn \} = useLiveDraftState\(privateMine && privateRoot \? privateRoot : null\);/);
   const { draftPreviewStep } = loadTsx(BAR);
   const step = (over) => draftPreviewStep({ draft: draft(), last: null, paneHere: false, framed: false, ...over });
   assert.equal(step({ opened: true, draft: draft({ live: 'starting' }) }), 'open');

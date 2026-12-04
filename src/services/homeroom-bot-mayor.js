@@ -362,9 +362,63 @@ function designPlanActions(issueNumber) {
   ];
 }
 
-/** The answers an offer's buttons carry: its kind's, or a design plan's own. */
+// 4 Dec 2026 (one thread, every step): on a project the bot builds on, an
+// offer to file a request is its plan card, "Here is what I would build": the
+// request and its plan in one, with Build it (file it and start the work),
+// Just post it (file it, and nobody builds it until its person says so) and,
+// where the project can be drafted, Work on it in the editor first. Somebody
+// who is not a member of a project they could join is offered it too: the
+// tap joins them first.
+const BUILD_IT = 'Build it';
+const JUST_POST = 'Just post it';
+const JOIN_AND_BUILD = 'Join and build it';
+const JOIN_AND_POST = 'Join and just post it';
+// What a plan card says once it is decided.
+const EDITOR_LINE = 'Working on it in the editor.';
+// What the person's own next message says once the editor is open, so the
+// draft's turn starts from the plan (the client sends it: `say`).
+const EDITOR_SAY = 'Start on this plan in the editor.';
+const MAX_PLAN_STEPS = 5;
+const MAX_PLAN_STEP_CHARS = 160;
+
+/** Pure: whether a card (a bot_cards row) is a plan card. */
+function planCard(action) {
+  const args = action?.args;
+  return (action?.kind || 'file_request') === 'file_request' && !!args && typeof args === 'object' && args.plan === true;
+}
+
+/** Pure: a plan card's answers: the yes, the no, then Just post it. */
+function planAnswers(join = false) {
+  return join ? [JOIN_AND_BUILD, NOT_NOW, JOIN_AND_POST] : [BUILD_IT, NOT_NOW, JUST_POST];
+}
+
+/**
+ * Pure: a plan card's buttons, as a client that does not draw the plan
+ * itself shows them. Not now is a button only where the tap would join them;
+ * typed, it always puts the plan away.
+ */
+function planActions(join = false) {
+  const [yes, no, post] = planAnswers(join);
+  return [
+    { id: 'yes', label: yes, style: 'primary', type: 'server' },
+    { id: 'post', label: post, style: 'secondary', type: 'server' },
+    ...(join ? [{ id: 'no', label: no, style: 'secondary', type: 'server' }] : []),
+  ];
+}
+
+/** Pure: a plan's steps as the card and the request list them: up to five short lines. */
+function planSteps(value) {
+  if (!Array.isArray(value)) return [];
+  return value
+    .map((line) => clip(withoutEmDashes(String(line ?? '').replace(/\s+/g, ' ')).trim().replace(/^(?:[-*•]|\d+[.)])\s+/, ''), MAX_PLAN_STEP_CHARS))
+    .filter(Boolean)
+    .slice(0, MAX_PLAN_STEPS);
+}
+
+/** The answers an offer's buttons carry: its kind's, a plan card's, or a design plan's own. */
 function answersFor(action) {
   if (action?.kind === 'post_design') return designPlanAnswers(action.source_issue_number);
+  if (planCard(action)) return planAnswers(action.args.join === true);
   return OFFER_ANSWERS[action?.kind] || OFFER_ANSWERS.file_request;
 }
 // #11: reports to the Homeroom team, filed for a person (report_problem):
@@ -631,6 +685,19 @@ function draftThreadLines(liveDraft, { refused = null, design = null, showing = 
       '  their tap proposes it: you never propose it yourself, and never offer to change a proposal any other way.',
     );
   }
+  // 4 Dec 2026 (one thread, every step): the thread draws the draft's own
+  // card, so the vote is offered there and not under every reply; and a
+  // plan taken to the editor is started at their word.
+  lines.push(
+    '- The thread shows a draft card of its own once the draft has a change: what is in the draft, with its own',
+    liveDraft.state === 'proposed'
+      ? '  buttons to undo the last change and to add what changed since to the vote. So after a change you make, do'
+      : '  buttons to undo the last change, make more changes and put it to the vote. So after a change you make, do',
+    '  not call offer_propose_draft and do not ask whether to propose it: call it only when they ask for that in words.',
+    `- "${EDITOR_SAY}" is their word to begin on the plan they took to the editor from your plan card (the`,
+    '  conversation says which, with its steps). Make its changes in the draft at once, with the draft tools, step by',
+    '  step, and say what the preview now shows. Do not ask whether to start, and do not offer it as a request again.',
+  );
   lines.push(...builtOnLines(liveDraft));
   // C: a thread with both an artifact and a draft says which is which, and
   // which one they have open when the screen told us.
@@ -666,6 +733,12 @@ function otherThreadLines(thread) {
     // #6159: a private thread can be finished, by them or by you.
     '- When they ask you to close or finish this thread, call close_thread, then reply "Done. Reply here to pick it',
     '  up again." Never tell them to close it on their side: there is no such control.',
+    // 4 Dec 2026 (one thread, every step): a change is followed here, from
+    // asking to live, never by sending them to its public page.
+    '- A change they asked for here is followed here, from your plan to live: its card in this thread is updated in',
+    '  place, and the thread\'s head has one line for each change still going. When changes are going in this thread,',
+    '  they are listed for you below, each with its step and whose turn it is: answer "how is it going?" from that.',
+    '  Say something new only when you need them or it is done; never send them to the request\'s page to follow it.',
     // #6683: a thread that holds a design answers like any other. Step 6:
     // the turn draws it itself, as it changes an open live draft's code.
     ...designThreadLines(thread.design, { refused: thread.designRefused || null }),
@@ -788,6 +861,50 @@ function otherThreadLines(thread) {
   return lines;
 }
 
+// 4 Dec 2026 (one thread, every step): the bot cannot vote for anybody.
+const NO_VOTING_LINES = Object.freeze([
+  '- You cannot vote, approve or press a button for them. When they say "just vote for me" or "approve it for me",',
+  '  say that you cannot and that their vote is theirs to give, and show the vote again: the change\'s card with its',
+  '  own buttons (cards on reply), or its link.',
+]);
+
+/**
+ * Pure (4 Dec 2026, one thread, every step): how the chat's turn offers and
+ * follows a change. On a project the bot builds on, an offer is ONE plan
+ * card, the request and its plan together; every question comes with answers
+ * to tap; several things in one message are asked about once; and a change
+ * already going is answered from where it stands.
+ */
+function planCardLines() {
+  return [
+    '- On a project you build on (botBuildsHere), that offer is ONE plan card, "Here is what I would build": the',
+    '  request and your plan for it together, with Build it, Change something and Just post it under it, and Work on',
+    '  it in the editor first where the project has an editor. Pass plan with it: one to five short steps of what you',
+    '  would build, told by what people see. Build it posts the request with the plan and starts the work; Just post',
+    '  it posts it, and nobody builds it until they say Build it. So never ask "shall I file it?" or "want me to',
+    '  build it?" as well, and never offer the request first and a plan for it second: the card is both.',
+    '  After Build it you carry it on to its vote without stopping again, unless something is theirs to decide.',
+    '- When they want something in a plan changed (Change something quotes the card), or say it is for another',
+    '  project, offer the whole plan again as it now stands with replacesPlan: true: the earlier card closes and this',
+    '  one takes its place. Never leave two open plans for one change.',
+    '- When they say a plan is on the wrong project (Wrong project under the card), ask "Which project is it for?"',
+    '  with one answer to tap for each project it most likely is (my_projects), then offer it again on the one they',
+    '  pick, with replacesPlan: true.',
+    '- Every question you ask comes with answers to tap: ask_questions for what you need to know, offer_options for a',
+    '  choice between ways to do it, when you have those tools, and the reply\'s suggestions otherwise. Where the',
+    '  answer is a matter of taste, one of the answers is "You decide". Ask in plain text alone only what nothing',
+    '  but their own words can answer.',
+    '- When one message asks for several separate things, ask once before you draft anything: "One change or N?",',
+    '  N being how many you count, with the answers "N separate changes", "One change" and "Let me pick". Then offer',
+    `  one plan for each change they chose, each with its own offer_request (up to ${MAX_OFFERS} under one reply), or one`,
+    '  plan for all of it.',
+    '- When they ask about a change that is already going (how it is doing, whether it is built, who it waits on),',
+    '  say where it stands: from the changes listed for this thread when there are any, else from progress. Do not',
+    '  offer it again as something new.',
+    ...NO_VOTING_LINES,
+  ];
+}
+
 /**
  * Pure (one story): what a turn written in a request's thread is told about
  * that request, so it answers about it, in its thread, without asking which
@@ -816,6 +933,7 @@ function threadLines(request) {
     '  answer (answer_question). When your plan for it waits for their Build it: a question about the plan (what a step',
     '  means, why) is answered from the plan and changes nothing; asking for something in it to change is change_plan;',
     '  Build it or go ahead is start_request. Anything else they say here is answered as it is.',
+    ...NO_VOTING_LINES,
     '',
   ];
 }
@@ -882,6 +1000,7 @@ function systemPrompt({ username, perPerson = 2, today = new Date(), platform = 
     '  ask which. When offer_request names similar open requests, say so and offer to add their words to one of',
     '  them (comment_on_request) instead. The draft shows its title, its words and what it carries: say one short',
     '  line about it at most, and never write the draft\'s words into your reply.',
+    ...planCardLines(),
     // #6251: the draft carries what makes it buildable, checked before File it.
     '- Before drafting a request, search the project\'s open requests (list_requests with a query). Put up to three',
     '  that overlap in related, each with how (part_of, depends_on, build_together), and treat a clearly identical',
@@ -1213,7 +1332,7 @@ const TOOLS = [
     type: 'function',
     function: {
       name: 'offer_request',
-      description: 'Offer to file a NEW request on one of their projects. They see the request under your reply with File it and Not now; nothing is filed unless they tap File it. Up to three offers under one reply; to file the same request on several projects, pass them all in projects: one card files them all. Each offer is a whole request on its own: an earlier offer they did not file was never seen by anyone else.',
+      description: 'Offer to file a NEW request on one of their projects. They see the request under your reply with File it and Not now; nothing is filed unless they tap File it. On a project you build on, the card is your plan instead, "Here is what I would build", with Build it and Just post it (and Change something): Build it files the request and starts the work, Just post it files it and nobody builds it until they say. Up to three offers under one reply; to file the same request on several projects, pass them all in projects: one card files them all. Each offer is a whole request on its own: an earlier offer they did not file was never seen by anyone else.',
       parameters: {
         type: 'object',
         properties: {
@@ -1280,6 +1399,12 @@ const TOOLS = [
             items: { type: 'string' },
             description: 'One to three short checks, in their words, of what is true when it is done. Each one reads on its own, never against an earlier draft.',
           },
+          plan: {
+            type: 'array', minItems: 1, maxItems: 5,
+            items: { type: 'string' },
+            description: 'What you would build, as one to five short steps a person can read at a glance, each one line told by what people see and do in the app. Pass it whenever the request is something to build.',
+          },
+          replacesPlan: { type: 'boolean', description: 'True when this offer replaces the plan you offered before in this thread (they asked to change something in it, or named another project for it): the earlier plan is closed and this one takes its place.' },
         },
         required: ['title', 'details', 'doneWhen'],
         additionalProperties: false,
@@ -3221,7 +3346,7 @@ async function historyMessages(pool, {
     try {
       const { rows: cards } = await pool.query(
         `SELECT c.id, c.message_id, c.kind, c.status, c.title, c.issue_number,
-                c.source_issue_number, c.expires_at, c.retired_reason,
+                c.source_issue_number, c.expires_at, c.retired_reason, c.args, c.details,
                 a.name AS app_name, a.slug AS app_slug
            FROM bot_cards c LEFT JOIN apps a ON a.id = c.app_id
           WHERE c.id = ANY($1::int[])`,
@@ -3292,13 +3417,17 @@ async function historyMessages(pool, {
         expired: offerCard.status === 'open' && !!offerCard.expires_at
           && new Date(offerCard.expires_at).getTime() <= Date.now(),
         name: offerCard.app_name || offerCard.app_slug || meta?.appName || '',
-        words: Array.isArray(meta?.answers) && meta.answers.length === 2 && meta.answers.every((a) => typeof a === 'string')
+        // A plan card's stored answers are its two buttons (Build it, Just
+        // post it); its yes and its no are its own (planAnswers).
+        words: !planCard(offerCard) && Array.isArray(meta?.answers) && meta.answers.length === 2 && meta.answers.every((a) => typeof a === 'string')
           ? meta.answers : answersFor(offerCard),
       });
       const text = offerLine ? require('./homeroom-bot-cards').offerHistoryText(m.content) : null;
       if (text) {
         offerText = text;
-        lines.push(offerLine);
+        // 4 Dec 2026: what became of a plan card, where it is not its yes or
+        // its no: posted and not started, taken to the editor, or replaced.
+        lines.push(planHistoryLine({ card: offerCard, meta }) || offerLine);
       }
     }
     if (!fromBot && !m.moderation_hidden_at) lines.push(...(sharedLines.get(Number(m.id)) || []));
@@ -3323,6 +3452,44 @@ async function historyMessages(pool, {
     const role = fromBot ? 'assistant' : 'user';
     return parts.length ? { role, content: [{ type: 'text', text }, ...parts] } : { role, content: text };
   });
+}
+
+/**
+ * Pure (4 Dec 2026): a plan card read back for the model where its outcome
+ * is one the offer's own line cannot say (homeroom-bot-cards offerHistoryLine
+ * knows a yes and a no): its request posted with nobody building it, the
+ * plan taken to the editor (with the plan itself, which the editor's turn
+ * starts from), or a newer plan in its place. Null for any other card or
+ * outcome. Never throws.
+ */
+function planHistoryLine({ card, meta } = {}) {
+  try {
+    if (!planCard(card)) return null;
+    const title = clip(String(card.title || '').replace(/\s+/g, ' '), 140);
+    const name = clip(String(card.app_name || card.app_slug || meta?.appName || '').replace(/\s+/g, ' '), 120);
+    const what = `[Homeroom: under this reply, you put your plan card${title ? ` for "${title}"` : ''}${name ? ` on ${name}` : ''}.`;
+    const state = meta?.outcome?.state;
+    const number = Number(card.issue_number) > 0 ? Number(card.issue_number) : null;
+    if (card.status === 'done' && state === 'posted' && number) {
+      return `${what} They tapped Just post it: it is posted as request #${number} and nobody is building it. It starts when they say Build it on that card or tell you to start it (start_request).]`;
+    }
+    if (card.status === 'done' && state === 'editor') {
+      const steps = planSteps(meta?.draftExtras?.plan);
+      const details = clip(String(card.details || '').replace(/\s+/g, ' '), 1200);
+      return [
+        `${what} They chose to work on it in the editor first, so nothing was filed: this thread's draft is where it is made.`,
+        details ? `The plan: ${details}` : '',
+        steps.length ? `Its steps: ${steps.map((line, i) => `${i + 1}. ${line}`).join(' ')}` : '',
+      ].filter(Boolean).join(' ').concat(']');
+    }
+    if (card.status === 'retired' && (meta?.replaced === true || card.retired_reason === 'superseded')) {
+      return `${what} A newer plan of yours took its place, so its buttons went.]`;
+    }
+    return null;
+  } catch (err) {
+    log.warn('homeroom-bot-mayor', 'Could not read a plan card back for the history', { err: err.message });
+    return null;
+  }
 }
 
 // The most attached items the history names, newest messages' first.
@@ -4110,13 +4277,17 @@ async function checkRequestOffer(pool, ctx, args = {}) {
     doneWhen,
     chatHref: place.href,
   };
+  // 4 Dec 2026 (one thread, every step): what it would build, as short
+  // steps. Kept only on a plan card (offerSingle): the card lists them and
+  // the request is filed with them.
+  const plan = planSteps(args.plan);
   // #6305: one request on several projects, filed from one card. Rows
   // in the order they named them; each named row settled on the card.
   if (Array.isArray(args.projects) && args.projects.length) {
     const rows = await resolveRows(pool, { items: args.projects, user });
     if (rows.length < 2) {
       // Only one project came out of it: today's single-request card.
-      return withNote(await offerSingle(pool, { ctx, user, deps, args, title, details, extras: baseExtras }));
+      return withNote(await offerSingle(pool, { ctx, user, deps, args, title, details, extras: baseExtras, plan }));
     }
     // Before drafting: read each app's code the way its first read
     // would, so a row for an app that already does it says so.
@@ -4144,7 +4315,7 @@ async function checkRequestOffer(pool, ctx, args = {}) {
     const shown = `One card under your reply, "New request on ${rows.length} projects", with a tick on each row and File on all. Nothing is filed until they tap it. ${rows.some((r) => r.match !== 'exact') ? 'A row whose name does not match says "Did you mean ...?" on the card; do not ask about names in your reply. ' : ''}${rows.some((r) => r.done) ? 'A row for an app that already does it says so and starts unticked. ' : ''}Answer once how it works, then stop explaining it.`;
     return { ok: true, note: shown, shown };
   }
-  return withNote(await offerSingle(pool, { ctx, user, deps, args, title, details, extras: baseExtras }));
+  return withNote(await offerSingle(pool, { ctx, user, deps, args, title, details, extras: baseExtras, plan }));
 }
 
 /** The offer tool's answer, with the same words under `note` for a design turn. */
@@ -5020,6 +5191,17 @@ async function answer(pool, config, { bot, user, settings, conversationId, messa
           t.failures.push(`context:about:${codeOf(err)}`);
         }
       }
+      // 4 Dec 2026 (one thread, every step): the changes going in this
+      // private thread, as its head lists them, and the open plan card their
+      // message quotes (private-thread-changes.js changesFor, promptLines).
+      let going = null;
+      if (!deps.threadRequest && deps.threadRootId) {
+        try {
+          going = await threadChangesNote(pool, { user, rootId: deps.threadRootId, message, deps });
+        } catch (err) {
+          t.failures.push(`context:changes:${codeOf(err)}`);
+        }
+      }
       // #6900: a Make it refused from this thread's New project card is kept
       // on the thread (routes/apps.js rememberMakeRefusal), so this turn is
       // told Homeroom's own reason and who can change the limit, instead of
@@ -5195,6 +5377,7 @@ async function answer(pool, config, { bot, user, settings, conversationId, messa
           }),
         },
         ...(about ? [{ role: 'system', content: about }] : []),
+        ...(going ? [{ role: 'system', content: going }] : []),
         // #6900: the newest refused Make it in this thread, in Homeroom's
         // words, so the answer names the right limit instead of guessing.
         ...(ctx.makeRefusal?.line ? [{ role: 'system', content: ctx.makeRefusal.line }] : []),
@@ -5899,12 +6082,20 @@ const MAX_FILE_MANY_ROWS = 12;
  * many-project offer resolves to one project. Sets ctx.offer and resolves
  * the tool's answer.
  */
-async function offerSingle(pool, { ctx, user, deps, args, title, details, extras }) {
+async function offerSingle(pool, { ctx, user, deps, args, title, details, extras, plan = [] }) {
   const app = await findApp(pool, args.project);
   if (!app) return { ok: false, error: 'No such project. Check my_projects.' };
   ctx.appIds.add(Number(app.id));
+  // 4 Dec 2026 (one thread, every step): on a project the bot builds on, the
+  // offer is its plan card. Somebody who is not a member there but could
+  // join by themselves is offered it too, and the tap joins them first.
+  const builds = await buildsOn(pool, { ctx, app, deps });
+  let join = false;
   if (!(await canFile(pool, app, user))) {
-    return { ok: false, error: `They are not a member of ${app.name || app.slug}, so they cannot file requests there. They can join it from its page.` };
+    join = builds && await couldJoin(pool, app, user);
+    if (!join) {
+      return { ok: false, error: `They are not a member of ${app.name || app.slug}, so they cannot file requests there. They can join it from its page.` };
+    }
   }
   const related = await draftRelated(pool, { app, list: args.related, deps });
   if (!related.ok) return { ok: false, error: related.error };
@@ -5922,13 +6113,25 @@ async function offerSingle(pool, { ctx, user, deps, args, title, details, extras
   // #4501: a name they wrote that is not exactly this project's is a
   // guess, and a guess is confirmed on the card before anything files.
   const guess = guessedProject(args.named, app);
-  if (!addOffer(ctx, { app, title, details, extras: allExtras, ...(guess ? { guess } : {}) })) return { ok: false, error: SAME_OFFER };
+  // The plan card: its steps ride with the draft's extras, so the request is
+  // filed with the plan the card showed; whether the editor is offered; and
+  // the plan it takes the place of (replacesPlan, or their message quoting it).
+  const where = builds ? await planPlace(pool, { ctx, app, user, deps, join, replaces: args.replacesPlan === true }) : null;
+  const planOffer = builds
+    ? { ...(join ? { join: true } : {}), ...(where.editor ? { editor: true } : {}), ...(where.replaces ? { replaces: where.replaces } : {}) }
+    : null;
+  if (planOffer && plan.length) allExtras.plan = plan;
+  if (!addOffer(ctx, {
+    app, title, details, extras: allExtras, ...(guess ? { guess } : {}), ...(planOffer ? { planOffer } : {}),
+  })) return { ok: false, error: SAME_OFFER };
   // A request already on its board that looks like this one is said,
   // so their words can go on it instead (request-similarity.js).
   const similar = await require('./request-similarity').openSimilar(app, title, { github: ctx.deps?.github });
   return {
     ok: true,
-    shown: guess
+    shown: planOffer
+      ? planShown({ name: app.name || app.slug, join, editor: !!where.editor, guess: !!guess, replaced: !!where.replaces, steps: plan.length })
+      : guess
       ? `The card asks "Did you mean ${app.name || app.slug}?" with Yes, file it, No, another app and Open ${app.name || app.slug}. Nothing is filed until they tap Yes. Never say it is the closest match and carry on.`
       : 'They see it under your reply with File it and Not now. Nothing is filed until they tap File it.',
     ...(similar.length ? {
@@ -5936,6 +6139,141 @@ async function offerSingle(pool, { ctx, user, deps, args, title, details, extras
       similarNote: 'These open requests on the same project look like the same thing. Say so, show them as cards, and offer to add their words to one (comment_on_request) instead. The offer stays under your reply for them to decide. Also name any that overlap in related.',
     } : {}),
   };
+}
+
+/**
+ * Whether the bot builds on `app` (homeroom-bot-live.js isLiveFor), by the
+ * turn's own settings or, for a caller without them, the stored ones.
+ * Never throws: a project it cannot tell about gets today's card.
+ */
+async function buildsOn(pool, { ctx = null, app, deps = {}, settings = null }) {
+  try {
+    const read = settings || ctx?.settings || await botModule(deps || {}).readSettings(pool);
+    return !!liveModule(deps || {}).isLiveFor(read, app);
+  } catch (err) {
+    log.warn('homeroom-bot-mayor', 'Could not tell whether the bot builds on a project', { app: app?.slug, err: err.message });
+    return false;
+  }
+}
+
+/**
+ * Whether somebody who cannot file on `app` could join it by themselves and
+ * then file: they can see it, and building there is open to them. Never throws.
+ */
+async function couldJoin(pool, app, user) {
+  try {
+    if (!(await canView(pool, app, user))) return false;
+    return !!(await require('./app-access').checkAppAccess(pool, app, user, 'collab'));
+  } catch { return false; }
+}
+
+/**
+ * Join `app` as `user` at a plan card's tap, as a move's tap joins its target
+ * (homeroom-bot-move.js moveRequest). Resolves { ok } or { ok: false, text }:
+ * the line the card then says.
+ */
+async function joinFor(pool, app, user) {
+  const name = app.name || app.slug;
+  if (!(await couldJoin(pool, app, user))) {
+    return { ok: false, text: `I couldn't file it: you need to join ${name} first. You can join it from its page, or ask its people to invite you.` };
+  }
+  if (app.view_visibility === 'public' && await require('./usernames').isProvisional(pool, user.id)) {
+    return { ok: false, text: `I couldn't file it: you need to pick a username before joining ${name}. You can do that on its page.` };
+  }
+  await require('./communities').join(pool, app, user.id);
+  if (await canFile(pool, app, user)) return { ok: true };
+  return { ok: false, text: `I couldn't file it: you need to join ${name} first. You can join it from its page, or ask its people to invite you.` };
+}
+
+/**
+ * The thread a plan card would be said in, for the card: whether it offers
+ * the editor (a live draft of `app` can be opened in this thread: the
+ * project can be drafted, drafts are on, they are a member, and the thread is
+ * for no other project), and the open plan it takes the place of
+ * (`replaces`: this thread's newest open request card of theirs, when the
+ * model says it replaces one or their message quotes one). Never throws.
+ */
+async function planPlace(pool, { ctx, app, user, deps = {}, join = false, replaces = false }) {
+  const out = { editor: false, replaces: null };
+  try {
+    const { rows: [own] } = await pool.query(
+      'SELECT id, thread_root_id, reply_to_id FROM conversation_messages WHERE id = $1 AND conversation_id = $2',
+      [ctx.messageId, ctx.conversationId],
+    );
+    if (!own) return out;
+    const inThread = Number(own.thread_root_id) || Number(deps?.threadRootId) || null;
+    const root = inThread || Number(own.id);
+    const { rows: [thread] } = await pool.query(
+      'SELECT kind, app_id FROM private_threads WHERE root_message_id = $1 AND user_id = $2', [root, Number(user.id)],
+    );
+    // A message in no thread gets one of its own for the draft (offer's
+    // openDraftThread), on this project.
+    const fits = thread
+      ? (thread.app_id == null || Number(thread.app_id) === Number(app.id)) && thread.kind !== 'first_version'
+      : !inThread && !deps?.threadRequest;
+    if (fits && !join) {
+      const liveDrafts = deps?.liveDrafts || require('./live-drafts');
+      out.editor = !!liveDrafts.draftableFor(ctx.config || deps?.config || {}, app, user)?.ok && !!(await liveDrafts.enabled(pool));
+    }
+    const { rows: open } = await pool.query(
+      `SELECT c.id, c.message_id FROM bot_cards c
+         JOIN conversation_messages m ON m.id = c.message_id AND m.deleted_at IS NULL
+        WHERE c.place = 'dm' AND c.user_id = $1 AND c.conversation_id = $2 AND c.kind = 'file_request'
+          AND c.status = 'open' AND (m.thread_root_id = $3 OR m.id = $3)
+          -- Said before the message this turn answers: never this turn's own
+          -- card, which a retry of the turn would otherwise find.
+          AND m.id < $4
+        ORDER BY c.id DESC LIMIT 8`,
+      [Number(user.id), ctx.conversationId, root, Number(own.id)],
+    );
+    const quoted = own.reply_to_id ? open.find((c) => Number(c.message_id) === Number(own.reply_to_id)) : null;
+    const card = quoted || (replaces ? open[0] : null);
+    if (card) out.replaces = { id: Number(card.id), messageId: Number(card.message_id) };
+  } catch (err) {
+    log.warn('homeroom-bot-mayor', 'Could not read where a plan card would go', { err: err.message });
+  }
+  return out;
+}
+
+/**
+ * The changes going in a private thread, for its turn: one line each, with
+ * the step it is at and whose turn it is, and the "Which change is that
+ * for?" rule when there are several (private-thread-changes.js). With it,
+ * when their message quotes a plan card of theirs that is still open, that it
+ * does: what they wrote is about that plan. Null with nothing to say.
+ */
+async function threadChangesNote(pool, { user, rootId, message = null, deps = {} }) {
+  const svc = deps.threadChanges || require('./private-thread-changes');
+  const changes = await svc.changesFor(pool, { user, rootId, deps: deps.threadChangesDeps || {} });
+  const lines = svc.promptLines(changes);
+  const quoted = Number(message?.reply?.id) || null;
+  if (quoted) {
+    const { rows: [card] } = await pool.query(
+      `SELECT id, title FROM bot_cards
+        WHERE message_id = $1 AND user_id = $2 AND place = 'dm' AND kind = 'file_request' AND status = 'open'`,
+      [quoted, Number(user.id)],
+    );
+    if (card) {
+      lines.push(
+        `Their message quotes your open plan "${clip(String(card.title || '').replace(/\s+/g, ' '), 120)}". What they wrote is about that plan: when they want it changed, or on another project, offer it again as it now stands with replacesPlan: true. When they only ask about it, answer and leave it open.`,
+      );
+    }
+  }
+  return lines.length ? ['[Homeroom: where this thread\'s changes stand right now]', ...lines].join('\n') : null;
+}
+
+/** Pure: what the model is told a plan card shows. */
+function planShown({ name, join = false, editor = false, guess = false, replaced = false, steps = 0 }) {
+  return [
+    join
+      ? `They see your plan under your reply, "Here is what I would build", with Join and build it, Join and just post it and Not now: they are not a member of ${name} yet, and the tap joins them first.`
+      : `They see your plan under your reply, "Here is what I would build", with Build it, Change something and Just post it${editor ? ', and Work on it in the editor first' : ''}.`,
+    'Nothing is posted until they tap: Build it posts the request and starts the work, Just post it posts it and nobody builds it until they say.',
+    steps ? '' : 'It has no steps: pass plan next time, one to five short lines.',
+    guess ? `${name} is your guess at the project they named, and the card has a Wrong project button. Never say it is the closest match and carry on.` : '',
+    replaced ? 'The plan you offered before in this thread is closed: this one takes its place.' : '',
+    'Do not ask "shall I file it?" as well, and do not write the plan out again in your reply.',
+  ].filter(Boolean).join(' ');
 }
 
 // #4501: the buttons under a request filed on a project whose name was a
@@ -5956,6 +6294,55 @@ function guessMeta({ app, name, actionId }) {
     ],
     status: 'open', mirrors: false,
   };
+}
+
+/**
+ * 4 Dec 2026 (one thread, every step): a plan card's metadata. `planOffer`
+ * is what the client draws it from ("Here is what I would build", the
+ * steps, its own buttons); the question and `actions` are what a client that
+ * does not know it shows instead.
+ */
+function planMeta({ app, name, actionId, title, steps = [], join = false, editor = false, guess = false }) {
+  const [yes, , post] = planAnswers(join);
+  return {
+    kind: 'confirm', appSlug: app.slug, appName: name, actionId, question: `Build this on ${name}?`,
+    answers: [yes, post], actions: planActions(join), status: 'open', mirrors: false,
+    planOffer: {
+      title: String(title || ''),
+      ...(steps.length ? { steps } : {}),
+      ...(join ? { join: true } : {}),
+      ...(editor && !join ? { editor: true } : {}),
+      ...(guess ? { guess: true } : {}),
+    },
+  };
+}
+
+/**
+ * A plan card a newer one takes the place of: closed, never decided, and its
+ * message says so on every device (`status: 'closed', replaced: true`).
+ * Only their own open request card. Resolves whether it closed one. Never throws.
+ */
+async function retirePlan(pool, dm, { user, replaces, deps = {} }) {
+  const id = Number(replaces?.id);
+  if (!Number.isInteger(id) || id <= 0) return false;
+  try {
+    const { rows: [gone] } = await pool.query(
+      `UPDATE bot_cards SET status = 'retired', retired_reason = 'superseded'
+        WHERE id = $1 AND user_id = $2 AND place = 'dm' AND kind = 'file_request' AND status = 'open'
+        RETURNING message_id, conversation_id`,
+      [id, Number(user.id)],
+    );
+    if (!gone) return false;
+    if (gone.message_id) {
+      await dm.setQuestionState(pool, Number(gone.message_id), { status: 'closed', replaced: true, retired: 'superseded' }, {
+        ws: deps.ws || null, conversationId: gone.conversation_id, userId: user.id,
+      });
+    }
+    return true;
+  } catch (err) {
+    log.warn('homeroom-bot-mayor', 'Could not close the plan a newer one replaced', { actionId: id, err: err.message });
+    return false;
+  }
 }
 
 // An offer's metadata: its question and its buttons (offerActions).
@@ -6153,6 +6540,10 @@ async function offer(pool, { bot, user, conversationId, message, text, offer: o,
   // (decideDraftProposal). The card names the draft (args.draftId).
   const draftAct = DRAFT_OFFER_KINDS.has(o.kind);
   const kind = withdraw || move || copy || close || post || draftAct ? o.kind : 'file_request';
+  // 4 Dec 2026 (one thread, every step): on a project the bot builds on, the
+  // request is offered as its plan card (offerSingle's `planOffer`).
+  const plan = kind === 'file_request' && o.planOffer ? o.planOffer : null;
+  const steps = plan ? planSteps(o.extras?.plan) : [];
   // Step 3 (11 Nov 2026): the offer's card, written with its message
   // (dm.sendDm `card`), whose metadata then names it (`actionId`).
   const card = {
@@ -6165,6 +6556,9 @@ async function offer(pool, { bot, user, conversationId, message, text, offer: o,
     ...(move && o.targetAppId ? { targetAppId: Number(o.targetAppId) } : {}),
     ...(move && o.targetName ? { args: { issueNumber: o.issueNumber, targetName: o.targetName, join: !!o.join } } : {}),
     ...(draftAct ? { args: { draftId: Number(o.draftId), ...(o.proposeTitle ? { title: o.proposeTitle } : {}) } } : {}),
+    // What a tap on a plan card reads (planCard, decideOfferTap): whether it
+    // joins them first, and whether the editor was offered.
+    ...(plan ? { args: { plan: true, ...(plan.join ? { join: true } : {}), ...(plan.editor && !plan.join ? { editor: true } : {}) } } : {}),
   };
   const moveSvc = require('./homeroom-bot-move');
   const body = post
@@ -6185,7 +6579,8 @@ async function offer(pool, { bot, user, conversationId, message, text, offer: o,
       ...(o.details ? ['', `Why: ${clip(o.details, 600)}`] : []),
     ].join('\n')
     : [
-      text || (o.guess ? `Did you mean ${name}? Here is the request I'd file there.` : `Here is the request I'd file on ${name}.`),
+      text || (plan ? `Here is what I would build on ${name}.`
+        : o.guess ? `Did you mean ${name}? Here is the request I'd file there.` : `Here is the request I'd file on ${name}.`),
       '',
       `**${name}** · new request: ${o.title}`,
       ...(o.details ? ['', clip(o.details, 1200)] : []),
@@ -6231,6 +6626,9 @@ async function offer(pool, { bot, user, conversationId, message, text, offer: o,
         : move ? moveSvc.moveOfferMeta({ app: o.app, actionId: null, targetName: o.targetName, join: o.join })
         : copy ? moveSvc.copyOfferMeta({ app: o.app, actionId: null })
         : close ? closeOfferMeta({ app: o.app, name, actionId: null, issueNumber: o.issueNumber })
+        : plan ? planMeta({
+          app: o.app, name, actionId: null, title: o.title, steps, join: !!plan.join, editor: !!plan.editor, guess: !!o.guess,
+        })
         : o.guess ? guessMeta({ app: o.app, name, actionId: null })
         : confirmMeta(kind, {
           app: o.app, name, actionId: null,
@@ -6241,7 +6639,10 @@ async function offer(pool, { bot, user, conversationId, message, text, offer: o,
       // 4 Dec 2026: with no words of the model's own, a request's draft is led
       // by one fixed line, worded by the reader's screen (bot-line-words.js).
       ...(kind === 'file_request' && !text
-        ? { words: require('./bot-line-words').line(o.guess ? 'offer_guess' : 'offer_request', { project: name }).words } : {}),
+        ? {
+          words: plan ? require('./bot-line-words').line('plan_offer', { project: name }).words
+            : require('./bot-line-words').line(o.guess ? 'offer_guess' : 'offer_request', { project: name }).words,
+        } : {}),
       // #6251: what the draft showed besides its words (pictures, related
       // requests, where, Done when), kept on the message it was said in, so
       // File it can file the same. Read back by settleOffer.
@@ -6249,6 +6650,11 @@ async function offer(pool, { bot, user, conversationId, message, text, offer: o,
       ...dbRead,
     },
   });
+  // The plan this one takes the place of gives way once this one is said
+  // (again on a retry: closing it twice closes it once).
+  if (sent?.messageId && plan?.replaces && Number(plan.replaces.messageId) !== Number(sent.messageId)) {
+    await retirePlan(pool, dm, { user, replaces: plan.replaces, deps });
+  }
   // Offered already, by an attempt a restart cut short (a duplicate): its
   // card was written with it, and nothing more is.
   if (sent?.messageId && !sent.duplicate) {
@@ -6618,8 +7024,24 @@ function said(content, word) {
 // the draft is the bot's newest message, so a yes to something else is never
 // a filing. #11 (WP3): nor a withdrawal: "file it" never decides an offer to
 // withdraw a proposal, and "withdraw it" never files.
+// 4 Dec 2026 (one thread, every step): typed words press a plan card's
+// buttons. Build it's words file a request as File it's do; Just post it's
+// are a plan card's alone; and Build it or "start it" typed under a card
+// already posted starts its request (startPosted).
+const BUILD_WORDS = Object.freeze([
+  'build it', 'yes, build it', 'yes build it', 'build it please', 'please build it', 'go ahead and build it',
+]);
+const POST_ONLY_WORDS = new Set([
+  'just post it', 'only post it', 'just post it please', 'please just post it',
+  'post it, don\'t build it', 'post it don\'t build it', 'post it, dont build it', 'post it dont build it',
+  'post it, do not build it', 'post it but don\'t build it', 'post it, but don\'t build it',
+]);
+const START_WORDS = new Set(['start it', 'start it please', 'please start it', 'start building it', 'start building']);
 const OFFER_WORDS = Object.freeze({
-  file_request: { yes: new Set(['file it', 'file it please', 'please file it']), no: new Set(['not now']) },
+  file_request: {
+    yes: new Set(['file it', 'file it please', 'please file it', 'yes, file it', 'yes file it', ...BUILD_WORDS]),
+    no: new Set(['not now']),
+  },
   withdraw_proposal: { yes: new Set(['withdraw it', 'withdraw it please', 'please withdraw it']), no: new Set(['keep it']) },
   move_request: { yes: new Set(['move it', 'move it to homeroom', 'move it please', 'please move it']), no: new Set(['keep it here']) },
   // #6311: the copy's own words (its buttons' text).
@@ -6638,12 +7060,19 @@ const OFFER_TYPED_MINUTES = 60;
 /**
  * Pure: a typed message as a decision on a draft: { yes, plain, kind } for
  * a button's own words (`kind` the offer they belong to), { yes, plain } for
- * a plain yes or no, or null.
+ * a plain yes or no, or null. 4 Dec 2026: a plan card's words say which
+ * button they press as well: `build` (Build it, which also starts a card
+ * already posted), `post` (Just post it) or `start` (only a posted card's
+ * Build it).
  */
 function typedDecision(content) {
-  const text = String(content || '').trim().toLowerCase().replace(/[.!\s]+$/, '').replace(/\s+/g, ' ');
+  const text = String(content || '').trim().toLowerCase().replace(/[\u2018\u2019]/g, '\'').replace(/[.!\s]+$/, '').replace(/\s+/g, ' ');
+  if (POST_ONLY_WORDS.has(text)) return { yes: true, plain: false, kind: 'file_request', post: true };
+  if (START_WORDS.has(text)) return { yes: true, plain: false, kind: 'file_request', start: true };
   for (const [kind, words] of Object.entries(OFFER_WORDS)) {
-    if (words.yes.has(text)) return { yes: true, plain: false, kind };
+    if (words.yes.has(text)) {
+      return { yes: true, plain: false, kind, ...(kind === 'file_request' && BUILD_WORDS.includes(text) ? { build: true } : {}) };
+    }
     if (words.no.has(text)) return { yes: false, plain: false, kind };
   }
   // #6771: "move it to Bread Bot" answers a move offer to that project.
@@ -6664,8 +7093,11 @@ async function decideTyped(pool, config, { bot, user, settings, conversationId, 
   if (message?.reply?.id) return null;
   const decision = typedDecision(message?.content);
   if (!decision) return null;
+  // The thread they wrote in (14 Nov 2026: every message is in one; a
+  // message in no other is its own thread's first).
+  const inThread = Number(message.threadRootId ?? message.thread_root_id) || Number(message.id);
   const { rows: found } = await pool.query(
-    `SELECT a.* FROM bot_cards a
+    `SELECT a.*, COALESCE(m.thread_root_id, m.id) AS card_root FROM bot_cards a
        JOIN conversation_messages m ON m.id = a.message_id AND m.deleted_at IS NULL
       WHERE a.user_id = $1 AND a.conversation_id = $2 AND a.status = 'open'
         AND a.created_at > NOW() - make_interval(mins => $3)
@@ -6681,11 +7113,36 @@ async function decideTyped(pool, config, { bot, user, settings, conversationId, 
   // asked something else.
   const typable = found.filter((a) => !DRAFT_OFFER_KINDS.has(a.kind));
   // A button's words decide only an offer of their own kind.
-  const open = decision.kind ? typable.filter((a) => (a.kind || 'file_request') === decision.kind) : typable;
+  let open = decision.kind ? typable.filter((a) => (a.kind || 'file_request') === decision.kind) : typable;
+  // 4 Dec 2026: a plan card's words press a card in the thread they were
+  // typed in, never one waiting in another thread. Just post it is a plan
+  // card's alone; "start it" presses only a posted card's Build it.
+  const here = (a) => Number(a.card_root) === inThread;
+  let post = decision.post === true;
+  if (decision.post) open = open.filter((a) => planCard(a) && here(a));
+  else if (decision.build) open = open.filter(here);
+  else if (decision.start) open = [];
+  // "Post it" is a reply draft's own yes; with none waiting, it is Just post
+  // it on this thread's one open plan card.
+  if (!open.length && decision.kind === 'post_reply' && decision.yes) {
+    const plans = typable.filter((a) => planCard(a) && here(a));
+    if (plans.length === 1) {
+      open = plans;
+      post = true;
+    }
+  }
   if (open.length !== 1) {
     // Two drafts open: which one is meant is the model's to ask. "File it"
     // with nothing filed yet is said to the model as such.
     if (open.length || decision.kind !== 'file_request') return null;
+    // "Build it" or "start it" with no plan open: this thread's newest card,
+    // when its request was posted and waits for exactly that. Otherwise the
+    // words are the model's to read.
+    if (decision.build || decision.start) {
+      const started = await startTyped(pool, config, { bot, user, conversationId, inThread, deps });
+      return started ? { sent: started } : null;
+    }
+    if (decision.post) return null;
     // #6583: an older open draft, or one decided in the last ten minutes, is
     // what they mean; the model answers from the conversation rather than
     // being told no draft exists.
@@ -6703,9 +7160,7 @@ async function decideTyped(pool, config, { bot, user, settings, conversationId, 
   }
   const action = open[0];
   if (decision.plain) {
-    // The bot's newest line in the thread they wrote in (14 Nov 2026: every
-    // message is in one; a message in no other is its own thread's first).
-    const inThread = Number(message.threadRootId ?? message.thread_root_id) || Number(message.id);
+    // The bot's newest line in the thread they wrote in.
     const { rows: newest } = await pool.query(
       `SELECT id FROM conversation_messages
         WHERE conversation_id = $1 AND sender_id = $2 AND id < $3 AND deleted_at IS NULL
@@ -6715,8 +7170,33 @@ async function decideTyped(pool, config, { bot, user, settings, conversationId, 
     );
     if (Number(newest[0]?.id) !== Number(action.message_id)) return null;
   }
-  const sent = await decideOffer(pool, config, { bot, user, settings, message, deps, typed: { action, yes: decision.yes } });
+  const sent = await decideOffer(pool, config, { bot, user, settings, message, deps, typed: { action, yes: decision.yes, post } });
   return sent ? { sent } : null;
+}
+
+/**
+ * 4 Dec 2026: "build it" or "start it" typed in a thread whose newest
+ * request card was posted without a build: it presses that card's Build it
+ * (startPosted), and the card says their words did. Resolves what stands
+ * for the answer ({ messageId, inPlace, started }), or null when the thread
+ * has no such card or it could not be started: the model reads the words.
+ */
+async function startTyped(pool, config, { bot, user, conversationId, inThread, deps = {}, card = null }) {
+  let action = card;
+  if (!action) {
+    const { rows } = await pool.query(
+      `SELECT c.* FROM bot_cards c
+         JOIN conversation_messages m ON m.id = c.message_id AND m.deleted_at IS NULL
+        WHERE c.place = 'dm' AND c.user_id = $1 AND c.conversation_id = $2 AND c.kind = 'file_request'
+          AND (m.thread_root_id = $3 OR m.id = $3)
+        ORDER BY c.id DESC LIMIT 1`,
+      [user.id, conversationId, inThread],
+    );
+    action = rows[0] || null;
+  }
+  if (!planCard(action) || action.status !== 'done' || !(Number(action.issue_number) > 0)) return null;
+  const out = await startPosted(pool, config, { user, action, deps: { ...deps, bot }, words: true });
+  return out.ok ? { messageId: Number(action.message_id), inPlace: true, started: true } : null;
 }
 
 /**
@@ -6740,12 +7220,25 @@ async function decideOffer(pool, config, { bot, user, settings, message, deps = 
   // reply to the bring-a-friend nudge is read by the model: its Not now is a
   // button (invite-nudge.js dismiss).
   if (!action || action.kind === 'build_plan' || action.kind === INVITE_NUDGE_KIND) return null;
-  const [yesWord, noWord] = answersFor(action);
-  const yes = typed ? typed.yes : said(message.content, yesWord);
+  const [yesWord, noWord, postWord] = answersFor(action);
+  let yes = typed ? typed.yes : said(message.content, yesWord);
   const no = typed ? !typed.yes : said(message.content, noWord);
+  let post = typed ? typed.post === true : false;
+  // 4 Dec 2026: a reply quoting a plan card presses its buttons with the
+  // same words as typed with no quote: Build it's, Just post it's ("post
+  // it" too: the card is the one they quoted), and Build it or "start it"
+  // under a card already posted.
+  if (!typed && planCard(action)) {
+    const words = typedDecision(message.content);
+    if (action.status === 'done' && (words?.build || words?.start)) {
+      return startTyped(pool, config, { bot, user, conversationId: action.conversation_id, inThread: null, deps, card: action });
+    }
+    post = words?.post === true || said(message.content, postWord) || (words?.kind === 'post_reply' && words.yes === true);
+    yes = yes || post || (words?.kind === 'file_request' && words.yes === true && !words.start);
+  }
   if (!yes && !no) return null;
   return settleOffer(pool, config, {
-    bot, user, settings, action, yes, deps, replyToId: message.id, ackKey: `hrbot-offer-${message.id}`,
+    bot, user, settings, action, yes, deps, replyToId: message.id, ackKey: `hrbot-offer-${message.id}`, post,
   });
 }
 
@@ -6761,7 +7254,7 @@ async function decideOffer(pool, config, { bot, user, settings, message, deps = 
  * is a 410 with its `reason`.
  */
 async function decideOfferTap(pool, config, { user, actionId, choice, answers = [], deps = {} }) {
-  if (choice !== 'yes' && choice !== 'no' && choice !== 'build') {
+  if (!TAP_CHOICES.has(choice)) {
     return { ok: false, status: 400, error: 'choice must be yes, no or build', code: 'no_such_choice' };
   }
   const id = Number(actionId);
@@ -6779,6 +7272,15 @@ async function decideOfferTap(pool, config, { user, actionId, choice, answers = 
   if (!nudge && (plan ? choice !== 'build' : choice === 'build')) {
     return { ok: false, status: 400, error: plan ? 'choice must be build' : 'choice must be yes or no', code: 'no_such_choice' };
   }
+  // 4 Dec 2026 (one thread, every step): Just post it, the posted card's
+  // Build it and the editor are a plan card's own choices.
+  const planOffer = planCard(action);
+  if (PLAN_CHOICES.has(choice) && (!planOffer || (choice === 'editor' && action.args.editor !== true))) {
+    return { ok: false, status: 400, error: 'choice must be yes or no', code: 'no_such_choice' };
+  }
+  // Build it on a card already posted: the card is decided, and what is
+  // claimed is the hold its request stands under (startPosted).
+  if (choice === 'start') return startPosted(pool, config, { user, action, deps });
   if (action.status === 'retired') {
     return { ok: false, status: 410, error: 'retired', code: 'retired', reason: action.retired_reason || null };
   }
@@ -6802,13 +7304,214 @@ async function decideOfferTap(pool, config, { user, actionId, choice, answers = 
     const locked = await require('./homeroom-bot-verified').refusalFor(pool, user, { botSvc: deps.botSvc });
     if (locked) return locked;
   }
+  // The editor is opened here, at once: the answer carries the draft the
+  // person's screen opens.
+  if (choice === 'editor') return openPlanEditor(pool, config, { user, action, deps });
   const out = await (deps.replies || require('../workflow/platform.ts')).tapDmAction({
     userId: Number(user.id), actionId: id, choice, answers: Array.isArray(answers) ? answers.slice(0, 2) : [],
   });
   if (!out.ok) return { ok: false, status: out.status || 409, error: out.error || 'already_decided', code: out.code || 'already_decided' };
   if (plan) return { ok: true, choice: 'build', label: 'Build it' };
-  const [yesWord, noWord] = answersFor(action);
-  return { ok: true, choice, label: choice === 'yes' ? yesWord : noWord };
+  const [yesWord, noWord, postWord] = answersFor(action);
+  return { ok: true, choice, label: choice === 'yes' ? yesWord : choice === 'post' ? postWord : noWord };
+}
+
+// What a tap may choose: an offer's yes and no, a plan's build (B6), and a
+// plan card's own three (4 Dec 2026).
+const PLAN_CHOICES = new Set(['post', 'start', 'editor']);
+const TAP_CHOICES = new Set(['yes', 'no', 'build', ...PLAN_CHOICES]);
+const EDITOR_FIRST = 'Work on it in the editor first';
+
+/**
+ * 4 Dec 2026 (one thread, every step): Build it on a plan card whose request
+ * was posted without a build ("Just post it"). Only the person who posted
+ * it, and once: what is claimed is the request's standing hold
+ * (bot_request_holds), lifted as 'go'; a second tap finds none and is a 409.
+ * Then the request goes to the front of the bot's queue and its activity
+ * card starts, as Build it on the open card does, and the card reads as
+ * filed. `words`: their typed words pressed it (decideTyped). Resolves
+ * { ok: true, choice: 'start', label } or { ok: false, status, error, code }.
+ */
+async function startPosted(pool, config, { user, action, deps = {}, words = false }) {
+  const number = Number(action?.issue_number);
+  if (!planCard(action) || action.status !== 'done' || !Number.isInteger(number) || number <= 0) {
+    return { ok: false, status: 409, error: 'not_posted', code: 'not_posted' };
+  }
+  const locked = await require('./homeroom-bot-verified').refusalFor(pool, user, { botSvc: deps.botSvc });
+  if (locked) return locked;
+  const { rows: [held] } = await pool.query(
+    `UPDATE bot_request_holds SET lifted_at = NOW(), lifted_by = 'go'
+      WHERE app_id = $1 AND issue_number = $2 AND user_id = $3 AND lifted_at IS NULL
+      RETURNING id`,
+    [action.app_id, number, Number(user.id)],
+  );
+  if (!held) return { ok: false, status: 409, error: 'already_decided', code: 'already_decided' };
+  const dm = dmModule(deps);
+  try {
+    const app = await appById(pool, action.app_id);
+    if (!app) throw new Error('project gone');
+    const settings = deps.settings || await botModule(deps).readSettings(pool);
+    let queueId = null;
+    if (liveModule(deps).isLiveFor(settings, app)) {
+      const queued = await botModule(deps).enqueueFront(pool, { appId: app.id, issueNumber: number, userId: user.id, reason: 'dm_request' });
+      queueId = queued?.id ? String(queued.id) : null;
+    } else {
+      botModule(deps).noteIssueActivity({ appId: app.id, issueNumber: number, reason: 'created' });
+    }
+    // The request's activity card follows it from here, as after Build it.
+    const bot = deps.bot || await dm.botAccount(pool).catch(() => null);
+    if (bot && queueId) {
+      await activityModule(deps).startCard(pool, {
+        app, issueNumber: number, bot, jobKey: queueId, settings, filed: true, inDm: true,
+        requester: {
+          userId: user.id, username: user.username, issueTitle: action.title, firstVersion: false, askedText: askedFor(action),
+          isSynthetic: !!user.isSynthetic, hasPlatformAccess: !!(user.hasPlatformAccess || user.privateMember), isAdmin: !!user.isAdmin,
+        },
+        deps: { dm },
+      }).catch((err) => log.warn('homeroom-bot-mayor', 'Could not start the card of a posted request', { app: app.slug, issueNumber: number, err: err.message }));
+    }
+    await notePostedStarted(pool, { card: action, userId: user.id, words, deps });
+    try { require('./bot-work-changed').noteWorkChanged(user.id, deps); } catch { /* the list reads it again on its own */ }
+    log.info('homeroom-bot-mayor', 'A posted request was started from its card', { app: app.slug, issueNumber: number, userId: user.id, words });
+    return { ok: true, choice: 'start', label: BUILD_IT };
+  } catch (err) {
+    // Not started: the hold stands again, so the card's Build it still works.
+    await pool.query('UPDATE bot_request_holds SET lifted_at = NULL, lifted_by = NULL WHERE id = $1', [held.id]).catch(() => {});
+    log.warn('homeroom-bot-mayor', 'Could not start a posted request', { actionId: action.id, err: err.message });
+    return { ok: false, status: 503, error: 'That didn\'t work just now. Try again in a minute.', code: 'start_failed' };
+  }
+}
+
+/** The standing hold of a request posted without a build ({ id, user_id }), or null. Never throws. */
+async function postedHoldOf(pool, appId, issueNumber) {
+  try {
+    const { rows: [row] } = await pool.query(
+      'SELECT id, user_id FROM bot_request_holds WHERE app_id = $1 AND issue_number = $2 AND lifted_at IS NULL',
+      [Number(appId), Number(issueNumber)],
+    );
+    return row || null;
+  } catch (err) {
+    log.warn('homeroom-bot-mayor', 'Could not read whether a posted request is held', { err: err.message });
+    return null;
+  }
+}
+
+/**
+ * A posted request is being built after all: the plan card it was posted
+ * from reads as filed, on every device ("Posted ... Nobody is building it
+ * yet" and its Build it give way). `card`: the card's row when the caller
+ * has it; else it is found by its request (`appId`, `issueNumber`, and
+ * `userId` when only that person's card is meant). Never throws.
+ */
+async function notePostedStarted(pool, { card = null, appId = null, issueNumber = null, userId = null, words = false, deps = {} }) {
+  try {
+    let action = card;
+    if (!action) {
+      const { rows } = await pool.query(
+        `SELECT * FROM bot_cards
+          WHERE place = 'dm' AND kind = 'file_request' AND app_id = $1 AND issue_number = $2 AND status = 'done'
+            AND ($3::int IS NULL OR user_id = $3)
+          ORDER BY id DESC LIMIT 1`,
+        [Number(appId), Number(issueNumber), userId == null ? null : Number(userId)],
+      );
+      action = rows[0] || null;
+    }
+    if (!action?.message_id || !planCard(action)) return false;
+    const dm = dmModule(deps);
+    const who = { id: Number(action.user_id) };
+    if (words) {
+      await dm.setQuestionState(pool, Number(action.message_id), { pressed: { button: 'start', by: 'words' } }, {
+        conversationId: action.conversation_id, userId: who.id,
+      }).catch(() => {});
+    }
+    await settleOnCard(pool, dm, {
+      action, user: who, content: `Filed as request #${Number(action.issue_number)}.`,
+      extra: { state: 'filed', metadata: { kind: 'filed', issueNumber: Number(action.issue_number) } },
+    });
+    return true;
+  } catch (err) {
+    log.warn('homeroom-bot-mayor', 'Could not say on its card that a posted request was started', { err: err.message });
+    return false;
+  }
+}
+
+/**
+ * 4 Dec 2026 (one thread, every step): Work on it in the editor first, on a
+ * plan card that offers it. The card closes ("Working on it in the
+ * editor."), the thread takes the plan's project when it had none, and the
+ * thread's live draft opens with the plan's title (live-drafts.js open).
+ * Nothing is filed. When the draft is refused, the card is left open and the
+ * refusal is the answer. Resolves { ok: true, choice: 'editor', label,
+ * draft, say } (`say`: the words the person's screen sends next as their
+ * own, so the draft's turn starts from the plan) or { ok: false, status,
+ * error, code }.
+ */
+async function openPlanEditor(pool, config, { user, action, deps = {} }) {
+  const dm = dmModule(deps);
+  const liveDrafts = deps.liveDrafts || require('./live-drafts');
+  const rootId = await threadRootOf(pool, action.message_id);
+  const { rows: [thread] } = rootId
+    ? await pool.query('SELECT id, app_id FROM private_threads WHERE root_message_id = $1 AND user_id = $2', [rootId, Number(user.id)])
+    : { rows: [] };
+  if (!thread) return { ok: false, status: 409, error: 'This plan is not in a thread the editor can open in.', code: 'no_thread' };
+  if (thread.app_id != null && Number(thread.app_id) !== Number(action.app_id)) {
+    return { ok: false, status: 409, error: 'This thread is for another project, so its editor is too.', code: 'other_project' };
+  }
+  // One tap wins: the card is claimed before anything is opened.
+  const key = `editor:${action.id}`;
+  const { rows: claimed } = await pool.query(
+    `UPDATE bot_cards SET status = 'done', decided_at = NOW(), decided_key = $3
+      WHERE id = $1 AND user_id = $2 AND status = 'open' RETURNING id`,
+    [action.id, Number(user.id), key],
+  );
+  if (!claimed.length) return { ok: false, status: 409, error: 'already_decided', code: 'already_decided' };
+  const named = thread.app_id == null;
+  // Refused, or it failed: the card is open again, and a thread given this
+  // project only for the draft is on no project again.
+  const release = async () => {
+    await pool.query(
+      `UPDATE bot_cards SET status = 'open', decided_at = NULL, decided_key = NULL
+        WHERE id = $1 AND status = 'done' AND decided_key = $2 AND issue_number IS NULL`, [action.id, key],
+    ).catch(() => {});
+    if (named) {
+      await pool.query(
+        `UPDATE private_threads p SET app_id = NULL
+          WHERE p.id = $1 AND p.app_id = $2
+            AND NOT EXISTS (SELECT 1 FROM live_drafts d WHERE d.root_message_id = p.root_message_id AND d.user_id = p.user_id)`,
+        [thread.id, action.app_id],
+      ).catch(() => {});
+    }
+  };
+  try {
+    if (named) {
+      await pool.query('UPDATE private_threads SET app_id = $2, updated_at = NOW() WHERE id = $1 AND app_id IS NULL', [thread.id, action.app_id]);
+    }
+    const out = await liveDrafts.open(pool, config, { user, rootId, title: action.title, deps });
+    if (out?.status !== 200 || !out.body?.ok || !out.body.draft) {
+      await release();
+      const body = out?.body || {};
+      return {
+        ok: false, status: Number(out?.status) >= 400 ? Number(out.status) : 409,
+        error: String(body.message || body.error || 'The editor could not be opened.'),
+        code: String(body.code || body.error || 'editor_refused'),
+      };
+    }
+    if (action.message_id) {
+      await dm.setQuestionState(pool, Number(action.message_id), { status: 'answered', answer: EDITOR_FIRST, chosen: 'editor' }, {
+        ws: deps.ws || null, conversationId: action.conversation_id, userId: user.id,
+      }).catch(() => {});
+      await settleOnCard(pool, dm, {
+        action, user, content: EDITOR_LINE,
+        extra: { state: 'editor', metadata: { kind: 'editor', words: require('./bot-line-words').line('editor_working').words } },
+      });
+    }
+    log.info('homeroom-bot-mayor', 'A plan went to the editor', { actionId: action.id, userId: user.id, draftId: out.body.draft.id });
+    return { ok: true, choice: 'editor', label: EDITOR_FIRST, draft: out.body.draft, say: EDITOR_SAY };
+  } catch (err) {
+    await release();
+    log.warn('homeroom-bot-mayor', 'Could not open the editor from a plan', { actionId: action.id, err: err.message });
+    return { ok: false, status: 503, error: 'The editor could not be opened just now. Try again in a minute.', code: 'editor_failed' };
+  }
 }
 
 /**
@@ -6853,7 +7556,8 @@ async function actOnTap(pool, config, { userId, actionId, choice, answers = [], 
   if (!bot) throw new Error('Homeroom bot is not available');
   const settings = await botModule(deps).readSettings(pool);
   const sent = await settleOffer(pool, config, {
-    bot, user, settings, action, yes: choice === 'yes', deps, replyToId: null, ackKey: `hrbot-offer-tap-${action.id}`, tapped: true,
+    bot, user, settings, action, yes: choice === 'yes' || choice === 'post', post: choice === 'post', deps, replyToId: null,
+    ackKey: `hrbot-offer-tap-${action.id}`, tapped: true,
     claimKey: key,
   });
   return { done: !sent?.alreadyDecided, why: sent?.alreadyDecided ? 'already_decided' : null };
@@ -6955,25 +7659,31 @@ async function alreadyFiled(pool, action) {
  * reply, since the line under the buttons already says what was chosen.
  */
 async function settleOffer(pool, config, {
-  bot, user, settings, action, yes, deps = {}, replyToId = null, ackKey, tapped = false, claimKey = null,
+  bot, user, settings, action, yes, deps = {}, replyToId = null, ackKey, tapped = false, claimKey = null, post = false,
 }) {
   const dm = dmModule(deps);
   const no = !yes;
-  const [yesWord, noWord] = answersFor(action);
+  // 4 Dec 2026 (one thread, every step): a plan card. Its Just post it
+  // (`post`) files the request as its yes does, and holds the bot off it
+  // until its person says Build it (bot_request_holds).
+  const plan = planCard(action);
+  const posting = plan && yes && post === true;
+  const [yesWord, noWord, postWord] = answersFor(action);
   // A tap is answered where its offer is: in its request's thread, when the
   // offer was said there (homeroom-bot-dm.js threadRootFor reads the thread
   // off the message; the bot's own message is never quoted).
-  // `failed` and `declined` are for a card's outcome (settleOnCard), never a message's.
+  // `failed`, `declined` and `state` are for a card's outcome (settleOnCard), never a message's.
   // eslint-disable-next-line no-unused-vars
-  const sendAck = (content, { failed: _failed, declined: _declined, ...extra } = {}) => dm.sendDm(pool, {
+  const sendAck = (content, { failed: _failed, declined: _declined, state: _state, ...extra } = {}) => dm.sendDm(pool, {
     bot, userId: user.id, content, idempotencyKey: ackKey, replyToId: replyToId || action.message_id || null, ...extra,
   });
   // 18 Nov 2026: one card per action. A tap is answered on the card it
   // decided: the card changes into what came of it ("Filed as request #12",
   // "Posted version 7 as the plan"), and no message says it again under a
   // second copy of the same request's card. Typed words are still answered
-  // with words, under them.
-  const inPlace = tapped && !!action.message_id;
+  // with words, under them. 4 Dec 2026: but words that press a plan card's
+  // button change the card as the tap does, and the card says so (`pressed`).
+  const inPlace = (tapped || plan) && !!action.message_id;
   const ack = inPlace
     ? (content, extra = {}) => settleOnCard(pool, dm, { action, user, content, extra })
     : sendAck;
@@ -6999,7 +7709,8 @@ async function settleOffer(pool, config, {
   // The buttons give way to the choice on every device it is open on.
   if (action.message_id) {
     await dm.setQuestionState(pool, Number(action.message_id), {
-      status: 'answered', answer: yes ? yesWord : noWord, chosen: yes ? 'yes' : 'no',
+      status: 'answered', answer: posting ? postWord : yes ? yesWord : noWord, chosen: posting ? 'post' : yes ? 'yes' : 'no',
+      ...(plan && !tapped ? { pressed: { button: posting ? 'post' : yes ? 'build' : 'no', by: 'words' } } : {}),
     }, { conversationId: action.conversation_id, userId: user.id }).catch(() => {});
   }
   // A draft put away: its private thread went nowhere (openDraftThread).
@@ -7010,10 +7721,14 @@ async function settleOffer(pool, config, {
   if (no && tapped && action.kind === 'post_reply' && action.title === 'plan_change' && action.target_message_id) {
     await dm.notePlanChangeDropped(pool, { user, messageId: Number(action.target_message_id), deps });
   }
-  // 18 Nov 2026: a tapped no says what it left, on the card.
-  if (no && tapped) {
-    if (inPlace) await settleOnCard(pool, dm, { action, user, content: DECLINED_LINES[action.kind] || DECLINED_LINES.file_request, extra: { declined: true } });
-    return { declined: true };
+  // 18 Nov 2026: a tapped no says what it left, on the card. So does "not
+  // now" typed under a plan card.
+  if (no && (tapped || (plan && inPlace))) {
+    const put = inPlace
+      ? await settleOnCard(pool, dm, { action, user, content: DECLINED_LINES[action.kind] || DECLINED_LINES.file_request, extra: { declined: true } })
+      : null;
+    // Words that pressed it are answered by the card they changed.
+    return tapped || !put ? { declined: true } : { ...put, declined: true };
   }
   // The act's claim (`key`) rides with it, so what it calls can tell a
   // failure to retry from one to say.
@@ -7034,13 +7749,22 @@ async function settleOffer(pool, config, {
   // or its proposal updated, at their tap.
   if (DRAFT_OFFER_KINDS.has(action.kind)) return decideDraftProposal(pool, config, { user, action, yes, ack, deps: actDeps });
   if (no) return ack('OK, I won\'t file it.');
-  const { rows: apps } = await pool.query(
-    `SELECT ${require('./app-access').nonSecretAppColumnList()} FROM apps WHERE id = $1`, [action.app_id],
-  );
-  const app = apps[0];
-  if (!app || !(await canFile(pool, app, user))) {
+  const app = await appById(pool, action.app_id);
+  let allowed = !!app && await canFile(pool, app, user);
+  let refusal = 'I couldn\'t file it: you need to be a member of that project first. You can join it from its page.';
+  // 4 Dec 2026: a plan card offered to somebody who could join the project
+  // joins them first, as a move's tap joins its target.
+  if (app && !allowed && plan && action.args.join === true) {
+    const joined = await joinFor(pool, app, user).catch((err) => {
+      log.warn('homeroom-bot-mayor', 'Could not join a project at a plan card\'s tap', { app: app.slug, userId: user.id, err: err.message });
+      return { ok: false, text: refusal };
+    });
+    allowed = joined.ok;
+    if (!joined.ok) refusal = joined.text;
+  }
+  if (!allowed) {
     await pool.query('UPDATE bot_cards SET status = \'failed\', error = $2 WHERE id = $1', [action.id, 'not_allowed']);
-    return ack('I couldn\'t file it: you need to be a member of that project first. You can join it from its page.', { failed: true });
+    return ack(refusal, { failed: true });
   }
   try {
     // B4: what they asked for: the request as it is filed (askedFor).
@@ -7051,6 +7775,8 @@ async function settleOffer(pool, config, {
     const filed = await fileRequest(pool, config, {
       user, app, title: action.title, details: action.details, settings, deps, askedText, fileKey: `dm-action:${action.id}`,
       extras, conversationId: action.conversation_id,
+      // Just post it: held from the moment it is filed, with the thread it came from.
+      ...(posting ? { hold: { rootId: await threadRootOf(pool, action.message_id) } } : {}),
     });
     await pool.query('UPDATE bot_cards SET issue_number = $2 WHERE id = $1', [action.id, filed.issueNumber]);
     await notePrivateDraft(pool, { userId: user.id, messageId: action.message_id, state: 'filed', ref: filed.issueNumber, appId: app.id });
@@ -7066,7 +7792,17 @@ async function settleOffer(pool, config, {
       });
     }
     const name = app.name || app.slug;
+    // 4 Dec 2026: posted, and nobody is building it. The card says so and
+    // keeps a Build it of its own (decideOfferTap `start`).
+    if (posting) {
+      const waits = require('./bot-line-words').line('posted_waits', { number: Number(filed.issueNumber) });
+      return ack(waits.content, {
+        state: 'posted', metadata: { kind: 'posted', issueNumber: Number(filed.issueNumber), words: waits.words },
+      });
+    }
     const builds = liveModule(deps).isLiveFor(settings, app);
+    // A plan card's own state for a request filed with its build asked for.
+    const filedState = plan ? { state: 'filed' } : {};
     // 18 Nov 2026: the draft's card says what it became, in place.
     const filedLine = `Filed as request #${filed.issueNumber}.`;
     if (builds && filed.queueId) {
@@ -7088,7 +7824,7 @@ async function settleOffer(pool, config, {
       });
       if (card?.messageId) {
         // The activity card under it follows the build: the draft's says only what it became.
-        if (inPlace) await settleOnCard(pool, dm, { action, user, content: filedLine, extra: { metadata: { kind: 'filed', issueNumber: Number(filed.issueNumber) } } });
+        if (inPlace) await settleOnCard(pool, dm, { action, user, content: filedLine, extra: { ...filedState, metadata: { kind: 'filed', issueNumber: Number(filed.issueNumber) } } });
         return card;
       }
     }
@@ -7113,6 +7849,7 @@ async function settleOffer(pool, config, {
         ? 'I\'ll look at it now. How it goes shows on its page.'
         : `I don't build on ${name} yet, so it waits in its requests for the group.`}`;
       return ack(content, {
+        ...filedState,
         metadata: { kind: 'filed', issueNumber: Number(filed.issueNumber), ...(said.content === content ? { words: said.words } : {}) },
         liveWork: live.liveWork,
       });
@@ -7136,6 +7873,28 @@ async function settleOffer(pool, config, {
     await pool.query('UPDATE bot_cards SET status = \'failed\', error = $2 WHERE id = $1', [action.id, clip(err.message, 300)]);
     return ack('I couldn\'t file it just now. Try again, or post it on the project\'s page.', { failed: true });
   }
+}
+
+/** A project by its id, with the columns its access is read from (app-access.js), or null. */
+async function appById(pool, appId) {
+  const { rows } = await pool.query(
+    `SELECT ${require('./app-access').nonSecretAppColumnList()} FROM apps WHERE id = $1`, [appId],
+  );
+  return rows[0] || null;
+}
+
+// 4 Dec 2026: what a decided plan card's outcome may be, besides today's.
+const PLAN_STATES = new Set(['filed', 'posted', 'editor']);
+
+/** The thread a message is in (its root's id; its own for a thread's first), or null. Never throws. */
+async function threadRootOf(pool, messageId) {
+  if (!messageId) return null;
+  try {
+    const { rows: [m] } = await pool.query(
+      'SELECT COALESCE(thread_root_id, id) AS root FROM conversation_messages WHERE id = $1', [Number(messageId)],
+    );
+    return Number(m?.root) || null;
+  } catch { return null; }
 }
 
 // 18 Nov 2026: what a tapped no leaves, said on the card it decided.
@@ -7173,7 +7932,8 @@ async function settleOnCard(pool, dm, { action, user, content, extra = {} }) {
   const issueNumber = Number(meta.issueNumber);
   const outcome = {
     text: outcomeWords(content),
-    state: extra.declined ? 'declined' : extra.failed ? 'failed' : 'done',
+    // 4 Dec 2026: a plan card names its own: 'filed', 'posted', 'editor'.
+    state: extra.declined ? 'declined' : extra.failed ? 'failed' : PLAN_STATES.has(extra.state) ? extra.state : 'done',
     ...(meta.kind ? { kind: String(meta.kind) } : {}),
     ...(Number.isSafeInteger(issueNumber) && issueNumber > 0 ? { issueNumber } : {}),
     ...(meta.filedNext && typeof meta.filedNext === 'object' ? { filedNext: meta.filedNext } : {}),
@@ -7249,6 +8009,10 @@ function requestBody({ details, username, extras = null, screenshotIds = [], fil
   if (Array.isArray(extras.doneWhen) && extras.doneWhen.length) {
     sections.push(['**Done when**', ...extras.doneWhen.map((line) => `- ${line}`)].join('\n'));
   }
+  // 4 Dec 2026 (one thread, every step): the plan its card showed, as the
+  // steps it listed.
+  const steps = planSteps(extras.plan);
+  if (steps.length) sections.push(['**Plan**', ...steps.map((line, i) => `${i + 1}. ${line}`)].join('\n'));
   if (Array.isArray(extras.related) && extras.related.length) {
     sections.push(['**Related**', ...extras.related.map((r) => {
       const how = DRAFT_RELATION_WORDS[r.relation] || r.relation;
@@ -7365,7 +8129,7 @@ async function copyRequestFiles(pool, { ids, conversationId, userId }) {
  */
 async function fileRequest(pool, config, {
   user, app, title, details, settings, deps = {}, askedText = null, footer = null, reason = 'dm_request', fileKey = null,
-  extras = null, conversationId = null,
+  extras = null, conversationId = null, hold = null,
 }) {
   const github = deps.github || require('./github');
   const ws = deps.ws || require('./ws');
@@ -7394,6 +8158,23 @@ async function fileRequest(pool, config, {
       requesterKnown = !!had.requester;
     }
   }
+  // 4 Dec 2026 (one thread, every step): `hold`, a request posted without
+  // asking for it to be built (a plan card's Just post it). Its row is
+  // written as soon as the request has a number, before anything can tell
+  // the bot about it, and it is neither queued nor announced to the bot
+  // below: nobody builds it until its person says so (bot-loop.ts
+  // planHoldSql). Written once: a retry, or a hold already lifted, keeps the
+  // row there is.
+  const holdIt = async () => {
+    if (!hold) return;
+    await pool.query(
+      `INSERT INTO bot_request_holds (app_id, issue_number, user_id, root_message_id)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (app_id, issue_number) DO NOTHING`,
+      [app.id, issueNumber, user.id, Number(hold.rootId) > 0 ? Number(hold.rootId) : null],
+    );
+  };
+  if (recovered) await holdIt();
   // #6251: the pictures get their own copy in the request's store before
   // the issue is made, so the body can link them; a retry files no second.
   const screenshotIds = !recovered && extras
@@ -7424,6 +8205,7 @@ async function fileRequest(pool, config, {
       [app.id, issueNumber, title, body, user.id, JSON.stringify(fileKey ? { fileKey: String(fileKey) } : {})],
     );
     issueId = issueRows[0]?.id;
+    await holdIt();
     // The orphan sweep leaves a linked row alone; a failure here only risks
     // the picture being swept, never a failed request.
     if (screenshotIds.length) {
@@ -7459,7 +8241,9 @@ async function fileRequest(pool, config, {
     ws.pushIssueUpdate?.({ action: 'created', appSlug: app.slug, appId: app.id, issueId, kind: 'general' });
   }
   let queueId = null;
-  if (liveModule(deps).isLiveFor(settings, app)) {
+  if (hold) {
+    // Posted, not started: the bot is told nothing.
+  } else if (liveModule(deps).isLiveFor(settings, app)) {
     // An upsert, so a retry puts it first once. Durable work (`fileKey`) is
     // told it failed, and retries, rather than leave the request unqueued.
     const queued = await botModule(deps).enqueueFront(pool, { appId: app.id, issueNumber, userId: user.id, reason })
@@ -7708,6 +8492,17 @@ async function startRequest(pool, ctx, args) {
     return { ok: false, error: `You do not build on ${name}, so its requests wait for the group or for someone to start a change. Nothing was started.` };
   }
   if (settings?.mode === 'off') return { ok: false, error: 'You are switched off, so nothing can start. Nothing was started.' };
+  // 4 Dec 2026 (one thread, every step): a request posted without asking
+  // for it to be built (a plan card's Just post it) is held until its person
+  // says so. Their own word here is that; anybody else's is not.
+  const postedHold = await postedHoldOf(pool, app.id, n);
+  if (postedHold && Number(postedHold.user_id) !== Number(user.id)) {
+    const who = requester?.username ? `@${requester.username}` : 'Whoever posted it';
+    return {
+      ok: false,
+      error: `${who} posted it without asking for it to be built yet, and only they can start it: Build it on its card in their chat with you, or "Let the bot build it now" on its page. Nothing was started.`,
+    };
+  }
   // A plan waiting for Build it: its build was already paid for by the look
   // that wrote it, so going ahead is not a new start (the card's own Build
   // it checks no allowance either).
@@ -7739,6 +8534,12 @@ async function startRequest(pool, ctx, args) {
   const payer = user.id;
   if (await dm.overWeeklyAllowance(pool, settings, payer)) {
     return { ok: false, error: 'Their building time for this week is used up, so it cannot start this week. Nothing was started. It resets on Monday; someone else in the project can ask for it before then.' };
+  }
+  // Their own posted request: asking for it here is its Build it. The hold
+  // is lifted, and the card it was posted from reads as filed.
+  if (postedHold) {
+    const lifted = await require('./private-threads').liftPostedHold(pool, { appId: app.id, issueNumber: n, by: 'go', userId: user.id });
+    if (lifted) await notePostedStarted(pool, { appId: app.id, issueNumber: n, userId: user.id, deps });
   }
   // #6389: the person asked the bot to make its own version of their change
   // (homeroom-bot-voice.js makeOwnVersion). The look builds from the
@@ -9325,6 +10126,26 @@ module.exports = {
   guessMeta,
   decideTyped,
   typedDecision,
+  // 4 Dec 2026 (one thread, every step): the plan card.
+  BUILD_IT,
+  JUST_POST,
+  JOIN_AND_BUILD,
+  JOIN_AND_POST,
+  EDITOR_LINE,
+  EDITOR_SAY,
+  planCard,
+  planAnswers,
+  planActions,
+  planSteps,
+  planMeta,
+  planShown,
+  planCardLines,
+  planHistoryLine,
+  settleOffer,
+  startPosted,
+  notePostedStarted,
+  openPlanEditor,
+  threadChangesNote,
   fileRequest,
   readDraft,
   findApp,

@@ -101,7 +101,10 @@ function boardTurn(steps, {
       const app = Object.values(apps).find((a) => a.slug === q || String(a.name).toLowerCase() === q);
       return {
         rows: app ? [{
-          ...app, view_visibility: 'public', collab_visibility: 'public',
+          // 4 Dec 2026: building on the locked project is by invitation, so
+          // they could not join it by themselves (one they could join is
+          // offered with a plan card that joins them first).
+          ...app, view_visibility: 'public', collab_visibility: app.slug === 'locked' ? 'private' : 'public',
           community_id: app.slug === 'locked' ? 55 : null,
         }] : [],
       };

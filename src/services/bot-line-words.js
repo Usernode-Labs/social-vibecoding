@@ -32,6 +32,12 @@ const LINES = Object.freeze({
   filed_line_waits: ({ project }) => `Filed. I don't build on ${project} yet, so it waits in its requests for the group.`,
   offer_request: ({ project }) => `Here is the request I'd file on ${project}.`,
   offer_guess: ({ project }) => `Did you mean ${project}? Here is the request I'd file there.`,
+  // 4 Dec 2026 (one thread, every step): the plan card's lead, and what the
+  // card says once its request is posted without a build, or its plan went
+  // to the editor (homeroom-bot-mayor.js offer, settleOffer, openPlanEditor).
+  plan_offer: ({ project }) => `Here is what I would build on ${project}.`,
+  posted_waits: ({ number }) => `Posted as request #${number}. Nobody is building it yet.`,
+  editor_working: () => 'Working on it in the editor.',
   opened_draft_request: ({ project }) => `I drafted it as a request on ${project}, in a thread only you can see. Nothing is filed until you file it.`,
   opened_draft_reply: ({ project }) => `I drafted that to post on ${project}, in a thread only you can see. Nothing is posted until you post it.`,
   about_request: ({ number }) => `New thread about #${number}. Only you can see it.`,

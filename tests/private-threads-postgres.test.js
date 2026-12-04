@@ -107,7 +107,11 @@ test('private threads against the full schema', { timeout: 120000 }, async (t) =
       assert.equal(out.status, 404, why);
     }
     // 31 Oct 2026: an open thread with no row yet is an idea in no project, answering nothing.
-    assert.deepEqual(await privateThreads.stateOf(pool, { user: ada, rootId: theirs.id }), { state: 'open', kind: 'idea', app: null, target: null, mine: true });
+    // 4 Dec 2026 (one thread, every step): and the changes going in it, none here.
+    assert.deepEqual(await privateThreads.stateOf(pool, { user: ada, rootId: theirs.id }),
+      { state: 'open', kind: 'idea', app: null, target: null, mine: true, changes: [] });
+    assert.deepEqual(await privateThreads.stateOf(pool, { user: ada, rootId: theirs.id, changes: false }),
+      { state: 'open', kind: 'idea', app: null, target: null, mine: true }, 'not read when the caller wants only where the thread went');
     // 1 Nov 2026: and only hers is said to be hers: the bot's line with no row
     // of hers, or her root read by somebody else, is no private thread of theirs.
     assert.equal((await privateThreads.stateOf(pool, { user: ada, rootId: botSaid })).mine, false, 'the bot\'s own line');
@@ -167,7 +171,8 @@ test('private threads against the full schema', { timeout: 120000 }, async (t) =
     const posted = await privateThreads.postIt(pool, { user: sam, rootId: root.id, project: app.slug, number: 41, deps: {} });
     assert.equal(posted.code, 'join_required');
     assert.equal(nextIssue, 41);
-    assert.deepEqual(await privateThreads.stateOf(pool, { user: sam, rootId: root.id }), { state: 'open', kind: 'idea', app: null, target: null, mine: true });
+    assert.deepEqual(await privateThreads.stateOf(pool, { user: sam, rootId: root.id }),
+      { state: 'open', kind: 'idea', app: null, target: null, mine: true, changes: [] });
   });
 
   await t.test('a new thread from the bot\'s "+" is led by the bot\'s line, and the bot reads what it is for', async () => {

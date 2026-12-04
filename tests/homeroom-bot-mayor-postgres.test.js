@@ -611,7 +611,10 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     assert.deepEqual(objects.map((o) => o.object_ref), [4], 'and its card');
   });
 
-  await t.test('a new request is offered, filed only on File it, as hers, and decided once', async () => {
+  // 4 Dec 2026 (one thread, every step): on a project the bot builds on the
+  // offer is its plan card: Build it files the request and starts it, and
+  // words that press a button change the card as the tap does.
+  await t.test('a new request is offered as a plan, filed only on Build it, as hers, and decided once', async () => {
     const chat = scripted([
       [['my_projects']],
       [['offer_request', { project: 'Note board', title: 'Add a search box', details: 'Search notes by their text.', doneWhen: ['It does what was asked.'] }]],
@@ -633,7 +636,9 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     ].join('\n'));
     const meta = msg.metadata.homeroomBot;
     assert.equal(meta.kind, 'confirm');
-    assert.deepEqual(meta.answers, ['File it', 'Not now']);
+    assert.deepEqual(meta.answers, ['Build it', 'Just post it']);
+    assert.equal(meta.question, 'Build this on Note board?');
+    assert.deepEqual(meta.planOffer, { title: 'Add a search box', editor: true }, 'the plan card: no steps of its own here, and the editor is offered');
     assert.equal(meta.status, 'open');
     assert.notEqual(meta.mirrors, true, 'nothing about an offer is public yet');
     assert.equal(created.length, 0, 'nothing filed yet');
@@ -646,7 +651,7 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
       'Want me to file this on Note board?',
       '',
       '**Note board** · new request: Add a search box',
-      '[Homeroom: under this reply, offer_request put a File it card for "Add a search box" on Note board. It is still waiting for their answer.]',
+      '[Homeroom: under this reply, offer_request put a Build it card for "Add a search box" on Note board. It is still waiting for their answer.]',
     ].join('\n'));
     assert.doesNotMatch(waiting.at(-1).content, /Search notes by their text|Done when/);
 
@@ -663,27 +668,28 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     const { rows: [queued] } = await pool.query('SELECT priority FROM homeroom_bot_queue WHERE app_id = $1 AND issue_number = $2', [notes.id, n]);
     assert.equal(queued.priority, 0, 'a project the bot acts on looks at it next');
     assert.ok(systemMessages.some((m) => m.thread?.ref === n), 'its thread opens with where it came from');
-    // 5 Nov 2026 (docs/plans/bot-one-model.md, step 4): the answer to File
-    // it is the reply saying it is filed, with the request's card. No
-    // activity card follows it here: where it stands is on its page.
-    const ackMsg = await read(ack);
-    assert.equal(ackMsg.content, '**Note board** · request #41: Add a search box\n\nFiled. I\'ll look at it now. How it goes shows on its page.');
-    assert.deepEqual([ackMsg.metadata.homeroomBot.kind, ackMsg.metadata.homeroomBot.issueNumber], ['filed', 41]);
-    const { rows: ackCards } = await pool.query('SELECT object_type, object_ref FROM conversation_message_objects WHERE message_id = $1', [ack.messageId]);
-    assert.deepEqual(ackCards.map((c) => [c.object_type, Number(c.object_ref)]), [['github_issue', 41]]);
-    const { rows: news } = await pool.query(
-      'SELECT kind FROM homeroom_bot_dm_messages WHERE user_id = $1 AND app_id = $2 AND issue_number = 41', [ada.id, notes.id],
-    );
-    assert.deepEqual(news, [], 'no card of its news in her chat with the bot');
+    // 4 Dec 2026: the plan card changes into what came of it, where it is
+    // (no reply says it again), and says a button was pressed by her words.
+    // The request is followed in the thread it was planned in: its one
+    // activity card is said there.
     const offerAfter = await read(offered);
-    assert.equal(offerAfter.metadata.homeroomBot.status, 'answered');
-    assert.equal(offerAfter.metadata.homeroomBot.answer, 'File it');
+    const decided = offerAfter.metadata.homeroomBot;
+    assert.deepEqual([decided.status, decided.answer, decided.chosen], ['answered', 'Build it', 'yes']);
+    assert.deepEqual(decided.pressed, { button: 'build', by: 'words' });
+    assert.deepEqual(decided.outcome, { text: 'Filed as request #41.', state: 'filed', kind: 'filed', issueNumber: 41 });
+    const ackMsg = await read(ack);
+    assert.equal(ackMsg.metadata.homeroomBot.kind, 'activity', 'what answers is the request\'s own card');
+    assert.equal(ackMsg.threadRootId, offerAfter.threadRootId, 'in the thread it was planned in');
+    const { rows: news } = await pool.query(
+      'SELECT kind, message_id FROM homeroom_bot_dm_messages WHERE user_id = $1 AND app_id = $2 AND issue_number = 41', [ada.id, notes.id],
+    );
+    assert.deepEqual(news, [{ kind: 'activity', message_id: ack.messageId }], 'one card of it, and no second message');
     const filedBack = await mayor.historyMessages(pool, { conversationId: opened.conversationId, botId: bot.id, upToId: offered.messageId });
     assert.equal(filedBack.at(-1).content, [
       'Want me to file this on Note board?',
       '',
       '**Note board** · new request: Add a search box',
-      '[Homeroom: under this reply, offer_request put a File it card for "Add a search box" on Note board. They tapped File it, and it was filed as #41.]',
+      '[Homeroom: under this reply, offer_request put a Build it card for "Add a search box" on Note board. They tapped Build it, and it was filed as #41.]',
     ].join('\n'));
 
     const again = await say('File it', { reply_to_id: offered.messageId });
@@ -703,19 +709,34 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
       'words that are not a decision go to the model');
   });
 
-  await t.test('Not now files nothing; a project she is not in cannot be offered', async () => {
+  await t.test('Not now files nothing; a project she is not in and cannot join cannot be offered', async () => {
     const chat = scripted([
       [['offer_request', { project: 'seed-swap', title: 'Trade history', details: 'A list of past swaps.', doneWhen: ['It does what was asked.'] }]],
       [['reply', { text: 'File it?' }]],
     ]);
     const offered = await turn('add trade history', chat);
     const tap = await say('Not now', { reply_to_id: offered.messageId });
+    const { rows: [{ n: saidBefore }] } = await pool.query(
+      'SELECT COUNT(*)::int AS n FROM conversation_messages WHERE conversation_id = $1', [opened.conversationId]);
     const ack = await mayor.decideOffer(pool, CONFIG, { bot, user: ada, settings, message: tap, deps: {} });
-    assert.equal((await read(ack)).content, 'OK, I won\'t file it.');
+    // 4 Dec 2026: the plan card says it, where it is, and that her words pressed it.
+    assert.deepEqual([ack.declined, ack.inPlace, ack.messageId], [true, true, offered.messageId], 'answered by the card itself');
+    const put = (await read(offered)).metadata.homeroomBot;
+    assert.deepEqual([put.status, put.answer, put.chosen], ['answered', 'Not now', 'no']);
+    assert.deepEqual(put.pressed, { button: 'no', by: 'words' });
+    assert.deepEqual(put.outcome, { text: 'Not filed.', state: 'declined' });
+    const { rows: [{ n: saidAfter }] } = await pool.query(
+      'SELECT COUNT(*)::int AS n FROM conversation_messages WHERE conversation_id = $1', [opened.conversationId]);
+    assert.equal(saidAfter, saidBefore, 'and no reply repeats it');
     const { rows: [action] } = await pool.query('SELECT status FROM bot_cards WHERE message_id = $1', [offered.messageId]);
     assert.equal(action.status, 'declined');
     assert.equal(created.length, 1);
 
+    // A project she could join by herself is offered with a plan card that
+    // joins her first (tests/homeroom-bot-plan-card-postgres.test.js); one
+    // where building is by invitation still cannot be offered.
+    await pool.query("UPDATE apps SET collab_visibility = 'private' WHERE id = $1", [samsApp.id]);
+    t.after(() => pool.query("UPDATE apps SET collab_visibility = 'public' WHERE id = $1", [samsApp.id]).catch(() => {}));
     const refused = scripted([
       [['offer_request', { project: 'sam-shop', title: 'Cheaper prices', details: 'x', doneWhen: ['It does what was asked.'] }]],
       (req) => {
@@ -726,21 +747,22 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     const sent = await turn('file cheaper prices on sam shop', refused);
     const msg = await read(sent);
     assert.equal(msg.metadata.homeroomBot.kind, 'chat', 'an ordinary answer, no File it');
+    await pool.query("UPDATE apps SET collab_visibility = 'public' WHERE id = $1", [samsApp.id]);
   });
 
   // B3's taps leave what they did behind for the tests below as they found it:
   // no request of hers more in progress, no turns more this hour.
   const { rows: [{ id: tapTurnsBefore }] } = await pool.query('SELECT COALESCE(MAX(id), 0) AS id FROM homeroom_bot_dm_turns');
   let tapFiled = null;
-  await t.test('B3: a tap on File it decides the offer once, for the person it was offered to', async () => {
+  await t.test('B3: a tap on Build it decides the offer once, for the person it was offered to', async () => {
     const offered = await turn('could note board sort by colour?', scripted([
       [['offer_request', { project: 'note-board', title: 'Sort by colour', details: 'Group notes by their colour.', doneWhen: ['It does what was asked.'] }]],
       [['reply', { text: 'Want me to file this?' }]],
     ]));
     const meta = (await read(offered)).metadata.homeroomBot;
     assert.deepEqual(meta.actions, [
-      { id: 'yes', label: 'File it', style: 'primary', type: 'server' },
-      { id: 'no', label: 'Not now', style: 'secondary', type: 'server' },
+      { id: 'yes', label: 'Build it', style: 'primary', type: 'server' },
+      { id: 'post', label: 'Just post it', style: 'secondary', type: 'server' },
     ], 'the buttons travel with the message');
     const { rows: [action] } = await pool.query('SELECT id FROM bot_cards WHERE message_id = $1', [offered.messageId]);
     assert.equal(meta.actionId, Number(action.id), 'and name what a tap decides');
@@ -751,10 +773,12 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     assert.equal((await mayor.decideOfferTap(pool, CONFIG, { user: ada, actionId: action.id, choice: 'maybe', deps: { bot, replies } })).status, 400);
 
     const tapped = await mayor.decideOfferTap(pool, CONFIG, { user: ada, actionId: action.id, choice: 'yes', deps: { bot, replies } });
-    assert.deepEqual(tapped, { ok: true, choice: 'yes', label: 'File it' });
+    assert.deepEqual(tapped, { ok: true, choice: 'yes', label: 'Build it' });
     assert.equal(created.length, before + 1, 'filed');
     const after = (await read(offered)).metadata.homeroomBot;
-    assert.deepEqual([after.status, after.answer, after.chosen], ['answered', 'File it', 'yes']);
+    assert.deepEqual([after.status, after.answer, after.chosen], ['answered', 'Build it', 'yes']);
+    assert.equal(after.pressed, undefined, 'a tap is no words');
+    assert.equal(after.outcome.state, 'filed');
 
     const again = await mayor.decideOfferTap(pool, CONFIG, { user: ada, actionId: action.id, choice: 'yes', deps: { bot, replies } });
     assert.equal(again.status, 409, 'a second tap, here or on another device, does nothing');
@@ -949,12 +973,15 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     assert.deepEqual(privateRow, { kind: 'draft_request', state: 'open' }, 'the AI tab lists it, locked');
     const tap = await say('File it', { reply_to_id: offered.messageId });
     const ack = await read(await mayor.decideOffer(pool, CONFIG, { bot, user: ada, settings, message: tap, deps: {} }));
-    // 5 Nov 2026 (docs/plans/bot-one-model.md, step 4): what answers the
-    // tap is the reply saying it is filed (no activity card any more).
-    assert.equal(ack.metadata.homeroomBot.kind, 'filed');
-    assert.equal(ack.threadRootId, tap.id, 'under the tap');
+    // 4 Dec 2026 (one thread, every step): what answers is the request's own
+    // card, said in the thread it was planned in, which follows it from here;
+    // the plan card above it says what it became.
+    assert.equal(ack.metadata.homeroomBot.kind, 'activity');
+    assert.equal(ack.threadRootId, draftCard.threadRootId, 'in the thread it was planned in');
     const n = ack.metadata.homeroomBot.issueNumber;
     assert.ok(n > 0);
+    assert.deepEqual((await read(offered)).metadata.homeroomBot.outcome,
+      { text: `Filed as request #${n}.`, state: 'filed', kind: 'filed', issueNumber: n });
     const { rows: [filedRow] } = await pool.query(
       'SELECT state, result_ref FROM private_threads WHERE root_message_id = $1', [draftCard.threadRootId]);
     assert.deepEqual(filedRow, { state: 'filed', result_ref: n }, 'filed, it leaves the AI tab\'s private threads');
@@ -1034,7 +1061,12 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
       settings: { ...settings, userWeeklyCents: 100 }, requester: { userId: ada.id, username: ada.username, hasPlatformAccess: true }, app: notes, issueNumber: n, bot,
     });
     assert.ok(held.notificationId, 'it rang');
-    assert.equal(await botLines(), lines, 'and said nothing in her chat');
+    // 4 Dec 2026 (one thread, every step): and the thread the request is
+    // followed in says the stop once, where its card is.
+    assert.equal(await botLines(), lines + 1, 'said once more, and only there');
+    const { rows: [heldLine] } = await pool.query(
+      'SELECT thread_root_id FROM conversation_messages WHERE sender_id = $1 ORDER BY id DESC LIMIT 1', [bot.id]);
+    assert.equal(heldLine.thread_root_id, draftCard.threadRootId, 'in the request\'s own thread');
     const { rows: [heldBell] } = await pool.query(
       'SELECT kind, detail, app_id, conversation_message_id FROM notifications WHERE id = $1', [held.notificationId]);
     const heldWords = require('../src/services/homeroom-bot-notify-copy').parseBotDetail(heldBell.detail);
@@ -1052,8 +1084,15 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     // "Live now" (the merge-followups machine) is the request's news too:
     // not sent to her chat for a request that is not a first version (5 Nov
     // 2026); "live" is posted on its page, and her bell rings from its stage.
-    const afterAllowance = await botLines();
-    assert.equal(await dm.noteProposalMerged(pool, { id: built.id }), null);
+    // 4 Dec 2026 (one thread, every step): a request filed from a private
+    // thread is followed there, so its news is said in that thread and
+    // nowhere else in her chat.
+    const outside = async () => (await pool.query(
+      'SELECT COUNT(*)::int AS n FROM conversation_messages WHERE sender_id = $1 AND thread_root_id IS DISTINCT FROM $2',
+      [bot.id, draftCard.threadRootId])).rows[0].n;
+    const afterAllowance = await outside();
+    const live = await dm.noteProposalMerged(pool, { id: built.id });
+    assert.equal(live.threadRootId, draftCard.threadRootId, 'live is said in the thread it was planned in');
     // Nor what a look came to, nor "it's ready to try", for any request.
     const elsewhere = await dm.relayIssuePost({ pool, app: seeds, issueNumber: 3, kind: 'empty', postId: 37072, bot, dm: { reason: 'Nothing named.' } });
     assert.deepEqual([elsewhere.messageId, elsewhere.quiet], [null, true]);
@@ -1063,7 +1102,7 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
       dm: { link: 'https://app.onhomeroom.com/#app/note-board/dev/proposals/1', sessionId: built.id },
     });
     assert.deepEqual([proposed.messageId, proposed.quiet], [null, true]);
-    assert.equal(await botLines(), afterAllowance, 'none of it in her chat');
+    assert.equal(await outside(), afterAllowance, 'none of it in her chat outside that thread');
   });
 
   await t.test('another person\'s request is never in reach of her tools', async () => {
@@ -1835,11 +1874,15 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     assert.ok(out?.sent?.messageId, 'decided');
     assert.equal(created.length, before + 1, 'filed once');
     const card = await read(out.sent);
-    // 5 Nov 2026 (docs/plans/bot-one-model.md, step 4): the reply saying it
-    // is filed, not an activity card.
-    assert.equal(card.metadata.homeroomBot.kind, 'filed');
-    assert.match(card.content, /Note colours\n\nFiled\. I'll look at it now\. How it goes shows on its page\.$/);
-    assert.equal((await read(offered)).metadata.homeroomBot.status, 'answered');
+    // 4 Dec 2026 (one thread, every step): the request's own card answers,
+    // in the thread it was planned in; the plan card says what it became and
+    // that her words pressed its button.
+    assert.equal(card.metadata.homeroomBot.kind, 'activity');
+    const pressedCard = await read(offered);
+    assert.equal(card.threadRootId, pressedCard.threadRootId);
+    assert.deepEqual([pressedCard.metadata.homeroomBot.status, pressedCard.metadata.homeroomBot.answer], ['answered', 'Build it']);
+    assert.deepEqual(pressedCard.metadata.homeroomBot.pressed, { button: 'build', by: 'words' });
+    assert.equal(pressedCard.metadata.homeroomBot.outcome.state, 'filed');
 
     // #6583: a draft decided done moments ago is what a typed "file it" may
     // mean, so the model reads the conversation instead of being told there
@@ -1871,8 +1914,11 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     // Its own words still decide it.
     const words = await say('Not now');
     const declined = await mayor.decideTyped(pool, CONFIG, { bot, user: ada, settings, conversationId: opened.conversationId, message: words, deps: {} });
-    assert.equal((await read(declined.sent)).content, 'OK, I won\'t file it.');
-    assert.equal((await read(second)).metadata.homeroomBot.answer, 'Not now');
+    assert.deepEqual([declined.sent.declined, declined.sent.messageId], [true, second.messageId], 'said on the card, with no reply');
+    const left = (await read(second)).metadata.homeroomBot;
+    assert.equal(left.answer, 'Not now');
+    assert.deepEqual(left.pressed, { button: 'no', by: 'words' });
+    assert.deepEqual(left.outcome, { text: 'Not filed.', state: 'declined' });
   });
 
   await t.test('#3772: a reply that claims what nothing did is asked about, then cut', async () => {
@@ -2459,10 +2505,26 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
 
   await t.test('#4097: Filed on a project the bot does not build on leads with the request\'s line, its card said once', async () => {
     await pool.query('DELETE FROM homeroom_bot_dm_turns WHERE user_id = $1', [ada.id]);
+    // 4 Dec 2026: where the bot does not build, the offer is the File it
+    // card it always was, and nothing about it changed.
+    const notBuilt = { liveSvc: { isLiveFor: () => false } };
     const offered = await turn('can you let me pin notes on note board?', scripted([
       [['offer_request', { project: 'note-board', title: 'Pin notes', details: 'Keep a note at the top of the board.', doneWhen: ['It does what was asked.'] }]],
       [['reply', { text: 'Want me to file this?' }]],
-    ]));
+    ]), { deps: notBuilt });
+    const fileIt = (await read(offered)).metadata.homeroomBot;
+    assert.deepEqual(fileIt.answers, ['File it', 'Not now']);
+    assert.deepEqual(fileIt.actions, [
+      { id: 'yes', label: 'File it', style: 'primary', type: 'server' },
+      { id: 'no', label: 'Not now', style: 'secondary', type: 'server' },
+    ]);
+    assert.equal(fileIt.planOffer, undefined, 'no plan card');
+    const { rows: [fileCard] } = await pool.query('SELECT id, args FROM bot_cards WHERE message_id = $1', [offered.messageId]);
+    assert.notEqual(fileCard.args?.plan, true);
+    for (const choice of ['post', 'start', 'editor']) {
+      const refused = await mayor.decideOfferTap(pool, CONFIG, { user: ada, actionId: fileCard.id, choice, deps: { bot, replies } });
+      assert.deepEqual([refused.ok, refused.status, refused.code], [false, 400, 'no_such_choice'], `${choice} is a plan card's alone`);
+    }
     const tap = await say('File it', { reply_to_id: offered.messageId });
     const ack = await mayor.decideOffer(pool, CONFIG, {
       bot, user: ada, settings, message: tap, deps: { liveSvc: { isLiveFor: () => false } },

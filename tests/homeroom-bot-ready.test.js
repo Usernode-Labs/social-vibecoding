@@ -194,7 +194,7 @@ test('B7: the client knows the new buttons, and Approve is the person\'s own vot
   // #4231: and Invite people, which the client answers itself.
   // 1 Nov 2026: Pick the screen (`design`) is retired, the bot draws from
   // words; Make the project (`make`, C2.4) opens its sheet in place.
-  assert.match(api, /const BOT_ACTION_TYPES = new Set\(\['server', 'open', 'prompt', 'preview', 'vote', 'reply', 'invite', 'make'\]\);/);
+  assert.match(api, /const BOT_ACTION_TYPES = new Set\(\['server', 'open', 'prompt', 'preview', 'vote', 'reply', 'invite', 'make', 'nudge'\]\);/);
   assert.match(api, /fetch\(`\/api\/sessions\/\$\{sessionId\}\/vote`, \{/);
   assert.match(api, /body: JSON\.stringify\(epoch === null \? \{ vote: 'yes' \} : \{ vote: 'yes', expectedEpoch: epoch \}\),/);
   assert.match(api, /const stale = response\.status === 409 && pick\(data, 'headChanged'\) === true;/);

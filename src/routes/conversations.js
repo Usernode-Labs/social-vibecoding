@@ -355,6 +355,35 @@ function conversationRoutes(config, { pool = getPool(config) } = {}) {
     }
   });
 
+  // 4 Dec 2026: Nudge, from a ready card or the bot's "Still waiting on
+  // <name>" line in a private thread: remind the people one change still
+  // waits on (homeroom-bot-dm.js nudgeApprovers). Theirs to ask when they
+  // made the change or asked Homeroom bot for it; once a day per change per
+  // asker. Their tap only, with the withdraw route's gates.
+  //
+  //   POST /api/conversations/homeroom-bot/nudge/:sessionId
+  //   → 200 { ok, nudged: [username], count }
+  //   | 409 { error, code: 'too_soon', retryAt } | 409 { error, code: 'nothing_to_nudge' } | 404
+  router.post('/api/conversations/homeroom-bot/nudge/:sessionId', conversationActionLimiter, sameOriginBrowserOnly, async (req, res) => {
+    try {
+      const sessionId = Number(req.params.sessionId);
+      if (!Number.isInteger(sessionId) || sessionId <= 0 || sessionId > 2147483647) return res.status(404).json({ error: 'No such change' });
+      if (!req.user?.id || req.user.isSynthetic) return res.status(403).json({ error: 'forbidden' });
+      if (isDemo(req)) return res.json({ ok: true, demo: true, nudged: [], count: 0 });
+      const out = await require('../services/homeroom-bot-dm').nudgeApprovers(pool, config, { user: req.user, sessionId });
+      if (!out.ok) {
+        return res.status(out.status === 404 ? 404 : 409).json({
+          error: out.status === 404 ? 'No such change' : out.error, code: out.code,
+          ...(out.retryAt ? { retryAt: out.retryAt } : {}),
+        });
+      }
+      return res.json({ ok: true, nudged: out.nudged, count: out.count });
+    } catch (err) {
+      log.error('conversations', 'homeroom bot nudge failed', { err: err.message, userId: req.user?.id });
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
   // #6264: the plan card's "Notify me when it's ready" makes the same
   // promise the bot makes when somebody asks in words: one stored follow-up
   // for "ready to vote" on the request's change, told in their chat with the
