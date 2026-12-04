@@ -1982,8 +1982,8 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     );
     const hers = await mayor.startRequest(pool, ctx(ada), { project: 'note-board', number: 6 });
     assert.equal(hers.ok, true, hers.error);
-    assert.equal(hers.lastLook, undefined, 'the go-ahead is decided, so it is not asked for again');
-    assert.match(hers.goAhead, /Their go-ahead is recorded on this look/);
+    assert.equal(hers.lastTime, undefined, 'the go-ahead is decided, so it is not asked for again');
+    assert.match(hers.goAhead, /Their go-ahead is recorded: what you left for them to decide last time is decided/);
     const { rows: [q] } = await pool.query(
       'SELECT priority, reason, requested_by FROM homeroom_bot_queue WHERE app_id = $1 AND issue_number = 6', [notes.id],
     );
@@ -1995,7 +1995,7 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     const his = await mayor.startRequest(pool, ctx({ ...sam, isAdmin: false }), { project: 'note-board', number: 6 });
     assert.equal(his.ok, true, his.error);
     assert.equal(his.goAhead, undefined);
-    assert.match(his.lastLook, /Your last look left it for a person to decide/);
+    assert.match(his.lastTime, /^Last time, you left it for a person to decide/);
     const { rows: [sq] } = await pool.query(
       'SELECT priority, reason, requested_by FROM homeroom_bot_queue WHERE app_id = $1 AND issue_number = 6', [notes.id],
     );
