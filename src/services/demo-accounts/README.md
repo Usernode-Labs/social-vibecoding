@@ -86,7 +86,10 @@ door for every presenter for a while. A sign-in that works refunds its try.
 1. Add `scenarios/<id>/index.js`, shaped like `volunteer-sheet`: a starter
    from `services/app-templates.js`, a cast, chat, past changes, the open
    change's patch against that starter's files, and `seedApp` for the app's
-   own tables.
+   own tables. Keep the app's SQL in a `.sql` file beside it, as
+   `volunteer-sheet/app-data.sql` does: `npm run lint:sql` checks every query
+   written in `src/` against the platform's schema, which has none of an
+   app's tables.
 2. List it in `scenarios/index.js`. `tests/demo-accounts.test.js` checks
    every listed scenario: its references, its declaration, and that its
    patch applies to its starter.

@@ -1375,6 +1375,41 @@
       "preview": "`DO $$ BEGIN IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '${ROLE}') THEN CREATE ROLE ${ROLE} LOGIN PASSWORD '${_roPassword}'; ELSE ALTER ROLE ${ROLE} WI"
     },
     {
+      "source": "src/services/demo-accounts/scenarios/volunteer-sheet/app-data.js",
+      "kind": "runtime-built-identifier",
+      "fingerprint": "06cf25e8101f7eefea1c",
+      "count": 1,
+      "preview": "SQL.entry"
+    },
+    {
+      "source": "src/services/demo-accounts/scenarios/volunteer-sheet/app-data.js",
+      "kind": "runtime-built-identifier",
+      "fingerprint": "0991a2c8a2f2c1fe44ce",
+      "count": 1,
+      "preview": "SQL.count"
+    },
+    {
+      "source": "src/services/demo-accounts/scenarios/volunteer-sheet/app-data.js",
+      "kind": "runtime-built-identifier",
+      "fingerprint": "69880abd3c96bbbfd372",
+      "count": 1,
+      "preview": "SQL.slot"
+    },
+    {
+      "source": "src/services/demo-accounts/scenarios/volunteer-sheet/app-data.js",
+      "kind": "runtime-built-identifier",
+      "fingerprint": "8dbaa45ed9f58b65d71b",
+      "count": 1,
+      "preview": "SQL.tables"
+    },
+    {
+      "source": "src/services/demo-accounts/scenarios/volunteer-sheet/app-data.js",
+      "kind": "runtime-built-identifier",
+      "fingerprint": "c40aea17545aba060827",
+      "count": 1,
+      "preview": "SQL.event"
+    },
+    {
       "source": "src/services/design-threads.js",
       "kind": "structural-template",
       "fingerprint": "7c68d039fac8e1650efb",

@@ -72,6 +72,35 @@ test('the sheet\'s shifts are the coming week\'s, at local hours', () => {
   assert.equal(nextLocal(now, 'America/New_York', 2, 17), '2026-12-08 17:00');
 });
 
+test('the sheet\'s own statements come from its .sql file, never the platform\'s code', async () => {
+  // scripts/check-sql.js checks every query in src/ against the platform's
+  // schema, which has none of the app's tables: they live in app-data.sql.
+  const appData = require('../src/services/demo-accounts/scenarios/volunteer-sheet/app-data');
+  assert.deepEqual(Object.keys(appData.SQL).sort(), ['count', 'entry', 'event', 'slot', 'tables']);
+  assert.doesNotMatch(read('src/services/demo-accounts/scenarios/volunteer-sheet/app-data.js'), /INSERT INTO|FROM signup_/);
+  const scenario = scenarios.scenarioOf('volunteer-sheet');
+  const people = { presenter: { id: 1, username: 'sam_1' } };
+  scenario.cast.forEach((c, i) => { people[c.key] = { id: i + 2, username: `${c.handle}_1` }; });
+  const ran = [];
+  let ready = false;
+  const db = {
+    async query(sql, params) {
+      ran.push(Object.keys(appData.SQL).find((k) => appData.SQL[k] === sql) || sql);
+      if (sql === appData.SQL.tables) return { rows: [{ t: ready ? 'signup_entries' : null }] };
+      if (sql === appData.SQL.count) return { rows: [{ n: 0 }] };
+      if (sql === appData.SQL.entry) assert.equal(params.length, 5);
+      return { rows: [{ id: ran.length }] };
+    },
+  };
+  assert.equal(await appData.seedApp(db, { scenario, people }), 'not_ready', 'waits for the app to make its tables');
+  ready = true;
+  ran.length = 0;
+  assert.equal(await appData.seedApp(db, { scenario, people }), 'seeded');
+  const signUps = scenario.appData.events.flatMap((e) => e.slots).reduce((n, s) => n + s.on.length, 0);
+  assert.equal(ran.filter((k) => k === 'entry').length, signUps);
+  assert.deepEqual([ran[0], ran[1], ran[2], ran.at(-1)], ['tables', 'count', 'BEGIN', 'COMMIT']);
+});
+
 test('a door is looked up only for a reserved name', () => {
   assert.equal(doors.couldBeDoor('homeroom_demo'), true);
   assert.equal(doors.couldBeDoor(' Homeroom_Demo '), true);
