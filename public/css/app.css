@@ -35053,7 +35053,13 @@ html:root :is(#ai-screen, #dev-ws-chat) .dev-request.dev-private-thread:has(.dev
   box-shadow: inset 1px 0 0 var(--foot-line), inset -1px 0 0 var(--foot-line), inset 0 1px 0 var(--foot-line);
 }
 html:root #dev-topic-thread#dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(#gc-thread-messages:not(:empty)) :is(#gc-thread-scroll, .dev-request-scroll)::after,
-html:root :is(#ai-screen, #dev-ws-chat) .dev-request.dev-private-thread:has(.dev-thread-card) .dev-request-scroll::after { height: 0; }
+html:root :is(#ai-screen, #dev-ws-chat) .dev-request.dev-private-thread:has(.dev-thread-card) :is(#gc-thread-scroll, .dev-request-scroll)::after { height: 0; }
+/* 4 Dec 2026: the private thread's half of that rule named the scroller by
+   its class alone, so it lost to THE FOOT IS A SPACER, which names it
+   through `:is(#gc-thread-scroll, …)` and so counts an id. The 34px spacer
+   stayed, 22px of it under the box, and 12px of the page showed between the
+   discussion card and the reply box that is its foot. It names the scroller
+   the same way now, and the card runs down to the box. */
 /* On a wide page the card runs down beside the timeline to the foot. */
 @container thread-page (min-width: 888px) {
   html:root #dev-topic-thread#dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card) :is(#gc-thread-scroll, .dev-request-scroll) { grid-template-rows: auto 1fr; }
@@ -35075,6 +35081,22 @@ html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:is([data
 html:root #dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(#gc-thread-messages:empty) .dev-request-sheet > :is(.messages-composer, .platform-safe-bar) {
   border-radius: var(--foot-r);
   box-shadow: inset 0 0 0 1px var(--foot-line);
+}
+/* THE REPLY BOX IN A PRIVATE THREAD IS NEW CHAT'S BOX (4 Dec 2026). Sending
+   New chat's first message opens its thread in the same column, and the box
+   changed under the person's hands: New chat's has the field's hairline, a
+   soft lift and the accent ring while it is typed in ("The message box: a
+   white pill", [data-bot-new-thread-pane]); the thread's had only the kit's
+   faint disc shadow, and no ring at all, since `.messages-composer-thread
+   .messages-composer-card` is declared after the kit's `:focus-within` and
+   ties it. The thread's box takes New chat's edge and ring, in the same
+   words, so the box is one box before and after the first message. */
+html:root :is(#ai-screen, #dev-ws-chat) .dev-request.dev-private-thread .dev-request-sheet > .messages-composer .messages-composer-card {
+  background: var(--one-surface);
+  box-shadow: inset 0 0 0 1px var(--one-field-line), 0 6px 18px -10px rgb(18 26 14 / 0.35);
+}
+html:root :is(#ai-screen, #dev-ws-chat) .dev-request.dev-private-thread .dev-request-sheet > .messages-composer .messages-composer-card:focus-within {
+  box-shadow: inset 0 0 0 2px var(--accent), 0 6px 18px -10px rgb(18 26 14 / 0.35);
 }
 /* Somebody typing: the line between the card and its foot is inside the card. */
 html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:is([data-thread-page="request"], [data-thread-page="change"], [data-thread-page="private"]):has(.dev-thread-card) .dev-request-sheet > .chat-status:not(:empty) {
@@ -36447,6 +36469,24 @@ html:root[data-ws-list-closed] body > .dev-ws-side.dev-ws-side-empty {
 }
 html[data-ws-list-closed] .dev-ws-side .dev-thread-show-list { display: inline-flex; }
 .dev-ws-side-empty > .dev-ws-side-show-list { position: absolute; top: 12px; inset-inline-start: 12px; }
+
+/* THE CHAT OVER THE WORKSHOP (4 Dec 2026, list-closed.ts showWsChatOver).
+   Where there is no room beside the Workshop for the chat (a window under
+   1180px, a phone, the board's columns), New chat and a private thread's row
+   open it in the Workshop's own place rather than leaving the project for
+   the All workshop threads page. It is the List put away, above: the
+   Workshop is kept and not drawn, and the column starts where it did. Over
+   the board there is no `data-ws-view="list"`, so the column's bare look (no
+   box, to the window's edge) is spelled here too. */
+/* The page's own strip over the Workshop (a paused-merges or stalled-release
+   banner, which a narrower window draws in the page, not the header) is not
+   the chat's either: the whole page under the header is kept and not drawn. */
+html[data-ws-chat-over] body #dev-forum-scroll { visibility: hidden; }
+html:root[data-ws-chat-over] body > .dev-ws-side {
+  inset-inline-end: 0; bottom: 0;
+  border-radius: 0; background: transparent; background-color: transparent; box-shadow: none;
+  overflow: visible;
+}
 
 /* A PREVIEW BESIDE THE WORKSHOP'S COLUMN (1 Dec 2026, features/dev-board/
    workshop/list-closed.ts, the rule in features/detail/arrangement.ts), as on

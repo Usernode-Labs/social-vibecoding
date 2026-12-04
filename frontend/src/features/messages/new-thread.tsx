@@ -80,6 +80,7 @@ import { enterSends, useEnterSends } from '../../lib/enter-sends';
 import { DropOverlay, useFileDrag } from '../attachments/file-drag';
 import { MAX_ATTACHMENTS, stageFiles } from '../attachments/limits';
 import { PendingStripRows } from '../attachments/pending-strip';
+import { startLiveDraft } from './live-draft-bar';
 import { attachmentView, pendingUploadView, type PendingUpload } from './attachment-views';
 import { SpeakButton } from '../dictation/speak-button';
 import * as api from './api';
@@ -115,11 +116,13 @@ export const NEW_THREAD_STARTS = [
  * A sixth start, offered only once a project of its own is picked (never Any
  * project; Homeroom itself only for its admins, #6961): changing the project
  * live. Since 26 Nov 2026 it is the head's Live preview button, not a pill
- * (START LIVE PREVIEW, below): pressing it sends these words. Homeroom bot opens a live draft of it beside the chat
- * (homeroom-bot-mayor.js open_app_preview, services/live-drafts.js) and
- * changes it as they talk. Its kind is any: the thread is no particular kind
- * of change. It writes "I want to make changes to a live preview of" and the
- * project's name, which the bot reads as the request for that draft.
+ * (START LIVE PREVIEW, below). Until 4 Dec 2026 pressing it sent these words
+ * for the person; it starts the draft itself now, and types nothing. The
+ * words are still a start a person may write themselves ("I want to make
+ * changes to a live preview of" and the project's name), which Homeroom bot
+ * reads as the request for that draft (homeroom-bot-mayor.js
+ * open_app_preview, services/live-drafts.js). Its kind is any: the thread is
+ * no particular kind of change.
  */
 export const LIVE_START = {
   key: 'live', kind: 'any', text: 'messages:newThread.starts.live.text', Icon: PlayIcon,
@@ -168,27 +171,14 @@ export function withStart<T extends { text: string }>(words: string, start: T, s
 }
 
 /**
- * Pure: the message a live start sends. Its words lead; what the box held
- * follows after a colon, unless the box already began with them.
- */
-export function leadWith(words: string, lead?: string | null): string {
-  const typed = String(words || '').trim();
-  const first = String(lead || '').trim();
-  if (!first) return typed;
-  if (!typed) return first;
-  if (typed.toLocaleLowerCase().startsWith(first.toLocaleLowerCase())) return typed;
-  return `${first}: ${typed}`;
-}
-
-/**
  * Pure: what becomes of a live start a door asked for (an app's menu, Start
  * editor), for the project `asked`:
  *   drop  the new chat is no longer that request: another project is
  *         picked, the person began typing, or their own Claude Code or
  *         ChatGPT is to work on it. Nothing is sent for them.
- *   wait  the project's name is not read yet (the message names the app),
+ *   wait  the project's name is not read yet (the column names the app),
  *         the start is not offered yet, or a send or upload is under way.
- *   send  now, as the head's Live preview button would.
+ *   send  start it now, as the head's Live preview button would.
  */
 export function liveAskNext({ asked, project, typed, own, named, ready, holding }: {
   asked: string; project: string; typed: boolean; own: boolean; named: boolean; ready: boolean; holding: boolean;
@@ -339,10 +329,14 @@ export const NewThreadDocked = createContext(false);
  *   New chat                         [▶ Live preview]
  *   With Homeroom bot, only you can see it
  *
- * Pressing it is the first message, sent for the person: the live start's
- * own words (LIVE_START, with anything already typed after them), so the
- * thread is made for that project and Homeroom bot opens the draft. A
- * message sent the usual way starts no preview.
+ * Pressing it starts the preview (4 Dec 2026): the thread is made for that
+ * project, its draft is opened (./live-draft-bar.tsx startLiveDraft), and
+ * the preview's column opens beside the thread while it starts. Nothing is
+ * typed or sent in the person's name; it used to send "I want to make
+ * changes to a live preview of <app>" for them and wait for Homeroom bot to
+ * read it. What the box already held is still theirs: it is sent as their
+ * own first message, in their own words, into the thread. A message sent the
+ * usual way starts no preview.
  *
  * From 1500px the bot tab draws the preview's column beside New chat instead
  * (./live-start-pane.tsx, ../ai/index.tsx), with the button in it, or the
@@ -659,10 +653,9 @@ export function NewThreadPanel({ conversationId }: { conversationId: number }): 
     closeNewThread();
   };
 
-  const send = async (event?: FormEvent, lead?: string) => {
+  const send = async (event?: FormEvent) => {
     event?.preventDefault();
-    // A live start leads with its own words; what was typed follows them.
-    const content = leadWith(words, lead);
+    const content = words.trim();
     if (busy || dictating || uploading || (!content && !attachments.length && !object)) return;
     if (own) { handOff(content); return; }
     setBusy(true);
@@ -676,8 +669,6 @@ export function NewThreadPanel({ conversationId }: { conversationId: number }): 
       });
       closeNewThread();
       openThread(made.rootId);
-      // A live start: the column beside the thread says the draft is opening (../ai/index.tsx).
-      if (lead) liveOpeningStore.set({ rootId: made.rootId, name: appName });
     } catch (err) {
       setError(plainErrorText(err, t('messages:newThread.failed')));
     } finally {
@@ -685,33 +676,62 @@ export function NewThreadPanel({ conversationId }: { conversationId: number }): 
     }
   };
 
-  /** The head's Live preview, and the column's Start: the live start, sent. */
+  /**
+   * The head's Live preview, and the column's Start: the thread is made and
+   * its draft opened here, with nothing typed or sent for the person (START
+   * LIVE PREVIEW, above). What the box held goes as their own message. A
+   * draft that could not be opened still opens its thread, which says why.
+   */
   const liveReady = live && !own && !setup;
-  const startLive = () => { if (liveReady) void send(undefined, liveWords); };
+  const startLive = async () => {
+    if (!liveReady || busy || dictating || uploading) return;
+    const content = words.trim();
+    const carries = !!content || attachments.length > 0 || !!object;
+    setBusy(true);
+    setError(null);
+    try {
+      const made = await api.startBotThread({ project: project || null, kind: 'any' });
+      await startLiveDraft(made.rootId);
+      if (carries) {
+        await api.sendMessage(conversationId, {
+          content, threadRootId: made.rootId, attachmentIds: attachments.map((item) => item.id), idempotencyKey: key(),
+          ...(object ? { object: referenceOf(object) } : {}),
+        }).catch(() => { /* the thread is open: they say it again there */ });
+      }
+      closeNewThread();
+      openThread(made.rootId);
+      // The column beside the thread says the draft is opening until its preview takes it (../ai/index.tsx).
+      liveOpeningStore.set({ rootId: made.rootId, name: appName });
+    } catch (err) {
+      setError(plainErrorText(err, t('messages:newThread.failed')));
+    } finally {
+      setBusy(false);
+    }
+  };
   // The column beside (./live-start-pane.tsx) reads what this chat is set to
   // and acts on it through these.
   const holding = busy || dictating || uploading > 0;
   useIsomorphicLayoutEffect(() => {
     liveStartStore.set({ conversationId, project, name: appName, offered: liveReady, bot: !own, busy: holding });
   }, [conversationId, project, appName, liveReady, own, holding]);
-  const acts = useRef({ start: startLive, pick: (slug: string) => { setProject(slug || ''); toField(); } });
-  acts.current = { start: startLive, pick: (slug: string) => { setProject(slug || ''); toField(); } };
+  const acts = useRef({ start: () => { void startLive(); }, pick: (slug: string) => { setProject(slug || ''); toField(); } });
+  acts.current = { start: () => { void startLive(); }, pick: (slug: string) => { setProject(slug || ''); toField(); } };
   useEffect(() => {
     liveStartActs = { start: () => acts.current.start(), pick: (slug) => acts.current.pick(slug) };
     return () => { liveStartActs = null; liveStartStore.set(null); };
   }, []);
   // START EDITOR (27 Nov 2026): a door asked for the live preview at once (an
-  // app's menu, ../app-context/app-context-sheet.tsx). It is sent once the
-  // project's name is read, so the message names the app as its own button
+  // app's menu, ../app-context/app-context-sheet.tsx). It is started once the
+  // project's name is read, so the column names the app as its own button
   // would. A new chat that has become something else (another project, words
-  // of the person's own) sends nothing: liveAskNext.
+  // of the person's own) starts nothing: liveAskNext.
   const named = !!(project && scope.info[project]?.name);
   useEffect(() => {
     if (!autoLive) return;
     const next = liveAskNext({ asked: autoLive, project, typed: !!words.trim(), own: !!own, named, ready: liveReady, holding });
     if (next === 'wait') return;
     setAutoLive('');
-    if (next === 'send') startLive();
+    if (next === 'send') void startLive();
   }, [autoLive, project, words, own, named, liveReady, holding]); // eslint-disable-line react-hooks/exhaustive-deps
   // In the head: the start itself where there is no column beside, or the way back to a column that was closed.
   const liveInHead = reopen ? !own && !setup : liveReady && !beside;
@@ -757,7 +777,7 @@ export function NewThreadPanel({ conversationId }: { conversationId: number }): 
             title={reopen ? t('messages:newThread.live.showLabel') : t('messages:newThread.live.startLabel', { app: appName })}
             // The field keeps the keyboard if it had it.
             onMouseDown={(event) => event.preventDefault()}
-            onClick={reopen || startLive}>
+            onClick={reopen || (() => { void startLive(); })}>
             <PlayIcon aria-hidden="true" />
             <span>{t('messages:newThread.live.button')}</span>
           </Button>

@@ -90,15 +90,24 @@ const botFailure = require('./bot-turn-failure');
 
 const SETTING_KEY = 'live_drafts_enabled';
 const CACHE_TTL_MS = 10 * 1000;
-// Open drafts a person may have at once: each one is a running preview.
+// Live previews a person may have RUNNING at once: each is an app and its
+// database's connections. 4 Dec 2026: it is no longer how many drafts they
+// may have. Opening one more used to be refused ("You can have 2 app
+// previews open at once. Propose or close one first."), and Homeroom bot,
+// which cannot close one, could only say so. A preview asleep keeps
+// everything (its image, its database clone, the draft's branch and every
+// edit) and wakes at whatever opens it (preview-sleep.js), so opening one
+// more now pauses the one used longest ago instead: makeRoom, below. Only
+// where previews cannot sleep (a standalone Docker host, or sleep switched
+// off) is one more still refused.
 const MAX_OPEN_PER_USER = 2;
 const APPLY_TIMEOUT_MS = 150 * 1000;
 const STATUS_TIMEOUT_MS = 8 * 1000;
 // More changed files than this since the preview's own commit: build it again.
 const MAX_SYNC_FILES = 150;
 // 20 Nov 2026 (C): a draft with no edits that nobody has opened or spoken
-// to for this long closes itself, so an abandoned one stops holding one of
-// the person's MAX_OPEN_PER_USER slots. Checked whenever a draft is read.
+// to for this long closes itself, so an abandoned one stops holding a
+// preview, a branch and a database clone. Checked whenever a draft is read.
 const IDLE_CLOSE_MS = 2 * 60 * 60 * 1000;
 // The statuses of a proposal that is over: it went live, or it was
 // withdrawn or put away. Its draft closes then.
@@ -175,6 +184,7 @@ const DRAFT_COLUMNS = `d.id, d.app_id, d.user_id, d.private_thread_id, d.root_me
   a.slug AS app_slug, a.name AS app_name, a.repo_url,
   cs.branch_name, cs.status AS session_status, cs.staging_url, cs.staging_commit_sha,
   cs.staging_runtime_kind, cs.staging_runtime_name, cs.pr_number, cs.last_activity_at,
+  cs.staging_asleep_at, cs.staging_sleep_asked_at,
   ps.status AS proposal_status, ps.pr_number AS proposal_pr_number, ps.branch_name AS proposal_branch,
   bs.status AS built_on_status, bs.pr_number AS built_on_pr_number, bs.branch_name AS built_on_branch,
   bs.user_id AS built_on_user_id,
@@ -343,6 +353,77 @@ async function settle(pool, draft, deps = {}) {
   } catch (err) {
     log.warn('live-drafts', 'Could not close a draft', { draftId: draft?.id, err: err.message });
     return true;
+  }
+}
+
+// ── Room for one more preview (4 Dec 2026) ─────────────────────────────
+
+/** Whether this deployment's previews can sleep: Kubernetes, with sleep on (preview-sleep.js). */
+function previewsSleep(config, deps = {}) {
+  const sleep = deps.previewSleep || require('./preview-sleep');
+  return config?.appRuntime === 'kubernetes' && sleep.sleepAfterMs(config) > 0;
+}
+
+/** Pure: whether a draft's preview runs now, or is on its way up, and has not been asked to sleep. */
+function previewRuns(draft) {
+  if (!editable(draft) || draft.staging_asleep_at || draft.staging_sleep_asked_at) return false;
+  return !!draft.staging_url || draft.live_state === 'starting' || draft.live_state === 'rebuilding';
+}
+
+/**
+ * Pure: which of a person's drafts to pause so that, with the one being
+ * opened (`keepSessionId`, or one about to be made), no more than `max`
+ * previews run: the ones used longest ago. The one being opened is never
+ * chosen.
+ */
+function pauseChoice(drafts, { keepSessionId = null, max = MAX_OPEN_PER_USER } = {}) {
+  const used = (d) => Math.max(0, ...[d.last_activity_at, d.updated_at, d.created_at]
+    .map((t) => (t ? new Date(t).getTime() : 0)).filter(Number.isFinite));
+  return (drafts || [])
+    .filter((d) => Number(d.session_id) !== Number(keepSessionId) && previewRuns(d))
+    .sort((a, b) => used(b) - used(a) || Number(b.id) - Number(a.id))
+    .slice(Math.max(0, Number(max) - 1));
+}
+
+/**
+ * Make room for a preview that is opening: the person's other previews past
+ * the limit are asked to sleep (chat_sessions.staging_sleep_asked_at, which
+ * the sleep pass answers within a few minutes), and an ask on the one being
+ * opened is withdrawn. Nothing is lost by it: a paused draft keeps its
+ * branch, its edits and its preview's data, and wakes at whatever opens it.
+ * Resolves `{ paused: [{ id, rootId, app }] }`. Never throws, and does
+ * nothing where previews cannot sleep.
+ */
+async function makeRoom(pool, config, { userId, keepSessionId = null, drafts = null, deps = {} }) {
+  try {
+    if (!previewsSleep(config, deps)) return { paused: [] };
+    if (Number(keepSessionId) > 0) {
+      await pool.query(
+        'UPDATE chat_sessions SET staging_sleep_asked_at = NULL WHERE id = $1 AND staging_sleep_asked_at IS NOT NULL',
+        [Number(keepSessionId)],
+      );
+    }
+    const rows = drafts || (await pool.query(
+      `SELECT ${DRAFT_COLUMNS} ${DRAFT_JOINS} WHERE d.user_id = $1 AND ${EDITABLE_SQL}`, [Number(userId)],
+    )).rows;
+    const chosen = pauseChoice(rows, { keepSessionId });
+    if (!chosen.length) return { paused: [] };
+    await pool.query(
+      `UPDATE chat_sessions SET staging_sleep_asked_at = NOW()
+        WHERE id = ANY($1::int[]) AND staging_sleep_asked_at IS NULL AND staging_asleep_at IS NULL`,
+      [chosen.map((d) => Number(d.session_id))],
+    );
+    log.info('live-drafts', 'Previews asked to sleep for one more', {
+      userId: Number(userId), keepSessionId: Number(keepSessionId) || null, draftIds: chosen.map((d) => Number(d.id)),
+    });
+    return {
+      paused: chosen.map((d) => ({
+        id: Number(d.id), rootId: Number(d.root_message_id), app: { slug: d.app_slug, name: d.app_name || d.app_slug },
+      })),
+    };
+  } catch (err) {
+    log.warn('live-drafts', 'Could not make room for a preview', { userId, err: err.message });
+    return { paused: [] };
   }
 }
 
@@ -606,9 +687,11 @@ async function open(pool, config, { user, rootId, proposalNumber = null, proposa
   if (!(await enabled(pool))) return refuse(503, 'drafts_off', 'App previews in chats are switched off right now.');
   const wantsProposal = Number(proposalNumber) > 0 || Number(proposalSessionId) > 0;
   // Asked for again (Homeroom bot's open_app_preview): it comes up again.
-  const reuse = (row) => {
+  // 4 Dec 2026: and its person's other previews make room for it (makeRoom).
+  const reuse = async (row) => {
+    const room = await makeRoom(pool, config, { userId: user.id, keepSessionId: row.session_id, deps });
     noteChanged(row, { opened: true }, deps);
-    return { status: 200, body: { ok: true, draft: describe(row), reused: true } };
+    return { status: 200, body: { ok: true, draft: describe(row), reused: true, ...(room.paused.length ? { paused: room.paused } : {}) } };
   };
   // C: a draft up for a vote is still this thread's draft: it comes up
   // again, never a second one from main.
@@ -694,11 +777,14 @@ async function open(pool, config, { user, rootId, proposalNumber = null, proposa
   const { rows: mine } = await pool.query(
     `SELECT ${DRAFT_COLUMNS} ${DRAFT_JOINS} WHERE d.user_id = $1 AND ${EDITABLE_SQL}`, [Number(user.id)],
   );
-  let n = 0;
-  for (const row of mine) if (await settle(pool, row, deps)) n += 1;
-  if (n >= MAX_OPEN_PER_USER) {
+  const staying = [];
+  for (const row of mine) if (await settle(pool, row, deps)) staying.push(row);
+  // 4 Dec 2026: one more is never refused where previews can sleep. The
+  // ones used longest ago are paused for it, with everything in them kept.
+  if (!previewsSleep(config, deps) && staying.length >= MAX_OPEN_PER_USER) {
     return refuse(409, 'too_many', `You can have ${MAX_OPEN_PER_USER} app previews open at once. Propose or close one first.`);
   }
+  const room = await makeRoom(pool, config, { userId: user.id, drafts: staying, deps });
 
   const { rows: [session] } = await pool.query(
     `INSERT INTO chat_sessions (app_id, user_id, status, is_headless, linked_issues, session_title)
@@ -793,7 +879,63 @@ async function open(pool, config, { user, rootId, proposalNumber = null, proposa
     draftId: draft.id, appId: app.id, userId: user.id, sessionId: session.id,
     ...(from ? { builtOn: Number(from.row.id), own: from.own } : {}),
   });
-  return { status: 200, body: { ok: true, draft: describe(row), reused: false, ...(replaced ? { replaced } : {}) } };
+  return {
+    status: 200,
+    body: {
+      ok: true, draft: describe(row), reused: false, ...(replaced ? { replaced } : {}),
+      ...(room.paused.length ? { paused: room.paused } : {}),
+    },
+  };
+}
+
+/**
+ * Pure (4 Dec 2026): Homeroom bot's line in a thread whose live preview was
+ * started from New chat's Live preview button, which no longer sends words
+ * for the person: that it is starting and what to do next, or why it could
+ * not be opened. `out` is open()'s answer.
+ */
+function startedLine(out) {
+  const draft = out?.status === 200 ? out.body?.draft : null;
+  if (!draft) {
+    const why = String(out?.body?.message || '').trim();
+    return why
+      ? `The live preview could not be opened. ${why}`
+      : 'The live preview could not be opened just now. Ask me to open it again in a minute.';
+  }
+  const name = draft.app?.name || draft.app?.slug || 'the app';
+  // Opened, but its preview could not start (the column beside says so too).
+  if (draft.live === 'failed') {
+    return `The live preview of ${name} could not start just now. Ask me to open it again in a minute.`;
+  }
+  const paused = [...new Set((out.body.paused || []).map((d) => d?.app?.name || d?.app?.slug).filter(Boolean))];
+  const room = paused.length
+    ? ` To make room, your live preview of ${paused.join(' and ')} in another thread was paused: nothing in it is lost, and it starts again when you open it.`
+    : '';
+  return `The live preview of ${name} is starting beside this chat (a minute or two the first time). `
+    + `Tell me what to change, and you will see it change here. Nothing is public until you tap Propose.${room}`;
+}
+
+/**
+ * Say startedLine in the thread, once per draft (or once per thread for a
+ * refusal). A join that is still owed says nothing: the person is asked to
+ * join, and the open is sent again. Never throws.
+ */
+async function sayStarted(pool, { user, rootId, out, deps = {} }) {
+  try {
+    if (out?.status === 403) return;
+    if (out?.status === 200 && out.body?.reused) return;
+    const dm = deps.dm || require('./homeroom-bot-dm');
+    const bot = deps.bot || await dm.botAccount(pool);
+    if (!bot) return;
+    const draftId = out?.status === 200 ? Number(out.body?.draft?.id) || null : null;
+    await dm.sendDm(pool, {
+      bot, userId: Number(user.id), threadRootId: Number(rootId), moment: null,
+      idempotencyKey: draftId ? `live-draft-started-${draftId}` : `live-draft-not-started-${Number(rootId)}`,
+      content: startedLine(out),
+    });
+  } catch (err) {
+    log.warn('live-drafts', 'Could not say a draft started', { rootId, err: err.message });
+  }
 }
 
 // ── The preview's start ─────────────────────────────────────────────────
@@ -1050,6 +1192,8 @@ async function syncPreview(pool, config, { draft, deps = {} }) {
   try {
     if (!editable(draft) || !exact(draft.head_sha)) return { ok: false };
     await pool.query('UPDATE chat_sessions SET last_activity_at = NOW() WHERE id = $1', [draft.session_id]).catch(() => {});
+    // Opened again: it is the one in use, and the others make room for it.
+    await makeRoom(pool, config, { userId: draft.user_id, keepSessionId: draft.session_id, deps });
     const status = await control(config, draft, 'status', { deps });
     if (!status.reachable || !status.supervised || status.status !== 200) return { ok: false, why: 'not_up' };
     const at = exact(status.body?.head);
@@ -1291,6 +1435,8 @@ async function applyEdit(pool, config, { draftId, userId, files, summary, deps =
     [draft.id, head, message, list.map((f) => f.path)],
   );
   await pool.query('UPDATE chat_sessions SET last_activity_at = NOW() WHERE id = $1', [draft.session_id]).catch(() => {});
+  // Changed again: it is the one in use, and the others make room for it.
+  await makeRoom(pool, config, { userId: draft.user_id, keepSessionId: draft.session_id, deps });
   const preview = await sendToPreview(pool, config, { draft, files: list, since, head, deps });
   // Catching up, the draft stays 'rebuilding' (rebuild set it): the app runs
   // the edit now, and its view reloads again when the new preview is up.
@@ -1628,6 +1774,7 @@ function pinLine({ content, pin }) {
 }
 
 module.exports = {
+  makeRoom, pauseChoice, previewRuns, previewsSleep, startedLine, sayStarted,
   SETTING_KEY, MAX_OPEN_PER_USER, IDLE_CLOSE_MS, PROPOSAL_ENDED, pinFor, pinLine,
   enabled, setEnabled, adminPayload, liveToken,
   byId, forThread, threadOf, rootOf, describe, liveStateOf, editsOf, noteChanged,

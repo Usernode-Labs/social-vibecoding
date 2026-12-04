@@ -387,6 +387,14 @@ rebuilt and no checks run again. One built with another platform environment
 is rebuilt instead, as the stale pass would have done. A build of a new head
 deploys one replica, which ends the sleep too.
 
+A live app draft's preview can also be asked to sleep before its hour is up
+(`chat_sessions.staging_sleep_asked_at`, `live-drafts.js` `makeRoom`): a
+person may keep any number of drafts, and only a few of their previews run at
+once, so opening or using one more pauses the one they used longest ago. The
+web role only writes the ask; the same clock takes asked previews first on
+its next run, under the same "nothing works on it" rule, and a wake, a new
+build or an unpublish clears the ask.
+
 The direct link's door depends on the app-host gate:
 
 - `APP_GATE=on`: the gate proxies to the preview's Service, finds no pod, and

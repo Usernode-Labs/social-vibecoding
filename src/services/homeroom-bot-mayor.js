@@ -1325,7 +1325,7 @@ const TOOLS = [
     type: 'function',
     function: {
       name: 'open_app_preview',
-      description: 'Open a live app preview with them: a draft of a project\'s app runs beside this chat, and from then on what they say in this thread changes the draft, and the preview restarts with each change in a few seconds. Nothing is public until they tap Propose, which puts it to the project\'s vote. Use it when they want to change a project\'s app and watch it change as you talk: they ask for a preview, or to change it live (a message that begins "I want to make changes to a live preview of" and the project\'s name). Only in a private thread, for a project they can change, Homeroom itself only for its admins. It gives you the draft\'s tools for the rest of this turn: when they asked for a change, make it then, and reply. A draft starts from main, or from a proposal up for a vote on the project (`proposal`), when they want to try or change that one: on their own proposal, the draft is on it, and Update proposal moves it to the draft and clears its votes; on someone else\'s, the draft builds on it, that proposal is never changed, and their Propose is a new proposal of their own built on it.',
+      description: 'Open a live app preview with them: a draft of a project\'s app runs beside this chat, and from then on what they say in this thread changes the draft, and the preview restarts with each change in a few seconds. Nothing is public until they tap Propose, which puts it to the project\'s vote. Use it when they want to change a project\'s app and watch it change as you talk: they ask for a preview, or to change it live (a message that begins "I want to make changes to a live preview of" and the project\'s name). Only in a private thread, for a project they can change, Homeroom itself only for its admins. It gives you the draft\'s tools for the rest of this turn: when they asked for a change, make it then, and reply. A draft starts from main, or from a proposal up for a vote on the project (`proposal`), when they want to try or change that one: on their own proposal, the draft is on it, and Update proposal moves it to the draft and clears its votes; on someone else\'s, the draft builds on it, that proposal is never changed, and their Propose is a new proposal of their own built on it. They may have as many drafts as they like, so never tell them to close or propose one first: when one more preview than may run at once is opened, the one they used longest ago is paused with everything in it kept, and it starts again when they open it.',
       parameters: {
         type: 'object',
         properties: {
@@ -3605,6 +3605,19 @@ function previewStartNote(draft, { replaced = null } = {}) {
   return lines.join(' ');
 }
 
+/**
+ * Pure (4 Dec 2026): what the model is told when opening this preview paused
+ * others of theirs (live-drafts.js makeRoom's `paused`), or '' for none.
+ */
+function pausedNote(paused) {
+  const names = [...new Set((Array.isArray(paused) ? paused : [])
+    .map((d) => clip(String(d?.app?.name || d?.app?.slug || '').trim(), 80)).filter(Boolean))];
+  if (!names.length) return '';
+  const which = names.length === 1 ? `their live preview of ${names[0]}` : `their live previews of ${names.join(' and ')}`;
+  return ` To make room, ${which} in another thread was paused: nothing in it is lost, and it starts again when they open it `
+    + 'from its thread. Say that in one short sentence.';
+}
+
 async function openAppPreview(pool, ctx, args = {}) {
   const rootId = Number(ctx.deps?.threadRootId) || null;
   if (!rootId) {
@@ -3639,6 +3652,9 @@ async function openAppPreview(pool, ctx, args = {}) {
   }
   ctx.openPreview = { draftId: Number(out.body.draft.id) };
   const loaded = typeof ctx.loadDraft === 'function' ? await ctx.loadDraft(ctx.openPreview.draftId) : null;
+  // 4 Dec 2026: one more preview is never refused. The one used longest ago
+  // was paused for it (live-drafts.js makeRoom), and the person is told.
+  const paused = pausedNote(out.body.paused);
   // 20 Nov 2026 (live-draft review, C): a thread whose draft is up for a vote
   // keeps it: the same draft comes up again, never a second one from main.
   const proposal = out.body.draft.proposal;
@@ -3649,7 +3665,7 @@ async function openAppPreview(pool, ctx, args = {}) {
       reused: true,
       note: `This thread's draft is the one up for a vote as ${pr}, with every change made in it so far: its preview opens `
         + 'beside the chat again. A change you make now is saved on the draft and reaches the proposal only when they '
-        + `tap Update proposal.${loaded?.ok ? ' If they asked for a change, make it now, then reply.' : ' Its code cannot be changed in this turn: say so.'}`,
+        + `tap Update proposal.${loaded?.ok ? ' If they asked for a change, make it now, then reply.' : ' Its code cannot be changed in this turn: say so.'}${paused}`,
     };
   }
   // 24 Nov 2026: a new draft on a proposal says which kind it is.
@@ -3660,13 +3676,13 @@ async function openAppPreview(pool, ctx, args = {}) {
       ok: true,
       note: `${lead}The live preview opens beside the chat now (a minute or two the first time), and the draft's tools are yours `
         + 'for the rest of this turn. If they asked for a change, make it now (read, edit_file, apply_changes), then reply. '
-        + 'If they only asked for the preview, reply in a sentence that it is starting, and to say what to change.',
+        + `If they only asked for the preview, reply in a sentence that it is starting, and to say what to change.${paused}`,
     };
   }
   return {
     ok: true,
     note: `${lead}The live preview opens beside the chat now. Its code cannot be changed in this turn: reply that it is starting, `
-      + 'and to say what to change.',
+      + `and to say what to change.${paused}`,
   };
 }
 
@@ -9045,6 +9061,7 @@ module.exports = {
   openAppPreview,
   previewProposalArg,
   previewStartNote,
+  pausedNote,
   WITHDRAW_IT,
   KEEP_IT,
   OFFER_ANSWERS,

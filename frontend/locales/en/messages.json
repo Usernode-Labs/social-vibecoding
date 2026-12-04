@@ -6593,7 +6593,7 @@
   },
   "newThread.starts.live.text": {
     "text": "I want to make changes to a live preview of {{app}}",
-    "description": "The first message of a chat started with the Live preview button in a new chat with Homeroom bot, sent for the person, with anything they had typed after it (for example, \"I want to make changes to a live preview of Supply Line: make the start button bigger\"). Also written into the message box when a project's Workshop carries the live start into a new chat. {{app}} is the picked project's name. A message that begins with these words asks Homeroom bot to open a live preview of the project's app."
+    "description": "Words a person may begin a new chat with Homeroom bot with to ask for a live preview of an app, which Homeroom bot reads as that request (for example, \"I want to make changes to a live preview of Supply Line: make the start button bigger\"). The Live preview button no longer sends them: it starts the preview itself. Also written into the message box when a project's Workshop carries the live start into a new chat. {{app}} is the picked project's name. A message that begins with these words asks Homeroom bot to open a live preview of the project's app."
   },
   "artifacts.button": {
     "text": "Artifacts",
@@ -6733,7 +6733,7 @@
   },
   "newThread.live.button": {
     "text": "Live preview",
-    "description": "A button in the title card of a new chat with Homeroom bot, with a play glyph before the words, shown once the chat is about a project whose app can be changed live. Pressing it starts the chat for that project and Homeroom bot opens a live preview of a draft of the app beside it."
+    "description": "A button in the title card of a new chat with Homeroom bot, with a play glyph before the words, shown once the chat is about a project whose app can be changed live. Pressing it starts the chat for that project and opens a live preview of a draft of the app beside it at once; nothing is typed or sent for the person."
   },
   "newThread.live.startLabel": {
     "text": "Start a live preview of {{app}}",
@@ -6769,7 +6769,7 @@
   },
   "newThread.live.pane.start": {
     "text": "Start live preview",
-    "description": "The main button of the live preview column beside a new chat with Homeroom bot, with a play glyph before the words. Pressing it starts the chat for the picked project and Homeroom bot opens a live preview of a draft of its app in this column."
+    "description": "The main button of the live preview column beside a new chat with Homeroom bot, with a play glyph before the words. Pressing it starts the chat for the picked project and opens a live preview of a draft of its app in this column at once; nothing is typed or sent for the person."
   },
   "newThread.live.pane.startNote": {
     "text": "Starting sends your first message and keeps this chat about {{app}}.",

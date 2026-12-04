@@ -1161,26 +1161,32 @@ const DEFAULT_SLEEP_SWEEP_LIMIT = 25;
  * (its state is one in which an attempt only serves), and no checks run on
  * the cluster (`check_run_open`). Vote-backed previews are taken too.
  *
- * @param rows   [{ id, status, last_activity_at, staging_asleep_at,
+ * 4 Dec 2026: one ASKED to sleep (`staging_sleep_asked_at`: its person
+ * opened one more live preview than they may have awake, live-drafts.js
+ * makeRoom) is taken without the window, and before the idle ones; every
+ * other rule still holds for it.
+ *
+ * @param rows   [{ id, status, last_activity_at, staging_asleep_at, staging_sleep_asked_at,
  *                  machine_state, serving: { n, lost? }, check_run_open }]
  * @param isBusy (sessionId) => boolean
  */
 function selectSleepers({ rows, isBusy = null, now = Date.now(), sleepAfterMs }) {
   if (!(Number(sleepAfterMs) > 0)) return [];
   const at = (r) => new Date(r.last_activity_at || 0).getTime();
+  const asked = (r) => (r.staging_sleep_asked_at ? 1 : 0);
   return (rows || [])
     .filter((r) => {
       if (r.staging_asleep_at) return false;
       if (!SLEEP_STATUSES.has(String(r.status))) return false;
       const last = r.last_activity_at ? at(r) : NaN;
-      if (!Number.isFinite(last) || now - last < Number(sleepAfterMs)) return false;
+      if (!asked(r) && (!Number.isFinite(last) || now - last < Number(sleepAfterMs))) return false;
       if (!require('./preview-sleep').SLEEP_STATES.has(String(r.machine_state))) return false;
       if (!r.serving || r.serving.lost || !Number.isInteger(Number(r.serving.n))) return false;
       if (r.check_run_open) return false;
       if (isBusy && isBusy(Number(r.id))) return false;
       return true;
     })
-    .sort((a, b) => at(a) - at(b));
+    .sort((a, b) => asked(b) - asked(a) || at(a) - at(b));
 }
 
 /**
@@ -1208,7 +1214,8 @@ async function sweepSleep(config, { limit = DEFAULT_SLEEP_SWEEP_LIMIT } = {}) {
           AND release IS DISTINCT FROM $1`, [own]);
     if (Number(others?.n) > 0) return { ...summary, rollout: true };
     const { rows } = await pool.query(
-      `SELECT cs.id, cs.app_id, cs.status, cs.last_activity_at, cs.staging_asleep_at, cs.staging_runtime_name,
+      `SELECT cs.id, cs.app_id, cs.status, cs.last_activity_at, cs.staging_asleep_at, cs.staging_sleep_asked_at,
+              cs.staging_runtime_name,
               w.state AS machine_state, w.data->'serving' AS serving,
               EXISTS (SELECT 1 FROM check_runs cr WHERE cr.session_id = cs.id) AS check_run_open
          FROM chat_sessions cs
@@ -1217,8 +1224,9 @@ async function sweepSleep(config, { limit = DEFAULT_SLEEP_SWEEP_LIMIT } = {}) {
         WHERE cs.staging_url IS NOT NULL AND cs.staging_runtime_kind = 'kubernetes'
           AND cs.staging_runtime_name IS NOT NULL AND cs.staging_asleep_at IS NULL
           AND cs.status IN ('active', 'paused', 'promoted', 'merging')
-          AND cs.last_activity_at < now() - make_interval(secs => $1::double precision)
-        ORDER BY cs.last_activity_at ASC
+          AND (cs.last_activity_at < now() - make_interval(secs => $1::double precision)
+               OR cs.staging_sleep_asked_at IS NOT NULL)
+        ORDER BY (cs.staging_sleep_asked_at IS NULL), cs.last_activity_at ASC
         LIMIT 200`, [afterMs / 1000]);
     summary.examined = rows.length;
     if (!rows.length) return summary;

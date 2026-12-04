@@ -271,9 +271,9 @@ test('app.js hands the draft\'s socket frame on as the bar\'s window event', () 
   assert.match(app, new RegExp(`case 'live_draft_changed':\\s*(//[^\\n]*\\n\\s*)*window\\.dispatchEvent\\(new CustomEvent\\('${LIVE_DRAFT_EVENT}', \\{ detail: data \\}\\)\\);`));
 });
 
-test('New chat offers a live preview once a project of its own is picked: a button that sends "I want to make changes to a live preview of…"', () => {
+test('New chat offers a live preview once a project of its own is picked: a button that starts it, and types nothing for the person', () => {
   const NEW = 'frontend/src/features/messages/new-thread.tsx';
-  const { LIVE_START, offersLive, NEW_THREAD_STARTS, startOf, leadWith } = loadTsx(NEW);
+  const { LIVE_START, offersLive, NEW_THREAD_STARTS, startOf } = loadTsx(NEW);
   assert.equal(offersLive('', {}), false, 'not for Any project');
   assert.equal(offersLive('gym', {}), true);
   assert.equal(offersLive('gym', { gym: { selfHosted: false } }), true);
@@ -287,7 +287,8 @@ test('New chat offers a live preview once a project of its own is picked: a butt
   assert.equal(offersLive('gym', { gym: { selfHosted: false } }, { platformSlug: 'homeroom', isAdmin: true }), true);
   const words = message(LIVE_START.text, { app: 'Gym' });
   assert.equal(words, 'I want to make changes to a live preview of Gym');
-  // 26 Nov 2026: it is no pill any more. The head's Live preview button sends its words.
+  // 26 Nov 2026: it is no pill any more. 4 Dec 2026: nor does the head's Live
+  // preview button send its words; they stay a start a person may write.
   assert.equal(LIVE_START.label, undefined, 'the live start has no pill to label');
   assert.equal(message('messages:newThread.live.button'), 'Live preview');
   assert.equal(message('messages:newThread.live.startLabel', { app: 'Gym' }), 'Start a live preview of Gym');
@@ -305,15 +306,37 @@ test('New chat offers a live preview once a project of its own is picked: a butt
   assert.match(read(NEW), /const pills = NEW_THREAD_STARTS\.map\(\(start\) => \(\{ \.\.\.start, text: t\(start\.text, \{ app: appName \}\) \}\)\);/);
   assert.match(read(NEW), /const liveWords = t\(LIVE_START\.text, \{ app: appName \}\);\s+const starts = live \? \[\.\.\.pills, \{ \.\.\.LIVE_START, text: liveWords \}\] : pills;/);
   assert.match(read(NEW), /\{pills\.map\(\(start\) => \(/);
-  // The button is the first message, sent: the live start's words, then what the box held.
-  assert.equal(leadWith('', words), words);
-  assert.equal(leadWith('  make the button bigger ', words), `${words}: make the button bigger`);
-  assert.equal(leadWith(`${words}: make the button bigger`, words), `${words}: make the button bigger`, 'never said twice');
-  assert.equal(leadWith('just words'), 'just words', 'an ordinary send is the box alone');
-  assert.match(read(NEW), /const liveReady = live && !own && !setup;\s+const startLive = \(\) => \{ if \(liveReady\) void send\(undefined, liveWords\); \};/);
-  assert.match(read(NEW), /const content = leadWith\(words, lead\);/);
+  // 4 Dec 2026: the button starts the preview itself. The thread is made, its
+  // draft is opened for the person (`start`: the thread says so), and what
+  // the box held goes as their own message, in their own words. It used to
+  // send "I want to make changes to a live preview of <app>" in their name.
+  const src = read(NEW);
+  assert.equal(loadTsx(NEW).leadWith, undefined, 'nothing leads the person\'s words any more');
+  const startLive = src.slice(src.indexOf('const startLive = async () => {'), src.indexOf('// The column beside (./live-start-pane.tsx)'));
+  assert.match(startLive, /const made = await api\.startBotThread\(\{ project: project \|\| null, kind: 'any' \}\);\s+await startLiveDraft\(made\.rootId\);/);
+  assert.match(startLive, /if \(carries\) \{\s+await api\.sendMessage\(conversationId, \{\s+content, threadRootId: made\.rootId,/);
+  assert.match(startLive, /const content = words\.trim\(\);/);
+  assert.doesNotMatch(startLive, /liveWords/, 'the live start\'s words are never sent for the person');
+  assert.match(startLive, /closeNewThread\(\);\s+openThread\(made\.rootId\);[\s\S]*?liveOpeningStore\.set\(\{ rootId: made\.rootId, name: appName \}\);/);
+  assert.match(src, /const send = async \(event\?: FormEvent\) => \{\s+event\?\.preventDefault\(\);\s+const content = words\.trim\(\);/);
+  // The draft is asked of the server, which says in the thread that it is starting; its watcher brings the preview up.
+  const bar = read(BAR);
+  assert.match(bar, /export async function startLiveDraft\(rootId: number\): Promise<LiveDraft \| null> \{\s+const out = await call<\{ draft\?: LiveDraft \| null \}>\('\/api\/live-drafts', \{\s+method: 'POST', body: JSON\.stringify\(\{ rootId, start: true \}\),/);
+  assert.match(bar, /if \(startedRoot === Number\(rootId\)\) \{\s+startedRoot = null;\s+if \(next && liveDraftShown\(next\)\) openPreview\(next\);/);
+  const route = read('src/routes/live-drafts.js');
+  assert.match(route, /if \(req\.body\?\.start === true\) await liveDrafts\.sayStarted\(pool, \{ user: req\.user, rootId, out \}\);/);
+  const drafts = require('../src/services/live-drafts');
+  const opened = { status: 200, body: { draft: { id: 4, live: 'starting', app: { slug: 'gym', name: 'Gym' } } } };
+  assert.match(drafts.startedLine(opened), /^The live preview of Gym is starting beside this chat \(a minute or two the first time\)\. Tell me what to change/);
+  assert.doesNotMatch(drafts.startedLine(opened), /paused/);
+  assert.match(drafts.startedLine({ status: 200, body: { ...opened.body, paused: [{ app: { name: 'Saved Places' } }] } }),
+    /To make room, your live preview of Saved Places in another thread was paused: nothing in it is lost, and it starts again when you open it\.$/);
+  assert.equal(drafts.startedLine({ status: 200, body: { draft: { ...opened.body.draft, live: 'failed' } } }),
+    'The live preview of Gym could not start just now. Ask me to open it again in a minute.');
+  assert.equal(drafts.startedLine({ status: 409, body: { message: 'That project has no code yet.' } }),
+    'The live preview could not be opened. That project has no code yet.');
   assert.match(read(NEW), /\{liveInHead \? \(\s+<Button type="button" variant="unstyled" size="none" ink="none" className="messages-live-start" data-bot-new-thread-live=\{reopen \? 'show' : ''\} disabled=\{reopen \? false : holding\}/);
-  assert.match(read(NEW), /onClick=\{reopen \|\| startLive\}>\s+<PlayIcon aria-hidden="true" \/>\s+<span>\{t\('messages:newThread\.live\.button'\)\}<\/span>/);
+  assert.match(read(NEW), /onClick=\{reopen \|\| \(\(\) => \{ void startLive\(\); \}\)\}>\s+<PlayIcon aria-hidden="true" \/>\s+<span>\{t\('messages:newThread\.live\.button'\)\}<\/span>/);
   // A secondary action, flat in the sky tint: Send stays the one sun.
   assert.match(read('public/css/app.css'), /html:root \[data-bot-new-thread-pane\] \.messages-live-start \{\s+display: inline-flex;[^}]*background: var\(--one-sky-tint\); color: var\(--one-sky-ink\);/);
   // Homeroom bot is what opens it: the chat's tool, named for that start.
@@ -360,7 +383,7 @@ test('from 1500px the preview\'s column waits beside New chat: Start for a picke
   assert.match(fresh, /liveStartStore\.set\(\{ conversationId, project, name: appName, offered: liveReady, bot: !own, busy: holding \}\);/);
   assert.match(fresh, /return \(\) => \{ liveStartActs = null; liveStartStore\.set\(null\); \};/);
   assert.match(fresh, /const liveInHead = reopen \? !own && !setup : liveReady && !beside;/, 'with the column beside it, the head has no button');
-  assert.match(fresh, /openThread\(made\.rootId\);\s+\/\/[^\n]*\n\s+if \(lead\) liveOpeningStore\.set\(\{ rootId: made\.rootId, name: appName \}\);/);
+  assert.match(fresh, /openThread\(made\.rootId\);\s+\/\/[^\n]*\n\s+liveOpeningStore\.set\(\{ rootId: made\.rootId, name: appName \}\);/);
   // The bot page draws it only where three columns fit, beside a new chat with Homeroom bot, in the preview's own pane.
   const ai = read('frontend/src/features/ai/index.tsx');
   assert.match(ai, /const roomForLive = !!botId && docked && !phone && fits === 'three' && !panel\.open && !detailHere;/);

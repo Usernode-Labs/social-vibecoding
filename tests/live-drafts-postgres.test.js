@@ -858,6 +858,56 @@ test('live drafts against the full PostgreSQL schema', { timeout: 120000 }, asyn
     await liveDrafts.close(pool, { user: admin, draftId: second.body.draft.id, deps });
   });
 
+  // ── 4 Dec 2026: one more preview pauses the one used longest ago ───────
+  //
+  // "You can have 2 app previews open at once. Propose or close one first."
+  // was all a third draft got, and Homeroom bot, which cannot close one,
+  // could only repeat it. Where previews can sleep (Kubernetes, with sleep
+  // on) the limit is on previews RUNNING: the one used longest ago is asked
+  // to sleep, with everything in it kept, and nothing is refused.
+  await t.test('where previews can sleep, one more is never refused: the one used longest ago is asked to sleep, and opening it again takes its place back', async () => {
+    const KUBE = { ...CONFIG, appRuntime: 'kubernetes', previewSleepAfterMs: 3600 * 1000 };
+    assert.equal(liveDrafts.previewsSleep(KUBE), true);
+    assert.equal(liveDrafts.previewsSleep(CONFIG), false, 'a standalone Docker host has no sleep');
+    assert.equal(liveDrafts.previewsSleep({ ...KUBE, previewSleepAfterMs: 0 }), false, 'nor a cluster with sleep switched off');
+    const who = await user();
+    const roots = [await thread(who, project), await thread(who, project), await thread(who, project)];
+    const open = (root, config = KUBE) => liveDrafts.open(pool, config, { user: who, rootId: root, deps });
+    const usedAgo = async (out, minutes) => {
+      await pool.query(`UPDATE chat_sessions SET last_activity_at = NOW() - make_interval(mins => $2) WHERE id = $1`, [out.body.draft.sessionId, minutes]);
+      await pool.query(
+        `UPDATE live_drafts SET created_at = NOW() - make_interval(mins => $2), updated_at = NOW() - make_interval(mins => $2) WHERE id = $1`,
+        [out.body.draft.id, minutes]);
+    };
+    const asked = async (out) => !!(await pool.query(
+      'SELECT staging_sleep_asked_at FROM chat_sessions WHERE id = $1', [out.body.draft.sessionId])).rows[0].staging_sleep_asked_at;
+    const a = await open(roots[0]);
+    const b = await open(roots[1]);
+    assert.deepEqual([a.status, a.body.paused, b.status, b.body.paused], [200, undefined, 200, undefined], 'two run side by side');
+    await usedAgo(a, 30);
+    await usedAgo(b, 5);
+    const c = await open(roots[2]);
+    assert.equal(c.status, 200, JSON.stringify(c.body));
+    assert.deepEqual(c.body.paused, [{ id: a.body.draft.id, rootId: roots[0], app: { slug: project.slug, name: project.name } }],
+      'the one used longest ago, named for the person');
+    assert.deepEqual([await asked(a), await asked(b), await asked(c)], [true, false, false]);
+    const kept = await liveDrafts.byId(pool, a.body.draft.id);
+    assert.deepEqual([kept.state, liveDrafts.previewRuns(kept)], ['open', false], 'nothing of it is closed; it only stops counting as running');
+    // Opened again, it is the one in use: its ask is withdrawn, and the next one used longest ago makes room.
+    await usedAgo(c, 1);
+    const again = await open(roots[0]);
+    assert.deepEqual([again.status, again.body.reused, again.body.paused.map((d) => d.id)], [200, true, [b.body.draft.id]]);
+    assert.deepEqual([await asked(a), await asked(b), await asked(c)], [false, true, false]);
+    // Its preview opened from the thread (the route's sync) does the same.
+    await usedAgo(a, 20);
+    await liveDrafts.syncPreview(pool, KUBE, { draft: await liveDrafts.byId(pool, b.body.draft.id), deps });
+    assert.deepEqual([await asked(a), await asked(b), await asked(c)], [true, false, false]);
+    // Where previews cannot sleep, one more is still refused.
+    const refused = await open(await thread(who, project), CONFIG);
+    assert.deepEqual([refused.status, refused.body.error], [409, 'too_many']);
+    for (const out of [a, b, c]) await liveDrafts.close(pool, { user: who, draftId: out.body.draft.id, deps });
+  });
+
   // ── 24 Nov 2026: a draft started from a proposal up for a vote ─────────
   //
   // On the person's own proposal the draft is on it from the start, and

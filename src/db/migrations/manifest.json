@@ -670,6 +670,11 @@
       "id": "challenge-week-apps",
       "sha256": "584f4b5e5756e85ebca3eb35cef0f5b2e85c01d4820ef4195a95df2b9b79a1d4",
       "schemaSha256": "ee0becb0b6c66de705a2e605be6e164121014aa271301c6218b5c9b2b01d931c"
+    },
+    {
+      "id": "preview-sleep-asked",
+      "sha256": "8bca8a90e865baae56eb45eb24125cac99ad72ce83d0206f978408d7b49edb08",
+      "schemaSha256": "fa7c214fe03b87b7bc10adacca007cda29e277585e3f328936360931fb2f801a"
     }
   ]
 }

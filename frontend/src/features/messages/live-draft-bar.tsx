@@ -193,6 +193,30 @@ export async function readLiveDraft(rootId: number): Promise<LiveDraft | null> {
   return out.draft || null;
 }
 
+/**
+ * START A THREAD'S LIVE DRAFT, WITHOUT ASKING IN WORDS (4 Dec 2026). New
+ * chat's Live preview button used to send "I want to make changes to a live
+ * preview of <app>" in the person's name and wait for Homeroom bot to read
+ * it and open the draft. It opens the draft itself now (./new-thread.tsx
+ * startLive): the thread is made, and this asks the server for its draft,
+ * which says in the thread that the preview is starting (`start`,
+ * routes/live-drafts.js). Resolves the draft, or null when it could not be
+ * opened: the thread then says why.
+ */
+export async function startLiveDraft(rootId: number): Promise<LiveDraft | null> {
+  const out = await call<{ draft?: LiveDraft | null }>('/api/live-drafts', {
+    method: 'POST', body: JSON.stringify({ rootId, start: true }),
+  }).catch(() => null);
+  const draft = out?.draft || null;
+  // Its thread's watcher brings the preview up as soon as it has read the
+  // draft (useLiveDraft): the server's `opened` frame may be here and gone
+  // before the thread's pane is.
+  if (draft) startedRoot = Number(rootId);
+  return draft;
+}
+// The thread whose draft this page just started, until its watcher has opened the preview.
+let startedRoot: number | null = null;
+
 /** Show a live draft's preview beside its thread (the Artifacts column's row). */
 export function openLivePreview(draft: LiveDraft) {
   noteDraft(draft);
@@ -322,6 +346,12 @@ export function useLiveDraft(rootId: number | null | undefined): LiveDraft | nul
       if (!alive.current) return;
       setDraft(liveDraftShown(next) ? next : null);
       noteDraft(next);
+      // Started from New chat's Live preview a moment ago: its preview comes
+      // up beside the thread, as an `opened` frame would have brought it.
+      if (startedRoot === Number(rootId)) {
+        startedRoot = null;
+        if (next && liveDraftShown(next)) openPreview(next);
+      }
     } catch { /* nothing is open that it could show */ }
   }, [rootId]);
 
