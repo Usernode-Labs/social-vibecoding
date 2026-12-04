@@ -10,7 +10,9 @@
 //                  its pull request, the imported proposal filed as the
 //                  partner's, its preview and checks, and (unless held) its
 //                  promote. Input: { branch, title, hold }; payload:
-//                  { patchB64?, description, summary, testingPaths }.
+//                  { patchB64?, description, summary, testingPaths,
+//                  visibleChanges? }. services/demo-copy-operation.js
+//                  files a demo copy's change through the same steps.
 //   demo.reset     the partner's proposals taken down: their pull requests
 //                  closed, their rows deleted, main forced back to the
 //                  commit demo mode was switched on at, production asked to
@@ -278,6 +280,22 @@ async function propose({ config, pool }, request, user, steps) {
   });
   await steps.once('topic', () => topicAttrs.selfAssignProposal(pool, app.id, sessionId, partner).then(() => true));
   await refreshPartnerStanding(pool, app, partner, user.id);
+  // What it shows, declared before its preview starts, as an import's is
+  // (routes/votes.js): its before and after shots follow from it. A
+  // declaration that is refused costs the proposal its shots, never the
+  // proposal.
+  if (given.visibleChanges && config?.shots?.collect !== false) {
+    await steps.once('shots-intent', async () => {
+      try {
+        await require('./shots-state').recordIntent(pool, sessionId, given.visibleChanges,
+          { headSha, pin: 'imported', by: 'homeroom:demo' });
+        return true;
+      } catch (err) {
+        log.warn('demo-mode', 'The demo proposal\'s visible changes were not recorded', { slug: app.slug, sessionId, err: err.message });
+        return false;
+      }
+    });
+  }
 
   const session = {
     id: sessionId, app_id: app.id, app_slug: app.slug, app_name: app.name,
@@ -388,6 +406,6 @@ async function run(deps, request, user, steps) {
 }
 
 module.exports = {
-  authorize, run,
+  authorize, run, propose,
   fenceOf, loadPartner, refreshPartnerStanding, partnerSessions, openDemoSession, promoteAsPartner,
 };

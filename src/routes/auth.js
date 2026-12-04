@@ -76,6 +76,8 @@ const mail = require('../services/mail');
 const mailLanguage = require('../services/mail/language');
 const { sameOriginBrowserOnly } = require('../middleware/same-site-browser');
 const { requireAdultAttestation } = require('../services/adult-attestation');
+const demoDoors = require('../services/demo-accounts/doors');
+const demoCopies = require('../services/demo-accounts/copies');
 
 // The idle lease a freshly-minted browser session starts with. This matches
 // SESSION_IDLE_DAYS in middleware/auth.js, which renews active sessions and
@@ -230,6 +232,28 @@ function authRoutes(config) {
     }
   });
 
+  // A sign-in through a demo door: the door's password, then the oldest
+  // copy waiting behind it, now this presenter's, and a session for the
+  // copy's presenter account. A copy per sign-in is what lets two presenters
+  // use the same door at once: neither sees the other's votes.
+  async function demoDoorSignIn(req, res, door, password) {
+    if (!await demoDoors.opens(door, password)) {
+      log.warn('auth', 'Demo door sign-in failed - bad password', { door: door.id });
+      return res.status(401).json({ error: 'Invalid credentials' });
+    }
+    const leased = await demoCopies.lease(pool, door, { createSession, req });
+    if (!leased) {
+      log.warn('auth', 'Demo door has no copy ready', { door: door.id });
+      return res.status(503).json({
+        error: 'Every demo copy is in use right now. Another is being made: try again in a few minutes.',
+        code: 'demo_busy',
+      });
+    }
+    createSessionCookie(res, leased.session.token, leased.session.expiresAt);
+    log.info('auth', 'Demo door sign-in', { door: door.id, copyId: leased.copyId, userId: leased.user.id });
+    return res.json({ user: { id: leased.user.id, username: leased.user.username, ...roleFields(false, false) } });
+  }
+
   router.post('/api/auth/login', loginBurstLimiter, loginSustainedLimiter, loginIdentityLimiter, async (req, res) => {
     const { username, password } = req.body;
 
@@ -267,6 +291,14 @@ function authRoutes(config) {
       // spelling tried first so it wins a both-verify tie. idx_users_
       // username_lower (schema.sql) serves the lookup.
       const identifier = String(username).trim();
+      // A demo door (services/demo-accounts/README.md): a shared sign-in
+      // that hands each presenter a disposable copy of its own. Its name is
+      // a reserved handle no account can hold, so it never shadows one, and
+      // every other sign-in skips the lookup.
+      if (demoDoors.couldBeDoor(identifier)) {
+        const door = await demoDoors.findOpen(pool, identifier);
+        if (door) return demoDoorSignIn(req, res, door, String(password));
+      }
       const candidates = [];
       if (identifier.includes('@')) {
         const { rows } = await pool.query(

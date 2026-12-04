@@ -19,8 +19,10 @@ export const OPERATIONS: ReadonlySet<string> = new Set([
   // and its Undo last change puts the newest edit's files back)
   'proposal.commit', 'draft.update', 'draft.undo',
   // git-host flows: a version's suggestion to its original, its updates
-  // down, the App bench studio's reference builds, demo mode's proposals
+  // down, the App bench studio's reference builds, demo mode's proposals,
+  // a demo copy's open change (services/demo-accounts/copies.js)
   'suggestBack.open', 'upstream.open', 'upstream.skip', 'bench.scaffold', 'bench.reference', 'demo.propose', 'demo.reset',
+  'demoCopy.propose',
   // PR metadata
   'pr.sync',
   // fork flows
@@ -86,13 +88,14 @@ export function requested(p: any): Request {
   }
   // git-host flows: each names the project it writes for, or (the bench's)
   // the studio run, brief and pack; a demo reset the proposals it removes.
-  if (['suggestBack.open', 'upstream.open', 'upstream.skip', 'demo.propose', 'demo.reset'].includes(p.op) && !id(p.appId)) {
+  if (['suggestBack.open', 'upstream.open', 'upstream.skip', 'demo.propose', 'demo.reset', 'demoCopy.propose'].includes(p.op) && !id(p.appId)) {
     throw new Error('A project\'s operation must name its project');
   }
   if (p.op.startsWith('bench.') && (!id(p.input.runId) || !id(p.input.taskId)
       || !Number.isSafeInteger(p.input.packId) || p.input.packId < 0)) {
     throw new Error('A bench operation must name its run, brief and pack');
   }
+  if (p.op === 'demoCopy.propose' && !id(p.input.copyId)) throw new Error('A demo copy\'s change must name its copy');
   if (p.op === 'demo.reset' && (!Array.isArray(p.input.sessionIds) || !p.input.sessionIds.every(id))) {
     throw new Error('A demo reset must name the proposals it removes');
   }

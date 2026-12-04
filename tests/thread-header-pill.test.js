@@ -244,8 +244,9 @@ test("app.css: the reply box is the discussion card's foot, in all four places t
   // The card squares its lower corners and leaves its lower hairline to the foot.
   assert.match(block, /#dev-topic-thread#dev-topic-thread \.dev-request:is\(\[data-thread-page="request"\], \[data-thread-page="change"\]\):has\(\.dev-thread-card\) #gc-thread-messages,\nhtml:root :is\(#ai-screen, #dev-ws-chat\) \.dev-request\.dev-private-thread:has\(\.dev-thread-card\) \.dev-request-scroll > \[data-thread-page-replies\] \{\n  padding-bottom: calc\(12px \+ var\(--composer-tuck, 0px\)\);\n  border-end-start-radius: 0;\n  border-end-end-radius: 0;\n  box-shadow: inset 1px 0 0 var\(--foot-line\), inset -1px 0 0 var\(--foot-line\), inset 0 1px 0 var\(--foot-line\);\n\}/);
   // The box (or the notice in its place) paints the rest of the same card:
-  // its plane, its sides and foot, its lower corners, a hairline across its top
-  // and the card's 16px at its sides; the tab bar's clearance is a margin under it.
+  // its plane, its sides and foot, its lower corners and the card's 16px at
+  // its sides; the tab bar's clearance is a margin under it. Nothing is drawn
+  // across its top: a hairline there cut the one card in two (4 Dec 2026).
   const foot = block.match(new RegExp(`${where}${kinds} \\.dev-request-sheet > :is\\(\\.messages-composer, \\.platform-safe-bar\\) \\{([^}]*)\\}`, 'g'));
   assert.ok(foot && foot.length === 2, 'the margins and the look');
   assert.match(foot[0], /margin-inline: var\(--thread-gutter, 0px\);/);
@@ -253,18 +254,19 @@ test("app.css: the reply box is the discussion card's foot, in all four places t
   assert.match(foot[1], /padding: 12px 16px !important;/, 'beats .platform-safe-bar\'s important padding');
   assert.match(foot[1], /border-radius: 0 0 var\(--foot-r\) var\(--foot-r\);/);
   assert.match(foot[1], /background-color: var\(--foot-fill\);/);
-  assert.match(foot[1], /box-shadow: inset 1px 0 0 var\(--foot-line\), inset -1px 0 0 var\(--foot-line\), inset 0 -1px 0 var\(--foot-line\), inset 0 1px 0 var\(--foot-rule\);/);
+  assert.match(foot[1], /box-shadow: inset 1px 0 0 var\(--foot-line\), inset -1px 0 0 var\(--foot-line\), inset 0 -1px 0 var\(--foot-line\);/);
+  assert.doesNotMatch(CSS, /--foot-rule/, 'no hairline between the replies and the reply box');
   // One plane: the public page's cards are the look's surface, a private
   // thread's its own card colour.
-  assert.match(block, /\{\n  --foot-fill: var\(--one-surface\);\n  --foot-line: var\(--one-hair\);\n  --foot-rule: var\(--one-line\);\n\}/);
-  assert.match(block, /\{\n  --foot-fill: var\(--thread-card-solid\);\n  --foot-line: var\(--app-sheet-line\);\n  --foot-rule: var\(--app-sheet-line\);\n\}/);
+  assert.match(block, /\{\n  --foot-fill: var\(--one-surface\);\n  --foot-line: var\(--one-hair\);\n\}/);
+  assert.match(block, /\{\n  --foot-fill: var\(--thread-card-solid\);\n  --foot-line: var\(--app-sheet-line\);\n\}/);
   assert.match(block, /--foot-clear: max\(var\(--platform-tabs-h, 0px\), var\(--platform-safe-bottom, 0px\)\);/);
   assert.match(block, /html:is\(\.un-kb, \.platform-kb-open\):root [^{]+\{ --foot-clear: 0px; \}/, 'no tab-bar gap over the keyboard');
   // With no replies the request's card is not drawn, so the foot is the whole card.
   assert.match(block, /:has\(#gc-thread-messages:empty\) \.dev-request-sheet > :is\(\.messages-composer, \.platform-safe-bar\) \{\n  border-radius: var\(--foot-r\);\n  box-shadow: inset 0 0 0 1px var\(--foot-line\);\n\}/);
   // The card's padding replaces the spacer only while the card is there.
   assert.match(block, /:has\(#gc-thread-messages:not\(:empty\)\) :is\(#gc-thread-scroll, \.dev-request-scroll\)::after,/);
-  // Someone typing: the line is inside the card.
+  // Someone typing: the line that says so is inside the card.
   assert.match(block, /\.dev-request-sheet > \.chat-status:not\(:empty\) \{\n  margin-inline: var\(--thread-gutter, 0px\) calc\(var\(--thread-gutter, 0px\) \+ var\(--composer-end, 0px\)\);\n  background-color: var\(--foot-fill\);/);
   // A wide page's card runs down beside the timeline to its foot, a change's too.
   assert.match(block, /@container thread-page \(min-width: 888px\) \{\n  html:root #dev-topic-thread#dev-topic-thread \.dev-request:is\(\[data-thread-page="request"\], \[data-thread-page="change"\]\):has\(\.dev-thread-card\) :is\(#gc-thread-scroll, \.dev-request-scroll\) \{ grid-template-rows: auto 1fr; \}/);
