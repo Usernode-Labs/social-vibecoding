@@ -502,6 +502,8 @@ test('the thread page mounts every part, for the reader\'s own private thread al
   // direct child), so a card's text keeps the card's look.
   assert.match(block, /\.dev-private-thread \.messages-message > \.min-w-0 > \.messages-markdown \{[^}]*background: var\(--one-bubble-in\);/);
   assert.match(block, /\.dev-private-thread \.messages-message-self > \.min-w-0 > \.messages-markdown \{[^}]*margin-inline-start: auto;[^}]*background: var\(--one-bubble-out\);/);
+  // What your words answer sits on their side, over them.
+  assert.match(block, /\.dev-private-thread \.messages-message-self > \.min-w-0 > \.messages-quote \{[^}]*margin-inline-start: auto;/);
   assert.doesNotMatch(block, /animation:(?! none)/, 'and no animation of this block\'s own');
   assert.doesNotMatch(block, /\u2014/, 'no em dash');
   assert.doesNotMatch(block, /#fff\b|#ffffff|:\s*white\b/i, 'no bright literal: the tokens carry light and dark');
