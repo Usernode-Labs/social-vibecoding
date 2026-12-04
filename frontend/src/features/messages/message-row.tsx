@@ -27,6 +27,7 @@ import { BotHtmlReply, botReplyHtml } from './bot-html';
 import { BotLiveCard, isLiveCardObject, liveWorkOf } from './bot-live-card';
 import { LinkEmbeds } from './link-cards';
 import { plainText } from './plain-text';
+import { botLine } from './bot-words';
 import { useAutoGrow } from '../../lib/use-auto-grow';
 import { enterSends } from '../../lib/enter-sends';
 import { messageStamp, timeOfDay } from '../../lib/timestamp';
@@ -351,7 +352,15 @@ export const MessageRow = memo(function MessageRow({
   // project, so its `#N` chips open that project's requests (#3770), and the
   // line naming what it is about is that thing's card (#4097,
   // ./bot-head-card.tsx), which is then not drawn again under the words.
-  const head = botHead(message.content, botMeta(message));
+  // 4 Dec 2026: a fixed line of the bot's is worded in the reader's language
+  // (./bot-words.ts) in place of its stored English: the words that lead a
+  // request's draft, the words under a filed request's card, or the whole
+  // message.
+  const fixedLine = message.sender.bot ? botLine(botMeta(message)?.words) : null;
+  const stored = botHead(message.content, botMeta(message));
+  const head = stored && fixedLine
+    ? (botMeta(message)?.kind === 'confirm' ? { ...stored, before: fixedLine } : { ...stored, rest: fixedLine })
+    : stored;
   // 18 Nov 2026: a reply that started work draws its request as a live card
   // (./bot-live-card.tsx), in place of the request's plain card.
   const liveWork = liveWorkOf(message);
@@ -367,7 +376,7 @@ export const MessageRow = memo(function MessageRow({
   // Task 2020: a bot answer laid out is drawn in place of its words, which
   // stay its fallback (./bot-html.tsx).
   const richHtml = head ? null : botReplyHtml(message);
-  const markdown = <MessageMarkdown content={message.content} channels={channels} appSlug={botMeta(message)?.appSlug} requestColors={!!botMeta(message)} marks={marks} />;
+  const markdown = <MessageMarkdown content={fixedLine || message.content} channels={channels} appSlug={botMeta(message)?.appSlug} requestColors={!!botMeta(message)} marks={marks} />;
   const words = !message.content ? null : head
     ? <BotHeadWords head={head} objects={message.objects} channels={channels} draft={draft} marks={marks} />
     : richHtml ? <BotHtmlReply html={richHtml} fallback={markdown} /> : markdown;

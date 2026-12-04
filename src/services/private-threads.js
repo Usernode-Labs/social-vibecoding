@@ -357,6 +357,13 @@ function aboutLine({ kind, number, title = null, holds = false }) {
   return `New thread about ${named}. Only you can see it.${holds ? ' I\'ll wait for your plan before I build it.' : ''}`;
 }
 
+/** Pure: the same line as the code and values the reader's screen words it from (bot-line-words.js). */
+function aboutWords({ kind, number, title = null, holds = false }) {
+  const named = title ? clip(title, MAX_ABOUT_TITLE) : '';
+  const code = `about_${kind === 'change' ? 'change' : holds ? 'request_holds' : 'request'}${named ? '_titled' : ''}`;
+  return require('./bot-line-words').line(code, { number: Number(number), title: named }).words;
+}
+
 /**
  * What `number` names on `app` as `kind`: { kind, number, title, threadId,
  * sessionId?, requesterId }, or null. A request is Homeroom's own row or its
@@ -458,6 +465,8 @@ async function startAbout(pool, { user, app, kind, number, deps = {} }) {
       appSlug: app.slug, appName: name,
       aboutKind: kind, aboutNumber: about.number,
       ...(about.title ? { aboutTitle: clip(about.title, 200) } : {}),
+      // 4 Dec 2026: worded by the reader's screen (bot-line-words.js).
+      words: aboutWords({ kind, number: about.number, title: about.title, holds }),
     },
   });
   if (!said?.messageId) return { ok: false, status: 502, error: 'The thread could not be started just now.' };
@@ -1179,6 +1188,6 @@ module.exports = {
   unreadFor, unreadInChat, markThreadRead, markThreadUnread,
   earlierRootFor, firstVersionRootFor, placeOfMessage, threadOfMessage, whereFor, readOwnThread, listOwnThreads,
   ownRoot, stateOf, fileIt, postIt, startThread, startLine, CHANGE_KINDS, MAX_TEXT, MAX_TITLE,
-  ABOUT_KINDS, aboutLine, aboutTarget, startAbout, liftHold, holdsFor, aboutContext, draftOnChangeLines, threadHref,
+  ABOUT_KINDS, aboutLine, aboutWords, aboutTarget, startAbout, liftHold, holdsFor, aboutContext, draftOnChangeLines, threadHref,
   markDone, reopen, reopenOnReply, finishForRequest, autoTitle, rename,
 };

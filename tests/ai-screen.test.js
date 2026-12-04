@@ -2766,7 +2766,7 @@ test('#6738: the words a result was opened by stay marked in the message it open
   // marked, and hands it to its words and their translation.
   const row = read('frontend/src/features/messages/message-row.tsx');
   assert.match(row, /const marks = useSearchMark\(message\.id\);/);
-  assert.match(row, /<MessageMarkdown content=\{message\.content\} channels=\{channels\} appSlug=\{botMeta\(message\)\?\.appSlug\} requestColors=\{!!botMeta\(message\)\} marks=\{marks\} \/>;/);
+  assert.match(row, /<MessageMarkdown content=\{fixedLine \|\| message\.content\} channels=\{channels\} appSlug=\{botMeta\(message\)\?\.appSlug\} requestColors=\{!!botMeta\(message\)\} marks=\{marks\} \/>;/);
   assert.match(row, /<BotHeadWords head=\{head\} objects=\{message\.objects\} channels=\{channels\} draft=\{draft\} marks=\{marks\} \/>/);
   assert.match(row, /<MessageMarkdown content=\{translation\.texts\[0\]\} channels=\{channels\} appSlug=\{botMeta\(message\)\?\.appSlug\} requestColors=\{!!botMeta\(message\)\} marks=\{marks\} \/>/);
   assert.match(read('frontend/src/features/messages/bot-head-card.tsx'),

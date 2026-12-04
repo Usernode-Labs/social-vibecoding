@@ -8,6 +8,7 @@ import { MessageMarkdown, ObjectCard } from './format';
 import { pageOf, sameItem, type HomeroomLink } from './homeroom-links';
 import { useLinkCards } from './link-cards';
 import { plainText } from './plain-text';
+import { draftLabels } from './bot-words';
 import type { HomeroomBotMeta, SharedObjectCard } from './types';
 
 /*
@@ -307,11 +308,13 @@ export function BotHeadWords({ head, objects, channels, draft = null, marks = nu
 }) {
   const words = (text: string) => (text ? <MessageMarkdown content={text} channels={channels} appSlug={head.appSlug} marks={marks} /> : null);
   if (head.hidden) return words([head.before, head.rest].filter(Boolean).join('\n\n'));
+  // 4 Dec 2026: a draft's labels ("Where:", "Done when:") in the reader's language (./bot-words.ts).
+  const rest = head.offer ? draftLabels(head.rest) : head.rest;
   return (
     <>
       {words(head.before)}
       <BotHeadCard head={head} objects={objects} draft={draft} />
-      {foldsDraft(head) ? <DraftFold rest={head.rest}>{words(head.rest)}</DraftFold> : words(head.rest)}
+      {foldsDraft(head) ? <DraftFold rest={rest}>{words(rest)}</DraftFold> : words(rest)}
     </>
   );
 }

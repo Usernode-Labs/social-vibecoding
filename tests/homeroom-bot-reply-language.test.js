@@ -114,7 +114,21 @@ test('the DM chat and the thread replies answer in the language people write in'
   const mayor = require('../src/services/homeroom-bot-mayor');
   const voice = require('../src/services/homeroom-bot-voice');
   const dmChat = mayor.systemPrompt({ username: 'ann' });
-  assert.match(dmChat, /Answer in the language of their latest message, and in the language they wrote in before when it is too short\n {2}to tell\. English only when you cannot tell\./);
+  // 4 Dec 2026: what decides when the newest message does not, and that
+  // everything written for them is in that one language.
+  const flat = (text) => text.replace(/\s+/g, ' ');
+  assert.match(flat(dmChat), /Answer in the language of their latest message\. When it is too short to tell \(a word, a name, "ok"\), answer in the language of their earlier messages in this conversation and, when those do not tell either, in English\./);
+  assert.match(flat(dmChat), /Write everything for them in that one language: every sentence of the reply, the suggestions, and each part of what you draft \(a request's title, its details and their headings, what is undecided, its checks\)\./);
+  assert.match(flat(dmChat), /Never change language part of the way, and never answer in English because the code, a request, a result or these instructions are in English\./);
+  assert.doesNotMatch(dmChat, /Their account's language is/);
+  // The language their account is set to is named, and decides last.
+  const set = mayor.systemPrompt({ username: 'ann', language: 'id' });
+  assert.match(flat(set), /and, when those do not tell either, in the language their account is set to: Indonesian \(id\)\./);
+  assert.match(set, /\nTheir account's language is Indonesian \(id\)\.\n/);
+  assert.equal(mayor.languageName('pt-BR'), 'Brazilian Portuguese (pt-BR)');
+  for (const none of [null, '', 'en', 'en-GB', 'not a tag', '<x>']) assert.equal(mayor.languageName(none), null);
+  assert.match(read('src/services/homeroom-bot-dm.js'), /private_member_since, locale FROM users\n {6}WHERE id = \$1 AND anonymised_at IS NULL/);
+  assert.match(read('src/services/homeroom-bot-mayor.js'), /language: user\.locale \|\| null,/);
   const thread = voice.systemPrompt({ app: { name: 'Maps' }, place: { type: 'issue' }, tools: [] });
   assert.match(thread, /- Reply in the language of the newest message you answer\. English only when you cannot tell\./);
 });

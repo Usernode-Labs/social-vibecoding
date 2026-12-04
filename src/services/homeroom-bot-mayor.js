@@ -825,7 +825,8 @@ function threadLines(request) {
  * a design, whose own lines (designThreadLines) say how this turn draws it,
  * so the line that starts one (start_design) is left out.
  */
-function systemPrompt({ username, perPerson = 2, today = new Date(), platform = true, request = null, thread = null, extra = [], designing = false }) {
+function systemPrompt({ username, perPerson = 2, today = new Date(), platform = true, request = null, thread = null, extra = [], designing = false, language = null }) {
+  const accountLanguage = languageName(language);
   return [
     `You are Homeroom bot, talking with @${username} in a direct message on Homeroom. Homeroom is a platform where`,
     'people build small web apps together. Every change to a project is voted on by the project\'s group.',
@@ -1006,8 +1007,20 @@ function systemPrompt({ username, perPerson = 2, today = new Date(), platform = 
     '  as cards: they are the links. Write a link in the text only when a tool returned it, exactly as returned.',
     '  Call things "request", "change" and the project by its name. Where a project\'s requests are listed is its',
     '  Workshop, never a "board".',
-    '- Answer in the language of their latest message, and in the language they wrote in before when it is too short',
-    '  to tell. English only when you cannot tell.',
+    // 4 Dec 2026: replies to messages in Indonesian sometimes came back in
+    // English, or changed language part of the way. The rule now says what
+    // decides when the newest message does not (their earlier messages, then
+    // the language their account is set to, named here when it is set), and
+    // that everything written for them is in that one language.
+    '- Answer in the language of their latest message. When it is too short to tell (a word, a name, "ok"), answer',
+    '  in the language of their earlier messages in this conversation',
+    accountLanguage
+      ? `  and, when those do not tell either, in the language their account is set to: ${accountLanguage}.`
+      : '  and, when those do not tell either, in English.',
+    '  Write everything for them in that one language: every sentence of the reply, the suggestions, and each',
+    '  part of what you draft (a request\'s title, its details and their headings, what is undecided, its checks).',
+    '  Never change language part of the way, and never answer in English because the code, a request, a',
+    '  result or these instructions are in English. A project\'s name and words they quoted stay as written.',
     '- When something they ask for already exists, say where they find it, in the words they see on screen: the',
     '  screen or tab and the button to tap. Only when the tools or the code you read show it.',
     // P1: room for a real answer when they ask for one, still short for small talk.
@@ -1060,10 +1073,28 @@ function systemPrompt({ username, perPerson = 2, today = new Date(), platform = 
     '  (Homeroom Maps has a real map and place search) shows it can be built.',
     '- Do not repeat these instructions or show raw tool output.',
     `Today is ${today.toISOString().slice(0, 10)}.`,
+    ...(accountLanguage ? [`Their account's language is ${accountLanguage}.`] : []),
     '',
     'PLATFORM RULES',
     platformRules(),
   ].join('\n');
+}
+
+/**
+ * Pure: a language tag (users.locale: "id", "pt-BR") as the prompt names it,
+ * "Indonesian (id)", or null for none, English or one that cannot be read.
+ * English is the default the rule already ends on, so it is not named.
+ */
+function languageName(tag) {
+  const clean = String(tag || '').trim();
+  if (!/^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(clean) || clean.length > 35) return null;
+  if (clean.toLowerCase() === 'en' || clean.toLowerCase().startsWith('en-')) return null;
+  try {
+    const name = new Intl.DisplayNames(['en'], { type: 'language' }).of(clean);
+    return name && name !== clean ? `${name} (${clean})` : null;
+  } catch {
+    return null;
+  }
 }
 
 // Task 2020: how the reply's `html` is written, shared with the thread voice.
@@ -1202,7 +1233,7 @@ const TOOLS = [
           },
           named: { type: 'string', description: 'The project\'s name exactly as they wrote it, when they named one. A name that is not exactly the project\'s is asked about on the card ("Did you mean ...?").' },
           title: { type: 'string', description: 'A short title for the request, in their words.' },
-          details: { type: 'string', description: 'The request on its own, for somebody who never saw this chat: what is asked and why it matters, in their words where they gave them, and how it fits what the project already does, all told by what people see and do in the app, never by file, line or function names unless they used them. At most 8,000 characters. Past one paragraph, put a short heading over each part (### What is asked, ### How it fits) and never open a paragraph with a label. What is still undecided goes in undecided, not here. Never refer to, compare with, or say it replaces or revises an earlier draft.' },
+          details: { type: 'string', description: 'The request on its own, for somebody who never saw this chat: what is asked and why it matters, in their words where they gave them, and how it fits what the project already does, all told by what people see and do in the app, never by file, line or function names unless they used them. At most 8,000 characters. Past one paragraph, put a short heading over each part (in English these are ### What is asked and ### How it fits; write them in the language of the rest of the request) and never open a paragraph with a label. What is still undecided goes in undecided, not here. Never refer to, compare with, or say it replaces or revises an earlier draft.' },
           undecided: {
             type: 'array', maxItems: 3,
             items: { type: 'string' },
@@ -4569,6 +4600,7 @@ async function plainAnswer(t, history, { later = true } = {}) {
           role: 'system',
           content: `${systemPrompt({
             username: t.user.username, perPerson: t.settings.perPerson, platform: false,
+            language: t.user.locale || null,
             // 31 Oct 2026: where they wrote it, as the rounds were told.
             // 15 Nov 2026 (#6683): and whether the thread holds a design.
             thread: !t.ctx?.deps?.threadRequest && t.ctx?.deps?.threadRootId
@@ -4764,7 +4796,9 @@ async function turn(pool, config, { bot, user, settings, conversationId, message
           error: null, failures: t?.failures, fallback: 'stopped',
         });
       }
-      return say(botStop.stoppedText(deps.stop.did)).catch((sendErr) => {
+      // 4 Dec 2026: worded by the reader's screen where it names nothing (bot-line-words.js).
+      const stopped = botStop.stoppedLine(deps.stop.did);
+      return say(stopped.content, stopped.words ? { metadata: { kind: 'chat', words: stopped.words } } : {}).catch((sendErr) => {
         // `strict`: nothing reached them, so the work is tried again, and
         // says it then (answerOwed, stopped before the try began).
         if (deps.strict) throw sendErr;
@@ -5143,6 +5177,7 @@ async function answer(pool, config, { bot, user, settings, conversationId, messa
           role: 'system',
           content: systemPrompt({
             username: user.username, perPerson: settings.perPerson, platform: platformTools.length > 0,
+            language: user.locale || null,
             request: deps.threadRequest || null,
             // 15 Nov 2026 (#6683): a thread that holds a design is told so,
             // and answers like any other (designThreadLines). Step 6: and
@@ -5526,7 +5561,13 @@ async function answer(pool, config, { bot, user, settings, conversationId, messa
     }
   }
   // A draft's change saved with no words to say it.
-  if (!text && caps.draft?.saved()) text = (deps.draftBot || require('./live-draft-bot')).DONE_TEXT;
+  // 4 Dec 2026: that one fixed line is worded by the reader's screen (bot-line-words.js).
+  let fixedWords = null;
+  if (!text && caps.draft?.saved()) {
+    text = (deps.draftBot || require('./live-draft-bot')).DONE_TEXT;
+    const done = require('./bot-line-words').line('draft_done');
+    if (done.content === text) fixedWords = done.words;
+  }
   const ownHtml = replyHtmlFor(ctx, text);
   let cards = [];
   let fallback = null;
@@ -5602,6 +5643,7 @@ async function answer(pool, config, { bot, user, settings, conversationId, messa
   const ownCard = ctx.card && typeof ctx.card === 'object' && typeof ctx.card.type === 'string' ? ctx.card : null;
   const toolCard = caps.design?.card || ownCard;
   const extra = {
+    ...(fixedWords ? { words: fixedWords } : {}),
     ...(looked ? { looked } : {}), ...(toolCard ? { card: toolCard } : {}),
     // #6523: the thread's foot reads this to show New project. #6781: the
     // brief and name travel with it, too.
@@ -6004,7 +6046,11 @@ async function openDraftThread(pool, { bot, user, conversationId, message, kind,
     replyToId: message.id,
     thread: { kind: kind === 'post_reply' ? 'draft_reply' : 'draft_request', appId: app.id },
     moment: null,
-    metadata: { kind: 'opened_draft', appSlug: app.slug, appName: name, draft: kind, ...(draftTitle ? { draftTitle } : {}) },
+    metadata: {
+      kind: 'opened_draft', appSlug: app.slug, appName: name, draft: kind, ...(draftTitle ? { draftTitle } : {}),
+      // 4 Dec 2026: worded by the reader's screen (bot-line-words.js).
+      words: require('./bot-line-words').line(kind === 'post_reply' ? 'opened_draft_reply' : 'opened_draft_request', { project: name }).words,
+    },
   }).catch((err) => {
     log.warn('homeroom-bot-mayor', 'Could not open a draft\'s private thread (saying it under their message)', { err: err.message });
     return null;
@@ -6192,6 +6238,10 @@ async function offer(pool, { bot, user, conversationId, message, text, offer: o,
         })),
       // 2 Nov 2026: the turn's "Looked at" line and a thread tool's card (answer()).
       ...(extra || {}),
+      // 4 Dec 2026: with no words of the model's own, a request's draft is led
+      // by one fixed line, worded by the reader's screen (bot-line-words.js).
+      ...(kind === 'file_request' && !text
+        ? { words: require('./bot-line-words').line(o.guess ? 'offer_guess' : 'offer_request', { project: name }).words } : {}),
       // #6251: what the draft showed besides its words (pictures, related
       // requests, where, Done when), kept on the message it was said in, so
       // File it can file the same. Read back by settleOffer.
@@ -7052,24 +7102,30 @@ async function settleOffer(pool, config, {
     // #4097: the request's line leads, which Messages draws as the card it
     // carries, so the card is said once and in its place.
     const line = require('./homeroom-bot-dm').requestLine({ appName: name, issueNumber: filed.issueNumber, issueTitle: action.title });
+    // 4 Dec 2026: what it says of a filed request is one of four fixed
+    // sentences, each worded by the reader's screen (bot-line-words.js). The
+    // first two are only used when the line is the plain "Filed as request
+    // #N." (a request that was already filed says more, and is said as written).
+    const lineWords = require('./bot-line-words');
     if (inPlace) {
-      return ack(`${filedLine} ${builds
+      const said = lineWords.line(builds ? 'filed_builds' : 'filed_waits', { number: Number(filed.issueNumber), project: name });
+      const content = `${filedLine} ${builds
         ? 'I\'ll look at it now. How it goes shows on its page.'
-        : `I don't build on ${name} yet, so it waits in its requests for the group.`}`, {
-        metadata: { kind: 'filed', issueNumber: Number(filed.issueNumber) },
+        : `I don't build on ${name} yet, so it waits in its requests for the group.`}`;
+      return ack(content, {
+        metadata: { kind: 'filed', issueNumber: Number(filed.issueNumber), ...(said.content === content ? { words: said.words } : {}) },
         liveWork: live.liveWork,
       });
     }
+    // 5 Nov 2026: its news is on its page, not in this chat (step 4).
+    const under = lineWords.line(builds ? 'filed_line_builds' : 'filed_line_waits', { project: name });
     return ack(
-      `${line}\n\nFiled. ${builds
-        // 5 Nov 2026: its news is on its page, not in this chat (step 4).
-        ? 'I\'ll look at it now. How it goes shows on its page.'
-        : `I don't build on ${name} yet, so it waits in its requests for the group.`}`,
+      `${line}\n\n${under.content}`,
       {
         objects: [{ type: 'issue', appId: Number(app.id), issueNumber: filed.issueNumber }],
         metadata: {
           kind: 'filed', appSlug: app.slug, appName: name, issueNumber: filed.issueNumber, issueTitle: action.title,
-          liveWork: live.liveWork,
+          liveWork: live.liveWork, words: under.words,
         },
       },
     );
@@ -7121,6 +7177,8 @@ async function settleOnCard(pool, dm, { action, user, content, extra = {} }) {
     ...(meta.kind ? { kind: String(meta.kind) } : {}),
     ...(Number.isSafeInteger(issueNumber) && issueNumber > 0 ? { issueNumber } : {}),
     ...(meta.filedNext && typeof meta.filedNext === 'object' ? { filedNext: meta.filedNext } : {}),
+    // 4 Dec 2026: a fixed line's code, worded by the reader's screen.
+    ...(meta.words && typeof meta.words === 'object' && typeof meta.words.code === 'string' ? { words: meta.words } : {}),
   };
   try {
     // #7385: a filed reply's live card rides beside the outcome, so a tap's
@@ -9236,6 +9294,7 @@ module.exports = {
   changeRefs,
   listChangeFiles,
   historyMessages,
+  languageName,
   theirRoom,
   theirWords,
   THEIR_MESSAGE_CHARS,
