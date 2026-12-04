@@ -14,7 +14,10 @@ const { drainGuard } = require('../services/lifecycle');
 //   GET  /api/live-drafts?rootId=<n>     the thread's open draft, or null, and whether drafts are on
 //   POST /api/live-drafts {rootId, proposal?}  open the thread's draft (or answer the one already open);
 //                                        `proposal`, a PR number in the thread's project, starts it from
-//                                        that proposal instead of main (24 Nov 2026, live-drafts.js open)
+//                                        that proposal instead of main (24 Nov 2026, live-drafts.js open);
+//                                        `start`: New chat's Live preview button opened it, with no words
+//                                        sent for the person, so the thread says it is starting, or why
+//                                        not (4 Dec 2026, live-drafts.js sayStarted)
 //   POST /api/live-drafts/:id/preview    they opened its preview: bring it up to the draft's head
 //   POST /api/live-drafts/:id/propose    put it up for a vote, as their own change
 //   POST /api/live-drafts/:id/update     move its proposal to the draft's head (20 Nov 2026, C)
@@ -63,6 +66,7 @@ function liveDraftRoutes(config) {
       const proposalNumber = req.body?.proposal == null ? null : idOf(req.body.proposal);
       if (req.body?.proposal != null && !proposalNumber) return res.status(400).json({ ok: false, error: 'bad_proposal' });
       const out = await liveDrafts.open(pool, config, { user: req.user, rootId, ...(proposalNumber ? { proposalNumber } : {}) });
+      if (req.body?.start === true) await liveDrafts.sayStarted(pool, { user: req.user, rootId, out });
       res.status(out.status).json(out.body);
     } catch (err) { failed(res, 'Open', err); }
   });

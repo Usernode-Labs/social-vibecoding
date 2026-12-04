@@ -35,7 +35,7 @@ import { ListScopeContext } from '../../ai/list-closed';
 import { closeDetail, detailEntry, useDetail, useDetailLayout, type DetailEntry } from '../../ai/detail';
 import { DetailPane } from '../../detail/detail-pane';
 import { useMessages } from '../../../lib/i18n/react';
-import { WS_LIST, useWsPreview } from '../workshop/list-closed';
+import { WS_LIST, restoreWsList, useWsPreview } from '../workshop/list-closed';
 import { SideDivider } from '../workshop/side-divider';
 
 /** This page's name for the chat it embeds (../../messages/store.ts `host`). */
@@ -84,12 +84,20 @@ export function chatPreviewHere(entry: Pick<DetailEntry, 'kind' | 'ref'> | null 
   return entry.ref.conversationId === botId && entry.ref.rootId === rootId;
 }
 
-export function BesideChat({ botId, slug, at }: {
+export function BesideChat({ botId, slug, at, over = false }: {
   botId: number;
   /** The project the list is of: a new chat here is set to it, as the tab's is to the project picked there. */
   slug: string;
   /** A private thread a row of the list asked for (taken once, as the tab's `at` is). */
   at: ChatAt | null;
+  /**
+   * Drawn over the Workshop, not beside its List (4 Dec 2026): where there
+   * is no room beside it (a narrower window, a phone, the board's columns),
+   * the chat takes the Workshop's place and its heads' list button goes
+   * back to it (../workshop/list-closed.ts showWsChatOver). There is no line
+   * to drag: nothing stands beside the column.
+   */
+  over?: boolean;
 }): ReactNode {
   const snap = useMessagesSnapshot();
   const blank = useNewThread(botId);
@@ -122,15 +130,22 @@ export function BesideChat({ botId, slug, at }: {
   useEffect(() => { asked.current = at?.threadRootId ?? null; }, [at]);
   // NEVER EMPTY: a new chat set to this project whenever nothing else is
   // open in the column, as the tab's column does (#7039).
+  // Over the Workshop (`over`) a thread that is closed goes back to the
+  // Workshop it was opened from, rather than leaving a new chat nobody asked
+  // for in its place: there the column is a visit, not a standing place.
+  const hadThread = useRef(false);
   useEffect(() => {
     if (threadOpen && snap.route.threadRootId === asked.current) asked.current = null;
+    const closed = hadThread.current && !threadOpen;
+    hadThread.current = threadOpen;
     if (blank || threadOpen || asked.current) return;
+    if (over && closed) { restoreWsList(); return; }
     startNewThread(botId, { project: slug, builder: 'homeroom' });
-  }, [botId, slug, blank, threadOpen, snap.route.threadRootId, at]);
+  }, [botId, slug, blank, threadOpen, snap.route.threadRootId, at, over]);
   if (typeof document === 'undefined') return null;
   return createPortal((
-    <aside id="dev-ws-chat" className="dev-ws-side dev-ws-side-chat" data-ws-side-chat="">
-      <SideDivider />
+    <aside id="dev-ws-chat" className="dev-ws-side dev-ws-side-chat" data-ws-side-chat="" data-ws-chat-over={over ? '' : undefined}>
+      {over ? null : <SideDivider />}
       <div className="ai-main-pane" data-ai-main="" data-ai-column={blank ? 'new' : threadOpen ? 'thread' : undefined}>
         {/* The column's resting new chat has no ✕ of its own (NewThreadDocked), as on the tab.
             Its heads' list button brings back the Workshop's list, not the tab's (1 Dec 2026). */}

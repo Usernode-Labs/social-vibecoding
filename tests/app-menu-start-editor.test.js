@@ -180,6 +180,8 @@ test('the new chat sends the live start once the project is named, and drops it 
   assert.match(panel, /useEffect\(\(\) => \{ const asked = takeLiveAsk\(\); if \(asked\) setAutoLive\(asked\); \}, \[\]\);/, 'on the first render');
   assert.match(panel, /if \(takeWords\(preset\) \|\| preset\.object\) toField\(\);\n\s+setAutoLive\(takeLiveAsk\(\)\);/, 'and by a new chat already open');
   // It is the head's Live preview button's own send, with the same words.
-  assert.match(panel, /const next = liveAskNext\(\{ asked: autoLive, project, typed: !!words\.trim\(\), own: !!own, named, ready: liveReady, holding \}\);\n\s+if \(next === 'wait'\) return;\n\s+setAutoLive\(''\);\n\s+if \(next === 'send'\) startLive\(\);/);
-  assert.match(panel, /const startLive = \(\) => \{ if \(liveReady\) void send\(undefined, liveWords\); \};/);
+  assert.match(panel, /const next = liveAskNext\(\{ asked: autoLive, project, typed: !!words\.trim\(\), own: !!own, named, ready: liveReady, holding \}\);\n\s+if \(next === 'wait'\) return;\n\s+setAutoLive\(''\);\n\s+if \(next === 'send'\) void startLive\(\);/);
+  // 4 Dec 2026: started as the button starts it, with nothing sent for the person.
+  assert.match(panel, /const startLive = async \(\) => \{\s+if \(!liveReady \|\| busy \|\| dictating \|\| uploading\) return;/);
+  assert.match(panel, /await startLiveDraft\(made\.rootId\);/);
 });

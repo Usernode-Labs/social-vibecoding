@@ -41,6 +41,17 @@ let drawn = 0;
  */
 let aside = false;
 let previewAt: DetailLayout | null = null;
+/**
+ * THE CHAT OVER THE WORKSHOP (4 Dec 2026). Where there is no room beside
+ * the Workshop for the chat (a window under 1180px, a phone, the board's
+ * columns), New chat and a private thread's row used to leave the project
+ * for the All workshop threads page. They open here now, in the Workshop's
+ * own place: the column takes its width as it does with the List put away,
+ * and the list button in the column's head, or Back, brings the Workshop
+ * back. `over` is the way back while that is so (./workshop.tsx), and is
+ * never kept: it is one visit's.
+ */
+let over: (() => void) | null = null;
 const listeners = new Set<() => void>();
 
 function isClosed(): boolean {
@@ -50,13 +61,33 @@ function isClosed(): boolean {
 
 /** Is the list hidden on screen now: chosen, and a divider drawn? */
 export function wsListHidden(): boolean {
-  return drawn > 0 && (isClosed() || aside);
+  return !!over || (drawn > 0 && (isClosed() || aside));
+}
+
+/** Is the chat drawn over the Workshop now (no room beside it)? */
+export function wsChatOver(): boolean {
+  return !!over;
+}
+
+/**
+ * The chat stands over the Workshop; `leave` is its way back to it. Returns
+ * its going.
+ */
+export function showWsChatOver(leave: () => void): () => void {
+  over = leave;
+  sync();
+  return () => {
+    if (over !== leave) return;
+    over = null;
+    sync();
+  };
 }
 
 function sync(): void {
   if (typeof document !== 'undefined') {
     const root = document.documentElement;
     root.toggleAttribute('data-ws-list-closed', wsListHidden());
+    root.toggleAttribute('data-ws-chat-over', !!over);
     const at = drawn > 0 ? previewAt : null;
     if (at) root.setAttribute('data-ws-preview', at);
     else root.removeAttribute('data-ws-preview');
@@ -100,6 +131,9 @@ export function useWsListHidden(): boolean {
  */
 export function restoreWsList(): void {
   if (aside) closeDetail();
+  // Over the Workshop the chat is the one thing hiding it: leaving it is the
+  // way back, and the device's own choice for a wide window is left alone.
+  if (over) { over(); return; }
   setWsListClosed(false);
 }
 
@@ -143,5 +177,6 @@ export function resetWsListClosed(): void {
   drawn = 0;
   aside = false;
   previewAt = null;
+  over = null;
   sync();
 }

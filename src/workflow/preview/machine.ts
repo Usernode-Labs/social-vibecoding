@@ -1861,7 +1861,7 @@ const WRITES = {
   async unpublished(tx: Tx, w: any) {
     await tx.query(
       `UPDATE chat_sessions SET staging_url = NULL, staging_container_id = NULL, staging_image_ref = NULL,
-              staging_asleep_at = NULL, staging_asleep_db_bytes = NULL,
+              staging_asleep_at = NULL, staging_asleep_db_bytes = NULL, staging_sleep_asked_at = NULL,
               staging_build_ref = NULL, staging_runtime_kind = NULL, staging_runtime_name = NULL, staging_commit_sha = NULL,
               wasm_twin = NULL
         WHERE id = $1`, [w.sessionId]);

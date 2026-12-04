@@ -110,6 +110,7 @@ import { takeWorkshopPanelItem, WORKSHOP_SIDE_QUERY } from './panel-target';
 import { BesideEmpty } from '../list/beside';
 import { BesideChat, useBotChatId, type ChatAt } from '../list/beside-chat';
 import { closeNewThread, startNewThread } from '../../messages/new-thread';
+import { showWsChatOver } from './list-closed';
 import { BoardList } from '../list/board-list';
 import { ListSwitch } from '../list/list-switch';
 import { NewChatButton } from '../../ai/new-chat-button';
@@ -1846,28 +1847,57 @@ export function DevWorkshop(): ReactNode {
   // private thread of the viewer's opened from its row. A guest keeps the
   // empty box; a viewer whose chat is not known yet sees nothing there for
   // that moment rather than a box that is about to go.
-  const chatWanted = listView && sideWide && pageShown && signedInViewer();
+  // 4 Dec 2026: NEW CHAT NEVER LEAVES THE PROJECT. Where there is no room
+  // beside the Workshop (a window under 1180px, a phone, the board's
+  // columns) New chat and a private thread's row used to go to the All
+  // workshop threads page, under the Communities tab. They open the same
+  // chat over the Workshop now (`chatOver`): the column takes its place as it
+  // does with the List put away, and its heads' list button, or Back, brings
+  // the Workshop back (./list-closed.ts showWsChatOver).
+  const signedIn = signedInViewer();
+  const chatBeside = listView && sideWide;
+  const [chatOver, setChatOver] = useState(false);
+  const chatShown = (chatBeside || chatOver) && pageShown;
+  const chatWanted = chatShown && signedIn;
   const botId = useBotChatId(chatWanted);
   const [chatAt, setChatAt] = useState<ChatAt | null>(null);
-  useEffect(() => { setChatAt(null); }, [v.slug]);
+  useEffect(() => { setChatAt(null); setChatOver(false); }, [v.slug, tab]);
+  // Room beside the list again (the window widened, the List chosen): the
+  // chat is beside it, and nothing stands over the Workshop.
+  useEffect(() => { if (chatBeside || !pageShown) setChatOver(false); }, [chatBeside, pageShown]);
+  const overUp = chatOver && !chatBeside && pageShown && signedIn;
+  useEffect(() => {
+    if (!overUp) return undefined;
+    const leave = () => { setChatOver(false); setChatAt(null); closeNewThread(); };
+    const hide = showWsChatOver(leave);
+    let backed = false;
+    const release = pushDismissible(() => { backed = true; leave(); return true; });
+    return () => { hide(); if (!backed) release(); };
+  }, [overUp]);
   const openThreadBeside = (rootId: number): boolean => {
-    if (!sideWide || !botId) return false;
+    if (!signedIn) return false;
     setSideItem(null);
     closeNewThread();
     setChatAt({ threadRootId: rootId, focusMessageId: null });
+    if (!chatBeside) setChatOver(true);
     return true;
   };
   const newChatBeside = (): boolean => {
-    if (!sideWide || !botId || !v.slug) return false;
+    if (!signedIn || !v.slug) return false;
     setSideItem(null);
     setChatAt(null);
-    startNewThread(botId, { project: v.slug, builder: 'homeroom' });
+    // The column starts a new chat set to this project whenever nothing else
+    // is open in it (../list/beside-chat.tsx), so over the Workshop, or
+    // before the chat is known, showing it is enough.
+    if (botId) startNewThread(botId, { project: v.slug, builder: 'homeroom' });
+    if (!chatBeside) setChatOver(true);
     return true;
   };
   // 1 Dec 2026: the new Workshop's head ends its first line with New chat,
   // the Homeroom bot card's own button, which the list no longer draws
-  // (../list/board-list.tsx): beside the list where the chat is, else the
-  // Homeroom bot tab's New chat set to this project.
+  // (../list/board-list.tsx): beside the list where the chat is, else over
+  // the Workshop. A guest has no chat: the Homeroom bot page's door asks
+  // them to sign in.
   const openNewChatFromHead = () => {
     if (newChatBeside()) return;
     if (v.slug && typeof window !== 'undefined') window.location.hash = botNewAddress({ project: v.slug });
@@ -2598,8 +2628,8 @@ export function DevWorkshop(): ReactNode {
           page will stand, so opening one moves nothing. Portalled to <body>
           as the panel is, so it goes with the project page as the panel does
           (#6145): it stayed over the Homeroom bot tab's column otherwise. */}
-      {listView && sideWide && pageShown && !(sideOpen && sideItem)
-        ? (botId && slug ? <BesideChat botId={botId} slug={slug} at={chatAt} /> : signedInViewer() ? null : <BesideEmpty />)
+      {chatShown && !(sideOpen && sideItem)
+        ? (botId && slug ? <BesideChat botId={botId} slug={slug} at={chatAt} over={!chatBeside} /> : signedIn ? null : chatBeside ? <BesideEmpty /> : null)
         : null}
 
       {tab === 'needs' && slug ? (

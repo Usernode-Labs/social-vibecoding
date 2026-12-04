@@ -38,6 +38,7 @@ const pool = {
     if (/FROM chat_sessions cs\s+JOIN wf_instances w/.test(text)) {
       return { rows: [...rows.values()].filter((r) => r.listed !== false && !r.staging_asleep_at).map((r) => ({
         id: r.id, app_id: 1, status: r.status, last_activity_at: r.last_activity_at, staging_asleep_at: r.staging_asleep_at,
+        staging_sleep_asked_at: r.staging_sleep_asked_at || null,
         staging_runtime_name: r.staging_runtime_name, machine_state: r.machine_state, serving: r.serving, check_run_open: false,
       })) };
     }
@@ -53,6 +54,12 @@ const pool = {
       rows.get(params[0]).staging_asleep_at = null;
       return { rows: [] };
     }
+    // sleep: an ask answered (4 Dec 2026).
+    if (/UPDATE chat_sessions SET staging_sleep_asked_at = NULL WHERE id = \$1/.test(text)) {
+      const r = rows.get(params[0]);
+      if (r) r.staging_sleep_asked_at = null;
+      return { rows: [] };
+    }
     if (/SET staging_asleep_db_bytes = \$2/.test(text)) {
       const r = rows.get(params[0]);
       if (r?.staging_asleep_at) r.staging_asleep_db_bytes = params[1];
@@ -63,10 +70,10 @@ const pool = {
       return { rows: r ? [{ ...r }] : [] };
     }
     // wake: the sleep ends.
-    if (/SET staging_asleep_at = NULL, staging_asleep_db_bytes = NULL,\s+last_activity_at/.test(text)) {
+    if (/SET staging_asleep_at = NULL, staging_asleep_db_bytes = NULL,\s+staging_sleep_asked_at = NULL,\s+last_activity_at/.test(text)) {
       const r = rows.get(params[0]);
       if (r && r.staging_runtime_name === params[1]) {
-        Object.assign(r, { staging_asleep_at: null, staging_asleep_db_bytes: null, last_activity_at: 'now' });
+        Object.assign(r, { staging_asleep_at: null, staging_asleep_db_bytes: null, staging_sleep_asked_at: null, last_activity_at: 'now' });
       }
       return { rows: [] };
     }
@@ -206,6 +213,55 @@ test('the sleep pass leaves a preview somebody works on, and one used inside the
   assert.deepEqual(await stagingReap.sweepSleep({ ...CONFIG, previewSleepAfterMs: 0 }), {
     examined: 0, eligible: 0, asleep: 0, skipped: 0, failed: 0, dbBytes: 0, off: true,
   }, 'PREVIEW_SLEEP_AFTER_MS=0 switches it off');
+});
+
+// 4 Dec 2026: a person's live app drafts each run a preview, and opening one
+// more than may run pauses the one used longest ago (live-drafts.js makeRoom)
+// rather than refusing the new one. The web process records the ask; the
+// sleep pass answers it without waiting for the idle window.
+test('a preview asked to sleep is taken inside the idle window, before the idle ones, and the ask is answered once it sleeps', async () => {
+  const c = cluster();
+  const row = preview({ last_activity_at: new Date(Date.now() - 60 * 1000).toISOString(), staging_sleep_asked_at: new Date().toISOString() });
+  const summary = await stagingReap.sweepSleep(CONFIG);
+  assert.deepEqual([summary.eligible, summary.asleep], [1, 1]);
+  assert.equal(c.store.get('deployment').spec.replicas, 0);
+  assert.ok(row.staging_asleep_at);
+  assert.equal(row.staging_sleep_asked_at, null, 'the ask is answered');
+  // Something works on it: it waits a round, and the ask is kept for the next one.
+  cluster();
+  const working = preview({ last_activity_at: new Date(Date.now() - 60 * 1000).toISOString(), staging_sleep_asked_at: 'asked' });
+  busy.add(7);
+  assert.equal((await stagingReap.sweepSleep(CONFIG)).asleep, 0);
+  assert.equal(working.staging_sleep_asked_at, 'asked');
+  // A claim whose scale did not happen keeps the ask too.
+  cluster({ fence: '4' });
+  const superseded = preview({ staging_sleep_asked_at: 'asked' });
+  assert.equal((await previewSleep.sleep(CONFIG, pool, superseded)).outcome, 'skipped_superseded');
+  assert.deepEqual([superseded.staging_asleep_at, superseded.staging_sleep_asked_at], [null, 'asked']);
+  // The pure choice: asked first, then idle-longest; an asked one that is busy or mid-build still waits.
+  const now = Date.parse('2026-12-04T12:00:00Z');
+  const ago = (min) => new Date(now - min * 60 * 1000).toISOString();
+  const base = { status: 'paused', staging_asleep_at: null, machine_state: 'settled', serving: { n: 1 }, check_run_open: false };
+  const pick = (list, isBusy = () => false) => stagingReap.selectSleepers({ rows: list, isBusy, now, sleepAfterMs: 3600 * 1000 }).map((r) => r.id);
+  assert.deepEqual(pick([
+    { ...base, id: 1, last_activity_at: ago(300) },
+    { ...base, id: 2, last_activity_at: ago(2), staging_sleep_asked_at: ago(1) },
+    { ...base, id: 3, last_activity_at: ago(2) },
+  ]), [2, 1]);
+  assert.deepEqual(pick([{ ...base, id: 2, last_activity_at: ago(2), staging_sleep_asked_at: ago(1), machine_state: 'building' }]), []);
+  assert.deepEqual(pick([{ ...base, id: 2, last_activity_at: ago(2), staging_sleep_asked_at: ago(1) }], () => true), []);
+  // The statements: the pass reads asked previews past the window's rule, and the claim takes one the same way.
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const reap = fs.readFileSync(path.join(__dirname, '..', 'src/services/staging-reap.js'), 'utf8');
+  assert.match(reap, /AND \(cs\.last_activity_at < now\(\) - make_interval\(secs => \$1::double precision\)\s+OR cs\.staging_sleep_asked_at IS NOT NULL\)\s+ORDER BY \(cs\.staging_sleep_asked_at IS NULL\), cs\.last_activity_at ASC/);
+  const sleep = fs.readFileSync(path.join(__dirname, '..', 'src/services/preview-sleep.js'), 'utf8');
+  assert.match(sleep, /AND \(cs\.last_activity_at < now\(\) - make_interval\(secs => \$3::double precision\)\s+OR cs\.staging_sleep_asked_at IS NOT NULL\)/);
+  const migration = fs.readFileSync(path.join(__dirname, '..', 'src/db/migrations/preview-sleep-asked.sql'), 'utf8');
+  assert.match(migration, /ALTER TABLE chat_sessions ADD COLUMN IF NOT EXISTS staging_sleep_asked_at TIMESTAMPTZ;/);
+  // A retired preview's ask goes with it.
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'src/workflow/preview/machine.ts'), 'utf8'),
+    /staging_asleep_at = NULL, staging_asleep_db_bytes = NULL, staging_sleep_asked_at = NULL,\s+staging_build_ref = NULL/);
 });
 
 test('nothing sleeps while a process of another build still runs the workflow: it would check a sleeping preview without waking it', async () => {

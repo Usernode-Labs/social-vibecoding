@@ -323,6 +323,19 @@ test('open_app_preview opens the thread\'s draft and loads its tools for the res
   assert.doesNotMatch(out.note, /do not reply/, 'nothing hands the turn over');
   const refused = await mayor.openAppPreview(pool, ctx({ liveDrafts: { open: async () => ({ status: 409, body: { error: 'too_many', message: 'You can have 2 app previews open at once.' } }) } }), {});
   assert.deepEqual([refused.ok, refused.error], [false, 'You can have 2 app previews open at once.']);
+  // 4 Dec 2026: where previews can sleep one more is never refused. The one
+  // paused for it (live-drafts.js makeRoom) is named for the person, once.
+  const room = await mayor.openAppPreview(pool, ctx({ liveDrafts: { open: async () => ({ status: 200, body: {
+    ok: true, draft: { id: 3 }, paused: [{ id: 1, rootId: 40, app: { slug: 'saved-places', name: 'Saved Places' } }],
+  } }) } }), {});
+  assert.equal(room.ok, true);
+  assert.match(room.note, /To make room, their live preview of Saved Places in another thread was paused: nothing in it is lost, and it starts again when they open it from its thread\. Say that in one short sentence\.$/);
+  assert.equal(mayor.pausedNote([]), '');
+  assert.equal(mayor.pausedNote(undefined), '');
+  assert.match(mayor.pausedNote([{ app: { name: 'A' } }, { app: { slug: 'b' } }, { app: { name: 'A' } }]), /their live previews of A and b in another thread/);
+  assert.doesNotMatch(out.note, /paused/, 'nothing is said when nothing was paused');
+  assert.match(mayor.TOOLS.find((tool) => tool.function.name === 'open_app_preview').function.description,
+    /They may have as many drafts as they like, so never tell them to close or propose one first:/);
   const noThread = await mayor.openAppPreview(pool, { user: { id: 10 }, config: {}, deps: {} }, {});
   assert.match(noThread.error, /New chat/);
   const first = await mayor.openAppPreview(pool, ctx({ threadKind: 'first_version' }), {});

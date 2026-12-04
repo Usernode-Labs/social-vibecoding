@@ -266,7 +266,9 @@ test('the empty box beside the list draws the same resize handle an open item ha
   // project page as the panel does (#6145), and is not left over the next
   // screen (it stood in the Homeroom bot tab's column with a request open).
   const workshopSrc = read(WORKSHOP);
-  assert.match(workshopSrc, /\{listView && sideWide && pageShown && !\(sideOpen && sideItem\)\n\s+\? \(botId && slug \? <BesideChat botId=\{botId\} slug=\{slug\} at=\{chatAt\} \/> : signedInViewer\(\) \? null : <BesideEmpty \/>\)\n\s+: null\}/,
+  // 4 Dec 2026: or over the Workshop, where there is no room beside it and New chat was asked for (`chatShown`).
+  assert.match(workshopSrc, /const chatShown = \(chatBeside \|\| chatOver\) && pageShown;/);
+  assert.match(workshopSrc, /\{chatShown && !\(sideOpen && sideItem\)\n\s+\? \(botId && slug \? <BesideChat botId=\{botId\} slug=\{slug\} at=\{chatAt\} over=\{!chatBeside\} \/> : signedIn \? null : chatBeside \? <BesideEmpty \/> : null\)\n\s+: null\}/,
     'the place beside the list is drawn only while the project page is shown: the chat, or a guest\'s empty box');
   assert.match(workshopSrc, /const pageShown = useVisibility\('app-view', true\);/, 'the same flag the panel goes with');
 
@@ -345,14 +347,14 @@ test('the list leads with the Homeroom bot tab\'s head, and New chat and a priva
   const chat = read('frontend/src/features/dev-board/list/beside-chat.tsx');
   assert.match(chat, /export const WORKSHOP_CHAT_HOST = 'workshop';/);
   assert.match(chat, /<NewThreadDocked\.Provider value>\s*<EmbeddedConversation conversationId=\{botId\} active at=\{at\} threadsOnly host=\{WORKSHOP_CHAT_HOST\} \/>\s*<\/NewThreadDocked\.Provider>/);
-  assert.match(chat, /<aside id="dev-ws-chat" className="dev-ws-side dev-ws-side-chat" data-ws-side-chat="">\s*<SideDivider \/>/);
+  assert.match(chat, /<aside id="dev-ws-chat" className="dev-ws-side dev-ws-side-chat" data-ws-side-chat="" data-ws-chat-over=\{over \? '' : undefined\}>\s*\{over \? null : <SideDivider \/>\}/);
   // Never empty: a new chat set to this project whenever nothing else is open in it.
-  assert.match(chat, /if \(blank \|\| threadOpen \|\| asked\.current\) return;\s*startNewThread\(botId, \{ project: slug, builder: 'homeroom' \}\);/);
+  assert.match(chat, /if \(blank \|\| threadOpen \|\| asked\.current\) return;\s*if \(over && closed\) \{ restoreWsList\(\); return; \}\s*startNewThread\(botId, \{ project: slug, builder: 'homeroom' \}\);/);
   // The tab's own copy is named too, so the two take turns.
   assert.match(read('frontend/src/features/ai/index.tsx'), /<EmbeddedConversation conversationId=\{botId!\} active=\{visible && columnOpen\} at=\{at\} threadsOnly host="ai" \/>/);
   // The Workshop's openers.
   const workshop = read(WORKSHOP);
-  assert.match(workshop, /const chatWanted = listView && sideWide && pageShown && signedInViewer\(\);\s*const botId = useBotChatId\(chatWanted\);/);
+  assert.match(workshop, /const chatWanted = chatShown && signedIn;\s*const botId = useBotChatId\(chatWanted\);/);
   assert.match(workshop, /<BoardList\s+slug=\{slug \|\| ''\}\s+openKey=\{sideKey\}\s+openRef=\{openRefBeside\}\s+openThread=\{openThreadBeside\}\s+onNewChat=\{newChatBeside\}\s+weeks=\{newWorkshop \? weeks : undefined\}/);
   // And app.css draws what is inside it by the tab's column rules.
   const css = read('public/css/app.css');

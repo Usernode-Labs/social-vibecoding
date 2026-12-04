@@ -44,6 +44,15 @@
 // Only Kubernetes previews sleep: a Docker preview is the standalone
 // deployment's, whose host has no such pressure, and is left as it was.
 //
+// ASKED TO SLEEP (4 Dec 2026). A person's live app drafts each run a
+// preview, and opening one more than they may have awake pauses the one
+// used longest ago (live-drafts.js makeRoom) rather than refusing the new
+// one. The web process writes no Kubernetes, so it records the ask
+// (chat_sessions.staging_sleep_asked_at) and the next sleep pass takes an
+// asked preview without waiting for the idle window. Every other condition
+// of the claim below still holds: one being built, checked or worked on
+// waits a round. The ask is cleared when it sleeps and when it wakes.
+//
 // The machine is not told: a sleeping preview still serves its attempt as
 // far as the machine knows, and everything of the machine's that reaches the
 // runtime wakes it first (a build writes the Deployment with one replica,
@@ -113,7 +122,8 @@ const sessionLocks = () => require('../db/session-locks');
  * claimed first, and only while it is still what was chosen: unused past the
  * window, the same runtime, the machine serving that attempt with nothing of
  * its own running, no checks run on the cluster, and nobody working on it
- * (session-work.ts workedOnSql). Then the Deployment is scaled to none,
+ * (session-work.ts workedOnSql). One asked to sleep (ASKED TO SLEEP, above)
+ * is claimed without the window. Then the Deployment is scaled to none,
  * fenced on that attempt; anything but a scale gives the claim back. Never
  * throws for the cluster's answer; resolves { outcome, bytes }.
  */
@@ -133,7 +143,8 @@ async function sleep(config, pool, candidate, { afterMs = sleepAfterMs(config), 
         WHERE cs.id = $1 AND cs.staging_asleep_at IS NULL AND cs.staging_url IS NOT NULL
           AND cs.staging_runtime_kind = 'kubernetes' AND cs.staging_runtime_name = $2
           AND cs.status IN ('active', 'paused', 'promoted', 'merging')
-          AND cs.last_activity_at < now() - make_interval(secs => $3::double precision)
+          AND (cs.last_activity_at < now() - make_interval(secs => $3::double precision)
+               OR cs.staging_sleep_asked_at IS NOT NULL)
           AND NOT EXISTS (SELECT 1 FROM check_runs cr WHERE cr.session_id = cs.id)
           AND EXISTS (SELECT 1 FROM wf_instances w
                        WHERE w.machine = 'preview' AND w.key = 'session:' || cs.id
@@ -154,6 +165,10 @@ async function sleep(config, pool, candidate, { afterMs = sleepAfterMs(config), 
       await pool.query('UPDATE chat_sessions SET staging_asleep_at = NULL WHERE id = $1', [id]);
       return { outcome: scaled === 'failed' ? 'failed' : `skipped_${scaled}` };
     }
+    // An ask is answered once it sleeps; one that could not is kept for the next pass.
+    await pool.query(
+      'UPDATE chat_sessions SET staging_sleep_asked_at = NULL WHERE id = $1 AND staging_sleep_asked_at IS NOT NULL', [id],
+    ).catch(() => {});
     // The direct link's route while it has no pod. Best-effort: a preview
     // whose route could not move is still asleep, and still wakes from
     // Homeroom; its link answers the ingress controller's own 503 until then.
@@ -270,6 +285,7 @@ async function wakeOnce(config, pool, id, {
   await edgeAnswers(row, { edgeWaitMs, edgePollMs, deps });
   await withSessionLock(pool, lockKey(id), () => pool.query(
     `UPDATE chat_sessions SET staging_asleep_at = NULL, staging_asleep_db_bytes = NULL,
+            staging_sleep_asked_at = NULL,
             last_activity_at = GREATEST(last_activity_at, now())
       WHERE id = $1 AND staging_runtime_name = $2`, [id, name]));
   const ms = Date.now() - startedAt;
