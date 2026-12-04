@@ -669,6 +669,24 @@ export const JOBS: readonly Job[] = Object.freeze([
     run: (_ctx: WorkContext, { pool }: JobDeps) => legacy('services/bench/lane').sweep(pool),
   },
 
+  // ── Demo accounts ──────────────────────────────────────────────────
+  {
+    // Each demo door's copies (services/demo-accounts/copies.js): a run
+    // starts a copy for each door short of its pool, and hands back, one
+    // target per copy, the next step of one being made or the take-down of
+    // one that is done with (its lease over, its presenter signed out, left
+    // waiting too long, or its door closed). A take-down removes an app, so
+    // its lease is long; a step that fails is tried on the next run.
+    name: 'demo-copies', everyMs: MIN, newestOnly: true,
+    run: (_ctx: WorkContext, { pool }: JobDeps) => legacy('services/demo-accounts/copies').sweep(pool),
+    item: {
+      concurrency: 2,
+      maxAttempts: 1,
+      leaseMs: 5 * MIN,
+      run: (ctx: WorkContext, { pool, config }: JobDeps) => legacy('services/demo-accounts/copies').work(config, pool, ctx.input.input),
+    },
+  },
+
   // ── The build's own: what only the newest build may do ──────────────
   {
     // Ready-made apps' images, built ahead under this build's keys

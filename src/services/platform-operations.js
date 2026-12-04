@@ -82,6 +82,7 @@ const OPERATIONS = new Map([
   ['bench.reference', () => require('./bench-reference-operation')],
   ['demo.propose', () => require('./demo-operation')],
   ['demo.reset', () => require('./demo-operation')],
+  ['demoCopy.propose', () => require('./demo-copy-operation')],
   // PR metadata
   ['pr.sync', () => require('./pr-sync-operation')],
   // fork flows
