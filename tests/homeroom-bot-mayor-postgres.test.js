@@ -1765,7 +1765,7 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     // Her week's building time is spent: the follow-up would be paid from it.
     const spent = await ask({ settings: { ...settings, userWeeklyCents: 1 } });
     assert.equal(spent.ok, false);
-    assert.match(spent.error, /^Their building time for this week is used up, so you cannot change it this week\. Nothing was sent or queued\./);
+    assert.match(spent.error, /^Their building time for this week is used up, so you cannot change it this week\. Nothing was sent\./);
     assert.doesNotMatch(spent.error, /\$/, 'no amount of money');
     // Somebody else asking pays from their own week: refused only when theirs is spent too.
     await pool.query('INSERT INTO community_members (community_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [notes.community_id, sam.id]);
@@ -1815,9 +1815,9 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
 
     assert.equal(threadPosts.length, 0, 'nothing was posted for any of them');
     assert.equal(await queueRow(), null, 'and nothing queued');
-    // One change per turn.
+    // One change a message.
     const once = { bot, user: ada, settings, deps: {}, userText: 'drop the pins', cards: [], revised: true };
-    assert.match((await mayor.reviseProposal(pool, once, { proposal: proposal.id, change: 'Drop the pins.' })).error, /^One change per turn\.$/);
+    assert.match((await mayor.reviseProposal(pool, once, { proposal: proposal.id, change: 'Drop the pins.' })).error, /^You already drafted one change for this message, and one message drafts one\./);
   });
 
   // ── #3772, #3768, #3771: the DM of 3 October ──
@@ -1957,7 +1957,7 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     const ctx = (extra = {}) => ({ bot, user: ada, settings, config: CONFIG, deps: { domain: 'app.test' }, cards: [], appIds: new Set(), ...extra });
     const started = await mayor.startRequest(pool, ctx(), { project: 'note-board', number: 6 });
     assert.equal(started.ok, true);
-    assert.equal(started.queued, 'At the front of your queue.');
+    assert.equal(started.when, 'It is the next thing you start.');
     assert.ok(started.status, 'and where it stands');
     const { rows: [q] } = await pool.query('SELECT priority, reason, requested_by FROM homeroom_bot_queue WHERE app_id = $1 AND issue_number = 6', [notes.id]);
     assert.deepEqual(q, { priority: 0, reason: 'dm_start', requested_by: ada.id });
@@ -1967,7 +1967,7 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     assert.match((await mayor.startRequest(pool, ctx({ settings: { ...settings, pausedApps: ['note-board'] } }), { project: 'note-board', number: 6 })).error,
       /^You do not build on Note board/);
     assert.match((await mayor.startRequest(pool, ctx(), { project: 'note-board', number: 999 })).error, /^Note board has no request #999\./);
-    assert.match((await mayor.startRequest(pool, ctx({ started: 'x' }), { project: 'note-board', number: 6 })).error, /^One start per turn\.$/);
+    assert.match((await mayor.startRequest(pool, ctx({ started: 'x' }), { project: 'note-board', number: 6 })).error, /^You already started one for this message, and one message starts one\./);
     await forgetRequests(notes.id, 6);
   });
 
@@ -2347,7 +2347,7 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
       'That is already under this reply for them to decide.');
     assert.equal(adaCtx.moreOffers, undefined);
     assert.match((await mayor.withdrawProposal(pool, withdrawCtx(ada, { withdrew: { proposal: 1 } }), { proposal: share, reason: 'x' })).error,
-      /^One withdrawal per turn\.$/);
+      /^You already offered one withdrawal for this message, and one message offers one\./);
     assert.deepEqual(archives, [], 'an offer withdraws nothing');
   });
 

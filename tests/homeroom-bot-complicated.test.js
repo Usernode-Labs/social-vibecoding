@@ -903,7 +903,7 @@ test('a complicated change, end to end, against the full PostgreSQL schema', { t
     // Somebody else asking is told whose OK it waits on, and nothing starts.
     const other = await mayor.startRequest(pool, ctx(sam), { project: 'chores', number: 12 });
     assert.equal(other.ok, false);
-    assert.match(other.error, /^Its plan waits for @maya to say Build it, and only they can\. Nothing was started; a new look would only plan it again\./);
+    assert.match(other.error, /^Its plan waits for @maya to say Build it, and only they can\. Nothing was started; starting it over would only plan it again\./);
     assert.ok((await runRow(run)).awaiting_go_at, 'still waiting');
     assert.deepEqual(await queued(), []);
     // Its requester asking is Build it, with no card in their DM to decide.

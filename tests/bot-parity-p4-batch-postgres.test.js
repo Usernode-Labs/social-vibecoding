@@ -179,7 +179,7 @@ test('a batch against the full PostgreSQL schema', { timeout: 120000 }, async (t
   const startRequest = async (_pool, ctx, args) => {
     starts.push({ ...args, user: ctx.user.id, bot: ctx.bot.id, started: ctx.started || null });
     if (args.number === 8) return { ok: false, error: 'Only whoever asked for it, or a member, can ask you to start it.' };
-    return { ok: true, queued: 'At the front of your queue.' };
+    return { ok: true, when: 'It is the next thing you start.' };
   };
   const startDeps = { ...deps, startRequest, mayor: { ...require('../src/services/homeroom-bot-mayor') } };
   // Not hers: refused.

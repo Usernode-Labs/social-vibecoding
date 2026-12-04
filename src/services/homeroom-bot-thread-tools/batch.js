@@ -76,7 +76,7 @@ async function workThrough(pool, ctx, args) {
       ...(r.note ? { note: String(r.note).slice(0, MAX_NOTE) } : {}),
       ...(r.why ? { why: r.why } : {}),
     })),
-    ...(out.queued.length ? { readingNow: `Queued to be read again now, at the front of your queue: ${out.queued.map((n) => `#${n}`).join(', ')}. Their rows update when you have read them.` } : {}),
+    ...(out.queued.length ? { readingNow: `You are going through these again now, ahead of anything else waiting: ${out.queued.map((n) => `#${n}`).join(', ')}. Their rows update when you are done with each.` } : {}),
     ...(out.unknown.length ? { notRequests: out.unknown } : {}),
     ...(out.closed.length ? { closedLeftOut: out.closed } : {}),
     ...(out.raise ? {

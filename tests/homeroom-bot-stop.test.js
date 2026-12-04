@@ -113,10 +113,10 @@ test('a tool call is noted only when it left something that stays, in plain word
   note('revise_proposal', {}, { ok: true, drafted: 'x', shown: 'y' });
   assert.deepEqual(did, []);
 
-  note('start_request', { project: 'seed-swap', number: 7 }, { ok: true, queued: 'At the front of your queue.' });
+  note('start_request', { project: 'seed-swap', number: 7 }, { ok: true, when: 'It is the next thing you start.' });
   assert.deepEqual(did, [{ did: 'started work on request #7', stays: 'it carries on' }]);
   // Said once, however often it was called.
-  note('start_request', { project: 'seed-swap', number: 7 }, { ok: true, queued: 'At the front of your queue.' });
+  note('start_request', { project: 'seed-swap', number: 7 }, { ok: true, when: 'It is the next thing you start.' });
   assert.equal(did.length, 1);
 
   const each = (tool, args, result) => botStop.noteDone([], tool, args, result)[0];

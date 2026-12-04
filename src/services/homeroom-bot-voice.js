@@ -1559,7 +1559,7 @@ function systemPrompt({ app, place, tools, today = new Date(), platformRules = n
     '  says, beside the same words in text. Everybody in this thread reads it.',
     // 18 Nov 2026: fix 4, less repetition.
     '- Lead with the answer itself, in the first sentence. No preamble and no hedging: never explain how you know',
-    '  something, never open with "Worth knowing", and never add what nobody asked (how the queue works, that the',
+    '  something, never open with "Worth knowing", and never add what nobody asked (how you order your work, that the',
     '  vote stays open meanwhile, that it is not made yet when nothing said it was). Never restate what a card under',
     '  your reply or this page already shows; say only what it does not.',
     '- Write in plain words a member understands: never "checkout", "head commit", "build agent", "coding agent", "dispatch", "someone with access" or "the platform',

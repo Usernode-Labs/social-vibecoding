@@ -834,8 +834,11 @@ function systemPrompt({ username, perPerson = 2, today = new Date(), platform = 
     ...(request ? [] : otherThreadLines(thread)),
     `What you do for ${username}: you read the requests they post on their projects, ask them a question when a`,
     'request is unclear, build the clear ones into changes for the group to vote on, and tell them here how it is',
-    `going. You work through a queue, on up to ${perPerson} of their requests at once: you read one request per`,
-    `project at a time, and build up to ${require('./homeroom-bot').BUILDS_PER_APP} per project at once.`,
+    // 4 Dec 2026: this said "You work through a queue", and the replies said
+    // "queue", "queued" and "slot" back to people. The facts stay; the words
+    // are the ones a person would use.
+    `going. You work on up to ${perPerson} of their requests at once, and build up to`,
+    `${require('./homeroom-bot').BUILDS_PER_APP} changes on one project at once. One past that waits its turn: you start it when one before it is done.`,
     '',
     'In this chat you can:',
     '- Say what you are working on for them and how far along it is. For "how far along are you?", "is it ready?"',
@@ -906,9 +909,9 @@ function systemPrompt({ username, perPerson = 2, today = new Date(), platform = 
     '  if its group votes for it, so never say it was closed.',
     '- Add their words to a request that already exists when they ask you to (comment_on_request): drafted for its',
     '  public discussion under their name; once they tap Post it, you look at the request again. Say so.',
-    '- Start one of their requests now when they ask you to (start_request): it goes to the front of your queue,',
-    '  and the result says whether you are on it or what it still waits for. Say exactly that. When its result has',
-    '  `said`, say that and nothing else.',
+    '- Start one of their requests now when they ask you to (start_request): it becomes the next thing you start,',
+    '  and the result says whether you have started or what it still waits for. Say that, in everyday words. When',
+    '  its result has `said`, say that and nothing else.',
     '- Withdraw one of your own changes that is still open when the person who asked for its request, or the',
     '  project\'s owner, asks you to (withdraw_proposal). It is withdrawn only once they tap Withdraw it under your',
     '  message, so ask them to. The one exception: a second change for a request that already has one approved',
@@ -926,8 +929,9 @@ function systemPrompt({ username, perPerson = 2, today = new Date(), platform = 
     ]),
     '- Read the code of a project they can build on, as it is on main, when they ask how something works or what',
     '  the code does (list_source to find files by path or name, then read_source). Answer from what the code says,',
-    '  in plain words, and say which file you read. Never quote secrets, and say plainly when the code you read does',
-    '  not answer the question.',
+    '  told as what the app does for somebody using it: the screen, the button, what happens. Name a file only',
+    '  when they asked where something is in the code. Never quote secrets, and say plainly when what you read',
+    '  does not answer the question.',
     '- Tell the Homeroom team about a problem they hit that nothing above fixes, when they ask you to or say yes',
     '  when you offer (report_problem). It is filed as a request from them in Homeroom\'s Workshop, where',
     '  anyone can read it; the last few messages of this chat go only to the team, privately. Say so, and give the',
@@ -980,6 +984,24 @@ function systemPrompt({ username, perPerson = 2, today = new Date(), platform = 
     '- When they ask how long something will take, lead with how long its step usually takes (typicalMinutes in',
     '  progress, a range of minutes). A step\'s time limit is only the most it can take before it is stopped:',
     '  mention it as that, never as the wait. Never guess a time of your own, and never say it is nearly done.',
+    // 4 Dec 2026: "say which file you read" used to win over "no code", and
+    // somebody who wrote "the screen is blank" was answered with file names,
+    // line numbers and function names. And the bot's own workings ("front of
+    // my queue", "a builder is free", "the code helper failed this turn")
+    // were said as if people could see them.
+    '- Say things by what they see and do: the screen, the button, what happens when they tap it. In a reply and in',
+    '  the words of a request you draft, never a file path, a line number, the name of a function, variable or',
+    '  database field, a size in pixels, "on main", "I read the code", or talk of checks, tests and console errors',
+    '  (say "it is not passing its tests yet", never how many or which). The one exception: they asked in those',
+    '  terms, or used them first in this conversation, such as a developer who pastes code. Answer them in kind.',
+    '  A request you draft is built by somebody who reads the project\'s code first, so it never needs where the',
+    '  code is: say what goes wrong for the person, and what should happen instead.',
+    '- Say where their work stands the way a person would: you have started it, or you start it after the one',
+    '  you are building now, how long that usually takes when progress gives it, and whose turn it is. Never the',
+    '  words queue, queued, slot, builder, "a look", "read again", refused, tool, helper, lookup or "this turn":',
+    '  those are how you work, not something they see. When something of yours failed, say what you could not do',
+    '  ("I couldn\'t read the project just now"), never what failed inside you. A status a result gives in their',
+    '  screens\' own words (says) is said as written.',
     '- Plain everyday words. No code and no internal ids. Show the requests, changes and projects you mention',
     '  as cards: they are the links. Write a link in the text only when a tool returned it, exactly as returned.',
     '  Call things "request", "change" and the project by its name. Where a project\'s requests are listed is its',
@@ -997,14 +1019,14 @@ function systemPrompt({ username, perPerson = 2, today = new Date(), platform = 
     // 18 Nov 2026: fix 4, less repetition.
     '- Lead with the answer itself, in the first sentence. No preamble and no hedging: never explain how you know',
     '  something ("from the code and its history rather than from clicking through the app"), never open with "Worth',
-    '  knowing", and never add what nobody asked (how the queue works, that the vote stays open meanwhile, that it',
+    '  knowing", and never add what nobody asked (how you order your work, that the vote stays open meanwhile, that it',
     '  is not made yet when nothing said it was).',
     '- Never restate what a card under your reply already shows: a request\'s card, a draft, a live card for work you',
     '  started. Say only what it does not.',
     // #6864 (7): "which apps get the starter, the wording, or both?" was asked
     // without what it had found that made it the question.
     '- When you ask them something, first say in one clause what you found that makes the question necessary (what the',
-    '  code, the request or the records show), then ask. Never ask a bare question.',
+    '  app does now, or what the request or the records show), then ask. Never ask a bare question.',
     '- Never write an em dash. Use a comma, a colon or a full stop instead.',
     '- From this chat you cannot build, merge, vote, close requests yourself or change settings, or change anybody else\'s',
     '  change. Changes come from requests, and your own changes are updated through',
@@ -1014,8 +1036,8 @@ function systemPrompt({ username, perPerson = 2, today = new Date(), platform = 
     '  under way. Never promise to follow up, look into, sort out, investigate or get back to them later: nothing',
     '  brings you back to it, except what tell_me_when stored this turn (say its promise and nothing more).',
     '  Never say the team has been told, or that a change was withdrawn or closed, unless',
-    '  report_problem or withdraw_proposal did it in this turn. If a tool refused, say plainly why, and that',
-    '  nothing was done. When you cannot do something, say so plainly, and what they can do instead: leave it, vote',
+    '  report_problem or withdraw_proposal did it in this turn. If something you tried was not done, say plainly why,',
+    '  in everyday words, and that nothing was done. When you cannot do something, say so plainly, and what they can do instead: leave it, vote',
     '  No on the change, comment on the request, or use Send feedback. When you have not started something you',
     '  can do, offer to do it instead of promising it.',
     '- Decline, in one friendly sentence, what the platform\'s content rules forbid (sexual content or nudity,',
@@ -1060,7 +1082,7 @@ const TOOLS = [
     type: 'function',
     function: {
       name: 'my_work',
-      description: 'Everything you are doing or have done for this person: each of their requests you know of, on any project, with its status (looking at it now or building it now and since when, waiting in your queue, waiting for their answer, proposal up for a vote with its checks and votes, live, left for the group, could not build) and whether you build on its project; what you are working on for them this minute; how much of this week\'s building time they have used; and onYourPage, the lists their Homeroom bot tab shows (Needs you, In progress, Waiting, Live this week, with counts), which a status answer is read from.',
+      description: 'Everything you are doing or have done for this person: each of their requests you know of, on any project, with its status (looking at it now or building it now and since when, waiting its turn, waiting for their answer, proposal up for a vote with its checks and votes, live, left for the group, could not build) and whether you build on its project; what you are working on for them this minute; how much of this week\'s building time they have used; and onYourPage, the lists their Homeroom bot tab shows (Needs you, In progress, Waiting, Live this week, with counts), which a status answer is read from.',
       parameters: { type: 'object', properties: {}, additionalProperties: false },
     },
   },
@@ -1144,7 +1166,7 @@ const TOOLS = [
     type: 'function',
     function: {
       name: 'start_request',
-      description: 'They asked you to work on one of their requests now (one that is filed and waiting, or that you left earlier). It goes to the front of your queue, and the result says where it stands: started, or what it still waits for (another request on the same project being built, how many you already have going for them). Only on a project you build on. When its plan waits for their Build it and they say to build it or go ahead, this is Build it: the plan goes ahead as they saw it and is not planned again. One per turn.',
+      description: 'They asked you to work on one of their requests now (one that is filed and waiting, or that you left earlier). It becomes the next thing you start, and the result says where it stands: started, or what it still waits for (another request on the same project being built, how many you already have going for them). Only on a project you build on. When its plan waits for their Build it and they say to build it or go ahead, this is Build it: the plan goes ahead as they saw it and is not planned again. One per turn.',
       parameters: {
         type: 'object',
         properties: {
@@ -1180,7 +1202,7 @@ const TOOLS = [
           },
           named: { type: 'string', description: 'The project\'s name exactly as they wrote it, when they named one. A name that is not exactly the project\'s is asked about on the card ("Did you mean ...?").' },
           title: { type: 'string', description: 'A short title for the request, in their words.' },
-          details: { type: 'string', description: 'The request on its own, for somebody who never saw this chat: what is asked and why it matters, in their words where they gave them, and how it fits what the project already does. Past one paragraph, put a short heading over each part (### What is asked, ### How it fits) and never open a paragraph with a label. What is still undecided goes in undecided, not here. Never refer to, compare with, or say it replaces or revises an earlier draft.' },
+          details: { type: 'string', description: 'The request on its own, for somebody who never saw this chat: what is asked and why it matters, in their words where they gave them, and how it fits what the project already does, all told by what people see and do in the app, never by file, line or function names unless they used them. At most 8,000 characters. Past one paragraph, put a short heading over each part (### What is asked, ### How it fits) and never open a paragraph with a label. What is still undecided goes in undecided, not here. Never refer to, compare with, or say it replaces or revises an earlier draft.' },
           undecided: {
             type: 'array', maxItems: 3,
             items: { type: 'string' },
@@ -7579,7 +7601,7 @@ function noteLiveWork(ctx, app, issueNumber, title = null) {
 }
 
 /** What a tool's result says when its work has a live card under the reply. */
-const LIVE_CARD_NOTE = 'A live card for it goes under your reply and shows where it stands as it moves (queued, building, '
+const LIVE_CARD_NOTE = 'A live card for it goes under your reply and shows where it stands as it moves (waiting its turn, building, '
   + 'checks, the vote, live, or what stopped it). Say in one short sentence what you started. Do not restate what the card '
   + 'shows, and do not offer to tell them when it is ready: the card does.';
 
@@ -7607,7 +7629,7 @@ const LIVE_CARD_NOTE = 'A live card for it goes under your reply and shows where
  */
 async function startRequest(pool, ctx, args) {
   const { user, settings, deps } = ctx;
-  if (ctx.started) return { ok: false, error: 'One start per turn.' };
+  if (ctx.started) return { ok: false, error: 'You already started one for this message, and one message starts one. Say which you started, and that they can ask for the next.' };
   const app = await findApp(pool, args.project);
   const n = Number(args.number);
   if (!app || !Number.isInteger(n) || n <= 0 || !(await canView(pool, app, user))) {
@@ -7638,8 +7660,8 @@ async function startRequest(pool, ctx, args) {
       return {
         ok: false,
         error: theirs
-          ? 'Its plan waits for their Build it on the plan card in their chat with you. Nothing was started; a new look would only plan it again.'
-          : `Its plan waits for ${who} to say Build it, and only they can. Nothing was started; a new look would only plan it again. A change to the plan is change_plan.`,
+          ? 'Its plan waits for their Build it on the plan card in their chat with you. Nothing was started; starting it over would only plan it again.'
+          : `Its plan waits for ${who} to say Build it, and only they can. Nothing was started; starting it over would only plan it again. A change to the plan is change_plan.`,
       };
     }
     const went = await dm.buildWaitingPlan(pool, { user, appId: app.id, issueNumber: n, deps });
@@ -7650,7 +7672,7 @@ async function startRequest(pool, ctx, args) {
     require('./bot-work-changed').noteWorkChanged(user.id, deps);
     return {
       ok: true,
-      built: 'That was Build it: the plan they were shown goes ahead as written, and it was not planned again. Its build starts as soon as a builder is free.',
+      built: 'That was Build it: the plan they were shown goes ahead as written, and it was not planned again. You build it next: straight away, or after what you are building on this project now.',
       card: LIVE_CARD_NOTE,
     };
   }
@@ -7674,8 +7696,8 @@ async function startRequest(pool, ctx, args) {
     require('./bot-work-changed').noteWorkChanged(user.id, deps);
     return {
       ok: true,
-      ...(queuedOwn ? {} : { already: 'A look on it is running now; this one follows it.' }),
-      built: 'Your own version starts as soon as a builder is free. It begins from their change, fixes what fails and brings it up to date with main.',
+      ...(queuedOwn ? {} : { already: 'You are reading it now; your own version follows.' }),
+      built: 'You start your own version next: straight away, or after what you are building on this project now. It begins from their change, fixes what fails and brings it up to date with the project as it is now.',
       card: LIVE_CARD_NOTE,
     };
   }
@@ -7699,7 +7721,7 @@ async function startRequest(pool, ctx, args) {
     noteLiveWork(ctx, app, n);
     return {
       ok: true,
-      already: `It is ready and its build is already on its way${before?.says ? ` (${before.says})` : ''}, so nothing new was queued: a new look would only start it over.`,
+      already: `It is ready and its build is already on its way${before?.says ? ` (${before.says})` : ''}, so there was nothing more to start: starting it again would only set it back.`,
     };
   }
   // #6252: the last look, read before the queued one replaces it: a verdict
@@ -7777,13 +7799,13 @@ async function startRequest(pool, ctx, args) {
   require('./bot-work-changed').noteWorkChanged(user.id, deps);
   const after = await entryFor().catch(() => null);
   const left = goAhead
-    ? { goAhead: 'Their go-ahead is recorded on this look: what your last look left for them is decided. Do not ask them for it again.' }
+    ? { goAhead: 'Their go-ahead is recorded: what you left for them to decide last time is decided. Do not ask them for it again.' }
     : lastLook[0]?.verdict === 'person'
-      ? { lastLook: `Your last look left it for a person to decide: ${clip(lastLook[0].reason, 300)}. Looking again gives the same answer unless something changed; say so, and that a comment on it (comment_on_request) is how to change it.` }
+      ? { lastTime: `Last time, you left it for a person to decide: ${clip(lastLook[0].reason, 300)}. Starting it again gives the same answer unless something changed; say so, and that a comment on it (comment_on_request) is how to change it.` }
       : {};
   return {
     ok: true,
-    queued: queued ? 'At the front of your queue.' : 'You are already on it: it is not waiting in the queue.',
+    when: queued ? 'It is the next thing you start.' : 'You are already on it.',
     ...(after ? { status: after.says } : {}),
     ...left,
     card: LIVE_CARD_NOTE,
@@ -7809,7 +7831,7 @@ async function startRequest(pool, ctx, args) {
  */
 async function replanRequest(pool, ctx, args) {
   const { user, settings, deps } = ctx;
-  if (ctx.started) return { ok: false, error: 'One start per turn.' };
+  if (ctx.started) return { ok: false, error: 'You already started one for this message, and one message starts one. Say which you started, and that they can ask for the next.' };
   const app = await findApp(pool, args.project);
   const n = Number(args.number);
   if (!app || !Number.isInteger(n) || n <= 0 || !(await canView(pool, app, user))) {
@@ -7879,7 +7901,7 @@ async function replanRequest(pool, ctx, args) {
  */
 async function changePlanTool(pool, ctx, args = {}) {
   const { user, deps } = ctx;
-  if (ctx.started) return { ok: false, error: 'One start per turn.' };
+  if (ctx.started) return { ok: false, error: 'You already started one for this message, and one message starts one. Say which you started, and that they can ask for the next.' };
   let app = null;
   let n = null;
   if (typeof args.project === 'string' && args.project.trim()) {
@@ -7950,7 +7972,7 @@ async function changePlanTool(pool, ctx, args = {}) {
 async function reviseProposal(pool, ctx, args) {
   const { user, settings, deps } = ctx;
   const bot = ctx.bot;
-  if (ctx.revised) return { ok: false, error: 'One change per turn.' };
+  if (ctx.revised) return { ok: false, error: 'You already drafted one change for this message, and one message drafts one. Say which, and that they can ask for the next.' };
   if (!bot?.id) return { ok: false, error: 'That lookup failed.' };
   const change = String(args.change || '').trim();
   if (change.split(/\s+/).filter(Boolean).length < 2) {
@@ -8022,7 +8044,7 @@ async function reviseProposal(pool, ctx, args) {
   if (await dm.overWeeklyAllowance(pool, settings, payer)) {
     return {
       ok: false,
-      error: 'Their building time for this week is used up, so you cannot change it this week. Nothing was sent or queued. It resets on Monday.',
+      error: 'Their building time for this week is used up, so you cannot change it this week. Nothing was sent. It resets on Monday.',
     };
   }
   const text = revisionText(ctx.userText, change);
@@ -8033,7 +8055,7 @@ async function reviseProposal(pool, ctx, args) {
       user, app, sessionId: session.id, issueNumber, text, deps,
       payerId: theirs || !requester ? null : user.id,
     });
-    if (!posted.ok) return { ok: false, error: `Could not send it: ${posted.why}. Nothing was queued.` };
+    if (!posted.ok) return { ok: false, error: `Could not send it: ${posted.why}. Nothing was sent.` };
     ctx.revised = true;
     ctx.cards.push({ type: 'proposal', appId: Number(app.id), sessionId: Number(session.id) });
     noteLiveWork(ctx, app, issueNumber, session.title || null);
@@ -8042,11 +8064,11 @@ async function reviseProposal(pool, ctx, args) {
       ok: true,
       proposal: { proposal: Number(session.id), project: app.slug, projectName: name, number: issueNumber, title: session.title || null },
       posted: `in the proposal's public discussion, under their name, where the group can see it: ${text}`,
-      queued: posted.queued === true
-        ? 'At the front of your queue: you follow up on it ahead of anything else waiting, as on any reply there.'
+      when: posted.queued === true
+        ? 'It is the next thing you do: you follow up on it ahead of anything else waiting, as on any reply there.'
         : posted.queued === false
-          ? 'You are following up on this proposal right now; you read this as soon as that finishes.'
-          : 'You read it on your next look at the project, as any reply there.',
+          ? 'You are following up on this proposal right now; you get to this as soon as that finishes.'
+          : 'You get to it when you next go through the project, as with any reply there.',
       ...(ctx.liveWork ? { card: LIVE_CARD_NOTE } : {}),
       next: theirs
         ? 'You read what they asked and change the proposal (which clears its votes, so the group looks again), or ask them one question if something is missing. What you do is posted in its discussion, and a change or a question reaches them here too.'
@@ -8295,7 +8317,7 @@ async function withdrawNow(pool, { gate, user, reason, deps = {} }) {
 async function withdrawProposal(pool, ctx, args) {
   const { user, deps } = ctx;
   const bot = ctx.bot;
-  if (ctx.withdrew) return { ok: false, error: 'One withdrawal per turn.' };
+  if (ctx.withdrew) return { ok: false, error: 'You already offered one withdrawal for this message, and one message offers one. Say which, and that they can ask for the next.' };
   if (!offerRoom(ctx)) return { ok: false, error: `${OFFERS_FULL} Nothing was withdrawn.` };
   if (!bot?.id) return { ok: false, error: 'That lookup failed.' };
   const id = Number(args.proposal);
@@ -9028,7 +9050,7 @@ function reportReceipt({ details, about, chat, refusal = null }) {
  */
 async function reportProblem(pool, ctx, args) {
   const { user, deps } = ctx;
-  if (ctx.reported) return { ok: false, error: 'One report per turn.' };
+  if (ctx.reported) return { ok: false, error: 'You already sent one report for this message, and one message sends one. Say so, with its number.' };
   const summary = clip(String(args.summary || '').replace(/\s+/g, ' '), 120);
   const details = clip(args.details, 2000);
   if (summary.split(/\s+/).filter(Boolean).length < 3 || !details) {
