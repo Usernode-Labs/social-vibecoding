@@ -36642,3 +36642,276 @@ html:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"][data-ws-
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--list-head-fade)), transparent);
   mask-image: linear-gradient(to bottom, #000 calc(100% - var(--list-head-fade)), transparent);
 }
+
+/* ══ ONE THREAD, EVERY STEP (4 Dec 2026) ══
+   A private thread with Homeroom bot holds a change's whole story, so its
+   page says where each change stands and what can be done about it:
+
+     - THE HEAD'S LINES (features/messages/thread-changes.tsx): the changes
+       going in the thread, inside the head card, under a hairline. One line
+       is open, with the five steps under it (Ask, Plan, Build, Vote, Live)
+       and the way to its public thread; the others are folded to their
+       step's name and the turn. The turn is the one tag (`.one-tag`), which
+       this block only places.
+     - THE PLAN CARD, THE DRAFT CARD (bot-plan-offer.tsx,
+       draft-changes-card.tsx): one card look for both, a small heading over
+       a title, numbered lines, then the card's buttons, which are the bot
+       cards' own (`.messages-bot-answers`).
+     - small lines: words that pressed a button, an earlier card folded, how
+       many approvals are in.
+     - THE EDITOR BUTTON (editor-button.tsx), dark while its pane is open.
+
+   Phone first; from 768px only the sizes step down, as rows do. Every colour
+   is a token that already turns in the dark, so there is no dark rule here.
+   The reply box is untouched: it stays the foot of the discussion card. */
+
+/* The head card takes a second row: its lines are its last child, as wide
+   as the card. The card is measured whole (thread-head-fit.ts), so the page
+   starts under the lines. */
+html:root :is(#ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) .dev-request-bar .messages-thread-header:has(> .thread-changes) { flex-wrap: wrap; row-gap: 0; }
+.messages-thread-header > .thread-changes { flex: 0 0 100%; order: 10; margin-top: 10px; }
+/* Where the head keeps room at its start for the way back (a phone), the
+   lines do not: they start at the card's own edge, under the disc. */
+html:root:not(.side-panel-beside-ai) :is(#ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card):has(> .dev-request-back:not(:empty)) .dev-request-bar .messages-thread-header > .thread-changes {
+  flex-basis: calc(100% + 46px);
+  margin-inline-start: -46px;
+}
+.thread-changes {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  /* On a phone the lines take at most about a third of the screen, the head
+     with them about two fifths; more than fits scrolls inside the head,
+     over the summary, which stays in sight. */
+  max-height: min(32dvh, 17rem);
+  border-top: 1px solid var(--app-sheet-line);
+}
+.thread-changes-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.thread-changes-more { flex: none; }
+.thread-change + .thread-change,
+.thread-changes-more { border-top: 1px solid var(--app-sheet-line); }
+.thread-change-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 6px 0;
+  background: none;
+  text-align: start;
+  cursor: pointer;
+}
+/* The title gives way first: whose turn it is is never cut short for it. */
+.thread-change-names { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.thread-change-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1rem;
+  line-height: 1.3125rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.thread-change-app {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--text-muted);
+}
+.thread-change-brief { flex: 0 1 auto; min-width: 0; max-width: 62%; display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.thread-change-stepword { flex: none; font-size: 0.8125rem; line-height: 1.125rem; color: var(--text-secondary); }
+/* The open line says its step in the row of steps under it. */
+.thread-change[data-open] .thread-change-stepword { display: none; }
+html:root .thread-change-brief > .thread-change-turn { flex: 0 1 auto; min-width: 0; }
+/* IN THE HEAD CARD the working tag's mark is still. The head is measured
+   only once nothing in it is moving (thread-head-fit.ts waits for every
+   animation under it to finish), and a mark that turns without end never
+   finishes: with one in the head the page was never told the head's height,
+   and the opening card lay under it. The words say it is under way. */
+.messages-thread-header > .thread-changes .thread-change-turn > .dc-status-spinner-arc { animation: none; }
+.thread-change-body { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 2px 0 12px; }
+.thread-change-steps {
+  align-self: stretch;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.thread-change-step { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.thread-change-seg { height: 5px; border-radius: 999px; background: var(--one-line); }
+.thread-change-step[data-state="done"] .thread-change-seg { background: var(--one-ink-3); }
+.thread-change-step[data-state="now"] .thread-change-seg { background: var(--lit-ink); }
+.thread-change[data-live] .thread-change-step .thread-change-seg { background: var(--state-ok); }
+.thread-change-step-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  font-size: 0.6875rem;
+  line-height: 0.875rem;
+  color: var(--text-muted);
+}
+.thread-change-step[data-state="now"] .thread-change-step-name { font-weight: 600; color: var(--text-primary); }
+.thread-change-check { flex: none; width: 10px; height: 10px; }
+.thread-change-open,
+.bot-plan-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 0.8125rem;
+  line-height: 1;
+  font-weight: 600;
+  color: var(--text-primary);
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: inset 0 0 0 1px var(--one-field-line, var(--app-sheet-line));
+}
+.thread-changes-more {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  color: var(--text-secondary);
+}
+.thread-changes-sum { min-width: 0; font-weight: 600; color: var(--text-primary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thread-changes-all { flex: none; min-height: 36px; padding: 0 2px; background: none; font-weight: 600; color: var(--text-secondary); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+:is(.thread-change-head, .thread-changes-all, .thread-change-open, .bot-plan-link, .bot-plan-wrong, .bot-earlier-line):focus-visible { outline: 2px solid var(--one-link-line, var(--accent)); outline-offset: 2px; border-radius: 8px; }
+@media (hover: hover) {
+  :is(.thread-change-open, .bot-plan-link):hover { background: var(--one-quiet, var(--dc-raised)); }
+  .thread-changes-all:hover { color: var(--text-primary); }
+}
+/* SCROLLED, the head tightens, and so do its lines: every line folds to its
+   step's name and its turn, so the thread keeps its room. */
+.dev-request[data-thread-head-tight] .messages-thread-header > .thread-changes { margin-top: 6px; }
+.dev-request[data-thread-head-tight] .thread-change-body { display: none; }
+.dev-request[data-thread-head-tight] .thread-change[data-open] .thread-change-stepword { display: inline; }
+.dev-request[data-thread-head-tight] .thread-change-head { min-height: 40px; padding-block: 4px; }
+.dev-request[data-thread-head-tight] .thread-change-app { display: none; }
+/* Three lines at most while scrolled, whatever Show all listed; the summary says the rest. */
+.dev-request[data-thread-head-tight] .thread-change:nth-child(n+4) { display: none; }
+/* WITH THE KEYBOARD UP there is room for one line: the first, folded. */
+html:is(.un-kb, .platform-kb-open) .thread-change-body,
+html:is(.un-kb, .platform-kb-open) .thread-change ~ .thread-change,
+html:is(.un-kb, .platform-kb-open) .thread-changes-more,
+html:is(.un-kb, .platform-kb-open) .thread-change-app { display: none; }
+html:is(.un-kb, .platform-kb-open) .thread-change[data-open] .thread-change-stepword { display: inline; }
+html:is(.un-kb, .platform-kb-open) .thread-change-head { min-height: 40px; padding-block: 4px; }
+/* A change that is live says so once: its tag, not its step's name too. */
+html:root .thread-change[data-turn="live"] .thread-change-stepword { display: none; }
+/* Beside the chat (not the bot tab's own page) the lines stand loose under
+   the thread's plain header, where its note stood. */
+.thread-changes.thread-changes-loose { flex: none; padding: 0 16px; border-top: 0; border-bottom: 1px solid var(--app-sheet-line); }
+
+/* THE EDITOR BUTTON: the head's word pill; dark while its pane is open. A
+   head with it, Artifacts, the menu and the close button gives its title
+   room first, as a head narrower still already does. */
+html:root :is(#ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) .dev-request-bar .messages-thread-header .messages-thread-action.messages-thread-preview[data-thread-editor][aria-pressed="true"] {
+  background: var(--one-tag-strong-bg);
+  color: var(--one-tag-strong-ink);
+  box-shadow: none;
+}
+.messages-thread-action[data-thread-editor][aria-busy="true"] { opacity: .6; }
+@media (min-width: 768px) {
+  @container bot-thread-bar (max-width: 420px) {
+    html:root :is(#ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) .dev-request-bar > .messages-thread-header[data-reply-head]:has(> [data-thread-editor]) { gap: 6px; }
+    .dev-request-bar > .messages-thread-header[data-reply-head]:has(> [data-thread-editor]) .dev-thread-bar-text { min-width: 0; }
+    .dev-request-bar > .messages-thread-header[data-reply-head]:has(> [data-thread-editor]) .dev-thread-exits::before { display: none; }
+  }
+}
+
+/* THE PLAN CARD AND THE DRAFT CARD: one look. A box inside the discussion
+   card, so the hairline alone and no lift of its own. */
+.bot-plan-offer,
+.draft-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 480px;
+  margin-top: 4px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: var(--messages-surface);
+  box-shadow: inset 0 0 0 1px var(--app-sheet-line);
+}
+/* The draft card is not a message's: it stands in the replies with a row's own inset. */
+.draft-card { margin: 8px 16px; }
+.bot-plan-eyebrow { margin: 0; font-size: 0.8125rem; line-height: 1.125rem; color: var(--text-muted); }
+.bot-plan-title { margin: -4px 0 0; font-size: 1.0625rem; line-height: 1.375rem; font-weight: 700; letter-spacing: -0.005em; color: var(--text-primary); overflow-wrap: anywhere; }
+.bot-plan-project { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin: -4px 0 0; font-size: 0.8125rem; line-height: 1.125rem; color: var(--text-muted); }
+.bot-plan-wrong { min-height: 32px; padding: 0; background: none; font-size: 0.8125rem; font-weight: 600; color: var(--text-secondary); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.bot-plan-details { font-size: 0.875rem; line-height: 1.3125rem; color: var(--text-secondary); }
+.bot-plan-details > :first-child { margin-top: 0; }
+.bot-plan-details > :last-child { margin-bottom: 0; }
+.bot-plan-steps { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.bot-plan-steps > li { display: flex; align-items: flex-start; gap: 9px; font-size: 0.875rem; line-height: 1.25rem; color: var(--text-primary); }
+.bot-plan-n {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--one-quiet, var(--dc-raised));
+  font-size: 0.6875rem;
+  line-height: 1;
+  font-weight: 700;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.bot-plan-step { min-width: 0; overflow-wrap: anywhere; }
+.bot-plan-acts { margin-top: 4px; }
+/* A link among a card's buttons stands as tall as they do. */
+html:root .bot-plan-acts > .bot-plan-link { min-height: 36px; }
+.bot-plan-acts button:disabled { opacity: .55; cursor: default; filter: none; }
+/* On a card the quiet answers are outlined: the card's ground is their own
+   fill in the dark, where a filled one would be bare words. */
+.messages-bot-answers.bot-plan-acts .messages-bot-secondary { background: transparent; box-shadow: inset 0 0 0 1px var(--one-field-line, var(--app-sheet-line)); }
+.draft-card-note { margin: 2px 0 0; padding-top: 10px; border-top: 1px solid var(--app-sheet-line); font-size: 0.8125rem; line-height: 1.125rem; color: var(--text-muted); }
+.bot-plan-replaced { margin: 4px 0 0; font-size: 0.8125rem; line-height: 1.125rem; color: var(--text-muted); }
+
+/* Small lines: words that pressed a button, how many approvals are in. */
+.bot-pressed { margin: 6px 0 0; font-size: 0.75rem; line-height: 1rem; color: var(--text-muted); }
+.bot-ready-count { margin: 0; font-size: 0.9375rem; line-height: 1.25rem; font-weight: 600; color: var(--text-primary); }
+
+/* An earlier card of the same change, folded to its line. */
+.bot-earlier { min-width: 0; }
+.bot-earlier-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  margin-inline: 16px;
+  padding: 0;
+  background: none;
+  font-size: 0.8125rem;
+  line-height: 1.125rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.bot-earlier-check { flex: none; width: 14px; height: 14px; }
+.bot-earlier-chevron { flex: none; width: 14px; height: 14px; transition: transform 160ms ease; }
+.bot-earlier[data-bot-earlier="open"] .bot-earlier-chevron { transform: rotate(180deg); }
+@media (hover: hover) { .bot-earlier-line:hover { color: var(--text-primary); } }
+@media (prefers-reduced-motion: reduce) { .bot-earlier-chevron { transition: none; } }
+:where(html[data-motion="reduce"]) .bot-earlier-chevron { transition: none; }
+
+/* From 768px rows read at a desktop's distance: a size down, as every row. */
+@media (min-width: 768px) {
+  .thread-changes { max-height: min(40dvh, 19rem); }
+  .thread-change-head { min-height: 44px; }
+  .thread-change-title { font-size: 0.9375rem; line-height: 1.25rem; }
+  .thread-change-open, .bot-plan-link { min-height: 32px; padding: 0 12px; }
+  .bot-plan-title { font-size: 1rem; line-height: 1.3125rem; }
+}

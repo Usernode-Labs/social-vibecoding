@@ -72,6 +72,8 @@ const OPERATIONS = new Map([
   ['proposal.commit', () => require('./proposal-commit-operation')],
   // 20 Nov 2026 (live-draft review, C): a live draft's Update proposal
   ['draft.update', () => require('./live-draft-update-operation')],
+  // 4 Dec 2026: a live draft's Undo last change (live-drafts.js undoEdit)
+  ['draft.undo', () => require('./live-drafts').undoOperation],
   // git-host flows
   ['suggestBack.open', () => require('./suggest-back-operation')],
   ['upstream.open', () => require('./upstream-operation')],

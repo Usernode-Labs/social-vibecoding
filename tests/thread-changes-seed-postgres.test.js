@@ -1,0 +1,101 @@
+'use strict';
+
+// 4 Dec 2026 (one thread, every step): the staging seed the before & after
+// shots open a private thread with three changes from (src/db/migrate.js
+// seedStagingThreadChanges). Against the full schema: the shots' member
+// fixture's thread holds three plan cards, and the thread's read
+// (private-thread-changes.js changesFor) gives its head one line for each:
+// the request being built, the one posted and held, the plan still waiting
+// for its answer. A second boot adds nothing; outside staging it writes
+// nothing; and a copy without the hold's table keeps the thread.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const { Pool } = require('pg');
+
+const DSN = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL || 'postgres://postgres:postgres@127.0.0.1:5432/postgres';
+
+test('the thread changes seed, against the full schema', { timeout: 120000 }, async (t) => {
+  const admin = new Pool({ connectionString: DSN, connectionTimeoutMillis: 2000 });
+  try { await admin.query('SELECT 1'); } catch (err) {
+    await admin.end();
+    if (process.env.TEST_DATABASE_URL) throw err;
+    t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check'); return;
+  }
+  const dbName = 'thread_changes_seed_' + crypto.randomBytes(6).toString('hex');
+  await admin.query(`CREATE DATABASE ${dbName}`);
+  const url = new URL(DSN); url.pathname = '/' + dbName;
+  const pool = new Pool({ connectionString: String(url), max: 4 });
+  pool.on('error', () => {});
+  const env = process.env.USERNODE_ENV;
+  t.after(async () => {
+    process.env.USERNODE_ENV = env;
+    await pool.end();
+    await admin.query(`DROP DATABASE ${dbName}`);
+    await admin.end();
+  });
+  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
+  const { seedStagingBotFiledLiveCard, seedStagingThreadChanges } = require('../src/db/migrate');
+  const { changesFor } = require('../src/services/private-thread-changes');
+
+  const user = async (name, synthetic = false) => (await pool.query(
+    'INSERT INTO users (username, password, is_synthetic) VALUES ($1, \'x\', $2) RETURNING id', [name, synthetic])).rows[0];
+  const member = await user('usernode-capture');
+  await user('homeroom_bot', true);
+  await pool.query(
+    `INSERT INTO apps (name, slug, status, created_by, self_hosted) VALUES ('Homeroom', 'homeroom', 'running', $1, TRUE)`,
+    [member.id]);
+
+  process.env.USERNODE_ENV = 'production';
+  await seedStagingThreadChanges(pool);
+  assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM bot_cards')).rows[0].n, 0, 'nothing outside staging');
+
+  process.env.USERNODE_ENV = 'staging';
+  // The request it builds on, and the chat it is said in, are the seed before it's.
+  await seedStagingBotFiledLiveCard(pool);
+  await seedStagingThreadChanges(pool);
+  await seedStagingThreadChanges(pool);
+  const { rows: cards } = await pool.query(
+    `SELECT c.status, c.issue_number, c.title, m.thread_root_id, m.content, m.metadata
+       FROM bot_cards c JOIN conversation_messages m ON m.id = c.message_id
+      WHERE c.kind = 'file_request' ORDER BY c.id`);
+  assert.deepEqual(cards.map((c) => [c.status, c.issue_number]), [['done', 9131], ['done', 9132], ['open', null]],
+    'three plan cards, and a second boot adds nothing');
+  const rootId = Number(cards[0].thread_root_id);
+  assert.ok(cards.every((c) => Number(c.thread_root_id) === rootId), 'all in one thread');
+  assert.ok(cards.every((c) => c.title.startsWith('Staging demo:') && c.content.includes('Staging demo:')), 'obviously fake');
+  // Each is the plan card the client draws, naming its own row.
+  for (const c of cards) {
+    const bot = c.metadata.homeroomBot;
+    assert.equal(bot.kind, 'confirm');
+    assert.equal(bot.planOffer.title, c.title);
+    assert.equal(bot.planOffer.steps.length, 3);
+    assert.match(c.content, /\*\*Homeroom\*\* · new request: Staging demo:/);
+  }
+  assert.deepEqual(cards.map((c) => c.metadata.homeroomBot.outcome?.state || null), ['filed', 'posted', null]);
+
+  const { rows: [thread] } = await pool.query(
+    `SELECT p.state, p.result_ref, p.app_id, p.title FROM private_threads p WHERE p.root_message_id = $1`, [rootId]);
+  assert.deepEqual([thread.state, Number(thread.result_ref)], ['filed', 9131]);
+  assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM bot_request_holds WHERE issue_number = 9132 AND lifted_at IS NULL')).rows[0].n, 1);
+
+  // The thread's head: one line for each change, the oldest first.
+  const changes = await changesFor(pool, { user: { id: member.id }, rootId });
+  assert.deepEqual(changes.map((c) => [c.kind, c.step, c.turn]).sort(), [
+    ['plan', 'plan', 'you'],
+    ['request', 'plan', 'posted'],
+    ['request', changes.find((c) => c.number === 9131)?.step, changes.find((c) => c.number === 9131)?.turn],
+  ].sort());
+  const built = changes.find((c) => c.number === 9131);
+  assert.ok(built && built.turn !== 'posted' && built.turn !== 'you', 'the request the bot queued is the bot\'s to move');
+  assert.equal(built.href, '#app/homeroom/dev/issues/9131');
+  assert.equal(changes.find((c) => c.kind === 'plan').href, undefined, 'a plan is not public yet');
+
+  // A copy without the hold's table (the before side of the shots) keeps the thread.
+  await pool.query('DROP TABLE bot_request_holds');
+  await pool.query('DELETE FROM private_threads WHERE root_message_id = $1', [rootId]);
+  await seedStagingThreadChanges(pool);
+  assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM private_threads WHERE root_message_id = $1', [rootId])).rows[0].n, 1);
+});

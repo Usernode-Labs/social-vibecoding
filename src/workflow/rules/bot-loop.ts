@@ -273,13 +273,25 @@ export const planHoldActiveSql = (p: string) => `${p}.about_kind = 'request' AND
                                                    WHERE phm.thread_root_id = ${p}.root_message_id
                                                      AND phm.deleted_at IS NULL), ${p}.created_at))
               > NOW() - make_interval(days => ${PLAN_HOLD_DAYS})`;
+// 4 Dec 2026 (one thread, every step): a request its person posted from
+// their private thread without asking for it to be built (the plan card's
+// "Just post it": bot_request_holds, homeroom-bot-mayor.js) is held the same
+// way, with no clock: until they say Build it (the card it was posted from,
+// "Let the bot build it now" on its page, or start_request in the chat) or a
+// plan is posted on it (`lifted_at`). Whoever asks for it now, it waits for
+// the person who posted it.
+export const postedHoldSql = (appId: string, issueNumber: string) => `EXISTS (
+       SELECT 1 FROM bot_request_holds brh
+        WHERE brh.app_id = ${appId} AND brh.issue_number = ${issueNumber}
+          AND brh.lifted_at IS NULL)`;
 // `holds_bot` was set because the thread's person asked for the request;
 // `person` (who asks for it now) keeps it so if that ever changes.
-export const planHoldSql = (appId: string, issueNumber: string, person: string) => `EXISTS (
+export const planHoldSql = (appId: string, issueNumber: string, person: string) => `(EXISTS (
        SELECT 1 FROM private_threads ph
         WHERE ph.app_id = ${appId} AND ph.about_number = ${issueNumber}
           AND (${person} IS NULL OR ph.user_id = ${person})
-          AND ${planHoldActiveSql('ph')})`;
+          AND ${planHoldActiveSql('ph')})
+       OR ${postedHoldSql(appId, issueNumber)})`;
 
 // ── The lane's candidates ───────────────────────────────────────────────
 

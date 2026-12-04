@@ -234,6 +234,48 @@ These go:
 
 The first-version line in a project's channel stays.
 
+### Amended 4 Dec 2026: a request posted from a private thread is followed there
+
+Decision 6 and the list above took a request's news out of the chat with the
+bot. One kind of request is the exception from 4 Dec 2026: one its requester
+posted from a private thread with the bot (the plan card there: its decided
+`file_request` card names the request), or one they opened a thread about.
+That thread is the request's **thread home** (`homeroom-bot-dm.js`
+`threadHomeOf`: the requester's own thread, not done, of a kind that is a
+conversation about work; the newest when there are several). Every other
+request is exactly as quiet as before, and a first version's thread is
+unchanged.
+
+What a thread home is told, and how:
+
+- **One card per piece of work, updated in place.** The request's activity
+  card is said in the home (`homeroom-bot-activity.js` `sendCard`,
+  `startCard`). Progress is the card's: no "Reading it." or "Built. Testing
+  it" lines are added, and a posted plan, a build waiting its turn, a build
+  the bot is already trying again and a preview being retried say nothing.
+- **A new message only when the bot needs the person or it is done**
+  (`relayIssuePost`, through `sendDm`'s `home`): its question; a complicated
+  plan to agree, with Build it (`sendPlanCard`); the change ready to approve
+  (the ready card, unchanged); a stop (a build that did not finish, with Try
+  again, Change the plan and Drop it; checks a person must look at; a change
+  that needs a look; a request the project may already cover, with the close
+  offer it always had; the week's building time used up, once a week, with
+  Drop it); live; and how the request ended, when it ended another way.
+- **Nothing rings twice.** A message in a thread home rings nothing itself:
+  the request's stage rings its requester's bell, as it does for every
+  request (`services/work-state.js`). It counts as unread in the thread.
+- **A home that is gone gets nothing.** A thread marked done is no home, and
+  news for a home whose first message was deleted is not sent anywhere else.
+
+Votes, from the same thread: typing "approve" under the ready card casts
+their Yes as its button does (`approveByWords`); Nudge reminds the people a
+change still waits on, once a day per change per asker
+(`POST /api/conversations/homeroom-bot/nudge/:sessionId`, remembered as an
+`events` row, `vote_nudge`); the bot comes back once per version, a day after
+their Yes, while it still waits on others (`sweepWaitingVotes`); and a vote
+against the change is said there with the voter's reason
+(`noteVoteAgainst`, from the vote route).
+
 ### Step 4, built 11 Nov 2026
 
 One posting function, append-only (`src/services/bot-post.js`, migration

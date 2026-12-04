@@ -1,0 +1,14 @@
+-- 4 Dec 2026: a live draft can carry a title (services/live-drafts.js open).
+-- A draft was named only by its first edit's summary, so one opened to do a
+-- named piece of work ("Dark mode for the recipe list") showed in its
+-- thread's draft bar and on the thread's list of changes as whatever the bot
+-- happened to save first, or as nothing at all before its first edit.
+--
+--   title  what the draft is for, in a few plain words: set when the draft
+--          is opened and never rewritten by a later open of the same draft;
+--          NULL for a draft opened without one, as every draft before this
+--          was, which is then named as before.
+--
+-- Only ADDS a nullable column, so a build from before keeps reading and
+-- writing live_drafts as it did. The table stays staging:private.
+ALTER TABLE live_drafts ADD COLUMN IF NOT EXISTS title TEXT;

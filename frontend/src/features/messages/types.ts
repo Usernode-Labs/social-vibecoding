@@ -234,6 +234,33 @@ export interface HomeroomBotMeta {
    * it as a card that follows it live (./bot-live-card.tsx).
    */
   liveWork?: BotLiveWork;
+  /**
+   * 4 Dec 2026 (one thread, every step): the request and its plan in one
+   * card, on a project the bot builds on (kind `confirm`). Drawn by
+   * ./bot-plan-offer.tsx in place of the request's card and its buttons.
+   */
+  planOffer?: BotPlanOffer;
+  /** 4 Dec 2026: typed words pressed one of the card's buttons (./bot-pressed.tsx). */
+  pressed?: BotPressed;
+}
+
+/** 4 Dec 2026: what a plan card would build (services/homeroom-bot-mayor.js offer_request). */
+export interface BotPlanOffer {
+  title: string;
+  /** One to five short lines, in order. */
+  steps?: string[];
+  /** They are not a member of the project yet: the tap joins them first. */
+  join?: boolean;
+  /** The card offers "Work on it in the editor first". */
+  editor?: boolean;
+  /** The project is the bot's guess. */
+  guess?: boolean;
+}
+
+/** 4 Dec 2026: the button a person's typed words pressed. */
+export interface BotPressed {
+  button: 'build' | 'post' | 'no' | 'start' | 'approve' | 'editor';
+  by: 'words';
 }
 
 /** 18 Nov 2026: what came of an offer (services/homeroom-bot-mayor.js settleOnCard). */
@@ -253,7 +280,12 @@ export interface BotOutcome {
   text: string;
   /** 4 Dec 2026: the same words as a fixed line's code, when they are one (./bot-words.ts). */
   words?: BotLineWords;
-  state: 'done' | 'declined' | 'failed';
+  /**
+   * 4 Dec 2026 (one thread, every step): a plan card's own states. `filed`:
+   * posted and the build asked for; `posted`: posted, nobody building it;
+   * `editor`: taken to the editor (./bot-plan-offer.tsx planOutcome).
+   */
+  state: 'done' | 'declined' | 'failed' | 'filed' | 'posted' | 'editor';
   kind?: string;
   issueNumber?: number;
   filedNext?: BotFiledNext;
@@ -371,8 +403,11 @@ export interface HomeroomBotAction {
    * 1 Nov 2026: `design` (the screen picker) retired: the bot draws a screen from words.
    * `make` opens the sheet that makes the project a design's card offers
    * (`makeProject`), in place (./bot-make.tsx).
+   * 4 Dec 2026 (one thread, every step): `nudge` reminds the people a change
+   * still waits on (`sessionId`), at most once a day; the button then reads
+   * "Nudged" (./api.ts nudgeChange).
    */
-  type: 'server' | 'open' | 'prompt' | 'preview' | 'vote' | 'reply' | 'invite' | 'withdraw' | 'make';
+  type: 'server' | 'open' | 'prompt' | 'preview' | 'vote' | 'reply' | 'invite' | 'withdraw' | 'make' | 'nudge';
   target?: string;
   sessionId?: number;
   epoch?: number;

@@ -12,15 +12,18 @@ const { drainGuard } = require('../services/lifecycle');
 // person's own: a draft is theirs alone until they Propose it.
 //
 //   GET  /api/live-drafts?rootId=<n>     the thread's open draft, or null, and whether drafts are on
-//   POST /api/live-drafts {rootId, proposal?}  open the thread's draft (or answer the one already open);
+//   POST /api/live-drafts {rootId, proposal?, title?}  open the thread's draft (or answer the one already open);
 //                                        `proposal`, a PR number in the thread's project, starts it from
 //                                        that proposal instead of main (24 Nov 2026, live-drafts.js open);
+//                                        `title` names a new draft (4 Dec 2026; one already open keeps its own);
 //                                        `start`: New chat's Live preview button opened it, with no words
 //                                        sent for the person, so the thread says it is starting, or why
 //                                        not (4 Dec 2026, live-drafts.js sayStarted)
 //   POST /api/live-drafts/:id/preview    they opened its preview: bring it up to the draft's head
 //   POST /api/live-drafts/:id/propose    put it up for a vote, as their own change
 //   POST /api/live-drafts/:id/update     move its proposal to the draft's head (20 Nov 2026, C)
+//   POST /api/live-drafts/:id/undo       take back its newest change, while the proposal does not hold it
+//                                        (4 Dec 2026, live-drafts.js undoLast)
 //   POST /api/live-drafts/:id/close      put it away (a proposal it made stays up for a vote)
 function liveDraftRoutes(config) {
   const router = Router();
@@ -65,7 +68,11 @@ function liveDraftRoutes(config) {
       // The same gate as Homeroom bot's open_app_preview: read in the thread's project.
       const proposalNumber = req.body?.proposal == null ? null : idOf(req.body.proposal);
       if (req.body?.proposal != null && !proposalNumber) return res.status(400).json({ ok: false, error: 'bad_proposal' });
-      const out = await liveDrafts.open(pool, config, { user: req.user, rootId, ...(proposalNumber ? { proposalNumber } : {}) });
+      // 4 Dec 2026: what the draft is for, kept on a new draft only.
+      const title = typeof req.body?.title === 'string' && req.body.title.trim() ? req.body.title : null;
+      const out = await liveDrafts.open(pool, config, {
+        user: req.user, rootId, ...(proposalNumber ? { proposalNumber } : {}), ...(title ? { title } : {}),
+      });
       if (req.body?.start === true) await liveDrafts.sayStarted(pool, { user: req.user, rootId, out });
       res.status(out.status).json(out.body);
     } catch (err) { failed(res, 'Open', err); }
@@ -104,6 +111,19 @@ function liveDraftRoutes(config) {
       const out = await liveDrafts.updateProposal(pool, config, { user: req.user, draftId: id });
       res.status(out.status).json(out.body);
     } catch (err) { failed(res, 'Update', err); }
+  });
+
+  // 4 Dec 2026: the draft's newest change taken back, while its proposal
+  // does not hold it. Nothing public changes: the proposal is not touched,
+  // so there is no join gate here, as there is none on Close.
+  router.post('/api/live-drafts/:id/undo', drainGuard, conversationActionLimiter, sameOriginBrowserOnly, async (req, res) => {
+    if (!req.user) return res.status(401).json({ error: 'Sign in first' });
+    const id = idOf(req.params.id);
+    if (!id) return res.status(404).json({ ok: false, error: 'no_draft' });
+    try {
+      const out = await liveDrafts.undoLast(pool, config, { user: req.user, draftId: id });
+      res.status(out.status).json(out.body);
+    } catch (err) { failed(res, 'Undo', err); }
   });
 
   router.post('/api/live-drafts/:id/close', conversationActionLimiter, sameOriginBrowserOnly, async (req, res) => {

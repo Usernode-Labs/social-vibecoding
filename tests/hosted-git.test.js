@@ -244,3 +244,25 @@ test('a change\'s branch that did not come across reads as gone, live; pushed ba
   const missingRepo = { query: async () => ({ rows: [{ branch_name: 'dev/x', repo_url: 'https://git.example.test/apps/no-such-repo' }] }) };
   assert.equal(await codeMissing.branchGone(missingRepo, { id: 8 }), null);
 });
+
+// 4 Dec 2026: a live draft's undo puts back a change that made a new file
+// (live-drafts.js undoEdit), so a pushed file can be one to take out.
+test('pushFiles: a file given as { path, delete: true } is taken out, in the same commit as the files written', async (t) => {
+  stubCreateApi(t);
+  await github.createRepo('apps', 'undo-1');
+  await github.createBranch('apps', 'undo-1', 'dev/draft');
+  const made = await github.pushFiles('apps', 'undo-1', [
+    { path: 'server.js', content: 'v2\n' }, { path: 'public/dark.css', content: 'body{}\n' },
+  ], { branch: 'dev/draft', message: 'Dark mode' });
+  const undone = await github.pushFiles('apps', 'undo-1', [
+    { path: 'server.js', content: 'v1\n' }, { path: 'public/dark.css', delete: true },
+  ], { branch: 'dev/draft', message: 'Undo: Dark mode' });
+  assert.deepEqual(await github.getCommitParents('apps', 'undo-1', undone.sha), [made.sha], 'one commit on top');
+  assert.equal(await github.getFileContent('apps', 'undo-1', 'public/dark.css', undone.sha), null);
+  assert.equal(await github.getFileContent('apps', 'undo-1', 'server.js', undone.sha), 'v1\n');
+  assert.equal(await github.getFileContent('apps', 'undo-1', 'public/dark.css', made.sha), 'body{}\n', 'the earlier commit still has it');
+  assert.deepEqual((await github.listRepoFiles('apps', 'undo-1', 'dev/draft')).files.map((f) => f.path).sort(), ['README.md', 'server.js']);
+  // One that is not there is not an error: nothing to take out.
+  const noop = await github.pushFiles('apps', 'undo-1', [{ path: 'never.txt', delete: true }], { branch: 'dev/draft', message: 'Nothing' });
+  assert.equal(await github.getCommitTree('apps', 'undo-1', noop.sha), await github.getCommitTree('apps', 'undo-1', undone.sha));
+});

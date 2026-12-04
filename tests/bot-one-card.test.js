@@ -213,7 +213,8 @@ test('what came of a tapped offer is said on its card, as its record', async () 
 test('settleOffer answers a tap on its card, and typed words with words', () => {
   const src = read('src/services/homeroom-bot-mayor.js');
   const settle = src.slice(src.indexOf('async function settleOffer('), src.indexOf('// 18 Nov 2026: what a tapped no leaves'));
-  assert.match(settle, /const inPlace = tapped && !!action\.message_id;\n  const ack = inPlace\n    \? \(content, extra = \{\}\) => settleOnCard\(pool, dm, \{ action, user, content, extra \}\)\n    : sendAck;/);
+  // 4 Dec 2026 (one thread, every step): words that press a plan card's button change the card as the tap does.
+  assert.match(settle, /const inPlace = \(tapped \|\| plan\) && !!action\.message_id;\n  const ack = inPlace\n    \? \(content, extra = \{\}\) => settleOnCard\(pool, dm, \{ action, user, content, extra \}\)\n    : sendAck;/);
   assert.match(settle, /if \(inPlace\) await settleOnCard\(pool, dm, \{ action, user, content: DECLINED_LINES\[action\.kind\] \|\| DECLINED_LINES\.file_request, extra: \{ declined: true \} \}\);/);
   assert.match(settle, /const filedLine = `Filed as request #\$\{filed\.issueNumber\}\.`;/);
   // A second tap, or one already decided, is still answered with words.

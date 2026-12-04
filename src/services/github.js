@@ -586,12 +586,17 @@ async function pushFiles(owner, repo, files, { branch = 'main', message = 'Initi
   const { data: baseCommit } = await octokit.rest.git.getCommit({ owner, repo, commit_sha: latestCommitSha });
   const baseTreeSha = baseCommit.tree.sha;
 
-  const tree = files.map((f) => ({
-    path: f.path,
-    mode: '100644',
-    type: 'blob',
-    content: f.content,
-  }));
+  // 4 Dec 2026: a file given as { path, delete: true } is taken out of the
+  // tree (a null sha, as createProposalCommit removes one): a live draft's
+  // undo puts back a change that made a new file (live-drafts.js undoEdit).
+  const tree = files.map((f) => (f.delete
+    ? { path: f.path, mode: '100644', type: 'blob', sha: null }
+    : {
+      path: f.path,
+      mode: '100644',
+      type: 'blob',
+      content: f.content,
+    }));
 
   const { data: newTree } = await octokit.rest.git.createTree({ owner, repo, tree, base_tree: baseTreeSha });
 

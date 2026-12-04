@@ -377,11 +377,14 @@ test('B and C against the full PostgreSQL schema', { timeout: 180000 }, async (t
     const tapped = await conversations.sendMessage(pool, maya, await chatOf(maya), { content: 'File it', reply_to_id: offered.messageId });
     const card = await mayor.decideOffer(pool, CONFIG, { bot, user: maya, settings, message: tapped.message, deps: {} });
     assert.equal(created.length, 1, 'filed');
-    // 5 Nov 2026 (docs/plans/bot-one-model.md, step 4): no request card in
-    // her chat with the bot; the tap's answer is the reply saying it is filed,
-    // and the request keeps what was asked, which its page leads with.
+    // 4 Dec 2026 (one thread, every step): the request is followed in the
+    // thread it was planned in, so what answers is its own card there; the
+    // plan card says what it became. The request keeps what was asked,
+    // which its page and its card lead with.
     const { rows: [meta] } = await pool.query('SELECT metadata FROM conversation_messages WHERE id = $1', [card.messageId]);
-    assert.equal(meta.metadata.homeroomBot.kind, 'filed');
+    assert.equal(meta.metadata.homeroomBot.kind, 'activity');
+    const { rows: [planned] } = await pool.query('SELECT metadata FROM conversation_messages WHERE id = $1', [offered.messageId]);
+    assert.deepEqual(planned.metadata.homeroomBot.outcome, { text: 'Filed as request #41.', state: 'filed', kind: 'filed', issueNumber: 41 });
     const { rows: [recorded] } = await pool.query(
       'SELECT asked_text FROM homeroom_bot_requesters WHERE app_id = $1 AND issue_number = $2', [app.id, 41],
     );

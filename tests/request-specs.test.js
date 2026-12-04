@@ -222,7 +222,12 @@ test('the first post opens a paused, branchless record linked to the request, an
   // in a private thread, so the wait lifts (private-threads.js liftHold).
   const committed = sqls.lastIndexOf('COMMIT');
   assert.ok(committed > 0);
-  assert.ok(sqls.slice(committed + 1).every((sql) => /^UPDATE private_threads\b/.test(sql)), 'nothing else after the commit');
+  // 4 Dec 2026: and so does the hold of a request posted without asking for
+  // it to be built (bot_request_holds, liftPostedHold).
+  assert.ok(sqls.slice(committed + 1).every((sql) => /^UPDATE (?:private_threads|bot_request_holds)\b/.test(sql)), 'nothing else after the commit');
+  const posted = pool.calls.find((c) => /^UPDATE bot_request_holds\b/.test(c.sql));
+  assert.match(posted.sql, /SET lifted_at = NOW\(\), lifted_by = \$3\s+WHERE app_id = \$1 AND issue_number = \$2 AND lifted_at IS NULL/);
+  assert.deepEqual(posted.params, [9, 4041, 'plan', null]);
   const lift = pool.calls.find((c) => /^UPDATE private_threads\b/.test(c.sql));
   assert.match(lift.sql, /SET hold_lifted_at = NOW\(\), hold_lifted_by = \$3/);
   assert.deepEqual(lift.params, [9, 4041, 'plan', null]);

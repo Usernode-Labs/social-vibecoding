@@ -68,6 +68,36 @@ export interface LiveDraft {
    * the person's own, which the draft is on from the start.
    */
   builtOn?: { sessionId: number; prNumber: number | null; open: boolean; merged: boolean; linked: boolean } | null;
+  /** 4 Dec 2026 (one thread, every step): what it is for, when it was opened with a title. */
+  title?: string | null;
+  /** 4 Dec 2026: what is in it, oldest first, and whether its proposal holds each (./draft-changes-card.tsx). */
+  changes?: LiveDraftChange[];
+}
+
+/** One change of a live draft: its number, what it did, and whether the vote has it. */
+export interface LiveDraftChange {
+  n: number;
+  summary: string;
+  inProposal: boolean;
+}
+
+/**
+ * Pure (4 Dec 2026): a draft's changes as its card lists them, oldest first.
+ * A draft from a server that does not send them yet has none, and so has a
+ * malformed list: the card then says how many edits it holds, by `edits`.
+ */
+export function draftChangesOf(draft: { changes?: unknown } | null | undefined): LiveDraftChange[] {
+  const list = draft && Array.isArray(draft.changes) ? draft.changes : [];
+  const out: LiveDraftChange[] = [];
+  for (const entry of list) {
+    if (!entry || typeof entry !== 'object') continue;
+    const row = entry as Record<string, unknown>;
+    const n = Number(row.n);
+    const summary = typeof row.summary === 'string' ? row.summary.trim() : '';
+    if (!Number.isSafeInteger(n) || n <= 0 || !summary) continue;
+    out.push({ n, summary, inProposal: row.inProposal === true });
+  }
+  return out;
 }
 
 /** Pure (C): whether a draft is still shown: open, or up for a vote and still edited. */
@@ -189,8 +219,18 @@ let shownSession: number | null = null;
 
 /** A thread's live draft (open, or up for a vote and still edited), or null. */
 export async function readLiveDraft(rootId: number): Promise<LiveDraft | null> {
-  const out = await call<{ draft: LiveDraft | null }>(`/api/live-drafts?rootId=${encodeURIComponent(String(rootId))}`);
-  return out.draft || null;
+  return (await readLiveDraftState(rootId)).draft;
+}
+
+/**
+ * 4 Dec 2026 (one thread, every step): the thread's draft, and whether one
+ * can be started there (`enabled`: drafts are on and the thread's project
+ * takes one, routes/live-drafts.js), which is what the thread head's Editor
+ * button asks before it is drawn (./editor-button.tsx).
+ */
+export async function readLiveDraftState(rootId: number): Promise<{ draft: LiveDraft | null; enabled: boolean }> {
+  const out = await call<{ draft: LiveDraft | null; enabled?: boolean }>(`/api/live-drafts?rootId=${encodeURIComponent(String(rootId))}`);
+  return { draft: out?.draft || null, enabled: out?.enabled === true };
 }
 
 /**
@@ -212,10 +252,29 @@ export async function startLiveDraft(rootId: number): Promise<LiveDraft | null> 
   // draft (useLiveDraft): the server's `opened` frame may be here and gone
   // before the thread's pane is.
   if (draft) startedRoot = Number(rootId);
+  draftStarted(draft);
   return draft;
 }
 // The thread whose draft this page just started, until its watcher has opened the preview.
 let startedRoot: number | null = null;
+
+/**
+ * A DRAFT THIS PAGE JUST STARTED, HANDED TO ITS THREAD (4 Dec 2026). What
+ * startLiveDraft does once the server has answered, for the two ways that
+ * start one beside a thread already open: the thread head's Editor button
+ * (./editor-button.tsx) and a plan card's "Work on it in the editor first"
+ * (./bot-plan-offer.tsx), whose answer carries the draft. The thread's
+ * watcher hears it as it hears the server's own `opened` frame, so the
+ * preview comes up beside the chat; with no watcher yet (New chat), the
+ * thread's first read brings it up (`startedRoot`).
+ */
+export function draftStarted(draft: LiveDraft | null | undefined): void {
+  if (!draft || !liveDraftShown(draft)) return;
+  startedRoot = Number(draft.rootId);
+  noteDraft(draft);
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(LIVE_DRAFT_EVENT, { detail: { draft, opened: true } }));
+}
 
 /** Show a live draft's preview beside its thread (the Artifacts column's row). */
 export function openLivePreview(draft: LiveDraft) {
@@ -278,6 +337,31 @@ function paneOn(sessionId: number | null): boolean {
 }
 
 /**
+ * Pure (4 Dec 2026): whether the preview pane shows a draft: it is open, and
+ * on the draft's own change. A pane that does not say whose it is (an older
+ * open) is the draft's when this page last opened that one.
+ */
+export function paneShowsDraft(
+  pane: { open?: boolean; sessionId?: number | null },
+  sessionId: number | null | undefined,
+  lastShown: number | null,
+): boolean {
+  if (!sessionId || !pane.open) return false;
+  return pane.sessionId == null ? lastShown === sessionId : pane.sessionId === sessionId;
+}
+
+/** Whether the editor's pane is open on this draft now: the thread head's Editor button is pressed while it is. */
+export function useDraftPaneOpen(draft: LiveDraft | null | undefined): boolean {
+  const pane = useSyncExternalStore(stagingStore.subscribe, stagingStore.get, stagingStore.get);
+  return paneShowsDraft(pane, draft?.sessionId ?? null, shownSession);
+}
+
+/** Put the editor's pane away; the draft stays open (the pane's own × does the same). */
+export function closeLivePreview(): void {
+  if (stagingStore.get().open) (window as any).AppView?.closeStagingOverlay?.();
+}
+
+/**
  * Pure (24 Nov 2026): what a `live_draft_changed` frame does to the preview.
  * 'open' brings it up (ensureStaging asks the server again), 'reload' points
  * the frame at the draft's newest edit, null leaves it. A preview still
@@ -333,7 +417,17 @@ async function reloadPreview(sessionId: number | null, slug: string) {
  * preview up, and a saved edit reloads it. Null while there is none.
  */
 export function useLiveDraft(rootId: number | null | undefined): LiveDraft | null {
+  return useLiveDraftState(rootId).draft;
+}
+
+/**
+ * 4 Dec 2026 (one thread, every step): the same watcher, with whether a
+ * draft can be started in the thread (`enabled`, false until the server has
+ * said so), for the thread head's Editor button.
+ */
+export function useLiveDraftState(rootId: number | null | undefined): { draft: LiveDraft | null; enabled: boolean } {
   const [draft, setDraft] = useState<LiveDraft | null>(null);
+  const [enabled, setEnabled] = useState(false);
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
   const lastLive = useRef<LiveDraft['live']>(null);
@@ -342,8 +436,10 @@ export function useLiveDraft(rootId: number | null | undefined): LiveDraft | nul
   const load = useCallback(async () => {
     if (!rootId) return;
     try {
-      const next = await readLiveDraft(rootId);
+      const read = await readLiveDraftState(rootId);
+      const next = read.draft;
       if (!alive.current) return;
+      setEnabled(read.enabled);
       setDraft(liveDraftShown(next) ? next : null);
       noteDraft(next);
       // Started from New chat's Live preview a moment ago: its preview comes
@@ -357,6 +453,7 @@ export function useLiveDraft(rootId: number | null | undefined): LiveDraft | nul
 
   useEffect(() => {
     setDraft(null);
+    setEnabled(false);
     void load();
   }, [load]);
 
@@ -371,6 +468,8 @@ export function useLiveDraft(rootId: number | null | undefined): LiveDraft | nul
       lastLive.current = next.live;
       setDraft(shown ? next : null);
       noteDraft(next);
+      // This thread's watcher has it: the first read need not bring it up again.
+      if (detail.opened && startedRoot === Number(rootId)) startedRoot = null;
       const step = draftPreviewStep({
         draft: next, last, opened: !!detail.opened, reload: !!detail.reload,
         paneHere: paneOn(next.sessionId), framed: frameShowsPreview(),
@@ -382,7 +481,7 @@ export function useLiveDraft(rootId: number | null | undefined): LiveDraft | nul
     return () => window.removeEventListener(LIVE_DRAFT_EVENT, heard);
   }, [rootId]);
 
-  return draft;
+  return { draft, enabled };
 }
 
 /** What the bar did besides drawing, for an open thread of theirs: it draws nothing. */
@@ -394,10 +493,11 @@ export function LiveDraftWatch({ rootId, onDraft }: { rootId: number; onDraft?: 
 
 /** What a live draft's preview can do to it: Propose or Update proposal, and Discard draft. */
 export interface LiveDraftActs {
-  busy: 'propose' | 'update' | 'close' | null;
+  busy: 'propose' | 'update' | 'undo' | 'close' | null;
   /** Why the last of them failed, said on the header's line. */
   error: string | null;
-  act: (what: 'propose' | 'update') => Promise<void>;
+  /** 4 Dec 2026: `undo` takes back the draft's newest change (its card in the thread, ./draft-changes-card.tsx). */
+  act: (what: 'propose' | 'update' | 'undo') => Promise<void>;
   /** Asks first, then ends the draft (POST /api/live-drafts/:id/close). */
   discard: () => Promise<void>;
   /**
@@ -427,13 +527,20 @@ export function useLiveDraftActs(draft: LiveDraft | null): LiveDraftActs {
   const failed = (err: any) => {
     if (alive.current) setError(err?.said || t('messages:liveDraft.error'));
   };
-  const act = async (what: 'propose' | 'update') => {
+  const act = async (what: 'propose' | 'update' | 'undo') => {
     if (!draft) return;
     setBusy(what);
     setError(null);
     try {
       const out = await call<{ draft: LiveDraft }>(`/api/live-drafts/${draft.id}/${what}`, { method: 'POST', body: '{}' });
-      if (out?.draft) noteDraft(out.draft, draft.sessionId);
+      if (out?.draft) {
+        noteDraft(out.draft, draft.sessionId);
+        // Its thread's watcher reads the same answer, so the card in the
+        // thread and the preview's header agree at once.
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent(LIVE_DRAFT_EVENT, { detail: { draft: out.draft } }));
+        }
+      }
     } catch (err) { failed(err); } finally { if (alive.current) setBusy(null); }
   };
   const discard = async () => {

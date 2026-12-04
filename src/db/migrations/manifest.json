@@ -675,6 +675,21 @@
       "id": "preview-sleep-asked",
       "sha256": "8bca8a90e865baae56eb45eb24125cac99ad72ce83d0206f978408d7b49edb08",
       "schemaSha256": "fa7c214fe03b87b7bc10adacca007cda29e277585e3f328936360931fb2f801a"
+    },
+    {
+      "id": "live-drafts-title",
+      "sha256": "2d26cb0d8f94d074e58e82a4ac25b123d7d819bfa95a5458c5dba962058fc004",
+      "schemaSha256": "5dbb69437a2fdc580ba70691b365091ff8dcdcbf0b67fb152723a9bda6c6c5a5"
+    },
+    {
+      "id": "live-drafts-undo",
+      "sha256": "e16cbe00f274d43640f5f0e2d505dcae0eb738db851f70a9e9afab060a7729a8",
+      "schemaSha256": "3a797d1617c656ee31638f14655e7524264199fdbbb7dfd98b57ac56476430bd"
+    },
+    {
+      "id": "bot-request-holds",
+      "sha256": "1ba1070eedd6e0613d0ab68e12a7f3c062b263d07822098b846ccbab00e90391",
+      "schemaSha256": "fdac1ca4f8cd7b50c0ba3fcfdeb0ff460fa25f7ce7fce7da8d4b5e3cb4e3e3d5"
     }
   ]
 }

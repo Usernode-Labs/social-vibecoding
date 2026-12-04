@@ -1105,7 +1105,7 @@ const VOICE_TAP = new Map<string, { status: number; error: string }>([
 const DM_TAP = new Map<string, { status: number; error: string }>([
   ['no_such_choice', { status: 404, error: 'No such choice' }],
   ['already_decided', { status: 409, error: 'already_decided' }],
-  ['wrong_choice', { status: 400, error: 'choice must be yes, no or build' }],
+  ['wrong_choice', { status: 400, error: 'choice must be yes, no, post or build' }],
 ]);
 // A refusal names its `code` (the machine's reason) too, for the line the
 // buttons leave behind in the reader's language (step 3, 11 Nov 2026).

@@ -119,6 +119,10 @@ const int = (v: unknown, what: string) => {
 };
 const optInt = (v: unknown) => (Number.isInteger(v) && (v as number) > 0 ? (v as number) : null);
 
+// What a tap may choose: an offer's yes or no, a plan card's "Just post it",
+// and Build it under a first version's plan.
+const TAP_CHOICES = ['yes', 'no', 'post', 'build'];
+
 const EVENTS = {
   // They wrote in their DM with the bot. `attempt`: 0 (a later try is the
   // instance's own timer).
@@ -130,8 +134,11 @@ const EVENTS = {
   TryAgain: () => ({}),
   // A tap under one of the bot's offers (or Build it under a plan).
   Tapped: (p: any) => {
-    const choice = ['yes', 'no', 'build'].includes(p?.choice) ? p.choice as string : null;
-    if (!choice) throw new Error('choice must be yes, no or build');
+    // 4 Dec 2026 (one thread, every step): `post`, a plan card's "Just post
+    // it" (the request is posted and nobody builds it; homeroom-bot-mayor.js
+    // settleOffer). Whether the card offers it is the tap's own check there.
+    const choice = TAP_CHOICES.includes(p?.choice) ? p.choice as string : null;
+    if (!choice) throw new Error('choice must be yes, no, post or build');
     const answers = Array.isArray(p?.answers)
       ? p.answers.slice(0, 2).map((a: unknown) => (typeof a === 'string' ? a.slice(0, 200) : null)) : [];
     return { userId: int(p?.userId, 'userId'), actionId: int(p?.actionId, 'actionId'), choice, answers };
@@ -375,6 +382,8 @@ const tapGuard = (s: DState, e: Event<any>, f: Facts, ctx: TransitionContext): C
   const d = s.name === NONE ? null : (s as Live).data;
   if (a.status !== 'open' || d?.taps[String(a.id)]) return reject('already_decided');
   if (a.kind === 'build_plan' ? e.payload.choice !== 'build' : e.payload.choice === 'build') return reject('wrong_choice');
+  // "Just post it" is a request draft's alone.
+  if (e.payload.choice === 'post' && a.kind !== 'file_request') return reject('wrong_choice');
   return ok();
 };
 const tapped = (s: DState, e: Event<any>): Outcome<DState> => {

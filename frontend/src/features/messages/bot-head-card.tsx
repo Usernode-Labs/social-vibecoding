@@ -181,7 +181,7 @@ export function foldsDraft(head: BotHead): boolean {
  * button that shows the whole of it. Drawn closed, so the first render is
  * the same everywhere.
  */
-function DraftFold({ rest, children }: { rest: string; children: ReactNode }) {
+export function DraftFold({ rest, children }: { rest: string; children: ReactNode }) {
   const t = useMessages('messages');
   const [open, setOpen] = useState(false);
   const gist = draftGist(rest);

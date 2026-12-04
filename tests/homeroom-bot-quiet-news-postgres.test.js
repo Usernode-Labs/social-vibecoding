@@ -15,6 +15,11 @@
 // quiet rule are checked on that bell: the request's name falls back to
 // Homeroom's own copy (BELL_FACTS_SQL), read each time, and the quiet rule
 // reads the look's run (quietBell: its read_reason, the builder it named).
+//
+// 4 Dec 2026: one kind of request is said in the chat again: one posted from
+// a private thread, or with a thread opened about it, hears its news in that
+// thread (tests/bot-thread-home-postgres.test.js). The requests here have no
+// such thread, and stay exactly as quiet.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -110,6 +115,8 @@ test('the bot\'s news names its request, and quiet news rings nobody', { timeout
     );
     const sent = await dm.relayIssuePost({ pool, app, issueNumber: 5308, kind: 'person', bot, dm: { reason: 'A design call.' } });
     assert.deepEqual([sent.quiet, sent.messageId], [true, null], 'nothing in her chat with the bot');
+    assert.equal(await dm.threadHomeOf(pool, { appId: app.id, issueNumber: 5308, userId: ada.id }), null,
+      'it was posted from no private thread: it has no thread home');
     const [row] = await looked(5308, 'person', 'A design call.');
     assert.ok(row, 'her bell rings from its stage');
     const words = notifyCopy.botMomentCopy(row.detail);

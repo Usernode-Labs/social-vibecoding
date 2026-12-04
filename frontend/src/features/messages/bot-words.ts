@@ -38,6 +38,11 @@ const LINES: Record<string, (w: BotLineWords) => string | null> = {
   filed_line_waits: (w) => (w.project ? translate('messages:bot.words.filedLineWaits', project(w)) : null),
   offer_request: (w) => (w.project ? translate('messages:bot.words.offerRequest', project(w)) : null),
   offer_guess: (w) => (w.project ? translate('messages:bot.words.offerGuess', project(w)) : null),
+  // One thread, every step (4 Dec 2026): the plan card's lead, and what it
+  // says once its request is posted without a build or went to the editor.
+  plan_offer: (w) => (w.project ? translate('messages:bot.words.planOffer', project(w)) : null),
+  posted_waits: (w) => (w.number ? translate('messages:bot.words.postedWaits', number(w)) : null),
+  editor_working: () => translate('messages:bot.words.editorWorking'),
   opened_draft_request: (w) => (w.project ? translate('messages:bot.words.openedDraftRequest', project(w)) : null),
   opened_draft_reply: (w) => (w.project ? translate('messages:bot.words.openedDraftReply', project(w)) : null),
   about_request: (w) => (w.number ? translate('messages:bot.words.aboutRequest', number(w)) : null),

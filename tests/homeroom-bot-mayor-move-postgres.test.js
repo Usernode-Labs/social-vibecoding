@@ -179,13 +179,13 @@ test('#4239: moving a request about Homeroom itself to Homeroom\'s own board', {
       [ears.id, n, ada.id, title],
     );
   }
-  async function turn(text, steps) {
+  async function turn(text, steps, more = {}) {
     const { message } = await conversations.sendMessage(pool, ada, opened.conversationId, { content: text });
     return mayor.runDmTurn(pool, CONFIG, {
       bot, user: ada, settings, conversationId: opened.conversationId, message,
       deps: {
         chat: scripted(steps), apiKey: 'sk-test', sleep: async () => {}, schedule: () => {},
-        openMcp: async () => { throw new Error('no grant'); }, domain: 'app.test',
+        openMcp: async () => { throw new Error('no grant'); }, domain: 'app.test', ...more,
       },
     });
   }
@@ -515,10 +515,13 @@ test('#4239: moving a request about Homeroom itself to Homeroom\'s own board', {
   });
 
   await t.test('#4501: a project named inexactly is asked about on the card; its exact name files as before', async () => {
+    // Where the bot does not build, the card is the File it card, and a
+    // guessed project is asked about on it, as before.
+    const notBuilt = { liveSvc: { isLiveFor: () => false } };
     const guessed = await read(await turn('file this on ear trainr: show interval names', [
       [['offer_request', { project: 'ear-trainer', named: 'Ear Trainr', title: 'Show interval names', details: 'Name each interval.', doneWhen: ['It does what was asked.'] }]],
       [['reply', { text: 'Here is what I would file.' }]],
-    ]));
+    ], notBuilt));
     const meta = guessed.metadata.homeroomBot;
     assert.equal(meta.question, 'Did you mean Ear trainer?');
     assert.deepEqual(meta.actions.map((a) => [a.id, a.label, a.type]), [
@@ -530,9 +533,26 @@ test('#4239: moving a request about Homeroom itself to Homeroom\'s own board', {
     const exact = await read(await turn('file this on ear trainer: show chord names', [
       [['offer_request', { project: 'ear-trainer', named: 'ear-trainer', title: 'Show chord names', details: 'Name each chord.', doneWhen: ['It does what was asked.'] }]],
       [['reply', { text: 'Here is what I would file.' }]],
-    ]));
+    ], notBuilt));
     assert.equal(exact.metadata.homeroomBot.question, 'File this as a request on Ear trainer?');
     assert.deepEqual(exact.metadata.homeroomBot.actions.map((a) => a.label), ['File it', 'Not now']);
+
+    // 4 Dec 2026 (one thread, every step): where it builds, the card is its
+    // plan card. A guessed project is marked on it (`planOffer.guess`), and
+    // the card's own Wrong project button is how they say it is another.
+    const planGuess = (await read(await turn('file this on ear trainr: show scale names', [
+      [['offer_request', { project: 'ear-trainer', named: 'Ear Trainr', title: 'Show scale names', details: 'Name each scale.', doneWhen: ['It does what was asked.'] }]],
+      [['reply', { text: 'Here is what I would build.' }]],
+    ]))).metadata.homeroomBot;
+    assert.equal(planGuess.question, 'Build this on Ear trainer?');
+    assert.equal(planGuess.planOffer.guess, true);
+    assert.deepEqual(planGuess.actions.map((a) => [a.id, a.label, a.type]), [['yes', 'Build it', 'server'], ['post', 'Just post it', 'server']]);
+    const planExact = (await read(await turn('file this on ear trainer: show mode names', [
+      [['offer_request', { project: 'ear-trainer', named: 'ear-trainer', title: 'Show mode names', details: 'Name each mode.', doneWhen: ['It does what was asked.'] }]],
+      [['reply', { text: 'Here is what I would build.' }]],
+    ]))).metadata.homeroomBot;
+    assert.equal(planExact.question, 'Build this on Ear trainer?');
+    assert.equal(planExact.planOffer.guess, undefined, 'named exactly: no guess');
 
     // Yes files it, as File it does.
     const action = await actionOf(guessed.id);

@@ -130,8 +130,9 @@ test('Messages draws the pane for a design thread, and the bot\'s new thread ope
   assert.doesNotMatch(read('frontend/src/features/messages/new-thread.tsx'), /startScreenPick|data-bot-new-thread-pick/);
   assert.doesNotMatch(read('frontend/src/features/messages/bot-question.tsx'), /action\.type === 'design'|startScreenPick/);
   // No 'design': an old Pick the screen button is no longer drawn ('make' is
-  // Make the project's sheet, bot-make.tsx).
-  assert.match(read('frontend/src/features/messages/api.ts'), /const BOT_ACTION_TYPES = new Set\(\['server', 'open', 'prompt', 'preview', 'vote', 'reply', 'invite', 'make'\]\);/,
+  // Make the project's sheet, bot-make.tsx; 'nudge' the vote card's Nudge,
+  // bot-nudge.tsx).
+  assert.match(read('frontend/src/features/messages/api.ts'), /const BOT_ACTION_TYPES = new Set\(\['server', 'open', 'prompt', 'preview', 'vote', 'reply', 'invite', 'make', 'nudge'\]\);/,
     'an old Pick the screen button is no longer drawn');
 });
 

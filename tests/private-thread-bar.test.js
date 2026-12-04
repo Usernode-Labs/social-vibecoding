@@ -171,7 +171,7 @@ test('it is drawn on every private thread in the bot\'s chat, by the server\'s w
   assert.match(screen.slice(doors, doors + 400), /botReplied=\{replies\.some\(\(message\) => message\.sender\.bot\)\}/);
   // #6523: the foot follows what Homeroom bot last said, not the thread's kind.
   assert.match(screen.slice(doors, doors + 400), /invited=\{newProjectInvited\(root, replies\)\}/);
-  assert.match(screen, /PrivateThreadDoors, PrivateThreadFoot, PrivateThreadNote, isOwnPrivateThread, newProjectInvited, privateThreadName,/);
+  assert.match(screen, /PrivateThreadDoors, PrivateThreadFoot, PrivateThreadNote, hasThreadChanges, isOwnPrivateThread, newProjectInvited, privateThreadName,/);
   assert.match(screen.slice(doors, doors + 400), /working=\{!!threadWorking\}/, 'the thread\'s working state holds the foot back');
   assert.doesNotMatch(screen, /<PrivateThreadBar\b/, 'no bar of doors over the thread any more');
 });
@@ -485,7 +485,9 @@ test('a thread the server names is headed by that name, from its row or from whe
   assert.equal(bar.serverThreadName(43, { state: 'open' }), null);
   // The name is over the thread's own words in the head, and both reads feed it.
   const src = read(BAR);
-  assert.match(src, /\.then\(\(data\) => \{\s+if \(!data \|\| typeof data\.state !== 'string'\) return;\s+noteThreadName\(rootId, data\.title\);\s+if \(live\) setWhere\(data\);/);
+  // 4 Dec 2026: what is read is checked in one place, which reads the thread's changes too (privateThreadStateOf).
+  assert.match(src, /\.then\(\(data\) => \{\s+const next = privateThreadStateOf\(data\);\s+if \(!next\) return;\s+noteThreadName\(rootId, next\.title\);\s+if \(live\) setWhere\(next\);/);
+  assert.match(src, /if \(!data \|\| typeof data !== 'object' \|\| typeof \(data as \{ state\?: unknown \}\)\.state !== 'string'\) return null;/);
   assert.match(src, /window\.addEventListener\('homeroom-bot-work-changed', read\);/);
   assert.match(read('frontend/src/features/messages/index.tsx'),
     /const aloneTitle = alone\s+\? serverThreadName\(privateRoot, privateWhere\)\s+\|\| privateThreadTitle\(root, replies, meId\)/);

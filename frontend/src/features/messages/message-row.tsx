@@ -25,6 +25,8 @@ import { BotRichCard, botCardOf } from './bot-cards';
 import { BotLookedLine } from './bot-looked';
 import { BotHtmlReply, botReplyHtml } from './bot-html';
 import { BotLiveCard, isLiveCardObject, liveWorkOf } from './bot-live-card';
+import { BotPlanOfferCard, planOfferOf } from './bot-plan-offer';
+import { BotPressedLine } from './bot-pressed';
 import { LinkEmbeds } from './link-cards';
 import { plainText } from './plain-text';
 import { botLine } from './bot-words';
@@ -380,6 +382,10 @@ export const MessageRow = memo(function MessageRow({
   const words = !message.content ? null : head
     ? <BotHeadWords head={head} objects={message.objects} channels={channels} draft={draft} marks={marks} />
     : richHtml ? <BotHtmlReply html={richHtml} fallback={markdown} /> : markdown;
+  // 4 Dec 2026 (one thread, every step): an offer that carries its plan is
+  // one card, the request and the plan together, with its own buttons
+  // (./bot-plan-offer.tsx), in place of the request's card and File it.
+  const planOffer = planOfferOf(message);
 
   // The quoted reply, the body and the inline editor: the part of the
   // message that stands as the row's text. A deleted message says so in its
@@ -394,6 +400,8 @@ export const MessageRow = memo(function MessageRow({
       {!editing ? <BotLookedLine message={message} /> : null}
       {editing ? (
         <div className="messages-edit"><textarea ref={editRef} dir="auto" aria-label={t('messages:row.editLabel')} value={editValue} onChange={(event) => setEditValue(event.target.value.slice(0, 8000))} rows={2} maxLength={8000} autoFocus onKeyDown={(event) => { if (event.key === 'Escape') setEditing(false); else if (enterSends(event.nativeEvent)) { event.preventDefault(); void saveEdit(); } }} /><div><button type="button" disabled={busy} onClick={() => void saveEdit()}>{t('core:common.save')}</button><button type="button" onClick={() => setEditing(false)}>{t('core:common.cancel')}</button></div></div>
+      ) : planOffer ? (
+        <BotPlanOfferCard message={message} conversationId={conversationId} head={head} channels={channels} marks={marks} />
       ) : filedNext && words ? (
         // #6151: a design filed as a request: its line, then what happens next.
         <>
@@ -464,8 +472,10 @@ export const MessageRow = memo(function MessageRow({
           close a reply, not after them. */}
       {botCardOf(message) ? <BotRichCard message={message} conversationId={conversationId} /> : null}
       {message.sender.bot && (message.metadata?.homeroomBot?.question || message.metadata?.homeroomBot?.actions?.length)
-        && !isTwoQuestions(message) && !isReadyMessage(message)
+        && !isTwoQuestions(message) && !isReadyMessage(message) && !planOffer
         ? <BotQuestion message={message} conversationId={conversationId} hidePrompts={hidePrompts} /> : null}
+      {/* 4 Dec 2026: typed words pressed one of the card's buttons, said in one small line (./bot-pressed.tsx). */}
+      <BotPressedLine message={message} />
       {/* 18 Nov 2026: the request the reply started work on, followed live. */}
       {liveWork ? <BotLiveCard work={liveWork} objects={message.objects} /> : null}
       {fileAttachments.length ? <div className="messages-attachments">{fileAttachments.map((attachment) => <Attachment key={attachment.id} attachment={attachment} />)}</div> : null}

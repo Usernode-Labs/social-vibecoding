@@ -2091,8 +2091,11 @@ export async function answerBotQuestion(question: ConversationMessage, answer: s
  * person's own message, quoting nothing; `open` goes to its in-app address,
  * a project's app the way the shell opens one (bot-shared.ts openAppTarget).
  * Rejects when a `server` press was refused (a 409: decided already).
+ * 4 Dec 2026 (one thread, every step): a `server` press answers what the
+ * server decided (api.ts BotDecision), which a plan card's editor button
+ * reads for the draft it started.
  */
-export async function tapBotAction(message: ConversationMessage, action: HomeroomBotAction): Promise<void> {
+export async function tapBotAction(message: ConversationMessage, action: HomeroomBotAction): Promise<api.BotDecision | void> {
   // #6632: Verify, under the bot's "I work for verified accounts": the
   // verify sheet with the bot's wording; Settings where there is no sheet.
   if (action.type === 'open' && action.id === 'verify_account') {
@@ -2128,7 +2131,7 @@ export async function tapBotAction(message: ConversationMessage, action: Homeroo
   }
   const actionId = message.metadata?.homeroomBot?.actionId;
   if (!actionId) throw new Error('This choice has nothing to decide');
-  await api.decideBotAction(actionId, action.id);
+  return api.decideBotAction(actionId, action.id);
 }
 
 function idempotencyKey(): string {

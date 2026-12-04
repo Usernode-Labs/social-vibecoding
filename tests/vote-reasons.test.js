@@ -391,9 +391,16 @@ async function withBotDm({ target = null, handed = { ok: true, queued: true, mes
   const orig = require.cache[id];
   const asked = [];
   const hands = [];
+  // 4 Dec 2026: a No is also said to whoever asked for the change, in the
+  // private thread they follow it in (noteVoteAgainst): recorded here.
+  const against = [];
   let rowsSoFar = () => 0;
   stub(id, {
     noteApproved: async () => null,
+    noteVoteAgainst: async (_pool, args) => {
+      against.push({ sessionId: args.sessionId, voter: args.voter.id, reason: args.reason, revising: args.revising });
+      return null;
+    },
     voteLineFor,
     voteLineTarget: async (_pool, args) => { asked.push(args.sessionId); return target; },
     handVoteLine: async (_pool, args) => {
@@ -402,7 +409,7 @@ async function withBotDm({ target = null, handed = { ok: true, queued: true, mes
     },
   });
   try {
-    await fn({ asked, hands, watch: (ctx) => { rowsSoFar = () => ctx.systemMessages.length; } });
+    await fn({ asked, hands, against, watch: (ctx) => { rowsSoFar = () => ctx.systemMessages.length; } });
   } finally {
     if (orig) require.cache[id] = orig; else delete require.cache[id];
   }
@@ -426,8 +433,31 @@ test('#3977: a No\'s line on the bot\'s change goes to the bot first, and the vo
         vote: { sessionId: 7, prNumber: 26, reason: null, reasonMessageId: 501 },
       }, 'the row names the reply that carried the reason (#7216)');
       assert.deepEqual(ctx.prompts, [7], 'everything else a No does, as before');
+      // 4 Dec 2026: and whoever asked for the change hears of it, once, with
+      // the voter's reason and that the bot is looking at it (`revising`).
+      assert.deepEqual(bot.against, [{ sessionId: 7, voter: 3, reason: 'Sort the list by date', revising: true }]);
     });
   });
+});
+
+test('4 Dec 2026: a vote against is told to the requester with what happens next; a Yes tells nobody', async () => {
+  // The bot could not take the line: nothing changes by itself, and the line says so.
+  await withBotDm({ target: BOT_TARGET, handed: { ok: false, why: 'something went wrong on my side' } }, async (bot) => {
+    await withServer({}, async (ctx) => {
+      await ctx.post({ vote: 'no', reason: 'Sort the list by date' });
+      assert.deepEqual(bot.against, [{ sessionId: 7, voter: 3, reason: 'Sort the list by date', revising: false }]);
+    });
+  });
+  await withBotDm({ target: BOT_TARGET }, async (bot) => {
+    await withServer({}, async (ctx) => {
+      const r = await ctx.post({ vote: 'yes' });
+      assert.equal(r.status, 200);
+      assert.deepEqual(bot.against, [], 'a Yes is no vote against');
+    });
+  });
+  // A stand-in of the module without it (an older build's) costs the vote nothing.
+  const votes = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/routes/votes.js'), 'utf8');
+  assert.match(votes, /Promise\.resolve\(botDm\.noteVoteAgainst\?\.\(pool, \{/);
 });
 
 test('#3977: when the bot cannot take the line, or the change is not its own, the row keeps it', async () => {

@@ -39,11 +39,15 @@ import { NO_PLAN_LAYOUT, asksWithQuestionsCard, isPlanMessage, planLayout } from
 import { botRequestNames, botThreadTitle, dotText, threadsAllowed } from './bot-shared';
 import { BotWorkSync, loadBotWork, newestBotMessageId, useBotWork, useWorkChanged } from './bot-work';
 import {
-  PrivateThreadDoors, PrivateThreadFoot, PrivateThreadNote, isOwnPrivateThread, newProjectInvited, privateThreadName, privateThreadTitle, privateThreadWords, serverThreadName,
+  PRIVATE_THREAD_EVENT, PrivateThreadDoors, PrivateThreadFoot, PrivateThreadNote, hasThreadChanges, isOwnPrivateThread, newProjectInvited, privateThreadName, privateThreadStateOf, privateThreadTitle, privateThreadWords, serverThreadName,
   usePrivateThread,
 } from './private-thread-bar';
-import { useLiveDraft } from './live-draft-bar';
+import { useLiveDraftState } from './live-draft-bar';
 import { ArtifactsButton } from './artifacts-button';
+import { DraftChangesCard } from './draft-changes-card';
+import { EarlierCard, earlierCards } from './earlier-cards';
+import { EditorButton, editorButtonShown } from './editor-button';
+import { ThreadChanges } from './thread-changes';
 import { requestPageOf } from './request-page';
 import { RequestTag, stripGroups, summaryParts } from './bot-strip';
 import { useTrackOf } from './bot-track';
@@ -1791,6 +1795,10 @@ const REPLY_MIN_WIDTH = 320;
 const REPLY_CHAT_MIN_WIDTH = 360;
 /** The strip's margins beside the chat and right of the thread. */
 const REPLY_MARGINS = 24;
+
+/** No card of a thread folds (./earlier-cards.tsx): outside the bot tab's own sheet. */
+const NO_EARLIER_CARDS: ReadonlyMap<number, string> = new Map();
+
 /** How far one arrow key moves the divider. */
 const REPLY_WIDTH_STEP = 24;
 
@@ -2058,7 +2066,25 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
   // preview comes up when the bot opens it, reloads after each edit, and the
   // Artifacts button shows it. Read before the early return, as the hooks
   // above are.
-  const liveDraft = useLiveDraft(privateMine && privateRoot && privateWhere?.state === 'open' ? privateRoot : null);
+  // 4 Dec 2026 (one thread, every step): read wherever the thread stands (a
+  // thread filed as a request can still hold a draft), with whether one can
+  // be started here, which the head's Editor button asks (./editor-button.tsx).
+  const { draft: liveDraft, enabled: draftsOn } = useLiveDraftState(privateMine && privateRoot ? privateRoot : null);
+  // 4 Dec 2026: the head's lines (./thread-changes.tsx) follow the thread's
+  // cards: when one of the bot's cards here is answered or settled, or a new
+  // one arrives, where the thread stands is read again.
+  const cardsStamp = privateMine
+    ? (thread?.messages || [])
+      .filter((item) => item.sender.bot && item.metadata?.homeroomBot)
+      .map((item) => `${item.id}:${item.metadata?.homeroomBot?.status || ''}:${item.metadata?.homeroomBot?.outcome?.state || ''}`)
+      .join('|')
+    : '';
+  const cardsSeen = useRef<string | null>(null);
+  useEffect(() => {
+    const seen = cardsSeen.current;
+    cardsSeen.current = cardsStamp;
+    if (seen !== null && seen !== cardsStamp && cardsStamp) window.dispatchEvent(new Event(PRIVATE_THREAD_EVENT));
+  }, [cardsStamp]);
   // #6159: what they write in a done thread brings it back (the server's
   // reopenOnReply): its state is read again once their message is in it.
   const ownCount = (thread?.messages || []).filter((item) => !item.sender.bot && item.sender.id === meId && item.id > 0).length;
@@ -2066,7 +2092,7 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
     if (!privateRoot || privateWhere?.state !== 'done' || !ownCount) return;
     fetch(`/api/conversations/homeroom-bot/threads/${privateRoot}`, { credentials: 'same-origin' })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data) => { if (data && typeof data.state === 'string' && data.state !== 'done') setPrivateWhere(data); })
+      .then((data) => { const next = privateThreadStateOf(data); if (next && next.state !== 'done') setPrivateWhere(next); })
       .catch(() => {});
   }, [ownCount]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!conversationId || !rootId) return null;
@@ -2184,6 +2210,11 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
   const opensWithOwnWords = sheet && !!root && !rootRow
     && merged[0]?.kind === 'reply' && merged[0].message.sender.id === meId;
   const counted = merged.length - (opensWithOwnWords ? 1 : 0);
+  // 4 Dec 2026 (one thread, every step): of the bot's cards about one
+  // request the newest is drawn in full, and each earlier one folds to a
+  // line that says what it was (./earlier-cards.tsx). The sheet's alone.
+  const folded = sheet && privateMine ? earlierCards(replies) : NO_EARLIER_CARDS;
+  let afterFold = false;
   const repliesPart = (
     <>
           {/* An error stands in place of the thread (#5219 review): with one,
@@ -2218,7 +2249,9 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
               return divider ? <Fragment key={`discussion-${entry.message.id}`}>{divider}{row}</Fragment> : row;
             }
             const { message } = entry;
-            const grouped = !!previous && previous.kind === 'reply' && !previous.message.failed && !message.failed
+            // A row after a folded card leads with its speaker again.
+            const fold = folded.get(message.id) || null;
+            const grouped = !afterFold && !fold && !!previous && previous.kind === 'reply' && !previous.message.failed && !message.failed
               && groupsWithPrevious(
                 { author: previous.message.sender.id, at: previous.message.createdAt },
                 { author: message.sender.id, at: message.createdAt, reply: !!message.reply },
@@ -2230,9 +2263,15 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
             const line = firstUnread && !newLineDrawn && message.id >= firstUnread
               ? <NewMessagesDivider key="unread-line" ref={unreadLine} /> : null;
             if (line) newLineDrawn = true;
-            const row = <MessageRow key={message.clientKey || message.id} message={{ ...message, threadRootId: message.threadRootId || rootId }} conversationId={conversationId} grouped={grouped && !divider} channels={channels} kind={kind} inThread botChat={botChat} flat={sheet} focused={flashId === message.id} planCardId={isPlanMessage(message) ? cardId || flatPlans.cardOf.get(message.id) || null : null} />;
+            afterFold = !!fold;
+            const messageRow = <MessageRow key={message.clientKey || message.id} message={{ ...message, threadRootId: message.threadRootId || rootId }} conversationId={conversationId} grouped={grouped && !divider} channels={channels} kind={kind} inThread botChat={botChat} flat={sheet} focused={flashId === message.id} planCardId={isPlanMessage(message) ? cardId || flatPlans.cardOf.get(message.id) || null : null} />;
+            const row = fold
+              ? <EarlierCard key={message.clientKey || message.id} messageId={message.id} label={fold} focused={flashId === message.id}>{messageRow}</EarlierCard>
+              : messageRow;
             return divider || line ? <Fragment key={message.clientKey || message.id}>{divider}{line}{row}</Fragment> : row;
           })}
+          {/* 4 Dec 2026: what the thread's draft holds, after its newest message (./draft-changes-card.tsx). */}
+          {privateMine ? <DraftChangesCard draft={liveDraft} /> : null}
           {threadWorking ? <BotWorkingCard typist={threadWorking} /> : null}
           {privateRoot && privateMine && root ? (
             <PrivateThreadDoors
@@ -2260,7 +2299,17 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
   // public head drifted within a day (Preview forced into the round button).
   // Every other thread keeps the pane below.
   const page = sheet;
-  const footShown = privateMine && !!privateWhere && (privateWhere.state !== 'open' || !!privateWhere.made);
+  // 4 Dec 2026 (one thread, every step): the changes going in the thread are
+  // lines of its head (./thread-changes.tsx). With any, the head says where
+  // each stands, so the opening card's foot does not say where the thread's
+  // request went a second time; a done thread, and one made into a project,
+  // keep their foot.
+  const showChanges = privateMine && hasThreadChanges(privateWhere);
+  const changesSayIt = showChanges && !privateWhere?.made && (privateWhere?.state === 'filed' || privateWhere?.state === 'posted');
+  const footShown = privateMine && !!privateWhere && (privateWhere.state !== 'open' || !!privateWhere.made) && !changesSayIt;
+  // 4 Dec 2026: the Editor button, wherever the thread has a draft or can start one (./editor-button.tsx).
+  const editorOn = draftsOn && privateWhere?.state !== 'done';
+  const editorShown = !!privateRoot && editorButtonShown({ mine: privateMine, draft: liveDraft, enabled: editorOn });
   return (
     <aside
       ref={paneRef}
@@ -2319,10 +2368,17 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
               menu={(
                 <>
                   {isDesignRoot(root) && !snap.route.embedded ? <DesignViewSwitch onView={setDesignView} /> : null}
+                  {/* 4 Dec 2026: the Editor button starts the thread's draft, or shows and hides its pane. */}
+                  {editorShown && privateRoot ? (
+                    <EditorButton rootId={privateRoot} draft={liveDraft} enabled={editorOn}
+                      className="messages-thread-action messages-thread-preview dev-thread-head-text" />
+                  ) : null}
                   {/* I: one Artifacts button, whenever the thread holds an
-                      artifact or runs a live draft; it toggles the column. */}
+                      artifact or runs a live draft; it toggles the column.
+                      Where the Editor button is drawn the draft is that
+                      button's, and this one is for the thread's artifacts. */}
                   <ArtifactsButton conversationId={conversationId} rootId={rootId}
-                    hasArtifact={isDesignThread(root, replies)} liveDraft={liveDraft}
+                    hasArtifact={isDesignThread(root, replies)} liveDraft={editorShown ? null : liveDraft} editor={editorShown}
                     className="messages-thread-action messages-thread-preview dev-thread-head-text" />
                   {privateMine && privateRoot && privateWhere ? (
                     <ThreadDoneMenu rootId={privateRoot} done={privateWhere.state === 'done'} name={aloneTitle}
@@ -2331,12 +2387,20 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
                   ) : null}
                 </>
               )}
-              exits={onBack ? null : (
-                <span className="dev-thread-exits" data-thread-exits="">
-                  <button type="button" className="messages-thread-action dev-thread-exit" data-reply-close="" aria-label={t('messages:replies.close')} title={t('messages:replies.close')} onClick={() => closeThread()}>
-                    <XIcon aria-hidden="true" />
-                  </button>
-                </span>
+              exits={(
+                <>
+                  {onBack ? null : (
+                    <span className="dev-thread-exits" data-thread-exits="">
+                      <button type="button" className="messages-thread-action dev-thread-exit" data-reply-close="" aria-label={t('messages:replies.close')} title={t('messages:replies.close')} onClick={() => closeThread()}>
+                        <XIcon aria-hidden="true" />
+                      </button>
+                    </span>
+                  )}
+                  {/* 4 Dec 2026: the changes going in the thread, as the
+                      head's last lines: inside the card, so the page starts
+                      under them (thread-head-fit.ts measures the head). */}
+                  {showChanges ? <ThreadChanges changes={privateWhere?.changes} /> : null}
+                </>
               )}
             />
           )}
@@ -2428,7 +2492,10 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
           </header>
           {/* Its head says it is theirs alone in the bot tab's column; under
               it, where it went once it was filed or posted. */}
-          {privateMine && !(alone && privateWhere?.state === 'open') ? (
+          {privateMine && showChanges && privateWhere?.state !== 'done' ? (
+            // 4 Dec 2026: with changes going, their lines say where the thread went.
+            <ThreadChanges changes={privateWhere?.changes} className="thread-changes-loose" />
+          ) : privateMine && !(alone && privateWhere?.state === 'open') ? (
             <PrivateThreadNote where={privateWhere} rootId={privateRoot}
               onChanged={(state) => { if (privateWhere) setPrivateWhere({ ...privateWhere, state }); }} />
           ) : null}

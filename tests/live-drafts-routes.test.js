@@ -7,7 +7,8 @@
 // page itself sent them; and each write hands the service (stood in for
 // here, src/services/live-drafts.js has its own suite) the person and the
 // thread or draft it names (and, 24 Nov 2026, the proposal a draft starts
-// from).
+// from; 4 Dec 2026, the title a new draft is given). 4 Dec 2026: Undo is a
+// write like the others, gated the same way.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -31,15 +32,19 @@ test('the live drafts routes', async (t) => {
   poolModule.getPool = () => pool;
   const real = { ...liveDrafts };
   const calls = [];
+  let undoAnswer = { status: 200, body: { ok: true, draft: { id: 3 }, undone: { summary: 'Dark mode' } } };
   const draftRow = { id: 3, state: 'open', live_state: 'live', session_id: 5, root_message_id: 9, app_slug: 'gym', app_name: 'Gym', edits: 1 };
   Object.assign(liveDrafts, {
     forThread: async ({}, { userId, rootId }) => (userId === 7 && rootId === 9 ? draftRow : null),
     enabled: async () => true,
     // 24 Nov 2026: and the proposal it starts from, when one is named.
     open: async (_p, _c, args) => {
-      calls.push(['open', args.user.id, args.rootId, ...(args.proposalNumber ? [args.proposalNumber] : [])]);
+      calls.push(['open', args.user.id, args.rootId, ...(args.proposalNumber ? [args.proposalNumber] : []),
+        ...('title' in args ? [{ title: args.title }] : [])]);
       return { status: 200, body: { ok: true } };
     },
+    // 4 Dec 2026: Undo of the draft's newest change; `undoAnswer` is what the service says.
+    undoLast: async (_p, _c, args) => { calls.push(['undo', args.user.id, args.draftId]); return undoAnswer; },
     propose: async (_p, _c, args) => { calls.push(['propose', args.user.id, args.draftId, args.title]); return { status: 200, body: { ok: true } }; },
     close: async (_p, args) => { calls.push(['close', args.user.id, args.draftId]); return { status: 200, body: { ok: true } }; },
     // 20 Nov 2026 (C): Update proposal.
@@ -112,5 +117,40 @@ test('the live drafts routes', async (t) => {
     assert.deepEqual([bad.status, (await bad.json()).error], [400, 'bad_proposal']);
     assert.equal((await call('POST', '/api/live-drafts', { body: { rootId: 9, proposal: -1 } })).status, 400);
     assert.deepEqual(calls, [['open', 7, 9, 142], ['open', 7, 9, 143]]);
+  });
+
+  // 4 Dec 2026: a new draft can be given a title; the service keeps it plain.
+  await t.test('open: a title goes to the service as text, and anything else is left out', async () => {
+    calls.length = 0;
+    // Another person, so this file's writes stay under one person's hourly limit.
+    const as = { user: 12 };
+    assert.equal((await call('POST', '/api/live-drafts', { ...as, body: { rootId: 9, title: 'Dark mode' } })).status, 200);
+    assert.equal((await call('POST', '/api/live-drafts', { ...as, body: { rootId: 9, title: 'Wider rows', proposal: 142 } })).status, 200);
+    assert.equal((await call('POST', '/api/live-drafts', { ...as, body: { rootId: 9, title: { a: 1 } } })).status, 200);
+    assert.equal((await call('POST', '/api/live-drafts', { ...as, body: { rootId: 9, title: '   ' } })).status, 200);
+    assert.deepEqual(calls, [
+      ['open', 12, 9, { title: 'Dark mode' }], ['open', 12, 9, 142, { title: 'Wider rows' }], ['open', 12, 9], ['open', 12, 9],
+    ]);
+  });
+
+  // 4 Dec 2026: the draft's newest change taken back (live-drafts.js undoLast).
+  await t.test('undo: signed in, from the Homeroom page, a draft named; the service\'s answer is the route\'s', async () => {
+    calls.length = 0;
+    assert.equal((await call('POST', '/api/live-drafts/3/undo', { user: null })).status, 401);
+    assert.equal((await call('POST', '/api/live-drafts/3/undo', { site: 'cross-site' })).status, 403);
+    const bad = await call('POST', '/api/live-drafts/x/undo');
+    assert.deepEqual([bad.status, await bad.json()], [404, { ok: false, error: 'no_draft' }]);
+    assert.deepEqual(calls, [], 'none of those reached the service');
+    const done = await call('POST', '/api/live-drafts/3/undo');
+    assert.deepEqual([done.status, await done.json()], [200, { ok: true, draft: { id: 3 }, undone: { summary: 'Dark mode' } }]);
+    // Whose draft it is, is the service's to say: the route hands it the person.
+    undoAnswer = { status: 404, body: { ok: false, error: 'no_draft', message: 'No open draft of yours.' } };
+    const theirs = await call('POST', '/api/live-drafts/3/undo', { user: 8 });
+    assert.deepEqual([theirs.status, (await theirs.json()).error], [404, 'no_draft']);
+    undoAnswer = { status: 409, body: { ok: false, error: 'nothing_to_undo', message: 'There is nothing to undo in this draft.' } };
+    const nothing = await call('POST', '/api/live-drafts/3/undo');
+    assert.deepEqual([nothing.status, await nothing.json()],
+      [409, { ok: false, error: 'nothing_to_undo', message: 'There is nothing to undo in this draft.' }]);
+    assert.deepEqual(calls, [['undo', 7, 3], ['undo', 8, 3], ['undo', 7, 3]]);
   });
 });
