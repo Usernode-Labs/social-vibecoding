@@ -1660,7 +1660,7 @@ test('the plan card: its buttons, its steps and what its message carries', () =>
   ]);
 
   // Steps: one to five short lines, their bullets and numbers dropped, no em dash.
-  assert.deepEqual(mayor.planSteps(['1. Add a field', '- Filter as they type', '  ', null, `Show a count — always`, 'six', 'seven', 'eight']),
+  assert.deepEqual(mayor.planSteps(['1. Add a field', '- Filter as they type', '  ', null, 'Show a count \u2014 always', 'six', 'seven', 'eight']),
 ['Add a field', 'Filter as they type', 'Show a count: always', 'six', 'seven']);
   assert.deepEqual(mayor.planSteps('Add a field'), []);
   assert.ok(mayor.planSteps(['x'.repeat(500)])[0].length <= 160);
@@ -1705,7 +1705,7 @@ test('words that press a plan card\'s buttons are read as such, and the old word
     assert.deepEqual(read(text), { yes: true, plain: false, kind: 'file_request', build: true }, text);
   }
   // Just post it is a plan card's alone, typographic apostrophes and all.
-  for (const text of ['Just post it', 'only post it', 'Post it, don’t build it', 'post it but don\'t build it.']) {
+  for (const text of ['Just post it', 'only post it', 'Post it, don\u2019t build it', 'post it but don\'t build it.']) {
     assert.deepEqual(read(text), { yes: true, plain: false, kind: 'file_request', post: true }, text);
   }
   for (const text of ['Start it', 'start building it', 'please start it']) {
@@ -1732,7 +1732,7 @@ test('the prompt offers one plan card where the bot builds, asks with answers to
   assert.match(lines, /"N separate changes", "One change" and "Let me pick"/);
   assert.match(lines, /say where it stands: from the changes listed for this thread when there are any, else from progress\./);
   assert.match(lines, /You cannot vote, approve or press a button for them\./);
-  assert.doesNotMatch(lines, /—/);
+  assert.doesNotMatch(lines, /\u2014/);
   const prompt = mayor.systemPrompt({ username: 'ada' });
   assert.ok(prompt.includes(lines), 'and the chat\'s prompt carries them');
   // The editor's turn is told what the plan card's "Work on it in the editor first" sends.

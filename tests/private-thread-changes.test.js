@@ -107,7 +107,7 @@ test('the lines for the bot\'s turn name each change, its step and whose turn, a
   assert.equal(several.length, 7);
   assert.match(several[6], /do not guess: ask "Which change is that for\?" with ask_questions, one answer for each change by its title and one more, "Something new"\./);
   // Plain words for the model too: nothing it could repeat to a person.
-  for (const line of [...one, ...several]) assert.doesNotMatch(line, /—|\bPR\b|\bcommit\b|\bbranch\b/);
+  for (const line of [...one, ...several]) assert.doesNotMatch(line, /\u2014|\bPR\b|\bcommit\b|\bbranch\b/);
 });
 
 test('the thread\'s live draft is a change once it has an edit, a title or a proposal', async () => {

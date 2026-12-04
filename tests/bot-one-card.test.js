@@ -215,7 +215,9 @@ test('settleOffer answers a tap on its card, and typed words with words', () => 
   const settle = src.slice(src.indexOf('async function settleOffer('), src.indexOf('// 18 Nov 2026: what a tapped no leaves'));
   // 4 Dec 2026 (one thread, every step): words that press a plan card's button change the card as the tap does.
   assert.match(settle, /const inPlace = \(tapped \|\| plan\) && !!action\.message_id;\n  const ack = inPlace\n    \? \(content, extra = \{\}\) => settleOnCard\(pool, dm, \{ action, user, content, extra \}\)\n    : sendAck;/);
-  assert.match(settle, /if \(inPlace\) await settleOnCard\(pool, dm, \{ action, user, content: DECLINED_LINES\[action\.kind\] \|\| DECLINED_LINES\.file_request, extra: \{ declined: true \} \}\);/);
+  assert.match(settle, /const put = inPlace\n      \? await settleOnCard\(pool, dm, \{ action, user, content: DECLINED_LINES\[action\.kind\] \|\| DECLINED_LINES\.file_request, extra: \{ declined: true \} \}\)\n      : null;/);
+  // A tapped no is answered by its button; words that declined a plan are answered by the card they changed.
+  assert.match(settle, /return tapped \|\| !put \? \{ declined: true \} : \{ \.\.\.put, declined: true \};/);
   assert.match(settle, /const filedLine = `Filed as request #\$\{filed\.issueNumber\}\.`;/);
   // A second tap, or one already decided, is still answered with words.
   assert.match(settle, /return sendAck\(\.\.\.await alreadyFiled\(pool, action\)\);/);

@@ -37,31 +37,32 @@ test('the thread changes seed, against the full schema', { timeout: 120000 }, as
     await admin.end();
   });
   await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
-  const { seedStagingBotFiledLiveCard, seedStagingThreadChanges } = require('../src/db/migrate');
+  const { seedStagingThreadChanges } = require('../src/db/migrate');
   const { changesFor } = require('../src/services/private-thread-changes');
 
   const user = async (name, synthetic = false) => (await pool.query(
     'INSERT INTO users (username, password, is_synthetic) VALUES ($1, \'x\', $2) RETURNING id', [name, synthetic])).rows[0];
   const member = await user('usernode-capture');
-  await user('homeroom_bot', true);
+  const bot = await user('homeroom_bot', true);
   await pool.query(
-    `INSERT INTO apps (name, slug, status, created_by, self_hosted) VALUES ('Homeroom', 'homeroom', 'running', $1, TRUE)`,
+    `INSERT INTO apps (name, slug, status, created_by) VALUES ('Staging demo: recipe box', 'staging-demo-recipe-box', 'running', $1)`,
     [member.id]);
+  const { rows: [c] } = await pool.query(`INSERT INTO conversations (kind, created_by) VALUES ('direct', $1) RETURNING id`, [member.id]);
+  await pool.query('INSERT INTO conversation_direct_pairs (conversation_id, user_low_id, user_high_id) VALUES ($1, $2, $3)',
+    [c.id, Math.min(member.id, bot.id), Math.max(member.id, bot.id)]);
 
   process.env.USERNODE_ENV = 'production';
   await seedStagingThreadChanges(pool);
   assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM bot_cards')).rows[0].n, 0, 'nothing outside staging');
 
   process.env.USERNODE_ENV = 'staging';
-  // The request it builds on, and the chat it is said in, are the seed before it's.
-  await seedStagingBotFiledLiveCard(pool);
   await seedStagingThreadChanges(pool);
   await seedStagingThreadChanges(pool);
   const { rows: cards } = await pool.query(
     `SELECT c.status, c.issue_number, c.title, m.thread_root_id, m.content, m.metadata
        FROM bot_cards c JOIN conversation_messages m ON m.id = c.message_id
       WHERE c.kind = 'file_request' ORDER BY c.id`);
-  assert.deepEqual(cards.map((c) => [c.status, c.issue_number]), [['done', 9131], ['done', 9132], ['open', null]],
+  assert.deepEqual(cards.map((c) => [c.status, c.issue_number]), [['done', 9133], ['done', 9134], ['open', null]],
     'three plan cards, and a second boot adds nothing');
   const rootId = Number(cards[0].thread_root_id);
   assert.ok(cards.every((c) => Number(c.thread_root_id) === rootId), 'all in one thread');
@@ -72,25 +73,25 @@ test('the thread changes seed, against the full schema', { timeout: 120000 }, as
     assert.equal(bot.kind, 'confirm');
     assert.equal(bot.planOffer.title, c.title);
     assert.equal(bot.planOffer.steps.length, 3);
-    assert.match(c.content, /\*\*Homeroom\*\* · new request: Staging demo:/);
+    assert.match(c.content, /\*\*Staging demo: recipe box\*\* · new request: Staging demo:/);
   }
   assert.deepEqual(cards.map((c) => c.metadata.homeroomBot.outcome?.state || null), ['filed', 'posted', null]);
 
   const { rows: [thread] } = await pool.query(
     `SELECT p.state, p.result_ref, p.app_id, p.title FROM private_threads p WHERE p.root_message_id = $1`, [rootId]);
-  assert.deepEqual([thread.state, Number(thread.result_ref)], ['filed', 9131]);
-  assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM bot_request_holds WHERE issue_number = 9132 AND lifted_at IS NULL')).rows[0].n, 1);
+  assert.deepEqual([thread.state, Number(thread.result_ref)], ['filed', 9133]);
+  assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM bot_request_holds WHERE issue_number = 9134 AND lifted_at IS NULL')).rows[0].n, 1);
 
   // The thread's head: one line for each change, the oldest first.
   const changes = await changesFor(pool, { user: { id: member.id }, rootId });
   assert.deepEqual(changes.map((c) => [c.kind, c.step, c.turn]).sort(), [
     ['plan', 'plan', 'you'],
     ['request', 'plan', 'posted'],
-    ['request', changes.find((c) => c.number === 9131)?.step, changes.find((c) => c.number === 9131)?.turn],
+    ['request', changes.find((c) => c.number === 9133)?.step, changes.find((c) => c.number === 9133)?.turn],
   ].sort());
-  const built = changes.find((c) => c.number === 9131);
+  const built = changes.find((c) => c.number === 9133);
   assert.ok(built && built.turn !== 'posted' && built.turn !== 'you', 'the request the bot queued is the bot\'s to move');
-  assert.equal(built.href, '#app/homeroom/dev/issues/9131');
+  assert.equal(built.href, '#app/staging-demo-recipe-box/dev/issues/9133');
   assert.equal(changes.find((c) => c.kind === 'plan').href, undefined, 'a plan is not public yet');
 
   // A copy without the hold's table (the before side of the shots) keeps the thread.

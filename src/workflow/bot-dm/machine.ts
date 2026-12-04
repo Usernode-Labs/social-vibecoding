@@ -475,6 +475,12 @@ export function botDm(): Machine<DState, Facts> {
     // 2 (19 Nov 2026): the messages kept for credit (`credit`, `resume`,
     // `rounds`, Owed.resume) and CreditBack. An older release leaves the
     // instances this one wrote, and their work, alone.
+    // 4 Dec 2026 (one thread, every step): a tap may choose `post` (a plan
+    // card's "Just post it"). The data is unchanged, so the version is too:
+    // while a release rolls out, an older conductor reads that tap as a
+    // decline (any choice but yes), which posts nothing and can be asked
+    // again. A bump would instead leave every chat a newer pod touched
+    // unanswered by the older ones, and by a release rolled back to.
     version: 2,
     events: EVENTS,
     create: CREATE,
