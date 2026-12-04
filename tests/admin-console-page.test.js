@@ -139,6 +139,8 @@ test('the console island imports every admin module, console first', () => {
     // #5634: Compliance, the compliance plan's items and the weekly scan.
     'admin-compliance',
     'admin-db-export',
+    // Demo accounts: the doors presenters sign in through, and their copies.
+    'admin-demo-accounts',
     // #4405: every custom domain a project has claimed.
     'admin-domains',
     // E2E coverage (admin-e2e) was removed with its section (request 7224).

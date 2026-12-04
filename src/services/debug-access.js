@@ -228,6 +228,9 @@ const DENIED_COLUMNS = {
     'build_retry', // why a first version's first try failed, which can quote its build agent's last message
     'build_checkpoint', // where a build is between its steps, with its build agent's last message
   ],
+  demo_doors: [
+    'password_hash', // a demo door's password, hashed (services/demo-accounts/doors.js)
+  ],
   community_invite_opens: [
     'referrer_host', // where the visitor came from (#6540): kept off the debug view
     'via',           // the invite link's copied/shared tag (#6540)

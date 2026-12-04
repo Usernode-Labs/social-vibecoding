@@ -754,6 +754,8 @@ app.use(require('./src/middleware/private-streams').privateStreamDelivery(config
 // all of them; the CLI's bearer calls carry no Sec-Fetch-Site and pass.
 app.use(['/api/admin', '/api/v4/admin'], require('./src/middleware/same-site-browser').sameOriginBrowserWrites);
 app.use(require('./src/middleware/moderation').moderationGuard(config));
+// A demo presenter (services/demo-accounts) takes part in its own copy only.
+app.use(require('./src/middleware/demo-guard').demoGuard(config));
 app.use(require('./src/routes/moderation').moderationRoutes(config));
 app.use(require('./src/routes/app-blocks').appBlockRoutes(config));
 app.use(require('./src/routes/community-pins').communityPinRoutes(config));
@@ -844,6 +846,7 @@ app.use(require('./src/routes/shots-evals').shotsEvalRoutes(config));
 // Test accounts for first-run testing, minted by a full admin's connector
 // session (services/test-accounts.js).
 app.use(require('./src/routes/test-accounts').testAccountRoutes(config));
+app.use(require('./src/routes/demo-accounts').demoAccountRoutes(config));
 // The programme's challenges (events, their challenges, templates and scoring
 // rules) through a full admin's connector session: each door hands on to the
 // console's own /api/v4/admin route (routes/challenge-admin.js).

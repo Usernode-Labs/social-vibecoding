@@ -419,7 +419,7 @@ function authMiddleware(config) {
     if (cookieToken) {
       try {
         const { rows } = await pool.query(
-          `SELECT s.user_id, s.expires_at, s.created_at, s.last_seen_at, u.username, u.is_admin, u.admin_readonly, u.app_quota, u.review_flow_enabled, u.private_member_since, u.locale, u.timezone, u.has_platform_access, u.is_synthetic,
+          `SELECT s.user_id, s.expires_at, s.created_at, s.last_seen_at, u.username, u.is_admin, u.admin_readonly, u.app_quota, u.review_flow_enabled, u.private_member_since, u.locale, u.timezone, u.has_platform_access, u.is_synthetic, u.demo_copy_id,
              ${nativeWebSessionIsLive('s')} AS native_session_valid
            FROM sessions s JOIN users u ON s.user_id = u.id
            WHERE s.token = $1`,
@@ -502,6 +502,9 @@ function authMiddleware(config) {
             // A private member: an invite link let them into its community
             // before they were let in (users.private_member_since).
             privateMember: isPrivateMember(rows[0]),
+            // The demo copy this account presents (services/demo-accounts),
+            // or null. The demo guard confines what it may do.
+            demoCopyId: rows[0].demo_copy_id ?? null,
           };
           // Placed after the staging identity-switch block: that path replaces
           // the cookie outright, so renewing the credential it is discarding

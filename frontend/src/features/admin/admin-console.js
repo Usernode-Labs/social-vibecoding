@@ -335,6 +335,11 @@ const AdminConsole = {
     // the connector's *_test_account tools wrap). Full admins only, the list
     // included. See features/admin/admin-test-accounts.tsx.
     { key: 'test-accounts', label: 'Test accounts', group: 'People' },
+    // Demo accounts: shared sign-ins (doors) for calls with prospective
+    // users, each sign-in a disposable copy of a made-up community
+    // (routes/demo-accounts.js, services/demo-accounts/). Full admins only.
+    // See features/admin/admin-demo-accounts.tsx.
+    { key: 'demo-accounts', label: 'Demo accounts', group: 'People' },
     // Access review (#5133): every account with admin rights, what each can
     // do (exports, SQL console), and the quarterly review that confirms the
     // list. Full admins only. See features/admin/admin-access-review.tsx.
@@ -462,6 +467,7 @@ const AdminConsole = {
     'users': '<svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z"/></svg>',
     // Test accounts: user-plus, a new account made by hand.
     'test-accounts': '<svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7.5v3m0 0v3m0-3h3m-3 0h-3m-2.25-4.125a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zM4 19.235v-.11a6.375 6.375 0 0112.75 0v.109A12.318 12.318 0 0110.374 21c-2.331 0-4.512-.645-6.374-1.766z"/></svg>',
+    'demo-accounts': '<svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 3v11.25A2.25 2.25 0 006 16.5h2.25M3.75 3h-1.5m1.5 0h16.5m0 0h1.5m-1.5 0v11.25A2.25 2.25 0 0118 16.5h-2.25m-7.5 0h7.5m-7.5 0l-1 3m8.5-3l1 3m0 0l.5 1.5m-.5-1.5h-9.5m0 0l-.5 1.5M9 11.25v1.5M12 9v3.75m3-6v6"/></svg>',
     'reports': '<svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 3v18m0-16.5h13.5l-1.5 3 1.5 3H3"/></svg>',
     'codes': '<svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 5.25a3 3 0 013 3m3 0a6 6 0 01-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1121.75 8.25z"/></svg>',
     'limits': '<svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v12m-3-2.818l.879.659c1.171.879 3.07.879 4.242 0 1.172-.879 1.172-2.303 0-3.182C13.536 12.219 12.768 12 12 12c-.725 0-1.45-.22-2.003-.659-1.106-.879-1.106-2.303 0-3.182s2.9-.879 4.006 0l.415.33M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>',
@@ -1058,7 +1064,7 @@ const AdminConsole = {
   NAV_GROUPS: [
     { name: 'Growth', keys: ['waitlist', 'codes', 'users', 'journey', 'onboarding-flows', 'analytics'] },
     { name: 'Delivery & sign-in', keys: ['homeroom-bot', 'sms', 'mail', 'sign-in', 'push'] },
-    { name: 'People', keys: ['support', 'reports', 'welcome-dm', 'access-review', 'limits', 'test-accounts', 'user-activities'] },
+    { name: 'People', keys: ['support', 'reports', 'welcome-dm', 'access-review', 'limits', 'test-accounts', 'demo-accounts', 'user-activities'] },
     { name: 'Insights', keys: ['apps', 'estimator', 'features', 'gallery'] },
     { name: 'Content & apps', keys: ['featured-apps', 'templates', 'email-templates', 'text-translations', 'domains', 'storage', 'small-changes', 'app-version'] },
     { name: 'Programme', keys: ['seasons', 'season-events', 'challenge-templates', 'challenge-scoring', 'onchain-accounts', 'delegations'] },
@@ -1721,6 +1727,7 @@ const AdminConsole = {
     'access-review': 'AdminAccessReview',
     compliance: 'AdminCompliance',
     'test-accounts': 'AdminTestAccounts',
+    'demo-accounts': 'AdminDemoAccounts',
     reports: 'AdminReports',
     rollover: 'AdminRollover',
     'staging-reap': 'AdminStagingReap',
