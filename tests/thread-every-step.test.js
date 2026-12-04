@@ -505,3 +505,65 @@ test('every word is in the catalog, as plain words', () => {
     assert.ok(catalog[`${pair}_one`] && catalog[`${pair}_other`], `${pair} counts`);
   }
 });
+
+// 4 Dec 2026: All workshop threads listed every open private thread under
+// Needs you with Read, even one whose head waited on somebody's vote or was
+// being built. Its head now places it, by the one set of rules.
+test('a private thread is placed by where its head stands, not always under Needs you', () => {
+  const { privateTask, needsYou } = loadTsx('frontend/src/features/ai/model.ts');
+  const { cardOf, tagOf } = loadTsx('frontend/src/features/dev-board/list/task-model.ts');
+  const card = (head) => { const f = privateTask(head); return f ? cardOf(f) : null; };
+  const line = (turn, over = {}) => ({ kind: 'request', step: 'build', turn, ...over });
+
+  assert.equal(privateTask(undefined), null, 'nothing going: the row stays as it was');
+  assert.equal(privateTask([]), null);
+  // Something for them: Needs you, its Read kept (no tag of the rules').
+  for (const turn of ['you', 'live']) {
+    const f = privateTask([line(turn)]);
+    assert.equal(cardOf(f), 'needs', turn);
+    assert.equal(tagOf(f), null, `${turn} keeps Read`);
+  }
+  assert.equal(card([line('posted', { step: 'plan' })]), 'needs', 'posted and not started is theirs (rule 2b)');
+  // Under way: In progress, in the head's words.
+  const vote = privateTask([line('waiting', { step: 'vote', needed: 2, missing: 1, waitingOn: ['maya'] })]);
+  assert.equal(cardOf(vote), 'progress');
+  assert.deepEqual(plain(tagOf(vote)), { kind: 'state', id: 'project:boardList.vote.open', values: { yes: 1, need: 2 } });
+  assert.deepEqual(plain(tagOf(privateTask([line('building')]))), { kind: 'state', id: 'messages:threadChanges.turn.building' });
+  assert.deepEqual(plain(tagOf(privateTask([line('line')]))), { kind: 'state', id: 'core:work.line.queued' });
+  assert.deepEqual(plain(tagOf(privateTask([line('editing', { kind: 'draft' })]))), { kind: 'state', id: 'messages:threadChanges.turn.editing' });
+  assert.deepEqual(plain(tagOf(privateTask([line('waiting', { waitingOn: ['jo'] })]))), { kind: 'state', id: 'messages:threadChanges.turn.waitingOn', values: { name: 'jo' } });
+  // Several changes: the one whose card comes first places the thread.
+  assert.equal(card([line('building'), line('waiting', { step: 'vote' }), line('you', { kind: 'plan', step: 'plan' })]), 'needs');
+  assert.equal(card([line('building'), line('waiting', { step: 'vote' })]), 'progress');
+
+  // needsYou puts the facts on the thread's row, and the list's needTask reads them.
+  const p = (rootId, head) => ({ rootId, title: `T${rootId}`, kind: 'ask', app: APP, at: null, state: 'open', ...(head ? { head } : {}) });
+  const rows = needsYou(null, { private: [p(1, [line('waiting', { step: 'vote', needed: 2, missing: 1 })]), p(2)] });
+  assert.equal(rows[0].task.stage, 'approval');
+  assert.equal(rows[1].task, undefined);
+  const { needTask } = loadTsx('frontend/src/features/ai/lines.ts');
+  assert.equal(needTask(rows[0]).stage, 'approval');
+  assert.equal(needTask(rows[1]).asks, 'other', 'no head: Needs you, Read');
+
+  // Drawn: the thread waiting on votes is under In progress with its vote's
+  // tag; the one with nothing going stays under Needs you with Read.
+  const { renderComponent } = require('./lib/render-tsx');
+  const html = renderComponent('frontend/src/features/ai/lists.tsx', 'AiLists', {
+    ready: true, owed: 0, rows, progress: [], waiting: [], live: [], openRow() {}, openThread() {},
+    openCards: { progress: true },
+  });
+  const at = (sheet) => html.indexOf(`data-ai-sheet="${sheet}"`);
+  const needs = html.slice(at('open'), at('busy'));
+  const busy = html.slice(at('busy'), at('live'));
+  assert.ok(needs.includes('T2') && !needs.includes('T1'), 'Needs you holds the thread with nothing going');
+  assert.ok(busy.includes('T1'), 'In progress holds the one waiting on votes');
+  assert.match(busy, new RegExp(message('project:boardList.vote.open', { yes: 1, need: 2 }).replace(/[·/]/g, '.')));
+  // The Communities page's card counts it the same way.
+  const { threadsTally } = loadTsx('frontend/src/features/ai/tally.ts');
+  const tally = threadsTally({ private: [p(1, [line('waiting', { step: 'vote', needed: 2, missing: 1 })]), p(2)] }, null);
+  assert.equal(tally.needs, 1);
+  assert.equal(tally.waiting, 1, 'up for a vote is In progress, waiting');
+
+  // Homeroom bot's answer and the server's read are the same rule (headAsks).
+  assert.match(read('src/services/ai-work.js'), /headsFor\(pool, \{ user, rootIds: open\.map\(\(p\) => p\.rootId\), deps \}\)/);
+});

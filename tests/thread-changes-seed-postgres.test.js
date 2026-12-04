@@ -95,6 +95,25 @@ test('the thread changes seed, against the full schema', { timeout: 120000 }, as
   assert.equal(built.href, '#app/staging-demo-recipe-box/dev/issues/9133');
   assert.equal(changes.find((c) => c.kind === 'plan').href, undefined, 'a plan is not public yet');
 
+  // 4 Dec 2026: the list reads where each open thread's head stands
+  // (headsFor), with no titles or links, and a thread with nothing going has
+  // no head. privateFor puts it on the thread's row.
+  const { headsFor } = require('../src/services/private-thread-changes');
+  const { rows: [plain] } = await pool.query(
+    `INSERT INTO conversation_messages (conversation_id, sender_id, content) VALUES ($1, $2, 'Staging demo: just a question') RETURNING id`,
+    [c.id, member.id]);
+  const heads = await headsFor(pool, { user: { id: member.id }, rootIds: [Number(plain.id), rootId] });
+  assert.deepEqual([...heads.keys()], [rootId], 'only the thread with changes going has a head');
+  assert.deepEqual(heads.get(rootId).map((l) => l.turn), changes.map((c) => c.turn));
+  assert.ok(heads.get(rootId).every((l) => !('title' in l) && !('href' in l)), 'where it stands, nothing else');
+  await pool.query('INSERT INTO conversation_members (conversation_id, user_id) VALUES ($1, $2), ($1, $3) ON CONFLICT DO NOTHING',
+    [c.id, member.id, bot.id]);
+  const { privateFor } = require('../src/services/ai-work');
+  const listed = await privateFor(pool, { user: { id: member.id }, deps: { bot } });
+  const row = listed.find((p) => p.rootId === rootId);
+  assert.ok(row, 'the thread is listed');
+  assert.deepEqual(row.head, heads.get(rootId));
+
   // A copy without the hold's table (the before side of the shots) keeps the thread.
   await pool.query('DROP TABLE bot_request_holds');
   await pool.query('DELETE FROM private_threads WHERE root_message_id = $1', [rootId]);

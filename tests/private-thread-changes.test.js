@@ -170,3 +170,67 @@ test('a change\'s public thread is its request\'s page, or its proposal\'s', () 
   assert.equal(changes.requestHref('note-board', 41), '#app/note-board/dev/issues/41');
   assert.equal(changes.proposalHref('note-board', 31), '#app/note-board/dev/proposals/31');
 });
+
+// 4 Dec 2026: All workshop threads placed every open private thread under
+// Needs you. The list now reads where each thread's head stands (headsFor),
+// and Homeroom bot's my_work answer places it the same way (headAsks).
+test('the list reads a thread\'s head as where it stands, the newest threads that hold a change only', async () => {
+  assert.deepEqual(changes.headLine({
+    key: 'request:note-board#41', kind: 'request', title: 'Search bar', app: { slug: 'note-board', name: 'Note board' },
+    step: 'vote', turn: 'waiting', busy: false, number: 41, href: '#app/note-board/dev/issues/41', sessionId: 31,
+    waitingOn: ['maya'], more: 0, needed: 2, missing: 1,
+  }), { kind: 'request', step: 'vote', turn: 'waiting', needed: 2, missing: 1, waitingOn: ['maya'] }, 'no title, number or link');
+  assert.deepEqual(changes.headLine({ kind: 'plan', step: 'plan', turn: 'you', busy: false }), { kind: 'plan', step: 'plan', turn: 'you' });
+
+  const asked = [];
+  const pool = { async query(sql, params) { asked.push(params); return { rows: [{ root: 5 }, { root: 9 }] }; } };
+  const lines = { 5: [{ kind: 'plan', step: 'plan', turn: 'you' }], 9: [] };
+  const heads = await changes.headsFor(pool, {
+    user: { id: 2 }, rootIds: [9, 7, 5, 5],
+    deps: { async changesFor(_pool, { rootId }) { return lines[rootId] || []; } },
+  });
+  assert.deepEqual(asked, [[2, [9, 7, 5]]]);
+  assert.deepEqual([...heads.entries()], [[5, [{ kind: 'plan', step: 'plan', turn: 'you' }]]], 'a thread with nothing going has none');
+
+  // At most HEAD_MAX threads are read, the newest first.
+  const many = Array.from({ length: changes.HEAD_MAX + 5 }, (_, i) => i + 1);
+  const read = [];
+  await changes.headsFor({ async query() { return { rows: many.map((root) => ({ root })) }; } }, {
+    user: { id: 2 }, rootIds: many, deps: { async changesFor(_pool, { rootId }) { read.push(rootId); return []; } },
+  });
+  assert.deepEqual(read, many.slice(0, changes.HEAD_MAX));
+
+  const broken = await changes.headsFor({ async query() { throw new Error('down'); } }, { user: { id: 2 }, rootIds: [1] });
+  assert.equal(broken.size, 0, 'a read that fails leaves every row as it was');
+  assert.equal((await changes.headsFor(pool, { user: { id: 0 }, rootIds: [1] })).size, 0);
+});
+
+test('a thread asks for its person when a change is theirs, live or posted and not started; else it is under way', () => {
+  assert.equal(changes.headAsks(undefined), true, 'nothing going: Read, as it was');
+  assert.equal(changes.headAsks([]), true);
+  assert.equal(changes.headAsks([{ turn: 'waiting' }, { turn: 'you' }]), true);
+  assert.equal(changes.headAsks([{ turn: 'live' }]), true);
+  assert.equal(changes.headAsks([{ turn: 'posted' }]), true);
+  assert.equal(changes.headAsks([{ turn: 'waiting' }, { turn: 'building' }, { turn: 'line' }]), false);
+  assert.equal(changes.headAsks([{ turn: 'editing' }]), false);
+  assert.equal(changes.headSays([{ turn: 'waiting' }, { turn: 'building' }, { turn: 'waiting' }]),
+    'waiting for other people\'s votes; being built');
+  assert.equal(changes.headSays([]), null);
+});
+
+test('Homeroom bot\'s my_work answer places a private thread as the tab does', () => {
+  const { listsOf } = require('../src/services/ai-work');
+  const app = { slug: 'note-board', name: 'Note board' };
+  const lists = listsOf([], {
+    needs: [], next: [], waiting: [], live: [],
+    private: [
+      { rootId: 1, title: 'Search bar', app, state: 'open', head: [{ kind: 'request', step: 'vote', turn: 'waiting', needed: 2, missing: 1 }] },
+      { rootId: 2, title: 'Tip jar', app, state: 'open', head: [{ kind: 'plan', step: 'plan', turn: 'you' }, { kind: 'request', step: 'build', turn: 'building' }] },
+      { rootId: 3, title: 'Just a question', app: null, state: 'open' },
+    ],
+  });
+  assert.deepEqual(lists.needsYou.map((r) => r.title), ['Tip jar', 'Just a question']);
+  assert.deepEqual(lists.inProgress.map((r) => [r.title, r.says]), [['Search bar', 'their private thread with Homeroom bot: waiting for other people\'s votes']]);
+  assert.equal(lists.counts.needsYou, 0, 'a private thread asks nothing that the heading counts');
+  assert.equal(lists.counts.inProgress, 1);
+});

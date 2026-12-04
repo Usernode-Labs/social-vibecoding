@@ -79,8 +79,8 @@ import type { Found } from './search';
 import { BOT_AVATAR } from '../messages/format';
 import { FiltersButton, KIND_WORDS, WHO_WORDS } from './filters-menu';
 import { botTabCards, type CardKey } from '../dev-board/list/open-cards';
-import { SearchEmpty, TaskCards } from '../dev-board/list/task-cards';
-import { doneWords, noneWordsOf, pictureFor, type RowPicture } from '../dev-board/list/task-model';
+import { SearchEmpty, TaskCards, withTag } from '../dev-board/list/task-cards';
+import { cardOf, doneWords, noneWordsOf, pictureFor, type RowPicture } from '../dev-board/list/task-model';
 import { usePageDark } from '../../lib/page-theme';
 import { dayStartUtc, doneDays, DoneWeeks, weekStartUtc } from '../dev-board/list/done-weeks';
 import type { SinceWeek } from '../dev-board/workshop/workshop';
@@ -1176,11 +1176,20 @@ export function AiBands({
   historyRef, doneOpen = 0, waitingOpen = false, onCloseWaiting, progressOpen = false, onCloseProgress, flush = false,
 }: AiBandsProps): ReactNode {
   const t = useMessages('messages');
+  const tp = useMessages('project');
   const {
-    searching, needLines, progressLines, doneLines, liveBehind, onlyApp, nothingHere,
+    searching, needLines: listedNeeds, progressLines: listedProgress, doneLines, liveBehind, onlyApp, nothingHere,
     noMatches, noneWords, foundLines, foundMore, foundFailed, progressCount, weekCount,
     needNew, progressNew, doneNew, newSince,
   } = lines;
+  // 4 Dec 2026: a private thread whose head is under way (./model.ts
+  // privateTask) is In progress's here too, tagged as the cards tag it.
+  const asksYou = (line: Line) => !line.task || cardOf(line.task) === 'needs';
+  const needLines = listedNeeds.filter(asksYou);
+  const progressLines = [
+    ...listedProgress,
+    ...listedNeeds.filter((line) => !asksYou(line)).map((line) => withTag(line, (w) => tp(w.id, w.values))),
+  ];
   const plane = flush ? PLANE_FLUSH : PLANE;
   // Needs you, newest first, its order held while it is being used (#6245).
   // Mobile polish 05: what is new since your last visit before the rest.

@@ -1231,7 +1231,7 @@ async function listOwnThreads(pool, { user, olderThan = null, limit = 20, deps =
   const aiHistory = deps.aiHistory || require('./ai-history');
   const conversations = deps.conversations || require('./conversations');
   const [active, past] = await Promise.all([
-    olderThan ? [] : aiWork.privateFor(pool, { user, deps: { bot } }),
+    olderThan ? [] : aiWork.privateFor(pool, { user, heads: false, deps: { bot } }),
     aiHistory.historyFor(pool, { user, kind: 'solo', before: olderThan, limit, deps: { bot } }),
   ]);
   const listed = new Set(active.map((p) => Number(p.rootId)));

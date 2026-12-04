@@ -341,6 +341,95 @@ async function draftChange(pool, { userId, root, deps = {} }) {
   return line;
 }
 
+// 4 Dec 2026: the list of every thread (All workshop threads, and a project's
+// Workshop) placed each open private thread under Needs you, with Read, even
+// when its head said it waited on somebody's vote or was being built. Each
+// open thread now carries where its head stands (`head`, below), so the list
+// places it by the one set of rules (frontend/src/features/ai/model.ts
+// privateTask). The heads of the newest HEAD_MAX threads that hold a change
+// are read; an older one keeps its row as it was.
+const HEAD_MAX = 12;
+// How many threads' heads are read at once.
+const HEAD_BATCH = 4;
+
+// Which of the person's threads `$2` hold anything a head line is made of: a
+// plan card waiting or answered by posting, the request the thread was
+// opened about, or a draft still worked on (CARDS_SQL, THREAD_SQL and
+// live-drafts.js EDITABLE_SQL, loosened: changesFor decides the lines).
+// `$1` the person.
+const HEADS_SQL = `
+  SELECT k.root
+    FROM unnest($2::bigint[]) AS k(root)
+   WHERE EXISTS (SELECT 1 FROM private_threads p
+                  WHERE p.root_message_id = k.root AND p.user_id = $1 AND p.app_id IS NOT NULL
+                    AND p.about_kind = 'request' AND p.about_number > 0)
+      OR EXISTS (SELECT 1 FROM bot_cards c
+                   JOIN conversation_messages m ON m.id = c.message_id AND m.deleted_at IS NULL
+                  WHERE c.place = 'dm' AND c.user_id = $1 AND c.kind = 'file_request'
+                    AND (m.thread_root_id = k.root OR m.id = k.root)
+                    AND (c.status = 'open' OR (c.status = 'done' AND c.issue_number IS NOT NULL)))
+      OR EXISTS (SELECT 1 FROM live_drafts d
+                  WHERE d.user_id = $1 AND d.root_message_id = k.root
+                    AND (d.state = 'open' OR (d.state = 'proposed' AND d.proposal_session_id IS NOT NULL)))`;
+
+/** Pure: a head line as the list reads it: where it stands, never its title or links. */
+function headLine(c) {
+  const needed = Number(c?.needed) || 0;
+  const names = Array.isArray(c?.waitingOn) ? c.waitingOn.filter(Boolean).map(String) : [];
+  return {
+    kind: c.kind,
+    step: c.step,
+    turn: c.turn,
+    ...(c.busy ? { busy: true } : {}),
+    ...(needed > 0 ? { needed, missing: Math.max(0, Number(c.missing) || 0) } : {}),
+    ...(names.length ? { waitingOn: names } : {}),
+    ...(Number(c?.more) > 0 ? { more: Number(c.more) } : {}),
+  };
+}
+
+/**
+ * The heads of the person's threads `rootIds` (newest first, as the list
+ * reads them), as a Map of root id to its lines ([{ kind, step, turn, busy?,
+ * needed?, missing?, waitingOn?, more? }], the head's order: oldest first).
+ * A thread with no change going has no entry. Never throws: a head that
+ * cannot be read is left out, and its row stays as it was.
+ */
+async function headsFor(pool, { user, rootIds, deps = {} }) {
+  const out = new Map();
+  const userId = Number(user?.id);
+  const roots = [...new Set((rootIds || []).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+  if (!Number.isInteger(userId) || userId <= 0 || !roots.length) return out;
+  try {
+    const { rows } = await pool.query(HEADS_SQL, [userId, roots]);
+    const some = new Set(rows.map((r) => Number(r.root)));
+    const chosen = roots.filter((root) => some.has(root)).slice(0, HEAD_MAX);
+    const read = deps.changesFor || changesFor;
+    for (let i = 0; i < chosen.length; i += HEAD_BATCH) {
+      const batch = chosen.slice(i, i + HEAD_BATCH);
+      const lists = await Promise.all(batch.map((root) => read(pool, { user, rootId: root, deps })));
+      batch.forEach((root, j) => {
+        const lines = (lists[j] || []).map(headLine);
+        if (lines.length) out.set(root, lines);
+      });
+    }
+  } catch (err) {
+    log.warn('private-thread-changes', 'Could not read the threads\' heads', { err: err.message });
+  }
+  return out;
+}
+
+/**
+ * Pure: whether a thread with this head asks the person for something, as
+ * the list decides it (model.ts privateTask): it has no change going, or one
+ * is their turn, went live (news to read), or was posted and nobody started
+ * it (theirs, rule 2b). Else it is under way: building, in line, or waiting
+ * on other people's votes.
+ */
+function headAsks(head) {
+  if (!Array.isArray(head) || !head.length) return true;
+  return head.some((c) => c.turn === 'you' || c.turn === 'live' || c.turn === 'posted');
+}
+
 // The words each turn is said with to the model (the head's own are the
 // client's: messages.json privateThread.turn.*).
 const TURN_WORDS = Object.freeze({
@@ -378,6 +467,16 @@ function promptLines(changes) {
   ];
 }
 
+/**
+ * Pure: where a thread's head stands, for Homeroom bot's my_work answer
+ * (ai-work.js privateSays), or null with nothing going: each turn once, in
+ * the head's order.
+ */
+function headSays(head) {
+  if (!Array.isArray(head) || !head.length) return null;
+  return [...new Set(head.map((c) => TURN_WORDS[c.turn] || c.turn))].join('; ');
+}
+
 module.exports = {
   MAX_CHANGES,
   LIVE_GRACE_MS,
@@ -388,6 +487,11 @@ module.exports = {
   approvalOf,
   changesFor,
   draftChange,
+  headsFor,
+  headLine,
+  headAsks,
+  headSays,
+  HEAD_MAX,
   promptLines,
   requestHref,
   proposalHref,
