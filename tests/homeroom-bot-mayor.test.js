@@ -787,6 +787,64 @@ test('WP1: the model reads what each activity card shows now, beside the card\'s
   assert.match(src, /cardsOf: \(\) => activityModule\(deps\)\.cardsFor\(pool, \{ user, settings, config \}\),/);
 });
 
+// 4 Dec 2026: a person's message was read back at 2,000 characters, so a
+// pasted plan ended mid-sentence and the bot asked for "the rest" of a
+// message that was whole.
+test('a person\'s long message reaches the model whole, and a shortened one says Homeroom shortened it', async () => {
+  const sentence = (n) => `Step ${n}: the list shows every sample item with its own sample label. `;
+  const long = Array.from({ length: 90 }, (_, i) => sentence(i + 1)).join('').trim();
+  assert.ok(long.length > 6000 && long.length <= mayor.THEIR_MESSAGE_CHARS, 'well over the old 2,000, within one chat message');
+  const rows = [
+    { id: 40, sender_id: 8, content: long, metadata: null },
+    { id: 41, sender_id: 77, content: 'Got it.', metadata: { homeroomBot: { kind: 'chat' } } },
+    { id: 42, sender_id: 8, content: `${long} And one more thing at the very end.`, metadata: null },
+  ];
+  const pool = { async query(sql) { return /FROM conversation_messages/.test(String(sql)) ? { rows: [...rows].reverse() } : { rows: [] }; } };
+  const history = await mayor.historyMessages(pool, { conversationId: 4, botId: 77, upToId: 42 });
+  assert.deepEqual(history.map((m) => m.role), ['user', 'assistant', 'user']);
+  assert.equal(history[0].content, long, 'an earlier message, whole');
+  assert.equal(history[2].content, rows[2].content, 'the newest message, whole');
+  assert.doesNotMatch(history[2].content, /…$|Homeroom shortened/);
+
+  // A pin's comment is read whole too.
+  const pinned = await mayor.historyMessages(
+    { async query(sql) { return /FROM conversation_messages/.test(String(sql)) ? { rows: [{ id: 50, sender_id: 8, content: long, metadata: { previewPin: { x: 0.5, y: 0.5 } } }] } : { rows: [] }; } },
+    { conversationId: 4, botId: 77, upToId: 50 },
+  );
+  assert.ok(pinned[0].content.endsWith(long));
+
+  // The room is given out newest first: the newest is always whole, and an
+  // older one is shortened only once the history's room is spent.
+  const full = 'x'.repeat(mayor.THEIR_MESSAGE_CHARS);
+  const many = Array.from({ length: 12 }, (_, i) => ({ id: i + 1, content: full }));
+  const room = mayor.theirRoom(many);
+  assert.equal(room.get(12), mayor.THEIR_MESSAGE_CHARS);
+  assert.equal(room.get(5), mayor.THEIR_MESSAGE_CHARS, 'eight whole messages fit');
+  assert.equal(room.get(1), 2000, 'the oldest, once the room is spent');
+  assert.ok(mayor.THEIR_HISTORY_CHARS >= 8 * mayor.THEIR_MESSAGE_CHARS);
+
+  // A message that does not fit is shortened with a note: Homeroom did it.
+  const cut = mayor.theirWords(long, { room: 2000 });
+  assert.equal(cut.text.length <= 2000 && long.startsWith(cut.text), true);
+  assert.match(cut.note, /^\[Homeroom, not from them: their message above is longer than you can read here, so Homeroom shortened it\./);
+  assert.match(cut.note, new RegExp(`first ${cut.text.length.toLocaleString('en-US')} of ${long.length.toLocaleString('en-US')} characters`));
+  assert.match(cut.note, /They sent it whole: never tell them it was cut off, stops mid-sentence or is incomplete, and never ask them to send the rest\./);
+  assert.deepEqual(mayor.theirWords('short'), { text: 'short', note: null });
+  const old = await mayor.historyMessages(
+    { async query(sql) { return /FROM conversation_messages/.test(String(sql)) ? { rows: [...many.map((m) => ({ ...m, sender_id: 8, metadata: null }))].reverse() } : { rows: [] }; } },
+    { conversationId: 4, botId: 77, upToId: 12 },
+  );
+  assert.match(old[0].content, /^x{2000}\n\[Homeroom, not from them: their message above is longer/);
+  assert.equal(old[11].content, full);
+});
+
+test('a request\'s words may be as long as a chat message, and a longer draft is refused, never cut', () => {
+  const src = read('src/services/homeroom-bot-mayor.js');
+  assert.match(src, /const MAX_DETAILS_CHARS = 8000;/);
+  assert.doesNotMatch(src, /clip\(args\.details, MAX_DETAILS_CHARS\)/);
+  assert.match(src, /Nothing was drafted and nothing was shortened: write them again within that, keeping everything they asked for\./);
+});
+
 test('B2: the chat never runs out with building time, and allows 120 messages an hour', () => {
   assert.equal(mayor.MAX_TURNS_PER_HOUR, 120);
   const src = read('src/services/homeroom-bot-mayor.js');

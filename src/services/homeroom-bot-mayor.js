@@ -206,7 +206,11 @@ const MAX_SUGGESTION_CHARS = 60;
 const MAX_REPLY_CHARS = 8000;
 const MAX_TOOL_RESULT_CHARS = 12_000;
 const MAX_TITLE_CHARS = 200;
-const MAX_DETAILS_CHARS = 3000;
+// 4 Dec 2026: a request's words may be as long as a chat message (8,000),
+// so a plan somebody pasted can be filed whole. At 3,000 a longer draft was
+// cut with no word to the model, and filed ending mid-sentence. A draft over
+// the limit is now refused with its length, never shortened.
+const MAX_DETAILS_CHARS = 8000;
 // #4145: a project's code. One read_source answer carries at most this many
 // characters of a file (it fits MAX_TOOL_RESULT_CHARS once escaped as JSON),
 // a list_source answer at most this many paths.
@@ -3014,6 +3018,57 @@ function attachedLine(f, { picture = null, imageInput = false, withId = true } =
     : `[Homeroom: they attached the picture ${named}, which you cannot see: your model reads text only.]`;
 }
 
+// ── A person's own words, read whole (4 Dec 2026) ─────────────────────────
+//
+// A person's message was read back at 2,000 characters while the bot's own
+// replies were read at 8,000, so a pasted plan reached the model cut
+// mid-sentence, with nothing to say Homeroom had cut it: the bot told people
+// their message "stops mid-sentence" and asked them to paste the rest of
+// something that was whole. Their messages are now read whole: a chat
+// message holds at most MAX_MESSAGE_LENGTH characters (conversations.js), so
+// everything a person can send fits. The history is sent again on every
+// round of a turn, so their words in one history share THEIR_HISTORY_CHARS,
+// spent newest first: the newest message is always whole, and only once the
+// room is used up is an older one shortened, never below THEIR_FLOOR_CHARS.
+// A shortened message always says so, in a note the model reads with it.
+const THEIR_MESSAGE_CHARS = require('./conversations').MAX_MESSAGE_LENGTH;
+const THEIR_HISTORY_CHARS = 64_000;
+const THEIR_FLOOR_CHARS = 2000;
+
+/**
+ * Pure: how many characters of each of a person's messages a history may
+ * show, by message id. `theirs` is their messages ({ id, content }), oldest
+ * first; the room is given out newest first.
+ */
+function theirRoom(theirs, { perMessage = THEIR_MESSAGE_CHARS, total = THEIR_HISTORY_CHARS, floor = THEIR_FLOOR_CHARS } = {}) {
+  const room = new Map();
+  let left = total;
+  for (let i = theirs.length - 1; i >= 0; i -= 1) {
+    const length = String(theirs[i].content ?? '').trim().length;
+    const newest = i === theirs.length - 1;
+    const most = newest ? perMessage : Math.min(perMessage, Math.max(floor, left));
+    room.set(Number(theirs[i].id), most);
+    left -= Math.min(length, most);
+  }
+  return room;
+}
+
+/**
+ * Pure: a person's message as the model reads it. Resolves { text, note }:
+ * the words, whole when they fit `room`, and otherwise their beginning with
+ * a note that Homeroom shortened them, so the model never takes the cut for
+ * theirs.
+ */
+function theirWords(content, { room = THEIR_MESSAGE_CHARS } = {}) {
+  const full = String(content ?? '').trim();
+  if (full.length <= room) return { text: full, note: null };
+  const shown = full.slice(0, room).trimEnd();
+  return {
+    text: shown,
+    note: `[Homeroom, not from them: their message above is longer than you can read here, so Homeroom shortened it. You have its first ${shown.length.toLocaleString('en-US')} of ${full.length.toLocaleString('en-US')} characters. They sent it whole: never tell them it was cut off, stops mid-sentence or is incomplete, and never ask them to send the rest. Work from what is above, and if the part you could not read matters, say plainly that it was too long for you to take in whole.]`,
+  };
+}
+
 /**
  * The last messages of the DM, oldest first, as the model reads them.
  *
@@ -3141,6 +3196,7 @@ async function historyMessages(pool, {
       }
     }
   }
+  const room = theirRoom(rows.filter((m) => Number(m.sender_id) !== Number(botId)));
   return rows.map((m) => {
     const fromBot = Number(m.sender_id) === Number(botId);
     const meta = fromBot ? m.metadata?.homeroomBot : null;
@@ -3198,11 +3254,17 @@ async function historyMessages(pool, {
     // personLine), as the designer once read it.
     // 20 Nov 2026 (live-draft review, J): and one pinned on a live draft's
     // preview, with its place in the app (live-drafts.js pinLine).
+    // 4 Dec 2026: their own words are read whole (theirWords), as the bot's
+    // long answers already were (P1). Read at 2,000 characters, a pasted
+    // plan ended mid-sentence and the bot asked for "the rest" of a message
+    // that was whole.
+    const theirs = fromBot ? null : theirWords(m.content, { room: room.get(Number(m.id)) });
     const said = offerText || (!fromBot && m.metadata?.designPin
-      ? require('./design-bot').personLine({ content: clip(m.content, 2000), metadata: m.metadata })
+      ? require('./design-bot').personLine({ content: theirs.text, metadata: m.metadata })
       : !fromBot && m.metadata?.previewPin
-        ? require('./live-drafts').pinLine({ content: clip(m.content, 2000), pin: m.metadata.previewPin })
-        : clip(m.content, fromBot ? MAX_REPLY_CHARS : 2000));
+        ? require('./live-drafts').pinLine({ content: theirs.text, pin: m.metadata.previewPin })
+        : fromBot ? clip(m.content, MAX_REPLY_CHARS) : theirs.text);
+    if (theirs?.note) lines.unshift(theirs.note);
     // P1: its own long answers are read back whole.
     const text = [`${about}${said}`, ...lines].filter(Boolean).join('\n') || '(attachment)';
     const role = fromBot ? 'assistant' : 'user';
@@ -3961,7 +4023,13 @@ async function checkRequestOffer(pool, ctx, args = {}) {
   const { user, deps } = ctx;
   if (!offerRoom(ctx)) return { ok: false, error: `${OFFERS_FULL}` };
   const title = clip(withoutEmDashes(String(args.title || '').replace(/\s+/g, ' ')).replace(/:+$/, ''), MAX_TITLE_CHARS);
-  const details = clip(args.details, MAX_DETAILS_CHARS);
+  const details = String(args.details ?? '').trim();
+  if (details.length > MAX_DETAILS_CHARS) {
+    return {
+      ok: false,
+      error: `The details are ${details.length.toLocaleString('en-US')} characters and a request holds at most ${MAX_DETAILS_CHARS.toLocaleString('en-US')}. Nothing was drafted and nothing was shortened: write them again within that, keeping everything they asked for.`,
+    };
+  }
   if (title.length < 3) return { ok: false, error: 'The title is too short.' };
   // #6251: what the draft carries besides its words, checked against
   // this person's own chat and the project's open board.
@@ -9146,6 +9214,10 @@ module.exports = {
   changeRefs,
   listChangeFiles,
   historyMessages,
+  theirRoom,
+  theirWords,
+  THEIR_MESSAGE_CHARS,
+  THEIR_HISTORY_CHARS,
   // A project's threads send people's pictures by the same rule (homeroom-bot-voice.js).
   imagePart,
   picturesToSend,
