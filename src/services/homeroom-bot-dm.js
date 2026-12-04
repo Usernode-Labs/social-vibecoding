@@ -4103,12 +4103,16 @@ async function approvalState(pool, { sessionId, userId = null }) {
     kind: 'pr', id, openedAt: session.opened_at,
     explicitApproval: session.explicit_approval === true, authorId: session.user_id ?? null, fresh: true,
   });
-  const { rows: yes } = await pool.query(
-    `SELECT pv.user_id FROM pr_votes pv JOIN chat_sessions cs ON cs.id = pv.session_id
-      WHERE pv.session_id = $1 AND pv.vote = 'yes' AND ${countedVotePredicateSql('pv', 'cs')}`,
+  // 4 Dec 2026: the counted No votes too. Somebody who voted against it has
+  // answered: the change no longer waits on them (needsYesFrom), and the
+  // thread it was asked in says it is the asker's move (private-thread-changes.js).
+  const { rows: cast } = await pool.query(
+    `SELECT pv.user_id, pv.vote FROM pr_votes pv JOIN chat_sessions cs ON cs.id = pv.session_id
+      WHERE pv.session_id = $1 AND pv.vote IN ('yes', 'no') AND ${countedVotePredicateSql('pv', 'cs')}`,
     [id],
   );
-  const yesIds = new Set(yes.map((r) => Number(r.user_id)));
+  const yesIds = new Set(cast.filter((r) => r.vote === 'yes').map((r) => Number(r.user_id)));
+  const noIds = new Set(cast.filter((r) => r.vote === 'no').map((r) => Number(r.user_id)));
   const who = Number(userId) || null;
   const counts = !!who && (electorate.approverIds == null || electorate.approverIds.map(Number).includes(who));
   const already = !!who && yesIds.has(who);
@@ -4117,7 +4121,7 @@ async function approvalState(pool, { sessionId, userId = null }) {
   const have = Math.max(Number(gate.qualifiedYes) || 0, 0);
   const missing = gate.thresholdMet ? 0 : Math.max(needed - have, 1);
   return {
-    session, gov, electorate, gate, yesIds, needed, have, missing,
+    session, gov, electorate, gate, yesIds, noIds, needed, have, missing,
     counts, already,
     last: !firstVersion && counts && !already && have + 1 >= needed,
     audience: session.audience,
@@ -4154,7 +4158,7 @@ async function needsYesFrom(pool, state, { except = [] } = {}) {
       ids = rows.map((r) => r.user_id);
     }
   }
-  const skip = new Set([...state.yesIds, Number(state.session.user_id), ...except.map(Number)]);
+  const skip = new Set([...state.yesIds, ...(state.noIds || []), Number(state.session.user_id), ...except.map(Number)]);
   const wanted = [...new Set(ids.map(Number))].filter((n) => Number.isInteger(n) && !skip.has(n));
   if (!wanted.length) return [];
   const { rows } = await pool.query(
@@ -4443,6 +4447,8 @@ async function readyApproval(pool, sessionId, userId, work = null) {
       approved: !!state.already,
       waitingOn: names.slice(0, 3),
       more: Math.max(names.length - 3, 0),
+      // Somebody's counted No is in (4 Dec 2026): the asker's move.
+      ...((state.noIds?.size || 0) > 0 ? { against: true } : {}),
     },
     ...(state.already ? { goesLive: goesLiveAfterYes(state.gate, names, work) } : {}),
   };

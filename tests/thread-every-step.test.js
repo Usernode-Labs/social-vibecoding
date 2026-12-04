@@ -150,6 +150,10 @@ test('the head draws one line a change, one of them open, and nothing with no ch
   assert.equal(count(two, 'data-open=""'), 1);
   assert.equal(count(two, 'data-thread-change-steps'), 1, 'one line open at a time');
   assert.equal(count(two, 'data-thread-change-turn'), 2, 'every line says whose turn it is');
+  // A live change says Live once, by its tag: no step word beside it.
+  const done = draw(CHANGES, 'ThreadChanges', { changes: [change({ key: 'z', step: 'live', turn: 'live', busy: false })] });
+  assert.equal(count(done, 'data-thread-change-stepword'), 0);
+  assert.equal(count(two, 'data-thread-change-stepword'), 2, 'any other line keeps its step word');
 
   // Past three the head says how many, and how many need the reader.
   const many = draw(CHANGES, 'ThreadChanges', { changes: [
@@ -199,6 +203,11 @@ test('the plan card: the request and its plan, with the buttons the plan allows'
   assert.equal(planRequestHref({ appSlug: 'sample-garden' }), null);
   assert.equal(repeatsHeading('Here is what I would build.', 'Here is what I would build'), true);
   assert.equal(repeatsHeading('Here is what I would build on Sample Garden.', 'Here is what I would build'), false);
+  // The bot's fixed lead says what the heading and the project's name say.
+  assert.equal(repeatsHeading('Here is what I would build on Sample Garden.', 'Here is what I would build',
+    'Here is what I would build on Sample Garden.'), true);
+  assert.equal(repeatsHeading('Search should find ingredients too.', 'Here is what I would build',
+    'Here is what I would build on Sample Garden.'), false, 'the model\'s own words stay');
 
   const card = (meta, over) => draw(PLAN, 'BotPlanOfferCard', { message: offer(meta, over), conversationId: 41, head: HEAD });
   const open = card({ planOffer: PLAN_OFFER });
@@ -264,6 +273,9 @@ test('the client reads the plan, the pressed mark, the new outcomes and Nudge fr
   assert.deepEqual(plain(api.normalizePressed({ button: 'build', by: 'words', at: 'x' })), { button: 'build', by: 'words' });
   assert.equal(api.normalizePressed({ button: 'build', by: 'tap' }), null);
   assert.equal(api.normalizePressed({ button: 'launch', by: 'words' }), null);
+  // A line that only tells keeps its mark, so its request line is drawn as the request's card.
+  assert.equal(api.normalizeBotMeta({ homeroomBot: { kind: 'confirm', inform: true } }).homeroomBot.inform, true);
+  assert.equal(api.normalizeBotMeta({ homeroomBot: { kind: 'confirm', inform: 'yes' } }).homeroomBot.inform, undefined);
   const source = read(`${DIR}/api.ts`);
   assert.match(source, /const OUTCOME_STATES: ReadonlySet<string> = new Set\(\['done', 'declined', 'failed', 'filed', 'posted', 'editor'\]\);/);
   assert.match(source, /fetch\(`\/api\/conversations\/homeroom-bot\/nudge\/\$\{[^}]+\}`, \{\s*method: 'POST'/);

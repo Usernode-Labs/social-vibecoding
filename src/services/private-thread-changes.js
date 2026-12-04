@@ -180,6 +180,7 @@ async function approvalOf(pool, { sessionId, userId, deps = {} }) {
       missing: Math.max(0, Number(a.missing) || 0),
       approved: !!a.approved,
       last: !!a.last,
+      against: !!a.against,
     };
   } catch {
     return null;
@@ -283,14 +284,18 @@ async function changesFor(pool, { user, rootId, thread = null, deps = {} }) {
                 waitingOn: approval.waitingOn, more: approval.more, needed: approval.needed, missing: approval.missing,
               });
               // Their own approval is still wanted: their turn. Given, it
-              // waits on the others.
-              if (approval.missing > 0) line.turn = approval.approved ? 'waiting' : 'you';
+              // waits on the others, unless somebody voted against it: then
+              // it is theirs to answer or change.
+              if (approval.missing > 0) line.turn = approval.approved && !approval.against ? 'waiting' : 'you';
             }
           }
           out.push(line);
         }
       }
     }
+    // Oldest first: in the order their plan cards were made (a card's id),
+    // the request the thread was opened about before them, the draft last.
+    out.sort((a, b) => (Number(a.actionId) || 0) - (Number(b.actionId) || 0));
     const draftLine = await draftChange(pool, { userId, root, deps });
     if (draftLine) out.push(draftLine);
     return out.slice(-MAX_CHANGES);
@@ -331,7 +336,7 @@ async function draftChange(pool, { userId, root, deps = {} }) {
     Object.assign(line, {
       waitingOn: approval.waitingOn, more: approval.more, needed: approval.needed, missing: approval.missing,
     });
-    if (approval.missing > 0 && !approval.approved) line.turn = 'you';
+    if (approval.missing > 0 && (!approval.approved || approval.against)) line.turn = 'you';
   }
   return line;
 }

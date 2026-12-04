@@ -298,7 +298,10 @@ export function ThreadChanges({ changes, className }: { changes: readonly Thread
                 {change.app.name ? <span className="thread-change-app">{change.app.name}</span> : null}
               </span>
               <span className="thread-change-brief">
-                <span className="thread-change-stepword" data-thread-change-stepword="">{t(stepName(change.step))}</span>
+                {/* Live is said once, by its tag: "Live Live" read as a stutter. */}
+                {change.step === 'live' && change.turn === 'live' ? null : (
+                  <span className="thread-change-stepword" data-thread-change-stepword="">{t(stepName(change.step))}</span>
+                )}
                 <TurnTag change={change} />
               </span>
             </Button>

@@ -550,6 +550,12 @@ test('a request posted from a private thread is followed there, against the full
       deps: { castVote: async (args) => { cast.push(args.sessionId); return { status: 200, body: { ok: true, unchanged: true } }; } },
     });
     assert.deepEqual([out.handled, cast], [true, [session.id]]);
+    // Once Ben's No is in, it no longer waits on him: he has answered, and
+    // approval says somebody voted against it (the head's "Your turn").
+    await pool.query(`INSERT INTO pr_votes (session_id, user_id, vote, approval_epoch) VALUES ($1, $2, 'no', $3)`, [session.id, ben.id, epoch]);
+    const read = await dm.readyApproval(pool, session.id, ada.id);
+    assert.deepEqual([read.approval.waitingOn, read.approval.against], [['cy_home'], true]);
+    await pool.query('DELETE FROM pr_votes WHERE session_id = $1 AND user_id = $2', [session.id, ben.id]);
   });
 
   await t.test('nothing left to nudge once it has its approvals; how it ended is said in the thread', async () => {

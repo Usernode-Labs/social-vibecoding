@@ -89,6 +89,7 @@ test('the thread changes seed, against the full schema', { timeout: 120000 }, as
     ['request', 'plan', 'posted'],
     ['request', changes.find((c) => c.number === 9133)?.step, changes.find((c) => c.number === 9133)?.turn],
   ].sort());
+  assert.deepEqual(changes.map((c) => c.number || c.kind), [9133, 9134, 'plan'], 'in the order they were asked');
   const built = changes.find((c) => c.number === 9133);
   assert.ok(built && built.turn !== 'posted' && built.turn !== 'you', 'the request the bot queued is the bot\'s to move');
   assert.equal(built.href, '#app/staging-demo-recipe-box/dev/issues/9133');

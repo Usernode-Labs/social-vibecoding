@@ -336,6 +336,9 @@ export function normalizeBotMeta(input: unknown): { homeroomBot: HomeroomBotMeta
       issueTitle: optional('issueTitle'),
       ...(pick(bot, 'firstVersion') === true ? { firstVersion: true } : {}),
       ...(pick(bot, 'mirrors') === true ? { mirrors: true } : {}),
+      // 4 Dec 2026: a confirm that only tells (a vote against, who it still
+      // waits on): its request line is drawn as the request's card (./bot-head-card.tsx).
+      ...(pick(bot, 'inform') === true ? { inform: true } : {}),
       question: optional('question'),
       ...(answers.length ? { answers } : {}),
       ...(BOT_QUESTION_STATES.has(status) ? { status: status as HomeroomBotMeta['status'] } : {}),

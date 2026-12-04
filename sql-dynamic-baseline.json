@@ -1594,6 +1594,13 @@
     {
       "source": "src/services/homeroom-bot-dm.js",
       "kind": "structural-template",
+      "fingerprint": "00f91920f355dc16bb1f",
+      "count": 1,
+      "preview": "`SELECT pv.user_id, pv.vote FROM pr_votes pv JOIN chat_sessions cs ON cs.id = pv.session_id WHERE pv.session_id = $1 AND pv.vote IN ('yes', 'no') AND ${countedV"
+    },
+    {
+      "source": "src/services/homeroom-bot-dm.js",
+      "kind": "structural-template",
       "fingerprint": "489298861dae26782c81",
       "count": 1,
       "preview": "`SELECT ${appAccess.ACCESS_COLUMNS} FROM apps WHERE id = $1`"
@@ -1604,13 +1611,6 @@
       "fingerprint": "c913b1f251da2021e1da",
       "count": 1,
       "preview": "`SELECT cs.id, cs.app_id, cs.user_id, cs.approval_epoch, COALESCE(cs.promoted_at, cs.created_at) AS opened_at, COALESCE(cs.requires_explicit_approval, FALSE) AS"
-    },
-    {
-      "source": "src/services/homeroom-bot-dm.js",
-      "kind": "structural-template",
-      "fingerprint": "fea4cb14181f808e6168",
-      "count": 1,
-      "preview": "`SELECT pv.user_id FROM pr_votes pv JOIN chat_sessions cs ON cs.id = pv.session_id WHERE pv.session_id = $1 AND pv.vote = 'yes' AND ${countedVotePredicateSql('p"
     },
     {
       "source": "src/services/homeroom-bot-followup.js",

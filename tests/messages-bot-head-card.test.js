@@ -145,6 +145,13 @@ test('an offer’s line is the change it would withdraw, or the request it would
   assert.equal(file.before, 'Want me to file this on Plant pal?\n\nOne more line.', 'a reply of more than one paragraph');
   assert.equal(botHead('**Note board** · new request: x', offer), null, 'only the project the offer names');
   assert.equal(botHead('**Plant pal** · new request: x', { ...offer, kind: 'chat' }), null, 'only in an offer');
+  // 4 Dec 2026: a confirm that only tells about a request (a vote against
+  // it) leads with the request's line, drawn as its card like any other.
+  const against = botHead('**Plant pal** · request #12: Plant photos\n\n@jo voted against it.',
+    { ...offer, inform: true, issueNumber: 12 });
+  assert.deepEqual([against.kind, against.issueNumber, against.title, against.rest], ['request', 12, 'Plant photos', '@jo voted against it.']);
+  assert.equal(botHead('**Plant pal** · request #12: Plant photos\n\nx', { ...offer, issueNumber: 12 }), null,
+    'an offer that asks reads only an offer\'s line');
 });
 
 test('nothing else is a line', () => {

@@ -242,6 +242,11 @@ export interface HomeroomBotMeta {
   planOffer?: BotPlanOffer;
   /** 4 Dec 2026: typed words pressed one of the card's buttons (./bot-pressed.tsx). */
   pressed?: BotPressed;
+  /**
+   * 4 Dec 2026: a confirm that only tells (a vote against a request, or who
+   * it still waits on): its request line is drawn as the request's card.
+   */
+  inform?: boolean;
 }
 
 /** 4 Dec 2026: what a plan card would build (services/homeroom-bot-mayor.js offer_request). */

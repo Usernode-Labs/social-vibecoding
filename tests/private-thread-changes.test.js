@@ -145,6 +145,10 @@ test('the thread\'s live draft is a change once it has an edit, a title or a pro
   });
   const theirs = await read(proposed, [], { dm: { async readyApproval() { return { approval: { waitingOn: [], more: 0, needed: 1, missing: 1, approved: false } }; } } });
   assert.equal(theirs.turn, 'you', 'their own approval is still wanted');
+  // Somebody voted against it: it waits on nobody, and it is theirs to
+  // answer or change, though their own Yes is in.
+  const against = await read(proposed, [], { dm: { async readyApproval() { return { approval: { waitingOn: [], more: 0, needed: 2, missing: 1, approved: true, against: true } }; } } });
+  assert.deepEqual([against.turn, against.waitingOn], ['you', []], 'a vote against is their move');
   const unread = await read(proposed, [], { dm: { async readyApproval() { throw new Error('down'); } } });
   assert.deepEqual([unread.step, unread.turn, unread.waitingOn], ['vote', 'waiting', undefined], 'approval that cannot be read leaves the line');
   // A proposal that closed leaves the draft where it was: in the editor.
@@ -155,8 +159,9 @@ test('approval is read for the head: three names at most, counts never negative,
   const dm = (approval) => ({ async readyApproval() { return approval === undefined ? null : { approval }; } });
   assert.deepEqual(
     await approvalOf(null, { sessionId: 3, userId: 2, deps: { dm: dm({ waitingOn: ['a', 'b', 'c', 'd'], more: -2, needed: 4, missing: 3, approved: 1, last: 0 }) } }),
-    { waitingOn: ['a', 'b', 'c'], more: 0, needed: 4, missing: 3, approved: true, last: false },
+    { waitingOn: ['a', 'b', 'c'], more: 0, needed: 4, missing: 3, approved: true, last: false, against: false },
   );
+  assert.equal((await approvalOf(null, { sessionId: 3, userId: 2, deps: { dm: dm({ missing: 1, against: true }) } })).against, true);
   assert.equal(await approvalOf(null, { sessionId: 3, userId: 2, deps: { dm: dm(undefined) } }), null);
   assert.equal(await approvalOf(null, { sessionId: 3, userId: 2, deps: { dm: {} } }), null, 'a DM service that cannot read it');
 });

@@ -80,9 +80,9 @@ export function planRequestHref(meta: Pick<HomeroomBotMeta, 'appSlug' | 'issueNu
 }
 
 /** Pure: whether the bot's words before the card only say what the card's heading says. */
-export function repeatsHeading(before: string, heading: string): boolean {
+export function repeatsHeading(before: string, ...lines: string[]): boolean {
   const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-  return !!plain(before) && plain(before) === plain(heading);
+  return !!plain(before) && lines.some((line) => plain(before) === plain(line));
 }
 
 type Choice = 'yes' | 'post' | 'no' | 'editor' | 'start';
@@ -111,7 +111,10 @@ export function BotPlanOfferCard({ message, conversationId, head = null, channel
     : null);
   const heading = t('messages:planOffer.heading');
   // With no line to split at, the message's own words stand over the card.
-  const before = head ? (repeatsHeading(head.before, heading) ? '' : head.before) : message.content;
+  // The bot's fixed lead ("Here is what I would build on <project>.") says
+  // what the heading and the project's name under it say: it goes too.
+  const lead = meta.appName ? t('messages:bot.words.planOffer', { project: meta.appName }) : '';
+  const before = head ? (repeatsHeading(head.before, heading, lead) ? '' : head.before) : message.content;
 
   if (state === 'replaced') {
     return (
