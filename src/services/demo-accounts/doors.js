@@ -133,18 +133,22 @@ async function create(pool, body = {}, { actorId }) {
 }
 
 async function update(pool, id, body = {}) {
-  const sets = [];
-  const params = [];
-  const set = (column, value) => { params.push(value); sets.push(`${column} = $${params.length}`); };
-  if (body.password !== undefined) set('password_hash', await bcrypt.hash(readPassword(body.password), BCRYPT_COST));
-  if (body.poolSize !== undefined) set('pool_size', readPoolSize(body.poolSize));
-  if (body.leaseMinutes !== undefined) set('lease_minutes', readLease(body.leaseMinutes));
-  if (body.enabled !== undefined) set('enabled', body.enabled === true);
-  if (body.scenario !== undefined) set('scenario', readScenario(body.scenario));
-  if (!sets.length) fail(400, 'nothing_to_change', 'Nothing to change.');
-  params.push(Number(id));
+  const hash = body.password !== undefined ? await bcrypt.hash(readPassword(body.password), BCRYPT_COST) : null;
+  const poolSize = body.poolSize !== undefined ? readPoolSize(body.poolSize) : null;
+  const leaseMinutes = body.leaseMinutes !== undefined ? readLease(body.leaseMinutes) : null;
+  const enabled = body.enabled !== undefined ? body.enabled === true : null;
+  const scenario = body.scenario !== undefined ? readScenario(body.scenario) : null;
+  if ([hash, poolSize, leaseMinutes, enabled, scenario].every((v) => v === null)) fail(400, 'nothing_to_change', 'Nothing to change.');
   const { rows: [row] } = await pool.query(
-    `UPDATE demo_doors SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $${params.length} RETURNING *`, params);
+    `UPDATE demo_doors
+        SET password_hash = COALESCE($2::text, password_hash),
+            pool_size = COALESCE($3::int, pool_size),
+            lease_minutes = COALESCE($4::int, lease_minutes),
+            enabled = COALESCE($5::boolean, enabled),
+            scenario = COALESCE($6::text, scenario),
+            updated_at = NOW()
+      WHERE id = $1 RETURNING *`,
+    [Number(id), hash, poolSize, leaseMinutes, enabled, scenario]);
   if (!row) fail(404, 'not_found', 'There is no such door.');
   return publicDoor(row);
 }

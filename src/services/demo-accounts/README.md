@@ -77,6 +77,10 @@ account's vote counts only on an app a test account made).
 Not covered: the phone app's `/api/v4/mobile` routes, mounted before the web
 middleware. Present from a browser.
 
+Sign-in's per-name limit (10 failed tries in 15 minutes) counts a door's
+failures together, whoever typed them: a mistyped door password locks the
+door for every presenter for a while. A sign-in that works refunds its try.
+
 ## Adding a demo account
 
 1. Add `scenarios/<id>/index.js`, shaped like `volunteer-sheet`: a starter

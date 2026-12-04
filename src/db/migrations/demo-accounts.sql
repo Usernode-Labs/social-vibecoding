@@ -21,6 +21,9 @@ CREATE TABLE IF NOT EXISTS demo_doors (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+-- The door's password, hashed: never readable in the SQL console
+-- (debug-access.js DENIED_COLUMNS), never copied to a preview.
+COMMENT ON COLUMN demo_doors.password_hash IS 'staging:private';
 
 -- One copy of a scenario: its presenter (a test account that signs in
 -- through the door), its made-up members (synthetic accounts), its app and

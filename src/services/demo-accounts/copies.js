@@ -32,7 +32,7 @@ const HOUR = 60 * MIN;
 // Shared with services/test-accounts.js: presenters are test accounts and
 // count toward its limit of live ones.
 const CAP_LOCK_KEY = 'test-accounts:cap';
-const MAX_LIVE = 25;
+const { MAX_LIVE } = require('../test-accounts');
 // A copy not ready within this is taken down and another made.
 const PROVISION_LIMIT_MS = 60 * MIN;
 // A copy kept waiting longer than this is replaced, so the story's "this
@@ -301,7 +301,10 @@ async function requestChange(pool, copy, scenario) {
   }, { waitMs: 20 * 1000 });
   if (out.pending) throw new NotYet('The change is still being opened');
   if (!out.ok) throw Object.assign(new Error(out.error || 'The change could not be opened'), { permanent: true });
-  return out.sessionId;
+  if (!Number.isSafeInteger(Number(out.sessionId)) || Number(out.sessionId) <= 0) {
+    throw Object.assign(new Error('The change was opened without a proposal'), { permanent: true });
+  }
+  return Number(out.sessionId);
 }
 
 async function changeRow(pool, sessionId) {
@@ -333,11 +336,11 @@ async function castOpeningVotes(pool, copy, scenario, session, who) {
   }
 }
 
-async function setPhase(pool, copy, phase, extra = {}) {
-  const cols = Object.keys(extra);
+async function setPhase(pool, copy, phase, { changeSessionId = null } = {}) {
   await pool.query(
-    `UPDATE demo_copies SET phase = $2, attempts = 0, updated_at = NOW()${cols.map((c, i) => `, ${c} = $${i + 3}`).join('')}
-      WHERE id = $1 AND state = 'provisioning'`, [copy.id, phase, ...cols.map((c) => extra[c])]);
+    `UPDATE demo_copies SET phase = $2, attempts = 0, updated_at = NOW(),
+            change_session_id = COALESCE($3::int, change_session_id)
+      WHERE id = $1 AND state = 'provisioning'`, [copy.id, phase, changeSessionId]);
 }
 
 async function giveUp(pool, copy, why) {
@@ -378,7 +381,7 @@ async function advance(pool, config, copyId, { connect, now = Date.now() } = {})
     }
     if (phase === 'change') {
       const sessionId = await requestChange(pool, copy, scenario);
-      await setPhase(pool, copy, 'vote', { change_session_id: sessionId });
+      await setPhase(pool, copy, 'vote', { changeSessionId: sessionId });
       return { copyId, phase: 'vote', sessionId };
     }
     if (phase === 'vote') {
@@ -547,7 +550,7 @@ async function sweep(pool) {
                     SELECT 1 FROM sessions s WHERE s.user_id = c.presenter_id AND s.expires_at > NOW()))))
       ORDER BY c.id LIMIT 20`, [current, SHELF_HOURS, SIGNED_OUT_GRACE_MINUTES]);
   return {
-    started: started.length ? started : undefined,
+    ...(started.length ? { started } : {}),
     items: rows.map((r) => ({ target: `copy:${r.id}`, input: { copyId: r.id, action: r.action } })),
   };
 }

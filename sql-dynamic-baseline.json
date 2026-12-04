@@ -110,7 +110,7 @@
     {
       "source": "src/middleware/auth.js",
       "kind": "structural-template",
-      "fingerprint": "ef2f0b9d89189bbc7836",
+      "fingerprint": "e0d77bfa774112c07eae",
       "count": 1,
       "preview": "`SELECT s.user_id, s.expires_at, s.created_at, s.last_seen_at, u.username, u.is_admin, u.admin_readonly, u.app_quota, u.review_flow_enabled, u.private_member_si"
     },
