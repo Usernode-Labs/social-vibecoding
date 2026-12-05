@@ -2217,6 +2217,13 @@
     {
       "source": "src/services/shots-public.js",
       "kind": "runtime-expression",
+      "fingerprint": "650aef70d561adb715ce",
+      "count": 1,
+      "preview": "stillsSql(MERGED_SCOPE, { platform: true })"
+    },
+    {
+      "source": "src/services/shots-public.js",
+      "kind": "runtime-expression",
       "fingerprint": "a2ab91727c9d261b8fff",
       "count": 1,
       "preview": "stillsSql(live ? MERGED_SCOPE : OPEN_SCOPE)"

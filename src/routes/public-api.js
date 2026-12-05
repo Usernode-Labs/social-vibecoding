@@ -69,7 +69,8 @@ const popularity = require('../services/app-popularity');
 const { anonymousSource } = require('../services/ui-telemetry');
 const { loadProjectOverview } = require('../services/public-project');
 const { contributorsSummary } = require('../services/communities');
-const { publicStillBytes } = require('../services/shots-public');
+const { publicStillBytes, changelogStillBytes } = require('../services/shots-public');
+const { loadChangelog } = require('../services/changelog');
 const publicDiscussion = require('../services/public-discussion');
 const discussion = require('../services/discussion');
 const { attachmentDisposition } = require('../services/attachments');
@@ -468,6 +469,61 @@ function publicApiRoutes(config) {
     } catch (err) {
       log.error('public-api', 'public discussion file failed', { slug, message: err.message });
       return res.status(500).end();
+    }
+  });
+
+  // GET /api/public/changelog — what went live on Homeroom, one day at a
+  // time, newest first (services/changelog.js), for the public page at
+  // /changelog. `?before=YYYY-MM-DD` reads the page of days before that one;
+  // anything else is ignored and the newest page is read. The same for
+  // everyone who asks, kept for five minutes per page.
+  const changelogCache = new Map();
+  const CHANGELOG_TTL_MS = 5 * 60 * 1000;
+  const CHANGELOG_CACHE_MAX = 60;
+  router.get('/api/public/changelog', publicProjectReadLimiter, async (req, res) => {
+    const before = String(req.query.before || '');
+    try {
+      const hit = changelogCache.get(before);
+      if (hit && hit.expiresAt > Date.now()) return res.json(hit.body);
+      const body = await loadChangelog(pool, { before });
+      if (changelogCache.size >= CHANGELOG_CACHE_MAX) changelogCache.clear();
+      changelogCache.set(before, { body, expiresAt: Date.now() + CHANGELOG_TTL_MS });
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      res.json(body);
+    } catch (err) {
+      log.error('public-api', 'changelog failed', { before, message: err.message });
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
+  // GET /api/public/changelog/stills/:changeId/:artifactId — a change's
+  // after picture on the public changelog, and only while it is that
+  // change's current, cleared still (services/shots-public.js
+  // changelogStillBytes). Anything else is 404.
+  router.get('/api/public/changelog/stills/:changeId/:artifactId', publicProjectReadLimiter, async (req, res) => {
+    const changeId = Number(req.params.changeId);
+    const artifactId = String(req.params.artifactId || '');
+    if (!Number.isInteger(changeId) || changeId <= 0 || !/^[0-9a-f]{32}$/.test(artifactId)) {
+      return res.status(404).json({ error: 'Not found' });
+    }
+    try {
+      const still = await changelogStillBytes(pool, { changeId, artifactId });
+      if (!still) return res.status(404).json({ error: 'Not found' });
+      res.setHeader('Content-Type', still.contentType || 'image/png');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      if (still.sha256) res.setHeader('ETag', `"${still.sha256}"`);
+      res.setHeader('Content-Length', String(still.sizeBytes));
+      if (req.fresh) {
+        res.removeHeader('Content-Type');
+        res.removeHeader('Content-Length');
+        return res.status(304).end();
+      }
+      await mediaStore.respond(res, mediaStore.getStore(), { object_key: still.objectKey });
+    } catch (err) {
+      log.error('public-api', 'changelog still failed', { changeId, message: err.message });
+      if (res.headersSent || res.destroyed) return res.destroy();
+      res.status(500).json({ error: 'Internal server error' });
     }
   });
 

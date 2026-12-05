@@ -47,6 +47,19 @@ test('a public still is a member-account phone still the agent cleared, on a pub
   assert.match(sql, /f\.theme = 'light' AND f\.variant IN \('focus', 'context'\)/);
 });
 
+test('the changelog\'s platform scope swaps only the project rule: the member, phone and clear rules stay', () => {
+  const sql = stillsSql('TRUE', { platform: true });
+  assert.match(sql, /AND a\.self_hosted\b/);
+  assert.doesNotMatch(sql, /view_visibility = 'public'/, 'the platform\'s own project is never public');
+  assert.doesNotMatch(sql, /NOT a\.self_hosted/);
+  assert.match(sql, /f\.public_safe IS TRUE/);
+  assert.match(sql, /st->>'persona' = 'member'/);
+  assert.match(sql, /vp->>'width'.*< 768/s);
+  assert.match(sql, /f\.theme = 'light'/);
+  // The default scope still excludes the platform's own app.
+  assert.match(stillsSql('TRUE'), /NOT a\.self_hosted/);
+});
+
 test('a change shows its element shots when both sides have one, else its whole screens; a new app\'s has no before', () => {
   const row = (id, side, variant, story = 'c1', viewport = 'phone') => ({ id, side, variant, story_id: story, viewport });
   assert.deepEqual(pairOf([row('b1', 'base', 'context'), row('a1', 'head', 'context'), row('b2', 'base', 'focus'), row('a2', 'head', 'focus')]),
