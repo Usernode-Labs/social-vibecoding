@@ -25,6 +25,10 @@ const PUBLIC_PATHS = [
   // Email-code signup uses an HttpOnly continuation and creates the ordinary
   // web session only after password setup; all three steps are pre-login.
   '/api/auth/otp/',
+  // Finishing two-factor sign-in (#7283): the ticket the password step handed
+  // back and the emailed code are the only credentials, so the step is
+  // pre-login by the same definition as the code above.
+  '/api/auth/two-factor/',
   // The waitlist release mail one-time sign-in link (#4594,
   // services/release-links.js) stands in for that code and is pre-login by
   // the same definition: the page that spends it is signed out, and the link

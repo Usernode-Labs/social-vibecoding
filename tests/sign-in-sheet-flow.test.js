@@ -451,7 +451,7 @@ test('the password step sends the sign-in screen\'s exchange, and says what it r
 
 test('the password step is the sheet\'s: the link opens it, and Forgot password opens the reset in the sheet', () => {
   const src = read(SHEET);
-  assert.match(src, /type Step = 'choose' \| 'email' \| 'code' \| 'account' \| 'username' \| 'password' \| 'forgot' \| 'phone' \| 'phone-code' \| 'link' \| 'reset' \| 'register';/);
+  assert.match(src, /type Step = 'choose' \| 'email' \| 'code' \| 'two-factor' \| 'account' \| 'username' \| 'password' \| 'forgot' \| 'phone' \| 'phone-code' \| 'link' \| 'reset' \| 'register';/);
   // The Email code | Password switch is the shared strip's radio kind
   // (@/components/ui/tabs.tsx): the Password option reports its value, and
   // the strip's one onValueChange opens the password step.

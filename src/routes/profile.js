@@ -56,6 +56,7 @@ const {
 } = require('../middleware/rate-limits');
 const usernames = require('../services/usernames');
 const accountEmail = require('../services/account-email');
+const accountExport = require('../services/account-export');
 const socialIdentity = require('../services/social-identity');
 const { avatarUrlFor, generatedAvatarUrl } = require('../services/avatar-url');
 const {
@@ -1016,6 +1017,22 @@ function profileRoutes(config) {
     } catch (error) {
       log.error('account-email', 'Could not read account email', { message: error.message });
       return res.status(500).json({ error: 'Could not load account email.' });
+    }
+  });
+
+  // #7283: "Download my data". One JSON file, built from the signed-in
+  // account's own rows. Nothing is changed and no secret is in it.
+  router.get('/api/me/export', requireUser, profileWriteLimiter, async (req, res) => {
+    try {
+      const data = await accountExport.buildExport(pool, req.user.id);
+      const filename = accountExport.filenameFor(data.profile);
+      res.set('Cache-Control', 'no-store');
+      res.set('Content-Type', 'application/json; charset=utf-8');
+      res.set('Content-Disposition', `attachment; filename="${filename}"`);
+      return res.send(JSON.stringify(data, null, 2));
+    } catch (error) {
+      log.error('account-export', 'Export failed', { userId: req.user.id, message: error.message });
+      return res.status(500).json({ error: 'Could not build your export. Try again.' });
     }
   });
 

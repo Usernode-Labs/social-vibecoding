@@ -548,7 +548,7 @@ export async function finishLogin(beforeShell?: () => Promise<void>): Promise<Lo
 
 /** What a password sign-in came to: in, or what to say and (in the app) the bridge's report. */
 export type PasswordSignIn =
-  | { ok: true }
+  | { ok: true; twoFactor?: { ticket: string; email: string } }
   | { ok: false; error: string; details: NativeLoginFailureDetails | null };
 
 /**
@@ -567,6 +567,17 @@ export async function passwordSignIn(username: string, password: string): Promis
     });
     const data = await res.json();
     if (!res.ok) return { ok: false, error: errorText(data) || t('auth:signIn.failed'), details: null };
+    // #7283: two-factor on. The password is right, and the server is waiting
+    // for the code it just mailed; the sheet asks for it before finishing.
+    if (data && data.twoFactorRequired === true && typeof data.ticket === 'string') {
+      return {
+        ok: true,
+        twoFactor: {
+          ticket: data.ticket,
+          email: typeof data.email === 'string' ? data.email : '',
+        },
+      };
+    }
     return { ok: true };
   } catch (error) {
     return {

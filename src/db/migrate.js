@@ -2232,18 +2232,32 @@ async function seedCaptureUser(pool) {
           [rows[0].id]
         );
       }
+      // #7283: a verified address gives the Account page's Email & recovery
+      // row its Verified badge and the Two-factor sign-in row somewhere to
+      // send a code, so the shots can show both. Obviously fake, staging only.
+      await pool.query(
+        `UPDATE users SET email = COALESCE(NULLIF(email, ''), $2),
+                email_confirmed = TRUE,
+                email_confirmed_at = COALESCE(email_confirmed_at, NOW())
+          WHERE id = $1`,
+        [rows[0].id, 'usernode-capture@example.com']
+      );
       log.debug('db', 'Capture user already exists');
       return;
     }
     const hash = await bcrypt.hash(crypto.randomBytes(32).toString('hex'), 12);
     await pool.query(
       `INSERT INTO users (id, username, password, is_admin, can_create_apps,
-         has_platform_access, platform_access_granted_at)
-       VALUES (COALESCE($3::int, nextval(pg_get_serial_sequence('users', 'id'))), $1, $2, FALSE, FALSE, TRUE, NOW())
+         has_platform_access, platform_access_granted_at, email, email_confirmed, email_confirmed_at)
+       VALUES (COALESCE($3::int, nextval(pg_get_serial_sequence('users', 'id'))), $1, $2, FALSE, FALSE, TRUE, NOW(),
+               $4, TRUE, NOW())
        ON CONFLICT (username) DO UPDATE SET
          has_platform_access = TRUE,
-         platform_access_granted_at = COALESCE(users.platform_access_granted_at, NOW())`,
-      ['usernode-capture', hash, previewPersonaId('usernode-capture') ?? null]
+         platform_access_granted_at = COALESCE(users.platform_access_granted_at, NOW()),
+         email = COALESCE(NULLIF(users.email, ''), EXCLUDED.email),
+         email_confirmed = TRUE,
+         email_confirmed_at = COALESCE(users.email_confirmed_at, NOW())`,
+      ['usernode-capture', hash, previewPersonaId('usernode-capture') ?? null, 'usernode-capture@example.com']
     );
     log.info('db', 'Capture user created', { username: 'usernode-capture' });
   } catch (err) {

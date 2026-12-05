@@ -42,6 +42,7 @@ const contactPrivacy = require('../services/contact-privacy');
 const contactPreferences = require('../services/contact-preferences');
 const linkedPhones = require('../services/linked-phones');
 const linkedBrowsers = require('../services/linked-browsers');
+const twoFactor = require('../services/two-factor');
 const uiTelemetry = require('../services/ui-telemetry');
 const { verificationKeyFor } = require('../services/wallet-signing-key');
 // One shape for the profile block, shared with PATCH /api/me/profile so
@@ -131,6 +132,9 @@ const SIGNUP_COOKIE = 'usernode_signup';
 // though its transaction also revokes the user's older server sessions.
 const SESSION_MINT_PATHS = [
   '/api/auth/login',
+  // Finishing two-factor sign-in mints the session the password step held
+  // back, so it belongs behind the same boundary (#7283).
+  '/api/auth/two-factor/verify',
   // Verifying an email code signs an already-established account straight in,
   // so it mints a session and belongs here. `/api/auth/otp/request` does not:
   // the wallet-recovery dialog and the mobile wallet-claim flow both request
@@ -396,6 +400,23 @@ function authRoutes(config) {
         return res.status(401).json({ error: 'Invalid credentials' });
       }
 
+      // #7283: with two-factor on, the password only earns a second step. A
+      // code goes to the account's confirmed address, and the session waits
+      // for it. A mail that cannot go out still leaves the challenge live, so
+      // the person can ask again by signing in again.
+      const challenge = await twoFactor.startChallenge(pool, config, user.id, {
+        locale: mailLanguage.requestLanguage(req),
+      });
+      if (challenge) {
+        log.info('auth', 'Login awaiting two-factor code', { userId: user.id });
+        return res.json({
+          ok: true,
+          twoFactorRequired: true,
+          ticket: challenge.ticket,
+          email: challenge.email,
+        });
+      }
+
       const { token, expiresAt } = await createSession(pool, user.id, req);
       createSessionCookie(res, token, expiresAt);
 
@@ -421,6 +442,31 @@ function authRoutes(config) {
     } catch (err) {
       log.error('auth', 'Login error', { message: err.message });
       res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
+  // #7283: the second step of a password sign-in. The ticket is the one the
+  // login answer handed back, and the code is the one mailed to the account.
+  // A right pair mints the session login held back, and answers exactly what
+  // /api/auth/login answers.
+  router.post('/api/auth/two-factor/verify', otpVerifyLimiter, async (req, res) => {
+    try {
+      const user = await twoFactor.verifyChallenge(pool, req.body?.ticket, req.body?.code);
+      const { token, expiresAt } = await createSession(pool, user.id, req);
+      createSessionCookie(res, token, expiresAt);
+      await communityInvites.dropCarried(pool, req, res, user.id);
+      await accessLinks.admitCarried(pool, req, res, user.id);
+      log.info('auth', 'Two-factor sign-in verified', { userId: user.id });
+      return res.json({
+        ok: true,
+        user: { id: user.id, username: user.username, ...roleFields(user.is_admin, user.admin_readonly) },
+      });
+    } catch (error) {
+      if (error instanceof twoFactor.TwoFactorError) {
+        return res.status(error.status).json({ error: error.message, code: error.code });
+      }
+      log.error('auth', 'Two-factor verification failed', { message: error.message });
+      return res.status(500).json({ error: 'Internal server error' });
     }
   });
 
@@ -1351,6 +1397,38 @@ function authRoutes(config) {
       res.status(500).json({ error: 'Internal server error' });
     }
   });
+
+  // #7283: Settings › Account › Two-factor sign-in. The second step is a code
+  // mailed to the confirmed address, so turning it on needs only a verified
+  // email and turning it off is the signed-in person's own choice.
+  router.get('/api/me/two-factor', async (req, res) => {
+    if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
+    try {
+      res.set('Cache-Control', 'no-store');
+      return res.json(await twoFactor.status(pool, req.user.id));
+    } catch (error) {
+      log.error('two-factor', 'Could not read two-factor status', { message: error.message });
+      return res.status(500).json({ error: 'Could not load two-factor sign-in.' });
+    }
+  });
+
+  for (const action of ['enable', 'disable']) {
+    router.post(`/api/me/two-factor/${action}`, sameOriginBrowserOnly, async (req, res) => {
+      if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
+      try {
+        const result = action === 'enable'
+          ? await twoFactor.enable(pool, req.user.id)
+          : await twoFactor.disable(pool, req.user.id);
+        return res.json(result);
+      } catch (error) {
+        if (error instanceof twoFactor.TwoFactorError) {
+          return res.status(error.status).json({ error: error.message, code: error.code });
+        }
+        log.error('two-factor', `Could not ${action} two-factor sign-in`, { message: error.message });
+        return res.status(500).json({ error: 'Could not change two-factor sign-in. Try again.' });
+      }
+    });
+  }
 
   // #5104: Settings › Privacy. Who can start a conversation or send an
   // invitation (`whoCanContact`: 'shared', the default, or 'anyone') and

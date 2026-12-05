@@ -1035,6 +1035,10 @@
     "text": "Check your inbox for a six-digit code. It expires in 10 minutes.",
     "description": "Confirmation in Settings > Email & recovery after the verification code was emailed."
   },
+  "email.verifiedBadge": {
+    "text": "Verified",
+    "description": "Small check and label beside a confirmed email address under the Email & recovery row in Settings. It says the address was confirmed; there is nothing to press."
+  },
   "password.title": {
     "text": "Change password",
     "description": "Title of the change-password form that opens under the Password row in Settings."
@@ -1090,6 +1094,90 @@
   "password.usePassword": {
     "text": "Use current password instead",
     "description": "Link under the button in Settings > Change password in the Homeroom mobile app: switches the form back to confirming with the current password instead of the wallet."
+  },
+  "twoFactor.title": {
+    "text": "Two-factor sign-in",
+    "description": "Title of the row on the Account page of Settings where a person turns on a second step at sign-in. The step is a code sent to their email."
+  },
+  "twoFactor.rowOn": {
+    "text": "On",
+    "description": "Second line of the Two-factor sign-in row in Settings when the second step is on. The form under the row says where the code goes."
+  },
+  "twoFactor.rowOff": {
+    "text": "Off",
+    "description": "Second line of the Two-factor sign-in row in Settings when the second step is off. The form under the row explains what turning it on adds."
+  },
+  "twoFactor.rowFailed": {
+    "text": "Could not load two-factor sign-in",
+    "description": "Second line of the Two-factor sign-in row in Settings when its state could not be fetched; a Try again link sits beside it."
+  },
+  "twoFactor.loading": {
+    "text": "Loading two-factor sign-in…",
+    "description": "Second line of the Two-factor sign-in row in Settings while its state is being fetched."
+  },
+  "twoFactor.requestFailed": {
+    "text": "Could not load two-factor sign-in. Try again.",
+    "description": "Error in Settings > Two-factor sign-in when reading or changing the setting failed and the server gave no reason."
+  },
+  "twoFactor.turnOn": {
+    "text": "Turn on",
+    "description": "Link at the end of the Two-factor sign-in row in Settings, and the button in the form under it, when the second step is off."
+  },
+  "twoFactor.turnOff": {
+    "text": "Turn off",
+    "description": "Link at the end of the Two-factor sign-in row in Settings, and the button in the form under it, when the second step is on."
+  },
+  "twoFactor.turnOnNote": {
+    "text": "When you sign in, we email a six-digit code to {{email}}. You enter it after your password.",
+    "description": "Explanation in the form under the Two-factor sign-in row while turning the second step on. {{email}} is the account's confirmed address."
+  },
+  "twoFactor.turnOffNote": {
+    "text": "Signing in will ask only for your password. Codes still go to {{email}} if you turn it on again.",
+    "description": "Explanation in the form under the Two-factor sign-in row while turning the second step off. {{email}} is the account's confirmed address."
+  },
+  "twoFactor.confirmEmailFirst": {
+    "text": "Confirm your email address first. The code is sent there. You can do that in Email & recovery above.",
+    "description": "Shown instead of the Turn on button when two-factor sign-in cannot be turned on yet because the account has no confirmed email address."
+  },
+  "twoFactor.working": {
+    "text": "Saving…",
+    "description": "Shown on the Turn on or Turn off button in Settings > Two-factor sign-in while the change is being saved."
+  },
+  "twoFactor.enabledNotice": {
+    "text": "Two-factor sign-in is on. Codes go to {{email}}.",
+    "description": "Confirmation under the Two-factor sign-in row after the second step was turned on. {{email}} is the account's confirmed address."
+  },
+  "twoFactor.disabledNotice": {
+    "text": "Two-factor sign-in is off. You sign in with your password alone.",
+    "description": "Confirmation under the Two-factor sign-in row after the second step was turned off."
+  },
+  "export.title": {
+    "text": "Export my data",
+    "description": "Heading above the button that downloads a copy of the person's own account data. It sits above Delete account at the foot of the Account page in Settings."
+  },
+  "export.intro": {
+    "text": "Download your profile, settings, requests, messages and votes as one file. Nothing is changed.",
+    "description": "One line under the Export my data heading in Settings: what the file holds, and that it is a copy."
+  },
+  "export.download": {
+    "text": "Download my data",
+    "description": "Button under the Export my data heading in Settings: downloads one JSON file of the account's own data."
+  },
+  "export.busy": {
+    "text": "Preparing your file…",
+    "description": "Shown on the Download my data button, disabled, while the export file is being built."
+  },
+  "export.saved": {
+    "text": "Your file has been downloaded.",
+    "description": "Confirmation under the Download my data button after the file was saved."
+  },
+  "export.failed": {
+    "text": "Could not prepare your file. Try again.",
+    "description": "Error under the Download my data button when the export could not be built and the server gave no reason."
+  },
+  "export.connectionError": {
+    "text": "Could not reach the server. Check your connection and try again.",
+    "description": "Error under the Download my data button when the request could not be sent at all."
   },
   "deleteAccount.title": {
     "text": "Delete account",
@@ -2183,6 +2271,10 @@
     "text": "Password",
     "description": "Name of a part of Settings: the Password part of the Account page. Shown as a row in the Settings menu or under a matching row when filtering, and as the phone header title when the part is a page of its own."
   },
+  "nav.part.twoFactor": {
+    "text": "Two-factor sign-in",
+    "description": "Name of a part of Settings: the Two-factor sign-in part of the Account page, under Password. Shown as a row in the Settings menu or under a matching row when filtering, and as the phone header title when the part is a page of its own."
+  },
   "nav.part.deleteAccount": {
     "text": "Delete account",
     "description": "Name of a part of Settings: the Delete account part at the foot of the Account page. Shown as a row in the Settings menu or under a matching row when filtering, and as the phone header title when the part is a page of its own."
@@ -2406,6 +2498,10 @@
   "nav.keywords.password": {
     "text": "sign in login security",
     "description": "Not shown on screen. Extra search words for \"Password\" in the Settings menu's filter box: lower-case words separated by spaces that people might type to find it. Translate them into the words people would type in your language; you may add or drop words."
+  },
+  "nav.keywords.twoFactor": {
+    "text": "2fa mfa second step verification authenticator code",
+    "description": "Not shown on screen. Extra search words for \"Two-factor sign-in\" in the Settings menu's filter box: lower-case words separated by spaces that people might type to find it. Translate them into the words people would type in your language; you may add or drop words."
   },
   "nav.keywords.deleteAccount": {
     "text": "close remove deactivate anonymise anonymize",
