@@ -38,17 +38,18 @@ RUN npm install --global npm@11.21.1 undici@6.29.1 \
 # The four krb5 libraries are named for the same reason (audit of 23 Nov 2026:
 # 1.21.3-5+deb13u2 or later). The check below fails the build if the mirror
 # still ships anything older. libexpat1 is named for the same reason (audit of
-# 26 Nov 2026: trixie's 2.7.1-2 or later). openssl and libssl3t64 are named so
-# this layer rebuilds and takes Debian's current OpenSSL instead of a cached
-# one (audit of 2 Dec 2026).
-ARG BASE_PACKAGES_REFRESHED=2026-12-02
+# 26 Nov 2026: trixie's 2.7.1-2 or later). openssl, libssl3t64 and
+# openssl-provider-legacy are named and checked so this layer rebuilds and
+# takes Debian's current OpenSSL instead of a cached one (audit of 5 Dec 2026:
+# 3.5.10-1~deb13u1 or later).
+ARG BASE_PACKAGES_REFRESHED=2026-12-05
 RUN echo "base packages refreshed: ${BASE_PACKAGES_REFRESHED}" \
   && apt-get update && apt-get upgrade -y --no-install-recommends \
   && apt-get install -y --no-install-recommends \
     git curl wget ca-certificates unzip python3 make g++ linux-libc-dev \
     librsvg2-bin \
     libgssapi-krb5-2 libk5crypto3 libkrb5-3 libkrb5support0 \
-    libexpat1 openssl libssl3t64 \
+    libexpat1 openssl libssl3t64 openssl-provider-legacy \
   && v="$(dpkg-query -W -f='${Version}' linux-libc-dev)" \
   && { dpkg --compare-versions "$v" ge 6.12.118-1 \
        || { echo "linux-libc-dev $v is older than 6.12.118-1" >&2; exit 1; }; } \
@@ -59,6 +60,11 @@ RUN echo "base packages refreshed: ${BASE_PACKAGES_REFRESHED}" \
        v="$(dpkg-query -W -f='${Version}' "$p")"; \
        dpkg --compare-versions "$v" ge 1.21.3-5+deb13u2 \
          || { echo "$p $v is older than 1.21.3-5+deb13u2" >&2; exit 1; }; \
+     done \
+  && for p in openssl libssl3t64 openssl-provider-legacy; do \
+       v="$(dpkg-query -W -f='${Version}' "$p")"; \
+       dpkg --compare-versions "$v" ge 3.5.10-1~deb13u1 \
+         || { echo "$p $v is older than 3.5.10-1~deb13u1" >&2; exit 1; }; \
      done \
   && rm -rf /var/lib/apt/lists/*
 
