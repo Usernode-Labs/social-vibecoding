@@ -417,6 +417,115 @@ test('the welcome: first sign-ins, who is owed it, the switch, the claim and the
       mailPool = fresh;
     });
 
+    // ── The quiet emails and the monthly note ───────────────────────
+    const DAY = 24;
+    const pairsOf = async (sql) => (await pool.query(sql, [100])).rows.map((r) => `${r.user_id}:${r.app_id == null ? '' : r.app_id}`);
+    const withNewMailPool = async (fn) => {
+      mailPool = new Pool({ connectionString: String(url), max: 2 });
+      try { return await fn(); } finally { await mailPool.end(); mailPool = fresh; }
+    };
+
+    await t.test('here\'s what you missed: 7 to 9 days after their last visit, about the project that matters to them, not when nothing happened', async () => {
+      const maker = await user();
+      const busy = await running(maker, ago(DAY * 30));
+      await change(busy.id, maker, { status: 'merged', live: ago(DAY * 2) });
+      await change(busy.id, maker, { status: 'promoted', created: ago(DAY * 3), promoted: ago(DAY * 3) });
+      const still = await running(maker, ago(DAY * 30));
+
+      const quiet = await user(); await signIn(quiet, ago(DAY * 8)); await HOUR11(quiet);
+      await member(busy, quiet);
+      const quietStill = await user(); await signIn(quietStill, ago(DAY * 8)); await HOUR11(quietStill);
+      await member(still, quietStill);
+      const back = await user(); await signIn(back, ago(DAY * 8)); await signIn(back, ago(2)); await HOUR11(back);
+      await member(busy, back);
+      const long = await user(); await signIn(long, ago(DAY * 12)); await HOUR11(long);
+      await member(busy, long);
+      const notNow = await user(); await signIn(notNow, ago(DAY * 8)); await notHour11(notNow);
+      await member(busy, notNow);
+      // Their own project somebody joined comes before the one they spent most time in.
+      const owner = await user(); await signIn(owner, ago(DAY * 8)); await HOUR11(owner);
+      const own = await running(owner, ago(DAY * 20));
+      await member(own, owner, 'creator');
+      await member(own, await user());
+      await change(own.id, owner, { status: 'merged', live: ago(DAY * 1) });
+      await member(busy, owner);
+      await pool.query('INSERT INTO app_activity (app_id, user_id, seconds_spent, date) VALUES ($1, $2, 5000, CURRENT_DATE - 9)', [busy.id, owner]);
+
+      const list = await pairsOf(drip.OWED_MISSED_SQL);
+      assert.ok(list.includes(`${quiet}:${busy.id}`));
+      assert.ok(list.includes(`${owner}:${own.id}`), 'their own project others joined');
+      for (const id of [quietStill, back, long, notNow]) assert.ok(!list.some((x) => x.startsWith(`${id}:`)), String(id));
+
+      await putKindLive('drip_missed');
+      await withNewMailPool(async () => {
+        const r = await drip.sendItem(config, pool, { kind: 'drip_missed', userId: quiet, appId: busy.id });
+        assert.equal(r.said, 'sent');
+        const m = sent[sent.length - 1];
+        assert.equal(m.kind, 'drip_missed');
+        assert.equal(m.url, `https://app.onhomeroom.com/app/${busy.slug}`);
+        assert.equal(m.changesShipped, 1);
+        assert.equal(m.changesWaiting, 1);
+        assert.equal(m.replyTo, undefined, 'the team\'s');
+        assert.deepEqual(await drip.sendItem(config, pool, { kind: 'drip_missed', userId: quiet, appId: busy.id }), { said: 'settled' },
+          'once a quiet spell');
+      });
+    });
+
+    await t.test('honest question: 21 to 23 days after their last visit, from Evan, once a quiet spell', async () => {
+      const gone = await user({ displayName: 'Sam' }); await signIn(gone, ago(DAY * 22)); await HOUR11(gone);
+      const early = await user(); await signIn(early, ago(DAY * 20)); await HOUR11(early);
+      const back = await user(); await signIn(back, ago(DAY * 22)); await signIn(back, ago(DAY * 5)); await HOUR11(back);
+      const list = await pairsOf(drip.OWED_HONEST_QUESTION_SQL);
+      assert.ok(list.includes(`${gone}:`));
+      assert.ok(!list.includes(`${early}:`));
+      assert.ok(!list.includes(`${back}:`), 'they came back');
+      await putKindLive('drip_honest_question');
+      await withNewMailPool(async () => {
+        const r = await drip.sendItem(config, pool, { kind: 'drip_honest_question', userId: gone });
+        assert.equal(r.said, 'sent');
+        const m = sent[sent.length - 1];
+        assert.equal(m.kind, 'drip_honest_question');
+        assert.equal(m.firstName, 'Sam');
+        assert.equal(m.replyTo, 'evan@onhomeroom.com');
+        assert.deepEqual(await drip.sendItem(config, pool, { kind: 'drip_honest_question', userId: gone }), { said: 'settled' });
+      });
+      assert.ok(!(await pairsOf(drip.OWED_HONEST_QUESTION_SQL)).includes(`${gone}:`));
+    });
+
+    await t.test('the monthly note: not while a part is left to write; then each live version once to everyone who signed in', async () => {
+      await pool.query('DELETE FROM drip_mail_sends');
+      const reader = await user(); await signIn(reader, ago(DAY * 40)); await notHour11(reader);
+      const never = await user();
+      await putKindLive('drip_monthly');
+      const { rows: [seeded] } = await pool.query(
+        "SELECT * FROM email_templates WHERE action = 'drip_monthly' AND status = 'live' AND deleted_at IS NULL");
+      assert.ok(seeded.live_at, 'putting it live stamps when');
+      assert.deepEqual(await pairsOf(drip.OWED_MONTHLY_SQL), [], 'the seed still has its {curly braces}');
+
+      const written = (s) => s.replace(/(^|[^{])\{([^{}]*)\}/g, '$1$2');
+      const saved = await store.saveTemplate(pool, {
+        action: 'drip_monthly', name: seeded.name, layoutFamilyId: seeded.layout_family_id,
+        subject: written(seeded.subject), preheader: written(seeded.preheader), why: seeded.why,
+        html: written(seeded.html), text: written(seeded.text), expectedLiveId: seeded.id,
+      }, null);
+      assert.ok(saved.live_at);
+      const list = await pairsOf(drip.OWED_MONTHLY_SQL);
+      assert.ok(list.includes(`${reader}:`), 'not held to 11 AM');
+      assert.ok(!list.includes(`${never}:`), 'never signed in');
+      await withNewMailPool(async () => {
+        const r = await drip.sendItem(config, pool, { kind: 'drip_monthly', userId: reader });
+        assert.equal(r.said, 'sent');
+        assert.equal(sent[sent.length - 1].replyTo, 'evan@onhomeroom.com');
+      });
+      assert.ok(!(await pairsOf(drip.OWED_MONTHLY_SQL)).includes(`${reader}:`), 'once a version');
+      // A new version within 25 days does not go to them again; one put live
+      // long ago goes to nobody.
+      await pool.query("UPDATE drip_mail_sends SET scope = 'older' WHERE user_id = $1 AND kind = 'drip_monthly'", [reader]);
+      assert.ok(!(await pairsOf(drip.OWED_MONTHLY_SQL)).includes(`${reader}:`), 'not twice in 25 days');
+      await pool.query("UPDATE email_templates SET live_at = NOW() - INTERVAL '15 days' WHERE id = $1", [saved.id]);
+      assert.deepEqual(await pairsOf(drip.OWED_MONTHLY_SQL), []);
+    });
+
     await t.test('a send the mailer refused before any provider had it is owed again', async () => {
       const id = await user(); await signIn(id, ago(3));
       const claimed = await drip.claimWelcome(pool, id);
