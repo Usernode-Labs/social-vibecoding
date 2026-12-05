@@ -82,12 +82,12 @@ test('email template admin routes against PostgreSQL', { timeout: 180000 }, asyn
   await t.test('the list answers any admin with every action, template and layout', async () => {
     const res = await call('GET', '/api/admin/email-templates', undefined, 'view');
     assert.equal(res.status, 200);
-    // 17 the sender sends, and the 11 drip emails, sent once they are put live (the welcome) or not sent yet.
+    // 17 the sender sends, and the 11 drip emails, each sent once it is put live.
     assert.equal(res.body.actions.length, 28);
     const welcome = res.body.actions.find((a) => a.action === 'drip_welcome');
     assert.ok(welcome.drip && welcome.drip.trigger && welcome.drip.from, 'a drip email says when it is sent and who from');
     assert.equal(welcome.drip.sending, true, 'the welcome has its sending');
-    assert.ok(!res.body.actions.find((a) => a.action === 'drip_missed').drip.sending);
+    for (const a of res.body.actions.filter((x) => x.drip)) assert.equal(a.drip.sending, true, `${a.action} has its sending`);
     const otp = res.body.actions.find((a) => a.action === 'otp');
     assert.deepEqual(otp.required, { html: ['code'], text: ['code'] });
     assert.ok(otp.placeholders.some((p) => p.name === 'code'));
@@ -148,6 +148,11 @@ test('email template admin routes against PostgreSQL', { timeout: 180000 }, asyn
   });
 
   await t.test('a drip email nothing sends yet can be drafted but not put live', async () => {
+    // Every drip email has its sending now: hold one back, as a new one
+    // would be until the change that sends it is in.
+    const { ACTIONS } = require('../src/services/mail/actions');
+    ACTIONS.drip_missed.drip.sending = false;
+    t.after(() => { ACTIONS.drip_missed.drip.sending = true; });
     const { rows: [draft] } = await pool.query("SELECT * FROM email_templates WHERE action = 'drip_missed' AND status = 'draft' AND deleted_at IS NULL");
     assert.ok(draft, 'seeded as a draft');
     assert.equal(await live('drip_missed'), undefined);
@@ -161,6 +166,7 @@ test('email template admin routes against PostgreSQL', { timeout: 180000 }, asyn
     assert.equal((await call('POST', '/api/admin/email-templates', direct)).status, 409);
     assert.equal(await live('drip_missed'), undefined);
     assert.equal(sent.length, 0);
+    ACTIONS.drip_missed.drip.sending = true;
   });
 
   await t.test('the welcome, whose sending is built, goes live from its draft: that switches it on', async () => {

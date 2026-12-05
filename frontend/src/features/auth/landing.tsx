@@ -83,8 +83,9 @@ import {
   type SignInResume,
   spendReleaseLink,
 } from './sign-in-sheet';
-import { COMMUNITIES_PATH, Story } from './story';
+import { CHANGELOG_PATH, COMMUNITIES_PATH, Story } from './story';
 import { cardCover, morph, projectHero } from '../guest/card-morph';
+import { GuestChangelog } from '../guest/changelog';
 import { GuestCommunities } from '../guest/guest-communities';
 import { GuestDiscover } from '../guest/guest-discover';
 import { type GuestIntent, GuestProject } from '../guest/guest-project';
@@ -1091,6 +1092,12 @@ export function LandingScreen() {
     () => typeof location !== 'undefined' && location.pathname === COMMUNITIES_PATH,
   );
   useEffect(() => { setOnGroupsPath(location.pathname === COMMUNITIES_PATH); }, []);
+  // The public changelog has an address of its own too (./story.tsx
+  // CHANGELOG_PATH), read in the first render for the same reason.
+  const [onChangelogPath, setOnChangelogPath] = useState(
+    () => typeof location !== 'undefined' && location.pathname === CHANGELOG_PATH,
+  );
+  useEffect(() => { setOnChangelogPath(location.pathname === CHANGELOG_PATH); }, []);
 
   // Non-render state, mirroring the legacy module's fields one for one.
   const st = useRef({
@@ -1199,6 +1206,9 @@ export function LandingScreen() {
   // Discover's place (../guest/guest-communities.tsx). A project's page or a
   // members' link's sheet named by the hash still comes first.
   const groupsPage = guestPages && onGroupsPath && !guestProject && !linkPending && !gate;
+  // …and at `/changelog`, the public changelog in the same place
+  // (../guest/changelog.tsx).
+  const changelogPage = guestPages && onChangelogPath && !guestProject && !linkPending && !gate;
   // Discover inside the app, reached from the story: its bar has a back.
   const appDiscover = storyOn && inApp && discoverLink;
   // The project's name, when the link is for a public one.
@@ -2475,7 +2485,11 @@ export function LandingScreen() {
           ) : null}
           {/* At `/communities`, the page about private communities, in the
               guest Discover's place. */}
-          {groupsPage ? (
+          {/* At `/changelog`, the public changelog, in the guest Discover's
+              place (../guest/changelog.tsx). */}
+          {changelogPage ? (
+            <GuestChangelog />
+          ) : groupsPage ? (
             <GuestCommunities waitlist={accountsWait} onStart={() => setSheet('start')} />
           ) : (
             <>

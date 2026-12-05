@@ -59,6 +59,11 @@ export const SMALL_CAPS = 'text-[12px] leading-4 font-bold uppercase tracking-[0
 // isSpaDocumentPath lets a visitor with no account open it).
 export const COMMUNITIES_PATH = '/communities';
 
+// The public changelog (../guest/changelog.tsx): what went live on Homeroom,
+// one day at a time. A path of its own, served like the communities page's
+// (src/middleware/auth.js isSpaDocumentPath, services/changelog-page.js).
+export const CHANGELOG_PATH = '/changelog';
+
 // THE SHORT STORY IS DRAWN IN THE WEBSITE'S LOOK (13 Nov 2026): it is a
 // visitor's next click after onhomeroom.com, so it is that site's sky band
 // with a white window in it, serif headlines and sun on an ink outline.
@@ -368,6 +373,12 @@ export function Story({ primaryClass, welcomeEmail = null, onStart, onSignIn, co
                 {t('auth:guest.hero.privateHow')}
               </a>
             </div>
+            {/* Under the two buttons: the door to the public changelog
+                (request #7268), a plain underlined line rather than a third
+                pill, so it never competes with the two ways in. */}
+            <a href={CHANGELOG_PATH} data-landing-story-changelog="" className="mt-3 inline-flex min-h-11 items-center text-[15px] leading-5 text-[color:var(--site-ink)] underline decoration-1 underline-offset-[3px] hover:decoration-2">
+              {t('auth:guest.changelog.link')}
+            </a>
           </div>
           <div className="hidden min-w-0 py-4 ps-6 pe-8 lg:block xl:pe-10" aria-hidden="true">
             <img

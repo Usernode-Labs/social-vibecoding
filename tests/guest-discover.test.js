@@ -933,6 +933,8 @@ test('the short story heads Discover: the headline, the Wikipedia line on two li
     'Community apps you can build together.', 'Like Wikipedia, but for software.',
     'Explore apps',
     'How it works for private communities',
+    // Under the two buttons (request #7268): the door to the public changelog.
+    'See what changed lately in the Changelog',
   ]);
   assert.equal(message('auth:guest.hero.headline'), 'The app library anyone can edit');
   assert.equal(message('auth:guest.hero.explore'), 'Explore apps');
@@ -994,7 +996,9 @@ test('the short story heads Discover: the headline, the Wikipedia line on two li
   assert.doesNotMatch(html, /data-landing-story-join|data-landing-story-start|data-landing-story-how|data-landing-story-signin/);
   assert.doesNotMatch(read(STORY), /data-landing-story-join|noteSignUpFrom\('hero'\)/);
   assert.doesNotMatch(read(LANDING), /data-landing-story-sign-up/);
-  assert.deepEqual([...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map((m) => m[1]), ['/communities']);
+  assert.deepEqual([...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map((m) => m[1]), ['/communities', '/changelog']);
+  // Under them, a plain underlined line, not a third pill (request #7268).
+  assert.match(html, /<a href="\/changelog" data-landing-story-changelog="" class="[^"]*underline[^"]*">See what changed lately in the Changelog<\/a>/);
   assert.equal(loadTsx(STORY).COMMUNITIES_PATH, '/communities');
   // The pictures, for the eye only: the communities page beside the words
   // from lg, and from md the people on the window's bottom edge. No figures
