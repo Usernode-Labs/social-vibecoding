@@ -12006,8 +12006,8 @@ html:root #profile-impact .profile-impact-milestone {
   font-size: 0.9375rem;
 }
 html:root #profile-impact .profile-impact-milestone:last-child { padding-bottom: 0; border-bottom: 0; }
-html:root #profile-impact .profile-impact-milestone-name { display: flex; align-items: center; gap: 0.375rem; }
-html:root #profile-impact .profile-impact-milestone-name > svg { width: 1rem; height: 1rem; color: var(--state-ok); }
+html:root #profile-impact .profile-impact-milestone-name { display: flex; align-items: baseline; gap: 0.375rem; }
+html:root #profile-impact .profile-impact-milestone-name > svg { flex: none; width: 1rem; height: 1rem; color: var(--lit-ink); }
 html:root #profile-impact .profile-impact-milestone-state { font-size: 0.8125rem; color: var(--ed-muted); }
 html:root #profile-impact .profile-impact-milestone-pending { color: var(--ed-muted); }
 html:root #profile-live-projects { margin-bottom: 1.5rem; }
