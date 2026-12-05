@@ -19834,7 +19834,9 @@ const AppView = {
       title: PlatformI18n.t('changes:proposal.menu.copyLink'),
       act: () => {
         const slug = (AppView.appData && AppView.appData.slug) || App.currentApp;
-        const url = `${window.location.origin}/#app/${slug}/dev/proposals/${pr.id}`;
+        // #7407: the clean path, not `#app/…`: a link previewer never sees
+        // what follows `#`, so only the path unfurls as this change's card.
+        const url = `${window.location.origin}/app/${slug}/dev/proposals/${pr.id}`;
         Promise.resolve(PlatformUI.copyText(url)).then((ok) => {
           if (ok && PlatformUI.toast) PlatformUI.toast(PlatformI18n.t('changes:proposal.menu.copyLinkDone'));
         });
