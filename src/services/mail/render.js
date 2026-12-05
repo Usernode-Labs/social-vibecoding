@@ -68,6 +68,9 @@ function renderMessage(kind, { template, layout }, payload = {}, t, { readerHasL
   // The address a reply goes to, on a kind that names one (actions.js
   // replyTo); left out otherwise, so every other message keeps its shape.
   const replyTo = action.replyTo ? action.replyTo(payload) : null;
+  // The sender, on a kind that names its own (actions.js from: Evan's drip
+  // emails); left out otherwise, and the transport's own sender goes.
+  const from = action.from ? action.from(payload) : null;
   return {
     subject: (t || readerHasLanguage) && !action.englishOnly ? cleanSubject(subject) : subject,
     html: framed.html,
@@ -76,6 +79,7 @@ function renderMessage(kind, { template, layout }, payload = {}, t, { readerHasL
     preheader,
     headers: action.headers ? action.headers(payload) : null,
     ...(replyTo ? { replyTo } : {}),
+    ...(from ? { from } : {}),
   };
 }
 

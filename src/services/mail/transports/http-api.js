@@ -95,7 +95,8 @@ function create(env, { sender = null } = {}) {
             'content-type': 'application/json',
             authorization: `Bearer ${apiKey}`,
           },
-          body: JSON.stringify(buildPayload(sender || from, to, message)),
+          // A kind's own sender (Evan's drip emails) over the deploy's.
+          body: JSON.stringify(buildPayload(message.from || sender || from, to, message)),
           signal: controller.signal,
         });
         if (!res.ok) {
