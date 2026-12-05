@@ -72,6 +72,7 @@ const { loadOnboarding } = require('../services/topochain/challenge-onboarding')
 const { TEMPLATE_JOIN_COLUMNS_SQL } = require('./topochain/challenge-view');
 const { MY_SESSIONS_WHERE, MY_PROPOSALS_WHERE } = require('./workshop-overview');
 const { sameOriginBrowserOnly } = require('../middleware/same-site-browser');
+const { voteCastArms } = require('../services/my-votes-sql');
 
 // ─── Field limits ──────────────────────────────────────────────────────
 //
@@ -358,7 +359,7 @@ function shapeWeek(mergedRow, appRows, challengesDone) {
 
 // Pure (exported for tests): the three counts, the contributions and the
 // challenge totals → the response body.
-function shapeSummary({ counts, contributions, projects, challenges, activity, week }) {
+function shapeSummary({ counts, contributions, projects, challenges, activity, week, impact }) {
   const c = counts || {};
   return {
     merged: Number(c.merged) || 0,
@@ -378,6 +379,7 @@ function shapeSummary({ counts, contributions, projects, challenges, activity, w
     projects: (projects || []).map(shapeProject),
     ...(activity ? { activity } : {}),
     ...(week ? { week } : {}),
+    ...(impact ? { impact } : {}),
   };
 }
 
@@ -426,6 +428,9 @@ function withDemoSummary(summary, selfApp, now = Date.now()) {
       apps: [{ slug: selfApp.slug, name: selfApp.name || selfApp.slug }],
       challengesDone: Number(summary.week && summary.week.challengesDone) || 0,
     },
+    // The demo merges spread across the twelve-week chart, so a fresh
+    // preview shows bars. The totals stay the read's own.
+    ...(summary.impact ? { impact: withDemoImpactWeeks(summary.impact, contributions) } : {}),
     demo: true,
   };
 }
@@ -698,6 +703,134 @@ const MY_REQUEST_COUNTS_SQL = `${MY_REQUESTS_STANDING}
          COUNT(*) FILTER (WHERE s.shipped OR s.closed)::int AS done
     FROM standing s
 `;
+
+// ── Your impact: the last 12 weeks, and the lifetime votes and requests ──
+//
+// The profile's "Your impact" card (#7370) counts what the viewer did, week
+// by week, and adds up the two things nothing else on the page totals: votes
+// cast and requests filed. Twelve Monday-UTC weeks are the spine (this week
+// last), and each of the three arms is grouped to its own week and LEFT
+// JOINed, so a quiet week is a row of zeros rather than a missing bar.
+//
+// Live changes follow SUMMARY_COUNTS_SQL's rule exactly (authored,
+// non-headless, merged AND live, dated by merged_at). Votes use the same four
+// arms GET /api/me/history?type=votes lists (services/my-votes-sql.js), so a
+// vote taken back still counts as a cast. Requests use the same standing
+// MY_REQUESTS_STANDING the requests list and its counts read.
+//
+// The window start is 11 Mondays back (77 days), the date the spine's first
+// row carries. Each arm leads with the viewer at $1 so it uses the existing
+// user indexes and reads only the window.
+const IMPACT_WINDOW_DAYS = 77;
+const IMPACT_WEEK_COUNT = 12;
+const IMPACT_WINDOW_SQL =
+  `((date_trunc('week', CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date - ${IMPACT_WINDOW_DAYS})::timestamp AT TIME ZONE 'UTC')`;
+
+const SUMMARY_IMPACT_WEEKS_SQL = `
+  /* impact weeks */
+  WITH weeks AS (
+    SELECT (date_trunc('week', CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date - 7 * n)::date AS week
+      FROM generate_series(0, ${IMPACT_WEEK_COUNT - 1}) AS n
+  ),
+  live AS (
+    SELECT date_trunc('week', cs.merged_at AT TIME ZONE 'UTC')::date AS week,
+           COUNT(*)::int AS n
+      FROM chat_sessions cs
+     WHERE cs.user_id = $1 AND cs.is_headless = FALSE
+       AND cs.status = 'merged' AND cs.live_at IS NOT NULL
+       AND cs.merged_at >= ${IMPACT_WINDOW_SQL}
+     GROUP BY 1
+  ),
+  votes AS (
+    SELECT date_trunc('week', v.created_at AT TIME ZONE 'UTC')::date AS week,
+           COUNT(*)::int AS n
+      FROM (${voteCastArms().join('\nUNION ALL\n')}) v
+     WHERE v.created_at >= ${IMPACT_WINDOW_SQL}
+     GROUP BY 1
+  ),
+  requests AS (
+    ${MY_REQUESTS_STANDING}
+    SELECT date_trunc('week', s.created_at AT TIME ZONE 'UTC')::date AS week,
+           COUNT(*)::int AS n
+      FROM standing s
+     WHERE s.created_at >= ${IMPACT_WINDOW_SQL}
+     GROUP BY 1
+  )
+  SELECT w.week::text AS week,
+         COALESCE(l.n, 0)::int AS live,
+         COALESCE(v.n, 0)::int AS votes,
+         COALESCE(r.n, 0)::int AS requests
+    FROM weeks w
+    LEFT JOIN live l ON l.week = w.week
+    LEFT JOIN votes v ON v.week = w.week
+    LEFT JOIN requests r ON r.week = w.week
+   ORDER BY w.week`;
+
+// The two figures the card shows that no other read on the page totals:
+// every vote cast (unbounded, by the one rule) and every request filed.
+const SUMMARY_IMPACT_TOTALS_SQL = `
+  /* impact totals */
+  ${MY_REQUESTS_STANDING},
+  vote_rows AS (
+    ${voteCastArms().join('\nUNION ALL\n')}
+  )
+  SELECT (SELECT COUNT(*)::int FROM vote_rows) AS votes,
+         (SELECT COUNT(*)::int FROM standing s) AS requests`;
+
+// Pure (exported for tests): the totals row and the twelve week rows → the
+// response's `impact`, oldest week first. The spine answers every week, but a
+// caller that handed fewer (a test, a future window) gets them padded with
+// quiet weeks at the front, so the chart always has twelve bars.
+function shapeImpact(totalsRow, weekRows) {
+  const rows = (weekRows || [])
+    .filter((row) => row && row.week != null)
+    .map((row) => ({
+      start: String(row.week),
+      live: Number(row.live) || 0,
+      votes: Number(row.votes) || 0,
+      requests: Number(row.requests) || 0,
+    }))
+    .sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : 0));
+  const weeks = rows.slice(-IMPACT_WEEK_COUNT);
+  while (weeks.length && weeks.length < IMPACT_WEEK_COUNT) {
+    const first = new Date(`${weeks[0].start}T00:00:00Z`);
+    first.setUTCDate(first.getUTCDate() - 7);
+    weeks.unshift({ start: first.toISOString().slice(0, 10), live: 0, votes: 0, requests: 0 });
+  }
+  return {
+    totals: {
+      votes: Number(totalsRow && totalsRow.votes) || 0,
+      requests: Number(totalsRow && totalsRow.requests) || 0,
+    },
+    weeks,
+  };
+}
+
+// One Monday-UTC week's key for a demo merge's timestamp, the same
+// `date_trunc('week', …)` the read uses (Postgres weeks start Monday).
+function demoWeekStart(iso) {
+  const at = new Date(iso);
+  const day = at.getUTCDay();
+  at.setUTCDate(at.getUTCDate() - ((day + 6) % 7));
+  return at.toISOString().slice(0, 10);
+}
+
+// The ?demo=1 chart: add each demo merge that falls in the twelve-week window
+// to its own week's `live`, so the staging preview is not an empty plot.
+// TOTALS stay real: only the live arm is mocked, as withDemoSummary's merge
+// count is.
+function withDemoImpactWeeks(impact, contributions) {
+  if (!impact || !Array.isArray(impact.weeks)) return impact;
+  const weeks = impact.weeks.map((week) => ({ ...week }));
+  for (const contribution of contributions || []) {
+    if (!contribution || !contribution.mergedAt) continue;
+    const start = demoWeekStart(contribution.mergedAt);
+    const week = weeks.find((row) => row.start === start);
+    if (week) week.live += 1;
+  }
+  return { ...impact, weeks };
+}
+
 
 // Pure (exported for tests): the rows → the response body.
 function shapeRequests(rows) {
@@ -1552,7 +1685,7 @@ function profileRoutes(config) {
   // only the challenge totals wait, on the season they are scoped to.
   router.get('/api/me/summary', requireUser, async (req, res) => {
     try {
-      const [countRows, contributionRows, projectRows, activityDays, activityApps, weekMerged, weekApps, season] = await Promise.all([
+      const [countRows, contributionRows, projectRows, activityDays, activityApps, weekMerged, weekApps, impactWeeks, impactTotals, season] = await Promise.all([
         pool.query(SUMMARY_COUNTS_SQL, [req.user.id]),
         pool.query(SUMMARY_CONTRIBUTIONS_SQL, [req.user.id, SUMMARY_CONTRIBUTIONS_LIMIT]),
         pool.query(SUMMARY_PROJECTS_SQL, [req.user.id, SUMMARY_PROJECTS_LIMIT]),
@@ -1560,6 +1693,8 @@ function profileRoutes(config) {
         pool.query(SUMMARY_ACTIVITY_APPS_SQL, [req.user.id]),
         pool.query(SUMMARY_WEEK_MERGED_SQL, [req.user.id]),
         pool.query(SUMMARY_WEEK_APPS_SQL, [req.user.id]),
+        pool.query(SUMMARY_IMPACT_WEEKS_SQL, [req.user.id]),
+        pool.query(SUMMARY_IMPACT_TOTALS_SQL, [req.user.id]),
         fetchProfileSeason(pool, IS_STAGING ? 900500 : null),
       ]);
       // The viewer's done rule is read once and given to both challenge
@@ -1580,6 +1715,7 @@ function profileRoutes(config) {
           : null,
         activity: shapeActivity(activityDays.rows, activityApps.rows[0]),
         week: shapeWeek(weekMerged.rows[0], weekApps.rows, challengesDone),
+        impact: shapeImpact(impactTotals.rows[0], impactWeeks.rows),
       });
       if (IS_STAGING && req.query.demo === '1') {
         const { rows: selfRows } = await pool.query(SELF_APP_SQL);
@@ -1667,6 +1803,11 @@ module.exports = {
   shapeSummary,
   shapeWeek,
   withDemoSummary,
+  shapeImpact,
+  withDemoImpactWeeks,
+  SUMMARY_IMPACT_WEEKS_SQL,
+  SUMMARY_IMPACT_TOTALS_SQL,
+  IMPACT_WEEK_COUNT,
   SUMMARY_ACTIVITY_DAYS_SQL,
   SUMMARY_ACTIVITY_APPS_SQL,
   SUMMARY_WEEK_MERGED_SQL,

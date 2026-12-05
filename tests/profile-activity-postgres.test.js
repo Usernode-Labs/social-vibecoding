@@ -174,6 +174,63 @@ test('the week against the full PostgreSQL schema', { timeout: 180000 }, async (
   assert.equal(totals.done, 2, 'both are still done in the season');
   assert.equal(totals.total, 2);
 
+  // ── Your impact (#7370): twelve Monday-UTC weeks and three arms ─────────
+  //
+  // The spine answers twelve weeks whatever exists, live changes count once
+  // live and authored, a vote cast counts once (a standing row within a
+  // minute of its own cast is that cast, not a second one), and requests come
+  // from the same standing read the requests list uses. Everything outside
+  // the window and everybody else's rows are out.
+  const { rows: [{ id: liveSession }] } = await pool.query(
+    `INSERT INTO chat_sessions (user_id, app_id, status, is_headless, merged_at, live_at)
+     VALUES ($1, $2, 'merged', FALSE, $3::timestamptz, $3::timestamptz) RETURNING id`,
+    [me, notes, `${dayAgo(2)}T10:00:00Z`]);
+  const vote = (by, sessionId, at, metadata = '{"vote":"yes"}') => pool.query(
+    `INSERT INTO events (user_id, app_id, session_id, event_type, metadata, created_at)
+     VALUES ($1, $2, $3, 'pr_vote_cast', $4::jsonb, $5::timestamptz)`,
+    [by, notes, sessionId, metadata, at]);
+  const standingVote = (by, sessionId, side, at) => pool.query(
+    `INSERT INTO pr_votes (session_id, user_id, vote, created_at)
+     VALUES ($1, $2, $3, $4::timestamptz)`,
+    [sessionId, by, side, at]);
+  // A second change to cast on: active, so it adds no live change.
+  const { rows: [{ id: voteSession }] } = await pool.query(
+    `INSERT INTO chat_sessions (user_id, app_id, status, is_headless)
+     VALUES ($1, $2, 'active', FALSE) RETURNING id`, [me, runs]);
+  // A cast, a very old cast, and somebody else's.
+  await vote(me, liveSession, `${dayAgo(1)}T09:00:00Z`);
+  await vote(me, liveSession, `${dayAgo(90)}T09:00:00Z`);
+  await vote(someone, liveSession, `${dayAgo(1)}T09:30:00Z`);
+  // A standing vote with no event is a cast of its own.
+  await standingVote(me, liveSession, 'yes', `${dayAgo(2)}T12:00:00Z`);
+  // A standing row within a minute of its own same-side cast is THAT cast.
+  await vote(me, voteSession, `${dayAgo(4)}T10:00:00Z`, '{"vote":"no"}');
+  await standingVote(me, voteSession, 'no', `${dayAgo(4)}T10:00:30Z`);
+  const request = (by, number, at) => pool.query(
+    `INSERT INTO issues (app_id, github_issue_number, title, kind, created_by, created_at)
+     VALUES ($1, $2, $3, 'general', $4, $5::timestamptz)`,
+    [notes, number, `Request ${number}`, by, at]);
+  await request(me, 777001, `${dayAgo(1)}T00:00:00Z`);
+  await request(me, 777002, `${dayAgo(100)}T00:00:00Z`);
+  await request(someone, 777003, `${dayAgo(1)}T00:00:00Z`);
+
+  const impact = profile.shapeImpact(
+    (await pool.query(profile.SUMMARY_IMPACT_TOTALS_SQL, [me])).rows[0],
+    (await pool.query(profile.SUMMARY_IMPACT_WEEKS_SQL, [me])).rows,
+  );
+  assert.equal(impact.weeks.length, profile.IMPACT_WEEK_COUNT, 'twelve weeks, whatever exists');
+  const { rows: [{ week: thisMonday }] } = await pool.query(
+    `SELECT date_trunc('week', CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date::text AS week`);
+  assert.equal(impact.weeks[impact.weeks.length - 1].start, thisMonday, 'this week last');
+  assert.equal(impact.weeks.reduce((n, week) => n + week.live, 0), 5,
+    'the four live merges already in the window plus this one, and nobody else\'s');
+  assert.equal(impact.totals.votes, 4, 'every cast of the viewer\'s, deduped against its standing row');
+  assert.equal(impact.weeks.reduce((n, week) => n + week.votes, 0), 3,
+    'the 90-day-old cast is outside the twelve weeks');
+  assert.equal(impact.totals.requests, 2, 'the viewer\'s requests in and out of the window');
+  assert.equal(impact.weeks.reduce((n, week) => n + week.requests, 0), 1,
+    'the 100-day-old request and somebody else\'s are out');
+
   // A tiny table prefers a scan, so ask whether the index CAN serve the read.
   const client = await pool.connect();
   try {

@@ -543,6 +543,20 @@
     },
     {
       "source": "src/routes/profile.js",
+      "kind": "runtime-built-identifier",
+      "fingerprint": "60e2136ea00c9f21ccec",
+      "count": 1,
+      "preview": "SUMMARY_IMPACT_WEEKS_SQL"
+    },
+    {
+      "source": "src/routes/profile.js",
+      "kind": "runtime-built-identifier",
+      "fingerprint": "c814b88156a76bdaad03",
+      "count": 1,
+      "preview": "SUMMARY_IMPACT_TOTALS_SQL"
+    },
+    {
+      "source": "src/routes/profile.js",
       "kind": "structural-template",
       "fingerprint": "0334b42a4d62d9ecdbf9",
       "count": 1,

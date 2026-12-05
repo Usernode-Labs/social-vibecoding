@@ -111,6 +111,82 @@
     "text": "Share",
     "description": "Button beside the title of the \"This week\" card on the viewer's profile. It opens the card that shares those figures."
   },
+  "impact.title": {
+    "text": "Your impact",
+    "description": "Title of the card at the top of the viewer's own profile that counts their changes, votes, requests and challenges. Sentence case."
+  },
+  "impact.live": {
+    "text": "live",
+    "description": "Label under the number of the viewer's changes that are live, in the \"Your impact\" card on their profile. Lower case."
+  },
+  "impact.votes_one": {
+    "text": "vote",
+    "description": "Label under the number 1 in the \"Your impact\" card on the viewer's profile: one vote they have cast. Lower case."
+  },
+  "impact.votes_other": {
+    "text": "votes",
+    "description": "Label under a number in the \"Your impact\" card on the viewer's profile: how many votes they have cast. Lower case."
+  },
+  "impact.requests_one": {
+    "text": "request",
+    "description": "Label under the number 1 in the \"Your impact\" card on the viewer's profile: one request they have filed. Lower case."
+  },
+  "impact.requests_other": {
+    "text": "requests",
+    "description": "Label under a number in the \"Your impact\" card on the viewer's profile: how many requests they have filed. Lower case."
+  },
+  "impact.challenges_one": {
+    "text": "challenge",
+    "description": "Label under the number 1 in the \"Your impact\" card on the viewer's profile: one challenge they completed this season. Lower case."
+  },
+  "impact.challenges_other": {
+    "text": "challenges",
+    "description": "Label under a number in the \"Your impact\" card on the viewer's profile: how many challenges they completed this season. Lower case."
+  },
+  "impact.chartTitle": {
+    "text": "Last 12 weeks",
+    "description": "Title over the bar chart in the \"Your impact\" card on the viewer's profile. Each bar is one week of their activity."
+  },
+  "impact.chartLabel": {
+    "text": "Activity in the last 12 weeks",
+    "description": "Accessible name of the twelve-week chart in the \"Your impact\" card on the viewer's profile. It is not shown on screen."
+  },
+  "impact.thisWeek": {
+    "text": "This week",
+    "description": "Label under the last bar of the twelve-week chart in the \"Your impact\" card on the viewer's profile. It names the current week."
+  },
+  "impact.weekSpoken": {
+    "text": "Week of {{week}}: {{live}} live, {{votes}} votes, {{requests}} requests",
+    "description": "One week of the twelve-week chart in the \"Your impact\" card on the viewer's profile, as a screen reader says it and as a hover shows it. {{week}} is a short date such as \"23 Nov\"; the three counts are numbers."
+  },
+  "impact.empty": {
+    "text": "Your changes, votes and requests will show here.",
+    "description": "The one line in the \"Your impact\" card on the viewer's profile when they have not done anything yet. The milestones still show below it."
+  },
+  "impact.milestone.first": {
+    "text": "First change live",
+    "description": "The first milestone row in the \"Your impact\" card on the viewer's profile: they have had one change go live."
+  },
+  "impact.milestone.ten": {
+    "text": "10 changes live",
+    "description": "A milestone row in the \"Your impact\" card on the viewer's profile: ten of their changes have gone live."
+  },
+  "impact.milestone.fifty": {
+    "text": "50 changes live",
+    "description": "A milestone row in the \"Your impact\" card on the viewer's profile: fifty of their changes have gone live."
+  },
+  "impact.reached": {
+    "text": "Reached",
+    "description": "Beside a milestone row in the \"Your impact\" card on the viewer's profile when the viewer has reached it."
+  },
+  "impact.toGo_one": {
+    "text": "{{number}} to go",
+    "description": "Beside the next milestone in the \"Your impact\" card on the viewer's profile: one more change has to go live. {{number}} is 1."
+  },
+  "impact.toGo_other": {
+    "text": "{{number}} to go",
+    "description": "Beside the next milestone in the \"Your impact\" card on the viewer's profile: {{number}} more changes have to go live."
+  },
   "weekShare.title": {
     "text": "Share your week",
     "description": "Title of the card opened by Share on the viewer's profile, where they choose which of the week's figures to share."

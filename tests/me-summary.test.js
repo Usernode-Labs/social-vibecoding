@@ -149,6 +149,10 @@ function mockPool(state) {
     async query(raw, params = []) {
       const sql = collapse(raw);
       calls.push({ sql, params });
+      // The "Your impact" card's two reads (#7370) carry the whole standing
+      // requests CTE, so they must be answered before the patterns below.
+      if (sql.startsWith('/* impact weeks */')) return { rows: state.impactWeeks || [] };
+      if (sql.startsWith('/* impact totals */')) return { rows: [state.impactTotals || { votes: 0, requests: 0 }] };
       if (sql.includes('AS direct_kudos')) return { rows: [state.counts || {}] };
       if (sql.includes('AS apps_opened')) return { rows: [{ apps_opened: state.appsOpened || 0 }] };
       if (sql.includes('FROM chat_sessions cs, since')) return { rows: [{ merged: state.weekMerged || 0 }] };
@@ -395,4 +399,84 @@ test('?demo=1 fills an empty week with the demo row merged today, and never cove
   const real = { ...empty, merged: 1, contributions: [{ sessionId: 5 }] };
   assert.equal(profile.withDemoSummary(real, SELF_APP).week, empty.week, 'REAL DATA WINS');
 });
+
+// ─── Your impact (#7370) ────────────────────────────────────────────────
+//
+// The card's two reads: twelve Monday-UTC weeks with a live, a vote and a
+// request count each, and the lifetime votes and requests totals.
+
+// A Monday, and the eleven Mondays before it.
+function twelveMondays(endMonday) {
+  const end = new Date(`${endMonday}T00:00:00Z`);
+  const starts = [];
+  for (let i = 11; i >= 0; i -= 1) {
+    const day = new Date(end);
+    day.setUTCDate(day.getUTCDate() - 7 * i);
+    starts.push(day.toISOString().slice(0, 10));
+  }
+  return starts;
+}
+
+test('impact keeps twelve weeks, oldest first, whatever order the rows arrive in', () => {
+  const impact = profile.shapeImpact(
+    { votes: '9', requests: '3' },
+    [
+      { week: '2026-11-23', live: '2', votes: '5', requests: '1' },
+      { week: '2026-11-16', live: '0', votes: '0', requests: '0' },
+    ],
+  );
+  assert.deepEqual(impact.totals, { votes: 9, requests: 3 });
+  assert.equal(impact.weeks.length, profile.IMPACT_WEEK_COUNT);
+  assert.deepEqual(impact.weeks.slice(-2).map((week) => week.start), ['2026-11-16', '2026-11-23'],
+    'oldest first, the newest read last');
+  assert.deepEqual(impact.weeks[impact.weeks.length - 1],
+    { start: '2026-11-23', live: 2, votes: 5, requests: 1 });
+  assert.ok(impact.weeks.slice(0, -2).every((week) => week.live === 0 && week.votes === 0 && week.requests === 0),
+    'the quiet weeks before the read are zeros, not missing bars');
+  assert.deepEqual(profile.shapeImpact(undefined, undefined), { totals: { votes: 0, requests: 0 }, weeks: [] });
+});
+
+test('the summary carries impact when the route read it, and none when it did not', () => {
+  const impact = { totals: { votes: 1, requests: 2 }, weeks: [] };
+  const summary = profile.shapeSummary({ counts: {}, contributions: [], challenges: null, impact });
+  assert.deepEqual(summary.impact, impact);
+  assert.ok(!('impact' in profile.shapeSummary({ counts: {}, contributions: [], challenges: null })),
+    'an older cached summary has no impact');
+});
+
+test('the route reads the impact weeks and totals for the session user alone', async () => {
+  const { app, pool } = makeApp({
+    counts: {},
+    impactWeeks: [{ week: '2026-11-23', live: 2, votes: 5, requests: 1 }],
+    impactTotals: { votes: 9, requests: 3 },
+  }, { user: USER });
+  const { status, body } = await get(app, '/api/me/summary?user_id=99');
+  assert.equal(status, 200);
+  assert.deepEqual(body.impact.totals, { votes: 9, requests: 3 });
+  assert.equal(body.impact.weeks.length, profile.IMPACT_WEEK_COUNT);
+  assert.equal(body.impact.weeks[body.impact.weeks.length - 1].live, 2);
+  const reads = pool.calls.filter((c) => c.sql.startsWith('/* impact'));
+  assert.equal(reads.length, 2);
+  for (const call of reads) assert.deepEqual(call.params, [7], 'the SESSION user alone');
+});
+
+test('?demo=1 spreads the demo merges across the chart, and never covers real data', () => {
+  const starts = twelveMondays('2026-09-21');
+  const impact = {
+    totals: { votes: 0, requests: 0 },
+    weeks: starts.map((start) => ({ start, live: 0, votes: 0, requests: 0 })),
+  };
+  const empty = profile.shapeSummary({
+    counts: {}, contributions: [], challenges: null,
+    impact: { ...impact, weeks: impact.weeks.map((week) => ({ ...week })) },
+  });
+  const now = Date.parse('2026-09-23T00:00:00Z');
+  const demo = profile.withDemoSummary(empty, SELF_APP, now);
+  assert.equal(demo.impact.weeks.reduce((n, week) => n + week.live, 0), 3,
+    'the demo rows merged today, 35 and 70 days ago; the 110-day-old one is outside the window');
+  assert.deepEqual(demo.impact.totals, { votes: 0, requests: 0 }, 'the totals stay real');
+  const real = { ...empty, merged: 1, contributions: [{ sessionId: 5 }] };
+  assert.equal(profile.withDemoSummary(real, SELF_APP, now), real, 'REAL DATA WINS');
+});
+
 

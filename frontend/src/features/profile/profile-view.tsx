@@ -43,6 +43,7 @@ import { ProfilePreferences, ProfileSectionLinks } from './profile-preferences';
 import { ProfileHistoryList } from './profile-history-list';
 import { ProfileRecentActivity } from './profile-recent-activity';
 import { ProfileLiveProjects } from './profile-live-projects';
+import { ImpactCard } from './profile-impact';
 import { InlineBioEdit, InlineNameEdit } from './identity-inline-edit';
 import { AccountPanel, AdminConsoleLink, RewardsPanel, SettingsPanel, WorkPanel } from './account-panel';
 import { AppSlotsSheet } from './app-slots-sheet';
@@ -558,6 +559,7 @@ export function ProfileRoot(): ReactNode {
           {tab === 'activity' ? <ProfileRecentActivity changes={contributions} limit={5} empty /> : null}
           {!onHistoryTab && tab !== 'activity' ? (
             <>
+              <ImpactCard impact={view.impact ?? null} />
               <ProfileLiveProjects projects={state.data?.summary?.projects || []} />
               <ProfileRecentActivity changes={contributions} />
               <WorkPanel rows={view.rows} />
