@@ -249,6 +249,9 @@ const GATE_OPEN_PATHS = [
 function isSpaDocumentPath(pathname) {
   return pathname === '/' || pathname === '/index.html'
     || pathname === '/communities'
+    // The public changelog (routes/project-preview.js, services/
+    // changelog-page.js): what went live on Homeroom, for visitors.
+    || pathname === '/changelog'
     || /^\/app\/[a-z0-9][a-z0-9-]{0,254}(?:\/.*)?$/.test(pathname)
     || /^\/invite\/[^/]+$/.test(pathname)
     // An admin's invite link to Homeroom (routes/access-links.js), opened

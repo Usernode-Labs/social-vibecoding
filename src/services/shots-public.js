@@ -2,8 +2,12 @@
 
 // Which before & after stills a visitor who is not signed in may see: the
 // pictures on a public project's changes up for a vote (the guest project
-// page, services/public-project.js) and an invite link's picture
-// (services/community-invites.js pictureFor).
+// page, services/public-project.js), an invite link's picture
+// (services/community-invites.js pictureFor), and — the ONE place the
+// platform's own app's stills may show — a merged change's after still on
+// the public changelog (services/changelog.js, `{ platform: true }`). A
+// platform still there passes exactly the rules below; only the project's
+// own rule changes (it must BE the platform's app, not a public one).
 //
 // The copies the shots are taken on start from the app's own data, so a
 // still can show real people's names, what they wrote, email addresses or
@@ -29,8 +33,12 @@ const PHONE_WIDTH_BELOW = 768;
 
 // The rows a change's public stills come from. `scope` narrows it to a set
 // of changes up for a vote (at their current head) or to one project's
-// merged changes.
-function stillsSql(scope) {
+// merged changes. `{ platform: true }` reads the platform's own app instead
+// of a public project, for the public changelog; every other rule stays.
+function stillsSql(scope, { platform = false } = {}) {
+  const visible = platform
+    ? 'a.self_hosted'
+    : "NOT a.self_hosted AND a.moderation_suspended_at IS NULL AND a.view_visibility = 'public'";
   return `
     SELECT s.id AS session_id, a.slug, f.id, f.story_id, f.viewport, f.side, f.variant
       FROM chat_sessions s
@@ -39,7 +47,7 @@ function stillsSql(scope) {
       JOIN shot_artifacts f ON f.run_id = r.id
      WHERE ${scope}
        AND s.shots_state = 'verified'
-       AND NOT a.self_hosted AND a.moderation_suspended_at IS NULL AND a.view_visibility = 'public'
+       AND ${visible}
        AND f.media = 'png' AND f.theme = 'light' AND f.variant IN ('focus', 'context')
        AND f.public_safe IS TRUE
        AND EXISTS (
@@ -152,6 +160,44 @@ async function publicMergedStill(db, appId) {
 }
 
 /**
+ * The after still of the platform's own merged changes that passes, as
+ * Map(changeId → { slug, after }): the picture the public changelog shows.
+ * The element shot when the change has both sides of one, else its whole
+ * screen (pairOf); only the after still is used.
+ */
+async function publicChangelogStills(db, changeIds) {
+  const ids = (changeIds || []).map(Number).filter((n) => Number.isInteger(n) && n > 0);
+  if (!ids.length) return new Map();
+  const { rows } = await db.query(stillsSql(MERGED_SCOPE, { platform: true }), [ids]);
+  const out = new Map();
+  for (const [id, changeRows] of byChange(rows)) {
+    const pair = pairOf(changeRows);
+    if (pair) out.set(id, { slug: changeRows[0].slug, after: pair.after });
+  }
+  return out;
+}
+
+/**
+ * A public still's key (or legacy bytes), type and hash for the changelog,
+ * or null unless it is that change's current after still right now.
+ */
+async function changelogStillBytes(db, { changeId, artifactId }) {
+  const id = Number(changeId);
+  if (!Number.isInteger(id) || id <= 0) return null;
+  const pick = (await publicChangelogStills(db, [id])).get(id);
+  if (!pick || pick.after !== artifactId) return null;
+  const { rows } = await db.query('SELECT object_key, bytes, content_type, sha256 FROM shot_artifacts WHERE id = $1', [artifactId]);
+  if (!rows[0]) return null;
+  return { objectKey: rows[0].object_key, sizeBytes: rows[0].bytes,
+    contentType: rows[0].content_type, sha256: rows[0].sha256 };
+}
+
+/** Where the changelog reads one of those stills (routes/public-api.js). */
+function changelogStillUrl(changeId, artifactId) {
+  return `/api/public/changelog/stills/${Number(changeId)}/${encodeURIComponent(artifactId)}`;
+}
+
+/**
  * A public still's key (or legacy bytes), type and hash, or null unless
  * it is one of this project's change's public pair right now: a change up
  * for a vote, or the after still of one that is live.
@@ -179,6 +225,9 @@ module.exports = {
   publicMergedStill,
   publicStillBytes,
   publicStillUrl,
+  publicChangelogStills,
+  changelogStillBytes,
+  changelogStillUrl,
   pairOf,
   stillsSql,
   PHONE_WIDTH_BELOW,

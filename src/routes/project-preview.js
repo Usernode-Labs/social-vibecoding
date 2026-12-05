@@ -35,6 +35,10 @@
 //                                     communities, with its own title,
 //                                     description and canonical in its head
 //                                     (services/communities-page.js).
+//   GET /changelog                    the signed-out public changelog, with
+//                                     its own head, and its newest live day
+//                                     in the sitemap (services/
+//                                     changelog-page.js).
 //
 // Share copies `/app/<slug>` for a public project (features/dialogs/
 // share.tsx), which a member's shell opens as the app and anybody else's as
@@ -55,6 +59,8 @@ const { applyShellDocumentHeaders, shellAssetCacheControl } = require('../servic
 const { publicProjectReadLimiter } = require('../middleware/rate-limits');
 const { requestOrigin } = require('./community-invites');
 const communitiesPage = require('../services/communities-page');
+const changelogPage = require('../services/changelog-page');
+const changelog = require('../services/changelog');
 const searchRobots = require('../services/search-robots');
 const { platformOrigin } = require('../services/app-identity-env');
 
@@ -122,15 +128,16 @@ function lastModified(app) {
 }
 
 /**
- * The sitemap: the front page, the page about private communities, then
- * each listed project's clean address. The front page lists those projects,
- * so its date is the newest of theirs. `pageDay` is the day the shell
- * document was built (communities-page.js documentDay), the last day the
- * page about private communities changed; without it that entry has no
- * date. Neither is ever "now": a date that moves on every read tells a
- * search engine nothing.
+ * The sitemap: the front page, the page about private communities, the
+ * changelog, then each listed project's clean address. The front page lists
+ * those projects, so its date is the newest of theirs. `pageDay` is the day
+ * the shell document was built (communities-page.js documentDay), the last
+ * day the page about private communities changed; `changelogDay` is the
+ * newest day anything went live on Homeroom (services/changelog.js
+ * newestDay). Without either that entry has no date. Neither is ever "now":
+ * a date that moves on every read tells a search engine nothing.
  */
-function sitemapXml(origin, apps, { pageDay = null } = {}) {
+function sitemapXml(origin, apps, { pageDay = null, changelogDay = null } = {}) {
   const projects = [];
   let newest = null;
   for (const app of listedProjects(apps)) {
@@ -142,6 +149,7 @@ function sitemapXml(origin, apps, { pageDay = null } = {}) {
   const urls = [
     dated(`${origin}/`, newest),
     dated(`${origin}${communitiesPage.COMMUNITIES_PATH}`, /^\d{4}-\d{2}-\d{2}$/.test(String(pageDay || '')) ? pageDay : null),
+    dated(`${origin}${changelogPage.CHANGELOG_PATH}`, /^\d{4}-\d{2}-\d{2}$/.test(String(changelogDay || '')) ? changelogDay : null),
     ...projects,
   ];
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join('\n')}\n</urlset>\n`;
@@ -342,7 +350,13 @@ function projectPreviewRoutes(config) {
         // The day this build's document was made; no date when it is not built.
         const built = await fs.promises.stat(INDEX_PATH).catch(() => null);
         const pageDay = built ? communitiesPage.documentDay(built.mtimeMs) : null;
-        sitemap = { origin, xml: sitemapXml(origin, apps, { pageDay }), expiresAt: Date.now() + SITEMAP_TTL_MS };
+        // The newest day anything went live; a read that fails leaves the
+        // entry without a date, never without the sitemap.
+        const changelogDay = await changelog.newestDay(pool).catch((err) => {
+          log.error('project-preview', 'Reading the changelog\'s newest day failed', { err: err.message });
+          return null;
+        });
+        sitemap = { origin, xml: sitemapXml(origin, apps, { pageDay, changelogDay }), expiresAt: Date.now() + SITEMAP_TTL_MS };
       }
       res.set('Cache-Control', 'public, max-age=600');
       return res.type('application/xml').send(sitemap.xml);
@@ -368,6 +382,25 @@ function projectPreviewRoutes(config) {
       return res.type('html').send(communitiesPage.withCommunitiesHead(html, origin));
     } catch (err) {
       log.error('project-preview', 'Serving the page about private communities failed', { err: err.message });
+      return next();
+    }
+  });
+
+  // The public changelog, for a visitor with no session (a crawler, a link
+  // preview): the shell with the page's own title and description in its
+  // head, and no `X-Robots-Tag`, so it can be listed. A signed-in load goes
+  // to the catch-all and Home opens, as `/communities` does. Its canonical
+  // names the platform's CONFIGURED address and only on production.
+  router.get(changelogPage.CHANGELOG_PATH, (req, res, next) => (req.user ? next('route') : next()), publicProjectReadLimiter, async (req, res, next) => {
+    if (!req.accepts('html')) return next();
+    try {
+      const html = await fs.promises.readFile(INDEX_PATH, 'utf8');
+      const origin = isStagingCopy() ? null : platformOrigin();
+      res.setHeader('Cache-Control', shellAssetCacheControl('index.html'));
+      applyShellDocumentHeaders(res, INDEX_PATH);
+      return res.type('html').send(changelogPage.withChangelogHead(html, origin));
+    } catch (err) {
+      log.error('project-preview', 'Serving the public changelog failed', { err: err.message });
       return next();
     }
   });
