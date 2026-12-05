@@ -348,6 +348,9 @@ function fakePool() {
   return {
     async query(sql, params = []) {
       const s = String(sql);
+      // The public changelog's newest live day, for the sitemap's entry.
+      if (/FROM apps WHERE self_hosted = TRUE ORDER BY id LIMIT 1/.test(s)) return { rows: [{ id: 9, slug: 'usernode-self' }] };
+      if (/SELECT to_char\(MAX\(\(cs\.live_at AT TIME ZONE 'UTC'\)::date\)/.test(s)) return { rows: [{ day: '2026-12-03' }] };
       if (/SELECT 1 FROM apps WHERE slug = \$1/.test(s)) return { rows: ['game-corner', 'picture-club'].includes(params[0]) ? [{}] : [] };
       // A card picture's header: asked for by id, and never the whole file.
       if (/FROM app_illustrations WHERE id = \$1/.test(s)) {
@@ -487,7 +490,11 @@ test('the sitemap lists the front page and each public project worth finding, at
   ]);
   assert.match(xml, /^<\?xml version="1\.0" encoding="UTF-8"\?>\n<urlset xmlns="http:\/\/www\.sitemaps\.org\/schemas\/sitemap\/0\.9">/);
   assert.deepEqual([...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]),
-    ['https://app.example/', 'https://app.example/communities', 'https://app.example/app/game-corner']);
+    ['https://app.example/', 'https://app.example/communities', 'https://app.example/changelog', 'https://app.example/app/game-corner']);
+  // The changelog's own date is the newest day anything went live.
+  const dated = sitemapXml(ORIGIN, [], { changelogDay: '2026-12-03' });
+  assert.match(dated, /<url><loc>https:\/\/app\.example\/changelog<\/loc><lastmod>2026-12-03<\/lastmod><\/url>/);
+  assert.doesNotMatch(sitemapXml(ORIGIN, [], { changelogDay: 'not-a-day' }), /changelog<\/loc><lastmod>/);
   assert.match(xml, /<loc>https:\/\/app\.example\/app\/game-corner<\/loc><lastmod>2026-10-20<\/lastmod>/);
   // A public project with a description and no merges is listed at once, with
   // the day it was made as its last change.
@@ -508,6 +515,7 @@ test('the sitemap lists the front page and each public project worth finding, at
     assert.doesNotMatch(body, /echo-diagnostic/, 'nothing about itself and nobody in it');
     assert.match(body, /<loc>http:\/\/127\.0\.0\.1:\d+\/<\/loc><lastmod>2026-10-20<\/lastmod>/, 'the front page, dated by its newest project');
     assert.match(body, /<loc>http:\/\/127\.0\.0\.1:\d+\/communities<\/loc>/);
+    assert.match(body, /<loc>http:\/\/127\.0\.0\.1:\d+\/changelog<\/loc><lastmod>2026-12-03<\/lastmod>/);
   } finally { await srv.close(); }
 });
 
@@ -633,4 +641,57 @@ test('GET /communities: signed out it is that page, indexable, named by the conf
   } finally { await member.close(); }
   // The gate lets a visitor with no session reach it, and robots.txt allows it.
   assert.match(read('src/middleware/auth.js'), /\|\| pathname === '\/communities'/);
+});
+
+test('GET /changelog: signed out it is the changelog, indexable, named by the configured address and never the Host', async (t) => {
+  if (!fs.existsSync(path.join(__dirname, '..', 'public', 'index.html'))) { t.skip('no built shell'); return; }
+  const before = { domain: process.env.USERNODE_DOMAIN, env: process.env.USERNODE_ENV };
+  t.after(() => {
+    for (const [key, value] of [['USERNODE_DOMAIN', before.domain], ['USERNODE_ENV', before.env]]) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  });
+  const srv = await startServer();
+  const get = (headers = {}) => fetch(`${srv.base}/changelog?from=mail`, { headers: { accept: 'text/html', ...headers } });
+  try {
+    process.env.USERNODE_DOMAIN = 'app.example.com';
+    delete process.env.USERNODE_ENV;
+    const page = await get({ 'x-forwarded-host': 'evil.example', 'x-forwarded-proto': 'http' });
+    assert.equal(page.status, 200);
+    assert.equal(page.headers.get('x-robots-tag'), null, 'a search engine may list it');
+    const html = await page.text();
+    assert.match(html, /<title>Changelog · Homeroom<\/title>/);
+    assert.match(html, /<link rel="canonical" href="https:\/\/app\.example\.com\/changelog">/);
+    assert.doesNotMatch(html, /evil\.example/, 'a forged Host names nothing');
+    assert.equal((html.match(/<meta name="description"/g) || []).length, 1);
+
+    process.env.USERNODE_ENV = 'staging';
+    const staging = await (await get()).text();
+    assert.match(staging, /<title>Changelog · Homeroom<\/title>/);
+    assert.doesNotMatch(staging, /rel="canonical"/);
+  } finally { await srv.close(); }
+  // A signed-in load is the shell's own screen: the catch-all's.
+  const member = await startServer({ user: { id: 1 } });
+  try {
+    assert.equal(await (await fetch(`${member.base}/changelog`, { headers: { accept: 'text/html' } })).text(), 'catch-all');
+  } finally { await member.close(); }
+  // The gate lets a visitor with no session reach it.
+  assert.match(read('src/middleware/auth.js'), /\|\| pathname === '\/changelog'/);
+});
+
+test('the changelog has its own title, description and one address, and its words are the page\'s', () => {
+  const changelog = require('../src/services/changelog-page');
+  const catalog = JSON.parse(read('frontend/locales/en/auth.json'));
+  assert.equal(changelog.TITLE, catalog['guest.changelog.title'].text);
+  assert.equal(changelog.DESCRIPTION, catalog['guest.changelog.description'].text);
+  assert.ok(read('frontend/src/features/auth/story.tsx').includes(`export const CHANGELOG_PATH = '${changelog.CHANGELOG_PATH}';`));
+  const tags = changelog.changelogTags(ORIGIN);
+  assert.match(tags, /<meta property="og:title" content="Changelog">/);
+  assert.match(tags, /<link rel="canonical" href="https:\/\/app\.example\/changelog">/);
+  assert.match(tags, /<meta property="og:url" content="https:\/\/app\.example\/changelog">/);
+  for (const origin of ['https://x.example/path', 'javascript:alert(1)', null, undefined, '']) {
+    assert.doesNotMatch(changelog.changelogTags(origin), /rel="canonical"|og:url/);
+  }
+  const html = changelog.withChangelogHead('<!DOCTYPE html><html><head><title>Homeroom</title></head><body></body></html>', ORIGIN);
+  assert.match(html, /<title>Changelog · Homeroom<\/title>/);
 });
