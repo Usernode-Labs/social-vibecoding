@@ -69,10 +69,16 @@ function escapeAttr(value) {
 // where the bare word "Homeroom" told a search result nothing.
 const LANDING_TITLE = 'Homeroom: make apps together, one vote at a time';
 const LANDING_DESCRIPTION = 'Homeroom is where people make apps together: suggest a change, vote on it, and see it go live.';
-// The picture a shared link to the front page shows: the clouds behind the
-// landing's own hero (public/brand/README.md). No brand picture is 1200 x 630;
-// this is the widest one there is, and its real size is said beside it.
-const LANDING_PICTURE = { path: '/brand/sky.webp', width: 1920, height: 1080, type: 'image/webp', alt: 'Homeroom' };
+// The picture a shared link to the front page shows (request 7407): the
+// brand line in Source Serif on the brand's cream, with the wordmark, at
+// exactly 1200 x 630 so no chat app crops it, drawn by change-preview.js
+// brandPng and served by routes/project-preview.js. It replaced the clouds
+// behind the landing's hero, a 16:9 photo with no words that every
+// previewer cropped.
+const LANDING_PICTURE = {
+  path: '/api/public/link-preview.png', width: 1200, height: 630, type: 'image/png',
+  alt: 'AI made everyone a builder. Homeroom makes building multiplayer.',
+};
 const LANDING_LOGO_PATH = '/brand/homeroom-mark.png';
 const ORIGIN_RE = /^https?:\/\/[A-Za-z0-9.-]+(?::\d+)?$/;
 

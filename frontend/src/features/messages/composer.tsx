@@ -2,7 +2,8 @@ import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Chan
 
 import { Button } from '@/components/ui/button';
 import { ChatComposerBar } from '@/components/ui/chat';
-import { ArrowUpIcon, ArrowUpTrayIcon, BoldIcon, CheckIcon, CopyIcon, FormatTextIcon, HeadingIcon, ItalicIcon, LinkIcon, ListBulletIcon, PaperClipIcon, PlusIcon, QuoteIcon, SaveDraftIcon, StrikethroughIcon, UnderlineIcon } from '@/components/ui/icons';
+import { ArrowUpIcon, ArrowUpTrayIcon, BoldIcon, CheckIcon, CopyIcon, FaceSmileIcon, FormatTextIcon, HeadingIcon, ItalicIcon, LinkIcon, ListBulletIcon, PaperClipIcon, PlusIcon, QuoteIcon, SaveDraftIcon, StrikethroughIcon, UnderlineIcon } from '@/components/ui/icons';
+import { EmojiPicker } from '../message-actions/emoji-picker';
 import { RichMessage, useMessages } from '../../lib/i18n/react';
 import { InlineError } from '../apps/load-error';
 import { plainErrorText } from '../../lib/error-text';
@@ -434,6 +435,11 @@ export function MessageBox({ place, scroller }: { place: ComposerPlace; scroller
   // One "+" opens both as named rows instead.
   const [addOpen, setAddOpen] = useState(false);
   const addRef = useRef<HTMLDivElement>(null);
+  // #6041: the channel box's emoji button. The reaction picker, opened
+  // above the box, adds at the caret and stays open for the next one.
+  const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
+  const emojiPickerRef = useRef<HTMLDivElement>(null);
+  const emojiButtonRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   // #6653: selected words can be formatted from a right-click menu, and a
   // link asks for its address in the formatting row's place.
@@ -842,6 +848,37 @@ export function MessageBox({ place, scroller }: { place: ComposerPlace; scroller
     updateValue(next.value);
   }
 
+  /**
+   * #6041: an emoji picked from the box's own picker lands where the caret
+   * is (or replaces the selected words), as a typed one would, and the
+   * picker stays open so a person can add more. The same caret ref the
+   * shortcode menu uses puts the caret after it when the text renders.
+   */
+  function insertEmojiAtCaret(glyph: string) {
+    const input = inputRef.current;
+    const start = input?.selectionStart ?? value.length;
+    const end = input?.selectionEnd ?? start;
+    if (value.length - (end - start) + glyph.length > 8000) return;
+    const next = value.slice(0, start) + glyph + value.slice(end);
+    emojiCaret.current = start + glyph.length;
+    input?.focus();
+    updateValue(next);
+  }
+
+  // A press anywhere outside the picker or its button closes it, as Escape
+  // does (the picker stops that key itself).
+  useEffect(() => {
+    if (!emojiPickerOpen) return;
+    function onDown(event: PointerEvent) {
+      const target = event.target as Node | null;
+      if (emojiPickerRef.current?.contains(target)) return;
+      if (emojiButtonRef.current?.contains(target)) return;
+      setEmojiPickerOpen(false);
+    }
+    document.addEventListener('pointerdown', onDown);
+    return () => document.removeEventListener('pointerdown', onDown);
+  }, [emojiPickerOpen]);
+
   /** The menu's keys, ahead of the send chord. True when the key was the menu's. */
   function onEmojiKeyDown(event: ReactKeyboardEvent<HTMLTextAreaElement>): boolean {
     if (!emojiOpen || !emoji || event.nativeEvent.isComposing) return false;
@@ -1216,6 +1253,13 @@ export function MessageBox({ place, scroller }: { place: ComposerPlace; scroller
       {/* What the place draws over the card: Messages' notification ask
           and its first-message hint, a channel's reply starters. */}
       {place.above}
+      {/* #6041: the channel box's emoji picker, anchored above the box. It
+          stays open as emoji are added, so several land in one message. */}
+      {isChannel && emojiPickerOpen ? (
+        <div ref={emojiPickerRef} className="messages-composer-emoji-picker">
+          <EmojiPicker placement="above" autoFocus={false} onPick={insertEmojiAtCaret} onClose={() => setEmojiPickerOpen(false)} />
+        </div>
+      ) : null}
       {/* The saved drafts of this place (./bot-drafts-list.tsx): only in the
           chat with Homeroom bot, and nothing at all with no drafts. */}
       {botChat ? <BotSavedDrafts drafts={savedDrafts} busy={!!answering} held={dictating || !!uploading} onSend={sendSavedDraft} onEdit={editSavedDraft} onDelete={(draft) => deleteBotDraft(conversationId, threadRootId, draft.id)} /> : null}
@@ -1353,6 +1397,30 @@ export function MessageBox({ place, scroller }: { place: ComposerPlace; scroller
           ) : null}
         </div> : null}
         <textarea ref={inputRef} id={ids.input} dir="auto" value={value} onChange={onComposerChange} onPaste={(event) => { const files = [...event.clipboardData.files]; if (files.length && place.upload) { event.preventDefault(); void addFiles(files); } }} onKeyDown={(event) => { if (onEmojiKeyDown(event)) return; if (suggestionKeys(event)) return; if (enterSends(event.nativeEvent)) { event.preventDefault(); submit(); } else if (event.key === 'Escape' && reply) place.cancelReply?.(); else if (onFormatKey(event)) return; }} onBlur={() => place.typing?.(false)} onPointerDown={(event) => { lastPointer.current = event.pointerType; }} onContextMenu={onTextareaContextMenu} rows={1} maxLength={8000} placeholder={place.placeholder} aria-label={place.label} aria-autocomplete="list" aria-controls={suggestions.length ? listId : undefined} aria-activedescendant={activeOption >= 0 ? optionId(activeOption) : undefined} className="messages-composer-input" />
+        {isChannel ? (
+          <button
+            ref={emojiButtonRef}
+            type="button"
+            // Beside the microphone and drawn like it: the channel box's
+            // round glyph buttons share the dictation control's shape, not
+            // the "+" trigger's, which stays the one add control.
+            className="relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full after:absolute after:-inset-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500 disabled:opacity-40 text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            data-composer-emoji=""
+            aria-label={t('messages:composer.emojiButton')}
+            title={t('messages:composer.emojiButton')}
+            aria-haspopup="dialog"
+            aria-expanded={emojiPickerOpen}
+            disabled={dictating}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              setEmojiPickerOpen((open) => !open);
+              setAddOpen(false);
+              setLinkOpen(false);
+            }}
+          >
+            <FaceSmileIcon className="h-5 w-5" aria-hidden="true" />
+          </button>
+        ) : null}
         <SpeakButton scope={`messages:${scope}`} getText={() => inputRef.current?.value || ''} onText={updateValue} maxLength={8000} onBusyChange={setDictating} disabled={!!place.speakOff} />
         {/* Task 2148: while Homeroom bot works on the viewer's message here and
             the box is empty, Send's place is Stop (./bot-stop.ts): the same

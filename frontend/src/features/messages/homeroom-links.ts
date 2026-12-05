@@ -179,6 +179,51 @@ export function homeroomLinks(text: string, origin?: string | null, max = MAX_LI
   return found;
 }
 
+/**
+ * A link to another site in a message (#6041): the address as a person
+ * wrote it, its host, and one key per address so two spellings of the same
+ * page (a trailing `#section`) draw one card.
+ */
+export interface OutsideLink {
+  /** The address as it was written, trimmed of trailing punctuation. */
+  href: string;
+  /** The normalised address, which is what the preview is asked for by. */
+  url: string;
+  /** The host the card names when the page gives no site name. */
+  host: string;
+  key: string;
+}
+
+/**
+ * The links a message makes to sites other than Homeroom's own, in order,
+ * each address once, at most `max`. Anything `homeroomLinkOf` claims is not
+ * here: those keep their own cards (./link-cards.tsx). The address is
+ * normalised by dropping the fragment, so `…/post#a` and `…/post` are one
+ * preview; the query stays, because it can name a different page.
+ */
+export function outsideLinks(text: string, origin?: string | null, max = MAX_LINK_EMBEDS): OutsideLink[] {
+  const found: OutsideLink[] = [];
+  const seen = new Set<string>();
+  if (!text || max <= 0) return found;
+  for (const match of String(text).matchAll(URL_RE)) {
+    const href = match[0].replace(TRAILING, '');
+    let url: URL;
+    try { url = new URL(href); } catch { continue; }
+    if (!isHomeroomUrl(url, origin)) {
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') continue;
+      url.hash = '';
+      const key = url.toString();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      found.push({ href, url: key, host: url.hostname.toLowerCase(), key });
+      if (found.length >= max) break;
+      continue;
+    }
+    // A Homeroom host, even one naming no page this embeds: never fetched.
+  }
+  return found;
+}
+
 /** This document's origin, or null where there is no document. */
 export function currentOrigin(): string | null {
   try { return typeof window !== 'undefined' ? window.location.origin || null : null; } catch { return null; }

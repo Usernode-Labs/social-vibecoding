@@ -898,7 +898,7 @@ export const MessageRow = memo(function MessageRow({ msg, grouped = false, surfa
           the card it names, the same card a DM draws for it, resolved
           for whoever is reading (../messages/link-cards.tsx).
       */}
-      {msg.text ? <LinkEmbeds text={msg.text} inboxOnly /> : null}
+      {msg.text ? <LinkEmbeds text={msg.text} inboxOnly outside /> : null}
       {/*
           #3288: a message that carries a proposal (the Homeroom bot's
           "built this" post, now an ordinary message from its user) hangs
