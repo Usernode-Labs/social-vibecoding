@@ -695,6 +695,11 @@
       "id": "bot-request-holds",
       "sha256": "1ba1070eedd6e0613d0ab68e12a7f3c062b263d07822098b846ccbab00e90391",
       "schemaSha256": "6a985714d13f7cfeb9a4d231f37482d5accb55790b9a687468864b2fc7c728da"
+    },
+    {
+      "id": "link-previews",
+      "sha256": "ce262b90798ff5a29fda86875fb828a2e1c0bff0a791845e50565b3b04016bc2",
+      "schemaSha256": "ef871653ebecdb385b40a02ea84132addeb99bc5ee06f1c192488835d4942728"
     }
   ]
 }

@@ -1388,7 +1388,7 @@ export function Words({ said, clamp = false, className }: { said: Said; clamp?: 
         </Button>
       ) : null}
       {/* A Homeroom link in the words: its card, as every room draws it (a visitor reads the words alone). */}
-      {words && !clamp && !room.visitor ? <LinkEmbeds text={said.content} exclude={said.cards} inboxOnly /> : null}
+      {words && !clamp && !room.visitor ? <LinkEmbeds text={said.content} exclude={said.cards} inboxOnly outside /> : null}
       {said.cards.length ? (
         <div className="messages-object-list dh-cards" data-ws-discussion-cards={String(said.cards.length)}>
           {/* #5303: a card from another project says which one it is from. */}
