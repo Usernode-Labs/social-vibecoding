@@ -27,7 +27,7 @@ test('the welcome\'s timing is the same in its constants and its SQL', () => {
 
 test('the drip emails with their sending built may go live; every other stays a draft', () => {
   const SENT = ['drip_welcome', 'drip_no_project', 'drip_suggest_change', 'drip_alone', 'drip_invite_waiting',
-    'drip_change_vote', 'drip_change_failed', 'drip_change_live'];
+    'drip_change_vote', 'drip_change_failed', 'drip_change_live', 'drip_missed', 'drip_honest_question', 'drip_monthly'];
   assert.deepEqual([...drip.KINDS], SENT);
   for (const kind of Object.keys(ACTIONS).filter(isDrip)) {
     assert.equal(isUnsent(kind), !SENT.includes(kind), kind);

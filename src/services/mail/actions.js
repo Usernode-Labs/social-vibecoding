@@ -767,9 +767,11 @@ const ACTIONS = {
     drip: {
       from: TEAM,
       trigger: 'They were active, then have not visited for 7 days.',
-      timing: 'Day 7 of quiet, at 11 AM in their time zone. About their own project if others joined it, else the one they were most active in; counts over the last 7 days.',
+      timing: '7 to 9 days after their last visit, at 11 AM in their time zone. About their own project if others joined it, else the one they spent most time in; counts over the last 7 days.',
       skip: 'Both counts are 0.',
       nudge: true,
+      // services/drip-mail.js sends it, once its template is put live.
+      sending: true,
     },
     placeholders: DRIP_PLACEHOLDERS,
     required: BOTH('unsubscribeUrl'),
@@ -784,9 +786,11 @@ const ACTIONS = {
     drip: {
       from: EVAN,
       trigger: 'No visits for 21 days.',
-      timing: 'Day 21 of quiet, at 11 AM in their time zone.',
+      timing: '21 to 23 days after their last visit, at 11 AM in their time zone.',
       skip: 'They came back. Once per quiet spell.',
       nudge: true,
+      // services/drip-mail.js sends it, once its template is put live.
+      sending: true,
     },
     placeholders: DRIP_PLACEHOLDERS,
     required: BOTH('unsubscribeUrl'),
@@ -800,10 +804,12 @@ const ACTIONS = {
     label: 'Monthly: How it\'s going (Evan)',
     drip: {
       from: EVAN,
-      trigger: 'Once a month, to everyone who has not unsubscribed. Written by hand each month: the parts in {curly braces} are filled in before it goes.',
-      timing: 'Never more than once a month, only after someone writes that month\'s version.',
+      trigger: 'Once a month, to everyone who has signed in and not unsubscribed. Written by hand each month: it does not go while any part in {curly braces} is left.',
+      timing: 'Each version goes once, over the 14 days after it is put live. Never twice to one person in 25 days.',
       skip: 'They unsubscribed.',
       nudge: false,
+      // services/drip-mail.js sends it, once its template is put live.
+      sending: true,
     },
     placeholders: DRIP_PLACEHOLDERS,
     required: BOTH('unsubscribeUrl'),

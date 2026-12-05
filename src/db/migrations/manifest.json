@@ -700,6 +700,11 @@
       "id": "link-previews",
       "sha256": "0dad523d83ca65fd5a48cd8a1712cc2f64620652b2a7cfb8d425901f6b8fcedb",
       "schemaSha256": "f6fb1cc224c54919daa4a2c045beeb49d730264b875363c7f5098fcfc53d5053"
+    },
+    {
+      "id": "email-template-live-at",
+      "sha256": "d2d09799b2c8fb81606d90a82bb6db5dfb327a46235d92aaf22ad50d1227d618",
+      "schemaSha256": "5b9c48926e9e7ba0348a57c957e347d476b80bec60fbc01711c0a16b6e33c066"
     }
   ]
 }
