@@ -138,6 +138,7 @@ test('the welcome: first sign-ins, who is owed it, the switch, the claim and the
       assert.equal(m.kind, 'drip_welcome');
       assert.equal(m.firstName, 'Maya');
       assert.equal(m.replyTo, 'evan@onhomeroom.com');
+      assert.equal(m.from, 'Evan from Homeroom <evan@onhomeroom.com>');
       assert.match(m.unsubscribeUrl, new RegExp(`/mail/unsubscribe\\?u=${id}&t=`));
       assert.equal(m.url, 'https://app.onhomeroom.com/');
       // Sent once: a second item for the same account finds it claimed.
@@ -284,6 +285,7 @@ test('the welcome: first sign-ins, who is owed it, the switch, the claim and the
       const live = await drip.sendItem(config, pool, { kind: 'drip_change_live', userId: p, sessionId: went });
       assert.equal(live.said, 'sent');
       assert.equal(sent[sent.length - 1].replyTo, 'evan@onhomeroom.com');
+      assert.equal(sent[sent.length - 1].from, 'Evan from Homeroom <evan@onhomeroom.com>');
       assert.equal(sent.length, before + 2);
       const { rows } = await pool.query('SELECT kind, session_id FROM drip_mail_sends WHERE user_id = $1 ORDER BY kind', [p]);
       assert.deepEqual(rows.map((r) => [r.kind, r.session_id]), [['drip_change_live', went], ['drip_change_vote', first]]);

@@ -35,7 +35,8 @@
 // claim back, so it is owed again; one that reached a provider keeps it,
 // whatever the provider said.
 //
-// Replies go to Evan (config.mailEvanReplyTo): the email says he reads them.
+// Evan's emails come from his address (config.mailEvanFrom), and replies go
+// to him (config.mailEvanReplyTo): the email says he reads them.
 //
 // THE CHANGE EMAILS. Three about a person's change (a chat_sessions row with a
 // pull request, credited to them by change-person.js: the bot's builds are
@@ -115,6 +116,7 @@ const WELCOME_AFTER_HOURS = 1;
 const WELCOME_WITHIN_HOURS = 48;
 
 const DEFAULT_EVAN_REPLY_TO = 'evan@onhomeroom.com';
+const DEFAULT_EVAN_FROM = 'Evan from Homeroom <evan@onhomeroom.com>';
 
 // What the mailer recorded when nothing reached a provider. A throttled send
 // counts only when it was the hourly budget that refused it: the
@@ -423,6 +425,13 @@ function evanReplyTo(config) {
   return (config && typeof config.mailEvanReplyTo === 'string' && config.mailEvanReplyTo.trim()) || DEFAULT_EVAN_REPLY_TO;
 }
 
+function evanFrom(config) {
+  return (config && typeof config.mailEvanFrom === 'string' && config.mailEvanFrom.trim()) || DEFAULT_EVAN_FROM;
+}
+
+// What every email Evan signs is sent with: his address, and his inbox for replies.
+const fromEvan = (config) => ({ from: evanFrom(config), replyTo: evanReplyTo(config) });
+
 async function isLive(pool, kind) {
   const { rows: [row] } = await pool.query(LIVE_SQL, [kind]);
   return !!(row && row.live);
@@ -476,7 +485,7 @@ function payloadOf(config, kind, claimed) {
     firstName: typeof claimed.display_name === 'string' ? claimed.display_name.trim() : '',
     unsubscribeUrl: activityMail.unsubscribeUrl(userId, secretOf(config)),
   };
-  if (kind === WELCOME) return { ...base, url: `${PRODUCTION_ORIGIN}/`, replyTo: evanReplyTo(config) };
+  if (kind === WELCOME) return { ...base, url: `${PRODUCTION_ORIGIN}/`, ...fromEvan(config) };
   // "Find something to build": the Communities page, with its communities to join.
   if (kind === NO_PROJECT) return { ...base, url: `${PRODUCTION_ORIGIN}/#communities` };
   const project = { appName: claimed.app_name || '', appSlug: claimed.app_slug || '' };
@@ -488,7 +497,7 @@ function payloadOf(config, kind, claimed) {
   if (kind === CHANGE_VOTE) return { ...base, ...project, url: change };
   // "Try again in {app}": the project's Workshop, where a change is started.
   if (kind === CHANGE_FAILED) return { ...base, ...project, url: appWebPath(PRODUCTION_ORIGIN, claimed.app_slug, 'workshop') };
-  return { ...base, ...project, url: change, replyTo: evanReplyTo(config) };
+  return { ...base, ...project, url: change, ...fromEvan(config) };
 }
 
 /**

@@ -32,12 +32,14 @@ function plainMessage(kind, payload) {
   const links = [payload.url, payload.confirmUrl, payload.statusUrl].map(tracking.destination).filter(Boolean);
   if (!code && !links.length) return null;
   const replyTo = action.replyTo ? action.replyTo(payload) : null;
+  const from = action.from ? action.from(payload) : null;
   return {
     subject: BRAND_NAME,
     text: [BRAND_NAME, ...(code ? [code] : []), ...links].join('\n\n'),
     html: [...(code ? [codeLine(code)] : []), ...links.map(linkLine)].join(''),
     headers: action.headers ? action.headers(payload) : null,
     ...(replyTo ? { replyTo } : {}),
+    ...(from ? { from } : {}),
   };
 }
 
