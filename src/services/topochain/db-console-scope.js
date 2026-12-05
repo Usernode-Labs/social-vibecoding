@@ -260,6 +260,11 @@ const CONSOLE_CREDENTIAL_COLUMNS = {
   // on the row — attempts, expires_at, consumed_at — is exactly what
   // debugging "my code did not work" needs, so only the hash is masked.
   waitlist_verification_codes: ['code_hash'],
+  // The second step's emailed code (#7283). The ticket locates a pending
+  // sign-in and the code is a six-digit bcrypt hash, offline-guessable in
+  // the same way as the rows above. attempts and expires_at stay readable,
+  // which is what "my code did not work" needs.
+  two_factor_login_challenges: ['ticket_hash', 'code_hash'],
   // The release mail's one-time sign-in link (#4594): a hash looked up by
   // hash is a bearer credential. Its row, expiry and use stay readable.
   waitlist_release_links: ['token_hash'],

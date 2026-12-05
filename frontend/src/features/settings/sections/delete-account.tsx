@@ -67,8 +67,7 @@ function ExportData() {
       {message ? <p role="status" className="mt-2 text-sm">{message}</p> : null}
       {error ? (
         <p role="alert" className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
-          {error}{' '}
-          <button
+          {error} <button
             type="button"
             className="font-semibold underline underline-offset-2"
             onClick={() => void download()}

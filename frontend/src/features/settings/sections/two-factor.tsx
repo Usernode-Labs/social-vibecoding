@@ -180,8 +180,7 @@ function TwoFactorForm() {
       </GroupedList>
       {error && !status ? (
         <p role="alert" className="text-sm text-zinc-500 dark:text-zinc-400">
-          {t('settings:twoFactor.requestFailed')}{' '}
-          <button
+          {t('settings:twoFactor.requestFailed')} <button
             type="button"
             className="font-semibold underline underline-offset-2"
             onClick={() => setReload((n) => n + 1)}

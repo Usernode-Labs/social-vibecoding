@@ -52,7 +52,7 @@ const { getPool } = require('../db/pool');
 const log = require('../services/logger');
 const { sniffImageType } = require('../services/attachments');
 const {
-  profileWriteLimiter, usernameChangeLimiter, usernameChooseLimiter,
+  profileWriteLimiter, accountExportLimiter, usernameChangeLimiter, usernameChooseLimiter,
 } = require('../middleware/rate-limits');
 const usernames = require('../services/usernames');
 const accountEmail = require('../services/account-email');
@@ -1022,7 +1022,7 @@ function profileRoutes(config) {
 
   // #7283: "Download my data". One JSON file, built from the signed-in
   // account's own rows. Nothing is changed and no secret is in it.
-  router.get('/api/me/export', requireUser, profileWriteLimiter, async (req, res) => {
+  router.get('/api/me/export', requireUser, accountExportLimiter, async (req, res) => {
     try {
       const data = await accountExport.buildExport(pool, req.user.id);
       const filename = accountExport.filenameFor(data.profile);

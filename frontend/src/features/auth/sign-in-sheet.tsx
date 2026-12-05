@@ -2238,7 +2238,7 @@ export function SignInSheet({
               <CodeBoxes id="sign-in-sheet-two-factor-code" inputRef={twoFactorCodeField} digits={twoFactorCode} onDigits={onTwoFactorInput} />
             </div>
             <p className="text-[13px] text-zinc-500 dark:text-zinc-400">{busy ? t('auth:signInSheet.code.checking') : t('auth:signInSheet.code.continuesItself')}</p>
-            <button type="submit" disabled={busy} className={`${primaryClass} disabled:opacity-60`}>
+            <button type="submit" disabled={busy} className={`${primaryClass} disabled:opacity-60`} {...HOLD_FIELD_FOCUS}>
               {busy ? t('auth:signInSheet.twoFactor.checking') : t('auth:signInSheet.twoFactor.submit')}
             </button>
           </form>
