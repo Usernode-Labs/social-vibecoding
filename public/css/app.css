@@ -11978,6 +11978,13 @@ html:root #profile-impact .profile-impact-figures > [data-impact-figure] > :firs
   font-weight: 460;
 }
 html:root #profile-impact .profile-impact-figures > [data-impact-figure] > :last-child { color: var(--ed-muted); font-size: 0.8125rem; }
+/* On a phone the four figures are two rows of two, as the card's phone screen
+   draws them: one rule box, no dividers inside it. */
+@media (max-width: 767px) {
+  html:root #profile-impact .profile-impact-figures { display: grid; grid-template-columns: 1fr 1fr; }
+  html:root #profile-impact .profile-impact-figures > [data-impact-figure]:not(.hidden) { padding: 0.5rem 0.25rem; }
+  html:root #profile-impact .profile-impact-figures > [data-impact-figure]:not(.hidden) ~ [data-impact-figure]:not(.hidden) { border-inline-start: 0; }
+}
 html:root #profile-impact .profile-impact-chart { margin-top: 1rem; }
 html:root #profile-impact .profile-impact-chart-title { font-size: 0.9375rem; font-weight: 650; color: var(--wip-ink); }
 html:root #profile-impact .profile-impact-bars {
