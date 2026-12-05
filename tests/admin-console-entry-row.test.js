@@ -72,7 +72,7 @@ test('the row is on Me, not rendered at all without the flag', () => {
     'and the card at the foot is gone, not kept as a second entrance');
 });
 
-test('Sign out at the head is a round icon button that keeps its name (#7412)', () => {
+test('Sign out at the head is a named button on a desktop and a round icon on a phone (#7412)', () => {
   assert.match(meView, /import \{[^}]*SignOutIcon[^}]*\} from '@\/components\/ui\/icons'/,
     'the glyph comes from the shell icon set');
   const at = meView.indexOf('function SignOutButton(');
@@ -82,6 +82,8 @@ test('Sign out at the head is a round icon button that keeps its name (#7412)', 
   assert.match(signOut, /aria-label=\{label\}/, 'the words stay as the button\'s accessible name');
   assert.match(signOut, /title=\{label\}/, 'and as its hover tip');
   assert.match(signOut, /<SignOutIcon aria-hidden="true" \/>/, 'the button draws the sign-out glyph');
+  assert.match(signOut, /<span className="profile-signout-label">\{label\}<\/span>/,
+    'the words are visible beside the glyph from the desktop up');
   assert.match(signOut, /disabled=\{busy\}/, 'it still disables while signing out');
 });
 

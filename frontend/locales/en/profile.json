@@ -9,11 +9,11 @@
   },
   "identity.signOut": {
     "text": "Sign out",
-    "description": "Screen-reader name and hover tip of the round icon button at the head of the viewer's own profile screen, beside Edit profile and Admin: signs the person out of Homeroom on this device."
+    "description": "Sign out button at the head of the viewer's own profile screen, beside Edit profile and Admin: its visible words on a desktop, and its screen-reader name and hover tip on a phone, where it is a round icon button. Signs the person out of Homeroom on this device."
   },
   "identity.signingOut": {
     "text": "Signing out…",
-    "description": "Name of the round Sign out icon button at the head of the viewer's own profile screen while the sign-out is in progress."
+    "description": "Words on the Sign out button at the head of the viewer's own profile screen while the sign-out is in progress; on a phone they are the round icon button's name too."
   },
   "identity.editName": {
     "text": "Edit name",

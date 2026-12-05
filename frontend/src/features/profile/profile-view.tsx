@@ -54,10 +54,12 @@ import { WeekShareSheet } from './week-share-sheet';
 
 /** Sign out, on Me (26 Nov 2026). The one sign-out is Settings' own
  *  (settings.js `logout`, reached through its facade, which loads the chunk):
- *  this presses it from the head of the page. It is a round icon button now
- *  (#7412), with the words kept as its accessible name and hover title. While
- *  it runs the button is disabled and says so (#3915); a sign-out that failed
- *  gives it back, and Settings has already shown why. */
+ *  this presses it from the head of the page. Since #7412 it is a named
+ *  button beside Admin on a desktop, its words visible next to the glyph, and
+ *  a round icon button on a phone, where the words stay its accessible name
+ *  and hover title. While it runs the button is disabled and says so
+ *  (#3915); a sign-out that failed gives it back, and Settings has already
+ *  shown why. */
 function SignOutButton(): ReactNode {
   const t = useMessages('profile');
   const [busy, setBusy] = useState(false);
@@ -76,13 +78,14 @@ function SignOutButton(): ReactNode {
     <button
       id="profile-signout-btn"
       type="button"
-      className="one-btn one-btn-icon"
+      className="one-btn one-btn-2"
       aria-label={label}
       title={label}
       disabled={busy}
       onClick={signOut}
     >
       <SignOutIcon aria-hidden="true" />
+      <span className="profile-signout-label">{label}</span>
     </button>
   );
 }
