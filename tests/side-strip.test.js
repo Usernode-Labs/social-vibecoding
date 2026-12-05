@@ -917,3 +917,30 @@ test('the phone header\'s 10px end inset steps aside on a Duo', () => {
   assert.equal(rules.length, 1, 'one rule gives the phone header its 10px end inset');
   assert.match(rules[0], /^html:root:not\(\[data-side-strip\]\):not\(\[data-side-corner\]\) #platform-header \{/);
 });
+
+// ── app.css: THE DUO'S COVER, FIVE THINGS A PHONE REVIEW FOUND (5 Dec 2026) ──
+//
+// On a folded Duo: a change's preview ran under the column; the kit's action
+// menu did too; a thread's reply box stood a home indicator's height over the
+// tab capsule's foot; the Messages list came back under Jump to bottom; and
+// Home's sideways row was cut on a line 84px short of the screen's edge.
+test('the Duo\'s cover: the preview, the action menu, the foot, the inbox fade and Home\'s row', () => {
+  const css = APP_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
+  // The preview's ground fills the screen; what is on it stops at the column.
+  assert.match(css, /html\[data-side-strip="right"\] #staging-overlay\[data-placement="full"\] \{\s*padding-right: var\(--platform-strip-w, 0px\);\s*\}/);
+  assert.match(css, /html\[data-side-strip="left"\] #staging-overlay\[data-placement="full"\] \{\s*padding-left: var\(--platform-strip-w, 0px\);\s*\}/);
+  // The action menu is floating cards, so the whole menu is placed beside it.
+  assert.match(css, /html\[data-side-strip="right"\] \.un-action-sheet \{ right: var\(--platform-strip-w, 0px\); \}/);
+  assert.match(css, /html\[data-side-strip="left"\] \.un-action-sheet \{ left: var\(--platform-strip-w, 0px\); \}/);
+  // No bar crosses the foot there, so a screen's foot is the capsule's foot:
+  // the home indicator's inset is capped at what puts a 12px margin on it.
+  assert.match(css, /html\[data-side-strip\],\s*html\[data-side-strip\] #app-view\[data-app-surface="platform"\] \{\s*--platform-safe-bottom: min\(var\(--un-safe-inset-bottom, env\(safe-area-inset-bottom, 0px\)\), calc\(var\(--platform-strip-foot\) - 12px\)\);\s*\}/);
+  // The inbox fades out once under the pill and does not come back.
+  assert.match(css, /@media \(max-width: 767px\) \{\s*html\[data-side-strip\] \.messages-list-scroll:has\(\+ \[data-inbox-to-end\] button:not\(\[inert\]\)\) \{\s*-webkit-mask-image: linear-gradient\(to bottom, #000 calc\(100% - var\(--inbox-foot\) - 72px\), transparent calc\(100% - var\(--inbox-foot\) - 48px\)\);\s*mask-image: linear-gradient\(to bottom, #000 calc\(100% - var\(--inbox-foot\) - 72px\), transparent calc\(100% - var\(--inbox-foot\) - 48px\)\);/);
+  // Home reaches under the column and pads itself by the same width, and its
+  // sideways row alone gives the padding up, keeping it as its end gutter.
+  assert.match(css, /html\[data-side-strip="right"\] #home-screen \{\s*margin-right: calc\(-1 \* var\(--platform-strip-w, 0px\)\);\s*padding-right: var\(--platform-strip-w, 0px\);\s*\}/);
+  assert.match(css, /html\[data-side-strip="left"\] #home-screen \{\s*margin-left: calc\(-1 \* var\(--platform-strip-w, 0px\)\);\s*padding-left: var\(--platform-strip-w, 0px\);\s*\}/);
+  assert.match(css, /html\[data-side-strip="right"\] #home-screen \.wip-activity-rail \{\s*margin-right: calc\(-1 \* \(var\(--wip-gutter, 12px\) \+ var\(--platform-strip-w, 0px\)\)\);\s*padding-right: calc\(var\(--wip-gutter, 12px\) \+ var\(--platform-strip-w, 0px\)\);\s*scroll-padding-right: calc\(var\(--wip-gutter, 12px\) \+ var\(--platform-strip-w, 0px\)\);\s*\}/);
+  assert.match(css, /html\[data-side-strip="left"\] #home-screen \.wip-activity-rail \{\s*margin-left: calc\(-1 \* \(var\(--wip-gutter, 12px\) \+ var\(--platform-strip-w, 0px\)\)\);\s*padding-left: calc\(var\(--wip-gutter, 12px\) \+ var\(--platform-strip-w, 0px\)\);\s*scroll-padding-left: calc\(var\(--wip-gutter, 12px\) \+ var\(--platform-strip-w, 0px\)\);\s*\}/);
+});

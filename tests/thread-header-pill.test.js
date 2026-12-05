@@ -512,3 +512,71 @@ test('a private thread with the bot is drawn on the public thread\'s page, from 
   // The head's word button is sized to its word, never the 36px disc.
   assert.match(CSS, /\.dev-request-bar \.messages-thread-action\.dev-thread-head-text \{\n  width: auto;\n  padding-inline: 14px;/);
 });
+
+// THE END OF A THREAD DOES NOT BOUNCE (5 Dec 2026). The reply box is the
+// discussion card's foot and stands outside the scroller, so an iPhone's
+// pull past the end lifted the card off it and the page showed between the
+// two. The scroller says when it is at or near its end
+// (features/group-chat/foot-hold.ts) and that end holds; the top still bounces.
+test('a thread\'s scroller holds its end, so the card cannot be pulled off the reply box', () => {
+  const MODULE = 'frontend/src/features/group-chat/foot-hold.ts';
+  const { FOOT_HOLD_PX, FOOT_HELD_ATTR, footHeld } = loadTsx(MODULE);
+  assert.equal(FOOT_HELD_ATTR, 'data-foot-held');
+  const box = (scrollTop, scrollHeight = 4000, clientHeight = 500) => ({ scrollTop, scrollHeight, clientHeight });
+  assert.equal(footHeld(box(3500)), true, 'at the end');
+  assert.equal(footHeld(box(3500 - FOOT_HOLD_PX)), true, 'within the allowance: a flick arrives before a late mark would');
+  assert.equal(footHeld(box(3500 - FOOT_HOLD_PX - 1)), false, 'further up the end is let go');
+  assert.equal(footHeld(box(0)), false, 'at the top of a long thread, which bounces');
+  assert.equal(footHeld(box(0, 500, 500)), false, 'nothing to scroll, nothing to hold');
+  // A short thread holds within half its range, so its top still bounces.
+  assert.equal(footHeld(box(0, 600, 500)), false);
+  assert.equal(footHeld(box(49, 600, 500)), false);
+  assert.equal(footHeld(box(50, 600, 500)), true);
+  assert.equal(footHeld(box(100, 600, 500)), true);
+
+  // The hook: the attribute follows the scroller, and is taken off with it.
+  const listeners = new Map();
+  const attrs = new Set();
+  const observed = [];
+  let disconnected = 0;
+  const child = { nodeType: 1 };
+  const el = {
+    scrollTop: 3500, scrollHeight: 4000, clientHeight: 500, children: [child],
+    addEventListener(type, fn) { listeners.set(type, fn); },
+    removeEventListener(type, fn) { if (listeners.get(type) === fn) listeners.delete(type); },
+    setAttribute(name) { attrs.add(name); },
+    removeAttribute(name) { attrs.delete(name); },
+  };
+  let grown = null;
+  const had = global.ResizeObserver;
+  global.ResizeObserver = class { constructor(fn) { grown = fn; } observe(node) { observed.push(node); } disconnect() { disconnected += 1; } };
+  try {
+    let cleanup = null;
+    const { useFootHold } = loadTsx(MODULE, { stubs: { react: { useEffect: (fn) => { cleanup = fn(); } } } });
+    useFootHold({ current: el });
+    assert.ok(attrs.has('data-foot-held'), 'a thread opens at its newest reply, held');
+    assert.deepEqual(observed, [el, child], 'the scroller and its cards are watched: replies arrive without a scroll');
+    el.scrollTop = 1000;
+    listeners.get('scroll')();
+    assert.ok(!attrs.has('data-foot-held'), 'scrolled up, the top bounces as every page does');
+    el.scrollHeight = 1700; // replies were collapsed: the end came to the reader
+    grown();
+    assert.ok(attrs.has('data-foot-held'));
+    cleanup();
+    assert.equal(listeners.size, 0);
+    assert.equal(disconnected, 1);
+    assert.ok(!attrs.has('data-foot-held'));
+    // No scroller yet: nothing to do, nothing to undo.
+    useFootHold({ current: null });
+    assert.equal(cleanup, undefined);
+  } finally {
+    global.ResizeObserver = had;
+  }
+
+  // The page uses it on its own scroller, and app.css reads the attribute
+  // where the reply box is the card's foot.
+  const page = read('frontend/src/features/group-chat/thread-page.tsx');
+  assert.match(page, /import \{ useFootHold \} from '\.\/foot-hold';/);
+  assert.match(page, /useFootHold\(scroller\);/);
+  assert.match(CSS, /html:root :is\(#dev-topic-thread, #ai-screen, #dev-ws-chat\) \.dev-request:is\(\[data-thread-page="request"\], \[data-thread-page="change"\], \[data-thread-page="private"\]\):has\(\.dev-thread-card\) :is\(#gc-thread-scroll, \.dev-request-scroll\)\[data-foot-held\] \{\n  overscroll-behavior-y: none;\n\}/);
+});

@@ -2334,3 +2334,21 @@ test('the commit slides out like a dismissal, then closes the place, then leaves
   assert.doesNotMatch(NATIVE_CSS, /un-collapsing/, 'no height transition is left to stall');
   assert.doesNotMatch(NATIVE_JS, /un-collapsing|transitionend', finish/);
 });
+
+// A MENU TALLER THAN THE SCREEN SCROLLS (5 Dec 2026). The action sheet took
+// its rows' height whatever the screen's: on a folded Duo (678px tall) a
+// change's menu ran off the top and its first rows could not be reached.
+test('the action sheet stops under the clock and its rows scroll; Cancel keeps its place', () => {
+  const css = NATIVE_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
+  const sheet = css.match(/\.un-action-sheet \{\s*box-sizing: border-box;[^}]*\}/);
+  assert.ok(sheet, 'the sheet has its height rule');
+  assert.match(sheet[0], /display: flex;\s*flex-direction: column;/);
+  assert.match(sheet[0], /max-height: calc\(100dvh - var\(--un-kb-inset, 0px\) - var\(--un-safe-inset-top, env\(safe-area-inset-top, 0px\)\)\);/,
+    'the screen, less the keyboard and the clock');
+  assert.match(css, /\.un-action-card \{\s*flex: none;/, 'a card keeps its height (Cancel)');
+  assert.match(css, /\.un-action-sheet > \.un-action-card:first-child \{\s*flex: 0 1 auto;\s*min-height: 0;\s*overflow-y: auto;\s*overscroll-behavior: contain;/,
+    'the rows\' card gives up the height and scrolls inside its corners');
+  // Still measured as one box by the spring: the sheet keeps no transform of
+  // its own beyond the JS-owned translateY, and no fixed height.
+  assert.doesNotMatch(sheet[0], /(^|[\s;])height:/);
+});
