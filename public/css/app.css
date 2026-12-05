@@ -832,6 +832,19 @@ html:is(.un-kb, .platform-kb-open) .messages-list-scroll.platform-safe-scroll {
     mask-image: linear-gradient(to bottom, #000 calc(100% - var(--inbox-foot) - 72px), transparent calc(100% - var(--inbox-foot) - 48px));
   }
 }
+/* …AND ON NOTHING BESIDE THE DUO'S COLUMN EITHER (5 Dec 2026). Folded, the
+   Duo stands the tabs in its column (THE SIDE STRIP), so no bar is under
+   the list there: the band the phone's mask turns solid again for was the
+   list's own last rows, drawn under the pill after a strip of bare
+   wallpaper, as if the list had been cut in two. The desktop's mask, for
+   the desktop's reason: the list fades out across the lane and stays out
+   to the screen's edge while the pill is up. */
+@media (max-width: 767px) {
+  html[data-side-strip] .messages-list-scroll:has(+ [data-inbox-to-end] button:not([inert])) {
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--inbox-foot) - 72px), transparent calc(100% - var(--inbox-foot) - 48px));
+    mask-image: linear-gradient(to bottom, #000 calc(100% - var(--inbox-foot) - 72px), transparent calc(100% - var(--inbox-foot) - 48px));
+  }
+}
 /* THE HISTORY ABOVE A COMPOSER reserves no band at its foot, only the
    transcript's own 12px end: `.chat-transcript`, under "A chat's foot"
    above, which every chat's scroller wears (1 November 2026). */
@@ -12881,17 +12894,30 @@ html:root #communities-screen .cm-card-name-row > .one-tag { flex: none; }
 @media (max-width: 767.98px) {
   html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card :is(.cm-card-desc, .cm-card-week) { display: none; }
   /* A phone's cover has no room for the name and the tag on one line: the
-     name has its line, and the tag ends the members' line under it. */
+     name has its line, and the tag has the line under it.
+     5 Dec 2026: the tag used to end the members' line there. Two covers to
+     a row leave that line about 100px beside the icon, and the tag takes 75
+     of them: every pin with votes waiting read "2...", "4...", "9..." where
+     its members were, cut after one figure. A count nobody can read is not
+     drawn: with the tag on the line the members are kept for a screen
+     reader only, and the tag starts the line. A pin with no votes waiting
+     says its members as before. */
   html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card-id:has(> .cm-card-name-row) {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
     align-items: center;
-    column-gap: 6px;
   }
   html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card-name-row { display: contents; }
-  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card-name-row > .cm-card-name { grid-column: 1 / -1; }
-  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card-id > .cm-card-members { grid-column: 1; grid-row: 2; }
-  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card-name-row > .one-tag { grid-column: 2; grid-row: 2; }
+  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card-name-row > .cm-card-name { grid-row: 1; }
+  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card-name-row > .one-tag { grid-row: 2; justify-self: start; }
+  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] .cm-card-id:has(> .cm-card-name-row) > .cm-card-members {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 @media (min-width: 768px) {
   html:root :is(#home-screen, #communities-screen) :is([data-home-join-featured] .cm-grid, .cm-grid[data-cm-grid="pinned"]) .cm-card .cm-card-pic { height: 96px; }
@@ -27641,6 +27667,64 @@ html[data-side-strip="left"] #comment-pin-box.comment-sheet {
   padding-left: calc(var(--platform-strip-w, 0px) + 12px);
 }
 
+/* A CHANGE'S PREVIEW, WHEN IT TAKES THE WHOLE WINDOW, STOPS AT THE STRIP
+   (5 Dec 2026). It is fixed over everything (`#staging-overlay`, "THE
+   CHANGE PREVIEW"), so the body's padding never reached it: on the Duo's
+   cover the end of the change's name, the header's last button and the
+   right 84px of the app being tried were under the clock, the camera and
+   the Wi-Fi ring. Its ground still fills the screen, as a sheet's does, and
+   everything on it (the header, its one line, the app's frame, the shots)
+   is laid out beside the column. Docked in a column or the side panel it is
+   placed over a spot the page already keeps clear, so only the whole
+   window pads. */
+html[data-side-strip="right"] #staging-overlay[data-placement="full"] {
+  padding-right: var(--platform-strip-w, 0px);
+}
+html[data-side-strip="left"] #staging-overlay[data-placement="full"] {
+  padding-left: var(--platform-strip-w, 0px);
+}
+
+/* THE KIT'S ACTION MENU STOPS AT THE STRIP AS WELL (5 Dec 2026). It is a
+   pair of floating cards, fixed from one edge of the screen to the other,
+   so on the Duo's cover a row's end (a tick, the last words of a long
+   label) and the corner of Cancel were under the clock and the Wi-Fi ring.
+   Cards have no ground to leave under the column, so the whole menu is
+   placed beside it. */
+html[data-side-strip="right"] .un-action-sheet { right: var(--platform-strip-w, 0px); }
+html[data-side-strip="left"] .un-action-sheet { left: var(--platform-strip-w, 0px); }
+
+/* A SIDEWAYS ROW RUNS ON UNDER THE COLUMN (5 Dec 2026). Home's Recent
+   activity is a row of cards that scrolls sideways and, on any other phone,
+   runs off the screen's own edge: the card cut by the edge says there are
+   more. On the Duo's cover it was cut 84px short of the edge, on a straight
+   line down the page beside the tab capsule, because Home (the page's
+   scroller, which clips what leaves it) ends where the body's padding
+   starts. Home now reaches under the column as a project's page does
+   (`#app-view` above) and pads itself by the same width, so everything on
+   it stays where it was, and the row alone gives that padding up: its cards
+   pass under the capsule and the clock to the edge of the glass, and its
+   last card still comes to rest beside the column, on the page's gutter. */
+@media (max-width: 767px) {
+  html[data-side-strip="right"] #home-screen {
+    margin-right: calc(-1 * var(--platform-strip-w, 0px));
+    padding-right: var(--platform-strip-w, 0px);
+  }
+  html[data-side-strip="left"] #home-screen {
+    margin-left: calc(-1 * var(--platform-strip-w, 0px));
+    padding-left: var(--platform-strip-w, 0px);
+  }
+  html[data-side-strip="right"] #home-screen .wip-activity-rail {
+    margin-right: calc(-1 * (var(--wip-gutter, 12px) + var(--platform-strip-w, 0px)));
+    padding-right: calc(var(--wip-gutter, 12px) + var(--platform-strip-w, 0px));
+    scroll-padding-right: calc(var(--wip-gutter, 12px) + var(--platform-strip-w, 0px));
+  }
+  html[data-side-strip="left"] #home-screen .wip-activity-rail {
+    margin-left: calc(-1 * (var(--wip-gutter, 12px) + var(--platform-strip-w, 0px)));
+    padding-left: calc(var(--wip-gutter, 12px) + var(--platform-strip-w, 0px));
+    scroll-padding-left: calc(var(--wip-gutter, 12px) + var(--platform-strip-w, 0px));
+  }
+}
+
 /* The strip's own pieces (features/nav/strip-back.tsx, side-apps.tsx)
    exist only here. */
 .platform-side-strip-top,
@@ -28226,6 +28310,27 @@ html[data-side-strip="left"] #comment-pin-box.comment-sheet {
      they went under the strip's camera. In by the strip's width too. */
   html[data-side-strip="right"] .messages-layout.messages-drawer > .messages-thread-pane > .messages-thread-header {
     right: calc(12px + var(--platform-strip-w, 0px));
+  }
+
+  /* THE FOOT OF A SCREEN IS THE CAPSULE'S FOOT (5 Dec 2026). The folded
+     Duo hands the page a home-indicator inset at the bottom too (34px on
+     the phone; the simulator this block was measured on reported none),
+     and every reply box cleared all of it: a thread's box ended 46px off
+     the screen's edge, over a band of bare page, while the system stands
+     its own tab capsule 24px off it, inside that strip, and ours stands
+     there too (`--platform-strip-foot`). So here the inset counts for no
+     more than what puts a reply box's foot on the capsule's: the strip's
+     foot less the 12px a thread's box already keeps under it ("the foot",
+     the thread page's one card), and a chat's bar, which keeps 8px, takes
+     the 4px between. A list that runs to the screen's edge ends that far
+     past its last row. With no inset reported nothing changes.
+
+     Said again on the project page because it restates the token for its
+     own surface ("Surface-dependent bottom safe area"); a running app's
+     surface keeps its zero. */
+  html[data-side-strip],
+  html[data-side-strip] #app-view[data-app-surface="platform"] {
+    --platform-safe-bottom: min(var(--un-safe-inset-bottom, env(safe-area-inset-bottom, 0px)), calc(var(--platform-strip-foot) - 12px));
   }
 
 }
@@ -35095,6 +35200,18 @@ html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:is([data
 html:root #dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(#gc-thread-messages:empty) .dev-request-sheet > :is(.messages-composer, .platform-safe-bar) {
   border-radius: var(--foot-r);
   box-shadow: inset 0 0 0 1px var(--foot-line);
+}
+/* THE CARD DOES NOT BOUNCE OFF ITS FOOT (5 Dec 2026). An iPhone lets the
+   scroller be pulled past its end and springs it back. The card is in the
+   scroller and its foot is not, and the card runs only 22px under the foot:
+   a pull lifted the card clear of the reply box and the page showed between
+   the two, as deep as the pull, until the spring closed it. While the
+   scroller is at or near its end it says so (`data-foot-held`,
+   features/group-chat/foot-hold.ts) and that end holds still, as the
+   document's top does under Safari's bar. Away from the end the attribute
+   is off, so the top of a thread bounces as every page does. */
+html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:is([data-thread-page="request"], [data-thread-page="change"], [data-thread-page="private"]):has(.dev-thread-card) :is(#gc-thread-scroll, .dev-request-scroll)[data-foot-held] {
+  overscroll-behavior-y: none;
 }
 /* THE REPLY BOX IN A PRIVATE THREAD IS NEW CHAT'S BOX (4 Dec 2026). Sending
    New chat's first message opens its thread in the same column, and the box

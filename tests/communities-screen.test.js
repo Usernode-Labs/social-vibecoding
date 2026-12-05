@@ -332,3 +332,19 @@ test('under 768px the standard look draws the same cards: a pin\'s colour band o
   // Joined is the compact card at every width.
   assert.match(section(html, 'communities-joined-section'), /<div class="cm-grid" data-cm-grid="joined">/);
 });
+
+// 5 Dec 2026: on a phone two covers share a row, and the line under a pin's
+// name has about 100px beside the icon. The votes tag takes 75 of them, so
+// every pin with votes waiting read "2...", "4..." where its members were.
+test('on a phone a pin with votes waiting draws the tag alone on its second line', () => {
+  const css = read('public/css/app.css');
+  const at = css.indexOf("A phone's cover has no room for the name and the tag on one line");
+  assert.ok(at > 0);
+  const block = css.slice(at, css.indexOf('@media (min-width: 768px)', at));
+  // The members stay for a screen reader, drawn as nothing.
+  assert.match(block, /html:root #communities-screen \.cm-grid\[data-cm-grid="pinned"\] \.cm-card-id:has\(> \.cm-card-name-row\) > \.cm-card-members \{\s*position: absolute;\s*width: 1px;\s*height: 1px;\s*overflow: hidden;\s*clip-path: inset\(50%\);\s*white-space: nowrap;\s*\}/);
+  assert.doesNotMatch(block, /\.cm-card-members \{[^}]*display: none/, 'never taken from a screen reader');
+  // One column: the name's line, then the tag's, which starts where the members did.
+  assert.match(block, /\.cm-card-id:has\(> \.cm-card-name-row\) \{\s*display: grid;\s*grid-template-columns: minmax\(0, 1fr\);/);
+  assert.match(block, /\.cm-card-name-row > \.one-tag \{ grid-row: 2; justify-self: start; \}/);
+});

@@ -754,12 +754,34 @@ html.un-kb .un-panel-body {
 html.un-kb .un-action-sheet {
   padding-bottom: 8px;
 }
+/* A MENU TALLER THAN THE SCREEN SCROLLS (5 Dec 2026). The sheet took the
+   height of its rows whatever the screen's: on a short one (a folded Duo is
+   678px tall, a phone held sideways less) a long menu ran off the top with
+   its first rows out of reach, and nothing in it scrolled. The sheet now
+   stops under the system's clock, the rows' card gives up the height and
+   scrolls inside its own corners, and Cancel keeps its place at the foot.
+   A menu that fits is drawn as it was. */
+.un-action-sheet {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - var(--un-kb-inset, 0px) - var(--un-safe-inset-top, env(safe-area-inset-top, 0px)));
+  max-height: calc(100dvh - var(--un-kb-inset, 0px) - var(--un-safe-inset-top, env(safe-area-inset-top, 0px)));
+}
 .un-action-card {
+  flex: none;
   border-radius: 14px;
   overflow: hidden;
   background: var(--un-sheet-bg);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
+}
+.un-action-sheet > .un-action-card:first-child {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 .un-action-card + .un-action-card {
   margin-top: 8px;
