@@ -27,7 +27,7 @@ test('the welcome\'s timing is the same in its constants and its SQL', () => {
 
 test('the drip emails with their sending built may go live; every other stays a draft', () => {
   const SENT = ['drip_welcome', 'drip_no_project', 'drip_suggest_change', 'drip_alone', 'drip_invite_waiting',
-    'drip_change_vote', 'drip_change_failed', 'drip_change_live'];
+    'drip_change_vote', 'drip_change_failed', 'drip_change_live', 'drip_missed', 'drip_honest_question', 'drip_monthly'];
   assert.deepEqual([...drip.KINDS], SENT);
   for (const kind of Object.keys(ACTIONS).filter(isDrip)) {
     assert.equal(isUnsent(kind), !SENT.includes(kind), kind);
@@ -73,14 +73,16 @@ test('the drip-mail clock runs the service, a target a person', () => {
   assert.equal(drip.EVERY_MS, 10 * 60 * 1000);
 });
 
-test('the welcome carries Evan\'s Reply-To and the one-click unsubscribe headers', () => {
+test('the welcome comes from Evan, carries his Reply-To and the one-click unsubscribe headers', () => {
   const seed = englishTemplate('drip_welcome');
   const layout = SEEDS.layouts.find((l) => l.name === seed.layout);
   const message = renderMessage('drip_welcome', { template: seed, layout }, {
     firstName: 'Maya', url: 'https://app.onhomeroom.com/',
     unsubscribeUrl: 'https://app.onhomeroom.com/mail/unsubscribe?u=1&t=x', replyTo: 'evan@onhomeroom.com',
+    from: 'Evan from Homeroom <evan@onhomeroom.com>',
   });
   assert.equal(message.replyTo, 'evan@onhomeroom.com');
+  assert.equal(message.from, 'Evan from Homeroom <evan@onhomeroom.com>');
   assert.equal(message.headers['List-Unsubscribe'], '<https://app.onhomeroom.com/mail/unsubscribe?u=1&t=x>');
   assert.match(message.html, /Hi Maya!/);
 });
@@ -119,17 +121,19 @@ test('the nudges: which they are, their limits and their hour, the same in the c
 });
 
 test('each change email goes where its button says', () => {
-  const config = { sessionSecret: 'k', mailEvanReplyTo: 'evan@onhomeroom.com' };
+  const config = { sessionSecret: 'k', mailEvanReplyTo: 'evan@onhomeroom.com', mailEvanFrom: 'Evan <evan@onhomeroom.com>' };
   const claimed = { user_id: 3, session_id: 40, pr_number: 12, app_slug: 'run-club', app_name: 'Run Club', display_name: ' Maya ' };
   const vote = drip.payloadOf(config, 'drip_change_vote', claimed);
   assert.equal(vote.url, 'https://app.onhomeroom.com/app/run-club/dev/changes/12');
   assert.equal(vote.firstName, 'Maya');
   assert.equal(vote.appName, 'Run Club');
   assert.equal(vote.replyTo, undefined, 'the team\'s, not Evan\'s');
+  assert.equal(vote.from, undefined, 'the team\'s go from the deploy\'s sender');
   assert.equal(drip.payloadOf(config, 'drip_change_failed', claimed).url, 'https://app.onhomeroom.com/app/run-club/workshop');
   const live = drip.payloadOf(config, 'drip_change_live', claimed);
   assert.equal(live.url, vote.url);
   assert.equal(live.replyTo, 'evan@onhomeroom.com');
+  assert.equal(live.from, 'Evan <evan@onhomeroom.com>');
   assert.match(live.unsubscribeUrl, /\/mail\/unsubscribe\?u=3&t=/);
 });
 
@@ -141,4 +145,60 @@ test('the project emails go to the page their button names', () => {
   assert.equal(drip.payloadOf(config, 'drip_alone', claimed).url, 'https://app.onhomeroom.com/app/run-club');
   assert.equal(drip.payloadOf(config, 'drip_invite_waiting', claimed).url, 'https://app.onhomeroom.com/app/run-club');
   assert.equal(drip.payloadOf(config, 'drip_alone', claimed).appName, 'Run Club');
+});
+
+test('Evan\'s emails come from his address by default, and only his', () => {
+  const claimed = { user_id: 3, session_id: 40, pr_number: 12, app_slug: 'run-club', app_name: 'Run Club', display_name: 'Maya' };
+  const welcome = drip.payloadOf({ sessionSecret: 'k' }, 'drip_welcome', claimed);
+  assert.equal(welcome.from, 'Evan from Homeroom <evan@onhomeroom.com>');
+  assert.equal(welcome.replyTo, 'evan@onhomeroom.com');
+  for (const kind of ['drip_welcome', 'drip_change_live', 'drip_honest_question', 'drip_monthly']) {
+    assert.equal(typeof ACTIONS[kind].from, 'function', `${kind} names its sender`);
+    assert.match(ACTIONS[kind].drip.from, /evan@onhomeroom\.com/);
+  }
+  for (const kind of ['drip_no_project', 'drip_suggest_change', 'drip_change_vote', 'drip_change_failed', 'drip_alone', 'drip_invite_waiting', 'drip_missed']) {
+    assert.equal(ACTIONS[kind].from, undefined, `${kind} goes from the deploy's sender`);
+  }
+});
+
+test('a sender of its own is one address or a plain name and address, nothing a header could be split with', () => {
+  const { senderAddress } = require('../src/services/mail/actions');
+  assert.equal(senderAddress('evan@onhomeroom.com'), 'evan@onhomeroom.com');
+  assert.equal(senderAddress(' Evan from Homeroom <evan@onhomeroom.com> '), 'Evan from Homeroom <evan@onhomeroom.com>');
+  assert.equal(senderAddress('<evan@onhomeroom.com>'), 'evan@onhomeroom.com');
+  for (const bad of ['', null, 'evan', 'Evan <evan>', 'Evan\r\nBcc: x@y.z <evan@onhomeroom.com>', 'a@b.c, d@e.f', '"Evan" <evan@onhomeroom.com>', `${'x'.repeat(320)} <a@b.c>`]) {
+    assert.equal(senderAddress(bad), null, String(bad));
+  }
+});
+
+test('every transport sends a kind\'s own sender over the deploy\'s, and the deploy\'s otherwise', async () => {
+  const seed = englishTemplate('drip_welcome');
+  const layout = SEEDS.layouts.find((l) => l.name === seed.layout);
+  const resolved = { template: seed, layout };
+  const base = { firstName: 'Maya', url: 'https://app.onhomeroom.com/', unsubscribeUrl: 'https://app.onhomeroom.com/mail/unsubscribe?u=1&t=x', resolved };
+  const evan = { ...base, from: 'Evan from Homeroom <evan@onhomeroom.com>', replyTo: 'evan@onhomeroom.com' };
+  const realFetch = global.fetch;
+  const bodies = [];
+  global.fetch = async (url, init) => {
+    bodies.push({ url: String(url), body: JSON.parse(init.body) });
+    return { ok: true, status: 200, text: async () => '{}' };
+  };
+  try {
+    const brevo = require('../src/services/mail/transports/brevo').create({ BREVO_API_KEY: 'k' }, { sender: 'Homeroom <no-reply@onhomeroom.com>' });
+    await brevo.send({ to: 'maya@example.com', kind: 'drip_welcome', ...evan });
+    await brevo.send({ to: 'maya@example.com', kind: 'drip_welcome', ...base });
+    assert.deepEqual(bodies[0].body.sender, { name: 'Evan from Homeroom', email: 'evan@onhomeroom.com' });
+    assert.deepEqual(bodies[0].body.replyTo, { email: 'evan@onhomeroom.com' });
+    assert.deepEqual(bodies[1].body.sender, { name: 'Homeroom', email: 'no-reply@onhomeroom.com' });
+
+    const http = require('../src/services/mail/transports/http-api').create({
+      TOPOCHAIN_MAIL_API_URL: 'https://mail.example.com/send', TOPOCHAIN_MAIL_API_KEY: 'k', TOPOCHAIN_MAIL_FROM: 'Homeroom <no-reply@onhomeroom.com>',
+    });
+    await http.send({ to: 'maya@example.com', kind: 'drip_welcome', ...evan });
+    await http.send({ to: 'maya@example.com', kind: 'drip_welcome', ...base });
+    assert.equal(bodies[2].body.from, 'Evan from Homeroom <evan@onhomeroom.com>');
+    assert.equal(bodies[3].body.from, 'Homeroom <no-reply@onhomeroom.com>');
+  } finally {
+    global.fetch = realFetch;
+  }
 });

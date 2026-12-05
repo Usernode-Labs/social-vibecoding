@@ -175,6 +175,20 @@ function replyAddress(value) {
   return /^[^\s<>@,;"]+@[^\s<>@,;"]+\.[^\s<>@,;"]+$/.test(address) && address.length <= 254 ? address : null;
 }
 
+// A sender of its own, on a kind that names one (Evan's drip emails): one
+// plain address, or `Name <address>` with a plain name, nothing a header could
+// be split with. Null otherwise, and the transport's own sender goes instead.
+function senderAddress(value) {
+  const text = typeof value === 'string' ? value.trim() : '';
+  if (!text || text.length > 320) return null;
+  const named = text.match(/^([^<>"\x00-\x1f\x7f,;:@]*?)\s*<([^<>]+)>$/);
+  if (!named) return replyAddress(text);
+  const address = replyAddress(named[2]);
+  if (!address) return null;
+  const name = named[1].trim();
+  return name ? `${name} <${address}>` : address;
+}
+
 // ── The waitlist reminders (services/waitlist-reminders.js) ────────────
 //
 // Two, then stop: `waitlist_reminder` a couple of days after the admit, and
@@ -620,10 +634,12 @@ const ACTIONS = {
     placeholders: DRIP_PLACEHOLDERS,
     required: BOTH('unsubscribeUrl'),
     englishOnly: false,
-    sample: { firstName: 'Maya', url: 'https://app.onhomeroom.com/', unsubscribeUrl: 'https://app.onhomeroom.com/mail/unsubscribe?sample=1', replyTo: 'evan@onhomeroom.com' },
+    sample: { firstName: 'Maya', url: 'https://app.onhomeroom.com/', unsubscribeUrl: 'https://app.onhomeroom.com/mail/unsubscribe?sample=1', replyTo: 'evan@onhomeroom.com', from: 'Evan from Homeroom <evan@onhomeroom.com>' },
     values: dripValues,
     headers: activityHeaders,
-    // Evan's: a reply goes to his inbox (config.mailEvanReplyTo).
+    // Evan's: sent from his address (config.mailEvanFrom), and a reply goes
+    // to his inbox (config.mailEvanReplyTo).
+    from: (payload) => senderAddress(payload.from),
     replyTo: (payload) => replyAddress(payload.replyTo),
   },
 
@@ -717,10 +733,12 @@ const ACTIONS = {
     placeholders: DRIP_PLACEHOLDERS,
     required: BOTH('unsubscribeUrl'),
     englishOnly: false,
-    sample: { firstName: 'Maya', appName: 'Run Club', appSlug: 'run-club', url: 'https://app.onhomeroom.com/#app/run-club', unsubscribeUrl: 'https://app.onhomeroom.com/mail/unsubscribe?sample=1', replyTo: 'evan@onhomeroom.com' },
+    sample: { firstName: 'Maya', appName: 'Run Club', appSlug: 'run-club', url: 'https://app.onhomeroom.com/#app/run-club', unsubscribeUrl: 'https://app.onhomeroom.com/mail/unsubscribe?sample=1', replyTo: 'evan@onhomeroom.com', from: 'Evan from Homeroom <evan@onhomeroom.com>' },
     values: dripValues,
     headers: activityHeaders,
-    // Evan's: a reply goes to his inbox (config.mailEvanReplyTo).
+    // Evan's: sent from his address (config.mailEvanFrom), and a reply goes
+    // to his inbox (config.mailEvanReplyTo).
+    from: (payload) => senderAddress(payload.from),
     replyTo: (payload) => replyAddress(payload.replyTo),
   },
 
@@ -767,9 +785,11 @@ const ACTIONS = {
     drip: {
       from: TEAM,
       trigger: 'They were active, then have not visited for 7 days.',
-      timing: 'Day 7 of quiet, at 11 AM in their time zone. About their own project if others joined it, else the one they were most active in; counts over the last 7 days.',
+      timing: '7 to 9 days after their last visit, at 11 AM in their time zone. About their own project if others joined it, else the one they spent most time in; counts over the last 7 days.',
       skip: 'Both counts are 0.',
       nudge: true,
+      // services/drip-mail.js sends it, once its template is put live.
+      sending: true,
     },
     placeholders: DRIP_PLACEHOLDERS,
     required: BOTH('unsubscribeUrl'),
@@ -784,33 +804,45 @@ const ACTIONS = {
     drip: {
       from: EVAN,
       trigger: 'No visits for 21 days.',
-      timing: 'Day 21 of quiet, at 11 AM in their time zone.',
+      timing: '21 to 23 days after their last visit, at 11 AM in their time zone.',
       skip: 'They came back. Once per quiet spell.',
       nudge: true,
+      // services/drip-mail.js sends it, once its template is put live.
+      sending: true,
     },
     placeholders: DRIP_PLACEHOLDERS,
     required: BOTH('unsubscribeUrl'),
     englishOnly: false,
-    sample: { firstName: 'Maya', url: 'https://app.onhomeroom.com/', unsubscribeUrl: 'https://app.onhomeroom.com/mail/unsubscribe?sample=1' },
+    sample: { firstName: 'Maya', url: 'https://app.onhomeroom.com/', unsubscribeUrl: 'https://app.onhomeroom.com/mail/unsubscribe?sample=1', replyTo: 'evan@onhomeroom.com', from: 'Evan from Homeroom <evan@onhomeroom.com>' },
     values: dripValues,
     headers: activityHeaders,
+    // Evan's: sent from his address (config.mailEvanFrom), and a reply goes
+    // to his inbox (config.mailEvanReplyTo).
+    from: (payload) => senderAddress(payload.from),
+    replyTo: (payload) => replyAddress(payload.replyTo),
   },
 
   drip_monthly: {
     label: 'Monthly: How it\'s going (Evan)',
     drip: {
       from: EVAN,
-      trigger: 'Once a month, to everyone who has not unsubscribed. Written by hand each month: the parts in {curly braces} are filled in before it goes.',
-      timing: 'Never more than once a month, only after someone writes that month\'s version.',
+      trigger: 'Once a month, to everyone who has signed in and not unsubscribed. Written by hand each month: it does not go while any part in {curly braces} is left.',
+      timing: 'Each version goes once, over the 14 days after it is put live. Never twice to one person in 25 days.',
       skip: 'They unsubscribed.',
       nudge: false,
+      // services/drip-mail.js sends it, once its template is put live.
+      sending: true,
     },
     placeholders: DRIP_PLACEHOLDERS,
     required: BOTH('unsubscribeUrl'),
     englishOnly: false,
-    sample: { firstName: 'Maya', url: 'https://app.onhomeroom.com/', unsubscribeUrl: 'https://app.onhomeroom.com/mail/unsubscribe?sample=1' },
+    sample: { firstName: 'Maya', url: 'https://app.onhomeroom.com/', unsubscribeUrl: 'https://app.onhomeroom.com/mail/unsubscribe?sample=1', replyTo: 'evan@onhomeroom.com', from: 'Evan from Homeroom <evan@onhomeroom.com>' },
     values: dripValues,
     headers: activityHeaders,
+    // Evan's: sent from his address (config.mailEvanFrom), and a reply goes
+    // to his inbox (config.mailEvanReplyTo).
+    from: (payload) => senderAddress(payload.from),
+    replyTo: (payload) => replyAddress(payload.replyTo),
   },
 };
 
@@ -833,4 +865,4 @@ function actionFor(kind) {
   return Object.hasOwn(ACTIONS, kind) ? ACTIONS[kind] : null;
 }
 
-module.exports = { ACTIONS, actionFor, isDrip, isUnsent, dayMonth, admittedDay, replyAddress };
+module.exports = { ACTIONS, actionFor, isDrip, isUnsent, dayMonth, admittedDay, replyAddress, senderAddress };

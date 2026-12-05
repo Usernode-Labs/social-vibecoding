@@ -48,7 +48,8 @@ function escapeHtml(text) {
 
 function buildPayload(sender, to, kind, message) {
   return {
-    sender,
+    // A kind's own sender (Evan's drip emails) over the deploy's.
+    sender: (message.from && parseSender(message.from)) || sender,
     to: [{ email: to }],
     subject: message.subject,
     // Brevo requires htmlContent.

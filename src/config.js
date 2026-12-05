@@ -1087,6 +1087,10 @@ function load() {
     // Where a reply to one of Evan's drip emails goes (services/drip-mail.js):
     // they say he reads every reply, so it is his inbox. Optional.
     mailEvanReplyTo: (process.env.PLATFORM_MAIL_EVAN_REPLY_TO || '').trim() || 'evan@onhomeroom.com',
+    // Who Evan's drip emails come from (services/drip-mail.js), in place of
+    // the deploy's PLATFORM_MAIL_FROM. The provider must be allowed to send
+    // as it (a verified sender or domain on Brevo). Optional.
+    mailEvanFrom: (process.env.PLATFORM_MAIL_EVAN_FROM || '').trim() || 'Evan from Homeroom <evan@onhomeroom.com>',
   };
 
   for (const [name, value] of [

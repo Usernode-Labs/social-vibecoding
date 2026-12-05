@@ -236,7 +236,9 @@ function create(env, { sender = null, fetchImpl = null } = {}) {
       const message = buildMessage(kind || 'otp', payload);
       boundaryCounter += 1;
       const raw = base64url(buildRaw({
-        from: sender,
+        // A kind's own sender (Evan's drip emails) over the deploy's. The
+        // mailbox must be allowed to send as it (a Gmail "send as" alias).
+        from: message.from || sender,
         to,
         message,
         boundary: `usernode-${process.pid.toString(36)}-${boundaryCounter.toString(36)}`,

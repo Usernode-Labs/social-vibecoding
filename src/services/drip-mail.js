@@ -35,7 +35,8 @@
 // claim back, so it is owed again; one that reached a provider keeps it,
 // whatever the provider said.
 //
-// Replies go to Evan (config.mailEvanReplyTo): the email says he reads them.
+// Evan's emails come from his address (config.mailEvanFrom), and replies go
+// to him (config.mailEvanReplyTo): the email says he reads them.
 //
 // THE CHANGE EMAILS. Three about a person's change (a chat_sessions row with a
 // pull request, credited to them by change-person.js: the bot's builds are
@@ -74,8 +75,23 @@
 // Homeroom's own project (self_hosted) and a project that is not running are
 // never one of these.
 //
+// THE QUIET EMAILS. Two after a person stops visiting (their last visit is
+// the newest use of any of their sessions), once each quiet spell
+// (drip_mail_sends.scope is the day it began), at 11 AM their time:
+//   - drip_missed: 7 to 9 days since. About their own project somebody else
+//     joined (the newest), else the one they spent most time in over the 30
+//     days before; with how many changes went live there in the last 7 days
+//     and how many wait on votes. Not when both are 0.
+//   - drip_honest_question: 21 to 23 days since, from Evan.
+//
+// THE MONTHLY NOTE. drip_monthly, Evan's, written by hand: each live version
+// goes once to everyone who has signed in, for 14 days after it went live,
+// never twice to one person in 25 days, and never while the template still
+// has a part to write in {curly braces} (UNWRITTEN_RE), as its seed does. Not
+// a nudge and not held to 11 AM.
+//
 // They are NUDGES: at most one a day and three a week a person, counted over
-// all of them (the welcome is not a nudge). Their time is the person's own
+// all of them (the welcome and the monthly note are not nudges). Their time is the person's own
 // (users.timezone, an IANA name; none or one PostgreSQL does not know is UTC).
 
 const log = require('./logger');
@@ -92,11 +108,19 @@ const NO_PROJECT = 'drip_no_project';
 const SUGGEST_CHANGE = 'drip_suggest_change';
 const ALONE = 'drip_alone';
 const INVITE_WAITING = 'drip_invite_waiting';
-const KINDS = Object.freeze([WELCOME, NO_PROJECT, SUGGEST_CHANGE, ALONE, INVITE_WAITING, CHANGE_VOTE, CHANGE_FAILED, CHANGE_LIVE]);
+const MISSED = 'drip_missed';
+const HONEST_QUESTION = 'drip_honest_question';
+const MONTHLY = 'drip_monthly';
+const KINDS = Object.freeze([WELCOME, NO_PROJECT, SUGGEST_CHANGE, ALONE, INVITE_WAITING, CHANGE_VOTE, CHANGE_FAILED, CHANGE_LIVE,
+  MISSED, HONEST_QUESTION, MONTHLY]);
 // The ones about a project (`appId` in their targets).
-const PROJECT_KINDS = Object.freeze([SUGGEST_CHANGE, ALONE, INVITE_WAITING]);
+const PROJECT_KINDS = Object.freeze([SUGGEST_CHANGE, ALONE, INVITE_WAITING, MISSED]);
+// The ones about no project and no change, claimed like the project emails
+// with no project (`appId` null).
+const NO_APP_KINDS = Object.freeze([NO_PROJECT, HONEST_QUESTION, MONTHLY]);
 // The ones counted by the nudge limits (actions.js `drip.nudge`).
-const NUDGES = Object.freeze([NO_PROJECT, SUGGEST_CHANGE, ALONE, INVITE_WAITING, CHANGE_VOTE, CHANGE_FAILED, CHANGE_LIVE]);
+const NUDGES = Object.freeze([NO_PROJECT, SUGGEST_CHANGE, ALONE, INVITE_WAITING, CHANGE_VOTE, CHANGE_FAILED, CHANGE_LIVE,
+  MISSED, HONEST_QUESTION]);
 const NUDGES_A_DAY = 1;
 const NUDGES_A_WEEK = 3;
 // The hour, in the person's own time, a timed nudge goes out.
@@ -115,6 +139,7 @@ const WELCOME_AFTER_HOURS = 1;
 const WELCOME_WITHIN_HOURS = 48;
 
 const DEFAULT_EVAN_REPLY_TO = 'evan@onhomeroom.com';
+const DEFAULT_EVAN_FROM = 'Evan from Homeroom <evan@onhomeroom.com>';
 
 // What the mailer recorded when nothing reached a provider. A throttled send
 // counts only when it was the hourly budget that refused it: the
@@ -211,13 +236,14 @@ const ZONE_SQL = `COALESCE(tzn.name, 'UTC')`;
 const AT_SEND_HOUR_SQL = `EXTRACT(HOUR FROM NOW() AT TIME ZONE ${ZONE_SQL}) = 11`;
 
 // Room for a nudge: none in the last day, fewer than three in the last week.
+const NUDGE_KINDS_SQL = `(${NUDGES.map((kind) => `'${kind}'`).join(', ')})`;
 const NUDGE_ROOM_SQL = `NOT EXISTS (SELECT 1 FROM drip_mail_sends n
       WHERE n.user_id = u.id
-        AND n.kind IN ('drip_no_project', 'drip_suggest_change', 'drip_alone', 'drip_invite_waiting', 'drip_change_vote', 'drip_change_failed', 'drip_change_live')
+        AND n.kind IN ${NUDGE_KINDS_SQL}
         AND n.sent_at > NOW() - INTERVAL '1 day')
    AND (SELECT COUNT(*) FROM drip_mail_sends n
       WHERE n.user_id = u.id
-        AND n.kind IN ('drip_no_project', 'drip_suggest_change', 'drip_alone', 'drip_invite_waiting', 'drip_change_vote', 'drip_change_failed', 'drip_change_live')
+        AND n.kind IN ${NUDGE_KINDS_SQL}
         AND n.sent_at > NOW() - INTERVAL '7 days') < 3`;
 
 const eligible = (kind, window, rules) => `SELECT c.person AS user_id, c.id AS session_id
@@ -408,6 +434,116 @@ const CLAIM_SUGGEST_CHANGE_SQL = claimProject(SUGGEST_CHANGE, ELIGIBLE_SUGGEST_C
 const CLAIM_ALONE_SQL = claimProject(ALONE, ELIGIBLE_ALONE_SQL, `''`);
 const CLAIM_INVITE_WAITING_SQL = claimProject(INVITE_WAITING, ELIGIBLE_INVITE_WAITING_SQL, `e.app_id::text`);
 
+// ── The quiet emails and the monthly note, in SQL ─────────────────────
+
+// A person's last visit: the newest use of any of their sessions (written by
+// middleware/auth.js at most every 15 minutes; a session not used since that
+// column came is dated from its sign-in). Listed only for people whose last
+// visit is `from` to `to` days ago. A person with no session left has no last
+// visit and gets neither email.
+const lastVisitBetween = (from, to) => `(SELECT s.user_id, MAX(COALESCE(s.last_seen_at, s.created_at)) AS seen
+       FROM sessions s
+      WHERE s.user_id IS NOT NULL
+      GROUP BY s.user_id
+     HAVING MAX(COALESCE(s.last_seen_at, s.created_at)) <= NOW() - INTERVAL '${from} days'
+        AND MAX(COALESCE(s.last_seen_at, s.created_at)) > NOW() - INTERVAL '${to} days') q`;
+
+// A quiet spell is named by the day it began (their last visit, UTC): each
+// quiet email goes once a spell (drip_mail_sends.scope), so it can go again
+// after they come back and go quiet once more.
+const SPELL_SQL = `to_char(q.seen AT TIME ZONE 'UTC', 'YYYY-MM-DD')`;
+
+// What changed in a project over the last 7 days: changes that went live, and
+// changes waiting on votes now.
+const shippedIn = (app) => `(SELECT COUNT(*)::int FROM chat_sessions cs
+      WHERE cs.app_id = ${app} AND ${ownChange('cs')}
+        AND cs.status = 'merged' AND cs.live_at > NOW() - INTERVAL '7 days')`;
+const waitingIn = (app) => `(SELECT COUNT(*)::int FROM chat_sessions cs
+      WHERE cs.app_id = ${app} AND ${ownChange('cs')}
+        AND cs.status IN ('promoted', 'merging') AND cs.promoted_at IS NOT NULL)`;
+
+// Here's what you missed: 7 to 9 days since their last visit, about one
+// project they are in: their own one somebody else joined (the newest), else
+// the one they spent most time in over the 30 days before they went quiet.
+// Not when nothing shipped there and nothing is waiting.
+const ELIGIBLE_MISSED_SQL = `SELECT p.user_id, p.app_id, p.rank, p.spell
+    FROM (SELECT DISTINCT ON (u.id) u.id AS user_id, a.id AS app_id, ${SPELL_SQL} AS spell,
+                 CASE WHEN a.created_by = u.id
+                        AND EXISTS (SELECT 1 FROM community_members o
+                                     WHERE o.community_id = a.community_id AND o.user_id <> u.id AND o.source IN ${MEMBER_SOURCES_SQL})
+                      THEN -1e12 - EXTRACT(EPOCH FROM a.created_at)
+                      ELSE -COALESCE((SELECT SUM(aa.seconds_spent) FROM app_activity aa
+                                       WHERE aa.app_id = a.id AND aa.user_id = u.id
+                                         AND aa.date > (q.seen - INTERVAL '30 days')::date), 0)
+                 END AS rank
+            FROM ${lastVisitBetween(7, 9)}
+            JOIN users u ON u.id = q.user_id
+            JOIN community_members m ON m.user_id = u.id AND m.source IN ${MEMBER_SOURCES_SQL}
+            JOIN apps a ON a.community_id = m.community_id
+            LEFT JOIN pg_timezone_names tzn ON tzn.name = u.timezone
+           WHERE ${LIVE_APP_SQL}
+             AND ${REACHABLE_SQL}
+             AND NOT EXISTS (SELECT 1 FROM drip_mail_sends d
+                              WHERE d.user_id = u.id AND d.kind = 'drip_missed' AND d.scope = ${SPELL_SQL})
+             AND ${NUDGE_ROOM_SQL}
+             AND ${AT_SEND_HOUR_SQL}
+           ORDER BY u.id, 4, a.id) p
+   WHERE ${shippedIn('p.app_id')} + ${waitingIn('p.app_id')} > 0`;
+
+// Honest question: 21 to 23 days since their last visit.
+const ELIGIBLE_HONEST_QUESTION_SQL = `SELECT u.id AS user_id, NULL::int AS app_id, q.seen AS rank, ${SPELL_SQL} AS spell
+    FROM ${lastVisitBetween(21, 23)}
+    JOIN users u ON u.id = q.user_id
+    LEFT JOIN pg_timezone_names tzn ON tzn.name = u.timezone
+   WHERE ${REACHABLE_SQL}
+     AND NOT EXISTS (SELECT 1 FROM drip_mail_sends d
+                      WHERE d.user_id = u.id AND d.kind = 'drip_honest_question' AND d.scope = ${SPELL_SQL})
+     AND ${NUDGE_ROOM_SQL}
+     AND ${AT_SEND_HOUR_SQL}`;
+
+// A part of a template still to be written: one {curly brace} that is not a
+// {{placeholder}}. The monthly note is seeded full of them ("{thing}: {one
+// plain sentence}"), and never goes while any is left.
+const UNWRITTEN_RE = '(^|[^{])\\{[^{}]*\\}';
+
+// The monthly note: each live version once to everyone who has signed in,
+// for 14 days after it went live (email_templates.live_at), and nobody twice
+// in 25 days. Not a nudge, and not held to 11 AM, so a month's note reaches
+// everyone in days.
+const ELIGIBLE_MONTHLY_SQL = `SELECT u.id AS user_id, NULL::int AS app_id, u.id AS rank, t.id::text AS spell
+    FROM email_templates t
+    JOIN account_first_sign_ins f ON true
+    JOIN users u ON u.id = f.user_id
+   WHERE t.action = 'drip_monthly' AND t.status = 'live' AND t.deleted_at IS NULL
+     AND t.live_at > NOW() - INTERVAL '14 days'
+     AND t.subject !~ '${UNWRITTEN_RE}' AND t.html !~ '${UNWRITTEN_RE}' AND t.text !~ '${UNWRITTEN_RE}'
+     AND ${REACHABLE_SQL}
+     AND NOT EXISTS (SELECT 1 FROM drip_mail_sends d
+                      WHERE d.user_id = u.id AND d.kind = 'drip_monthly'
+                        AND (d.scope = t.id::text OR d.sent_at > NOW() - INTERVAL '25 days'))`;
+
+const OWED_MISSED_SQL = owedProject(ELIGIBLE_MISSED_SQL);
+const OWED_HONEST_QUESTION_SQL = owedProject(ELIGIBLE_HONEST_QUESTION_SQL);
+const OWED_MONTHLY_SQL = owedProject(ELIGIBLE_MONTHLY_SQL);
+const CLAIM_HONEST_QUESTION_SQL = claimProject(HONEST_QUESTION, ELIGIBLE_HONEST_QUESTION_SQL, 'e.spell');
+const CLAIM_MONTHLY_SQL = claimProject(MONTHLY, ELIGIBLE_MONTHLY_SQL, 'e.spell');
+// The missed email's claim also brings its two counts.
+const CLAIM_MISSED_SQL = `WITH claimed AS (
+  INSERT INTO drip_mail_sends (user_id, kind, scope, app_id)
+  SELECT e.user_id, 'drip_missed', e.spell, e.app_id
+    FROM (${ELIGIBLE_MISSED_SQL}) e
+   WHERE e.user_id = $1 AND e.app_id IS NOT DISTINCT FROM $2::int
+   LIMIT 1
+  ON CONFLICT (user_id, kind, scope) DO NOTHING
+  RETURNING user_id, app_id, sent_at
+)
+SELECT k.user_id, NULL::int AS session_id, k.sent_at::text AS claimed_at, u.email, u.locale, u.display_name,
+       a.name AS app_name, a.slug AS app_slug, NULL::int AS pr_number,
+       ${shippedIn('k.app_id')} AS changes_shipped, ${waitingIn('k.app_id')} AS changes_waiting
+  FROM claimed k
+  JOIN users u ON u.id = k.user_id
+  LEFT JOIN apps a ON a.id = k.app_id`;
+
 const UNCLAIM_SQL = `DELETE FROM drip_mail_sends
    WHERE user_id = $1 AND kind = $2 AND sent_at = $3::timestamptz`;
 
@@ -422,6 +558,13 @@ function secretOf(config) {
 function evanReplyTo(config) {
   return (config && typeof config.mailEvanReplyTo === 'string' && config.mailEvanReplyTo.trim()) || DEFAULT_EVAN_REPLY_TO;
 }
+
+function evanFrom(config) {
+  return (config && typeof config.mailEvanFrom === 'string' && config.mailEvanFrom.trim()) || DEFAULT_EVAN_FROM;
+}
+
+// What every email Evan signs is sent with: his address, and his inbox for replies.
+const fromEvan = (config) => ({ from: evanFrom(config), replyTo: evanReplyTo(config) });
 
 async function isLive(pool, kind) {
   const { rows: [row] } = await pool.query(LIVE_SQL, [kind]);
@@ -456,14 +599,18 @@ async function claimChange(pool, kind, userId, sessionId) {
  */
 async function claimProjectEmail(pool, kind, userId, appId) {
   if (!validId(userId)) return null;
-  if (kind !== NO_PROJECT && !validId(appId)) return null;
-  const params = [Number(userId), kind === NO_PROJECT ? null : Number(appId)];
+  const noApp = NO_APP_KINDS.includes(kind);
+  if (!noApp && !validId(appId)) return null;
+  const params = [Number(userId), noApp ? null : Number(appId)];
   // Written out, not chosen, so the SQL inventory can read each statement.
   let rows = [];
   if (kind === NO_PROJECT) ({ rows } = await pool.query(CLAIM_NO_PROJECT_SQL, params));
   else if (kind === SUGGEST_CHANGE) ({ rows } = await pool.query(CLAIM_SUGGEST_CHANGE_SQL, params));
   else if (kind === ALONE) ({ rows } = await pool.query(CLAIM_ALONE_SQL, params));
   else if (kind === INVITE_WAITING) ({ rows } = await pool.query(CLAIM_INVITE_WAITING_SQL, params));
+  else if (kind === MISSED) ({ rows } = await pool.query(CLAIM_MISSED_SQL, params));
+  else if (kind === HONEST_QUESTION) ({ rows } = await pool.query(CLAIM_HONEST_QUESTION_SQL, params));
+  else if (kind === MONTHLY) ({ rows } = await pool.query(CLAIM_MONTHLY_SQL, params));
   return rows[0] || null;
 }
 
@@ -476,7 +623,7 @@ function payloadOf(config, kind, claimed) {
     firstName: typeof claimed.display_name === 'string' ? claimed.display_name.trim() : '',
     unsubscribeUrl: activityMail.unsubscribeUrl(userId, secretOf(config)),
   };
-  if (kind === WELCOME) return { ...base, url: `${PRODUCTION_ORIGIN}/`, replyTo: evanReplyTo(config) };
+  if (kind === WELCOME || kind === HONEST_QUESTION || kind === MONTHLY) return { ...base, url: `${PRODUCTION_ORIGIN}/`, ...fromEvan(config) };
   // "Find something to build": the Communities page, with its communities to join.
   if (kind === NO_PROJECT) return { ...base, url: `${PRODUCTION_ORIGIN}/#communities` };
   const project = { appName: claimed.app_name || '', appSlug: claimed.app_slug || '' };
@@ -484,11 +631,18 @@ function payloadOf(config, kind, claimed) {
   if (kind === SUGGEST_CHANGE) return { ...base, ...project, url: appWebPath(PRODUCTION_ORIGIN, claimed.app_slug, 'workshop') };
   // "Invite people to {app}", "Share your invite again": its page, whose Invite is on the Hub.
   if (kind === ALONE || kind === INVITE_WAITING) return { ...base, ...project, url: appWebPath(PRODUCTION_ORIGIN, claimed.app_slug) };
+  // "Catch up on {app}": its page, with the week's two counts.
+  if (kind === MISSED) {
+    return {
+      ...base, ...project, url: appWebPath(PRODUCTION_ORIGIN, claimed.app_slug),
+      changesShipped: Number(claimed.changes_shipped) || 0, changesWaiting: Number(claimed.changes_waiting) || 0,
+    };
+  }
   const change = changeLink(PRODUCTION_ORIGIN, claimed.app_slug, claimed.session_id, claimed.pr_number);
   if (kind === CHANGE_VOTE) return { ...base, ...project, url: change };
   // "Try again in {app}": the project's Workshop, where a change is started.
   if (kind === CHANGE_FAILED) return { ...base, ...project, url: appWebPath(PRODUCTION_ORIGIN, claimed.app_slug, 'workshop') };
-  return { ...base, ...project, url: change, replyTo: evanReplyTo(config) };
+  return { ...base, ...project, url: change, ...fromEvan(config) };
 }
 
 /**
@@ -551,6 +705,9 @@ async function owedOf(pool, kind, limit) {
   else if (kind === CHANGE_VOTE) ({ rows } = await pool.query(OWED_CHANGE_VOTE_SQL, [limit]));
   else if (kind === CHANGE_FAILED) ({ rows } = await pool.query(OWED_CHANGE_FAILED_SQL, [limit]));
   else if (kind === CHANGE_LIVE) ({ rows } = await pool.query(OWED_CHANGE_LIVE_SQL, [limit]));
+  else if (kind === MISSED) ({ rows } = await pool.query(OWED_MISSED_SQL, [limit]));
+  else if (kind === HONEST_QUESTION) ({ rows } = await pool.query(OWED_HONEST_QUESTION_SQL, [limit]));
+  else if (kind === MONTHLY) ({ rows } = await pool.query(OWED_MONTHLY_SQL, [limit]));
   return rows.map((r) => ({
     userId: Number(r.user_id),
     sessionId: r.session_id == null ? null : Number(r.session_id),
@@ -616,8 +773,12 @@ module.exports = {
   SUGGEST_CHANGE,
   ALONE,
   INVITE_WAITING,
+  MISSED,
+  HONEST_QUESTION,
+  MONTHLY,
   KINDS,
   PROJECT_KINDS,
+  NO_APP_KINDS,
   NUDGES,
   NUDGES_A_DAY,
   NUDGES_A_WEEK,
@@ -658,6 +819,16 @@ module.exports = {
   CLAIM_SUGGEST_CHANGE_SQL,
   CLAIM_ALONE_SQL,
   CLAIM_INVITE_WAITING_SQL,
+  ELIGIBLE_MISSED_SQL,
+  ELIGIBLE_HONEST_QUESTION_SQL,
+  ELIGIBLE_MONTHLY_SQL,
+  OWED_MISSED_SQL,
+  OWED_HONEST_QUESTION_SQL,
+  OWED_MONTHLY_SQL,
+  CLAIM_MISSED_SQL,
+  CLAIM_HONEST_QUESTION_SQL,
+  CLAIM_MONTHLY_SQL,
+  UNWRITTEN_RE,
   UNCLAIM_SQL,
   isLive,
   claimWelcome,

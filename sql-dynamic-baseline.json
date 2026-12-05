@@ -1419,6 +1419,13 @@
     {
       "source": "src/services/drip-mail.js",
       "kind": "runtime-built-identifier",
+      "fingerprint": "04ee30e325d2478f67f5",
+      "count": 1,
+      "preview": "CLAIM_MONTHLY_SQL"
+    },
+    {
+      "source": "src/services/drip-mail.js",
+      "kind": "runtime-built-identifier",
       "fingerprint": "06fcb7e3b6d20f7aad71",
       "count": 1,
       "preview": "OWED_CHANGE_LIVE_SQL"
@@ -1429,6 +1436,13 @@
       "fingerprint": "0f85f9b7eb80d787ca93",
       "count": 1,
       "preview": "CLAIM_CHANGE_FAILED_SQL"
+    },
+    {
+      "source": "src/services/drip-mail.js",
+      "kind": "runtime-built-identifier",
+      "fingerprint": "2a1c8839a34ff9ecc2d0",
+      "count": 1,
+      "preview": "CLAIM_HONEST_QUESTION_SQL"
     },
     {
       "source": "src/services/drip-mail.js",
@@ -1454,6 +1468,27 @@
     {
       "source": "src/services/drip-mail.js",
       "kind": "runtime-built-identifier",
+      "fingerprint": "4e81122b580b615befca",
+      "count": 1,
+      "preview": "OWED_HONEST_QUESTION_SQL"
+    },
+    {
+      "source": "src/services/drip-mail.js",
+      "kind": "runtime-built-identifier",
+      "fingerprint": "57f53733d656d0a258c8",
+      "count": 1,
+      "preview": "OWED_MONTHLY_SQL"
+    },
+    {
+      "source": "src/services/drip-mail.js",
+      "kind": "runtime-built-identifier",
+      "fingerprint": "65aeebff7bd72c836249",
+      "count": 1,
+      "preview": "OWED_MISSED_SQL"
+    },
+    {
+      "source": "src/services/drip-mail.js",
+      "kind": "runtime-built-identifier",
       "fingerprint": "88ef589e1c5a80c55a7c",
       "count": 1,
       "preview": "OWED_SUGGEST_CHANGE_SQL"
@@ -1471,6 +1506,13 @@
       "fingerprint": "94973dc178fae770e356",
       "count": 1,
       "preview": "CLAIM_NO_PROJECT_SQL"
+    },
+    {
+      "source": "src/services/drip-mail.js",
+      "kind": "runtime-built-identifier",
+      "fingerprint": "9ce8e744d51becc59303",
+      "count": 1,
+      "preview": "CLAIM_MISSED_SQL"
     },
     {
       "source": "src/services/drip-mail.js",
