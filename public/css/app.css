@@ -36005,6 +36005,18 @@ html:root :is(#profile-root, #settings-root) :is(#profile-details, #settings-pro
 html:root #profile-screen #profile-identity-card #profile-id-actions { flex: none; justify-content: flex-start; }
 html:root #profile-screen #profile-identity-card #profile-id-actions #profile-edit-btn { margin: 0; }
 html:root #profile-screen #profile-identity-card #profile-id-actions .one-btn { height: 44px; padding-inline: 18px; font-size: 16px; }
+/* Sign out (#7412): a named button beside Admin on a desktop, its words
+   visible next to the glyph, and a round icon button on a phone, where the
+   words stay its accessible name and hover title. On the phone it is a white
+   disc with the chips' thin outline and small edge. */
+html:root #profile-screen #profile-identity-card #profile-id-actions #profile-signout-btn { width: 44px; padding: 0; background: var(--one-surface); box-shadow: var(--one-edge-sm); color: var(--one-ink); }
+html:root #profile-screen #profile-identity-card #profile-id-actions #profile-signout-btn:active:not(:disabled) { box-shadow: inset 0 0 0 1px var(--one-edge-line); transform: var(--one-press); }
+html:root #profile-screen #profile-identity-card #profile-id-actions #profile-signout-btn .profile-signout-label { display: none; }
+@media (min-width: 640px) {
+  html:root #profile-screen #profile-identity-card #profile-id-actions #profile-signout-btn { width: auto; padding-inline: 18px; background: none; box-shadow: none; color: inherit; }
+  html:root #profile-screen #profile-identity-card #profile-id-actions #profile-signout-btn:active:not(:disabled) { box-shadow: none; transform: var(--one-flat-press); filter: var(--one-flat-dim); }
+  html:root #profile-screen #profile-identity-card #profile-id-actions #profile-signout-btn .profile-signout-label { display: inline; }
+}
 @media (max-width: 639.98px) { html:root #profile-screen #profile-identity-card #profile-id-actions { margin-inline-start: 0; } }
 /* Three buttons are wider than one: between a phone and a wide screen they
    go under the picture and the text, where the one button had room beside. */

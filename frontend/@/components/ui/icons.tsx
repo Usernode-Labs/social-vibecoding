@@ -183,6 +183,17 @@ export const PencilSparklesIcon = stroked('PencilSparklesIcon', [
 export const ArrowRightIcon = directional('ArrowRightIcon', stroked('ArrowRightIcon', 'M14 5l7 7m0 0l-7 7m7-7H3'));
 
 /**
+ * Sign out (#7412): a doorway on the right with an arrow leaving it to the
+ * left. Directional, like the other arrows, so it points out of the page in a
+ * right-to-left layout too.
+ */
+export const SignOutIcon = directional('SignOutIcon', stroked('SignOutIcon', [
+  'M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4',
+  'M9 16l-4-4 4-4',
+  'M5 12h10',
+]));
+
+/**
  * The SHORT right arrow, drawn on a tighter inset than ArrowRightIcon. Not a
  * duplicate: this one is the go-into-the-app arrow on #browse-detail-open,
  * where it sits beside a word inside a pill and the long arrow's 3→21 span

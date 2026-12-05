@@ -296,6 +296,11 @@ test('the glyphs that do NOT prerender are the ones that render behind state', (
     // glyph that stops prerendering because a surface was retired is
     // expected, and one that stops because a component broke is a hydration
     // bug wearing the same clothes.
+    // SignOutIcon (#7412): the profile head's round sign-out button draws it
+    // only once the profile store has data, so it never prerenders.
+    'M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4',
+    'M9 16l-4-4 4-4',
+    'M5 12h10',
     // CogIcon's two paths (the gear, and the hub 'M15 12a3…') LEFT this list
     // with #3120: the desktop rail's Settings cog (#platform-rail-settings)
     // sits beside Me at the rail's foot and renders unconditionally, so the

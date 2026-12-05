@@ -72,6 +72,21 @@ test('the row is on Me, not rendered at all without the flag', () => {
     'and the card at the foot is gone, not kept as a second entrance');
 });
 
+test('Sign out at the head is a named button on a desktop and a round icon on a phone (#7412)', () => {
+  assert.match(meView, /import \{[^}]*SignOutIcon[^}]*\} from '@\/components\/ui\/icons'/,
+    'the glyph comes from the shell icon set');
+  const at = meView.indexOf('function SignOutButton(');
+  assert.ok(at !== -1, 'SignOutButton went missing');
+  const signOut = meView.slice(at, meView.indexOf('\n}', at));
+  assert.match(signOut, /id="profile-signout-btn"/, 'the declared selectors keep their hook');
+  assert.match(signOut, /aria-label=\{label\}/, 'the words stay as the button\'s accessible name');
+  assert.match(signOut, /title=\{label\}/, 'and as its hover tip');
+  assert.match(signOut, /<SignOutIcon aria-hidden="true" \/>/, 'the button draws the sign-out glyph');
+  assert.match(signOut, /<span className="profile-signout-label">\{label\}<\/span>/,
+    'the words are visible beside the glyph from the desktop up');
+  assert.match(signOut, /disabled=\{busy\}/, 'it still disables while signing out');
+});
+
 test('it left Settings (#5281)', () => {
   const code = settingsRows.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   assert.doesNotMatch(code, /settings-row-admin|href="#admin"|switcher-row-admin/,

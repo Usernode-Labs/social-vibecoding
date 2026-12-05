@@ -27,7 +27,7 @@ import { type ReactNode, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { PersonAvatar } from '@/components/ui/feed';
 import { PLANE_CARD } from '@/components/ui/grouped-list';
-import { CheckIcon, PencilSquareIcon } from '@/components/ui/icons';
+import { CheckIcon, PencilSquareIcon, SignOutIcon } from '@/components/ui/icons';
 import { Skeleton, SkeletonGroup } from '@/components/ui/skeleton';
 import { useMessages } from '../../lib/i18n/react';
 import { useStoreState } from '../../lib/use-store-state';
@@ -55,12 +55,16 @@ import { WeekShareSheet } from './week-share-sheet';
 
 /** Sign out, on Me (26 Nov 2026). The one sign-out is Settings' own
  *  (settings.js `logout`, reached through its facade, which loads the chunk):
- *  this presses it from the head of the page. While it runs the button is
- *  disabled and says so (#3915); a sign-out that failed gives it back, and
- *  Settings has already shown why. */
+ *  this presses it from the head of the page. Since #7412 it is a named
+ *  button beside Admin on a desktop, its words visible next to the glyph, and
+ *  a round icon button on a phone, where the words stay its accessible name
+ *  and hover title. While it runs the button is disabled and says so
+ *  (#3915); a sign-out that failed gives it back, and Settings has already
+ *  shown why. */
 function SignOutButton(): ReactNode {
   const t = useMessages('profile');
   const [busy, setBusy] = useState(false);
+  const label = busy ? t('profile:identity.signingOut') : t('profile:identity.signOut');
   async function signOut() {
     if (busy) return;
     setBusy(true);
@@ -72,8 +76,17 @@ function SignOutButton(): ReactNode {
     }
   }
   return (
-    <button id="profile-signout-btn" type="button" className="one-btn one-btn-d" disabled={busy} onClick={signOut}>
-      {busy ? t('profile:identity.signingOut') : t('profile:identity.signOut')}
+    <button
+      id="profile-signout-btn"
+      type="button"
+      className="one-btn one-btn-2"
+      aria-label={label}
+      title={label}
+      disabled={busy}
+      onClick={signOut}
+    >
+      <SignOutIcon aria-hidden="true" />
+      <span className="profile-signout-label">{label}</span>
     </button>
   );
 }
