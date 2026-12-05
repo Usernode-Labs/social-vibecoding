@@ -705,6 +705,11 @@
       "id": "email-template-live-at",
       "sha256": "d2d09799b2c8fb81606d90a82bb6db5dfb327a46235d92aaf22ad50d1227d618",
       "schemaSha256": "5b9c48926e9e7ba0348a57c957e347d476b80bec60fbc01711c0a16b6e33c066"
+    },
+    {
+      "id": "two-factor-email-code",
+      "sha256": "d94f2fda2577f208e463688b75cc42c9a999a7e38dc4cecda8de146873c6db2a",
+      "schemaSha256": "8c3b74b818bab51dfc302f6fb0707f2694d89a898690813f9fe8f7b8b8851dd4"
     }
   ]
 }

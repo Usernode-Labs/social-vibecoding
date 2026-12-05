@@ -245,7 +245,7 @@ import {
 } from './shared';
 import { RecaptchaLine, TermsNotice } from './waitlist-shared';
 
-type Step = 'choose' | 'email' | 'code' | 'account' | 'username' | 'password' | 'forgot' | 'phone' | 'phone-code' | 'link' | 'reset' | 'register';
+type Step = 'choose' | 'email' | 'code' | 'two-factor' | 'account' | 'username' | 'password' | 'forgot' | 'phone' | 'phone-code' | 'link' | 'reset' | 'register';
 
 export type SignInProvider = 'apple' | 'google';
 
@@ -1029,6 +1029,11 @@ export function SignInSheet({
   // dropped while Brevo sends the texts and no check is used (#5840).
   const recaptchaInUse = useRecaptchaLine(step === 'phone' || step === 'phone-code');
   const [email, setEmail] = useState('');
+  // #7283: the second step of a password sign-in — where the code went, the
+  // ticket the password exchange handed back, and the digits typed so far.
+  const [twoFactorTicket, setTwoFactorTicket] = useState('');
+  const [twoFactorEmail, setTwoFactorEmail] = useState('');
+  const [twoFactorCode, setTwoFactorCode] = useState('');
   // The number a code went to, as sent (E.164), and the verify leg's handle.
   const [phoneNumber, setPhoneNumber] = useState('');
   const phoneSession = useRef('');
@@ -1066,6 +1071,7 @@ export function SignInSheet({
   const { finishLogin: confirmSession, clear: clearConfirmation } = completion;
   const firstField = useRef<HTMLInputElement>(null);
   const codeField = useRef<HTMLInputElement>(null);
+  const twoFactorCodeField = useRef<HTMLInputElement>(null);
   const usernameField = useRef<HTMLInputElement>(null);
   const providerUsernameField = useRef<HTMLInputElement>(null);
   const nameField = useRef<HTMLInputElement>(null);
@@ -1690,6 +1696,16 @@ export function SignInSheet({
         setDetails(result.details);
         return;
       }
+      // #7283: with two-factor on, the password only opens the code step.
+      if (result.twoFactor) {
+        setTwoFactorTicket(result.twoFactor.ticket);
+        setTwoFactorEmail(result.twoFactor.email);
+        setTwoFactorCode('');
+        if (twoFactorCodeField.current) twoFactorCodeField.current.value = '';
+        setError(null);
+        setStep('two-factor');
+        return;
+      }
       // A password sign-in does not follow an invite by itself
       // (routes/auth.js): the Join pressed on its page is remembered, so the
       // shell follows it once they are in without asking a second time.
@@ -1699,6 +1715,45 @@ export function SignInSheet({
       setBusy(false);
     }
   }, [followInvite, finish]);
+
+  // #7283: the code the password step's second factor sent. A right code
+  // mints the session and finishes the sign-in exactly as a plain password
+  // sign-in does.
+  const verifyTwoFactor = useCallback(async () => {
+    const code = (twoFactorCodeField.current?.value || '').trim();
+    if (!code) { setError(translate('auth:signInSheet.code.missing')); return; }
+    if (blockedOffline(setError)) return;
+    setBusy(true);
+    try {
+      const res = await fetchSessionMint('/api/auth/two-factor/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ ticket: twoFactorTicket, code }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        setError(res.status === 429
+          ? errorText(data) || translate('auth:signInSheet.code.tooManyAttempts')
+          : errorText(data) || translate('auth:signInSheet.twoFactor.rejected'));
+        return;
+      }
+      if (followInvite) rememberInviteJoin();
+      await finish('existing');
+    } catch (err) {
+      setError(sessionMintFailureMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }, [twoFactorTicket, followInvite, finish]);
+
+  // #7283: the sixth digit sends the two-factor code, like the emailed code
+  // step above.
+  const onTwoFactorInput = useCallback((value: string) => {
+    const digits = codeDigits(value);
+    setTwoFactorCode(digits);
+    if (digits.length === CODE_LENGTH && !busy) void verifyTwoFactor();
+  }, [busy, verifyTwoFactor]);
 
   // The reset step: the link that chooses a new password, emailed (#5258).
   const sendResetLink = useCallback(async () => {
@@ -1948,6 +2003,7 @@ export function SignInSheet({
   const heading = step === 'choose' || step === 'email' || step === 'phone' ? title
     : step === 'link' ? t('auth:signInSheet.link.title')
     : step === 'code' ? t('auth:signInSheet.code.title')
+      : step === 'two-factor' ? t('auth:signInSheet.twoFactor.title')
       : step === 'phone-code' ? t('auth:signInSheet.phoneCode.title')
         : step === 'password' ? (methodSwitch ? title : t('auth:signInSheet.password.title'))
           : step === 'forgot' ? t('auth:signInSheet.forgot.title')
@@ -2169,6 +2225,22 @@ export function SignInSheet({
               <SignupOptIn id="sign-in-sheet-news-email" kind="email" checked={newsByEmail} onChange={setNewsByEmail} />
             )}
             <button type="submit" disabled={busy} className={`${primaryClass} disabled:opacity-60`} {...HOLD_FIELD_FOCUS}>{busy ? <><FinishingSpinner />{t('auth:signInSheet.username.finishing')}</> : t('auth:signInSheet.username.submit')}</button>
+          </form>
+        ) : null}
+
+        {step === 'two-factor' ? (
+          <form className="mt-1 flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void verifyTwoFactor(); }}>
+            <p data-sign-in-sheet-two-factor-sent-to="" className="text-[15px] leading-snug text-zinc-500 dark:text-zinc-400">
+              {t('auth:signInSheet.twoFactor.sentTo', { email: twoFactorEmail })}
+            </p>
+            <div className="mt-2">
+              <label htmlFor="sign-in-sheet-two-factor-code" className="sr-only">{t('auth:signInSheet.twoFactor.label')}</label>
+              <CodeBoxes id="sign-in-sheet-two-factor-code" inputRef={twoFactorCodeField} digits={twoFactorCode} onDigits={onTwoFactorInput} />
+            </div>
+            <p className="text-[13px] text-zinc-500 dark:text-zinc-400">{busy ? t('auth:signInSheet.code.checking') : t('auth:signInSheet.code.continuesItself')}</p>
+            <button type="submit" disabled={busy} className={`${primaryClass} disabled:opacity-60`} {...HOLD_FIELD_FOCUS}>
+              {busy ? t('auth:signInSheet.twoFactor.checking') : t('auth:signInSheet.twoFactor.submit')}
+            </button>
           </form>
         ) : null}
 

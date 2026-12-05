@@ -340,6 +340,8 @@
       { key: 'username', label: 'settings:nav.part.username', group: 'settings:nav.group.account', page: 'account' },
       { key: 'email', label: 'settings:nav.part.email', group: 'settings:nav.group.account', page: 'account' },
       { key: 'password', label: 'settings:nav.part.password', group: 'settings:nav.group.account', page: 'account' },
+      // #7283: the second step at sign-in, right under the password it follows.
+      { key: 'two-factor', label: 'settings:nav.part.twoFactor', group: 'settings:nav.group.account', page: 'account' },
       { key: 'delete-account', label: 'settings:nav.part.deleteAccount', group: 'settings:nav.group.account', page: 'account' },
       // GitHub and X, which decide the daily credits and can be shown on the
       // public page. They shared a pane with the chat connectors, which have
@@ -520,6 +522,7 @@
       username: 'settings:nav.keywords.username',
       email: 'settings:nav.keywords.email',
       password: 'settings:nav.keywords.password',
+      'two-factor': 'settings:nav.keywords.twoFactor',
       'delete-account': 'settings:nav.keywords.deleteAccount',
       'linked-accounts': 'settings:nav.keywords.linkedAccounts',
       'contact-privacy': 'settings:nav.keywords.contactPrivacy',
@@ -701,10 +704,13 @@
         const el = document.getElementById(id);
         if (el) el.addEventListener('click', () => this._openAccountEditor(null));
       });
-      // The Email part is React-owned (sections/email.tsx) and announces its
-      // own opening; close ours when it does, without announcing again.
+      // The Email and Two-factor parts are React-owned (sections/email.tsx,
+      // sections/two-factor.tsx) and announce their own opening; close ours
+      // when they do, without announcing again.
       window.addEventListener?.(ACCOUNT_EDITOR_EVENT, (e) => {
-        if (e && e.detail && e.detail.part === 'email') this._openAccountEditor('email', { announce: false });
+        if (e && e.detail && (e.detail.part === 'email' || e.detail.part === 'two-factor')) {
+          this._openAccountEditor(e.detail.part, { announce: false });
+        }
       });
 
       // Change username → POST /api/me/username (and, for an account with no

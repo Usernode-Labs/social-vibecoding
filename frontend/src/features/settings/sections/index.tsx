@@ -63,6 +63,7 @@ import { TourSection } from './tour';
 import { UsageSection } from './usage';
 import { UsernameSection } from './username';
 import { EmailSection } from './email';
+import { TwoFactorSection } from './two-factor';
 import { UsernodeSection } from './usernode';
 import { WalletSection } from './wallet';
 
@@ -85,6 +86,7 @@ export function SettingsSections() {
       <UsernameSection />
       <EmailSection />
       <PasswordSection />
+      <TwoFactorSection />
       <DeleteAccountSection />
       <LinkedAccountsSection />
       {/* ── #5104: who can message or invite you, and who can find you; and

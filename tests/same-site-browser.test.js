@@ -159,6 +159,9 @@ const EXEMPT = new Map([
   ['auth.js POST /api/auth/login', JSON_FIELD],
   ['auth.js POST /api/auth/otp/request', JSON_FIELD],
   ['auth.js POST /api/auth/otp/verify', JSON_FIELD],
+  // #7283: the second step of a password sign-in, sent as JSON: the ticket
+  // from the login answer and the emailed code.
+  ['auth.js POST /api/auth/two-factor/verify', JSON_FIELD],
   ['auth.js POST /api/auth/otp/set-password', JSON_FIELD],
   // #4594: the release mail's one-time link, read from the JSON body.
   ['auth.js POST /api/auth/release-link', JSON_FIELD],
