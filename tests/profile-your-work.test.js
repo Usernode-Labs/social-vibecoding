@@ -72,9 +72,15 @@ test('your requests: each says where it stands, and the counts are the whole set
 });
 
 test('your votes can link a group decision to its page', () => {
+  // The four arms live in src/services/my-votes-sql.js now (#7370), because
+  // the profile's impact read counts the same casts.
+  const arms = read('src/services/my-votes-sql.js');
   const kudos = read('src/routes/kudos.js');
-  assert.match(kudos, /i\.github_issue_number AS issue_number, i\.title AS issue_title, i\.kind AS issue_kind, i\.id AS issue_id,/);
-  assert.equal((kudos.match(/NULL::int AS issue_id,/g) || []).length, 3, 'every other arm lines up with a NULL');
+  assert.match(arms, /i\.github_issue_number AS issue_number, i\.title AS issue_title, i\.kind AS issue_kind, i\.id AS issue_id,/);
+  assert.match(arms, /NULL::int AS issue_id,/, 'the vote arms line up with a NULL too');
+  assert.equal((kudos.match(/NULL::int AS issue_id,/g) || []).length, 2,
+    'the kudos and bounty arms line up with a NULL');
+  assert.match(kudos, /voteCastArms\(cut\)/, 'the history route reads the one shared copy');
   assert.match(kudos, /item\.issue = \{ id: r\.issue_id, number: r\.issue_number, title: r\.issue_title, kind: r\.issue_kind \};/);
 });
 

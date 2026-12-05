@@ -739,6 +739,88 @@ export function tokenView(ranking, revealed) {
 }
 
 /**
+ * The "Your impact" card (#7370): four lifetime figures, the last twelve
+ * weeks and three live-change milestones, from GET /api/me/summary's
+ * `impact`, `merged` and `challenges.done`.
+ *
+ * Null when the read failed or an older cached summary has no `impact`, so
+ * the card is left out, the way activityView leaves "This week" out. A zero
+ * figure is marked `zero` and hidden by the card (kept in the DOM, where a
+ * declared check selects on it) — a zero says nothing, as on the stat cards.
+ *
+ * A bar's height is against the busiest week, with the same floor the This
+ * week chart uses so a quiet week still reads as a bar; a week with no
+ * activity at all is `zero` and draws the thin line. Only the first and last
+ * weeks carry a label under the plot. A milestone below the count is
+ * `reached`; the first one above it is `next` and says how many to go; the
+ * rest are listed without a count.
+ */
+const IMPACT_MILESTONES = [1, 10, 50];
+
+export function impactView(summary) {
+  const impact = summary && summary.impact;
+  if (!impact || !Array.isArray(impact.weeks)) return null;
+  const count = (n) => (Number.isFinite(Number(n)) ? Number(n) : 0);
+  const live = count(summary.merged);
+  const votes = count(impact.totals && impact.totals.votes);
+  const requests = count(impact.totals && impact.totals.requests);
+  const challenges = count(summary.challenges && summary.challenges.done);
+  const figures = [
+    { key: 'live', value: live.toLocaleString(), label: t('profile:impact.live'), zero: live === 0 },
+    { key: 'votes', value: votes.toLocaleString(), label: t('profile:impact.votes', { count: votes }), zero: votes === 0 },
+    { key: 'requests', value: requests.toLocaleString(), label: t('profile:impact.requests', { count: requests }), zero: requests === 0 },
+    { key: 'challenges', value: challenges.toLocaleString(), label: t('profile:impact.challenges', { count: challenges }), zero: challenges === 0 },
+  ];
+
+  const weeks = impact.weeks.map((week) => ({
+    start: String(week.start),
+    live: count(week.live),
+    votes: count(week.votes),
+    requests: count(week.requests),
+  }));
+  const busiest = Math.max(...weeks.map((week) => week.live + week.votes + week.requests), 0);
+  const last = weeks.length - 1;
+  const bars = weeks.map((week, i) => {
+    const total = week.live + week.votes + week.requests;
+    const at = new Date(`${week.start}T00:00:00Z`);
+    const date = at.toLocaleDateString(getDateLocale(), { day: 'numeric', month: 'short', timeZone: 'UTC' });
+    return {
+      key: week.start,
+      label: i === 0 ? date : i === last ? t('profile:impact.thisWeek') : '',
+      spoken: t('profile:impact.weekSpoken', {
+        week: date, live: week.live, votes: week.votes, requests: week.requests,
+      }),
+      heightPct: total ? Math.max(6, Math.round((total / busiest) * 100)) : 0,
+      zero: total === 0,
+      thisWeek: i === last,
+    };
+  });
+
+  const nextAt = IMPACT_MILESTONES.findIndex((threshold) => live < threshold);
+  const milestones = IMPACT_MILESTONES.map((threshold, i) => {
+    const reached = live >= threshold;
+    const next = i === nextAt;
+    const toGo = threshold - live;
+    return {
+      key: String(threshold),
+      label: t(threshold === 1
+        ? 'profile:impact.milestone.first'
+        : threshold === 10 ? 'profile:impact.milestone.ten' : 'profile:impact.milestone.fifty'),
+      reached,
+      next,
+      toGo: next ? t('profile:impact.toGo', { count: toGo, number: toGo.toLocaleString() }) : null,
+    };
+  });
+
+  return {
+    empty: figures.every((figure) => figure.zero),
+    figures,
+    weeks: bars,
+    milestones,
+  };
+}
+
+/**
  * The whole screen, as one discriminated view. `empty` is the initial value and
  * the only one the prerender pass can produce.
  */
@@ -782,6 +864,7 @@ export function buildProfileView(state, now = Date.now()) {
     publicControls: publicControlsView(state),
     stats: statsView(d.summary || null),
     activity: activityView(d.summary || null),
+    impact: impactView(d.summary || null),
     weekShare: shareWeekView(d.summary || null, d.ownerPublicProfile || null),
     rows: moreRowsView(d),
     friends: friendsView(d.friends || null, now),
