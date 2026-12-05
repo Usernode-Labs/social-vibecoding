@@ -761,6 +761,7 @@ module.exports = {
   retireCategoriesExcept,
   retiredTopicKeys,
   groupKey,
+  fetchBuckets,
   pickTop,
   mergeBuckets,
   emptySummary,

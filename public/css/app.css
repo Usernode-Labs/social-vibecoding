@@ -33369,6 +33369,13 @@ html:root .one-btn.one-btn-1:active:not(:disabled, [aria-disabled="true"]) { box
 @media (hover: hover) {
   html:root .one-btn.one-btn-1:hover:not(:disabled, [aria-disabled="true"]) { background: var(--one-sun-hover); }
 }
+/* The secondary recipe (one-btn-2): the soft sky pill, the sky's ink, no outline and no edge. The You page's Admin
+   control and the visitor menu's sign-in suggestion ask for it. */
+html:root .one-btn.one-btn-2 { background: var(--wip-btn-2-bg); color: var(--wip-btn-2-ink); box-shadow: none; }
+html:root .one-btn.one-btn-2:active:not(:disabled, [aria-disabled="true"]) { transform: var(--wip-btn-flat-press); filter: var(--wip-btn-flat-dim); }
+@media (hover: hover) {
+  html:root .one-btn.one-btn-2:hover:not(:disabled, [aria-disabled="true"]) { background: var(--wip-btn-2-hover); }
+}
 html:root :is(.one-btn, .one-chip, .one-fab):focus-visible { outline: 2px solid var(--one-link-line); outline-offset: 2px; }
 html:root :is(.one-btn, .one-chip, .one-fab):is(:disabled, [aria-disabled="true"]) { opacity: .45; box-shadow: none; transform: none; filter: none; cursor: not-allowed; }
 @media (prefers-reduced-motion: reduce) {
