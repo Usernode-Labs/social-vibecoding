@@ -1958,7 +1958,8 @@ html:root .messages-message.messages-message-end .messages-message-author { flex
    relative`); on a phone it is the bar's full width. */
 .messages-composer-emoji-picker { display: contents; }
 @media (max-width: 767px) {
-  .messages-composer > .messages-composer-emoji-picker > .msgx-picker {
+  .messages-composer > .messages-composer-emoji-picker > .msgx-picker,
+  .dh-composer > .messages-composer-emoji-picker > .msgx-picker {
     inset-inline: 0;
     width: auto;
     max-width: none;

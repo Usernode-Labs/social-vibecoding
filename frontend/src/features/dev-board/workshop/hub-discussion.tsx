@@ -79,9 +79,10 @@ import {
 import { Button } from '@/components/ui/button';
 import { ReactionPill } from '@/components/ui/feed';
 import {
-  ArrowUpIcon, BoldIcon, ChatsIcon, ChevronRightIcon, HeadingIcon, ItalicIcon, LinkIcon, ListBulletIcon, PaperClipIcon, QuoteIcon,
+  ArrowUpIcon, BoldIcon, ChatsIcon, ChevronRightIcon, FaceSmileIcon, HeadingIcon, ItalicIcon, LinkIcon, ListBulletIcon, PaperClipIcon, QuoteIcon,
   ReplyArrowIcon, StrikethroughIcon, ThreadIcon, UnderlineIcon,
 } from '@/components/ui/icons';
+import { EmojiPicker } from '../../message-actions/emoji-picker';
 
 import { InlineError } from '../../apps/load-error';
 import { plainErrorText } from '../../../lib/error-text';
@@ -1715,6 +1716,11 @@ function Composer({ kind, boxRef, viewer, placeholder, label, sendLabel, onSend,
   const [failed, setFailed] = useState<string | null>(null);
   const picker = useRef<HTMLInputElement | null>(null);
   const caret = useRef<{ start: number; end: number } | null>(null);
+  // #6041: the post box's emoji button. The reaction picker, opened above
+  // the box, adds at the caret and stays open for the next one.
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const emojiRef = useRef<HTMLDivElement | null>(null);
+  const emojiButtonRef = useRef<HTMLButtonElement | null>(null);
   const empty = !words.trim() && !staged.length;
   const grow = () => {
     const box = boxRef.current;
@@ -1739,6 +1745,28 @@ function Composer({ kind, boxRef, viewer, placeholder, label, sendLabel, onSend,
       thumb: file.type.startsWith('image/') && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(file) : null,
     }))]);
   };
+  /** #6041: an emoji picked from the box's picker lands at the caret, or over
+   *  the selected words, and the picker stays open to add more. */
+  const insertEmoji = (glyph: string) => {
+    const start = boxRef.current?.selectionStart ?? words.length;
+    const end = boxRef.current?.selectionEnd ?? start;
+    if (words.length - (end - start) + glyph.length > 8000) return;
+    caret.current = { start: start + glyph.length, end: start + glyph.length };
+    boxRef.current?.focus({ preventScroll: true });
+    setWords(words.slice(0, start) + glyph + words.slice(end));
+  };
+  // A press outside the picker or its button closes it, as Escape does.
+  useEffect(() => {
+    if (!emojiOpen) return undefined;
+    function onDown(event: PointerEvent) {
+      const target = event.target as Node | null;
+      if (emojiRef.current?.contains(target)) return;
+      if (emojiButtonRef.current?.contains(target)) return;
+      setEmojiOpen(false);
+    }
+    document.addEventListener('pointerdown', onDown);
+    return () => document.removeEventListener('pointerdown', onDown);
+  }, [emojiOpen]);
   const format = (how: FormatKind) => {
     const box = boxRef.current;
     if (!box) return;
@@ -1825,6 +1853,12 @@ function Composer({ kind, boxRef, viewer, placeholder, label, sendLabel, onSend,
         </div>
       ) : null}
       {kind === 'post' ? <ViewerFace viewer={viewer} /> : null}
+      {/* #6041: the picker opens above the box and stays open as emoji are added. */}
+      {emojiOpen ? (
+        <div ref={emojiRef} className="messages-composer-emoji-picker">
+          <EmojiPicker placement="above" autoFocus={false} onPick={insertEmoji} onClose={() => setEmojiOpen(false)} />
+        </div>
+      ) : null}
       <textarea
         ref={boxRef}
         className="dh-box"
@@ -1844,6 +1878,21 @@ function Composer({ kind, boxRef, viewer, placeholder, label, sendLabel, onSend,
           stage(files);
         }}
       />
+      <button
+        ref={emojiButtonRef}
+        type="button"
+        className="dh-attach dh-emoji"
+        data-composer-emoji=""
+        aria-label={tm('messages:composer.emojiButton')}
+        title={tm('messages:composer.emojiButton')}
+        aria-haspopup="dialog"
+        aria-expanded={emojiOpen}
+        disabled={sending}
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() => setEmojiOpen((open) => !open)}
+      >
+        <FaceSmileIcon aria-hidden="true" />
+      </button>
       <button
         type="button"
         className="dh-attach"

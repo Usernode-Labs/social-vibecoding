@@ -4816,7 +4816,8 @@
         "src/db/migrate.js"
       ]
     },
-    { "name": "#6041: a channel\u2019s message box has an emoji button beside the microphone, which opens the reaction picker", "path": "/?demo=1#app/usernode-2d5619/dev/c/onboarding", "expectSelector": ".dev-ws[data-ws-tab=\"c:onboarding\"] #gc-form .messages-composer-row > [data-composer-emoji][aria-haspopup=\"dialog\"]" }
+    { "name": "#6041: a channel\u2019s message box has an emoji button beside the microphone, which opens the reaction picker", "path": "/?demo=1#app/usernode-2d5619/dev/c/onboarding", "expectSelector": ".dev-ws[data-ws-tab=\"c:onboarding\"] #gc-form .messages-composer-row > [data-composer-emoji][aria-haspopup=\"dialog\"]" },
+    { "name": "#6041: #general\u2019s message box has the same emoji button", "path": "/?demo=1#app/usernode-2d5619/dev?ws=discussion", "expectSelector": "[data-ws-discussion-compose=\"post\"] > [data-composer-emoji][aria-haspopup=\"dialog\"]" }
   ],
   "governance": {
     "approvers": "invited",
