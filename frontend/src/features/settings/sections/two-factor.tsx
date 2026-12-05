@@ -178,6 +178,18 @@ function TwoFactorForm() {
           </div>
         ) : null}
       </GroupedList>
+      {error && !status ? (
+        <p role="alert" className="text-sm text-zinc-500 dark:text-zinc-400">
+          {t('settings:twoFactor.requestFailed')}{' '}
+          <button
+            type="button"
+            className="font-semibold underline underline-offset-2"
+            onClick={() => setReload((n) => n + 1)}
+          >
+            {t('core:common.tryAgain')}
+          </button>
+        </p>
+      ) : null}
       {message ? <p role="status" className="text-sm">{message}</p> : null}
       {error ? <p role="alert" className="text-sm text-red-700 dark:text-red-400">{error}</p> : null}
     </div>

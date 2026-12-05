@@ -65,7 +65,18 @@ function ExportData() {
         {busy ? t('settings:export.busy') : t('settings:export.download')}
       </Button>
       {message ? <p role="status" className="mt-2 text-sm">{message}</p> : null}
-      {error ? <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-400">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="mt-2 text-sm text-zinc-500 dark:text-zinc-400">
+          {error}{' '}
+          <button
+            type="button"
+            className="font-semibold underline underline-offset-2"
+            onClick={() => void download()}
+          >
+            {t('core:common.tryAgain')}
+          </button>
+        </p>
+      ) : null}
     </div>
   );
 }
