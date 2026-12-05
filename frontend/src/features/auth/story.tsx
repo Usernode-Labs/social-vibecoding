@@ -376,7 +376,7 @@ export function Story({ primaryClass, welcomeEmail = null, onStart, onSignIn, co
             {/* Under the two buttons: the door to the public changelog
                 (request #7268), a plain underlined line rather than a third
                 pill, so it never competes with the two ways in. */}
-            <a href={CHANGELOG_PATH} data-landing-story-changelog="" className="mt-3 text-[15px] leading-5 text-[color:var(--site-ink)] underline decoration-1 underline-offset-[3px] un-touch-target hover:decoration-2">
+            <a href={CHANGELOG_PATH} data-landing-story-changelog="" className="mt-3 inline-flex min-h-11 items-center text-[15px] leading-5 text-[color:var(--site-ink)] underline decoration-1 underline-offset-[3px] hover:decoration-2">
               {t('auth:guest.changelog.link')}
             </a>
           </div>
