@@ -266,7 +266,7 @@ function readOnce(url) {
 
 async function cached(pool, hash) {
   const { rows } = await pool.query(
-    'SELECT * FROM link_previews WHERE url_hash = $1 AND expires_at > NOW() LIMIT 1',
+    'SELECT * FROM link_previews WHERE url_digest = $1 AND expires_at > NOW() LIMIT 1',
     [hash],
   );
   return rows[0] || null;
@@ -280,7 +280,7 @@ function shape(row) {
     description: row.description || null,
     siteName: row.site_name || null,
     host: (() => { try { return new URL(row.url).hostname.toLowerCase(); } catch { return null; } })(),
-    imageUrl: row.ok && row.image_bytes ? `/api/link-previews/image/${row.url_hash}` : null,
+    imageUrl: row.ok && row.image_bytes ? `/api/link-previews/image/${row.url_digest}` : null,
   };
 }
 
@@ -290,9 +290,9 @@ async function store(pool, url, hash, result) {
   await pool.query('DELETE FROM link_previews WHERE expires_at <= NOW()');
   await pool.query(
     `INSERT INTO link_previews
-       (url_hash, url, ok, title, description, site_name, image_type, image_bytes, fetched_at, expires_at)
+       (url_digest, url, ok, title, description, site_name, image_type, image_bytes, fetched_at, expires_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, NOW(), NOW() + ($9 || ' hours')::interval)
-     ON CONFLICT (url_hash) DO UPDATE SET
+     ON CONFLICT (url_digest) DO UPDATE SET
        url = EXCLUDED.url, ok = EXCLUDED.ok, title = EXCLUDED.title,
        description = EXCLUDED.description, site_name = EXCLUDED.site_name,
        image_type = EXCLUDED.image_type, image_bytes = EXCLUDED.image_bytes,
@@ -330,7 +330,7 @@ async function resolve(pool, urls) {
 async function image(pool, hash) {
   if (!/^[a-f0-9]{64}$/.test(String(hash || ''))) return null;
   const { rows } = await pool.query(
-    'SELECT image_type, image_bytes FROM link_previews WHERE url_hash = $1 AND ok = TRUE AND image_bytes IS NOT NULL LIMIT 1',
+    'SELECT image_type, image_bytes FROM link_previews WHERE url_digest = $1 AND ok = TRUE AND image_bytes IS NOT NULL LIMIT 1',
     [hash],
   );
   return rows[0] || null;

@@ -1401,7 +1401,10 @@ export function MessageBox({ place, scroller }: { place: ComposerPlace; scroller
           <button
             ref={emojiButtonRef}
             type="button"
-            className="messages-composer-action"
+            // Beside the microphone and drawn like it: the channel box's
+            // round glyph buttons share the dictation control's shape, not
+            // the "+" trigger's, which stays the one add control.
+            className="relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full after:absolute after:-inset-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500 disabled:opacity-40 text-zinc-600 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800"
             data-composer-emoji=""
             aria-label={t('messages:composer.emojiButton')}
             title={t('messages:composer.emojiButton')}
@@ -1415,7 +1418,7 @@ export function MessageBox({ place, scroller }: { place: ComposerPlace; scroller
               setLinkOpen(false);
             }}
           >
-            <FaceSmileIcon aria-hidden="true" />
+            <FaceSmileIcon className="h-5 w-5" aria-hidden="true" />
           </button>
         ) : null}
         <SpeakButton scope={`messages:${scope}`} getText={() => inputRef.current?.value || ''} onText={updateValue} maxLength={8000} onBusyChange={setDictating} disabled={!!place.speakOff} />

@@ -7855,9 +7855,9 @@ async function seedStagingGeneralChannel(pool) {
     const previewHash = crypto.createHash('sha256').update(previewUrl).digest('hex');
     await pool.query(
       `INSERT INTO link_previews
-         (url_hash, url, ok, title, description, site_name, image_type, image_bytes, fetched_at, expires_at)
+         (url_digest, url, ok, title, description, site_name, image_type, image_bytes, fetched_at, expires_at)
        VALUES ($1, $2, TRUE, $3, $4, $5, 'image/png', $6, NOW(), NOW() + interval '24 hours')
-       ON CONFLICT (url_hash) DO UPDATE SET
+       ON CONFLICT (url_digest) DO UPDATE SET
          ok = EXCLUDED.ok, title = EXCLUDED.title, description = EXCLUDED.description,
          site_name = EXCLUDED.site_name, image_type = EXCLUDED.image_type,
          image_bytes = EXCLUDED.image_bytes, fetched_at = EXCLUDED.fetched_at,

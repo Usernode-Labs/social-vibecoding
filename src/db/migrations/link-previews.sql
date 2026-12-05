@@ -6,7 +6,7 @@
 -- one is written (24 hours for a card, 1 hour for a failure).
 
 CREATE TABLE IF NOT EXISTS link_previews (
-  url_hash     text PRIMARY KEY,
+  url_digest   text PRIMARY KEY,
   url          text NOT NULL,
   ok           boolean NOT NULL DEFAULT FALSE,
   title        text,
