@@ -1501,6 +1501,38 @@ export async function listAppItems(slug: string, type: 'issue' | 'proposal' | 'g
  * unavailable one for a page they cannot see. Only the parsed page goes up
  * (./homeroom-links.ts), never the link itself.
  */
+/** #6041: one outside link's preview, as the server read it. */
+export interface LinkPreview {
+  url: string;
+  available: boolean;
+  title?: string | null;
+  description?: string | null;
+  siteName?: string | null;
+  host?: string | null;
+  /** The stored picture, served from this app's own origin. */
+  imageUrl?: string | null;
+}
+
+/**
+ * #6041: what the pages behind a message's outside links are, read once by
+ * this app's server and cached there. The browser never asks the other site.
+ */
+export async function resolveLinkPreviews(urls: readonly string[]): Promise<LinkPreview[]> {
+  const data = record(await request<unknown>('/api/link-previews', {
+    method: 'POST',
+    body: JSON.stringify({ urls: [...urls] }),
+  }));
+  return array(pick(data, 'previews')).map((raw: any) => ({
+    url: String(raw?.url || ''),
+    available: raw?.available === true,
+    title: raw?.title ?? null,
+    description: raw?.description ?? null,
+    siteName: raw?.siteName ?? null,
+    host: raw?.host ?? null,
+    imageUrl: raw?.imageUrl ?? null,
+  }));
+}
+
 export async function resolveLinkCards(links: ReadonlyArray<Pick<HomeroomLink, 'type' | 'appSlug' | 'issueNumber' | 'sessionId' | 'proposalId'> & { prNumber?: number }>): Promise<SharedObjectCard[]> {
   const refs = links.map((link) => ({
     type: link.type,

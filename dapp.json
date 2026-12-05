@@ -2367,7 +2367,7 @@
     {
       "name": "#4417: a topic's channel has an address of its own, which opens its project's page on that place: what the topic is for and its requests above the room, then the figures its dapp.json entry names, each with an info button saying what it means; the room is #general's pane: each message's ⋯ offers Reply in thread",
       "path": "/?demo=1#app/usernode-2d5619/dev/c/onboarding",
-      "expectSelector": "#app-view:not(.hidden) .dev-ws[data-ws-tab=\"c:onboarding\"]:has(> [data-place-bar=\"c:onboarding\"]) [data-ws-topic=\"onboarding\"]:has(> .dev-ws-topic-head + [data-topic-figures] .dev-ws-fig-info) > .dev-ws-discussion-host .gc-msg-more-action",
+      "expectSelector": "#app-view:not(.hidden) .dev-ws[data-ws-tab=\"c:onboarding\"]:has(> [data-place-bar=\"c:onboarding\"]):has(#gc-form .messages-composer-row > [data-composer-emoji][aria-haspopup=\"dialog\"]) [data-ws-topic=\"onboarding\"]:has(> .dev-ws-topic-head + [data-topic-figures] .dev-ws-fig-info) > .dev-ws-discussion-host .gc-msg-more-action",
       "expectText": "requests"
     },
     {
@@ -2398,7 +2398,7 @@
     {
       "name": "Homeroom's Discussion is a place of its own: #general as posts under the page's own header, the box to start one wearing the formatting row (Bold through Insert link, #6035/#6653), and Mute at the end of its heading (#5303), with no chat view of #general left (26 Nov 2026)",
       "path": "/?demo=1&ws=discussion&newWorkshop=0#app/usernode-2d5619/workshop",
-      "expectSelector": "#app-view:not(.hidden) .dev-ws[data-ws-tab=\"discussion\"] [data-ws-discussion-page] > [data-ws-hub-discussion=\"page\"]:has(> .dev-ws-hub-discussion-head > button[data-ws-channel-mute]) > form[data-ws-discussion-compose=\"post\"] > .messages-format-bar[data-ws-discussion-format][role=\"toolbar\"] > .messages-format-btn[data-format=\"bold\"] ~ .messages-format-btn[data-format=\"strike\"] ~ .messages-format-btn[data-format=\"bullet\"] ~ .messages-format-btn[data-format=\"link\"]",
+      "expectSelector": "#app-view:not(.hidden) .dev-ws[data-ws-tab=\"discussion\"] [data-ws-discussion-page] > [data-ws-hub-discussion=\"page\"]:has(> .dev-ws-hub-discussion-head > button[data-ws-channel-mute]) > form[data-ws-discussion-compose=\"post\"]:has(> [data-composer-emoji]) > .messages-format-bar[data-ws-discussion-format][role=\"toolbar\"] > .messages-format-btn[data-format=\"bold\"] ~ .messages-format-btn[data-format=\"strike\"] ~ .messages-format-btn[data-format=\"bullet\"] ~ .messages-format-btn[data-format=\"link\"]",
       "expectText": "Discussion"
     },
     {

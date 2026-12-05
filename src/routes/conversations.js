@@ -22,9 +22,11 @@ const {
   conversationReportLimiter,
   draftWriteLimiter,
   linkCardLimiter,
+  linkPreviewLimiter,
   userDirectoryLimiter,
 } = require('../middleware/rate-limits');
 const sharedObjects = require('../services/shared-objects');
+const linkPreviews = require('../services/link-previews');
 
 const IS_STAGING = process.env.USERNODE_ENV === 'staging';
 const MAX_CONVERSATION_ATTACHMENT_BYTES = 200 * 1024 * 1024;
@@ -723,6 +725,47 @@ function conversationRoutes(config, { pool = getPool(config) } = {}) {
       return res.json({ cards: await sharedObjects.hydrateLinks(pool, req.user, refs) });
     } catch (err) {
       log.error('conversations', 'link cards failed', { err: err.message, userId: req.user?.id });
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
+  // #6041: what the pages behind a message's outside links are.
+  //
+  //   POST /api/link-previews  { urls: ['https://…', …] }   (at most 10)
+  //   → 200 { previews: [{ url, available, title, description, siteName,
+  //                        host, imageUrl }, …] }  (in order)
+  //
+  // The browser never asks the other site: this server read the page once,
+  // keeps the answer for a day and serves any picture from
+  // /api/link-previews/image/<hash>, below. A page that could not be read
+  // comes back unavailable and the message keeps its plain link.
+  router.post('/api/link-previews', linkPreviewLimiter, sameOriginBrowserOnly, async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
+    const urls = req.body?.urls;
+    if (!Array.isArray(urls) || urls.length > sharedObjects.MAX_LINK_CARDS) {
+      return res.status(400).json({ error: `urls must be a list of at most ${sharedObjects.MAX_LINK_CARDS} links` });
+    }
+    try {
+      return res.json({ previews: await linkPreviews.resolve(pool, urls) });
+    } catch (err) {
+      log.error('conversations', 'link previews failed', { err: err.message, userId: req.user?.id });
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
+  // The stored picture, always from this app's own address. It is an image
+  // and nothing else: no sniffing, no scripts, no framing, cached a day.
+  router.get('/api/link-previews/image/:hash', async (req, res) => {
+    try {
+      const row = await linkPreviews.image(pool, req.params.hash);
+      if (!row) return sendNotFound(res);
+      res.set('Content-Type', row.image_type);
+      res.set('X-Content-Type-Options', 'nosniff');
+      res.set('Content-Security-Policy', "default-src 'none'");
+      res.set('Cache-Control', 'private, max-age=86400');
+      return res.send(row.image_bytes);
+    } catch (err) {
+      log.error('conversations', 'link preview image failed', { err: err.message });
       return res.status(500).json({ error: 'Internal server error' });
     }
   });

@@ -1953,6 +1953,18 @@ html:root .messages-message.messages-message-end .messages-message-author { flex
   position: relative;
   flex: 0 0 auto;
 }
+/* #6041: the emoji picker opens above a channel's box. Its wrapper adds no
+   box, so the picker positions against the composer bar (`position:
+   relative`); on a phone it is the bar's full width. */
+.messages-composer-emoji-picker { display: contents; }
+@media (max-width: 767px) {
+  .messages-composer > .messages-composer-emoji-picker > .msgx-picker,
+  .dh-composer > .messages-composer-emoji-picker > .msgx-picker {
+    inset-inline: 0;
+    width: auto;
+    max-width: none;
+  }
+}
 .messages-composer-card {
   border-radius: 22px;
   padding-block: 8px 8px; padding-inline: 12px 8px;

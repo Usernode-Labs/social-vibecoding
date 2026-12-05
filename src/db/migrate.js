@@ -7788,6 +7788,10 @@ async function seedStagingDuplicateUser(pool) {
 // the room as the view-only check user, and seeding THAT user's words would
 // fabricate the thing being checked. Idempotent through the messages'
 // idempotency keys; strictly a no-op outside staging.
+// #6041: a 64×64 two-tone PNG (periwinkle to amber), the picture the
+// staging preview for https://example.com/homeroom-preview-demo shows.
+const STAGING_LINK_PREVIEW_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAACEUlEQVR42tXP51baAAAG0O/9T2uHnXYPEUVEBELYhBXCJowAAQJhiCgCIorjRw99i+8N7sW++9nifrJ4Hg88D1ZhYxU2h8L9kffO5l3bxNtjcWUXb+y+5Ylv4fAtHP75qf/aGZg5A1dngUtXcOoKXrhDE09oIoTOhfDYGx6JkaEYGfgipj/a90d7AakXlIyg1A3FOuFYOxzTI/FWNN6UEg0pocUSWjxZjydriVQ1maokU2pKLstySU4X0+miki4oSj6j5LJKNpfJ5DJKPpsuZOVCVi7mUqVcspRPgFpfzsdBrVfzMVDr1YIEan2lEAW1vlqMgFq/DVDra8UwqPX1UgjUeq0UBLVeKwdArW+U/aDWN8s+UOubqghqfUv1glqvq15Q6/WKAGp9u+IBtb5TdYNa36m6QK3vVs9ArTdqTlDrjdopqPW9ugPU+v42wKw36yeg1puaHdT6gXYMav2wYQO1ftg4ArV+1DgEtX7ctIJaP24egFp/3toGiPWTlgXU+klrH9T6C/0vqPVT/Q+o9VP9N6j1l+1foNZftX+CWj/r/AC1ftb5Dmr99f8AsX7e/QZq/bz7FdT6hfEF1PqlsQdq/dL4DGr9Te8TqPWr3kdQ61f9D6DW324DzPp1/z2o9WvzHaj1d+YuqPX35ltQ6zeDN6DWbwavQa1/GL4Ctf5xuANq/TZArX8avQS1/nn04h+ATg/7Yz2fgQAAAABJRU5ErkJggg==';
+
 async function seedStagingGeneralChannel(pool) {
   if (process.env.USERNODE_ENV !== 'staging') return;
   try {
@@ -7827,6 +7831,10 @@ async function seedStagingGeneralChannel(pool) {
       // has the row auto-translate puts its line under. Its English is seeded
       // with the other translation fixtures, below.
       [902784, 'staging-general-translate-1', 'Pagi semua ☕ hari ini mau aku push update kecil di tryconnect, semoga lancar. Ada yang lagi main game seru di sini rekomendasi dong', '1 hour'],
+      // #6041: a link to another website, and the preview card it draws once
+      // the server has read the page (seeded below, so a fresh preview needs
+      // no outbound network).
+      [902783, 'staging-general-link-preview-1', 'Staging demo: a link to another website shows what it is before you open it: https://example.com/homeroom-preview-demo', '90 minutes'],
     ];
     for (const [sender, key, content, ago] of lines) {
       await pool.query(
@@ -7839,6 +7847,25 @@ async function seedStagingGeneralChannel(pool) {
         [roomId, sender, content, key, ago]
       );
     }
+    // #6041: the page that link names, already read and kept, so the preview
+    // card is there on a fresh copy with no outbound fetch. Its picture is a
+    // small two-tone PNG held here, not on the other site. Kept a day, as the
+    // server keeps a real one.
+    const previewUrl = 'https://example.com/homeroom-preview-demo';
+    const previewHash = crypto.createHash('sha256').update(previewUrl).digest('hex');
+    await pool.query(
+      `INSERT INTO link_previews
+         (url_digest, url, ok, title, description, site_name, image_type, image_bytes, fetched_at, expires_at)
+       VALUES ($1, $2, TRUE, $3, $4, $5, 'image/png', $6, NOW(), NOW() + interval '24 hours')
+       ON CONFLICT (url_digest) DO UPDATE SET
+         ok = EXCLUDED.ok, title = EXCLUDED.title, description = EXCLUDED.description,
+         site_name = EXCLUDED.site_name, image_type = EXCLUDED.image_type,
+         image_bytes = EXCLUDED.image_bytes, fetched_at = EXCLUDED.fetched_at,
+         expires_at = EXCLUDED.expires_at`,
+      [previewHash, previewUrl, 'Spatial commenting is here',
+        'Point at any part of an app and leave a note for its makers.', 'Example News',
+        Buffer.from(STAGING_LINK_PREVIEW_PNG, 'base64')]
+    );
     log.info('db', 'Staging #general fixtures seeded');
   } catch (err) {
     log.warn('db', 'Staging #general seeding failed', { message: err.message });
