@@ -2615,6 +2615,10 @@
     "text": "Open app",
     "description": "Button in the action row at the top of a project's Hub, after a play icon. Open is a verb: goes to the running app."
   },
+  "communityCard.openEditor": {
+    "text": "Open editor",
+    "description": "Button in the action row at the top of a project's Hub, between Open app and Invite, after an app window icon. Opens the project's Workshop with a new private chat that starts a live preview of the app."
+  },
   "communityCard.invite.button": {
     "text": "Invite",
     "description": "Button in the action row at the top of a project's Hub, for a member. A verb: opens the pane that makes an invite link to the community."

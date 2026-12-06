@@ -409,7 +409,7 @@ test('A project\'s hub folds Invite and Make it public into its hero, and keeps 
   // a member, and opens the same pane. The drawn arrow and the small pill on
   // the line about who is here are gone: the arrow was left pointing at
   // nothing once the pill wrapped (the visual audit's item 32).
-  assert.match(card, /\{appButton\}\s*\{\/\*[\s\S]*?\*\/\}\s*\{member \? \(\s*<Button[\s\S]{0,160}data-ws-community-invite=""\s+title=\{t\('project:communityCard\.invite\.title'\)\}\s+onClick=\{openInviteLinks\}\s*>\s*<UserPlusIcon aria-hidden="true" \/>\s*\{t\('project:communityCard\.invite\.button'\)\}/);
+  assert.match(card, /\{appButton\}\s*\{\/\*[\s\S]*?\*\/\}\s*\{editorButton\}\s*\{\/\*[\s\S]*?\*\/\}\s*\{member \? \(\s*<Button[\s\S]{0,160}data-ws-community-invite=""\s+title=\{t\('project:communityCard\.invite\.title'\)\}\s+onClick=\{openInviteLinks\}\s*>\s*<UserPlusIcon aria-hidden="true" \/>\s*\{t\('project:communityCard\.invite\.button'\)\}/);
   assert.equal(card.slice(card.indexOf('function HeroIdentity('), card.indexOf('export async function proposeAudience(')).includes('data-ws-community-invite'), false, 'nothing to invite with on the line about who is here');
   assert.doesNotMatch(card, /wip-hub-meta-invite|wip-hub-meta-arrow|SwooshArrowIcon/);
   assert.equal(card.split('data-ws-community-invite=""').length - 1, 1, 'one Invite on the page');
