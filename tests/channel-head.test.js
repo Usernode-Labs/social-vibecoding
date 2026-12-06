@@ -32,14 +32,17 @@ function mute(data) {
   return renderToHtml(createElement(ChannelMute, { slug: 'homeroom', data }));
 }
 
-test('#general\'s Mute is at the end of the Discussion page\'s head, off until pressed', () => {
+test('#general\'s Mute is at the end of the hub Discussion card\'s head, off until pressed', () => {
   const html = mute(record({}, { muted: false }));
   assert.match(html, /data-ws-channel-mute="off"[^>]*aria-pressed="false"|aria-pressed="false"[^>]*data-ws-channel-mute="off"/);
   assert.ok(html.includes(message('project:places.generalHead.mute')));
-  // The room is the Discussion now (26 Nov 2026): its page's head says what
-  // it is for, and carries Mute for a signed-in viewer, not a visitor.
+  // The room is the Discussion now (26 Nov 2026): its head says what it is
+  // for, and carries Mute for a signed-in viewer, not a visitor. The
+  // Discussion has no page of its own since 6 Dec 2026: the hub's card,
+  // and the waiting sheet's full drawing of it, carry Mute; a phone's
+  // signed-out preview does not.
   const card = read('frontend/src/features/dev-board/workshop/hub-discussion.tsx');
-  assert.match(card, /\{mode === 'page' && !room\.visitor \? <ChannelMute slug=\{slug\} data=\{data\} \/> : null\}/);
+  assert.match(card, /\{mode !== 'preview' && !room\.visitor \? <ChannelMute slug=\{slug\} data=\{data\} \/> : null\}/);
 });
 
 test('a muted #general says Muted, pressed', () => {

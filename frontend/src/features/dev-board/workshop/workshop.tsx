@@ -111,6 +111,7 @@ import { takeWorkshopPanelItem, WORKSHOP_SIDE_QUERY } from './panel-target';
 import { BesideEmpty } from '../list/beside';
 import { BesideChat, useBotChatId, type ChatAt } from '../list/beside-chat';
 import { closeNewThread, startNewThread } from '../../messages/new-thread';
+import { liveStartWaiting } from '../../messages/new-chat-carry';
 import { showWsChatOver } from './list-closed';
 import { BoardList } from '../list/board-list';
 import { ListSwitch } from '../list/list-switch';
@@ -210,9 +211,12 @@ export function pageParent(tab: TabKey, newWorkshop = false): TabKey {
  * 30 Nov 2026: the page a place key is drawn as. With the new Workshop on,
  * the Workshop place draws All items (`all`), its list, and its front page
  * is not drawn (AppView._canonicalPlace says the same for what it stores
- * and links); off, every key is its own page.
+ * and links); off, every key is its own page. 6 Dec 2026: the Discussion
+ * has no page of its own, so `discussion` and `posts` are drawn as the Hub,
+ * whose Discussion card shows the whole of it.
  */
 export function canonicalTab(tab: TabKey, newWorkshop: boolean): TabKey {
+  if (tab === 'discussion' || tab === 'posts') return 'status';
   return newWorkshop && tab === 'workshop' ? 'all' : tab;
 }
 
@@ -231,7 +235,8 @@ export function pageTitle(tab: TabKey): string {
   if (tab === 'bot') return translate('project:page.title.bot');
   if (tab === 'plan') return translate('project:page.title.plan');
   if (tab === 'charter') return translate('project:page.title.charter');
-  if (tab === 'posts' || tab === 'discussion') return translate('project:page.title.discussion');
+  // The Discussion has no page of its own (6 Dec 2026): its keys are the Hub.
+  if (tab === 'discussion' || tab === 'posts') return translate('project:page.title.hub');
   const handle = placeHandle(tab);
   if (handle) return `#${handle}`;
   if (tab === 'status') return translate('project:page.title.hub');
@@ -1549,6 +1554,15 @@ export function DevWorkshop(): ReactNode {
     callAppView('_saveFeedScroll', v.slug, 0);
     scrollToHead(hostRef.current);
   };
+  // THE DISCUSSION IS THE HUB'S (6 Dec 2026): a door to it opens the hub
+  // with its Discussion card in view (App.openDiscussionInHub lands the
+  // page on the Hub and stashes a bare target, which the card scrolls to).
+  const openDiscussion = () => {
+    if (!v.slug) return;
+    const app = (window as unknown as { App?: { openDiscussionInHub?: (slug: string) => void } }).App;
+    if (app?.openDiscussionInHub) app.openDiscussionInHub(v.slug);
+    else openTab('status');
+  };
   // #7045: A PAGE'S OWN "‹" TO THE HUB (a project's Needs you, the plan) is
   // a step Back too when the Hub is the entry below, as All items' is to the
   // Workshop. It pushed the Hub on top instead, so Back from the Hub came
@@ -1895,6 +1909,16 @@ export function DevWorkshop(): ReactNode {
     if (!chatBeside) setChatOver(true);
     return true;
   };
+  // OPEN EDITOR (6 Dec 2026): the Hub's button carries a live start and lands
+  // here, on the Workshop. The chat column opens at once — over the Workshop
+  // where there is no room beside its list, as New chat does — and
+  // ../list/beside-chat.tsx takes the carry and starts the preview. Its
+  // place after the reset above means it wins over that reset.
+  useEffect(() => {
+    if (!signedIn || !v.slug || (tab !== 'all' && tab !== 'workshop')) return;
+    if (!liveStartWaiting()) return;
+    newChatBeside();
+  }, [v.slug, tab]); // eslint-disable-line react-hooks/exhaustive-deps
   // 1 Dec 2026: the new Workshop's head ends its first line with New chat,
   // the Homeroom bot card's own button, which the list no longer draws
   // (../list/board-list.tsx): beside the list where the chat is, else over
@@ -2453,13 +2477,12 @@ export function DevWorkshop(): ReactNode {
           Under the hero, from 1024px: a thin column of the parts, one under
           another (For you, Recently live as a list, Top contributors), and
           the DISCUSSION filling the rest: #general drawn as posts with
-          replies (./hub-discussion.tsx). Under 1024px one column, For you
-          then the Discussion then the rest; on a phone the Discussion is a
-          card of its newest posts that opens its own page (`posts`). With
-          no channel this viewer may talk in there is no Discussion, and the
-          column is the page. For you has no #general row while the
-          Discussion is drawn (`discussionHere`). app.css, THE HUB IN TWO
-          COLUMNS. */}
+          replies (./hub-discussion.tsx), the whole of it at every width (it
+          has no page of its own since 6 Dec 2026). Under 1024px one column,
+          For you then the Discussion then the rest. With no channel this
+          viewer may talk in there is no Discussion, and the column is the
+          page. For you has no #general row while the Discussion is drawn
+          (`discussionHere`). app.css, THE HUB IN TWO COLUMNS. */}
       {slug ? (
         <div className="dev-ws-hub-cols" data-ws-hub-cols={talkHere ? 'two' : 'one'}>
           <div className="dev-ws-hub-side">
@@ -2479,7 +2502,7 @@ export function DevWorkshop(): ReactNode {
               canPost={canPost}
               onNeeds={() => openTab('needs')}
               onWork={() => openTab('workshop')}
-              onDiscussion={() => openTab('discussion')}
+              onDiscussion={openDiscussion}
               discussionHere={talkHere}
             />
             {/* CHARTER (request 7430): what the project is trying to do, as
@@ -2512,12 +2535,7 @@ export function DevWorkshop(): ReactNode {
                 have taken part. See ./hub-cards.tsx ContributorsCard. */}
             <ContributorsCard data={community} />
           </div>
-          {talkHere ? (
-            <>
-              <DiscussionCard slug={slug} name={projectName} data={community} mode="full" />
-              <DiscussionCard slug={slug} name={projectName} data={community} mode="preview" onOpenPage={() => openTab('discussion')} />
-            </>
-          ) : null}
+          {talkHere ? <DiscussionCard slug={slug} name={projectName} data={community} mode="full" /> : null}
         </div>
       ) : null}
       {/* Start a new change was the hub's last line; it is the hero's ⋯
@@ -2533,7 +2551,7 @@ export function DevWorkshop(): ReactNode {
           name={community?.name || app.name || slug}
           data={community}
           onBack={() => upTab('status')}
-          onDiscussion={() => openTab('discussion')}
+          onDiscussion={openDiscussion}
         />
       ) : null}
 
@@ -2548,15 +2566,6 @@ export function DevWorkshop(): ReactNode {
           data={community}
           onBack={() => upTab('status')}
         />
-      ) : null}
-
-      {/* ── THE DISCUSSION (26 Nov 2026) ──
-          The project's Discussion: #general's messages as posts with
-          replies, the whole width. The places list's Discussion row, where
-          a phone's Discussion card opens, and where a link to one of its
-          messages lands. There is no chat view of it. See ./hub-discussion.tsx. */}
-      {(tab === 'discussion' || tab === 'posts') && slug ? (
-        <DiscussionCard slug={slug} name={app.name || community?.name || slug} data={community} mode="page" />
       ) : null}
 
       {/* ── A TOPIC'S CHANNEL, whole ── (./project-discussion.tsx) */}

@@ -59,7 +59,8 @@ test('the places: the column\'s own list, with no topic rows and no fold', () =>
     assert.doesNotMatch(html, /data-place="c:/, 'no topic channel row');
     assert.doesNotMatch(html, /data-places-group="topics"/, 'no Topics group');
     assert.doesNotMatch(html, /data-places-more/, 'and no "Show N more"');
-    assert.match(html, /data-place="discussion"/, 'the list ends after the Discussion');
+    assert.doesNotMatch(html, /data-place="discussion"/, 'no Discussion row: it is the Hub\'s card now');
+    assert.doesNotMatch(html, /dev-ws-places-head/, 'and no Channels heading');
   }
   // Before the page has said where it is, nothing is lit.
   const unknown = renderComponent('frontend/src/features/dev-board/workshop/project-places.tsx', 'ProjectPlaces', props(null));

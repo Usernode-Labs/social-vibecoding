@@ -62,6 +62,16 @@ export function carryLiveStartToNewChat(now: number = Date.now()): void {
   carried = { object: null, placeholder: null, words: null, start: null, send: true, at: now };
 }
 
+/**
+ * Whether a live start is waiting, without taking it: for a page that has
+ * just arrived and has to open its chat column before anything can take the
+ * request (a project's Workshop, ../dev-board/workshop/workshop.tsx). The
+ * chat itself still takes it, once, when it starts the new chat.
+ */
+export function liveStartWaiting(now: number = Date.now()): boolean {
+  return !!carried && carried.send && now - carried.at < CARRY_MS;
+}
+
 /** What is waiting, once: null when there is none, or it waited too long. */
 export function takeCarried(now: number = Date.now()): Carried | null {
   const held = carried;

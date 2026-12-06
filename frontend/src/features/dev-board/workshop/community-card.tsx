@@ -76,7 +76,7 @@ import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNod
 
 import { Button } from '@/components/ui/button';
 import { PersonAvatar } from '@/components/ui/feed';
-import { ChevronRightIcon, LockIcon, PlayIcon, ShieldCheckIcon, UserGroupIcon, UserIcon, UserPlusIcon, XIcon } from '@/components/ui/icons';
+import { AppWindowIcon, ChevronRightIcon, LockIcon, PlayIcon, ShieldCheckIcon, UserGroupIcon, UserIcon, UserPlusIcon, XIcon } from '@/components/ui/icons';
 import { InlineError } from '../../apps/load-error';
 import { plainErrorText } from '../../../lib/error-text';
 import { RichMessage, useMessages } from '../../../lib/i18n/react';
@@ -85,6 +85,7 @@ import { offerJoin, registerJoinAnchor } from '../../../lib/join-required';
 import { AppIconContent, appIconKind } from '../../apps/app-card-view';
 import { askToVerifyForPublic, identityNeededHere } from '../../auth/verify-identity';
 import { invitedByLine, joinByInvite, useInviteOffer, type InviteJoin, type InviteOffer } from './invite-offer';
+import { carryLiveStartToNewChat } from '../../messages/new-chat-carry';
 import { hubShot, hubShotPayload } from './hub-shot';
 import { changeHref } from '../../../lib/change-href';
 import { communityScene } from '../../home/pinned-communities';
@@ -1010,6 +1011,44 @@ export function hubAppLive(data: Pick<CommunityPayload, 'first_version'> | null 
   return !fv || fv.line === 'live';
 }
 
+/**
+ * OPEN EDITOR (6 Dec 2026): who the hero offers it to — a member, on a
+ * project whose app is there to open (as Open app is, hubAppLive), and on
+ * Homeroom's own hub only an admin, the same rule the live start itself is
+ * offered by (../../messages/new-thread.tsx offersLive: any project of its
+ * own, the platform's only to an admin). Pure, for the tests.
+ */
+export function offersHubEditor({
+  member, appLive, canOpenApp, platform, isAdmin,
+}: {
+  member: boolean;
+  appLive: boolean;
+  canOpenApp: boolean;
+  platform: boolean;
+  isAdmin: boolean;
+}): boolean {
+  return !!member && (platform ? !!isAdmin : !!canOpenApp && !!appLive);
+}
+
+/**
+ * Open editor, pressed: the project's Workshop, with a new private chat
+ * about it whose live preview starts at once — what Start editor in the
+ * app's own menu does (../../app-context/app-context-sheet.tsx startEditor),
+ * landed on this project's Workshop rather than the bot's page. The request
+ * waits a moment for the chat (../../messages/new-chat-carry.ts); the
+ * Workshop's own column takes it (../list/beside-chat.tsx), and the page
+ * raises the column where there is no room beside its list
+ * (./workshop.tsx). A door to the Workshop place, so AppView is told first
+ * and the address says it too.
+ */
+export function openEditor(slug: string): void {
+  carryLiveStartToNewChat();
+  try {
+    (window as unknown as { AppView?: { _landOnTab?: (s: string, place: string) => void } }).AppView?._landOnTab?.(slug, 'workshop');
+  } catch { /* the address lands on it */ }
+  window.location.hash = `#app/${encodeURIComponent(slug)}/workshop`;
+}
+
 export function CommunityCard({ slug, name, iconUrl = null, iconEmoji = null, menu, canOpenApp = false, onJoinedByInvite, platform = false }: {
   slug: string;
   /** Homeroom's own community: its hero wears the brand's own page (cream, the people, the three-colour rule). */
@@ -1276,6 +1315,25 @@ export function CommunityCard({ slug, name, iconUrl = null, iconEmoji = null, me
   // and tile a second time, with a full-width button of its own).
   const appLive = hubAppLive(data);
   const appButton = appLive ? openApp : null;
+  // OPEN EDITOR, between Open app and Invite (6 Dec 2026): the project's
+  // Workshop with a new private chat whose live preview starts at once. Who
+  // is a platform admin is read here, after the read, so only a browser
+  // says it and the prerendered page never did.
+  const isAdmin = typeof window !== 'undefined'
+    && !!(window as unknown as { App?: { user?: { isAdmin?: boolean } | null } }).App?.user?.isAdmin;
+  const editorButton = offersHubEditor({ member, appLive, canOpenApp: !!canOpenApp, platform: !!platform, isAdmin }) ? (
+    <Button
+      type="button"
+      variant="pillNeutral"
+      size="sm"
+      ink="neutral"
+      data-ws-community-open-editor=""
+      onClick={() => openEditor(slug)}
+    >
+      <AppWindowIcon aria-hidden="true" />
+      {t('project:communityCard.openEditor')}
+    </Button>
+  ) : null;
 
   // STILL DECIDING (the hand-off of 11 Nov 2026): signed in, not in it, and
   // not opened from an invite link (which leads with who invited them). The
@@ -1414,6 +1472,10 @@ export function CommunityCard({ slug, name, iconUrl = null, iconEmoji = null, me
         {/* Opened from an invite link: Join leads the row, before Open app. */}
         {inviteJoin}
         {appButton}
+        {/* Open editor is the outlined second, between Open app and Invite:
+            the Workshop with a new chat whose live preview starts at once
+            (openEditor). */}
+        {editorButton}
         {/* Invite is a full-size button beside Open app, its
             outlined second, with the invite glyph; on Homeroom's own hub,
             which has no Open app, it stands alone in the row. It was a small

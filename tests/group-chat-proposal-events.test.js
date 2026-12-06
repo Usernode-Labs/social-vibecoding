@@ -560,12 +560,13 @@ test('the quiet fixture app has a channel nobody has spoken in and one open vote
   assert.equal(visual.expectText, 'staging-demo-quiet-builder asked for approval');
   // The channel is the Discussion (26 Nov 2026), in the project and by its
   // old Messages address: it says nothing was posted, and nothing else, no
-  // event row and no message beside it.
+  // event row and no message beside it. Both addresses open the Hub's own
+  // card since the separate Discussion page went (6 Dec 2026).
   const quiet = checks.filter((t) => /staging-demo-quiet/.test(t.path) && /\[data-ws-discussion-empty\]$/.test(t.expectSelector));
   assert.deepEqual(quiet.map((t) => t.path), ['/app/staging-demo-quiet/dev/chat', '/#messages/app/staging-demo-quiet']);
   for (const t of quiet) {
     assert.equal(t.expectText, 'Nothing posted yet');
-    assert.match(t.expectSelector, /\[data-ws-hub-discussion="page"\]:not\(:has\(\[data-ws-discussion-message\], \.gc-event\)\) \[data-ws-discussion-empty\]$/);
+    assert.match(t.expectSelector, /\[data-ws-hub-discussion="full"\]:not\(:has\(\[data-ws-discussion-message\], \.gc-event\)\) \[data-ws-discussion-empty\]$/);
   }
 });
 

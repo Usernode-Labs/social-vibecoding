@@ -12359,7 +12359,7 @@ html:root :has(> .dev-request[data-thread-page]) { container: thread-page / inli
   /* The second column stands from the page's top line, beside the head, as "How it got here" does once it is drawn:
      its heading, then five steps, each a disc, a name and a line under it. */
   /* The reply box ends where the card does, as it will once the list beside it is drawn. */
-  html:root :is(.gc-tab-body, .dev-ws-side-body) > #dev-topic-thread .dev-request:has(#gc-thread-head:empty) .dev-request-sheet > :is(.messages-composer, .messages-jump, .messages-status-line) { margin-inline-end: calc(332px + 20px); }
+  html:root :is(.gc-tab-body, .dev-ws-side-body) > #dev-topic-thread .dev-request:has(#gc-thread-head:empty) .dev-request-sheet > :is(.messages-composer, [data-transcript-overlay="foot"], .messages-status-line) { margin-inline-end: calc(332px + 20px); }
   html:root :is(.gc-tab-body, .dev-ws-side-body) > #dev-topic-thread .dev-request #gc-thread-bar:empty { position: relative; }
   html:root :is(.gc-tab-body, .dev-ws-side-body) > #dev-topic-thread .dev-request #gc-thread-bar:empty::after {
     content: "";
@@ -12535,7 +12535,8 @@ html:root .wip-head-more:active > .wip-fold-pill { box-shadow: none; transform: 
   }
 }
 /* Joined from 768px: two compact cards across, three from 1280px, so each
-   has room for its week on one line. */
+   has room for its week on one line. The Communities page itself takes the
+   shared card grid instead (ONE LOOK, below), as many across as fit. */
 @media (min-width: 768px) {
   .cm-grid[data-cm-grid="joined"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -12887,7 +12888,9 @@ html:root .wip-head-more:active > .wip-fold-pill { box-shadow: none; transform: 
 /* A cover: the community's colour band with its icon in the middle, then its
    name and one line. Featured is one grid of them, two across on a phone and
    three on a desktop (features/home/communities-to-join.tsx draws every
-   featured community in it). */
+   featured community in it). Pinned covers are two across on a phone and,
+   from 768px, take the shared card grid (up to four to a row, like
+   Communities to join). */
 html:root :is(#home-screen, #communities-screen) [data-home-join-featured] .cm-grid[data-cm-grid="lead"],
 html:root #communities-screen .cm-grid[data-cm-grid="pinned"] {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -12895,7 +12898,10 @@ html:root #communities-screen .cm-grid[data-cm-grid="pinned"] {
 }
 @media (min-width: 768px) {
   html:root :is(#home-screen, #communities-screen) [data-home-join-featured] .cm-grid[data-cm-grid="lead"] { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] { gap: 20px; }
+  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] {
+    grid-template-columns: repeat(auto-fill, minmax(max(var(--cm-card-min), (100% - (var(--cm-cols) - 1) * var(--cm-gap)) / var(--cm-cols)), 1fr));
+    gap: var(--cm-gap);
+  }
 }
 html:root :is(#home-screen, #communities-screen) :is([data-home-join-featured] .cm-grid[data-cm-grid="lead"], .cm-grid[data-cm-grid="pinned"]) {
   --cm-band-icon: 44px;
@@ -12991,8 +12997,8 @@ html:root :is(#home-screen, #communities-screen) [data-home-join-featured] .cm-c
 
 
 /* Joined: on a phone one list card, a row each (the row's title over its
-   second line, an icon tile, a chevron); from 768px two cards across, each
-   a row of its own. */
+   second line, an icon tile, a chevron); from 768px each a row of its own,
+   as many across as the shared card grid fits (up to four). */
 html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card {
   flex-direction: row;
   align-items: center;
@@ -13049,11 +13055,14 @@ html:root #communities-screen .cm-grid[data-cm-grid="joined"] :is(.cm-card-membe
   }
 }
 @media (min-width: 768px) {
-  html:root #communities-screen .cm-grid[data-cm-grid="joined"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+  html:root #communities-screen .cm-grid[data-cm-grid="joined"] {
+    grid-template-columns: repeat(auto-fill, minmax(max(var(--cm-card-min), (100% - (var(--cm-cols) - 1) * var(--cm-gap)) / var(--cm-cols)), 1fr));
+    gap: var(--cm-gap);
+  }
   html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card { padding: 12px 14px; }
-  /* There a card is one row: its name over one line of facts, what went live after a dot. */
-  html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-id { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--one-ink-2); font: var(--one-row-sub); }
-  html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-name { display: block; margin-bottom: 2px; overflow: hidden; text-overflow: ellipsis; }
+  /* There a card is one row: its name over its facts, what went live after a dot. The facts wrap between themselves when the row is narrow. */
+  html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-id { display: block; overflow: hidden; color: var(--one-ink-2); font: var(--one-row-sub); }
+  html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-name { display: block; margin-bottom: 2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   html:root #communities-screen .cm-grid[data-cm-grid="joined"] :is(.cm-card-members, .cm-card-live) { display: inline; }
   html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-live::before { content: "\00B7"; content: "\00B7" / ""; margin-inline: 0.3em; }
   html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-live-tick { display: none; }
@@ -32831,7 +32840,7 @@ html.in-side-panel.side-panel-beside-ai .dev-thread-kicker { display: none; }
     margin-top: var(--rail-rise);
     max-height: calc(100% - var(--pill-top)) !important;
   }
-  html:root:not(.thread-page-any) :is(.gc-tab-body, .dev-ws-side-body):not(.thread-page-any) > #dev-topic-thread:not(.thread-page-any) .dev-request:has(.dev-request-rail:not(:empty)) .dev-request-sheet > :is(.messages-composer, .messages-jump, .messages-status-line) {
+  html:root:not(.thread-page-any) :is(.gc-tab-body, .dev-ws-side-body):not(.thread-page-any) > #dev-topic-thread:not(.thread-page-any) .dev-request:has(.dev-request-rail:not(:empty)) .dev-request-sheet > :is(.messages-composer, [data-transcript-overlay="foot"], .messages-status-line) {
     margin-inline-end: calc(var(--thread-rail-w) + var(--thread-rail-gap));
   }
 }
@@ -34575,6 +34584,14 @@ html:root #platform-header:has(> .nav-drawer-untint) .nav-drawer-title-page { fo
   html:root #platform-header #header-title > span > span:has(> .header-place-name) { margin-inline-start: 2px; }
   html:root #platform-header #header-title > span > span:has(> .header-place-name) > #header-title-name { font-size: 17px; font-weight: 600; letter-spacing: -0.006em; line-height: 1.2; }
   html:root #platform-header .header-place-name { font-size: 12px; font-weight: 500; line-height: 1.2; color: var(--one-ink-2); opacity: 1; }
+  /* The name over its place is centred in the bar as it is seen: from the window's
+     top to the foot line 0.5rem above the bar's box bottom (#7434). Only the
+     stack moves: a bar whose name is the wordmark shows the place alone, and
+     that single line stays where it was. */
+  html:root body:not(:has(#app-view:not(.hidden)[data-app-surface="app"])) #platform-header #header-title > span:not(:has(> span > #header-title-name > svg)):has(> span > .header-place-name) {
+    position: relative;
+    top: -0.25rem;
+  }
 }
 
 /* ── THE DESKTOP BAR'S SUGGEST ── a secondary action: the sky tint, its words in the sky ink, no edge. */
@@ -34703,7 +34720,7 @@ html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody > .dev-w
 /* What you can do: Open app is the page's one sticker, Invite the flat second, the ⋯ a flat disc in the corner. */
 html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody > .dev-ws-hero-summary > .dev-ws-hero-row { margin-top: 0; }
 html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody > .dev-ws-hero-summary .dev-ws-hero-actions { gap: 10px; }
-html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-row :is(button, a):is([data-ws-community-open-app], [data-ws-community-join], [data-ws-invite-join], [data-ws-community-invite], [data-ws-community-audience-change]) {
+html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-row :is(button, a):is([data-ws-community-open-app], [data-ws-community-join], [data-ws-invite-join], [data-ws-community-invite], [data-ws-community-audience-change], [data-ws-community-open-editor]) {
   height: 44px;
   min-height: 0;
   padding: 0 20px;
@@ -34714,13 +34731,13 @@ html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-row :is(button, a):is(
   font-weight: 600;
   line-height: 1;
 }
-html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-row :is(button, a):is([data-ws-community-open-app], [data-ws-community-invite]) > svg { display: none; }
+html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-row :is(button, a):is([data-ws-community-open-app], [data-ws-community-invite], [data-ws-community-open-editor]) > svg { display: none; }
 /* The main one: Open app, or Join where it leads the row (then Open app is the flat second). */
 html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-row :is(button, a):is([data-ws-community-open-app], [data-ws-community-join], [data-ws-invite-join]) { background-color: var(--one-sun); color: #121a0e; box-shadow: var(--one-edge); }
 html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-row :is(button, a):is([data-ws-community-open-app], [data-ws-community-join], [data-ws-invite-join]):active:not(:disabled) { box-shadow: inset 0 0 0 1px var(--one-edge-line); transform: var(--one-press); }
-html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-row :is(button, a):is([data-ws-community-invite], [data-ws-community-audience-change]),
+html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-row :is(button, a):is([data-ws-community-invite], [data-ws-community-audience-change], [data-ws-community-open-editor]),
 html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-row:has([data-ws-invite-join]) :is(button, a)[data-ws-community-open-app] { background-color: var(--one-sky-tint); color: var(--one-sky-ink); box-shadow: none; }
-html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-row :is(button, a):is([data-ws-community-invite], [data-ws-community-audience-change]):active:not(:disabled),
+html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-row :is(button, a):is([data-ws-community-invite], [data-ws-community-audience-change], [data-ws-community-open-editor]):active:not(:disabled),
 html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-row:has([data-ws-invite-join]) :is(button, a)[data-ws-community-open-app]:active:not(:disabled) { transform: scale(0.97); filter: brightness(0.95); }
 html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-actions #dev-plus-btn {
   width: 36px;
@@ -34730,7 +34747,7 @@ html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-actions #dev-plus-btn 
   box-shadow: inset 0 0 0 1px var(--one-field-line);
 }
 @media (min-width: 768px) {
-  html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-row :is(button, a):is([data-ws-community-open-app], [data-ws-community-join], [data-ws-invite-join], [data-ws-community-invite], [data-ws-community-audience-change]) { height: 36px; padding: 0 16px; font-size: 15px; }
+  html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-row :is(button, a):is([data-ws-community-open-app], [data-ws-community-join], [data-ws-invite-join], [data-ws-community-invite], [data-ws-community-audience-change], [data-ws-community-open-editor]) { height: 36px; padding: 0 16px; font-size: 15px; }
   html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody > .dev-ws-hero-summary :is(.dev-ws-hero-id-sub, .dev-ws-hero-audience, .dev-ws-hero-lineage, .dev-ws-hero-member, .wip-hub-meta-people, .dev-ws-hero-active-n) { font-size: 13px; line-height: 18px; }
 }
 
@@ -35372,8 +35389,8 @@ html:root #dev-workshop .dev-ws-hero-summary .wip-hub-meta-people::before { cont
 /* ── THE HUB IN TWO COLUMNS, AND ITS DISCUSSION (owner, 26 Nov 2026) ── The hero and the community's picture stay as
    they are, across the page. Under them, from 1024px, the hub is two columns: a thin one of today's parts, one under
    another (For you, Recently live as a list, Top contributors), and the Discussion card filling the rest
-   (hub-discussion.tsx: #general drawn as posts with replies). Under 1024px it is one column: For you, the
-   Discussion, then the rest; on a phone the Discussion is a card of its newest posts that opens its own page. The
+   (hub-discussion.tsx: #general drawn as posts with replies), the whole of it at every width (the Discussion has no
+   page of its own since 6 Dec 2026). Under 1024px it is one column: For you, the Discussion, then the rest. The
    parts keep their own rules above; these only place them. */
 html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody .dev-ws-hub-cols { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody .dev-ws-hub-side { display: contents; }
@@ -35386,12 +35403,6 @@ html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody .dev-ws-
 /* The CHARTER section sits right after For you's parts and before the Discussion (request 7430). */
 html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody .dev-ws-hub-side > [data-ws-hub-charter] { order: 2; }
 html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody .dev-ws-hub-cols [data-ws-hub-for-you] > .dev-ws-foryou > * + * { margin-top: 0; }
-/* The full card, or on a phone the preview of it: both are in the page, one drawn. */
-html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody [data-ws-hub-discussion="preview"] { display: none; }
-@media (max-width: 767.98px) {
-  html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody [data-ws-hub-discussion="preview"] { display: flex; }
-  html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody [data-ws-hub-discussion="full"] { display: none; }
-}
 @media (min-width: 1024px) {
   html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody .dev-ws-hub-cols[data-ws-hub-cols="two"] {
     display: grid;
@@ -35550,10 +35561,15 @@ html:root :is(#dev-workshop, [data-discussion-host]) .dh-send {
 html:root :is(#dev-workshop, [data-discussion-host]) .dh-send:disabled { background-color: var(--one-quiet); color: var(--one-ink-3); }
 html:root :is(#dev-workshop, [data-discussion-host]) .dh-send svg { width: 16px; height: 16px; }
 html:root :is(#dev-workshop, [data-discussion-host]) .dh-send-failed { flex-basis: 100%; margin: 0 0 4px; font-size: 13px; color: var(--one-red); }
-/* A post's box wears the chat's formatting row along its top, so it is a
-   rounded card rather than a pill; files are attached with the paperclip
-   beside the send, and wait in the chat's strip under the words. */
+/* #7429: a post's box is one plain row like a Messages channel's, its round
+   + after the face opening Attach files and the chat's formatting row. The
+   bar stays the form's first child and is only hidden until Formatting opens
+   it (this block's own `display: flex` outranks the global
+   `.messages-format-bar:not([data-open])` rule), so the box is a pill while
+   the row is shut and a rounded card while it is open. The hub sets no
+   --messages-* surface, so the + menu wears the hub's own. */
 html:root :is(#dev-workshop, [data-discussion-host]) form.dh-composer-post { border-radius: 16px; padding-block-start: 0; }
+html:root :is(#dev-workshop, [data-discussion-host]) form.dh-composer-post:not(:has(> .dh-format-bar[data-open])) { border-radius: 22px; padding-block-start: 6px; }
 html:root :is(#dev-workshop, [data-discussion-host]) .dh-format-bar.messages-format-bar {
   display: flex;
   flex-basis: 100%;
@@ -35562,6 +35578,12 @@ html:root :is(#dev-workshop, [data-discussion-host]) .dh-format-bar.messages-for
   padding: 4px 0;
   border-block-end: 1px solid var(--one-hair);
 }
+html:root :is(#dev-workshop, [data-discussion-host]) .dh-format-bar.messages-format-bar:not([data-open]) { display: none; }
+html:root :is(#dev-workshop, [data-discussion-host]) .dh-add .messages-composer-action { width: 32px; height: 32px; color: var(--one-ink-2); }
+html:root :is(#dev-workshop, [data-discussion-host]) .dh-add .messages-composer-action:hover:not(:disabled) { background-color: var(--one-quiet); }
+html:root :is(#dev-workshop, [data-discussion-host]) .dh-add .messages-composer-menu { background: var(--one-surface); color: var(--one-ink); }
+html:root :is(#dev-workshop, [data-discussion-host]) .dh-add .messages-composer-menu button { color: var(--one-ink); }
+html:root :is(#dev-workshop, [data-discussion-host]) .dh-add .messages-composer-menu button:hover:not(:disabled) { background: var(--one-quiet); }
 html:root :is(#dev-workshop, [data-discussion-host]) .dh-attach {
   flex: none;
   display: inline-grid;
@@ -35734,8 +35756,8 @@ html:root :is(#dev-workshop, [data-discussion-host]) .dh-post-bone { display: fl
 html:root :is(#dev-workshop, [data-discussion-host]) .dh-bone { display: block; border-radius: 6px; background-color: var(--one-quiet); }
 html:root :is(#dev-workshop, [data-discussion-host]) .dh-bone-head { width: 40%; height: 18px; }
 html:root :is(#dev-workshop, [data-discussion-host]) .dh-bone-line { width: 85%; height: 14px; }
-/* THE PHONE'S CARD: its head is a door to the page, then the newest posts a line each with their reply counts, and
-   the box to start a post, which opens the page ready to write. */
+/* THE PREVIEW CARD (the signed-out project page's): its head is a door, then the newest posts a line each with their
+   reply counts, and the box to start a post. */
 html:root :is(#dev-workshop, [data-discussion-host]) .dh-preview-head { display: flex; align-items: center; gap: 8px; width: 100%; padding-block: 0; padding-inline: 0 12px; border: 0; background: none; text-align: start; color: inherit; }
 html:root :is(#dev-workshop, [data-discussion-host]) .dh-preview-head > .dev-ws-hub-discussion-head { flex: 1 1 auto; min-width: 0; }
 html:root :is(#dev-workshop, [data-discussion-host]) .dh-preview-go { flex: none; width: 17px; height: 17px; color: var(--one-ink-3); }

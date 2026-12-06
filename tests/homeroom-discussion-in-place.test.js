@@ -272,7 +272,9 @@ test('#3494: the Discussion tab turns for Homeroom too; its #general is the Disc
   // Homeroom's Discussion reads its #general conversation, as posts.
   const card = read('frontend/src/features/dev-board/workshop/hub-discussion.tsx');
   assert.match(card, /return conversationId \? conversationSource\(conversationId, slug\) : appSource\(slug, viewer\);/);
-  assert.match(LANDER, /\{\(tab === 'discussion' \|\| tab === 'posts'\) && slug \? \(\s*<DiscussionCard/);
+  // 6 Dec 2026: the Discussion is the hub's card, so there is no page for it.
+  assert.doesNotMatch(LANDER, /data-ws-discussion-page|mode="page"/);
+  assert.match(LANDER, /\{talkHere \? <DiscussionCard slug=\{slug\} name=\{projectName\} data=\{community\} mode="full" \/> : null\}/);
 });
 
 test('#3494: the room fills the tab edge to edge, as a project\'s own chat does', () => {

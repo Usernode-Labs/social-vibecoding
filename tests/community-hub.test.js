@@ -87,17 +87,18 @@ test('the sidebar reads Home, Messages, Communities, you; the phone\'s bar puts 
   assert.match(STORE, /communities: state\.conversations\.filter\(\(item\) => item\.kind === 'channel' && item\.unreadCount > 0\)\.length\s*\+ state\.discussions\.filter\(\(item\) => item\.section !== 'more' && \(item\.unreadCount \|\| 0\) > 0\)\.length,/);
 });
 
-test('a project page is its places, Hub, Needs you, Workshop and #general, with All items the Workshop\'s page (#852, #4417)', () => {
+test('a project page is its places, Hub, Needs you and Workshop, and the Discussion is the Hub\'s, with All items the Workshop\'s page (#852, #4417)', () => {
   const { pageParent, pageTitle } = loadTsx('frontend/src/features/dev-board/workshop/workshop.tsx');
   const places = loadTsx('frontend/src/features/dev-board/workshop/places.ts');
   const { placeRows } = loadTsx('frontend/src/features/dev-board/workshop/project-places.tsx');
-  // A project with no topics: the three pages, then its Discussion, #general
-  // as posts (26 Nov 2026), whose chat view lights it.
+  // The three pages, and nothing else: the Discussion is the Hub's card
+  // (6 Dec 2026), so no row names it and both its keys are the Hub.
   const rows = placeRows(null, 0);
   assert.deepEqual(rows.pages.map((p) => [p.key, p.label]), [['status', 'Hub'], ['needs', 'Needs you'], ['workshop', 'Workshop']]);
-  assert.deepEqual([rows.general.key, rows.general.label], ['discussion', 'Discussion']);
-  assert.equal(places.litPlace('posts'), 'discussion', 'its first address lights it');
-  assert.equal(places.placeName('discussion'), 'Discussion');
+  assert.equal(rows.general, undefined, 'no Discussion row');
+  assert.equal(places.litPlace('posts'), 'status', 'its first address is the Hub now');
+  assert.equal(places.litPlace('discussion'), 'status');
+  assert.equal(places.placeName('discussion'), 'Hub');
   assert.deepEqual(rows.topics, []);
   assert.equal(places.litPlace('all'), 'workshop', 'the Workshop stays lit over All items');
   assert.equal(pageParent('all'), 'workshop', 'All items goes back to the Workshop');
@@ -105,7 +106,7 @@ test('a project page is its places, Hub, Needs you, Workshop and #general, with 
   // Discussion), and a topic's channel by its own. A page's title is what
   // the English catalog holds for it.
   assert.deepEqual(['needs', 'workshop', 'all', 'discussion', 'c:onboarding', 'status'].map(pageTitle),
-    ['Needs you', 'Workshop', 'All items', 'Discussion', '#onboarding', 'Hub']);
+    ['Needs you', 'Workshop', 'All items', 'Hub', '#onboarding', 'Hub']);
   assert.equal(message('project:page.title.hub'), 'Hub');
   // The place bar on every page; All items adds its way back under it, the
   // first thing in its pinned head's one row (#4486), with no eyebrow, and
@@ -124,7 +125,7 @@ test('a project page is its places, Hub, Needs you, Workshop and #general, with 
   // column at every width, and no metrics card or chart anywhere on it.
   // Start a new change ended it until #852's review moved it into the
   // hero's ⋯ (tests/improve-action-deduplication.test.js).
-  const hub = LANDER.slice(LANDER.indexOf("{tab === 'status' ? ("), LANDER.indexOf("{(tab === 'discussion' || tab === 'posts') && slug ? ("));
+  const hub = LANDER.slice(LANDER.indexOf("{tab === 'status' ? ("), LANDER.indexOf("{/* ── A TOPIC'S CHANNEL, whole ──"));
   const order = ['<CommunityCard', '<FirstVersionCard', '<StartHereBanner', '<ForYouCard', '<RecentlyLive']
     .map((x) => hub.indexOf(x));
   assert.ok(order.every((n) => n >= 0), `all five on the hub: ${JSON.stringify(order)}`);
@@ -144,7 +145,11 @@ test('a project page is its places, Hub, Needs you, Workshop and #general, with 
     'Needs you only while a vote is owed; one quiet line in its place otherwise, naming the open requests nobody has picked up as the way to the Workshop (Needs you is votes alone)');
   assert.match(read(HUB), /const claims = Math\.max\(0, Number\(unclaimed\) \|\| 0\);/, 'the requests are the view model\'s unclaimed count, not queue rows');
   // Each row is a door to its place.
-  assert.match(hub, /onNeeds=\{\(\) => openTab\('needs'\)\}\s+onWork=\{\(\) => openTab\('workshop'\)\}\s+onDiscussion=\{\(\) => openTab\('discussion'\)\}/);
+  // The Discussion row's door is App.openDiscussionInHub (6 Dec 2026): it
+  // opens the Hub, brought to the Discussion card, since the Discussion has
+  // no page of its own.
+  assert.match(hub, /onNeeds=\{\(\) => openTab\('needs'\)\}\s+onWork=\{\(\) => openTab\('workshop'\)\}\s+onDiscussion=\{openDiscussion\}/);
+  assert.match(LANDER, /if \(app\?\.openDiscussionInHub\) app\.openDiscussionInHub\(v\.slug\);/, 'the door opens the Discussion on the Hub');
   assert.match(hub, /<RecentlyLive slug=\{slug\} rows=\{v\.recentLive\} onAll=\{\(\) => \{ if \(newWorkshop\) openCard\('done'\); openTab\('workshop'\); \}\} own=\{ownLive\} ident=\{recentIdent\} month=\{community\?\.activity\?\.shipped_month\} \/>/, 'All in Workshop is the Workshop place, and so is "N more live this month"');
   const { ForYouCard } = loadTsx(HUB);
   const quiet = renderToHtml(createElement(ForYouCard, {
@@ -179,12 +184,14 @@ test('a project page is its places, Hub, Needs you, Workshop and #general, with 
   assert.match(av, /WORKSHOP_TABS: \['status', 'discussion', 'workshop', 'needs', 'all', 'plan', 'charter', 'posts', 'bot'\],/);
   // #4417: and so is a topic's channel, `c:<handle>`, a place like the others.
   assert.match(av, /_isWorkshopPlace\(key\) \{\n\s*return AppView\.WORKSHOP_TABS\.indexOf\(key\) !== -1\n\s*\|\| \(typeof key === 'string' && AppView\.WORKSHOP_CHANNEL_RE\.test\(key\)\);/);
-  // 26 Nov 2026: the plan is not reopened on; the Discussion (`posts`) is a
-  // place of its own, so it is, and it lights its own row.
+  // 26 Nov 2026: the plan is not reopened on; a place is. 6 Dec 2026: the
+  // Discussion is not a page at all, so its keys are canonicalised to the Hub.
   assert.match(av, /const next = AppView\._isWorkshopPlace\(key\) && key !== 'plan' \? AppView\._canonicalPlace\(key\) : 'status';/);
   assert.match(av, /if \(AppView\._isWorkshopPlace\(stored\) && stored !== 'plan'\) return AppView\._canonicalPlace\(stored\);/);
   const { litPlace } = loadTsx('frontend/src/features/dev-board/workshop/places.ts');
-  assert.equal(litPlace('posts'), 'discussion', 'the Discussion\'s first address lights its row');
+  assert.equal(litPlace('posts'), 'status', 'the Discussion\'s first address is the Hub now');
+  assert.equal(av.match(/_canonicalPlace\(key\) \{\n\s*if \(key === 'discussion' \|\| key === 'posts'\) return 'status';/).length, 1,
+    'and both its keys are drawn as the Hub');
   assert.equal(litPlace('plan'), 'status', 'Hub stays lit over the plan');
   assert.equal(litPlace('all'), 'workshop');
   assert.equal(litPlace('bot'), 'workshop', 'and over the bot\'s slots');
