@@ -7985,14 +7985,22 @@ function defaultFooter(user) {
  * `slug` is the project the request is on (the related requests are on its
  * board); `screenshotIds` are the ids copied into issue_screenshots.
  */
-function requestBody({ details, username, extras = null, screenshotIds = [], files = [], domain = '', footer = null, slug = null }) {
+function requestBody({ details, username, extras = null, screenshotIds = [], files = [], domain = '', footer = null, slug = null, report = null }) {
   const plain = [
     details || '',
     '',
     '---',
     footer || defaultFooter({ username }),
   ].join('\n').trim();
-  if (!extras || footer) return plain;
+  if (!extras || footer) {
+    // #7437: a report's pictures go between its words and its footer, even
+    // though the report has a footer of its own.
+    const embed = report && Array.isArray(screenshotIds) && screenshotIds.length
+      ? require('../routes/feedback').buildScreenshotsEmbed(screenshotIds, domain)
+      : '';
+    if (!embed) return plain;
+    return [details || '', embed.trim(), '', '---', footer || defaultFooter({ username })].join('\n').trim();
+  }
   const base = domain ? `https://${domain}` : '';
   const link = (toSlug, n) => `${base}/#app/${encodeURIComponent(toSlug)}/dev/issues/${Number(n)}`;
   const sections = [];
@@ -8071,6 +8079,38 @@ async function copyRequestPictures(pool, { ids, conversationId, userId }) {
 }
 
 /**
+ * #7437: copy pictures attached to the messages a thread turn answered into
+ * the report's own store (issue_screenshots), as copyRequestPictures does for
+ * a draft. Ones gone from the thread are skipped and logged. Resolves the
+ * new issue_screenshots ids, in the order offered.
+ */
+async function copyThreadPictures(pool, { appId, ids, userId }) {
+  const wanted = Array.isArray(ids) ? [...new Set(ids.map(String))].slice(0, MAX_DRAFT_ATTACHMENTS) : [];
+  if (!wanted.length || !appId) return [];
+  const { rows } = await pool.query(
+    `SELECT id, content_type, size_bytes, data FROM chat_message_attachments
+      WHERE id = ANY($1::text[]) AND app_id = $2 AND kind = 'image'`,
+    [wanted, Number(appId)],
+  );
+  const by = new Map(rows.map((row) => [String(row.id), row]));
+  const out = [];
+  for (const id of wanted) {
+    const row = by.get(id);
+    if (!row) {
+      log.info('homeroom-bot-mayor', 'A picture named for a report is gone from the thread; filing without it', { userId, pictureId: id });
+      continue;
+    }
+    const copy = crypto.randomBytes(16).toString('hex');
+    await pool.query(
+      `INSERT INTO issue_screenshots (id, user_id, content_type, size_bytes, data) VALUES ($1, $2, $3, $4, $5)`,
+      [copy, Number(userId), row.content_type, Number(row.size_bytes) || row.data.length, row.data],
+    );
+    out.push(copy);
+  }
+  return out;
+}
+
+/**
  * #7136: copy the files the draft carries (anything but a picture) into the
  * request's own store, so its build can save them even if the chat message is
  * deleted. Ones gone from the chat are skipped, as pictures are; each is
@@ -8130,6 +8170,11 @@ async function copyRequestFiles(pool, { ids, conversationId, userId }) {
 async function fileRequest(pool, config, {
   user, app, title, details, settings, deps = {}, askedText = null, footer = null, reason = 'dm_request', fileKey = null,
   extras = null, conversationId = null, hold = null,
+  // #7437: a bug Homeroom bot found itself, filed on Homeroom's own board
+  // under its own name: `user` is the bot, and `report.pictureIds` are the
+  // pictures on the messages it answered. It is recorded as the bot's own
+  // report (`payload.botReport`), never queued, and its body carries them.
+  report = null,
 }) {
   const github = deps.github || require('./github');
   const ws = deps.ws || require('./ws');
@@ -8177,9 +8222,12 @@ async function fileRequest(pool, config, {
   if (recovered) await holdIt();
   // #6251: the pictures get their own copy in the request's store before
   // the issue is made, so the body can link them; a retry files no second.
-  const screenshotIds = !recovered && extras
-    ? await copyRequestPictures(pool, { ids: extras.attachmentIds, conversationId, userId: user.id })
-    : [];
+  // #7437: a report carries the pictures on the messages it answered.
+  const screenshotIds = !recovered && report
+    ? await copyThreadPictures(pool, { appId: report.from?.appId, ids: report.pictureIds, userId: user.id })
+    : !recovered && extras
+      ? await copyRequestPictures(pool, { ids: extras.attachmentIds, conversationId, userId: user.id })
+      : [];
   // #7136: the files it carries get their own copy too, before the issue is
   // made, so the body can name them by the id the build fetches; a retry
   // files no second.
@@ -8190,6 +8238,7 @@ async function fileRequest(pool, config, {
   const body = requestBody({
     details, username: user.username, extras: extras && !footer ? extras : null,
     screenshotIds, files: copiedFiles, domain: domainOf(deps), footer, slug: app.slug,
+    report: report ? { from: report.from || null } : null,
   });
   if (!recovered) {
     const m = repoRef.ownerRepo(app.repo_url);
@@ -8199,10 +8248,23 @@ async function fileRequest(pool, config, {
     });
     issueNumber = Number(created?.number);
     if (!Number.isInteger(issueNumber) || issueNumber <= 0) throw new Error('invalid issue number');
+    // #7437: a report says in its row that Homeroom bot filed it, and where
+    // it was working (the hourly limit counts these).
+    const payload = {
+      ...(fileKey ? { fileKey: String(fileKey) } : {}),
+      ...(report ? {
+        botReport: {
+          app: report.from?.app || null,
+          placeType: report.from?.place?.type || null,
+          placeRef: report.from?.place?.ref == null ? null : Number(report.from.place.ref),
+          withUserId: Number(report.from?.withUserId) || null,
+        },
+      } : {}),
+    };
     const { rows: issueRows } = await pool.query(
       `INSERT INTO issues (app_id, github_issue_number, title, description, kind, payload, created_by)
        VALUES ($1, $2, $3, $4, 'general', $6, $5) RETURNING id`,
-      [app.id, issueNumber, title, body, user.id, JSON.stringify(fileKey ? { fileKey: String(fileKey) } : {})],
+      [app.id, issueNumber, title, body, user.id, JSON.stringify(payload)],
     );
     issueId = issueRows[0]?.id;
     await holdIt();
@@ -8223,14 +8285,19 @@ async function fileRequest(pool, config, {
       ).catch((err) => log.warn('homeroom-bot-mayor', 'Could not stamp a request\'s files', { app: app.slug, err: err.message }));
     }
   }
-  await pool.query(
-    `INSERT INTO homeroom_bot_requesters (app_id, issue_number, user_id, issue_title, asked_text)
-     VALUES ($1, $2, $3, $4, $5)
-     ON CONFLICT (app_id, issue_number) DO UPDATE SET user_id = EXCLUDED.user_id, issue_title = EXCLUDED.issue_title,
-       asked_text = COALESCE(EXCLUDED.asked_text, homeroom_bot_requesters.asked_text)`,
-    [app.id, issueNumber, user.id, title, askedText ? clip(askedText, 2000) : null],
-  );
-  if (!requesterKnown) {
+  // #7437: the bot is not a requester to be told about its own report, and a
+  // retry after a restart finds the row already filed, so neither its
+  // requester row nor its notices are written twice.
+  if (!report) {
+    await pool.query(
+      `INSERT INTO homeroom_bot_requesters (app_id, issue_number, user_id, issue_title, asked_text)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (app_id, issue_number) DO UPDATE SET user_id = EXCLUDED.user_id, issue_title = EXCLUDED.issue_title,
+         asked_text = COALESCE(EXCLUDED.asked_text, homeroom_bot_requesters.asked_text)`,
+      [app.id, issueNumber, user.id, title, askedText ? clip(askedText, 2000) : null],
+    );
+  }
+  if (!requesterKnown && !(report && recovered)) {
     // The people who follow new requests on the project, and (#3952) the
     // people it names with @, in their words: once each (#4271). Never rejects.
     try {
@@ -8241,7 +8308,11 @@ async function fileRequest(pool, config, {
     ws.pushIssueUpdate?.({ action: 'created', appSlug: app.slug, appId: app.id, issueId, kind: 'general' });
   }
   let queueId = null;
-  if (hold) {
+  if (report) {
+    // #7437: never queued to be built, or paid from anyone's week: a report
+    // is triaged like any other request on the board.
+    if (!recovered) botModule(deps).noteIssueActivity({ appId: app.id, issueNumber, reason: 'created' });
+  } else if (hold) {
     // Posted, not started: the bot is told nothing.
   } else if (liveModule(deps).isLiveFor(settings, app)) {
     // An upsert, so a retry puts it first once. Durable work (`fileKey`) is

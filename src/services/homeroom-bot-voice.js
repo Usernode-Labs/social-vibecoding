@@ -1238,7 +1238,7 @@ async function runTurn(pool, config, { appId, place, through = 0, sorry = false,
     return finishWith('replied');
   }
   const out = await converse(pool, cfg, {
-    app, place, bot, settings, messages, fresh, addressed, deps, record, mark, resumed: !!keptIds,
+    app, place, bot, settings, messages, fresh, addressed, deps, record, mark, turnId, resumed: !!keptIds,
   });
   record.replyId = out?.messageId || null;
   await restOfChat();
@@ -1496,6 +1496,7 @@ function systemPrompt({ app, place, tools, today = new Date(), platformRules = n
     // #6413: never answer an ask it cannot do with a silent re-read.
     '- When somebody asks for something none of your tools can do, say so plainly and say what you can do instead, rather than reading the request again.',
     has('offer_request') ? '- Offer to file a request in their words when somebody asks for a change to the app that none of your changes up for a vote covers (offer_request). Nothing is filed until they tap File it under your reply: say so, and never say it was filed. Write it as a request in its own right, for somebody who has not seen this thread: what is asked, why it matters, how it fits what the project already does, and what is still undecided. Never refer to, or say it replaces or revises, an earlier draft.' : null,
+    has('report_issue') ? '- When you find a bug in Homeroom itself while working here, such as its review screenshots, checks or builds, report it on Homeroom\'s own board yourself (report_issue). It is filed at once under your name. Give its link in your reply. If the result says it was already reported, give that request\'s link instead. Never say you cannot file a bug report. A change somebody asks for is not a bug you found: that is offer_request where it is offered.' : null,
     has('offer_copy_request') ? '- When the person who asked for this request, or the project\'s creator or an admin, wants it on Homeroom\'s own board as well, offer it (offer_copy_request). Nothing is filed until they tap Put it on Homeroom\'s board, and this request stays open here: say so.' : null,
     has('request_detail') ? '- Read the story of one of this project\'s requests (request_detail).' : null,
     has('read_message') ? '- Read one message of this thread in full (read_message).' : null,
@@ -1669,6 +1670,53 @@ const QUIET_TOOL = fn('stay_quiet', 'Say nothing: the newest messages are people
   why: { type: 'string', description: 'Why, in a few words, for the record.' },
 }, []);
 
+// #7437: a bug in Homeroom itself, found while working here, filed on
+// Homeroom's own board under the bot's own name (runTool's report_issue).
+const REPORT_ISSUE_TOOL = fn('report_issue', 'Report a bug in Homeroom itself that you found while working here (its screenshots, checks, builds, pages), as a request on Homeroom\'s own board under your own name. Filed at once. Never for a change somebody asks for (offer_request), and never when you found nothing wrong.', {
+  title: { type: 'string', description: 'A short title: an imperative action, 5 to 10 words.' },
+  found: { type: 'string', description: 'What went wrong and where it showed, for somebody who never saw this thread.' },
+  expected: { type: 'string', description: 'Optional: what should have happened.' },
+  pictures: { type: 'boolean', description: 'Optional: carry the images attached to the messages this turn answers.' },
+}, ['title', 'found']);
+
+// #7437: how many bugs the bot files across Homeroom in one hour.
+const REPORTS_PER_HOUR = 5;
+
+/**
+ * Pure (#7437): whether two titles name the same request: the same words in
+ * the same order, or the same meaningful words (request-similarity.js
+ * titleWords). Used to file a bug the bot found once.
+ */
+function sameTitle(a, b) {
+  const norm = (text) => String(text || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  if (norm(a) === norm(b)) return true;
+  const words = require('./request-similarity').titleWords;
+  const mine = words(a);
+  const theirs = words(b);
+  return mine.size > 0 && mine.size === theirs.size && [...mine].every((word) => theirs.has(word));
+}
+
+/**
+ * Pure (#7437): a reply with the link to the report it filed or found
+ * already open, unless the reply already names it. The link always reaches
+ * the thread, in the bot's one reply.
+ */
+function withReportLine(text, reported) {
+  const n = Number(reported?.number);
+  if (!text || !(n > 0) || String(text).includes(`#${n}`)) return text;
+  const said = `${reported.already ? 'It\'s already reported' : 'I reported it'} on Homeroom's board as request `
+    + `[#${n}](${reported.link}).`;
+  return `${text}\n\n${said}`;
+}
+
+/** Pure (#7437): the page of the thread a report came from, for its footer. */
+function threadLink(domain, app, place) {
+  const base = `https://${domain}/#app/${encodeURIComponent(app.slug)}`;
+  if (place?.type === 'issue') return require('./homeroom-bot-move').requestLink(domain, app.slug, place.ref);
+  if (place?.type === 'session') return `${base}/dev/changes/${Number(place.ref)}`;
+  return `${base}/dev/chat`;
+}
+
 /**
  * Pure: the tools a turn in `place` may use, from what the place is and
  * what is in it: its own change (`ownChange`), a change it built for the
@@ -1686,11 +1734,15 @@ function toolsFor(place, {
   // #6684: the person writing asked for this request (or owns its project)
   // and the bot is building it now: their comment may reach the build.
   steerable = false,
+  // #7437: the bot's own account exists, so it may report a bug it found in
+  // Homeroom itself on Homeroom's own board under its name.
+  botAccount = false,
 } = {}) {
   const tools = [
     place.type === 'issue' || place.type === 'session' ? replyToolWithSuggestions() : REPLY_TOOL,
     QUIET_TOOL,
   ];
+  if (botAccount) tools.push(REPORT_ISSUE_TOOL);
   // #6534: the group reads a request's, a change's and a reply thread, so
   // pictures it made or rendered this turn may go under its reply there.
   if (ATTACH_PLACES.includes(place.type)) {
@@ -2113,7 +2165,7 @@ async function scopedPlatformCall(pool, platform, app, name, args, botId = null)
  * The model's turn in a place: context, tools, the claims check, one reply
  * (or nothing). Resolves { outcome, messageId }.
  */
-async function converse(pool, cfg, { app, place, bot, settings, messages, fresh, addressed, deps, record, mark = null, resumed = false }) {
+async function converse(pool, cfg, { app, place, bot, settings, messages, fresh, addressed, deps, record, mark = null, turnId = null, resumed = false }) {
   const mayor = mayorModule(deps);
   const last = addressed[addressed.length - 1];
   const speaker = last.speaker;
@@ -2154,9 +2206,11 @@ async function converse(pool, cfg, { app, place, bot, settings, messages, fresh,
     requestChange: requestChange?.status === 'promoted', openChangeCount: open.length, platform: !!platform,
     planWaiting, planStopped, steerable,
     picturesAllowed: threadPictures.offered({ user: speaker, settings }),
+    // #7437: a bug it finds in Homeroom itself is filed under its own name.
+    botAccount: !!bot,
   });
   const ctx = {
-    user: speaker, bot, settings, config: cfg, deps, app, place, change, requestChange, open,
+    user: speaker, bot, settings, config: cfg, deps, app, place, change, requestChange, open, turnId, addressed,
     cards: [], appIds: new Set([Number(app.id)]), offer: null, reply: null, quiet: false,
     // #6534: the files this turn stored for its reply, in send order.
     attached: [],
@@ -2417,6 +2471,9 @@ async function converse(pool, cfg, { app, place, bot, settings, messages, fresh,
     text = 'Sorry, I couldn\'t answer just now. Ask me again in a minute.';
     record.outcome = 'fallback';
   }
+  // #7437: the link to a report it filed or found already open reaches the
+  // thread, in its one reply and never as a separate post.
+  text = withReportLine(text, ctx.reported);
   // Only beside words it still says: a cut claim, a "not done yet" or the
   // fallback line would leave the copy saying what the words no longer do.
   const ownHtml = threadReplyHtml({ finalReply, text, asWritten, checkedProblems: ctx.checkedProblems, offer: ctx.offer });
@@ -2911,6 +2968,76 @@ async function runTool(pool, ctx, name, args, { platform = null } = {}) {
             similarNote: 'These open requests on this project look like the same thing: say so, by number, so they can add to one instead of filing a second.',
           } : {}),
         };
+      }
+      // #7437: a bug in Homeroom itself, found while working here, is filed
+      // on Homeroom's own board under the bot's own name, at once.
+      case 'report_issue': {
+        if (ctx.reported) return { error: 'One report per reply.' };
+        const title = clip(withoutEmDashes(String(args.title || '').replace(/\s+/g, ' ')), 120);
+        const found = String(args.found || '').trim();
+        const expected = String(args.expected || '').trim();
+        if (title.length < 3 || found.length < 20) {
+          return { ok: false, error: 'Nothing to report: say what you found going wrong. Nothing was filed.' };
+        }
+        const moveSvc = require('./homeroom-bot-move');
+        const target = await moveSvc.platformApp(pool, deps).catch(() => null);
+        const bot = ctx.bot || await dmModule(deps).botAccount(pool).catch(() => null);
+        if (!target || !bot?.id) {
+          return { ok: false, error: 'Homeroom\'s own board is not available right now. Nothing was filed.' };
+        }
+        const domain = domainOf(deps);
+        // What is already open and the same: filed once.
+        const similar = await require('./request-similarity').openSimilar(target, title, { github: deps.github });
+        const already = similar.find((r) => sameTitle(r.title, title));
+        if (already) {
+          const link = moveSvc.requestLink(domain, target.slug, already.number);
+          ctx.reported = { number: already.number, link, already: true };
+          return { ok: true, already: true, number: already.number, link };
+        }
+        // At most a few an hour, so a confused turn cannot flood the board.
+        const { rows: [counted] } = await pool.query(
+          `SELECT COUNT(*)::int AS n FROM issues
+            WHERE created_by = $1 AND payload ? 'botReport' AND created_at > NOW() - INTERVAL '1 hour'`,
+          [bot.id],
+        );
+        if (Number(counted?.n) >= REPORTS_PER_HOUR) {
+          return { ok: false, error: 'I\'ve reported several bugs in the last hour already. Nothing was filed.' };
+        }
+        // The pictures on the messages this turn answers, when it asked for them.
+        let pictureIds = [];
+        if (args.pictures === true) {
+          const ids = (ctx.addressed || []).map((a) => Number(a.message?.id)).filter((n) => Number.isInteger(n) && n > 0);
+          if (ids.length) {
+            const { rows } = await pool.query(
+              `SELECT id FROM chat_message_attachments
+                WHERE app_id = $1 AND kind = 'image' AND message_id = ANY($2::int[])
+                ORDER BY created_at, id`,
+              [app.id, ids],
+            );
+            pictureIds = rows.map((row) => String(row.id));
+          }
+        }
+        const footer = `Reported by Homeroom bot while working in [the thread](${threadLink(domain, app, place)}) on ${app.name || app.slug}, with @${user.username}.`;
+        try {
+          const filed = await mayor.fileRequest(pool, configOf(ctx.config), {
+            user: bot, app: target, title,
+            details: expected ? `${found}\n\nExpected: ${expected}` : found,
+            settings: ctx.settings, deps, footer, reason: 'bot_report',
+            fileKey: ctx.turnId ? `bot-report:${ctx.turnId}` : null,
+            report: { pictureIds, from: { app: app.slug, appId: app.id, place, withUserId: user.id } },
+          });
+          const link = moveSvc.requestLink(domain, target.slug, filed.issueNumber);
+          ctx.reported = { number: Number(filed.issueNumber), link };
+          return {
+            ok: true,
+            number: Number(filed.issueNumber),
+            link,
+            said: 'Filed on Homeroom\'s board under your name. Give its link in your reply.',
+            ...(similar.length ? { similarOpen: similar } : {}),
+          };
+        } catch {
+          return { ok: false, error: 'Homeroom\'s board could not be reached. Nothing was filed.' };
+        }
       }
       case 'make_pictures':
         if (!ATTACH_PLACES.includes(place.type)) return { error: 'Pictures are not attached here.' };
@@ -4535,6 +4662,8 @@ module.exports = {
   transcriptLine,
   attachedFiles,
   placePictures,
+  withReportLine,
+  sameTitle,
   changeRef,
   systemPrompt,
   requestMd,
