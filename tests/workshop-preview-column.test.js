@@ -152,6 +152,40 @@ test('the Workshop wiring: the item\'s panel and the chat beside the List both p
   assert.match(css, /#dev-ws-chat:has\(> \.dev-ws-chat-preview\) \{ flex-direction: row; \}/);
 });
 
+// 6 Dec 2026: the line between the private thread and its preview is a drag
+// bar, as the Homeroom bot tab's is: it sets the preview's width, the thread
+// takes the rest, and this device remembers the choice under the Workshop's
+// own key (the tab's room is a different one).
+test('the Workshop: the line between the thread and its preview is a drag bar', () => {
+  const chat = read('frontend/src/features/dev-board/list/beside-chat.tsx');
+  assert.match(chat, /import \{ SidePanelDivider \} from '\.\.\/\.\.\/side-panel\/side-panel';/);
+  assert.match(chat, /const previewRef = useRef<HTMLElement \| null>\(null\);/);
+  // Its probe reads the preview's own box, with the floors of what stands
+  // beside it: the thread's alone, or the List's, the thread's and the page's
+  // chrome when the three columns are side by side.
+  assert.match(chat, /const neighbourMin = layout === 'three'\s+\? WORKSHOP_FLOORS\.list \+ WORKSHOP_FLOORS\.thread \+ WORKSHOP_FLOORS\.chrome\s+: WORKSHOP_FLOORS\.thread;/);
+  assert.match(chat, /return \{ \.\.\.probe, neighbourMin, selfMin: MIN_PANEL_W, endAt: inlineStartOf\(box\) \+ box\.width \};/);
+  // Drawn inside the section before what it holds, and never when the preview
+  // has the whole screen.
+  const section = chat.slice(chat.indexOf('<section'), chat.indexOf('</section>'));
+  assert.match(section, /ref=\{previewRef\}\s+id="dev-ws-chat-preview"/);
+  assert.match(section, /\{layout === 'full' \? null : \(\s+<SidePanelDivider[\s\S]*?id="ws-preview-divider"[\s\S]*?controls="dev-ws-chat-preview"[\s\S]*?widthKey=\{WS_PREVIEW_WIDTH_KEY\}[\s\S]*?probe=\{wsPreviewProbe\}/);
+  assert.ok(section.indexOf('<SidePanelDivider') < section.indexOf('<DetailPane'), 'the bar is before what the preview holds');
+
+  const resize = read('frontend/src/features/side-panel/resize.ts');
+  assert.match(resize, /export const WS_PREVIEW_WIDTH_KEY = 'usernode_ws_preview_w_v1';/);
+  assert.match(resize, /\[WS_PREVIEW_WIDTH_KEY\]: '--ws-preview-chosen-w',/);
+
+  // The preview takes the remembered width, its default still the even half,
+  // and the thread keeps its 360px; the bar stands on the section's edge.
+  const css = read('public/css/app.css');
+  assert.match(css, /#dev-ws-chat \{[^}]*--ws-preview-w: clamp\(320px, var\(--ws-preview-chosen-w, 50%\), calc\(100% - 360px\)\);/);
+  assert.match(css, /#dev-ws-chat > \.dev-ws-chat-preview \{\s+position: relative; flex: 0 0 var\(--ws-preview-w\);/);
+  assert.doesNotMatch(css, /#dev-ws-chat > \.dev-ws-chat-preview \{[^}]*flex: 1 1 50%/);
+  assert.match(css, /#dev-ws-chat > \.dev-ws-chat-preview > #ws-preview-divider \{\s+position: absolute; inset-inline-start: calc\(var\(--divider-w\) \/ -2\); inset-inline-end: auto;\s+top: 28px; bottom: 12px;/);
+  assert.match(css, /#dev-ws-chat > \.dev-ws-chat-preview\[data-ws-chat-preview="full"\] > #ws-preview-divider \{ display: none; \}/);
+});
+
 // 4 Dec 2026: NEW CHAT NEVER LEAVES THE PROJECT. Under 1180px (and on a
 // phone) there is no room beside the Workshop for the chat, and New chat, or
 // a private thread's row, went to the All workshop threads page instead,

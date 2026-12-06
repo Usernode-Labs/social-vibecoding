@@ -102,6 +102,15 @@ export const AI_PREVIEW_COLUMN_WIDTH_KEY = 'usernode_ai_preview_col_w_v1';
 export const AI_PREVIEW_WIDTH_KEY = 'usernode_ai_preview_w_v1';
 
 /**
+ * The preview's width beside a private thread in a project's Workshop
+ * (6 Dec 2026, features/dev-board/list/beside-chat.tsx): its own key and
+ * property, because the Workshop's column has a different room from the
+ * Homeroom bot tab's, and a width dragged on one page should not move the
+ * preview on the other.
+ */
+export const WS_PREVIEW_WIDTH_KEY = 'usernode_ws_preview_w_v1';
+
+/**
  * The same two edges while the column beside a new chat only waits for a
  * live preview (27 Nov 2026, features/messages/live-start-pane.tsx): the
  * chat's width and the waiting column's, kept apart from a real preview's.
@@ -145,6 +154,7 @@ const WIDTH_PROPERTY: Record<string, string> = {
   [AI_MAIN_WIDTH_KEY]: '--ai-main-chosen-w',
   [AI_PREVIEW_COLUMN_WIDTH_KEY]: '--ai-col-chosen-w',
   [AI_PREVIEW_WIDTH_KEY]: '--ai-preview-chosen-w',
+  [WS_PREVIEW_WIDTH_KEY]: '--ws-preview-chosen-w',
   [AI_LIVE_COLUMN_WIDTH_KEY]: '--ai-live-col-chosen-w',
   [AI_LIVE_PREVIEW_WIDTH_KEY]: '--ai-live-preview-chosen-w',
 };

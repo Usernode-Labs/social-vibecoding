@@ -36751,12 +36751,30 @@ html:root[data-ws-chat-over] body > .dev-ws-side {
    beside-chat.tsx), drawn as cards as the tab's is. */
 html[data-ws-preview="three"] body { --dev-ws-side-list-w: 360px !important; }
 #dev-ws-chat:has(> .dev-ws-chat-preview) { flex-direction: row; }
-#dev-ws-chat:has(> .dev-ws-chat-preview) > .ai-main-pane { flex: 1 1 50%; min-width: 0; }
+#dev-ws-chat {
+  /* THE PREVIEW'S WIDTH IS ITS OWN KNOB (6 Dec 2026, beside-chat.tsx): the
+     bar between the thread and the preview writes `--ws-preview-chosen-w`
+     (features/side-panel/resize.ts); until one is chosen the preview takes
+     half the column, as before. It is never narrower than the preview's
+     floor, nor wider than leaves the thread its own 360px. */
+  --ws-preview-w: clamp(320px, var(--ws-preview-chosen-w, 50%), calc(100% - 360px));
+}
+#dev-ws-chat:has(> .dev-ws-chat-preview) > .ai-main-pane { flex: 1 1 0; min-width: 0; }
 #dev-ws-chat > .dev-ws-chat-preview {
-  position: relative; flex: 1 1 50%; min-width: 0; min-height: 0;
+  position: relative; flex: 0 0 var(--ws-preview-w); min-width: 0; min-height: 0;
   display: flex; flex-direction: column;
   padding: 8px 12px 12px 4px;
 }
+/* The bar stands on the section's inline-start edge, half over the thread and
+   half over the preview, from below the card's rounded corner to its foot: the
+   shared `.side-panel-divider` grip and hover bar, tied to the section rather
+   than to the window. It is never drawn when the preview has the whole
+   screen (the element is not rendered there either; this is the guard). */
+#dev-ws-chat > .dev-ws-chat-preview > #ws-preview-divider {
+  position: absolute; inset-inline-start: calc(var(--divider-w) / -2); inset-inline-end: auto;
+  top: 28px; bottom: 12px;
+}
+#dev-ws-chat > .dev-ws-chat-preview[data-ws-chat-preview="full"] > #ws-preview-divider { display: none; }
 #dev-ws-chat > .dev-ws-chat-preview :is(.detail-card-head, .detail-card-body) {
   border-radius: 20px;
   background: var(--detail-card);

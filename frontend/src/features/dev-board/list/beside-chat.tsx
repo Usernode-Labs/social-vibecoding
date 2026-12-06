@@ -23,7 +23,7 @@
  * tab's column rules, scoped to `#dev-ws-chat` too.
  */
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 import { EmbeddedConversation } from '../../messages';
@@ -34,7 +34,10 @@ import { knownBotConversation, noteBotConversation } from '../../ai/door';
 import { liveStartWaiting } from '../../messages/new-chat-carry';
 import { ListScopeContext } from '../../ai/list-closed';
 import { closeDetail, detailEntry, useDetail, useDetailLayout, type DetailEntry } from '../../ai/detail';
+import { WORKSHOP_FLOORS } from '../../detail/arrangement';
 import { DetailPane } from '../../detail/detail-pane';
+import { SidePanelDivider } from '../../side-panel/side-panel';
+import { MIN_PANEL_W, WS_PREVIEW_WIDTH_KEY, inlineStartOf, probeLayout } from '../../side-panel/resize';
 import { useMessages } from '../../../lib/i18n/react';
 import { WS_LIST, restoreWsList, useWsPreview } from '../workshop/list-closed';
 import { SideDivider } from '../workshop/side-divider';
@@ -117,6 +120,24 @@ export function BesideChat({ botId, slug, at, over = false }: {
   const rootId = threadOpen ? snap.route.threadRootId : null;
   const previewHere = chatPreviewHere(detail, botId, rootId);
   useWsPreview(previewHere ? layout : null);
+  // THE LINE BETWEEN THE THREAD AND ITS PREVIEW IS A BAR (6 Dec 2026), as
+  // the tab's is (#6359): dragging it sets the preview's width and the thread
+  // takes the rest. Its probe reads the preview's own box as the tab's does,
+  // with the thread's floor as its neighbour — or, where the three columns
+  // stand side by side, the List's and the thread's floors and the page's
+  // chrome together, so the List keeps its own width while the bar is
+  // dragged. In the whole-screen layout there is no line to hold.
+  const previewRef = useRef<HTMLElement | null>(null);
+  const wsPreviewProbe = useCallback(() => {
+    const probe = probeLayout();
+    const neighbourMin = layout === 'three'
+      ? WORKSHOP_FLOORS.list + WORKSHOP_FLOORS.thread + WORKSHOP_FLOORS.chrome
+      : WORKSHOP_FLOORS.thread;
+    const pane = previewRef.current;
+    const box = pane ? pane.getBoundingClientRect() : null;
+    if (!box || box.width <= 0) return { ...probe, neighbourMin, selfMin: MIN_PANEL_W };
+    return { ...probe, neighbourMin, selfMin: MIN_PANEL_W, endAt: inlineStartOf(box) + box.width };
+  }, [layout]);
   // The preview is its thread's: another thread, or the chat leaving (an
   // item opened from the List takes the column), closes it, so it never
   // stands beside a page it was not opened from.
@@ -168,8 +189,20 @@ export function BesideChat({ botId, slug, at, over = false }: {
         <section
           className="dev-ws-chat-preview"
           data-ws-chat-preview={layout}
+          ref={previewRef}
+          id="dev-ws-chat-preview"
           aria-label={detail.kind === 'draft' ? t('messages:draft.pane.label') : t('messages:design.pane.labelOpening')}
         >
+          {layout === 'full' ? null : (
+            <SidePanelDivider
+              panelRef={previewRef}
+              shown
+              id="ws-preview-divider"
+              controls="dev-ws-chat-preview"
+              widthKey={WS_PREVIEW_WIDTH_KEY}
+              probe={wsPreviewProbe}
+            />
+          )}
           <ListScopeContext.Provider value={WS_LIST}>
             <DetailPane layout={layout} card />
           </ListScopeContext.Provider>
