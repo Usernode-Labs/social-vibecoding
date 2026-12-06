@@ -34688,7 +34688,7 @@ html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody > .dev-w
 /* What you can do: Open app is the page's one sticker, Invite the flat second, the ⋯ a flat disc in the corner. */
 html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody > .dev-ws-hero-summary > .dev-ws-hero-row { margin-top: 0; }
 html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody > .dev-ws-hero-summary .dev-ws-hero-actions { gap: 10px; }
-html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-row :is(button, a):is([data-ws-community-open-app], [data-ws-community-join], [data-ws-invite-join], [data-ws-community-invite], [data-ws-community-audience-change]) {
+html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-row :is(button, a):is([data-ws-community-open-app], [data-ws-community-join], [data-ws-invite-join], [data-ws-community-invite], [data-ws-community-audience-change], [data-ws-community-open-editor]) {
   height: 44px;
   min-height: 0;
   padding: 0 20px;
@@ -34699,13 +34699,13 @@ html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-row :is(button, a):is(
   font-weight: 600;
   line-height: 1;
 }
-html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-row :is(button, a):is([data-ws-community-open-app], [data-ws-community-invite]) > svg { display: none; }
+html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-row :is(button, a):is([data-ws-community-open-app], [data-ws-community-invite], [data-ws-community-open-editor]) > svg { display: none; }
 /* The main one: Open app, or Join where it leads the row (then Open app is the flat second). */
 html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-row :is(button, a):is([data-ws-community-open-app], [data-ws-community-join], [data-ws-invite-join]) { background-color: var(--one-sun); color: #121a0e; box-shadow: var(--one-edge); }
 html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-row :is(button, a):is([data-ws-community-open-app], [data-ws-community-join], [data-ws-invite-join]):active:not(:disabled) { box-shadow: inset 0 0 0 1px var(--one-edge-line); transform: var(--one-press); }
-html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-row :is(button, a):is([data-ws-community-invite], [data-ws-community-audience-change]),
+html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-row :is(button, a):is([data-ws-community-invite], [data-ws-community-audience-change], [data-ws-community-open-editor]),
 html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-row:has([data-ws-invite-join]) :is(button, a)[data-ws-community-open-app] { background-color: var(--one-sky-tint); color: var(--one-sky-ink); box-shadow: none; }
-html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-row :is(button, a):is([data-ws-community-invite], [data-ws-community-audience-change]):active:not(:disabled),
+html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-row :is(button, a):is([data-ws-community-invite], [data-ws-community-audience-change], [data-ws-community-open-editor]):active:not(:disabled),
 html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-row:has([data-ws-invite-join]) :is(button, a)[data-ws-community-open-app]:active:not(:disabled) { transform: scale(0.97); filter: brightness(0.95); }
 html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-actions #dev-plus-btn {
   width: 36px;
@@ -34715,7 +34715,7 @@ html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-actions #dev-plus-btn 
   box-shadow: inset 0 0 0 1px var(--one-field-line);
 }
 @media (min-width: 768px) {
-  html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-row :is(button, a):is([data-ws-community-open-app], [data-ws-community-join], [data-ws-invite-join], [data-ws-community-invite], [data-ws-community-audience-change]) { height: 36px; padding: 0 16px; font-size: 15px; }
+  html:root #dev-workshop .dev-ws-hero-summary .dev-ws-hero-row :is(button, a):is([data-ws-community-open-app], [data-ws-community-join], [data-ws-invite-join], [data-ws-community-invite], [data-ws-community-audience-change], [data-ws-community-open-editor]) { height: 36px; padding: 0 16px; font-size: 15px; }
   html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody > .dev-ws-hero-summary :is(.dev-ws-hero-id-sub, .dev-ws-hero-audience, .dev-ws-hero-lineage, .dev-ws-hero-member, .wip-hub-meta-people, .dev-ws-hero-active-n) { font-size: 13px; line-height: 18px; }
 }
 

@@ -197,3 +197,69 @@ test('the hero leads the hub, above what is for you and what went live; who is a
   assert.match(lander, /<CommunityCard\s+slug=\{slug\}\s+name=\{app\.name \|\| undefined\}\s+iconUrl=\{own \? app\.iconUrl : null\}\s+iconEmoji=\{own \? app\.iconEmoji : null\}\s+canOpenApp=\{!actions\.selfHosted\}/,
     'its tile and name are the header chip\'s');
 });
+
+test('6 Dec 2026: Open editor sits between Open app and Invite, and opens the Workshop with a live start', () => {
+  const src = read(CARD);
+  // The hero's row: Open app, the outlined Open editor, then Invite.
+  const row = src.slice(src.indexOf('<div className="dev-ws-hero-actions">'), src.indexOf('<WipHeroPublic'));
+  const appAt = row.indexOf('{appButton}');
+  const editorAt = row.indexOf('{editorButton}');
+  const inviteAt = row.indexOf('{member ? (');
+  assert.ok(appAt >= 0 && appAt < editorAt && editorAt < inviteAt, 'between Open app and Invite');
+  assert.match(src, /variant="pillNeutral"\s+size="sm"\s+ink="neutral"\s+data-ws-community-open-editor=""\s+onClick=\{\(\) => openEditor\(slug\)\}/,
+    'the same outlined pill as Invite, and its own press');
+  assert.match(src, /<AppWindowIcon aria-hidden="true" \/>\s*\{t\('project:communityCard\.openEditor'\)\}/,
+    'the app window glyph, then the label');
+  // The hero's look makes it the row's pill, as Invite is (its glyph hidden
+  // there, as Open app's and Invite's are in that look).
+  const css = read('public/css/app.css');
+  assert.match(css, /\.dev-ws-hero-row :is\(button, a\):is\([^)]*\[data-ws-community-open-editor\][^)]*\) \{\s*height: 44px;/,
+    'the same pill as the row');
+  assert.match(css, /:is\(\[data-ws-community-open-app\], \[data-ws-community-invite\], \[data-ws-community-open-editor\]\) > svg \{ display: none; \}/);
+  const catalog = JSON.parse(read('frontend/locales/en/project.json'));
+  assert.equal(catalog['communityCard.openEditor'].text, 'Open editor');
+
+  // Who is offered it. A member of a live app may change it; nobody else;
+  // and Homeroom's own hub offers it to an admin only, as the live start is.
+  const { offersHubEditor, hubAppLive } = loadTsx(CARD);
+  assert.equal(offersHubEditor({ member: false, appLive: true, canOpenApp: true, platform: false, isAdmin: true }), false, 'not an outsider');
+  assert.equal(offersHubEditor({ member: true, appLive: false, canOpenApp: true, platform: false, isAdmin: false }), false, 'nothing to open until it is live');
+  assert.equal(offersHubEditor({ member: true, appLive: true, canOpenApp: false, platform: false, isAdmin: true }), false, 'a self-hosted app is never offered');
+  assert.equal(offersHubEditor({ member: true, appLive: true, canOpenApp: true, platform: false, isAdmin: false }), true);
+  assert.equal(offersHubEditor({ member: true, appLive: true, canOpenApp: false, platform: true, isAdmin: true }), true, 'Homeroom itself, to an admin');
+  assert.equal(offersHubEditor({ member: true, appLive: true, canOpenApp: false, platform: true, isAdmin: false }), false, 'not to anyone else there');
+  assert.equal(hubAppLive({ first_version: { line: 'building' } }), false);
+
+  // The pending hero draws only what needs no read: no editor there.
+  const pending = renderToHtml(createElement(loadTsx(CARD).CommunityCard, { slug: 'notes', name: 'Notes', canOpenApp: true }));
+  assert.match(pending, /data-ws-community-open-app=""/);
+  assert.doesNotMatch(pending, /data-ws-community-open-editor/);
+});
+
+test('6 Dec 2026: openEditor carries a live start, then lands on the project\'s Workshop', () => {
+  const calls = [];
+  const { openEditor } = loadTsx(CARD, {
+    stubs: { '../../messages/new-chat-carry': { carryLiveStartToNewChat: () => calls.push('carry') } },
+  });
+  const prev = globalThis.window;
+  globalThis.window = {
+    location: { hash: '' },
+    AppView: { _landOnTab: (slug, place) => calls.push(`${slug}:${place}`) },
+  };
+  try {
+    openEditor('garden');
+    assert.deepEqual(calls, ['carry', 'garden:workshop'], 'the request waits before the address opens the chat');
+    assert.equal(globalThis.window.location.hash, '#app/garden/workshop', 'a door to the Workshop place');
+  } finally {
+    if (prev === undefined) delete globalThis.window; else globalThis.window = prev;
+  }
+});
+
+test('6 Dec 2026: liveStartWaiting reports a held live start without taking it', () => {
+  const carry = loadTsx('frontend/src/features/messages/new-chat-carry.ts');
+  carry.carryLiveStartToNewChat(1000);
+  assert.equal(carry.liveStartWaiting(1000 + carry.CARRY_MS - 1), true);
+  assert.equal(carry.liveStartWaiting(1000 + carry.CARRY_MS), false, 'too old to hand over');
+  assert.equal(carry.takeCarried(2000).send, true, 'and it is still there to be taken');
+  assert.equal(carry.liveStartWaiting(2000), false, 'taken once');
+});

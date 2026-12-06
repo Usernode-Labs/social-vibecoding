@@ -31,6 +31,7 @@ import { openBotConversation } from '../../messages/api';
 import { NewThreadDocked, startNewThread, useNewThread } from '../../messages/new-thread';
 import { useMessagesSnapshot } from '../../messages/store';
 import { knownBotConversation, noteBotConversation } from '../../ai/door';
+import { liveStartWaiting } from '../../messages/new-chat-carry';
 import { ListScopeContext } from '../../ai/list-closed';
 import { closeDetail, detailEntry, useDetail, useDetailLayout, type DetailEntry } from '../../ai/detail';
 import { DetailPane } from '../../detail/detail-pane';
@@ -138,6 +139,14 @@ export function BesideChat({ botId, slug, at, over = false }: {
     if (threadOpen && snap.route.threadRootId === asked.current) asked.current = null;
     const closed = hadThread.current && !threadOpen;
     hadThread.current = threadOpen;
+    // A LIVE START IS WAITING (Open editor, 6 Dec 2026): start the chat that
+    // takes it even where a new chat is already open and resting here —
+    // startNewThread hands it the carry, so the preview starts at once
+    // rather than being left untaken (../../messages/new-chat-carry.ts).
+    if (!threadOpen && !asked.current && liveStartWaiting()) {
+      startNewThread(botId, { project: slug, builder: 'homeroom' });
+      return;
+    }
     if (blank || threadOpen || asked.current) return;
     if (over && closed) { restoreWsList(); return; }
     startNewThread(botId, { project: slug, builder: 'homeroom' });

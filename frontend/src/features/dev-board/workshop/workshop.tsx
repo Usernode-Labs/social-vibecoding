@@ -110,6 +110,7 @@ import { takeWorkshopPanelItem, WORKSHOP_SIDE_QUERY } from './panel-target';
 import { BesideEmpty } from '../list/beside';
 import { BesideChat, useBotChatId, type ChatAt } from '../list/beside-chat';
 import { closeNewThread, startNewThread } from '../../messages/new-thread';
+import { liveStartWaiting } from '../../messages/new-chat-carry';
 import { showWsChatOver } from './list-closed';
 import { BoardList } from '../list/board-list';
 import { ListSwitch } from '../list/list-switch';
@@ -1893,6 +1894,16 @@ export function DevWorkshop(): ReactNode {
     if (!chatBeside) setChatOver(true);
     return true;
   };
+  // OPEN EDITOR (6 Dec 2026): the Hub's button carries a live start and lands
+  // here, on the Workshop. The chat column opens at once — over the Workshop
+  // where there is no room beside its list, as New chat does — and
+  // ../list/beside-chat.tsx takes the carry and starts the preview. Its
+  // place after the reset above means it wins over that reset.
+  useEffect(() => {
+    if (!signedIn || !v.slug || (tab !== 'all' && tab !== 'workshop')) return;
+    if (!liveStartWaiting()) return;
+    newChatBeside();
+  }, [v.slug, tab]); // eslint-disable-line react-hooks/exhaustive-deps
   // 1 Dec 2026: the new Workshop's head ends its first line with New chat,
   // the Homeroom bot card's own button, which the list no longer draws
   // (../list/board-list.tsx): beside the list where the chat is, else over

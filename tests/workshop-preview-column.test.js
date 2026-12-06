@@ -238,3 +238,18 @@ test('a private thread\'s reply box joins its discussion card, and keeps New cha
   assert.ok(focus.includes(`box-shadow: ${newChatFocus};`), 'and its ring while it is typed in');
   assert.match(newChatFocus, /inset 0 0 0 2px var\(--accent\)/);
 });
+
+// 6 Dec 2026: Open editor carries a live start to the Workshop, whose column
+// opens at once and starts the preview even over a resting new chat.
+test('a live start waiting opens the Workshop\'s chat column at once (Open editor)', () => {
+  const workshop = read('frontend/src/features/dev-board/workshop/workshop.tsx');
+  assert.match(workshop, /import \{ liveStartWaiting \} from '\.\.\/\.\.\/messages\/new-chat-carry';/);
+  assert.match(workshop,
+    /if \(!signedIn \|\| !v\.slug \|\| \(tab !== 'all' && tab !== 'workshop'\)\) return;\s*if \(!liveStartWaiting\(\)\) return;\s*newChatBeside\(\);/,
+    'the arrival opens the column, over the Workshop where there is no room beside its list');
+  const chat = read('frontend/src/features/dev-board/list/beside-chat.tsx');
+  assert.match(chat, /import \{ liveStartWaiting \} from '\.\.\/\.\.\/messages\/new-chat-carry';/);
+  assert.match(chat,
+    /if \(!threadOpen && !asked\.current && liveStartWaiting\(\)\) \{\s*startNewThread\(botId, \{ project: slug, builder: 'homeroom' \}\);\s*return;\s*\}/,
+    'the resting new chat is started again so it takes the carry');
+});
