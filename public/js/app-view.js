@@ -13842,7 +13842,7 @@ const AppView = {
   // `discussion` and `posts` (26 Nov 2026, and the Discussion whole under
   // the hub) are accepted keys that _canonicalPlace draws as the Hub now
   // (6 Dec 2026): the hub's Discussion card shows the whole of it.
-  WORKSHOP_TABS: ['status', 'discussion', 'workshop', 'needs', 'all', 'plan', 'posts', 'bot'],
+  WORKSHOP_TABS: ['status', 'discussion', 'workshop', 'needs', 'all', 'plan', 'charter', 'posts', 'bot'],
   // #4417: the page is navigated by its PLACES now — the three pages, then
   // its channels — and a topic's channel is a place too: `c:<handle>`
   // (frontend/src/features/dev-board/workshop/places.ts). It is remembered,

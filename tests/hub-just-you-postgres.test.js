@@ -50,7 +50,7 @@ stub(require.resolve('../src/services/docker'), { getHostPort: async () => null 
 stub(require.resolve('../src/services/github'), { parseGithubUrl: () => null, isEnabled: () => false });
 stub(require.resolve('../src/services/main-drift-poller'), { checkAndRedeployOne: async () => ({}) });
 stub(require.resolve('../src/services/app-secrets'), {});
-stub(require.resolve('../src/services/rename-pr'), { findVisibilityPr: async () => null });
+stub(require.resolve('../src/services/rename-pr'), { findVisibilityPr: async () => null, findCharterPr: async () => null });
 stub(require.resolve('../src/services/staging'), { MissingSecretsError: class extends Error {} });
 
 let pool = null;
@@ -223,6 +223,19 @@ test('a just-you project\'s hub: what it is, and where its first version stands'
     assert.equal((await get()).description, 'Group hikes around Lake Geneva');
     await pool.query('UPDATE apps SET manifest_snapshot = NULL WHERE id = $1', [app.id]);
     assert.equal((await get()).description, 'Plan hikes around Geneva with friends');
+  });
+
+  await t.test('its charter is read off the manifest, with the rule a change goes by (request 7430)', async () => {
+    await pool.query(
+      `UPDATE apps SET manifest_snapshot = $2 WHERE id = $1`,
+      [app.id, JSON.stringify({ charter: 'Walk together, vote on every change.', secrets: [] })],
+    );
+    const body = await get();
+    assert.equal(body.charter.text, 'Walk together, vote on every change.');
+    assert.equal(body.charter.can_propose, false, 'no repository to open a proposal against');
+    assert.equal(body.charter.change, null);
+    await pool.query('UPDATE apps SET manifest_snapshot = NULL WHERE id = $1', [app.id]);
+    assert.equal((await get()).charter.text, null, 'no charter yet');
   });
 
   await t.test('its card\'s tagline stands in before the first sentence, and dapp.json\'s line still wins (#4235)', async () => {

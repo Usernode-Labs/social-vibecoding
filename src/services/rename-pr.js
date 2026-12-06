@@ -26,7 +26,9 @@
  * (services/explicit-approval.js), so the resulting proposal never merges
  * on a timer, needs a Yes from a member other than its author whenever
  * the community has more than one, and can't be force-merged by an app
- * admin (services/governance.js, services/app-admins.js).
+ * admin (services/governance.js, services/app-admins.js). A charter PR is
+ * the rename's kind of change — the project's own words, decided by its
+ * own rule — so it carries no explicit approval either.
  */
 
 const log = require('./logger');
@@ -256,6 +258,30 @@ async function createRenamePR(config, pool, app, newName, actor, { steps } = {})
     chatText: (prData, majority, activeUsers) =>
       `${actor.username} proposed renaming to "${newName}". Opened PR #${prData.number}, which needs ${majority}/${activeUsers} votes to land.`,
     eventMetadata: { rename: true },
+  });
+}
+
+/**
+ * Open a charter PR for `app` — a manifest PR that sets dapp.json's
+ * top-level `charter`. Caller owns validation (length, differs-from-current,
+ * GitHub-enabled) and dedupe (findCharterPr below). The change applies when
+ * the merged PR's production rebuild snapshots the new manifest.
+ */
+async function createCharterPR(config, pool, app, text, actor, { steps } = {}) {
+  return createManifestPR(config, pool, app, actor, {
+    steps,
+    mutate: (m) => { m.charter = text; },
+    branchPrefix: 'charter',
+    commitMessage: 'Update the project charter',
+    prTitle: 'Update the project charter',
+    prBody:
+      `${actor.username} (via Homeroom) proposed a new charter for "${app.name}".\n\n` +
+      `This PR updates the \`charter\` field in \`dapp.json\`. It still needs a regular ` +
+      `merge vote to land by the project's own approval rule. Vote in the app's group ` +
+      `chat panel. The new charter applies once the PR merges and the app redeploys.`,
+    chatText: (prData, majority, activeUsers) =>
+      `${actor.username} proposed a new charter. Opened PR #${prData.number}, which needs ${majority}/${activeUsers} votes to land.`,
+    eventMetadata: { charter: true },
   });
 }
 
@@ -537,6 +563,22 @@ async function findGovernancePr(pool, appId) {
   return rows[0] || null;
 }
 
+// Returns the open charter-change PR session for an app, if any — the
+// dedupe check for POST /api/apps/:slug/charter-pr (one charter proposal in
+// flight per app), and the `change` pointer GET /api/apps/:slug/community
+// returns so the charter page can say one is up for a vote.
+async function findCharterPr(pool, appId) {
+  const { rows } = await pool.query(
+    `SELECT id, pr_number, pr_url, pr_title FROM chat_sessions
+      WHERE app_id = $1 AND status IN ('promoted', 'merging')
+        AND branch_name LIKE 'charter/%'
+      ORDER BY id DESC
+      LIMIT 1`,
+    [appId]
+  );
+  return rows[0] || null;
+}
+
 // Returns the open visibility-change PR session for an app, if any —
 // the dedupe check for POST /api/apps/:slug/visibility-pr (only one
 // visibility proposal is allowed in flight per app, unlike renames
@@ -558,6 +600,7 @@ module.exports = {
   // own module (#4417: services/topics-pr.js).
   createManifestPR,
   createRenamePR,
+  createCharterPR,
   createVisibilityPR,
   createGovernancePR,
   createAdminsPR,
@@ -567,4 +610,5 @@ module.exports = {
   findVisibilityPr,
   findGovernancePr,
   findAdminsPr,
+  findCharterPr,
 };

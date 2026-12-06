@@ -19,6 +19,10 @@
     "text": "The plan",
     "description": "Title of the page that shows the plan for a project's first version, opened from its Hub."
   },
+  "page.title.charter": {
+    "text": "Project charter",
+    "description": "Title of the page under a project's Hub that shows the project's charter: what it is trying to do, and how a change to it is decided."
+  },
   "page.title.bot": {
     "text": "Homeroom bot's slots",
     "description": "Title of the page under a project's Workshop that lists what holds each of Homeroom bot's slots on the project and what waits for one."
@@ -1763,6 +1767,50 @@
     "text": "Hub",
     "description": "Name of the place the back arrow on the read-only plan page returns to: the project's Hub tab. It fills the place in \"Back to Hub\"."
   },
+  "charter.backHub": {
+    "text": "Hub",
+    "description": "Name of the place the back arrow on the Project charter page returns to: the project's Hub tab. It fills the place in \"Back to Hub\"."
+  },
+  "charter.intent": {
+    "text": "What {{project}} is for",
+    "description": "Heading over the card on the Project charter page that holds the project's charter: a short statement, in the project's own words, of what it is trying to do. {{project}} is the project's name."
+  },
+  "charter.rules": {
+    "text": "How changes are approved",
+    "description": "Heading over the card on the Project charter page that says how a change to the project is approved, from the same approval rule the Workshop shows, with the button that opens the rules for people who manage the project."
+  },
+  "charter.rulesNote": {
+    "text": "A new charter goes live when it is approved by the rule above.",
+    "description": "Quiet line under the approval rule on the Project charter page, saying that a proposed change to the charter is decided like any other change to the project."
+  },
+  "charter.propose": {
+    "text": "Propose a new charter",
+    "description": "Button on the Project charter page, for a member who may make changes there. It opens an editor holding the current charter text."
+  },
+  "charter.submit": {
+    "text": "Propose",
+    "description": "Button in the Project charter page's editor that puts the new charter text up for a vote."
+  },
+  "charter.cancel": {
+    "text": "Cancel",
+    "description": "Button in the Project charter page's editor that closes it and leaves the charter as it is."
+  },
+  "charter.count": {
+    "text": "{{count}} of {{max}}",
+    "description": "Small count under the field where a member writes a new project charter, saying how many characters they have used and the most they may use. {{count}} is the number used, {{max}} the limit."
+  },
+  "charter.waiting": {
+    "text": "A new charter is up for a vote",
+    "description": "Line on the Project charter page while a proposed change to the charter is waiting to be decided. The link beside it opens that vote."
+  },
+  "charter.seeVote": {
+    "text": "See the vote",
+    "description": "Link on the Project charter page, beside the line saying a new charter is up for a vote. It opens the change's page, where the person can vote."
+  },
+  "charter.editLabel": {
+    "text": "New charter",
+    "description": "Accessible name of the field on the Project charter page where a member writes the new text they are proposing for the project's charter."
+  },
   "plan.botNameBadge": {
     "text": "Homeroom bot <0>AI</0>",
     "description": "Author's name at the top of the read-only plan page, beside the assistant's picture, with a small badge after it. \"Homeroom bot\" is the name of Homeroom's assistant, which wrote the plan; keep \"Homeroom\". <0></0> is the badge marking the author as an AI assistant rather than a person."
@@ -1978,6 +2026,18 @@
   "hub.topics.title": {
     "text": "Topics",
     "description": "Small heading over the card on a project's Hub that lists the project's topics, each a channel of its own, one row a topic, under or beside the For you card. Pressing a row opens that topic's channel."
+  },
+  "hub.charter.title": {
+    "text": "Charter",
+    "description": "Small heading over the row on a project's Hub that opens its Project charter page. The page says what the project is trying to do, and how a change to that is decided."
+  },
+  "hub.charter.row": {
+    "text": "Project charter",
+    "description": "The one row under the Charter heading on a project's Hub. The quiet line under it is the first line of the project's charter, or a line saying it has none yet. Pressing it opens the Project charter page."
+  },
+  "hub.charter.none": {
+    "text": "No charter yet",
+    "description": "Quiet line under the Project charter row on a project's Hub, and the whole of the charter page's text, when nobody has written a charter for the project yet."
   },
   "hub.contributors.title": {
     "text": "Top contributors",

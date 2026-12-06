@@ -23676,6 +23676,21 @@ button.dev-ws-recent-card {
   font: inherit; font-size: 15px; font-weight: 500; color: var(--accent);
 }
 
+/* ── The Project charter page (request 7430) ──
+   The plan page's shape: the round back button, one heading, plane cards.
+   The card's text keeps its paragraph breaks, the editor a count under its
+   field, and the actions end under the card they act on. */
+.dev-ws-charter-text { white-space: pre-line; }
+.dev-ws-charter-empty { color: var(--text-muted); }
+.dev-ws-charter-edit { display: flex; flex-direction: column; gap: 8px; }
+.dev-ws-charter-count { margin: 0; font-size: 12px; line-height: 16px; color: var(--text-muted); }
+.dev-ws-charter-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding: 0 4px; }
+.dev-ws-charter-waiting-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.dev-ws-charter-see { font-size: 14px; font-weight: 600; color: var(--accent); text-decoration: none; }
+.dev-ws-charter-see:hover { text-decoration: underline; }
+.dev-ws-charter-rule-row .dev-ws-ov-rule { padding-top: 0; border-top: 0; }
+.dev-ws-charter-note { margin: 8px 0 0; font-size: 13px; line-height: 18px; color: var(--text-muted); }
+
 /* ── Since your last visit, week by week (the Workshop page) ──────────
    Each week is a division of the pane, as the walk's windows were: a
    hairline, the week's heading and range, its line, and what moved in it
@@ -34954,17 +34969,17 @@ html:root #dev-workshop [data-ws-hub-contributors] .dev-ws-contrib-span.one-seg 
   font-weight: 600;
 }
 html:root #dev-workshop [data-ws-hub-contributors] .dev-ws-contrib-span.one-seg > button[aria-checked="true"] { background-color: transparent; color: var(--one-seg-on-ink); }
-html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody :is([data-ws-hub-contributors], [data-ws-hub-topics], [data-ws-hub-versions]) .dev-ws-foryou {
+html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody :is([data-ws-hub-contributors], [data-ws-hub-charter], [data-ws-hub-topics], [data-ws-hub-versions]) .dev-ws-foryou {
   overflow: hidden;
   padding: 0;
   border-radius: 20px;
   background-color: var(--one-surface);
   box-shadow: var(--one-card-edge);
 }
-html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody :is([data-ws-hub-contributors], [data-ws-hub-topics], [data-ws-hub-versions]) .dev-ws-foryou > * + * { border-top: 0; }
+html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody :is([data-ws-hub-contributors], [data-ws-hub-charter], [data-ws-hub-topics], [data-ws-hub-versions]) .dev-ws-foryou > * + * { border-top: 0; }
 /* Topics and From its versions are the same card of rows: a small tile, the row's two lines at the ramp. */
-html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody :is([data-ws-hub-topics], [data-ws-hub-versions]) .dev-ws-foryou-row { position: relative; gap: 12px; margin: 0; padding: 10px 14px; }
-html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody :is([data-ws-hub-topics], [data-ws-hub-versions]) .dev-ws-foryou-row + .dev-ws-foryou-row::before {
+html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody :is([data-ws-hub-charter], [data-ws-hub-topics], [data-ws-hub-versions]) .dev-ws-foryou-row { position: relative; gap: 12px; margin: 0; padding: 10px 14px; }
+html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody :is([data-ws-hub-charter], [data-ws-hub-topics], [data-ws-hub-versions]) .dev-ws-foryou-row + .dev-ws-foryou-row::before {
   content: "";
   position: absolute;
   top: 0;
@@ -34972,10 +34987,10 @@ html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody :is([dat
   height: 1px;
   background: var(--one-line);
 }
-html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody :is([data-ws-hub-topics], [data-ws-hub-versions]) .dev-ws-foryou-row > :first-child:not(.ui-lrow-tx) { width: 30px; height: 30px; border-radius: 8px; }
-html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody :is([data-ws-hub-topics], [data-ws-hub-versions]) .dev-ws-foryou-row .ui-lrow-t { font: var(--one-row-title); color: var(--one-ink); }
-html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody :is([data-ws-hub-topics], [data-ws-hub-versions]) .dev-ws-foryou-row .ui-lrow-s { margin-top: 2px; font: var(--one-row-sub); color: var(--one-ink-2); }
-html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody :is([data-ws-hub-topics], [data-ws-hub-versions]) .dev-ws-foryou-row .ui-lrow-go { width: 17px; height: 17px; color: var(--one-ink-3); }
+html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody :is([data-ws-hub-charter], [data-ws-hub-topics], [data-ws-hub-versions]) .dev-ws-foryou-row > :first-child:not(.ui-lrow-tx) { width: 30px; height: 30px; border-radius: 8px; }
+html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody :is([data-ws-hub-charter], [data-ws-hub-topics], [data-ws-hub-versions]) .dev-ws-foryou-row .ui-lrow-t { font: var(--one-row-title); color: var(--one-ink); }
+html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody :is([data-ws-hub-charter], [data-ws-hub-topics], [data-ws-hub-versions]) .dev-ws-foryou-row .ui-lrow-s { margin-top: 2px; font: var(--one-row-sub); color: var(--one-ink-2); }
+html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody :is([data-ws-hub-charter], [data-ws-hub-topics], [data-ws-hub-versions]) .dev-ws-foryou-row .ui-lrow-go { width: 17px; height: 17px; color: var(--one-ink-3); }
 html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody [data-ws-hub-contributors] .dev-ws-contrib-row {
   position: relative;
   gap: 12px;
@@ -35385,6 +35400,8 @@ html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody .dev-ws-
 html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody .dev-ws-hub-side > :not([data-ws-hub-for-you]) { order: 3; }
 /* Hearts and plays lead the hub's parts at every width, above For you (hub-cards.tsx PopularityCard). */
 html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody .dev-ws-hub-side > [data-ws-hub-popularity] { order: 0; }
+/* The CHARTER section sits right after For you's parts and before the Discussion (request 7430). */
+html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody .dev-ws-hub-side > [data-ws-hub-charter] { order: 2; }
 html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody .dev-ws-hub-cols [data-ws-hub-for-you] > .dev-ws-foryou > * + * { margin-top: 0; }
 @media (min-width: 1024px) {
   html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody .dev-ws-hub-cols[data-ws-hub-cols="two"] {

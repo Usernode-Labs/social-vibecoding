@@ -3158,6 +3158,61 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
     }
   });
 
+  // Propose a new PROJECT CHARTER: a manifest PR that replaces dapp.json's
+  // top-level `charter`, dropped into the vote panel like a rename and
+  // decided by the project's own approval rule. Proposing is taking part, so
+  // it is for members (requireAppMembership, AGENTS.md) who may build here.
+  // Only one charter change waits at a time (findCharterPr in
+  // services/rename-pr.js).
+  router.post('/api/apps/:slug/charter-pr', drainGuard, issueCreateLimiter, communities.requireAppMembership(pool), async (req, res) => {
+    const raw = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
+    const text = appManifest.readCharter({ charter: raw });
+    if (!text) {
+      return res.status(400).json({ error: 'text is required' });
+    }
+    if (raw.length > appManifest.MAX_CHARTER_LENGTH) {
+      return res.status(400).json({
+        error: `Charter must be ${appManifest.MAX_CHARTER_LENGTH} characters or fewer`,
+      });
+    }
+
+    try {
+      const app = await appAccess.getAppForUser(pool, req.params.slug, req.user, 'collab');
+      if (!app) return res.status(404).json({ error: 'App not found' });
+
+      const current = appManifest.readCharter({ charter: app.manifest_snapshot?.charter });
+      if (text === current) {
+        return res.status(400).json({ error: 'The charter already says that' });
+      }
+
+      if (!github.isEnabled()) {
+        return res.status(503).json({
+          error: 'Charter changes need a code host configured on the platform.',
+        });
+      }
+      if (!app.repo_url) {
+        return res.status(400).json({ error: 'App has no repository to open a PR against' });
+      }
+      const repoMatch = repoRef.parse(app.repo_url);
+      if (!repoMatch) {
+        return res.status(400).json({ error: 'Could not parse the app repository URL' });
+      }
+
+      const result = await proposeManifest(res, app, req.user, 'charter', { text });
+      if (!result) return;
+
+      res.status(201).json({
+        ok: true,
+        sessionId: result.sessionId,
+        prNumber: result.prNumber,
+        prUrl: result.prUrl,
+      });
+    } catch (err) {
+      log.error('apps', 'Charter PR failed', { slug: req.params.slug, message: err.message });
+      res.status(500).json({ error: err.message || 'Internal server error' });
+    }
+  });
+
   // Toggle the admin-gated change lock (admin only). When locked=true,
   // applying any group-voted change (PR merge, rename proposal, secret
   // change) additionally requires at least one admin yes/up vote on top
@@ -4387,6 +4442,7 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
       const { rows: appRows } = await pool.query(
         `SELECT ${appAccess.ACCESS_COLUMNS}, name, repo_url,
                 LEFT(manifest_snapshot->>'description', 280) AS description,
+                LEFT(manifest_snapshot->>'charter', 600) AS charter,
                 (NOT self_hosted AND created_at > NOW() - INTERVAL '7 days') AS first_week,
                 -- Since when the app has been live, for Recently live's card
                 -- of the app while none of its changes has gone live yet
@@ -4654,11 +4710,36 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
           log.warn('apps', 'Could not read hearts and plays for the hub', { slug: app.slug, message: err.message });
         }
       }
+      // THE PROJECT'S CHARTER. dapp.json's own statement of what the project
+      // is trying to do, and the approval rule a change to it goes by. Anyone
+      // who can build here and has joined may propose a new one, one at a
+      // time; a change already up for a vote is pointed at rather than
+      // offered a second. The read of that change is best-effort: failing it
+      // is a charter page with no waiting line, never a failed hub.
+      const canProposeCharter = !!canChat && !!membership?.is_member
+        && !!app.repo_url && github.isEnabled();
+      let charterChange = null;
+      try {
+        charterChange = await renamePr.findCharterPr(pool, app.id);
+      } catch (err) {
+        log.warn('apps', 'Could not read the open charter change', { slug: app.slug, message: err.message });
+      }
+      const charter = {
+        text: typeof app.charter === 'string' && app.charter.trim() ? app.charter : null,
+        can_propose: canProposeCharter,
+        change: charterChange ? {
+          session_id: charterChange.id,
+          pr_number: charterChange.pr_number,
+          pr_url: charterChange.pr_url,
+        } : null,
+      };
       res.json({
         slug: app.slug,
         name: app.name,
         // What the app is, for the page's hero (above).
         description,
+        // What it is for, and how a change to it is decided (above).
+        charter,
         popularity,
         cover,
         invite_link: inviteLink,

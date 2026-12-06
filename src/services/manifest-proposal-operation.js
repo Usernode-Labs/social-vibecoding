@@ -40,6 +40,15 @@ const FLAVORS = new Map([
     access: 'collab', selfHosted: true, member: true,
     build: (d, app, a, actor, steps) => renamePr.createRenamePR(d.config, d.pool, app, a.newName, actor, { steps }),
   }],
+  // The project's own statement of intent, changed like a rename: anyone who
+  // builds here and has joined may put it to the vote, one at a time, and
+  // the project's own approval rule decides it.
+  ['charter', {
+    access: 'collab', selfHosted: true, member: true,
+    existing: (pool, app) => renamePr.findCharterPr(pool, app.id),
+    existingError: () => 'A charter change is already waiting for a vote',
+    build: (d, app, a, actor, steps) => renamePr.createCharterPR(d.config, d.pool, app, a.text, actor, { steps }),
+  }],
   ['secret-declaration', {
     access: 'collab', selfHosted: 'voting', member: true,
     existing: (pool, app, a) => pendingSecrets.findLiveByKey(pool, app.id, a.key)
