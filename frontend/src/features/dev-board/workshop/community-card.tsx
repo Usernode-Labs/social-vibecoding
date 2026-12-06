@@ -1034,7 +1034,7 @@ export function offersHubEditor({
  * and the address says it too.
  */
 export function openEditor(slug: string): void {
-  carryLiveStartToNewChat();
+  carryLiveStartToNewChat(slug);
   try {
     (window as unknown as { AppView?: { _landOnTab?: (s: string, place: string) => void } }).AppView?._landOnTab?.(slug, 'workshop');
   } catch { /* the address lands on it */ }
