@@ -77,6 +77,19 @@ test('the section\'s first render is the shipped markup: hidden, both cards door
   assert.match(src, /void readNeedsFeed\(\)\.then/);
 });
 
+test('the Needs you card is marked by sky ink and a dot, never a tinted head that reads as a hover', () => {
+  const css = read('public/css/app.css');
+  const oweRules = css.split('\n').filter((line) => line.includes('.board-card[data-owe]'));
+  assert.ok(!oweRules.some((line) => line.includes('.board-card[data-owe] .board-card-head') && line.includes('--one-sky-tint')),
+    'no rule fills a Needs you head with the sky tint');
+  assert.ok(oweRules.some((line) => line.includes('.board-card-name::before') && line.includes('var(--one-sky-ink)')),
+    'a dot before the name, in the sky ink');
+  assert.ok(oweRules.some((line) => line.includes(':is(.board-card-n, .board-card-name)') && line.includes('color: var(--one-sky-ink)')),
+    'the number and name in the sky ink');
+  assert.ok(oweRules.some((line) => line.includes('--board-card-tone: var(--one-sky-ink)')),
+    'the fact bar keeps the sky ink');
+});
+
 test('the cards say a zero plainly and are placed above Pinned, stacked on a phone and two across from 768px', () => {
   assert.equal(message('communities:page.all.title'), 'All communities');
   assert.equal(message('communities:page.all.needs.none'), 'Nothing needs you');
