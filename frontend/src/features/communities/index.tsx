@@ -38,7 +38,8 @@
  * /api/me/home-pins/activity). One you joined is the compact card, its icon
  * beside its name and its week: the members (the joined list's own count)
  * and who was active, then what went live, from the same activity read,
- * one to a line on a phone, two across from 768px and three from 1280px.
+ * one to a line on a phone, and from 768px as many across as the shared card
+ * grid fits (up to four), like Communities to join.
  *
  * ── The island rules it keeps ──────────────────────────────────────────
  *
