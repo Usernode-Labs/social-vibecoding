@@ -35534,10 +35534,15 @@ html:root :is(#dev-workshop, [data-discussion-host]) .dh-send {
 html:root :is(#dev-workshop, [data-discussion-host]) .dh-send:disabled { background-color: var(--one-quiet); color: var(--one-ink-3); }
 html:root :is(#dev-workshop, [data-discussion-host]) .dh-send svg { width: 16px; height: 16px; }
 html:root :is(#dev-workshop, [data-discussion-host]) .dh-send-failed { flex-basis: 100%; margin: 0 0 4px; font-size: 13px; color: var(--one-red); }
-/* A post's box wears the chat's formatting row along its top, so it is a
-   rounded card rather than a pill; files are attached with the paperclip
-   beside the send, and wait in the chat's strip under the words. */
+/* #7429: a post's box is one plain row like a Messages channel's, its round
+   + after the face opening Attach files and the chat's formatting row. The
+   bar stays the form's first child and is only hidden until Formatting opens
+   it (this block's own `display: flex` outranks the global
+   `.messages-format-bar:not([data-open])` rule), so the box is a pill while
+   the row is shut and a rounded card while it is open. The hub sets no
+   --messages-* surface, so the + menu wears the hub's own. */
 html:root :is(#dev-workshop, [data-discussion-host]) form.dh-composer-post { border-radius: 16px; padding-block-start: 0; }
+html:root :is(#dev-workshop, [data-discussion-host]) form.dh-composer-post:not(:has(> .dh-format-bar[data-open])) { border-radius: 22px; padding-block-start: 6px; }
 html:root :is(#dev-workshop, [data-discussion-host]) .dh-format-bar.messages-format-bar {
   display: flex;
   flex-basis: 100%;
@@ -35546,6 +35551,12 @@ html:root :is(#dev-workshop, [data-discussion-host]) .dh-format-bar.messages-for
   padding: 4px 0;
   border-block-end: 1px solid var(--one-hair);
 }
+html:root :is(#dev-workshop, [data-discussion-host]) .dh-format-bar.messages-format-bar:not([data-open]) { display: none; }
+html:root :is(#dev-workshop, [data-discussion-host]) .dh-add .messages-composer-action { width: 32px; height: 32px; color: var(--one-ink-2); }
+html:root :is(#dev-workshop, [data-discussion-host]) .dh-add .messages-composer-action:hover:not(:disabled) { background-color: var(--one-quiet); }
+html:root :is(#dev-workshop, [data-discussion-host]) .dh-add .messages-composer-menu { background: var(--one-surface); color: var(--one-ink); }
+html:root :is(#dev-workshop, [data-discussion-host]) .dh-add .messages-composer-menu button { color: var(--one-ink); }
+html:root :is(#dev-workshop, [data-discussion-host]) .dh-add .messages-composer-menu button:hover:not(:disabled) { background: var(--one-quiet); }
 html:root :is(#dev-workshop, [data-discussion-host]) .dh-attach {
   flex: none;
   display: inline-grid;

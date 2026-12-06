@@ -79,8 +79,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { ReactionPill } from '@/components/ui/feed';
 import {
-  ArrowUpIcon, BoldIcon, ChatsIcon, ChevronRightIcon, FaceSmileIcon, HeadingIcon, ItalicIcon, LinkIcon, ListBulletIcon, PaperClipIcon, QuoteIcon,
-  ReplyArrowIcon, StrikethroughIcon, ThreadIcon, UnderlineIcon,
+  ArrowUpIcon, BoldIcon, ChatsIcon, CheckIcon, ChevronRightIcon, FaceSmileIcon, FormatTextIcon, HeadingIcon, ItalicIcon, LinkIcon, ListBulletIcon,
+  PaperClipIcon, PlusIcon, QuoteIcon, ReplyArrowIcon, StrikethroughIcon, ThreadIcon, UnderlineIcon,
 } from '@/components/ui/icons';
 import { EmojiPicker } from '../../message-actions/emoji-picker';
 
@@ -1674,7 +1674,8 @@ function Message({ said, feed, me, className, marked = false, onReply, children 
  * through (../../../lib/join-required.ts), and any other refusal is said under
  * the box with what was typed kept.
  */
-/** The formatting row a post's box wears, as a channel's composer did (#6035): the chat's own buttons and rules. */
+/** The formatting row a post's box opens from its + menu, as a channel's
+ *  composer does (#6035, #7429): the chat's own buttons and rules. */
 const FORMAT_BUTTONS: Array<{ kind: FormatKind; label: string; Icon: typeof BoldIcon }> = [
   { kind: 'bold', label: 'messages:composer.format.bold', Icon: BoldIcon },
   { kind: 'italic', label: 'messages:composer.format.italic', Icon: ItalicIcon },
@@ -1696,7 +1697,8 @@ let stagedSeq = 0;
  * the chat: the paperclip (or a drop) stages up to four, under the room's
  * own limits (../../attachments/limits.ts), shown as the chat's strip; they
  * are taken in through the room's own upload route when the post is sent.
- * A post's box wears the formatting row; Ctrl/Cmd + B and I work in both.
+ * A post's box keeps the formatting row behind its + menu, as a Messages
+ * channel does (#7429); Ctrl/Cmd + B and I work in both.
  */
 function Composer({ kind, boxRef, viewer, placeholder, label, sendLabel, onSend, upload }: {
   kind: 'post' | 'reply';
@@ -1721,6 +1723,12 @@ function Composer({ kind, boxRef, viewer, placeholder, label, sendLabel, onSend,
   const [emojiOpen, setEmojiOpen] = useState(false);
   const emojiRef = useRef<HTMLDivElement | null>(null);
   const emojiButtonRef = useRef<HTMLButtonElement | null>(null);
+  // #7429: the post box's + holds what the box can add, as a Messages
+  // channel's does: Attach files, and the formatting row, shut to begin with.
+  const [addOpen, setAddOpen] = useState(false);
+  const [formatOpen, setFormatOpen] = useState(false);
+  const addRef = useRef<HTMLDivElement | null>(null);
+  const formatBarId = useId();
   const empty = !words.trim() && !staged.length;
   const grow = () => {
     const box = boxRef.current;
@@ -1767,6 +1775,22 @@ function Composer({ kind, boxRef, viewer, placeholder, label, sendLabel, onSend,
     document.addEventListener('pointerdown', onDown);
     return () => document.removeEventListener('pointerdown', onDown);
   }, [emojiOpen]);
+  // The + menu closes the way every other transient panel does (Messages'
+  // own box, ../../messages/composer.tsx): a press outside it, or Escape.
+  // Bound only while it is open.
+  useEffect(() => {
+    if (!addOpen) return undefined;
+    const onDown = (event: MouseEvent) => {
+      if (!addRef.current?.contains(event.target as Node)) setAddOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setAddOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [addOpen]);
   const format = (how: FormatKind) => {
     const box = boxRef.current;
     if (!box) return;
@@ -1834,7 +1858,14 @@ function Composer({ kind, boxRef, viewer, placeholder, label, sendLabel, onSend,
       }}
     >
       {kind === 'post' ? (
-        <div className="dh-format-bar messages-format-bar" role="toolbar" aria-label={tm('messages:composer.format.bar')} data-ws-discussion-format="">
+        <div
+          className="dh-format-bar messages-format-bar"
+          role="toolbar"
+          id={formatBarId}
+          data-open={formatOpen ? '' : undefined}
+          aria-label={tm('messages:composer.format.bar')}
+          data-ws-discussion-format=""
+        >
           {FORMAT_BUTTONS.map(({ kind: how, label: name, Icon }) => (
             <button
               key={how}
@@ -1853,6 +1884,60 @@ function Composer({ kind, boxRef, viewer, placeholder, label, sendLabel, onSend,
         </div>
       ) : null}
       {kind === 'post' ? <ViewerFace viewer={viewer} /> : null}
+      {/* #7429: the post box's one +, after the face, opening the two named
+          rows a Messages channel's box opens. The attachment cap disables the
+          ROW, so Formatting stays available with four files queued. */}
+      {kind === 'post' ? (
+        <div className="messages-composer-add dh-add" ref={addRef}>
+          <button
+            type="button"
+            className="messages-composer-action"
+            aria-haspopup="menu"
+            aria-expanded={addOpen}
+            aria-label={tm('messages:composer.addToMessage')}
+            title={tm('messages:composer.addToMessage')}
+            onClick={() => {
+              setAddOpen((open) => !open);
+              setEmojiOpen(false);
+            }}
+          >
+            <PlusIcon aria-hidden="true" />
+          </button>
+          {addOpen ? (
+            <div className="messages-composer-menu" role="menu" aria-label={tm('messages:composer.addToMessage')}>
+              <button
+                type="button"
+                role="menuitem"
+                data-ws-discussion-attach=""
+                disabled={sending || staged.length >= MAX_ATTACHMENTS}
+                onClick={() => {
+                  setAddOpen(false);
+                  picker.current?.click();
+                }}
+              >
+                <PaperClipIcon aria-hidden="true" />
+                <span>{tm('messages:composer.attachFiles')}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                className="messages-composer-menu-format"
+                aria-checked={formatOpen}
+                aria-controls={formatBarId}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  setAddOpen(false);
+                  setFormatOpen((open) => !open);
+                }}
+              >
+                <FormatTextIcon aria-hidden="true" />
+                <span>{tm('messages:composer.format.toggle')}</span>
+                {formatOpen ? <CheckIcon aria-hidden="true" className="messages-composer-menu-check" /> : null}
+              </button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       {/* #6041: the picker opens above the box and stays open as emoji are added. */}
       {emojiOpen ? (
         <div ref={emojiRef} className="messages-composer-emoji-picker">
@@ -1889,21 +1974,27 @@ function Composer({ kind, boxRef, viewer, placeholder, label, sendLabel, onSend,
         aria-expanded={emojiOpen}
         disabled={sending}
         onMouseDown={(event) => event.preventDefault()}
-        onClick={() => setEmojiOpen((open) => !open)}
+        onClick={() => {
+          setEmojiOpen((open) => !open);
+          setAddOpen(false);
+        }}
       >
         <FaceSmileIcon aria-hidden="true" />
       </button>
-      <button
-        type="button"
-        className="dh-attach"
-        data-ws-discussion-attach=""
-        disabled={sending || staged.length >= MAX_ATTACHMENTS}
-        aria-label={tm('messages:composer.attachFiles')}
-        title={tm('messages:composer.attachFiles')}
-        onClick={() => picker.current?.click()}
-      >
-        <PaperClipIcon aria-hidden="true" />
-      </button>
+      {/* A reply's box has no + menu, so its paperclip stays beside its send. */}
+      {kind === 'reply' ? (
+        <button
+          type="button"
+          className="dh-attach"
+          data-ws-discussion-attach=""
+          disabled={sending || staged.length >= MAX_ATTACHMENTS}
+          aria-label={tm('messages:composer.attachFiles')}
+          title={tm('messages:composer.attachFiles')}
+          onClick={() => picker.current?.click()}
+        >
+          <PaperClipIcon aria-hidden="true" />
+        </button>
+      ) : null}
       <input
         ref={picker}
         type="file"
