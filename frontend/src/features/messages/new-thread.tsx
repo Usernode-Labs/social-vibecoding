@@ -237,9 +237,11 @@ export function startNewThread(conversationId: number, fresh?: NewThreadPreset |
   // What a door just carried is what this chat is about, over anything the
   // page would have attached on its own. Words and a start (a project's
   // Workshop box) carry no item, so the page's own item, if any, stays.
+  // A live start names the project its door was pressed on, and the column
+  // that opened the chat may be a stale page's: the carry wins over `fresh`.
   preset = held
     ? {
-        project: fresh?.project ?? null,
+        project: held.project || fresh?.project || null,
         builder: fresh?.builder || 'homeroom',
         object: held.object || (held.words || held.start ? fresh?.object || null : null),
         placeholder: held.object ? held.placeholder : (fresh?.placeholder ?? null),
