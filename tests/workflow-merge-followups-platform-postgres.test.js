@@ -148,19 +148,43 @@ test('merge follow-ups through the platform runtime', { timeout: 120000 }, async
   };
   const state = async (s) => (await pool.query(
     `SELECT state FROM wf_instances WHERE machine = 'merge-followups' AND key = $1`, [`session:${s.id}`])).rows[0]?.state;
-  const until = async (check, what) => {
+  // Poll for up to 10 s; on timeout name what was waited for and what the
+  // report finds.
+  const poll = async (check, what, report) => {
     const deadline = Date.now() + 10000;
     while (!(await check())) {
-      if (Date.now() >= deadline) {
-        const { rows } = await pool.query(
-          `SELECT key, kind, work_key, status, attempt_count, due_at, last_error FROM wf_work
-            WHERE machine = 'merge-followups' AND status <> 'settled'
-           UNION ALL SELECT key, type, request_key, status, attempts, retry_at, error FROM wf_events
-            WHERE machine = 'merge-followups' AND status = 'pending'`);
-        assert.fail(`${what}; unsettled: ${JSON.stringify(rows)}`);
-      }
+      if (Date.now() >= deadline) assert.fail(`${what}; ${report.label}: ${JSON.stringify(await report.rows())}`);
       await new Promise((res) => setTimeout(res, 50));
     }
+  };
+  // `machine`: whose work and events a timeout reports (the default is the
+  // machine most waits are about).
+  const until = (check, what, machine = 'merge-followups') => poll(check, what, {
+    label: 'unsettled',
+    rows: async () => (await pool.query(
+      `SELECT key, kind, work_key, status, attempt_count, due_at, last_error FROM wf_work
+        WHERE machine = $1 AND status <> 'settled'
+       UNION ALL SELECT key, type, request_key, status, attempts, retry_at, error FROM wf_events
+        WHERE machine = $1 AND status = 'pending'`, [machine])).rows,
+  });
+  // No work item of any machine is still claimed: a stop cuts off what it
+  // runs, and its lease (two minutes for a clock run) then holds any later
+  // run's claim back. A claim given back by a stopping process keeps its
+  // `running` status with the lease at once (`kernel/services.ts`), so only
+  // a lease still in the future is work in flight. Queued and scheduled work
+  // does not count (a clock always has its next run scheduled).
+  const running = async () => (await pool.query(
+    `SELECT machine, kind, key, lease_until FROM wf_work
+      WHERE status = 'running' AND lease_until > now() ORDER BY machine, kind, key`)).rows;
+  const idle = () => poll(async () => !(await running()).length, 'no work running', { label: 'still running', rows: running });
+  // Stop the runtime, then give back any claim it took as it began stopping:
+  // the kernel leaves that one to lapse (`kernel/services.ts`, startServices),
+  // and its lease (two minutes for a clock) would hold that kind back until
+  // it ends. Nothing runs while the runtime is stopped, so each running item
+  // is an orphan; the next start claims it at once.
+  const stop = async () => {
+    await platform.stopWorkflow();
+    await pool.query(`UPDATE wf_work SET lease_until = now() WHERE status = 'running' AND lease_until > now()`);
   };
   // Every follow-up settled. Stopping the runtime while one runs leaves it
   // `running` until its lease ends (a minute), so a subtest that stops it
@@ -271,11 +295,11 @@ test('merge follow-ups through the platform runtime', { timeout: 120000 }, async
   await t.test('a merge accepted before a restart finishes after it', async () => {
     const s = await proposal();
     await quiet();
-    await platform.stopWorkflow();
+    await stop();
     // Accepted with no loops running: the event waits for a runtime.
     await platform.startWorkflow(config, { loops: false });
     await confirmed({ sessionId: s.id, appId: app.id, mergeSha: SHA('a') });
-    await platform.stopWorkflow();
+    await stop();
     await platform.startWorkflow(config, { loops: true });
     await until(async () => (await state(s)) === 'live', 'the accepted merge finished');
     await quiet();
@@ -341,7 +365,7 @@ test('merge follow-ups through the platform runtime', { timeout: 120000 }, async
     const { rows: [s] } = await pool.query(
       `INSERT INTO chat_sessions (app_id, user_id, status, pr_number, pr_title) VALUES ($1, $2, 'merging', $3, 'Change') RETURNING *`,
       [own.id, author.id, ++seq]);
-    await platform.stopWorkflow();
+    await stop();
     await platform.startWorkflow(config, { loops: true });
     await confirmed({ sessionId: s.id, appId: own.id, mergeSha: SHA('a') });
     await until(async () => (await state(s)) === 'delivering', 'waiting for a build that contains it');
@@ -357,7 +381,7 @@ test('merge follow-ups through the platform runtime', { timeout: 120000 }, async
       // The release's conductor boots first: it runs the workflow and serves
       // nobody.
       await quiet();
-      await platform.stopWorkflow();
+      await stop();
       await platform.startWorkflow(config, { loops: true });
       await quiet();
       assert.equal(await state(s), 'delivering', 'not live: nobody is served that build yet');
@@ -429,13 +453,16 @@ test('merge follow-ups through the platform runtime', { timeout: 120000 }, async
     // own runtime under its own GIT_SHA instead of reusing this one (and so
     // that stopWorkflow does not cut off work still in flight).
     await quiet();
-    await platform.stopWorkflow();
+    await stop();
     const was = process.env.GIT_SHA;
     const boot = async (sha) => {
       process.env.GIT_SHA = sha;
       await platform.startWorkflow(config, { loops: false });
       await platform.releaseServing(pool);
-      await platform.stopWorkflow();
+      // Nothing this boot claims (it runs no loops), but let work already
+      // in flight settle before the stop, as the restart subtests above do.
+      await idle();
+      await stop();
     };
     const history = async () => (await pool.query('SELECT main_sha, booted_shas FROM apps WHERE id = $1', [self.id])).rows[0];
     try {
@@ -471,7 +498,16 @@ test('merge follow-ups through the platform runtime', { timeout: 120000 }, async
     // Its first note creates the instance, decided from its row.
     assert.notEqual(await platform.botNote(s1.id, 'Proposed', {}), 0);
     const inst = async (id) => (await pool.query(`SELECT state FROM wf_instances WHERE machine = 'bot-change' AND key = $1`, [`session:${id}`])).rows[0]?.state;
-    await until(async () => (await inst(s1.id)) === 'ready', 'decided from its row: ready to try');
+    // The instance exists before the row is derived, so the "ready to try"
+    // note (botChangesOpened, a pending event for an instance) has somewhere
+    // to go.
+    await until(async () => (await inst(s1.id)) !== undefined, 'the instance made', 'bot-change');
+    // Derive the change's work state here rather than waiting for the
+    // work-state-drain clock (every 3 s), which a stop above can leave held
+    // until its lease ends: on the pool it waits for the item's lock, and if
+    // this makes it ready to try it tells the bot's change machine itself.
+    await require('../src/services/work-state').touched(pool, [{ sessionId: s1.id }]);
+    await until(async () => (await inst(s1.id)) === 'ready', 'decided from its row: ready to try', 'bot-change');
     // A session of somebody else's: nothing is appended.
     const theirs = await proposal('promoted');
     assert.equal(await platform.botNote(theirs.id, 'Verdict', { state: 'passing' }), 0);
