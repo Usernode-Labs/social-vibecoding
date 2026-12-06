@@ -12535,7 +12535,8 @@ html:root .wip-head-more:active > .wip-fold-pill { box-shadow: none; transform: 
   }
 }
 /* Joined from 768px: two compact cards across, three from 1280px, so each
-   has room for its week on one line. */
+   has room for its week on one line. The Communities page itself takes the
+   shared card grid instead (ONE LOOK, below), as many across as fit. */
 @media (min-width: 768px) {
   .cm-grid[data-cm-grid="joined"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -12887,7 +12888,9 @@ html:root .wip-head-more:active > .wip-fold-pill { box-shadow: none; transform: 
 /* A cover: the community's colour band with its icon in the middle, then its
    name and one line. Featured is one grid of them, two across on a phone and
    three on a desktop (features/home/communities-to-join.tsx draws every
-   featured community in it). */
+   featured community in it). Pinned covers are two across on a phone and,
+   from 768px, take the shared card grid (up to four to a row, like
+   Communities to join). */
 html:root :is(#home-screen, #communities-screen) [data-home-join-featured] .cm-grid[data-cm-grid="lead"],
 html:root #communities-screen .cm-grid[data-cm-grid="pinned"] {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -12895,13 +12898,10 @@ html:root #communities-screen .cm-grid[data-cm-grid="pinned"] {
 }
 @media (min-width: 768px) {
   html:root :is(#home-screen, #communities-screen) [data-home-join-featured] .cm-grid[data-cm-grid="lead"] { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
-}
-/* Pinned is three across from 768px and four from 1280px, the steps the cards
-   of Communities to join use, so a wide window does not stretch two cards
-   across it. Phones keep the two of the base rule above. */
-@media (min-width: 1280px) {
-  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] {
+    grid-template-columns: repeat(auto-fill, minmax(max(var(--cm-card-min), (100% - (var(--cm-cols) - 1) * var(--cm-gap)) / var(--cm-cols)), 1fr));
+    gap: var(--cm-gap);
+  }
 }
 html:root :is(#home-screen, #communities-screen) :is([data-home-join-featured] .cm-grid[data-cm-grid="lead"], .cm-grid[data-cm-grid="pinned"]) {
   --cm-band-icon: 44px;
@@ -12997,8 +12997,8 @@ html:root :is(#home-screen, #communities-screen) [data-home-join-featured] .cm-c
 
 
 /* Joined: on a phone one list card, a row each (the row's title over its
-   second line, an icon tile, a chevron); from 768px two cards across, each
-   a row of its own. */
+   second line, an icon tile, a chevron); from 768px each a row of its own,
+   as many across as the shared card grid fits (up to four). */
 html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card {
   flex-direction: row;
   align-items: center;
@@ -13055,11 +13055,14 @@ html:root #communities-screen .cm-grid[data-cm-grid="joined"] :is(.cm-card-membe
   }
 }
 @media (min-width: 768px) {
-  html:root #communities-screen .cm-grid[data-cm-grid="joined"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+  html:root #communities-screen .cm-grid[data-cm-grid="joined"] {
+    grid-template-columns: repeat(auto-fill, minmax(max(var(--cm-card-min), (100% - (var(--cm-cols) - 1) * var(--cm-gap)) / var(--cm-cols)), 1fr));
+    gap: var(--cm-gap);
+  }
   html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card { padding: 12px 14px; }
-  /* There a card is one row: its name over one line of facts, what went live after a dot. */
-  html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-id { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--one-ink-2); font: var(--one-row-sub); }
-  html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-name { display: block; margin-bottom: 2px; overflow: hidden; text-overflow: ellipsis; }
+  /* There a card is one row: its name over its facts, what went live after a dot. The facts wrap between themselves when the row is narrow. */
+  html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-id { display: block; overflow: hidden; color: var(--one-ink-2); font: var(--one-row-sub); }
+  html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-name { display: block; margin-bottom: 2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   html:root #communities-screen .cm-grid[data-cm-grid="joined"] :is(.cm-card-members, .cm-card-live) { display: inline; }
   html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-live::before { content: "\00B7"; content: "\00B7" / ""; margin-inline: 0.3em; }
   html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-live-tick { display: none; }
@@ -33693,8 +33696,10 @@ html:root :is(#ai-screen, #dev-board-list) .ai-lists :is([data-ai-group-more], [
    Experimental, features/dev-board/list/list-card.tsx) ──
    Each section rests as a card: its number, its name over one line, its
    first three things as small pictures and a chevron; open, the same head
-   (on the quiet fill, Show less at its end) over its rows. Needs you's head
-   wears the sky tint while anything needs you. Under 520px of list the
+   (on the quiet fill, Show less at its end) over its rows. Needs you is
+   marked by the sky ink on its number, its name and its icon, and a dot
+   before its name, on the plane like the other cards (6 Dec 2026; it used
+   to wear the sky tint, which read as a hover). Under 520px of list the
    pictures go and Show less is its chevron alone.
    30 Nov 2026: more room (18 by 20 inside each head, 16 between cards), the
    pictures a size up (64 by 42), and what a card is made of drawn under its
@@ -33735,9 +33740,8 @@ html:root :is(#ai-screen, #dev-board-list, #communities-all-cards) .board-card-h
 html:root :is(#ai-screen, #dev-board-list, #communities-all-cards) .board-card-head:is(button, a):hover { background: var(--one-quiet); }
 html:root :is(#ai-screen, #dev-board-list, #communities-all-cards) .board-card-head:is(button, a):focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--accent); }
 html:root :is(#ai-screen, #dev-board-list, #communities-all-cards) .board-card[data-board-card="open"] .board-card-head { gap: 12px; min-height: 56px; padding: 10px 16px; background: var(--one-quiet); }
-html:root :is(#ai-screen, #dev-board-list, #communities-all-cards) .board-card[data-owe] .board-card-head,
-html:root :is(#ai-screen, #dev-board-list, #communities-all-cards) .board-card[data-owe] .board-card-head:is(button, a):hover { background: var(--one-sky-tint); color: var(--one-sky-ink); }
-html:root :is(#ai-screen, #dev-board-list, #communities-all-cards) .board-card[data-owe] .board-card-head:is(button, a):hover { background: var(--one-sky-tint-hover); }
+html:root :is(#ai-screen, #dev-board-list, #communities-all-cards) .board-card[data-owe] :is(.board-card-n, .board-card-name) { color: var(--one-sky-ink); }
+html:root :is(#ai-screen, #dev-board-list, #communities-all-cards) .board-card[data-owe] .board-card-name::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--one-sky-ink); }
 html:root :is(#ai-screen, #dev-board-list, #communities-all-cards) .board-card-n {
   flex: none; min-width: 44px; font-size: 32px; font-weight: 700; line-height: 36px;
   letter-spacing: -0.02em; font-variant-numeric: tabular-nums; text-align: center;
@@ -33751,7 +33755,6 @@ html:root :is(#ai-screen, #dev-board-list, #communities-all-cards) .board-card-n
 html:root :is(#ai-screen, #dev-board-list, #communities-all-cards) .board-card-icon { display: inline-flex; flex: none; }
 html:root :is(#ai-screen, #dev-board-list, #communities-all-cards) .board-card-icon > svg { width: 19px; height: 19px; }
 html:root :is(#ai-screen, #dev-board-list, #communities-all-cards) .board-card-line { font-size: 14px; line-height: 19px; color: var(--one-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-html:root :is(#ai-screen, #dev-board-list, #communities-all-cards) .board-card[data-owe] .board-card-line { color: inherit; opacity: .8; }
 /* The shut card's deck (30 Nov 2026, list-card.tsx Peek): a card for each
    thing, up to eight, as a solitaire cascade: the top card at the end, the
    next two 16px further in, then a 5px step for each plain back, every card
@@ -33788,7 +33791,6 @@ html:root :is(#ai-screen, #dev-board-list, #communities-all-cards) .board-card-p
   background: rgb(0 0 0); opacity: calc(var(--peek-veil, 0) * var(--peek-veil-k));
 }
 html:root :is(#ai-screen, #dev-board-list, #communities-all-cards) .board-card-chev { width: 18px; height: 18px; flex: none; color: var(--one-ink-3); }
-html:root :is(#ai-screen, #dev-board-list, #communities-all-cards) .board-card[data-owe] .board-card-chev { color: inherit; }
 html:root :is(#ai-screen, #dev-board-list, #communities-all-cards) .board-card-less { display: inline-flex; flex: none; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; white-space: nowrap; color: inherit; opacity: .8; }
 html:root :is(#ai-screen, #dev-board-list, #communities-all-cards) .board-card-less > .board-card-chev { color: inherit; }
 /* What is moving, beside the name. */
