@@ -102,6 +102,10 @@ const IDS = Object.freeze({
   // 2 Dec 2026 (#7390): an open vote to close a request that no change
   // closes, so the member's own Needs you list shows it as a row.
   closeVoteNeeds: 990893,
+  // 6 Dec 2026 (#7441): a live change whose shots hold a light-look
+  // close-up beside a light and a dark after still, so a change to how
+  // close-ups are drawn can be shown.
+  closeupShotsProposal: 990894,
 });
 const RESERVED_RANGE = Object.freeze([990840, 990895]);
 
@@ -246,6 +250,17 @@ const LOW_ALLOWANCE = Object.freeze({ limitCents: 5000, leftCents: 400 });
 // Checks part-way through: the unit suite finished, the declared checks
 // three quarters done (#4727's case: the bar follows the slower half).
 const CHECKS_PART_WAY = Object.freeze({ ran: 620, expected: 840, unit: 19240 });
+// 6 Dec 2026 (#7441): the staging boot seed's own row-pictures fixture
+// (src/db/migrate.js, seedStagingRowPictures). Both copies hold it, so the
+// close-up state reuses its media: a demo state has only database clients,
+// and each copy keeps its media in its own pod. One change on a project of
+// its own, with four context stills of a desktop screen (base/head ×
+// light/dark), 1280×800 at density 3.
+const ROW_PICTURES_FIXTURE = Object.freeze({
+  sessionId: 999999950,
+  runId: '999999950'.padEnd(32, 'f'),
+  story: 'edit-pencil',
+});
 
 // ── Shape ────────────────────────────────────────────────────────────────
 
@@ -2818,6 +2833,169 @@ const STATES = [
           { state: 'The Needs you card under All communities reads "Nothing needs you".',
             path: '/#communities' },
         ],
+      };
+    },
+  },
+  {
+    // 6 Dec 2026 (#7441): a live change whose shots hold a close-up of the
+    // after screen taken in the light look only, as real close-ups are. A
+    // change to how a pale light-look close-up is drawn over a dark page had
+    // no state on either copy: no copy starts with a change whose page holds
+    // one. A demo state has only database clients, and each copy keeps its
+    // media in its own pod, so the stills are the boot seed's row-pictures
+    // fixture (src/db/migrate.js, seedStagingRowPictures), which every copy
+    // holds. The change is merged, not up for a vote, so Needs you is
+    // unaffected; a copy without that fixture skips this state on both sides.
+    id: 'shots-demo-member-light-closeup-shots-v1',
+    persona: 'member',
+    needs: {
+      chat_sessions: ['id', 'app_id', 'user_id', 'branch_name', 'pr_number', 'pr_title', 'pr_summary_md',
+        'status', 'promoted_at', 'merged_at', 'live_at', 'check_state', 'reviewed_head_sha', 'shots_state',
+        'shots_run_id', 'shots_detail', 'shots_updated_at', 'created_at', 'last_activity_at'],
+      shot_runs: ['id', 'session_id', 'base_sha', 'head_sha', 'plan_hash', 'intent', 'hard_verdict',
+        'trace_summary', 'state', 'trigger', 'started_at', 'completed_at'],
+      shot_artifacts: ['id', 'run_id', 'story_id', 'viewport', 'side', 'variant', 'media', 'content_type',
+        'object_key', 'width', 'height', 'bytes', 'sha256', 'theme', 'part', 'scale', 'focus_rect', 'density',
+        'dense_object_key', 'dense_width', 'dense_height', 'dense_bytes', 'dense_sha256'],
+      media_objects: ['object_key'],
+    },
+    free: async (client, ctx) => {
+      const runId = `${IDS.closeupShotsProposal}`.padEnd(32, '0');
+      const session = await client.query(
+        'SELECT 1 FROM chat_sessions WHERE app_id = $1 AND pr_number = $2',
+        [ctx.appId, IDS.closeupShotsProposal]);
+      if (session.rowCount) return false;
+      const takenRun = await client.query('SELECT 1 FROM shot_runs WHERE id = $1', [runId]);
+      if (takenRun.rowCount) return false;
+      const run = await client.query('SELECT state FROM shot_runs WHERE id = $1', [ROW_PICTURES_FIXTURE.runId]);
+      if (run.rowCount !== 1 || run.rows[0].state !== 'verified') return false;
+      const artifacts = await client.query(
+        `SELECT side, theme, density, object_key, dense_object_key
+           FROM shot_artifacts
+          WHERE run_id = $1 AND story_id = $2 AND viewport = 'desktop' AND variant = 'context' AND media = 'png'`,
+        [ROW_PICTURES_FIXTURE.runId, ROW_PICTURES_FIXTURE.story]);
+      const expected = new Set(['base:light', 'base:dark', 'head:light', 'head:dark']);
+      if (artifacts.rowCount !== expected.size) return false;
+      const keys = [];
+      for (const row of artifacts.rows) {
+        expected.delete(`${row.side}:${row.theme}`);
+        if (Number(row.density) !== 3 || !row.object_key || !row.dense_object_key) return false;
+        keys.push(row.object_key, row.dense_object_key);
+      }
+      if (expected.size) return false;
+      const stored = await client.query(
+        'SELECT COUNT(*)::int AS n FROM media_objects WHERE object_key = ANY($1::text[])', [keys]);
+      return stored.rows[0].n === keys.length
+        && await idsFree(client, 'chat_sessions', [IDS.closeupShotsProposal]);
+    },
+    async install(client, ctx) {
+      const crypto = require('node:crypto');
+      const planContract = require('./visible-changes');
+      const shotsState = require('./shots-state');
+      const digest = (data) => crypto.createHash('sha256').update(data).digest('hex');
+      const runId = `${IDS.closeupShotsProposal}`.padEnd(32, '0');
+      const baseSha = '8'.repeat(40);
+      const headSha = '9'.repeat(40);
+      const fixture = await client.query(
+        `SELECT id, side, theme, sha256, dense_object_key, dense_width, dense_height, dense_bytes, dense_sha256
+           FROM shot_artifacts
+          WHERE run_id = $1 AND story_id = $2 AND viewport = 'desktop' AND variant = 'context' AND media = 'png'
+          ORDER BY side, theme`,
+        [ROW_PICTURES_FIXTURE.runId, ROW_PICTURES_FIXTURE.story]);
+      if (fixture.rowCount !== 4) throw new Error('The close-up state lost the row-picture fixture stills.');
+      const fixtureRun = (await client.query(
+        'SELECT intent, hard_verdict FROM shot_runs WHERE id = $1 AND state = $2',
+        [ROW_PICTURES_FIXTURE.runId, 'verified'])).rows[0];
+      if (!fixtureRun) throw new Error('The close-up state lost the row-picture fixture run.');
+      const fixtureStory = fixtureRun.intent.stories[0];
+      const intent = planContract.parseIntent({
+        version: 1,
+        impact: 'ui',
+        rationale: '[shots fixture] A small pencil button sits beside the card title.',
+        stories: [{
+          id: ROW_PICTURES_FIXTURE.story,
+          claim: '[shots fixture] A small pencil button sits beside the card title.',
+          persona: 'member',
+          viewports: [{ name: 'desktop', width: 1280, height: 800 }],
+          intent: fixtureStory.intent,
+        }],
+      });
+      // The four stills and the close-up beside them: five files for the one
+      // declared change, as a real run counts them.
+      const fixtureVerdict = fixtureRun.hard_verdict && typeof fixtureRun.hard_verdict === 'object'
+        ? fixtureRun.hard_verdict : {};
+      const verdict = {
+        ...fixtureVerdict,
+        stories: (Array.isArray(fixtureVerdict.stories) ? fixtureVerdict.stories : [])
+          .map((each, index) => (index === 0 ? { ...each, files: 5 } : each)),
+      };
+      const planHash = digest(fixture.rows.map((row) => row.sha256).join(':'));
+      const cleaned = {
+        cleanupComplete: true,
+        cleanupVersion: require('./shots-environment').RESOURCE_CLEANUP_VERSION,
+      };
+      const detail = {
+        ...shotsState.runSummary({
+          id: runId, state: 'verified', intent, base_sha: baseSha, head_sha: headSha,
+          plan_hash: planHash, hard_verdict: verdict,
+        }),
+        intent,
+      };
+      await client.query(
+        `INSERT INTO chat_sessions
+           (id, app_id, user_id, branch_name, pr_number, pr_title, pr_summary_md, status,
+            promoted_at, merged_at, live_at, check_state, reviewed_head_sha,
+            shots_state, shots_run_id, shots_detail, shots_updated_at, created_at, last_activity_at)
+         VALUES ($1, $2, $3, 'shots-fixture/light-closeup', $1, $4,
+                 '[shots fixture] A live change whose shots hold a light-look close-up.',
+                 'merged', NOW() - INTERVAL '2 days', NOW() - INTERVAL '1 day', NOW() - INTERVAL '1 day',
+                 'passing', $5, 'verified', $6, $7::jsonb, NOW(), NOW() - INTERVAL '3 days',
+                 NOW() - INTERVAL '1 day')`,
+        [IDS.closeupShotsProposal, ctx.appId, ctx.admin.id,
+          '[shots fixture] A pencil to rename a card', headSha, runId, JSON.stringify(detail)]
+      );
+      await client.query(
+        `INSERT INTO shot_runs
+           (id, session_id, base_sha, head_sha, plan_hash, intent, hard_verdict,
+            trace_summary, state, trigger, started_at, completed_at)
+         VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb, $8::jsonb, 'verified', 'shots-fixture',
+                 NOW() - INTERVAL '1 day', NOW() - INTERVAL '1 day')`,
+        [runId, IDS.closeupShotsProposal, baseSha, headSha, planHash,
+          JSON.stringify(intent), JSON.stringify(verdict), JSON.stringify(cleaned)]
+      );
+      // Every column this revision's shot_artifacts has, but the three that
+      // must belong to the new run and row: the sized copies and row picture
+      // columns travel with the still where the revision has them.
+      const columns = (await columnsOf(client, ['shot_artifacts'])).get('shot_artifacts') || new Set();
+      const carried = [...columns].filter((column) => !['id', 'run_id', 'created_at'].includes(column)).sort();
+      const carriedList = carried.map((column) => `"${column}"`).join(', ');
+      for (const row of fixture.rows) {
+        await client.query(
+          `INSERT INTO shot_artifacts (id, run_id, ${carriedList})
+           SELECT $1, $2, ${carriedList} FROM shot_artifacts WHERE id = $3`,
+          [digest(`shots-demo-closeup:${row.side}:${row.theme}`).slice(0, 32), runId, row.id]
+        );
+      }
+      const lightAfter = fixture.rows.find((row) => row.side === 'head' && row.theme === 'light');
+      if (!lightAfter) throw new Error('The close-up state lost the light after still.');
+      await client.query(
+        `INSERT INTO shot_artifacts
+           (id, run_id, story_id, viewport, side, variant, media, content_type, object_key,
+            width, height, bytes, sha256, theme, part, scale, focus_rect, density)
+         VALUES ($1, $2, $3, 'desktop', 'head', 'closeup', 'png', 'image/png', $4,
+                 $5, $6, $7, $8, 'light', 1, 3.0, $9::jsonb, 1)`,
+        [digest('shots-demo-closeup:closeup').slice(0, 32), runId, ROW_PICTURES_FIXTURE.story,
+          lightAfter.dense_object_key, Number(lightAfter.dense_width), Number(lightAfter.dense_height),
+          Number(lightAfter.dense_bytes), lightAfter.dense_sha256,
+          JSON.stringify({ x: 0, y: 0, w: 1280, h: 800 })]);
+      return {
+        shows: [{
+          state: 'A live change, [shots fixture] A pencil to rename a card, made by another person. Its before '
+            + 'and after shots hold a desktop screen in the light and dark look, and one close-up of the after '
+            + 'screen taken in the light look only. Open its shots to see them. With Settings set to the dark '
+            + 'look, the after screen is the dark still and the close-up is still the light one.',
+          path: `/#app/${ctx.selfAppSlug}/dev/proposals/${IDS.closeupShotsProposal}`,
+        }],
       };
     },
   },

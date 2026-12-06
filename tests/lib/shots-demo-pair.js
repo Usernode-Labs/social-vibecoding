@@ -114,6 +114,79 @@ async function seedCopy(pool) {
      SELECT 'Staging demo forkable app', 'staging-demo-forkable', 'running', 'public', id
        FROM users WHERE username = 'staging-demo-user'`
   );
+  // #7441: the staging boot seed's own row-pictures fixture
+  // (src/db/migrate.js, seedStagingRowPictures), as every copy holds it. The
+  // close-up state reads its four desktop stills and points new rows at their
+  // media, so a copy with them can hold it and a copy without skips it.
+  const hex = (label) => crypto.createHash('sha256').update(label).digest('hex');
+  const runId = '999999950'.padEnd(32, 'f');
+  await pool.query(
+    `INSERT INTO apps (id, name, slug, status, collab_visibility, view_visibility, created_by)
+     SELECT 900196, 'Staging demo: row pictures', 'staging-demo-row-pictures', 'running', 'members', 'public', id
+       FROM users WHERE username = 'usernode-capture'`
+  );
+  await pool.query(
+    `INSERT INTO chat_sessions
+       (id, app_id, user_id, branch_name, session_title, pr_title, pr_number, status, reviewed_head_sha,
+        shots_state, shots_run_id)
+     SELECT 999999950, 900196, u.id, 'staging-fixture/row-pictures-edit-pencil',
+            '[Staging demo] A pencil to rename a card', '[Staging demo] A pencil to rename a card', 900196,
+            'promoted', $1, 'verified', $2
+       FROM users u WHERE u.username = 'usernode-capture'`,
+    [`${'e'.repeat(39)}0`, runId]
+  );
+  const rowPicturesIntent = {
+    version: 1,
+    impact: 'ui',
+    rationale: 'Staging demo: a small pencil button beside the card title.',
+    stories: [{
+      id: 'edit-pencil',
+      claim: 'Staging demo: a small pencil button sits beside the card title.',
+      persona: 'member',
+      viewports: [{ name: 'desktop', width: 1280, height: 800 }],
+      intent: {
+        startPath: '/',
+        steps: ['Open the project page'],
+        checkpoint: 'The pencil button is beside the card title',
+        focus: 'The pencil button',
+        baseState: 'not_present',
+        animation: 'none',
+      },
+    }],
+  };
+  const rowPicturesVerdict = {
+    passed: true, mode: 'shots', runs: 1,
+    stories: [{ id: 'edit-pencil', status: 'ready', files: 4 }],
+  };
+  await pool.query(
+    `INSERT INTO shot_runs
+       (id, session_id, base_sha, head_sha, plan_hash, intent, hard_verdict, trace_summary,
+        state, trigger, started_at, completed_at)
+     VALUES ($1, 999999950, $2, $3, $4, $5::jsonb, $6::jsonb, $7::jsonb, 'verified', 'staging-fixture',
+             NOW() - INTERVAL '1 day', NOW() - INTERVAL '1 day')`,
+    [runId, '1'.repeat(40), `${'e'.repeat(39)}0`, hex('staging-row-pictures:plan'),
+      JSON.stringify(rowPicturesIntent), JSON.stringify(rowPicturesVerdict),
+      JSON.stringify({ cleanupComplete: true })]
+  );
+  for (const side of ['base', 'head']) {
+    for (const theme of ['light', 'dark']) {
+      const label = `staging-row-pictures:edit-pencil:${side}:${theme}`;
+      const sha = hex(`${label}:sha`);
+      const denseSha = hex(`${label}:dense-sha`);
+      const objectKey = `media/sha256/${sha}`;
+      const denseObjectKey = `media/sha256/${denseSha}`;
+      await pool.query('INSERT INTO media_objects (object_key) VALUES ($1), ($2)', [objectKey, denseObjectKey]);
+      await pool.query(
+        `INSERT INTO shot_artifacts
+           (id, run_id, story_id, viewport, side, variant, media, content_type, object_key,
+            width, height, bytes, sha256, theme, density,
+            dense_object_key, dense_width, dense_height, dense_bytes, dense_sha256)
+         VALUES ($1, $2, 'edit-pencil', 'desktop', $3, 'context', 'png', 'image/png', $4,
+                 1280, 800, 4096, $5, $6, 3, $7, 3840, 2400, 8192, $8)`,
+        [hex(label).slice(0, 32), runId, side, objectKey, sha, theme, denseObjectKey, denseSha]
+      );
+    }
+  }
   await pool.query(
     `INSERT INTO seasons (id, name, starts_at, ends_at, is_active, internal, display_order) VALUES
        (77, 'Pre Season 2', NOW() - INTERVAL '10 days', NOW() + INTERVAL '50 days', TRUE, FALSE, 1),
