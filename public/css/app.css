@@ -10434,8 +10434,10 @@ html:root {
   --cm-gap: var(--wip-card-gap);
   --cm-cols: var(--wip-cols);
 }
-/* The votes waiting there, on a card's icon as on a tile's: the look's count, ringed in the card's own colour. */
-html:root #communities-screen .cm-card [data-home-community-votes] {
+/* The votes waiting there, on a card's icon as on a tile's: the look's count, ringed in the card's own colour.
+   :not(.one-tag) keeps this to the corner count alone: the votes in a card's name row are the shared
+   strong tag (.one-tag.one-tag-strong, further down), the same "N to vote" every other screen draws. */
+html:root #communities-screen .cm-card [data-home-community-votes]:not(.one-tag) {
   background-color: var(--wip-count-bg);
   color: var(--wip-count-ink);
   box-shadow: 0 0 0 2px var(--cm-bg);
