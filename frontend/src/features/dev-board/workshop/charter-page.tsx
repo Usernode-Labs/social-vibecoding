@@ -23,7 +23,7 @@ import { useState, type ReactNode } from 'react';
 
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { GroupedList, SectionHeader } from '@/components/ui/grouped-list';
+import { GroupedList } from '@/components/ui/grouped-list';
 import { Textarea } from '@/components/ui/textarea';
 
 import { plainErrorText } from '../../../lib/error-text';
@@ -95,7 +95,9 @@ export function CharterPage({ slug, name, data, onBack }: {
         <h2 className="dev-ws-plan-title">{t('project:page.title.charter')}</h2>
       </div>
 
-      <SectionHeader>{t('project:charter.intent', { project: name })}</SectionHeader>
+      <div className="px-4 pb-2 pt-6">
+        <span className="dev-ws-head-title">{t('project:charter.intent', { project: name })}</span>
+      </div>
       <GroupedList tone="plane" className="mx-0" role="list" aria-label={t('project:charter.intent', { project: name })} data-ws-charter-text="">
         {editing ? (
           <div className="dev-ws-plan-row dev-ws-charter-edit" role="listitem">
@@ -151,7 +153,9 @@ export function CharterPage({ slug, name, data, onBack }: {
         </GroupedList>
       ) : null}
 
-      <SectionHeader>{t('project:charter.rules')}</SectionHeader>
+      <div className="px-4 pb-2 pt-6">
+        <span className="dev-ws-head-title">{t('project:charter.rules')}</span>
+      </div>
       <GroupedList tone="plane" className="mx-0" data-ws-charter-rules="">
         <div className="dev-ws-plan-row dev-ws-charter-rule-row">
           <ApprovalLine slug={slug} />
