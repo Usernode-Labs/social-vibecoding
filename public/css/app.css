@@ -12359,7 +12359,7 @@ html:root :has(> .dev-request[data-thread-page]) { container: thread-page / inli
   /* The second column stands from the page's top line, beside the head, as "How it got here" does once it is drawn:
      its heading, then five steps, each a disc, a name and a line under it. */
   /* The reply box ends where the card does, as it will once the list beside it is drawn. */
-  html:root :is(.gc-tab-body, .dev-ws-side-body) > #dev-topic-thread .dev-request:has(#gc-thread-head:empty) .dev-request-sheet > :is(.messages-composer, .messages-jump, .messages-status-line) { margin-inline-end: calc(332px + 20px); }
+  html:root :is(.gc-tab-body, .dev-ws-side-body) > #dev-topic-thread .dev-request:has(#gc-thread-head:empty) .dev-request-sheet > :is(.messages-composer, [data-transcript-overlay="foot"], .messages-status-line) { margin-inline-end: calc(332px + 20px); }
   html:root :is(.gc-tab-body, .dev-ws-side-body) > #dev-topic-thread .dev-request #gc-thread-bar:empty { position: relative; }
   html:root :is(.gc-tab-body, .dev-ws-side-body) > #dev-topic-thread .dev-request #gc-thread-bar:empty::after {
     content: "";
@@ -32825,7 +32825,7 @@ html.in-side-panel.side-panel-beside-ai .dev-thread-kicker { display: none; }
     margin-top: var(--rail-rise);
     max-height: calc(100% - var(--pill-top)) !important;
   }
-  html:root:not(.thread-page-any) :is(.gc-tab-body, .dev-ws-side-body):not(.thread-page-any) > #dev-topic-thread:not(.thread-page-any) .dev-request:has(.dev-request-rail:not(:empty)) .dev-request-sheet > :is(.messages-composer, .messages-jump, .messages-status-line) {
+  html:root:not(.thread-page-any) :is(.gc-tab-body, .dev-ws-side-body):not(.thread-page-any) > #dev-topic-thread:not(.thread-page-any) .dev-request:has(.dev-request-rail:not(:empty)) .dev-request-sheet > :is(.messages-composer, [data-transcript-overlay="foot"], .messages-status-line) {
     margin-inline-end: calc(var(--thread-rail-w) + var(--thread-rail-gap));
   }
 }
