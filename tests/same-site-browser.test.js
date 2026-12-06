@@ -151,6 +151,9 @@ const EXEMPT = new Map([
   // #4417: a topics proposal needs its `op` (and the topic's fields) in a
   // JSON body, like the rename and visibility PRs beside it.
   ['apps.js POST /api/apps/:slug/topics-pr', JSON_FIELD],
+  // #7430: a new charter is its `text`, read from a JSON body, like the
+  // rename and description it sits beside.
+  ['apps.js POST /api/apps/:slug/charter-pr', JSON_FIELD],
   // Versions: whether a version gets its original's updates, as a proposal;
   // `follow` is a boolean read from a JSON body.
   ['versions.js POST /api/apps/:slug/follow-pr', JSON_FIELD],

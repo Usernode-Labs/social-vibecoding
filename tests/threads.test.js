@@ -173,7 +173,12 @@ test('a decision branch is every manifest branch the code makes', () => {
     for (const m of src.matchAll(/branchPrefix: '([a-z-]+)'/g)) made.add(m[1]);
     for (const m of src.matchAll(/`(topics)\/\$\{/g)) made.add(m[1]);
   }
-  const listed = /IN \(([^)]*)\)\s+THEN 'decision'/.exec(BLOCK)[1].match(/'([a-z-]+)'/g).map((s) => s.slice(1, -1));
+  // The baseline is immutable, so a branch added later (charter, #7430) is
+  // named by a migration that replaces the function: read its last
+  // definition in the built schema, which is the one the database runs.
+  const defs = [...SCHEMA_SQL.matchAll(/CREATE OR REPLACE FUNCTION thread_kind_for_branch\b[\s\S]*?\$\$;/g)];
+  const definition = defs.length ? defs[defs.length - 1][0] : BLOCK;
+  const listed = /IN \(([^)]*)\)\s+THEN 'decision'/.exec(definition)[1].match(/'([a-z-]+)'/g).map((s) => s.slice(1, -1));
   for (const prefix of made) assert.ok(listed.includes(prefix), `${prefix}/ is a decision branch`);
   assert.ok(made.has('visibility') && made.has('governance') && made.has('admins'));
 });

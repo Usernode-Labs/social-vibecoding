@@ -710,6 +710,11 @@
       "id": "two-factor-email-code",
       "sha256": "d94f2fda2577f208e463688b75cc42c9a999a7e38dc4cecda8de146873c6db2a",
       "schemaSha256": "8c3b74b818bab51dfc302f6fb0707f2694d89a898690813f9fe8f7b8b8851dd4"
+    },
+    {
+      "id": "charter-branch-is-a-decision",
+      "sha256": "4f624d3c93b1cce836cca28123c2fc033e2424cb22c10e24691877a8aa0530b2",
+      "schemaSha256": "16d80f35ea8101b5681d880da5b882933d072ef41fb52a5dbaf04a692ebbe7f2"
     }
   ]
 }
