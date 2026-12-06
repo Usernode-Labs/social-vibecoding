@@ -12535,7 +12535,8 @@ html:root .wip-head-more:active > .wip-fold-pill { box-shadow: none; transform: 
   }
 }
 /* Joined from 768px: two compact cards across, three from 1280px, so each
-   has room for its week on one line. */
+   has room for its week on one line. The Communities page itself takes the
+   shared card grid instead (ONE LOOK, below), as many across as fit. */
 @media (min-width: 768px) {
   .cm-grid[data-cm-grid="joined"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -12887,7 +12888,9 @@ html:root .wip-head-more:active > .wip-fold-pill { box-shadow: none; transform: 
 /* A cover: the community's colour band with its icon in the middle, then its
    name and one line. Featured is one grid of them, two across on a phone and
    three on a desktop (features/home/communities-to-join.tsx draws every
-   featured community in it). */
+   featured community in it). Pinned covers are two across on a phone and,
+   from 768px, take the shared card grid (up to four to a row, like
+   Communities to join). */
 html:root :is(#home-screen, #communities-screen) [data-home-join-featured] .cm-grid[data-cm-grid="lead"],
 html:root #communities-screen .cm-grid[data-cm-grid="pinned"] {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -12895,7 +12898,10 @@ html:root #communities-screen .cm-grid[data-cm-grid="pinned"] {
 }
 @media (min-width: 768px) {
   html:root :is(#home-screen, #communities-screen) [data-home-join-featured] .cm-grid[data-cm-grid="lead"] { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] { gap: 20px; }
+  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] {
+    grid-template-columns: repeat(auto-fill, minmax(max(var(--cm-card-min), (100% - (var(--cm-cols) - 1) * var(--cm-gap)) / var(--cm-cols)), 1fr));
+    gap: var(--cm-gap);
+  }
 }
 html:root :is(#home-screen, #communities-screen) :is([data-home-join-featured] .cm-grid[data-cm-grid="lead"], .cm-grid[data-cm-grid="pinned"]) {
   --cm-band-icon: 44px;
@@ -12991,8 +12997,8 @@ html:root :is(#home-screen, #communities-screen) [data-home-join-featured] .cm-c
 
 
 /* Joined: on a phone one list card, a row each (the row's title over its
-   second line, an icon tile, a chevron); from 768px two cards across, each
-   a row of its own. */
+   second line, an icon tile, a chevron); from 768px each a row of its own,
+   as many across as the shared card grid fits (up to four). */
 html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card {
   flex-direction: row;
   align-items: center;
@@ -13049,11 +13055,14 @@ html:root #communities-screen .cm-grid[data-cm-grid="joined"] :is(.cm-card-membe
   }
 }
 @media (min-width: 768px) {
-  html:root #communities-screen .cm-grid[data-cm-grid="joined"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+  html:root #communities-screen .cm-grid[data-cm-grid="joined"] {
+    grid-template-columns: repeat(auto-fill, minmax(max(var(--cm-card-min), (100% - (var(--cm-cols) - 1) * var(--cm-gap)) / var(--cm-cols)), 1fr));
+    gap: var(--cm-gap);
+  }
   html:root #communities-screen .cm-grid[data-cm-grid="joined"] > .cm-card { padding: 12px 14px; }
-  /* There a card is one row: its name over one line of facts, what went live after a dot. */
-  html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-id { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--one-ink-2); font: var(--one-row-sub); }
-  html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-name { display: block; margin-bottom: 2px; overflow: hidden; text-overflow: ellipsis; }
+  /* There a card is one row: its name over its facts, what went live after a dot. The facts wrap between themselves when the row is narrow. */
+  html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-id { display: block; overflow: hidden; color: var(--one-ink-2); font: var(--one-row-sub); }
+  html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-name { display: block; margin-bottom: 2px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
   html:root #communities-screen .cm-grid[data-cm-grid="joined"] :is(.cm-card-members, .cm-card-live) { display: inline; }
   html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-live::before { content: "\00B7"; content: "\00B7" / ""; margin-inline: 0.3em; }
   html:root #communities-screen .cm-grid[data-cm-grid="joined"] .cm-card-live-tick { display: none; }
