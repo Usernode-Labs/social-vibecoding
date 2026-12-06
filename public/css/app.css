@@ -34569,6 +34569,14 @@ html:root #platform-header:has(> .nav-drawer-untint) .nav-drawer-title-page { fo
   html:root #platform-header #header-title > span > span:has(> .header-place-name) { margin-inline-start: 2px; }
   html:root #platform-header #header-title > span > span:has(> .header-place-name) > #header-title-name { font-size: 17px; font-weight: 600; letter-spacing: -0.006em; line-height: 1.2; }
   html:root #platform-header .header-place-name { font-size: 12px; font-weight: 500; line-height: 1.2; color: var(--one-ink-2); opacity: 1; }
+  /* The name over its place is centred in the bar as it is seen: from the window's
+     top to the foot line 0.5rem above the bar's box bottom (#7434). Only the
+     stack moves: a bar whose name is the wordmark shows the place alone, and
+     that single line stays where it was. */
+  html:root body:not(:has(#app-view:not(.hidden)[data-app-surface="app"])) #platform-header #header-title > span:not(:has(> span > #header-title-name > svg)):has(> span > .header-place-name) {
+    position: relative;
+    top: -0.25rem;
+  }
 }
 
 /* ── THE DESKTOP BAR'S SUGGEST ── a secondary action: the sky tint, its words in the sky ink, no edge. */
