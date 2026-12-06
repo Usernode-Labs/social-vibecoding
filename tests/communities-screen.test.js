@@ -222,6 +222,10 @@ test('Standard (WIP) draws the page as Home is: its ground, the community cards,
   ]) assert.ok(tokens[0].includes(`${name}: ${value};`), `${name}: ${value}`);
   // The old card's emblem, row of apps, faces and rule are gone with it.
   assert.doesNotMatch(css, /home-community-apps|home-community-emblem|data-home-community-detail|data-home-community-meta|--wip-emblem-|--wip-app-chip|--wip-logo-orb/);
+  // The votes waiting are the shared strong tag (StateTag `needs`, ".one-tag one-tag-strong"),
+  // not gold: the card's gold count rule is the corner count's alone (6 Dec 2026, #7424).
+  assert.match(css, /html:root #communities-screen \.cm-card \[data-home-community-votes\]:not\(\.one-tag\) \{/);
+  assert.doesNotMatch(css, /html:root #communities-screen \.cm-card \[data-home-community-votes\] \{/, 'the tag is not repainted by the corner count\'s rule');
 });
 
 test('Pinned: the community cards wrap onto rows, four where four fit, nothing sideways', () => {
