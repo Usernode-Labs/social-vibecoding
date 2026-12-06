@@ -117,13 +117,16 @@ async function seedCopy(pool) {
   // #7441: the staging boot seed's own row-pictures fixture
   // (src/db/migrate.js, seedStagingRowPictures), as every copy holds it. The
   // close-up state reads its four desktop stills and points new rows at their
-  // media, so a copy with them can hold it and a copy without skips it.
+  // media, so a copy with them can hold it and a copy without skips it. Its
+  // app belongs to the fake `staging-demo-user` here, not the member the boot
+  // seed makes it for: the close-up state reads no app row, and this copy's
+  // allowance assertion below counts the member's own projects.
   const hex = (label) => crypto.createHash('sha256').update(label).digest('hex');
   const runId = '999999950'.padEnd(32, 'f');
   await pool.query(
     `INSERT INTO apps (id, name, slug, status, collab_visibility, view_visibility, created_by)
      SELECT 900196, 'Staging demo: row pictures', 'staging-demo-row-pictures', 'running', 'members', 'public', id
-       FROM users WHERE username = 'usernode-capture'`
+       FROM users WHERE username = 'staging-demo-user'`
   );
   await pool.query(
     `INSERT INTO chat_sessions
