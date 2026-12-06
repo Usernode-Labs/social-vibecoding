@@ -1,10 +1,13 @@
 # Debian 13 (trixie), as the worker's image: Debian 12 left full security
 # support for LTS in mid-2026 (12 Nov 2026).
 FROM node:22.23.4-trixie-slim
-# Pin npm and replace its affected Undici bundle until npm ships the patch.
-RUN npm install --global npm@11.21.1 undici@6.29.1 \
+# Pin npm and replace its affected Undici and tar bundles until npm ships the
+# patch.
+RUN npm install --global npm@11.21.1 undici@6.29.1 tar@7.5.24 \
   && rm -rf /usr/local/lib/node_modules/npm/node_modules/undici \
   && mv /usr/local/lib/node_modules/undici /usr/local/lib/node_modules/npm/node_modules/undici \
+  && rm -rf /usr/local/lib/node_modules/npm/node_modules/tar \
+  && mv /usr/local/lib/node_modules/tar /usr/local/lib/node_modules/npm/node_modules/tar \
   && npm cache clean --force
 
 # Chromium + ffmpeg + fonts on the slim Node image: Playwright's official

@@ -2,10 +2,13 @@
 # this commit. Both outputs are deliberately untracked: every production
 # deploy, staging preview, local image, and rollback rebuilds them.
 FROM node:22.23.4-alpine AS shell
-# Pin npm and replace its affected Undici bundle until npm ships the patch.
-RUN npm install --global npm@11.21.1 undici@6.29.1 \
+# Pin npm and replace its affected Undici and tar bundles until npm ships the
+# patch.
+RUN npm install --global npm@11.21.1 undici@6.29.1 tar@7.5.24 \
   && rm -rf /usr/local/lib/node_modules/npm/node_modules/undici \
   && mv /usr/local/lib/node_modules/undici /usr/local/lib/node_modules/npm/node_modules/undici \
+  && rm -rf /usr/local/lib/node_modules/npm/node_modules/tar \
+  && mv /usr/local/lib/node_modules/tar /usr/local/lib/node_modules/npm/node_modules/tar \
   && npm cache clean --force
 WORKDIR /build/frontend
 COPY frontend/package.json frontend/package-lock.json ./
@@ -53,10 +56,13 @@ RUN node frontend/scripts/build-shell.mjs
 # committed test fixture before compiling. Build dependencies stay in these
 # disposable stages.
 FROM node:22.23.4-alpine AS css
-# Pin npm and replace its affected Undici bundle until npm ships the patch.
-RUN npm install --global npm@11.21.1 undici@6.29.1 \
+# Pin npm and replace its affected Undici and tar bundles until npm ships the
+# patch.
+RUN npm install --global npm@11.21.1 undici@6.29.1 tar@7.5.24 \
   && rm -rf /usr/local/lib/node_modules/npm/node_modules/undici \
   && mv /usr/local/lib/node_modules/undici /usr/local/lib/node_modules/npm/node_modules/undici \
+  && rm -rf /usr/local/lib/node_modules/npm/node_modules/tar \
+  && mv /usr/local/lib/node_modules/tar /usr/local/lib/node_modules/npm/node_modules/tar \
   && npm cache clean --force
 WORKDIR /build
 COPY package.json package-lock.json ./
@@ -93,10 +99,13 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH GOARM=${TARGETVARIANT#v} \
 
 # Stage 3 — production runtime.
 FROM node:22.23.4-alpine
-# Pin npm and replace its affected Undici bundle until npm ships the patch.
-RUN npm install --global npm@11.21.1 undici@6.29.1 \
+# Pin npm and replace its affected Undici and tar bundles until npm ships the
+# patch.
+RUN npm install --global npm@11.21.1 undici@6.29.1 tar@7.5.24 \
   && rm -rf /usr/local/lib/node_modules/npm/node_modules/undici \
   && mv /usr/local/lib/node_modules/undici /usr/local/lib/node_modules/npm/node_modules/undici \
+  && rm -rf /usr/local/lib/node_modules/npm/node_modules/tar \
+  && mv /usr/local/lib/node_modules/tar /usr/local/lib/node_modules/npm/node_modules/tar \
   && npm cache clean --force
 # The platform spawns child apps by shelling out to the host's Docker
 # daemon (see src/services/docker.js — `execFile('docker', [...])`).
