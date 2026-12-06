@@ -468,7 +468,7 @@ export function offersEditor({
  * since it waits only a moment.
  */
 export function startEditor(slug: string): void {
-  carryLiveStartToNewChat();
+  carryLiveStartToNewChat(slug);
   goBotAddress(botNewAddress({ project: slug }));
 }
 

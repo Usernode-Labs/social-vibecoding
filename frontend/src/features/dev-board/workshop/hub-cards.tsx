@@ -12,6 +12,9 @@
  *   (what happened, and every item; 6 Nov 2026: it took Your work's place
  *   there) and the Discussion (#general and its last line, or "No messages
  *   yet."). ForYouCard.
+ *   CHARTER, one row to the Project charter page: what the project is
+ *   trying to do, and how a change to it is decided (request 7430).
+ *   CharterCard.
  *   TOPICS, a row for each live topic's channel. TopicsCard.
  *   TOP CONTRIBUTORS, the people who took part most, this month or over
  *   all time, each a name and a count in words. ContributorsCard.
@@ -72,7 +75,7 @@ import { Button } from '@/components/ui/button';
 import { PersonAvatar } from '@/components/ui/feed';
 import { SectionHeader, ListRow } from '@/components/ui/grouped-list';
 import { IconTile } from '@/components/ui/icon-tile';
-import { ArrowPathIcon, ArrowUpTrayIcon, BallotIcon, BoardIcon, ChatIcon, CheckIcon, ChevronRightIcon, ClockIcon, HashIcon, SparklesIcon } from '@/components/ui/icons';
+import { ArrowPathIcon, ArrowUpTrayIcon, BallotIcon, BoardIcon, ChatIcon, CheckIcon, ChevronRightIcon, ClockIcon, DescriptionIcon, HashIcon, SparklesIcon } from '@/components/ui/icons';
 import { StateTag } from '@/components/ui/state-tag';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { InlineError } from '../../apps/load-error';
@@ -875,6 +878,47 @@ export function TopicsCard({ data, onOpen }: {
             title={t('project:places.list.showMore', { count: more })}
           />
         ) : null}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * CHARTER (request 7430): the project's own statement of what it is trying
+ * to do, as dapp.json's `charter` line, with how a change to it is decided.
+ * One row under For you, the way a topic has one, and it opens the Project
+ * charter page under the Hub (?ws=charter). Drawn from the community record
+ * that already carries the text (routes/apps.js `charter`); until any
+ * charter is written the row says so, so the first one can still be asked
+ * for.
+ */
+export function CharterCard({ data, onOpen }: {
+  data: CommunityPayload | null;
+  onOpen: (key: PlaceKey) => void;
+}): ReactNode {
+  const t = useMessages('project');
+  const headId = useId();
+  if (!data) return null;
+  const text = data.charter?.text || null;
+  const firstLine = text ? text.split('\n').find((line) => line.trim()) || null : null;
+  return (
+    <section className="dev-ws-hub-section" data-ws-hub-charter="" aria-labelledby={headId}>
+      <SectionHeader id={headId} className={HUB_HEAD}>{t('project:hub.charter.title')}</SectionHeader>
+      <div className="dev-ws-strip dev-ws-foryou">
+        <ListRow
+          as="button"
+          inset="none"
+          className="dev-ws-foryou-row"
+          data-ws-hub-charter-open=""
+          onClick={() => onOpen('charter')}
+          leading={(
+            <IconTile size="xs">
+              <DescriptionIcon aria-hidden="true" />
+            </IconTile>
+          )}
+          title={t('project:hub.charter.row')}
+          subtitle={firstLine || t('project:hub.charter.none')}
+        />
       </div>
     </section>
   );

@@ -161,5 +161,5 @@ test('forkLineageShas stores what git did not give as null, never leaves it out'
   const fx = loadForker();
   assert.deepEqual(fx.subject.forkLineageShas({ mainSha: 'b', sourceSha: 'a' }), { sourceSha: 'a', forkBaseSha: 'b' });
   assert.deepEqual(fx.subject.forkLineageShas({ mainSha: null }), { sourceSha: null, forkBaseSha: null });
-  assert.deepEqual([...fx.subject.FORK_STRIPPED_MANIFEST_KEYS], ['admins', 'visibility', 'governance']);
+  assert.deepEqual([...fx.subject.FORK_STRIPPED_MANIFEST_KEYS], ['admins', 'visibility', 'governance', 'charter']);
 });

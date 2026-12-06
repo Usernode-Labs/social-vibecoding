@@ -29,6 +29,9 @@ const commitIdentity = require('./commit-identity');
 //     about the copy, which starts on the platform default.
 // Each stays votable later like any other line in the copy's dapp.json.
 //
+// The original's `charter` is its own statement of intent, not the copy's,
+// so a version starts without one and its group writes its own.
+//
 // A fourth is the original's own and is replaced rather than dropped:
 // `followOriginal`, whether the version gets its original's updates
 // (docs/plans/versions.md). The original's says whether IT follows the
@@ -36,7 +39,7 @@ const commitIdentity = require('./commit-identity');
 // route's `follow`, on unless they turned it off), written last, so it is a
 // line of the version's dapp.json its group can vote to change later
 // (POST /api/apps/:slug/follow-pr; app-manifest.reconcileAppFollow).
-const FORK_STRIPPED_MANIFEST_KEYS = Object.freeze(['admins', 'visibility', 'governance']);
+const FORK_STRIPPED_MANIFEST_KEYS = Object.freeze(['admins', 'visibility', 'governance', 'charter']);
 const FOLLOW_KEY = 'followOriginal';
 
 function rewriteDappName(dir, name, { follow = true } = {}) {

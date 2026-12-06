@@ -13844,10 +13844,10 @@ const AppView = {
   // select against it and the proposal screenshots are shot from it.
   // `bot` (16 Oct 2026): Homeroom bot's slots, a page under the Workshop,
   // as All items is (frontend/src/features/dev-board/workshop/bot-slots.tsx).
-  // `posts` (26 Nov 2026): the project's Discussion whole, a page under the
-  // hub that a phone's Discussion card opens (hub-discussion.tsx); visited,
-  // never reopened on, as the plan is: the hub draws the Discussion itself.
-  WORKSHOP_TABS: ['status', 'discussion', 'workshop', 'needs', 'all', 'plan', 'posts', 'bot'],
+  // `discussion` and `posts` (26 Nov 2026, and the Discussion whole under
+  // the hub) are accepted keys that _canonicalPlace draws as the Hub now
+  // (6 Dec 2026): the hub's Discussion card shows the whole of it.
+  WORKSHOP_TABS: ['status', 'discussion', 'workshop', 'needs', 'all', 'plan', 'charter', 'posts', 'bot'],
   // #4417: the page is navigated by its PLACES now — the three pages, then
   // its channels — and a topic's channel is a place too: `c:<handle>`
   // (frontend/src/features/dev-board/workshop/places.ts). It is remembered,
@@ -13871,8 +13871,10 @@ const AppView = {
     } catch { return true; }
   },
   // The place a key is drawn as: with the new Workshop on, the Workshop is
-  // the page All items was.
+  // the page All items was. The Discussion has no page of its own (6 Dec
+  // 2026): `discussion` and `posts` are drawn as the Hub, which holds it.
   _canonicalPlace(key) {
+    if (key === 'discussion' || key === 'posts') return 'status';
     return key === 'workshop' && AppView._newWorkshop() ? 'all' : key;
   },
   // With the new Workshop on, the list is the view it opens on, so an old
@@ -14225,7 +14227,10 @@ const AppView = {
         // Close-ups of this screen's after side (served only to an account in
         // the New Needs you experiment): a part of the screen, `rect` in CSS
         // px, saved denser than the screen so a small change can be shown big.
-        const closeups = (Array.isArray(shots.artifacts) ? shots.artifacts : []).filter((a) => (
+        // They are taken in the light look only, so a dark page takes none:
+        // over a dark still a light close-up drew the light card's ground
+        // round the change as a pale box (#7424).
+        const closeups = mode === 'dark' ? [] : (Array.isArray(shots.artifacts) ? shots.artifacts : []).filter((a) => (
           a && a.variant === 'closeup' && a.side === 'head' && a.media === 'png'
           && a.storyId === screen.shot && a.viewport === screen.viewport && urlOk(a.url)
           && Number(a.density) > 1 && box(a.rect && [a.rect.x, a.rect.y, a.rect.w, a.rect.h], 4)
@@ -14680,18 +14685,22 @@ const AppView = {
     if (t) AppView._discussionTarget = null;
     return t;
   },
-  // A door to the Discussion tab with a place in it: the target first, so
-  // the page the tab door turns (or mounts) finds it waiting.
+  // A door to the Discussion with a place in it: the Hub first, then the
+  // target, so the card already on screen (or the one that mounts) finds it
+  // waiting and the Hub's scroll to its head does not move past it.
   //
-  // #general IS THE DISCUSSION (26 Nov 2026): the tab is the project's
-  // Discussion, #general's messages as posts with replies
-  // (dev-board/workshop/hub-discussion.tsx), which takes the target: it
-  // opens the post a message or a reply thread is in and marks it. There is
-  // no chat view of #general left to hand anything on to.
+  // #general IS THE DISCUSSION (26 Nov 2026), and it is the HUB'S (6 Dec
+  // 2026): the project's Discussion, #general's messages as posts with
+  // replies (dev-board/workshop/hub-discussion.tsx), is a card on the hub,
+  // not a page. That card takes the target: it opens the post a message or
+  // a reply thread is in and marks it, and a door that names no post brings
+  // the card itself into view. There is no chat view of #general left to
+  // hand anything on to.
   _landOnDiscussion(slug, target) {
     if (!slug) return;
-    AppView._stashDiscussionTarget(slug, target);
-    AppView._landOnTab(slug, 'discussion');
+    AppView._landOnTab(slug, 'status');
+    // Always, even with no ids: a bare door still knows the card to show.
+    AppView._stashDiscussionTarget(slug, target || {});
   },
   // Rows per lane per theme before "+N more · Open on Board".
   WORKSHOP_LANE_MAX: 8,

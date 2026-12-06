@@ -117,6 +117,11 @@ const READY_STATES = Object.freeze([
   // everything waiting in their projects, so Needs you is empty.
   ['shots-demo-caught-up-member-needs-empty-v1',
     'a member with nothing left waiting on Needs you (every change already voted on)', ['caught_up_member']],
+  // 6 Dec 2026 (#7441): a live change whose shots hold a light-look
+  // close-up of its after screen, so a change to how close-ups are drawn
+  // can be shown.
+  ['shots-demo-member-light-closeup-shots-v1',
+    'a live change whose shots include a light-look close-up of its after screen', ['member']],
 ].map(([id, name, personas]) => Object.freeze({ id, name, personas: Object.freeze(personas) })));
 
 // The states a declared change can need that a copy holds only when

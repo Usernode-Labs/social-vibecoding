@@ -133,7 +133,7 @@ test('a press closes the menu, then hands the request over right before the addr
   const calls = [];
   const sheet = loadTsx(SHEET, {
     stubs: {
-      '../messages/new-chat-carry': { carryLiveStartToNewChat: () => calls.push('carry') },
+      '../messages/new-chat-carry': { carryLiveStartToNewChat: (project) => calls.push(`carry:${project}`) },
       '../ai/door': {
         botNewAddress: ({ project }) => `#homeroom-bot/new?project=${project}`,
         goBotAddress: (href) => calls.push(href),
@@ -141,24 +141,53 @@ test('a press closes the menu, then hands the request over right before the addr
     },
   });
   sheet.startEditor('outreach');
-  assert.deepEqual(calls, ['carry', '#homeroom-bot/new?project=outreach']);
+  assert.deepEqual(calls, ['carry:outreach', '#homeroom-bot/new?project=outreach'], 'the request names the app its address opens too');
   const src = read(SHEET);
   assert.match(src, /id="app-menu-row-editor"[\s\S]{0,400}onClick=\{\(\) => \{\n\s+const app = slug;\n\s+void AppContext\.dismissForNav\(\)\.then\(\(\) => startEditor\(app\)\);/,
     'the menu is put away first: the kit cannot present over a sheet it is still dismissing');
 });
 
+// #7439: Open editor on RecipeBot's page carried a live start with no
+// project, and the Workshop's column (which can still be the previously
+// visited project's) said Gym Tracker, so the preview started Gym Tracker.
+// The live start now names its project, and the chat it opens takes that
+// over the caller's.
+test('#7439: the new chat takes the carried live start\'s project over the caller\'s', () => {
+  const api = new Proxy({}, { get: () => () => new Promise(() => {}) });
+  const carry = loadTsx(CARRY);
+  const mod = loadTsx(NEW, { stubs: { './api': api, './store': { closeThread: () => {}, openThread: () => {} }, './new-chat-carry': carry } });
+
+  carry.carryLiveStartToNewChat('recipe-bot');
+  mod.startNewThread(7, { project: 'gym-tracker', builder: 'homeroom' });
+  try {
+    const html = renderToHtml(createElement(mod.NewThreadPanel, { conversationId: 7 }));
+    assert.match(html, /data-bot-new-thread-project="recipe-bot"/,
+      'the chat beside the Workshop is about the project Open editor was pressed on, not the stale column\'s');
+  } finally { mod.closeNewThread(); }
+
+  // A carry that names no project (an item, words) keeps the caller's.
+  carry.carryWordsToNewChat('Make it bigger', null);
+  mod.startNewThread(7, { project: 'gym-tracker', builder: 'homeroom' });
+  try {
+    const html = renderToHtml(createElement(mod.NewThreadPanel, { conversationId: 7 }));
+    assert.match(html, /data-bot-new-thread-project="gym-tracker"/, 'with no carried project, the caller\'s project is used');
+  } finally { mod.closeNewThread(); }
+});
+
 test('the request waits for its new chat as a carried item does: a moment, and once', () => {
   const carry = loadTsx(CARRY);
-  carry.carryLiveStartToNewChat(1000);
-  assert.deepEqual(carry.takeCarried(1000 + carry.CARRY_MS - 1), { object: null, placeholder: null, words: null, start: null, send: true });
+  carry.carryLiveStartToNewChat('outreach', 1000);
+  assert.deepEqual(carry.takeCarried(1000 + carry.CARRY_MS - 1), { object: null, placeholder: null, words: null, start: null, send: true, project: 'outreach' });
   assert.equal(carry.takeCarried(1000), null, 'once');
-  carry.carryLiveStartToNewChat(1000);
+  carry.carryLiveStartToNewChat('outreach', 1000);
   assert.equal(carry.takeCarried(1000 + carry.CARRY_MS), null, 'a chat opened later starts nothing');
-  // Every other door sends nothing for the person.
+  // Every other door sends nothing for the person, and names no project.
   carry.carryWordsToNewChat('', 'live', 1000);
   assert.equal(carry.takeCarried(1000).send, false);
   carry.carryToNewChat({ type: 'issue', appSlug: 'outreach', issueNumber: 4 }, null, 1000);
-  assert.equal(carry.takeCarried(1000).send, false);
+  const item = carry.takeCarried(1000);
+  assert.equal(item.send, false);
+  assert.equal(item.project, null);
 });
 
 test('the new chat sends the live start once the project is named, and drops it when the chat has become something else', () => {

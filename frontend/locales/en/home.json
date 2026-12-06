@@ -147,50 +147,6 @@
     "text": "View your app allowance or request more slots.",
     "description": "Last sentence of the + tile's tooltip when the viewer has used up the number of apps they may create: what pressing it does instead. A slot is room for one app."
   },
-  "needsCard.seeAll": {
-    "text": "See all",
-    "description": "Button at the end of the heading of Home's Recent activity section, under Pinned projects: a sideways row of cards, one per project the viewer has work in, each opening the Homeroom bot tab narrowed to that project. Opens the Homeroom bot tab with every project's work. The heading beside it already names the section."
-  },
-  "needsCard.seeAllLabel": {
-    "text": "See all recent activity",
-    "description": "Accessible name and tooltip of the See all button on the heading of Home's Recent activity section, under Pinned projects: a sideways row of cards, one per project the viewer has work in, each opening the Homeroom bot tab narrowed to that project. Opens the Homeroom bot tab with every project's work."
-  },
-  "needsCard.eyebrow": {
-    "text": "Recent activity",
-    "description": "Title of Home's Recent activity section, under Pinned projects: a sideways row of cards, one per project the viewer has work in, each opening the Homeroom bot tab narrowed to that project. It was called Recent threads."
-  },
-  "needsCard.state.needs_one": {
-    "text": "{{count}} needs you",
-    "description": "A line on one project's card in Home's Recent activity section, under Pinned projects: a sideways row of cards, one per project the viewer has work in, each opening the Homeroom bot tab narrowed to that project. {{count}} is how many things in the project wait on the viewer (a vote, an answer, a plan to start). It is the count of the Needs you list on the Homeroom bot tab narrowed to that project. Drawn in the accent colour."
-  },
-  "needsCard.state.needs_other": {
-    "text": "{{count}} need you",
-    "description": "A line on one project's card in Home's Recent activity section, under Pinned projects: a sideways row of cards, one per project the viewer has work in, each opening the Homeroom bot tab narrowed to that project. {{count}} is how many things in the project wait on the viewer (a vote, an answer, a plan to start). It is the count of the Needs you list on the Homeroom bot tab narrowed to that project. Drawn in the accent colour."
-  },
-  "needsCard.state.progress_one": {
-    "text": "{{count}} in progress",
-    "description": "A line on one project's card in Home's Recent activity section, under Pinned projects: a sideways row of cards, one per project the viewer has work in, each opening the Homeroom bot tab narrowed to that project. {{count}} is how many of the viewer's requests and changes in the project are under way: being worked on, or waiting on somebody else. It is the count of the In progress list on the Homeroom bot tab narrowed to that project."
-  },
-  "needsCard.state.progress_other": {
-    "text": "{{count}} in progress",
-    "description": "A line on one project's card in Home's Recent activity section, under Pinned projects: a sideways row of cards, one per project the viewer has work in, each opening the Homeroom bot tab narrowed to that project. {{count}} is how many of the viewer's requests and changes in the project are under way: being worked on, or waiting on somebody else. It is the count of the In progress list on the Homeroom bot tab narrowed to that project."
-  },
-  "needsCard.state.waiting_one": {
-    "text": "{{count}} waiting on others",
-    "description": "A line on one project's card in Home's Recent activity section, under Pinned projects: a sideways row of cards, one per project the viewer has work in, each opening the Homeroom bot tab narrowed to that project. Said instead of the in progress line when none of those requests and changes is being worked on: {{count}} is how many of them wait on somebody else (other people's votes, a free builder, the clock). It is the count of the In progress list on the Homeroom bot tab narrowed to that project."
-  },
-  "needsCard.state.waiting_other": {
-    "text": "{{count}} waiting on others",
-    "description": "A line on one project's card in Home's Recent activity section, under Pinned projects: a sideways row of cards, one per project the viewer has work in, each opening the Homeroom bot tab narrowed to that project. Said instead of the in progress line when none of those requests and changes is being worked on: {{count}} is how many of them wait on somebody else (other people's votes, a free builder, the clock). It is the count of the In progress list on the Homeroom bot tab narrowed to that project."
-  },
-  "needsCard.state.live_one": {
-    "text": "{{count}} live this week",
-    "description": "A line on one project's card in Home's Recent activity section, under Pinned projects: a sideways row of cards, one per project the viewer has work in, each opening the Homeroom bot tab narrowed to that project. {{count}} is how many of the viewer's changes in the project went live in the last week. It is the \"this week\" count of the Done list on the Homeroom bot tab narrowed to that project."
-  },
-  "needsCard.state.live_other": {
-    "text": "{{count}} live this week",
-    "description": "A line on one project's card in Home's Recent activity section, under Pinned projects: a sideways row of cards, one per project the viewer has work in, each opening the Homeroom bot tab narrowed to that project. {{count}} is how many of the viewer's changes in the project went live in the last week. It is the \"this week\" count of the Done list on the Homeroom bot tab narrowed to that project."
-  },
   "create.lockedTip": {
     "text": "New project. View app quota. {{hint}}",
     "description": "Tooltip and accessible name of the + tile at the end of Home's grid when the viewer cannot create another app right now — and of the small New project button beside \"Show all N apps\" that stands in for it there, in the same state. {{hint}} is one whole sentence saying what pressing it does (\"View your app allowance or request more slots.\")."

@@ -874,6 +874,16 @@ const isElementNode = (n: unknown): n is HTMLElement => !!n && (n as Node).nodeT
  * geometric clip WebKit applies to every descendant, so the copy cuts off at
  * its box as the screen does. It does not make a containing block, so
  * SnapDOM's re-offset of absolute and fixed descendants is unaffected.
+ *
+ * SnapDOM's wrapper also loses the scroller's layout (#7436). On a wide
+ * request page the thread scroller (`#gc-thread-scroll`) lays its head, its
+ * rail and its replies out in a two-column grid, with the rail sticky beside
+ * them. SnapDOM moves the children into a block wrapper, so the grid and the
+ * sticky rail are gone from the copy: replies stack where they were not, the
+ * bot's laid-out answers are laid in at their live rectangles on top of
+ * them, and the picture comes out jumbled. A grid or flex scroller therefore
+ * gives its wrapper the same layout, and a sticky child is pinned at the
+ * place it holds on screen. A block scroller's wrapper is left as it was.
  */
 export function flattenScrollers(ctx: CloneContext, styleOf: (el: Element) => CSSStyleDeclaration = (el) => getComputedStyle(el)): number {
   const map = ctx?.nodeMap;
@@ -890,8 +900,108 @@ export function flattenScrollers(ctx: CloneContext, styleOf: (el: Element) => CS
     copy.style.setProperty('-webkit-overflow-scrolling', 'auto', 'important');
     copy.style.setProperty('clip-path', 'inset(0)', 'important');
     changed++;
+    try {
+      layOutWrapper(live, copy, s, map, styleOf);
+    } catch {
+      // Today's treatment is the clipped box above; a box the copy cannot
+      // measure keeps that rather than losing its picture.
+    }
   });
   return changed;
+}
+
+/**
+ * What a grid or flex wrapper needs to lay its children out as the screen
+ * did. The computed values are already resolved against the live element, so
+ * the grid's tracks come out at their on-screen widths.
+ */
+const WRAPPER_LAYOUT = [
+  'grid-template-columns', 'grid-template-rows', 'grid-template-areas',
+  'grid-auto-flow', 'grid-auto-rows', 'grid-auto-columns',
+  'flex-direction', 'flex-wrap',
+  'row-gap', 'column-gap',
+  'align-items', 'align-content', 'justify-items', 'justify-content',
+] as const;
+
+/** One computed value off a style, however `styleOf` hands it over. */
+function computed(s: CSSStyleDeclaration, prop: string): string {
+  if (!s) return '';
+  const get = (s as unknown as { getPropertyValue?: (p: string) => string }).getPropertyValue;
+  if (typeof get === 'function') return get.call(s, prop) || '';
+  const camel = prop.replace(/-([a-z])/g, (_, c: string) => c.toUpperCase());
+  const plain = s as unknown as Record<string, string | undefined>;
+  return plain[camel] || plain[prop] || '';
+}
+
+/** The page's node behind one of the copy's, whichever way round the node map holds the pair. */
+function liveCounterpart(map: Map<unknown, unknown>, copy: unknown): HTMLElement | null {
+  const direct = map.get(copy);
+  if (isElementNode(direct) && direct.isConnected) return direct;
+  let found: HTMLElement | null = null;
+  map.forEach((value, key) => {
+    if (found) return;
+    if (value === copy && isElementNode(key) && key.isConnected) found = key;
+    else if (key === copy && isElementNode(value) && value.isConnected) found = value;
+  });
+  return found;
+}
+
+/**
+ * Gives SnapDOM's translated wrapper the layout its scroller had, and pins
+ * each sticky child at its live place. Only the copy is written; the live
+ * page is only read. A block scroller, or a copy SnapDOM wrapped no
+ * children for, is left exactly as it is.
+ */
+function layOutWrapper(
+  live: HTMLElement,
+  copy: HTMLElement,
+  s: CSSStyleDeclaration,
+  map: Map<unknown, unknown>,
+  styleOf: (el: Element) => CSSStyleDeclaration,
+): void {
+  const only = copy.childNodes && copy.childNodes.length === 1 ? copy.childNodes[0] : null;
+  if (!isElementNode(only) || !only.style) return;
+  const wrapper = only;
+  // SnapDOM's wrapper: the one node it wrapped the children in, translated
+  // by the scroller's offset.
+  if (wrapper.style.willChange !== 'transform') return;
+  if (!String(wrapper.style.transform || '').startsWith('translate(')) return;
+  const display = computed(s, 'display');
+  const laidOut = display === 'grid' || display === 'inline-grid' ? 'grid'
+    : display === 'flex' || display === 'inline-flex' ? 'flex' : null;
+  if (!laidOut) return;
+  wrapper.style.setProperty('display', laidOut, 'important');
+  for (const prop of WRAPPER_LAYOUT) {
+    const value = computed(s, prop);
+    if (value) wrapper.style.setProperty(prop, value, 'important');
+  }
+  wrapper.style.setProperty('width', '100%', 'important');
+  wrapper.style.setProperty('box-sizing', 'border-box', 'important');
+
+  const box = live.getBoundingClientRect();
+  const scrollTop = Number(live.scrollTop) || 0;
+  const scrollLeft = Number(live.scrollLeft) || 0;
+  const inset = (edge: 'top' | 'right' | 'bottom' | 'left') => ({
+    border: parseFloat(computed(s, `border-${edge}-width`)) || 0,
+    padding: parseFloat(computed(s, `padding-${edge}`)) || 0,
+  });
+  const top = inset('top');
+  const left = inset('left');
+  for (const child of Array.from(wrapper.childNodes || [])) {
+    if (!isElementNode(child) || !child.style) continue;
+    const original = liveCounterpart(map, child);
+    if (!original || computed(styleOf(original), 'position') !== 'sticky') continue;
+    const r = original.getBoundingClientRect();
+    // The wrapper is the containing block (it has a transform), and its own
+    // translate moves the child by the scroller's offset. Add that offset
+    // back here so the child draws where it holds on screen.
+    child.style.setProperty('position', 'absolute', 'important');
+    child.style.setProperty('margin', '0', 'important');
+    child.style.setProperty('top', `${r.top - box.top - top.border - top.padding + scrollTop}px`, 'important');
+    child.style.setProperty('left', `${r.left - box.left - left.border - left.padding + scrollLeft}px`, 'important');
+    child.style.setProperty('width', `${r.width}px`, 'important');
+    child.style.setProperty('height', `${r.height}px`, 'important');
+  }
 }
 
 /** The SnapDOM plugin that applies `flattenScrollers` to every capture of the page. */
