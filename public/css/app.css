@@ -35358,8 +35358,8 @@ html:root #dev-workshop .dev-ws-hero-summary .wip-hub-meta-people::before { cont
 /* ── THE HUB IN TWO COLUMNS, AND ITS DISCUSSION (owner, 26 Nov 2026) ── The hero and the community's picture stay as
    they are, across the page. Under them, from 1024px, the hub is two columns: a thin one of today's parts, one under
    another (For you, Recently live as a list, Top contributors), and the Discussion card filling the rest
-   (hub-discussion.tsx: #general drawn as posts with replies). Under 1024px it is one column: For you, the
-   Discussion, then the rest; on a phone the Discussion is a card of its newest posts that opens its own page. The
+   (hub-discussion.tsx: #general drawn as posts with replies), the whole of it at every width (the Discussion has no
+   page of its own since 6 Dec 2026). Under 1024px it is one column: For you, the Discussion, then the rest. The
    parts keep their own rules above; these only place them. */
 html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody .dev-ws-hub-cols { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody .dev-ws-hub-side { display: contents; }
@@ -35370,12 +35370,6 @@ html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody .dev-ws-
 /* Hearts and plays lead the hub's parts at every width, above For you (hub-cards.tsx PopularityCard). */
 html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody .dev-ws-hub-side > [data-ws-hub-popularity] { order: 0; }
 html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody .dev-ws-hub-cols [data-ws-hub-for-you] > .dev-ws-foryou > * + * { margin-top: 0; }
-/* The full card, or on a phone the preview of it: both are in the page, one drawn. */
-html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody [data-ws-hub-discussion="preview"] { display: none; }
-@media (max-width: 767.98px) {
-  html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody [data-ws-hub-discussion="preview"] { display: flex; }
-  html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody [data-ws-hub-discussion="full"] { display: none; }
-}
 @media (min-width: 1024px) {
   html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody .dev-ws-hub-cols[data-ws-hub-cols="two"] {
     display: grid;
@@ -35718,8 +35712,8 @@ html:root :is(#dev-workshop, [data-discussion-host]) .dh-post-bone { display: fl
 html:root :is(#dev-workshop, [data-discussion-host]) .dh-bone { display: block; border-radius: 6px; background-color: var(--one-quiet); }
 html:root :is(#dev-workshop, [data-discussion-host]) .dh-bone-head { width: 40%; height: 18px; }
 html:root :is(#dev-workshop, [data-discussion-host]) .dh-bone-line { width: 85%; height: 14px; }
-/* THE PHONE'S CARD: its head is a door to the page, then the newest posts a line each with their reply counts, and
-   the box to start a post, which opens the page ready to write. */
+/* THE PREVIEW CARD (the signed-out project page's): its head is a door, then the newest posts a line each with their
+   reply counts, and the box to start a post. */
 html:root :is(#dev-workshop, [data-discussion-host]) .dh-preview-head { display: flex; align-items: center; gap: 8px; width: 100%; padding-block: 0; padding-inline: 0 12px; border: 0; background: none; text-align: start; color: inherit; }
 html:root :is(#dev-workshop, [data-discussion-host]) .dh-preview-head > .dev-ws-hub-discussion-head { flex: 1 1 auto; min-width: 0; }
 html:root :is(#dev-workshop, [data-discussion-host]) .dh-preview-go { flex: none; width: 17px; height: 17px; color: var(--one-ink-3); }

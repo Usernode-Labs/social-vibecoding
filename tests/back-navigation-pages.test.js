@@ -204,11 +204,13 @@ test('All items\' way back is a step Back when the Workshop is the entry below, 
 test('Back or Forward shows the entry\'s tab as a traversal, remembered for the page to mount on', () => {
   const win = fakeWindow('/app/garden/workshop');
   withWindow(win, () => {
+    // The Discussion is the Hub's card now (6 Dec 2026): an entry that named
+    // it comes back on the Hub.
     AppView._showHistoryWorkshopTab('garden', 'discussion');
-    assert.equal(win.localStorage.getItem(`${AppView.WORKSHOP_TAB_KEY}:garden`), 'discussion', 'remembered for that project (#43)');
+    assert.equal(win.localStorage.getItem(`${AppView.WORKSHOP_TAB_KEY}:garden`), 'status', 'remembered for that project (#43)');
     const ev = win.events.at(-1);
     assert.equal(ev.type, 'usernode:workshop-tab');
-    assert.deepEqual(ev.detail, { slug: 'garden', tab: 'discussion', traversal: true });
+    assert.deepEqual(ev.detail, { slug: 'garden', tab: 'status', traversal: true });
     assert.equal(win.entries.length, 1, 'nothing pushed');
   });
 });
@@ -411,10 +413,11 @@ test('a topic\'s chip names where its press goes: a step Back to the place left,
   assert.deepEqual({ ...chipFor(board, 'workshop', true) }, { to: 'workshop' });
   assert.deepEqual({ ...chipFor(board, 'all', true) }, { to: 'allItems' });
   assert.deepEqual({ ...chipFor(board, 'needs', true) }, { to: 'needs' });
-  // #general is the Discussion, named in words (26 Nov 2026).
-  assert.deepEqual({ ...chipFor(board, 'discussion', true) }, { to: 'discussion' });
-  assert.deepEqual({ ...placeChip('posts') }, { to: 'discussion' });
-  assert.equal(message('project:topic.back.discussion'), 'Discussion');
+  // #general is the Discussion, which is the Hub's (6 Dec 2026): the chip
+  // says Hub, where its card is.
+  assert.deepEqual({ ...chipFor(board, 'discussion', true) }, { to: 'hub' });
+  assert.deepEqual({ ...placeChip('posts') }, { to: 'hub' });
+  assert.deepEqual({ ...placeChip('discussion') }, { to: 'hub' });
   assert.deepEqual({ ...chipFor(board, 'c:onboarding', true) }, { to: 'channel', handle: 'onboarding' });
   assert.deepEqual({ ...placeChip('bot') }, { to: 'workshop' }, 'the bot\'s slots are under the Workshop');
   // Otherwise the press follows the link, and a link to /workshop opens the Workshop.

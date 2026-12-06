@@ -251,20 +251,34 @@ test('For you has no #general row where the hub draws the Discussion', () => {
   assert.match(here, /data-ws-workshop-row/, 'Needs you and the Workshop stay');
 });
 
-test('the hub mounts the card beside its thin column, and the phone\'s card opens the Discussion place', () => {
+test('the hub mounts the whole Discussion card beside its thin column, and there is no page for it', () => {
   const lander = read('frontend/src/features/dev-board/workshop/workshop.tsx');
-  assert.match(lander, /<DiscussionCard slug=\{slug\} name=\{projectName\} data=\{community\} mode="full" \/>/);
-  assert.match(lander, /<DiscussionCard slug=\{slug\} name=\{projectName\} data=\{community\} mode="preview" onOpenPage=\{\(\) => openTab\('discussion'\)\} \/>/);
-  // #general's place IS the Discussion: the page draws it, with no chat view
-  // and no hand-off; `posts`, its first address, is the same place. A
-  // topic's channel is the only room ProjectDiscussion draws.
-  assert.match(lander, /\{\(tab === 'discussion' \|\| tab === 'posts'\) && slug \? \(\s*<DiscussionCard slug=\{slug\} name=\{app\.name \|\| community\?\.name \|\| slug\} data=\{community\} mode="page" \/>/);
+  // 6 Dec 2026: one card, the whole of it at every width; no preview that
+  // opens a page, and no page branch.
+  assert.match(lander, /\{talkHere \? <DiscussionCard slug=\{slug\} name=\{projectName\} data=\{community\} mode="full" \/> : null\}/);
+  assert.doesNotMatch(lander, /mode="preview"/);
+  assert.doesNotMatch(lander, /data-ws-discussion-page|mode="page"/);
+  // A topic's channel is the only room ProjectDiscussion draws.
   assert.match(lander, /\{isChannelPlace\(tab\) && tab !== 'discussion' \? \(\s*<ProjectDiscussion/);
   assert.doesNotMatch(lander, /onChat=|onMissing=|asChat/);
   const places = loadTsx('frontend/src/features/dev-board/workshop/places.ts');
-  assert.equal(places.isPlaceKey('posts'), true);
-  assert.equal(places.litPlace('posts'), 'discussion');
-  assert.equal(places.placeName('discussion'), 'Discussion');
+  assert.equal(places.isPlaceKey('posts'), true, 'the old key still parses');
+  assert.equal(places.litPlace('posts'), 'status', 'and is the Hub');
+  assert.equal(places.placeName('discussion'), 'Hub');
+});
+
+// 6 Dec 2026: the Discussion is the hub's, so the hub's card (not only a
+// page) takes a door's target and draws Mute for a member.
+test('the full card takes a door\'s post, brings a bare door to the card, and draws Mute', () => {
+  const card = read(CARD);
+  assert.match(card, /if \(mode === 'preview' \|\| !feed \|\| !known\) return undefined;/,
+    'every drawing but the preview takes a target');
+  assert.match(card, /if \(!\(target\.threadRootId \|\| target\.focusMessageId\)\) \{[\s\S]{0,600}?host\.current\?\.scrollIntoView\?\.\(\{ block: 'start' \}\);/,
+    'a bare door brings the card itself into view');
+  assert.match(card, /void feed\.place\(target\)\.then\(\(found\) => \{\s*if \(!gone && found\) setFocus\(found\);\s*\}\);/,
+    'and a door that names a post opens and marks it');
+  assert.match(card, /\{mode !== 'preview' && !room\.visitor \? <ChannelMute slug=\{slug\} data=\{data\} \/> : null\}/,
+    'Mute moved from the page to the card');
 });
 
 // Part 2: a link to a #general message lands on the Discussion, which opens
@@ -535,5 +549,5 @@ test('every word is the catalog\'s', () => {
   for (const [key, entry] of Object.entries(catalog)) {
     if (key.startsWith('hub.discussion.') || key.startsWith('places.')) assert.doesNotMatch(entry.text, /#general/, key);
   }
-  assert.equal(message('project:page.title.discussion'), 'Discussion');
+  assert.equal(message('project:page.title.hub'), 'Hub');
 });

@@ -2396,9 +2396,9 @@
       "expectSelector": "#apps-switcher-sheet:not(:has(#switcher-views)) #switcher-nav #app-menu-row-about"
     },
     {
-      "name": "Homeroom's Discussion is a place of its own: #general as posts under the page's own header, the box to start one wearing the formatting row (Bold through Insert link, #6035/#6653), and Mute at the end of its heading (#5303), with no chat view of #general left (26 Nov 2026)",
+      "name": "Homeroom's Discussion is its Hub's card: #general as posts under the page's own header, the box to start one wearing the formatting row (Bold through Insert link, #6035/#6653), and Mute at the end of its heading (#5303), with no chat view of #general left (6 Dec 2026)",
       "path": "/?demo=1&ws=discussion&newWorkshop=0#app/usernode-2d5619/workshop",
-      "expectSelector": "#app-view:not(.hidden) .dev-ws[data-ws-tab=\"discussion\"] [data-ws-discussion-page] > [data-ws-hub-discussion=\"page\"]:has(> .dev-ws-hub-discussion-head > button[data-ws-channel-mute]) > form[data-ws-discussion-compose=\"post\"]:has(> [data-composer-emoji]) > .messages-format-bar[data-ws-discussion-format][role=\"toolbar\"] > .messages-format-btn[data-format=\"bold\"] ~ .messages-format-btn[data-format=\"strike\"] ~ .messages-format-btn[data-format=\"bullet\"] ~ .messages-format-btn[data-format=\"link\"]",
+      "expectSelector": "#app-view:not(.hidden) .dev-ws[data-ws-tab=\"status\"] [data-ws-hub-discussion=\"full\"]:has(> .dev-ws-hub-discussion-head > button[data-ws-channel-mute]) > form[data-ws-discussion-compose=\"post\"]:has(> [data-composer-emoji]) > .messages-format-bar[data-ws-discussion-format][role=\"toolbar\"] > .messages-format-btn[data-format=\"bold\"] ~ .messages-format-btn[data-format=\"strike\"] ~ .messages-format-btn[data-format=\"bullet\"] ~ .messages-format-btn[data-format=\"link\"]",
       "expectText": "Discussion"
     },
     {
@@ -2431,10 +2431,10 @@
       "expectText": "Recently live"
     },
     {
-      "name": "A project page's places are Hub, Needs you and Workshop, a line, then the Discussion (its #general, as posts) under Channels, with no Topics group (#4417)",
+      "name": "A project page's places are Hub, Needs you and Workshop, and nothing after them: no Channels heading and no Discussion row, which is the Hub's card now (6 Dec 2026; #4417)",
       "path": "/?demo=1&ws=status&newWorkshop=0#app/usernode-2d5619/workshop",
-      "expectSelector": "[data-places=\"usernode-2d5619\"] > nav > [data-place=\"status\"][aria-current=\"page\"] + [data-place=\"needs\"] + [data-place=\"workshop\"] + [role=\"separator\"] + [data-places-group=\"channels\"]:last-child > [data-place=\"discussion\"]",
-      "expectText": "Discussion"
+      "expectSelector": "[data-places=\"usernode-2d5619\"] > nav:not(:has([data-place=\"discussion\"], [data-places-group])) > [data-place=\"status\"][aria-current=\"page\"] + [data-place=\"needs\"] + [data-place=\"workshop\"]:last-child",
+      "expectText": "Workshop"
     },
     {
       "name": "On a wide window the sidebar's Recents lists your communities with the one you are on lit, each row carrying its pin at the row's end (#3709, D; One Home #6361; #7070)",
@@ -2449,9 +2449,9 @@
       "expectText": "Discussion"
     },
     {
-      "name": "The Discussion's first address (?ws=posts) still opens it, with the box to start a post and its row lit in the places list (26 Nov 2026)",
+      "name": "The Discussion's first address (?ws=posts) still opens it, on the Hub, with the whole card and the box to start a post (26 Nov 2026; 6 Dec 2026)",
       "path": "/?demo=1&ws=posts&newWorkshop=0#app/usernode-2d5619/workshop",
-      "expectSelector": "body:has([data-places=\"usernode-2d5619\"] [data-place=\"discussion\"][aria-current=\"page\"]) #dev-workshop .dev-ws[data-ws-tab=\"posts\"] [data-ws-discussion-page] > [data-ws-hub-discussion=\"page\"] > form[data-ws-discussion-compose=\"post\"]"
+      "expectSelector": "body:has([data-places=\"usernode-2d5619\"] [data-place=\"status\"][aria-current=\"page\"]) #dev-workshop .dev-ws[data-ws-tab=\"status\"] [data-ws-hub-discussion=\"full\"] > form[data-ws-discussion-compose=\"post\"]"
     },
     {
       "name": "The Workshop's path: four stops a change travels, in order, under In the workshop now, the approval rule its last line, and for an admin Private requests' quiet row at the page's foot (#3487, #3528, #5048; 24 Nov 2026)",
@@ -2886,23 +2886,23 @@
     {
       "name": "#3653: #general's address opens Homeroom's Discussion in place, under the page's own header and tabs, not a page of its own on the Messages screen (#general is posts since 26 Nov 2026)",
       "path": "/?demo=1#messages/910004",
-      "expectSelector": "body:has(#messages-screen.hidden) #app-view:not(.hidden) .dev-ws[data-ws-tab=\"discussion\"][data-ws-slug=\"usernode-2d5619\"] [data-ws-discussion-page] > [data-ws-hub-discussion=\"page\"] :is([data-ws-discussion-posts], [data-ws-discussion-empty])"
+      "expectSelector": "body:has(#messages-screen.hidden) #app-view:not(.hidden) .dev-ws[data-ws-tab=\"status\"][data-ws-slug=\"usernode-2d5619\"] [data-ws-hub-discussion=\"full\"] :is([data-ws-discussion-posts], [data-ws-discussion-empty])"
     },
     {
       "name": "#2783: #1 in a reply reads as the project's request, a link to it; a post carries its picture and a reply its file, as the chat drew them (26 Nov 2026)",
       "path": "/app/staging-demo-discussion/dev/discussion",
-      "expectSelector": "#app-view:not(.hidden) .dev-ws[data-ws-tab=\"discussion\"] [data-ws-discussion-page] > [data-ws-hub-discussion=\"page\"]:has([data-ws-discussion-files] img.dc-msg-att-img):has([data-ws-discussion-replies] [data-ws-discussion-files] a.dc-msg-att-chip[download]) [data-ws-discussion-replies] .messages-markdown a.gc-ref.gc-ref-issue[data-ref-number=\"1\"]"
+      "expectSelector": "#app-view:not(.hidden) .dev-ws[data-ws-tab=\"status\"] [data-ws-hub-discussion=\"full\"]:has([data-ws-discussion-files] img.dc-msg-att-img):has([data-ws-discussion-replies] [data-ws-discussion-files] a.dc-msg-att-chip[download]) [data-ws-discussion-replies] .messages-markdown a.gc-ref.gc-ref-issue[data-ref-number=\"1\"]"
     },
     {
       "name": "#2884: four shared plans in a row in the Discussion draw as the first and a \"… 3 more\" row, the rest folded, and the plain post before the run is not folded into it",
       "path": "/app/staging-demo-discussion/dev/discussion",
-      "expectSelector": "#app-view:not(.hidden) .dev-ws[data-ws-tab=\"discussion\"] [data-ws-discussion-page] > [data-ws-hub-discussion=\"page\"] [data-ws-discussion-posts] > [data-ws-discussion-thread]:not(:has([data-ws-discussion-spec])) + [data-ws-discussion-card-run=\"4\"] > [data-ws-discussion-thread]:has([data-ws-discussion-spec]) + button[data-ws-discussion-card-run-more]",
+      "expectSelector": "#app-view:not(.hidden) .dev-ws[data-ws-tab=\"status\"] [data-ws-hub-discussion=\"full\"] [data-ws-discussion-posts] > [data-ws-discussion-thread]:not(:has([data-ws-discussion-spec])) + [data-ws-discussion-card-run=\"4\"] > [data-ws-discussion-thread]:has([data-ws-discussion-spec]) + button[data-ws-discussion-card-run-more]",
       "expectText": "… 3 more"
     },
     {
       "name": "#general is what people said: its channel address opens Homeroom's Discussion, posts with no line from Homeroom about a proposal or a merge",
       "path": "/#messages/channel/general",
-      "expectSelector": "#app-view:not(.hidden) .dev-ws[data-ws-tab=\"discussion\"][data-ws-slug=\"usernode-2d5619\"] [data-ws-discussion-page] > [data-ws-hub-discussion=\"page\"]:not(:has(.messages-message-system, .gc-event)) > form[data-ws-discussion-compose=\"post\"]"
+      "expectSelector": "#app-view:not(.hidden) .dev-ws[data-ws-tab=\"status\"][data-ws-slug=\"usernode-2d5619\"] [data-ws-hub-discussion=\"full\"]:not(:has(.messages-message-system, .gc-event)) > form[data-ws-discussion-compose=\"post\"]"
     },
     {
       "name": "A group conversation renders an attached screenshot with a macOS-style name, a thumbnail that opens in the app's own viewer (#2113, #3286); #2905: a message's report and block sit behind one ⋯ disc",
@@ -4102,7 +4102,7 @@
     {
       "name": "A project's channel's old full-screen address opens its Discussion, where its posts are written, the box to start one in place (#3653; 26 Nov 2026)",
       "path": "/?demo=1#app/staging-demo-app/dev/chat",
-      "expectSelector": "#app-view:not(.hidden) .dev-ws[data-ws-tab=\"discussion\"][data-ws-slug=\"staging-demo-app\"] [data-ws-discussion-page] > [data-ws-hub-discussion=\"page\"] > form[data-ws-discussion-compose=\"post\"] textarea"
+      "expectSelector": "#app-view:not(.hidden) .dev-ws[data-ws-tab=\"status\"][data-ws-slug=\"staging-demo-app\"] [data-ws-hub-discussion=\"full\"] > form[data-ws-discussion-compose=\"post\"] textarea"
     },
     {
       "name": "Settings is a frosted strip with each section as a sheet inside it",
@@ -4201,7 +4201,7 @@
     {
       "name": "A project's Discussion is what people said: where nobody has posted it says so, with no line from Homeroom about a proposal, a merge or anything else",
       "path": "/app/staging-demo-quiet/dev/chat",
-      "expectSelector": "#app-view:not(.hidden) .dev-ws[data-ws-tab=\"discussion\"] [data-ws-discussion-page] > [data-ws-hub-discussion=\"page\"]:not(:has([data-ws-discussion-message], .gc-event)) [data-ws-discussion-empty]",
+      "expectSelector": "#app-view:not(.hidden) .dev-ws[data-ws-tab=\"status\"] [data-ws-hub-discussion=\"full\"]:not(:has([data-ws-discussion-message], .gc-event)) [data-ws-discussion-empty]",
       "expectText": "Nothing posted yet"
     },
     {
@@ -4212,7 +4212,7 @@
     {
       "name": "The same project by its channel's old Messages address is its Discussion, saying nothing was posted, too (#3653): Homeroom's activity is not a post",
       "path": "/#messages/app/staging-demo-quiet",
-      "expectSelector": "#app-view:not(.hidden) .dev-ws[data-ws-tab=\"discussion\"][data-ws-slug=\"staging-demo-quiet\"] [data-ws-discussion-page] > [data-ws-hub-discussion=\"page\"]:not(:has([data-ws-discussion-message], .gc-event)) [data-ws-discussion-empty]",
+      "expectSelector": "#app-view:not(.hidden) .dev-ws[data-ws-tab=\"status\"][data-ws-slug=\"staging-demo-quiet\"] [data-ws-hub-discussion=\"full\"]:not(:has([data-ws-discussion-message], .gc-event)) [data-ws-discussion-empty]",
       "expectText": "Nothing posted yet"
     },
     {
@@ -4500,13 +4500,13 @@
     {
       "name": "#2387/#2905: every post carries one hover bar (recent reactions, the picker, reply, and one ⋯ disc for the rest), and a post with replies says how many",
       "path": "/app/staging-demo-discussion/dev/discussion",
-      "expectSelector": "#app-view:not(.hidden) .dev-ws[data-ws-tab=\"discussion\"] [data-ws-discussion-page] > [data-ws-hub-discussion=\"page\"] [data-ws-discussion-thread]:has([data-ws-discussion-replies] .dh-reply) > article.dh-post > .dh-actions.msgx-bar:has([aria-label^=\"React with\"]) > [aria-label=\"Add reaction\"] ~ [aria-label=\"Reply\"] ~ button.messages-action-more[aria-haspopup=\"menu\"][aria-expanded=\"false\"]",
+      "expectSelector": "#app-view:not(.hidden) .dev-ws[data-ws-tab=\"status\"] [data-ws-hub-discussion=\"full\"] [data-ws-discussion-thread]:has([data-ws-discussion-replies] .dh-reply) > article.dh-post > .dh-actions.msgx-bar:has([aria-label^=\"React with\"]) > [aria-label=\"Add reaction\"] ~ [aria-label=\"Reply\"] ~ button.messages-action-more[aria-haspopup=\"menu\"][aria-expanded=\"false\"]",
       "expectText": "2 replies"
     },
     {
       "name": "#2387: a link to an older message's thread opens the Discussion on Earlier discussion, the thread's replies under that message inside it; #2783: #general in it is a link to that channel",
       "path": "/?demo=1#messages/910004/thread/9100404",
-      "expectSelector": "#app-view:not(.hidden) .dev-ws[data-ws-tab=\"discussion\"] [data-ws-discussion-page] > [data-ws-hub-discussion=\"page\"] [data-ws-discussion-thread=\"earlier\"] .dh-msg:has(a.gc-channel-ref[href=\"#messages/channel/general\"]):has([data-ws-discussion-old-thread][aria-expanded=\"true\"]) [data-ws-discussion-old-replies] > .dh-msg",
+      "expectSelector": "#app-view:not(.hidden) .dev-ws[data-ws-tab=\"status\"] [data-ws-hub-discussion=\"full\"] [data-ws-discussion-thread=\"earlier\"] .dh-msg:has(a.gc-channel-ref[href=\"#messages/channel/general\"]):has([data-ws-discussion-old-thread][aria-expanded=\"true\"]) [data-ws-discussion-old-replies] > .dh-msg",
       "expectText": "Threads keep the room readable"
     },
     {
@@ -4518,29 +4518,29 @@
     {
       "name": "#3653: an app channel's Messages address opens its project's Discussion under the Communities tab, in place under the page's header with no back button of the room's own, not a page on the Messages screen",
       "path": "/?demo=1#messages/app/staging-demo-app",
-      "expectSelector": "body:has(#messages-screen.hidden):has(#platform-tabs #platform-tab-workshop[aria-current=\"page\"]):has(#platform-header a#back-btn.hidden) #app-view:not(.hidden) .dev-ws[data-ws-tab=\"discussion\"][data-ws-slug=\"staging-demo-app\"] [data-ws-discussion-page] > [data-ws-hub-discussion=\"page\"] [data-ws-discussion-posts]"
+      "expectSelector": "body:has(#messages-screen.hidden):has(#platform-tabs #platform-tab-workshop[aria-current=\"page\"]):has(#platform-header a#back-btn.hidden) #app-view:not(.hidden) .dev-ws[data-ws-tab=\"status\"][data-ws-slug=\"staging-demo-app\"] [data-ws-hub-discussion=\"full\"] [data-ws-discussion-posts]"
     },
     {
       "name": "#2387: a project's posts carry the same hover bar and a post with replies its count, a deleted one its placeholder; #4238: Homeroom bot's first-version post carries its Open button",
       "path": "/?demo=1#messages/app/staging-demo-app",
-      "expectSelector": "[data-ws-discussion-page] > [data-ws-hub-discussion=\"page\"]:has([data-ws-discussion-message=\"9902000\"] .dh-deleted):has([data-ws-discussion-open-app]) [data-ws-discussion-thread=\"post:9902003\"] > article.dh-post > .dh-actions > [aria-label=\"Add reaction\"] ~ .messages-action-more[aria-haspopup=\"menu\"]",
+      "expectSelector": "[data-ws-hub-discussion=\"full\"]:has([data-ws-discussion-message=\"9902000\"] .dh-deleted):has([data-ws-discussion-open-app]) [data-ws-discussion-thread=\"post:9902003\"] > article.dh-post > .dh-actions > [aria-label=\"Add reaction\"] ~ .messages-action-more[aria-haspopup=\"menu\"]",
       "expectText": "3 replies"
     },
     {
       "name": "#2387: a link to a reply in an app channel opens its project's Discussion on the post it is under, with that post's replies open (#3653; #general as posts, 26 Nov 2026)",
       "path": "/?demo=1#messages/app/staging-demo-app/m/9902022",
-      "expectSelector": "#app-view:not(.hidden) .dev-ws[data-ws-tab=\"discussion\"] [data-ws-discussion-page] > [data-ws-hub-discussion=\"page\"] [data-ws-discussion-thread=\"post:9902003\"] > [data-ws-discussion-replies] > [data-ws-discussion-message=\"9902022\"]",
+      "expectSelector": "#app-view:not(.hidden) .dev-ws[data-ws-tab=\"status\"] [data-ws-hub-discussion=\"full\"] [data-ws-discussion-thread=\"post:9902003\"] > [data-ws-discussion-replies] > [data-ws-discussion-message=\"9902022\"]",
       "expectText": "Replies stay in here"
     },
     {
       "name": "#2387 follow-up: a post's replies are drawn under it, newest last, and a member's reply field is always below them (26 Nov 2026)",
       "path": "/?demo=1#messages/app/staging-demo-app",
-      "expectSelector": "[data-ws-discussion-page] > [data-ws-hub-discussion=\"page\"] [data-ws-discussion-thread=\"post:9902003\"] > [data-ws-discussion-replies] > .dh-reply + form[data-ws-discussion-compose=\"reply\"]:last-child"
+      "expectSelector": "[data-ws-hub-discussion=\"full\"] [data-ws-discussion-thread=\"post:9902003\"] > [data-ws-discussion-replies] > .dh-reply + form[data-ws-discussion-compose=\"reply\"]:last-child"
     },
     {
       "name": "Earlier discussion is a post of its own: it takes reactions on its own anchor, and shows who reacted (26 Nov 2026)",
       "path": "/app/staging-demo-discussion-busy/dev/discussion",
-      "expectSelector": "#app-view:not(.hidden) .dev-ws[data-ws-tab=\"discussion\"] [data-ws-discussion-page] > [data-ws-hub-discussion=\"page\"] [data-ws-discussion-thread=\"earlier\"] [data-ws-discussion-earlier-reactions] > button[data-emoji=\"❤️\"]"
+      "expectSelector": "#app-view:not(.hidden) .dev-ws[data-ws-tab=\"status\"] [data-ws-hub-discussion=\"full\"] [data-ws-discussion-thread=\"earlier\"] [data-ws-discussion-earlier-reactions] > button[data-emoji=\"❤️\"]"
     },
     {
       "name": "Signed out, a public project's page is two columns from 768px: its Discussion beside the rest, read only, its posts with their pictures, Start a post… and the reply field under a post's replies asking the visitor to sign in; the way back is a sticker chip and the card's picture opens the app (f-so2, 26 and 27 Nov 2026); the side column has the hearts and plays card, its plays and its heart button",

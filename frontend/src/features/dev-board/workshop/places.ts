@@ -1,19 +1,20 @@
 /**
  * A project's PLACES (#4417), as keys and words.
  *
- * The page is navigated by one list: Hub, Needs you and Workshop, then its
- * channels — #general first, then each of its topics. Each entry is a PLACE
- * and has a key, which is what the page remembers, what its history entries
- * name and what `?ws=` links to:
+ * The page is navigated by one list: Hub, Needs you and Workshop. Each entry
+ * is a PLACE and has a key, which is what the page remembers, what its
+ * history entries name and what `?ws=` links to:
  *
  *   status · needs · workshop   the three pages (Hub is `status`, as it was)
- *   discussion                  #general, the project's own channel
  *   c:<handle>                  a topic's channel (`c:onboarding`)
  *
  * and pages UNDER a place, which are not in the list: `all` (All items,
- * under the Workshop), `plan` (the first version's plan, under the Hub) and
- * `posts` (the Discussion whole, under the Hub: where a phone's Discussion
- * card opens, ./hub-discussion.tsx).
+ * under the Workshop) and `plan` (the first version's plan, under the Hub).
+ *
+ * `discussion` (#general) and `posts` (the page a phone's Discussion card
+ * had) are still KEYS, so old links and remembered places parse, but the
+ * Discussion has no page of its own (6 Dec 2026): both are drawn as the
+ * Hub, whose Discussion card shows the whole of it (./hub-discussion.tsx).
  *
  * A TOPIC is a lasting conversation about one part of the project, a channel
  * and a category at once. In the code it is a category with origin 'topic'
@@ -40,14 +41,14 @@ export const PAGE_PLACES: ReadonlyArray<{ key: 'status' | 'needs' | 'workshop'; 
 ];
 
 // `bot`: Homeroom bot's slots, a page under the Workshop (./bot-slots.tsx).
-// `discussion` is the project's Discussion (#general's messages as posts with
-// replies, ./hub-discussion.tsx); `posts`, the address its phone page had
-// first, is the same place.
+// `discussion` (#general) and `posts`, its first address, are still accepted
+// so an old link parses; both are drawn as the Hub (litPlace), where the
+// Discussion card is.
 const PAGE_KEYS = new Set(['status', 'discussion', 'workshop', 'needs', 'all', 'plan', 'posts', 'bot']);
 /** A topic channel's handle, as dapp.json allows it (a letter first). */
 const HANDLE_RE = /^[a-z][a-z0-9-]{0,39}$/;
 
-/** The place key of a channel: `discussion` for #general, `c:<handle>` for a topic. */
+/** The place key of a channel: `discussion` for #general (which lands on the Hub), `c:<handle>` for a topic. */
 export function channelPlace(handle: string | null | undefined): PlaceKey {
   const h = String(handle || '').trim().replace(/^#/, '').toLowerCase();
   if (!h || h === 'general') return 'discussion';
@@ -87,13 +88,13 @@ export function isChannelPlace(key: string | null | undefined): boolean {
 
 /**
  * The place an entry in the list lights for `key`: All items and the bot's
- * slots light the Workshop, the plan the Hub, `posts` (the Discussion's
- * first address) the Discussion, anything else itself.
+ * slots light the Workshop, the plan the Hub, and `discussion` (with
+ * `posts`, the Discussion's first address) the Hub, which holds the
+ * Discussion, anything else itself.
  */
 export function litPlace(key: PlaceKey): PlaceKey {
   if (key === 'all' || key === 'bot') return 'workshop';
-  if (key === 'plan') return 'status';
-  if (key === 'posts') return 'discussion';
+  if (key === 'plan' || key === 'discussion' || key === 'posts') return 'status';
   return key;
 }
 
@@ -132,8 +133,7 @@ export function mergedInto(places: PlacesPayload | null | undefined, topic: Plac
 
 /** What a place is called on its own bar: the page's name, or the channel's handle. */
 export function placeName(key: PlaceKey): string {
-  if (key === 'status' || key === 'plan') return translate('project:places.bar.hub');
-  if (key === 'posts' || key === 'discussion') return translate('project:places.bar.discussion');
+  if (key === 'status' || key === 'plan' || key === 'posts' || key === 'discussion') return translate('project:places.bar.hub');
   if (key === 'needs') return translate('project:places.bar.needsYou');
   if (key === 'workshop' || key === 'all' || key === 'bot') return translate('project:places.bar.workshop');
   return placeHandle(key) || 'general';
@@ -147,14 +147,14 @@ export function unreadTotal(places: PlacesPayload | null | undefined): number {
 }
 
 /**
- * The address of a place a new tab can open. A channel has one of its own,
- * `/app/<slug>/dev/c/<handle>` (#general's is `/app/<slug>/dev/discussion`),
- * which the router turns into the page on that place; a page is the
- * project's own address with its `?ws=`.
+ * The address of a place a new tab can open. A topic's channel has one of
+ * its own, `/app/<slug>/dev/c/<handle>`, which the router turns into the page
+ * on that place; a page is the project's own address with its `?ws=`. The
+ * Discussion is the Hub's (`/app/<slug>/dev/hub`).
  */
 export function placeHref(slug: string, key: PlaceKey): string {
   const app = `/app/${encodeURIComponent(slug)}`;
-  if (key === 'discussion') return `${app}/dev/discussion`;
+  if (key === 'discussion' || key === 'posts') return `${app}/dev/hub`;
   const handle = placeHandle(key);
   if (handle) return `${app}/dev/c/${handle}`;
   // The Hub has its own address (App._placeAddress): a bare /workshop opens
