@@ -14222,7 +14222,11 @@ const AppView = {
         // Close-ups of this screen's after side (served only to an account in
         // the New Needs you experiment): a part of the screen, `rect` in CSS
         // px, saved denser than the screen so a small change can be shown big.
-        const closeups = (Array.isArray(shots.artifacts) ? shots.artifacts : []).filter((a) => (
+        // They are only ever taken in the light look, so a dark after still
+        // carries none: drawn over it they showed a pale light-look box on a
+        // dark screen (#7438). A dark page with no dark shot falls back to the
+        // light still, which the light close-ups match, so it keeps them.
+        const closeups = (head.theme || 'light') !== 'light' ? [] : (Array.isArray(shots.artifacts) ? shots.artifacts : []).filter((a) => (
           a && a.variant === 'closeup' && a.side === 'head' && a.media === 'png'
           && a.storyId === screen.shot && a.viewport === screen.viewport && urlOk(a.url)
           && Number(a.density) > 1 && box(a.rect && [a.rect.x, a.rect.y, a.rect.w, a.rect.h], 4)
