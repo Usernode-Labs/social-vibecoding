@@ -7987,67 +7987,6 @@ html:root:where([data-motion="reduce"]) a.wip-row { transition: none; }
 .wip-skel-pill { width: 3rem; height: 1.5rem; border-radius: var(--wip-radius-pill); }
 /* A card's placeholder: a picture's 16:10 and the three lines of words under it. */
 .wip-skel-card { height: auto; padding-bottom: calc(62.5% + 4.5rem); border-radius: var(--wip-card-radius); }
-/* RECENT ACTIVITY (features/home/needs-you-card.tsx, 24 Nov 2026): Home's
-   row of project cards, one per project the viewer has work in, each the
-   page's card (.wip-card) about 150px wide, so two and a bit show on a
-   375px phone and the cut third says the row scrolls. The row runs to both
-   edges of the screen and starts its first card on the page's gutter; it
-   snaps to cards and draws no scrollbar. Where it has room for every card
-   it does not scroll. As the posters' row does, it reaches past the cards
-   for what a card draws outside its box (the shadow under the pointer, the
-   focus ring), and its margins give that room back. */
-.wip-activity-rail {
-  display: flex;
-  gap: 10px;
-  margin-block: -0.25rem -1rem;
-  margin-inline: calc(-1 * var(--wip-gutter, 12px));
-  padding-block: 0.25rem 1rem;
-  padding-inline: var(--wip-gutter, 12px);
-  overflow-x: auto;
-  overflow-y: hidden;
-  overscroll-behavior-x: contain;
-  scroll-snap-type: x proximity;
-  scroll-padding-inline: var(--wip-gutter, 12px);
-  scrollbar-width: none;
-}
-.wip-activity-rail::-webkit-scrollbar { width: 0; height: 0; }
-.wip-activity-rail > li { display: flex; flex: none; scroll-snap-align: start; }
-/* A card: its icon and the chevron at its top corner, its name and up to
-   two lines of what is going on, then when it was last active at its foot.
-   The words keep room for two lines whatever a card says, and the card a
-   floor of that height, so every card is one height and a placeholder is
-   the card it stands for. */
-.wip-activity-card {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  box-sizing: border-box;
-  width: 150px;
-  min-height: 9.75rem; /* 12 + 40 + 10 + 56 + 10 + 16 + 12 */
-  padding: 12px;
-  color: inherit;
-  text-decoration: none;
-}
-.wip-activity-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; }
-.wip-activity-words { display: flex; flex-direction: column; min-width: 0; min-height: 3.5rem; }
-.wip-activity-when { margin-top: auto; }
-.wip-activity-card .wip-skel-icon { width: 2.5rem; height: 2.5rem; border-radius: 1rem; }
-.wip-activity-card .wip-skel-lines { padding-top: 0.25rem; }
-/* Under the pointer, or reached by the keyboard, its edge deepens half a
-   shade and a faint shadow comes up under it, slowly, as a challenge's
-   poster does; nothing moves. Only where a pointer hovers: a tap on a phone
-   can leave a card :hover. (The brand look keeps its own lift, so the fade
-   is the standard look's.) */
-html:root .wip-activity-card { transition: box-shadow 0.45s cubic-bezier(0.22, 0.61, 0.36, 1); }
-@media (hover: hover) {
-  .wip-activity-card[href]:hover { box-shadow: inset 0 0 0 1px var(--wip-card-line-hover, var(--wip-card-line)), 0 8px 22px -14px var(--wip-card-line-hover, var(--wip-card-line)); }
-  .wip-activity-card[href]:hover .wip-item-title { color: var(--wip-ink-action); }
-}
-.wip-activity-card:focus-visible { outline: 2px solid var(--wip-ink-action); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) {
-  html:root .wip-activity-card { transition: none; }
-}
-html:root:where([data-motion="reduce"]) .wip-activity-card { transition: none; }
 /* A filter line: the choices at its start (they scroll sideways when they
    do not fit) and one menu at its end, close over the list they filter. */
 .wip-filterbar {
@@ -8297,7 +8236,6 @@ html:root #home-screen .home-main > * { order: 4; }
    line right under it (a search nothing answers) stay first. */
 html:root #home-screen .home-main > :is(#home-apps-section, :has(~ #home-apps-section), #home-apps-section + :not(.home-row)) { order: 0; }
 html:root #home-screen .home-main > .home-row { display: contents; }
-html:root #home-screen .home-row > .home-aside { order: 1; }
 html:root #home-screen .home-row > #home-challenges-section { order: 2; }
 html:root #home-screen #home-join-section:not([hidden]) { display: contents; }
 html:root #home-screen #home-join-section > * {
@@ -8326,15 +8264,9 @@ html:root #home-screen .home-main { padding-bottom: 1.5rem; }
 /* Its rows stand one row gap apart, and nothing is drawn between them. A
    section's label brings one card gap of its own. */
 html:root #home-screen #home-join-section > .home-area-label { margin-top: calc(var(--wip-row-gap) - var(--wip-card-gap)); }
-/* Needs you is a row of its own, as wide as the column, right under Pinned
-   projects, and Challenges the row after it. Each is a section as Pinned
-   projects is: its label line on the page, then one card. The label brings
-   one card gap of its own above it. */
-html:root .home-row > .home-aside {
-  display: flex;
-  padding: calc(var(--wip-row-gap) - var(--wip-card-gap)) var(--wip-gutter) 0;
-}
-html:root .home-row > .home-aside > * { flex: 1 1 auto; min-width: 0; }
+/* Challenges is the row under Pinned projects, as wide as the column. It is
+   a section as Pinned projects is: its label line on the page, then one
+   card. The label brings one card gap of its own above it. */
 html:root .home-row > #home-challenges-section { margin-top: calc(var(--wip-row-gap) - var(--wip-card-gap)); }
 /* A pinned project's press area and the search field: inside a card, or a
    field. (The sort menu is not one of them: it is pressed, so it is a pill,
@@ -12413,7 +12345,7 @@ html:root .wip-fold-pill {
   text-underline-offset: 3px;
 }
 /* It ends the label's row (asked 20 Nov 2026): the label at the start, the link at the end. */
-html:root :is(.home-area-label > span:first-child, #home-needs-card-title):has(.wip-fold-pill),
+html:root .home-area-label > span:first-child:has(.wip-fold-pill),
 html:root .wip-head-more:has(> .wip-fold-pill) { display: flex; flex: 1 1 auto; }
 html:root .wip-head-more > .wip-fold-pill { margin-inline-start: auto; }
 @media (hover: hover) { html:root .wip-head-more:hover > .wip-fold-pill { background: transparent; text-decoration-color: currentColor; } }
@@ -13113,12 +13045,12 @@ html:root #communities-screen .cm-grid[data-cm-grid="joined"] :is(.cm-card-membe
 }
 /* A SEARCH SHOWS WHAT IT FOUND, AND ONLY THAT (phone review #13, 23 Nov
    2026). Typing "tier" filtered the projects and the communities, and the
-   matching communities came three sections down, under Recent threads and
-   Next challenges, which a search does not filter; with the keys up they
-   could not be reached. While the box has text those two step aside, so the
+   matching communities came three sections down, under Next challenges,
+   which a search does not filter; with the keys up they could not be
+   reached. While the box has text Next challenges steps aside, so the
    communities follow the projects. The placeholder is always set
    (search-hint.ts), so `:placeholder-shown` is exactly an empty box. */
-#home-screen:has(#home-search-input[placeholder]:not([placeholder=""]):not(:placeholder-shown)) :is(#home-aside, #home-challenges-section) {
+#home-screen:has(#home-search-input[placeholder]:not([placeholder=""]):not(:placeholder-shown)) #home-challenges-section {
   display: none;
 }
 
@@ -27763,16 +27695,6 @@ html[data-side-strip="left"] .un-action-sheet { left: var(--platform-strip-w, 0p
     margin-left: calc(-1 * var(--platform-strip-w, 0px));
     padding-left: var(--platform-strip-w, 0px);
   }
-  html[data-side-strip="right"] #home-screen .wip-activity-rail {
-    margin-right: calc(-1 * (var(--wip-gutter, 12px) + var(--platform-strip-w, 0px)));
-    padding-right: calc(var(--wip-gutter, 12px) + var(--platform-strip-w, 0px));
-    scroll-padding-right: calc(var(--wip-gutter, 12px) + var(--platform-strip-w, 0px));
-  }
-  html[data-side-strip="left"] #home-screen .wip-activity-rail {
-    margin-left: calc(-1 * (var(--wip-gutter, 12px) + var(--platform-strip-w, 0px)));
-    padding-left: calc(var(--wip-gutter, 12px) + var(--platform-strip-w, 0px));
-    scroll-padding-left: calc(var(--wip-gutter, 12px) + var(--platform-strip-w, 0px));
-  }
 }
 
 /* The strip's own pieces (features/nav/strip-back.tsx, side-apps.tsx)
@@ -35907,45 +35829,6 @@ html:root #app-list:not([data-view]) > .animate-pulse {
    placeholder's held label was the bare words' 38px, so the posters dropped
    16px, and everything under them, when the challenges landed. */
 html:root #home-screen #home-challenges-section.home-section-pending > .home-area-label { min-height: 3.375rem; }
-
-/* ── HOME: Recent activity ───────────────────────────────────── */
-/* A row of cards that scrolls sideways, as today: each the shared card, its
-   icon a small white tile, its name on the row's title, its state in the
-   row's second line, and what asks for you a tag at its foot. */
-html:root #home-needs-card .wip-activity-card {
-  width: 156px;
-  min-height: 0;
-  gap: 8px;
-  padding: 14px;
-}
-html:root #home-needs-card .wip-activity-top > .app-icon-tile {
-  border-color: transparent;
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-  background-color: var(--one-surface);
-  box-shadow: inset 0 0 0 1px var(--one-field-line);
-  font-size: 18px;
-}
-html:root #home-needs-card .wip-activity-top > .app-icon-tile > span { font-size: 18px; }
-html:root.dark #home-needs-card .wip-activity-top > .app-icon-tile { background-color: var(--wip-icon-tile); }
-html:root #home-needs-card .wip-activity-chevron { color: var(--one-ink-3); }
-html:root #home-needs-card .wip-activity-words { gap: 2px; min-height: 0; }
-html:root #home-needs-card .wip-item-title { color: var(--one-ink); font: var(--one-row-title); }
-html:root #home-needs-card [data-home-activity-line]:not(.one-tag) { color: var(--one-ink-2); font: var(--one-row-sub); }
-html:root #home-needs-card .wip-activity-words > .one-tag { order: 1; align-self: flex-start; max-width: 100%; margin-top: 6px; }
-/* No "25m ago" (design review, 25 Nov 2026): the card says what waits, not when it last moved. The time stays in
-   the markup for its title and its test, out of view. */
-html:root #home-needs-card .wip-activity-when { display: none; }
-/* The icon sits 6px over the name, which is the card's 15/600 (the row's 16 is a row's, not a card's). */
-html:root #home-needs-card .wip-activity-card { gap: 6px; }
-html:root #home-needs-card .wip-item-title { font-size: 15px; line-height: 18px; }
-@media (min-width: 768px) {
-  /* Three cards fill the row; more scroll on sideways. */
-  html:root #home-needs-card .wip-activity-rail { gap: 12px; }
-  html:root #home-needs-card .wip-activity-rail > li { flex: 0 0 calc((100% - 24px) / 3); }
-  html:root #home-needs-card .wip-activity-card { width: 100%; }
-}
 
 /* Featured's covers, a pinned community's cover and a joined community's row
    are the community card's own sizes: they are drawn in its block, "A

@@ -1193,7 +1193,6 @@ test('the one tag has three states, drawn once, and no surface keeps a tag look 
     'frontend/src/features/dev-board/workshop/week-pages.tsx': /<StateTag state="working" className="dev-ws-hrow-tag">/,
     'frontend/src/features/dev-board/workshop/hub-cards.tsx': /<StateTag state="needs">/,
     'frontend/src/features/ai/lists.tsx': /<StateTag state="needs" ask=\{!end\.decision\} data-ai-row-end="act">/,
-    'frontend/src/features/home/needs-you-card.tsx': /<StateTag key=\{key\} state="needs"/,
     'frontend/src/features/communities/card.tsx': /<StateTag state="needs" className="cm-card-votes"/,
   };
   for (const [file, re] of Object.entries(uses)) assert.match(read(file), re, file);
