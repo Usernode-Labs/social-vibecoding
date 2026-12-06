@@ -582,7 +582,9 @@ test('session cards: the ⋯ trigger is a <button>, so the card-open handler ski
   assert.match(own, /<button[^>]*class="[^"]*dev-card-menu-btn[^"]*"[^>]*data-card-menu="session:51"/,
     'a <button>, which the card-open handler’s a/button/input/form guard skips');
   // And the handler it has to survive really does carry that guard.
-  assert.match(SRC, /if \(e\.target\.closest\('a, button, input, form'\)\) return;/);
+  // #7421 widened the guard with the failed-checks panel, which is read in
+  // place under the card's tag.
+  assert.match(SRC, /if \(e\.target\.closest\('a, button, input, form, \[data-failed-checks\]'\)\) return;/);
 });
 
 test('someone else’s shared session offers check inspection without owner actions', () => {

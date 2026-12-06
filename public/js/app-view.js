@@ -5108,7 +5108,9 @@ const AppView = {
         App.switchTab('dev', null, 'chat');
         return;
       }
-      if (e.target.closest('a, button, input, form')) return;
+      // The failing-checks list under a card's tag (#7421) is read in place:
+      // a press on its plain text must not also open the change.
+      if (e.target.closest('a, button, input, form, [data-failed-checks]')) return;
       const sessionChip = e.target.closest('[data-session-chip]');
       if (sessionChip) {
         // Open card always reads the change; building is a separate action.
@@ -26315,6 +26317,12 @@ const AppView = {
           label: r.label, title: r.detail || undefined, meta: true,
           spinner: !!r.running,
           data: { 'data-status-tag': r.key },
+          // #7421: the failed checks the count stands for, so the tag on a
+          // change's card can open the list under it. Only the failing tag
+          // carries it; every other chip stays a plain span.
+          ...(r.key === 'checks_failing' && r.count && p.id != null
+            ? { failed: { sessionId: Number(p.id), count: r.count } }
+            : {}),
         });
       }
     }
