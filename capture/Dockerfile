@@ -30,13 +30,17 @@ RUN npm install --global npm@11.21.1 undici@6.29.1 tar@7.5.24 \
 # same way (audit of 26 Nov 2026: 1.5.7+dfsg-1+deb13u1 or later). openssl,
 # libssl3t64 and openssl-provider-legacy are named and checked so this layer
 # rebuilds and takes Debian's current OpenSSL instead of a cached one (audit
-# of 5 Dec 2026: 3.5.10-1~deb13u1 or later).
+# of 5 Dec 2026: 3.5.10-1~deb13u1 or later). ffmpeg and its eight libav,
+# libpostproc, libswresample and libswscale libraries are named and checked
+# the same way (audit of 6 Dec 2026: 7:7.1.6-0+deb13u1 or later).
 RUN apt-get update && apt-get upgrade -y --no-install-recommends \
   && apt-get install -y --no-install-recommends \
     ffmpeg ca-certificates \
     fonts-inter fonts-liberation fonts-noto-color-emoji \
     libgssapi-krb5-2 libk5crypto3 libkrb5-3 libkrb5support0 \
     libexpat1 libzstd1 openssl libssl3t64 openssl-provider-legacy \
+    libavcodec61 libavdevice61 libavfilter10 libavformat61 libavutil59 \
+    libpostproc58 libswresample5 libswscale8 \
   && for p in libgssapi-krb5-2 libk5crypto3 libkrb5-3 libkrb5support0; do \
        v="$(dpkg-query -W -f='${Version}' "$p")"; \
        dpkg --compare-versions "$v" ge 1.21.3-5+deb13u2 \
@@ -52,6 +56,12 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends \
        v="$(dpkg-query -W -f='${Version}' "$p")"; \
        dpkg --compare-versions "$v" ge 3.5.10-1~deb13u1 \
          || { echo "$p $v is older than 3.5.10-1~deb13u1" >&2; exit 1; }; \
+     done \
+  && for p in ffmpeg libavcodec61 libavdevice61 libavfilter10 libavformat61 \
+       libavutil59 libpostproc58 libswresample5 libswscale8; do \
+       v="$(dpkg-query -W -f='${Version}' "$p")"; \
+       dpkg --compare-versions "$v" ge 7:7.1.6-0+deb13u1 \
+         || { echo "$p $v is older than 7:7.1.6-0+deb13u1" >&2; exit 1; }; \
      done \
   && rm -rf /var/lib/apt/lists/*
 
