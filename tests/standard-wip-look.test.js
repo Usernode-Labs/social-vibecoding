@@ -799,7 +799,28 @@ test('its pieces come from the kit, not from classes spelled in place', () => {
   const kit = read('frontend', 'src', 'features', 'home', 'wip-kit.tsx');
   for (const name of ['WipCard', 'WipCta', 'WipHeadMore']) assert.match(kit, new RegExp(`export (function|const) ${name}\\b`));
   const island = read('frontend', 'src', 'features', 'home', 'index.tsx');
-  assert.match(island, /<WipCard>/);
+  // Each pinned project is a card of its own (#7423): the grid carries no
+  // WipCard around it, and the tiles take the kit's card class themselves.
+  assert.doesNotMatch(island, /<WipCard>/);
+  const grid = read('frontend', 'src', 'features', 'home', 'app-grid.tsx');
+  assert.match(grid, /import \{ WIP_CARD \} from '\.\/wip-kit';/);
+  assert.match(grid, /app-card app-card-draggable \$\{WIP_CARD\}/);
   assert.match(island, /<WipCta id="home-new-project-top"/);
   assert.doesNotMatch(island, /bg-gradient-to-br/, 'the filled action\'s gradient is the kit\'s, from tokens');
+});
+
+test('each pinned project on Home is a card of its own (#7423)', () => {
+  const css = read('public', 'css', 'app.css');
+  const at = css.indexOf('/* ── HOME: Pinned projects');
+  assert.ok(at > 0, 'the ONE LOOK block that draws the live look');
+  const block = css.slice(at, css.indexOf('/* ── HOME: Recent activity', at));
+  // Every tile carries the shared card's face, and the grid draws no card of
+  // its own around them: no padding, a 10px gap as Recent activity's.
+  assert.match(block, /html:root #app-list \{ padding: 0; gap: 10px; \}/);
+  assert.match(block, /html:root #app-list > :is\(\.app-card, \.home-create-tile\) \{\s*border-radius: var\(--wip-card-radius\);\s*background-color: var\(--wip-card-bg\);\s*box-shadow: inset 0 0 0 1px var\(--wip-card-line\), var\(--wip-card-shadow\);\s*\}/);
+  assert.match(block, /html:root #app-list \{ gap: 8px; \}/, 'a phone\'s four cards still fit: an 8px gap');
+  // The New project tile is the same card, so a phone's last row stays even.
+  assert.match(read('frontend', 'src', 'features', 'home', 'create-tile.tsx'), /const TILE = 'wip-card home-create-tile/);
+  // And the card's own radius is not handed back to the inner one.
+  assert.doesNotMatch(css, /html:root #app-list > \.app-card,\s*html:root \.wip-search > input \{ border-radius: var\(--wip-radius-inner\); \}/);
 });

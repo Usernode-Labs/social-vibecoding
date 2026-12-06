@@ -69,7 +69,7 @@ function win(): any {
 // on it. The blue accent arrives on hover and focus, while creation is open.
 // Complete class literals throughout: Tailwind's extractor is a regex over
 // source text.
-const TILE = 'home-create-tile home-create-btn group relative flex select-none flex-col items-center '
+const TILE = 'wip-card home-create-tile home-create-btn group relative flex select-none flex-col items-center '
   + 'gap-1.5 rounded-xl p-2 text-center transition-colors sm:p-3';
 //
 // 17 Nov 2026: where Home is one column the tile is the way to make a

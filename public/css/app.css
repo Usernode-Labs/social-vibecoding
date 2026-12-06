@@ -6643,16 +6643,15 @@ html:root #auth-landing-screen:has(:is([data-guest-discover], [data-guest-groups
    hydrate window and never to a loaded grid, including the empty one a brand
    new account has (which would otherwise be padded with two blank rows). */
 #app-list:not([data-view]) {
-  /* Two cells PLUS the gap between them and the grid's own padding
-     (app-grid.tsx: `gap-1.5 p-2 pt-1.5`, from 640px `gap-2 p-3 pt-2`). The
-     box is border-box, so two bare cells came up 20px short of the two rows
-     they stand for (28px from 640px), and the sections under the grid moved
-     by that much when it drew (#10). */
-  min-height: calc(2 * var(--home-cell-h) + 1.25rem);
+  /* Two cells PLUS the gap between them: each tile is a card of its own now
+     (ONE LOOK, HOME: Pinned projects), so the grid draws no padding, and its
+     one 10px gap is the only term beside the two cells (#7423; on a phone the
+     gap is 8px, and ONE LOOK's phone rule below holds that height). */
+  min-height: calc(2 * var(--home-cell-h) + 0.625rem);
 }
 @media (min-width: 640px) {
   #app-list:not([data-view]) {
-    min-height: calc(2 * var(--home-cell-h) + 1.75rem);
+    min-height: calc(2 * var(--home-cell-h) + 0.625rem);
   }
 }
 /* …AND HOLD EVERY AREA AT THE HEIGHT THIS DEVICE LAST DREW IT (#10, 19 Oct
@@ -8336,10 +8335,9 @@ html:root .home-row > .home-aside {
 }
 html:root .home-row > .home-aside > * { flex: 1 1 auto; min-width: 0; }
 html:root .home-row > #home-challenges-section { margin-top: calc(var(--wip-row-gap) - var(--wip-card-gap)); }
-/* A pinned project's press area and the search field: inside a card, or a
-   field. (The sort menu is not one of them: it is pressed, so it is a pill,
-   `.wip-sort`.) */
-html:root #app-list > .app-card,
+/* The search field: inside a field. (The sort menu is not one of them: it is
+   pressed, so it is a pill, `.wip-sort`. A pinned project is a card of its
+   own now, so it takes the card radius, ONE LOOK's HOME block.) */
 html:root .wip-search > input { border-radius: var(--wip-radius-inner); }
 /* Under a token config, Home's section labels are drawn from the config's
    label tokens (the shell's own label's values unless the config names
@@ -35810,6 +35808,28 @@ html:root :is(#home-search-input, #communities-search-input)::placeholder { colo
 }
 
 /* ── HOME: Pinned projects ───────────────────────────────────── */
+/* EACH PROJECT IS A CARD OF ITS OWN (request #7423). The grid used to be one
+   card around every tile; now each tile is the shared card, a small gap apart
+   as Recent activity's cards are, over the page's own ground. The ID is what
+   beats Tailwind's `rounded-xl` (tailwind.css loads after this file) and the
+   old `.app-card:hover` fill (line 6087). The New project tile is drawn as the
+   same card, so a phone's last, part-filled row stays even. */
+html:root #app-list { padding: 0; gap: 10px; }
+html:root #app-list > :is(.app-card, .home-create-tile) {
+  border-radius: var(--wip-card-radius);
+  background-color: var(--wip-card-bg);
+  box-shadow: inset 0 0 0 1px var(--wip-card-line), var(--wip-card-shadow);
+}
+/* Under the pointer the fill stays and the edge goes one shade deeper, as
+   every other card on Home does (`.wip-poster`). */
+html:root #app-list > :is(.app-card, .home-create-tile):is(:hover, :focus-visible) {
+  background-color: var(--wip-card-bg);
+  box-shadow: inset 0 0 0 1px var(--wip-card-line-hover), var(--wip-card-shadow);
+}
+@media (max-width: 639.98px) {
+  /* Four cards across a phone: the gap steps down so they still fit. */
+  html:root #app-list { gap: 8px; }
+}
 /* A project's tile: its icon, a white tile on one hairline with a soft drop,
    and its name on one line under it, in the ink. */
 html:root #app-list > .app-card > .relative > .app-icon-tile {
@@ -35831,8 +35851,9 @@ html:root #home-create-tile .home-create-label { color: var(--one-ink); font-wei
 /* On a phone the tiles are four across and close: a 56px icon over a name on
    one line, 12/600 (the full name is the tile's title). */
 @media (max-width: 639.98px) {
-  /* The fold counts a row as today's tile (home.js visibleRowBudget), so the closer rows hold back the same tiles. */
-  html:root #home-screen { --home-cell-h: 5.5rem; --home-budget-row: var(--wip-tile-h-phone); }
+  /* The fold counts a row as today's tile (home.js visibleRowBudget), so the closer rows hold back the same tiles. A
+     card's own hairline and 8px of padding sit inside the 6rem cell. */
+  html:root #home-screen { --home-cell-h: 6rem; --home-budget-row: var(--wip-tile-h-phone); }
   html:root #app-list .app-card-title,
   html:root #home-create-tile .home-create-label {
     display: block;
@@ -35845,15 +35866,16 @@ html:root #home-create-tile .home-create-label { color: var(--one-ink); font-wei
     white-space: nowrap;
     text-overflow: ellipsis;
   }
-  html:root #app-list > .app-card { padding-block: 4px; }
-  html:root #home-create-tile { padding: 4px 0; }
+  html:root #app-list > .app-card { padding-block: 8px; }
+  html:root #home-create-tile { padding: 8px 0; }
   html:root #home-create-tile .home-create-label { max-width: none; overflow: visible; }
 }
 /* On a desktop a tile is a row: a 48px icon, then its name over one line of
    facts, "6 members · 3 contributors", in words. */
 @media (min-width: 1280px) {
-  html:root #home-screen { --home-cell-h: 3.5rem; --home-budget-row: var(--wip-tile-h); }
-  html:root #app-list > .app-card { gap: 12px; padding: 0 4px; }
+  /* A card's own hairline and 10px of padding sit inside the 4.25rem cell. */
+  html:root #home-screen { --home-cell-h: 4.25rem; --home-budget-row: var(--wip-tile-h); }
+  html:root #app-list > .app-card { gap: 12px; padding: 10px 12px; }
   html:root #app-list > .app-card > .relative,
   html:root #app-list > .app-card > .relative > .app-icon-tile { width: 48px; height: 48px; }
   html:root #app-list > .app-card > .relative > .app-icon-tile { border-radius: 13px; font-size: 18px; }
@@ -35880,11 +35902,21 @@ html:root #app-list:not([data-view]) > .animate-pulse {
   grid-row: span 2;
   grid-auto-rows: var(--home-cell-h);
   align-items: start;
+  /* The cards' own gap, so the placeholder sits where the tiles will. */
+  gap: 10px;
+}
+/* A placeholder tile is a card of its own, the same face and outline as the
+   project that lands in it (#7423). */
+html:root #app-list:not([data-view]) > .animate-pulse > div {
+  border-radius: var(--wip-card-radius);
+  background-color: var(--wip-card-bg);
+  box-shadow: inset 0 0 0 1px var(--wip-card-line);
 }
 @media (max-width: 639.98px) {
-  /* The grid's padding is the look's 0.75rem on every side and its gap 0.375rem: the two rows' held height. */
-  html:root #app-list:not([data-view]) { min-height: calc(2 * var(--home-cell-h) + 1.875rem); }
-  html:root #app-list:not([data-view]) > .animate-pulse > div { padding: 4px 2px; }
+  /* The grid's gap is 8px and it draws no padding: the two rows' held height. */
+  html:root #app-list:not([data-view]) { min-height: calc(2 * var(--home-cell-h) + 0.5rem); }
+  html:root #app-list:not([data-view]) > .animate-pulse { gap: 8px; }
+  html:root #app-list:not([data-view]) > .animate-pulse > div { padding: 8px 2px; }
   html:root #app-list:not([data-view]) > .animate-pulse > div > :last-child { align-items: center; height: 15px; padding-top: 0; }
 }
 @media (min-width: 640px) and (max-width: 1023.98px) {
@@ -35894,7 +35926,7 @@ html:root #app-list:not([data-view]) > .animate-pulse {
   html:root:has(> body > #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden):not(.platform-tabs-folded)) #app-list:not([data-view]) > .animate-pulse > div { height: var(--wip-tile-h-stacked); }
 }
 @media (min-width: 1280px) {
-  html:root #app-list:not([data-view]) > .animate-pulse > div { gap: 12px; height: 48px; padding: 0 4px; }
+  html:root #app-list:not([data-view]) > .animate-pulse > div { display: flex; flex-direction: row; align-items: center; gap: 12px; height: var(--home-cell-h); padding: 10px 12px; }
   html:root #app-list:not([data-view]) > .animate-pulse > div > :first-child { width: 48px; height: 48px; border-radius: 13px; }
   html:root #app-list:not([data-view]) > .animate-pulse > div > :last-child { gap: 0.375rem; }
   html:root #app-list:not([data-view]) > .animate-pulse > div > :last-child::after { height: 0.5rem; }

@@ -142,5 +142,5 @@ test('Home draws nothing before a search, or while the lists are still out', () 
 test('Home mounts it under the apps section', () => {
   const src = read('frontend/src/features/home/index.tsx');
   assert.match(src, /import \{ HomeSearchMake \} from '\.\/search-make';/);
-  assert.match(src, /<AppGrid \/>\s*<\/WipCard>\s*<\/section>\s*\{\/\*[\s\S]*?\*\/\}\s*<HomeSearchMake \/>/);
+  assert.match(src, /<AppGrid \/>\s*<\/section>\s*\{\/\*[\s\S]*?\*\/\}\s*<HomeSearchMake \/>/);
 });

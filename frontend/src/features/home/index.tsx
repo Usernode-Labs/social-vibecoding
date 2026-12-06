@@ -100,7 +100,7 @@ import { NeedsYouCard } from './needs-you-card';
 import { HomeCommunityMatches } from './pinned-communities';
 import { HomeSearchMake } from './search-make';
 import { SectionHeading } from './panels/ui';
-import { WipCard, WipCta, WipHeadMore } from './wip-kit';
+import { WipCta, WipHeadMore } from './wip-kit';
 import { VerifyCard } from './verify-card';
 import { WaitlistCard } from './waitlist-card';
 import { WidgetStrip } from './widget-strip';
@@ -417,11 +417,10 @@ export function HomeScreen() {
               </WipHeadMore>
             ) : t('home:grid.headingProjects')}
           </SectionHeading>
-          {/* The grid is one card (WipCard, ./wip-kit.tsx). It has no
-              "Show all" line: See all rides the heading. */}
-          <WipCard>
+          {/* Each tile is a card of its own (request #7423; the classes are
+              ./app-grid.tsx's and ./create-tile.tsx's). It has no "Show all"
+              line: See all rides the heading. */}
           <AppGrid />
-          </WipCard>
         </section>
         {/*
             A SEARCH NOTHING ANSWERS IS AN IDEA (./search-make.tsx, #5928):
