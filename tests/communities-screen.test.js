@@ -248,6 +248,14 @@ test('Pinned: the community cards wrap onto rows, four where four fit, nothing s
   }
 });
 
+test('Pinned: three across from 768px and four from 1280px, like the cards of Communities to join', () => {
+  const css = read('public/css/app.css');
+  assert.match(css, /@media \(min-width: 768px\) \{\n(?:[^\n]*\n)*?  html:root #communities-screen \.cm-grid\[data-cm-grid="pinned"\] \{ grid-template-columns: repeat\(3, minmax\(0, 1fr\)\); gap: 20px; \}\n\}/,
+    'three across, 20px apart, inside a 768px rule');
+  assert.match(css, /@media \(min-width: 1280px\) \{\n  html:root #communities-screen \.cm-grid\[data-cm-grid="pinned"\] \{ grid-template-columns: repeat\(4, minmax\(0, 1fr\)\); \}\n\}/,
+    'four across, inside a 1280px rule');
+});
+
 // The cards, drawn: the page with a window wide enough for them.
 const WIDE = (wide) => ({ '../../lib/use-min-width': { useMinWidth: (px) => wide >= px } });
 function withCards(wide, pins, run) {

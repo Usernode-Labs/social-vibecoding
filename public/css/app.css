@@ -12895,7 +12895,13 @@ html:root #communities-screen .cm-grid[data-cm-grid="pinned"] {
 }
 @media (min-width: 768px) {
   html:root :is(#home-screen, #communities-screen) [data-home-join-featured] .cm-grid[data-cm-grid="lead"] { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] { gap: 20px; }
+  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+}
+/* Pinned is three across from 768px and four from 1280px, the steps the cards
+   of Communities to join use, so a wide window does not stretch two cards
+   across it. Phones keep the two of the base rule above. */
+@media (min-width: 1280px) {
+  html:root #communities-screen .cm-grid[data-cm-grid="pinned"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 html:root :is(#home-screen, #communities-screen) :is([data-home-join-featured] .cm-grid[data-cm-grid="lead"], .cm-grid[data-cm-grid="pinned"]) {
   --cm-band-icon: 44px;
