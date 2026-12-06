@@ -13565,7 +13565,10 @@ const AppView = {
             ? { label: s.label, tone: tagTone(s.cls), title: s.title }
             : { label: s.label, tone: tagTone(s.cls) });
         const short = shortOf(s, p);
-        tags.push(short ? { ...tag, short } : tag);
+        // #7421: the failing tag carries the change's own id so the row can
+        // open the list of what failed under it.
+        const withFailed = s.failed ? { ...tag, failed: s.failed } : tag;
+        tags.push(short ? { ...withFailed, short } : withFailed);
       }
       if (p.check_state === 'passing') tags.push({ label: PlatformI18n.t('changes:workshop.row.tag.checksPassed'), tone: 'ok' });
     };

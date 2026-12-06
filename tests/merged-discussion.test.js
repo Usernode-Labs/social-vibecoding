@@ -200,9 +200,10 @@ test('#dev-body tap opens the proposal topic on a bare merged-row click', async 
   handler({ target: makeTarget({ '[data-proposal-row]': { dataset: { proposalRow: '55' } } }) });
   assert.deepEqual(opened, [['proposal', 55]], 'bare row opens the topic');
 
-  // Tap on an inner control (button/link) → ignored.
+  // Tap on an inner control (button/link, or the failed-checks list read in
+  // place, #7421) → ignored.
   opened.length = 0;
-  handler({ target: makeTarget({ 'a, button, input, form': {}, '[data-proposal-row]': { dataset: { proposalRow: '55' } } }) });
+  handler({ target: makeTarget({ 'a, button, input, form, [data-failed-checks]': {}, '[data-proposal-row]': { dataset: { proposalRow: '55' } } }) });
   assert.deepEqual(opened, [], 'inner button/link taps do not open the topic');
 });
 

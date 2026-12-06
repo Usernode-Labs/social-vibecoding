@@ -284,7 +284,7 @@ export type BadgeSpec =
    *  `meta` rides the META LINE with the priority/assignee/category tags
    *  instead of the facts row — see metaLineNodes. The status tags set it, so
    *  the status row is left to the vote and its button alone. */
-  | { t: 'chip'; key: string; cls: string; label: string; title?: string; spinner?: boolean; meta?: boolean; progress?: ChecksProgress; data?: Record<string, string>; failed?: { sessionId: number; count: number } }
+  | { t: 'chip'; key: string; cls: string; label: string; title?: string; spinner?: boolean; meta?: boolean; progress?: ChecksProgress; data?: Record<string, string> }
   /** The same chip with a click — the work-state chip that opens its target. */
   | { t: 'chipBtn'; key: string; cls: string; hover: string; label: string; title?: string; spinner?: boolean; data?: Record<string, string>; act: ActionRef }
   /** 💬 N. Always rendered, hidden at 0, so a live bump has a target. */
@@ -504,6 +504,12 @@ export interface RowTag {
   short?: string;
   title?: string;
   progress?: ChecksProgress;
+  /**
+   * #7421: the change's failing checks this tag stands for. The tag is a
+   * control then (work-row.tsx), and pressing it opens the list of what
+   * failed under the row. The session id is the change's own.
+   */
+  failed?: { sessionId: number; count: number };
 }
 
 /**

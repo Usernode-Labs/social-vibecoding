@@ -52,10 +52,10 @@
  * names the item instead), as they never have.
  */
 
-import type { MouseEvent, ReactNode } from 'react';
+import { useState, type MouseEvent, type ReactNode } from 'react';
 
 import {
-  BallotIcon, ChatBubbleTailIcon, CheckIcon, EyeIcon, LockIcon, PencilSquareIcon,
+  BallotIcon, ChatBubbleTailIcon, CheckIcon, ChevronDownIcon, EyeIcon, LockIcon, PencilSquareIcon,
   SparklesIcon,
 } from '@/components/ui/icons';
 import { StateTag } from '@/components/ui/state-tag';
@@ -63,6 +63,7 @@ import { StateTag } from '@/components/ui/state-tag';
 import { RichMessage, useMessages } from '../../../lib/i18n/react';
 import { t as translate } from '../../../lib/i18n/runtime';
 import { CategoryChip, ChangeTag, ChatCount, ChecksBar, MenuTrigger, VoteButton } from '../card/dev-card';
+import { FailedChecks } from '../card/failed-checks';
 import { itemHooks, LiveTally, openHref, RowBand, voteSpecs } from '../card/fold';
 import type { DevCardModel, ListRow, RowBrief, RowTag, StatusPillState } from '../card/model';
 
@@ -208,20 +209,55 @@ export const TILE: Record<RowBrief['kind'], typeof CheckIcon> = {
  * passed", AppView._workshopBrief): the one tag (@/components/ui/state-tag),
  * turning while the work is under way (`run`, and Homeroom bot's own `bot`),
  * plain otherwise. `dev-ws-tag` stays for the declared checks that name it.
+ *
+ * #7421: the "Checks failing · N" tag is a control too. Pressing it opens the
+ * list of failed checks under the row, so it is drawn as a button with the
+ * same look and an arrow that turns while the list is open.
  */
-function Tag({ t }: { t: RowTag }): ReactNode {
-  return (
-    <StateTag
-      state={t.tone === 'run' || t.tone === 'bot' ? 'working' : 'plain'}
-      className="dev-ws-tag"
-      title={t.title || (t.short ? t.label : undefined)}
-    >
+function Tag({ t, toggle }: {
+  t: RowTag;
+  toggle?: { open: boolean; onClick: () => void };
+}): ReactNode {
+  const state = t.tone === 'run' || t.tone === 'bot' ? 'working' : 'plain';
+  const body = (
+    <>
       {t.tone === 'ok' ? <CheckIcon aria-hidden="true" /> : null}
       {t.glyph === 'eye' ? <EyeIcon aria-hidden="true" /> : null}
       {t.glyph === 'lock' ? <LockIcon aria-hidden="true" /> : null}
       {t.glyph === 'bot' ? <SparklesIcon aria-hidden="true" /> : null}
       {t.short ? <><span aria-hidden="true">{t.short}</span><span className="sr-only">{t.label}</span></> : t.label}
       {t.progress ? <ChecksBar progress={t.progress} /> : null}
+      {toggle ? (
+        <ChevronDownIcon
+          className={`ms-1 inline-block h-3 w-3 align-middle transition-transform${toggle.open ? ' rotate-180' : ''}`}
+          aria-hidden="true"
+        />
+      ) : null}
+    </>
+  );
+  if (toggle) {
+    return (
+      <StateTag
+        button
+        state={state}
+        className="dev-ws-tag"
+        title={t.title}
+        aria-expanded={toggle.open}
+        aria-label={`${t.label}, ${translate('changes:failedChecks.toggle')}`}
+        data-failed-toggle=""
+        onClick={(e) => { e.stopPropagation(); toggle.onClick(); }}
+      >
+        {body}
+      </StateTag>
+    );
+  }
+  return (
+    <StateTag
+      state={t.tone === 'run' || t.tone === 'bot' ? 'working' : 'plain'}
+      className="dev-ws-tag"
+      title={t.title || (t.short ? t.label : undefined)}
+    >
+      {body}
     </StateTag>
   );
 }
@@ -262,6 +298,8 @@ export function WorkRow({
 }): ReactNode {
   // The line in words is read with `translate` (rowWords); subscribe the row.
   useMessages('project');
+  // #7421: whether the row's failed-checks list is open under its tag.
+  const [failedOpen, setFailedOpen] = useState(false);
   // The line row's title link, which a click on its tags line opens (#4716).
   const b = row.brief;
   if (!b) return null;
@@ -286,6 +324,11 @@ export function WorkRow({
   // The Workshop tab's bar and Vote take a line of their own under the tags
   // (#4718), at the row's far end; the board's ride the band under it.
   const votes = !board && b.vote ? <Votes card={card} pill={b.pill || null} /> : null;
+  // #7421: the failing-checks tag opens the list of what failed under it.
+  const failedTag = tags.find((tag) => tag && tag.failed);
+  const failedList = failedOpen && failedTag && failedTag.failed
+    ? <FailedChecks sessionId={failedTag.failed.sessionId} />
+    : null;
   const status = live || hasChip || hasChat || tags.length > 0;
   const menuKey = card.rail && card.rail.menuKey ? card.rail.menuKey : '';
   const specs = board && !live ? voteSpecs(card) : null;
@@ -332,10 +375,17 @@ export function WorkRow({
             {live ? <LiveTally s={pill} /> : null}
             {chip}
             {chat}
-            {tags.map((t) => <Tag key={`${t.label}:${t.tone}`} t={t} />)}
+            {tags.map((t) => (
+              <Tag
+                key={`${t.label}:${t.tone}`}
+                t={t}
+                toggle={t.failed ? { open: failedOpen, onClick: () => setFailedOpen((v) => !v) } : undefined}
+              />
+            ))}
           </span>
         ) : null}
         {votes ? <span className="dev-ws-wrow-votes">{votes}</span> : null}
+        {failedList}
       </span>
       {menuKey ? <span className="dev-ws-wrow-menu"><MenuTrigger menuKey={menuKey} /></span> : null}
       {board && !live ? (

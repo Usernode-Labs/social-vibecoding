@@ -247,6 +247,30 @@ test('a private session on a request folds into that request’s row; one on no 
   assert.ok(!html.includes('Yours · not shared'));
 });
 
+test('a change whose checks failed opens its list from the row tag (#7421)', () => {
+  const session = {
+    id: 40, session_title: 'Terjemahkan seluruh UI ke Bahasa Indonesia', status: 'paused',
+    pr_number: 9172, linked_issues: [], shared_at: at(1), created_at: at(1), last_activity_at: at(0),
+    check_state: 'failing',
+    test_results: [
+      { name: 'Home shows the welcome card', path: '/', status: 'fail', failureReason: 'Expected "Selamat datang".' },
+      { name: 'Repo unit suite (npm test) passes', path: 'package.json', status: 'fail', index: -3, failureReason: '1 test failed | # tests 26' },
+      { name: 'Content rules', path: 'README.md', status: 'fail', advisory: true, failureReason: 'No reason was recorded.' },
+    ],
+  };
+  const AppView = makeAppView({ mySessions: [session] });
+  const row = AppView._kanbanView().cols.flatMap((c) => c.rows).find((r) => r.key === 'my-session:40');
+  const tag = row.brief.tags.find((t) => /^Checks failing/.test(t.label));
+  assert.deepEqual(JSON.parse(JSON.stringify(tag.failed)), { sessionId: 40, count: 3 },
+    'the tag carries the change and its count');
+
+  const html = kanbanHtml(AppView);
+  assert.match(html, /<button[^>]*data-failed-toggle=""[^>]*>[\s\S]*?Checks failing · 3/,
+    'the tag is the control that opens the list');
+  assert.match(html, /aria-expanded="false"/);
+  assert.match(html, /aria-label="Checks failing · 3, Show which checks failed"/);
+});
+
 test('By category folds a private session into its request the same way', () => {
   const sessions = [
     { id: 51, session_title: 'Spec for #1575', status: 'paused', pr_number: null, linked_issues: [1575], shared_at: null, created_at: at(1), last_activity_at: at(0) },

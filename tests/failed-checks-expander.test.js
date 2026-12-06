@@ -2,15 +2,15 @@
 
 // #7421: a change's "Checks failing · N" tag opens the list of what failed.
 //
-// The tag on a change's card is a button now, and the list under it is read
+// The tag on a change's row is a button now, and the list under it is read
 // from the endpoint the change's Testing card already reads, shows each
 // failure's name and one-line reason, marks an advisory check as not
 // blocking, and links a route path to that page of the change's preview.
 //
 // This file runs the panel against a hand-stepped React (effects included,
 // which renderToStaticMarkup never runs) and a stub fetch, and renders the
-// chip through the card's own Badge. It also reads app-view.js for the two
-// places the classic script had to change: the tag's spec carries the
+// Workshop row's tag through the row itself. It also reads app-view.js for
+// the two places the classic script had to change: the tag's spec carries the
 // session id, and a press inside the panel does not open the change.
 //
 // Run with: node --test tests/failed-checks-expander.test.js
@@ -25,7 +25,7 @@ const { englishPlatformI18n, message } = require('./lib/platform-i18n');
 
 const ROOT = path.join(__dirname, '..');
 const PANEL = 'frontend/src/features/dev-board/card/failed-checks.tsx';
-const CARD = 'frontend/src/features/dev-board/card/dev-card.tsx';
+const ROW = 'frontend/src/features/dev-board/workshop/work-row.tsx';
 const t = englishPlatformI18n().t;
 
 // ── A React small enough to step through (after dialog-suspend-exit) ─────
@@ -259,30 +259,35 @@ test('an unreadable checks read says so, and Try again reads it once more', asyn
   delete global.fetch;
 });
 
-// ── The chip on the card ─────────────────────────────────────────────────
+// ── The tag on the row ───────────────────────────────────────────────────
 
-test('the Checks failing chip is a button with an arrow when the card hands it a toggle', () => {
-  const spec = {
-    t: 'chip', key: 'tag-checks_failing', cls: 'dev-badge bg-red-500/10 text-red-700', label: 'Checks failing · 24',
-    meta: true, data: { 'data-status-tag': 'checks_failing' }, failed: { sessionId: 40, count: 24 },
+test('the Checks failing tag on a Workshop row is a button with an arrow', () => {
+  const card = {
+    key: 'session:40', cls: '', attrs: { 'data-proposal-row': '40' }, icon: null,
+    title: { text: 'Terjemahkan seluruh UI ke Bahasa Indonesia', title: 'Terjemahkan seluruh UI ke Bahasa Indonesia' },
+    meta: [], pill: null, linked: [], badges: [], chatCount: null, actions: [],
+    rail: { chevron: false }, extra: [], dense: false, uncapped: true,
   };
-  const open = renderToHtml(createElement(
-    loadTsx(CARD).Badge, { b: spec, chipToggle: { open: true, onToggle: () => {} } }));
-  assert.match(open, /<button[^>]*data-status-tag="checks_failing"/);
-  assert.match(open, /aria-expanded="true"/);
-  assert.match(open, /data-failed-toggle/);
-  assert.match(open, /rotate-180/);
-  assert.match(open, /Checks failing · 24/);
+  const brief = {
+    kind: 'change', noun: 'change', n: 9172, by: 'tabascorudi4_72815', mine: true, requested: false,
+    category: '', replies: 0, linked: [], closed: [], stage: 'vote', at: 0,
+    tags: [{ label: 'Checks failing · 24', tone: 'bad', failed: { sessionId: 40, count: 24 } }],
+    vote: null, ago: '2d ago',
+  };
+  const html = renderToHtml(createElement(
+    loadTsx(ROW).WorkRow, { row: { t: 'card', key: 'session:40', card, brief }, slug: 'colmek-555311', variant: 'board' }));
+  assert.match(html, /<button[^>]*data-failed-toggle=""/, 'the tag is a button');
+  assert.match(html, /<button[^>]*aria-expanded="false"/, 'and it says the list is closed');
+  assert.match(html, /aria-label="Checks failing · 24, Show which checks failed"/);
+  assert.match(html, /Checks failing · 24/);
+  assert.doesNotMatch(html, /rotate-180/, 'the arrow turns only while the list is open');
+  assert.match(html, /data-state-tag="plain"/, 'the tag keeps its one look');
 
-  const closed = renderToHtml(createElement(
-    loadTsx(CARD).Badge, { b: spec, chipToggle: { open: false, onToggle: () => {} } }));
-  assert.match(closed, /aria-expanded="false"/);
-  assert.doesNotMatch(closed, /rotate-180/);
-
-  // A caller that passes no toggle (the folded row) keeps the plain chip.
-  const plain = renderToHtml(createElement(loadTsx(CARD).Badge, { b: spec }));
-  assert.match(plain, /<span[^>]*data-status-tag="checks_failing"/);
-  assert.doesNotMatch(plain, /data-failed-toggle/);
+  // The list opens under the row when the tag is pressed (work-row.tsx).
+  const src = fs.readFileSync(path.join(ROOT, ROW), 'utf8');
+  assert.match(src, /const \[failedOpen, setFailedOpen\] = useState\(false\)/);
+  assert.match(src, /failedOpen && failedTag && failedTag\.failed/);
+  assert.match(src, /<FailedChecks sessionId=\{failedTag\.failed\.sessionId\} \/>/);
 });
 
 test('app-view.js gives the failing tag its session id, and a press in the list does not open the change', () => {
@@ -291,5 +296,6 @@ test('app-view.js gives the failing tag its session id, and a press in the list 
   const spec = src.slice(start, src.indexOf('\n  },\n', start));
   assert.match(spec, /r\.key === 'checks_failing' && r\.count && p\.id != null/);
   assert.match(spec, /failed: \{ sessionId: Number\(p\.id\), count: r\.count \}/);
+  assert.match(src, /const withFailed = s\.failed \? \{ \.\.\.tag, failed: s\.failed \} : tag;/);
   assert.match(src, /closest\('a, button, input, form, \[data-failed-checks\]'\)/);
 });

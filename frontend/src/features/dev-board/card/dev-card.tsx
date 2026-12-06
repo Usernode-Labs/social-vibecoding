@@ -50,7 +50,6 @@ import { createPortal } from 'react-dom';
 
 import { Alert } from '@/components/ui/alert';
 import { Bars3Icon, CheckIcon, ChevronDownIcon, ChevronRightIcon, EyeIcon, EyeOffIcon, Glyph, PencilSquareIcon, WarningTriangleIcon, XIcon } from '@/components/ui/icons';
-import { FailedChecks, FailedChecksToggle } from './failed-checks';
 import { Input } from '@/components/ui/input';
 import { StateTag, type TagState } from '@/components/ui/state-tag';
 import { useMessages } from '../../../lib/i18n/react';
@@ -456,30 +455,11 @@ export function ChecksBar({ progress }: { progress: ChecksProgress }): ReactNode
   );
 }
 
-/**
- * Whether a chip opens a list under it, and whether that list is open —
- * passed only where the card itself drew the chip (#7421: the failing-checks
- * tag; every other caller of `Badge` keeps the plain span).
- */
-export type ChipToggle = { open: boolean; onToggle: () => void };
-
 /** One entry of the status band, dispatched over the tagged union. */
-export function Badge({ b, chipToggle }: { b: BadgeSpec; chipToggle?: ChipToggle | null }): ReactNode {
+export function Badge({ b }: { b: BadgeSpec }): ReactNode {
   const t = useMessages('project');
   switch (b.t) {
     case 'chip':
-      if (b.failed && chipToggle) {
-        return (
-          <FailedChecksToggle
-            open={chipToggle.open}
-            onClick={chipToggle.onToggle}
-            className={b.cls}
-            title={b.title}
-            data={b.data}
-            label={b.label}
-          />
-        );
-      }
       return (
         <span className={b.cls} title={b.title} {...(b.data || {})}>
           {b.spinner ? <Spinner /> : null}
@@ -1670,7 +1650,7 @@ function ExtraRow({ x }: { x: ExtraSpec }): ReactNode {
  * the item IS rather than what state it is in, so all of it rides under the
  * title, and the line may wrap.
  */
-export function metaLineNodes(m: DevCardModel, chipToggle?: ChipToggle | null): ReactNode[] {
+export function metaLineNodes(m: DevCardModel): ReactNode[] {
   const nodes: ReactNode[] = [];
   (m.meta || []).forEach((p, i) => {
     if (i) nodes.push(' · ');
@@ -1682,9 +1662,7 @@ export function metaLineNodes(m: DevCardModel, chipToggle?: ChipToggle | null): 
   // rule used to be "what the item IS, not what state it is in"; the state
   // bar's rule is now narrower still (the vote and nothing else), and of the
   // two lines this is the one with room for a list that grows.
-  for (const b of (m.badges || []).filter((b) => b && b.t === 'chip' && b.meta)) {
-    nodes.push(<Badge key={b.key} b={b} chipToggle={b.t === 'chip' && b.failed ? chipToggle : null} />);
-  }
+  for (const b of (m.badges || []).filter((b) => b && b.t === 'chip' && b.meta)) nodes.push(<Badge key={b.key} b={b} />);
   // A proposal's linkage arrives as `linked`; a session's "#N" chips arrive
   // among its badges. Same chip, same line.
   for (const b of m.linked || []) nodes.push(<Badge key={b.key} b={b} />);
@@ -1765,14 +1743,6 @@ export function DevCard({ model: m }: { model: DevCardModel }): ReactNode {
   }
 
   const dense = m.dense;
-  // #7421: the failing-checks tag opens the list of what failed under it.
-  // Read from the model every render; the list is its own state, dropped
-  // whenever the card is redrawn fresh.
-  const failedChip = (m.badges || []).find((b): b is Extract<BadgeSpec, { t: 'chip' }> => b && b.t === 'chip' && !!b.failed);
-  const [failedOpen, setFailedOpen] = useState(false);
-  const chipToggle: ChipToggle | null = failedChip
-    ? { open: failedOpen, onToggle: () => setFailedOpen((v) => !v) }
-    : null;
   // The vote pair leaves the action band for the status band, as one button
   // beside the bar — on the board card and on the topic head alike.
   const allActions = m.actions || [];
@@ -1860,11 +1830,8 @@ export function DevCard({ model: m }: { model: DevCardModel }): ReactNode {
 
   // The meta line. Dense reserves the line even when empty; the detail head
   // collapses it, exactly as `_cardContentHtml` did.
-  const metaNodes = metaLineNodes(m, chipToggle);
+  const metaNodes = metaLineNodes(m);
   const metaRow = dense || metaNodes.length ? <div className="dev-card-meta">{metaNodes}</div> : null;
-  const failedList = failedOpen && failedChip && failedChip.failed
-    ? <FailedChecks sessionId={failedChip.failed.sessionId} />
-    : null;
 
   return (
     <div className={`${m.cls} ${dense ? 'dev-card-dense' : 'dev-card-topic'}`} data-edge={edge} {...attrs}>
@@ -1886,7 +1853,6 @@ export function DevCard({ model: m }: { model: DevCardModel }): ReactNode {
           </div>
         </div>
         {metaRow}
-        {failedList}
         {statusRow}
         {factsRow}
         {actionRow}

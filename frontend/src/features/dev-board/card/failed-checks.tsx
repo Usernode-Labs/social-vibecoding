@@ -15,7 +15,6 @@
 
 import { useEffect, useState, type ReactNode } from 'react';
 
-import { ChevronDownIcon } from '@/components/ui/icons';
 import { useMessages } from '../../../lib/i18n/react';
 
 /** How many failures the panel lists before it points at the change's page. */
@@ -43,8 +42,6 @@ export type FailedCheckRow = {
   path: string | null;
   advisory: boolean;
 };
-
-/** Update from another script visits this same element (`data-failed-toggle`). */
 
 function collapse(text: string): string {
   return String(text || '').replace(/\s+/g, ' ').trim();
@@ -186,60 +183,24 @@ export function FailedChecks({ sessionId }: { sessionId: number }): ReactNode {
             {row.reason || t('changes:failedChecks.noReason')}
           </span>
           {row.path ? (
-            <>
-              {' '}
-              <button type="button"
-                className="break-words font-semibold text-violet-700 hover:underline dark:text-violet-300"
-                onClick={() => openPreview(row.path!)}>
-                {t('changes:failedChecks.openPage', { path: row.path })}
-              </button>
-            </>
+            <button type="button"
+              className="ms-1 break-words font-semibold text-violet-700 hover:underline dark:text-violet-300"
+              onClick={() => openPreview(row.path!)}>
+              {t('changes:failedChecks.openPage', { path: row.path })}
+            </button>
           ) : null}
         </div>
       ))}
       <div className="border-t border-zinc-900/[0.06] pt-2 text-[13px] dark:border-white/[0.08]">
         {rows.length > shown.length ? (
           <span className="text-zinc-500 dark:text-zinc-400">
-            {t('changes:failedChecks.shown', { shown: shown.length, count: rows.length })}{' '}
+            {t('changes:failedChecks.shown', { shown: shown.length, count: rows.length })}
           </span>
         ) : null}
-        <button type="button" className="font-semibold text-violet-700 hover:underline dark:text-violet-300" onClick={seeAll}>
+        <button type="button" className="ms-1 font-semibold text-violet-700 hover:underline dark:text-violet-300" onClick={seeAll}>
           {t('changes:failedChecks.seeAll')}
         </button>
       </div>
     </div>
-  );
-}
-
-/**
- * The tag as a button: the same chip, with the arrow, that opens or closes
- * the list. `controls` points at the id of the list it owns.
- */
-export function FailedChecksToggle({ open, onClick, className, title, data, label }: {
-  open: boolean;
-  onClick: () => void;
-  className: string;
-  title?: string;
-  data?: Record<string, string>;
-  label: string;
-}): ReactNode {
-  const t = useMessages('changes');
-  return (
-    <button
-      type="button"
-      className={className}
-      title={title}
-      aria-expanded={open}
-      aria-label={`${label}, ${t('changes:failedChecks.toggle')}`}
-      data-failed-toggle=""
-      {...(data || {})}
-      onClick={onClick}
-    >
-      {label}
-      <ChevronDownIcon
-        className={`ms-1 inline-block h-3 w-3 align-middle transition-transform${open ? ' rotate-180' : ''}`}
-        aria-hidden="true"
-      />
-    </button>
   );
 }
