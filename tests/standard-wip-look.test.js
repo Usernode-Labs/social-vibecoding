@@ -692,7 +692,7 @@ test('buttons: the Sticker drawing, one block for the standard look and this one
   for (const { selector } of all) {
     for (const one of topLevel(selector)) {
       assert.ok(one.startsWith('html:root'), `"${one}" is not scoped to the standard look and its brand drawing`);
-      assert.match(one, /^html:root(\.dark)?$|#admin-screen \*|^html:root \.gc-vote-btn|^html:root(\.dark)? \.(rf-pair|rf-morph|rf-prev|rf-switch|platform-parked-pill)|#home-new-project-top/, `"${one}" leaves the admin console alone`);
+      assert.match(one, /^html:root(\.dark)?$|#admin-screen \*|^html:root \.gc-vote-btn|^html:root(\.dark)? \.(rf-pair|rf-morph|rf-prev|rf-switch|platform-parked-pill)|#home-new-project-top|#communities-new-top/, `"${one}" leaves the admin console alone`);
     }
   }
   // Colours are written in the token rules alone, and every token a rule reads is declared there.
@@ -765,6 +765,29 @@ test('New community wears the Communities page\'s typeface, not the buttons\' se
   const top = buttons.find((r) => r.selector === 'html:root :is(#home-new-project-top, #communities-new-top)');
   assert.ok(top, 'the page top action rule is still the buttons block\'s');
   assert.doesNotMatch(top.body, /font-family/, 'Home\'s New project reads the buttons\' face');
+});
+
+test('in the dark New community is the cream pill, not the sun (request 7425)', () => {
+  const css = read('public', 'css', 'app.css');
+  const start = css.indexOf('── BUTTONS (20 Nov 2026)');
+  const end = css.indexOf('END OF BUTTONS.');
+  const all = rules(css.slice(css.indexOf('*/', start) + 2, css.lastIndexOf('/*', end)).replace(/\/\*[\s\S]*?\*\//g, ''));
+  const dark = all.find((r) => r.selector === 'html:root.dark #communities-screen #communities-new-top');
+  assert.ok(dark, 'a dark rule gives New community the cream fill');
+  assert.match(dark.body, /background: var\(--dark-cream-fill\);/);
+  const hover = all.find((r) => r.selector === 'html:root.dark #communities-screen #communities-new-top:hover');
+  assert.ok(hover, 'its pointer state is the cream pill\'s lighter cream');
+  assert.match(hover.body, /background: var\(--dark-cream-fill-on\);/);
+  // The shared page top action keeps the sun, so Home's New project does too.
+  const top = all.find((r) => r.selector === 'html:root :is(#home-new-project-top, #communities-new-top)');
+  assert.match(top.body, /background: var\(--wip-btn-1-bg\);/);
+  assert.equal(all.filter((r) => /\.dark/.test(r.selector) && r.selector.includes('#home-new-project-top')).length, 0,
+    'no dark rule paints Home\'s New project cream');
+  // Two ids and the .dark class, which outranks the phone's disc rule (two ids, no class).
+  const weight = (selector) => [(selector.match(/#/g) || []).length, (selector.match(/\.[a-z]/g) || []).length];
+  const [darkIds, darkClasses] = weight(dark.selector);
+  const [phoneIds, phoneClasses] = weight('html:root #communities-screen #communities-new-top');
+  assert.ok(darkIds === phoneIds && darkClasses > phoneClasses, 'it beats the phone disc rule whatever the media query');
 });
 
 test('nothing of the standard look is hidden under it but what WIP_HIDES lists', () => {

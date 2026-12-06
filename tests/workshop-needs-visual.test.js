@@ -196,6 +196,22 @@ test('the picture follows the page\'s mode, whatever order the artifacts are in'
   });
   assert.equal(asPage('light', () => AppView._workshopVisuals(null, cropped)).before, url('9'));
   assert.equal(asPage('dark', () => AppView._workshopVisuals(null, cropped)).before, url('9'));
+  // A dense close-up is a light crop of the card too, so only a light page
+  // takes one: over a dark still it painted the light ground round the
+  // change as a pale box (6 Dec 2026, the Communities vote tag, #7424).
+  const closeup = {
+    id: id('b'), storyId: 'well', viewport: 'desktop', side: 'head', variant: 'closeup', media: 'png',
+    theme: 'light', density: 5.7, url: url('b'), rect: { x: 1093, y: 373, w: 109, h: 88 },
+  };
+  const dense = shots({
+    artifacts: [
+      darkShot('well', 'desktop', 'base', '5', 1280, 800), darkShot('well', 'desktop', 'head', '6', 1280, 800),
+      context('well', 'desktop', 'base', '1', 1280, 800), context('well', 'desktop', 'head', '2', 1280, 800),
+      closeup,
+    ],
+  });
+  assert.equal(asPage('light', () => AppView._workshopVisuals(null, dense)).screens[0].closeups.length, 1);
+  assert.deepEqual(asPage('dark', () => AppView._workshopVisuals(null, dense)).screens[0].closeups, []);
 });
 
 // #7438: a close-up is only ever taken in the light look, so a dark page's

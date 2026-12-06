@@ -13842,7 +13842,7 @@ const AppView = {
   // `discussion` and `posts` (26 Nov 2026, and the Discussion whole under
   // the hub) are accepted keys that _canonicalPlace draws as the Hub now
   // (6 Dec 2026): the hub's Discussion card shows the whole of it.
-  WORKSHOP_TABS: ['status', 'discussion', 'workshop', 'needs', 'all', 'plan', 'posts', 'bot'],
+  WORKSHOP_TABS: ['status', 'discussion', 'workshop', 'needs', 'all', 'plan', 'charter', 'posts', 'bot'],
   // #4417: the page is navigated by its PLACES now — the three pages, then
   // its channels — and a topic's channel is a place too: `c:<handle>`
   // (frontend/src/features/dev-board/workshop/places.ts). It is remembered,
@@ -14222,11 +14222,10 @@ const AppView = {
         // Close-ups of this screen's after side (served only to an account in
         // the New Needs you experiment): a part of the screen, `rect` in CSS
         // px, saved denser than the screen so a small change can be shown big.
-        // They are only ever taken in the light look, so a dark after still
-        // carries none: drawn over it they showed a pale light-look box on a
-        // dark screen (#7438). A dark page with no dark shot falls back to the
-        // light still, which the light close-ups match, so it keeps them.
-        const closeups = (head.theme || 'light') !== 'light' ? [] : (Array.isArray(shots.artifacts) ? shots.artifacts : []).filter((a) => (
+        // They are taken in the light look only, so a dark page takes none:
+        // over a dark still a light close-up drew the light card's ground
+        // round the change as a pale box (#7424).
+        const closeups = mode === 'dark' ? [] : (Array.isArray(shots.artifacts) ? shots.artifacts : []).filter((a) => (
           a && a.variant === 'closeup' && a.side === 'head' && a.media === 'png'
           && a.storyId === screen.shot && a.viewport === screen.viewport && urlOk(a.url)
           && Number(a.density) > 1 && box(a.rect && [a.rect.x, a.rect.y, a.rect.w, a.rect.h], 4)

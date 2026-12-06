@@ -206,6 +206,14 @@ export type CommunityPayload = {
   /** dapp.json's one-line description, or the first sentence of the
       description it was made from when dapp.json has none yet. */
   description?: string | null;
+  /** The project's charter: dapp.json's statement of what it is trying to
+      do, whether this viewer may propose a new one, and the change already
+      waiting for a vote (routes/apps.js). Null when not read. */
+  charter?: {
+    text: string | null;
+    can_propose: boolean;
+    change: { session_id: number; pr_number: number | null; pr_url: string | null } | null;
+  } | null;
   /** The picture its group voted in for its card, and its preview loop
       (routes/apps.js): the project card's, for somebody who has not
       joined. Null without one. */
@@ -1034,7 +1042,7 @@ export function offersHubEditor({
  * and the address says it too.
  */
 export function openEditor(slug: string): void {
-  carryLiveStartToNewChat();
+  carryLiveStartToNewChat(slug);
   try {
     (window as unknown as { AppView?: { _landOnTab?: (s: string, place: string) => void } }).AppView?._landOnTab?.(slug, 'workshop');
   } catch { /* the address lands on it */ }

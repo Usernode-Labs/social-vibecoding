@@ -804,3 +804,46 @@ test('Your work and change progress read back', { timeout: 180000 }, async (t) =
   assert.deepEqual([waiting.stage, waiting.why], ['waiting_for_you', 'decide'],
     'its look handed it back to a person to decide');
 });
+
+// 6 Dec 2026 (#7441): a live change whose shots hold a light-look close-up
+// of its after screen beside the light and dark stills, so a change to how
+// close-ups are drawn over a dark page can be shown. The media is the boot
+// seed's row-pictures fixture, which both copies hold.
+test('a live change with a light-look close-up reads back', { timeout: 180000 }, async (t) => {
+  const copies = await pairOfCopies(t, { reset: false });
+  if (!copies) return;
+  const { pool, member } = await installedOnce(copies);
+  const id = 'shots-demo-member-light-closeup-shots-v1';
+  const sessionId = demoStates.IDS.closeupShotsProposal;
+
+  const { rows: [session] } = await pool.query(
+    `SELECT cs.id, cs.app_id, cs.status, cs.reviewed_head_sha, cs.shots_run_id, cs.shots_detail,
+            a.slug AS app_slug
+       FROM chat_sessions cs JOIN apps a ON a.id = cs.app_id WHERE cs.id = $1`, [sessionId]);
+  assert.deepEqual([session.id, session.app_slug, session.status], [sessionId, SLUG, 'merged']);
+  const { rows: [run] } = await pool.query(
+    `SELECT COUNT(*)::int AS files FROM shot_artifacts WHERE run_id = $1`, [session.shots_run_id]);
+  assert.equal(run.files, 5, 'the four stills and the close-up');
+  const { rows: [fixture] } = await pool.query(
+    `SELECT a.dense_object_key FROM shot_artifacts a
+      WHERE a.run_id = (SELECT id FROM shot_runs WHERE session_id = 999999950)
+        AND a.story_id = 'edit-pencil' AND a.side = 'head' AND a.theme = 'light' AND a.variant = 'context'`);
+  const { rows: [closeup] } = await pool.query(
+    `SELECT side, variant, theme, part, scale, object_key, width, height, focus_rect
+       FROM shot_artifacts WHERE run_id = $1 AND variant = 'closeup'`, [session.shots_run_id]);
+  assert.deepEqual([closeup.side, closeup.theme, Number(closeup.part), Number(closeup.scale)],
+    ['head', 'light', 1, 3]);
+  assert.equal(closeup.object_key, fixture.dense_object_key, 'the light after still, at device density');
+
+  const view = await require('../src/services/shots-view')
+    .getForSession(pool, session, SLUG, { viewer: { id: member } });
+  const closeups = view.artifacts.filter((artifact) => artifact.variant === 'closeup');
+  assert.equal(closeups.length, 1);
+  assert.equal(closeups[0].theme, 'light');
+  assert.deepEqual(closeups[0].rect, { x: 0, y: 0, w: 1280, h: 800 });
+  assert.ok(view.artifacts.some((artifact) => artifact.side === 'head' && artifact.variant === 'context'
+    && artifact.theme === 'dark'), 'the dark after still is beside it');
+
+  assert.ok(!(await demoStates.inspectDemoStates(copies.base.input)).includes(id),
+    'a second look finds it already there');
+});

@@ -922,9 +922,9 @@ test('the phone header\'s 10px end inset steps aside on a Duo', () => {
 //
 // On a folded Duo: a change's preview ran under the column; the kit's action
 // menu did too; a thread's reply box stood a home indicator's height over the
-// tab capsule's foot; and Home's sideways row was cut on a line 84px short
-// of the screen's edge.
-test('the Duo\'s cover: the preview, the action menu, the foot and Home\'s row', () => {
+// tab capsule's foot; and Home reaches under the column, padding itself by the
+// same width.
+test('the Duo\'s cover: the preview, the action menu, the foot and Home\'s reach', () => {
   const css = APP_CSS.replace(/\/\*[\s\S]*?\*\//g, '');
   // The preview's ground fills the screen; what is on it stops at the column.
   assert.match(css, /html\[data-side-strip="right"\] #staging-overlay\[data-placement="full"\] \{\s*padding-right: var\(--platform-strip-w, 0px\);\s*\}/);
@@ -935,10 +935,8 @@ test('the Duo\'s cover: the preview, the action menu, the foot and Home\'s row',
   // No bar crosses the foot there, so a screen's foot is the capsule's foot:
   // the home indicator's inset is capped at what puts a 12px margin on it.
   assert.match(css, /html\[data-side-strip\],\s*html\[data-side-strip\] #app-view\[data-app-surface="platform"\] \{\s*--platform-safe-bottom: min\(var\(--un-safe-inset-bottom, env\(safe-area-inset-bottom, 0px\)\), calc\(var\(--platform-strip-foot\) - 12px\)\);\s*\}/);
-  // Home reaches under the column and pads itself by the same width, and its
-  // sideways row alone gives the padding up, keeping it as its end gutter.
+  // Home reaches under the column and pads itself by the same width, so what
+  // is on it stops at the column.
   assert.match(css, /html\[data-side-strip="right"\] #home-screen \{\s*margin-right: calc\(-1 \* var\(--platform-strip-w, 0px\)\);\s*padding-right: var\(--platform-strip-w, 0px\);\s*\}/);
   assert.match(css, /html\[data-side-strip="left"\] #home-screen \{\s*margin-left: calc\(-1 \* var\(--platform-strip-w, 0px\)\);\s*padding-left: var\(--platform-strip-w, 0px\);\s*\}/);
-  assert.match(css, /html\[data-side-strip="right"\] #home-screen \.wip-activity-rail \{\s*margin-right: calc\(-1 \* \(var\(--wip-gutter, 12px\) \+ var\(--platform-strip-w, 0px\)\)\);\s*padding-right: calc\(var\(--wip-gutter, 12px\) \+ var\(--platform-strip-w, 0px\)\);\s*scroll-padding-right: calc\(var\(--wip-gutter, 12px\) \+ var\(--platform-strip-w, 0px\)\);\s*\}/);
-  assert.match(css, /html\[data-side-strip="left"\] #home-screen \.wip-activity-rail \{\s*margin-left: calc\(-1 \* \(var\(--wip-gutter, 12px\) \+ var\(--platform-strip-w, 0px\)\)\);\s*padding-left: calc\(var\(--wip-gutter, 12px\) \+ var\(--platform-strip-w, 0px\)\);\s*scroll-padding-left: calc\(var\(--wip-gutter, 12px\) \+ var\(--platform-strip-w, 0px\)\);\s*\}/);
 });

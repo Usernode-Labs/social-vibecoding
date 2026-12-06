@@ -208,8 +208,8 @@ test('#14: where the page is the document the taps stay native (`when`)', () => 
 
 // ── #13: Home's search ──────────────────────────────────────────────────
 
-test('#13: while the box has text Recent threads and Next challenges step aside, so communities follow the projects', () => {
-  const hide = ruleWith('#home-screen:has(#home-search-input[placeholder]:not([placeholder=""]):not(:placeholder-shown)) :is(#home-aside, #home-challenges-section)');
+test('#13: while the box has text Next challenges steps aside, so communities follow the projects', () => {
+  const hide = ruleWith('#home-screen:has(#home-search-input[placeholder]:not([placeholder=""]):not(:placeholder-shown)) #home-challenges-section');
   assert.match(hide, /display:\s*none/);
 });
 

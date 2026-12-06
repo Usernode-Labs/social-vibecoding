@@ -239,7 +239,7 @@ test('6 Dec 2026: Open editor sits between Open app and Invite, and opens the Wo
 test('6 Dec 2026: openEditor carries a live start, then lands on the project\'s Workshop', () => {
   const calls = [];
   const { openEditor } = loadTsx(CARD, {
-    stubs: { '../../messages/new-chat-carry': { carryLiveStartToNewChat: () => calls.push('carry') } },
+    stubs: { '../../messages/new-chat-carry': { carryLiveStartToNewChat: (project) => calls.push(`carry:${project}`) } },
   });
   const prev = globalThis.window;
   globalThis.window = {
@@ -248,7 +248,7 @@ test('6 Dec 2026: openEditor carries a live start, then lands on the project\'s 
   };
   try {
     openEditor('garden');
-    assert.deepEqual(calls, ['carry', 'garden:workshop'], 'the request waits before the address opens the chat');
+    assert.deepEqual(calls, ['carry:garden', 'garden:workshop'], 'the request names the project, then the address opens the chat');
     assert.equal(globalThis.window.location.hash, '#app/garden/workshop', 'a door to the Workshop place');
   } finally {
     if (prev === undefined) delete globalThis.window; else globalThis.window = prev;
@@ -257,9 +257,11 @@ test('6 Dec 2026: openEditor carries a live start, then lands on the project\'s 
 
 test('6 Dec 2026: liveStartWaiting reports a held live start without taking it', () => {
   const carry = loadTsx('frontend/src/features/messages/new-chat-carry.ts');
-  carry.carryLiveStartToNewChat(1000);
+  carry.carryLiveStartToNewChat('garden', 1000);
   assert.equal(carry.liveStartWaiting(1000 + carry.CARRY_MS - 1), true);
   assert.equal(carry.liveStartWaiting(1000 + carry.CARRY_MS), false, 'too old to hand over');
-  assert.equal(carry.takeCarried(2000).send, true, 'and it is still there to be taken');
+  const held = carry.takeCarried(2000);
+  assert.equal(held.send, true, 'and it is still there to be taken');
+  assert.equal(held.project, 'garden', 'naming the project Open editor was pressed on (#7439)');
   assert.equal(carry.liveStartWaiting(2000), false, 'taken once');
 });

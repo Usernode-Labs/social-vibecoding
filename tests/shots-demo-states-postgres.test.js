@@ -79,11 +79,15 @@ test('demo states go into both shots copies or neither, once', { timeout: 180000
       'shots-demo-member-voted-change-live-v1']);
   assert.deepEqual(await demoStates.inspectDemoStates(head.input), ['shots-demo-homeroom-bot-verdict-v1']);
 
-  // Every row is in the reserved block or marked as the fixture's.
+  // Every row is in the reserved block or marked as the fixture's. The
+  // boot seed's row-pictures fixture (#7441) sits at 999999950 on every
+  // copy, as src/db/migrate.js writes it, and is not a demo-state row.
   const [low, high] = demoStates.RESERVED_RANGE;
+  const seededFixtureSession = 999_999_950;
   for (const table of ['chat_sessions', 'challenges', 'challenge_templates', 'apps', 'conversations']) {
     const { rows } = await base.pool.query(`SELECT id FROM ${table} WHERE id >= 990000`);
-    assert.ok(rows.every((row) => Number(row.id) >= low && Number(row.id) <= high), table);
+    assert.ok(rows.every((row) => (Number(row.id) >= low && Number(row.id) <= high)
+      || (table === 'chat_sessions' && Number(row.id) === seededFixtureSession)), table);
   }
 
   // The brief tells the agent who each state is for and where it is.
