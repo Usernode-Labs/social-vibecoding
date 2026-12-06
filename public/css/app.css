@@ -11246,6 +11246,10 @@ html:root :is(#home-new-project-top, #communities-new-top):active {
   box-shadow: none;
   transform: var(--wip-btn-press);
 }
+/* In the dark, New community is the cream pill, not the sun (request: white
+   or a secondary colour). Home's New project keeps the sun. */
+html:root.dark #communities-screen #communities-new-top { background: var(--dark-cream-fill); }
+html:root.dark #communities-screen #communities-new-top:hover { background: var(--dark-cream-fill-on); }
 /* YES AND NO ON A VOTE: Homeroom's own pair, equal weight on purpose (neither answer is the main action). */
 html:root {
   --wip-btn-yes-bg: #a9cf97;
