@@ -867,6 +867,28 @@ function readDescription(parsed) {
   return text.length > MAX_DESCRIPTION_LENGTH ? text.slice(0, MAX_DESCRIPTION_LENGTH).trimEnd() : text;
 }
 
+// The top-level `charter`: a project's own statement of what it is trying to
+// do, which its Hub's Project charter page shows. It lives in dapp.json like
+// `description` and `governance`, so a change to it is proposed as a vote and
+// applies when it merges. Paragraph breaks are kept (unlike the one-line
+// description); each line is trimmed, runs of spaces and tabs within a line
+// collapse to one space, and three or more newlines become one blank line.
+// Capped at MAX_CHARTER_LENGTH. Anything that isn't a string, or is blank,
+// resolves to null. Never throws.
+const MAX_CHARTER_LENGTH = 600;
+function readCharter(parsed) {
+  if (typeof parsed?.charter !== 'string') return null;
+  const text = parsed.charter
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.replace(/[ \t]+/g, ' ').trim())
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  if (!text) return null;
+  return text.length > MAX_CHARTER_LENGTH ? text.slice(0, MAX_CHARTER_LENGTH).trimEnd() : text;
+}
+
 // `"followOriginal": true | false`: whether a version gets its original's
 // updates (docs/plans/versions.md). Only a boolean says anything; anything
 // else reads as null (absent), which leaves the version's link as it is.
@@ -1509,9 +1531,9 @@ function read(cloneDir) {
   try {
     raw = fs.readFileSync(filePath, 'utf-8');
   } catch (err) {
-    if (err.code === 'ENOENT') return { name: null, description: null, secrets: [], llm: null, permissions: [], visibility: null, governance: null, screenshot: { deviceScaleFactor: DEFAULT_SCREENSHOT_SCALE }, tests: [], icon: null, admins: null, platform_env: [], topics: null, category: null, offline: null };
+    if (err.code === 'ENOENT') return { name: null, description: null, charter: null, secrets: [], llm: null, permissions: [], visibility: null, governance: null, screenshot: { deviceScaleFactor: DEFAULT_SCREENSHOT_SCALE }, tests: [], icon: null, admins: null, platform_env: [], topics: null, category: null, offline: null };
     log.warn('app-manifest', 'Read failed (treating as empty)', { filePath, err: err.message });
-    return { name: null, description: null, secrets: [], llm: null, permissions: [], visibility: null, governance: null, screenshot: { deviceScaleFactor: DEFAULT_SCREENSHOT_SCALE }, tests: [], icon: null, admins: null, platform_env: [], topics: null, category: null, offline: null };
+    return { name: null, description: null, charter: null, secrets: [], llm: null, permissions: [], visibility: null, governance: null, screenshot: { deviceScaleFactor: DEFAULT_SCREENSHOT_SCALE }, tests: [], icon: null, admins: null, platform_env: [], topics: null, category: null, offline: null };
   }
 
   let parsed;
@@ -1519,7 +1541,7 @@ function read(cloneDir) {
     parsed = JSON.parse(raw);
   } catch (err) {
     log.warn('app-manifest', 'Parse failed (treating as empty)', { filePath, err: err.message });
-    return { name: null, description: null, secrets: [], llm: null, permissions: [], visibility: null, governance: null, screenshot: { deviceScaleFactor: DEFAULT_SCREENSHOT_SCALE }, tests: [], icon: null, admins: null, platform_env: [], topics: null, category: null, offline: null };
+    return { name: null, description: null, charter: null, secrets: [], llm: null, permissions: [], visibility: null, governance: null, screenshot: { deviceScaleFactor: DEFAULT_SCREENSHOT_SCALE }, tests: [], icon: null, admins: null, platform_env: [], topics: null, category: null, offline: null };
   }
 
   const platformEnv = readPlatformEnv(parsed);
@@ -1528,6 +1550,7 @@ function read(cloneDir) {
   return {
     name: readName(parsed),
     description: readDescription(parsed),
+    charter: readCharter(parsed),
     secrets,
     llm: readLlm(parsed),
     permissions: readPermissions(parsed),
@@ -2657,6 +2680,8 @@ module.exports = {
   readName,
   readDescription,
   MAX_DESCRIPTION_LENGTH,
+  readCharter,
+  MAX_CHARTER_LENGTH,
   readCategory,
   readFollowOriginal,
   APP_CATEGORIES,

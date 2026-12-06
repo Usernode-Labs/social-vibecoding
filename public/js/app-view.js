@@ -13842,7 +13842,7 @@ const AppView = {
   // `posts` (26 Nov 2026): the project's Discussion whole, a page under the
   // hub that a phone's Discussion card opens (hub-discussion.tsx); visited,
   // never reopened on, as the plan is: the hub draws the Discussion itself.
-  WORKSHOP_TABS: ['status', 'discussion', 'workshop', 'needs', 'all', 'plan', 'posts', 'bot'],
+  WORKSHOP_TABS: ['status', 'discussion', 'workshop', 'needs', 'all', 'plan', 'charter', 'posts', 'bot'],
   // #4417: the page is navigated by its PLACES now — the three pages, then
   // its channels — and a topic's channel is a place too: `c:<handle>`
   // (frontend/src/features/dev-board/workshop/places.ts). It is remembered,

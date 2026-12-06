@@ -1,6 +1,7 @@
 {
   "name": "Homeroom",
   "description": "The community for the platform itself. Discuss the platform and help make it better.",
+  "charter": "We build the platform together, in the open. Anyone here can ask for a change, and the group decides by vote what goes live.\n\nHomeroom stays a calm place to make small apps with the people you know.",
   "icon": {
     "image": "public/apple-touch-icon.png",
     "color": "#37477b"

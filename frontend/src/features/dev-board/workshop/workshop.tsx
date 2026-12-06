@@ -87,7 +87,7 @@ import {
   CommunityCard, HubCardClose, canLeave, communityPending, leaveCommunity, useCommunity,
 } from './community-card';
 import {
-  FirstVersionCard, ForYouCard, FromVersionsCard, HubSkeleton, PopularityCard, RecentlyLive, TopicsCard, UpdateCard, hubAlone, owesVote,
+  FirstVersionCard, ForYouCard, FromVersionsCard, HubSkeleton, PopularityCard, RecentlyLive, TopicsCard, UpdateCard, CharterCard, hubAlone, owesVote,
 } from './hub-cards';
 import { ContributorsCard } from './hub-cards';
 import { CommunityAsk } from '../../notify-ask/community-ask';
@@ -105,6 +105,7 @@ import { watchBoardLinks } from './board-links';
 import { ProjectReviewFlow } from '../../review-flow/review-flow';
 import { clearPlace, publishPlace, registerPlaceOpener, registerTrayToggle, trayButton } from './place-store';
 import { PlanPage } from './plan-page';
+import { CharterPage } from './charter-page';
 import { DiscussionCard } from './hub-discussion';
 import { takeWorkshopPanelItem, WORKSHOP_SIDE_QUERY } from './panel-target';
 import { BesideEmpty } from '../list/beside';
@@ -229,6 +230,7 @@ export function pageTitle(tab: TabKey): string {
   if (tab === 'all') return translate('project:page.title.allItems');
   if (tab === 'bot') return translate('project:page.title.bot');
   if (tab === 'plan') return translate('project:page.title.plan');
+  if (tab === 'charter') return translate('project:page.title.charter');
   if (tab === 'posts' || tab === 'discussion') return translate('project:page.title.discussion');
   const handle = placeHandle(tab);
   if (handle) return `#${handle}`;
@@ -2480,6 +2482,11 @@ export function DevWorkshop(): ReactNode {
               onDiscussion={() => openTab('discussion')}
               discussionHere={talkHere}
             />
+            {/* CHARTER (request 7430): what the project is trying to do, as
+                dapp.json's charter line, opening the Project charter page
+                under the Hub. Right under For you, where the request's
+                screenshot put it. See ./hub-cards.tsx CharterCard. */}
+            <CharterCard data={community} onOpen={() => openTab('charter')} />
             {/* TOPICS, at every width (request 6654): each live topic's channel has
                 a row here. It was the phone's alone (3 Nov 2026), a wide window
                 listing them in its sidebar only. See ./hub-cards.tsx TopicsCard. */}
@@ -2527,6 +2534,19 @@ export function DevWorkshop(): ReactNode {
           data={community}
           onBack={() => upTab('status')}
           onDiscussion={() => openTab('discussion')}
+        />
+      ) : null}
+
+      {/* ── THE PROJECT CHARTER (request 7430) ──
+          A page under the Hub, opened by its Charter row: what the project
+          is trying to do, how a change to it is decided, and the way to
+          propose a new one. Hub stays lit. See ./charter-page.tsx. */}
+      {tab === 'charter' && slug ? (
+        <CharterPage
+          slug={slug}
+          name={community?.name || app.name || slug}
+          data={community}
+          onBack={() => upTab('status')}
         />
       ) : null}
 

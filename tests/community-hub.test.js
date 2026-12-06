@@ -176,7 +176,7 @@ test('a project page is its places, Hub, Needs you, Workshop and #general, with 
   // visited and never reopened on.
   const av = read('public/js/app-view.js');
   // 16 Oct 2026: and `?ws=bot`, Homeroom bot's slots, a page under the Workshop.
-  assert.match(av, /WORKSHOP_TABS: \['status', 'discussion', 'workshop', 'needs', 'all', 'plan', 'posts', 'bot'\],/);
+  assert.match(av, /WORKSHOP_TABS: \['status', 'discussion', 'workshop', 'needs', 'all', 'plan', 'charter', 'posts', 'bot'\],/);
   // #4417: and so is a topic's channel, `c:<handle>`, a place like the others.
   assert.match(av, /_isWorkshopPlace\(key\) \{\n\s*return AppView\.WORKSHOP_TABS\.indexOf\(key\) !== -1\n\s*\|\| \(typeof key === 'string' && AppView\.WORKSHOP_CHANNEL_RE\.test\(key\)\);/);
   // 26 Nov 2026: the plan is not reopened on; the Discussion (`posts`) is a

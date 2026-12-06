@@ -11,9 +11,10 @@
  *   c:<handle>                  a topic's channel (`c:onboarding`)
  *
  * and pages UNDER a place, which are not in the list: `all` (All items,
- * under the Workshop), `plan` (the first version's plan, under the Hub) and
- * `posts` (the Discussion whole, under the Hub: where a phone's Discussion
- * card opens, ./hub-discussion.tsx).
+ * under the Workshop), `plan` (the first version's plan, under the Hub),
+ * `charter` (the Project charter, under the Hub) and `posts` (the Discussion
+ * whole, under the Hub: where a phone's Discussion card opens,
+ * ./hub-discussion.tsx).
  *
  * A TOPIC is a lasting conversation about one part of the project, a channel
  * and a category at once. In the code it is a category with origin 'topic'
@@ -27,7 +28,7 @@ import { t as translate } from '../../../lib/i18n/runtime';
 import type { PlaceChannel, PlacesPayload } from './community-card';
 
 /** Every key the page can be on, places and the pages under them. */
-export type PlaceKey = 'status' | 'discussion' | 'workshop' | 'needs' | 'all' | 'plan' | 'posts' | 'bot' | `c:${string}`;
+export type PlaceKey = 'status' | 'discussion' | 'workshop' | 'needs' | 'all' | 'plan' | 'charter' | 'posts' | 'bot' | `c:${string}`;
 
 /**
  * The three pages at the head of the list, in order. `label` is a message id
@@ -43,7 +44,7 @@ export const PAGE_PLACES: ReadonlyArray<{ key: 'status' | 'needs' | 'workshop'; 
 // `discussion` is the project's Discussion (#general's messages as posts with
 // replies, ./hub-discussion.tsx); `posts`, the address its phone page had
 // first, is the same place.
-const PAGE_KEYS = new Set(['status', 'discussion', 'workshop', 'needs', 'all', 'plan', 'posts', 'bot']);
+const PAGE_KEYS = new Set(['status', 'discussion', 'workshop', 'needs', 'all', 'plan', 'charter', 'posts', 'bot']);
 /** A topic channel's handle, as dapp.json allows it (a letter first). */
 const HANDLE_RE = /^[a-z][a-z0-9-]{0,39}$/;
 
@@ -92,7 +93,7 @@ export function isChannelPlace(key: string | null | undefined): boolean {
  */
 export function litPlace(key: PlaceKey): PlaceKey {
   if (key === 'all' || key === 'bot') return 'workshop';
-  if (key === 'plan') return 'status';
+  if (key === 'plan' || key === 'charter') return 'status';
   if (key === 'posts') return 'discussion';
   return key;
 }
@@ -132,7 +133,7 @@ export function mergedInto(places: PlacesPayload | null | undefined, topic: Plac
 
 /** What a place is called on its own bar: the page's name, or the channel's handle. */
 export function placeName(key: PlaceKey): string {
-  if (key === 'status' || key === 'plan') return translate('project:places.bar.hub');
+  if (key === 'status' || key === 'plan' || key === 'charter') return translate('project:places.bar.hub');
   if (key === 'posts' || key === 'discussion') return translate('project:places.bar.discussion');
   if (key === 'needs') return translate('project:places.bar.needsYou');
   if (key === 'workshop' || key === 'all' || key === 'bot') return translate('project:places.bar.workshop');
