@@ -17,7 +17,7 @@
  */
 
 /** The parts of Home that can be at the top of the view, in page order. */
-export const ANCHORS = '#home-apps-section, #home-aside, #home-challenges-section, [data-home-join-featured], #home-join-section > *';
+export const ANCHORS = '#home-apps-section, #home-challenges-section, [data-home-join-featured], #home-join-section > *';
 
 export interface Anchor { el: Element; offset: number }
 
