@@ -194,9 +194,21 @@ test('the card draws its frame first and reads in effects; no channel, no card',
   assert.match(page, /^<div class="dev-ws-discussion-page" data-ws-discussion-page=""><section class="dev-ws-hub-section dev-ws-hub-discussion" data-ws-hub-discussion="page"/);
   assert.match(page, /<h2 id="[^"]+" class="dev-ws-hub-discussion-title">Discussion<\/h2><p class="dev-ws-hub-discussion-about">Posts and replies from everyone in Book Club<\/p><\/div>/);
   assert.doesNotMatch(page, /data-ws-pagehead|Open as chat/, 'no way back of its own, and no chat view');
-  // The post box wears the chat's formatting row and takes files.
-  assert.match(page, /<form class="dh-composer dh-composer-post" data-ws-discussion-compose="post"><div class="dh-format-bar messages-format-bar" role="toolbar" aria-label="[^"]+" data-ws-discussion-format="">[\s\S]*?data-format="bold"[\s\S]*?data-format="link"/);
-  assert.match(page, /<button type="button" class="dh-attach" data-ws-discussion-attach=""[^>]*aria-label="Attach files"/);
+  // The post box keeps the chat's formatting row, mounted and shut at first
+  // (#7429: it is opened from the + menu, never drawn over the box unasked).
+  assert.match(page, /<form class="dh-composer dh-composer-post" data-ws-discussion-compose="post"><div class="dh-format-bar messages-format-bar" role="toolbar" id="[^"]+" aria-label="[^"]+" data-ws-discussion-format="">[\s\S]*?data-format="bold"[\s\S]*?data-format="link"/);
+  const mountedBar = page.match(/<div class="dh-format-bar messages-format-bar"[^>]*>/)[0];
+  assert.doesNotMatch(mountedBar, /data-open/, 'the formatting row starts shut');
+  // The one + after the face opens Attach files and Formatting, as in Messages.
+  assert.match(page, /<div class="messages-composer-add dh-add"><button type="button" class="messages-composer-action" aria-haspopup="menu" aria-expanded="false" aria-label="Add to message"/);
+  assert.doesNotMatch(page, /class="dh-attach" data-ws-discussion-attach=""/, 'the post box has no paperclip of its own left');
+  const card = read(CARD);
+  assert.match(card, /role="menuitem"\s+data-ws-discussion-attach=""/, 'Attach files is a row of the + menu');
+  assert.match(card, /role="menuitemcheckbox"[\s\S]*?messages:composer\.format\.toggle/, 'and Formatting is the checked row that opens the bar');
+  assert.match(card, /data-open=\{formatOpen \? '' : undefined\}/, 'the bar opens on Formatting');
+  assert.match(card, /kind === 'reply' \? \(\s*<button\s+type="button"\s+className="dh-attach"\s+data-ws-discussion-attach=""/, 'a reply keeps its paperclip beside the send');
+  // The hub's own bar rule outranks the global one, so the fold is scoped to the hub.
+  assert.match(read('public/css/app.css'), /\.dh-format-bar\.messages-format-bar:not\(\[data-open\]\) \{ display: none; \}/);
   // The place before its record has landed draws its loading rows; a viewer it gives no channel is told so.
   assert.match(renderToHtml(createElement(DiscussionCard, { slug: 'book-club', name: 'Book Club', data: null, mode: 'page' })), /data-ws-discussion-loading=""/);
   assert.match(renderToHtml(createElement(DiscussionCard, { slug: 'book-club', name: 'Book Club', data: data(null), mode: 'page' })), /data-ws-discussion-none="">This project has no discussion you can read\./);

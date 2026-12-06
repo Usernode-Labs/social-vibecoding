@@ -113,7 +113,7 @@ export interface ListCardProps {
   days?: readonly DayBar[] | null;
   /** One tag beside the name ("2 new", "3 today"). */
   badge?: { text: string; state: TagState } | null;
-  /** It asks for you (Needs you): its number in the accent, its card tinted. */
+  /** It asks for you (Needs you): its number, name and a dot in the accent ink. */
   owe?: boolean;
   /** Its rows, for the shut card's pictures (a Line, or just what the deck draws of one). */
   peeks?: readonly PeekFace[];
