@@ -30,24 +30,27 @@
  * same two every chat row has.
  *
  * Three drawings of one feed (./discussion-feed.ts):
- *   - `full`, the hub's card: on a wide window the right of the hub's two
- *     columns, under 1024px the card after For you (app.css, THE HUB IN TWO
- *     COLUMNS);
- *   - `preview`, a phone's card: the newest few posts, a line each, with their
- *     reply counts; it opens the page;
- *   - `page`, the Discussion whole: the place the places list's Discussion
- *     row opens (`posts`, ./places.ts) and the phone's card goes to.
+ *   - `full`, the hub's card: the whole of the Discussion, on a wide window
+ *     the right of the hub's two columns, under 1024px the card after For
+ *     you (app.css, THE HUB IN TWO COLUMNS). THE DISCUSSION LIVES ON THE HUB
+ *     ONLY (6 Dec 2026): it has no page of its own, and no row in the places
+ *     list;
+ *   - `preview`, a phone's card that opens a page: kept for the signed-out
+ *     project page only (../../guest/guest-discussion.tsx);
+ *   - `page`, the Discussion whole: kept for the app's "waiting" sheet
+ *     (../../app-frame/waiting-card.tsx). A door's target and Mute are drawn
+ *     by every mode but `preview`.
  *
  * Discussion takes #general's place on the hub, so For you has no #general
  * row while this card is drawn (./hub-cards.tsx ForYouCard `discussionHere`).
  *
  * ── #general IS THE DISCUSSION (part 2, 26 Nov 2026) ──────────────────
  *
- * The places list's #general row is the Discussion row, which opens the
- * page. A door that names a message or a reply thread in #general (a
+ * A door that names a message or a reply thread in #general (a
  * notification, a message link: AppView._landOnDiscussion) lands on the
- * page, which opens the post it is in, brings the message into view and
- * marks it (DiscussionFeed.place). What the posts do not show, an old
+ * HUB, whose card opens the post it is in, brings the message into view and
+ * marks it (DiscussionFeed.place); a door that names no post brings the
+ * card itself into view. What the posts do not show, an old
  * message's own thread or a message further back than PLACE_PAGES pages,
  * goes on to #general's chat with the same target (`onMissing`). The chat
  * is still the room's other drawing, one stream oldest to newest with files,
@@ -364,6 +367,11 @@ export class DiscussionFeed {
   load(): Promise<void> {
     this.loaded = this.readFirst();
     return this.loaded;
+  }
+
+  /** The room's first read, started if it has not been: what a bare door waits for. */
+  whenLoaded(): Promise<void> {
+    return this.loaded || this.load();
   }
 
   private async readFirst(): Promise<void> {
@@ -710,18 +718,29 @@ export function DiscussionCard({ slug, name, data, mode, onOpenPage, visitor = n
     window.addEventListener('focus', again);
     return () => window.removeEventListener('focus', again);
   }, [feed]);
-  // The page takes a door's target (AppView._stashDiscussionTarget): when it
-  // mounts, and when a door is followed while it is up.
+  // The card takes a door's target (AppView._stashDiscussionTarget): when it
+  // mounts, and when a door is followed while it is up. A door that names a
+  // post opens and marks it; a bare door brings the card itself into view.
   useEffect(() => {
-    if (mode !== 'page' || !feed || !known) return undefined;
+    if (mode === 'preview' || !feed || !known) return undefined;
     let gone = false;
     const room = Number((channel as { conversation_id?: unknown } | null)?.conversation_id) || null;
     const take = () => {
       const target = takeDiscussionTarget(slug, null);
-      if (!target || !(target.threadRootId || target.focusMessageId)) return;
-      // A message of another room than the one this page reads (an old
-      // conversation, a demo's) has no post here: the page opens at its top.
+      if (!target) return;
+      // A message of another room than the one this card reads (an old
+      // conversation, a demo's) has no post here: the hub opens as it is.
       if (target.conversationId && room && target.conversationId !== room) return;
+      if (!(target.threadRootId || target.focusMessageId)) {
+        // A bare door: the Discussion card, at its top, once the page has
+        // finished its own scroll to the hub's head, and again once the
+        // room has read (the hub's cards land after its own first read, and
+        // would carry the card back out of view).
+        const reveal = () => { if (!gone) host.current?.scrollIntoView?.({ block: 'start' }); };
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(reveal);
+        void feed.whenLoaded().then(() => { if (!gone) setTimeout(reveal, 0); });
+        return;
+      }
       void feed.place(target).then((found) => {
         if (!gone && found) setFocus(found);
       });
@@ -853,8 +872,10 @@ function FeedView({ feed, slug, name, channel, data, mode, headId, host, viewer,
     <div className="dev-ws-hub-discussion-head">
       <h2 id={headId} className="dev-ws-hub-discussion-title">{t('project:hub.discussion.title')}</h2>
       <p className="dev-ws-hub-discussion-about">{t('project:hub.discussion.about', { project: name })}</p>
-      {/* #5303: Mute, at the end of the page's head (./channel-head.tsx). */}
-      {mode === 'page' && !room.visitor ? <ChannelMute slug={slug} data={data} /> : null}
+      {/* #5303: Mute, at the end of the head (./channel-head.tsx). It sat on
+          the separate page's head until that page went (6 Dec 2026): it is
+          the hub's card that draws it for a member now. */}
+      {mode !== 'preview' && !room.visitor ? <ChannelMute slug={slug} data={data} /> : null}
     </div>
   );
 
