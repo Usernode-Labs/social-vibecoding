@@ -214,6 +214,62 @@ test('#7493: a try cut off at its output limit asks the retry for a part, not th
   assert.equal('partial' in calls[1], false, 'the plan\'s own flag is never sent to the model');
   assert.match(mayor.PARTIAL_ANSWER_NOTE, /only the first part/);
   assert.match(mayor.PARTIAL_ANSWER_NOTE, /Next 20/);
+  assert.match(mayor.PARTIAL_ANSWER_NOTE, /They saw none of it\./, 'the retry knows the person saw none of it');
+  assert.match(mayor.PARTIAL_ANSWER_NOTE, /never describe anything as shown/);
+});
+
+test('#7493: the retry note names what the cut-off try was writing, and always that none of it was shown', async () => {
+  // A page cut off mid-write: the transport carries the partial tool call.
+  const page = mayor.partialAnswerNote({
+    content: '', toolCalls: [{ function: { name: 'write_artifact', arguments: '{"title":"Plants","html":"<p>Aloe' } }],
+  });
+  assert.match(page, /while writing a page/);
+  assert.match(page, /They saw none of it\./);
+  assert.match(page, /never describe anything as shown/);
+  // A reply cut off while writing a long table names the table and its rows.
+  const rows = Array.from({ length: 20 }, (_, i) => `| Plant ${i + 1} | Sun | Low | Easy |`).join('\n');
+  const reply = mayor.partialAnswerNote({
+    content: '', toolCalls: [{ function: { name: 'reply', arguments: `{"text":"Here it is:\\n| Plant | Light | Water | Care |\\n${rows}` } }],
+  });
+  assert.match(reply, /while writing a table of 20 rows/);
+  const plain = mayor.partialAnswerNote({
+    content: '', toolCalls: [{ function: { name: 'reply', arguments: '{"text":"Here are the first' } }],
+  });
+  assert.match(plain, /while writing the answer/);
+  // Nothing known: the note is still the general one, and never claims it was shown.
+  assert.equal(mayor.partialAnswerNote(null), mayor.PARTIAL_ANSWER_NOTE);
+  assert.doesNotMatch(mayor.PARTIAL_ANSWER_NOTE, /—/);
+
+  // The retry carries the specific note, not the general one.
+  const calls = [];
+  const t = {
+    apiKey: 'test-key',
+    config: { openrouterApiBase: 'http://model.test', openrouterOrigin: 'http://model.test' },
+    model: 'test/model',
+    user: { id: 7 },
+    message: { id: 12 },
+    route: 1,
+    avoid: [],
+    usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 },
+    failures: [],
+    startedMs: Date.now(),
+    sleep: async () => {},
+    chat: async (request) => {
+      calls.push(request);
+      if (calls.length === 1) {
+        throw Object.assign(new Error('cut off'), {
+          code: 'output_limit',
+          partial: { content: '', toolCalls: [{ function: { name: 'write_artifact', arguments: '{"html":"<p>' } }] },
+        });
+      }
+      return { content: 'I made the page.', toolCalls: [] };
+    },
+  };
+  await mayor.askModel(t, { messages: [{ role: 'user', content: 'Make a page of every plant.' }], tools: [], where: 'r5' });
+  const note = calls[1].messages[calls[1].messages.length - 1];
+  assert.equal(note.role, 'system');
+  assert.match(note.content, /while writing a page/);
+  assert.match(note.content, /They saw none of it\./);
 });
 
 test('#7493: a turn that ran out of room says the answer was too long, and promises no later one', async () => {

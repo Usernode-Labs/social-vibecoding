@@ -93,7 +93,7 @@
 
 // Its limits are its thread kind's (bot-profiles.js, step 5), grown to a
 // capability's while one is loaded (step 6).
-const { CHAT_LIMITS, turnLimits } = require('./bot-profiles');
+const { CHAT_LIMITS, turnLimits, capabilitiesForRound } = require('./bot-profiles');
 const botTools = require('./bot-tools');
 // 20 Nov 2026 (live-draft review, E): the chat's web search, and its switch.
 const webSearch = require('./bot-web-search');
@@ -518,12 +518,48 @@ const PLAIN_NOTE_NO_LATER = PLAIN_NOTE.replace(
 // #7493: a retry after the answer ran past its output limit is asked for a
 // part, not the same reply with more room. A whole list never fits in one
 // message, so more room alone fails the same way.
-const PARTIAL_ANSWER_NOTE = [
-  'YOUR LAST TRY WAS TOO LONG',
-  'Your last try at this answer ran past what one reply can hold. Answer only the first part (about 20 rows or',
-  'items), say in one sentence how many are left, and offer the next part as a suggestion such as "Next 20".',
-  'Never write the whole list, and never say you will come back to it.',
-].join('\n');
+// What a cut-off try was doing, from what the transport had read when its
+// limit stopped it (openrouter.js carries `partial` on the error): a tool
+// call's name, or a reply's words. '' when nothing of it is known.
+const CUT_OFF_WRITING = Object.freeze({
+  write_artifact: 'while writing a page',
+  edit_artifact: 'while changing a page',
+  show_table: 'while writing a table',
+});
+function tableRows(text) {
+  const raw = String(text || '');
+  const html = (raw.match(/<tr\b/gi) || []).length;
+  if (html) return html;
+  const rows = raw.split('\n').map((line) => line.trim())
+    .filter((line) => line.startsWith('|') && line.endsWith('|') && !/^\|[\s:|-]+\|$/.test(line));
+  return rows.length > 1 ? rows.length - 1 : 0;
+}
+function cutOffDoing(partial) {
+  const calls = Array.isArray(partial?.toolCalls) ? partial.toolCalls : [];
+  const call = calls.find((c) => typeof c?.function?.name === 'string' && c.function.name);
+  if (call) {
+    const name = call.function.name;
+    if (CUT_OFF_WRITING[name]) return CUT_OFF_WRITING[name];
+    if (name !== 'reply') return '';
+    const rows = tableRows(partialTextField(call.function.arguments, 'text'));
+    if (rows >= 2) return `while writing a table of ${rows} rows`;
+    return 'while writing the answer';
+  }
+  const rows = tableRows(partial?.content);
+  if (rows >= 2) return `while writing a table of ${rows} rows`;
+  return String(partial?.content || '').trim() ? 'while writing the answer' : '';
+}
+function partialAnswerNote(partial) {
+  const doing = cutOffDoing(partial);
+  return [
+    'YOUR LAST TRY WAS TOO LONG',
+    `Your last try at this answer was cut off${doing ? ` ${doing}` : ''} at its output limit. They saw none of it.`,
+    'Answer only the first part (about 20 rows or items), say in one sentence how many are left, and offer the',
+    'next part as a suggestion such as "Next 20". Never write the whole list, never describe anything as shown',
+    'that is not in this answer, and never say you will come back to it.',
+  ].join('\n');
+}
+const PARTIAL_ANSWER_NOTE = partialAnswerNote(null);
 // How many of one project's requests the bot reads at once (the setting,
 // else its default: homeroom-bot.js readsPerApp).
 function readsAtOnce(settings) {
@@ -4672,14 +4708,16 @@ function avoidProviders(before, err) {
 async function askModel(t, { messages, tools, toolChoice, where, attempts = MAX_ATTEMPTS, retryOutputTokens, ...rest }) {
   let overrides = {};
   // #7493: once a try has run past its output limit, every later try is asked
-  // for a part instead of the same answer again. The note is built from the
-  // current messages each time, so a picture-stripping rewrite is kept too.
+  // for a part instead of the same answer again. The note names what that
+  // try was writing when it was cut off, and is built from the current
+  // messages each time, so a picture-stripping rewrite is kept too.
   let partialAnswer = false;
+  let partialNote = PARTIAL_ANSWER_NOTE;
   for (let attempt = 1; ; attempt += 1) {
     // A person's Stop (homeroom-bot-stop.js): nothing more is asked, a retry
     // after its wait included.
     botStop.check(t.signal);
-    if (partialAnswer) overrides.messages = [...messages, { role: 'system', content: PARTIAL_ANSWER_NOTE }];
+    if (partialAnswer) overrides.messages = [...messages, { role: 'system', content: partialNote }];
     try {
       const res = await t.chat({
         apiKey: t.apiKey,
@@ -4751,7 +4789,12 @@ async function askModel(t, { messages, tools, toolChoice, where, attempts = MAX_
       if (!plan) throw err;
       const { waitMs = 0, partial, ...change } = plan;
       overrides = { ...overrides, ...change };
-      if (partial) partialAnswer = true;
+      if (partial) {
+        partialAnswer = true;
+        // #7493: name what the cut-off try was writing, when the transport
+        // carried any of it (openrouter.js `partial`).
+        partialNote = partialAnswerNote(err.partial);
+      }
       t.route += 1;
       if (waitMs) await t.sleep(waitMs);
     }
@@ -5520,12 +5563,13 @@ async function answer(pool, config, { bot, user, settings, conversationId, messa
         // loaded capability's room and clock (#6358: a long screen is drawn
         // to the end).
         ask: (options) => {
-          const room = loaded().length ? turnLimits(loaded()) : null;
+          // #7493: a round whose tools offer write_artifact may write a whole
+          // page in this request, so it gets the artifact's room and clock
+          // before the call that opens it, never only after.
+          const room = turnLimits(capabilitiesForRound(loaded(), options.tools));
           return askModel(t, {
             ...options,
-            ...(room ? {
-              maxOutputTokens: room.outputTokens, retryOutputTokens: room.retryOutputTokens, timeoutMs: room.requestTimeoutMs,
-            } : {}),
+            maxOutputTokens: room.outputTokens, retryOutputTokens: room.retryOutputTokens, timeoutMs: room.requestTimeoutMs,
           });
         },
         // Their Stop, looked at before each request and each call (the engine).
@@ -10147,6 +10191,7 @@ module.exports = {
   CREDIT_GAVE_UP_OWED_TEXT,
   PLAIN_NOTE,
   PARTIAL_ANSWER_NOTE,
+  partialAnswerNote,
   TOOLS,
   MAX_OFFERS,
   offerRoom,
