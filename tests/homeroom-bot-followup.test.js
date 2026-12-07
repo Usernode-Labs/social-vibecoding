@@ -46,6 +46,18 @@ test('a reply is what a person said after the bot last looked, wherever they sai
   ], 'oldest first; the bot\'s own comment and anything already seen are not replies');
 });
 
+// #7512: a change skipped for a failed read can be declared again against
+// the controlled state the shots agent makes itself, so the round names it.
+test('a shots fix round names the controlled state for a failed read', () => {
+  const prompt = followup.checksFixPrompt({
+    seed: 'SEED',
+    skipped: [{ claim: 'Home says it could not load communities.', baseState: 'present', reason: 'The read failed.' }],
+  });
+  assert.match(prompt, /a Home whose Communities to join list could not be read, showing Couldn't load communities with Try again" \(member or guest\)/);
+  assert.match(prompt,
+    /declare intent\.controlledFailurePath `\/api\/public\/apps\?include_wallets=0`, first step exactly `Controlled test: deliberately block the declared API GET on both revisions\.`/);
+});
+
 test('the prompt lists the replies, and offers revise only while revisions remain', () => {
   const replies = [{ where: 'proposal', via: 'homeroom', author: 'sam', body: 'Why zinc-950?', createdAt: '2026-09-26T11:20:00Z' }];
   const open = followup.followUpPrompt({ seed: 'SEED', proposalBlock: 'BLOCK', prNumber: 25, replies, canRevise: true });

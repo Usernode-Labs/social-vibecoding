@@ -34,6 +34,58 @@ test('every demo state is a ready-made state with a name, in the same order, for
   }
 });
 
+// #7512: Home's list of communities failing to load is not a demo row (a
+// broken directory would break every change's Home shots) but a read the
+// shots agent fails itself, on a change that declares it.
+test('Home\'s failed communities list is a controlled state the shots make themselves, not a demo state', () => {
+  const { validControlledFailurePath } = require('../src/services/visible-changes');
+  const state = readyStates.CONTROLLED_STATES.find((each) => each.id === 'shots-controlled-home-directory-failed-v1');
+  assert.ok(state, 'the state is listed');
+  assert.equal(state.controlledFailurePath, '/api/public/apps?include_wallets=0');
+  assert.ok(validControlledFailurePath(state.controlledFailurePath), 'a valid controlledFailurePath');
+  assert.deepEqual([...state.personas], ['member', 'guest']);
+  assert.match(state.name, /Communities to join list could not be read/);
+  assert.match(state.name, /Couldn't load communities with Try again/);
+  // READY_STATES still names exactly the demo states, and never this one.
+  assert.deepEqual(readyStates.READY_STATES.map((each) => each.id), demoStates.STATE_IDS);
+  assert.ok(!readyStates.READY_STATES.some((each) => each.id === state.id));
+});
+
+test('Homeroom\'s answer lists the controlled states; a child app\'s does not', () => {
+  const claim = 'Home shows the Couldn\'t load communities card with Try again when its list cannot be read.';
+  const own = readyStates.declarationAdvice(declare(story('broken-list', claim)), { selfApp: true });
+  assert.deepEqual(own.controlledStates, [{
+    name: 'a Home whose Communities to join list could not be read, showing Couldn\'t load communities with Try again',
+    personas: ['member', 'guest'],
+    path: '/api/public/apps?include_wallets=0',
+  }]);
+  assert.match(own.dataNote,
+    /A state behind one request that fails to read, such as Home's list of communities, can be declared with intent\.controlledFailurePath set to that request and the first step the controlled-failure label, and the shots agent fails it on both copies \(see controlledStates\)\./);
+  const child = readyStates.declarationAdvice(declare(story('broken-list', claim)), { selfApp: false });
+  assert.deepEqual(child.controlledStates, []);
+  assert.doesNotMatch(child.dataNote, /controlledStates/);
+});
+
+// What the bot says when a change is skipped for a failed read: it is not a
+// missing demo state, so nothing is filed on the platform's board for it.
+test('a reason naming a failed read is not a missing demo state', () => {
+  assert.equal(readyStates.failedReadState(
+    'a Home where the Communities to join directory read fails, showing the could not load card with Try again',
+  ), true);
+  assert.equal(readyStates.failedReadState('The leaderboard could not load its rows.'), true);
+  assert.equal(readyStates.failedReadState('A request that failed to load leaves an error card.'), true);
+  for (const reason of [
+    'a change you voted on that went live',
+    'a request nobody picked up',
+    'A change whose update failed',
+    'A ledger of that app with pending and approved expenses',
+    '',
+  ]) {
+    assert.equal(readyStates.failedReadState(reason), false, reason);
+  }
+  assert.equal(readyStates.failedReadState(null), false);
+});
+
 test('Homeroom\'s answer lists the ready-made states; a child app\'s says it has none and where its data comes from', () => {
   const own = readyStates.declarationAdvice(declare(story('a', 'The settings page groups its rows.')), { selfApp: true });
   assert.equal(own.availableStates.length, demoStates.STATE_IDS.length);

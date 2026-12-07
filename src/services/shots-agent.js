@@ -261,7 +261,11 @@ change that needs a made project to run is skipped at once.
 
 If a change declares intent.controlledFailurePath, call fail_request with
 that path and enabled true just before the step that triggers it, and with
-enabled false once the error is on screen.
+enabled false once the error is on screen. When the page sends that request
+as it loads (Home's list of communities), turn it on with enabled true
+before opening the start path on each side and each screen size, keep it on
+through the page's own retries until the error is on screen, shoot, then
+call it with enabled false.
 
 If a change declares intent.controlledReply, call answer_request with that
 change and enabled true just before the step that sends the declared

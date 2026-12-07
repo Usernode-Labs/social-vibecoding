@@ -374,7 +374,11 @@ function internalRoutes(_config) {
     return res.json({
       ok: true,
       shots: result,
-      ...(advice ? { availableStates: advice.availableStates, dataNote: advice.dataNote } : {}),
+      ...(advice ? {
+        availableStates: advice.availableStates,
+        ...(advice.controlledStates?.length ? { controlledStates: advice.controlledStates } : {}),
+        dataNote: advice.dataNote,
+      } : {}),
       ...(warnings.length ? { warnings } : {}),
     });
   };
