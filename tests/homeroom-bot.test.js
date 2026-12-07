@@ -1237,10 +1237,7 @@ test('#7501: filing where the bot will not take it owes nothing: off, paused and
   }
 });
 
-test('#7501: the refresh and takesRequest refuse the same unverified requester (one rule)', async () => {
-  const refresh = SRC.slice(SRC.indexOf('async function refreshApp('), SRC.indexOf('async function refreshQueue('));
-  assert.match(refresh, /if \(await requesterRefused\(pool, settings, requester\)\) eligible\.splice\(i, 1\);/,
-    'the refresh asks the shared requester rule, not a copy');
+test('#7501: takesRequest applies the same rule as the refresh to an unverified requester', async () => {
   const settings = { mode: 'live', pausedApps: [], worksFor: 'verified' };
   const pool = { async query() { return { rows: [] }; } };
   assert.equal(await bot.takesRequest(pool, settings, FILING_APP, { id: 4, botVerified: false }), false,

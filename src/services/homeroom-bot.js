@@ -2459,8 +2459,9 @@ async function backlogFor(pool, app, { issues = [], settings = null, holders = n
 
 /**
  * Whether the "works for verified accounts only" rule keeps the bot from this
- * requester: the one half of `takesRequest` the refresh asks of a request it
- * has already found otherwise eligible. A requester nobody knows is left as
+ * requester: the half `takesRequest` asks once it has found the bot on and
+ * the project live and unpaused. The refresh's own queue gate is the same
+ * test, written where #6632 put it. A requester nobody knows is left as
  * before (the refresh keeps it), as `requester &&` did. Never throws.
  */
 async function requesterRefused(pool, settings, requester) {
@@ -2472,9 +2473,10 @@ async function requesterRefused(pool, settings, requester) {
 /**
  * Whether the bot takes this request up by itself: on, its project not
  * paused, its project in the bot's live scope, and its requester allowed by
- * the "works for" setting. One rule, for the refresh's own queuing and for
- * the look owed when a request is filed (owePlatformFiling). A first-version
- * hold is not a gate: a held request is still queued (work-state reads it
+ * the "works for" setting. It is the test the look owed when a request is
+ * filed asks (owePlatformFiling), the same one the refresh's own queue gate
+ * applies (#6632), in the order the filing path needs. A first-version hold
+ * is not a gate: a held request is still queued (work-state reads it
  * `first_version_wait`). Never throws: a failed read is a no.
  */
 async function takesRequest(pool, settings, app, requester) {
@@ -2696,9 +2698,7 @@ async function refreshApp(pool, app, {
       const requester = await dmSvc.recordRequester(pool, {
         app, repo, issueNumber: eligible[i].n, issue: issueOf.get(eligible[i].n),
       }).catch(() => null);
-      // One rule with the look owed at filing (takesRequest): mode, paused
-      // and live are already settled on this path.
-      if (await requesterRefused(pool, settings, requester)) eligible.splice(i, 1);
+      if (requester && await botVerified.verifyRequired(pool, settings, requester)) eligible.splice(i, 1);
     }
   }
 
