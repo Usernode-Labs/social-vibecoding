@@ -160,9 +160,10 @@ test('a stylesheet main does not hold is read off the running app', async () => 
       async sourceRepo() { return { app: { id: 7, slug: 'garden' }, repo: { owner: 'o', repo: 'garden' } }; },
     },
     github: { async getFileContent(_o, _r, p) { return files[p] ?? null; } },
+    // The running copy's address and what to send it (application-runtime
+    // productionTarget): a pass where it is served from Wasm.
     runtime: {
-      productionRef: (_config, row) => ({ runtimeKind: 'docker', runtimeName: row.runtime_name || `usernode-app-${row.slug}` }),
-      appOrigin: (_config, ref) => `http://${ref.runtimeName}:3000`,
+      productionTarget: async (_config, _pool, row) => ({ origin: `http://${row.runtime_name}:3000`, headers: { 'x-usernode-pass': `pass-${row.id}` } }),
     },
     async fetch(url, init) {
       fetched.push({ url, init });
@@ -184,6 +185,7 @@ test('a stylesheet main does not hold is read off the running app', async () => 
   }, 'the built Tailwind first, as the page links it, then the sheet main holds');
   assert.equal(fetched.length, 1, 'only the sheet main lacks is fetched');
   assert.equal(fetched[0].url, 'http://garden-live:3000/tailwind.css', 'at the running copy\'s own address, by its runtime name');
+  assert.deepEqual(fetched[0].init.headers, { 'x-usernode-pass': 'pass-7', accept: 'text/css' }, 'with what its address asks for');
   assert.equal(fetched[0].init.redirect, 'error');
   assert.ok(fetched[0].init.signal, 'and given a time limit');
 

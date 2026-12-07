@@ -726,6 +726,44 @@ test("production's builds, setups and module reads go to production's runners wi
   assert.equal(await status(`Bearer ${'t'.repeat(40)}`), 404);
 }));
 
+test("the platform's own calls to a switched app (shell probe, erasure, design bot) go to production's runners with a pass, never to its sleeping container", () => withEnv(ON_ENV, async () => {
+  const { productionTarget } = require('../src/services/application-runtime');
+  const now = Date.now();
+  const app = { id: 7, slug: 'grocery', runtime_kind: 'kubernetes', runtime_name: 'sv-app-7-grocery' };
+  const env = { USERNODE_APP_SLUG: 'grocery' };
+  const switched = {
+    servingFor: async (_pool, id) => (id === 7 ? { mod: M1, db: 'app_grocery', env } : null),
+    signPass: production.signPass,
+  };
+  const pool = {};
+  const read = await productionTarget(ON, pool, app, { production: switched });
+  assert.equal(read.origin, 'http://usernode-wasm-prod-runner.social-apps.svc:3000');
+  assert.deepEqual(Object.keys(read.headers), ['x-usernode-pass'], 'a read gets no operation ID');
+  const pass = read.headers['x-usernode-pass'];
+  assert.ok(signedBy(pass, prodKey), "a production pass, which production's runners check");
+  const claims = claimsOf(pass);
+  assert.deepEqual({ app: claims.app, ses: claims.ses, mod: claims.mod, db: claims.db, user: claims.user, scope: claims.scope, env: claims.env },
+    { app: 7, ses: 0, mod: M1, db: 'app_grocery', user: null, scope: 'req', env }, 'its module and database, as the gate names them, and no one signed in');
+  assert.ok(claims.exp - now / 1000 <= 61, 'a minute: each round of requests asks again');
+
+  // A write carries an operation ID, as the gate gives every one.
+  const write = await productionTarget(ON, pool, app, { write: true, production: switched });
+  assert.match(write.headers['x-usernode-op'], /^[0-9a-f-]{36}$/);
+  assert.notEqual(write.headers['x-usernode-op'], (await productionTarget(ON, pool, app, { write: true, production: switched })).headers['x-usernode-op']);
+
+  // An app on Node, or a call with no pool to read the list from: its Service, with nothing added.
+  assert.deepEqual(await productionTarget(ON, pool, { ...app, id: 8, runtime_name: 'sv-app-8-tea' }, { production: switched }),
+    { origin: 'http://sv-app-8-tea.social-apps.svc:3000', headers: {} });
+  assert.deepEqual(await productionTarget(ON, null, app, { production: switched }),
+    { origin: 'http://sv-app-7-grocery.social-apps.svc:3000', headers: {} });
+  // Where this deploy does not serve from Wasm, the list is not even read.
+  const reads = { query: async () => { throw new Error('the list was read'); } };
+  assert.deepEqual(await productionTarget(OFF, reads, app), { origin: 'http://sv-app-7-grocery.social-apps.svc:3000', headers: {} });
+  // A list that cannot be read is not guessed past: the caller keeps what it had.
+  const down = { servingFor: async () => { throw new Error('database down'); }, signPass: production.signPass };
+  await assert.rejects(productionTarget(ON, pool, app, { production: down }), /database down/);
+}));
+
 test('the wasm-production clock job switches apps one target at a time, on the newest build only', async () => {
   const { JOBS } = require('../src/workflow/clock/services.ts');
   const job = JOBS.find((j) => j.name === 'wasm-production');

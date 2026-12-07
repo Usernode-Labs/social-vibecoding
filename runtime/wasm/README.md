@@ -645,6 +645,12 @@ Production's runners never take test hooks.
   refused, the idle sweep does not wake it, and a container found running
   is put back to sleep. Removing the app from the list routes its address
   back to the container at once and wakes it.
+- **The platform's own calls** to a switched app (the shell probe, an
+  account's erasure request, the design bot's read of its built
+  stylesheet) go to production's runners as the gate sends a visitor's: a
+  pass naming its module and database, and an operation ID for a write
+  (`application-runtime.js` `productionTarget`). Its sleeping container
+  would answer nothing.
 - **The modules a row names** (its module and the one before) are kept by
   the module sweep.
 

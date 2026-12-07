@@ -73,6 +73,33 @@ test('the request goes to the app\'s own production origin, signed for that app 
   assert.throws(() => jwt.verify(token, publicKey, { algorithms: ['RS256'], issuer: 'usernode', audience: 'usernode:app:43' }));
 });
 
+// Its container is held asleep (services/wasm-production.js), so the request
+// goes to production's runners as the gate sends a write: with a pass for
+// its module and an operation ID, and the platform token the app checks.
+test("an app served from Wasm is asked at production's runners, with a pass and an operation ID", async () => {
+  const f = recordingFetch(200);
+  const app = { ...APP, runtime_kind: 'kubernetes', runtime_name: 'sv-app-42-potluck' };
+  const production = {
+    servingFor: async (_pool, id) => (id === 42 ? { mod: 'a'.repeat(64), db: 'app_potluck', env: null } : null),
+    signPass: ({ appId, moduleHash, db }) => `pass:${appId}:${moduleHash.slice(0, 4)}:${db}`,
+  };
+  const config = { appRuntime: 'kubernetes', kubernetes: { appNamespace: 'social-apps' } };
+  assert.deepEqual(await appUserData.requestDeletion(fakePool({ app }), config, task('42:ut1walletaddress'),
+    { fetchImpl: f.impl, env: {}, production }), { outcome: 'erased' });
+  const { url, init } = f.calls[0];
+  assert.equal(url, 'http://usernode-wasm-prod-runner.social-apps.svc:3000/usernode/user-deletion');
+  assert.equal(init.headers['x-usernode-pass'], 'pass:42:aaaa:app_potluck');
+  assert.match(init.headers['x-usernode-op'], /^[0-9a-f-]{36}$/);
+  assert.equal(jwt.decode(init.headers['x-usernode-platform-token']).pur, 'user-deletion');
+
+  // A list that cannot be read is retried later, never sent to the sleeping container.
+  const down = { servingFor: async () => { throw new Error('database down: secret detail'); }, signPass: production.signPass };
+  const g = recordingFetch(200);
+  await assert.rejects(appUserData.requestDeletion(fakePool({ app }), config, task('42'), { fetchImpl: g.impl, env: {}, production: down }),
+    (err) => !(err instanceof appUserData.SettleForReview) && err.message === 'app_unreachable');
+  assert.equal(g.calls.length, 0);
+});
+
 test('a person with no wallet address is sent by id alone', async () => {
   const f = recordingFetch(204);
   await send('42', f.impl);
