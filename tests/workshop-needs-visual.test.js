@@ -214,6 +214,39 @@ test('the picture follows the page\'s mode, whatever order the artifacts are in'
   assert.deepEqual(asPage('dark', () => AppView._workshopVisuals(null, dense)).screens[0].closeups, []);
 });
 
+// #7438: a close-up is only ever taken in the light look, so a dark page's
+// after still carries none. Drawn over the dark still it showed a pale
+// light-look box on a dark screen.
+test('a dark after still carries no light-look close-up, and a light one keeps it', () => {
+  const darkShot = (storyId, viewport, side, char) => ({
+    ...context(storyId, viewport, side, char, 1280, 800), theme: 'dark',
+  });
+  const closeup = {
+    ...context('well', 'desktop', 'head', 'c', 100, 100),
+    variant: 'closeup', density: 2, rect: { x: 880, y: 83, w: 382, h: 48 },
+  };
+  const both = shots({
+    artifacts: [
+      ...shots().artifacts,
+      darkShot('well', 'desktop', 'base', '5'), darkShot('well', 'desktop', 'head', '6'),
+      closeup,
+    ],
+  });
+  const light = asPage('light', () => AppView._workshopVisuals(null, both));
+  assert.equal(light.screens[0].closeups.length, 1, 'a light after still keeps its close-up');
+  assert.equal(light.screens[0].closeups[0].url, url('c'));
+  const dark = asPage('dark', () => AppView._workshopVisuals(null, both));
+  assert.equal(dark.screens[0].after.url, url('6'), 'the dark page draws the dark shot');
+  assert.deepEqual(dark.screens[0].closeups, [], 'a dark after still carries no light close-up');
+  // A dark page with no dark shot falls back to the light still, which the
+  // light close-up matches, so it keeps it.
+  const fallback = asPage('dark', () => AppView._workshopVisuals(null, shots({
+    artifacts: [...shots().artifacts, closeup],
+  })));
+  assert.equal(fallback.screens[0].after.url, url('2'));
+  assert.deepEqual(fallback.screens[0].closeups.map((c) => c.url), [url('c')]);
+});
+
 test('a mode switch repaints the open page and the Workshop, and re-shapes the review run', () => {
   // The theme module's change (which fires after the new theme is on <html>)
   // repaints what draws a card picture.

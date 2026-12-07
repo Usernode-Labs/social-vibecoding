@@ -1017,6 +1017,9 @@ test('_workshopVisuals passes a screen\'s close-ups through, and only valid ones
   const src = read('public/js/app-view.js');
   assert.match(src, /a\.variant === 'closeup' && a\.side === 'head' && a\.media === 'png'\s*&& a\.storyId === screen\.shot && a\.viewport === screen\.viewport && urlOk\(a\.url\)/);
   assert.match(src, /Number\(a\.density\) > 1/);
+  // #7438: close-ups are taken in the light look only, so a dark after still
+  // carries none rather than pasting a pale box over the dark screen.
+  assert.match(src, /const closeups = \(head\.theme \|\| 'light'\) !== 'light' \? \[\] : /);
 });
 
 test('from 768px the change page is a panel in the pane, its vote sheet at its foot, and nothing behind it dimmed', () => {
