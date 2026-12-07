@@ -196,6 +196,16 @@ test('_appUrl keeps a Workshop thread address, and drops a bad id', () => {
   assert.equal(App._appUrl('a b', 'dev', null, null, { boardView: 'workshop', workshopThread: 7 }), '/app/a%20b/workshop/thread/7');
 });
 
+test('the router drops a pending arrival when the route settles elsewhere', () => {
+  assert.match(APP_JS, /window\.UsernodeReact\?\.workshopThread\?\.drop\?\.\(\)/, 'the router drops it');
+  assert.match(APP_JS, /\^app\\\/\[\^\/\]\+\\\/workshop\\\/thread\\\/\[1-9\]\\d\*\\\/\?\$/, 'and leaves a thread address alone');
+  // The drop is before the branches that route, so any other destination wins.
+  const start = APP_JS.indexOf('const fragQuery');
+  const drop = APP_JS.indexOf('workshopThread?.drop', start);
+  assert.ok(drop !== -1, 'drop wired');
+  assert.ok(drop < APP_JS.indexOf("if (parts[0] === 'messages')", drop), 'and runs before the route dispatch');
+});
+
 test('the router reads thread/<id> before it clears the Workshop route', () => {
   assert.match(APP_JS, /parts\[3\] === 'thread' && \/\^\[1-9\]\\d\*\$\/\.test\(parts\[4\] \|\| ''\)/, 'a valid positive id is read');
   assert.match(APP_JS, /workshopThread = parseInt\(parts\[4\], 10\);/);
@@ -300,13 +310,33 @@ test('the Workshop chat embedded at a thread writes no #messages/… address', a
 
 // ── 6. The wiring is in place ───────────────────────────────────────────
 
-test('BesideChat follows and restores the thread address, and falls back quietly', () => {
+test('BesideChat follows and restores the thread address, and falls back only when refused', () => {
   const src = read(BESIDE);
   assert.match(src, /followThreadAddress\(slug, rootId\)/);
   assert.match(src, /restoreThreadAddress\(slug\)/);
   assert.match(src, /arrived\?: number \| null;/);
-  assert.match(src, /arrivalThread\.error && !arrivalThread\.messages\.length/, 'a failed arrival falls back');
+  assert.match(src, /threadRefused\(arrivalThread, snap\)/, 'only a refusal falls back');
+  assert.doesNotMatch(src, /!arrivalThread\.messages\.length/, 'a merge failure is not a refusal');
   assert.match(src, /closeThread\(\);/, 'to the column\'s new chat');
+  assert.match(src, /onThreadChange\?\.\(rootId\)/, 'the column reports its open thread');
+  assert.match(src, /onThreadChange\?\.\(null\)/, 'and its closing');
+});
+
+test('a pending arrival can be dropped, matching or all', () => {
+  helpers.noteThreadArrival('garden', 51);
+  helpers.dropThreadArrival('other');
+  assert.equal(helpers.takeThreadArrival('garden'), 51, 'another project\'s drop leaves it');
+  helpers.noteThreadArrival('garden', 52);
+  helpers.dropThreadArrival('garden', 99);
+  assert.equal(helpers.takeThreadArrival('garden'), 52, 'another root\'s drop leaves it');
+  helpers.noteThreadArrival('garden', 53);
+  helpers.dropThreadArrival('garden', 53);
+  assert.equal(helpers.takeThreadArrival('garden'), null, 'a matching drop clears it');
+  helpers.noteThreadArrival('garden', 54);
+  helpers.dropThreadArrival();
+  assert.equal(helpers.takeThreadArrival('garden'), null, 'no arguments clears every arrival');
+  helpers.dropThreadArrival();
+  assert.equal(helpers.takeThreadArrival('garden'), null, 'and dropping nothing is harmless');
 });
 
 test('the Workshop takes an arrival and opens it beside the list', () => {
@@ -317,4 +347,28 @@ test('the Workshop takes an arrival and opens it beside the list', () => {
   assert.match(workshop, /restoreThreadAddress\(v\.slug\)/, 'a guest gets the Workshop\'s own address back');
   assert.match(read('frontend/src/features/dev-board/workshop/thread-address.ts'), /UsernodeReact[\s\S]*workshopThread = \{/,
     'published for the router');
+  assert.match(read('frontend/src/features/dev-board/workshop/thread-address.ts'), /drop: dropThreadArrival/, 'drop published too');
+});
+
+test('the arrival restores the address before opening the column, and drops elsewhere', () => {
+  const workshop = read('frontend/src/features/dev-board/workshop/workshop.tsx');
+  const effect = workshop.slice(workshop.indexOf('const threadArrival = useThreadArrival()'), workshop.indexOf('// OPEN EDITOR'));
+  const restore = effect.indexOf('restoreThreadAddress(v.slug)');
+  const open = effect.indexOf('openThreadBeside(rootId)');
+  assert.ok(restore !== -1 && restore < open, 'entry N reads /workshop before any Back claim is pushed');
+  assert.match(effect, /dropThreadArrival\(v\.slug\)/, 'an arrival on another tab is forgotten');
+  // The wide-window claim: restore, then push, then follow.
+  const claim = workshop.slice(workshop.indexOf('const threadBeside'), workshop.indexOf('// OPEN EDITOR'));
+  const claimRestore = claim.indexOf('restoreThreadAddress(slug)');
+  const claimPush = claim.indexOf('pushDismissible(');
+  const claimFollow = claim.indexOf('followThreadAddress(slug');
+  assert.ok(claimRestore !== -1 && claimRestore < claimPush && claimPush < claimFollow,
+    'the record sits at /workshop before the thread address follows it');
+  assert.match(claim, /route\.host === WORKSHOP_CHAT_HOST/, 'only the Workshop\'s own chat is closed');
+});
+
+test('closing a side item asks for the column\'s remembered thread root', () => {
+  const workshop = read('frontend/src/features/dev-board/workshop/workshop.tsx');
+  assert.match(workshop, /setChatAt\(\{ threadRootId: chatRoot, focusMessageId: null \}\)/, 'the thread comes back after the item');
+  assert.match(workshop, /onThreadChange=\{rememberChatRoot\}/);
 });

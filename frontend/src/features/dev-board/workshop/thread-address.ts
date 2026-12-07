@@ -117,6 +117,20 @@ export function takeThreadArrival(slug: string): number | null {
   return rootId;
 }
 
+/**
+ * Forget a pending arrival: all of them, or only `slug`'s (and `rootId`'s,
+ * when given). The router calls this when a route settles anywhere other
+ * than a Workshop thread address, so a thread that named a link never pops
+ * open by surprise the next time the person opens All items.
+ */
+export function dropThreadArrival(slug?: string, rootId?: number): void {
+  if (!arrivals) return;
+  if (slug != null && arrivals.slug !== slug) return;
+  if (rootId != null && arrivals.rootId !== rootId) return;
+  arrivals = null;
+  emit();
+}
+
 /** A page already mounted hears a new arrival. */
 export function useThreadArrival(): number {
   return useSyncExternalStore(subscribe, () => version, () => 0);
@@ -190,5 +204,5 @@ export function restoreThreadAddress(slug: string): boolean {
 
 if (typeof window !== 'undefined') {
   const host = ((window as any).UsernodeReact ||= {});
-  host.workshopThread = { ...(host.workshopThread || {}), arrive: noteThreadArrival };
+  host.workshopThread = { ...(host.workshopThread || {}), arrive: noteThreadArrival, drop: dropThreadArrival };
 }
