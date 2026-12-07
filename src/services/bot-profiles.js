@@ -284,6 +284,21 @@ function capabilitiesInChat({ threadDesign = null, threadLiveDraft = null } = {}
 }
 
 /**
+ * The capabilities a chat turn's round runs with: the ones already loaded,
+ * plus the artifact capability when the round's offered tools include
+ * write_artifact (#7493). A page is written by the call that opens the
+ * artifact, so the round must have the artifact's room and clock before that
+ * call, not only once the session is open after it.
+ */
+function capabilitiesForRound(loaded = [], offeredTools = []) {
+  const caps = (Array.isArray(loaded) ? loaded : []).slice();
+  const writes = (Array.isArray(offeredTools) ? offeredTools : [])
+    .some((tool) => tool?.function?.name === 'write_artifact');
+  if (writes && !caps.includes('artifact')) caps.push('artifact');
+  return caps;
+}
+
+/**
  * Step 6: the limits a private thread's turn runs with while `loaded` (the
  * capabilities its tools are loaded for): each the larger of the chat's and
  * theirs, so a turn grows only where a capability needs it.
@@ -302,5 +317,5 @@ function turnLimits(loaded = []) {
 module.exports = {
   KINDS, PLACE_KIND, CHAT_LIMITS, THREAD_LIMITS, DESIGN_LIMITS, DRAFT_LIMITS, ARTIFACT_LIMITS, THREAD_CHECKS, PROFILES, CAPABILITIES,
   CHAT_TOOLS, DESIGN_TOOLS, DRAFT_TOOLS, ARTIFACT_TOOLS,
-  profileOf, kindOfPlace, profileOfPlace, kindInChat, capabilityOf, capabilitiesInChat, turnLimits,
+  profileOf, kindOfPlace, profileOfPlace, kindInChat, capabilityOf, capabilitiesInChat, capabilitiesForRound, turnLimits,
 };
