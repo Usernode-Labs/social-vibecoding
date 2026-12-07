@@ -3787,7 +3787,7 @@ function rowWords(n) {
         appLine: t('notifications:row.source.admin'),
         wrap: true,
         icon: '\u{1F6A8}',
-        label: t('notifications:row.incident.hour.label'),
+        label: t('notifications:row.incident.hour.label', { count: alert.n }),
         segments: messageSegments('notifications:row.incident.hour.body', { count: alert.n, kind: words(alert.kind) }),
       };
     }

@@ -12,6 +12,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
 const production = require('../src/services/wasm-production');
 const previews = require('../src/services/wasm-previews');
@@ -445,6 +447,24 @@ test('a switch that fails while on Node leaves the app there with why, and tells
   assert.match((await production.switchApp(ON, db.pool, { appId: 7, generation: 1, sha: SHA1 }, { deps: fz.deps })).error, /Homeroom itself/);
   assert.deepEqual(fz.calls, []);
 }));
+
+test("a commit whose server code uses what Wasm lacks stays on Node, with the release check's reason (wasm-compat.js)", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wasm-needs-'));
+  const write = (rel, text) => fs.writeFileSync(path.join(dir, rel), text);
+  const noSecrets = { query: async () => ({ rows: [] }) };
+  const config = { dataEncryptionKey: 'k'.repeat(64) };
+  try {
+    write('server.js', "const express = require('express');\nmodule.exports = express();");
+    assert.equal(await production.needs(config, noSecrets, { id: 7 }, dir), null);
+    write('server.js', "const k = process.env.USERNODE_LLM_PROXY_URL;\nrows.sort((a, b) => a.n.localeCompare(b.n));");
+    const why = await production.needs(config, noSecrets, { id: 7 }, dir);
+    assert.match(why, /^Its server code uses what Wasm does not give it yet\./);
+    assert.match(why, /USERNODE_LLM_PROXY_URL \(server\.js:1\)/);
+    assert.match(why, /localeCompare \(server\.js:2\)/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
 
 test('a switch waits for a release under way, and one overtaken by the list or a release changes nothing', () => withEnv(ON_ENV, async () => {
   const db = fakeDb();

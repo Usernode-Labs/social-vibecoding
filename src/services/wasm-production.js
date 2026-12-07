@@ -52,9 +52,13 @@
 //                opens it again.
 //
 // What a pass carries is all the app gets: its name, address and the
-// platform's origin. An app that needs app secrets is refused here; one that
-// uses the AI proxy, live updates, timers or sockets is the side-by-side
-// check's to keep off the list.
+// platform's origin. Each switch and release reads the commit's server code
+// first (`needs`): an app that needs app secrets, or uses what the runtime
+// does not give it yet (the AI proxy's and file storage's settings, Intl,
+// timers, files the image build makes: wasm-compat.js), stays on Node with
+// that reason. Packages and Node modules the runtime lacks (sockets, child
+// processes) fail the module build. What no scan sees, state an app keeps
+// in memory, is the side-by-side check's to keep off the list.
 
 const crypto = require('crypto');
 const fs = require('fs');
@@ -553,9 +557,10 @@ async function checkoutCommit(app, sha, dir) {
 }
 
 /**
- * What the app needs that a pass does not carry, from its source: the app
+ * What the app needs that Wasm does not give it, from its source: the app
  * secrets its dapp.json declares that its container would get a value for
- * (stored, the platform's, or a default). null when none.
+ * (stored, the platform's, or a default), then what its server code uses
+ * that the runtime lacks (wasm-compat.js). null when none.
  */
 async function needs(config, pool, app, dir) {
   const manifest = require('./app-manifest').read(dir);
@@ -565,7 +570,7 @@ async function needs(config, pool, app, dir) {
   const used = (manifest.secrets || []).map((s) => s.key).filter((k) => merged.env[k] != null);
   if (used.length) return `It uses app secrets, which Wasm does not give it (${used.slice(0, 5).join(', ')}).`;
   if (merged.missingRequired.length) return `It needs app secrets, which Wasm does not give it (${merged.missingRequired.slice(0, 5).join(', ')}).`;
-  return null;
+  return require('./wasm-compat').verdict(dir);
 }
 
 // Production's own stylesheet, while its container is awake and runs this

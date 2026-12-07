@@ -451,7 +451,10 @@ SHA and HMAC), `url`, `util`, `http.createServer`, `querystring` and small
 ones, plus `cors`, `body-parser`, `cookie-parser`, `dotenv`, `uuid`,
 `node-fetch`, and `compression`, `helmet` and `morgan` as no-ops.
 
-What differs from the same code on Node, known:
+What differs from the same code on Node, known. Wasm in production reads
+each commit's server code for these before it serves it
+(`src/services/wasm-compat.js`, one rule a gap): a gap closed here removes
+its rule there, and nothing else.
 
 - A request runs the app's top-level code again (cheap), but the writes
   and schema changes it starts there are skipped and answered with no rows:
@@ -461,7 +464,13 @@ What differs from the same code on Node, known:
   while starting is logged only if the start fails.
 - In the entry file, `require.main` is the entry's own module, so an app
   that starts only `if (require.main === module)` starts.
-- In-memory state lasts one request (a cache, a counter, who is listening).
+- In-memory state may or may not be there at the next request (a cache, a
+  counter, who is listening). A warm instance keeps its globals between the
+  requests it serves (see "Warm instances"), but a later request of the same
+  app may run in a fresh instance (the first after a recycle, a let-go or an
+  error, or one that found the warm ones busy) or in another warm one, on
+  this runner or another, each with globals of its own. So a global is a
+  cache that may be empty or stale, never the one copy a container has.
 - Timers fire only while the request waits for its answer, at once (time
   does not pass for them); those left after the answer are dropped.
 - An event stream (`text/event-stream`, live-updates.js) is kept open by
@@ -628,7 +637,11 @@ Production's runners never take test hooks.
 - **Switching on.** The `wasm-production` clock job (every 30 s) hands each
   listed app's production commit (`apps.main_sha`) to a switch: a fresh
   checkout, its declared secrets checked (an app that needs one with a value
-  stays on Node: the runners have none), the stylesheet made by the running
+  stays on Node: the runners have none), its server code read for what the
+  runtime does not give it yet (`src/services/wasm-compat.js`: the platform
+  settings a pass lacks, `Intl`, timers, files the image build makes, and
+  the rest of "What differs" above; an app that uses one stays on Node,
+  with which and where), the stylesheet made by the running
   container, the module built by production's runners, the app's Wasm login made, and
   the release's setup run against the production database. Only then does
   the row say `wasm`; the gate's cache and the platform's are let run out
@@ -637,10 +650,12 @@ Production's runners never take test hooks.
   commit until a release or Try again.
 - **Releases.** A release of a switched app deploys its container asleep (0
   replicas, with the sleep mark), and the job builds and sets up the new
-  commit on Wasm. Until it has, the previous module keeps serving. If it
-  fails, the app goes back to Node: the row says `node` with why, the
-  container is woken, and an unexpected event (`wasm_fell_back`) is recorded
-  for the admins.
+  commit on Wasm, through the same checks. Until it has, the previous
+  module keeps serving. If it fails, the app goes back to Node: the row says
+  `node` with why, the container is woken, and an unexpected event
+  (`wasm_fell_back`) is recorded, which the full admins are told of at the
+  first one (`platform-incident-alerts.js` `KIND_THRESHOLDS`, within the
+  sweep's five minutes), not in the next day's digest.
 - **One runtime at a time.** While an app is on Wasm its container's wake is
   refused, the idle sweep does not wake it, and a container found running
   is put back to sleep. Removing the app from the list routes its address
