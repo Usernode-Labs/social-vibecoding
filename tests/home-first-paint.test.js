@@ -349,10 +349,10 @@ test('HomeJoin always renders the section, and holds the real list back until th
   assert.doesNotMatch(src, /if \(!pins\.ready\) return <section[^>]*hidden \/>/,
     'the hidden early return is gone');
   // Version H draws the directory as Open apps; the pins still gate it.
-  assert.match(src, /const shown = pins\.ready \? apps : null;/,
+  assert.match(src, /const ready = pins\.ready \? apps : null;/,
     'the directory is held back until the pins know what to leave out');
   assert.match(src, /apps=\{pool\}/, 'Open apps is handed the gated directory');
-  assert.match(src, /shown\.filter\(\(a\) => !exclude\.has\(a\.slug\)\)/,
+  assert.match(src, /ready\.filter\(\(a\) => !exclude\.has\(a\.slug\)\)/,
     'and only that, less what is joined or pinned, so nothing flashes in');
 });
 

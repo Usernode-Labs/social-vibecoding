@@ -37024,6 +37024,9 @@ html:root #home-screen #home-new-project-top {
 /* Open apps' heading carries the sort and the arrows at its end. */
 .home-h-tools { display: flex; align-items: center; gap: 10px; flex: none; }
 .home-h-arrows { display: flex; gap: 6px; }
+/* A phone swipes the row: no arrows there, so the heading keeps its words. */
+@media (max-width: 767.98px) { .home-h-arrows { display: none; } }
+#home-join-section > .home-area-label > span:first-child { min-width: max-content; }
 .home-h-arrow {
   width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
   background: var(--home-h-card); color: var(--home-h-ink);
@@ -37033,6 +37036,8 @@ html:root #home-screen #home-new-project-top {
 /* Featured: one sideways row, four cards across a wide page, a card and a
    half on a phone, snapping to each card. */
 html:root #home-screen #home-join-section > .home-h-rail { padding-top: 4px; }
+/* The row snaps inside the page's gutter, not at the screen's edge. */
+html:root #home-screen #home-join-section > .home-h-rail { scroll-padding-inline: var(--wip-gutter, 12px); }
 .home-h-rail {
   list-style: none; margin: 0; padding: 2px 0 10px;
   display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 54px) / 4);

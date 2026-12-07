@@ -70,8 +70,8 @@ export function HomeJoin() {
   const grid = useStoreState(gridStore);
   // The directory is held back until the pins know what to leave out, so a
   // joined or pinned community never flashes in.
-  const shown = pins.ready ? apps : null;
-  const pool = useMemo(() => (shown ? shown.filter((a) => !exclude.has(a.slug)) : null), [shown, exclude]);
+  const ready = pins.ready ? apps : null;
+  const pool = useMemo(() => (ready ? ready.filter((a) => !exclude.has(a.slug)) : null), [ready, exclude]);
   return (
     <OpenApps
       apps={pool}
