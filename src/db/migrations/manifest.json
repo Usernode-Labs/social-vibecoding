@@ -737,14 +737,19 @@
       "schemaSha256": "52335107f87f47afd5a4b9e7d93f49081f1059457e8d598fc171c99c22c7ef76"
     },
     {
+      "id": "wasm-production-generations",
+      "sha256": "581b3025b2441deec0bf889d62e2eaadc9c781fa7f576e427dd873e4c608210e",
+      "schemaSha256": "d4f0a5fab5104c6a25d45db466fe86fb4d4fcf64313f1adf764c9822f167f9f1"
+    },
+    {
       "id": "live-drafts-catch-up",
       "sha256": "d6c53074f3b661c7c1bac74f69e23b5c6780794f0c6dfc6dff79354611227957",
-      "schemaSha256": "3ccee571d08fae78ccce0c358d6dcbbf8ee2baffccbc7b04680cddce5bf4c0db"
+      "schemaSha256": "fa25dd69d81526c9484e96e8ba535da11b7e57f3b04c6c1c2dbdc73d4db15bdc"
     },
     {
       "id": "live-drafts-edit-parent",
       "sha256": "f6e74f72c7ca6d6222e622e7c9dbefa723be559311bc53485d686f54cc939200",
-      "schemaSha256": "54a2ae761115f6b2dc32da980d4128b71739a23ca45be2a6ca314d49c66336ab"
+      "schemaSha256": "8425ee995dd5a9490513af71cce8918a1d348a6601bc1cab03dc593d972842f0"
     }
   ]
 }
