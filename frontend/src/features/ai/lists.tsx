@@ -528,25 +528,39 @@ export interface BandMore {
 }
 
 /**
- * #6245: while the pointer is over Needs you or a row in it has keyboard
+ * #6245: while the pointer is over a card or a row in it has keyboard
  * focus, keep the order it was drawn in, so a live refresh cannot slide a row
  * out from under the one being pressed. Rows that arrived meanwhile follow
- * the drawn ones; anything that left drops out at once. On release the band
+ * the drawn ones; anything that left drops out at once. On release the card
  * settles into the incoming order.
+ *
+ * 7 Dec 2026 (Evan): and while a row in it is open (`lit`, the row the panel
+ * beside the list shows). Opening a row takes its dot off at once, and a
+ * row's dot and its place come from one flag (what is new goes first,
+ * ../dev-board/list/task-model.ts orderOf), so the row you pressed dropped
+ * down its card under the pointer as its panel opened. Now it keeps its
+ * place, without its dot, until no row in the card is open and the pointer
+ * and focus have left it: closing the panel, or opening a row in another
+ * card, lets the card settle. The order kept is the one last on screen
+ * (`onScreen`), not the one the press brings, because on touch the pointer
+ * leaves before the click that opens the row.
  */
 export function useHeld(lines: Line[]) {
   const ref = useRef<HTMLElement | null>(null);
-  const drawn = useRef<string[] | null>(null);
-  const [holding, setHolding] = useState(false);
-  const held = holding && drawn.current ? holdOrder(lines, drawn.current) : lines;
-  const start = () => {
-    if (!drawn.current) drawn.current = lines.map((line) => line.key);
-    setHolding(true);
-  };
-  const end = () => {
-    drawn.current = null;
-    setHolding(false);
-  };
+  // The order last drawn, by key, as each render commits.
+  const onScreen = useRef<string[] | null>(null);
+  const [using, setUsing] = useState(false);
+  const [drawn, setDrawn] = useState<string[] | null>(null);
+  const holding = using || lines.some((line) => line.lit);
+  // Set while rendering, so the first frame of a hold already keeps the order.
+  if (holding && !drawn) setDrawn(onScreen.current || lines.map((line) => line.key));
+  if (!holding && drawn) setDrawn(null);
+  const held = holding && drawn ? holdOrder(lines, drawn) : lines;
+  useEffect(() => {
+    onScreen.current = held.map((line) => line.key);
+  });
+  const start = () => setUsing(true);
+  const end = () => setUsing(false);
   const within = (node: EventTarget | null) => !!ref.current && node instanceof Node && ref.current.contains(node);
   const handlers = {
     onPointerEnter: start,
