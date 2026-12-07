@@ -536,8 +536,11 @@ test('the shared card and the router wire the Messages origin (#3103)', () => {
   const fn = FORMAT.slice(FORMAT.indexOf('export function recordObjectOrigin('),
     FORMAT.indexOf('export function ObjectCard('));
   assert.ok(fn.indexOf('isNativeClick?.(event)') !== -1, 'a modified click records nothing');
-  assert.match(fn, /here\.startsWith\('#messages'\) \? here : '#messages'/,
-    'the origin is the conversation address on screen, or the inbox');
+  // 7 Dec 2026: where the card was pressed (objectOriginAt), never the inbox
+  // by default; the cases are the next test's.
+  assert.match(fn, /const origin = objectOriginAt\(here, window\.location\.pathname\);\s*if \(!origin\) return;/,
+    'the origin is the place on screen, or none');
+  assert.doesNotMatch(fn, /: '#messages'/, 'the inbox is no fallback');
   // A change's old /dev/sessions/ address is routed to its page, so it is a
   // topic like the others.
   assert.match(fn, /\(\?:issues\|proposals\|changes\|governance\|sessions\)\\\/\/\.test\(href\)\) w\.Improve\?\.enterTopicFrom\?\.\(origin\)/,
@@ -545,6 +548,73 @@ test('the shared card and the router wire the Messages origin (#3103)', () => {
   assert.doesNotMatch(fn, /enterSessionFrom/, 'and no session origin is recorded any more');
   assert.match(APP_JS, /if \(revealId !== 'app-view'\) window\.Improve\?\.clearTopicOrigin\?\.\(\);/,
     'App._showOnlyScreen ends the origin with the app-view visit');
+});
+
+test('a card records where it was pressed: a conversation, the bot tab, a Workshop thread, or nothing (7 Dec 2026)', () => {
+  // "Request #3" pressed in a private thread beside a project's list opened
+  // the request with "‹ Messages", to an inbox that never lists that thread:
+  // every address that was not a conversation's answered the inbox.
+  const { loadTsx } = require('./lib/render-tsx');
+  const { objectOriginAt, recordObjectOrigin } = loadTsx('frontend/src/features/messages/format.tsx');
+
+  assert.equal(objectOriginAt('#messages/42', '/'), '#messages/42', 'a conversation, as before');
+  assert.equal(objectOriginAt('#messages', '/'), '#messages', 'the inbox itself');
+  assert.equal(objectOriginAt('#homeroom-bot/thread/5', '/'), '#homeroom-bot/thread/5', 'the bot tab, at its thread');
+  assert.equal(objectOriginAt('#homeroom-bot', '/'), '#homeroom-bot', 'the bot tab\'s page');
+  assert.equal(objectOriginAt('', '/app/garden/workshop/thread/12'), '#app/garden/workshop/thread/12',
+    'the Workshop\'s chat column: its thread\'s address, as an app hash');
+  assert.equal(objectOriginAt('#app/garden/workshop/thread/12', '/'), '#app/garden/workshop/thread/12',
+    'the hash spelling, before the router canonicalises it, reads the same');
+  assert.equal(objectOriginAt('', '/app/caf%C3%A9/workshop/thread/3'), '#app/caf%C3%A9/workshop/thread/3',
+    'the slug spelled as the address spells it');
+  assert.equal(objectOriginAt('', '/app/garden/workshop'), null, 'the Workshop with no thread open: nothing');
+  assert.equal(objectOriginAt('', '/app/garden/dev/issues/4'), null, 'an item\'s page (or the panel\'s address): nothing');
+  assert.equal(objectOriginAt('', '/'), null, 'Home: nothing');
+  assert.equal(objectOriginAt('#communities', '/'), null, 'another screen: nothing');
+  assert.equal(objectOriginAt('#homeroom-botanics', '/'), null, 'only the bot\'s own address');
+  assert.equal(objectOriginAt('#notifications', '/app/garden/workshop/thread/12'), null,
+    'a screen named over the thread\'s address is that screen, not the thread');
+
+  // The press itself: what reaches Improve.enterTopicFrom.
+  const press = (location, { href = '#app/garden/dev/issues/3', event = { button: 0 } } = {}) => {
+    const seen = [];
+    const had = Object.prototype.hasOwnProperty.call(globalThis, 'window');
+    const was = globalThis.window;
+    globalThis.window = {
+      location,
+      App: {},
+      NavLink: { isNativeClick: (e) => !!e.defaultPrevented || e.button !== 0 },
+      Improve: { enterTopicFrom: (origin) => seen.push(origin) },
+    };
+    try {
+      recordObjectOrigin(event, href);
+    } finally {
+      if (had) globalThis.window = was; else delete globalThis.window;
+    }
+    return seen;
+  };
+  assert.deepEqual(press({ hash: '', pathname: '/app/garden/workshop/thread/12' }), ['#app/garden/workshop/thread/12'],
+    'a pill pressed in the Workshop\'s chat column records the thread, so the page\'s back returns to it');
+  assert.deepEqual(press({ hash: '#homeroom-bot/thread/12', pathname: '/' }), ['#homeroom-bot/thread/12'],
+    'on the bot tab (a phone, where no panel takes the link), the bot\'s thread');
+  assert.deepEqual(press({ hash: '#messages/9', pathname: '/' }), ['#messages/9'], 'in Messages, the conversation');
+  assert.deepEqual(press({ hash: '', pathname: '/app/garden/workshop' }), [],
+    'anywhere else off Messages, nothing: the page goes back to its own Workshop');
+  assert.deepEqual(press({ hash: '', pathname: '/' }), [], 'Home included');
+  assert.deepEqual(press({ hash: '', pathname: '/app/garden/workshop/thread/12' }, { href: '#app/garden/workshop' }), [],
+    'a link that opens no topic records nothing');
+  assert.deepEqual(press({ hash: '', pathname: '/app/garden/workshop/thread/12' }, { event: { button: 0, defaultPrevented: true } }), [],
+    'a click something else took (the side panel) records nothing');
+
+  // And the page reads it: one chip, named Workshop, to the thread.
+  const { Improve, store, topicBackHref, topicBackLabel, topicWorkshopHref } = loadImprove({ slug: 'garden' });
+  Improve.setTab('dev', 'forum');
+  Improve.enterTopicFrom('#app/garden/workshop/thread/12');
+  Improve.setTab('dev', 'topic');
+  assert.equal(topicBackHref(store.state), '#app/garden/workshop/thread/12', 'back is the thread');
+  assert.equal(topicBackLabel(topicBackHref(store.state)), 'Workshop', 'and says Workshop');
+  assert.equal(topicWorkshopHref(store.state), null, 'with no second chip: it already goes to the Workshop');
+  assert.equal(Improve.topicOrigin(), '#app/garden/workshop/thread/12', 'which App._isBotTopic does not take for the bot\'s');
 });
 
 // ── 7. The order of the right group ────────────────────────────────────

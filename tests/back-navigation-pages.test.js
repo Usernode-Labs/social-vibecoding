@@ -332,6 +332,14 @@ test('an up arrow steps back when the entry below is where it points', () => {
   }
   const conversation = stepBackHarness({ current: '/app/garden/dev/issues/4', below: '/#messages/9' });
   assert.equal(conversation.App._stepBackTo('#messages/9'), true);
+  // 7 Dec 2026: an item opened from a private thread in the Workshop's chat
+  // column goes back to the thread (messages/format.tsx objectOriginAt), whose
+  // entry is the one below: a step Back, and the Workshop reopens it.
+  const fromThread = stepBackHarness({ current: '/app/garden/dev/issues/4', below: '/app/garden/workshop/thread/12' });
+  assert.equal(fromThread.App._stepBackTo('#app/garden/workshop/thread/12'), true);
+  assert.deepEqual(fromThread.backs, ['back']);
+  const otherThread = stepBackHarness({ current: '/app/garden/dev/issues/4', below: '/app/garden/workshop/thread/13' });
+  assert.equal(otherThread.App._stepBackTo('#app/garden/workshop/thread/12'), false, 'another thread below is not this one');
 });
 
 test('…and pushes, as it always did, everywhere else', () => {
@@ -420,6 +428,8 @@ test('a topic\'s chip names where its press goes: a step Back to the place left,
   assert.deepEqual({ ...placeChip('discussion') }, { to: 'hub' });
   assert.deepEqual({ ...chipFor(board, 'c:onboarding', true) }, { to: 'channel', handle: 'onboarding' });
   assert.deepEqual({ ...placeChip('bot') }, { to: 'workshop' }, 'the bot\'s slots are under the Workshop');
+  // 7 Dec 2026: back to a private thread in the Workshop's chat column says Workshop.
+  assert.deepEqual({ ...chipFor('#app/garden/workshop/thread/12', 'all', true) }, { to: 'workshop' });
   // Otherwise the press follows the link, and a link to /workshop opens the Workshop.
   assert.deepEqual({ ...chipFor(board, 'status') }, { to: 'workshop' }, 'a cold load: "‹ Workshop"');
   assert.deepEqual({ ...chipFor(board, 'needs', false) }, { to: 'workshop' });
