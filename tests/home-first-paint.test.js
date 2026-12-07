@@ -98,7 +98,10 @@ test('Pinned projects\' placeholder lies on the grid\'s rows, at today\'s tile s
     'each placeholder is the card a real tile is drawn in');
   assert.match(CSS, /@media \(min-width: 1280px\) \{\s*html:root #app-list:not\(\[data-view\]\) > \.tile-skeleton > div \{\s*flex-direction: row;\s*align-items: center;/,
     'the placeholder is a row from 1280px, as the real tile is, so its lane stays inside the card');
-  assert.match(rest, /@media \(min-width: 1280px\) \{\s*html:root #app-list:not\(\[data-view\]\) > \.tile-skeleton > div \{ gap: 12px; height: 48px; padding: 0 4px; \}\s*html:root #app-list:not\(\[data-view\]\) > \.tile-skeleton > div > :first-child \{ width: 48px; height: 48px;/);
+  assert.match(rest, /@media \(min-width: 1280px\) \{\s*html:root #app-list:not\(\[data-view\]\) > \.tile-skeleton > div \{ gap: 12px; height: var\(--home-cell-h\); padding: 10px 12px; \}\s*html:root #app-list:not\(\[data-view\]\) > \.tile-skeleton > div > :first-child \{ width: 48px; height: 48px;/,
+    'from 1280px the placeholder card is the real card: its padding and its 68px cell, so 10 + 48 + 10 fills it');
+  assert.match(rest, /@media \(min-width: 768px\) \{\s*html:root #app-list:not\(\[data-view\]\) > \.tile-skeleton \{ gap: 10px; \}\s*\}/,
+    'the placeholder\'s cards are the real grid\'s 10px apart from 768px');
   assert.match(rest, /@media \(max-width: 639\.98px\) \{[^@]*html:root #app-list:not\(\[data-view\]\) \{ min-height: calc\(3 \* var\(--home-cell-h\) \+ 1\.875rem\); \}/);
 });
 
