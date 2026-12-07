@@ -513,6 +513,8 @@ test('every app keeps its state in the database and starts cheaply, wherever an 
   const text = section.content.replace(/\s+/g, ' ');
   assert.match(text, /restarts at every release and every wake from sleep, and two copies serve at once while a release rolls out/);
   assert.match(text, /\*\*State lives in the database\.\*\* .* is a cache: the next request may find it empty or out of date/);
+  assert.match(text, /\*\*Nothing in module variables between requests\.\*\* .* goes through `homeroom\/state` \(`homeroom\/state\.js`, Homeroom's file in every project made here, mounted first in `server\.js`/);
+  assert.match(text, /require\('\.\/homeroom\/state'\)/);
   assert.match(text, /\*\*Not on local disk either\.\*\* The disk is gone at the next restart .* file storage \("App file storage"\)/);
   assert.match(text, /\*\*Start-up is cheap\.\*\* .* no outside calls, reads no large tables and does no heavy computing/);
   assert.doesNotMatch(text, /wasm|webassembly/i, 'a rule for every app, not one runtime');
@@ -520,7 +522,7 @@ test('every app keeps its state in the database and starts cheaply, wherever an 
   for (const heading of ['App file storage', 'Database']) assert.match(getAppConventions(), new RegExp(`^## ${heading}`, 'm'), heading);
 
   const essentials = require('../src/services/prompts.js').getWorkOrderEssentials().replace(/\s+/g, ' ');
-  assert.match(essentials, /9\. \*\*Install a SIGTERM\/SIGINT shutdown handler\*\*.* state lives in the database: memory is a cache, the local disk is gone at the next restart \(files go through file storage\), and start-up makes no outside calls or heavy work\. See "Server state and start-up"\./);
+  assert.match(essentials, /9\. \*\*Install a SIGTERM\/SIGINT shutdown handler\*\*.* state lives in the database: memory is a cache \(what one request keeps for the next goes through `homeroom\/state`, never a module variable\), the local disk is gone at the next restart \(files go through file storage\), and start-up makes no outside calls or heavy work\. See "Server state and start-up"\./);
 
   const live = require('../src/services/homeroom-bot-live');
   const botReview = require('../src/services/bot-review');

@@ -409,11 +409,19 @@ its own process (`runner/src/state.rs`), never in an instance: every warm
 instance, and the app's next process, sees the same values. The guest's
 `homeroom/state` (`guest/adapters/state.js`, aliased in
 `guest/aliases.json`) reaches it with a host call (`k: "st"`) batched with
-the app's queries. The plan, and why it is shaped so:
-`app-reviews/wasm-bench/STATE-PLAN.md`.
+the app's queries. An app made on Homeroom requires it as
+`./homeroom/state`: the scaffold's file
+(`app-templates/_scaffold/homeroom/state.js`), the same API held in the
+Node process, which the generated `server.js` mounts before every route.
+The build replaces that file with `module.exports =
+require('homeroom/state')` (`bundle.rs`), so the same code runs on Node and
+here, and the mount is a no-op here. One suite checks both backings
+(`test/state-app.js` and `test/state-checks.js`, run by `test/e2e.sh` here
+and by `tests/homeroom-state.test.js` on Node). The plan, and why it is
+shaped so: `app-reviews/wasm-bench/STATE-PLAN.md`.
 
 ```js
-const state = require('homeroom/state');
+const state = require('./homeroom/state');
 const rows = await state.cached('leaderboard', { ttlMs: 5000 }, async () => (await pool.query(SQL)).rows);
 if (await state.incr('ai:' + req.user.id, 1, { ttlMs: 60_000 }) > 10) return res.sendStatus(429);
 ```
@@ -849,7 +857,7 @@ image.
   database's name and password, frames (the guest's, and between the
   runner and its app processes, with their limits), the module cache's LRU
   and its checks, result encoding, transaction statements, the build's file
-  rules, the warm pool (binding, busy means fresh, recycling, letting go
+  rules (an app's `homeroom/state.js` becomes the runner's), the warm pool (binding, busy means fresh, recycling, letting go
   after an error, least recently used, idle, the memory budget and its
   default), app state (times to live, each app database's own, `incr` once
   per resent request and never past a finite number, the caps, clear on
@@ -906,11 +914,15 @@ image.
     error, and that a busy instance is not waited for (the request runs in
     another instance). `WASM_WARM=0` runs both with a fresh instance per
     request instead, and checks that nothing lasts.
-  - App state (`state` in the summary): a counter app on several warm
-    instances answers each press, then a reload, with the new count; a
-    resent `incr` counts once; a cached read that raced a write does not
-    keep the old rows; five concurrent misses compute once; a value too
-    large to keep is answered; `del` removes a cached entry; a write
-    outside `/api/` clears; a `'user'` entry is each person's own and never
-    stored for guests; values are copied; and they outlive the app's
-    process.
+  - App state (`state` in the summary): the checks the Node copy passes
+    too (`test/state-checks.js` on `test/state-app.js`): each press, then
+    a reload, answers the new count; only a write that succeeds clears; a
+    cached read that raced a write does not keep the old rows; five
+    concurrent misses compute once; a computation that fails is not kept;
+    a value too large to keep is answered; a `'keep'` entry outlasts writes
+    and `del` removes it; a write outside `/api/` clears; `'user'` and
+    `'signed-in'` entries; values are copied; every refusal in the same
+    words; a time to live ends. Then what only the runner has: the reloads
+    reach several warm instances, a resent `incr` counts once, and the
+    values outlive the app's process. The generated starters require
+    `./homeroom/state` and mount it, on both twins.

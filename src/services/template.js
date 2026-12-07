@@ -355,6 +355,17 @@ const USER_DATA_SCRIPT = fs.readFileSync(
   'utf8'
 );
 
+// App state between requests (homeroom/state.js): what an app keeps for its
+// next requests (a cache, a rate limit), with the same operations and rules
+// as the Wasm runner's store, which replaces this file when the app is
+// served from Wasm (runtime/wasm/runner/src/bundle.rs). Every new app gets
+// it, mounted first in server.js, so code can move between the two runtimes
+// unchanged and never needs a module variable that outlives a request.
+const STATE_FILE = {
+  path: 'homeroom/state.js',
+  content: fs.readFileSync(path.join(__dirname, '..', '..', 'app-templates', '_scaffold', 'homeroom', 'state.js'), 'utf8'),
+};
+
 // A ready-made app's live updates: GET /api/changes, an event stream that
 // tells every open screen when a write succeeds (live-updates.js, mounted by
 // server.js), and the page's half that listens and fetches again
@@ -850,6 +861,16 @@ you add a table that keys a person's rows another way (\`author_id\`), add it
 to \`OWNED_BY\`; when a table's \`user_id\` is not the person the row is
 about, add it to \`SKIP\`. Keep the file and its mount in \`server.js\`.
 
+## State between requests
+
+Keep nothing in module variables between requests (a \`Map\`, a counter, a
+cache): copies of the server that run together each have their own. What
+the server keeps for its next requests goes through
+\`require('./homeroom/state')\` (a cache of rows, a rate limit), and what
+must last goes in the database; the top of \`homeroom/state.js\` lists the
+operations. It is Homeroom's file: keep it and its mount in \`server.js\` as
+they are.
+
 ## Offline
 
 Homeroom opens this app with no connection too, but every \`/api/*\` read
@@ -1211,6 +1232,7 @@ value = "build"
     // own look.
     ...require('./design-skill').skillFiles(),
     { path: USER_DATA_PATH, content: USER_DATA_SCRIPT },
+    STATE_FILE,
     ...(starter && starter.ready ? LIVE_FILES : []),
     {
       path: 'server.js',
@@ -1222,6 +1244,10 @@ const jwt = require('jsonwebtoken');
 const app = express();
 const port = process.env.PORT || 3000;
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+
+// What this app keeps between requests (homeroom/state.js): mounted before
+// every route, so it hears each write the app answers and who is asking.
+require('./homeroom/state').mount(app);
 
 // The platform signs user-identity tokens with an RSA private key it never
 // shares. Containers get only the PUBLIC half, so this app can verify who a

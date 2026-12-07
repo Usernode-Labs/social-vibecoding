@@ -91,6 +91,9 @@ function loadScaffoldMiddleware(source, env) {
     // The platform's user-data routes (#5118) verify their own token;
     // tests/scaffold-user-data.test.js covers them.
     if (id === './usernode-user-data') return { mount: () => {} };
+    // App state between requests (homeroom/state.js): its middleware only
+    // remembers the request; tests/homeroom-state.test.js covers it.
+    if (id === './homeroom/state') return { mount: () => {} };
     throw new Error(`scaffold sandbox: unexpected require(${id})`);
   };
   const fakeProcess = { env, exit: () => {}, cwd: () => process.cwd() };

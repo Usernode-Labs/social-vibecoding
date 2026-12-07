@@ -131,4 +131,10 @@ async function cached(key, opts, compute) {
   return JSON.parse(await p);
 }
 
-module.exports = { cached, get, set, del, incr, setIfAbsent, list };
+/** The scaffold's server.js mounts the Node copy before its routes; here the
+ * runner already hears every request, so there is nothing to mount. */
+function mount() {
+  return module.exports;
+}
+
+module.exports = { cached, get, set, del, incr, setIfAbsent, list, mount };
