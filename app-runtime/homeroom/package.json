@@ -1,0 +1,9 @@
+{
+  "name": "homeroom",
+  "private": true,
+  "description": "Homeroom's modules for an app's server, provided by the platform at /node_modules/homeroom in every app container (app-runtime/homeroom/state.js).",
+  "type": "commonjs",
+  "exports": {
+    "./state": "./state.js"
+  }
+}
