@@ -2886,8 +2886,15 @@ async function settleFiling(pool, { app, issueNumber, requester, issue = null, o
   } catch (err) {
     log.warn('homeroom-bot', 'Could not settle a filed request', { app: app && app.slug, issueNumber: n, err: err.message });
   } finally {
+    // The wake is best effort: an injected workflow surface in a focused
+    // caller may not carry it, and the debt (when it was owed) is already
+    // committed, so nothing a person sees depends on this call.
     if (app && Number(app.id) > 0 && Number.isInteger(n) && n > 0) {
-      noteIssueActivity({ appId: app.id, issueNumber: n, reason: 'created' });
+      try {
+        noteIssueActivity({ appId: app.id, issueNumber: n, reason: 'created' });
+      } catch (err) {
+        log.warn('homeroom-bot', 'Could not wake the refresh for a filed request', { app: app.slug, issueNumber: n, err: err.message });
+      }
     }
   }
   void requester;
