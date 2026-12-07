@@ -624,8 +624,52 @@ test('#7322: a quiet re-read counts a join, never makes a link, and the row says
   }
 });
 
-test('#7322: the pane re-reads on the join notice, every 20 seconds in view, and when it comes back', () => {
-  const src = read('frontend/src/features/app-context/invite-pane.tsx');
+// #7465: Clear ended, the pane's one-tap tidy-up. Drawn only when the list
+// has ended links, and posting the sweep route the service pins above.
+test('#7465: Clear ended is drawn only with ended links, and posts the sweep route', async () => {
+  const route = read('src/routes/community-invites.js');
+  assert.match(route, /router\.post\('\/api\/apps\/:slug\/invite-links\/clear-ended', drainGuard, sameOriginBrowserOnly,/);
+  assert.match(route, /invites\.clearEndedInvites\(pool, \{ app, user: req\.user \}\)/);
+  assert.equal(message('agent:appContext.invite.clearEnded'), 'Clear ended');
+  const data = read('frontend/src/features/app-context/invite-data.ts');
+  assert.match(data, /export function inviteClearEndedUrl\(slug: string\): string \{\s+return `\$\{inviteLinksUrl\(slug\)\}\/clear-ended`;\s+\}/);
+  const pane = read('frontend/src/features/app-context/invite-pane.tsx');
+  assert.match(pane, /const clearEnded = async \(\) => \{[\s\S]{0,400}inviteApi\(inviteClearEndedUrl\(slug\), \{ method: 'POST' \}\);\s+await load\(\);/);
+
+  const api = loadTsx('tests/fixtures/invite-pane-api.ts');
+  const row = (over = {}) => ({
+    id: 9, token: 'a'.repeat(22), path: '/invite/' + 'a'.repeat(22), maxUses: null, uses: 0,
+    expiresAt: null, createdAt: '2026-10-05T12:00:00Z', createdBy: null, mine: true,
+    status: 'live', joined: 0, waiting: 0, ...over,
+  });
+  const state = (links) => ({
+    links, manages: false, canCreate: true, grant: 'member',
+    defaults: { days: 0, maxUses: 0 }, limits: { minDays: 1, maxDays: 30, minUses: 1, maxUses: 100 },
+  });
+  const realFetch = global.fetch;
+  try {
+    let answer = state([row()]);
+    global.fetch = async () => ({ ok: true, json: async () => answer });
+    await api.prepareInvite('notes-ab12');
+    const onlyLive = renderToHtml(createElement(api.InvitePane, { slug: 'notes-ab12', label: 'Notes' }));
+    assert.doesNotMatch(onlyLive, /app-invite-clear-ended/, 'nothing ended, no Clear ended');
+    assert.match(onlyLive, /id="app-invite-change-open"/, 'Change is still there');
+    api.forgetPreparedInvite();
+    answer = state([
+      row(),
+      row({ id: 10, token: 'b'.repeat(22), path: '/invite/' + 'b'.repeat(22), status: 'expired', expiresAt: '2026-10-01T00:00:00Z' }),
+    ]);
+    await api.prepareInvite('notes-ab12');
+    const withEnded = renderToHtml(createElement(api.InvitePane, { slug: 'notes-ab12', label: 'Notes' }));
+    assert.match(withEnded, /id="app-invite-clear-ended"/, 'an ended link, so the action is there');
+    assert.match(withEnded, />Clear ended</);
+  } finally {
+    global.fetch = realFetch;
+    api.forgetPreparedInvite();
+  }
+});
+
+test('#7322: the pane re-reads on the join notice, every 20 seconds in view, and when it comes back', () => {  const src = read('frontend/src/features/app-context/invite-pane.tsx');
   const data = read('frontend/src/features/app-context/invite-data.ts');
   const live = read('frontend/src/features/ai/live.ts');
   // The one hook app.js's socket already feeds; the pane adds a listener.

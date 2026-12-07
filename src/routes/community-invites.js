@@ -10,6 +10,9 @@
  *                                                  ended (every such link,
  *                                                  for someone who manages
  *                                                  the project)
+ *   POST   /api/apps/:slug/invite-links/clear-ended  Clear ended: take every
+ *                                                  ended link you can see
+ *                                                  off your list
  *   DELETE /api/invite-links/:id                   turn one off
  *   POST   /api/invite-links/:id/reopen            open one the leaked-link
  *                                                  guard paused again
@@ -174,6 +177,25 @@ function communityInviteRoutes(config) {
       });
     } catch (err) {
       log.error('invites', 'Listing invite links failed', { slug: req.params.slug, err: err.message });
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
+  // Clear ended (#7465): the pane's tidy-up action. Every ended link the
+  // viewer can see (their own, or every link when they manage the project)
+  // is stamped cleared_at, so their next read leaves it out; the rows stay,
+  // so following an old link still says why it ended.
+  router.post('/api/apps/:slug/invite-links/clear-ended', drainGuard, sameOriginBrowserOnly, async (req, res) => {
+    if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
+    try {
+      const app = await appAccess.getAppForUser(pool, req.params.slug, req.user, 'view', appColumns);
+      if (!app) return res.status(404).json({ error: 'App not found' });
+      const done = await invites.clearEndedInvites(pool, { app, user: req.user });
+      if (!done.ok) return res.status(done.status).json({ error: 'Not authenticated' });
+      log.info('invites', 'Ended invite links cleared', { slug: app.slug, by: req.user.username, cleared: done.cleared });
+      return res.json({ ok: true, cleared: done.cleared });
+    } catch (err) {
+      log.error('invites', 'Clearing ended invite links failed', { slug: req.params.slug, err: err.message });
       return res.status(500).json({ error: 'Internal server error' });
     }
   });

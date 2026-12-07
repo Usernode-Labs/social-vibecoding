@@ -19375,6 +19375,21 @@ async function seedStagingInviteChallengeStatuses(pool) {
       `UPDATE community_invites SET revoked_at = NOW() - INTERVAL '1 day'
          WHERE token = 'stagingdemoinvitegone01' AND revoked_at IS NULL`);
 
+    // #7465: one more ended link, expired, so a fresh staging copy's Invite
+    // pane has ended links for Clear ended to sweep. Every boot puts both
+    // ended links back on the list, whatever a previous visit cleared.
+    await pool.query(
+      `INSERT INTO community_invites
+         (token, community_id, app_id, created_by, uses, created_at, expires_at)
+       VALUES ('stagingdemoinviteold001', $1, $2, $3, 0,
+               NOW() - INTERVAL '12 days', NOW() - INTERVAL '5 days')
+       ON CONFLICT (token) DO NOTHING`,
+      [COMMUNITY, APP, VIEWER]
+    );
+    await pool.query(
+      `UPDATE community_invites SET cleared_at = NULL
+        WHERE token IN ('stagingdemoinvitegone01', 'stagingdemoinviteold001')`);
+
     // Whoever invited first: each person counts once, for the FIRST invite
     // they took. The "someone else's invite" person joined through the
     // admin's link a day before they followed the viewer's.

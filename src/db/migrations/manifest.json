@@ -715,6 +715,11 @@
       "id": "charter-branch-is-a-decision",
       "sha256": "4f624d3c93b1cce836cca28123c2fc033e2424cb22c10e24691877a8aa0530b2",
       "schemaSha256": "16d80f35ea8101b5681d880da5b882933d072ef41fb52a5dbaf04a692ebbe7f2"
+    },
+    {
+      "id": "invite-link-cleared",
+      "sha256": "2c72791da2addc15ad1ff767d44a3239bb2fbb161158883d9affd042c852f4f9",
+      "schemaSha256": "b75c21ec846eb2db43853b084187b468f9cd40c96a8863a3e2e974172637cddc"
     }
   ]
 }

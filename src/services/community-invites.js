@@ -16,7 +16,12 @@
  *   listInvites   the viewer's live links plus, for the last 30 days, the
  *                 ones that ended (every such link, for someone who manages
  *                 the project), each with how it ended and what became of
- *                 the people who followed it.
+ *                 the people who followed it. One the viewer cleared is left
+ *                 out (clearEndedInvites), though the link still works out
+ *                 why it is dead if anybody opens it.
+ *   clearEndedInvites  Clear ended: mark every ended link the viewer can see
+ *                 (`cleared_at`), so the list they read next leaves them out.
+ *                 Live and paused links stay, and so does the row.
  *   revokeInvite  its maker, a project admin or a platform admin turns it
  *                 off. People it queued who were not let in yet are cancelled
  *                 with it; people who already joined stay.
@@ -296,17 +301,21 @@ async function listInvites(pool, { app, user }) {
             AND (i.max_uses IS NULL OR i.uses < i.max_uses)
             AND community_invite_maker_holds(i.id))
           -- Ended within the keep window, each by its own clock:
-          OR i.revoked_at > NOW() - make_interval(days => $4::int)
+          OR (i.revoked_at > NOW() - make_interval(days => $4::int)
+            AND i.cleared_at IS NULL)
           OR (i.expires_at IS NOT NULL AND i.expires_at <= NOW()
-            AND i.expires_at > NOW() - make_interval(days => $4::int))
+            AND i.expires_at > NOW() - make_interval(days => $4::int)
+            AND i.cleared_at IS NULL)
           OR (i.max_uses IS NOT NULL AND i.uses >= i.max_uses
             AND EXISTS (
               SELECT 1 FROM community_invite_redemptions x
-               WHERE x.invite_id = i.id AND x.created_at > NOW() - make_interval(days => $4::int)))
+               WHERE x.invite_id = i.id AND x.created_at > NOW() - make_interval(days => $4::int))
+            AND i.cleared_at IS NULL)
           -- A maker who lost standing leaves no end time: kept from when the
           -- link was made.
           OR (NOT community_invite_maker_holds(i.id)
-            AND i.created_at > NOW() - make_interval(days => $4::int))
+            AND i.created_at > NOW() - make_interval(days => $4::int)
+            AND i.cleared_at IS NULL)
         )
         AND ($3::boolean OR i.created_by = $2)
       ORDER BY (CASE
@@ -319,6 +328,31 @@ async function listInvites(pool, { app, user }) {
     [app.id, user?.id || null, manages, ENDED_KEEP_DAYS]
   );
   return { links: rows.map((r) => serializeLink(r, user?.id)), manages };
+}
+
+/**
+ * Clear ended: stamp `cleared_at` on every link that ended and the viewer can
+ * see (their own, or every link when they manage the project, as listInvites
+ * scopes them), so the next list leaves them out. Live and paused links are
+ * not ended and are not touched, and queued redemptions are left alone. The
+ * rows stay, so a cleared link still says why it ended when anyone opens it.
+ * Returns `{ ok: true, cleared }`, or `{ ok: false, status: 401 }` with no
+ * user.
+ */
+async function clearEndedInvites(pool, { app, user }) {
+  if (!user) return { ok: false, status: 401 };
+  const manages = !!(user.canAdminWrite || await appAdmins.canManageApp(pool, app, user));
+  const { rows } = await pool.query(
+    `UPDATE community_invites i SET cleared_at = NOW()
+      WHERE i.app_id = $1 AND i.cleared_at IS NULL
+        AND ($3::boolean OR i.created_by = $2)
+        AND (i.revoked_at IS NOT NULL OR NOT community_invite_maker_holds(i.id)
+             OR (i.expires_at IS NOT NULL AND i.expires_at <= NOW())
+             OR (i.max_uses IS NOT NULL AND i.uses >= i.max_uses))
+     RETURNING i.id`,
+    [app.id, user.id, manages]
+  );
+  return { ok: true, cleared: rows.length };
 }
 
 /**
@@ -1383,6 +1417,7 @@ module.exports = {
   canRevoke,
   createInvite,
   listInvites,
+  clearEndedInvites,
   revokeInvite,
   reopenInvite,
   preview,
