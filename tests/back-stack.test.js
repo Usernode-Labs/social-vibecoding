@@ -482,6 +482,48 @@ test('Q16: a press a surface consumes also passes through a dead record under it
   assert.deepEqual(b.routed, [], 'without the router re-running at the same address');
 });
 
+// 7 Dec 2026: a reload of the Workshop with a row open beside its list. The
+// entry the reload stood on is the panel's record, made by the old document;
+// the reload's first route rewrites it to the page's own address in place
+// and keeps that record's id (AppView._resumePanelAddress), and the Workshop
+// opens the row again, which pushes a record of its own and writes the
+// item's address over it. One Back closes the panel and lands on the page,
+// with the router never re-run: this document did not make the old record,
+// so the press passes through it.
+function reloadedPanel(b, oldRecord) {
+  b.navigate('/app/garden/workshop');
+  b.win.history.pushState(oldRecord, '', '/app/garden/workshop');
+  let closed = 0;
+  b.stack.push(() => { closed += 1; });
+  b.win.history.replaceState(b.win.history.state, '', '/app/garden/dev/issues/7496');
+  b.routed.length = 0;
+  return () => closed;
+}
+
+test('7 Dec 2026: Back from a panel a reload reopened closes it onto the page in one press', () => {
+  for (const navigationApi of [false, true]) {
+    const b = browser({ navigationApi });
+    const closed = reloadedPanel(b, { [DISMISS_STATE_KEY]: 0, [DISMISS_ID_KEY]: 'olddoc:1' });
+    assert.deepEqual(b.urls(), ['#apps', 'app/garden/workshop', 'app/garden/workshop', 'app/garden/dev/issues/7496']);
+
+    b.press();
+
+    assert.equal(closed(), 1, 'the panel closed');
+    assert.equal(b.at, 1, 'on the page itself, not on the reloaded record');
+    assert.deepEqual(b.routed, [], 'and the router never re-ran at the same address');
+  }
+
+  // Why the id is kept: without it, Back stops on the record, and the next
+  // press re-runs the router at the same address and changes nothing.
+  const b = browser();
+  reloadedPanel(b, null);
+  b.press();
+  assert.equal(b.at, 2, 'stopped on the stripped record');
+  b.press();
+  assert.equal(b.at, 1);
+  assert.deepEqual(b.routed, ['https://x.test/app/garden/workshop'], 'a press spent on nothing');
+});
+
 test('Q16: Forward passes through a dead record too, where the browser says which way', () => {
   const b = browser({ navigationApi: true });
   const release = b.stack.push(() => {});
