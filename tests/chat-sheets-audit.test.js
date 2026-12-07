@@ -69,7 +69,8 @@ test('D03: the Invite pane says a link went out on its first Copy or Share, not 
   assert.match(pane, /void inviteApi\(`\/api\/invite-links\/\$\{link\.id\}\/shared`, \{ method: 'POST' \}\)/);
   // The link now carries the "copied" tag (#6540); the sent note still
   // fires on the press itself, before anything else.
-  assert.match(pane, /await navigator\.clipboard\.writeText\(withVia\(url, 'copied'\)\);\n\s*noteSent\(current\);/);
+  // Copied through copyText (#7324): a copy that did not take returns first.
+  assert.match(pane, /const outcome = await copyText\(withVia\(url, 'copied'\)\);\n[\s\S]{0,400}?return;\n\s*\}\n\s*noteSent\(current\);/);
   assert.match(pane, /if \(current\) noteSent\(current\);\n\s*setSentOut\(true\);/);
   const route = read('src/routes/community-invites.js');
   assert.match(route, /router\.post\('\/api\/invite-links\/:id\/shared', drainGuard, sameOriginBrowserOnly,/);
