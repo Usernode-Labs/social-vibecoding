@@ -398,14 +398,22 @@ class RunControl {
   }
 
   // The shots bridge records what it is about to do to both builds for a
-  // change (control_request, upload_file) before it does it; the same thing
-  // again is recorded once.
+  // change (control_request, upload_file, answer_request) before it does it;
+  // the same thing again is recorded once. A request answered is recorded
+  // when the reply is switched on and again, with the hits, when it is
+  // switched off: the entry keeps the larger count.
   noteCondition(raw = {}) {
     try {
       this.assertOpen();
       const { change, ...entry } = shots.condition(this.intent, raw);
       const list = this.conditions.get(change) || [];
-      if (!list.some((existing) => shots.sameCondition(existing, entry))) {
+      const existing = list.find((candidate) => shots.sameCondition(candidate, entry));
+      if (existing) {
+        if (entry.kind === 'request_answered') {
+          const afterHits = Math.max(Number(existing.afterHits) || 0, Number(entry.afterHits) || 0);
+          if (afterHits > 0) existing.afterHits = afterHits;
+        }
+      } else {
         if (list.length >= shots.MAX_CONDITIONS) {
           throw new ShotsControlError('too_many_conditions',
             `${change} already has ${shots.MAX_CONDITIONS} controlled tests and sample files, the most a change shows.`);

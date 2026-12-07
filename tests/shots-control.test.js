@@ -413,6 +413,34 @@ test('what the agent did to both builds is kept with its change, once each, and 
     { code: 'shots_turn_finished', status: 409 });
 });
 
+test('a repeated request_answered keeps the larger count of after hits', () => {
+  const raw = fixtures.motionIntent();
+  raw.stories[0].intent.steps = ['Controlled test: the declared request\'s answer is a fixed reply on both revisions.',
+    'Type what it should do'];
+  raw.stories[0].intent.controlledReply = {
+    path: '/api/apps/suggest-name', method: 'POST', body: { name: 'Swimming Spots Map' },
+  };
+  const run = control({ intent: raw });
+  shootBothSides(run, 'invite-suggestions');
+  const declared = {
+    change: 'invite-suggestions', kind: 'request_answered',
+    request: '/api/apps/suggest-name', method: 'POST', body: { name: 'Swimming Spots Map' },
+  };
+  // Recorded before it is switched on, then again with the hits.
+  assert.deepEqual(run.noteCondition(declared), { recorded: 'invite-suggestions', conditions: 1 });
+  assert.equal(run.noteCondition({ ...declared, afterHits: 0 }).conditions, 1);
+  assert.equal(run.summary().stories.find((story) => story.id === 'invite-suggestions').status, 'skipped',
+    'no after hit yet: the reply was never used');
+  run.noteCondition({ ...declared, afterHits: 2 });
+  run.noteCondition({ ...declared, afterHits: 1 });
+  const story = run.summary().stories.find((candidate) => candidate.id === 'invite-suggestions');
+  assert.equal(story.status, 'ready');
+  assert.deepEqual(story.conditions, [{
+    kind: 'request_answered', request: '/api/apps/suggest-name', method: 'POST',
+    body: '{"name":"Swimming Spots Map"}', afterHits: 2,
+  }], 'one entry, with the larger count');
+});
+
 test('the last refused tool call is kept for the owner\'s diagnostics', () => {
   const run = control();
   assert.equal(run.lastToolFailure, null);

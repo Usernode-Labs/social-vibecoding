@@ -86,17 +86,20 @@ function runHead({ storage, width = 1440, height = 900, textSize = null }) {
   return { props, classes };
 }
 
-// The placeholder is the tile's own size (27 Nov 2026): its two rows lie on the grid's rows, and from 1280px its tile is
-// today's 48px row. It drew the kit's 96px rows in a box held for two of 56px, and ran over what was under it.
+// The placeholder is the tile's own size (27 Nov 2026): its three rows lie on the grid's rows and fill the card exactly
+// (7 Dec 2026: three, the rows the folded launcher draws), and from 1280px its tile is today's 48px row. It drew the
+// kit's 96px rows in a box held short of the page's, and ran over what was under it.
 test('Pinned projects\' placeholder lies on the grid\'s rows, at today\'s tile size', () => {
-  const at = CSS.indexOf('html:root #app-list:not([data-view]) > .animate-pulse {');
+  const at = CSS.indexOf('html:root #app-list:not([data-view]) > .tile-skeleton {');
   assert.ok(at !== -1, 'the placeholder\'s own rule');
-  assert.match(CSS.slice(at, CSS.indexOf('}', at) + 1), /grid-row: span 2;\s*grid-auto-rows: var\(--home-cell-h\);/);
+  assert.match(CSS.slice(at, CSS.indexOf('}', at) + 1), /grid-row: span 3;\s*grid-auto-rows: var\(--home-cell-h\);/);
   const rest = CSS.slice(at);
-  // From 768px the placeholder is a card of its own (#7423), the cell's height with its own 10px padding.
-  assert.match(rest, /@media \(min-width: 1280px\) \{\s*html:root #app-list:not\(\[data-view\]\) > \.animate-pulse > div \{ display: flex; flex-direction: row; align-items: center; gap: 12px; height: var\(--home-cell-h\); padding: 10px 12px; \}\s*html:root #app-list:not\(\[data-view\]\) > \.animate-pulse > div > :first-child \{ width: 48px; height: 48px;/);
-  // Below that width the grid's padding and its 6px gap are the two rows' held height, as before.
-  assert.match(rest, /@media \(max-width: 639\.98px\) \{[^@]*html:root #app-list:not\(\[data-view\]\) \{ min-height: calc\(2 \* var\(--home-cell-h\) \+ 1\.875rem\); \}/);
+  assert.match(rest, /\.tile-skeleton > \.tile-skeleton-card \{\s*background-color: var\(--one-surface\);\s*box-shadow: inset 0 0 0 1px var\(--one-hair\);/,
+    'each placeholder is the card a real tile is drawn in');
+  assert.match(CSS, /@media \(min-width: 1280px\) \{\s*html:root #app-list:not\(\[data-view\]\) > \.tile-skeleton > div \{\s*flex-direction: row;\s*align-items: center;/,
+    'the placeholder is a row from 1280px, as the real tile is, so its lane stays inside the card');
+  assert.match(rest, /@media \(min-width: 1280px\) \{\s*html:root #app-list:not\(\[data-view\]\) > \.tile-skeleton > div \{ gap: 12px; height: 48px; padding: 0 4px; \}\s*html:root #app-list:not\(\[data-view\]\) > \.tile-skeleton > div > :first-child \{ width: 48px; height: 48px;/);
+  assert.match(rest, /@media \(max-width: 639\.98px\) \{[^@]*html:root #app-list:not\(\[data-view\]\) \{ min-height: calc\(3 \* var\(--home-cell-h\) \+ 1\.875rem\); \}/);
 });
 
 // Three more placeholders are the size of what lands (27 Nov 2026): Challenges' held label row is the linked label's

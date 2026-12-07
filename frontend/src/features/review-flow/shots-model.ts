@@ -34,8 +34,12 @@ export type ShotsPersona = 'member' | 'readOnlyAdmin' | 'fullAdmin' | 'guest';
 export type ShotStatus = 'ready' | 'unchanged' | 'skipped' | 'failed';
 
 export interface ShotCondition {
-  kind: 'request_held' | 'request_failed' | 'sample_file';
+  kind: 'request_held' | 'request_failed' | 'request_answered' | 'sample_file';
   request: string | null;
+  /** The request's method: `GET` for a held or failed request, the declared method when answered. */
+  method: string | null;
+  /** A fixed reply's JSON as the author wrote it, cut at 200 characters. */
+  body: string | null;
   files: string[];
 }
 
@@ -129,7 +133,10 @@ export function shotUrl(url: unknown, sessionId: number | null | undefined): str
 
 const MAX_SCREENS = 6;
 const MAX_CLAIMS = 3;
-const CONDITION_KINDS = new Set(['request_held', 'request_failed', 'sample_file']);
+const CONDITION_KINDS = new Set(['request_held', 'request_failed', 'request_answered', 'sample_file']);
+/** A fixed reply as the card prints it: compact JSON, cut at 200 characters. */
+const REPLY_PREVIEW_CHARS = 200;
+const replyPreview = (text: string) => (text.length > REPLY_PREVIEW_CHARS ? `${text.slice(0, REPLY_PREVIEW_CHARS)}…` : text);
 
 function personaOf(value: unknown): ShotsPersona {
   return value === 'read_only_admin' ? 'readOnlyAdmin'
@@ -194,7 +201,12 @@ export function readShots(
         const files = entry.kind === 'sample_file' && Array.isArray(entry.files)
           ? entry.files.filter((name: unknown) => typeof name === 'string' && name) as string[] : [];
         const request = entry.kind !== 'sample_file' && typeof entry.request === 'string' && entry.request ? entry.request : null;
-        return files.length || request ? [{ kind: entry.kind, request, files }] : [];
+        const method = entry.kind === 'request_answered'
+          ? (entry.method === 'POST' ? 'POST' : 'GET')
+          : entry.kind === 'sample_file' ? null : 'GET';
+        const body = entry.kind === 'request_answered' && typeof entry.body === 'string' && entry.body
+          ? replyPreview(entry.body) : null;
+        return files.length || request ? [{ kind: entry.kind, request, method, body, files }] : [];
       })
       : [];
     const viewports = viewportsOf(claim);

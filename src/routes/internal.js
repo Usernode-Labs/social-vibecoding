@@ -24,6 +24,7 @@ const shotsControl = require('../services/shots-control');
 const shotsState = require('../services/shots-state');
 const shotsIdentities = require('../services/shots-identities');
 const shotsReadyStates = require('../services/shots-ready-states');
+const shotsModelCalls = require('../services/shots-model-calls');
 const turnLifecycle = require('../services/turn-lifecycle');
 
 // #6832: what a build is told after it declares that nothing visible changes
@@ -337,7 +338,27 @@ function internalRoutes(_config) {
       );
       if (rows[0]) {
         const selfApp = rows[0].slug === _config.selfAppSlug;
-        advice = shotsReadyStates.declarationAdvice(result.intent, { selfApp });
+        // The change's own code is read too: a route or helper it adds that
+        // calls a model cannot answer on the copies, whatever the claim's
+        // words say (shots-model-calls.js). The worker sends the working
+        // tree's diff first, since a build usually declares before pushing;
+        // otherwise the same revision the shots run will use is read from
+        // GitHub. Best-effort: an unreadable diff leaves no finding.
+        let modelCalls = [];
+        try {
+          const posted = typeof req.body?.changeDiff === 'string'
+            ? req.body.changeDiff.slice(0, shotsModelCalls.MAX_DIFF_CHARS)
+            : null;
+          const diff = posted !== null
+            ? posted
+            : (await shotsModelCalls.readChangeDiff(pool, sessionId, { githubService: github }))?.diff;
+          modelCalls = shotsModelCalls.findModelCalls(diff);
+        } catch (err) {
+          log.warn('internal-api', 'Could not read the change\'s code for model calls', {
+            sessionId, err: err.message,
+          });
+        }
+        advice = shotsReadyStates.declarationAdvice(result.intent, { selfApp, modelCalls });
         warnings = await shotsIdentities.personaWarnings(
           pool, { id: rows[0].id, slug: rows[0].slug }, result.intent, { selfApp }
         );

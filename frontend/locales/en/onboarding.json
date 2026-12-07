@@ -1035,6 +1035,10 @@
     "text": "For example, My New App",
     "description": "Placeholder in the empty name field on the \"What do you want to make?\" screen while the member is describing an idea of their own (not a tier list, game or organizer): an example of a project name."
   },
+  "firstSession.make.nameSuggesting": {
+    "text": "Thinking of a name…",
+    "description": "Grey text in the empty name field on the \"What do you want to make?\" screen while a name is worked out from what the member typed in \"What should it do?\". It is replaced by the name when one arrives."
+  },
   "firstSession.make.needed.blank": {
     "text": "Fill in the blank first.",
     "description": "Error under a ready idea's sentence when the member pressed Make it without typing their own words into the sentence's blank."

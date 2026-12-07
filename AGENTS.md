@@ -234,6 +234,15 @@ is no replay plan to write and nothing to verify locally.
   `Controlled test: deliberately block the declared API GET on both revisions.`
   The shots agent blocks that request on both builds, and people see the
   controlled-test label. Do not use this for a normal success state.
+- For a state a helper model's answer brings (a suggested name, title,
+  short description or summary), declare `intent.controlledReply` with the
+  exact same-origin `/api/` path, `GET` or `POST`, and a JSON body of at most
+  16 KB, and make the first `intent.steps` entry exactly
+  `Controlled test: the declared request's answer is a fixed reply on both revisions.`
+  The browser answers that one request with the body on both builds, so
+  neither build carries a fake and no model is spent. A change declares
+  either this or a controlled failure, never both. If the after build never
+  sends the request, the change is shown as skipped.
 - A change the shots agent cannot reach is shown as skipped with its
   reason, and the other changes still publish. A change it could only show
   in part is published with its note ("Not in these shots: ..."). Either way,

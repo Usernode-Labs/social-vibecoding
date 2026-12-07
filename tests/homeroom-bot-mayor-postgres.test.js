@@ -64,10 +64,12 @@ require.cache[githubId] = {
 const conversations = require('../src/services/conversations');
 const dm = require('../src/services/homeroom-bot-dm');
 const mayor = require('../src/services/homeroom-bot-mayor');
+const profiles = require('../src/services/bot-profiles');
 const progressSvc = require('../src/services/homeroom-bot-progress');
 const homeroomBot = require('../src/services/homeroom-bot');
 const workState = require('../src/services/work-state');
 const followup = require('../src/services/homeroom-bot-followup');
+const limits = require('../src/services/limits');
 const { lookCardKey } = require('../src/workflow/rules/bot-loop.ts');
 
 const CONFIG = { openrouterApiBase: 'https://openrouter.test/api/v1', openrouterOrigin: 'https://test', openrouterDefaultCodexModel: 'z-ai/glm-5.3-flash' };
@@ -161,6 +163,19 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
       await new Promise((resolve) => setTimeout(resolve, 25));
     }
     assert.fail(`timed out waiting: ${what}`);
+  };
+  // A request's machine, as the pipeline leaves it. The bot records the look
+  // an enqueue asks for in the background (enqueueFront waits at most 3 s for
+  // its answer, src/workflow/platform.ts botOwedAndWait), so on a loaded
+  // machine a read that follows an enqueue can meet a row not written yet.
+  // Wait until its event is no longer pending (the projection commits with
+  // the transition), then drain the work states that projection marks.
+  const requestSettled = async (appId, issueNumber, what) => {
+    const key = `request:${Number(appId)}:${Number(issueNumber)}`;
+    await until(async () => (await pool.query(
+      "SELECT 1 FROM wf_events WHERE machine = 'bot-request' AND key = $1 AND status = 'pending' LIMIT 1", [key],
+    )).rows.length === 0, what || `request #${issueNumber}'s look recorded`);
+    await settleWorkStates(pool);
   };
 
   let seq = 0;
@@ -324,7 +339,17 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     // 11 Nov 2026: each request's state is its stored work state, in the
     // words its screens use (services/work-state.js says), with whose move it
     // is and its change: the same row its page draws.
-    const work = await mayor.myWork(pool, { userId: ada.id, settings, deps: { domain: 'app.test' } });
+    // The week its building time is counted over holds still for the read:
+    // a Monday 00:00 UTC boundary cannot move it between two answers.
+    const week = limits.weekStartUtc();
+    const weekStartUtc = limits.weekStartUtc;
+    limits.weekStartUtc = () => week;
+    let work;
+    try {
+      work = await mayor.myWork(pool, { userId: ada.id, settings, deps: { domain: 'app.test' } });
+    } finally {
+      limits.weekStartUtc = weekStartUtc;
+    }
     const by = new Map(work.requests.map((r) => [`${r.project}#${r.number}`, r]));
     assert.deepEqual([by.get('seed-swap#3').status, by.get('seed-swap#3').whoseMove], ['Reading it', 'bot']);
     assert.ok(by.get('seed-swap#3').since, 'and since when');
@@ -549,34 +574,43 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
         }]];
       },
     ], seen);
-    const before = await dm.weeklySpentCents(pool, ada.id);
-    const sent = await turn('what are you working on right now?', chat);
-    const msg = await read(sent);
-    assert.equal(msg.content, 'I\'m sorting Seed swap by date now, and Pin notes is up for a vote.');
-    assert.equal(msg.sender.id, bot.id);
-    const { rows: objects } = await pool.query(
-      'SELECT object_type, object_ref FROM conversation_message_objects WHERE message_id = $1 ORDER BY position',
-      [sent.messageId],
-    );
-    assert.deepEqual(objects.map((o) => `${o.object_type}:${o.object_ref}`), ['github_issue:3', `code_proposal:${proposal.id}`]);
-    assert.equal(seen.length, 2, 'two model calls');
-    assert.equal(seen[0].messages[0].role, 'system');
-    assert.match(seen[0].messages[0].content, /call progress first/);
-    assert.match(seen[0].messages[0].content, /For the whole list of their requests, call my_work/);
-    assert.ok(seen[0].messages.some((m) => m.role === 'user' && /what are you working on/.test(m.content)));
-    // #3769: the bot's own news is marked as the platform's, and nothing in
-    // its history opens with the "[about …]" label it used to copy.
-    assert.ok(seen[0].messages.some((m) => m.role === 'assistant'
-      && m.content.startsWith(`${mayor.AUTOMATIC_LABEL}\n`) && /Seed swap/.test(m.content)),
-      'the bot\'s own news reads as Homeroom\'s');
-    assert.ok(!seen[0].messages.some((m) => typeof m.content === 'string' && /^\[about /.test(m.content)));
-    const { rows: [row] } = await pool.query(
-      'SELECT rounds, tools, input_tokens, output_tokens, cost_usd::float8 AS cost, error FROM homeroom_bot_dm_turns ORDER BY id DESC LIMIT 1',
-    );
-    assert.deepEqual(row, { rounds: 2, tools: ['my_work', 'reply'], input_tokens: 2000, output_tokens: 200, cost: 0.0042, error: null });
-    assert.equal(await dm.weeklySpentCents(pool, ada.id), before);
-    await pool.query('UPDATE homeroom_bot_dm_turns SET cost_usd = 1.25 WHERE id = (SELECT MAX(id) FROM homeroom_bot_dm_turns)');
-    assert.equal(await dm.weeklySpentCents(pool, ada.id), before, 'chatting is not building time: her week is untouched');
+    // The week her building time is counted over holds still across the two
+    // reads: a Monday 00:00 UTC boundary cannot turn 10 into 0 between them.
+    const week = limits.weekStartUtc();
+    const weekStartUtc = limits.weekStartUtc;
+    limits.weekStartUtc = () => week;
+    try {
+      const before = await dm.weeklySpentCents(pool, ada.id);
+      const sent = await turn('what are you working on right now?', chat);
+      const msg = await read(sent);
+      assert.equal(msg.content, 'I\'m sorting Seed swap by date now, and Pin notes is up for a vote.');
+      assert.equal(msg.sender.id, bot.id);
+      const { rows: objects } = await pool.query(
+        'SELECT object_type, object_ref FROM conversation_message_objects WHERE message_id = $1 ORDER BY position',
+        [sent.messageId],
+      );
+      assert.deepEqual(objects.map((o) => `${o.object_type}:${o.object_ref}`), ['github_issue:3', `code_proposal:${proposal.id}`]);
+      assert.equal(seen.length, 2, 'two model calls');
+      assert.equal(seen[0].messages[0].role, 'system');
+      assert.match(seen[0].messages[0].content, /call progress first/);
+      assert.match(seen[0].messages[0].content, /For the whole list of their requests, call my_work/);
+      assert.ok(seen[0].messages.some((m) => m.role === 'user' && /what are you working on/.test(m.content)));
+      // #3769: the bot's own news is marked as the platform's, and nothing in
+      // its history opens with the "[about …]" label it used to copy.
+      assert.ok(seen[0].messages.some((m) => m.role === 'assistant'
+        && m.content.startsWith(`${mayor.AUTOMATIC_LABEL}\n`) && /Seed swap/.test(m.content)),
+        'the bot\'s own news reads as Homeroom\'s');
+      assert.ok(!seen[0].messages.some((m) => typeof m.content === 'string' && /^\[about /.test(m.content)));
+      const { rows: [row] } = await pool.query(
+        'SELECT rounds, tools, input_tokens, output_tokens, cost_usd::float8 AS cost, error FROM homeroom_bot_dm_turns ORDER BY id DESC LIMIT 1',
+      );
+      assert.deepEqual(row, { rounds: 2, tools: ['my_work', 'reply'], input_tokens: 2000, output_tokens: 200, cost: 0.0042, error: null });
+      assert.equal(await dm.weeklySpentCents(pool, ada.id), before);
+      await pool.query('UPDATE homeroom_bot_dm_turns SET cost_usd = 1.25 WHERE id = (SELECT MAX(id) FROM homeroom_bot_dm_turns)');
+      assert.equal(await dm.weeklySpentCents(pool, ada.id), before, 'chatting is not building time: her week is untouched');
+    } finally {
+      limits.weekStartUtc = weekStartUtc;
+    }
   });
 
   await t.test('an answer in her own words is drafted, and posted on the request, first in the queue, on Post it', async () => {
@@ -605,6 +639,7 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     assert.equal(threadPosts[0].msg.thread.ref, 4);
     const question = await conversations.getMessage(pool, ada, opened.conversationId, asked.messageId);
     assert.equal(question.metadata.homeroomBot.status, 'answered');
+    await requestSettled(seeds.id, 4, 'her answer queued first');
     const { rows: [q] } = await pool.query('SELECT priority, reason FROM homeroom_bot_queue WHERE app_id = $1 AND issue_number = 4', [seeds.id]);
     assert.deepEqual(q, { priority: 0, reason: 'dm_answer' });
     const { rows: objects } = await pool.query('SELECT object_ref FROM conversation_message_objects WHERE message_id = $1', [sent.messageId]);
@@ -665,6 +700,7 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     assert.deepEqual(issue, { created_by: ada.id, title: 'Add a search box' });
     const { rows: [mine] } = await pool.query('SELECT user_id FROM homeroom_bot_requesters WHERE app_id = $1 AND issue_number = $2', [notes.id, n]);
     assert.equal(mine.user_id, ada.id, 'recorded as hers, so its news reaches her DM');
+    await requestSettled(notes.id, n, 'the filed request queued');
     const { rows: [queued] } = await pool.query('SELECT priority FROM homeroom_bot_queue WHERE app_id = $1 AND issue_number = $2', [notes.id, n]);
     assert.equal(queued.priority, 0, 'a project the bot acts on looks at it next');
     assert.ok(systemMessages.some((m) => m.thread?.ref === n), 'its thread opens with where it came from');
@@ -829,11 +865,13 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     assert.equal(created.length, before, 'no second issue on GitHub');
     const { rows: [requester] } = await pool.query('SELECT user_id FROM homeroom_bot_requesters WHERE app_id = $1 AND issue_number = 977', [notes.id]);
     assert.equal(requester?.user_id, ada.id, 'its requester recorded, so its news reaches her DM');
+    await requestSettled(notes.id, 977, 'the recovered request queued');
     const { rows: queued } = await pool.query('SELECT id FROM homeroom_bot_queue WHERE app_id = $1 AND issue_number = 977', [notes.id]);
     assert.equal(queued.length, 1, 'and it is queued');
     assert.equal(filed.queueId, lookCardKey(notes.id, 977, 1), 'under the key its first look\'s card will have');
     // Once more: still one of each.
     await mayor.fileRequest(pool, CONFIG, { user: ada, app: notes, title: 'Dark notes', details: 'x', settings, fileKey: 'dm-action:recover' });
+    await requestSettled(notes.id, 977, 'the retried request queued');
     assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM homeroom_bot_queue WHERE app_id = $1 AND issue_number = 977', [notes.id])).rows[0].n, 1);
     await forgetRequests(notes.id, 977);
     await pool.query('DELETE FROM homeroom_bot_requesters WHERE app_id = $1 AND issue_number = 977', [notes.id]);
@@ -921,6 +959,7 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     assert.equal(created.length, before + 1, 'filed once');
     const { rows: [after] } = await pool.query('SELECT status, issue_number FROM bot_cards WHERE id = $1', [action.id]);
     assert.equal(after.status, 'done');
+    await requestSettled(notes.id, after.issue_number, 'the retried tap queued');
     const { rows: queued } = await pool.query('SELECT id FROM homeroom_bot_queue WHERE app_id = $1 AND issue_number = $2', [notes.id, after.issue_number]);
     assert.equal(queued.length, 1, 'and queued');
     assert.equal(tries, 2);
@@ -1186,6 +1225,7 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     await until(async () => (await pool.query(
       'SELECT started_at FROM homeroom_bot_queue WHERE app_id = $1 AND issue_number = 4', [seeds.id],
     )).rows[0]?.started_at != null, '#4 granted its read');
+    await requestSettled(seeds.id, 4, '#4\'s look recorded');
     const first = await read();
     const by = new Map(first.rightNow.map((e) => [`${e.project}#${e.number}`, e]));
     const building = by.get('seed-swap#3');
@@ -1294,7 +1334,9 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     };
     const sent = await turn('how far along are you?', chat);
     assert.equal((await read(sent)).content, 'Ear trainer is still being set up.');
-    assert.deepEqual(asks.map((a) => a.max), [mayor.MAX_OUTPUT_TOKENS, mayor.RETRY_OUTPUT_TOKENS]);
+    // #7493: the round offers write_artifact, so it asks with the artifact's
+    // room; the cut-off retry gets twice that.
+    assert.deepEqual(asks.map((a) => a.max), [profiles.ARTIFACT_LIMITS.outputTokens, profiles.ARTIFACT_LIMITS.retryOutputTokens]);
     assert.match(asks[0].session, new RegExp(`^hrbot-dm-${ada.id}-\\d+$`), 'a provider route of this turn, not of every turn of hers');
     assert.equal(asks[1].session, `${asks[0].session}-r2`);
     const { rows: [row] } = await pool.query('SELECT error FROM homeroom_bot_dm_turns ORDER BY id DESC LIMIT 1');
@@ -1453,7 +1495,13 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     assert.match(plain.messages[0].content, /\n\nTHIS ANSWER\nThis time your only tool is reply/);
     // #3772: no request of the turn narrows the providers it may go to.
     assert.ok(seen.every((r) => r.parallelToolCalls === null), 'parallel_tool_calls is never sent');
-    assert.ok(seen.every((r) => r.timeoutMs === mayor.REQUEST_TIMEOUT_MS));
+    // #7493: a round whose tools offer write_artifact may write a page, so it
+    // takes the artifact's clock. The plain answer offers reply only, so it
+    // keeps the chat's.
+    for (const r of seen) {
+      const writes = (r.tools || []).some((tl) => tl.function.name === 'write_artifact');
+      assert.equal(r.timeoutMs, writes ? profiles.ARTIFACT_LIMITS.requestTimeoutMs : mayor.REQUEST_TIMEOUT_MS);
+    }
     assert.ok(plain.messages.length <= 9, 'the newest messages only');
     assert.deepEqual(plain.messages.at(-1), { role: 'user', content: EVAN }, 'her message last, as words');
     assert.equal(new Set(seen.map((r) => r.sessionId)).size, seen.length, 'every request on its own route');
@@ -1734,6 +1782,7 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
       'her own words, and the change as the bot understood it, said to be that');
     assert.equal(result.drafted.endsWith(threadPosts[0].msg.content), true, 'the model is told exactly what would be posted');
     // Its follow-up is first in the queue: the loop's follow-up lane takes it.
+    await requestSettled(notes.id, 5, 'the revised follow-up queued');
     const row = await queueRow();
     assert.deepEqual({ ...row, started_at: undefined }, { priority: 0, reason: 'dm_revise', requested_by: ada.id, started_at: undefined });
     assert.equal(row.started_at, null, 'waiting for her burst to settle');
@@ -1768,6 +1817,7 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     await pool.query(`UPDATE chat_messages SET created_at = NOW() - INTERVAL '1 minute' WHERE id = $1`, [settledMessage]);
     await platform.botRefresh(null);
     await until(async () => (await queueRow())?.started_at != null, 'the follow-up granted');
+    await requestSettled(notes.id, 5, 'the follow-up recorded as running');
     // A follow-up on that proposal, on its session: it holds no read of the
     // project up.
     const { rows: [granted] } = await pool.query(
@@ -2039,6 +2089,7 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     assert.equal(threadPosts[0].msg.thread.ref, 6);
     assert.equal(threadPosts[0].msg.content,
       'add to the share request that it should be by link\n\n(Sent in a chat with Homeroom bot. What they asked to add, as Homeroom bot understood it: Share by link, not by email.)');
+    await requestSettled(notes.id, 6, 'the posted comment queued');
     const { rows: [q] } = await pool.query('SELECT priority, reason FROM homeroom_bot_queue WHERE app_id = $1 AND issue_number = 6', [notes.id]);
     assert.deepEqual(q, { priority: 0, reason: 'dm_comment' });
 
@@ -2058,6 +2109,7 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     assert.equal(started.ok, true);
     assert.equal(started.when, 'It is the next thing you start.');
     assert.ok(started.status, 'and where it stands');
+    await requestSettled(notes.id, 6, 'the started request queued');
     const { rows: [q] } = await pool.query('SELECT priority, reason, requested_by FROM homeroom_bot_queue WHERE app_id = $1 AND issue_number = 6', [notes.id]);
     assert.deepEqual(q, { priority: 0, reason: 'dm_start', requested_by: ada.id });
     // Already built and up for a vote: changed with revise_proposal instead.
@@ -2083,6 +2135,7 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     assert.equal(hers.ok, true, hers.error);
     assert.equal(hers.lastTime, undefined, 'the go-ahead is decided, so it is not asked for again');
     assert.match(hers.goAhead, /Their go-ahead is recorded: what you left for them to decide last time is decided/);
+    await requestSettled(notes.id, 6, 'her go-ahead queued');
     const { rows: [q] } = await pool.query(
       'SELECT priority, reason, requested_by FROM homeroom_bot_queue WHERE app_id = $1 AND issue_number = 6', [notes.id],
     );
@@ -2095,6 +2148,7 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     assert.equal(his.ok, true, his.error);
     assert.equal(his.goAhead, undefined);
     assert.match(his.lastTime, /^Last time, you left it for a person to decide/);
+    await requestSettled(notes.id, 6, 'his start queued');
     const { rows: [sq] } = await pool.query(
       'SELECT priority, reason, requested_by FROM homeroom_bot_queue WHERE app_id = $1 AND issue_number = 6', [notes.id],
     );
@@ -2129,12 +2183,14 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
       [notes.id, `part:${notes.id}:6:${run.id}`],
     );
     assert.ok(partIssue, 'the part is keyed by the run, so a second yes finds it');
+    await requestSettled(notes.id, partIssue.github_issue_number, 'the part queued');
     const { rows: [partQueued] } = await pool.query(
       'SELECT reason, requested_by FROM homeroom_bot_queue WHERE app_id = $1 AND issue_number = $2',
       [notes.id, partIssue.github_issue_number],
     );
     assert.equal(partQueued?.reason, 'dm_start');
     assert.equal(Number(partQueued?.requested_by), ada.id);
+    await requestSettled(notes.id, 6, 'the original\'s look recorded');
     const { rows: queued } = await pool.query(
       'SELECT 1 FROM homeroom_bot_queue WHERE app_id = $1 AND issue_number = 6', [notes.id],
     );
@@ -2154,6 +2210,7 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     const again = await mayor.startRequest(pool, ctx(), { project: 'note-board', number: 6 });
     assert.notEqual(again.code, 'go_ahead_cannot');
     assert.equal(again.ok, true, JSON.stringify(again));
+    await requestSettled(notes.id, 6, 'the go-ahead queued again');
     const { rows: reread } = await pool.query(
       'SELECT 1 FROM homeroom_bot_queue WHERE app_id = $1 AND issue_number = 6', [notes.id],
     );
@@ -2187,6 +2244,7 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     await pool.query('INSERT INTO community_members (community_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [notes.community_id, sam.id]);
     const his = await mayor.startRequest(pool, ctx({ ...sam, isAdmin: false }), { project: 'note-board', number: 6 });
     assert.equal(his.ok, true, his.error);
+    await requestSettled(notes.id, 6, 'his start queued');
     const { rows: [q] } = await pool.query(
       'SELECT payer_user_id, held_until, reason FROM homeroom_bot_queue WHERE app_id = $1 AND issue_number = 6', [notes.id],
     );

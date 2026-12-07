@@ -77,7 +77,7 @@ test('planner origin list rejects stale or malformed hosted-app catalogs', () =>
 });
 
 const SHOTS_TOOLS = ['get_brief', 'save_shot', 'finish_shots', 'save_clip', 'skip_change', 'note_change', 'note_problem', 'fail_request',
-  'control_request', 'upload_file'];
+  'answer_request', 'control_request', 'upload_file'];
 const RETIRED_TOOLS = /evidence_(?:get_context|run_plan|finish|capture|report_blocker|set_request_failure|reset_pair|reset_side)/;
 
 // Run the real config writer against a temporary state directory.
@@ -1095,6 +1095,75 @@ test('fail_request only toggles an API path a change declared', async (t) => {
   assert.equal(control.path, '/__usernode_shots_control/request-failure');
   assert.equal(control.headers['x-shots-control-token'], 'c'.repeat(64));
   assert.deepEqual(JSON.parse(control.body), { path: '/api/lists/demo', enabled: true });
+});
+
+// A state a helper model's answer brings (a suggested project name) has no
+// model key on the pair. A change declares the request and its reply
+// (intent.controlledReply); the browser answers it on both builds, and that
+// is recorded before it is switched on.
+test('answer_request answers only a declared reply, recorded before the browsers switch it on', async (t) => {
+  const reply = { path: '/api/apps/suggest-name', method: 'POST', body: { name: 'Swimming Spots Map' } };
+  const bridge = bridgeFixture(t, { declaredChanges: [
+    { id: 'suggest-name', persona: 'member', intent: { animation: 'steps', controlledReply: reply } },
+    { id: 'saved-toast', persona: 'member', intent: { animation: 'motion' } },
+  ] });
+  const refused = await bridge.call('answer_request', { change: 'saved-toast', enabled: true });
+  assert.equal(refused.value.code, 'undeclared_controlled_reply');
+  assert.ok(bridge.calls.every((sent) => sent.path.endsWith('/context')), 'nothing recorded, no browser told');
+
+  const ctl = fs.mkdtempSync(path.join(os.tmpdir(), 'shots-answer-'));
+  const received = [];
+  let recordedFirst = null;
+  let offReply = { ok: true, hits: { before: 0, after: 2 } };
+  const observer = require('node:net').createServer((socket) => {
+    let data = '';
+    socket.on('data', (chunk) => {
+      data += chunk;
+      if (!data.includes('\n')) return;
+      const message = JSON.parse(data);
+      received.push(message);
+      if (message.action === 'answer' && message.on === true) {
+        recordedFirst = bridge.calls.some((sent) => sent.path.endsWith('/condition')
+          && JSON.parse(sent.body).kind === 'request_answered');
+      }
+      socket.end(`${JSON.stringify(message.on === false ? offReply : { ok: true, hits: { before: 0, after: 0 } })}\n`);
+    });
+  });
+  await new Promise((resolve) => observer.listen(path.join(ctl, 'member.sock'), resolve));
+  t.after(() => { observer.close(); fs.rmSync(ctl, { recursive: true, force: true }); });
+  const { tools } = loadBridge({ ...bridge.env, SHOTS_BROWSER_CONTROL_DIR: ctl, SHOTS_BROWSER_CONTROL_TOKEN: 'd'.repeat(64) },
+    bridge.platformFetch);
+  const call = async (args) => {
+    const result = await tools.get('answer_request')(args);
+    return { isError: result.isError === true, value: JSON.parse(result.content[0].text) };
+  };
+
+  const on = await call({ change: 'suggest-name', enabled: true });
+  assert.equal(on.isError, false);
+  assert.deepEqual(on.value.hits, { before: 0, after: 0 });
+  assert.deepEqual(received[0], {
+    action: 'answer', on: true, path: reply.path, method: reply.method,
+    body: JSON.stringify(reply.body), token: 'd'.repeat(64),
+  });
+  assert.equal(recordedFirst, true, 'the reply is recorded before the browser answers with it');
+  assert.deepEqual(JSON.parse(bridge.calls.find((sent) => sent.path.endsWith('/condition')).body), {
+    change: 'suggest-name', kind: 'request_answered', request: reply.path, method: reply.method, body: reply.body,
+  });
+
+  const off = await call({ change: 'suggest-name', enabled: false });
+  assert.equal(off.isError, false);
+  assert.deepEqual(off.value.hits, { before: 0, after: 2 });
+  assert.equal(received.at(-1).on, false);
+  assert.deepEqual(JSON.parse(bridge.calls.at(-1).body), {
+    change: 'suggest-name', kind: 'request_answered', request: reply.path, method: reply.method, body: reply.body,
+    afterHits: 2,
+  });
+
+  // A reply the after build never used is reported as such.
+  offReply = { ok: true, hits: { before: 0, after: 0 } };
+  const never = await call({ change: 'suggest-name', enabled: false });
+  assert.equal(never.value.shown, false);
+  assert.match(never.value.reason, /was never sent on the after build/);
 });
 
 // reloop PR 12's loading and error states and smart-cashier PR 2's skeleton

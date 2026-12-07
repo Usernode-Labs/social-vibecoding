@@ -25,6 +25,7 @@ require('../src/db/pool').getPool = () => ({
 
 const shotsState = require('../src/services/shots-state');
 const shotsIdentities = require('../src/services/shots-identities');
+const github = require('../src/services/github');
 const platformJwt = require('../src/services/platform-jwt');
 const { internalRoutes, IMPACT_NONE_DIAGRAM_NUDGE } = require('../src/routes/internal');
 
@@ -272,4 +273,116 @@ test('#7146: a diagram stored on an earlier turn is kept, and this turn\'s repla
   const redeclared = await post(flow(null));
   assert.equal(redeclared.body.kept, undefined);
   assert.equal(stored.length, 2);
+});
+
+// #7498: the change's own code is read too, so a model call its words do not
+// name still warns the building agent before the shots run starts. PR #7454's
+// claim said only that a name is suggested from what you typed.
+const PR_7454_CLAIM = 'The name field fills with a short name suggested from what you typed.';
+const PR_7454_DIFF = [
+  'diff --git a/src/services/llm.js b/src/services/llm.js',
+  '--- a/src/services/llm.js',
+  '+++ b/src/services/llm.js',
+  '@@ -575,6 +575,7 @@ const HELPER_TIME_LIMIT_MS = Object.freeze({',
+  '   chat_ask: 5000,',
+  '+  suggest_name: 8000,',
+  '   workshop_ask: 6000,',
+  ' });',
+  '@@ -1940,6 +1941,6 @@ async function existingHelper(input) {',
+  '+async function generateProjectName(input) {',
+  '+  const { response } = await helperMessage({ prompt: input });',
+  '+  return response;',
+  '+}',
+  'diff --git a/src/routes/apps.js b/src/routes/apps.js',
+  '--- a/src/routes/apps.js',
+  '+++ b/src/routes/apps.js',
+  '@@ -10,0 +11,5 @@',
+  "+router.post('/api/apps/suggest-name', async (req, res) => {",
+  '+  if (!llm.isEnabled()) return res.json({ name: "Untitled project" });',
+  '+  res.json({ name: await llm.generateProjectName(req.body.prompt) });',
+  '+});',
+].join('\n');
+const prIntent = {
+  version: 1, impact: 'ui', rationale: 'A name is suggested.',
+  stories: [{
+    id: 'suggested-name', persona: 'member', claim: PR_7454_CLAIM,
+    intent: { startPath: '/make', steps: ['Type a name'], checkpoint: 'It is filled in', focus: 'The name field' },
+  }],
+};
+const declareWithDiff = async (url, intent, changeDiff) => {
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${platformJwt.signWorkerToken({ sessionId: 42 })}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({ intent, changeDiff }),
+  });
+  return { status: response.status, body: await response.json() };
+};
+
+test('#7498: a declaration whose code adds a model call is warned about, naming the route, though its words do not', async (t) => {
+  const seen = [];
+  stub(t, shotsState, 'recordIntent', async (_pool, sessionId, raw) => {
+    seen.push({ sessionId, raw });
+    return { accepted: true, unchanged: false, required: true, state: 'planned', intent: raw, runId: null, sessionId };
+  });
+  stub(t, shotsIdentities, 'personaWarnings', async () => []);
+  const url = await serve(t);
+
+  const answered = await declareWithDiff(url, prIntent, PR_7454_DIFF);
+  assert.equal(answered.status, 200);
+  assert.equal(answered.body.ok, true);
+  assert.equal(answered.body.shots.state, 'planned');
+  assert.deepEqual(seen[0], { sessionId: 42, raw: prIntent }, 'the declaration is recorded as sent');
+  assert.equal(answered.body.warnings.length, 1);
+  assert.match(answered.body.warnings[0], /^suggested-name seems to need a live reply from a model/);
+  assert.match(answered.body.warnings[0], /its code adds a model call \(/);
+  assert.match(answered.body.warnings[0], /the route POST \/api\/apps\/suggest-name calls llm\.generateProjectName/);
+  assert.match(answered.body.warnings[0], /or seed the reply in the app's own staging seed \(its IS_STAGING seed\) as the stored message/);
+
+  // A diff with no model call adds no such warning.
+  const quiet = await declareWithDiff(url, prIntent, [
+    'diff --git a/public/app.js b/public/app.js',
+    '--- a/public/app.js',
+    '+++ b/public/app.js',
+    '@@ -1,0 +1,1 @@',
+    '+const heading = "Suggested names";',
+  ].join('\n'));
+  assert.equal(quiet.status, 200);
+  assert.equal(Object.hasOwn(quiet.body, 'warnings'), false);
+});
+
+test('#7498: with no diff sent, the pushed revision is read, and a diff that cannot be read still records', async (t) => {
+  stub(t, shotsState, 'recordIntent', async (_pool, sessionId, raw) => ({
+    accepted: true, unchanged: false, required: true, state: 'planned', intent: raw, runId: null, sessionId,
+  }));
+  stub(t, shotsIdentities, 'personaWarnings', async () => []);
+  const original = appRow;
+  t.after(() => { appRow = original; });
+  const head = 'a'.repeat(40);
+  const base = 'b'.repeat(40);
+  appRow = {
+    id: 7, slug: 'vote-inbox', repo_url: 'https://github.com/Usernode-Labs/vote-inbox',
+    handoff_head_sha: head, handoff_base_sha: base,
+  };
+  const url = await serve(t);
+
+  const read = [];
+  stub(t, github, 'getProposalDiff', async (owner, repo, basehead) => {
+    read.push({ owner, repo, basehead });
+    return { diff: PR_7454_DIFF, fileCount: 2, truncated: false };
+  });
+  const warned = await declare(url, prIntent);
+  assert.equal(warned.status, 200);
+  assert.equal(warned.body.warnings.length, 1);
+  assert.match(warned.body.warnings[0], /POST \/api\/apps\/suggest-name/);
+  assert.deepEqual(read, [{ owner: 'Usernode-Labs', repo: 'vote-inbox', basehead: `${base}...${head}` }],
+    'the same revision the shots run will use');
+
+  stub(t, github, 'getProposalDiff', async () => { throw new Error('GitHub is unreachable'); });
+  const failed = await declare(url, prIntent);
+  assert.equal(failed.status, 200);
+  assert.equal(failed.body.ok, true, 'a declaration is never refused');
+  assert.equal(Object.hasOwn(failed.body, 'warnings'), false, 'an unreadable diff leaves no model warning');
 });

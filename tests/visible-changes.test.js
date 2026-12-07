@@ -262,6 +262,53 @@ test('a controlled failure must lead its steps with the reviewer-visible label',
   assert.equal(shots.parseIntent(candidate).stories[0].intent.controlledFailurePath, '/api/lists/demo');
 });
 
+test('a controlled reply is one exact API request and a small JSON body, led by its label', () => {
+  const reply = { path: '/api/apps/suggest-name', method: 'POST', body: { name: 'Swimming Spots Map' } };
+  const accept = (controlledReply, steps = [shots.CONTROLLED_REPLY_LABEL, 'Type what it should do']) => {
+    const candidate = intent();
+    candidate.stories[0].intent.controlledReply = controlledReply;
+    candidate.stories[0].intent.steps = steps;
+    return shots.safeParseIntent(candidate);
+  };
+  // Accepted: GET and POST, the label first, a body under the cap.
+  assert.equal(accept(reply).ok, true);
+  assert.equal(accept({ ...reply, method: 'GET' }).ok, true);
+  assert.equal(accept({ ...reply, body: [{ name: 'One' }, { name: 'Two' }] }).ok, true);
+  assert.equal(accept({ ...reply, body: { name: 'x'.repeat(shots.MAX_REPLY_BYTES - 20) } }).ok, true);
+
+  // Refused: the label anywhere but first.
+  const noLabel = accept(reply, ['Type what it should do']);
+  assert.equal(noLabel.ok, false);
+  assert.deepEqual(noLabel.errors[0].path, ['stories', '0', 'intent', 'steps', '0']);
+  assert.match(noLabel.errors[0].message, /Controlled test: the declared request's answer is a fixed reply on both revisions\./);
+  assert.equal(accept(reply, ['Type what it should do', shots.CONTROLLED_REPLY_LABEL]).ok, false);
+
+  // Refused: a path that is not one exact same-origin /api/ path.
+  for (const path of ['/api/*', 'https://example.test/api/name', '/app/thing', '/api/name#fragment',
+    '/api/name?access_token=secret']) {
+    assert.equal(accept({ ...reply, path }).ok, false, path);
+  }
+  // Refused: another method, a body over the cap, or something that is not an object or a list.
+  assert.equal(accept({ ...reply, method: 'PUT' }).ok, false);
+  assert.equal(accept({ ...reply, body: { name: 'x'.repeat(shots.MAX_REPLY_BYTES) } }).ok, false);
+  assert.equal(accept({ ...reply, body: 'Swimming Spots Map' }).ok, false);
+  assert.equal(accept({ ...reply, body: null }).ok, false);
+  // Refused: a credential in the body, the same check a path gets.
+  assert.equal(accept({ ...reply, body: { token: 'ghp_abcdefghijklmnop' } }).ok, false);
+  assert.equal(accept({ ...reply, body: { owner: 'someone@real-person.com' } }).ok, false);
+  assert.equal(accept({ ...reply, body: { owner: 'someone@example.test' } }).ok, true);
+
+  // Refused: a change declares a reply or a controlled failure, never both.
+  const both = intent();
+  both.stories[0].intent.controlledReply = reply;
+  both.stories[0].intent.controlledFailurePath = '/api/apps/suggest-name';
+  both.stories[0].intent.steps = [shots.CONTROLLED_REPLY_LABEL];
+  const result = shots.safeParseIntent(both);
+  assert.equal(result.ok, false);
+  assert.ok(result.errors.some((error) => error.path.join('.') === 'stories.0.intent.controlledFailurePath'
+    && /either a controlled reply or a controlled failure/.test(error.message)));
+});
+
 test('needsClip asks for clips only for a motion change', () => {
   const parsed = shots.parseIntent(motionIntent());
   assert.equal(shots.needsClip(parsed.stories[0]), false);

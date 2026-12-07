@@ -768,12 +768,81 @@ test('#7172: a copy whose seeds wrote nothing reaches the brief and the verdict'
     assert.deepEqual(verdict.seeds, brief.changeSeeds.didNothing);
     assert.deepEqual(verdict.verdict.seeds, brief.changeSeeds.didNothing,
       'the published verdict carries them for shot_runs.hard_verdict.seeds');
-    assert.match(verdict.incompleteReason, /Demo data that did not load on the after copy:/);
-    assert.match(verdict.incompleteReason, /seedNothing0 \(failed: no project p0\)/);
-    assert.match(verdict.incompleteReason, /and 2 more/);
+    // Only the failed seed is named; the six that merely skipped stay on the
+    // run's seed notes.
+    assert.match(verdict.incompleteReason, /seedNothing0 failed on the after copy: no project p0/);
+    assert.doesNotMatch(verdict.incompleteReason, /seedNothing1/);
+    assert.doesNotMatch(verdict.incompleteReason, /did not load/);
+    assert.doesNotMatch(verdict.incompleteReason, /and \d+ more/);
   } finally {
     fs.rmSync(checkout, { recursive: true, force: true });
   }
+});
+
+// #7499: a failure's reason names a seed only when the seed bears on it. The
+// copies have no model key (PR #7454), so the change's own sentence is the
+// whole reason; 20 seeds that changed no rows are noise.
+test('a failure for an unrelated cause carries no seed words, only its own sentence', () => {
+  const story = { id: 'one', status: 'failed', reason: 'The copies have no model key, so the suggested project name never appeared.' };
+  const intent = { stories: [{ id: 'one', claim: 'The new project name is suggested' }] };
+  const seeds = {
+    before: Array.from({ length: 20 }, (_, i) => ({ seed: `seedCopy${i}`, outcome: 'nothing', reason: 'changed no rows' })),
+    after: Array.from({ length: 20 }, (_, i) => ({ seed: `seedCopy${i}`, outcome: 'nothing', reason: 'changed no rows' })),
+  };
+  const verdict = orchestrator.verdictOf({
+    summary: {
+      stories: [story], verdict: { passed: false }, readyCount: 0, failedCount: 1,
+      manifestHash: 'x', files: [],
+    },
+    intent,
+    seeds,
+  });
+  assert.equal(verdict.failedReason, shots.failedReason(intent, [story]),
+    'the real sentence is the whole reason');
+  assert.doesNotMatch(verdict.failedReason, /seedCopy|wrote nothing|did not load/);
+  assert.doesNotMatch(verdict.incompleteReason, /seedCopy|wrote nothing|did not load/);
+});
+
+test('a seed the agent cites as the row a change needed is named for that copy only', () => {
+  const verdict = orchestrator.verdictOf({
+    summary: {
+      stories: [{
+        id: 'one', status: 'skipped',
+        reason: 'seed seedX did nothing on the after copy: changed no rows',
+      }],
+      verdict: { passed: false }, readyCount: 0, failedCount: 0, manifestHash: 'x', files: [],
+    },
+    intent: { stories: [] },
+    seeds: {
+      before: [{ seed: 'seedX', outcome: 'nothing', reason: 'changed no rows' }],
+      after: [
+        { seed: 'seedX', outcome: 'nothing', reason: 'changed no rows' },
+        { seed: 'seedY', outcome: 'nothing', reason: 'changed no rows' },
+      ],
+    },
+  });
+  assert.match(verdict.incompleteReason, /seedX wrote nothing on the after copy \(nothing: changed no rows\)/);
+  assert.doesNotMatch(verdict.incompleteReason, /seedY/);
+  assert.doesNotMatch(verdict.incompleteReason, /seedX wrote nothing on the before copy/,
+    'the citation names the after copy, so the before copy is untouched');
+  assert.doesNotMatch(verdict.incompleteReason, /did not load/);
+});
+
+test('a seed that failed is always named, even with nothing citing it', () => {
+  const verdict = orchestrator.verdictOf({
+    summary: {
+      stories: [{ id: 'one', status: 'skipped', reason: 'The seeded request does not exist.' }],
+      verdict: { passed: false }, readyCount: 0, failedCount: 0, manifestHash: 'x', files: [],
+    },
+    intent: { stories: [] },
+    seeds: {
+      before: [{ seed: 'seedBoom', outcome: 'failed', reason: 'its media file is not on the before copy' }],
+      after: [],
+    },
+  });
+  assert.match(verdict.incompleteReason,
+    /seedBoom failed on the before copy: its media file is not on the before copy/);
+  assert.doesNotMatch(verdict.incompleteReason, /did not load/);
 });
 
 // 25 Nov 2026: each browser a run shoots in has a twin for the before side

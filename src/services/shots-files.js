@@ -54,7 +54,9 @@ const MAX_NOTE = 500;
 const MAX_NOTICE = 300;
 const MAX_NOTICES = 5;
 // What the agent did to reach a change's state, at most this many a change.
-const CONDITION_KINDS = Object.freeze(['request_held', 'request_failed', 'sample_file']);
+// `request_answered` says the browser answered the change's declared
+// `intent.controlledReply` on both builds.
+const CONDITION_KINDS = Object.freeze(['request_held', 'request_failed', 'request_answered', 'sample_file']);
 const MAX_CONDITIONS = 4;
 // An element shot taller than this many screens is not one element a person
 // can read on the card, and Chromium can tile the capture of an element far
@@ -255,9 +257,34 @@ function requestPath(value) {
   return planContract.credentialLike(value) || planContract.credentialLike(decoded) ? null : value;
 }
 
+// A reply body as text: the agent sends the declaration's own object (or its
+// text). Null unless it is JSON of an object or a list and is not a
+// credential.
+function replyText(value) {
+  let text = null;
+  if (typeof value === 'string') text = value;
+  else text = planContract.replyBodyText(value);
+  if (typeof text !== 'string') return null;
+  try {
+    const parsed = JSON.parse(text);
+    if (parsed === null || typeof parsed !== 'object') return null;
+  } catch { return null; }
+  if (Buffer.byteLength(text, 'utf8') > planContract.MAX_REPLY_BYTES) return null;
+  return planContract.credentialLike(text) ? null : text;
+}
+
+function sameReplyBody(value, declared) {
+  if (value === declared) return true;
+  try {
+    const left = typeof value === 'string' ? JSON.parse(value) : value;
+    return planContract.canonicalJson(left) === planContract.canonicalJson(declared);
+  } catch { return false; }
+}
+
 // One thing the agent did to both builds to reach a declared change's state:
 // `{ change, kind, request }` for an API GET held or failed, `{ change, kind,
-// files }` for sample files uploaded.
+// request, method, body, afterHits? }` for a declared request answered, and
+// `{ change, kind, files }` for sample files uploaded.
 function condition(intent, raw = {}) {
   const story = changeFor(intent, raw.change);
   const kind = String(raw.kind || '');
@@ -272,6 +299,30 @@ function condition(intent, raw = {}) {
     }
     return { change: story.id, kind, files: [...files] };
   }
+  if (kind === 'request_answered') {
+    // Only the change's own declared reply: the agent cannot invent one.
+    const reply = story.intent ? story.intent.controlledReply : null;
+    if (!reply) {
+      throw new ShotError('invalid_condition', `${story.id} declares no fixed reply; nothing can be recorded as answered for it.`);
+    }
+    const request = requestPath(raw.request);
+    const method = String(raw.method || '');
+    if (!request || request !== reply.path || method !== reply.method) {
+      throw new ShotError('invalid_condition',
+        `The answered request must be this change's declared one: ${reply.method} ${reply.path}.`);
+    }
+    const body = replyText(raw.body);
+    if (!body || !sameReplyBody(raw.body, reply.body)) {
+      throw new ShotError('invalid_condition',
+        'The answer must be exactly the JSON reply this change declares, at most 16 KB, without credentials.');
+    }
+    const afterHits = raw.afterHits == null ? null
+      : Number.isSafeInteger(raw.afterHits) && raw.afterHits >= 0 ? raw.afterHits : null;
+    if (raw.afterHits != null && afterHits == null) {
+      throw new ShotError('invalid_condition', 'afterHits must be a whole number of times or more.');
+    }
+    return { change: story.id, kind, request, method, body, ...(afterHits == null ? {} : { afterHits }) };
+  }
   const request = requestPath(raw.request);
   if (!request) {
     throw new ShotError('invalid_condition', 'The request must be one exact GET path on the app\'s own address, with its query if it has one (for example /api/items?page=1).');
@@ -280,11 +331,13 @@ function condition(intent, raw = {}) {
 }
 
 function sameCondition(a, b) {
-  return a.kind === b.kind && (a.kind === 'sample_file'
-    ? a.files.join('\n') === b.files.join('\n') : a.request === b.request);
+  if (a.kind !== b.kind) return false;
+  if (a.kind === 'sample_file') return a.files.join('\n') === b.files.join('\n');
+  if (a.kind === 'request_answered') return a.request === b.request && a.method === b.method;
+  return a.request === b.request;
 }
 
-// What a stored or served result's conditions may hold: the three kinds,
+// What a stored or served result's conditions may hold: the four kinds,
 // their own fields, nothing else.
 function cleanConditions(value) {
   if (!Array.isArray(value)) return [];
@@ -296,8 +349,21 @@ function cleanConditions(value) {
       return files.length ? { kind: entry.kind, files } : null;
     }
     const request = requestPath(entry.request);
-    return request ? { kind: entry.kind, request } : null;
+    if (!request) return null;
+    if (entry.kind !== 'request_answered') return { kind: entry.kind, request };
+    const method = entry.method === 'GET' || entry.method === 'POST' ? entry.method : null;
+    const body = replyText(entry.body);
+    if (!method || !body) return null;
+    const afterHits = Number.isSafeInteger(entry.afterHits) && entry.afterHits >= 0 ? entry.afterHits : null;
+    return { kind: entry.kind, request, method, body, ...(afterHits == null ? {} : { afterHits }) };
   }).filter(Boolean);
+}
+
+// The fixed reason a change declaring a controlled reply is skipped with when
+// the after build never sent that request: the shots proved nothing.
+function replyNeverSentReason(reply) {
+  return `The declared request (${reply.method} ${reply.path}) was never sent on the after build, `
+    + 'so these shots cannot show its reply.';
 }
 
 // `dense`, for a still saved at more than one device pixel per CSS pixel in
@@ -573,6 +639,18 @@ function summarize(intent, saved, skipped = new Map(), {
   const results = intent.stories.map((story) => {
     const result = resultFor(story);
     const done = cleanConditions(conditions.get(story.id));
+    // A declared fixed reply that the after build never asked for proves
+    // nothing: the change is not shown, whatever was saved. The agent's own
+    // skip or fail still wins.
+    const reply = story.intent ? story.intent.controlledReply : null;
+    if (reply && !skipped.has(story.id)) {
+      const answered = done.some((entry) => entry.kind === 'request_answered'
+        && entry.request === reply.path && entry.method === reply.method && Number(entry.afterHits) > 0);
+      if (!answered) {
+        return { id: story.id, status: 'skipped', reason: replyNeverSentReason(reply),
+          ...(done.length ? { conditions: done } : {}) };
+      }
+    }
     return done.length ? { ...result, conditions: done } : result;
   });
   // A ready change is still published when its before and after are the same
@@ -664,6 +742,7 @@ module.exports = {
   condition,
   sameCondition,
   cleanConditions,
+  replyNeverSentReason,
   stored,
   storedCloseup,
   summarize,

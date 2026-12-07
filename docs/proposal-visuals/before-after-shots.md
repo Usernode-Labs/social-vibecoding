@@ -313,6 +313,7 @@ ignored, and `submit_visual_evidence_plan` no longer exists.
    | `note_problem` | Records a clear problem seen on the after build that is not about the declared change itself (content cut off or off the screen, overlapping text or controls, an error or broken image on screen, a layout that falls apart at the phone size): the change and screen where it shows, one short sentence (at most 300 characters), optionally which after shot shows it (`shot: "screen" \| "element"`), and `alsoBefore`: `true` or `false` from the before shot of the same screen, which the agent takes anyway, or `"unknown"` only when it could not look. The tool requires it, and the platform still reads one left out as `"unknown"`; a note that says `"unknown"` is answered with a `hint` to look at that before shot (now, or once it is taken) and note the problem again. At most five per run; noting the same problem at the same place again updates it, and a sixth is refused (`too_many_notices`) |
    | `skip_change` | Records why a change cannot be shown and withdraws anything saved for it (saving again takes the skip back); without a change id, it skips every change that is not ready. `outcome: "failed"` says the agent did the steps on the after address and the app broke, rather than that these copies cannot reach the state |
    | `fail_request` | Blocks a declared `controlledFailurePath` on both builds |
+   | `answer_request` | Answers a declared `controlledReply` on both builds: the browser replies with the author's fixed JSON to that one request (see "Fixed reply" below) |
    | `control_request` | Holds (a loading state) or fails (an error state) one exact API GET on both builds, for a change that declares no `controlledFailurePath`; recorded first, and shown beside the change's shots (see "Reaching a state the steps cannot" below) |
    | `upload_file` | Chooses Homeroom's sample files where a page's file chooser is open, in the named browser; recorded first, and shown beside the change's shots |
 
@@ -644,6 +645,68 @@ under a ready change, beside "Not in these shots":
 A declared `controlledFailurePath` failed through `control_request` is not
 recorded again: the change's own first step already says so. The connector's
 `get_proposal` carries them in `shotResults[].conditions`.
+
+## Fixed reply
+
+Some features show something a helper model wrote: a suggested project name,
+a title, a short description, a category or a summary. The pair holds no
+model key, on purpose, so the model never answers and these changes could
+not be shot at all. A change can declare one request and one fixed reply
+instead, and the browser answers it on both builds. Nothing in either build
+is faked, and nothing is spent on a model.
+
+The declaration is `intent.controlledReply`, on the change's own intent:
+
+```json
+"controlledReply": {
+  "path": "/api/apps/suggest-name",
+  "method": "POST",
+  "body": { "name": "Swimming Spots Map" }
+}
+```
+
+- One per change. A change declares either a fixed reply or a
+  `controlledFailurePath`, never both.
+- The path follows a controlled failure's rule: one exact same-origin path
+  under `/api/`, with its query if it has one, no wildcard and no fragment.
+  A page that adds a cache-busting parameter is not answered, and the change
+  is shown as skipped as never sent.
+- The method is `GET` or `POST`; the answer is always status 200 and
+  `application/json`, whatever body the page sent (only the method and the
+  URL decide).
+- The body is JSON, one object or one list, at most 16 KB of UTF-8, and it
+  goes through the same credential check as a path: a token, a key or a real
+  person's email address is refused. It is the author's data and the card
+  shows it as such.
+- The first `intent.steps` entry must be exactly
+  `Controlled test: the declared request's answer is a fixed reply on both revisions.`
+
+The shots agent calls `answer_request` with the change and `enabled: true`
+just before the step that sends the request, takes both sides, then calls it
+again with `enabled: false`. Each of the run's browsers installs a route that
+answers only a URL whose origin is one of the pair's two addresses and whose
+path and query are the declared ones; another method or URL falls through to
+the network. The route goes on when the agent switches it on and off once the
+shots are taken.
+
+The reply is recorded with the platform before it is switched on, and again
+with how often it answered on the after build once it is switched off
+(`request_answered` in the change's `conditions`). A change whose declared
+request the after build never sent is shown as skipped, with the reason "The
+declared request (METHOD PATH) was never sent on the after build, so these
+shots cannot show its reply.": shots that never used the reply would prove
+nothing. The agent's own skip or fail still wins. The card prints, under the
+change's shots:
+
+- "**Controlled test:** POST /api/apps/suggest-name was answered on both
+  builds with a fixed reply the author wrote: {\"name\":\"Swimming Spots
+  Map\"}" (compact JSON, cut at 200 characters).
+
+The path is exact, so give it with its query if the page sends one. A
+streamed answer or a WebSocket is not covered: a Homeroom bot reply is still
+made from a stored message (see `src/services/shots-ready-states.js`). It
+works the same hosted and with `npm run shots:dry-run` / `npm run
+shots:pair`, which use the same bridge and the same browser observer.
 
 Not built yet, for the same runs: taking a browser offline and back
 (trading-journal PR 37, mountain-trail PR 13), granting a fixed, fictional

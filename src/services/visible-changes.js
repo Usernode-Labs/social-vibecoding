@@ -29,6 +29,13 @@ const PERSONAS = Object.freeze([
 ]);
 const ANIMATIONS = Object.freeze(['none', 'steps', 'motion']);
 const CONTROLLED_FAILURE_LABEL = 'Controlled test: deliberately block the declared API GET on both revisions.';
+// A change whose visible result is a helper model's answer (a suggested
+// name, title, summary) cannot be shot on copies that hold no model key.
+// Its author declares one request and a fixed reply: the browser answers
+// that request on both copies, and the reviewer sees that it did.
+const CONTROLLED_REPLY_LABEL = "Controlled test: the declared request's answer is a fixed reply on both revisions.";
+const CONTROLLED_REPLY_METHODS = Object.freeze(['GET', 'POST']);
+const MAX_REPLY_BYTES = 16 * 1024;
 const LOCATOR_KINDS = Object.freeze(['testId', 'role', 'label', 'placeholder', 'text', 'css']);
 
 const ID_RE = /^[a-z0-9](?:[a-z0-9_-]{0,94}[a-z0-9])?$/;
@@ -115,6 +122,48 @@ function validControlledFailurePath(value) {
 const controlledFailurePathSchema = relativePathSchema.refine(validControlledFailurePath,
   'Must be one exact GET path on the app\'s own address, with its query if it has one (no fragment or wildcard)');
 
+// The fixed reply's text as it is shown and sent: compact JSON. Null when
+// the value does not serialise (a value with a throwing toJSON).
+function replyBodyText(body) {
+  try {
+    const text = JSON.stringify(body);
+    return typeof text === 'string' ? text : null;
+  } catch { return null; }
+}
+
+// The body the author wrote, as JSON: one object or one list, at most
+// MAX_REPLY_BYTES of UTF-8, and nothing that looks like a credential. It is
+// the author's data, shown to reviewers as such, so the same check a path
+// gets applies to its text.
+const controlledReplyBodySchema = z.union([
+  z.record(z.unknown()),
+  z.array(z.unknown()),
+]).superRefine((body, ctx) => {
+  const text = replyBodyText(body);
+  if (text == null) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Must be JSON an object or a list can hold' });
+    return;
+  }
+  if (Buffer.byteLength(text, 'utf8') > MAX_REPLY_BYTES) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom,
+      message: `Must be at most ${MAX_REPLY_BYTES / 1024} KB of JSON` });
+  }
+  if (credentialLike(text)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom,
+      message: 'Must not contain credentials, tokens, or non-fixture email addresses' });
+  }
+});
+
+// One request, one fixed answer: an exact same-origin /api/ path, GET or
+// POST, answered with status 200 and this JSON body on both copies. Doing
+// it in the browser keeps both builds free of a fake and of a model key.
+const controlledReplySchema = z.object({
+  path: relativePathSchema.refine(validControlledFailurePath,
+    'Must be one exact, same-origin /api/ GET or POST path (optional query, no fragment or wildcard)'),
+  method: z.enum(CONTROLLED_REPLY_METHODS),
+  body: controlledReplyBodySchema,
+}).strict();
+
 function credentialLike(value, fixtureDomains = ['example.test', 'example.invalid', 'test.invalid']) {
   const text = String(value || '');
   if (CREDENTIAL_PATTERNS.some((pattern) => pattern.test(text))) return true;
@@ -159,6 +208,10 @@ const intentSchema = z.object({
   baseState: z.enum(['present', 'not_present']).default('present'),
   animation: z.enum(ANIMATIONS).default('none'),
   controlledFailurePath: controlledFailurePathSchema.optional(),
+  // One request whose answer is a helper model's on a real copy: the browser
+  // answers it with this fixed reply on both builds, so the state it brings
+  // can be shot without either copy holding a model key.
+  controlledReply: controlledReplySchema.optional(),
   // Optional shot-list hints from the author, who already reached this
   // state while building it. They steer the hosted capture agent straight to
   // the screen instead of rediscovering it from the diff; nothing here is
@@ -182,6 +235,16 @@ const storyIntentSchema = storyIntentObject.superRefine((story, ctx) => {
   if (story.intent.controlledFailurePath && story.intent.steps[0] !== CONTROLLED_FAILURE_LABEL) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['intent', 'steps', 0],
       message: `A controlled failure must begin its reviewer-visible steps with: ${CONTROLLED_FAILURE_LABEL}` });
+  }
+  if (story.intent.controlledReply) {
+    if (story.intent.steps[0] !== CONTROLLED_REPLY_LABEL) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['intent', 'steps', 0],
+        message: `A controlled reply must begin its reviewer-visible steps with: ${CONTROLLED_REPLY_LABEL}` });
+    }
+    if (story.intent.controlledFailurePath) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['intent', 'controlledFailurePath'],
+        message: 'A story declares either a controlled reply or a controlled failure, not both' });
+    }
   }
   const names = new Set();
   story.viewports.forEach((viewport, index) => {
@@ -321,6 +384,10 @@ module.exports = {
   PERSONAS,
   ANIMATIONS,
   CONTROLLED_FAILURE_LABEL,
+  CONTROLLED_REPLY_LABEL,
+  CONTROLLED_REPLY_METHODS,
+  MAX_REPLY_BYTES,
+  replyBodyText,
   LOCATOR_KINDS,
   VisibleChangesValidationError,
   validRelativePath,

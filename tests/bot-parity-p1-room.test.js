@@ -11,7 +11,9 @@
 //      2020's laid-out copy rides beside the words), 90
 //      seconds a request, an 8000-character reply, and a prompt that allows
 //      a long, structured answer when they ask for one. The model is chosen
-//      as before.
+//      as before. #7493: a round whose tools offer write_artifact may write
+//      a page in it, so that round asks with the artifact's room instead
+//      (16000, 32000 on a retry, 180 seconds).
 //   2. Sixteen rounds never pass the transport's 100 messages: the oldest
 //      lookups are folded into one note (compactRounds).
 //   3. The transport streams when asked (openrouter.js onDelta), and only then.
@@ -28,6 +30,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const mayor = require('../src/services/homeroom-bot-mayor');
+const profiles = require('../src/services/bot-profiles');
 const realDm = require('../src/services/homeroom-bot-dm');
 const openrouter = require('../src/services/openrouter');
 const { message: catalog } = require('./lib/platform-i18n');
@@ -175,7 +178,14 @@ test('a turn that looks things up for sixteen rounds never sends more than 100 m
   assert.ok(last.tools.some((tl) => tl.function.name === 'reply'), 'it can still answer');
   assert.equal(turn.sent.length, 1);
   assert.equal(turn.sent[0].content, 'It saves each set as you finish it.');
-  assert.ok(seen.every((req) => req.maxOutputTokens === mayor.MAX_OUTPUT_TOKENS), '8000 tokens a round');
+  // #7493: a round whose tools offer write_artifact may write a whole page in
+  // it, so it asks with the artifact's room. A last round offers only
+  // turn-ending tools, so it keeps the chat's 8000.
+  for (const req of seen) {
+    const writes = req.tools.some((tl) => tl.function.name === 'write_artifact');
+    assert.equal(req.maxOutputTokens, writes ? profiles.ARTIFACT_LIMITS.outputTokens : mayor.MAX_OUTPUT_TOKENS,
+      writes ? 'a round offering write_artifact has the artifact\'s room' : '8000 tokens a round');
+  }
 });
 
 // ── 3. The transport streams when asked ──────────────────────────────────
@@ -261,6 +271,22 @@ test('a stream that is cut off, ends at its limit or reports an error fails as a
   const ask = (events) => openrouter.streamChat({ ...base, fetchImpl: fakeFetch(sseBody(events), []) }).then(() => null, (err) => err.code);
   assert.equal(await ask([{ choices: [{ delta: { content: 'Half an ans' } }] }]), 'stream_error', 'no finish reason');
   assert.equal(await ask([{ choices: [{ delta: { content: 'Long' }, finish_reason: 'length' }] }, 'data: [DONE]']), 'output_limit');
+  // #7493: a cut-off answer carries what it had written, so its retry can say
+  // what it was doing.
+  const cut = await openrouter.streamChat({
+    ...base,
+    fetchImpl: fakeFetch(sseBody([
+      {
+        choices: [{
+          delta: { content: 'Here are the first', tool_calls: [{ index: 0, function: { name: 'reply', arguments: '{"text":"rows' } }] },
+          finish_reason: 'length',
+        }],
+      },
+    ]), []),
+  }).then(() => null, (err) => err);
+  assert.equal(cut.code, 'output_limit');
+  assert.equal(cut.partial.content, 'Here are the first');
+  assert.deepEqual(cut.partial.toolCalls.map((c) => [c.function.name, c.function.arguments]), [['reply', '{"text":"rows']]);
   assert.equal(await ask([{ error: { code: 502, message: 'upstream' }, choices: [{ delta: {}, finish_reason: 'error' }] }]), 'provider_error');
   assert.equal(await ask([{ choices: [{ delta: { content: 'Fine.' }, finish_reason: 'stop' }] }]), null);
 });

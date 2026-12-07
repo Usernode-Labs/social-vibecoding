@@ -2155,6 +2155,12 @@ async function runMcp(args, launcherPath) {
         animation: z.enum(['none', 'steps', 'motion']).optional(),
         controlledFailurePath: z.string().min(1).max(512).optional()
           .describe('Only for an error state reached by a failed request: one exact GET path on the app\'s own address, with its query if it has one (for example /api/items?page=1), which the shots agent blocks on both builds.'),
+        controlledReply: z.object({
+          path: z.string().min(6).max(512),
+          method: z.enum(['GET', 'POST']),
+          body: z.union([z.record(z.unknown()), z.array(z.unknown())]),
+        }).strict().optional()
+          .describe('Only for a state a helper model answers (a suggested name, title, short description or summary): the exact same-origin /api/ path, GET or POST, and one JSON reply of at most 16 KB, answered by the browser on both builds. Set the FIRST steps entry exactly to "Controlled test: the declared request\'s answer is a fixed reply on both revisions." Declare either this or controlledFailurePath, not both.'),
         hints: z.object({
           setup: z.string().min(1).max(500).optional(),
           expectText: z.array(z.string().min(1).max(120)).min(1).max(5).optional(),

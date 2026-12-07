@@ -72,13 +72,14 @@ test('#6358: the design turn passes its profile\'s allowance, retry and clock to
   // The picture-look request keeps its own short allowance.
   assert.match(read('src/services/design-bot.js'), /maxOutputTokens: Math\.min\(PICTURE_TOKENS \* pictures\.length \+ 200, DESIGN_OUTPUT_TOKENS\)/);
   // And a whole turn shows it: a design thread's request has the design's
-  // room and clock; an ordinary thread's has the chat's.
+  // room and clock. #7493: an ordinary chat turn offers write_artifact, so
+  // its round has the artifact's room too, before any page is opened.
   const asked = [];
   const rooms = (req) => { asked.push([req.maxOutputTokens, req.timeoutMs]); return { content: '', toolCalls: [callOf('reply', { text: 'Fine.' })] }; };
   const design = { latest: 1, rootId: 500, threadId: 7, state: 'open', surface: 'app', title: 'Recipes', width: 390, height: 844, app: { slug: 'recipebot', name: 'RecipeBot' }, versions: [] };
   await appTurn([rooms], { design, current: { version: 1, html: '<main>Recipes</main>' }, handoff: false }).run;
   await designChatTurn([rooms]).run;
-  assert.deepEqual(asked, [[16_000, 180_000], [8_000, 90_000]]);
+  assert.deepEqual(asked, [[16_000, 180_000], [16_000, 180_000]]);
 });
 
 // ── #6681: the check and the look before a version is shown ──────────────
