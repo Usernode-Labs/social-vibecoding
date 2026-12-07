@@ -5,7 +5,8 @@
 //   - probeUrl: live classification against a throwaway local server,
 //     including same-origin redirect following, redirect caps, and
 //     connection failures.
-//   - probeApp: persists the verdict through the pool.
+//   - probeApp: persists the verdict through the pool, and asks an app
+//     served from Wasm at production's runners with a pass.
 //
 // Run with: node --test tests/shell-probe.test.js
 
@@ -19,8 +20,8 @@ const {
   probeGuest,
   probeApp,
   selectDueApps,
-  appShellUrl,
 } = require('../src/services/shell-probe');
+const { productionTarget } = require('../src/services/application-runtime');
 
 // ─── classifyResponse (pure) ──────────────────────────────────────
 
@@ -200,8 +201,9 @@ test('probeApp: writes the verdict + checked_at through the pool', async () => {
     query: async (sql, params) => { updates.push({ sql: String(sql), params }); return { rows: [] }; },
   };
   try {
-    // probeApp derives the URL from the slug via appShellUrl, which points
-    // at the docker-network container name — unreachable from a unit test.
+    // probeApp derives the URL from the row (application-runtime
+    // productionTarget), which points at the docker-network container name —
+    // unreachable from a unit test.
     // Point the slug's derived host at our local server by probing through
     // probeUrl-compatible plumbing: stub the app row and intercept via a
     // direct URL probe assertion above, then verify persistence here with
@@ -279,36 +281,38 @@ test('probeGuest: nothing is asked without guests, and an open app needs no seco
 const DOCKER_CONFIG = { appRuntime: 'docker' };
 const K8S_CONFIG = { appRuntime: 'kubernetes', kubernetes: { appNamespace: 'social-apps' } };
 
-test('appShellUrl targets the shared-network container name on port 3000 under docker', () => {
+const originOf = async (app, config) => (await productionTarget(config, null, app))?.origin ?? null;
+
+test('the probe targets the shared-network container name on port 3000 under docker', async () => {
   assert.equal(
-    appShellUrl({ id: 7, slug: 'my-app-ab12cd', runtime_kind: 'docker' }, DOCKER_CONFIG),
-    'http://usernode-app-my-app-ab12cd:3000/'
+    await originOf({ id: 7, slug: 'my-app-ab12cd', runtime_kind: 'docker' }, DOCKER_CONFIG),
+    'http://usernode-app-my-app-ab12cd:3000'
   );
 });
 
-test('appShellUrl targets the app Service in the app namespace under kubernetes', () => {
+test('the probe targets the app Service in the app namespace under kubernetes', async () => {
   // Apps live in `appNamespace`, which is NOT the platform's own namespace,
   // so the bare Service name would not resolve. Same `.svc:3000` form
   // application-runtime.probeHealth() uses.
   assert.equal(
-    appShellUrl({ id: 42, slug: 'clear-skies-a1b2c3', runtime_kind: 'kubernetes' }, K8S_CONFIG),
-    'http://sv-app-42-clear-skies-a1b2c3.social-apps.svc:3000/'
+    await originOf({ id: 42, slug: 'clear-skies-a1b2c3', runtime_kind: 'kubernetes' }, K8S_CONFIG),
+    'http://sv-app-42-clear-skies-a1b2c3.social-apps.svc:3000'
   );
 });
 
-test('appShellUrl prefers the runtime_name the deploy actually wrote', () => {
+test('the probe prefers the runtime_name the deploy actually wrote', async () => {
   assert.equal(
-    appShellUrl({ id: 42, slug: 'ignored', runtime_kind: 'kubernetes', runtime_name: 'sv-app-42-pinned' }, K8S_CONFIG),
-    'http://sv-app-42-pinned.social-apps.svc:3000/'
+    await originOf({ id: 42, slug: 'ignored', runtime_kind: 'kubernetes', runtime_name: 'sv-app-42-pinned' }, K8S_CONFIG),
+    'http://sv-app-42-pinned.social-apps.svc:3000'
   );
 });
 
-test('appShellUrl: a row that names no workload gets no guessed host', () => {
+test('the probe: a row that names no workload gets no guessed host', async () => {
   // productionRef() derives rather than validates, so an id-less row would
   // otherwise yield `sv-app-undefined-undefined` — a host that resolves
   // nowhere and would gate the app exactly as the original bug did.
-  assert.equal(appShellUrl({ runtime_kind: 'kubernetes' }, K8S_CONFIG), null);
-  assert.equal(appShellUrl(null, K8S_CONFIG), null);
+  assert.equal(await originOf({ runtime_kind: 'kubernetes' }, K8S_CONFIG), null);
+  assert.equal(await originOf(null, K8S_CONFIG), null);
 });
 
 test('probeApp: no runtime address leaves the stored verdict untouched', async () => {
@@ -319,7 +323,7 @@ test('probeApp: no runtime address leaves the stored verdict untouched', async (
   assert.equal(updates.length, 0, 'writes nothing, so anon_shell_checked_at stays stale and it retries next sweep');
 });
 
-test('selectDueApps reads the runtime columns appShellUrl needs', () => {
+test('selectDueApps reads the runtime columns the address needs', () => {
   // The address comes off runtime_kind/runtime_name; a SELECT that omits
   // them sends every row down the docker branch regardless of its lane.
   const source = require('node:fs').readFileSync(
@@ -339,3 +343,43 @@ test('selectDueApps: boot refreshes prior public verdicts without disturbing sta
   assert.match(calls[0].sql, /self_hosted IS NOT TRUE/);
   assert.match(calls[0].sql, /view_visibility = 'public'/);
 });
+
+// ─── An app served from Wasm ──────────────────────────────────────
+
+// Its container is held asleep (services/wasm-production.js), so its Service
+// answers nothing: once The Best Color was switched, both its verdicts went
+// to 'unknown' and signed-out visitors lost its guest door. The probe asks
+// production's runners instead, as the gate does, each pass with a pass of
+// its own. The stand-in runner answers 502 to a request without one, as
+// production's does.
+test("probeApp: an app served from Wasm is asked at production's runners, each pass with its own pass", withEdgeSecret(async () => {
+  const seen = [];
+  const srv = await serve((req, res) => {
+    seen.push({ url: req.url, pass: req.headers['x-usernode-pass'] || null, token: !!req.headers['x-usernode-token'] });
+    if (!req.headers['x-usernode-pass']) { res.writeHead(502); res.end(); return; }
+    guestAwareApp(req, res);
+  });
+  const kubernetes = require('../src/services/kubernetes');
+  const realOrigin = kubernetes.wasmRunnerOrigin;
+  kubernetes.wasmRunnerOrigin = (_config, { production } = {}) => (production ? srv.url.replace(/\/$/, '') : 'http://previews.invalid');
+  let signed = 0;
+  const production = {
+    servingFor: async (_pool, id) => (id === 42 ? { mod: 'a'.repeat(64), db: 'app_best_color', env: null } : null),
+    signPass: ({ appId }) => `pass-${appId}-${++signed}`,
+  };
+  const updates = [];
+  const pool = { query: async (sql, params) => { updates.push(params); return { rows: [] }; } };
+  try {
+    const app = { id: 42, slug: 'best-color', runtime_kind: 'kubernetes', anon_shell: 'unknown', guest_shell: 'unknown' };
+    assert.equal(await probeApp(pool, app, K8S_CONFIG, { guestsOn: true, production }), 'gated');
+    assert.deepEqual(updates, [['gated', 42, 'public']], 'signed out it asks for an account; a guest may read');
+    assert.deepEqual(seen, [
+      { url: '/', pass: 'pass-42-1', token: false },
+      { url: '/', pass: 'pass-42-2', token: true },
+      { url: '/api/', pass: 'pass-42-2', token: true },
+    ]);
+  } finally {
+    kubernetes.wasmRunnerOrigin = realOrigin;
+    await srv.close();
+  }
+}));

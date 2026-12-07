@@ -39,11 +39,13 @@ platform <──(module by hash)────────────────
   and `X-Usernode-Runtime: wasm`; the gate adds an operation ID to every
   request that is not GET/HEAD/OPTIONS and resends it once, with the same
   ID and `x-usernode-resend: 1`, when the runner fails before sending a
-  response byte. It sends every request of one twin to the same runner, the
-  one that ranks highest for the twin's address (rendezvous hashing), so a
-  runner that comes or goes moves only its own share of twins. When a
-  twin's requests move, the gate ends its live-update streams on the runner
-  it left, and their pages reconnect where its writes now go. A stream
+  response byte. It sends every request of one app database to the same
+  runner, the one that ranks highest for the database the pass names
+  (rendezvous hashing, `src/services/wasm-runner-choice.js`), whatever host
+  the request came in on, so a runner that comes or goes moves only its own
+  share of databases. When a database's requests move, the gate ends its
+  live-update streams on the runner it left, and their pages reconnect
+  where its writes now go. A stream
   (`Accept: text/event-stream`) has a connection of its own, outside the
   pool every other request shares. The resend never goes back to the
   runner that failed: the gate reads the runners' addresses again (it keeps
@@ -285,7 +287,7 @@ shares a process, an address space or a thread with another's.
 | `WASM_DATA_ADDR` | required (previews) | every data service replica, `host:port` of a name that lists them (the headless Service): each database's frames go to one replica (see "Connections"). Looked up again every 10 s in the background and after a failure |
 | `WASM_PROD_PASS_PUBKEY`, `WASM_PROD_DATA_ADDR` | none | in place of the two above, on production's runners (see "Production"). A runner takes one pair, whole, and refuses to start with any of the other |
 | `USERNODE_JWT_PUBLIC_KEY` | none | PEM; `\n` written as two characters is accepted. Without it everyone is signed out |
-| `USERNODE_GUEST_JWT_PUBLIC_KEY` | none | PEM (ES256), for apps that verify guest tokens |
+| `USERNODE_GUEST_JWT_PUBLIC_KEY` | none | PEM (ES256), for apps that verify guest tokens; the platform gives it to both pools where guests exist, as it gives every app container |
 | `WORKERS` | CPUs | the runner's threads |
 | `EPOCH_MS` | 10 | the interrupt tick; a running instance yields each tick |
 | `WASM_CPU_MS`, `WASM_SETUP_CPU_MS` | 2000, 60000 | running time a request (a setup) may use |
@@ -311,6 +313,7 @@ shares a process, an address space or a thread with another's.
 | `WASM_FETCH_TIMEOUT_MS` | 30000 | an app's outside call |
 | `WASM_FETCH_ALLOW_PRIVATE` | 0 | 1 lets apps call private, loopback and link-local addresses (tests only) |
 | `WASM_FETCH_EXTRA_CA` | none | a PEM bundle apps' outside calls trust besides the usual roots (tests only: stand-in providers) |
+| `WASM_PLATFORM_URL` | none | production's runners only (a previews' runner refuses to start with it): the platform's in-network base URL, whose addresses for apps an app may call (see "Production") |
 | `WASM_APP_ENV` | `staging` | the app's `USERNODE_ENV` |
 | `WASM_TEST_HOOKS` | 0 | |
 | `WASM_WARM` | 200 | warm instances (the default), each recycled after N requests; 0: a fresh instance per request (see "Warm instances") |
@@ -451,7 +454,10 @@ SHA and HMAC), `url`, `util`, `http.createServer`, `querystring` and small
 ones, plus `cors`, `body-parser`, `cookie-parser`, `dotenv`, `uuid`,
 `node-fetch`, and `compression`, `helmet` and `morgan` as no-ops.
 
-What differs from the same code on Node, known:
+What differs from the same code on Node, known. Wasm in production reads
+each commit's server code for these before it serves it
+(`src/services/wasm-compat.js`, one rule a gap): a gap closed here removes
+its rule there, and nothing else.
 
 - A request runs the app's top-level code again (cheap), but the writes
   and schema changes it starts there are skipped and answered with no rows:
@@ -461,7 +467,13 @@ What differs from the same code on Node, known:
   while starting is logged only if the start fails.
 - In the entry file, `require.main` is the entry's own module, so an app
   that starts only `if (require.main === module)` starts.
-- In-memory state lasts one request (a cache, a counter, who is listening).
+- In-memory state may or may not be there at the next request (a cache, a
+  counter, who is listening). A warm instance keeps its globals between the
+  requests it serves (see "Warm instances"), but a later request of the same
+  app may run in a fresh instance (the first after a recycle, a let-go or an
+  error, or one that found the warm ones busy) or in another warm one, on
+  this runner or another, each with globals of its own. So a global is a
+  cache that may be empty or stale, never the one copy a container has.
 - Timers fire only while the request waits for its answer, at once (time
   does not pass for them); those left after the answer are dropped.
 - An event stream (`text/event-stream`, live-updates.js) is kept open by
@@ -471,8 +483,9 @@ What differs from the same code on Node, known:
   100 ms), as live-updates.js does on Node. A change the app announces some
   other way (`notify()` from a timer) is not sent: timers do not outlive a
   request here. This needs every write of an app database to reach the
-  runner holding its streams, so the app gate sends each twin to one runner
-  (`scripts/app-gate.js`, `pickRunner`). Gates choose alike from the same
+  runner holding its streams, so the app gate sends each app database to
+  one runner (`scripts/app-gate.js`, `pickRunner`), and the platform's own
+  calls go to the same one. Gates choose alike from the same
   runners, but each passes over a failed runner on its own (30 s): a page
   whose stream went through one gate and its writes through another can
   then miss changes, until a request of its twin reaches the stream's gate
@@ -487,8 +500,10 @@ What differs from the same code on Node, known:
 - No ETag or 304 answers, no `Last-Modified` on static files.
 - An RS256 or ES256 token is checked against Homeroom's keys whatever key
   the app passes to `jsonwebtoken.verify` (the app is only ever given those).
-- Outside calls cannot reach private addresses; a response body is at most
-  16 MiB.
+- Outside calls cannot reach private addresses, apart from the platform's
+  addresses for apps on production's runners (see "Production"); a response
+  body is at most 16 MiB, and a call, like the request it is part of, ends
+  after 30 s.
 - An app's secrets (dapp.json `secrets`) are not passed (the pass's `env`
   could carry them, but it travels in a header).
 
@@ -628,7 +643,10 @@ Production's runners never take test hooks.
 - **Switching on.** The `wasm-production` clock job (every 30 s) hands each
   listed app's production commit (`apps.main_sha`) to a switch: a fresh
   checkout, its declared secrets checked (an app that needs one with a value
-  stays on Node: the runners have none), the stylesheet made by the running
+  stays on Node: the runners have none), its server code read for what the
+  runtime does not give it yet (`src/services/wasm-compat.js`: `Intl`,
+  timers, files the image build makes, and the rest of "What differs" above; an app that uses one stays on Node,
+  with which and where), the stylesheet made by the running
   container, the module built by production's runners, the app's Wasm login made, and
   the release's setup run against the production database. Only then does
   the row say `wasm`; the gate's cache and the platform's are let run out
@@ -637,14 +655,41 @@ Production's runners never take test hooks.
   commit until a release or Try again.
 - **Releases.** A release of a switched app deploys its container asleep (0
   replicas, with the sleep mark), and the job builds and sets up the new
-  commit on Wasm. Until it has, the previous module keeps serving. If it
-  fails, the app goes back to Node: the row says `node` with why, the
-  container is woken, and an unexpected event (`wasm_fell_back`) is recorded
-  for the admins.
+  commit on Wasm, through the same checks. Until it has, the previous
+  module keeps serving. If it fails, the app goes back to Node: the row says
+  `node` with why, the container is woken, and an unexpected event
+  (`wasm_fell_back`) is recorded, which the full admins are told of at the
+  first one (`platform-incident-alerts.js` `KIND_THRESHOLDS`, within the
+  sweep's five minutes), not in the next day's digest.
 - **One runtime at a time.** While an app is on Wasm its container's wake is
   refused, the idle sweep does not wake it, and a container found running
   is put back to sleep. Removing the app from the list routes its address
   back to the container at once and wakes it.
+- **The platform's settings.** A production pass carries what the app's
+  container gets from its tokens (`wasm-production.js` `platformEnv`): the
+  AI proxy and the platform API (`USERNODE_LLM_PROXY_*`,
+  `USERNODE_PLATFORM_API_*`, one token), file storage
+  (`USERNODE_STORAGE_*`) and the groups API (`USERNODE_GROUPS_*`). Their
+  addresses are the platform's in-network ones, and production's runners let
+  an app's calls through to those four paths alone (`fetch.rs`
+  `PLATFORM_APP_PATHS` on `WASM_PLATFORM_URL`: the platform's own scheme,
+  host and port, no redirect followed); every other private address stays
+  closed, and the cluster's policy for production's runners opens the same
+  paths and nothing else. The platform answers them as it answers the
+  container: the call comes from inside the cluster, with the app's token.
+  A pass travels from the gate to a runner only, never to the browser, and
+  the runner hands the app its `env` and nothing else of it. The previews'
+  runners get none of this: a preview's twin gets no token, as a staging
+  container gets none.
+- **The platform's own calls** to a switched app (the shell probe, an
+  account's erasure request, the design bot's read of its built
+  stylesheet) go to production's runners as the gate sends a visitor's: a
+  pass naming its module and database, and an operation ID for a write
+  (`application-runtime.js` `productionTarget`). Its sleeping container
+  would answer nothing. They reach the runner the gate sends the app's
+  database to, read from the runners' headless Service, so a write such as
+  an erasure reaches the runner holding the app's live updates; the runner
+  Service only when no runner is listed.
 - **The modules a row names** (its module and the one before) are kept by
   the module sweep.
 
@@ -684,6 +729,7 @@ apps Wasm serves. It is dropped with the database.
 | `WASM_PROD_PG_HOST`, `WASM_PROD_PG_PORT` | platform (`config.wasmProdPgHost`) | the main Postgres the production data service reaches (5432) |
 | `KUBERNETES_WASM_PROD_RUNNER_REPLICAS` | platform (`config.wasmProdRunnerReplicas`) | production's runners, 2 by default: one a Kata node, so no more than the Kata nodes |
 | `WASM_PROD_PASS_PUBKEY`, `WASM_PROD_DATA_ADDR` | production's runners | in place of `WASM_PASS_PUBKEY` and `WASM_DATA_ADDR`, from production's Secret (`usernode-wasm-prod-keys`), with its own `WASM_RUNNER_TOKEN` |
+| `WASM_PLATFORM_URL` | production's runners | the platform's in-network base URL (`PLATFORM_INTERNAL_URL`), whose addresses for apps an app may call |
 | `WASM_DATA_MODE` | data service | `preview` (the default) or `production` |
 
 Production also needs `WASM_PREVIEWS`' runners, `APP_GATE` and production

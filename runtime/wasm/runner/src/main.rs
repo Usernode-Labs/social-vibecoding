@@ -189,7 +189,7 @@ async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
         log::warn("this system has no lockdown for app processes (Linux only): for development only", json!({}));
     }
     let identity = Arc::new(identity::Identity::new(cfg.jwt_public_key.clone(), cfg.guest_jwt_public_key.clone())?);
-    let fetcher = fetch::Fetcher::new(cfg.fetch_allow_private, cfg.fetch_timeout, cfg.fetch_extra_ca.as_deref())?;
+    let fetcher = fetch::Fetcher::new(cfg.fetch_allow_private, cfg.fetch_timeout, cfg.fetch_extra_ca.as_deref(), cfg.platform_url.as_deref())?;
     if cfg.fetch_extra_ca.is_some() {
         log::warn("WASM_FETCH_EXTRA_CA is set: apps' outside calls trust an extra certificate authority (tests only)", json!({}));
     }

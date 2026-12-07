@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { AdminUI } from './admin-console.js';
+import { ProjectAddField } from './admin-project-field.tsx';
 import { mountLegacyPortal, unmountLegacyPortal } from '../../lib/legacy-portals';
 import { fetchJson, send } from './topochain/api.ts';
-import { Badge, EmptyState, ErrorState, Input, List, ScreenHeader, Skeleton, Toolbar, fmt } from './topochain/ui.tsx';
+import { Badge, EmptyState, ErrorState, List, ScreenHeader, Skeleton, Toolbar, fmt } from './topochain/ui.tsx';
 import type { Column } from './topochain/ui.tsx';
 
 // Wasm runtime (#admin/wasm): which apps Wasm runners serve, production's
@@ -23,10 +24,10 @@ import type { Column } from './topochain/ui.tsx';
 //   Previews     GET/PUT /api/admin/wasm-previews (services/wasm-previews.js):
 //                the projects whose proposals get a Wasm twin.
 //
-// Both lists take a project's slug (or its id) and send ids, looked up
-// through /api/apps/:slug. PERMISSIONS: visible to every admin; every
-// control is gated on AdminConsole.canWrite() here and on requireAdminWrite
-// on the server.
+// Both lists are added to through ProjectAddField (admin-project-field.tsx),
+// which suggests projects by any part of their name or slug and sends ids.
+// PERMISSIONS: visible to every admin; every control is gated on
+// AdminConsole.canWrite() here and on requireAdminWrite on the server.
 
 type ProdState = 'wasm' | 'switching' | 'releasing' | 'failed';
 
@@ -57,50 +58,6 @@ const STATE: Record<ProdState, { label: string; tone: string }> = {
 };
 
 const short = (hash: string | null, n: number) => (hash ? hash.slice(0, n) : '—');
-
-// A project's id from what an admin typed: an id as it is, a slug through
-// the app's own read. null when no project is called that.
-async function projectId(typed: string): Promise<number | null> {
-  const value = typed.trim().toLowerCase();
-  if (/^\d+$/.test(value)) return Number(value);
-  if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(value)) return null;
-  const { ok, data } = await fetchJson(`/api/apps/${encodeURIComponent(value)}`);
-  const id = Number(data?.app?.id);
-  return ok && Number.isSafeInteger(id) && id > 0 ? id : null;
-}
-
-function AddField({ id, placeholder, disabled, onAdd }: {
-  id: string;
-  placeholder: string;
-  disabled: boolean;
-  onAdd: (projectId: number) => Promise<void>;
-}) {
-  const [value, setValue] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const add = async () => {
-    setError(null);
-    const found = await projectId(value);
-    if (found == null) { setError(`No project called ${value.trim() || 'that'}.`); return; }
-    await onAdd(found);
-    setValue('');
-  };
-  return (
-    <>
-      <div className="min-w-[14rem] flex-1">
-        <Input
-          id={id}
-          value={value}
-          placeholder={placeholder}
-          disabled={disabled}
-          onChange={(e) => setValue(e.currentTarget.value)}
-          onKeyDown={(e) => { if (e.key === 'Enter' && value.trim()) add(); }}
-        />
-      </div>
-      <button type="button" className={AdminUI.btn.primarySm} disabled={disabled || !value.trim()} onClick={add}>Add</button>
-      {error ? <p className="w-full text-xs text-red-700 dark:text-red-400" role="alert">{error}</p> : null}
-    </>
-  );
-}
 
 function ProductionPart({ canWrite }: { canWrite: boolean }) {
   const [data, setData] = useState<ProdPayload | null>(null);
@@ -153,10 +110,11 @@ function ProductionPart({ canWrite }: { canWrite: boolean }) {
       </p>
       {canWrite ? (
         <Toolbar>
-          <AddField
+          <ProjectAddField
             id="admin-wasm-production-add"
-            placeholder="Project slug or id"
+            placeholder="Project name, slug or id"
             disabled={busy || ids.length >= data.max}
+            listed={data.apps}
             onAdd={(id) => put([...new Set([...ids, id])])}
           />
         </Toolbar>
@@ -225,8 +183,8 @@ function PreviewsPart({ canWrite }: { canWrite: boolean }) {
       </p>
       {canWrite ? (
         <Toolbar>
-          <AddField id="admin-wasm-previews-add" placeholder="Project slug or id" disabled={busy}
-            onAdd={(id) => put([...new Set([...ids, id])])} />
+          <ProjectAddField id="admin-wasm-previews-add" placeholder="Project name, slug or id" disabled={busy}
+            listed={data.projects} onAdd={(id) => put([...new Set([...ids, id])])} />
         </Toolbar>
       ) : null}
       {note ? <p className="mb-3 text-sm text-red-700 dark:text-red-400" role="alert">{note}</p> : null}

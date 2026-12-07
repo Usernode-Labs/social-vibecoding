@@ -4534,6 +4534,12 @@ html #admin-screen#admin-screen { background-color: var(--stk-surface); color: v
 #admin-screen .adm-seg-opt[aria-checked="true"] { background: color-mix(in srgb, var(--stk-ink) 10%, var(--stk-card)); box-shadow: inset 0 0 0 1px var(--stk-card-line); color: var(--stk-ink); font-weight: 600; }
 #admin-screen .adm-seg-opt:focus-visible { outline: 2px solid var(--stk-focus); outline-offset: 1px; }
 @media (max-width: 767.98px) { #admin-screen .adm-seg-opt { min-height: 38px; } }
+/* Suggestions under a field (AdminUI.suggestList, suggestOption): a card
+   floating over the page, so a dialog's outline and hard edge; the one the
+   keys or the pointer are on is the soft grey of a chosen option. */
+#admin-screen .adm-suggest { border: 1px solid var(--stk-line); border-radius: 12px; background: var(--stk-card); box-shadow: var(--stk-edge); color: var(--stk-ink); }
+#admin-screen .adm-suggest-opt { color: var(--stk-ink); }
+#admin-screen .adm-suggest-opt[aria-selected="true"] { background: color-mix(in srgb, var(--stk-ink) 10%, var(--stk-card)); }
 /* A list's rows (topochain/ui.tsx `List`): the head is a light grey band, a
    row answers the pointer, the
    arrow at its start opens what more there is about it, and that opens as a
@@ -30780,10 +30786,16 @@ body {
   --dev-ws-side-list-w: min(760px, calc(var(--platform-usable-w) - 2 * var(--platform-gutter, 0px) - 616px));
   --dev-ws-side-start: calc(var(--platform-usable-left) * (1 + var(--rtl-sign)) / 2 + var(--platform-usable-right) * (1 - var(--rtl-sign)) / 2);
   /* Where the list starts from that edge, and the gap after it to the
-     panel's box: the List view takes the bot tab's figures (THE WORKSHOP'S
-     LIST STARTS WHERE THE BOT TAB'S DOES). */
+     panel's box: the List view takes the bot tab's inset (THE WORKSHOP'S
+     LIST STARTS WHERE THE BOT TAB'S DOES) and the gap below. */
   --dev-ws-list-inset: calc(var(--platform-gutter, 0px) + 24px);
   --dev-ws-list-gap: 32px;
+  /* ONE GAP BETWEEN THE WORKSHOP'S COLUMNS (7 Dec 2026): between the List's
+     cards and the column's, and between the thread's cards and the preview's
+     (A PREVIEW BESIDE THE WORKSHOP'S COLUMN). The List and the thread stood
+     28px apart and the thread and the artifact 16px; both read this now, so
+     they cannot drift apart again. */
+  --ws-column-gap: 16px;
 }
 #dev-workshop:has(> .dev-ws[data-ws-side-open]) {
   margin-inline-start: 24px; margin-inline-end: 0;
@@ -36701,15 +36713,35 @@ html:root body #dev-workshop:has(> .dev-ws[data-ws-tab="all"][data-ws-list-split
 /* THE WORKSHOP'S LIST STARTS WHERE THE BOT TAB'S DOES (1 Dec 2026). Its
    cards stood 52px after the rail (the page's 24px gutter, #dev-body's 4px
    and the list's own 24px) where the bot tab's stand 16px after it; the
-   gap to the column was already the bot tab's 28px. Both read
-   `--list-edge-gap` now, so the list starts that far in and the column
-   (its box 12px out of its cards) that and its 12px after the list. The
-   list dragged away keeps its own placement (THE LIST DRAGGED AWAY), and a
-   phone has no list beside a column. */
+   gap to the column was the bot tab's 28px. Both read `--list-edge-gap`
+   now, so the list starts that far in. The list dragged away keeps its own
+   placement (THE LIST DRAGGED AWAY), and a phone has no list beside a
+   column.
+   THE GAP TO THE COLUMN IS THE ONE BESIDE THE PREVIEW (7 Dec 2026): the
+   column's cards (its box 12px out of them) start `--ws-column-gap` after
+   the List's, the same gap the thread's cards leave before the preview's.
+   It was the bot tab's 28px, which beside the preview's 16px read as a
+   wider seam. The grip on that line places itself in the middle of the gap
+   it sees (features/dev-board/workshop/side-divider.tsx placeDivider). */
 @media (min-width: 768px) {
   body:has(#dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-list-split]) {
     --dev-ws-list-inset: var(--list-edge-gap, 16px);
-    --dev-ws-list-gap: calc(var(--list-edge-gap, 16px) + 12px);
+    --dev-ws-list-gap: var(--ws-column-gap);
+  }
+}
+/* …AND ITS HEAD STANDS ON THE COLUMN'S TOP LINE (7 Dec 2026). The column
+   beside the List begins 8px under the header (`.dev-ws-side`), and a
+   thread's, a request's and a preview's head cards stand on that line, as
+   the bot tab's do. Pinned, the List's head comes to rest there too: the
+   header's foot (`--ws-pin-top`) and `--ws-head-gap`. At rest it stood 7px
+   lower, 15px under the header: the page sheet's 1px top line (`.dc-lift`),
+   #dev-body's 4px (THE ALL ITEMS BOARD STARTS SOONER) and the Workshop's 10px
+   column gap under the folded place bar. Beside a column the head rests
+   where it pins, so the three tops are one line before the List scrolls and
+   after. The List with no column beside it (under 1180px) keeps its 15px. */
+@media (min-width: 768px) {
+  html:root body:has(#platform-header .header-place-name) #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"][data-ws-list-split] .dev-ws-pane-head {
+    margin-block-start: calc(var(--ws-head-gap) - 1px - 4px - 10px);
   }
 }
 /* The page's gutter on the rail's side is the list's to place, as the bot
@@ -36813,19 +36845,38 @@ html[data-ws-preview="three"] body { --dev-ws-side-list-w: 360px !important; }
   --ws-preview-w: clamp(320px, var(--ws-preview-chosen-w, 50%), calc(100% - 360px));
 }
 #dev-ws-chat:has(> .dev-ws-chat-preview) > .ai-main-pane { flex: 1 1 0; min-width: 0; }
+/* THE PREVIEW STARTS ON THE COLUMN'S TOP LINE (7 Dec 2026). The column
+   (`.dev-ws-side`) begins 8px under the header, and the thread's head card
+   stands on that line (`--pill-top: 0px` on `#dev-ws-chat .dev-private-thread`),
+   as the bot tab's three heads do. The section's 8px top padding put the
+   preview's first card 8px lower, so the artifact's head sat 8px under the
+   thread's. Like the bot tab's `.ai-preview-pane:has(> .detail-card)`, it pads
+   only its far side and its foot, where it ends level with the reply box.
+   Its start pads the rest of the columns' gap (ONE GAP BETWEEN THE
+   WORKSHOP'S COLUMNS): the thread's cards already end 12px before the
+   section (`--thread-gutter`), so the preview's start `--ws-column-gap` after
+   them, the gap the List leaves before the thread. */
 #dev-ws-chat > .dev-ws-chat-preview {
   position: relative; flex: 0 0 var(--ws-preview-w); min-width: 0; min-height: 0;
   display: flex; flex-direction: column;
-  padding: 8px 12px 12px 4px;
+  padding: 0 12px 12px calc(var(--ws-column-gap) - 12px);
 }
-/* The bar stands on the section's inline-start edge, half over the thread and
-   half over the preview, from below the card's rounded corner to its foot: the
-   shared `.side-panel-divider` grip and hover bar, tied to the section rather
-   than to the window. It is never drawn when the preview has the whole
-   screen (the element is not rendered there either; this is the guard). */
+/* The bar stands in the middle of the gap between the thread's cards and the
+   preview's, half over each: the shared `.side-panel-divider` grip, tied to
+   the section rather than to the window. It is never drawn when the preview
+   has the whole screen (the element is not rendered there either; this is
+   the guard).
+   IN THE MIDDLE OF THE GAP, BOTH WAYS (7 Dec 2026). On the section's own edge
+   the grip sat 4px towards the preview, 1px from its card and 9px from the
+   thread's. The gap runs from the thread's cards, 12px before that edge
+   (`--thread-gutter`), for `--ws-column-gap`, so its middle is half the gap
+   on from there, and the bar is centred on that. And it runs from below the
+   card's top corner to above its foot's, so the grip, centred on the bar, is
+   centred on the cards: from below the top corner to the foot it stood 14px
+   under their middle. */
 #dev-ws-chat > .dev-ws-chat-preview > #ws-preview-divider {
-  position: absolute; inset-inline-start: calc(var(--divider-w) / -2); inset-inline-end: auto;
-  top: 28px; bottom: 12px;
+  position: absolute; inset-inline-start: calc(var(--ws-column-gap) / 2 - 12px - var(--divider-w) / 2); inset-inline-end: auto;
+  top: 20px; bottom: calc(12px + 20px);
 }
 #dev-ws-chat > .dev-ws-chat-preview[data-ws-chat-preview="full"] > #ws-preview-divider { display: none; }
 #dev-ws-chat > .dev-ws-chat-preview :is(.detail-card-head, .detail-card-body) {

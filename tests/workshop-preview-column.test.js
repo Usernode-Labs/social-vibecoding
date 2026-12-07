@@ -182,8 +182,111 @@ test('the Workshop: the line between the thread and its preview is a drag bar', 
   assert.match(css, /#dev-ws-chat \{[^}]*--ws-preview-w: clamp\(320px, var\(--ws-preview-chosen-w, 50%\), calc\(100% - 360px\)\);/);
   assert.match(css, /#dev-ws-chat > \.dev-ws-chat-preview \{\s+position: relative; flex: 0 0 var\(--ws-preview-w\);/);
   assert.doesNotMatch(css, /#dev-ws-chat > \.dev-ws-chat-preview \{[^}]*flex: 1 1 50%/);
-  assert.match(css, /#dev-ws-chat > \.dev-ws-chat-preview > #ws-preview-divider \{\s+position: absolute; inset-inline-start: calc\(var\(--divider-w\) \/ -2\); inset-inline-end: auto;\s+top: 28px; bottom: 12px;/);
+  assert.match(css, /#dev-ws-chat > \.dev-ws-chat-preview > #ws-preview-divider \{\s+position: absolute; inset-inline-start: calc\(var\(--ws-column-gap\) \/ 2 - 12px - var\(--divider-w\) \/ 2\); inset-inline-end: auto;\s+top: 20px; bottom: calc\(12px \+ 20px\);/);
   assert.match(css, /#dev-ws-chat > \.dev-ws-chat-preview\[data-ws-chat-preview="full"\] > #ws-preview-divider \{ display: none; \}/);
+});
+
+// 7 Dec 2026: "these aren't lined up? And, the divider bar with the artifact
+// panel isn't centered". At 1920 × 907 the List's head stood at 67, the
+// thread's at 60 and the artifact's at 68; the grip stood 4px towards the
+// artifact in the 16px between the cards (1px from its card, 9px from the
+// thread's) and 14px under their middle. The column's top line, 8px under the
+// header, is the one the thread's head, a request's head, the List's pinned
+// head and the bot tab's three heads already stand on, so the other two move
+// to it, and the bar moves into the middle of the gap. Measured after: all
+// three at 60 (also at 1440, and the thread and the artifact at 1280, where
+// the List steps aside), the grip 5px from each card and level with their
+// middle.
+// Then: "maybe the gap should be slightly less wide on the area between the
+// thread list and the thread? To match between the thread and the
+// artifact?" The List and the thread stood 28px apart (620 → 648), the
+// thread and the artifact 16px. Both gaps read `--ws-column-gap` now: 16px
+// each (620 → 636 and 1260 → 1276), with the List and a thread alone, and
+// with a request in the column, each grip in its gap's middle. These read the
+// figures the arithmetic is made of, so a change to one of them shows here.
+test('the Workshop: the List, the thread and the preview start on one top line, one gap apart, and each grip stands in the middle of its gap', () => {
+  const css = read('public/css/app.css');
+  const px = (s) => { const m = /^(-?\d+(?:\.\d+)?)px$/.exec(s.trim()); assert.ok(m, `a px figure: ${s}`); return Number(m[1]); };
+  const ruleBody = (selectorRe) => { const m = selectorRe.exec(css); assert.ok(m, `rule ${selectorRe}`); return m[1]; };
+
+  // The column's top line: 8px under the header.
+  const side = ruleBody(/\n\.dev-ws-side \{([^}]*)\}/);
+  const sideTop = /top: calc\(var\(--browser-banner-h, 0px\) \+ var\(--platform-header-h, 3\.25rem\) \+ var\(--platform-safe-top, 0px\) \+ (\d+px)\);/.exec(side);
+  assert.ok(sideTop, 'the column starts a gap under the header');
+  const LINE = px(sideTop[1]);
+  assert.equal(LINE, 8);
+
+  // The thread's head card stands on it.
+  assert.match(css, /html:root :is\(#ai-screen, #dev-ws-chat\) \.dev-private-thread:has\(\.dev-thread-card\) \{ --pill-top: 0px; \}/);
+
+  // One gap between the Workshop's columns, declared once.
+  const gapDecls = css.match(/--ws-column-gap: [^;]+;/g) || [];
+  assert.deepEqual(gapDecls, ['--ws-column-gap: 16px;'], 'one figure, declared once');
+  const GAP = 16;
+  assert.match(ruleBody(/\nbody \{([^}]*--dev-ws-list-inset[^}]*)\}/), /--ws-column-gap: 16px;/, 'on body, where the column\'s figures are');
+
+  // The cards inside a column keep 12px from its box (the pages'
+  // `--thread-gutter`), the room for their shadows.
+  assert.match(css, /:is\(#ai-screen, #dev-ws-chat\) \.dev-private-thread \{\s+\/\*[^*]*\*\/\s+--thread-gutter: 12px;/);
+  const gutter = 12;
+
+  // The List to the column: beside the List the gap is the shared one, and
+  // the sheetless column's box starts 12px before it, so its cards start the
+  // gap after the List's.
+  assert.match(css, /@media \(min-width: 768px\) \{\s+body:has\(#dev-workshop > \.dev-ws\[data-ws-tab="all"\]\[data-ws-list-split\]\) \{\s+--dev-ws-list-inset: var\(--list-edge-gap, 16px\);\s+--dev-ws-list-gap: var\(--ws-column-gap\);\s+\}\s+\}/);
+  assert.match(ruleBody(/\nhtml:root \.dev-ws-side:not\(:has\(\.dev-decision\)\) \{([^}]*)\}/), new RegExp(`inset-inline-start: calc\\(var\\(--dev-ws-side-start\\) \\+ var\\(--dev-ws-list-inset\\) \\+ var\\(--dev-ws-side-list-w\\) \\+ var\\(--dev-ws-list-gap\\) - ${gutter}px\\);`), 'the column\'s box reaches back by the cards\' gutter');
+  // Its grip places itself in the middle of the gap it measures.
+  const divider = read('frontend/src/features/dev-board/workshop/side-divider.tsx');
+  assert.match(divider, /: \(rtl \? \(l\.left \+ c\.right\) \/ 2 : \(l\.right \+ c\.left\) \/ 2\);/, 'halfway from the List\'s edge to the column\'s card');
+
+  // The thread to the preview: the thread's cards end `gutter` before the
+  // section, and the section pads the rest of the gap at its start, so the
+  // preview's cards start the same gap after the thread's. Its first card
+  // stands on the column's line: it pads its far side and its foot, not its
+  // top.
+  const section = ruleBody(/\n#dev-ws-chat > \.dev-ws-chat-preview \{([^}]*)\}/);
+  const pad = /padding: (\S+) (\S+) (\S+) calc\(var\(--ws-column-gap\) - (\d+px)\);/.exec(section);
+  assert.ok(pad, 'the preview\'s start pads the rest of the shared gap');
+  const [padTop, , padBottom] = pad.slice(1, 4).map((v) => (v === '0' ? 0 : px(v)));
+  assert.equal(px(pad[4]), gutter, 'what the thread\'s gutter has not already left');
+  const padStart = GAP - gutter;
+  assert.equal(gutter + padStart, GAP, 'thread to preview is the List-to-column gap');
+  assert.equal(padTop, 0, 'the preview\'s head card is on the column\'s top line, level with the thread\'s');
+
+  // The List's head rests where it pins, `--ws-head-gap` under the header's
+  // foot, which is the column's line: the margin takes back what stands above
+  // it at rest (the sheet's 1px line, #dev-body's 4px, the 10px column gap).
+  const headGapRe = /\nhtml:root #dev-workshop \.dev-ws\[data-ws-tab="all"\]\[data-ws-view="list"\] \{ --ws-head-gap: (\d+)px; \}/;
+  assert.match(css, headGapRe);
+  assert.equal(Number(headGapRe.exec(css)[1]), LINE, 'pinned, the List\'s head is on the column\'s line');
+  assert.match(css, /html:root body:has\(#platform-header \.header-place-name\) #dev-workshop \.dev-ws\[data-ws-tab="all"\]\[data-ws-view="list"\] \.dev-ws-pane-head \{ top: calc\(var\(--ws-pin-top, 0px\) \+ var\(--ws-head-gap\)\); \}/);
+  const sheetLine = px(/\n\.dc-lift \{[^}]*border-top: (\d+px) solid var\(--app-sheet-line\);/.exec(css)[1]);
+  const bodyPad = px(/html:root body:has\(#platform-header \.header-place-name\) #dev-body:has\(> #dev-workshop > \.dev-ws\[data-ws-tab="all"\]\) \{ padding-top: (\d+px); \}/.exec(css)[1]);
+  const wsGap = px(/\n\.dev-ws \{ display: flex; flex-direction: column; gap: (\d+px); \}/.exec(css)[1]);
+  const rest = /@media \(min-width: 768px\) \{\s+html:root body:has\(#platform-header \.header-place-name\) #dev-workshop \.dev-ws\[data-ws-tab="all"\]\[data-ws-view="list"\]\[data-ws-list-split\] \.dev-ws-pane-head \{\s+margin-block-start: calc\(var\(--ws-head-gap\) - (\d+px) - (\d+px) - (\d+px)\);\s+\}\s+\}/.exec(css);
+  assert.ok(rest, 'beside a column, the List\'s head rests where it pins');
+  // At rest the head is sheetLine + bodyPad + wsGap under the header, plus
+  // the margin, `--ws-head-gap` less those three: the head gap, the line.
+  assert.deepEqual(rest.slice(1).map(px), [sheetLine, bodyPad, wsGap], 'the margin takes back the sheet\'s line, the page padding and the column gap');
+  assert.equal(sheetLine + bodyPad + wsGap, 15, 'the 15px it stood under the header at rest, 7px under the line');
+
+  // The preview's grip: centred on the bar, whose middle stands in the
+  // middle of the gap, which runs from `gutter` before the section's edge to
+  // `GAP - gutter` after it; and it runs from below the card's top corner to
+  // above its foot's.
+  const radius = px(/#dev-ws-chat > \.dev-ws-chat-preview :is\(\.detail-card-head, \.detail-card-body\) \{\s+border-radius: (\d+px);/.exec(css)[1]);
+  const bar = ruleBody(/\n#dev-ws-chat > \.dev-ws-chat-preview > #ws-preview-divider \{([^}]*)\}/);
+  const at = /inset-inline-start: calc\(var\(--ws-column-gap\) \/ 2 - (\d+px) - var\(--divider-w\) \/ 2\);/.exec(bar);
+  assert.ok(at, 'the bar stands half the shared gap on from the thread\'s cards');
+  assert.equal(px(at[1]), gutter, 'counted from the thread\'s cards, `gutter` before the section');
+  const middle = GAP / 2 - gutter;
+  assert.equal(middle, (-gutter + padStart) / 2, 'the middle of [-gutter, padStart]');
+  assert.notEqual(middle, 0, 'the cards\' insets differ, so the section\'s edge alone is not the middle');
+  const tb = /top: (\d+px); bottom: calc\((\d+px) \+ (\d+px)\);/.exec(bar);
+  assert.ok(tb, 'the bar\'s top and foot');
+  assert.equal(px(tb[1]), padTop + radius, 'from below the card\'s top corner');
+  assert.deepEqual([px(tb[2]), px(tb[3])], [padBottom, radius], 'to above its foot\'s corner');
+  assert.equal(px(tb[1]) - padTop, px(tb[3]), 'the same way in from both of the card\'s ends, so the grip is level with the cards\' middle');
 });
 
 // 4 Dec 2026: NEW CHAT NEVER LEAVES THE PROJECT. Under 1180px (and on a

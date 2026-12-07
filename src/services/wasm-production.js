@@ -51,10 +51,16 @@
 //                of the job closes the others (closeLogins), and a switch
 //                opens it again.
 //
-// What a pass carries is all the app gets: its name, address and the
-// platform's origin. An app that needs app secrets is refused here; one that
-// uses the AI proxy, live updates, timers or sockets is the side-by-side
-// check's to keep off the list.
+// What a pass carries is all the app gets: its name, address, the
+// platform's origin, and the platform's settings its container gets from its
+// tokens (platformEnv: the AI proxy, the platform API, file storage, groups),
+// whose addresses production's runners let it call and nothing else private.
+// Each switch and release reads the commit's server code first (`needs`): an
+// app that needs app secrets, or uses what the runtime does not give it yet
+// (Intl, timers, files the image build makes: wasm-compat.js), stays on Node
+// with that reason. Packages and Node modules the runtime lacks (sockets, child
+// processes) fail the module build. What no scan sees, state an app keeps
+// in memory, is the side-by-side check's to keep off the list.
 
 const crypto = require('crypto');
 const fs = require('fs');
@@ -159,9 +165,54 @@ function productionDb(slug) {
   return isProductionDb(db) ? db : null;
 }
 
-/** What the app finds in process.env beside what the runner sets: as a twin's. */
+/**
+ * The platform's settings a production container gets from its tokens
+ * (app-llm-env.js, app-storage-env.js, app-groups-env.js): the AI proxy
+ * and the platform API on one token, file storage, the groups API. `app`
+ * carries `llm_proxy_token`, `storage_api_token` and `groups_api_token`;
+ * one that is missing leaves its settings out, as a container's deploy
+ * does when it cannot read it. Production's runners let an app's calls
+ * through to these addresses only (WASM_PLATFORM_URL, runner fetch.rs).
+ */
+function platformEnv(app) {
+  const env = {};
+  if (app?.llm_proxy_token) {
+    const llm = require('./app-llm-env');
+    Object.assign(env, {
+      USERNODE_LLM_PROXY_URL: llm.llmProxyBaseUrl(),
+      USERNODE_LLM_PROXY_TOKEN: String(app.llm_proxy_token),
+      USERNODE_PLATFORM_API_URL: llm.platformApiBaseUrl(),
+      USERNODE_PLATFORM_API_V1_URL: `${llm.platformApiBaseUrl()}/v1`,
+    });
+  }
+  if (app?.storage_api_token) {
+    env.USERNODE_STORAGE_URL = require('./app-storage-env').storageBaseUrl();
+    env.USERNODE_STORAGE_TOKEN = String(app.storage_api_token);
+  }
+  if (app?.groups_api_token) {
+    env.USERNODE_GROUPS_URL = require('./app-groups-env').groupsBaseUrl();
+    env.USERNODE_GROUPS_TOKEN = String(app.groups_api_token);
+  }
+  return env;
+}
+
+/**
+ * What the app finds in process.env beside what the runner sets: a twin's
+ * names, and the platform's settings its container would get.
+ */
 function appEnv(app) {
-  return previews.twinEnv(app);
+  return { ...previews.twinEnv(app), ...platformEnv(app) };
+}
+
+/** The app's three tokens, made where it has none yet, as a production deploy makes them. */
+async function platformTokens(pool, appId) {
+  const settled = await Promise.allSettled([
+    require('./app-llm-env').ensureLlmProxyToken(pool, appId),
+    require('./app-storage-env').ensureStorageApiToken(pool, appId),
+    require('./app-groups-env').ensureGroupsApiToken(pool, appId),
+  ]);
+  const [llm, storage, groups] = settled.map((r) => (r.status === 'fulfilled' ? r.value : null));
+  return { llm_proxy_token: llm, storage_api_token: storage, groups_api_token: groups };
 }
 
 // ── Passes ───────────────────────────────────────────────────────────────
@@ -250,7 +301,8 @@ const serving = new WeakMap();
 
 async function readServing(pool) {
   const { rows } = await pool.query(
-    `SELECT w.app_id, w.module, a.slug, a.name FROM wasm_production w JOIN apps a ON a.id = w.app_id
+    `SELECT w.app_id, w.module, a.slug, a.name, a.llm_proxy_token, a.storage_api_token, a.groups_api_token
+       FROM wasm_production w JOIN apps a ON a.id = w.app_id
       WHERE w.runtime = 'wasm' AND a.status = 'running' AND a.self_hosted IS NOT TRUE`);
   const apps = new Map();
   for (const r of rows) {
@@ -283,6 +335,16 @@ async function servingFor(pool, appId) {
     await cache.going;
   }
   return cache.apps.get(Number(appId)) || null;
+}
+
+/**
+ * The ready addresses of production's runners, read from their headless
+ * Service (wasm-runner-choice.js): [] when none is listed or the name does
+ * not resolve. The platform's own calls to a switched app pick among them as
+ * the gate does (application-runtime productionTarget).
+ */
+async function runnerAddresses(config, { lookupRunners = require('./wasm-runner-choice').lookupRunners } = {}) {
+  return lookupRunners(require('./kubernetes').wasmRunnerHost(config, { production: true, pods: true }));
 }
 
 /** The ids of apps whose container Wasm keeps asleep (none where Wasm in production is off). */
@@ -553,9 +615,10 @@ async function checkoutCommit(app, sha, dir) {
 }
 
 /**
- * What the app needs that a pass does not carry, from its source: the app
+ * What the app needs that Wasm does not give it, from its source: the app
  * secrets its dapp.json declares that its container would get a value for
- * (stored, the platform's, or a default). null when none.
+ * (stored, the platform's, or a default), then what its server code uses
+ * that the runtime lacks (wasm-compat.js). null when none.
  */
 async function needs(config, pool, app, dir) {
   const manifest = require('./app-manifest').read(dir);
@@ -565,7 +628,7 @@ async function needs(config, pool, app, dir) {
   const used = (manifest.secrets || []).map((s) => s.key).filter((k) => merged.env[k] != null);
   if (used.length) return `It uses app secrets, which Wasm does not give it (${used.slice(0, 5).join(', ')}).`;
   if (merged.missingRequired.length) return `It needs app secrets, which Wasm does not give it (${merged.missingRequired.slice(0, 5).join(', ')}).`;
-  return null;
+  return require('./wasm-compat').verdict(dir);
 }
 
 // Production's own stylesheet, while its container is awake and runs this
@@ -604,6 +667,7 @@ const DEFAULT_DEPS = Object.freeze({
   build: (config, pool, options) => require('./wasm-runtime').buildModule(config, pool, { ...options, production: true }),
   makeLogin,
   setup: runSetup,
+  tokens: platformTokens,
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   hold: (config, pool, appId) => require('./production-sleep').hold(config, pool, appId),
 });
@@ -640,7 +704,8 @@ async function switchApp(config, pool, { appId, generation, sha }, { deps = {} }
     const style = stylesheetVerdict(built);
     if (style) throw new Error(style);
     await d.makeLogin(db);
-    const setup = await d.setup(config, { app: row, db, moduleHash: built.moduleHash });
+    const tokens = await d.tokens(pool, row.app_id);
+    const setup = await d.setup(config, { app: { ...row, ...tokens }, db, moduleHash: built.moduleHash });
     const { rows: [moved] } = await pool.query(
       `UPDATE wasm_production w SET runtime = 'wasm',
               previous_module = CASE WHEN w.module IS DISTINCT FROM $3 THEN w.module ELSE w.previous_module END,
@@ -682,9 +747,9 @@ function _resetForTest() {
 
 module.exports = {
   RUNNER_NAME, DATA_NAME, MAX_APPS, CACHE_TTL_MS, SETTLE_MS, INCIDENT_KIND,
-  servingState, deployState, configured, isProductionDb, productionDb, appEnv,
+  servingState, deployState, configured, isProductionDb, productionDb, appEnv, platformEnv,
   signPass, passPublicKey, runnerToken, dbSecret, dbPassword, makeLogin,
-  servingFor, heldIds,
+  servingFor, runnerAddresses, heldIds,
   validate, refusal, adminPayload, applyList, retry, switchOff, fallBack,
   look, switchApp, stylesheetVerdict, needs,
   _resetForTest,
