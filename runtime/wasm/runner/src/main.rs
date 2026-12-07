@@ -4,6 +4,7 @@
 //!   GET  /health        200 (a request without a pass); 503 until an app process has started
 //!   POST /_wasm/build   bearer WASM_RUNNER_TOKEN, a gzip tar: the module, or 422 with the reason
 //!   POST /_wasm/setup   bearer + a `setup` pass: the module's top-level code once, queries allowed
+//!   POST /_wasm/check   bearer, {mod, env}: the module made for this runtime if need be, and its start tried once with no database
 //!   anything else       with x-usernode-pass: the app's request
 //!
 //! This process never runs an app's code. It checks passes, fetches and
@@ -35,6 +36,7 @@ mod stylesheet;
 mod warm;
 mod worker;
 mod workers;
+mod wrap;
 
 use anyhow::{Context, Result};
 use config::Side;
@@ -60,8 +62,10 @@ struct State {
     /// production's, never both (README.md, "Production").
     passes: PassKey,
     engine_id: String,
+    /// This runner's runtime id (bundle.rs `runtime_id`).
+    runtime: String,
     modules: modules::Store,
-    builder: bundle::Builder,
+    builder: Arc<bundle::Builder>,
     /// Makes the stylesheet of a build sent without one (stylesheet.rs).
     stylesheet: Option<stylesheet::Maker>,
     workers: Arc<workers::Pool>,
@@ -150,11 +154,25 @@ fn main() -> Result<()> {
 struct Engines {
     base: std::path::PathBuf,
     intl: std::path::PathBuf,
-    /// What every module records: one id for the pair, so a change to either
-    /// makes every module be built again.
+    /// One id for the pair, which a module records beside the runtime id
+    /// for runners from before module version 2.
     id: String,
+    /// The runtime id (bundle.rs `runtime_id`): the engines, esbuild, the
+    /// guest and how a module is made, in one name.
+    runtime: String,
+    /// Their import namespaces (each engine's `import_namespace` section):
+    /// the one every app gets, the one with `Intl`.
+    namespaces: (String, String),
     /// The larger of their memory images.
     image: usize,
+}
+
+/// An engine's import namespace: its `import_namespace` custom section, as
+/// `javy init-plugin` writes it.
+fn namespace_of(plugin: &[u8], name: &str) -> Result<String> {
+    let sections = modules::custom_sections(&Bytes::copy_from_slice(plugin)).with_context(|| format!("reading the plugin {name}"))?;
+    let ns = sections.get("import_namespace").with_context(|| format!("the plugin {name} has no import_namespace section"))?;
+    Ok(std::str::from_utf8(ns).with_context(|| format!("the plugin {name}'s import_namespace"))?.to_string())
 }
 
 fn compile_engines(engine: &wasmtime::Engine, cfg: &config::Config) -> Result<Engines> {
@@ -162,6 +180,13 @@ fn compile_engines(engine: &wasmtime::Engine, cfg: &config::Config) -> Result<En
     let read = |p: &std::path::Path| std::fs::read(p).with_context(|| format!("reading the plugin {}", p.display()));
     let (base, intl) = (read(&cfg.plugin)?, read(&cfg.plugin_intl)?);
     let id = wasm_common::sha256_hex(format!("{}\n{}", wasm_common::sha256_hex(&base), wasm_common::sha256_hex(&intl)).as_bytes())[..16].to_string();
+    let namespaces = (namespace_of(&base, "plugin.wasm")?, namespace_of(&intl, "plugin-intl.wasm")?);
+    if namespaces.1 != engine::INTL_NAMESPACE || namespaces.0 == namespaces.1 {
+        anyhow::bail!("the engines' namespaces are {namespaces:?}: the one with Intl must be {}, and the other another", engine::INTL_NAMESPACE);
+    }
+    let esbuild = std::fs::read(&cfg.esbuild).with_context(|| format!("reading esbuild at {}", cfg.esbuild.display()))?;
+    let runtime = bundle::runtime_id(&base, &intl, &esbuild, &bundle::guest_files(&cfg.guest_dir)?);
+    drop(esbuild);
     let dir = cfg.build_dir.join("wasm-engine");
     std::fs::create_dir_all(&dir)?;
     let compile = |bytes: &[u8], name: &str| -> Result<(std::path::PathBuf, usize, usize)> {
@@ -190,9 +215,9 @@ fn compile_engines(engine: &wasmtime::Engine, cfg: &config::Config) -> Result<En
     unsafe { libc::malloc_trim(0) };
     log::info(
         "plugins compiled",
-        json!({ "engine": id, "ms": t.elapsed().as_secs_f64() * 1e3, "bytes": base_bytes, "intl_bytes": intl_bytes, "image_mb": base_image as f64 / 1048576.0, "intl_image_mb": intl_image as f64 / 1048576.0 }),
+        json!({ "engine": id, "runtime": runtime, "make_version": bundle::MAKE_VERSION, "ms": t.elapsed().as_secs_f64() * 1e3, "bytes": base_bytes, "intl_bytes": intl_bytes, "image_mb": base_image as f64 / 1048576.0, "intl_image_mb": intl_image as f64 / 1048576.0 }),
     );
-    Ok(Engines { base: base_path, intl: intl_path, id, image: base_image.max(intl_image) })
+    Ok(Engines { base: base_path, intl: intl_path, id, runtime, namespaces, image: base_image.max(intl_image) })
 }
 
 async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
@@ -201,22 +226,11 @@ async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
     let engine = engine::compiler()?;
     let engines = compile_engines(&engine, &cfg)?;
     let engine_id = engines.id.clone();
+    let runtime = engines.runtime.clone();
     let stylesheet_guest = match &cfg.stylesheet {
         Some(p) => Some(stylesheet::compile(p, &engine)?),
         None => None,
     };
-    let modules = modules::Store::new(engine, engine_id.clone(), cfg.module_url.clone(), cfg.runner_token.clone(), cfg.module_cache_bytes)?;
-    let builder = bundle::Builder::new(
-        cfg.guest_dir.clone(),
-        cfg.plugin.clone(),
-        cfg.plugin_intl.clone(),
-        cfg.javy.clone(),
-        cfg.esbuild.clone(),
-        cfg.build_dir.clone(),
-        cfg.build_timeout,
-        engine_id.clone(),
-        cfg.build_concurrency,
-    )?;
     if cfg.jwt_public_key.is_none() {
         log::warn("USERNODE_JWT_PUBLIC_KEY is not set: every request reaches the app signed out", json!({}));
     }
@@ -234,6 +248,7 @@ async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
     let port = cfg.port;
     // An app's process holds its requests and its warm instances.
     let slots = (cfg.app_max_requests + 8) as u32;
+    let namespaces = engines.namespaces.clone();
     let workers = workers::Pool::new(workers::Config {
         exe: std::env::current_exe().context("this program's path")?,
         args: worker::Args {
@@ -256,10 +271,24 @@ async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
         modules_each: 4,
         start_timeout: Duration::from_secs(10),
     });
+    // Makes modules (a build, or one made for another runtime made again) with the app processes' engines.
+    let builder = Arc::new(bundle::Builder::new(
+        cfg.guest_dir.clone(),
+        cfg.esbuild.clone(),
+        cfg.build_dir.clone(),
+        cfg.build_timeout,
+        runtime.clone(),
+        engine_id.clone(),
+        namespaces,
+        workers.clone(),
+        cfg.build_concurrency,
+    )?);
+    let maker: Arc<dyn modules::Remake> = builder.clone();
+    let modules = modules::Store::new(engine, runtime.clone(), cfg.module_url.clone(), cfg.runner_token.clone(), cfg.module_cache_bytes, Some(maker))?;
     let stylesheet = stylesheet_guest.map(|m| stylesheet::Maker::new(m, workers.clone(), cfg.stylesheet_cpu_limit, cfg.memory_bytes));
     let started = json!({
         "stylesheet": stylesheet.as_ref().map(|m| short(m.sha()).to_string()),
-        "port": port, "engine": engine_id, "workers": cfg.workers, "test_hooks": hooks_on(cfg.test_hooks, side), "module_url": cfg.module_url.is_some(), "production": side == Side::Production,
+        "port": port, "engine": engine_id, "runtime": runtime, "workers": cfg.workers, "test_hooks": hooks_on(cfg.test_hooks, side), "module_url": cfg.module_url.is_some(), "production": side == Side::Production,
         "warm": cfg.warm, "warm_budget_mb": cfg.warm_budget_bytes >> 20, "state_budget_mb": cfg.state_budget_bytes >> 20, "apps_max": cfg.apps_max, "spares": cfg.spares, "locked_down": lockdown::ENFORCED, "cpus": cpus,
     });
     let warm = warm::Pool::new(warm::Config { recycle_after: cfg.warm.max(1), idle: cfg.warm_idle, max: cfg.warm_max, per_module: cfg.warm_per_module, budget: cfg.warm_budget_bytes });
@@ -278,7 +307,7 @@ async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
         budget: cfg.state_budget_bytes,
         idle_clear: cfg.state_idle_clear,
     }));
-    let state = Arc::new(State { cfg, passes, engine_id, modules, builder, stylesheet, workers, data, fetcher, identity, rid: AtomicU64::new(rid0), runs: AtomicU64::new(0), warm, requests, streams, store });
+    let state = Arc::new(State { cfg, passes, engine_id, runtime, modules, builder, stylesheet, workers, data, fetcher, identity, rid: AtomicU64::new(rid0), runs: AtomicU64::new(0), warm, requests, streams, store });
     {
         let st = state.clone();
         tokio::spawn(async move {
@@ -344,13 +373,14 @@ async fn route(state: Arc<State>, req: Request<hyper::body::Incoming>, peer: Soc
             json_reply(
                 if ok { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE },
                 json!({
-                    "ok": ok, "engine": state.engine_id, "modules": n, "module_bytes": bytes, "warm": warm, "warm_busy": busy, "warm_mb": warm_bytes >> 20, "streams": state.streams.count(),
+                    "ok": ok, "engine": state.engine_id, "runtime": state.runtime, "modules": n, "failures": state.modules.failures(), "module_bytes": bytes, "warm": warm, "warm_busy": busy, "warm_mb": warm_bytes >> 20, "streams": state.streams.count(),
                     "apps": apps, "spares": spares, "requests": requests, "locked_down": lockdown::ENFORCED, "production": state.cfg.side == Side::Production,
                 }),
             )
         }
         (&Method::POST, "/_wasm/build") => build(state, req).await,
         (&Method::POST, "/_wasm/setup") => setup(state, req).await,
+        (&Method::POST, "/_wasm/check") => check(state, req).await,
         (_, p) if p.starts_with("/_wasm/") => refuse(StatusCode::NOT_FOUND, "no such runner endpoint"),
         _ => app_request(state, req, peer).await,
     }
@@ -420,6 +450,7 @@ async fn build(state: Arc<State>, req: Request<hyper::body::Incoming>) -> Res {
         Ok(n) => n,
         Err(why) => return refuse(StatusCode::UNPROCESSABLE_ENTITY, &why),
     };
+    let headers = req.headers().clone();
     let mut body = match body_of(req, MAX_SOURCE + css_len.unwrap_or(0)).await {
         Ok(b) => b,
         Err(r) => return r,
@@ -430,30 +461,39 @@ async fn build(state: Arc<State>, req: Request<hyper::body::Incoming>) -> Res {
         None => None,
     };
     let source_bytes = body.len();
-    match state.builder.build(body, stylesheet, state.stylesheet.as_ref(), &state.modules).await {
+    // The test hook `bundle` (WASM_TEST_HOOKS=1, previews only): the answer is the bundle esbuild made, not the module.
+    let want_bundle = test_hook(&headers, hooks_on(state.cfg.test_hooks, state.cfg.side)) == Some("bundle");
+    match state.builder.build(body, stylesheet, state.stylesheet.as_ref(), &state.modules, want_bundle).await {
         Ok(b) => {
             let (css_ms, css_bytes) = match &b.stylesheet {
                 stylesheet::Outcome::Built { bytes, ms } => (Some(round(*ms)), Some(*bytes)),
                 _ => (None, None),
             };
+            let m = &b.made;
             log::info(
                 "built",
                 json!({
-                    "mod": b.sha, "ms": round(b.ms), "bytes": b.wasm.len(), "bundle_bytes": b.bundle_bytes, "files_bytes": b.files_bytes, "source_bytes": source_bytes, "intl": b.intl,
+                    "mod": b.sha, "runtime": state.runtime, "ms": round(b.ms), "bytes": b.wasm.len(), "bundle_bytes": m.bundle_bytes, "files_bytes": m.files_bytes, "inputs": m.inputs,
+                    "source_bytes": source_bytes, "intl": m.intl, "bundle_ms": round(m.times.bundle), "compile_ms": round(m.times.compile), "wrap_ms": round(m.times.wrap), "check_ms": round(b.check_ms),
                     "stylesheet": b.stylesheet.word(), "stylesheet_reason": b.stylesheet.reason(), "stylesheet_ms": css_ms, "stylesheet_bytes": css_bytes,
                 }),
             );
+            let answer_bundle = want_bundle && b.made.bundle.is_some();
             let mut r = Response::builder()
                 .status(StatusCode::OK)
-                .header("content-type", "application/wasm")
+                .header("content-type", if answer_bundle { "text/javascript; charset=utf-8" } else { "application/wasm" })
                 .header("x-module-sha256", &b.sha)
+                .header("x-wasm-runtime", &state.runtime)
                 .header("x-build-ms", format!("{:.0}", b.ms))
-                .header("x-bundle-bytes", b.bundle_bytes.to_string())
-                .header("x-files-bytes", b.files_bytes.to_string())
-                .header("x-wasm-engine", if b.intl { "intl" } else { "base" })
+                .header("x-bundle-bytes", m.bundle_bytes.to_string())
+                .header("x-files-bytes", m.files_bytes.to_string())
+                .header("x-wasm-engine", if m.intl { "intl" } else { "base" })
                 .header("x-wasm-stylesheet", stylesheet_header(&b.stylesheet));
             if let Some(ms) = css_ms {
                 r = r.header("x-wasm-stylesheet-ms", format!("{ms:.0}"));
+            }
+            if let (true, Some(js)) = (answer_bundle, b.made.bundle) {
+                return r.body(full(js)).unwrap();
             }
             r.body(full(b.wasm)).unwrap()
         }
@@ -473,22 +513,29 @@ async fn build(state: Arc<State>, req: Request<hyper::body::Incoming>) -> Res {
 /// What the app finds in process.env: the platform's names, as a container
 /// gets them. A production pass's app is in production, whatever it says.
 fn app_env(state: &State, pass: &Pass, side: Side) -> Map<String, Value> {
+    let extra = pass.env.iter().flat_map(|e| e.iter()).map(|(k, v)| (k.as_str(), v.as_str()));
+    env_of(state, extra, side, Some(pass.app.to_string()), &pass.db)
+}
+
+/// An app's process.env: `extra` (names in capitals, digits and `_`, at
+/// most 64 characters, values at most 4,096), then the platform's own names.
+fn env_of<'a>(state: &State, extra: impl Iterator<Item = (&'a str, &'a str)>, side: Side, app: Option<String>, db: &str) -> Map<String, Value> {
     let mut env = Map::new();
-    if let Some(extra) = &pass.env {
-        for (k, v) in extra {
-            let ok = !k.is_empty() && k.len() <= 64 && k.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_') && v.len() <= 4096;
-            if ok {
-                env.insert(k.clone(), Value::String(v.clone()));
-            }
+    for (k, v) in extra {
+        let ok = !k.is_empty() && k.len() <= 64 && k.bytes().all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_') && v.len() <= 4096;
+        if ok {
+            env.insert(k.to_string(), Value::String(v.to_string()));
         }
     }
     if side == Side::Production {
         env.insert("USERNODE_ENV".into(), Value::String("production".into()));
     }
     env.entry("USERNODE_ENV").or_insert_with(|| Value::String(state.cfg.app_env.clone()));
-    env.insert("USERNODE_APP_ID".into(), Value::String(pass.app.to_string()));
+    if let Some(app) = app {
+        env.insert("USERNODE_APP_ID".into(), Value::String(app));
+    }
     env.insert("PORT".into(), Value::String("3000".into()));
-    env.insert("DATABASE_URL".into(), Value::String(format!("postgres://data-service/{}", pass.db)));
+    env.insert("DATABASE_URL".into(), Value::String(format!("postgres://data-service/{db}")));
     if let Some(p) = &state.identity.user_pem {
         env.insert("USERNODE_JWT_PUBLIC_KEY".into(), Value::String(p.clone()));
     }
@@ -600,6 +647,171 @@ async fn setup(state: Arc<State>, req: Request<hyper::body::Incoming>) -> Res {
         v["log"] = Value::String(console);
     }
     json_reply(StatusCode::OK, v)
+}
+
+// ---------------------------------------------------------------- check
+
+#[derive(serde::Deserialize)]
+struct CheckBody {
+    #[serde(rename = "mod")]
+    module: String,
+    #[serde(default)]
+    env: std::collections::BTreeMap<String, String>,
+    /// The app's id, for USERNODE_APP_ID (else the env's own, if it has one).
+    #[serde(default)]
+    app: Option<u64>,
+}
+
+/// `POST /_wasm/check`: the module named (`mod`), made for this runtime if
+/// it was made for another, and its start tried once in a process of its
+/// own: the app's top-level code with `env` and no database, as a request's
+/// start runs it (its plain reads answered with no rows, its writes
+/// skipped). 200 with the module that serves this runtime; 422 with the
+/// reason when it cannot be made or does not start; 503 for a failure that
+/// may pass. The data address is never used.
+async fn check(state: Arc<State>, req: Request<hyper::body::Incoming>) -> Res {
+    if !bearer_ok(&state, &req) {
+        return refuse(StatusCode::UNAUTHORIZED, "the runner token is required");
+    }
+    let body = match body_of(req, 1 << 20).await {
+        Ok(b) => b,
+        Err(r) => return r,
+    };
+    let b: CheckBody = match serde_json::from_slice(&body) {
+        Ok(b) => b,
+        Err(e) => return refuse(StatusCode::BAD_REQUEST, &format!("the body is not a check: {e}")),
+    };
+    if !modules::is_sha(&b.module) {
+        return refuse(StatusCode::BAD_REQUEST, "mod is not a module's SHA-256");
+    }
+    let t0 = Instant::now();
+    let failed = |status: StatusCode, why: String, log: Option<String>| {
+        log::info("check", json!({ "mod": short(&b.module), "ok": false, "status": status.as_u16(), "reason": why, "ms": round(t0.elapsed().as_secs_f64() * 1e3) }));
+        let mut v = json!({ "reason": why });
+        if let Some(l) = log.filter(|l| !l.is_empty()) {
+            v["log"] = Value::String(l);
+        }
+        let mut res = json_reply(status, v);
+        if status == StatusCode::SERVICE_UNAVAILABLE {
+            res.headers_mut().insert("retry-after", HeaderValue::from_static("1"));
+        }
+        res
+    };
+    let module = match state.modules.get(&b.module).await {
+        Ok(m) => m,
+        Err(modules::Miss::Unavailable(why)) => return failed(StatusCode::SERVICE_UNAVAILABLE, why, None),
+        Err(modules::Miss::Refused(why) | modules::Miss::Unknown(why)) => return failed(StatusCode::UNPROCESSABLE_ENTITY, why, None),
+    };
+    let worker = match state.workers.one_off().await {
+        Ok(w) => w,
+        Err(r) => return failed(StatusCode::SERVICE_UNAVAILABLE, refusal(&r).1, None),
+    };
+    worker.ensure(&module);
+    let app = b.app.map(|a| a.to_string()).or_else(|| b.env.get("USERNODE_APP_ID").cloned());
+    let extra = b.env.iter().filter(|(k, _)| k.as_str() != "USERNODE_APP_ID").map(|(k, v)| (k.as_str(), v.as_str()));
+    let env = env_of(&state, extra, state.cfg.side, app, "check");
+    let head = json!({ "m": "GET", "u": "/", "h": [], "ip": "127.0.0.1", "env": env, "check": true });
+    // The start's own time, from now: getting and making the module took what it took.
+    let started = Instant::now();
+    let mut calls = Box::new(calls::Calls::new(
+        String::new(),
+        String::new(),
+        state.rid.fetch_add(1, Relaxed),
+        None,
+        state.data.clone(),
+        state.fetcher.clone(),
+        state.identity.clone(),
+        module.files.clone(),
+        started + state.cfg.request_timeout,
+    ));
+    calls.no_database = true;
+    let run = json!({ "mod": module.sha, "cpu_ms": state.cfg.cpu_limit.as_millis() as u64, "memory": state.cfg.memory_bytes });
+    let (mut reply_rx, done_rx) = worker.start(1, &run, &request_frame(&head, &[]), Some(calls), module.files.clone());
+    let done = tokio::time::timeout(state.cfg.request_timeout, done_rx).await;
+    worker.let_go();
+    let done = match done {
+        Ok(Ok(d)) => d,
+        Ok(Err(_)) => return failed(StatusCode::SERVICE_UNAVAILABLE, "the check's process stopped".into(), None),
+        Err(_) => return failed(StatusCode::SERVICE_UNAVAILABLE, "the start did not finish in time".into(), None),
+    };
+    let said: Option<Value> = reply_rx.try_recv().ok().and_then(|r| serde_json::from_slice(&r.body).ok());
+    let log_text = said.as_ref().and_then(|v| v.get("log")).and_then(Value::as_str).map(str::to_string);
+    let console: String = log_text.unwrap_or_else(|| done.ended.stderr.clone()).chars().take(4000).collect();
+    // The reads the start sent, each answered empty because a check has no
+    // database (the guest skips a start's writes before they reach here).
+    let unanswered = done.calls.as_ref().map_or(0, |c| c.queries);
+    // (status, why, whether the app's own code ended it: it threw, or called process.exit).
+    let failure = if let Some(e) = done.ended.error.clone() {
+        // Its process died, or the runner stopped it: that may pass. Its own trap or time limit does not.
+        let passing = e.starts_with("the app's process stopped") || e == "stopped by the runner";
+        let status = if passing { StatusCode::SERVICE_UNAVAILABLE } else { StatusCode::UNPROCESSABLE_ENTITY };
+        Some((status, format!("the app did not start: {e}"), false))
+    } else {
+        let get = |k: &str| said.as_ref().and_then(|v| v.get(k));
+        match (get("ok").and_then(Value::as_bool), get("error").and_then(Value::as_str)) {
+            (Some(true), _) => None,
+            (_, Some(e)) => {
+                let by_app = matches!(get("ended").and_then(Value::as_str), Some("threw" | "exited"));
+                Some((StatusCode::UNPROCESSABLE_ENTITY, format!("the app did not start: {e}"), by_app))
+            }
+            _ => Some((StatusCode::UNPROCESSABLE_ENTITY, "the app did not start: its start gave no answer".into(), false)),
+        }
+    };
+    // An app whose code threw or exited after one of its reads got no rows
+    // cannot be judged here: with its database it may well start (a start
+    // that reads a row it expects). The module was made and linked, and the
+    // runtime started, before the app's code read. Anything else (a trap,
+    // the time limit, no app made, no answer) fails the check whatever the
+    // start read: those are what the check is for.
+    let inconclusive = match failure {
+        Some((status, why, true)) if status == StatusCode::UNPROCESSABLE_ENTITY && unanswered > 0 => Some(why),
+        Some((status, why, _)) => return failed(status, why, Some(console)),
+        None => None,
+    };
+    log::info(
+        "check",
+        json!({
+            "mod": short(&b.module), "ok": true, "check": if inconclusive.is_some() { "inconclusive" } else { "started" }, "reason": inconclusive,
+            "unanswered": unanswered, "made": module.made().then(|| module.own.clone()), "ms": round(t0.elapsed().as_secs_f64() * 1e3),
+        }),
+    );
+    let mut r = Response::builder()
+        .status(StatusCode::OK)
+        .header("content-type", "application/wasm")
+        .header("x-module-sha256", &module.own)
+        .header("x-wasm-runtime", &state.runtime)
+        .header("x-made-from", &b.module)
+        .header("x-wasm-check", if inconclusive.is_some() { "inconclusive" } else { "started" });
+    if let Some(why) = &inconclusive {
+        r = r.header("x-wasm-check-reason", header_text(why, CHECK_REASON_MAX));
+    }
+    r.body(full(module.wasm.clone())).unwrap()
+}
+
+/// `x-wasm-check-reason` is cut to this many characters.
+const CHECK_REASON_MAX: usize = 300;
+
+/// `s` as a header's value: printable ASCII only (anything else a `?`, any
+/// run of white space one space), at most `max` characters, ending in
+/// `...` when cut.
+fn header_text(s: &str, max: usize) -> String {
+    let mut out = String::with_capacity(s.len().min(max));
+    for c in s.chars() {
+        if c.is_whitespace() {
+            if !out.is_empty() && !out.ends_with(' ') {
+                out.push(' ');
+            }
+        } else if c.is_ascii_graphic() {
+            out.push(c);
+        } else {
+            out.push('?');
+        }
+    }
+    let out = out.trim_end().to_string();
+    if out.len() <= max {
+        return out;
+    }
+    format!("{}...", &out[..max.saturating_sub(3)])
 }
 
 // ---------------------------------------------------------------- the app's requests
@@ -901,6 +1113,17 @@ mod tests {
         let mut h = hyper::HeaderMap::new();
         h.insert("x-usernode-test", "kill-after-commit".parse().unwrap());
         h
+    }
+
+    #[test]
+    fn a_reason_fits_a_header() {
+        let t = header_text("TypeError: cannot read\n    at <anonymous> (function.mjs:1:2)\té", 300);
+        assert_eq!(t, "TypeError: cannot read at <anonymous> (function.mjs:1:2) ?");
+        assert!(HeaderValue::from_str(&t).is_ok());
+        let long = header_text(&"x".repeat(1000), 300);
+        assert_eq!(long.len(), 300);
+        assert!(long.ends_with("..."));
+        assert_eq!(header_text("short", 300), "short");
     }
 
     #[test]

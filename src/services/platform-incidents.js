@@ -54,6 +54,12 @@ const KINDS = Object.freeze({
   // on this deploy (services/wasm-production.js fallBack). { why, outcome:
   // 'node', sha }: the reason, and the commit it was tried on.
   WASM_FELL_BACK: 'wasm_fell_back',
+  // A new runner image was not rolled out to production's Wasm runners
+  // (services/wasm-rolls.js): its check runner did not start, or too many
+  // switched apps' modules could not be made again or started on it, which
+  // is the runtime's problem, not theirs. Production's runners keep the
+  // image they run; the roll is tried again later. { why, outcome: 'held' }.
+  WASM_ROLL_HELD: 'wasm_roll_held',
 });
 
 // How far back the console looks, and how many it lists.

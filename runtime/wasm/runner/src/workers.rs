@@ -409,6 +409,20 @@ impl Pool {
         Ok(w)
     }
 
+    /// A process of its own for one compile (bundle.rs): started for it,
+    /// with room for one instance of `memory` above its engine's image and
+    /// no share of a CPU to keep to (it is no app's). Never a spare, whose
+    /// instances have an app's memory. The caller lets it go.
+    pub async fn compiler(self: &Arc<Self>, memory: usize) -> Result<Arc<Worker>, Refused> {
+        let args = Args { memory, slots: 1, cpu_share: 0.0, ..self.cfg.args.clone() };
+        let w = self.spawn_with(&args).map_err(|e| Refused::Failed(format!("starting a process: {e}")))?;
+        if let Err(e) = w.ready(self.cfg.start_timeout).await {
+            w.let_go();
+            return Err(Refused::Failed(e));
+        }
+        Ok(w)
+    }
+
     fn top_up(self: &Arc<Self>) {
         let mut g = self.inner.lock().unwrap();
         g.spares.retain(|w| !w.is_gone());
@@ -445,11 +459,15 @@ impl Pool {
     }
 
     fn spawn(self: &Arc<Self>) -> anyhow::Result<Arc<Worker>> {
+        self.spawn_with(&self.cfg.args)
+    }
+
+    fn spawn_with(self: &Arc<Self>, args: &Args) -> anyhow::Result<Arc<Worker>> {
         let seq = self.seq.fetch_add(1, Relaxed) + 1;
         let (ours, theirs) = std::os::unix::net::UnixStream::pair()?;
         let mut cmd = tokio::process::Command::new(&self.cfg.exe);
         cmd.arg("--worker")
-            .arg(serde_json::to_string(&self.cfg.args)?)
+            .arg(serde_json::to_string(args)?)
             // Nothing of the runner's environment (its token among it).
             .env_clear()
             .stdin(Stdio::from(OwnedFd::from(theirs)))

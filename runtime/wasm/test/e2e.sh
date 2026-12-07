@@ -1,11 +1,20 @@
 #!/usr/bin/env bash
-# End to end, on Docker: a throwaway Postgres 17, the data service, two
+# End to end, on Docker: a throwaway Postgres 17, the data service, three
 # runners, a stand-in for the platform's module endpoint, and each pilot
 # project on Node beside it. Then test/e2e.js builds, sets up, walks
 # through, kills and races (see its header).
 #
-#   runtime/wasm/test/e2e.sh            build the two images, run, clean up
-#   SKIP_BUILD=1 runtime/wasm/test/e2e.sh   reuse wasm-runner:e2e and wasm-data:e2e
+# Runners A and B run the image under test. Runner C runs image B, the same
+# with one adapter changed (os.hostname() says 'runtime-b'), so its runtime
+# id differs: it serves on production's side with a dead data address
+# (WASM_PROD_DATA_ADDR=127.0.0.1:9), as the platform's check runner does.
+#
+#   runtime/wasm/test/e2e.sh            build the images, run, clean up
+#   SKIP_BUILD=1 runtime/wasm/test/e2e.sh   reuse wasm-runner:e2e, wasm-runner:e2e-b,
+#                                        wasm-runner:e2e-tools and wasm-data:e2e
+#   RUNNER_IMAGE=, RUNNER_IMAGE_B=, TOOLS_IMAGE=, DATA_IMAGE=  name them
+#   OLD_RUNNER_IMAGE=<image> ...         also a runner from before module format 2
+#                                        (wasm-runner:intl7): its modules made again
 #   KEEP=1 ...                           leave the containers up afterwards
 #   WW_SRC=<dir> ...                     add World Weather (a checkout of its repository)
 #   BENCH=1 ...                          also measure CPU and time per request
@@ -38,9 +47,14 @@ NET=$NAME-net
 PG_IMAGE=${PG_IMAGE:-postgres:17-alpine}
 NODE_IMAGE=${NODE_IMAGE:-node:22.23.4-alpine}
 RUNNER_IMAGE=${RUNNER_IMAGE:-wasm-runner:e2e}
+RUNNER_IMAGE_B=${RUNNER_IMAGE_B:-${RUNNER_IMAGE}-b}
+TOOLS_IMAGE=${TOOLS_IMAGE:-${RUNNER_IMAGE}-tools}
 DATA_IMAGE=${DATA_IMAGE:-wasm-data:e2e}
+OLD_RUNNER_IMAGE=${OLD_RUNNER_IMAGE:-}
 PORT_A=${PORT_A:-47101}
 PORT_B=${PORT_B:-47102}
+PORT_C=${PORT_C:-47103}
+PORT_OLD=${PORT_OLD:-47104}
 PORT_NG=${PORT_NG:-47201}
 PORT_NS=${PORT_NS:-47202}
 PORT_NW=${PORT_NW:-47203}
@@ -48,7 +62,7 @@ PORT_STATS=${PORT_STATS:-47301}
 WW_SRC=${WW_SRC:-}
 NET_WW=$NAME-ww-net
 PROVIDER_HOSTS="geocoding-api.open-meteo.com api.open-meteo.com air-quality-api.open-meteo.com api.weather.gov"
-CONTAINERS=("$NAME-pg" "$NAME-data" "$NAME-modules" "$NAME-runner-a" "$NAME-runner-b" "$NAME-node-grocery" "$NAME-node-signup" "$NAME-providers" "$NAME-node-ww")
+CONTAINERS=("$NAME-pg" "$NAME-data" "$NAME-modules" "$NAME-runner-a" "$NAME-runner-b" "$NAME-runner-c" "$NAME-runner-old" "$NAME-node-grocery" "$NAME-node-signup" "$NAME-providers" "$NAME-node-ww")
 
 say() { printf '\n== %s\n' "$*" >&2; }
 teardown() {
@@ -64,15 +78,25 @@ trap cleanup EXIT
 teardown
 
 if [ "${SKIP_BUILD:-0}" != 1 ]; then
-  say "building $RUNNER_IMAGE and $DATA_IMAGE"
+  say "building $RUNNER_IMAGE, $RUNNER_IMAGE_B, $TOOLS_IMAGE and $DATA_IMAGE"
   docker build -q -f "$WASM/Dockerfile.data" -t "$DATA_IMAGE" "$WASM" >/dev/null
   docker build -q -f "$WASM/Dockerfile.runner" -t "$RUNNER_IMAGE" "$WASM" >/dev/null
+  docker build -q -f "$WASM/Dockerfile.runner" --target tools -t "$TOOLS_IMAGE" "$WASM" >/dev/null
+  # Image B: the same tree with one adapter changed, so another runtime id.
+  mkdir -p "$OUT/wasm-b"
+  tar -C "$WASM" --exclude=./target --exclude=node_modules -cf - . | tar -C "$OUT/wasm-b" -xf -
+  printf '%s\n' "module.exports = Object.assign({}, module.exports, { hostname: () => 'runtime-b' });" >>"$OUT/wasm-b/guest/adapters/node-os.js"
+  docker build -q -f "$OUT/wasm-b/Dockerfile.runner" -t "$RUNNER_IMAGE_B" "$OUT/wasm-b" >/dev/null
 fi
 
 say "keys and projects in $OUT"
 mkdir -p "$OUT/modules" "$OUT/proj"
 chmod 700 "$OUT"
 node "$HERE/lib.js" keys "$OUT/keys"
+# Production's runners have a token of their own, which the platform derives
+# from production's pass key (src/services/wasm-production.js runnerToken):
+# runner C, production's side, takes it, worked out by the platform's code.
+node "$HERE/lib.js" prod-token "$OUT/keys" "$ROOT" >"$OUT/keys/runner-prod.token"
 PG_PASSWORD=$(node -e "process.stdout.write(require('crypto').randomBytes(16).toString('hex'))")
 node "$HERE/generate-project.js" "$ROOT" grocery-list "Grocery Test" "$OUT/proj/grocery" >&2
 node "$HERE/generate-project.js" "$ROOT" signup-shifts "Signup Test" "$OUT/proj/signup" >&2
@@ -121,9 +145,19 @@ WASM_DATA_ADDR=$NAME-data:3000
 USERNODE_JWT_PUBLIC_KEY=$JWT_PUB
 WASM_TEST_HOOKS=1
 EOF
+# Runner C: production's side, as the platform's check runner, with a data
+# address nothing answers on. Neither /_wasm/check nor an app that sends no
+# query needs one.
+cat >"$OUT/runner-c.env" <<EOF
+WASM_PROD_PASS_PUBKEY=$(cat "$OUT/keys/pass.pub.b64")
+WASM_PROD_DATA_ADDR=127.0.0.1:9
+WASM_RUNNER_TOKEN=$(cat "$OUT/keys/runner-prod.token")
+WASM_MODULE_URL=http://$NAME-modules:3000
+USERNODE_JWT_PUBLIC_KEY=$JWT_PUB
+EOF
 umask 022
 
-say "postgres, the data service, the module endpoint, two runners"
+say "postgres, the data service, the module endpoint, the runners"
 docker network create "$NET" >/dev/null
 docker run -d --name "$NAME-pg" --network "$NET" -e POSTGRES_PASSWORD="$PG_PASSWORD" "$PG_IMAGE" >/dev/null
 for _ in $(seq 1 60); do docker exec "$NAME-pg" pg_isready -U postgres -q 2>/dev/null && break; sleep 0.5; done
@@ -157,7 +191,7 @@ fi
 
 docker run -d --name "$NAME-data" --network "$NET" --env-file "$OUT/data.env" "$DATA_IMAGE" >/dev/null
 docker run -d --name "$NAME-modules" --network "$NET" -v "$OUT/modules:/modules:ro" -v "$HERE:/test:ro" -v "$OUT/keys/runner.token:/token:ro" \
-  "$NODE_IMAGE" node /test/module-server.js /modules 3000 /token >/dev/null
+  -v "$OUT/keys/runner-prod.token:/token-prod:ro" "$NODE_IMAGE" node /test/module-server.js /modules 3000 /token /token-prod >/dev/null
 RUNNER_EXTRA=()
 if [ -n "$WW_SRC" ]; then
   docker network create "$NET_WW" >/dev/null
@@ -181,6 +215,14 @@ docker run -d --name "$NAME-runner-a" --network "$NET" --restart on-failure --en
   ${RUNNER_EXTRA[@]+"${RUNNER_EXTRA[@]}"} -p "127.0.0.1:$PORT_A:3000" "$RUNNER_IMAGE" >/dev/null
 docker run -d --name "$NAME-runner-b" --network "$NET" --env-file "$OUT/runner.env" -e WASM_WARM="$WARM_B" \
   ${RUNNER_EXTRA[@]+"${RUNNER_EXTRA[@]}"} -p "127.0.0.1:$PORT_B:3000" "$RUNNER_IMAGE" >/dev/null
+docker run -d --name "$NAME-runner-c" --network "$NET" --env-file "$OUT/runner-c.env" -p "127.0.0.1:$PORT_C:3000" "$RUNNER_IMAGE_B" >/dev/null
+RUNNERS_UP=("http://127.0.0.1:$PORT_A/health" "http://127.0.0.1:$PORT_B/health" "http://127.0.0.1:$PORT_C/health")
+OLD_ENV=()
+if [ -n "$OLD_RUNNER_IMAGE" ]; then
+  docker run -d --name "$NAME-runner-old" --network "$NET" --env-file "$OUT/runner.env" -p "127.0.0.1:$PORT_OLD:3000" "$OLD_RUNNER_IMAGE" >/dev/null
+  RUNNERS_UP+=("http://127.0.0.1:$PORT_OLD/health")
+  OLD_ENV=(RUNNER_OLD="http://127.0.0.1:$PORT_OLD")
+fi
 
 say "the Node twins"
 node_twin() { # name app-id app-name slug db port
@@ -208,7 +250,7 @@ wait_up() {
   for _ in $(seq 1 120); do curl -fsS -o /dev/null "$1" 2>/dev/null && return 0; sleep 0.5; done
   echo "not up: $1" >&2; return 1
 }
-for u in "http://127.0.0.1:$PORT_A/health" "http://127.0.0.1:$PORT_B/health" "http://127.0.0.1:$PORT_NG/health" "http://127.0.0.1:$PORT_NS/health"; do wait_up "$u"; done
+for u in "${RUNNERS_UP[@]}" "http://127.0.0.1:$PORT_NG/health" "http://127.0.0.1:$PORT_NS/health"; do wait_up "$u"; done
 WW_ENV=()
 if [ -n "$WW_SRC" ]; then
   wait_up "http://127.0.0.1:$PORT_NW/health" || { docker logs --tail 20 "$NAME-node-ww" >&2; exit 1; }
@@ -221,13 +263,13 @@ fi
 say "running test/e2e.js"
 status=0
 KEYS="$OUT/keys" MODULES="$OUT/modules" PG_CONTAINER="$NAME-pg" \
-RUNNER_A="http://127.0.0.1:$PORT_A" RUNNER_B="http://127.0.0.1:$PORT_B" \
+RUNNER_A="http://127.0.0.1:$PORT_A" RUNNER_B="http://127.0.0.1:$PORT_B" RUNNER_C="http://127.0.0.1:$PORT_C" TOOLS_IMAGE="$TOOLS_IMAGE" \
 NODE_GROCERY="http://127.0.0.1:$PORT_NG" NODE_SIGNUP="http://127.0.0.1:$PORT_NS" \
 GROCERY_TGZ="$OUT/grocery.tgz" SIGNUP_TGZ="$OUT/signup.tgz" SLOW_URL="http://$NAME-modules:3000" \
 CONTAINER_PREFIX="$NAME" NODE_IMAGE="$NODE_IMAGE" BENCH="${BENCH:-0}" BENCH_SECONDS="${BENCH_SECONDS:-20}" WARM_A="$WARM_A" WARM_B="$WARM_B" \
-  env ${WW_ENV[@]+"${WW_ENV[@]}"} node "$HERE/e2e.js" | tee "$OUT/summary.json" || status=$?
+  env ${WW_ENV[@]+"${WW_ENV[@]}"} ${OLD_ENV[@]+"${OLD_ENV[@]}"} node "$HERE/e2e.js" | tee "$OUT/summary.json" || status=$?
 
 say "runner logs (last lines)"
-for c in "$NAME-runner-a" "$NAME-runner-b" "$NAME-data"; do echo "-- $c" >&2; docker logs --tail 5 "$c" 2>&1 | cut -c1-400 >&2; done
+for c in "$NAME-runner-a" "$NAME-runner-b" "$NAME-runner-c" "$NAME-data"; do echo "-- $c" >&2; docker logs --tail 5 "$c" 2>&1 | cut -c1-400 >&2; done
 [ "$status" = 0 ] && say "PASS ($OUT/summary.json)" || say "FAIL ($OUT/summary.json)"
 exit "$status"

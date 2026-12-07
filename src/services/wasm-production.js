@@ -42,6 +42,16 @@
 //                preview pass opens a production database and no production
 //                pass a twin. The platform calls those runners with a token
 //                of their own (runnerToken), which no previews' runner has.
+//   RUNTIMES     production's runners run the runner image last marked
+//                ready, and a new runner runtime reaches them only after a
+//                check runner made every switched app's module again on it
+//                (services/wasm-rolls.js). While that roll is under way no
+//                app is switched and no switched app moves to a new module:
+//                the switch's write refuses, and the job asks again once the
+//                roll is over. Each run of the job also has one switched
+//                app's module made for the ready runtime when none is stored
+//                yet (madeForReady), and an app whose module cannot be made
+//                or started on it goes back to Node, with why.
 //   THE LOGIN    `<db>_wasm` on the main server (db-manager.ensureWasmLogin),
 //                its password derived from the database name with
 //                WASM_PROD_DB_SECRET: it may only become the database's
@@ -420,6 +430,9 @@ async function adminPayload(pool, config) {
     deploy: state.on ? 'on' : 'off',
     why: state.why,
     max: MAX_APPS,
+    // Production's runner runtime: the image they may run, a roll under way
+    // or held (services/wasm-rolls.js).
+    runtime: await require('./wasm-rolls').adminPayload(pool),
     apps: rows.map((r) => ({
       id: r.app_id, slug: r.slug, name: r.name,
       runtime: r.runtime, state: stateOf(r),
@@ -520,6 +533,14 @@ async function look(config, pool, { deps = {} } = {}) {
   const state = deployState(config);
   const rows = await listRows(pool);
   const summary = { listed: rows.length, wasm: 0, held: 0, items: [] };
+  const runtime = await require('./wasm-rolls').readState(pool);
+  const rolling = Boolean(runtime?.rolling_since);
+  // A switch the roll refused finished with its target's generation used:
+  // when a roll ends (ready or held) the generation names it, so what it
+  // refused is asked for again.
+  const at = (v) => (v ? new Date(v).getTime() || 0 : 0);
+  const ended = Math.max(at(runtime?.ready_at), at(runtime?.held_at));
+  const epoch = ended ? `-r${Math.floor(ended / 1000)}` : '';
   if (!state.on) {
     for (const r of rows.filter((x) => x.runtime === 'wasm')) {
       await fallBack(config, pool, r, { sha: r.sha, generation: r.generation, reason: `Wasm in production is off on this deploy: ${state.why}` }, deps);
@@ -534,16 +555,79 @@ async function look(config, pool, { deps = {} } = {}) {
     const tried = r.tried_generation === r.generation && r.tried_sha === r.main_sha;
     if (r.runtime === 'wasm' && r.sha === r.main_sha) {
       if (await keepAsleep(config, pool, r, deps)) summary.held += 1;
-    } else if (!tried) {
+    } else if (!tried && !rolling) {
       summary.items.push({
-        target: `app:${r.app_id}`, gen: `g${r.generation}-${r.main_sha}`,
+        target: `app:${r.app_id}`, gen: `g${r.generation}-${r.main_sha}${epoch}`,
         input: { appId: r.app_id, generation: r.generation, sha: r.main_sha },
       });
     }
   }
+  if (rolling) summary.rolling = true;
+  else if (runtime?.ready_runtime) {
+    const made = await madeForReady(config, pool, runtime.ready_runtime, deps);
+    if (made) summary.made = made;
+  }
   const closed = await closeLogins(pool, loginsKept(rows), deps);
   if (closed.length) summary.closed = closed;
   return summary;
+}
+
+/**
+ * One switched app whose module has nothing made for the ready runtime
+ * (`runtime`): made again and started on production's runners
+ * (POST /_wasm/check), and stored, so a runner fetches it instead of making
+ * it on a request. A module built while production's runners still rolled
+ * to that runtime is one; the roll made all the others. A module that cannot
+ * be made or started puts its app back on Node with why, rather than a
+ * runner answering its requests with an error nobody is told of. A failure
+ * that may pass (no answer, a runner of the old runtime still serving) is
+ * asked again on a later run. At most one a run, the app tried longest ago
+ * first (wasm_production.runtime_tried_at, marked before it is asked), so
+ * one module whose making keeps failing never holds up the others; never
+ * throws.
+ */
+async function madeForReady(config, pool, runtime, deps = {}) {
+  let row;
+  try {
+    ({ rows: [row] } = await pool.query(
+      `SELECT w.app_id, w.module, w.sha, w.generation, a.slug, a.name, a.llm_proxy_token, a.storage_api_token, a.groups_api_token
+         FROM wasm_production w JOIN apps a ON a.id = w.app_id
+         LEFT JOIN wasm_modules m ON m.sha256 = w.module
+        WHERE w.runtime = 'wasm' AND w.module IS NOT NULL AND m.runtime IS DISTINCT FROM $1
+          AND NOT EXISTS (SELECT 1 FROM wasm_made d WHERE d.from_sha = w.module AND d.runtime = $1)
+        ORDER BY w.runtime_tried_at NULLS FIRST, w.app_id LIMIT 1`, [runtime]));
+    if (!row) return null;
+    await pool.query('UPDATE wasm_production SET runtime_tried_at = NOW() WHERE app_id = $1', [row.app_id]);
+    const wasmRuntime = require('./wasm-runtime');
+    const origin = deps.runnerOrigin ? deps.runnerOrigin(config) : require('./kubernetes').wasmRunnerOrigin(config, { production: true });
+    const got = await (deps.check || wasmRuntime.checkModule)({
+      origin, mod: row.module, app: Number(row.app_id), runtime, env: { ...appEnv(row), USERNODE_ENV: 'production' },
+    });
+    if (got.ok) {
+      // An inconclusive start (it threw only for want of a database) passes;
+      // it is kept with its reason, which the admin API lists.
+      const check = got.check || 'started';
+      await (deps.storeMade || wasmRuntime.storeMade)(pool, {
+        from: row.module, runtime: got.runtime, bytes: got.bytes, appId: row.app_id, check, checkReason: got.checkReason || null,
+      });
+      log.info('wasm-production', "A switched app's module made for the ready runtime", {
+        app: row.slug, runtime, made: got.made, check, ...(check === 'inconclusive' ? { reason: got.checkReason || null } : {}),
+      });
+      return { app: Number(row.app_id), made: true, ...(check === 'inconclusive' ? { inconclusive: got.checkReason || 'no reason given' } : {}) };
+    }
+    if (!got.refused) {
+      log.warn('wasm-production', "A switched app's module not made for the ready runtime yet", { app: row.slug, runtime, err: got.reason });
+      return { app: Number(row.app_id), waits: got.reason };
+    }
+    await fallBack(config, pool, { ...row, app_id: Number(row.app_id) }, {
+      sha: row.sha, generation: Number(row.generation),
+      reason: `Its module cannot be made again or started on production's runner runtime (${runtime}): ${got.reason}`,
+    }, deps);
+    return { app: Number(row.app_id), fellBack: true };
+  } catch (err) {
+    log.warn('wasm-production', 'Switched modules not checked for the ready runtime', { err: err.message });
+    return null;
+  }
 }
 
 // The databases whose Wasm login stays open: those Wasm serves, and those
@@ -692,6 +776,9 @@ async function switchApp(config, pool, { appId, generation, sha }, { deps = {} }
   if (!row || row.generation !== Number(generation) || row.main_sha !== sha) return { skipped: 'moved_on' };
   if (!deployState(config).on) return { skipped: 'off' };
   if (row.deploy_state === 'deploying') throw new Error('It waits for the release under way');
+  // A runner roll under way: nothing moves until it is over, and the job
+  // asks again then (look).
+  if ((await require('./wasm-rolls').readState(pool))?.rolling_since) return { skipped: 'rolling' };
   const was = row.runtime;
   const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), `usernode-wasm-prod-${row.app_id}-`));
   const started = Date.now();
@@ -720,8 +807,10 @@ async function switchApp(config, pool, { appId, generation, sha }, { deps = {} }
          FROM apps a
         WHERE w.app_id = $1 AND w.generation = $2 AND a.id = w.app_id AND lower(a.main_sha) = $4
           AND a.deploy_state IS DISTINCT FROM 'deploying'
+          AND NOT EXISTS (SELECT 1 FROM wasm_production_runtime WHERE rolling_since IS NOT NULL)
        RETURNING w.app_id`, [row.app_id, row.generation, built.moduleHash, sha]);
-    // Taken off the list, tried again, or released meanwhile: the next run decides.
+    // Taken off the list, tried again, released meanwhile, or a runner roll
+    // began (services/wasm-rolls.js): the next run decides.
     if (!moved) return { skipped: 'moved_on' };
     log.info('wasm-production', was === 'node' ? 'App switched to Wasm' : 'Switched app on its new release', {
       app: row.slug, sha: sha.slice(0, 7), module: built.moduleHash.slice(0, 12), size: built.size,
@@ -755,6 +844,6 @@ module.exports = {
   signPass, passPublicKey, runnerToken, dbSecret, dbPassword, makeLogin,
   servingFor, runnerAddresses, heldIds,
   validate, refusal, adminPayload, applyList, retry, switchOff, fallBack,
-  look, switchApp, stylesheetVerdict, needs,
+  look, madeForReady, switchApp, stylesheetVerdict, needs,
   _resetForTest,
 };

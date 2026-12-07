@@ -7,6 +7,8 @@
 //   node lib.js pass <dir> <json fields>            print a pass
 //   node lib.js token <dir> <app> <id> <username>   print an identity token
 //   node lib.js password <dir> <db>                 print <db>_owner's password
+//   node lib.js prod-token <dir> <repository root>  print production's runner token, as the
+//                                                   platform derives it from the pass key
 
 const crypto = require('crypto');
 const fs = require('fs');
@@ -29,6 +31,11 @@ function makeKeys(dir) {
 }
 
 function read(dir, name) { return fs.readFileSync(path.join(dir, name)); }
+
+/** The pass key as PEM: what the platform's WASM_PROD_PASS_KEY holds. */
+function passPem(dir) {
+  return crypto.createPrivateKey({ key: read(dir, 'pass.pk8'), format: 'der', type: 'pkcs8' }).export({ type: 'pkcs8', format: 'pem' });
+}
 
 /** A pass, version 1: base64url(JSON) "." base64url(Ed25519 signature over the first part). */
 function mintPass(dir, fields) {
@@ -53,7 +60,7 @@ function mintToken(dir, app, id, username, extra) {
 /** hex(HMAC-SHA256(WASM_DB_SECRET, db)): the password of `<db>_owner`. */
 function dbPassword(secret, db) { return crypto.createHmac('sha256', secret).update(db).digest('hex'); }
 
-module.exports = { makeKeys, mintPass, mintToken, dbPassword, read };
+module.exports = { makeKeys, mintPass, mintToken, dbPassword, read, passPem };
 
 if (require.main === module) {
   const [cmd, dir, ...rest] = process.argv.slice(2);
@@ -61,5 +68,10 @@ if (require.main === module) {
   else if (cmd === 'pass') process.stdout.write(mintPass(dir, JSON.parse(rest[0])) + '\n');
   else if (cmd === 'token') process.stdout.write(mintToken(dir, Number(rest[0]), Number(rest[1]), rest[2]) + '\n');
   else if (cmd === 'password') process.stdout.write(dbPassword(read(dir, 'db.secret').toString().trim(), rest[0]) + '\n');
-  else { console.error('usage: lib.js keys|pass|token|password <dir> ...'); process.exit(2); }
+  else if (cmd === 'prod-token') {
+    // The platform's own code (src/services/wasm-production.js runnerToken), with the pass key as production's.
+    process.env.WASM_PROD_PASS_KEY = passPem(dir);
+    process.stdout.write(require(path.join(rest[0], 'src', 'services', 'wasm-production.js')).runnerToken() + '\n');
+  }
+  else { console.error('usage: lib.js keys|pass|token|password|prod-token <dir> ...'); process.exit(2); }
 }

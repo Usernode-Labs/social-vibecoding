@@ -40,6 +40,9 @@ pub struct Calls {
     pub queries: u32,
     pub fetches: u32,
     pub kill_after_commit: bool,
+    /// A check of the app's start (`/_wasm/check`): there is no database, and
+    /// every statement is answered with that error at once.
+    pub no_database: bool,
     pub deadline: Instant,
     /// App state (state.rs), when the request may use it.
     pub state: Option<StateCtx>,
@@ -84,6 +87,7 @@ impl Calls {
             queries: 0,
             fetches: 0,
             kill_after_commit: false,
+            no_database: false,
             deadline,
             state: None,
             incrs: 0,
@@ -164,6 +168,12 @@ impl Calls {
             }
             let kind = call.get("k").and_then(Value::as_str).unwrap_or("");
             match kind {
+                "q" | "rel" if self.no_database => {
+                    if kind == "q" {
+                        self.queries += 1;
+                    }
+                    rs[idx] = Some(if kind == "q" { error_json("there is no database in a check of the app's start") } else { "{\"ok\":true}".into() });
+                }
                 "q" => {
                     let sql = call.get("s").and_then(Value::as_str).unwrap_or("").to_string();
                     let params: Vec<Option<String>> = call.get("p").and_then(|p| serde_json::from_value(p.clone()).ok()).unwrap_or_default();
@@ -564,6 +574,24 @@ mod tests {
         assert!(!is_read("INSERT INTO t VALUES (1)"));
         assert!(!is_read("SELECT * FROM t WHERE id = $1 FOR UPDATE OF t"));
         assert_eq!(first_word("-- c\nCOMMIT"), "COMMIT");
+    }
+
+    #[tokio::test]
+    async fn a_check_has_no_database() {
+        // The data address goes nowhere: nothing may be sent to it.
+        let data = Arc::new(DataClient::new("127.0.0.1:1".into()));
+        let fetcher = Fetcher::new(false, std::time::Duration::from_secs(1), None, None).unwrap();
+        let identity = Arc::new(Identity::new(None, None).unwrap());
+        let mut c = Calls::new(String::new(), String::new(), 1, None, data, fetcher, identity, Arc::new(Files::default()), Instant::now() + std::time::Duration::from_secs(5));
+        c.no_database = true;
+        let frame = br#"C{"calls":[{"k":"q","c":0,"s":"SELECT 1","p":[]},{"k":"q","c":3,"s":"INSERT INTO t VALUES (1)","p":[]},{"k":"rel","c":3}]}"#;
+        let a = String::from_utf8(c.execute(frame).await).unwrap();
+        let v: Value = serde_json::from_str(&a[1..]).unwrap();
+        let rs = v["rs"].as_array().unwrap();
+        assert!(rs[0]["e"].as_str().unwrap().contains("no database"), "{a}");
+        assert!(rs[1]["e"].as_str().unwrap().contains("no database"), "{a}");
+        assert_eq!(rs[2]["ok"], true);
+        assert_eq!(c.queries, 2);
     }
 
     #[test]

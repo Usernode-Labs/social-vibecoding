@@ -785,11 +785,19 @@ export const JOBS: readonly Job[] = Object.freeze([
     // runner reaches the twins already up. An image this release did not
     // change keeps its digest, so its pods are left alone. Nothing where
     // Wasm previews are off. The newest build's images, as for the gate.
+    // Production's runners are the exception: they keep the image last
+    // marked ready, and where Wasm in production is on, the run then rolls
+    // this build's image out to them once a check runner of it has made
+    // every switched app's module again (services/wasm-rolls.js, one
+    // conductor at a time). A roll can take minutes; its lease is renewed
+    // while it runs.
     name: 'wasm-backends', everyMs: 10 * MIN, newestOnly: true, leaseMs: 5 * MIN,
-    run: async (_ctx: WorkContext, { config }: JobDeps) => {
+    run: async (_ctx: WorkContext, { config, pool }: JobDeps) => {
       if (legacy('services/application-runtime').mode(config) !== 'kubernetes') return { off: true };
-      const applied = await legacy('services/kubernetes').ensureWasmBackends(config);
-      return applied ? { applied: applied.runner } : { off: true };
+      const applied = await legacy('services/kubernetes').ensureWasmBackends(config, { pool });
+      if (!applied) return { off: true };
+      if (!applied.productionRunner) return { applied: applied.runner };
+      return { applied: applied.runner, roll: await legacy('services/wasm-rolls').roll(config, pool) };
     },
   },
   {

@@ -20,7 +20,9 @@
 //! runner, time limit and lane.
 //!
 //! The runner compiles modules (`compiler`); this process only loads what it
-//! compiled (`Runtime::load`), with the same settings (`config`).
+//! compiled (`Runtime::load`), with the same settings (`config`). A process
+//! started for one making (bundle.rs) turns a bundle into the engine's
+//! bytecode instead (`Runtime::compile`).
 //!
 //! There are two engines (README: "Intl"): the one every app gets, and the
 //! one with `Intl` for apps whose code uses it. A module's imports name the
@@ -60,6 +62,13 @@ pub struct Outcome {
     /// The instance's memory (the QuickJS heap's linear memory) when it
     /// ended, above its engine's image.
     pub memory: usize,
+}
+
+/// What compiling a bundle gave (`Runtime::compile`).
+pub enum Compiled {
+    Bytecode(Vec<u8>),
+    /// The engine refused the code (a syntax error): its words.
+    Refused(String),
 }
 
 /// Where a run's frames go: to the runner, under the run's number. Host
@@ -331,6 +340,35 @@ impl Runtime {
         store
     }
 
+    /// Compiles `src` (a bundle's JavaScript) to the engine's bytecode, in a
+    /// fresh instance of the engine (`intl`: the one with `Intl`), as
+    /// `javy build` does (javy-plugin-api 7.1.0): the engine's `cabi_realloc`
+    /// makes room for the source, and its `compile-src` answers a pointer to
+    /// three words (0 or 1, then where and how long the bytecode, or the
+    /// error's text, is). An instance compiles once: the engine keeps what it
+    /// compiled. Err: the instance trapped (its time limit, its memory).
+    pub async fn compile(&self, intl: bool, src: &[u8], cpu: Duration, memory: usize, lane: Arc<LaneState>) -> Result<Compiled> {
+        let plugin = if intl { &self.intl } else { &self.base };
+        let mut ctx = self.ctx(memory, plugin.image, lane);
+        ctx.max_ticks = ticks_for(cpu, ctx.epoch_ms);
+        ctx.running = Some(Running::new(&self.active));
+        let mut store = self.store(ctx);
+        let inst = plugin.pre.instantiate_async(&mut store).await.map_err(werr)?;
+        let mem = inst.get_memory(&mut store, "memory").ok_or_else(|| anyhow!("the engine has no memory"))?;
+        let realloc = inst.get_typed_func::<(i32, i32, i32, i32), i32>(&mut store, "cabi_realloc").map_err(werr)?;
+        let compile = inst.get_typed_func::<(i32, i32), i32>(&mut store, "compile-src").map_err(werr)?;
+        let len = i32::try_from(src.len()).map_err(|_| anyhow!("the bundle is too large to compile"))?;
+        let at = realloc.call_async(&mut store, (0, 0, 1, len)).await.map_err(werr)?;
+        mem.write(&mut store, at as u32 as usize, src).map_err(|e| anyhow!("writing the source: {e}"))?;
+        let ret = compile.call_async(&mut store, (at, len)).await.map_err(werr)? as u32 as usize;
+        let mut words = [0u8; 12];
+        mem.read(&store, ret, &mut words).map_err(|e| anyhow!("reading the answer: {e}"))?;
+        let word = |i: usize| u32::from_le_bytes(words[i * 4..i * 4 + 4].try_into().unwrap()) as usize;
+        let mut out = vec![0u8; word(2)];
+        mem.read(&store, word(1), &mut out).map_err(|e| anyhow!("reading the bytecode: {e}"))?;
+        Ok(if word(0) == 0 { Compiled::Bytecode(out) } else { Compiled::Refused(String::from_utf8_lossy(&out).into_owned()) })
+    }
+
     async fn start(&self, store: &mut Store<Ctx>, module: &Module, plugin: &Plugin) -> Result<()> {
         let plugin = plugin.pre.instantiate_async(&mut *store).await.map_err(werr)?;
         let mut imports: Vec<Extern> = vec![];
@@ -347,7 +385,7 @@ fn ticks_for(cpu: Duration, epoch_ms: u64) -> u64 {
     (cpu.as_millis() as u64 / epoch_ms).max(1)
 }
 
-fn describe(e: &anyhow::Error) -> String {
+pub fn describe(e: &anyhow::Error) -> String {
     let s = format!("{e}");
     if s.contains("time limit") {
         "time limit: the app ran too long".into()
