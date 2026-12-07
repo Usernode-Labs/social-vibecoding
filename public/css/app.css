@@ -17761,6 +17761,17 @@ a.drawer-ver--fork:hover {
     pointer-events: none;
   }
 }
+/* THE MENU OPENS OVER THE CREATE DOOR (#7470). The door's screens are
+   `z-[9000]` (features/first-session/make.tsx, made.tsx) and sit below the
+   header, so pressing the Homeroom mark on "What do you want to make?" keeps
+   the form open and its menu has to paint above it to be seen: the sheet's
+   `z-50` and the overlay's `z-40` would otherwise open behind the form. The
+   id selector outranks those utilities. Only while the Create door is on the
+   page (`data-make-entry="create"`), so nothing else about the menu's
+   layering changes; the kit-adopted sheet on touch is already above at 9991
+   and is untouched. */
+html:has([data-make-entry="create"]) #apps-switcher-overlay { z-index: 9001; }
+html:has([data-make-entry="create"]) #apps-switcher-sheet { z-index: 9002; }
 /* Below `sm` it is a bottom sheet, and these are its own geometry rather than
    overrides of the block above: the two media queries are disjoint now that
    the dropdown states its own, so nothing here is undoing anything. */

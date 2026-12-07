@@ -112,12 +112,29 @@ test('using the header, or any route change, leaves the door by its own leave pa
   const icon = { is: ['svg'], parent: bell };
   const title = { is: ['h1'], parent: header };
   const makeIt = { is: ['button'], parent: { is: ['[data-first-session-make]'] } };
+  // #7470: the Homeroom mark opens its menu OVER the door, so its press stays.
+  const mark = { is: ['button', '#platform-mark-btn'], parent: header };
+  const markIcon = { is: ['svg'], parent: mark };
   assert.equal(leavesDoor(el(icon)), true, 'a press on the bell\'s icon');
   assert.equal(leavesDoor(el(bell)), true);
+  assert.equal(leavesDoor(el(markIcon)), false, 'the mark\'s icon stays in the door');
+  assert.equal(leavesDoor(el(mark)), false, 'the mark itself stays in the door');
   assert.equal(leavesDoor(el(title)), false, 'the header\'s plain text is not a control');
   assert.equal(leavesDoor(el(makeIt)), false, 'the door\'s own buttons stay in it');
   assert.equal(leavesDoor(null), false);
   assert.equal(leavesDoor({}), false);
+});
+
+test('app.css lifts the Homeroom menu over the Create door, and only then', () => {
+  const css = read('public/css/app.css');
+  // The door's screens are z-[9000]; the sheet is z-50 and the overlay z-40.
+  assert.match(css, /html:has\(\[data-make-entry="create"\]\) #apps-switcher-overlay \{ z-index: 9001; \}/);
+  assert.match(css, /html:has\(\[data-make-entry="create"\]\) #apps-switcher-sheet \{ z-index: 9002; \}/);
+  // Both rules sit outside any width query, so phone and desktop both get them.
+  const at = css.indexOf('html:has([data-make-entry="create"]) #apps-switcher-overlay');
+  const prefix = css.slice(0, at).replace(/\/\*[\s\S]*?\*\//g, '');
+  const depth = (prefix.match(/{/g) || []).length - (prefix.match(/}/g) || []).length;
+  assert.equal(depth, 0, 'not inside a media query');
 });
 
 test('app.css starts the box at the header\'s foot, and pads the keyboard band only past it', () => {
