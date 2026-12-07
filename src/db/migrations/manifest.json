@@ -732,14 +732,19 @@
       "schemaSha256": "6cfe7ef699e224c944a5502f5fcb08b0cdbbc4b3c32a3b2231e17b9d8f7de1f8"
     },
     {
+      "id": "wasm-runtime-rolls",
+      "sha256": "3d6bd4c199ec2e19a5e1ba76e29b85959903aaa240cf8e38a1bc3982b9cbb2c0",
+      "schemaSha256": "52335107f87f47afd5a4b9e7d93f49081f1059457e8d598fc171c99c22c7ef76"
+    },
+    {
       "id": "live-drafts-catch-up",
       "sha256": "d6c53074f3b661c7c1bac74f69e23b5c6780794f0c6dfc6dff79354611227957",
-      "schemaSha256": "272038479fb5edd14832fcdbb876db02a5d9a087f99a2c1f086447e6654b36dc"
+      "schemaSha256": "3ccee571d08fae78ccce0c358d6dcbbf8ee2baffccbc7b04680cddce5bf4c0db"
     },
     {
       "id": "live-drafts-edit-parent",
       "sha256": "f6e74f72c7ca6d6222e622e7c9dbefa723be559311bc53485d686f54cc939200",
-      "schemaSha256": "438a1f019bc577dc40d414bfe7d95cf581e92d06b3cbd565438699e2d9e0ff98"
+      "schemaSha256": "54a2ae761115f6b2dc32da980d4128b71739a23ca45be2a6ca314d49c66336ab"
     }
   ]
 }

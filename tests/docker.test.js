@@ -1,6 +1,7 @@
 // Tests for docker.runContainer's name-conflict self-heal.
 //
-// When `docker run --name X` collides with a leftover container (a prior
+// When `docker create --name X` (runContainer creates, copies Homeroom's
+// modules in, then starts) collides with a leftover container (a prior
 // stopAndRemove raced, an aborted rebuild left a half-removed container,
 // or two rebuild paths interleaved), docker fails with "The container
 // name "/X" is already in use". runContainer should force-remove the
@@ -70,7 +71,7 @@ function nameInUseError() {
 test('runContainer: removes the stale container and retries once on a name conflict', async () => {
   let runAttempts = 0;
   const { docker, calls, restore } = loadDockerWithExecFile((cmd, args) => {
-    if (args[0] === 'run') {
+    if (args[0] === 'create') {
       runAttempts += 1;
       if (runAttempts === 1) throw nameInUseError();
       return { stdout: 'newcontainerid123\n' };
@@ -95,7 +96,7 @@ test('runContainer: removes the stale container and retries once on a name confl
 
 test('runContainer: succeeds on the first try without any rm when there is no conflict', async () => {
   const { docker, calls, restore } = loadDockerWithExecFile((cmd, args) => {
-    if (args[0] === 'run') return { stdout: 'firsttryid456\n' };
+    if (args[0] === 'create') return { stdout: 'firsttryid456\n' };
     return { stdout: '' };
   });
   try {
@@ -109,7 +110,7 @@ test('runContainer: succeeds on the first try without any rm when there is no co
 
 test('runContainer: appends an explicit command after the image', async () => {
   const { docker, calls, restore } = loadDockerWithExecFile((_cmd, args) => {
-    if (args[0] === 'run') return { stdout: 'fixturecontainer\n' };
+    if (args[0] === 'create') return { stdout: 'fixturecontainer\n' };
     return { stdout: '' };
   });
   try {
@@ -117,7 +118,7 @@ test('runContainer: appends an explicit command after the image', async () => {
       image: 'capture@sha256:abc', port: 3000,
       command: ['node', '/app/shots-hosted-app-fixture.js'],
     });
-    const run = calls.find((call) => call.args[0] === 'run');
+    const run = calls.find((call) => call.args[0] === 'create');
     assert.deepEqual(run.args.slice(-3), [
       'capture@sha256:abc', 'node', '/app/shots-hosted-app-fixture.js',
     ]);
@@ -129,7 +130,7 @@ test('runContainer: appends an explicit command after the image', async () => {
 test('runContainer: a non-conflict run error is not retried and propagates', async () => {
   let runAttempts = 0;
   const { docker, restore } = loadDockerWithExecFile((cmd, args) => {
-    if (args[0] === 'run') {
+    if (args[0] === 'create') {
       runAttempts += 1;
       const e = new Error('boom');
       e.stderr = 'docker: Error response from daemon: no such image: img:latest';
@@ -143,6 +144,37 @@ test('runContainer: a non-conflict run error is not retried and propagates', asy
       /boom|no such image/
     );
     assert.equal(runAttempts, 1, 'a non-name-conflict error must not trigger the retry');
+  } finally {
+    restore();
+  }
+});
+
+test('runContainer: creates the container, copies homeroom/state in, then starts it', async () => {
+  const path = require('node:path');
+  const { docker, calls, restore } = loadDockerWithExecFile((_cmd, args) => {
+    if (args[0] === 'create') return { stdout: 'createdid789\n' };
+    return { stdout: '' };
+  });
+  try {
+    const id = await docker.runContainer('usernode-app-m', { image: 'img:latest', port: 3000 });
+    assert.equal(id, 'createdid789');
+    assert.deepEqual(calls.map((c) => c.args[0]), ['create', 'cp', 'start']);
+    assert.deepEqual(calls[1].args, ['cp', `${path.join(__dirname, '..', 'app-runtime')}/.`, 'createdid789:/node_modules']);
+    assert.deepEqual(calls[2].args, ['start', 'createdid789']);
+  } finally {
+    restore();
+  }
+});
+
+test('runContainer: a copy that fails still starts the app, without the module', async () => {
+  const { docker, calls, restore } = loadDockerWithExecFile((_cmd, args) => {
+    if (args[0] === 'create') return { stdout: 'createdid790\n' };
+    if (args[0] === 'cp') throw new Error('no space left');
+    return { stdout: '' };
+  });
+  try {
+    assert.equal(await docker.runContainer('usernode-app-n', { image: 'img:latest', port: 3000 }), 'createdid790');
+    assert.deepEqual(calls.map((c) => c.args[0]), ['create', 'cp', 'start']);
   } finally {
     restore();
   }

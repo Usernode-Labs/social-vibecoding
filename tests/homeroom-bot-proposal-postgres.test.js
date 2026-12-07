@@ -204,7 +204,8 @@ test('a bot proposal is named by its spec and led by its own description', { tim
     const open = services.slice(services.indexOf('[WORK.open]: {'), services.indexOf('[WORK.close]'));
     const call = open.slice(open.indexOf("result = await legacy('services/pr-metadata').applyPrMetadata({"));
     assert.match(call.slice(0, 600), /userMessage: msg\?\.content \|\| '', ccSummary: '',/);
-    assert.match(call.slice(0, 600), /preferredTitle: row\.proposed_pr_title \|\| null,/);
+    // Filling only an empty description keeps the title the pull request has.
+    assert.match(call.slice(0, 700), /preferredTitle: \(describing \? row\.pr_title : row\.proposed_pr_title\) \|\| null,/);
     assert.match(open, /`SELECT content FROM chat_session_messages WHERE session_id = \$1 AND role = 'user' ORDER BY id DESC LIMIT 1`/);
     assert.match(services, /`SELECT cs\.\*, a\.slug AS app_slug, a\.name AS app_name, a\.repo_url\n\s+FROM chat_sessions cs JOIN apps a ON a\.id = cs\.app_id WHERE cs\.id = \$1`/);
   });
@@ -311,5 +312,85 @@ test('a bot proposal is named by its spec and led by its own description', { tim
     assert.deepEqual(row.linked_issues, [n], 'its request stays linked, so a merge closes it as built');
     assert.match(row.pr_body, /Closes \[request/);
     assert.equal(updated.length, 0, 'its pull request body is left alone');
+  });
+
+  // PR 7505: a native CLI proposal's draft pull request is opened at its
+  // first upload, before any build sent a summary, so its body is only the
+  // footer. Putting it up for a vote (the proposal machine's review.open, run
+  // here for real with GitHub stubbed) writes the description from the build
+  // summaries, keeps its title, and never touches a description its author
+  // wrote.
+  async function cliProposal({ summaryMd = null, summarySource = null } = {}) {
+    issue += 1;
+    const { rows: [s] } = await pool.query(
+      `INSERT INTO chat_sessions (app_id, user_id, branch_name, status, is_headless, source,
+                                  session_title, pr_number, pr_url, pr_title, pr_body, reviewed_head_sha)
+       VALUES ($1, $2, $3, 'active', FALSE, 'cli_handoff', 'Wasm: app state', $4, $5, 'Wasm: app state', $6, $7)
+       RETURNING id`,
+      [app.id, bot.id, `proposal/cli-${issue}`, 7000 + issue, `https://github.com/usernode-bot/todo/pull/${7000 + issue}`,
+        '---\nOnly the footer.', 'c'.repeat(40)],
+    );
+    await pool.query(
+      `INSERT INTO chat_session_messages (session_id, role, content, metadata) VALUES
+         ($1, 'user', 'Keep app state between requests.', '{"source":"cli_handoff","handoffEventId":"u1","phase":"plan"}'),
+         ($1, 'assistant', 'The runner holds app state between requests.', '{"source":"cli_handoff","handoffEventId":"s1","phase":"build","handoffSummary":true}'),
+         ($1, 'assistant', 'State survives a runner restart too.', '{"source":"cli_handoff","handoffEventId":"s2","phase":"build","handoffSummary":true}')`,
+      [s.id],
+    );
+    if (summaryMd != null || summarySource) {
+      await pool.query('UPDATE chat_sessions SET pr_summary_md = $2, pr_summary_source = $3 WHERE id = $1',
+        [s.id, summaryMd, summarySource]);
+    }
+    return s.id;
+  }
+
+  async function openForReview(sessionId) {
+    const limits = require('../src/services/limits');
+    const admins = require('../src/services/app-admins');
+    const saved = { isEnabled: github.isEnabled, updatePR: github.updatePR,
+      billing: limits.resolveBillingPath, approval: admins.refreshExplicitApproval };
+    const updates = [];
+    github.isEnabled = () => false;
+    github.updatePR = async (_owner, _repo, number, fields) => { updates.push({ number, ...fields }); };
+    limits.resolveBillingPath = async () => ({ error: 'no key' });
+    admins.refreshExplicitApproval = async () => {};
+    try {
+      const { proposalServices } = require('../src/workflow/proposal/services.ts');
+      const { WORK } = require('../src/workflow/proposal/machine.ts');
+      const result = await proposalServices({ config: {}, pool })[WORK.open]
+        .run({ input: { sessionId, n: 1, userId: bot.id } });
+      const row = (await pool.query(
+        'SELECT pr_title, pr_summary_md, pr_summary_source, pr_body FROM chat_sessions WHERE id = $1', [sessionId],
+      )).rows[0];
+      return { result, updates, row };
+    } finally {
+      github.isEnabled = saved.isEnabled;
+      github.updatePR = saved.updatePR;
+      limits.resolveBillingPath = saved.billing;
+      admins.refreshExplicitApproval = saved.approval;
+    }
+  }
+
+  await t.test('a native proposal goes up for a vote described by its build summaries', async () => {
+    const id = await cliProposal();
+    const { result, updates, row } = await openForReview(id);
+    assert.equal(result.prTitle, 'Wasm: app state');
+    assert.equal(updates.length, 1, 'its pull request is written once');
+    assert.equal(updates[0].title, 'Wasm: app state', 'the title it has stays');
+    assert.match(updates[0].body, /^\*\*Update 1\*\*\n\nThe runner holds app state between requests\.\n\n\*\*Update 2\*\*\n\nState survives a runner restart too\./);
+    assert.match(row.pr_summary_md, /State survives a runner restart too\./, 'the description the group reads');
+    assert.equal(row.pr_summary_source, 'generated');
+    assert.equal(row.pr_body, updates[0].body);
+
+    const again = await openForReview(id);
+    assert.equal(again.updates.length, 0, 'a description it has is not written again');
+  });
+
+  await t.test('a description its author wrote is never replaced at the vote', async () => {
+    const id = await cliProposal({ summaryMd: 'Ana explains it herself.', summarySource: 'author' });
+    const { updates, row } = await openForReview(id);
+    assert.equal(updates.length, 0);
+    assert.equal(row.pr_summary_md, 'Ana explains it herself.');
+    assert.equal(row.pr_summary_source, 'author');
   });
 });

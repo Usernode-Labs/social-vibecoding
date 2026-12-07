@@ -1,6 +1,8 @@
 # syntax=docker/dockerfile:1.7
-# The Wasm runner: builds app modules (esbuild + Javy) and runs them
-# (Wasmtime). Build context: runtime/wasm. See README.md.
+# The Wasm runner: makes app modules (esbuild, then the engine's own
+# compiler in a locked-down process) and runs them (Wasmtime). Javy runs
+# here only while the image is built (its plugins, the stylesheet guest),
+# never in the runner's image. Build context: runtime/wasm. See README.md.
 #
 #   docker build -f runtime/wasm/Dockerfile.runner runtime/wasm
 #
@@ -50,11 +52,25 @@ RUN npm ci --ignore-scripts --no-audit --no-fund --loglevel=error
 COPY stylesheet ./
 RUN sh ./build.sh /opt/stylesheet.js
 
-# The engine plugin (plugin/): Javy's default plugin plus the runtime's native
-# helpers, for wasm32-wasip1. QuickJS's C is compiled with the WASI SDK and
-# its bindings made with libclang, as Javy builds its own plugin. The output
-# is the same on any build machine, so this stage runs on the builder's own
-# platform (its WASI SDK is the builder's).
+# The engines' preludes (intl/, README.md "Intl"): localeCompare for both,
+# and for the engine with Intl FormatJS and the CLDR data of
+# intl/locales.txt, from that directory's lockfile. Each is bundled into one
+# file the engine plugin evaluates when it is made (below), so every instance
+# starts with it loaded. Only the bundles leave this stage. The output is the
+# same on any build machine.
+FROM --platform=${BUILDPLATFORM} node:22.23.4-alpine AS intl-build
+WORKDIR /intl
+COPY intl/package.json intl/package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund --loglevel=error
+COPY intl ./
+RUN sh ./build.sh /opt/prelude
+
+# The engine plugins (plugin/): Javy's default plugin plus the runtime's
+# native helpers, for wasm32-wasip1, built twice: the engine every app gets,
+# and with the `intl` feature the one for apps whose code uses Intl. QuickJS's
+# C is compiled with the WASI SDK and its bindings made with libclang, as Javy
+# builds its own plugin. The output is the same on any build machine, so this
+# stage runs on the builder's own platform (its WASI SDK is the builder's).
 FROM --platform=${BUILDPLATFORM} ${RUST_IMAGE} AS plugin-build
 ARG BUILDARCH
 ARG WASI_SDK_VERSION=24.0
@@ -74,10 +90,13 @@ RUN set -eu; \
 ENV WASI_SDK=/opt/wasi-sdk
 WORKDIR /plugin
 COPY plugin ./
+COPY --from=intl-build /opt/prelude ./prelude
 RUN --mount=type=cache,id=wasm-cargo-registry,target=/usr/local/cargo/registry \
     --mount=type=cache,id=wasm-plugin-target,target=/plugin/target \
     cargo build --release --locked \
- && cp target/wasm32-wasip1/release/plugin.wasm /opt/plugin-build.wasm
+ && cp target/wasm32-wasip1/release/plugin.wasm /opt/plugin-build.wasm \
+ && cargo build --release --locked --features intl \
+ && cp target/wasm32-wasip1/release/plugin.wasm /opt/plugin-intl-build.wasm
 
 FROM ${DEBIAN_IMAGE} AS tools
 ARG TARGETARCH
@@ -85,7 +104,7 @@ ARG JAVY_VERSION=9.1.0
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates curl \
  && rm -rf /var/lib/apt/lists/*
-COPY --from=plugin-build /opt/plugin-build.wasm /tmp/plugin-build.wasm
+COPY --from=plugin-build /opt/plugin-build.wasm /opt/plugin-intl-build.wasm /tmp/
 COPY --from=stylesheet-build /opt/stylesheet.js /tmp/stylesheet.js
 RUN set -eu; \
     case "${TARGETARCH}" in \
@@ -97,11 +116,12 @@ RUN set -eu; \
     echo "${javy_sha}  /tmp/javy.gz" | sha256sum -c -; \
     gunzip /tmp/javy.gz; install -m 0755 /tmp/javy /usr/local/bin/javy; \
     mkdir -p /opt/wasm; \
-    # The engine every module links against: the plugin built above, made
-    # ready by this very Javy (optimized, then initialized with Wizer), so
-    # what the build compiles against and what the runner runs are one file.
+    # The engines modules link against: the plugins built above, made ready
+    # by this very Javy (optimized, then initialized with Wizer), so what the
+    # build compiles against and what the runner runs are the same files.
     javy init-plugin /tmp/plugin-build.wasm -o /opt/wasm/plugin.wasm; \
-    rm /tmp/plugin-build.wasm; \
+    javy init-plugin /tmp/plugin-intl-build.wasm -o /opt/wasm/plugin-intl.wasm; \
+    rm /tmp/plugin-build.wasm /tmp/plugin-intl-build.wasm; \
     javy --version
 # The stylesheet guest, compiled against that same engine, as an app's module is.
 RUN javy build -C dynamic=y -C plugin=/opt/wasm/plugin.wasm -C source=omitted -o /opt/wasm/stylesheet.wasm /tmp/stylesheet.js \
@@ -115,17 +135,16 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --uid 1000 --user-group --home-dir /home/wasm --create-home --shell /usr/sbin/nologin wasm
-COPY --from=tools /usr/local/bin/javy /usr/local/bin/
 COPY --from=esbuild-build /out/esbuild /usr/local/bin/esbuild
-COPY --from=tools /opt/wasm/plugin.wasm /opt/wasm/plugin.wasm
+COPY --from=tools /opt/wasm/plugin.wasm /opt/wasm/plugin-intl.wasm /opt/wasm/
 COPY --from=tools /opt/wasm/stylesheet.wasm /opt/wasm/stylesheet.wasm
 COPY guest /opt/wasm/guest
 COPY --from=build /usr/local/bin/wasm-runner /usr/local/bin/wasm-runner
 ENV PORT=3000 \
     WASM_GUEST_DIR=/opt/wasm/guest \
     WASM_PLUGIN=/opt/wasm/plugin.wasm \
+    WASM_PLUGIN_INTL=/opt/wasm/plugin-intl.wasm \
     WASM_STYLESHEET=/opt/wasm/stylesheet.wasm \
-    WASM_JAVY=/usr/local/bin/javy \
     WASM_ESBUILD=/usr/local/bin/esbuild \
     WASM_BUILD_DIR=/tmp
 USER 1000:1000

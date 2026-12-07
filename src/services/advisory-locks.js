@@ -164,9 +164,16 @@ const LIMIT_TEXTS_LOCK = 991032;
 // transition, which holds its change's chat_sessions row FOR UPDATE while
 // a holder's bell row (notifications.session_id) needs a key share on it.
 const WORK_STATE_ITEM_LOCK = 991036;
+// A runner runtime rolled out to production's Wasm runners
+// (services/wasm-rolls.js): `pg_try_advisory_lock(classifier, 0)`,
+// session-scoped, on the process's lock connection, held for a whole run of
+// the roll (the check runner, every module made again, the decision, the
+// Deployment written). Only ever tried: a conductor that finds it taken
+// leaves the roll to the one that holds it.
+const WASM_ROLL_LOCK = 991037;
 
 module.exports = { ADMIN_MUTATION_LOCK, EXTERNAL_TASK_SUBMIT_LOCK, PROPOSAL_UPDATE_LOCK, BUILD_RETENTION_LOCK,
   STAGING_BUILD_LOCK, PRODUCTION_BUILD_LOCK, STAGING_TEMPLATE_LOCK,
   VOTE_DIGEST_LOCK, CHALLENGE_SCORER_LOCK, HOMEROOM_BOT_LOCK, HOMEROOM_BOT_CARDS_LOCK,
   CHECKS_QUEUE_LOCK, PREVIEW_DOCKER_DEPLOY_LOCK, PROCESS_PRESENCE_LOCK, APP_NAME_PURGE_LOCK, SESSION_BRANCH_LOCK, CAPACITY_CLAIM_LOCKS, WORKER_EVICTION_LOCK,
-  PREVIEW_SLEEP_LOCK, VOTED_DIGEST_LOCK, APP_SLEEP_LOCK, INVITE_NUDGE_LOCK, LIMIT_TEXTS_LOCK, WORK_STATE_ITEM_LOCK };
+  PREVIEW_SLEEP_LOCK, VOTED_DIGEST_LOCK, APP_SLEEP_LOCK, INVITE_NUDGE_LOCK, LIMIT_TEXTS_LOCK, WORK_STATE_ITEM_LOCK, WASM_ROLL_LOCK };

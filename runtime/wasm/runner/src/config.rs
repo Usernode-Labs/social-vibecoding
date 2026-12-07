@@ -64,7 +64,8 @@ pub struct Config {
     pub log_summary: Duration,
     pub guest_dir: PathBuf,
     pub plugin: PathBuf,
-    pub javy: PathBuf,
+    /// The engine with Intl (README: "Intl").
+    pub plugin_intl: PathBuf,
     pub esbuild: PathBuf,
     pub build_dir: PathBuf,
     pub build_concurrency: usize,
@@ -101,6 +102,14 @@ pub struct Config {
     pub streams_per_app: usize,
     pub stream_heartbeat: Duration,
     pub stream_max_age: Duration,
+    /// App state (state.rs): bytes and keys one app database may hold, the
+    /// bytes of the whole runner (by default an eighth of its memory limit),
+    /// and the quiet spell after which an app database's `'clear'` entries go
+    /// (the gate passes over a failed runner for 30 s).
+    pub state_app_bytes: usize,
+    pub state_app_keys: usize,
+    pub state_budget_bytes: usize,
+    pub state_idle_clear: Duration,
 }
 
 fn var(k: &str) -> Option<String> {
@@ -165,7 +174,13 @@ impl Config {
             test_hooks: var("WASM_TEST_HOOKS").as_deref() == Some("1"),
             cpu_limit: Duration::from_millis(num("WASM_CPU_MS", 2_000)?),
             setup_cpu_limit: Duration::from_millis(num("WASM_SETUP_CPU_MS", 60_000)?),
-            request_timeout: Duration::from_millis(num("WASM_REQUEST_TIMEOUT_MS", 30_000)?),
+            // Wall clock, which only waiting uses (CPU has its own limit above): as
+            // long as a request on Node may wait, so an app's long call (an AI answer
+            // of thousands of words) finishes here too. The ingress ends a request
+            // after 300 s with nothing sent; this answers first. The gate
+            // (scripts/app-gate.js WASM_ANSWER_MS) and the pass's life
+            // (services/wasm-*.js PASS_TTL_S) are longer still.
+            request_timeout: Duration::from_millis(num("WASM_REQUEST_TIMEOUT_MS", 280_000)?),
             setup_timeout: Duration::from_millis(num("WASM_SETUP_TIMEOUT_MS", 240_000)?),
             memory_bytes: num::<usize>("WASM_MEMORY_MB", 64)? << 20,
             module_cache_bytes: num::<usize>("WASM_MODULE_CACHE_MB", 512)? << 20,
@@ -190,7 +205,7 @@ impl Config {
             },
             guest_dir: var("WASM_GUEST_DIR").unwrap_or_else(|| "/opt/wasm/guest".into()).into(),
             plugin: var("WASM_PLUGIN").unwrap_or_else(|| "/opt/wasm/plugin.wasm".into()).into(),
-            javy: var("WASM_JAVY").unwrap_or_else(|| "/usr/local/bin/javy".into()).into(),
+            plugin_intl: var("WASM_PLUGIN_INTL").unwrap_or_else(|| "/opt/wasm/plugin-intl.wasm".into()).into(),
             esbuild: var("WASM_ESBUILD").unwrap_or_else(|| "/usr/local/bin/esbuild".into()).into(),
             build_dir: var("WASM_BUILD_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir),
             build_concurrency: num("WASM_BUILD_CONCURRENCY", 2)?.max(1),
@@ -203,7 +218,7 @@ impl Config {
                 (Side::Preview, Some(_)) => bail!("WASM_PLATFORM_URL is for production's runners only"),
                 (_, url) => url,
             },
-            fetch_timeout: Duration::from_millis(num("WASM_FETCH_TIMEOUT_MS", 30_000)?),
+            fetch_timeout: Duration::from_millis(num("WASM_FETCH_TIMEOUT_MS", 280_000)?),
             fetch_extra_ca: var("WASM_FETCH_EXTRA_CA").map(PathBuf::from),
             app_env: var("WASM_APP_ENV").unwrap_or_else(|| "staging".into()),
             warm: num("WASM_WARM", 200)?,
@@ -222,6 +237,13 @@ impl Config {
             streams_per_app: num("WASM_STREAMS_PER_APP", 200)?,
             stream_heartbeat: Duration::from_secs(num("WASM_STREAM_HEARTBEAT_S", 15)?.max(1)),
             stream_max_age: Duration::from_secs(num("WASM_STREAM_MAX_S", 1800)?.max(1)),
+            state_app_bytes: num::<usize>("WASM_STATE_APP_MB", 4)?.max(1) << 20,
+            state_app_keys: num("WASM_STATE_APP_KEYS", 10_000)?,
+            state_budget_bytes: match var("WASM_STATE_BUDGET_MB") {
+                Some(_) => num::<usize>("WASM_STATE_BUDGET_MB", 256)? << 20,
+                None => crate::state::default_budget(),
+            },
+            state_idle_clear: Duration::from_millis(num("WASM_STATE_IDLE_CLEAR_MS", 30_000)?),
         })
     }
 }

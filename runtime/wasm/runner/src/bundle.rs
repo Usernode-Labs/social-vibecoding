@@ -1,5 +1,9 @@
-//! `POST /_wasm/build`: a commit's tree (gzip tar) in, a module out.
+//! Making a module: `POST /_wasm/build` (a commit's tree in, a module out),
+//! and making a module again for this runner's runtime from the module's own
+//! files (modules.rs asks for it, through `Remake`). Both take one path,
+//! `make`.
 //!
+//! A build:
 //! 1. Unpack into a temporary directory (regular files only; no absolute
 //!    paths, no `..`, no links: nothing is written outside it; at most 100
 //!    MiB and 20,000 entries). A tree wrapped in one top directory is
@@ -10,35 +14,67 @@
 //!    Tailwind command, one made here in Wasm from the project's files as
 //!    they came (stylesheet.rs). The answer says which
 //!    (`x-wasm-stylesheet`).
-//! 3. Find the server entry: server.js, else package.json's main.
-//! 4. Give each source file its own __dirname and __filename (the bundle
-//!    is one file; the project lives at /app as in its container).
-//! 5. Bundle with esbuild: the entry and everything it requires, with
+//! 3. Read the project's files (`bundled`) as they are written: they go
+//!    into the module unchanged, sources included.
+//!
+//! Making a module again writes its files and its inputs into a temporary
+//! directory instead, and names the entry its meta names. Then `make`:
+//! 4. Find the server entry: server.js, else package.json's main.
+//! 5. Give each source file its own __dirname and __filename (the bundle
+//!    is one file; the project lives at /app as in its container), and the
+//!    entry its `require.main`.
+//! 6. Bundle with esbuild: the entry and everything it requires, with
 //!    express, pg, jsonwebtoken and Node's modules pointed at the adapters
 //!    (guest/aliases.json); async functions lowered to generators over the
-//!    guest's Promise. A package nothing covers fails here, by name.
-//! 6. Compile with Javy against the image's plugin (dynamic linking: the
-//!    module is the app's bytecode only).
-//! 7. Append the project's files (public/, words.json, data) and the
-//!    module's meta as custom sections, and compile it here once to check
-//!    it (and keep it: this runner can serve it at once).
+//!    guest's Promise. A package nothing covers fails here, by name. Its
+//!    metafile names the bundle's inputs: those in the project that the
+//!    files leave out (a dotfile it requires) are kept as written, in
+//!    `usernode.inputs`, so the module can be made again.
+//! 7. Compile the bundle to bytecode in a process of its own, locked down
+//!    as an app's (workers.rs `Pool::compiler`, engine.rs
+//!    `Runtime::compile`), against one of the image's two engines: the one
+//!    with `Intl` when the bundle names `Intl` or a `toLocale…String`
+//!    method (`uses_intl`), else the one every app gets (README: "Intl").
+//! 8. Wrap the bytecode in the module that runs it on that engine, as Javy
+//!    does (wrap.rs).
+//! 9. Append the files, the inputs and the meta as custom sections
+//!    (modules.rs). A build then compiles the module here once to check it
+//!    (and keeps it: this runner can serve it at once); modules.rs does the
+//!    same with a module made again.
 //!
-//! Answers the module with its SHA-256, or 422 with the reason.
+//! A build answers the module with its SHA-256, or 422 with the reason.
+//!
+//! The runtime id (`runtime_id`) names everything that decides what a
+//! module made here is: `MAKE_VERSION` (steps 4 to 9), the guest protocol,
+//! both engines, esbuild and every guest file. A module made for another
+//! runtime is made again here.
 
-use crate::modules::{self, Files, Meta};
+use crate::modules::{self, Files, Meta, Miss};
 use crate::stylesheet::{self, Maker, Outcome};
+use crate::workers::{Pool, Refused as NoProcess};
 use anyhow::{anyhow, Context, Result};
 use bytes::Bytes;
-use std::collections::BTreeMap;
+use futures::future::BoxFuture;
+use serde_json::json;
+use std::collections::{BTreeMap, HashMap};
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 use std::process::Stdio;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
+use wasm_common::log;
+
+/// The version of steps 4 to 9 (and of wrap.rs): bump it with any change to
+/// them, so the runtime id changes and every module is made again.
+pub const MAKE_VERSION: u32 = 1;
 
 const MAX_UNPACKED: u64 = 100 << 20;
 const MAX_ENTRIES: usize = 20_000;
 const MAX_FILES_BYTES: usize = 50 << 20;
 const ENTRY_NAME: &str = "__usernode_entry.js";
+/// A compile's limits: the engine's time, and its memory above the engine's image.
+const COMPILE_CPU: Duration = Duration::from_secs(10);
+const COMPILE_MEMORY: usize = 512 << 20;
 
 /// Node's own modules: when one of these is missing, the message says so.
 const NODE_BUILTINS: &[&str] = &[
@@ -50,36 +86,76 @@ const NODE_BUILTINS: &[&str] = &[
 
 #[derive(Debug)]
 pub enum BuildError {
-    /// The project cannot be built (422): the reason, for people.
+    /// The project cannot be made (422): the reason, for people.
     Refused(String),
-    /// The runner failed (500).
+    /// The runner failed, or may do better later (500).
     Failed(String),
 }
 
-pub struct Built {
+/// What steps 6 to 8 took, in milliseconds.
+#[derive(Default, Clone, Copy, Debug)]
+pub struct Times {
+    pub bundle: f64,
+    pub compile: f64,
+    pub wrap: f64,
+}
+
+/// A module `make` made.
+pub struct Made {
     pub wasm: Vec<u8>,
-    pub sha: String,
-    pub ms: f64,
     pub bundle_bytes: usize,
     pub files_bytes: usize,
+    /// How many inputs it keeps (`usernode.inputs`).
+    pub inputs: usize,
+    /// Made for the engine with `Intl`.
+    pub intl: bool,
+    pub times: Times,
+    /// The bundle, when it was asked for (a test hook).
+    pub bundle: Option<Vec<u8>>,
+}
+
+pub struct Built {
+    /// What making took and found (its `wasm` taken: it is `wasm` here).
+    pub made: Made,
+    pub wasm: Bytes,
+    pub sha: String,
+    pub ms: f64,
+    /// Compiling it here once to check it.
+    pub check_ms: f64,
     pub stylesheet: Outcome,
 }
 
 pub struct Builder {
-    pub guest_dir: PathBuf,
-    pub plugin: PathBuf,
-    pub javy: PathBuf,
-    pub esbuild: PathBuf,
-    pub work_dir: PathBuf,
-    pub timeout: Duration,
-    pub engine_id: String,
+    guest_dir: PathBuf,
+    esbuild: PathBuf,
+    work_dir: PathBuf,
+    timeout: Duration,
+    /// This runner's runtime id: what every module it makes records.
+    pub runtime: String,
+    /// The engines' id, written beside it for runners from before version 2.
+    engine_id: String,
+    /// The engines' import namespaces: the one every app gets, the one with `Intl`.
+    namespaces: (String, String),
+    workers: Arc<Pool>,
     aliases: Vec<(String, PathBuf)>,
+    /// Builds at once, and makings again at once (WASM_BUILD_CONCURRENCY each).
     permits: tokio::sync::Semaphore,
+    remakes: tokio::sync::Semaphore,
 }
 
 impl Builder {
     #[allow(clippy::too_many_arguments)]
-    pub fn new(guest_dir: PathBuf, plugin: PathBuf, javy: PathBuf, esbuild: PathBuf, work_dir: PathBuf, timeout: Duration, engine_id: String, concurrency: usize) -> Result<Self> {
+    pub fn new(
+        guest_dir: PathBuf,
+        esbuild: PathBuf,
+        work_dir: PathBuf,
+        timeout: Duration,
+        runtime: String,
+        engine_id: String,
+        namespaces: (String, String),
+        workers: Arc<Pool>,
+        concurrency: usize,
+    ) -> Result<Self> {
         let table: BTreeMap<String, serde_json::Value> = serde_json::from_slice(&std::fs::read(guest_dir.join("aliases.json")).context("reading guest/aliases.json")?)?;
         let mut aliases = vec![];
         for (k, v) in table {
@@ -98,7 +174,19 @@ impl Builder {
         if !guest_dir.join("runtime.js").is_file() {
             return Err(anyhow!("{} has no runtime.js", guest_dir.display()));
         }
-        Ok(Builder { guest_dir, plugin, javy, esbuild, work_dir, timeout, engine_id, aliases, permits: tokio::sync::Semaphore::new(concurrency) })
+        Ok(Builder {
+            guest_dir,
+            esbuild,
+            work_dir,
+            timeout,
+            runtime,
+            engine_id,
+            namespaces,
+            workers,
+            aliases,
+            permits: tokio::sync::Semaphore::new(concurrency),
+            remakes: tokio::sync::Semaphore::new(concurrency),
+        })
     }
 
     fn covered(&self) -> String {
@@ -108,7 +196,7 @@ impl Builder {
     }
 
     /// A module from `tar_gz`, with the stylesheet sent, else one `maker` makes.
-    pub async fn build(&self, tar_gz: Bytes, stylesheet: Option<Bytes>, maker: Option<&Maker>, store: &modules::Store) -> Result<Built, BuildError> {
+    pub async fn build(&self, tar_gz: Bytes, stylesheet: Option<Bytes>, maker: Option<&Maker>, store: &modules::Store, keep_bundle: bool) -> Result<Built, BuildError> {
         let _permit = self.permits.acquire().await.map_err(|_| BuildError::Failed("shutting down".into()))?;
         let t0 = Instant::now();
         let deadline = t0 + self.timeout;
@@ -119,7 +207,7 @@ impl Builder {
         let w2 = work.clone();
         let root = tokio::task::spawn_blocking(move || unpacked(&tar_gz, &w2)).await.map_err(|e| BuildError::Failed(e.to_string()))??;
 
-        // The stylesheet, before step 4 changes any source.
+        // The stylesheet, before any source changes.
         let stylesheet = match (stylesheet, maker) {
             (Some(css), _) => {
                 place_stylesheet(&root, &css)?;
@@ -129,11 +217,77 @@ impl Builder {
             (None, Some(m)) => self.make_stylesheet(m, &root, &work, deadline).await?,
         };
 
-        // Prepare.
-        let (r2, runtime_js) = (root.clone(), self.guest_dir.join("runtime.js"));
-        let prepared = tokio::task::spawn_blocking(move || prepare(&r2, &runtime_js)).await.map_err(|e| BuildError::Failed(e.to_string()))??;
+        // The files as written.
+        let r2 = root.clone();
+        let files = tokio::task::spawn_blocking(move || read_files(&r2)).await.map_err(|e| BuildError::Failed(e.to_string()))??;
+        let mut made = self.make(&root, &work, files, None, None, None, deadline, keep_bundle).await?;
+
+        let t = Instant::now();
+        let wasm = Bytes::from(std::mem::take(&mut made.wasm));
+        let sha = wasm_common::sha256_hex(&wasm);
+        tokio::task::block_in_place(|| store.load(wasm.clone())).map_err(|e| BuildError::Failed(format!("the built module does not load: {e}")))?;
+        let check_ms = t.elapsed().as_secs_f64() * 1e3;
+        Ok(Built { made, wasm, sha, ms: t0.elapsed().as_secs_f64() * 1e3, check_ms, stylesheet })
+    }
+
+    /// The module made again for this runtime from `wasm` (named `from`): its
+    /// files and inputs, written out and made as a build makes them. They go
+    /// into the new module unchanged.
+    pub async fn remake_module(&self, from: &str, wasm: &Bytes) -> Result<Vec<u8>, Miss> {
+        let _permit = self.remakes.acquire().await.map_err(|_| Miss::Unavailable("shutting down".into()))?;
+        let t0 = Instant::now();
+        let deadline = t0 + self.timeout;
+        let refused = |why: String| Miss::Refused(format!("module {from} could not be made for runtime {}: {why}", self.runtime));
+        let parts = modules::parts(wasm).map_err(refused)?;
+        let entry = parts.meta.entry.clone();
+        if !safe_rel(Path::new(&entry)) {
+            return Err(refused(format!("its entry {entry:?} is not a path in the project")));
+        }
+        let dir = tempfile::Builder::new().prefix("wasm-make-").tempdir_in(&self.work_dir).map_err(|e| Miss::Unavailable(format!("temporary directory: {e}")))?;
+        let root = dir.path().join("src");
+        let (r2, f2, i2) = (root.clone(), parts.files.clone(), parts.inputs.clone());
+        let written = tokio::task::spawn_blocking(move || write_tree(&r2, &f2, &i2)).await.map_err(|e| Miss::Unavailable(e.to_string()))?;
+        let made = match written {
+            Ok(()) => self.make(&root, dir.path(), parts.files, Some(parts.inputs), Some(entry), Some(from), deadline, false).await,
+            Err(e) => Err(e),
+        };
+        let made = made.map_err(|e| match e {
+            BuildError::Refused(why) => refused(why),
+            BuildError::Failed(why) => Miss::Unavailable(format!("module {from} could not be made now: {why}")),
+        })?;
+        let sha = wasm_common::sha256_hex(&made.wasm);
+        log::info(
+            "made",
+            json!({
+                "from": from, "mod": sha, "runtime": self.runtime, "ms": round(t0.elapsed().as_secs_f64() * 1e3), "bundle_ms": round(made.times.bundle),
+                "compile_ms": round(made.times.compile), "wrap_ms": round(made.times.wrap), "intl": made.intl, "bytes": made.wasm.len(),
+                "bundle_bytes": made.bundle_bytes, "files_bytes": made.files_bytes, "inputs": made.inputs,
+            }),
+        );
+        Ok(made.wasm)
+    }
+
+    /// Steps 4 to 9 on the project at `root` (`work` holds what they write):
+    /// `files` and `inputs` (found here when None) go into the module as
+    /// they are.
+    #[allow(clippy::too_many_arguments)]
+    async fn make(
+        &self,
+        root: &Path,
+        work: &Path,
+        files: Vec<(String, Bytes)>,
+        inputs: Option<Vec<(String, Bytes)>>,
+        entry: Option<String>,
+        from: Option<&str>,
+        deadline: Instant,
+        keep_bundle: bool,
+    ) -> Result<Made, BuildError> {
+        let t = Instant::now();
+        let (r2, runtime_js) = (root.to_path_buf(), self.guest_dir.join("runtime.js"));
+        let prepared = tokio::task::spawn_blocking(move || prepare(&r2, &runtime_js, entry)).await.map_err(|e| BuildError::Failed(e.to_string()))??;
 
         // Bundle.
+        let metafile = work.join("meta.json");
         let mut args: Vec<String> = vec![
             ENTRY_NAME.into(),
             "--bundle".into(),
@@ -152,43 +306,78 @@ impl Builder {
             "--minify-syntax".into(),
             "--log-level=error".into(),
             "--color=false".into(),
+            format!("--metafile={}", metafile.display()),
             format!("--outfile={}", work.join("bundle.js").display()),
         ];
         for (k, v) in &self.aliases {
             args.push(format!("--alias:{k}={}", v.display()));
         }
-        let out = run(&self.esbuild, &args, &prepared.root, deadline).await?;
+        let out = run(&self.esbuild, &args, root, deadline).await?;
         if !out.ok {
-            return Err(BuildError::Refused(self.esbuild_reason(&out.stderr, &work)));
+            return Err(BuildError::Refused(self.esbuild_reason(&out.stderr, work)));
         }
-        let bundle_bytes = std::fs::metadata(work.join("bundle.js")).map(|m| m.len() as usize).unwrap_or(0);
+        let bundle = std::fs::read(work.join("bundle.js")).map_err(|e| BuildError::Failed(format!("reading the bundle: {e}")))?;
+        let files_bytes: usize = files.iter().map(|(_, d)| d.len()).sum();
+        let inputs = match inputs {
+            Some(i) => i,
+            None => {
+                let (r2, room) = (root.to_path_buf(), MAX_FILES_BYTES.saturating_sub(files_bytes));
+                tokio::task::spawn_blocking(move || inputs_of(&r2, &metafile, &prepared.originals, room)).await.map_err(|e| BuildError::Failed(e.to_string()))??
+            }
+        };
+        let bundle_bytes = bundle.len();
+        let intl = uses_intl(&bundle);
+        let bundle_ms = t.elapsed().as_secs_f64() * 1e3;
 
-        // Compile.
-        let args: Vec<String> = vec![
-            "build".into(),
-            "-C".into(),
-            "dynamic=y".into(),
-            "-C".into(),
-            format!("plugin={}", self.plugin.display()),
-            "-C".into(),
-            "source=omitted".into(),
-            "-o".into(),
-            work.join("app.wasm").display().to_string(),
-            work.join("bundle.js").display().to_string(),
-        ];
-        let out = run(&self.javy, &args, &work, deadline).await?;
-        if !out.ok {
-            return Err(BuildError::Refused(format!("the bundle did not compile: {}", clean(&out.stderr, &work))));
+        // Compile, against the engine the code needs, in a process of its own.
+        let t = Instant::now();
+        let kept = keep_bundle.then(|| bundle.clone());
+        let bytecode = self.compile(intl, bundle, deadline).await?;
+        let compile_ms = t.elapsed().as_secs_f64() * 1e3;
+
+        // Wrap, and append what the module carries.
+        let t = Instant::now();
+        let namespace = if intl { &self.namespaces.1 } else { &self.namespaces.0 };
+        let meta = Meta {
+            v: Some(modules::META_VERSION),
+            runtime: Some(self.runtime.clone()),
+            entry: prepared.entry,
+            from: from.map(str::to_string),
+            abi: modules::ABI,
+            engine: self.engine_id.clone(),
+        };
+        let wasm = assemble(namespace, &bytecode, &files, &inputs, &meta)?;
+        let wrap_ms = t.elapsed().as_secs_f64() * 1e3;
+        Ok(Made { wasm, bundle_bytes, files_bytes, inputs: inputs.len(), intl, times: Times { bundle: bundle_ms, compile: compile_ms, wrap: wrap_ms }, bundle: kept })
+    }
+
+    /// The bundle's bytecode, compiled in a process started for it (its
+    /// limits: `COMPILE_CPU` and `COMPILE_MEMORY`), then let go.
+    async fn compile(&self, intl: bool, src: Vec<u8>, deadline: Instant) -> Result<Vec<u8>, BuildError> {
+        let worker = self.workers.compiler(COMPILE_MEMORY).await.map_err(|r| match r {
+            NoProcess::Failed(why) => BuildError::Failed(format!("no process to compile in: {why}")),
+            NoProcess::Full | NoProcess::Busy => BuildError::Failed("no process to compile in".into()),
+        })?;
+        let run = json!({ "mod": "", "cpu_ms": COMPILE_CPU.as_millis() as u64, "memory": COMPILE_MEMORY, "compile": if intl { "intl" } else { "base" } });
+        let (mut reply_rx, done_rx) = worker.start(1, &run, &src, None, Arc::new(Files::default()));
+        drop(src);
+        // Its own limit and a little more, never past the making's.
+        let left = deadline.saturating_duration_since(Instant::now()).min(COMPILE_CPU + Duration::from_secs(5));
+        let done = tokio::time::timeout(left, done_rx).await;
+        worker.let_go();
+        let done = match done {
+            Ok(Ok(d)) => d,
+            Ok(Err(_)) => return Err(BuildError::Failed("the compile's process stopped".into())),
+            Err(_) => return Err(BuildError::Failed("the compile did not finish in time".into())),
+        };
+        match (reply_rx.try_recv().ok(), done.ended.error) {
+            (Some(r), _) if r.status == 200 => Ok(r.body.to_vec()),
+            (Some(r), _) => Err(BuildError::Refused(format!("the bundle did not compile: {}", clean_text(&String::from_utf8_lossy(&r.body))))),
+            (None, Some(e)) if e.starts_with("the app's process stopped") || e == "stopped by the runner" => Err(BuildError::Failed(format!("the compile's process stopped: {e}"))),
+            (None, Some(e)) if e.starts_with("time limit") => Err(BuildError::Refused(format!("the bundle took over {} s to compile", COMPILE_CPU.as_secs()))),
+            (None, Some(e)) => Err(BuildError::Refused(format!("the bundle did not compile: {e}"))),
+            (None, None) => Err(BuildError::Failed("the compile gave no answer".into())),
         }
-        let mut wasm = std::fs::read(work.join("app.wasm")).map_err(|e| BuildError::Failed(format!("reading the module: {e}")))?;
-        let files_bytes: usize = prepared.files.iter().map(|(_, d)| d.len()).sum();
-        modules::append_section(&mut wasm, modules::FILES_SECTION, &Files::encode(&prepared.files));
-        let meta = Meta { abi: modules::ABI, engine: self.engine_id.clone(), entry: prepared.entry.clone() };
-        modules::append_section(&mut wasm, modules::META_SECTION, &serde_json::to_vec(&meta).unwrap());
-        let sha = wasm_common::sha256_hex(&wasm);
-        let bytes = Bytes::from(wasm.clone());
-        tokio::task::block_in_place(|| store.load(bytes)).map_err(|e| BuildError::Failed(format!("the built module does not load: {e}")))?;
-        Ok(Built { wasm, sha, ms: t0.elapsed().as_secs_f64() * 1e3, bundle_bytes, files_bytes, stylesheet })
     }
 
     /// The project's stylesheet, made in Wasm and placed; or why there is none.
@@ -283,10 +472,132 @@ impl Builder {
     }
 }
 
-struct Prepared {
-    root: PathBuf,
-    entry: String,
-    files: Vec<(String, Vec<u8>)>,
+impl modules::Remake for Builder {
+    fn remake<'a>(&'a self, from: &'a str, wasm: &'a Bytes) -> BoxFuture<'a, Result<Vec<u8>, Miss>> {
+        Box::pin(self.remake_module(from, wasm))
+    }
+}
+
+fn round(ms: f64) -> f64 {
+    (ms * 10.0).round() / 10.0
+}
+
+/// The module: the wrapper around `bytecode` for the engine of
+/// `namespace`, then the files, the inputs (when there are any) and the meta.
+fn assemble(namespace: &str, bytecode: &[u8], files: &[(String, Bytes)], inputs: &[(String, Bytes)], meta: &Meta) -> Result<Vec<u8>, BuildError> {
+    let mut wasm = crate::wrap::wrap(namespace, bytecode).ok_or_else(|| BuildError::Refused("the bundle's bytecode is over 2 GiB".into()))?;
+    modules::append_section(&mut wasm, modules::FILES_SECTION, &Files::encode(files));
+    if !inputs.is_empty() {
+        modules::append_section(&mut wasm, modules::INPUTS_SECTION, &Files::encode(inputs));
+    }
+    modules::append_section(&mut wasm, modules::META_SECTION, &serde_json::to_vec(meta).unwrap());
+    Ok(wasm)
+}
+
+/// This runner's runtime id: the first 16 hex digits of the SHA-256 of
+/// everything that decides what a module made here is (`MAKE_VERSION`, the
+/// guest protocol, both engines, esbuild, and each guest file by its path).
+/// Two runners with the same id make the same module from the same files.
+pub fn runtime_id(plugin: &[u8], plugin_intl: &[u8], esbuild: &[u8], guest: &[(String, Vec<u8>)]) -> String {
+    let h = wasm_common::sha256_hex;
+    let mut s = format!("usernode-runtime\n{MAKE_VERSION}\n{}\n{}\n{}\n{}\n", modules::ABI, h(plugin), h(plugin_intl), h(esbuild));
+    let mut guest: Vec<&(String, Vec<u8>)> = guest.iter().collect();
+    guest.sort_by(|a, b| a.0.cmp(&b.0));
+    for (path, data) in guest {
+        s.push_str(&format!("{path}\0{}\n", h(data)));
+    }
+    h(s.as_bytes())[..16].to_string()
+}
+
+/// Every file under the guest directory, by its path there.
+pub fn guest_files(dir: &Path) -> Result<Vec<(String, Vec<u8>)>> {
+    fn walk(root: &Path, dir: &Path, out: &mut Vec<(String, Vec<u8>)>) -> Result<()> {
+        for e in std::fs::read_dir(dir).with_context(|| format!("reading {}", dir.display()))? {
+            let e = e?;
+            let p = e.path();
+            let ft = e.file_type()?;
+            if ft.is_dir() {
+                walk(root, &p, out)?;
+            } else if ft.is_file() {
+                let rel = p.strip_prefix(root).unwrap().to_string_lossy().replace('\\', "/");
+                out.push((rel, std::fs::read(&p)?));
+            }
+        }
+        Ok(())
+    }
+    let mut out = vec![];
+    walk(dir, dir, &mut out)?;
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(out)
+}
+
+/// A module's files and inputs, written under `root` to be made again.
+fn write_tree(root: &Path, files: &[(String, Bytes)], inputs: &[(String, Bytes)]) -> Result<(), BuildError> {
+    for (rel, data) in files.iter().chain(inputs) {
+        if !safe_rel(Path::new(rel)) || rel.contains('\\') {
+            return Err(BuildError::Refused(format!("it names an unsafe path: {rel:?}")));
+        }
+        let path = root.join(rel);
+        let fail = |e: std::io::Error| BuildError::Refused(format!("its file {rel} could not be written: {e}"));
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).map_err(fail)?;
+        }
+        // create_new: a name given twice, or a file where a directory goes, is refused.
+        use std::io::Write;
+        std::fs::OpenOptions::new().write(true).create_new(true).open(&path).and_then(|mut f| f.write_all(data)).map_err(fail)?;
+    }
+    Ok(())
+}
+
+/// The project's files that go into the module (`bundled`), as written.
+fn read_files(root: &Path) -> Result<Vec<(String, Bytes)>, BuildError> {
+    let mut files = vec![];
+    let mut total = 0usize;
+    walk(root, root, &mut |rel: &str, path: &Path| -> Result<(), BuildError> {
+        if bundled(rel) {
+            let data = std::fs::read(path).map_err(|e| BuildError::Failed(e.to_string()))?;
+            total += data.len();
+            if total > MAX_FILES_BYTES {
+                return Err(BuildError::Refused(format!("the project's files are over {} MiB", MAX_FILES_BYTES >> 20)));
+            }
+            files.push((rel.to_string(), Bytes::from(data)));
+        }
+        Ok(())
+    })?;
+    files.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(files)
+}
+
+/// The bundle's inputs (esbuild's metafile) in the project that the files
+/// leave out (`bundled`): a dotfile, a vendored package. As written, so
+/// before `prepare` changed them (`originals`). At most `room` bytes.
+fn inputs_of(root: &Path, metafile: &Path, originals: &HashMap<String, Vec<u8>>, room: usize) -> Result<Vec<(String, Bytes)>, BuildError> {
+    let meta: serde_json::Value = std::fs::read(metafile)
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .ok_or_else(|| BuildError::Failed("esbuild's metafile could not be read".into()))?;
+    let mut out = vec![];
+    let mut total = 0usize;
+    for rel in meta.get("inputs").and_then(|i| i.as_object()).map(|o| o.keys().cloned().collect::<Vec<_>>()).unwrap_or_default() {
+        if rel == ENTRY_NAME || bundled(&rel) || !safe_rel(Path::new(&rel)) {
+            continue;
+        }
+        let path = root.join(&rel);
+        if !std::fs::symlink_metadata(&path).is_ok_and(|m| m.is_file()) {
+            continue;
+        }
+        let data = match originals.get(&rel) {
+            Some(o) => o.clone(),
+            None => std::fs::read(&path).map_err(|e| BuildError::Failed(e.to_string()))?,
+        };
+        total += data.len();
+        if total > room {
+            return Err(BuildError::Refused(format!("the project's files are over {} MiB", MAX_FILES_BYTES >> 20)));
+        }
+        out.push((rel, Bytes::from(data)));
+    }
+    out.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(out)
 }
 
 /// Unpacks into `work`/src; the project's root (a tree wrapped in one directory is unwrapped).
@@ -304,44 +615,48 @@ fn unpacked(tar_gz: &[u8], work: &Path) -> Result<PathBuf, BuildError> {
     Ok(root)
 }
 
-/// Finds the entry, rewrites __dirname, writes the bundle's entry, collects the files.
-fn prepare(root: &Path, runtime_js: &Path) -> Result<Prepared, BuildError> {
-    let root = root.to_path_buf();
-    let entry = if root.join("server.js").is_file() {
-        "server.js".to_string()
-    } else {
-        let main = std::fs::read(root.join("package.json"))
-            .ok()
-            .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
-            .and_then(|v| v.get("main").and_then(|m| m.as_str()).map(str::to_string))
-            .ok_or_else(|| BuildError::Refused("no server entry: the project has no server.js and package.json names no main".into()))?;
-        let main = main.trim_start_matches("./").to_string();
-        let candidates = [main.clone(), format!("{main}.js"), format!("{main}/index.js")];
-        candidates
-            .into_iter()
-            .find(|c| safe_rel(Path::new(c)) && root.join(c).is_file())
-            .ok_or_else(|| BuildError::Refused(format!("package.json's main ({main}) is not a file in the project")))?
+struct Prepared {
+    entry: String,
+    /// The files it changed, as they were.
+    originals: HashMap<String, Vec<u8>>,
+}
+
+/// Finds the entry (or takes the one given: a module made again names its
+/// own), rewrites __dirname and the entry's require.main, and writes the
+/// bundle's entry.
+fn prepare(root: &Path, runtime_js: &Path, entry: Option<String>) -> Result<Prepared, BuildError> {
+    let entry = match entry {
+        Some(e) if safe_rel(Path::new(&e)) && root.join(&e).is_file() => e,
+        Some(e) => return Err(BuildError::Refused(format!("its entry {e} is not among its files"))),
+        None if root.join("server.js").is_file() => "server.js".to_string(),
+        None => {
+            let main = std::fs::read(root.join("package.json"))
+                .ok()
+                .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+                .and_then(|v| v.get("main").and_then(|m| m.as_str()).map(str::to_string))
+                .ok_or_else(|| BuildError::Refused("no server entry: the project has no server.js and package.json names no main".into()))?;
+            let main = main.trim_start_matches("./").to_string();
+            let candidates = [main.clone(), format!("{main}.js"), format!("{main}/index.js")];
+            candidates
+                .into_iter()
+                .find(|c| safe_rel(Path::new(c)) && root.join(c).is_file())
+                .ok_or_else(|| BuildError::Refused(format!("package.json's main ({main}) is not a file in the project")))?
+        }
     };
 
-    let mut files = vec![];
-    let mut total = 0usize;
-    walk(&root, &root, &mut |rel: &str, path: &Path| -> Result<(), BuildError> {
+    let mut originals = HashMap::new();
+    walk(root, root, &mut |rel: &str, path: &Path| -> Result<(), BuildError> {
         let is_source = [".js", ".cjs", ".mjs"].iter().any(|x| rel.ends_with(x));
         if is_source && !rel.starts_with("public/") {
-            give_dirname(path, rel).map_err(|e| BuildError::Failed(e.to_string()))?;
-        }
-        if bundled(rel) {
-            let data = std::fs::read(path).map_err(|e| BuildError::Failed(e.to_string()))?;
-            total += data.len();
-            if total > MAX_FILES_BYTES {
-                return Err(BuildError::Refused(format!("the project's files are over {} MiB", MAX_FILES_BYTES >> 20)));
+            if let Some(was) = give_dirname(path, rel).map_err(|e| BuildError::Failed(e.to_string()))? {
+                originals.insert(rel.to_string(), was);
             }
-            files.push((rel.to_string(), data));
         }
         Ok(())
     })?;
-    files.sort_by(|a, b| a.0.cmp(&b.0));
-    give_require_main(&root.join(&entry)).map_err(|e| BuildError::Failed(e.to_string()))?;
+    if let Some(was) = give_require_main(&root.join(&entry)).map_err(|e| BuildError::Failed(e.to_string()))? {
+        originals.entry(entry.clone()).or_insert(was);
+    }
 
     let entry_js = format!(
         "// Generated by the Wasm runner's build.\nconst runtime = require({});\nruntime.run(() => require({}));\n",
@@ -349,7 +664,7 @@ fn prepare(root: &Path, runtime_js: &Path) -> Result<Prepared, BuildError> {
         serde_json::to_string(&format!("./{entry}")).unwrap()
     );
     std::fs::write(root.join(ENTRY_NAME), entry_js).map_err(|e| BuildError::Failed(e.to_string()))?;
-    Ok(Prepared { root, entry, files })
+    Ok(Prepared { entry, originals })
 }
 
 /// Writes the stylesheet to `public/tailwind.css`. Neither
@@ -421,6 +736,23 @@ fn unpack(tar_gz: &[u8], dest: &Path) -> Result<(), BuildError> {
     Ok(())
 }
 
+/// The bundle's code uses `Intl`: it names `Intl` or a `toLocale…String`
+/// method, as a whole word (README: "Intl"). The engine every app gets has
+/// no `Intl`, and its `toLocale…String` methods throw, so a use only a name
+/// made while the app runs could hide fails where it is. A word in a string
+/// or a comment counts too: a module built against the engine with `Intl`
+/// that does not need it costs only that engine's memory.
+pub fn uses_intl(bundle: &[u8]) -> bool {
+    const WORDS: [&[u8]; 4] = [b"Intl", b"toLocaleString", b"toLocaleDateString", b"toLocaleTimeString"];
+    let part = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b == b'$';
+    WORDS.iter().any(|w| {
+        bundle.windows(w.len()).enumerate().any(|(at, x)| {
+            let end = at + w.len();
+            x == *w && (at == 0 || !part(bundle[at - 1])) && (end == bundle.len() || !part(bundle[end]))
+        })
+    })
+}
+
 /// Which files go into the module: everything but dotfiles, dependencies,
 /// lockfiles, documents and build recipes.
 fn bundled(rel: &str) -> bool {
@@ -459,14 +791,14 @@ fn walk(root: &Path, dir: &Path, f: &mut dyn FnMut(&str, &Path) -> Result<(), Bu
 
 /// Puts `var __dirname = "/app/<dir>", __filename = "/app/<file>";` at the
 /// top of a source file that uses them, after a "use strict" directive (on
-/// the same line, so line numbers stay).
-fn give_dirname(path: &Path, rel: &str) -> std::io::Result<()> {
+/// the same line, so line numbers stay). The file as it was, if it changed.
+fn give_dirname(path: &Path, rel: &str) -> std::io::Result<Option<Vec<u8>>> {
     let text = match std::fs::read_to_string(path) {
         Ok(t) => t,
-        Err(_) => return Ok(()),
+        Err(_) => return Ok(None),
     };
     if !text.contains("__dirname") && !text.contains("__filename") {
-        return Ok(());
+        return Ok(None);
     }
     let dir = match rel.rfind('/') {
         Some(i) => format!("/app/{}", &rel[..i]),
@@ -479,24 +811,26 @@ fn give_dirname(path: &Path, rel: &str) -> std::io::Result<()> {
     );
     let at = after_prologue(&text);
     let sep = if at > 0 { " " } else { "" };
-    std::fs::write(path, format!("{}{sep}{decl}{}", &text[..at], &text[at..]))
+    std::fs::write(path, format!("{}{sep}{decl}{}", &text[..at], &text[at..]))?;
+    Ok(Some(text.into_bytes()))
 }
 
 /// `require.main === module` is how a Node app asks whether it was started as
 /// the program (`node server.js`) rather than required by a test. A bundle has
 /// no `require.main`, so such an app never started (it made no Express app).
 /// In the entry file it is the entry's own module, as in Node; elsewhere it
-/// stays as it was.
-fn give_require_main(path: &Path) -> std::io::Result<()> {
+/// stays as it was. The file as it was, if it changed.
+fn give_require_main(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
     let text = match std::fs::read_to_string(path) {
         Ok(t) => t,
-        Err(_) => return Ok(()),
+        Err(_) => return Ok(None),
     };
     let out = require_main_as_module(&text);
-    if out != text {
-        std::fs::write(path, out)?;
+    if out == text {
+        return Ok(None);
     }
-    Ok(())
+    std::fs::write(path, out)?;
+    Ok(Some(text.into_bytes()))
 }
 
 /// Each `require.main` that is a name of its own (not `x.require.main`, not
@@ -591,9 +925,18 @@ async fn run(program: &Path, args: &[String], cwd: &Path, deadline: Instant) -> 
 /// Tool output without the build directory's paths, cut to a readable length.
 fn clean(s: &str, work: &Path) -> String {
     let w = work.display().to_string();
-    let mut out: String = s.replace(&format!("{w}/src/"), "").replace(&w, "").lines().filter(|l| !l.trim().is_empty()).take(20).collect::<Vec<_>>().join("\n");
+    clean_text(&s.replace(&format!("{w}/src/"), "").replace(&w, ""))
+}
+
+/// Text cut to a readable length: 20 lines, 2,000 bytes.
+fn clean_text(s: &str) -> String {
+    let mut out: String = s.lines().filter(|l| !l.trim().is_empty()).take(20).collect::<Vec<_>>().join("\n");
     if out.len() > 2000 {
-        out.truncate(2000);
+        let mut at = 2000;
+        while !out.is_char_boundary(at) {
+            at -= 1;
+        }
+        out.truncate(at);
     }
     out
 }
@@ -601,6 +944,23 @@ fn clean(s: &str, work: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn intl_is_found_by_its_names() {
+        for code in [
+            "const f = new Intl.DateTimeFormat('en-CA');",
+            "x=(1234.5).toLocaleString()",
+            "d.toLocaleDateString('en-US',{month:'long'})",
+            "d.toLocaleTimeString()",
+            "if(typeof Intl!==\"undefined\")a()",
+            "Intl",
+        ] {
+            assert!(uses_intl(code.as_bytes()), "{code}");
+        }
+        for code in ["a.localeCompare(b)", "const IntlProvider = 1; myIntl(); intl_x; $Intl", "toLocaleStringify()", "d.toLocaleUpperCase()", ""] {
+            assert!(!uses_intl(code.as_bytes()), "{code}");
+        }
+    }
 
     #[test]
     fn require_main_is_the_entry_module() {
@@ -749,6 +1109,106 @@ mod tests {
         assert!(!bundled("package-lock.json"));
         assert!(!bundled("node_modules/x/index.js"));
         assert!(!bundled("LICENSE"));
+    }
+
+    #[test]
+    fn runtime_id_names_what_makes_a_module() {
+        let guest = vec![("runtime.js".to_string(), b"rt".to_vec()), ("adapters/node-os.js".to_string(), b"os".to_vec())];
+        let id = runtime_id(b"base", b"intl", b"esbuild", &guest);
+        assert_eq!(id.len(), 16);
+        assert!(id.bytes().all(|b| b.is_ascii_hexdigit()));
+        // The same inputs, in any order: the same id.
+        let reversed: Vec<_> = guest.iter().rev().cloned().collect();
+        assert_eq!(runtime_id(b"base", b"intl", b"esbuild", &reversed), id);
+        // One guest file changed, one engine, esbuild, a file more or renamed: another id.
+        let mut changed = guest.clone();
+        changed[1].1 = b"os, changed".to_vec();
+        let mut more = guest.clone();
+        more.push(("adapters/new.js".to_string(), vec![]));
+        let mut renamed = guest.clone();
+        renamed[1].0 = "adapters/node-os2.js".into();
+        let others = [
+            runtime_id(b"base", b"intl", b"esbuild", &changed),
+            runtime_id(b"base2", b"intl", b"esbuild", &guest),
+            runtime_id(b"base", b"intl2", b"esbuild", &guest),
+            runtime_id(b"base", b"intl", b"esbuild2", &guest),
+            runtime_id(b"base", b"intl", b"esbuild", &more),
+            runtime_id(b"base", b"intl", b"esbuild", &renamed),
+        ];
+        for (i, o) in others.iter().enumerate() {
+            assert_ne!(o, &id, "{i}");
+        }
+        // Read from a directory, by path.
+        let t = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(t.path().join("adapters")).unwrap();
+        std::fs::write(t.path().join("runtime.js"), b"rt").unwrap();
+        std::fs::write(t.path().join("adapters/node-os.js"), b"os").unwrap();
+        assert_eq!(runtime_id(b"base", b"intl", b"esbuild", &guest_files(t.path()).unwrap()), id);
+    }
+
+    fn write(root: &Path, files: &[(&str, &str)]) {
+        for (p, text) in files {
+            let f = root.join(p);
+            std::fs::create_dir_all(f.parent().unwrap()).unwrap();
+            std::fs::write(f, text).unwrap();
+        }
+    }
+
+    #[test]
+    fn a_build_keeps_its_sources_as_written() {
+        let t = tempfile::tempdir().unwrap();
+        let root = t.path();
+        let server = "'use strict';\nconst cfg = require('./.config.js');\nconst p = __dirname + '/public';\nif (require.main === module) listen();\n";
+        write(root, &[("server.js", server), (".config.js", "module.exports = { dir: __dirname };\n"), ("public/app.js", "x(__dirname)"), ("README.md", "hi")]);
+        let files = read_files(root).unwrap();
+        let names: Vec<&str> = files.iter().map(|(n, _)| n.as_str()).collect();
+        assert_eq!(names, ["public/app.js", "server.js"]);
+        let p = prepare(root, Path::new("/opt/wasm/guest/runtime.js"), None).unwrap();
+        assert_eq!(p.entry, "server.js");
+        // What esbuild runs on changed; what the module keeps did not.
+        let now = std::fs::read_to_string(root.join("server.js")).unwrap();
+        assert!(now.contains("var __dirname = \"/app\"") && now.contains("if (module === module)"), "{now}");
+        assert_eq!(files[1].1.as_ref(), server.as_bytes());
+        assert_eq!(p.originals["server.js"], server.as_bytes());
+        assert_eq!(p.originals[".config.js"], b"module.exports = { dir: __dirname };\n");
+        assert!(!p.originals.contains_key("public/app.js"), "public/ is never changed");
+        assert!(root.join(ENTRY_NAME).is_file());
+        // The inputs the files leave out, as written: the dotfile, not the entry or the files.
+        let meta = root.join("meta.json");
+        std::fs::write(&meta, r#"{"inputs":{"__usernode_entry.js":{},"server.js":{},".config.js":{},"../../opt/wasm/guest/runtime.js":{},"/etc/passwd":{},"gone.js":{}}}"#).unwrap();
+        let inputs = inputs_of(root, &meta, &p.originals, 1 << 20).unwrap();
+        assert_eq!(inputs.len(), 1);
+        assert_eq!((inputs[0].0.as_str(), inputs[0].1.as_ref()), (".config.js", &b"module.exports = { dir: __dirname };\n"[..]));
+        assert!(matches!(inputs_of(root, &meta, &p.originals, 4), Err(BuildError::Refused(_))));
+    }
+
+    /// A version 1 module: its sources as its build changed them, no inputs.
+    #[test]
+    fn a_version_1_module_is_made_again() {
+        let server_v1 = "'use strict'; var __dirname = \"/app\", __filename = \"/app/server.js\";\nconst p = __dirname;\nif (module === module) listen();\n";
+        let files: Vec<(String, Bytes)> = vec![("public/index.html".into(), Bytes::from_static(b"<p>hi</p>")), ("server.js".into(), Bytes::from(server_v1))];
+        let t = tempfile::tempdir().unwrap();
+        let root = t.path().join("src");
+        write_tree(&root, &files, &[]).unwrap();
+        let p = prepare(&root, Path::new("/opt/wasm/guest/runtime.js"), Some("server.js".into())).unwrap();
+        // Given again: a second line naming the same values, which changes nothing.
+        let now = std::fs::read_to_string(root.join("server.js")).unwrap();
+        assert_eq!(now.matches("var __dirname = \"/app\"").count(), 2, "{now}");
+        assert_eq!(p.entry, "server.js");
+        // The new module carries the files as they were stored, says what it was made from and for.
+        let meta = Meta { v: Some(2), runtime: Some("0123456789abcdef".into()), entry: p.entry, from: Some("a".repeat(64)), abi: modules::ABI, engine: "e".into() };
+        let wasm = Bytes::from(assemble("javy-default-plugin-v4", b"bytecode", &files, &[], &meta).unwrap());
+        let back = modules::parts(&wasm).unwrap();
+        assert_eq!(back.meta, meta);
+        assert_eq!(back.files, files);
+        assert!(back.inputs.is_empty());
+        assert!(!modules::custom_sections(&wasm).unwrap().contains_key(modules::INPUTS_SECTION), "no inputs, no section");
+        // An entry that is not among the files, an unsafe path, a name twice: refused.
+        assert!(matches!(prepare(&root, Path::new("/rt.js"), Some("main.js".into())), Err(BuildError::Refused(_))));
+        let t2 = tempfile::tempdir().unwrap();
+        assert!(matches!(write_tree(t2.path(), &[("../x".into(), Bytes::new())], &[]), Err(BuildError::Refused(_))));
+        let twice = vec![("a".to_string(), Bytes::new()), ("a".to_string(), Bytes::new())];
+        assert!(matches!(write_tree(&t2.path().join("b"), &twice, &[]), Err(BuildError::Refused(_))));
     }
 
     #[test]

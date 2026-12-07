@@ -48,8 +48,11 @@ const HOURLY_THRESHOLD = 5;
 // An app back on Node from Wasm in production: its container woke and serves
 // it, but an admin decides whether to fix what Wasm lacked or take it off the
 // list, and the next release falls back again until then.
+// A held runner roll: production's runners stay on the image they run, and
+// only an admin (a fix, or an app off the list) lets the roll go on.
 const KIND_THRESHOLDS = new Map([
   [incidents.KINDS.WASM_FELL_BACK, 1],
+  [incidents.KINDS.WASM_ROLL_HELD, 1],
 ]);
 // The digest goes out from this UTC hour (15:00 UTC is 8am in California).
 const DIGEST_HOUR_UTC = 15;

@@ -7,9 +7,16 @@
 //!
 //! - `__rows(rows, names, kinds)`: node-pg's row objects, built in compiled
 //!   code from the data service's rows (`rows.rs`).
+//! - A prelude evaluated here, so `javy init-plugin`'s snapshot holds it
+//!   loaded and every instance starts with it (README: "Intl"). Built twice:
+//!   the engine every app gets has localeCompare in Node's order and no
+//!   `Intl` (`intl/base.js`); with the `intl` feature, the engine for apps
+//!   whose code names `Intl` or a `toLocale…String` method also has FormatJS
+//!   and the CLDR data of `intl/locales.txt` (`intl/main.js`), and its own
+//!   import namespace.
 //!
-//! A module built against another plugin is refused by the runner (the
-//! plugin's hash is the engine id every module records), so a change here
+//! A module built against other plugins is refused by the runner (the two
+//! plugins' hash is the engine id every module records), so a change here
 //! makes every module be built again, as an engine upgrade does.
 
 use std::io::{self, Read};
@@ -23,7 +30,13 @@ use crate::shared_config::SharedConfig;
 mod rows;
 mod shared_config;
 
+// The engine without Intl keeps Javy's default namespace; the one with Intl
+// has its own, so a module's imports name the engine it was built against
+// (the runner links it to that one).
+#[cfg(not(feature = "intl"))]
 import_namespace!("javy-default-plugin-v4");
+#[cfg(feature = "intl")]
+import_namespace!("usernode-intl-plugin-v1");
 
 // Javy's default plugin's own configuration, unchanged.
 fn config() -> Config {
@@ -46,11 +59,29 @@ fn config() -> Config {
     config
 }
 
+// The engine's prelude (README: "Intl"), bundled by `intl/build.sh` into
+// `prelude/` beside this crate's manifest (Dockerfile.runner puts it there).
+#[cfg(not(feature = "intl"))]
+const PRELUDE: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/prelude/base.js"));
+#[cfg(feature = "intl")]
+const PRELUDE: &str = include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/prelude/intl.js"));
+
 fn modify_runtime(runtime: Runtime) -> Runtime {
     runtime.context().with(|ctx| {
         ctx.globals()
             .set("__rows", Func::from(rows::native_rows))
             .expect("defining __rows");
+        if ctx.eval::<(), _>(PRELUDE).is_err() {
+            let caught = ctx.catch();
+            let why = caught
+                .as_exception()
+                .map(|e| format!("{} {}", e.message().unwrap_or_default(), e.stack().unwrap_or_default()))
+                .unwrap_or_else(|| format!("{caught:?}"));
+            panic!("loading the prelude: {why}");
+        }
+        // What loading left unreachable is freed before the snapshot
+        // (Javy's configuration never runs the collector).
+        ctx.run_gc();
     });
     runtime
 }
