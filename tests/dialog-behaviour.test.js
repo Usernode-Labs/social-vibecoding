@@ -538,7 +538,9 @@ test('share: fills the URL through resolveDevHost and flashes the copy button', 
   const src = dialog('share.tsx');
   assert.match(src, /window\.resolveDevHost/);
   assert.match(src, /navigator\.clipboard\?\.writeText/);
-  assert.match(src, /document\.execCommand\('copy'\)/, 'the non-clipboard fallback moved too');
+  // The non-clipboard fallback is the shared hidden field, which copies the
+  // link itself rather than whatever the page has selected (#7324).
+  assert.match(src, /if \(!ok\) ok = legacyCopy\(url\);/, 'the non-clipboard fallback moved too');
   assert.match(src, /setCopyLabel\(ok \? 'copied' : 'failed'\)/);
   assert.match(src, /copyLabel === 'copied' \? t\('dialogs:share\.copied'\)/);
   assert.equal(message('dialogs:share.copied'), 'Copied!');

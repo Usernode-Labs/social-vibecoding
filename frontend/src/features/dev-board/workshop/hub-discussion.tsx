@@ -30,24 +30,27 @@
  * same two every chat row has.
  *
  * Three drawings of one feed (./discussion-feed.ts):
- *   - `full`, the hub's card: on a wide window the right of the hub's two
- *     columns, under 1024px the card after For you (app.css, THE HUB IN TWO
- *     COLUMNS);
- *   - `preview`, a phone's card: the newest few posts, a line each, with their
- *     reply counts; it opens the page;
- *   - `page`, the Discussion whole: the place the places list's Discussion
- *     row opens (`posts`, ./places.ts) and the phone's card goes to.
+ *   - `full`, the hub's card: the whole of the Discussion, on a wide window
+ *     the right of the hub's two columns, under 1024px the card after For
+ *     you (app.css, THE HUB IN TWO COLUMNS). THE DISCUSSION LIVES ON THE HUB
+ *     ONLY (6 Dec 2026): it has no page of its own, and no row in the places
+ *     list;
+ *   - `preview`, a phone's card that opens a page: kept for the signed-out
+ *     project page only (../../guest/guest-discussion.tsx);
+ *   - `page`, the Discussion whole: kept for the app's "waiting" sheet
+ *     (../../app-frame/waiting-card.tsx). A door's target and Mute are drawn
+ *     by every mode but `preview`.
  *
  * Discussion takes #general's place on the hub, so For you has no #general
  * row while this card is drawn (./hub-cards.tsx ForYouCard `discussionHere`).
  *
  * ── #general IS THE DISCUSSION (part 2, 26 Nov 2026) ──────────────────
  *
- * The places list's #general row is the Discussion row, which opens the
- * page. A door that names a message or a reply thread in #general (a
+ * A door that names a message or a reply thread in #general (a
  * notification, a message link: AppView._landOnDiscussion) lands on the
- * page, which opens the post it is in, brings the message into view and
- * marks it (DiscussionFeed.place). What the posts do not show, an old
+ * HUB, whose card opens the post it is in, brings the message into view and
+ * marks it (DiscussionFeed.place); a door that names no post brings the
+ * card itself into view. What the posts do not show, an old
  * message's own thread or a message further back than PLACE_PAGES pages,
  * goes on to #general's chat with the same target (`onMissing`). The chat
  * is still the room's other drawing, one stream oldest to newest with files,
@@ -79,8 +82,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { ReactionPill } from '@/components/ui/feed';
 import {
-  ArrowUpIcon, BoldIcon, ChatsIcon, ChevronRightIcon, FaceSmileIcon, HeadingIcon, ItalicIcon, LinkIcon, ListBulletIcon, PaperClipIcon, QuoteIcon,
-  ReplyArrowIcon, StrikethroughIcon, ThreadIcon, UnderlineIcon,
+  ArrowUpIcon, BoldIcon, ChatsIcon, CheckIcon, ChevronRightIcon, FaceSmileIcon, FormatTextIcon, HeadingIcon, ItalicIcon, LinkIcon, ListBulletIcon,
+  PaperClipIcon, PlusIcon, QuoteIcon, ReplyArrowIcon, StrikethroughIcon, ThreadIcon, UnderlineIcon,
 } from '@/components/ui/icons';
 import { EmojiPicker } from '../../message-actions/emoji-picker';
 
@@ -364,6 +367,11 @@ export class DiscussionFeed {
   load(): Promise<void> {
     this.loaded = this.readFirst();
     return this.loaded;
+  }
+
+  /** The room's first read, started if it has not been: what a bare door waits for. */
+  whenLoaded(): Promise<void> {
+    return this.loaded || this.load();
   }
 
   private async readFirst(): Promise<void> {
@@ -710,18 +718,29 @@ export function DiscussionCard({ slug, name, data, mode, onOpenPage, visitor = n
     window.addEventListener('focus', again);
     return () => window.removeEventListener('focus', again);
   }, [feed]);
-  // The page takes a door's target (AppView._stashDiscussionTarget): when it
-  // mounts, and when a door is followed while it is up.
+  // The card takes a door's target (AppView._stashDiscussionTarget): when it
+  // mounts, and when a door is followed while it is up. A door that names a
+  // post opens and marks it; a bare door brings the card itself into view.
   useEffect(() => {
-    if (mode !== 'page' || !feed || !known) return undefined;
+    if (mode === 'preview' || !feed || !known) return undefined;
     let gone = false;
     const room = Number((channel as { conversation_id?: unknown } | null)?.conversation_id) || null;
     const take = () => {
       const target = takeDiscussionTarget(slug, null);
-      if (!target || !(target.threadRootId || target.focusMessageId)) return;
-      // A message of another room than the one this page reads (an old
-      // conversation, a demo's) has no post here: the page opens at its top.
+      if (!target) return;
+      // A message of another room than the one this card reads (an old
+      // conversation, a demo's) has no post here: the hub opens as it is.
       if (target.conversationId && room && target.conversationId !== room) return;
+      if (!(target.threadRootId || target.focusMessageId)) {
+        // A bare door: the Discussion card, at its top, once the page has
+        // finished its own scroll to the hub's head, and again once the
+        // room has read (the hub's cards land after its own first read, and
+        // would carry the card back out of view).
+        const reveal = () => { if (!gone) host.current?.scrollIntoView?.({ block: 'start' }); };
+        if (typeof requestAnimationFrame === 'function') requestAnimationFrame(reveal);
+        void feed.whenLoaded().then(() => { if (!gone) setTimeout(reveal, 0); });
+        return;
+      }
       void feed.place(target).then((found) => {
         if (!gone && found) setFocus(found);
       });
@@ -853,8 +872,10 @@ function FeedView({ feed, slug, name, channel, data, mode, headId, host, viewer,
     <div className="dev-ws-hub-discussion-head">
       <h2 id={headId} className="dev-ws-hub-discussion-title">{t('project:hub.discussion.title')}</h2>
       <p className="dev-ws-hub-discussion-about">{t('project:hub.discussion.about', { project: name })}</p>
-      {/* #5303: Mute, at the end of the page's head (./channel-head.tsx). */}
-      {mode === 'page' && !room.visitor ? <ChannelMute slug={slug} data={data} /> : null}
+      {/* #5303: Mute, at the end of the head (./channel-head.tsx). It sat on
+          the separate page's head until that page went (6 Dec 2026): it is
+          the hub's card that draws it for a member now. */}
+      {mode !== 'preview' && !room.visitor ? <ChannelMute slug={slug} data={data} /> : null}
     </div>
   );
 
@@ -1674,7 +1695,8 @@ function Message({ said, feed, me, className, marked = false, onReply, children 
  * through (../../../lib/join-required.ts), and any other refusal is said under
  * the box with what was typed kept.
  */
-/** The formatting row a post's box wears, as a channel's composer did (#6035): the chat's own buttons and rules. */
+/** The formatting row a post's box opens from its + menu, as a channel's
+ *  composer does (#6035, #7429): the chat's own buttons and rules. */
 const FORMAT_BUTTONS: Array<{ kind: FormatKind; label: string; Icon: typeof BoldIcon }> = [
   { kind: 'bold', label: 'messages:composer.format.bold', Icon: BoldIcon },
   { kind: 'italic', label: 'messages:composer.format.italic', Icon: ItalicIcon },
@@ -1696,7 +1718,8 @@ let stagedSeq = 0;
  * the chat: the paperclip (or a drop) stages up to four, under the room's
  * own limits (../../attachments/limits.ts), shown as the chat's strip; they
  * are taken in through the room's own upload route when the post is sent.
- * A post's box wears the formatting row; Ctrl/Cmd + B and I work in both.
+ * A post's box keeps the formatting row behind its + menu, as a Messages
+ * channel does (#7429); Ctrl/Cmd + B and I work in both.
  */
 function Composer({ kind, boxRef, viewer, placeholder, label, sendLabel, onSend, upload }: {
   kind: 'post' | 'reply';
@@ -1721,6 +1744,12 @@ function Composer({ kind, boxRef, viewer, placeholder, label, sendLabel, onSend,
   const [emojiOpen, setEmojiOpen] = useState(false);
   const emojiRef = useRef<HTMLDivElement | null>(null);
   const emojiButtonRef = useRef<HTMLButtonElement | null>(null);
+  // #7429: the post box's + holds what the box can add, as a Messages
+  // channel's does: Attach files, and the formatting row, shut to begin with.
+  const [addOpen, setAddOpen] = useState(false);
+  const [formatOpen, setFormatOpen] = useState(false);
+  const addRef = useRef<HTMLDivElement | null>(null);
+  const formatBarId = useId();
   const empty = !words.trim() && !staged.length;
   const grow = () => {
     const box = boxRef.current;
@@ -1767,6 +1796,22 @@ function Composer({ kind, boxRef, viewer, placeholder, label, sendLabel, onSend,
     document.addEventListener('pointerdown', onDown);
     return () => document.removeEventListener('pointerdown', onDown);
   }, [emojiOpen]);
+  // The + menu closes the way every other transient panel does (Messages'
+  // own box, ../../messages/composer.tsx): a press outside it, or Escape.
+  // Bound only while it is open.
+  useEffect(() => {
+    if (!addOpen) return undefined;
+    const onDown = (event: MouseEvent) => {
+      if (!addRef.current?.contains(event.target as Node)) setAddOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setAddOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [addOpen]);
   const format = (how: FormatKind) => {
     const box = boxRef.current;
     if (!box) return;
@@ -1834,7 +1879,14 @@ function Composer({ kind, boxRef, viewer, placeholder, label, sendLabel, onSend,
       }}
     >
       {kind === 'post' ? (
-        <div className="dh-format-bar messages-format-bar" role="toolbar" aria-label={tm('messages:composer.format.bar')} data-ws-discussion-format="">
+        <div
+          className="dh-format-bar messages-format-bar"
+          role="toolbar"
+          id={formatBarId}
+          data-open={formatOpen ? '' : undefined}
+          aria-label={tm('messages:composer.format.bar')}
+          data-ws-discussion-format=""
+        >
           {FORMAT_BUTTONS.map(({ kind: how, label: name, Icon }) => (
             <button
               key={how}
@@ -1853,6 +1905,60 @@ function Composer({ kind, boxRef, viewer, placeholder, label, sendLabel, onSend,
         </div>
       ) : null}
       {kind === 'post' ? <ViewerFace viewer={viewer} /> : null}
+      {/* #7429: the post box's one +, after the face, opening the two named
+          rows a Messages channel's box opens. The attachment cap disables the
+          ROW, so Formatting stays available with four files queued. */}
+      {kind === 'post' ? (
+        <div className="messages-composer-add dh-add" ref={addRef}>
+          <button
+            type="button"
+            className="messages-composer-action"
+            aria-haspopup="menu"
+            aria-expanded={addOpen}
+            aria-label={tm('messages:composer.addToMessage')}
+            title={tm('messages:composer.addToMessage')}
+            onClick={() => {
+              setAddOpen((open) => !open);
+              setEmojiOpen(false);
+            }}
+          >
+            <PlusIcon aria-hidden="true" />
+          </button>
+          {addOpen ? (
+            <div className="messages-composer-menu" role="menu" aria-label={tm('messages:composer.addToMessage')}>
+              <button
+                type="button"
+                role="menuitem"
+                data-ws-discussion-attach=""
+                disabled={sending || staged.length >= MAX_ATTACHMENTS}
+                onClick={() => {
+                  setAddOpen(false);
+                  picker.current?.click();
+                }}
+              >
+                <PaperClipIcon aria-hidden="true" />
+                <span>{tm('messages:composer.attachFiles')}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitemcheckbox"
+                className="messages-composer-menu-format"
+                aria-checked={formatOpen}
+                aria-controls={formatBarId}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => {
+                  setAddOpen(false);
+                  setFormatOpen((open) => !open);
+                }}
+              >
+                <FormatTextIcon aria-hidden="true" />
+                <span>{tm('messages:composer.format.toggle')}</span>
+                {formatOpen ? <CheckIcon aria-hidden="true" className="messages-composer-menu-check" /> : null}
+              </button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       {/* #6041: the picker opens above the box and stays open as emoji are added. */}
       {emojiOpen ? (
         <div ref={emojiRef} className="messages-composer-emoji-picker">
@@ -1889,21 +1995,27 @@ function Composer({ kind, boxRef, viewer, placeholder, label, sendLabel, onSend,
         aria-expanded={emojiOpen}
         disabled={sending}
         onMouseDown={(event) => event.preventDefault()}
-        onClick={() => setEmojiOpen((open) => !open)}
+        onClick={() => {
+          setEmojiOpen((open) => !open);
+          setAddOpen(false);
+        }}
       >
         <FaceSmileIcon aria-hidden="true" />
       </button>
-      <button
-        type="button"
-        className="dh-attach"
-        data-ws-discussion-attach=""
-        disabled={sending || staged.length >= MAX_ATTACHMENTS}
-        aria-label={tm('messages:composer.attachFiles')}
-        title={tm('messages:composer.attachFiles')}
-        onClick={() => picker.current?.click()}
-      >
-        <PaperClipIcon aria-hidden="true" />
-      </button>
+      {/* A reply's box has no + menu, so its paperclip stays beside its send. */}
+      {kind === 'reply' ? (
+        <button
+          type="button"
+          className="dh-attach"
+          data-ws-discussion-attach=""
+          disabled={sending || staged.length >= MAX_ATTACHMENTS}
+          aria-label={tm('messages:composer.attachFiles')}
+          title={tm('messages:composer.attachFiles')}
+          onClick={() => picker.current?.click()}
+        >
+          <PaperClipIcon aria-hidden="true" />
+        </button>
+      ) : null}
       <input
         ref={picker}
         type="file"

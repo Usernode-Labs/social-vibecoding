@@ -55,7 +55,7 @@
 import type { MouseEvent, ReactNode } from 'react';
 
 import {
-  BallotIcon, ChatBubbleTailIcon, CheckIcon, EyeIcon, LockIcon, PencilSquareIcon,
+  BallotIcon, ChatBubbleTailIcon, CheckIcon, ChevronRightIcon, EyeIcon, LockIcon, PencilSquareIcon,
   SparklesIcon,
 } from '@/components/ui/icons';
 import { StateTag } from '@/components/ui/state-tag';
@@ -208,22 +208,65 @@ export const TILE: Record<RowBrief['kind'], typeof CheckIcon> = {
  * passed", AppView._workshopBrief): the one tag (@/components/ui/state-tag),
  * turning while the work is under way (`run`, and Homeroom bot's own `bot`),
  * plain otherwise. `dev-ws-tag` stays for the declared checks that name it.
+ *
+ * #7421: the "Checks failing · N" tag is a control too. Pressing it opens the
+ * change's checks in the dialog the ⋯ menu's View checks opens
+ * (AppView.openSessionChecks), so the board itself carries no test detail; it
+ * is drawn as a button with the same look and an arrow at its end.
  */
 function Tag({ t }: { t: RowTag }): ReactNode {
-  return (
-    <StateTag
-      state={t.tone === 'run' || t.tone === 'bot' ? 'working' : 'plain'}
-      className="dev-ws-tag"
-      title={t.title || (t.short ? t.label : undefined)}
-    >
+  const tc = useMessages('changes');
+  const state = t.tone === 'run' || t.tone === 'bot' ? 'working' : 'plain';
+  const body = (
+    <>
       {t.tone === 'ok' ? <CheckIcon aria-hidden="true" /> : null}
       {t.glyph === 'eye' ? <EyeIcon aria-hidden="true" /> : null}
       {t.glyph === 'lock' ? <LockIcon aria-hidden="true" /> : null}
       {t.glyph === 'bot' ? <SparklesIcon aria-hidden="true" /> : null}
       {t.short ? <><span aria-hidden="true">{t.short}</span><span className="sr-only">{t.label}</span></> : t.label}
       {t.progress ? <ChecksBar progress={t.progress} /> : null}
+      {t.checks ? (
+        <ChevronRightIcon className="ms-1 inline-block h-3 w-3 align-middle" aria-hidden="true" />
+      ) : null}
+    </>
+  );
+  if (t.checks) {
+    const sessionId = t.checks.sessionId;
+    return (
+      <StateTag
+        button
+        state={state}
+        className="dev-ws-tag"
+        title={t.title}
+        aria-label={`${t.label}, ${tc('changes:session.menu.viewChecks')}`}
+        data-checks-open=""
+        onClick={(e) => openFailedChecks(e, sessionId)}
+      >
+        {body}
+      </StateTag>
+    );
+  }
+  return (
+    <StateTag
+      state={t.tone === 'run' || t.tone === 'bot' ? 'working' : 'plain'}
+      className="dev-ws-tag"
+      title={t.title || (t.short ? t.label : undefined)}
+    >
+      {body}
     </StateTag>
   );
+}
+
+/**
+ * #7421: a change's "Checks failing · N" tag opens its checks in the dialog
+ * the ⋯ menu's View checks opens. The list is read when the dialog opens, so
+ * a board of cards still loads in one read and the board itself never shows
+ * a check's name or reason.
+ */
+export function openFailedChecks(event: { stopPropagation(): void }, sessionId: number): void {
+  event.stopPropagation();
+  const av = typeof window === 'undefined' ? null : (window as unknown as { AppView?: Record<string, any> }).AppView;
+  if (av && typeof av.openSessionChecks === 'function') av.openSessionChecks(Number(sessionId));
 }
 
 /**

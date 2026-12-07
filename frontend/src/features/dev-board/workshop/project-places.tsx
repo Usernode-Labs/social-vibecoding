@@ -2,21 +2,15 @@
  * #4417: A PROJECT'S PLACES, AS ONE LIST.
  *
  * It replaced the four tabs (Hub · Discussion · Needs you · Workshop, the
- * retired project-band.tsx). The pages first, a line, then the project's
- * channels under their heading:
+ * retired project-band.tsx). The pages, and nothing else:
  *
  *   Hub
  *   Needs you              29
  *   Workshop
- *   ─────────────
- *   CHANNELS
- *   Discussion
  *
- * #general IS THE DISCUSSION (26 Nov 2026): the row that was "# general"
- * is the project's Discussion, its messages as posts with replies
- * (./hub-discussion.tsx, place `discussion`); there is no chat view of it.
- * Its count is #general's unread, and like a channel's it is not drawn
- * while you read it.
+ * THE DISCUSSION IS THE HUB'S (6 Dec 2026): it has no row here and no page
+ * of its own; its card on the hub shows the whole of it
+ * (./hub-discussion.tsx).
  *
  * A topic's channel is not one of these places (#6709): the Hub's Topics
  * card and the channel's own address reach it, and a retired topic stays
@@ -32,11 +26,9 @@
  * the place's own address (./places.ts placeHref), so a new tab opens it
  * too, and a plain press moves the page in place (`onPlace`). The open place
  * carries `aria-current="page"` and the left rail's lit-row treatment
- * (`--lit-tint`, `--lit-ink`). Channels is a `role="group"`
- * labelled by its heading. A count says what it counts: on screen a
- * channel's pill reads "3 unread", its hover text the same (the channel
- * you are reading draws none), and to a screen reader an `sr-only`
- * phrase, "29 to vote", "3 unread". A zero says nothing.
+ * (`--lit-tint`, `--lit-ink`). A count says what it counts: Needs you's is
+ * to vote, and to a screen reader an `sr-only` phrase says so ("29 to
+ * vote"). A zero says nothing.
  *
  * Drawn nested under the community's row in the desktop's sidebar of rows
  * (../../nav/rail-communities.tsx, v3), and in the tray behind the place bar
@@ -46,9 +38,9 @@
  * 768px and no width had the strip.)
  */
 
-import { useId, type MouseEvent, type ReactNode } from 'react';
+import { type MouseEvent, type ReactNode } from 'react';
 
-import { AppWindowIcon, BallotIcon, BoardIcon, ChatIcon, HashIcon, Squares2X2Icon, UserGroupIcon } from '@/components/ui/icons';
+import { AppWindowIcon, BallotIcon, BoardIcon, HashIcon, Squares2X2Icon, UserGroupIcon } from '@/components/ui/icons';
 
 import { useMessages } from '../../../lib/i18n/react';
 import { listText, t as translate } from '../../../lib/i18n/runtime';
@@ -70,14 +62,10 @@ export function countPhrase(key: PlaceKey, n: number, shown = String(n)): string
 /** The entries the list draws, in order: what the tests read. Pure. */
 export function placeRows(places: PlacesPayload | null | undefined, owed: number): {
   pages: Array<{ key: PlaceKey; label: string; count: number }>;
-  general: { key: PlaceKey; label: string; count: number };
   topics: Array<{ key: PlaceKey; label: string; count: number; name: string; icon: string }>;
 } {
-  const channels = places && Array.isArray(places.channels) ? places.channels : [];
-  const general = channels.find((c) => c.kind === 'general');
   return {
     pages: PAGE_PLACES.map((p) => ({ key: p.key, label: translate(p.label), count: p.key === 'needs' ? Math.max(0, Number(owed) || 0) : 0 })),
-    general: { key: 'discussion', label: translate('project:places.list.discussion'), count: Math.max(0, Number(general?.unread) || 0) },
     topics: liveTopics(places).map((t) => ({
       key: channelPlace(t.handle),
       label: t.handle,
@@ -93,7 +81,6 @@ function PageGlyph({ k }: { k: PlaceKey }) {
   if (k === 'status') return <Squares2X2Icon className={cls} aria-hidden="true" />;
   if (k === 'needs') return <BallotIcon className={cls} aria-hidden="true" />;
   if (k === 'workshop') return <BoardIcon className={cls} aria-hidden="true" />;
-  if (k === 'discussion') return <ChatIcon className={cls} aria-hidden="true" />;
   return <HashIcon className={`${cls} dev-ws-place-hash`} aria-hidden="true" />;
 }
 
@@ -193,10 +180,8 @@ export function ProjectPlaces({ slug, name, place, owed, places, filtered = fals
   onSwitch?: (el: HTMLElement | null) => void;
 }): ReactNode {
   const t = useMessages('project');
-  const id = useId();
   const lit = place ? litPlace(place) : null;
   const rows = placeRows(places, owed);
-  const channelsId = `${id}-channels`;
   return (
     <div className="dev-ws-places" data-places={slug}>
       <nav className="dev-ws-places-nav" aria-label={name ? t('project:places.list.name', { project: name }) : t('project:places.list.nameUnnamed')}>
@@ -218,18 +203,6 @@ export function ProjectPlaces({ slug, name, place, owed, places, filtered = fals
             ) : null}
           />
         ))}
-        <div className="dev-ws-places-line" role="separator" />
-        <div className="dev-ws-places-group" role="group" aria-labelledby={channelsId} data-places-group="channels">
-          <div id={channelsId} className="dev-ws-places-head">{t('project:places.list.channels')}</div>
-          <PlaceLink
-            slug={slug}
-            k={rows.general.key}
-            label={rows.general.label}
-            count={rows.general.count}
-            lit={lit === 'discussion'}
-            onPlace={onPlace}
-          />
-        </div>
       </nav>
       {onSwitch ? (
         <div className="dev-ws-places-foot">

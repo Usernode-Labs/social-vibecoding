@@ -246,8 +246,8 @@ test('one hub from the first day: a new project leads with its tile and name, an
     const fresh = draw('garden-new');
     assert.match(fresh, /^<section class="dev-ws-hero dev-ws-hero-summary" data-ws-community="" data-audience="solo">/,
       'the hub\'s head, as on every project');
-    assert.match(fresh, /<div class="dev-ws-hero-id" data-ws-community-id=""><span class="app-icon-tile dev-ws-hero-tile" data-icon="emoji" aria-hidden="true">[\s\S]*?<h1 class="dev-ws-hero-name" data-ws-community-name="">Garden<\/h1><span class="dev-ws-hero-id-sub" data-ws-members-cell="members"><span class="wip-hub-meta"><span class="wip-hub-meta-kind" data-audience="solo"><svg[^>]*>[\s\S]*?<\/svg><span class="dev-ws-hero-audience" data-ws-community-audience="">Just you so far<\/span><\/span><\/span><\/span><\/span><\/div><p class="dev-ws-hero-desc" data-ws-community-description="">Seeds, swaps and Sunday digs\.<\/p><div class="dev-ws-hero-row"><div class="dev-ws-hero-actions"><button[^>]*data-ws-community-open-app=""[\s\S]*?<\/button><button[^>]*data-ws-community-invite=""[^>]*>(?:<svg[\s\S]*?<\/svg>)?Invite<\/button><span class="dev-ws-plus">/,
-      'its tile and name over "Just you so far", its description, then Open app, Invite and the ⋯');
+    assert.match(fresh, /<div class="dev-ws-hero-id" data-ws-community-id=""><span class="app-icon-tile dev-ws-hero-tile" data-icon="emoji" aria-hidden="true">[\s\S]*?<h1 class="dev-ws-hero-name" data-ws-community-name="">Garden<\/h1><span class="dev-ws-hero-id-sub" data-ws-members-cell="members"><span class="wip-hub-meta"><span class="wip-hub-meta-kind" data-audience="solo"><svg[^>]*>[\s\S]*?<\/svg><span class="dev-ws-hero-audience" data-ws-community-audience="">Just you so far<\/span><\/span><\/span><\/span><\/span><\/div><p class="dev-ws-hero-desc" data-ws-community-description="">Seeds, swaps and Sunday digs\.<\/p><div class="dev-ws-hero-row"><div class="dev-ws-hero-actions"><button[^>]*data-ws-community-open-app=""[\s\S]*?<\/button><button[^>]*data-ws-community-open-editor=""[^>]*>(?:<svg[\s\S]*?<\/svg>)?Open editor<\/button><button[^>]*data-ws-community-invite=""[^>]*>(?:<svg[\s\S]*?<\/svg>)?Invite<\/button><span class="dev-ws-plus">/,
+      'its tile and name over "Just you so far", its description, then Open app, Open editor, Invite and the ⋯');
     assert.doesNotMatch(fresh, /data-ws-active-people|dev-ws-hero-week|data-ws-seats/, 'nobody else to name, and no first week\'s row');
     // A link out does not make it a private community: somebody joining does.
     const link = draw('garden-new-link');
@@ -354,7 +354,7 @@ test('#6438, 6 Nov 2026: on a wide window For you draws the Workshop row, openin
   assert.doesNotMatch(card({ viewer: false }), /data-ws-workshop-row/);
   assert.match(card({ viewer: true }, { alone: true, data: community({ audience: 'solo', member_count: 1 }) }), /data-ws-workshop-row/);
   // 26 Nov 2026: where the hub draws the Discussion card, For you has no #general row (`discussionHere`).
-  assert.match(LANDER, /<ForYouCard\s+slug=\{slug\}\s+queue=\{v\.queue\}\s+unclaimed=\{v\.dashboard \? v\.dashboard\.unclaimed : 0\}\s+mine=\{v\.mine\}\s+alone=\{alone\}\s+data=\{community\}\s+canPost=\{canPost\}\s+onNeeds=\{\(\) => openTab\('needs'\)\}\s+onWork=\{\(\) => openTab\('workshop'\)\}\s+onDiscussion=\{\(\) => openTab\('discussion'\)\}\s+discussionHere=\{talkHere\}\s+\/>/);
+  assert.match(LANDER, /<ForYouCard\s+slug=\{slug\}\s+queue=\{v\.queue\}\s+unclaimed=\{v\.dashboard \? v\.dashboard\.unclaimed : 0\}\s+mine=\{v\.mine\}\s+alone=\{alone\}\s+data=\{community\}\s+canPost=\{canPost\}\s+onNeeds=\{\(\) => openTab\('needs'\)\}\s+onWork=\{\(\) => openTab\('workshop'\)\}\s+onDiscussion=\{openDiscussion\}\s+discussionHere=\{talkHere\}\s+\/>/);
   assert.doesNotMatch(LANDER, /places=\{drawerOn\}/, 'For you needs no phone-only flag');
 });
 

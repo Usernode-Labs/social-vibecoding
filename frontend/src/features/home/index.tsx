@@ -83,9 +83,7 @@
  * app.js's router.
  */
 
-import { useEffect, useRef, useState } from 'react';
-
-import { whenPlatformViewer } from '../../lib/platform-viewer';
+import { useEffect, useRef } from 'react';
 
 import { SearchIcon } from '@/components/ui/icons';
 
@@ -96,7 +94,6 @@ import { useHomeSearchPlaceholder } from './search-hint';
 import { CreateCompact } from './create-tile';
 import { ChallengesSection } from './panels/sections';
 import { HomeJoin } from './home-join';
-import { NeedsYouCard } from './needs-you-card';
 import { HomeCommunityMatches } from './pinned-communities';
 import { HomeSearchMake } from './search-make';
 import { SectionHeading } from './panels/ui';
@@ -146,11 +143,6 @@ export function HomeScreen() {
   const { moreCount, canFold } = useStoreState(chromeStore);
   // The field's words, with this device's shortcut when it has one (./search-hint.ts).
   const searchPlaceholder = useHomeSearchPlaceholder();
-  // For a viewer the member APIs answer: the signed-out landing and the
-  // waiting room do not mount the Recent threads card (lib/platform-viewer.ts
-  // says why a member-only read from either is a console error).
-  const [viewer, setViewer] = useState(false);
-  useEffect(() => whenPlatformViewer(() => setViewer(true)), []);
   const canEdit = grid.ready && grid.view === 'grid' && !grid.editing
     && grid.items.some((item) => !item.app.demo);
   // ONE HOME (#6361): Pinned apps appears once something is pinned. A new
@@ -164,12 +156,6 @@ export function HomeScreen() {
   // agrees.
   const noApps = grid.ready && grid.view === 'grid' && !grid.editing
     && grid.items.length === 0 && !grid.create;
-  // The Recent threads card rides Challenges' row. (Its component and file
-  // keep the names they had as the Needs you card; the CSS knows the
-  // section by `#home-needs-card`, #6816.) It is mounted for a viewer, not
-  // when the grid is ready: the card holds its place from the first paint
-  // (./needs-you-card.tsx).
-  const aside = viewer;
 
   return (
     <main ref={screenRef} id="home-screen" className="flex-1 overflow-y-auto" style={{ position: 'relative' }} data-page-bounce="">
@@ -430,15 +416,10 @@ export function HomeScreen() {
             want to make?" with the words typed in. Null in the prerender.
         */}
         <HomeSearchMake />
-        {/* Home is one column, and under Pinned projects the Recent threads
-            card is a row of its own, then Challenges (app.css, "STANDARD
-            (WIP)"), at every width. */}
+        {/* Home is one column, and under Pinned projects Challenges follows
+            (app.css, "STANDARD (WIP)"), at every width. The row stays so its
+            `display: contents` and ordering rules keep their markup. */}
         <div id="home-row" className="home-row">
-          {aside ? (
-            <aside id="home-aside" className="home-aside">
-              <NeedsYouCard />
-            </aside>
-          ) : null}
           <ChallengesSection />
         </div>
         {/*

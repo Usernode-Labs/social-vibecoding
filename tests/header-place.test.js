@@ -221,6 +221,25 @@ test('the header\'s own 52px row is the split of 12 and 12 at every width now', 
     'and stands at the top level instead');
 });
 
+test('#7434: the name over its place is centred in the bar as it is seen', () => {
+  // The desktop bar's box is 52px, but its foot line is drawn 8px above the
+  // box's bottom (::after at inset-block-end 0.5rem), so the row centred in
+  // the box left almost no room under the place. The stacked name and place
+  // move up by half that 8px, inside the desktop block only, and never over
+  // a running app's bar, which pads itself differently.
+  const at = CSS.indexOf('THE DESKTOP BAR, ON A PROJECT\'S PAGES');
+  assert.notEqual(at, -1, 'the desktop bar block is there');
+  const block = CSS.slice(at, CSS.indexOf('\n}\n', at));
+  assert.match(block, /@media \(min-width: 768px\) \{/,
+    'the rule sits inside the desktop block');
+  assert.doesNotMatch(block.slice(block.indexOf('#header-title-name { font-size: 17px')),
+    /@/,
+    'and after it no further media block opens, so the rule stays inside this one');
+  assert.match(block,
+    /html:root body:not\(:has\(#app-view:not\(\.hidden\)\[data-app-surface="app"\]\)\) #platform-header #header-title > span:not\(:has\(> span > #header-title-name > svg\)\):has\(> span > \.header-place-name\) \{\n    position: relative;\n    top: -0\.25rem;\n  \}/,
+    'the stacked group moves up a quarter rem, off a running app\'s bar, and a bar that shows the place alone does not');
+});
+
 // ── #5683: the header keeps to the community you are in ─────────────────
 
 test('a place is trusted while its community\'s record is unread, and never a channel of another one', () => {

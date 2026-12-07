@@ -1,23 +1,11 @@
 'use strict';
 
-// Home's card in `#home-aside` (frontend/src/features/home/needs-you-card.tsx):
-// it was the Needs you card, then Recent threads (#6816, #6785), and since
-// 24 Nov 2026 (Homeroom mobile polish, 03) it is Recent activity: a sideways
-// row of cards, one per project, each saying what is going on there and
-// opening the Homeroom bot tab narrowed to it. The file, the component and
-// the ids keep the names they had, because the looks' CSS knows the card by
-// `#home-needs-card`.
-//
-//   1. It is drawn where the viewer has anything in the bot tab's lists, as
-//      a section: its label line on the page, then the row.
-//   2. Its numbers are the tab's own: the tab's two reads (readDesk), its
-//      four lists and its ranking of projects (rankProjects), and they equal
-//      the tab's bands once narrowed to the project (useAiLines).
-//   3. A card is one link to `#homeroom-bot?project=<slug>`; See all is the
-//      tab with every project. The notifications sheet keeps its own Recent
-//      threads list.
-//   4. Under the standard look a row of the kit answers the pointer, a
-//      press and the keyboard (20 Nov 2026); a placeholder row does not.
+// Home's Recent activity row is gone (request #7422): the sideways row of
+// project cards under Pinned projects repeated the counts the sidebar and the
+// Communities page already show. This file used to test the card itself
+// (`frontend/src/features/home/needs-you-card.tsx`, `#home-needs-card`); it now
+// holds the removal's test, and the checks for the parts of Home the card
+// shared with the rest of the screen.
 //
 // Run with: node --test tests/home-needs-you-card.test.js
 
@@ -31,194 +19,38 @@ const { message } = require('./lib/platform-i18n');
 
 const CARD = 'frontend/src/features/home/needs-you-card.tsx';
 const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
-// A source's code, without its comments (which tell its history in the old names).
-const code = (rel) => read(rel).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '');
 
-const thread = (threadId, extra = {}) => ({
-  threadId,
-  kind: 'change',
-  number: threadId + 100,
-  title: `Thread ${threadId}`,
-  appSlug: 'plant-pal',
-  appName: 'Plant Pal',
-  lastAt: '2026-11-18T09:00:00.000Z',
-  href: `#app/plant-pal/dev/changes/${threadId + 100}`,
-  ...extra,
-});
+test('Home no longer shows the Recent activity row, its card or its words', () => {
+  assert.equal(fs.existsSync(path.join(__dirname, '..', CARD)), false, 'the card component is gone');
 
-test('the island mounts it in a row of its own before Challenges', () => {
+  // The island draws Challenges in the row, and names neither the card nor
+  // the aside that held it.
   const island = read('frontend/src/features/home/index.tsx');
-  // It is mounted as soon as the viewer is known, so its place is held from
-  // the first paint.
-  assert.match(island, /const aside = viewer;/);
-  assert.match(island, /<div id="home-row" className="home-row">\s*\{aside \? \(\s*<aside id="home-aside" className="home-aside">\s*<NeedsYouCard \/>\s*<\/aside>\s*\) : null\}\s*<ChallengesSection \/>\s*<\/div>/);
-  assert.equal(island.match(/<ChallengesSection \/>/g).length, 1, 'Challenges is drawn once, in the row');
-  // A row of its own, as wide as the column, placed right under Pinned projects.
+  assert.doesNotMatch(island, /NeedsYouCard|needs-you-card/, 'the component is no longer imported or drawn');
+  assert.doesNotMatch(island, /home-aside/, 'the aside that held the row is gone');
+  assert.doesNotMatch(island, /whenPlatformViewer/, 'the member-only gate went with the card');
+  assert.match(island, /<div id="home-row" className="home-row">\s*<ChallengesSection \/>\s*<\/div>/, 'the row holds only Challenges');
+
+  // The CSS that drew the row, its cards, its placeholders and its aside is
+  // gone. The generic card, poster and row parts it shared stay.
   const css = read('public/css/app.css');
-  assert.match(css, /html:root \.home-row > \.home-aside > \* \{ flex: 1 1 auto; min-width: 0; \}/);
-  assert.match(css, /html:root #home-screen \.home-main > \.home-row \{ display: contents; \}/);
-  assert.match(css, /html:root #home-screen \.home-row > \.home-aside \{ order: 1; \}/);
-});
+  assert.doesNotMatch(css, /wip-activity/, 'the sideways row and its cards are gone');
+  assert.doesNotMatch(css, /#home-needs-card/, 'the section has no styles left');
+  assert.doesNotMatch(css, /\.home-aside\b/, 'the aside has no styles left');
 
-// The bot tab's two reads, as a member with work in four projects has them.
-const APP = (slug, name) => ({ slug, name, icon_url: null, icon_emoji: null });
-const PLANT = APP('plant-pal', 'Plant Pal');
-const RUN = APP('run-club', 'Run Club');
-const KITE = APP('kite-log', 'Kite log');
-const BIRD = APP('bird-count', 'Bird count');
-const NOW = Date.parse('2026-11-24T12:00:00.000Z');
-const ago = (min) => new Date(NOW - min * 60000).toISOString();
-const work = (stage, extra = {}) => ({ stage, ...extra });
-const th = (threadId, app, group, at, extra = {}) => ({
-  threadId, number: threadId, kind: 'request', title: `Thread ${threadId}`, app, change: null,
-  href: `#app/${app.slug}/dev/issues/${threadId}`, group, work: work(group === 'live' ? 'live' : 'building'), at, ...extra,
-});
-const NEEDS = [
-  { kind: 'proposal', id: 11, number: 11, title: 'Dark mode', app: PLANT, at: ago(30) },
-  { kind: 'proposal', id: 12, number: 12, title: 'Watering log', app: PLANT, at: ago(240) },
-  { kind: 'question', id: 13, number: 13, title: 'Which colours?', app: RUN, at: ago(90) },
-];
-const WORK = {
-  private: [],
-  needs: [],
-  next: [th(21, RUN, 'next', ago(10)), th(22, PLANT, 'next', ago(600))],
-  waiting: [th(31, KITE, 'waiting', ago(2000)), th(32, KITE, 'waiting', ago(3000)), th(33, PLANT, 'waiting', ago(5))],
-  live: [th(41, BIRD, 'live', ago(1440))],
-};
-
-test('it is a section as Pinned apps is: its label line on the page, then the row of project cards', () => {
-  const src = read(CARD);
-  assert.match(src, /const drawn = cards \? cards\.length > 0 : !failed && hint > 0;/);
-  assert.match(src, /if \(!drawn\) return null;/, 'somebody with nothing in any list sees no section');
-  assert.match(src, /<section id="home-needs-card" aria-label=\{t\('home:needsCard\.eyebrow'\)\} data-projects=\{cards \? String\(cards\.length\) : undefined\}>/);
-  // The label and See all are one link, to the tab with every project.
-  assert.match(src, /<SectionHeading>\s*<WipHeadMore\s+id="home-needs-card-btn"\s+direction="right"\s+href=\{SEE_ALL_HREF\}/);
-  assert.equal(loadTsx(CARD).SEE_ALL_HREF, '#homeroom-bot', 'every project: a plain address carries no filter');
-  assert.match(src, /<span id="home-needs-card-title" className="wip-head-words">\{t\('home:needsCard\.eyebrow'\)\}<\/span>\s*<\/WipHeadMore>/);
-  assert.match(src, /label=\{t\('home:needsCard\.seeAllLabel'\)\}\s+pill=\{t\('home:needsCard\.seeAll'\)\}/);
-  assert.equal(message('home:needsCard.eyebrow'), 'Recent activity');
-  assert.equal(message('home:needsCard.seeAll'), 'See all');
-  assert.equal(message('home:needsCard.seeAllLabel'), 'See all recent activity', 'its name starts with the words on screen');
-  // The row is the list; each card one item of it.
-  assert.match(src, /<ul className="wip-activity-rail" aria-labelledby="home-needs-card-title">\s*\{cards\.map\(\(card\) => <li key=\{card\.app\.slug\}><ActivityCardLink card=\{card\} \/><\/li>\)\}/);
-  // The thread list is gone from Home, its words with it.
-  assert.doesNotMatch(code(CARD), /\/api\/me\/recent-threads|RecentThreadItem|wip-rows|data-recent-thread|openThreadsList/);
+  // No text is left for a section nobody draws.
   const catalog = JSON.parse(read('frontend/locales/en/home.json'));
-  assert.deepEqual(Object.keys(catalog).filter((k) => /^needsCard\.(kind|meta)/.test(k)), [], 'no message is left for a row that is gone');
+  assert.deepEqual(Object.keys(catalog).filter((key) => key.startsWith('needsCard.')), [], 'no needsCard message is left');
 });
 
-test('the numbers are the bot tab\'s own: its two reads, its four lists and its ranking of projects', () => {
-  const src = read(CARD);
-  assert.match(src, /import \{ readDesk \} from '\.\.\/ai\/desk';/, 'the reads every Your work row shares, kept a short while');
-  assert.match(src, /void readDesk\(\)\.then\(\(\{ work, needs \}\) => \{/);
-  assert.doesNotMatch(code(CARD), /fetch\(|sharedJson|\/api\//, 'it asks for nothing of its own');
-  assert.match(src, /return rankProjects\(rows, progress, waiting, live\)\.map\(/, 'counted once, by the tab\'s own function');
-  const { activityCards } = loadTsx(CARD);
-  const model = loadTsx('frontend/src/features/ai/model.ts');
-  const cards = activityCards(NEEDS, WORK, NOW);
-  const ranked = model.rankProjects(model.needsYou(NEEDS, WORK), model.inProgress(NEEDS, WORK), model.upNext(NEEDS, WORK), model.liveThisWeek(WORK, NOW));
-  assert.deepEqual(cards.map(({ at, ...p }) => p), ranked.map((p) => ({ ...p })), 'the tally and the order are rankProjects\' own');
-  assert.deepEqual(cards.map((c) => c.app.slug), ['plant-pal', 'run-club', 'kite-log', 'bird-count'], 'most that need you first, then in progress, waiting, name');
-  assert.deepEqual(cards.map((c) => [c.needs, c.progress, c.waiting, c.live]), [[2, 1, 1, 0], [1, 1, 0, 0], [0, 0, 2, 0], [0, 0, 0, 1]]);
-  // When it was last active: the newest moment among the project's rows, in any list.
-  assert.deepEqual(cards.map((c) => c.at), [ago(5), ago(10), ago(2000), ago(1440)]);
-  // A read that failed draws no numbers rather than wrong ones.
-  assert.equal(activityCards(null, WORK, NOW), null);
-  assert.equal(activityCards(NEEDS, null, NOW), null);
-  assert.deepEqual(activityCards([], { private: [], next: [], waiting: [], live: [] }, NOW), [], 'nothing in any list: no card');
+test('Home can anchor to Challenges now that the aside is gone', () => {
+  const anchor = read('frontend/src/features/home/scroll-anchor.ts');
+  assert.doesNotMatch(anchor, /#home-aside/, 'the aside is no longer a scroll anchor');
+  assert.match(anchor, /#home-challenges-section/, 'Challenges still is');
 });
 
-test('each card says what the tab narrowed to its project says', () => {
-  // The tab's own lines and counts (features/ai/lines.ts useAiLines), narrowed
-  // to each project as the card's link narrows it: its Needs you band, its In
-  // progress band (what is under way and what waits), and Done's this week.
-  const { activityCards, stateLines } = loadTsx(CARD);
-  const model = loadTsx('frontend/src/features/ai/model.ts');
-  const { useAiLines } = loadTsx('frontend/src/features/ai/lines.ts');
-  const { createElement: h, renderToHtml } = require('./lib/render-tsx');
-  const rows = model.needsYou(NEEDS, WORK);
-  const progress = model.inProgress(NEEDS, WORK);
-  const waiting = model.upNext(NEEDS, WORK);
-  const live = model.liveThisWeek(WORK, NOW);
-  const tabFor = (slug) => {
-    let out = null;
-    function Probe() {
-      const l = useAiLines({ ready: true, rows, owed: model.owedCount(rows), progress, waiting, live, openRow() {}, openThread() {}, picked: [slug] });
-      out = { needs: l.needCount, progress: l.progressCount, week: l.weekCount, picked: l.picked };
-      return null;
-    }
-    renderToHtml(h(Probe, {}));
-    return out;
-  };
-  for (const card of activityCards(NEEDS, WORK, NOW)) {
-    const tab = tabFor(card.app.slug);
-    assert.deepEqual(tab.picked, [card.app.slug], `${card.app.slug}: the address picks it`);
-    const said = Object.fromEntries(stateLines(card, 3).map((line) => [line.key === 'waiting' ? 'progress' : line.key, line.count]));
-    assert.equal(said.needs || 0, tab.needs, `${card.app.slug}: Needs you`);
-    assert.equal(said.progress || 0, tab.progress, `${card.app.slug}: In progress`);
-    assert.equal(said.live || 0, tab.week, `${card.app.slug}: this week`);
-  }
-});
-
-test('a card says up to two lines, what needs you first and in the accent, and a zero says nothing', () => {
-  const { stateLines, STATE_IDS } = loadTsx(CARD);
-  const tally = (needs, progress, waiting, live) => ({ needs, progress, waiting, live });
-  assert.deepEqual(stateLines(tally(21, 2, 1, 2)), [{ key: 'needs', count: 21 }, { key: 'progress', count: 3 }], 'in progress is the tab\'s band: under way and waiting');
-  assert.deepEqual(stateLines(tally(0, 0, 4, 2)), [{ key: 'waiting', count: 4 }, { key: 'live', count: 2 }], 'nothing under way: the same number says it waits');
-  assert.deepEqual(stateLines(tally(1, 0, 0, 0)), [{ key: 'needs', count: 1 }]);
-  assert.deepEqual(stateLines(tally(0, 0, 0, 3)), [{ key: 'live', count: 3 }]);
-  assert.deepEqual(stateLines(tally(0, 0, 0, 0)), []);
-  assert.equal(message(STATE_IDS.needs, { count: 21 }), '21 need you');
-  assert.equal(message(STATE_IDS.needs, { count: 1 }), '1 needs you');
-  assert.equal(message(STATE_IDS.progress, { count: 2 }), '2 in progress');
-  assert.equal(message(STATE_IDS.waiting, { count: 1 }), '1 waiting on others');
-  assert.equal(message(STATE_IDS.live, { count: 2 }), '2 live this week');
-  // Drawn: the project's 40px tile and a chevron, its name 15px at 650, the
-  // lines at 13px with the need in the accent, then when, 12px and muted.
-  const html = renderComponent(CARD, 'ActivityCardLink', {
-    card: { app: PLANT, needs: 21, progress: 2, waiting: 1, live: 2, at: new Date(Date.now() - 24 * 60000).toISOString() },
-  });
-  assert.match(html, /^<a class="wip-card wip-activity-card" href="#homeroom-bot\?project=plant-pal" data-home-activity="plant-pal">/, 'the whole card is one link, to the tab narrowed to it');
-  assert.match(html, /<span aria-hidden="true" data-icon="[^"]+" class="app-icon-tile w-10 h-10 shrink-0 rounded-xl overflow-hidden flex items-center justify-center font-bold text-lg">/);
-  assert.match(html, /<svg[^>]*class="wip-activity-chevron h-4 w-4 /);
-  assert.match(html, /<b class="wip-item-title block truncate text-\[15px\] font-\[650\] leading-5">Plant Pal<\/b>/);
-  // One look (25 Nov 2026): the count that asks for you carries the shared tag part.
-  // What needs you is the one tag (@/components/ui/state-tag) in its needs-you state.
-  assert.match(html, /<span data-state-tag="needs" class="one-tag one-tag-strong" data-home-activity-line="needs" data-ask="">21 need you<\/span>/);
-  assert.match(html, /<span class="block truncate text-\[13px\] leading-\[18px\] text-zinc-500 dark:text-zinc-400" data-home-activity-line="progress">3 in progress<\/span>/);
-  assert.doesNotMatch(html, /live this week/, 'two lines at most');
-  assert.match(html, /<span class="wip-activity-when block truncate text-xs leading-4 text-zinc-500 dark:text-zinc-400"><time datetime="[^"]+" title="[^"]+">24m ago<\/time><\/span>/i);
-  // Nothing needing the viewer: no blue line.
-  const quiet = renderComponent(CARD, 'ActivityCardLink', { card: { app: KITE, needs: 0, progress: 0, waiting: 2, live: 0, at: null } });
-  assert.doesNotMatch(quiet, /data-ask|text-violet/);
-  assert.match(quiet, /data-home-activity-line="waiting">2 waiting on others</);
-  assert.doesNotMatch(quiet, /<time/, 'no moment, no foot line');
-});
-
-test('while the lists are on its way the row holds its place, from what the last visit saw, and Home\'s first paint waits on nothing', () => {
-  const src = read(CARD);
-  const { NEEDS_HINT_KEY, HINT_CARDS } = loadTsx(CARD);
-  assert.equal(NEEDS_HINT_KEY, 'homeroom:recent-activity', 'a count of cards, not of the threads the old key counted');
-  assert.match(src, /const \[hint\] = useState\(readNeedsHint\);/);
-  assert.match(src, /useEffect\(\(\) => \{ if \(cards\) writeNeedsHint\(cards\.length\); \}, \[cards\]\);/);
-  assert.match(src, /if \(count > 0\) window\.localStorage\.setItem\(NEEDS_HINT_KEY, String\(count\)\);\s*else window\.localStorage\.removeItem\(NEEDS_HINT_KEY\);\s*window\.localStorage\.removeItem\(OLD_HINT_KEY\);/);
-  assert.match(src, /const OLD_HINT_KEY = 'homeroom:recent-threads';/);
-  // As many placeholder cards as the last visit drew, each the card's own shape, said once in words.
-  assert.equal(HINT_CARDS, 8);
-  assert.match(src, /<ul className="wip-activity-rail animate-pulse" data-loading="" role="status" aria-label=\{t\('home:grid\.loading'\)\}>\s*\{Array\.from\(\{ length: Math\.min\(hint, HINT_CARDS\) \}, \(_, i\) => <li key=\{i\}><CardSkeleton \/><\/li>\)\}/);
-  // Read in an effect, after the card mounts, and again each time Home is shown.
-  assert.match(src, /const shown = useVisibility\('home-screen', true\);/);
-  assert.match(src, /useEffect\(\(\) => \{\s*if \(!shown\) return undefined;/);
-  assert.match(src, /\}, \[shown\]\);/);
-  // Home mounts the card only once the viewer is known, so the prerender draws none of it.
-  const island = read('frontend/src/features/home/index.tsx');
-  assert.match(island, /const \[viewer, setViewer\] = useState\(false\);/);
-  assert.equal(renderComponent(CARD, 'NeedsYouCard', {}), '', 'its first render, with nothing kept on the device, is nothing');
-});
-
-test('the heading leads to the tab, and the sheet keeps its own Recent threads list', () => {
-  const src = read(CARD);
-  assert.doesNotMatch(code(CARD), /notificationsSheetStore|openNotificationsSheet/, 'the card no longer opens the sheet');
+// These parts of Home the deleted card shared with other screens live on.
+test('the notifications sheet keeps its own Recent threads list, and a project\'s address is the one the tab reads', () => {
   // The sheet reads its list itself, as it always did, and still offers the tab.
   const sheet = read('frontend/src/features/notifications/notifications-sheet.tsx');
   assert.match(sheet, /fetch\(`\/api\/me\/recent-threads\?\$\{params\.toString\(\)\}`/);
@@ -226,45 +58,11 @@ test('the heading leads to the tab, and the sheet keeps its own Recent threads l
   // writes its aria-selected from the strip's value.
   assert.match(sheet, /<TabsTrigger id="notifications-tab-threads" value="threads">/);
   assert.match(sheet, /if \(!open \|\| !wantedTab\) return;\s*setTab\(wantedTab\);\s*notificationsSheetStore\.set\(\{ tab: null \}\);/);
-  // A card's address is the one a project's Workshop and Hub link to; the tab reads it.
+  // A project's address is the one a project's Workshop and Hub link to; the tab reads it.
   const address = loadTsx('frontend/src/features/ai/filter-address.ts');
   assert.equal(address.projectTabAddress('plant-pal'), '#homeroom-bot?project=plant-pal');
   assert.deepEqual(address.projectsOf('#homeroom-bot?project=plant-pal'), ['plant-pal']);
-  assert.deepEqual(address.projectsOf('#homeroom-bot'), [], 'See all: every project');
-});
-
-test('the row scrolls sideways from the page\'s gutter and snaps to cards, about 150px each', () => {
-  const css = read('public/css/app.css');
-  const rule = (sel) => {
-    const m = css.match(new RegExp(`\\n${sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{([^}]*)\\}`));
-    assert.ok(m, `${sel} has a rule`);
-    return m[1];
-  };
-  const rail = rule('.wip-activity-rail');
-  assert.match(rail, /display: flex;\s*gap: 10px;/);
-  assert.match(rail, /margin-inline: calc\(-1 \* var\(--wip-gutter, 12px\)\);/, 'to both edges of the screen');
-  assert.match(rail, /padding-inline: var\(--wip-gutter, 12px\);/, 'the first card on the page\'s gutter');
-  assert.match(rail, /overflow-x: auto;/);
-  assert.match(rail, /scroll-snap-type: x proximity;/);
-  assert.match(rail, /scroll-padding-inline: var\(--wip-gutter, 12px\);/);
-  assert.match(rail, /scrollbar-width: none;/);
-  assert.match(css, /\n\.wip-activity-rail::-webkit-scrollbar \{ width: 0; height: 0; \}/);
-  assert.match(rule('.wip-activity-rail > li'), /scroll-snap-align: start;/);
-  const card = rule('.wip-activity-card');
-  assert.match(card, /width: 150px;/, 'two and a bit on a 375px phone');
-  assert.match(card, /min-height: 9\.75rem;/, 'one height, the placeholder\'s too');
-  assert.match(card, /padding: 12px;/);
-  // The card is the page's card: its ground, its hairline and its corners.
-  assert.match(css, /\n\.wip-card \{\s*border-radius: var\(--wip-card-radius\);\s*background-color: var\(--wip-card-bg\);\s*box-shadow: inset 0 0 0 1px var\(--wip-card-line\), var\(--wip-card-shadow\);\s*\}/);
-  assert.match(css, /--wip-radius-card: 16px;/);
-  // It answers the pointer only where one hovers, and the keyboard always.
-  assert.match(css, /@media \(hover: hover\) \{\s*\.wip-activity-card\[href\]:hover \{ box-shadow: inset 0 0 0 1px var\(--wip-card-line-hover, var\(--wip-card-line\)\)/, 'a placeholder (no href) does not answer');
-  assert.match(css, /\n\.wip-activity-card:focus-visible \{ outline: 2px solid var\(--wip-ink-action\); outline-offset: 2px; \}/);
-  // As many columns as the look has room for still drive Challenges' posters, which share the page's lines.
-  for (const [at, n] of [['640px', 2], ['1024px', 4]]) {
-    assert.match(css, new RegExp(`@media \\(min-width: ${at}\\) \\{ html:root \\{ --wip-cols: ${n}; \\} \\}`));
-  }
-  assert.match(css, /\.wip-poster \{\s*display: flex;\s*flex: 0 0 calc\(\(100% - \(var\(--wip-cols, 1\) - 1\) \* var\(--wip-card-gap\)\) \/ var\(--wip-cols, 1\)\);/, 'a challenge is one of the same columns');
+  assert.deepEqual(address.projectsOf('#homeroom-bot'), [], 'every project: no filter');
 });
 
 test('a row answers the pointer, a press and the keyboard, and a placeholder row does not', () => {
@@ -409,7 +207,7 @@ test('A project\'s hub folds Invite and Make it public into its hero, and keeps 
   // a member, and opens the same pane. The drawn arrow and the small pill on
   // the line about who is here are gone: the arrow was left pointing at
   // nothing once the pill wrapped (the visual audit's item 32).
-  assert.match(card, /\{appButton\}\s*\{\/\*[\s\S]*?\*\/\}\s*\{member \? \(\s*<Button[\s\S]{0,160}data-ws-community-invite=""\s+title=\{t\('project:communityCard\.invite\.title'\)\}\s+onClick=\{openInviteLinks\}\s*>\s*<UserPlusIcon aria-hidden="true" \/>\s*\{t\('project:communityCard\.invite\.button'\)\}/);
+  assert.match(card, /\{appButton\}\s*\{\/\*[\s\S]*?\*\/\}\s*\{editorButton\}\s*\{\/\*[\s\S]*?\*\/\}\s*\{member \? \(\s*<Button[\s\S]{0,160}data-ws-community-invite=""\s+title=\{t\('project:communityCard\.invite\.title'\)\}\s+onClick=\{openInviteLinks\}\s*>\s*<UserPlusIcon aria-hidden="true" \/>\s*\{t\('project:communityCard\.invite\.button'\)\}/);
   assert.equal(card.slice(card.indexOf('function HeroIdentity('), card.indexOf('export async function proposeAudience(')).includes('data-ws-community-invite'), false, 'nothing to invite with on the line about who is here');
   assert.doesNotMatch(card, /wip-hub-meta-invite|wip-hub-meta-arrow|SwooshArrowIcon/);
   assert.equal(card.split('data-ws-community-invite=""').length - 1, 1, 'one Invite on the page');

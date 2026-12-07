@@ -80,10 +80,13 @@ test('a door names its place in the room for the tab, which takes it once, for i
     // #general IS THE DISCUSSION (26 Nov 2026): its posts take the target
     // and open the post a message or a thread is in.
     AppView._landOnDiscussion('garden-ab12', { threadRootId: '70', focusMessageId: 88 });
-    assert.equal(stored.get(`${AppView.WORKSHOP_TAB_KEY}:garden-ab12`), 'discussion', 'the page opens on its Discussion');
-    assert.deepEqual(events.map((e) => e[0]), ['usernode:workshop-discussion', 'usernode:workshop-tab'],
-      'the target is in place before the page is told to turn');
-    assert.deepEqual(events[1][1], { slug: 'garden-ab12', tab: 'discussion' });
+    // 6 Dec 2026: the Discussion is the hub's card, so the door opens the
+    // Hub, and the target is stashed after the Hub's own scroll to its head
+    // so the card's event reaches a hub already on screen.
+    assert.equal(stored.get(`${AppView.WORKSHOP_TAB_KEY}:garden-ab12`), 'status', 'the page opens on its Hub');
+    assert.deepEqual(events.map((e) => e[0]), ['usernode:workshop-tab', 'usernode:workshop-discussion'],
+      'the page is told to turn, then the card is told its target');
+    assert.deepEqual(events[0][1], { slug: 'garden-ab12', tab: 'status' });
     assert.equal(AppView._peekDiscussionTarget('recipes-cd34'), null, 'another project\'s tab does not take it');
     const t = AppView._takeDiscussionTarget('garden-ab12');
     assert.equal(t.threadRootId, 70);
@@ -105,7 +108,7 @@ test('a door names its place in the room for the tab, which takes it once, for i
     for (const target of [null, { focusMessageId: 9 }, { threadRootId: 70 }]) {
       events.length = 0;
       AppView._landOnDiscussion('garden-ab12', target);
-      assert.deepEqual(events[1][1], { slug: 'garden-ab12', tab: 'discussion' }, JSON.stringify(target));
+      assert.deepEqual(events[0][1], { slug: 'garden-ab12', tab: 'status' }, JSON.stringify(target));
       AppView._takeDiscussionTarget('garden-ab12');
     }
     assert.equal(AppView._discussionPlaceFor, undefined, 'no posts-or-chat choice is left');

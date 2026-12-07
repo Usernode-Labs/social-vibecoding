@@ -94,6 +94,17 @@ test('the page goes wide at 888px of page, the width it had at a 1180px window b
   assert.match(CSS, /@container thread-page \(min-width: 888px\) \{ \.dev-thread-card \{ --foot-x: 20px; --foot-b: 18px; \} \}/);
 });
 
+test('the jump-down arrow keeps to the card column beside the timeline', () => {
+  // The overlay is the arrow's box (group-chat/thread-page.tsx's `foot`
+  // renders JumpToLatest in a TranscriptOverlay). Insetting it by the rail's
+  // width centres the arrow over the reply box, not over the rail too.
+  const wide = blocks(CSS, '@container thread-page (min-width: 888px)');
+  const foot = /\.dev-request-sheet > :is\(\.messages-composer, \[data-transcript-overlay="foot"\], \.messages-status-line\) \{\s+margin-inline-end: calc\(var\(--thread-rail-w\) \+ var\(--thread-rail-gap\)\);/;
+  assert.ok(wide.some((b) => foot.test(b.body)), 'the wide foot rule insets the arrow\'s overlay');
+  // `.messages-jump` named no element; only Messages' jump-to-present link remains.
+  assert.doesNotMatch(CSS, /\.messages-jump(?![\w-])/, 'no rule selects a `.messages-jump` class');
+});
+
 test('the request card keeps the design its plan was made from, so its door is drawn', () => {
   const at = APP_VIEW.indexOf('_fromThreadOf(issue) {');
   const body = APP_VIEW.slice(at, APP_VIEW.indexOf('\n  },', at));

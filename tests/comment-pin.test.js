@@ -610,6 +610,107 @@ test('scrollers are drawn as clipped boxes in the copy, so WebKit paints them th
   assert.match(src, /filterMode: 'remove',\s*plugins: \[FLAT_SCROLLERS\],/, 'every capture of the page uses it');
 });
 
+test('a scrolled grid thread keeps its columns in the copy', () => {
+  // SnapDOM moves a scroller's children into a translated block wrapper, so
+  // a wide request page's two-column thread grid came out stacked: replies
+  // moved under each other and the bot's laid-in answers landed on top of
+  // them (#7436). The wrapper gets the grid back and the sticky rail is
+  // pinned where it holds on screen; a block scroller is left alone.
+  const node = (connected, props = {}, opts = {}) => {
+    const set = {};
+    return {
+      nodeType: 1,
+      isConnected: connected,
+      styleProps: props,
+      style: {
+        ...(opts.wrapper ? { willChange: 'transform', transform: 'translate(-0px, -400px)' } : {}),
+        setProperty: (k, v, p) => { set[k] = `${v}${p ? ' !' + p : ''}`; },
+      },
+      set,
+      childNodes: opts.childNodes || [],
+      scrollTop: opts.scrollTop || 0,
+      scrollLeft: opts.scrollLeft || 0,
+      getBoundingClientRect: () => opts.rect || { top: 0, left: 0, width: 0, height: 0 },
+    };
+  };
+  const styleOf = (el) => ({
+    ...el.styleProps,
+    getPropertyValue: (p) => el.styleProps[p] ?? '',
+  });
+  const gridStyle = {
+    overflowX: 'hidden', overflowY: 'auto',
+    display: 'grid',
+    'grid-template-columns': '520px 280px',
+    'grid-template-rows': 'auto 1fr',
+    'grid-template-areas': 'none',
+    'grid-auto-flow': 'row',
+    'grid-auto-rows': 'auto',
+    'grid-auto-columns': 'auto',
+    'flex-direction': 'row',
+    'flex-wrap': 'nowrap',
+    'row-gap': '0px',
+    'column-gap': '24px',
+    'align-items': 'normal',
+    'align-content': 'normal',
+    'justify-items': 'legacy',
+    'justify-content': 'normal',
+    'border-top-width': '2px',
+    'border-left-width': '4px',
+    'padding-top': '8px',
+    'padding-left': '6px',
+  };
+  const liveGrid = node(true, gridStyle, { rect: { top: 100, left: 0, width: 800, height: 600 }, scrollTop: 400 });
+  const liveHead = node(true, { position: 'static' }, { rect: { top: 130, left: 0, width: 520, height: 40 } });
+  const liveRail = node(true, { position: 'sticky' }, { rect: { top: 140, left: 520, width: 280, height: 300 } });
+  const liveMessages = node(true, { position: 'static' }, { rect: { top: 180, left: 0, width: 520, height: 900 } });
+  const headCopy = node(false);
+  const railCopy = node(false);
+  const messagesCopy = node(false);
+  const wrapper = node(false, {}, { wrapper: true, childNodes: [headCopy, railCopy, messagesCopy] });
+  const gridCopy = node(false, {}, { childNodes: [wrapper] });
+  // A block scroller's wrapper must come out exactly as SnapDOM made it.
+  const blockWrapper = node(false, {}, { wrapper: true });
+  const blockCopy = node(false, {}, { childNodes: [blockWrapper] });
+  const liveBlock = node(true, { overflowY: 'auto', display: 'block' });
+  // A scroller at 0,0 has no wrapper: only today's three properties.
+  const plainCopy = node(false, {}, { childNodes: [] });
+  const livePlain = node(true, { overflowY: 'scroll', display: 'block' });
+  // SnapDOM's map, either way round.
+  const map = new Map([
+    [liveGrid, gridCopy],
+    [railCopy, liveRail],
+    [liveHead, headCopy],
+    [messagesCopy, liveMessages],
+    [liveBlock, blockCopy],
+    [plainCopy, livePlain],
+  ]);
+  assert.equal(picture.flattenScrollers({ nodeMap: map }, styleOf), 3);
+  assert.equal(wrapper.set.display, 'grid !important');
+  assert.equal(wrapper.set['grid-template-columns'], '520px 280px !important', 'the resolved tracks come across');
+  assert.equal(wrapper.set['column-gap'], '24px !important');
+  assert.equal(wrapper.set.width, '100% !important');
+  assert.equal(wrapper.set['box-sizing'], 'border-box !important');
+  assert.equal(railCopy.set.position, 'absolute !important');
+  assert.equal(railCopy.set.margin, '0 !important');
+  // The rail holds 40px below the scroller's top; the wrapper's own
+  // translate takes 400px away, so its copy is placed 440px down, minus the
+  // scroller's 2px border and 8px padding.
+  assert.equal(railCopy.set.top, '430px !important');
+  assert.equal(railCopy.set.left, '510px !important', 'the left border and padding are taken off too');
+  assert.equal(railCopy.set.width, '280px !important');
+  assert.equal(railCopy.set.height, '300px !important');
+  assert.deepEqual(headCopy.set, {}, 'a child that is not sticky keeps its place in the flow');
+  assert.deepEqual(messagesCopy.set, {}, 'the replies keep their place in the flow');
+  assert.deepEqual(blockWrapper.set, {}, 'a block scroller keeps SnapDOM\'s wrapper as it is');
+  assert.deepEqual(plainCopy.set, {
+    overflow: 'hidden !important',
+    '-webkit-overflow-scrolling': 'auto !important',
+    'clip-path': 'inset(0) !important',
+  }, 'a scroller with no wrapper gets only today\'s three properties');
+  assert.deepEqual(liveGrid.set, {}, 'the page is never written to');
+  assert.deepEqual(liveRail.set, {}, 'the page is never written to');
+});
+
 test('the picture is clipped to the page the mode keeps, and only a paged document scrolls it', () => {
   const realDoc = global.document;
   const realWin = global.window;

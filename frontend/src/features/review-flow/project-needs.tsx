@@ -71,7 +71,12 @@ export function ProjectWaysIn({ slug, project }: { slug?: string; project?: stri
   if (!drawn || !slug || !project) return null;
   const go = (place: string) => {
     const win = window as any;
-    try { win.AppView?._landOnTab?.(slug, place); } catch { /* the page opens on what it remembers */ }
+    // The Discussion is the hub's card now (6 Dec 2026): its door opens the
+    // Hub brought to that card (App.openDiscussionInHub).
+    if (place === 'discussion' && win.App?.openDiscussionInHub) win.App.openDiscussionInHub(slug);
+    else {
+      try { win.AppView?._landOnTab?.(slug, place); } catch { /* the page opens on what it remembers */ }
+    }
     win.App?.navigateToApp?.(slug, 'dev');
   };
   const door = (mark: string, place: string, glyph: ReactNode, title: string, text: string) =>

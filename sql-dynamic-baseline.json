@@ -201,6 +201,13 @@
     {
       "source": "src/routes/apps.js",
       "kind": "structural-template",
+      "fingerprint": "44238c4405afcb5607ce",
+      "count": 1,
+      "preview": "`SELECT ${appAccess.ACCESS_COLUMNS}, name, repo_url, LEFT(manifest_snapshot->>'description', 280) AS description, LEFT(manifest_snapshot->>'charter', 600) AS ch"
+    },
+    {
+      "source": "src/routes/apps.js",
+      "kind": "structural-template",
       "fingerprint": "4848ee7c9c4a5b91ede7",
       "count": 1,
       "preview": "` SELECT ${appAccess.appListColumnList('a')}, COALESCE(msg_counts.cnt, 0) AS message_count, COALESCE(activity.total_seconds, 0) AS total_seconds, COALESCE(au.cn"
@@ -232,13 +239,6 @@
       "fingerprint": "8dc36094433f87d5b732",
       "count": 1,
       "preview": "`RELEASE SAVEPOINT ${name}`"
-    },
-    {
-      "source": "src/routes/apps.js",
-      "kind": "structural-template",
-      "fingerprint": "b6f5710ec85cd13574e9",
-      "count": 1,
-      "preview": "`SELECT ${appAccess.ACCESS_COLUMNS}, name, repo_url, LEFT(manifest_snapshot->>'description', 280) AS description, (NOT self_hosted AND created_at > NOW() - INTE"
     },
     {
       "source": "src/routes/apps.js",
@@ -2255,6 +2255,13 @@
       "fingerprint": "8face6269db1d474eb87",
       "count": 1,
       "preview": "TAKEN_SQL[table]"
+    },
+    {
+      "source": "src/services/shots-demo-states.js",
+      "kind": "structural-template",
+      "fingerprint": "91c4545928c21457190e",
+      "count": 1,
+      "preview": "`INSERT INTO shot_artifacts (id, run_id, ${carriedList}) SELECT $1, $2, ${carriedList} FROM shot_artifacts WHERE id = $3`"
     },
     {
       "source": "src/services/shots-fixtures.js",

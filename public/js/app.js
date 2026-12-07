@@ -7016,7 +7016,10 @@ const App = {
     const place = parts[3] === 'hub' ? 'status'
       : parts[3] === 'discussion' || handle === 'general' ? 'discussion' : `c:${handle}`;
     if (typeof AppView !== 'undefined' && AppView._isWorkshopPlace && AppView._isWorkshopPlace(place)) {
-      AppView._landOnTab(parts[1], place);
+      // The Discussion is the hub's card now (6 Dec 2026): its old address
+      // opens the Hub, brought to that card.
+      if (place === 'discussion') AppView._landOnDiscussion?.(parts[1], null);
+      else AppView._landOnTab(parts[1], place);
     }
     parts.length = 3;
     parts[2] = 'workshop';
@@ -7257,7 +7260,9 @@ const App = {
       return null;
     }
     const replace = App._onChatAddress(slug);
-    AppView._landOnTab(slug, 'discussion');
+    // The Discussion is the hub's card now (6 Dec 2026), and a door brings
+    // it into view.
+    AppView._landOnDiscussion(slug, null);
     return { replace };
   },
 

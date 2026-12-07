@@ -52,40 +52,33 @@ function list(props) {
   }));
 }
 
-// #general IS THE DISCUSSION (26 Nov 2026): the row under Channels is the
-// project's Discussion, its posts with replies (`discussion`); there is no
-// chat view of it, and `posts`, its first address, lights it.
-test('the list: the pages, a line, then Channels over the Discussion, and no Topics group', () => {
+// THE DISCUSSION IS THE HUB'S (6 Dec 2026): no row, no line and no
+// "Channels" heading over one; #general is shown in full by the Hub's card.
+test('the list is the pages: Hub, Needs you and Workshop, with no channels group and no Discussion row', () => {
   const html = list({});
   const order = [...html.matchAll(/data-place="([^"]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(order, ['status', 'needs', 'workshop', 'discussion'],
-    'no topic is a row: its channel is reached from the Hub\'s Topics card');
+  assert.deepEqual(order, ['status', 'needs', 'workshop'],
+    'no topic is a row (the Hub\'s Topics card reaches its channel), and the Discussion is the Hub\'s');
   assert.match(html, /^<div class="dev-ws-places" data-places="homeroom"><nav class="dev-ws-places-nav" aria-label="Homeroom&#x27;s places">/);
-  // A line between the pages and the channels.
-  assert.ok(html.indexOf('data-place="workshop"') < html.indexOf('role="separator"'));
-  assert.ok(html.indexOf('role="separator"') < html.indexOf('data-place="discussion"'));
-  // The one group is labelled by its heading, and it is the last thing drawn.
-  const groups = [...html.matchAll(/<div class="dev-ws-places-group" role="group" aria-labelledby="([^"]+)" data-places-group="([a-z]+)"><div id="([^"]+)" class="dev-ws-places-head">([A-Za-z]+)<\/div>/g)];
-  assert.deepEqual(groups.map((g) => [g[2], g[4]]), [['channels', 'Channels']]);
-  for (const g of groups) assert.equal(g[1], g[3], `${g[4]} is labelled by its own heading`);
-  assert.doesNotMatch(html, /data-places-group="topics"/, 'no Topics group (#6709)');
-  assert.doesNotMatch(html, />Topics</, 'and no Topics heading');
+  assert.doesNotMatch(html, /role="separator"/, 'no line under the pages');
+  assert.doesNotMatch(html, /dev-ws-places-group|data-places-group=/, 'no group, and so no Channels heading');
+  assert.doesNotMatch(html, />Channels</, 'the heading is gone with its row');
+  assert.doesNotMatch(html, /data-place="discussion"/, 'and the Discussion has no row');
   assert.doesNotMatch(html, /data-place="c:/, 'and no topic channel row');
-  // The Discussion by its name, a speech bubble its glyph, not a channel's #.
-  assert.match(html, /data-place="discussion"[^>]*><svg class="dev-ws-place-glyph"[^>]*>[\s\S]*?<\/svg><span class="dev-ws-place-label">Discussion<\/span>/);
   assert.doesNotMatch(html, /dev-ws-place-hash/);
   // Every entry is a link with an address of its own.
   assert.match(html, /<a class="dev-ws-place" href="\/app\/homeroom\/dev\/hub" data-place="status"/);
-  assert.match(html, /<a class="dev-ws-place" href="\/app\/homeroom\/dev\/discussion" data-place="discussion"/);
+  assert.match(html, /<a class="dev-ws-place" href="\/app\/homeroom\/workshop\?ws=needs" data-place="needs"/);
+  assert.match(html, /<a class="dev-ws-place" href="\/app\/homeroom\/workshop\?ws=workshop" data-place="workshop"/);
 });
 
-test('a project with no topics has no Topics heading: Hub, Needs you, Workshop and the Discussion', () => {
-  const html = list({ places: { owed: 0, channels: [channel({ kind: 'general', handle: 'general' })] } });
-  assert.deepEqual([...html.matchAll(/data-place="([^"]+)"/g)].map((m) => m[1]), ['status', 'needs', 'workshop', 'discussion']);
+test('the list is the same three pages whether or not the record has landed, and whether it has topics', () => {
+  const html = list({ places: { owed: 0, channels: [channel({ kind: 'general', handle: 'general' }), channel({ kind: 'topic', handle: 'notes' })] } });
+  assert.deepEqual([...html.matchAll(/data-place="([^"]+)"/g)].map((m) => m[1]), ['status', 'needs', 'workshop']);
   assert.doesNotMatch(html, />Topics</);
-  // Before the record lands, the same: the Discussion is always there.
+  // Before the record lands, the same.
   assert.deepEqual([...list({ places: null }).matchAll(/data-place="([^"]+)"/g)].map((m) => m[1]),
-    ['status', 'needs', 'workshop', 'discussion']);
+    ['status', 'needs', 'workshop']);
 });
 
 test('the open place is the current page, lit as the rail lights a row; a page under a place lights it', () => {
@@ -93,8 +86,9 @@ test('the open place is the current page, lit as the rail lights a row; a page u
   assert.deepEqual(lit('status'), ['status']);
   // #6709: no topic channel is a row, so none is lit, even the one you read.
   assert.deepEqual(lit('c:homeroom-bot'), []);
-  assert.deepEqual(lit('discussion'), ['discussion']);
-  assert.deepEqual(lit('posts'), ['discussion'], 'its first address lights it too');
+  // The Discussion is the Hub's card (6 Dec 2026): both its keys light the Hub.
+  assert.deepEqual(lit('discussion'), ['status']);
+  assert.deepEqual(lit('posts'), ['status'], 'its first address lights it too');
   assert.deepEqual(lit('all'), ['workshop'], 'All items lights the Workshop');
   assert.deepEqual(lit('plan'), ['status'], 'the plan lights the Hub');
   assert.deepEqual(lit('c:signup'), [], 'a retired topic is not in the list to light');
@@ -117,28 +111,24 @@ test('counts say what they count aloud, and a zero says nothing', () => {
   assert.equal(countPhrase('c:x', 150), '150 unread');
   const html = list({ owed: 29 });
   assert.match(html, /data-place="needs"[\s\S]*?<span class="dev-ws-place-count" data-place-count="" aria-hidden="true">29<\/span><span class="sr-only"> \(29 to vote\)<\/span><\/a>/);
-  // The Discussion is the list's one channel row, #general's, and it counts like any channel.
+  // The unread count that sat on the Discussion row went with it (6 Dec 2026).
   const unread = list({ places: { owed: 0, channels: [channel({ kind: 'general', handle: 'general', unread: 2 })] } });
-  assert.match(unread, /data-place="discussion"[\s\S]*?title="2 unread">2 unread<\/span><span class="sr-only"> \(2 unread\)<\/span><\/a>/);
-  // #general has nothing unread here, and the Hub never counts: no number.
-  const general = html.slice(html.indexOf('data-place="discussion"'), html.indexOf('</a>', html.indexOf('data-place="discussion"')));
-  assert.doesNotMatch(general, /data-place-count/);
+  assert.doesNotMatch(unread, /data-place="discussion"/);
+  assert.equal((unread.match(/data-place-count/g) || []).length, 0, 'and no other row counts here');
+  // The Hub and the Workshop never count: no number.
   assert.doesNotMatch(list({ owed: 0 }).slice(0, list({ owed: 0 }).indexOf('data-place="workshop"')), /data-place-count/);
 });
 
-// #5447: the channel on screen draws no count of its own — you are reading
-// it — as the place bar already leaves it out of its unread. The count of
-// Needs you stays while you are there: the rule is for channels.
-test('the channel on screen draws no count; Needs you keeps its own while lit', () => {
+// #5447's rule holds for Needs you: its count stays while you are there. A
+// channel draws none because no channel has a row (6 Dec 2026).
+test('Needs you keeps its own count while lit, and no channel row draws one', () => {
   const places = { owed: 0, channels: [channel({ kind: 'general', handle: 'general', unread: 4 })] };
-  // Reading the Discussion, at either of its addresses.
   for (const place of ['discussion', 'posts']) {
-    const reading = list({ place, places });
-    const general = reading.slice(reading.indexOf('data-place="discussion"'), reading.indexOf('</a>', reading.indexOf('data-place="discussion"')));
-    assert.doesNotMatch(general, /data-place-count/, `no pill while you read there (${place})`);
-    assert.doesNotMatch(general, /sr-only/, 'and no phrase for a screen reader');
+    const html = list({ place, places });
+    assert.doesNotMatch(html, /data-place="discussion"/, `no row to count while you are there (${place})`);
+    assert.doesNotMatch(html, /unread/, `and no unread anywhere in the list (${place})`);
   }
-  assert.match(list({ places }), /data-place="discussion"[\s\S]*?title="4 unread">4 unread<\/span>/, 'away from it, it keeps its pill');
+  assert.doesNotMatch(list({ places }), /unread/, 'away from it, no row keeps one either');
   const needs = list({ place: 'needs', owed: 29 });
   assert.match(needs, /data-place="needs" aria-current="page"[\s\S]*?<span class="dev-ws-place-count" data-place-count="" aria-hidden="true">29<\/span><span class="sr-only"> \(29 to vote\)<\/span>/,
     'Needs you still counts while you are on it');
@@ -291,6 +281,10 @@ test('a channel\'s own address opens the page on it, and every old address keeps
   const ctx = {
     AppView: {
       _isWorkshopPlace: (k) => k === 'discussion' || /^c:[a-z][a-z0-9-]{0,39}$/.test(k),
+      // The Discussion is the Hub's card (6 Dec 2026): its addresses go
+      // through _landOnDiscussion, which lands on the Hub and stashes a
+      // bare target for the card to bring into view.
+      _landOnDiscussion: (slug, target) => landed.push([slug, 'discussion', target]),
       _landOnTab: (slug, k) => landed.push([slug, k]),
     },
   };
@@ -304,7 +298,7 @@ test('a channel\'s own address opens the page on it, and every old address keeps
   assert.deepEqual(go('app/notes/dev/c/onboarding'), { took: true, parts: 'app/notes/workshop' });
   assert.deepEqual(go('app/notes/dev/discussion'), { took: true, parts: 'app/notes/workshop' });
   assert.deepEqual(go('app/notes/dev/c/General'), { took: true, parts: 'app/notes/workshop' });
-  assert.deepEqual(landed, [['notes', 'c:onboarding'], ['notes', 'discussion'], ['notes', 'discussion']]);
+  assert.deepEqual(landed, [['notes', 'c:onboarding'], ['notes', 'discussion', null], ['notes', 'discussion', null]]);
   for (const old of ['app/notes/dev/chat', 'app/notes/dev', 'app/notes/workshop', 'app/notes/dev/sessions/4', 'app/notes/dev/c']) {
     assert.deepEqual(go(old), { took: false, parts: old }, `${old} is left as it was`);
   }
