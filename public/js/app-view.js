@@ -32361,6 +32361,9 @@ const AppView = {
           appSlug: slug,
           dailyCapCents: decision.dailyCapCents,
           allowByok: decision.allowByok,
+          // Only tell the server pictures were agreed when the dialog
+          // actually showed the pictures sentence (#7513).
+          ...(data.pictures ? { pictures: true } : {}),
         }),
       });
       const j = await r.json().catch(() => ({}));
