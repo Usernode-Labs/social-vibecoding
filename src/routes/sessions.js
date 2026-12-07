@@ -384,6 +384,18 @@ function stagingMockOwnSessions(userId, appSlug) {
     status: 'active', linked_issues: [], shared_at: null,
     check_state: 'failing', check_phase: null,
     failing_checks: { total: 2, blocking: 2, rows: [] },
+    // #7421: the rows the card's "Checks failing · N" tag counts and its
+    // checks dialog lists. Obviously fake.
+    test_results: [
+      { name: '[Mock] Home shows the welcome card', path: '/', status: 'fail',
+        failureReason: 'Obviously fake: expected "Welcome" on the page and did not find it.' },
+      { name: '[Mock] Repo unit suite (npm test) passes', path: 'package.json', status: 'fail', index: -3,
+        failureReason: 'Obviously fake: 1 test failed | # tests 26 | # pass 25 | # fail 1',
+        failureDetails: [{ file: 'tests/welcome.test.js', test: 'welcome > greets a visitor',
+          excerpt: 'error: "Obviously fake: expected Welcome but got Hello"' }] },
+      { name: '[Mock] Content rules', path: 'README.md', status: 'fail', advisory: true,
+        failureReason: 'Obviously fake: no reason was recorded.' },
+    ],
     created_at: new Date(Date.now() - 3 * 3600 * 1000).toISOString(),
     last_activity_at: new Date(Date.now() - 3 * 60 * 1000).toISOString(),
     app_slug: appSlug, app_name: 'Homeroom', busy: false,

@@ -13563,7 +13563,10 @@ const AppView = {
             ? { label: s.label, tone: tagTone(s.cls), title: s.title }
             : { label: s.label, tone: tagTone(s.cls) });
         const short = shortOf(s, p);
-        tags.push(short ? { ...tag, short } : tag);
+        // #7421: the failing tag carries the change's own id so the row can
+        // open its checks in the checks dialog.
+        const withChecks = s.checks ? { ...tag, checks: s.checks } : tag;
+        tags.push(short ? { ...withChecks, short } : withChecks);
       }
       if (p.check_state === 'passing') tags.push({ label: PlatformI18n.t('changes:workshop.row.tag.checksPassed'), tone: 'ok' });
     };
@@ -26326,6 +26329,12 @@ const AppView = {
           label: r.label, title: r.detail || undefined, meta: true,
           spinner: !!r.running,
           data: { 'data-status-tag': r.key },
+          // #7421: the change the failed checks belong to, so the tag on a
+          // change's card can open the checks dialog. Only the failing tag
+          // carries it; every other chip stays a plain span.
+          ...(r.key === 'checks_failing' && r.count && p.id != null
+            ? { checks: { sessionId: Number(p.id) } }
+            : {}),
         });
       }
     }
