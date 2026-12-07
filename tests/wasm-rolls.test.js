@@ -1163,7 +1163,7 @@ test('against PostgreSQL: made modules stored, sent and swept, the roll state, a
       [{ appId: app.id, slug: 'grocery', which: 'module', runtime: R_NEW, reason: 'Error: no rows' }]);
     // A switch in flight when a roll begins: built on the old runners, its
     // write refuses, and the row keeps the module the roll made again.
-    const before = (await pool.query('SELECT module FROM wasm_production WHERE app_id = $1', [app.id])).rows[0].module;
+    const { module: before, generation } = (await pool.query('SELECT module, generation FROM wasm_production WHERE app_id = $1', [app.id])).rows[0];
     const deps = {
       checkout: async () => {}, needs: async () => null, stylesheet: async () => null,
       build: async () => {
@@ -1173,11 +1173,11 @@ test('against PostgreSQL: made modules stored, sent and swept, the roll state, a
       makeLogin: async () => {}, tokens: async () => ({}), setup: async () => ({ ms: 1 }),
       sleep: async () => {}, hold: async () => {}, incidents: { record: async () => { throw new Error('nobody is told'); } },
     };
-    const switched = await production.switchApp(ON, pool, { appId: app.id, generation: 1, sha: SHA1 }, { deps });
+    const switched = await production.switchApp(ON, pool, { appId: app.id, generation, sha: SHA1 }, { deps });
     assert.deepEqual(switched, { skipped: 'moved_on' });
     assert.deepEqual((await pool.query('SELECT runtime, module FROM wasm_production WHERE app_id = $1', [app.id])).rows[0], { runtime: 'wasm', module: before });
     // While it is under way, a switch does not even start.
-    assert.deepEqual(await production.switchApp(ON, pool, { appId: app.id, generation: 1, sha: SHA1 }, { deps }), { skipped: 'rolling' });
+    assert.deepEqual(await production.switchApp(ON, pool, { appId: app.id, generation, sha: SHA1 }, { deps }), { skipped: 'rolling' });
 
     // The serving check takes the app tried longest ago, so one whose
     // module keeps failing for a reason that may pass never blocks the rest.
