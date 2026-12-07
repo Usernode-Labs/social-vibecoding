@@ -264,6 +264,13 @@ test('a search is remembered when a result is chosen, never for Sign out', () =>
     const input = find(pill, (n) => n.type === 'input')[0];
     assert.equal(input.props.className, 'messages-search-input');
     assert.equal(input.props['aria-keyshortcuts'], 'Control+K Meta+K /', 'the box announces the shortcut');
+    // #7282: the key is drawn only for a device with one, and only while empty.
+    const keyOf = (props) => find(fieldEl.type({ ...fieldEl.props, ...props }), (n) => n.props['data-settings-filter-key'] !== undefined);
+    assert.equal(keyOf({}).length, 0, 'the sidebar box holds a query: no key');
+    assert.equal(keyOf({ query: '', hint: 'none' }).length, 0, 'no key on a touch screen or in the prerender');
+    assert.equal(keyOf({ query: '', hint: 'ctrl' })[0].props.children, message('settings:nav.filter.keyOther'));
+    assert.equal(keyOf({ query: '', hint: 'cmd' })[0].props.children, message('settings:nav.filter.keyMac'));
+    assert.equal(keyOf({ query: '', hint: 'cmd' })[0].props['aria-hidden'], 'true', 'the box announces it already');
     input.props.onKeyDown({ key: 'Enter', preventDefault() {} });
     assert.deepEqual(calls[0], ['remember', 'pass']);
   } finally {
