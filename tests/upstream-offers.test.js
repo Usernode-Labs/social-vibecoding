@@ -557,7 +557,9 @@ function seed(fx, { following = true, active = [MEMBER.id] } = {}) {
     room: async () => true,
     notifyReady: async (_pool, args) => { calls.notified.push(args); return args.recipientIds; },
     askBot: async (_pool, args) => { calls.asks.push(args); return { ok: true }; },
-    noteIssue: (args) => { calls.notes.push(args); },
+    // #7516: a fit request the bot did not take is filed through the same
+    // step as any request.
+    fileRequest: (_pool, args) => { calls.notes.push(args); },
     ws: { sendSystemMessage: async () => {}, pushIssueUpdate() {} },
   };
   return { s, deps, calls, version, original };
@@ -792,6 +794,7 @@ test('needs_fit: a conflict waits under refs/homeroom/offer; fit files one reque
   assert.ok(filed.body.includes(offers.fitMarker(12, fx.fromSha)));
   assert.doesNotMatch(filed.body, /—/);
   assert.deepEqual(calls.asks.map((a) => [a.app.id, a.user.id, a.issueNumber]), [[12, MEMBER.id, 40]]);
+  assert.deepEqual(calls.notes, [], 'the bot took it through its own ask, so no separate owe is filed');
   assert.equal(s.issues.length, 1, 'on the board like any request');
 
   const again = await offers.fitUpdate({ config: {}, pool: s.pool, versionId: 12, user: MEMBER, deps });
@@ -802,7 +805,9 @@ test('needs_fit: a conflict waits under refs/homeroom/offer; fit files one reque
   const notOn = await offers.fitUpdate({ config: {}, pool: s.pool, versionId: 12, user: MEMBER, deps });
   assert.deepEqual([notOn.ok, notOn.asked, notOn.message], [true, false, 'Homeroom bot is not on for you yet.'],
     'the request stands whatever the bot answered');
-  assert.deepEqual(calls.notes.map((n) => n.issueNumber), [40]);
+  assert.deepEqual(calls.notes.map((n) => [n.app.id, n.issueNumber, n.requester.id, n.issue.title]),
+    [[12, 40, MEMBER.id, 'Fit the update from Tier list']],
+    'the fit request goes through the same filing step: the bot owes its look when it takes it');
 
   // The fitted change went in and closed its request: the lineage moves.
   s.requests[0].state = 'closed';

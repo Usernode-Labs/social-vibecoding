@@ -502,3 +502,34 @@ test('the data rules ban what is meant, not whole topics (#6769)', () => {
   assert.match(essentials, /account passwords or card data/);
   assert.match(essentials, /connecting an outside account for its data is fine/);
 });
+
+// 7 Dec 2026: where an app's state lives and what its start-up may do, for
+// every app and every runtime: memory is a cache, the disk is not kept, the
+// start is cheap. One section; the work order's rule 9 points at it, and the
+// bot's build and fix prompts carry it whole.
+test('every app keeps its state in the database and starts cheaply, wherever an agent reads the rules', () => {
+  const section = getConventionSection('server-state-and-start-up');
+  assert.ok(section, 'the section exists under its slug');
+  const text = section.content.replace(/\s+/g, ' ');
+  assert.match(text, /restarts at every release and every wake from sleep, and two copies serve at once while a release rolls out/);
+  assert.match(text, /\*\*State lives in the database\.\*\* .* is a cache: the next request may find it empty or out of date/);
+  assert.match(text, /\*\*Nothing in module variables between requests\.\*\* .* goes through `homeroom\/state`, which Homeroom provides to every app's server: nothing to install, nothing to copy, nothing to mount/);
+  assert.match(text, /require\('homeroom\/state'\)/);
+  assert.doesNotMatch(text, /\.\/homeroom\/state/, 'never a file in the app\'s repository');
+  assert.match(text, /\*\*Not on local disk either\.\*\* The disk is gone at the next restart .* file storage \("App file storage"\)/);
+  assert.match(text, /\*\*Start-up is cheap\.\*\* .* no outside calls, reads no large tables and does no heavy computing/);
+  assert.doesNotMatch(text, /wasm|webassembly/i, 'a rule for every app, not one runtime');
+  assert.doesNotMatch(section.content, /—/, 'no em dashes');
+  for (const heading of ['App file storage', 'Database']) assert.match(getAppConventions(), new RegExp(`^## ${heading}`, 'm'), heading);
+
+  const essentials = require('../src/services/prompts.js').getWorkOrderEssentials().replace(/\s+/g, ' ');
+  assert.match(essentials, /9\. \*\*Install a SIGTERM\/SIGINT shutdown handler\*\*.* state lives in the database: memory is a cache \(what one request keeps for the next goes through `homeroom\/state`, never a module variable\), the local disk is gone at the next restart \(files go through file storage\), and start-up makes no outside calls or heavy work\. See "Server state and start-up"\./);
+
+  const live = require('../src/services/homeroom-bot-live');
+  const botReview = require('../src/services/bot-review');
+  const whole = section.content.trim();
+  assert.ok(live.buildPrompt({ seed: 's', buildNote: 'n' }).includes(whole), 'a build carries it');
+  assert.ok(live.buildPrompt({ seed: 's', buildNote: 'n', firstVersion: true }).includes(whole), 'a first version too');
+  assert.ok(!live.buildPrompt({ seed: 's', buildNote: 'n', platformRepo: true }).includes(whole), 'not Homeroom itself, which is no app');
+  assert.ok(botReview.fixPrompt({ spec: 'S', issues: [{ id: 'a', severity: 'major', screen: 'Home', problem: 'p', fix: 'f' }] }).includes(whole), 'a review\'s fix');
+});

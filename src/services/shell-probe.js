@@ -3,11 +3,14 @@
 // uses this to gray out "account required" apps instead of letting an
 // anonymous visitor tap through into a 401.
 //
-// How: fetch the app's own origin — `applicationRuntime.appOrigin()`, which
+// How: fetch the app's own origin — `applicationRuntime.productionTarget()`, which
 // is the container name on the shared docker network or the ClusterIP
 // Service on kubernetes, whichever lane this app actually runs in — with NO
 // cookies and NO Sec-Fetch-Dest header, exactly like an anonymous
-// browser hitting the app subdomain, and classify the response:
+// browser hitting the app subdomain, and classify the response. An app
+// served from Wasm is asked at production's runners instead, with a pass for
+// its module (application-runtime productionTarget): its container is held
+// asleep, so its Service answers nothing.
 //
 //   2xx                      -> check the app's /api/ gate before opening
 //   401 / 403                -> 'gated'   (scaffold's "Open in Homeroom" page)
@@ -57,24 +60,6 @@ const RECHECK_AFTER_MS = 60 * 60 * 1000;
 // on one tick.
 const SWEEP_CONCURRENCY = 4;
 
-
-// The app ROW decides the address, not the slug alone: `runtime_kind` and
-// `runtime_name` are what the deploy actually created, so an app on
-// kubernetes resolves through its Service and one on docker through its
-// container name.
-//
-// The identity check is NOT defensive noise. productionRef() DERIVES a name
-// when `runtime_name` is null, and neither lane's derivation validates its
-// inputs: a row without an id and slug yields the plausible-looking
-// `sv-app-undefined-undefined`, which resolves nowhere, classifies 'unknown'
-// and gates the app — the same silent failure #1894 is about, one layer
-// down. Return null instead and let the caller leave the verdict alone.
-function appShellUrl(app, config) {
-  if (!app) return null;
-  if (!app.runtime_name && !(app.id && app.slug)) return null;
-  const origin = applicationRuntime.appOrigin(config, applicationRuntime.productionRef(config, app));
-  return origin ? `${origin}/` : null;
-}
 
 // Pure classifier over (statusCode, Location header, probed URL) so tests
 // can exercise the decision table without sockets. Returns 'public',
@@ -143,7 +128,8 @@ async function probeUrl(url, { headers = {} } = {}) {
 
 // The guest pass (see the header): null when there are no guests to ask
 // about, so the stored verdict is left alone.
-async function probeGuest(url, app, anonVerdict, { guestsOn = require('./edge-gate').signinEnabled() } = {}) {
+// `headers` adds to the token: a Wasm app's pass.
+async function probeGuest(url, app, anonVerdict, { guestsOn = require('./edge-gate').signinEnabled(), headers = {} } = {}) {
   if (!guestsOn) return null;
   if (anonVerdict === 'public') return 'public';
   let token;
@@ -153,20 +139,26 @@ async function probeGuest(url, app, anonVerdict, { guestsOn = require('./edge-ga
     log.warn('shell-probe', 'Could not mint a guest token; guest pass skipped', { slug: app.slug, err: err.message });
     return null;
   }
-  return probeUrl(url, { headers: { 'x-usernode-token': token } });
+  return probeUrl(url, { headers: { ...headers, 'x-usernode-token': token } });
 }
 
 // `guestsOn` defaults to the app-host sign-in switch (probeGuest).
-async function probeApp(pool, app, config, { guestsOn } = {}) {
-  const url = appShellUrl(app, config);
+// `production` stands in for services/wasm-production.js in tests.
+async function probeApp(pool, app, config, { guestsOn, production } = {}) {
+  const target = await applicationRuntime.productionTarget(config, pool, app, { production });
   // No address to ask means no evidence either way. Leave the stored verdict
   // and its timestamp alone rather than writing 'unknown' over a good one.
-  if (!url) {
+  if (!target) {
     log.warn('shell-probe', 'No runtime address for app; skipping probe', { slug: app.slug });
     return app.anon_shell;
   }
-  const verdict = await probeUrl(url);
-  const guest = await probeGuest(url, app, verdict, guestsOn === undefined ? undefined : { guestsOn });
+  const verdict = await probeUrl(`${target.origin}/`, { headers: target.headers });
+  // The guest pass asks again: a Wasm app's pass lasts a minute.
+  const guestTarget = guestsOn === false || verdict === 'public' ? target
+    : (await applicationRuntime.productionTarget(config, pool, app, { production })) || target;
+  const guest = await probeGuest(`${guestTarget.origin}/`, app, verdict, {
+    ...(guestsOn === undefined ? {} : { guestsOn }), headers: guestTarget.headers,
+  });
   await pool.query(
     `UPDATE apps SET anon_shell = $1, anon_shell_checked_at = NOW(),
             guest_shell = COALESCE($3, guest_shell)
@@ -243,5 +235,4 @@ module.exports = {
   probeGuest,
   probeApp,
   selectDueApps,
-  appShellUrl,
 };

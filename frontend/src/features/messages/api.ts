@@ -16,6 +16,7 @@ import type {
   HomeroomBotActivity,
   HomeroomBotActivityOutcome,
   HomeroomBotActivityRead,
+  HomeroomBotDraftNow,
   HomeroomBotJob,
   HomeroomBotAction,
   HomeroomBotGoesLive,
@@ -2207,41 +2208,73 @@ const READY_NOW_STATES = new Set<HomeroomBotReadyNow['state']>(['open', 'going_l
  * or with a state not known here is dropped: its card says what it was sent
  * with. Counts are whole and not below zero; names are strings.
  */
+function normalizeBotNowEntry(row: JsonRecord): Omit<HomeroomBotReadyNow, 'messageId'> | null {
+  const state = text(pick(row, 'state')) as HomeroomBotReadyNow['state'];
+  if (!READY_NOW_STATES.has(state)) return null;
+  const approvalRow = pick(row, 'approval');
+  const approval = approvalRow && typeof approvalRow === 'object' && !Array.isArray(approvalRow) ? record(approvalRow) : null;
+  const missing = approval ? countOf(pick(approval, 'missing')) : null;
+  const needed = approval ? countOf(pick(approval, 'needed')) : null;
+  const goesLive = normalizeGoesLive(pick(row, 'goesLive'));
+  // A merge of Homeroom itself going live: when its release comes.
+  const release = state === 'going_live' ? releaseOf(pick(row, 'release')) : null;
+  return {
+    state,
+    // Only the live card's button, which opens the app.
+    actions: state === 'live' ? normalizeBotActions(pick(row, 'actions')).filter((action) => action.type === 'open') : [],
+    ...(state === 'open' && approval && missing !== null && needed !== null ? {
+      approval: {
+        missing,
+        needed,
+        last: pick(approval, 'last') === true,
+        approved: pick(approval, 'approved') === true,
+        waitingOn: array(pick(approval, 'waitingOn')).filter((u): u is string => typeof u === 'string' && !!u).slice(0, 3),
+        more: Math.max(Math.floor(Number(pick(approval, 'more')) || 0), 0),
+      },
+    } : {}),
+    ...(state === 'open' && goesLive ? { goesLive } : {}),
+    ...(release ? { release } : {}),
+    // #5506: what the reader can do on a card still up for approval.
+    ...(state === 'open' && typeof pick(row, 'canBuild') === 'boolean' ? { canBuild: pick(row, 'canBuild') === true } : {}),
+    ...(state === 'open' && pick(row, 'canWithdraw') === true ? { canWithdraw: true } : {}),
+  };
+}
+
 export function normalizeBotReadyNow(input: unknown): HomeroomBotReadyNow[] {
   return array(pick(record(input), 'ready')).map((entry): HomeroomBotReadyNow | null => {
     const row = record(entry);
     const messageId = strictId(pick(row, 'messageId'));
-    const state = text(pick(row, 'state')) as HomeroomBotReadyNow['state'];
-    if (!messageId || !READY_NOW_STATES.has(state)) return null;
-    const approvalRow = pick(row, 'approval');
-    const approval = approvalRow && typeof approvalRow === 'object' && !Array.isArray(approvalRow) ? record(approvalRow) : null;
-    const missing = approval ? countOf(pick(approval, 'missing')) : null;
-    const needed = approval ? countOf(pick(approval, 'needed')) : null;
-    const goesLive = normalizeGoesLive(pick(row, 'goesLive'));
-    // A merge of Homeroom itself going live: when its release comes.
-    const release = state === 'going_live' ? releaseOf(pick(row, 'release')) : null;
-    return {
-      messageId,
-      state,
-      // Only the live card's button, which opens the app.
-      actions: state === 'live' ? normalizeBotActions(pick(row, 'actions')).filter((action) => action.type === 'open') : [],
-      ...(state === 'open' && approval && missing !== null && needed !== null ? {
-        approval: {
-          missing,
-          needed,
-          last: pick(approval, 'last') === true,
-          approved: pick(approval, 'approved') === true,
-          waitingOn: array(pick(approval, 'waitingOn')).filter((u): u is string => typeof u === 'string' && !!u).slice(0, 3),
-          more: Math.max(Math.floor(Number(pick(approval, 'more')) || 0), 0),
-        },
-      } : {}),
-      ...(state === 'open' && goesLive ? { goesLive } : {}),
-      ...(release ? { release } : {}),
-      // #5506: what the reader can do on a card still up for approval.
-      ...(state === 'open' && typeof pick(row, 'canBuild') === 'boolean' ? { canBuild: pick(row, 'canBuild') === true } : {}),
-      ...(state === 'open' && pick(row, 'canWithdraw') === true ? { canWithdraw: true } : {}),
-    };
+    const body = normalizeBotNowEntry(row);
+    if (!messageId || !body) return null;
+    return { messageId, ...body };
   }).filter((entry): entry is HomeroomBotReadyNow => !!entry);
+}
+
+/**
+ * 7 Dec 2026: the draft cards' proposals as they stand now (services/
+ * homeroom-bot-dm.js draftStates), field by field as a ready card's own
+ * change, keyed by the proposal's session id. A draft's entry also says
+ * whether Approve may be pressed (`approve`) and, while its checks run,
+ * what it waits on (`checking`). One without a session id, or with a state
+ * not known here, is dropped: its card draws today's.
+ */
+export function normalizeBotDraftNow(input: unknown): HomeroomBotDraftNow[] {
+  return array(pick(record(input), 'drafts')).map((entry): HomeroomBotDraftNow | null => {
+    const row = record(entry);
+    const sessionId = strictId(pick(row, 'sessionId'));
+    const body = normalizeBotNowEntry(row);
+    if (!sessionId || !body) return null;
+    const epoch = typeof pick(row, 'epoch') === 'number' && Number.isInteger(pick(row, 'epoch'))
+      ? Number(pick(row, 'epoch')) : null;
+    const checking = waitsOf(pick(row, 'checking'));
+    return {
+      sessionId,
+      epoch,
+      approve: pick(row, 'approve') === true,
+      ...body,
+      ...(checking ? { checking } : {}),
+    };
+  }).filter((entry): entry is HomeroomBotDraftNow => !!entry);
 }
 
 /**
@@ -2252,7 +2285,7 @@ export function normalizeBotReadyNow(input: unknown): HomeroomBotReadyNow[] {
  */
 export async function getHomeroomBotActivity(options?: ReadOptions): Promise<HomeroomBotActivityRead> {
   const data = await request<unknown>('/api/conversations/homeroom-bot/activity', readInit(options));
-  return { cards: normalizeBotActivity(data), ready: normalizeBotReadyNow(data) };
+  return { cards: normalizeBotActivity(data), ready: normalizeBotReadyNow(data), drafts: normalizeBotDraftNow(data) };
 }
 
 /**

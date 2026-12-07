@@ -41,9 +41,10 @@ const CONVENTIONS = fs.readFileSync(
 // between a library the app serves and a script on another origin, and then
 // the group's allowed-content list and two bans. Rule 12 also says what is
 // allowed (#6769: connecting an outside account, app-made codes, a club or
-// topic, a person's own note). The excerpt stays a few kilobytes, never the
-// whole document.
-const MAX_ESSENTIALS_BYTES = 9 * 1024;
+// topic, a person's own note). Raised again for rule 9's where state lives
+// and that start-up is cheap (7 Dec 2026, "Server state and start-up"). The
+// excerpt stays a few kilobytes, never the whole document.
+const MAX_ESSENTIALS_BYTES = 10 * 1024;
 
 test('the work-order markers exist in app-conventions.md, exactly once each', () => {
   const begins = CONVENTIONS.split(prompts.WORK_ORDER_BEGIN).length - 1;

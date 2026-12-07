@@ -79,15 +79,17 @@ function mockQuery(sql, params) {
     return { rows: row ? [{ allow_byok: row.allow_byok }] : [] };
   }
   if (/INSERT INTO app_llm_grants/.test(sql)) {
-    const [appId, userId, cap, byok] = params;
+    const [appId, userId, cap, byok, picturesTold] = params;
     const key = `${appId}:${userId}`;
     const existing = state.grants.get(key);
     const row = {
       app_id: appId, user_id: userId, status: 'active',
       daily_cap_cents: cap, allow_byok: byok,
-      // The consent dialog now also covers pictures: every saved grant
-      // records when that was agreed (request #7503).
-      pictures_allowed_at: new Date().toISOString(),
+      // #7513: only `pictures: true` records that the person was shown the
+      // pictures sentence; the update keeps an earlier value otherwise.
+      pictures_allowed_at: picturesTold === true
+        ? new Date().toISOString()
+        : (existing?.pictures_allowed_at ?? null),
       created_at: existing?.created_at || new Date().toISOString(),
       revoked_at: null,
     };
@@ -193,13 +195,48 @@ test('POST creates a grant with the default $1.00 cap', async () => {
     assert.equal(grant.status, 'active');
     assert.equal(grant.dailyCapCents, 100);
     assert.equal(grant.allowByok, false);
-    // Every grant saved now also agrees to pictures (request #7503).
-    assert.equal(grant.picturesAllowed, true);
-    assert.ok(state.grants.get('11:7').pictures_allowed_at);
+    // A text-only dialog does not widen the grant to pictures (#7513).
+    assert.equal(grant.picturesAllowed, false);
+    assert.equal(state.grants.get('11:7').pictures_allowed_at, null);
   });
 });
 
-test('bootstrap returns whether the grant covers pictures (request #7503)', async () => {
+test('pictures are recorded only when the dialog said so (request #7513)', async () => {
+  await withServer(async (base) => {
+    const post = (body) => fetch(`${base}/api/me/llm-grants`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ appSlug: 'demo-app', ...body }),
+    });
+
+    // A plain grant: told about text only.
+    let res = await post({});
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).grant.picturesAllowed, false);
+    assert.equal(state.grants.get('11:7').pictures_allowed_at, null);
+
+    // The pictures dialog's Allow.
+    res = await post({ pictures: true });
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).grant.picturesAllowed, true);
+    assert.ok(state.grants.get('11:7').pictures_allowed_at);
+
+    // A later text-only re-grant (or Settings' Re-enable) keeps it.
+    const kept = state.grants.get('11:7').pictures_allowed_at;
+    res = await post({ dailyCapCents: 200 });
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).grant.picturesAllowed, true);
+    assert.equal(state.grants.get('11:7').pictures_allowed_at, kept);
+
+    // Any other value is not "told": a fresh grant stays text-only.
+    state.grants.clear();
+    res = await post({ pictures: 'yes' });
+    assert.equal(res.status, 200);
+    assert.equal((await res.json()).grant.picturesAllowed, false, 'only the exact value true counts as told');
+  });
+});
+
+test('bootstrap returns whether the grant covers pictures (request #7503, #7513)', async () => {
   await withServer(async (base) => {
     const before = await fetch(`${base}/api/apps/demo-app/llm-grant`, {
       headers: { 'X-Usernode-App-Bridge': 'isolated-v2' },
@@ -210,6 +247,16 @@ test('bootstrap returns whether the grant covers pictures (request #7503)', asyn
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ appSlug: 'demo-app' }),
+    });
+    const textOnly = await fetch(`${base}/api/apps/demo-app/llm-grant`, {
+      headers: { 'X-Usernode-App-Bridge': 'isolated-v2' },
+    });
+    assert.equal((await textOnly.json()).grant.picturesAllowed, false);
+
+    await fetch(`${base}/api/me/llm-grants`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ appSlug: 'demo-app', pictures: true }),
     });
     const after = await fetch(`${base}/api/apps/demo-app/llm-grant`, {
       headers: { 'X-Usernode-App-Bridge': 'isolated-v2' },

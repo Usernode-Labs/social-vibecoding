@@ -732,9 +732,14 @@
       "schemaSha256": "6cfe7ef699e224c944a5502f5fcb08b0cdbbc4b3c32a3b2231e17b9d8f7de1f8"
     },
     {
+      "id": "wasm-runtime-rolls",
+      "sha256": "3d6bd4c199ec2e19a5e1ba76e29b85959903aaa240cf8e38a1bc3982b9cbb2c0",
+      "schemaSha256": "52335107f87f47afd5a4b9e7d93f49081f1059457e8d598fc171c99c22c7ef76"
+    },
+    {
       "id": "invite-link-cleared",
       "sha256": "2c72791da2addc15ad1ff767d44a3239bb2fbb161158883d9affd042c852f4f9",
-      "schemaSha256": "d173f0c8d80f2ee8f8f93f803aaddc51d651a2984a35c8ae46129482ff0ff608"
+      "schemaSha256": "b794818598db6ea369cf386f1cfab69de65f14729bf200609d031b110a88b0c2"
     }
   ]
 }

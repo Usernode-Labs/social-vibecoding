@@ -537,8 +537,9 @@ function servedPath(entry, filePath) {
  * repository, so main never has it, and every drawing of such an app came out
  * on the bare kit (the parity test of 2 Nov 2026). The production container
  * serves the built file; it is reached at its internal address, as the shell
- * probe reaches it (application-runtime appOrigin). Only a 200 that says it is
- * CSS counts: an app that answers every path with its page must not pass.
+ * probe reaches it (application-runtime productionTarget: production's runners
+ * for an app served from Wasm). Only a 200 that says it is CSS counts: an app
+ * that answers every path with its page must not pass.
  */
 async function builtSheet(pool, config, app, { entry, filePath }, deps = {}) {
   const path = servedPath(entry, filePath);
@@ -550,13 +551,10 @@ async function builtSheet(pool, config, app, { entry, filePath }, deps = {}) {
       const { rows } = await pool.query('SELECT id, slug, runtime_kind, runtime_name FROM apps WHERE id = $1', [app.id]);
       row = rows[0] || app;
     }
-    // productionRef derives a name when runtime_name is empty; without an id
-    // and slug it would derive one that resolves nowhere (shell-probe.js).
-    if (!row.runtime_name && !(row.id && row.slug)) return null;
-    const origin = runtime.appOrigin(config, runtime.productionRef(config, row));
-    if (!origin) return null;
-    const response = await (deps.fetch || fetch)(`${origin}${path}`, {
-      headers: { accept: 'text/css' },
+    const target = await runtime.productionTarget(config, pool, row, { production: deps.production });
+    if (!target) return null;
+    const response = await (deps.fetch || fetch)(`${target.origin}${path}`, {
+      headers: { ...target.headers, accept: 'text/css' },
       redirect: 'error',
       signal: AbortSignal.timeout(BUILT_SHEET_TIMEOUT_MS),
     });

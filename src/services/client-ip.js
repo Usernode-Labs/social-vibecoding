@@ -58,6 +58,17 @@ const FORWARDING_HEADERS = [
   'forwarded',
 ];
 
+// The one forwarding header an in-cluster call may carry and still be
+// direct: `x-forwarded-proto: http`, alone. Cilium's HTTP proxy, which every
+// call under a path-filtered network policy passes through (production's
+// Wasm runners calling the platform's addresses for apps), adds it to every
+// request that lacks one (Envoy conn_manager_utility.cc), and Cilium's
+// listener skips X-Forwarded-For (skip_xff_append). A request from the
+// internet is not let in by this: every front door appends X-Forwarded-For
+// (the cluster's ingress, Caddy, the app gate's forwardedFor), which still
+// disqualifies, and it arrived over https, not http.
+const IN_CLUSTER_PROXY_PROTO = 'http';
+
 // Did this request come DIRECTLY from inside, with no proxy in front?
 //
 // #2506: the four server-to-server gates used to ask
@@ -80,12 +91,16 @@ const FORWARDING_HEADERS = [
 //
 //   1. the SOCKET PEER is private — deliberately not `clientIp`, which is a
 //      value a forwarding header can set;
-//   2. the request carries NO forwarding header, so nothing proxied it.
+//   2. the request carries NO forwarding header, so nothing proxied it,
+//      apart from the in-cluster proxy's lone `x-forwarded-proto: http`
+//      (IN_CLUSTER_PROXY_PROTO), which only says the call was plain http.
 function isDirectInternalCall(req) {
   if (!req) return false;
   const headers = req.headers || {};
   for (const name of FORWARDING_HEADERS) {
     const value = headers[name];
+    if (name === 'x-forwarded-proto' && typeof value === 'string'
+        && value.trim().toLowerCase() === IN_CLUSTER_PROXY_PROTO) continue;
     if (typeof value === 'string' && value.trim()) return false;
     if (Array.isArray(value) && value.length) return false;
   }

@@ -259,7 +259,7 @@ test('Page Turners: two of three must approve, against the full PostgreSQL schem
     assert.equal(await card(alex.id, s.id), undefined, 'his chat with the bot holds only his conversation with it');
     const sent = await oldCard(alex, pages, s.id);
     assert.deepEqual(sorted(sent.fresh.approval),
-      { missing: 2, needed: 2, last: false, approved: false, waitingOn: ['mo_t1006', 'priya_t1006'], more: 0 });
+      { missing: 2, needed: 2, last: false, approved: false, counts: true, firstVersion: false, waitingOn: ['mo_t1006', 'priya_t1006'], more: 0 });
     const [one, other] = sent.fresh.approval.waitingOn;
     assert.ok(viewOf(sent).includes(`data-bot-ready-waiting="">Needs 2 approvals from you, @${one} or @${other}<`), 'never "you, @… and @…"');
     assert.equal(chatCard.approvalWords({ stage: 'proposed', ...(await botChat.approvalOf(pool, { sessionId: s.id, viewer: { id: alex.id } })) }),
@@ -294,7 +294,7 @@ test('Page Turners: two of three must approve, against the full PostgreSQL schem
     await tellReadyNow(pool, s.id, { bot: homeroomBot, domain: 'app.example.test' });
     assert.equal(await card(ben.id, s.id), undefined);
     const sent = await oldCard(ben, club, s.id);
-    assert.deepEqual(sent.fresh.approval, { missing: 2, needed: 2, last: false, approved: false, waitingOn: ['ada'], more: 0 });
+    assert.deepEqual(sent.fresh.approval, { missing: 2, needed: 2, last: false, approved: false, counts: true, firstVersion: false, waitingOn: ['ada'], more: 0 });
     assert.ok(viewOf(sent).includes('data-bot-ready-waiting="">Waiting for approval from you and @ada<'));
     assert.equal(chatCard.approvalWords({ stage: 'proposed', ...(await botChat.approvalOf(pool, { sessionId: s.id, viewer: { id: ben.id } })) }),
       'Waiting for approval from you and @ada.');
@@ -313,7 +313,7 @@ test('Page Turners: two of three must approve, against the full PostgreSQL schem
     await tellReadyNow(pool, s.id, { bot: homeroomBot, domain: 'app.example.test' });
     assert.equal(await card(ben.id, s.id), undefined);
     const sent = await oldCard(ben, town, s.id);
-    assert.deepEqual(sent.fresh.approval, { missing: 2, needed: 2, last: false, approved: false, waitingOn: [], more: 0 });
+    assert.deepEqual(sent.fresh.approval, { missing: 2, needed: 2, last: false, approved: false, counts: true, firstVersion: false, waitingOn: [], more: 0 });
     assert.ok(viewOf(sent).includes('data-bot-ready-waiting="">Waiting for approval from you<'));
     const approval = await botChat.approvalOf(pool, { sessionId: s.id, viewer: { id: ben.id } });
     assert.deepEqual([approval.youApprove, approval.waitingOn], [false, []]);

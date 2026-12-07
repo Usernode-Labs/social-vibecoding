@@ -54,6 +54,7 @@ const appStorageCap = require('../services/app-storage-cap');
 const appFiles = require('../services/app-files');
 const appLimit = require('../services/app-limit');
 const previewProjectsSetting = require('../services/preview-projects-setting');
+const projectSearch = require('../services/project-search');
 const wasmPreviews = require('../services/wasm-previews');
 const wasmProduction = require('../services/wasm-production');
 const versionsSetting = require('../services/versions-setting');
@@ -1589,6 +1590,21 @@ function adminRoutes(config) {
       res.json(await neverBuiltArchive.adminPayload(pool));
     } catch (err) {
       log.error('admin', 'Update never-built archive setting failed', { message: err.message });
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
+  // ── Project search ──────────────────────────────────────────
+  //
+  // What a console field that takes a project suggests as an admin types
+  // (services/project-search.js): any part of a name or slug, or an id.
+  // Answers { projects: [{ id, slug, name }] }. Read open to view-only
+  // admins: it shows what the console's other lists already do.
+  router.get('/api/admin/project-search', async (req, res) => {
+    try {
+      res.json({ projects: await projectSearch.searchProjects(pool, req.query.q) });
+    } catch (err) {
+      log.error('admin', 'Project search failed', { message: err.message });
       res.status(500).json({ error: 'Internal server error' });
     }
   });

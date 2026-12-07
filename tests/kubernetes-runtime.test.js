@@ -286,6 +286,7 @@ test('application deploy reconciles Secret, Deployment, Service and Ingress with
   // whether this test sees it reconciled depends on which deploy test ran
   // first in this file.
   kubernetes._resetPlatformAssetBackendForTest();
+  kubernetes._resetAppModulesForTest();
   const written = [];
   const missingReads = {
     readNamespacedSecret: async () => { throw notFound(); },
@@ -314,8 +315,18 @@ test('application deploy reconciles Secret, Deployment, Service and Ingress with
   });
   // The app's own four resources — everything except the shared backend.
   // (Its Secret is named <runtimeName>-env, so match by exclusion.)
-  const appResources = written.filter((item) => item.body.metadata.name !== kubernetes.PLATFORM_ASSET_NAME);
+  const shared = new Set([kubernetes.PLATFORM_ASSET_NAME, kubernetes.APP_MODULES_NAME]);
+  const appResources = written.filter((item) => !shared.has(item.body.metadata.name));
   assert.deepEqual(appResources.map((item) => item.kind).sort(), ['Deployment', 'Ingress', 'Secret', 'Service']);
+  // homeroom/state: the deploy makes the modules' Secret when it is missing
+  // (the clock's app-modules job keeps it on the newest build's files), and
+  // the app's container mounts it read-only at /node_modules/homeroom,
+  // optional so a missing Secret starts the app as before.
+  const modules = written.filter((item) => item.body.metadata.name === kubernetes.APP_MODULES_NAME);
+  assert.equal(modules.length, 1);
+  assert.deepEqual(Object.keys(modules[0].body.stringData).sort(), ['package.json', 'state.js']);
+  assert.match(modules[0].body.stringData['state.js'], /homeroom\/state on Node/);
+  assert.equal(JSON.parse(modules[0].body.stringData['package.json']).exports['./state'], './state.js');
   // A deploy ALSO reconciles the shared platform-asset backend — the
   // Service every app's Ingress routes /usernode-bridge/, /usernode-native/
   // and /usernode-tailwind/ to. It is idempotent and memoised per process,
@@ -331,6 +342,10 @@ test('application deploy reconciles Secret, Deployment, Service and Ingress with
   assert.equal(deployment.spec.template.spec.containers[0].image, 'ghcr.io/example/social-apps/demo@sha256:deadbeef');
   assert.deepEqual(deployment.spec.template.spec.containers[0].command,
     ['node', '/app/shots-hosted-app-fixture.js']);
+  assert.deepEqual(deployment.spec.template.spec.containers[0].volumeMounts,
+    [{ name: 'homeroom-modules', mountPath: '/node_modules/homeroom', readOnly: true }]);
+  assert.deepEqual(deployment.spec.template.spec.volumes,
+    [{ name: 'homeroom-modules', secret: { secretName: kubernetes.APP_MODULES_NAME, optional: true, defaultMode: 0o444 } }]);
   assert.equal(deployment.spec.template.spec.serviceAccountName, 'social-generated-app');
   assert.equal(
     deployment.spec.template.metadata.annotations['social.usernode.io/env-checksum'],
@@ -1489,4 +1504,49 @@ test('a deploy asked to run a root image as a numeric user says so in the pod, a
     await assert.rejects(kubernetes.deployApplication(config(), { ...base, runAsUser: bad }),
       /runAsUser must be a positive integer/);
   }
+});
+
+test("the platform never makes a bare Pod: its role in the apps namespace may make Deployments and only read Pods", () => {
+  // usernode-infra's social-runtime-app-manager role: deployments create to
+  // delete, pods get/list/watch. A createNamespacedPod would be refused with
+  // a 403 there; the Wasm roll's check runner is a Deployment of one.
+  const files = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (/\.(c?js|ts)$/.test(entry.name)) files.push(full);
+    }
+  };
+  walk(path.join(__dirname, '..', 'src'));
+  const making = files.filter((file) => /\bcreateNamespacedPod\b/.test(fs.readFileSync(file, 'utf8')));
+  assert.deepEqual(making, []);
+  const { wasmCheckRunnerManifest } = kubernetes._wasmManifestsForTest;
+  const checker = wasmCheckRunnerManifest({ namespace: 'social-apps', cfg: { wasmRuntimeClass: 'kata', generatedAppServiceAccount: 'social-generated-app', wasmProdRunnerReplicas: 2 },
+    name: 'usernode-wasm-prod-check-0a1b2c', run: '0a1b2c', image: `r@sha256:${'1'.repeat(64)}`, platformUrl: 'http://platform' });
+  assert.deepEqual([checker.kind, checker.spec.replicas, checker.spec.strategy.type], ['Deployment', 1, 'Recreate']);
+  assert.deepEqual(checker.spec.selector.matchLabels, { 'social.usernode.io/runtime-name': 'usernode-wasm-prod-check', 'social.usernode.io/wasm-check-run': '0a1b2c' });
+  assert.equal(checker.spec.template.metadata.labels['app.kubernetes.io/name'], 'usernode-wasm-prod-runner');
+});
+
+test('the app modules Secret takes the newest build\'s files when they changed, and a deploy only makes it when missing', async () => {
+  const fresh = kubernetes.appModulesSecret('social-apps');
+  const sha = fresh.metadata.annotations['social.usernode.io/app-modules-sha256'];
+  let current = null;
+  const writes = [];
+  kubernetes._setClientsForTest({
+    core: {
+      readNamespacedSecret: async () => { if (!current) throw notFound(); return current; },
+      createNamespacedSecret: async ({ body }) => { writes.push(['create', body]); current = { ...body, metadata: { ...body.metadata, resourceVersion: '1' } }; return body; },
+      replaceNamespacedSecret: async ({ body }) => { writes.push(['replace', body]); current = { ...body, metadata: { ...body.metadata, resourceVersion: '2' } }; return body; },
+    },
+  });
+  const cfg = { kubernetes: { appNamespace: 'social-apps' } };
+  assert.deepEqual(await kubernetes.ensureAppModules(cfg), { sha, written: true }, 'made when missing');
+  assert.deepEqual(await kubernetes.ensureAppModules(cfg), { sha, written: false }, 'unchanged: nothing written');
+  current = { ...current, metadata: { ...current.metadata, annotations: { 'social.usernode.io/app-modules-sha256': 'older' } } };
+  assert.deepEqual(await kubernetes.ensureAppModules(cfg, { replace: false }), { sha: 'older', written: false },
+    'a deploy never overwrites: an older build still deploying during a rollout cannot put its copy back');
+  assert.deepEqual(await kubernetes.ensureAppModules(cfg), { sha, written: true }, 'the clock job writes the newest build\'s');
+  assert.deepEqual(writes.map(([how, body]) => [how, body.metadata.resourceVersion || null]), [['create', null], ['replace', '1']]);
 });

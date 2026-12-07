@@ -609,6 +609,25 @@ function dmModule(deps) { return deps.dmSvc || require('./homeroom-bot-dm'); }
 function activityModule(deps) { return deps.activitySvc || require('./homeroom-bot-activity'); }
 function botModule(deps) { return deps.botSvc || require('./homeroom-bot'); }
 function liveModule(deps) { return deps.liveSvc || require('./homeroom-bot-live'); }
+
+// #7516: the one filing step a request uses wherever it is filed. Best
+// effort, like the bare wake it replaced: an injected botSvc that does not
+// carry it (a focused caller, an older test) or a failed read loses only
+// the head start, and the request stands and the refresh finds it.
+function oweFilingFor(deps, pool, args) {
+  try {
+    const out = botModule(deps).owePlatformFiling?.(pool, args);
+    if (out && typeof out.catch === 'function') {
+      out.catch((err) => log.warn('homeroom-bot-mayor', 'Could not owe a filed request\'s look', {
+        app: args?.app?.slug, issueNumber: args?.issueNumber, err: err.message,
+      }));
+    }
+  } catch (err) {
+    log.warn('homeroom-bot-mayor', 'Could not owe a filed request\'s look', {
+      app: args?.app?.slug, issueNumber: args?.issueNumber, err: err.message,
+    });
+  }
+}
 function threadToolsOf(deps) { return deps?.threadTools || require('./homeroom-bot-thread-tools'); }
 
 // ── One person's turns, one after another ─────────────────────────────────
@@ -7496,7 +7515,11 @@ async function startPosted(pool, config, { user, action, deps = {}, words = fals
       const queued = await botModule(deps).enqueueFront(pool, { appId: app.id, issueNumber: number, userId: user.id, reason: 'dm_request' });
       queueId = queued?.id ? String(queued.id) : null;
     } else {
-      botModule(deps).noteIssueActivity({ appId: app.id, issueNumber: number, reason: 'created' });
+      // #7516: the same filing step as a request filed on the platform's
+      // board: owe the look when the bot takes it, and wake the refresh.
+      oweFilingFor(deps, pool, {
+        app, issueNumber: number, requester: user, issue: { number, title: action.title },
+      });
     }
     // The request's activity card follows it from here, as after Build it.
     const bot = deps.bot || await dm.botAccount(pool).catch(() => null);
@@ -8451,7 +8474,13 @@ async function fileRequest(pool, config, {
   if (report) {
     // #7437: never queued to be built, or paid from anyone's week: a report
     // is triaged like any other request on the board.
-    if (!recovered) botModule(deps).noteIssueActivity({ appId: app.id, issueNumber, reason: 'created' });
+    // #7516: filed through the same step as any request, so it shows where
+    // it stands from the first paint when the bot takes it.
+    if (!recovered) {
+      oweFilingFor(deps, pool, {
+        app, issueNumber, requester: user, issue: { number: issueNumber, title },
+      });
+    }
   } else if (hold) {
     // Posted, not started: the bot is told nothing.
   } else if (liveModule(deps).isLiveFor(settings, app)) {
@@ -8465,7 +8494,10 @@ async function fileRequest(pool, config, {
       });
     queueId = queued?.id ? String(queued.id) : null;
   } else {
-    botModule(deps).noteIssueActivity({ appId: app.id, issueNumber, reason: 'created' });
+    // #7516: the same filing step the board uses, in place of the bare wake.
+    oweFilingFor(deps, pool, {
+      app, issueNumber, requester: user, issue: { number: issueNumber, title },
+    });
   }
   if (recovered) {
     log.info('homeroom-bot-mayor', 'Finished a request filed before a restart', { app: app.slug, issueNumber, userId: user.id });

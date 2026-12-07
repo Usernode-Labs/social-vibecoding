@@ -12,6 +12,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 
 const production = require('../src/services/wasm-production');
 const previews = require('../src/services/wasm-previews');
@@ -96,7 +98,7 @@ test('a production pass is signed with its own key, names no preview, and the pr
   const now = Date.UTC(2026, 11, 7, 12, 0, 0);
   const env = { USERNODE_APP_SLUG: 'grocery' };
   const pass = production.signPass({ appId: 7, moduleHash: M1, db: 'app_grocery', userId: 42, env }, { now });
-  assert.deepEqual(claimsOf(pass), { v: 1, app: 7, ses: 0, mod: M1, db: 'app_grocery', user: 42, scope: 'req', exp: now / 1000 + 60, env });
+  assert.deepEqual(claimsOf(pass), { v: 1, app: 7, ses: 0, mod: M1, db: 'app_grocery', user: 42, scope: 'req', exp: now / 1000 + 300, env });
   assert.ok(signedBy(pass, prodKey));
   assert.ok(!signedBy(pass, previewKey), "the previews' key does not check it");
   assert.equal(claimsOf(production.signPass({ appId: 7, moduleHash: M1, db: 'app_grocery', scope: 'setup' }, { now })).exp, now / 1000 + 300);
@@ -110,6 +112,30 @@ test('a production pass is signed with its own key, names no preview, and the pr
 })).then(() => withEnv({ ...ON_ENV, WASM_PROD_PASS_KEY: undefined }, () => {
   assert.throws(() => production.passPublicKey(), /WASM_PROD_PASS_KEY is not set/);
 })));
+
+// A request may wait as long as one on Node (an app's long AI answer): the
+// runner's limit, the gate's wait for its answer and the pass's life fit
+// inside one another, and under the ingress's 300 s of silence
+// (usernode-infra, cilium-ingress streamIdleTimeout), read from their sources.
+test('a long request fits: runner limit < gate wait < ingress, and the pass outlives it', () => {
+  const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
+  const ms = (text) => Number(text.replace(/_/g, ''));
+  const config = read('runtime/wasm/runner/src/config.rs');
+  const runnerDefault = (name) => ms(config.match(new RegExp(`num\\("${name}", ([0-9_]+)\\)`))[1]);
+  const request = runnerDefault('WASM_REQUEST_TIMEOUT_MS');
+  const call = runnerDefault('WASM_FETCH_TIMEOUT_MS');
+  const gateWait = ms(read('scripts/app-gate.js').match(/const WASM_ANSWER_MS = ([0-9_]+);/)[1]);
+  const INGRESS_IDLE_MS = 300_000;
+  const GATE_DECISION_CACHE_MS = ms(read('src/services/wasm-production.js').match(/const GATE_DECISION_CACHE_MS = ([0-9_* ]+);/)[1].replace(/\s*\*\s*1000/, '000'));
+  assert.ok(request >= 120_000, `a request may wait minutes, as on Node (${request} ms)`);
+  assert.ok(call <= request, 'an outside call ends by the end of its request');
+  assert.ok(request < gateWait, 'the runner answers (if only with its 504) before the gate gives up and sends the request again');
+  assert.ok(gateWait < INGRESS_IDLE_MS, "the gate answers before the ingress closes the visitor's connection");
+  for (const rel of ['src/services/wasm-production.js', 'src/services/wasm-previews.js']) {
+    const life = Number(read(rel).match(/\['req', (\d+)\]/)[1]) * 1000;
+    assert.ok(life >= request + GATE_DECISION_CACHE_MS, `${rel}: a request's pass holds for its last query (${life} ms)`);
+  }
+});
 
 test("the Wasm login's password comes from the production secret, never the previews' one", () => withEnv(ON_ENV, () => {
   assert.equal(production.dbPassword('app_grocery'), crypto.createHmac('sha256', 'p'.repeat(40)).update('app_grocery').digest('hex'));
@@ -180,18 +206,20 @@ test('Wasm in production is on only with its own keys, the runners, the app gate
   assert.equal(production.configured(OFF), false);
 }));
 
-test('the chart gives every platform Pod the production pass key, and the Wasm login secret to the conductor alone', {
-  skip: require('node:child_process').spawnSync('helm', ['version', '--short'], { stdio: 'ignore' }).status !== 0 && 'helm is not installed',
-}, () => {
-  const { execFileSync } = require('node:child_process');
-  const render = (extra = []) => execFileSync('helm', ['template', 't', 'deploy/helm/social-vibecoding-platform',
-    '--set', 'enabled=true,secrets.create=true', '--set-string', `release.sourceRevision=${'a'.repeat(40)}`,
-    '--set-string', 'secrets.databasePassword=x,secrets.githubAppId=1,secrets.githubPrivateKey=k,secrets.topochainPartnerApiKey=p',
-    ...['image', 'workerImage', 'captureImage'].flatMap((i) => ['--set-string', `platform.${i}.digest=sha256:${'a'.repeat(64)}`]),
-    '--set-string', 'secrets.wasmProdPassKey=test-pass-key,secrets.wasmProdDbSecret=test-db-secret',
-    '--set-string', 'config.wasmProduction=on,config.wasmProdPgHost=social-postgres-rw.db.svc', ...extra,
-  ], { encoding: 'utf8' }).split(/^---$/m);
-  const doc = (docs, kind, name) => docs.find((d) => new RegExp(`^kind: ${kind}$`, 'm').test(d) && new RegExp(`^  name: ${name}$`, 'm').test(d));
+// The platform chart rendered with Wasm in production on (`extra` adds or overrides settings), as documents.
+const NO_HELM = require('node:child_process').spawnSync('helm', ['version', '--short'], { stdio: 'ignore' }).status !== 0 && 'helm is not installed';
+const renderChart = (extra = []) => require('node:child_process').execFileSync('helm', ['template', 't', 'deploy/helm/social-vibecoding-platform',
+  '--set', 'enabled=true,secrets.create=true', '--set-string', `release.sourceRevision=${'a'.repeat(40)}`,
+  '--set-string', 'secrets.databasePassword=x,secrets.githubAppId=1,secrets.githubPrivateKey=k,secrets.topochainPartnerApiKey=p',
+  ...['image', 'workerImage', 'captureImage'].flatMap((i) => ['--set-string', `platform.${i}.digest=sha256:${'a'.repeat(64)}`]),
+  '--set-string', 'secrets.wasmProdPassKey=test-pass-key,secrets.wasmProdDbSecret=test-db-secret',
+  '--set-string', 'config.wasmProduction=on,config.wasmProdPgHost=social-postgres-rw.db.svc', ...extra,
+], { encoding: 'utf8' }).split(/^---$/m);
+const chartDoc = (docs, kind, name) => docs.find((d) => new RegExp(`^kind: ${kind}$`, 'm').test(d) && new RegExp(`^  name: ${name}$`, 'm').test(d));
+
+test('the chart gives every platform Pod the production pass key, and the Wasm login secret to the conductor alone', { skip: NO_HELM }, () => {
+  const render = renderChart;
+  const doc = chartDoc;
   const docs = render();
   const shared = doc(docs, 'Secret', 'social-vibecoding');
   const own = doc(docs, 'Secret', 'social-vibecoding-conductor');
@@ -211,13 +239,37 @@ test('the chart gives every platform Pod the production pass key, and the Wasm l
   assert.match(values, /^  wasmProduction: "off"$/m);
 });
 
+// 7 Dec 2026: the first switch failed with "fetch failed" because the platform's own policy let it
+// reach the previews' runners only, so production's never got its build.
+test('the platform Pods may reach production\'s runners, to build and set up a switched app, only with it on', { skip: NO_HELM }, () => {
+  const egressTo = (docs, name) => {
+    const policy = chartDoc(docs, 'NetworkPolicy', 'social-vibecoding-platform');
+    assert.ok(policy, 'the platform Pods\' policy');
+    const rule = policy.split(/^    - to:$/m).find((r) => new RegExp(`app\\.kubernetes\\.io/name: ${name}$`, 'm').test(r));
+    return rule && rule.split(/^    -/m)[0];
+  };
+  const on = renderChart();
+  const rule = egressTo(on, 'usernode-wasm-prod-runner');
+  assert.ok(rule, 'an egress rule to production\'s runners');
+  assert.match(rule, /kubernetes\.io\/metadata\.name: "social-apps"/);
+  assert.match(rule, /app\.kubernetes\.io\/managed-by: social-vibecoding-wasm/);
+  assert.match(rule, /ports: \[\{protocol: TCP, port: 3000\}\]/);
+  // The labels the runner's Deployment carries (kubernetes.js), so the rule selects its Pods.
+  assert.match(fs.readFileSync('src/services/kubernetes.js', 'utf8'), /^const WASM_MANAGED_BY = 'social-vibecoding-wasm';$/m);
+  assert.equal(production.RUNNER_NAME, 'usernode-wasm-prod-runner');
+  assert.equal(egressTo(renderChart(['--set-string', 'config.wasmProduction=off']), 'usernode-wasm-prod-runner'), undefined);
+});
+
 // ── The switch ─────────────────────────────────────────────────────────
 
 // The platform database as wasm-production.js reads and writes it: apps and
 // wasm_production rows, each statement answered as PostgreSQL would.
+// `runtime` is wasm_production_runtime's one row (services/wasm-rolls.js),
+// none until a test sets it.
 function fakeDb() {
   const apps = new Map();
   const wasm = new Map();
+  const state = { runtime: null, modules: new Map(), made: new Map(), tried: 0 };
   const addApp = (a) => apps.set(a.id, {
     slug: 'grocery', name: 'Grocery', repo_url: 'https://github.com/example/grocery', status: 'running', self_hosted: false,
     runtime_kind: 'kubernetes', runtime_name: `sv-app-${a.id}-grocery`, main_sha: SHA1, deploy_state: null, ...a,
@@ -235,11 +287,27 @@ function fakeDb() {
           .map((w) => { const a = apps.get(w.app_id); return { ...w, ...a, main_sha: a.main_sha ? a.main_sha.toLowerCase() : null }; });
         return { rows };
       }
+      if (text.startsWith('SELECT ready_image, ready_runtime, ready_at')) return { rows: state.runtime ? [{ ...state.runtime }] : [] };
+      if (text.startsWith('SELECT w.app_id, w.module, w.sha, w.generation')) {
+        // madeForReady: the switched app tried longest ago (never tried first) with nothing for the ready runtime.
+        const [runtime] = params;
+        const rows = [...wasm.values()].filter((w) => w.runtime === 'wasm' && w.module
+          && state.modules.get(w.module)?.runtime !== runtime && !state.made.has(`${w.module}:${runtime}`))
+          .sort((x, y) => (x.runtime_tried_at ?? -1) - (y.runtime_tried_at ?? -1) || x.app_id - y.app_id)
+          .slice(0, 1).map((w) => ({ ...apps.get(w.app_id), ...w }));
+        return { rows };
+      }
+      if (text === 'UPDATE wasm_production SET runtime_tried_at = NOW() WHERE app_id = $1') {
+        const w = wasm.get(params[0]);
+        if (w) w.runtime_tried_at = ++state.tried;
+        return { rows: [], rowCount: w ? 1 : 0 };
+      }
       if (text.startsWith("UPDATE wasm_production w SET runtime = 'wasm'")) {
         const [id, generation, mod, sha] = params;
         const w = wasm.get(id);
         const a = apps.get(id);
         if (!w || w.generation !== generation || a.main_sha?.toLowerCase() !== sha || a.deploy_state === 'deploying') return { rows: [] };
+        if (state.runtime?.rolling_since) return { rows: [] };
         const now = new Date();
         if (w.module !== mod) Object.assign(w, { previous_module: w.module, module_since: now });
         if (w.runtime === 'node') w.wasm_since = now;
@@ -272,7 +340,7 @@ function fakeDb() {
       throw new Error(`fakeDb: unexpected SQL: ${text}`);
     },
   };
-  return { pool, apps, wasm, addApp, addRow };
+  return { pool, apps, wasm, addApp, addRow, state };
 }
 
 // The switch's outside work, each step recorded in order.
@@ -297,7 +365,13 @@ function effects() {
       openWasmLogins: async () => [...open].sort(),
       closeWasmLogin: async (db) => { open.delete(db); closedLogins.push(db); },
     },
-    setup: async (_config, { db, moduleHash }) => { calls.push(['setup', db, moduleHash]); return { ms: 5 }; },
+    tokens: async (_pool, appId) => ({ llm_proxy_token: `llm-${appId}`, storage_api_token: null, groups_api_token: null }),
+    setup: async (_config, { app, db, moduleHash }) => {
+      // Its setup runs with the settings its container would get.
+      assert.equal(production.appEnv(app).USERNODE_LLM_PROXY_TOKEN, `llm-${app.app_id}`);
+      calls.push(['setup', db, moduleHash]);
+      return { ms: 5 };
+    },
     sleep: async (ms) => { calls.push(['settle', ms]); },
     hold: async (_config, _pool, appId) => { calls.push(['hold', appId]); },
     incidents: { record: async (_pool, incident) => { incidents.push(incident); } },
@@ -337,7 +411,9 @@ test('switching on: built, its login made and set up before the address moves, a
   fx.deps.kubernetes = { inspectApplication: async () => ({ asleep: true }) };
   const again = await production.look(ON, db.pool, { deps: fx.deps });
   assert.deepEqual([again.items, again.wasm, again.held, fx.held], [[], 1, 1, []]);
-  const [shown] = (await production.adminPayload(db.pool, ON)).apps;
+  const payload = await production.adminPayload(db.pool, ON);
+  assert.deepEqual([payload.runtime.readyImage, payload.runtime.heldReason], [null, null], "production's runner runtime, none marked yet");
+  const [shown] = payload.apps;
   assert.deepEqual({ ...shown, wasmSince: typeof shown.wasmSince, moduleSince: typeof shown.moduleSince, updatedAt: null }, {
     id: 7, slug: 'grocery', name: 'Grocery', runtime: 'wasm', state: 'wasm', module: M2, sha: SHA1, previousModule: null,
     commit: SHA1, wasmSince: 'string', moduleSince: 'string', error: null, failedAt: null, updatedAt: null,
@@ -423,6 +499,49 @@ test('a switch that fails while on Node leaves the app there with why, and tells
   assert.deepEqual(fz.calls, []);
 }));
 
+test("a production pass carries the platform settings its container gets, from its tokens", () => withEnv({ PLATFORM_INTERNAL_URL: 'http://web.platform.svc:3000' }, () => {
+  const env = production.appEnv({ name: 'Grocery', slug: 'grocery', llm_proxy_token: 'l'.repeat(64), storage_api_token: 's'.repeat(64), groups_api_token: 'g'.repeat(64) });
+  assert.equal(env.USERNODE_APP_SLUG, 'grocery');
+  assert.equal(env.USERNODE_LLM_PROXY_URL, 'http://web.platform.svc:3000/api/app-llm');
+  assert.equal(env.USERNODE_LLM_PROXY_TOKEN, 'l'.repeat(64));
+  assert.equal(env.USERNODE_PLATFORM_API_URL, 'http://web.platform.svc:3000/api/app-platform');
+  assert.equal(env.USERNODE_PLATFORM_API_V1_URL, 'http://web.platform.svc:3000/api/app-platform/v1');
+  assert.equal(env.USERNODE_STORAGE_URL, 'http://web.platform.svc:3000/api/app-storage');
+  assert.equal(env.USERNODE_STORAGE_TOKEN, 's'.repeat(64));
+  assert.equal(env.USERNODE_GROUPS_URL, 'http://web.platform.svc:3000/api/app-groups');
+  assert.equal(env.USERNODE_GROUPS_TOKEN, 'g'.repeat(64));
+  // A token it has not got leaves that feature's settings out, as a container's deploy does.
+  const some = production.appEnv({ name: 'Grocery', slug: 'grocery', storage_api_token: 's'.repeat(64) });
+  assert.deepEqual(Object.keys(some).filter((k) => /LLM|PLATFORM_API|GROUPS/.test(k)), []);
+  assert.equal(some.USERNODE_STORAGE_TOKEN, 's'.repeat(64));
+  // Each address is one the production runners let an app call (runner fetch.rs PLATFORM_APP_PATHS).
+  const rs = fs.readFileSync(path.join(__dirname, '..', 'runtime', 'wasm', 'runner', 'src', 'fetch.rs'), 'utf8');
+  const allowed = JSON.parse(`[${/PLATFORM_APP_PATHS: &\[&str\] = &\[([^\]]*)\]/.exec(rs)[1]}]`);
+  for (const [k, v] of Object.entries(env)) {
+    if (!k.endsWith('_URL') || k === 'USERNODE_PLATFORM_ORIGIN') continue;
+    const p = new URL(v).pathname;
+    assert.ok(allowed.some((base) => p === base || p.startsWith(`${base}/`)), `${k} (${p}) is an address the runner lets through`);
+  }
+}));
+
+test("a commit whose server code uses what Wasm lacks stays on Node, with the release check's reason (wasm-compat.js)", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wasm-needs-'));
+  const write = (rel, text) => fs.writeFileSync(path.join(dir, rel), text);
+  const noSecrets = { query: async () => ({ rows: [] }) };
+  const config = { dataEncryptionKey: 'k'.repeat(64) };
+  try {
+    write('server.js', "const express = require('express');\nmodule.exports = express();");
+    assert.equal(await production.needs(config, noSecrets, { id: 7 }, dir), null);
+    write('server.js', "const k = process.env.USERNODE_LLM_PROXY_URL;\nrows.sort((a, b) => a.n.localeCompare(b.n));");
+    const why = await production.needs(config, noSecrets, { id: 7 }, dir);
+    assert.match(why, /^Its server code uses what Wasm does not give it yet\./);
+    assert.doesNotMatch(why, /USERNODE_LLM_PROXY_URL/, 'a production pass carries the platform settings');
+    assert.match(why, /localeCompare \(server\.js:2\)/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a switch waits for a release under way, and one overtaken by the list or a release changes nothing', () => withEnv(ON_ENV, async () => {
   const db = fakeDb();
   db.addApp({ id: 7, deploy_state: 'deploying' });
@@ -440,6 +559,103 @@ test('a switch waits for a release under way, and one overtaken by the list or a
   assert.deepEqual(await production.switchApp(ON, db.pool, { appId: 7, generation: 1, sha: SHA1 }, { deps: fx.deps }), { skipped: 'moved_on' });
   assert.deepEqual([db.wasm.get(7).runtime, fx.incidents, fx.calls.some(([step]) => step === 'hold')], ['node', [], false]);
   assert.deepEqual((await production.look(ON, db.pool, { deps: fx.deps })).items.map((item) => item.gen), [`g1-${SHA3}`]);
+}));
+
+test('a switch in flight when a runner roll begins changes nothing, none starts while it is under way, and each is asked again once it ends', () => withEnv(ON_ENV, async () => {
+  const db = fakeDb();
+  db.addApp({ id: 7 });
+  db.addRow({ app_id: 7 });
+  const fx = effects();
+  const { items: [item] } = await production.look(ON, db.pool, { deps: fx.deps });
+  assert.equal(item.gen, `g1-${SHA1}`, 'no roll ever: the generation as before');
+  // The roll is marked under way while the switch builds on the old runners: its write refuses.
+  fx.deps.build = async () => {
+    db.state.runtime = { rolling_since: new Date(), rolling_image: 'r@sha256:9', rolling_runtime: 'b'.repeat(16) };
+    return { moduleHash: M2, size: 1, stylesheet: 'built' };
+  };
+  assert.deepEqual(await production.switchApp(ON, db.pool, item.input, { deps: fx.deps }), { skipped: 'moved_on' });
+  assert.deepEqual([db.wasm.get(7).runtime, db.wasm.get(7).module, fx.incidents], ['node', null, []]);
+  assert.ok(!fx.calls.some(([step]) => step === 'hold'), 'its container is not put to sleep');
+  // While it is under way: no target, and a target already handed out does not start.
+  const rolling = await production.look(ON, db.pool, { deps: fx.deps });
+  assert.deepEqual([rolling.items, rolling.rolling], [[], true]);
+  fx.calls.length = 0;
+  assert.deepEqual(await production.switchApp(ON, db.pool, item.input, { deps: fx.deps }), { skipped: 'rolling' });
+  assert.deepEqual(fx.calls, []);
+  // Over: the same commit and generation are asked for again, under the roll's own generation.
+  const readyAt = new Date(Date.UTC(2026, 11, 7, 18, 0, 0));
+  db.state.runtime = { ready_image: 'r@sha256:9', ready_runtime: 'b'.repeat(16), ready_at: readyAt, rolling_since: null };
+  const after = await production.look(ON, db.pool, { deps: { ...fx.deps, check: async () => { throw new Error('nothing switched to check'); } } });
+  assert.deepEqual(after.items.map((x) => x.gen), [`g1-${SHA1}-r${readyAt.getTime() / 1000}`]);
+  fx.deps.build = async () => ({ moduleHash: M2, size: 1, stylesheet: 'built' });
+  assert.equal((await production.switchApp(ON, db.pool, after.items[0].input, { deps: fx.deps })).switched, true);
+}));
+
+test("each run has one switched app's module made for the ready runtime when none is stored; one that cannot be made goes back to Node", () => withEnv(ON_ENV, async () => {
+  const R = 'b'.repeat(16);
+  const db = fakeDb();
+  db.addApp({ id: 7 });
+  db.addApp({ id: 9, slug: 'notes' });
+  db.addRow({ app_id: 7, runtime: 'wasm', module: M1, sha: SHA1, tried_sha: SHA1, tried_generation: 1 });
+  db.addRow({ app_id: 9, runtime: 'wasm', module: M3, sha: SHA1, tried_sha: SHA1, tried_generation: 1 });
+  db.state.modules.set(M3, { runtime: R });
+  db.state.runtime = { ready_image: 'r@sha256:9', ready_runtime: R, ready_at: new Date() };
+  const fx = effects();
+  fx.deps.kubernetes = { inspectApplication: async () => ({ asleep: true }) };
+  const asked = [];
+  const stored = [];
+  fx.deps.runnerOrigin = () => 'http://usernode-wasm-prod-runner.social-apps.svc:3000';
+  fx.deps.storeMade = async (_pool, made) => { stored.push(made); db.state.made.set(`${made.from}:${made.runtime}`, 'x'); };
+  fx.deps.check = async ({ origin, mod, runtime, env, app }) => {
+    asked.push([origin, mod, runtime, env.USERNODE_ENV, env.USERNODE_APP_SLUG, app]);
+    return { ok: true, sha: 'f'.repeat(64), bytes: Buffer.from('made'), runtime, made: true };
+  };
+  const first = await production.look(ON, db.pool, { deps: fx.deps });
+  assert.deepEqual(first.made, { app: 7, made: true });
+  assert.deepEqual(asked, [['http://usernode-wasm-prod-runner.social-apps.svc:3000', M1, R, 'production', 'grocery', 7]],
+    "the module of the runtime's own (notes) is not asked for");
+  assert.deepEqual(stored.map((m) => [m.from, m.runtime, m.appId]), [[M1, R, 7]]);
+  // Nothing left: nothing asked.
+  assert.equal((await production.look(ON, db.pool, { deps: fx.deps })).made, undefined);
+  assert.equal(asked.length, 1);
+  // A start that threw only for want of a database passes: kept with why, never back to Node.
+  const M4 = 'd'.repeat(64);
+  db.addApp({ id: 13, slug: 'kasirku' });
+  db.addRow({ app_id: 13, runtime: 'wasm', module: M4, sha: SHA1, tried_sha: SHA1, tried_generation: 1 });
+  fx.deps.check = async ({ runtime }) => ({ ok: true, sha: 'e'.repeat(64), bytes: Buffer.from('made'), runtime, made: true,
+    check: 'inconclusive', checkReason: 'Error: no rows in products' });
+  assert.deepEqual((await production.look(ON, db.pool, { deps: fx.deps })).made, { app: 13, made: true, inconclusive: 'Error: no rows in products' });
+  assert.deepEqual(stored.map((m) => [m.from, m.check, m.checkReason]).slice(-1), [[M4, 'inconclusive', 'Error: no rows in products']]);
+  assert.deepEqual([stored[0].check, stored[0].checkReason], ['started', null]);
+  assert.deepEqual([db.wasm.get(13).runtime, fx.incidents, fx.wakes], ['wasm', [], []]);
+  // A failure that may pass (a runner of the old runtime still answering) waits for the next run.
+  db.addApp({ id: 11, slug: 'recipes' });
+  db.addRow({ app_id: 11, runtime: 'wasm', module: M2, sha: SHA1, tried_sha: SHA1, tried_generation: 1 });
+  fx.deps.check = async () => ({ ok: false, refused: false, reason: 'the runner answered for runtime aaaaaaaaaaaaaaaa' });
+  assert.match((await production.look(ON, db.pool, { deps: fx.deps })).made.waits, /runtime a{16}/);
+  assert.deepEqual([db.wasm.get(11).runtime, fx.incidents], ['wasm', []]);
+  // One that cannot be made or started: back on Node with why.
+  fx.deps.check = async () => ({ ok: false, refused: true, reason: 'ReferenceError: require is not defined' });
+  assert.deepEqual((await production.look(ON, db.pool, { deps: fx.deps })).made, { app: 11, fellBack: true });
+  assert.equal(db.wasm.get(11).runtime, 'node');
+  assert.match(db.wasm.get(11).error, /^Its module cannot be made again or started on production's runner runtime \(b{16}\): ReferenceError/);
+  assert.deepEqual([fx.incidents.map((i) => i.appId), fx.wakes], [[11], [11]]);
+  // One whose making keeps failing for a reason that may pass never blocks
+  // the others: the app tried longest ago goes first.
+  db.addApp({ id: 15, slug: 'ledger' });
+  db.addApp({ id: 17, slug: 'quiz' });
+  db.addRow({ app_id: 15, runtime: 'wasm', module: 'e'.repeat(64), sha: SHA1, tried_sha: SHA1, tried_generation: 1 });
+  db.addRow({ app_id: 17, runtime: 'wasm', module: 'f'.repeat(64), sha: SHA1, tried_sha: SHA1, tried_generation: 1 });
+  fx.deps.check = async ({ app }) => ({ ok: false, refused: false, reason: `no answer for ${app}` });
+  const order = [];
+  for (let i = 0; i < 3; i += 1) order.push((await production.look(ON, db.pool, { deps: fx.deps })).made.app);
+  assert.deepEqual(order, [15, 17, 15]);
+  // No ready runtime yet, or a roll under way: nothing asked.
+  for (const runtime of [null, { ready_runtime: R, rolling_since: new Date() }]) {
+    db.state.runtime = runtime;
+    db.state.made.clear();
+    assert.equal((await production.look(ON, db.pool, { deps: { ...fx.deps, check: async () => { throw new Error('not asked'); } } })).made, undefined);
+  }
 }));
 
 test('where this deploy cannot serve from Wasm, every switched app goes back to Node and its container wakes', () => withEnv(ON_ENV, async () => {
@@ -630,6 +846,7 @@ test("production has its own runners and data service: each holds only productio
   assert.equal(pr.get('WASM_DATA_ADDR').value, `${previews.DATA_NAME}-pods.social-apps.svc:3000`);
   assert.equal([...pr.keys()].some((k) => k.startsWith('WASM_PROD_')), false, "a previews' runner never learns production's key or data service");
   assert.equal(pr.get('WASM_TEST_HOOKS').value, '1');
+  assert.equal(pr.has('WASM_PLATFORM_URL'), false, "a preview's app never calls the platform's addresses for apps");
   assert.equal(previewRunner.spec.replicas, 2);
 
   // Production's runners: production's key, data service and token, from
@@ -645,6 +862,7 @@ test("production has its own runners and data service: each holds only productio
   assert.equal(r.has('WASM_PASS_PUBKEY') || r.has('WASM_DATA_ADDR'), false, 'the runner refuses both sides at once');
   assert.equal([...r.keys()].some((k) => /DB_SECRET/.test(k)), false, 'a runner never holds a database secret');
   assert.equal(r.get('WASM_TEST_HOOKS').value, '0', 'never on production, whatever the deploy says');
+  assert.equal(r.get('WASM_PLATFORM_URL').value, 'http://platform', "a switched app calls the platform's addresses for apps, as its container does");
   assert.equal(prodRunner.spec.replicas, 3);
   assert.equal(prodRunner.spec.template.spec.runtimeClassName, 'kata');
   const apart = prodRunner.spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0];
@@ -654,6 +872,43 @@ test("production has its own runners and data service: each holds only productio
   const names = (production_) => wasmServiceManifests('social-apps', { production: production_ }).map((s) => s.metadata.name);
   assert.deepEqual(names(true).filter((n) => !names(false).includes(n)),
     [production.RUNNER_NAME, production.DATA_NAME, `${production.RUNNER_NAME}-pods`, `${production.DATA_NAME}-pods`]);
+}));
+
+// An app verifies a guest's token with USERNODE_GUEST_JWT_PUBLIC_KEY, which
+// every container gets (app-identity-env.js). The runners never had it, so
+// on Wasm The Best Color took its guests for strangers and refused their
+// reads (7 Dec 2026). Both pools now get it from their own Secret, where
+// guests exist, and the runner hands it to every app.
+test("both pools' runners get the guest tokens' key, as every app container does, from their own Secret", () => withEnv({
+  ...ON_ENV, IFRAME_JWT_PUBLIC_KEY: 'identity-pem', USERNODE_JWT_PUBLIC_KEY: undefined,
+  EDGE_JWT_SECRET: 'wasm-guest-key-test-edge-secret-0123456789abcdef',
+}, () => {
+  const { wasmRunnerManifest, wasmIdentityKeys } = kubernetes._wasmManifestsForTest;
+  const platformJwt = require('../src/services/platform-jwt');
+  const jwt = require('jsonwebtoken');
+  const cfg = { generatedAppServiceAccount: 'social-generated-app', wasmRunnerImage: 'r@sha256:1', wasmRuntimeClass: 'kata' };
+  for (const [name, secret, isProduction] of [[previews.RUNNER_NAME, 'usernode-wasm-keys', false], [production.RUNNER_NAME, 'usernode-wasm-prod-keys', true]]) {
+    const env = new Map(wasmRunnerManifest({ namespace: 'social-apps', cfg, name, platformUrl: 'http://platform', production: isProduction })
+      .spec.template.spec.containers[0].env.map((e) => [e.name, e]));
+    assert.deepEqual(env.get('USERNODE_GUEST_JWT_PUBLIC_KEY').valueFrom.secretKeyRef, { name: secret, key: 'guest-pubkey', optional: true }, name);
+  }
+
+  // The Secrets' identity keys: the signed-in key, and the guest key that checks a guest token the gate signs.
+  const keys = wasmIdentityKeys();
+  assert.deepEqual(Object.keys(keys), ['identity-pubkey', 'guest-pubkey']);
+  assert.equal(keys['identity-pubkey'], 'identity-pem');
+  assert.equal(keys['guest-pubkey'], platformJwt.guestPublicKeyPem());
+  const claims = jwt.verify(platformJwt.signGuestToken({ appId: 7 }), keys['guest-pubkey'], { algorithms: ['ES256'] });
+  assert.equal(claims.guest, true);
+
+  // Where there are no guests (no edge secret: a staging copy), no key, and the runner starts without it, as an app's container does.
+  const saved = process.env.EDGE_JWT_SECRET;
+  delete process.env.EDGE_JWT_SECRET;
+  try {
+    assert.deepEqual(wasmIdentityKeys(), { 'identity-pubkey': 'identity-pem' });
+    delete process.env.IFRAME_JWT_PUBLIC_KEY;
+    assert.throws(() => wasmIdentityKeys(), /identity public key is not set/);
+  } finally { process.env.EDGE_JWT_SECRET = saved; }
 }));
 
 test("production's builds, setups and module reads go to production's runners with production's own token", () => withEnv({ ...ON_ENV, WASM_RUNNER_TOKEN: 't'.repeat(40) }, async () => {
@@ -701,6 +956,60 @@ test("production's builds, setups and module reads go to production's runners wi
   assert.equal(await status('Bearer '), 401);
   assert.equal(await status(`Bearer ${token}`), 404);
   assert.equal(await status(`Bearer ${'t'.repeat(40)}`), 404);
+}));
+
+test("the platform's own calls to a switched app (shell probe, erasure, design bot) go to production's runners with a pass, never to its sleeping container", () => withEnv(ON_ENV, async () => {
+  const { productionTarget } = require('../src/services/application-runtime');
+  const now = Date.now();
+  const app = { id: 7, slug: 'grocery', runtime_kind: 'kubernetes', runtime_name: 'sv-app-7-grocery' };
+  const env = { USERNODE_APP_SLUG: 'grocery' };
+  const switched = {
+    servingFor: async (_pool, id) => (id === 7 ? { mod: M1, db: 'app_grocery', env } : null),
+    signPass: production.signPass,
+  };
+  const pool = {};
+  // No runner listed (the headless Service empty, or its name not found): the
+  // runner Service, which reaches any ready runner.
+  const read = await productionTarget(ON, pool, app, { production: { ...switched, runnerAddresses: async () => [] } });
+  assert.equal(read.origin, 'http://usernode-wasm-prod-runner.social-apps.svc:3000');
+  const asked = [];
+  assert.deepEqual(await production.runnerAddresses(ON, { lookupRunners: async (host) => { asked.push(host); return ['10.0.0.9']; } }), ['10.0.0.9']);
+  assert.deepEqual(asked, ['usernode-wasm-prod-runner-pods.social-apps.svc'], "the runners are read from production's headless Service");
+  assert.deepEqual(Object.keys(read.headers), ['x-usernode-pass'], 'a read gets no operation ID');
+  const pass = read.headers['x-usernode-pass'];
+  assert.ok(signedBy(pass, prodKey), "a production pass, which production's runners check");
+  const claims = claimsOf(pass);
+  assert.deepEqual({ app: claims.app, ses: claims.ses, mod: claims.mod, db: claims.db, user: claims.user, scope: claims.scope, env: claims.env },
+    { app: 7, ses: 0, mod: M1, db: 'app_grocery', user: null, scope: 'req', env }, 'its module and database, as the gate names them, and no one signed in');
+  assert.ok(claims.exp - now / 1000 <= 301, 'five minutes, as long as a request may last: each round of requests asks again');
+
+  // A write carries an operation ID, as the gate gives every one.
+  const write = await productionTarget(ON, pool, app, { write: true, production: switched });
+  assert.match(write.headers['x-usernode-op'], /^[0-9a-f-]{36}$/);
+  assert.notEqual(write.headers['x-usernode-op'], (await productionTarget(ON, pool, app, { write: true, production: switched })).headers['x-usernode-op']);
+
+  // With runners listed, the one the gate sends the app's database to: its
+  // pages' live updates are there, so a write sent anywhere else reaches none
+  // of them. The same runner for a read and a write, whatever order the list
+  // comes in.
+  const { highestFor } = require('../src/services/wasm-runner-choice');
+  const addrs = ['10.0.0.1', '10.0.0.2', '10.0.0.3', '10.0.0.4'];
+  const gates = highestFor('db:app_grocery', addrs);
+  const erase = await productionTarget(ON, pool, app, { write: true, production: { ...switched, runnerAddresses: async () => addrs } });
+  assert.equal(erase.origin, `http://${gates}:3000`);
+  assert.equal((await productionTarget(ON, pool, app, { production: { ...switched, runnerAddresses: async () => [...addrs].reverse() } })).origin, `http://${gates}:3000`);
+
+  // An app on Node, or a call with no pool to read the list from: its Service, with nothing added.
+  assert.deepEqual(await productionTarget(ON, pool, { ...app, id: 8, runtime_name: 'sv-app-8-tea' }, { production: switched }),
+    { origin: 'http://sv-app-8-tea.social-apps.svc:3000', headers: {} });
+  assert.deepEqual(await productionTarget(ON, null, app, { production: switched }),
+    { origin: 'http://sv-app-7-grocery.social-apps.svc:3000', headers: {} });
+  // Where this deploy does not serve from Wasm, the list is not even read.
+  const reads = { query: async () => { throw new Error('the list was read'); } };
+  assert.deepEqual(await productionTarget(OFF, reads, app), { origin: 'http://sv-app-7-grocery.social-apps.svc:3000', headers: {} });
+  // A list that cannot be read is not guessed past: the caller keeps what it had.
+  const down = { servingFor: async () => { throw new Error('database down'); }, signPass: production.signPass };
+  await assert.rejects(productionTarget(ON, pool, app, { production: down }), /database down/);
 }));
 
 test('the wasm-production clock job switches apps one target at a time, on the newest build only', async () => {

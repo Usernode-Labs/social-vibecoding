@@ -24,8 +24,10 @@
 // retry (3 s), so a change shows within seconds instead of at once.
 //
 // THE BOOT. In a request, the app's top-level code runs again (routes are
-// registered), but the queries it starts are skipped and answered empty:
-// migrations run once per release, in /_wasm/setup, where they are sent.
+// registered). Its writes and schema changes are skipped and answered empty:
+// migrations run once per release, in /_wasm/setup, where they are sent. Its
+// plain reads on the pool are sent, so a start that asks (does this table
+// exist?) sees what a restarted Node would.
 //
 // FRAMES. stdin and stdout carry frames: u32 little-endian length, then the
 // payload: one kind byte, a JSON head, and optionally "\n" and raw bytes.
@@ -333,10 +335,18 @@ function format(...args) {
 }
 function writeErr(text) { try { writeAll(2, enc.encode(text + '\n')); } catch (_) { /* nowhere to say it */ } }
 // What the app prints while it boots for a request ("Listening on :3000")
-// was said once by its setup run: it is not repeated for every request.
+// was said once by its setup run: it is not repeated for every request. It
+// is kept, and said only if that start fails (why the app gave up).
 const booting = () => state.mode === 'request' && state.phase === 'init';
+const BOOT_LOG_MAX = 4000;
+let bootLog = '';
 const consoleShim = {};
-for (const level of ['log', 'info', 'debug', 'warn', 'error', 'trace']) consoleShim[level] = (...a) => { if (!booting()) writeErr(format(...a)); };
+for (const level of ['log', 'info', 'debug', 'warn', 'error', 'trace']) {
+  consoleShim[level] = (...a) => {
+    if (!booting()) return writeErr(format(...a));
+    if (bootLog.length < BOOT_LOG_MAX) bootLog = (bootLog + format(...a) + '\n').slice(0, BOOT_LOG_MAX);
+  };
+}
 consoleShim.dir = (v) => writeErr(inspect(v));
 consoleShim.table = (v) => writeErr(inspect(v));
 consoleShim.assert = (ok, ...a) => { if (!ok) writeErr('Assertion failed' + (a.length ? ': ' + format(...a) : '')); };
@@ -670,13 +680,29 @@ function paramText(v) {
   return String(v);
 }
 
+// A statement a request's boot may send: one read on the pool, and nothing in
+// it that writes, locks or changes the schema. Anything else is skipped as
+// before; a word that only looks like one (a column named "comment") skips
+// a read, which is the old answer, never sends a write.
+const READ_START = /^(select|with|show|values|table)\b/i;
+const NOT_READ = /\b(insert|update|delete|merge|upsert|create|alter|drop|truncate|grant|revoke|comment|copy|lock|vacuum|analyze|cluster|reindex|refresh|call|do|into|listen|notify|unlisten|share|setval|nextval|set_config|pg_notify|pg_advisory\w*|pg_try_advisory\w*|lo_\w+|pg_terminate_backend|pg_cancel_backend|pg_reload_conf|dblink\w*)\b/i;
+function plainRead(text) {
+  const s = String(text).replace(/^(\s|--[^\n]*(\n|$)|\/\*[\s\S]*?\*\/)+/, '');
+  if (!READ_START.test(s) || NOT_READ.test(s)) return false;
+  const end = s.indexOf(';');
+  return end < 0 || s.slice(end + 1).trim() === '';
+}
+const EMPTY = () => ({ command: null, rowCount: 0, rows: [], fields: [], oid: null });
+
 /** One statement; `c` 0 is the pool, any other number a client holding its connection. */
 function query(c, text, values, rowMode) {
   const p = (values || []).map(paramText);
   if (state.mode === 'request' && state.phase === 'init') {
-    // The app's boot (its migrate) runs once per release, in setup: here it is skipped.
-    state.skipped++;
-    return P.resolve({ command: null, rowCount: 0, rows: [], fields: [], oid: null });
+    // The app's boot (its migrate) runs once per release, in setup: here its
+    // writes are skipped. A plain read is sent; one that fails is answered
+    // empty, as every boot statement was before.
+    if (c !== 0 || !plainRead(text)) { state.skipped++; return P.resolve(EMPTY()); }
+    return hostCall({ k: 'q', c, s: String(text), p }).then(({ r }) => finishResult(r, rowMode)).catch(() => { state.skipped++; return EMPTY(); });
   }
   return hostCall({ k: 'q', c, s: String(text), p }).then(({ r }) => finishResult(r, rowMode));
 }
@@ -1052,9 +1078,27 @@ function run(load) {
     return;
   }
 
+  // A CHECK (q.head.check, the runner's /_wasm/check): the start a request
+  // makes, with no database, and whether it would serve. Its answer says why
+  // not, with what the app printed while starting.
+  // `ended` says what ended a start that failed: the app's code (`threw`,
+  // `exited`) or what it left (`no_app`).
+  if (q.head.check) {
+    let error = null;
+    let ended = null;
+    if (bootError) { error = inspect(bootError); ended = 'threw'; }
+    else if (state.exit !== null) { error = 'the app called process.exit(' + state.exit + ') while starting'; ended = 'exited'; }
+    else if (!(state.app || state.apps[0])) { error = 'the app made no Express app or server'; ended = 'no_app'; }
+    const body = enc.encode(JSON.stringify({ ok: !error, error, ended, log: bootLog, abi: ABI }));
+    respond(200, [['content-type', 'application/json']], body);
+    return;
+  }
+
   state.phase = 'request';
   if (bootError || state.exit !== null) {
+    if (bootLog) writeErr(bootLog.replace(/\n$/, ''));
     if (bootError) writeErr('The app failed to start: ' + inspect(bootError));
+    else writeErr('The app called process.exit(' + state.exit + ') while starting.');
     respond(500, [['content-type', 'application/json; charset=utf-8']], enc.encode(JSON.stringify({ error: 'The app failed to start.' })));
     if (q.head.warm) writeFrame('D', { discard: true });
     return;

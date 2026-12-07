@@ -26,7 +26,34 @@
 //      (opening a file, the runner's memory, a socket, ptrace) kills that
 //      process and nothing else, a process that exits costs its app only
 //      the requests it had, and an app looping beside a quiet one on one
-//      CPU barely slows it (BENCH=1 adds memory and start time per app).
+//      CPU barely slows it (BENCH=1 adds memory and start time per app);
+//  11. the two engines: an app whose code names Intl or a toLocale…String
+//      method is built against the one with Intl and formats as Node, any
+//      other against the one without it, where localeCompare still sorts as
+//      Node and a toLocale…String method named while the app runs throws.
+//  12. app state between requests (`homeroom/state`, held by the runner):
+//      a press then a reload answers the new count whichever warm instance
+//      takes it, a resent `incr` counts once, a cached read that raced a
+//      write does not keep the old rows, concurrent misses compute once,
+//      a `'user'` entry is each person's own (never stored for guests), a
+//      value too large to keep is still answered, `del` reaches a cached
+//      entry, and a write outside `/api/` clears too.
+//  13. runtimes: the runner's wrapper is Javy's byte for byte (base and Intl);
+//      runner C (image B, one adapter changed: another runtime id, on
+//      production's side with a dead data address) makes runner A's module
+//      again (a dotfile it requires kept in usernode.inputs), asking the
+//      module endpoint with x-wasm-runtime and never a query; a made module
+//      the endpoint keeps is taken after a restart without making it again,
+//      a wrong one is refused and the module made on the runner; /_wasm/check
+//      answers the module (A) or a made one (C), and 422 for a start that
+//      throws, exits or makes no app; a failure is remembered; with
+//      RUNNER_OLD, a version 1 module of the runner from before is made
+//      again and answers as there;
+//  14. the platform's own code against these runners
+//      (src/services/wasm-runtime.js): moduleMeta and moduleRuntime read the
+//      runner's meta, and checkModule, with production's runner token as the
+//      platform derives it, takes runner C's answers (started, inconclusive,
+//      refused) as the roll and the switch will.
 // Prints a JSON summary and exits non-zero on any failure.
 
 const crypto = require('crypto');
@@ -34,7 +61,7 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const { execFileSync } = require('child_process');
-const { mintPass, mintToken } = require('./lib.js');
+const { mintPass, mintToken, passPem } = require('./lib.js');
 
 const env = (k) => { const v = process.env[k]; if (!v) throw new Error(`${k} is not set`); return v; };
 const KEYS = env('KEYS');
@@ -43,6 +70,8 @@ const RUNNER_A = env('RUNNER_A');
 const RUNNER_B = env('RUNNER_B');
 const PG_CONTAINER = env('PG_CONTAINER');
 const runnerToken = fs.readFileSync(path.join(KEYS, 'runner.token'), 'utf8').trim();
+// Runner C's (production's side): the platform's own runner token for production (e2e.sh).
+const prodToken = fs.readFileSync(path.join(KEYS, 'runner-prod.token'), 'utf8').trim();
 
 const APPS = {
   // makeCss: the runner makes the stylesheet (none is sent beside the source).
@@ -109,6 +138,7 @@ async function build(name) {
   const css = String(res.headers['x-wasm-stylesheet'] || '');
   const want = send ? 'sent' : 'built';
   check(css.split(';')[0] === want, `build ${name}: the stylesheet was ${want}`, css);
+  check(res.headers['x-wasm-engine'] === 'base', `build ${name}: built against the engine without Intl`, res.headers['x-wasm-engine']);
   summary.builds[name] = {
     ms: Number(res.headers['x-build-ms']), wall_ms: wall, module_bytes: body.length, bundle_bytes: Number(res.headers['x-bundle-bytes']), files_bytes: Number(res.headers['x-files-bytes']), source_bytes: fs.statSync(a.tgz).size,
     stylesheet: css, stylesheet_ms: res.headers['x-wasm-stylesheet-ms'] ? Number(res.headers['x-wasm-stylesheet-ms']) : undefined,
@@ -408,11 +438,23 @@ async function race(twin) {
 
 // What the starters do not exercise: outside calls started together (they
 // overlap), AbortSignal.timeout, Promise.allSettled, timers, crypto, the
-// time limit, the private-address guard, and a live-updates event stream.
+// time limit, the private-address guard, a live-updates event stream, a read
+// while starting, `require.main`, an SVG's type and a start that fails.
 const DEMO = `const express = require('express');
 const crypto = require('crypto');
+const path = require('path');
+const { Pool } = require('pg');
 const app = express();
 const BOOT = crypto.randomUUID();
+let startRead = 'not asked';
+if (require.main === module && process.env.DEMO_START_READ) {
+  startRead = 'pending';
+  new Pool().query("SELECT to_regclass('public.grocery_items') IS NOT NULL AS present")
+    .then((r) => { startRead = r.rows.length ? r.rows[0].present : 'no rows'; }, () => { startRead = 'failed'; });
+}
+if (process.env.DEMO_FAIL_START) { console.error('cannot start: ' + process.env.DEMO_FAIL_START); process.exit(1); }
+app.use(express.static(path.join(__dirname, 'public')));
+app.get('/start', (_req, res) => res.json({ main: require.main === module, startRead }));
 const slow = (n, opts) => fetch(process.env.DEMO_SLOW_URL + '/slow?n=' + n, opts).then((r) => r.json());
 const count = () => { globalThis.__n = (globalThis.__n || 0) + 1; return globalThis.__n; };
 app.get('/fetch2', async (_req, res) => {
@@ -496,14 +538,34 @@ async function instances(get) {
   summary.instances = out;
 }
 
+/** A request's start: its reads are sent, `require.main` is the entry, and a start that fails says why. */
+async function starts(get) {
+  const read = await get(RUNNER_A, '/start', { db: APPS.grocery.db, env: { DEMO_START_READ: '1' } });
+  check(read.status === 200 && read.json.startRead === true, "starts: a read while starting is sent (it sees the grocery list's table)", read);
+  check(read.status === 200 && read.json.main === true, 'starts: require.main is the entry module, as in Node', read);
+  const none = await get(RUNNER_A, '/start', { env: { DEMO_START_READ: '1' } });
+  check(none.status === 200 && none.json.startRead === 'no rows', 'starts: a read that fails while starting is answered with no rows, as every one was before', none);
+  const pic = await get(RUNNER_A, '/pic.svg');
+  check(pic.status === 200 && pic.type === 'image/svg+xml', "starts: an SVG file's type has no charset, as Node sends it", pic.type);
+  const since = new Date(Date.now() - 1000).toISOString();
+  const failed = await get(RUNNER_A, '/count', { app: 298, env: { DEMO_FAIL_START: 'no settings' } });
+  await sleep(300);
+  const log = execFileSync('sh', ['-c', 'docker logs --since "$1" "$2" 2>&1', 'sh', since, `${process.env.CONTAINER_PREFIX}-runner-a`], { encoding: 'utf8' });
+  check(failed.status === 500 && /cannot start: no settings/.test(log) && /process\.exit\(1\) while starting/.test(log), "starts: a start that fails says why in the runner's log", { status: failed.status, log: log.slice(-600) });
+  summary.starts = { read: read.json, failed_read: none.json, svg: pic.type, failed_start: failed.status };
+}
+
 async function demo() {
   const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'wasm-demo-'));
   fs.writeFileSync(path.join(dir, 'server.js'), DEMO);
-  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'demo', main: 'server.js', dependencies: { express: '^4' } }));
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'demo', main: 'server.js', dependencies: { express: '^4', pg: '^8' } }));
+  fs.mkdirSync(path.join(dir, 'public'));
+  fs.writeFileSync(path.join(dir, 'public', 'pic.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>');
   const tgz = path.join(dir, 'p.tgz');
-  execFileSync('tar', ['-C', dir, '-czf', tgz, 'server.js', 'package.json']);
+  execFileSync('tar', ['-C', dir, '-czf', tgz, 'server.js', 'package.json', 'public']);
   const built = await request(`${RUNNER_A}/_wasm/build`, { method: 'POST', headers: { authorization: `Bearer ${runnerToken}` }, body: fs.readFileSync(tgz) });
   if (!check(built.status === 200, 'demo: builds', built.body.toString())) return;
+  check(built.headers['x-wasm-engine'] === 'base', 'demo: built against the engine without Intl', built.headers['x-wasm-engine']);
   const mod = built.headers['x-module-sha256'];
   fs.writeFileSync(path.join(MODULES, mod), built.body);
   const get = async (base, p, o) => {
@@ -511,9 +573,10 @@ async function demo() {
     const pass = mintPass(KEYS, { app: o.app || 299, ses: 399, mod, db: o.db || 'app_demo_staging_s399_000000_w', env: Object.assign({ DEMO_SLOW_URL: env('SLOW_URL') }, o.env || {}) });
     const t0 = Date.now();
     const r = await request(base + p, { headers: Object.assign({ 'x-usernode-pass': pass }, o.headers || {}) });
-    return { status: r.status, json: (() => { try { return JSON.parse(r.body.toString()); } catch (_) { return r.body.toString(); } })(), ms: Date.now() - t0 };
+    return { status: r.status, json: (() => { try { return JSON.parse(r.body.toString()); } catch (_) { return r.body.toString(); } })(), ms: Date.now() - t0, type: r.headers['content-type'] };
   };
   await instances(get);
+  await starts(get);
   const f = await get(RUNNER_A, '/fetch2');
   check(f.status === 200 && f.json.a.n === '1' && f.json.b.n === '2', 'demo: two outside calls', f);
   check(f.status === 200 && f.json.ms < 550, 'demo: the two 300 ms calls overlap', f.json);
@@ -549,6 +612,538 @@ async function demo() {
 
   await processes(get);
   await neighbour(get);
+}
+
+// ---------------------------------------------------------------- 11: the two engines
+
+const WORDS = "['b', 'a', 'Z', 'é', 'e', 'Émile', 'zoe', 'Øre', 'item10', 'item2', 'straße', 'strasse', 'Ångström', 'Zürich', 'ńa', 'na']";
+// Evaluated by the app and by Node here: the app's module names Intl, so it gets the engine with it.
+const INTL_CASES = `function cases() {
+  const when = new Date(Date.UTC(2026, 11, 7, 15, 4, 5));
+  const words = ${WORDS};
+  const resolved = new Intl.DateTimeFormat().resolvedOptions();
+  return {
+    dtf: new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/New_York' }).format(when),
+    ca: new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC' }).format(when),
+    parts: new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jakarta', hour: 'numeric', minute: '2-digit' }).formatToParts(when).map((p) => p.type + ':' + p.value).join('|'),
+    id: (1234567.891).toLocaleString('id-ID'),
+    rupiah: new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR' }).format(25000),
+    money: new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(1234.5),
+    plain: (1234.5).toLocaleString(),
+    big: (12345678901234567890n).toLocaleString('en-US'),
+    date: when.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }),
+    time: when.toLocaleTimeString('en-US', { timeZone: 'UTC' }),
+    all: when.toLocaleString(),
+    plural: new Intl.PluralRules('en-US').select(1) + '/' + new Intl.PluralRules('en-US').select(2),
+    resolved: resolved.locale + '/' + resolved.timeZone,
+    sorted: words.slice().sort((x, y) => x.localeCompare(y)),
+    numeric: words.slice().sort(new Intl.Collator('en', { numeric: true }).compare),
+  };
+}`;
+// The same sorts in an app that names neither: it gets the engine without Intl.
+const BASE_CASES = `function cases() {
+  const words = ${WORDS};
+  // Names made while the app runs (esbuild folds 'a' + 'b' into one string).
+  const method = ['toLocale', 'String'].join('');
+  let thrown = null;
+  try { (1234.5)[method](); } catch (e) { thrown = e.message; }
+  const global = ['In', 'tl'].join('');
+  return {
+    sorted: words.slice().sort((x, y) => x.localeCompare(y)),
+    id: words.slice().sort((x, y) => x.localeCompare(y, 'id')),
+    base: ['a', 'á', 'A', 'b'].map((x) => 'a'.localeCompare(x, 'en', { sensitivity: 'base' })),
+    thrown,
+    global: typeof globalThis[global],
+  };
+}`;
+
+/** What Node answers in the apps' image (its Node, locale and time zone). */
+function onNode(code) {
+  const out = execFileSync('docker', ['run', '--rm', '--network', 'none', env('NODE_IMAGE'), 'node', '-e', `${code}\nprocess.stdout.write(JSON.stringify(cases()));`], { encoding: 'utf8' });
+  return JSON.parse(out);
+}
+
+async function engines() {
+  const out = {};
+  for (const [name, code, want] of [['intl', INTL_CASES, 'intl'], ['base', BASE_CASES, 'base']]) {
+    const tgz = smallProject({
+      'package.json': JSON.stringify({ name: `engine-${name}`, main: 'server.js', dependencies: { express: '^4' } }),
+      'server.js': `const express = require('express');\nconst app = express();\n${code}\napp.get('/cases', (_req, res) => res.json(cases()));\napp.listen(3000);\n`,
+    });
+    const built = await request(`${RUNNER_A}/_wasm/build`, { method: 'POST', headers: { authorization: `Bearer ${runnerToken}` }, body: tgz });
+    if (!check(built.status === 200, `engines, ${name}: builds`, built.body.toString().slice(0, 500))) continue;
+    check(built.headers['x-wasm-engine'] === want, `engines, ${name}: built against the engine ${want === 'intl' ? 'with' : 'without'} Intl`, built.headers['x-wasm-engine']);
+    const mod = built.headers['x-module-sha256'];
+    fs.writeFileSync(path.join(MODULES, mod), built.body);
+    const pass = mintPass(KEYS, { app: name === 'intl' ? 801 : 802, ses: 899, mod, db: 'app_demo_staging_s899_000000_w' });
+    // Twice: the second request may run in the warm instance the first left.
+    const got = [];
+    for (let i = 0; i < 2; i++) {
+      const r = await request(`${RUNNER_B}/cases`, { headers: { 'x-usernode-pass': pass } });
+      got.push({ status: r.status, json: (() => { try { return JSON.parse(r.body.toString()); } catch (_) { return r.body.toString(); } })() });
+    }
+    const node = onNode(code);
+    for (const [i, r] of got.entries()) {
+      if (!check(r.status === 200, `engines, ${name}: answers (request ${i + 1})`, r)) continue;
+      const w = r.json;
+      if (name === 'intl') {
+        const different = Object.keys(node).filter((k) => JSON.stringify(node[k]) !== JSON.stringify(w[k])).map((k) => ({ k, node: node[k], wasm: w[k] }));
+        check(different.length === 0, `engines, intl: every format is Node's (request ${i + 1})`, different);
+        check(w.resolved === 'en-US/UTC', 'engines, intl: the default locale and time zone are the image\'s', w.resolved);
+      } else {
+        const different = ['sorted', 'id', 'base'].filter((k) => JSON.stringify(node[k]) !== JSON.stringify(w[k])).map((k) => ({ k, node: node[k], wasm: w[k] }));
+        check(different.length === 0, `engines, base: localeCompare sorts as Node (request ${i + 1})`, different);
+        check(/^Number\.prototype\.toLocaleString needs Intl/.test(w.thrown || ''), 'engines, base: a toLocaleString named while the app runs throws why', w.thrown);
+        check(w.global === 'undefined', 'engines, base: no Intl', w.global);
+      }
+    }
+    out[name] = { engine: built.headers['x-wasm-engine'], answers: got.map((g) => g.status) };
+  }
+  summary.engines = out;
+}
+
+// ---------------------------------------------------------------- 12: app state between requests
+
+// The app and the checks are shared with the Node copy's test
+// (state-app.js, state-checks.js; tests/homeroom-state.test.js): this
+// server.js hands the app SQL, and the runner holds the values. What only
+// the runner has (several warm instances, a resend's operation ID, a
+// process that dies) is checked here alone.
+const STATE_DEMO = `const express = require('express');
+const crypto = require('crypto');
+const { Pool } = require('pg');
+const state = require('homeroom/state');
+const app = express();
+app.use(express.json());
+const pool = new Pool();
+app.post('/api/init', async (_req, res) => { await pool.query('CREATE TABLE IF NOT EXISTS state_presses (id serial PRIMARY KEY)'); res.json({ ok: true }); });
+require('./state-app').routes(app, {
+  state,
+  boot: crypto.randomUUID(),
+  count: async () => Number((await pool.query('SELECT count(*)::int AS n FROM state_presses')).rows[0].n),
+  press: () => pool.query('INSERT INTO state_presses DEFAULT VALUES'),
+  slow: () => fetch(process.env.DEMO_SLOW_URL + '/slow?n=1').then((r) => r.json()),
+});
+app.listen(3000);
+`;
+
+async function appState() {
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'wasm-state-'));
+  fs.writeFileSync(path.join(dir, 'server.js'), STATE_DEMO);
+  fs.copyFileSync(path.join(__dirname, 'state-app.js'), path.join(dir, 'state-app.js'));
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'state-demo', main: 'server.js', dependencies: { express: '^4', pg: '^8' } }));
+  const tgz = path.join(dir, 'p.tgz');
+  execFileSync('tar', ['-C', dir, '-czf', tgz, 'server.js', 'state-app.js', 'package.json']);
+  const built = await request(`${RUNNER_A}/_wasm/build`, { method: 'POST', headers: { authorization: `Bearer ${runnerToken}` }, body: fs.readFileSync(tgz) });
+  if (!check(built.status === 200, 'state: builds', built.body.toString())) return;
+  const mod = built.headers['x-module-sha256'];
+  fs.writeFileSync(path.join(MODULES, mod), built.body);
+  // An app of its own on the sign-up sheet's database (its table is its own).
+  const a = { app: 650, ses: 302, mod, db: APPS.signup.db, name: 'State', slug: 'state' };
+  const call = async (method, p, o) => {
+    o = o || {};
+    const headers = { 'x-usernode-pass': mintPass(KEYS, { app: a.app, ses: a.ses, mod, db: a.db, env: { DEMO_SLOW_URL: env('SLOW_URL') } }) };
+    if (o.user) headers['x-usernode-token'] = mintToken(KEYS, a.app, PEOPLE[o.user], o.user);
+    if (method !== 'GET') headers['x-usernode-op'] = o.op || 'state-' + crypto.randomBytes(6).toString('hex');
+    Object.assign(headers, o.headers || {});
+    const r = await request(RUNNER_A + p, { method, headers, body: method === 'GET' ? undefined : '' });
+    let json;
+    try { json = JSON.parse(r.body.toString()); } catch (_) { json = r.body.toString(); }
+    return { status: r.status, json };
+  };
+  check((await call('POST', '/api/init')).status === 200, 'state: the app makes its table');
+
+  // Several warm instances: requests at once each take one, and reloads
+  // after a press are answered by more than one of them.
+  await Promise.all([1, 2, 3].map(() => call('GET', '/api/wait')));
+  const boots = new Set();
+  for (let i = 0; i < 6; i++) {
+    await call('POST', '/api/press');
+    boots.add((await call('GET', '/api/count')).json.boot);
+  }
+  check(boots.size >= 2, 'state: the reloads were answered by more than one warm instance', boots.size);
+
+  // The checks both backings pass.
+  const out = await require('./state-checks').run({
+    call,
+    truth: async () => Number(sql(a.db, 'SELECT count(*) FROM state_presses')),
+    check,
+    sleep,
+  });
+  out.instances = boots.size;
+
+  // incr resent by the gate (same operation ID, x-usernode-resend) counts once.
+  const op = 'hit-' + crypto.randomBytes(6).toString('hex');
+  const h1 = await call('POST', '/api/hit', { op });
+  const h2 = await call('POST', '/api/hit', { op, headers: { 'x-usernode-resend': '1' } });
+  const h3 = await call('POST', '/api/hit');
+  const hits = await call('GET', '/api/hits');
+  check(h1.json.n === 1 && h2.json.n === 1 && h3.json.n === 2 && hits.json.n === 2, 'state: an incr resent with its operation ID counts once', { h1: h1.json, h2: h2.json, h3: h3.json, hits: hits.json });
+  out.incr = [h1.json.n, h2.json.n, h3.json.n, hits.json.n];
+
+  // An app's state outlives its process.
+  const dead = await call('GET', '/api/hits', { headers: { 'x-usernode-test': 'exit-process' } });
+  const kept = await call('GET', '/api/hits');
+  check(dead.status === 500 && kept.status === 200 && kept.json.n === 2, 'state: the values outlive the app\'s process', { dead: dead.status, kept: kept.json });
+  summary.state = out;
+}
+
+// ---------------------------------------------------------------- 13: runtimes, making again, the check
+
+/** A module's sections: { id, name (custom sections), start, end, payload: [from, to] }. */
+function sectionsOf(wasm) {
+  const out = [];
+  let i = 8;
+  const leb = () => { let v = 0, s = 0, b; do { b = wasm[i++]; v += (b & 0x7f) * 2 ** s; s += 7; } while (b & 0x80); return v; };
+  while (i < wasm.length) {
+    const start = i;
+    const id = wasm[i++];
+    const size = leb();
+    const end = i + size;
+    let name;
+    if (id === 0) { const n = leb(); name = wasm.slice(i, i + n).toString(); i += n; }
+    out.push({ id, name, start, end, payload: [i, end] });
+    i = end;
+  }
+  return out;
+}
+/** The module without the custom sections whose names match `drop`. */
+function without(wasm, drop) {
+  const keep = sectionsOf(wasm).filter((s) => !(s.id === 0 && drop.test(s.name)));
+  return Buffer.concat([wasm.slice(0, 8), ...keep.map((s) => wasm.slice(s.start, s.end))]);
+}
+/** The names in a files section (usernode.files, usernode.inputs): u32le length, name, u32le length, bytes. */
+function fileNames(section) {
+  const names = [];
+  for (let i = 0; section && i < section.length;) {
+    const n = section.readUInt32LE(i); names.push(section.slice(i + 4, i + 4 + n).toString()); i += 4 + n;
+    i += 4 + section.readUInt32LE(i);
+  }
+  return names;
+}
+function custom(wasm, name) {
+  const s = sectionsOf(wasm).find((x) => x.id === 0 && x.name === name);
+  return s ? wasm.slice(s.payload[0], s.payload[1]) : null;
+}
+const metaOf = (wasm) => JSON.parse(custom(wasm, 'usernode.meta').toString());
+const sha256 = (b) => crypto.createHash('sha256').update(b).digest('hex');
+
+/** The project of this section: a dotfile it requires (dot), Intl (intl). */
+function rtProject({ dot, intl } = {}) {
+  const server = `const express = require('express');
+const os = require('os');
+const fs = require('fs');
+const path = require('path');
+const sum = require('./lib/sum');
+${dot ? "const settings = require('./.settings.js');" : "const settings = { name: 'plain' };"}
+${intl ? "const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });" : 'const money = null;'}
+const app = express();
+if (process.env.RT_SAY) console.log(process.env.RT_SAY);
+if (process.env.RT_WANT_APP && process.env.USERNODE_APP_ID !== process.env.RT_WANT_APP) throw new Error('started as app ' + process.env.USERNODE_APP_ID);
+let startRows = null;
+if (process.env.RT_START_ROW) {
+  // As an app whose start reads a row it expects (a migration's check), and exits when there is none.
+  const { Pool } = require('pg');
+  new Pool({ connectionString: process.env.DATABASE_URL }).query('SELECT 1 AS present')
+    .then((r) => { if (!r.rows[0].present) return; })
+    .catch((e) => { console.error('start failed: ' + e.message); process.exit(1); });
+}
+if (process.env.RT_LOOP_AFTER_READ) {
+  // A start that runs past its time limit once a read is answered: the check is for this.
+  const { Pool } = require('pg');
+  new Pool({ connectionString: process.env.DATABASE_URL }).query('SELECT 1 AS x').then(() => { for (;;) { /* past the time limit */ } });
+}
+if (process.env.RT_START_READ) {
+  const { Pool } = require('pg');
+  new Pool({ connectionString: process.env.DATABASE_URL }).query('SELECT 1 AS x').then((r) => { startRows = r.rows.length; console.log('start read rows=' + startRows); });
+}
+if (process.env.RT_THROW_START) throw new Error('rt start failed on purpose');
+if (process.env.RT_EXIT_START) process.exit(3);
+app.get('/info', (_req, res) => res.json({
+  host: os.hostname(), sum: sum(2, 3), settings: settings.name, env: process.env.USERNODE_ENV,
+  note: fs.readFileSync(path.join(__dirname, 'public', 'note.txt'), 'utf8').trim(), money: money ? money.format(1234.5) : null,
+}));
+app.listen(3000);
+`;
+  const files = {
+    'package.json': JSON.stringify({ name: 'rt', main: 'server.js', dependencies: { express: '^4', pg: '^8' } }),
+    'server.js': server,
+    'lib/sum.js': 'module.exports = (a, b) => a + b;\n',
+    'public/note.txt': 'kept as written\n',
+  };
+  if (dot) files['.settings.js'] = "module.exports = { name: 'from a dotfile' };\n";
+  return smallProject(files);
+}
+
+async function buildOn(base, tgz, extra) {
+  return request(`${base}/_wasm/build`, { method: 'POST', headers: Object.assign({ authorization: `Bearer ${runnerToken}` }, extra || {}), body: tgz });
+}
+async function checkOn(base, body, token) {
+  const headers = { 'content-type': 'application/json' };
+  if (token !== null) headers.authorization = `Bearer ${token || (base === process.env.RUNNER_C ? prodToken : runnerToken)}`;
+  const r = await request(`${base}/_wasm/check`, { method: 'POST', headers, body: typeof body === 'string' ? body : JSON.stringify(body) });
+  let json = null;
+  try { json = JSON.parse(r.body.toString()); } catch (_) { /* a module */ }
+  return { status: r.status, headers: r.headers, body: r.body, json };
+}
+const jsonOf = (r) => { try { return JSON.parse(r.body.toString()); } catch (_) { return r.body.toString(); } };
+/** JSON lines a container wrote (both streams). */
+function containerLines(name) {
+  const out = execFileSync('sh', ['-c', `docker logs ${name} 2>&1`], { encoding: 'utf8', maxBuffer: 64 << 20 });
+  return out.split('\n').filter((l) => l.startsWith('{')).map((l) => { try { return JSON.parse(l); } catch (_) { return null; } }).filter(Boolean);
+}
+/** The module endpoint's requests, and a runner's log lines, from `since` (a count) on. */
+const moduleRequests = (since = 0) => containerLines(`${env('CONTAINER_PREFIX')}-modules`).filter((l) => l.url !== undefined).slice(since);
+const runnerLines = (container, msg) => containerLines(container).filter((l) => l.msg === msg);
+/** A request to an app on the production side's runner C: a production pass. */
+async function onProduction(base, mod, p, app = 501) {
+  const pass = mintPass(KEYS, { app, ses: 0, mod, db: 'app_rt' });
+  return request(base + p, { headers: { 'x-usernode-pass': pass } });
+}
+/** Javy 9.1.0 (in the image's tools stage) on `bundle`, against the engine named. */
+function javy(bundle, engine) {
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'wasm-javy-'));
+  fs.chmodSync(dir, 0o777);
+  fs.writeFileSync(path.join(dir, 'bundle.js'), bundle);
+  const plugin = engine === 'intl' ? '/opt/wasm/plugin-intl.wasm' : '/opt/wasm/plugin.wasm';
+  execFileSync('docker', ['run', '--rm', '--network', 'none', '-v', `${dir}:/w`, env('TOOLS_IMAGE'),
+    'javy', 'build', '-C', 'dynamic=y', '-C', `plugin=${plugin}`, '-C', 'source=omitted', '-o', '/w/javy.wasm', '/w/bundle.js'], { stdio: ['ignore', 'ignore', 'inherit'] });
+  return fs.readFileSync(path.join(dir, 'javy.wasm'));
+}
+
+async function runtimes() {
+  const out = {};
+  const RUNNER_C = env('RUNNER_C');
+  const C = `${env('CONTAINER_PREFIX')}-runner-c`;
+  const [hA, hC] = [await health(RUNNER_A), await health(RUNNER_C)];
+  check(/^[0-9a-f]{16}$/.test(hA.runtime || '') && /^[0-9a-f]{16}$/.test(hC.runtime || ''), 'runtimes: /health names the runtime', { a: hA.runtime, c: hC.runtime });
+  check(hA.runtime !== hC.runtime, 'runtimes: image B (one adapter changed) has another runtime id', { a: hA.runtime, c: hC.runtime });
+  check(hA.engine === hC.engine, 'runtimes: and the same engine', { a: hA.engine, c: hC.engine });
+  out.runtime = { a: hA.runtime, c: hC.runtime, engine: hA.engine };
+
+  // The wrapper is Javy's, byte for byte, for a real bundle on each engine.
+  out.wrapper = {};
+  for (const intl of [false, true]) {
+    const name = intl ? 'intl' : 'base';
+    const tgz = rtProject({ intl });
+    const built = await buildOn(RUNNER_A, tgz);
+    if (!check(built.status === 200, `runtimes, ${name}: builds`, built.body.toString().slice(0, 300))) continue;
+    check(built.headers['x-wasm-runtime'] === hA.runtime, `runtimes, ${name}: the build names its runtime`, built.headers['x-wasm-runtime']);
+    check(built.headers['x-wasm-engine'] === name, `runtimes, ${name}: its engine`, built.headers['x-wasm-engine']);
+    const bundle = await buildOn(RUNNER_A, tgz, { 'x-usernode-test': 'bundle' });
+    if (!check(bundle.status === 200 && /javascript/.test(bundle.headers['content-type']), `runtimes, ${name}: the bundle hook answers the bundle`, bundle.headers['content-type'])) continue;
+    // Javy adds a `producers` section, which the runner leaves out; nothing else may differ.
+    const javyOut = javy(bundle.body, name);
+    const extra = sectionsOf(javyOut).filter((x) => x.id === 0).map((x) => x.name);
+    check(extra.join() === 'producers', `runtimes, ${name}: Javy's only custom section is producers`, extra);
+    const theirs = without(javyOut, /^producers$/);
+    const ours = without(built.body, /^usernode\./);
+    check(Buffer.compare(ours, theirs) === 0, `runtimes, ${name}: the runner's wrapper is Javy's`, { ours: ours.length, javy: theirs.length, javy_sha: sha256(theirs), ours_sha: sha256(ours) });
+    const meta = metaOf(built.body);
+    check(meta.v === 2 && meta.runtime === hA.runtime && meta.entry === 'server.js' && meta.from === undefined && meta.engine === hA.engine && typeof meta.abi === 'number', `runtimes, ${name}: meta v2`, meta);
+    out.wrapper[name] = { bytes: theirs.length, identical: Buffer.compare(ours, theirs) === 0 };
+  }
+
+  // A's module (with a dotfile it requires: usernode.inputs) on runner C, of another runtime.
+  const dotted = await buildOn(RUNNER_A, rtProject({ dot: true }));
+  if (!check(dotted.status === 200, 'runtimes: the project with a dotfile builds', dotted.body.toString().slice(0, 300))) return;
+  const M = dotted.headers['x-module-sha256'];
+  fs.writeFileSync(path.join(MODULES, M), dotted.body);
+  const inputs = fileNames(custom(dotted.body, 'usernode.inputs'));
+  const files = fileNames(custom(dotted.body, 'usernode.files'));
+  check(inputs.join() === '.settings.js', 'runtimes: the dotfile is kept in usernode.inputs', inputs);
+  check(!files.includes('.settings.js') && files.includes('server.js') && files.includes('lib/sum.js'), 'runtimes: and not among the files the app sees', files);
+  const onA = await wasmFetch(RUNNER_A, { app: 501, ses: 501, mod: M, db: 'app_rt_staging_s501_000501_w' }, 'GET', '/info', 'alice');
+  check(onA.status === 200 && JSON.parse(onA.text).host === 'wasm' && JSON.parse(onA.text).settings === 'from a dotfile', 'runtimes: A serves its module', onA);
+  let seen = moduleRequests().length;
+  const onC = await onProduction(RUNNER_C, M, '/info');
+  const cj = jsonOf(onC);
+  check(onC.status === 200 && cj.host === 'runtime-b', "runtimes: C serves A's module, made again with C's adapters", { status: onC.status, body: cj });
+  check(cj.settings === 'from a dotfile' && cj.sum === 5 && cj.note === 'kept as written' && cj.env === 'production', 'runtimes: the made module keeps the dotfile, the files and the env', cj);
+  const asked = moduleRequests(seen).filter((r) => r.url === `/${M}`);
+  check(asked.length === 1 && asked[0].runtime === hC.runtime && asked[0].status === 200, 'runtimes: C asked once, naming its runtime in x-wasm-runtime', asked);
+  check(moduleRequests().every((r) => !r.url.includes('?')), 'runtimes: no module request carries a query string', moduleRequests().filter((r) => r.url.includes('?')));
+  await sleep(300);
+  const made = runnerLines(C, 'made').filter((l) => l.from === M);
+  check(made.length === 1 && made[0].runtime === hC.runtime, 'runtimes: C made it once', made);
+  out.made_on_c = made[0] && { ms: made[0].ms, bundle_ms: made[0].bundle_ms, compile_ms: made[0].compile_ms, wrap_ms: made[0].wrap_ms, inputs: made[0].inputs };
+
+  // The check: on A, the module itself; on C (production's side, a dead data address), a made module.
+  const ckA = await checkOn(RUNNER_A, { mod: M, app: 501 });
+  check(ckA.status === 200 && sha256(ckA.body) === M && ckA.headers['x-module-sha256'] === M && ckA.headers['x-made-from'] === M && ckA.headers['x-wasm-runtime'] === hA.runtime
+    && ckA.headers['x-wasm-check'] === 'started' && ckA.headers['x-wasm-check-reason'] === undefined,
+    'check on A: 200 with the module itself, started', { status: ckA.status, json: ckA.json, headers: ckA.headers });
+  const ckC = await checkOn(RUNNER_C, { mod: M, app: 501, env: { RT_START_READ: '1' } });
+  const madeSha = ckC.headers['x-module-sha256'];
+  check(ckC.status === 200 && madeSha !== M && sha256(ckC.body) === madeSha && ckC.headers['x-made-from'] === M && ckC.headers['x-wasm-runtime'] === hC.runtime
+    && ckC.headers['x-wasm-check'] === 'started',
+    'check on C: 200 with a made module, started (a start read on a dead data address that got no rows)', { status: ckC.status, json: ckC.json, headers: ckC.headers });
+  if (ckC.status === 200) {
+    const meta = metaOf(ckC.body);
+    check(meta.v === 2 && meta.from === M && meta.runtime === hC.runtime && meta.entry === 'server.js', "check on C: the made module's meta names where it came from", meta);
+    check(Buffer.compare(custom(ckC.body, 'usernode.files'), custom(dotted.body, 'usernode.files')) === 0
+      && Buffer.compare(custom(ckC.body, 'usernode.inputs'), custom(dotted.body, 'usernode.inputs')) === 0, 'check on C: files and inputs go into the made module unchanged');
+    // Kept by the platform under made/: C, restarted, takes it without making it again.
+    fs.mkdirSync(path.join(MODULES, 'made'), { recursive: true });
+    fs.writeFileSync(path.join(MODULES, 'made', `${M}.${hC.runtime}`), ckC.body);
+    // A container's log outlives a restart: only what comes after counts.
+    const [madeBefore, loadedBefore] = [runnerLines(C, 'made').length, runnerLines(C, 'module loaded').length];
+    execFileSync('docker', ['restart', C], { stdio: 'ignore' });
+    check(await waitHealthy(RUNNER_C), 'runtimes: C restarts');
+    seen = moduleRequests().length;
+    const again = await onProduction(RUNNER_C, M, '/info');
+    check(again.status === 200 && jsonOf(again).host === 'runtime-b', 'runtimes: after a restart, C serves the stored made module', { status: again.status, body: jsonOf(again) });
+    const sent = moduleRequests(seen).filter((r) => r.url === `/${M}`);
+    check(sent.length === 1 && sent[0].sent === madeSha, 'runtimes: the endpoint sent the made module', sent);
+    await sleep(300);
+    check(runnerLines(C, 'made').slice(madeBefore).filter((l) => l.from === M).length === 0, 'runtimes: C did not make it again');
+    const loaded = runnerLines(C, 'module loaded').slice(loadedBefore).filter((l) => l.mod === M);
+    check(loaded.length === 1 && loaded[0].made === madeSha, 'runtimes: C loaded it as made', loaded);
+  }
+
+  // A made module that is not this one's (here A's own module stored for another): refused, made on C.
+  const plain = await buildOn(RUNNER_A, rtProject({}));
+  const P = plain.headers['x-module-sha256'];
+  fs.writeFileSync(path.join(MODULES, P), plain.body);
+  fs.writeFileSync(path.join(MODULES, 'made', `${P}.${hC.runtime}`), dotted.body);
+  seen = moduleRequests().length;
+  const wrong = await checkOn(RUNNER_C, { mod: P, app: 502 });
+  check(wrong.status === 200 && wrong.headers['x-made-from'] === P && metaOf(wrong.body).from === P, 'runtimes: a wrong made module is refused and the module made on the runner', { status: wrong.status, json: wrong.json });
+  const two = moduleRequests(seen).filter((r) => r.url === `/${P}`);
+  check(two.length === 2 && two[0].runtime === hC.runtime && two[1].runtime === null && two[1].sent === P, 'runtimes: then fetched without the runtime', two);
+  await sleep(300);
+  check(runnerLines(C, 'a made module was refused; making it here').some((l) => l.mod === P), 'runtimes: C says why it refused the made module');
+
+  // What the check refuses: a start that throws before any read (with what it printed), exits or makes no app.
+  const thrown = await checkOn(RUNNER_A, { mod: M, env: { RT_THROW_START: '1', RT_SAY: 'starting rt' } });
+  check(thrown.status === 422 && /rt start failed on purpose/.test(thrown.json && thrown.json.reason) && /starting rt/.test(thrown.json && thrown.json.log),
+    'check: a start that throws before any read is 422 with the error and what it printed', thrown.json);
+  // A start that fails only after a read got no rows (there is no database here) cannot be judged: 200, inconclusive.
+  for (const [what, extra] of [['exits when a row it reads is missing', { RT_START_ROW: '1' }], ['throws after a read got no rows', { RT_START_READ: '1', RT_THROW_START: '1' }]]) {
+    const r = await checkOn(RUNNER_A, { mod: M, env: extra });
+    check(r.status === 200 && r.headers['x-wasm-check'] === 'inconclusive' && sha256(r.body) === M && r.headers['x-module-sha256'] === M && r.headers['x-made-from'] === M,
+      `check: a start that ${what}: 200 inconclusive, with the module`, { status: r.status, json: r.json, check: r.headers['x-wasm-check'] });
+    const why = String(r.headers['x-wasm-check-reason'] || '');
+    check(why.length > 0 && why.length <= 300 && /^[\x20-\x7e]+$/.test(why) && (extra.RT_START_ROW ? /process\.exit\(1\)/ : /rt start failed on purpose/).test(why),
+      `check: a start that ${what}: x-wasm-check-reason names the error`, why);
+    out[extra.RT_START_ROW ? 'inconclusive_row' : 'inconclusive_throw'] = why;
+  }
+  // A start that runs past its time limit after a read got no rows: still 422.
+  const looped = await checkOn(RUNNER_A, { mod: M, env: { RT_LOOP_AFTER_READ: '1' } });
+  check(looped.status === 422 && looped.headers['x-wasm-check'] === undefined && /did not start/.test(looped.json && looped.json.reason),
+    'check: a start past its time limit after a read got no rows is 422', { status: looped.status, json: looped.json });
+  out.loop_after_read = looped.json && looped.json.reason;
+  // Made on C (another runtime), an inconclusive start still answers the made module.
+  const rowC = await checkOn(RUNNER_C, { mod: M, env: { RT_START_ROW: '1' } });
+  check(rowC.status === 200 && rowC.headers['x-wasm-check'] === 'inconclusive' && rowC.headers['x-module-sha256'] === madeSha && metaOf(rowC.body).from === M,
+    'check on C: an inconclusive start answers the made module', { status: rowC.status, json: rowC.json, check: rowC.headers['x-wasm-check'] });
+  const exited = await checkOn(RUNNER_A, { mod: M, env: { RT_EXIT_START: '1' } });
+  check(exited.status === 422 && /process\.exit\(3\)/.test(exited.json && exited.json.reason), 'check: a start that exits is 422', exited.json);
+  // It reads first: no app made is 422 even after a read got no rows.
+  const noApp = await buildOn(RUNNER_A, smallProject({
+    'package.json': JSON.stringify({ name: 'no-app', main: 'server.js', dependencies: { pg: '^8' } }),
+    'server.js': "const { Pool } = require('pg');\nnew Pool({ connectionString: process.env.DATABASE_URL }).query('SELECT 1 AS x').then((r) => console.log('nothing to serve, rows=' + r.rows.length));\n",
+  }));
+  if (check(noApp.status === 200, 'check: a project with no app builds', noApp.body.toString().slice(0, 300))) {
+    const nm = noApp.headers['x-module-sha256'];
+    fs.writeFileSync(path.join(MODULES, nm), noApp.body);
+    const r = await checkOn(RUNNER_A, { mod: nm });
+    check(r.status === 422 && r.headers['x-wasm-check'] === undefined && /no Express app/.test(r.json && r.json.reason) && /nothing to serve, rows=0/.test(r.json && r.json.log),
+      'check: a start with no app is 422, even after a read got no rows', r.json);
+  }
+  const noToken = await checkOn(RUNNER_A, { mod: M }, null);
+  check(noToken.status === 401, 'check: no token, 401', noToken.status);
+  const badBody = await checkOn(RUNNER_A, '{"mod": 3');
+  check(badBody.status === 400, 'check: a body that is not a check, 400', badBody.status);
+  const notSha = await checkOn(RUNNER_A, { mod: 'abc' });
+  check(notSha.status === 400, 'check: a mod that is not a SHA-256, 400', notSha.status);
+  // An unknown module is 422, and remembered: the second check does not ask again.
+  const unknownSha = crypto.randomBytes(32).toString('hex');
+  seen = moduleRequests().length;
+  const u1 = await checkOn(RUNNER_A, { mod: unknownSha });
+  const u2 = await checkOn(RUNNER_A, { mod: unknownSha });
+  check(u1.status === 422 && u2.status === 422, 'check: an unknown module, 422', [u1.json, u2.json]);
+  check(moduleRequests(seen).filter((r) => r.url === `/${unknownSha}`).length === 1, 'runtimes: a failure is remembered (one fetch for two checks)');
+  check((await health(RUNNER_A)).failures >= 1, '/health counts the failures remembered');
+
+  // A version 1 module, built by the runner from before this change.
+  let v1Module = null;
+  if (process.env.RUNNER_OLD) {
+    const OLD = process.env.RUNNER_OLD;
+    const hOld = await health(OLD);
+    out.old = { engine: hOld.engine, same_engine: hOld.engine === hA.engine };
+    const v1 = await buildOn(OLD, rtProject({}));
+    if (check(v1.status === 200, 'v1: the old runner builds', v1.body.toString().slice(0, 300))) {
+      const V = v1.headers['x-module-sha256'];
+      fs.writeFileSync(path.join(MODULES, V), v1.body);
+      v1Module = { sha: V, bytes: v1.body };
+      const meta = metaOf(v1.body);
+      check(meta.v === undefined && meta.runtime === undefined && meta.entry === 'server.js', 'v1: its meta is version 1', meta);
+      const a = { app: 503, ses: 503, mod: V, db: 'app_rt_staging_s503_000503_w' };
+      const there = await wasmFetch(OLD, a, 'GET', '/info', 'alice');
+      const here = await wasmFetch(RUNNER_A, a, 'GET', '/info', 'alice');
+      check(there.status === 200 && here.status === 200 && here.text === there.text, 'v1: made again on A, it answers as on the old runner', { old: there, a: here });
+      const ck = await checkOn(RUNNER_A, { mod: V });
+      check(ck.status === 200 && ck.headers['x-made-from'] === V && metaOf(ck.body).from === V && metaOf(ck.body).runtime === hA.runtime, 'v1: the check on A answers a made module', { status: ck.status, json: ck.json });
+      out.old.v1 = { bytes: v1.body.length, made_bytes: ck.body.length };
+    }
+    const v1dot = await buildOn(OLD, rtProject({ dot: true }));
+    if (check(v1dot.status === 200, 'v1: the old runner builds the project with a dotfile', v1dot.body.toString().slice(0, 300))) {
+      const D = v1dot.headers['x-module-sha256'];
+      fs.writeFileSync(path.join(MODULES, D), v1dot.body);
+      const ck = await checkOn(RUNNER_A, { mod: D });
+      check(ck.status === 422 && /\.settings\.js/.test(ck.json && ck.json.reason), 'v1: a module whose dotfile it did not keep cannot be made: 422 naming it', ck.json);
+      out.old.v1_dotfile = ck.json;
+    }
+    // What the old runner does with a version 2 module (reported, not checked).
+    const v2 = await wasmFetch(OLD, { app: 504, ses: 504, mod: M, db: 'app_rt_staging_s504_000504_w' }, 'GET', '/info', 'alice');
+    out.old.v2_module = { status: v2.status, body: v2.text.slice(0, 300) };
+  }
+  summary.runtimes = out;
+  await platformSide({ M, moduleA: dotted.body, madeSha, hA, hC, v1Module });
+}
+
+// ---------------------------------------------------------------- 14: the platform's code against these runners
+
+async function platformSide({ M, moduleA, madeSha, hA, hC, v1Module }) {
+  const out = {};
+  // The platform reads WASM_PROD_PASS_KEY when it needs production's runner token; here the test's pass key.
+  process.env.WASM_PROD_PASS_KEY = passPem(KEYS);
+  delete process.env.WASM_PASS_KEY;
+  const platform = require(path.join(__dirname, '..', '..', '..', 'src', 'services', 'wasm-runtime.js'));
+  const RUNNER_C = env('RUNNER_C');
+  // 1. What made a module, read from the module itself.
+  const meta = platform.moduleMeta(moduleA);
+  check(meta && meta.v === 2 && meta.runtime === hA.runtime && meta.entry === 'server.js' && meta.from === undefined, "platform: moduleMeta reads the runner's v2 meta", meta);
+  check(platform.moduleRuntime(moduleA) === hA.runtime, "platform: moduleRuntime is A's /health runtime", platform.moduleRuntime(moduleA));
+  if (v1Module) {
+    const m1 = platform.moduleMeta(v1Module.bytes);
+    check(m1 && m1.v === undefined && m1.entry === 'server.js' && typeof m1.abi === 'number', 'platform: moduleMeta reads a version 1 meta', m1);
+    check(platform.moduleRuntime(v1Module.bytes) === null, 'platform: moduleRuntime is null for a version 1 module');
+  }
+  // 2. checkModule on runner C (production's side, another runtime): the made module, started, the app sent.
+  const ok = await platform.checkModule({ origin: RUNNER_C, mod: M, app: 501, env: { RT_WANT_APP: '501' }, runtime: hC.runtime });
+  check(ok.ok === true && ok.runtime === hC.runtime && ok.made === true && ok.sha === madeSha && ok.check === 'started' && ok.checkReason === null
+    && platform.moduleMeta(ok.bytes).from === M, 'platform: checkModule on C answers the made module, started', Object.assign({}, ok, { bytes: undefined }));
+  const otherApp = await platform.checkModule({ origin: RUNNER_C, mod: M, app: 502, env: { RT_WANT_APP: '501' }, runtime: hC.runtime });
+  check(otherApp.ok === false && otherApp.refused === true && /started as app 502/.test(otherApp.reason), 'platform: the app it sends reaches the app (another app id is seen)', otherApp);
+  // 3. Inconclusive: passes, with the reason.
+  const inc = await platform.checkModule({ origin: RUNNER_C, mod: M, app: 501, env: { RT_START_ROW: '1' }, runtime: hC.runtime });
+  check(inc.ok === true && inc.check === 'inconclusive' && /process\.exit\(1\)/.test(inc.checkReason || ''), 'platform: checkModule takes an inconclusive start as a pass, with its reason', Object.assign({}, inc, { bytes: undefined }));
+  // 4. A start that throws before any read: refused.
+  const bad = await platform.checkModule({ origin: RUNNER_C, mod: M, app: 501, env: { RT_THROW_START: '1' }, runtime: hC.runtime });
+  check(bad.ok === false && bad.refused === true && /rt start failed on purpose/.test(bad.reason), 'platform: checkModule refuses a start that throws before any read', bad);
+  // The answer is checked against the runtime asked for, and a module of A's runtime is A's own.
+  const wrongRuntime = await platform.checkModule({ origin: RUNNER_C, mod: M, app: 501, runtime: hA.runtime });
+  check(wrongRuntime.ok === false && wrongRuntime.refused === false && /runtime/.test(wrongRuntime.reason), "platform: checkModule refuses an answer for another runtime than the one asked", wrongRuntime);
+  if (v1Module) {
+    const v1c = await platform.checkModule({ origin: RUNNER_C, mod: v1Module.sha, app: 503, runtime: hC.runtime });
+    check(v1c.ok === true && v1c.made === true && v1c.runtime === hC.runtime && platform.moduleMeta(v1c.bytes).from === v1Module.sha, 'platform: checkModule on C makes a version 1 module again', Object.assign({}, v1c, { bytes: undefined }));
+  }
+  out.started = { made: ok.made, runtime: ok.runtime, check: ok.check };
+  out.inconclusive = inc.checkReason;
+  out.refused = bad.reason;
+  summary.platform = out;
 }
 
 // ---------------------------------------------------------------- 10: a process for each app
@@ -838,9 +1433,10 @@ async function memory() {
     await stylesheetBuilds();
     await setup('grocery');
     await setup('signup');
-    // The data service refuses a pass whose database is not a twin: every query fails, the app answers 500.
+    // A preview pass whose database is not a twin is refused by the runner before the app runs
+    // (main.rs, since the production switch); the data service would refuse its queries too.
     const bad = await request(`${RUNNER_A}/api/list`, { headers: { 'x-usernode-pass': mintPass(KEYS, { app: 201, ses: 301, mod: APPS.grocery.mod, db: 'postgres', user: 7 }), 'x-usernode-token': mintToken(KEYS, 201, 7, 'alice') } });
-    check(bad.status === 500, 'a pass naming a database that is not a twin: the data service refuses its queries', `${bad.status} ${bad.body}`);
+    check(bad.status === 502 && /pass refused/.test(bad.body), 'a pass naming a database that is not a twin: the runner refuses it', `${bad.status} ${bad.body}`);
     // A pass edited after signing (another app) keeps its old signature: refused.
     const good = mintPass(KEYS, { app: 201, ses: 301, mod: APPS.grocery.mod, db: APPS.grocery.db });
     const [, sig] = good.split('.');
@@ -857,6 +1453,9 @@ async function memory() {
     await race('node');
     await race('wasm');
     await demo();
+    await engines();
+    await appState();
+    await runtimes();
     if (APPS.ww) await worldWeather();
     if (process.env.BENCH === '1') await bench();
   } catch (e) {

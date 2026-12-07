@@ -3,7 +3,7 @@ import { useEffect, useRef, useSyncExternalStore } from 'react';
 import * as api from './api';
 import { WORK_CHANGED_EVENT } from './bot-shared';
 import { handleEvent } from './store';
-import type { HomeroomBotActivity, HomeroomBotGoesLive, HomeroomBotReadyNow } from './types';
+import type { HomeroomBotActivity, HomeroomBotDraftNow, HomeroomBotGoesLive, HomeroomBotReadyNow } from './types';
 
 /*
  * #3736: the state of the activity cards in the Homeroom bot's DM
@@ -36,6 +36,8 @@ export interface BotActivitySnapshot {
   cards: ReadonlyMap<number, HomeroomBotActivity>;
   /** The ready cards' changes as they stand now, by message id. */
   ready: ReadonlyMap<number, HomeroomBotReadyNow>;
+  /** 7 Dec 2026: the drafts' proposals as they stand now, by the proposal's session id. */
+  drafts: ReadonlyMap<number, HomeroomBotDraftNow>;
   /** The first read has landed. */
   loaded: boolean;
   /** The last read failed (what was read before is kept). */
@@ -44,7 +46,7 @@ export interface BotActivitySnapshot {
   landed: number;
 }
 
-const EMPTY: BotActivitySnapshot = { cards: new Map(), ready: new Map(), loaded: false, failed: false, landed: 0 };
+const EMPTY: BotActivitySnapshot = { cards: new Map(), ready: new Map(), drafts: new Map(), loaded: false, failed: false, landed: 0 };
 let snapshot: BotActivitySnapshot = EMPTY;
 const listeners = new Set<() => void>();
 
@@ -78,11 +80,13 @@ export function readsAsked(): number {
 /** Read every card's state again. `fresh`: past the worker's offline copy. */
 export function loadBotActivity({ fresh = true }: { fresh?: boolean } = {}): Promise<void> {
   const mine = ++seq;
-  const run: Promise<void> = api.getHomeroomBotActivity({ fresh }).then(({ cards, ready }) => {
+  const run: Promise<void> = api.getHomeroomBotActivity({ fresh }).then(({ cards, ready, drafts }) => {
     if (mine !== seq) return;
     publish({
       cards: new Map(cards.map((card) => [card.messageId, card])),
       ready: new Map(ready.map((entry) => [entry.messageId, entry])),
+      // A server that lists no drafts (7 Dec 2026) leaves the cards alone.
+      drafts: new Map((drafts || []).map((entry) => [entry.sessionId, entry])),
       loaded: true, failed: false, landed: mine,
     });
   }).catch(() => {

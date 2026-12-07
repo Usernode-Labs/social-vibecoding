@@ -131,7 +131,12 @@ Ordered by how badly an agent working offline gets each one wrong.
    in previews: never the users who opened the app, never fake people.
 9. **Install a SIGTERM/SIGINT shutdown handler** that stops accepting
    connections, drains for ~3 seconds, closes the pool and exits. For
-   Dockerfile builds, use exec-form `CMD ["node", "server.js"]`.
+   Dockerfile builds, use exec-form `CMD ["node", "server.js"]`. The
+   server restarts at every release and wake, so state lives in the
+   database: memory is a cache (what one request keeps for the next goes
+   through `homeroom/state`, never a module variable), the local disk is
+   gone at the next restart (files go through file storage), and start-up
+   makes no outside calls or heavy work. See "Server state and start-up".
 10. **`BUILD_ENGINE=auto`:** BuildKit prefers `Dockerfile.kubernetes`, then
     `Dockerfile`; otherwise kpack. Use a numeric non-root `USER` and writable
     app paths. Keep npm scripts/lockfile for kpack.
@@ -564,6 +569,51 @@ Apps generated before this convention may have no application-level drain.
 Do not rely on an init process or the runtime to close their transactions.
 **Adopt the handler above the next time you edit an app's `server.js`**, the same way
 the chromeless-deep-link convention is adopted.
+
+## Server state and start-up
+
+The server keeps nothing it needs between requests, and starts quickly.
+It restarts at every release and every wake from sleep, and two copies
+serve at once while a release rolls out.
+
+- **State lives in the database.** A value the server holds in memory is a
+  cache: the next request may find it empty or out of date. Keep in
+  Postgres anything that must survive or hold exactly (money, a vote, a
+  booking), and treat what memory holds as something you can rebuild
+  from it.
+- **Nothing in module variables between requests.** A module-level `Map`,
+  a counter, a cache object or the list of who is online belongs to one
+  copy of the server, and copies that serve together drift apart. What the
+  server keeps for its next requests goes through `homeroom/state`, which
+  Homeroom provides to every app's server: nothing to install, nothing to
+  copy, nothing to mount. The same code works wherever the app runs:
+
+  ```js
+  const state = require('homeroom/state'); // or: import state from 'homeroom/state'
+  // A cache of the app's own rows: dropped after every write the app answers.
+  const top = await state.cached('top', { ttlMs: 10_000 }, async () =>
+    (await pool.query('SELECT id, name, score FROM players ORDER BY score DESC LIMIT 20')).rows);
+  // A rate limit: 10 a minute per person.
+  if (await state.incr(`ask:${req.user.id}`, 1, { ttlMs: 60_000 }) > 10) return res.status(429).end();
+  ```
+
+  Values are JSON, every entry has a time to live (`ttlMs`, at most a
+  day), and all of them are gone at a restart, so they are never the only
+  copy of anything. `cached` takes `scope: 'user'` for an answer that
+  differs per person, and `onWrite: 'keep'` for an outside service's answer,
+  which the app's own writes do not change. The other operations are
+  `get`, `set`, `del`, `incr`, `setIfAbsent` and `list(prefix)`. It is
+  there only when the server runs on Homeroom: a plain `node server.js`
+  elsewhere does not have it.
+- **Not on local disk either.** The disk is gone at the next restart and is
+  not shared between copies. A file people upload, or one the server makes,
+  goes through the platform's file storage ("App file storage"), and its URL
+  goes in the database.
+- **Start-up is cheap.** A visitor waits while the server starts after a
+  sleep, so the code that runs when it loads makes no outside calls, reads
+  no large tables and does no heavy computing: load what a request needs
+  when that request needs it. Schema work runs only when it changed (see
+  "Database").
 
 ## Staging vs production — `USERNODE_ENV`
 

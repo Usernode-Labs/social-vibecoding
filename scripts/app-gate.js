@@ -56,6 +56,9 @@ const offlineCache = require('../src/services/offline-cache');
 // Dependency-free too: what a search engine is told about an app host's answers.
 const searchRobots = require('../src/services/search-robots');
 const { createActivity } = require('../src/services/gateway-activity');
+// Which runner serves a Wasm app database: the one the platform's own calls
+// reach too (src/services/wasm-runner-choice.js).
+const { highestFor, routeKey } = require('../src/services/wasm-runner-choice');
 
 // The same stripping the Caddyfile does with a header_up replacement: the
 // access cookie, the anonymous marker and the sign-in hop's state
@@ -93,11 +96,14 @@ const GATE_HEADERS = ['x-usernode-identity', 'x-usernode-upstream', 'x-usernode-
 // A Wasm twin's request is held whole so it can be sent again: the largest.
 const WASM_MAX_BODY = 10 * 1024 * 1024;
 // A runner that has not accepted the connection by then is taken as gone,
-// and one that has not begun its answer by then too (an app's own time limit
-// is far shorter); either way the request is sent once more, to another
-// runner, and the failed one is passed over for a while.
+// and one that has not begun its answer by then too; either way the request
+// is sent once more, to another runner, and the failed one is passed over for
+// a while. The answer's wait outlasts the runner's own limit on a request
+// (WASM_REQUEST_TIMEOUT_MS, 280 s): a runner that is working always answers
+// first, if only with its 504, so a slow request (an app waiting on a long AI
+// answer) is never run a second time. Under the ingress's 300 s.
 const WASM_CONNECT_MS = 2000;
-const WASM_ANSWER_MS = 30_000;
+const WASM_ANSWER_MS = 290_000;
 const WASM_PASS_OVER_MS = 30_000;
 // The runners one by one: a headless Service beside the runner Service
 // (services/kubernetes.js), whose addresses are the ready runners'. Looked up
@@ -240,19 +246,6 @@ function anonymousRead(req) {
   return true;
 }
 
-// The runner that ranks highest for `twin` (rendezvous hashing): the same
-// twin and the same runners give the same one on every gate, and a runner
-// that comes or goes moves only the twins that ranked it first.
-function highestFor(twin, addrs) {
-  let best = null;
-  let bestScore = -1;
-  for (const addr of addrs) {
-    const score = crypto.createHash('sha256').update(`${twin}\n${addr}`).digest().readUInt32BE(0);
-    if (score > bestScore || (score === bestScore && addr < best)) { best = addr; bestScore = score; }
-  }
-  return best;
-}
-
 function createGate({
   platformUrl,
   upstreamDomain = '',
@@ -317,40 +310,42 @@ function createGate({
     if (hit && Date.now() - hit.at >= wasmRecheckMs) runnerAddrs.delete(name);
   }
   // A runner for this send: not one passed over, and not `avoid` (the one the
-  // first send went to). Of those, the one that ranks highest for `twin`
-  // (rendezvous hashing): every request of one twin goes to the same runner,
-  // which keeps its pages' live updates (runtime/wasm/README.md), and a
-  // runner that comes or goes moves only its own share of twins. A resend
+  // first send went to). Of those, the one that ranks highest for `key`, the
+  // app database the pass names (wasm-runner-choice.js): every request of one
+  // app database goes to the same runner, which keeps its pages' live updates
+  // (runtime/wasm/README.md), whatever host it came in on, and a runner that
+  // comes or goes moves only its own share of databases. A resend
   // never goes back to `avoid`: with no other runner listed (a replaced
   // runner's successor not in the list yet), it takes the Service address,
   // which reaches only ready runners.
   // null: the Service address.
-  async function pickRunner(name, avoid = null, twin = '') {
+  async function pickRunner(name, avoid = null, key = '') {
     const now = Date.now();
     const all = await runnersOf(name);
     const fresh = all.filter((a) => !(passedOver.get(a) > now));
     const pool = (fresh.length ? fresh : all).filter((a) => a !== avoid);
     const choices = pool.length || avoid ? pool : all;
-    return choices.length ? highestFor(twin, choices) : null;
+    return choices.length ? highestFor(key, choices) : null;
   }
 
-  // The live-update streams this gate holds open to the runners, by twin.
-  // When a twin's requests move to another runner (one passed over, or the
+  // The live-update streams this gate holds open to the runners, by app
+  // database (the key pickRunner routes by).
+  // When a database's requests move to another runner (one passed over, or the
   // runners changed), its streams on the old one would no longer hear its
   // writes: they are ended, and their pages reconnect to the new one.
-  const wasmStreams = new Map(); // twin -> Map(end -> runner address)
-  function moveStreams(twin, addr) {
-    const open = wasmStreams.get(twin);
+  const wasmStreams = new Map(); // app database -> Map(end -> runner address)
+  function moveStreams(key, addr) {
+    const open = wasmStreams.get(key);
     if (!open || !addr) return;
     for (const [end, at] of open) if (at !== addr) end();
   }
-  function holdStream(twin, addr, end, res) {
-    let open = wasmStreams.get(twin);
-    if (!open) wasmStreams.set(twin, (open = new Map()));
+  function holdStream(key, addr, end, res) {
+    let open = wasmStreams.get(key);
+    if (!open) wasmStreams.set(key, (open = new Map()));
     open.set(end, addr);
     res.once('close', () => {
       open.delete(end);
-      if (!open.size && wasmStreams.get(twin) === open) wasmStreams.delete(twin);
+      if (!open.size && wasmStreams.get(key) === open) wasmStreams.delete(key);
     });
   }
 
@@ -645,14 +640,16 @@ function createGate({
       if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) headers['x-usernode-op'] = crypto.randomUUID();
       headers['content-length'] = String(body.length);
       const service = upstreamTarget(upstream);
-      const twin = String(req.headers.host || '').toLowerCase().replace(/:\d+$/, '');
+      // The app database the pass names (its host only if the pass cannot be
+      // read): one database, one runner, however it is reached.
+      const key = routeKey(headers['x-usernode-pass'], String(req.headers.host || '').toLowerCase().replace(/:\d+$/, ''));
       // A page's live updates (EventSource asks for text/event-stream) stay
       // open for many minutes: their own connections, so they never hold the
       // shared pool's sockets that every other request of every twin waits on.
       const wantsStream = req.method === 'GET' && /text\/event-stream/i.test(String(req.headers.accept || ''));
       const send = async (attempt, avoid) => {
-        const addr = await pickRunner(upstream, avoid, twin).catch(() => null);
-        moveStreams(twin, addr);
+        const addr = await pickRunner(upstream, avoid, key).catch(() => null);
+        moveStreams(key, addr);
         const target = addr ? { host: addr, port: service.port } : service;
         const endActivity = activity.begin(upstream, req.url, { method: req.method, userAgent: req.headers['user-agent'] });
         // The resend says so: a runner never applies a test hook to one
@@ -681,7 +678,7 @@ function createGate({
           if (robots) out['x-robots-tag'] = searchRobots.withRobots(out['x-robots-tag'], robots);
           res.writeHead(upRes.statusCode || 502, out);
           if (addr && req.method === 'GET' && upRes.statusCode === 200 && /^\s*text\/event-stream/i.test(String(upRes.headers['content-type'] || ''))) {
-            holdStream(twin, addr, () => { upRes.unpipe(res); res.end(); proxied.destroy(); }, res);
+            holdStream(key, addr, () => { upRes.unpipe(res); res.end(); proxied.destroy(); }, res);
           }
           upRes.pipe(res);
         });

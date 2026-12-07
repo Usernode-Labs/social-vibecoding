@@ -764,6 +764,91 @@ const PLATFORM_ASSET_MANAGED_BY = 'social-vibecoding-platform-assets';
 // selects on it to enumerate APP deployments, and this is not an app — it
 // would show up in the admin status list as a phantom one, with no app-id
 // or session-id label for normalizeDeployment to read.
+// ── Homeroom's modules for an app's server ──────────────────────────────
+//
+// `homeroom/state` (app-runtime/homeroom; the Wasm runner answers the same
+// name with its own store), mounted read-only at /node_modules/homeroom in
+// every app container, where require() and import find it from any
+// directory. Provided at run time, never copied into an app's repository,
+// so every app, old or new, has the current copy. One Secret in the app
+// namespace holds the files (the platform may write Secrets there, not
+// ConfigMaps). The clock's `app-modules` job writes this build's files, the
+// newest build's only, as for the gate; a deploy only makes the Secret when
+// it is missing, so a build still running during a rollout never puts an
+// older copy back. A container reads the files when it starts: each app
+// takes a new copy at its next start (a deploy, a wake, a restart). The
+// volume is optional: without the Secret an app starts as it did before.
+const APP_MODULES_NAME = 'homeroom-app-modules';
+const APP_MODULES_DIR = path.join(__dirname, '..', '..', 'app-runtime', 'homeroom');
+const APP_MODULES_FILES = ['package.json', 'state.js'];
+const APP_MODULES_MOUNT = '/node_modules/homeroom';
+const APP_MODULES_SHA = 'social.usernode.io/app-modules-sha256';
+
+/** The Secret holding this build's copy of the modules. Pure but for reading the files. */
+function appModulesSecret(namespace) {
+  const files = Object.fromEntries(APP_MODULES_FILES.map((f) => [f, fs.readFileSync(path.join(APP_MODULES_DIR, f), 'utf8')]));
+  const sha = crypto.createHash('sha256').update(JSON.stringify(files)).digest('hex');
+  return {
+    apiVersion: 'v1', kind: 'Secret',
+    metadata: {
+      name: APP_MODULES_NAME, namespace,
+      labels: { 'app.kubernetes.io/part-of': PART_OF, 'app.kubernetes.io/name': APP_MODULES_NAME, 'app.kubernetes.io/managed-by': MANAGED_BY },
+      annotations: { [APP_MODULES_SHA]: sha },
+    },
+    type: 'Opaque', stringData: files,
+  };
+}
+
+/** The pod's half: the volume and where the app's container sees it. */
+function appModulesVolume() {
+  return {
+    volume: { name: 'homeroom-modules', secret: { secretName: APP_MODULES_NAME, optional: true, defaultMode: 0o444 } },
+    mount: { name: 'homeroom-modules', mountPath: APP_MODULES_MOUNT, readOnly: true },
+  };
+}
+
+/**
+ * Writes this build's modules into the app namespace's Secret when they
+ * differ (`replace`), or makes the Secret only when it is missing
+ * (`replace: false`, a deploy's). Returns { sha, written }.
+ */
+async function ensureAppModules(config, { replace = true } = {}) {
+  const namespace = config.kubernetes.appNamespace;
+  const { core } = getClients();
+  const body = appModulesSecret(namespace);
+  const sha = body.metadata.annotations[APP_MODULES_SHA];
+  let current = null;
+  try { current = await core.readNamespacedSecret({ name: APP_MODULES_NAME, namespace }); }
+  catch (err) { if (!isNotFound(err)) throw err; }
+  const had = current?.metadata?.annotations?.[APP_MODULES_SHA] || null;
+  if (current && (!replace || had === sha)) return { sha: had, written: false };
+  try {
+    if (current) {
+      body.metadata.resourceVersion = current.metadata.resourceVersion;
+      await core.replaceNamespacedSecret({ name: APP_MODULES_NAME, namespace, body });
+    } else {
+      await core.createNamespacedSecret({ namespace, body });
+    }
+  } catch (err) {
+    // Written by someone else since the read: the clock's next run settles it.
+    if (isConflict(err)) return { sha: had, written: false };
+    throw err;
+  }
+  return { sha, written: true };
+}
+
+// A deploy makes the Secret once per process when it is missing.
+let appModulesMade = false;
+async function makeAppModules(config) {
+  if (appModulesMade) return;
+  try {
+    await ensureAppModules(config, { replace: false });
+    appModulesMade = true;
+  } catch (err) {
+    log.warn('kubernetes', 'Could not make the app modules Secret; apps start without homeroom/state until it is made', { error: err.message });
+  }
+}
+
 function platformAssetLabels() {
   return {
     'app.kubernetes.io/part-of': PART_OF,
@@ -1448,6 +1533,8 @@ async function deployApplication(config, {
     apiVersion: 'v1', kind: 'Service', metadata: { name, namespace, labels: resourceLabels },
     spec: { selector: serviceSelector, ports: [{ name: 'http', port: 3000, targetPort: 3000 }], type: 'ClusterIP' },
   });
+  await makeAppModules(config);
+  const modules = appModulesVolume();
   const deploymentBody = {
     apiVersion: 'apps/v1', kind: 'Deployment',
     metadata: { name, namespace, labels: resourceLabels,
@@ -1480,10 +1567,13 @@ async function deployApplication(config, {
               ? [{ name: 'USERNODE_SHELL_ASSETS_PREBUILT', value: '1' }]
               : [],
             envFrom: [{ secretRef: { name: secretName } }],
+            // homeroom/state, provided by the platform (appModulesVolume).
+            volumeMounts: [modules.mount],
             ...httpProbes({ startupFailureThreshold: 120 }),
             resources: resourceProfile.resources,
             securityContext: containerSecurityContext(),
           }],
+          volumes: [modules.volume],
         },
       },
     },
@@ -1792,7 +1882,29 @@ async function restorePreviewAttempt(config, name, attempt, servingN, claim = 0)
 // primary) and reaches the main database server only. Each data service
 // checks passes with its one key. The infra policies for Wasm production say
 // who reaches each.
+//
+// Production's runners run the runner image last marked ready for
+// production (services/wasm-rolls.js), never a build's own: a release that
+// changes the runner's runtime reaches them only once a check runner of the
+// new image has made every switched app's module again and started it. The
+// check runner is a Deployment of one beside them (wasmCheckRunnerManifest:
+// the platform may make Deployments in the apps namespace, not Pods): their
+// name label, so every policy that admits production's runners admits it,
+// and a runtime name of its own, so no Service lists it, no gate sends it a
+// request and their one-per-node rule does not keep it off a node.
 const WASM_RUNNER_HEALTH = '/health';
+const WASM_CHECK_NAME = 'usernode-wasm-prod-check';
+// The label naming one check runner's run (its name's six hex): its
+// Deployment selects its Pod by it, and the roll finds exactly that Pod.
+const WASM_CHECK_RUN_LABEL = 'social.usernode.io/wasm-check-run';
+// A check runner's address for the data service: nothing listens there. Its
+// starts run with no database (POST /_wasm/check), and a runner in
+// production mode wants an address all the same.
+const WASM_CHECK_NO_DATA = '127.0.0.1:9';
+// What a check runner's Pod says when it will never start: waiting longer
+// changes nothing. (A container that stopped once is a failed start too: see
+// startWasmCheckRunner.)
+const WASM_CHECK_FATAL = new Set(['ErrImageNeverPull', 'InvalidImageName', 'CreateContainerConfigError', 'CreateContainerError', 'CrashLoopBackOff']);
 const WASM_KEYS_SECRET = 'usernode-wasm-keys';
 const WASM_PROD_KEYS_SECRET = 'usernode-wasm-prod-keys';
 // How long a replaced runner keeps serving before it is stopped. The gates
@@ -1867,7 +1979,15 @@ function wasmRunnerManifest({ namespace, cfg, name, platformUrl, production = fa
               ...side,
               { name: 'WASM_RUNNER_TOKEN', ...fromKeys('runner-token') },
               { name: 'USERNODE_JWT_PUBLIC_KEY', ...fromKeys('identity-pubkey') },
+              // Where guests exist (wasmIdentityKeys); the runner hands it to
+              // every app, as a container gets it.
+              { name: 'USERNODE_GUEST_JWT_PUBLIC_KEY', valueFrom: { secretKeyRef: { name: secret, key: 'guest-pubkey', optional: true } } },
               { name: 'WASM_TEST_HOOKS', value: !production && process.env.WASM_TEST_HOOKS === '1' ? '1' : '0' },
+              // Production's runners let a switched app call the platform's
+              // addresses for apps (the AI proxy, the platform API, file
+              // storage, groups) with the tokens its pass carries, as its
+              // container would (runner fetch.rs). Previews' never.
+              ...(production ? [{ name: 'WASM_PLATFORM_URL', value: String(platformUrl || '').replace(/\/$/, '') }] : []),
               // Only when set: otherwise the runner's own default applies.
               ...(cfg.wasmWarm == null ? [] : [{ name: 'WASM_WARM', value: String(cfg.wasmWarm) }]),
             ],
@@ -1998,6 +2118,18 @@ async function productionDatabaseAddress() {
   return { host: address, port: Number(process.env.WASM_PROD_PG_PORT) || 5432 };
 }
 
+// What both pools' runners know about who is asking, for their Secrets: the
+// identity key, and where guests exist (the edge secret is set) the guest
+// tokens' public half, as every app container gets them
+// (app-identity-env.js). Without the guest key an app served from Wasm takes
+// a guest for a stranger and refuses every read (The Best Color, 7 Dec 2026).
+function wasmIdentityKeys() {
+  const identityKey = process.env.IFRAME_JWT_PUBLIC_KEY || process.env.USERNODE_JWT_PUBLIC_KEY || '';
+  if (!identityKey) throw new Error('The identity public key is not set; runners cannot check who is signed in');
+  const guestKey = require('./platform-jwt').guestPublicKeyPem();
+  return { 'identity-pubkey': identityKey, ...(guestKey ? { 'guest-pubkey': guestKey } : {}) };
+}
+
 let wasmBackends = null;
 let wasmBackendsRetryAfter = 0;
 
@@ -2010,7 +2142,7 @@ let wasmBackendsRetryAfter = 0;
  * process with the gate's cool-off; null when the deploy has Wasm previews
  * off.
  */
-async function ensureWasmBackends(config, { readyTimeoutMs = 240000, retryAfterMs = 300000 } = {}) {
+async function ensureWasmBackends(config, { readyTimeoutMs = 240000, retryAfterMs = 300000, pool = null } = {}) {
   const previews = require('./wasm-previews');
   if (!previews.deployOn(config)) return null;
   if (wasmBackends) return wasmBackends;
@@ -2024,8 +2156,7 @@ async function ensureWasmBackends(config, { readyTimeoutMs = 240000, retryAfterM
     if (!platformUrl) throw new Error('PLATFORM_INTERNAL_URL is not set; runners have nowhere to fetch modules from');
     const runnerToken = process.env.WASM_RUNNER_TOKEN || '';
     if (runnerToken.length < 32) throw new Error('WASM_RUNNER_TOKEN is not set (32 characters at least)');
-    const identityKey = process.env.IFRAME_JWT_PUBLIC_KEY || process.env.USERNODE_JWT_PUBLIC_KEY || '';
-    if (!identityKey) throw new Error('The identity public key is not set; runners cannot check who is signed in');
+    const identity = wasmIdentityKeys();
     const namespace = cfg.appNamespace;
     const { core, apps } = getClients();
     const pg = await previewDatabaseAddress();
@@ -2036,7 +2167,7 @@ async function ensureWasmBackends(config, { readyTimeoutMs = 240000, retryAfterM
     const stringData = {
       'pass-pubkey': previews.passPublicKey(),
       'runner-token': runnerToken,
-      'identity-pubkey': identityKey,
+      ...identity,
       'db-secret': (() => { previews.dbPassword('app_x_staging_s1_000000_w'); return process.env.WASM_DB_SECRET; })(),
     };
     await upsert(core, 'readNamespacedSecret', 'createNamespacedSecret', 'replaceNamespacedSecret', namespace, {
@@ -2050,7 +2181,7 @@ async function ensureWasmBackends(config, { readyTimeoutMs = 240000, retryAfterM
         metadata: { name: WASM_PROD_KEYS_SECRET, namespace, labels: wasmLabels(WASM_PROD_KEYS_SECRET) },
         stringData: {
           'pass-pubkey': production.passPublicKey(), 'db-secret': production.dbSecret(),
-          'runner-token': production.runnerToken(), 'identity-pubkey': identityKey,
+          'runner-token': production.runnerToken(), ...identity,
         },
       });
     }
@@ -2065,9 +2196,12 @@ async function ensureWasmBackends(config, { readyTimeoutMs = 240000, retryAfterM
     }
     await upsert(apps, 'readNamespacedDeployment', 'createNamespacedDeployment', 'replaceNamespacedDeployment', namespace,
       wasmRunnerManifest({ namespace, cfg, name: previews.RUNNER_NAME, platformUrl }));
+    // Production's runners: the image marked ready for them, never this
+    // build's own (writeProductionRunner). None to write (the ready image
+    // could not be read): they are left as they are, and the roll's next
+    // run writes them (services/wasm-rolls.js).
     if (prodOn) {
-      await upsert(apps, 'readNamespacedDeployment', 'createNamespacedDeployment', 'replaceNamespacedDeployment', namespace,
-        wasmRunnerManifest({ namespace, cfg, name: production.RUNNER_NAME, platformUrl, production: true }));
+      await writeProductionRunner(config, { apps, namespace, platformUrl, pool: pool || require('../db/pool').getPool(config) });
     }
     await waitForDeployment(namespace, previews.DATA_NAME, { timeoutMs: readyTimeoutMs });
     await waitForDeployment(namespace, previews.RUNNER_NAME, { timeoutMs: readyTimeoutMs });
@@ -2113,14 +2247,287 @@ async function ensureWasmProduction(config, { readyTimeoutMs = 240000, retryAfte
   return wasmProductionPool;
 }
 
+// The image a Deployment's first container runs, or null when there is no
+// such Deployment.
+async function deploymentImage(apps, namespace, name) {
+  try {
+    const current = await apps.readNamespacedDeployment({ name, namespace });
+    return current?.spec?.template?.spec?.containers?.[0]?.image || null;
+  } catch (err) {
+    if (isNotFound(err)) return null;
+    throw err;
+  }
+}
+
+/**
+ * The runner image production's runners are written with: the one marked
+ * ready for production (wasm_production_runtime.ready_image). With none
+ * marked yet, `currentImage`, the one their Deployment already runs (the
+ * roll's first run checks this build's against it); with no Deployment
+ * either, this build's, marked ready at once: no app can be on runners that
+ * do not exist. Null when it cannot be read: a production problem never
+ * holds up the previews' runners, and the roll's next run writes
+ * production's.
+ */
+async function productionRunnerImage(config, { currentImage, pool }) {
+  const rolls = require('./wasm-rolls');
+  try {
+    const state = await rolls.readState(pool);
+    if (state?.ready_image) return state.ready_image;
+    if (currentImage) return currentImage;
+    const image = config.kubernetes.wasmRunnerImage;
+    await rolls.recordFirstReady(pool, image);
+    return image;
+  } catch (err) {
+    log.warn('kubernetes', "Production's Wasm runner image not read; its runners are left as they are", { err: err.message });
+    return null;
+  }
+}
+
+/**
+ * Production's runner Deployment, written by ensureWasmBackends: read first,
+ * its image decided after (productionRunnerImage), and replaced with the
+ * resourceVersion read. A roll that writes it in between (it marks a new
+ * image ready, then applyWasmProductionRunner) makes this write conflict;
+ * then both are read again and the image decided again, so a process that
+ * read the ready image before a roll marked its own never writes the old
+ * one back. Answers the image written, or null when none was (the ready
+ * image could not be read, or the Deployment kept changing under it: the
+ * roll's next run writes it).
+ */
+async function writeProductionRunner(config, { apps, namespace, platformUrl, pool }) {
+  const name = require('./wasm-production').RUNNER_NAME;
+  for (let attempt = 1; ; attempt += 1) {
+    let current = null;
+    try {
+      current = await apps.readNamespacedDeployment({ name, namespace });
+    } catch (err) {
+      if (!isNotFound(err)) throw err;
+    }
+    const image = await productionRunnerImage(config, { currentImage: current?.spec?.template?.spec?.containers?.[0]?.image || null, pool });
+    if (!image) return null;
+    const body = wasmRunnerManifest({ namespace, cfg: { ...config.kubernetes, wasmRunnerImage: image }, name, platformUrl, production: true });
+    try {
+      if (current) {
+        body.metadata.resourceVersion = current.metadata.resourceVersion;
+        await apps.replaceNamespacedDeployment({ name, namespace, body });
+      } else {
+        await apps.createNamespacedDeployment({ namespace, body });
+      }
+      return image;
+    } catch (err) {
+      if (!isConflict(err)) throw err;
+      if (attempt >= UPSERT_CONFLICT_ATTEMPTS) {
+        log.warn('kubernetes', "Production's Wasm runners changed under every write; left for the roll's next run", { attempts: attempt });
+        return null;
+      }
+      log.info('kubernetes', "Production's Wasm runners written meanwhile; their image is decided again", { attempt });
+    }
+  }
+}
+
+/** The image production's runner Deployment runs now, or null when there is none. */
+async function wasmProductionRunnerImage(config) {
+  return deploymentImage(getClients().apps, config.kubernetes.appNamespace, require('./wasm-production').RUNNER_NAME);
+}
+
+/**
+ * Production's runners, written with `image` (the one a roll just marked
+ * ready): the same Deployment ensureWasmBackends writes, so they are
+ * replaced one at a time as for any release.
+ */
+async function applyWasmProductionRunner(config, image) {
+  const cfg = config.kubernetes;
+  const platformUrl = process.env.PLATFORM_INTERNAL_URL || '';
+  if (!platformUrl) throw new Error('PLATFORM_INTERNAL_URL is not set; runners have nowhere to fetch modules from');
+  if (!String(image || '').includes('@sha256:')) throw new Error("Production's runner image must be an immutable digest");
+  const { apps } = getClients();
+  await upsert(apps, 'readNamespacedDeployment', 'createNamespacedDeployment', 'replaceNamespacedDeployment', cfg.appNamespace,
+    wasmRunnerManifest({ namespace: cfg.appNamespace, cfg: { ...cfg, wasmRunnerImage: image }, name: require('./wasm-production').RUNNER_NAME, platformUrl, production: true }));
+}
+
+/**
+ * The roll's check runner (services/wasm-rolls.js): a Deployment of one
+ * production runner of `image`, as their Deployment makes them, with these
+ * differences.
+ *   - It is a Deployment, not a bare Pod: the platform's role in the apps
+ *     namespace may make and delete Deployments but only read Pods. One
+ *     replica, recreated rather than rolled.
+ *   - Its runtime name is its own (WASM_CHECK_NAME), so no Service selects
+ *     its Pod (no gate and no switch reaches it), production's runners'
+ *     Deployment does not count it (it selects on their runtime name
+ *     alone), and their one-per-node rule, which matches that label, does
+ *     not keep it off their nodes. It has no such rule of its own. Its
+ *     selector adds its run (`run`, WASM_CHECK_RUN_LABEL), so the roll finds
+ *     exactly its Pod.
+ *   - Its name label is production's runners', so the platform chart's and
+ *     the infra's policies that admit them admit it unchanged: the platform
+ *     reaches it on 3000, and it reaches the platform's module address.
+ *   - It has no data service: its starts run with no database.
+ *   - It has no drain and no probes: a check runner whose container stops
+ *     is a failed start (its restarts say so), and it is deleted only when
+ *     its roll is done with it.
+ */
+function wasmCheckRunnerManifest({ namespace, cfg, name, run, image, platformUrl }) {
+  if (!/^[0-9a-f]{6}$/.test(String(run || ''))) throw new Error('A check runner names its run by six hex');
+  const runnerName = require('./wasm-production').RUNNER_NAME;
+  const runner = wasmRunnerManifest({ namespace, cfg: { ...cfg, wasmRunnerImage: image }, name: runnerName, platformUrl, production: true });
+  const { affinity: _apart, ...spec } = runner.spec.template.spec;
+  const { lifecycle: _drain, startupProbe: _start, livenessProbe: _live, ...container } = spec.containers[0];
+  const selectorLabels = { 'social.usernode.io/runtime-name': WASM_CHECK_NAME, [WASM_CHECK_RUN_LABEL]: run };
+  const labels = { ...wasmLabels(runnerName), ...selectorLabels };
+  return {
+    apiVersion: 'apps/v1', kind: 'Deployment',
+    metadata: { name, namespace, labels },
+    spec: {
+      replicas: 1,
+      strategy: { type: 'Recreate' },
+      selector: { matchLabels: selectorLabels },
+      template: {
+        metadata: { labels },
+        spec: {
+          ...spec,
+          restartPolicy: 'Always',
+          terminationGracePeriodSeconds: 5,
+          containers: [{
+            ...container,
+            env: container.env.map((e) => (e.name === 'WASM_PROD_DATA_ADDR' ? { name: e.name, value: WASM_CHECK_NO_DATA } : e)),
+          }],
+        },
+      },
+    },
+  };
+}
+
+// Why a check runner's Pod is not up yet, in its own words, or null.
+function checkRunnerWhy(pod) {
+  const scheduled = (pod?.status?.conditions || []).find((c) => c.type === 'PodScheduled');
+  if (scheduled && scheduled.status === 'False') return boundedText(`not placed: ${scheduled.message || scheduled.reason || 'no node has room'}`, 400);
+  const state = pod?.status?.containerStatuses?.[0]?.state || {};
+  const said = state.waiting || state.terminated;
+  if (said?.reason) return boundedText(`${said.reason}${said.message ? `: ${said.message}` : ''}`, 400);
+  return null;
+}
+
+// How a check runner's container last stopped, in its own words.
+function checkRunnerStopped(status) {
+  const last = status?.lastState?.terminated || status?.state?.terminated || {};
+  const said = [last.reason, last.exitCode == null ? null : `exit ${last.exitCode}`, last.message].filter(Boolean).join(', ');
+  return boundedText(said || 'it stopped', 400);
+}
+
+/**
+ * Start a check runner of `image` and wait for it to answer /health, at
+ * most `readyTimeoutMs`. Answers { name, ip, origin, health } (`health` its
+ * /health JSON, which says its runtime id). Throws why it did not start (no
+ * room on the Kata nodes, an image that does not pull, a Pod the namespace
+ * refused, a runner that stopped and was restarted), after deleting it: a
+ * start that fails leaves nothing. Any check runner left by an earlier
+ * roll is deleted first.
+ */
+async function startWasmCheckRunner(config, { image, readyTimeoutMs = 5 * 60 * 1000, pollMs = 2000, fetchImpl = fetch } = {}) {
+  const cfg = config.kubernetes;
+  const namespace = cfg.appNamespace;
+  const platformUrl = process.env.PLATFORM_INTERNAL_URL || '';
+  if (!platformUrl) throw new Error('PLATFORM_INTERNAL_URL is not set; runners have nowhere to fetch modules from');
+  if (!String(image || '').includes('@sha256:')) throw new Error('The check runner image must be an immutable digest');
+  const { core, apps } = getClients();
+  await deleteWasmCheckRunners(config);
+  const run = crypto.randomBytes(3).toString('hex');
+  const name = `${WASM_CHECK_NAME}-${run}`;
+  await apps.createNamespacedDeployment({ namespace, body: wasmCheckRunnerManifest({ namespace, cfg, name, run, image, platformUrl }) });
+  try {
+    return await waitForCheckRunner({ core, apps, namespace, name, run, readyTimeoutMs, pollMs, fetchImpl });
+  } catch (err) {
+    await deleteIfPresent(apps, 'deleteNamespacedDeployment', name, namespace, { propagationPolicy: 'Background' }).catch((e) => {
+      log.warn('kubernetes', 'A check runner that did not start was not deleted; the next roll deletes it', { name, err: e.message });
+    });
+    throw err;
+  }
+}
+
+async function waitForCheckRunner({ core, apps, namespace, name, run, readyTimeoutMs, pollMs, fetchImpl }) {
+  const labelSelector = `social.usernode.io/runtime-name=${WASM_CHECK_NAME},${WASM_CHECK_RUN_LABEL}=${run}`;
+  const deadline = Date.now() + readyTimeoutMs;
+  let why = 'it did not start';
+  for (;;) {
+    let pod = null;
+    try {
+      const pods = await core.listNamespacedPod({ namespace, labelSelector });
+      pod = (pods.items || []).find((p) => !p.metadata?.deletionTimestamp) || null;
+      if (!pod) {
+        // No Pod yet: the Deployment says why, when the namespace refused it.
+        const deployment = await apps.readNamespacedDeployment({ name, namespace });
+        const refused = (deployment.status?.conditions || []).find((c) => c.type === 'ReplicaFailure' && c.status === 'True');
+        if (refused) throw Object.assign(new Error(`The check runner cannot start: ${boundedText(refused.message || refused.reason, 400)}`), { final: true });
+        why = 'its Pod is not made yet';
+      }
+    } catch (err) {
+      if (err.final) throw err;
+      if (isNotFound(err)) throw new Error('The check runner was deleted while it started');
+      why = err.message;
+    }
+    if (pod) {
+      const phase = pod.status?.phase;
+      const said = checkRunnerWhy(pod);
+      const status = pod.status?.containerStatuses?.[0];
+      if (phase === 'Failed' || phase === 'Succeeded') throw new Error(`The check runner stopped: ${said || pod.status?.reason || phase}`);
+      // Its Deployment restarts a container that stopped: once is a failed start.
+      if (Number(status?.restartCount) > 0) throw new Error(`The check runner stopped and was restarted: ${checkRunnerStopped(status)}`);
+      const waiting = status?.state?.waiting?.reason;
+      if (WASM_CHECK_FATAL.has(waiting)) throw new Error(`The check runner cannot start: ${said}`);
+      why = said || phase || why;
+      const ip = pod.status?.podIP;
+      const ipKind = require('node:net').isIP(ip || '');
+      if (phase === 'Running' && ipKind) {
+        const origin = `http://${ipKind === 6 ? `[${ip}]` : ip}:3000`;
+        try {
+          const res = await fetchImpl(`${origin}${WASM_RUNNER_HEALTH}`, { signal: AbortSignal.timeout(3000) });
+          if (res.ok) return { name, ip, origin, health: await res.json() };
+          why = `its health answered ${res.status}`;
+        } catch (err) {
+          why = `its health did not answer: ${err.message}`;
+        }
+      }
+    }
+    if (Date.now() + pollMs > deadline) break;
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+  }
+  throw new Error(`The check runner was not ready within ${Math.round(readyTimeoutMs / 1000)} s: ${why}`);
+}
+
+/**
+ * Every check runner, gone: each check Deployment deleted in the background
+ * (its ReplicaSet and Pod go with it), best effort for each. Answers how
+ * many were asked to go.
+ */
+async function deleteWasmCheckRunners(config) {
+  const namespace = config.kubernetes.appNamespace;
+  const { apps } = getClients();
+  const deployments = await apps.listNamespacedDeployment({ namespace, labelSelector: `social.usernode.io/runtime-name=${WASM_CHECK_NAME}` });
+  let n = 0;
+  for (const deployment of deployments.items || []) {
+    await deleteIfPresent(apps, 'deleteNamespacedDeployment', deployment.metadata.name, namespace, { propagationPolicy: 'Background' });
+    n += 1;
+  }
+  return n;
+}
+
 /**
  * A pool's runners' in-cluster origin, for the platform's own calls (build,
  * setup): the previews' or, with `production`, production's own.
  */
 function wasmRunnerOrigin(config, { production = false } = {}) {
+  return `http://${wasmRunnerHost(config, { production })}:3000`;
+}
+
+// The runner Service's name in the cluster, and with `pods` its headless
+// Service's, which lists each ready runner's own address
+// (wasm-runner-choice.js).
+function wasmRunnerHost(config, { production = false, pods = false } = {}) {
   const namespace = config?.kubernetes?.appNamespace || process.env.APP_NAMESPACE || 'social-apps';
   const name = production ? require('./wasm-production').RUNNER_NAME : require('./wasm-previews').RUNNER_NAME;
-  return `http://${name}.${namespace}.svc:3000`;
+  return `${name}${pods ? require('./wasm-runner-choice').PODS_SUFFIX : ''}.${namespace}.svc`;
 }
 
 /**
@@ -4805,8 +5212,11 @@ async function execInWorker(config, runtimeName, command, stdinText = null, { ti
 }
 
 module.exports = {
-  ensureWasmBackends, ensureWasmProduction, wasmRunnerOrigin, applyTwinIngress, deleteTwinIngress,
-  _wasmManifestsForTest: { wasmRunnerManifest, wasmDataManifest, wasmServiceManifests },
+  ensureAppModules, appModulesSecret, appModulesVolume, APP_MODULES_NAME, APP_MODULES_MOUNT,
+  ensureWasmBackends, ensureWasmProduction, wasmRunnerOrigin, wasmRunnerHost, applyTwinIngress, deleteTwinIngress,
+  wasmProductionRunnerImage, applyWasmProductionRunner, startWasmCheckRunner, deleteWasmCheckRunners, WASM_CHECK_NAME,
+  _wasmManifestsForTest: { wasmRunnerManifest, wasmDataManifest, wasmServiceManifests, wasmIdentityKeys, wasmCheckRunnerManifest },
+  _resetWasmBackendsForTest: () => { wasmBackends = null; wasmBackendsRetryAfter = 0; wasmProductionPool = null; wasmProductionRetryAfter = 0; },
   batchWorkPlacement, waitForBatchPool,
   reconcileAppResourceProfiles,
   readProductionForSleep, scaleProductionForSleep, appGateActivity,
@@ -4856,4 +5266,5 @@ module.exports = {
     platformAssetBackend = null; platformAssetBackendRetryAfter = 0; platformAssetBackendReady = false;
   },
   _sharedBackendServingForTest: sharedBackendServing,
+  _resetAppModulesForTest: () => { appModulesMade = false; },
 };

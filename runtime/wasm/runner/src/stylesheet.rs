@@ -209,11 +209,11 @@ pub struct Maker {
 
 /// The guest at `path`, compiled by the runner's `engine` as an app's module is.
 pub fn compile(path: &Path, engine: &wasmtime::Engine) -> anyhow::Result<Arc<Loaded>> {
-    let wasm = std::fs::read(path).map_err(|e| anyhow::anyhow!("reading {}: {e}", path.display()))?;
+    let wasm = Bytes::from(std::fs::read(path).map_err(|e| anyhow::anyhow!("reading {}: {e}", path.display()))?);
     let sha = wasm_common::sha256_hex(&wasm);
     let compiled = Bytes::from(engine.precompile_module(&wasm).map_err(|e| anyhow::anyhow!("compiling {}: {e:?}", path.display()))?);
     let size = wasm.len() + compiled.len();
-    Ok(Arc::new(Loaded { sha, compiled, files: Arc::new(Files::default()), size }))
+    Ok(Arc::new(Loaded { own: sha.clone(), sha, wasm, compiled, files: Arc::new(Files::default()), size }))
 }
 
 impl Maker {
