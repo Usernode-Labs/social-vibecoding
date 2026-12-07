@@ -30778,6 +30778,9 @@ body {
    tap on the row. */
 .dev-ws-wrow-status > .dev-badge { height: 22px; font-size: 12px; margin: 0; }
 .dev-ws-wrow-status > button.dev-badge { position: relative; z-index: 1; }
+/* #7421: the "Checks failing · N" tag opens the change's checks, so the tag
+   sits above the row's stretched link and its own press is the browser's. */
+.dev-ws-wrow-status > button.one-tag.dev-ws-tag { position: relative; z-index: 1; cursor: pointer; }
 .dev-ws-wrow-status > .dev-ws-wrow-live { flex: none; }
 /* #6075: the final counted vote beside a live row's "✓ Live", in the muted
    13px of the row's own subtitle line. Read-only history, so it is text,
