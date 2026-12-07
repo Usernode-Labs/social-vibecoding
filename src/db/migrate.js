@@ -346,6 +346,10 @@ const STAGING_SEEDS = Object.freeze([
   // K's shots (20 Nov 2026): one thread holding two artifacts, each with its
   // own versions, so the artifacts column has a picker to show.
   stagingSeed('seedStagingArtifactsThread', async (pool, config) => { await seedStagingArtifactsThread(pool); }),
+  // #7504's shots: a page the bot wrote with a long, wide table, so the
+  // panel can show it filling the panel and scrolling sideways. Staging has
+  // no model, so the page and the bot's line saying it are stored.
+  stagingSeed('seedStagingPageTableThread', async (pool, config) => { await seedStagingPageTableThread(pool); }),
   stagingSeed('seedStagingBotPlanWaiting', async (pool, config) => { await seedStagingBotPlanWaiting(pool); }),
   // #6860's shots: a plan whose build is over says what became of it, which
   // a fresh staging copy has no run to show: one built into a change up for
@@ -12796,6 +12800,90 @@ function stagingArtifactPage(title, rows, accent) {
     + `<ul style="list-style:none;margin:12px 0 0;padding:0">${items}</ul></main></body></html>`;
 }
 
+// #7504's shots: one page the bot wrote, a long table wider than the panel,
+// stored as the bot's message and artifact. Obviously fake, idempotent by the
+// thread's first message (its key), and a strict no-op outside staging.
+const STAGING_PAGE_TABLE_KEY = 'staging-page-table-thread';
+
+/** Pure: a long, wide, obviously fake table page. */
+function stagingPageTable() {
+  const rows = [
+    ['A wider table', '4', '1', '2', 'Friday'],
+    ['A taller list', '3', '0', '4', 'Saturday'],
+    ['Staging demo: new topic', '2', '2', '3', 'Sunday'],
+    ['Shorter invite links', '5', '0', '1', 'Monday'],
+    ['A weekly digest', '1', '1', '5', 'Tuesday'],
+    ['Bigger map pins', '3', '2', '2', 'Wednesday'],
+    ['A calmer inbox', '6', '0', '0', 'Thursday'],
+    ['Staging demo: dark mode', '4', '1', '2', 'Friday'],
+  ].map((cells) => `<tr>${cells.map((cell) => `<td style="border-bottom:1px solid #e4e4e7;padding:10px 12px;font-size:15px;white-space:nowrap">${cell}</td>`).join('')}</tr>`).join('');
+  return '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>'
+    + '<body style="margin:0;font-family:system-ui,sans-serif;background:#fff;color:#18181b">'
+    + '<main style="padding:24px 20px"><h1 style="font-size:22px;margin:0">Staging demo: votes this week</h1>'
+    + '<p style="font-size:13px;color:#71717a;margin:6px 0 16px">Obviously fake rows, for the panel\'s shots.</p>'
+    + '<table style="border-collapse:collapse;min-width:760px"><thead><tr>'
+    + ['Change', 'Yes', 'No', 'Waiting', 'Ends'].map((head) => `<th style="text-align:left;border-bottom:2px solid #e4e4e7;padding:10px 12px;font-size:14px">${head}</th>`).join('')
+    + `</tr></thead><tbody>${rows}</tbody></table></main></body></html>`;
+}
+
+async function seedStagingPageTableThread(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  try {
+    const member = (await pool.query(
+      'SELECT id FROM users WHERE username = \'usernode-capture\' AND is_synthetic = FALSE LIMIT 1'
+    )).rows[0];
+    if (!member) return seedSkipped('no user usernode-capture');
+    await pool.query(
+      `INSERT INTO users (username, password, is_synthetic, display_name)
+       VALUES ('homeroom_bot', 'staging-demo-not-a-login', TRUE, 'Homeroom bot')
+       ON CONFLICT (username) DO UPDATE SET is_synthetic = TRUE`
+    );
+    const bot = (await pool.query(
+      'SELECT id FROM users WHERE username = \'homeroom_bot\' AND is_synthetic = TRUE LIMIT 1'
+    )).rows[0];
+    if (!bot || Number(bot.id) === Number(member.id)) return seedSkipped('no separate Homeroom bot user');
+    const dm = require('../services/homeroom-bot-dm');
+    const store = require('../services/artifacts');
+    const user = { id: Number(member.id) };
+    const opened = await dm.sendDm(pool, {
+      bot,
+      userId: member.id,
+      content: 'Staging demo: here is this week\'s votes as a page with a long table. Only you can see it.',
+      thread: { kind: 'ask', appId: null },
+      moment: null,
+      idempotencyKey: STAGING_PAGE_TABLE_KEY,
+      metadata: { kind: 'opened_thread', changeKind: 'any', designTitle: 'Staging demo: votes this week' },
+    });
+    if (!opened?.messageId) return;
+    const room = { rootId: Number(opened.messageId), conversationId: Number(opened.conversationId), app: null };
+    const held = await store.artifactFor(pool, { userId: member.id, rootId: room.rootId });
+    if (held?.latest) return;
+    const artifact = held || (await store.addArtifact(pool, {
+      user, thread: room, kind: 'page', title: 'Staging demo: votes this week', viewport: 'desktop', surface: 'new',
+    })).artifact;
+    if (!artifact) return;
+    const made = await store.addVersion(pool, {
+      threadId: artifact.threadId, artifactId: artifact.artifactId, html: stagingPageTable(), author: 'bot', note: 'Staging demo: the votes table',
+    });
+    if (!made) return;
+    const sent = await dm.sendDm(pool, {
+      bot,
+      userId: member.id,
+      content: 'Version 1: Staging demo: the votes table.',
+      threadRootId: room.rootId,
+      moment: null,
+      idempotencyKey: `${STAGING_PAGE_TABLE_KEY}-v${made.version}`,
+      metadata: { kind: 'design_version', designVersion: made.version, artifactId: artifact.artifactId, designTitle: artifact.title },
+    }).catch(() => null);
+    await store.noteVersionMessage(pool, {
+      threadId: artifact.threadId, artifactId: artifact.artifactId, version: made.version, messageId: sent?.messageId,
+    });
+    log.info('db', 'Staging table page thread seeded', { rootId: room.rootId });
+  } catch (err) {
+    log.warn('db', 'Staging table page thread seeding failed', { message: err.message });
+  }
+}
+
 async function seedStagingArtifactsThread(pool) {
   if (process.env.USERNODE_ENV !== 'staging') return;
   try {
@@ -13880,7 +13968,9 @@ async function seedStagingGalleryProposals(pool) {
 // on the proposal's reviewed head, with a desktop and a phone screen per
 // side drawn as plain bars (services/bench/demo.js demoPng) in light and,
 // so the card's theme flip is reachable (#4459), in dark, and two
-// notices: one also on the before build, one not. Every word is an
+// notices: one also on the before build, one not. Its change also carries
+// one answered request (#7497), so the card's "Controlled test" line for a
+// fixed reply can be seen and shot on a preview. Every word is an
 // obviously fake "Staging demo" line, but for a third notice: the automated
 // "something else on this screen changed too" one, in the comparison's own
 // words and marked `source: 'diff'` as shots-diff writes it, which the
@@ -14007,7 +14097,16 @@ async function seedStagingShotsNoticed(pool) {
     }
     const verdict = {
       passed: true, mode: 'shots', runs: 1,
-      stories: [{ id: 'board-sort', status: 'ready', files: files.length }],
+      // A declared request answered with a fixed reply (#7497): the card
+      // prints the "Controlled test" line beside this change's shots, so a
+      // preview can see that line.
+      stories: [{
+        id: 'board-sort', status: 'ready', files: files.length,
+        conditions: [{
+          kind: 'request_answered', request: '/api/demo/suggest-name', method: 'POST',
+          body: '{"name":"Staging demo name"}', afterHits: 1,
+        }],
+      }],
       notices,
       // #5063: the card's side-by-side view crops to the declared changes,
       // so the demo run carries where they differ: the accent bar the after

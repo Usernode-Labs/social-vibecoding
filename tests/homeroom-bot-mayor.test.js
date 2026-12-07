@@ -12,6 +12,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const mayor = require('../src/services/homeroom-bot-mayor');
+const cards = require('../src/services/homeroom-bot-thread-tools/cards');
 
 const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
 
@@ -144,12 +145,12 @@ test('the tools: sixteen lookups and actions and a reply, every one closed to ex
 
 test('#3733: a failed model request is asked again while that can help, and never past the key', () => {
   const err = (code, status = null) => Object.assign(new Error(code), { code, status });
-  assert.deepEqual(mayor.retryPlan(err('output_limit')), { maxOutputTokens: mayor.RETRY_OUTPUT_TOKENS },
-    'cut off at its limit: more room');
+  assert.deepEqual(mayor.retryPlan(err('output_limit')), { maxOutputTokens: mayor.RETRY_OUTPUT_TOKENS, partial: true },
+    'cut off at its limit: more room, and a part instead of the same answer');
   assert.ok(mayor.RETRY_OUTPUT_TOKENS > mayor.MAX_OUTPUT_TOKENS);
   // #6358: a caller (the design turn) may bring its own retried allowance; it
   // is not sent to the model, only used when a draw is cut off.
-  assert.deepEqual(mayor.retryPlan(err('output_limit'), { retryOutputTokens: 32000 }), { maxOutputTokens: 32000 });
+  assert.deepEqual(mayor.retryPlan(err('output_limit'), { retryOutputTokens: 32000 }), { maxOutputTokens: 32000, partial: true });
   const askSrc = read('src/services/homeroom-bot-mayor.js');
   assert.match(askSrc, /async function askModel\(t, \{[^}]*retryOutputTokens[^}]*\.\.\.rest \}\)/);
   assert.match(askSrc, /retryPlan\(err, \{ forced, elapsedMs: Date\.now\(\) - t\.startedMs, attempt, retryOutputTokens \}\)/);
@@ -175,6 +176,143 @@ test('#3733: a failed model request is asked again while that can help, and neve
   const src = read('src/services/homeroom-bot-mayor.js');
   assert.match(src, /sessionId: `hrbot-dm-\$\{t\.user\.id\}-\$\{t\.message\.id\}\$\{t\.route > 1 \? `-r\$\{t\.route\}` : ''\}`/,
     'a provider route is this turn\'s, and a retry takes a fresh one');
+});
+
+test('#7493: a try cut off at its output limit asks the retry for a part, not the same answer', async () => {
+  const calls = [];
+  const t = {
+    apiKey: 'test-key',
+    config: { openrouterApiBase: 'http://model.test', openrouterOrigin: 'http://model.test' },
+    model: 'test/model',
+    user: { id: 7 },
+    message: { id: 11 },
+    route: 1,
+    avoid: [],
+    usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 },
+    failures: [],
+    startedMs: Date.now(),
+    sleep: async () => {},
+    chat: async (request) => {
+      calls.push(request);
+      if (calls.length === 1) throw Object.assign(new Error('cut off'), { code: 'output_limit' });
+      return { content: 'Here are the first 20 of 104 plants.', toolCalls: [] };
+    },
+  };
+  const messages = [
+    { role: 'system', content: 'You are Homeroom bot.' },
+    { role: 'user', content: 'Same table for every plant you list.' },
+  ];
+  const res = await mayor.askModel(t, { messages, tools: [], where: 'r4' });
+  assert.equal(res.content, 'Here are the first 20 of 104 plants.');
+  assert.equal(calls.length, 2);
+  assert.deepEqual(t.failures, ['r4:output_limit']);
+  // The first try is the ordinary prompt; the second ends with the part note.
+  assert.equal(calls[0].messages.some((m) => m.content === mayor.PARTIAL_ANSWER_NOTE), false);
+  assert.deepEqual(calls[1].messages.slice(0, messages.length), messages);
+  assert.deepEqual(calls[1].messages[calls[1].messages.length - 1], { role: 'system', content: mayor.PARTIAL_ANSWER_NOTE });
+  assert.equal(calls[1].maxOutputTokens, mayor.RETRY_OUTPUT_TOKENS, 'the larger allowance is kept');
+  assert.equal('partial' in calls[1], false, 'the plan\'s own flag is never sent to the model');
+  assert.match(mayor.PARTIAL_ANSWER_NOTE, /only the first part/);
+  assert.match(mayor.PARTIAL_ANSWER_NOTE, /Next 20/);
+  assert.match(mayor.PARTIAL_ANSWER_NOTE, /They saw none of it\./, 'the retry knows the person saw none of it');
+  assert.match(mayor.PARTIAL_ANSWER_NOTE, /never describe anything as shown/);
+});
+
+test('#7493: the retry note names what the cut-off try was writing, and always that none of it was shown', async () => {
+  // A page cut off mid-write: the transport carries the partial tool call.
+  const page = mayor.partialAnswerNote({
+    content: '', toolCalls: [{ function: { name: 'write_artifact', arguments: '{"title":"Plants","html":"<p>Aloe' } }],
+  });
+  assert.match(page, /while writing a page/);
+  assert.match(page, /They saw none of it\./);
+  assert.match(page, /never describe anything as shown/);
+  // A reply cut off while writing a long table names the table and its rows.
+  const rows = Array.from({ length: 20 }, (_, i) => `| Plant ${i + 1} | Sun | Low | Easy |`).join('\n');
+  const reply = mayor.partialAnswerNote({
+    content: '', toolCalls: [{ function: { name: 'reply', arguments: `{"text":"Here it is:\\n| Plant | Light | Water | Care |\\n${rows}` } }],
+  });
+  assert.match(reply, /while writing a table of 20 rows/);
+  const plain = mayor.partialAnswerNote({
+    content: '', toolCalls: [{ function: { name: 'reply', arguments: '{"text":"Here are the first' } }],
+  });
+  assert.match(plain, /while writing the answer/);
+  // Nothing known: the note is still the general one, and never claims it was shown.
+  assert.equal(mayor.partialAnswerNote(null), mayor.PARTIAL_ANSWER_NOTE);
+  assert.doesNotMatch(mayor.PARTIAL_ANSWER_NOTE, /—/);
+
+  // The retry carries the specific note, not the general one.
+  const calls = [];
+  const t = {
+    apiKey: 'test-key',
+    config: { openrouterApiBase: 'http://model.test', openrouterOrigin: 'http://model.test' },
+    model: 'test/model',
+    user: { id: 7 },
+    message: { id: 12 },
+    route: 1,
+    avoid: [],
+    usage: { inputTokens: 0, outputTokens: 0, costUsd: 0 },
+    failures: [],
+    startedMs: Date.now(),
+    sleep: async () => {},
+    chat: async (request) => {
+      calls.push(request);
+      if (calls.length === 1) {
+        throw Object.assign(new Error('cut off'), {
+          code: 'output_limit',
+          partial: { content: '', toolCalls: [{ function: { name: 'write_artifact', arguments: '{"html":"<p>' } }] },
+        });
+      }
+      return { content: 'I made the page.', toolCalls: [] };
+    },
+  };
+  await mayor.askModel(t, { messages: [{ role: 'user', content: 'Make a page of every plant.' }], tools: [], where: 'r5' });
+  const note = calls[1].messages[calls[1].messages.length - 1];
+  assert.equal(note.role, 'system');
+  assert.match(note.content, /while writing a page/);
+  assert.match(note.content, /They saw none of it\./);
+});
+
+test('#7493: a turn that ran out of room says the answer was too long, and promises no later one', async () => {
+  let asked = 0;
+  const t = {
+    failures: ['r4:output_limit', 'r4:timeout', 'r4:timeout'],
+    ctx: { user: { id: 7 }, deps: {}, cards: [] },
+    chat: async () => { asked += 1; return { content: 'not this' }; },
+  };
+  const answer = await mayor.fallbackAnswer({}, t, { error: 'timeout', errorStatus: 504, history: [] });
+  assert.equal(answer.fallback, 'too_long');
+  assert.equal(answer.text, mayor.TOO_LONG_TEXT);
+  assert.deepEqual(answer.cards, []);
+  assert.equal(answer.defer, false, 'nothing is scheduled to try again');
+  assert.equal(asked, 0, 'the plain answer cannot write the list either, so it is not asked');
+  assert.match(mayor.TOO_LONG_TEXT, /too long for one reply/);
+  assert.match(mayor.TOO_LONG_TEXT, /in parts/);
+  assert.doesNotMatch(mayor.TOO_LONG_TEXT, /come back|reach my model|—/i);
+
+  // A turn without an output_limit among its failures keeps the old paths.
+  const withoutRoom = await mayor.fallbackAnswer({}, {
+    failures: ['r4:timeout'],
+    ctx: { user: { id: 7 }, deps: {}, cards: [] },
+  }, { error: 'timeout', history: [] });
+  assert.equal(withoutRoom.fallback, 'deferred');
+  assert.equal(withoutRoom.text, mayor.DEFERRED_TEXT);
+
+  assert.equal(mayor.hitOutputLimit(['r4:output_limit']), true);
+  assert.equal(mayor.hitOutputLimit(['r4:output_limit:512']), true);
+  assert.equal(mayor.hitOutputLimit(['r4:output_limitless', 'r4:timeout']), false);
+  assert.equal(mayor.hitOutputLimit([]), false);
+  assert.equal(mayor.hitOutputLimit(null), false);
+});
+
+test('#7493: the prompts know how much one reply holds and what a longer list does', () => {
+  const flat = cards.promptLines().join(' ').replace(/\s+/g, ' ');
+  assert.match(flat, /card holds up to 12 rows/);
+  assert.match(flat, /about 20 rows of four columns in one reply/);
+  assert.match(flat, /offer the next part as one of the reply's suggestions \(for example "Next 20"\)/);
+  const table = cards.TOOLS.find((tool) => tool.function.name === 'show_table').function.description;
+  assert.match(table, /up to 12 rows/);
+  assert.match(table, /about 20 rows of four columns in one reply/);
+  assert.equal(cards.LIMITS.maxRows, 12, 'the card itself still holds 12 rows');
 });
 
 test('#3733: the calls a provider returned go back well formed: an id each, unique, and JSON arguments', () => {
@@ -211,8 +349,10 @@ test('#3733: the plain answer is told it has no lookups, and the key\'s failure 
   assert.match(mayor.PLAIN_NOTE, /Say nothing about the\nstate of their work that this conversation does not show/);
   // #3772: it can do nothing, so it never drafts, claims, or blames lookups.
   assert.match(mayor.PLAIN_NOTE, /Never draft a request, never ask them to tap File it,\nand never say you did something/);
-  assert.match(mayor.PLAIN_NOTE, /set `later` to true/);
-  assert.doesNotMatch(mayor.PLAIN_NOTE, /lookups could not be finished|ask again in a minute/);
+  // #7494: it is never asked again, so it says what failed and never promises.
+  assert.match(mayor.PLAIN_NOTE, /say plainly that you could not do it\njust now and that they can ask you to try again/);
+  assert.match(mayor.PLAIN_NOTE, /Never say you will come back to it: nothing asks you again/);
+  assert.doesNotMatch(mayor.PLAIN_NOTE, /set `later`|you will be asked again/);
   assert.doesNotMatch(mayor.PLAIN_NOTE, /—/);
   assert.doesNotMatch(mayor.KEY_TEXT, /try again|in a minute/i);
   assert.match(mayor.KEY_TEXT, /An admin needs to fix that first/);
@@ -594,6 +734,16 @@ test('#11 (WP3): a promise to come back later, "the team was told" and "I withdr
   }
   assert.deepEqual(await kinds('You can look into it on its page, or vote No on it.'), [], 'what they can do is no promise');
   assert.deepEqual(await kinds('I\'ll message you here when it\'s ready.'), [], 'the platform does that itself');
+  // #7494: a promise to come back here is caught. A plain answer has no
+  // retry behind it, so strictPromises flags it whatever the turn did.
+  for (const text of ['I\'ll come back here in a minute with the table.', 'I\'ll come back to it.']) {
+    assert.deepEqual(await kinds(text), ['promised'], text);
+    assert.deepEqual(await kinds(text, { started: 'x' }), [], `${text}, backed by work this turn`);
+    assert.deepEqual(
+      (await mayor.claimProblems(pool, { ...ctx, started: 'x' }, text, { strictPromises: true })).map((p) => p.kind),
+      ['promised'], `${text} in a plain answer`,
+    );
+  }
 
   assert.deepEqual(await kinds('I\'ve let the team know.'), ['reported']);
   assert.deepEqual(await kinds('The Homeroom team has been told.'), ['reported']);

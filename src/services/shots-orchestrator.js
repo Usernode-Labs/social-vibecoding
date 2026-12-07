@@ -660,17 +660,37 @@ function changeSeedsBrief(beforeSeeds, afterSeeds) {
   };
 }
 
-// The words a run adds for the demo data its copies never got, capped at five
-// names and said per copy, skipped and failed first.
-function seedSentence(seeds) {
+// The seeds the agent's own reasons say a change needed a row from
+// ("seed <name> did nothing on the <before|after> copy: <reason>").
+function citedSeedsOn(reasonTexts, copy) {
+  const cited = new Set();
+  const pattern = new RegExp(`\\bseed\\s+(\\S+)\\s+did nothing on the ${copy} copy`, 'gi');
+  for (const text of reasonTexts) {
+    if (typeof text !== 'string') continue;
+    for (const match of text.matchAll(pattern)) cited.add(match[1]);
+  }
+  return cited;
+}
+
+// The words a run adds for the seeds that bear on why its shots failed: a seed
+// that failed, or one the agent's reasons cite as the row a change needed.
+// Said per copy, failed first, capped at five names; seeds that merely wrote
+// nothing stay on the run's seed notes, not in this sentence.
+function seedSentence(seeds, reasonTexts = []) {
   if (!seeds) return '';
+  const texts = reasonTexts.filter((text) => typeof text === 'string' && text);
   const parts = [];
   for (const copy of ['before', 'after']) {
     const list = Array.isArray(seeds[copy]) ? seeds[copy] : [];
     if (!list.length) continue;
-    const shown = list.slice(0, 5).map((entry) => `${entry.seed} (${entry.outcome}${entry.reason ? `: ${entry.reason}` : ''})`);
-    const more = list.length > 5 ? ` and ${list.length - 5} more` : '';
-    parts.push(`Demo data that did not load on the ${copy} copy: ${shown.join(', ')}${more}.`);
+    const cited = citedSeedsOn(texts, copy);
+    const kept = list.filter((entry) => entry.outcome === 'failed' || cited.has(entry.seed));
+    if (!kept.length) continue;
+    const shown = kept.slice(0, 5).map((entry) => (entry.outcome === 'failed'
+      ? `${entry.seed} failed on the ${copy} copy${entry.reason ? `: ${entry.reason}` : ''}`
+      : `${entry.seed} wrote nothing on the ${copy} copy (${entry.outcome}${entry.reason ? `: ${entry.reason}` : ''})`));
+    const more = kept.length > 5 ? ` and ${kept.length - 5} more` : '';
+    parts.push(`${shown.join(', ')}${more}.`);
   }
   return parts.join(' ');
 }
@@ -901,7 +921,7 @@ const AGENT_DIAGNOSTIC_KINDS = new Set([
   'browser_call_start', 'browser_call_pending', 'browser_call_end', 'browser_server_exit',
   'auth_bootstrap', 'hosted_app_catalog', 'hosted_app_allowlist', 'demo_data',
   'document_request', 'document_response', 'controlled_failure_set', 'controlled_failure_hit',
-  'sample_upload', 'closeup',
+  'sample_upload', 'closeup', 'answer_request',
   'platform_asset', 'home_tile', 'legacy_tailwind_cdn', 'egress_blocked', 'worker_memory',
   'provider_request_start', 'provider_request_pending', 'provider_response_headers',
   'provider_response_first_byte', 'provider_request_end',
@@ -913,7 +933,7 @@ const AGENT_DIAGNOSTIC_PHASES = new Set([
 ]);
 const AGENT_DIAGNOSTIC_TOOLS = new Set([
   'get_brief', 'save_shot', 'finish_shots', 'save_clip', 'skip_change', 'note_change', 'note_problem', 'fail_request',
-  'control_request', 'upload_file',
+  'control_request', 'answer_request', 'upload_file',
   'browser_navigate', 'browser_navigate_back', 'browser_snapshot',
   'browser_take_screenshot', 'browser_click', 'browser_type',
   'browser_fill_form', 'browser_press_key', 'browser_select_option',
@@ -1430,8 +1450,8 @@ function followedErrorOf(result) {
 
 // What a run adds up to once its agent's turn has ended: the summary of its
 // workspace, without the bytes.
-// A reason that ends with the demo-data sentence, which is never the part cut
-// off when the agent's own words are long.
+// A reason that ends with the sentence naming the seeds that bear on the
+// failure, which is never the part cut off when the agent's own words are long.
 function withSeedNote(text, seedNote, max = 1800) {
   if (!seedNote) return text.slice(0, max);
   const room = Math.max(0, max - seedNote.length - 1);
@@ -1442,12 +1462,14 @@ function verdictOf(summary) {
   const s = summary.summary;
   const reasons = [...new Set(s.stories.map((story) => story.reason).filter(Boolean))];
   const seeds = summary.seeds || null;
-  const seedNote = seedSentence(seeds);
   // `shot_runs.hard_verdict.seeds` reads the same list, so a card and the
   // connector know why a demo row was never there.
   const verdict = seeds ? { ...s.verdict, seeds } : s.verdict;
   const failedReason = s.failedCount ? shotsFiles.failedReason(summary.intent, s.stories) : null;
   const incompleteReason = reasons.join(' ') || 'The shots agent did not save a before and after shot.';
+  // Only the seeds that bear on the failure: the agent's own reasons say
+  // which ones a change needed, and the rest stay on the run's seed notes.
+  const seedNote = seedSentence(seeds, [...reasons, failedReason || '']);
   return {
     passed: s.verdict.passed === true,
     readyCount: s.readyCount,
@@ -1459,7 +1481,7 @@ function verdictOf(summary) {
     skippedAny: summary.skippedAny,
     counts: summary.counts,
     // A run that publishes nothing says why: each failed change's claim, or
-    // what each skipped change lacked, then the demo data that never loaded.
+    // what each skipped change lacked, then the seeds that bear on it.
     failedReason: failedReason == null ? null : withSeedNote(failedReason, seedNote),
     incompleteReason: withSeedNote(incompleteReason, seedNote),
     seeds,

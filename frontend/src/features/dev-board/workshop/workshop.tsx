@@ -110,6 +110,7 @@ import { DiscussionCard } from './hub-discussion';
 import { takeWorkshopPanelItem, WORKSHOP_SIDE_QUERY } from './panel-target';
 import { BesideEmpty } from '../list/beside';
 import { BesideChat, useBotChatId, type ChatAt } from '../list/beside-chat';
+import { restoreThreadAddress, takeThreadArrival, useThreadArrival } from './thread-address';
 import { closeNewThread, startNewThread } from '../../messages/new-thread';
 import { liveStartWaiting } from '../../messages/new-chat-carry';
 import { showWsChatOver } from './list-closed';
@@ -1877,19 +1878,28 @@ export function DevWorkshop(): ReactNode {
   const chatWanted = chatShown && signedIn;
   const botId = useBotChatId(chatWanted);
   const [chatAt, setChatAt] = useState<ChatAt | null>(null);
-  useEffect(() => { setChatAt(null); setChatOver(false); }, [v.slug, tab]);
+  // A thread the address named (`/app/<slug>/workshop/thread/<id>`), kept
+  // until the chat has taken it or fallen back to a new chat (../list/beside-chat.tsx).
+  const [arrivedRoot, setArrivedRoot] = useState<number | null>(null);
+  useEffect(() => { setChatAt(null); setChatOver(false); setArrivedRoot(null); }, [v.slug, tab]);
   // Room beside the list again (the window widened, the List chosen): the
   // chat is beside it, and nothing stands over the Workshop.
   useEffect(() => { if (chatBeside || !pageShown) setChatOver(false); }, [chatBeside, pageShown]);
   const overUp = chatOver && !chatBeside && pageShown && signedIn;
   useEffect(() => {
     if (!overUp) return undefined;
-    const leave = () => { setChatOver(false); setChatAt(null); closeNewThread(); };
+    const leave = () => {
+      setChatOver(false);
+      setChatAt(null);
+      setArrivedRoot(null);
+      if (v.slug) restoreThreadAddress(v.slug);
+      closeNewThread();
+    };
     const hide = showWsChatOver(leave);
     let backed = false;
     const release = pushDismissible(() => { backed = true; leave(); return true; });
     return () => { hide(); if (!backed) release(); };
-  }, [overUp]);
+  }, [overUp, v.slug]);
   const openThreadBeside = (rootId: number): boolean => {
     if (!signedIn) return false;
     setSideItem(null);
@@ -1909,6 +1919,21 @@ export function DevWorkshop(): ReactNode {
     if (!chatBeside) setChatOver(true);
     return true;
   };
+  // AN ADDRESS NAMED THIS THREAD (7 Dec 2026): the router read
+  // `/app/<slug>/workshop/thread/<id>` and noted it (./thread-address.ts).
+  // Signed in, the column opens it beside the list, or over the Workshop
+  // where there is no room; a guest gets the Workshop as it is and the
+  // Workshop's own address back. Placed after the reset above (as Open
+  // editor is), so its arrival wins over the reset the same render makes.
+  const threadArrival = useThreadArrival();
+  useEffect(() => {
+    if (!v.slug || (tab !== 'all' && tab !== 'workshop')) return;
+    const rootId = takeThreadArrival(v.slug);
+    if (rootId == null) return;
+    if (!signedIn) { restoreThreadAddress(v.slug); return; }
+    openThreadBeside(rootId);
+    setArrivedRoot(rootId);
+  }, [v.slug, tab, threadArrival]); // eslint-disable-line react-hooks/exhaustive-deps
   // OPEN EDITOR (6 Dec 2026): the Hub's button carries a live start and lands
   // here, on the Workshop. The chat column opens at once — over the Workshop
   // where there is no room beside its list, as New chat does — and
@@ -2672,7 +2697,7 @@ export function DevWorkshop(): ReactNode {
           as the panel is, so it goes with the project page as the panel does
           (#6145): it stayed over the Homeroom bot tab's column otherwise. */}
       {chatShown && !(sideOpen && sideItem)
-        ? (botId && slug ? <BesideChat botId={botId} slug={slug} at={chatAt} over={!chatBeside} /> : signedIn ? null : chatBeside ? <BesideEmpty /> : null)
+        ? (botId && slug ? <BesideChat botId={botId} slug={slug} at={chatAt} over={!chatBeside} arrived={arrivedRoot} onArrivedSettled={() => setArrivedRoot(null)} /> : signedIn ? null : chatBeside ? <BesideEmpty /> : null)
         : null}
 
       {tab === 'needs' && slug ? (

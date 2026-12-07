@@ -14419,6 +14419,15 @@ const AppView = {
     const segs = (hash || String(loc.pathname || '').replace(/^\/+/, '').replace(/\/+$/, '')).split('/');
     // #6110: while the Workshop's side panel holds an item, the address is
     // the item's (_followPanelAddress), and the page is still the page.
+    // 7 Dec 2026: a private thread open in the Workshop's chat column has
+    // its own address too (`/app/<slug>/workshop/thread/<id>`), and the page
+    // it stands on is still the Workshop.
+    if (segs.length === 5 && segs[0] === 'app' && segs[2] === 'workshop'
+        && segs[3] === 'thread' && /^[1-9]\d*$/.test(segs[4] || '')) {
+      let at;
+      try { at = decodeURIComponent(segs[1]); } catch { return false; }
+      return at === slug;
+    }
     if (segs.length !== 3 || segs[0] !== 'app') return AppView._panelAddressIsUp(slug);
     let at;
     try { at = decodeURIComponent(segs[1]); } catch { return false; }
@@ -14518,7 +14527,7 @@ const AppView = {
   _panelStampFits(stamp, here) {
     if (!stamp || typeof stamp !== 'object' || typeof stamp.slug !== 'string' || typeof stamp.from !== 'string') return false;
     const item = /^\/app\/([^/?#]+)\/dev\/(issues|changes|proposals|shared|governance)\/\d+(?:\/\d+)?(?:[?#]|$)/.exec(here);
-    const page = /^\/app\/([^/?#]+)\/(workshop|board|dev)(?:[?#]|$)/.exec(stamp.from);
+    const page = /^\/app\/([^/?#]+)\/(workshop|board|dev)(?:\/thread\/\d+)?(?:[?#]|$)/.exec(stamp.from);
     return !!item && !!page && item[1] === page[1] && page[1] === encodeURIComponent(stamp.slug);
   },
   // The panel closes, or its item opens as a page: the page's own address
@@ -15454,9 +15463,16 @@ const AppView = {
   // change for it (up for a vote or merging), a session that is not quiet
   // (_quietFor), a claim younger than STALL_DAYS, or Homeroom bot on it. An
   // old claim, an assignee alone, or only closed or quiet sessions is not.
+  // 7 Dec 2026 (#7501): a request whose own standing is a change's stage
+  // (being checked, up for a vote, going live) is being worked on whatever
+  // `in_progress` still says: the server's row already says a change exists,
+  // so a stale `in_progress`, or a change row not read yet, cannot put the
+  // request back in Needs you as "Take a look".
   _issueLiveWork(it, now = Date.now()) {
     if (!it) return false;
     if (AppView._botOn(it)) return true;
+    const standing = AppView._issueStanding(it);
+    if (standing && (standing.stage === 'checking' || standing.stage === 'up_for_vote' || standing.stage === 'going_live')) return true;
     const ip = it.in_progress || null;
     if (!ip) return false;
     const sessions = Array.isArray(ip.sessions) ? ip.sessions.filter(Boolean) : [];

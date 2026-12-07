@@ -64,6 +64,7 @@ require.cache[githubId] = {
 const conversations = require('../src/services/conversations');
 const dm = require('../src/services/homeroom-bot-dm');
 const mayor = require('../src/services/homeroom-bot-mayor');
+const profiles = require('../src/services/bot-profiles');
 const progressSvc = require('../src/services/homeroom-bot-progress');
 const homeroomBot = require('../src/services/homeroom-bot');
 const workState = require('../src/services/work-state');
@@ -1333,7 +1334,9 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     };
     const sent = await turn('how far along are you?', chat);
     assert.equal((await read(sent)).content, 'Ear trainer is still being set up.');
-    assert.deepEqual(asks.map((a) => a.max), [mayor.MAX_OUTPUT_TOKENS, mayor.RETRY_OUTPUT_TOKENS]);
+    // #7493: the round offers write_artifact, so it asks with the artifact's
+    // room; the cut-off retry gets twice that.
+    assert.deepEqual(asks.map((a) => a.max), [profiles.ARTIFACT_LIMITS.outputTokens, profiles.ARTIFACT_LIMITS.retryOutputTokens]);
     assert.match(asks[0].session, new RegExp(`^hrbot-dm-${ada.id}-\\d+$`), 'a provider route of this turn, not of every turn of hers');
     assert.equal(asks[1].session, `${asks[0].session}-r2`);
     const { rows: [row] } = await pool.query('SELECT error FROM homeroom_bot_dm_turns ORDER BY id DESC LIMIT 1');
@@ -1492,7 +1495,13 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     assert.match(plain.messages[0].content, /\n\nTHIS ANSWER\nThis time your only tool is reply/);
     // #3772: no request of the turn narrows the providers it may go to.
     assert.ok(seen.every((r) => r.parallelToolCalls === null), 'parallel_tool_calls is never sent');
-    assert.ok(seen.every((r) => r.timeoutMs === mayor.REQUEST_TIMEOUT_MS));
+    // #7493: a round whose tools offer write_artifact may write a page, so it
+    // takes the artifact's clock. The plain answer offers reply only, so it
+    // keeps the chat's.
+    for (const r of seen) {
+      const writes = (r.tools || []).some((tl) => tl.function.name === 'write_artifact');
+      assert.equal(r.timeoutMs, writes ? profiles.ARTIFACT_LIMITS.requestTimeoutMs : mayor.REQUEST_TIMEOUT_MS);
+    }
     assert.ok(plain.messages.length <= 9, 'the newest messages only');
     assert.deepEqual(plain.messages.at(-1), { role: 'user', content: EVAN }, 'her message last, as words');
     assert.equal(new Set(seen.map((r) => r.sessionId)).size, seen.length, 'every request on its own route');
@@ -1588,7 +1597,7 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     // no record at all.
     const noCount = failing(/SELECT COUNT\(\*\)::int AS n FROM homeroom_bot_dm_turns/);
     const crashed = await run(noCount, await say('hello?'), async () => { throw new Error('not called'); });
-    assert.equal((await read(crashed)).content, mayor.BROKEN_TEXT);
+    assert.equal((await read(crashed)).content, mayor.failedTurnText('turn_failed:57P01'));
     assert.deepEqual(await lastTurn(), { rounds: 0, error: 'turn_failed:57P01', failures: [], fallback: 'broken' });
 
     // One that fails after the model has run: what it cost and what failed
@@ -1601,7 +1610,7 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     };
     const noCards = failing(/WHERE slug = LOWER\(\$1\) OR LOWER\(name\) = LOWER\(\$1\)/);
     const late = await run(noCards, await say('how far along are you?'), thenDown);
-    assert.equal((await read(late)).content, mayor.BROKEN_TEXT);
+    assert.equal((await read(late)).content, mayor.failedTurnText('turn_failed:57P01'));
     const { rows: [lateRow] } = await pool.query(
       'SELECT rounds, error, failures, fallback, cost_usd::float8 AS cost FROM homeroom_bot_dm_turns ORDER BY id DESC LIMIT 1',
     );
@@ -1636,7 +1645,7 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     // A 403 is how OpenRouter also refuses a flagged message: not a key an
     // admin must fix.
     const flagged = await turn('hi', async () => { throw Object.assign(new Error('HTTP 403'), { code: 'authentication', status: 403 }); });
-    assert.equal((await read(flagged)).content, mayor.BROKEN_TEXT);
+    assert.equal((await read(flagged)).content, mayor.failedTurnText('authentication'));
     await pool.query(
       `INSERT INTO homeroom_bot_dm_turns (user_id) SELECT $1 FROM generate_series(1, $2)`,
       [ada.id, mayor.MAX_TURNS_PER_HOUR],
@@ -1699,6 +1708,65 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     // (Written to since, the try is not asked at all: the DM machine drops it,
     // workflow-bot-replies-postgres.test.js.)
     await pool.query('DELETE FROM homeroom_bot_dm_turns WHERE user_id = $1', [ada.id]);
+  });
+
+  await t.test('#7494: a failed turn says what failed and asks them to try again, never promising a come-back', async () => {
+    await pool.query('DELETE FROM homeroom_bot_dm_turns WHERE user_id = $1', [ada.id]);
+    const promise = 'I need to pull that list from the app first. I\'ll come back here in a minute with the table.';
+    // Every round fails for a while; the one plain request answers, its words
+    // promising a come-back the model can no longer schedule.
+    let plainReq = null;
+    const deferring = (plain) => async (req) => {
+      if (req.tools.length > 1) throw Object.assign(new Error('model timed out'), { code: 'timeout' });
+      plainReq = req;
+      return plain(req);
+    };
+    scheduled.length = 0;
+    const first = await turn('can you make me a table of every request I filed this month?',
+      deferring(scripted([[['reply', { text: promise }]]])));
+    const told = await read(first);
+    assert.equal(told.content, mayor.failedTurnText('timeout'), 'what went wrong, and to ask again');
+    assert.doesNotMatch(told.content, /come back|get back/i, 'no promise to come back');
+    assert.equal(scheduled.length, 0, 'and nothing is scheduled behind it');
+    assert.equal((await lastTurn()).fallback, 'broken');
+    // The plain request is told what failed, and that it is never asked again.
+    assert.deepEqual(plainReq.tools.map((tool) => tool.function.name), ['reply']);
+    assert.deepEqual(plainReq.tools[0].function.parameters.required, ['text']);
+    assert.match(plainReq.messages[0].content, /the answer took too long/);
+    assert.match(plainReq.messages[0].content, /ask you to try again/);
+    assert.doesNotMatch(plainReq.messages[0].content, /set `later`/);
+
+    // The same promise in content, with no reply tool call, is replaced too.
+    scheduled.length = 0;
+    const inContent = async (req) => {
+      if (req.tools.length > 1) throw Object.assign(new Error('model timed out'), { code: 'timeout' });
+      return { content: promise, toolCalls: [], usage: {} };
+    };
+    const second = await turn('and the same list, please?', inContent);
+    assert.equal((await read(second)).content, mayor.failedTurnText('timeout'));
+    assert.equal(scheduled.length, 0);
+    assert.equal((await lastTurn()).fallback, 'broken');
+
+    // A failure a later try cannot help: no promise, no retry, the same honest line.
+    scheduled.length = 0;
+    const refusing = (plain) => async (req) => {
+      if (req.tools.length > 1) throw Object.assign(new Error('OpenRouter model request failed (HTTP 400)'), { code: 'invalid_request', status: 400 });
+      return plain(req);
+    };
+    const noRetry = await turn('and the same list again?',
+      refusing(scripted([[['reply', { text: `Sure. ${promise}`, later: true }]]])));
+    const refused = await read(noRetry);
+    assert.equal(refused.content, mayor.failedTurnText('invalid_request'));
+    assert.doesNotMatch(refused.content, /come back|get back/i, 'no promise without a retry');
+    assert.equal(scheduled.length, 0);
+    assert.equal((await lastTurn()).fallback, 'broken');
+    // A plain answer that keeps its promise out is sent as it is, and nothing
+    // is retried.
+    const plainAnswer = 'I couldn\'t read that list just now. Ask me to try again.';
+    const answeredPlainly = await turn('one more try?', refusing(scripted([[['reply', { text: plainAnswer }]]])));
+    assert.equal((await read(answeredPlainly)).content, plainAnswer);
+    assert.equal(scheduled.length, 0);
+    assert.equal((await lastTurn()).fallback, 'plain');
   });
 
   // Her turns run one after another, never side by side, wherever they run:

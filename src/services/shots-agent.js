@@ -263,6 +263,14 @@ If a change declares intent.controlledFailurePath, call fail_request with
 that path and enabled true just before the step that triggers it, and with
 enabled false once the error is on screen.
 
+If a change declares intent.controlledReply, call answer_request with that
+change and enabled true just before the step that sends the declared
+request, take both sides, then call it with enabled false. The browser
+answers that one request with the author's fixed reply on both builds (a
+helper model's answer, such as a suggested name), and people see a line
+beside the shots naming the request and the reply. The change is not shown
+when the after build never sends the request.
+
 If a change shows a loading or error state that the steps alone do not
 reach (a skeleton or spinner that shows only while a request is on its way,
 an error only when one fails) and it declares no controlledFailurePath, call

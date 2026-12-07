@@ -100,6 +100,7 @@ const PERSONA_IDS: Record<ShotsPersona, string> = {
 const CONDITION_IDS = {
   request_held: 'changes:shots.claim.requestHeld',
   request_failed: 'changes:shots.claim.requestFailed',
+  request_answered: 'changes:shots.claim.requestAnswered',
   sample_file: 'changes:shots.claim.sampleFile',
 } as const;
 
@@ -225,7 +226,10 @@ function ClaimNotes({ claim }: { claim: ShotClaim }): ReactNode {
         <p key={`${entry.kind}:${i}`} data-shots-condition={entry.kind} className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">
           <RichMessage
             id={CONDITION_IDS[entry.kind]}
-            values={entry.files.length ? { files: listText(entry.files) } : { request: `GET ${entry.request}` }}
+            values={entry.files.length ? { files: listText(entry.files) }
+              : entry.kind === 'request_answered'
+                ? { request: `${entry.method || 'GET'} ${entry.request}`, body: entry.body || '' }
+                : { request: `GET ${entry.request}` }}
             components={[lead]}
           />
         </p>

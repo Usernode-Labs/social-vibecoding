@@ -662,7 +662,8 @@ const CLAIMS = Object.freeze([
     proof: 'turn',
     // "I'll look into it", "I'll follow up", "let me sort that out", "I'll
     // get back to you": nothing brings the bot back to it later.
-    re: /\b(?:I(?:'ll| will|'m going to| am going to)|let me|we(?:'ll| will))\s+(?:(?:now|also|then|definitely|personally|quickly|go and|try to|make sure to|be sure to)\s+)*(?:follow(?:ing)?[ -]up|look(?:ing)? into|sort(?:ing)? (?:\w+ ){0,2}out|investigate|dig into|get back to|check into|chase (?:\w+ ){0,2}up|escalate)\b/i,
+    // #7494: "I'll come back here in a minute", "I'll come back to it" too.
+    re: /\b(?:I(?:'ll| will|'m going to| am going to)|let me|we(?:'ll| will))\s+(?:(?:now|also|then|definitely|personally|quickly|go and|try to|make sure to|be sure to)\s+)*(?:follow(?:ing)?[ -]up|look(?:ing)? into|sort(?:ing)? (?:\w+ ){0,2}out|investigate|dig into|get back to|check into|chase (?:\w+ ){0,2}up|escalate|come back (?:to|here|with|later|in)|be back (?:here|with|in))\b/i,
     // P3: a look this turn started that is still running posts what it finds
     // here. P4, P5: a batch's reads, a note sent to a build.
     turn: (t) => !!(t.revised || t.started || t.withdrew || t.reported || t.lookRunning
@@ -1220,17 +1221,26 @@ async function loadStanding(pool, scope, { kinds = new Set(), numbers = [] } = {
  * proof, numbers, all }. `numbers` are the requests named by the sentences
  * shown false, `all` that one of them named none (so every sentence of the
  * kind goes). A claim this turn backs, or one the standing cannot tell
- * (null, or no standing read), is no problem.
+ * (null, or no standing read), is no problem. `strictPromises` shows every
+ * promise to come back false, whatever the turn did: a plain answer has no
+ * retry behind it.
  */
-function check(found, { standing = null, turn = {} } = {}) {
+function check(found, { standing = null, turn = {}, strictPromises = false } = {}) {
   const list = Array.isArray(found) ? found : (found?.claims || []);
+  // #7494: in a plain answer nothing is ever asked again, so no turn flag
+  // backs a promise to come back: it is shown false however it was worded.
+  const promiseKinds = strictPromises ? new Set(['promised', 'report_back']) : null;
   const bad = new Map();
   for (const m of list) {
     const claim = BY_KIND.get(m.kind);
     if (!claim) continue;
-    if (claim.applies && !claim.applies(turn)) continue;
-    if (claim.when && !claim.when(m.sentence, turn)) continue;
-    if (claim.turn(turn)) continue;
+    if (promiseKinds?.has(m.kind)) {
+      // A promise is false: fall through to record it.
+    } else {
+      if (claim.applies && !claim.applies(turn)) continue;
+      if (claim.when && !claim.when(m.sentence, turn)) continue;
+      if (claim.turn(turn)) continue;
+    }
     if (claim.proof === 'records') {
       if (!standing) continue;
       if (claim.standing(standing, { ...m, numbers: m.numbers || [] }) !== false) continue;
@@ -1563,7 +1573,7 @@ async function unknownProjects(pool, ctx, text) {
  * of theirs. `ctx` is the turn's context: its flags (named above), its
  * place, and what its tools returned (noteTool). Empty when it all stands.
  */
-async function checkReply(pool, ctx, text, { buttons = null } = {}) {
+async function checkReply(pool, ctx, text, { buttons = null, strictPromises = false } = {}) {
   const turn = ctx || {};
   const receipt = receiptPhrases(turn);
   const found = mentions(text, { receipt });
@@ -1594,7 +1604,7 @@ async function checkReply(pool, ctx, text, { buttons = null } = {}) {
       numbers: ids(pending.flatMap((m) => (m.numbers.length ? m.numbers : m.near || []))),
     });
   }
-  const out = check(found.claims, { standing, turn });
+  const out = check(found.claims, { standing, turn, strictPromises });
   try {
     // #6566: the report just filed is a real request on Homeroom's board.
     const filed = Number(turn.reported?.number);

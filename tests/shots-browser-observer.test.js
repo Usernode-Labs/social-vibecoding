@@ -753,6 +753,81 @@ test('the observer chooses the sample files itself, on its own socket, for the t
   assert.equal(fs.existsSync(socketPath), false, 'the socket goes with the browser');
 });
 
+test('a declared reply answers only its exact request on the pair\'s two origins, and counts each side', async () => {
+  const { replyCode, parseReplyAnswer } = require('../worker/shots-browser-observer');
+  // The tool may hand the returned string back escaped inside its own JSON.
+  assert.deepEqual(parseReplyAnswer('### Result\n"usernode-reply:{\\"ok\\":true,\\"hits\\":{\\"before\\":1,\\"after\\":2}}"'),
+    { ok: true, hits: { before: 1, after: 2 } });
+  assert.deepEqual(parseReplyAnswer('### Result\nusernode-reply:{"ok":true,"hits":{"before":0,"after":3}}'),
+    { ok: true, hits: { before: 0, after: 3 } });
+  assert.equal(parseReplyAnswer('nothing here'), null);
+  const before = 'http://base.internal';
+  const after = 'http://head.internal';
+  const replyBody = JSON.stringify({ name: 'Swimming Spots Map', note: 'AUTHOR-"QUOTED"-TEXT' });
+  const args = { on: true, path: '/api/apps/suggest-name', method: 'POST', body: replyBody, origins: [before, after] };
+  const code = replyCode(args);
+  // The author's text is only ever one JSON string the fixed function
+  // parses, never spliced into the code.
+  assert.ok(code.includes('JSON.parse('));
+  assert.equal(code.includes('AUTHOR-"QUOTED"-TEXT'), false);
+  const argument = /const a = JSON\.parse\((.*)\);\n/.exec(code)?.[1];
+  assert.ok(argument, 'the arguments go in as one string literal');
+  assert.deepEqual(JSON.parse(new Function(`return ${argument}`)()), args);
+
+  let installed = null;
+  const context = {
+    async route(predicate, handler) { installed = { predicate, handler }; },
+    async unroute(predicate, handler) {
+      if (installed && installed.predicate === predicate && installed.handler === handler) installed = null;
+    },
+  };
+  const page = { context: () => context };
+  const run = async (source) => {
+    const answer = await new Function(`return (${source})`)()(page);
+    assert.match(answer, /^usernode-reply:/);
+    return JSON.parse(answer.slice('usernode-reply:'.length));
+  };
+  const route = (url, method) => {
+    const calls = { fulfilled: [], fellBack: 0 };
+    return {
+      calls,
+      request: () => ({ url: () => url, method: () => method }),
+      fulfill: (value) => { calls.fulfilled.push(value); return 'fulfilled'; },
+      fallback: () => { calls.fellBack += 1; return 'fallback'; },
+    };
+  };
+
+  const turnedOn = await run(code);
+  assert.equal(turnedOn.ok, true);
+  assert.deepEqual(turnedOn.hits, { before: 0, after: 0 });
+  const predicate = installed.predicate;
+  assert.equal(predicate(after + '/api/apps/suggest-name'), true);
+  assert.equal(predicate(before + '/api/apps/suggest-name'), true);
+  // An exact path: a query the page adds, another path or another origin is
+  // not answered.
+  assert.equal(predicate(after + '/api/apps/suggest-name?cache=1'), false);
+  assert.equal(predicate(after + '/api/apps/other'), false);
+  assert.equal(predicate('http://elsewhere.test/api/apps/suggest-name'), false);
+
+  const post = route(after + '/api/apps/suggest-name', 'POST');
+  assert.equal(await installed.handler(post), 'fulfilled');
+  assert.deepEqual(post.calls.fulfilled, [{ status: 200, contentType: 'application/json', body: replyBody }]);
+  const postBefore = route(before + '/api/apps/suggest-name', 'POST');
+  assert.equal(await installed.handler(postBefore), 'fulfilled');
+  // Another method falls through to the network.
+  const get = route(after + '/api/apps/suggest-name', 'GET');
+  assert.equal(await installed.handler(get), 'fallback');
+  assert.equal(get.calls.fellBack, 1);
+  assert.equal(get.calls.fulfilled.length, 0);
+
+  const turnedOff = await run(replyCode({ on: false }));
+  assert.equal(turnedOff.ok, true);
+  assert.deepEqual(turnedOff.hits, { before: 1, after: 1 });
+  assert.equal(installed, null, 'the route is gone after it is switched off');
+  const again = await run(replyCode({ on: false }));
+  assert.deepEqual(again.hits, { before: 0, after: 0 });
+});
+
 test('the observer opens no control without its directory and a well-formed token', () => {
   const { startControl } = require('../worker/shots-browser-observer');
   const parker = { inject: async () => ({ outcome: 'ok', text: '' }) };
