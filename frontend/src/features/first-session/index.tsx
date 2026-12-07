@@ -1260,11 +1260,16 @@ export function platformHeaderShown(doc: Pick<Document, 'getElementById'> | null
 /**
  * Whether a press in the page leaves the Create door: a control in the
  * platform header (back, the bell, the workshop chip, the sidebar, the
- * mark's menu), now that the header shows above the door's screens.
+ * mark's own menu rows), now that the header shows above the door's screens.
+ *
+ * The one exception is the Homeroom mark itself (#7470). Its menu opens OVER
+ * the door's screens instead of closing them, so the mark's press stays in
+ * the door; every other header control still leaves it.
  */
 export function leavesDoor(target: EventTarget | null): boolean {
   const el = target as { closest?: (sel: string) => Element | null } | null;
   if (!el || typeof el.closest !== 'function') return false;
+  if (el.closest('#platform-mark-btn')) return false;
   const control = el.closest('a, button, [role="button"]');
   return !!control && !!control.closest('#platform-header');
 }
