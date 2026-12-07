@@ -28,18 +28,13 @@
 const fs = require('fs');
 const path = require('path');
 
-// The settings a Wasm pass carries, on top of what the runner sets itself.
-// wasm-previews.js `twinEnv` builds the pass's; the runner adds the rest.
+// The settings a production pass carries, on top of what the runner sets
+// itself: a twin's names (wasm-previews.js `twinEnv`) and the platform's
+// settings a production container gets from its tokens (wasm-production.js
+// `platformEnv`), which production's runners let the app call.
 const PASS_ENV = Object.freeze([
   'USERNODE_APP_NAME', 'USERNODE_APP_SLUG', 'USERNODE_PLATFORM_ORIGIN',
   'USERNODE_ENV', 'USERNODE_APP_ID', 'USERNODE_JWT_PUBLIC_KEY', 'USERNODE_GUEST_JWT_PUBLIC_KEY',
-]);
-
-// The platform's settings a container gets and a pass does not
-// (app-llm-env.js, app-storage-env.js, app-groups-env.js). The conventions
-// tell an app to switch the feature off quietly when one is absent, so on
-// Wasm it would go live with that feature off.
-const MISSING_SETTINGS = Object.freeze([
   'USERNODE_LLM_PROXY_URL', 'USERNODE_LLM_PROXY_TOKEN',
   'USERNODE_PLATFORM_API_URL', 'USERNODE_PLATFORM_API_V1_URL',
   'USERNODE_STORAGE_URL', 'USERNODE_STORAGE_TOKEN',
@@ -331,12 +326,6 @@ function signalRanges({ code, bare }) {
  */
 const RULES = Object.freeze([
   {
-    id: 'platform-settings',
-    says: 'platform settings a Wasm pass does not carry, so the feature would be off',
-    closedBy: 'the pass carrying the AI proxy, file storage, groups and platform API settings',
-    find: ({ lexed }) => matches(lexed.bare, new RegExp(`\\b(?:${MISSING_SETTINGS.join('|')})\\b`), (m) => m[0]),
-  },
-  {
     id: 'intl',
     says: 'Intl or locale-aware text, which the engine does not have',
     closedBy: 'an engine with Intl (runtime/wasm/plugin)',
@@ -454,6 +443,6 @@ function verdict(root) {
 }
 
 module.exports = {
-  PASS_ENV, MISSING_SETTINGS, TIMERS_ALLOWED_IN, RULES,
+  PASS_ENV, TIMERS_ALLOWED_IN, RULES,
   lex, entryOf, serverFiles, buildSteps, scan, describe, verdict,
 };

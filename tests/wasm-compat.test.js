@@ -2,8 +2,8 @@
 // what a switched app's server code may not use yet, read from the commit
 // before its module goes live. Which files are read (the bundle's, from the
 // runner's entry), each rule with what it must catch and what it must leave
-// alone, the admin row's words, and that the platform settings a container
-// gets and a pass lacks are all named.
+// alone, the admin row's words, and that every platform setting a container
+// gets rides in a production pass.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -80,22 +80,21 @@ test('the files read are the bundle\'s: the runner\'s entry and what it requires
   assert.deepEqual(rulesIn({ 'server.js': "require('./public/shared.js')", 'public/shared.js': 'a.localeCompare(b)' }), ['intl']);
 });
 
-test('platform settings a pass does not carry: the AI proxy, file storage, groups, the platform API', () => {
-  for (const name of compat.MISSING_SETTINGS) {
-    assert.deepEqual(rulesIn({ 'server.js': `const u = process.env.${name} || '';` }), ['platform-settings'], name);
+test('the platform settings a production pass carries are not flagged: the AI proxy, file storage, groups, the platform API', () => {
+  for (const name of ['USERNODE_LLM_PROXY_URL', 'USERNODE_PLATFORM_API_V1_URL', 'USERNODE_STORAGE_TOKEN', 'USERNODE_GROUPS_URL']) {
+    assert.deepEqual(rulesIn({ 'server.js': `const u = process.env.${name} || '';` }), [], name);
   }
-  assert.deepEqual(rulesIn({ 'server.js': "const t = process.env['USERNODE_STORAGE_TOKEN'];" }), ['platform-settings']);
-  assert.deepEqual(rulesIn({ 'server.js': 'const s = process.env.USERNODE_APP_SLUG; const o = process.env.USERNODE_PLATFORM_ORIGIN;' }), []);
 });
 
-test('every platform setting a container gets is either in the pass or named as missing', () => {
+test('every platform setting a container gets rides in a production pass', () => {
   const pass = new Set(compat.PASS_ENV);
-  for (const key of Object.keys(previews.twinEnv({ name: 'A', slug: 'a' }))) assert.ok(pass.has(key), `${key} rides in the pass`);
-  const named = new Set([...compat.PASS_ENV, ...compat.MISSING_SETTINGS]);
+  const production = require('../src/services/wasm-production');
+  const env = production.appEnv({ name: 'A', slug: 'a', llm_proxy_token: 'l', storage_api_token: 's', groups_api_token: 'g' });
+  for (const key of Object.keys(env)) assert.ok(pass.has(key), `${key} rides in the pass`);
   for (const file of ['app-llm-env.js', 'app-storage-env.js', 'app-groups-env.js', 'app-identity-env.js']) {
     const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'services', file), 'utf8');
     for (const [, key] of src.matchAll(/\b(USERNODE_[A-Z0-9_]+):/g)) {
-      assert.ok(named.has(key), `${key} (${file}) is in PASS_ENV or MISSING_SETTINGS`);
+      assert.ok(pass.has(key), `${key} (${file}) is in PASS_ENV`);
     }
   }
 });
@@ -181,13 +180,13 @@ test('advisory locks that outlive a transaction; a transaction\'s own lock works
 
 test('the admin row says what, and where, in a few words', () => {
   const dir = project({
-    'server.js': "require('./lib/time');\nconst k = process.env.USERNODE_LLM_PROXY_URL;\nsetInterval(a, 1);\nsetInterval(b, 1);\nsetInterval(c, 1);\nsetInterval(d, 1);",
+    'server.js': "require('./lib/time');\nconst m = await import(name);\nsetInterval(a, 1);\nsetInterval(b, 1);\nsetInterval(c, 1);\nsetInterval(d, 1);",
     'lib/time.js': "new Intl.DateTimeFormat('en-US');",
   });
   try {
     const why = compat.verdict(dir);
     assert.match(why, /^Its server code uses what Wasm does not give it yet\. /);
-    assert.match(why, /platform settings a Wasm pass does not carry, so the feature would be off: USERNODE_LLM_PROXY_URL \(server\.js:2\)/);
+    assert.match(why, /import\(\) \(server\.js:2\)/);
     assert.match(why, /Intl or locale-aware text, which the engine does not have: Intl \(lib\/time\.js:1\)/);
     assert.match(why, /timers, which stop when a request is answered: setInterval \(server\.js:3, server\.js:4, server\.js:5 and 1 more\)/);
     assert.ok(why.length <= 600, 'fits the row');

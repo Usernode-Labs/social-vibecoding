@@ -322,7 +322,13 @@ function effects() {
       openWasmLogins: async () => [...open].sort(),
       closeWasmLogin: async (db) => { open.delete(db); closedLogins.push(db); },
     },
-    setup: async (_config, { db, moduleHash }) => { calls.push(['setup', db, moduleHash]); return { ms: 5 }; },
+    tokens: async (_pool, appId) => ({ llm_proxy_token: `llm-${appId}`, storage_api_token: null, groups_api_token: null }),
+    setup: async (_config, { app, db, moduleHash }) => {
+      // Its setup runs with the settings its container would get.
+      assert.equal(production.appEnv(app).USERNODE_LLM_PROXY_TOKEN, `llm-${app.app_id}`);
+      calls.push(['setup', db, moduleHash]);
+      return { ms: 5 };
+    },
     sleep: async (ms) => { calls.push(['settle', ms]); },
     hold: async (_config, _pool, appId) => { calls.push(['hold', appId]); },
     incidents: { record: async (_pool, incident) => { incidents.push(incident); } },
@@ -448,6 +454,31 @@ test('a switch that fails while on Node leaves the app there with why, and tells
   assert.deepEqual(fz.calls, []);
 }));
 
+test("a production pass carries the platform settings its container gets, from its tokens", () => withEnv({ PLATFORM_INTERNAL_URL: 'http://web.platform.svc:3000' }, () => {
+  const env = production.appEnv({ name: 'Grocery', slug: 'grocery', llm_proxy_token: 'l'.repeat(64), storage_api_token: 's'.repeat(64), groups_api_token: 'g'.repeat(64) });
+  assert.equal(env.USERNODE_APP_SLUG, 'grocery');
+  assert.equal(env.USERNODE_LLM_PROXY_URL, 'http://web.platform.svc:3000/api/app-llm');
+  assert.equal(env.USERNODE_LLM_PROXY_TOKEN, 'l'.repeat(64));
+  assert.equal(env.USERNODE_PLATFORM_API_URL, 'http://web.platform.svc:3000/api/app-platform');
+  assert.equal(env.USERNODE_PLATFORM_API_V1_URL, 'http://web.platform.svc:3000/api/app-platform/v1');
+  assert.equal(env.USERNODE_STORAGE_URL, 'http://web.platform.svc:3000/api/app-storage');
+  assert.equal(env.USERNODE_STORAGE_TOKEN, 's'.repeat(64));
+  assert.equal(env.USERNODE_GROUPS_URL, 'http://web.platform.svc:3000/api/app-groups');
+  assert.equal(env.USERNODE_GROUPS_TOKEN, 'g'.repeat(64));
+  // A token it has not got leaves that feature's settings out, as a container's deploy does.
+  const some = production.appEnv({ name: 'Grocery', slug: 'grocery', storage_api_token: 's'.repeat(64) });
+  assert.deepEqual(Object.keys(some).filter((k) => /LLM|PLATFORM_API|GROUPS/.test(k)), []);
+  assert.equal(some.USERNODE_STORAGE_TOKEN, 's'.repeat(64));
+  // Each address is one the production runners let an app call (runner fetch.rs PLATFORM_APP_PATHS).
+  const rs = fs.readFileSync(path.join(__dirname, '..', 'runtime', 'wasm', 'runner', 'src', 'fetch.rs'), 'utf8');
+  const allowed = JSON.parse(`[${/PLATFORM_APP_PATHS: &\[&str\] = &\[([^\]]*)\]/.exec(rs)[1]}]`);
+  for (const [k, v] of Object.entries(env)) {
+    if (!k.endsWith('_URL') || k === 'USERNODE_PLATFORM_ORIGIN') continue;
+    const p = new URL(v).pathname;
+    assert.ok(allowed.some((base) => p === base || p.startsWith(`${base}/`)), `${k} (${p}) is an address the runner lets through`);
+  }
+}));
+
 test("a commit whose server code uses what Wasm lacks stays on Node, with the release check's reason (wasm-compat.js)", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wasm-needs-'));
   const write = (rel, text) => fs.writeFileSync(path.join(dir, rel), text);
@@ -459,7 +490,7 @@ test("a commit whose server code uses what Wasm lacks stays on Node, with the re
     write('server.js', "const k = process.env.USERNODE_LLM_PROXY_URL;\nrows.sort((a, b) => a.n.localeCompare(b.n));");
     const why = await production.needs(config, noSecrets, { id: 7 }, dir);
     assert.match(why, /^Its server code uses what Wasm does not give it yet\./);
-    assert.match(why, /USERNODE_LLM_PROXY_URL \(server\.js:1\)/);
+    assert.doesNotMatch(why, /USERNODE_LLM_PROXY_URL/, 'a production pass carries the platform settings');
     assert.match(why, /localeCompare \(server\.js:2\)/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -673,6 +704,7 @@ test("production has its own runners and data service: each holds only productio
   assert.equal(pr.get('WASM_DATA_ADDR').value, `${previews.DATA_NAME}-pods.social-apps.svc:3000`);
   assert.equal([...pr.keys()].some((k) => k.startsWith('WASM_PROD_')), false, "a previews' runner never learns production's key or data service");
   assert.equal(pr.get('WASM_TEST_HOOKS').value, '1');
+  assert.equal(pr.has('WASM_PLATFORM_URL'), false, "a preview's app never calls the platform's addresses for apps");
   assert.equal(previewRunner.spec.replicas, 2);
 
   // Production's runners: production's key, data service and token, from
@@ -688,6 +720,7 @@ test("production has its own runners and data service: each holds only productio
   assert.equal(r.has('WASM_PASS_PUBKEY') || r.has('WASM_DATA_ADDR'), false, 'the runner refuses both sides at once');
   assert.equal([...r.keys()].some((k) => /DB_SECRET/.test(k)), false, 'a runner never holds a database secret');
   assert.equal(r.get('WASM_TEST_HOOKS').value, '0', 'never on production, whatever the deploy says');
+  assert.equal(r.get('WASM_PLATFORM_URL').value, 'http://platform', "a switched app calls the platform's addresses for apps, as its container does");
   assert.equal(prodRunner.spec.replicas, 3);
   assert.equal(prodRunner.spec.template.spec.runtimeClassName, 'kata');
   const apart = prodRunner.spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0];

@@ -4,6 +4,11 @@
 //! platform's module endpoint; an app must not), unless
 //! WASM_FETCH_ALLOW_PRIVATE=1 (tests). Addresses are checked after the DNS
 //! lookup and on every redirect.
+//!
+//! One exception, on production's runners only: the platform's addresses for
+//! apps (`PLATFORM_APP_PATHS` on `WASM_PLATFORM_URL`), which a production
+//! container reaches with the tokens its pass carries. Nothing else on the
+//! platform, and no redirect from there is followed.
 
 use anyhow::Result;
 use bytes::Bytes;
@@ -57,6 +62,31 @@ impl Resolve for PublicOnly {
     }
 }
 
+/// The platform's addresses for apps, as a container's settings name them
+/// (src/services/app-llm-env.js, app-storage-env.js, app-groups-env.js): the
+/// AI proxy, the platform API, file storage and the groups API.
+pub const PLATFORM_APP_PATHS: &[&str] = &["/api/app-llm", "/api/app-platform", "/api/app-storage", "/api/app-groups"];
+
+/// Whether `u` is one of the platform's addresses for apps: the platform's
+/// own scheme, host and port, no user in it, and a path under one of
+/// `PLATFORM_APP_PATHS`. The URL is already parsed, so `..` and `\` are
+/// resolved; an encoded dot, slash or backslash, or an empty segment, is
+/// refused rather than left for the platform to read.
+pub fn platform_call(platform: &reqwest::Url, u: &reqwest::Url) -> bool {
+    if u.scheme() != platform.scheme() || u.host_str() != platform.host_str() || u.port_or_known_default() != platform.port_or_known_default() {
+        return false;
+    }
+    if !u.username().is_empty() || u.password().is_some() {
+        return false;
+    }
+    let path = u.path();
+    let lower = path.to_ascii_lowercase();
+    if ["%2e", "%2f", "%5c"].iter().any(|x| lower.contains(x)) || path.contains("//") {
+        return false;
+    }
+    PLATFORM_APP_PATHS.iter().any(|base| path == *base || path.strip_prefix(base).is_some_and(|rest| rest.starts_with('/')))
+}
+
 fn literal_private(u: &reqwest::Url) -> bool {
     match u.host() {
         Some(url::Host::Ipv4(ip)) => is_private(IpAddr::V4(ip)),
@@ -95,6 +125,9 @@ pub struct Fetched {
 pub struct Fetcher {
     follow: reqwest::Client,
     manual: reqwest::Client,
+    /// The platform's base URL and a client for its addresses for apps
+    /// (production's runners only): no public-only lookup, no redirects.
+    platform: Option<(reqwest::Url, reqwest::Client)>,
     allow_private: bool,
     timeout: Duration,
 }
@@ -102,7 +135,9 @@ pub struct Fetcher {
 impl Fetcher {
     /// `extra_ca`: a PEM bundle trusted besides the usual roots (tests: a
     /// stand-in for an app's outside services).
-    pub fn new(allow_private: bool, timeout: Duration, extra_ca: Option<&std::path::Path>) -> Result<Arc<Self>> {
+    /// `platform`: the platform's in-network base URL, whose addresses for
+    /// apps this runner's apps may call (production's runners only).
+    pub fn new(allow_private: bool, timeout: Duration, extra_ca: Option<&std::path::Path>, platform: Option<&str>) -> Result<Arc<Self>> {
         let extra: Vec<reqwest::Certificate> = match extra_ca {
             Some(p) => reqwest::Certificate::from_pem_bundle(&std::fs::read(p)?)?,
             None => vec![],
@@ -130,7 +165,23 @@ impl Fetcher {
             };
             Ok(b.build()?)
         };
-        Ok(Arc::new(Fetcher { follow: make(true)?, manual: make(false)?, allow_private, timeout }))
+        let platform = match platform {
+            Some(base) => {
+                let url = reqwest::Url::parse(base).map_err(|e| anyhow::anyhow!("WASM_PLATFORM_URL is not a URL: {e}"))?;
+                if (url.scheme() != "http" && url.scheme() != "https") || url.host_str().is_none() {
+                    anyhow::bail!("WASM_PLATFORM_URL must be an http or https URL, got {base:?}");
+                }
+                let client = reqwest::Client::builder()
+                    .pool_idle_timeout(Duration::from_secs(30))
+                    .connect_timeout(Duration::from_secs(10))
+                    .user_agent("node")
+                    .redirect(Policy::none())
+                    .build()?;
+                Some((url, client))
+            }
+            None => None,
+        };
+        Ok(Arc::new(Fetcher { follow: make(true)?, manual: make(false)?, platform, allow_private, timeout }))
     }
 
     pub async fn fetch(&self, call: FetchCall, body: Option<Bytes>, deadline: Duration) -> Result<Fetched, (String, bool)> {
@@ -138,11 +189,16 @@ impl Fetcher {
         if url.scheme() != "http" && url.scheme() != "https" {
             return Err((format!("{} URLs are not available", url.scheme()), false));
         }
-        if !self.allow_private && literal_private(&url) {
+        let to_platform = self.platform.as_ref().filter(|(base, _)| platform_call(base, &url)).map(|(_, c)| c);
+        if to_platform.is_none() && !self.allow_private && literal_private(&url) {
             return Err(("calls to private addresses are not allowed".into(), false));
         }
         let mode = call.r.as_deref().unwrap_or("follow");
-        let client = if mode == "follow" { &self.follow } else { &self.manual };
+        let client = match to_platform {
+            Some(c) => c,
+            None if mode == "follow" => &self.follow,
+            None => &self.manual,
+        };
         let method = reqwest::Method::from_bytes(call.m.to_ascii_uppercase().as_bytes()).map_err(|_| ("invalid method".to_string(), false))?;
         let limit = call.t.map(Duration::from_millis).unwrap_or(self.timeout).min(self.timeout).min(deadline);
         let mut req = client.request(method, url).timeout(limit);
@@ -204,6 +260,37 @@ mod tests {
         }
         for p in ["1.1.1.1", "8.8.8.8", "2606:4700:4700::1111", "172.32.0.1"] {
             assert!(!is_private(p.parse().unwrap()), "{p}");
+        }
+    }
+
+    #[test]
+    fn platform_addresses_for_apps() {
+        let base = reqwest::Url::parse("http://usernode-web.platform.svc:3000").unwrap();
+        let ok = |u: &str| platform_call(&base, &reqwest::Url::parse(u).unwrap());
+        for u in [
+            "http://usernode-web.platform.svc:3000/api/app-llm/v1/messages",
+            "http://usernode-web.platform.svc:3000/api/app-platform/v1/members?x=1",
+            "http://usernode-web.platform.svc:3000/api/app-platform",
+            "http://usernode-web.platform.svc:3000/api/app-storage/files/a.png",
+            "http://usernode-web.platform.svc:3000/api/app-groups/v1/groups",
+        ] {
+            assert!(ok(u), "{u}");
+        }
+        for u in [
+            "http://usernode-web.platform.svc:3000/internal/wasm/modules/ab",
+            "http://usernode-web.platform.svc:3000/api/apps",
+            "http://usernode-web.platform.svc:3000/api/app-platformx/v1",
+            "http://usernode-web.platform.svc:3000/api/app-platform/../admin",
+            "http://usernode-web.platform.svc:3000/api/app-platform/%2e%2e/admin",
+            "http://usernode-web.platform.svc:3000/api/app-platform/%2E%2E%2Fadmin",
+            "http://usernode-web.platform.svc:3000/api/app-platform//v1",
+            "http://usernode-web.platform.svc:3000/api/app-platform\\..\\admin",
+            "http://usernode-web.platform.svc:3001/api/app-platform/v1",
+            "https://usernode-web.platform.svc:3000/api/app-platform/v1",
+            "http://other.platform.svc:3000/api/app-platform/v1",
+            "http://me@usernode-web.platform.svc:3000/api/app-platform/v1",
+        ] {
+            assert!(!ok(u), "{u}");
         }
     }
 }
