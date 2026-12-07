@@ -6655,6 +6655,14 @@ html:root #auth-landing-screen:has(:is([data-guest-discover], [data-guest-groups
     min-height: calc(2 * var(--home-cell-h) + 1.75rem);
   }
 }
+@media (min-width: 768px) {
+  /* From the desktop width every tile is a card of its own (#7423, narrowed to
+     this width on 7 Dec 2026 after a phone review): the grid draws no padding,
+     and its one 10px gap is the only term beside the two cells. */
+  #app-list:not([data-view]) {
+    min-height: calc(2 * var(--home-cell-h) + 0.625rem);
+  }
+}
 /* …AND HOLD EVERY AREA AT THE HEIGHT THIS DEVICE LAST DREW IT (#10, 19 Oct
    2026). Two rows was the right guess for the grid alone, but the real
    launcher draws as many rows as the screen has room for, plus "Show all N
@@ -7115,6 +7123,11 @@ html.first-paint-reserved #home-challenges-section.home-section-pending {
      the absolutely positioned drag overlay (inside #app-list) and Home's
      cell measurements still line up with zero arithmetic. Search keeps the
      full width it always had. */
+}
+/* From 768px the grid draws no padding and its tiles sit 10px apart (#7423),
+   so the drag overlay's cells follow it. */
+@media (min-width: 768px) {
+  .home-grid-overlay { inset: 0; gap: 10px; }
 }
 
 /* App tiles sit at the TOP of their row rather than stretching to fill it.
@@ -8270,8 +8283,12 @@ html:root #home-screen #home-join-section > .home-area-label { margin-top: calc(
 html:root .home-row > #home-challenges-section { margin-top: calc(var(--wip-row-gap) - var(--wip-card-gap)); }
 /* A pinned project's press area and the search field: inside a card, or a
    field. (The sort menu is not one of them: it is pressed, so it is a pill,
-   `.wip-sort`.) */
-html:root #app-list > .app-card,
+   `.wip-sort`.) Below 768px the project is a tile inside the one card that
+   wraps the grid; from that width it is a card of its own, the card radius
+   from ONE LOOK's HOME block. */
+@media (max-width: 767.98px) {
+  html:root #app-list > .app-card { border-radius: var(--wip-radius-inner); }
+}
 html:root .wip-search > input { border-radius: var(--wip-radius-inner); }
 /* Under a token config, Home's section labels are drawn from the config's
    label tokens (the shell's own label's values unless the config names
@@ -35784,6 +35801,35 @@ html:root :is(#home-search-input, #communities-search-input)::placeholder { colo
 }
 
 /* ── HOME: Pinned projects ───────────────────────────────────── */
+/* ONE CARD ON A PHONE, A CARD PER PROJECT FROM 768px (request #7423; a phone
+   keeps the single card after the review of 7 Dec 2026, where four small
+   cards across read crowded). From the desktop width each tile is the shared
+   card, a small gap apart as Recent activity's cards are, over the page's own
+   ground; the New project tile is drawn as the same card, so a part-filled
+   row stays even. Below that width the tiles stay bare inside the one card
+   that wraps the grid (#home-apps-section's WipCard, ./wip-kit.tsx), exactly
+   as they were. The ID is what beats Tailwind's `rounded-xl` (tailwind.css
+   loads after this file) and the old `.app-card:hover` fill (line 6087). */
+@media (min-width: 768px) {
+  /* The wrapper's card dissolves: each tile carries it now. */
+  html:root #home-apps-section > .wip-card:has(> #app-list) {
+    border-radius: 0;
+    background-color: transparent;
+    box-shadow: none;
+  }
+  html:root #app-list { padding: 0; gap: 10px; }
+  html:root #app-list > :is(.app-card, .home-create-tile) {
+    border-radius: var(--wip-card-radius);
+    background-color: var(--wip-card-bg);
+    box-shadow: inset 0 0 0 1px var(--wip-card-line), var(--wip-card-shadow);
+  }
+  /* Under the pointer the fill stays and the edge goes one shade deeper, as
+     every other card on Home does (`.wip-poster`). */
+  html:root #app-list > :is(.app-card, .home-create-tile):is(:hover, :focus-visible) {
+    background-color: var(--wip-card-bg);
+    box-shadow: inset 0 0 0 1px var(--wip-card-line-hover), var(--wip-card-shadow);
+  }
+}
 /* A project's tile: its icon, a white tile on one hairline with a soft drop,
    and its name on one line under it, in the ink. */
 html:root #app-list > .app-card > .relative > .app-icon-tile {
@@ -35826,8 +35872,9 @@ html:root #home-create-tile .home-create-label { color: var(--one-ink); font-wei
 /* On a desktop a tile is a row: a 48px icon, then its name over one line of
    facts, "6 members · 3 contributors", in words. */
 @media (min-width: 1280px) {
-  html:root #home-screen { --home-cell-h: 3.5rem; --home-budget-row: var(--wip-tile-h); }
-  html:root #app-list > .app-card { gap: 12px; padding: 0 4px; }
+  /* A card's own hairline and 10px of padding sit inside the 4.25rem cell. */
+  html:root #home-screen { --home-cell-h: 4.25rem; --home-budget-row: var(--wip-tile-h); }
+  html:root #app-list > .app-card { gap: 12px; padding: 10px 12px; }
   html:root #app-list > .app-card > .relative,
   html:root #app-list > .app-card > .relative > .app-icon-tile { width: 48px; height: 48px; }
   html:root #app-list > .app-card > .relative > .app-icon-tile { border-radius: 13px; font-size: 18px; }
@@ -35855,6 +35902,17 @@ html:root #app-list:not([data-view]) > .animate-pulse {
   grid-auto-rows: var(--home-cell-h);
   align-items: start;
 }
+@media (min-width: 768px) {
+  /* A placeholder tile is a card of its own, the same face and outline, and
+     the cards' own gap, so the placeholder sits where the projects will
+     (#7423; below this width the tiles are bare inside the one card). */
+  html:root #app-list:not([data-view]) > .animate-pulse { gap: 10px; }
+  html:root #app-list:not([data-view]) > .animate-pulse > div {
+    border-radius: var(--wip-card-radius);
+    background-color: var(--wip-card-bg);
+    box-shadow: inset 0 0 0 1px var(--wip-card-line);
+  }
+}
 @media (max-width: 639.98px) {
   /* The grid's padding is the look's 0.75rem on every side and its gap 0.375rem: the two rows' held height. */
   html:root #app-list:not([data-view]) { min-height: calc(2 * var(--home-cell-h) + 1.875rem); }
@@ -35868,7 +35926,7 @@ html:root #app-list:not([data-view]) > .animate-pulse {
   html:root:has(> body > #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden):not(.platform-tabs-folded)) #app-list:not([data-view]) > .animate-pulse > div { height: var(--wip-tile-h-stacked); }
 }
 @media (min-width: 1280px) {
-  html:root #app-list:not([data-view]) > .animate-pulse > div { gap: 12px; height: 48px; padding: 0 4px; }
+  html:root #app-list:not([data-view]) > .animate-pulse > div { display: flex; flex-direction: row; align-items: center; gap: 12px; height: var(--home-cell-h); padding: 10px 12px; }
   html:root #app-list:not([data-view]) > .animate-pulse > div > :first-child { width: 48px; height: 48px; border-radius: 13px; }
   html:root #app-list:not([data-view]) > .animate-pulse > div > :last-child { gap: 0.375rem; }
   html:root #app-list:not([data-view]) > .animate-pulse > div > :last-child::after { height: 0.5rem; }

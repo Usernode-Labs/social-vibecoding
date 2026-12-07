@@ -93,7 +93,9 @@ test('Pinned projects\' placeholder lies on the grid\'s rows, at today\'s tile s
   assert.ok(at !== -1, 'the placeholder\'s own rule');
   assert.match(CSS.slice(at, CSS.indexOf('}', at) + 1), /grid-row: span 2;\s*grid-auto-rows: var\(--home-cell-h\);/);
   const rest = CSS.slice(at);
-  assert.match(rest, /@media \(min-width: 1280px\) \{\s*html:root #app-list:not\(\[data-view\]\) > \.animate-pulse > div \{ gap: 12px; height: 48px; padding: 0 4px; \}\s*html:root #app-list:not\(\[data-view\]\) > \.animate-pulse > div > :first-child \{ width: 48px; height: 48px;/);
+  // From 768px the placeholder is a card of its own (#7423), the cell's height with its own 10px padding.
+  assert.match(rest, /@media \(min-width: 1280px\) \{\s*html:root #app-list:not\(\[data-view\]\) > \.animate-pulse > div \{ display: flex; flex-direction: row; align-items: center; gap: 12px; height: var\(--home-cell-h\); padding: 10px 12px; \}\s*html:root #app-list:not\(\[data-view\]\) > \.animate-pulse > div > :first-child \{ width: 48px; height: 48px;/);
+  // Below that width the grid's padding and its 6px gap are the two rows' held height, as before.
   assert.match(rest, /@media \(max-width: 639\.98px\) \{[^@]*html:root #app-list:not\(\[data-view\]\) \{ min-height: calc\(2 \* var\(--home-cell-h\) \+ 1\.875rem\); \}/);
 });
 
