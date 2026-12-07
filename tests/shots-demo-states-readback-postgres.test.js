@@ -877,3 +877,40 @@ test('a live change with a light-look close-up reads back', { timeout: 180000 },
   assert.ok(!(await demoStates.inspectDemoStates(copies.base.input)).includes(id),
     'a second look finds it already there');
 });
+
+// 7 Dec 2026 (#7489): a live merge on Homeroom's own project beside a change
+// there that still waits on the member's vote, so the Workshop's board can
+// show Waiting on you keeping the one vote it owes and dropping the merged
+// row.
+test('a live merge beside a change waiting on your vote reads back', { timeout: 180000 }, async (t) => {
+  const copies = await pairOfCopies(t, { reset: false });
+  if (!copies) return;
+  const { pool, member } = await installedOnce(copies);
+  const id = 'shots-demo-member-live-merge-vote-waiting-v1';
+  const liveId = demoStates.IDS.liveMergeProposal;
+  const waitingId = demoStates.IDS.voteWaitingProposal;
+
+  const { rows: [live] } = await pool.query(
+    `SELECT cs.status, cs.live_at, a.slug AS app_slug
+       FROM chat_sessions cs JOIN apps a ON a.id = cs.app_id WHERE cs.id = $1`, [liveId]);
+  assert.deepEqual([live.status, live.app_slug], ['merged', SLUG], 'the live change is merged on the platform app');
+  assert.ok(live.live_at, 'and it has gone live');
+
+  const { rows: [waiting] } = await pool.query(
+    `SELECT cs.status, cs.check_state,
+            (SELECT COUNT(*)::int FROM pr_votes pv WHERE pv.session_id = cs.id AND pv.user_id = $2) AS mine
+       FROM chat_sessions cs WHERE cs.id = $1`, [waitingId, member]);
+  assert.deepEqual([waiting.status, waiting.check_state, waiting.mine], ['promoted', 'passing', 0],
+    'the change is up for a vote, its checks have passed and the member has not voted');
+
+  // Needs you's own rule keeps the change the member owes and drops the
+  // merged one.
+  const { OWED_PROPOSALS_WHERE } = require('../src/routes/workshop-overview');
+  const { rows: owed } = await pool.query(
+    `SELECT cs.id FROM chat_sessions cs
+      WHERE cs.id = ANY($2::int[]) AND ${OWED_PROPOSALS_WHERE}`, [member, [liveId, waitingId]]);
+  assert.deepEqual(owed.map((row) => Number(row.id)), [waitingId]);
+
+  assert.ok(!(await demoStates.inspectDemoStates(copies.base.input)).includes(id),
+    'a second look finds it already there');
+});
