@@ -2100,7 +2100,7 @@
       // Polish board #6: black clock and battery on the navy community bar.
       if (s.communityTint === true) return 'dark';
       // Mobile 01 (24 Nov 2026): the phone's top bar is the tab bar's blue,
-      // #3c7bd8 in light and #122a52 in dark, both a ground for white. Ahead
+      // #3090e1 in light and #122a52 in dark, both a ground for white. Ahead
       // of the app's tone: it is only up where no running app is.
       if (s.phoneBar === true) return 'dark';
       return s.appTone === 'dark' || s.appTone === 'light' ? s.appTone : null;
