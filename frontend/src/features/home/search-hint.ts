@@ -24,7 +24,8 @@ export function searchHintFor(env: {
   return /mac/i.test(env.platform) ? 'cmd' : 'ctrl';
 }
 
-function detect(): SearchHint {
+/** This device's hint. Read after mount only: the prerender cannot know it. */
+export function detectSearchHint(): SearchHint {
   try {
     const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
     return searchHintFor({
@@ -39,7 +40,7 @@ function detect(): SearchHint {
 /** The hint for this device: 'none' on the first render, the device's own after mount. */
 export function useSearchHint(): SearchHint {
   const [hint, setHint] = useState<SearchHint>('none');
-  useEffect(() => { setHint(detect()); }, []);
+  useEffect(() => { setHint(detectSearchHint()); }, []);
   return hint;
 }
 

@@ -11519,7 +11519,6 @@ html:root #settings-root #settings-sidebar-col.settings-side-sheet {
   --lit-ink: var(--ed-lit-ink);
   --lit-line: transparent;
   height: auto;
-  max-height: calc(100dvh - var(--platform-header-h) - 2.5rem);
   border-radius: var(--ed-radius);
   background: var(--ed-paper);
   box-shadow: inset 0 0 0 1px var(--ed-line);
@@ -15260,23 +15259,26 @@ html.un-kb #settings-content-col > .settings-sheet {
    straight on the strip while the pane rose beside it, so one screen had two
    kinds of card, and it scrolled away with the screen. It now takes the
    pane's own surface and top edge (`.dc-lift dc-lift-session` in
-   features/settings/index.tsx), stays put while a long pane scrolls, and
-   when it is taller than the window it scrolls on its own, with "Find a
-   setting" held at its top (settings-nav.tsx). The id outranks `.dc-lift`'s
-   `position: relative`. `top` is the root's `md:pt-5`, so the two sheets'
-   top edges stay level; the fixed height makes the sheet run to the window's
-   foot like the pane, so a short list never ends on a square edge. */
+   features/settings/index.tsx) and stays put while a long pane scrolls.
+   The id outranks `.dc-lift`'s `position: relative`. `top` is the root's
+   `md:pt-5`, so the two sheets' top edges stay level.
+   NO SCROLLBAR OF ITS OWN (#7282): it is as tall as its rows. It used to run
+   to the window's foot and scroll inside itself, a second scrollbar inside a
+   scrolling page. When it is taller than the window, settings-nav.tsx marks
+   the list `data-settings-fit="page"` and the column scrolls with the page
+   instead of sticking, so its foot is never out of reach. "Find a setting"
+   no longer has a scroller to stick in, so it sits at the list's head. */
 @media (min-width: 1024px) {
   #settings-sidebar-col {
     position: sticky;
     top: 1.25rem;
     align-self: flex-start;
-    height: calc(100dvh - var(--platform-header-h) - 1.25rem);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-width: thin;
     padding: 10px 8px 32px;
   }
+  #settings-sidebar-col:has(> #settings-nav-desktop[data-settings-fit="page"]) { position: static; }
+  #settings-nav-desktop > .ui-search.sticky { position: static; }
+  /* Room at the box's end for the shortcut's key (settings-nav.tsx). */
+  #settings-nav-desktop .settings-filter:has(> [data-settings-filter-key]) > .messages-search-input { padding-inline-end: 3.75rem; }
 }
 .settings-sheet > [data-settings-section] { max-width: 40rem; }
 /* A PAGE shows several parts at once since the settings restructure

@@ -63,6 +63,8 @@ import { cn } from '@/lib/utils';
 
 import { RichMessage, useMessages } from '../../lib/i18n/react';
 import { useStoreState } from '../../lib/use-store-state';
+import { detectSearchHint } from '../home/search-hint';
+import type { SearchHint } from '../home/search-hint';
 import { FILTER_SHORTCUT_KEYS, installFilterShortcut } from './filter-shortcut';
 import { forgetSearches, loadRecent, recentSearchesStore, rememberSearch, visibleRecent } from './recent-searches.js';
 import { settingsNavStore } from './settings-nav-store.js';
@@ -353,14 +355,18 @@ function choose(hit: FilterHit, setQuery: (q: string) => void, query: string) {
  * first hit; Escape clears. A `search` input, so the platform's own clear
  * control and the "search" keyboard return key come for free. Ctrl+K (⌘K) or
  * / puts the cursor here while Settings is open (./filter-shortcut.ts, #5996);
- * nothing on screen says so, the box tells screen readers.
+ * the box tells screen readers, and on the sidebar (#7282) a small key at
+ * its end names the chord while the box is empty: `hint` is the device's,
+ * 'none' on a phone, on a touch screen and in the prerender. The key is
+ * drawn as the Homeroom bot tab's search draws its own (ai/index.tsx).
  */
-function FilterField({ id, query, setQuery, hits, signOutHit }: {
+function FilterField({ id, query, setQuery, hits, signOutHit, hint = 'none' }: {
   id: string;
   query: string;
   setQuery: (q: string) => void;
   hits: FilterHit[];
   signOutHit: boolean;
+  hint?: SearchHint;
 }) {
   const t = useMessages('settings');
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -398,9 +404,18 @@ function FilterField({ id, query, setQuery, hits, signOutHit }: {
         onChange={(e) => setQuery(e.currentTarget.value)}
         onKeyDown={onKeyDown}
       />
+      {query || (hint !== 'cmd' && hint !== 'ctrl') ? null : (
+        <kbd className={FILTER_KEY} aria-hidden="true" data-settings-filter-key="">
+          {hint === 'cmd' ? t('settings:nav.filter.keyMac') : t('settings:nav.filter.keyOther')}
+        </kbd>
+      )}
     </div>
   );
 }
+
+// The key at the box's end: the Homeroom bot search's own key, laid over the
+// pill's inline end (app.css leaves the input room for it).
+const FILTER_KEY = 'pointer-events-none absolute end-3 shrink-0 rounded-md bg-zinc-900/[0.05] px-1.5 py-0.5 font-mono text-[11px] leading-4 text-zinc-500 dark:bg-white/[0.08] dark:text-zinc-400';
 
 const TRY_BUTTON = 'ui-link font-medium text-violet-600 dark:text-violet-400 hover:underline';
 // Recent searches' Clear (#5996): the suggestions' blue text button, small.
@@ -539,7 +554,7 @@ const NAV_HIT = 'settings-nav-item rounded-lg px-3 py-2 transition-colors hover:
 const NAV_SIGN_OUT = 'settings-nav-item rounded-lg px-3 py-2 transition-colors hover:bg-red-500/10';
 const SIGN_OUT_TITLE = 'font-normal text-red-700 dark:text-red-400';
 // #5995: a row's count, in muted words; a settled state gets no colour.
-const NAV_STATUS = 'shrink-0 text-xs font-normal text-zinc-500 dark:text-zinc-400';
+const NAV_STATUS = 'shrink-0 text-xs font-normal text-zinc-600 dark:text-zinc-300';
 const MENU_STATUS = 'shrink-0 text-[0.8125rem] text-zinc-500 dark:text-zinc-400';
 
 /**
@@ -757,6 +772,57 @@ const PHONE_FOLD = 'flex min-h-[44px] w-full items-end gap-2 pb-1.5 text-start u
 const NAV_CONTROLS = 'settings-nav-controls absolute end-1 top-1/2 flex -translate-y-1/2 items-center gap-0.5 rounded-md bg-[color:var(--dc-sheet-solid)] opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100';
 
 /**
+ * #7282: whether the sidebar's column fits the window under the header,
+ * with the 1.25rem it sticks at above it and as much again below. Pure.
+ */
+export function sidebarFits({ height, windowHeight, headerHeight, gap }: {
+  height: number;
+  windowHeight: number;
+  headerHeight: number;
+  gap: number;
+}): boolean {
+  return height + 2 * gap <= windowHeight - headerHeight;
+}
+
+/** A CSS length in px or rem as px; anything else (a calc()) is null. */
+export function lengthPx(value: string, rootFontSize: number): number | null {
+  const m = /^(-?[\d.]+)(px|rem)$/.exec(value.trim());
+  if (!m) return null;
+  return m[2] === 'rem' ? Number(m[1]) * rootFontSize : Number(m[1]);
+}
+
+/**
+ * The sidebar has no scrollbar of its own (#7282). It sticks beside a long
+ * page while it fits the window, and answers 'page' when it does not, which
+ * app.css turns into scrolling with the page, so its foot is never out of
+ * reach. Undefined until measured, so the prerender is unchanged. Reads the
+ * column (../index.tsx), writes nothing outside this component.
+ */
+function useSidebarFit(): 'sticky' | 'page' | undefined {
+  const [fit, setFit] = useState<'sticky' | 'page' | undefined>(undefined);
+  useEffect(() => {
+    const col = document.getElementById('settings-sidebar-col');
+    if (!col) return undefined;
+    const measure = () => {
+      const root = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const declared = lengthPx(getComputedStyle(col).getPropertyValue('--platform-header-h'), root);
+      const header = declared ?? (document.getElementById('platform-header')?.getBoundingClientRect().height || 0);
+      setFit(sidebarFits({ height: col.offsetHeight, windowHeight: window.innerHeight, headerHeight: header, gap: 1.25 * root })
+        ? 'sticky' : 'page');
+    };
+    measure();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    observer?.observe(col);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, []);
+  return fit;
+}
+
+/**
  * The desktop sidebar. `className` is NOT rendered on the <nav> — it is a
  * constant on the element below because nothing writes classes to this node
  * at runtime, but the host element itself is rendered here rather than in
@@ -769,18 +835,22 @@ export function SettingsNavDesktop() {
   const recent = useRecentSearches(visit);
   // One listener for the screen: this host is always mounted, on every width.
   useEffect(() => installFilterShortcut({ doc: document }), []);
+  const [hint, setHint] = useState<SearchHint>('none');
+  useEffect(() => { setHint(detectSearchHint()); }, []);
+  const fit = useSidebarFit();
   const groups = desktop || [];
   const hits = filterPages(groups, query);
   const signOutHit = matchesSignOut(query);
   const filtering = query.trim() !== '';
   return (
-    <nav id="settings-nav-desktop" aria-label={t('settings:nav.sectionsName')} className="space-y-1">
-      {/* Held at the sheet's top while the rows scroll under it: opaque plane
-          colour, so they do not show through. `-mt-2.5 pt-2.5` spends the
-          sheet's own top padding, so the field sits flush. */}
+    <nav id="settings-nav-desktop" aria-label={t('settings:nav.sectionsName')} className="space-y-1" data-settings-fit={fit === 'page' ? 'page' : undefined}>
+      {/* The list's head. `sticky` is kept for app.css's group spacing rule,
+          which reads it; the sheet has no scroller of its own since #7282,
+          so app.css sets it static. `-mt-2.5 pt-2.5` spends the sheet's own
+          top padding, so the field sits flush. */}
       {desktop ? (
         <div className="ui-search sticky top-0 z-10 -mt-2.5 pt-2.5 pb-3 bg-[color:var(--dc-sheet-solid)]">
-          <FilterField id="settings-filter-desktop" query={query} setQuery={setQuery} hits={hits} signOutHit={signOutHit} />
+          <FilterField id="settings-filter-desktop" query={query} setQuery={setQuery} hits={hits} signOutHit={signOutHit} hint={hint} />
         </div>
       ) : null}
       {filtering ? (
