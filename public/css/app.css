@@ -12315,8 +12315,9 @@ html:root :has(> .dev-request[data-thread-page]) { container: thread-page / inli
   html:root :is(.gc-tab-body, .dev-ws-side-body) > #dev-topic-thread .dev-request :is(#gc-thread-bar, #gc-thread-head):empty { margin-inline-end: calc(1rem + 332px + 20px); }
   /* The second column stands from the page's top line, beside the head, as "How it got here" does once it is drawn:
      its heading, then five steps, each a disc, a name and a line under it. */
-  /* The reply box ends where the card does, as it will once the list beside it is drawn. */
-  html:root :is(.gc-tab-body, .dev-ws-side-body) > #dev-topic-thread .dev-request:has(#gc-thread-head:empty) .dev-request-sheet > :is(.messages-composer, [data-transcript-overlay="foot"], .messages-status-line) { margin-inline-end: calc(332px + 20px); }
+  /* The reply box ends where the card does, as it will once the list beside it is drawn: the page's gutter (the
+     cards' scroller keeps it as padding) and the list's column, as the loaded page's rule below says it. */
+  html:root :is(.gc-tab-body, .dev-ws-side-body) > #dev-topic-thread .dev-request:has(#gc-thread-head:empty) .dev-request-sheet > :is(.messages-composer, [data-transcript-overlay="foot"], .messages-status-line) { margin-inline-end: calc(var(--thread-gutter, 0px) + 332px + 20px); }
   html:root :is(.gc-tab-body, .dev-ws-side-body) > #dev-topic-thread .dev-request #gc-thread-bar:empty { position: relative; }
   html:root :is(.gc-tab-body, .dev-ws-side-body) > #dev-topic-thread .dev-request #gc-thread-bar:empty::after {
     content: "";
@@ -32804,8 +32805,16 @@ html.in-side-panel.side-panel-beside-ai .dev-thread-kicker { display: none; }
     margin-top: var(--rail-rise);
     max-height: calc(100% - var(--pill-top)) !important;
   }
+  /* THE BOX ENDS WHERE THE CARDS DO, BESIDE THE WORKSHOP'S LIST TOO (7 Dec
+     2026). The cards' scroller keeps the page's gutter as padding
+     (`--thread-gutter`: 12px beside the Workshop's list and in the bot tab's
+     frame, none on the page of its own), so the cards end that gutter and
+     the timeline's column short of the sheet's edge. This end margin was the
+     timeline's column alone, and it outranks the foot's gutter margin, so
+     beside the list the reply box ran 12px past the cards above it. It adds
+     the gutter, as the typing line over it does. */
   html:root:not(.thread-page-any) :is(.gc-tab-body, .dev-ws-side-body):not(.thread-page-any) > #dev-topic-thread:not(.thread-page-any) .dev-request:has(.dev-request-rail:not(:empty)) .dev-request-sheet > :is(.messages-composer, [data-transcript-overlay="foot"], .messages-status-line) {
-    margin-inline-end: calc(var(--thread-rail-w) + var(--thread-rail-gap));
+    margin-inline-end: calc(var(--thread-gutter, 0px) + var(--composer-end));
   }
 }
 

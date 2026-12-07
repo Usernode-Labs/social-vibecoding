@@ -257,6 +257,8 @@ test('the transcript fades out under Jump to latest and "N new messages" while e
 test('while a two-column page loads, the arrow keeps to the card column with the reply box', () => {
   const css = read('public/css/app.css');
   // The loading state draws the same two columns; the arrow's box is the
-  // foot overlay (TranscriptOverlay), inset by the rail as the bar is.
-  assert.match(css, /\.dev-request:has\(#gc-thread-head:empty\) \.dev-request-sheet > :is\(\.messages-composer, \[data-transcript-overlay="foot"\], \.messages-status-line\) \{ margin-inline-end: calc\(332px \+ 20px\); \}/);
+  // foot overlay (TranscriptOverlay), inset by the rail as the bar is, and
+  // by the page's gutter (12px beside the Workshop's list), which the cards'
+  // scroller keeps as padding, so the box does not move when the page loads.
+  assert.match(css, /\.dev-request:has\(#gc-thread-head:empty\) \.dev-request-sheet > :is\(\.messages-composer, \[data-transcript-overlay="foot"\], \.messages-status-line\) \{ margin-inline-end: calc\(var\(--thread-gutter, 0px\) \+ 332px \+ 20px\); \}/);
 });
