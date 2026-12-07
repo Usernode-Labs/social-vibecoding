@@ -840,6 +840,59 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     await pool.query('DELETE FROM issues WHERE id = $1', [issue.id]);
   });
 
+  // #7437: a bug Homeroom bot found in Homeroom itself is filed on Homeroom's
+  // own board under its own name, carries the picture on the message it
+  // answered, is recorded as a bot report, and is never queued or paid from
+  // anyone's week.
+  await t.test('a report is filed under the bot\'s name with its picture, and never queued', async () => {
+    const board = await project('usernode-2d5619', ada);
+    const { rows: [picture] } = await pool.query(
+      `INSERT INTO chat_message_attachments (id, app_id, user_id, kind, filename, content_type, size_bytes, data)
+       VALUES ('pic_report_1', $1, $2, 'image', 'desktop.png', 'image/png', 4, $3) RETURNING id`,
+      [notes.id, ada.id, Buffer.from('PNG!')],
+    );
+    assert.equal(picture.id, 'pic_report_1');
+    const before = created.length;
+    const filed = await mayor.fileRequest(pool, CONFIG, {
+      user: bot, app: board,
+      title: 'Dark review screenshots show a light close-up',
+      details: 'On a dark page the review screenshot pasted a close-up taken in the light look.',
+      settings,
+      footer: 'Reported by Homeroom bot while working in [the thread](https://app.test/#app/note-board/dev/issues/9) on Note board, with @ada.',
+      reason: 'bot_report', fileKey: 'bot-report:turn-1',
+      report: {
+        pictureIds: ['pic_report_1'],
+        from: { app: notes.slug, appId: notes.id, place: { type: 'issue', ref: 9 }, withUserId: ada.id },
+      },
+    });
+    assert.equal(created.length, before + 1, 'filed on GitHub once');
+    const issue = created[created.length - 1];
+    assert.match(issue.body, /!\[Screenshot[^\]]*\]\(https:\/\/[^)]*\/issue-images\//, 'its picture goes in the body');
+    assert.match(issue.body, /Reported by Homeroom bot while working in \[the thread\]/, 'with its footer');
+    const { rows: [row] } = await pool.query(
+      'SELECT created_by, payload FROM issues WHERE app_id = $1 AND github_issue_number = $2',
+      [board.id, filed.issueNumber]);
+    assert.equal(row.created_by, bot.id, 'authored by the bot, never the person it was working with');
+    assert.deepEqual(row.payload.botReport, {
+      app: notes.slug, placeType: 'issue', placeRef: 9, withUserId: ada.id,
+    });
+    assert.equal(row.payload.fileKey, 'bot-report:turn-1');
+    assert.equal((await pool.query('SELECT 1 FROM homeroom_bot_requesters WHERE app_id = $1 AND issue_number = $2',
+      [board.id, filed.issueNumber])).rows.length, 0, 'the bot is not told about its own report');
+    assert.equal((await pool.query('SELECT 1 FROM homeroom_bot_queue WHERE app_id = $1 AND issue_number = $2',
+      [board.id, filed.issueNumber])).rows.length, 0, 'never queued to be built');
+    // A retry after a restart finds the request its act filed: no second one.
+    await mayor.fileRequest(pool, CONFIG, {
+      user: bot, app: board, title: 'Dark review screenshots show a light close-up', details: 'x', settings,
+      fileKey: 'bot-report:turn-1',
+      report: { pictureIds: ['pic_report_1'], from: { app: notes.slug, appId: notes.id, place: { type: 'issue', ref: 9 }, withUserId: ada.id } },
+    });
+    assert.equal(created.length, before + 1, 'still filed once');
+    await forgetRequests(board.id, filed.issueNumber);
+    await pool.query('DELETE FROM issues WHERE app_id = $1', [board.id]);
+    await pool.query('DELETE FROM chat_message_attachments WHERE id = $1', ['pic_report_1']);
+  });
+
   // Review round 2 (#5399): a failure a retry can cure, inside a tap's
   // act, is the act's work's to retry with its claim, never a tap failed for
   // good with nothing queued.

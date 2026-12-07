@@ -159,6 +159,9 @@ const ARTIFACT_TOOLS = Object.freeze(['write_artifact', 'edit_artifact', 'show_a
 const THREAD_TOOLS = Object.freeze([
   'reply', 'stay_quiet', 'request_detail', 'read_message', 'list_source', 'read_source', 'update_change',
   'update_change_description', 'let_try_again', 'tell_me_when', 'get_change', 'get_discussion', 'list_requests',
+  // #7437: a bug in Homeroom itself, found while working here, is reported on
+  // Homeroom's own board under the bot's name.
+  'report_issue',
 ]);
 
 // The checks every project thread makes first, in this order

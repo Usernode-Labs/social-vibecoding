@@ -1354,3 +1354,165 @@ test('a start that could not run is said in plain words, never as an unreadable 
     assert.doesNotMatch(line, /on their hands|could not be read/i);
   }
 });
+
+// ── #7437: Homeroom bot reports a bug it found in Homeroom itself ────────
+
+const REPORT_BOARD = {
+  id: 77, slug: 'usernode-2d5619', name: 'Homeroom',
+  repo_url: 'https://github.com/Usernode-Labs/social-vibecoding', view_visibility: 'public',
+};
+
+/** A pool that answers only what report_issue asks: the board, its count, pictures. */
+function reportPool({ board = REPORT_BOARD, count = 0, pictures = [] } = {}) {
+  return {
+    async query(sql) {
+      const s = String(sql);
+      if (/FROM apps[\s\S]*slug = LOWER/.test(s)) return { rows: board ? [board] : [] };
+      if (/payload \? 'botReport'/.test(s)) return { rows: [{ n: count }] };
+      if (/FROM chat_message_attachments/.test(s)) return { rows: pictures };
+      return { rows: [] };
+    },
+  };
+}
+
+function reportCtx({ mayor = null, github = null, ...over } = {}) {
+  return {
+    app: APP, place: { type: 'issue', ref: 7424 }, user: EVAN, settings: LIVE, bot: BOT,
+    deps: {
+      domain: 'app.example',
+      github: github || { async fetchPublicIssues() { return { issues: [] }; } },
+      mayor,
+    },
+    config: {}, turnId: 12, reads: 0, readChanges: new Set(), failures: [], reported: null,
+    ...over,
+  };
+}
+
+const reportArgs = (over = {}) => ({
+  title: 'Dark review screenshots show a light close-up',
+  found: 'On a dark page the review screenshot pasted a close-up taken in the light look.',
+  ...over,
+});
+
+test('#7437: every place offers report_issue when the bot account exists, with its prompt line', () => {
+  for (const type of ['issue', 'session', 'chat', 'category', 'message']) {
+    const tools = voice.toolsFor({ type, ref: 1 }, { botAccount: true });
+    assert.ok(names(tools).includes('report_issue'), type);
+    const prompt = voice.systemPrompt({ app: { name: 'Todo' }, place: { type, ref: 1 }, tools });
+    assert.match(prompt, /report it on Homeroom's own board yourself \(report_issue\)/, type);
+    assert.ok(!names(voice.toolsFor({ type, ref: 1 }, {})).includes('report_issue'), `${type} without the bot account`);
+  }
+  const profiles = require('../src/services/bot-profiles');
+  for (const kind of ['request', 'change', 'channel', 'reply']) {
+    assert.ok(profiles.PROFILES[kind].tools.includes('report_issue'), kind);
+  }
+});
+
+test('#7437: the bot files the bug itself, under its own name, with no membership gate', async () => {
+  const calls = [];
+  const mayor = {
+    canFile() { throw new Error('a report is the bot\'s, never a membership check'); },
+    async fileRequest(...args) { calls.push(args); return { issueNumber: 41 }; },
+  };
+  const ctx = reportCtx({ mayor });
+  const out = await voice.runTool(reportPool(), ctx, 'report_issue', reportArgs({
+    expected: 'The close-up should follow the page\'s look.',
+  }));
+  assert.equal(out.ok, true);
+  assert.equal(out.number, 41);
+  assert.match(out.link, /#app\/usernode-2d5619\/dev\/issues\/41$/);
+  assert.match(out.said, /Filed on Homeroom's board under your name/);
+  assert.equal(calls.length, 1);
+  const [, , filed] = calls[0];
+  assert.equal(filed.user.id, BOT.id, 'authored by the bot, never the person');
+  assert.equal(filed.app.slug, 'usernode-2d5619', 'on Homeroom\'s own board');
+  assert.equal(filed.reason, 'bot_report');
+  assert.match(filed.details, /Expected: The close-up should follow the page's look\./);
+  assert.match(filed.footer, /Reported by Homeroom bot while working in \[the thread\]\(https:\/\/app\.example\/#app\/todo\/dev\/issues\/7424\) on Todo, with @evan\./);
+  assert.equal(filed.report.from.app, 'todo');
+  assert.equal(filed.report.from.withUserId, EVAN.id);
+  assert.deepEqual(ctx.reported, { number: 41, link: out.link });
+});
+
+test('#7437: a bug already open is named and not filed twice, and a similar one is filed and named', async () => {
+  let filed = 0;
+  const mayor = { async fileRequest() { filed += 1; return { issueNumber: 41 }; } };
+  const openWith = (issues) => ({ async fetchPublicIssues() { return { issues }; } });
+  // Same title in another case and spacing: the open request is named.
+  let ctx = reportCtx({ mayor, github: openWith([{ number: 7440, title: 'Dark review screenshots show a light close-up' }]) });
+  let out = await voice.runTool(reportPool(), ctx, 'report_issue',
+    reportArgs({ title: 'dark  review screenshots   show a light close-up' }));
+  assert.equal(out.ok, true);
+  assert.equal(out.already, true);
+  assert.equal(out.number, 7440);
+  assert.match(out.link, /dev\/issues\/7440$/);
+  assert.equal(filed, 0, 'nothing filed');
+  assert.equal(ctx.reported.already, true);
+  // Similar words, not the same request: filed, and the other one is named.
+  ctx = reportCtx({ mayor, github: openWith([{ number: 7440, title: 'Dark review screenshots show a pale close-up' }]) });
+  out = await voice.runTool(reportPool(), ctx, 'report_issue',
+    reportArgs({ title: 'Dark review screenshots show a light close-up' }));
+  assert.equal(out.ok, true);
+  assert.equal(out.already, undefined);
+  assert.equal(out.number, 41);
+  assert.deepEqual(out.similarOpen, [{ number: 7440, title: 'Dark review screenshots show a pale close-up' }]);
+  assert.equal(filed, 1);
+});
+
+test('#7437: nothing to report, one report a reply, a few an hour, and a board that cannot be reached', async () => {
+  const ctx = reportCtx({ mayor: { async fileRequest() { return { issueNumber: 41 }; } } });
+  // Too little to report: refused, nothing filed.
+  let out = await voice.runTool(reportPool(), ctx, 'report_issue', { title: 'Bug', found: 'It broke.' });
+  assert.equal(out.ok, false);
+  assert.match(out.error, /Nothing to report.*Nothing was filed\./);
+  assert.equal(ctx.reported, null);
+  // One per reply.
+  out = await voice.runTool(reportPool(), ctx, 'report_issue', reportArgs());
+  assert.equal(out.ok, true);
+  out = await voice.runTool(reportPool(), ctx, 'report_issue', reportArgs({ title: 'A different bug entirely' }));
+  assert.deepEqual(out, { error: 'One report per reply.' });
+  // Five already this hour: the sixth is refused.
+  const busy = reportCtx({ mayor: { async fileRequest() { throw new Error('must not file'); } } });
+  out = await voice.runTool(reportPool({ count: 5 }), busy, 'report_issue', reportArgs());
+  assert.equal(out.ok, false);
+  assert.match(out.error, /reported several bugs in the last hour already\. Nothing was filed\./);
+  assert.equal(busy.reported, null);
+  // GitHub off or failing.
+  out = await voice.runTool(reportPool(), reportCtx({ mayor: { async fileRequest() { throw new Error('github_unavailable'); } } }),
+    'report_issue', reportArgs());
+  assert.equal(out.ok, false);
+  assert.match(out.error, /board could not be reached\. Nothing was filed\./);
+  // No Homeroom board to file on.
+  out = await voice.runTool(reportPool({ board: null }), reportCtx({ mayor: { async fileRequest() { throw new Error('must not file'); } } }),
+    'report_issue', reportArgs());
+  assert.match(out.error, /board is not available right now\. Nothing was filed\./);
+});
+
+test('#7437: the pictures on the answered messages go with the report only when it asks', async () => {
+  const calls = [];
+  const mayor = { async fileRequest(_pool, _cfg, args) { calls.push(args); return { issueNumber: 42 }; } };
+  const ctx = reportCtx({ mayor, addressed: [{ message: { id: 501 }, speaker: EVAN }, { message: { id: 502 }, speaker: EVAN }] });
+  let out = await voice.runTool(reportPool({ pictures: [{ id: 'p1' }, { id: 'p2' }] }), ctx, 'report_issue',
+    reportArgs({ pictures: true }));
+  assert.equal(out.ok, true);
+  assert.deepEqual(calls[0].report.pictureIds, ['p1', 'p2']);
+  out = await voice.runTool(reportPool({ pictures: [{ id: 'p1' }] }),
+    reportCtx({ mayor, addressed: [{ message: { id: 501 }, speaker: EVAN }] }), 'report_issue', reportArgs());
+  assert.equal(out.ok, true);
+  assert.deepEqual(calls[1].report.pictureIds, [], 'no pictures unless it asked for them');
+});
+
+test('#7437: the report\'s link reaches the reply once, unless the reply names it', () => {
+  const link = 'https://app.example/#app/usernode-2d5619/dev/issues/41';
+  assert.equal(voice.withReportLine('Yes, it is worth its own bug.', { number: 41, link }),
+    `Yes, it is worth its own bug.\n\nI reported it on Homeroom's board as request [#41](${link}).`);
+  assert.equal(voice.withReportLine('Already filed as #41, with your screenshot.', { number: 41, link }),
+    'Already filed as #41, with your screenshot.', 'a reply that already names it is left as written');
+  assert.equal(voice.withReportLine('Yes.', { number: 7440, link, already: true }),
+    `Yes.\n\nIt's already reported on Homeroom's board as request [#7440](${link}).`);
+  assert.equal(voice.withReportLine('Nothing was filed.', null), 'Nothing was filed.');
+  // Same words, or the same meaningful words in another order: the same request.
+  assert.equal(voice.sameTitle('Dark  review screenshots show a light close-up', 'dark review screenshots show a light close-up'), true);
+  assert.equal(voice.sameTitle('screenshots review dark show close light', 'Dark review screenshots show a light close-up'), true);
+  assert.equal(voice.sameTitle('Dark review screenshots show a pale close-up', 'Dark review screenshots show a light close-up'), false);
+});
