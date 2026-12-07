@@ -19,7 +19,7 @@ const followup = require('../src/services/homeroom-bot-followup');
 
 const read = (p) => fs.readFileSync(path.join(__dirname, '..', p), 'utf8');
 
-const APP = { id: 9, slug: 'rss-reader-4113da', name: 'RSS reader', repo_url: 'https://github.com/usernode-bot/rss-reader-4113da', self_hosted: false };
+const APP = { id: 9, slug: 'rss-reader-4113da', name: 'RSS reader', repo_url: 'https://github.com/usernode-bot/rss-reader-4113da', self_hosted: false, listed: true };
 const BOT = { id: 77, username: 'homeroom_bot' };
 const SETTINGS = { mode: 'shadow', turnSeconds: 1200, turnInputTokens: 10_000_000 };
 const SEEN = '2026-09-26T10:00:00Z';
@@ -1102,11 +1102,11 @@ test('on a live app, a person\'s message in the bot proposal\'s thread is activi
     },
   };
   const github = { async fetchPublicIssues() { return { issues: [{ number: 24, state: 'open', updatedAt: SEEN }] }; } };
-  await bot.refreshApp(pool, APP, { github, bot: BOT, capRoom: { proposals_per_app: 1 } });
+  await bot.refreshApp(pool, APP, { github, bot: BOT, capRoom: { proposals_per_app: 1 }, settings: { mode: 'live', voiceSession: false } });
   assert.deepEqual(inserts.map((e) => [e.key, e.payload.issueNumber, e.payload.reason]), [['request:9:24', 24, 'changed']]);
 
   inserts.length = 0;
-  await bot.refreshApp(pool, APP, { github, bot: BOT });
+  await bot.refreshApp(pool, APP, { github, bot: BOT, settings: { mode: 'live' } });
   assert.equal(inserts.length, 0, 'a shadow app never follows up');
 });
 
@@ -1303,7 +1303,7 @@ test('a failed run\'s retry that finds nothing new on its proposal is spent: the
     },
   };
   const github = { async fetchPublicIssues() { return { issues: [{ number: 24, state: 'open', updatedAt: SEEN }] }; } };
-  const refresh = () => bot.refreshApp(pool, APP, { github, bot: BOT, capRoom: { proposals_per_app: 1 } });
+  const refresh = () => bot.refreshApp(pool, APP, { github, bot: BOT, capRoom: { proposals_per_app: 1 }, settings: { mode: 'live' } });
 
   await refresh();
   assert.deepEqual(inserts.map((e) => [e.payload.issueNumber, e.payload.reason]), [[24, bot.RETRY_FAILED_REASON]], 'the failed run is offered its retry');

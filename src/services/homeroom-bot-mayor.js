@@ -7496,7 +7496,11 @@ async function startPosted(pool, config, { user, action, deps = {}, words = fals
       const queued = await botModule(deps).enqueueFront(pool, { appId: app.id, issueNumber: number, userId: user.id, reason: 'dm_request' });
       queueId = queued?.id ? String(queued.id) : null;
     } else {
-      botModule(deps).noteIssueActivity({ appId: app.id, issueNumber: number, reason: 'created' });
+      // #7516: the same filing step as a request filed on the platform's
+      // board: owe the look when the bot takes it, and wake the refresh.
+      botModule(deps).owePlatformFiling(pool, {
+        app, issueNumber: number, requester: user, issue: { number, title: action.title },
+      });
     }
     // The request's activity card follows it from here, as after Build it.
     const bot = deps.bot || await dm.botAccount(pool).catch(() => null);
@@ -8451,7 +8455,13 @@ async function fileRequest(pool, config, {
   if (report) {
     // #7437: never queued to be built, or paid from anyone's week: a report
     // is triaged like any other request on the board.
-    if (!recovered) botModule(deps).noteIssueActivity({ appId: app.id, issueNumber, reason: 'created' });
+    // #7516: filed through the same step as any request, so it shows where
+    // it stands from the first paint when the bot takes it.
+    if (!recovered) {
+      botModule(deps).owePlatformFiling(pool, {
+        app, issueNumber, requester: user, issue: { number: issueNumber, title },
+      });
+    }
   } else if (hold) {
     // Posted, not started: the bot is told nothing.
   } else if (liveModule(deps).isLiveFor(settings, app)) {
@@ -8465,7 +8475,10 @@ async function fileRequest(pool, config, {
       });
     queueId = queued?.id ? String(queued.id) : null;
   } else {
-    botModule(deps).noteIssueActivity({ appId: app.id, issueNumber, reason: 'created' });
+    // #7516: the same filing step the board uses, in place of the bare wake.
+    botModule(deps).owePlatformFiling(pool, {
+      app, issueNumber, requester: user, issue: { number: issueNumber, title },
+    });
   }
   if (recovered) {
     log.info('homeroom-bot-mayor', 'Finished a request filed before a restart', { app: app.slug, issueNumber, userId: user.id });

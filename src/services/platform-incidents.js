@@ -44,6 +44,11 @@ const KINDS = Object.freeze({
   // takeover or an investigation that a provider error or a lost worker
   // ended. { where, cause }: which turn, and the platform's own short word.
   BOT_TURN_PLATFORM: 'bot_turn_platform',
+  // #7516: a request was filed and the bot's place in line could not be
+  // recorded with it (the settings, verified or project read failed, or the
+  // append did). The request is kept and the refresh queues it shortly;
+  // { issueNumber, step, cause } says where the filing step stopped.
+  BOT_FILING_UNQUEUED: 'bot_filing_unqueued',
 });
 
 // How far back the console looks, and how many it lists.

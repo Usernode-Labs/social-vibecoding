@@ -2103,22 +2103,33 @@ function parseRepo(url) {
 
 // ── The queue ───────────────────────────────────────────────────────────
 
-// The projects the refresh reads: every one that runs on a repository, and
+// The projects the bot takes: every one that runs on a repository, and
 // (newcomer run nine, 15 Oct 2026) one still being set up whose first
 // version the bot builds is filed (its making files it once its repository
-// holds the starter: src/workflow/app-creation/), so its request is read while the
-// starter is built and deployed, not once it runs.
+// holds the starter: src/workflow/app-creation/), so its request is read
+// while the starter is built and deployed, not once it runs. The rule is
+// one SQL constant because the refresh (listApps) and the filing step
+// (takeDecision, one project by id) must agree (#7516).
+const BOT_PROJECTS_SQL = `SELECT id, slug, name, repo_url, self_hosted
+     FROM apps
+    WHERE (status = 'running' AND repo_url IS NOT NULL
+       OR (status = 'creating' AND repo_url IS NOT NULL AND EXISTS (
+         SELECT 1 FROM homeroom_bot_first_versions fv
+          WHERE fv.app_id = apps.id AND fv.bot_builds AND fv.status = 'filed')))
+      AND ($1::int IS NULL OR id = $1)
+    ORDER BY id`;
+
 async function listApps(pool) {
-  const { rows } = await pool.query(
-    `SELECT id, slug, name, repo_url, self_hosted
-       FROM apps
-      WHERE status = 'running' AND repo_url IS NOT NULL
-         OR (status = 'creating' AND repo_url IS NOT NULL AND EXISTS (
-           SELECT 1 FROM homeroom_bot_first_versions fv
-            WHERE fv.app_id = apps.id AND fv.bot_builds AND fv.status = 'filed'))
-      ORDER BY id`,
-  );
-  return rows;
+  const { rows } = await pool.query(BOT_PROJECTS_SQL, [null]);
+  return rows.map((row) => ({ ...row, listed: true }));
+}
+
+// The one project with this id, when it is one the bot takes. Skipped when
+// the caller already has a row from listApps (`listed`).
+async function onBotProjects(pool, app) {
+  if (!app || !(Number(app.id) > 0)) return false;
+  const { rows } = await pool.query(BOT_PROJECTS_SQL, [Number(app.id)]);
+  return rows.length > 0;
 }
 
 /**
@@ -2471,20 +2482,41 @@ async function requesterRefused(pool, settings, requester) {
 }
 
 /**
+ * The half of "the bot takes this request" that the refresh's loop and the
+ * filing step share before anything is read: the bot is on and the project
+ * is not paused. Never throws.
+ */
+function refreshesApp(settings, app) {
+  if (!settings || settings.mode === 'off') return false;
+  return !!app && !(settings.pausedApps || []).includes(app.slug);
+}
+
+/**
  * Whether the bot takes this request up by itself: on, its project not
- * paused, its project in the bot's live scope, and its requester allowed by
- * the "works for" setting. It is the test the look owed when a request is
- * filed asks (owePlatformFiling), the same one the refresh's own queue gate
- * applies (#6632), in the order the filing path needs. A first-version hold
- * is not a gate: a held request is still queued (work-state reads it
- * `first_version_wait`). Never throws: a failed read is a no.
+ * paused, its project in the bot's live scope, its project one the bot
+ * reads (BOT_PROJECTS_SQL: running with a repository, or being set up with
+ * a first version the bot builds filed), and its requester allowed by the
+ * "works for" setting. One decision for the look owed when a request is
+ * filed (owePlatformFiling) and the refresh's own queue gate (#6632,
+ * #7516). May throw: takesRequest is the never-throws wrapper the filing
+ * path uses.
+ */
+async function takeDecision(pool, settings, app, requester) {
+  if (!refreshesApp(settings, app)) return false;
+  if (!live.isLiveFor(settings, app)) return false;
+  if (!app.listed && !(await onBotProjects(pool, app))) return false;
+  return !(await requesterRefused(pool, settings, requester));
+}
+
+/**
+ * Whether the bot takes this request up by itself: the same decision,
+ * never throwing. A failed read is a no. A first-version hold is not a
+ * gate: a held request is still queued (work-state reads it
+ * `first_version_wait`).
  */
 async function takesRequest(pool, settings, app, requester) {
   try {
-    if (!settings || settings.mode === 'off') return false;
-    if (!app || (settings.pausedApps || []).includes(app.slug)) return false;
-    if (!live.isLiveFor(settings, app)) return false;
-    return !(await requesterRefused(pool, settings, requester));
+    return await takeDecision(pool, settings, app, requester);
   } catch (err) {
     log.warn('homeroom-bot', 'Could not tell whether the bot takes a request', { app: app && app.slug, err: err.message });
     return false;
@@ -2686,19 +2718,25 @@ async function refreshApp(pool, app, {
     }
   }
 
-  // #6632: with the bot for verified accounts only, a request whose
-  // requester the rule keeps it from is not queued by a refresh: the bot
-  // does not start it by itself. It stays open on the board, where a
-  // verified member's Build it (a person's ask, kept below) still starts it.
-  // A requester nobody knows is left as before.
-  if (capRoom && bot && botVerified.ruleOn(settings) && eligible.length) {
+  // #6632, #7516: on a live app, every request the refresh found owed a
+  // look is kept only when the one rule says the bot takes it. It is the
+  // same decision the filing step makes, so a refresh and a filing agree on
+  // a paused project, a locked requester, and a project the bot does not
+  // read at all. The requester is resolved only when the "works for" rule
+  // is on, as before; otherwise the gate has nothing to ask.
+  if (capRoom && bot && eligible.length) {
+    // refreshQueue and refreshApps always hand the stored settings; a direct
+    // call with none (tests, and before #7516) is read as the bot being on.
+    const rule = settings || { mode: 'live' };
     const dmSvc = dm || require('./homeroom-bot-dm');
     const issueOf = new Map(issues.map((issue) => [Number(issue.number), issue]));
     for (let i = eligible.length - 1; i >= 0; i -= 1) {
-      const requester = await dmSvc.recordRequester(pool, {
-        app, repo, issueNumber: eligible[i].n, issue: issueOf.get(eligible[i].n),
-      }).catch(() => null);
-      if (requester && await botVerified.verifyRequired(pool, settings, requester)) eligible.splice(i, 1);
+      const requester = botVerified.ruleOn(rule)
+        ? await dmSvc.recordRequester(pool, {
+          app, repo, issueNumber: eligible[i].n, issue: issueOf.get(eligible[i].n),
+        }).catch(() => null)
+        : null;
+      if (!(await takesRequest(pool, rule, app, requester))) eligible.splice(i, 1);
     }
   }
 
@@ -2774,45 +2812,93 @@ async function noteQueued(pool, { app, repo, issue, queueId, bot, settings = nul
  * in the same step, so the request reads "Waiting its turn" (In progress)
  * from the first paint rather than waiting the 20 seconds the refresh takes
  * to queue it. The 20-second settle stays, as the debt's own wait
- * (`waitMs`): the row still reads `reading` / `queued`. The card the refresh
- * would start is started here, because the request is queued before the
- * refresh reads it and the refresh skips a card for a request already in its
- * queue. Best effort: a failure here loses only the head start, and the
- * refresh queues the request as before. Returns whether it owed. Never throws.
+ * (`waitMs`): the row still reads `reading` / `queued`. `db` is the caller's
+ * transaction: the debt then commits with the request, before any answer is
+ * sent. Best effort: a failure here loses only the head start, and the
+ * refresh queues the request as before. Returns `{ owed, eventId }`. Never
+ * throws; a failure is recorded as a platform incident.
  */
-async function owePlatformFiling(pool, { app, issueNumber, requester, issue = null }) {
+async function owePlatformFiling(pool, { app, issueNumber, requester, issue = null, db = null }) {
   const n = Number(issueNumber);
-  if (!app || !(Number(app.id) > 0) || !Number.isInteger(n) || n <= 0) return false;
+  if (!app || !(Number(app.id) > 0) || !Number.isInteger(n) || n <= 0) return { owed: false };
+  let step = 'settings';
   try {
     const settings = await readSettings(pool);
-    if (!(await takesRequest(pool, settings, app, requester))) return false;
-    await platform().botOwed(pool, {
+    step = 'decision';
+    if (!(await takeDecision(pool, settings, app, requester))) return { owed: false };
+    step = 'append';
+    const writer = db || pool;
+    const append = () => platform().botOwed(writer, {
       appId: app.id, issueNumber: n, reason: 'new', priority: 1,
       threadSeenAt: new Date().toISOString(), waitMs: loopRules.REFRESH_SOON_MS,
       key: `filed:${app.id}:${n}`, source: 'filed',
     });
-    try {
-      const bot = await ensureBotUser(pool);
-      await noteQueued(pool, {
-        app, repo: parseRepo(app.repo_url), issue: issue || { number: n },
-        queueId: cardKeyOf(app.id, n), bot, settings,
-      });
-    } catch (err) {
-      log.warn('homeroom-bot', 'Could not start the card for a filed request', { app: app.slug, issueNumber: n, err: err.message });
+    let eventId = null;
+    if (db) {
+      // A failed append must never abort the request's INSERT.
+      await db.query('SAVEPOINT bot_filing_owe');
+      try {
+        eventId = await append();
+        await db.query('RELEASE SAVEPOINT bot_filing_owe');
+      } catch (err) {
+        await db.query('ROLLBACK TO SAVEPOINT bot_filing_owe').catch(() => {});
+        throw err;
+      }
+    } else {
+      eventId = await append();
     }
-    return true;
+    if (!db) await settleFiling(pool, { app, issueNumber: n, requester, issue, owed: true, eventId });
+    return { owed: true, eventId };
   } catch (err) {
-    log.warn('homeroom-bot', 'Could not queue a filed request', { app: app && app.slug, issueNumber: n, err: err.message });
-    return false;
+    log.warn('homeroom-bot', 'Could not queue a filed request', { app: app && app.slug, issueNumber: n, step, err: err.message });
+    await incidents().record(pool, {
+      kind: incidents().KINDS.BOT_FILING_UNQUEUED,
+      appId: app.id,
+      detail: { issueNumber: n, step, cause: err.message },
+    }).catch(() => {});
+    return { owed: false };
   }
+}
+
+/**
+ * After a filed request's debt has committed: wait (briefly, at most 3 s)
+ * for the machine to take it, so the created push and the answer already
+ * show it in line, start the card the refresh would have started, and wake
+ * the refresh whatever the debt did (it is the fallback when the debt was
+ * not owed). Never throws.
+ */
+async function settleFiling(pool, { app, issueNumber, requester, issue = null, owed = false, eventId = null }) {
+  const n = Number(issueNumber);
+  try {
+    if (owed && eventId) {
+      await platform().settleBotOwed(eventId, 3000);
+      try {
+        const settings = await readSettings(pool).catch(() => null);
+        const bot = await ensureBotUser(pool);
+        await noteQueued(pool, {
+          app, repo: parseRepo(app.repo_url), issue: issue || { number: n },
+          queueId: cardKeyOf(app.id, n), bot, settings,
+        });
+      } catch (err) {
+        log.warn('homeroom-bot', 'Could not start the card for a filed request', { app: app && app.slug, issueNumber: n, err: err.message });
+      }
+    }
+  } catch (err) {
+    log.warn('homeroom-bot', 'Could not settle a filed request', { app: app && app.slug, issueNumber: n, err: err.message });
+  } finally {
+    if (app && Number(app.id) > 0 && Number.isInteger(n) && n > 0) {
+      noteIssueActivity({ appId: app.id, issueNumber: n, reason: 'created' });
+    }
+  }
+  void requester;
+  return { owed: !!owed };
 }
 
 async function refreshQueue(pool, settings, deps = {}) {
   const apps = await listApps(pool);
-  const paused = new Set(settings?.pausedApps || []);
   const summary = { apps: 0, queued: 0, removed: 0, skipped: 0 };
   for (const app of apps) {
-    if (paused.has(app.slug)) continue;
+    if (!refreshesApp(settings, app)) continue;
     summary.apps += 1;
     try {
       const capRoom = deps.bot && live.isLiveFor(settings, app)
@@ -2832,10 +2918,9 @@ async function refreshQueue(pool, settings, deps = {}) {
 async function refreshApps(pool, settings, appIds, deps = {}) {
   const wanted = new Set(appIds.map(Number));
   const apps = (await listApps(pool)).filter((a) => wanted.has(Number(a.id)));
-  const paused = new Set(settings?.pausedApps || []);
   const summary = { apps: 0, queued: 0, removed: 0, skipped: 0 };
   for (const app of apps) {
-    if (paused.has(app.slug)) continue;
+    if (!refreshesApp(settings, app)) continue;
     summary.apps += 1;
     try {
       const capRoom = deps.bot && live.isLiveFor(settings, app)
@@ -12994,6 +13079,8 @@ module.exports = {
   // owes one filed on the platform (so the row reads "Waiting its turn").
   takesRequest,
   owePlatformFiling,
+  settleFiling,
+  BOT_PROJECTS_SQL,
   issueHolders,
   retriageApp,
   ensureBotUser,
