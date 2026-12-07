@@ -497,24 +497,55 @@ const DEFERRED_GAVE_UP_OWED_TEXT = 'I still couldn\'t reach my model to answer y
   + 'before it that I said I\'d come back to. Ask me again when you\'re ready.';
 // #3733: what the one plain request (plainAnswer) is told. #3772: it can do
 // nothing but answer, so it never drafts a request, says something was done,
-// or blames lookups; anything it cannot answer from the conversation it
-// marks `later`, and the turn is asked again in full on its own.
+// or blames lookups. #7494: from this change it is never asked again, so when
+// it cannot answer it says plainly what went wrong and that the person can
+// ask it to try again, and it never promises to come back.
 const PLAIN_NOTE = [
   'THIS ANSWER',
   'This time your only tool is reply: you cannot look anything up, and you cannot offer, file, post, revise or start',
   'anything. Answer their newest message from this conversation alone, in a sentence or two. Say nothing about the',
   'state of their work that this conversation does not show. Never draft a request, never ask them to tap File it,',
-  'and never say you did something. If answering needs a lookup or an action, say you will come back to it here in',
-  'a minute, and set `later` to true: you will be asked again in full.',
+  'and never say you did something. If answering needs a lookup or an action, say plainly that you could not do it',
+  'just now and that they can ask you to try again. Never say you will come back to it: nothing asks you again.',
 ].join('\n');
 
-// B01 (audit 2 Nov 2026): when the turn will not be asked again (an error
-// a later try cannot help), the plain answer is never told to promise one.
-const PLAIN_NOTE_NO_LATER = PLAIN_NOTE.replace(
-  /If answering needs a lookup or an action, say you will come back to it here in\na minute, and set `later` to true: you will be asked again in full\./,
-  'If answering needs a lookup or an action, say plainly that you could not do it just now and that they can send\n'
-    + 'it again. Never say you will come back to it: nothing asks you again.',
-);
+// #7494: why a turn failed, in words a member reads. The code stays in the
+// record; a reply never shows one.
+const FAILURE_WHY = Object.freeze({
+  timeout: 'the answer took too long',
+  output_limit: 'the answer ran out of room before it was done',
+  response_too_large: 'the answer came back too large to read',
+  empty_answer: 'no answer came back from the model',
+  no_reply: 'no answer came back from the model',
+  network: 'I lost my connection to the model',
+  rate_limited: 'the model was too busy to answer',
+  provider_unavailable: 'the model service had a problem',
+  provider_error: 'the model service had a problem',
+  invalid_response: 'the model sent an answer I could not read',
+  stream_error: 'the model\'s answer stopped partway',
+  invalid_request: 'the model service would not take the request',
+  authentication: 'the model service would not take the request',
+});
+
+/** Pure: why a failed turn failed, as one clause a member reads, or null. */
+function failureWhy(error) {
+  const why = FAILURE_WHY[error];
+  if (why) return why;
+  // A platform failure under the turn: Homeroom's side, never theirs.
+  if (typeof error === 'string' && error.startsWith('turn_failed:')) return 'Homeroom had a problem on its side';
+  return null;
+}
+
+/**
+ * #7494: the honest line for a turn whose answer failed: what went wrong, and
+ * that asking again is theirs. Null for a failure with no plain words (a cut
+ * reply, a failure the platform recorded), which keeps BROKEN_TEXT.
+ */
+function failedTurnText(error) {
+  const why = failureWhy(error);
+  return why ? `I couldn't answer that just now: ${why}. Ask me to try again.` : null;
+}
+
 // #7493: a retry after the answer ran past its output limit is asked for a
 // part, not the same reply with more room. A whole list never fits in one
 // message, so more room alone fails the same way.
@@ -1773,8 +1804,8 @@ const DESIGN_OFFER_REQUEST_TOOL = (() => {
     },
   });
 })();
-// #3772: plainAnswer's only tool. No cards, and `later` when the answer has to
-// wait for the turn to be asked again in full.
+// #3772: plainAnswer's only tool. No cards, and no `later`: from #7494 a
+// plain answer never schedules a retry, so it never promises one either.
 const PLAIN_REPLY_TOOL = {
   type: 'function',
   function: {
@@ -1784,10 +1815,6 @@ const PLAIN_REPLY_TOOL = {
       type: 'object',
       properties: {
         text: { type: 'string', description: 'Your reply, plain and short.' },
-        later: {
-          type: 'boolean',
-          description: 'True when their message needs a lookup or an action you cannot do in this answer: you will be asked again in full in a minute.',
-        },
       },
       required: ['text'],
       additionalProperties: false,
@@ -4835,10 +4862,10 @@ function plainMessage(m) {
  * lookups and their results, the reply tool alone, more room, a fresh
  * route. A request the provider refused, a cut-off, a model that kept
  * looking things up, or a failure past every retry still gets an answer to
- * a message that needs no lookup. Resolves { text, later } (#3772: `later`
- * when the model said it has to come back to it), or null.
+ * a message that needs no lookup. Resolves { text }, or null. #7494: it
+ * never carries a retry, so its words never carry a promise to come back.
  */
-async function plainAnswer(t, history, { later = true } = {}) {
+async function plainAnswer(t, history, { error = null } = {}) {
   if (!t.apiKey || Date.now() - t.startedMs > PLAIN_WITHIN_MS) return null;
   t.route += 1;
   try {
@@ -4855,7 +4882,7 @@ async function plainAnswer(t, history, { later = true } = {}) {
             // 15 Nov 2026 (#6683): and whether the thread holds a design.
             thread: !t.ctx?.deps?.threadRequest && t.ctx?.deps?.threadRootId
               ? { draft: t.ctx.deps.threadDraft || null, design: t.ctx.deps.threadDesign || null } : null,
-          })}\n\n${later ? PLAIN_NOTE : PLAIN_NOTE_NO_LATER}${t.ctx?.owed ? `\n\n${t.ctx.owed}` : ''}`,
+          })}\n\n${PLAIN_NOTE}\n\nThe earlier try at this answer failed: ${failureWhy(error) || 'something went wrong while I wrote it'}.${t.ctx?.owed ? `\n\n${t.ctx.owed}` : ''}`,
         },
         ...history.slice(-PLAIN_HISTORY).map(plainMessage),
       ],
@@ -4866,7 +4893,9 @@ async function plainAnswer(t, history, { later = true } = {}) {
     const call = (res.toolCalls || []).find((c) => c?.function?.name === 'reply');
     const args = call ? parseArgs(call.function.arguments) : {};
     const text = clip(cleanReply(call ? args.text : res.content), MAX_REPLY_CHARS);
-    return text ? { text, later: later && args.later === true } : null;
+    // #7494: a plain answer never carries a retry, so nothing about it can be
+    // promised; what it promises is cut, and no flag is read or returned.
+    return text ? { text } : null;
   } catch {
     // Logged and recorded by askModel.
     return null;
@@ -4888,10 +4917,11 @@ function hitOutputLimit(failures) {
  * done before it failed (a withdrawal, a report); what the records say, for a
  * question about their work; that the key does not work, when no request
  * can get past it; that the answer was too long for one reply (#7493); one
- * plain answer; and only then that it will answer later (#3772) or, when a
- * later try cannot help, BROKEN_TEXT. `defer` is whether the turn is asked
- * again on its own: a provider's failure, never the key's, and only when what
- * was said leaves something unanswered.
+ * plain answer; and only then, when the plain request itself could not run,
+ * that it will answer later (#3772), or the honest line saying what failed
+ * (#7494) or BROKEN_TEXT. `defer` is whether the turn is asked again on its
+ * own: a provider's failure, never the key's, and only when no plain answer
+ * exists at all. A plain answer never defers.
  */
 async function fallbackAnswer(pool, t, { error, errorStatus = null, history }) {
   const { ctx } = t;
@@ -4935,25 +4965,34 @@ async function fallbackAnswer(pool, t, { error, errorStatus = null, history }) {
   // plain answer cannot look anything up and cannot write the list either,
   // so it is not tried, and nothing is scheduled to come back.
   if (hitOutputLimit(t.failures)) return { fallback: 'too_long', text: TOO_LONG_TEXT, cards: [], defer: false };
-  const plain = await plainAnswer(t, history, { later: deferrable });
+  const plain = await plainAnswer(t, history, { error });
   // #6583: the plain answer is checked as the rounds' answer is, with no
-  // second pass: what it says that is shown false is cut.
+  // second pass: what it says that is shown false is cut. #7494: a plain
+  // answer is never asked again, so no turn flag backs a promise to come
+  // back: one is always cut.
   let plainText = plain?.text || '';
   // #6144, #6346: a stand-in from the plain answer is no answer either.
   if (plainText && isStandIn(plainText)) {
     t.failures.push('plain:stand_in');
     plainText = '';
   }
+  let promised = false;
   if (plainText) {
-    const problems = await claims.checkReply(pool, ctx, plainText).catch(() => []);
+    const problems = await claims.checkReply(pool, ctx, plainText, { strictPromises: true }).catch(() => []);
     if (problems.length) {
       t.failures.push(`claims:${problems.map((p) => p.kind).join('+')}`.slice(0, 80));
+      promised = problems.some((p) => p.kind === 'promised' || p.kind === 'report_back');
       plainText = claims.cut(plainText, problems, ctx);
     }
   }
-  if (plainText) return { fallback: 'plain', text: plainText, cards: [], defer: plain.later && deferrable };
-  if (deferrable) return { fallback: 'deferred', text: DEFERRED_TEXT, cards: [], defer: true };
-  return { fallback: 'broken', text: BROKEN_TEXT, cards: [], defer: false };
+  // #7494: a promise to come back leaves the honest line instead, which says
+  // what failed and that asking again is theirs. Nothing is retried.
+  if (promised) plainText = '';
+  if (plainText) return { fallback: 'plain', text: plainText, cards: [], defer: false };
+  // A plain answer never schedules a retry. Only a turn whose plain request
+  // could not run at all is still asked again on its own.
+  if (!plain && deferrable) return { fallback: 'deferred', text: DEFERRED_TEXT, cards: [], defer: true };
+  return { fallback: 'broken', text: failedTurnText(error) || BROKEN_TEXT, cards: [], defer: false };
 }
 
 /**
@@ -5081,7 +5120,7 @@ async function turn(pool, config, { bot, user, settings, conversationId, message
         error: `turn_failed:${code}`, failures: t?.failures, fallback: 'broken',
       });
     }
-    return say(BROKEN_TEXT).catch((sendErr) => {
+    return say(failedTurnText(`turn_failed:${code}`) || BROKEN_TEXT).catch((sendErr) => {
       log.warn('homeroom-bot-mayor', 'Could not answer a DM at all', { userId: user.id, err: sendErr.message });
       // `strict` (the person's DM machine's answer work): nothing reached
       // them, so the work fails and is tried again, then says it could not.
@@ -5880,7 +5919,7 @@ async function answer(pool, config, { bot, user, settings, conversationId, messa
   const turnId = await recordTurn(pool, {
     userId: user.id, conversationId, messageId: message.id, model: t.model, rounds: turnRounds.rounds, tools: toolsUsed,
     inputTokens: t.usage.inputTokens, outputTokens: t.usage.outputTokens, costUsd: t.usage.costUsd, error,
-    failures: t.failures, fallback: notDrawn ? 'not_drawn' : defer && fallback === 'plain' ? 'plain_later' : fallback,
+    failures: t.failures, fallback: notDrawn ? 'not_drawn' : fallback,
     htmlStatus: fallback ? null : laid.status, htmlModel: laid.model,
   });
   state.recorded = true;
@@ -10208,6 +10247,8 @@ module.exports = {
   OFF_TEXT,
   BUSY_TEXT,
   BROKEN_TEXT,
+  failureWhy,
+  failedTurnText,
   TOO_LONG_TEXT,
   KEY_TEXT,
   CREDIT_TEXT,
