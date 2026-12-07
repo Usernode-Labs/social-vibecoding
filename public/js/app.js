@@ -4700,7 +4700,11 @@ const App = {
           : norm.ref.kind === 'session' ? 'shared' : 'governance';
         suffix = `/dev/${seg}/${norm.ref.id}`;
       } else if (opts.boardView === 'workshop') {
-        suffix = '/workshop';
+        // 7 Dec 2026: a private thread open beside the list has its own
+        // address, `/workshop/thread/<id>`. Any other id stays the Workshop.
+        const thread = Number.isSafeInteger(opts.workshopThread) && opts.workshopThread > 0
+          ? opts.workshopThread : null;
+        suffix = thread ? `/workshop/thread/${thread}` : '/workshop';
       } else if (opts.boardView === 'kanban') {
         suffix = '/board';
       } else {
@@ -5871,10 +5875,22 @@ const App = {
         // the two leaves `tab` and `subTab` identical, which nothing else
         // would notice.
         let boardView = null;
+        // 7 Dec 2026: a private thread opened in the Workshop's chat column
+        // has its own address, `/app/<slug>/workshop/thread/<id>` (see
+        // frontend/src/features/dev-board/workshop/thread-address.ts). Read
+        // here, before `parts[3]` is cleared, and noted for the page, which
+        // opens the thread beside the list (or over the Workshop).
+        let workshopThread = null;
         // `activity` is the retired Activity feed's address; the Workshop
         // replaced it as the lander, so the old links land there.
         if (tab === 'workshop') App._linkOpensWorkshop(slug); // audit N03 follow-up
-        if (tab === 'workshop' || tab === 'activity') { tab = 'dev'; parts[2] = 'dev'; parts[3] = null; boardView = 'workshop'; }
+        if (tab === 'workshop' || tab === 'activity') {
+          if (tab === 'workshop' && parts[3] === 'thread' && /^[1-9]\d*$/.test(parts[4] || '')) {
+            workshopThread = parseInt(parts[4], 10);
+          }
+          tab = 'dev'; parts[2] = 'dev'; parts[3] = null; boardView = 'workshop';
+          if (workshopThread) window.UsernodeReact?.workshopThread?.arrive?.(slug, workshopThread);
+        }
         // `board` is the retired Board view's address. Those columns are the
         // Workshop's "By stage" pane now, so an old link lands on the Workshop
         // with that pane up rather than on a mode that no longer exists — the
@@ -5960,7 +5976,7 @@ const App = {
         // permanent outputs. Replace before dispatch so reload/copy exposes
         // the clean canonical path without manufacturing a Back entry.
         const canonicalAppUrl = App._appUrl(slug, tab, ref, subTab, {
-          chromeless: fullRoute, innerPath, boardView,
+          chromeless: fullRoute, innerPath, boardView, workshopThread,
         });
         const currentAppUrl = `${location.pathname}${location.search}${location.hash}`;
         if (currentAppUrl !== canonicalAppUrl) {
@@ -8541,6 +8557,16 @@ const App = {
     // which this write would be, waits until the panel closes.
     const panel = typeof AppView !== 'undefined' && AppView._panelAddress;
     if (panel && currentFull === panel.to && screenIdOf(newUrl) === screenIdOf(panel.from)) return;
+    // 7 Dec 2026: a private thread open in the Workshop's chat column is
+    // still the Workshop page, and its address is the thread's
+    // (`/app/<slug>/workshop/thread/<id>`). A tab render must not write the
+    // Workshop's own address over it: the chat's address follows the column
+    // (features/dev-board/workshop/thread-address.ts), and closing the thread
+    // puts `/workshop` back. Only the same project's Workshop address is
+    // kept — another project, the App tab and a topic's address still write.
+    const threadHere = /^\/app\/([^/?#]+)\/workshop\/thread\/[1-9]\d*(?:[?#]|$)/.exec(currentFull);
+    const workshopTarget = /^\/app\/([^/?#]+)\/workshop(?:[?#]|$)/.exec(newUrl);
+    if (threadHere && workshopTarget && threadHere[1] === workshopTarget[1]) return;
     const sameScreen = screenIdOf(currentFull) === screenIdOf(newUrl);
     // #7045: a change's address the page has just forwarded to its request's
     // (AppView._renderTopicSubView) is not somewhere to go back to: the

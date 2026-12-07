@@ -14398,6 +14398,15 @@ const AppView = {
     const segs = (hash || String(loc.pathname || '').replace(/^\/+/, '').replace(/\/+$/, '')).split('/');
     // #6110: while the Workshop's side panel holds an item, the address is
     // the item's (_followPanelAddress), and the page is still the page.
+    // 7 Dec 2026: a private thread open in the Workshop's chat column has
+    // its own address too (`/app/<slug>/workshop/thread/<id>`), and the page
+    // it stands on is still the Workshop.
+    if (segs.length === 5 && segs[0] === 'app' && segs[2] === 'workshop'
+        && segs[3] === 'thread' && /^[1-9]\d*$/.test(segs[4] || '')) {
+      let at;
+      try { at = decodeURIComponent(segs[1]); } catch { return false; }
+      return at === slug;
+    }
     if (segs.length !== 3 || segs[0] !== 'app') return AppView._panelAddressIsUp(slug);
     let at;
     try { at = decodeURIComponent(segs[1]); } catch { return false; }
@@ -14495,7 +14504,7 @@ const AppView = {
     // with Back): the address stays the item's.
     if (AppView._panelAddressIsUp(stamp.slug) && AppView._panelAddress.to === here) return false;
     const item = /^\/app\/([^/?#]+)\/dev\/(issues|changes|proposals|shared|governance)\/\d+(?:\/\d+)?(?:[?#]|$)/.exec(here);
-    const page = /^\/app\/([^/?#]+)\/(workshop|board|dev)(?:[?#]|$)/.exec(stamp.from);
+    const page = /^\/app\/([^/?#]+)\/(workshop|board|dev)(?:\/thread\/\d+)?(?:[?#]|$)/.exec(stamp.from);
     if (!item || !page || item[1] !== page[1] || page[1] !== encodeURIComponent(stamp.slug)) {
       AppView._dropPanelAddressStamp();
       return false;
