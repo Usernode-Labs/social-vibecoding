@@ -137,11 +137,47 @@ test('putting a change up for the vote keeps the text it has when its pull reque
   const change = {
     id: 42, user_id: 7, pr_number: 77, pr_title: 'Old title', pr_url: 'https://github.com/acme/x/pull/77',
     proposed_pr_title: 'The title Ana chose', repo_url: 'https://github.com/acme/x', source: null, reviewed_head_sha: 'a'.repeat(40),
+    pr_summary_md: 'Plants get a watering reminder.', pr_summary_source: 'generated',
   };
   const { calls, result, error } = await openForReview(change, async () => ({}));
-  assert.equal(calls.length, 0, 'no rewrite of a pull request that already has its title');
+  assert.equal(calls.length, 0, 'no rewrite of a pull request that already has its title and description');
   assert.equal(error, null);
   assert.equal(result.prNumber, 77);
+});
+
+// A native CLI proposal opens its draft pull request at its first upload,
+// before any build sent a summary, so its body is only the footer (PR 7505).
+// Promoting writes the description from the build summaries, and keeps the
+// title the pull request has.
+test('putting a native proposal up for the vote writes the description its draft pull request lacks', async () => {
+  const change = {
+    id: 43, user_id: 7, pr_number: 78, pr_title: 'Wasm: app state', pr_url: 'https://github.com/acme/x/pull/78',
+    proposed_pr_title: null, repo_url: 'https://github.com/acme/x', source: 'cli_handoff', reviewed_head_sha: 'a'.repeat(40),
+    pr_summary_md: null, pr_summary_source: null,
+  };
+  const { calls, result, error } = await openForReview(change, async () => ({ prNumber: 78 }));
+  assert.equal(error, null);
+  assert.equal(calls.length, 1, 'the empty description is written once');
+  assert.equal(calls[0].preferredTitle, 'Wasm: app state', 'the title it has stays');
+  assert.equal(calls[0].session.id, 43);
+  assert.equal(result.prNumber, 78);
+
+  const failing = await openForReview(change, async () => { throw new Error('GitHub down'); });
+  assert.equal(failing.error, null, 'a failed description write never refuses the promote');
+  assert.equal(failing.result.prNumber, 78);
+});
+
+test('putting a change up for the vote never replaces a description its author wrote', async () => {
+  for (const pr_summary_md of ['Ana wrote this.', '']) {
+    const change = {
+      id: 44, user_id: 7, pr_number: 79, pr_title: 'A title', pr_url: 'https://github.com/acme/x/pull/79',
+      repo_url: 'https://github.com/acme/x', source: 'cli_handoff', reviewed_head_sha: 'a'.repeat(40),
+      pr_summary_md, pr_summary_source: 'author',
+    };
+    const { calls, error } = await openForReview(change, async () => ({}));
+    assert.equal(error, null);
+    assert.equal(calls.length, 0, `author's description ${JSON.stringify(pr_summary_md)} is kept`);
+  }
 });
 
 // ── 3. The markers a model actually writes ─────────────────────────────

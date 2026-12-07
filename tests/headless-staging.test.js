@@ -345,6 +345,7 @@ test('review.open with an existing PR does not re-create it', async () => {
   const { result, error } = await reviewOpen({
     ...CLONE_ROW,
     pr_number: 12, pr_url: 'https://github.com/owner/repo/pull/12', pr_title: 'Existing',
+    pr_summary_md: 'Ships the bot change.',
     staging_url: 'https://already.example', staging_container_id: 'c1',
   }, async (args) => { prCalls.push(args); return null; });
   assert.equal(error, null);
