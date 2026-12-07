@@ -249,6 +249,46 @@ test('a row opened stops being new: its dot, its count and its place above the l
   assert.equal(v.arrivedInDone(doneOpened, 'thread:7', '2026-11-10T10:00:00Z', false), false);
 });
 
+// 7 Dec 2026 (Evan): "it should lose its blue dot, but it shouldn't move away
+// until you navigate off of it." A row's dot and its place were one flag, so
+// the row opened dropped down its card under the pointer as its panel opened.
+test('while the opened row is lit, its card keeps the drawn order; it settles once the row is closed', () => {
+  const { orderOf } = loadTsx('frontend/src/features/dev-board/list/task-model.ts');
+  const { hookRunner } = require('./lib/hook-runner');
+  const runner = hookRunner();
+  const { useHeld } = loadTsx(LISTS, { stubs: { react: runner.React } });
+  const row = (key, extra = {}) => ({ key, task: { stage: 'making' }, ...extra });
+  // In progress as the card orders it: what is new since your visit first.
+  const card = (rows) => orderOf('progress', rows);
+  const keys = (out) => out.held.map((line) => line.key);
+  let out = runner.render(useHeld, card([row('a'), row('b'), row('c'), row('d', { isNew: true })]));
+  assert.deepEqual(keys(out), ['d', 'a', 'b', 'c'], 'the new row first, with its dot');
+  // The pointer comes onto the card and presses d: its dot goes on the click
+  // (board-list.tsx `cleared`), and it is lit while the panel shows it.
+  out.handlers.onPointerEnter();
+  const opened = [row('a'), row('b'), row('c'), row('d', { lit: true })];
+  assert.deepEqual(card(opened).map((r) => r.key), ['a', 'b', 'c', 'd'], 'without its dot, the card\'s own order puts it last');
+  out = runner.render(useHeld, card(opened));
+  assert.deepEqual(keys(out), ['d', 'a', 'b', 'c'], 'pressed, it stays where it was');
+  assert.equal(out.held[0].isNew, undefined, 'and its dot is gone');
+  // Reading the panel: the pointer leaves the card, and a refresh brings a new row.
+  out.handlers.onPointerLeave();
+  out = runner.render(useHeld, card([row('e', { isNew: true }), ...opened]));
+  assert.deepEqual(keys(out), ['d', 'a', 'b', 'c', 'e'], 'still open, the card holds; what arrived joins after');
+  // The panel shuts (or a row in another card opens): nothing here is lit.
+  out = runner.render(useHeld, card([row('e', { isNew: true }), row('a'), row('b'), row('c'), row('d')]));
+  assert.deepEqual(keys(out), ['e', 'a', 'b', 'c', 'd'], 'closed, the card settles and the row read goes to its place');
+  runner.unmount();
+
+  // Every open card draws through the hold (../dev-board/list/task-cards.tsx).
+  const cards = read('frontend/src/features/dev-board/list/task-cards.tsx');
+  for (const key of ['needs', 'others', 'progress']) {
+    assert.match(cards, new RegExp(`const ${key} = useHeld\\(placed\\.${key}\\);`), `${key} holds`);
+    assert.match(cards, new RegExp(`<div ref=\\{${key}\\.ref as Ref<HTMLDivElement>\\} \\{\\.\\.\\.${key}\\.handlers\\}>\\s*<BandRows lines=\\{${key}\\.held\\}`),
+      `${key} draws the held order, inside the element whose pointer and focus hold it`);
+  }
+});
+
 test('the page\'s visit: read in an effect, a leave said before the next one opens, a reload the same visit', () => {
   const hook = read('frontend/src/features/ai/use-visit.ts');
   // Nothing in the first render: the visit is state, set from an effect's answer.

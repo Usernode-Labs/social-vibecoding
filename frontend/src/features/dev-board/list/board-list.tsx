@@ -494,6 +494,8 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
       project: newWorkshop ? '' : app.name || app.slug,
       ref: b.n ? codeWords(b) : '',
       sub: rowWords(b, { whoFirst: true, code: false }),
+      // The narrow row's "R#7364 · 5d ago": the time its second line says.
+      when: b.ago,
       end: end || undefined,
       dismiss: tab?.dismiss ?? null,
       fresh: !!tab?.fresh,

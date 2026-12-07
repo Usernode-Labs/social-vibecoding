@@ -12318,8 +12318,9 @@ html:root :has(> .dev-request[data-thread-page]) { container: thread-page / inli
   html:root :is(.gc-tab-body, .dev-ws-side-body) > #dev-topic-thread .dev-request :is(#gc-thread-bar, #gc-thread-head):empty { margin-inline-end: calc(1rem + 332px + 20px); }
   /* The second column stands from the page's top line, beside the head, as "How it got here" does once it is drawn:
      its heading, then five steps, each a disc, a name and a line under it. */
-  /* The reply box ends where the card does, as it will once the list beside it is drawn. */
-  html:root :is(.gc-tab-body, .dev-ws-side-body) > #dev-topic-thread .dev-request:has(#gc-thread-head:empty) .dev-request-sheet > :is(.messages-composer, [data-transcript-overlay="foot"], .messages-status-line) { margin-inline-end: calc(332px + 20px); }
+  /* The reply box ends where the card does, as it will once the list beside it is drawn: the page's gutter (the
+     cards' scroller keeps it as padding) and the list's column, as the loaded page's rule below says it. */
+  html:root :is(.gc-tab-body, .dev-ws-side-body) > #dev-topic-thread .dev-request:has(#gc-thread-head:empty) .dev-request-sheet > :is(.messages-composer, [data-transcript-overlay="foot"], .messages-status-line) { margin-inline-end: calc(var(--thread-gutter, 0px) + 332px + 20px); }
   html:root :is(.gc-tab-body, .dev-ws-side-body) > #dev-topic-thread .dev-request #gc-thread-bar:empty { position: relative; }
   html:root :is(.gc-tab-body, .dev-ws-side-body) > #dev-topic-thread .dev-request #gc-thread-bar:empty::after {
     content: "";
@@ -32807,8 +32808,16 @@ html.in-side-panel.side-panel-beside-ai .dev-thread-kicker { display: none; }
     margin-top: var(--rail-rise);
     max-height: calc(100% - var(--pill-top)) !important;
   }
+  /* THE BOX ENDS WHERE THE CARDS DO, BESIDE THE WORKSHOP'S LIST TOO (7 Dec
+     2026). The cards' scroller keeps the page's gutter as padding
+     (`--thread-gutter`: 12px beside the Workshop's list and in the bot tab's
+     frame, none on the page of its own), so the cards end that gutter and
+     the timeline's column short of the sheet's edge. This end margin was the
+     timeline's column alone, and it outranks the foot's gutter margin, so
+     beside the list the reply box ran 12px past the cards above it. It adds
+     the gutter, as the typing line over it does. */
   html:root:not(.thread-page-any) :is(.gc-tab-body, .dev-ws-side-body):not(.thread-page-any) > #dev-topic-thread:not(.thread-page-any) .dev-request:has(.dev-request-rail:not(:empty)) .dev-request-sheet > :is(.messages-composer, [data-transcript-overlay="foot"], .messages-status-line) {
-    margin-inline-end: calc(var(--thread-rail-w) + var(--thread-rail-gap));
+    margin-inline-end: calc(var(--thread-gutter, 0px) + var(--composer-end));
   }
 }
 
@@ -35259,6 +35268,46 @@ html:root #dev-topic-thread .dev-request:is([data-thread-page="request"], [data-
   border-radius: var(--foot-r);
   box-shadow: inset 0 0 0 1px var(--foot-line);
 }
+/* THE BOX IS A CARD OF ITS OWN ONCE THE REPLIES SCROLL AWAY (7 Dec 2026).
+   Its flat, open top is the replies card's: the two read as one card. Up
+   the page, the replies card goes down under the box and out of sight, the
+   card over the box is another one with its own round lower corners, and
+   the flat top read as a card cut off. While the replies card's top is
+   below the box's top edge, the box takes the whole card's look it has with
+   no replies (above): round on all four corners (the cards' 20px), a
+   hairline all round. As that top comes up past the edge the box joins it
+   again over the first 20px, its upper corners closing as the card's own
+   round ones come into sight above it, so the two meet on the way. A view
+   timeline on the replies card follows where it is, against the scroller
+   less what runs on under the box (`--composer-tuck`, `--composer-reach`),
+   and the sheet scopes it so the box, the scroller's sibling, can read it.
+   With no scroll timelines the box stays joined, as it was. A private
+   thread's scroller is one discussion card from its top to the box (ONE
+   DISCUSSION CARD), so its box is always that card's foot. */
+@supports (view-timeline: --a) and (timeline-scope: --a) {
+  html:root #dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(#gc-thread-messages:not(:empty)) .dev-request-sheet { timeline-scope: --dev-request-scroll, --thread-replies; }
+  html:root #dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card) #gc-thread-messages:not(:empty) {
+    view-timeline: --thread-replies block;
+    view-timeline-inset: 0px calc(var(--composer-tuck, 0px) + var(--composer-reach, 0px));
+  }
+  html:root #dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card):has(#gc-thread-messages:not(:empty)) .dev-request-sheet > :is(.messages-composer, .platform-safe-bar) {
+    animation: thread-foot-apart linear both;
+    animation-timeline: --thread-replies;
+    animation-range: entry 0px entry var(--foot-r);
+  }
+}
+@keyframes thread-foot-apart {
+  from {
+    border-start-start-radius: var(--foot-r);
+    border-start-end-radius: var(--foot-r);
+    box-shadow: inset 0 0 0 1px var(--foot-line), inset 0 0 0 0 transparent, inset 0 0 0 0 transparent;
+  }
+  to {
+    border-start-start-radius: 0;
+    border-start-end-radius: 0;
+    box-shadow: inset 1px 0 0 var(--foot-line), inset -1px 0 0 var(--foot-line), inset 0 -1px 0 var(--foot-line);
+  }
+}
 /* THE REPLY BOX IN A PRIVATE THREAD IS NEW CHAT'S BOX (4 Dec 2026). Sending
    New chat's first message opens its thread in the same column, and the box
    changed under the person's hands: New chat's has the field's hairline, a
@@ -35909,7 +35958,9 @@ html:root #home-create-tile .home-create-label { color: var(--one-ink); font-wei
    today's, so it ran over what was under it and the page moved when the tiles
    landed. The placeholder's own grid lies on the grid's rows (three of them, a
    cell each: the three the folded launcher draws, Home.MIN_ROWS), and its tile
-   is today's at each width: the padding, the icon and the lines. Each
+   is today's at each width: the padding, the icon and the lines, and from
+   1280px the card's own padding, height and the grid's gap, so the
+   placeholders hold exactly the spaces the tiles land in. Each
    placeholder is also drawn as the card a real tile is drawn in (its fill on
    one hairline), so the loading state is three rows of empty cards rather than
    bare icons; the pulse rides what is inside the card (`tile-skeleton-card`,
@@ -35920,6 +35971,10 @@ html:root #app-list:not([data-view]) > .tile-skeleton {
   grid-row: span 3;
   grid-auto-rows: var(--home-cell-h);
   align-items: start;
+}
+/* The real grid's 10px gap from 768px (its own rule, below the cards' sizes). */
+@media (min-width: 768px) {
+  html:root #app-list:not([data-view]) > .tile-skeleton { gap: 10px; }
 }
 html:root #app-list:not([data-view]) > .tile-skeleton > .tile-skeleton-card {
   background-color: var(--one-surface);
@@ -35938,7 +35993,7 @@ html:root #app-list:not([data-view]) > .tile-skeleton > .tile-skeleton-card {
   html:root:has(> body > #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden):not(.platform-tabs-folded)) #app-list:not([data-view]) > .tile-skeleton > div { height: var(--wip-tile-h-stacked); }
 }
 @media (min-width: 1280px) {
-  html:root #app-list:not([data-view]) > .tile-skeleton > div { gap: 12px; height: 48px; padding: 0 4px; }
+  html:root #app-list:not([data-view]) > .tile-skeleton > div { gap: 12px; height: var(--home-cell-h); padding: 10px 12px; }
   html:root #app-list:not([data-view]) > .tile-skeleton > div > :first-child { width: 48px; height: 48px; border-radius: 13px; }
   html:root #app-list:not([data-view]) > .tile-skeleton > div > :last-child { gap: 0.375rem; }
   html:root #app-list:not([data-view]) > .tile-skeleton > div > :last-child::after { height: 0.5rem; }
