@@ -189,7 +189,10 @@ function RowButton({ line, inLitRow = false }: { line: Line; inLitRow?: boolean 
   const ref = line.ref || '';
   // The narrow row's one small line: the project, then its number, once
   // (only its number on a list of one project's, which names no project).
-  const where = ref && project && ref !== project ? t('messages:ai.row.whereShort', { project, ref }) : (project || ref);
+  // 7 Dec 2026: then how long ago, where the row says it (`when`), since
+  // the narrow row hides the second line that says it.
+  const place = ref && project && ref !== project ? t('messages:ai.row.whereShort', { project, ref }) : (project || ref);
+  const where = place && line.when ? t('messages:ai.row.whereWhen', { where: place, when: line.when }) : place;
   return (
     <button
       type="button"
