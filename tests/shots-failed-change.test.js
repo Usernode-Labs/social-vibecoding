@@ -413,7 +413,9 @@ test('the before & after card marks a failed change as not working, with what ha
   // A run whose only change failed says so in its state.
   const failedRun = card({ ...pageShots(), state: 'failed', failureCode: 'shots_change_failed', failureReason: 'Tried it, and it did not work.', repairAvailable: true });
   assert.match(failedRun, /<strong class="text-sm">Something didn’t work<\/strong>/);
-  assert.match(failedRun, /Tried it, and it did not work\./);
+  assert.match(failedRun, /The screenshot agent tried this change on the after build, and the app broke\./);
+  assert.match(failedRun, /data-shots-reason-toggle=""/);
+  assert.doesNotMatch(failedRun, /Tried it, and it did not work\./, 'the agent’s reason waits behind Show more');
   assert.match(failedRun, /bg-red-500\/10 text-red-700 dark:text-red-400">Something didn’t work</);
   for (const text of [html, failedRun]) assert.ok(!/—/.test(text));
 });

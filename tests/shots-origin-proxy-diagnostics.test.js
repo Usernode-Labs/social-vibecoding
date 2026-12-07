@@ -160,7 +160,7 @@ test('shots proxy holds an exact API GET on both addresses until it is let go, f
       { path: wanted, mode: 'pause' },
       { path: '/api/items/*', mode: 'hold' },
       { path: `${headOrigin}${wanted}`, mode: 'hold' },
-      { path: '/lists', mode: 'hold' },
+      { path: '/lists#top', mode: 'hold' },
       { path: wanted, mode: 'hold', enabled: true },
     ]) {
       assert.equal((await control(body)).status, 400, JSON.stringify(body));

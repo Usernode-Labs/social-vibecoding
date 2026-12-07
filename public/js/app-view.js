@@ -26181,7 +26181,9 @@ const AppView = {
               ? PlatformI18n.t('changes:shots.sentence.githubDown')
               : shots.state === 'failed' && shots.failureCode === 'database_busy'
                 ? PlatformI18n.t('changes:shots.sentence.busy')
-                : (AppView._shotsView(shots) || {}).sentence)
+                : shots.state === 'failed'
+                  ? (AppView._shotsView(shots) || {}).sentence
+                  : shots.failureReason)
           || (enforced
             ? PlatformI18n.t('changes:badge.reason.shots.enforcedDetail')
             : PlatformI18n.t('changes:badge.reason.shots.missingDetail')),

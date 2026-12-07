@@ -1115,7 +1115,9 @@ test('the picture: verified shots are the viewer specs use, a run under way is a
   assert.match(building, /<section class="dev-change-shots dev-change-shots-plain" data-change-shots="exploring" aria-label="Before and after"><div class="dev-change-card-name">Before and after<\/div><p class="dev-change-shots-line"><span class="dc-status-spinner-arc" aria-hidden="true"><\/span><span>Taking the screenshots\. They show up here when they are ready\.<\/span><\/p>/);
   assert.ok(!building.includes('data-shots="1"'), 'no panel for a run still going');
   const failed = render(av, { ...PR, shots: { state: 'failed', failureReason: 'The dialog never opened.', claims: [claim], artifacts: [] } }).page;
-  assert.match(failed, /data-change-shots="failed"[\s\S]*<span>Couldn’t take the screenshots\. The dialog never opened\.<\/span>/);
+  assert.match(failed, /data-change-shots="failed"[\s\S]*<span>Couldn’t take the before &amp; after screenshots\.<\/span>/);
+  assert.match(failed, /<button type="button" class="dev-shots-reason-toggle" aria-expanded="false" data-shots-reason-toggle="">Show more<\/button>/);
+  assert.doesNotMatch(failed, /The dialog never opened\./, 'the agent’s reason waits behind Show more');
   assert.ok(!failed.includes('dc-status-spinner-arc'));
   // Interrupted by a restart, with an automatic retry coming: under way.
   const retrying = render(av, { ...PR, shots: {
@@ -1266,7 +1268,8 @@ test('a failed run quotes its reason as written and promises no shots', () => {
     state: 'failed', failureCode: 'shots_capture_incomplete',
     failureReason: 'API returned 500 on the members list.', claims: [CLAIM], artifacts: [],
   });
-  assert.equal(v.sentence, 'Couldn\u2019t take the screenshots. API returned 500 on the members list.');
+  assert.equal(v.sentence, 'Couldn\u2019t take the before & after screenshots.');
+  assert.equal(v.reason, 'API returned 500 on the members list.', 'the reason is kept for Show more');
   assert.ok(!/Homeroom shows each declared change/.test(v.sentence));
 });
 
@@ -1342,7 +1345,8 @@ test('the card tag follows the same split, and only the moving one spins', () =>
   const failed = reasons({ state: 'failed', updatedAt: ago(IDLE * 2), required: true, failureReason: 'The dialog never opened.' });
   assert.equal(failed.label, 'Couldn\u2019t take the screenshots');
   assert.equal(failed.running, false);
-  assert.equal(failed.detail, 'The dialog never opened.');
+  assert.equal(failed.detail, 'Couldn’t take the before & after screenshots.', 'the tooltip is the short line');
+  assert.doesNotMatch(failed.detail, /The dialog never opened\./, 'the reason is folded on the card, not the tooltip');
   // Interrupted by a restart, with an automatic retry coming: under way.
   const retrying = reasons({
     state: 'failed', updatedAt: ago(10 * 1000), required: true, failureCode: 'shots_run_interrupted',
@@ -1590,10 +1594,13 @@ test('after a new commit the Before and after card keeps the previous version\'s
   assert.equal(view.previous.state, 'failed');
   assert.equal(view.previous.waiting, false);
   assert.equal(view.previous.line, 'These are from the previous version. This version has no screenshots yet.');
-  assert.match(view.previous.detail, /The dialog never opened\./);
+  assert.equal(view.previous.detail, 'Couldn’t take the before & after screenshots.');
+  assert.equal(view.previous.reason, 'The dialog never opened.', 'the reason is kept for Show more');
   assert.equal(view.retake, 4090);
   const page = render(av, { ...PR, user_id: 42, shots: failed }).page;
-  assert.match(page, /data-shots-previous="failed" role="status"><span>These are from the previous version\. This version has no screenshots yet\.<\/span><span>[^<]*The dialog never opened\.<\/span><button type="button" class="gc-vote-btn" data-shots-retake="1"/);
+  assert.match(page, /data-shots-previous="failed" role="status"><span>These are from the previous version\. This version has no screenshots yet\.<\/span><span>Couldn’t take the before &amp; after screenshots\.<\/span><button type="button" class="gc-vote-btn" data-shots-retake="1"/);
+  assert.match(page, /data-shots-previous="failed"[\s\S]*data-shots-reason-toggle=""/);
+  assert.doesNotMatch(page, /data-shots-previous="failed"[\s\S]*The dialog never opened\./);
   // This version's own published: no label.
   const own = render(av, { ...PR, shots: { ...previous, previous } }).page;
   assert.doesNotMatch(own, /data-shots-previous|data-change-shots="previous"/);
