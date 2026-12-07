@@ -27,6 +27,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { legacyScript } = require('./lib/legacy-script');
 const { loadTsx, renderToHtml, createElement } = require('./lib/render-tsx');
+const { message } = require('./lib/platform-i18n');
 
 const SRC = fs.readFileSync(path.join(__dirname, '..', 'public', 'js', 'app-view.js'), 'utf8');
 
@@ -278,6 +279,67 @@ test('an app in the App tab gets the consent card, as it always has', async () =
   assert.match(lastView(published).intro, /spend from your weekly AI budget/);
 });
 
+test('a grant that predates pictures re-opens the dialog when the app asks for them', async () => {
+  const { AppView, published, sandbox } = makeAppView();
+  const posted = [];
+  const frame = ownedFrame(sandbox, 'app-iframe', posted);
+  AppView.appData = { slug: 'recipe-bot', name: 'RecipeBot', status: 'running' };
+  stubBootstrap(sandbox, {
+    body: {
+      app: { name: 'RecipeBot', slug: 'recipe-bot' },
+      ...CONSENT(),
+      hasOwnKey: true,
+      grant: {
+        status: 'active', dailyCapCents: 250, allowByok: true, picturesAllowed: false,
+        spentTodayCents: 0, byokSpentTodayCents: 0,
+      },
+    },
+  });
+
+  AppView.handleLlmBridgeMessage({
+    data: { __usernode_llm: 'request-access', id: 'llm-pictures', pictures: true },
+    source: frame.contentWindow,
+    origin: 'https://recipe-bot.apps.invalid',
+  });
+  await new Promise((r) => setTimeout(r, 0));
+
+  assert.equal(posted[0].__usernode_llm, 'ack');
+  assert.equal(published.at(-1).kind, 'consent', 'the person is asked again for pictures');
+  const view = lastView(published);
+  assert.equal(view.pictures, message('changes:dialog.llm.pictures'));
+  assert.equal(view.capacity.prefill, '2.50', 'the grant it already has is prefilled');
+  assert.equal(view.capacity.byok.checked, true, 'and so is its BYOK choice');
+});
+
+test('a grant that already covers pictures answers at once, without the dialog', async () => {
+  const { AppView, published, sandbox } = makeAppView();
+  const posted = [];
+  const frame = ownedFrame(sandbox, 'app-iframe', posted);
+  AppView.appData = { slug: 'recipe-bot', name: 'RecipeBot', status: 'running' };
+  stubBootstrap(sandbox, {
+    body: {
+      app: { name: 'RecipeBot', slug: 'recipe-bot' },
+      ...CONSENT(),
+      grant: {
+        status: 'active', dailyCapCents: 250, allowByok: false, picturesAllowed: true,
+        spentTodayCents: 0, byokSpentTodayCents: 0,
+      },
+    },
+  });
+
+  AppView.handleLlmBridgeMessage({
+    data: { __usernode_llm: 'request-access', id: 'llm-pictures-ok', pictures: true },
+    source: frame.contentWindow,
+    origin: 'https://recipe-bot.apps.invalid',
+  });
+  await new Promise((r) => setTimeout(r, 0));
+
+  assert.equal(published.length, 0, 'nothing to ask');
+  const response = posted.find((m) => m.__usernode_llm === 'response');
+  assert.equal(response.value.granted, true);
+  assert.equal(response.value.picturesAllowed, true);
+});
+
 test('an app in the landing viewer gets the same card, not silence', async () => {
   const { AppView, published, sandbox } = makeAppView();
   const posted = [];
@@ -364,6 +426,8 @@ test('the read-only queries answer from the landing viewer too', async () => {
   await ask(AppView, frame.contentWindow, 'get-usage');
   assert.deepEqual(posted.at(-1).value, {
     granted: true, spentCentsToday: 12, dailyCapCents: 250,
+    // Request #7503: every LLM reply says whether the grant covers pictures.
+    picturesAllowed: false,
   });
   assert.equal(published.length, 0, 'the usage meter never opens the dialog');
 });

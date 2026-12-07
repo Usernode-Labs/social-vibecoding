@@ -6132,7 +6132,7 @@
       }
     });
 
-    function llmCall(type) {
+    function llmCall(type, extra) {
       return new Promise(function (resolve, reject) {
         if (window === window.parent) {
           reject(new Error(
@@ -6161,7 +6161,13 @@
         }, _LLM_DECISION_TIMEOUT_MS);
         try {
           console.log(_BRIDGE_TAG, "llm → parent:", type, "id", id);
-          window.parent.postMessage({ __usernode_llm: type, id: id }, "*");
+          var message = { __usernode_llm: type, id: id };
+          if (extra) {
+            for (var key in extra) {
+              if (Object.prototype.hasOwnProperty.call(extra, key)) message[key] = extra[key];
+            }
+          }
+          window.parent.postMessage(message, "*");
         } catch (err) {
           delete _llmPending[id];
           if (entry.ackTimer) clearTimeout(entry.ackTimer);
@@ -6172,8 +6178,11 @@
     }
 
     if (typeof window.usernode.requestLlmAccess !== "function") {
-      window.usernode.requestLlmAccess = function requestLlmAccess() {
-        return llmCall("request-access");
+      window.usernode.requestLlmAccess = function requestLlmAccess(opts) {
+        // Pictures are a separate consent from text AI access. An app that
+        // asks for pictures says so, so a grant made before they existed is
+        // widened only after the person sees the dialog again.
+        return llmCall("request-access", opts && opts.pictures ? { pictures: true } : null);
       };
     }
     if (typeof window.usernode.getLlmAccess !== "function") {

@@ -83,7 +83,7 @@ test('the slugs an agent is most likely to ask for are the obvious ones', () => 
     'staging-mock-data',
     'proposal-tests-ci-for-proposals',
     'per-app-secrets-dapp-json',
-    'app-llm-access-the-platform-claude-proxy',
+    'app-llm-access-the-platforms-ai-proxy',
     'app-file-storage-user-uploaded-images-audio-video-pdfs-and-text-files',
     'native-feel-ui-kit-centrally-hosted-usernode-native',
     // The one an agent must be told NOT to follow — it has to be reachable

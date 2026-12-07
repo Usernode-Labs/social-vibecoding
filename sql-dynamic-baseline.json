@@ -523,9 +523,9 @@
     {
       "source": "src/routes/llm-grants.js",
       "kind": "structural-template",
-      "fingerprint": "d2f221f8fa4fddfefbbe",
+      "fingerprint": "d09fe31510e1c24e1f16",
       "count": 1,
-      "preview": "`UPDATE app_llm_grants SET ${sets.join(', ')} WHERE app_id = $1 AND user_id = $2 RETURNING app_id, user_id, status, daily_cap_cents, allow_byok, created_at, rev"
+      "preview": "`UPDATE app_llm_grants SET ${sets.join(', ')} WHERE app_id = $1 AND user_id = $2 RETURNING app_id, user_id, status, daily_cap_cents, allow_byok, pictures_allowe"
     },
     {
       "source": "src/routes/notifications.js",

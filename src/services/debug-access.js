@@ -212,6 +212,14 @@ const DENIED_COLUMNS = {
   app_agent_tokens: [
     'token_hash',
   ],
+  app_llm_grants: [
+    // When a person agreed their app may send pictures to an AI model and
+    // get pictures back (request #7503). The agreement covers the person's
+    // own photos, so it is personal consent, tagged staging:private in
+    // schema.sql with the table: never read while debugging or through the
+    // console (the rest of the grant row stays out of both, too).
+    'pictures_allowed_at',
+  ],
   onchain_accounts: [
     'secret_key',        // topochain: on-chain account private key (SPEC §6)
     'registration_code', // topochain: single-use account claim code (SPEC §6)
