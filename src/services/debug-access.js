@@ -299,7 +299,7 @@ const READABLE_COLUMNS = Object.freeze(Object.fromEntries(Object.entries({
   homeroom_bot_runs: ['id', 'app_id', 'issue_number', 'session_id', 'mode', 'verdict', 'determined',
     'posted_at', 'model', 'cost_usd', 'input_tokens', 'output_tokens', 'duration_ms', 'created_at',
     'budget_stop', 'limit_stop', 'read_reason', 'proposal_session_id', 'build_ok', 'build_queued_at',
-    'build_at', 'build_attempts', 'build_cost_usd', 'build_session_id', 'live_build_waiting_at',
+    'build_at', 'build_attempts', 'build_cost_usd', 'live_cost_usd', 'build_session_id', 'live_build_waiting_at',
     'go_ahead_at', 'awaiting_go_at', 'go_ahead_decides', 'charged', 'payer_user_id'],
   work_states: ['app_id', 'item_kind', 'item_ref', 'issue_number', 'session_id', 'stage', 'why',
     'reason', 'whose_move', 'requester_id', 'since', 'updated_at', 'checked_at', 'vote_open', 'lead_change_id'],

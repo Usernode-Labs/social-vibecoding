@@ -671,7 +671,13 @@ function createPointerParker({
 // open), with the turn's control token. The observer chooses the files
 // itself, by name from the sample set (shots-samples.js), and sends the
 // browser the upload the agent cannot: the page gets a sample or nothing.
-const CONTROL_LINE_MAX_BYTES = 4096;
+const CONTROL_LINE_MAX_BYTES = 40 * 1024;
+// One fixed reply's body, the same cap the declaration enforces
+// (visible-changes.MAX_REPLY_BYTES). The line above leaves room for it and
+// for the JSON string it is embedded in.
+const REPLY_MAX_BYTES = 16 * 1024;
+const REPLY_METHODS = Object.freeze(['GET', 'POST']);
+const REPLY_MARKER = 'usernode-reply:';
 // How long a page switched to dark mode is given to repaint before its dark
 // shot (an `action: 'dark'`), in seconds.
 const DARK_SETTLE_SECONDS = 0.6;
@@ -751,7 +757,74 @@ function closeupArgs(message) {
   return ok ? { x: rect.x, y: rect.y, width: rect.w, height: rect.h, scale: Math.round(scale * 10) / 10 } : null;
 }
 
-function startControl({ dir, name, token, samplesDir, parker, emit = () => {}, browser = {}, onAnswer = null, onCloseup = null }) {
+// A fixed reply (a change's declared intent.controlledReply): the tools
+// switch a context route on just before the step that sends the request, and
+// off once the shots are taken. The function is fixed; its arguments, author
+// text among them, go in only as one JSON string it parses, so nothing an
+// author wrote is ever spliced into code.
+function replyCode(args) {
+  return `async (page) => {
+  const a = JSON.parse(${JSON.stringify(JSON.stringify(args))});
+  const key = Symbol.for('usernode.shotsReply');
+  const done = (value) => '${REPLY_MARKER}' + JSON.stringify(value);
+  const context = page.context();
+  const previous = context[key];
+  if (a.on !== true) {
+    if (!previous) return done({ ok: true, hits: { before: 0, after: 0 } });
+    try { await context.unroute(previous.predicate, previous.handler); } catch (e) {}
+    try { delete context[key]; } catch (e) {}
+    return done({ ok: true, hits: previous.hits });
+  }
+  if (previous) {
+    try { await context.unroute(previous.predicate, previous.handler); } catch (e) {}
+    try { delete context[key]; } catch (e) {}
+  }
+  const origins = Array.isArray(a.origins) ? a.origins : [];
+  const hits = { before: 0, after: 0 };
+  const predicate = (url) => {
+    try {
+      const u = new URL(url);
+      if (!origins.includes(u.origin)) return false;
+      return (u.pathname + u.search) === a.path;
+    } catch (e) { return false; }
+  };
+  const handler = async (route) => {
+    const request = route.request();
+    if (request.method() !== a.method) return route.fallback();
+    try {
+      const side = new URL(request.url()).origin === origins[0] ? 'before' : 'after';
+      hits[side] += 1;
+    } catch (e) {}
+    return route.fulfill({ status: 200, contentType: 'application/json', body: a.body });
+  };
+  await context.route(predicate, handler);
+  context[key] = { predicate, handler, hits };
+  return done({ ok: true, hits: hits });
+}`;
+}
+
+function parseReplyAnswer(text) {
+  const match = new RegExp(`${REPLY_MARKER}(\\{[^\\n]*\\})`).exec(String(text || ''));
+  if (!match) return null;
+  // The tool answer may carry the returned string verbatim, or serialised
+  // as a JSON string with its quotes escaped; both read back to the object.
+  const candidates = [match[1], match[1].replace(/\\(.)/g, '$1')];
+  for (const candidate of candidates) {
+    let value;
+    try { value = JSON.parse(candidate); } catch { continue; }
+    if (!value || value.ok !== true || !value.hits || typeof value.hits !== 'object') continue;
+    return {
+      ok: true,
+      hits: {
+        before: Number.isSafeInteger(value.hits.before) && value.hits.before >= 0 ? value.hits.before : 0,
+        after: Number.isSafeInteger(value.hits.after) && value.hits.after >= 0 ? value.hits.after : 0,
+      },
+    };
+  }
+  return null;
+}
+
+function startControl({ dir, name, token, samplesDir, parker, emit = () => {}, browser = {}, origins = [], onAnswer = null, onCloseup = null }) {
   if (!dir || !/^[0-9a-f]{64}$/.test(String(token || ''))
       || !/^(member|admin|full_admin|guest)(_phone)?(_before)?$/.test(String(name || ''))) return null;
   const socketPath = path.join(dir, `${name}.sock`);
@@ -809,6 +882,32 @@ function startControl({ dir, name, token, samplesDir, parker, emit = () => {}, b
       }
       try { onCloseup?.(file); } catch { /* unstamped: refused later */ }
       return { ok: true, file, lightRestored: restored.outcome === 'ok' };
+    }
+    if (message.action === 'answer') {
+      // The declared request's fixed reply: the browser answers it on both
+      // builds, so neither build holds a fake. On: install the route. Off:
+      // remove it and say how often it answered on each side.
+      const on = message.on === true;
+      const declaredPath = on && boundary.controlledRequestPath(message.path) ? message.path : null;
+      const method = REPLY_METHODS.includes(message.method) ? message.method : null;
+      const body = on && typeof message.body === 'string' ? message.body : null;
+      if (on && (!declaredPath || !method || body == null
+          || Buffer.byteLength(body, 'utf8') > REPLY_MAX_BYTES)) {
+        return { ok: false, code: 'invalid_answer' };
+      }
+      const allowed = origins.flatMap((value) => {
+        try { return typeof value === 'string' ? [new URL(value).origin] : []; } catch { return []; }
+      });
+      const answer = await parker.inject('browser_run_code_unsafe', {
+        code: replyCode(on
+          ? { on: true, path: declaredPath, method, body, origins: allowed }
+          : { on: false }),
+      });
+      emit({ kind: 'answer_request', ...browser, outcome: answer.outcome, ...(on ? {} : { enabled: false }) });
+      if (answer.outcome !== 'ok') return { ok: false, code: 'answer_failed', outcome: answer.outcome };
+      const parsed = parseReplyAnswer(answer.text);
+      if (!parsed) return { ok: false, code: 'answer_unreadable', outcome: answer.outcome };
+      return { ok: true, enabled: on, hits: parsed.hits };
     }
     if (message.action !== 'upload') return { ok: false, code: 'unknown_action' };
     let paths;
@@ -905,7 +1004,7 @@ function start({ persona, phone = false, before = false, args, binary = null,
   const inputTap = lineTap((line, meta) => observer.request(line, meta));
   const control = startControl({
     dir: controlDir, name: `${safePersona}${phone === true ? '_phone' : ''}${before === true ? '_before' : ''}`, token: controlToken,
-    samplesDir, parker, emit, browser: { persona: safePersona, ...(phone === true ? { phone: true } : {}) },
+    samplesDir, parker, emit, origins, browser: { persona: safePersona, ...(phone === true ? { phone: true } : {}) },
     onAnswer: (answer) => observer.noteAnswer(answer.text),
     onCloseup: (file) => observer.stampCloseup(file),
   });
@@ -955,4 +1054,5 @@ if (require.main === module) {
 module.exports = {
   MARKER, lineTap, createObserver, createPointerParker, startControl, closeupArgs, start, reportedPageUrl, savedScreenshotPath,
   browserCommand, browserName, elementShotTarget, elementBoxFunction, parseElementBox, measureElement,
+  replyCode, parseReplyAnswer,
 };

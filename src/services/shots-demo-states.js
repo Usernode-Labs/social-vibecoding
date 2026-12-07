@@ -20,7 +20,7 @@
 // writes, as NOW() in its SQL or from `ctx.at`, is that instant on both,
 // never a read of either side's own clock.
 //
-// Reserved ids: 990840-990895, across every table here.
+// Reserved ids: 990820-990900, across every table here.
 // tests/staging-demo-id-ranges.test.js keeps the staging seeds and mocks out
 // of the block.
 //
@@ -111,8 +111,23 @@ const IDS = Object.freeze({
   // block has nothing free above 990895.
   liveMergeProposal: 990848,
   voteWaitingProposal: 990895,
+
+  // 7 Dec 2026 (#7502): a chat state's thread is opened at an address built
+  // from its root message's id, and the shots agent opens the base copy's
+  // link on both. Each copy seeds itself, so an id from the sequence names a
+  // different row on each side, or none. Every message of such a thread is
+  // written with a fixed id, in the order it was sent: threads read their
+  // replies by id, so a mixed thread would sort wrong. Other rows these
+  // states write keep their serial ids.
+  firstVersionMessages: Object.freeze([990820, 990821, 990822]),
+  closeOfferMessages: Object.freeze([990823, 990824]),
+  fileOfferMessages: Object.freeze([990825, 990826]),
+  laidOutReplyMessages: Object.freeze([990827, 990828]),
+  liveDraftMessages: Object.freeze([990829, 990830, 990831, 990832]),
 });
-const RESERVED_RANGE = Object.freeze([990840, 990895]);
+// 7 Dec 2026 (#7502): grown downward from 990840, because 990901 is the
+// staging bot-dm seed's session and must stay outside the block.
+const RESERVED_RANGE = Object.freeze([990820, 990900]);
 
 // The staging seeds' own topochain fixtures (src/db/migrate.js,
 // seedStagingTopochain): the season the challenge states join, and the event
@@ -296,6 +311,7 @@ const TAKEN_SQL = Object.freeze({
   challenges: 'SELECT COUNT(*)::int AS taken FROM challenges WHERE id = ANY($1::bigint[])',
   apps: 'SELECT COUNT(*)::int AS taken FROM apps WHERE id = ANY($1::bigint[])',
   conversations: 'SELECT COUNT(*)::int AS taken FROM conversations WHERE id = ANY($1::bigint[])',
+  conversation_messages: 'SELECT COUNT(*)::int AS taken FROM conversation_messages WHERE id = ANY($1::bigint[])',
   issues: 'SELECT COUNT(*)::int AS taken FROM issues WHERE id = ANY($1::bigint[])',
 });
 async function idsFree(client, table, ids) {
@@ -478,14 +494,21 @@ async function listThread(client, ctx, chat, { rootId, kind, appId = null, readT
 // writes). `threadRootId` is the thread it is a reply in. Resolves the
 // message's id.
 async function insertBotDm(client, ctx, chat, {
-  appId, issueNumber, kind, runId = null, content, key, metadata, minutesAgo, threadRootId = null,
+  id = null, appId, issueNumber, kind, runId = null, content, key, metadata, minutesAgo, threadRootId = null,
 }) {
-  const sent = await client.query(
-    `INSERT INTO conversation_messages (conversation_id, sender_id, content, idempotency_key, metadata, created_at, thread_root_id)
-     VALUES ($1, $2, $3, $4, $5::jsonb, NOW() - make_interval(mins => $6), $7)
-     RETURNING id`,
-    [chat.conversationId, chat.botId, content, key, JSON.stringify({ homeroomBot: metadata }), minutesAgo, threadRootId]
-  );
+  const params = [chat.conversationId, chat.botId, content, key,
+    JSON.stringify({ homeroomBot: metadata }), minutesAgo, threadRootId];
+  const sent = id == null
+    ? await client.query(
+      `INSERT INTO conversation_messages
+         (conversation_id, sender_id, content, idempotency_key, metadata, created_at, thread_root_id)
+       VALUES ($1, $2, $3, $4, $5::jsonb, NOW() - make_interval(mins => $6), $7)
+       RETURNING id`, params)
+    : await client.query(
+      `INSERT INTO conversation_messages
+         (id, conversation_id, sender_id, content, idempotency_key, metadata, created_at, thread_root_id)
+       VALUES ($8, $1, $2, $3, $4, $5::jsonb, NOW() - make_interval(mins => $6), $7)
+       RETURNING id`, [...params, id]);
   const messageId = sent.rows[0].id;
   await client.query(
     `INSERT INTO homeroom_bot_dm_messages (message_id, user_id, conversation_id, app_id, issue_number, kind, run_id, created_at)
@@ -765,8 +788,13 @@ const STATES = [
         [FIXTURE_SEASON_ID, FIXTURE_EVENT_ID, FIXTURE_EVENT_CHALLENGE_ID]
       );
       if (fixture.rowCount !== 1) return false;
+      // Only its own completion row: the scorer-credits state writes other
+      // fixture-marked rows on the same challenge, and neither may block the
+      // other.
       const credited = await client.query(
-        `SELECT 1 FROM user_activities WHERE user_id = $1 AND challenge_id = $2 AND metadata->>'fixture' = $3`,
+        `SELECT 1 FROM user_activities
+          WHERE user_id = $1 AND challenge_id = $2 AND metadata->>'fixture' = $3
+            AND metadata->>'kind' = 'challenge_completion'`,
         [ctx.member.id, FIXTURE_EVENT_CHALLENGE_ID, FIXTURE_MARK]
       );
       return credited.rowCount === 0;
@@ -789,6 +817,72 @@ const STATES = [
         shows: [{
           state: 'Your standing in the season ("Standings update every few hours") and a challenge you finished (Done, points earned).',
           path: '/#leaderboard/challenges',
+        }],
+      };
+    },
+  },
+  {
+    // #7491: credits in the shape the challenge scorer writes, so the
+    // Challenges History tab can show one credit with its exact time and one
+    // that records only its day. Neither carries metadata.kind: the scorer
+    // leaves it off a counted credit (user_activities_completion_unique keys
+    // on it), and it would mark the card done.
+    id: 'shots-demo-member-scorer-credits-v1',
+    persona: 'member',
+    needs: {
+      user_activities: ['user_id', 'season_event_id', 'challenge_id', 'activity_type', 'points',
+        'description', 'metadata', 'activity_at', 'source', 'created_at', 'updated_at'],
+      challenges: ['id', 'season_event_id', 'enabled', 'completed'],
+    },
+    free: async (client, ctx) => {
+      const open = await client.query(
+        `SELECT 1 FROM challenges c
+          WHERE c.id = $1 AND c.season_event_id = $2 AND c.enabled AND NOT c.completed`,
+        [FIXTURE_EVENT_CHALLENGE_ID, FIXTURE_EVENT_ID]
+      );
+      if (open.rowCount !== 1) return false;
+      const credited = await client.query(
+        `SELECT 1 FROM user_activities
+          WHERE user_id = $1 AND challenge_id = $2
+            AND source = 'challenge_scorer' AND metadata->>'fixture' = $3`,
+        [ctx.member.id, FIXTURE_EVENT_CHALLENGE_ID, FIXTURE_MARK]
+      );
+      return credited.rowCount === 0;
+    },
+    async install(client, ctx) {
+      // In the scorer's own column order (challenge-scorer.js INSERT_SQL).
+      // activity_type is the template's category, trimmed, as
+      // challenge-rules.js activityTypeFor reads it. A credit with no time of
+      // day is stored at noon UTC, marked timestamp_precision 'day', because
+      // activity_at cannot be empty; activity-time.js then draws the day
+      // alone. created_at is when the points were written, so the History
+      // tab can say when each credit landed.
+      await client.query(
+        `INSERT INTO user_activities
+           (user_id, season_event_id, activity_type, points, description, metadata,
+            activity_at, source, challenge_id, created_at, updated_at)
+         SELECT $1, c.season_event_id, COALESCE(NULLIF(TRIM(ct.category), ''), 'challenge'),
+                credit.points, credit.description, credit.metadata::jsonb,
+                credit.activity_at, 'challenge_scorer', c.id, credit.credited_at, credit.credited_at
+           FROM challenges c
+           JOIN challenge_templates ct ON ct.id = c.challenge_template_id
+           CROSS JOIN (VALUES
+             (10, '[shots fixture] Voted on a proposal',
+              '{"source_key":"shots-demo:vote","rule_id":null,"measure":"VOTE_CAST","timestamp_precision":"instant","fixture":"shots-demo"}',
+              date_trunc('minute', NOW() - INTERVAL '26 hours'),
+              date_trunc('minute', NOW() - INTERVAL '26 hours') + INTERVAL '40 minutes'),
+             (15, '[shots fixture] Tried an app',
+              '{"source_key":"shots-demo:try-app","rule_id":null,"measure":"TRY_APPS","timestamp_precision":"day","fixture":"shots-demo"}',
+              date_trunc('day', NOW() AT TIME ZONE 'UTC' - INTERVAL '3 days') AT TIME ZONE 'UTC' + INTERVAL '12 hours',
+              date_trunc('day', NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' + INTERVAL '1 day 3 hours')
+           ) AS credit(points, description, metadata, activity_at, credited_at)
+          WHERE c.id = $2 AND c.season_event_id = $3`,
+        [ctx.member.id, FIXTURE_EVENT_CHALLENGE_ID, FIXTURE_EVENT_ID]
+      );
+      return {
+        shows: [{
+          state: 'The History tab: "Share the season announcement" in progress with two credits written by the challenge scorer, one with an exact time and one with only its day, each with the day it was credited.',
+          path: '/#leaderboard/challenge-history',
         }],
       };
     },
@@ -1163,12 +1257,14 @@ const STATES = [
     free: async (client, ctx) => {
       const taken = await client.query('SELECT 1 FROM apps WHERE slug = $1', [FIRST_VERSION_SLUG]);
       return taken.rowCount === 0 && await idsFree(client, 'apps', [IDS.firstVersionApp])
-        && await messagesFree(client, ['shots-fixture-hrbot-first-version']) && botChatFree(client, ctx);
+        && await messagesFree(client, ['shots-fixture-hrbot-first-version'])
+        && await idsFree(client, 'conversation_messages', IDS.firstVersionMessages) && botChatFree(client, ctx);
     },
     async install(client, ctx) {
       const botSvc = require('./homeroom-bot');
       const dm = require('./homeroom-bot-dm');
       const activity = require('./homeroom-bot-activity');
+      const [openerId, planId, thanksId] = IDS.firstVersionMessages;
       const chat = await memberBotChat(client, ctx);
       const appId = IDS.firstVersionApp;
       const name = FIRST_VERSION_NAME;
@@ -1221,13 +1317,14 @@ const STATES = [
       // is being set up (homeroom-bot-dm.js startFirstVersion); its plan and
       // the thanks are replies in it.
       const { rows: [opener] } = await client.query(
-        `INSERT INTO conversation_messages (conversation_id, sender_id, content, idempotency_key, metadata, created_at)
-         VALUES ($1, $2, $3, 'shots-fixture-hrbot-first-version', $4::jsonb, NOW() - INTERVAL '40 minutes')
+        `INSERT INTO conversation_messages (id, conversation_id, sender_id, content, idempotency_key, metadata, created_at)
+         VALUES ($1, $2, $3, $4, 'shots-fixture-hrbot-first-version', $5::jsonb, NOW() - INTERVAL '40 minutes')
          RETURNING id`,
-        [chat.conversationId, chat.botId, dm.firstVersionStartedText({ name }),
+        [openerId, chat.conversationId, chat.botId, dm.firstVersionStartedText({ name }),
           JSON.stringify({ homeroomBot: { kind: 'first_version_started', appSlug: FIRST_VERSION_SLUG, appName: name } })]
       );
       const planMessage = await insertBotDm(client, ctx, chat, {
+        id: planId,
         threadRootId: opener.id,
         appId, issueNumber: 1, kind: 'plan', runId: run.id, minutesAgo: 8, key: `hrbot-plan-${run.id}`,
         content: dm.planCardText({ appName: name, plan }),
@@ -1239,6 +1336,7 @@ const STATES = [
       });
       await client.query('UPDATE bot_cards SET message_id = $2 WHERE id = $1', [action.id, planMessage]);
       const thanks = await insertBotDm(client, ctx, chat, {
+        id: thanksId,
         threadRootId: opener.id,
         appId, issueNumber: 1, kind: 'activity', minutesAgo: 5, key: `hrbot-activity-run-${run.id}`,
         content: activity.thanksText(name),
@@ -1292,9 +1390,11 @@ const STATES = [
         'details', 'status', 'source_issue_number', 'created_at'],
     },
     free: async (client, ctx) => await messagesFree(client,
-      ['shots-fixture-hrbot-close-ask', 'shots-fixture-hrbot-close-offer']) && botChatFree(client, ctx),
+      ['shots-fixture-hrbot-close-ask', 'shots-fixture-hrbot-close-offer'])
+      && await idsFree(client, 'conversation_messages', IDS.closeOfferMessages) && botChatFree(client, ctx),
     async install(client, ctx) {
       const mayor = require('./homeroom-bot-mayor');
+      const [askId, offerId] = IDS.closeOfferMessages;
       const chat = await memberBotChat(client, ctx);
       const app = (await client.query('SELECT slug, name FROM apps WHERE id = $1', [ctx.appId])).rows[0];
       if (!app) throw new Error('The Homeroom bot\'s offer lost the platform app.');
@@ -1302,10 +1402,10 @@ const STATES = [
       const { number, title } = CLOSE_OFFER_REQUEST;
       const why = 'You said dark mode now stays on after a refresh, so this request looks done.';
       const { rows: [ask] } = await client.query(
-        `INSERT INTO conversation_messages (conversation_id, sender_id, content, idempotency_key, metadata, created_at)
-         VALUES ($1, $2, $3, 'shots-fixture-hrbot-close-ask', '{}'::jsonb, NOW() - INTERVAL '3 minutes')
+        `INSERT INTO conversation_messages (id, conversation_id, sender_id, content, idempotency_key, metadata, created_at)
+         VALUES ($1, $2, $3, $4, 'shots-fixture-hrbot-close-ask', '{}'::jsonb, NOW() - INTERVAL '3 minutes')
          RETURNING id`,
-        [chat.conversationId, ctx.member.id, `Dark mode stays on after a refresh now. Can you close request #${number}?`]
+        [askId, chat.conversationId, ctx.member.id, `Dark mode stays on after a refresh now. Can you close request #${number}?`]
       );
       // As offer() writes it: the action, then the message whose buttons name it.
       const { rows: [action] } = await client.query(
@@ -1318,10 +1418,10 @@ const STATES = [
       const metadata = mayor.closeOfferMeta({ app, name, actionId: Number(action.id), issueNumber: number });
       const { rows: [offer] } = await client.query(
         `INSERT INTO conversation_messages
-           (conversation_id, sender_id, content, thread_root_id, idempotency_key, metadata, created_at)
-         VALUES ($1, $2, $3, $4, 'shots-fixture-hrbot-close-offer', $5::jsonb, NOW() - INTERVAL '2 minutes')
+           (id, conversation_id, sender_id, content, thread_root_id, idempotency_key, metadata, created_at)
+         VALUES ($1, $2, $3, $4, $5, 'shots-fixture-hrbot-close-offer', $6::jsonb, NOW() - INTERVAL '2 minutes')
          RETURNING id`,
-        [chat.conversationId, chat.botId, mayor.closeOfferText({ name, issueNumber: number, title, why }), ask.id,
+        [offerId, chat.conversationId, chat.botId, mayor.closeOfferText({ name, issueNumber: number, title, why }), ask.id,
           JSON.stringify({ homeroomBot: metadata })]
       );
       await client.query('UPDATE bot_cards SET message_id = $2 WHERE id = $1', [action.id, offer.id]);
@@ -1371,9 +1471,11 @@ const STATES = [
         'content_type', 'size_bytes', 'meta', 'data'],
     },
     free: async (client, ctx) => await messagesFree(client,
-      ['shots-fixture-hrbot-file-ask', 'shots-fixture-hrbot-file-offer']) && botChatFree(client, ctx),
+      ['shots-fixture-hrbot-file-ask', 'shots-fixture-hrbot-file-offer'])
+      && await idsFree(client, 'conversation_messages', IDS.fileOfferMessages) && botChatFree(client, ctx),
     async install(client, ctx) {
       const mayor = require('./homeroom-bot-mayor');
+      const [askId, offerId] = IDS.fileOfferMessages;
       const chat = await memberBotChat(client, ctx);
       const app = (await client.query('SELECT slug, name FROM apps WHERE id = $1', [ctx.appId])).rows[0];
       if (!app) throw new Error('The Homeroom bot\'s draft lost the platform app.');
@@ -1399,10 +1501,10 @@ const STATES = [
         chatHref: '#homeroom-bot',
       };
       const { rows: [ask] } = await client.query(
-        `INSERT INTO conversation_messages (conversation_id, sender_id, content, idempotency_key, metadata, created_at)
-         VALUES ($1, $2, $3, 'shots-fixture-hrbot-file-ask', '{}'::jsonb, NOW() - INTERVAL '3 minutes')
+        `INSERT INTO conversation_messages (id, conversation_id, sender_id, content, idempotency_key, metadata, created_at)
+         VALUES ($1, $2, $3, $4, 'shots-fixture-hrbot-file-ask', '{}'::jsonb, NOW() - INTERVAL '3 minutes')
          RETURNING id`,
-        [chat.conversationId, ctx.member.id, `Can you file a request for ${title.toLowerCase()}?`]
+        [askId, chat.conversationId, ctx.member.id, `Can you file a request for ${title.toLowerCase()}?`]
       );
       // As offer() writes it: the action, then the message whose buttons name it.
       const { rows: [action] } = await client.query(
@@ -1428,10 +1530,10 @@ const STATES = [
       ].join('\n');
       const { rows: [offer] } = await client.query(
         `INSERT INTO conversation_messages
-           (conversation_id, sender_id, content, thread_root_id, idempotency_key, metadata, created_at)
-         VALUES ($1, $2, $3, $4, 'shots-fixture-hrbot-file-offer', $5::jsonb, NOW() - INTERVAL '2 minutes')
+           (id, conversation_id, sender_id, content, thread_root_id, idempotency_key, metadata, created_at)
+         VALUES ($1, $2, $3, $4, $5, 'shots-fixture-hrbot-file-offer', $6::jsonb, NOW() - INTERVAL '2 minutes')
          RETURNING id`,
-        [chat.conversationId, chat.botId, content, ask.id, JSON.stringify({ homeroomBot: metadata })]
+        [offerId, chat.conversationId, chat.botId, content, ask.id, JSON.stringify({ homeroomBot: metadata })]
       );
       await client.query('UPDATE bot_cards SET message_id = $2 WHERE id = $1', [action.id, offer.id]);
       // The picture the person attached to their own message, as the real
@@ -1503,8 +1605,10 @@ const STATES = [
       private_threads: THREAD_COLUMNS,
     },
     free: async (client, ctx) => await messagesFree(client,
-      ['shots-fixture-hrbot-layout-ask', 'shots-fixture-hrbot-layout-reply']) && botChatFree(client, ctx),
+      ['shots-fixture-hrbot-layout-ask', 'shots-fixture-hrbot-layout-reply'])
+      && await idsFree(client, 'conversation_messages', IDS.laidOutReplyMessages) && botChatFree(client, ctx),
     async install(client, ctx) {
+      const [askId, replyId] = IDS.laidOutReplyMessages;
       const chat = await memberBotChat(client, ctx);
       const html = [
         '<h3>A weekly book club</h3>',
@@ -1532,17 +1636,17 @@ const STATES = [
         'Week 2: Meet and talk',
       ].join('\n');
       const { rows: [ask] } = await client.query(
-        `INSERT INTO conversation_messages (conversation_id, sender_id, content, idempotency_key, metadata, created_at)
-         VALUES ($1, $2, $3, 'shots-fixture-hrbot-layout-ask', '{}'::jsonb, NOW() - INTERVAL '3 minutes')
+        `INSERT INTO conversation_messages (id, conversation_id, sender_id, content, idempotency_key, metadata, created_at)
+         VALUES ($1, $2, $3, $4, 'shots-fixture-hrbot-layout-ask', '{}'::jsonb, NOW() - INTERVAL '3 minutes')
          RETURNING id`,
-        [chat.conversationId, ctx.member.id, 'How could I run a weekly book club here?']
+        [askId, chat.conversationId, ctx.member.id, 'How could I run a weekly book club here?']
       );
       const { rows: [reply] } = await client.query(
         `INSERT INTO conversation_messages
-           (conversation_id, sender_id, content, thread_root_id, idempotency_key, metadata, created_at)
-         VALUES ($1, $2, $3, $4, 'shots-fixture-hrbot-layout-reply', $5::jsonb, NOW() - INTERVAL '2 minutes')
+           (id, conversation_id, sender_id, content, thread_root_id, idempotency_key, metadata, created_at)
+         VALUES ($1, $2, $3, $4, $5, 'shots-fixture-hrbot-layout-reply', $6::jsonb, NOW() - INTERVAL '2 minutes')
          RETURNING id`,
-        [chat.conversationId, chat.botId, content, ask.id,
+        [replyId, chat.conversationId, chat.botId, content, ask.id,
           JSON.stringify({ homeroomBot: { kind: 'chat', html } })]
       );
       await client.query('UPDATE conversations SET updated_at = GREATEST(updated_at, NOW() - INTERVAL \'2 minutes\') WHERE id = $1',
@@ -1596,9 +1700,11 @@ const STATES = [
     free: async (client, ctx) => await messagesFree(client,
       ['shots-fixture-hrbot-live-draft-ask', 'shots-fixture-hrbot-live-draft-done',
         'shots-fixture-hrbot-live-draft-again', 'shots-fixture-hrbot-live-draft-saved'])
+      && await idsFree(client, 'conversation_messages', IDS.liveDraftMessages)
       && botChatFree(client, ctx)
       && idsFree(client, 'chat_sessions', [IDS.liveDraftSession, IDS.liveDraftProposal]),
     async install(client, ctx) {
+      const [askId, doneId, againId, savedId] = IDS.liveDraftMessages;
       const chat = await memberBotChat(client, ctx);
       const app = (await client.query('SELECT slug, name FROM apps WHERE id = $1', [ctx.appId])).rows[0];
       if (!app) throw new Error('The live draft fixture lost the platform app.');
@@ -1606,30 +1712,30 @@ const STATES = [
       // Fake commits: a copy has no repository to compare them to.
       const sha = (c) => c.repeat(40);
       const { rows: [ask] } = await client.query(
-        `INSERT INTO conversation_messages (conversation_id, sender_id, content, idempotency_key, metadata, created_at)
-         VALUES ($1, $2, $3, 'shots-fixture-hrbot-live-draft-ask', '{}'::jsonb, NOW() - INTERVAL '40 minutes')
+        `INSERT INTO conversation_messages (id, conversation_id, sender_id, content, idempotency_key, metadata, created_at)
+         VALUES ($1, $2, $3, $4, 'shots-fixture-hrbot-live-draft-ask', '{}'::jsonb, NOW() - INTERVAL '40 minutes')
          RETURNING id`,
-        [chat.conversationId, ctx.member.id,
+        [askId, chat.conversationId, ctx.member.id,
           '[shots fixture] Can you make the project list look more like a phone app\'s list?']
       );
-      const reply = async (senderId, content, key, minutesAgo, metadata) => {
+      const reply = async (id, senderId, content, key, minutesAgo, metadata) => {
         const { rows: [row] } = await client.query(
           `INSERT INTO conversation_messages
-             (conversation_id, sender_id, content, thread_root_id, idempotency_key, metadata, created_at)
-           VALUES ($1, $2, $3, $4, $5, $6::jsonb, NOW() - make_interval(mins => $7))
+             (id, conversation_id, sender_id, content, thread_root_id, idempotency_key, metadata, created_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, NOW() - make_interval(mins => $8))
            RETURNING id`,
-          [chat.conversationId, senderId, content, ask.id, key, metadata, minutesAgo]
+          [id, chat.conversationId, senderId, content, ask.id, key, metadata, minutesAgo]
         );
         return row.id;
       };
       const botMeta = JSON.stringify({ homeroomBot: { kind: 'chat' } });
-      await reply(chat.botId,
+      await reply(doneId, chat.botId,
         '[shots fixture] Done in the preview: each project is one white row with its last change in grey under its name.',
         'shots-fixture-hrbot-live-draft-done', 37, botMeta);
-      await reply(ctx.member.id,
+      await reply(againId, ctx.member.id,
         '[shots fixture] Now line the rows up with the search box above them.',
         'shots-fixture-hrbot-live-draft-again', 6, '{}');
-      const saved = await reply(chat.botId,
+      const saved = await reply(savedId, chat.botId,
         '[shots fixture] Done in the preview: the rows now share the search box\'s edges. That change is saved on '
         + 'the draft and is not in the proposal yet: Update proposal in the preview\'s header puts it there, which '
         + 'clears its votes.',

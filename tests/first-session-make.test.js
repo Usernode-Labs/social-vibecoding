@@ -496,8 +496,9 @@ test('"Make it" waits while making or dictating: a press with an answer missing 
   assert.match(read(`${DIR}/import-repo.tsx`), /aria-describedby=\{missing === 'name' \? 'make-import-name-hint' : undefined\}/);
   // The placeholder reads as an example, not as a name already given.
   // An example of the picked idea's kind (Evan, 10 Oct 2026: a game, and
-  // an idea of their own, were offered "Hiking Tier List").
-  assert.match(src, /placeholder=\{t\(template \? template\.namePlaceholder : 'onboarding:firstSession\.make\.namePlaceholderOwn'\)\}/);
+  // an idea of their own, were offered "Hiking Tier List"). #7471: while a
+  // name is worked out it says so, then goes back to the example.
+  assert.match(src, /placeholder=\{suggesting && !template && !name\s+\? t\('onboarding:firstSession\.make\.nameSuggesting'\)\s+: t\(template \? template\.namePlaceholder : 'onboarding:firstSession\.make\.namePlaceholderOwn'\)\}/);
   const { TEMPLATES } = loadTsx(`${DIR}/examples.ts`);
   const placeholderOf = (key) => message(TEMPLATES.find((x) => x.key === key).namePlaceholder);
   assert.equal(placeholderOf('tier'), 'For example, Hiking Tier List');
@@ -1367,4 +1368,25 @@ test('phone review: "Who can change it?" has no "Now" badge, and its two rows st
   // The face is the one round person picture (PersonAvatar), at the 32px set
   // size PLAYS_LEAD names, as wide as the group's tile.
   assert.match(parts, /leading=\{<PersonAvatar name=\{[^}]*\} size=\{PLAYS_LEAD\} aria-hidden="true" \/>\}/);
+});
+
+test('#7471: a name is suggested from the description as they type it', () => {
+  const src = read(`${DIR}/make.tsx`);
+  // Asked of the route beside the description's, from the screen's own fetch.
+  assert.match(src, /fetch\('\/api\/apps\/suggest-name', \{/);
+  assert.match(src, /body: JSON\.stringify\(\{ brief: briefText\.slice\(0, BRIEF_MAX\) \}\)/);
+  // Never for a picked template, a name they typed, or while it is making.
+  assert.match(src, /if \(mode !== 'make' \|\| templated \|\| nameTyped \|\| busy\) return;/);
+  assert.match(src, /if \(briefText\.length < BRIEF_MIN \|\| briefText === lastNamedFor\.current\) return;/);
+  assert.match(src, /if \(suggestCount\.current >= NAME_SUGGEST_MAX\) return;/);
+  // A reply that landed after a newer ask, a typed name or a template pick
+  // is dropped, and the field is only filled, never marked typed.
+  assert.match(src, /if \(seq !== suggestSeq\.current \|\| nameTypedRef\.current \|\| !mountedRef\.current\) return;/);
+  assert.match(src, /setName\(data\.name\);/);
+  // The pause and the flush on leaving the box.
+  assert.match(src, /NAME_SUGGEST_DEBOUNCE_MS/);
+  assert.match(src, /onBlur=\{flushName\}/);
+  // The waiting placeholder is the catalog's own words.
+  assert.match(src, /suggesting && !template && !name[\s\S]{0,120}t\('onboarding:firstSession\.make\.nameSuggesting'\)/);
+  assert.equal(message('onboarding:firstSession.make.nameSuggesting'), 'Thinking of a name…');
 });

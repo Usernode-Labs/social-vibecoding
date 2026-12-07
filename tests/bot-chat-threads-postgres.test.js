@@ -172,6 +172,30 @@ test('every conversation with Homeroom bot is a thread', { timeout: 170000 }, as
     assert.deepEqual(await threadOf(started.messageId), {
       kind: 'first_version', state: 'open', app_id: app.id, last_read_message_id: null,
     });
+    // #7495: whether its first version is live is read with the thread: not
+    // live while nothing has merged, and live once its change is merged and
+    // running.
+    const draftOf = async () => (await dm.messageThread(pool, {
+      userId: ada.id, conversationId: adaChat, message: { threadRootId: started.messageId },
+    })).draft;
+    assert.equal((await draftOf()).live, false, 'a first version not merged is not live');
+    const { rows: [merged] } = await pool.query(
+      `INSERT INTO chat_sessions (app_id, user_id, status, live_at) VALUES ($1, $2, 'merged', NOW()) RETURNING id`,
+      [app.id, ada.id]);
+    await pool.query(
+      `INSERT INTO homeroom_bot_first_versions (app_id, user_id, brief, status, issue_number, bot_builds)
+       VALUES ($1, $2, 'A plant log', 'filed', 1, TRUE)`,
+      [app.id, ada.id]);
+    await pool.query(
+      `INSERT INTO homeroom_bot_runs (app_id, issue_number, proposal_session_id, mode, verdict)
+       VALUES ($1, 1, $2, 'build', 'ready')`,
+      [app.id, merged.id]);
+    assert.equal((await draftOf()).live, true, 'a merged change with live_at set is live');
+    assert.equal((await draftOf()).issueNumber, 1);
+    // Put it back, so the rest of the test reads the setup it made.
+    await pool.query('DELETE FROM homeroom_bot_runs WHERE app_id = $1', [app.id]);
+    await pool.query('DELETE FROM homeroom_bot_first_versions WHERE app_id = $1', [app.id]);
+    await pool.query('DELETE FROM chat_sessions WHERE id = $1', [merged.id]);
     const about = { appSlug: app.slug, appName: app.name, issueNumber: 1, firstVersion: true };
     const plan = await dm.sendDm(pool, {
       bot, userId: ada.id, content: 'The plan for Plant Pal', idempotencyKey: 'hrbot-plan-0001',
@@ -706,7 +730,16 @@ test('the bot\'s turn is always in a thread: Main\'s profile, its tool and its w
   // A first version's thread is told what it is, and its request once filed.
   assert.match(prompts[3], /- It is the thread of the first version of Plant Pal \(project "plant-pal"\)/);
   assert.match(prompts[3], /request_detail with project "plant-pal" and number 1\./);
-  assert.match(prompts[3], /Do not call start_design in this thread\./);
+  assert.match(prompts[3], /While its first version is being built, this thread stays about its plan: no page, screen or live preview is made here, and those tools are not offered\./,
+    'a first version being built is told the hold and that the tools are not offered');
+  // #7495: once its version is live, the thread works like any other about
+  // the project, and is told so.
+  const livePrompt = mayor.systemPrompt({
+    username: 'ada',
+    thread: { rootId: 5, draft: { kind: 'first_version', appSlug: 'plant-pal', appName: 'Plant Pal', issueNumber: 1, live: true } },
+  });
+  assert.match(livePrompt, /Its first version is live, so this thread works like any private thread about the project: write a page \(write_artifact\), draw a screen \(start_design\) or open the live preview \(open_app_preview\) here when they ask\./);
+  assert.doesNotMatch(livePrompt, /those tools are not offered/);
   // Earlier chat: what was said before, still theirs to write in.
   assert.match(prompts[4], /- It is their Earlier chat thread: what you and they said before every conversation here became a thread of\n  its own\./);
   // A thread started with New thread can do what Main could.
@@ -723,7 +756,7 @@ test('a first version\'s thread holds no design, and a draft leaves a thread tha
   const refused = await mayor.runTool(null, { user: { id: 9 }, settings: {}, deps: { threadRootId: 5, threadKind: 'first_version' } },
     'start_design', { what: 'A home screen', title: 'Home' });
   assert.equal(refused.ok, false);
-  assert.match(refused.error, /^No screen is drawn in a first version's thread\. Tell them to start a new thread/);
+  assert.match(refused.error, /^No screen is drawn in a first version's thread while it is being built\./);
   // Step 6: anywhere else, the design is loaded into the turn itself.
   const loaded = [];
   const ctx = { user: { id: 9 }, settings: {}, deps: { threadRootId: 5, threadKind: 'ask' }, loadDesign: async (args) => { loaded.push(args); return { ok: true }; } };

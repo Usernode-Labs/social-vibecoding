@@ -100,7 +100,13 @@ test('a staging preview has a published run whose card lists what the shots agen
     // The public view, as the change page and the connector's get_proposal read it.
     const shots = await shotsView.getForSession(pool, row, row.app_slug);
     assert.equal(shots.state, 'verified');
-    assert.deepEqual(shots.shotResults, [{ id: 'board-sort', status: 'ready', reason: null, note: null }]);
+    assert.deepEqual(shots.shotResults, [{
+      id: 'board-sort', status: 'ready', reason: null, note: null,
+      conditions: [{
+        kind: 'request_answered', request: '/api/demo/suggest-name', method: 'POST',
+        body: '{"name":"Staging demo name"}', afterHits: 1,
+      }],
+    }], 'the fixed reply the card draws its Controlled test line from');
     assert.deepEqual(shots.shotNotices.map((entry) => [entry.screen, entry.shot, entry.alsoBefore, entry.source]),
       [['desktop', 'screen', true, 'agent'], ['phone', 'screen', false, 'agent'], ['desktop', 'screen', 'unknown', 'diff']],
       'the automated "something else changed" note stays in what agents read, marked as such');
