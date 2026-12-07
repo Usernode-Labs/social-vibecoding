@@ -339,6 +339,11 @@ const STAGING_SEEDS = Object.freeze([
   // staging copy has no run of refusals at all, and staging notifies nobody,
   // so both are seeded with obviously fake people.
   stagingSeed('seedStagingLimitRefusals', async (pool, config) => { await seedStagingLimitRefusals(pool); }),
+  // The Wasm release check's shots: a full admin's bell holds the alert an
+  // app sent back from Wasm to Node raises at its first one ("An unexpected
+  // event"). Staging notifies nobody and runs no Wasm in production, so the
+  // notice is stored. Idempotent; strictly a no-op outside staging.
+  stagingSeed('seedStagingWasmFallBackAlert', async (pool, config) => { await seedStagingWasmFallBackAlert(pool); }),
   // #6261's shots: a design thread with a version in the capture member's
   // chat, for the comment picture's design frames.
   stagingSeed('seedStagingDesignThread', async (pool, config) => { await seedStagingDesignThread(pool); }),
@@ -4575,6 +4580,46 @@ async function seedStagingLimitRefusals(pool) {
     }
   } catch (err) {
     log.warn('db', 'Staging limit refusals seed failed', { message: err.message });
+  }
+}
+
+// The Wasm release check's shots: the alert a Wasm fall back raises at its
+// first one (platform-incident-alerts.js KIND_THRESHOLDS), in a full admin's
+// bell, as the sweep writes it: `hour:wasm_fell_back:1`, a few minutes ago.
+// Only full admins see this kind of notice, and the shots pair's own full
+// admin is inserted AFTER boot, so on a shots copy the row it will claim is
+// made first, as seedStagingLimitRefusals does. Nothing reads the notice to
+// decide anything but the sweep's once-an-hour check, which staging never
+// runs. Idempotent; strictly a no-op outside staging.
+async function seedStagingWasmFallBackAlert(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  try {
+    const shotsCopy = !!require('../config').shotsPhoneTestCodeFrom(process.env).code;
+    let fixtureUsername = null;
+    if (shotsCopy) {
+      const shotsFixtures = require('../services/shots-fixtures');
+      fixtureUsername = shotsFixtures.FULL_ADMIN_USERNAME;
+      await pool.query(
+        `INSERT INTO users (id, username, password, is_admin, admin_readonly,
+                            can_create_apps, has_platform_access)
+         VALUES ($1, $2, '__shots_not_a_login__', FALSE, FALSE, FALSE, FALSE)
+         ON CONFLICT DO NOTHING`,
+        [shotsFixtures.FULL_ADMIN_USER_ID, fixtureUsername]
+      );
+    }
+    await pool.query(
+      `INSERT INTO notifications (user_id, source_user_id, kind, detail, created_at)
+       SELECT u.id, NULL, 'platform_incident', 'hour:wasm_fell_back:1', NOW() - interval '5 minutes'
+         FROM users u
+        WHERE ((u.is_admin = TRUE AND u.admin_readonly = FALSE) OR u.username = $1)
+          AND NOT EXISTS (
+            SELECT 1 FROM notifications n
+             WHERE n.user_id = u.id AND n.kind = 'platform_incident' AND n.detail = 'hour:wasm_fell_back:1'
+          )`,
+      [fixtureUsername]
+    );
+  } catch (err) {
+    log.warn('db', 'Staging Wasm fall back alert seed failed', { message: err.message });
   }
 }
 
