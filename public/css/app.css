@@ -16319,6 +16319,20 @@ html.un-kb .un-modal {
 .staging-draft-quiet { border: 1px solid var(--app-sheet-line); background: transparent; color: var(--text-primary); }
 .staging-draft-act:disabled,
 .staging-draft-quiet:disabled { opacity: 0.5; }
+/* Request 7506 (review): on a phone the line and its buttons do not fit on
+   one row, and truncating "1 change went live since this draft started" hid
+   the whole point. At this width the line takes a row of its own and wraps,
+   and the buttons share the next one. */
+@media (max-width: 640px) {
+  .staging-draft { flex-wrap: wrap; row-gap: 6px; }
+  .staging-draft-line {
+    flex: 1 1 100%;
+    overflow: visible;
+    white-space: normal;
+    text-overflow: clip;
+    line-height: 1.35;
+  }
+}
 #staging-comment-btn[data-on] { background: var(--accent); border-color: transparent; color: #fff; }
 
 /* 20 Nov 2026 (live-draft review, J): a comment pinned on a live draft's

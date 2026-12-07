@@ -484,6 +484,12 @@ test('a draft that main has moved past says what went live, and offers one butto
   assert.deepEqual(draftHeadLine(behind()), { id: 'messages:liveDraft.head.behind', values: { count: 2 }, bad: false });
   assert.deepEqual(draftHeadLine(behind({ behind: { changes: 0, conflicts: [] } })),
     { id: 'messages:liveDraft.head.behindSome', bad: false });
+  // A proposed draft with changes not in the proposal still says that: the
+  // catch-up never touches the proposal (review).
+  const proposedBehind = behind({
+    state: 'proposed', editable: true, proposal: { sessionId: 50, prNumber: 142, open: true, pending: 2, headSha: null },
+  });
+  assert.deepEqual(draftHeadLine(proposedBehind), { id: 'messages:liveDraft.head.pending', values: { count: 2 }, bad: false });
   const conflict = draftHeadLine(behind({ behind: { changes: 2, conflicts: ['app.js', 'styles.css'] } }));
   assert.deepEqual(conflict, { id: 'messages:liveDraft.head.conflict', values: { files: 'app.js, styles.css' }, bad: true });
   assert.equal(message('messages:liveDraft.head.behind_one').replace('{{count}}', '1'), '1 change went live since this draft started');
@@ -504,8 +510,11 @@ test('a draft that main has moved past says what went live, and offers one butto
   assert.match(read(BAR), /className="staging-draft-quiet" data-live-draft-catch-up=""/);
   assert.ok(header.indexOf('data-live-draft-catch-up') < header.indexOf('data-live-draft-propose'));
   assert.match(read(BAR), /what === 'catch-up' \? `\/api\/live-drafts\/\$\{draft\.id\}\/catch-up`/);
-  // A conflict says the files, in bad news, and offers no button.
+  // A conflict says the files, in bad news, and offers no button. Its
+  // tooltip is its own advice, not the failed preview's.
   const bad = renderComponent(BAR, 'LiveDraftControls', { draft: behind({ behind: { changes: 2, conflicts: ['app.js'] } }), acts });
   assert.doesNotMatch(bad, /data-live-draft-catch-up=""/);
   assert.match(bad, /data-bad=""/);
+  assert.match(bad, new RegExp(`title="${message('messages:liveDraft.head.conflictTitle').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`));
+  assert.doesNotMatch(bad, new RegExp(message('messages:liveDraft.foot.failedSub').slice(0, 30)));
 });

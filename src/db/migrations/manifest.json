@@ -730,6 +730,11 @@
       "id": "live-drafts-catch-up",
       "sha256": "d6c53074f3b661c7c1bac74f69e23b5c6780794f0c6dfc6dff79354611227957",
       "schemaSha256": "c3cc25a4b95bee6ac254de67332324029d7f614f16a216621e9450c51687d12f"
+    },
+    {
+      "id": "live-drafts-edit-parent",
+      "sha256": "f6e74f72c7ca6d6222e622e7c9dbefa723be559311bc53485d686f54cc939200",
+      "schemaSha256": "6356d55e6f86604bf2506b4cb4bff44c4f0d2cc3ccef77abacbd2753fef33401"
     }
   ]
 }

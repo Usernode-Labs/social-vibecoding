@@ -1154,6 +1154,9 @@ async function openSession(pool, config, { user, draft, opening = false, imageIn
           return changesWords(got, { only, unsaved: [...pending.keys()] });
         }
         if (name === 'bring_in_new_version') {
+          // A save not applied yet is not in the draft: bringing the new
+          // version in now would merge under an edit that is not there.
+          if (pending.size) return { ok: false, error: 'You have changes not saved yet: apply_changes first, then bring in the new version.' };
           const resolved = (Array.isArray(args?.resolved) ? args.resolved : [])
             .filter((r) => r && typeof r.path === 'string' && typeof r.content === 'string')
             .slice(0, 50).map((r) => ({ path: r.path, content: r.content }));

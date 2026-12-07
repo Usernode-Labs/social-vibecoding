@@ -898,10 +898,19 @@ test('live drafts against the full PostgreSQL schema', { timeout: 120000 }, asyn
     const again = await open(roots[0]);
     assert.deepEqual([again.status, again.body.reused, again.body.paused.map((d) => d.id)], [200, true, [b.body.draft.id]]);
     assert.deepEqual([await asked(a), await asked(b), await asked(c)], [false, true, false]);
-    // Its preview opened from the thread (the route's sync) does the same.
+    // Its preview opened from the thread (the route's sync) does the same,
+    // once the preview is actually up (review 7506: a sync of a preview that
+    // is not running asks nothing else to sleep).
     await usedAgo(a, 20);
+    await publish(b.body.draft, SHA('1'));
+    preview = { status: { head: SHA('1') }, apply: () => [200, { ok: true, bootMs: 5 }] };
     await liveDrafts.syncPreview(pool, KUBE, { draft: await liveDrafts.byId(pool, b.body.draft.id), deps });
     assert.deepEqual([await asked(a), await asked(b), await asked(c)], [true, false, false]);
+    // A preview that is not up makes no room, and touches no activity clock.
+    preview = null;
+    await pool.query(`UPDATE chat_sessions SET staging_sleep_asked_at = NULL WHERE id = $1`, [a.body.draft.sessionId]);
+    await liveDrafts.syncPreview(pool, KUBE, { draft: await liveDrafts.byId(pool, b.body.draft.id), deps });
+    assert.deepEqual([await asked(a), await asked(b), await asked(c)], [false, false, false], 'nothing is asked to sleep for a preview that is not up');
     // Where previews cannot sleep, one more is still refused.
     const refused = await open(await thread(who, project), CONFIG);
     assert.deepEqual([refused.status, refused.body.error], [409, 'too_many']);

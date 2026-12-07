@@ -1169,4 +1169,23 @@ test('request 7506: a draft behind main says what went live, and the bot can bri
   assert.equal(caught.length, 1);
   assert.deepEqual(caught[0].resolved, [{ path: 'app.js', content: 'combined' }]);
   assert.deepEqual(caught[0].draftId, DRAFT.id);
+
+  // A save not applied yet refuses it, as a look is refused: the merge would
+  // run under an edit that is not in the draft (review).
+  const blocked = [];
+  const s2 = setup({
+    liveExtra: {
+      async catchUp(_pool, _config, args) {
+        blocked.push(args);
+        return { status: 200, body: { draft: { ...DRAFT } } };
+      },
+    },
+    script: [
+      { calls: [['write_file', { path: 'app.js', content: 'not saved' }], ['bring_in_new_version', {}]] },
+      { reply: 'Save that change first.' },
+    ],
+  });
+  await s2.run('Bring in the new version and add a line');
+  assert.equal(blocked.length, 0, 'nothing was merged while a save was pending');
+  assert.match(JSON.stringify(s2.seenByModel.at(-1)), /changes not saved yet/);
 });

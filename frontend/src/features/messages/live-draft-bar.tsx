@@ -134,6 +134,13 @@ export function draftHeadLine(
   if (draft.live === 'failed') return { id: 'messages:liveDraft.head.failed', bad: true };
   if (draft.live === 'starting') return { id: 'messages:liveDraft.head.starting', bad: false };
   if (draft.live === 'rebuilding') return { id: 'messages:liveDraft.head.rebuilding', bad: false };
+  // A proposed draft's own pending changes come before anything about main:
+  // the catch-up never touches the proposal, so "not in the proposal yet" is
+  // still the news about the person's work.
+  const proposal = draft.state === 'proposed' ? draft.proposal : null;
+  if (proposal && proposal.pending > 0) {
+    return { id: 'messages:liveDraft.head.pending', values: { count: proposal.pending }, bad: false };
+  }
   // Request 7506: while main is ahead of the draft, say what went live, or
   // name the files both sides changed.
   const behind = draft.behind;
@@ -154,9 +161,7 @@ export function draftHeadLine(
     }
     return { id: 'messages:liveDraft.head.behindSome', bad: false };
   }
-  const proposal = draft.state === 'proposed' ? draft.proposal : null;
   if (proposal) {
-    if (proposal.pending > 0) return { id: 'messages:liveDraft.head.pending', values: { count: proposal.pending }, bad: false };
     // Started on their own proposal and not changed yet: it is on that PR,
     // with nothing of its own ("Up for a vote with every change" said a
     // change was made).
@@ -642,7 +647,9 @@ export function LiveDraftControls({ draft, acts }: { draft: LiveDraft | null; ac
     <span className="staging-draft" data-live-draft={draft.id} data-live-draft-state={draft.live || ''} role="group"
       aria-label={t('messages:liveDraft.controls')}>
       <span className="staging-draft-line" data-bad={line.bad ? '' : undefined} data-live-draft-line="" aria-live="polite"
-        title={line.bad ? t('messages:liveDraft.foot.failedSub') : undefined}>
+        title={line.id === 'messages:liveDraft.head.conflict'
+          ? t('messages:liveDraft.head.conflictTitle')
+          : line.bad ? t('messages:liveDraft.foot.failedSub') : undefined}>
         {error || t(line.id, line.values)}
       </span>
       {changeHref ? (

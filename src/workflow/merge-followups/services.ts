@@ -211,7 +211,13 @@ export function mergeFollowupsServices({ config, pool }: Deps): Record<string, W
       maxAttempts: 3,
       backoffMs: backoff,
       async run({ input }): Promise<Json> {
-        return legacy('services/live-drafts').catchUpProject(pool, config, { appId: Number(input.appId) });
+        const out = await legacy('services/live-drafts').catchUpProject(pool, config, { appId: Number(input.appId) });
+        // One draft that could not catch up is retried as the whole item:
+        // marking it done would leave that draft behind for good.
+        if (out?.failed) {
+          throw new Error(`${out.failed} live draft${Number(out.failed) === 1 ? '' : 's'} could not catch up`);
+        }
+        return out;
       },
     },
 

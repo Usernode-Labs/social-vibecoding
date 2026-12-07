@@ -6779,6 +6779,10 @@
     "text": "and {{count}} more",
     "description": "Follows the first three file names in the conflict line of a live draft's preview, for the ones left out. {{count}} is how many more files there are."
   },
+  "liveDraft.head.conflictTitle": {
+    "text": "Both versions changed these files. Ask Homeroom bot in this chat to combine them.",
+    "description": "Tooltip of the conflict line in the header of a live draft's preview, which names the files both the draft and the new version changed. The line is often cut short on a phone, so this says the whole advice."
+  },
   "liveDraft.catchUp": {
     "text": "Bring in the new version",
     "description": "Button in the header of a live draft's preview, beside Propose: adds the project's latest version to the draft, keeping the changes made in it."

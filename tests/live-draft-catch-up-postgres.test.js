@@ -117,6 +117,47 @@ test('a live draft catches up with the project, against the full PostgreSQL sche
     walk(b);
     return found;
   };
+  // ── A three-way line merge, so a file both sides changed in DIFFERENT
+  // places merges as git does, rather than being called a conflict ────────
+  const hunks = (base, other) => {
+    const n = base.length; const m = other.length;
+    const dp = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+    for (let i = n - 1; i >= 0; i -= 1) {
+      for (let j = m - 1; j >= 0; j -= 1) {
+        dp[i][j] = base[i] === other[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+      }
+    }
+    const out = [];
+    let cur = null;
+    const change = () => { if (!cur) cur = { start: i, end: i, lines: [] }; };
+    let i = 0; let j = 0;
+    while (i < n && j < m) {
+      if (base[i] === other[j]) { if (cur) { out.push(cur); cur = null; } i += 1; j += 1; }
+      else if (dp[i + 1][j] >= dp[i][j + 1]) { change(); cur.end = i + 1; i += 1; }
+      else { change(); cur.lines.push(other[j]); j += 1; }
+    }
+    while (i < n) { change(); cur.end = i + 1; i += 1; }
+    while (j < m) { change(); cur.lines.push(other[j]); j += 1; }
+    if (cur) out.push(cur);
+    return out;
+  };
+  const mergeThreeLines = (base, ours, theirs) => {
+    const ho = hunks(base, ours);
+    const ht = hunks(base, theirs);
+    for (const a of ho) {
+      for (const e of ht) {
+        const bothInsertSamePlace = a.start === a.end && e.start === e.end && a.start === e.start;
+        const overlap = bothInsertSamePlace
+          || Math.max(a.start, e.start) < Math.min(a.end, e.end);
+        if (overlap) return null;
+      }
+    }
+    const all = [...ho, ...ht].sort((x, y) => x.start - y.start || x.end - y.end);
+    const out = []; let at = 0;
+    for (const h of all) { out.push(...base.slice(at, h.start), ...h.lines); at = h.end; }
+    out.push(...base.slice(at));
+    return out.join('\n');
+  };
   let advanceFails = false;
   const calls = { push: [], advance: [], preview: [], fetch: [], ws: [], operations: [] };
   const mirror = {
@@ -134,6 +175,10 @@ test('a live draft catches up with the project, against the full PostgreSQL sche
         if (ov === tv) { if (ov != null) out.set(p, ov); continue; }
         if (ov === bv) { if (tv != null) out.set(p, tv); else out.delete(p); continue; }
         if (tv === bv) { if (ov != null) out.set(p, ov); else out.delete(p); continue; }
+        // Both sides changed it: a real three-way merge inside the file
+        // keeps both when their lines do not overlap.
+        const merged = mergeThreeLines(String(bv ?? '').split('\n'), String(ov).split('\n'), String(tv).split('\n'));
+        if (merged != null) { out.set(p, merged); continue; }
         conflicts.push(p);
         out.set(p, `<<<<<<< ${ov} ======= ${tv} >>>>>>>`);
       }
@@ -153,6 +198,10 @@ test('a live draft catches up with the project, against the full PostgreSQL sche
       const sha = hash(`blob:${p}:${content}`);
       blobs.set(sha, content);
       return { sha, mode: '100644' };
+    },
+    async fileContent(_dir, ref, p) {
+      const files = filesOf(ref);
+      return files && files.has(p) ? files.get(p) : null;
     },
   };
   const host = {
@@ -237,6 +286,11 @@ test('a live draft catches up with the project, against the full PostgreSQL sche
           resolved: args.input.resolved || [], deps,
         });
       }
+      if (args.op === 'draft.undo') {
+        return liveDrafts.undoEdit(pool, CONFIG, {
+          draftId: args.input.draftId, userId: args.userId, editId: args.input.editId, deps,
+        });
+      }
       return { ok: false, status: 500, code: 'unused', error: 'unused' };
     },
   };
@@ -265,8 +319,8 @@ test('a live draft catches up with the project, against the full PostgreSQL sche
   // A change went live on the project: a merged session with live_at now.
   const changeWentLive = async (title) => {
     const { rows: [s] } = await pool.query(
-      `INSERT INTO chat_sessions (app_id, user_id, status, pr_number, pr_title, live_at)
-       VALUES ($1, $2, 'merged', $3, $4, NOW()) RETURNING id`,
+      `INSERT INTO chat_sessions (app_id, user_id, status, pr_number, pr_title, merged_at, live_at)
+       VALUES ($1, $2, 'merged', $3, $4, NOW(), NOW()) RETURNING id`,
       [project.id, owner.id, ++seq, title]);
     return s.id;
   };
@@ -412,6 +466,111 @@ test('a live draft catches up with the project, against the full PostgreSQL sche
     const merged = calls.push.at(-1);
     assert.deepEqual(merged.list.find((f) => f.path === 'server.js'), { path: 'server.js', content: 'both edits' });
     assert.equal((await now(draft.id)).behind, null);
+  });
+
+  await t.test('both sides editing different lines of one file keep both (review)', async () => {
+    const person = await user();
+    // A three-line file both sides can change in different places.
+    const baseHtml = '<style>body{}</style>\n<p>one</p>\n<footer>old</footer>';
+    mainMoves([['public/index.html', baseHtml]]);
+    const draft = await openDraft(person);
+    await changeWentLive('A header');
+    await liveDrafts.catchUpProject(pool, CONFIG, { appId: project.id, deps });
+    const editHead = await edit(draft, person, [{
+      path: 'public/index.html', content: '<style>body{}</style>\n<p>one</p>\n<footer>draft</footer>',
+    }], 'Change the footer');
+    // Main changes a different line of the same file.
+    const main = mainMoves([['public/index.html', '<style>body{color:red}</style>\n<p>one</p>\n<footer>old</footer>']]);
+    await changeWentLive('Restyle the page');
+    calls.push.length = 0;
+    const out = await liveDrafts.catchUp(pool, CONFIG, { user: person, draftId: draft.id, deps });
+    assert.equal(out.status, 200, JSON.stringify(out.body));
+    const after = await row(draft.id);
+    const merged = filesOf(after.head_sha).get('public/index.html');
+    assert.match(merged, /body\{color:red\}/, 'main\'s line is in the merge');
+    assert.match(merged, /<footer>draft<\/footer>/, 'the person\'s line is in the merge');
+    // The pushed file is the merged one, never main's copy of it.
+    const pushed = calls.push.at(-1);
+    assert.equal(pushed.list.find((f) => f.path === 'public/index.html').content, merged);
+    assert.deepEqual(pushed.parents, [editHead, main]);
+  });
+
+  await t.test('Undo after a catch-up keeps the change that went live (review)', async () => {
+    const person = await user();
+    const draft = await openDraft(person);
+    // E2: the person's own change, made before main moved.
+    await edit(draft, person, [{ path: 'server.js', content: 'edit two' }], 'Second change');
+    // Main adds a file, and the draft brings it in.
+    mainMoves([['new.css', 'main style']]);
+    await changeWentLive('New stylesheet');
+    const caught = await liveDrafts.catchUp(pool, CONFIG, { user: person, draftId: draft.id, deps });
+    assert.equal(caught.status, 200, JSON.stringify(caught.body));
+    const mergeSha = (await row(draft.id)).head_sha;
+    // E3: a change made AFTER the catch-up, on the file main added.
+    const e3 = await edit(draft, person, [{ path: 'new.css', content: 'draft style' }], 'Style the list');
+    const { rows: [e3row] } = await pool.query(
+      'SELECT parent_sha FROM live_draft_edits WHERE commit_sha = $1', [e3],
+    );
+    assert.equal(e3row.parent_sha, mergeSha, 'the edit remembers the merge it was made on');
+    const out = await liveDrafts.undoLast(pool, CONFIG, { user: person, draftId: draft.id, deps });
+    assert.equal(out.status, 200, JSON.stringify(out.body));
+    const after = await row(draft.id);
+    assert.equal(filesOf(after.head_sha).get('new.css'), 'main style', 'the change that went live is still there');
+    assert.equal(after.edits, 1, 'only the person\'s own change was undone');
+  });
+
+  await t.test('Undo is refused when the new version changed the same file after the edit (review)', async () => {
+    mainMoves([['notes.txt', 'one\ntwo\nthree']]);
+    const person = await user();
+    const draft = await openDraft(person);
+    const e1 = await edit(draft, person, [{ path: 'notes.txt', content: 'one\ntwo\ndraft' }], 'Change the notes');
+    mainMoves([['notes.txt', 'MAIN\ntwo\nthree']]);
+    await changeWentLive('Notes header');
+    const out = await liveDrafts.catchUp(pool, CONFIG, { user: person, draftId: draft.id, deps });
+    assert.equal(out.status, 200, JSON.stringify(out.body));
+    assert.equal(filesOf((await row(draft.id)).head_sha).get('notes.txt'), 'MAIN\ntwo\ndraft');
+    const undo = await liveDrafts.undoLast(pool, CONFIG, { user: person, draftId: draft.id, deps });
+    assert.deepEqual([undo.status, undo.body.error], [409, 'caught_up']);
+    assert.equal(filesOf((await row(draft.id)).head_sha).get('notes.txt'), 'MAIN\ntwo\ndraft',
+      'nothing was undone, so the change that went live stays');
+  });
+
+  await t.test('a save made on a stale head is refused rather than written (review)', async () => {
+    const person = await user();
+    const draft = await openDraft(person);
+    // A competing save lands between the draft's read and its push.
+    const realPush = host.pushFiles;
+    host.pushFiles = async (...args) => {
+      const branch = args[3].branch;
+      branches.set(branch, putCommit(new Map([['server.js', 'someone else']]), [branches.get(branch)], 'other'));
+      return realPush(...args);
+    };
+    const out = await liveDrafts.applyEdit(pool, CONFIG, {
+      draftId: draft.id, userId: person.id, files: [{ path: 'server.js', content: 'mine' }], summary: 'Mine', deps,
+    });
+    host.pushFiles = realPush;
+    assert.deepEqual([out.ok, out.code], [false, 'draft_changed']);
+    const after = await row(draft.id);
+    assert.equal(after.edits, 0, 'nothing was recorded');
+    assert.equal(filesOf(after.head_sha).get('server.js'), 'main edit', 'the draft\'s row and branch are untouched by this save');
+  });
+
+  await t.test('a change already merged into the draft\'s base is not counted as one that went live (review)', async () => {
+    const person = await user();
+    const draft = await openDraft(person);
+    await edit(draft, person, [{ path: 'server.js', content: 'draft edit' }], 'A change');
+    // Merged before the draft opened, but production only ran it afterwards:
+    // it is in the base, so it must not be counted.
+    await pool.query(
+      `INSERT INTO chat_sessions (app_id, user_id, status, pr_number, pr_title, merged_at, live_at)
+       VALUES ($1, $2, 'merged', $3, 'Already in the base', $4, NOW())`,
+      [project.id, owner.id, ++seq, new Date(Date.now() - 10 * 60 * 1000)],
+    );
+    await changeWentLive('Merged after the draft opened');
+    mainMoves([['public/index.html', '<p>four</p>']]);
+    await liveDrafts.freshen(pool, CONFIG, { draft: await row(draft.id), deps });
+    const seen = await now(draft.id);
+    assert.equal(seen.behind.changes, 1, 'only the change merged after the base counts');
   });
 
   await t.test('a draft started from a proposal is never moved to main', async () => {
