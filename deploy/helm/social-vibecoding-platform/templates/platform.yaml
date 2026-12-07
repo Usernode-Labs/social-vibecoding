@@ -341,6 +341,7 @@ the chart's context plus processRole: "" (all: serves and stands for leader),
             - {name: KUBERNETES_WASM_DATA_IMAGE, value: {{ include "social-vibecoding-platform.image" .Values.platform.wasmDataImage | quote }}}
             - {name: KUBERNETES_WASM_RUNTIME_CLASS, value: {{ .Values.config.wasmRuntimeClass | default "kata" | quote }}}
             - {name: KUBERNETES_WASM_RUNNER_REPLICAS, value: {{ .Values.config.wasmRunnerReplicas | default 2 | int64 | quote }}}
+            - {name: KUBERNETES_WASM_PROD_RUNNER_REPLICAS, value: {{ .Values.config.wasmProdRunnerReplicas | default 2 | int64 | quote }}}
             {{- /* Only when set, so the runner's own default (warm instances) applies; 0 turns them off. */}}
             {{- $warm := .Values.config.wasmWarm }}
             {{- if and (not (kindIs "invalid" $warm)) (ne (toString $warm) "") }}

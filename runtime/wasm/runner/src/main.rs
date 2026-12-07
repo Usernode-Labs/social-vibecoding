@@ -36,6 +36,7 @@ mod worker;
 mod workers;
 
 use anyhow::{Context, Result};
+use config::Side;
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::header::{HeaderName, HeaderValue};
@@ -46,7 +47,7 @@ use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use wasm_common::pass::{now_s, Pass, PassError, PassKey, Scope};
+use wasm_common::pass::{now_s, Pass, PassKey, Scope};
 use wasm_common::{is_production_db, is_twin_db, log};
 
 const MAX_REQUEST_BODY: usize = 10 << 20;
@@ -54,10 +55,9 @@ const MAX_SOURCE: usize = 20 << 20;
 
 struct State {
     cfg: config::Config,
+    /// The passes of this runner's side (`cfg.side`): the previews' key or
+    /// production's, never both (README.md, "Production").
     passes: PassKey,
-    /// Production passes' key and data service (README.md, "Production"):
-    /// None on a runner that serves previews only.
-    prod: Option<Production>,
     engine_id: String,
     modules: modules::Store,
     builder: bundle::Builder,
@@ -75,19 +75,6 @@ struct State {
     requests: requests::RequestLog,
     /// Live updates: the event streams the runner keeps open (streams.rs).
     streams: Arc<streams::Streams>,
-}
-
-struct Production {
-    passes: PassKey,
-    data: Arc<data::DataClient>,
-}
-
-/// Whose pass a request carries: which key checked it, and so which data
-/// service its database calls go to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Side {
-    Preview,
-    Production,
 }
 
 /// A warm instance: the app's process that holds it, and its number there.
@@ -177,17 +164,7 @@ fn compile_plugin(engine: &wasmtime::Engine, cfg: &config::Config) -> Result<(st
 
 async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
     let passes = PassKey::from_base64(&cfg.pass_pubkey)?;
-    let prod = match (&cfg.prod_pass_pubkey, &cfg.prod_data_addr) {
-        (Some(k), Some(a)) => {
-            let key = PassKey::from_base64(k)?;
-            // One key for both would let either side's pass open the other's data.
-            if k.trim() == cfg.pass_pubkey.trim() {
-                anyhow::bail!("WASM_PROD_PASS_PUBKEY must not be the previews' WASM_PASS_PUBKEY");
-            }
-            Some(Production { passes: key, data: Arc::new(data::DataClient::new(a.clone())) })
-        }
-        _ => None,
-    };
+    let side = cfg.side;
     let engine = engine::compiler()?;
     let (plugin_compiled, engine_id) = compile_plugin(&engine, &cfg)?;
     let stylesheet_guest = match &cfg.stylesheet {
@@ -233,7 +210,7 @@ async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
             cpu_share: cfg.app_cpu_share,
             parent: std::process::id(),
             trap: cfg.seccomp_trap,
-            hooks: cfg.test_hooks,
+            hooks: hooks_on(cfg.test_hooks, side),
         },
         max: cfg.apps_max,
         idle: cfg.app_idle,
@@ -245,7 +222,7 @@ async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
     let stylesheet = stylesheet_guest.map(|m| stylesheet::Maker::new(m, workers.clone(), cfg.stylesheet_cpu_limit, cfg.memory_bytes));
     let started = json!({
         "stylesheet": stylesheet.as_ref().map(|m| short(m.sha()).to_string()),
-        "port": port, "engine": engine_id, "workers": cfg.workers, "test_hooks": cfg.test_hooks, "module_url": cfg.module_url.is_some(), "production": prod.is_some(),
+        "port": port, "engine": engine_id, "workers": cfg.workers, "test_hooks": hooks_on(cfg.test_hooks, side), "module_url": cfg.module_url.is_some(), "production": side == Side::Production,
         "warm": cfg.warm, "warm_budget_mb": cfg.warm_budget_bytes >> 20, "apps_max": cfg.apps_max, "spares": cfg.spares, "locked_down": lockdown::ENFORCED, "cpus": cpus,
     });
     let warm = warm::Pool::new(warm::Config { recycle_after: cfg.warm.max(1), idle: cfg.warm_idle, max: cfg.warm_max, per_module: cfg.warm_per_module, budget: cfg.warm_budget_bytes });
@@ -258,7 +235,7 @@ async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
         // As live-updates.js batches: writes close together are one event.
         batch: Duration::from_millis(100),
     });
-    let state = Arc::new(State { cfg, passes, prod, engine_id, modules, builder, stylesheet, workers, data, fetcher, identity, rid: AtomicU64::new(rid0), runs: AtomicU64::new(0), warm, requests, streams });
+    let state = Arc::new(State { cfg, passes, engine_id, modules, builder, stylesheet, workers, data, fetcher, identity, rid: AtomicU64::new(rid0), runs: AtomicU64::new(0), warm, requests, streams });
     {
         let st = state.clone();
         tokio::spawn(async move {
@@ -316,7 +293,7 @@ async fn route(state: Arc<State>, req: Request<hyper::body::Incoming>, peer: Soc
                 if ok { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE },
                 json!({
                     "ok": ok, "engine": state.engine_id, "modules": n, "module_bytes": bytes, "warm": warm, "warm_busy": busy, "warm_mb": warm_bytes >> 20, "streams": state.streams.count(),
-                    "apps": apps, "spares": spares, "requests": requests, "locked_down": lockdown::ENFORCED, "production": state.prod.is_some(),
+                    "apps": apps, "spares": spares, "requests": requests, "locked_down": lockdown::ENFORCED, "production": state.cfg.side == Side::Production,
                 }),
             )
         }
@@ -470,38 +447,26 @@ fn app_env(state: &State, pass: &Pass, side: Side) -> Map<String, Value> {
 
 fn pass_of(state: &State, req: &Request<hyper::body::Incoming>, scope: Scope) -> Result<(Pass, String, Side), String> {
     let raw = req.headers().get("x-usernode-pass").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let (pass, side) = check_pass(&state.passes, state.prod.as_ref().map(|p| &p.passes), &raw, now_s())?;
+    let side = state.cfg.side;
+    let pass = check_pass(&state.passes, side, &raw, now_s())?;
     if pass.scope != scope {
         return Err(format!("pass refused: its scope is not {}", if scope == Scope::Req { "req" } else { "setup" }));
     }
     Ok((pass, raw, side))
 }
 
-/// A pass, checked with the previews' key and then, if that is not the one
-/// that signed it, the production key. Each key's passes name only its own
-/// kind of database: a twin for the previews', an app's production database
-/// for production's. The two never overlap (`production_db_rule`), and the
-/// data service each side's calls go to checks the same again with its one key.
-fn check_pass(previews: &PassKey, production: Option<&PassKey>, raw: &str, now: u64) -> Result<(Pass, Side), String> {
-    let (pass, side) = match (previews.verify(raw, now), production) {
-        (Ok(p), _) => (p, Side::Preview),
-        (Err(PassError::BadSignature), Some(key)) => (key.verify(raw, now).map_err(|e| e.to_string())?, Side::Production),
-        (Err(e), _) => return Err(e.to_string()),
-    };
+/// A pass, checked with this runner's one key. Each side's passes name only
+/// its own kind of database: a twin for the previews', an app's production
+/// database for production's. The two never overlap (`production_db_rule`),
+/// and the data service this runner's calls go to checks the same again
+/// with its own key. A pass of the other side does not check at all: this
+/// runner has no key for it.
+fn check_pass(key: &PassKey, side: Side, raw: &str, now: u64) -> Result<Pass, String> {
+    let pass = key.verify(raw, now).map_err(|e| e.to_string())?;
     match side {
         Side::Preview if !is_twin_db(&pass.db) => Err("pass refused: a preview pass names a twin database".into()),
         Side::Production if !is_production_db(&pass.db) => Err("pass refused: a production pass names an app's production database".into()),
-        _ => Ok((pass, side)),
-    }
-}
-
-/// The data service a side's database calls go to.
-fn data_for(state: &State, side: Side) -> Arc<data::DataClient> {
-    match (side, &state.prod) {
-        (Side::Production, Some(p)) => p.data.clone(),
-        // check_pass gives Production only with a production key.
-        (Side::Production, None) => unreachable!("a production pass without a production key"),
-        (Side::Preview, _) => state.data.clone(),
+        _ => Ok(pass),
     }
 }
 
@@ -546,7 +511,7 @@ async fn setup(state: Arc<State>, req: Request<hyper::body::Incoming>) -> Res {
         pass.db.clone(),
         state.rid.fetch_add(1, Relaxed),
         None,
-        data_for(&state, side),
+        state.data.clone(),
         state.fetcher.clone(),
         state.identity.clone(),
         module.files.clone(),
@@ -628,8 +593,8 @@ fn test_hook(headers: &hyper::HeaderMap, hooks: bool) -> Option<&str> {
 }
 
 /// Whether a request's test hooks may run: hooks on (WASM_TEST_HOOKS=1), and
-/// never on a production pass. The gate passes `x-usernode-test` through, as
-/// twins' test runs send it, so any visitor of a switched app could send it.
+/// never on production's runners. The gate passes `x-usernode-test` through,
+/// as twins' test runs send it, so any visitor of a switched app could send it.
 fn hooks_on(hooks: bool, side: Side) -> bool {
     hooks && side == Side::Preview
 }
@@ -730,7 +695,7 @@ async fn app_request(state: Arc<State>, req: Request<hyper::body::Incoming>, pee
         pass.db.clone(),
         state.rid.fetch_add(1, Relaxed),
         op,
-        data_for(&state, side),
+        state.data.clone(),
         state.fetcher.clone(),
         state.identity.clone(),
         module.files.clone(),
@@ -889,10 +854,10 @@ mod tests {
         assert_eq!(stylesheet_length(&h), Ok(Some(2 << 20)));
     }
 
-    /// Which key signed a pass decides where its database calls go, and each
-    /// key's passes name only their own kind of database.
+    /// A runner takes only its own side's passes, and each side's passes
+    /// name only their own kind of database.
     #[test]
-    fn passes_by_key() {
+    fn passes_by_side() {
         use base64::engine::general_purpose::STANDARD;
         use base64::Engine as _;
         use wasm_common::pass::{generate, sign};
@@ -905,24 +870,26 @@ mod tests {
         let pass = |db: &str| Pass { v: 1, app: 7, ses: 0, module: "a".repeat(64), db: db.into(), user: None, scope: Scope::Req, exp: now + 60, env: None };
         let twin = "app_grocery_staging_s1_abcdef_w";
 
-        let (p, side) = check_pass(&previews, Some(&prod), &sign(&preview_pk8, &pass(twin)).unwrap(), now).unwrap();
-        assert_eq!((p.db.as_str(), side), (twin, Side::Preview));
-        let (p, side) = check_pass(&previews, Some(&prod), &sign(&prod_pk8, &pass("app_grocery")).unwrap(), now).unwrap();
-        assert_eq!((p.db.as_str(), side), ("app_grocery", Side::Production));
+        let p = check_pass(&previews, Side::Preview, &sign(&preview_pk8, &pass(twin)).unwrap(), now).unwrap();
+        assert_eq!(p.db, twin);
+        let p = check_pass(&prod, Side::Production, &sign(&prod_pk8, &pass("app_grocery")).unwrap(), now).unwrap();
+        assert_eq!(p.db, "app_grocery");
 
-        // A preview pass naming a production database, and the other way round.
-        let e = check_pass(&previews, Some(&prod), &sign(&preview_pk8, &pass("app_grocery")).unwrap(), now).unwrap_err();
+        // The other side's passes do not check: a previews' runner has no
+        // production key, and production's runner no previews' key.
+        assert_eq!(check_pass(&previews, Side::Preview, &sign(&prod_pk8, &pass("app_grocery")).unwrap(), now), Err("bad pass signature".into()));
+        assert_eq!(check_pass(&prod, Side::Production, &sign(&preview_pk8, &pass(twin)).unwrap(), now), Err("bad pass signature".into()));
+        // A pass of the right key naming the other kind of database.
+        let e = check_pass(&previews, Side::Preview, &sign(&preview_pk8, &pass("app_grocery")).unwrap(), now).unwrap_err();
         assert!(e.contains("a preview pass names a twin database"), "{e}");
-        let e = check_pass(&previews, Some(&prod), &sign(&prod_pk8, &pass(twin)).unwrap(), now).unwrap_err();
+        let e = check_pass(&prod, Side::Production, &sign(&prod_pk8, &pass(twin)).unwrap(), now).unwrap_err();
         assert!(e.contains("a production pass names"), "{e}");
-        // A runner without the production key refuses production passes.
-        assert_eq!(check_pass(&previews, None, &sign(&prod_pk8, &pass("app_grocery")).unwrap(), now), Err("bad pass signature".into()));
         // Any other key: refused by both.
-        assert_eq!(check_pass(&previews, Some(&prod), &sign(&other_pk8, &pass("app_grocery")).unwrap(), now), Err("bad pass signature".into()));
+        assert_eq!(check_pass(&prod, Side::Production, &sign(&other_pk8, &pass("app_grocery")).unwrap(), now), Err("bad pass signature".into()));
         // An expired production pass says so.
         let mut old = pass("app_grocery");
         old.exp = now - 1;
-        assert_eq!(check_pass(&previews, Some(&prod), &sign(&prod_pk8, &old).unwrap(), now), Err("pass expired".into()));
+        assert_eq!(check_pass(&prod, Side::Production, &sign(&prod_pk8, &old).unwrap(), now), Err("pass expired".into()));
     }
 
     #[test]

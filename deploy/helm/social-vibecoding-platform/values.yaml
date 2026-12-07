@@ -277,6 +277,10 @@ config:
   wasmProdPgHost: ""
   wasmRuntimeClass: kata
   wasmRunnerReplicas: 2
+  # Production's own runners, made only with wasmProduction "on": a second
+  # pool on the same Kata nodes, one a node, that alone holds the production
+  # pass key and serves switched apps (no preview ever runs on them).
+  wasmProdRunnerReplicas: 2
   # Empty: the runner's own default, warm instances (an app's instance serves
   # up to 200 of its requests and keeps its globals between them, as its
   # container does; runtime/wasm/README.md, "Warm instances"). 0: every

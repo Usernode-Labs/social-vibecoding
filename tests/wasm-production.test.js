@@ -605,34 +605,103 @@ test('a wake is refused while Wasm serves the app, the idle sweep never wakes it
   assert.equal(seen.length, 1, 'nothing read where Wasm in production is off');
 }));
 
-// ── Its own data service ───────────────────────────────────────────────
+// ── Its own pool: runners and data service ────────────────────────────
 
-test("production's data service has its own key, secret and mode, and the runners reach it only for production passes", () => {
+test("production has its own runners and data service: each holds only production's key, token and address, and no preview runs there", () => withEnv({ ...ON_ENV, WASM_TEST_HOOKS: '1' }, () => {
   const { wasmRunnerManifest, wasmDataManifest, wasmServiceManifests } = kubernetes._wasmManifestsForTest;
   const cfg = { generatedAppServiceAccount: 'social-generated-app', wasmRunnerImage: 'r@sha256:1', wasmDataImage: 'd@sha256:2',
-    wasmRuntimeClass: 'kata', wasmRunnerReplicas: 2 };
+    wasmRuntimeClass: 'kata', wasmRunnerReplicas: 2, wasmProdRunnerReplicas: 3 };
   const envOf = (deployment) => new Map(deployment.spec.template.spec.containers[0].env.map((e) => [e.name, e]));
+  const secretsOf = (env) => new Set([...env.values()].map((e) => e.valueFrom?.secretKeyRef?.name).filter(Boolean));
   const data = envOf(wasmDataManifest({ namespace: 'social-apps', cfg, name: production.DATA_NAME, pgHost: '10.0.0.9', pgPort: 5432, production: true }));
   assert.equal(data.get('WASM_DATA_MODE').value, 'production');
-  for (const key of ['WASM_PASS_PUBKEY', 'WASM_DB_SECRET']) {
-    assert.equal(data.get(key).valueFrom.secretKeyRef.name, 'usernode-wasm-prod-keys', `${key} from production's own Secret`);
-  }
+  assert.deepEqual(secretsOf(data), new Set(['usernode-wasm-prod-keys']), "production's data service reads production's own Secret alone");
   assert.equal(data.get('WASM_PG_HOST').value, '10.0.0.9');
   assert.equal(data.get('CAP').value, '40');
   const previewData = envOf(wasmDataManifest({ namespace: 'social-apps', cfg, name: previews.DATA_NAME, pgHost: '10.0.0.5', pgPort: 5432 }));
   assert.equal(previewData.has('WASM_DATA_MODE'), false);
-  assert.equal(previewData.get('WASM_DB_SECRET').valueFrom.secretKeyRef.name, 'usernode-wasm-keys');
+  assert.deepEqual(secretsOf(previewData), new Set(['usernode-wasm-keys']));
 
-  const runner = envOf(wasmRunnerManifest({ namespace: 'social-apps', cfg, name: previews.RUNNER_NAME, platformUrl: 'http://platform', prodDataName: production.DATA_NAME }));
-  assert.deepEqual(runner.get('WASM_PROD_PASS_PUBKEY').valueFrom.secretKeyRef, { name: 'usernode-wasm-keys', key: 'prod-pass-pubkey' });
-  assert.equal(runner.get('WASM_PROD_DATA_ADDR').value, `${production.DATA_NAME}-pods.social-apps.svc:3000`);
-  assert.equal(runner.has('WASM_PROD_DB_SECRET'), false, 'a runner never holds a database secret');
-  const off = envOf(wasmRunnerManifest({ namespace: 'social-apps', cfg, name: previews.RUNNER_NAME, platformUrl: 'http://platform' }));
-  assert.equal(off.has('WASM_PROD_PASS_PUBKEY') || off.has('WASM_PROD_DATA_ADDR'), false, 'both or neither: off, the runner refuses production passes');
+  // The previews' runners: the previews' key, data service and token, and
+  // nothing of production's.
+  const previewRunner = wasmRunnerManifest({ namespace: 'social-apps', cfg, name: previews.RUNNER_NAME, platformUrl: 'http://platform' });
+  const pr = envOf(previewRunner);
+  assert.deepEqual(secretsOf(pr), new Set(['usernode-wasm-keys']));
+  assert.equal(pr.get('WASM_DATA_ADDR').value, `${previews.DATA_NAME}-pods.social-apps.svc:3000`);
+  assert.equal([...pr.keys()].some((k) => k.startsWith('WASM_PROD_')), false, "a previews' runner never learns production's key or data service");
+  assert.equal(pr.get('WASM_TEST_HOOKS').value, '1');
+  assert.equal(previewRunner.spec.replicas, 2);
+
+  // Production's runners: production's key, data service and token, from
+  // production's Secret alone, never test hooks, a node each apart from
+  // the previews' (their anti-affinity counts only their own pool).
+  const prodRunner = wasmRunnerManifest({ namespace: 'social-apps', cfg, name: production.RUNNER_NAME, platformUrl: 'http://platform', production: true });
+  const r = envOf(prodRunner);
+  assert.equal(prodRunner.metadata.name, 'usernode-wasm-prod-runner');
+  assert.deepEqual(secretsOf(r), new Set(['usernode-wasm-prod-keys']));
+  assert.deepEqual(r.get('WASM_PROD_PASS_PUBKEY').valueFrom.secretKeyRef, { name: 'usernode-wasm-prod-keys', key: 'pass-pubkey' });
+  assert.equal(r.get('WASM_PROD_DATA_ADDR').value, `${production.DATA_NAME}-pods.social-apps.svc:3000`);
+  assert.deepEqual(r.get('WASM_RUNNER_TOKEN').valueFrom.secretKeyRef, { name: 'usernode-wasm-prod-keys', key: 'runner-token' });
+  assert.equal(r.has('WASM_PASS_PUBKEY') || r.has('WASM_DATA_ADDR'), false, 'the runner refuses both sides at once');
+  assert.equal([...r.keys()].some((k) => /DB_SECRET/.test(k)), false, 'a runner never holds a database secret');
+  assert.equal(r.get('WASM_TEST_HOOKS').value, '0', 'never on production, whatever the deploy says');
+  assert.equal(prodRunner.spec.replicas, 3);
+  assert.equal(prodRunner.spec.template.spec.runtimeClassName, 'kata');
+  const apart = prodRunner.spec.template.spec.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution[0];
+  assert.deepEqual(apart.labelSelector.matchLabels, { 'social.usernode.io/runtime-name': production.RUNNER_NAME });
+  assert.deepEqual(prodRunner.spec.selector.matchLabels, { 'social.usernode.io/runtime-name': production.RUNNER_NAME });
 
   const names = (production_) => wasmServiceManifests('social-apps', { production: production_ }).map((s) => s.metadata.name);
-  assert.deepEqual(names(true).filter((n) => !names(false).includes(n)), [production.DATA_NAME, `${production.DATA_NAME}-pods`]);
-});
+  assert.deepEqual(names(true).filter((n) => !names(false).includes(n)),
+    [production.RUNNER_NAME, production.DATA_NAME, `${production.RUNNER_NAME}-pods`, `${production.DATA_NAME}-pods`]);
+}));
+
+test("production's builds, setups and module reads go to production's runners with production's own token", () => withEnv({ ...ON_ENV, WASM_RUNNER_TOKEN: 't'.repeat(40) }, async () => {
+  const token = production.runnerToken();
+  assert.match(token, /^[0-9a-f]{64}$/);
+  assert.notEqual(token, process.env.WASM_RUNNER_TOKEN);
+  const der = prodKey.privateKey.export({ format: 'der', type: 'pkcs8' });
+  assert.equal(token, crypto.createHmac('sha256', der).update('usernode-wasm-prod-runner-token').digest('hex'),
+    'derived from the production pass key, which no runner holds');
+  assert.equal(kubernetes.wasmRunnerOrigin(ON, { production: true }), 'http://usernode-wasm-prod-runner.social-apps.svc:3000');
+  assert.equal(kubernetes.wasmRunnerOrigin(ON), `http://${previews.RUNNER_NAME}.social-apps.svc:3000`);
+
+  const runtime = require('../src/services/wasm-runtime');
+  const sent = [];
+  const realFetch = global.fetch;
+  global.fetch = async (url, init) => {
+    sent.push({ url: String(url), auth: init.headers.authorization });
+    if (String(url).endsWith('/_wasm/setup')) return new Response(JSON.stringify({ ok: true, ms: 5 }), { status: 200 });
+    return new Response(Buffer.from('module'), { status: 200 });
+  };
+  try {
+    const noWasm = { ...ON, wasmPreviews: { mode: 'off' } }; // ensureWasmBackends makes nothing here
+    const pool = { query: async () => ({ rows: [] }) };
+    await runtime.buildModule(noWasm, pool, { app: { id: 7 }, archive: Buffer.from('tar'), production: true });
+    await runtime.runSetup(noWasm, 'pass', { production: true });
+    await runtime.buildModule(noWasm, pool, { app: { id: 7 }, archive: Buffer.from('tar') });
+  } finally { global.fetch = realFetch; }
+  assert.deepEqual(sent, [
+    { url: 'http://usernode-wasm-prod-runner.social-apps.svc:3000/_wasm/build', auth: `Bearer ${token}` },
+    { url: 'http://usernode-wasm-prod-runner.social-apps.svc:3000/_wasm/setup', auth: `Bearer ${token}` },
+    { url: `http://${previews.RUNNER_NAME}.social-apps.svc:3000/_wasm/build`, auth: `Bearer ${'t'.repeat(40)}` },
+  ]);
+
+  // The module reads take either pool's token, and nothing else.
+  const routes = require('../src/routes/wasm-internal')(ON);
+  const handler = routes.stack.find((l) => l.route?.path === '/internal/wasm/modules/:sha256').route.stack[0].handle;
+  const status = async (authorization) => {
+    let code = null;
+    const res = { status(c) { code = c; return this; }, end() { return this; }, set() { return this; }, send() { code = code || 200; return this; } };
+    // Not a hash: a let-in read answers 404 without asking the database.
+    await handler({ headers: { authorization }, params: { sha256: 'nope' } }, res);
+    return code;
+  };
+  assert.equal(await status(`Bearer ${'x'.repeat(40)}`), 401);
+  assert.equal(await status('Bearer '), 401);
+  assert.equal(await status(`Bearer ${token}`), 404);
+  assert.equal(await status(`Bearer ${'t'.repeat(40)}`), 404);
+}));
 
 test('the wasm-production clock job switches apps one target at a time, on the newest build only', async () => {
   const { JOBS } = require('../src/workflow/clock/services.ts');

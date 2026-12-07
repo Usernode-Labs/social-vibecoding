@@ -4,19 +4,27 @@ use anyhow::{bail, Context, Result};
 use std::path::PathBuf;
 use std::time::Duration;
 
+/// Which pool a runner is in, and so whose passes it takes and which data
+/// service its database calls go to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    /// Twins of proposals: `WASM_PASS_PUBKEY` and `WASM_DATA_ADDR`.
+    Preview,
+    /// Switched apps: `WASM_PROD_PASS_PUBKEY` and `WASM_PROD_DATA_ADDR`.
+    Production,
+}
+
 pub struct Config {
     pub port: u16,
+    /// Whose passes this runner serves (README.md, "Production"): the
+    /// previews' pool or production's, never both. It holds that side's
+    /// pass key and data service address and no other.
+    pub side: Side,
     pub pass_pubkey: String,
     pub runner_token: String,
     /// Where modules are fetched by hash (`GET {url}/<sha256>`); None: only modules built here.
     pub module_url: Option<String>,
     pub data_addr: String,
-    /// Production (README.md, "Production"): passes signed with the
-    /// production key, which only the production data service at
-    /// `prod_data_addr` serves. Both or neither: None, this runner refuses
-    /// production passes (they do not check against the previews' key).
-    pub prod_pass_pubkey: Option<String>,
-    pub prod_data_addr: Option<String>,
     pub jwt_public_key: Option<String>,
     pub guest_jwt_public_key: Option<String>,
     pub workers: usize,
@@ -106,23 +114,47 @@ fn pem(k: &str) -> Option<String> {
     std::env::var(k).ok().map(|v| v.replace("\\n", "\n")).filter(|v| v.contains("-----BEGIN"))
 }
 
+type Pair = (Option<String>, Option<String>);
+
+/// The runner's side from the two pairs of settings: exactly one pair, whole.
+/// A runner with both would hold the production key beside previews'
+/// modules, which is what production's own pool is for (README.md,
+/// "Production").
+fn side_of(previews: Pair, production: Pair) -> Result<(Side, String, String)> {
+    let some = |p: &Pair| p.0.is_some() || p.1.is_some();
+    match (some(&previews), some(&production)) {
+        (true, true) => bail!("a runner serves previews or production, never both: set WASM_PASS_PUBKEY and WASM_DATA_ADDR, or WASM_PROD_PASS_PUBKEY and WASM_PROD_DATA_ADDR"),
+        (false, false) => bail!("WASM_PASS_PUBKEY is not set (or WASM_PROD_PASS_PUBKEY, for production's runners)"),
+        (true, false) => match previews {
+            (Some(k), Some(a)) => Ok((Side::Preview, k, a)),
+            (None, _) => bail!("WASM_PASS_PUBKEY is not set"),
+            (_, None) => bail!("WASM_DATA_ADDR is not set"),
+        },
+        (false, true) => match production {
+            (Some(k), Some(a)) => Ok((Side::Production, k, a)),
+            (None, _) => bail!("WASM_PROD_PASS_PUBKEY is not set"),
+            (_, None) => bail!("WASM_PROD_DATA_ADDR is not set"),
+        },
+    }
+}
+
 impl Config {
     pub fn from_env() -> Result<Self> {
         let epoch_ms: u64 = num("EPOCH_MS", 10)?;
         if epoch_ms == 0 {
             bail!("EPOCH_MS must be at least 1");
         }
-        if var("WASM_PROD_PASS_PUBKEY").is_some() != var("WASM_PROD_DATA_ADDR").is_some() {
-            bail!("WASM_PROD_PASS_PUBKEY and WASM_PROD_DATA_ADDR are set together, or neither");
-        }
+        let (side, pass_pubkey, data_addr) = side_of(
+            (var("WASM_PASS_PUBKEY"), var("WASM_DATA_ADDR")),
+            (var("WASM_PROD_PASS_PUBKEY"), var("WASM_PROD_DATA_ADDR")),
+        )?;
         Ok(Config {
             port: num("PORT", 3000)?,
-            pass_pubkey: var("WASM_PASS_PUBKEY").context("WASM_PASS_PUBKEY is not set")?,
+            side,
+            pass_pubkey,
             runner_token: var("WASM_RUNNER_TOKEN").context("WASM_RUNNER_TOKEN is not set")?,
             module_url: var("WASM_MODULE_URL").map(|u| u.trim_end_matches('/').to_string()),
-            data_addr: var("WASM_DATA_ADDR").context("WASM_DATA_ADDR is not set")?,
-            prod_pass_pubkey: var("WASM_PROD_PASS_PUBKEY"),
-            prod_data_addr: var("WASM_PROD_DATA_ADDR"),
+            data_addr,
             jwt_public_key: pem("USERNODE_JWT_PUBLIC_KEY"),
             guest_jwt_public_key: pem("USERNODE_GUEST_JWT_PUBLIC_KEY"),
             workers: num("WORKERS", std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2))?.max(1),
@@ -183,5 +215,32 @@ impl Config {
             stream_heartbeat: Duration::from_secs(num("WASM_STREAM_HEARTBEAT_S", 15)?.max(1)),
             stream_max_age: Duration::from_secs(num("WASM_STREAM_MAX_S", 1800)?.max(1)),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pair(k: Option<&str>, a: Option<&str>) -> Pair {
+        (k.map(str::to_string), a.map(str::to_string))
+    }
+
+    #[test]
+    fn a_runner_serves_one_side() {
+        let none = pair(None, None);
+        let (side, k, a) = side_of(pair(Some("pk"), Some("data:3000")), none.clone()).unwrap();
+        assert_eq!((side, k.as_str(), a.as_str()), (Side::Preview, "pk", "data:3000"));
+        let (side, k, a) = side_of(none.clone(), pair(Some("prod"), Some("prod-data:3000"))).unwrap();
+        assert_eq!((side, k.as_str(), a.as_str()), (Side::Production, "prod", "prod-data:3000"));
+        // Never both, even one setting of the other side.
+        let e = side_of(pair(Some("pk"), Some("data:3000")), pair(Some("prod"), None)).unwrap_err().to_string();
+        assert!(e.contains("never both"), "{e}");
+        let e = side_of(pair(None, Some("data:3000")), pair(Some("prod"), Some("prod-data:3000"))).unwrap_err().to_string();
+        assert!(e.contains("never both"), "{e}");
+        // A side's pair is whole.
+        assert!(side_of(pair(Some("pk"), None), none.clone()).unwrap_err().to_string().contains("WASM_DATA_ADDR"));
+        assert!(side_of(none.clone(), pair(None, Some("prod-data:3000"))).unwrap_err().to_string().contains("WASM_PROD_PASS_PUBKEY"));
+        assert!(side_of(none.clone(), none).is_err());
     }
 }

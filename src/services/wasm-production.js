@@ -1,8 +1,9 @@
 'use strict';
 
 // Wasm in production (runtime/wasm/README.md, "Production"): an admin
-// switches an app, one at a time, from its own container to the shared Wasm
-// runners, which previews already use (services/wasm-previews.js). Only apps
+// switches an app, one at a time, from its own container to production's
+// Wasm runners, a pool of their own beside the previews' ones
+// (services/wasm-previews.js): no preview ever runs on them. Only apps
 // that gave the same answers on both in the side-by-side check are meant to
 // be listed; nothing here decides that.
 //
@@ -13,11 +14,11 @@
 //                (routes/admin.js); the `wasm-production` clock job does
 //                the rest (src/workflow/clock/services.ts).
 //   SWITCHING ON the commit production runs (apps.main_sha) is checked out,
-//                built into a module on a runner, the app's database gets
+//                built into a module on production's runners, the app's database gets
 //                the data service's login, and its setup code runs once
 //                against it, as a container's does at every boot. Only then
-//                does the row say 'wasm', which routes its address to the
-//                runners (edge-gate.js), and once the gates have heard it the
+//                does the row say 'wasm', which routes its address to
+//                production's runners (edge-gate.js), and once the gates have heard it the
 //                container is put to sleep (production-sleep.hold).
 //   RELEASES     a switched app's new commit is applied to its container
 //                asleep (staging.js, `asleepAt`), and the clock job builds
@@ -34,11 +35,13 @@
 //                sleeping app wakes today. Both runtimes use the one
 //                database, so nothing written on either is lost.
 //   THE PASS     signed with WASM_PROD_PASS_KEY, apart from the previews'
-//                key, naming the app's production database. Runners check
-//                it with the production key's public half and send its
-//                database calls to the production data service, which
-//                checks it again with that key alone, so no preview pass
-//                opens a production database and no production pass a twin.
+//                key, naming the app's production database. Production's
+//                runners, which have no other key, check it with its public
+//                half and send its database calls to the production data
+//                service, which checks it again with that key alone, so no
+//                preview pass opens a production database and no production
+//                pass a twin. The platform calls those runners with a token
+//                of their own (runnerToken), which no previews' runner has.
 //   THE LOGIN    `<db>_wasm` on the main server (db-manager.ensureWasmLogin),
 //                its password derived from the database name with
 //                WASM_PROD_DB_SECRET: it may only become the database's
@@ -60,7 +63,8 @@ const path = require('path');
 const log = require('./logger');
 const previews = require('./wasm-previews');
 
-// The production data service, beside the previews' one (kubernetes.js).
+// Production's runners and data service, beside the previews' ones (kubernetes.js).
+const RUNNER_NAME = 'usernode-wasm-prod-runner';
 const DATA_NAME = 'usernode-wasm-prod-data';
 const MAX_APPS = 20;
 // How long the gate's answer for a production address may be kept.
@@ -185,6 +189,18 @@ function passKey() {
 /** The raw 32-byte public half, base64: what runners and the production data service check with. */
 function passPublicKey() {
   return rawPublic(passKey());
+}
+
+/**
+ * Production's runners' token, between them and the platform (build, setup,
+ * and their module reads): an HMAC of a fixed name with the production pass
+ * key, which only the platform holds. The previews' runners have their own
+ * (WASM_RUNNER_TOKEN) and can derive nothing from it, so one of them that
+ * reached production's runners still could not have them build or set up.
+ */
+function runnerToken() {
+  const der = passKey().export({ format: 'der', type: 'pkcs8' });
+  return crypto.createHmac('sha256', der).update('usernode-wasm-prod-runner-token').digest('hex');
 }
 
 /**
@@ -578,14 +594,14 @@ function stylesheetVerdict(built) {
 
 async function runSetup(config, { app, db, moduleHash }) {
   const pass = signPass({ appId: app.id, moduleHash, db, scope: 'setup', env: appEnv(app) });
-  return require('./wasm-runtime').runSetup(config, pass, { what: 'Its' });
+  return require('./wasm-runtime').runSetup(config, pass, { what: 'Its', production: true });
 }
 
 const DEFAULT_DEPS = Object.freeze({
   checkout: checkoutCommit,
   needs,
   stylesheet: productionStylesheet,
-  build: (config, pool, options) => require('./wasm-runtime').buildModule(config, pool, options),
+  build: (config, pool, options) => require('./wasm-runtime').buildModule(config, pool, { ...options, production: true }),
   makeLogin,
   setup: runSetup,
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
@@ -665,9 +681,9 @@ function _resetForTest() {
 }
 
 module.exports = {
-  DATA_NAME, MAX_APPS, CACHE_TTL_MS, SETTLE_MS, INCIDENT_KIND,
+  RUNNER_NAME, DATA_NAME, MAX_APPS, CACHE_TTL_MS, SETTLE_MS, INCIDENT_KIND,
   servingState, deployState, configured, isProductionDb, productionDb, appEnv,
-  signPass, passPublicKey, dbSecret, dbPassword, makeLogin,
+  signPass, passPublicKey, runnerToken, dbSecret, dbPassword, makeLogin,
   servingFor, heldIds,
   validate, refusal, adminPayload, applyList, retry, switchOff, fallBack,
   look, switchApp, stylesheetVerdict, needs,

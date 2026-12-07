@@ -51,7 +51,10 @@ const SETUP_TIMEOUT_MS = 60000;
 function kubernetes() { return require('./kubernetes'); }
 function dbManager() { return require('./db-manager'); }
 
-function runnerToken() {
+// The token of a pool's runners: the previews' (WASM_RUNNER_TOKEN) or
+// production's own (wasm-production.runnerToken).
+function runnerToken({ production = false } = {}) {
+  if (production) return require('./wasm-production').runnerToken();
   const token = process.env.WASM_RUNNER_TOKEN || '';
   if (token.length < 32) throw new Error('WASM_RUNNER_TOKEN is not set (32 characters at least)');
   return token;
@@ -92,17 +95,19 @@ async function readReason(res) {
  * (an npm package the adapters do not cover, a syntax error) throws with
  * `wasmBuild: true` and the runner's reason.
  */
-async function buildModule(config, pool, { app, sourceDir = null, archive = null, stylesheet = null, signal = null }) {
+async function buildModule(config, pool, { app, sourceDir = null, archive = null, stylesheet = null, signal = null, production = false }) {
   const started = Date.now();
-  await untilAborted(kubernetes().ensureWasmBackends(config), signal);
+  await untilAborted(production ? kubernetes().ensureWasmProduction(config) : kubernetes().ensureWasmBackends(config), signal);
   if (!archive) archive = await sourceArchive(sourceDir);
   // The stylesheet, when there is one, goes first and the runner places it
   // (runtime/wasm/README.md, "Build"): the platform writes nothing into the tree.
   const css = stylesheet && stylesheet.length ? stylesheet : null;
-  const res = await fetch(`${kubernetes().wasmRunnerOrigin(config)}/_wasm/build`, {
+  // Production's modules are built on production's runners only: no
+  // previews' runner, which runs unvoted code, ever makes one.
+  const res = await fetch(`${kubernetes().wasmRunnerOrigin(config, { production })}/_wasm/build`, {
     method: 'POST',
     headers: {
-      authorization: `Bearer ${runnerToken()}`, 'content-type': 'application/gzip',
+      authorization: `Bearer ${runnerToken({ production })}`, 'content-type': 'application/gzip',
       ...(css ? { 'x-wasm-stylesheet-length': String(css.length) } : {}),
     },
     body: css ? Buffer.concat([css, archive]) : archive,
@@ -241,10 +246,10 @@ async function prepareTwin(config, { app, sessionId, db, cloned, moduleHash, hos
  * { ok: true, ms, statements }; throws, worded with `what`, for a setup that
  * failed or did not run.
  */
-async function runSetup(config, pass, { signal = null, what = 'The' } = {}) {
-  const res = await fetch(`${kubernetes().wasmRunnerOrigin(config)}/_wasm/setup`, {
+async function runSetup(config, pass, { signal = null, what = 'The', production = false } = {}) {
+  const res = await fetch(`${kubernetes().wasmRunnerOrigin(config, { production })}/_wasm/setup`, {
     method: 'POST',
-    headers: { authorization: `Bearer ${runnerToken()}`, 'x-usernode-pass': pass },
+    headers: { authorization: `Bearer ${runnerToken({ production })}`, 'x-usernode-pass': pass },
     signal: anySignal([AbortSignal.timeout(SETUP_TIMEOUT_MS), signal]),
   });
   if (!res.ok) throw new Error(`${what} setup failed: ${await readReason(res)}`);

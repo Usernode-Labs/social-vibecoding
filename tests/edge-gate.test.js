@@ -832,9 +832,10 @@ test('asked by the Kubernetes gate, a 2xx names the app’s Service', async () =
   assert.equal((await gate({ host: PUB_HOST })).headers['x-usernode-upstream'], undefined);
 });
 
-test('a production app switched to Wasm goes to the runners with a production pass, and wakes nothing', async (t) => {
+test("a production app switched to Wasm goes to production's own runners with a production pass, and wakes nothing", async (t) => {
   const wasmProduction = require('../src/services/wasm-production');
-  const { RUNNER_NAME } = require('../src/services/wasm-previews');
+  const { RUNNER_NAME } = wasmProduction;
+  assert.notEqual(RUNNER_NAME, require('../src/services/wasm-previews').RUNNER_NAME, "never the previews' runners");
   const prodKey = crypto.generateKeyPairSync('ed25519');
   const saved = process.env.WASM_PROD_PASS_KEY;
   process.env.WASM_PROD_PASS_KEY = prodKey.privateKey.export({ format: 'pem', type: 'pkcs8' }).toString();
