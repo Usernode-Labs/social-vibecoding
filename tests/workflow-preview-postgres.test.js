@@ -15,6 +15,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const { Pool } = require('pg');
+const { waitFor, within } = require('./lib/wait-for');
 const { createRuntime } = require('../src/workflow/kernel/index.ts');
 const { preview, sessionKey, MACHINE, WORK, attemptDb } = require('../src/workflow/preview/machine.ts');
 const { PROCESS_PRESENCE_LOCK } = require('../src/workflow/rules/presence.ts');
@@ -118,7 +119,7 @@ test('preview machine against the full PostgreSQL schema', { timeout: 120000 }, 
     'SELECT * FROM wf_instances WHERE machine = $1 AND key = $2', [MACHINE, sessionKey(s.id)])).rows[0];
   const workOf = async (s, kind) => (await pool.query(
     `SELECT kind, work_key, input, status, result, due_at FROM wf_work WHERE machine = $1 AND key = $2 AND ($3::text IS NULL OR kind = $3)
-      ORDER BY created_at, work_key`, [MACHINE, sessionKey(s.id), kind || null])).rows;
+      ORDER BY created_at, id`, [MACHINE, sessionKey(s.id), kind || null])).rows;
 
   // What browsers heard: the pushes each transition published.
   const pushed = [];
@@ -131,19 +132,26 @@ test('preview machine against the full PostgreSQL schema', { timeout: 120000 }, 
     maxAttempts: 2, backoffMs: () => 0, leaseMs: 600,
     async run({ input, key, signal }) {
       work.calls.push({ kind, key, input });
-      const hold = work.holds.get(kind);
-      if (hold) {
-        await Promise.race([hold.promise, new Promise((r) => signal.addEventListener('abort', r, { once: true }))]);
+      const holding = work.holds.get(kind);
+      if (holding) {
+        // The test that holds this kind waits on `started` before it acts, so
+        // it acts on a handler that is really inside the call, never on a
+        // fixed pause that a slow claim can outlast.
+        holding.started();
+        await Promise.race([holding.promise, new Promise((r) => signal.addEventListener('abort', r, { once: true }))]);
       }
       const a = work.answer.get(kind);
       return typeof a === 'function' ? a(input) : (a ?? { ok: true });
     },
   });
+  // Keep a kind running until the test releases it, and say when its handler
+  // has started: `{ started, release }`.
   const hold = (kind) => {
-    let release;
+    let release, started;
     const promise = new Promise((r) => { release = r; });
-    work.holds.set(kind, { promise });
-    return () => { work.holds.delete(kind); release(); };
+    const began = new Promise((r) => { started = r; });
+    work.holds.set(kind, { promise, started });
+    return { started: began, release: () => { work.holds.delete(kind); release(); } };
   };
   const prepareOk = (input) => ({
     ok: true, url: `https://pv--s${input.sessionId}.apps.test`, runtimeKind: 'kubernetes',
@@ -174,11 +182,29 @@ test('preview machine against the full PostgreSQL schema', { timeout: 120000 }, 
   let rk = 0;
   const send = (s, type, payload = {}, source = { kind: 'system' }) => rt.append(machine, sessionKey(s.id), { type, payload },
     { requestKey: `t-${++rk}`, source, appId: s.app_id });
+  // Run the machine until nothing is left to apply or to claim. An event the
+  // kernel put in backoff after a database timeout is waited out: its
+  // retry_at says when it is due, and the assertions below must read the
+  // machine after it, never a state that is only half-applied. The bounds
+  // are guards, and reaching one is a failure with a name, never a quiet
+  // return that leaves the rest of the test reading a half-settled database
+  // (a normal run needs five rounds at most).
   const settle = async () => {
-    for (let i = 0; i < 20; i++) {
+    const deadline = Date.now() + 60000;
+    for (let i = 0; i < 200; i++) {
+      if (Date.now() > deadline) break;
       await rt.drain();
-      if (!(await rt.runServices())) { await rt.drain(); return; }
+      if (await rt.runServices()) continue;
+      await rt.drain();
+      const { rows: [backoff] } = await pool.query(
+        `SELECT min(retry_at) AS at FROM wf_events WHERE machine = $1 AND status = 'pending' AND retry_at IS NOT NULL`,
+        [MACHINE]);
+      if (!backoff.at) return;
+      const wait = new Date(backoff.at).getTime() - Date.now();
+      const nap = Math.min(Math.max(wait, 0) + 5, 10000);
+      await new Promise((r) => setTimeout(r, nap));
     }
+    throw new Error('the preview machine did not settle: an event is still pending after its backoff');
   };
   const outcome = async (id) => (await pool.query('SELECT result, reason, state_after, emitted FROM wf_events WHERE id = $1', [id])).rows[0];
   // Bring an instance's deadline forward, as the pipeline would write it.
@@ -242,11 +268,12 @@ test('preview machine against the full PostgreSQL schema', { timeout: 120000 }, 
     const { requestWake } = require('../src/workflow/preview/wake.ts');
     let finished = false;
     const result = requestWake(rt, pool, { sessionId: s.id, appId: s.app_id, reason: 'preview-click', repairRoute: false },
-      { waitMs: 2000, pollMs: 5 }).finally(() => { finished = true; });
-    for (let n = 0; n < 100 && !finished; n++) {
-      await settle();
-      await new Promise(resolve => setImmediate(resolve));
-    }
+      { waitMs: 15000, pollMs: 5 }).finally(() => { finished = true; });
+    // Drive the machine until the wake has answered: what the test waits for
+    // is the receipt, not a number of turns that a slow database can use up
+    // before the wake is even queued.
+    await waitFor(async () => { await settle(); return finished; },
+      { label: 'the requested wake to answer', timeoutMs: 20000, everyMs: 1 });
     assert.deepEqual(await result, { status: 'woke', ms: 10 });
     const after = await instance(s);
     assert.deepEqual(after.data.serving, before.data.serving);
@@ -257,11 +284,11 @@ test('preview machine against the full PostgreSQL schema', { timeout: 120000 }, 
 
   await t.test('P2 the same head joins; a stale producer is refused; a newer head cancels the attempt and retires it', async () => {
     const s = await proposal(await app(), { status: 'active' });
-    const release = hold(WORK.prepare);
+    const held = hold(WORK.prepare);
     await submit(s, SHA('a'));
     await rt.drain();
     const running = rt.runServices();
-    await new Promise((r) => setTimeout(r, 50));
+    await within(held.started, 10000, 'the first build to start');   // so the newer head cancels a running one
     const again = await submit(s, SHA('a'));
     await rt.drain();
     assert.equal((await outcome(again)).reason, 'same_head');
@@ -269,7 +296,7 @@ test('preview machine against the full PostgreSQL schema', { timeout: 120000 }, 
     await rt.drain();
     assert.equal((await outcome(newer)).state_after, 'preparing');
     await running;   // the held handler saw its signal abort
-    release();
+    held.release();
     const prepares = await workOf(s, WORK.prepare);
     assert.deepEqual(prepares.map((w) => [w.work_key, w.status, w.result]),
       [['prepare:1', 'settled', { cancelled: true }], ['prepare:2', 'queued', null]]);
@@ -293,12 +320,12 @@ test('preview machine against the full PostgreSQL schema', { timeout: 120000 }, 
     await rt.runServices();   // prepare
     await rt.drain();
     assert.equal((await instance(s)).state, 'checking');
-    const release = hold(WORK.run);
+    const held = hold(WORK.run);
     const running = rt.runServices();
-    await new Promise((r) => setTimeout(r, 50));
+    await within(held.started, 10000, 'the checks run to start');   // so the newer head cancels a running one
     await submit(s, SHA('b'));
     await rt.drain();
-    release();
+    held.release();
     await running;
     const cancels = await workOf(s, WORK.cancel);
     assert.equal(cancels.length, 1);
@@ -854,14 +881,14 @@ test('preview machine against the full PostgreSQL schema', { timeout: 120000 }, 
 
   await t.test('P15 an admin ends a build or a run that never answers', async () => {
     const s = await proposal(await app(), { pin: SHA('a') });
-    const release = hold(WORK.prepare);
+    const held = hold(WORK.prepare);
     await submit(s, SHA('a'));
     await rt.drain();
     const running = rt.runServices();
-    await new Promise((r) => setTimeout(r, 50));
+    await within(held.started, 10000, 'the build to start');   // so the admin ends a running one
     const end = await send(s, 'AdminEnd', {}, { kind: 'admin' });
     await rt.drain();
-    release();
+    held.release();
     await running;
     assert.equal((await outcome(end)).state_after, 'failed');
     assert.equal((await row(s.id)).check_error_detail, 'An admin ended the build');
@@ -1045,16 +1072,16 @@ test('preview machine against the full PostgreSQL schema', { timeout: 120000 }, 
     const s = await proposal(await app(), { status: 'active' });
     await submit(s, SHA('1'));
     await settle();
-    const release = hold(WORK.prepare);
+    const held = hold(WORK.prepare);
     await submit(s, SHA('2'));
     await rt.drain();
     const running = rt.runServices();
-    await new Promise((r) => setTimeout(r, 50));
+    await within(held.started, 10000, 'the build to start');   // so the exit retires a running one
     work.answer.set(WORK.retire, { closed: false });
     await pool.query(`UPDATE chat_sessions SET status = 'archived' WHERE id = $1`, [s.id]);
     await send(s, 'RetireRequested', { reason: 'archived', terminal: true });
     await rt.drain();
-    release();
+    held.release();
     await running;
     await settle();
     let i = await instance(s);
