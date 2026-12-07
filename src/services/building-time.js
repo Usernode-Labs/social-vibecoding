@@ -25,7 +25,7 @@ const REQUESTS_SQL = `
          MAX(q.issue_title) AS title,
          BOOL_OR(r.payer_user_id = $1 AND q.user_id IS DISTINCT FROM $1) AS asked,
          COUNT(*)::int AS runs,
-         SUM(COALESCE(r.cost_usd, 0) + COALESCE(r.build_cost_usd, 0))::float8 AS usd,
+         SUM(COALESCE(r.cost_usd, 0) + GREATEST(COALESCE(r.build_cost_usd, 0), COALESCE(r.live_cost_usd, 0)))::float8 AS usd,
          MAX(r.created_at) AS last_at
     FROM homeroom_bot_runs r
     JOIN apps a ON a.id = r.app_id
@@ -34,6 +34,18 @@ const REQUESTS_SQL = `
    GROUP BY a.slug, a.name, r.issue_number
    ORDER BY usd DESC, last_at DESC
    LIMIT $3`;
+
+// #7484: the part of the week that a still-running build has spent past
+// what is charged on its run so far. `build_cost_usd` is written only when
+// a build ends (or when a plan is recorded), so while one runs the display
+// sums `live_cost_usd` instead; this is the difference added to the week's
+// spend. The allowance's own rule (homeroom-bot-dm.js weeklySpentCents)
+// never reads it: only the display moves.
+const LIVE_EXTRA_SQL = `
+  SELECT COALESCE(SUM(GREATEST(COALESCE(r.live_cost_usd, 0) - COALESCE(r.build_cost_usd, 0), 0)), 0)::float8 AS usd
+    FROM homeroom_bot_runs r
+    LEFT JOIN homeroom_bot_requesters q ON q.app_id = r.app_id AND q.issue_number = r.issue_number
+   WHERE r.charged AND COALESCE(r.payer_user_id, q.user_id) = $1 AND r.created_at >= $2`;
 
 // A share to three places: enough to say "Under 1%", nothing finer.
 const share = (part, whole) => (whole > 0 ? Math.round((part / whole) * 1000) / 1000 : 0);
@@ -75,12 +87,17 @@ async function weekFor(pool, userId, deps = {}) {
   const limits = deps.limits || require('./limits');
   const settings = deps.settings || await require('./homeroom-bot').readSettings(pool);
   const weekStart = limits.weekStartUtc();
-  const [capCents, spentCents, { rows }] = await Promise.all([
+  const [capCents, spentCents, { rows }, { rows: [live] = [] }] = await Promise.all([
     dm.weeklyCapCents(pool, settings, userId),
     dm.weeklySpentCents(pool, userId),
     pool.query(REQUESTS_SQL, [userId, weekStart, MAX_REQUESTS]),
+    pool.query(LIVE_EXTRA_SQL, [userId, weekStart]),
   ]);
-  return weekView({ capCents, spentCents, rows, resetsAt: limits.weeklyResetAt() });
+  // The requests' own rows already count a running build's spend
+  // (REQUESTS_SQL), so the week takes the same difference to stay in step
+  // with them.
+  const liveCents = Math.round((Number(live?.usd) || 0) * 100);
+  return weekView({ capCents, spentCents: spentCents + liveCents, rows, resetsAt: limits.weeklyResetAt() });
 }
 
 /**

@@ -55,6 +55,7 @@ const repoRef = require('./repo-ref');
 const log = require('./logger');
 const githubBudget = require('./github-budget');
 const live = require('./homeroom-bot-live');
+const buildingTimeLive = require('./building-time-live');
 const followup = require('./homeroom-bot-followup');
 const { parseParts, stripPartMarkers, checkParts } = require('./homeroom-bot-prompt-parts');
 const durableSteps = require('./durable-steps');
@@ -7926,6 +7927,7 @@ async function recordLiveBuild(pool, runId, built, model = null) {
         SET build_ok = $2, build_error = $3,
             build_branch = COALESCE($4, build_branch), build_sha = COALESCE($5, build_sha),
             build_commits = COALESCE($6, build_commits), build_cost_usd = COALESCE($7, build_cost_usd),
+            live_cost_usd = NULL,
             build_session_id = COALESCE(build_session_id, $8), build_spec_md = COALESCE($9, build_spec_md),
             build_model = COALESCE($10, build_model), build_no_change = COALESCE($11::jsonb, build_no_change)
       WHERE id = $1 AND (proposal_session_id IS NULL OR proposal_session_id = $8)`,
@@ -7939,6 +7941,9 @@ async function recordLiveBuild(pool, runId, built, model = null) {
       // nudge (homeroom-bot-live.js buildNudgePrompt).
       built.noChange ? JSON.stringify(built.noChange) : null],
   ).catch((err) => log.warn('homeroom-bot', 'Could not record the live build on its run', { runId, err: err.message }));
+  // #7484: the build's charged cost is now on the run and the running figure
+  // is cleared, so the payer's card settles on exactly what it was charged.
+  void buildingTimeLive.publish(pool, runId);
 }
 
 /**
@@ -9738,6 +9743,8 @@ async function planBeforeBuilding({
       buildNote: `${parsed.buildNote || ''}${planChoicesNote(questions)}`,
       ...recipeBudgets(app, config, turnBudgetMs, { recipe }), model, specModel, deps: { ...deps, durable: planSteps.scope('plan') },
       platformRepo: isPlatformRepo(app, config), planOnly: true,
+      // #7484: the plan's spend shows on the payer's figure as it is written.
+      onCost: (usd) => void buildingTimeLive.noteRunCost(pool, runId, usd),
       locale: requester?.locale || null,
       skipCheck: () => whyNotBuild(pool, { runId, botId: bot.id, appId: app.id, issueNumber, github, repo }),
       origin: { lane: 'live', runId },
@@ -9784,7 +9791,7 @@ async function planBeforeBuilding({
   const { rowCount } = await planSteps.once('plan_recorded', async () => ({ rowCount: (await pool.query(
     `UPDATE homeroom_bot_runs
         SET live_build_waiting_at = NULL, awaiting_go_at = NOW(), plan = $2::jsonb, plan_send_attempts = 0, plan_unsent_at = NULL,
-            build_spec_md = $3, build_cost_usd = $4, build_model = COALESCE($5, build_model)
+            build_spec_md = $3, build_cost_usd = $4, live_cost_usd = NULL, build_model = COALESCE($5, build_model)
       WHERE id = $1 AND build_ok IS NULL AND build_session_id IS NULL AND proposal_session_id IS NULL
         AND awaiting_go_at IS NULL`,
     [runId, JSON.stringify(shown), drafted.specMd, Number.isFinite(drafted.costUsd) ? drafted.costUsd : null, specModel || model || null],
@@ -9794,6 +9801,9 @@ async function planBeforeBuilding({
     return { rowCount: 0 };
   })).rowCount }));
   if (!rowCount) return 'already_built';
+  // #7484: the plan's charged cost is now on the run, so the running figure
+  // that stood in for it is cleared; push the figure it settles on.
+  void buildingTimeLive.publish(pool, runId);
   if (shown.spec) await live.shareSpecVersion(pool, shown.spec.sessionId, shown.spec.version).catch(() => {});
   // Their DM first, so the request's post does not ring them twice.
   const dmSvc = deps.dm || require('./homeroom-bot-dm');
@@ -10287,6 +10297,11 @@ async function buildLive({
     const buildArgs = {
       pool, config, bot, app, repo, issueNumber, issue, seed, buildNote,
       ...recipeBudgets(app, config, turnBudgetMs, { firstVersion, recipe }), model, specModel, deps, onSpec, proposalCeiling,
+      // #7484: a live build reports its running cost so the payer's Settings
+      // figure moves while it runs. A retry's first try is included.
+      onCost: (usd) => void buildingTimeLive.noteRunCost(
+        pool, runId, carriedCostUsd + (Number(first?.costUsd) || 0) + usd,
+      ),
       platformRepo: isPlatformRepo(app, config), presetSpec,
       // 18 Nov 2026: the version of the plan it builds from, which its copy
       // on the build's session keeps (live.publishSpec keepVersion), so the
@@ -10347,6 +10362,9 @@ async function buildLive({
             detail: { ...(waitedMs != null ? { waitedMs } : {}), attempt: claims },
           });
         }
+        // #7484: the payer's Settings card repaints at the build's start,
+        // so a figure that was read before the build does not lag it.
+        void buildingTimeLive.publish(pool, runId);
         return null;
       },
       onStep: (name, data) => {

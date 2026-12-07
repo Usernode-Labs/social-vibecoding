@@ -206,6 +206,7 @@
   "homeroom_bot_runs.build_at": {"type":"timestamp with time zone","checks":[]},
   "homeroom_bot_runs.build_attempts": {"type":"integer","checks":[]},
   "homeroom_bot_runs.build_cost_usd": {"type":"numeric(18,8)","checks":[]},
+  "homeroom_bot_runs.live_cost_usd": {"type":"numeric(18,8)","checks":[]},
   "homeroom_bot_runs.build_session_id": {"type":"integer","checks":[]},
   "homeroom_bot_runs.live_build_waiting_at": {"type":"timestamp with time zone","checks":[]},
   "homeroom_bot_runs.go_ahead_at": {"type":"timestamp with time zone","checks":[]},

@@ -3576,6 +3576,14 @@ const App = {
             // can fire every few seconds during a build.
             window.AiCredit?.Budget?.applyPush?.(data.budget);
             break;
+          case 'building_time_updated':
+            // #7484: a live build's spend just landed against the payer's
+            // weekly building time (services/building-time-live.js). The
+            // Settings card repaints from the week the event carries, so its
+            // figure moves while the build runs, not only when the page is
+            // opened again. No refetch: the payload IS the week.
+            document.dispatchEvent(new CustomEvent('homeroom:building-time-changed', { detail: data.week }));
+            break;
           case 'bot_request_card':
             // B9: the card under a message of this person's that asked
             // Homeroom bot for something: theirs alone, on every tab.

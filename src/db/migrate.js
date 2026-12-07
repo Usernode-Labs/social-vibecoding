@@ -502,6 +502,11 @@ const STAGING_SEEDS = Object.freeze([
   // #6133's shots: the quiet "close to this week's building time" line in a
   // request's thread. Needs the capture member (seedCaptureUser).
   stagingSeed('seedStagingBotAllowanceWarning', async (pool, config) => { await seedStagingBotAllowanceWarning(pool); }),
+  // #7484's shots: a build still running, with its spend so far, on the
+  // capture member's Settings building-time card. Main's schema has no
+  // live_cost_usd, so this state exists only on this change's copy.
+  // Obviously fake, idempotent.
+  stagingSeed('seedStagingBuildingTimeLive', async (pool, config) => { await seedStagingBuildingTimeLive(pool); }),
   stagingSeed('seedStagingYourApps', async (pool, config) => { await seedStagingYourApps(pool, config); }),
   stagingSeed('seedCatalog', async (pool, config) => { await require('../services/staging-apps').seedCatalog(pool, config); }),
   // #6811's shots: a group the project's app keeps, listed on the Who can
@@ -12447,6 +12452,51 @@ async function seedStagingBotAllowanceWarning(pool) {
     log.info('db', 'Staging bot allowance-warning fixture seeded', { conversationId });
   } catch (err) {
     log.warn('db', 'Staging bot allowance-warning seeding failed', { message: err.message });
+  }
+}
+
+// #7484: a build still running, as the capture member's Settings card shows
+// it. `build_cost_usd` is written only when a build ends, so a fresh staging
+// copy has no figure for one under way; the after copy can hold the running
+// spend (live_cost_usd) and show it. Obviously fake and idempotent: the same
+// fake request is seeded once, and its run only when none exists. Never runs
+// outside staging.
+async function seedStagingBuildingTimeLive(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+
+  try {
+    const member = (await pool.query(
+      `SELECT id FROM users WHERE username = 'usernode-capture' AND is_synthetic = FALSE LIMIT 1`
+    )).rows[0];
+    if (!member) return seedSkipped('no user usernode-capture');
+    const app = (await pool.query(
+      'SELECT id, slug FROM apps WHERE self_hosted = TRUE ORDER BY id ASC LIMIT 1'
+    )).rows[0];
+    if (!app) return seedSkipped('no project');
+    // A number no real request has, so the fixture cannot change a screen
+    // that reads a request.
+    const issueNumber = 99017484;
+    await pool.query(
+      `INSERT INTO homeroom_bot_requesters (app_id, issue_number, user_id, issue_title)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (app_id, issue_number) DO NOTHING`,
+      [app.id, issueNumber, member.id, 'Staging demo: a build still running'],
+    );
+    await pool.query(
+      `INSERT INTO homeroom_bot_runs
+         (app_id, issue_number, mode, verdict, cost_usd, build_cost_usd, live_cost_usd, charged, payer_user_id, created_at)
+       SELECT $1, $2, 'live', 'ready', 0, 0, $3, TRUE, $4, NOW()
+        WHERE NOT EXISTS (
+          SELECT 1 FROM homeroom_bot_runs
+           WHERE app_id = $1 AND issue_number = $2 AND payer_user_id = $4
+        )`,
+      // A fifth of the default $50 week, so the card shows a moving figure
+      // without emptying the allowance.
+      [app.id, issueNumber, 10, member.id],
+    );
+    log.info('db', 'Staging building-time live fixture seeded', { appId: app.id, issueNumber });
+  } catch (err) {
+    log.warn('db', 'Staging building-time live fixture seeding failed', { message: err.message });
   }
 }
 
