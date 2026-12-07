@@ -2962,9 +2962,12 @@ function registerTools(server, ctx) {
       id: z.string(), status: z.enum(['ready', 'unchanged', 'skipped', 'failed']), reason: z.string().nullable(),
       note: z.string().nullable().optional(),
       conditions: z.array(z.object({
-        kind: z.enum(['request_held', 'request_failed', 'sample_file']),
+        kind: z.enum(['request_held', 'request_failed', 'request_answered', 'sample_file']),
         request: z.string().optional(),
+        method: z.string().optional(),
+        body: z.string().optional(),
         files: z.array(z.string()).optional(),
+        afterHits: z.number().int().nonnegative().optional(),
       })).optional(),
     })).optional().describe('One result per declared change: ready; unchanged (its shots are published, but the before '
       + 'and after came out the same, so they cannot show the change: check that the steps and hints reach the changed '
