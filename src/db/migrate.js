@@ -19323,6 +19323,42 @@ async function seedStagingInviteChallengeStatuses(pool) {
       "SELECT id FROM users WHERE username = 'usernode-capture'");
     if (!viewerRows.length) return;
     const VIEWER = viewerRows[0].id;
+
+    // #7465's shots: the member's own ended links on the Homeroom project, so
+    // its Invite pane has a pile for Clear ended to sweep. The links below are
+    // the invite challenge's own fixture and hang off an arbitrary app; the
+    // pane reads one project's links, so these sit on the self-hosted app the
+    // member opens. Obviously fake, and ON CONFLICT DO NOTHING keeps a reboot
+    // from duplicating them. No `cleared_at` in the inserts: the before copy's
+    // schema lacks that column, and these rows should reach both copies. The
+    // guarded reset does use it, only where the column exists, so a visit that
+    // cleared them still finds them on the next boot.
+    const { rows: selfAppRows } = await pool.query(
+      'SELECT id, community_id FROM apps WHERE self_hosted = TRUE ORDER BY id ASC LIMIT 1');
+    const SELF_APP = selfAppRows[0];
+    if (SELF_APP && SELF_APP.community_id) {
+      await pool.query(
+        `INSERT INTO community_invites
+           (token, community_id, app_id, created_by, uses, created_at, expires_at, revoked_at)
+         VALUES
+           ('stagingdemoinvitehome01', $1, $2, $3, 0,
+            NOW() - INTERVAL '20 days', NOW() - INTERVAL '6 days', NULL),
+           ('stagingdemoinvitehome02', $1, $2, $3, 1,
+            NOW() - INTERVAL '12 days', NULL, NOW() - INTERVAL '2 days')
+         ON CONFLICT (token) DO NOTHING`,
+        [SELF_APP.community_id, SELF_APP.id, VIEWER]
+      );
+      const { rows: clearedColumn } = await pool.query(
+        `SELECT 1 FROM information_schema.columns
+          WHERE table_schema = current_schema()
+            AND table_name = 'community_invites' AND column_name = 'cleared_at'`);
+      if (clearedColumn.length) {
+        await pool.query(
+          `UPDATE community_invites SET cleared_at = NULL
+            WHERE token IN ('stagingdemoinvitehome01', 'stagingdemoinvitehome02')`);
+      }
+    }
+
     const { rows: appRows } = await pool.query(
       'SELECT id, community_id FROM apps WHERE id = 1 AND community_id IS NOT NULL');
     if (!appRows.length) return;
@@ -19374,21 +19410,6 @@ async function seedStagingInviteChallengeStatuses(pool) {
     await pool.query(
       `UPDATE community_invites SET revoked_at = NOW() - INTERVAL '1 day'
          WHERE token = 'stagingdemoinvitegone01' AND revoked_at IS NULL`);
-
-    // #7465: one more ended link, expired, so a fresh staging copy's Invite
-    // pane has ended links for Clear ended to sweep. Every boot puts both
-    // ended links back on the list, whatever a previous visit cleared.
-    await pool.query(
-      `INSERT INTO community_invites
-         (token, community_id, app_id, created_by, uses, created_at, expires_at)
-       VALUES ('stagingdemoinviteold001', $1, $2, $3, 0,
-               NOW() - INTERVAL '12 days', NOW() - INTERVAL '5 days')
-       ON CONFLICT (token) DO NOTHING`,
-      [COMMUNITY, APP, VIEWER]
-    );
-    await pool.query(
-      `UPDATE community_invites SET cleared_at = NULL
-        WHERE token IN ('stagingdemoinvitegone01', 'stagingdemoinviteold001')`);
 
     // Whoever invited first: each person counts once, for the FIRST invite
     // they took. The "someone else's invite" person joined through the
