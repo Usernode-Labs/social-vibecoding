@@ -520,7 +520,7 @@ test('a draft that main has moved past says what went live, and offers one butto
   // The quiet button, before Propose, which stays the one filled action.
   assert.match(read(BAR), /className="staging-draft-quiet" data-live-draft-catch-up=""/);
   assert.ok(header.indexOf('data-live-draft-catch-up') < header.indexOf('data-live-draft-propose'));
-  assert.match(read(BAR), /what === 'catch-up' \? `\/api\/live-drafts\/\$\{draft\.id\}\/catch-up`/);
+  assert.match(read(BAR), /const out = await call<\{ draft: LiveDraft \}>\(`\/api\/live-drafts\/\$\{draft\.id\}\/catch-up`, \{ method: 'POST', body: '\{\}' \}\);/);
   // A conflict says the files, in bad news, and offers no button. Its
   // tooltip is its own advice, not the failed preview's.
   const bad = renderComponent(BAR, 'LiveDraftControls', { draft: behind({ behind: { changes: 2, conflicts: ['app.js'] } }), acts });
