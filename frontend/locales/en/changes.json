@@ -7975,6 +7975,10 @@
     "text": "This lets This app spend from your weekly AI budget (the same one Homeroom bot uses when it builds for you) up to the daily cap below.",
     "description": "Opening line of the dialog that asks whether an app may use AI on the person's daily Homeroom AI budget. The cap is the spending limit set in the field below. Used when the app's name is not known; \"This app\" is written as the dialog has always shown it. Homeroom bot is the name of Homeroom's building assistant."
   },
+  "dialog.llm.pictures": {
+    "text": "It may also send pictures, such as your photos, to an AI model and get pictures back. A picture made from your photo is yours.",
+    "description": "Second sentence in the dialog that asks whether an app may use AI, when the app asked for pictures as well as text. It explains that the app may send the person's photos to an AI model and receive pictures. Shown under the opening line."
+  },
   "dialog.llm.capSuggested": {
     "text": "Suggested by this app. You can change it.",
     "description": "Note under the daily cap field in the AI access dialog when the amount shown was proposed by the app."

@@ -720,6 +720,11 @@
       "id": "homeroom-bot-runs-live-cost",
       "sha256": "36bd98585bacbdd2e4df6a4d974fe12d2fed635ff434ed4267829bd1ffca12ef",
       "schemaSha256": "1be9a5127c524a13d14f4ed815f0cb5d8a148e6a5489d5ba90ec7674385cf327"
+    },
+    {
+      "id": "app-llm-grants-pictures-allowed",
+      "sha256": "46af67edaf6dc0ccbee9559e2037ea347f926a8d10138e2ce7652310eab974c0",
+      "schemaSha256": "99ffaa90f2eeeda77ea9326a5f3458d2b915d795707b697bc0cd593cc06b77b9"
     }
   ]
 }

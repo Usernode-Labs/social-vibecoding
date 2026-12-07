@@ -52,7 +52,7 @@ async function loadGrant(pool, appId, userId) {
   const cached = grantCache.get(key);
   if (cached && Date.now() - cached.at < GRANT_CACHE_TTL_MS) return cached.grant;
   const { rows } = await pool.query(
-    `SELECT app_id, user_id, status, daily_cap_cents, allow_byok
+    `SELECT app_id, user_id, status, daily_cap_cents, allow_byok, pictures_allowed_at
        FROM app_llm_grants WHERE app_id = $1 AND user_id = $2`,
     [appId, userId]
   );
@@ -343,6 +343,9 @@ function appLlmAuth(pool, config) {
       grant: {
         dailyCapCents: Number(grant.daily_cap_cents),
         allowByok: !!grant.allow_byok,
+        // Pictures are a separate acknowledgement: a grant made before
+        // they existed has no timestamp and must be asked again.
+        picturesAllowed: !!grant.pictures_allowed_at,
       },
     };
     next();

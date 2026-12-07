@@ -196,8 +196,19 @@ test('active grant → next() with req.appLlm populated', async () => {
     appId: APP_ID,
     appSlug: 'demo-app',
     userId: 7,
-    grant: { dailyCapCents: 250, allowByok: true },
+    // Request #7503: pictures are a separate agreement, false on a grant
+    // made before they existed.
+    grant: { dailyCapCents: 250, allowByok: true, picturesAllowed: false },
   });
+});
+
+test('a grant that agreed to pictures carries picturesAllowed', async () => {
+  state.grant = {
+    app_id: 11, user_id: 7, status: 'active', daily_cap_cents: 250, allow_byok: false,
+    pictures_allowed_at: new Date().toISOString(),
+  };
+  const { req } = await run(makeReq({ userToken: userJwt() }));
+  assert.equal(req.appLlm.grant.picturesAllowed, true);
 });
 
 test('grant-cache invalidation makes revocation immediate', async () => {
