@@ -1116,8 +1116,8 @@
     "description": "Stands in for the title of a community decision the viewer voted on, when it has none."
   },
   "details.handleNote": {
-    "text": "Change your handle in Settings",
-    "description": "Link under the read-only handle in the in-page profile editor."
+    "text": "Change username",
+    "description": "Link under the read-only username in Settings › Profile. It jumps to the Username row of the Sign-in part, the one place a username is changed."
   },
   "details.save": {
     "text": "Save changes",

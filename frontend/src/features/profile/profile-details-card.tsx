@@ -11,6 +11,22 @@ import { useMessages } from '../../lib/i18n/react';
 import { cleanDisplayName, displayNameProblem } from './display-name';
 import { Profile } from './profile.js';
 
+/** #7280: the username is changed in one place, the Sign-in part's Username
+ * row. The note under the read-only handle is a link to it. Its address,
+ * #settings/username, scrolls there and opens the form (settings.js
+ * `_scrollToAnchor`), but only when the address changes: pressed again while
+ * it is already the address, nothing would happen, so do the same by hand. */
+export const USERNAME_PART_HREF = '#settings/username';
+export function goToUsernamePart(event: { preventDefault(): void }) {
+  if (typeof window === 'undefined' || window.location.hash !== USERNAME_PART_HREF) return;
+  const part = document.querySelector('[data-settings-section="username"]');
+  const change = document.getElementById('cu-edit');
+  if (!part || !change) return;
+  event.preventDefault();
+  try { part.scrollIntoView({ block: 'start' }); } catch { /* old engines: no scroll */ }
+  change.click();
+}
+
 type DetailsUser = { displayName?: string | null; bio?: string | null; username?: string | null };
 export function ProfileDetailsCard({ id = 'profile-details', embedded = false, user: providedUser, onSaved }: {
   id?: string; embedded?: boolean; user?: DetailsUser | null; onSaved?: () => void;
@@ -57,7 +73,7 @@ export function ProfileDetailsCard({ id = 'profile-details', embedded = false, u
         <p className="profile-details-handle-note profile-details-note">{t('profile:edit.name.tidyNote')}</p>
         <Label className="profile-details-label" htmlFor={`${id}-handle`}>{t('profile:edit.username.label')}</Label>
         <Input className="profile-details-input" id={`${id}-handle`} value={user.username ? `@${user.username}` : ''} readOnly aria-describedby={`${id}-handle-note`} />
-        <a className="profile-details-handle-note" id={`${id}-handle-note`} href="#settings/username">{t('profile:details.handleNote')}</a>
+        <a className="profile-details-handle-note" id={`${id}-handle-note`} href={USERNAME_PART_HREF} onClick={goToUsernamePart}>{t('profile:details.handleNote')}</a>
         <Label className="profile-details-label" htmlFor={`${id}-bio`}>{t('profile:edit.about.bio')}</Label>
         <Textarea className="profile-details-input" id={`${id}-bio`} value={bio} maxLength={Profile.MAX_BIO} rows={embedded ? 2 : 3} placeholder={t('profile:edit.about.placeholder')} onChange={(event) => setBio(event.target.value)} aria-invalid={!!errors.bio} aria-describedby={errors.bio ? `${id}-bio-error` : undefined} />
         <output className="profile-details-count" htmlFor={`${id}-bio`}>{bio.length}/{Profile.MAX_BIO}</output>

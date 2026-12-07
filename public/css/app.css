@@ -11878,6 +11878,9 @@ html:root :is(#profile-root, #settings-root) .profile-details-card .profile-deta
 }
 html:root :is(#profile-root, #settings-root) .profile-details-card input[readonly] { background: var(--ed-well); color: var(--ed-muted); }
 html:root :is(#profile-root, #settings-root) .profile-details-card .profile-details-handle-note { display: block; font-size: 0.6875rem; margin-top: 0.25rem; text-decoration: underline; }
+/* #7280: the link to the Sign-in part's Username row reads at the size of
+   the words around it, not as a footnote. */
+html:root :is(#profile-root, #settings-root) .profile-details-card a.profile-details-handle-note { font-size: 0.8125rem; }
 html:root :is(#profile-root, #settings-root) .profile-details-card p.profile-details-note { color: var(--ed-muted); font-size: 0.75rem; font-weight: 400; text-decoration: none; }
 html:root :is(#profile-root, #settings-root) .profile-details-card .profile-details-count { display: block; text-align: end; font-size: 0.75rem; color: var(--ed-muted); }
 html:root :is(#profile-root, #settings-root) .profile-details-card .profile-details-actions { display: flex; justify-content: space-between; gap: 0.75rem; margin-top: 0.75rem; }
