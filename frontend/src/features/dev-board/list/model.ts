@@ -125,12 +125,25 @@ export function restOf(cols: readonly { key: string; rows: readonly ListRow[] }[
 /**
  * Pure: one row a thread. A request's row is left out when a change or a
  * session for it has a row of its own among the open columns, and only then.
+ *
+ * 7 Dec 2026 (R#7471, "Take a look" on a request that was going live): and
+ * while a merged change that closes it is still on its way out (`release`
+ * 'going' or 'failed'). The change waits in the Done column and speaks for
+ * the thread: In progress, "Going live", or Done, "Release failed"
+ * (entryTask). The request stays open for a minute or two after the merge,
+ * until the close watcher's second look closes it, and its own row read
+ * as nobody having started it. Only a release in flight covers it: a live
+ * change names its request as `closed` for good.
  */
 export function onePerThread(entries: readonly Entry[]): Entry[] {
   const covered = new Set<number>();
   for (const e of entries) {
     const b = e.row.brief!;
-    if (e.col === 'done' || b.kind === 'request') continue;
+    if (e.col === 'done') {
+      if (b.release === 'going' || b.release === 'failed') for (const n of b.closed || []) covered.add(Number(n));
+      continue;
+    }
+    if (b.kind === 'request') continue;
     for (const n of b.linked) covered.add(Number(n));
   }
   return entries.filter((e) => {
@@ -305,6 +318,8 @@ export function waitsOn<L>(items: readonly Item<L>[]): string | null {
  *                         live yet is almost live, "Going live" (In progress,
  *                         running), and one whose release failed is done,
  *                         "Release failed"
+ *   a request whose change is going live (brief.goingLive)   almost live,
+ *                         "Going live", as its change is
  */
 export function entryTask<L>(item: Item<L>, myVote: 'yes' | 'no' | null = null): TaskFacts {
   const end = item.end;
@@ -330,6 +345,11 @@ export function entryTask<L>(item: Item<L>, myVote: 'yes' | 'no' | null = null):
     return { stage: 'answer', yours, yourMove: !!b.mine, waitsOn: b.waits.who || null, waitsFor: b.waits.why || null };
   }
   if (e.col === 'done') return { stage: 'done' };
+  // 7 Dec 2026: a request whose change merged and is going live (its
+  // standing, AppView request brief `goingLive`) is In progress, "Going
+  // live", as the change's own row is: never not started. The merged session
+  // has left its live work, so `live` alone read it as nobody on it.
+  if (b.kind === 'request' && b.goingLive) return { stage: 'almost', word: GOING_LIVE_WORD, yours };
   if (b.mergeHeld) return { stage: 'merging', yours };
   if (b.kind === 'request' && e.col !== 'inreview') {
     const live = b.live ?? (e.col === 'issues' ? b.unclaimed === false : true);
