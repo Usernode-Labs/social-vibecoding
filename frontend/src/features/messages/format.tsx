@@ -1,6 +1,8 @@
 import { createContext, useContext, useMemo, useState, type MouseEvent } from 'react';
 
 import { matchRanges } from '../ai/search';
+import { threadFromWorkshopAddress, workshopThreadAddress } from '../dev-board/workshop/thread-address';
+import { backsToBot } from '../improve/improve-store.js';
 import { useMessages } from '../../lib/i18n/react';
 import { t as translate } from '../../lib/i18n/runtime';
 import { messageStamp } from '../../lib/timestamp';
@@ -284,6 +286,9 @@ function ObjectIcon({ object }: { object: SharedObjectCard }) {
 //
 // #3770: a request's `#N` chip in a message about its project records one
 // too (MessageMarkdown), from a press on the message body.
+//
+// 7 Dec 2026: the origin is where the card was pressed (`objectOriginAt`),
+// not the inbox whenever the address is not a conversation's.
 export function recordObjectOrigin(event: MouseEvent<Element>, href: string, inboxOnly = false): void {
   const w = window as unknown as {
     NavLink?: { isNativeClick?: (e: unknown) => boolean };
@@ -294,9 +299,42 @@ export function recordObjectOrigin(event: MouseEvent<Element>, href: string, inb
   if (w.NavLink?.isNativeClick?.(event)) return;
   const here = window.location.hash;
   if (inboxOnly && !here.startsWith('#messages')) return;
-  const origin = here.startsWith('#messages') ? here : '#messages';
+  const origin = objectOriginAt(here, window.location.pathname);
+  if (!origin) return;
   // `sessions` is a change's old address, which the router takes to its page.
   if (/\/dev\/(?:issues|proposals|changes|governance|sessions)\//.test(href)) w.Improve?.enterTopicFrom?.(origin);
+}
+
+/**
+ * WHERE A CARD WAS PRESSED, FOR THE PAGE IT OPENS TO GO BACK TO (7 Dec 2026).
+ *
+ * #3103 took every card to be pressed on the Messages screen, and answered
+ * the bare inbox wherever the address was not a conversation's. The chat with
+ * Homeroom bot has since left Messages (its own tab, and the Workshop's chat
+ * column beside a project's list), so "Request #3" pressed in a private
+ * thread beside the list opened the request with "‹ Messages", to an inbox
+ * that never lists that thread. The origin is the place on screen:
+ *
+ *   - a Messages address (`#messages…`): that conversation, as before;
+ *   - the Homeroom bot tab (`#homeroom-bot…`): that page, at its thread, and
+ *     the chip says Homeroom bot (../improve/improve-store.js backsToBot);
+ *   - a private thread in a project's Workshop column, whose address is
+ *     `/app/<slug>/workshop/thread/<id>` (../dev-board/workshop/thread-address.ts):
+ *     that address as an app hash, which App._canStepBackTo matches against
+ *     the entry below, so the page's back steps Back onto the thread, and
+ *     the Workshop reopens it beside the list;
+ *   - anywhere else: nothing, and the page goes back to its own Workshop.
+ *
+ * Pure: the address's hash and pathname in, the origin or null out.
+ */
+export function objectOriginAt(hash: string, pathname: string): string | null {
+  const at = String(hash || '');
+  if (at.startsWith('#messages') || backsToBot(at)) return at;
+  // An app route's hash is canonicalised to its clean path on arrival, so a
+  // thread's address is the pathname; its hash spelling reads the same.
+  const thread = threadFromWorkshopAddress(at || String(pathname || ''));
+  const address = thread ? workshopThreadAddress(thread.slug, thread.rootId) : null;
+  return address ? `#${address.slice(1)}` : null;
 }
 
 /**

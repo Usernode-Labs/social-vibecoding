@@ -9,14 +9,20 @@
 // both and the tops matched. Both now read one figure, `--list-edge-gap`, so
 // they cannot drift: the bot tab's cards' side margin (PLANE in
 // features/ai/lists.tsx) and its folded list's gap, and the Workshop List's
-// start and its gap to the column.
+// start.
+//
+// 7 Dec 2026: the Workshop List's gap to the column is the Workshop's own
+// `--ws-column-gap` now (16px), the gap the thread leaves before its preview
+// (workshop-preview-column.test.js pins the two together). The bot tab keeps
+// its 28px.
 //
 // What this pins, read off app.css's parsed rules:
 //  - `--list-edge-gap` is declared once, on :root.
 //  - The bot tab's two readers use it (its cards' margin, its folded gap).
 //  - On a window of 768px or more, the List view sets the Workshop's inset
-//    and gap from it, and every rule that places the column after the list
-//    reads those two (no 24px or 32px of its own), so the column follows.
+//    from it and its gap from `--ws-column-gap`, and every rule that places
+//    the column after the list reads those two (no 24px or 32px of its own),
+//    so the column follows.
 //  - The list's own margin reads the inset, and the page strip gives back the
 //    gutter the inset counts through.
 //  - The list dragged away keeps its own placement (it does not read them).
@@ -72,7 +78,7 @@ test('the List view takes its inset and gap from it, on a window of 768px or mor
   assert.match(inMedia(rule) || '', /min-width:\s*768px/);
   const get = (p) => rule.nodes.find((n) => n.type === 'decl' && n.prop === p)?.value;
   assert.match(get('--dev-ws-list-inset') || '', /^var\(--list-edge-gap(?:,\s*16px)?\)$/);
-  assert.match(get('--dev-ws-list-gap') || '', /^calc\(var\(--list-edge-gap(?:,\s*16px)?\) \+ 12px\)$/);
+  assert.match(get('--dev-ws-list-gap') || '', /^var\(--ws-column-gap\)$/, 'the gap beside the preview, one figure for both');
   // Elsewhere the defaults keep the board's and the boxed panel's placement.
   const body = decls('--dev-ws-list-inset').filter((d) => d.parent.selector === 'body');
   assert.equal(body.length, 1);
