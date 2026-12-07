@@ -168,6 +168,12 @@ export const AdminUI = Object.freeze({
   select: 'adm-field w-full border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-violet-500',
   textarea: 'adm-field w-full min-h-[80px] border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-violet-500',
   label: 'text-sm font-medium text-zinc-700 dark:text-zinc-300',
+  // Suggestions under a field (a combobox's listbox, hung below the field in
+  // a `relative` wrapper) and one suggestion in it, lit by aria-selected.
+  // Shared by the account field (admin-user-field.tsx) and the project field
+  // (admin-project-field.tsx), so every suggestion list is one list.
+  suggestList: 'adm-suggest absolute start-0 end-0 z-10 mt-1 max-h-60 overflow-y-auto rounded-lg bg-white py-1 shadow-lg ring-1 ring-zinc-200 dark:bg-zinc-800 dark:ring-zinc-700',
+  suggestOption: 'adm-suggest-opt cursor-pointer px-3 py-1.5 text-sm text-zinc-900 aria-selected:bg-zinc-100 dark:text-zinc-100 dark:aria-selected:bg-zinc-700',
   // Badges — topochain's ring-tinted rounded-full pills.
   badge: Object.freeze({
     default: 'adm-badge inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-zinc-50 text-zinc-600 ring-1 ring-inset ring-zinc-500/10 dark:bg-zinc-500/10 dark:text-zinc-300 dark:ring-zinc-400/20',

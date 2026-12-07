@@ -4534,6 +4534,12 @@ html #admin-screen#admin-screen { background-color: var(--stk-surface); color: v
 #admin-screen .adm-seg-opt[aria-checked="true"] { background: color-mix(in srgb, var(--stk-ink) 10%, var(--stk-card)); box-shadow: inset 0 0 0 1px var(--stk-card-line); color: var(--stk-ink); font-weight: 600; }
 #admin-screen .adm-seg-opt:focus-visible { outline: 2px solid var(--stk-focus); outline-offset: 1px; }
 @media (max-width: 767.98px) { #admin-screen .adm-seg-opt { min-height: 38px; } }
+/* Suggestions under a field (AdminUI.suggestList, suggestOption): a card
+   floating over the page, so a dialog's outline and hard edge; the one the
+   keys or the pointer are on is the soft grey of a chosen option. */
+#admin-screen .adm-suggest { border: 1px solid var(--stk-line); border-radius: 12px; background: var(--stk-card); box-shadow: var(--stk-edge); color: var(--stk-ink); }
+#admin-screen .adm-suggest-opt { color: var(--stk-ink); }
+#admin-screen .adm-suggest-opt[aria-selected="true"] { background: color-mix(in srgb, var(--stk-ink) 10%, var(--stk-card)); }
 /* A list's rows (topochain/ui.tsx `List`): the head is a light grey band, a
    row answers the pointer, the
    arrow at its start opens what more there is about it, and that opens as a
