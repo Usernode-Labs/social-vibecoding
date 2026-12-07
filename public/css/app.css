@@ -36939,6 +36939,251 @@ html:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"][data-ws-
   mask-image: linear-gradient(to bottom, #000 calc(100% - var(--list-head-fade)), transparent);
 }
 
+/* ── THE SIGNED-IN HOME, VERSION H (7 Dec 2026) ───────────────────────────
+   The Round 2 home designs' version H, signed in: the cream page with its
+   colour wash and grain, Source Serif headings, and Open apps
+   (features/home/open-apps.tsx): a sideways Featured row of picture cards,
+   More apps as a sheet of rows with page numbers, and Most active this week
+   with the month's figures beside it from 1024px.
+   Home is the exception to two of the shell's rules (AGENTS.md, "The
+   signed-in Home wears version H"): its section labels are serif headings
+   in sentence case, not small caps, and its page is the website's cream. It
+   keeps the rest: a card's live line is words, never a status dot.
+   EVERY VALUE IS A TOKEN, --home-h-*, declared once for light and once for
+   dark; a dark rule names only --dark-* inks (THE DARK INK CEILING). */
+html:root #home-screen {
+  --home-h-paper: #fffeea;
+  --home-h-ink: #15140f;
+  --home-h-soft: #45443a;
+  --home-h-mut: #75746a;
+  --home-h-card: #ffffff;
+  --home-h-line: rgb(21 20 15 / 0.09);
+  --home-h-line-strong: rgb(21 20 15 / 0.18);
+  --home-h-hover: rgb(21 20 15 / 0.035);
+  --home-h-sun: #ffee6f;
+  --home-h-sun-ink: #15140f;
+  --home-h-tag-ink: #1d6b36;
+  --home-h-tag-bg: rgb(44 154 75 / 0.09);
+  --home-h-dots: rgb(18 26 14 / 0.08);
+  --home-h-wash:
+    radial-gradient(38% 34% at 10% 6%, rgb(120 184 242 / 0.45), transparent 72%),
+    radial-gradient(34% 30% at 92% 14%, rgb(246 196 216 / 0.5), transparent 72%),
+    radial-gradient(46% 40% at 58% 52%, rgb(255 241 140 / 0.34), transparent 72%),
+    radial-gradient(40% 36% at 8% 88%, rgb(169 207 151 / 0.36), transparent 72%),
+    radial-gradient(36% 32% at 92% 86%, rgb(207 230 255 / 0.5), transparent 72%);
+  --home-h-serif: 'Source Serif 4', Georgia, 'Times New Roman', serif;
+  background-color: var(--home-h-paper);
+  background-image: radial-gradient(var(--home-h-dots) 0.7px, transparent 1px), var(--home-h-wash);
+  background-size: 7px 7px, auto;
+  color: var(--home-h-ink);
+}
+html:root.dark #home-screen {
+  --home-h-paper: #131318;
+  --home-h-ink: var(--dark-cream-ink);
+  --home-h-soft: rgb(229 228 213 / 0.82);
+  --home-h-mut: rgb(229 228 213 / 0.62);
+  --home-h-card: #1d1d25;
+  --home-h-line: rgb(255 254 234 / 0.1);
+  --home-h-line-strong: rgb(255 254 234 / 0.24);
+  --home-h-hover: rgb(255 254 234 / 0.04);
+  --home-h-sun: var(--dark-sun);
+  --home-h-sun-ink: #15140f;
+  --home-h-tag-ink: #93dba6;
+  --home-h-tag-bg: rgb(44 154 75 / 0.2);
+  --home-h-dots: rgb(255 254 234 / 0.07);
+  --home-h-wash:
+    radial-gradient(38% 34% at 10% 6%, rgb(120 184 242 / 0.1), transparent 72%),
+    radial-gradient(34% 30% at 92% 14%, rgb(246 196 216 / 0.08), transparent 72%),
+    radial-gradient(46% 40% at 58% 52%, rgb(255 241 140 / 0.05), transparent 72%);
+}
+/* Section labels are headings here: serif, sentence case, no highlighter. */
+html:root #home-screen .home-area-label > span:first-child,
+html:root #home-screen .home-area-label .wip-head-words {
+  font-family: var(--home-h-serif);
+  font-size: 1.75rem;
+  line-height: 1.1;
+  font-weight: 460;
+  letter-spacing: -0.03em;
+  text-transform: none;
+  text-decoration: none;
+  color: var(--home-h-ink);
+}
+/* Home's cards (Pinned apps, Challenges): white on the cream, 22px, one hairline. */
+html:root #home-screen .wip-card {
+  background-color: var(--home-h-card);
+  border-radius: 22px;
+  box-shadow: inset 0 0 0 1px var(--home-h-line), 0 1px 3px rgb(21 20 15 / 0.06);
+}
+/* The page's one filled action, New project, is the sun pill with its ink edge. */
+html:root #home-screen #home-new-project-top {
+  background: var(--home-h-sun);
+  color: var(--home-h-sun-ink);
+  border-radius: 999px;
+  box-shadow: inset 0 0 0 1px var(--home-h-sun-ink), 0 1px 0 var(--home-h-sun-ink);
+}
+/* Open apps' heading carries the sort and the arrows at its end. */
+.home-h-tools { display: flex; align-items: center; gap: 10px; flex: none; }
+.home-h-arrows { display: flex; gap: 6px; }
+.home-h-arrow {
+  width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--home-h-card); color: var(--home-h-ink);
+  box-shadow: inset 0 0 0 1px var(--home-h-line-strong); cursor: pointer;
+}
+.home-h-arrow:hover { background: var(--home-h-hover); }
+/* Featured: one sideways row, four cards across a wide page, a card and a
+   half on a phone, snapping to each card. */
+html:root #home-screen #home-join-section > .home-h-rail { padding-top: 4px; }
+.home-h-rail {
+  list-style: none; margin: 0; padding: 2px 0 10px;
+  display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 54px) / 4);
+  gap: 18px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
+}
+.home-h-rail::-webkit-scrollbar { display: none; }
+@media (max-width: 1023.98px) { .home-h-rail { grid-auto-columns: calc((100% - 36px) / 3); } }
+@media (max-width: 767.98px) { .home-h-rail { grid-auto-columns: 78%; gap: 12px; } }
+.home-h-fcard {
+  position: relative; scroll-snap-align: start; min-width: 0;
+  display: flex; flex-direction: column; padding: 8px; border-radius: 22px;
+  background: var(--home-h-card); color: var(--home-h-ink);
+  box-shadow: inset 0 0 0 1px var(--home-h-line), 0 1px 3px rgb(21 20 15 / 0.06);
+  transition: transform 0.16s, box-shadow 0.16s;
+}
+.home-h-fcard:hover { transform: translateY(-3px); box-shadow: inset 0 0 0 1px var(--home-h-line-strong), 0 14px 30px -14px rgb(21 20 15 / 0.22); }
+.home-h-fcard:has(a:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
+.home-h-fcover { aspect-ratio: 16 / 10; border-radius: 15px; width: 100%; }
+.home-h-fwords { padding: 14px 10px 8px; display: flex; flex-direction: column; gap: 10px; flex: 1; min-width: 0; }
+.home-h-who { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.home-h-fname, .home-h-row-name {
+  display: block; font-size: 1rem; font-weight: 600; letter-spacing: -0.018em;
+  color: var(--home-h-ink); text-decoration: none;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* A card's and a row's name is its one link, stretched over the whole of it. */
+.home-h-fname::after, .home-h-row > .home-h-row-words > .home-h-row-name::after { content: ''; position: absolute; inset: 0; z-index: 1; }
+.home-h-fname:focus-visible, .home-h-row-name:focus-visible { outline: none; }
+.home-h-fdesc {
+  margin: 0; font-size: 0.875rem; line-height: 1.45; color: var(--home-h-soft);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.9em;
+}
+.home-h-live {
+  align-self: flex-start; margin-top: auto; padding: 0 10px; border-radius: 999px;
+  font-size: 0.78rem; font-weight: 500; line-height: 24px; white-space: nowrap;
+  color: var(--home-h-tag-ink); background: var(--home-h-tag-bg);
+}
+.home-h-ic { width: 36px; height: 36px; border-radius: 10px; flex: none; overflow: hidden; }
+.home-h-ic-sm { width: 24px; height: 24px; border-radius: 7px; flex: none; overflow: hidden; }
+/* More apps and the column beside it. */
+.home-h-split { display: grid; gap: 22px; padding-top: 18px; }
+@media (min-width: 1024px) { .home-h-split { grid-template-columns: minmax(0, 1fr) 248px; align-items: start; } }
+.home-h-listhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 10px; }
+.home-h-cap {
+  margin: 0; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--home-h-mut);
+}
+.home-h-range { font-size: 0.8125rem; color: var(--home-h-mut); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.home-h-sheet {
+  background: var(--home-h-card); border-radius: 22px; overflow: hidden;
+  box-shadow: inset 0 0 0 1px var(--home-h-line), 0 1px 3px rgb(21 20 15 / 0.06);
+}
+.home-h-list { list-style: none; margin: 0; padding: 0; display: grid; }
+@media (min-width: 768px) {
+  .home-h-list { grid-template-columns: 1fr 1fr; }
+  .home-h-list > .home-h-row:nth-child(odd) { border-inline-end: 1px solid var(--home-h-line); }
+}
+.home-h-row {
+  position: relative; display: flex; align-items: center; gap: 14px; min-width: 0;
+  padding: 14px 18px; border-bottom: 1px solid var(--home-h-line); transition: background 0.12s;
+}
+.home-h-row:hover { background: var(--home-h-hover); }
+.home-h-row:has(a:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
+.home-h-row > .home-h-ic { width: 44px; height: 44px; border-radius: 12px; }
+.home-h-row-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.home-h-row-sub {
+  display: block; font-size: 0.8125rem; color: var(--home-h-mut);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.home-h-row-members { font-size: 0.8125rem; color: var(--home-h-mut); white-space: nowrap; }
+@media (max-width: 479.98px) { .home-h-row-members { display: none; } }
+.home-h-open {
+  flex: none; height: 32px; padding: 0 14px; border-radius: 999px; display: inline-flex; align-items: center;
+  font-size: 0.84rem; font-weight: 500; color: var(--home-h-ink); box-shadow: inset 0 0 0 1px var(--home-h-line-strong);
+}
+.home-h-make {
+  width: 100%; display: flex; align-items: center; gap: 14px; padding: 14px 18px; border: 0; cursor: pointer;
+  background: none; color: var(--home-h-ink); text-align: start; font: inherit;
+}
+.home-h-make:hover { background: color-mix(in srgb, var(--home-h-sun) 18%, transparent); }
+.home-h-make-plus {
+  width: 44px; height: 44px; border-radius: 12px; flex: none; display: grid; place-items: center;
+  border: 1.5px dashed var(--home-h-line-strong); color: var(--home-h-soft);
+  transition: background 0.15s, border-color 0.15s;
+}
+.home-h-make:hover .home-h-make-plus { background: var(--home-h-sun); border: 1.5px solid var(--home-h-sun-ink); color: var(--home-h-sun-ink); }
+.home-h-make-arrow { width: 18px; height: 18px; color: var(--home-h-mut); margin-inline-start: auto; }
+.home-h-pages { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; padding: 12px; border-top: 1px solid var(--home-h-line); }
+.home-h-page, .home-h-page-step {
+  height: 36px; min-width: 36px; padding: 0 12px; border: 0; border-radius: 18px; cursor: pointer;
+  background: transparent; color: var(--home-h-ink); font: inherit; font-size: 0.875rem; font-weight: 500;
+  box-shadow: inset 0 0 0 1px var(--home-h-line-strong);
+}
+.home-h-page { padding: 0; box-shadow: none; font-weight: 600; }
+.home-h-page[aria-current="page"] { background: var(--home-h-ink); color: var(--home-h-paper); }
+.home-h-page-step:disabled { opacity: 0.4; cursor: default; }
+.home-h-none { margin: 0; padding: 28px; text-align: center; font-size: 0.9375rem; color: var(--home-h-soft); }
+.home-h-none-link { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; text-decoration: underline; color: var(--home-h-ink); cursor: pointer; }
+.home-h-aside { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
+.home-h-active { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.home-h-active-row { position: relative; display: flex; align-items: center; gap: 11px; min-height: 40px; padding: 0 10px; border-radius: 10px; }
+.home-h-active-row:hover { background: var(--home-h-hover); }
+.home-h-active-name { flex: 1; min-width: 0; font-size: 0.9rem; color: var(--home-h-soft); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-h-active-name::after { content: ''; position: absolute; inset: 0; }
+.home-h-people {
+  display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 18px;
+  background: color-mix(in srgb, var(--home-h-card) 78%, transparent); box-shadow: inset 0 0 0 1px var(--home-h-line);
+}
+.home-h-faces { display: flex; }
+.home-h-face {
+  width: 38px; height: 38px; border-radius: 50%; box-shadow: 0 0 0 3px var(--home-h-card);
+  background:
+    radial-gradient(circle at 50% 40%, #fffeea 0 18%, transparent 19%),
+    radial-gradient(ellipse 34% 30% at 50% 100%, #fffeea 0 98%, transparent 100%),
+    var(--home-h-face, #3c7bd8);
+}
+.home-h-face + .home-h-face { margin-inline-start: -10px; }
+.home-h-people-big { font-family: var(--home-h-serif); font-weight: 500; font-size: 1.375rem; line-height: 1.05; letter-spacing: -0.03em; }
+@media (prefers-reduced-motion: reduce) { .home-h-fcard { transition: none; } .home-h-fcard:hover { transform: none; } }
+:where(html[data-motion="reduce"]) .home-h-fcard { transition: none; }
+:where(html[data-motion="reduce"]) .home-h-fcard:hover { transform: none; }
+/* Home's foot: the logotype, the motto, Build an app, a green hill and the band of links. */
+html:root #home-screen #home-footer { order: 9; padding-inline: 0; margin-inline: calc(-1 * var(--wip-gutter, 12px)); }
+.home-h-foot { margin-top: 48px; color: var(--home-h-ink); }
+.home-h-foot-top { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 40px 20px 0; text-align: center; }
+.home-h-foot-logo { width: min(360px, 70%); height: auto; }
+html:root.dark .home-h-foot-logo { filter: invert(0.9); }
+.home-h-foot-motto {
+  margin: 0; max-width: 34ch; font-family: ui-monospace, Menlo, monospace; font-size: 0.875rem; line-height: 1.4;
+  font-weight: 500; letter-spacing: -0.02em; text-transform: uppercase; color: var(--home-h-mut);
+}
+.home-h-foot-cta {
+  height: 46px; padding: 0 24px; border: 0; border-radius: 23px; cursor: pointer; font: inherit; font-weight: 600;
+  background: var(--home-h-sun); color: var(--home-h-sun-ink);
+  box-shadow: inset 0 0 0 1px var(--home-h-sun-ink), 0 2px 0 var(--home-h-sun-ink);
+}
+.home-h-hill { position: relative; height: 120px; overflow: hidden; margin-top: 24px; }
+.home-h-hill::before {
+  content: ''; position: absolute; inset-inline-start: 50%; top: 40px; width: 2400px; height: 1200px; margin-inline-start: -1200px; border-radius: 50%;
+  background: radial-gradient(60% 40% at 50% 10%, #86cf5a 0%, #5fae3d 45%, #4c962f 100%);
+}
+.home-h-band { background: #8dbd77; color: #121a0e; padding: 22px 22px 26px; display: flex; flex-direction: column; gap: 18px; }
+html:root.dark .home-h-hill::before { background: radial-gradient(60% 40% at 50% 10%, #3f6b34 0%, #2f5627 60%, #24441e 100%); }
+html:root.dark .home-h-band { background: #2f5627; color: var(--dark-cream-ink); }
+.home-h-band-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; }
+.home-h-band a { color: inherit; text-decoration: none; }
+.home-h-band a:hover { text-decoration: underline; }
+.home-h-band > .home-h-band-row:first-child { justify-content: flex-start; gap: 12px 24px; font-size: 1rem; padding-bottom: 18px; border-bottom: 1px solid color-mix(in srgb, currentColor 35%, transparent); }
+.home-h-band-small { font-size: 0.875rem; opacity: 0.8; }
+.home-h-band-legal { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+
 /* ══ ONE THREAD, EVERY STEP (4 Dec 2026) ══
    A private thread with Homeroom bot holds a change's whole story, so its
    page says where each change stands and what can be done about it:
@@ -37265,3 +37510,4 @@ html:root .bot-plan-acts > .bot-plan-link { min-height: 36px; }
   .thread-change-open, .bot-plan-link { min-height: 32px; padding: 0 12px; }
   .bot-plan-title { font-size: 1rem; line-height: 1.3125rem; }
 }
+

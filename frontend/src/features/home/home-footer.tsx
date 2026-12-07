@@ -1,0 +1,61 @@
+/**
+ * The foot of the signed-in Home in version H (7 Dec 2026): Homeroom's
+ * logotype, the line it stands for, "Build an app" for anyone who may make
+ * one, a green hill, and the band of Homeroom's own links. It is the last
+ * thing in Home's column (app.css orders anything unnamed last), and it
+ * draws nothing that loads: the hill is CSS and the logotype is the brand
+ * file the sidebar already shows.
+ */
+import { useMessages } from '../../lib/i18n/react';
+import { useStoreState } from '../../lib/use-store-state';
+import { gridStore } from './grid-store';
+
+/** Homeroom's own pages, in the order the website's footer names them. */
+const SOCIAL = [
+  ['home:foot.link.x', 'https://x.com/onhomeroom'],
+  ['home:foot.link.discord', 'https://discord.gg/ZunMeNpEp'],
+  ['home:foot.link.linkedin', 'https://www.linkedin.com/company/homeroom-apps/'],
+  ['home:foot.link.blog', 'https://onhomeroom.com/blog'],
+  ['home:foot.link.contact', 'https://onhomeroom.com/contact'],
+] as const;
+const LEGAL = [
+  ['home:foot.link.privacy', 'https://onhomeroom.com/legal/privacy-notice'],
+  ['home:foot.link.terms', 'https://onhomeroom.com/legal/terms-of-service'],
+  ['home:foot.link.childSafety', 'https://onhomeroom.com/legal/child-safety-standards'],
+  ['home:foot.link.deleteAccount', 'https://onhomeroom.com/legal/account-deletion'],
+] as const;
+
+export function HomeFooter() {
+  const t = useMessages('home');
+  const grid = useStoreState(gridStore);
+  const canCreate = Boolean(grid.ready && grid.create);
+  return (
+    <footer id="home-footer" className="home-h-foot">
+      <div className="home-h-foot-top">
+        <img className="home-h-foot-logo" src="/brand/homeroom-logotype-black.png" alt={t('home:foot.logo')} width="280" height="73" loading="lazy" />
+        <p className="home-h-foot-motto">{t('home:foot.motto')}</p>
+        {canCreate ? (
+          <button type="button" className="home-h-foot-cta" data-home-foot-make="" onClick={() => { (window as any).App?.showCreateModal?.(); }}>
+            {t('home:open.make')}
+          </button>
+        ) : null}
+      </div>
+      <div className="home-h-hill" aria-hidden="true" />
+      <div className="home-h-band">
+        <nav className="home-h-band-row" aria-label={t('home:foot.social')}>
+          {SOCIAL.map(([key, href]) => (
+            <a key={key} href={href} target="_blank" rel="noopener noreferrer">{t(key)}</a>
+          ))}
+        </nav>
+        <div className="home-h-band-row home-h-band-small">
+          <span>{t('home:foot.copyright')}</span>
+          <nav aria-label={t('home:foot.legal')} className="home-h-band-legal">
+            {LEGAL.map(([key, href]) => (
+              <a key={key} href={href} target="_blank" rel="noopener noreferrer">{t(key)}</a>
+            ))}
+          </nav>
+        </div>
+      </div>
+    </footer>
+  );
+}

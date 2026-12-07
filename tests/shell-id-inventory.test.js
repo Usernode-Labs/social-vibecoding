@@ -507,6 +507,8 @@ const RETIRED_IDS = {
 
 // Ids a conversion chunk deliberately added, each with the reason.
 const ADDED_IDS = {
+  // ── The signed-in Home, version H (7 Dec 2026) ──────────────────────
+  'home-footer': 'The foot of the signed-in Home in version H: the logotype, the motto, Build an app and the band of Homeroom\'s links (features/home/home-footer.tsx).',
   // ── All communities (1 Dec 2026) ────────────────────────────────────
   // features/communities/all-cards.tsx: the Communities page's first
   // section, above Pinned, its two cards (Needs you, All workshop threads)

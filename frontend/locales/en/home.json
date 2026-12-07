@@ -1118,5 +1118,161 @@
   "guest.unpinApp": {
     "text": "Unpin {{app}} from Home",
     "description": "Accessible name of the remove badge on an app a visitor pinned on this device. {{app}} is the app's name."
+  },
+  "open.heading": {
+    "text": "Open apps",
+    "description": "Heading of Home's Open apps section (version H, the signed-in Home's directory of public communities), over the kind chips, the Featured row and the list."
+  },
+  "open.sort.week": {
+    "text": "Most built this week",
+    "description": "One choice of the sort menu in Home's Open apps section (version H, the signed-in Home's directory of public communities): the communities with the most changes that went live in the last seven days first."
+  },
+  "open.prev": {
+    "text": "Earlier featured apps",
+    "description": "Screen-reader label of the left arrow in Home's Open apps section (version H, the signed-in Home's directory of public communities)'s heading, which moves the Featured row back."
+  },
+  "open.next": {
+    "text": "More featured apps",
+    "description": "Screen-reader label of the right arrow in Home's Open apps section (version H, the signed-in Home's directory of public communities)'s heading, which moves the Featured row on."
+  },
+  "open.liveWeek_one": {
+    "text": "{{n}} change live this week",
+    "description": "Tag at the foot of a card in Home's Open apps section (version H, the signed-in Home's directory of public communities): how many changes the group voted in went live in the last seven days. Singular."
+  },
+  "open.liveWeek_other": {
+    "text": "{{n}} changes live this week",
+    "description": "Tag at the foot of a card in Home's Open apps section (version H, the signed-in Home's directory of public communities): how many changes the group voted in went live in the last seven days. Plural."
+  },
+  "open.activeWeek_one": {
+    "text": "{{n}} active this week",
+    "description": "Tag at the foot of a card in Home's Open apps section (version H, the signed-in Home's directory of public communities), when no change went live this week: how many people used it in the last seven days. Singular."
+  },
+  "open.activeWeek_other": {
+    "text": "{{n}} active this week",
+    "description": "Tag at the foot of a card in Home's Open apps section (version H, the signed-in Home's directory of public communities), when no change went live this week: how many people used it in the last seven days. Plural."
+  },
+  "open.more": {
+    "text": "More apps",
+    "description": "Small heading over the list in Home's Open apps section (version H, the signed-in Home's directory of public communities), under the Featured row, when no kind is chosen and nothing is searched."
+  },
+  "open.results": {
+    "text": "Results for “{{query}}”",
+    "description": "Small heading over the list in Home's Open apps section (version H, the signed-in Home's directory of public communities) while a search is typed; query is what the person typed."
+  },
+  "open.range": {
+    "text": "{{from}}–{{to}} of {{total}}",
+    "description": "Beside the list's heading in Home's Open apps section (version H, the signed-in Home's directory of public communities): which rows of the list this page shows, out of how many."
+  },
+  "open.none": {
+    "text": "Nothing matches that yet.",
+    "description": "Shown in Home's Open apps section (version H, the signed-in Home's directory of public communities) when the chosen kind or the search leaves no community."
+  },
+  "open.showAll": {
+    "text": "Show everything",
+    "description": "Link after 'Nothing matches that yet.' in Home's Open apps section (version H, the signed-in Home's directory of public communities): clears the chosen kind."
+  },
+  "open.open": {
+    "text": "Open",
+    "description": "Pill at the end of each row of the list in Home's Open apps section (version H, the signed-in Home's directory of public communities): the row opens the community's page."
+  },
+  "open.make": {
+    "text": "Build a new app",
+    "description": "Last row of the list in Home's Open apps section (version H, the signed-in Home's directory of public communities): opens 'What do you want to make?'."
+  },
+  "open.makeSub": {
+    "text": "Start it, and a community grows around it",
+    "description": "Second line of the 'Build a new app' row in Home's Open apps section (version H, the signed-in Home's directory of public communities)."
+  },
+  "open.pages": {
+    "text": "Pages",
+    "description": "Screen-reader label of the page numbers under the list in Home's Open apps section (version H, the signed-in Home's directory of public communities)."
+  },
+  "open.prevPage": {
+    "text": "← Previous",
+    "description": "Button before the page numbers under the list in Home's Open apps section (version H, the signed-in Home's directory of public communities): the page before."
+  },
+  "open.nextPage": {
+    "text": "Next →",
+    "description": "Button after the page numbers under the list in Home's Open apps section (version H, the signed-in Home's directory of public communities): the page after."
+  },
+  "open.asideLabel": {
+    "text": "This week on Homeroom",
+    "description": "Screen-reader label of the column beside the list in Home's Open apps section (version H, the signed-in Home's directory of public communities) (Most active this week and the month's figures)."
+  },
+  "open.mostActive": {
+    "text": "Most active this week",
+    "description": "Small heading over the five communities with the most people active in the last seven days, beside the list in Home's Open apps section (version H, the signed-in Home's directory of public communities)."
+  },
+  "open.people_one": {
+    "text": "{{n}} person built here this month",
+    "description": "Big line of the people box beside the list in Home's Open apps section (version H, the signed-in Home's directory of public communities): how many people made a change that went live in a public community in the last thirty days. Singular."
+  },
+  "open.people_other": {
+    "text": "{{n}} people built here this month",
+    "description": "Big line of the people box beside the list in Home's Open apps section (version H, the signed-in Home's directory of public communities): how many people made a change that went live in a public community in the last thirty days. Plural."
+  },
+  "open.changes_one": {
+    "text": "{{n}} change voted in",
+    "description": "Second line of the people box beside the list in Home's Open apps section (version H, the signed-in Home's directory of public communities): how many changes went live in public communities in the last thirty days. Singular."
+  },
+  "open.changes_other": {
+    "text": "{{n}} changes voted in",
+    "description": "Second line of the people box beside the list in Home's Open apps section (version H, the signed-in Home's directory of public communities): how many changes went live in public communities in the last thirty days. Plural."
+  },
+  "foot.logo": {
+    "text": "Homeroom",
+    "description": "Alternative text of Homeroom's logotype at the top of the footer at the bottom of the signed-in Home."
+  },
+  "foot.motto": {
+    "text": "The people using something should have a role in shaping what it becomes.",
+    "description": "Homeroom's motto, under the logotype in the footer at the bottom of the signed-in Home."
+  },
+  "foot.social": {
+    "text": "Homeroom elsewhere",
+    "description": "Screen-reader label of the row of Homeroom's own pages (Twitter, Discord, LinkedIn, Blog, Contact) in the footer at the bottom of the signed-in Home."
+  },
+  "foot.legal": {
+    "text": "Legal",
+    "description": "Screen-reader label of the row of legal pages in the footer at the bottom of the signed-in Home."
+  },
+  "foot.copyright": {
+    "text": "© Usernode Labs AG",
+    "description": "Copyright line at the bottom of the footer at the bottom of the signed-in Home. Usernode Labs AG is the company's name: keep it as written."
+  },
+  "foot.link.x": {
+    "text": "Twitter",
+    "description": "Link to Homeroom's account on X (Twitter) in the footer at the bottom of the signed-in Home."
+  },
+  "foot.link.discord": {
+    "text": "Discord",
+    "description": "Link to Homeroom's Discord server in the footer at the bottom of the signed-in Home."
+  },
+  "foot.link.linkedin": {
+    "text": "LinkedIn",
+    "description": "Link to Homeroom's LinkedIn page in the footer at the bottom of the signed-in Home."
+  },
+  "foot.link.blog": {
+    "text": "Blog",
+    "description": "Link to Homeroom's blog in the footer at the bottom of the signed-in Home."
+  },
+  "foot.link.contact": {
+    "text": "Contact",
+    "description": "Link to Homeroom's contact page in the footer at the bottom of the signed-in Home."
+  },
+  "foot.link.privacy": {
+    "text": "Privacy",
+    "description": "Link to the privacy notice in the footer at the bottom of the signed-in Home."
+  },
+  "foot.link.terms": {
+    "text": "Terms",
+    "description": "Link to the terms of service in the footer at the bottom of the signed-in Home."
+  },
+  "foot.link.childSafety": {
+    "text": "Child Safety",
+    "description": "Link to the child safety standards in the footer at the bottom of the signed-in Home."
+  },
+  "foot.link.deleteAccount": {
+    "text": "Delete Account",
+    "description": "Link to the page about deleting an account in the footer at the bottom of the signed-in Home."
   }
 }

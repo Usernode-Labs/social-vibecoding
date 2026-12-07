@@ -372,9 +372,10 @@ is no replay plan to write and nothing to verify locally.
   **Home is the page of apps and of the communities to join (One Home,
   #6361).** Its sections are **Pinned apps** (`app_favorites`: a tile opens
   the app; hidden until the first pin), Challenges as a sideways row, then
-  **Communities to join** (the public directory: **Featured**, what an
-  admin featured, as its first sideways row, then the rest, more as you
-  scroll, `features/home/communities-to-join.tsx`). Home lists none of the
+  **Open apps** (the public directory, version H: **Featured**, what an
+  admin featured, as a sideways row, then More apps a page at a time,
+  `features/home/open-apps.tsx`; the Communities page and the landing still
+  draw it as Communities to join, `features/home/communities-to-join.tsx`). Home lists none of the
   communities you are in; its search still finds them
   (`#home-communities-section`, `HomeCommunityMatches` in
   `features/home/pinned-communities.tsx`, hidden until something is typed).
@@ -927,6 +928,23 @@ carry most of them.
   small caps": a group's name on Profile and a part's heading in Settings are
   serif headings there. The other screens keep the rules above.
   `tests/editorial-settings-profile.test.js` holds it.
+
+- **The signed-in Home wears version H (7 Dec 2026).** The Round 2 home
+  designs' version H, signed in: the cream page with a colour wash and a
+  dot grain, its section labels as Source Serif headings in sentence case
+  (Home is the other exception to "a label over a card is small caps"),
+  white cards on the cream, the sun pill for New project, and at its foot
+  **Open apps** (`features/home/open-apps.tsx`): the kind chips, a sideways
+  Featured row of picture cards with arrows, More apps as a sheet of rows
+  (two across from 768px) eight to a page with "1–8 of N" and page numbers,
+  Build a new app as its last row, and from 1024px Most active this week and
+  the month's figures beside it (the directory's own `month`), then the
+  footer (`home-footer.tsx`). A card's live line is words ("3 changes live
+  this week"), never a status dot. One block of `public/css/app.css` ("THE
+  SIGNED-IN HOME, VERSION H") draws it from `--home-h-*` tokens, in light
+  and dark. The Communities page and the signed-out landing keep
+  Communities to join until their own turn. The side panel and the phone's
+  bar wear version H's sky, `--wip-nav-bg: #3090e1`.
 
 Tests pin the literals where they live (`tests/section-heading-primitives`,
 `tests/nav-tab-bar`, `tests/workshop-screen`), so a change to one of these is
