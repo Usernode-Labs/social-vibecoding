@@ -570,6 +570,7 @@ export function AppGrid() {
           n={SKELETON_TILES}
           label={t('home:grid.loading')}
           className="col-span-full grid grid-cols-4 gap-1.5 sm:gap-2"
+          card
         />
       ) : null}
       {state.items.map((item, i) => (
