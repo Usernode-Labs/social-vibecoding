@@ -42,8 +42,11 @@
 //   THE LOGIN    `<db>_wasm` on the main server (db-manager.ensureWasmLogin),
 //                its password derived from the database name with
 //                WASM_PROD_DB_SECRET: it may only become the database's
-//                owner role. The container's own login and password are
-//                never touched.
+//                owner role. The platform never changes the container's own
+//                login or password. The login is closed (NOLOGIN) while
+//                Wasm does not serve the app and is not about to: each run
+//                of the job closes the others (closeLogins), and a switch
+//                opens it again.
 //
 // What a pass carries is all the app gets: its name, address and the
 // platform's origin. An app that needs app secrets is refused here; one that
@@ -439,7 +442,9 @@ async function look(config, pool, { deps = {} } = {}) {
     for (const r of rows.filter((x) => x.runtime === 'wasm')) {
       await fallBack(config, pool, r, { sha: r.sha, generation: r.generation, reason: `Wasm in production is off on this deploy: ${state.why}` }, deps);
     }
-    return { off: true, why: state.why, listed: rows.length };
+    // Nothing is served from Wasm here: every login is closed.
+    const closed = await closeLogins(pool, new Set(), deps);
+    return { off: true, why: state.why, listed: rows.length, ...(closed.length ? { closed } : {}) };
   }
   for (const r of rows) {
     if (r.runtime === 'wasm') summary.wasm += 1;
@@ -454,7 +459,48 @@ async function look(config, pool, { deps = {} } = {}) {
       });
     }
   }
+  const closed = await closeLogins(pool, loginsKept(rows), deps);
+  if (closed.length) summary.closed = closed;
   return summary;
+}
+
+// The databases whose Wasm login stays open: those Wasm serves, and those
+// whose switch is owed or under way (a switch opens its login before it
+// sets the app up, and a switch in flight was owed when these rows were
+// read). An app that failed on this commit, or left the list, has its
+// login closed until Try again, a release or the list brings it back.
+function loginsKept(rows) {
+  const kept = new Set();
+  for (const r of rows) {
+    const tried = r.tried_generation === r.generation && r.tried_sha === r.main_sha;
+    const db = productionDb(r.slug);
+    if (db && (r.runtime === 'wasm' || !tried)) kept.add(db);
+  }
+  return kept;
+}
+
+// Closes every open Wasm login but those kept: whoever learns the
+// production secret can log in only where Wasm serves now. A failure is
+// logged and tried again on the next run; it never holds up the job.
+async function closeLogins(pool, kept, deps = {}) {
+  const logins = deps.logins || dbManager();
+  let open;
+  try { open = await logins.openWasmLogins(pool); } catch (err) {
+    log.warn('wasm-production', 'Could not read the open Wasm logins', { err: err.message });
+    return [];
+  }
+  const closed = [];
+  for (const db of open) {
+    if (kept.has(db)) continue;
+    try {
+      await logins.closeWasmLogin(db);
+      closed.push(db);
+    } catch (err) {
+      log.warn('wasm-production', 'Could not close a Wasm login', { db, err: err.message });
+    }
+  }
+  if (closed.length) log.info('wasm-production', 'Wasm logins closed', { closed });
+  return closed;
 }
 
 // A switched app's container, put back to sleep when something started it.

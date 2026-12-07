@@ -627,6 +627,13 @@ fn test_hook(headers: &hyper::HeaderMap, hooks: bool) -> Option<&str> {
     headers.get("x-usernode-test").and_then(|v| v.to_str().ok())
 }
 
+/// Whether a request's test hooks may run: hooks on (WASM_TEST_HOOKS=1), and
+/// never on a production pass. The gate passes `x-usernode-test` through, as
+/// twins' test runs send it, so any visitor of a switched app could send it.
+fn hooks_on(hooks: bool, side: Side) -> bool {
+    hooks && side == Side::Preview
+}
+
 /// The kill-after-commit hook: the runner exits once a write has committed.
 fn kill_after_commit(headers: &hyper::HeaderMap, hooks: bool) -> bool {
     test_hook(headers, hooks) == Some("kill-after-commit")
@@ -670,8 +677,9 @@ async fn app_request(state: Arc<State>, req: Request<hyper::body::Incoming>, pee
     let claims = token.as_deref().and_then(|t| state.identity.check_request(t, pass.app));
     let user_id = claims.as_ref().and_then(|c| c.get("id")).cloned();
     let op = headers.get("x-usernode-op").and_then(|v| v.to_str().ok()).filter(|o| valid_op(o)).map(str::to_string);
-    let kill = kill_after_commit(headers, state.cfg.test_hooks);
-    let process_hook = test_hook(headers, state.cfg.test_hooks).filter(|h| PROCESS_HOOKS.contains(h)).map(str::to_string);
+    let hooks = hooks_on(state.cfg.test_hooks, side);
+    let kill = kill_after_commit(headers, hooks);
+    let process_hook = test_hook(headers, hooks).filter(|h| PROCESS_HOOKS.contains(h)).map(str::to_string);
     let ip = headers
         .get("x-forwarded-for")
         .and_then(|v| v.to_str().ok())
@@ -852,6 +860,19 @@ mod tests {
         p.insert("x-usernode-test", "forbidden-open".parse().unwrap());
         assert_eq!(test_hook(&p, true), Some("forbidden-open"));
         assert_eq!(test_hook(&p, false), None);
+        // Never on a production pass, even with WASM_TEST_HOOKS=1: any
+        // visitor of a switched app could send the header.
+        assert!(hooks_on(true, Side::Preview));
+        assert!(!hooks_on(true, Side::Production));
+        assert!(!hooks_on(false, Side::Preview));
+        assert_eq!(test_hook(&p, hooks_on(true, Side::Production)), None);
+        assert!(!kill_after_commit(&h_kill(), hooks_on(true, Side::Production)));
+    }
+
+    fn h_kill() -> hyper::HeaderMap {
+        let mut h = hyper::HeaderMap::new();
+        h.insert("x-usernode-test", "kill-after-commit".parse().unwrap());
+        h
     }
 
     #[test]

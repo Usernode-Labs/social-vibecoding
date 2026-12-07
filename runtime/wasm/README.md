@@ -160,7 +160,8 @@ signed by the platform with `WASM_PASS_KEY` (PKCS#8), checked with
   answered the request's first write (a statement outside a transaction
   that is not a read, or a COMMIT), before anything is sent back. Every
   test hook is ignored on a request carrying `x-usernode-resend` (the
-  gate's resend), so the runner that takes it over never exits too.
+  gate's resend), so the runner that takes it over never exits too, and on
+  every request with a production pass, whose sender may be any visitor.
   The app process answers `exit-process` (exits 134) and
   `forbidden-open`, `forbidden-read-runner` (opens the runner's
   `/proc/<pid>/mem`), `forbidden-socket` and `forbidden-ptrace` (each
@@ -635,14 +636,20 @@ never a name the preview side builds: `common` `is_production_db`, the same
 rule as the platform's `isProductionDb`), and refuses every preview pass. A
 leaked preview pass, key or secret therefore opens no production database.
 
-**Its own login per database.** The container's `<db>_owner` login and its
-password are never touched. The platform makes `<db>_wasm` (`db-manager.js`
-`ensureWasmLogin`): LOGIN, NOINHERIT, a member of `<db>_owner` WITH INHERIT
-FALSE, SET TRUE, with CONNECT on that database only, and password
-`hex(HMAC-SHA256(WASM_PROD_DB_SECRET, db))`. The production data service
-logs in as it and becomes the owner (`-c role=<db>_owner`), so what it
-creates belongs to the owner as the container's would. The login stays when
-the app goes back to Node, and is dropped with the database.
+**Its own login per database.** The platform never changes the container's
+`<db>_owner` login or its password (the app's own SQL can, on Wasm as in its
+container: `ALTER ROLE CURRENT_USER PASSWORD` is open to every login). The
+platform makes `<db>_wasm` (`db-manager.js` `ensureWasmLogin`): LOGIN,
+NOINHERIT, a member of `<db>_owner` WITH INHERIT FALSE, SET TRUE, with
+CONNECT on that database (and, as every login, on the server's `postgres`
+and `template1`, which hold no app's data), its own settings cleared, and
+password `hex(HMAC-SHA256(WASM_PROD_DB_SECRET, db))`. The production data
+service logs in as it and becomes the owner (`-c role=<db>_owner`), so what
+it creates belongs to the owner as the container's would. While Wasm does
+not serve the app, and is not about to, the login is closed (NOLOGIN: the
+`wasm-production` job closes it within 30 s of a fall back or of the app
+leaving the list, and a switch opens it again), so the secret opens only the
+apps Wasm serves. It is dropped with the database.
 
 | Variable | Where | |
 |---|---|---|

@@ -732,10 +732,13 @@ async function setTwinOwnerPassword(dbName, password, { server }) {
 // may connect to that database and become its owner role (the data service
 // sets `role` as it connects), and nothing else: it inherits nothing, so
 // until it becomes the owner it can read nothing, and it owns nothing. The
-// owner's own login and password, which the container uses, are never
-// touched. It is kept when the app goes back to Node (only passes the
-// platform signs for an app on Wasm reach the data service that knows its
-// password), and dropped with the database. On the main server, where
+// platform never changes the owner's own login or password, which the
+// container uses (the app's own SQL can, from Wasm as from its container).
+// While Wasm does not serve the app its login is closed (NOLOGIN, by the
+// wasm-production job: closeWasmLogin), and a switch opens it again; it is
+// dropped with the database. Like every login it may also connect to the
+// server's `postgres` and `template1` databases, which grant CONNECT to
+// everyone by default and hold no app's data. On the main server, where
 // production databases are.
 const WASM_LOGIN_SUFFIX = '_wasm';
 
@@ -781,11 +784,48 @@ BEGIN
 END $$;`,
     `GRANT ${owner} TO ${login} WITH INHERIT FALSE, SET TRUE`,
     `GRANT CONNECT ON DATABASE ${dbName} TO ${login}`,
+    // A setting the app's SQL put on its own login (ALTER ROLE CURRENT_USER
+    // SET …, after SET ROLE NONE) goes with each switch: the platform's
+    // login starts as the platform made it.
+    `ALTER ROLE ${login} RESET ALL`,
   ];
 }
 
 async function ensureWasmLogin(dbName, password, { execute = null } = {}) {
   for (const sql of wasmLoginStatements(dbName, password)) await (execute || execInDb)(sql);
+}
+
+// The databases whose Wasm login can still log in: every `<db>_wasm` of the
+// shape wasmLoginStatements makes (no attribute beyond LOGIN, a member of
+// its own `<db>_owner` and of nothing else), for a production database's
+// name. Read on any connection to the server: the role catalogs are
+// readable by every role.
+const OPEN_WASM_LOGINS_SQL = `
+SELECT left(r.rolname, -${WASM_LOGIN_SUFFIX.length}) AS db
+  FROM pg_catalog.pg_roles r
+ WHERE r.rolcanlogin AND r.rolname LIKE 'app\\_%\\${WASM_LOGIN_SUFFIX}'
+   AND NOT (r.rolsuper OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication OR r.rolbypassrls)
+   AND EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members m JOIN pg_catalog.pg_roles o ON o.oid = m.roleid
+                WHERE m.member = r.oid AND o.rolname = left(r.rolname, -${WASM_LOGIN_SUFFIX.length}) || '${ROLE_SUFFIX}')
+   AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members m JOIN pg_catalog.pg_roles o ON o.oid = m.roleid
+                    WHERE m.member = r.oid AND o.rolname <> left(r.rolname, -${WASM_LOGIN_SUFFIX.length}) || '${ROLE_SUFFIX}')
+ ORDER BY 1`.trim();
+
+async function openWasmLogins(pool) {
+  const { rows } = await pool.query(OPEN_WASM_LOGINS_SQL);
+  const production = require('./wasm-production');
+  return rows.map((r) => r.db).filter((db) => production.isProductionDb(db) && SAFE_IDENT.test(wasmLoginName(db)));
+}
+
+// Closes a database's Wasm login: it can no longer log in, whatever its
+// password. Its grants stay, so a switch's ensureWasmLogin opens it as it
+// was. Sessions already open end as the data service lets them go idle.
+async function closeWasmLogin(dbName, { execute = null } = {}) {
+  const login = wasmLoginName(dbName);
+  if (!require('./wasm-production').isProductionDb(dbName) || !SAFE_IDENT.test(login)) {
+    throw new Error(`closeWasmLogin: not a production database ${JSON.stringify(dbName)}`);
+  }
+  await (execute || execInDb)(`ALTER ROLE ${login} NOLOGIN`);
 }
 
 function isPreviewSideDb(name) {
@@ -4153,6 +4193,8 @@ module.exports = {
   wasmLoginName,
   wasmLoginStatements,
   ensureWasmLogin,
+  openWasmLogins,
+  closeWasmLogin,
   connectionUrl,
   // Per-preview connection ceiling (#1771).
   stagingConnectionLimit,

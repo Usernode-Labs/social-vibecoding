@@ -181,9 +181,11 @@ fn login(cfg: &PoolConfig, db: &str) -> String {
 
 /// The settings every connection starts with: the time limits, and in
 /// production mode the database's owner as the session's role. Set in the
-/// startup packet, the role is also what `RESET ROLE` and `RESET ALL` go
-/// back to, so the app's own SQL keeps acting as the owner (what it creates
-/// is the owner's, as when its container made it). Postgres refuses the
+/// startup packet, the role is also what `RESET ROLE` goes back to, so the
+/// app's own SQL keeps acting as the owner (what it creates is the owner's,
+/// as when its container made it). `RESET ALL` leaves the role as it is, and
+/// `SET ROLE NONE` makes the session the Wasm login itself, which can read
+/// nothing: the app can only stop its own requests. Postgres refuses the
 /// connection if the login may not become that role. The names are
 /// `[a-z0-9_]` only (`is_production_db`), so nothing needs quoting.
 fn options(cfg: &PoolConfig, db: &str) -> String {

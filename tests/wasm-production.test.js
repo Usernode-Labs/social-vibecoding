@@ -122,20 +122,26 @@ test("the Wasm login's password comes from the production secret, never the prev
 
 test("the data service's own login may become the database's owner and nothing else; the container's login is never touched", async () => {
   const password = 'f'.repeat(64);
-  const [make, member, connect] = dbManager.wasmLoginStatements('app_grocery', password);
+  const [make, member, connect, reset] = dbManager.wasmLoginStatements('app_grocery', password);
   assert.match(make, /CREATE ROLE app_grocery_wasm LOGIN NOINHERIT PASSWORD 'f{64}'/);
   assert.match(make, /ALTER ROLE app_grocery_wasm WITH LOGIN NOINHERIT PASSWORD/, 'made again with the password the name derives');
   assert.match(make, /rolsuper OR r\.rolcreaterole OR r\.rolcreatedb OR r\.rolreplication OR r\.rolbypassrls/);
   assert.match(make, /RAISE EXCEPTION 'The role app_grocery_wasm exists and is not a Wasm login/, 'a role of that name that is more is left alone');
   assert.equal(member, 'GRANT app_grocery_owner TO app_grocery_wasm WITH INHERIT FALSE, SET TRUE');
   assert.equal(connect, 'GRANT CONNECT ON DATABASE app_grocery TO app_grocery_wasm');
-  for (const sql of [make, member, connect]) assert.doesNotMatch(sql, /ALTER ROLE app_grocery_owner/);
+  assert.equal(reset, 'ALTER ROLE app_grocery_wasm RESET ALL', "a setting the app's SQL put on its login goes with each switch");
+  for (const sql of [make, member, connect, reset]) assert.doesNotMatch(sql, /ALTER ROLE app_grocery_owner/);
   assert.throws(() => dbManager.wasmLoginStatements('app_grocery', 'secret'), /password shape/);
   assert.throws(() => dbManager.wasmLoginStatements('app_gro"cery', password), /unsafe name/);
   assert.throws(() => dbManager.wasmLoginStatements(`app_${'x'.repeat(55)}`, password), /cut short|unsafe name/);
   const ran = [];
   await dbManager.ensureWasmLogin('app_grocery', password, { execute: async (sql) => { ran.push(sql); } });
-  assert.deepEqual(ran, [make, member, connect]);
+  assert.deepEqual(ran, [make, member, connect, reset]);
+  // Closed while Wasm does not serve the app; never a name that is not a production database's.
+  const closed = [];
+  await dbManager.closeWasmLogin('app_grocery', { execute: async (sql) => { closed.push(sql); } });
+  assert.deepEqual(closed, ['ALTER ROLE app_grocery_wasm NOLOGIN']);
+  await assert.rejects(dbManager.closeWasmLogin('app_grocery_staging_s101_abc123_w', { execute: async () => {} }), /not a production database/);
   // It goes with the database, before its owner; never for a preview's copy.
   const dropped = [];
   await dbManager.dropDatabase('app_grocery', { execute: async (sql) => { dropped.push(sql.replace(/\s+/g, ' ').trim()); } });
@@ -275,6 +281,9 @@ function effects() {
   const incidents = [];
   const wakes = [];
   const held = [];
+  // The databases whose Wasm login can log in, and those the job closed.
+  const open = new Set();
+  const closedLogins = [];
   const deps = {
     checkout: async (_row, sha) => { calls.push(['checkout', sha]); },
     needs: async () => { calls.push(['needs']); return null; },
@@ -283,7 +292,11 @@ function effects() {
       calls.push(['build', !!stylesheet]);
       return { moduleHash: M2, size: 1234, stylesheet: stylesheet ? 'sent' : 'built' };
     },
-    makeLogin: async (db) => { calls.push(['login', db]); },
+    makeLogin: async (db) => { calls.push(['login', db]); open.add(db); },
+    logins: {
+      openWasmLogins: async () => [...open].sort(),
+      closeWasmLogin: async (db) => { open.delete(db); closedLogins.push(db); },
+    },
     setup: async (_config, { db, moduleHash }) => { calls.push(['setup', db, moduleHash]); return { ms: 5 }; },
     sleep: async (ms) => { calls.push(['settle', ms]); },
     hold: async (_config, _pool, appId) => { calls.push(['hold', appId]); },
@@ -293,7 +306,7 @@ function effects() {
       hold: async (_config, _pool, appId) => { held.push(appId); return { status: 'scaled' }; },
     },
   };
-  return { deps, calls, incidents, wakes, held };
+  return { deps, calls, incidents, wakes, held, open, closedLogins };
 }
 
 test('switching on: built, its login made and set up before the address moves, and the container sleeps once the caches have run out', () => withEnv(ON_ENV, async () => {
@@ -436,11 +449,42 @@ test('where this deploy cannot serve from Wasm, every switched app goes back to 
   db.addRow({ app_id: 7, runtime: 'wasm', module: M1, sha: SHA1, tried_sha: SHA1, tried_generation: 1 });
   db.addRow({ app_id: 9 });
   const fx = effects();
-  assert.deepEqual(await production.look(OFF, db.pool, { deps: fx.deps }), { off: true, why: 'WASM_PRODUCTION is off', listed: 2 });
+  fx.open.add('app_grocery');
+  assert.deepEqual(await production.look(OFF, db.pool, { deps: fx.deps }), { off: true, why: 'WASM_PRODUCTION is off', listed: 2, closed: ['app_grocery'] });
+  assert.deepEqual([...fx.open], [], 'nothing is served from Wasm: no login stays open');
   assert.deepEqual([db.wasm.get(7).runtime, db.wasm.get(9).runtime], ['node', 'node']);
   assert.match(db.wasm.get(7).error, /Wasm in production is off on this deploy: WASM_PRODUCTION is off/);
   assert.equal(db.wasm.get(9).error, null, 'an app not yet switched is left as it was');
   assert.deepEqual([fx.incidents.map((i) => i.appId), fx.wakes], [[7], [7]]);
+}));
+
+test('a Wasm login is open only while Wasm serves its app or is about to: closed on a failure and off the list, opened by the next switch', () => withEnv(ON_ENV, async () => {
+  const db = fakeDb();
+  db.addApp({ id: 7 });
+  db.addApp({ id: 9, slug: 'notes' });
+  db.addApp({ id: 11, slug: 'recipes' });
+  db.addRow({ app_id: 7, runtime: 'wasm', module: M1, sha: SHA1, tried_sha: SHA1, tried_generation: 1 });
+  db.addRow({ app_id: 9, tried_sha: SHA1, tried_generation: 1, error: 'It uses app secrets' });
+  db.addRow({ app_id: 11 });
+  const fx = effects();
+  for (const name of ['app_grocery', 'app_notes', 'app_recipes', 'app_gone']) fx.open.add(name);
+  const look = await production.look(ON, db.pool, { deps: fx.deps });
+  assert.deepEqual(look.closed, ['app_gone', 'app_notes'], 'failed on this commit, or off the list');
+  assert.deepEqual([...fx.open].sort(), ['app_grocery', 'app_recipes'], 'served, or its switch owed');
+  assert.deepEqual(look.items.map((item) => item.input.appId), [11]);
+  // Try again: owed once more, so kept, and the switch opens it before the setup.
+  assert.equal(await production.retry(db.pool, 9), true);
+  const again = await production.look(ON, db.pool, { deps: fx.deps });
+  assert.equal(again.closed, undefined);
+  const item = again.items.find((x) => x.input.appId === 9);
+  assert.equal((await production.switchApp(ON, db.pool, item.input, { deps: fx.deps })).switched, true);
+  assert.ok(fx.open.has('app_notes'));
+  assert.ok(fx.calls.findIndex((c) => c[0] === 'login') < fx.calls.findIndex((c) => c[0] === 'setup'));
+  // A failure to read or close the logins never holds up the job.
+  fx.deps.logins = { openWasmLogins: async () => { throw new Error('connection reset'); }, closeWasmLogin: async () => { throw new Error('not asked'); } };
+  assert.ok(Array.isArray((await production.look(ON, db.pool, { deps: fx.deps })).items));
+  fx.deps.logins = { openWasmLogins: async () => ['app_gone'], closeWasmLogin: async () => { throw new Error('permission denied'); } };
+  assert.equal((await production.look(ON, db.pool, { deps: fx.deps })).closed, undefined);
 }));
 
 test("a switched app's container found running is put back to sleep; a failure to is tried again next run", () => withEnv(ON_ENV, async () => {
@@ -680,10 +724,22 @@ test('against PostgreSQL: the login, the switch, the fall back, the sweep and th
     "another app's database is closed to it");
   // The container's own login keeps working with its own password.
   assert.equal((await container.query('SELECT count(*)::int AS n FROM notes')).rows[0].n, 1);
+  // Closed, it cannot log in; the next switch opens it again, without what
+  // the app's SQL set on it.
+  assert.ok((await dbManager.openWasmLogins(admin)).includes(appDb));
+  await dbManager.closeWasmLogin(appDb, { execute });
+  assert.ok(!(await dbManager.openWasmLogins(admin)).includes(appDb));
+  await assert.rejects(connect(appDb, { user: `${appDb}_wasm`, password }).query('SELECT 1'), /not permitted to log in/);
+  await admin.query(`ALTER ROLE ${appDb}_wasm SET default_transaction_read_only = on`);
+  await dbManager.ensureWasmLogin(appDb, password, { execute });
+  assert.ok((await dbManager.openWasmLogins(admin)).includes(appDb));
+  assert.equal((await admin.query('SELECT rolconfig FROM pg_roles WHERE rolname = $1', [`${appDb}_wasm`])).rows[0].rolconfig, null);
+  assert.equal((await connect(appDb, { user: `${appDb}_wasm`, password, options: `-c role=${appDb}_owner` }).query('SELECT count(*)::int AS n FROM notes')).rows[0].n, 1);
   // A role of that name that is more than a Wasm login is refused, never altered.
   await admin.query(`CREATE ROLE wprod_other_${tag}`);
   await admin.query(`CREATE ROLE ${squatted}_wasm LOGIN IN ROLE wprod_other_${tag}`);
   await assert.rejects(dbManager.ensureWasmLogin(squatted, password, { execute }), /is not a Wasm login/);
+  assert.ok(!(await dbManager.openWasmLogins(admin)).includes(squatted), 'a role that is more than a Wasm login is never listed to close');
   // Dropped with its database.
   for (const pool of [container, wasm, bare, made]) await pool.end();
   pools.length = 0;

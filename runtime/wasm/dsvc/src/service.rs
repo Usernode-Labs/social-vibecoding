@@ -17,24 +17,29 @@
 //! stopped, and no write is done twice. Only statements' results are stored:
 //! the app's code runs again, so an outside call is repeated and an answer
 //! built from the time or randomness may differ. `_ops` is created on first
-//! use and keeps a day.
+//! use and keeps a day, pruned at least every hour. It holds copies of what
+//! the app's statements returned, rows of private tables among them, so it
+//! is marked `staging:private`: a preview cloned from a switched app's
+//! production database gets the table empty (db-manager's clone leaves out
+//! the rows of every table so marked).
 //!
 //! MODES. One binary, two deployments that never share a key. In preview
 //! mode (the default) a pass must name a twin database, and the service logs
 //! in as its `<db>_owner`. In production mode (WASM_DATA_MODE=production) a
 //! pass must name an app's production database, and the service logs in as
 //! that database's own Wasm login, `<db>_wasm`, which becomes `<db>_owner`
-//! as it connects (pool.rs): the container's login and password are never
-//! touched. Each deployment holds only its own pass key and secret, so a
+//! as it connects (pool.rs): the platform never changes the container's
+//! login or password. Each deployment holds only its own pass key and secret, so a
 //! preview pass cannot even be checked by the production one.
 
 use crate::pool::{Held, Pools};
 use crate::sql::{self, TxControl};
 use serde::Deserialize;
 use serde_json::json;
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use wasm_common::pass::{now_s, Pass, PassKey};
 use wasm_common::{is_production_db, is_twin_db, log};
 
@@ -112,6 +117,12 @@ const OPS_TABLE: &str = "CREATE TABLE IF NOT EXISTS _ops (
   at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (op, seq)
 )";
+// Every time, not only when the table is made: a table made before the mark
+// gets it too.
+const OPS_PRIVATE: &str = "COMMENT ON TABLE _ops IS 'staging:private'";
+// How often a database's `_ops` is set up and pruned again by a process that
+// keeps serving it (processes live for weeks).
+const OPS_RECHECK: Duration = Duration::from_secs(3600);
 const OPS_PRUNE: &str = "DELETE FROM _ops WHERE at < now() - interval '1 day'";
 const OPS_GET: &str = "SELECT reply FROM _ops WHERE op = $1 AND seq = $2";
 const OPS_PUT: &str = "INSERT INTO _ops (op, seq, reply) VALUES ($1, $2, $3) ON CONFLICT (op, seq) DO NOTHING";
@@ -121,7 +132,8 @@ pub struct Service {
     mode: Mode,
     pub pools: Arc<Pools>,
     passes: Mutex<HashMap<String, Pass>>,
-    ops_ready: Mutex<HashSet<String>>,
+    /// When each database's `_ops` was last set up and pruned.
+    ops_ready: Mutex<HashMap<String, Instant>>,
 }
 
 fn err(e: impl std::fmt::Display) -> String {
@@ -130,7 +142,7 @@ fn err(e: impl std::fmt::Display) -> String {
 
 impl Service {
     pub fn new(key: PassKey, pools: Arc<Pools>, mode: Mode) -> Self {
-        Service { key, mode, pools, passes: Mutex::new(HashMap::new()), ops_ready: Mutex::new(HashSet::new()) }
+        Service { key, mode, pools, passes: Mutex::new(HashMap::new()), ops_ready: Mutex::new(HashMap::new()) }
     }
 
     /// The pass's claims, remembered until it expires (a check costs ~44 µs).
@@ -338,10 +350,11 @@ impl Service {
         }
     }
 
-    /// `_ops`, once per database per process (and a day's pruning with it).
+    /// `_ops`, once per database per process and again every hour, with
+    /// its mark and a day's pruning.
     async fn ensure_ops(&self, h: &mut Held) -> anyhow::Result<()> {
         let db = h.db().to_string();
-        if self.ops_ready.lock().unwrap().contains(&db) {
+        if !ops_due(self.ops_ready.lock().unwrap().get(&db).copied(), Instant::now()) {
             return Ok(());
         }
         let conn = h.conn();
@@ -353,9 +366,14 @@ impl Service {
         } else {
             create_ops(conn).await?;
         }
-        self.ops_ready.lock().unwrap().insert(db);
+        self.ops_ready.lock().unwrap().insert(db, Instant::now());
         Ok(())
     }
+}
+
+/// Whether a database's `_ops` is due to be set up and pruned again.
+fn ops_due(last: Option<Instant>, now: Instant) -> bool {
+    last.is_none_or(|t| now.duration_since(t) >= OPS_RECHECK)
 }
 
 async fn create_ops(conn: &mut crate::pool::Conn) -> anyhow::Result<()> {
@@ -367,6 +385,7 @@ async fn create_ops(conn: &mut crate::pool::Conn) -> anyhow::Result<()> {
             Err(e) => return Err(anyhow::anyhow!("creating _ops: {}", sql::error_text(&e))),
         }
     }
+    conn.client.batch_execute(OPS_PRIVATE).await.map_err(|e| anyhow::anyhow!("marking _ops private: {}", sql::error_text(&e)))?;
     conn.client.batch_execute(OPS_PRUNE).await.map_err(|e| anyhow::anyhow!("pruning _ops: {}", sql::error_text(&e)))?;
     Ok(())
 }
@@ -403,6 +422,18 @@ mod tests {
 
     fn pass(db: &str, exp: u64) -> Pass {
         Pass { v: 1, app: 7, ses: 0, module: "a".repeat(64), db: db.into(), user: None, scope: Scope::Req, exp, env: None }
+    }
+
+    #[test]
+    fn ops_is_private_and_pruned_hourly() {
+        // A preview cloned from a switched app's production database leaves
+        // out the rows of every table so marked (db-manager.js
+        // privateDataExclusions), and `_ops` copies what private tables returned.
+        assert_eq!(OPS_PRIVATE, "COMMENT ON TABLE _ops IS 'staging:private'");
+        let now = Instant::now();
+        assert!(ops_due(None, now), "first use");
+        assert!(!ops_due(Some(now), now + Duration::from_secs(60)));
+        assert!(ops_due(Some(now), now + OPS_RECHECK), "again after an hour");
     }
 
     #[test]
