@@ -1867,7 +1867,15 @@ function wasmRunnerManifest({ namespace, cfg, name, platformUrl, production = fa
               ...side,
               { name: 'WASM_RUNNER_TOKEN', ...fromKeys('runner-token') },
               { name: 'USERNODE_JWT_PUBLIC_KEY', ...fromKeys('identity-pubkey') },
+              // Where guests exist (wasmIdentityKeys); the runner hands it to
+              // every app, as a container gets it.
+              { name: 'USERNODE_GUEST_JWT_PUBLIC_KEY', valueFrom: { secretKeyRef: { name: secret, key: 'guest-pubkey', optional: true } } },
               { name: 'WASM_TEST_HOOKS', value: !production && process.env.WASM_TEST_HOOKS === '1' ? '1' : '0' },
+              // Production's runners let a switched app call the platform's
+              // addresses for apps (the AI proxy, the platform API, file
+              // storage, groups) with the tokens its pass carries, as its
+              // container would (runner fetch.rs). Previews' never.
+              ...(production ? [{ name: 'WASM_PLATFORM_URL', value: String(platformUrl || '').replace(/\/$/, '') }] : []),
               // Only when set: otherwise the runner's own default applies.
               ...(cfg.wasmWarm == null ? [] : [{ name: 'WASM_WARM', value: String(cfg.wasmWarm) }]),
             ],
@@ -1998,6 +2006,18 @@ async function productionDatabaseAddress() {
   return { host: address, port: Number(process.env.WASM_PROD_PG_PORT) || 5432 };
 }
 
+// What both pools' runners know about who is asking, for their Secrets: the
+// identity key, and where guests exist (the edge secret is set) the guest
+// tokens' public half, as every app container gets them
+// (app-identity-env.js). Without the guest key an app served from Wasm takes
+// a guest for a stranger and refuses every read (The Best Color, 7 Dec 2026).
+function wasmIdentityKeys() {
+  const identityKey = process.env.IFRAME_JWT_PUBLIC_KEY || process.env.USERNODE_JWT_PUBLIC_KEY || '';
+  if (!identityKey) throw new Error('The identity public key is not set; runners cannot check who is signed in');
+  const guestKey = require('./platform-jwt').guestPublicKeyPem();
+  return { 'identity-pubkey': identityKey, ...(guestKey ? { 'guest-pubkey': guestKey } : {}) };
+}
+
 let wasmBackends = null;
 let wasmBackendsRetryAfter = 0;
 
@@ -2024,8 +2044,7 @@ async function ensureWasmBackends(config, { readyTimeoutMs = 240000, retryAfterM
     if (!platformUrl) throw new Error('PLATFORM_INTERNAL_URL is not set; runners have nowhere to fetch modules from');
     const runnerToken = process.env.WASM_RUNNER_TOKEN || '';
     if (runnerToken.length < 32) throw new Error('WASM_RUNNER_TOKEN is not set (32 characters at least)');
-    const identityKey = process.env.IFRAME_JWT_PUBLIC_KEY || process.env.USERNODE_JWT_PUBLIC_KEY || '';
-    if (!identityKey) throw new Error('The identity public key is not set; runners cannot check who is signed in');
+    const identity = wasmIdentityKeys();
     const namespace = cfg.appNamespace;
     const { core, apps } = getClients();
     const pg = await previewDatabaseAddress();
@@ -2036,7 +2055,7 @@ async function ensureWasmBackends(config, { readyTimeoutMs = 240000, retryAfterM
     const stringData = {
       'pass-pubkey': previews.passPublicKey(),
       'runner-token': runnerToken,
-      'identity-pubkey': identityKey,
+      ...identity,
       'db-secret': (() => { previews.dbPassword('app_x_staging_s1_000000_w'); return process.env.WASM_DB_SECRET; })(),
     };
     await upsert(core, 'readNamespacedSecret', 'createNamespacedSecret', 'replaceNamespacedSecret', namespace, {
@@ -2050,7 +2069,7 @@ async function ensureWasmBackends(config, { readyTimeoutMs = 240000, retryAfterM
         metadata: { name: WASM_PROD_KEYS_SECRET, namespace, labels: wasmLabels(WASM_PROD_KEYS_SECRET) },
         stringData: {
           'pass-pubkey': production.passPublicKey(), 'db-secret': production.dbSecret(),
-          'runner-token': production.runnerToken(), 'identity-pubkey': identityKey,
+          'runner-token': production.runnerToken(), ...identity,
         },
       });
     }
@@ -2118,9 +2137,16 @@ async function ensureWasmProduction(config, { readyTimeoutMs = 240000, retryAfte
  * setup): the previews' or, with `production`, production's own.
  */
 function wasmRunnerOrigin(config, { production = false } = {}) {
+  return `http://${wasmRunnerHost(config, { production })}:3000`;
+}
+
+// The runner Service's name in the cluster, and with `pods` its headless
+// Service's, which lists each ready runner's own address
+// (wasm-runner-choice.js).
+function wasmRunnerHost(config, { production = false, pods = false } = {}) {
   const namespace = config?.kubernetes?.appNamespace || process.env.APP_NAMESPACE || 'social-apps';
   const name = production ? require('./wasm-production').RUNNER_NAME : require('./wasm-previews').RUNNER_NAME;
-  return `http://${name}.${namespace}.svc:3000`;
+  return `${name}${pods ? require('./wasm-runner-choice').PODS_SUFFIX : ''}.${namespace}.svc`;
 }
 
 /**
@@ -4805,8 +4831,8 @@ async function execInWorker(config, runtimeName, command, stdinText = null, { ti
 }
 
 module.exports = {
-  ensureWasmBackends, ensureWasmProduction, wasmRunnerOrigin, applyTwinIngress, deleteTwinIngress,
-  _wasmManifestsForTest: { wasmRunnerManifest, wasmDataManifest, wasmServiceManifests },
+  ensureWasmBackends, ensureWasmProduction, wasmRunnerOrigin, wasmRunnerHost, applyTwinIngress, deleteTwinIngress,
+  _wasmManifestsForTest: { wasmRunnerManifest, wasmDataManifest, wasmServiceManifests, wasmIdentityKeys },
   batchWorkPlacement, waitForBatchPool,
   reconcileAppResourceProfiles,
   readProductionForSleep, scaleProductionForSleep, appGateActivity,

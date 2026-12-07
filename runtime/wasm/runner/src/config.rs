@@ -77,6 +77,9 @@ pub struct Config {
     /// Running time the stylesheet guest may use for one stylesheet.
     pub stylesheet_cpu_limit: Duration,
     pub fetch_allow_private: bool,
+    /// The platform's in-network base URL, whose addresses for apps an app
+    /// may call (fetch.rs `PLATFORM_APP_PATHS`): production's runners only.
+    pub platform_url: Option<String>,
     pub fetch_timeout: Duration,
     /// A PEM bundle an app's outside calls trust besides the usual roots (tests only).
     pub fetch_extra_ca: Option<PathBuf>,
@@ -100,6 +103,14 @@ pub struct Config {
     pub streams_per_app: usize,
     pub stream_heartbeat: Duration,
     pub stream_max_age: Duration,
+    /// App state (state.rs): bytes and keys one app database may hold, the
+    /// bytes of the whole runner (by default an eighth of its memory limit),
+    /// and the quiet spell after which an app database's `'clear'` entries go
+    /// (the gate passes over a failed runner for 30 s).
+    pub state_app_bytes: usize,
+    pub state_app_keys: usize,
+    pub state_budget_bytes: usize,
+    pub state_idle_clear: Duration,
 }
 
 fn var(k: &str) -> Option<String> {
@@ -164,7 +175,13 @@ impl Config {
             test_hooks: var("WASM_TEST_HOOKS").as_deref() == Some("1"),
             cpu_limit: Duration::from_millis(num("WASM_CPU_MS", 2_000)?),
             setup_cpu_limit: Duration::from_millis(num("WASM_SETUP_CPU_MS", 60_000)?),
-            request_timeout: Duration::from_millis(num("WASM_REQUEST_TIMEOUT_MS", 30_000)?),
+            // Wall clock, which only waiting uses (CPU has its own limit above): as
+            // long as a request on Node may wait, so an app's long call (an AI answer
+            // of thousands of words) finishes here too. The ingress ends a request
+            // after 300 s with nothing sent; this answers first. The gate
+            // (scripts/app-gate.js WASM_ANSWER_MS) and the pass's life
+            // (services/wasm-*.js PASS_TTL_S) are longer still.
+            request_timeout: Duration::from_millis(num("WASM_REQUEST_TIMEOUT_MS", 280_000)?),
             setup_timeout: Duration::from_millis(num("WASM_SETUP_TIMEOUT_MS", 240_000)?),
             memory_bytes: num::<usize>("WASM_MEMORY_MB", 64)? << 20,
             module_cache_bytes: num::<usize>("WASM_MODULE_CACHE_MB", 512)? << 20,
@@ -198,7 +215,12 @@ impl Config {
             stylesheet: var("WASM_STYLESHEET").filter(|p| !p.is_empty()).map(PathBuf::from),
             stylesheet_cpu_limit: Duration::from_millis(num("WASM_STYLESHEET_CPU_MS", 30_000)?),
             fetch_allow_private: var("WASM_FETCH_ALLOW_PRIVATE").as_deref() == Some("1"),
-            fetch_timeout: Duration::from_millis(num("WASM_FETCH_TIMEOUT_MS", 30_000)?),
+            platform_url: match (side, var("WASM_PLATFORM_URL")) {
+                // A preview runs unreviewed code, which gets no token and no path to the platform.
+                (Side::Preview, Some(_)) => bail!("WASM_PLATFORM_URL is for production's runners only"),
+                (_, url) => url,
+            },
+            fetch_timeout: Duration::from_millis(num("WASM_FETCH_TIMEOUT_MS", 280_000)?),
             fetch_extra_ca: var("WASM_FETCH_EXTRA_CA").map(PathBuf::from),
             app_env: var("WASM_APP_ENV").unwrap_or_else(|| "staging".into()),
             warm: num("WASM_WARM", 200)?,
@@ -217,6 +239,13 @@ impl Config {
             streams_per_app: num("WASM_STREAMS_PER_APP", 200)?,
             stream_heartbeat: Duration::from_secs(num("WASM_STREAM_HEARTBEAT_S", 15)?.max(1)),
             stream_max_age: Duration::from_secs(num("WASM_STREAM_MAX_S", 1800)?.max(1)),
+            state_app_bytes: num::<usize>("WASM_STATE_APP_MB", 4)?.max(1) << 20,
+            state_app_keys: num("WASM_STATE_APP_KEYS", 10_000)?,
+            state_budget_bytes: match var("WASM_STATE_BUDGET_MB") {
+                Some(_) => num::<usize>("WASM_STATE_BUDGET_MB", 256)? << 20,
+                None => crate::state::default_budget(),
+            },
+            state_idle_clear: Duration::from_millis(num("WASM_STATE_IDLE_CLEAR_MS", 30_000)?),
         })
     }
 }

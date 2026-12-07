@@ -31,6 +31,13 @@
 //      method is built against the one with Intl and formats as Node, any
 //      other against the one without it, where localeCompare still sorts as
 //      Node and a toLocale…String method named while the app runs throws.
+//  12. app state between requests (`homeroom/state`, held by the runner):
+//      a press then a reload answers the new count whichever warm instance
+//      takes it, a resent `incr` counts once, a cached read that raced a
+//      write does not keep the old rows, concurrent misses compute once,
+//      a `'user'` entry is each person's own (never stored for guests), a
+//      value too large to keep is still answered, `del` reaches a cached
+//      entry, and a write outside `/api/` clears too.
 // Prints a JSON summary and exits non-zero on any failure.
 
 const crypto = require('crypto');
@@ -677,6 +684,175 @@ async function engines() {
   summary.engines = out;
 }
 
+// ---------------------------------------------------------------- 12: app state between requests
+
+// A notes-like counter: the count is cached in the runner (`homeroom/state`),
+// never in a module variable, so every warm instance answers the same.
+const STATE_DEMO = `const express = require('express');
+const crypto = require('crypto');
+const { Pool } = require('pg');
+const state = require('homeroom/state');
+const app = express();
+app.use(express.json());
+const pool = new Pool();
+const BOOT = crypto.randomUUID();
+const TTL = { ttlMs: 60000 };
+const slow = () => fetch(process.env.DEMO_SLOW_URL + '/slow?n=1').then((r) => r.json());
+const count = async () => Number((await pool.query('SELECT count(*)::int AS n FROM state_presses')).rows[0].n);
+app.post('/api/init', async (_req, res) => { await pool.query('CREATE TABLE IF NOT EXISTS state_presses (id serial PRIMARY KEY)'); res.json({ ok: true }); });
+app.post('/api/press', async (_req, res) => { await pool.query('INSERT INTO state_presses DEFAULT VALUES'); res.json({ ok: true }); });
+app.get('/api/count', async (_req, res) => res.json({ n: await state.cached('count', TTL, count), boot: BOOT }));
+// The count read, then 300 ms more before it is stored (a slow page).
+app.get('/api/count-slow', async (_req, res) => {
+  const n = await state.cached('count', TTL, async () => { await state.incr('computes', 1, TTL); const n = await count(); await slow(); return n; });
+  res.json({ n, boot: BOOT });
+});
+app.get('/api/computes', async (_req, res) => res.json({ n: (await state.get('computes')) || 0 }));
+app.get('/api/wait', async (_req, res) => { await slow(); res.json({ boot: BOOT }); });
+app.post('/api/hit', async (_req, res) => res.json({ n: await state.incr('hits', 1, TTL) }));
+app.get('/api/hits', async (_req, res) => res.json({ n: (await state.get('hits')) || 0 }));
+app.get('/api/big', async (_req, res) => res.json({ size: (await state.cached('big', TTL, async () => 'x'.repeat(2 << 20))).length }));
+app.get('/api/upstream', async (req, res) => res.json(await state.cached('upstream', { ttlMs: 60000, onWrite: 'keep' }, async () => ({ v: req.query.v }))));
+app.post('/api/upstream/refresh', async (_req, res) => { await state.del('upstream'); res.json({ ok: true }); });
+app.post('/press', async (_req, res) => { await pool.query('INSERT INTO state_presses DEFAULT VALUES'); res.json({ ok: true }); });
+app.get('/api/me', async (req, res) => res.json(await state.cached('me', { ttlMs: 60000, scope: 'user' }, async () => ({ as: req.query.as }))));
+app.get('/api/kv', async (_req, res) => {
+  const v = { a: [1] };
+  await state.set('obj', v, TTL);
+  v.a.push(2);
+  const got = await state.get('obj');
+  got.a.push(3);
+  const again = await state.get('obj');
+  const lock1 = await state.setIfAbsent('lock', true, TTL);
+  const lock2 = await state.setIfAbsent('lock', true, TTL);
+  await state.set('online:b', { name: 'b' }, TTL);
+  await state.set('online:a', { name: 'a' }, TTL);
+  const online = await state.list('online:');
+  await state.del('obj');
+  const gone = await state.get('obj');
+  let noTtl = null;
+  try { await state.set('x', 1); } catch (e) { noTtl = e.message; }
+  let tooLong = null;
+  try { await state.set('x', 1, { ttlMs: 2 * 86400000 }); } catch (e) { tooLong = e.message; }
+  res.json({ again, lock1, lock2, online, gone: gone === undefined, noTtl, tooLong });
+});
+app.listen(3000);
+`;
+
+async function appState() {
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'wasm-state-'));
+  fs.writeFileSync(path.join(dir, 'server.js'), STATE_DEMO);
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'state-demo', main: 'server.js', dependencies: { express: '^4', pg: '^8' } }));
+  const tgz = path.join(dir, 'p.tgz');
+  execFileSync('tar', ['-C', dir, '-czf', tgz, 'server.js', 'package.json']);
+  const built = await request(`${RUNNER_A}/_wasm/build`, { method: 'POST', headers: { authorization: `Bearer ${runnerToken}` }, body: fs.readFileSync(tgz) });
+  if (!check(built.status === 200, 'state: builds', built.body.toString())) return;
+  const mod = built.headers['x-module-sha256'];
+  fs.writeFileSync(path.join(MODULES, mod), built.body);
+  // An app of its own on the sign-up sheet's database (its table is its own).
+  const a = { app: 650, ses: 302, mod, db: APPS.signup.db, name: 'State', slug: 'state' };
+  const call = async (method, p, o) => {
+    o = o || {};
+    const headers = { 'x-usernode-pass': mintPass(KEYS, { app: a.app, ses: a.ses, mod, db: a.db, env: { DEMO_SLOW_URL: env('SLOW_URL') } }) };
+    if (o.user) headers['x-usernode-token'] = mintToken(KEYS, a.app, PEOPLE[o.user], o.user);
+    if (method !== 'GET') headers['x-usernode-op'] = o.op || 'state-' + crypto.randomBytes(6).toString('hex');
+    Object.assign(headers, o.headers || {});
+    const r = await request(RUNNER_A + p, { method, headers, body: method === 'GET' ? undefined : '' });
+    let json;
+    try { json = JSON.parse(r.body.toString()); } catch (_) { json = r.body.toString(); }
+    return { status: r.status, json };
+  };
+  const out = {};
+  check((await call('POST', '/api/init')).status === 200, 'state: the app makes its table');
+
+  // Several warm instances: requests at once each take one.
+  await Promise.all([1, 2, 3].map(() => call('GET', '/api/wait')));
+  // Press, then reload, ten times: the new count every time, from whichever instance.
+  const boots = new Set();
+  const seq = [];
+  let wrong = 0;
+  for (let i = 0; i < 10; i++) {
+    const pressed = await call('POST', '/api/press');
+    const truth = Number(sql(a.db, 'SELECT count(*) FROM state_presses'));
+    const r = await call('GET', '/api/count');
+    boots.add(r.json.boot);
+    seq.push(r.json.n);
+    if (pressed.status !== 200 || r.json.n !== truth) wrong++;
+    // A second reload, cached now, still the count.
+    const again = await call('GET', '/api/count');
+    boots.add(again.json.boot);
+    if (again.json.n !== truth) wrong++;
+  }
+  check(wrong === 0, 'state: a press then a reload answers the new count every time', seq);
+  check(boots.size >= 2, 'state: the reloads were answered by more than one warm instance', boots.size);
+  out.press_reload = { counts: seq, instances: boots.size };
+
+  // incr resent by the gate (same operation ID, x-usernode-resend) counts once.
+  const op = 'hit-' + crypto.randomBytes(6).toString('hex');
+  const h1 = await call('POST', '/api/hit', { op });
+  const h2 = await call('POST', '/api/hit', { op, headers: { 'x-usernode-resend': '1' } });
+  const h3 = await call('POST', '/api/hit');
+  const hits = await call('GET', '/api/hits');
+  check(h1.json.n === 1 && h2.json.n === 1 && h3.json.n === 2 && hits.json.n === 2, 'state: an incr resent with its operation ID counts once', { h1: h1.json, h2: h2.json, h3: h3.json, hits: hits.json });
+  out.incr = [h1.json.n, h2.json.n, h3.json.n, hits.json.n];
+
+  // A cached read that began before a write and stores after it: not kept.
+  await call('POST', '/api/press'); // drops the cached count
+  const before = Number(sql(a.db, 'SELECT count(*) FROM state_presses'));
+  const slowRead = call('GET', '/api/count-slow');
+  await sleep(100);
+  const w = await call('POST', '/api/press');
+  const raced = await slowRead;
+  const after = await call('GET', '/api/count');
+  check(w.status === 200 && raced.json.n === before && after.json.n === before + 1, 'state: a cached read that raced a write does not keep the old rows', { before, raced: raced.json, after: after.json });
+  out.race = { before, slow_read: raced.json.n, next_read: after.json.n };
+
+  // Concurrent misses of one key compute once.
+  await call('POST', '/api/press');
+  const c0 = (await call('GET', '/api/computes')).json.n;
+  const five = await Promise.all([1, 2, 3, 4, 5].map(() => call('GET', '/api/count-slow')));
+  const c1 = (await call('GET', '/api/computes')).json.n;
+  const truth = Number(sql(a.db, 'SELECT count(*) FROM state_presses'));
+  check(five.every((r) => r.status === 200 && r.json.n === truth) && c1 - c0 === 1, 'state: concurrent misses of one key wait for one computation', { answers: five.map((r) => r.json.n), computes: c1 - c0, truth });
+  out.single_flight = { requests: 5, computes: c1 - c0, instances: new Set(five.map((r) => r.json.boot)).size };
+
+  // A value too large to keep is still the answer.
+  const big = await call('GET', '/api/big');
+  check(big.status === 200 && big.json.size === 2 << 20, 'state: a cached value too large to keep is answered, not a failure', { status: big.status, json: typeof big.json === 'object' ? big.json : String(big.json).slice(0, 200) });
+
+  // del removes a cached entry ('keep' ones are dropped by no write).
+  const u1 = (await call('GET', '/api/upstream?v=1')).json.v;
+  const u2 = (await call('GET', '/api/upstream?v=2')).json.v;
+  await call('POST', '/api/upstream/refresh');
+  const u3 = (await call('GET', '/api/upstream?v=3')).json.v;
+  check(u1 === '1' && u2 === '1' && u3 === '3', 'state: del removes a cached entry', { u1, u2, u3 });
+
+  // A write outside /api/ clears 'clear' entries too.
+  const n1 = (await call('GET', '/api/count')).json.n;
+  await call('POST', '/press');
+  const n2 = (await call('GET', '/api/count')).json.n;
+  check(n2 === n1 + 1, 'state: a write outside /api/ clears cached entries', { n1, n2 });
+
+  // A 'user' entry is each person's own; anyone not signed in is computed, never stored.
+  const me = {};
+  for (const [who, as] of [['alice', 'alice'], ['bob', 'bob'], ['alice', 'not-alice'], [null, 'guest'], [null, 'guest2']]) {
+    me[`${who || 'guest'}:${as}`] = (await call('GET', `/api/me?as=${as}`, { user: who })).json.as;
+  }
+  check(me['alice:alice'] === 'alice' && me['bob:bob'] === 'bob' && me['alice:not-alice'] === 'alice' && me['guest:guest'] === 'guest' && me['guest:guest2'] === 'guest2',
+    'state: a user-scoped entry is each person\'s own', me);
+
+  // Values are copied in and out; locks, lists, deletes, and the time to live is required.
+  const kv = (await call('GET', '/api/kv')).json;
+  check(JSON.stringify(kv.again) === '{"a":[1]}' && kv.lock1 === true && kv.lock2 === false && JSON.stringify(kv.online) === '[{"key":"online:a","value":{"name":"a"}},{"key":"online:b","value":{"name":"b"}}]'
+    && kv.gone === true && /ttlMs is required/.test(kv.noTtl) && /a day/.test(kv.tooLong), 'state: get, set, setIfAbsent, list and del as documented', kv);
+
+  // An app's state outlives its process.
+  const dead = await call('GET', '/api/hits', { headers: { 'x-usernode-test': 'exit-process' } });
+  const kept = await call('GET', '/api/hits');
+  check(dead.status === 500 && kept.status === 200 && kept.json.n === 2, 'state: the values outlive the app\'s process', { dead: dead.status, kept: kept.json });
+  summary.state = out;
+}
+
 // ---------------------------------------------------------------- 10: a process for each app
 
 async function health(base) {
@@ -985,6 +1161,7 @@ async function memory() {
     await race('wasm');
     await demo();
     await engines();
+    await appState();
     if (APPS.ww) await worldWeather();
     if (process.env.BENCH === '1') await bench();
   } catch (e) {

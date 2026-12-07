@@ -39,11 +39,13 @@ platform <──(module by hash)────────────────
   and `X-Usernode-Runtime: wasm`; the gate adds an operation ID to every
   request that is not GET/HEAD/OPTIONS and resends it once, with the same
   ID and `x-usernode-resend: 1`, when the runner fails before sending a
-  response byte. It sends every request of one twin to the same runner, the
-  one that ranks highest for the twin's address (rendezvous hashing), so a
-  runner that comes or goes moves only its own share of twins. When a
-  twin's requests move, the gate ends its live-update streams on the runner
-  it left, and their pages reconnect where its writes now go. A stream
+  response byte. It sends every request of one app database to the same
+  runner, the one that ranks highest for the database the pass names
+  (rendezvous hashing, `src/services/wasm-runner-choice.js`), whatever host
+  the request came in on, so a runner that comes or goes moves only its own
+  share of databases. When a database's requests move, the gate ends its
+  live-update streams on the runner it left, and their pages reconnect
+  where its writes now go. A stream
   (`Accept: text/event-stream`) has a connection of its own, outside the
   pool every other request shares. The resend never goes back to the
   runner that failed: the gate reads the runners' addresses again (it keeps
@@ -74,8 +76,9 @@ signed by the platform with `WASM_PASS_KEY` (PKCS#8), checked with
   "env": { "USERNODE_APP_NAME": "Plant Pal", "USERNODE_APP_SLUG": "plant-pal" } }
 ```
 
-- `scope`: `req` for a request (expires in 60 s), `setup` for the release's
-  setup run (300 s). `user` is an integer, or null for a guest. `mod` is
+- `scope`: `req` for a request, `setup` for the release's setup run; each
+  expires in 300 s. A request's pass outlives the request
+  (`WASM_REQUEST_TIMEOUT_MS`): the data service checks it at every query. `user` is an integer, or null for a guest. `mod` is
   lowercase hex.
 - `env` (optional): extra environment the app sees in `process.env`, as its
   container would: `USERNODE_APP_NAME` and `USERNODE_APP_SLUG` (the page's
@@ -285,11 +288,11 @@ shares a process, an address space or a thread with another's.
 | `WASM_DATA_ADDR` | required (previews) | every data service replica, `host:port` of a name that lists them (the headless Service): each database's frames go to one replica (see "Connections"). Looked up again every 10 s in the background and after a failure |
 | `WASM_PROD_PASS_PUBKEY`, `WASM_PROD_DATA_ADDR` | none | in place of the two above, on production's runners (see "Production"). A runner takes one pair, whole, and refuses to start with any of the other |
 | `USERNODE_JWT_PUBLIC_KEY` | none | PEM; `\n` written as two characters is accepted. Without it everyone is signed out |
-| `USERNODE_GUEST_JWT_PUBLIC_KEY` | none | PEM (ES256), for apps that verify guest tokens |
+| `USERNODE_GUEST_JWT_PUBLIC_KEY` | none | PEM (ES256), for apps that verify guest tokens; the platform gives it to both pools where guests exist, as it gives every app container |
 | `WORKERS` | CPUs | the runner's threads |
 | `EPOCH_MS` | 10 | the interrupt tick; a running instance yields each tick |
 | `WASM_CPU_MS`, `WASM_SETUP_CPU_MS` | 2000, 60000 | running time a request (a setup) may use |
-| `WASM_REQUEST_TIMEOUT_MS`, `WASM_SETUP_TIMEOUT_MS` | 30000, 240000 | wall clock |
+| `WASM_REQUEST_TIMEOUT_MS`, `WASM_SETUP_TIMEOUT_MS` | 280000, 240000 | wall clock (a request's: see "The guest", outside calls) |
 | `WASM_MEMORY_MB` | 64 | per instance, above its engine's own image (see "Intl") |
 | `WASM_APPS_MAX` | 200 | app processes at once (one per active app database) |
 | `WASM_APP_IDLE_MS` | 60000 | an app process idle this long is let go |
@@ -308,9 +311,10 @@ shares a process, an address space or a thread with another's.
 | `WASM_BUILD_CONCURRENCY`, `WASM_BUILD_TIMEOUT_MS` | 2, 120000 | |
 | `WASM_STYLESHEET` | the image's `/opt/wasm/stylesheet.wasm` | the stylesheet guest (see "The stylesheet"); empty: builds make no stylesheet |
 | `WASM_STYLESHEET_CPU_MS` | 30000 | running time one stylesheet may use |
-| `WASM_FETCH_TIMEOUT_MS` | 30000 | an app's outside call |
+| `WASM_FETCH_TIMEOUT_MS` | 280000 | an app's outside call (never past its request's end) |
 | `WASM_FETCH_ALLOW_PRIVATE` | 0 | 1 lets apps call private, loopback and link-local addresses (tests only) |
 | `WASM_FETCH_EXTRA_CA` | none | a PEM bundle apps' outside calls trust besides the usual roots (tests only: stand-in providers) |
+| `WASM_PLATFORM_URL` | none | production's runners only (a previews' runner refuses to start with it): the platform's in-network base URL, whose addresses for apps an app may call (see "Production") |
 | `WASM_APP_ENV` | `staging` | the app's `USERNODE_ENV` |
 | `WASM_TEST_HOOKS` | 0 | |
 | `WASM_WARM` | 200 | warm instances (the default), each recycled after N requests; 0: a fresh instance per request (see "Warm instances") |
@@ -323,6 +327,9 @@ shares a process, an address space or a thread with another's.
 | `WASM_STREAM_HEARTBEAT_S` | 15 | a comment line on each open stream this often, so the proxies in front never close it as idle |
 | `WASM_STREAM_MAX_S` | 1800 | an open stream is closed after this long; its page reconnects |
 | `WASM_WARM_BUDGET_MB` | a quarter of the container's `memory.max` (512 without one) | the memory all warm instances may hold together; past it the least recently used free ones are let go |
+| `WASM_STATE_APP_MB`, `WASM_STATE_APP_KEYS` | 4, 10000 | app state one app database may hold (see "App state between requests"); past either, its own least recently used entries go |
+| `WASM_STATE_BUDGET_MB` | an eighth of the container's `memory.max` (256 without one) | app state the whole runner may hold; past it, the app database holding the most loses its least recently used entries |
+| `WASM_STATE_IDLE_CLEAR_MS` | 30000 | an app database with no request on this runner for longer loses its `'clear'` entries at its next request (a gate passes over a failed runner for 30 s) |
 | `WASM_GUEST_DIR`, `WASM_PLUGIN`, `WASM_PLUGIN_INTL`, `WASM_JAVY`, `WASM_ESBUILD` | the image's | the two engines: see "Intl" |
 
 ## Warm instances (the default)
@@ -345,8 +352,9 @@ instance serves: World Weather's cache of
 forecasts and place names, a parsed data file. This is not a container's
 one copy: an app with several requests at once gets several instances
 (`WASM_WARM_PER_MODULE`, then fresh ones), each with globals of its own,
-on each runner, and they drift apart. Warm instances suit caches, not
-state an app relies on. The trade-off: **an app's
+on each runner, and they drift apart. Warm instances suit what any copy
+may hold (a parsed file), not state an app relies on: that goes in
+`homeroom/state` (next section). The trade-off: **an app's
 requests share its globals** (one request can leave something a later one
 sees, as on Node); **apps stay separated from each other exactly as
 before**: an instance is bound to one module, one app, one database and one
@@ -392,6 +400,69 @@ is never used for anything else.
 - The guest learns it is warm from its request frame and reports each
   request's end with a `D` frame `{discard}`; a module built before this
   runs as a fresh instance whatever the setting.
+
+## App state between requests (`homeroom/state`)
+
+What an app keeps for its next requests (a cache of its own rows, a rate
+limit, who is online) goes in `homeroom/state`, which the runner holds in
+its own process (`runner/src/state.rs`), never in an instance: every warm
+instance, and the app's next process, sees the same values. The guest's
+`homeroom/state` (`guest/adapters/state.js`, aliased in
+`guest/aliases.json`) reaches it with a host call (`k: "st"`) batched with
+the app's queries. The plan, and why it is shaped so:
+`app-reviews/wasm-bench/STATE-PLAN.md`.
+
+```js
+const state = require('homeroom/state');
+const rows = await state.cached('leaderboard', { ttlMs: 5000 }, async () => (await pool.query(SQL)).rows);
+if (await state.incr('ai:' + req.user.id, 1, { ttlMs: 60_000 }) > 10) return res.sendStatus(429);
+```
+
+- `cached(key, { ttlMs, onWrite = 'clear', scope = 'public' }, compute)`:
+  the stored value or `compute()`'s, stored. `'clear'` entries are dropped
+  after every write the app answers (a 2xx answer to POST, PUT, PATCH or
+  DELETE, whatever its path); a miss that began before such a write is
+  answered but not stored. `'keep'` entries last their time (an outside
+  service's answer) or until `del`. Concurrent misses of one key on the
+  runner wait for one computation (its request's own second miss does
+  not). A value too large to keep is answered, not stored, and the app's
+  log says so once. `scope`: `'public'`, `'user'` (each signed-in person;
+  for anyone not signed in it is computed and never stored, since guest
+  tokens carry no id) or `'signed-in'` (one entry for signed-in people,
+  one for everyone else): the runner takes who is asking from the verified
+  token, never from the app.
+- `get(key)` (undefined when absent), `set(key, value, { ttlMs })`: never
+  cleared by writes. `del(key)` removes the plain key and every `cached`
+  entry of that name, in every scope; a computation of it in progress is
+  answered, not stored.
+- `incr(key, by = 1, { ttlMs })`: the new number; the time counts from when
+  the key was made (a fixed window). A request the gate resends (the same
+  operation ID, within 2 minutes) gets the same answers from its `incr`
+  calls, in order.
+- `setIfAbsent(key, value, { ttlMs })`: whether it was set.
+- `list(prefix, { limit = 100 })`: `[{ key, value }]` in key order (up to
+  1000), plain keys only.
+
+Values are JSON, copied in and out. `ttlMs` is required, at most a day.
+Keys are up to 512 bytes, values up to 1 MiB and the app database's cap.
+Entries belong to the pass's app database: a twin and production never
+share one. Each module (release) of the app has entries of its own, so a
+release starts empty, as a Node release does, and new code never reads
+values the old code shaped; while both are served neither clears the
+other, and the old one's entries go once it has served nothing for 10
+minutes while the new one serves. Writes and `del` reach every module's
+entries. A setup run (`/_wasm/setup`) has no app state. Entries end at
+their time, by the caps (`WASM_STATE_*`) and when the runner restarts;
+they outlive app processes and warm instances.
+The gate sends an app database's requests to one runner (it ranks runners
+by the pass's `db`); when it moves, the runner it moves to starts empty,
+and the one it left drops its `'clear'` entries once the app had no
+request there for `WASM_STATE_IDLE_CLEAR_MS`, since another runner may have
+taken its writes. While two gates disagree about a failed runner (up to
+30 s), two runners can serve one app: each copy is stale for at most its
+time to live, a rate limit allows up to twice its number and a
+`setIfAbsent` lock can be taken twice. Money and anything that must hold
+exactly stays in the database.
 
 ## What a module is
 
@@ -509,9 +580,13 @@ writes to the log. The adapters (`guest/adapters/`) are Express 4, node-pg,
 jsonwebtoken, read-only `fs`, `path`, `events`, `crypto` (random bytes,
 SHA and HMAC), `url`, `util`, `http.createServer`, `querystring` and small
 ones, plus `cors`, `body-parser`, `cookie-parser`, `dotenv`, `uuid`,
-`node-fetch`, and `compression`, `helmet` and `morgan` as no-ops.
+`node-fetch`, and `compression`, `helmet` and `morgan` as no-ops, and
+Homeroom's own `homeroom/state` (app state held by the runner).
 
-What differs from the same code on Node, known:
+What differs from the same code on Node, known. Wasm in production reads
+each commit's server code for these before it serves it
+(`src/services/wasm-compat.js`, one rule a gap): a gap closed here removes
+its rule there, and nothing else.
 
 - A request runs the app's top-level code again (cheap), but the writes
   and schema changes it starts there are skipped and answered with no rows:
@@ -521,7 +596,15 @@ What differs from the same code on Node, known:
   while starting is logged only if the start fails.
 - In the entry file, `require.main` is the entry's own module, so an app
   that starts only `if (require.main === module)` starts.
-- In-memory state lasts one request (a cache, a counter, who is listening).
+- In-memory state may or may not be there at the next request (a cache, a
+  counter, who is listening). A warm instance keeps its globals between the
+  requests it serves (see "Warm instances"), but a later request of the same
+  app may run in a fresh instance (the first after a recycle, a let-go or an
+  error, or one that found the warm ones busy) or in another warm one, on
+  this runner or another, each with globals of its own. So a global is a
+  cache that may be empty or stale, never the one copy a container has:
+  what the app relies on goes in `homeroom/state` (see "App state between
+  requests").
 - Timers fire only while the request waits for its answer, at once (time
   does not pass for them); those left after the answer are dropped.
 - An event stream (`text/event-stream`, live-updates.js) is kept open by
@@ -531,8 +614,9 @@ What differs from the same code on Node, known:
   100 ms), as live-updates.js does on Node. A change the app announces some
   other way (`notify()` from a timer) is not sent: timers do not outlive a
   request here. This needs every write of an app database to reach the
-  runner holding its streams, so the app gate sends each twin to one runner
-  (`scripts/app-gate.js`, `pickRunner`). Gates choose alike from the same
+  runner holding its streams, so the app gate sends each app database to
+  one runner (`scripts/app-gate.js`, `pickRunner`), and the platform's own
+  calls go to the same one. Gates choose alike from the same
   runners, but each passes over a failed runner on its own (30 s): a page
   whose stream went through one gate and its writes through another can
   then miss changes, until a request of its twin reaches the stream's gate
@@ -549,8 +633,14 @@ What differs from the same code on Node, known:
 - No ETag or 304 answers, no `Last-Modified` on static files.
 - An RS256 or ES256 token is checked against Homeroom's keys whatever key
   the app passes to `jsonwebtoken.verify` (the app is only ever given those).
-- Outside calls cannot reach private addresses; a response body is at most
-  16 MiB.
+- Outside calls cannot reach private addresses, apart from the platform's
+  addresses for apps on production's runners (see "Production"); a response
+  body is at most 16 MiB, and a call, like the request it is part of, ends
+  after 280 s: about as long as one on Node may wait, so a long AI answer
+  finishes. Only waiting is that long: a request's CPU is `WASM_CPU_MS`. The
+  app gate waits 290 s for the answer to begin before it sends the request
+  to another runner (a working runner has answered by then, if only with its
+  504), and the ingress closes a request after 300 s with nothing sent.
 - An app's secrets (dapp.json `secrets`) are not passed (the pass's `env`
   could carry them, but it travels in a header).
 
@@ -690,7 +780,10 @@ Production's runners never take test hooks.
 - **Switching on.** The `wasm-production` clock job (every 30 s) hands each
   listed app's production commit (`apps.main_sha`) to a switch: a fresh
   checkout, its declared secrets checked (an app that needs one with a value
-  stays on Node: the runners have none), the stylesheet made by the running
+  stays on Node: the runners have none), its server code read for what the
+  runtime does not give it yet (`src/services/wasm-compat.js`: `Intl`,
+  timers, files the image build makes, and the rest of "What differs" above; an app that uses one stays on Node,
+  with which and where), the stylesheet made by the running
   container, the module built by production's runners, the app's Wasm login made, and
   the release's setup run against the production database. Only then does
   the row say `wasm`; the gate's cache and the platform's are let run out
@@ -699,20 +792,41 @@ Production's runners never take test hooks.
   commit until a release or Try again.
 - **Releases.** A release of a switched app deploys its container asleep (0
   replicas, with the sleep mark), and the job builds and sets up the new
-  commit on Wasm. Until it has, the previous module keeps serving. If it
-  fails, the app goes back to Node: the row says `node` with why, the
-  container is woken, and an unexpected event (`wasm_fell_back`) is recorded
-  for the admins.
+  commit on Wasm, through the same checks. Until it has, the previous
+  module keeps serving. If it fails, the app goes back to Node: the row says
+  `node` with why, the container is woken, and an unexpected event
+  (`wasm_fell_back`) is recorded, which the full admins are told of at the
+  first one (`platform-incident-alerts.js` `KIND_THRESHOLDS`, within the
+  sweep's five minutes), not in the next day's digest.
 - **One runtime at a time.** While an app is on Wasm its container's wake is
   refused, the idle sweep does not wake it, and a container found running
   is put back to sleep. Removing the app from the list routes its address
   back to the container at once and wakes it.
+- **The platform's settings.** A production pass carries what the app's
+  container gets from its tokens (`wasm-production.js` `platformEnv`): the
+  AI proxy and the platform API (`USERNODE_LLM_PROXY_*`,
+  `USERNODE_PLATFORM_API_*`, one token), file storage
+  (`USERNODE_STORAGE_*`) and the groups API (`USERNODE_GROUPS_*`). Their
+  addresses are the platform's in-network ones, and production's runners let
+  an app's calls through to those four paths alone (`fetch.rs`
+  `PLATFORM_APP_PATHS` on `WASM_PLATFORM_URL`: the platform's own scheme,
+  host and port, no redirect followed); every other private address stays
+  closed, and the cluster's policy for production's runners opens the same
+  paths and nothing else. The platform answers them as it answers the
+  container: the call comes from inside the cluster, with the app's token.
+  A pass travels from the gate to a runner only, never to the browser, and
+  the runner hands the app its `env` and nothing else of it. The previews'
+  runners get none of this: a preview's twin gets no token, as a staging
+  container gets none.
 - **The platform's own calls** to a switched app (the shell probe, an
   account's erasure request, the design bot's read of its built
   stylesheet) go to production's runners as the gate sends a visitor's: a
   pass naming its module and database, and an operation ID for a write
   (`application-runtime.js` `productionTarget`). Its sleeping container
-  would answer nothing.
+  would answer nothing. They reach the runner the gate sends the app's
+  database to, read from the runners' headless Service, so a write such as
+  an erasure reaches the runner holding the app's live updates; the runner
+  Service only when no runner is listed.
 - **The modules a row names** (its module and the one before) are kept by
   the module sweep.
 
@@ -752,6 +866,7 @@ apps Wasm serves. It is dropped with the database.
 | `WASM_PROD_PG_HOST`, `WASM_PROD_PG_PORT` | platform (`config.wasmProdPgHost`) | the main Postgres the production data service reaches (5432) |
 | `KUBERNETES_WASM_PROD_RUNNER_REPLICAS` | platform (`config.wasmProdRunnerReplicas`) | production's runners, 2 by default: one a Kata node, so no more than the Kata nodes |
 | `WASM_PROD_PASS_PUBKEY`, `WASM_PROD_DATA_ADDR` | production's runners | in place of `WASM_PASS_PUBKEY` and `WASM_DATA_ADDR`, from production's Secret (`usernode-wasm-prod-keys`), with its own `WASM_RUNNER_TOKEN` |
+| `WASM_PLATFORM_URL` | production's runners | the platform's in-network base URL (`PLATFORM_INTERNAL_URL`), whose addresses for apps an app may call |
 | `WASM_DATA_MODE` | data service | `preview` (the default) or `production` |
 
 Production also needs `WASM_PREVIEWS`' runners, `APP_GATE` and production
@@ -800,7 +915,12 @@ image.
   and its checks, result encoding, transaction statements, the build's file
   rules, the warm pool (binding, busy means fresh, recycling, letting go
   after an error, least recently used, idle, the memory budget and its
-  default), live updates (which answers are kept open, which writes
+  default), app state (times to live, each app database's own, `incr` once
+  per resent request and never past a finite number, the caps, clear on
+  any write, a miss that raced a write, one computation for concurrent
+  misses, scopes, `del` of every entry of a key, a value too large to keep,
+  each module's own entries and an old one's end, a quiet spell), live
+  updates (which answers are kept open, which writes
   announce, batching, heartbeats, a stream's age, a page that goes, the
   limits), a CPU quota in CPUs, the clocks to the
   millisecond, the slow lane (a run moves to it and finishes; an app over
@@ -854,3 +974,11 @@ image.
     error, and that a busy instance is not waited for (the request runs in
     another instance). `WASM_WARM=0` runs both with a fresh instance per
     request instead, and checks that nothing lasts.
+  - App state (`state` in the summary): a counter app on several warm
+    instances answers each press, then a reload, with the new count; a
+    resent `incr` counts once; a cached read that raced a write does not
+    keep the old rows; five concurrent misses compute once; a value too
+    large to keep is answered; `del` removes a cached entry; a write
+    outside `/api/` clears; a `'user'` entry is each person's own and never
+    stored for guests; values are copied; and they outlive the app's
+    process.

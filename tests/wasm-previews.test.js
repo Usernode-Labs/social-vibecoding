@@ -69,7 +69,7 @@ test('a pass names the project, preview, module, database and person, signed wit
   const pass = previews.signPass({ appId: 7, sessionId: 101, moduleHash: mod, db: `${ATTEMPT}_w`, userId: 42 }, { now });
   const [body, sig] = pass.split('.');
   const claims = JSON.parse(Buffer.from(body, 'base64url').toString());
-  assert.deepEqual(claims, { v: 1, app: 7, ses: 101, mod, db: `${ATTEMPT}_w`, user: 42, scope: 'req', exp: now / 1000 + 60 });
+  assert.deepEqual(claims, { v: 1, app: 7, ses: 101, mod, db: `${ATTEMPT}_w`, user: 42, scope: 'req', exp: now / 1000 + 300 });
   assert.ok(crypto.verify(null, Buffer.from(body), passKey.publicKey, Buffer.from(sig, 'base64url')));
   // The raw public half the runners and the data service are given.
   const raw = Buffer.from(previews.passPublicKey(), 'base64');
@@ -580,6 +580,78 @@ test('the gate keeps a twin on one runner, its live updates on their own connect
     for (const s of [gate, ...runners.values(), platform]) {
       if (typeof s.closeAllConnections === 'function') s.closeAllConnections();
       await new Promise((r) => s.close(() => r()));
+    }
+  }
+});
+
+test('a request is routed by the app database its pass names, not by the host it came in on', () => {
+  const { routeKey } = require('../src/services/wasm-runner-choice');
+  const pass = (claims) => `${Buffer.from(JSON.stringify(claims)).toString('base64url')}.c2lnbmF0dXJl`;
+  assert.equal(routeKey(pass({ v: 1, app: 7, db: 'app_grocery' }), 'grocery.example'), 'db:app_grocery');
+  // Read, not trusted: the runner checks the signature. What cannot be read
+  // routes by the fallback, so a request is never left without a runner.
+  assert.equal(routeKey('P.S', 'grocery.example'), 'grocery.example');
+  assert.equal(routeKey('', 'grocery.example'), 'grocery.example');
+  assert.equal(routeKey(pass({ v: 1, app: 7 }), 'grocery.example'), 'grocery.example', 'a pass with no database');
+  assert.equal(routeKey(pass({ v: 1, app: 7, db: 42 }), 'h'), 'h', 'a database that is not a name');
+});
+
+test('the gate sends one app database to one runner under any of its hosts', async () => {
+  const db = 'app_grocery';
+  const pass = `${Buffer.from(JSON.stringify({ v: 1, app: 7, db })).toString('base64url')}.c2ln`;
+  const platform = http.createServer((req, res) => {
+    res.writeHead(200, { 'x-usernode-upstream': 'usernode-wasm-prod-runner', 'x-usernode-runtime': 'wasm', 'x-usernode-pass': pass });
+    res.end('ok');
+  });
+  const addrs = ['10.0.0.1', '10.0.0.2', '10.0.0.3', '10.0.0.4'];
+  const expected = highestFor(`db:${db}`, addrs);
+  // Two hosts that would land on different runners if the host decided.
+  const hosts = Array.from({ length: 40 }, (_, i) => `grocery${i}.example`);
+  const a = hosts[0];
+  const b = hosts.find((h) => highestFor(h, addrs) !== highestFor(a, addrs));
+  assert.ok(b, 'two hosts the host alone would split');
+  const seen = [];
+  const runner = (at) => http.createServer((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      seen.push({ at, host: req.headers.host });
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end('{"ok":true}');
+    });
+  });
+  const listen = (srv) => new Promise((r) => srv.listen(0, '127.0.0.1', () => r(srv.address().port)));
+  const runners = new Map(addrs.map((addr) => [addr, runner(addr)]));
+  const platformPort = await listen(platform);
+  const ports = new Map();
+  for (const [addr, srv] of runners) ports.set(addr, await listen(srv));
+  const gate = createGate({
+    platformUrl: `http://127.0.0.1:${platformPort}`,
+    resolveUpstream: () => ({ host: '127.0.0.1', port: 0 }),
+    resolveRunners: async () => addrs,
+    log: { error() {}, warn() {} },
+  });
+  const realRequest = http.request;
+  http.request = (opts, cb) => realRequest({ ...opts, hostname: '127.0.0.1', port: ports.get(opts.hostname) ?? opts.port }, cb);
+  const gatePort = await listen(gate);
+  const ask = (method, host) => new Promise((resolve, reject) => {
+    const req = realRequest({ host: '127.0.0.1', port: gatePort, method, path: '/api/items', headers: { host } }, (res) => {
+      res.resume(); res.on('end', () => resolve(res.statusCode));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+  try {
+    for (const host of [a, b, a, b]) {
+      assert.equal(await ask('GET', host), 200);
+      assert.equal(await ask('POST', host), 200);
+    }
+    assert.equal(seen.length, 8);
+    assert.deepEqual([...new Set(seen.map((s) => s.at))], [expected], 'every request of the database, under either host, went to its runner');
+  } finally {
+    http.request = realRequest;
+    for (const srv of [gate, ...runners.values(), platform]) {
+      if (typeof srv.closeAllConnections === 'function') srv.closeAllConnections();
+      await new Promise((r) => srv.close(() => r()));
     }
   }
 });

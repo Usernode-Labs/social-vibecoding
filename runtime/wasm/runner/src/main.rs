@@ -29,6 +29,7 @@ mod lane;
 mod lockdown;
 mod modules;
 mod requests;
+mod state;
 mod streams;
 mod stylesheet;
 mod warm;
@@ -75,6 +76,8 @@ struct State {
     requests: requests::RequestLog,
     /// Live updates: the event streams the runner keeps open (streams.rs).
     streams: Arc<streams::Streams>,
+    /// App state between requests (state.rs, `homeroom/state`).
+    store: Arc<state::Store>,
 }
 
 /// A warm instance: the app's process that holds it, and its number there.
@@ -221,7 +224,7 @@ async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
         log::warn("this system has no lockdown for app processes (Linux only): for development only", json!({}));
     }
     let identity = Arc::new(identity::Identity::new(cfg.jwt_public_key.clone(), cfg.guest_jwt_public_key.clone())?);
-    let fetcher = fetch::Fetcher::new(cfg.fetch_allow_private, cfg.fetch_timeout, cfg.fetch_extra_ca.as_deref())?;
+    let fetcher = fetch::Fetcher::new(cfg.fetch_allow_private, cfg.fetch_timeout, cfg.fetch_extra_ca.as_deref(), cfg.platform_url.as_deref())?;
     if cfg.fetch_extra_ca.is_some() {
         log::warn("WASM_FETCH_EXTRA_CA is set: apps' outside calls trust an extra certificate authority (tests only)", json!({}));
     }
@@ -257,7 +260,7 @@ async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
     let started = json!({
         "stylesheet": stylesheet.as_ref().map(|m| short(m.sha()).to_string()),
         "port": port, "engine": engine_id, "workers": cfg.workers, "test_hooks": hooks_on(cfg.test_hooks, side), "module_url": cfg.module_url.is_some(), "production": side == Side::Production,
-        "warm": cfg.warm, "warm_budget_mb": cfg.warm_budget_bytes >> 20, "apps_max": cfg.apps_max, "spares": cfg.spares, "locked_down": lockdown::ENFORCED, "cpus": cpus,
+        "warm": cfg.warm, "warm_budget_mb": cfg.warm_budget_bytes >> 20, "state_budget_mb": cfg.state_budget_bytes >> 20, "apps_max": cfg.apps_max, "spares": cfg.spares, "locked_down": lockdown::ENFORCED, "cpus": cpus,
     });
     let warm = warm::Pool::new(warm::Config { recycle_after: cfg.warm.max(1), idle: cfg.warm_idle, max: cfg.warm_max, per_module: cfg.warm_per_module, budget: cfg.warm_budget_bytes });
     let requests = requests::RequestLog::new(cfg.log_requests, cfg.log_slow_ms, cfg.log_summary);
@@ -269,7 +272,22 @@ async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
         // As live-updates.js batches: writes close together are one event.
         batch: Duration::from_millis(100),
     });
-    let state = Arc::new(State { cfg, passes, engine_id, modules, builder, stylesheet, workers, data, fetcher, identity, rid: AtomicU64::new(rid0), runs: AtomicU64::new(0), warm, requests, streams });
+    let store = Arc::new(state::Store::new(state::Config {
+        app_bytes: cfg.state_app_bytes,
+        app_keys: cfg.state_app_keys,
+        budget: cfg.state_budget_bytes,
+        idle_clear: cfg.state_idle_clear,
+    }));
+    let state = Arc::new(State { cfg, passes, engine_id, modules, builder, stylesheet, workers, data, fetcher, identity, rid: AtomicU64::new(rid0), runs: AtomicU64::new(0), warm, requests, streams, store });
+    {
+        let st = state.clone();
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                st.store.sweep(Instant::now());
+            }
+        });
+    }
     {
         let st = state.clone();
         tokio::spawn(async move {
@@ -737,6 +755,12 @@ async fn app_request(state: Arc<State>, req: Request<hyper::body::Incoming>, pee
         t0 + state.cfg.request_timeout,
     ));
     calls.kill_after_commit = kill;
+    // App state: this app database's as this module sees it, and who is
+    // asking from the verified token alone. A setup run gets none.
+    let space = state::Space { tenant: (pass.app, pass.db.clone()), module: Arc::from(pass.module.as_str()) };
+    state.store.touch(&space, Instant::now());
+    let user = user_id.as_ref().filter(|v| !v.is_null()).map(|v| v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string()));
+    calls.state = Some(calls::StateCtx { store: state.store.clone(), space, user });
     let log_base = json!({
         "app": pass.app, "ses": pass.ses, "mod": short(&pass.module), "m": method.as_str(), "path": path, "user": user_id, "worker": worker.seq,
     });
@@ -804,6 +828,10 @@ async fn app_request(state: Arc<State>, req: Request<hyper::body::Incoming>, pee
     // Live updates (streams.rs): a write announces itself to the app
     // database's open streams, and an event stream is kept open.
     let db = (pass.app, pass.db.clone());
+    // Any answered write clears the app's `cached` entries made with onWrite 'clear' (state.rs).
+    if state::is_write(method.as_str(), r.status) {
+        state.store.written(&db);
+    }
     if streams::is_announced_write(&method, &path, r.status) {
         state.streams.changed(&db);
     }
