@@ -322,6 +322,7 @@ const OWNED = [
   { sel: '#admin-section-content', when: '#admin/workflows' }, // features/admin/admin-workflows.tsx
   { sel: '#admin-section-content', when: '#admin/model-costs' }, // features/admin/admin-model-costs.tsx
   { sel: '#admin-section-content', when: '#admin/domains' }, // features/admin/admin-domains.tsx (#4405)
+  { sel: '#admin-section-content', when: '#admin/wasm' }, // features/admin/admin-wasm.tsx
   { sel: '#admin-section-content', when: '#admin/welcome-dm' }, // features/admin/admin-welcome-dm.tsx
   { sel: '#admin-section-content', when: '#admin/sign-in' }, // features/admin/admin-sign-in.tsx
   // #3654: the Homeroom bot section and its Benchmark tab (the tab is a tail
@@ -381,7 +382,7 @@ const ROUTES = [
   // covers them): runs, one run of each kind on the staging demo, and suites.
   '#admin/homeroom-bot/benchmark/runs', '#admin/homeroom-bot/benchmark/runs/936551', '#admin/homeroom-bot/benchmark/runs/936550',
   '#admin/homeroom-bot/benchmark/suites', '#admin/homeroom-bot/benchmark/suites/936542', '#admin/homeroom-bot/benchmark/studio',
-  '#admin/domains',
+  '#admin/domains', '#admin/wasm',
   '#admin/api-tester', '#admin/sql-console', '#admin/settings', '#admin/app-version', '#admin/waitlist', '#admin/onchain-accounts', '#admin/user-activities', '#admin/delegations',
   '#admin/challenge-templates', '#admin/challenge-scoring', '#admin/seasons', '#admin/season-events',
 ];

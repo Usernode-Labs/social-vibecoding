@@ -2,10 +2,11 @@
 
 // What the Wasm runners ask the platform for (runtime/wasm/README.md): a
 // compiled-from-source module, by its SHA-256, when a pass names one the
-// runner has not loaded yet. Only with the runners' token
-// (WASM_RUNNER_TOKEN), which the platform put in their Secret
-// (services/kubernetes.js ensureWasmBackends); a runner still checks that the
-// bytes hash to the name it asked for.
+// runner has not loaded yet. Only with a pool's runner token, which the
+// platform put in its Secret (services/kubernetes.js ensureWasmBackends):
+// the previews' WASM_RUNNER_TOKEN, or production's own
+// (wasm-production.runnerToken) where Wasm in production is on. A runner
+// still checks that the bytes hash to the name it asked for.
 
 const crypto = require('crypto');
 const express = require('express');
@@ -14,13 +15,22 @@ const log = require('../services/logger');
 const wasmRuntime = require('../services/wasm-runtime');
 const wasmPreviews = require('../services/wasm-previews');
 
-function tokenMatches(header) {
-  const expected = process.env.WASM_RUNNER_TOKEN || '';
-  const match = /^Bearer (.+)$/.exec(String(header || ''));
-  if (expected.length < 32 || !match) return false;
-  const a = Buffer.from(match[1]);
+function same(given, expected) {
+  if (String(expected || '').length < 32) return false;
+  const a = Buffer.from(given);
   const b = Buffer.from(expected);
   return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+
+function productionToken() {
+  if (!process.env.WASM_PROD_PASS_KEY) return '';
+  try { return require('../services/wasm-production').runnerToken(); } catch { return ''; }
+}
+
+function tokenMatches(header) {
+  const match = /^Bearer (.+)$/.exec(String(header || ''));
+  if (!match) return false;
+  return same(match[1], process.env.WASM_RUNNER_TOKEN || '') || same(match[1], productionToken());
 }
 
 module.exports = function wasmInternalRoutes(config) {

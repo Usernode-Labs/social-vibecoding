@@ -779,6 +779,24 @@ export const JOBS: readonly Job[] = Object.freeze([
     },
   },
   {
+    // Wasm in production (services/wasm-production.js): each listed app
+    // owed a switch, onto Wasm or onto its new release's module, is a target
+    // of its own, once per generation and commit; an app still deploying
+    // waits for its release, and a switched app whose container a deploy
+    // started is put back to sleep. Where this deploy cannot serve from Wasm,
+    // every switched app goes back to Node. The newest build's keys and
+    // runners, as for the backends. A target throws only to wait for a
+    // release under way (tried again after 1, 2, 4 and 8 minutes).
+    name: 'wasm-production', everyMs: 30 * 1000, newestOnly: true, leaseMs: 5 * MIN,
+    run: (_ctx: WorkContext, { pool, config }: JobDeps) => legacy('services/wasm-production').look(config, pool),
+    item: {
+      concurrency: 2,
+      maxAttempts: 5,
+      leaseMs: 10 * MIN,
+      run: (ctx: WorkContext, { pool, config }: JobDeps) => legacy('services/wasm-production').switchApp(config, pool, ctx.input.input as any),
+    },
+  },
+  {
     // Apps moving to another domain (USERNODE_LEGACY_APPS_DOMAIN,
     // services/apps-domain-move.js): every production app Ingress still on
     // the old domain moves to the apps domain. Previews move on their next

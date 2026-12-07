@@ -329,11 +329,19 @@ the chart's context plus processRole: "" (all: serves and stands for leader),
             - {name: KUBERNETES_WORKER_IMAGE, value: {{ include "social-vibecoding-platform.image" .Values.platform.workerImage | quote }}}
             - {name: KUBERNETES_CAPTURE_IMAGE, value: {{ include "social-vibecoding-platform.image" .Values.platform.captureImage | quote }}}
             - {name: WASM_PREVIEWS, value: {{ .Values.config.wasmPreviews | default "off" | quote }}}
+            # Wasm in production (src/services/wasm-production.js): switched apps
+            # served from the runners, and the main database server the
+            # production data service reaches.
+            - {name: WASM_PRODUCTION, value: {{ .Values.config.wasmProduction | default "off" | quote }}}
+            {{- with .Values.config.wasmProdPgHost }}
+            - {name: WASM_PROD_PG_HOST, value: {{ . | quote }}}
+            {{- end }}
             {{- if eq (.Values.config.wasmPreviews | default "off") "on" }}
             - {name: KUBERNETES_WASM_RUNNER_IMAGE, value: {{ include "social-vibecoding-platform.image" .Values.platform.wasmRunnerImage | quote }}}
             - {name: KUBERNETES_WASM_DATA_IMAGE, value: {{ include "social-vibecoding-platform.image" .Values.platform.wasmDataImage | quote }}}
             - {name: KUBERNETES_WASM_RUNTIME_CLASS, value: {{ .Values.config.wasmRuntimeClass | default "kata" | quote }}}
             - {name: KUBERNETES_WASM_RUNNER_REPLICAS, value: {{ .Values.config.wasmRunnerReplicas | default 2 | int64 | quote }}}
+            - {name: KUBERNETES_WASM_PROD_RUNNER_REPLICAS, value: {{ .Values.config.wasmProdRunnerReplicas | default 2 | int64 | quote }}}
             {{- /* Only when set, so the runner's own default (warm instances) applies; 0 turns them off. */}}
             {{- $warm := .Values.config.wasmWarm }}
             {{- if and (not (kindIs "invalid" $warm)) (ne (toString $warm) "") }}
