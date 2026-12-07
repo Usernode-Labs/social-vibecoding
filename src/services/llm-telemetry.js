@@ -59,6 +59,8 @@ const COMPONENTS = new Set([
   // Helpers that moved to GLM 5.3 Flash with a Haiku fallback (llm.js
   // helperMessage), each named so its speed and fallback rate read on their own.
   'short_description',
+  // #7471: a new project's name, suggested as its maker types the description.
+  'project_name',
   // The summary at the top of a request's page (services/request-summary.js).
   'request_summary',
   'app_sketch',
@@ -1267,7 +1269,7 @@ function collectionComponent(value, fallback = null) {
 // of the helper model reads as two rows, before and after. Content-free:
 // the same counts, times and costs the ledger already holds.
 const HELPER_CALL_COMPONENTS = Object.freeze([
-  'issue_title', 'quick_replies', 'short_description', 'chat_ask', 'workshop_ask',
+  'issue_title', 'quick_replies', 'short_description', 'project_name', 'chat_ask', 'workshop_ask',
   'app_sketch', 'app_category', 'first_version_plan', 'first_version_look', 'session_title',
   'progress_estimate', 'challenge_grade', 'challenge_grade_feedback', 'challenge_grade_proposal',
   'report_summary', 'content_review', 'small_change', 'checks_explanation', 'request_summary',

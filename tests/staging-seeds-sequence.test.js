@@ -87,7 +87,7 @@ const BOOT_ORDER = [
   'seedStagingUserDirectory', 'seedStagingApproverPanel', 'seedStagingAppAdminsPanel',
   'seedStagingReadonlyDevTab', 'seedStagingQuietDiscussion', 'seedStagingVoteCardChat',
   'seedStagingBotProjectNotification', 'seedStagingWeeklyDigestRow', 'seedStagingBotAllowanceWarning',
-  'seedStagingYourApps', 'seedCatalog', 'seedStagingAppGroups',
+  'seedStagingBuildingTimeLive', 'seedStagingYourApps', 'seedCatalog', 'seedStagingAppGroups',
   'seedChangedStarters', 'seedStagingBrowseCardBranches', 'seedStagingAppSortSignals',
   'seedStagingFeaturedApps', 'seedStagingFeaturedKinds', 'seedStagingAppQuotaUsers',
   'seedStagingHomeLayout', 'seedStagingViewOnlyAdmin', 'seedStagingWalletUsers',
@@ -113,7 +113,7 @@ const BOOT_ORDER = [
   'seedStagingBotBuiltDeleteApp', 'seedStagingPhoneFailures', 'seedStagingPlatformMail', 'seedStagingPinnedCommunities',
   'seedStagingEmojiThreadRequest', 'seedStagingDiscussion', 'seedStagingHubContributors',
   'seedStagingGuestProjectPage', 'seedStagingGuestDiscussion', 'seedStagingHeartsAndPlays',
-  'seedStagingClosedRequestWaiting', 'seedStagingFeedback',
+  'seedStagingClosedRequestWaiting', 'seedStagingInviteLinkJoined', 'seedStagingFeedback',
 ];
 
 test('the extracted list is exactly the boot order main ran, seed for seed', () => {

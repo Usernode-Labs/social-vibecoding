@@ -822,7 +822,32 @@ test('its pieces come from the kit, not from classes spelled in place', () => {
   const kit = read('frontend', 'src', 'features', 'home', 'wip-kit.tsx');
   for (const name of ['WipCard', 'WipCta', 'WipHeadMore']) assert.match(kit, new RegExp(`export (function|const) ${name}\\b`));
   const island = read('frontend', 'src', 'features', 'home', 'index.tsx');
+  // The launcher grid is one card below 768px and a card per tile from it
+  // (#7423): the wrapper is back in the island, and the tiles' own card face
+  // is CSS, scoped to the desktop width.
   assert.match(island, /<WipCard>/);
+  assert.match(island, /<WipCard>\s*<AppGrid \/>\s*<\/WipCard>/);
   assert.match(island, /<WipCta id="home-new-project-top"/);
   assert.doesNotMatch(island, /bg-gradient-to-br/, 'the filled action\'s gradient is the kit\'s, from tokens');
+});
+
+test('each pinned project on Home is a card of its own from 768px (#7423)', () => {
+  const css = read('public', 'css', 'app.css');
+  const at = css.indexOf('/* ── HOME: Pinned projects');
+  assert.ok(at > 0, 'the ONE LOOK block that draws the live look');
+  const block = css.slice(at, css.indexOf('/* ── HOME: Recent activity', at));
+  // From the desktop width every tile carries the shared card's face, the
+  // wrapper's own card dissolves, and the grid draws no padding with a 10px
+  // gap as Recent activity's.
+  assert.match(block, /@media \(min-width: 768px\) \{/);
+  assert.match(block, /html:root #home-apps-section > \.wip-card:has\(> #app-list\) \{\s*border-radius: 0;\s*background-color: transparent;\s*box-shadow: none;\s*\}/);
+  assert.match(block, /html:root #app-list \{ padding: 0; gap: 10px; \}/);
+  assert.match(block, /html:root #app-list > :is\(\.app-card, \.home-create-tile\) \{\s*border-radius: var\(--wip-card-radius\);\s*background-color: var\(--wip-card-bg\);\s*box-shadow: inset 0 0 0 1px var\(--wip-card-line\), var\(--wip-card-shadow\);\s*\}/);
+  // Below that width the grid keeps the one card that wraps it and the tiles
+  // stay bare: the phone cell and padding are the tile it always was.
+  assert.doesNotMatch(block, /#app-list \{ gap: 8px; \}/, 'a phone gets no per-tile grid gap');
+  assert.match(block, /--home-cell-h: 5\.5rem; --home-budget-row: var\(--wip-tile-h-phone\);/);
+  assert.match(block, /html:root #home-screen \{ --home-cell-h: 4\.25rem; --home-budget-row: var\(--wip-tile-h\); \}/);
+  // And the card's own radius is not handed back to the inner one.
+  assert.match(css, /@media \(max-width: 767\.98px\) \{\s*html:root #app-list > \.app-card \{ border-radius: var\(--wip-radius-inner\); \}\s*\}/);
 });

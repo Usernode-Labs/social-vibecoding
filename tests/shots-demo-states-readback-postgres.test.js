@@ -120,8 +120,38 @@ test('proposals, challenges, remix and project room read back', { timeout: 18000
     `SELECT id FROM seasons WHERE internal = FALSE AND is_active = TRUE ORDER BY starts_at DESC, id DESC LIMIT 1`);
   assert.equal(Number(active.id), 900500);
   const { rows: [credit] } = await pool.query(
-    `SELECT points FROM user_activities WHERE user_id = $1 AND challenge_id = 900507`, [member]);
+    `SELECT points FROM user_activities
+      WHERE user_id = $1 AND challenge_id = 900507 AND metadata->>'kind' = 'challenge_completion'`,
+    [member]);
   assert.equal(Number(credit.points), 50);
+
+  // #7491: two more credits on that open challenge, written the way the
+  // challenge scorer writes them, read the way the challenges route's
+  // activityView reads them (`activityTimePrecision` and `credited_at`).
+  const { activityTimePrecision } = require('../src/services/topochain/activity-time');
+  const { rows: scorerCredits } = await pool.query(
+    `SELECT points, description, activity_at, created_at, metadata
+       FROM user_activities
+      WHERE user_id = $1 AND challenge_id = 900507 AND source = 'challenge_scorer'
+      ORDER BY activity_at DESC`,
+    [member]
+  );
+  assert.equal(scorerCredits.length, 2);
+  assert.deepEqual(scorerCredits.map((row) => activityTimePrecision(row)), ['instant', 'day']);
+  const [precise, dayOnly] = scorerCredits;
+  assert.equal(Number(precise.points), 10);
+  assert.equal(Number(dayOnly.points), 15);
+  for (const row of scorerCredits) {
+    assert.match(row.description, /^\[shots fixture\] /);
+    assert.ok(new Date(row.created_at).getTime() > new Date(row.activity_at).getTime(), row.description);
+  }
+  // A date with no time of day is pinned at noon UTC, where activity-time.js
+  // puts one, so the list can draw the day alone.
+  const noon = new Date(dayOnly.activity_at);
+  assert.deepEqual([noon.getUTCHours(), noon.getUTCMinutes(), noon.getUTCSeconds()], [12, 0, 0]);
+  // Installing again on the same copy sees its own rows and skips.
+  const scorerState = demoStates.STATES.find((state) => state.id === 'shots-demo-member-scorer-credits-v1');
+  assert.equal(await scorerState.free(pool, { member: { id: member } }), false);
 
   // A friend request to the member, on the profile and not in the bell,
   // whose badge would be on every screen.

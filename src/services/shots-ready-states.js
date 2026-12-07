@@ -59,6 +59,8 @@ const READY_STATES = Object.freeze([
   ['shots-demo-challenge-groups-v1', 'finished First challenges and an Always open challenge',
     ['member', 'read_only_admin', 'full_admin']],
   ['shots-demo-member-challenge-standing-v1', 'your standing in the season and a challenge you finished', ['member']],
+  ['shots-demo-member-scorer-credits-v1',
+    'two challenge credits written by the scorer, one timed, one day-only', ['member']],
   ['shots-demo-member-friend-request-v1', 'a friend request waiting for you', ['member']],
   ['shots-demo-weekly-challenges-v1', 'a "This week" group of weekly challenges', ['member', 'read_only_admin', 'full_admin']],
   ['shots-demo-proposal-challenge-v1', 'a weekly challenge scored on sending a proposal, with its page',

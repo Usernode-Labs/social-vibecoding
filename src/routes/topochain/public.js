@@ -441,6 +441,12 @@ function topochainPublicRoutes(config) {
       // when the server has no session secret to sign it with.
       const withRef = (r, extra) => ({
         ...formatLeaderboardRow(r),
+        // #7474: the viewer's own row always carries their exact handle, even
+        // one #5275 withholds from other rows (an address- or handle-derived
+        // stem). They already know what the mask hides, so their own row can
+        // say which row is theirs. A generated handle still resolves to null
+        // through publicUsername, the same as anywhere else.
+        ...(isViewer(r) ? { username: publicUsername(r.username) } : {}),
         row_ref: rowRef(r.user_id, config && config.sessionSecret),
         // #6735: additive, and only on the viewer's own row: the points the
         // standings have not counted yet, which the pane marks as such.

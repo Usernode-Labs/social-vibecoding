@@ -87,6 +87,8 @@ import { closeThread } from '../../messages/store';
 import { navStore } from '../../nav/nav-store.js';
 import { registerLevel } from '../../workshop/tab-ladder';
 import { useMessages } from '../../../lib/i18n/react';
+import { pushDismissible } from '../../../lib/back-stack';
+import { useMediaMatch } from '../../../lib/use-narrow';
 import { useStoreState } from '../../../lib/use-store-state';
 import { devWorkshopStore } from '../card/cards-store';
 import type { TranscriptMarker } from '../../group-chat/transcript-store';
@@ -285,6 +287,23 @@ function TopicChannel({ slug, name, data, topic, readOnly, onPlace }: {
     up: () => setThread(null),
     depth: 2,
   }), [slug]);
+
+  // ON A PHONE THE THREAD IS A SCREEN OF ITS OWN (#7300): under 768px it
+  // covers the channel (app.css hides the room behind
+  // .dev-ws-discussion-threaded), so the browser's Back closes it and shows
+  // the channel again, rather than leaving the channel, or the app when the
+  // channel was the first page opened. Same-URL, as the Workshop's chat
+  // over the list (workshop.tsx): ✕, the lit tab's step up, leaving the
+  // place or a resize to 768px spends the claim, so Back never lands on a
+  // closed thread. A second door's thread keeps the one claim.
+  const phone = useMediaMatch('(max-width: 767.98px)');
+  const threadUp = !!thread;
+  useEffect(() => {
+    if (!threadUp || !phone) return undefined;
+    let backed = false;
+    const release = pushDismissible(() => { backed = true; setThread(null); return true; });
+    return () => { if (!backed) release(); };
+  }, [threadUp, phone]);
 
   // THE DOOR'S TARGET, named for this topic (place-store.ts openTopicRef,
   // GroupChat._openThreadInPage): now, and whenever a door is followed while
