@@ -5160,6 +5160,15 @@ const App = {
   restoreFromHash() {
     App._isRestoring = true;
     try {
+      // 7 Dec 2026: the document's first route is the one a reload makes.
+      // An entry the Workshop's side panel wrote its item's address on is
+      // the Workshop again, with that row beside its list, where the window
+      // has room for it (AppView._resumePanelAddress); before the address
+      // is read, as App._routeFromHash leaves a traversal's.
+      if (!App._panelResumeChecked) {
+        App._panelResumeChecked = true;
+        if (typeof AppView !== 'undefined') AppView._resumePanelAddress?.();
+      }
       const rawHash = location.hash.replace('#', '');
       const pathRoute = App._appRouteFromPath(location.pathname);
       // The first route of a page load that names a place came from an

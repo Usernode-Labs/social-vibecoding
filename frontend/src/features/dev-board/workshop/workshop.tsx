@@ -1987,6 +1987,20 @@ export function DevWorkshop(): ReactNode {
       window.removeEventListener('usernode:workshop-panel-target', onTarget);
     };
   }, [v.slug, tab, sideWide, pageShown, newWorkshop]);
+  // 7 Dec 2026: A RELOAD WITH A ROW OPEN BESIDE THE LIST. The reload's entry
+  // is the page again (AppView._resumePanelAddress), and the row that was
+  // open waits for this page to take it, once: the same row, so it is the
+  // one lit, and its panel's Back claim and address go on as a press's do.
+  // After the resets above, as the column's item is, and only where the
+  // panel is drawn (`sideOpen`'s places) in room for it, on screen.
+  useEffect(() => {
+    if (!v.slug || !sideWide || !pageShown) return;
+    if (tab !== 'workshop' && tab !== 'all' && tab !== 'bot') return;
+    const ref = callAppView('_takeResumedPanel', v.slug) as TopicRef | null | undefined;
+    if (ref && (ref.kind === 'issue' || ref.kind === 'proposal' || ref.kind === 'gov') && Number(ref.id) > 0) {
+      setSideItem({ kind: ref.kind, id: Number(ref.id) });
+    }
+  }, [v.slug, tab, sideWide, pageShown]);
   // A deep link that names a row (the ?shot= captures): open its theme and
   // unfold it once, on the publish that carries it.
   const autoKey = v.autoExpand ? `${v.autoExpand.theme}:${v.autoExpand.key}` : null;

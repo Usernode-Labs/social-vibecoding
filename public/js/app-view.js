@@ -10606,8 +10606,19 @@ const AppView = {
   // reloads) reaches the panel the same way. `renderDevView` clears it on
   // any move to another sub-view, and the panel closes itself with the tab.
   _devTopicInPanel: false,
+  // 7 Dec 2026: the Workshop row the panel was opened on (its `sideItem`),
+  // as `{ kind, id }`, kept for the stamp on the panel's address
+  // (_followPanelAddress) so a reload reopens that row. It is not always the
+  // page drawn: a change built for a request opens as the request's page,
+  // and a vote to close one too, by coming back here for that page. Those
+  // two calls carry the row they started from (`_panelRowCarried`).
+  _panelRow: null,
+  _panelRowCarried: null,
   async openTopicInPanel(kind, id) {
     if (!kind || !id) return;
+    const row = AppView._panelRowCarried || { kind, id };
+    AppView._panelRowCarried = null;
+    AppView._panelRow = row;
     // #6230: the detail opened beside the previous item's page closes with it.
     window.UsernodeReact?.detail?.close?.();
     // 1 Nov 2026 (one page per thread): a change built for a request opens
@@ -10627,6 +10638,7 @@ const AppView = {
       const home = await AppView._requestHomeOf(id);
       if (AppView._devTopicAsked !== asked) return;
       AppView._devTopicAsked = null;
+      if (home) AppView._panelRowCarried = row;
       if (home) return AppView._openChangeOnRequest(home, id, { panel: true });
     } else if (kind === 'gov') {
       // #6439: a vote to close a request opens as the request's page, at it,
@@ -10638,6 +10650,7 @@ const AppView = {
       AppView._devTopicAsked = null;
       if (home) {
         window.UsernodeReact?.devBoard?.showClose?.(Number(id));
+        AppView._panelRowCarried = row;
         return AppView.openTopicInPanel('issue', home);
       }
     } else {
@@ -14424,14 +14437,33 @@ const AppView = {
    *
    * The router never reads the replaced address as a move: replaceState
    * fires neither popstate nor hashchange. Where it does read it:
-   *   - a reload, a pasted link: the item's own page (the full-page route);
+   *   - a pasted or followed link, which carries no state: the item's own
+   *     page (the full-page route);
+   *   - a reload of the entry (7 Dec 2026): the Workshop as it was, with the
+   *     row beside its list again, where the window still has room for it
+   *     (_resumePanelAddress); the item's own page where it has not;
    *   - Back or Forward onto the entry: the Workshop it was, at its place
    *     (_leavePanelAddress, from App._routeFromHash), because a traversal is
    *     not a door. The entry's state names the page's address for that.
    * `_onProjectPage` counts the panel's address as the page, so a place
    * press while the panel is open still pushes its entry (_pushWorkshopTab).
+   *
+   * The stamp is `{ slug, from, ref }`: the project, the page's own address
+   * the item's replaced, and the row the panel was opened on (_panelRow),
+   * which is not always the page drawn (PR#7467's row opens request #7496).
    */
   PANEL_ADDRESS_STATE_KEY: '__unPanelPage',
+  // Where the Workshop has room for the panel beside its list: the
+  // Workshop's own WORKSHOP_SIDE_QUERY (frontend/src/features/dev-board/
+  // workshop/panel-target.ts), asked before the page is drawn.
+  PANEL_SIDE_QUERY: '(min-width: 1180px)',
+  // How long a reloaded panel's row waits for the Workshop to mount and take
+  // it (_takeResumedPanel). The row is set on the document's first route and
+  // taken by the first Workshop of its project that can draw it, so this
+  // only has to outlast a slow cold boot; a door's stash keeps its 30 s.
+  PANEL_RESUME_TTL_MS: 120_000,
+  // `{ slug, ref, at }` from a reload of the panel's address, until taken.
+  _resumedPanel: null,
   // `{ slug, from, to }` while the panel's address is written: `from` the
   // page's own address it replaced, `to` the item's.
   _panelAddress: null,
@@ -14461,14 +14493,33 @@ const AppView = {
     const carried = prev && prev.slug === slug && prev.to === here;
     if (!carried && !AppView._onProjectPage(slug)) return false;
     const from = carried ? prev.from : here;
-    if (here !== to) {
-      try {
-        const state = window.history.state && typeof window.history.state === 'object' ? window.history.state : {};
-        window.history.replaceState({ ...state, [AppView.PANEL_ADDRESS_STATE_KEY]: { slug, from } }, '', to);
-      } catch { return false; }
-    }
+    const ref = AppView._panelStampRef(AppView._panelRow) || AppView._panelStampRef({ kind, id });
+    try {
+      const state = window.history.state && typeof window.history.state === 'object' ? window.history.state : {};
+      const stamp = ref ? { slug, from, ref } : { slug, from };
+      // Written again for another row whose page is at the same address (a
+      // change on its request, after the request's own row): the row is new.
+      if (here !== to || carried) window.history.replaceState({ ...state, [AppView.PANEL_ADDRESS_STATE_KEY]: stamp }, '', to);
+    } catch { return false; }
     AppView._panelAddress = { slug, from, to };
     return true;
+  },
+  // A stamp's row, as the Workshop's rows name one (TopicRef), or null.
+  _panelStampRef(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const kind = raw.kind === 'issue' || raw.kind === 'proposal' || raw.kind === 'gov' ? raw.kind : null;
+    const id = Number(raw.id);
+    return kind && Number.isSafeInteger(id) && id > 0 ? { kind, id } : null;
+  },
+  // Whether a stamp belongs on the entry at `here`: the entry is one of the
+  // project's items and `from` is that project's own page. Anything else
+  // (another project's page, an address that is not an item's, a forged
+  // origin) is not the panel's.
+  _panelStampFits(stamp, here) {
+    if (!stamp || typeof stamp !== 'object' || typeof stamp.slug !== 'string' || typeof stamp.from !== 'string') return false;
+    const item = /^\/app\/([^/?#]+)\/dev\/(issues|changes|proposals|shared|governance)\/\d+(?:\/\d+)?(?:[?#]|$)/.exec(here);
+    const page = /^\/app\/([^/?#]+)\/(workshop|board|dev)(?:[?#]|$)/.exec(stamp.from);
+    return !!item && !!page && item[1] === page[1] && page[1] === encodeURIComponent(stamp.slug);
   },
   // The panel closes, or its item opens as a page: the page's own address
   // comes back, in place. Nothing when the address has moved on already.
@@ -14489,7 +14540,7 @@ const AppView = {
   // Rewritten in place (replaceState fires nothing), and the router then
   // reads the page's address, with the place the entry names
   // (_historyWorkshopTab). A reload is not a traversal and never comes here:
-  // it opens the item's page.
+  // _resumePanelAddress reads it, on the document's first route.
   _leavePanelAddress() {
     if (typeof window === 'undefined' || !window.history) return false;
     let stamp = null;
@@ -14502,9 +14553,7 @@ const AppView = {
     // The panel is up for this very entry (a sheet pushed over it, closed
     // with Back): the address stays the item's.
     if (AppView._panelAddressIsUp(stamp.slug) && AppView._panelAddress.to === here) return false;
-    const item = /^\/app\/([^/?#]+)\/dev\/(issues|changes|proposals|shared|governance)\/\d+(?:\/\d+)?(?:[?#]|$)/.exec(here);
-    const page = /^\/app\/([^/?#]+)\/(workshop|board|dev)(?:[?#]|$)/.exec(stamp.from);
-    if (!item || !page || item[1] !== page[1] || page[1] !== encodeURIComponent(stamp.slug)) {
+    if (!AppView._panelStampFits(stamp, here)) {
       AppView._dropPanelAddressStamp();
       return false;
     }
@@ -14515,6 +14564,61 @@ const AppView = {
       window.history.replaceState(state, '', stamp.from);
     } catch { return false; }
     return true;
+  },
+  /**
+   * A RELOAD OF THE PANEL'S ADDRESS (7 Dec 2026). "states in workshop are
+   * not properly being resaved across refreshes": the entry a reload lands
+   * on still carries the panel's stamp, but the router read only its
+   * address and drew the item's whole page, and Back from there found a
+   * Workshop that had never held the row, so its place beside the list was
+   * an empty New chat.
+   *
+   * Run by App.restoreFromHash on the document's first route, before it
+   * reads the address. Where the stamp fits its entry (_panelStampFits),
+   * names its row, and the window has room for the panel, the entry is
+   * rewritten to the page's own address in place, as a traversal's is
+   * (_leavePanelAddress), and the row waits for the Workshop
+   * (_takeResumedPanel), which opens it beside the list as its own press
+   * would: its Back claim and the item's address go on top of this entry.
+   *
+   * The rest of the entry's state is kept, the dismissible record's id
+   * (lib/back-stack.ts) above all. This document never made that record, so
+   * the Back that closes the reopened panel passes straight through it to
+   * the page below, at the same address: one press, as before the reload.
+   *
+   * Anywhere else (a narrow window, a stamp from before rows were named, a
+   * stamp that does not fit) nothing changes: the item's own page, whose
+   * route takes the stamp off (renderDevView, _dropPanelAddressStamp). A
+   * link carries no state, so a shared or pasted address is never moved.
+   */
+  _resumePanelAddress() {
+    if (typeof window === 'undefined' || !window.history || AppView._panelAddress) return false;
+    let state = null;
+    try { state = window.history.state; } catch { return false; }
+    const stamp = state && typeof state === 'object' ? state[AppView.PANEL_ADDRESS_STATE_KEY] : null;
+    if (!stamp || typeof stamp !== 'object') return false;
+    const ref = AppView._panelStampRef(stamp.ref);
+    if (!ref || !AppView._panelStampFits(stamp, AppView._hereAddress())) return false;
+    let wide = false;
+    try { wide = !!window.matchMedia && window.matchMedia(AppView.PANEL_SIDE_QUERY).matches; } catch { wide = false; }
+    if (!wide) return false;
+    try {
+      const next = { ...state };
+      delete next[AppView.PANEL_ADDRESS_STATE_KEY];
+      window.history.replaceState(next, '', stamp.from);
+    } catch { return false; }
+    AppView._resumedPanel = { slug: stamp.slug, ref, at: Date.now() };
+    return true;
+  },
+  // The Workshop of `slug`, mounted where its panel can be drawn: the row a
+  // reload left for it (_resumePanelAddress), taken once. Null for another
+  // project, or once it has waited longer than PANEL_RESUME_TTL_MS.
+  _takeResumedPanel(slug) {
+    const waiting = AppView._resumedPanel;
+    if (!waiting || !slug || waiting.slug !== slug) return null;
+    AppView._resumedPanel = null;
+    if (Date.now() - waiting.at > AppView.PANEL_RESUME_TTL_MS) return null;
+    return { kind: waiting.ref.kind, id: waiting.ref.id };
   },
   // An item's page opened on the panel's address (a reload of it) keeps the
   // entry, so the stamp comes off: a later traversal onto it is the page's.
