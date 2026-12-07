@@ -24,14 +24,19 @@ function pool(routes = []) {
   };
 }
 
-const kinds = async (p, ctx, text) => (await claims.checkReply(p, ctx, text)).map((x) => x.kind);
+const kinds = async (p, ctx, text, options) => (await claims.checkReply(p, ctx, text, options)).map((x) => x.kind);
 
-test('#7494: a promise to come back is recognised, and a scheduled retry backs it', () => {
+test('#7494: a promise to come back here is caught, and no retry can back it', async () => {
+  const p = pool();
   for (const text of ['I\'ll come back here in a minute with the table.', 'I\'ll come back to it.', 'I will be back here shortly.']) {
-    assert.equal(claims.promisesLater(text), true, text);
+    assert.deepEqual(await kinds(p, {}, text), ['promised'], text);
   }
-  assert.equal(claims.promisesLater('You can come back to it on its page.'), false);
-  assert.equal(claims.promisesLater('I\'ll message you here when it\'s ready.'), false);
+  // A turn that did something normally backs a come-back too. A plain answer
+  // has no retry to keep one, so it checks with strictPromises.
+  assert.deepEqual(await kinds(p, { started: 'x' }, 'I\'ll come back here in a minute with the table.'), []);
+  assert.deepEqual(await kinds(p, { started: 'x' }, 'I\'ll come back here in a minute with the table.', { strictPromises: true }), ['promised']);
+  assert.deepEqual(await kinds(p, {}, 'You can come back to it on its page.'), []);
+  assert.deepEqual(await kinds(p, {}, 'I\'ll message you here when it\'s ready.'), []);
 });
 
 test('the bot\'s server notes back a claim; its own earlier chat words do not', async () => {

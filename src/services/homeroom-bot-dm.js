@@ -6285,9 +6285,10 @@ async function answerOwed(pool, config, {
 /**
  * What an answer to `messageId` (try `attempt`) that was said promised, by
  * its turn's record: `later`, the try it said would come (a model that could
- * not answer: 'deferred', 'plain_later', or out of credit: 'credit'), or
- * null; `credit`, that it was a line about OpenRouter's credit, which owes
- * the answer once credit is back.
+ * not answer: 'deferred', or out of credit: 'credit'; 'plain_later' is a
+ * turn recorded before #7494, which no longer schedules one), or null;
+ * `credit`, that it was a line about OpenRouter's credit, which owes the
+ * answer once credit is back.
  */
 async function promisedBy(pool, { messageId, attempt = 0 }) {
   const { rows: [turn] } = await pool.query(

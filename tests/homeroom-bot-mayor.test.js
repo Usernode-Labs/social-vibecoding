@@ -211,8 +211,10 @@ test('#3733: the plain answer is told it has no lookups, and the key\'s failure 
   assert.match(mayor.PLAIN_NOTE, /Say nothing about the\nstate of their work that this conversation does not show/);
   // #3772: it can do nothing, so it never drafts, claims, or blames lookups.
   assert.match(mayor.PLAIN_NOTE, /Never draft a request, never ask them to tap File it,\nand never say you did something/);
-  assert.match(mayor.PLAIN_NOTE, /set `later` to true/);
-  assert.doesNotMatch(mayor.PLAIN_NOTE, /lookups could not be finished|ask again in a minute/);
+  // #7494: it is never asked again, so it says what failed and never promises.
+  assert.match(mayor.PLAIN_NOTE, /say plainly that you could not do it\njust now and that they can ask you to try again/);
+  assert.match(mayor.PLAIN_NOTE, /Never say you will come back to it: nothing asks you again/);
+  assert.doesNotMatch(mayor.PLAIN_NOTE, /set `later`|you will be asked again/);
   assert.doesNotMatch(mayor.PLAIN_NOTE, /—/);
   assert.doesNotMatch(mayor.KEY_TEXT, /try again|in a minute/i);
   assert.match(mayor.KEY_TEXT, /An admin needs to fix that first/);
@@ -594,12 +596,14 @@ test('#11 (WP3): a promise to come back later, "the team was told" and "I withdr
   }
   assert.deepEqual(await kinds('You can look into it on its page, or vote No on it.'), [], 'what they can do is no promise');
   assert.deepEqual(await kinds('I\'ll message you here when it\'s ready.'), [], 'the platform does that itself');
-  // #7494: a promise to come back here is caught, and a scheduled retry backs it.
+  // #7494: a promise to come back here is caught. A plain answer has no
+  // retry behind it, so strictPromises flags it whatever the turn did.
   for (const text of ['I\'ll come back here in a minute with the table.', 'I\'ll come back to it.']) {
     assert.deepEqual(await kinds(text), ['promised'], text);
+    assert.deepEqual(await kinds(text, { started: 'x' }), [], `${text}, backed by work this turn`);
     assert.deepEqual(
-      (await mayor.claimProblems(pool, ctx, text, { later: true })).map((p) => p.kind), [],
-      `${text} with a retry scheduled`,
+      (await mayor.claimProblems(pool, { ...ctx, started: 'x' }, text, { strictPromises: true })).map((p) => p.kind),
+      ['promised'], `${text} in a plain answer`,
     );
   }
 
