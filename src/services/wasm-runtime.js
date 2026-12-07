@@ -51,7 +51,10 @@ const SETUP_TIMEOUT_MS = 60000;
 function kubernetes() { return require('./kubernetes'); }
 function dbManager() { return require('./db-manager'); }
 
-function runnerToken() {
+// The token of a pool's runners: the previews' (WASM_RUNNER_TOKEN) or
+// production's own (wasm-production.runnerToken).
+function runnerToken({ production = false } = {}) {
+  if (production) return require('./wasm-production').runnerToken();
   const token = process.env.WASM_RUNNER_TOKEN || '';
   if (token.length < 32) throw new Error('WASM_RUNNER_TOKEN is not set (32 characters at least)');
   return token;
@@ -92,17 +95,19 @@ async function readReason(res) {
  * (an npm package the adapters do not cover, a syntax error) throws with
  * `wasmBuild: true` and the runner's reason.
  */
-async function buildModule(config, pool, { app, sourceDir = null, archive = null, stylesheet = null, signal = null }) {
+async function buildModule(config, pool, { app, sourceDir = null, archive = null, stylesheet = null, signal = null, production = false }) {
   const started = Date.now();
-  await untilAborted(kubernetes().ensureWasmBackends(config), signal);
+  await untilAborted(production ? kubernetes().ensureWasmProduction(config) : kubernetes().ensureWasmBackends(config), signal);
   if (!archive) archive = await sourceArchive(sourceDir);
   // The stylesheet, when there is one, goes first and the runner places it
   // (runtime/wasm/README.md, "Build"): the platform writes nothing into the tree.
   const css = stylesheet && stylesheet.length ? stylesheet : null;
-  const res = await fetch(`${kubernetes().wasmRunnerOrigin(config)}/_wasm/build`, {
+  // Production's modules are built on production's runners only: no
+  // previews' runner, which runs unvoted code, ever makes one.
+  const res = await fetch(`${kubernetes().wasmRunnerOrigin(config, { production })}/_wasm/build`, {
     method: 'POST',
     headers: {
-      authorization: `Bearer ${runnerToken()}`, 'content-type': 'application/gzip',
+      authorization: `Bearer ${runnerToken({ production })}`, 'content-type': 'application/gzip',
       ...(css ? { 'x-wasm-stylesheet-length': String(css.length) } : {}),
     },
     body: css ? Buffer.concat([css, archive]) : archive,
@@ -227,22 +232,34 @@ async function prepareTwin(config, { app, sessionId, db, cloned, moduleHash, hos
   if (cloned?.server !== dbm.PREVIEW_SERVER) throw new Error('The twin database is not on the preview database server');
   await dbm.setTwinOwnerPassword(db, previews.dbPassword(db), { server: cloned.server });
   const pass = previews.signPass({ appId: app.id, sessionId, moduleHash, db, scope: 'setup', env: previews.twinEnv(app) });
-  const res = await fetch(`${kubernetes().wasmRunnerOrigin(config)}/_wasm/setup`, {
-    method: 'POST',
-    headers: { authorization: `Bearer ${runnerToken()}`, 'x-usernode-pass': pass },
-    signal: anySignal([AbortSignal.timeout(SETUP_TIMEOUT_MS), signal]),
-  });
-  if (!res.ok) throw new Error(`The twin's setup failed: ${await readReason(res)}`);
-  // The runner answers 200 for a setup that ran, and says in `ok` whether
-  // the app's own setup succeeded: only `ok: true` makes a twin.
-  const setup = await res.json().catch(() => null);
-  if (!setup || setup.ok !== true) {
-    throw new Error(`The twin's setup failed: ${String(setup?.error || 'no answer').slice(0, 400)}`);
-  }
+  const setup = await runSetup(config, pass, { signal, what: "The twin's" });
   if (signal?.aborted) throw new Error('The twin ran out of time before its route was made');
   const name = twinRuntimeName(app.id, sessionId);
   await kubernetes().applyTwinIngress(config, { app, sessionId, name, hostname });
   return { db, mod: moduleHash, host: hostname, url: `https://${hostname}`, name, setupMs: Number(setup.ms) || null };
+}
+
+/**
+ * The app's setup code, run once on a runner against the database a setup
+ * pass names (what a container does at every boot): a twin's, or an app's
+ * production database (services/wasm-production.js). Answers the runner's
+ * { ok: true, ms, statements }; throws, worded with `what`, for a setup that
+ * failed or did not run.
+ */
+async function runSetup(config, pass, { signal = null, what = 'The', production = false } = {}) {
+  const res = await fetch(`${kubernetes().wasmRunnerOrigin(config, { production })}/_wasm/setup`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${runnerToken({ production })}`, 'x-usernode-pass': pass },
+    signal: anySignal([AbortSignal.timeout(SETUP_TIMEOUT_MS), signal]),
+  });
+  if (!res.ok) throw new Error(`${what} setup failed: ${await readReason(res)}`);
+  // The runner answers 200 for a setup that ran, and says in `ok` whether
+  // the app's own setup succeeded: only `ok: true` counts.
+  const setup = await res.json().catch(() => null);
+  if (!setup || setup.ok !== true) {
+    throw new Error(`${what} setup failed: ${String(setup?.error || 'no answer').slice(0, 400)}`);
+  }
+  return setup;
 }
 
 async function removeTwin(config, { appId, sessionId }) {
@@ -330,17 +347,23 @@ async function moduleBytes(pool, sha256) {
   return rows[0] ? rows[0].bytes : null;
 }
 
-/** Modules no serving twin names and nothing has used for a day (a rebuild of the same commit reuses one). */
+/**
+ * Modules no serving twin names and nothing has used for a day (a rebuild of
+ * the same commit reuses one). Never one an app's production names, serving
+ * or kept for its rollback (wasm_production's module and previous_module,
+ * services/wasm-production.js), however long since a request used it.
+ */
 async function sweepModules(pool) {
   const { rowCount } = await pool.query(
     `DELETE FROM wasm_modules m
       WHERE m.used_at < NOW() - INTERVAL '1 day'
-        AND NOT EXISTS (SELECT 1 FROM chat_sessions s WHERE s.wasm_twin ->> 'mod' = m.sha256)`);
+        AND NOT EXISTS (SELECT 1 FROM chat_sessions s WHERE s.wasm_twin ->> 'mod' = m.sha256)
+        AND NOT EXISTS (SELECT 1 FROM wasm_production p WHERE m.sha256 IN (p.module, p.previous_module))`);
   if (rowCount) log.info('wasm-runtime', 'Unused Wasm modules dropped', { dropped: rowCount });
   return rowCount;
 }
 
 module.exports = {
   MAX_SOURCE_BYTES, MAX_STYLESHEET_BYTES, TWIN_DEADLINE_MS, twinRuntimeName, sourceArchive, buildModule, nodeStylesheet,
-  startTwin, finishTwin, prepareTwin, removeTwin, moduleBytes, sweepModules,
+  startTwin, finishTwin, prepareTwin, runSetup, removeTwin, moduleBytes, sweepModules,
 };

@@ -832,6 +832,72 @@ test('asked by the Kubernetes gate, a 2xx names the app’s Service', async () =
   assert.equal((await gate({ host: PUB_HOST })).headers['x-usernode-upstream'], undefined);
 });
 
+test("a production app switched to Wasm goes to production's own runners with a production pass, and wakes nothing", async (t) => {
+  const wasmProduction = require('../src/services/wasm-production');
+  const { RUNNER_NAME } = wasmProduction;
+  assert.notEqual(RUNNER_NAME, require('../src/services/wasm-previews').RUNNER_NAME, "never the previews' runners");
+  const prodKey = crypto.generateKeyPairSync('ed25519');
+  const saved = process.env.WASM_PROD_PASS_KEY;
+  process.env.WASM_PROD_PASS_KEY = prodKey.privateKey.export({ format: 'pem', type: 'pkcs8' }).toString();
+  wasmProduction._resetForTest();
+  t.after(() => {
+    if (saved === undefined) delete process.env.WASM_PROD_PASS_KEY; else process.env.WASM_PROD_PASS_KEY = saved;
+    wasmProduction._resetForTest();
+  });
+  const mod = 'c'.repeat(64);
+  // What the list says now: the public app on Wasm, the private one on Node until switched below.
+  const switched = new Map([[PUB_APP_ID, { mod, db: 'app_pubapp', env: { USERNODE_APP_SLUG: 'pubapp' } }]]);
+  const asked = [];
+  t.mock.method(wasmProduction, 'servingFor', async (_pool, appId) => { asked.push(appId); return switched.get(appId) || null; });
+  const woken = [];
+  t.mock.method(require('../src/services/production-sleep'), 'access', async (_pool, id) => {
+    woken.push(id); return { eligible: true, ready: true };
+  });
+  const claimsOf = (r) => {
+    const [body, sig] = r.headers['x-usernode-pass'].split('.');
+    assert.ok(crypto.verify(null, Buffer.from(body), prodKey.publicKey, Buffer.from(sig, 'base64url')), 'signed with the production key');
+    const { app, ses, mod: m, db, user, scope, env } = JSON.parse(Buffer.from(body, 'base64url').toString());
+    return { app, ses, mod: m, db, user, scope, env };
+  };
+  const k = { 'X-Usernode-Gate': 'kubernetes' };
+
+  const guest = await gate({ host: PUB_HOST, uri: '/api/scores', extra: k });
+  assert.equal(guest.status, 200);
+  assert.equal(guest.headers['x-usernode-upstream'], RUNNER_NAME);
+  assert.equal(guest.headers['x-usernode-runtime'], 'wasm');
+  assert.equal(guest.headers['x-usernode-applink'], chromeless('pubapp'), 'the gate can still send a signed-out visit to the app page');
+  assert.deepEqual(claimsOf(guest), {
+    app: PUB_APP_ID, ses: 0, mod, db: 'app_pubapp', user: null, scope: 'req', env: { USERNODE_APP_SLUG: 'pubapp' },
+  });
+  assert.deepEqual(woken, [], 'its sleeping container is not a use, and is not woken');
+
+  // Not switched: its container, as before, and the sleep check runs.
+  const member = await gate({ host: PRIV_HOST, uri: `/?token=${iframeToken(MEMBER_ID)}&__ua=1`, extra: k });
+  assert.equal(member.headers['x-usernode-upstream'], 'sv-app-7-privapp');
+  assert.equal(member.headers['x-usernode-runtime'], undefined);
+  assert.equal(member.headers['x-usernode-pass'], undefined);
+  assert.deepEqual(woken, [PRIV_APP_ID]);
+  // Switched: the pass names who is signed in.
+  switched.set(PRIV_APP_ID, { mod, db: 'app_privapp', env: {} });
+  const signedIn = await gate({
+    host: PRIV_HOST, cookie: accessCookie(MEMBER_ID, PRIV_HOST, PRIV_APP_ID), site: 'same-origin', extra: k,
+  });
+  assert.equal(signedIn.headers['x-usernode-upstream'], RUNNER_NAME);
+  assert.equal(claimsOf(signedIn).user, MEMBER_ID);
+  assert.equal(claimsOf(signedIn).db, 'app_privapp');
+  // Access is decided first: an outsider's write to the private app reaches nothing.
+  const before = asked.length;
+  assert.notEqual((await gate({ host: PRIV_HOST, uri: '/api/write', method: 'POST', extra: k })).status, 200);
+  assert.equal(asked.length, before);
+
+  // A preview and Caddy never ask: only a production address through the Kubernetes gate.
+  asked.length = 0;
+  const preview = await gate({ host: `pubapp--s42.${DOMAIN}`, extra: k });
+  assert.equal(preview.headers['x-usernode-upstream'], 'sv-preview-7-s42');
+  assert.equal((await gate({ host: PUB_HOST })).headers['x-usernode-runtime'], undefined);
+  assert.deepEqual(asked, []);
+});
+
 // ── Custom domains (#4405) ─────────────────────────────────────────────
 
 test('authorization precedes production waking, and previews never ask the production wake path', async (t) => {
