@@ -76,8 +76,9 @@ signed by the platform with `WASM_PASS_KEY` (PKCS#8), checked with
   "env": { "USERNODE_APP_NAME": "Plant Pal", "USERNODE_APP_SLUG": "plant-pal" } }
 ```
 
-- `scope`: `req` for a request (expires in 60 s), `setup` for the release's
-  setup run (300 s). `user` is an integer, or null for a guest. `mod` is
+- `scope`: `req` for a request, `setup` for the release's setup run; each
+  expires in 300 s. A request's pass outlives the request
+  (`WASM_REQUEST_TIMEOUT_MS`): the data service checks it at every query. `user` is an integer, or null for a guest. `mod` is
   lowercase hex.
 - `env` (optional): extra environment the app sees in `process.env`, as its
   container would: `USERNODE_APP_NAME` and `USERNODE_APP_SLUG` (the page's
@@ -291,7 +292,7 @@ shares a process, an address space or a thread with another's.
 | `WORKERS` | CPUs | the runner's threads |
 | `EPOCH_MS` | 10 | the interrupt tick; a running instance yields each tick |
 | `WASM_CPU_MS`, `WASM_SETUP_CPU_MS` | 2000, 60000 | running time a request (a setup) may use |
-| `WASM_REQUEST_TIMEOUT_MS`, `WASM_SETUP_TIMEOUT_MS` | 30000, 240000 | wall clock |
+| `WASM_REQUEST_TIMEOUT_MS`, `WASM_SETUP_TIMEOUT_MS` | 280000, 240000 | wall clock (a request's: see "The guest", outside calls) |
 | `WASM_MEMORY_MB` | 64 | per instance |
 | `WASM_APPS_MAX` | 200 | app processes at once (one per active app database) |
 | `WASM_APP_IDLE_MS` | 60000 | an app process idle this long is let go |
@@ -310,7 +311,7 @@ shares a process, an address space or a thread with another's.
 | `WASM_BUILD_CONCURRENCY`, `WASM_BUILD_TIMEOUT_MS` | 2, 120000 | |
 | `WASM_STYLESHEET` | the image's `/opt/wasm/stylesheet.wasm` | the stylesheet guest (see "The stylesheet"); empty: builds make no stylesheet |
 | `WASM_STYLESHEET_CPU_MS` | 30000 | running time one stylesheet may use |
-| `WASM_FETCH_TIMEOUT_MS` | 30000 | an app's outside call |
+| `WASM_FETCH_TIMEOUT_MS` | 280000 | an app's outside call (never past its request's end) |
 | `WASM_FETCH_ALLOW_PRIVATE` | 0 | 1 lets apps call private, loopback and link-local addresses (tests only) |
 | `WASM_FETCH_EXTRA_CA` | none | a PEM bundle apps' outside calls trust besides the usual roots (tests only: stand-in providers) |
 | `WASM_PLATFORM_URL` | none | production's runners only (a previews' runner refuses to start with it): the platform's in-network base URL, whose addresses for apps an app may call (see "Production") |
@@ -573,7 +574,11 @@ its rule there, and nothing else.
 - Outside calls cannot reach private addresses, apart from the platform's
   addresses for apps on production's runners (see "Production"); a response
   body is at most 16 MiB, and a call, like the request it is part of, ends
-  after 30 s.
+  after 280 s: about as long as one on Node may wait, so a long AI answer
+  finishes. Only waiting is that long: a request's CPU is `WASM_CPU_MS`. The
+  app gate waits 290 s for the answer to begin before it sends the request
+  to another runner (a working runner has answered by then, if only with its
+  504), and the ingress closes a request after 300 s with nothing sent.
 - An app's secrets (dapp.json `secrets`) are not passed (the pass's `env`
   could carry them, but it travels in a header).
 

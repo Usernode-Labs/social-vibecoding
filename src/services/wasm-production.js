@@ -81,7 +81,11 @@ const CACHE_TTL_MS = 5 * 1000;
 const GATE_DECISION_CACHE_MS = 5 * 1000;
 const SETTLE_MS = CACHE_TTL_MS + GATE_DECISION_CACHE_MS + 1000;
 const PASS_VERSION = 1;
-const PASS_TTL_S = new Map([['req', 60], ['setup', 300]]);
+// A request's pass outlives the request: the runner gives one 280 s
+// (WASM_REQUEST_TIMEOUT_MS), and the data service checks the pass at every
+// query, so one saving a long AI answer must still hold. A pass is bound to
+// one app database whatever its age.
+const PASS_TTL_S = new Map([['req', 300], ['setup', 300]]);
 // An app's production database (db-manager.appDbName), short enough for its
 // `<db>_wasm` login and `<db>_owner` role: never a name the preview side
 // builds. The runner and the data service hold the same rule

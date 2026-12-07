@@ -96,11 +96,14 @@ const GATE_HEADERS = ['x-usernode-identity', 'x-usernode-upstream', 'x-usernode-
 // A Wasm twin's request is held whole so it can be sent again: the largest.
 const WASM_MAX_BODY = 10 * 1024 * 1024;
 // A runner that has not accepted the connection by then is taken as gone,
-// and one that has not begun its answer by then too (an app's own time limit
-// is far shorter); either way the request is sent once more, to another
-// runner, and the failed one is passed over for a while.
+// and one that has not begun its answer by then too; either way the request
+// is sent once more, to another runner, and the failed one is passed over for
+// a while. The answer's wait outlasts the runner's own limit on a request
+// (WASM_REQUEST_TIMEOUT_MS, 280 s): a runner that is working always answers
+// first, if only with its 504, so a slow request (an app waiting on a long AI
+// answer) is never run a second time. Under the ingress's 300 s.
 const WASM_CONNECT_MS = 2000;
-const WASM_ANSWER_MS = 30_000;
+const WASM_ANSWER_MS = 290_000;
 const WASM_PASS_OVER_MS = 30_000;
 // The runners one by one: a headless Service beside the runner Service
 // (services/kubernetes.js), whose addresses are the ready runners'. Looked up

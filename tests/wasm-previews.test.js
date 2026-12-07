@@ -69,7 +69,7 @@ test('a pass names the project, preview, module, database and person, signed wit
   const pass = previews.signPass({ appId: 7, sessionId: 101, moduleHash: mod, db: `${ATTEMPT}_w`, userId: 42 }, { now });
   const [body, sig] = pass.split('.');
   const claims = JSON.parse(Buffer.from(body, 'base64url').toString());
-  assert.deepEqual(claims, { v: 1, app: 7, ses: 101, mod, db: `${ATTEMPT}_w`, user: 42, scope: 'req', exp: now / 1000 + 60 });
+  assert.deepEqual(claims, { v: 1, app: 7, ses: 101, mod, db: `${ATTEMPT}_w`, user: 42, scope: 'req', exp: now / 1000 + 300 });
   assert.ok(crypto.verify(null, Buffer.from(body), passKey.publicKey, Buffer.from(sig, 'base64url')));
   // The raw public half the runners and the data service are given.
   const raw = Buffer.from(previews.passPublicKey(), 'base64');
