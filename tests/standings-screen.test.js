@@ -1146,6 +1146,23 @@ test('#5275: a masked address is never shown as a name', () => {
   assert.equal(TL.drillView().displayName, 'Member #22', 'and the details header says the same');
 });
 
+test('#7474: a row with a chosen handle is listed under it, and its details say the same', () => {
+  const named = { ...SEASON_ROW, rank: 3, display_name: 'Kit R.', username: 'kitrowan' };
+  const view = renderStandings({
+    event: { id: 8, name: 'Season 1 Beta', display_leaderboard: true, type: 'regular' },
+    leaderboard: [named, { ...SEASON_ROW, rank: 4, display_name: 'Kit R.', username: null }],
+  });
+  assert.equal(view.rows[0].user, 'kitrowan', 'the chosen handle, not the sign-up name');
+  assert.equal(view.rows[1].user, 'Kit R.', 'a row with no handle keeps its display name');
+
+  const { TL } = loadStandings();
+  TL._drillRow = named;
+  TL._drillActivities = { loading: false, error: null, data: null };
+  TL._drillEpoch = { loading: false, error: null, data: null };
+  TL._drillProfile = { loading: false, error: null, data: null };
+  assert.equal(TL.drillView().displayName, 'kitrowan', 'and the details header says the same');
+});
+
 test('#5275: the viewer\'s own place is pinned above the table', () => {
   const view = renderStandings({
     event: { id: 8, name: 'Season 1 Beta', display_leaderboard: true, type: 'regular' },

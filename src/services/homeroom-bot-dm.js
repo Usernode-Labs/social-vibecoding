@@ -5592,6 +5592,12 @@ async function messageThread(pool, { userId, conversationId, message }) {
   const { rows: [p] = [] } = await pool.query(
     `SELECT p.kind, p.state, p.result_ref, a.slug, a.name, p.about_kind, p.about_number,
             (SELECT f.issue_number FROM homeroom_bot_first_versions f WHERE f.app_id = p.app_id) AS first_issue,
+            EXISTS (
+              SELECT 1 FROM homeroom_bot_first_versions f
+                JOIN homeroom_bot_runs r ON r.app_id = f.app_id AND r.issue_number = f.issue_number
+                JOIN chat_sessions cs ON cs.id = r.proposal_session_id
+               WHERE f.app_id = p.app_id AND cs.status = 'merged' AND cs.live_at IS NOT NULL
+            ) AS first_live,
             (p.holds_bot AND p.hold_lifted_at IS NULL) AS holding,
             (SELECT r.metadata->'homeroomBot'->>'changeKind' FROM conversation_messages r
               WHERE r.id = p.root_message_id) AS change_kind,
@@ -5640,6 +5646,9 @@ async function messageThread(pool, { userId, conversationId, message }) {
     ? {
       kind: 'first_version', state: p.state, appSlug: p.slug, appName: p.name || p.slug,
       issueNumber: Number(p.first_issue) || null,
+      // #7495: its change merged and live, so the thread may make pages,
+      // screens and previews like any private thread about the project.
+      live: p.first_live === true,
     }
     : null;
   // And Earlier chat: what they and the bot said in Main Chat before threads.
@@ -8279,6 +8288,34 @@ async function chosenPlanOf(pool, appId, issueNumber) {
   };
 }
 
+/**
+ * #7471: what a new project should be called, from what its maker typed into
+ * "What should it do?" on "What do you want to make?". No fallback: a null
+ * leaves the name field empty, and Make it asks for a name as before. The
+ * name is cut to 60 characters at a word, without an ellipsis.
+ */
+async function suggestProjectName({ brief, deps = {} }) {
+  const text = normalizeBrief(brief);
+  if (!text) return null;
+  const llm = deps.llm || require('./llm');
+  try {
+    const out = await llm.generateProjectName({ brief: text });
+    if (out?.name) return { name: clipAtWord(out.name, 60), usage: out.usage, model: out.model };
+  } catch (err) {
+    log.warn('homeroom-bot-dm', 'Project name suggestion failed; the field stays empty', { err: err.message });
+  }
+  return null;
+}
+
+/** `text` cut to `max` at a word boundary, with no ellipsis (a name, not a glimpse). */
+function clipAtWord(text, max) {
+  const flat = String(text || '').replace(/\s+/g, ' ').trim();
+  if (flat.length <= max) return flat;
+  const cut = flat.slice(0, max);
+  const at = cut.lastIndexOf(' ');
+  return (at > 0 ? cut.slice(0, at) : cut).replace(/[,;:\s]+$/, '');
+}
+
 /** The create dialog's suggested one-line description, from the longer one. */
 async function suggestShortDescription({ name, brief, max = 90, deps = {} }) {
   const text = normalizeBrief(brief);
@@ -8554,5 +8591,7 @@ module.exports = {
   firstVersionState,
   firstVersionStates,
   suggestShortDescription,
+  suggestProjectName,
+  clipAtWord,
   firstSentence,
 };

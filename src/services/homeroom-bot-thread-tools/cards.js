@@ -256,9 +256,10 @@ const TOOLS = Object.freeze([
     function: {
       name: 'show_table',
       description: 'Show a short table under your reply, when things side by side read better than sentences: their requests and '
-        + 'where each stands, options compared, a plan\'s steps. 2 to 4 columns, up to 12 rows. A row about a request names its '
-        + 'project and number, so it links to the request. A row may carry one tag, only when its state is one of the four tags '
-        + '(see tag). Up to 3 buttons say something for them when tapped. One card per reply.',
+        + 'where each stands, options compared, a plan\'s steps. 2 to 4 columns, up to 12 rows: the card holds no more than '
+        + 'that. A longer table goes in the reply\'s words instead, about 20 rows of four columns in one reply. A row about a '
+        + 'request names its project and number, so it links to the request. A row may carry one tag, only when its state is '
+        + 'one of the four tags (see tag). Up to 3 buttons say something for them when tapped. One card per reply.',
       parameters: {
         type: 'object',
         properties: {
@@ -339,7 +340,10 @@ function promptLines() {
     '- Show things side by side as a table card when that reads better than sentences, such as their requests and where',
     '  each stands (show_table: 2 to 4 columns, up to 12 rows; a row about a request names its project and number so it',
     '  links to it; a tag only when a row is ready, waits on their answer, is done or stopped, none while it is being',
-    '  read, waits its turn or is being built; up to 3 buttons that say something for them).',
+    '  read, waits its turn or is being built; up to 3 buttons that say something for them). A card holds up to 12 rows; a',
+    '  longer table goes in the reply itself, about 20 rows of four columns in one reply. Asked for a longer table or list,',
+    '  answer the first part (about 20 rows), say how many are left, and offer the next part as one of the reply\'s',
+    '  suggestions (for example "Next 20"). For a very long list you may ask first whether to do it in parts.',
     '- One card per reply. A card is not an answer by itself: the reply still says, in a sentence or two, what it is.',
   ];
 }

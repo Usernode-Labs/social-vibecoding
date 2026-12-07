@@ -108,6 +108,7 @@ const CALLS = {
   generateSinceSummary: () => llm.generateSinceSummary({ changes: [{ title: 'A' }], total: 1, truncated: false, fromDate: '2026-11-01' }),
   translateCatalogDirect: () => llm.translateCatalogDirect([{ customId: 'es-0', params: { model: 'claude-sonnet-5-5', max_tokens: 50, messages: [{ role: 'user', content: 'hola' }] } }]),
   generateShortDescription: () => llm.generateShortDescription({ name: 'Plant club', brief: 'Water reminders' }),
+  generateProjectName: () => llm.generateProjectName({ brief: 'A shared map of our favourite swimming spots' }),
   generateThreadTitle: () => llm.generateThreadTitle({ messages: [{ role: 'user', content: 'Can we add a map?' }] }),
   generateRequestSummary: () => llm.generateRequestSummary({ input: { title: 'Map', body: 'Add a map', comments: [] } }),
   generateRevisedDescription: () => llm.generateRevisedDescription({ previous: 'Old', title: 'Map', summary: 'A map', reply: 'Also pins', plan: '' }),
@@ -161,6 +162,8 @@ test('every llm.js call is recorded under its own listed component, GLM and seco
   assert.deepEqual(seen.get('generateWorkshopThemeDefinitions'), ['workshop_themes']);
   assert.deepEqual(seen.get('placeWorkshopItems'), ['workshop_placement']);
   assert.deepEqual(seen.get('generateWorkshopDigest'), ['workshop_digest']);
+  // #7471: a new project's name reads on its own line too.
+  assert.deepEqual(seen.get('generateProjectName'), ['project_name']);
 });
 
 test('a streamChat caller that names no component is recorded flagged, not as a quiet other_helper', async () => {

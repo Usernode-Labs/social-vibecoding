@@ -149,13 +149,14 @@ const removeWired = new WeakSet<Element>();
  * agreement, one less blank screen — and the `mounted` gate goes with it,
  * because what it was protecting against no longer exists.
  *
- * ── Why eight ─────────────────────────────────────────────────────────
+ * ── Why twelve ────────────────────────────────────────────────────────
  *
- * Two full rows of the 4-column grid: enough to read as a launcher filling
- * up, short enough that a viewer with three apps does not watch five
- * placeholders evaporate.
+ * Three full rows of the 4-column grid, the same three rows the folded grid
+ * draws (`Home.MIN_ROWS`, home.js), so the card does not grow a row when the
+ * real tiles arrive: enough to read as a launcher filling up, and no taller
+ * than what replaces it.
  */
-const SKELETON_TILES = 8;
+const SKELETON_TILES = 12;
 
 /*
  * THE ERRORED TILE'S RETRY (QA 2026-09-24 Q9). It used to be a text button
@@ -569,6 +570,7 @@ export function AppGrid() {
           n={SKELETON_TILES}
           label={t('home:grid.loading')}
           className="col-span-full grid grid-cols-4 gap-1.5 sm:gap-2"
+          card
         />
       ) : null}
       {state.items.map((item, i) => (

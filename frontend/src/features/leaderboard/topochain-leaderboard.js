@@ -516,20 +516,26 @@ const TopochainLeaderboard = {
 
   // The name a row is listed under, or null when there is none to show.
   //
-  // #5275: the server's display-name chain puts a MASKED email or handle
-  // ("sed***@***.com") ahead of the platform username (SPEC 1246, #2394),
-  // and a masked address reads as a leak, not as a name. A row whose
-  // display name IS its masked identifier is listed under its public
-  // username when it has one, else as "Member #22". Asking people for a
-  // display name is a separate change.
+  // #7474: a person's chosen Homeroom handle is the name they picked, so a
+  // row with one is listed under it rather than the display-name chain
+  // (Discord handle, sign-up name), which often differs and made people
+  // doubt a row was theirs. Handles are public already (the Kudos board,
+  // profiles, chat), and the server only sends one fit to show: generated
+  // handles and handles that give away a masked address are left out, so
+  // the fallback below is unchanged for them.
+  //
+  // #5275: without a handle, the server's display-name chain may still put a
+  // MASKED email or handle ("sed***@***.com") first, and a masked address
+  // reads as a leak, not as a name. A row whose display name IS its masked
+  // identifier says "Member #22" instead.
   _rowName(r) {
     const str = TopochainLeaderboard.str;
     if (!r) return null;
+    if (r.username) return str(r.username);
     const name = str(r.display_name);
     if (!name) return null;
     const masked = !!r.identifier && name === str(r.identifier) && name.includes('***');
     if (!masked) return name;
-    if (r.username) return str(r.username);
     if (r.is_non_podium || r.rank == null) return null;
     return PlatformI18n.t('leaderboard:standings.member', { rank: String(r.rank) });
   },

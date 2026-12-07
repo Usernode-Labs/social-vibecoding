@@ -93,7 +93,7 @@
 
 // Its limits are its thread kind's (bot-profiles.js, step 5), grown to a
 // capability's while one is loaded (step 6).
-const { CHAT_LIMITS, turnLimits } = require('./bot-profiles');
+const { CHAT_LIMITS, turnLimits, capabilitiesForRound } = require('./bot-profiles');
 const botTools = require('./bot-tools');
 // 20 Nov 2026 (live-draft review, E): the chat's web search, and its switch.
 const webSearch = require('./bot-web-search');
@@ -432,6 +432,10 @@ const OFF_TEXT = 'I\'m switched off right now, so I\'m not working on anything. 
 const BUSY_TEXT = 'You\'ve sent me a lot in the last hour. Give me a little while and ask again.';
 // The last resort, when nothing below could answer at all.
 const BROKEN_TEXT = 'I couldn\'t answer just now. Try again in a minute.';
+// #7493: the reply ran past what one message can hold. Said in place of the
+// deferred promise, because nothing is scheduled to try again.
+const TOO_LONG_TEXT = 'That answer was too long for one reply, so I couldn\'t send it. Ask me for it in parts, for example the '
+  + 'first 20 rows, and I\'ll go from there.';
 /**
  * Whether a tap's act that failed is the platform's to try again: inside
  * the person's DM machine's work (`key`, the act's claim), anything but a
@@ -542,6 +546,51 @@ function failedTurnText(error) {
   return why ? `I couldn't answer that just now: ${why}. Ask me to try again.` : null;
 }
 
+// #7493: a retry after the answer ran past its output limit is asked for a
+// part, not the same reply with more room. A whole list never fits in one
+// message, so more room alone fails the same way.
+// What a cut-off try was doing, from what the transport had read when its
+// limit stopped it (openrouter.js carries `partial` on the error): a tool
+// call's name, or a reply's words. '' when nothing of it is known.
+const CUT_OFF_WRITING = Object.freeze({
+  write_artifact: 'while writing a page',
+  edit_artifact: 'while changing a page',
+  show_table: 'while writing a table',
+});
+function tableRows(text) {
+  const raw = String(text || '');
+  const html = (raw.match(/<tr\b/gi) || []).length;
+  if (html) return html;
+  const rows = raw.split('\n').map((line) => line.trim())
+    .filter((line) => line.startsWith('|') && line.endsWith('|') && !/^\|[\s:|-]+\|$/.test(line));
+  return rows.length > 1 ? rows.length - 1 : 0;
+}
+function cutOffDoing(partial) {
+  const calls = Array.isArray(partial?.toolCalls) ? partial.toolCalls : [];
+  const call = calls.find((c) => typeof c?.function?.name === 'string' && c.function.name);
+  if (call) {
+    const name = call.function.name;
+    if (CUT_OFF_WRITING[name]) return CUT_OFF_WRITING[name];
+    if (name !== 'reply') return '';
+    const rows = tableRows(partialTextField(call.function.arguments, 'text'));
+    if (rows >= 2) return `while writing a table of ${rows} rows`;
+    return 'while writing the answer';
+  }
+  const rows = tableRows(partial?.content);
+  if (rows >= 2) return `while writing a table of ${rows} rows`;
+  return String(partial?.content || '').trim() ? 'while writing the answer' : '';
+}
+function partialAnswerNote(partial) {
+  const doing = cutOffDoing(partial);
+  return [
+    'YOUR LAST TRY WAS TOO LONG',
+    `Your last try at this answer was cut off${doing ? ` ${doing}` : ''} at its output limit. They saw none of it.`,
+    'Answer only the first part (about 20 rows or items), say in one sentence how many are left, and offer the',
+    'next part as a suggestion such as "Next 20". Never write the whole list, never describe anything as shown',
+    'that is not in this answer, and never say you will come back to it.',
+  ].join('\n');
+}
+const PARTIAL_ANSWER_NOTE = partialAnswerNote(null);
 // How many of one project's requests the bot reads at once (the setting,
 // else its default: homeroom-bot.js readsPerApp).
 function readsAtOnce(settings) {
@@ -806,8 +855,14 @@ function otherThreadLines(thread) {
       '  going and its news are said here, so what they ask here is most likely about it. Answer about it from',
       records,
       '  Anything else they want is answered here too: a change is offered as a request (offer_request), as anywhere.',
-      '  Only a screen is not drawn here: when they ask to see how one could look, tell them to start a new thread',
-      '  (New thread on the Homeroom bot page) and ask there. Do not call start_design in this thread.',
+      // #7495: pages, screens and previews are made here once its version is
+      // live, and not while it is being built.
+      d.live
+        ? '  Its first version is live, so this thread works like any private thread about the project: write a page'
+          + ' (write_artifact), draw a screen (start_design) or open the live preview (open_app_preview) here when they ask.'
+        : '  While its first version is being built, this thread stays about its plan: no page, screen or live preview is'
+          + ' made here, and those tools are not offered. Say so in a sentence, say you can do it here once it is live,'
+          + ' and that a change to the plan is made with Change something on its card.',
     );
   } else if (d?.kind === 'earlier') {
     // 14 Nov 2026: what was said in Main Chat before every conversation
@@ -1691,6 +1746,17 @@ const STARTS_ARTIFACT = new Set(['start_design', 'write_artifact']);
 // K (20 Nov 2026): the artifact tools whose `artifact` number opens another
 // of the thread's artifacts first (answer(): artifactMove).
 const ARTIFACT_MOVES = new Set(['write_artifact', 'edit_artifact', 'show_artifact']);
+
+// #7495: a first-version thread whose version is still being built is not
+// offered the tools it would refuse (artifact-session.js
+// FIRST_VERSION_HELD_TOOLS). Pure, so the per-round list can be tested.
+function withoutHeldTools(tools, deps) {
+  const held = require('./artifact-session');
+  if (!held.firstVersionHolds(deps)) return tools;
+  const drop = new Set(held.FIRST_VERSION_HELD_TOOLS);
+  return tools.filter((tool) => !drop.has(tool?.function?.name));
+}
+
 const DESIGN_REPLY_TOOL = Object.freeze({
   type: 'function',
   function: {
@@ -3830,14 +3896,14 @@ async function resolveCards(pool, user, cards) {
  * artifacts already, the screen is a new artifact beside them.
  */
 async function startDesign(pool, ctx, args = {}) {
-  // A project's first-version thread is where its plan, its progress and its
-  // news are said, so no screen is drawn there: one is drawn in a thread of
-  // its own.
-  if (ctx.deps?.threadKind === 'first_version') {
+  // #7495: a project's first-version thread stays about its plan while the
+  // version is being built, so no screen is drawn there then. Once it is
+  // live, the thread works like any private thread about the project.
+  if (require('./artifact-session').firstVersionHolds(ctx.deps)) {
     return {
       ok: false,
-      error: 'No screen is drawn in a first version\'s thread. Tell them to start a new thread on the Homeroom bot page '
-        + '(New thread) and ask for the screen there: you will draw it in that thread.',
+      error: 'No screen is drawn in a first version\'s thread while it is being built. Tell them you can draw it '
+        + 'here once it is live.',
     };
   }
   // 20 Nov 2026 (live-draft review, K): a thread holds several artifacts of
@@ -3932,8 +3998,8 @@ async function openAppPreview(pool, ctx, args = {}) {
   if (!rootId) {
     return { ok: false, error: 'A live preview opens in a private thread of theirs about the project: tell them to start a New chat set to the project and ask there.' };
   }
-  if (ctx.deps?.threadKind === 'first_version') {
-    return { ok: false, error: 'No live preview opens in a first version\'s thread while it is being built. Tell them to start a New chat set to the project once it is live.' };
+  if (require('./artifact-session').firstVersionHolds(ctx.deps)) {
+    return { ok: false, error: 'No live preview opens in a first version\'s thread while it is being built. Tell them it opens here once it is live.' };
   }
   const { rows: [thread] } = await pool.query(
     'SELECT id, app_id FROM private_threads WHERE root_message_id = $1 AND user_id = $2', [rootId, ctx.user.id]);
@@ -4631,7 +4697,7 @@ function codeOf(err) {
  * a fresh route, after `waitMs`:
  *   - a provider that was busy or broke is asked again, after a few seconds
  *     for a rate limit;
- *   - one cut off at its output limit gets more room;
+ *   - one cut off at its output limit gets more room and is asked for a part;
  *   - a provider's refusal (a 4xx other than the key's) goes to another
  *     provider, and a round that forced the reply tool on a provider that
  *     refuses forced tool choices lets the model choose;
@@ -4642,7 +4708,7 @@ function retryPlan(err, { forced = false, elapsedMs = 0, attempt = 1, retryOutpu
   if (attempt >= MAX_ATTEMPTS) return null;
   const code = err?.code;
   let plan = null;
-  if (code === 'output_limit') plan = { maxOutputTokens: retryOutputTokens };
+  if (code === 'output_limit') plan = { maxOutputTokens: retryOutputTokens, partial: true };
   else if (code === 'invalid_request' && err?.status) plan = forced ? { toolChoice: 'auto' } : {};
   else if (code === 'rate_limited') {
     // #3772: a provider that says when to come back is believed, up to a point.
@@ -4685,10 +4751,17 @@ function avoidProviders(before, err) {
  */
 async function askModel(t, { messages, tools, toolChoice, where, attempts = MAX_ATTEMPTS, retryOutputTokens, ...rest }) {
   let overrides = {};
+  // #7493: once a try has run past its output limit, every later try is asked
+  // for a part instead of the same answer again. The note names what that
+  // try was writing when it was cut off, and is built from the current
+  // messages each time, so a picture-stripping rewrite is kept too.
+  let partialAnswer = false;
+  let partialNote = PARTIAL_ANSWER_NOTE;
   for (let attempt = 1; ; attempt += 1) {
     // A person's Stop (homeroom-bot-stop.js): nothing more is asked, a retry
     // after its wait included.
     botStop.check(t.signal);
+    if (partialAnswer) overrides.messages = [...messages, { role: 'system', content: partialNote }];
     try {
       const res = await t.chat({
         apiKey: t.apiKey,
@@ -4758,8 +4831,14 @@ async function askModel(t, { messages, tools, toolChoice, where, attempts = MAX_
         plan = retryPlan(err, { forced, elapsedMs: Date.now() - t.startedMs, attempt, retryOutputTokens });
       }
       if (!plan) throw err;
-      const { waitMs = 0, ...change } = plan;
+      const { waitMs = 0, partial, ...change } = plan;
       overrides = { ...overrides, ...change };
+      if (partial) {
+        partialAnswer = true;
+        // #7493: name what the cut-off try was writing, when the transport
+        // carried any of it (openrouter.js `partial`).
+        partialNote = partialAnswerNote(err.partial);
+      }
       t.route += 1;
       if (waitMs) await t.sleep(waitMs);
     }
@@ -4824,14 +4903,25 @@ async function plainAnswer(t, history, { error = null } = {}) {
 }
 
 /**
+ * Pure: whether any of a turn's recorded failures (`where:code[:status]`) was
+ * the answer running past its output limit (#7493) at any point, whatever the
+ * turn's last error was.
+ */
+const OUTPUT_LIMIT_FAILURE = /^[^:]+:output_limit(?::|$)/;
+function hitOutputLimit(failures) {
+  return Array.isArray(failures) && failures.some((f) => OUTPUT_LIMIT_FAILURE.test(String(f)));
+}
+
+/**
  * What the person is told when the model gave no answer, in order: what was
  * done before it failed (a withdrawal, a report); what the records say, for a
  * question about their work; that the key does not work, when no request
- * can get past it; one plain answer; and only then, when the plain request
- * itself could not run, that it will answer later (#3772), or the honest
- * line saying what failed (#7494) or BROKEN_TEXT. `defer` is whether the
- * turn is asked again on its own: a provider's failure, never the key's, and
- * only when no plain answer exists at all. A plain answer never defers.
+ * can get past it; that the answer was too long for one reply (#7493); one
+ * plain answer; and only then, when the plain request itself could not run,
+ * that it will answer later (#3772), or the honest line saying what failed
+ * (#7494) or BROKEN_TEXT. `defer` is whether the turn is asked again on its
+ * own: a provider's failure, never the key's, and only when no plain answer
+ * exists at all. A plain answer never defers.
  */
 async function fallbackAnswer(pool, t, { error, errorStatus = null, history }) {
   const { ctx } = t;
@@ -4871,6 +4961,10 @@ async function fallbackAnswer(pool, t, { error, errorStatus = null, history }) {
     };
   }
   if (KEY_ERRORS.has(error) && errorStatus !== 403) return { fallback: 'key', text: KEY_TEXT, cards: [], defer: false };
+  // #7493: the answer ran past what one reply can hold at some point. The
+  // plain answer cannot look anything up and cannot write the list either,
+  // so it is not tried, and nothing is scheduled to come back.
+  if (hitOutputLimit(t.failures)) return { fallback: 'too_long', text: TOO_LONG_TEXT, cards: [], defer: false };
   const plain = await plainAnswer(t, history, { error });
   // #6583: the plain answer is checked as the rounds' answer is, with no
   // second pass: what it says that is shown false is cut. #7494: a plain
@@ -5448,7 +5542,10 @@ async function answer(pool, config, { bot, user, settings, conversationId, messa
             if (tl.function.name === 'offer_request' && caps.design.capability === 'design') return DESIGN_OFFER_REQUEST_TOOL;
             return tl;
           });
-        return [...base, ...(caps.design ? caps.design.tools(rounds) : []), ...(caps.draft ? caps.draft.tools() : [])];
+        return withoutHeldTools(
+          [...base, ...(caps.design ? caps.design.tools(rounds) : []), ...(caps.draft ? caps.draft.tools() : [])],
+          deps,
+        );
       };
       // K (20 Nov 2026): what a call to an artifact tool opens before it runs
       // (ctx.switchArtifact). write_artifact with no number, while an
@@ -5475,8 +5572,11 @@ async function answer(pool, config, { bot, user, settings, conversationId, messa
       // (#6583). The check reads the bot's server notes in this conversation
       // itself, never its earlier chat words.
       const noteTools = () => {
-        ctx.toolNames = new Set([...baseTools, ...toolsFor(0), ...toolsFor(Number.MAX_SAFE_INTEGER)]
-          .map((tool) => tool?.function?.name).filter(Boolean));
+        // #7495: a held tool is not one this place offers, so a repair note
+        // may not name it either.
+        ctx.toolNames = new Set(withoutHeldTools(
+          [...baseTools, ...toolsFor(0), ...toolsFor(Number.MAX_SAFE_INTEGER)], deps,
+        ).map((tool) => tool?.function?.name).filter(Boolean));
       };
       noteTools();
       // #3772: a message that reads as a decision on a draft that is not
@@ -5525,12 +5625,13 @@ async function answer(pool, config, { bot, user, settings, conversationId, messa
         // loaded capability's room and clock (#6358: a long screen is drawn
         // to the end).
         ask: (options) => {
-          const room = loaded().length ? turnLimits(loaded()) : null;
+          // #7493: a round whose tools offer write_artifact may write a whole
+          // page in this request, so it gets the artifact's room and clock
+          // before the call that opens it, never only after.
+          const room = turnLimits(capabilitiesForRound(loaded(), options.tools));
           return askModel(t, {
             ...options,
-            ...(room ? {
-              maxOutputTokens: room.outputTokens, retryOutputTokens: room.retryOutputTokens, timeoutMs: room.requestTimeoutMs,
-            } : {}),
+            maxOutputTokens: room.outputTokens, retryOutputTokens: room.retryOutputTokens, timeoutMs: room.requestTimeoutMs,
           });
         },
         // Their Stop, looked at before each request and each call (the engine).
@@ -5855,7 +5956,7 @@ async function answer(pool, config, { bot, user, settings, conversationId, messa
     // say nothing until they have an answer.
     if (deps.deferAttempt || deps.resume) return null;
   }
-  if (fallback === 'key' || fallback === 'broken' || fallback === 'deferred' || fallback === 'credit') return sayHere(text);
+  if (fallback === 'key' || fallback === 'broken' || fallback === 'deferred' || fallback === 'credit' || fallback === 'too_long') return sayHere(text);
   if (fallback) return sayHere(text, { objects: cards, metadata: { kind: 'chat' } });
   // P1: what the turn looked at, as one line above the words (lookedMeta).
   const looked = await lookedMeta(pool, ctx, Date.now() - t.startedMs);
@@ -10109,6 +10210,7 @@ module.exports = {
   FILE_IT,
   NOT_NOW,
   startDesign,
+  withoutHeldTools,
   changePlanTool,
   capabilityGate,
   designThreadLines,
@@ -10147,11 +10249,14 @@ module.exports = {
   BROKEN_TEXT,
   failureWhy,
   failedTurnText,
+  TOO_LONG_TEXT,
   KEY_TEXT,
   CREDIT_TEXT,
   CREDIT_GAVE_UP_TEXT,
   CREDIT_GAVE_UP_OWED_TEXT,
   PLAIN_NOTE,
+  PARTIAL_ANSWER_NOTE,
+  partialAnswerNote,
   TOOLS,
   MAX_OFFERS,
   offerRoom,
@@ -10187,6 +10292,8 @@ module.exports = {
   buildWords,
   retryPlan,
   avoidProviders,
+  askModel,
+  hitOutputLimit,
   fallbackAnswer,
   retryAct,
   normalizeCalls,

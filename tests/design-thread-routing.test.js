@@ -203,9 +203,62 @@ test('start_design uses the artifact\'s title and refuses another project\'s scr
   asked.length = 0;
   assert.equal((await mayor.startDesign(pool, { ...ctx, caps: { design: { fresh: false, capability: 'design', artifactId: 1 } } }, { what: 'x' })).ok, true);
   assert.equal(asked.length, 1, 'the turn opens a new one');
-  // A first version's thread draws no screen.
+  // A first version's thread draws no screen while its version is built.
   assert.match((await mayor.startDesign(pool, { user: { id: 9 }, deps: { threadKind: 'first_version' } }, { what: 'x', title: 'X' })).error,
     /No screen is drawn in a first version's thread/);
+});
+
+test('a first version\'s thread makes pages, screens and previews once its version is live (#7495)', async () => {
+  const sessions = require('../src/services/artifact-session');
+  const pool = fakePool();
+  // Its version not live: a draft that says so, or no draft at all (which
+  // fails closed, as a build that stopped does).
+  const building = { threadKind: 'first_version', threadDraft: { kind: 'first_version', live: false } };
+  const noRecord = { threadKind: 'first_version' };
+  const live = { threadKind: 'first_version', threadDraft: { kind: 'first_version', live: true } };
+
+  assert.equal(sessions.firstVersionHolds(building), true);
+  assert.equal(sessions.firstVersionHolds(noRecord), true, 'no record fails closed');
+  assert.equal(sessions.firstVersionHolds(live), false, 'a live first version opens the thread');
+  assert.equal(sessions.firstVersionHolds({ threadKind: 'ask' }), false);
+  assert.equal(sessions.firstVersionHolds(undefined), false);
+
+  const tools = ['write_artifact', 'start_design', 'open_app_preview', 'reply']
+    .map((name) => ({ type: 'function', function: { name } }));
+  const names = (list) => list.map((tool) => tool.function.name);
+  assert.deepEqual(names(mayor.withoutHeldTools(tools, building)), ['reply'], 'a building first version is offered none of them');
+  assert.deepEqual(names(mayor.withoutHeldTools(tools, noRecord)), ['reply'], 'no record fails closed');
+  assert.deepEqual(names(mayor.withoutHeldTools(tools, live)), names(tools));
+  assert.deepEqual(names(mayor.withoutHeldTools(tools, { threadKind: 'ask' })), names(tools));
+
+  const page = { html: '<p>Every plant, scored</p>', title: 'Plant scores' };
+  for (const deps of [building, noRecord]) {
+    const refused = await sessions.startPage(pool, { user: ADA, deps }, page);
+    assert.equal(refused.ok, false);
+    assert.match(refused.error, /^No page is written in a first version's thread while it is being built\. Tell them you can write it here once it is live\.$/);
+  }
+  const written = await sessions.startPage(pool, { user: ADA, deps: live }, page);
+  assert.equal(written.ok, false);
+  assert.doesNotMatch(written.error, /first version's thread/, 'the first-version guard lets it through');
+
+  const screen = { what: 'every plant in a table', title: 'Plant table' };
+  for (const deps of [building, noRecord]) {
+    const refused = await mayor.startDesign(pool, { user: ADA, deps }, screen);
+    assert.equal(refused.ok, false);
+    assert.match(refused.error, /^No screen is drawn in a first version's thread while it is being built\./);
+  }
+  const drawn = await mayor.startDesign(pool, { user: ADA, deps: live }, screen);
+  assert.equal(drawn.ok, false);
+  assert.doesNotMatch(drawn.error, /first version's thread/, 'the first-version guard lets it through');
+
+  for (const deps of [building, noRecord]) {
+    const refused = await mayor.openAppPreview(pool, { user: ADA, deps: { ...deps, threadRootId: 5 } }, {});
+    assert.equal(refused.ok, false);
+    assert.match(refused.error, /^No live preview opens in a first version's thread while it is being built\./);
+  }
+  const opened = await mayor.openAppPreview(pool, { user: ADA, deps: { ...live, threadRootId: 5 } }, {});
+  assert.equal(opened.ok, false);
+  assert.doesNotMatch(opened.error, /first version's thread/, 'the first-version guard lets it through');
 });
 
 test('the design section says this one turn answers everything else in the thread', () => {

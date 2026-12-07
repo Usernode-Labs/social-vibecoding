@@ -330,6 +330,31 @@ test('without the helper model, the suggested one-liner is the first sentence, c
   assert.equal(model.description, 'A fair chore rota');
 });
 
+test('a new project\'s name is suggested from its description, and a failure leaves it empty', async () => {
+  // #7471: no fallback name: a short brief, a failing model or an empty
+  // answer all return null, and the screen's field stays empty.
+  assert.equal(await dm.suggestProjectName({ brief: 'too short', deps: { llm: {} } }), null);
+  const out = await dm.suggestProjectName({
+    brief: 'A shared map of our favourite swimming spots.',
+    deps: { llm: { async generateProjectName() { return { name: 'Swimming Spots Map', usage: {}, model: 'm' }; } } },
+  });
+  assert.deepEqual({ name: out.name, model: out.model }, { name: 'Swimming Spots Map', model: 'm' });
+  // A long name is cut at a word, to 60 characters, with no ellipsis.
+  const long = await dm.suggestProjectName({
+    brief: 'A shared map of our favourite swimming spots.',
+    deps: { llm: { async generateProjectName() { return { name: 'The Very Long Shared Map Of Every Favourite Swimming Spot We Know', usage: {}, model: 'm' } } } },
+  });
+  assert.ok(long.name.length <= 60);
+  assert.doesNotMatch(long.name, /…$/);
+  assert.doesNotMatch(long.name, / $/);
+  const failed = await dm.suggestProjectName({
+    brief: 'A shared map of our favourite swimming spots.',
+    deps: { llm: { async generateProjectName() { throw new Error('offline'); } } },
+  });
+  assert.equal(failed, null);
+  assert.equal(dm.clipAtWord('one two three', 8), 'one two');
+});
+
 test('a staging copy never files a first version: a GitHub issue is an irreversible side effect', async () => {
   const env = process.env.USERNODE_ENV;
   process.env.USERNODE_ENV = 'staging';

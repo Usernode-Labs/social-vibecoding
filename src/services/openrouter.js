@@ -60,6 +60,7 @@ class OpenRouterProviderError extends Error {
     generationId = null,
     timings = null,
     retryAfterMs = null,
+    partial = null,
   } = {}) {
     super(message);
     this.name = 'OpenRouterProviderError';
@@ -71,6 +72,9 @@ class OpenRouterProviderError extends Error {
     this.timings = timings;
     // A refusal's Retry-After, in milliseconds, when it sent one.
     this.retryAfterMs = retryAfterMs;
+    // #7493: what a cut-off answer had written when its output limit stopped
+    // it ({ content, toolCalls }), so the retry can say what it was doing.
+    this.partial = partial;
   }
 }
 
@@ -652,6 +656,9 @@ async function streamChat({
           provider,
           generationId,
           timings: timingSnapshot(startedAt, timingState),
+          // #7493: what it had written so far, so the retry is told what the
+          // cut-off try was doing rather than asked blindly for less.
+          ...(finishReason === 'length' ? { partial: { content, toolCalls: orderedToolCalls } } : {}),
         },
       );
     }
