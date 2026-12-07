@@ -4559,6 +4559,8 @@
     async _onGrantReenable(grant) {
       const status = (t, k) => this._setLlmGrantsStatus(t, k);
       if (this._isDemoGrant(grant.appId)) { status(tr('settings:grants.status.demoData'), 'info'); return; }
+      // No pictures field on purpose (#7513): re-enabling restores what the
+      // grant had before and never adds pictures the person was not shown.
       const post = (body) => fetch('/api/me/llm-grants', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
