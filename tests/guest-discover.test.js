@@ -1217,10 +1217,11 @@ test('a project page\'s sheets are titled for what the visitor tried, and come b
   const src = read(LANDING);
   assert.match(src, /export function intentTitle\(intent: GuestIntent, t: Translate, waitlist: boolean = NEW_ACCOUNTS_WAIT\): string \{/);
   assert.match(src, /title=\{intentTitle\(intent, \(id, params\) => t\(id, params\), accountsWait\)\}/);
-  // Remembered for an email sign-in (AuthScreens.finishLogin), and the
-  // provider's trip comes back to the same page.
-  assert.match(src, /rememberDeepLink as undefined \| \(\(h: string\) => void\)\)\?\.\(projectHash\(i\.app\.slug\)\);/);
-  assert.match(src, /returnTo=\{`\/\$\{projectHash\(intent\.app\.slug\)\}`\}/);
+  // Remembered for an email sign-in (AuthScreens.finishLogin), unless a page
+  // deeper in the same project already is (#7299), and the provider's trip
+  // comes back to the same page.
+  assert.match(src, /if \(!deeperInProject\(rememberedLink\(\), i\.app\.slug\)\) \{\s*\(legacy\(\)\.AuthScreens\?\.rememberDeepLink as undefined \| \(\(h: string\) => void\)\)\?\.\(projectHash\(i\.app\.slug\)\);/);
+  assert.match(src, /returnTo=\{signInReturnTo\(rememberedLink\(\), `\/\$\{projectHash\(intent\.app\.slug\)\}`\)\}/);
 });
 
 test('the landing\'s declared checks hold Discover and the bar\'s Sign in, folded into the story\'s own', () => {

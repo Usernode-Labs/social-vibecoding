@@ -129,3 +129,31 @@ test('a gated address is the sign-in sheet over an outline: no page of its own',
   const css = read('public/css/app.css');
   assert.doesNotMatch(css, /data-gated-frame|data-frame-chrome/);
 });
+
+// #7299: a session that ended on a request's page reloads signed out on it.
+// Every sheet of the landing sends Apple's or Google's trip back to that
+// remembered page, as a sign-in by code already did (finishLogin), instead of
+// Home or the project's hub; taking part keeps a deeper page of the project.
+test('every landing sheet returns to the remembered page, not Home or the hub', () => {
+  const { signInReturnTo, deeperInProject } = lib();
+  assert.equal(signInReturnTo('#app/demo-app/dev/issues/7299', '/'), '/#app/demo-app/dev/issues/7299');
+  assert.equal(signInReturnTo('/app/demo-app/dev/issues/7299?x=1', '/#app/demo-app/dev/hub'), '/app/demo-app/dev/issues/7299');
+  assert.equal(signInReturnTo('', '/#app/demo-app/dev/hub'), '/#app/demo-app/dev/hub', 'nothing remembered: the sheet\'s own place');
+  assert.equal(signInReturnTo('/invite/abcdefghijklmnopqrstuv', '/'), '/', 'an invite keeps its own sheet');
+  for (const back of ['/#app/demo-app/dev/issues/7299', '/app/demo-app/dev/issues/7299']) {
+    assert.equal(providers.safeReturnTo(back), back, 'the server takes it');
+  }
+  assert.equal(deeperInProject('#app/demo-app/dev/issues/7299', 'demo-app'), true);
+  assert.equal(deeperInProject('/app/demo-app/workshop', 'demo-app'), true);
+  assert.equal(deeperInProject('#app/demo-app/dev/hub', 'demo-app'), false);
+  assert.equal(deeperInProject('#app/demo-app/dev', 'demo-app'), false);
+  assert.equal(deeperInProject('#app/demo-app', 'demo-app'), false);
+  assert.equal(deeperInProject('#app/other-app/dev/issues/1', 'demo-app'), false);
+  assert.equal(deeperInProject('#apps', 'demo-app'), false);
+
+  const landing = read('frontend/src/features/auth/landing.tsx');
+  assert.match(landing, /returnTo=\{signInReturnTo\(rememberedLink\(\), guestProject \? `\/\$\{projectHash\(guestProject\.slug\)\}` : '\/'\)\}/);
+  assert.match(landing, /returnTo=\{signInReturnTo\(rememberedLink\(\), '\/'\)\}\s*route=\{routeSheet\.opening\}/);
+  assert.match(landing, /returnTo=\{signInReturnTo\(rememberedLink\(\), `\/\$\{projectHash\(intent\.app\.slug\)\}`\)\}/);
+  assert.match(landing, /if \(!deeperInProject\(rememberedLink\(\), i\.app\.slug\)\) \{/);
+});

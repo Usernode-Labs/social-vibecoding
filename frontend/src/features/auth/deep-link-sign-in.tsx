@@ -77,6 +77,33 @@ export function deepLinkReturnTo(target: string): string {
   return '/';
 }
 
+/**
+ * Where any of the landing's sheets sends Apple's or Google's trip back to
+ * (#7299): the address the router remembered for after the sign-in
+ * (AuthScreens._pendingHash), which is where a sign-in by code lands too
+ * (AuthScreens.finishLogin), else the sheet's own place. A session that
+ * ended on a request's page reloads signed out on that page; signing in
+ * again from the story's bar, or after closing the link's sheet, came back
+ * to Home or the project's hub instead of the page itself. Only the shapes
+ * deepLinkReturnTo gives are sent, and the server checks them again.
+ */
+export function signInReturnTo(remembered: string, fallback: string): string {
+  const back = deepLinkReturnTo(remembered);
+  return back === '/' ? fallback : back;
+}
+
+/**
+ * Whether a remembered address is a page inside project `slug` deeper than
+ * its hub (a request, a change, a channel): taking part there keeps it, so
+ * signing in comes back to that page rather than the project's hub.
+ */
+export function deeperInProject(target: string, slug: string): boolean {
+  const place = deepLinkPlace(target);
+  if (place.kind !== 'project' || place.slug !== slug) return false;
+  const rest = routeOf(target).split('/').slice(2).filter(Boolean);
+  return rest.length > 0 && !(rest.length <= 2 && rest[0] === 'dev' && (rest[1] ?? 'hub') === 'hub');
+}
+
 /** The sheet's title for that place. Each one is a whole message. */
 export function deepLinkTitle(
   place: DeepLinkPlace,
