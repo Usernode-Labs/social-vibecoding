@@ -688,6 +688,11 @@ const STAGING_SEEDS = Object.freeze([
   // #7396's shots: a request closed while its thread stayed open and its
   // stored state still said it waited for its asker, so Needs you listed it.
   stagingSeed('seedStagingClosedRequestWaiting', async (pool, config) => { await seedStagingClosedRequestWaiting(pool); }),
+  // #7464's shots: a link on the member fixture's own page whose follower is
+  // already in the community, so its row says "1 joined" rather than "1
+  // waiting". A fresh staging copy has no such link. Obviously fake,
+  // idempotent and a no-op outside staging.
+  stagingSeed('seedStagingInviteLinkJoined', async (pool, config) => { await seedStagingInviteLinkJoined(pool); }),
   // #4803: feedback is private in clones and GitHub writes are unavailable.
   stagingSeed('seedStagingFeedback', async (pool, config) => { await require('../services/staging-feedback').seedStagingFeedback(pool, config); }),
 ]);
@@ -20619,6 +20624,69 @@ async function seedStagingClosedRequestWaiting(pool) {
     );
   } catch (err) {
     log.warn('db', 'Staging closed-request-waiting seeding failed', { message: err.message });
+  }
+}
+
+// #7464's shots: an invite link on a project the shots' member fixture
+// (usernode-capture) owns, whose follower is already in the community, so its
+// row under "Your links" says "1 joined" rather than "1 waiting". A fresh
+// staging copy has no such link: one whose redemption stayed queued, for a
+// fake person who got in another way. Obviously fake, idempotent by app id,
+// token and the redemption's own key, and strictly a no-op outside staging.
+async function seedStagingInviteLinkJoined(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  const APP_ID = 900820;
+  const SLUG = 'staging-demo-invite-joined';
+  const TOKEN = 'stagingdemoInvite7464aa';
+  try {
+    const member = (await pool.query(
+      "SELECT id FROM users WHERE username = 'usernode-capture' LIMIT 1")).rows[0];
+    if (!member) return seedSkipped('no user usernode-capture');
+    await pool.query(
+      `INSERT INTO apps (id, name, slug, status, collab_visibility, view_visibility, created_by)
+       VALUES ($1, 'Staging demo book club', $2, 'running', 'private', 'private', $3)
+       ON CONFLICT (id) DO NOTHING`,
+      [APP_ID, SLUG, member.id]);
+    const app = (await pool.query('SELECT community_id FROM apps WHERE id = $1', [APP_ID])).rows[0];
+    if (!app || app.community_id == null) return seedSkipped('no community for the invite fixture');
+    // A private project: its maker is a collaborator, so their link holds,
+    // and the row does not join a public directory elsewhere in staging.
+    await pool.query(
+      `INSERT INTO app_collaborators (app_id, user_id, status)
+       VALUES ($1, $2, 'member') ON CONFLICT (app_id, user_id) DO NOTHING`,
+      [APP_ID, member.id]);
+    // The maker is a member of the community too, so their link holds.
+    await pool.query(
+      `INSERT INTO community_members (community_id, user_id, source)
+       VALUES ($1, $2, 'creator') ON CONFLICT (community_id, user_id) DO NOTHING`,
+      [app.community_id, member.id]);
+    // A fake person who followed the link and is now in the community, though
+    // this link's own grant never applied: the queued redemption the fix
+    // counts as joined.
+    await pool.query(
+      `INSERT INTO users (username, password, is_synthetic, display_name)
+       VALUES ('staging-demo-invitee-joined', 'staging-demo-not-a-login', TRUE, 'Sam from the book club')
+       ON CONFLICT (username) DO UPDATE SET is_synthetic = TRUE`);
+    const follower = (await pool.query(
+      "SELECT id FROM users WHERE username = 'staging-demo-invitee-joined' LIMIT 1")).rows[0];
+    if (!follower) return seedSkipped('no fake follower');
+    await pool.query(
+      `INSERT INTO community_members (community_id, user_id, source)
+       VALUES ($1, $2, 'joined') ON CONFLICT (community_id, user_id) DO NOTHING`,
+      [app.community_id, follower.id]);
+    await pool.query(
+      `INSERT INTO community_invites (token, community_id, app_id, created_by, max_uses, expires_at, note, shared_at)
+       VALUES ($1, $2, $3, $4, NULL, NULL, 'Staging demo: come read with us', NOW() - INTERVAL '2 days')
+       ON CONFLICT (token) DO NOTHING`,
+      [TOKEN, app.community_id, APP_ID, member.id]);
+    const invite = (await pool.query('SELECT id FROM community_invites WHERE token = $1 AND app_id = $2', [TOKEN, APP_ID])).rows[0];
+    if (!invite) return seedSkipped('no invite link');
+    await pool.query(
+      `INSERT INTO community_invite_redemptions (invite_id, user_id, status)
+       VALUES ($1, $2, 'queued') ON CONFLICT (invite_id, user_id) DO NOTHING`,
+      [invite.id, follower.id]);
+  } catch (err) {
+    log.warn('db', 'Staging invite-link-joined seed failed', { message: err.message });
   }
 }
 
