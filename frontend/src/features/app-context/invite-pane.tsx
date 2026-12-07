@@ -77,7 +77,7 @@ import { onSocketEvent } from '../ai/live';
 import { FRESH, watch } from '../../lib/live-reads';
 import { useMessages } from '../../lib/i18n/react';
 import { t } from '../../lib/i18n/runtime';
-import { withVia } from '../first-session/copy-invite';
+import { copyText, withVia } from '../first-session/copy-invite';
 import { daysUntil } from './invite-model';
 import { NotifyAsk } from '../notify-ask/notify-ask';
 
@@ -357,15 +357,20 @@ export function InvitePane({ slug, label, unnamed = false, titled = true }: { sl
 
   const copy = async () => {
     if (!url || !current) return;
-    try {
-      await navigator.clipboard.writeText(withVia(url, 'copied'));
-      noteSent(current);
-      setCopied(true);
-      setSentOut(true);
-      setTimeout(() => setCopied(false), 1600);
-    } catch {
+    // The address itself, always (#7324): copyText falls back to a hidden
+    // field that answers the copy with the link, never the page's selection
+    // (which a press can leave on this button's own words).
+    const outcome = await copyText(withVia(url, 'copied'));
+    if (outcome !== 'copied') {
+      // Copied nothing: the link selected in its field, to copy by hand.
+      (document.getElementById('app-invite-url') as HTMLInputElement | null)?.select();
       setError(t('agent:appContext.invite.copyFailed'));
+      return;
     }
+    noteSent(current);
+    setCopied(true);
+    setSentOut(true);
+    setTimeout(() => setCopied(false), 1600);
   };
   const share = async () => {
     if (!url || typeof navigator.share !== 'function') return;
