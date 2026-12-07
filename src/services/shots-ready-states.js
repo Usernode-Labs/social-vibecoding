@@ -127,6 +127,34 @@ const READY_STATES = Object.freeze([
     'a live change whose shots include a light-look close-up of its after screen', ['member']],
 ].map(([id, name, personas]) => Object.freeze({ id, name, personas: Object.freeze(personas) })));
 
+// States the shots agent makes itself, by failing one API GET on both copies
+// (its fail_request, the change's intent.controlledFailurePath). None of them
+// is data: a read that fails is a property of the request, not a row, so one
+// change declaring it cannot break another change's shots. They are kept
+// apart from READY_STATES, which must keep naming exactly the demo states of
+// shots-demo-states.js.
+const CONTROLLED_STATES = Object.freeze([
+  Object.freeze({
+    id: 'shots-controlled-home-directory-failed-v1',
+    name: 'a Home whose Communities to join list could not be read, showing Couldn\'t load communities with Try again',
+    personas: Object.freeze(['member', 'guest']),
+    controlledFailurePath: '/api/public/apps?include_wallets=0',
+  }),
+]);
+
+// Whether a skip's reason names a read that failed (one API GET the shots
+// agent can fail itself), rather than a state only data can hold. Such a
+// reason is not a missing demo state: the change declares the failed read
+// (intent.controlledFailurePath) and the shots show it on both copies.
+const FAILURE_WORDS = /\b(?:fail(?:s|ed|ing|ure)?|error(?:s|ed)?|could(?:n'?t| not) load)\b/i;
+const READ_WORDS = /\b(?:load(?:s|ed|ing)?|read(?:s|ing)?|fetch(?:es|ed|ing)?|request(?:s|ed|ing)?)\b/i;
+
+/** Pure: whether a skip's reason names a failure to read (load, read, fetch, request). */
+function failedReadState(reason) {
+  const text = typeof reason === 'string' ? reason : '';
+  return FAILURE_WORDS.test(text) && READ_WORDS.test(text);
+}
+
 // The states a declared change can need that a copy holds only when
 // something wrote them, in the words authors use for them, and the ready-
 // made states that hold each on Homeroom's copies (none: no ready-made state
@@ -394,8 +422,19 @@ function declarationAdvice(intent, { selfApp = false, modelCalls = [] } = {}) {
       : 'this app\'s copies have no ready-made states'}. Add hints.setup with the steps that make it through `
       + `the UI, which the shots agent takes on both copies, or seed it in ${seeds}. ${SEED_SIDES}`;
   });
+  const controlledStates = selfApp
+    ? CONTROLLED_STATES.map(({ name, personas, controlledFailurePath }) => ({
+      name, personas: [...personas], path: controlledFailurePath,
+    }))
+    : [];
+  const controlledNote = selfApp
+    ? 'A state behind one request that fails to read, such as Home\'s list of communities, can be declared '
+      + 'with intent.controlledFailurePath set to that request and the first step the controlled-failure label, '
+      + 'and the shots agent fails it on both copies (see controlledStates). '
+    : '';
   return {
     availableStates: available.map(({ name, personas }) => ({ name, personas: [...personas] })),
+    controlledStates,
     dataNote: `${selfApp ? 'Homeroom\'s before & after copies hold its staging seeds and the ready-made states in '
       + 'availableStates, on both sides' : `This app's before & after copies hold what ${seeds} writes, and no `
       + 'ready-made states'}. Anything else a change needs comes from hints.setup steps the shots agent takes `
@@ -406,6 +445,7 @@ function declarationAdvice(intent, { selfApp = false, modelCalls = [] } = {}) {
       + 'Where a step chooses a file, the shots agent chooses one of Homeroom\'s sample files '
       + `(${SAMPLE_NAMES.join(', ')}), and it can hold or fail one API GET on both copies to show a loading or `
       + 'error state: name the file or the request in hints.setup. '
+      + controlledNote
       + `Nothing on them answers with a model${selfApp ? ', the Homeroom bot included' : ''}: they have no model key, `
       + 'so seed a reply as the stored message rather than asking for it. Where a change\'s visible result is a '
       + 'helper model\'s answer, declare intent.controlledReply (one exact /api/ request and one fixed JSON reply), '
@@ -414,4 +454,4 @@ function declarationAdvice(intent, { selfApp = false, modelCalls = [] } = {}) {
   };
 }
 
-module.exports = { READY_STATES, NEEDS, declarationAdvice };
+module.exports = { READY_STATES, CONTROLLED_STATES, NEEDS, failedReadState, declarationAdvice };

@@ -7839,6 +7839,16 @@ async function recordUnstageable(pool, config, { app, bot, session, head, reason
       app: app.slug, sessionId: session.id, err: err.message,
     });
   }
+  // A read that failed is not a missing demo state: the shots agent can fail
+  // that one API GET on both copies (a declared intent.controlledFailurePath,
+  // the state in shots-ready-states.js CONTROLLED_STATES), so nothing is
+  // filed for it. The rationale above still records the skip.
+  if (require('./shots-ready-states').failedReadState(reason)) {
+    log.info('homeroom-bot', 'Not filing a missing state for a failed read', {
+      app: app.slug, sessionId: session.id, reason,
+    });
+    return;
+  }
   // Only Homeroom's own copies get the ready-made demo states (shots-ready-
   // states.js), so a state missing for another app's change is nothing the
   // platform's board can add (requests 6985 and 6991 were filed that way).
