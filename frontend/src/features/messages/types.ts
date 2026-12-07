@@ -1073,6 +1073,13 @@ export interface MessagesSnapshot {
    */
   errorOffline?: boolean;
   threadError: string | null;
+  /**
+   * The HTTP status of the failed read beside `threadError`: null when there
+   * was no answer at all (offline, a timeout, a server that never replied).
+   * 7 Dec 2026: the Workshop's chat column tells a refusal (401, 403, 404)
+   * from a passing failure (offline, 5xx, 429) by it.
+   */
+  threadErrorStatus?: number | null;
   /** The same, for the open conversation's `threadError`. */
   threadErrorOffline?: boolean;
   /**
@@ -1138,6 +1145,13 @@ export interface ReplyThreadState {
   messages: ConversationMessage[];
   loading: boolean;
   error: string | null;
+  /**
+   * The HTTP status of the failed read, or null when there was no answer
+   * (offline, a timeout) or the read succeeded. 7 Dec 2026: a Workshop
+   * thread falls back to a new chat only when its read refused it (401, 403,
+   * 404); any other failure keeps it open with Try again.
+   */
+  errorStatus?: number | null;
   nextBefore: number | null;
   /**
    * #5219: when this thread hangs off a Homeroom bot request card, the

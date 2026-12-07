@@ -30,6 +30,7 @@ import { EmbeddedConversation } from '../../messages';
 import { openBotConversation } from '../../messages/api';
 import { NewThreadDocked, startNewThread, useNewThread } from '../../messages/new-thread';
 import { closeThread, useMessagesSnapshot } from '../../messages/store';
+import type { MessagesSnapshot, ReplyThreadState } from '../../messages/types';
 import { knownBotConversation, noteBotConversation } from '../../ai/door';
 import { liveStartWaiting } from '../../messages/new-chat-carry';
 import { ListScopeContext } from '../../ai/list-closed';
@@ -40,7 +41,7 @@ import { SidePanelDivider } from '../../side-panel/side-panel';
 import { MIN_PANEL_W, WS_PREVIEW_WIDTH_KEY, inlineStartOf, probeLayout } from '../../side-panel/resize';
 import { useMessages } from '../../../lib/i18n/react';
 import { WS_LIST, restoreWsList, useWsPreview } from '../workshop/list-closed';
-import { followThreadAddress, restoreThreadAddress } from '../workshop/thread-address';
+import { followThreadAddress, noteWorkshopChatRoot, restoreThreadAddress } from '../workshop/thread-address';
 import { SideDivider } from '../workshop/side-divider';
 
 /** This page's name for the chat it embeds (../../messages/store.ts `host`). */
@@ -87,6 +88,26 @@ export function chatPreviewHere(entry: Pick<DetailEntry, 'kind' | 'ref'> | null 
   if (entry.kind === 'preview') return true;
   if (entry.kind !== 'design' && entry.kind !== 'draft') return false;
   return entry.ref.conversationId === botId && entry.ref.rootId === rootId;
+}
+
+/** The statuses that mean a thread will never open for this viewer: signed out, not theirs, or gone. */
+const REFUSED_STATUSES = new Set([401, 403, 404]);
+
+/**
+ * Pure: whether a thread the address named cannot open at all (7 Dec 2026),
+ * rather than merely failed to load this time. True only for a refusal —
+ * 401 (signed out), 403 (not yours) or 404 (gone) — from the reply thread's
+ * own read, or, when it has no state of its own, from the conversation-level
+ * read beside it. A 5xx, a 429, a timeout and being offline are passing
+ * failures: the thread keeps its address and offers Try again.
+ */
+export function threadRefused(
+  thread: Pick<ReplyThreadState, 'errorStatus'> | null | undefined,
+  snap: Pick<MessagesSnapshot, 'threadGone' | 'threadErrorStatus'>,
+): boolean {
+  if (thread) return thread.errorStatus != null && REFUSED_STATUSES.has(thread.errorStatus);
+  if (snap.threadGone === 'missing') return true;
+  return snap.threadErrorStatus != null && REFUSED_STATUSES.has(snap.threadErrorStatus);
 }
 
 export function BesideChat({ botId, slug, at, over = false, arrived = null, onArrivedSettled }: {
@@ -190,10 +211,19 @@ export function BesideChat({ botId, slug, at, over = false, arrived = null, onAr
   // Workshop's own address back. `followThreadAddress` writes only from the
   // Workshop's address or the same project's thread address, so a panel
   // item's address is never overwritten.
+  // The root is also reported to `noteWorkshopChatRoot`: the Workshop needs
+  // it after this component has gone (an item taking the column), and a
+  // close while it is still here tells the Workshop that root is done.
   const hadOpenThread = useRef(false);
   useEffect(() => {
-    if (here && threadOpen && rootId) followThreadAddress(slug, rootId);
-    else if (here && hadOpenThread.current) restoreThreadAddress(slug);
+    if (!here) return;
+    if (threadOpen && rootId) {
+      followThreadAddress(slug, rootId);
+      noteWorkshopChatRoot(slug, rootId);
+    } else if (hadOpenThread.current) {
+      restoreThreadAddress(slug);
+      noteWorkshopChatRoot(slug, null);
+    }
     hadOpenThread.current = threadOpen;
   }, [here, threadOpen, rootId, slug]);
   // Leaving the column (another place, an item in the panel, the page gone):
@@ -212,12 +242,11 @@ export function BesideChat({ botId, slug, at, over = false, arrived = null, onAr
     if (arrived == null) return;
     const openRoot = snap.route.threadRootId;
     if (openRoot === arrived) {
-      // The thread's own read lands on `thread`; a thread that could not be
-      // read at all may leave it null with the conversation-level error set
-      // instead (`threadError`). Either is a thread that will not open.
-      const failed = arrivalThread
-        ? !arrivalThread.loading && !!arrivalThread.error && !arrivalThread.messages.length
-        : !snap.loadingThread && !!snap.threadError;
+      // Only a refusal falls back to a new chat (7 Dec 2026). A thread that
+      // could not be read for a passing reason (offline, a 5xx, a 429, a
+      // timeout) keeps its address and its own error with Try again, and the
+      // arrival stays pending until a read succeeds or is refused.
+      const failed = threadRefused(arrivalThread, snap);
       if (failed) {
         onArrivedSettled?.();
         closeThread();
@@ -230,7 +259,7 @@ export function BesideChat({ botId, slug, at, over = false, arrived = null, onAr
     // spent. While the route is still between the page and the thread
     // (nothing embedded yet), it is not.
     if ((at?.threadRootId ?? null) !== arrived) onArrivedSettled?.();
-  }, [arrived, snap.route.threadRootId, snap.threadError, snap.loadingThread, at, arrivalThread?.loading, arrivalThread?.error, arrivalThread?.messages.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [arrived, snap.route.threadRootId, snap.threadGone, snap.threadErrorStatus, at, arrivalThread?.loading, arrivalThread?.error, arrivalThread?.errorStatus, arrivalThread?.messages.length]); // eslint-disable-line react-hooks/exhaustive-deps
   if (typeof document === 'undefined') return null;
   return createPortal((
     <aside id="dev-ws-chat" className="dev-ws-side dev-ws-side-chat" data-ws-side-chat="" data-ws-chat-over={over ? '' : undefined}>
