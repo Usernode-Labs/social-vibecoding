@@ -75,6 +75,118 @@ test('the picture is the screen\'s own pixels, up to 2x, and never past 3000 on 
   assert.equal(picture.inRect({ x: 1, y: 1 }, null), false);
 });
 
+// ── 1a. A pin stays on its element when the page reflows (7 Dec 2026) ──
+//
+// A page artifact now fills its panel instead of being drawn at one fixed
+// size, so its content moves when the panel's width changes. A pin therefore
+// records the element it is on (a path from body) and the spot inside its
+// box; drawing places it on that element's current box, and falls back to the
+// stored page fractions when the element can no longer be found.
+
+function helperSource() {
+  const docs = loadTsx('frontend/src/features/artifact/frame-doc.ts');
+  const doc = docs.artifactFrameDoc('<p>Hi</p>', { mode: 'run', origin: 'https://h.test', site: false });
+  const start = doc.indexOf('<script>') + '<script>'.length;
+  return { docs, source: doc.slice(start, doc.indexOf('</script>', start)) };
+}
+
+function fakeElement(tag, rect) {
+  const attrs = {};
+  const el = {
+    tagName: tag.toUpperCase(),
+    nodeType: 1,
+    parentNode: null,
+    children: [],
+    attrs,
+    style: {},
+    textContent: '',
+    rect: rect || { left: 0, top: 0, width: 0, height: 0 },
+    getAttribute: (name) => (name in attrs ? attrs[name] : null),
+    setAttribute(name, value) { attrs[name] = String(value); },
+    getBoundingClientRect: () => el.rect,
+    appendChild(child) { child.parentNode = el; el.children.push(child); return child; },
+    contains: () => false,
+  };
+  Object.defineProperty(el, 'innerHTML', { get: () => '', set: () => { el.children = []; } });
+  return el;
+}
+
+/** Run the frame's helper over a small page: a section holding one row. */
+function runHelper() {
+  const listeners = {};
+  const said = [];
+  const body = fakeElement('body');
+  body.scrollWidth = 800;
+  body.scrollHeight = 2000;
+  const section = fakeElement('section');
+  const row = fakeElement('td', { left: 0, top: 100, width: 600, height: 40 });
+  body.appendChild(section);
+  section.appendChild(row);
+  const document = {
+    body,
+    documentElement: { scrollWidth: 800, scrollHeight: 2000, style: {} },
+    currentScript: null,
+    createElement: (tag) => fakeElement(tag),
+    querySelector: () => null,
+    addEventListener() {},
+  };
+  const window = {
+    addEventListener: (type, fn) => { listeners[type] = fn; },
+    removeEventListener() {},
+    scrollX: 0,
+    scrollY: 0,
+  };
+  const parent = { postMessage: (message) => said.push(message) };
+  const sandbox = { window, parent, document, scrollX: 0, scrollY: 0, Math, Number, isFinite, setTimeout };
+  const { source } = helperSource();
+  vm.runInNewContext(source, sandbox, { filename: 'artifact-helper.js' });
+  const send = (data) => listeners.message({ source: parent, data });
+  const layer = () => body.children.find((child) => 'data-artifact-pins' in child.attrs);
+  const marker = () => { const l = layer(); return l ? l.children[0] : null; };
+  const at = (cssText) => (/left:([-0-9.e]+)px/.exec(cssText)[1] / 1);
+  const top = (cssText) => (/top:([-0-9.e]+)px/.exec(cssText)[1] / 1);
+  return { body, section, row, listeners, said, send, marker, at, top };
+}
+
+test('a pin dropped on a page element carries its anchor, and is redrawn on that element after the width changes', () => {
+  const { docs } = helperSource();
+  const page = runHelper();
+  page.send({ __artifact: 'mode', on: true });
+  page.listeners.click({
+    type: 'click', target: page.row, pageX: 190, pageY: 120, clientX: 190, clientY: 120,
+    preventDefault() {}, stopPropagation() {},
+  });
+  const pin = page.said[page.said.length - 1];
+  assert.equal(pin.__artifact, 'pin');
+  assert.equal(pin.x, 190 / 800, 'the page fraction is kept as it was');
+  assert.equal(pin.y, 120 / 2000);
+  assert.deepEqual([...pin.anchor.path], [0, 0], 'the row is the first child of body\'s first child');
+  assert.ok(Math.abs(pin.anchor.x - 190 / 600) < 1e-9);
+  assert.equal(pin.anchor.y, 0.5);
+  // Drawn where it was dropped.
+  page.send({ __artifact: 'pins', pins: [{ n: 1, x: pin.x, y: pin.y, anchor: pin.anchor }] });
+  assert.ok(page.marker(), 'the pins layer is on the page');
+  assert.ok(Math.abs(page.at(page.marker().style.cssText) - 190) < 1e-9);
+  assert.ok(Math.abs(page.top(page.marker().style.cssText) - 94) < 1e-9);
+  // The panel widened: the row moved and grew, and the pin follows it.
+  page.row.rect = { left: 20, top: 140, width: 300, height: 60 };
+  page.listeners.resize({});
+  assert.ok(Math.abs(page.at(page.marker().style.cssText) - (20 + pin.anchor.x * 300)) < 1e-6,
+    'the same spot in the row\'s new box');
+  assert.ok(Math.abs(page.top(page.marker().style.cssText) - 144) < 1e-9);
+  // The element is gone (a later version): the stored page fractions are used.
+  page.section.children = [];
+  page.send({ __artifact: 'pins', pins: [{ n: 1, x: pin.x, y: pin.y, anchor: pin.anchor }] });
+  assert.ok(Math.abs(page.at(page.marker().style.cssText) - 190) < 1e-9, 'x times the page\'s scroll width');
+  assert.ok(Math.abs(page.top(page.marker().style.cssText) - 94) < 1e-9, 'y times the page\'s scroll height, less the marker');
+  // A malformed anchor from a page's own script is refused.
+  assert.equal(docs.validAnchor({ path: [0], x: 0.5, y: 0.5 }).path[0], 0);
+  for (const bad of [null, 'x', [], { path: [], x: 0.5, y: 0.5 }, { path: [1.5], x: 0.5, y: 0.5 },
+    { path: [-1], x: 0.5, y: 0.5 }, { path: [0], x: 1.5, y: 0.5 }, { path: [0], x: 0.5 }, { path: new Array(33).fill(0), x: 0, y: 0 }]) {
+    assert.equal(docs.validAnchor(bad), null, JSON.stringify(bad));
+  }
+});
+
 // ── 1b. The inset view (#4554) ─────────────────────────────────────────
 
 test('the inset picture keeps its margin, keeps the screen\'s shape, and maps points both ways', () => {

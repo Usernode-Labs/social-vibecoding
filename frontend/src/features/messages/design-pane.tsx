@@ -38,7 +38,7 @@ import { InlineError } from '../apps/load-error';
 import { plainErrorText } from '../../lib/error-text';
 import { DetailActions, useDetailCard, useDetailLabel, versionWords } from '../detail/detail-card';
 import { ArtifactFrame } from '../artifact/frame';
-import { currentSheets, type FramePin } from '../artifact/frame-doc';
+import { currentSheets, validAnchor, type FramePin, type PinAnchor } from '../artifact/frame-doc';
 import { inlinePictures } from '../design/pictures';
 import * as api from './api';
 import type { DesignThread } from './api';
@@ -49,7 +49,7 @@ import { noteShownArtifact } from './showing';
 
 type View = 'preview' | 'chat';
 
-interface Draft { x: number; y: number; element?: DesignPin['element'] }
+interface Draft { x: number; y: number; element?: DesignPin['element']; anchor?: PinAnchor }
 
 const BUTTON = 'inline-flex items-center justify-center h-8 px-3 rounded-full text-[13px] font-semibold transition-colors disabled:opacity-50';
 const QUIET = `${BUTTON} text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800`;
@@ -209,12 +209,15 @@ export function DesignPane({ conversationId, rootId, artifactId = null, view, on
     return () => observer.disconnect();
   }, [design?.rootId]);
   const scale = design && fit ? Math.min(1, fit / design.width) : 1;
+  // A page is a document, not a designed screen: it fills the stage and
+  // scrolls inside its own frame, whatever size it was stored at.
+  const page = design?.kind === 'page';
 
   const pins = useMemo(() => {
     const out: Array<FramePin & { messageId: number }> = [];
     for (const m of replies) {
       const pin = m.metadata?.designPin;
-      if (pin && pin.version === shown && ofThis(pin.artifactId)) out.push({ n: out.length + 1, x: pin.x, y: pin.y, messageId: m.id });
+      if (pin && pin.version === shown && ofThis(pin.artifactId)) out.push({ n: out.length + 1, x: pin.x, y: pin.y, ...(pin.anchor ? { anchor: pin.anchor } : {}), messageId: m.id });
     }
     return out;
   }, [replies, shown, ofThis]);
@@ -223,7 +226,7 @@ export function DesignPane({ conversationId, rootId, artifactId = null, view, on
     try { frameRef.current?.contentWindow?.postMessage(message, '*'); } catch { /* the frame is gone */ }
   }, []);
   useEffect(() => {
-    post({ __artifact: 'pins', pins: [...pins, ...(draft ? [{ n: pins.length + 1, x: draft.x, y: draft.y, open: true }] : [])] });
+    post({ __artifact: 'pins', pins: [...pins, ...(draft ? [{ n: pins.length + 1, x: draft.x, y: draft.y, ...(draft.anchor ? { anchor: draft.anchor } : {}), open: true }] : [])] });
   }, [pins, draft, drawn, post]);
   useEffect(() => { post({ __artifact: 'mode', on: commenting && !draft }); }, [commenting, draft, drawn, post]);
 
@@ -231,12 +234,13 @@ export function DesignPane({ conversationId, rootId, artifactId = null, view, on
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       if (!frameRef.current || event.source !== frameRef.current.contentWindow) return;
-      const data = event.data as { __artifact?: string; x?: number; y?: number; element?: DesignPin['element'] } | null;
+      const data = event.data as { __artifact?: string; x?: number; y?: number; anchor?: unknown; element?: DesignPin['element'] } | null;
       if (!data || data.__artifact !== 'pin' || !commenting) return;
       const x = Number(data.x);
       const y = Number(data.y);
       if (!(x >= 0 && x <= 1) || !(y >= 0 && y <= 1)) return;
-      setDraft({ x, y, ...(data.element && typeof data.element === 'object' ? { element: data.element } : {}) });
+      const anchor = validAnchor(data.anchor);
+      setDraft({ x, y, ...(data.element && typeof data.element === 'object' ? { element: data.element } : {}), ...(anchor ? { anchor } : {}) });
     };
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
@@ -264,6 +268,7 @@ export function DesignPane({ conversationId, rootId, artifactId = null, view, on
           version: shown, x: draft.x, y: draft.y,
           ...(design?.artifactId ? { artifactId: design.artifactId } : {}),
           ...(draft.element ? { element: draft.element } : {}),
+          ...(draft.anchor ? { anchor: draft.anchor } : {}),
         },
         // C, I: the column shows this artifact.
         ...(design?.artifactId ? { showing: { artifactId: design.artifactId } } : {}),
@@ -384,8 +389,27 @@ export function DesignPane({ conversationId, rootId, artifactId = null, view, on
       {proposing && design ? (
         <ProposeCard design={design} version={shown} onClose={() => setProposing(false)} onDone={reload} />
       ) : null}
-      <div ref={stageRef} className="messages-design-stage">
-        {design && html ? (
+      <div ref={stageRef} className="messages-design-stage" data-artifact-kind={design?.kind || 'design'}>
+        {design && html && page ? (
+          // A page fills the stage and scrolls inside its own frame, as a
+          // browser tab would: its text at normal size, a wide table
+          // scrolling sideways rather than shrunk.
+          <div className="relative flex-1 min-h-0 w-full overflow-hidden rounded-xl shadow-[0_0_0_1px_var(--app-sheet-line)]">
+            <ArtifactFrame
+              frameRef={frameRef}
+              key={`${html.version}-${redraw}`}
+              mode="run"
+              viewer="author"
+              html={html.html}
+              sheets={html.sheets}
+              site={html.site}
+              pictured
+              title={t(words.frame, { version: html.version })}
+              onLoad={onLoad}
+              style={{ width: '100%', height: '100%', border: 0, background: '#fff', display: 'block' }}
+            />
+          </div>
+        ) : design && html ? (
           <div style={{ width: Math.round(design.width * scale), height: Math.round(design.height * scale) }} className="relative mx-auto overflow-hidden rounded-xl shadow-[0_0_0_1px_var(--app-sheet-line)]">
             {/* The one frame (../artifact/frame.tsx), running: a design is
                 read only from its author's own private thread. */}
