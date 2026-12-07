@@ -22,22 +22,57 @@ export async function copyToClipboard(text: string, done?: string): Promise<bool
   return ok;
 }
 
-/** The hidden textarea alone; also the invite sheet's last resort (first-session/copy-invite.ts). */
+/**
+ * The hidden textarea alone; also the invite sheet's last resort
+ * (first-session/copy-invite.ts).
+ *
+ * `execCommand('copy')` copies whatever the page has selected, and a
+ * textarea's `select()` does not always take (iOS ignores it on a readonly
+ * field, and some WebViews without focus). A press that left a button's own
+ * words selected then copied those words: request #7324 pasted "Copy link"
+ * instead of the invite's address. So the copy event is answered with the
+ * text itself, whatever is selected, and the textarea is focused and fully
+ * selected only for browsers that do not fire that event. Focus goes back
+ * where it was.
+ */
 export function legacyCopy(text: string): boolean {
+  if (typeof document === 'undefined') return false;
+  const before = document.activeElement as HTMLElement | null;
+  let area: HTMLTextAreaElement | null = null;
+  let given = false;
+  const onCopy = (event: ClipboardEvent) => {
+    if (!event.clipboardData) return;
+    event.clipboardData.setData('text/plain', text);
+    event.preventDefault();
+    given = true;
+  };
   try {
-    const area = document.createElement('textarea');
+    area = document.createElement('textarea');
     area.value = text;
-    area.setAttribute('readonly', '');
+    // Not readonly: iOS will not select a readonly field. No keyboard and
+    // no zoom on its brief focus instead.
+    area.setAttribute('aria-hidden', 'true');
+    area.setAttribute('inputmode', 'none');
+    area.style.fontSize = '16px';
     area.style.position = 'fixed';
+    area.style.top = '0';
+    area.style.left = '0';
     area.style.opacity = '0';
     area.style.pointerEvents = 'none';
     document.body.appendChild(area);
+    try { area.focus({ preventScroll: true }); } catch { /* not focusable here */ }
     area.select();
+    area.setSelectionRange(0, text.length);
+    document.addEventListener('copy', onCopy, true);
     const copied = document.execCommand('copy');
-    area.remove();
-    return copied;
+    // Without the event, only a selection that is the text itself counts.
+    return copied && (given || (area.selectionStart === 0 && area.selectionEnd === text.length));
   } catch {
     return false;
+  } finally {
+    document.removeEventListener('copy', onCopy, true);
+    if (area) area.remove();
+    try { before?.focus?.({ preventScroll: true }); } catch { /* gone */ }
   }
 }
 
