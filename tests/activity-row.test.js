@@ -209,3 +209,38 @@ test('#6967: without note or credited the row\'s markup is what it always was', 
   assert.doesNotMatch(html, /Credited/);
   assert.equal((html.match(/<time/g) || []).length, 1, 'one date line only');
 });
+
+// #7486: the points history stamped a whole scorer run's minute on every
+// credit, so actions hours apart read as one moment. Each line now carries
+// the action's own time, and a credit whose time was never recorded shows its
+// date alone.
+test('#7486: two credits hours apart on one day draw two different times', () => {
+  const morning = '2026-10-02T09:41:00.000Z';
+  const afternoon = '2026-10-02T13:05:00.000Z';
+  const first = mod.activityWhen(morning, { now: NOW, precision: 'instant' });
+  const second = mod.activityWhen(afternoon, { now: NOW, precision: 'instant' });
+  assert.notEqual(first.text, second.text, 'two actions hours apart no longer share a minute');
+  const html = renderToHtml(createElement('ul', null,
+    createElement(mod.ActivityRow, { text: 'Joined a community', points: '+100', at: morning, precision: 'instant' }),
+    createElement(mod.ActivityRow, { text: 'Created an app', points: '+100', at: afternoon, precision: 'instant' }),
+  ));
+  const whens = [...html.matchAll(/data-activity-when=""[^>]*>([^<]+)</g)].map((m) => m[1]);
+  assert.equal(whens.length, 2);
+  assert.notEqual(whens[0], whens[1], 'the two rows show different times');
+  assert.match(whens[0], / · /);
+  assert.match(whens[1], / · /);
+});
+
+test('#7486: a day-only credit at the noon anchor shows its date alone, with no separator', () => {
+  const iso = '2026-10-02T12:00:00.000Z';
+  const day = new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(iso));
+  const when = mod.activityWhen(iso, { now: NOW, precision: 'day' });
+  assert.equal(when.text, day);
+  assert.doesNotMatch(when.text, / · /, 'no time and no separator');
+  const html = renderToHtml(createElement(mod.ActivityRow, {
+    text: 'Block production is on', points: '+100', at: iso, precision: 'day',
+  }));
+  assert.match(html, /data-activity-when=""[^>]*>([^<]+)</);
+  const drawn = html.match(/data-activity-when=""[^>]*>([^<]+)</)[1];
+  assert.equal(drawn, day);
+});

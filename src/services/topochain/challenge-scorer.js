@@ -347,10 +347,15 @@ const CONNECT_ACCOUNTS_SQL = `
    LIMIT $1
 `;
 
-// Also state: asked for access, been released, or already produced.
+// Also state: asked for access, been released, or already produced. Someone
+// who qualifies only by having won a slot has neither request nor release
+// time, so the first won slot's own record dates the credit (#7486); if even
+// that row has no time, the credit falls back to its day alone.
 const BLOCK_PRODUCTION_SQL = `
   SELECT u.id AS user_id,
-         COALESCE(u.bp_requested_at, u.bp_released_at) AS at
+         COALESCE(u.bp_requested_at, u.bp_released_at,
+                  (SELECT MIN(es.created_at) FROM epoch_stats es
+                    WHERE es.user_id = u.id AND es.epoch_won_slots > 0)) AS at
     FROM users u
    WHERE u.bp_requested_at IS NOT NULL
       OR u.bp_released_at IS NOT NULL
@@ -584,6 +589,29 @@ const dateToIso = (v) => {
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 };
 
+// The time a credit is stored at (#7486). A candidate whose real action time
+// was never recorded used to be stamped with the scorer run's clock, so every
+// credit written in one batch showed the same minute as a batch of actions
+// that were hours apart. Instead such a credit takes the run's UTC calendar
+// day at the noon anchor dateToIso uses — read from `toISOString`, never from
+// dateToIso itself, whose local getters would name the wrong day — and is
+// marked 'day', so the list shows its date alone. A credit with a real time
+// keeps it, marked 'instant' unless its measure already said otherwise.
+function creditTime(credit, now = Date.now()) {
+  const value = credit ? credit.activityAt : null;
+  const ms = value instanceof Date ? value.getTime()
+    : (value == null || value === '' ? NaN : Date.parse(value));
+  if (!Number.isFinite(ms)) {
+    const at = now instanceof Date ? now : new Date(now);
+    const when = Number.isNaN(at.getTime()) ? new Date() : at;
+    return { activityAt: `${when.toISOString().slice(0, 10)}T12:00:00.000Z`, timestampPrecision: 'day' };
+  }
+  return {
+    activityAt: value instanceof Date ? value.toISOString() : String(value),
+    timestampPrecision: (credit && credit.timestampPrecision) || 'instant',
+  };
+}
+
 // Load the candidate units for one rule over one challenge.
 // `ownApps`: the challenge is a First challenge (RULE_CHALLENGES_SQL's
 // `first_challenge`), on which the person's own apps count for TRY_APPS and
@@ -706,7 +734,7 @@ async function loadCandidates(pool, measure, window, { target, ownApps = false }
       return rows.map((r) => ({
         userId: r.user_id,
         sourceKey: 'block-production',
-        activityAt: isoOf(r.at) || new Date().toISOString(),
+        activityAt: isoOf(r.at),
         description: 'Block production is on',
       }));
     }
@@ -715,7 +743,7 @@ async function loadCandidates(pool, measure, window, { target, ownApps = false }
       return rows.map((r) => ({
         userId: r.user_id,
         sourceKey: 'community',
-        activityAt: isoOf(r.joined_at) || new Date().toISOString(),
+        activityAt: isoOf(r.joined_at),
         description: 'Joined a community',
       }));
     }
@@ -724,7 +752,7 @@ async function loadCandidates(pool, measure, window, { target, ownApps = false }
       return rows.map((r) => ({
         userId: r.user_id,
         sourceKey: 'community-app',
-        activityAt: isoOf(r.created_at) || new Date().toISOString(),
+        activityAt: isoOf(r.created_at),
         description: 'Created an app for a community',
       }));
     }
@@ -800,17 +828,18 @@ const INSERT_SQL = `
   RETURNING id
 `;
 
-async function writeCredits(pool, { challenge, activityType, credits }) {
+async function writeCredits(pool, { challenge, activityType, credits, now = Date.now() }) {
   let written = 0;
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     for (const credit of credits) {
+      const time = creditTime(credit, now);
       const metadata = {
         source_key: credit.sourceKey,
         rule_id: credit.ruleId,
         measure: credit.measure,
-        timestamp_precision: credit.timestampPrecision || 'instant',
+        timestamp_precision: time.timestampPrecision,
         ...(credit.via ? { via: credit.via } : {}),
         ...(credit.completion ? { kind: 'challenge_completion' } : {}),
         ...(credit.grade ? { grade: credit.grade } : {}),
@@ -822,7 +851,7 @@ async function writeCredits(pool, { challenge, activityType, credits }) {
         credit.points,
         credit.description,
         JSON.stringify(metadata),
-        credit.activityAt || new Date().toISOString(),
+        time.activityAt,
         challenge.challenge_id,
       ]);
       if (rows.length) written += 1;
@@ -966,6 +995,7 @@ async function scoreChallenge(pool, row, rule, run) {
       challenge: row,
       activityType: rules.activityTypeFor(row),
       credits: planned.map((c) => ({ ...c, ruleId: Number(rule.id), measure: rule.measure })),
+      now: run.now,
     });
     entry.credits = written;
     run.budget -= written;
@@ -1601,4 +1631,6 @@ module.exports = {
   ON_THE_SPOT_RULES_SQL,
   APP_TIME_SQL,
   dateToIso,
+  creditTime,
+  writeCredits,
 };

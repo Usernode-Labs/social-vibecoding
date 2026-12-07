@@ -1540,7 +1540,83 @@ test('the two state measures credit once each, under a fixed key, whenever the s
   assert.equal(joined[0].activityAt, iso(NOW - 90 * DAY), 'a membership from before the season keeps its own date');
   const made = await scorer.loadCandidates(pool, 'COMMUNITY_APP_CREATED', { startMs: NOW - DAY, endMs: NOW + DAY }, {});
   assert.deepEqual(made.map((c) => [c.userId, c.sourceKey, c.description]), [[7, 'community-app', 'Created an app for a community']]);
-  assert.ok(made[0].activityAt, 'a missing date still stamps the credit');
+  assert.equal(made[0].activityAt, null, 'a missing date is left for the day-only write path (#7486)');
+});
+
+// #7486: the points history showed a whole scorer run's minute on every
+// credit, because a candidate with no source time was stamped with the run's
+// clock while it was read. A state whose real moment was never recorded now
+// carries none, and the write path marks it day-only instead.
+test('#7486: a state measure passes its row time through, and names none when the row has none', async () => {
+  const pool = {
+    async query(text) {
+      if (text === scorer.MEASURE_SQL.BLOCK_PRODUCTION_ON) return { rows: [{ user_id: 9, at: null }] };
+      if (text === scorer.MEASURE_SQL.COMMUNITY_JOINED) {
+        return { rows: [{ user_id: 7, joined_at: new Date(NOW - 2 * HOUR) }] };
+      }
+      if (text === scorer.MEASURE_SQL.COMMUNITY_APP_CREATED) {
+        return { rows: [{ user_id: 7, created_at: new Date(NOW - HOUR) }] };
+      }
+      return { rows: [] };
+    },
+  };
+  const window = { startMs: NOW - DAY, endMs: NOW + DAY };
+  const [block] = await scorer.loadCandidates(pool, 'BLOCK_PRODUCTION_ON', window, {});
+  assert.equal(block.activityAt, null, 'no run clock is invented for a state with no recorded time');
+  const [joined] = await scorer.loadCandidates(pool, 'COMMUNITY_JOINED', window, {});
+  assert.equal(joined.activityAt, iso(NOW - 2 * HOUR), 'a join keeps the time it was made at');
+  const [made] = await scorer.loadCandidates(pool, 'COMMUNITY_APP_CREATED', window, {});
+  assert.equal(made.activityAt, iso(NOW - HOUR), 'and so does a project that was created');
+});
+
+test('#7486: block production dates a slot-only account by its first won slot', () => {
+  const sql = scorer.MEASURE_SQL.BLOCK_PRODUCTION_ON;
+  assert.match(sql, /COALESCE\(u\.bp_requested_at, u\.bp_released_at,/,
+    'request and release still win when they are recorded');
+  assert.match(sql, /MIN\(es\.created_at\)/, 'the first stored slot record is the fallback');
+  assert.match(sql, /es\.epoch_won_slots > 0/, 'only a won slot dates it');
+});
+
+// One credit is one ledger row. #7486: a credit with no real action time is
+// stored at its run's UTC calendar day, noon UTC, and marked 'day', so the
+// list draws the date alone; a credit with a time keeps it and stays
+// 'instant'. Two actions hours apart in one run therefore stay hours apart.
+test('#7486: writeCredits stores a time-less credit at its run day and marks it day-only', async () => {
+  const rows = [];
+  const pool = {
+    async connect() {
+      return {
+        async query(sql, params) {
+          if (sql.includes('INSERT INTO user_activities')) rows.push(params);
+          return { rows: [{ id: rows.length }] };
+        },
+        release() {},
+      };
+    },
+  };
+  const runAt = NOW + 3 * HOUR; // 15:00 UTC, not the noon anchor
+  const written = await scorer.writeCredits(pool, {
+    challenge: { season_event_id: 10, challenge_id: 74 },
+    activityType: 'ONBOARDING',
+    now: runAt,
+    credits: [
+      { userId: 1, sourceKey: 'no-time', points: 100, description: 'Joined a community', activityAt: null },
+      { userId: 2, sourceKey: 'junk-time', points: 100, description: 'Made an app', activityAt: 'not a date' },
+      { userId: 3, sourceKey: 'morning', points: 100, description: 'Voted', activityAt: iso(NOW - 3 * HOUR) },
+      { userId: 4, sourceKey: 'afternoon', points: 100, description: 'Reported', activityAt: iso(NOW - HOUR) },
+    ],
+  });
+  assert.equal(written, 4);
+  const meta = (i) => JSON.parse(rows[i][5]);
+  assert.equal(rows[0][6], '2026-09-16T12:00:00.000Z', 'the run day at the noon anchor, never the run minute');
+  assert.equal(meta(0).timestamp_precision, 'day');
+  assert.equal(rows[1][6], '2026-09-16T12:00:00.000Z', 'an unparsable time takes the same day-only path');
+  assert.equal(meta(1).timestamp_precision, 'day');
+  assert.equal(rows[2][6], iso(NOW - 3 * HOUR), 'a real time is kept');
+  assert.equal(meta(2).timestamp_precision, 'instant');
+  assert.equal(rows[3][6], iso(NOW - HOUR));
+  assert.equal(meta(3).timestamp_precision, 'instant');
+  assert.notEqual(rows[3][6], rows[2][6], 'two actions hours apart in one run keep distinct times');
 });
 
 // ─── Counting a join on the spot (#3564) ───────────────────────────────

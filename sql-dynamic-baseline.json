@@ -26,16 +26,16 @@
     {
       "source": "src/db/migrate.js",
       "kind": "structural-template",
-      "fingerprint": "2e2b82f344f408c6c819",
+      "fingerprint": "5827127ec18b1ca8f607",
       "count": 1,
-      "preview": "`INSERT INTO user_activities (id, user_id, season_event_id, activity_type, points, description, metadata, activity_at, challenge_id, source) VALUES (${base}, $1"
+      "preview": "`INSERT INTO topic_attribute_votes (app_id, target_type, target_ref, field, value, user_id, created_at) VALUES ($1, 'proposal', $2, $3, $4, $5, ${when}) ON CONF"
     },
     {
       "source": "src/db/migrate.js",
       "kind": "structural-template",
-      "fingerprint": "5827127ec18b1ca8f607",
+      "fingerprint": "58eedebfa640f63a8b67",
       "count": 1,
-      "preview": "`INSERT INTO topic_attribute_votes (app_id, target_type, target_ref, field, value, user_id, created_at) VALUES ($1, 'proposal', $2, $3, $4, $5, ${when}) ON CONF"
+      "preview": "`INSERT INTO user_activities (id, user_id, season_event_id, activity_type, points, description, metadata, activity_at, challenge_id, source) VALUES (${base}, $1"
     },
     {
       "source": "src/db/migrate.js",
