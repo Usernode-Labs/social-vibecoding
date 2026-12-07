@@ -2663,6 +2663,13 @@
       "preview": "`SELECT 1 FROM sessions s WHERE s.token = $1 AND s.expires_at > NOW() AND ${nativeWebSessionIsLive('s')} AND NOT EXISTS (SELECT 1 FROM users u WHERE u.id = s.us"
     },
     {
+      "source": "src/services/weekly-digest.js",
+      "kind": "structural-template",
+      "fingerprint": "62d40a06c50e14d6953a",
+      "count": 1,
+      "preview": "`SELECT cs.id, cs.pr_number, cs.pr_title, EXISTS (SELECT 1 FROM pr_votes v WHERE v.session_id = cs.id AND v.user_id = $2::int) AS my_vote FROM chat_sessions cs "
+    },
+    {
       "source": "src/services/work-state.js",
       "kind": "runtime-built-identifier",
       "fingerprint": "e07f8fc99a563b8a567b",

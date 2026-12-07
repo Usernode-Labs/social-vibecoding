@@ -499,6 +499,11 @@ const STAGING_SEEDS = Object.freeze([
   // #6371: the one weekly digest row in the bell, which opens This week.
   // Needs the capture member (seedCaptureUser).
   stagingSeed('seedStagingWeeklyDigestRow', async (pool, config) => { await seedStagingWeeklyDigestRow(pool); }),
+  // #7485's shots: two changes up for a vote on one project, one built for a
+  // request that is still open and one for a request its asker has closed.
+  // This week lists both before the fix and only the open one's after.
+  // Obviously fake, idempotent by slug and branch, staging only.
+  stagingSeed('seedStagingClosedRequestDigest', async (pool, config) => { await seedStagingClosedRequestDigest(pool); }),
   // #6133's shots: the quiet "close to this week's building time" line in a
   // request's thread. Needs the capture member (seedCaptureUser).
   stagingSeed('seedStagingBotAllowanceWarning', async (pool, config) => { await seedStagingBotAllowanceWarning(pool); }),
@@ -12307,6 +12312,75 @@ async function seedStagingWeeklyDigestRow(pool) {
   } catch (err) {
     log.warn('db', 'Staging weekly digest row seeding failed', { message: err.message });
   }
+}
+
+// #7485's shots: a project with two changes up for a vote, both built by
+// Homeroom bot from a request. One request is still open and one its asker
+// closed, so This week (and the daily reminder, which the same rule feeds)
+// lists one fewer after the fix. Obviously fake, idempotent by slug, request
+// number and branch, and strictly a no-op outside staging. Nothing here is a
+// signal the code reads to decide anything.
+async function seedStagingClosedRequestDigest(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return seedSkipped('not staging');
+  const tx = await pool.connect();
+  try {
+    await tx.query('BEGIN');
+    const member = (await tx.query("SELECT id FROM users WHERE username = 'usernode-capture' LIMIT 1")).rows[0];
+    if (!member) { await tx.query('ROLLBACK'); return seedSkipped('no user usernode-capture'); }
+    const bot = (await tx.query(
+      `INSERT INTO users (username, password, is_synthetic, display_name)
+       VALUES ('homeroom_bot', 'staging-demo-not-a-login', TRUE, 'Homeroom bot')
+       ON CONFLICT (username) DO UPDATE SET is_synthetic = TRUE
+       RETURNING id`)).rows[0];
+    await tx.query(
+      `INSERT INTO apps (name, slug, status, created_by, view_visibility, collab_visibility)
+       SELECT 'Staging demo: what waits for a vote', 'staging-demo-closed-request-digest',
+              'running', $1, 'public', 'public'
+        WHERE NOT EXISTS (SELECT 1 FROM apps WHERE slug = 'staging-demo-closed-request-digest')`,
+      [member.id]);
+    const app = (await tx.query(
+      "SELECT id, community_id FROM apps WHERE slug = 'staging-demo-closed-request-digest'")).rows[0];
+    if (!app) { await tx.query('ROLLBACK'); return seedSkipped('no project'); }
+    if (app.community_id) {
+      await tx.query(
+        `INSERT INTO community_members (community_id, user_id, source) VALUES ($1, $2, 'joined')
+         ON CONFLICT DO NOTHING`, [app.community_id, member.id]);
+    }
+    const rows = [
+      { number: 9180, state: 'closed', pr: 9182, branch: 'staging-fixture/digest-closed',
+        title: 'Staging demo: a shopping list that sorts itself' },
+      { number: 9181, state: 'open', pr: 9183, branch: 'staging-fixture/digest-open',
+        title: 'Staging demo: a calendar that reads out the week' },
+    ];
+    for (const row of rows) {
+      await tx.query(
+        `INSERT INTO requests (app_id, number, title, body, created_by, state)
+         SELECT $1, $2, $3, 'Staging demo: obviously fake.', $4, $5
+          WHERE NOT EXISTS (SELECT 1 FROM requests WHERE app_id = $1 AND number = $2)`,
+        [app.id, row.number, row.title, member.id, row.state]);
+      const change = (await tx.query(
+        `INSERT INTO chat_sessions (app_id, user_id, branch_name, session_title, pr_number, pr_title,
+                                    status, shared_at, promoted_at, check_state, integration_merges_clean)
+         SELECT $1, $2, $3::varchar(255), $4::text, $5, $4::text, 'promoted', NOW() - INTERVAL '2 days',
+                NOW() - INTERVAL '2 days', 'passing', TRUE
+          WHERE NOT EXISTS (SELECT 1 FROM chat_sessions WHERE app_id = $1 AND branch_name = $3::varchar(255))
+         RETURNING id`,
+        [app.id, bot.id, row.branch, row.title, row.pr])).rows[0];
+      if (!change) continue;
+      await tx.query(
+        `INSERT INTO homeroom_bot_runs (app_id, issue_number, mode, verdict, build_ok, proposal_session_id)
+         SELECT $1, $2, 'live', 'ready', TRUE, $3
+          WHERE NOT EXISTS (SELECT 1 FROM homeroom_bot_runs
+                             WHERE app_id = $1 AND issue_number = $2 AND proposal_session_id = $3)`,
+        [app.id, row.number, change.id]);
+    }
+    await tx.query('COMMIT');
+  } catch (err) {
+    await tx.query('ROLLBACK').catch(() => {});
+    log.warn('db', 'Staging closed-request digest seed failed', { message: err.message });
+    return seedSkipped(`failed: ${err.message}`);
+  } finally { tx.release(); }
+  return undefined;
 }
 
 // #6133's before/after shots: the quiet line the bot says in a request's
