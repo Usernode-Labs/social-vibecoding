@@ -142,7 +142,7 @@ test('an unseeded issue-started proposal gets its originating issue linked at pr
 
 test('a linked backfill is reported, so the move into review marks the row seeded', async () => {
   // A row that already has its pull request: review.open goes all the way.
-  const row = sessionRow({ pr_number: 41, pr_title: 'Add a thing' });
+  const row = sessionRow({ pr_number: 41, pr_title: 'Add a thing', pr_summary_md: 'Adds a thing.' });
   const { result, error, seen } = await reviewOpen({ row });
   assert.equal(error, null);
   assert.equal(seen.prCreated, false);
@@ -174,7 +174,7 @@ test('a failing backfill never stops the proposal going up for a vote', async ()
   const { seen } = await reviewOpen({ row: sessionRow(), onUpdateLinkedIssues: failing });
   assert.equal(seen.linkCalls.length, 1, 'it was attempted');
   assert.ok(seen.prCreated, 'the promote carried on regardless');
-  const { result, error } = await reviewOpen({ row: sessionRow({ pr_number: 41, pr_title: 'Add a thing' }), onUpdateLinkedIssues: failing });
+  const { result, error } = await reviewOpen({ row: sessionRow({ pr_number: 41, pr_title: 'Add a thing', pr_summary_md: 'Adds a thing.' }), onUpdateLinkedIssues: failing });
   assert.equal(error, null);
   assert.equal(result.issueLinkSeeded, false, 'and is not marked seeded, so it retries next time');
 });
