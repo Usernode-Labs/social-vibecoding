@@ -73,7 +73,6 @@ import { TileSkeleton } from '../apps/tile-skeleton';
 import { buildLineTileClass } from '../first-session/build-line-words.js';
 import { recentAppsStore, recentAppTimes } from '../nav/recent-apps-store.js';
 import { CreateTile } from './create-tile';
-import { WIP_CARD } from './wip-kit';
 import { gridStore, type GridItem, type GridPlacement, type HomeAppView, type IconView } from './grid-store';
 
 function controller(): any {
@@ -232,7 +231,7 @@ function AppCardTile({ app, style, yours, live, editing, rich = false, openedAt 
   return (
     <div
       ref={wireRef}
-      className={`app-card app-card-draggable ${WIP_CARD} touch-pan-y relative rounded-xl transition-colors p-3 flex flex-col items-center text-center gap-1.5 ${
+      className={`app-card app-card-draggable touch-pan-y relative rounded-xl transition-colors p-3 flex flex-col items-center text-center gap-1.5 ${
         app.clickable ? (yours ? 'cursor-grab' : 'cursor-pointer')
           : app.showRetry ? 'cursor-not-allowed' : 'cursor-not-allowed grayscale-[0.75]'
       }`}
