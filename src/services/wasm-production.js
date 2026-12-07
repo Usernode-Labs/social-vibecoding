@@ -459,6 +459,9 @@ async function applyList(config, pool, { ids, actorId = null }, { deps = {} } = 
   const added = [...wanted].filter((id) => !have.has(id));
   const removed = [...have].filter((id) => !wanted.has(id));
   for (const id of added) {
+    // Its generation is the sequence's next (the column's default): an app
+    // put back after it was taken off never reuses the one its earlier row
+    // had, whose clock item is already finished.
     await pool.query('INSERT INTO wasm_production (app_id) VALUES ($1) ON CONFLICT (app_id) DO NOTHING', [id]);
   }
   for (const id of removed) await switchOff(config, pool, id, { deps });
@@ -468,10 +471,16 @@ async function applyList(config, pool, { ids, actorId = null }, { deps = {} } = 
   return { added, removed };
 }
 
-/** "Try again": the app's switch is tried once more, on the commit production runs. */
+/**
+ * "Try again": the app's switch is tried once more, on the commit production
+ * runs. Its new generation comes from the sequence a new row's does
+ * (migration wasm-production-generations.sql), so no row of an app ever
+ * names a clock item an earlier one finished.
+ */
 async function retry(pool, appId) {
   const { rowCount } = await pool.query(
-    `UPDATE wasm_production SET generation = generation + 1, error = NULL, failed_at = NULL, updated_at = NOW()
+    `UPDATE wasm_production SET generation = nextval('wasm_production_generation_seq'), error = NULL, failed_at = NULL,
+            updated_at = NOW()
       WHERE app_id = $1`, [appId]);
   return rowCount > 0;
 }

@@ -269,7 +269,7 @@ test('the platform Pods may reach production\'s runners, to build and set up a s
 function fakeDb() {
   const apps = new Map();
   const wasm = new Map();
-  const state = { runtime: null, modules: new Map(), made: new Map(), tried: 0 };
+  const state = { runtime: null, modules: new Map(), made: new Map(), tried: 0, generations: 1000 };
   const addApp = (a) => apps.set(a.id, {
     slug: 'grocery', name: 'Grocery', repo_url: 'https://github.com/example/grocery', status: 'running', self_hosted: false,
     runtime_kind: 'kubernetes', runtime_name: `sv-app-${a.id}-grocery`, main_sha: SHA1, deploy_state: null, ...a,
@@ -329,12 +329,12 @@ function fakeDb() {
       }
       if (text === 'SELECT app_id FROM wasm_production') return { rows: [...wasm.keys()].map((app_id) => ({ app_id })) };
       if (text.startsWith('INSERT INTO wasm_production (app_id)')) {
-        if (!wasm.has(params[0])) addRow({ app_id: params[0] });
+        if (!wasm.has(params[0])) addRow({ app_id: params[0], generation: state.generations++ });
         return { rows: [] };
       }
-      if (text.startsWith('UPDATE wasm_production SET generation = generation + 1')) {
+      if (text.startsWith("UPDATE wasm_production SET generation = nextval('wasm_production_generation_seq')")) {
         const w = wasm.get(params[0]);
-        if (w) Object.assign(w, { generation: w.generation + 1, error: null, failed_at: null });
+        if (w) Object.assign(w, { generation: state.generations++, error: null, failed_at: null });
         return { rows: [], rowCount: w ? 1 : 0 };
       }
       throw new Error(`fakeDb: unexpected SQL: ${text}`);
@@ -463,7 +463,7 @@ test('a release that fails on Wasm goes back to Node: its container wakes, the a
   assert.equal(await production.retry(db.pool, 7), true);
   assert.equal(await production.retry(db.pool, 8), false);
   const next = (await production.look(ON, db.pool, { deps: fx.deps })).items;
-  assert.deepEqual(next.map((item) => item.gen), [`g2-${SHA2}`]);
+  assert.deepEqual(next.map((item) => item.gen), [`g1000-${SHA2}`]);
   fx.deps.build = build;
   fx.calls.length = 0;
   assert.equal((await production.switchApp(ON, db.pool, next[0].input, { deps: fx.deps })).switched, true);
@@ -743,8 +743,12 @@ test("the admin's list: adding asks for a switch; removing puts the app back on 
   assert.deepEqual(await production.applyList(ON, db.pool, { ids: [7, 9] }, { deps: fx.deps }), { added: [7, 9], removed: [] });
   assert.deepEqual([...db.wasm.keys()], [7, 9]);
   Object.assign(db.wasm.get(7), { runtime: 'wasm', module: M1, sha: SHA1 });
+  const generations = [...db.wasm.values()].map((w) => w.generation);
   assert.deepEqual(await production.applyList(ON, db.pool, { ids: [] }, { deps: fx.deps }), { added: [], removed: [7, 9] });
   assert.deepEqual([db.wasm.size, fx.wakes], [0, [7]], 'only the one Wasm served is woken');
+  // Put back, it gets a generation no earlier row had.
+  await production.applyList(ON, db.pool, { ids: [7] }, { deps: fx.deps });
+  assert.ok(!generations.includes(db.wasm.get(7).generation));
   assert.equal(production.validate([7, 9]), null);
   assert.match(production.validate('7'), /list/);
   assert.match(production.validate([0]), /project ids/);
@@ -1156,17 +1160,22 @@ test('against PostgreSQL: the login, the switch, the fall back, the sweep and th
     const fx = effects();
     delete fx.deps.incidents;
     await production.applyList(ON, pool, { ids: [app.id] }, { deps: fx.deps });
+    const generationOf = async () => (await pool.query('SELECT generation FROM wasm_production WHERE app_id = $1', [app.id])).rows[0].generation;
+    const first = await generationOf();
+    assert.ok(first >= 1000, 'drawn from the sequence, above every generation used before it');
     const { items } = await production.look(ON, pool, { deps: fx.deps });
-    assert.deepEqual(items.map((item) => item.gen), [`g1-${SHA1}`]);
+    const keys = new Set(items.map((item) => item.gen));
+    assert.deepEqual([...keys], [`g${first}-${SHA1}`]);
     assert.equal((await production.switchApp(ON, pool, items[0].input, { deps: fx.deps })).switched, true);
     let row = (await pool.query('SELECT * FROM wasm_production WHERE app_id = $1', [app.id])).rows[0];
-    assert.deepEqual([row.runtime, row.module, row.sha, row.tried_generation], ['wasm', M2, SHA1, 1]);
+    assert.deepEqual([row.runtime, row.module, row.sha, row.tried_generation], ['wasm', M2, SHA1, first]);
     assert.equal((await production.servingFor(pool, app.id)), null, 'the gate reads its own environment, which is off here');
     assert.deepEqual([...await production.heldIds(ON, pool)], [app.id]);
     // A release that fails on Wasm: back on Node, recorded as an unexpected event.
     await pool.query('UPDATE apps SET main_sha = $2 WHERE id = $1', [app.id, SHA2]);
     fx.deps.build = async () => { throw new Error('the build ran out of memory'); };
     const [release] = (await production.look(ON, pool, { deps: fx.deps })).items;
+    keys.add(release.gen);
     assert.equal((await production.switchApp(ON, pool, release.input, { deps: fx.deps })).switched, false);
     row = (await pool.query('SELECT * FROM wasm_production WHERE app_id = $1', [app.id])).rows[0];
     assert.deepEqual([row.runtime, row.tried_sha, row.error], ['node', SHA2, 'the build ran out of memory']);
@@ -1176,6 +1185,10 @@ test('against PostgreSQL: the login, the switch, the fall back, the sweep and th
     assert.deepEqual(fx.wakes, [app.id]);
     assert.equal((await production.adminPayload(pool, ON)).apps[0].state, 'failed');
     assert.equal(await production.retry(pool, app.id), true);
+    const retried = await generationOf();
+    assert.ok(retried > first, 'Try again draws the next one');
+    keys.add((await production.look(ON, pool, { deps: fx.deps })).items[0].gen);
+    assert.equal(keys.size, 3);
 
     // The sweep keeps the modules a row names.
     await pool.query(`UPDATE wasm_production SET runtime = 'wasm', module = $2, previous_module = $3, sha = $4 WHERE app_id = $1`, [app.id, M2, M1, SHA2]);
@@ -1196,5 +1209,12 @@ test('against PostgreSQL: the login, the switch, the fall back, the sweep and th
     await production.applyList(ON, pool, { ids: [] }, { deps: { sleepDeps: { workflow: { reportAppWake: async (id) => { asked.push(id); } } } } });
     assert.deepEqual([(await pool.query('SELECT count(*)::int AS n FROM wasm_production')).rows[0].n, asked], [0, [app.id]]);
     assert.equal(await sleep.holdForDeploy(ON, pool, app.id), null);
+    // Put back on the same commit: a generation no earlier row had, so the
+    // clock's item is a new one and the switch is asked again (7 Dec 2026,
+    // a re-added row named the item its first switch had finished).
+    await production.applyList(ON, pool, { ids: [app.id] }, { deps: fx.deps });
+    assert.ok(await generationOf() > retried);
+    const [back] = (await production.look(ON, pool, { deps: fx.deps })).items;
+    assert.ok(back && !keys.has(back.gen), `a new item, not one of ${[...keys]}`);
   });
 });
