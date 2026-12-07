@@ -1,9 +1,11 @@
 //! Connections to the preview Postgres: a pool per twin database, under one
-//! cap for the whole replica.
+//! cap for the whole replica. In production mode, the same to the main
+//! Postgres: a pool per app's production database.
 //!
 //! Each twin database has its own owner login (`<db>_owner`, password
-//! `hex(HMAC-SHA256(WASM_DB_SECRET, db))`), so a connection belongs to one
-//! database and is never lent to another. When the cap is reached, an idle
+//! `hex(HMAC-SHA256(WASM_DB_SECRET, db))`), and each production database its
+//! own Wasm login (`<db>_wasm`, the same with the production secret), so a
+//! connection belongs to one database and is never lent to another. When the cap is reached, an idle
 //! connection of another database, picked at random, is closed to make room.
 //! Not the least recently used one: busy apps come back at a steady pace, so
 //! with more of them than the cap that is the one needed next, and a replica a
@@ -121,6 +123,9 @@ pub struct PoolConfig {
     pub host: String,
     pub port: u16,
     pub secret: String,
+    /// Production mode: log in as the database's `<db>_wasm` and become its
+    /// `<db>_owner` (service.rs, "Modes"); else as its `<db>_owner`.
+    pub production: bool,
     pub cap: usize,
     pub per_db: usize,
     pub logins: usize,
@@ -162,6 +167,33 @@ impl Drop for Held {
         let conn = self.conn.take().filter(|c| !c.client.is_closed() && !c.in_tx);
         self.pools.give_back(&self.db, conn);
     }
+}
+
+/// The login a connection to `db` uses: the twin's owner, or the production
+/// database's own Wasm login.
+fn login(cfg: &PoolConfig, db: &str) -> String {
+    if cfg.production {
+        wasm_common::production_login(db)
+    } else {
+        wasm_common::owner_role(db)
+    }
+}
+
+/// The settings every connection starts with: the time limits, and in
+/// production mode the database's owner as the session's role. Set in the
+/// startup packet, the role is also what `RESET ROLE` goes back to, so the
+/// app's own SQL keeps acting as the owner (what it creates is the owner's,
+/// as when its container made it). `RESET ALL` leaves the role as it is, and
+/// `SET ROLE NONE` makes the session the Wasm login itself, which can read
+/// nothing: the app can only stop its own requests. Postgres refuses the
+/// connection if the login may not become that role. The names are
+/// `[a-z0-9_]` only (`is_production_db`), so nothing needs quoting.
+fn options(cfg: &PoolConfig, db: &str) -> String {
+    let mut o = format!("-c statement_timeout={} -c idle_in_transaction_session_timeout={}", cfg.statement_timeout_ms, cfg.idle_tx_timeout_ms);
+    if cfg.production {
+        o.push_str(&format!(" -c role={}", wasm_common::owner_role(db)));
+    }
+    o
 }
 
 impl Inner {
@@ -307,15 +339,12 @@ impl Pools {
         c.host(&self.cfg.host)
             .hostaddr(addr)
             .port(self.cfg.port)
-            .user(format!("{db}_owner"))
+            .user(login(&self.cfg, db))
             .password(wasm_common::db_password(&self.cfg.secret, db))
             .dbname(db)
             .application_name("wasm-data")
             .connect_timeout(Duration::from_secs(5))
-            .options(format!(
-                "-c statement_timeout={} -c idle_in_transaction_session_timeout={}",
-                self.cfg.statement_timeout_ms, self.cfg.idle_tx_timeout_ms
-            ));
+            .options(options(&self.cfg, db));
         let t0 = Instant::now();
         match c.connect(NoTls).await {
             Ok((client, connection)) => {
@@ -482,5 +511,29 @@ impl Pools {
 
     pub fn log_failure(&self, db: &str, e: &anyhow::Error) {
         log::warn("database connection failed", serde_json::json!({ "db": db, "error": e.to_string() }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cfg(production: bool) -> PoolConfig {
+        PoolConfig {
+            host: "pg".into(), port: 5432, secret: "s".repeat(32), production,
+            cap: 1, per_db: 1, logins: 1, idle: Duration::from_secs(5),
+            statement_timeout_ms: 30_000, idle_tx_timeout_ms: 15_000,
+        }
+    }
+
+    #[test]
+    fn logins_and_roles() {
+        let preview = cfg(false);
+        assert_eq!(login(&preview, "app_x_staging_s1_abcdef_w"), "app_x_staging_s1_abcdef_w_owner");
+        assert_eq!(options(&preview, "app_x_staging_s1_abcdef_w"), "-c statement_timeout=30000 -c idle_in_transaction_session_timeout=15000");
+        // Production: its own login, which becomes the owner; never the owner's login.
+        let prod = cfg(true);
+        assert_eq!(login(&prod, "app_grocery"), "app_grocery_wasm");
+        assert_eq!(options(&prod, "app_grocery"), "-c statement_timeout=30000 -c idle_in_transaction_session_timeout=15000 -c role=app_grocery_owner");
     }
 }
