@@ -15342,9 +15342,16 @@ const AppView = {
   // change for it (up for a vote or merging), a session that is not quiet
   // (_quietFor), a claim younger than STALL_DAYS, or Homeroom bot on it. An
   // old claim, an assignee alone, or only closed or quiet sessions is not.
+  // 7 Dec 2026 (#7501): a request whose own standing is a change's stage
+  // (being checked, up for a vote, going live) is being worked on whatever
+  // `in_progress` still says: the server's row already says a change exists,
+  // so a stale `in_progress`, or a change row not read yet, cannot put the
+  // request back in Needs you as "Take a look".
   _issueLiveWork(it, now = Date.now()) {
     if (!it) return false;
     if (AppView._botOn(it)) return true;
+    const standing = AppView._issueStanding(it);
+    if (standing && (standing.stage === 'checking' || standing.stage === 'up_for_vote' || standing.stage === 'going_live')) return true;
     const ip = it.in_progress || null;
     if (!ip) return false;
     const sessions = Array.isArray(ip.sessions) ? ip.sessions.filter(Boolean) : [];

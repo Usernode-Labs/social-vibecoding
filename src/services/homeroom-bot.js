@@ -2458,6 +2458,40 @@ async function backlogFor(pool, app, { issues = [], settings = null, holders = n
 }
 
 /**
+ * Whether the "works for verified accounts only" rule keeps the bot from this
+ * requester: the half `takesRequest` asks once it has found the bot on and
+ * the project live and unpaused. The refresh's own queue gate is the same
+ * test, written where #6632 put it. A requester nobody knows is left as
+ * before (the refresh keeps it), as `requester &&` did. Never throws.
+ */
+async function requesterRefused(pool, settings, requester) {
+  if (!requester) return false;
+  if (!botVerified.ruleOn(settings)) return false;
+  return botVerified.verifyRequired(pool, settings, requester);
+}
+
+/**
+ * Whether the bot takes this request up by itself: on, its project not
+ * paused, its project in the bot's live scope, and its requester allowed by
+ * the "works for" setting. It is the test the look owed when a request is
+ * filed asks (owePlatformFiling), the same one the refresh's own queue gate
+ * applies (#6632), in the order the filing path needs. A first-version hold
+ * is not a gate: a held request is still queued (work-state reads it
+ * `first_version_wait`). Never throws: a failed read is a no.
+ */
+async function takesRequest(pool, settings, app, requester) {
+  try {
+    if (!settings || settings.mode === 'off') return false;
+    if (!app || (settings.pausedApps || []).includes(app.slug)) return false;
+    if (!live.isLiveFor(settings, app)) return false;
+    return !(await requesterRefused(pool, settings, requester));
+  } catch (err) {
+    log.warn('homeroom-bot', 'Could not tell whether the bot takes a request', { app: app && app.slug, err: err.message });
+    return false;
+  }
+}
+
+/**
  * One refresh of one app's slice of the queue. Returns what it did so a
  * test can drive it directly. `github` is injectable for the same reason.
  *
@@ -2732,6 +2766,44 @@ async function noteQueued(pool, { app, repo, issue, queueId, bot, settings = nul
   } catch (err) {
     log.warn('homeroom-bot', 'Could not start the card for a queued request', { app: app.slug, issueNumber: issue.number, err: err.message });
     return null;
+  }
+}
+
+/**
+ * A request was filed on the platform and the bot will take it: owe its look
+ * in the same step, so the request reads "Waiting its turn" (In progress)
+ * from the first paint rather than waiting the 20 seconds the refresh takes
+ * to queue it. The 20-second settle stays, as the debt's own wait
+ * (`waitMs`): the row still reads `reading` / `queued`. The card the refresh
+ * would start is started here, because the request is queued before the
+ * refresh reads it and the refresh skips a card for a request already in its
+ * queue. Best effort: a failure here loses only the head start, and the
+ * refresh queues the request as before. Returns whether it owed. Never throws.
+ */
+async function owePlatformFiling(pool, { app, issueNumber, requester, issue = null }) {
+  const n = Number(issueNumber);
+  if (!app || !(Number(app.id) > 0) || !Number.isInteger(n) || n <= 0) return false;
+  try {
+    const settings = await readSettings(pool);
+    if (!(await takesRequest(pool, settings, app, requester))) return false;
+    await platform().botOwed(pool, {
+      appId: app.id, issueNumber: n, reason: 'new', priority: 1,
+      threadSeenAt: new Date().toISOString(), waitMs: loopRules.REFRESH_SOON_MS,
+      key: `filed:${app.id}:${n}`, source: 'filed',
+    });
+    try {
+      const bot = await ensureBotUser(pool);
+      await noteQueued(pool, {
+        app, repo: parseRepo(app.repo_url), issue: issue || { number: n },
+        queueId: cardKeyOf(app.id, n), bot, settings,
+      });
+    } catch (err) {
+      log.warn('homeroom-bot', 'Could not start the card for a filed request', { app: app.slug, issueNumber: n, err: err.message });
+    }
+    return true;
+  } catch (err) {
+    log.warn('homeroom-bot', 'Could not queue a filed request', { app: app && app.slug, issueNumber: n, err: err.message });
+    return false;
   }
 }
 
@@ -12918,6 +12990,10 @@ module.exports = {
   runTriage,
   refreshQueue,
   refreshApp,
+  // Whether the bot takes a request by itself (one rule), and the look it
+  // owes one filed on the platform (so the row reads "Waiting its turn").
+  takesRequest,
+  owePlatformFiling,
   issueHolders,
   retriageApp,
   ensureBotUser,
