@@ -101,8 +101,11 @@ function classify(status) {
 
 // Sends one erasure request. Resolves when the app confirmed (or the app is
 // gone, its database with it). Throws SettleForReview for an answer no retry
-// will change, and a plain Error for one worth retrying.
-async function requestDeletion(pool, config, task, { fetchImpl = globalThis.fetch, env = process.env } = {}) {
+// will change, and a plain Error for one worth retrying. An app served from
+// Wasm is asked at production's runners, with a pass and an operation ID as
+// the gate gives a write (application-runtime productionTarget); `production`
+// stands in for services/wasm-production.js in tests.
+async function requestDeletion(pool, config, task, { fetchImpl = globalThis.fetch, env = process.env, production } = {}) {
   const { appId, usernodePubkey } = decodeTarget(task.target);
   // A staging copy of the platform holds a copy of production's people and
   // may reach production's apps: it never asks one to erase anything.
@@ -114,20 +117,25 @@ async function requestDeletion(pool, config, task, { fetchImpl = globalThis.fetc
     'SELECT id, slug, runtime_kind, runtime_name, self_hosted FROM apps WHERE id = $1', [appId]);
   // A deleted app's database was dropped with it (services/app-teardown.js).
   if (!apps.length || apps[0].self_hosted) return { outcome: 'gone' };
-  const origin = applicationRuntime.appOrigin(config, applicationRuntime.productionRef(config, apps[0]));
-  if (!origin) throw new Error('app_unreachable');
+  let target;
+  try {
+    target = await applicationRuntime.productionTarget(config, pool, apps[0], { write: true, production });
+  } catch {
+    target = null;
+  }
+  if (!target) throw new Error('app_unreachable');
   const token = platformJwt.signAppUserDataToken({
     appId, userId, usernodePubkey, purpose: platformJwt.PUR_USER_DELETION,
   });
   let response;
   try {
-    response = await fetchImpl(origin + DELETION_PATH, {
+    response = await fetchImpl(target.origin + DELETION_PATH, {
       method: 'POST',
       redirect: 'error',
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       // No body: the person is named only by the signed token's claims, so
       // nothing unverified travels with the request.
-      headers: { [TOKEN_HEADER]: token },
+      headers: { ...target.headers, [TOKEN_HEADER]: token },
     });
   } catch {
     throw new Error('app_unreachable');
