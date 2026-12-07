@@ -513,12 +513,19 @@ function ShotsPair({ id, number, s }: {
  * The page a door asked for this change (./votes-in-view.ts): once its
  * section is drawn, its Votes card (or, still being built, its section) is
  * brought into view and held there while the page settles.
+ *
+ * 7 Dec 2026 (bug 03): a change with nothing left to vote on (`settled`:
+ * it went in) takes its door's ask and holds nothing, so its request opens
+ * at the top (request-head.tsx holdTopInView). Its doors (a Done row, its
+ * address, a vote's card or notification) know only its id, so this
+ * section, which has its state, is where that is decided.
  */
-function useInView(id: number, ready: boolean, box: RefObject<HTMLElement | null>, target = '[data-change-gate="votes"]'): void {
+function useInView(id: number, ready: boolean, box: RefObject<HTMLElement | null>, settled = false, target = '[data-change-gate="votes"]'): void {
   useEffect(() => {
     if (!ready) return undefined;
     let release: (() => void) | null = null;
     const show = () => {
+      if (settled) { takeVotesInView(id); return; }
       const el = box.current;
       // A lone change under the card look votes from its foot; its Votes
       // card is in the layer (./thread-card.tsx), put away until opened.
@@ -530,7 +537,7 @@ function useInView(id: number, ready: boolean, box: RefObject<HTMLElement | null
     show();
     const off = onVotesAsked(show);
     return () => { off(); release?.(); };
-  }, [id, ready, target]);
+  }, [id, ready, settled, target]);
 }
 
 /** "#6159, #6210, #6212, and 6 more": the numbers, as the language lists them. */
@@ -843,7 +850,7 @@ function ChangeBlock({ item, plan = null, request, onChanged, sole = false }: {
   const box = useRef<HTMLDivElement>(null);
   const propose = useProposeChange(item, onChanged);
   const thread = useContext(ThreadCardContext);
-  useInView(item.id, !!view || item.state === 'underway', box);
+  useInView(item.id, !!view || item.state === 'underway', box, item.state === 'merged');
   // Under the card look a change that is past being built has a foot, which
   // says where it stands and holds what there is to press.
   const footed = thread.card && !!view && item.state !== 'underway' && hasCards(item);

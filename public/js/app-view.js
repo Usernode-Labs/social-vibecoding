@@ -5876,7 +5876,9 @@ const AppView = {
 
   // Open request `number`'s page at change `sessionId`: its section, with
   // its Votes card held in view (features/dev-board/topic/votes-in-view.ts,
-  // taken by the change's block in thread-changes.tsx).
+  // taken by the change's block in thread-changes.tsx). A change that went
+  // in has nothing to vote on: its block takes the ask and the request opens
+  // at its top (7 Dec 2026, bug 03).
   _openChangeOnRequest(number, sessionId, options = {}) {
     window.UsernodeReact?.devBoard?.showVotes?.(sessionId);
     if (options.panel) return AppView.openTopicInPanel('issue', Number(number));
