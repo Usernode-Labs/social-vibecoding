@@ -261,14 +261,14 @@ test('a change whose checks failed opens its list from the row tag (#7421)', () 
   const AppView = makeAppView({ mySessions: [session] });
   const row = AppView._kanbanView().cols.flatMap((c) => c.rows).find((r) => r.key === 'my-session:40');
   const tag = row.brief.tags.find((t) => /^Checks failing/.test(t.label));
-  assert.deepEqual(JSON.parse(JSON.stringify(tag.failed)), { sessionId: 40, count: 3 },
-    'the tag carries the change and its count');
+  assert.deepEqual(JSON.parse(JSON.stringify(tag.checks)), { sessionId: 40 },
+    'the tag carries the change whose checks it opens');
 
   const html = kanbanHtml(AppView);
-  assert.match(html, /<button[^>]*data-failed-toggle=""[^>]*>[\s\S]*?Checks failing · 3/,
-    'the tag is the control that opens the list');
-  assert.match(html, /aria-expanded="false"/);
-  assert.match(html, /aria-label="Checks failing · 3, Show which checks failed"/);
+  assert.match(html, /<button[^>]*data-checks-open=""[^>]*>[\s\S]*?Checks failing · 3/,
+    'the tag is the control that opens the checks');
+  assert.match(html, /aria-label="Checks failing · 3, View checks"/);
+  assert.doesNotMatch(html, /aria-expanded=/, 'the tag opens a dialog, it does not expand');
 });
 
 test('By category folds a private session into its request the same way', () => {

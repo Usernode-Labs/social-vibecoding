@@ -44,8 +44,8 @@ import { cn } from '@/lib/utils';
  * and is not this.
  *
  * One exception (#7421): a tag that itself opens something — the "Checks
- * failing · N" tag on a change's row, whose list of failures opens under it —
- * passes `button`, and is drawn as a button with the same look.
+ * failing · N" tag on a change's row, which opens the change's checks — passes
+ * `button`, and is drawn as a button with the same look.
  */
 
 export type TagState = 'plain' | 'working' | 'needs';

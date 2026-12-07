@@ -9294,53 +9294,5 @@
   "feed.loadFailedTitle": {
     "text": "Couldn't load the Workshop",
     "description": "Title of the warning block that replaces a project's board when its items could not be read at all."
-  },
-  "failedChecks.loading": {
-    "text": "Reading the checks…",
-    "description": "One line inside the list of failed checks under a change's card while it is being read."
-  },
-  "failedChecks.error": {
-    "text": "Could not read the checks.",
-    "description": "One line inside the list of failed checks under a change's card when it could not be read, above a Try again button."
-  },
-  "failedChecks.retry": {
-    "text": "Try again",
-    "description": "Button under the failed-checks list that reads it once more after a failure."
-  },
-  "failedChecks.none": {
-    "text": "No failing checks now. They may have been fixed.",
-    "description": "One line shown in a change's failed-checks list when the read returns no failing checks."
-  },
-  "failedChecks.unnamed": {
-    "text": "Unnamed check",
-    "description": "Name shown for a failed check the run recorded no name for."
-  },
-  "failedChecks.noReason": {
-    "text": "No reason was recorded.",
-    "description": "Shown as a failed check's one-line reason when the run recorded none."
-  },
-  "failedChecks.advisory": {
-    "text": "Not blocking",
-    "description": "Small mark beside a failed check that does not stop the change from going live. It reports a problem but the merge may still happen."
-  },
-  "failedChecks.openPage": {
-    "text": "Open {{path}} in the preview",
-    "description": "Link under a failed check that opens the change's preview at the page the check tested. {{path}} is a web address such as /settings."
-  },
-  "failedChecks.shown_one": {
-    "text": "{{shown}} of {{count}} shown.",
-    "description": "Note under the failed-checks list when some failures are not listed, followed by a link to the whole list. {{shown}} is how many are listed and {{count}} how many failed."
-  },
-  "failedChecks.shown_other": {
-    "text": "{{shown}} of {{count}} shown.",
-    "description": "Note under the failed-checks list when some failures are not listed, followed by a link to the whole list. {{shown}} is how many are listed and {{count}} how many failed."
-  },
-  "failedChecks.seeAll": {
-    "text": "See all checks",
-    "description": "Link at the foot of a change's failed-checks list that opens the change's page, where its Testing card lists every check."
-  },
-  "failedChecks.toggle": {
-    "text": "Show which checks failed",
-    "description": "Screen-reader name, after the tag's own words, for the button on a change's card that opens the list of failed checks. For example \"Checks failing · 24, Show which checks failed\"."
   }
 }

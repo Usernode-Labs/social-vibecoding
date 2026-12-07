@@ -505,11 +505,11 @@ export interface RowTag {
   title?: string;
   progress?: ChecksProgress;
   /**
-   * #7421: the change's failing checks this tag stands for. The tag is a
-   * control then (work-row.tsx), and pressing it opens the list of what
-   * failed under the row. The session id is the change's own.
+   * #7421: the change whose failing checks this tag stands for. The tag is a
+   * control then (work-row.tsx): pressing it opens the change's checks in the
+   * dialog the ⋯ menu's View checks opens. The session id is the change's own.
    */
-  failed?: { sessionId: number; count: number };
+  checks?: { sessionId: number };
 }
 
 /**

@@ -384,8 +384,8 @@ function stagingMockOwnSessions(userId, appSlug) {
     status: 'active', linked_issues: [], shared_at: null,
     check_state: 'failing', check_phase: null,
     failing_checks: { total: 2, blocking: 2, rows: [] },
-    // #7421: the card's "Checks failing · N" tag opens this list, which the
-    // demo preview reads from /checks (the branch below). Obviously fake.
+    // #7421: the rows the card's "Checks failing · N" tag counts and its
+    // checks dialog lists. Obviously fake.
     test_results: [
       { name: '[Mock] Home shows the welcome card', path: '/', status: 'fail',
         failureReason: 'Obviously fake: expected "Welcome" on the page and did not find it.' },
@@ -1958,16 +1958,6 @@ function sessionRoutes(config) {
   // applies; sharing a session exposes these results, never its messages.
   router.get(['/api/sessions/:id/checks', '/api/sessions/:id/details'], async (req, res) => {
     try {
-      // #7421: a demo card's failed-checks list reads the mock row itself
-      // (staging only, request-time, never persisted).
-      if (req.path.endsWith('/checks') && process.env.USERNODE_ENV === 'staging' && req.query.demo === '1') {
-        const mock = stagingMockSharedSessions().find((s) => s.id === Number(req.params.id))
-          || stagingMockOwnSessions(req.user.id, config.selfAppSlug).find((s) => s.id === Number(req.params.id))
-          // A promoted demo change (routes/votes.js), whose card carries the
-          // failing tag with its count and names route paths.
-          || require('./votes').stagingMockProposalFor(Number(req.params.id), req.user, config.selfAppSlug);
-        if (mock) return res.set('Cache-Control', 'no-store').json({ session: mock });
-      }
       if (req.path.endsWith('/details') && process.env.USERNODE_ENV === 'staging' && req.query.demo === '1') {
         const mock = stagingMockSharedSessions().find((s) => s.id === Number(req.params.id))
           || stagingMockOwnSessions(req.user.id, config.selfAppSlug).find((s) => s.id === Number(req.params.id));
