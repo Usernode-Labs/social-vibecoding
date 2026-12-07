@@ -13687,10 +13687,10 @@ const AppView = {
         // is what "being made" means on the List (_issueLiveWork).
         live: AppView._issueLiveWork(it),
         // 7 Dec 2026: its change merged and is going live (the standing's
-        // `going_live`, where the server files a merging change too). The
-        // merged session has left its live work above, so without this the
-        // List read it as nobody having started it, and a request of the
-        // viewer's own as Needs you, "Take a look" (list/model.ts entryTask).
+        // `going_live`, where the server files a merging change too). `live`
+        // above already counts that standing as work (#7501), so the List
+        // has it In progress; this gives the row its change's own word,
+        // "Going live", rather than "Making" (list/model.ts entryTask).
         ...(standing && standing.stage === 'going_live' ? { goingLive: true } : {}),
         // 1 Dec 2026: Homeroom bot has it, and its stored row says nothing
         // runs on it now (waiting its turn, ready to build): In progress

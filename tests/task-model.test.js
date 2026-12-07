@@ -738,9 +738,10 @@ test('release stalls: a merged change of Homeroom itself reads Going live while 
 
   // 7 Dec 2026 (R#7471): a request whose change merged and is going live is
   // In progress, "Going live", like its change, never rule 2b's "Take a
-  // look". Its merged session has left its live work, so `live` alone read
-  // it as nobody having started it. The brief is AppView's own, off the
-  // request's standing.
+  // look". Since #7501 its standing alone is live work (_issueLiveWork), so
+  // it is never "not started"; `goingLive` gives it its change's own word
+  // rather than "Making". The brief is AppView's own, off the request's
+  // standing.
   const AppView = appViewOnce();
   const issue = (standing) => ({
     number: 71, title: 'Auto-generate titles', state: 'open', user: 'evan', created_by_username: 'evan', labels: [],
@@ -750,7 +751,7 @@ test('release stalls: a merged change of Homeroom itself reads Going live while 
   });
   const going = AppView._workshopBrief('issue', issue('going_live'), null);
   assert.equal(going.goingLive, true, 'the request brief carries it from the standing');
-  assert.equal(going.live, false, 'a merged session is not live work, and that stays right');
+  assert.equal(going.live, true, 'its going_live standing is live work (#7501, _issueLiveWork)');
   const request = (b) => ({ key: 'k', entry: { key: 'k', col: 'issues', row: { t: 'card', key: 'k', card: {}, brief: b }, thread: 'r:71', ref: null }, line: null, end: { kind: 'row' } });
   const shopRequest = l.entryTask(request({ ...going, mine: true }));
   assert.deepEqual({ ...shopRequest }, { stage: 'almost', word: r.GOING_LIVE_WORD, yours: true });

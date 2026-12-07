@@ -347,8 +347,8 @@ export function entryTask<L>(item: Item<L>, myVote: 'yes' | 'no' | null = null):
   if (e.col === 'done') return { stage: 'done' };
   // 7 Dec 2026: a request whose change merged and is going live (its
   // standing, AppView request brief `goingLive`) is In progress, "Going
-  // live", as the change's own row is: never not started. The merged session
-  // has left its live work, so `live` alone read it as nobody on it.
+  // live", as the change's own row is. Its `live` is true then too (#7501),
+  // which alone would read "Making".
   if (b.kind === 'request' && b.goingLive) return { stage: 'almost', word: GOING_LIVE_WORD, yours };
   if (b.mergeHeld) return { stage: 'merging', yours };
   if (b.kind === 'request' && e.col !== 'inreview') {
