@@ -200,8 +200,15 @@ test('the prerendered document is a fraction of what it was', () => {
   // at once and the list of who was not sent, seven elements. Main stood at
   // exactly 1150, so the bound failed on main itself; the rest of the
   // headroom is for ordinary edits.
+  //
+  // 1175 → 1225 with Home's Communities to join placeholders (request #7508,
+  // 7 Dec 2026): the section draws CommunitiesToJoin's own loading state from
+  // the first paint, where it shipped as one empty hidden section, so the
+  // prerendered bottom of Home now carries Featured's six cover cards, the
+  // filter line and a row of four community cards. That is about 42
+  // elements. Main stood at 1174, one under the previous bound.
   const html = read('public/index.html');
   const elements = (html.match(/<[a-zA-Z]/g) || []).length;
-  assert.ok(elements < 1175,
+  assert.ok(elements < 1225,
     `public/index.html carries ${elements} elements; the two mount-on-reveal interiors alone were 681`);
 });
