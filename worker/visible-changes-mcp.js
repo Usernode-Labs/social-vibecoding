@@ -94,6 +94,12 @@ const story = z.object({
       .describe('motion when the change is movement a still cannot show (a transition, an animation); the shots agent then also records a short before and after clip.'),
     controlledFailurePath: z.string().min(6).max(512).optional()
       .describe('Only for an error state: exact same-origin /api/ GET path to block on both revisions. Set the FIRST intent.steps entry exactly to "Controlled test: deliberately block the declared API GET on both revisions." so people see the condition.'),
+    controlledReply: z.object({
+      path: z.string().min(6).max(512),
+      method: z.enum(['GET', 'POST']),
+      body: z.union([z.record(z.unknown()), z.array(z.unknown())]),
+    }).strict().optional()
+      .describe('Only for a state a helper model answers (a suggested name, title, short description or summary): the exact same-origin /api/ path, GET or POST, and one JSON reply of at most 16 KB. The browser answers that request with it on both builds, so neither build holds a fake. Set the FIRST intent.steps entry exactly to "Controlled test: the declared request\'s answer is a fixed reply on both revisions." Declare either this or controlledFailurePath, not both.'),
     hints: z.object({
       setup: z.string().min(1).max(500).optional()
         .describe('Data or state the screen needs and how to create it through the UI as this persona, e.g. "Create a request from the + button first".'),

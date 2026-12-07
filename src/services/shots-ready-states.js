@@ -378,7 +378,9 @@ function declarationAdvice(intent, { selfApp = false, modelCalls = [] } = {}) {
       return `${lead}nothing on these copies answers with a model: they have no model key, so the Homeroom bot `
         + 'is switched off there and says only that. Never make a step wait for a reply: start from '
         + `${selfApp ? 'a ready-made state that already holds it (see availableStates)' : 'a reply the copies already hold'}, `
-        + `or seed the reply in ${seeds} as the stored message. ${SEED_SIDES}`;
+        + `or seed the reply in ${seeds} as the stored message. A state a helper model answers (a suggested name `
+        + 'or title) can instead declare intent.controlledReply: the exact /api/ request and one fixed JSON reply, '
+        + `which the browser answers on both copies. ${SEED_SIDES}`;
     }
     const lead = `${ids.join(', ')} ${ids.length > 1 ? 'seem' : 'seems'} to need ${need.needs}, and `;
     const holders = [...new Set(need.states.filter((id) => personasOf.has(id)).flatMap((id) => personasOf.get(id)))];
@@ -405,7 +407,9 @@ function declarationAdvice(intent, { selfApp = false, modelCalls = [] } = {}) {
       + `(${SAMPLE_NAMES.join(', ')}), and it can hold or fail one API GET on both copies to show a loading or `
       + 'error state: name the file or the request in hints.setup. '
       + `Nothing on them answers with a model${selfApp ? ', the Homeroom bot included' : ''}: they have no model key, `
-      + 'so seed a reply as the stored message rather than asking for it.',
+      + 'so seed a reply as the stored message rather than asking for it. Where a change\'s visible result is a '
+      + 'helper model\'s answer, declare intent.controlledReply (one exact /api/ request and one fixed JSON reply), '
+      + 'and the browser answers it on both copies.',
     warnings,
   };
 }

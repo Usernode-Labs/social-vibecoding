@@ -356,11 +356,16 @@ test('a change whose steps wait for a model\'s reply is warned about whatever se
   ]) {
     assert.deepEqual(warned(declare(story('said', claim)), true), [], claim);
   }
-  // And every answer says the copies have no model, so a reply is seeded as stored.
+  // And every answer says the copies have no model, so a reply is seeded as
+  // stored, or comes from a change's declared fixed reply.
   assert.match(readyStates.declarationAdvice(declare(story('a', 'A change.')), { selfApp: true }).dataNote,
-    /Nothing on them answers with a model, the Homeroom bot included: they have no model key, so seed a reply as the stored message rather than asking for it\.$/);
+    /Nothing on them answers with a model, the Homeroom bot included: they have no model key, so seed a reply as the stored message rather than asking for it\./);
   assert.match(readyStates.declarationAdvice(declare(story('a', 'A change.')), { selfApp: false }).dataNote,
-    /Nothing on them answers with a model: they have no model key, so seed a reply as the stored message rather than asking for it\.$/);
+    /Nothing on them answers with a model: they have no model key, so seed a reply as the stored message rather than asking for it\./);
+  for (const selfApp of [true, false]) {
+    assert.match(readyStates.declarationAdvice(declare(story('a', 'A change.')), { selfApp }).dataNote,
+      /declare intent\.controlledReply \(one exact \/api\/ request and one fixed JSON reply\), and the browser answers it on both copies\.$/);
+  }
 });
 
 // The same advice, wherever an author reads how to declare: a state new in
