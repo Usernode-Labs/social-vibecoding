@@ -75,6 +75,9 @@ pub struct Config {
     /// Running time the stylesheet guest may use for one stylesheet.
     pub stylesheet_cpu_limit: Duration,
     pub fetch_allow_private: bool,
+    /// The platform's in-network base URL, whose addresses for apps an app
+    /// may call (fetch.rs `PLATFORM_APP_PATHS`): production's runners only.
+    pub platform_url: Option<String>,
     pub fetch_timeout: Duration,
     /// A PEM bundle an app's outside calls trust besides the usual roots (tests only).
     pub fetch_extra_ca: Option<PathBuf>,
@@ -195,6 +198,11 @@ impl Config {
             stylesheet: var("WASM_STYLESHEET").filter(|p| !p.is_empty()).map(PathBuf::from),
             stylesheet_cpu_limit: Duration::from_millis(num("WASM_STYLESHEET_CPU_MS", 30_000)?),
             fetch_allow_private: var("WASM_FETCH_ALLOW_PRIVATE").as_deref() == Some("1"),
+            platform_url: match (side, var("WASM_PLATFORM_URL")) {
+                // A preview runs unreviewed code, which gets no token and no path to the platform.
+                (Side::Preview, Some(_)) => bail!("WASM_PLATFORM_URL is for production's runners only"),
+                (_, url) => url,
+            },
             fetch_timeout: Duration::from_millis(num("WASM_FETCH_TIMEOUT_MS", 30_000)?),
             fetch_extra_ca: var("WASM_FETCH_EXTRA_CA").map(PathBuf::from),
             app_env: var("WASM_APP_ENV").unwrap_or_else(|| "staging".into()),

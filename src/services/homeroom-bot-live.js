@@ -3444,6 +3444,16 @@ const BATCH_STEPS_LINES = Object.freeze([
 // replaces its earlier launch on the same port and stops it with --stop, and
 // the stop hook stops what is left (worker/build-stop-hook.js); these lines
 // say how to use them. Every bot build and review fix has them.
+// The conventions' "Server state and start-up" (src/prompts/app-conventions.md),
+// whole, in every prompt that writes an app's server code: the build and the
+// fixes after it (bot-review.js). The section is the one place the rule is
+// written; a work order carries it in its rule 9.
+const SERVER_STATE_SLUG = 'server-state-and-start-up';
+function serverStateLines() {
+  const section = getConventionSection(SERVER_STATE_SLUG);
+  return section?.content ? ['', String(section.content).trim()] : [];
+}
+
 const APP_SERVER_LINES = Object.freeze([
   '',
   'THE APP YOU BOOT: start it with `usernode-run-inloop node server.js &` (or the entry dapp.json declares), never with your',
@@ -3847,6 +3857,7 @@ function buildPrompt({
     ...(on('one_go') ? ONE_GO_LINES : []),
     ...BATCH_STEPS_LINES,
     ...APP_SERVER_LINES,
+    ...(platformRepo ? [] : serverStateLines()),
     ...stageGuidanceLines('build', { firstVersion, guidance, reviewed }),
     '',
     // The rules every on-platform build works under (services/build-contract.js).
@@ -6425,6 +6436,8 @@ module.exports = {
   FIRST_VERSION_SIZE_LINES,
   FIRST_VERSION_ORDER_LINES,
   APP_SERVER_LINES,
+  SERVER_STATE_SLUG,
+  serverStateLines,
   LEAN_PLAN_SCOPE_LINES,
   LEAN_PLAN_ORDER_LINES,
   LEAN_PLAN_DESIGN_LINE,

@@ -1871,6 +1871,11 @@ function wasmRunnerManifest({ namespace, cfg, name, platformUrl, production = fa
               // every app, as a container gets it.
               { name: 'USERNODE_GUEST_JWT_PUBLIC_KEY', valueFrom: { secretKeyRef: { name: secret, key: 'guest-pubkey', optional: true } } },
               { name: 'WASM_TEST_HOOKS', value: !production && process.env.WASM_TEST_HOOKS === '1' ? '1' : '0' },
+              // Production's runners let a switched app call the platform's
+              // addresses for apps (the AI proxy, the platform API, file
+              // storage, groups) with the tokens its pass carries, as its
+              // container would (runner fetch.rs). Previews' never.
+              ...(production ? [{ name: 'WASM_PLATFORM_URL', value: String(platformUrl || '').replace(/\/$/, '') }] : []),
               // Only when set: otherwise the runner's own default applies.
               ...(cfg.wasmWarm == null ? [] : [{ name: 'WASM_WARM', value: String(cfg.wasmWarm) }]),
             ],

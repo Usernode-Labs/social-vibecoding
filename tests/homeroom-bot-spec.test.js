@@ -640,7 +640,12 @@ test('a build of the platform repository runs the suites for what it changed, ne
   for (const line of live.PLATFORM_TEST_NOTE) assert.ok(!/\u2014/.test(line), line);
   const app = live.buildPrompt({ seed: 'SEED', buildNote: 'plan' });
   assert.doesNotMatch(app, /test:changed/, 'an app\'s own instructions decide its tests');
-  assert.equal(platform.replace(`${live.PLATFORM_TEST_NOTE.join('\n')}\n`, ''), app, 'the note is the only difference');
+  // An app's build also carries where its server's state lives (app-conventions.md,
+  // "Server state and start-up"); the platform is no app.
+  const appRules = `${live.serverStateLines().join('\n')}\n`;
+  assert.ok(app.includes(appRules) && !platform.includes(appRules));
+  assert.equal(platform.replace(`${live.PLATFORM_TEST_NOTE.join('\n')}\n`, ''), app.replace(appRules, ''),
+    'the note, and the app\'s server rules, are the only differences');
   // The live path passes it too.
   const src = read('src/services/homeroom-bot.js');
   assert.match(src, /proposalCeiling,\n\s+platformRepo: isPlatformRepo\(app, config\),/);

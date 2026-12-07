@@ -43,6 +43,12 @@ test('an hour alert is one kind at or past its line', () => {
   assert.equal(alerts.hourToken('Not A Kind', 5), null);
 });
 
+test('an app back on Node from Wasm in production is an hour alert at the first one', () => {
+  assert.equal(alerts.KIND_THRESHOLDS.get('wasm_fell_back'), 1);
+  assert.deepEqual(alerts.hourAlerts([{ kind: 'wasm_fell_back', n: 1 }, { kind: 'build_interrupted', n: 1 }]),
+    [{ kind: 'wasm_fell_back', n: 1, detail: 'hour:wasm_fell_back:1' }]);
+});
+
 function sweepPool(counts) {
   const queries = [];
   return {
