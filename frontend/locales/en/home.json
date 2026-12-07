@@ -28,8 +28,8 @@
     "description": "Small heading over the app tiles on Home while a search is active. {{count}} is how many of the viewer's apps match."
   },
   "grid.headingProjects": {
-    "text": "Pinned projects",
-    "description": "Heading over the grid of project tiles on the Home screen under the Standard (WIP) look: the projects this person keeps a tile for. It replaces \"Pinned apps\" there."
+    "text": "Pinned apps",
+    "description": "Heading over the grid of project tiles on the Home screen: the apps this person keeps a tile for (version H, 7 Dec 2026, names them apps again). The same name is used in \"Pin to Home\"."
   },
   "grid.headingSearch": {
     "text": "Your projects",
@@ -1274,5 +1274,9 @@
   "foot.link.deleteAccount": {
     "text": "Delete Account",
     "description": "Link to the page about deleting an account in the footer at the bottom of the signed-in Home."
+  },
+  "search.placeholderShort": {
+    "text": "Search apps and communities",
+    "description": "Placeholder of the search field in the blue top bar on a computer (version H), on every signed-in screen. The ⌘K hint is drawn beside it, so it does not name the shortcut."
   }
 }

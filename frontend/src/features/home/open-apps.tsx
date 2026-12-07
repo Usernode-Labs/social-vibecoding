@@ -15,8 +15,8 @@
  *   * FEATURED, a sideways row of picture cards, what an admin featured in
  *     their order, of the chosen kind, left out while a search is typed. A
  *     card's foot says how lively it is in words, "3 changes live this week"
- *     or else "12 active this week", with no status dot (AGENTS.md: a dot
- *     only when something is wrong);
+ *     or else "12 active this week", behind H's still green dot (asked for
+ *     on 7 Dec 2026, AGENTS.md);
  *   * MORE APPS, every other community of the kind in the chosen sort, as a
  *     sheet of rows two across from 768px and one on a phone, eight to a
  *     page with "1–8 of 40" over it and page numbers under it. While a
@@ -88,7 +88,16 @@ export function mostActive(apps: readonly GuestApp[], n = MOST_ACTIVE): GuestApp
 }
 
 /** Four drawn faces for the people box (app.css draws each from its tone): placeholders, never a person's picture. */
-const FACES = ['#3c7bd8', '#a9cf97', '#f6b8cf', '#ffee6f'];
+/** Version H's pastel panels for a featured project with no picture, in turn. */
+const TINTS = ['#e5f0fc', '#e8f3e2', '#fff6ac', '#fde7dc', '#ece8fb'];
+
+/** Four drawn people for the month's box: ground, skin, hair and shirt. Pictures, not anybody's face. */
+const FACES = [
+  { bg: '#3c7bd8', skin: '#f1c7a1', hair: '#3a2418', shirt: '#ffee6f' },
+  { bg: '#a9cf97', skin: '#8d5a3b', hair: '#15140f', shirt: '#fffeea' },
+  { bg: '#f6b8cf', skin: '#f6d5b8', hair: '#c4672f', shirt: '#3c7bd8' },
+  { bg: '#ffee6f', skin: '#c48a62', hair: '#4a3020', shirt: '#e86a4a' },
+];
 
 export function OpenApps({ apps, all, failed = false, query, canCreate, onCreate, onRetry }: {
   /** The directory less what is on this Home, or null while it loads. */
@@ -147,7 +156,7 @@ export function OpenApps({ apps, all, failed = false, query, canCreate, onCreate
     <span className="wip-sort" data-home-join-sort-box="">
       <Select
         variant="plain"
-        className="w-auto min-h-11"
+        className="w-auto"
         aria-label={t('home:join.sort.label')}
         data-home-join-sort=""
         value={sort}
@@ -295,7 +304,12 @@ export function OpenApps({ apps, all, failed = false, query, canCreate, onCreate
             const live = liveLine(app, t);
             return (
               <li key={app.slug} className="home-h-fcard" data-guest-featured={app.slug} data-guest-lead="">
-                <GuestCover app={app} className="home-h-fcover" />
+                {app.illustration_url ? (
+                  <GuestCover app={app} className="home-h-fcover" />
+                ) : (
+                  // H draws a project with no picture as a plain pastel panel, its icon only in the line below.
+                  <span className="home-h-fcover home-h-ftint" style={{ '--home-h-tint': TINTS[i % TINTS.length] } as CSSProperties} aria-hidden="true" />
+                )}
                 <div className="home-h-fwords">
                   <span className="home-h-who">
                     <GuestIcon app={app} size="md" eager={i < 4} className="home-h-ic" />
@@ -345,7 +359,7 @@ export function OpenApps({ apps, all, failed = false, query, canCreate, onCreate
           {month && month.contributors > 1 ? (
             <div className="home-h-people" data-home-h-people="">
               <span className="home-h-faces">
-                {FACES.map((tone) => <span key={tone} className="home-h-face" style={{ '--home-h-face': tone } as CSSProperties} />)}
+                {FACES.map((f) => <span key={f.bg} className="home-h-face" style={{ '--face-bg': f.bg, '--face-skin': f.skin, '--face-hair': f.hair, '--face-shirt': f.shirt } as CSSProperties} />)}
               </span>
               <b className="home-h-people-big">{t('home:open.people', { count: month.contributors, n: fmt(month.contributors) })}</b>
               <span className="home-h-row-sub">{t('home:open.changes', { count: month.changes, n: fmt(month.changes) })}</span>

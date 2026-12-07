@@ -158,7 +158,8 @@ test('the fake and the wallpaper paint the same washes', () => {
   for (const w of wallpapers) assert.match(w, /var\(--home-grain\)[^,]*,\s*var\(--home-washes\)$/);
   assert.equal(wallpapers.filter((w) => !/home-star/.test(w)).length, 1, 'one leaves the star out');
   const washes = [...css.matchAll(/--home-washes:\s*([\s\S]*?);/g)].map((m) => m[1]);
-  assert.equal(washes.length, 4, 'each variant defines its washes');
+  // Four variants, and version H's ground under its bar and menu (7 Dec 2026).
+  assert.equal(washes.length, 5, 'each variant defines its washes');
   for (const w of washes) {
     assert.doesNotMatch(w, /home-star|home-grain/, 'no star or grain: a blur erased both');
     assert.match(w, /var\(--home-ground\)$/, 'the ground colour closes the list');

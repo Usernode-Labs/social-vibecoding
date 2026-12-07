@@ -32,7 +32,7 @@ export function HomeFooter() {
   return (
     <footer id="home-footer" className="home-h-foot">
       <div className="home-h-foot-top">
-        <img className="home-h-foot-logo" src="/brand/homeroom-logotype-black.png" alt={t('home:foot.logo')} width="280" height="73" loading="lazy" />
+        <img className="home-h-foot-logo" src="/brand/homeroom-logotype-silver.webp" alt={t('home:foot.logo')} width="1240" height="310" loading="lazy" />
         <p className="home-h-foot-motto">{t('home:foot.motto')}</p>
         {canCreate ? (
           <button type="button" className="home-h-foot-cta" data-home-foot-make="" onClick={() => { (window as any).App?.showCreateModal?.(); }}>
@@ -40,13 +40,18 @@ export function HomeFooter() {
           </button>
         ) : null}
       </div>
-      <div className="home-h-hill" aria-hidden="true" />
+      <div className="home-h-hill" aria-hidden="true">
+        <img src="/brand/landing-people.webp" alt="" width="572" height="410" loading="lazy" />
+      </div>
       <div className="home-h-band">
-        <nav className="home-h-band-row" aria-label={t('home:foot.social')}>
-          {SOCIAL.map(([key, href]) => (
-            <a key={key} href={href} target="_blank" rel="noopener noreferrer">{t(key)}</a>
-          ))}
-        </nav>
+        <div className="home-h-band-row home-h-band-top">
+          <img className="home-h-band-logo" src="/brand/homeroom-logotype-black.png" alt="" width="108" height="28" loading="lazy" />
+          <nav className="home-h-band-links" aria-label={t('home:foot.social')}>
+            {SOCIAL.map(([key, href]) => (
+              <a key={key} href={href} target="_blank" rel="noopener noreferrer">{t(key)}</a>
+            ))}
+          </nav>
+        </div>
         <div className="home-h-band-row home-h-band-small">
           <span>{t('home:foot.copyright')}</span>
           <nav aria-label={t('home:foot.legal')} className="home-h-band-legal">

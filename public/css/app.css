@@ -12065,10 +12065,14 @@ html:root #settings-mobile-menu-host .ui-cap button {
   font-family: var(--ed-serif);
   font-weight: 460;
   font-size: 1.125rem;
+  /* Tailwind's text-xs left a 16px line under an 18px serif, and the row's
+     truncate clipped every y and g at the line's foot. */
+  line-height: 1.35;
   letter-spacing: 0;
   text-transform: none;
   color: var(--ed-ink);
 }
+html:root :is(#settings-nav-desktop, #settings-mobile-menu-host) .ui-cap * { line-height: inherit; }
 html:root #settings-nav-desktop > div:not(.sticky) { margin-top: 0.5rem; padding-top: 0.5rem; }
 html:root #settings-nav-desktop .ui-search { background: var(--ed-paper); }
 html:root #settings-section-content :is(#settings-username-section, #settings-email-section, #settings-password-section) .ui-lrow-tx { display: grid; grid-template-columns: 9rem minmax(0, 1fr); gap: 1rem; align-items: center; }
@@ -36948,7 +36952,7 @@ html:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"][data-ws-
    Home is the exception to two of the shell's rules (AGENTS.md, "The
    signed-in Home wears version H"): its section labels are serif headings
    in sentence case, not small caps, and its page is the website's cream. It
-   keeps the rest: a card's live line is words, never a status dot.
+   keeps the rest: a card's live line is words, led by H's still green dot.
    EVERY VALUE IS A TOKEN, --home-h-*, declared once for light and once for
    dark; a dark rule names only --dark-* inks (THE DARK INK CEILING). */
 html:root #home-screen {
@@ -36964,24 +36968,36 @@ html:root #home-screen {
   --home-h-sun-ink: #15140f;
   --home-h-tag-ink: #1d6b36;
   --home-h-tag-bg: rgb(44 154 75 / 0.09);
-  --home-h-dots: rgb(18 26 14 / 0.08);
+  --home-h-dot: #2c9a4b;
+  --home-h-dots: rgb(18 26 14 / 0.05);
+  --home-h-dots-2: rgb(18 26 14 / 0.033);
   --home-h-wash:
-    radial-gradient(38% 34% at 10% 6%, rgb(120 184 242 / 0.45), transparent 72%),
-    radial-gradient(34% 30% at 92% 14%, rgb(246 196 216 / 0.5), transparent 72%),
-    radial-gradient(46% 40% at 58% 52%, rgb(255 241 140 / 0.34), transparent 72%),
-    radial-gradient(40% 36% at 8% 88%, rgb(169 207 151 / 0.36), transparent 72%),
-    radial-gradient(36% 32% at 92% 86%, rgb(207 230 255 / 0.5), transparent 72%);
+    radial-gradient(38% 34% at 10% 6%, rgb(120 184 242 / 0.55), transparent 72%),
+    radial-gradient(34% 30% at 92% 14%, rgb(246 196 216 / 0.6), transparent 72%),
+    radial-gradient(46% 40% at 58% 52%, rgb(255 241 140 / 0.42), transparent 72%),
+    radial-gradient(40% 36% at 8% 88%, rgb(169 207 151 / 0.42), transparent 72%),
+    radial-gradient(36% 32% at 92% 86%, rgb(207 230 255 / 0.6), transparent 72%);
+  --home-h-range: #565c53;
+  --home-h-pill: rgb(21 20 15 / 0.05);
+  --home-h-arrow-line: rgb(18 26 14 / 0.25);
+  --home-h-motto: rgb(18 26 14 / 0.4);
+  --home-h-arrow-bg: #ffffff;
+  --home-h-arrow-ink: #15140f;
   --home-h-serif: 'Source Serif 4', Georgia, 'Times New Roman', serif;
   background-color: var(--home-h-paper);
-  background-image: radial-gradient(var(--home-h-dots) 0.7px, transparent 1px), var(--home-h-wash);
-  background-size: 7px 7px, auto;
+  background-image: radial-gradient(var(--home-h-dots) 0.7px, transparent 1px), radial-gradient(var(--home-h-dots-2) 0.6px, transparent 0.9px), var(--home-h-wash);
+  /* One size and place per layer: the two grains, then the wash's five gradients. */
+  background-size: 7px 7px, 11px 11px, 100% 100%, 100% 100%, 100% 100%, 100% 100%, 100% 100%;
+  background-position: 0 0, 3px 5px, 0 0, 0 0, 0 0, 0 0, 0 0;
+  background-repeat: repeat, repeat, no-repeat, no-repeat, no-repeat, no-repeat, no-repeat;
+  background-attachment: fixed;
   color: var(--home-h-ink);
 }
 html:root.dark #home-screen {
   --home-h-paper: #131318;
   --home-h-ink: var(--dark-cream-ink);
-  --home-h-soft: rgb(229 228 213 / 0.82);
-  --home-h-mut: rgb(229 228 213 / 0.62);
+  --home-h-soft: #d9d8c6;
+  --home-h-mut: #a09f92;
   --home-h-card: #1d1d25;
   --home-h-line: rgb(255 254 234 / 0.1);
   --home-h-line-strong: rgb(255 254 234 / 0.24);
@@ -36990,20 +37006,30 @@ html:root.dark #home-screen {
   --home-h-sun-ink: #15140f;
   --home-h-tag-ink: #93dba6;
   --home-h-tag-bg: rgb(44 154 75 / 0.2);
-  --home-h-dots: rgb(255 254 234 / 0.07);
+  --home-h-dot: #5fc47d;
+  --home-h-dots: rgb(255 254 234 / 0.066);
+  --home-h-dots-2: rgb(255 254 234 / 0.04);
   --home-h-wash:
     radial-gradient(38% 34% at 10% 6%, rgb(120 184 242 / 0.1), transparent 72%),
-    radial-gradient(34% 30% at 92% 14%, rgb(246 196 216 / 0.08), transparent 72%),
-    radial-gradient(46% 40% at 58% 52%, rgb(255 241 140 / 0.05), transparent 72%);
+    radial-gradient(34% 30% at 92% 14%, rgb(246 196 216 / 0.11), transparent 72%),
+    radial-gradient(46% 40% at 58% 52%, rgb(255 241 140 / 0.076), transparent 72%),
+    radial-gradient(40% 36% at 8% 88%, rgb(169 207 151 / 0.076), transparent 72%),
+    radial-gradient(36% 32% at 92% 86%, rgb(207 230 255 / 0.11), transparent 72%);
+  --home-h-range: #a09f92;
+  --home-h-pill: rgb(255 254 234 / 0.08);
+  --home-h-arrow-line: rgb(255 254 234 / 0.25);
+  --home-h-motto: rgb(255 254 234 / 0.45);
+  --home-h-arrow-bg: var(--dark-cream-fill);
+  --home-h-arrow-ink: #15140f;
 }
 /* Section labels are headings here: serif, sentence case, no highlighter. */
 html:root #home-screen .home-area-label > span:first-child,
 html:root #home-screen .home-area-label .wip-head-words {
   font-family: var(--home-h-serif);
-  font-size: 1.75rem;
-  line-height: 1.1;
-  font-weight: 460;
-  letter-spacing: -0.03em;
+  font-size: 1.875rem;
+  line-height: 1.05;
+  font-weight: 440;
+  letter-spacing: -0.025em;
   text-transform: none;
   text-decoration: none;
   color: var(--home-h-ink);
@@ -37028,11 +37054,11 @@ html:root #home-screen #home-new-project-top {
 @media (max-width: 767.98px) { .home-h-arrows { display: none; } }
 #home-join-section > .home-area-label > span:first-child { min-width: max-content; }
 .home-h-arrow {
-  width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
-  background: var(--home-h-card); color: var(--home-h-ink);
-  box-shadow: inset 0 0 0 1px var(--home-h-line-strong); cursor: pointer;
+  width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--home-h-arrow-bg); color: var(--home-h-arrow-ink);
+  box-shadow: inset 0 0 0 1px var(--home-h-arrow-line); cursor: pointer;
 }
-.home-h-arrow:hover { background: var(--home-h-hover); }
+.home-h-arrow:hover { filter: brightness(0.96); }
 /* Featured: one sideways row, four cards across a wide page, a card and a
    half on a phone, snapping to each card. */
 html:root #home-screen #home-join-section > .home-h-rail { padding-top: 4px; }
@@ -37074,18 +37100,21 @@ html:root #home-screen #home-join-section > .home-h-rail { scroll-padding-inline
   align-self: flex-start; margin-top: auto; padding: 0 10px; border-radius: 999px;
   font-size: 0.78rem; font-weight: 500; line-height: 24px; white-space: nowrap;
   color: var(--home-h-tag-ink); background: var(--home-h-tag-bg);
+  display: inline-flex; align-items: center; gap: 6px; padding-inline-start: 8px;
 }
-.home-h-ic { width: 36px; height: 36px; border-radius: 10px; flex: none; overflow: hidden; }
+/* H's green dot before the live line (asked for, 7 Dec 2026): still, never pulsing. */
+.home-h-live::before { content: ''; width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--home-h-dot); }
+html:root #home-screen .home-h-ic { width: 36px; height: 36px; border-radius: 10px; flex: none; overflow: hidden; }
 .home-h-ic-sm { width: 24px; height: 24px; border-radius: 7px; flex: none; overflow: hidden; }
 /* More apps and the column beside it. */
 .home-h-split { display: grid; gap: 22px; padding-top: 18px; }
 @media (min-width: 1024px) { .home-h-split { grid-template-columns: minmax(0, 1fr) 248px; align-items: start; } }
 .home-h-listhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 10px; }
 .home-h-cap {
-  margin: 0; font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+  margin: 0; font-size: 0.71875rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
   color: var(--home-h-mut);
 }
-.home-h-range { font-size: 0.8125rem; color: var(--home-h-mut); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.home-h-range { font-size: 0.8125rem; color: var(--home-h-range); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .home-h-sheet {
   background: var(--home-h-card); border-radius: 22px; overflow: hidden;
   box-shadow: inset 0 0 0 1px var(--home-h-line), 0 1px 3px rgb(21 20 15 / 0.06);
@@ -37101,7 +37130,8 @@ html:root #home-screen #home-join-section > .home-h-rail { scroll-padding-inline
 }
 .home-h-row:hover { background: var(--home-h-hover); }
 .home-h-row:has(a:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
-.home-h-row > .home-h-ic { width: 44px; height: 44px; border-radius: 12px; }
+html:root #home-screen .home-h-row > .home-h-ic { width: 44px; height: 44px; border-radius: 12px; }
+.home-h-row .home-h-row-name { font-size: 0.9375rem; letter-spacing: -0.015em; }
 .home-h-row-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .home-h-row-sub {
   display: block; font-size: 0.8125rem; color: var(--home-h-mut);
@@ -37111,7 +37141,7 @@ html:root #home-screen #home-join-section > .home-h-rail { scroll-padding-inline
 @media (max-width: 479.98px) { .home-h-row-members { display: none; } }
 .home-h-open {
   flex: none; height: 32px; padding: 0 14px; border-radius: 999px; display: inline-flex; align-items: center;
-  font-size: 0.84rem; font-weight: 500; color: var(--home-h-ink); box-shadow: inset 0 0 0 1px var(--home-h-line-strong);
+  font-size: 0.84375rem; font-weight: 500; color: var(--home-h-ink); box-shadow: inset 0 0 0 1px var(--home-h-line-strong);
 }
 .home-h-make {
   width: 100%; display: flex; align-items: center; gap: 14px; padding: 14px 18px; border: 0; cursor: pointer;
@@ -37129,10 +37159,11 @@ html:root #home-screen #home-join-section > .home-h-rail { scroll-padding-inline
 .home-h-page, .home-h-page-step {
   height: 36px; min-width: 36px; padding: 0 12px; border: 0; border-radius: 18px; cursor: pointer;
   background: transparent; color: var(--home-h-ink); font: inherit; font-size: 0.875rem; font-weight: 500;
-  box-shadow: inset 0 0 0 1px var(--home-h-line-strong);
+  box-shadow: inset 0 0 0 1px var(--home-h-arrow-line);
 }
 .home-h-page { padding: 0; box-shadow: none; font-weight: 600; }
-.home-h-page[aria-current="page"] { background: var(--home-h-ink); color: var(--home-h-paper); }
+.home-h-page[aria-current="page"] { background: #121a0e; color: #fffeea; }
+html:root.dark .home-h-page[aria-current="page"] { background: var(--home-h-sun); color: #15140f; }
 .home-h-page-step:disabled { opacity: 0.4; cursor: default; }
 .home-h-none { margin: 0; padding: 28px; text-align: center; font-size: 0.9375rem; color: var(--home-h-soft); }
 .home-h-none-link { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; text-decoration: underline; color: var(--home-h-ink); cursor: pointer; }
@@ -37148,11 +37179,16 @@ html:root #home-screen #home-join-section > .home-h-rail { scroll-padding-inline
 }
 .home-h-faces { display: flex; }
 .home-h-face {
-  width: 38px; height: 38px; border-radius: 50%; box-shadow: 0 0 0 3px var(--home-h-card);
+  width: 42px; height: 42px; border-radius: 50%; box-shadow: 0 0 0 3px var(--home-h-card);
+  /* A drawn person, front to back: eyes, cheeks, head, hair behind it, shirt, ground. */
   background:
-    radial-gradient(circle at 50% 40%, #fffeea 0 18%, transparent 19%),
-    radial-gradient(ellipse 34% 30% at 50% 100%, #fffeea 0 98%, transparent 100%),
-    var(--home-h-face, #3c7bd8);
+    radial-gradient(circle at 43% 47%, rgb(21 20 15 / 0.85) 0 3.2%, transparent 4%),
+    radial-gradient(circle at 57% 47%, rgb(21 20 15 / 0.85) 0 3.2%, transparent 4%),
+    radial-gradient(ellipse 7% 3% at 50% 57%, rgb(21 20 15 / 0.55) 0 60%, transparent 100%),
+    radial-gradient(circle at 50% 50%, var(--face-skin) 0 19%, transparent 20%),
+    radial-gradient(ellipse 25% 23% at 50% 42%, var(--face-hair) 0 98%, transparent 100%),
+    radial-gradient(ellipse 36% 26% at 50% 100%, var(--face-shirt) 0 98%, transparent 100%),
+    var(--face-bg);
 }
 .home-h-face + .home-h-face { margin-inline-start: -10px; }
 .home-h-people-big { font-family: var(--home-h-serif); font-weight: 500; font-size: 1.375rem; line-height: 1.05; letter-spacing: -0.03em; }
@@ -37160,23 +37196,25 @@ html:root #home-screen #home-join-section > .home-h-rail { scroll-padding-inline
 :where(html[data-motion="reduce"]) .home-h-fcard { transition: none; }
 :where(html[data-motion="reduce"]) .home-h-fcard:hover { transform: none; }
 /* Home's foot: the logotype, the motto, Build an app, a green hill and the band of links. */
-html:root #home-screen #home-footer { order: 9; padding-inline: 0; margin-inline: calc(-1 * var(--wip-gutter, 12px)); }
+html:root #home-screen #home-footer { order: 9; padding-inline: 0; margin-inline: 0; }
 .home-h-foot { margin-top: 48px; color: var(--home-h-ink); }
-.home-h-foot-top { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 40px 20px 0; text-align: center; }
-.home-h-foot-logo { width: min(360px, 70%); height: auto; }
-html:root.dark .home-h-foot-logo { filter: invert(0.9); }
+.home-h-foot-top { display: flex; flex-direction: column; align-items: center; gap: 18px; padding: 24px 20px 0; text-align: center; }
+.home-h-foot-logo { width: min(620px, 80%); height: auto; }
 .home-h-foot-motto {
-  margin: 0; max-width: 34ch; font-family: ui-monospace, Menlo, monospace; font-size: 0.875rem; line-height: 1.4;
-  font-weight: 500; letter-spacing: -0.02em; text-transform: uppercase; color: var(--home-h-mut);
+  margin: 0; max-width: 42ch; text-wrap: balance; font-family: 'Geist Mono', ui-monospace, Menlo, monospace; font-size: 0.875rem; line-height: 1.4;
+  font-weight: 500; letter-spacing: -0.02em; text-transform: uppercase; color: var(--home-h-motto);
 }
 .home-h-foot-cta {
   height: 46px; padding: 0 24px; border: 0; border-radius: 23px; cursor: pointer; font: inherit; font-weight: 600;
   background: var(--home-h-sun); color: var(--home-h-sun-ink);
   box-shadow: inset 0 0 0 1px var(--home-h-sun-ink), 0 2px 0 var(--home-h-sun-ink);
 }
-.home-h-hill { position: relative; height: 120px; overflow: hidden; margin-top: 24px; }
+.home-h-hill { position: relative; height: 430px; overflow: hidden; margin-top: -10px; }
+.home-h-hill > img { position: absolute; inset-inline-start: 50%; top: 64px; width: min(500px, 86%); height: auto; transform: translateX(-50%); z-index: 1; }
+[dir="rtl"] .home-h-hill > img { transform: translateX(50%); }
+@media (max-width: 767.98px) { .home-h-hill { height: 300px; } .home-h-hill::before { top: 150px; } .home-h-hill > img { top: 40px; } }
 .home-h-hill::before {
-  content: ''; position: absolute; inset-inline-start: 50%; top: 40px; width: 2400px; height: 1200px; margin-inline-start: -1200px; border-radius: 50%;
+  content: ''; position: absolute; inset-inline-start: 50%; top: 200px; width: 2400px; height: 1200px; margin-inline-start: -1200px; border-radius: 50%;
   background: radial-gradient(60% 40% at 50% 10%, #86cf5a 0%, #5fae3d 45%, #4c962f 100%);
 }
 .home-h-band { background: #8dbd77; color: #121a0e; padding: 22px 22px 26px; display: flex; flex-direction: column; gap: 18px; }
@@ -37185,10 +37223,298 @@ html:root.dark .home-h-band { background: #2f5627; color: var(--dark-cream-ink);
 .home-h-band-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 20px; }
 .home-h-band a { color: inherit; text-decoration: none; }
 .home-h-band a:hover { text-decoration: underline; }
-.home-h-band > .home-h-band-row:first-child { justify-content: flex-start; gap: 12px 24px; font-size: 1rem; padding-bottom: 18px; border-bottom: 1px solid color-mix(in srgb, currentColor 35%, transparent); }
+.home-h-band > .home-h-band-row:first-child { gap: 12px 24px; padding-bottom: 26px; border-bottom: 1px solid color-mix(in srgb, currentColor 35%, transparent); }
+.home-h-band-logo { height: 28px; width: auto; }
+html:root.dark .home-h-band-logo { filter: invert(0.9); }
+.home-h-band-links { display: flex; flex-wrap: wrap; gap: 10px 24px; font-size: 1.0625rem; }
 .home-h-band-small { font-size: 0.875rem; opacity: 0.8; }
 .home-h-band-legal { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+/* The bar's search and New project are drawn only from 768px, beside the menu (below). */
+.header-h-tools { display: none; }
+.header-h-find { display: none; }
+/* H's PHONE BAR (7 Dec 2026): the blue bar a little taller (56px, H's own),
+   its logotype 28px tall, a hairline edge under it, a search glyph before
+   the bell, and every control a 44px target. The bottom tab bar stays. */
+@media (max-width: 767.98px) {
+  html:root:not([data-community-tint]):not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header {
+    min-height: calc(var(--platform-safe-top, 0px) + 56px);
+    box-shadow: 0 1px 0 rgb(21 20 15 / 0.16);
+  }
+  html:root:not([data-community-tint]):not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #header-title-name > svg { height: 28px; width: auto; }
+  html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header .header-h-tools { display: flex; flex: none; align-items: center; }
+  html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)) #platform-header .header-h-tools > :is(.header-h-search, .header-h-new) { display: none; }
+  html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header .header-h-find {
+    display: grid; place-items: center; width: 44px; height: 44px; margin-block: -8px; padding: 0;
+    border: 0; background: none; color: inherit; cursor: pointer;
+  }
+  .header-h-find-glyph { width: 22px; height: 22px; }
+  html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header :is(#notifications-btn, #platform-mark-btn) { min-height: 44px; margin-block: -8px; }
+  html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #notifications-btn { min-width: 44px; }
+}
+/* ── H'S GROUND ON EVERY SIGNED-IN SCREEN ──────────────────────────────────
+   The bar and the see-through menu stand on one wall: the cream (or the
+   dark's #131318) with H's five washes and two grains, the same as Home's.
+   The shell's wallpaper is star, grain, then --home-washes; while the menu
+   is up the star and grain are off and the washes are H's, so the ground no longer changes from page
+   to page under the same bar. Each layer is `<image> <position> / <size>
+   <repeat>`, the colour on the last, as the wallpaper's shorthand needs. */
+html:root {
+  --h-wall-paper: #fffeea;
+  --h-wall-dots: rgb(18 26 14 / 0.05);
+  --h-wall-dots-2: rgb(18 26 14 / 0.033);
+  --h-wall-a: 0.55; --h-wall-b: 0.6; --h-wall-c: 0.42; --h-wall-d: 0.42; --h-wall-e: 0.6;
+}
+html:root.dark {
+  --h-wall-paper: #131318;
+  --h-wall-dots: rgb(255 254 234 / 0.066);
+  --h-wall-dots-2: rgb(255 254 234 / 0.04);
+  --h-wall-a: 0.1; --h-wall-b: 0.11; --h-wall-c: 0.076; --h-wall-d: 0.076; --h-wall-e: 0.11;
+}
+html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) {
+  --home-star: none;
+  --home-grain: none;
+  --home-ground: var(--h-wall-paper);
+  --home-washes:
+    radial-gradient(var(--h-wall-dots) 0.7px, transparent 1px) 0 0 / 7px 7px repeat,
+    radial-gradient(var(--h-wall-dots-2) 0.6px, transparent 0.9px) 3px 5px / 11px 11px repeat,
+    radial-gradient(38% 34% at 10% 6%, rgb(120 184 242 / var(--h-wall-a)), transparent 72%) 0 0 / 100% 100% no-repeat,
+    radial-gradient(34% 30% at 92% 14%, rgb(246 196 216 / var(--h-wall-b)), transparent 72%) 0 0 / 100% 100% no-repeat,
+    radial-gradient(46% 40% at 58% 52%, rgb(255 241 140 / var(--h-wall-c)), transparent 72%) 0 0 / 100% 100% no-repeat,
+    radial-gradient(40% 36% at 8% 88%, rgb(169 207 151 / var(--h-wall-d)), transparent 72%) 0 0 / 100% 100% no-repeat,
+    radial-gradient(36% 32% at 92% 86%, rgb(207 230 255 / var(--h-wall-e)), transparent 72%) 0 0 / 100% 100% no-repeat var(--home-ground);
+}
 
+/* ── THE TOP BAR AND THE MENU, VERSION H (7 Dec 2026) ─────────────────────
+   From 768px, signed in, the top bar is version H's full-width band: the
+   panel's sky blue from the window's left edge, Homeroom's logotype at its
+   start, the search and New project in it (features/header/header-search.tsx),
+   then the bell and the menu. The menu starts under it and is drawn
+   see-through on the page's cream, with today's rows (Home, Communities,
+   Messages, Recents, You). A phone keeps its two blue bars; the admin
+   console, a community's own tint and a running app's tone keep their bar.
+   EVERY VALUE IS A TOKEN, --h-*, declared here for light and for dark. */
+@media (min-width: 768px) {
+  html:root {
+    --h-bar-h: 64px;
+    --h-bar-bg: #3090e1;           /* H keeps the same sky in the dark */
+    --h-bar-ink: #0b0b08;          /* the bar's words and icons are dark ink, as H's links are */
+    --h-bar-logo: rgb(255 255 255);/* the logotype alone is white */
+    --h-bar-edge: 0 1px 0 rgb(21 20 15 / 0.16);
+    --wip-nav-w: 264px;
+    --h-field-bg: rgb(255 255 255);
+    --h-field-ink: #15140f;
+    --h-field-mut: #75746a;
+    --h-key-bg: rgb(21 20 15 / 0.06);
+    --h-key-ink: #45443a;
+    --h-field-line: transparent;
+    --h-field-shadow: 0 1px 2px rgb(11 59 107 / 0.2);
+    --h-bar-ink-2: rgb(11 11 8 / 0.8);
+    --h-bar-ink-3: rgb(11 11 8 / 0.72);
+    --h-font: 'Geist', ui-sans-serif, system-ui, sans-serif;
+    --h-menu-bg: rgb(255 254 234 / 0.72);
+    --h-menu-ink: #45443a;
+    --h-menu-ink-strong: #15140f;
+    --h-menu-icon: #75746a;
+    --h-menu-faint: #75746a;
+    --h-menu-hover: rgb(21 20 15 / 0.045);
+    --h-menu-on-bg: rgb(255 255 255);
+    --h-menu-on-edge: inset 0 0 0 1px rgb(21 20 15 / 0.09), 0 1px 3px rgb(21 20 15 / 0.06);
+    --h-menu-line: rgb(21 20 15 / 0.09);
+    --h-sun: #ffee6f;
+    --h-sun-ink: #15140f;
+  }
+  html:root.dark {
+    --h-menu-bg: rgb(19 19 24 / 0.85);
+    --h-menu-ink: var(--dark-cream-ink);
+    --h-menu-ink-strong: var(--dark-cream-ink);
+    --h-menu-icon: rgb(255 254 234 / 0.6);
+    --h-menu-faint: rgb(255 254 234 / 0.6);
+    --h-menu-hover: rgb(255 254 234 / 0.06);
+    --h-menu-on-bg: #262731;
+    --h-menu-on-edge: inset 0 0 0 1px rgb(255 254 234 / 0.12);
+    --h-menu-line: rgb(255 254 234 / 0.1);
+    --h-sun: var(--dark-sun);
+    /* H's dark bar is a night blue, its field a see-through light one. */
+    --h-bar-bg: #1b2a4e;
+    --h-bar-ink: var(--dark-cream-ink);
+    --h-bar-ink-2: rgb(255 254 234 / 0.8);
+    --h-bar-ink-3: rgb(255 254 234 / 0.66);
+    --h-bar-edge: 0 1px 0 rgb(0 0 0 / 0.4);
+    --h-field-bg: rgb(255 254 234 / 0.08);
+    --h-field-line: rgb(255 254 234 / 0.16);
+    --h-field-ink: var(--dark-cream-ink);
+    --h-field-mut: rgb(255 254 234 / 0.6);
+    --h-key-bg: rgb(255 254 234 / 0.1);
+    --h-key-ink: rgb(255 254 234 / 0.75);
+    --h-field-shadow: none;
+  }
+  /* The bar: blue from edge to edge, over the menu. */
+  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header {
+    --brand-ink: var(--h-bar-ink);
+    --brand-tint: rgb(255 255 255 / 0.18);
+    --brand-line: rgb(255 255 255 / 0.4);
+    --text-primary: var(--h-bar-ink);
+    --text-secondary: var(--h-bar-ink-2);
+    --text-muted: var(--h-bar-ink-3);
+    font-family: var(--h-font);
+    --lit-ink: var(--h-bar-ink);
+    min-height: var(--h-bar-h);
+    padding-block: 0;
+    margin-bottom: 0;
+    padding-inline-start: calc(var(--wip-nav-w) + 1rem);
+    padding-inline-end: 24px;
+    background: var(--h-bar-bg);
+    color: var(--h-bar-ink);
+    border-radius: 0;
+    box-shadow: var(--h-bar-edge);
+    clip-path: none;
+  }
+  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)) #platform-header#platform-header::before,
+  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)) #platform-header#platform-header::after { content: none !important; }
+  /* Homeroom's logotype at the bar's start, after the fold button: a link Home. */
+  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header .admin-header-home {
+    display: block;
+    position: absolute;
+    inset-inline-start: 60px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 124px;
+    height: 28px;
+    background: var(--h-bar-logo);
+    -webkit-mask: url('/brand/homeroom-logotype-black.png') left center / contain no-repeat;
+    mask: url('/brand/homeroom-logotype-black.png') left center / contain no-repeat;
+  }
+  html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)) #platform-header #sidebar-toggle { top: 50%; transform: translateY(-50%); color: var(--h-bar-ink); }
+  /* The page's name keeps only the room its words take, so the search starts
+     at the page's edge as in H; on Home it has no words and no width. */
+  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #header-title { flex: 0 1 auto; max-width: 28%; }
+  /* H's bar names no page: the search starts at the same place on every screen.
+     A project's page keeps its name there, which is its switcher. */
+  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):not(:has(#app-view:not(.hidden))) #platform-header #header-title { display: none; }
+  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #header-title:empty { display: none; }
+  /* The search and New project: drawn only here. */
+  html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header .header-h-tools {
+    display: flex; align-items: center; gap: 12px; flex: 1 1 auto; min-width: 0;
+  }
+  .header-h-search {
+    position: relative; display: flex; align-items: center; flex: 0 1 560px; min-width: 180px; height: 40px;
+    padding-inline: 40px 10px; border-radius: 12px; background: var(--h-field-bg); color: var(--h-field-ink);
+    box-shadow: inset 0 0 0 1px var(--h-field-line), var(--h-field-shadow); cursor: text;
+  }
+  .header-h-search:focus-within { box-shadow: inset 0 0 0 1px var(--h-field-line), var(--h-field-shadow), 0 0 0 2px var(--h-sun); }
+  .header-h-search-glyph { position: absolute; inset-inline-start: 14px; width: 18px; height: 18px; color: var(--h-field-mut); }
+  .header-h-search > input {
+    flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent;
+    font: inherit; font-size: 0.90625rem; color: var(--h-field-ink);
+  }
+  .header-h-search > input::placeholder { color: var(--h-field-mut); }
+  .header-h-search > input::-webkit-search-cancel-button { -webkit-appearance: none; }
+  .header-h-search-key {
+    flex: none; padding: 3px 7px; border-radius: 7px; font: inherit; font-size: 0.71875rem; font-weight: 500;
+    color: var(--h-key-ink); background: var(--h-key-bg);
+  }
+  .header-h-new {
+    margin-inline-start: auto; flex: none; display: inline-flex; align-items: center; gap: 7px;
+    height: 40px; padding: 0 18px; border: 0; border-radius: 999px; cursor: pointer;
+    font: inherit; font-size: 0.90625rem; font-weight: 600; white-space: nowrap;
+    background: var(--h-sun); color: var(--h-sun-ink);
+    box-shadow: inset 0 0 0 1px var(--h-sun-ink), 0 1px 0 var(--h-sun-ink);
+    transition: transform 0.12s;
+  }
+  .header-h-new:hover { transform: translateY(-1px); }
+  .header-h-new-glyph { width: 16px; height: 16px; }
+  /* A project's pause notice hung in the old bar; H's bar is full, so it is a line at the page's top. */
+  html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)) #app-view #dev-forum-scroll#dev-forum-scroll > #dev-code-pause-notice#dev-code-pause-notice#dev-code-pause-notice { position: relative; inset: auto; z-index: auto; height: auto; padding: 8px var(--wip-gutter, 12px) 0; display: block; pointer-events: auto; }
+  html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)) #app-view #dev-forum-scroll#dev-forum-scroll > #dev-code-pause-notice#dev-code-pause-notice#dev-code-pause-notice > [data-code-pause] { max-width: none; margin-top: 0; }
+  /* Home's own search row is the bar's now. */
+  html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)) #home-screen #home-search-bar { display: none; }
+  /* The menu: under the bar, see-through on the cream, today's rows. */
+  html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) > #platform-tabs {
+    --wip-nav-ink: var(--h-menu-ink);
+    --wip-nav-ink-strong: var(--h-menu-ink-strong);
+    --wip-nav-mut: var(--h-menu-faint);
+    --wip-nav-faint: var(--h-menu-faint);
+    --wip-nav-hover: var(--h-menu-hover);
+    --wip-nav-on-bg: var(--h-menu-on-bg);
+    --wip-nav-on-ink: var(--h-menu-ink-strong);
+    --wip-nav-foot-line: var(--h-menu-line);
+    --wip-nav-count-bg: var(--h-menu-ink-strong);
+    --wip-nav-count-ink: var(--h-field-bg);
+    --wip-nav-row-h: 38px;
+    --wip-nav-row-radius: 10px;
+    --wip-nav-row-pad: 12px;
+    --wip-nav-row-gap: 11px;
+    --wip-nav-row-space: 2px;
+    --wip-nav-pad: 14px;
+    --wip-nav-ic-size: 18px;
+    --wip-nav-size: 0.90625rem;
+    --wip-nav-head-size: 0.71875rem;
+    top: calc(var(--browser-banner-h, 0px) + var(--h-bar-h));
+    font-family: var(--h-font);
+    padding-top: 22px;
+    padding-bottom: 28px;
+    background: var(--h-menu-bg); /* see-through, no blur: the shell draws none (tests/no-glass-one-scheme) */
+    box-shadow: inset -1px 0 0 var(--h-menu-line);
+  }
+  /* H's rows: plain words in the soft ink, the place you are on a white card in the strong ink. */
+  html:root body:not(:has(#admin-screen:not(.hidden))) > #platform-tabs :is(.platform-tab, .platform-rail-community) { font-weight: 400; color: var(--h-menu-ink); }
+  html:root body:not(:has(#admin-screen:not(.hidden))) > #platform-tabs :is(.platform-tab, .platform-rail-community, .dev-ws-place, .platform-rail-sub)[aria-current="page"] { font-weight: 600; color: var(--h-menu-ink-strong); background: var(--h-menu-on-bg); }
+  html:root body:not(:has(#admin-screen:not(.hidden))) > #platform-tabs .platform-tab-glyph { color: var(--h-menu-icon); }
+  html:root body:not(:has(#admin-screen:not(.hidden))) > #platform-tabs :is(.platform-rail-head, .platform-rail-head-label, .platform-side-apps-head) {
+    font-size: 0.71875rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--h-menu-faint);
+  }
+  html:root body > #platform-tabs:not(.platform-tabs-peek)::before { content: none; }
+  html:root #platform-tabs :is(.platform-tab, .platform-rail-community:not([data-rail-open]), .dev-ws-place, .platform-rail-sub)[aria-current="page"] { box-shadow: var(--h-menu-on-edge); }
+  /* No rounded page corners: the menu is the page's own ground now. */
+  html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden):not(.platform-tabs-peek)):not(:has(#platform-header.hidden))::after { content: none; }
+}
+
+/* Version H's finishing touches on Home (7 Dec 2026). */
+/* H's page is a 1160px column. */
+/* H's 1160px column. Two of the column's sections are `display: contents`,
+   so no max-width can hold them: the column pads itself instead, measured
+   against #home-body's width, and the footer reaches back over that padding
+   and the screen's 24px gutter to bleed to the page's edges. */
+@media (min-width: 768px) {
+  html:root #home-screen #home-body { container-type: inline-size; }
+  html:root #home-screen .home-main { --home-h-side: max(0px, calc((100cqw - 1160px) / 2)); padding-inline: var(--home-h-side); }
+  html:root #home-screen #home-footer { margin-inline: calc(-1 * var(--home-h-side) - 24px); margin-bottom: -1.5rem; }
+}
+/* Pinned projects says nothing until something is pinned. */
+html:root #home-screen #home-apps-section:not(:has(#app-list > *)) { display: none; }
+/* The sort is a grey filled pill, as H draws it. */
+html:root #home-screen #home-join-section .wip-sort > select {
+  height: 36px; min-height: 36px; border-radius: 10px; padding-inline: 12px 32px; background-color: var(--home-h-pill); box-shadow: none;
+  font-size: 0.84375rem; font-weight: 500; color: var(--home-h-soft);
+}
+html:root #home-screen #home-join-section .wip-sort { color: var(--home-h-soft); }
+/* An emoji tile in the dark is a cream tile: some emoji (♟️) are drawn in black and vanish on a dark one. */
+html:root.dark #home-screen .app-icon-tile[data-icon="emoji"] { background: var(--dark-cream-fill); }
+/* Open apps' kind chips, as H draws them: a thin ink outline, the one picked filled in ink. */
+html:root #home-screen #home-join-section [data-home-join-kind] {
+  min-height: 38px; height: 38px; padding-inline: 16px; font-size: 0.875rem; font-weight: 500;
+  background: var(--home-h-card); color: var(--home-h-ink); box-shadow: inset 0 0 0 1px var(--home-h-arrow-line); border: 0;
+}
+html:root #home-screen #home-join-section [data-home-join-kind][aria-pressed="true"] { background: #121a0e; color: #fffeea; box-shadow: inset 0 0 0 1px #121a0e; }
+html:root.dark #home-screen #home-join-section [data-home-join-kind] { background: transparent; }
+html:root.dark #home-screen #home-join-section [data-home-join-kind][aria-pressed="true"] { background: var(--dark-cream-ink); color: #15140f; box-shadow: none; }
+/* Home's own search field (a phone's, under the bar): H's field, radius 12 with a soft shadow. */
+html:root #home-screen #home-search-input { border-radius: 12px; border-color: transparent; background: var(--home-h-card); box-shadow: 0 1px 2px rgb(11 59 107 / 0.2); }
+/* A featured project with no picture: H's plain pastel panel (open-apps.tsx
+   passes the tint); in the dark the same tint, deep in the card's colour. */
+.home-h-ftint { display: block; background: var(--home-h-tint); }
+html:root.dark .home-h-ftint { background: color-mix(in srgb, var(--home-h-tint) 42%, #2a2b3a); }
+/* No challenge open: a card with a star in a sun disc, not a bare line. */
+html:root #home-screen .home-challenges-note {
+  position: relative; min-height: 76px; padding-inline-start: 72px;
+  background: var(--home-h-card); box-shadow: inset 0 0 0 1px var(--home-h-line);
+}
+html:root #home-screen .home-challenges-note::before {
+  content: '★'; position: absolute; inset-inline-start: 18px; top: 50%; transform: translateY(-50%);
+  width: 40px; height: 40px; border-radius: 999px; display: grid; place-items: center;
+  font-size: 1.1rem; color: var(--home-h-sun-ink); background: var(--home-h-sun);
+  box-shadow: inset 0 0 0 1px var(--home-h-sun-ink);
+}
 /* ══ ONE THREAD, EVERY STEP (4 Dec 2026) ══
    A private thread with Homeroom bot holds a change's whole story, so its
    page says where each change stands and what can be done about it:

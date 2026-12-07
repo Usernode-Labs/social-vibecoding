@@ -940,11 +940,19 @@ carry most of them.
   Build a new app as its last row, and from 1024px Most active this week and
   the month's figures beside it (the directory's own `month`), then the
   footer (`home-footer.tsx`). A card's live line is words ("3 changes live
-  this week"), never a status dot. One block of `public/css/app.css` ("THE
+  this week") behind H's green dot, which stays still (asked for on 7 Dec
+  2026). One block of `public/css/app.css` ("THE
   SIGNED-IN HOME, VERSION H") draws it from `--home-h-*` tokens, in light
   and dark. The Communities page and the signed-out landing keep
-  Communities to join until their own turn. The side panel and the phone's
-  bar wear version H's sky, `--wip-nav-bg: #3090e1`.
+  Communities to join until their own turn. From 768px the top bar is version H's full-width
+  sky band (`--wip-nav-bg: #3090e1`) on every signed-in screen: the logotype,
+  the search (`features/header/header-search.tsx`, which hands its words to
+  `#home-search-input`; Home's own search row is hidden there) and New
+  project, then the bell and the menu; the side menu under it is see-through
+  cream with the same rows, on H's ground (cream, its five washes and
+  grain; #131318 and a night-blue bar in the dark), which every signed-in
+  screen paints through `--home-washes` (app.css "THE TOP BAR AND THE MENU, VERSION H").
+  The phone keeps its two blue bars.
 
 Tests pin the literals where they live (`tests/section-heading-primitives`,
 `tests/nav-tab-bar`, `tests/workshop-screen`), so a change to one of these is
