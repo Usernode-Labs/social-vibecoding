@@ -288,6 +288,9 @@ export const INCIDENT_KIND: Record<string, string> = {
   // incident's own `why` beside it says which, in the refusal's words.
   credit_out: 'Credit or the weekly budget ran out',
   bot_turn_platform: 'Bot turn failed on Homeroom\'s side',
+  // #7516: a filed request's place in the bot's line could not be recorded
+  // with it; the request is kept and the refresh queues it shortly.
+  bot_filing_unqueued: 'A filed request could not be queued',
   // services/wasm-production.js fallBack: an app served from Wasm in
   // production is back on its container; `why` says what failed.
   wasm_fell_back: 'App went back from Wasm to Node',

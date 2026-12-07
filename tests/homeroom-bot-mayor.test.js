@@ -1906,3 +1906,44 @@ test('a decided plan card reads back to the model as what came of it', () => {
   assert.equal(mayor.planHistoryLine({ card, meta: { outcome: { state: 'filed' } } }), null);
   assert.equal(mayor.planHistoryLine({ card: { ...card, args: {} }, meta: { outcome: { state: 'posted' } } }), null, 'never the File it card');
 });
+
+// #7516: a request the bot files from its own thread (a report, or a
+// non-live filing) goes through the same filing step as one filed on the
+// board: the bot's look is owed at filing when it takes it. Gone are the
+// bare wakes that left the request in Needs you for 20 to 30 seconds.
+test('#7516: a report filed from a private thread goes through the board\'s filing step', async () => {
+  const calls = { owes: [], wakes: [] };
+  const botSvc = {
+    owePlatformFiling(_pool, args) { calls.owes.push(args); return Promise.resolve({ owed: true, eventId: 1 }); },
+    noteIssueActivity(args) { calls.wakes.push(args); },
+  };
+  const pool = {
+    async query(sql) {
+      if (/INSERT INTO issues/.test(String(sql))) return { rows: [{ id: 11 }] };
+      return { rows: [] };
+    },
+  };
+  const user = { id: 4, username: 'ada' };
+  const app = { id: 12, slug: 'plant-pal', name: 'Plant pal', repo_url: 'https://github.com/usernode-bot/plant-pal' };
+  const deps = {
+    botSvc,
+    github: {
+      isEnabled: () => true,
+      safeMention: (text) => text,
+      createIssue: async () => ({ number: 41 }),
+    },
+    ws: { sendSystemMessage: async () => {}, pushIssueUpdate: () => {} },
+    notifications: { notifyIssueFiled: () => {} },
+  };
+  const out = await mayor.fileRequest(pool, {}, {
+    user, app, title: 'Two proposals for one request', details: 'The second should not be there.',
+    settings: { mode: 'live', pausedApps: [] },
+    report: { from: { app: 'Plant pal', place: { type: 'thread', ref: 7 }, withUserId: 4 }, pictureIds: [] },
+    deps,
+  });
+  assert.equal(out.issueNumber, 41);
+  assert.deepEqual(calls.owes.map((a) => [a.app.id, a.issueNumber, a.requester.id, a.issue.number, a.issue.title]),
+    [[12, 41, 4, 41, 'Two proposals for one request']],
+    'the report is owed through the one filing step, as any request filed');
+  assert.deepEqual(calls.wakes, [], 'no separate bare wake is needed');
+});
