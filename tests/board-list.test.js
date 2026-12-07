@@ -933,3 +933,94 @@ test('Yours narrows the rows and leaves every shut card as it was: Done keeps it
   assert.deepEqual(d.doneDays(mine, false, now).map((x) => x.n), [1, 1, 0, 0, 0, 0, 0]);
   assert.deepEqual(d.doneRows(mine, false, false, now).lines.map((l) => l.key), ['a', 'b']);
 });
+
+test('a vote saved here settles a board row the read predates (#7510, the card\'s own rule)', () => {
+  const { rowVoteOf } = loadTsx(LIST);
+  const voteCard = (id, n, specs = {}) => {
+    const key = `proposal:${id}`;
+    const actions = [
+      {
+        key: 'yes', label: 'Yes', cls: `gc-vote-btn-yes${specs.yesActive ? ' gc-vote-active' : ''}`,
+        act: { fn: 'castVote', args: [id, 'yes', specs.epoch ?? 2] }, ...(specs.uncounted ? { uncounted: true } : {}),
+        ...(specs.advisory ? { advisory: true } : {}),
+      },
+      {
+        key: 'no', label: 'No', cls: `gc-vote-btn-no${specs.noActive ? ' gc-vote-active' : ''}`,
+        act: { fn: 'castVote', args: [id, 'no', specs.epoch ?? 2] },
+      },
+    ];
+    return {
+      key,
+      col: 'inreview',
+      thread: `c:${id}`,
+      ref: null,
+      row: {
+        t: 'card', key,
+        card: {
+          key, attrs: { 'data-proposal-row': String(id) }, title: { text: key }, actions,
+          pill: { state: { key: 'approvals', yes: 1, no: 0, majority: 3, label: '1/3' } },
+        },
+        brief: brief({ n, stage: 'vote', vote: { yes: 1, need: 3, ask: true } }),
+      },
+    };
+  };
+  const t = (id, values) => (values ? `${id}:${values.yes}` : id);
+  const saved = (vote, epoch = 2) => ({ 9141: { vote, epoch, seq: 1 } });
+  const plain = voteCard(9141, 41);
+  // The row read before the vote: no side, 1 of 3. The saved yes moves both.
+  assert.deepEqual(rowVoteOf(plain, {}, t), { mine: null, yes: 1, need: 3, answered: false });
+  assert.deepEqual(rowVoteOf(plain, saved('yes'), t), { mine: 'yes', yes: 2, need: 3, answered: true });
+  assert.deepEqual(rowVoteOf(plain, saved('no'), t), { mine: 'no', yes: 1, need: 3, answered: true });
+  // A vote at another epoch is a round the row has moved past: it asks again.
+  assert.deepEqual(rowVoteOf(plain, { 9141: { vote: 'yes', epoch: 3, seq: 1 } }, t),
+    { mine: null, yes: 1, need: 3, answered: false });
+  // The row already shows the same side: not counted twice.
+  const saidYes = voteCard(9141, 41, { yesActive: true });
+  assert.deepEqual(rowVoteOf(saidYes, saved('yes'), t), { mine: 'yes', yes: 1, need: 3, answered: true });
+  // An uncounted or advisory vote moves the face, not the count.
+  assert.deepEqual(rowVoteOf(voteCard(9141, 41, { uncounted: true }), saved('yes'), t),
+    { mine: 'yes', yes: 1, need: 3, answered: true });
+  assert.deepEqual(rowVoteOf(voteCard(9141, 41, { advisory: true }), saved('yes'), t),
+    { mine: 'yes', yes: 1, need: 3, answered: true });
+  // Any other row says nothing.
+  assert.equal(rowVoteOf({ ...plain, col: 'inprogress' }, saved('yes'), t), null);
+  assert.equal(rowVoteOf({ ...plain, row: { ...plain.row, brief: brief({ vote: null }) } }, saved('yes'), t), null);
+});
+
+test('a saved vote leaves the List\'s Needs you at once, and its row falls through to In progress (#7510)', () => {
+  const m = loadTsx(MODEL);
+  const entries = m.entriesOf(cols({
+    inreview: [
+      change(9141, 41, { vote: { yes: 1, need: 3, ask: true } }),
+      change(9144, 44, { vote: { yes: 1, need: 3, ask: true } }),
+    ],
+  }));
+  const needs = [
+    { key: 'need:proposal:9141', thread: m.threadOfHref('#app/garden/dev/changes/41', 'garden', entries), vote: true, line: 'L-vote' },
+  ];
+  const answered = new Set(['proposal:9141']);
+  const g = m.groupAll({ entries, needs, answered });
+  assert.deepEqual(keys(g.needs), ['proposal:9144'], 'the answered vote leaves Needs you');
+  assert.deepEqual(keys(g.review), ['proposal:9141'], 'and is In progress, waiting for approval');
+  // Without the set, today's result holds: the tab lists 9141 and the board's own ask 9144.
+  const today = m.groupAll({ entries, needs });
+  assert.deepEqual(keys(today.needs), ['proposal:9141', 'proposal:9144']);
+  assert.deepEqual(keys(today.review), []);
+  // The board's own ask for the same change is dropped too.
+  const boardOnly = m.groupAll({ entries, needs: [], answered });
+  assert.deepEqual(keys(boardOnly.needs), ['proposal:9144']);
+  assert.deepEqual(keys(boardOnly.review), ['proposal:9141']);
+});
+
+test('the List reads the saved-vote store as its cards do (#7510)', () => {
+  const list = read(LIST);
+  assert.match(list, /const savedVotes = useStoreState\(voteSavedStore\);/);
+  const end = list.slice(list.indexOf('const entryEnd ='), list.indexOf('const entryGlyph'));
+  assert.match(end, /const votes = rowVoteOf\(e, savedVotes, t\)!;/);
+  assert.match(list, /const myVoteOf = \(item: Item<Line>\): 'yes' \| 'no' \| null => \(item\.entry \? rowVoteOf\(item\.entry, savedVotes, t\)\?\.mine \?\? null : null\);/);
+  assert.match(list, /const answered = new Set\(entries\.filter\(\(e\) => rowVoteOf\(e, savedVotes, t\)\?\.answered\)\.map\(\(e\) => e\.key\)\);/);
+  // In progress's tag draws the saved vote's count too ("You said yes · 2/3").
+  assert.match(list, /return votes && task\.vote \? \{ \.\.\.task, vote: \{ \.\.\.task\.vote, yes: votes\.yes, need: votes\.need \} \} : task;/);
+  assert.match(list, /task: taskOf\(item\),/);
+  assert.match(list, /const groups = groupAll<Line>\(\{ entries, needs: yourNeeds, filtering, answered \}\);/);
+});

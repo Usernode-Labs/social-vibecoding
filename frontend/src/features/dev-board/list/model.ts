@@ -193,11 +193,17 @@ function rowFor(thread: string, vote: boolean, open: readonly Entry[]): Entry | 
  * `filtering` is the filter bar narrowing the board: then only rows the
  * board still shows are listed, so a need with no row of its own (a private
  * thread) waits for the filter to clear.
+ *
+ * `answered` (7 Dec 2026, #7510) is the entry keys a vote this page just
+ * saved has answered: the board's copy predates the vote, so a row the tab's
+ * list still asks for (or the board still says asks) is In progress already,
+ * exactly as the cards settle from the saved-vote store (#7101).
  */
-export function groupAll<L>({ entries, needs, filtering = false }: {
+export function groupAll<L>({ entries, needs, filtering = false, answered }: {
   entries: readonly Entry[];
   needs: readonly YourNeed<L>[] | null;
   filtering?: boolean;
+  answered?: ReadonlySet<string>;
 }): Groups<L> {
   const kept = onePerThread(entries);
   const open = kept.filter((e) => e.col !== 'done');
@@ -212,7 +218,7 @@ export function groupAll<L>({ entries, needs, filtering = false }: {
       // viewer (they voted a moment ago, or it is being checked again), the
       // row stays where the board has it.
       const vote = entry.row.brief!.vote;
-      if (need.vote && vote && !vote.ask) continue;
+      if (need.vote && vote && (!vote.ask || answered?.has(entry.key))) continue;
       taken.add(entry.key);
       out.needs.push({ key: need.key, entry, line: need.line, end: { kind: 'line' } });
     } else if (!filtering) {
@@ -222,7 +228,7 @@ export function groupAll<L>({ entries, needs, filtering = false }: {
   for (const e of open) {
     if (taken.has(e.key)) continue;
     const b = e.row.brief!;
-    if (b.vote?.ask) {
+    if (b.vote?.ask && !answered?.has(e.key)) {
       taken.add(e.key);
       out.needs.push({ key: e.key, entry: e, line: null, end: { kind: 'vote' } });
     } else if (b.kind === 'request' && b.waits && b.mine && needs === null) {
