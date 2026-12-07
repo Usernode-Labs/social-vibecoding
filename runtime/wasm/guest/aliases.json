@@ -3,6 +3,7 @@
   "express": "adapters/express.js",
   "pg": "adapters/pg.js",
   "jsonwebtoken": "adapters/jsonwebtoken.js",
+  "homeroom/state": "adapters/state.js",
   "cors": "adapters/npm-cors.js",
   "body-parser": "adapters/npm-body-parser.js",
   "cookie-parser": "adapters/npm-cookie-parser.js",

@@ -3,12 +3,15 @@
 //! Waiting calls are run concurrently: the pool's queries as one batch to
 //! the data service, each pinned client's statements in order on its own
 //! connection, outside calls (fetch) at once. Calls that never wait (a file,
-//! a token, random bytes, a digest) are answered on the spot.
+//! a token, random bytes, a digest) are answered on the spot. App state
+//! calls (`st`, state.rs) run in the order the app made them, beside the
+//! others: a `cached` miss may wait for another request's computation.
 
 use crate::data::DataClient;
 use crate::fetch::{FetchCall, Fetcher};
 use crate::identity::Identity;
 use crate::modules::Files;
+use crate::state::{self, Cached, Store, Tenant};
 use bytes::Bytes;
 use ring::{digest, hmac, rand::SecureRandom};
 use serde::Deserialize;
@@ -38,6 +41,28 @@ pub struct Calls {
     pub fetches: u32,
     pub kill_after_commit: bool,
     pub deadline: Instant,
+    /// App state (state.rs), when the request may use it.
+    pub state: Option<StateCtx>,
+    /// The `incr` calls made so far: a resent request's n-th answers as the first's did.
+    incrs: u32,
+}
+
+/// What app state calls need: the store, the pass's app database, and who
+/// is asking (a signed-in person's id; None for a guest or nobody).
+#[derive(Clone)]
+pub struct StateCtx {
+    pub store: Arc<Store>,
+    pub tenant: Tenant,
+    pub user: Option<String>,
+}
+
+impl Drop for Calls {
+    /// The request's `cached` computations end with it: whoever waits on one takes the lead.
+    fn drop(&mut self) {
+        if let Some(s) = &self.state {
+            s.store.request_ended(&s.tenant, self.rid);
+        }
+    }
 }
 
 impl Calls {
@@ -59,6 +84,8 @@ impl Calls {
             fetches: 0,
             kill_after_commit: false,
             deadline,
+            state: None,
+            incrs: 0,
         }
     }
 }
@@ -125,6 +152,7 @@ impl Calls {
         let mut pool_q: Vec<PoolQuery> = vec![];
         let mut clients: BTreeMap<u32, Vec<ClientStep>> = BTreeMap::new();
         let mut fetches: Vec<(usize, FetchCall, Option<Bytes>)> = vec![];
+        let mut states: Vec<StateCall> = vec![];
 
         for (idx, call) in calls.into_iter().enumerate() {
             let mut body: Option<&[u8]> = None;
@@ -153,6 +181,15 @@ impl Calls {
                 "rel" => {
                     let c = call.get("c").and_then(Value::as_u64).unwrap_or(0) as u32;
                     clients.entry(c).or_default().push(ClientStep::Release { idx });
+                }
+                "st" => {
+                    let n = if call.get("o").and_then(Value::as_str) == Some("i") {
+                        self.incrs += 1;
+                        self.incrs
+                    } else {
+                        0
+                    };
+                    states.push(StateCall { idx, call, body: body.map(<[u8]>::to_vec).unwrap_or_default(), n });
                 }
                 "f" => match serde_json::from_value::<FetchCall>(call.clone()) {
                     Ok(f) => {
@@ -193,7 +230,11 @@ impl Calls {
                 async move { (idx, fetcher.fetch(f, body, left).await) }
             })
             .collect();
-        let (pool_out, client_out, fetch_out) = futures::join!(pool_fut, futures::future::join_all(client_futs), futures::future::join_all(fetch_futs));
+        let state_fut = run_state(self.state.clone(), rid, op.clone(), self.deadline, states);
+        let (pool_out, client_out, fetch_out, state_out) = futures::join!(pool_fut, futures::future::join_all(client_futs), futures::future::join_all(fetch_futs), state_fut);
+        for (idx, r) in state_out {
+            rs[idx] = Some(r);
+        }
 
         for (idx, r) in pool_out {
             rs[idx] = Some(r);
@@ -278,6 +319,104 @@ impl Calls {
             other => (json!({ "e": format!("unknown host call {other:?}") }).to_string(), None),
         }
     }
+}
+
+/// An app state call (`k: "st"`): its place in the frame, the call, its body
+/// (a value, as JSON text), and for an `incr` its place among the request's.
+struct StateCall {
+    idx: usize,
+    call: Value,
+    body: Vec<u8>,
+    n: u32,
+}
+
+/// The state calls of one frame, in the order the app made them.
+async fn run_state(ctx: Option<StateCtx>, rid: u64, op: Option<String>, deadline: Instant, calls: Vec<StateCall>) -> Vec<(usize, String)> {
+    let mut out = Vec::with_capacity(calls.len());
+    for c in calls {
+        let r = match &ctx {
+            None => Err("app state is not available here".to_string()),
+            Some(ctx) => state_call(ctx, rid, op.as_deref(), deadline, &c).await,
+        };
+        out.push((c.idx, r.unwrap_or_else(|e| json!({ "e": e }).to_string())));
+    }
+    out
+}
+
+/// The part of a `cached` key that says whose it is, from the verified token
+/// alone: the app cannot name another person's entry.
+fn scope_tag(scope: &str, user: Option<&str>) -> Result<String, String> {
+    match (scope, user) {
+        ("public" | "", _) => Ok("p".into()),
+        ("user", Some(u)) => Ok(format!("u:{u}")),
+        ("signed-in", Some(_)) => Ok("s".into()),
+        ("user" | "signed-in", None) => Ok("g".into()),
+        (other, _) => Err(format!("scope is 'public', 'user' or 'signed-in', not {other:?}")),
+    }
+}
+
+/// A value sent as JSON text.
+fn json_value(body: &[u8]) -> Result<Arc<str>, String> {
+    if serde_json::from_slice::<serde::de::IgnoredAny>(body).is_err() {
+        return Err("a state value is JSON".into());
+    }
+    std::str::from_utf8(body).map(Arc::from).map_err(|_| "a state value is JSON".to_string())
+}
+
+async fn state_call(ctx: &StateCtx, rid: u64, op: Option<&str>, deadline: Instant, c: &StateCall) -> Result<String, String> {
+    let s = |k: &str| c.call.get(k).and_then(Value::as_str).unwrap_or("");
+    let key = s("key");
+    let ttl = || state::ttl_of(c.call.get("ttl").and_then(Value::as_f64));
+    let t = &ctx.tenant;
+    let now = Instant::now();
+    let with_value = |v: Option<Arc<str>>| match v {
+        Some(v) => format!("{{\"v\":{v}}}"),
+        None => "{}".to_string(),
+    };
+    Ok(match s("o") {
+        "g" => with_value(ctx.store.get(t, key, now)?),
+        "s" => {
+            ctx.store.set(t, key, json_value(&c.body)?, ttl()?, now)?;
+            "{}".into()
+        }
+        "d" => {
+            ctx.store.del(t, key)?;
+            "{}".into()
+        }
+        "i" => {
+            let by = c.call.get("by").map_or(Some(1.0), Value::as_f64).ok_or("incr adds a number")?;
+            let once = op.map(|o| (o.to_string(), c.n));
+            format!("{{\"n\":{}}}", state::number_text(ctx.store.incr(t, key, by, ttl()?, once, now)?))
+        }
+        "a" => json!({ "set": ctx.store.set_if_absent(t, key, json_value(&c.body)?, ttl()?, now)? }).to_string(),
+        "l" => {
+            let limit = c.call.get("limit").and_then(Value::as_u64).unwrap_or(100).clamp(1, 1000) as usize;
+            let items: Vec<String> = ctx.store.list(t, s("prefix"), limit, now).into_iter().map(|(k, v)| format!("[{},{v}]", Value::String(k))).collect();
+            format!("{{\"items\":[{}]}}", items.join(","))
+        }
+        "cg" => match ctx.store.cached_get(t, &scope_tag(s("sc"), ctx.user.as_deref())?, key, rid, deadline).await? {
+            Cached::Hit(v) => with_value(Some(v)),
+            Cached::Lead(token) => json!({ "t": token }).to_string(),
+            Cached::Alone => "{}".into(),
+        },
+        "cp" => {
+            let token = c.call.get("t").and_then(Value::as_u64).ok_or("cached: the lead's token is missing")?;
+            let clear = match s("w") {
+                "clear" | "" => true,
+                "keep" => false,
+                other => return Err(format!("onWrite is 'clear' or 'keep', not {other:?}")),
+            };
+            let scope = scope_tag(s("sc"), ctx.user.as_deref())?;
+            json!({ "stored": ctx.store.cached_put(t, &scope, key, token, json_value(&c.body)?, ttl()?, clear, now)? }).to_string()
+        }
+        "cf" => {
+            if let Some(token) = c.call.get("t").and_then(Value::as_u64) {
+                ctx.store.cached_fail(t, &scope_tag(s("sc"), ctx.user.as_deref())?, key, token);
+            }
+            "{}".into()
+        }
+        other => return Err(format!("unknown state operation {other:?}")),
+    })
 }
 
 /// The pool's queries: one frame (a batch when several).
@@ -415,6 +554,20 @@ mod tests {
         assert!(!is_read("INSERT INTO t VALUES (1)"));
         assert!(!is_read("SELECT * FROM t WHERE id = $1 FOR UPDATE OF t"));
         assert_eq!(first_word("-- c\nCOMMIT"), "COMMIT");
+    }
+
+    #[test]
+    fn state_scopes_come_from_the_verified_token() {
+        assert_eq!(scope_tag("public", Some("7")).unwrap(), "p");
+        assert_eq!(scope_tag("", None).unwrap(), "p");
+        assert_eq!(scope_tag("user", Some("7")).unwrap(), "u:7");
+        assert_eq!(scope_tag("user", None).unwrap(), "g");
+        assert_eq!(scope_tag("signed-in", Some("7")).unwrap(), "s");
+        assert_eq!(scope_tag("signed-in", None).unwrap(), "g");
+        assert!(scope_tag("members", Some("7")).is_err());
+        assert!(json_value(b"{\"a\":[1]}").is_ok());
+        assert!(json_value(b"{bad").is_err());
+        assert!(json_value(b"").is_err());
     }
 
     #[test]
