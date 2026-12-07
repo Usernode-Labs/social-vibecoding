@@ -2518,6 +2518,9 @@ html:root .messages-message.messages-message-end .messages-message-author { flex
   background: var(--dc-sheet-solid, #fff); border-radius: 20px; box-shadow: inset 0 0 0 1px var(--app-sheet-line);
 }
 .messages-design-stage { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 0 16px 16px; }
+/* 7 Dec 2026: a page is a document, not a shrunk screen: it fills the stage
+   and scrolls inside its own frame, so the stage never scrolls it. */
+.messages-design-stage[data-artifact-kind="page"] { display: flex; flex-direction: column; overflow: hidden; }
 @media (min-width: 768px) {
   .messages-layout.messages-has-design > .messages-thread-pane { display: none; }
   .messages-layout.messages-has-design > .messages-design-pane { margin-block: 14px 0; margin-inline: 12px 8px; }

@@ -215,6 +215,20 @@ test('a pinned comment is checked against the thread\'s artifact, whatever its k
     pin: { version: 1, x: 0.25004, y: 0.5, element: { tag: 'h1', id: '', text: 'Notes' }, extra: 'dropped' },
   });
   assert.deepEqual(pin, { version: 1, x: 0.25, y: 0.5, element: { tag: 'h1', id: '', text: 'Notes' } });
+  // 7 Dec 2026: the element a pin is on rides with it, so a page that
+  // reflows keeps it; its fractions are rounded like the pin's, and a
+  // malformed one is dropped while the pin itself still stands.
+  assert.deepEqual(await store.pinFor(pool, {
+    user: ADA, conversationId: 41, threadRootId: 500,
+    pin: { version: 1, x: 0.5, y: 0.5, anchor: { path: [1, 0, 30], x: 0.123456, y: 1 } },
+  }), { version: 1, x: 0.5, y: 0.5, anchor: { path: [1, 0, 30], x: 0.1235, y: 1 } });
+  for (const bad of [null, 'x', [], {}, { path: [] }, { path: [1.5], x: 0.5, y: 0.5 }, { path: [0], x: 2, y: 0.5 },
+    { path: new Array(33).fill(0), x: 0, y: 0 }]) {
+    assert.deepEqual(await store.pinFor(pool, {
+      user: ADA, conversationId: 41, threadRootId: 500,
+      pin: { version: 1, x: 0.5, y: 0.5, anchor: bad },
+    }), { version: 1, x: 0.5, y: 0.5 }, `a malformed anchor is dropped: ${JSON.stringify(bad)}`);
+  }
   for (const bad of [
     { version: 2, x: 0.5, y: 0.5 }, { version: 1, x: 1.2, y: 0.5 }, { version: 1, x: 0.5, y: -0.1 }, null, [], 'pin',
   ]) assert.equal(await store.pinFor(pool, { user: ADA, conversationId: 41, threadRootId: 500, pin: bad }), null, JSON.stringify(bad));

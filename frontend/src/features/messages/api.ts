@@ -49,6 +49,7 @@ import { forgetKept, keepCopy, keepRecent, keptCopy } from '../../lib/kept-copie
 import { releaseOf } from '../../lib/release-eta';
 import type { HomeroomLink } from './homeroom-links';
 import { botRowPreview, plainText } from './plain-text';
+import { validAnchor } from '../artifact/frame-doc';
 
 const MAX_ID = 2_147_483_647;
 
@@ -761,7 +762,10 @@ export function normalizeDesignPin(input: unknown): DesignPin | null {
   const element = { tag: text(pick(el, 'tag')).slice(0, 30), id: text(pick(el, 'id')).slice(0, 60), text: text(pick(el, 'text')).slice(0, 80) };
   // K: the artifact it was pinned on; none means the thread's first.
   const artifactId = strictId(pick(row, 'artifactId'));
-  return { version, x, y, ...(artifactId ? { artifactId } : {}), ...(element.tag || element.text ? { element } : {}) };
+  // 7 Dec 2026: the element it is on, so a page that reflows keeps the pin
+  // on the same part of it.
+  const anchor = validAnchor(pick(row, 'anchor'));
+  return { version, x, y, ...(artifactId ? { artifactId } : {}), ...(anchor ? { anchor } : {}), ...(element.tag || element.text ? { element } : {}) };
 }
 
 /** 20 Nov 2026 (live-draft review, J): a pin on a live draft's preview as the server sends it, or null. */
