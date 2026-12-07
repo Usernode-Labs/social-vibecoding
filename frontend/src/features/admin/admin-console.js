@@ -288,7 +288,7 @@ const AdminConsole = {
     { key: 'merges', label: 'Merge debug', group: 'Operations' },
     { key: 'rollover', label: 'Container rollover', group: 'Operations' },
     { key: 'staging-reap', label: 'Stale previews', group: 'Operations' },
-    // Which apps the shared Wasm runners serve: in production (each one's
+    // Which apps Wasm runners serve: in production (each one's
     // state, module and when it was switched) and as previews' twins. See
     // features/admin/admin-wasm.tsx and services/wasm-production.js.
     { key: 'wasm', label: 'Wasm runtime', group: 'Operations' },

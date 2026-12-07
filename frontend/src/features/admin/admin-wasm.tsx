@@ -8,12 +8,12 @@ import { fetchJson, send } from './topochain/api.ts';
 import { Badge, EmptyState, ErrorState, Input, List, ScreenHeader, Skeleton, Toolbar, fmt } from './topochain/ui.tsx';
 import type { Column } from './topochain/ui.tsx';
 
-// Wasm runtime (#admin/wasm): which apps the shared Wasm runners serve
-// (runtime/wasm/README.md).
+// Wasm runtime (#admin/wasm): which apps Wasm runners serve, production's
+// on runners of their own and the previews' on theirs (runtime/wasm/README.md).
 //
 //   Production   GET/PUT /api/admin/wasm-production and POST …/:id/retry
 //                (services/wasm-production.js): the apps whose production
-//                address goes to the runners while their container sleeps,
+//                address goes to production's runners while their container sleeps,
 //                each one's state (on Node, switching, on Wasm, a release on
 //                its way, or back on Node with why), its module and when it
 //                was switched. Adding an app asks for its switch, which the
@@ -254,7 +254,7 @@ function WasmSection() {
   const canWrite = !!(window as any).AdminConsole?.canWrite();
   return (
     <div id="admin-wasm">
-      <ScreenHeader title="Wasm runtime" subtitle="Apps answered by the shared Wasm runners instead of their own container." />
+      <ScreenHeader title="Wasm runtime" subtitle="Apps answered by Wasm runners instead of their own container. Production has runners of its own." />
       <h3 className={`${AdminUI.cardTitle} mb-2`}>Production</h3>
       <ProductionPart canWrite={canWrite} />
       <h3 className={`${AdminUI.cardTitle} mt-8 mb-2`}>Previews</h3>
