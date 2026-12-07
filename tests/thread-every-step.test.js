@@ -501,6 +501,10 @@ test('the thread page mounts every part, for the reader\'s own private thread al
   // on the left, yours in sky tint on the right. Only a row's own words (its
   // direct child), so a card's text keeps the card's look.
   assert.match(block, /\.dev-private-thread \.messages-message > \.min-w-0 > \.messages-markdown \{[^}]*background: var\(--one-bubble-in\);/);
+  // A laid-out answer shares the bot's bubble, only wider, and the words it
+  // shows while it measures take the bubble's colour.
+  assert.match(block, /\.dev-private-thread \.messages-message > \.min-w-0 > \.messages-bot-html \{[^}]*max-width: min\(100%, 720px\);[^}]*background: var\(--one-bubble-in\);/);
+  assert.match(block, /\.messages-bot-html > \.messages-markdown\.gc-msg-content \{ color: inherit; \}/);
   assert.match(block, /\.dev-private-thread \.messages-message-self > \.min-w-0 > \.messages-markdown \{[^}]*margin-inline-start: auto;[^}]*background: var\(--one-bubble-out\);/);
   // What your words answer sits on their side, over them.
   assert.match(block, /\.dev-private-thread \.messages-message-self > \.min-w-0 > \.messages-quote \{[^}]*margin-inline-start: auto;/);

@@ -13880,7 +13880,9 @@ async function seedStagingGalleryProposals(pool) {
 // on the proposal's reviewed head, with a desktop and a phone screen per
 // side drawn as plain bars (services/bench/demo.js demoPng) in light and,
 // so the card's theme flip is reachable (#4459), in dark, and two
-// notices: one also on the before build, one not. Every word is an
+// notices: one also on the before build, one not. Its change also carries
+// one answered request (#7497), so the card's "Controlled test" line for a
+// fixed reply can be seen and shot on a preview. Every word is an
 // obviously fake "Staging demo" line, but for a third notice: the automated
 // "something else on this screen changed too" one, in the comparison's own
 // words and marked `source: 'diff'` as shots-diff writes it, which the
@@ -14007,7 +14009,16 @@ async function seedStagingShotsNoticed(pool) {
     }
     const verdict = {
       passed: true, mode: 'shots', runs: 1,
-      stories: [{ id: 'board-sort', status: 'ready', files: files.length }],
+      // A declared request answered with a fixed reply (#7497): the card
+      // prints the "Controlled test" line beside this change's shots, so a
+      // preview can see that line.
+      stories: [{
+        id: 'board-sort', status: 'ready', files: files.length,
+        conditions: [{
+          kind: 'request_answered', request: '/api/demo/suggest-name', method: 'POST',
+          body: '{"name":"Staging demo name"}', afterHits: 1,
+        }],
+      }],
       notices,
       // #5063: the card's side-by-side view crops to the declared changes,
       // so the demo run carries where they differ: the accent bar the after

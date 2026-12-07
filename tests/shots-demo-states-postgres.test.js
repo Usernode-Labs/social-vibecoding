@@ -84,7 +84,8 @@ test('demo states go into both shots copies or neither, once', { timeout: 180000
   // copy, as src/db/migrate.js writes it, and is not a demo-state row.
   const [low, high] = demoStates.RESERVED_RANGE;
   const seededFixtureSession = 999_999_950;
-  for (const table of ['chat_sessions', 'challenges', 'challenge_templates', 'apps', 'conversations']) {
+  for (const table of ['chat_sessions', 'challenges', 'challenge_templates', 'apps', 'conversations',
+    'conversation_messages']) {
     const { rows } = await base.pool.query(`SELECT id FROM ${table} WHERE id >= 990000`);
     assert.ok(rows.every((row) => (Number(row.id) >= low && Number(row.id) <= high)
       || (table === 'chat_sessions' && Number(row.id) === seededFixtureSession)), table);
@@ -94,6 +95,44 @@ test('demo states go into both shots copies or neither, once', { timeout: 180000
   for (const state of result.installed) {
     assert.ok(['member', 'read_only_admin', 'full_admin', 'guest', 'caught_up_member'].includes(state.persona), state.id);
     assert.ok(state.shows.length && state.shows.every((item) => item.state && item.path.startsWith('/')), state.id);
+  }
+});
+
+test('every demo state shows the same paths on both copies when their sequences differ', { timeout: 180000 }, async (t) => {
+  const copies = await pairOfCopies(t);
+  if (!copies) return;
+  const { base, head } = copies;
+  // Each copy seeds itself, so an id it takes from its own sequence names a
+  // different row on the other copy, or none. Move every sequence on the head
+  // copy forward, as two copies that booted separately hold different values:
+  // a state whose link is built from a sequence id then writes a different
+  // path on each side, the way it breaks a shots run.
+  const { rows: sequences } = await head.pool.query(
+    `SELECT format('%I.%I', schemaname, sequencename) AS name, COALESCE(last_value, 0) + 5000 AS next
+       FROM pg_sequences WHERE schemaname = current_schema()`);
+  for (const { name, next } of sequences) {
+    await head.pool.query('SELECT setval($1::regclass, $2)', [name, next]);
+  }
+  // installInStep writes the base side first and the head second, so a
+  // state's two returns come in a pair.
+  const recorded = [];
+  const wrapped = demoStates.STATES.map((state) => ({
+    ...state,
+    async install(client, ctx) {
+      const result = await state.install(client, ctx);
+      recorded.push({ id: state.id, shows: result.shows });
+      return result;
+    },
+  }));
+  const result = await demoStates._installInStepForTest({ base: base.input, head: head.input }, wrapped);
+  assert.deepEqual(result.skipped, []);
+  assert.equal(recorded.length, demoStates.STATES.length * 2);
+  for (const [index, state] of demoStates.STATES.entries()) {
+    const baseShows = recorded[index * 2];
+    const headShows = recorded[index * 2 + 1];
+    assert.equal(baseShows.id, state.id);
+    assert.equal(headShows.id, state.id);
+    assert.deepEqual(headShows.shows, baseShows.shows, state.id);
   }
 });
 

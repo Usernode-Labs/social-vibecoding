@@ -857,6 +857,77 @@ server.registerTool('fail_request', {
   } catch (error) { return toolError(error); }
 });
 
+// A change whose visible result is a helper model's answer declares one
+// request and a fixed reply (intent.controlledReply). The browser answers
+// that request on both builds, so neither build carries a fake and neither
+// spends a model call. The reply is recorded with the platform before it is
+// switched on, and again with how often it answered once it is switched off.
+server.registerTool('answer_request', {
+  description: 'Only for a change that declares intent.controlledReply (a suggested name, title, summary or the like that a model writes): call with enabled=true just before the step that sends the declared request, take both sides, then call with enabled=false. The browser answers that one request with the author\'s fixed reply on both builds. People see a "Controlled test" line beside the shots naming the request and the reply. If the after build never sends the request, the change is not shown.',
+  inputSchema: {
+    change: z.string().min(1).max(96)
+      .describe('The declared change whose controlledReply this is.'),
+    enabled: z.boolean()
+      .describe('true just before the step that sends the request; false once both sides are shot.'),
+  },
+  annotations,
+}, async ({ change, enabled }) => {
+  try {
+    const context = (await request('/context', { timeoutMs: 30_000 })).context;
+    const declared = declaredChangeIn(context, change);
+    const reply = declared.intent?.controlledReply;
+    if (!reply) {
+      throw refused('undeclared_controlled_reply',
+        `${change} declares no intent.controlledReply, so there is no fixed reply to answer with.`);
+    }
+    if (!browserControlDir || !/^[0-9a-f]{64}$/.test(browserControlToken)) {
+      throw refused('answer_unavailable', 'Answering a declared request is not set up for this turn.');
+    }
+    const record = async (afterHits) => request('/condition', {
+      method: 'POST',
+      body: {
+        change, kind: 'request_answered', request: reply.path, method: reply.method, body: reply.body,
+        ...(afterHits == null ? {} : { afterHits }),
+      },
+      timeoutMs: 30_000,
+    });
+    if (enabled) await record(null);
+    const hits = { before: 0, after: 0 };
+    const unreached = [];
+    let reached = 0;
+    for (const browser of BROWSER_SERVERS) {
+      let answer;
+      try {
+        answer = await browserControl(browser, enabled
+          ? { action: 'answer', on: true, path: reply.path, method: reply.method, body: JSON.stringify(reply.body) }
+          : { action: 'answer', on: false });
+      } catch (error) {
+        unreached.push({ browser, code: String(error?.code || 'browser_unavailable') });
+        continue;
+      }
+      if (answer?.ok !== true) {
+        unreached.push({ browser, code: String(answer?.code || 'answer_failed') });
+        continue;
+      }
+      reached += 1;
+      hits.before += Number(answer.hits?.before) || 0;
+      hits.after += Number(answer.hits?.after) || 0;
+    }
+    if (!reached) {
+      throw refused(unreached[0]?.code || 'browser_unavailable',
+        `No browser took the declared reply for ${change}${unreached.length ? ` (${unreached.map((entry) => entry.browser).join(', ')} unreachable)` : ''}.`);
+    }
+    if (!enabled) await record(hits.after);
+    return resultContent({
+      ok: true, change, enabled, hits,
+      ...(unreached.length ? { unreached } : {}),
+      ...(!enabled && hits.after === 0
+        ? { shown: false, reason: `The declared request (${reply.method} ${reply.path}) was never sent on the after build, so this change will not be shown.` }
+        : {}),
+    });
+  } catch (error) { return toolError(error); }
+});
+
 // A loading or error state the author did not declare a controlledFailurePath
 // for (reloop PR 12's loading and error states, smart-cashier PR 2's
 // skeleton, 2026-10-09 to 10-12). The same exact-GET rule and the same

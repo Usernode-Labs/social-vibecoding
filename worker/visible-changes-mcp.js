@@ -6,9 +6,58 @@
 // or publish shots and has no broader platform surface; the server validates
 // the same v1 contract used by submission APIs.
 
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
+const fs = require('node:fs/promises');
 const { McpServer } = require('/usr/local/lib/node_modules/@modelcontextprotocol/sdk/dist/cjs/server/mcp.js');
 const { StdioServerTransport } = require('/usr/local/lib/node_modules/@modelcontextprotocol/sdk/dist/cjs/server/stdio.js');
 const { z } = require('/usr/local/lib/node_modules/zod');
+
+// The change's own code, sent with a declaration so Homeroom can name a
+// model call its words do not (src/services/shots-model-calls.js). A build
+// usually declares before its commits are pushed, so the server cannot read
+// them from GitHub yet. Bounded to stay under the 100kb JSON body limit.
+const CODE_FILE = /\.(?:[cm]?js|tsx?)$/;
+const MAX_DIFF_CHARS = 60000;
+const execFileAsync = promisify(execFile);
+
+// One untracked code file as an all-added unified-diff section.
+function allAdded(path, text) {
+  const lines = text.split('\n');
+  if (lines.length && lines[lines.length - 1] === '') lines.pop();
+  return `diff --git a/${path} b/${path}\n--- /dev/null\n+++ b/${path}\n`
+    + `@@ -0,0 +1,${lines.length} @@\n${lines.map((line) => `+${line}`).join('\n')}\n`;
+}
+
+// The working tree's code against where HEAD meets origin/main: committed
+// and uncommitted tracked changes, plus each untracked code file. Best
+// effort and bounded to 10 seconds; null when git cannot answer, so the
+// declaration still records. Nothing in the workspace is written.
+async function workspaceDiff() {
+  const signal = AbortSignal.timeout(10_000);
+  const git = (args) => execFileAsync('git', args, {
+    cwd: process.cwd(),
+    maxBuffer: 20 * 1024 * 1024,
+    signal,
+  }).then(({ stdout }) => stdout);
+  try {
+    const base = (await git(['merge-base', 'HEAD', 'origin/main'])).trim();
+    if (!/^[0-9a-f]{40}$/.test(base)) return null;
+    let diff = await git(['diff', '-U3', base, '--', '*.js', '*.mjs', '*.cjs', '*.ts', '*.tsx']);
+    const untracked = (await git(['ls-files', '--others', '--exclude-standard']))
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((path) => path && CODE_FILE.test(path) && !/(^|\/)tests\//.test(path));
+    for (const path of untracked) {
+      try {
+        diff += allAdded(path, await fs.readFile(path, 'utf8'));
+      } catch { /* a file that vanished is simply not sent */ }
+    }
+    return diff.slice(0, MAX_DIFF_CHARS);
+  } catch {
+    return null;
+  }
+}
 
 const platform = String(process.env.PLATFORM_URL || '').replace(/\/$/, '');
 const sessionId = Number(process.env.SESSION_ID);
@@ -45,6 +94,12 @@ const story = z.object({
       .describe('motion when the change is movement a still cannot show (a transition, an animation); the shots agent then also records a short before and after clip.'),
     controlledFailurePath: z.string().min(6).max(512).optional()
       .describe('Only for an error state: exact same-origin /api/ GET path to block on both revisions. Set the FIRST intent.steps entry exactly to "Controlled test: deliberately block the declared API GET on both revisions." so people see the condition.'),
+    controlledReply: z.object({
+      path: z.string().min(6).max(512),
+      method: z.enum(['GET', 'POST']),
+      body: z.union([z.record(z.unknown()), z.array(z.unknown())]),
+    }).strict().optional()
+      .describe('Only for a state a helper model answers (a suggested name, title, short description or summary): the exact same-origin /api/ path, GET or POST, and one JSON reply of at most 16 KB. The browser answers that request with it on both builds, so neither build holds a fake. Set the FIRST intent.steps entry exactly to "Controlled test: the declared request\'s answer is a fixed reply on both revisions." Declare either this or controlledFailurePath, not both.'),
     hints: z.object({
       setup: z.string().min(1).max(500).optional()
         .describe('Data or state the screen needs and how to create it through the UI as this persona, e.g. "Create a request from the + button first".'),
@@ -70,13 +125,14 @@ const intentSchema = {
 };
 
 async function record(intent) {
+  const changeDiff = await workspaceDiff();
   const response = await fetch(`${platform}/api/internal/sessions/${sessionId}/visible-changes`, {
     method: 'POST',
     headers: {
       authorization: `Bearer ${token}`,
       'content-type': 'application/json',
     },
-    body: JSON.stringify({ intent }),
+    body: JSON.stringify(changeDiff ? { intent, changeDiff } : { intent }),
     signal: AbortSignal.timeout(30_000),
   });
   let payload;
