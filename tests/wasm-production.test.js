@@ -180,18 +180,20 @@ test('Wasm in production is on only with its own keys, the runners, the app gate
   assert.equal(production.configured(OFF), false);
 }));
 
-test('the chart gives every platform Pod the production pass key, and the Wasm login secret to the conductor alone', {
-  skip: require('node:child_process').spawnSync('helm', ['version', '--short'], { stdio: 'ignore' }).status !== 0 && 'helm is not installed',
-}, () => {
-  const { execFileSync } = require('node:child_process');
-  const render = (extra = []) => execFileSync('helm', ['template', 't', 'deploy/helm/social-vibecoding-platform',
-    '--set', 'enabled=true,secrets.create=true', '--set-string', `release.sourceRevision=${'a'.repeat(40)}`,
-    '--set-string', 'secrets.databasePassword=x,secrets.githubAppId=1,secrets.githubPrivateKey=k,secrets.topochainPartnerApiKey=p',
-    ...['image', 'workerImage', 'captureImage'].flatMap((i) => ['--set-string', `platform.${i}.digest=sha256:${'a'.repeat(64)}`]),
-    '--set-string', 'secrets.wasmProdPassKey=test-pass-key,secrets.wasmProdDbSecret=test-db-secret',
-    '--set-string', 'config.wasmProduction=on,config.wasmProdPgHost=social-postgres-rw.db.svc', ...extra,
-  ], { encoding: 'utf8' }).split(/^---$/m);
-  const doc = (docs, kind, name) => docs.find((d) => new RegExp(`^kind: ${kind}$`, 'm').test(d) && new RegExp(`^  name: ${name}$`, 'm').test(d));
+// The platform chart rendered with Wasm in production on (`extra` adds or overrides settings), as documents.
+const NO_HELM = require('node:child_process').spawnSync('helm', ['version', '--short'], { stdio: 'ignore' }).status !== 0 && 'helm is not installed';
+const renderChart = (extra = []) => require('node:child_process').execFileSync('helm', ['template', 't', 'deploy/helm/social-vibecoding-platform',
+  '--set', 'enabled=true,secrets.create=true', '--set-string', `release.sourceRevision=${'a'.repeat(40)}`,
+  '--set-string', 'secrets.databasePassword=x,secrets.githubAppId=1,secrets.githubPrivateKey=k,secrets.topochainPartnerApiKey=p',
+  ...['image', 'workerImage', 'captureImage'].flatMap((i) => ['--set-string', `platform.${i}.digest=sha256:${'a'.repeat(64)}`]),
+  '--set-string', 'secrets.wasmProdPassKey=test-pass-key,secrets.wasmProdDbSecret=test-db-secret',
+  '--set-string', 'config.wasmProduction=on,config.wasmProdPgHost=social-postgres-rw.db.svc', ...extra,
+], { encoding: 'utf8' }).split(/^---$/m);
+const chartDoc = (docs, kind, name) => docs.find((d) => new RegExp(`^kind: ${kind}$`, 'm').test(d) && new RegExp(`^  name: ${name}$`, 'm').test(d));
+
+test('the chart gives every platform Pod the production pass key, and the Wasm login secret to the conductor alone', { skip: NO_HELM }, () => {
+  const render = renderChart;
+  const doc = chartDoc;
   const docs = render();
   const shared = doc(docs, 'Secret', 'social-vibecoding');
   const own = doc(docs, 'Secret', 'social-vibecoding-conductor');
@@ -209,6 +211,27 @@ test('the chart gives every platform Pod the production pass key, and the Wasm l
   // Off by default.
   const values = fs.readFileSync('deploy/helm/social-vibecoding-platform/values.yaml', 'utf8');
   assert.match(values, /^  wasmProduction: "off"$/m);
+});
+
+// 7 Dec 2026: the first switch failed with "fetch failed" because the platform's own policy let it
+// reach the previews' runners only, so production's never got its build.
+test('the platform Pods may reach production\'s runners, to build and set up a switched app, only with it on', { skip: NO_HELM }, () => {
+  const egressTo = (docs, name) => {
+    const policy = chartDoc(docs, 'NetworkPolicy', 'social-vibecoding-platform');
+    assert.ok(policy, 'the platform Pods\' policy');
+    const rule = policy.split(/^    - to:$/m).find((r) => new RegExp(`app\\.kubernetes\\.io/name: ${name}$`, 'm').test(r));
+    return rule && rule.split(/^    -/m)[0];
+  };
+  const on = renderChart();
+  const rule = egressTo(on, 'usernode-wasm-prod-runner');
+  assert.ok(rule, 'an egress rule to production\'s runners');
+  assert.match(rule, /kubernetes\.io\/metadata\.name: "social-apps"/);
+  assert.match(rule, /app\.kubernetes\.io\/managed-by: social-vibecoding-wasm/);
+  assert.match(rule, /ports: \[\{protocol: TCP, port: 3000\}\]/);
+  // The labels the runner's Deployment carries (kubernetes.js), so the rule selects its Pods.
+  assert.match(fs.readFileSync('src/services/kubernetes.js', 'utf8'), /^const WASM_MANAGED_BY = 'social-vibecoding-wasm';$/m);
+  assert.equal(production.RUNNER_NAME, 'usernode-wasm-prod-runner');
+  assert.equal(egressTo(renderChart(['--set-string', 'config.wasmProduction=off']), 'usernode-wasm-prod-runner'), undefined);
 });
 
 // ── The switch ─────────────────────────────────────────────────────────
