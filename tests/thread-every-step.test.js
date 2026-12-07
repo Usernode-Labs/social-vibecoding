@@ -581,8 +581,10 @@ test('the thread page mounts every part, for the reader\'s own private thread al
   const exits = index.slice(index.indexOf('exits={('), index.indexOf('foot={(', index.indexOf('exits={(')));
   assert.doesNotMatch(exits, /ThreadChanges/, 'not in the head');
   assert.match(index, /<ThreadChanges changes=\{privateWhere\?\.changes\} className="thread-changes-loose" \/>/);
-  assert.match(index, /\{privateMine \? <DraftChangesCard draft=\{liveDraft\} rootId=\{rootId\} \/> : null\}/,
-    'the card knows its thread, so it can say how a vote ended once the draft closes');
+  assert.match(index, /\{privateMine \? <DraftChangesCard draft=\{liveDraft\} \/> : null\}/,
+    'the card is drawn where it always was');
+  assert.match(index, /<DraftThreadContext\.Provider value=\{rootId\}>/,
+    'it knows its thread through the pane, so it can say how a vote ended once the draft closes');
   assert.match(index, /<EditorButton /);
   assert.match(index, /const folded = sheet && privateMine \? earlierCards\(replies\) : NO_EARLIER_CARDS;/);
   assert.match(index, /<EarlierCard /);

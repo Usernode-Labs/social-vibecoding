@@ -44,7 +44,7 @@ import {
 } from './private-thread-bar';
 import { useLiveDraftState } from './live-draft-bar';
 import { ArtifactsButton } from './artifacts-button';
-import { DraftChangesCard } from './draft-changes-card';
+import { DraftChangesCard, DraftThreadContext } from './draft-changes-card';
 import { EarlierCard, earlierCards } from './earlier-cards';
 import { EditorButton, editorButtonShown } from './editor-button';
 import { ThreadChanges } from './thread-changes';
@@ -2216,6 +2216,7 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
   const folded = sheet && privateMine ? earlierCards(replies) : NO_EARLIER_CARDS;
   let afterFold = false;
   const repliesPart = (
+    <DraftThreadContext.Provider value={rootId}>
     <>
           {/* An error stands in place of the thread (#5219 review): with one,
               the count line would say "No replies yet", which is a different
@@ -2271,7 +2272,7 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
             return divider || line ? <Fragment key={message.clientKey || message.id}>{divider}{line}{row}</Fragment> : row;
           })}
           {/* 4 Dec 2026: what the thread's draft holds, after its newest message (./draft-changes-card.tsx). */}
-          {privateMine ? <DraftChangesCard draft={liveDraft} rootId={rootId} /> : null}
+          {privateMine ? <DraftChangesCard draft={liveDraft} /> : null}
           {threadWorking ? <BotWorkingCard typist={threadWorking} /> : null}
           {privateRoot && privateMine && root ? (
             <PrivateThreadDoors
@@ -2285,6 +2286,7 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
             />
           ) : null}
     </>
+    </DraftThreadContext.Provider>
   );
   // A PRIVATE THREAD IS DRAWN ON A PUBLIC THREAD'S PAGE (20 Nov 2026). Alone
   // in the bot tab's column, the thread is the page a request's thread is

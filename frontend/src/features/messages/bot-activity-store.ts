@@ -85,7 +85,8 @@ export function loadBotActivity({ fresh = true }: { fresh?: boolean } = {}): Pro
     publish({
       cards: new Map(cards.map((card) => [card.messageId, card])),
       ready: new Map(ready.map((entry) => [entry.messageId, entry])),
-      drafts: new Map(drafts.map((entry) => [entry.sessionId, entry])),
+      // A server that lists no drafts (7 Dec 2026) leaves the cards alone.
+      drafts: new Map((drafts || []).map((entry) => [entry.sessionId, entry])),
       loaded: true, failed: false, landed: mine,
     });
   }).catch(() => {

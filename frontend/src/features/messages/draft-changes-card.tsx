@@ -34,7 +34,7 @@
  * its count of edits alone.
  */
 
-import { useEffect } from 'react';
+import { createContext, useContext, useEffect } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
@@ -132,12 +132,20 @@ export function draftVoteNext(
   return { state, approve: state === 'open' && !!fresh.approve, line, next };
 }
 
+/**
+ * 7 Dec 2026: the thread the card is drawn in, from the pane that draws it
+ * (index.tsx `repliesPart`). The card's own prop is for a drawing that has
+ * no pane, as the tests do.
+ */
+export const DraftThreadContext = createContext(0);
+
 /** The last draft each thread's card drew up for a vote, so its card can say how the vote ended. */
 const LAST_VOTE = new Map<number, LiveDraft>();
 
-export function DraftChangesCard({ draft, rootId = 0 }: { draft: LiveDraft | null; rootId?: number }): ReactNode {
+export function DraftChangesCard({ draft, rootId: ownRoot = 0 }: { draft: LiveDraft | null; rootId?: number }): ReactNode {
   const t = useMessages('messages');
   const acts = useLiveDraftActs(draft);
+  const rootId = ownRoot || useContext(DraftThreadContext);
   const snap = useBotActivity();
   const view = draftCardView(draft);
   const settled = !draft;
