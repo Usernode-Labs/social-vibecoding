@@ -509,10 +509,31 @@ const AppView = {
     try { window.localStorage.setItem(key, JSON.stringify(seeded)); } catch {}
     return seeded;
   },
+  // #7481: make the in-memory filter set belong to the project on screen before
+  // a repaint reads or saves it. A repaint can run while the viewer is elsewhere
+  // — a merge refresh, for one — and `App.currentApp` can be null then. Loading
+  // the defaults for a null slug used to replace the saved set, and the next
+  // save under the real slug cleared the stored key. So: no project open, touch
+  // nothing; a different project than the set was loaded for, restore that
+  // project's stored set (and its column). Returns true only when it reloaded.
+  _syncKanbanFiltersSlug() {
+    if (!App.currentApp) return false;
+    if (AppView._kanbanFiltersSlug !== App.currentApp) {
+      AppView._kanbanFilters = AppView._loadKanbanFilters(App.currentApp);
+      AppView._kanbanFiltersSlug = App.currentApp;
+      AppView._kanbanTab = AppView._loadKanbanTab(App.currentApp);
+      return true;
+    }
+    return false;
+  },
   // Persist the current filters under the app slug. Clears the key when the
   // filters are at their defaults so a cleared board leaves no residue.
   _saveKanbanFilters(slug) {
     if (!slug) return;
+    // #7481: only the set that belongs to this slug may be written or cleared
+    // here. A set loaded for no project (or another one) sits under a different
+    // slug; saving it here would overwrite or delete this project's saved view.
+    if (AppView._kanbanFiltersSlug !== slug) return;
     const key = `${AppView.KANBAN_FILTERS_KEY}:${slug}`;
     try {
       if (AppView._kanbanFiltersActive()) {
@@ -13038,11 +13059,18 @@ const AppView = {
         // the controls (and the board) come back exactly as the user left
         // them across navigation / reload. Keyed per slug, so switching apps
         // shows that app's own filters (or a clean board).
-        AppView._kanbanFilters = AppView._loadKanbanFilters(App.currentApp);
-        AppView._kanbanFiltersSlug = App.currentApp || null;
-        // #814: restore this app's active mobile tab alongside its filters,
-        // so switching apps shows that app's own column (or Issues).
-        AppView._kanbanTab = AppView._loadKanbanTab(App.currentApp);
+        //
+        // #7481: not with no project open. A refresh can repaint the board
+        // while `App.currentApp` is null (a merge landed while the viewer was
+        // elsewhere); loading defaults then would replace the saved set, and a
+        // later save under the real slug would clear the stored key.
+        if (App.currentApp) {
+          AppView._kanbanFilters = AppView._loadKanbanFilters(App.currentApp);
+          AppView._kanbanFiltersSlug = App.currentApp;
+          // #814: restore this app's active mobile tab alongside its filters,
+          // so switching apps shows that app's own column (or Issues).
+          AppView._kanbanTab = AppView._loadKanbanTab(App.currentApp);
+        }
         body.innerHTML = '<div id="dev-kanban-board"></div>';
         AppView._renderKanbanFilterBar();
       }
@@ -13077,21 +13105,17 @@ const AppView = {
     // and the persisted set is per app — so the slug covers both the first
     // paint (null → a slug) and an app switch, which are the only two times
     // the stored set legitimately changes underneath the viewer.
-    if (AppView._kanbanFiltersSlug !== App.currentApp) {
-      AppView._kanbanFilters = AppView._loadKanbanFilters(App.currentApp);
-      AppView._kanbanFiltersSlug = App.currentApp || null;
-      // ...and the board's active COLUMN with them, for the same reason and
-      // under the same guard. This was the standalone Board branch's job, done
-      // once at its first mount; that branch is unreachable now that those
-      // columns are the stage pane, so without this line `_kanbanTab` never
-      // leaves its 'issues' default and `?col=` reaches nothing at all.
-      //
-      // The slug guard is what makes it safe to do here: it fires on the first
-      // paint (null -> a slug) and on an app switch, the only two times the
-      // stored column legitimately changes underneath the viewer, so a tap on
-      // a column tab is never clobbered by the next repaint.
-      AppView._kanbanTab = AppView._loadKanbanTab(App.currentApp);
-    }
+    // #7481: the sync skips a null `App.currentApp`, so a repaint while no
+    // project is open leaves the saved set alone instead of replacing it with
+    // defaults (which a later save under the real slug would then delete).
+    // It also restores the board's active COLUMN on the same guard and for the
+    // same reason: this was the standalone Board branch's job, done once at its
+    // first mount; that branch is unreachable now that those columns are the
+    // stage pane, so without it `_kanbanTab` never leaves its 'issues' default
+    // and `?col=` reaches nothing at all. Firing only on the first paint
+    // (null -> a slug) and on an app switch keeps a column tap from being
+    // clobbered by the next repaint.
+    AppView._syncKanbanFiltersSlug();
     AppView._renderKanbanFilterBar();
     AppView._rerenderWorkshop();
     AppView._rewirePlusMenu();
@@ -15270,6 +15294,8 @@ const AppView = {
     if (!slug) return;
     AppView._kanbanFilters = AppView._loadKanbanFilters(slug);
     AppView._kanbanFilters.theme = themeId || null;
+    // #7481: the set now belongs to this slug, so its save passes the guard.
+    AppView._kanbanFiltersSlug = slug;
     AppView._saveKanbanFilters(slug);
     location.hash = `#app/${slug}/board`;
   },
@@ -16941,6 +16967,10 @@ const AppView = {
   // reading as broken. Both belong HERE, at the one point every control
   // already funnels through, rather than on one of the two surfaces.
   _repaintBoardSurface() {
+    // #7481: re-apply the stored set to the fresh rows before saving, so a
+    // merge-triggered refresh keeps the saved view rather than a defaults set
+    // loaded for no project.
+    AppView._syncKanbanFiltersSlug();
     AppView._saveKanbanFilters(App.currentApp);
     if (AppView._getViewMode() === 'workshop') {
       AppView._rerenderWorkshop();
@@ -17380,7 +17410,9 @@ const AppView = {
     // _repaintBoardSurface saves before it forks (it is the point BOTH
     // surfaces' controls funnel through); this covers the callers that come
     // straight here — the WS-driven kanban refreshes — and re-saves the same
-    // values, which is idempotent.
+    // values, which is idempotent. #7481: sync first, so a refresh that lands
+    // while no project is open does not save (or clear) a defaults set.
+    AppView._syncKanbanFiltersSlug();
     AppView._saveKanbanFilters(App.currentApp);
     const react = AppView._reactDevBoard();
     AppView._lastKanbanView = AppView._kanbanView();

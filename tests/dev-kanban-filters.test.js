@@ -661,6 +661,7 @@ test('_loadKanbanFilters returns defaults for unknown slug / empty store', () =>
 test('_saveKanbanFilters round-trips through _loadKanbanFilters under the slug', () => {
   const AppView = makeAppView();
   AppView._kanbanFilters = { q: 'dark', priority: 'high', assignee: 'sam', category: 'bug', needsVote: true };
+  AppView._kanbanFiltersSlug = 'my-app';
   AppView._saveKanbanFilters('my-app');
   assert.deepEqual(plain(AppView._loadKanbanFilters('my-app')),
     { q: 'dark', priority: 'high', assignee: 'sam', category: 'bug', needsVote: true, theme: null, assignedToMe: false, yours: false, stage: null, kind: null });
@@ -673,6 +674,7 @@ test('_saveKanbanFilters clears the key when filters are at defaults', () => {
   // First persist an active filter, then clear it — the key must be removed
   // rather than left holding an empty object (no residue for a cleared board).
   AppView._kanbanFilters = { q: 'dark', priority: null, assignee: null, needsVote: false };
+  AppView._kanbanFiltersSlug = 'my-app';
   AppView._saveKanbanFilters('my-app');
   assert.notEqual(store.getItem(key), null);
   AppView._kanbanFilters = AppView._defaultKanbanFilters();
@@ -683,8 +685,10 @@ test('_saveKanbanFilters clears the key when filters are at defaults', () => {
 test('persisted filters are isolated per app slug', () => {
   const AppView = makeAppView();
   AppView._kanbanFilters = { q: 'alpha', priority: null, assignee: null, needsVote: false };
+  AppView._kanbanFiltersSlug = 'app-a';
   AppView._saveKanbanFilters('app-a');
   AppView._kanbanFilters = { q: 'beta', priority: null, assignee: null, needsVote: false };
+  AppView._kanbanFiltersSlug = 'app-b';
   AppView._saveKanbanFilters('app-b');
   assert.equal(AppView._loadKanbanFilters('app-a').q, 'alpha');
   assert.equal(AppView._loadKanbanFilters('app-b').q, 'beta');
@@ -695,6 +699,7 @@ test('filters survive a second tab: localStorage is shared, a tab session is not
   const sandboxA = makeCtx({ localStorage: shared, sessionStorage: makeMemoryStore() });
   const a = sandboxA.__AppView;
   a._kanbanFilters = { q: 'dark', priority: 'high', assignee: null, category: null, needsVote: false };
+  a._kanbanFiltersSlug = 'my-app';
   a._saveKanbanFilters('my-app');
   // A second tab has its own empty sessionStorage but the same localStorage.
   const b = makeCtx({ localStorage: shared, sessionStorage: makeMemoryStore() }).__AppView;
@@ -730,6 +735,7 @@ test('clearing the filters removes the key from both stores (#6509)', () => {
   local.setItem(key, JSON.stringify({ q: 'dark' }));
   session.setItem(key, JSON.stringify({ q: 'dark' }));
   AppView._kanbanFilters = AppView._defaultKanbanFilters();
+  AppView._kanbanFiltersSlug = 'my-app';
   AppView._saveKanbanFilters('my-app');
   assert.equal(local.getItem(key), null);
   assert.equal(session.getItem(key), null);
@@ -778,6 +784,7 @@ test('persistence helpers survive a storage-less environment', () => {
   const AppView = makeCtx({ localStorage: throwing, sessionStorage: throwing }).__AppView;
   assert.deepEqual(plain(AppView._loadKanbanFilters('my-app')), none);
   AppView._kanbanFilters = { q: 'dark', priority: null, assignee: null, needsVote: false };
+  AppView._kanbanFiltersSlug = 'my-app';
   assert.doesNotThrow(() => AppView._saveKanbanFilters('my-app'));
 });
 
@@ -799,6 +806,7 @@ test('?q= seeds the search on the first load, and only the first (#2090)', () =>
   // says `?q=ripple` on every one of these loads. Held rather than consumed,
   // the seed would put the search straight back — #2090 in a new coat.
   AppView._kanbanFilters = AppView._defaultKanbanFilters();
+  AppView._kanbanFiltersSlug = 'my-app';
   AppView._saveKanbanFilters('my-app');
   assert.equal(AppView._loadKanbanFilters('my-app').q, '', 'a cleared search stays cleared');
   assert.equal(AppView._loadKanbanFilters('other-app').q, '', 'and no other app inherits it');
@@ -1245,6 +1253,7 @@ test('a quick toggle flips, counts as an active filter, and persists like the re
   sandbox.App.user = { id: 1, username: 'evan' };
   sandbox.App.currentApp = 'my-app';
   AppView._kanbanFilters = AppView._defaultKanbanFilters();
+  AppView._kanbanFiltersSlug = 'my-app';
   let repaints = 0;
   AppView._repaintBoardSurface = () => { repaints += 1; AppView._saveKanbanFilters('my-app'); };
   AppView._toggleKanbanQuickFilter('yours');
