@@ -18,6 +18,11 @@ publish = false
 name = "plugin"
 crate-type = ["cdylib"]
 
+[features]
+# The engine with Intl (src/lib.rs): FormatJS and CLDR data in its prelude,
+# its own import namespace.
+intl = []
+
 [dependencies]
 anyhow = "1.0"
 javy-plugin-api = { version = "=7.1.0", features = ["json"] }

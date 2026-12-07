@@ -29,10 +29,13 @@ use wasmtime::Module;
 /// What the runner tells a new process (its one argument, JSON).
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Args {
-    /// The plugin as the runner compiled it.
+    /// The two engines as the runner compiled them (README: "Intl").
     pub plugin: PathBuf,
+    pub plugin_intl: PathBuf,
+    /// The larger of their memory images.
+    pub image: usize,
     pub epoch_ms: u64,
-    /// Memory per instance.
+    /// Memory per instance, above its engine's image.
     pub memory: usize,
     /// Instances at once.
     pub slots: u32,
@@ -111,7 +114,7 @@ fn end(code: i32) -> ! {
 fn start(args: &str) -> Result<()> {
     let a: Args = serde_json::from_str(args).context("the process's arguments")?;
     lockdown::early(a.parent)?;
-    let runtime = Arc::new(Runtime::new(&a.plugin, a.slots, a.memory, Duration::from_millis(a.epoch_ms))?);
+    let runtime = Arc::new(Runtime::new(&a.plugin, &a.plugin_intl, a.image, a.slots, a.memory, Duration::from_millis(a.epoch_ms))?);
     let fast = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     let lanes = Lanes::start()?;
     // SAFETY: the runner gives this process its end of a socket pair as stdin.
@@ -323,7 +326,7 @@ mod tests {
         assert_eq!((h.module.as_str(), h.cpu_ms, h.warm, h.test), ("ab", 2000, None, None));
         let e: Ended = serde_json::from_str(r#"{"error":null}"#).unwrap();
         assert!(e.error.is_none() && !e.replied && e.cpu_us == 0);
-        let a = Args { plugin: "/p".into(), epoch_ms: 10, memory: 1, slots: 2, slow_after_ms: 10, cpu_share: 0.5, parent: 1, trap: false, hooks: false };
+        let a = Args { plugin: "/p".into(), plugin_intl: "/pi".into(), image: 0, epoch_ms: 10, memory: 1, slots: 2, slow_after_ms: 10, cpu_share: 0.5, parent: 1, trap: false, hooks: false };
         let back: Args = serde_json::from_str(&serde_json::to_string(&a).unwrap()).unwrap();
         assert_eq!(back.slots, 2);
     }

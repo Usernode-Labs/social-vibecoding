@@ -1,0 +1,7 @@
+# The locales whose CLDR data the engine carries (../README.md, "Intl").
+# The first is the default, as en-US is Node's in the apps' image. A locale
+# not here falls back to the closest one that is (id-ID to id, en-US to en),
+# else to the default.
+en
+en-CA
+id

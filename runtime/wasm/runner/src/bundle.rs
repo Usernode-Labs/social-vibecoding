@@ -17,8 +17,10 @@
 //!    express, pg, jsonwebtoken and Node's modules pointed at the adapters
 //!    (guest/aliases.json); async functions lowered to generators over the
 //!    guest's Promise. A package nothing covers fails here, by name.
-//! 6. Compile with Javy against the image's plugin (dynamic linking: the
-//!    module is the app's bytecode only).
+//! 6. Compile with Javy against one of the image's two engines (dynamic
+//!    linking: the module is the app's bytecode only): the one with `Intl`
+//!    when the bundle names `Intl` or a `toLocale…String` method
+//!    (`uses_intl`), else the one every app gets (README: "Intl").
 //! 7. Append the project's files (public/, words.json, data) and the
 //!    module's meta as custom sections, and compile it here once to check
 //!    it (and keep it: this runner can serve it at once).
@@ -63,11 +65,14 @@ pub struct Built {
     pub bundle_bytes: usize,
     pub files_bytes: usize,
     pub stylesheet: Outcome,
+    /// Built against the engine with `Intl`.
+    pub intl: bool,
 }
 
 pub struct Builder {
     pub guest_dir: PathBuf,
     pub plugin: PathBuf,
+    pub plugin_intl: PathBuf,
     pub javy: PathBuf,
     pub esbuild: PathBuf,
     pub work_dir: PathBuf,
@@ -79,7 +84,7 @@ pub struct Builder {
 
 impl Builder {
     #[allow(clippy::too_many_arguments)]
-    pub fn new(guest_dir: PathBuf, plugin: PathBuf, javy: PathBuf, esbuild: PathBuf, work_dir: PathBuf, timeout: Duration, engine_id: String, concurrency: usize) -> Result<Self> {
+    pub fn new(guest_dir: PathBuf, plugin: PathBuf, plugin_intl: PathBuf, javy: PathBuf, esbuild: PathBuf, work_dir: PathBuf, timeout: Duration, engine_id: String, concurrency: usize) -> Result<Self> {
         let table: BTreeMap<String, serde_json::Value> = serde_json::from_slice(&std::fs::read(guest_dir.join("aliases.json")).context("reading guest/aliases.json")?)?;
         let mut aliases = vec![];
         for (k, v) in table {
@@ -98,7 +103,7 @@ impl Builder {
         if !guest_dir.join("runtime.js").is_file() {
             return Err(anyhow!("{} has no runtime.js", guest_dir.display()));
         }
-        Ok(Builder { guest_dir, plugin, javy, esbuild, work_dir, timeout, engine_id, aliases, permits: tokio::sync::Semaphore::new(concurrency) })
+        Ok(Builder { guest_dir, plugin, plugin_intl, javy, esbuild, work_dir, timeout, engine_id, aliases, permits: tokio::sync::Semaphore::new(concurrency) })
     }
 
     fn covered(&self) -> String {
@@ -161,15 +166,19 @@ impl Builder {
         if !out.ok {
             return Err(BuildError::Refused(self.esbuild_reason(&out.stderr, &work)));
         }
-        let bundle_bytes = std::fs::metadata(work.join("bundle.js")).map(|m| m.len() as usize).unwrap_or(0);
+        let bundle = std::fs::read(work.join("bundle.js")).map_err(|e| BuildError::Failed(format!("reading the bundle: {e}")))?;
+        let bundle_bytes = bundle.len();
+        let intl = uses_intl(&bundle);
+        drop(bundle);
 
-        // Compile.
+        // Compile, against the engine the code needs.
+        let plugin = if intl { &self.plugin_intl } else { &self.plugin };
         let args: Vec<String> = vec![
             "build".into(),
             "-C".into(),
             "dynamic=y".into(),
             "-C".into(),
-            format!("plugin={}", self.plugin.display()),
+            format!("plugin={}", plugin.display()),
             "-C".into(),
             "source=omitted".into(),
             "-o".into(),
@@ -188,7 +197,7 @@ impl Builder {
         let sha = wasm_common::sha256_hex(&wasm);
         let bytes = Bytes::from(wasm.clone());
         tokio::task::block_in_place(|| store.load(bytes)).map_err(|e| BuildError::Failed(format!("the built module does not load: {e}")))?;
-        Ok(Built { wasm, sha, ms: t0.elapsed().as_secs_f64() * 1e3, bundle_bytes, files_bytes, stylesheet })
+        Ok(Built { wasm, sha, ms: t0.elapsed().as_secs_f64() * 1e3, bundle_bytes, files_bytes, stylesheet, intl })
     }
 
     /// The project's stylesheet, made in Wasm and placed; or why there is none.
@@ -421,6 +430,23 @@ fn unpack(tar_gz: &[u8], dest: &Path) -> Result<(), BuildError> {
     Ok(())
 }
 
+/// The bundle's code uses `Intl`: it names `Intl` or a `toLocale…String`
+/// method, as a whole word (README: "Intl"). The engine every app gets has
+/// no `Intl`, and its `toLocale…String` methods throw, so a use only a name
+/// made while the app runs could hide fails where it is. A word in a string
+/// or a comment counts too: a module built against the engine with `Intl`
+/// that does not need it costs only that engine's memory.
+pub fn uses_intl(bundle: &[u8]) -> bool {
+    const WORDS: [&[u8]; 4] = [b"Intl", b"toLocaleString", b"toLocaleDateString", b"toLocaleTimeString"];
+    let part = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b == b'$';
+    WORDS.iter().any(|w| {
+        bundle.windows(w.len()).enumerate().any(|(at, x)| {
+            let end = at + w.len();
+            x == *w && (at == 0 || !part(bundle[at - 1])) && (end == bundle.len() || !part(bundle[end]))
+        })
+    })
+}
+
 /// Which files go into the module: everything but dotfiles, dependencies,
 /// lockfiles, documents and build recipes.
 fn bundled(rel: &str) -> bool {
@@ -601,6 +627,23 @@ fn clean(s: &str, work: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn intl_is_found_by_its_names() {
+        for code in [
+            "const f = new Intl.DateTimeFormat('en-CA');",
+            "x=(1234.5).toLocaleString()",
+            "d.toLocaleDateString('en-US',{month:'long'})",
+            "d.toLocaleTimeString()",
+            "if(typeof Intl!==\"undefined\")a()",
+            "Intl",
+        ] {
+            assert!(uses_intl(code.as_bytes()), "{code}");
+        }
+        for code in ["a.localeCompare(b)", "const IntlProvider = 1; myIntl(); intl_x; $Intl", "toLocaleStringify()", "d.toLocaleUpperCase()", ""] {
+            assert!(!uses_intl(code.as_bytes()), "{code}");
+        }
+    }
 
     #[test]
     fn require_main_is_the_entry_module() {

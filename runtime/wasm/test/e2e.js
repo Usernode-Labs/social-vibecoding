@@ -26,7 +26,11 @@
 //      (opening a file, the runner's memory, a socket, ptrace) kills that
 //      process and nothing else, a process that exits costs its app only
 //      the requests it had, and an app looping beside a quiet one on one
-//      CPU barely slows it (BENCH=1 adds memory and start time per app).
+//      CPU barely slows it (BENCH=1 adds memory and start time per app);
+//  11. the two engines: an app whose code names Intl or a toLocale…String
+//      method is built against the one with Intl and formats as Node, any
+//      other against the one without it, where localeCompare still sorts as
+//      Node and a toLocale…String method named while the app runs throws.
 // Prints a JSON summary and exits non-zero on any failure.
 
 const crypto = require('crypto');
@@ -109,6 +113,7 @@ async function build(name) {
   const css = String(res.headers['x-wasm-stylesheet'] || '');
   const want = send ? 'sent' : 'built';
   check(css.split(';')[0] === want, `build ${name}: the stylesheet was ${want}`, css);
+  check(res.headers['x-wasm-engine'] === 'base', `build ${name}: built against the engine without Intl`, res.headers['x-wasm-engine']);
   summary.builds[name] = {
     ms: Number(res.headers['x-build-ms']), wall_ms: wall, module_bytes: body.length, bundle_bytes: Number(res.headers['x-bundle-bytes']), files_bytes: Number(res.headers['x-files-bytes']), source_bytes: fs.statSync(a.tgz).size,
     stylesheet: css, stylesheet_ms: res.headers['x-wasm-stylesheet-ms'] ? Number(res.headers['x-wasm-stylesheet-ms']) : undefined,
@@ -535,6 +540,7 @@ async function demo() {
   execFileSync('tar', ['-C', dir, '-czf', tgz, 'server.js', 'package.json', 'public']);
   const built = await request(`${RUNNER_A}/_wasm/build`, { method: 'POST', headers: { authorization: `Bearer ${runnerToken}` }, body: fs.readFileSync(tgz) });
   if (!check(built.status === 200, 'demo: builds', built.body.toString())) return;
+  check(built.headers['x-wasm-engine'] === 'base', 'demo: built against the engine without Intl', built.headers['x-wasm-engine']);
   const mod = built.headers['x-module-sha256'];
   fs.writeFileSync(path.join(MODULES, mod), built.body);
   const get = async (base, p, o) => {
@@ -581,6 +587,94 @@ async function demo() {
 
   await processes(get);
   await neighbour(get);
+}
+
+// ---------------------------------------------------------------- 11: the two engines
+
+const WORDS = "['b', 'a', 'Z', 'é', 'e', 'Émile', 'zoe', 'Øre', 'item10', 'item2', 'straße', 'strasse', 'Ångström', 'Zürich', 'ńa', 'na']";
+// Evaluated by the app and by Node here: the app's module names Intl, so it gets the engine with it.
+const INTL_CASES = `function cases() {
+  const when = new Date(Date.UTC(2026, 11, 7, 15, 4, 5));
+  const words = ${WORDS};
+  const resolved = new Intl.DateTimeFormat().resolvedOptions();
+  return {
+    dtf: new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/New_York' }).format(when),
+    ca: new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC' }).format(when),
+    parts: new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Jakarta', hour: 'numeric', minute: '2-digit' }).formatToParts(when).map((p) => p.type + ':' + p.value).join('|'),
+    id: (1234567.891).toLocaleString('id-ID'),
+    rupiah: new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR' }).format(25000),
+    money: new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(1234.5),
+    plain: (1234.5).toLocaleString(),
+    big: (12345678901234567890n).toLocaleString('en-US'),
+    date: when.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }),
+    time: when.toLocaleTimeString('en-US', { timeZone: 'UTC' }),
+    all: when.toLocaleString(),
+    plural: new Intl.PluralRules('en-US').select(1) + '/' + new Intl.PluralRules('en-US').select(2),
+    resolved: resolved.locale + '/' + resolved.timeZone,
+    sorted: words.slice().sort((x, y) => x.localeCompare(y)),
+    numeric: words.slice().sort(new Intl.Collator('en', { numeric: true }).compare),
+  };
+}`;
+// The same sorts in an app that names neither: it gets the engine without Intl.
+const BASE_CASES = `function cases() {
+  const words = ${WORDS};
+  // Names made while the app runs (esbuild folds 'a' + 'b' into one string).
+  const method = ['toLocale', 'String'].join('');
+  let thrown = null;
+  try { (1234.5)[method](); } catch (e) { thrown = e.message; }
+  const global = ['In', 'tl'].join('');
+  return {
+    sorted: words.slice().sort((x, y) => x.localeCompare(y)),
+    id: words.slice().sort((x, y) => x.localeCompare(y, 'id')),
+    base: ['a', 'á', 'A', 'b'].map((x) => 'a'.localeCompare(x, 'en', { sensitivity: 'base' })),
+    thrown,
+    global: typeof globalThis[global],
+  };
+}`;
+
+/** What Node answers in the apps' image (its Node, locale and time zone). */
+function onNode(code) {
+  const out = execFileSync('docker', ['run', '--rm', '--network', 'none', env('NODE_IMAGE'), 'node', '-e', `${code}\nprocess.stdout.write(JSON.stringify(cases()));`], { encoding: 'utf8' });
+  return JSON.parse(out);
+}
+
+async function engines() {
+  const out = {};
+  for (const [name, code, want] of [['intl', INTL_CASES, 'intl'], ['base', BASE_CASES, 'base']]) {
+    const tgz = smallProject({
+      'package.json': JSON.stringify({ name: `engine-${name}`, main: 'server.js', dependencies: { express: '^4' } }),
+      'server.js': `const express = require('express');\nconst app = express();\n${code}\napp.get('/cases', (_req, res) => res.json(cases()));\napp.listen(3000);\n`,
+    });
+    const built = await request(`${RUNNER_A}/_wasm/build`, { method: 'POST', headers: { authorization: `Bearer ${runnerToken}` }, body: tgz });
+    if (!check(built.status === 200, `engines, ${name}: builds`, built.body.toString().slice(0, 500))) continue;
+    check(built.headers['x-wasm-engine'] === want, `engines, ${name}: built against the engine ${want === 'intl' ? 'with' : 'without'} Intl`, built.headers['x-wasm-engine']);
+    const mod = built.headers['x-module-sha256'];
+    fs.writeFileSync(path.join(MODULES, mod), built.body);
+    const pass = mintPass(KEYS, { app: name === 'intl' ? 801 : 802, ses: 899, mod, db: 'app_demo_staging_s899_000000_w' });
+    // Twice: the second request may run in the warm instance the first left.
+    const got = [];
+    for (let i = 0; i < 2; i++) {
+      const r = await request(`${RUNNER_B}/cases`, { headers: { 'x-usernode-pass': pass } });
+      got.push({ status: r.status, json: (() => { try { return JSON.parse(r.body.toString()); } catch (_) { return r.body.toString(); } })() });
+    }
+    const node = onNode(code);
+    for (const [i, r] of got.entries()) {
+      if (!check(r.status === 200, `engines, ${name}: answers (request ${i + 1})`, r)) continue;
+      const w = r.json;
+      if (name === 'intl') {
+        const different = Object.keys(node).filter((k) => JSON.stringify(node[k]) !== JSON.stringify(w[k])).map((k) => ({ k, node: node[k], wasm: w[k] }));
+        check(different.length === 0, `engines, intl: every format is Node's (request ${i + 1})`, different);
+        check(w.resolved === 'en-US/UTC', 'engines, intl: the default locale and time zone are the image\'s', w.resolved);
+      } else {
+        const different = ['sorted', 'id', 'base'].filter((k) => JSON.stringify(node[k]) !== JSON.stringify(w[k])).map((k) => ({ k, node: node[k], wasm: w[k] }));
+        check(different.length === 0, `engines, base: localeCompare sorts as Node (request ${i + 1})`, different);
+        check(/^Number\.prototype\.toLocaleString needs Intl/.test(w.thrown || ''), 'engines, base: a toLocaleString named while the app runs throws why', w.thrown);
+        check(w.global === 'undefined', 'engines, base: no Intl', w.global);
+      }
+    }
+    out[name] = { engine: built.headers['x-wasm-engine'], answers: got.map((g) => g.status) };
+  }
+  summary.engines = out;
 }
 
 // ---------------------------------------------------------------- 10: a process for each app
@@ -890,6 +984,7 @@ async function memory() {
     await race('node');
     await race('wasm');
     await demo();
+    await engines();
     if (APPS.ww) await worldWeather();
     if (process.env.BENCH === '1') await bench();
   } catch (e) {

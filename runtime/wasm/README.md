@@ -290,7 +290,7 @@ shares a process, an address space or a thread with another's.
 | `EPOCH_MS` | 10 | the interrupt tick; a running instance yields each tick |
 | `WASM_CPU_MS`, `WASM_SETUP_CPU_MS` | 2000, 60000 | running time a request (a setup) may use |
 | `WASM_REQUEST_TIMEOUT_MS`, `WASM_SETUP_TIMEOUT_MS` | 30000, 240000 | wall clock |
-| `WASM_MEMORY_MB` | 64 | per instance |
+| `WASM_MEMORY_MB` | 64 | per instance, above its engine's own image (see "Intl") |
 | `WASM_APPS_MAX` | 200 | app processes at once (one per active app database) |
 | `WASM_APP_IDLE_MS` | 60000 | an app process idle this long is let go |
 | `WASM_SPARES` | 2 | app processes started ahead of any app's first request |
@@ -323,7 +323,7 @@ shares a process, an address space or a thread with another's.
 | `WASM_STREAM_HEARTBEAT_S` | 15 | a comment line on each open stream this often, so the proxies in front never close it as idle |
 | `WASM_STREAM_MAX_S` | 1800 | an open stream is closed after this long; its page reconnects |
 | `WASM_WARM_BUDGET_MB` | a quarter of the container's `memory.max` (512 without one) | the memory all warm instances may hold together; past it the least recently used free ones are let go |
-| `WASM_GUEST_DIR`, `WASM_PLUGIN`, `WASM_JAVY`, `WASM_ESBUILD` | the image's | |
+| `WASM_GUEST_DIR`, `WASM_PLUGIN`, `WASM_PLUGIN_INTL`, `WASM_JAVY`, `WASM_ESBUILD` | the image's | the two engines: see "Intl" |
 
 ## Warm instances (the default)
 
@@ -398,7 +398,8 @@ is never used for anything else.
 Javy's dynamically linked module (the app's QuickJS bytecode; QuickJS itself
 is the plugin every module shares) plus two custom sections the build
 appends: `usernode.meta` (`{abi, engine, entry}`: the guest protocol and the
-first 16 hex of the plugin's SHA-256) and `usernode.files` (every file of
+first 16 hex of the SHA-256 of the two engines' hashes, see "Intl") and
+`usernode.files` (every file of
 the tree but dotfiles, `node_modules`, `*.md`, `LICENSE*`, `Dockerfile*`,
 lockfiles and `project.toml`; at most 50 MiB). The app reads its files
 (`fs.readFileSync`, `res.sendFile`, `express.static`) from there; a static
@@ -408,7 +409,8 @@ give the same module, byte for byte.
 
 ## The engine plugin (`plugin/`)
 
-QuickJS, as every module links against it: Javy 9.1.0's default plugin
+QuickJS, as every module links against it, built twice (see "Intl"):
+Javy 9.1.0's default plugin
 (javy-plugin-api 7.1.0, the same configuration, the same import namespace,
 and the release's own versions of rquickjs and simd-json in its
 `Cargo.lock`), plus the runtime's native helpers. `Dockerfile.runner`
@@ -428,11 +430,69 @@ is Javy's code, copied unchanged (Apache-2.0 WITH LLVM-exception).
   rows, a column named `__proto__` (assigning it sets the prototype) and a
   plugin without `__rows`.
 
-A change to the plugin changes its hash, so every module is built again,
-as an engine upgrade does. Each Javy upgrade means this crate follows: the
+A change to either engine changes the pair's hash, so every module is
+built again, as an engine upgrade does. Each Javy upgrade means this crate follows: the
 default plugin's `src/lib.rs` and `src/shared_config` at that tag, its
 lockfile's engine versions, and the C interface `src/rows.rs` uses
 (`JS_NewObject`, `JS_DefinePropertyValue`, `JS_NewDate`, atoms).
+
+## Intl
+
+QuickJS has no `Intl`, its `toLocaleString` methods answer in formats of
+their own (`1234.5` where Node writes `1,234.5`), and its `localeCompare`
+compares code points (`B` before `a`). The image carries two engines,
+both built from `plugin/` and both evaluating a prelude from `intl/`
+(`intl/build.sh`) while Wizer makes them ready, so no instance loads it:
+
+- **The engine every app gets** (`plugin.wasm`, prelude `intl/base.js`).
+  No `Intl`. `localeCompare` sorts in Node's order (`intl/collator.js`:
+  Node's root collation, which en and id use, with the options Node takes:
+  `sensitivity`, `numeric`, `caseFirst`, `ignorePunctuation`). The
+  `toLocale…String` methods of numbers, dates and BigInts throw, naming the
+  method and why.
+- **The engine with `Intl`** (`plugin-intl.wasm`, the crate's `intl`
+  feature, prelude `intl/main.js`, import namespace
+  `usernode-intl-plugin-v1`). FormatJS's polyfills (`getCanonicalLocales`,
+  `Locale`, `PluralRules`, `NumberFormat`, `DateTimeFormat` with every
+  IANA time zone), the CLDR data of `intl/locales.txt` (en, en-CA, id),
+  `Intl.Collator` and `localeCompare` from `collator.js`, and the
+  `toLocale…String` methods. It formats as Node does in the apps' image:
+  en-US by default, UTC, a plain space before AM and PM. Formatters are
+  kept by their arguments (256 of each kind): building one costs 3 to 7 ms
+  in QuickJS, formatting with a kept one about 0.1 ms (Node about
+  0.001 ms). FormatJS's other parts (`RelativeTimeFormat`, `ListFormat`,
+  `DisplayNames`, `Segmenter`) are not there: no app's server code used
+  them on 7 Dec 2026. A locale the file does not list formats as the
+  closest one it does (id-ID as id), else as en-US.
+
+**Which engine.** The build looks at the bundle esbuild made: when it
+names `Intl`, `toLocaleString`, `toLocaleDateString` or
+`toLocaleTimeString` as a whole word, in code, a string or a comment, the
+module is built against the engine with `Intl` (`bundle.rs` `uses_intl`).
+The build's answer says which (`x-wasm-engine: intl` or `base`), as does
+the runner's `built` line. A module names its engine by its import
+namespace, and its app process gives it that engine (`engine.rs`
+`plugin_for`). A call only a name made while the app runs can hide
+(`d['toLocale' + 'String']()`) reaches the engine without `Intl`, and
+throws rather than answering differently from Node. On 7 Dec 2026, 8 of
+the 111 apps' server code named `Intl` or a `toLocale…String` method, and
+14 used `localeCompare`.
+
+**Memory.** Each engine's code and memory image are mapped copy-on-write
+from one file and shared by every instance and app process. The image of
+the engine with `Intl` is 41 MiB of linear memory, about half of it free
+space the allocator kept after loading (the other engine's: about
+1.4 MiB). `WASM_MEMORY_MB`, the warm line (`WASM_WARM_MEMORY_MB`) and the
+warm budget count what an instance holds above its own engine's image, so
+an app on either engine has the same room. Not counted: the image's pages
+an instance writes to, and its free space an instance fills. Measured on
+the test VM (7 Dec 2026, 13 apps): 7 to 21 MiB of private memory per app
+process of an app using `Intl`, 5 to 7 MiB for one on the engine without
+it (0.1 to 0.2 MiB more than before there were two). A fresh instance of
+the engine with `Intl` costs about 1.5 ms more CPU than one of the other
+(the pages it touches); warm instances start alike. The runner compiles
+both engines when it starts, then gives back the memory that took
+(`malloc_trim`).
 
 ## The guest (`guest/`)
 
@@ -479,8 +539,10 @@ What differs from the same code on Node, known:
   again or the stream reaches `WASM_STREAM_MAX_S`. Past `WASM_STREAMS_MAX` streams on
   the runner or `WASM_STREAMS_PER_APP` for one app database, a stream is
   answered and closed, and that page reconnects after its `retry` (3 s).
-- No `Intl`: `localeCompare` is not locale-aware. Engine error messages
-  differ (`JSON.parse`'s wording, stack traces).
+- `Intl` only for a module whose code names it (see "Intl"), with the
+  locales of `intl/locales.txt`; `localeCompare` sorts in Node's order on
+  both engines, except in scripts and symbols apps do not sort by. Engine
+  error messages differ (`JSON.parse`'s wording, stack traces).
 - `fs` is read-only; no `child_process`, `net`, sockets, `zlib`, streams,
   WebSockets; `crypto` has no ciphers or key pairs. A project that needs
   them fails its build by name.
@@ -701,8 +763,10 @@ admin page, and the gate follows the list.
 
 ## Images
 
-`Dockerfile.runner` (the runner, Javy 9.1.0, esbuild 0.28.2, the engine
-plugin built from `plugin/` with WASI SDK 24.0, the guest, the stylesheet
+`Dockerfile.runner` (the runner, Javy 9.1.0, esbuild 0.28.2, the two
+engines built from `plugin/` with WASI SDK 24.0 and their preludes from
+`intl/` with the FormatJS packages pinned by `intl/package-lock.json`, the
+guest, the stylesheet
 guest built from `stylesheet/` with its packages pinned by
 `stylesheet/package-lock.json`) and `Dockerfile.data` (the data
 service), both with build context `runtime/wasm`, no build target. Built by
@@ -758,7 +822,11 @@ image.
   and `x-usernode-resend` (the kill hook sent again, and ignored),
   races 20 people for a sign-up sheet's last place on both twins, and checks
   outside calls (they overlap), timers, crypto, the time limit, the
-  private-address guard and an event stream. Then the app processes: each
+  private-address guard and an event stream; the two engines: a project
+  that names `Intl` is built against the engine with it and formats as
+  Node (dates, numbers, plurals, sorting), one that does not gets the
+  other, where `localeCompare` sorts as Node and a `toLocaleString` named
+  at run time throws. Then the app processes: each
   forbidden test hook kills its app's process (SIGSYS) and `exit-process`
   ends it, while another app's request in flight is answered and the app's
   next request gets a new process; and with runner A held to one CPU
