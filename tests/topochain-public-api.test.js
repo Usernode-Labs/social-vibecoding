@@ -865,16 +865,21 @@ test('GET /leaderboard: the viewer\'s own row rides along, and a masked row carr
   assert.equal(own.rank, 1);
   assert.equal(own.is_viewer, true);
   assert.equal(own.display_name, 'dav***@***.com', 'the display-name chain is unchanged');
-  assert.equal(own.username, null,
-    "dave's handle is his address's local part, so it would unmask what the identifier hides");
+  // #7474: the viewer's own row always carries their exact handle, though
+  // #5275 withholds that same handle from other people's view of the row.
+  assert.equal(own.username, 'dave', 'the viewer reads their own exact handle');
   const rows = body.data.leaderboard;
   assert.deepEqual(rows.filter((r) => r.is_viewer).map((r) => r.rank), [1],
     'exactly one row on the page is marked as the viewer');
+  assert.equal(rows.find((r) => r.is_viewer).username, 'dave',
+    'and the page row says the same as viewer_row');
 
   // A viewer with no row on this board gets null, not somebody else's.
   const other = await (await get('/api/v4/leaderboard?season_event_id=100', { headers: { 'x-test-user': '7' } })).json();
   assert.equal(other.data.viewer_row, null);
   assert.ok(other.data.leaderboard.every((r) => r.is_viewer === false));
+  assert.equal(other.data.leaderboard.find((r) => r.wallet_address === 'pk-dave-100').username, null,
+    "another viewer still does not see dave's address-derived handle");
 });
 
 test('GET /leaderboard: the viewer\'s own row reads the ledger, so it is not stuck at a stale figure (#6735)', async () => {
@@ -1740,6 +1745,10 @@ test('resolveDisplayName: discord, display_name and the masked identifier all st
   assert.equal(resolveDisplayName({ ...bare, username: 'topochain_ab12CD34' }), null, 'generated, any hex case');
   assert.equal(resolveDisplayName({ ...bare, username: 'topochain_fan' }), 'topochain_fan',
     'only the generated shape is hidden, not every name with that prefix');
+  assert.equal(resolveDisplayName({ ...bare, username: 'member_a1b2c3d4e5f6071829' }), null,
+    'the placeholder handle a new account holds is not a name (#7474)');
+  assert.equal(resolveDisplayName({ ...bare, username: 'member_cafe' }), 'member_cafe',
+    'a chosen handle with that prefix still shows');
   assert.equal(resolveDisplayName({ ...bare, username: null }), null);
   assert.equal(resolveDisplayName(bare), null, 'a row without the column at all');
   assert.equal(resolveDisplayName({ ...bare, email: 'dave@example.com', username: 'dave' }), 'dav***@***.com');
@@ -1764,6 +1773,9 @@ test('shownUsername: a chosen handle shows; one made from the masked address or 
   assert.equal(shownUsername(row('nightowl', { discord: 'night_owl99' })), null);
   // Generated, address-shaped or too short to judge: never.
   assert.equal(shownUsername(row('topochain_ab12')), null);
+  assert.equal(shownUsername(row('member_a1b2c3d4e5f6071829')), null,
+    'the placeholder handle a new account holds (#7474)');
+  assert.equal(shownUsername(row('member_cafe')), 'member_cafe', 'a chosen handle with that prefix still shows');
   assert.equal(shownUsername(row('a@b')), null);
   assert.equal(shownUsername(row('ab')), null);
   assert.equal(shownUsername(row(null)), null);
