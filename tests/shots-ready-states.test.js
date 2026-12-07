@@ -389,3 +389,40 @@ test('AGENTS.md and the declare tool say to seed a new state in the same proposa
   assert.match(tool, /a staging seed, in this same change for a state new in it/);
   assert.doesNotMatch(tool, /Report missing data or an unreachable state instead of guessing/);
 });
+
+// #7498: a change's own code adds a model call, so its declared change needs
+// a live model reply even when its words never mention the bot. PR #7454
+// suggested a new project's name without saying so.
+test('a change whose code adds a model call is warned about, naming what it found', () => {
+  const modelCalls = [{
+    file: 'src/routes/apps.js', helper: 'llm.generateProjectName', route: 'POST /api/apps/suggest-name',
+  }];
+  const claim = 'The name field fills with a short name suggested from what you typed.';
+  const [warning] = readyStates.declarationAdvice(
+    declare(story('suggested-name', claim)), { selfApp: true, modelCalls }
+  ).warnings;
+  assert.ok(warning, 'the claim mentions no bot, yet it is warned about');
+  assert.match(warning, /^suggested-name seems to need a live reply from a model/);
+  assert.match(warning, /its code adds a model call \(the route POST \/api\/apps\/suggest-name calls llm\.generateProjectName\)/);
+  assert.match(warning, /start from a ready-made state that already holds it \(see availableStates\)/);
+  assert.match(warning, /or seed the reply in the staging seeds in src\/db\/migrate\.js as the stored message/);
+
+  // No model call in the code, no warning for the same words.
+  assert.deepEqual(warned(declare(story('suggested-name', claim)), true), []);
+
+  // The words and the code both point at a model: one warning, not two.
+  const both = readyStates.declarationAdvice(
+    declare(story('suggested-name', 'Ask Homeroom bot to suggest a name from what you typed.')),
+    { selfApp: true, modelCalls }
+  ).warnings;
+  assert.equal(both.length, 1);
+  assert.match(both[0], /its code adds a model call/);
+
+  // Both declared changes are named, since the finding is about the change.
+  const two = readyStates.declarationAdvice(
+    declare(story('one', claim), story('two', 'The field shows the suggestion.')),
+    { selfApp: true, modelCalls }
+  ).warnings;
+  assert.equal(two.length, 1);
+  assert.match(two[0], /^one, two seem to need a live reply from a model/);
+});
