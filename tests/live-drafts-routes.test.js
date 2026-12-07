@@ -32,7 +32,9 @@ test('the live drafts routes', async (t) => {
   poolModule.getPool = () => pool;
   const real = { ...liveDrafts };
   const calls = [];
+  const freshened = [];
   let undoAnswer = { status: 200, body: { ok: true, draft: { id: 3 }, undone: { summary: 'Dark mode' } } };
+  let catchUpAnswer = { status: 200, body: { ok: true, draft: { id: 3 } } };
   const draftRow = { id: 3, state: 'open', live_state: 'live', session_id: 5, root_message_id: 9, app_slug: 'gym', app_name: 'Gym', edits: 1 };
   Object.assign(liveDrafts, {
     forThread: async ({}, { userId, rootId }) => (userId === 7 && rootId === 9 ? draftRow : null),
@@ -45,6 +47,12 @@ test('the live drafts routes', async (t) => {
     },
     // 4 Dec 2026: Undo of the draft's newest change; `undoAnswer` is what the service says.
     undoLast: async (_p, _c, args) => { calls.push(['undo', args.user.id, args.draftId]); return undoAnswer; },
+    // Request 7506: a read notes main's head for the draft; the button brings it in.
+    freshen: async (_p, _c, args) => { freshened.push(args.draft?.id || null); },
+    catchUp: async (_p, _c, args) => {
+      calls.push(['catch-up', args.user.id, args.draftId, (args.resolved || []).length]);
+      return catchUpAnswer;
+    },
     propose: async (_p, _c, args) => { calls.push(['propose', args.user.id, args.draftId, args.title]); return { status: 200, body: { ok: true } }; },
     close: async (_p, args) => { calls.push(['close', args.user.id, args.draftId]); return { status: 200, body: { ok: true } }; },
     // 20 Nov 2026 (C): Update proposal.
@@ -82,6 +90,7 @@ test('the live drafts routes', async (t) => {
     assert.equal((await call('GET', '/api/live-drafts')).status, 400);
     const mine = await (await call('GET', '/api/live-drafts?rootId=9')).json();
     assert.deepEqual([mine.enabled, mine.draft.id, mine.draft.live], [true, 3, 'live']);
+    assert.equal(freshened.at(-1), 3, 'a read notes main\'s head for the draft (request 7506)');
     // #6961: the platform, by its slug, to an admin; not to anyone else.
     assert.equal((await (await call('GET', '/api/live-drafts?rootId=10', { admin: true })).json()).enabled, true, 'the platform to its admin');
     assert.equal((await (await call('GET', '/api/live-drafts?rootId=10')).json()).enabled, false, 'the platform to anyone else');
@@ -152,5 +161,27 @@ test('the live drafts routes', async (t) => {
     assert.deepEqual([nothing.status, await nothing.json()],
       [409, { ok: false, error: 'nothing_to_undo', message: 'There is nothing to undo in this draft.' }]);
     assert.deepEqual(calls, [['undo', 7, 3], ['undo', 8, 3], ['undo', 7, 3]]);
+  });
+
+  // Request 7506: the one button that brings main's new version in.
+  await t.test('catch-up: signed in, from the Homeroom page, only the owner, and resolved files passed through', async () => {
+    calls.length = 0;
+    assert.equal((await call('POST', '/api/live-drafts/3/catch-up', { user: null })).status, 401);
+    assert.equal((await call('POST', '/api/live-drafts/3/catch-up', { site: 'cross-site' })).status, 403);
+    const bad = await call('POST', '/api/live-drafts/x/catch-up');
+    assert.deepEqual([bad.status, await bad.json()], [404, { ok: false, error: 'no_draft' }]);
+    assert.deepEqual(calls, [], 'none of those reached the service');
+    assert.equal((await call('POST', '/api/live-drafts/3/catch-up')).status, 200);
+    // Whose draft it is, is the service's to say: it is handed the person.
+    catchUpAnswer = { status: 404, body: { ok: false, error: 'no_draft', message: 'No open draft of yours.' } };
+    assert.equal((await call('POST', '/api/live-drafts/3/catch-up', { user: 8 })).status, 404);
+    // A conflict names the files, and the resolved files go through bounded.
+    catchUpAnswer = { status: 409, body: { ok: false, error: 'conflict', message: 'The new version changes the same files: app.js.', files: ['app.js'] } };
+    const conflict = await call('POST', '/api/live-drafts/3/catch-up', {
+      user: 13,
+      body: { resolved: [{ path: 'app.js', content: 'combined' }, { path: 'bad.js' }, { path: 'x.js', content: 7 }] },
+    });
+    assert.deepEqual([conflict.status, (await conflict.json()).files], [409, ['app.js']]);
+    assert.deepEqual(calls, [['catch-up', 7, 3, 0], ['catch-up', 8, 3, 0], ['catch-up', 13, 3, 1]]);
   });
 });

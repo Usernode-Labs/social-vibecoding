@@ -72,6 +72,12 @@ export interface LiveDraft {
   title?: string | null;
   /** 4 Dec 2026: what is in it, oldest first, and whether its proposal holds each (./draft-changes-card.tsx). */
   changes?: LiveDraftChange[];
+  /**
+   * Request 7506: how main has moved since this draft started from it, while
+   * it is behind: how many of the project's changes went live, and the files
+   * of a catch-up that could not merge.
+   */
+  behind?: { changes: number; conflicts: string[] } | null;
 }
 
 /** One change of a live draft: its number, what it did, and whether the vote has it. */
@@ -120,10 +126,34 @@ export function draftLine(draft: LiveDraft): { id: string; values?: Record<strin
  * and whether it is bad news. A preview that could not start is said here,
  * where the bar used to say it.
  */
-export function draftHeadLine(draft: LiveDraft): { id: string; values?: Record<string, unknown>; bad: boolean } {
+export function draftHeadLine(
+  draft: LiveDraft,
+  /** The surface's words, for the "and N more" after the first three files. */
+  tr?: (id: string, values?: Record<string, unknown>) => string,
+): { id: string; values?: Record<string, unknown>; bad: boolean } {
   if (draft.live === 'failed') return { id: 'messages:liveDraft.head.failed', bad: true };
   if (draft.live === 'starting') return { id: 'messages:liveDraft.head.starting', bad: false };
   if (draft.live === 'rebuilding') return { id: 'messages:liveDraft.head.rebuilding', bad: false };
+  // Request 7506: while main is ahead of the draft, say what went live, or
+  // name the files both sides changed.
+  const behind = draft.behind;
+  if (behind) {
+    const files = Array.isArray(behind.conflicts) ? behind.conflicts.filter(Boolean) : [];
+    if (files.length) {
+      const shown = files.slice(0, 3).join(', ');
+      const more = files.length > 3 && tr
+        ? ` ${tr('messages:liveDraft.head.conflictMore', { count: files.length - 3 })}` : '';
+      return {
+        id: 'messages:liveDraft.head.conflict',
+        values: { files: `${shown}${more}` },
+        bad: true,
+      };
+    }
+    if (behind.changes > 0) {
+      return { id: 'messages:liveDraft.head.behind', values: { count: behind.changes }, bad: false };
+    }
+    return { id: 'messages:liveDraft.head.behindSome', bad: false };
+  }
   const proposal = draft.state === 'proposed' ? draft.proposal : null;
   if (proposal) {
     if (proposal.pending > 0) return { id: 'messages:liveDraft.head.pending', values: { count: proposal.pending }, bad: false };
@@ -151,6 +181,17 @@ export function draftAction(draft: LiveDraft): 'propose' | 'update' | null {
   if (draft.state === 'open') return draft.edits > 0 ? 'propose' : null;
   if (draft.state === 'proposed' && draft.proposal?.open && draft.proposal.pending > 0) return 'update';
   return null;
+}
+
+/**
+ * Request 7506: whether the header offers "Bring in the new version". The
+ * server catches a draft with no edits up by itself, so the button is for
+ * one with edits of its own, while main is ahead and nothing conflicts.
+ */
+export function draftCatchUp(draft: LiveDraft | null | undefined): boolean {
+  if (!draft || !draft.behind) return false;
+  if (Array.isArray(draft.behind.conflicts) && draft.behind.conflicts.length) return false;
+  return draft.edits > 0;
 }
 
 /**
@@ -493,11 +534,12 @@ export function LiveDraftWatch({ rootId, onDraft }: { rootId: number; onDraft?: 
 
 /** What a live draft's preview can do to it: Propose or Update proposal, and Discard draft. */
 export interface LiveDraftActs {
-  busy: 'propose' | 'update' | 'undo' | 'close' | null;
+  busy: 'propose' | 'update' | 'undo' | 'close' | 'catch-up' | null;
   /** Why the last of them failed, said on the header's line. */
   error: string | null;
   /** 4 Dec 2026: `undo` takes back the draft's newest change (its card in the thread, ./draft-changes-card.tsx). */
-  act: (what: 'propose' | 'update' | 'undo') => Promise<void>;
+  /** Request 7506: `catch-up` brings the project's new version into the draft. */
+  act: (what: 'propose' | 'update' | 'undo' | 'catch-up') => Promise<void>;
   /** Asks first, then ends the draft (POST /api/live-drafts/:id/close). */
   discard: () => Promise<void>;
   /**
@@ -527,12 +569,13 @@ export function useLiveDraftActs(draft: LiveDraft | null): LiveDraftActs {
   const failed = (err: any) => {
     if (alive.current) setError(err?.said || t('messages:liveDraft.error'));
   };
-  const act = async (what: 'propose' | 'update' | 'undo') => {
+  const act = async (what: 'propose' | 'update' | 'undo' | 'catch-up') => {
     if (!draft) return;
     setBusy(what);
     setError(null);
     try {
-      const out = await call<{ draft: LiveDraft }>(`/api/live-drafts/${draft.id}/${what}`, { method: 'POST', body: '{}' });
+      const path = what === 'catch-up' ? `/api/live-drafts/${draft.id}/catch-up` : `/api/live-drafts/${draft.id}/${what}`;
+      const out = await call<{ draft: LiveDraft }>(path, { method: 'POST', body: '{}' });
       if (out?.draft) {
         noteDraft(out.draft, draft.sessionId);
         // Its thread's watcher reads the same answer, so the card in the
@@ -590,8 +633,9 @@ export function LiveDraftControls({ draft, acts }: { draft: LiveDraft | null; ac
   if (!draft || !acts) return null;
 
   const { busy, error, act } = acts;
-  const line = draftHeadLine(draft);
+  const line = draftHeadLine(draft, t);
   const action = draftAction(draft);
+  const catchUp = draftCatchUp(draft);
   const changeHref = draftChangeHref(draft);
 
   return (
@@ -609,6 +653,12 @@ export function LiveDraftControls({ draft, acts }: { draft: LiveDraft | null; ac
             window.location.hash = changeHref;
           }}>
           {t('messages:liveDraft.openChange')}
+        </button>
+      ) : null}
+      {catchUp ? (
+        <button type="button" className="staging-draft-quiet" data-live-draft-catch-up=""
+          disabled={busy === 'catch-up' || draft.live !== 'live'} onClick={() => void act('catch-up')}>
+          {busy === 'catch-up' ? t('messages:liveDraft.catchUpBusy') : t('messages:liveDraft.catchUp')}
         </button>
       ) : null}
       {action === 'propose' ? (

@@ -575,13 +575,16 @@ async function getReadOctokit(owner) {
   return instrument(new Octokit({ auth: token }), `installation:${owner}`, { readOnly: true });
 }
 
-async function pushFiles(owner, repo, files, { branch = 'main', message = 'Initial commit' } = {}) {
+async function pushFiles(owner, repo, files, { branch = 'main', message = 'Initial commit', mergeParent = null, expectParent = null } = {}) {
   require('./code-host-write').requireCodeHostWrite('github.pushFiles');
-  if (onGitHost(owner)) return hostedGit().pushFiles(owner, repo, files, { branch, message });
+  if (onGitHost(owner)) return hostedGit().pushFiles(owner, repo, files, { branch, message, mergeParent, expectParent });
   const octokit = await getOctokit(owner);
 
   const { data: ref } = await octokit.rest.git.getRef({ owner, repo, ref: `heads/${branch}` });
   const latestCommitSha = ref.object.sha;
+  if (expectParent && latestCommitSha !== String(expectParent).toLowerCase()) {
+    throw Object.assign(new Error('The branch moved since this change was read'), { code: 'moved', status: 409 });
+  }
 
   const { data: baseCommit } = await octokit.rest.git.getCommit({ owner, repo, commit_sha: latestCommitSha });
   const baseTreeSha = baseCommit.tree.sha;
@@ -589,14 +592,18 @@ async function pushFiles(owner, repo, files, { branch = 'main', message = 'Initi
   // 4 Dec 2026: a file given as { path, delete: true } is taken out of the
   // tree (a null sha, as createProposalCommit removes one): a live draft's
   // undo puts back a change that made a new file (live-drafts.js undoEdit).
+  // Request 7506: a file given as { path, sha, mode } is an existing blob
+  // (a merged path whose content is main's own), so no content is sent.
   const tree = files.map((f) => (f.delete
     ? { path: f.path, mode: '100644', type: 'blob', sha: null }
-    : {
-      path: f.path,
-      mode: '100644',
-      type: 'blob',
-      content: f.content,
-    }));
+    : f.sha
+      ? { path: f.path, mode: f.mode || '100644', type: 'blob', sha: f.sha }
+      : {
+        path: f.path,
+        mode: '100644',
+        type: 'blob',
+        content: f.content,
+      }));
 
   const { data: newTree } = await octokit.rest.git.createTree({ owner, repo, tree, base_tree: baseTreeSha });
 
@@ -604,7 +611,7 @@ async function pushFiles(owner, repo, files, { branch = 'main', message = 'Initi
     owner, repo,
     message: safeMention(message),
     tree: newTree.sha,
-    parents: [latestCommitSha],
+    parents: [latestCommitSha, ...(mergeParent ? [String(mergeParent).toLowerCase()] : [])],
   });
 
   await octokit.rest.git.updateRef({ owner, repo, ref: `heads/${branch}`, sha: newCommit.sha });

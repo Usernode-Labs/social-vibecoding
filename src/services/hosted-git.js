@@ -428,22 +428,27 @@ async function compareFiles(owner, repo, basehead, charBudget = 60000, { cap = 3
  * 4 Dec 2026: a file given as { path, delete: true } is taken out instead (a
  * live draft's undo of a change that made a new file). GitHub's commit shape.
  */
-async function pushFiles(owner, repo, files, { branch = 'main', message = 'Initial commit' } = {}) {
+async function pushFiles(owner, repo, files, { branch = 'main', message = 'Initial commit', mergeParent = null, expectParent = null } = {}) {
   require('./code-host-write').requireCodeHostWrite('hosted-git.pushFiles');
   const dir = await mirror(owner, repo);
   const parent = await resolve(dir, branch);
   if (!parent) throw notFound(`Branch ${branch} not found`);
+  if (expectParent && parent !== String(expectParent).toLowerCase()) {
+    throw coded('The branch moved since this change was read', 'moved', { status: 409 });
+  }
   const writes = [];
   const deletes = [];
   for (const f of files) {
     if (f.delete) deletes.push(f.path);
+    else if (f.sha) writes.push({ path: f.path, sha: String(f.sha).toLowerCase(), mode: FILE_MODES.has(f.mode) ? f.mode : '100644' });
     else writes.push({ path: f.path, sha: await writeBlob(dir, String(f.content ?? '')), mode: '100644' });
   }
   const tree = await buildTree(dir, `${parent}^{tree}`, { writes, deletes });
-  const sha = await commitTree(dir, tree, [parent], message);
+  const parents = [parent, ...(mergeParent ? [String(mergeParent).toLowerCase()] : [])];
+  const sha = await commitTree(dir, tree, parents, message);
   await moveRef(owner, repo, dir, branch, parent, sha);
   log.info('hosted-git', 'Files pushed', { repo: `${owner}/${repo}`, branch, fileCount: files.length });
-  return { sha, tree: { sha: tree }, parents: [{ sha: parent }], message };
+  return { sha, tree: { sha: tree }, parents: parents.map((s) => ({ sha: s })), message };
 }
 
 const FILE_MODES = new Set(['100644', '100755', '120000']);

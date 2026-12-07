@@ -17,7 +17,7 @@ export const OPERATIONS: ReadonlySet<string> = new Set([
   'previewProject.create', 'previewProject.build', 'previewProject.deploy', 'previewProject.restart', 'previewProject.remove',
   // commits (a live draft's Update proposal moves its proposal to the draft's head,
   // and its Undo last change puts the newest edit's files back)
-  'proposal.commit', 'draft.update', 'draft.undo',
+  'proposal.commit', 'draft.update', 'draft.undo', 'draft.catchUp',
   // git-host flows: a version's suggestion to its original, its updates
   // down, the App bench studio's reference builds, demo mode's proposals,
   // a demo copy's open change (services/demo-accounts/copies.js)

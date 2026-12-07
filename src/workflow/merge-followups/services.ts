@@ -205,6 +205,16 @@ export function mergeFollowupsServices({ config, pool }: Deps): Record<string, W
       run: (ctx) => closeAndComment(ctx, 'pullRequest'),
     },
 
+    // Request 7506: every live draft of the project started from main
+    // catches up now that one of its changes is live.
+    [WORK.drafts]: {
+      maxAttempts: 3,
+      backoffMs: backoff,
+      async run({ input }): Promise<Json> {
+        return legacy('services/live-drafts').catchUpProject(pool, config, { appId: Number(input.appId) });
+      },
+    },
+
     // The admin Journey's change_live record, at the merge's time.
     [WORK.journey]: {
       maxAttempts: 5,

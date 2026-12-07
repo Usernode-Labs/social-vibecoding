@@ -725,6 +725,11 @@
       "id": "app-llm-grants-pictures-allowed",
       "sha256": "46af67edaf6dc0ccbee9559e2037ea347f926a8d10138e2ce7652310eab974c0",
       "schemaSha256": "99ffaa90f2eeeda77ea9326a5f3458d2b915d795707b697bc0cd593cc06b77b9"
+    },
+    {
+      "id": "live-drafts-catch-up",
+      "sha256": "d6c53074f3b661c7c1bac74f69e23b5c6780794f0c6dfc6dff79354611227957",
+      "schemaSha256": "c3cc25a4b95bee6ac254de67332324029d7f614f16a216621e9450c51687d12f"
     }
   ]
 }

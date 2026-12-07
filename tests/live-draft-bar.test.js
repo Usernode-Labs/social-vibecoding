@@ -474,3 +474,38 @@ test('the waiting column can be closed: a choice kept on this device, and New ch
   assert.match(fresh, /aria-label=\{reopen \? t\('messages:newThread\.live\.showLabel'\) : t\('messages:newThread\.live\.startLabel', \{ app: appName \}\)\}/);
   assert.equal(message('messages:newThread.live.showLabel'), 'Show the live preview column');
 });
+
+test('a draft that main has moved past says what went live, and offers one button (request 7506)', () => {
+  const { draftHeadLine, draftCatchUp } = loadTsx(BAR);
+  const behind = (over = {}) => draft({ edits: 2, behind: { changes: 2, conflicts: [] }, ...over });
+  // It comes after a failed, starting or rebuilding preview, as those are.
+  assert.deepEqual(draftHeadLine(behind({ live: 'failed' })), { id: 'messages:liveDraft.head.failed', bad: true });
+  assert.deepEqual(draftHeadLine(behind({ live: 'starting' })), { id: 'messages:liveDraft.head.starting', bad: false });
+  assert.deepEqual(draftHeadLine(behind()), { id: 'messages:liveDraft.head.behind', values: { count: 2 }, bad: false });
+  assert.deepEqual(draftHeadLine(behind({ behind: { changes: 0, conflicts: [] } })),
+    { id: 'messages:liveDraft.head.behindSome', bad: false });
+  const conflict = draftHeadLine(behind({ behind: { changes: 2, conflicts: ['app.js', 'styles.css'] } }));
+  assert.deepEqual(conflict, { id: 'messages:liveDraft.head.conflict', values: { files: 'app.js, styles.css' }, bad: true });
+  assert.equal(message('messages:liveDraft.head.behind_one').replace('{{count}}', '1'), '1 change went live since this draft started');
+  assert.equal(message('messages:liveDraft.head.behind_other').replace('{{count}}', '2'), '2 changes went live since this draft started');
+  assert.match(message('messages:liveDraft.head.conflict').replace('{{files}}', 'app.js'), /app\.js.*Ask Homeroom bot/);
+
+  // The button: an edited draft while main is ahead and nothing conflicts.
+  assert.equal(draftCatchUp(behind()), true);
+  assert.equal(draftCatchUp(behind({ edits: 0 })), false, 'the server catches an empty draft up by itself');
+  assert.equal(draftCatchUp(behind({ behind: { changes: 2, conflicts: ['app.js'] } })), false, 'a conflict has no button');
+  assert.equal(draftCatchUp(draft({ edits: 2 })), false, 'not when it is not behind');
+
+  const acts = { busy: null, error: null, act: async () => {}, discard: async () => {}, discardItem: null };
+  const header = renderComponent(BAR, 'LiveDraftControls', { draft: behind(), acts });
+  assert.match(header, /data-live-draft-catch-up=""/);
+  assert.match(header, new RegExp(message('messages:liveDraft.catchUp')));
+  // The quiet button, before Propose, which stays the one filled action.
+  assert.match(read(BAR), /className="staging-draft-quiet" data-live-draft-catch-up=""/);
+  assert.ok(header.indexOf('data-live-draft-catch-up') < header.indexOf('data-live-draft-propose'));
+  assert.match(read(BAR), /what === 'catch-up' \? `\/api\/live-drafts\/\$\{draft\.id\}\/catch-up`/);
+  // A conflict says the files, in bad news, and offers no button.
+  const bad = renderComponent(BAR, 'LiveDraftControls', { draft: behind({ behind: { changes: 2, conflicts: ['app.js'] } }), acts });
+  assert.doesNotMatch(bad, /data-live-draft-catch-up=""/);
+  assert.match(bad, /data-bad=""/);
+});
