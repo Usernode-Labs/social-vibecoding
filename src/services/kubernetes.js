@@ -764,6 +764,91 @@ const PLATFORM_ASSET_MANAGED_BY = 'social-vibecoding-platform-assets';
 // selects on it to enumerate APP deployments, and this is not an app — it
 // would show up in the admin status list as a phantom one, with no app-id
 // or session-id label for normalizeDeployment to read.
+// ── Homeroom's modules for an app's server ──────────────────────────────
+//
+// `homeroom/state` (app-runtime/homeroom; the Wasm runner answers the same
+// name with its own store), mounted read-only at /node_modules/homeroom in
+// every app container, where require() and import find it from any
+// directory. Provided at run time, never copied into an app's repository,
+// so every app, old or new, has the current copy. One Secret in the app
+// namespace holds the files (the platform may write Secrets there, not
+// ConfigMaps). The clock's `app-modules` job writes this build's files, the
+// newest build's only, as for the gate; a deploy only makes the Secret when
+// it is missing, so a build still running during a rollout never puts an
+// older copy back. A container reads the files when it starts: each app
+// takes a new copy at its next start (a deploy, a wake, a restart). The
+// volume is optional: without the Secret an app starts as it did before.
+const APP_MODULES_NAME = 'homeroom-app-modules';
+const APP_MODULES_DIR = path.join(__dirname, '..', '..', 'app-runtime', 'homeroom');
+const APP_MODULES_FILES = ['package.json', 'state.js'];
+const APP_MODULES_MOUNT = '/node_modules/homeroom';
+const APP_MODULES_SHA = 'social.usernode.io/app-modules-sha256';
+
+/** The Secret holding this build's copy of the modules. Pure but for reading the files. */
+function appModulesSecret(namespace) {
+  const files = Object.fromEntries(APP_MODULES_FILES.map((f) => [f, fs.readFileSync(path.join(APP_MODULES_DIR, f), 'utf8')]));
+  const sha = crypto.createHash('sha256').update(JSON.stringify(files)).digest('hex');
+  return {
+    apiVersion: 'v1', kind: 'Secret',
+    metadata: {
+      name: APP_MODULES_NAME, namespace,
+      labels: { 'app.kubernetes.io/part-of': PART_OF, 'app.kubernetes.io/name': APP_MODULES_NAME, 'app.kubernetes.io/managed-by': MANAGED_BY },
+      annotations: { [APP_MODULES_SHA]: sha },
+    },
+    type: 'Opaque', stringData: files,
+  };
+}
+
+/** The pod's half: the volume and where the app's container sees it. */
+function appModulesVolume() {
+  return {
+    volume: { name: 'homeroom-modules', secret: { secretName: APP_MODULES_NAME, optional: true, defaultMode: 0o444 } },
+    mount: { name: 'homeroom-modules', mountPath: APP_MODULES_MOUNT, readOnly: true },
+  };
+}
+
+/**
+ * Writes this build's modules into the app namespace's Secret when they
+ * differ (`replace`), or makes the Secret only when it is missing
+ * (`replace: false`, a deploy's). Returns { sha, written }.
+ */
+async function ensureAppModules(config, { replace = true } = {}) {
+  const namespace = config.kubernetes.appNamespace;
+  const { core } = getClients();
+  const body = appModulesSecret(namespace);
+  const sha = body.metadata.annotations[APP_MODULES_SHA];
+  let current = null;
+  try { current = await core.readNamespacedSecret({ name: APP_MODULES_NAME, namespace }); }
+  catch (err) { if (!isNotFound(err)) throw err; }
+  const had = current?.metadata?.annotations?.[APP_MODULES_SHA] || null;
+  if (current && (!replace || had === sha)) return { sha: had, written: false };
+  try {
+    if (current) {
+      body.metadata.resourceVersion = current.metadata.resourceVersion;
+      await core.replaceNamespacedSecret({ name: APP_MODULES_NAME, namespace, body });
+    } else {
+      await core.createNamespacedSecret({ namespace, body });
+    }
+  } catch (err) {
+    // Written by someone else since the read: the clock's next run settles it.
+    if (isConflict(err)) return { sha: had, written: false };
+    throw err;
+  }
+  return { sha, written: true };
+}
+
+// A deploy makes the Secret once per process when it is missing.
+let appModulesMade = false;
+async function makeAppModules(config) {
+  if (appModulesMade) return;
+  try {
+    await ensureAppModules(config, { replace: false });
+    appModulesMade = true;
+  } catch (err) {
+    log.warn('kubernetes', 'Could not make the app modules Secret; apps start without homeroom/state until it is made', { error: err.message });
+  }
+}
+
 function platformAssetLabels() {
   return {
     'app.kubernetes.io/part-of': PART_OF,
@@ -1448,6 +1533,8 @@ async function deployApplication(config, {
     apiVersion: 'v1', kind: 'Service', metadata: { name, namespace, labels: resourceLabels },
     spec: { selector: serviceSelector, ports: [{ name: 'http', port: 3000, targetPort: 3000 }], type: 'ClusterIP' },
   });
+  await makeAppModules(config);
+  const modules = appModulesVolume();
   const deploymentBody = {
     apiVersion: 'apps/v1', kind: 'Deployment',
     metadata: { name, namespace, labels: resourceLabels,
@@ -1480,10 +1567,13 @@ async function deployApplication(config, {
               ? [{ name: 'USERNODE_SHELL_ASSETS_PREBUILT', value: '1' }]
               : [],
             envFrom: [{ secretRef: { name: secretName } }],
+            // homeroom/state, provided by the platform (appModulesVolume).
+            volumeMounts: [modules.mount],
             ...httpProbes({ startupFailureThreshold: 120 }),
             resources: resourceProfile.resources,
             securityContext: containerSecurityContext(),
           }],
+          volumes: [modules.volume],
         },
       },
     },
@@ -4831,6 +4921,7 @@ async function execInWorker(config, runtimeName, command, stdinText = null, { ti
 }
 
 module.exports = {
+  ensureAppModules, appModulesSecret, appModulesVolume, APP_MODULES_NAME, APP_MODULES_MOUNT,
   ensureWasmBackends, ensureWasmProduction, wasmRunnerOrigin, wasmRunnerHost, applyTwinIngress, deleteTwinIngress,
   _wasmManifestsForTest: { wasmRunnerManifest, wasmDataManifest, wasmServiceManifests, wasmIdentityKeys },
   batchWorkPlacement, waitForBatchPool,
@@ -4882,4 +4973,5 @@ module.exports = {
     platformAssetBackend = null; platformAssetBackendRetryAfter = 0; platformAssetBackendReady = false;
   },
   _sharedBackendServingForTest: sharedBackendServing,
+  _resetAppModulesForTest: () => { appModulesMade = false; },
 };

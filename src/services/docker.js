@@ -1,5 +1,6 @@
 const { execFile, spawn } = require('child_process');
 const crypto = require('crypto');
+const path = require('path');
 const { promisify } = require('util');
 const log = require('./logger');
 const { redactValues, redactEnvAssignments } = require('./log-redaction');
@@ -286,6 +287,27 @@ function containerHostname(name) {
   return `${prefix}-${digest}`;
 }
 
+// Homeroom's modules for an app's server (app-runtime/homeroom:
+// homeroom/state), at /node_modules/homeroom, where require() and import
+// find them from any directory: the Docker half of what
+// services/kubernetes.js mounts from a Secret. Copied with `docker cp`, which
+// reads this process's own files wherever the daemon runs, into the created
+// container before it starts; a container takes the copy of the platform
+// that created it. Without them the app starts as it did before.
+const APP_RUNTIME_DIR = path.join(__dirname, '..', '..', 'app-runtime');
+
+async function startCreated(containerId) {
+  try {
+    await execFileAsync('docker', ['cp', `${APP_RUNTIME_DIR}/.`, `${containerId}:/node_modules`], { timeout: 30000 });
+  } catch (err) {
+    log.warn('docker', 'Could not copy homeroom/state into the container; it starts without it', {
+      id: containerId.substring(0, 12), error: String((err && (err.stderr || err.message)) || ''),
+    });
+  }
+  await execFileAsync('docker', ['start', containerId], { timeout: 30000 });
+  return containerId;
+}
+
 async function runContainerInner(name, {
   image, env = {}, port, memory = APP_MEMORY, cpus = APP_CPUS, labels = {},
   aliases = [], command = [],
@@ -316,7 +338,8 @@ async function runContainerInner(name, {
   )].flatMap((a) => ['--network-alias', a]);
 
   const args = [
-    'run', '-d',
+    // Created, then given Homeroom's modules, then started (startCreated).
+    'create',
     '--name', name,
     '--hostname', containerHostname(name),
     // #767: run Docker's bundled init (tini) as PID 1 instead of the app.
@@ -350,7 +373,7 @@ async function runContainerInner(name, {
 
   try {
     const { stdout } = await execFileAsync('docker', args, { timeout: 60000 });
-    const containerId = stdout.trim();
+    const containerId = await startCreated(stdout.trim());
     log.info('docker', 'Container started', { name, id: containerId.substring(0, 12) });
     return containerId;
   } catch (err) {
@@ -366,7 +389,7 @@ async function runContainerInner(name, {
       log.warn('docker', 'Container name in use; removing stale container and retrying', { name });
       await execFileAsync('docker', ['rm', '-f', name], { timeout: 10000 }).catch(() => {});
       const { stdout } = await execFileAsync('docker', args, { timeout: 60000 });
-      const containerId = stdout.trim();
+      const containerId = await startCreated(stdout.trim());
       log.info('docker', 'Container started (after name-conflict retry)', {
         name, id: containerId.substring(0, 12),
       });
