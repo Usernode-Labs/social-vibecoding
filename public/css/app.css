@@ -30765,10 +30765,16 @@ body {
   --dev-ws-side-list-w: min(760px, calc(var(--platform-usable-w) - 2 * var(--platform-gutter, 0px) - 616px));
   --dev-ws-side-start: calc(var(--platform-usable-left) * (1 + var(--rtl-sign)) / 2 + var(--platform-usable-right) * (1 - var(--rtl-sign)) / 2);
   /* Where the list starts from that edge, and the gap after it to the
-     panel's box: the List view takes the bot tab's figures (THE WORKSHOP'S
-     LIST STARTS WHERE THE BOT TAB'S DOES). */
+     panel's box: the List view takes the bot tab's inset (THE WORKSHOP'S
+     LIST STARTS WHERE THE BOT TAB'S DOES) and the gap below. */
   --dev-ws-list-inset: calc(var(--platform-gutter, 0px) + 24px);
   --dev-ws-list-gap: 32px;
+  /* ONE GAP BETWEEN THE WORKSHOP'S COLUMNS (7 Dec 2026): between the List's
+     cards and the column's, and between the thread's cards and the preview's
+     (A PREVIEW BESIDE THE WORKSHOP'S COLUMN). The List and the thread stood
+     28px apart and the thread and the artifact 16px; both read this now, so
+     they cannot drift apart again. */
+  --ws-column-gap: 16px;
 }
 #dev-workshop:has(> .dev-ws[data-ws-side-open]) {
   margin-inline-start: 24px; margin-inline-end: 0;
@@ -36632,15 +36638,20 @@ html:root body #dev-workshop:has(> .dev-ws[data-ws-tab="all"][data-ws-list-split
 /* THE WORKSHOP'S LIST STARTS WHERE THE BOT TAB'S DOES (1 Dec 2026). Its
    cards stood 52px after the rail (the page's 24px gutter, #dev-body's 4px
    and the list's own 24px) where the bot tab's stand 16px after it; the
-   gap to the column was already the bot tab's 28px. Both read
-   `--list-edge-gap` now, so the list starts that far in and the column
-   (its box 12px out of its cards) that and its 12px after the list. The
-   list dragged away keeps its own placement (THE LIST DRAGGED AWAY), and a
-   phone has no list beside a column. */
+   gap to the column was the bot tab's 28px. Both read `--list-edge-gap`
+   now, so the list starts that far in. The list dragged away keeps its own
+   placement (THE LIST DRAGGED AWAY), and a phone has no list beside a
+   column.
+   THE GAP TO THE COLUMN IS THE ONE BESIDE THE PREVIEW (7 Dec 2026): the
+   column's cards (its box 12px out of them) start `--ws-column-gap` after
+   the List's, the same gap the thread's cards leave before the preview's.
+   It was the bot tab's 28px, which beside the preview's 16px read as a
+   wider seam. The grip on that line places itself in the middle of the gap
+   it sees (features/dev-board/workshop/side-divider.tsx placeDivider). */
 @media (min-width: 768px) {
   body:has(#dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-list-split]) {
     --dev-ws-list-inset: var(--list-edge-gap, 16px);
-    --dev-ws-list-gap: calc(var(--list-edge-gap, 16px) + 12px);
+    --dev-ws-list-gap: var(--ws-column-gap);
   }
 }
 /* …AND ITS HEAD STANDS ON THE COLUMN'S TOP LINE (7 Dec 2026). The column
@@ -36765,11 +36776,15 @@ html[data-ws-preview="three"] body { --dev-ws-side-list-w: 360px !important; }
    as the bot tab's three heads do. The section's 8px top padding put the
    preview's first card 8px lower, so the artifact's head sat 8px under the
    thread's. Like the bot tab's `.ai-preview-pane:has(> .detail-card)`, it pads
-   only its far side and its foot, where it ends level with the reply box. */
+   only its far side and its foot, where it ends level with the reply box.
+   Its start pads the rest of the columns' gap (ONE GAP BETWEEN THE
+   WORKSHOP'S COLUMNS): the thread's cards already end 12px before the
+   section (`--thread-gutter`), so the preview's start `--ws-column-gap` after
+   them, the gap the List leaves before the thread. */
 #dev-ws-chat > .dev-ws-chat-preview {
   position: relative; flex: 0 0 var(--ws-preview-w); min-width: 0; min-height: 0;
   display: flex; flex-direction: column;
-  padding: 0 12px 12px 4px;
+  padding: 0 12px 12px calc(var(--ws-column-gap) - 12px);
 }
 /* The bar stands in the middle of the gap between the thread's cards and the
    preview's, half over each: the shared `.side-panel-divider` grip, tied to
@@ -36778,14 +36793,14 @@ html[data-ws-preview="three"] body { --dev-ws-side-list-w: 360px !important; }
    the guard).
    IN THE MIDDLE OF THE GAP, BOTH WAYS (7 Dec 2026). On the section's own edge
    the grip sat 4px towards the preview, 1px from its card and 9px from the
-   thread's: the thread's cards keep 12px from that edge (`--thread-gutter`)
-   and the preview's 4px (the padding above), so the bar moves half the
-   difference towards the thread, as the bot tab's preview bar does. And it
-   runs from below the card's top corner to above its foot's, so the grip,
-   centred on the bar, is centred on the cards: from below the top corner to
-   the foot it stood 14px under their middle. */
+   thread's. The gap runs from the thread's cards, 12px before that edge
+   (`--thread-gutter`), for `--ws-column-gap`, so its middle is half the gap
+   on from there, and the bar is centred on that. And it runs from below the
+   card's top corner to above its foot's, so the grip, centred on the bar, is
+   centred on the cards: from below the top corner to the foot it stood 14px
+   under their middle. */
 #dev-ws-chat > .dev-ws-chat-preview > #ws-preview-divider {
-  position: absolute; inset-inline-start: calc(var(--divider-w) / -2 - (12px - 4px) / 2); inset-inline-end: auto;
+  position: absolute; inset-inline-start: calc(var(--ws-column-gap) / 2 - 12px - var(--divider-w) / 2); inset-inline-end: auto;
   top: 20px; bottom: calc(12px + 20px);
 }
 #dev-ws-chat > .dev-ws-chat-preview[data-ws-chat-preview="full"] > #ws-preview-divider { display: none; }
