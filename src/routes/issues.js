@@ -2283,6 +2283,20 @@ function issueRoutes(config) {
         } catch (botErr) {
           log.warn('issues', 'Homeroom bot wake failed', { err: botErr.message });
         }
+        // #7501: when the bot will take it, its look is owed in the same step,
+        // so the request reads "Waiting its turn" (In progress) from the first
+        // paint instead of "Take a look" for the 20 seconds before the refresh
+        // queues it. Best effort, never awaited into the response.
+        try {
+          Promise.resolve(require('../services/homeroom-bot').owePlatformFiling(pool, {
+            app, issueNumber: githubIssueNumber, requester: req.user,
+            issue: { number: githubIssueNumber, title },
+          })).catch((botErr) => {
+            log.warn('issues', 'Homeroom bot filing owe failed', { err: botErr.message });
+          });
+        } catch (botErr) {
+          log.warn('issues', 'Homeroom bot filing owe failed', { err: botErr.message });
+        }
       }
 
       log.info('issues', 'Issue created', { issueId: rows[0].id, kind, title });
