@@ -2645,6 +2645,8 @@ test('Re-enable re-grants by slug with the cap and BYOK choice the row carries (
     "the consent dialog's own upsert — a PATCH on the revoked id would not re-activate it");
   assert.match(handler, /appSlug: grant\.appSlug, allowByok: !!grant\.allowByok/,
     'the BYOK consent the user gave before is restored, never widened');
+  assert.doesNotMatch(handler, /pictures\s*:/,
+    'Re-enable never sends a pictures field, so it can neither add nor clear pictures (#7513)');
   assert.match(handler, /dailyCapCents: grant\.capCents/, 'the previous cap is what comes back');
   assert.match(handler, /r\.status === 400 && !j\.code/,
     'a cap the allowance no longer covers falls back to the default cap instead of stranding the row');

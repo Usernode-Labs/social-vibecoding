@@ -94,6 +94,14 @@ test('an existing-screen claim no copy can show is recorded as no visible change
   assert.equal(appended.length, 4);
   assert.equal(appended[3].intent.rationale,
     `${shotsView.UNSTAGEABLE_PREFIX} A ledger of that app with pending and approved expenses`);
+  // #7512: a reason naming a failed read is not a missing demo state: the
+  // shots agent can fail that one API GET itself, so the skip is recorded on
+  // the change but nothing is filed on the board.
+  const readReason = 'a Home where the Communities to join directory read fails, showing the could not load card with Try again';
+  await homeroomBot.recordUnstageable(pool, config, { app, bot, session, head, reason: readReason });
+  assert.equal(appended.length, 5, 'the declaration is still recorded');
+  assert.equal(appended[4].intent.rationale, `${shotsView.UNSTAGEABLE_PREFIX} ${readReason}`);
+  assert.equal(filed.length, 1, 'a failed read is not filed as a missing demo state');
 });
 
 // A real copy's staging seeds open the member's chat with Homeroom bot at

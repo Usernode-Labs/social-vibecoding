@@ -24,6 +24,7 @@
 
 import { useEffect, useState } from 'react';
 
+import { govVoteSavedStore, voteSavedStore } from '../dev-board/card/cards-store';
 import { FRESH } from '../../lib/live-reads';
 import { inProgress, needsYou, upNext, type AiWork, type NeedItem, type Phrase } from './model';
 
@@ -114,6 +115,8 @@ export function deskLine(d: DeskSummary): Phrase | null {
 
 const KEEP_MS = 20000;
 let kept: { at: number; read: Promise<{ work: AiWork | null; needs: NeedItem[] | null; failed: DeskFailure }> } | null = null;
+/** #7510: a vote was saved since the last read, so the next read goes fresh once. */
+let freshNext = false;
 
 function demo(): boolean {
   return typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('demo') === '1';
@@ -164,9 +167,14 @@ export function deskFailure(reads: readonly DeskRead<unknown>[]): DeskFailure {
  * it brings back is kept for the next row to ask.
  */
 export function readDesk(now = Date.now(), { fresh = false }: { fresh?: boolean } = {}): Promise<{ work: AiWork | null; needs: NeedItem[] | null; failed: DeskFailure }> {
-  if (!fresh && kept && now - kept.at < KEEP_MS) return kept.read;
+  // #7510: a vote this page just saved makes the FIRST read after it go past
+  // the kept copy (and the service worker's), so the list does not bring the
+  // voted row back from a list read before the vote.
+  const past = fresh || freshNext;
+  freshNext = false;
+  if (!past && kept && now - kept.at < KEEP_MS) return kept.read;
   const qs = demo() ? '?demo=1' : '';
-  const init = fresh ? FRESH : undefined;
+  const init = past ? FRESH : undefined;
   const read = Promise.all([
     json<AiWork>(`/api/ai/work${qs}`, init),
     json<{ items?: NeedItem[] }>(`/api/workshop/needs-feed?in=threads${qs ? '&demo=1' : ''}`, init),
@@ -190,6 +198,19 @@ export function forgetDesk(): void {
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   window.addEventListener('homeroom-bot-work-changed', forgetDesk);
 }
+
+/**
+ * #7510: a vote the server saved (cards-store.ts voteSavedStore /
+ * govVoteSavedStore) is newer than any list this module keeps. Drop the kept
+ * copy and make the next read past the service worker's saved one, as the
+ * Workshop's own stripSavedQueue does for its queue.
+ */
+function forgetForSavedVote(): void {
+  forgetDesk();
+  freshNext = true;
+}
+voteSavedStore.subscribe(forgetForSavedVote);
+govVoteSavedStore.subscribe(forgetForSavedVote);
 
 /** One project's Your work, for a row: read after mount, again when the project changes. */
 export function useDesk(slug: string | null | undefined): DeskSummary {

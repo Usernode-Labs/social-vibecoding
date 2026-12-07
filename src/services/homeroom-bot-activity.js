@@ -1252,16 +1252,17 @@ async function viewableSlugs(pool, user, slugs) {
 }
 
 /**
- * The state of `user`'s activity cards, newest first: { cards, ready }. Each
- * card is { messageId, startedAt, workedFrom, waitedFor?, links, state:
+ * The state of `user`'s activity cards, newest first: { cards, ready, drafts }.
+ * Each card is { messageId, startedAt, workedFrom, waitedFor?, links, state:
  * 'working', step, of, stepName, doing, ... } or { ..., state: 'done',
  * outcome, endedAt }. `ready` is their ready cards as they stand now
- * (homeroom-bot-dm.js readyStates), read on the same events. Never anybody
+ * (homeroom-bot-dm.js readyStates), read on the same events, and `drafts`
+ * is where their drafts' proposals stand (draftStates). Never anybody
  * else's: see the note at the top.
  */
 async function cardsFor(pool, { user, settings = null, config = null, deps = {}, now = new Date() }) {
   const userId = Number(user?.id);
-  if (!Number.isInteger(userId) || userId <= 0) return { cards: [], ready: [] };
+  if (!Number.isInteger(userId) || userId <= 0) return { cards: [], ready: [], drafts: [] };
   const dm = dmModule(deps);
   const ready = typeof dm.readyStates === 'function'
     ? await dm.readyStates(pool, { user }).catch((err) => {
@@ -1269,7 +1270,13 @@ async function cardsFor(pool, { user, settings = null, config = null, deps = {},
       return [];
     })
     : [];
-  return { cards: await activityCards(pool, { user, userId, settings, config, deps, now }), ready };
+  const drafts = typeof dm.draftStates === 'function'
+    ? await dm.draftStates(pool, { user }).catch((err) => {
+      log.warn('homeroom-bot-activity', 'Could not read where the drafts\' changes stand', { userId, err: err.message });
+      return [];
+    })
+    : [];
+  return { cards: await activityCards(pool, { user, userId, settings, config, deps, now }), ready, drafts };
 }
 
 /** The activity cards of cardsFor. */

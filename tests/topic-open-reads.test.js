@@ -311,3 +311,28 @@ test('a close for an older row still does not close a newer panel, nor a page th
   assert.equal(h.AppView._devTopicInPanel, true, 'the page the link opened is not the row\'s');
   assert.deepEqual(h.unmounts, []);
 });
+
+// 7 Dec 2026: the panel's address names the ROW it was opened on, so a
+// reload can open that row again (AppView._resumePanelAddress). A change
+// built for a request draws the request's page, and a vote to close one the
+// request's too; their rows are still the change's and the vote's.
+test('a row opened beside the list as another item\'s page keeps its own row for the address', async () => {
+  const h = workshopPanel();
+  const followed = [];
+  h.AppView._followPanelAddress = (kind, id) => {
+    followed.push([kind, id, { ...h.AppView._panelRow }]);
+    return true;
+  };
+
+  await h.AppView.openTopicInPanel('proposal', 51);
+  assert.deepEqual(followed, [['issue', 7, { kind: 'proposal', id: 51 }]], 'the request\'s page, the change\'s row');
+  assert.equal(h.AppView._panelRowCarried, null, 'carried once');
+
+  followed.length = 0;
+  await h.AppView.openTopicInPanel('gov', 12);
+  assert.deepEqual(followed, [['issue', 7, { kind: 'gov', id: 12 }]], 'and a vote to close it');
+
+  followed.length = 0;
+  await h.AppView.openTopicInPanel('issue', 7);
+  assert.deepEqual(followed, [['issue', 7, { kind: 'issue', id: 7 }]], 'the request\'s own row is its own');
+});

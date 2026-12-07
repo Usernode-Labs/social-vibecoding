@@ -219,8 +219,12 @@ test('mentions stay quiet, and the lane does not start a request for somebody th
   const voice = read('src/services/homeroom-bot-voice.js');
   assert.match(voice, /has_the_bot: async \(s\) => \(\(await require\('\.\/homeroom-bot-verified'\)\.worksFor\(dmModule\(s\.deps\), s\.pool, s\.settings, s\.speaker\)\)\s*\? null : no\('not_let_in'\)\)/);
   const lane = read('src/services/homeroom-bot.js');
-  assert.match(lane, /if \(requester && await botVerified\.verifyRequired\(pool, settings, requester\)\) eligible\.splice\(i, 1\);/,
-    'the refresh leaves it out of the queue');
+  // #7516: the refresh and filing ask one rule, so the refresh's queue gate
+  // is takesRequest rather than its own copy of the verified check.
+  assert.match(lane, /if \(!\(await takesRequest\(pool, rule, app, requester\)\)\) eligible\.splice\(i, 1\);/,
+    'the refresh leaves it out of the queue by the one rule filing asks too');
+  assert.match(lane, /async function requesterRefused\(pool, settings, requester\) \{[\s\S]*?return botVerified\.verifyRequired\(pool, settings, requester\);/,
+    'and that one rule still asks the verified check for a requester');
   assert.match(lane, /look\.once\('gate:verified', \(\) => botVerified\.verifyRequired\(pool, settings, forWhom\)\)\) \{\s*look\.consume\(\);/,
     'and a look that got there anyway ends before its turn');
   assert.ok(lane.indexOf("'gate:verified'") < lane.indexOf("'gate:allowance'"), 'before the allowance, and so before any model call');

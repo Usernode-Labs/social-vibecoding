@@ -5919,6 +5919,10 @@
     "text": "{{project}} · {{ref}}",
     "description": "The Homeroom bot tab's thread list, drawn as three bands: Needs you (what asks something of the person), In progress (being built, checked or waiting on somebody else) and Done (everything finished). The small line under a row's title where the list is narrow: the project's name ({{project}}) and the thread's number ({{ref}}, such as \"#6277\" or \"PR 7077\"), or \"Only you\" for a private thread."
   },
+  "ai.row.whereWhen": {
+    "text": "{{where}} · {{when}}",
+    "description": "The Workshop's task list: the small line under a row's title where the list is narrow. {{where}} is the row's number, with its project's name before it where the list names one (\"R#7364\", \"Homeroom · PR#7315\"); {{when}} is how long ago it was made, in the short form the row's wider second line uses (\"5d ago\", \"3h ago\")."
+  },
   "ai.row.closes": {
     "text": "Closes #{{number}}",
     "description": "The Homeroom bot tab's and the Workshop's task list: the second line of a row for a vote to close a request, naming the request ({{number}}) it would close, before the day."
@@ -7278,6 +7282,18 @@
   "draftCard.openPublic": {
     "text": "Open public thread",
     "description": "On the draft card in a private thread with Homeroom bot, which lists what the person changed in the editor (a live copy of the project beside the chat). Link once the draft is up for a vote: opens the change's public thread, the page where the group discusses it and votes."
+  },
+  "draftCard.approve": {
+    "text": "Approve",
+    "description": "On the draft card in a private thread with Homeroom bot, once the draft is up for a vote. The main button: the person approves the change in the vote, which on a project of their own is what makes it go live."
+  },
+  "draftCard.approving": {
+    "text": "Approving…",
+    "description": "On the draft card in a private thread with Homeroom bot, once the draft is up for a vote. The Approve button's words while the person's approval is being saved."
+  },
+  "draftCard.checking": {
+    "text": "Not ready to approve yet: {{status}}.",
+    "description": "On the draft card in a private thread with Homeroom bot, once the draft is up for a vote but the change's checks are still running. {{status}} is the change's current step, in the platform's own words, for example \"Checking its work\"."
   },
   "pressed.build": {
     "text": "Your words pressed Build it",

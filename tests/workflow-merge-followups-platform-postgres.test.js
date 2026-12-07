@@ -56,6 +56,14 @@ test('merge follow-ups through the platform runtime', { timeout: 120000 }, async
       base: { ref: 'main', repo: { full_name: `${owner}/${repo}`, default_branch: 'main' } } }),
     getIssue: async (owner, repo, n) => ({ number: n, state: ghIssues.get(n) || 'open' }),
     closeIssue: async (owner, repo, n) => { calls.push(['close', n]); ghIssues.set(n, 'closed'); return { number: n, state: 'closed' }; },
+    // The bot's live note: its comment lands here, recorded as the stub's
+    // other calls are, so no real GitHub request is made (and none retried).
+    createIssueComment: async (owner, repo, n, body) => {
+      calls.push(['comment', n]);
+      return { id: 1000 + calls.filter((c) => c[0] === 'comment').length, created_at: new Date().toISOString() };
+    },
+    // A retry reads the issue's comments first; there are none.
+    fetchIssueComments: async () => ({ comments: [] }),
     listPullRequestCommitShas: async () => ({ shas: [], complete: true }),
     compareCommitAncestry: async (owner, repo, base, head) => {
       calls.push(['compare', base, head]);
@@ -495,18 +503,24 @@ test('merge follow-ups through the platform runtime', { timeout: 120000 }, async
     await pool.query(`INSERT INTO homeroom_bot_runs (app_id, issue_number, mode, verdict, proposal_session_id) VALUES ($1, $2, 'live', 'ready', $3)`,
       [app.id, seq, s1.id]);
     await platform.startWorkflow(config, { loops: true });
+    // Derive the change's work state before the bot is told about it: the
+    // Proposed look reads "ready to try" from that stored row (bot-change's
+    // facts.ts readyToTry), so it goes to ready on its own whichever
+    // background job runs first. Poll until the row says it is open for
+    // votes: a pass skipped because the work-state-drain holds the item's
+    // lock is retried, and the drain's own write counts too.
+    await until(async () => {
+      await require('../src/services/work-state').touched(pool, [{ sessionId: s1.id }]);
+      const { rows: [row] } = await pool.query(
+        `SELECT vote_open FROM work_states WHERE item_kind = 'change' AND item_ref = $1`, [s1.id]);
+      return row?.vote_open === true;
+    }, 'its work state stored: open for votes', 'bot-change');
     // Its first note creates the instance, decided from its row.
     assert.notEqual(await platform.botNote(s1.id, 'Proposed', {}), 0);
     const inst = async (id) => (await pool.query(`SELECT state FROM wf_instances WHERE machine = 'bot-change' AND key = $1`, [`session:${id}`])).rows[0]?.state;
-    // The instance exists before the row is derived, so the "ready to try"
-    // note (botChangesOpened, a pending event for an instance) has somewhere
-    // to go.
+    // The instance exists and its look has read the row derived above, so
+    // it decides "ready to try" itself; no later derivation is needed.
     await until(async () => (await inst(s1.id)) !== undefined, 'the instance made', 'bot-change');
-    // Derive the change's work state here rather than waiting for the
-    // work-state-drain clock (every 3 s), which a stop above can leave held
-    // until its lease ends: on the pool it waits for the item's lock, and if
-    // this makes it ready to try it tells the bot's change machine itself.
-    await require('../src/services/work-state').touched(pool, [{ sessionId: s1.id }]);
     await until(async () => (await inst(s1.id)) === 'ready', 'decided from its row: ready to try', 'bot-change');
     // A session of somebody else's: nothing is appended.
     const theirs = await proposal('promoted');

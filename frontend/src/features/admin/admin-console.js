@@ -168,6 +168,12 @@ export const AdminUI = Object.freeze({
   select: 'adm-field w-full border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-violet-500',
   textarea: 'adm-field w-full min-h-[80px] border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-violet-500',
   label: 'text-sm font-medium text-zinc-700 dark:text-zinc-300',
+  // Suggestions under a field (a combobox's listbox, hung below the field in
+  // a `relative` wrapper) and one suggestion in it, lit by aria-selected.
+  // Shared by the account field (admin-user-field.tsx) and the project field
+  // (admin-project-field.tsx), so every suggestion list is one list.
+  suggestList: 'adm-suggest absolute start-0 end-0 z-10 mt-1 max-h-60 overflow-y-auto rounded-lg bg-white py-1 shadow-lg ring-1 ring-zinc-200 dark:bg-zinc-800 dark:ring-zinc-700',
+  suggestOption: 'adm-suggest-opt cursor-pointer px-3 py-1.5 text-sm text-zinc-900 aria-selected:bg-zinc-100 dark:text-zinc-100 dark:aria-selected:bg-zinc-700',
   // Badges — topochain's ring-tinted rounded-full pills.
   badge: Object.freeze({
     default: 'adm-badge inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium bg-zinc-50 text-zinc-600 ring-1 ring-inset ring-zinc-500/10 dark:bg-zinc-500/10 dark:text-zinc-300 dark:ring-zinc-400/20',
@@ -288,6 +294,10 @@ const AdminConsole = {
     { key: 'merges', label: 'Merge debug', group: 'Operations' },
     { key: 'rollover', label: 'Container rollover', group: 'Operations' },
     { key: 'staging-reap', label: 'Stale previews', group: 'Operations' },
+    // Which apps Wasm runners serve: in production (each one's
+    // state, module and when it was switched) and as previews' twins. See
+    // features/admin/admin-wasm.tsx and services/wasm-production.js.
+    { key: 'wasm', label: 'Wasm runtime', group: 'Operations' },
     // The workflow machines (src/workflow/): what needs a person, the
     // instances by state, and each one's timeline. See admin-workflows.tsx.
     { key: 'workflows', label: 'Workflows', group: 'Operations' },
@@ -455,6 +465,7 @@ const AdminConsole = {
     'push': '<svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 005.454-1.31A8.967 8.967 0 0118 9.75V9A6 6 0 006 9v.75a8.967 8.967 0 01-2.312 6.022c1.733.64 3.56 1.08 5.455 1.31m5.714 0a24.255 24.255 0 01-5.714 0m5.714 0a3 3 0 11-5.714 0"/></svg>',
     'merges': '<svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M17.25 6.75L22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3l-4.5 16.5"/></svg>',
     'rollover': '<svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12a7.5 7.5 0 0015 0m-15 0a7.5 7.5 0 1115 0m-15 0H3m16.5 0H21m-1.5 0H12m-8.457 3.077l1.41-.513m14.095-5.13l1.41-.513M5.106 17.785l1.15-.964m11.49-9.642l1.149-.964M7.501 19.795l.75-1.3m7.5-12.99l.75-1.3m-6.063 16.658l.26-1.477m2.605-14.772l.26-1.477m0 17.726l-.26-1.477M10.698 4.614l-.26-1.477M16.5 19.794l-.75-1.299M7.5 4.205L12 12m6.894 5.785l-1.149-.964M6.256 7.794l-1.15-.964"/></svg>',
+    'wasm': '<svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 3v1.5M4.5 8.25H3m18 0h-1.5M4.5 12H3m18 0h-1.5m-15 3.75H3m18 0h-1.5M8.25 19.5V21M12 3v1.5m0 15V21m3.75-18v1.5m0 15V21m-9-1.5h10.5a2.25 2.25 0 002.25-2.25V6.75a2.25 2.25 0 00-2.25-2.25H6.75A2.25 2.25 0 004.5 6.75v10.5a2.25 2.25 0 002.25 2.25zm.75-12h9v9h-9v-9z"/></svg>',
     'staging-reap': '<svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0"/></svg>',
     // Workflows: queue list.
     'workflows': '<svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3.75 12h16.5m-16.5 3.75h16.5M3.75 19.5h16.5M5.625 4.5h12.75a1.875 1.875 0 010 3.75H5.625a1.875 1.875 0 010-3.75z"/></svg>',
@@ -1068,7 +1079,7 @@ const AdminConsole = {
     { name: 'Insights', keys: ['apps', 'estimator', 'features', 'gallery'] },
     { name: 'Content & apps', keys: ['featured-apps', 'templates', 'email-templates', 'text-translations', 'domains', 'storage', 'small-changes', 'app-version'] },
     { name: 'Programme', keys: ['seasons', 'season-events', 'challenge-templates', 'challenge-scoring', 'onchain-accounts', 'delegations'] },
-    { name: 'Operations', keys: ['overview', 'status', 'incidents', 'node', 'merges', 'rollover', 'staging-reap', 'workflows', 'campaigns', 'approvals', 'compliance'] },
+    { name: 'Operations', keys: ['overview', 'status', 'incidents', 'node', 'merges', 'rollover', 'staging-reap', 'wasm', 'workflows', 'campaigns', 'approvals', 'compliance'] },
     { name: 'Developer', keys: ['settings', 'model-costs', 'db-export', 'sql-console', 'api-tester'] },
   ],
 
@@ -1731,6 +1742,7 @@ const AdminConsole = {
     reports: 'AdminReports',
     rollover: 'AdminRollover',
     'staging-reap': 'AdminStagingReap',
+    wasm: 'AdminWasm',
     status: 'AdminStatus',
     incidents: 'AdminIncidents',
     node: 'AdminNode',

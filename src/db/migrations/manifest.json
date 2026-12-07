@@ -725,6 +725,11 @@
       "id": "app-llm-grants-pictures-allowed",
       "sha256": "46af67edaf6dc0ccbee9559e2037ea347f926a8d10138e2ce7652310eab974c0",
       "schemaSha256": "99ffaa90f2eeeda77ea9326a5f3458d2b915d795707b697bc0cd593cc06b77b9"
+    },
+    {
+      "id": "wasm-production",
+      "sha256": "ce638634aa619c54a57ddcc1eb5b0fd81b5d8788d1a03d48ad203536066fad5a",
+      "schemaSha256": "6cfe7ef699e224c944a5502f5fcb08b0cdbbc4b3c32a3b2231e17b9d8f7de1f8"
     }
   ]
 }

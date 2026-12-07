@@ -113,7 +113,16 @@ function fakeElement(tag, rect) {
 
 /** Run the frame's helper over a small page: a section holding one row. */
 function runHelper() {
+  // Every listener a type registers, not only the newest: the size measuring
+  // and the pins each add their own resize (and load) listener, and a harness
+  // keeping one per type hides the bug where the two shared a variable.
+  const all = {};
   const listeners = {};
+  const add = (type, fn) => {
+    (all[type] = all[type] || []).push(fn);
+    listeners[type] = (event) => { all[type].slice().forEach((one) => one(event)); };
+  };
+  const fire = (type, event) => (all[type] || []).slice().forEach((fn) => fn(event));
   const said = [];
   const body = fakeElement('body');
   body.scrollWidth = 800;
@@ -122,16 +131,20 @@ function runHelper() {
   const row = fakeElement('td', { left: 0, top: 100, width: 600, height: 40 });
   body.appendChild(section);
   section.appendChild(row);
+  let resolveFonts;
+  const fontsReady = new Promise((resolve) => { resolveFonts = resolve; });
   const document = {
     body,
     documentElement: { scrollWidth: 800, scrollHeight: 2000, style: {} },
     currentScript: null,
     createElement: (tag) => fakeElement(tag),
     querySelector: () => null,
+    querySelectorAll: () => [],
+    fonts: { ready: fontsReady },
     addEventListener() {},
   };
   const window = {
-    addEventListener: (type, fn) => { listeners[type] = fn; },
+    addEventListener: add,
     removeEventListener() {},
     scrollX: 0,
     scrollY: 0,
@@ -143,9 +156,10 @@ function runHelper() {
   const send = (data) => listeners.message({ source: parent, data });
   const layer = () => body.children.find((child) => 'data-artifact-pins' in child.attrs);
   const marker = () => { const l = layer(); return l ? l.children[0] : null; };
+  const layers = () => body.children.filter((child) => 'data-artifact-pins' in child.attrs);
   const at = (cssText) => (/left:([-0-9.e]+)px/.exec(cssText)[1] / 1);
   const top = (cssText) => (/top:([-0-9.e]+)px/.exec(cssText)[1] / 1);
-  return { body, section, row, listeners, said, send, marker, at, top };
+  return { body, section, row, listeners, fire, said, send, marker, layers, resolveFonts, at, top };
 }
 
 test('a pin dropped on a page element carries its anchor, and is redrawn on that element after the width changes', () => {
@@ -185,6 +199,67 @@ test('a pin dropped on a page element carries its anchor, and is redrawn on that
     { path: [-1], x: 0.5, y: 0.5 }, { path: [0], x: 1.5, y: 0.5 }, { path: [0], x: 0.5 }, { path: new Array(33).fill(0), x: 0, y: 0 }]) {
     assert.equal(docs.validAnchor(bad), null, JSON.stringify(bad));
   }
+});
+
+// ── 1a2. The pins' record and the size record are two (7 Dec 2026) ─────
+//
+// #7504 taught the helper to redraw comment pins, but its `last` was one
+// variable with the size record `tall()` keeps: once the shell sent `measure`,
+// the next resize called `draw(string)` and the frame threw
+// `last.forEach is not a function`, adding an empty pins layer and losing the
+// size it had last reported. A bot's laid-out reply measures and resizes as
+// it loads, so this hit it every time. The pins keep `drawnPins` now.
+
+test('measuring, then resizing, throws nothing and draws no pins layer', () => {
+  const page = runHelper();
+  page.send({ __artifact: 'measure' });
+  assert.equal(page.said.filter((m) => m.__artifact === 'size').length, 1, 'the frame says how tall it is');
+  assert.doesNotThrow(() => page.fire('resize', {}));
+  assert.equal(page.said.filter((m) => m.__artifact === 'size').length, 1, 'the size record is untouched');
+  assert.equal(page.layers().length, 0, 'no empty pins layer is added');
+});
+
+test('a pin keeps its element after measuring and a resize, and there is one layer', () => {
+  const page = runHelper();
+  const pin = { n: 1, x: 0.25, y: 0.1, anchor: { path: [0, 0], x: 0.5, y: 0.5 } };
+  page.send({ __artifact: 'measure' });
+  page.send({ __artifact: 'pins', pins: [pin] });
+  assert.equal(page.layers().length, 1, 'the pins layer is on the page');
+  assert.ok(Math.abs(page.at(page.marker().style.cssText) - 300) < 1e-9);
+  page.row.rect = { left: 20, top: 140, width: 300, height: 60 };
+  assert.doesNotThrow(() => page.fire('resize', {}));
+  assert.equal(page.layers().length, 1, 'the layer is reused, never doubled');
+  assert.ok(Math.abs(page.at(page.marker().style.cssText) - 170) < 1e-6, 'the same spot in the row\'s new box');
+  assert.ok(Math.abs(page.top(page.marker().style.cssText) - 144) < 1e-9);
+});
+
+test('the pins are redrawn once the page has loaded and once its fonts are ready', async () => {
+  const page = runHelper();
+  const pin = { n: 1, x: 0.25, y: 0.1, anchor: { path: [0, 0], x: 0.5, y: 0.5 } };
+  page.send({ __artifact: 'pins', pins: [pin] });
+  page.row.rect = { left: 10, top: 200, width: 200, height: 40 };
+  page.fire('load', {});
+  assert.ok(Math.abs(page.at(page.marker().style.cssText) - 110) < 1e-6, 'load follows the row');
+  page.row.rect = { left: 40, top: 60, width: 100, height: 20 };
+  page.resolveFonts();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.ok(Math.abs(page.at(page.marker().style.cssText) - 90) < 1e-6, 'fonts.ready follows it again');
+  assert.equal(page.layers().length, 1, 'still one layer');
+  // A page with no pins gains none from either redraw.
+  const blank = runHelper();
+  blank.fire('load', {});
+  blank.resolveFonts();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(blank.layers().length, 0, 'nothing drawn, no layer');
+});
+
+test('the helper keeps the pins and the size record under different names', () => {
+  const { source } = helperSource();
+  assert.match(source, /var drawnPins=\[\];/, 'the pins keep their own record');
+  assert.doesNotMatch(source, /var last=\[\]/, 'the pins are never named last');
+  assert.match(source, /var box=null,last='',watching=false;/, 'the size record is still last, and only it');
+  const named = source.match(/var [^;]*\blast\b[^;]*;/g) || [];
+  assert.equal(named.length, 1, 'one declaration named last: the size record');
 });
 
 // ── 1b. The inset view (#4554) ─────────────────────────────────────────

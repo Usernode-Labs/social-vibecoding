@@ -624,6 +624,30 @@ test('D2: a change built for a request lands on the request\'s page, at it; one 
   assert.match(changes, /if \(!card \|\| !takeVotesInView\(id\)\) return;/, 'the change\'s section takes the ask');
 });
 
+// 7 Dec 2026 (bug 03): a change from the Workshop's Done list opened its
+// request at the change's Votes card, at the page's foot, after a moment at
+// its top: "the thread showed up twice". A change that went in has nothing
+// left to vote on, so its request opens at the top. Its doors know only its
+// id (a Done row hands the panel `kind` and `id`; the home read answers
+// `request` and `draft`), so the change's section, which has its state,
+// takes the ask and holds nothing. One up for a vote still lands at its card.
+test('bug 03: a change that went in opens its request at the top; one up for a vote at its Votes card', () => {
+  const changes = read(`${TOPIC}/thread-changes.tsx`);
+  assert.match(changes, /useInView\(item\.id, !!view \|\| item\.state === 'underway', box, item\.state === 'merged'\);/,
+    'the section says whether its change went in');
+  const hook = changes.slice(changes.indexOf('function useInView('), changes.indexOf('/** "#6159, #6210'));
+  assert.match(hook, /const show = \(\) => \{\s+if \(settled\) \{ takeVotesInView\(id\); return; \}/,
+    'a change that went in takes its door\'s ask before any card is looked for');
+  assert.ok(hook.indexOf('if (settled)') < hook.indexOf('holdVotesInView(card)'), 'and holds nothing');
+  assert.match(hook, /\}, \[id, ready, settled, target\]\);/);
+  // The request's head holds the top unless a hold of the card took over
+  // (votes-in-view.ts, one hold per scroller: tests/change-votes-in-view.test.js).
+  const head = read(`${TOPIC}/request-head.tsx`);
+  assert.match(head, /return holdTopInView\(document\.getElementById\('gc-thread-scroll'\)\);/);
+  const holds = read(`${TOPIC}/votes-in-view.ts`);
+  assert.match(holds, /if \(holds\.get\(el\)\?\.votes\) return \(\) => \{\};/);
+});
+
 test('#7140: a draft opened in the side panel\'s document hands its thread to the top window', () => {
   const view = read('public/js/app-view.js');
   const start = view.indexOf('  _openDraftThread(threadRootId) {');

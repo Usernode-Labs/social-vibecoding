@@ -98,7 +98,10 @@ test('Pinned projects\' placeholder lies on the grid\'s rows, at today\'s tile s
     'each placeholder is the card a real tile is drawn in');
   assert.match(CSS, /@media \(min-width: 1280px\) \{\s*html:root #app-list:not\(\[data-view\]\) > \.tile-skeleton > div \{\s*flex-direction: row;\s*align-items: center;/,
     'the placeholder is a row from 1280px, as the real tile is, so its lane stays inside the card');
-  assert.match(rest, /@media \(min-width: 1280px\) \{\s*html:root #app-list:not\(\[data-view\]\) > \.tile-skeleton > div \{ gap: 12px; height: 48px; padding: 0 4px; \}\s*html:root #app-list:not\(\[data-view\]\) > \.tile-skeleton > div > :first-child \{ width: 48px; height: 48px;/);
+  assert.match(rest, /@media \(min-width: 1280px\) \{\s*html:root #app-list:not\(\[data-view\]\) > \.tile-skeleton > div \{ gap: 12px; height: var\(--home-cell-h\); padding: 10px 12px; \}\s*html:root #app-list:not\(\[data-view\]\) > \.tile-skeleton > div > :first-child \{ width: 48px; height: 48px;/,
+    'from 1280px the placeholder card is the real card: its padding and its 68px cell, so 10 + 48 + 10 fills it');
+  assert.match(rest, /@media \(min-width: 768px\) \{\s*html:root #app-list:not\(\[data-view\]\) > \.tile-skeleton \{ gap: 10px; \}\s*\}/,
+    'the placeholder\'s cards are the real grid\'s 10px apart from 768px');
   assert.match(rest, /@media \(max-width: 639\.98px\) \{[^@]*html:root #app-list:not\(\[data-view\]\) \{ min-height: calc\(3 \* var\(--home-cell-h\) \+ 1\.875rem\); \}/);
 });
 
@@ -331,6 +334,56 @@ test('before the first paint each section holds a skeleton, and Challenges holds
   const after = renderToHtml(createElement(mod.ChallengesSectionView, { painted: true, discover: null, challenges: null }));
   assert.match(after, /class="hidden px-3 pb-3"/, 'painted with nothing: hidden, as before');
   assert.doesNotMatch(after, /animate-pulse|home-section-pending/);
+});
+
+// ── 2c. Communities to join holds its place from the first paint ───────
+// 7 Dec 2026: HomeJoin returned a hidden section until the pins were in, so
+// the bottom of Home stayed blank and then jumped when the section drew. The
+// section now draws at once, with the placeholders it already has, and the
+// pins gate only the real list.
+
+const HOME_JOIN = 'frontend/src/features/home/home-join.tsx';
+
+test('HomeJoin always renders the section, and holds the real list back until the pins are known', () => {
+  const src = read(HOME_JOIN);
+  assert.doesNotMatch(src, /if \(!pins\.ready\) return <section[^>]*hidden \/>/,
+    'the hidden early return is gone');
+  assert.match(src, /apps=\{pins\.ready \? apps : null\}/,
+    'the directory is held back until the pins know what to leave out');
+  assert.match(src, /exclude=\{pins\.ready \? exclude : EMPTY\}/,
+    'nor is anything excluded before then');
+  assert.match(src, /const EMPTY: ReadonlySet<string> = Object\.freeze\(new Set<string>\(\)\);/,
+    'a frozen empty set, so a joined or pinned community never flashes in');
+});
+
+test('Communities to join draws its placeholders while the directory loads', () => {
+  const { CommunitiesToJoin } = loadTsx('frontend/src/features/home/communities-to-join.tsx');
+  const html = renderToHtml(createElement(CommunitiesToJoin, {
+    apps: null, failed: false, exclude: new Set(), signedIn: true, query: '', onRetry: () => {},
+  }));
+  assert.match(html, /<section id="home-join-section"[^>]*aria-busy="true"/);
+  assert.match(html, /class="wip-filterbar animate-pulse" data-loading=""/, 'the filter line holds the chips\' place');
+  assert.match(html, /<div data-home-join-featured="" data-loading="" class="[^"]*animate-pulse"/,
+    'Featured holds its covers\' place');
+  // The four plain card placeholders, in the grid that will hold the list.
+  // (The Featured covers are `cm-card-skel` too, marked `data-cm-size="lead"`;
+  // the empty probe grid comes before them and has no cards.)
+  const grid = /<div class="cm-grid px-1" data-cm-grid="join" aria-label="[^"]*">([\s\S]*?)<\/div>/.exec(html);
+  assert.ok(grid, 'the loading grid is drawn');
+  assert.equal((grid[1].match(/class="cm-card cm-card-skel"/g) || []).length, 4, 'four card placeholders');
+  assert.doesNotMatch(grid[1], /data-cm-size/, 'the plain ones, not the larger Featured covers');
+  assert.doesNotMatch(html, /data-home-join-failed=""/, 'a read still in flight is not a failure');
+});
+
+test('a failed directory draw shows the error card at once, with no placeholders', () => {
+  const { CommunitiesToJoin } = loadTsx('frontend/src/features/home/communities-to-join.tsx');
+  const html = renderToHtml(createElement(CommunitiesToJoin, {
+    apps: null, failed: true, exclude: new Set(), signedIn: true, query: '', onRetry: () => {},
+  }));
+  assert.match(html, /data-home-join-failed=""/);
+  assert.match(html, /data-home-join-retry=""/);
+  assert.doesNotMatch(html, /cm-card-skel/, 'the placeholders give way to the error');
+  assert.doesNotMatch(html, /data-loading=""/);
 });
 
 // ── 3. The tab bar's own last state ────────────────────────────────────

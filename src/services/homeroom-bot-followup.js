@@ -1098,8 +1098,14 @@ function checksFixPrompt({
  * screen that already exists.
  */
 function readyStateLines() {
-  const { READY_STATES } = require('./shots-ready-states');
-  return READY_STATES.map((state) => `- "${state.name}" (${state.personas.join(' or ')})`);
+  const { READY_STATES, CONTROLLED_STATES } = require('./shots-ready-states');
+  const { CONTROLLED_FAILURE_LABEL } = require('./visible-changes');
+  return [
+    ...READY_STATES.map((state) => `- "${state.name}" (${state.personas.join(' or ')})`),
+    ...CONTROLLED_STATES.map((state) => `- "${state.name}" (${state.personas.join(' or ')}): declare `
+      + `intent.controlledFailurePath \`${state.controlledFailurePath}\`, first step exactly `
+      + `\`${CONTROLLED_FAILURE_LABEL}\``),
+  ];
 }
 
 // A check's or a declared change's own name, as the people voting read it,
