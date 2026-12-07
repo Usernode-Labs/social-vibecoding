@@ -85,11 +85,11 @@ import {
   NEED_PILLS, applyWorkState, inProgress, liveThisWeek, needsYou, owedCount, upNext, withoutDismissed,
   type AiApp, type AiThread, type AiWork, type NeedItem, type WorkRow,
 } from '../../ai/model';
-import { devKanbanStore, devWorkshopStore } from '../card/cards-store';
+import { devKanbanStore, devWorkshopStore, voteSavedStore } from '../card/cards-store';
 import { openHref, voteSpecs } from '../card/fold';
 import { FooterView } from '../card/footer';
 import { ListRowView } from '../card/list-rows';
-import { votedSide } from '../card/model';
+import { pillWithSavedVote, savedSideFor, shownPill, votedSide } from '../card/model';
 import { kanbanFiltersStore } from '../kanban-filters-store';
 import { codeWords, rowWords, type TopicRef } from '../workshop/work-row';
 import {
@@ -123,6 +123,46 @@ interface Desk {
 }
 
 const NO_DESK: Desk = { work: null, needs: null, failed: null, settled: false };
+
+/**
+ * What a board row up for a vote says, with a vote this page has just saved
+ * counted (#7510): the card's own rule (../card/model.ts savedSideFor and
+ * pillWithSavedVote, #7101) read here so the List's row and its Need you
+ * placement settle the moment the server takes the vote, not on the next
+ * read. Null for any row that is not a change up for a vote.
+ */
+export interface RowVote {
+  /** The side the viewer has said: the saved vote, else the row's own. */
+  mine: 'yes' | 'no' | null;
+  /** Yes votes counted, corrected by a saved vote the row's copy predates. */
+  yes: number;
+  /** How many Yes the change needs. */
+  need: number;
+  /** A vote saved at this row's epoch: the row leaves Needs you at once. */
+  answered: boolean;
+}
+
+export function rowVoteOf(
+  entry: Entry,
+  saved: Record<string, { vote: 'yes' | 'no'; epoch: number | null }> | null | undefined,
+  t: (id: string, values?: Record<string, string | number>) => string,
+): RowVote | null {
+  const b = entry.row.brief!;
+  if (entry.col !== 'inreview' || !b.vote) return null;
+  const specs = voteSpecs(entry.row.card);
+  const specMine = specs ? (votedSide(specs.yes) || votedSide(specs.no)) : null;
+  const savedSide = specs ? savedSideFor(specs.yes, saved) : null;
+  // An uncounted or advisory vote moves the face, not the count (pillWithSavedVote's rule).
+  const counted = !!specs && !specs.yes.uncounted && !specs.yes.advisory;
+  let yes = b.vote.yes;
+  const pill = shownPill(entry.row.card);
+  if (pill && pill.key === 'approvals') {
+    yes = pillWithSavedVote(pill, specMine, counted ? savedSide : null, t)?.yes ?? yes;
+  } else if (counted && savedSide) {
+    yes = Math.max(0, yes + (savedSide === 'yes' ? 1 : 0) - (specMine === 'yes' ? 1 : 0));
+  }
+  return { mine: savedSide || specMine, yes, need: b.vote.need, answered: savedSide != null };
+}
 
 /**
  * The Homeroom bot tab's two lists (../../ai/desk.ts keeps them a short
@@ -248,6 +288,9 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   const t = useMessages('project');
   const tm = useMessages('messages');
   const v = useStoreState(devKanbanStore);
+  // #7510: a vote this page just saved, as the card reads it: the row settles
+  // from it until the next read carries the vote itself.
+  const savedVotes = useStoreState(voteSavedStore);
   const filters = useStoreState(kanbanFiltersStore);
   const stored = usePrefs();
   const desk = useDeskLists(slug, v, shown);
@@ -403,7 +446,10 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
       line,
     };
   }) : null;
-  const groups = groupAll<Line>({ entries, needs: yourNeeds, filtering });
+  // #7510: the rows a vote this page just saved answered, so a change whose
+  // board copy predates the vote leaves Needs you at once (./model.ts groupAll).
+  const answered = new Set(entries.filter((e) => rowVoteOf(e, savedVotes, t)?.answered).map((e) => e.key));
+  const groups = groupAll<Line>({ entries, needs: yourNeeds, filtering, answered });
 
   const loading = !!v.loading;
 
@@ -431,11 +477,10 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
     // own vote where they have cast one: its pill's own words unless those
     // are the bare tally, which alone ("1 / 3") says too little on a row.
     if (e.col === 'inreview' && b.vote) {
-      const specs = voteSpecs(e.row.card);
-      const mine = specs ? (votedSide(specs.yes) || votedSide(specs.no)) : null;
-      const tally = { yes: b.vote.yes, need: b.vote.need };
-      if (mine === 'yes') return { kind: 'state', text: t('project:boardList.vote.saidYes', tally) };
-      if (mine === 'no') return { kind: 'state', text: t('project:boardList.vote.saidNo', tally) };
+      const votes = rowVoteOf(e, savedVotes, t)!;
+      const tally = { yes: votes.yes, need: b.vote.need };
+      if (votes.mine === 'yes') return { kind: 'state', text: t('project:boardList.vote.saidYes', tally) };
+      if (votes.mine === 'no') return { kind: 'state', text: t('project:boardList.vote.saidNo', tally) };
       if (!pill || pill.plainVote) return { kind: 'state', text: t('project:boardList.vote.open', tally) };
       return { kind: 'state', text: pill.label };
     }
@@ -458,12 +503,15 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
     if (item.line) return item.line.glyph;
     return glyphOf(entryTask(item, myVoteOf(item)), entryKind(item.entry!.row.brief!));
   };
-  // The viewer's own vote on a change up for one, off the card's vote specs.
-  const myVoteOf = (item: Item<Line>): 'yes' | 'no' | null => {
-    const e = item.entry;
-    if (!e || e.col !== 'inreview' || !e.row.brief?.vote) return null;
-    const specs = voteSpecs(e.row.card);
-    return specs ? (votedSide(specs.yes) || votedSide(specs.no)) : null;
+  // The viewer's own vote on a change up for one, off the card's vote specs
+  // and a vote this page just saved (#7510: rowVoteOf reads both).
+  const myVoteOf = (item: Item<Line>): 'yes' | 'no' | null => (item.entry ? rowVoteOf(item.entry, savedVotes, t)?.mine ?? null : null);
+  // #7510: and the count In progress's tag draws ("You said yes · 2/3") is
+  // the saved vote's too, before the board's next read carries it.
+  const taskOf = (item: Item<Line>) => {
+    const task = entryTask(item, myVoteOf(item));
+    const votes = item.entry ? rowVoteOf(item.entry, savedVotes, t) : null;
+    return votes && task.vote ? { ...task, vote: { ...task.vote, yes: votes.yes, need: votes.need } } : task;
   };
   const entryLine = (item: Item<Line>): Line => {
     const e = item.entry!;
@@ -494,6 +542,8 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
       project: newWorkshop ? '' : app.name || app.slug,
       ref: b.n ? codeWords(b) : '',
       sub: rowWords(b, { whoFirst: true, code: false }),
+      // The narrow row's "R#7364 · 5d ago": the time its second line says.
+      when: b.ago,
       end: end || undefined,
       dismiss: tab?.dismiss ?? null,
       fresh: !!tab?.fresh,
@@ -502,7 +552,7 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
       // is as the one set of rules reads it, when it was made (Needs you is
       // newest first) and its kind.
       ...(newWorkshop ? {
-        task: entryTask(item, myVoteOf(item)),
+        task: taskOf(item),
         at: b.at ? new Date(b.at).toISOString() : null,
         past: entryKind(b),
       } : {}),

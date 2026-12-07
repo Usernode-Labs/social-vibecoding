@@ -578,7 +578,9 @@ function defaultDeps() {
       return rows;
     },
     askBot: (pool, args) => require('./homeroom-bot-dm').askBotToBuild(pool, args),
-    noteIssue: (args) => require('./homeroom-bot').noteIssueActivity(args),
+    // #7516: filing a fit request uses the same step as any request: the
+    // look is owed at filing when the bot takes it, and the refresh woken.
+    fileRequest: (pool, args) => require('./homeroom-bot').owePlatformFiling(pool, args),
     ws: require('./ws'),
   };
 }
@@ -1301,6 +1303,8 @@ async function fitUpdate({ config, pool, versionId, user, deps: given } = {}) {
   const originalName = original.name || original.slug;
   const versionName = version.name || version.slug;
   const marker = fitMarker(version.id, row.from_sha);
+  // The fit request's title, whether this press files it or finds it.
+  const title = `Fit the update from ${originalName}`.slice(0, 256);
 
   let number = null;
   const existing = await fitRequestOf(pool, version.id, row.from_sha);
@@ -1317,7 +1321,6 @@ async function fitUpdate({ config, pool, versionId, user, deps: given } = {}) {
       }).catch(() => '');
       if (diff.length > MAX_FIT_DIFF_CHARS) diff = `${diff.slice(0, MAX_FIT_DIFF_CHARS)}\n... (the rest is in ${lineage.OFFER_REF})`;
     }
-    const title = `Fit the update from ${originalName}`.slice(0, 256);
     const body = fitBody({ originalName, versionName, brings: readBrings(row.brings), conflicts, diff: diff.trimEnd(), marker });
     try {
       const created = await deps.github.createIssue(versionRepo.owner, versionRepo.name, { title, body, createdBy: user.id });
@@ -1346,8 +1349,12 @@ async function fitUpdate({ config, pool, versionId, user, deps: given } = {}) {
     asked = { ok: false, error: err.message };
   }
   if (!asked || !asked.ok) {
-    // The request stands whatever the bot answered; the usual triage reads it.
-    try { deps.noteIssue({ appId: version.id, issueNumber: number, reason: 'created' }); } catch { /* best effort */ }
+    // The request stands whatever the bot answered; the same filing step
+    // the board uses owes its look (when the bot takes it) and wakes the
+    // refresh. Best effort.
+    try {
+      deps.fileRequest(pool, { app: version, issueNumber: number, requester: user, issue: { number, title } });
+    } catch { /* best effort */ }
   }
   log.info('upstream-offers', 'Asked for an update to be fitted', { app: version.slug, number, asked: !!(asked && asked.ok) });
   return {

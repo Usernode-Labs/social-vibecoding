@@ -277,6 +277,42 @@ test("app.css: the reply box is the discussion card's foot, in all four places t
   assert.match(CSS, /:is\(html\.in-side-panel\.side-panel-beside-ai, \.dev-ws-side\) \.dev-request,\n:is\(#ai-screen, #dev-ws-chat\) \.dev-private-thread \{[^}]*--thread-gutter: 12px;/);
 });
 
+test('app.css: the reply box is a card of its own while the replies are scrolled away under it (7 Dec 2026)', () => {
+  const at = CSS.indexOf('/* THE BOX IS A CARD OF ITS OWN ONCE THE REPLIES SCROLL AWAY (7 Dec 2026).');
+  assert.ok(at > 0, 'the rule is in app.css');
+  const block = CSS.slice(at, CSS.indexOf('\n@keyframes thread-foot-apart {', at));
+  // Only where scroll timelines are: elsewhere the box stays joined.
+  assert.match(block, /@supports \(view-timeline: --a\) and \(timeline-scope: --a\) \{/);
+  // The sheet scopes the replies card's timeline, beside the bar's own.
+  assert.match(block, /\.dev-request-sheet \{ timeline-scope: --dev-request-scroll, --thread-replies; \}/);
+  // Where the replies card is, against the scroller less what runs on under the box.
+  assert.match(block, /#gc-thread-messages:not\(:empty\) \{\n    view-timeline: --thread-replies block;\n    view-timeline-inset: 0px calc\(var\(--composer-tuck, 0px\) \+ var\(--composer-reach, 0px\)\);\n  \}/);
+  // The box follows it: apart while the card's top is under the box's edge,
+  // joined once it has come the cards' radius past it.
+  assert.match(block, /:has\(#gc-thread-messages:not\(:empty\)\) \.dev-request-sheet > :is\(\.messages-composer, \.platform-safe-bar\) \{\n    animation: thread-foot-apart linear both;\n    animation-timeline: --thread-replies;\n    animation-range: entry 0px entry var\(--foot-r\);\n  \}/);
+  // A request's and a change's page: a private thread's scroller is one
+  // discussion card down to the box, so its box is always that card's foot.
+  assert.doesNotMatch(block, /#ai-screen|#dev-ws-chat|\[data-thread-page="private"\]/);
+  const keys = CSS.slice(CSS.indexOf('@keyframes thread-foot-apart {'));
+  const frames = keys.slice(0, keys.indexOf('\n}\n'));
+  const from = frames.match(/from \{([^}]*)\}/)[1];
+  const to = frames.match(/\bto \{([^}]*)\}/)[1];
+  // Apart, the detached radius: the whole card's look the box has with no
+  // replies, round on its upper corners too and a hairline all round.
+  assert.match(from, /border-start-start-radius: var\(--foot-r\);/);
+  assert.match(from, /border-start-end-radius: var\(--foot-r\);/);
+  assert.match(from, /box-shadow: inset 0 0 0 1px var\(--foot-line\),/);
+  // Joined, the foot rule's own look: flat on top, nothing drawn across it.
+  assert.match(to, /border-start-start-radius: 0;/);
+  assert.match(to, /border-start-end-radius: 0;/);
+  assert.match(to, /box-shadow: inset 1px 0 0 var\(--foot-line\), inset -1px 0 0 var\(--foot-line\), inset 0 -1px 0 var\(--foot-line\);/);
+  // That radius is the cards' own.
+  const footR = [...CSS.matchAll(/--foot-r: (\d+px);/g)].map((m) => m[1]);
+  const cardR = [...CSS.matchAll(/--thread-card-r: (\d+px);/g)].map((m) => m[1]);
+  assert.deepEqual([...new Set(footR)], ['20px']);
+  assert.deepEqual([...new Set(cardR)], ['20px']);
+});
+
 test('app.css: the Workshop panel no longer covers the list below 1760px; in halves the List steps aside (1 Dec 2026)', () => {
   assert.doesNotMatch(CSS, /@media \(max-width: 1759px\) \{\s+body:has\(\.dev-ws-side-body > #gc-spec-side-panel/, 'the List steps aside instead (data-ws-list-closed)');
   assert.doesNotMatch(CSS, /@media \(max-width: 1759px\) \{\s+#dev-workshop:has/, 'not whenever the window is under 1760px');

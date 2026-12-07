@@ -146,10 +146,15 @@ function llmGrantsRoutes(config) {
   // as for the revoke below.
   router.post('/api/me/llm-grants', sameOriginBrowserOnly, async (req, res) => {
     if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
-    const { appSlug, dailyCapCents, allowByok } = req.body || {};
+    const { appSlug, dailyCapCents, allowByok, pictures } = req.body || {};
     if (!appSlug || typeof appSlug !== 'string') {
       return res.status(400).json({ error: 'appSlug is required' });
     }
+    // Pictures are a separate agreement: the sentence is shown in the dialog
+    // only when the app asked for pictures, so only the exact value `true`
+    // means the person was told (#7513). Anything else leaves the value as
+    // it was: null on a new grant, unchanged on an existing one.
+    const picturesTold = pictures === true;
 
     try {
       // #2510: this route WRITES an LLM spend grant. Ungated, a signed-in
@@ -187,20 +192,21 @@ function llmGrantsRoutes(config) {
 
       const { rows } = await pool.query(
         `INSERT INTO app_llm_grants (app_id, user_id, status, daily_cap_cents, allow_byok, pictures_allowed_at)
-         VALUES ($1, $2, 'active', $3, $4, NOW())
+         VALUES ($1, $2, 'active', $3, $4, CASE WHEN $5 THEN NOW() ELSE NULL END)
          ON CONFLICT (app_id, user_id) DO UPDATE SET
            status = 'active',
            daily_cap_cents = EXCLUDED.daily_cap_cents,
            allow_byok = EXCLUDED.allow_byok,
-           pictures_allowed_at = NOW(),
+           pictures_allowed_at = CASE WHEN $5 THEN NOW() ELSE app_llm_grants.pictures_allowed_at END,
            revoked_at = NULL,
            updated_at = NOW()
          RETURNING app_id, user_id, status, daily_cap_cents, allow_byok, pictures_allowed_at, created_at, revoked_at`,
-        [app.id, req.user.id, capCents, !!allowByok]
+        [app.id, req.user.id, capCents, !!allowByok, picturesTold]
       );
       invalidateGrant(app.id, req.user.id);
       log.info('llm-grants', 'Grant created/reactivated', {
         appId: app.id, slug: app.slug, userId: req.user.id, capCents, allowByok: !!allowByok,
+        pictures: picturesTold,
       });
       res.json({ grant: grantJson({ ...rows[0], app_name: app.name, app_slug: app.slug }) });
     } catch (err) {

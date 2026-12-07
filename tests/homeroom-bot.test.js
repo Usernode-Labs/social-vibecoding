@@ -560,8 +560,12 @@ test('activity reaches the bot from every place an issue changes on the platform
   assert.match(handle, /if \(thread && thread\.type === 'issue' && !heard\) noteIssueActivityForBot\(client\.appId, thread\.ref, 'thread'\);\n\s+else if \(thread && thread\.type === 'issue' && !rows\[0\]\?\.requestHeard\) noteIssueActivityForBot\(client\.appId, thread\.ref, 'posted'\)/,
     'a connector\'s post on an issue thread is Activity as a person\'s is; one on a request with no instance asks for a refresh');
   const issues = read('src/routes/issues.js');
-  assert.match(issues, /noteIssueActivity\(\{ appId: app\.id, issueNumber: githubIssueNumber, reason: 'created' \}\)/,
-    'a new request reaches the bot once its GitHub twin exists');
+  assert.match(issues, /filedOwe = await require\('\.\.\/services\/homeroom-bot'\)\.owePlatformFiling\(pool, \{[\s\S]*?db: client,\n\s+\}\);/,
+    'a new request\'s place in the bot\'s line is owed inside its INSERT transaction (#7516)');
+  assert.match(issues, /await require\('\.\.\/services\/homeroom-bot'\)\.settleFiling\(pool, \{/,
+    'and settled before the created update and the answer');
+  assert.doesNotMatch(issues, /Promise\.resolve\(require\('\.\.\/services\/homeroom-bot'\)\.owePlatformFiling/,
+    'the fire-and-forget owe is gone');
   assert.match(SRC, /await platform\(\)\.botRefresh\(null\)/, 'switching the mode on rebuilds the queue at once');
 });
 
@@ -1176,28 +1180,63 @@ test('refreshApp owes eligible issues a look, skips busy and unchanged ones, and
   assert.equal(out.removed, 4);
 });
 
-// ── A request filed on the platform (#7501) ──────────────────────────────
+// ── A request filed on the platform (#7501, #7516) ───────────────────────
 //
 // Filing a request where the bot will take it owes the bot's look in the
 // same step, so its work state is reading/queued from the first paint (In
 // progress, "Waiting its turn") rather than reading/waiting (Needs you,
 // "Take a look") until the refresh queues it 20 seconds later. Where the bot
-// will not take it, nothing is owed and it stays Needs you.
+// will not take it, nothing is owed and it stays Needs you. Filing and the
+// refresh ask one rule, takesRequest, which also says a project must be one
+// the bot reads (running, or being set up with a filed first version).
 const SETTINGS_RE = /SELECT key, value FROM platform_settings WHERE key = ANY\(\$1\)/;
+const BOT_PROJECTS_RE = /\$1::int IS NULL OR id = \$1/;
 const FILING_APP = { id: 9, slug: 'todo', repo_url: 'https://github.com/usernode-bot/todo' };
+const RUNNING_ROW = { ...FILING_APP, name: 'Todo', self_hosted: false };
 
-function filingPool(events, settingsRows) {
+function githubWith(issueNumber) {
+  return {
+    async fetchPublicIssues() {
+      return {
+        truncatedList: true,
+        issues: [{ number: issueNumber, state: 'open', createdAt: '2026-10-06T00:00:00Z', updatedAt: '2026-10-06T00:00:00Z' }],
+      };
+    },
+  };
+}
+
+function filingPool(events, settingsRows, { takes = true, app = RUNNING_ROW, extra = null } = {}) {
   return {
     async query(sql, params) {
       const s = String(sql);
       const appended = botEvents(events, s, params);
       if (appended) return appended;
       if (SETTINGS_RE.test(s)) return { rows: settingsRows };
+      if (BOT_PROJECTS_RE.test(s)) return { rows: takes ? [app] : [] };
+      if (extra) {
+        const hit = extra(s, params);
+        if (hit) return hit;
+      }
       // The card's path (ensureBotUser): no bot in this fake, so it is skipped
       // best-effort, after the debt is owed.
       throw new Error(`unexpected query: ${s.slice(0, 60)}`);
     },
   };
+}
+
+// A pool for running both filing and the refresh over one set of rows.
+function agreementPool(events, settingsRows, { takes = true, app = RUNNING_ROW } = {}) {
+  return filingPool(events, settingsRows, {
+    takes,
+    app,
+    extra(s) {
+      if (QUEUED_BEFORE_RE.test(s) || /FROM wf_instances|FROM homeroom_bot_dm_projects|FROM homeroom_bot_runs/.test(s)) return { rows: [] };
+      if (/FROM issue_claims|UNNEST\(cs\.linked_issues\)|headless_issue_number AS n|created_from_issue_number AS n|FROM chat_messages|FROM request_comments/.test(s)) return { rows: [] };
+      if (/SELECT 'proposal' AS kind/.test(s)) return { rows: [] };
+      if (/SELECT COUNT\(\*\)::int AS cnt FROM chat_sessions/.test(s)) return { rows: [{ cnt: 0 }] };
+      return null;
+    },
+  });
 }
 
 test('#7501: filing where the bot will take it owes the look at once, with the 20s settle', async () => {
@@ -1207,7 +1246,8 @@ test('#7501: filing where the bot will take it owes the look at once, with the 2
   const owed = await bot.owePlatformFiling(pool, {
     app: FILING_APP, issueNumber: 7, requester, issue: { number: 7, title: 'Dark mode for the calendar' },
   });
-  assert.equal(owed, true);
+  assert.equal(owed.owed, true);
+  assert.equal(typeof owed.eventId, 'number', 'the event the route settles is named');
   const appended = owedOf(events);
   assert.equal(appended.length, 1, 'one look owed, in the filing step');
   assert.equal(appended[0].machine, 'bot-request');
@@ -1232,17 +1272,127 @@ test('#7501: filing where the bot will not take it owes nothing: off, paused and
     const owed = await bot.owePlatformFiling(filingPool(events, settingsRows), {
       app: FILING_APP, issueNumber: 7, requester, issue: { number: 7, title: 'T' },
     });
-    assert.equal(owed, false, why);
+    assert.equal(owed.owed, false, why);
     assert.equal(owedOf(events).length, 0, `${why}: nothing owed, so the request stays Needs you`);
   }
 });
 
+test('#7516: the refresh and filing agree, for every way the rule can say no', async () => {
+  const cases = [
+    ['bot off', [{ key: bot.KEY_MODE, value: 'off' }], true, false, { id: 4, username: 'jo' }],
+    ['project paused', [{ key: bot.KEY_MODE, value: 'live' }, { key: bot.KEY_PAUSED_APPS, value: '["todo"]' }], true, false, { id: 4, username: 'jo' }],
+    ['requester not verified', [{ key: bot.KEY_MODE, value: 'live' }, { key: bot.KEY_WORKS_FOR, value: 'verified' }],
+      true, false, { id: 4, username: 'jo', botVerified: false }],
+    ['project in error', [{ key: bot.KEY_MODE, value: 'live' }], false, false, { id: 4, username: 'jo' }],
+    ['creating without a first version', [{ key: bot.KEY_MODE, value: 'live' }], false, false, { id: 4, username: 'jo' }],
+    ['a running project', [{ key: bot.KEY_MODE, value: 'live' }], true, true, { id: 4, username: 'jo' }],
+  ];
+  for (const [why, settingsRows, status, takes, requester] of cases) {
+    const events = [];
+    // The moment the bot went on for everyone predates the request, so the
+    // refresh reads it as new rather than as parked backlog.
+    const rows = [...settingsRows, { key: bot.KEY_EVERYONE_SINCE, value: '2026-01-01T00:00:00.000Z' }];
+    const pool = agreementPool(events, rows, { takes: status });
+    const settings = await bot.readSettings(pool);
+    const filed = await bot.owePlatformFiling(pool, {
+      app: FILING_APP, issueNumber: 7, requester, issue: { number: 7, title: 'T' },
+    });
+    await bot.refreshApps(pool, settings, [FILING_APP.id], {
+      bot: { id: 1, username: 'homeroom' }, github: githubWith(7), refreshN: 1,
+      dm: { recordRequester: async () => (settings.worksFor === 'verified' ? requester : null) },
+    });
+    const filedOwed = events.some((e) => e.requestKey === 'filed:9:7');
+    const refreshed = events.some((e) => String(e.requestKey || '').startsWith('refresh:'));
+    assert.equal(filed.owed, takes, `${why}: filing's answer`);
+    assert.equal(filedOwed, takes, `${why}: filing owes`);
+    assert.equal(refreshed, takes, `${why}: the refresh owes`);
+  }
+});
+
+test('#7516: a request filed on a project in error is not owed, and waits in Needs you', async () => {
+  const events = [];
+  const pool = agreementPool(events, [{ key: bot.KEY_MODE, value: 'live' }], { takes: false });
+  const settings = await bot.readSettings(pool);
+  assert.equal(await bot.takesRequest(pool, settings, FILING_APP, { id: 4 }), false,
+    'a project in error is not one the bot reads');
+  const out = await bot.owePlatformFiling(pool, {
+    app: FILING_APP, issueNumber: 7, requester: { id: 4 }, issue: { number: 7, title: 'T' },
+  });
+  assert.equal(out.owed, false);
+  assert.equal(owedOf(events).length, 0, 'no debt, so no read and no building allowance spent');
+  // With no queue row, the request's work state is reading / waiting.
+  const { derive } = require('../src/services/work-state');
+  const work = derive({ app_id: 9, issue_number: 7, request_closed: false });
+  assert.deepEqual([work.stage, work.line.code], ['reading', 'waiting']);
+});
+
+test('#7516: with a transaction, the owe is appended on its client inside a savepoint', async () => {
+  const events = [];
+  const pool = filingPool(events, [{ key: bot.KEY_MODE, value: 'live' }]);
+  const calls = [];
+  const client = {
+    async query(sql, params) {
+      const s = String(sql);
+      calls.push(s.split('\n')[0].trim());
+      // Savepoints are the connection's own; only the append is the pool's.
+      if (/^(SAVEPOINT|RELEASE SAVEPOINT|ROLLBACK TO SAVEPOINT)/.test(s)) return { rows: [] };
+      return pool.query(sql, params);
+    },
+  };
+  const out = await bot.owePlatformFiling(pool, {
+    app: FILING_APP, issueNumber: 7, requester: { id: 4 }, issue: { number: 7, title: 'T' }, db: client,
+  });
+  assert.equal(out.owed, true);
+  assert.deepEqual(calls, ['SAVEPOINT bot_filing_owe', 'WITH ins AS (', 'RELEASE SAVEPOINT bot_filing_owe'],
+    'the debt goes on the caller\'s connection, inside a savepoint');
+  assert.equal(owedOf(events)[0].requestKey, 'filed:9:7');
+});
+
+test('#7516: a failed owe inside a transaction keeps the request and records an incident', async () => {
+  const calls = [];
+  const incidents = [];
+  const events = [];
+  const pool = filingPool(events, [{ key: bot.KEY_MODE, value: 'live' }], {
+    extra(s, params) {
+      if (/INSERT INTO events/.test(s)) { incidents.push(JSON.parse(params[4])); return { rows: [] }; }
+      return null;
+    },
+  });
+  const client = {
+    async query(sql, params) {
+      const s = String(sql);
+      calls.push(s.split('\n')[0].trim());
+      if (/^(SAVEPOINT|RELEASE SAVEPOINT|ROLLBACK TO SAVEPOINT)/.test(s)) return { rows: [] };
+      if (/INSERT INTO wf_events/.test(s)) throw new Error('append failed');
+      return pool.query(sql, params);
+    },
+  };
+  const out = await bot.owePlatformFiling(pool, {
+    app: FILING_APP, issueNumber: 7, requester: { id: 4 }, issue: { number: 7, title: 'T' }, db: client,
+  });
+  assert.equal(out.owed, false, 'the filing step reports the miss, so the route still answers');
+  assert.deepEqual(calls, ['SAVEPOINT bot_filing_owe', 'WITH ins AS (', 'ROLLBACK TO SAVEPOINT bot_filing_owe'],
+    'the savepoint keeps the caller\'s INSERT alive');
+  assert.deepEqual(
+    [incidents[0].kind, incidents[0].issueNumber, incidents[0].step],
+    ['bot_filing_unqueued', 7, 'append'],
+    'the failure is recorded for admins instead of being lost',
+  );
+});
+
 test('#7501: takesRequest applies the same rule as the refresh to an unverified requester', async () => {
   const settings = { mode: 'live', pausedApps: [], worksFor: 'verified' };
-  const pool = { async query() { return { rows: [] }; } };
+  const pool = {
+    async query(sql) {
+      return BOT_PROJECTS_RE.test(String(sql)) ? { rows: [RUNNING_ROW] } : { rows: [] };
+    },
+  };
   assert.equal(await bot.takesRequest(pool, settings, FILING_APP, { id: 4, botVerified: false }), false,
     'an unverified requester is refused');
   assert.equal(await bot.takesRequest(pool, settings, FILING_APP, { id: 4, botVerified: true }), true);
+  const errorPool = { async query() { return { rows: [] }; } };
+  assert.equal(await bot.takesRequest(errorPool, settings, FILING_APP, { id: 4, botVerified: true }), false,
+    'a project the bot does not read is refused');
 });
 
 test('the everyone moment: what the bot never read live before it went on for everyone waits for something new', async () => {
@@ -1335,7 +1485,7 @@ test('a first version on a live app gets its card when it is queued, under the k
     async requestStart() { return null; },
     async sendDm(_pool, args) { started.push(args); return { messageId: 1, conversationId: 2 }; },
   };
-  const app = { id: 9, slug: 'todo', name: 'Todo', repo_url: 'https://github.com/usernode-bot/todo' };
+  const app = { id: 9, slug: 'todo', name: 'Todo', repo_url: 'https://github.com/usernode-bot/todo', listed: true };
   const capRoom = { proposals_per_app: 5, proposals_total: 50 };
   // 5 Nov 2026 (docs/plans/bot-one-model.md, step 4): a request filed on
   // the board gets no card in its requester's chat with the bot; where it
@@ -1553,7 +1703,7 @@ test('papote #3 and step 5: what the voice answered does not read a request agai
         };
       },
     };
-    await bot.refreshApp(pool, { id: 9, slug: 'papote', repo_url: 'https://github.com/usernode-bot/papote' }, {
+    await bot.refreshApp(pool, { id: 9, slug: 'papote', repo_url: 'https://github.com/usernode-bot/papote', listed: true }, {
       github, settings, bot: { id: 77 }, capRoom: { proposals_per_app: 5, proposals_total: 5 },
     });
     return { owed: owedOf(events).map((e) => [e.payload.issueNumber, e.payload.reason, e.payload.changedBy]), asked };

@@ -43,18 +43,19 @@ function lookup(type) {
   const ext = t.replace(/^.*[./]/, '').toLowerCase();
   return MIME[ext] || SHORT[ext] || 'application/octet-stream';
 }
+// The types Express 4 gives a charset (mime 1's charsets.lookup): text, JavaScript and JSON. An SVG,
+// XML or web manifest file is sent without one, as Node sends it.
+const CHARSET_TYPE = /^text\/|^application\/(javascript|json)/i;
 /** A file's Content-Type as send (express.static, res.sendFile) sets it. */
 function fileType(path) {
   const ext = String(path).replace(/^.*\//, '').replace(/^[^.]*$/, '').replace(/^.*\./, '').toLowerCase();
   const type = MIME[ext] || 'application/octet-stream';
-  const text = type.startsWith('text/') || ['application/javascript', 'application/json', 'application/xml', 'image/svg+xml', 'application/manifest+json'].includes(type);
-  return text ? type + '; charset=UTF-8' : type;
+  return CHARSET_TYPE.test(type) ? type + '; charset=UTF-8' : type;
 }
+/** A Content-Type as res.set gives it. */
 function withCharset(type) {
   if (/;\s*charset=/i.test(type)) return type;
-  const base = type.split(';')[0].trim().toLowerCase();
-  if (base.startsWith('text/') || base === 'application/json' || base === 'application/javascript' || base === 'application/xml' || base === 'image/svg+xml' || base === 'application/manifest+json') return type + '; charset=utf-8';
-  return type;
+  return CHARSET_TYPE.test(type.split(';')[0].trim()) ? type + '; charset=utf-8' : type;
 }
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 function errorPage(msg) {

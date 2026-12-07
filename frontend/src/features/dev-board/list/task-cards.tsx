@@ -16,7 +16,8 @@
  *   a search with no match anywhere   one note in place of the cards
  *   a search         every card with a match open (`held`), every row shown
  *   Waiting on someone   drawn only with something in it (cardShown)
- *   Needs you        holds still while the pointer is on it (useHeld)
+ *   an open card     holds still while the pointer or focus is on it, or one
+ *                    of its rows is open beside the list (useHeld, 7 Dec 2026)
  *   In progress, Waiting on someone   a row that moved stays above Show more
  *
  * Under the cards, the messages the search found (`found`).
@@ -126,7 +127,11 @@ export function TaskCards({
   useMessages('messages');
   const say = (w: TaskWords) => tp(w.id, w.values);
   const placed = placeRows(rows.map((line) => withTag(line, say)));
+  // Each open card keeps the order it was drawn in while it is in use: a row
+  // opened keeps its place, without its dot, until the card is let go.
   const needs = useHeld(placed.needs);
+  const others = useHeld(placed.others);
+  const progress = useHeld(placed.progress);
 
   if (noMatches) {
     return (
@@ -158,7 +163,7 @@ export function TaskCards({
         facts={settled ? list : undefined}
         badge={settled && fresh ? { text: tp('project:boardList.card.fresh', { count: fresh }), state: 'needs' } : null}
         owe={key === 'needs'}
-        peeks={key === 'needs' ? needs.held : lines}
+        peeks={lines}
         open={opened[key]}
         some={lines.length > 0 || !!extra[key] || !!more[key]}
         held={narrowed}
@@ -179,13 +184,21 @@ export function TaskCards({
           <BandRows lines={needs.held} first={first(BAND_FIRST.needs)} since={since} more={more.needs || null} />
         </div>
       ))}
-      {cardShown('others', placed.others.length, !!more.others || !!extra.others, ready.others)
-        ? card('others', <UserGroupIcon />, placed.others, placed.others.length || more.others
-          ? <BandRows lines={placed.others} first={first(BAND_FIRST.busy)} since={since} lift="moved" more={more.others || null} />
+      {cardShown('others', others.held.length, !!more.others || !!extra.others, ready.others)
+        ? card('others', <UserGroupIcon />, others.held, others.held.length || more.others
+          ? (
+            <div ref={others.ref as Ref<HTMLDivElement>} {...others.handlers}>
+              <BandRows lines={others.held} first={first(BAND_FIRST.busy)} since={since} lift="moved" more={more.others || null} />
+            </div>
+          )
           : null)
         : null}
-      {card('progress', <ClockIcon />, placed.progress, placed.progress.length || more.progress
-        ? <BandRows lines={placed.progress} first={first(BAND_FIRST.busy)} since={since} lift="moved" more={more.progress || null} />
+      {card('progress', <ClockIcon />, progress.held, progress.held.length || more.progress
+        ? (
+          <div ref={progress.ref as Ref<HTMLDivElement>} {...progress.handlers}>
+            <BandRows lines={progress.held} first={first(BAND_FIRST.busy)} since={since} lift="moved" more={more.progress || null} />
+          </div>
+        )
         : null)}
       <ListCard
         id="done"

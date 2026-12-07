@@ -5164,6 +5164,15 @@ const App = {
   restoreFromHash() {
     App._isRestoring = true;
     try {
+      // 7 Dec 2026: the document's first route is the one a reload makes.
+      // An entry the Workshop's side panel wrote its item's address on is
+      // the Workshop again, with that row beside its list, where the window
+      // has room for it (AppView._resumePanelAddress); before the address
+      // is read, as App._routeFromHash leaves a traversal's.
+      if (!App._panelResumeChecked) {
+        App._panelResumeChecked = true;
+        if (typeof AppView !== 'undefined') AppView._resumePanelAddress?.();
+      }
       const rawHash = location.hash.replace('#', '');
       const pathRoute = App._appRouteFromPath(location.pathname);
       // The first route of a page load that names a place came from an
@@ -5187,6 +5196,16 @@ const App = {
         ? (qIdx === -1 ? rawHash : rawHash.slice(0, qIdx))
         : pathRoute;
       const fragQuery = qIdx === -1 ? '' : rawHash.slice(qIdx + 1);
+      // 7 Dec 2026: a Workshop thread address is noted below for the page to
+      // open (`workshopThread.arrive`). A route that settles anywhere else
+      // drops a pending one, so a thread named by a link that lands on
+      // another place never pops open later by surprise
+      // (frontend/src/features/dev-board/workshop/thread-address.ts
+      // `dropThreadArrival`). The popstate + hashchange double pass over the
+      // same thread address drops nothing.
+      if (!/^app\/[^/]+\/workshop\/thread\/[1-9]\d*\/?$/.test(String(hash || ''))) {
+        window.UsernodeReact?.workshopThread?.drop?.();
+      }
       // The Homeroom bot tab's Fix it (frontend/src/lib/fix-flag.ts): the
       // change whose page opens with a ready message to Homeroom bot in its
       // reply box. Held for the page, which reads it once

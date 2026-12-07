@@ -317,6 +317,10 @@ test('the shots agent holds or fails an undeclared request, and chooses only sam
   assert.match(prompt, /People see a line\s+beside the shots saying which request you held or made fail/);
   // The declared failure keeps its own tool.
   assert.match(prompt, /If a change declares intent\.controlledFailurePath, call fail_request/);
+  // #7512: a request sent as the page loads (Home's list of communities) is
+  // failed before the page opens and kept failed through its own retries.
+  assert.match(prompt,
+    /When the page sends that request\s+as it loads \(Home's list of communities\), turn it on with enabled true\s+before opening the start path on each side and each screen size, keep it on\s+through the page's own retries until the error is on screen, shoot, then\s+call it with enabled false\./);
 });
 
 // Published shots showed defects nobody remarked on: a result table cut off

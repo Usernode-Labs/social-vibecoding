@@ -55,6 +55,7 @@ const appFiles = require('../services/app-files');
 const appLimit = require('../services/app-limit');
 const previewProjectsSetting = require('../services/preview-projects-setting');
 const wasmPreviews = require('../services/wasm-previews');
+const wasmProduction = require('../services/wasm-production');
 const versionsSetting = require('../services/versions-setting');
 const neverBuiltArchive = require('../services/never-built-archive');
 const sessionLimit = require('../services/session-limit');
@@ -1621,6 +1622,64 @@ function adminRoutes(config) {
       res.json(await wasmPreviews.adminPayload(pool, config));
     } catch (err) {
       log.error('admin', 'Update Wasm previews setting failed', { message: err.message });
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
+  // ── Wasm in production ─────────────────────────────────────
+  //
+  // Which apps serve production from the Wasm runners, and where each one
+  // stands (services/wasm-production.js, runtime/wasm/README.md
+  // "Production"). Read open to view-only admins; the writes are
+  // requireAdminWrite. `apps` is the whole list of project ids: an app added
+  // is switched on by the wasm-production clock job within a minute, an app
+  // left out goes back to Node at once. Only a deploy where Wasm in
+  // production is on switches anything; elsewhere the list says why not.
+  router.get('/api/admin/wasm-production', async (_req, res) => {
+    try {
+      res.json(await wasmProduction.adminPayload(pool, config));
+    } catch (err) {
+      log.error('admin', 'Read Wasm production list failed', { message: err.message });
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
+  router.put('/api/admin/wasm-production', requireAdminWrite, async (req, res) => {
+    const ids = (req.body || {}).apps;
+    const invalid = wasmProduction.validate(ids);
+    if (invalid) return res.status(400).json({ error: invalid });
+    try {
+      const wanted = [...new Set(ids.map(Number))];
+      const { rows } = await pool.query(
+        `SELECT a.id, a.slug, a.status, a.self_hosted, a.runtime_kind,
+                EXISTS (SELECT 1 FROM wasm_production w WHERE w.app_id = a.id) AS listed
+           FROM apps a WHERE a.id = ANY($1::int[])`, [wanted]);
+      if (rows.length !== wanted.length) return res.status(400).json({ error: 'Every id must be a project.' });
+      // An app already listed stays, whatever it has become; a new one must be able to.
+      for (const app of rows.filter((r) => !r.listed)) {
+        const refused = wasmProduction.refusal(config, app);
+        if (refused) return res.status(400).json({ error: `${app.slug}: ${refused}` });
+      }
+      const changed = await wasmProduction.applyList(config, pool, { ids: wanted, actorId: req.user.id });
+      log.info('admin', 'Wasm production list updated', { by: req.user.username, ...changed });
+      res.json(await wasmProduction.adminPayload(pool, config));
+    } catch (err) {
+      log.error('admin', 'Update Wasm production list failed', { message: err.message });
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
+  // "Try again": a listed app's switch is tried once more on the commit
+  // production runs, after a failure or a fall back.
+  router.post('/api/admin/wasm-production/:id/retry', requireAdminWrite, async (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isSafeInteger(id) || id <= 0) return res.status(400).json({ error: 'Not a project id.' });
+    try {
+      if (!await wasmProduction.retry(pool, id)) return res.status(404).json({ error: 'That app is not on the list.' });
+      log.info('admin', 'Wasm production switch asked again', { by: req.user.username, appId: id });
+      res.json(await wasmProduction.adminPayload(pool, config));
+    } catch (err) {
+      log.error('admin', 'Wasm production retry failed', { message: err.message });
       res.status(500).json({ error: 'Internal server error' });
     }
   });

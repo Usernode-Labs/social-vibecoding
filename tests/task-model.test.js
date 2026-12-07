@@ -736,8 +736,38 @@ test('release stalls: a merged change of Homeroom itself reads Going live while 
   assert.equal(r.cardOf(l.entryTask(done(brief))), 'done', 'live: Done');
   assert.equal(r.tagOf(l.entryTask(done(brief))), null, 'live: its tick');
 
+  // 7 Dec 2026 (R#7471): a request whose change merged and is going live is
+  // In progress, "Going live", like its change, never rule 2b's "Take a
+  // look". Since #7501 its standing alone is live work (_issueLiveWork), so
+  // it is never "not started"; `goingLive` gives it its change's own word
+  // rather than "Making". The brief is AppView's own, off the request's
+  // standing.
+  const AppView = appViewOnce();
+  const issue = (standing) => ({
+    number: 71, title: 'Auto-generate titles', state: 'open', user: 'evan', created_by_username: 'evan', labels: [],
+    createdAt: '2026-12-07T10:00:00Z', updatedAt: '2026-12-07T12:33:00Z',
+    in_progress: { sessions: [{ id: 16084, status: 'merged' }], claims: [] },
+    standing: { stage: standing, why: null, line: null, whoseMove: null, since: null, mine: true },
+  });
+  const going = AppView._workshopBrief('issue', issue('going_live'), null);
+  assert.equal(going.goingLive, true, 'the request brief carries it from the standing');
+  assert.equal(going.live, true, 'its going_live standing is live work (#7501, _issueLiveWork)');
+  const request = (b) => ({ key: 'k', entry: { key: 'k', col: 'issues', row: { t: 'card', key: 'k', card: {}, brief: b }, thread: 'r:71', ref: null }, line: null, end: { kind: 'row' } });
+  const shopRequest = l.entryTask(request({ ...going, mine: true }));
+  assert.deepEqual({ ...shopRequest }, { stage: 'almost', word: r.GOING_LIVE_WORD, yours: true });
+  assert.equal(r.cardOf(shopRequest), 'progress', 'In progress, not Needs you');
+  assert.deepEqual(r.tagOf(shopRequest), r.tagOf(shopGoing), '"Going live", as its change reads');
+  assert.equal(say(r.tagOf(shopRequest)), 'Going live');
+  // Any other standing keeps today's reading: with no live work, yours and not started.
+  for (const stage of ['live', 'up_for_vote', 'building']) {
+    assert.equal(AppView._workshopBrief('issue', issue(stage), null).goingLive, undefined, stage);
+  }
+  const notStarted = l.entryTask(request({ ...AppView._workshopBrief('issue', issue('live'), null), mine: true }));
+  assert.equal(notStarted.stage, 'notStarted', 'rule 2b itself is unchanged');
+
   // Where the brief and the Done rows read it.
   const appView = read('public/js/app-view.js');
+  assert.match(appView, /\.\.\.\(standing && standing\.stage === 'going_live' \? \{ goingLive: true \} : \{\}\),/);
   assert.match(appView, /it\.release_failed === true \? 'failed'\s*: \(it\.deployment_state === 'deploying' \|\| it\.deployment_state === 'stalled'\) \? 'going' : null/);
   const boardList = read('frontend/src/features/dev-board/list/board-list.tsx');
   assert.match(boardList, /mark\(withTag\(item\.line, sayTag\), 'done'/);

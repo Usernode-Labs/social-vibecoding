@@ -138,6 +138,7 @@ let state: InternalState = {
   listLoaded: false,
   error: null,
   threadError: null,
+  threadErrorStatus: null,
   threadGone: null,
   nextBefore: null,
   online: true,
@@ -333,6 +334,15 @@ function snapshot(): InternalState {
 
 export function useMessagesSnapshot(): InternalState {
   return useSyncExternalStore(subscribe, snapshot, snapshot);
+}
+
+/**
+ * The messages state as it stands, without subscribing: for a handler that
+ * acts once (the Workshop's Back claim asks whether the column's thread is
+ * its own before closing it).
+ */
+export function messagesSnapshot(): MessagesSnapshot {
+  return state;
 }
 
 function sortConversations(items: ConversationSummary[]): ConversationSummary[] {
@@ -742,7 +752,7 @@ export async function loadThread(conversationId: number, force = false): Promise
   if (leftConversations.has(conversationId)) {
     threadRequest += 1;
     publish({
-      loadingThread: false, threadError: null, threadGone: 'left',
+      loadingThread: false, threadError: null, threadErrorStatus: null, threadGone: 'left',
       active: null, messages: [], nextBefore: null, nextAfter: null,
     });
     return;
@@ -769,6 +779,7 @@ export async function loadThread(conversationId: number, force = false): Promise
   publish({
     loadingThread: true,
     threadError: null,
+    threadErrorStatus: null,
     threadGone: null,
     active: preserveVisibleThread ? state.active : listed,
     messages: preserveVisibleThread ? state.messages : [],
@@ -897,6 +908,7 @@ export async function loadThread(conversationId: number, force = false): Promise
       ...(preserveVisibleThread ? {} : { active: noAnswer ? listedConversation(conversationId) : null }),
       loadingThread: false,
       threadError: noAnswer ? t('messages:store.error.unreachableThread') : errorMessage(error, t('messages:store.error.loadThread')),
+      threadErrorStatus: error instanceof api.MessagesApiError ? error.status : null,
       threadErrorOffline: noAnswer,
       // A 404 is an answer, not a failure: trying again reads the same one.
       threadGone: error instanceof api.MessagesApiError && error.status === 404 ? 'missing' : null,
@@ -932,7 +944,7 @@ async function loadThreadsOnly(conversationId: number, force: boolean): Promise<
   const request = ++threadRequest;
   const listed = state.conversations.find((item) => item.id === conversationId) || null;
   publish({
-    loadingThread: !listed, threadError: null, threadGone: null,
+    loadingThread: !listed, threadError: null, threadErrorStatus: null, threadGone: null,
     active: listed, messages: [], nextBefore: null, nextAfter: null,
   });
   // The inbox row is a full summary: the thread can open on it at once.
@@ -949,7 +961,7 @@ async function loadThreadsOnly(conversationId: number, force: boolean): Promise<
     const kept = listed || listedConversation(conversationId);
     // The conversation as the list (or this device) knows it stands in; the
     // thread is asked for either way, and says so itself when it cannot load.
-    publish({ active: kept, loadingThread: false, threadError: null });
+    publish({ active: kept, loadingThread: false, threadError: null, threadErrorStatus: null });
     if (!listed) openThreadNamed();
   }
 }
@@ -999,6 +1011,7 @@ function drawKeptThread(conversationId: number): boolean {
     nextAfter: null,
     loadingThread: false,
     threadError: null,
+    threadErrorStatus: null,
     threadGone: null,
     unreadMark: null,
   });
@@ -1198,6 +1211,7 @@ export function route(
     // last visit's (loadThread takes the next one).
     unreadMark: null,
     threadError: null,
+    threadErrorStatus: null,
     discussionError: null,
     // The previous thread's app, if there was one. Held until the next one
     // lands and cleared outright when the next thread is a conversation, so
@@ -1295,7 +1309,7 @@ export function close(): void {
   unreadHold = null;
   publish({
     route: { open: false, conversationId: null, appSlug: null, threadRootId: null, focusMessageId: null },
-    active: null, messages: [], loadingThread: false, threadError: null,
+    active: null, messages: [], loadingThread: false, threadError: null, threadErrorStatus: null,
     discussionContext: null, discussionError: null, thread: null, nextAfter: null, unreadMark: null,
   });
 }
@@ -1353,7 +1367,7 @@ export function embed(
       ...(threadsOnly ? { threadsOnly: true } : {}),
       ...(host ? { host } : {}),
     },
-    thread: null, nextAfter: null, threadError: null, discussionContext: null, discussionError: null, unreadMark: null,
+    thread: null, nextAfter: null, threadError: null, threadErrorStatus: null, discussionContext: null, discussionError: null, unreadMark: null,
     // A conversation whose stream this embed never reads starts with none of
     // the last one's rows.
     ...(threadsOnly ? { messages: [], nextBefore: null } : {}),
@@ -1857,6 +1871,7 @@ export async function finishDirectBlock(conversationId: number): Promise<void> {
     messages: [],
     loadingThread: false,
     threadError: null,
+    threadErrorStatus: null,
     nextBefore: null,
   });
   open(null);
@@ -2273,7 +2288,7 @@ export async function send(input: {
     // Into a thread that is not open: drawn in that thread once it lands,
     // and the row it answers says so meanwhile (its own pressed state).
   } else {
-    publish({ messages: [...state.messages, optimistic], threadError: null });
+    publish({ messages: [...state.messages, optimistic], threadError: null, threadErrorStatus: null });
     // Sending from a linked window part-way back (#2387) goes to the present,
     // where the message lands — the way every messenger does it.
     if (state.nextAfter) jumpToPresent();
@@ -2431,7 +2446,7 @@ function findRow(messageId: number): ConversationMessage | undefined {
 export async function retrySend(clientKey: string): Promise<void> {
   const entry = unsent.get(clientKey);
   if (!entry) return;
-  publish({ threadError: null });
+  publish({ threadError: null, threadErrorStatus: null });
   if (offlineNow()) {
     settleLocal(clientKey, 'queued');
     void probe().catch(() => {});
@@ -2768,8 +2783,8 @@ export async function loadReplyThread(conversationId: number, rootId: number, fo
   const request = ++replyThreadRequest;
   publish({
     thread: same && current
-      ? { ...current, loading: true, error: null }
-      : { conversationId, rootId, root: findRow(rootId) || null, messages: [], loading: true, error: null, nextBefore: null, discussion: null },
+      ? { ...current, loading: true, error: null, errorStatus: null }
+      : { conversationId, rootId, root: findRow(rootId) || null, messages: [], loading: true, error: null, errorStatus: null, nextBefore: null, discussion: null },
   });
   try {
     // Forced: a re-read after a change, from the server (see loadThread).
@@ -2803,7 +2818,7 @@ export async function loadReplyThread(conversationId: number, rootId: number, fo
       thread: {
         conversationId, rootId, root: page.root || findRow(rootId) || null,
         messages: [...known.sort((a, b) => a.id - b.id), ...local],
-        loading: false, error: null, nextBefore: page.nextBefore,
+        loading: false, error: null, errorStatus: null, nextBefore: page.nextBefore,
         // #5219: the request's public discussion behind a bot-card thread, merged in by the pane.
         discussion: page.discussion,
         // B19 follow-up: where it opens, taken once, before the open reads it.
@@ -2834,8 +2849,12 @@ export async function loadReplyThread(conversationId: number, rootId: number, fo
   } catch (error) {
     if (request !== replyThreadRequest) return;
     const thread = state.thread;
+    // A refusal (401, 403, 404) is an answer; anything else with no answer is
+    // a connection or server failure that Try again, or a connection coming
+    // back, can change (7 Dec 2026).
+    const errorStatus = error instanceof api.MessagesApiError ? error.status : null;
     publish({
-      thread: thread ? { ...thread, loading: false, error: errorMessage(error, t('messages:store.error.loadReplies')) } : null,
+      thread: thread ? { ...thread, loading: false, error: errorMessage(error, t('messages:store.error.loadReplies')), errorStatus } : null,
     });
   }
 }
@@ -3458,7 +3477,18 @@ export const messagesController = {
 };
 
 export function initializeMessagesStore(): () => void {
-  const onOnline = () => { void flushQueued(); };
+  const onOnline = () => {
+    void flushQueued();
+    // 7 Dec 2026: a thread that failed to read with no answer is read again
+    // by itself when the connection comes back, as its Try again would.
+    const route = state.route;
+    if (route.conversationId && route.threadRootId
+        && state.thread?.error
+        && state.thread.conversationId === route.conversationId
+        && state.thread.rootId === route.threadRootId) {
+      void loadReplyThread(route.conversationId, route.threadRootId, true);
+    }
+  };
   const onOffline = () => publish({ online: false });
   // Offline test, finding 1: the shell's own probe of the connection
   // (../../lib/offline.ts), which also hears a network that connects and

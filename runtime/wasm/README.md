@@ -7,7 +7,8 @@ database's requests in a locked-down process of its own, reaching its
 database only through the **data service**. The Node preview is unchanged.
 Evidence and thresholds: the v2 framework document's step 3 ("Previews on
 Wasm"); this directory is the runtime, `src/services/wasm-*.js` the platform
-side.
+side. An admin can also serve an app's production from the same runners, one
+app at a time, beside its sleeping container: see "Production".
 
 ```
 common/   the pass, the twin database's name and password, frames, log lines (Rust)
@@ -86,6 +87,9 @@ signed by the platform with `WASM_PASS_KEY` (PKCS#8), checked with
 - The data service refuses a pass whose `db` does not match
   `^app_[a-z0-9_]+_staging_s[0-9]+_[0-9a-f]{6}_w$` (twin databases only;
   `src/services/wasm-previews.js` `TWIN_DB_RE`).
+- A production pass (see "Production") is the same, signed with
+  `WASM_PROD_PASS_KEY` instead, with `ses` 0 and `db` the app's own
+  production database. Only production's own runners take one.
 
 ## Runner (`runner/`, port 3000)
 
@@ -156,7 +160,9 @@ signed by the platform with `WASM_PASS_KEY` (PKCS#8), checked with
   answered the request's first write (a statement outside a transaction
   that is not a read, or a COMMIT), before anything is sent back. Every
   test hook is ignored on a request carrying `x-usernode-resend` (the
-  gate's resend), so the runner that takes it over never exits too.
+  gate's resend), so the runner that takes it over never exits too, and on
+  production's runners whatever `WASM_TEST_HOOKS` says, since any visitor
+  of a switched app may send the header.
   The app process answers `exit-process` (exits 134) and
   `forbidden-open`, `forbidden-read-runner` (opens the runner's
   `/proc/<pid>/mem`), `forbidden-socket` and `forbidden-ptrace` (each
@@ -273,10 +279,11 @@ shares a process, an address space or a thread with another's.
 | Variable | Default | |
 |---|---|---|
 | `PORT` | 3000 | |
-| `WASM_PASS_PUBKEY` | required | raw Ed25519 public key, base64 |
+| `WASM_PASS_PUBKEY` | required (previews) | raw Ed25519 public key, base64 |
 | `WASM_RUNNER_TOKEN` | required | bearer for build, setup and module fetches |
 | `WASM_MODULE_URL` | none | without it, only modules built on this runner |
-| `WASM_DATA_ADDR` | required | every data service replica, `host:port` of a name that lists them (the headless Service): each database's frames go to one replica (see "Connections"). Looked up again every 10 s in the background and after a failure |
+| `WASM_DATA_ADDR` | required (previews) | every data service replica, `host:port` of a name that lists them (the headless Service): each database's frames go to one replica (see "Connections"). Looked up again every 10 s in the background and after a failure |
+| `WASM_PROD_PASS_PUBKEY`, `WASM_PROD_DATA_ADDR` | none | in place of the two above, on production's runners (see "Production"). A runner takes one pair, whole, and refuses to start with any of the other |
 | `USERNODE_JWT_PUBLIC_KEY` | none | PEM; `\n` written as two characters is accepted. Without it everyone is signed out |
 | `USERNODE_GUEST_JWT_PUBLIC_KEY` | none | PEM (ES256), for apps that verify guest tokens |
 | `WORKERS` | CPUs | the runner's threads |
@@ -446,8 +453,14 @@ ones, plus `cors`, `body-parser`, `cookie-parser`, `dotenv`, `uuid`,
 
 What differs from the same code on Node, known:
 
-- A request runs the app's top-level code again (cheap), but the queries it
-  starts there are skipped: migrations belong to `/_wasm/setup`.
+- A request runs the app's top-level code again (cheap), but the writes
+  and schema changes it starts there are skipped and answered with no rows:
+  migrations belong to `/_wasm/setup`. Its plain reads on the pool are
+  sent, so a start that asks whether a table exists sees what a restarted
+  Node would; one that fails is answered with no rows. What the app prints
+  while starting is logged only if the start fails.
+- In the entry file, `require.main` is the entry's own module, so an app
+  that starts only `if (require.main === module)` starts.
 - In-memory state lasts one request (a cache, a counter, who is listening).
 - Timers fire only while the request waits for its answer, at once (time
   does not pass for them); those left after the answer are dropped.
@@ -585,6 +598,100 @@ longer). No TLS to Postgres.
 Password of a twin database's owner login (`<db>_owner`):
 `hex(HMAC-SHA256(WASM_DB_SECRET, db))`, the secret's bytes as the key, set
 by the platform when it clones the database.
+
+## Production
+
+An admin lists the apps whose production is served from the runners (Admin ›
+Wasm runtime; `src/services/wasm-production.js`, table `wasm_production`).
+A listed app's production address goes to the runners, with its own
+production database, while its container sleeps; nothing about the app's
+code or data changes. The list is meant for apps that passed the
+side-by-side check (`app-reviews/wasm-bench`), at most 20.
+
+**Its own pool.** Production has runners of its own
+(`usernode-wasm-prod-runner`, `KUBERNETES_WASM_PROD_RUNNER_REPLICAS`, 2 by
+default, one a Kata node beside the previews' one) and a data service of its
+own (`usernode-wasm-prod-data`), made only where Wasm in production is on.
+No preview (a member's unvoted change) ever runs on them, and they build
+only production commits, which the group has voted for. What escapes a
+module and the walls around it on the previews' runners finds no production
+pass, key, module build or data service there; it stays among previews, as
+before production existed. Each runner serves one side: it is started with
+the previews' pair of settings or production's, never both
+(`config.rs` `side_of`), and checks passes with that one key alone. The
+platform reaches production's runners with a token of their own,
+`hex(HMAC-SHA256(<production pass private key, PKCS#8 DER>,
+"usernode-wasm-prod-runner-token"))` (`wasm-production.js` `runnerToken`),
+which no previews' runner can derive; the module reads take either token.
+Production's runners never take test hooks.
+
+- **Switching on.** The `wasm-production` clock job (every 30 s) hands each
+  listed app's production commit (`apps.main_sha`) to a switch: a fresh
+  checkout, its declared secrets checked (an app that needs one with a value
+  stays on Node: the runners have none), the stylesheet made by the running
+  container, the module built by production's runners, the app's Wasm login made, and
+  the release's setup run against the production database. Only then does
+  the row say `wasm`; the gate's cache and the platform's are let run out
+  (11 s) before the container is put to sleep. A failure anywhere leaves the
+  app on Node, says why on the admin page, and is not tried again for that
+  commit until a release or Try again.
+- **Releases.** A release of a switched app deploys its container asleep (0
+  replicas, with the sleep mark), and the job builds and sets up the new
+  commit on Wasm. Until it has, the previous module keeps serving. If it
+  fails, the app goes back to Node: the row says `node` with why, the
+  container is woken, and an unexpected event (`wasm_fell_back`) is recorded
+  for the admins.
+- **One runtime at a time.** While an app is on Wasm its container's wake is
+  refused, the idle sweep does not wake it, and a container found running
+  is put back to sleep. Removing the app from the list routes its address
+  back to the container at once and wakes it.
+- **The modules a row names** (its module and the one before) are kept by
+  the module sweep.
+
+**Its own key and its own data service.** Production passes are signed with
+`WASM_PROD_PASS_KEY`, which the platform refuses to use if it is the
+previews' key. Production's runners check a pass against
+`WASM_PROD_PASS_PUBKEY` alone, and the previews' against `WASM_PASS_PUBKEY`
+alone; each side's passes may name only its own kind of database, and each
+side's frames go only to its own data service. The production data service
+(`WASM_DATA_MODE=production`, Deployment `usernode-wasm-prod-data`) holds
+only the production key's public half and the production secret, accepts
+only passes naming a production database (`app_<slug>`, at most 57 bytes,
+never a name the preview side builds: `common` `is_production_db`, the same
+rule as the platform's `isProductionDb`), and refuses every preview pass. A
+leaked preview pass, key or secret therefore opens no production database.
+
+**Its own login per database.** The platform never changes the container's
+`<db>_owner` login or its password (the app's own SQL can, on Wasm as in its
+container: `ALTER ROLE CURRENT_USER PASSWORD` is open to every login). The
+platform makes `<db>_wasm` (`db-manager.js` `ensureWasmLogin`): LOGIN,
+NOINHERIT, a member of `<db>_owner` WITH INHERIT FALSE, SET TRUE, with
+CONNECT on that database (and, as every login, on the server's `postgres`
+and `template1`, which hold no app's data), its own settings cleared, and
+password `hex(HMAC-SHA256(WASM_PROD_DB_SECRET, db))`. The production data
+service logs in as it and becomes the owner (`-c role=<db>_owner`), so what
+it creates belongs to the owner as the container's would. While Wasm does
+not serve the app, and is not about to, the login is closed (NOLOGIN: the
+`wasm-production` job closes it within 30 s of a fall back or of the app
+leaving the list, and a switch opens it again), so the secret opens only the
+apps Wasm serves. It is dropped with the database.
+
+| Variable | Where | |
+|---|---|---|
+| `WASM_PRODUCTION` | every platform Pod (chart `config.wasmProduction`) | `on` to serve listed apps; anything else sends them all back to Node |
+| `WASM_PROD_PASS_KEY` | every platform Pod (`secrets.wasmProdPassKey`) | Ed25519 private key (PKCS#8 PEM), not the previews': the web Pods' gate signs with it |
+| `WASM_PROD_DB_SECRET` | the conductor only (`secrets.wasmProdDbSecret`) | 32 characters at least, not `WASM_DB_SECRET`: every switched app's login derives from it |
+| `WASM_PROD_PG_HOST`, `WASM_PROD_PG_PORT` | platform (`config.wasmProdPgHost`) | the main Postgres the production data service reaches (5432) |
+| `KUBERNETES_WASM_PROD_RUNNER_REPLICAS` | platform (`config.wasmProdRunnerReplicas`) | production's runners, 2 by default: one a Kata node, so no more than the Kata nodes |
+| `WASM_PROD_PASS_PUBKEY`, `WASM_PROD_DATA_ADDR` | production's runners | in place of `WASM_PASS_PUBKEY` and `WASM_DATA_ADDR`, from production's Secret (`usernode-wasm-prod-keys`), with its own `WASM_RUNNER_TOKEN` |
+| `WASM_DATA_MODE` | data service | `preview` (the default) or `production` |
+
+Production also needs `WASM_PREVIEWS`' runners, `APP_GATE` and production
+sleep. A switched app is served where those and the pass key are set
+(`servingState`, every platform Pod); apps are switched where the secret and
+the database address are set too (`deployState`, the conductor). A
+conductor without them puts every switched app back on Node, with why on the
+admin page, and the gate follows the list.
 
 ## Images
 

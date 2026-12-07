@@ -4445,6 +4445,12 @@ async function readyApproval(pool, sessionId, userId, work = null) {
       needed: state.needed,
       last: !!state.last,
       approved: !!state.already,
+      // 7 Dec 2026: whether this reader's Yes counts at all, and whether the
+      // change is its project's first version (which asks for no Yes). The
+      // draft card's Approve is offered only while both allow it; the ready
+      // card's own rule is the same, and its normalizer ignores these.
+      counts: !!state.counts,
+      firstVersion: !!state.firstVersion,
       waitingOn: names.slice(0, 3),
       more: Math.max(names.length - 3, 0),
       // Somebody's counted No is in (4 Dec 2026): the asker's move.
@@ -4986,6 +4992,55 @@ async function canWithdrawReady(pool, user, sessionId) {
 }
 
 /**
+ * Where one change of a card stands for `user`, from a readyRows-shaped row
+ * (`row.id` is the app's): the view check, readyStateOf, and for an open
+ * change its approval, whether the reader builds on the project and may
+ * have it withdrawn. The state without `messageId` (a draft's row has no
+ * card), or null when it cannot be read or is out of reach. The `caches`
+ * maps (`viewable`, `canBuild`, `approvals`, `withdrawable`) are shared
+ * across the rows of one read, as readyStates always did.
+ */
+async function changeStanding(pool, row, user, caches) {
+  const appAccess = require('./app-access');
+  const appId = Number(row.id);
+  if (!caches.viewable.has(appId)) caches.viewable.set(appId, await appAccess.checkAppAccess(pool, row, user, 'view').catch(() => false));
+  if (!caches.viewable.get(appId)) return null;
+  const state = readyStateOf(row);
+  if (!state) return null;
+  if (state.state === 'open') {
+    const sessionId = Number(row.session_id);
+    if (!caches.approvals.has(sessionId)) {
+      if (caches.approvals.size >= MAX_READY_APPROVALS) return null;
+      // Its change's stored work state (review A3): what the card says
+      // happens after its Yes is what the row says it still waits on.
+      const work = await changeWork(pool, sessionId).catch(() => null);
+      caches.approvals.set(sessionId, await readyApproval(pool, sessionId, Number(user?.id), work).catch((err) => {
+        log.warn('homeroom-bot-dm', 'Could not read where a ready card\'s change stands', { sessionId, err: err.message });
+        return null;
+      }));
+    }
+    const read = caches.approvals.get(sessionId);
+    if (!read) return null;
+    Object.assign(state, read);
+    // #5506: what the reader can do on it. A Yes and the preview's
+    // rebuild are POSTs behind the session guard, which lets only the
+    // project's builders through: on a project where building is by
+    // invitation, anybody else's Approve and Try it were refused with
+    // "Session not found". So the card says whether they build there
+    // (`canBuild`), and drops Approve and opens the look-only preview
+    // when they do not. And whether they may have the bot withdraw the
+    // change (`canWithdraw`, the gate the DM's own "Withdraw it" offer
+    // keeps), so the card can offer that instead of a dead end.
+    if (!caches.canBuild.has(appId)) caches.canBuild.set(appId, await appAccess.checkAppAccess(pool, row, user, 'collab').catch(() => false));
+    state.canBuild = caches.canBuild.get(appId);
+    if (!caches.withdrawable.has(sessionId)) caches.withdrawable.set(sessionId, await canWithdrawReady(pool, user, sessionId));
+    state.canWithdraw = caches.withdrawable.get(sessionId);
+  }
+  const { messageId, ...standing } = state;
+  return standing;
+}
+
+/**
  * The signed-in person's ready cards as they stand now (see the note above):
  * [{ messageId, state, actions, approval?, goesLive?, canBuild?, canWithdraw? }],
  * newest first. Their
@@ -4997,50 +5052,15 @@ async function readyStates(pool, { user }) {
   if (!Number.isInteger(userId) || userId <= 0) return [];
   const rows = await readyRows(pool, userId);
   if (!rows.length) return [];
-  const appAccess = require('./app-access');
-  const viewable = new Map();
-  const canBuild = new Map();
-  const approvals = new Map();
-  const withdrawable = new Map();
+  const caches = { viewable: new Map(), canBuild: new Map(), approvals: new Map(), withdrawable: new Map() };
   const out = [];
   // Cards going live, by their change: a merge of Homeroom itself says
   // when the platform's next release carries it (below).
   const goingLive = new Map();
   for (const row of rows) {
-    const appId = Number(row.id);
-    if (!viewable.has(appId)) viewable.set(appId, await appAccess.checkAppAccess(pool, row, user, 'view').catch(() => false));
-    if (!viewable.get(appId)) continue;
-    const state = readyStateOf(row);
-    if (!state) continue;
-    if (state.state === 'open') {
-      const sessionId = Number(row.session_id);
-      if (!approvals.has(sessionId)) {
-        if (approvals.size >= MAX_READY_APPROVALS) continue;
-        // Its change's stored work state (review A3): what the card says
-        // happens after its Yes is what the row says it still waits on.
-        const work = await changeWork(pool, sessionId).catch(() => null);
-        approvals.set(sessionId, await readyApproval(pool, sessionId, userId, work).catch((err) => {
-          log.warn('homeroom-bot-dm', 'Could not read where a ready card\'s change stands', { sessionId, err: err.message });
-          return null;
-        }));
-      }
-      const read = approvals.get(sessionId);
-      if (!read) continue;
-      Object.assign(state, read);
-      // #5506: what the reader can do on it. A Yes and the preview's
-      // rebuild are POSTs behind the session guard, which lets only the
-      // project's builders through: on a project where building is by
-      // invitation, anybody else's Approve and Try it were refused with
-      // "Session not found". So the card says whether they build there
-      // (`canBuild`), and drops Approve and opens the look-only preview
-      // when they do not. And whether they may have the bot withdraw the
-      // change (`canWithdraw`, the gate the DM's own "Withdraw it" offer
-      // keeps), so the card can offer that instead of a dead end.
-      if (!canBuild.has(appId)) canBuild.set(appId, await appAccess.checkAppAccess(pool, row, user, 'collab').catch(() => false));
-      state.canBuild = canBuild.get(appId);
-      if (!withdrawable.has(sessionId)) withdrawable.set(sessionId, await canWithdrawReady(pool, user, sessionId));
-      state.canWithdraw = withdrawable.get(sessionId);
-    }
+    const standing = await changeStanding(pool, row, user, caches);
+    if (!standing) continue;
+    const state = { messageId: Number(row.message_id), ...standing };
     if (state.state === 'going_live' && row.status === 'merged' && row.self_hosted) {
       goingLive.set(state, Number(row.session_id));
     }
@@ -5055,6 +5075,67 @@ async function readyStates(pool, { user }) {
     for (const [state, sessionId] of goingLive) {
       const release = releases.get(sessionId);
       if (release) state.release = release;
+    }
+  }
+  return out;
+}
+
+/**
+ * 7 Dec 2026: the proposals of the signed-in person's own newest drafts,
+ * read as readyStates reads a card's change: [{ sessionId, epoch, state,
+ * actions, approval?, goesLive?, canBuild?, ... }], newest first. Only
+ * drafts with a proposal, and only those touched in the last week (an old
+ * draft nobody comes back to is not read). For one still up for a vote it
+ * also says whether the reader may press Approve there (`approve`) and,
+ * while the change's checks run, what it waits on (`checking`). Never
+ * throws: a failed read answers [].
+ */
+async function draftStates(pool, { user }) {
+  const userId = Number(user?.id);
+  if (!Number.isInteger(userId) || userId <= 0) return [];
+  let rows;
+  try {
+    ({ rows } = await pool.query(
+      `SELECT NULL::int AS message_id, cs.id AS session_id, cs.status, cs.live_at, cs.approval_epoch,
+              a.id, a.slug, a.name, a.created_by, a.self_hosted, a.collab_visibility, a.view_visibility,
+              a.moderation_suspended_at
+         FROM live_drafts d
+         JOIN chat_sessions cs ON cs.id = d.proposal_session_id
+         JOIN apps a ON a.id = d.app_id
+        WHERE d.user_id = $1
+          AND d.proposal_session_id IS NOT NULL
+          AND d.updated_at > NOW() - INTERVAL '7 days'
+        ORDER BY d.updated_at DESC
+        LIMIT $2`,
+      [userId, MAX_READY_READS],
+    ));
+  } catch (err) {
+    log.warn('homeroom-bot-dm', 'Could not read where the drafts\' changes stand', { userId, err: err.message });
+    return [];
+  }
+  if (!rows.length) return [];
+  const caches = { viewable: new Map(), canBuild: new Map(), approvals: new Map(), withdrawable: new Map() };
+  const out = [];
+  for (const row of rows) {
+    try {
+      const standing = await changeStanding(pool, row, user, caches);
+      if (!standing) continue;
+      const sessionId = Number(row.session_id);
+      const epoch = Number.isInteger(Number(row.approval_epoch)) ? Number(row.approval_epoch) : null;
+      const entry = { sessionId, epoch, ...standing };
+      if (standing.state === 'open') {
+        const approved = !!standing.approval?.approved;
+        // While its checks run, the card says so and holds Approve back, as
+        // the change's own page does (services/work-state.js checkingState).
+        const work = await changeWork(pool, sessionId).catch(() => null);
+        const checking = work && work.stage === 'checking' && !approved ? waitsBeforeLive(work) : null;
+        if (checking) entry.checking = checking;
+        entry.approve = !!standing.canBuild && !!standing.approval?.counts
+          && !approved && standing.approval?.firstVersion !== true && !checking;
+      }
+      out.push(entry);
+    } catch (err) {
+      log.warn('homeroom-bot-dm', 'Could not read where a draft\'s change stands', { sessionId: row.session_id, err: err.message });
     }
   }
   return out;
@@ -8488,6 +8569,8 @@ module.exports = {
   MAX_READY_APPROVALS,
   readyStateOf,
   readyStates,
+  // 7 Dec 2026: a draft card's proposal, read as a ready card's change.
+  draftStates,
   // 4 Dec 2026: a request followed in a private thread, and its votes.
   readyApproval,
   threadHomeOf,

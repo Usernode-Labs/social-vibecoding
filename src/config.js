@@ -706,6 +706,9 @@ function load() {
       wasmDataImage: process.env.KUBERNETES_WASM_DATA_IMAGE || '',
       wasmRuntimeClass: process.env.KUBERNETES_WASM_RUNTIME_CLASS || 'kata',
       wasmRunnerReplicas: Math.max(1, parseInt(process.env.KUBERNETES_WASM_RUNNER_REPLICAS || '2', 10) || 2),
+      // Production's own runners (services/wasm-production.js), with Wasm in
+      // production only: one a Kata node too, beside the previews' ones.
+      wasmProdRunnerReplicas: Math.max(1, parseInt(process.env.KUBERNETES_WASM_PROD_RUNNER_REPLICAS || '2', 10) || 2),
       // Unset: the runner's own default, warm instances (an app's instance
       // serves up to 200 of its requests, keeping its globals between them
       // as its container does). 0: a fresh instance per request. N: up to N

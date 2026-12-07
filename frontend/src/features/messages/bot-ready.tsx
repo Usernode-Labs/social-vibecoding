@@ -346,7 +346,10 @@ export function readyLine(
  * Pure (#5506): the line an open card says to someone who does not build on
  * its project, or null when they do (or it is not known yet).
  */
-export function lookOnlyLine(meta: Pick<HomeroomBotMeta, 'appName' | 'appSlug'>, fresh: HomeroomBotReadyNow | null): string | null {
+export function lookOnlyLine(
+  meta: Pick<HomeroomBotMeta, 'appName' | 'appSlug'>,
+  fresh: Pick<HomeroomBotReadyNow, 'state' | 'canBuild'> | null,
+): string | null {
   if (fresh?.state !== 'open' || fresh.canBuild !== false) return null;
   const project = meta.appName || meta.appSlug || '';
   return project ? translate('messages:bot.ready.line.lookOnly', { project }) : translate('messages:bot.ready.line.lookOnlyUnnamed');
