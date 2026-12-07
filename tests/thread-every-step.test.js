@@ -405,6 +405,119 @@ test('the draft\'s card says what is in it, and each state has its own buttons',
   assert.match(bar, /export function draftStarted\(draft: LiveDraft \| null \| undefined\): void/);
 });
 
+test('up for a vote, the draft card offers Approve and then says what happens next', () => {
+  const proposal = { sessionId: 30, prNumber: 4, open: true, pending: 0, headSha: null };
+  const voted = {
+    ...DRAFT_BASE, state: 'proposed', editable: true, proposal,
+    changes: DRAFT_BASE.changes.map((c) => ({ ...c, inProposal: true })),
+  };
+  const acts = (html) => [...html.matchAll(/data-draft-act="([a-z]+)"/g)].map((m) => m[1]);
+  // The activity read is the draft card's one source of where its proposal
+  // stands; stub it, and a Yes cast here when a case needs one.
+  const drawVote = (fresh, { kept = null } = {}) => {
+    const snap = {
+      cards: new Map(), ready: new Map(),
+      drafts: new Map(fresh ? [[fresh.sessionId, fresh]] : []),
+      loaded: true, failed: false, landed: 1,
+    };
+    const store = {
+      useBotActivity: () => snap,
+      ensureBotActivity() {},
+      approvedHere: () => kept,
+      loadBotActivity: async () => {},
+      noteApprovedHere() {},
+    };
+    const mod = loadTsx(DRAFT, { stubs: { './bot-activity-store': store } });
+    return renderToHtml(createElement(mod.DraftChangesCard, { draft: voted, rootId: 77 }));
+  };
+  const open = {
+    sessionId: 30, epoch: 0, state: 'open', actions: [], approve: true,
+    approval: { missing: 0, needed: 0, last: false, approved: false, waitingOn: [], more: 0, counts: true, firstVersion: false },
+  };
+
+  // Open, their own Yes counts and is not in: Approve is the card's one
+  // filled button, Make more changes stays secondary and the link quiet.
+  const before = drawVote(open);
+  assert.match(before, /data-draft-act="approve" class="messages-bot-primary"><span>Approve<\/span>/);
+  assert.match(before, /data-draft-act="more" class="messages-bot-secondary"><span>Make more changes<\/span>/);
+  assert.match(before, /<a class="bot-plan-link" href="#app\/sample-garden\/dev\/proposals\/30" data-draft-act="open">Open public thread<\/a>/);
+  assert.deepEqual(acts(before), ['more', 'approve', 'open']);
+  assert.doesNotMatch(before, /data-draft-card-next/, 'nothing read yet says nothing');
+
+  // Approved, nothing left: the ready card's own line, and no Approve.
+  const soon = {
+    ...open, approve: false,
+    approval: { ...open.approval, approved: true },
+    goesLive: { soon: true, at: null, missing: 0, waitingOn: [], more: 0 },
+  };
+  const after = drawVote(soon);
+  assert.ok(after.includes(`<p class="messages-bot-answered" role="status" data-draft-card-next="">${message('messages:bot.ready.approved.soon')}</p>`));
+  assert.doesNotMatch(after, /data-draft-act="approve"/);
+  assert.deepEqual(acts(after), ['more', 'open'], 'the vote still goes on: Make more changes stays');
+  // The same from a Yes cast here, before the read says it: "You approved it."
+  const cast = drawVote({ ...open, approve: false }, { kept: { epoch: 0, goesLive: { soon: true, at: null, missing: 0, waitingOn: [], more: 0 } } });
+  assert.ok(cast.includes(`<p class="messages-bot-answered" role="status" data-draft-card-next="">${message('messages:bot.ready.approved.soon')}</p>`));
+  assert.doesNotMatch(cast, /data-draft-act="approve"/);
+
+  // Approved and still waiting on somebody: how many are in, and Nudge.
+  const waiting = {
+    ...open, approve: false,
+    approval: { missing: 1, needed: 2, last: false, approved: true, waitingOn: ['maya'], more: 0, counts: true, firstVersion: false },
+    goesLive: { soon: false, at: null, missing: 1, waitingOn: ['maya'], more: 0 },
+  };
+  const nudge = drawVote(waiting);
+  assert.match(nudge, /<p class="bot-ready-count" data-draft-card-count="">1 of 2 approvals<\/p>/);
+  assert.match(nudge, /data-draft-act="nudge"[^>]*class="messages-bot-secondary"><span>Nudge maya<\/span>/);
+  assert.doesNotMatch(nudge, /data-draft-act="approve"/);
+
+  // Live, and closed without going live: said in the ready card's words, no Approve.
+  const live = drawVote({ sessionId: 30, epoch: 0, state: 'live', actions: [], approve: false });
+  assert.ok(live.includes(`<p class="messages-bot-answered" role="status" data-draft-card-next="">${message('messages:bot.ready.line.live')}</p>`));
+  assert.doesNotMatch(live, /data-draft-act="approve"/);
+  assert.deepEqual(acts(live), ['open'], 'a finished vote has no Make more changes');
+  const closed = drawVote({ sessionId: 30, epoch: 0, state: 'closed', actions: [], approve: false });
+  assert.ok(closed.includes(message('messages:bot.ready.line.withdrawn')),
+    'a draft\'s vote says it was closed without going live, not "No longer needed."');
+  assert.doesNotMatch(closed, /data-draft-act="approve"/);
+  assert.deepEqual(acts(closed), ['open']);
+
+  // Someone who does not build there: no Approve, and the look-only line.
+  const lookOnly = drawVote({ ...open, canBuild: false, approve: false });
+  assert.doesNotMatch(lookOnly, /data-draft-act="approve"/);
+  assert.ok(lookOnly.includes(message('messages:bot.ready.line.lookOnly', { project: 'Sample Garden' })));
+
+  // Checks still running: the card says so, and holds Approve back.
+  const checking = drawVote({
+    ...open, approve: false,
+    checking: {
+      stage: 'checking', line: null,
+      words: { stage: { id: 'core:work.stage.checking' }, stageOthers: { id: 'core:work.stage.checking' }, line: null },
+    },
+  });
+  assert.ok(checking.includes(`<p class="messages-bot-answered" role="status" data-draft-card-next="">${message('messages:draftCard.checking', { status: message('core:work.stage.checking') })}</p>`));
+  assert.doesNotMatch(checking, /data-draft-act="approve"/);
+
+  // The pure rule: no rule of its own, just the server's approve and the ready card's words.
+  const { draftVoteNext } = loadTsx(DRAFT);
+  assert.deepEqual(plain(draftVoteNext(null, null)), { state: 'open', approve: false, line: null, next: null });
+  // A Yes cast here, before any read: approved already, in the ready card's words.
+  assert.deepEqual(
+    plain(draftVoteNext(null, { epoch: 0, goesLive: { soon: true, at: null, missing: 0, waitingOn: [], more: 0 } })),
+    { state: 'approved', approve: false, line: message('messages:bot.ready.approved.soon'), next: { soon: true, at: null, missing: 0, waitingOn: [], more: 0 } },
+  );
+  assert.equal(draftVoteNext(open, null).approve, true);
+  assert.equal(draftVoteNext(soon, null).state, 'approved');
+  assert.equal(draftVoteNext(soon, null).line, message('messages:bot.ready.approved.soon'));
+  assert.equal(draftVoteNext({ sessionId: 30, state: 'closed', actions: [], approve: false }, null).state, 'withdrawn');
+  assert.equal(draftVoteNext({ ...open, canBuild: false, approve: false }, null).approve, false);
+
+  // Changed again after the vote: the pending card is untouched (Add it to the vote is its main button).
+  const more = { ...voted, edits: 3, proposal: { ...proposal, pending: 1 }, changes: [...voted.changes, { n: 3, summary: 'Made the buttons bigger', inProposal: false }] };
+  const pending = draw(DRAFT, 'DraftChangesCard', { draft: more });
+  assert.match(pending, /data-draft-act="add" class="messages-bot-primary"><span>Add it to the vote<\/span>/);
+  assert.doesNotMatch(pending, /data-draft-act="approve"/);
+});
+
 test('the head has an Editor button wherever a draft exists or can start', () => {
   const { editorButtonShown, editorButtonLabel } = loadTsx(EDITOR);
   assert.equal(editorButtonShown({ mine: true, draft: null, enabled: true }), true);
@@ -468,7 +581,8 @@ test('the thread page mounts every part, for the reader\'s own private thread al
   const exits = index.slice(index.indexOf('exits={('), index.indexOf('foot={(', index.indexOf('exits={(')));
   assert.doesNotMatch(exits, /ThreadChanges/, 'not in the head');
   assert.match(index, /<ThreadChanges changes=\{privateWhere\?\.changes\} className="thread-changes-loose" \/>/);
-  assert.match(index, /\{privateMine \? <DraftChangesCard draft=\{liveDraft\} \/> : null\}/);
+  assert.match(index, /\{privateMine \? <DraftChangesCard draft=\{liveDraft\} rootId=\{rootId\} \/> : null\}/,
+    'the card knows its thread, so it can say how a vote ended once the draft closes');
   assert.match(index, /<EditorButton /);
   assert.match(index, /const folded = sheet && privateMine \? earlierCards\(replies\) : NO_EARLIER_CARDS;/);
   assert.match(index, /<EarlierCard /);

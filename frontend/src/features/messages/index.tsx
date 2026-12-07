@@ -2271,7 +2271,7 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
             return divider || line ? <Fragment key={message.clientKey || message.id}>{divider}{line}{row}</Fragment> : row;
           })}
           {/* 4 Dec 2026: what the thread's draft holds, after its newest message (./draft-changes-card.tsx). */}
-          {privateMine ? <DraftChangesCard draft={liveDraft} /> : null}
+          {privateMine ? <DraftChangesCard draft={liveDraft} rootId={rootId} /> : null}
           {threadWorking ? <BotWorkingCard typist={threadWorking} /> : null}
           {privateRoot && privateMine && root ? (
             <PrivateThreadDoors
