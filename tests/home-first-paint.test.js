@@ -333,6 +333,31 @@ test('before the first paint each section holds a skeleton, and Challenges holds
   assert.doesNotMatch(after, /animate-pulse|home-section-pending/);
 });
 
+// The bottom of Home holds its shape from the first paint (request #7508):
+// the section used to ship hidden until the pinned and joined communities
+// were read, so Featured and Communities to join stayed blank while Pinned
+// projects and Challenges already showed their placeholders. It now draws
+// CommunitiesToJoin's own loading state from the start, and hands it the real
+// list only once the pins are in, so a joined community never flashes in.
+test('Communities to join draws its placeholders before the pins are in, not an empty hidden section', () => {
+  const { HomeJoin } = loadTsx('frontend/src/features/home/home-join.tsx');
+  const html = renderToHtml(createElement(HomeJoin));
+  const section = /<section id="home-join-section"[^>]*>/.exec(html);
+  assert.ok(section, 'the section draws its own first paint');
+  assert.doesNotMatch(section[0], /\shidden(=|\s|>)/, 'no longer held hidden while the pins are read');
+  assert.match(section[0], /aria-busy="true"/, 'it says it is still loading');
+  assert.match(html, /data-home-join-featured="" data-loading=""/, 'Featured holds its place');
+  assert.equal((html.match(/class="cm-card cm-card-skel" data-cm-size="lead"/g) || []).length, 6,
+    'six cover placeholders, as many as Featured shows');
+  assert.match(html, /<div class="wip-filterbar animate-pulse" data-loading="" aria-hidden="true">/,
+    'the filter line holds its height');
+  const grid = html.slice(html.indexOf('aria-label="Loading apps"'));
+  assert.ok(grid.length > 0, 'the cards grid holds its place');
+  assert.equal((grid.match(/cm-card cm-card-skel/g) || []).length, 4, 'four community placeholders');
+  assert.doesNotMatch(html, /data-home-join-failed/, 'no error card before the pins are read');
+  assert.doesNotMatch(html, /home-join-featured-label/, 'the real Featured heading waits for the real list');
+});
+
 // ── 3. The tab bar's own last state ────────────────────────────────────
 
 test('the viewer comes from the session snapshot, under App\'s own rules', () => {

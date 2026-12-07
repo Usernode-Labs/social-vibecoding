@@ -26,8 +26,7 @@ export function HomeJoin() {
   // (#6604 review). The two reads are independent, and waiting for the pins
   // meant that when the directory had already failed, the section still drew
   // its four loading placeholders until the pins settled, so a failed read
-  // looked like one still in flight. The section itself still draws only once
-  // the pins are in, because they decide which communities are left out.
+  // looked like one still in flight.
   //
   // Only while Home is the screen on show (#6591). Home stays mounted behind
   // every other screen, so reading at mount meant every page load, wherever
@@ -55,11 +54,17 @@ export function HomeJoin() {
     ...pins.pins.map((p) => p.slug),
   ]), [pins.joined, pins.pins]);
 
-  if (!pins.ready) return <section id="home-join-section" className="px-3 pb-6" hidden />;
+  // The section draws from the first paint (#7508): until the pins are in it
+  // holds CommunitiesToJoin's own loading placeholders, so the bottom of Home
+  // has its shape rather than staying blank. It still passes no list until
+  // then, so a joined or pinned community never flashes in: the list waits
+  // for `exclude`. A failed directory is held back with it, so a failed read
+  // does not draw its error card while the pins are still on their way.
+  const settled = pins.ready;
   return (
     <CommunitiesToJoin
-      apps={apps}
-      failed={failed}
+      apps={settled ? apps : null}
+      failed={settled && failed}
       exclude={exclude}
       signedIn
       query={query}
