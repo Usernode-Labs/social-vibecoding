@@ -77,6 +77,7 @@ import type { ClosesRequest } from './thread-model';
 import { changeMenuKey } from './thread-menu';
 import { ThreadRail } from './thread-rail';
 import { ShotsViewer } from '../../review-flow/shots-viewer';
+import { ShotsReason } from '../../review-flow/shots-reason';
 import { openShotsDetail } from './shots-detail';
 import { usePanelHead } from '../../side-panel/head-store';
 import { TopicBack } from './topic-back';
@@ -642,6 +643,7 @@ export function ShotsCard({ s, single = false, status = null }: {
           <span>{s.line}</span>
         </p>
       ) : null}
+      <ShotsReason text={s.reason} />
       {s.retake ? (
         <button
           type="button"
@@ -666,22 +668,25 @@ export function PreviousShotsLine({ s }: { s: NonNullable<ChangeThreadView['shot
   const p = s.previous;
   if (!p) return null;
   return (
-    <p className="dev-change-shots-line dev-change-shots-previous-line" data-shots-previous={p.state} role="status">
-      {p.waiting ? <span className="dc-status-spinner-arc" aria-hidden="true"></span> : null}
-      <span>{p.line}</span>
-      {p.detail ? <span>{p.detail}</span> : null}
-      {s.retake ? (
-        <button
-          type="button"
-          className="gc-vote-btn"
-          data-shots-retake="1"
-          title={translate('changes:page.menu.takeShotsAgainTitle')}
-          onClick={(e) => (window as any).AppView?.rerunShots?.(s.retake!, e.currentTarget)}
-        >
-          {translate('changes:shots.card.takeAgain')}
-        </button>
-      ) : null}
-    </p>
+    <>
+      <p className="dev-change-shots-line dev-change-shots-previous-line" data-shots-previous={p.state} role="status">
+        {p.waiting ? <span className="dc-status-spinner-arc" aria-hidden="true"></span> : null}
+        <span>{p.line}</span>
+        {p.detail ? <span>{p.detail}</span> : null}
+        {s.retake ? (
+          <button
+            type="button"
+            className="gc-vote-btn"
+            data-shots-retake="1"
+            title={translate('changes:page.menu.takeShotsAgainTitle')}
+            onClick={(e) => (window as any).AppView?.rerunShots?.(s.retake!, e.currentTarget)}
+          >
+            {translate('changes:shots.card.takeAgain')}
+          </button>
+        ) : null}
+      </p>
+      <ShotsReason text={p.reason} />
+    </>
   );
 }
 

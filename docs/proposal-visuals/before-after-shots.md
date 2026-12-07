@@ -598,8 +598,9 @@ only the narrow part instead:
 - **`control_request`** makes one API GET wait (`hold`, a loading state) or
   fail (`fail`, an error state, as `fail_request` does for a declared path),
   and `off` lets it through again. The rule is a declared
-  `controlledFailurePath`'s: one exact path under `/api/`, with its query if
-  it has one, no wildcard or fragment (`shots-boundary.controlledRequestPath`,
+  `controlledFailurePath`'s: one exact GET path on the app's own address,
+  with its query if it has one, no wildcard or fragment
+  (`shots-boundary.controlledRequestPath`,
   `visible-changes.validControlledFailurePath`), and nothing that looks like a
   credential. The shots proxy applies it to GETs to the pair's two addresses
   alike and to nothing else: never a hosted app, never the internet. A held

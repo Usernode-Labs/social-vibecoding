@@ -389,7 +389,7 @@ test('what the agent did to both builds is kept with its change, once each, and 
   for (const [raw, code] of [
     [{ change: 'nobody', kind: 'request_held', request: '/api/items' }, 'unknown_change'],
     [{ change: 'invite-suggestions', kind: 'evaluate', request: '/api/items' }, 'invalid_condition'],
-    [{ change: 'invite-suggestions', kind: 'request_held', request: '/lists' }, 'invalid_condition'],
+    [{ change: 'invite-suggestions', kind: 'request_held', request: '/lists#top' }, 'invalid_condition'],
     [{ change: 'invite-suggestions', kind: 'request_held', request: '/api/items/*' }, 'invalid_condition'],
     [{ change: 'invite-suggestions', kind: 'request_held', request: 'https://evil.example/api/items' }, 'invalid_condition'],
     [{ change: 'invite-suggestions', kind: 'request_failed', request: '/api/items?token=abc' }, 'invalid_condition'],

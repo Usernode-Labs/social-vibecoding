@@ -21348,6 +21348,18 @@ div.dev-card-topic [data-work-note] { font-size: 12.5px; line-height: 1.45; marg
 .dev-change-shots { margin-top: 8px; border-radius: 16px; overflow: hidden; background: var(--messages-surface); }
 .dev-change-shots-plain { padding: 12px 14px 14px; }
 .dev-change-shots-line { margin: 8px 0 0; display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--text-muted); }
+/* A failed run's own reason, folded behind Show more (review-flow/
+   shots-reason.tsx): one sentence or list item per line, in the card's muted
+   text, under a quiet accent text button. */
+.dev-shots-reason { margin-top: 8px; font-size: 14px; line-height: 1.45; color: var(--text-muted); }
+.dev-shots-reason p { margin: 0 0 6px; }
+.dev-shots-reason ul { margin: 0 0 6px; padding-inline-start: 18px; list-style: disc; }
+.dev-shots-reason li { margin: 0; }
+.dev-shots-reason-toggle {
+  display: inline-block; margin-top: 6px; padding: 0; border: 0; cursor: pointer;
+  background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--accent);
+}
+.dev-shots-reason-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* The previous version's shots keep their picture under a line that says
    whose they are (change-head.tsx PreviousShotsLine): inside the card it
    sits in the card's own padding; over the slider, and over a request

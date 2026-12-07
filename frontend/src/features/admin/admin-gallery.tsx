@@ -250,7 +250,7 @@ function ProposalCard({ p }: { p: Proposal }) {
       {/* No tiles is a real state, not an error: console_only / failed
           proposals legitimately stored nothing. Say which, using the
           persisted reason. */}
-      {shots ? <ShotsPanel source={{ shots, sessionId: Number(p.id) }} />
+      {shots ? <ShotsPanel source={{ shots, sessionId: Number(p.id) }} fullReason />
         : tiles
         ? <div dangerouslySetInnerHTML={{ __html: tiles }} />
         : (

@@ -180,14 +180,15 @@ test('an agent failure with no sign-in event keeps the generic agent failure', (
   assert.equal(moved.patch.failureCode, 'shots_agent_failed');
 });
 
-test('the change page shows a stored non-special failure reason under "Couldn’t take the screenshots"', () => {
-  // The words are the server's; the card quotes failureReason after the
-  // couldNotBecause message, whichever failed code it is.
+test('the change page shows a stored non-special failure as one short line, with the reason folded away', () => {
+  // The card no longer prints the agent's whole report: it says the fixed
+  // sentence, and the stored failureReason is its own Show more text.
   const source = fs.readFileSync(path.join(__dirname, '../public/js/app-view.js'), 'utf8');
   const start = source.indexOf('_shotsSentence(shots, state');
   assert.ok(start > 0, '_shotsSentence is in the change page');
   const body = source.slice(start, source.indexOf('\n  },', start));
   assert.match(body, /e\.failureCode === 'shots_change_failed'/);
-  assert.match(body, /couldNotBecause', \{ reason: quoted\(e\.failureReason\) \}/,
-    'any other failed code quotes the stored reason');
+  assert.doesNotMatch(body, /couldNotBecause|changeFailedBecause|stoppedBecause/);
+  assert.match(body, /return t\('changes:shots\.sentence\.couldNot'\)/);
+  assert.match(source, /reason: state === 'failed' \? AppView\._shotsReason\(shots\) : null/);
 });

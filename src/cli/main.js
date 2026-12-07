@@ -2154,7 +2154,7 @@ async function runMcp(args, launcherPath) {
           .describe('Use not_present only for a genuinely new screen/control; base replay must still prove the stable parent or explicit absence state.'),
         animation: z.enum(['none', 'steps', 'motion']).optional(),
         controlledFailurePath: z.string().min(1).max(512).optional()
-          .describe('Only for an error state reached by a failed request: the exact same-origin GET /api/... path the shots agent blocks on both builds.'),
+          .describe('Only for an error state reached by a failed request: one exact GET path on the app\'s own address, with its query if it has one (for example /api/items?page=1), which the shots agent blocks on both builds.'),
         hints: z.object({
           setup: z.string().min(1).max(500).optional(),
           expectText: z.array(z.string().min(1).max(120)).min(1).max(5).optional(),

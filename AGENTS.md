@@ -228,8 +228,9 @@ is no replay plan to write and nothing to verify locally.
   the code reuses existing markup and styles. If a required state can be
   neither reached nor seeded, report that blocker instead of declaring `none`.
 - For an error state caused by a failed API request, declare
-  `intent.controlledFailurePath` as one exact same-origin `GET /api/...`
-  path, and make the first `intent.steps` entry exactly
+  `intent.controlledFailurePath` as one exact same-origin `GET` path on the
+  app's own address (for example `/api/items?page=1`), and make the first
+  `intent.steps` entry exactly
   `Controlled test: deliberately block the declared API GET on both revisions.`
   The shots agent blocks that request on both builds, and people see the
   controlled-test label. Do not use this for a normal success state.

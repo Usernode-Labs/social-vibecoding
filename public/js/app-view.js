@@ -9480,6 +9480,7 @@ const AppView = {
           line: PlatformI18n.t(running ? 'changes:page.shots.previousTaking' : 'changes:page.shots.previous'),
           // Why this version has none, as the card would say it.
           detail: running ? null : (view.sentence || null),
+          reason: running ? null : (view.reason || null),
         },
         retake: !running && AppView._canRetakeShots(item) ? Number(item.id) : null,
       };
@@ -9493,6 +9494,7 @@ const AppView = {
     }
     return {
       state: view.state, html: '', line: view.sentence, waiting: false,
+      reason: view.reason || null,
       retake: AppView._canRetakeShots(item) ? Number(item.id) : null,
     };
   },
@@ -26179,7 +26181,7 @@ const AppView = {
               ? PlatformI18n.t('changes:shots.sentence.githubDown')
               : shots.state === 'failed' && shots.failureCode === 'database_busy'
                 ? PlatformI18n.t('changes:shots.sentence.busy')
-                : shots.failureReason)
+                : (AppView._shotsView(shots) || {}).sentence)
           || (enforced
             ? PlatformI18n.t('changes:badge.reason.shots.enforcedDetail')
             : PlatformI18n.t('changes:badge.reason.shots.missingDetail')),
@@ -27055,10 +27057,12 @@ const AppView = {
       // again by itself, so it is not a failure to act on yet.
       // The shots agent did what the change says it does on the after
       // build, and the app broke: the change does not work.
+      // A reason the server recorded is folded behind Show more on the card;
+      // its own fixed sentence stays the one line the card leads with.
       failed: e.failureCode === 'shots_change_failed'
-        ? [t('changes:shots.state.changeFailed.label'), e.failureReason || t('changes:shots.state.changeFailed.detail')]
+        ? [t('changes:shots.state.changeFailed.label'), t('changes:shots.state.changeFailed.detail'), AppView._shotsReason(e)]
         : e.failureCode === 'shots_stopped'
-        ? [t('changes:shots.state.stopped.label'), e.failureReason || t('changes:shots.state.stopped.detail')]
+        ? [t('changes:shots.state.stopped.label'), t('changes:shots.state.stopped.detail'), AppView._shotsReason(e)]
         // 23 Nov 2026: no database connection in time. The driver's own
         // words are never shown; the line says what Homeroom does next.
         : e.failureCode === 'database_busy'
@@ -27068,7 +27072,7 @@ const AppView = {
         : e.automaticRetryPending === true
           ? [t('changes:shots.state.retrying.label'), e.failureCode === 'shots_run_interrupted'
             ? t('changes:shots.state.retrying.detail') : t('changes:shots.state.retryingFault.detail')]
-          : [t('changes:shots.state.couldNot.label'), e.failureReason || t('changes:shots.state.couldNot.detail')],
+          : [t('changes:shots.state.couldNot.label'), t('changes:shots.state.couldNot.detail'), AppView._shotsReason(e)],
       stale: [t('changes:shots.state.stale.label'), e.failureReason || t('changes:shots.state.stale.detail')],
       cancelled: [t('changes:shots.state.cancelled.label'), e.failureReason || t('changes:shots.state.cancelled.detail')],
       // The author's reasoning is for the reviewers of the declaration, not
@@ -27085,8 +27089,9 @@ const AppView = {
   },
 
   // The change page's one sentence about the run, as a whole message per
-  // state. A reason the server recorded is quoted as written, less its final
-  // period, inside the message that names the state.
+  // state. A failed run's own reason is not quoted here: it is folded behind
+  // Show more (`_shotsReason`), and only stale and cancelled runs, whose
+  // reason is short, still quote theirs as written.
   _shotsSentence(shots, state, { notStarted, running }) {
     const e = shots || {};
     const t = PlatformI18n.t;
@@ -27125,14 +27130,11 @@ const AppView = {
           : t('changes:shots.sentence.busy');
       }
       if (e.failureCode === 'shots_change_failed') {
-        return e.failureReason
-          ? t('changes:shots.sentence.changeFailedBecause', { reason: quoted(e.failureReason) })
-          : t('changes:shots.sentence.changeFailed');
+        // The reason is its own text, folded behind Show more on the card.
+        return t('changes:shots.sentence.changeFailed');
       }
       if (e.failureCode === 'shots_stopped') {
-        return e.failureReason
-          ? t('changes:shots.sentence.stoppedBecause', { reason: quoted(e.failureReason) })
-          : t('changes:shots.sentence.stopped');
+        return t('changes:shots.sentence.stopped');
       }
       if (e.automaticRetryPending === true) {
         // A restart, or a platform step that failed (shots-state
@@ -27140,9 +27142,7 @@ const AppView = {
         return e.failureCode === 'shots_run_interrupted'
           ? t('changes:shots.sentence.retrying') : t('changes:shots.sentence.retryingFault');
       }
-      return e.failureReason
-        ? t('changes:shots.sentence.couldNotBecause', { reason: quoted(e.failureReason) })
-        : t('changes:shots.sentence.couldNot');
+      return t('changes:shots.sentence.couldNot');
     }
     if (state === 'stale') {
       return e.failureReason
@@ -27155,6 +27155,16 @@ const AppView = {
         : t('changes:shots.sentence.cancelled');
     }
     return t('changes:shots.sentence.pending');
+  },
+
+  // The text a failed run folded behind Show more: the server's own reason,
+  // trimmed. Never for the codes whose raw words are shown to nobody, and
+  // never while an automatic retry is coming (the card draws it under way).
+  _shotsReason(shots) {
+    const e = shots || {};
+    if (e.automaticRetryPending === true) return null;
+    if (e.failureCode === 'github_unavailable' || e.failureCode === 'database_busy') return null;
+    return typeof e.failureReason === 'string' && e.failureReason.trim() ? e.failureReason.trim() : null;
   },
 
   // The change page's reading of a proposal's before/after shots, under
@@ -27184,6 +27194,9 @@ const AppView = {
       // A reason the server recorded is quoted as written; only a run that
       // is still under way promises shots.
       sentence: AppView._shotsSentence(shots, state, { notStarted, running }),
+      // The agent's own reason, folded behind Show more rather than printed
+      // in the card's one line.
+      reason: state === 'failed' ? AppView._shotsReason(shots) : null,
       claims,
     };
   },

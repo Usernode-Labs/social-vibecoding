@@ -5985,19 +5985,11 @@
   },
   "shots.sentence.changeFailed": {
     "text": "Something didn’t work. The screenshot agent tried this change on the after build, and the app broke.",
-    "description": "Line on a change's page, under \"What changes for you\", when the screenshot agent tried the change on the new build and the app broke, and the server gave no reason."
-  },
-  "shots.sentence.changeFailedBecause": {
-    "text": "Something didn’t work. {{reason}}.",
-    "description": "Line on a change's page, under \"What changes for you\", when the screenshot agent tried the change and the app broke. {{reason}} is the server's own sentence saying what broke, without its final period."
+    "description": "Line on a change's page, under \"What changes for you\", when the screenshot agent tried the change on the new build and the app broke. The agent's own longer reason is folded behind a Show more button under this line."
   },
   "shots.sentence.stopped": {
     "text": "Screenshots stopped. Stopped before it finished. No screenshots were taken for this commit.",
-    "description": "Line on a change's page, under \"What changes for you\", after someone stopped the before/after screenshots part way, when the server gave no reason. \"It\" is the run taking the screenshots."
-  },
-  "shots.sentence.stoppedBecause": {
-    "text": "Screenshots stopped. {{reason}}.",
-    "description": "Line on a change's page, under \"What changes for you\", after the before/after screenshots were stopped. {{reason}} is the server's own sentence about it, without its final period."
+    "description": "Line on a change's page, under \"What changes for you\", after someone stopped the before/after screenshots part way. \"It\" is the run taking the screenshots. The agent's own longer reason is folded behind a Show more button under this line."
   },
   "shots.sentence.retrying": {
     "text": "Trying the screenshots again. Homeroom restarted while taking these screenshots, so it starts them again on its own in a moment.",
@@ -6024,12 +6016,16 @@
     "description": "Line on a change's page, under \"What changes for you\", and the matching tooltip on its card, when taking the screenshots failed because Homeroom itself was too busy (it could not reach its database in time), not because of the proposal, and Homeroom does not try again by itself. Homeroom is the product's name."
   },
   "shots.sentence.couldNot": {
-    "text": "Couldn’t take the screenshots. The screenshot agent could not take the before & after screenshots.",
-    "description": "Line on a change's page, under \"What changes for you\", when the before/after screenshots failed and the server gave no reason."
+    "text": "Couldn’t take the before & after screenshots.",
+    "description": "Line on a change's page, under \"What changes for you\", when the before/after screenshots failed. The screenshot agent's own longer reason is folded behind a Show more button under this line."
   },
-  "shots.sentence.couldNotBecause": {
-    "text": "Couldn’t take the screenshots. {{reason}}.",
-    "description": "Line on a change's page, under \"What changes for you\", when the before/after screenshots failed. {{reason}} is the server's own sentence saying why, without its final period."
+  "shots.reason.showMore": {
+    "text": "Show more",
+    "description": "Button under the line that says the before/after screenshots failed. It opens the screenshot agent's own reason in place, one sentence or list item per line."
+  },
+  "shots.reason.showLess": {
+    "text": "Show less",
+    "description": "Button under a failed before/after screenshot reason once it is open. It folds the reason away again."
   },
   "shots.sentence.stale": {
     "text": "Screenshots are out of date. A newer revision of this proposal replaced these screenshots.",

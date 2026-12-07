@@ -227,8 +227,8 @@ test('validation diagnostics do not copy unrecognized submitted field names', ()
   assert.doesNotMatch(JSON.stringify(result.errors), /private-token|secret-value/);
 });
 
-test('controlled failure paths are exact same-origin API GET paths', () => {
-  for (const path of ['/outside', '/api/list#fragment', '/api/*',
+test('controlled failure paths are exact same-origin GET paths', () => {
+  for (const path of ['/api/list#fragment', '/api/*',
     'https://example.test/api/list', '/api/list?token=secret']) {
     const candidate = intent();
     candidate.stories[0].intent.controlledFailurePath = path;
@@ -239,6 +239,12 @@ test('controlled failure paths are exact same-origin API GET paths', () => {
   assert.equal(shots.safeParseIntent(candidate).ok, false);
   candidate.stories[0].intent.steps.unshift(shots.CONTROLLED_FAILURE_LABEL);
   assert.equal(shots.safeParseIntent(candidate).ok, true);
+  // Any path on the app's own address, not only one under /api/.
+  const outside = intent();
+  outside.stories[0].intent.controlledFailurePath = '/outside';
+  outside.stories[0].intent.steps.unshift(shots.CONTROLLED_FAILURE_LABEL);
+  assert.equal(shots.safeParseIntent(outside).ok, true);
+  assert.equal(shots.parseIntent(outside).stories[0].intent.controlledFailurePath, '/outside');
 });
 
 test('a controlled failure must lead its steps with the reviewer-visible label', () => {

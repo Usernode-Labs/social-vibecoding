@@ -105,7 +105,7 @@ const relativePathSchema = z.string().max(MAX_PATH)
   }, 'Must not contain credentials, tokens, or non-fixture email addresses');
 
 function validControlledFailurePath(value) {
-  if (!validRelativePath(value) || !value.startsWith('/api/') || value.includes('*')) return false;
+  if (!validRelativePath(value) || value.includes('*')) return false;
   try {
     const parsed = new URL(value, 'https://shots.invalid');
     return !parsed.hash && `${parsed.pathname}${parsed.search}` === value;
@@ -113,7 +113,7 @@ function validControlledFailurePath(value) {
 }
 
 const controlledFailurePathSchema = relativePathSchema.refine(validControlledFailurePath,
-  'Must be one exact, same-origin /api/ GET path (optional query, no fragment or wildcard)');
+  'Must be one exact GET path on the app\'s own address, with its query if it has one (no fragment or wildcard)');
 
 function credentialLike(value, fixtureDomains = ['example.test', 'example.invalid', 'test.invalid']) {
   const text = String(value || '');

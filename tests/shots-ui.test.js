@@ -644,7 +644,10 @@ test('running shots offer Stop, and a stopped or failed set offers to take them 
     failureReason: 'The shots agent could not reach the dialog.',
   }));
   assert.match(failed, /Couldn’t take the screenshots/);
-  assert.match(failed, /The shots agent could not reach the dialog\./);
+  assert.doesNotMatch(failed, /The shots agent could not reach the dialog\./,
+    'the agent\'s own reason is folded behind Show more, not printed in the card');
+  assert.match(failed, /data-shots-reason-toggle=""/);
+  assert.match(failed, />Show more</);
   assert.match(failed, /bg-red-500\/10/);
   assert.match(failed, />Take the screenshots again</);
 
@@ -911,7 +914,9 @@ test('a failed run’s Details reading says what happened, and retakes only for 
   const failed = failedShots();
   const seen = details(failed);
   assert.match(seen, /Couldn’t take the screenshots/);
-  assert.match(seen, /The shots agent could not reach the dialog\./);
+  assert.doesNotMatch(seen, /The shots agent could not reach the dialog\./,
+    'the reason is folded behind Show more here too');
+  assert.match(seen, /data-shots-reason-toggle=""/);
   assert.doesNotMatch(seen, /data-shots-retake/, 'no button for a reader who may not use it');
   const allowed = details(failed, true);
   assert.match(allowed, /<button type="button" data-shots-retake="1" class="[^"]*">Take the screenshots again<\/button>/);

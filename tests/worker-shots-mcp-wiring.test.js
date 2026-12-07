@@ -1105,7 +1105,7 @@ test('control_request holds or fails one exact API GET for a change, recorded be
   for (const [args, code] of [
     [{ change: 'invite-suggestions', path: 'http://head.example.invalid/api/items', mode: 'hold' }, 'invalid_request_path'],
     [{ change: 'invite-suggestions', path: '/api/items/*', mode: 'hold' }, 'invalid_request_path'],
-    [{ change: 'invite-suggestions', path: '/lists/demo', mode: 'fail' }, 'invalid_request_path'],
+    [{ change: 'invite-suggestions', path: '//evil.example/lists', mode: 'fail' }, 'invalid_request_path'],
     [{ change: 'invite-suggestions', path: '/api/items#top', mode: 'fail' }, 'invalid_request_path'],
     [{ change: 'someone-elses-change', path: '/api/items', mode: 'hold' }, 'unknown_change'],
   ]) {
@@ -1126,6 +1126,14 @@ test('control_request holds or fails one exact API GET for a change, recorded be
   assert.equal(told.path, '/__usernode_shots_control/request-failure');
   assert.equal(told.headers['x-shots-control-token'], 'c'.repeat(64));
   assert.deepEqual(JSON.parse(told.body), { path: '/api/items?page=1', mode: 'hold' });
+
+  // A request outside /api/ is on the app's own address too, so it can be held.
+  const heldOutside = await bridge.call('control_request', {
+    change: 'invite-suggestions', path: '/challenges-api/points?season=1', mode: 'hold',
+  });
+  assert.equal(heldOutside.isError, false);
+  assert.equal(heldOutside.value.path, '/challenges-api/points?season=1');
+  assert.deepEqual(JSON.parse(bridge.calls.at(-1).body), { path: '/challenges-api/points?season=1', mode: 'hold' });
 
   await bridge.call('control_request', { change: 'saved-toast', path: '/api/items', mode: 'fail' });
   assert.deepEqual(JSON.parse(bridge.calls.at(-2).body), { change: 'saved-toast', kind: 'request_failed', request: '/api/items' });

@@ -27,6 +27,7 @@ import { RichMessage, useMessages } from '../../lib/i18n/react';
 import { listText } from '../../lib/i18n/runtime';
 import { readShots, shortSha, shownShots } from './shots-model';
 import { ShotsViewer, seenAsText, sizeName, type ShotsSource } from './shots-viewer';
+import { ShotsReason } from './shots-reason';
 
 type Raw = Record<string, any>;
 
@@ -76,18 +77,20 @@ function TakeAgain({ sessionId }: { sessionId: number }): ReactNode {
 }
 
 /** Where a run stands while it has no shots of its own to show. */
-export function ShotsRun({ source, details = false, canRetake = false }: {
+export function ShotsRun({ source, details = false, canRetake = false, fullReason = false }: {
   source: ShotsSource;
   /** Details' reading: Take the screenshots again only for whoever may press it. */
   details?: boolean;
   canRetake?: boolean;
+  /** The admin Screenshot gallery's reading: the whole reason, never folded. */
+  fullReason?: boolean;
 }): ReactNode {
   const t = useMessages('changes');
   const shots = rawOf(source);
   if (!shots) return null;
   const state = String(shots.state || 'planned');
   const av = legacy();
-  const copy: [string, string] = (av?._shotsStateCopy?.(shots) || {})[state]
+  const copy: [string, string, (string | null)?] = (av?._shotsStateCopy?.(shots) || {})[state]
     || [t('changes:shots.state.pending.label'), t('changes:shots.state.pending.detail')];
   const autoRetry = shots.automaticRetryPending === true;
   const notStarted = !!av?._shotsNotStarted?.(shots);
@@ -107,7 +110,8 @@ export function ShotsRun({ source, details = false, canRetake = false }: {
         <strong className="text-sm">{copy[0]}</strong>
         <span className={red ? 'dev-badge bg-red-500/10 text-red-700 dark:text-red-400' : 'dev-badge bg-zinc-500/10 text-zinc-600 dark:text-zinc-400'}>{copy[0]}</span>
       </div>
-      <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">{copy[1]}</p>
+      <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400">{fullReason && copy[2] ? copy[2] : copy[1]}</p>
+      {fullReason ? null : <ShotsReason text={copy[2]} />}
       {claims.length ? (
         <ul className="mt-2 list-disc ps-4 text-xs text-zinc-700 dark:text-zinc-300">
           {claims.map((claim, i) => <li key={i}>{String((claim && claim.claim) || '')}</li>)}
@@ -137,7 +141,7 @@ export function ShotsRun({ source, details = false, canRetake = false }: {
 }
 
 /** The whole Before & after: the About sheet's and the admin Screenshot gallery's. */
-export function ShotsPanel({ source }: { source: ShotsSource }): ReactNode {
+export function ShotsPanel({ source, fullReason = false }: { source: ShotsSource; fullReason?: boolean }): ReactNode {
   const t = useMessages('changes');
   const shots = rawOf(source);
   if (!shots) return null;
@@ -147,7 +151,7 @@ export function ShotsPanel({ source }: { source: ShotsSource }): ReactNode {
     const previous = shownShots(shots);
     return (
       <>
-        <ShotsRun source={source} />
+        <ShotsRun source={source} fullReason={fullReason} />
         {previous ? <div className="mt-3" data-shots-previous="1"><ShotsPanel source={{ shots: previous, sessionId: source.sessionId }} /></div> : null}
       </>
     );

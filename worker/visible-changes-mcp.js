@@ -44,7 +44,7 @@ const story = z.object({
     animation: z.enum(['none', 'steps', 'motion'])
       .describe('motion when the change is movement a still cannot show (a transition, an animation); the shots agent then also records a short before and after clip.'),
     controlledFailurePath: z.string().min(6).max(512).optional()
-      .describe('Only for an error state: exact same-origin /api/ GET path to block on both revisions. Set the FIRST intent.steps entry exactly to "Controlled test: deliberately block the declared API GET on both revisions." so people see the condition.'),
+      .describe('Only for an error state: one exact GET path on the app\'s own address, with its query if it has one, to block on both revisions. Set the FIRST intent.steps entry exactly to "Controlled test: deliberately block the declared API GET on both revisions." so people see the condition.'),
     hints: z.object({
       setup: z.string().min(1).max(500).optional()
         .describe('Data or state the screen needs and how to create it through the UI as this persona, e.g. "Create a request from the + button first".'),

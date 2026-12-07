@@ -813,6 +813,11 @@ export interface ChangeThreadView {
   shots: {
     state: string; line: string | null; waiting?: boolean;
     /**
+     * A failed run's own reason (AppView._shotsReason), folded behind Show
+     * more under the card's one line rather than printed in it.
+     */
+    reason?: string | null;
+    /**
      * A change from before shots: its route captures' tiles
      * (AppView.visualsTilesHtml), escaped where they are built.
      */
@@ -838,7 +843,7 @@ export interface ChangeThreadView {
      * (`detail` says why). `line` labels the picture as the previous
      * version's. Absent when the shots are this version's own.
      */
-    previous?: { state: string; waiting: boolean; line: string; detail: string | null } | null;
+    previous?: { state: string; waiting: boolean; line: string; detail: string | null; reason?: string | null } | null;
   } | null;
   /**
    * The change shows nothing a person can see, so no shots were asked for

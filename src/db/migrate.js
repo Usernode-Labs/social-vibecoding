@@ -14460,7 +14460,10 @@ async function seedStagingShotsFailed(pool) {
   const headSha = 'b'.repeat(40);
   const planHash = 'f'.repeat(64);
   const failureCode = 'shots_capture_incomplete';
-  const failureReason = 'Staging demo: the screenshot agent could not reach the dialog.';
+  const failureReason = 'Staging demo: the screenshot agent could not reach the dialog. '
+    + 'The save button (hitCount 0) never appeared while the page loaded, then settled to the list. '
+    + 'Demo data that did not load on the before copy: seedDemoRows (skipped: no project Gym Tracker), '
+    + 'seedDemoMembers (nothing: changed no rows), seedDemoSaves (nothing: changed no rows) and 2 more.';
   try {
     const intent = planContract.parseIntent({
       version: 1,

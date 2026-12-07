@@ -47,8 +47,10 @@ test('with no retry pending it asks the person to take them again in a few minut
   assert.doesNotMatch(said, /No server is currently available|Cannot bootstrap worker/);
 });
 
-test('every other failed run still quotes the reason it recorded', () => {
+test('every other failed run says the short sentence, never the reason it recorded', () => {
   const said = sentence({ state: 'failed', failureCode: 'shots_capture_incomplete', failureReason: 'A change could not be reached.' },
     'failed', { notStarted: false, running: false });
-  assert.equal(said, 'Couldn’t take the screenshots. A change could not be reached.');
+  assert.equal(said, message('changes:shots.sentence.couldNot'));
+  assert.equal(said, 'Couldn’t take the before & after screenshots.');
+  assert.doesNotMatch(said, /A change could not be reached/);
 });

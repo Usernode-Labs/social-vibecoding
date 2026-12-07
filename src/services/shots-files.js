@@ -274,7 +274,7 @@ function condition(intent, raw = {}) {
   }
   const request = requestPath(raw.request);
   if (!request) {
-    throw new ShotError('invalid_condition', 'The request must be one exact API GET path under /api/, with its query if it has one.');
+    throw new ShotError('invalid_condition', 'The request must be one exact GET path on the app\'s own address, with its query if it has one (for example /api/items?page=1).');
   }
   return { change: story.id, kind, request };
 }

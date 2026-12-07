@@ -864,7 +864,7 @@ server.registerTool('fail_request', {
 // proxy is told, so no shot is taken under a request held or failed that
 // people are not shown beside it.
 server.registerTool('control_request', {
-  description: 'Make one API GET the page sends wait or fail on both the before and the after address, so a loading or error state can be shot when the change does not declare intent.controlledFailurePath. mode "hold" keeps every matching request waiting, unanswered (a loading state), until you set mode "off" or two minutes pass, when it goes on as normal; "fail" makes it fail as a lost connection would (an error state); "off" lets it through again. path is the exact path and query the page requests, for example "/api/items?page=1" (browser_network_requests lists them), with no address. Name the change you are shooting: people see a "Controlled test" line beside its shots naming the request and what you did to it. Set it just before the step that sends the request, take both sides, then set "off".',
+  description: 'Make one GET the page sends wait or fail on both the before and the after address, so a loading or error state can be shot when the change does not declare intent.controlledFailurePath. mode "hold" keeps every matching request waiting, unanswered (a loading state), until you set mode "off" or two minutes pass, when it goes on as normal; "fail" makes it fail as a lost connection would (an error state); "off" lets it through again. path is one exact GET path on the app\'s own address, with its query if it has one, for example "/api/items?page=1" or "/challenges-api/points?season=1" (browser_network_requests lists them), with no address. Name the change you are shooting: people see a "Controlled test" line beside its shots naming the request and what you did to it. Set it just before the step that sends the request, take both sides, then set "off".',
   inputSchema: {
     change: z.string().min(1).max(96),
     path: z.string().min(6).max(512),
@@ -875,7 +875,7 @@ server.registerTool('control_request', {
   try {
     if (!boundary.controlledRequestPath(apiPath)) {
       throw refused('invalid_request_path',
-        'Name one exact API GET: its path under /api/ and its query if it has one, as browser_network_requests shows it, with no address, wildcard or #.');
+        'Name one exact GET path on the app\'s own address, with its query if it has one, as browser_network_requests shows it, with no address, wildcard or #.');
     }
     const context = (await request('/context', { timeoutMs: 30_000 })).context;
     const declared = declaredChangeIn(context, change);
