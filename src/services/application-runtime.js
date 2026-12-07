@@ -274,9 +274,7 @@ function appOrigin(config, ref) {
  * that resolves nowhere (`sv-app-undefined-undefined`), which the shell
  * probe would read as an app that gates everyone (#1894).
  */
-async function productionTarget(config, pool, app, {
-  write = false, production = require('./wasm-production'), lookupRunners = require('./wasm-runner-choice').lookupRunners,
-} = {}) {
+async function productionTarget(config, pool, app, { write = false, production = require('./wasm-production') } = {}) {
   if (!app || (!app.runtime_name && !(app.id && app.slug))) return null;
   const ref = productionRef(config, app);
   if (pool && app.id && !brokered(ref)) {
@@ -287,7 +285,7 @@ async function productionTarget(config, pool, app, {
       };
       if (write) headers['x-usernode-op'] = crypto.randomUUID();
       const { highestFor, routeKey } = require('./wasm-runner-choice');
-      const runners = await lookupRunners(kubernetes.wasmRunnerHost(config, { production: true, pods: true }));
+      const runners = typeof production.runnerAddresses === 'function' ? await production.runnerAddresses(config) : [];
       const runner = highestFor(routeKey(headers['x-usernode-pass']), runners);
       return { origin: runner ? `http://${runner}:3000` : kubernetes.wasmRunnerOrigin(config, { production: true }), headers };
     }

@@ -738,10 +738,10 @@ test("the platform's own calls to a switched app (shell probe, erasure, design b
   const pool = {};
   // No runner listed (the headless Service empty, or its name not found): the
   // runner Service, which reaches any ready runner.
-  const asked = [];
-  const none = async (host) => { asked.push(host); return []; };
-  const read = await productionTarget(ON, pool, app, { production: switched, lookupRunners: none });
+  const read = await productionTarget(ON, pool, app, { production: { ...switched, runnerAddresses: async () => [] } });
   assert.equal(read.origin, 'http://usernode-wasm-prod-runner.social-apps.svc:3000');
+  const asked = [];
+  assert.deepEqual(await production.runnerAddresses(ON, { lookupRunners: async (host) => { asked.push(host); return ['10.0.0.9']; } }), ['10.0.0.9']);
   assert.deepEqual(asked, ['usernode-wasm-prod-runner-pods.social-apps.svc'], "the runners are read from production's headless Service");
   assert.deepEqual(Object.keys(read.headers), ['x-usernode-pass'], 'a read gets no operation ID');
   const pass = read.headers['x-usernode-pass'];
@@ -752,9 +752,9 @@ test("the platform's own calls to a switched app (shell probe, erasure, design b
   assert.ok(claims.exp - now / 1000 <= 61, 'a minute: each round of requests asks again');
 
   // A write carries an operation ID, as the gate gives every one.
-  const write = await productionTarget(ON, pool, app, { write: true, production: switched, lookupRunners: none });
+  const write = await productionTarget(ON, pool, app, { write: true, production: switched });
   assert.match(write.headers['x-usernode-op'], /^[0-9a-f-]{36}$/);
-  assert.notEqual(write.headers['x-usernode-op'], (await productionTarget(ON, pool, app, { write: true, production: switched, lookupRunners: none })).headers['x-usernode-op']);
+  assert.notEqual(write.headers['x-usernode-op'], (await productionTarget(ON, pool, app, { write: true, production: switched })).headers['x-usernode-op']);
 
   // With runners listed, the one the gate sends the app's database to: its
   // pages' live updates are there, so a write sent anywhere else reaches none
@@ -762,11 +762,10 @@ test("the platform's own calls to a switched app (shell probe, erasure, design b
   // comes in.
   const { highestFor } = require('../src/services/wasm-runner-choice');
   const addrs = ['10.0.0.1', '10.0.0.2', '10.0.0.3', '10.0.0.4'];
-  const listed = async () => addrs;
   const gates = highestFor('db:app_grocery', addrs);
-  const erase = await productionTarget(ON, pool, app, { write: true, production: switched, lookupRunners: listed });
+  const erase = await productionTarget(ON, pool, app, { write: true, production: { ...switched, runnerAddresses: async () => addrs } });
   assert.equal(erase.origin, `http://${gates}:3000`);
-  assert.equal((await productionTarget(ON, pool, app, { production: switched, lookupRunners: async () => [...addrs].reverse() })).origin, `http://${gates}:3000`);
+  assert.equal((await productionTarget(ON, pool, app, { production: { ...switched, runnerAddresses: async () => [...addrs].reverse() } })).origin, `http://${gates}:3000`);
 
   // An app on Node, or a call with no pool to read the list from: its Service, with nothing added.
   assert.deepEqual(await productionTarget(ON, pool, { ...app, id: 8, runtime_name: 'sv-app-8-tea' }, { production: switched }),
