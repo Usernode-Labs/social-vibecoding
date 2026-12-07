@@ -863,6 +863,14 @@
     "text": "Find a setting",
     "description": "Placeholder and accessible name of the search box above the Settings menu: typing filters the list of settings pages."
   },
+  "nav.filter.keyMac": {
+    "text": "⌘K",
+    "description": "The keyboard shortcut drawn at the end of the Settings menu's search box on a Mac, while the box is empty: Command and K put the cursor in the box. Keep the key names as written."
+  },
+  "nav.filter.keyOther": {
+    "text": "Ctrl K",
+    "description": "The keyboard shortcut drawn at the end of the Settings menu's search box on a computer that is not a Mac, while the box is empty: Control and K put the cursor in the box. Keep the key names as written."
+  },
   "nav.filter.noMatch": {
     "text": "No settings match “{{query}}”.",
     "description": "Shown under the Settings search box when no settings page matches. {{query}} is what the person typed. Keep the quotation marks around it, in the target language's style."
@@ -2420,8 +2428,8 @@
     "description": "Muted words at the end of the Connectors & CLI row in the Settings menu: how many AI chat apps (connectors) and command-line credentials are connected to the account. Shown only when at least one is. Keep it short."
   },
   "nav.group.account": {
-    "text": "Account",
-    "description": "Heading over a group of rows in the Settings menu: who you are and how you sign in."
+    "text": "Profile & security",
+    "description": "Heading over a group of rows in the Settings menu: who you are, how you sign in and what is linked to your account. Its first row is called Account, so the heading does not repeat that word."
   },
   "nav.group.aiModels": {
     "text": "AI models & usage",

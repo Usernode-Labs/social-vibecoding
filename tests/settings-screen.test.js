@@ -34,7 +34,7 @@ const vm = require('node:vm');
 
 const root = path.join(__dirname, '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
-const { renderComponent } = require('./lib/render-tsx');
+const { loadTsx, renderComponent } = require('./lib/render-tsx');
 const { shellMarkup } = require('./lib/shell-markup');
 const { englishPlatformI18n, message } = require('./lib/platform-i18n');
 // #7399: the wording helper the sliced handlers call.
@@ -257,7 +257,8 @@ test('the registry groups pages under six headings, Account first and Advanced l
     'settings:nav.group.integrations', 'settings:nav.group.preferences',
     'settings:nav.group.helpAbout', 'settings:nav.group.advanced']);
   const order = groupIds.map((id) => message(id));
-  assert.deepEqual(order, ['Account', 'AI models & usage', 'Integrations & automation',
+  // #7282: the first group is not "Account" too, which is its first row.
+  assert.deepEqual(order, ['Profile & security', 'AI models & usage', 'Integrations & automation',
     'Preferences', 'Help & about', 'Advanced'], 'six groups, in menu order');
   // dapp.json asserts a heading by TEXT, so the spelling is a contract.
   assert.ok(manifest.tests.some((t) => t.expectText === 'Integrations & automation'),
@@ -942,7 +943,7 @@ test('the nav hosts still ship EMPTY, so the prerender is unchanged', () => {
   assert.match(navStoreJs, /mobile: null/);
 });
 
-test('UX audit: the section list is the pane\'s sheet, and scrolls on its own', () => {
+test('UX audit: the section list is the pane\'s sheet, with no scrollbar of its own (#7282)', () => {
   // It was drawn on the strip while the pane rose beside it, and scrolled
   // away with the screen (20 Oct 2026).
   assert.match(html,
@@ -950,12 +951,29 @@ test('UX audit: the section list is the pane\'s sheet, and scrolls on its own', 
     'the column wears the pane\'s own lift, after the width classes the breakpoint test reads');
   assert.match(navTsx,
     /className="ui-search sticky top-0 z-10 -mt-2\.5 pt-2\.5 pb-3 bg-\[color:var\(--dc-sheet-solid\)\]"/,
-    '"Find a setting" is held at the sheet\'s top, on an opaque plane');
+    '"Find a setting" heads the list, on an opaque plane');
   const css = read('public/css/app.css');
   const block = css.slice(css.indexOf('#settings-sidebar-col {'));
-  assert.match(block.slice(0, 400), /position: sticky;/, 'it stays put while the pane scrolls');
-  assert.match(block.slice(0, 400), /top: 1\.25rem;/, 'level with the pane\'s top edge');
-  assert.match(block.slice(0, 400), /overflow-y: auto;/, 'and scrolls on its own when taller than the window');
+  const rule = block.slice(0, block.indexOf('}'));
+  assert.match(rule, /position: sticky;/, 'it stays put while the pane scrolls');
+  assert.match(rule, /top: 1\.25rem;/, 'level with the pane\'s top edge');
+  // #7282: a scrollbar inside a scrolling page. It is as tall as its rows.
+  assert.doesNotMatch(rule, /overflow-y|height:/, 'it never scrolls inside itself');
+  assert.match(block.slice(0, 600),
+    /#settings-sidebar-col:has\(> #settings-nav-desktop\[data-settings-fit="page"\]\) \{ position: static; \}/,
+    'too tall for the window, it scrolls with the page');
+  assert.match(block.slice(0, 600), /#settings-nav-desktop > \.ui-search\.sticky \{ position: static; \}/,
+    'the search has no scroller of its own to stick in');
+  const editorial = css.slice(css.indexOf('html:root #settings-root #settings-sidebar-col.settings-side-sheet {'));
+  assert.doesNotMatch(editorial.slice(0, editorial.indexOf('}')), /max-height/, 'the editorial card does not cap it');
+  // The fit is measured after mount, so the prerender is unchanged.
+  assert.match(navTsx, /data-settings-fit=\{fit === 'page' \? 'page' : undefined\}/);
+  const nav = loadTsx('frontend/src/features/settings/settings-nav.tsx');
+  assert.equal(nav.sidebarFits({ height: 600, windowHeight: 800, headerHeight: 52, gap: 20 }), true);
+  assert.equal(nav.sidebarFits({ height: 720, windowHeight: 800, headerHeight: 52, gap: 20 }), false);
+  assert.equal(nav.lengthPx('3.25rem', 16), 52);
+  assert.equal(nav.lengthPx('0px', 16), 0);
+  assert.equal(nav.lengthPx('max(0px, calc(3.25rem - 1px))', 16), null);
 });
 
 test('_syncChrome drives the header through App, not the DOM', () => {
