@@ -41,7 +41,7 @@ import { SidePanelDivider } from '../../side-panel/side-panel';
 import { MIN_PANEL_W, WS_PREVIEW_WIDTH_KEY, inlineStartOf, probeLayout } from '../../side-panel/resize';
 import { useMessages } from '../../../lib/i18n/react';
 import { WS_LIST, restoreWsList, useWsPreview } from '../workshop/list-closed';
-import { followThreadAddress, restoreThreadAddress } from '../workshop/thread-address';
+import { followThreadAddress, noteWorkshopChatRoot, restoreThreadAddress } from '../workshop/thread-address';
 import { SideDivider } from '../workshop/side-divider';
 
 /** This page's name for the chat it embeds (../../messages/store.ts `host`). */
@@ -110,7 +110,7 @@ export function threadRefused(
   return snap.threadErrorStatus != null && REFUSED_STATUSES.has(snap.threadErrorStatus);
 }
 
-export function BesideChat({ botId, slug, at, over = false, arrived = null, onArrivedSettled, onThreadChange }: {
+export function BesideChat({ botId, slug, at, over = false, arrived = null, onArrivedSettled }: {
   botId: number;
   /** The project the list is of: a new chat here is set to it, as the tab's is to the project picked there. */
   slug: string;
@@ -134,12 +134,6 @@ export function BesideChat({ botId, slug, at, over = false, arrived = null, onAr
   arrived?: number | null;
   /** The arrival has loaded or fallen back: one address does not outlive it. */
   onArrivedSettled?: () => void;
-  /**
-   * The column's thread as it opens and closes (7 Dec 2026): its root while
-   * one is open, null when the column's own thread closes. Never called on
-   * unmount, so an item taking the column leaves the root remembered.
-   */
-  onThreadChange?: (rootId: number | null) => void;
 }): ReactNode {
   const snap = useMessagesSnapshot();
   const blank = useNewThread(botId);
@@ -217,18 +211,21 @@ export function BesideChat({ botId, slug, at, over = false, arrived = null, onAr
   // Workshop's own address back. `followThreadAddress` writes only from the
   // Workshop's address or the same project's thread address, so a panel
   // item's address is never overwritten.
+  // The root is also reported to `noteWorkshopChatRoot`: the Workshop needs
+  // it after this component has gone (an item taking the column), and a
+  // close while it is still here tells the Workshop that root is done.
   const hadOpenThread = useRef(false);
   useEffect(() => {
     if (!here) return;
     if (threadOpen && rootId) {
       followThreadAddress(slug, rootId);
-      onThreadChange?.(rootId);
+      noteWorkshopChatRoot(slug, rootId);
     } else if (hadOpenThread.current) {
       restoreThreadAddress(slug);
-      onThreadChange?.(null);
+      noteWorkshopChatRoot(slug, null);
     }
     hadOpenThread.current = threadOpen;
-  }, [here, threadOpen, rootId, slug, onThreadChange]);
+  }, [here, threadOpen, rootId, slug]);
   // Leaving the column (another place, an item in the panel, the page gone):
   // the Workshop's address comes back, unless something else has written its
   // own over it.

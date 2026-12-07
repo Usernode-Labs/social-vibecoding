@@ -136,6 +136,56 @@ export function useThreadArrival(): number {
   return useSyncExternalStore(subscribe, () => version, () => 0);
 }
 
+// ── The column's thread root, kept when an item takes the column ─────────
+//
+// A thread started by New chat has no row to hand the Workshop its root; the
+// chat itself is the only one that knows it (../list/beside-chat.tsx). An
+// item opened in the side panel unmounts the chat, so the root is kept here
+// (per project) while it is gone, and the Workshop asks for it when the item
+// closes. A thread the person closes clears it.
+
+let chatRoots: Record<string, number> = {};
+let rootVersion = 0;
+const rootListeners = new Set<() => void>();
+
+function emitRoot(): void {
+  rootVersion += 1;
+  for (const listener of rootListeners) listener();
+}
+
+function subscribeRoot(listener: () => void): () => void {
+  rootListeners.add(listener);
+  return () => { rootListeners.delete(listener); };
+}
+
+/** The chat column opened `rootId` in `slug`, or closed it with null. */
+export function noteWorkshopChatRoot(slug: string, rootId: number | null): void {
+  if (!validSlug(slug)) return;
+  const had = chatRoots[slug] ?? null;
+  const next = validRoot(rootId) ? rootId : null;
+  if (had === next) return;
+  if (next == null) delete chatRoots[slug];
+  else chatRoots[slug] = next;
+  emitRoot();
+}
+
+/** The root the chat column last opened in `slug`, or null when it closed it. */
+export function workshopChatRoot(slug: string): number | null {
+  return validSlug(slug) ? chatRoots[slug] ?? null : null;
+}
+
+/** Forget every project's remembered root (a page move starts clean). */
+export function clearWorkshopChatRoots(): void {
+  if (Object.keys(chatRoots).length === 0) return;
+  chatRoots = {};
+  emitRoot();
+}
+
+/** The remembered root for `slug`, re-rendering the Workshop as it changes. */
+export function useWorkshopChatRoot(slug: string): number | null {
+  return useSyncExternalStore(subscribeRoot, () => workshopChatRoot(slug), () => null);
+}
+
 // ── The address writers: the page's address follows the column ───────────
 
 /** The address on screen as a Workshop path, or '' when another screen's. */

@@ -318,8 +318,8 @@ test('BesideChat follows and restores the thread address, and falls back only wh
   assert.match(src, /threadRefused\(arrivalThread, snap\)/, 'only a refusal falls back');
   assert.doesNotMatch(src, /!arrivalThread\.messages\.length/, 'a merge failure is not a refusal');
   assert.match(src, /closeThread\(\);/, 'to the column\'s new chat');
-  assert.match(src, /onThreadChange\?\.\(rootId\)/, 'the column reports its open thread');
-  assert.match(src, /onThreadChange\?\.\(null\)/, 'and its closing');
+  assert.match(src, /noteWorkshopChatRoot\(slug, rootId\)/, 'the column reports its open thread');
+  assert.match(src, /noteWorkshopChatRoot\(slug, null\)/, 'and its closing');
 });
 
 test('a pending arrival can be dropped, matching or all', () => {
@@ -370,5 +370,6 @@ test('the arrival restores the address before opening the column, and drops else
 test('closing a side item asks for the column\'s remembered thread root', () => {
   const workshop = read('frontend/src/features/dev-board/workshop/workshop.tsx');
   assert.match(workshop, /setChatAt\(\{ threadRootId: chatRoot, focusMessageId: null \}\)/, 'the thread comes back after the item');
-  assert.match(workshop, /onThreadChange=\{rememberChatRoot\}/);
+  assert.match(workshop, /const chatRoot = useWorkshopChatRoot\(v\.slug \|\| ''\)/, 'the root is the one the column reported');
+  assert.match(read('frontend/src/features/dev-board/workshop/thread-address.ts'), /export function noteWorkshopChatRoot\(/, 'and it is kept by the address module');
 });

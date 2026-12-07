@@ -64,7 +64,8 @@ import { useVisibility } from '../../../lib/visibility-store';
 import { Improve } from '../../improve/improve-controller.js';
 import { improveStore } from '../../improve/improve-store.js';
 import { swatchFor } from '../../../lib/community-color';
-import { closeThread, messagesSnapshot, openBot } from '../../messages/store';
+import { openBot } from '../../messages/store';
+import { closeThread, messagesSnapshot } from '../../messages/store';
 import { togglePin } from '../../nav/pin-actions';
 import { pinnedAppsStore } from '../../nav/pinned-apps-store.js';
 import { gridStore } from '../../home/grid-store';
@@ -110,7 +111,7 @@ import { DiscussionCard } from './hub-discussion';
 import { takeWorkshopPanelItem, WORKSHOP_SIDE_QUERY } from './panel-target';
 import { BesideEmpty } from '../list/beside';
 import { BesideChat, WORKSHOP_CHAT_HOST, useBotChatId, type ChatAt } from '../list/beside-chat';
-import { dropThreadArrival, followThreadAddress, restoreThreadAddress, takeThreadArrival, useThreadArrival } from './thread-address';
+import { clearWorkshopChatRoots, dropThreadArrival, followThreadAddress, noteWorkshopChatRoot, restoreThreadAddress, takeThreadArrival, useThreadArrival, useWorkshopChatRoot } from './thread-address';
 import { closeNewThread, startNewThread } from '../../messages/new-thread';
 import { liveStartWaiting } from '../../messages/new-chat-carry';
 import { showWsChatOver } from './list-closed';
@@ -1880,14 +1881,15 @@ export function DevWorkshop(): ReactNode {
   const [chatAt, setChatAt] = useState<ChatAt | null>(null);
   // The root of the thread the chat column is showing (7 Dec 2026). A row
   // hands one through `chatAt`, but a thread started by New chat is known
-  // only to the messages store; keeping its root here lets an item that
-  // takes the column leave, and closing it bring the same thread back. It
-  // is kept while an item is open in the side panel.
-  const [chatRoot, setChatRoot] = useState<number | null>(null);
+  // only to the messages store; the column reports its root here
+  // (./thread-address.ts) so an item that takes the column can leave, and
+  // closing it can bring the same thread back. It is kept while an item is
+  // open in the side panel.
+  const chatRoot = useWorkshopChatRoot(v.slug || '');
   // A thread the address named (`/app/<slug>/workshop/thread/<id>`), kept
   // until the chat has taken it or fallen back to a new chat (../list/beside-chat.tsx).
   const [arrivedRoot, setArrivedRoot] = useState<number | null>(null);
-  useEffect(() => { setChatAt(null); setChatOver(false); setChatRoot(null); setArrivedRoot(null); }, [v.slug, tab]);
+  useEffect(() => { setChatAt(null); setChatOver(false); clearWorkshopChatRoots(); setArrivedRoot(null); }, [v.slug, tab]);
   // CLOSING AN ITEM BRINGS THE COLUMN'S THREAD BACK (7 Dec 2026): an item took
   // the column's place, unmounting the chat, so a thread started by New chat
   // (known only by its root) is asked for again at its own address.
@@ -1908,7 +1910,7 @@ export function DevWorkshop(): ReactNode {
     const leave = () => {
       setChatOver(false);
       setChatAt(null);
-      setChatRoot(null);
+      noteWorkshopChatRoot(v.slug || '', null);
       setArrivedRoot(null);
       if (v.slug) restoreThreadAddress(v.slug);
       closeNewThread();
@@ -1923,7 +1925,6 @@ export function DevWorkshop(): ReactNode {
     setSideItem(null);
     closeNewThread();
     setChatAt({ threadRootId: rootId, focusMessageId: null });
-    setChatRoot(rootId);
     if (!chatBeside) setChatOver(true);
     return true;
   };
@@ -1931,7 +1932,7 @@ export function DevWorkshop(): ReactNode {
     if (!signedIn || !v.slug) return false;
     setSideItem(null);
     setChatAt(null);
-    setChatRoot(null);
+    noteWorkshopChatRoot(v.slug, null);
     // The column starts a new chat set to this project whenever nothing else
     // is open in it (../list/beside-chat.tsx), so over the Workshop, or
     // before the chat is known, showing it is enough.
@@ -1963,7 +1964,6 @@ export function DevWorkshop(): ReactNode {
     openThreadBeside(rootId);
     setArrivedRoot(rootId);
   }, [v.slug, tab, threadArrival]); // eslint-disable-line react-hooks/exhaustive-deps
-  const rememberChatRoot = useCallback((rootId: number | null) => { setChatRoot(rootId); }, []);
   // A THREAD OPEN BESIDE THE LIST OWNS THE NEXT BACK (7 Dec 2026), as an item
   // open in the side panel does: Back closes it and puts the Workshop's own
   // address back, and the next press leaves the page. The record must sit at
@@ -1981,7 +1981,7 @@ export function DevWorkshop(): ReactNode {
     restoreThreadAddress(slug);
     const release = pushDismissible(() => {
       backed = true;
-      setChatRoot(null);
+      noteWorkshopChatRoot(slug, null);
       setChatAt(null);
       // Only the Workshop's own copy of the chat is closed; another page's
       // thread is never this claim's to close.
@@ -2760,7 +2760,7 @@ export function DevWorkshop(): ReactNode {
           as the panel is, so it goes with the project page as the panel does
           (#6145): it stayed over the Homeroom bot tab's column otherwise. */}
       {chatShown && !(sideOpen && sideItem)
-        ? (botId && slug ? <BesideChat botId={botId} slug={slug} at={chatAt} over={!chatBeside} arrived={arrivedRoot} onArrivedSettled={() => setArrivedRoot(null)} onThreadChange={rememberChatRoot} /> : signedIn ? null : chatBeside ? <BesideEmpty /> : null)
+        ? (botId && slug ? <BesideChat botId={botId} slug={slug} at={chatAt} over={!chatBeside} arrived={arrivedRoot} onArrivedSettled={() => setArrivedRoot(null)} /> : signedIn ? null : chatBeside ? <BesideEmpty /> : null)
         : null}
 
       {tab === 'needs' && slug ? (
