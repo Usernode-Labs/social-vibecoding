@@ -583,7 +583,7 @@ async function addPicture(pool, { threadId, artifactId = null, entry, max }) {
  * (metadata.designPin, the name it had while only designs took pins),
  * checked against the artifact of their thread `threadRootId` it was pinned
  * on (`pin.artifactId`; none is the first), whatever its kind: { artifactId?,
- * version, x, y, element? } or null when anything about it is wrong.
+ * version, x, y, anchor?, element? } or null when anything about it is wrong.
  * `artifactId` is kept when the client named one.
  */
 async function pinFor(pool, { user, conversationId, threadRootId, pin }) {
@@ -596,6 +596,7 @@ async function pinFor(pool, { user, conversationId, threadRootId, pin }) {
   const x = Number(pin.x);
   const y = Number(pin.y);
   if (!version || version > artifact.latest || !(x >= 0 && x <= 1) || !(y >= 0 && y <= 1)) return null;
+  const anchor = pinAnchor(pin.anchor);
   const el = pin.element && typeof pin.element === 'object' ? pin.element : null;
   const element = el ? {
     tag: /^[a-z][a-z0-9-]{0,30}$/.test(String(el.tag || '')) ? String(el.tag) : '',
@@ -605,8 +606,25 @@ async function pinFor(pool, { user, conversationId, threadRootId, pin }) {
   return {
     ...(named ? { artifactId: named } : {}),
     version, x: Math.round(x * 10000) / 10000, y: Math.round(y * 10000) / 10000,
+    ...(anchor ? { anchor } : {}),
     ...(element && (element.tag || element.text) ? { element } : {}),
   };
+}
+
+/**
+ * 7 Dec 2026: a pin's anchor as the frame's helper records it: the element's
+ * path from body (1 to 32 child indices) and the spot inside its box, as
+ * fractions. Anything else is dropped, and the pin still stands without it.
+ */
+function pinAnchor(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const path = value.path;
+  const x = Number(value.x);
+  const y = Number(value.y);
+  if (!Array.isArray(path) || path.length < 1 || path.length > 32) return null;
+  if (!path.every((n) => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 9999)) return null;
+  if (!(x >= 0 && x <= 1) || !(y >= 0 && y <= 1)) return null;
+  return { path: path.slice(), x: Math.round(x * 10000) / 10000, y: Math.round(y * 10000) / 10000 };
 }
 
 module.exports = {

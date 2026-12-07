@@ -547,6 +547,13 @@ export interface RowBrief {
    * made. Absent from an older shell, which reads `unclaimed` instead.
    */
   live?: boolean;
+  /**
+   * 7 Dec 2026: on a request, its change has merged and the release carrying
+   * it is not live yet (its standing's stage `going_live`,
+   * AppView._issueStanding): In progress, "Going live", never not started
+   * (../list/model.ts entryTask).
+   */
+  goingLive?: boolean;
   /** 1 Dec 2026: a change up for a vote whose checks, preview build or shots are still running (AppView._proposalChecking). */
   checking?: boolean;
   /**

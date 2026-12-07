@@ -5876,7 +5876,9 @@ const AppView = {
 
   // Open request `number`'s page at change `sessionId`: its section, with
   // its Votes card held in view (features/dev-board/topic/votes-in-view.ts,
-  // taken by the change's block in thread-changes.tsx).
+  // taken by the change's block in thread-changes.tsx). A change that went
+  // in has nothing to vote on: its block takes the ask and the request opens
+  // at its top (7 Dec 2026, bug 03).
   _openChangeOnRequest(number, sessionId, options = {}) {
     window.UsernodeReact?.devBoard?.showVotes?.(sessionId);
     if (options.panel) return AppView.openTopicInPanel('issue', Number(number));
@@ -10604,8 +10606,19 @@ const AppView = {
   // reloads) reaches the panel the same way. `renderDevView` clears it on
   // any move to another sub-view, and the panel closes itself with the tab.
   _devTopicInPanel: false,
+  // 7 Dec 2026: the Workshop row the panel was opened on (its `sideItem`),
+  // as `{ kind, id }`, kept for the stamp on the panel's address
+  // (_followPanelAddress) so a reload reopens that row. It is not always the
+  // page drawn: a change built for a request opens as the request's page,
+  // and a vote to close one too, by coming back here for that page. Those
+  // two calls carry the row they started from (`_panelRowCarried`).
+  _panelRow: null,
+  _panelRowCarried: null,
   async openTopicInPanel(kind, id) {
     if (!kind || !id) return;
+    const row = AppView._panelRowCarried || { kind, id };
+    AppView._panelRowCarried = null;
+    AppView._panelRow = row;
     // #6230: the detail opened beside the previous item's page closes with it.
     window.UsernodeReact?.detail?.close?.();
     // 1 Nov 2026 (one page per thread): a change built for a request opens
@@ -10625,6 +10638,7 @@ const AppView = {
       const home = await AppView._requestHomeOf(id);
       if (AppView._devTopicAsked !== asked) return;
       AppView._devTopicAsked = null;
+      if (home) AppView._panelRowCarried = row;
       if (home) return AppView._openChangeOnRequest(home, id, { panel: true });
     } else if (kind === 'gov') {
       // #6439: a vote to close a request opens as the request's page, at it,
@@ -10636,6 +10650,7 @@ const AppView = {
       AppView._devTopicAsked = null;
       if (home) {
         window.UsernodeReact?.devBoard?.showClose?.(Number(id));
+        AppView._panelRowCarried = row;
         return AppView.openTopicInPanel('issue', home);
       }
     } else {
@@ -13671,6 +13686,12 @@ const AppView = {
         // 1 Dec 2026 (one task list): whether work on it is live now, which
         // is what "being made" means on the List (_issueLiveWork).
         live: AppView._issueLiveWork(it),
+        // 7 Dec 2026: its change merged and is going live (the standing's
+        // `going_live`, where the server files a merging change too). `live`
+        // above already counts that standing as work (#7501), so the List
+        // has it In progress; this gives the row its change's own word,
+        // "Going live", rather than "Making" (list/model.ts entryTask).
+        ...(standing && standing.stage === 'going_live' ? { goingLive: true } : {}),
         // 1 Dec 2026: Homeroom bot has it, and its stored row says nothing
         // runs on it now (waiting its turn, ready to build): In progress
         // counts it as waiting, not running (task-model.ts runningOf). Its
@@ -14398,6 +14419,15 @@ const AppView = {
     const segs = (hash || String(loc.pathname || '').replace(/^\/+/, '').replace(/\/+$/, '')).split('/');
     // #6110: while the Workshop's side panel holds an item, the address is
     // the item's (_followPanelAddress), and the page is still the page.
+    // 7 Dec 2026: a private thread open in the Workshop's chat column has
+    // its own address too (`/app/<slug>/workshop/thread/<id>`), and the page
+    // it stands on is still the Workshop.
+    if (segs.length === 5 && segs[0] === 'app' && segs[2] === 'workshop'
+        && segs[3] === 'thread' && /^[1-9]\d*$/.test(segs[4] || '')) {
+      let at;
+      try { at = decodeURIComponent(segs[1]); } catch { return false; }
+      return at === slug;
+    }
     if (segs.length !== 3 || segs[0] !== 'app') return AppView._panelAddressIsUp(slug);
     let at;
     try { at = decodeURIComponent(segs[1]); } catch { return false; }
@@ -14416,14 +14446,33 @@ const AppView = {
    *
    * The router never reads the replaced address as a move: replaceState
    * fires neither popstate nor hashchange. Where it does read it:
-   *   - a reload, a pasted link: the item's own page (the full-page route);
+   *   - a pasted or followed link, which carries no state: the item's own
+   *     page (the full-page route);
+   *   - a reload of the entry (7 Dec 2026): the Workshop as it was, with the
+   *     row beside its list again, where the window still has room for it
+   *     (_resumePanelAddress); the item's own page where it has not;
    *   - Back or Forward onto the entry: the Workshop it was, at its place
    *     (_leavePanelAddress, from App._routeFromHash), because a traversal is
    *     not a door. The entry's state names the page's address for that.
    * `_onProjectPage` counts the panel's address as the page, so a place
    * press while the panel is open still pushes its entry (_pushWorkshopTab).
+   *
+   * The stamp is `{ slug, from, ref }`: the project, the page's own address
+   * the item's replaced, and the row the panel was opened on (_panelRow),
+   * which is not always the page drawn (PR#7467's row opens request #7496).
    */
   PANEL_ADDRESS_STATE_KEY: '__unPanelPage',
+  // Where the Workshop has room for the panel beside its list: the
+  // Workshop's own WORKSHOP_SIDE_QUERY (frontend/src/features/dev-board/
+  // workshop/panel-target.ts), asked before the page is drawn.
+  PANEL_SIDE_QUERY: '(min-width: 1180px)',
+  // How long a reloaded panel's row waits for the Workshop to mount and take
+  // it (_takeResumedPanel). The row is set on the document's first route and
+  // taken by the first Workshop of its project that can draw it, so this
+  // only has to outlast a slow cold boot; a door's stash keeps its 30 s.
+  PANEL_RESUME_TTL_MS: 120_000,
+  // `{ slug, ref, at }` from a reload of the panel's address, until taken.
+  _resumedPanel: null,
   // `{ slug, from, to }` while the panel's address is written: `from` the
   // page's own address it replaced, `to` the item's.
   _panelAddress: null,
@@ -14453,14 +14502,33 @@ const AppView = {
     const carried = prev && prev.slug === slug && prev.to === here;
     if (!carried && !AppView._onProjectPage(slug)) return false;
     const from = carried ? prev.from : here;
-    if (here !== to) {
-      try {
-        const state = window.history.state && typeof window.history.state === 'object' ? window.history.state : {};
-        window.history.replaceState({ ...state, [AppView.PANEL_ADDRESS_STATE_KEY]: { slug, from } }, '', to);
-      } catch { return false; }
-    }
+    const ref = AppView._panelStampRef(AppView._panelRow) || AppView._panelStampRef({ kind, id });
+    try {
+      const state = window.history.state && typeof window.history.state === 'object' ? window.history.state : {};
+      const stamp = ref ? { slug, from, ref } : { slug, from };
+      // Written again for another row whose page is at the same address (a
+      // change on its request, after the request's own row): the row is new.
+      if (here !== to || carried) window.history.replaceState({ ...state, [AppView.PANEL_ADDRESS_STATE_KEY]: stamp }, '', to);
+    } catch { return false; }
     AppView._panelAddress = { slug, from, to };
     return true;
+  },
+  // A stamp's row, as the Workshop's rows name one (TopicRef), or null.
+  _panelStampRef(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const kind = raw.kind === 'issue' || raw.kind === 'proposal' || raw.kind === 'gov' ? raw.kind : null;
+    const id = Number(raw.id);
+    return kind && Number.isSafeInteger(id) && id > 0 ? { kind, id } : null;
+  },
+  // Whether a stamp belongs on the entry at `here`: the entry is one of the
+  // project's items and `from` is that project's own page. Anything else
+  // (another project's page, an address that is not an item's, a forged
+  // origin) is not the panel's.
+  _panelStampFits(stamp, here) {
+    if (!stamp || typeof stamp !== 'object' || typeof stamp.slug !== 'string' || typeof stamp.from !== 'string') return false;
+    const item = /^\/app\/([^/?#]+)\/dev\/(issues|changes|proposals|shared|governance)\/\d+(?:\/\d+)?(?:[?#]|$)/.exec(here);
+    const page = /^\/app\/([^/?#]+)\/(workshop|board|dev)(?:\/thread\/\d+)?(?:[?#]|$)/.exec(stamp.from);
+    return !!item && !!page && item[1] === page[1] && page[1] === encodeURIComponent(stamp.slug);
   },
   // The panel closes, or its item opens as a page: the page's own address
   // comes back, in place. Nothing when the address has moved on already.
@@ -14481,7 +14549,7 @@ const AppView = {
   // Rewritten in place (replaceState fires nothing), and the router then
   // reads the page's address, with the place the entry names
   // (_historyWorkshopTab). A reload is not a traversal and never comes here:
-  // it opens the item's page.
+  // _resumePanelAddress reads it, on the document's first route.
   _leavePanelAddress() {
     if (typeof window === 'undefined' || !window.history) return false;
     let stamp = null;
@@ -14494,9 +14562,7 @@ const AppView = {
     // The panel is up for this very entry (a sheet pushed over it, closed
     // with Back): the address stays the item's.
     if (AppView._panelAddressIsUp(stamp.slug) && AppView._panelAddress.to === here) return false;
-    const item = /^\/app\/([^/?#]+)\/dev\/(issues|changes|proposals|shared|governance)\/\d+(?:\/\d+)?(?:[?#]|$)/.exec(here);
-    const page = /^\/app\/([^/?#]+)\/(workshop|board|dev)(?:[?#]|$)/.exec(stamp.from);
-    if (!item || !page || item[1] !== page[1] || page[1] !== encodeURIComponent(stamp.slug)) {
+    if (!AppView._panelStampFits(stamp, here)) {
       AppView._dropPanelAddressStamp();
       return false;
     }
@@ -14507,6 +14573,61 @@ const AppView = {
       window.history.replaceState(state, '', stamp.from);
     } catch { return false; }
     return true;
+  },
+  /**
+   * A RELOAD OF THE PANEL'S ADDRESS (7 Dec 2026). "states in workshop are
+   * not properly being resaved across refreshes": the entry a reload lands
+   * on still carries the panel's stamp, but the router read only its
+   * address and drew the item's whole page, and Back from there found a
+   * Workshop that had never held the row, so its place beside the list was
+   * an empty New chat.
+   *
+   * Run by App.restoreFromHash on the document's first route, before it
+   * reads the address. Where the stamp fits its entry (_panelStampFits),
+   * names its row, and the window has room for the panel, the entry is
+   * rewritten to the page's own address in place, as a traversal's is
+   * (_leavePanelAddress), and the row waits for the Workshop
+   * (_takeResumedPanel), which opens it beside the list as its own press
+   * would: its Back claim and the item's address go on top of this entry.
+   *
+   * The rest of the entry's state is kept, the dismissible record's id
+   * (lib/back-stack.ts) above all. This document never made that record, so
+   * the Back that closes the reopened panel passes straight through it to
+   * the page below, at the same address: one press, as before the reload.
+   *
+   * Anywhere else (a narrow window, a stamp from before rows were named, a
+   * stamp that does not fit) nothing changes: the item's own page, whose
+   * route takes the stamp off (renderDevView, _dropPanelAddressStamp). A
+   * link carries no state, so a shared or pasted address is never moved.
+   */
+  _resumePanelAddress() {
+    if (typeof window === 'undefined' || !window.history || AppView._panelAddress) return false;
+    let state = null;
+    try { state = window.history.state; } catch { return false; }
+    const stamp = state && typeof state === 'object' ? state[AppView.PANEL_ADDRESS_STATE_KEY] : null;
+    if (!stamp || typeof stamp !== 'object') return false;
+    const ref = AppView._panelStampRef(stamp.ref);
+    if (!ref || !AppView._panelStampFits(stamp, AppView._hereAddress())) return false;
+    let wide = false;
+    try { wide = !!window.matchMedia && window.matchMedia(AppView.PANEL_SIDE_QUERY).matches; } catch { wide = false; }
+    if (!wide) return false;
+    try {
+      const next = { ...state };
+      delete next[AppView.PANEL_ADDRESS_STATE_KEY];
+      window.history.replaceState(next, '', stamp.from);
+    } catch { return false; }
+    AppView._resumedPanel = { slug: stamp.slug, ref, at: Date.now() };
+    return true;
+  },
+  // The Workshop of `slug`, mounted where its panel can be drawn: the row a
+  // reload left for it (_resumePanelAddress), taken once. Null for another
+  // project, or once it has waited longer than PANEL_RESUME_TTL_MS.
+  _takeResumedPanel(slug) {
+    const waiting = AppView._resumedPanel;
+    if (!waiting || !slug || waiting.slug !== slug) return null;
+    AppView._resumedPanel = null;
+    if (Date.now() - waiting.at > AppView.PANEL_RESUME_TTL_MS) return null;
+    return { kind: waiting.ref.kind, id: waiting.ref.id };
   },
   // An item's page opened on the panel's address (a reload of it) keeps the
   // entry, so the stamp comes off: a later traversal onto it is the page's.
@@ -15342,9 +15463,16 @@ const AppView = {
   // change for it (up for a vote or merging), a session that is not quiet
   // (_quietFor), a claim younger than STALL_DAYS, or Homeroom bot on it. An
   // old claim, an assignee alone, or only closed or quiet sessions is not.
+  // 7 Dec 2026 (#7501): a request whose own standing is a change's stage
+  // (being checked, up for a vote, going live) is being worked on whatever
+  // `in_progress` still says: the server's row already says a change exists,
+  // so a stale `in_progress`, or a change row not read yet, cannot put the
+  // request back in Needs you as "Take a look".
   _issueLiveWork(it, now = Date.now()) {
     if (!it) return false;
     if (AppView._botOn(it)) return true;
+    const standing = AppView._issueStanding(it);
+    if (standing && (standing.stage === 'checking' || standing.stage === 'up_for_vote' || standing.stage === 'going_live')) return true;
     const ip = it.in_progress || null;
     if (!ip) return false;
     const sessions = Array.isArray(ip.sessions) ? ip.sessions.filter(Boolean) : [];
@@ -32172,6 +32300,7 @@ const AppView = {
 
     if (!bridge.current()) return;
     const active = info.grant && info.grant.status === 'active';
+    const picturesAllowed = !!(info.grant && info.grant.picturesAllowed);
 
     // Read-only usage meter (issue #655) — never opens the consent
     // dialog. Both spend buckets are summed because the proxy's cap
@@ -32186,19 +32315,38 @@ const AppView = {
         spentCentsToday:
           (info.grant.spentTodayCents || 0) + (info.grant.byokSpentTodayCents || 0),
         dailyCapCents: info.grant.dailyCapCents,
+        picturesAllowed,
       });
       return;
     }
 
     const current = active
-      ? { granted: true, dailyCapCents: info.grant.dailyCapCents, allowByok: info.grant.allowByok }
+      ? {
+        granted: true,
+        dailyCapCents: info.grant.dailyCapCents,
+        allowByok: info.grant.allowByok,
+        picturesAllowed,
+      }
       : { granted: false };
-    if (type === 'get-access' || active) {
+    if (type === 'get-access') {
+      reply(current);
+      return;
+    }
+    // Pictures are a separate agreement: a grant made before they existed
+    // covers text only, so an app asking for pictures re-opens the dialog
+    // (prefilled with what the grant already says) rather than replying at
+    // once. An app that never asks for pictures is never asked again.
+    const needsPictures = active && !!data.pictures && !picturesAllowed;
+    if (active && !needsPictures) {
       reply(current);
       return;
     }
 
-    const decision = await AppView.showLlmConsentModal(info);
+    const decision = await AppView.showLlmConsentModal(info, {
+      pictures: data.pictures ? PlatformI18n.t('changes:dialog.llm.pictures') : null,
+      dailyCapCents: active ? info.grant.dailyCapCents : null,
+      allowByok: active ? info.grant.allowByok : null,
+    });
     if (!bridge.current()) return;
     if (!decision) {
       reply({ granted: false, declined: true });
@@ -32224,6 +32372,7 @@ const AppView = {
         granted: true,
         dailyCapCents: j.grant.dailyCapCents,
         allowByok: j.grant.allowByok,
+        picturesAllowed: !!j.grant.picturesAllowed,
       });
     } catch (err) {
       reply(null, PlatformI18n.t('changes:bridge.saveNetwork'));
@@ -32738,7 +32887,8 @@ const AppView = {
   _llmModalEl: null,
   /** The open dialog's resolver, so its card's buttons can dispatch by name. */
   _llmConsentSettle: null,
-  showLlmConsentModal(info) {
+  showLlmConsentModal(info, options) {
+    const opts = options || {};
     return new Promise((resolve) => {
       // Recreate the element on every open so listeners from a prior
       // dialog don't accumulate on the reused node.
@@ -32759,7 +32909,9 @@ const AppView = {
       const realAppName = info.app?.name || info.app?.slug || '';
       const appName = realAppName || PlatformI18n.t('changes:dialog.llm.fallbackApp');
       const suggested = info.llm?.suggestedCapCents ?? null;
-      const prefillCents = suggested ?? info.defaultCapCents ?? 100;
+      // Re-asking for an existing grant keeps the cap and BYOK choice it
+      // already has; a first consent uses the app's suggestion as before.
+      const prefillCents = opts.dailyCapCents ?? suggested ?? info.defaultCapCents ?? 100;
       // Zero is intentional for an unverified account with no key of its
       // own; never coerce it to the historical $25 fallback.
       const parsedMax = Number(info.maxCapCents);
@@ -32775,6 +32927,9 @@ const AppView = {
         // The title is a sentence: with no real name it has its own wording.
         appUnnamed: !realAppName,
         purpose: info.llm?.purpose ? String(info.llm.purpose) : null,
+        // One sentence, only when the app asked for pictures (new grant or a
+        // re-ask): the dialog's one job is still whether this app may use AI.
+        pictures: opts.pictures ? String(opts.pictures) : null,
         intro: byokOnly
           ? (realAppName
             ? PlatformI18n.t('changes:dialog.llm.introOwnKey', { app: realAppName })
@@ -32794,7 +32949,7 @@ const AppView = {
             // before), never the included one.
             byok: info.hasOwnKey
               ? {
-                checked: byokOnly,
+                checked: typeof opts.allowByok === 'boolean' ? opts.allowByok : byokOnly,
                 label: byokOnly
                   ? PlatformI18n.t('changes:dialog.llm.ownKeyRequired')
                   : PlatformI18n.t('changes:dialog.llm.ownKeyFallback'),

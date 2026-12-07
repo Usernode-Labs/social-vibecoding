@@ -736,12 +736,107 @@ test('release stalls: a merged change of Homeroom itself reads Going live while 
   assert.equal(r.cardOf(l.entryTask(done(brief))), 'done', 'live: Done');
   assert.equal(r.tagOf(l.entryTask(done(brief))), null, 'live: its tick');
 
+  // 7 Dec 2026 (R#7471): a request whose change merged and is going live is
+  // In progress, "Going live", like its change, never rule 2b's "Take a
+  // look". Since #7501 its standing alone is live work (_issueLiveWork), so
+  // it is never "not started"; `goingLive` gives it its change's own word
+  // rather than "Making". The brief is AppView's own, off the request's
+  // standing.
+  const AppView = appViewOnce();
+  const issue = (standing) => ({
+    number: 71, title: 'Auto-generate titles', state: 'open', user: 'evan', created_by_username: 'evan', labels: [],
+    createdAt: '2026-12-07T10:00:00Z', updatedAt: '2026-12-07T12:33:00Z',
+    in_progress: { sessions: [{ id: 16084, status: 'merged' }], claims: [] },
+    standing: { stage: standing, why: null, line: null, whoseMove: null, since: null, mine: true },
+  });
+  const going = AppView._workshopBrief('issue', issue('going_live'), null);
+  assert.equal(going.goingLive, true, 'the request brief carries it from the standing');
+  assert.equal(going.live, true, 'its going_live standing is live work (#7501, _issueLiveWork)');
+  const request = (b) => ({ key: 'k', entry: { key: 'k', col: 'issues', row: { t: 'card', key: 'k', card: {}, brief: b }, thread: 'r:71', ref: null }, line: null, end: { kind: 'row' } });
+  const shopRequest = l.entryTask(request({ ...going, mine: true }));
+  assert.deepEqual({ ...shopRequest }, { stage: 'almost', word: r.GOING_LIVE_WORD, yours: true });
+  assert.equal(r.cardOf(shopRequest), 'progress', 'In progress, not Needs you');
+  assert.deepEqual(r.tagOf(shopRequest), r.tagOf(shopGoing), '"Going live", as its change reads');
+  assert.equal(say(r.tagOf(shopRequest)), 'Going live');
+  // Any other standing keeps today's reading: with no live work, yours and not started.
+  for (const stage of ['live', 'up_for_vote', 'building']) {
+    assert.equal(AppView._workshopBrief('issue', issue(stage), null).goingLive, undefined, stage);
+  }
+  const notStarted = l.entryTask(request({ ...AppView._workshopBrief('issue', issue('live'), null), mine: true }));
+  assert.equal(notStarted.stage, 'notStarted', 'rule 2b itself is unchanged');
+
   // Where the brief and the Done rows read it.
   const appView = read('public/js/app-view.js');
+  assert.match(appView, /\.\.\.\(standing && standing\.stage === 'going_live' \? \{ goingLive: true \} : \{\}\),/);
   assert.match(appView, /it\.release_failed === true \? 'failed'\s*: \(it\.deployment_state === 'deploying' \|\| it\.deployment_state === 'stalled'\) \? 'going' : null/);
   const boardList = read('frontend/src/features/dev-board/list/board-list.tsx');
   assert.match(boardList, /mark\(withTag\(item\.line, sayTag\), 'done'/);
   assert.match(boardList, /\.\.\.standing\(groups\.done\.filter\(goingLive\), 'review'\)/, 'the Workshop takes a going-live row out of Done into In progress');
   assert.match(boardList, /groups\.done\.filter\(\(item\) => !goingLive\(item\)\)/);
   assert.match(read('src/routes/votes.js'), /if \(releaseWatch\.ESCALATED\.has\(stall\.phase\)\) row\.release_failed = true;/);
+});
+
+// #7501: a request filed on the platform where Homeroom bot will take it is
+// In progress ("Waiting its turn") from its first paint, never Needs you
+// ("Take a look"); and a request whose own standing is a change's stage is
+// being worked on whatever `in_progress` says. Both rest on the one decider,
+// _issueLiveWork, that the Workshop's brief carries into entryTask.
+test('#7501: a filed request the bot took reads waiting its turn, so the List puts it In progress', () => {
+  const workState = require('../src/services/work-state');
+  const AppView = appViewOnce();
+  const at = '2026-12-07T12:00:00.000Z';
+  const l = loadTsx('frontend/src/features/dev-board/list/model.ts');
+  const brief = (extra = {}) => ({ kind: 'request', noun: 'request', n: 9, by: '', mine: false, requested: false, category: '', replies: 0, linked: [], closed: [], stage: 'request', at: 0, ago: '', tags: [], vote: null, ...extra });
+  const item = (col, b) => ({ key: 'k', entry: { key: 'k', col, row: { t: 'card', key: 'k', card: {}, brief: b }, thread: 'r:9', ref: null }, line: null, end: { kind: 'row' } });
+
+  // The queue row owePlatformFiling leaves: reason 'new', enqueued now.
+  const queued = workState.derive({ queue_id: 1, enqueued_at: at, queue_reason: 'new', queue_priority: 1 });
+  assert.equal(queued.stage, 'reading');
+  assert.equal(queued.line.code, 'queued', 'waiting its turn, not "Not read yet"');
+  const issue = { standing: { stage: queued.stage, line: queued.line, since: queued.since } };
+  assert.ok(AppView._botOn(issue), 'the bot is on it');
+  assert.equal(AppView._issueLiveWork(issue), true, 'being made');
+  const mine = l.entryTask(item('issues', brief({ mine: true, live: AppView._issueLiveWork(issue) })));
+  assert.equal(mine.stage, 'making');
+  assert.equal(r.cardOf(mine), 'progress', 'In progress');
+
+  // The bot will not take it: no queue row, nothing started, so Needs you.
+  const waiting = workState.derive({ enqueued_at: at });
+  assert.equal(waiting.stage, 'reading');
+  assert.equal(waiting.line.code, 'waiting');
+  const kept = { standing: { stage: waiting.stage, line: waiting.line, since: waiting.since } };
+  assert.equal(AppView._botOn(kept), null);
+  assert.equal(AppView._issueLiveWork(kept), false);
+  const notStarted = l.entryTask(item('issues', brief({ mine: true, live: false })));
+  assert.equal(notStarted.stage, 'notStarted');
+  assert.equal(r.cardOf(notStarted), 'needs');
+  assert.equal(say(r.tagOf(notStarted)), message('messages:ai.pill.needsYou'));
+});
+
+test('#7501: a request whose standing is a change stage is being worked on with no in_progress', () => {
+  const AppView = appViewOnce();
+  const l = loadTsx('frontend/src/features/dev-board/list/model.ts');
+  const brief = (extra = {}) => ({ kind: 'request', noun: 'request', n: 7495, by: '', mine: true, requested: true, category: '', replies: 0, linked: [], closed: [], stage: 'request', at: 0, ago: '', tags: [], vote: null, ...extra });
+  const item = (col, b) => ({ key: 'k', entry: { key: 'k', col, row: { t: 'card', key: 'k', card: {}, brief: b }, thread: 'r:7495', ref: null }, line: null, end: { kind: 'row' } });
+
+  // Reproduce the stale row: a work_state push moves its standing to the
+  // change's stage while in_progress stays as it was loaded (null here).
+  const row = { number: 7495, standing: null, in_progress: null };
+  AppView._ghIssues = [row];
+  AppView._applyWorkStatePush({
+    type: 'work_state', appSlug: 'demo-app', appId: 1,
+    item: { kind: 'request', issueNumber: 7495 }, state: { stage: 'up_for_vote' },
+  });
+  assert.equal(row.standing.stage, 'up_for_vote', 'the push moved the row');
+
+  for (const stage of ['checking', 'up_for_vote', 'going_live']) {
+    row.standing = { stage };
+    assert.equal(AppView._issueLiveWork(row), true, stage);
+    const task = l.entryTask(item('issues', brief({ live: AppView._issueLiveWork(row) })));
+    assert.equal(task.stage, 'making', stage);
+    assert.equal(r.cardOf(task), 'progress', `${stage}: never Needs you as Take a look`);
+    assert.notEqual(say(r.tagOf(task)), message('messages:ai.pill.needsYou'), stage);
+  }
+  row.standing = { stage: 'reading', line: { code: 'waiting' } };
+  assert.equal(AppView._issueLiveWork(row), false, 'waiting to be read is not being worked on');
 });

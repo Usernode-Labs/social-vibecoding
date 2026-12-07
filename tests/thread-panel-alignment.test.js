@@ -99,8 +99,19 @@ test('the jump-down arrow keeps to the card column beside the timeline', () => {
   // renders JumpToLatest in a TranscriptOverlay). Insetting it by the rail's
   // width centres the arrow over the reply box, not over the rail too.
   const wide = blocks(CSS, '@container thread-page (min-width: 888px)');
-  const foot = /\.dev-request-sheet > :is\(\.messages-composer, \[data-transcript-overlay="foot"\], \.messages-status-line\) \{\s+margin-inline-end: calc\(var\(--thread-rail-w\) \+ var\(--thread-rail-gap\)\);/;
+  const foot = /\.dev-request-sheet > :is\(\.messages-composer, \[data-transcript-overlay="foot"\], \.messages-status-line\) \{\s+margin-inline-end: calc\(var\(--thread-gutter, 0px\) \+ var\(--composer-end\)\);/;
   assert.ok(wide.some((b) => foot.test(b.body)), 'the wide foot rule insets the arrow\'s overlay');
+  // 7 Dec 2026: the cards' scroller keeps the page's gutter as padding (12px
+  // beside the Workshop's list), so the box's end margin is that gutter and
+  // the timeline's column, as the typing line's is. The timeline's column
+  // alone left the box 12px past the cards above it.
+  const ends = wide.map((b) => b.body.match(/\.dev-request-sheet > :is\(\.messages-composer, \[data-transcript-overlay="foot"\], \.messages-status-line\) \{([^}]*)\}/)).filter(Boolean).map((m) => m[1]);
+  assert.ok(ends.length, 'a wide block sets the foot\'s end margin');
+  for (const body of ends) {
+    assert.match(body, /margin-inline-end: calc\(var\(--thread-gutter, 0px\) \+ [^;]+\);/, 'the foot\'s end margin starts with the page\'s gutter');
+    assert.doesNotMatch(body, /margin-inline-end: calc\(var\(--thread-rail-w\) \+ var\(--thread-rail-gap\)\);/, 'not the timeline\'s column alone');
+  }
+  assert.match(CSS, /--composer-end: calc\(var\(--thread-rail-w\) \+ var\(--thread-rail-gap\)\);/, 'the timeline\'s column is the rest of it');
   // `.messages-jump` named no element; only Messages' jump-to-present link remains.
   assert.doesNotMatch(CSS, /\.messages-jump(?![\w-])/, 'no rule selects a `.messages-jump` class');
 });

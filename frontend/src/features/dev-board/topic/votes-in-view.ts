@@ -103,6 +103,16 @@ export function votesScrollDelta({ cardTop, scrollerTop, headerBottom = null, ga
 const LET_GO = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
 
 /**
+ * 7 Dec 2026 (bug 03): the one hold on each scroller. The top's and the
+ * Votes card's held the same scroller for the whole HOLD_MS, each putting it
+ * back on every scroll: about 200 writes, and the card's, listening second,
+ * won every round. A door's ask is keyed by the change, so the top's guard
+ * (request-head.tsx) did not see it. Now the card's takes over from the
+ * top's whatever the key, and the top's stands aside while the card's is on.
+ */
+const holds = new WeakMap<object, { votes: boolean; release: () => void }>();
+
+/**
  * Bring `card` into view under the change sheet's header and hold it there
  * while the page settles (above). Returns the release. Never throws.
  */
@@ -126,6 +136,7 @@ export function holdVotesInView(card: HTMLElement, { ms = HOLD_MS }: { ms?: numb
     else (scroller as HTMLElement).scrollTop += delta;
   };
   const target: HTMLElement | Window = scroller || window;
+  holds.get(target)?.release();
   const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(() => place()) : null;
   if (resize) {
     const watched = scroller ? [scroller, ...Array.from(scroller.children)] : [card];
@@ -138,7 +149,9 @@ export function holdVotesInView(card: HTMLElement, { ms = HOLD_MS }: { ms?: numb
     target.removeEventListener('scroll', place);
     LET_GO.forEach((type) => doc.removeEventListener(type, release, true));
     window.clearTimeout(timer);
+    if (holds.get(target)?.release === release) holds.delete(target);
   };
+  holds.set(target, { votes: true, release });
   // Another scroll that is not the reader's (the thread's first load putting
   // it back at the top) is put right. The reader's own touch, wheel, press
   // or key, anywhere on the page, ends the hold before it moves anything.
@@ -161,6 +174,9 @@ export function holdTopInView(scroller: HTMLElement | null, { ms = HOLD_MS }: { 
   if (typeof window === 'undefined') return () => {};
   const el = scroller && scroller.isConnected ? scroller : null;
   if (!el) return () => {};
+  // The Votes card a door asked for is held here already: it stays.
+  if (holds.get(el)?.votes) return () => {};
+  holds.get(el)?.release();
   const doc = el.ownerDocument || document;
   let done = false;
   const place = () => {
@@ -176,7 +192,9 @@ export function holdTopInView(scroller: HTMLElement | null, { ms = HOLD_MS }: { 
     el.removeEventListener('scroll', place);
     LET_GO.forEach((type) => doc.removeEventListener(type, release, true));
     window.clearTimeout(timer);
+    if (holds.get(el)?.release === release) holds.delete(el);
   };
+  holds.set(el, { votes: false, release });
   // Another scroll that is not the reader's (the thread's first load, a card
   // landing above) is put back. The reader's own touch, wheel, press or key
   // ends the hold before it moves anything.

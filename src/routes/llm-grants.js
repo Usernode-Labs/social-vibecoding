@@ -71,6 +71,7 @@ function grantJson(row) {
     status: row.status,
     dailyCapCents: Number(row.daily_cap_cents),
     allowByok: !!row.allow_byok,
+    picturesAllowed: !!row.pictures_allowed_at,
     spentTodayCents: row.spent_today_cents != null ? Number(row.spent_today_cents) : 0,
     byokSpentTodayCents: row.byok_spent_today_cents != null ? Number(row.byok_spent_today_cents) : 0,
     createdAt: row.created_at,
@@ -117,7 +118,7 @@ function llmGrantsRoutes(config) {
     try {
       const { rows } = await pool.query(
         `SELECT g.app_id, g.user_id, g.status, g.daily_cap_cents, g.allow_byok,
-                g.created_at, g.revoked_at,
+                g.pictures_allowed_at, g.created_at, g.revoked_at,
                 a.name AS app_name, a.slug AS app_slug,
                 u.total_cost_cents AS spent_today_cents,
                 u.byok_cost_cents  AS byok_spent_today_cents
@@ -185,15 +186,16 @@ function llmGrantsRoutes(config) {
       const capCents = v.capCents ?? Math.min(DEFAULT_CAP_CENTS, capacity.maxCapCents);
 
       const { rows } = await pool.query(
-        `INSERT INTO app_llm_grants (app_id, user_id, status, daily_cap_cents, allow_byok)
-         VALUES ($1, $2, 'active', $3, $4)
+        `INSERT INTO app_llm_grants (app_id, user_id, status, daily_cap_cents, allow_byok, pictures_allowed_at)
+         VALUES ($1, $2, 'active', $3, $4, NOW())
          ON CONFLICT (app_id, user_id) DO UPDATE SET
            status = 'active',
            daily_cap_cents = EXCLUDED.daily_cap_cents,
            allow_byok = EXCLUDED.allow_byok,
+           pictures_allowed_at = NOW(),
            revoked_at = NULL,
            updated_at = NOW()
-         RETURNING app_id, user_id, status, daily_cap_cents, allow_byok, created_at, revoked_at`,
+         RETURNING app_id, user_id, status, daily_cap_cents, allow_byok, pictures_allowed_at, created_at, revoked_at`,
         [app.id, req.user.id, capCents, !!allowByok]
       );
       invalidateGrant(app.id, req.user.id);
@@ -267,7 +269,7 @@ function llmGrantsRoutes(config) {
       const { rows } = await pool.query(
         `UPDATE app_llm_grants SET ${sets.join(', ')}
           WHERE app_id = $1 AND user_id = $2
-          RETURNING app_id, user_id, status, daily_cap_cents, allow_byok, created_at, revoked_at`,
+          RETURNING app_id, user_id, status, daily_cap_cents, allow_byok, pictures_allowed_at, created_at, revoked_at`,
         params
       );
       if (!rows[0]) return res.status(404).json({ error: 'No grant for this app' });
@@ -326,7 +328,7 @@ function llmGrantsRoutes(config) {
       // the bridge's read-only usage query from this same bootstrap.
       const { rows: grantRows } = await pool.query(
         `SELECT g.app_id, g.user_id, g.status, g.daily_cap_cents, g.allow_byok,
-                g.created_at, g.revoked_at,
+                g.pictures_allowed_at, g.created_at, g.revoked_at,
                 u.total_cost_cents AS spent_today_cents,
                 u.byok_cost_cents  AS byok_spent_today_cents
            FROM app_llm_grants g

@@ -70,6 +70,29 @@ test('one row a thread: a request yields to its change or session, and only then
   assert.deepEqual(m.restOf(cols({ inprogress: [{ t: 'divider', key: 'd' }, { t: 'archived', key: 'archived', rows: [] }] }), 'inprogress').map((r) => r.t), ['archived']);
 });
 
+// 7 Dec 2026 (R#7471): Evan's own request read "Take a look" in Needs you
+// while the change that closes it was going live. The merged change waits in
+// the Done column; the request stays open until the close watcher's second
+// look, and was drawn as a row of its own beside it.
+test('one row a thread: a merged change going live covers its still-open request', () => {
+  const m = loadTsx(MODEL);
+  const entries = m.entriesOf(cols({
+    issues: [request(71, { mine: true, live: false }), request(72), request(73), request(74)],
+    done: [
+      merged(9154, 54, { closed: [71], release: 'going' }),
+      merged(9155, 55, { closed: [72], release: 'failed' }),
+      merged(9156, 56, { closed: [73] }),
+    ],
+  }));
+  assert.deepEqual(m.onePerThread(entries).map((e) => e.key), ['issue:73', 'issue:74', 'merged:9154', 'merged:9155', 'merged:9156'],
+    'going live or failed, the change speaks for the thread; once live, or with no change, the request is its own row');
+  const g = m.groupAll({ entries, needs: [] });
+  assert.deepEqual(keys(g.backlog), ['issue:73', 'issue:74'], 'R#71 is not drawn as nobody having started it');
+  assert.deepEqual(keys(g.done), ['merged:9154', 'merged:9155', 'merged:9156'], 'the list moves the going-live one to In progress (board-list.tsx goingLive)');
+  // Only a release in flight covers: the narrow rule, not any Done change.
+  assert.match(read(MODEL), /if \(b\.release === 'going' \|\| b\.release === 'failed'\) for \(const n of b\.closed \|\| \[\]\) covered\.add\(Number\(n\)\);/);
+});
+
 test('the groups: the tab\'s Needs you first, then the board\'s own votes, hand-backs, and the rest', () => {
   const m = loadTsx(MODEL);
   const entries = m.entriesOf(cols({
@@ -268,7 +291,7 @@ test('the empty box beside the list draws the same resize handle an open item ha
   const workshopSrc = read(WORKSHOP);
   // 4 Dec 2026: or over the Workshop, where there is no room beside it and New chat was asked for (`chatShown`).
   assert.match(workshopSrc, /const chatShown = \(chatBeside \|\| chatOver\) && pageShown;/);
-  assert.match(workshopSrc, /\{chatShown && !\(sideOpen && sideItem\)\n\s+\? \(botId && slug \? <BesideChat botId=\{botId\} slug=\{slug\} at=\{chatAt\} over=\{!chatBeside\} \/> : signedIn \? null : chatBeside \? <BesideEmpty \/> : null\)\n\s+: null\}/,
+  assert.match(workshopSrc, /\{chatShown && !\(sideOpen && sideItem\)\n\s+\? \(botId && slug \? <BesideChat botId=\{botId\} slug=\{slug\} at=\{chatAt\} over=\{!chatBeside\} arrived=\{arrivedRoot\} onArrivedSettled=\{\(\) => setArrivedRoot\(null\)\} \/> : signedIn \? null : chatBeside \? <BesideEmpty \/> : null\)\n\s+: null\}/,
     'the place beside the list is drawn only while the project page is shown: the chat, or a guest\'s empty box');
   assert.match(workshopSrc, /const pageShown = useVisibility\('app-view', true\);/, 'the same flag the panel goes with');
 

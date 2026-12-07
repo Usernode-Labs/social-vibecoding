@@ -1,3 +1,4 @@
+import type { PinAnchor } from '../artifact/frame-doc';
 import type { ReleaseOutlook } from '../../lib/release-eta';
 import type { WorkState, WorkWords } from '../../lib/work-state';
 import type { UnreadMark } from './unread-anchor';
@@ -36,6 +37,8 @@ export interface DesignPin {
   y: number;
   /** 20 Nov 2026 (live-draft review, K): the artifact it is pinned on; none means the thread's first. */
   artifactId?: number;
+  /** 7 Dec 2026: the element the pin is on, by its path from body, and the spot inside its box, so a page that reflows keeps it. */
+  anchor?: PinAnchor;
   element?: { tag: string; id: string; text: string };
 }
 

@@ -462,14 +462,20 @@ function withPanel(win, fn, slug) {
   const wasPanel = AppView._devTopicInPanel;
   const wasAddress = AppView._panelAddress;
   const wasProposal = AppView._topicProposal;
+  const wasRow = AppView._panelRow;
+  const wasResumed = AppView._resumedPanel;
   AppView._devTopicInPanel = true;
   AppView._panelAddress = null;
+  AppView._panelRow = null;
+  AppView._resumedPanel = null;
   try {
     return withWindow(win, () => fn(app), app);
   } finally {
     AppView._devTopicInPanel = wasPanel;
     AppView._panelAddress = wasAddress;
     AppView._topicProposal = wasProposal;
+    AppView._panelRow = wasRow;
+    AppView._resumedPanel = wasResumed;
   }
 }
 
@@ -482,7 +488,8 @@ test('#6110: the panel writes its item\'s own address in place, and the page\'s 
     assert.equal(win.entries[0].url.href, `${ORIGIN}/app/garden/dev/issues/12?ws=needs`, 'the request\'s own address, as openTopic writes it');
     assert.deepEqual(win.entries[0].state[KEY], { slug: 'garden', tab: 'needs', from: 'status' }, 'the entry still names its place');
     assert.equal(win.entries[0].state.__unDismissId, 'x:1', 'and keeps whatever else it carried');
-    assert.deepEqual(win.entries[0].state[PANEL_KEY], { slug: 'garden', from: '/app/garden/workshop?ws=needs' });
+    assert.deepEqual(win.entries[0].state[PANEL_KEY], { slug: 'garden', from: '/app/garden/workshop?ws=needs', ref: { kind: 'issue', id: 12 } },
+      'the page it replaced, and the row it was opened on');
     assert.deepEqual(AppView._panelAddress, { slug: 'garden', from: '/app/garden/workshop?ws=needs', to: '/app/garden/dev/issues/12?ws=needs' });
 
     // The page is still the page: a place press pushes its entry.
@@ -496,6 +503,7 @@ test('#6110: the panel writes its item\'s own address in place, and the page\'s 
     assert.equal(win.entries[0].url.href, `${ORIGIN}/app/garden/dev/changes/77/51?ws=needs`, '#4367/#6718: a change with a pull request by its number, then its own id');
     assert.equal(AppView._panelAddress.from, '/app/garden/workshop?ws=needs');
     assert.equal(win.entries[0].state[PANEL_KEY].from, '/app/garden/workshop?ws=needs');
+    assert.deepEqual(win.entries[0].state[PANEL_KEY].ref, { kind: 'proposal', id: 51 }, 'the row now open');
 
     // ✕: the page's address, with its ?ws=, and the stamp gone.
     assert.equal(AppView._restorePanelAddress(), true);
@@ -528,7 +536,7 @@ test('#6110: an address that moved on is not put back, and a place press while t
     assert.equal(AppView._pushWorkshopTab('garden', 'workshop', 'needs'), true);
     assert.equal(win.entries.length, 2);
     assert.deepEqual(win.entries[0].state[KEY], { slug: 'garden', tab: 'workshop', from: null });
-    assert.deepEqual(win.entries[0].state[PANEL_KEY], { slug: 'garden', from: '/app/garden/workshop' });
+    assert.deepEqual(win.entries[0].state[PANEL_KEY], { slug: 'garden', from: '/app/garden/workshop', ref: { kind: 'proposal', id: 51 } });
     // The panel goes with the tab, and the new entry gets the page's address.
     assert.equal(AppView._restorePanelAddress(), true);
     assert.equal(win.entries[1].url.pathname, '/app/garden/workshop');
@@ -548,7 +556,7 @@ test('#6110: an address that moved on is not put back, and a place press while t
   });
 });
 
-test('#6110: Back onto the entry shows the page it was; a reload is the item\'s page', () => {
+test('#6110: Back onto the entry shows the page it was; a reload is read on the document\'s first route', () => {
   const win = fakeWindow('/app/garden/workshop?ws=needs');
   win.entries[0].state = { [KEY]: { slug: 'garden', tab: 'needs', from: 'status' } };
   withPanel(win, () => {
@@ -589,8 +597,9 @@ test('#6110: Back onto the entry shows the page it was; a reload is the item\'s 
       assert.equal(PANEL_KEY in odd.entries[0].state, false, 'the stamp is dropped');
     });
   }
-  // A reload never comes through the traversal: the router opens the item's
-  // page from its address, and the page takes the stamp off its entry.
+  // A reload never comes through the traversal: the router's first pass
+  // reads the stamp (the next test), and an item's page drawn on the entry
+  // takes the stamp off it.
   const reload = fakeWindow('/app/garden/dev/issues/12?ws=needs');
   reload.entries[0].state = { [PANEL_KEY]: { slug: 'garden', from: '/app/garden/workshop?ws=needs' }, [KEY]: { slug: 'garden', tab: 'needs', from: null } };
   withPanel(reload, () => {
@@ -603,9 +612,154 @@ test('#6110: Back onto the entry shows the page it was; a reload is the item\'s 
   assert.match(route, /_routeFromHash\(\) \{\n\s*if \(typeof AppView !== 'undefined'\) AppView\._leavePanelAddress\?\.\(\);/,
     'before the router reads the address');
   assert.match(APP_VIEW, /else AppView\._devTopicInPanel = false;\n\s*if \(subTab === 'topic'\) AppView\._dropPanelAddressStamp\(\);/,
-    'a topic page on the panel\'s address (a reload of it) takes the stamp off');
-  assert.match(route, /\} else if \(sec === 'issues' && parts\[4\]\) \{\s*subTab = 'topic';/, 'a reload of dev/issues/<n> is the request\'s page');
+    'a topic page on the panel\'s address (a reload of it on a narrow window) takes the stamp off');
+  assert.match(route, /\} else if \(sec === 'issues' && parts\[4\]\) \{\s*subTab = 'topic';/, 'a link to dev/issues/<n> is the request\'s page');
   assert.match(route, /\} else if \(sec === 'changes' && App\._changeNumber\(parts\[4\]\)\) \{\s*subTab = 'topic';/, 'and dev/changes/<N> the change\'s');
+});
+
+// 7 Dec 2026: "states in workshop are not properly being resaved across
+// refreshes ... it lost the thread sidebar state. Then I could go back, but
+// it then lost what thread I was on." A reload of the panel's entry drew the
+// item's whole page, and Back found a Workshop that had never held the row.
+// The entry is the Workshop again, with that row waiting to open beside its
+// list, where the window has room for it.
+function sized(win, wide) {
+  win.matchMedia = (query) => ({ matches: wide && query === AppView.PANEL_SIDE_QUERY });
+  return win;
+}
+
+test('7 Dec 2026: a reload of the panel\'s entry is the Workshop with the row beside its list; a narrow window keeps the item\'s page', () => {
+  // What a reload of Evan's tab stood on: PR#7467's row open beside the
+  // list, drawn as request #7496's page, over the record the panel pushed.
+  const stamped = () => ({
+    [KEY]: { slug: 'garden', tab: 'all', from: null },
+    __unDismissDepth: 0,
+    __unDismissId: 'olddoc:1',
+    [PANEL_KEY]: { slug: 'garden', from: '/app/garden/workshop', ref: { kind: 'proposal', id: 51 } },
+  });
+  const wide = sized(fakeWindow('/app/garden/dev/issues/7496'), true);
+  wide.entries[0].state = stamped();
+  withPanel(wide, () => {
+    assert.equal(AppView._resumePanelAddress(), true);
+    assert.equal(wide.entries.length, 1, 'nothing pushed: a reload is no step');
+    assert.equal(wide.entries[0].url.href, `${ORIGIN}/app/garden/workshop`, 'the page\'s own address, in place');
+    assert.deepEqual(wide.entries[0].state, {
+      [KEY]: { slug: 'garden', tab: 'all', from: null },
+      __unDismissDepth: 0,
+      __unDismissId: 'olddoc:1',
+    }, 'the stamp off, the place and the old record\'s id kept: the Back that closes the reopened panel passes through it');
+    assert.equal(AppView._takeResumedPanel('other'), null, 'not another project\'s Workshop');
+    assert.deepEqual(AppView._takeResumedPanel('garden'), { kind: 'proposal', id: 51 }, 'the row that was open, not the page it drew');
+    assert.equal(AppView._takeResumedPanel('garden'), null, 'taken once');
+    assert.equal(AppView._resumePanelAddress(), false, 'nothing left to read on the entry');
+  });
+
+  // Too long waiting for its Workshop: nothing opens.
+  const late = sized(fakeWindow('/app/garden/dev/issues/7496'), true);
+  late.entries[0].state = stamped();
+  withPanel(late, () => {
+    assert.equal(AppView._resumePanelAddress(), true);
+    AppView._resumedPanel.at -= AppView.PANEL_RESUME_TTL_MS + 1;
+    assert.equal(AppView._takeResumedPanel('garden'), null);
+    assert.equal(AppView._resumedPanel, null, 'and it is gone');
+  });
+  assert.ok(AppView.PANEL_RESUME_TTL_MS >= 60_000, 'long enough for a slow cold boot to mount the Workshop');
+
+  // No room beside the list, a stamp from before rows were named, a stamp
+  // that is not its entry's, or a panel this document wrote: the entry is
+  // left as it is, and the router draws the item's page.
+  const cases = [
+    ['narrow', false, stamped(), null],
+    ['no row', true, { ...stamped(), [PANEL_KEY]: { slug: 'garden', from: '/app/garden/workshop' } }, null],
+    ['a row that is not one', true, { ...stamped(), [PANEL_KEY]: { slug: 'garden', from: '/app/garden/workshop', ref: { kind: 'session', id: 51 } } }, null],
+    ['another project\'s page', true, { ...stamped(), [PANEL_KEY]: { slug: 'other', from: '/app/other/workshop', ref: { kind: 'issue', id: 1 } } }, null],
+    ['not a page', true, { ...stamped(), [PANEL_KEY]: { slug: 'garden', from: 'https://evil.test/app/garden/workshop', ref: { kind: 'issue', id: 1 } } }, null],
+    ['written here', true, stamped(), { slug: 'garden', from: '/app/garden/workshop', to: '/app/garden/dev/issues/7496' }],
+  ];
+  for (const [name, isWide, state, written] of cases) {
+    const win = sized(fakeWindow('/app/garden/dev/issues/7496'), isWide);
+    win.entries[0].state = state;
+    withPanel(win, () => {
+      AppView._panelAddress = written;
+      assert.equal(AppView._resumePanelAddress(), false, name);
+      assert.equal(win.entries[0].url.pathname, '/app/garden/dev/issues/7496', `${name}: the item's address`);
+      assert.deepEqual(win.entries[0].state, state, `${name}: the entry untouched`);
+      assert.equal(AppView._resumedPanel, null, `${name}: nothing waits`);
+    });
+  }
+  // A link carries no state.
+  const link = sized(fakeWindow('/app/garden/dev/issues/7496'), true);
+  withPanel(link, () => {
+    assert.equal(AppView._resumePanelAddress(), false);
+    assert.equal(link.entries[0].url.pathname, '/app/garden/dev/issues/7496');
+  });
+
+  // The router reads it on the document's first route only, before the address.
+  const route = read('public/js/app.js');
+  assert.match(route, /restoreFromHash\(\) \{\n\s*App\._isRestoring = true;\n\s*try \{\n(?:\s*\/\/.*\n)*\s*if \(!App\._panelResumeChecked\) \{\s*App\._panelResumeChecked = true;\s*if \(typeof AppView !== 'undefined'\) AppView\._resumePanelAddress\?\.\(\);\s*\}\s*const rawHash = location\.hash/,
+    'first, once a document');
+  // The same room the Workshop asks for before it opens a row beside its list.
+  const target = read('frontend/src/features/dev-board/workshop/panel-target.ts');
+  assert.match(target, new RegExp(`export const WORKSHOP_SIDE_QUERY = '${AppView.PANEL_SIDE_QUERY.replace(/[()]/g, '\\$&')}';`));
+});
+
+test('7 Dec 2026: the stamp names the row the panel was opened on, and the Workshop takes a reloaded one as it mounts', () => {
+  // PR#7467's row draws request #7496's page: the address is the request's,
+  // the row the change's.
+  const win = fakeWindow('/app/garden/workshop');
+  withPanel(win, () => {
+    AppView._panelRow = { kind: 'proposal', id: 51 };
+    assert.equal(AppView._followPanelAddress('issue', 7496), true);
+    assert.equal(win.entries[0].url.pathname, '/app/garden/dev/issues/7496');
+    assert.deepEqual(win.entries[0].state[PANEL_KEY], { slug: 'garden', from: '/app/garden/workshop', ref: { kind: 'proposal', id: 51 } });
+    // The request's own row next: the same address, a new row.
+    AppView._panelRow = { kind: 'issue', id: 7496 };
+    assert.equal(AppView._followPanelAddress('issue', 7496), true);
+    assert.equal(win.entries.length, 1);
+    assert.deepEqual(win.entries[0].state[PANEL_KEY].ref, { kind: 'issue', id: 7496 });
+    assert.equal(win.entries[0].state[PANEL_KEY].from, '/app/garden/workshop');
+  });
+
+  // The whole reload: the page, the panel's record with the item's address
+  // over it; the reload's first route; the Workshop opening the row again.
+  const tab = fakeWindow('/app/garden/workshop');
+  sized(tab, true);
+  withPanel(tab, () => {
+    tab.entries[0].state = { [KEY]: { slug: 'garden', tab: 'all', from: null } };
+    tab.history.pushState({ ...tab.history.state, __unDismissDepth: 0, __unDismissId: 'olddoc:1' }, '');
+    AppView._panelRow = { kind: 'proposal', id: 51 };
+    AppView._followPanelAddress('issue', 7496);
+    // The reload: a new document, standing on the same entry.
+    AppView._panelAddress = null;
+    AppView._panelRow = null;
+    assert.equal(AppView._resumePanelAddress(), true);
+    const ref = AppView._takeResumedPanel('garden');
+    // The Workshop opens it as a press does: its record, then its page.
+    tab.history.pushState({ ...tab.history.state, __unDismissDepth: 0, __unDismissId: 'newdoc:1' }, '');
+    AppView._panelRow = ref;
+    assert.equal(AppView._followPanelAddress('issue', 7496), true);
+    assert.deepEqual(tab.entries.map((e) => e.url.pathname), ['/app/garden/workshop', '/app/garden/workshop', '/app/garden/dev/issues/7496'],
+      'the page, the reloaded record (passed through by Back, lib/back-stack.ts), and the panel as it was');
+    assert.equal(tab.entries[1].state.__unDismissId, 'olddoc:1');
+    assert.deepEqual(tab.entries[2].state[PANEL_KEY], { slug: 'garden', from: '/app/garden/workshop', ref: { kind: 'proposal', id: 51 } });
+  });
+
+  // The Workshop asks once its project and room are known, after the resets
+  // that clear the panel, and only on a place that draws the panel.
+  const at = WORKSHOP.indexOf("callAppView('_takeResumedPanel', v.slug)");
+  assert.ok(at > WORKSHOP.indexOf('void takeWorkshopPanelItem(slug)'), 'after the column\'s item, so after every reset');
+  const effect = WORKSHOP.slice(WORKSHOP.lastIndexOf('useEffect(() => {', at), at + 400);
+  assert.match(effect, /if \(!v\.slug \|\| !sideWide \|\| !pageShown\) return;\s*if \(tab !== 'workshop' && tab !== 'all' && tab !== 'bot'\) return;/);
+  assert.match(effect, /setSideItem\(\{ kind: ref\.kind, id: Number\(ref\.id\) \}\);/);
+  assert.match(effect, /\}, \[v\.slug, tab, sideWide, pageShown\]\);/);
+  assert.match(WORKSHOP, /const sideOpen = !!sideItem && \(tab === 'workshop' \|\| tab === 'all' \|\| tab === 'bot'\);/, 'the places the panel is drawn on');
+
+  // The row is the one the panel was opened with, carried through the two
+  // pages that draw another item's page in its place.
+  const open = APP_VIEW.slice(APP_VIEW.indexOf('  async openTopicInPanel(kind, id) {'), APP_VIEW.indexOf('  closeTopicPanel(kind, id) {'));
+  assert.match(open, /const row = AppView\._panelRowCarried \|\| \{ kind, id \};\s*AppView\._panelRowCarried = null;\s*AppView\._panelRow = row;/);
+  assert.match(open, /if \(home\) AppView\._panelRowCarried = row;\s*if \(home\) return AppView\._openChangeOnRequest\(home, id, \{ panel: true \}\);/);
+  assert.match(open, /AppView\._panelRowCarried = row;\s*return AppView\.openTopicInPanel\('issue', home\);/);
 });
 
 test('#6110: the panel\'s address is where the side panel opens and closes, and a page opened from it steps on top of the Workshop', () => {

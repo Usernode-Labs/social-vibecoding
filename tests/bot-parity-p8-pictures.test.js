@@ -141,6 +141,29 @@ test('the request: an image-output model through Chat Completions, data collecti
   const dark = pictures.buildImageRequest({ model: 'm/x', prompt: 'p', sourceImage: { contentType: 'image/png', data: png() } });
   assert.equal(dark.messages[0].content[0].text, 'p');
   assert.match(dark.messages[0].content[1].image_url.url, /^data:image\/png;base64,iVBORw0KGgo/);
+  // Request #7503: an app may send several pictures to edit or combine.
+  const two = pictures.buildImageRequest({
+    model: 'm/x', prompt: 'p',
+    sourceImages: [
+      { contentType: 'image/png', data: png() },
+      { contentType: 'image/jpeg', data: Buffer.from([0xff, 0xd8, 0xff, 0xe0]) },
+    ],
+  });
+  assert.equal(two.messages[0].content.length, 3);
+  assert.equal(two.messages[0].content[0].text, 'p');
+  assert.match(two.messages[0].content[1].image_url.url, /^data:image\/png;base64,/);
+  assert.match(two.messages[0].content[2].image_url.url, /^data:image\/jpeg;base64,/);
+});
+
+test('app picture calls use the same rules without the bot\'s likeness line', () => {
+  // A person may edit their own photo, so the app rules and guard leave the
+  // no-real-person's-likeness line out; every other rule stays.
+  assert.doesNotMatch(pictures.APP_CONTENT_RULES, /No real person's likeness/);
+  assert.match(pictures.APP_CONTENT_RULES, /Never draw:/);
+  assert.match(pictures.APP_CONTENT_RULES, /No brand names, logos or trademarks/);
+  assert.deepEqual(pictures.guard('a photo of my wife'), { rule: 'real_people', why: "no real person's likeness" });
+  assert.equal(pictures.guard('a photo of my wife', { ownPhotos: true }), null);
+  assert.equal(pictures.guard('a gory battle', { ownPhotos: true })?.rule, 'gore');
 });
 
 test('the answer: its pictures as data URLs, a model that sends none, and a refusal', async () => {

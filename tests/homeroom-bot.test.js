@@ -1176,6 +1176,75 @@ test('refreshApp owes eligible issues a look, skips busy and unchanged ones, and
   assert.equal(out.removed, 4);
 });
 
+// ── A request filed on the platform (#7501) ──────────────────────────────
+//
+// Filing a request where the bot will take it owes the bot's look in the
+// same step, so its work state is reading/queued from the first paint (In
+// progress, "Waiting its turn") rather than reading/waiting (Needs you,
+// "Take a look") until the refresh queues it 20 seconds later. Where the bot
+// will not take it, nothing is owed and it stays Needs you.
+const SETTINGS_RE = /SELECT key, value FROM platform_settings WHERE key = ANY\(\$1\)/;
+const FILING_APP = { id: 9, slug: 'todo', repo_url: 'https://github.com/usernode-bot/todo' };
+
+function filingPool(events, settingsRows) {
+  return {
+    async query(sql, params) {
+      const s = String(sql);
+      const appended = botEvents(events, s, params);
+      if (appended) return appended;
+      if (SETTINGS_RE.test(s)) return { rows: settingsRows };
+      // The card's path (ensureBotUser): no bot in this fake, so it is skipped
+      // best-effort, after the debt is owed.
+      throw new Error(`unexpected query: ${s.slice(0, 60)}`);
+    },
+  };
+}
+
+test('#7501: filing where the bot will take it owes the look at once, with the 20s settle', async () => {
+  const events = [];
+  const pool = filingPool(events, [{ key: bot.KEY_MODE, value: 'live' }]);
+  const requester = { id: 4, username: 'jo' };
+  const owed = await bot.owePlatformFiling(pool, {
+    app: FILING_APP, issueNumber: 7, requester, issue: { number: 7, title: 'Dark mode for the calendar' },
+  });
+  assert.equal(owed, true);
+  const appended = owedOf(events);
+  assert.equal(appended.length, 1, 'one look owed, in the filing step');
+  assert.equal(appended[0].machine, 'bot-request');
+  assert.equal(appended[0].key, 'request:9:7');
+  assert.deepEqual(
+    [appended[0].payload.reason, appended[0].payload.priority, appended[0].payload.waitMs],
+    ['new', 1, rules.REFRESH_SOON_MS],
+    'the refresh\'s own new-request reason, held for the settle as a queue wait',
+  );
+  assert.equal(appended[0].requestKey, 'filed:9:7', 'keyed by the filing, so a retried create appends once');
+});
+
+test('#7501: filing where the bot will not take it owes nothing: off, paused and verified refusal', async () => {
+  const cases = [
+    ['off', [{ key: bot.KEY_MODE, value: 'off' }], { id: 4, username: 'jo' }],
+    ['paused', [{ key: bot.KEY_MODE, value: 'live' }, { key: bot.KEY_PAUSED_APPS, value: '["todo"]' }], { id: 4, username: 'jo' }],
+    ['verified', [{ key: bot.KEY_MODE, value: 'live' }, { key: bot.KEY_WORKS_FOR, value: 'verified' }],
+      { id: 4, username: 'jo', botVerified: false }],
+  ];
+  for (const [why, settingsRows, requester] of cases) {
+    const events = [];
+    const owed = await bot.owePlatformFiling(filingPool(events, settingsRows), {
+      app: FILING_APP, issueNumber: 7, requester, issue: { number: 7, title: 'T' },
+    });
+    assert.equal(owed, false, why);
+    assert.equal(owedOf(events).length, 0, `${why}: nothing owed, so the request stays Needs you`);
+  }
+});
+
+test('#7501: takesRequest applies the same rule as the refresh to an unverified requester', async () => {
+  const settings = { mode: 'live', pausedApps: [], worksFor: 'verified' };
+  const pool = { async query() { return { rows: [] }; } };
+  assert.equal(await bot.takesRequest(pool, settings, FILING_APP, { id: 4, botVerified: false }), false,
+    'an unverified requester is refused');
+  assert.equal(await bot.takesRequest(pool, settings, FILING_APP, { id: 4, botVerified: true }), true);
+});
+
 test('the everyone moment: what the bot never read live before it went on for everyone waits for something new', async () => {
   const events = [];
   const since = '2026-10-05T00:00:00.000Z';

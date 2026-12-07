@@ -58,6 +58,11 @@ export interface LlmConsentModalView {
   /** The sentence under the title; the BYOK-only branch reads differently. */
   intro: string;
   /**
+   * One sentence about pictures, only when the app asked for them: the app
+   * may send pictures to an AI model and get pictures back.
+   */
+  pictures: string | null;
+  /**
    * `cap` is the ordinary dialog; `blocked` is the amber box that replaces
    * the whole field when no payer is available.
    */

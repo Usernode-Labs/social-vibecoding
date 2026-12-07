@@ -60,6 +60,154 @@ test('the pane reads nothing in its first render, and says it is opening, in wor
   assert.equal(isDesignThread(plus, [{ sender: { bot: false }, metadata: { homeroomBot: { designVersion: 1 } } }]), false, 'only the bot says one');
 });
 
+// ── A page fills the pane; a design is still drawn at its captured size ──
+//
+// 7 Dec 2026: a page the bot wrote (a table, a write-up) is a document, so
+// the pane draws its frame at the stage's whole size with no transform; a
+// designed screen keeps the captured-size frame scaled to fit.
+
+// A React small enough to step through, so the pane's effects (which read
+// the artifact) run. JSX stays real: only the hooks are here.
+function steppingReact() {
+  const slots = [];
+  let cursor = 0;
+  let renderFn = null;
+  let unmounted = false;
+  let scheduled = false;
+  let passive = [];
+  let last = null;
+  const changed = (a, b) => !a || !b || a.length !== b.length || a.some((v, i) => !Object.is(v, b[i]));
+  const slot = (init) => { const i = cursor++; if (!(i in slots)) slots[i] = init(); return slots[i]; };
+  const schedule = () => {
+    if (scheduled || unmounted) return;
+    scheduled = true;
+    queueMicrotask(() => { scheduled = false; if (!unmounted) render(); });
+  };
+  const React = {
+    __esModule: true,
+    useRef: (current) => slot(() => ({ current })),
+    useState(initial) {
+      const s = slot(() => {
+        const state = { value: typeof initial === 'function' ? initial() : initial };
+        state.set = (next) => {
+          const value = typeof next === 'function' ? next(state.value) : next;
+          if (Object.is(value, state.value)) return;
+          state.value = value;
+          schedule();
+        };
+        return state;
+      });
+      return [s.value, s.set];
+    },
+    useMemo(factory, deps) {
+      const s = slot(() => ({ fresh: true, deps: undefined, value: undefined }));
+      if (s.fresh || changed(s.deps, deps)) { s.fresh = false; s.deps = deps; s.value = factory(); }
+      return s.value;
+    },
+    useCallback: (fn, deps) => React.useMemo(() => fn, deps),
+    useEffect(effect, deps) {
+      const s = slot(() => ({ fresh: true, deps: undefined, cleanup: undefined }));
+      if (!s.fresh && !changed(s.deps, deps)) return;
+      s.fresh = false;
+      s.deps = deps;
+      passive.push(() => { if (typeof s.cleanup === 'function') s.cleanup(); s.cleanup = effect(); });
+    },
+    useSyncExternalStore: (_subscribe, get) => get(),
+    memo: (fn) => fn,
+    forwardRef: (fn) => fn,
+  };
+  function render() {
+    cursor = 0;
+    passive = [];
+    last = renderFn();
+    const queued = passive;
+    passive = [];
+    for (const run of queued) run();
+    return last;
+  }
+  return {
+    React,
+    mount(fn) { renderFn = fn; last = render(); return last; },
+    current() { return last; },
+    unmount() { unmounted = true; for (const s of slots) if (s && typeof s.cleanup === 'function') s.cleanup(); },
+  };
+}
+
+function walkTree(node, visit) {
+  if (!node || typeof node !== 'object') return;
+  visit(node);
+  const children = node.props && node.props.children;
+  for (const child of Array.isArray(children) ? children : children != null ? [children] : []) walkTree(child, visit);
+}
+
+function findIn(tree, pred) {
+  let found = null;
+  walkTree(tree, (node) => { if (!found && node.props && pred(node)) found = node; });
+  return found;
+}
+
+async function settle() {
+  for (let i = 0; i < 8; i += 1) await new Promise((resolve) => setImmediate(resolve));
+}
+
+async function drawPane(kind) {
+  const design = {
+    artifactId: 3, artifacts: [{ artifactId: 3 }], kind, rootId: 9, conversationId: 4, state: 'open',
+    number: null, app: null, title: 'Votes this week', surface: 'new', route: null,
+    width: 1280, height: 800, latest: 1, versions: [{ version: 1, author: 'bot', note: null, messageId: null }],
+  };
+  const api = {
+    getDesign: async () => design,
+    getDesignVersion: async () => ({ version: 1, html: '<h2>Votes this week</h2>' }),
+    sendMessage: async () => ({}),
+  };
+  const stepper = steppingReact();
+  const { DesignPane } = loadTsx('frontend/src/features/messages/design-pane.tsx', {
+    stubs: {
+      react: stepper.React,
+      './api': api,
+      './store': { loadReplyThread: () => Promise.resolve(), useMessagesSnapshot: () => ({ thread: null }) },
+      '../detail/detail-card': { DetailActions: () => null, useDetailCard: () => false, useDetailLabel: () => {}, versionWords: () => null },
+      '../design/pictures': { inlinePictures: async (html) => html },
+      '../../lib/i18n/react': { useMessages: () => (id) => id },
+    },
+  });
+  stepper.mount(() => DesignPane({ conversationId: 4, rootId: 9, view: 'preview', onView: () => {} }));
+  await settle();
+  return stepper;
+}
+
+test('a page is drawn at the stage\'s full size, and a design at its captured size, scaled', async (t) => {
+  const realWindow = globalThis.window;
+  globalThis.window = { addEventListener() {}, removeEventListener() {} };
+  t.after(() => { globalThis.window = realWindow; });
+  // A page fills the stage: no inline wrapper size, and the frame itself is
+  // 100% x 100% with no transform, so the page reflows and scrolls inside it.
+  const page = (await drawPane('page')).current();
+  const pageStage = findIn(page, (node) => node.type === 'div' && String(node.props.className).includes('messages-design-stage'));
+  assert.ok(pageStage, 'the stage is drawn');
+  assert.equal(pageStage.props['data-artifact-kind'], 'page');
+  const pageFrame = findIn(page, (node) => typeof node.type === 'function' && node.type.name === 'ArtifactFrame');
+  assert.ok(pageFrame, 'the frame is drawn');
+  assert.deepEqual(pageFrame.props.style, { width: '100%', height: '100%', border: 0, background: '#fff', display: 'block' });
+  const pageWrapper = findIn(page, (node) => node.type === 'div' && String(node.props.className).includes('rounded-xl') && String(node.props.className).includes('flex-1'));
+  assert.ok(pageWrapper, 'the frame\'s box grows into the stage');
+  assert.equal(pageWrapper.props.style, undefined, 'the box takes the stage\'s size, not a stored one');
+  assert.match(String(pageWrapper.props.className), /rounded-xl/);
+  assert.match(String(pageWrapper.props.className), /shadow-\[0_0_0_1px_var\(--app-sheet-line\)\]/);
+  // A design keeps today's drawing: the captured size, scaled to fit.
+  const design = (await drawPane('design')).current();
+  const designStage = findIn(design, (node) => node.type === 'div' && String(node.props.className).includes('messages-design-stage'));
+  assert.equal(designStage.props['data-artifact-kind'], 'design');
+  const designFrame = findIn(design, (node) => typeof node.type === 'function' && node.type.name === 'ArtifactFrame');
+  assert.equal(designFrame.props.style.width, 1280);
+  assert.equal(designFrame.props.style.height, 800);
+  assert.match(String(designFrame.props.style.transform), /^scale\(/);
+  // And the stage stops scrolling for a page, so only the frame scrolls.
+  const css = read('public/css/app.css');
+  assert.match(css, /\.messages-design-stage\[data-artifact-kind="page"\] \{ display: flex; flex-direction: column; overflow: hidden; \}/);
+});
+
 // #6143 (2 Nov 2026): a phone-width drawing sat against the pane's left edge,
 // and the version picker was cut at 16rem with the header's room to spare.
 test('a drawing narrower than the pane is centred, and the version picker takes the header\'s width', () => {

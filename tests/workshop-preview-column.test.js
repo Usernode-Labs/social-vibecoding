@@ -235,7 +235,9 @@ test('the Workshop: with no room beside it, New chat opens over the Workshop, an
   // While it is up it owns the list button and the next Back; room beside the List again ends it.
   assert.match(workshop, /const hide = showWsChatOver\(leave\);\s+let backed = false;\s+const release = pushDismissible\(\(\) => \{ backed = true; leave\(\); return true; \}\);/);
   assert.match(workshop, /useEffect\(\(\) => \{ if \(chatBeside \|\| !pageShown\) setChatOver\(false\); \}, \[chatBeside, pageShown\]\);/);
-  assert.match(workshop, /<BesideChat botId=\{botId\} slug=\{slug\} at=\{chatAt\} over=\{!chatBeside\} \/>/);
+  // 7 Dec 2026: the column also takes the thread an address named
+  // (`/app/<slug>/workshop/thread/<id>`), and hears when it has settled.
+  assert.match(workshop, /<BesideChat botId=\{botId\} slug=\{slug\} at=\{chatAt\} over=\{!chatBeside\} arrived=\{arrivedRoot\} onArrivedSettled=\{\(\) => setArrivedRoot\(null\)\} \/>/);
   const chat = read('frontend/src/features/dev-board/list/beside-chat.tsx');
   assert.match(chat, /data-ws-chat-over=\{over \? '' : undefined\}>\s+\{over \? null : <SideDivider \/>\}/, 'no line to drag over the Workshop');
   assert.match(chat, /if \(over && closed\) \{ restoreWsList\(\); return; \}/, 'a thread closed there goes back to the Workshop');

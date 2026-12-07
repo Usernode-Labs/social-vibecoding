@@ -131,6 +131,11 @@ const EXEMPT = new Map([
   // host names, which opening that preview's link does for anyone anyway.
   ['app-error.js POST wakingPage.WAKE_PATH', 'a sleeping preview\'s waking page, cross-site by design: sessionless, it only wakes the preview its host names'],
   ['app-files.js POST /api/apps/:slug/files', RAW],
+  // A picture call carries the same two caller tokens as its Messages
+  // sibling below: the app token and the person's user token, in headers,
+  // never a session cookie. It gets its own route only because its JSON
+  // body is far larger.
+  ['app-llm-proxy.js POST `${ROUTE_PREFIX}v1/images`', TOKEN],
   ['app-llm-proxy.js POST `${ROUTE_PREFIX}*`', TOKEN],
   ['app-platform-api.js POST v1Paths(\'/access-tokens\')', TOKEN],
   ['app-platform-api.js DELETE v1Paths(\'/access-tokens/:id\')', TOKEN],
