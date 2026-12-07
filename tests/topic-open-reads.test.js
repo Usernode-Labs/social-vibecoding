@@ -240,3 +240,74 @@ test('a request with no summary yet keeps the asker\'s words', async () => {
   await h.AppView.openTopicInPanel('issue', 7);
   assert.equal(h.AppView._requestView(h.AppView._findTopicItem()).summary, null);
 });
+
+// 7 Dec 2026: a row whose page is another item's (a change built for a
+// request, a vote to close one: both draw the request's page) is closed by
+// its own name, as side-panel.tsx's cleanup calls it. The close used to
+// match only the page drawn, so PR#7467's row left request #7496's thread
+// the active one, off screen, and its live replies were drawn there instead
+// of counted as new.
+function workshopPanel() {
+  const h = makeHarness();
+  h.AppView._ghIssues = [listRow(), { number: 9, title: 'Issue 9', state: 'open', body: '' }];
+  h.AppView._devDataSlug = 'demo';
+  h.AppView._draftHomeOf = async () => null;
+  h.AppView._requestHomeOf = async () => 7;
+  h.AppView._closeVoteHomeOf = async () => 7;
+  // The Workshop's own sub-view stays up beside the panel.
+  h.sandbox.App.currentSubTab = 'forum';
+  const unmounts = [];
+  h.sandbox.GroupChat.unmountThread = () => { unmounts.push(h.AppView._devTopic && { ...h.AppView._devTopic }); };
+  return { ...h, unmounts };
+}
+
+test('a row opened beside the list as its request\'s page closes that page and its thread', async () => {
+  for (const [kind, id] of [['proposal', 51], ['session', 51], ['gov', 12]]) {
+    const h = workshopPanel();
+    await h.AppView.openTopicInPanel(kind, id);
+    assert.deepEqual({ ...h.AppView._devTopic }, { kind: 'issue', id: 7 }, `${kind}: the request's page is drawn`);
+    assert.equal(h.AppView._devTopicInPanel, true);
+    assert.ok(!h.AppView._panelRowCarried, `${kind}: the row is carried once`);
+    h.unmounts.length = 0;
+
+    h.AppView.closeTopicPanel(kind, id);
+    assert.equal(h.AppView._devTopicInPanel, false, `${kind}: the panel lets its page go`);
+    assert.deepEqual(h.unmounts, [{ kind: 'issue', id: 7 }], `${kind}: the request's thread is unmounted`);
+    assert.equal(h.AppView._devTopic, null);
+    assert.ok(!h.AppView._devTopicPanelRow);
+  }
+});
+
+test('a close for an older row still does not close a newer panel, nor a page that replaced it', async () => {
+  // The same request's page, opened again from its own row.
+  let h = workshopPanel();
+  await h.AppView.openTopicInPanel('proposal', 51);
+  await h.AppView.openTopicInPanel('issue', 7);
+  h.unmounts.length = 0;
+  h.AppView.closeTopicPanel('proposal', 51);
+  assert.equal(h.AppView._devTopicInPanel, true, 'the change\'s row is not the request row\'s panel');
+  assert.deepEqual(h.unmounts, []);
+  h.AppView.closeTopicPanel('issue', 7);
+  assert.equal(h.AppView._devTopicInPanel, false, 'its own row still closes it');
+  assert.equal(h.unmounts.length, 1);
+
+  // Another request's page, opened from its own row.
+  h = workshopPanel();
+  await h.AppView.openTopicInPanel('proposal', 51);
+  await h.AppView.openTopicInPanel('issue', 9);
+  h.unmounts.length = 0;
+  h.AppView.closeTopicPanel('proposal', 51);
+  assert.equal(h.AppView._devTopicInPanel, true);
+  assert.deepEqual(h.unmounts, []);
+  assert.deepEqual({ ...h.AppView._devTopic }, { kind: 'issue', id: 9 });
+
+  // #4480: a page that took the panel's place (a link inside it) is a page
+  // of its own, even with the panel's flag still up.
+  h = workshopPanel();
+  await h.AppView.openTopicInPanel('proposal', 51);
+  h.AppView._devTopic = { kind: 'issue', id: 7 };
+  h.unmounts.length = 0;
+  h.AppView.closeTopicPanel('proposal', 51);
+  assert.equal(h.AppView._devTopicInPanel, true, 'the page the link opened is not the row\'s');
+  assert.deepEqual(h.unmounts, []);
+});

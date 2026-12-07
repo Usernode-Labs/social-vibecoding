@@ -10604,8 +10604,18 @@ const AppView = {
   // reloads) reaches the panel the same way. `renderDevView` clears it on
   // any move to another sub-view, and the panel closes itself with the tab.
   _devTopicInPanel: false,
+  // 7 Dec 2026: the Workshop row the panel's page was opened from, and that
+  // page (`shows`, the very `_devTopic` it set). They are not always one
+  // item: a change built for a request opens as the request's page, and a
+  // vote to close one too, by coming back here for that page with the row
+  // they started from (`_panelRowCarried`). The row's own close
+  // (closeTopicPanel) has to take that page down.
+  _devTopicPanelRow: null,
+  _panelRowCarried: null,
   async openTopicInPanel(kind, id) {
     if (!kind || !id) return;
+    const row = AppView._panelRowCarried || { kind, id };
+    AppView._panelRowCarried = null;
     // #6230: the detail opened beside the previous item's page closes with it.
     window.UsernodeReact?.detail?.close?.();
     // 1 Nov 2026 (one page per thread): a change built for a request opens
@@ -10625,6 +10635,7 @@ const AppView = {
       const home = await AppView._requestHomeOf(id);
       if (AppView._devTopicAsked !== asked) return;
       AppView._devTopicAsked = null;
+      if (home) AppView._panelRowCarried = row;
       if (home) return AppView._openChangeOnRequest(home, id, { panel: true });
     } else if (kind === 'gov') {
       // #6439: a vote to close a request opens as the request's page, at it,
@@ -10636,6 +10647,7 @@ const AppView = {
       AppView._devTopicAsked = null;
       if (home) {
         window.UsernodeReact?.devBoard?.showClose?.(Number(id));
+        AppView._panelRowCarried = row;
         return AppView.openTopicInPanel('issue', home);
       }
     } else {
@@ -10716,6 +10728,7 @@ const AppView = {
     }
     if (typeof GroupChat !== 'undefined' && GroupChat.unmountThread) GroupChat.unmountThread();
     AppView._devTopic = { kind, id };
+    AppView._devTopicPanelRow = { kind: row.kind, id: row.id, shows: AppView._devTopic };
     // #6608: switching the panel to another project's change must not leave
     // the previous change's body, votes, events or stream under the new
     // heading while this project's reads are in flight.
@@ -10769,12 +10782,21 @@ const AppView = {
   },
   // `kind`/`id` name the panel's own item: a panel closing after its page
   // gave way to another topic (#4480) leaves that topic's thread alone.
+  // 7 Dec 2026: its own item is the row it was opened from as well as the
+  // page that row drew, while that page is still the one shown: PR#7467's
+  // row draws request #7496's page, and its close named the change, so the
+  // request's thread stayed the active one off screen: its live replies were
+  // drawn there instead of counted as new. A close for an older row is
+  // still not this panel's.
   closeTopicPanel(kind, id) {
     AppView._restorePanelAddress();
     if (!AppView._devTopicInPanel) return;
     const t = AppView._devTopic;
-    if (kind && id && (!t || t.kind !== kind || t.id !== id)) return;
+    const row = AppView._devTopicPanelRow;
+    const opened = !!t && !!row && row.shows === t && row.kind === kind && row.id === id;
+    if (kind && id && !opened && (!t || t.kind !== kind || t.id !== id)) return;
     AppView._devTopicInPanel = false;
+    AppView._devTopicPanelRow = null;
     if (typeof GroupChat !== 'undefined' && GroupChat.unmountThread) GroupChat.unmountThread();
     if (typeof App === 'undefined' || App.currentSubTab !== 'topic') { AppView._devTopic = null; AppView._paintedTopic = null; }
   },
