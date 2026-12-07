@@ -326,7 +326,7 @@ test('statusBarToneFor: the phone\'s blue top bar is a dark ground', () => {
   const { NativeChrome } = boot();
   const tone = (s) => NativeChrome.statusBarToneFor(s);
   assert.equal(tone({ phoneBar: true }), 'dark',
-    'the tab bar\'s blue, #3c7bd8 light and #122a52 dark: white clock and battery in both');
+    'the tab bar\'s blue, #3090e1 light and #122a52 dark: white clock and battery in both');
   assert.equal(tone({ phoneBar: false }), null, 'off it, the app\'s theme decides as before');
   assert.equal(tone({ phoneBar: true, sideStrip: true }), null,
     'iPhone Duo: the clock is in the side strip, over the wallpaper, not over the bar');
