@@ -98,7 +98,7 @@ test('a production pass is signed with its own key, names no preview, and the pr
   const now = Date.UTC(2026, 11, 7, 12, 0, 0);
   const env = { USERNODE_APP_SLUG: 'grocery' };
   const pass = production.signPass({ appId: 7, moduleHash: M1, db: 'app_grocery', userId: 42, env }, { now });
-  assert.deepEqual(claimsOf(pass), { v: 1, app: 7, ses: 0, mod: M1, db: 'app_grocery', user: 42, scope: 'req', exp: now / 1000 + 60, env });
+  assert.deepEqual(claimsOf(pass), { v: 1, app: 7, ses: 0, mod: M1, db: 'app_grocery', user: 42, scope: 'req', exp: now / 1000 + 300, env });
   assert.ok(signedBy(pass, prodKey));
   assert.ok(!signedBy(pass, previewKey), "the previews' key does not check it");
   assert.equal(claimsOf(production.signPass({ appId: 7, moduleHash: M1, db: 'app_grocery', scope: 'setup' }, { now })).exp, now / 1000 + 300);
@@ -112,6 +112,30 @@ test('a production pass is signed with its own key, names no preview, and the pr
 })).then(() => withEnv({ ...ON_ENV, WASM_PROD_PASS_KEY: undefined }, () => {
   assert.throws(() => production.passPublicKey(), /WASM_PROD_PASS_KEY is not set/);
 })));
+
+// A request may wait as long as one on Node (an app's long AI answer): the
+// runner's limit, the gate's wait for its answer and the pass's life fit
+// inside one another, and under the ingress's 300 s of silence
+// (usernode-infra, cilium-ingress streamIdleTimeout), read from their sources.
+test('a long request fits: runner limit < gate wait < ingress, and the pass outlives it', () => {
+  const read = (rel) => fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
+  const ms = (text) => Number(text.replace(/_/g, ''));
+  const config = read('runtime/wasm/runner/src/config.rs');
+  const runnerDefault = (name) => ms(config.match(new RegExp(`num\\("${name}", ([0-9_]+)\\)`))[1]);
+  const request = runnerDefault('WASM_REQUEST_TIMEOUT_MS');
+  const call = runnerDefault('WASM_FETCH_TIMEOUT_MS');
+  const gateWait = ms(read('scripts/app-gate.js').match(/const WASM_ANSWER_MS = ([0-9_]+);/)[1]);
+  const INGRESS_IDLE_MS = 300_000;
+  const GATE_DECISION_CACHE_MS = ms(read('src/services/wasm-production.js').match(/const GATE_DECISION_CACHE_MS = ([0-9_* ]+);/)[1].replace(/\s*\*\s*1000/, '000'));
+  assert.ok(request >= 120_000, `a request may wait minutes, as on Node (${request} ms)`);
+  assert.ok(call <= request, 'an outside call ends by the end of its request');
+  assert.ok(request < gateWait, 'the runner answers (if only with its 504) before the gate gives up and sends the request again');
+  assert.ok(gateWait < INGRESS_IDLE_MS, "the gate answers before the ingress closes the visitor's connection");
+  for (const rel of ['src/services/wasm-production.js', 'src/services/wasm-previews.js']) {
+    const life = Number(read(rel).match(/\['req', (\d+)\]/)[1]) * 1000;
+    assert.ok(life >= request + GATE_DECISION_CACHE_MS, `${rel}: a request's pass holds for its last query (${life} ms)`);
+  }
+});
 
 test("the Wasm login's password comes from the production secret, never the previews' one", () => withEnv(ON_ENV, () => {
   assert.equal(production.dbPassword('app_grocery'), crypto.createHmac('sha256', 'p'.repeat(40)).update('app_grocery').digest('hex'));
@@ -839,7 +863,7 @@ test("the platform's own calls to a switched app (shell probe, erasure, design b
   const claims = claimsOf(pass);
   assert.deepEqual({ app: claims.app, ses: claims.ses, mod: claims.mod, db: claims.db, user: claims.user, scope: claims.scope, env: claims.env },
     { app: 7, ses: 0, mod: M1, db: 'app_grocery', user: null, scope: 'req', env }, 'its module and database, as the gate names them, and no one signed in');
-  assert.ok(claims.exp - now / 1000 <= 61, 'a minute: each round of requests asks again');
+  assert.ok(claims.exp - now / 1000 <= 301, 'five minutes, as long as a request may last: each round of requests asks again');
 
   // A write carries an operation ID, as the gate gives every one.
   const write = await productionTarget(ON, pool, app, { write: true, production: switched });

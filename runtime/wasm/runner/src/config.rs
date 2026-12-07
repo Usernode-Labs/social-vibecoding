@@ -165,7 +165,13 @@ impl Config {
             test_hooks: var("WASM_TEST_HOOKS").as_deref() == Some("1"),
             cpu_limit: Duration::from_millis(num("WASM_CPU_MS", 2_000)?),
             setup_cpu_limit: Duration::from_millis(num("WASM_SETUP_CPU_MS", 60_000)?),
-            request_timeout: Duration::from_millis(num("WASM_REQUEST_TIMEOUT_MS", 30_000)?),
+            // Wall clock, which only waiting uses (CPU has its own limit above): as
+            // long as a request on Node may wait, so an app's long call (an AI answer
+            // of thousands of words) finishes here too. The ingress ends a request
+            // after 300 s with nothing sent; this answers first. The gate
+            // (scripts/app-gate.js WASM_ANSWER_MS) and the pass's life
+            // (services/wasm-*.js PASS_TTL_S) are longer still.
+            request_timeout: Duration::from_millis(num("WASM_REQUEST_TIMEOUT_MS", 280_000)?),
             setup_timeout: Duration::from_millis(num("WASM_SETUP_TIMEOUT_MS", 240_000)?),
             memory_bytes: num::<usize>("WASM_MEMORY_MB", 64)? << 20,
             module_cache_bytes: num::<usize>("WASM_MODULE_CACHE_MB", 512)? << 20,
@@ -203,7 +209,7 @@ impl Config {
                 (Side::Preview, Some(_)) => bail!("WASM_PLATFORM_URL is for production's runners only"),
                 (_, url) => url,
             },
-            fetch_timeout: Duration::from_millis(num("WASM_FETCH_TIMEOUT_MS", 30_000)?),
+            fetch_timeout: Duration::from_millis(num("WASM_FETCH_TIMEOUT_MS", 280_000)?),
             fetch_extra_ca: var("WASM_FETCH_EXTRA_CA").map(PathBuf::from),
             app_env: var("WASM_APP_ENV").unwrap_or_else(|| "staging".into()),
             warm: num("WASM_WARM", 200)?,
