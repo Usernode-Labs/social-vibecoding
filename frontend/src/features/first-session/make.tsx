@@ -181,6 +181,14 @@ export const BRIEF_MIN = 10;
 export const BRIEF_MAX = 4000;
 
 /**
+ * #7471: how long a pause in the description counts as "done typing" before a
+ * name is asked for, and how many times one visit to the screen may ask
+ * (the feedback dialog's title preview uses the same pair).
+ */
+const NAME_SUGGEST_DEBOUNCE_MS = 900;
+const NAME_SUGGEST_MAX = 8;
+
+/**
  * Which door it was opened through: the first session, or the Create
  * button. Sent as the create's `from`, which is the same two words.
  */
@@ -556,6 +564,21 @@ export function MakeScreen({
   // A name they typed: from then on a choice no longer suggests one. A name
   // handed in (#6781) counts as typed from the start.
   const [nameTyped, setNameTyped] = useState(draft ? draft.nameTyped : !!handedName);
+  // #7471: a name is being worked out from the description, so the empty
+  // name field says so. Only a placeholder: the field is still theirs to type
+  // in, and every failure leaves it empty and silent.
+  const [suggesting, setSuggesting] = useState(false);
+  // The suggestion's own bookkeeping: a sequence so a late reply is dropped,
+  // the per-visit cap, the pending pause, and the brief a name was last made
+  // from (so the same text is not asked twice).
+  const suggestSeq = useRef(0);
+  const suggestCount = useRef(0);
+  const suggestTimer = useRef<number | null>(null);
+  const lastNamedFor = useRef('');
+  // Read when a reply lands, never from the render that asked for it.
+  const nameTypedRef = useRef(nameTyped);
+  nameTypedRef.current = nameTyped;
+  const mountedRef = useRef(true);
   // Who can change it (#4666): You or the group, unless Change picked another.
   // Sent only when it is another, as the project's own governance block.
   const [rule, setRule] = useState<PresetKey>(draft ? draft.rule : DEFAULT_PRESET);
@@ -722,6 +745,70 @@ export function MakeScreen({
   const text = templated && said ? said.text : brief;
   // INSTANT OR CUSTOM: the line above Who can change it.
   const speed = makeSpeed(picked, choice, written, brief);
+  /*
+   * #7471: a name from the description, as the feedback dialog fills its
+   * title. Asked only for someone's own idea, never over a name they typed
+   * or a name handed in, and never while the screen is making. A later
+   * pause can replace an earlier suggestion; a name they type is never
+   * touched. Every failure is silent: the field stays as it is, and Make it
+   * asks for a name as before.
+   */
+  const suggestName = useCallback(async () => {
+    const briefText = brief.trim();
+    if (mode !== 'make' || templated || nameTyped || busy) return;
+    if (briefText.length < BRIEF_MIN || briefText === lastNamedFor.current) return;
+    if (suggestCount.current >= NAME_SUGGEST_MAX) return;
+    suggestCount.current++;
+    const seq = ++suggestSeq.current;
+    setSuggesting(true);
+    try {
+      const res = await fetch('/api/apps/suggest-name', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ brief: briefText.slice(0, BRIEF_MAX) }),
+      });
+      const data = (res.ok ? await res.json() : {}) as { name?: unknown };
+      // Stale, or the field was taken over while the answer was on its way.
+      if (seq !== suggestSeq.current || nameTypedRef.current || !mountedRef.current) return;
+      if (typeof data.name === 'string' && data.name) {
+        // Programmatic fill: `nameTyped` stays false, so another suggestion
+        // may still replace it, and Make it uses what stands in the field.
+        setName(data.name);
+        lastNamedFor.current = briefText;
+      }
+    } catch {
+      // Silent: the field stays as it is, and the next pause asks again.
+    } finally {
+      if (seq === suggestSeq.current) setSuggesting(false);
+    }
+  }, [mode, templated, nameTyped, busy, brief]);
+  // One pause in the description, then ask; a template or a typed name stops
+  // it, and unmounting drops a pending ask and any reply on its way.
+  useEffect(() => {
+    if (suggestTimer.current != null) { window.clearTimeout(suggestTimer.current); suggestTimer.current = null; }
+    if (mode !== 'make' || templated || nameTyped) return undefined;
+    suggestTimer.current = window.setTimeout(() => {
+      suggestTimer.current = null;
+      void suggestName();
+    }, NAME_SUGGEST_DEBOUNCE_MS);
+    return () => {
+      if (suggestTimer.current != null) { window.clearTimeout(suggestTimer.current); suggestTimer.current = null; }
+    };
+  }, [brief, templated, nameTyped, mode, suggestName]);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (suggestTimer.current != null) window.clearTimeout(suggestTimer.current);
+      suggestSeq.current++;
+    };
+  }, []);
+  // Leaving the description asks at once, the "type it → name appears → Make
+  // it" path, as the feedback dialog's title does.
+  const flushName = () => {
+    if (suggestTimer.current != null) { window.clearTimeout(suggestTimer.current); suggestTimer.current = null; }
+    void suggestName();
+  };
   // After the tap that drew it, the field for their words (or the plain box).
   const focusSoon = (field: () => HTMLElement | null) => {
     setTimeout(() => field()?.focus({ preventScroll: true }), 0);
@@ -730,6 +817,9 @@ export function MakeScreen({
 
   const pickTemplate = useCallback((t: Template) => {
     if (picked === t && written === null) return;
+    // A reply still on its way is for the idea that was on screen, not this.
+    suggestSeq.current++;
+    setSuggesting(false);
     const first = firstChoice(t);
     setPicked(t);
     setIdeaChosen(false);
@@ -744,6 +834,9 @@ export function MakeScreen({
 
   const pickIdea = useCallback(() => {
     if (picked === OWN_IDEA && ideaChosen) return;
+    // As a template pick: whatever was being named is no longer on screen.
+    suggestSeq.current++;
+    setSuggesting(false);
     // S7: a pick, which the fourth tile shows, even when words in the box
     // had already made the idea theirs.
     setIdeaChosen(true);
@@ -1100,6 +1193,7 @@ export function MakeScreen({
                       setMissing(null);
                     }}
                     onKeyDown={toName}
+                    onBlur={flushName}
                     onScroll={(e) => setBriefScrolled(briefFades(e.currentTarget))}
                     placeholder={t('onboarding:firstSession.make.briefPlaceholder')}
                     className={`${BRIEF_INPUT}${briefScrolled ? ` ${BRIEF_FADE}` : ''} resize-none leading-[22px]`}
@@ -1130,13 +1224,21 @@ export function MakeScreen({
                 value={name}
                 aria-describedby={missing === 'name' ? 'first-session-name-hint' : undefined}
                 onChange={(e) => {
-                  setName(e.target.value);
+                  const value = e.target.value;
+                  setName(value);
                   // A name of their own stays; an emptied one follows the choice again.
-                  setNameTyped(e.target.value.trim() !== '');
+                  const typed = value.trim() !== '';
+                  setNameTyped(typed);
+                  // #7471: clearing it re-arms the suggestion on the next
+                  // change to the description, and does not refill the text
+                  // they just deleted.
+                  if (!typed) lastNamedFor.current = brief.trim();
                   setError(null);
                   setMissing(null);
                 }}
-                placeholder={t(template ? template.namePlaceholder : 'onboarding:firstSession.make.namePlaceholderOwn')}
+                placeholder={suggesting && !template && !name
+                  ? t('onboarding:firstSession.make.nameSuggesting')
+                  : t(template ? template.namePlaceholder : 'onboarding:firstSession.make.namePlaceholderOwn')}
                 className={INPUT}
               />
               {missing === 'name' ? <p id="first-session-name-hint" role="alert" className={NEEDED}>{needed}</p> : null}

@@ -8278,6 +8278,34 @@ async function chosenPlanOf(pool, appId, issueNumber) {
   };
 }
 
+/**
+ * #7471: what a new project should be called, from what its maker typed into
+ * "What should it do?" on "What do you want to make?". No fallback: a null
+ * leaves the name field empty, and Make it asks for a name as before. The
+ * name is cut to 60 characters at a word, without an ellipsis.
+ */
+async function suggestProjectName({ brief, deps = {} }) {
+  const text = normalizeBrief(brief);
+  if (!text) return null;
+  const llm = deps.llm || require('./llm');
+  try {
+    const out = await llm.generateProjectName({ brief: text });
+    if (out?.name) return { name: clipAtWord(out.name, 60), usage: out.usage, model: out.model };
+  } catch (err) {
+    log.warn('homeroom-bot-dm', 'Project name suggestion failed; the field stays empty', { err: err.message });
+  }
+  return null;
+}
+
+/** `text` cut to `max` at a word boundary, with no ellipsis (a name, not a glimpse). */
+function clipAtWord(text, max) {
+  const flat = String(text || '').replace(/\s+/g, ' ').trim();
+  if (flat.length <= max) return flat;
+  const cut = flat.slice(0, max);
+  const at = cut.lastIndexOf(' ');
+  return (at > 0 ? cut.slice(0, at) : cut).replace(/[,;:\s]+$/, '');
+}
+
 /** The create dialog's suggested one-line description, from the longer one. */
 async function suggestShortDescription({ name, brief, max = 90, deps = {} }) {
   const text = normalizeBrief(brief);
@@ -8553,5 +8581,7 @@ module.exports = {
   firstVersionState,
   firstVersionStates,
   suggestShortDescription,
+  suggestProjectName,
+  clipAtWord,
   firstSentence,
 };

@@ -1292,6 +1292,34 @@ function appRoutes(config, { pool = getPool(config) } = {}) {
     }
   });
 
+  // #7471: the name shown in "What should we call it?" on the screen where a
+  // project is made, suggested from what its maker said it should do. As the
+  // feedback dialog's title, a helper-model call while they type, silent on
+  // every failure: `name: null` leaves the field empty and Make it asks.
+  router.post('/api/apps/suggest-name', feedbackTitleLimiter, sameOriginBrowserOnly, async (req, res) => {
+    if (!req.user) return res.status(401).json({ error: 'Unauthorized' });
+    try {
+      const llm = require('../services/llm');
+      if (!llm.isEnabled()) return res.json({ name: null });
+      const homeroomBotDm = require('../services/homeroom-bot-dm');
+      const brief = typeof req.body?.brief === 'string' ? req.body.brief : '';
+      const out = await homeroomBotDm.suggestProjectName({ brief });
+      if (!out) return res.json({ name: null });
+      if (out.usage && out.model) {
+        try {
+          const limits = require('../services/limits');
+          await limits.recordSpend(pool, req.user.id, llm.estimateCostCents(out.usage, out.model), { byok: false });
+        } catch (err) {
+          log.warn('apps', 'Project name spend debit failed', { err: err.message });
+        }
+      }
+      return res.json({ name: out.name });
+    } catch (err) {
+      log.warn('apps', 'Project name suggestion failed', { message: err.message });
+      return res.json({ name: null });
+    }
+  });
+
   router.post('/api/apps', drainGuard, rememberMakeRefusal(pool), appCreateLimiter, async (req, res) => {
     const { name, repoUrl } = req.body;
 
