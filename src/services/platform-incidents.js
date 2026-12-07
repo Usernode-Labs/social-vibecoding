@@ -49,6 +49,11 @@ const KINDS = Object.freeze({
   // append did). The request is kept and the refresh queues it shortly;
   // { issueNumber, step, cause } says where the filing step stopped.
   BOT_FILING_UNQUEUED: 'bot_filing_unqueued',
+  // An app served from Wasm in production went back to Node: its new
+  // release's module did not build or set up, or Wasm in production is off
+  // on this deploy (services/wasm-production.js fallBack). { why, outcome:
+  // 'node', sha }: the reason, and the commit it was tried on.
+  WASM_FELL_BACK: 'wasm_fell_back',
 });
 
 // How far back the console looks, and how many it lists.

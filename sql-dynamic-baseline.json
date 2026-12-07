@@ -1349,6 +1349,13 @@
     {
       "source": "src/services/db-manager.js",
       "kind": "runtime-built-identifier",
+      "fingerprint": "68891bade7756ed85e8e",
+      "count": 1,
+      "preview": "OPEN_WASM_LOGINS_SQL"
+    },
+    {
+      "source": "src/services/db-manager.js",
+      "kind": "runtime-built-identifier",
       "fingerprint": "cab417dc71282a32b0c6",
       "count": 1,
       "preview": "{ text: sql, rowMode: 'array' }"

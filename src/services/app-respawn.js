@@ -114,10 +114,13 @@ async function runExistingImage(config, app) {
   // resolved, run it as before and carry no label.
   const pinned = onDocker ? await docker.imageId(imageName) : imageName;
   const labels = await carriedSourceRevision(config, app, pinned, onDocker);
+  // Served from Wasm (services/wasm-production.js): its container stays asleep.
+  const asleepAt = await require('./production-sleep').holdForDeploy(config, pool, app.id);
   const deployed = await applicationRuntime.deploy(config, {
     app,
     environment: 'production',
     imageRef: pinned || imageName,
+    ...(asleepAt ? { asleepAt } : {}),
     dockerName: containerName,
     labels,
     env: {

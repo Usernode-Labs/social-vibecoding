@@ -1385,8 +1385,17 @@ async function deployApplication(config, {
   app, environment, sessionId, imageRef, env, cpus = null,
   labels: extraLabels = {}, runtimeName = null, internalOnly = false,
   command = [], runAsUser = null, onRollout = null, attempt = null, servingAttempt = null, claim = 0,
+  asleepAt = null,
 }) {
   if (!imageRef?.includes('@sha256:')) throw new Error('Kubernetes deployments require an immutable image digest');
+  // `asleepAt`: a production app whose container Wasm keeps asleep
+  // (services/wasm-production.js; production-sleep.holdForDeploy). Its new release is applied
+  // at no replicas with production sleep's mark, as a sleeping app's is
+  // left, and nothing waits for a Pod: the switch back to Node wakes it
+  // (production-sleep.wake), and health and heal read it as asleep.
+  if (asleepAt != null && (environment !== 'production' || attempt != null || !Number.isFinite(new Date(asleepAt).getTime()))) {
+    throw new Error('Only a production deploy is made asleep, with the time it went to sleep');
+  }
   if (attempt != null && (!Number.isSafeInteger(attempt) || attempt <= 0 || environment === 'production')) {
     throw new Error('A preview attempt must be a positive integer on a preview');
   }
@@ -1442,9 +1451,10 @@ async function deployApplication(config, {
   const deploymentBody = {
     apiVersion: 'apps/v1', kind: 'Deployment',
     metadata: { name, namespace, labels: resourceLabels,
-      ...(attempt ? { annotations: { [PREVIEW_ATTEMPT_ANNOTATION]: fenceValue(attempt, claim) } } : {}) },
+      ...(attempt ? { annotations: { [PREVIEW_ATTEMPT_ANNOTATION]: fenceValue(attempt, claim) } } : {}),
+      ...(asleepAt != null ? { annotations: { [require('./production-sleep').ANNOTATION]: new Date(asleepAt).toISOString() } } : {}) },
     spec: {
-      replicas: 1,
+      replicas: asleepAt != null ? 0 : 1,
       strategy: { type: 'RollingUpdate', rollingUpdate: { maxUnavailable: 0, maxSurge: 1 } },
       selector: { matchLabels: selectorLabels },
       template: {
@@ -1529,6 +1539,12 @@ async function deployApplication(config, {
   // Everything is applied; what follows is the Pod starting. A caller timing
   // the two apart (services/app-creator.js) hears it here.
   if (typeof onRollout === 'function') { try { onRollout(); } catch { /* observer only */ } }
+  if (asleepAt != null) {
+    return {
+      runtimeKind: 'kubernetes', runtimeName: name, imageRef, asleep: true,
+      hostname, url: `https://${hostname}`,
+    };
+  }
   try {
     await waitForDeployment(namespace, name, {
       generation: deployed?.metadata?.generation, uid: deployed?.metadata?.uid,
@@ -1763,8 +1779,22 @@ async function restorePreviewAttempt(config, name, attempt, servingN, claim = 0)
 // The keys come from the platform's own environment and go into one Secret
 // each: the runners get the pass's public half, their token and the identity
 // key; the data service the pass's public half and the database secret.
+//
+// Wasm in production (services/wasm-production.js) adds a pool of its own:
+// runners, `usernode-wasm-prod-runner`, and a data service,
+// `usernode-wasm-prod-data`, the same images in production mode. Its Secret
+// holds the production pass's public half, the production database secret,
+// production's runner token and the identity key; no previews' runner ever
+// gets any of them, and production's runners get none of the previews'.
+// A preview (any member's unvoted change) never runs beside a production
+// module: what escapes a module and its runner's walls finds only previews.
+// The data service is placed where production apps are (beside the database
+// primary) and reaches the main database server only. Each data service
+// checks passes with its one key. The infra policies for Wasm production say
+// who reaches each.
 const WASM_RUNNER_HEALTH = '/health';
 const WASM_KEYS_SECRET = 'usernode-wasm-keys';
+const WASM_PROD_KEYS_SECRET = 'usernode-wasm-prod-keys';
 // How long a replaced runner keeps serving before it is stopped. The gates
 // send a twin's requests to a runner by its own address, from a list they
 // read at most every 5 s (WASM_PODS_TTL_MS in scripts/app-gate.js), so a
@@ -1790,20 +1820,29 @@ function wasmLabels(name) {
   };
 }
 
-function wasmRunnerManifest({ namespace, cfg, name, platformUrl }) {
+// A pool's runners: the previews' (`production` false) or production's. Each
+// gets only its own side's pass key, data service and token (the runner
+// refuses both sides at once), and production's never takes test hooks.
+function wasmRunnerManifest({ namespace, cfg, name, platformUrl, production = false }) {
   const selectorLabels = { 'social.usernode.io/runtime-name': name };
   const health = { httpGet: { path: WASM_RUNNER_HEALTH, port: 'http' } };
-  const fromKeys = (key) => ({ valueFrom: { secretKeyRef: { name: WASM_KEYS_SECRET, key } } });
+  const secret = production ? WASM_PROD_KEYS_SECRET : WASM_KEYS_SECRET;
+  const fromKeys = (key) => ({ valueFrom: { secretKeyRef: { name: secret, key } } });
+  const dataName = production ? require('./wasm-production').DATA_NAME : require('./wasm-previews').DATA_NAME;
+  const side = production
+    ? [{ name: 'WASM_PROD_PASS_PUBKEY', ...fromKeys('pass-pubkey') }, { name: 'WASM_PROD_DATA_ADDR', value: `${dataName}-pods.${namespace}.svc:3000` }]
+    : [{ name: 'WASM_PASS_PUBKEY', ...fromKeys('pass-pubkey') }, { name: 'WASM_DATA_ADDR', value: `${dataName}-pods.${namespace}.svc:3000` }];
   return {
     apiVersion: 'apps/v1', kind: 'Deployment',
     metadata: { name, namespace, labels: wasmLabels(name) },
     spec: {
-      replicas: cfg.wasmRunnerReplicas || 2,
+      replicas: (production ? cfg.wasmProdRunnerReplicas : cfg.wasmRunnerReplicas) || 2,
       // One runner per node and as many runners as Kata nodes: a new runner
       // has nowhere to start beside an old one, so they are replaced one at
       // a time and the others carry the load meanwhile. A replaced runner
       // keeps answering what the gates still send it for
-      // WASM_RUNNER_DRAIN_SECONDS (its preStop).
+      // WASM_RUNNER_DRAIN_SECONDS (its preStop). The other pool's runners
+      // are not counted: a node holds one of each.
       strategy: { type: 'RollingUpdate', rollingUpdate: { maxUnavailable: 1, maxSurge: 0 } },
       selector: { matchLabels: selectorLabels },
       template: {
@@ -1822,13 +1861,13 @@ function wasmRunnerManifest({ namespace, cfg, name, platformUrl }) {
             env: [
               { name: 'PORT', value: '3000' },
               { name: 'WASM_MODULE_URL', value: `${String(platformUrl || '').replace(/\/$/, '')}/internal/wasm/modules` },
-              // Every data service replica by address (the headless Service,
-              // wasmServiceManifests): each database is kept on one of them.
-              { name: 'WASM_DATA_ADDR', value: `${require('./wasm-previews').DATA_NAME}-pods.${namespace}.svc:3000` },
-              { name: 'WASM_PASS_PUBKEY', ...fromKeys('pass-pubkey') },
+              // The side's pass key, and every replica of its data service by
+              // address (the headless Service, wasmServiceManifests): each
+              // database is kept on one of them.
+              ...side,
               { name: 'WASM_RUNNER_TOKEN', ...fromKeys('runner-token') },
               { name: 'USERNODE_JWT_PUBLIC_KEY', ...fromKeys('identity-pubkey') },
-              { name: 'WASM_TEST_HOOKS', value: process.env.WASM_TEST_HOOKS === '1' ? '1' : '0' },
+              { name: 'WASM_TEST_HOOKS', value: !production && process.env.WASM_TEST_HOOKS === '1' ? '1' : '0' },
               // Only when set: otherwise the runner's own default applies.
               ...(cfg.wasmWarm == null ? [] : [{ name: 'WASM_WARM', value: String(cfg.wasmWarm) }]),
             ],
@@ -1847,9 +1886,10 @@ function wasmRunnerManifest({ namespace, cfg, name, platformUrl }) {
   };
 }
 
-function wasmDataManifest({ namespace, cfg, name, pgHost, pgPort }) {
+function wasmDataManifest({ namespace, cfg, name, pgHost, pgPort, production = false }) {
   const selectorLabels = { 'social.usernode.io/runtime-name': name };
-  const fromKeys = (key) => ({ valueFrom: { secretKeyRef: { name: WASM_KEYS_SECRET, key } } });
+  const secret = production ? WASM_PROD_KEYS_SECRET : WASM_KEYS_SECRET;
+  const fromKeys = (key) => ({ valueFrom: { secretKeyRef: { name: secret, key } } });
   return {
     apiVersion: 'apps/v1', kind: 'Deployment',
     metadata: { name, namespace, labels: wasmLabels(name) },
@@ -1863,11 +1903,15 @@ function wasmDataManifest({ namespace, cfg, name, pgHost, pgPort }) {
           serviceAccountName: cfg.generatedAppServiceAccount,
           automountServiceAccountToken: false,
           securityContext: nodePodSecurityContext(),
-          ...databaseAffinity(cfg, 'staging'),
+          // Production's beside the database primary, as the apps and the
+          // gate are, one replica a host; the previews' beside the preview
+          // database's.
+          ...(production ? sharedBackendPlacement(cfg, selectorLabels) : databaseAffinity(cfg, 'staging')),
           containers: [{
             name: 'data', image: cfg.wasmDataImage, imagePullPolicy: 'IfNotPresent',
             env: [
               { name: 'PORT', value: '3000' },
+              ...(production ? [{ name: 'WASM_DATA_MODE', value: 'production' }] : []),
               // The address, not a name to look up on every new connection:
               // the cluster's DNS answers from the other site (35 ms a lookup).
               { name: 'WASM_PG_HOST', value: String(pgHost || '') },
@@ -1882,7 +1926,10 @@ function wasmDataManifest({ namespace, cfg, name, pgHost, pgPort }) {
               // that one replica holds it (it was 4 on each of two). At most 4
               // logins at once a replica, so more busy apps than the cap slow
               // down instead of swamping Postgres with logins.
-              { name: 'CAP', value: '100' }, { name: 'PER_APP', value: '8' }, { name: 'LOGINS', value: '4' }, { name: 'IDLE_MS', value: '5000' },
+              // Production's share of the main server is smaller: 40 a
+              // replica, for the few apps switched one at a time, each of
+              // which used as many from its own container before.
+              { name: 'CAP', value: production ? '40' : '100' }, { name: 'PER_APP', value: '8' }, { name: 'LOGINS', value: '4' }, { name: 'IDLE_MS', value: '5000' },
               { name: 'WASM_PASS_PUBKEY', ...fromKeys('pass-pubkey') },
               { name: 'WASM_DB_SECRET', ...fromKeys('db-secret') },
             ],
@@ -1908,17 +1955,24 @@ function wasmDataManifest({ namespace, cfg, name, pgHost, pgPort }) {
 //     replica (runtime/wasm/runner/src/data.rs), so its connections are held
 //     once, not by every replica (27 Nov: 200 busy apps over two replicas of
 //     20 logged in for almost every statement and queued for minutes).
-function wasmServiceManifests(namespace) {
+function wasmServiceManifests(namespace, { production = false } = {}) {
   const previews = require('./wasm-previews');
   const service = (name, selected, spec) => ({
     apiVersion: 'v1', kind: 'Service', metadata: { name, namespace, labels: wasmLabels(name) },
     spec: { selector: { 'social.usernode.io/runtime-name': selected }, ports: [{ name: 'http', port: 3000, targetPort: 3000 }], ...spec },
   });
+  const { RUNNER_NAME: prodRunner, DATA_NAME: prodData } = require('./wasm-production');
   return [
     service(previews.RUNNER_NAME, previews.RUNNER_NAME, { type: 'ClusterIP' }),
     service(previews.DATA_NAME, previews.DATA_NAME, { type: 'ClusterIP' }),
     service(`${previews.RUNNER_NAME}-pods`, previews.RUNNER_NAME, { clusterIP: 'None' }),
     service(`${previews.DATA_NAME}-pods`, previews.DATA_NAME, { clusterIP: 'None' }),
+    ...(production ? [
+      service(prodRunner, prodRunner, { type: 'ClusterIP' }),
+      service(prodData, prodData, { type: 'ClusterIP' }),
+      service(`${prodRunner}-pods`, prodRunner, { clusterIP: 'None' }),
+      service(`${prodData}-pods`, prodData, { clusterIP: 'None' }),
+    ] : []),
   ];
 }
 
@@ -1933,13 +1987,28 @@ async function previewDatabaseAddress() {
   return { host: address, port: Number(url.port) || 5432 };
 }
 
+// The main database server's address for the production data service
+// (WASM_PROD_PG_HOST: its primary's own Service, never a pooler, since each
+// connection keeps the role it was opened with), resolved once like the
+// preview server's.
+async function productionDatabaseAddress() {
+  const host = String(process.env.WASM_PROD_PG_HOST || '').trim();
+  if (!host) throw new Error('WASM_PROD_PG_HOST is not set: Wasm in production needs the main database server');
+  const { address } = await require('dns').promises.lookup(host);
+  return { host: address, port: Number(process.env.WASM_PROD_PG_PORT) || 5432 };
+}
+
 let wasmBackends = null;
 let wasmBackendsRetryAfter = 0;
 
 /**
  * The runners and the data service, up and answering: their Services,
- * Secret and Deployments in the app namespace. Memoised per process with
- * the gate's cool-off; null when the deploy has Wasm previews off.
+ * Secret and Deployments in the app namespace. Production's own pool is
+ * made here too where Wasm in production is on, but waited on apart
+ * (ensureWasmProduction), so a production runner that finds no room holds
+ * up production's switches, never the previews' twins. Memoised per
+ * process with the gate's cool-off; null when the deploy has Wasm previews
+ * off.
  */
 async function ensureWasmBackends(config, { readyTimeoutMs = 240000, retryAfterMs = 300000 } = {}) {
   const previews = require('./wasm-previews');
@@ -1960,6 +2029,10 @@ async function ensureWasmBackends(config, { readyTimeoutMs = 240000, retryAfterM
     const namespace = cfg.appNamespace;
     const { core, apps } = getClients();
     const pg = await previewDatabaseAddress();
+    // Wasm in production, only where it is on (wasm-production.deployState).
+    const production = require('./wasm-production');
+    const prodOn = production.deployState(config).on;
+    const prodPg = prodOn ? await productionDatabaseAddress() : null;
     const stringData = {
       'pass-pubkey': previews.passPublicKey(),
       'runner-token': runnerToken,
@@ -1971,16 +2044,38 @@ async function ensureWasmBackends(config, { readyTimeoutMs = 240000, retryAfterM
       metadata: { name: WASM_KEYS_SECRET, namespace, labels: wasmLabels(WASM_KEYS_SECRET) },
       stringData,
     });
-    for (const service of wasmServiceManifests(namespace)) {
+    if (prodOn) {
+      await upsert(core, 'readNamespacedSecret', 'createNamespacedSecret', 'replaceNamespacedSecret', namespace, {
+        apiVersion: 'v1', kind: 'Secret', type: 'Opaque',
+        metadata: { name: WASM_PROD_KEYS_SECRET, namespace, labels: wasmLabels(WASM_PROD_KEYS_SECRET) },
+        stringData: {
+          'pass-pubkey': production.passPublicKey(), 'db-secret': production.dbSecret(),
+          'runner-token': production.runnerToken(), 'identity-pubkey': identityKey,
+        },
+      });
+    }
+    for (const service of wasmServiceManifests(namespace, { production: prodOn })) {
       await upsert(core, 'readNamespacedService', 'createNamespacedService', 'replaceNamespacedService', namespace, service);
     }
     await upsert(apps, 'readNamespacedDeployment', 'createNamespacedDeployment', 'replaceNamespacedDeployment', namespace,
       wasmDataManifest({ namespace, cfg, name: previews.DATA_NAME, pgHost: pg.host, pgPort: pg.port }));
+    if (prodOn) {
+      await upsert(apps, 'readNamespacedDeployment', 'createNamespacedDeployment', 'replaceNamespacedDeployment', namespace,
+        wasmDataManifest({ namespace, cfg, name: production.DATA_NAME, pgHost: prodPg.host, pgPort: prodPg.port, production: true }));
+    }
     await upsert(apps, 'readNamespacedDeployment', 'createNamespacedDeployment', 'replaceNamespacedDeployment', namespace,
       wasmRunnerManifest({ namespace, cfg, name: previews.RUNNER_NAME, platformUrl }));
+    if (prodOn) {
+      await upsert(apps, 'readNamespacedDeployment', 'createNamespacedDeployment', 'replaceNamespacedDeployment', namespace,
+        wasmRunnerManifest({ namespace, cfg, name: production.RUNNER_NAME, platformUrl, production: true }));
+    }
     await waitForDeployment(namespace, previews.DATA_NAME, { timeoutMs: readyTimeoutMs });
     await waitForDeployment(namespace, previews.RUNNER_NAME, { timeoutMs: readyTimeoutMs });
-    return { runner: previews.RUNNER_NAME, data: previews.DATA_NAME, namespace };
+    return {
+      runner: previews.RUNNER_NAME, data: previews.DATA_NAME,
+      ...(prodOn ? { productionRunner: production.RUNNER_NAME, productionData: production.DATA_NAME } : {}),
+      namespace,
+    };
   })().catch((err) => {
     wasmBackends = null;
     wasmBackendsRetryAfter = Date.now() + retryAfterMs;
@@ -1989,10 +2084,43 @@ async function ensureWasmBackends(config, { readyTimeoutMs = 240000, retryAfterM
   return wasmBackends;
 }
 
-/** The runners' in-cluster origin, for the platform's own calls (build, setup). */
-function wasmRunnerOrigin(config) {
+let wasmProductionPool = null;
+let wasmProductionRetryAfter = 0;
+
+/**
+ * Production's own runners and data service, up and answering: made by
+ * ensureWasmBackends, waited on here, before production's first build.
+ * Memoised per process, with a shorter cool-off than the previews'; throws
+ * where they are not up, so a switch fails with why and the app stays on
+ * Node; null where Wasm in production is off.
+ */
+async function ensureWasmProduction(config, { readyTimeoutMs = 240000, retryAfterMs = 60000 } = {}) {
+  const production = require('./wasm-production');
+  if (!production.deployState(config).on) return null;
+  const backends = await ensureWasmBackends(config);
+  if (!backends?.productionRunner) throw new Error("Production's Wasm runners are not made yet: try again in a few minutes");
+  if (wasmProductionPool) return wasmProductionPool;
+  if (Date.now() < wasmProductionRetryAfter) throw new Error("Production's Wasm runners did not start: try again in a minute");
+  wasmProductionPool = (async () => {
+    await waitForDeployment(backends.namespace, production.DATA_NAME, { timeoutMs: readyTimeoutMs });
+    await waitForDeployment(backends.namespace, production.RUNNER_NAME, { timeoutMs: readyTimeoutMs });
+    return { runner: production.RUNNER_NAME, data: production.DATA_NAME, namespace: backends.namespace };
+  })().catch((err) => {
+    wasmProductionPool = null;
+    wasmProductionRetryAfter = Date.now() + retryAfterMs;
+    throw err;
+  });
+  return wasmProductionPool;
+}
+
+/**
+ * A pool's runners' in-cluster origin, for the platform's own calls (build,
+ * setup): the previews' or, with `production`, production's own.
+ */
+function wasmRunnerOrigin(config, { production = false } = {}) {
   const namespace = config?.kubernetes?.appNamespace || process.env.APP_NAMESPACE || 'social-apps';
-  return `http://${require('./wasm-previews').RUNNER_NAME}.${namespace}.svc:3000`;
+  const name = production ? require('./wasm-production').RUNNER_NAME : require('./wasm-previews').RUNNER_NAME;
+  return `http://${name}.${namespace}.svc:3000`;
 }
 
 /**
@@ -2284,7 +2412,10 @@ async function inspectApplication(config, runtimeName) {
 
 // Production sleep uses the same immutable image and a resourceVersion fence,
 // while every address must already be behind the gate that tracks activity.
-async function readProductionForSleep(config, app, { waking = false } = {}) {
+// `holding`: for Wasm in production (production-sleep.hold), awake or
+// asleep, but only one the app gate routes, since the gate is what sends its
+// address to the runners instead.
+async function readProductionForSleep(config, app, { waking = false, holding = false } = {}) {
   const { apps, networking } = getClients();
   let deployment;
   try { deployment = await apps.readNamespacedDeployment({ name: app.runtime_name, namespace: config.kubernetes.appNamespace }); }
@@ -2294,8 +2425,8 @@ async function readProductionForSleep(config, app, { waking = false } = {}) {
     || l['app.kubernetes.io/managed-by'] !== MANAGED_BY || l['social.usernode.io/app-id'] !== String(app.id)
     || l['social.usernode.io/environment'] !== 'production' || ![0, 1].includes(deployment.spec?.replicas ?? 1)) return null;
   if (waking) return deployment;
-  if ((deployment.spec?.replicas ?? 1) !== 1 || deployment.status?.readyReplicas !== 1
-    || deployment.status?.updatedReplicas !== 1 || deployment.status?.observedGeneration < deployment.metadata.generation) return null;
+  if (!holding && ((deployment.spec?.replicas ?? 1) !== 1 || deployment.status?.readyReplicas !== 1
+    || deployment.status?.updatedReplicas !== 1 || deployment.status?.observedGeneration < deployment.metadata.generation)) return null;
   const ingresses = await networking.listNamespacedIngress({ namespace: config.kubernetes.appNamespace,
     labelSelector: `social.usernode.io/app-id=${app.id}` });
   const routes = (ingresses.items || []).flatMap((i) => (i.spec?.rules || []).flatMap((r) =>
@@ -4674,7 +4805,7 @@ async function execInWorker(config, runtimeName, command, stdinText = null, { ti
 }
 
 module.exports = {
-  ensureWasmBackends, wasmRunnerOrigin, applyTwinIngress, deleteTwinIngress,
+  ensureWasmBackends, ensureWasmProduction, wasmRunnerOrigin, applyTwinIngress, deleteTwinIngress,
   _wasmManifestsForTest: { wasmRunnerManifest, wasmDataManifest, wasmServiceManifests },
   batchWorkPlacement, waitForBatchPool,
   reconcileAppResourceProfiles,

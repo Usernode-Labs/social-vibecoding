@@ -291,6 +291,9 @@ export const INCIDENT_KIND: Record<string, string> = {
   // #7516: a filed request's place in the bot's line could not be recorded
   // with it; the request is kept and the refresh queues it shortly.
   bot_filing_unqueued: 'A filed request could not be queued',
+  // services/wasm-production.js fallBack: an app served from Wasm in
+  // production is back on its container; `why` says what failed.
+  wasm_fell_back: 'App went back from Wasm to Node',
 };
 
 export const INCIDENT_OUTCOME: Record<string, string> = {
@@ -304,6 +307,8 @@ export const INCIDENT_OUTCOME: Record<string, string> = {
   proposed_as_it_stood: 'proposed as it stood',
   review_carried_on: 'review carried on where it was cut',
   not_open: 'request no longer open',
+  // wasm_fell_back: the app is served by its container again.
+  node: 'served by its container again',
 };
 
 /** One incident as a line: when, what, where, why, what became of it. Pure. */

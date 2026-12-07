@@ -564,6 +564,15 @@ async function dropDatabaseWith(dbName, { strict, execute, retry, server = PRIMA
   const role = ownerRoleName(dbName);
   if (!SAFE_IDENT.test(role)) return;
 
+  // An app's production database may have a Wasm login (wasmLoginName),
+  // which owns nothing: it goes before the owner it may become. Only a name
+  // a production pass may name has one (wasm-production.isProductionDb).
+  if (require('./wasm-production').isProductionDb(dbName) && SAFE_IDENT.test(wasmLoginName(dbName))) {
+    await execute(`DROP ROLE IF EXISTS ${wasmLoginName(dbName)}`).catch((err) => {
+      log.warn('db-manager', 'Failed to drop the Wasm login', { dbName, server, err: err.message });
+    });
+  }
+
   await execute(`DROP OWNED BY ${role} CASCADE`).catch(() => {});
   await execute(`DROP ROLE IF EXISTS ${role}`).catch((err) => {
     log.warn('db-manager', 'Failed to drop role (may still own objects in another DB)', {
@@ -715,6 +724,108 @@ async function setTwinOwnerPassword(dbName, password, { server }) {
   const role = ownerRoleName(dbName);
   if (!SAFE_IDENT.test(role)) throw new Error('setTwinOwnerPassword: unsafe role name');
   await adminExecutor(serverKey(server))(`ALTER ROLE ${role} LOGIN PASSWORD '${password}'`);
+}
+
+// Wasm in production (services/wasm-production.js): the production data
+// service's own login to an app's production database, `<db>_wasm`, with
+// the password it derives from the name (wasm-production.dbPassword). It
+// may connect to that database and become its owner role (the data service
+// sets `role` as it connects), and nothing else: it inherits nothing, so
+// until it becomes the owner it can read nothing, and it owns nothing. The
+// platform never changes the owner's own login or password, which the
+// container uses (the app's own SQL can, from Wasm as from its container).
+// While Wasm does not serve the app its login is closed (NOLOGIN, by the
+// wasm-production job: closeWasmLogin), and a switch opens it again; it is
+// dropped with the database. Like every login it may also connect to the
+// server's `postgres` and `template1` databases, which grant CONNECT to
+// everyone by default and hold no app's data. On the main server, where
+// production databases are.
+const WASM_LOGIN_SUFFIX = '_wasm';
+
+function wasmLoginName(dbName) {
+  return `${dbName}${WASM_LOGIN_SUFFIX}`;
+}
+
+/**
+ * Pure: the statements that make (or make again) `<db>_wasm`, each
+ * idempotent, all in the maintenance database. A role of that name that is
+ * not such a login (it owns something, a database among them, is a member
+ * of another role, or holds an attribute a login here never has) is
+ * refused, never altered.
+ */
+function wasmLoginStatements(dbName, password) {
+  if (!/^[0-9a-f]{64}$/.test(String(password))) throw new Error('wasmLoginStatements: unexpected password shape');
+  const login = wasmLoginName(dbName);
+  const owner = ownerRoleName(dbName);
+  for (const name of [dbName, login, owner]) {
+    if (!/^[a-z_][a-z0-9_]{0,62}$/.test(name)) throw new Error(`wasmLoginStatements: unsafe name ${JSON.stringify(name)}`);
+  }
+  // A name long enough to cut the owner's short is not one a login is made for.
+  if (owner !== `${dbName}${ROLE_SUFFIX}`) throw new Error('wasmLoginStatements: the owner role name is cut short');
+  return [
+    `DO $$
+DECLARE
+  r RECORD;
+  owner_oid oid := (SELECT o.oid FROM pg_catalog.pg_roles o WHERE o.rolname = '${owner}');
+BEGIN
+  IF owner_oid IS NULL THEN RAISE EXCEPTION 'No role ${owner}'; END IF;
+  SELECT * INTO r FROM pg_catalog.pg_roles WHERE rolname = '${login}';
+  IF NOT FOUND THEN
+    CREATE ROLE ${login} LOGIN NOINHERIT PASSWORD '${password}';
+  ELSIF r.rolsuper OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication OR r.rolbypassrls
+     OR EXISTS (SELECT 1 FROM pg_catalog.pg_shdepend d
+                 WHERE d.refclassid = 'pg_catalog.pg_authid'::pg_catalog.regclass AND d.refobjid = r.oid AND d.deptype = 'o')
+     OR EXISTS (SELECT 1 FROM pg_catalog.pg_database d WHERE d.datdba = r.oid)
+     OR EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members m WHERE m.member = r.oid AND m.roleid <> owner_oid) THEN
+    RAISE EXCEPTION 'The role ${login} exists and is not a Wasm login; it is left as it is';
+  ELSE
+    ALTER ROLE ${login} WITH LOGIN NOINHERIT PASSWORD '${password}';
+  END IF;
+END $$;`,
+    `GRANT ${owner} TO ${login} WITH INHERIT FALSE, SET TRUE`,
+    `GRANT CONNECT ON DATABASE ${dbName} TO ${login}`,
+    // A setting the app's SQL put on its own login (ALTER ROLE CURRENT_USER
+    // SET …, after SET ROLE NONE) goes with each switch: the platform's
+    // login starts as the platform made it.
+    `ALTER ROLE ${login} RESET ALL`,
+  ];
+}
+
+async function ensureWasmLogin(dbName, password, { execute = null } = {}) {
+  for (const sql of wasmLoginStatements(dbName, password)) await (execute || execInDb)(sql);
+}
+
+// The databases whose Wasm login can still log in: every `<db>_wasm` of the
+// shape wasmLoginStatements makes (no attribute beyond LOGIN, a member of
+// its own `<db>_owner` and of nothing else), for a production database's
+// name. Read on any connection to the server: the role catalogs are
+// readable by every role.
+const OPEN_WASM_LOGINS_SQL = `
+SELECT left(r.rolname, -${WASM_LOGIN_SUFFIX.length}) AS db
+  FROM pg_catalog.pg_roles r
+ WHERE r.rolcanlogin AND r.rolname LIKE 'app\\_%\\${WASM_LOGIN_SUFFIX}'
+   AND NOT (r.rolsuper OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication OR r.rolbypassrls)
+   AND EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members m JOIN pg_catalog.pg_roles o ON o.oid = m.roleid
+                WHERE m.member = r.oid AND o.rolname = left(r.rolname, -${WASM_LOGIN_SUFFIX.length}) || '${ROLE_SUFFIX}')
+   AND NOT EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members m JOIN pg_catalog.pg_roles o ON o.oid = m.roleid
+                    WHERE m.member = r.oid AND o.rolname <> left(r.rolname, -${WASM_LOGIN_SUFFIX.length}) || '${ROLE_SUFFIX}')
+ ORDER BY 1`.trim();
+
+async function openWasmLogins(pool) {
+  const { rows } = await pool.query(OPEN_WASM_LOGINS_SQL);
+  const production = require('./wasm-production');
+  return rows.map((r) => r.db).filter((db) => production.isProductionDb(db) && SAFE_IDENT.test(wasmLoginName(db)));
+}
+
+// Closes a database's Wasm login: it can no longer log in, whatever its
+// password. Its grants stay, so a switch's ensureWasmLogin opens it as it
+// was. Sessions already open end as the data service lets them go idle.
+async function closeWasmLogin(dbName, { execute = null } = {}) {
+  const login = wasmLoginName(dbName);
+  if (!require('./wasm-production').isProductionDb(dbName) || !SAFE_IDENT.test(login)) {
+    throw new Error(`closeWasmLogin: not a production database ${JSON.stringify(dbName)}`);
+  }
+  await (execute || execInDb)(`ALTER ROLE ${login} NOLOGIN`);
 }
 
 function isPreviewSideDb(name) {
@@ -4079,6 +4190,11 @@ module.exports = {
   dropDatabase,
   cloneDatabase,
   setTwinOwnerPassword,
+  wasmLoginName,
+  wasmLoginStatements,
+  ensureWasmLogin,
+  openWasmLogins,
+  closeWasmLogin,
   connectionUrl,
   // Per-preview connection ceiling (#1771).
   stagingConnectionLimit,
