@@ -124,6 +124,39 @@ test('the card: how much is used, when it resets, each request\'s share and wher
   assert.equal(buildingTimeUrl(true), '/api/me/building-time?demo=1');
 });
 
+test('a pushed week replaces the shown one and the card repaints from it (#7484)', () => {
+  const { BuildingTimeView, pushedWeek } = loadTsx(CARD);
+  const resetsAt = '2026-10-12T00:00:00.000Z';
+  const prev = { ...buildingTime.demoWeek(resetsAt), demo: false };
+  const pushed = {
+    ...prev,
+    usedShare: 0.46,
+    requests: prev.requests.map((r, i) => (i === 0 ? { ...r, share: 0.28 } : r)),
+  };
+  assert.equal(pushedWeek(prev, pushed), pushed, 'the pushed whole week wins');
+  assert.equal(pushedWeek(null, pushed), pushed, 'a push before the first fetch still lands');
+  const demo = { ...prev, demo: true };
+  assert.equal(pushedWeek(demo, pushed), demo, 'a staging demo is never replaced by a live week');
+  assert.equal(pushedWeek(prev, null), prev, 'no push changes nothing');
+  assert.equal(pushedWeek(prev, { ...pushed, requests: undefined }), prev, 'a push without requests is ignored');
+  const html = renderToHtml(createElement(BuildingTimeView, { week: pushedWeek(prev, pushed), reset: null }));
+  assert.match(html, /data-building-time-summary="">46% of this week&#x27;s building time used</);
+  assert.match(html, /aria-valuenow="46"/);
+  assert.match(html, />28%</, 'the request\'s own row moves too');
+
+  // The card listens for the event app.js dispatches, and stops on cleanup.
+  const src = read(CARD);
+  assert.match(src, /addEventListener\('homeroom:building-time-changed'/);
+  assert.match(src, /removeEventListener\('homeroom:building-time-changed'/);
+  const appJs = read('public/js/app.js');
+  const start = appJs.indexOf("case 'building_time_updated':");
+  assert.ok(start > -1, 'without this case the server pushes into nothing');
+  const body = appJs.slice(start, appJs.indexOf('break;', start));
+  assert.match(body, /new CustomEvent\('homeroom:building-time-changed', \{ detail: data\.week \}\)/);
+  assert.ok(appJs.slice(0, start).lastIndexOf("case 'budget_updated':") > -1,
+    'it sits beside the other per-user events, in the global switch');
+});
+
 test('the shell prerenders only an empty marker, so hydration has nothing to disagree with', () => {
   const { BuildingTime } = loadTsx(CARD);
   assert.equal(renderToHtml(createElement(BuildingTime)), '<div aria-hidden="true" class="h-0"></div>');
@@ -186,7 +219,7 @@ test('a person\'s week against the full schema', { timeout: 120000 }, async (t) 
   const weekStart = new Date(`${require('../src/services/limits').weekStartUtc()}T00:00:00Z`);
   const run = (appId, issue, { mode = 'live', charged = true, payer = null, read: r = 0.05, build = 1, at = new Date() } = {}) => pool.query(
     `INSERT INTO homeroom_bot_runs (app_id, issue_number, mode, verdict, cost_usd, build_cost_usd, charged, payer_user_id, created_at)
-     VALUES ($1, $2, $3, 'ready', $4, $5, $6, $7, $8)`,
+     VALUES ($1, $2, $3, 'ready', $4, $5, $6, $7, $8) RETURNING id`,
     [appId, issue, mode, r, build, charged, payer, at],
   );
   await run(bread, 3, { build: 9.95 });                    // Maya's: $10
@@ -212,4 +245,19 @@ test('a person\'s week against the full schema', { timeout: 120000 }, async (t) 
   const his = await buildingTime.weekFor(pool, sam, { settings });
   assert.deepEqual([his.usedShare, his.requests.map((r) => [r.issueNumber, r.asked])], [0.16, [[8, false]]],
     'Sam pays for his own run, not the one Maya asked for');
+
+  // #7484: a running build's spend shows before its cost is recorded, and
+  // the allowance's own rule does not move with it.
+  const liveRun = await run(bread, 3, { read: 0, build: 0 });
+  const liveId = liveRun.rows[0].id;
+  await pool.query('UPDATE homeroom_bot_runs SET live_cost_usd = 20 WHERE id = $1', [liveId]);
+  const liveWeek = await buildingTime.weekFor(pool, maya, { settings });
+  assert.equal(await dm.weeklySpentCents(pool, maya), 2000, 'the allowance ignores the running figure');
+  assert.equal(liveWeek.usedShare, 0.8, 'the week includes the running build');
+  assert.equal(liveWeek.requests.find((r) => r.app.slug === 'bread' && r.issueNumber === 3).share, 0.7,
+    'and so does the request\'s own row');
+  await pool.query('UPDATE homeroom_bot_runs SET live_cost_usd = NULL WHERE id = $1', [liveId]);
+  const settled = await buildingTime.weekFor(pool, maya, { settings });
+  assert.equal(settled.usedShare, 0.4, 'once the build is recorded, the figure returns to what it was charged');
+  assert.equal(settled.requests.find((r) => r.app.slug === 'bread' && r.issueNumber === 3).share, 0.3);
 });

@@ -436,6 +436,18 @@ async function open(pool, config, options = {}) {
   return designBot.openSession(pool, config, options);
 }
 
+// #7495: a first-version thread stays about its plan while the version is
+// being built, and works like any private thread about the project once it
+// is live. `threadDraft.live` is read from the thread's first-version
+// record (homeroom-bot-dm.js messageThread): a merged change with live_at
+// set. A thread whose first version is not live fails closed.
+const FIRST_VERSION_HELD_TOOLS = Object.freeze(['write_artifact', 'start_design', 'open_app_preview']);
+
+/** Pure: whether a first-version thread holds back an artifact this turn. */
+function firstVersionHolds(deps) {
+  return deps?.threadKind === 'first_version' && deps?.threadDraft?.live !== true;
+}
+
 /**
  * write_artifact in a thread that holds no artifact yet (the chat's own
  * turn): the turn loads the artifact capability for the plain kind
@@ -443,11 +455,11 @@ async function open(pool, config, options = {}) {
  * the same call, so a first page costs one step. Never throws.
  */
 async function startPage(pool, ctx, args = {}) {
-  if (ctx.deps?.threadKind === 'first_version') {
+  if (firstVersionHolds(ctx.deps)) {
     return {
       ok: false,
-      error: 'No page is written in a first version\'s thread. Tell them to start a new thread on the Homeroom bot page '
-        + '(New thread) and ask for the page there.',
+      error: 'No page is written in a first version\'s thread while it is being built. Tell them you can write it '
+        + 'here once it is live.',
     };
   }
   if (ctx.caps?.design) return { ok: false, error: 'An artifact is open in this turn already: write with its own tools.' };
@@ -479,6 +491,8 @@ module.exports = {
   FULL_THREAD_TEXT,
   ONE_A_TURN_TEXT,
   NEW_SUBJECT_LINES,
+  FIRST_VERSION_HELD_TOOLS,
+  firstVersionHolds,
   holdsPage,
   applyEdits,
   pageArgs,

@@ -775,8 +775,14 @@ function otherThreadLines(thread) {
       '  going and its news are said here, so what they ask here is most likely about it. Answer about it from',
       records,
       '  Anything else they want is answered here too: a change is offered as a request (offer_request), as anywhere.',
-      '  Only a screen is not drawn here: when they ask to see how one could look, tell them to start a new thread',
-      '  (New thread on the Homeroom bot page) and ask there. Do not call start_design in this thread.',
+      // #7495: pages, screens and previews are made here once its version is
+      // live, and not while it is being built.
+      d.live
+        ? '  Its first version is live, so this thread works like any private thread about the project: write a page'
+          + ' (write_artifact), draw a screen (start_design) or open the live preview (open_app_preview) here when they ask.'
+        : '  While its first version is being built, this thread stays about its plan: no page, screen or live preview is'
+          + ' made here, and those tools are not offered. Say so in a sentence, say you can do it here once it is live,'
+          + ' and that a change to the plan is made with Change something on its card.',
     );
   } else if (d?.kind === 'earlier') {
     // 14 Nov 2026: what was said in Main Chat before every conversation
@@ -1660,6 +1666,17 @@ const STARTS_ARTIFACT = new Set(['start_design', 'write_artifact']);
 // K (20 Nov 2026): the artifact tools whose `artifact` number opens another
 // of the thread's artifacts first (answer(): artifactMove).
 const ARTIFACT_MOVES = new Set(['write_artifact', 'edit_artifact', 'show_artifact']);
+
+// #7495: a first-version thread whose version is still being built is not
+// offered the tools it would refuse (artifact-session.js
+// FIRST_VERSION_HELD_TOOLS). Pure, so the per-round list can be tested.
+function withoutHeldTools(tools, deps) {
+  const held = require('./artifact-session');
+  if (!held.firstVersionHolds(deps)) return tools;
+  const drop = new Set(held.FIRST_VERSION_HELD_TOOLS);
+  return tools.filter((tool) => !drop.has(tool?.function?.name));
+}
+
 const DESIGN_REPLY_TOOL = Object.freeze({
   type: 'function',
   function: {
@@ -3803,14 +3820,14 @@ async function resolveCards(pool, user, cards) {
  * artifacts already, the screen is a new artifact beside them.
  */
 async function startDesign(pool, ctx, args = {}) {
-  // A project's first-version thread is where its plan, its progress and its
-  // news are said, so no screen is drawn there: one is drawn in a thread of
-  // its own.
-  if (ctx.deps?.threadKind === 'first_version') {
+  // #7495: a project's first-version thread stays about its plan while the
+  // version is being built, so no screen is drawn there then. Once it is
+  // live, the thread works like any private thread about the project.
+  if (require('./artifact-session').firstVersionHolds(ctx.deps)) {
     return {
       ok: false,
-      error: 'No screen is drawn in a first version\'s thread. Tell them to start a new thread on the Homeroom bot page '
-        + '(New thread) and ask for the screen there: you will draw it in that thread.',
+      error: 'No screen is drawn in a first version\'s thread while it is being built. Tell them you can draw it '
+        + 'here once it is live.',
     };
   }
   // 20 Nov 2026 (live-draft review, K): a thread holds several artifacts of
@@ -3905,8 +3922,8 @@ async function openAppPreview(pool, ctx, args = {}) {
   if (!rootId) {
     return { ok: false, error: 'A live preview opens in a private thread of theirs about the project: tell them to start a New chat set to the project and ask there.' };
   }
-  if (ctx.deps?.threadKind === 'first_version') {
-    return { ok: false, error: 'No live preview opens in a first version\'s thread while it is being built. Tell them to start a New chat set to the project once it is live.' };
+  if (require('./artifact-session').firstVersionHolds(ctx.deps)) {
+    return { ok: false, error: 'No live preview opens in a first version\'s thread while it is being built. Tell them it opens here once it is live.' };
   }
   const { rows: [thread] } = await pool.query(
     'SELECT id, app_id FROM private_threads WHERE root_message_id = $1 AND user_id = $2', [rootId, ctx.user.id]);
@@ -5409,7 +5426,10 @@ async function answer(pool, config, { bot, user, settings, conversationId, messa
             if (tl.function.name === 'offer_request' && caps.design.capability === 'design') return DESIGN_OFFER_REQUEST_TOOL;
             return tl;
           });
-        return [...base, ...(caps.design ? caps.design.tools(rounds) : []), ...(caps.draft ? caps.draft.tools() : [])];
+        return withoutHeldTools(
+          [...base, ...(caps.design ? caps.design.tools(rounds) : []), ...(caps.draft ? caps.draft.tools() : [])],
+          deps,
+        );
       };
       // K (20 Nov 2026): what a call to an artifact tool opens before it runs
       // (ctx.switchArtifact). write_artifact with no number, while an
@@ -5436,8 +5456,11 @@ async function answer(pool, config, { bot, user, settings, conversationId, messa
       // (#6583). The check reads the bot's server notes in this conversation
       // itself, never its earlier chat words.
       const noteTools = () => {
-        ctx.toolNames = new Set([...baseTools, ...toolsFor(0), ...toolsFor(Number.MAX_SAFE_INTEGER)]
-          .map((tool) => tool?.function?.name).filter(Boolean));
+        // #7495: a held tool is not one this place offers, so a repair note
+        // may not name it either.
+        ctx.toolNames = new Set(withoutHeldTools(
+          [...baseTools, ...toolsFor(0), ...toolsFor(Number.MAX_SAFE_INTEGER)], deps,
+        ).map((tool) => tool?.function?.name).filter(Boolean));
       };
       noteTools();
       // #3772: a message that reads as a decision on a draft that is not
@@ -10070,6 +10093,7 @@ module.exports = {
   FILE_IT,
   NOT_NOW,
   startDesign,
+  withoutHeldTools,
   changePlanTool,
   capabilityGate,
   designThreadLines,

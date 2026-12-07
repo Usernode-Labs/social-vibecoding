@@ -81,8 +81,12 @@ function resolveDisplayName(user, { includeDiscord = true } = {}) {
 }
 
 // A platform username fit to show, or null. Admin-created topochain users
-// get a random `topochain_<24 hex>` one (routes/topochain/admin/users.js).
-const GENERATED_USERNAME_RE = /^topochain_[0-9a-f]+$/i;
+// get a random `topochain_<24 hex>` one (routes/topochain/admin/users.js);
+// a new account holds `member_<18 hex>` between sign-up and choosing one
+// (services/usernames.js placeholderUsername). Neither is a name anyone
+// chose, so neither is offered as one; a chosen handle like `member_cafe`
+// still shows (#7474).
+const GENERATED_USERNAME_RE = /^(?:topochain_[0-9a-f]+|member_[0-9a-f]{18})$/i;
 function publicUsername(username) {
   if (!username || GENERATED_USERNAME_RE.test(username)) return null;
   return username;
