@@ -122,6 +122,11 @@ const READY_STATES = Object.freeze([
   // can be shown.
   ['shots-demo-member-light-closeup-shots-v1',
     'a live change whose shots include a light-look close-up of its after screen', ['member']],
+  // 7 Dec 2026 (#7489): a live merge on Homeroom's project beside a change
+  // there still waiting on your vote, so the Workshop's Waiting on you
+  // filter can keep the one row it owes and drop the merged one.
+  ['shots-demo-member-live-merge-vote-waiting-v1',
+    'a live merge on a project with another change still waiting on your vote', ['member']],
 ].map(([id, name, personas]) => Object.freeze({ id, name, personas: Object.freeze(personas) })));
 
 // The states a declared change can need that a copy holds only when

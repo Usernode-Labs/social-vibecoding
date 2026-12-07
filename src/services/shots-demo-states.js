@@ -106,6 +106,11 @@ const IDS = Object.freeze({
   // close-up beside a light and a dark after still, so a change to how
   // close-ups are drawn can be shown.
   closeupShotsProposal: 990894,
+  // 7 Dec 2026 (#7489): a live merge on Homeroom's own project beside a
+  // change there that still waits on your vote. 990848 is used because the
+  // block has nothing free above 990895.
+  liveMergeProposal: 990848,
+  voteWaitingProposal: 990895,
 });
 const RESERVED_RANGE = Object.freeze([990840, 990895]);
 
@@ -2995,6 +3000,75 @@ const STATES = [
             + 'screen taken in the light look only. Open its shots to see them. With Settings set to the dark '
             + 'look, the after screen is the dark still and the close-up is still the light one.',
           path: `/#app/${ctx.selfAppSlug}/dev/proposals/${IDS.closeupShotsProposal}`,
+        }],
+      };
+    },
+  },
+  {
+    // 7 Dec 2026 (#7489): a live merge on Homeroom's own project beside a
+    // change there that still waits on your vote. No copy starts with such
+    // a pair, so a change to the Workshop's board could not be shown with
+    // Waiting on you switched on: exactly one row must stay while the
+    // merged one drops out. The rows are written the way the voted-live and
+    // vote-after-update states write theirs: the live change merged with
+    // checks passed and gone live an hour ago, and the waiting one promoted
+    // with checks passed, no vote from anyone, and its vote open. That
+    // window comes from work_states, which no background job writes on a
+    // copy. Nothing merges the waiting change: the shots only turn the
+    // filter on, never vote.
+    id: 'shots-demo-member-live-merge-vote-waiting-v1',
+    persona: 'member',
+    needs: {
+      chat_sessions: ['id', 'app_id', 'user_id', 'branch_name', 'pr_number', 'pr_title', 'pr_summary_md',
+        'status', 'promoted_at', 'merged_at', 'live_at', 'check_state', 'is_headless', 'created_at',
+        'last_activity_at'],
+      work_states: ['app_id', 'item_kind', 'item_ref', 'issue_number', 'session_id', 'stage', 'vote_open', 'since'],
+    },
+    free: async (client, ctx) => {
+      const taken = await client.query(
+        'SELECT 1 FROM chat_sessions WHERE app_id = $1 AND pr_number = ANY($2::int[])',
+        [ctx.appId, [IDS.liveMergeProposal, IDS.voteWaitingProposal]]
+      );
+      return taken.rowCount === 0
+        && idsFree(client, 'chat_sessions', [IDS.liveMergeProposal, IDS.voteWaitingProposal]);
+    },
+    async install(client, ctx) {
+      await client.query(
+        `INSERT INTO chat_sessions
+           (id, app_id, user_id, branch_name, pr_number, pr_title, pr_summary_md, status,
+            promoted_at, merged_at, live_at, check_state, is_headless, created_at, last_activity_at)
+         VALUES ($1, $2, $3, 'shots-fixture/live-merge', $1,
+                 '[shots fixture] A tidier request list',
+                 'A demo change the group voted in: it went live an hour ago.',
+                 'merged', NOW() - INTERVAL '1 day', NOW() - INTERVAL '1 hour', NOW() - INTERVAL '1 hour',
+                 'passing', FALSE, NOW() - INTERVAL '2 days', NOW() - INTERVAL '1 hour')`,
+        [IDS.liveMergeProposal, ctx.appId, ctx.admin.id]
+      );
+      await client.query(
+        `INSERT INTO chat_sessions
+           (id, app_id, user_id, branch_name, pr_number, pr_title, pr_summary_md, status,
+            promoted_at, check_state, is_headless, created_at, last_activity_at)
+         VALUES ($1, $2, $3, 'shots-fixture/vote-waiting', $1,
+                 '[shots fixture] Shorter labels on the board',
+                 'A demo change of the group''s whose checks passed and whose vote is open: nobody has voted yet.',
+                 'promoted', NOW() - INTERVAL '30 minutes', 'passing', FALSE,
+                 NOW() - INTERVAL '2 hours', NOW() - INTERVAL '30 minutes')`,
+        [IDS.voteWaitingProposal, ctx.appId, ctx.admin.id]
+      );
+      // The vote's window, as the vote-after-update state writes it: the
+      // job that would open it does not run on a copy.
+      await client.query(
+        `INSERT INTO work_states (app_id, item_kind, item_ref, issue_number, session_id, stage, vote_open, since)
+         VALUES ($1, 'change', $2, $2, $2, 'up_for_vote', TRUE, NOW() - INTERVAL '30 minutes')
+         ON CONFLICT DO NOTHING`,
+        [ctx.appId, IDS.voteWaitingProposal]
+      );
+      return {
+        shows: [{
+          state: 'Homeroom\'s Workshop: the live change "[shots fixture] A tidier request list" beside the '
+            + 'change "[shots fixture] Shorter labels on the board" that waits on your vote. Switching on '
+            + 'Waiting on you (Filters) keeps only the second.',
+          path: `/#app/${ctx.selfAppSlug}/workshop`,
         }],
       };
     },
