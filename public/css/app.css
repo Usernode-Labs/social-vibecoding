@@ -35909,7 +35909,9 @@ html:root #home-create-tile .home-create-label { color: var(--one-ink); font-wei
    today's, so it ran over what was under it and the page moved when the tiles
    landed. The placeholder's own grid lies on the grid's rows (three of them, a
    cell each: the three the folded launcher draws, Home.MIN_ROWS), and its tile
-   is today's at each width: the padding, the icon and the lines. Each
+   is today's at each width: the padding, the icon and the lines, and from
+   1280px the card's own padding, height and the grid's gap, so the
+   placeholders hold exactly the spaces the tiles land in. Each
    placeholder is also drawn as the card a real tile is drawn in (its fill on
    one hairline), so the loading state is three rows of empty cards rather than
    bare icons; the pulse rides what is inside the card (`tile-skeleton-card`,
@@ -35920,6 +35922,10 @@ html:root #app-list:not([data-view]) > .tile-skeleton {
   grid-row: span 3;
   grid-auto-rows: var(--home-cell-h);
   align-items: start;
+}
+/* The real grid's 10px gap from 768px (its own rule, below the cards' sizes). */
+@media (min-width: 768px) {
+  html:root #app-list:not([data-view]) > .tile-skeleton { gap: 10px; }
 }
 html:root #app-list:not([data-view]) > .tile-skeleton > .tile-skeleton-card {
   background-color: var(--one-surface);
@@ -35938,7 +35944,7 @@ html:root #app-list:not([data-view]) > .tile-skeleton > .tile-skeleton-card {
   html:root:has(> body > #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden):not(.platform-tabs-folded)) #app-list:not([data-view]) > .tile-skeleton > div { height: var(--wip-tile-h-stacked); }
 }
 @media (min-width: 1280px) {
-  html:root #app-list:not([data-view]) > .tile-skeleton > div { gap: 12px; height: 48px; padding: 0 4px; }
+  html:root #app-list:not([data-view]) > .tile-skeleton > div { gap: 12px; height: var(--home-cell-h); padding: 10px 12px; }
   html:root #app-list:not([data-view]) > .tile-skeleton > div > :first-child { width: 48px; height: 48px; border-radius: 13px; }
   html:root #app-list:not([data-view]) > .tile-skeleton > div > :last-child { gap: 0.375rem; }
   html:root #app-list:not([data-view]) > .tile-skeleton > div > :last-child::after { height: 0.5rem; }
