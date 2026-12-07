@@ -101,6 +101,14 @@ pub struct Config {
     pub streams_per_app: usize,
     pub stream_heartbeat: Duration,
     pub stream_max_age: Duration,
+    /// App state (state.rs): bytes and keys one app database may hold, the
+    /// bytes of the whole runner (by default an eighth of its memory limit),
+    /// and the quiet spell after which an app database's `'clear'` entries go
+    /// (the gate passes over a failed runner for 30 s).
+    pub state_app_bytes: usize,
+    pub state_app_keys: usize,
+    pub state_budget_bytes: usize,
+    pub state_idle_clear: Duration,
 }
 
 fn var(k: &str) -> Option<String> {
@@ -222,6 +230,13 @@ impl Config {
             streams_per_app: num("WASM_STREAMS_PER_APP", 200)?,
             stream_heartbeat: Duration::from_secs(num("WASM_STREAM_HEARTBEAT_S", 15)?.max(1)),
             stream_max_age: Duration::from_secs(num("WASM_STREAM_MAX_S", 1800)?.max(1)),
+            state_app_bytes: num::<usize>("WASM_STATE_APP_MB", 4)?.max(1) << 20,
+            state_app_keys: num("WASM_STATE_APP_KEYS", 10_000)?,
+            state_budget_bytes: match var("WASM_STATE_BUDGET_MB") {
+                Some(_) => num::<usize>("WASM_STATE_BUDGET_MB", 256)? << 20,
+                None => crate::state::default_budget(),
+            },
+            state_idle_clear: Duration::from_millis(num("WASM_STATE_IDLE_CLEAR_MS", 30_000)?),
         })
     }
 }

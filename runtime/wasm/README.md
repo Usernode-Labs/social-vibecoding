@@ -326,6 +326,9 @@ shares a process, an address space or a thread with another's.
 | `WASM_STREAM_HEARTBEAT_S` | 15 | a comment line on each open stream this often, so the proxies in front never close it as idle |
 | `WASM_STREAM_MAX_S` | 1800 | an open stream is closed after this long; its page reconnects |
 | `WASM_WARM_BUDGET_MB` | a quarter of the container's `memory.max` (512 without one) | the memory all warm instances may hold together; past it the least recently used free ones are let go |
+| `WASM_STATE_APP_MB`, `WASM_STATE_APP_KEYS` | 4, 10000 | app state one app database may hold (see "App state between requests"); past either, its own least recently used entries go |
+| `WASM_STATE_BUDGET_MB` | an eighth of the container's `memory.max` (256 without one) | app state the whole runner may hold; past it, the app database holding the most loses its least recently used entries |
+| `WASM_STATE_IDLE_CLEAR_MS` | 30000 | an app database with no request on this runner for longer loses its `'clear'` entries at its next request (a gate passes over a failed runner for 30 s) |
 | `WASM_GUEST_DIR`, `WASM_PLUGIN`, `WASM_JAVY`, `WASM_ESBUILD` | the image's | |
 
 ## Warm instances (the default)
@@ -348,8 +351,9 @@ instance serves: World Weather's cache of
 forecasts and place names, a parsed data file. This is not a container's
 one copy: an app with several requests at once gets several instances
 (`WASM_WARM_PER_MODULE`, then fresh ones), each with globals of its own,
-on each runner, and they drift apart. Warm instances suit caches, not
-state an app relies on. The trade-off: **an app's
+on each runner, and they drift apart. Warm instances suit what any copy
+may hold (a parsed file), not state an app relies on: that goes in
+`homeroom/state` (next section). The trade-off: **an app's
 requests share its globals** (one request can leave something a later one
 sees, as on Node); **apps stay separated from each other exactly as
 before**: an instance is bound to one module, one app, one database and one
@@ -395,6 +399,69 @@ is never used for anything else.
 - The guest learns it is warm from its request frame and reports each
   request's end with a `D` frame `{discard}`; a module built before this
   runs as a fresh instance whatever the setting.
+
+## App state between requests (`homeroom/state`)
+
+What an app keeps for its next requests (a cache of its own rows, a rate
+limit, who is online) goes in `homeroom/state`, which the runner holds in
+its own process (`runner/src/state.rs`), never in an instance: every warm
+instance, and the app's next process, sees the same values. The guest's
+`homeroom/state` (`guest/adapters/state.js`, aliased in
+`guest/aliases.json`) reaches it with a host call (`k: "st"`) batched with
+the app's queries. The plan, and why it is shaped so:
+`app-reviews/wasm-bench/STATE-PLAN.md`.
+
+```js
+const state = require('homeroom/state');
+const rows = await state.cached('leaderboard', { ttlMs: 5000 }, async () => (await pool.query(SQL)).rows);
+if (await state.incr('ai:' + req.user.id, 1, { ttlMs: 60_000 }) > 10) return res.sendStatus(429);
+```
+
+- `cached(key, { ttlMs, onWrite = 'clear', scope = 'public' }, compute)`:
+  the stored value or `compute()`'s, stored. `'clear'` entries are dropped
+  after every write the app answers (a 2xx answer to POST, PUT, PATCH or
+  DELETE, whatever its path); a miss that began before such a write is
+  answered but not stored. `'keep'` entries last their time (an outside
+  service's answer) or until `del`. Concurrent misses of one key on the
+  runner wait for one computation (its request's own second miss does
+  not). A value too large to keep is answered, not stored, and the app's
+  log says so once. `scope`: `'public'`, `'user'` (each signed-in person;
+  for anyone not signed in it is computed and never stored, since guest
+  tokens carry no id) or `'signed-in'` (one entry for signed-in people,
+  one for everyone else): the runner takes who is asking from the verified
+  token, never from the app.
+- `get(key)` (undefined when absent), `set(key, value, { ttlMs })`: never
+  cleared by writes. `del(key)` removes the plain key and every `cached`
+  entry of that name, in every scope; a computation of it in progress is
+  answered, not stored.
+- `incr(key, by = 1, { ttlMs })`: the new number; the time counts from when
+  the key was made (a fixed window). A request the gate resends (the same
+  operation ID, within 2 minutes) gets the same answers from its `incr`
+  calls, in order.
+- `setIfAbsent(key, value, { ttlMs })`: whether it was set.
+- `list(prefix, { limit = 100 })`: `[{ key, value }]` in key order (up to
+  1000), plain keys only.
+
+Values are JSON, copied in and out. `ttlMs` is required, at most a day.
+Keys are up to 512 bytes, values up to 1 MiB and the app database's cap.
+Entries belong to the pass's app database: a twin and production never
+share one. Each module (release) of the app has entries of its own, so a
+release starts empty, as a Node release does, and new code never reads
+values the old code shaped; while both are served neither clears the
+other, and the old one's entries go once it has served nothing for 10
+minutes while the new one serves. Writes and `del` reach every module's
+entries. A setup run (`/_wasm/setup`) has no app state. Entries end at
+their time, by the caps (`WASM_STATE_*`) and when the runner restarts;
+they outlive app processes and warm instances.
+The gate sends an app database's requests to one runner (it ranks runners
+by the pass's `db`); when it moves, the runner it moves to starts empty,
+and the one it left drops its `'clear'` entries once the app had no
+request there for `WASM_STATE_IDLE_CLEAR_MS`, since another runner may have
+taken its writes. While two gates disagree about a failed runner (up to
+30 s), two runners can serve one app: each copy is stale for at most its
+time to live, a rate limit allows up to twice its number and a
+`setIfAbsent` lock can be taken twice. Money and anything that must hold
+exactly stays in the database.
 
 ## What a module is
 
@@ -452,7 +519,8 @@ writes to the log. The adapters (`guest/adapters/`) are Express 4, node-pg,
 jsonwebtoken, read-only `fs`, `path`, `events`, `crypto` (random bytes,
 SHA and HMAC), `url`, `util`, `http.createServer`, `querystring` and small
 ones, plus `cors`, `body-parser`, `cookie-parser`, `dotenv`, `uuid`,
-`node-fetch`, and `compression`, `helmet` and `morgan` as no-ops.
+`node-fetch`, and `compression`, `helmet` and `morgan` as no-ops, and
+Homeroom's own `homeroom/state` (app state held by the runner).
 
 What differs from the same code on Node, known. Wasm in production reads
 each commit's server code for these before it serves it
@@ -473,7 +541,9 @@ its rule there, and nothing else.
   app may run in a fresh instance (the first after a recycle, a let-go or an
   error, or one that found the warm ones busy) or in another warm one, on
   this runner or another, each with globals of its own. So a global is a
-  cache that may be empty or stale, never the one copy a container has.
+  cache that may be empty or stale, never the one copy a container has:
+  what the app relies on goes in `homeroom/state` (see "App state between
+  requests").
 - Timers fire only while the request waits for its answer, at once (time
   does not pass for them); those left after the answer are dropped.
 - An event stream (`text/event-stream`, live-updates.js) is kept open by
@@ -776,7 +846,12 @@ image.
   and its checks, result encoding, transaction statements, the build's file
   rules, the warm pool (binding, busy means fresh, recycling, letting go
   after an error, least recently used, idle, the memory budget and its
-  default), live updates (which answers are kept open, which writes
+  default), app state (times to live, each app database's own, `incr` once
+  per resent request and never past a finite number, the caps, clear on
+  any write, a miss that raced a write, one computation for concurrent
+  misses, scopes, `del` of every entry of a key, a value too large to keep,
+  each module's own entries and an old one's end, a quiet spell), live
+  updates (which answers are kept open, which writes
   announce, batching, heartbeats, a stream's age, a page that goes, the
   limits), a CPU quota in CPUs, the clocks to the
   millisecond, the slow lane (a run moves to it and finishes; an app over
@@ -826,3 +901,11 @@ image.
     error, and that a busy instance is not waited for (the request runs in
     another instance). `WASM_WARM=0` runs both with a fresh instance per
     request instead, and checks that nothing lasts.
+  - App state (`state` in the summary): a counter app on several warm
+    instances answers each press, then a reload, with the new count; a
+    resent `incr` counts once; a cached read that raced a write does not
+    keep the old rows; five concurrent misses compute once; a value too
+    large to keep is answered; `del` removes a cached entry; a write
+    outside `/api/` clears; a `'user'` entry is each person's own and never
+    stored for guests; values are copied; and they outlive the app's
+    process.
