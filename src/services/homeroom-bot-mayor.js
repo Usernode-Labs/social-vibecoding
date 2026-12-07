@@ -1723,7 +1723,7 @@ const PLAIN_REPLY_TOOL = {
           description: 'True when their message needs a lookup or an action you cannot do in this answer: you will be asked again in full in a minute.',
         },
       },
-      required: ['text'],
+      required: ['text', 'later'],
       additionalProperties: false,
     },
   },
@@ -4787,7 +4787,9 @@ async function plainAnswer(t, history, { later = true } = {}) {
     const call = (res.toolCalls || []).find((c) => c?.function?.name === 'reply');
     const args = call ? parseArgs(call.function.arguments) : {};
     const text = clip(cleanReply(call ? args.text : res.content), MAX_REPLY_CHARS);
-    return text ? { text, later: later && args.later === true } : null;
+    // #7494: the promise and the retry agree. A text that says it will come
+    // back schedules one even when the model left `later` out.
+    return text ? { text, later: later && (args.later === true || claims.promisesLater(text)) } : null;
   } catch {
     // Logged and recorded by askModel.
     return null;
@@ -4842,6 +4844,9 @@ async function fallbackAnswer(pool, t, { error, errorStatus = null, history }) {
   }
   if (KEY_ERRORS.has(error) && errorStatus !== 403) return { fallback: 'key', text: KEY_TEXT, cards: [], defer: false };
   const plain = await plainAnswer(t, history, { later: deferrable });
+  // #7494: a promise to come back is sent only when a retry is really
+  // scheduled, so the reply check reads that retry as backing the promise.
+  const defer = !!plain?.later && deferrable;
   // #6583: the plain answer is checked as the rounds' answer is, with no
   // second pass: what it says that is shown false is cut.
   let plainText = plain?.text || '';
@@ -4851,13 +4856,13 @@ async function fallbackAnswer(pool, t, { error, errorStatus = null, history }) {
     plainText = '';
   }
   if (plainText) {
-    const problems = await claims.checkReply(pool, ctx, plainText).catch(() => []);
+    const problems = await claims.checkReply(pool, ctx, plainText, { later: defer }).catch(() => []);
     if (problems.length) {
       t.failures.push(`claims:${problems.map((p) => p.kind).join('+')}`.slice(0, 80));
       plainText = claims.cut(plainText, problems, ctx);
     }
   }
-  if (plainText) return { fallback: 'plain', text: plainText, cards: [], defer: plain.later && deferrable };
+  if (plainText) return { fallback: 'plain', text: plainText, cards: [], defer };
   if (deferrable) return { fallback: 'deferred', text: DEFERRED_TEXT, cards: [], defer: true };
   return { fallback: 'broken', text: BROKEN_TEXT, cards: [], defer: false };
 }

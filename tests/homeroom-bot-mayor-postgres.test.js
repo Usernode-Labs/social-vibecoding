@@ -1662,6 +1662,58 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
     await pool.query('DELETE FROM homeroom_bot_dm_turns WHERE user_id = $1', [ada.id]);
   });
 
+  await t.test('#7494: a promise to come back is followed by the retry, and only made when one is scheduled', async () => {
+    await pool.query('DELETE FROM homeroom_bot_dm_turns WHERE user_id = $1', [ada.id]);
+    const promise = 'I need to pull that list from the app first. I\'ll come back here in a minute with the table.';
+    // Every round fails for a while; the one plain request answers, its words
+    // promising a come-back but leaving out the `later` flag.
+    let plainReq = null;
+    const deferring = (plain) => async (req) => {
+      if (req.tools.length > 1) throw Object.assign(new Error('model timed out'), { code: 'timeout' });
+      plainReq = req;
+      return plain(req);
+    };
+    scheduled.length = 0;
+    const first = await turn('can you make me a table of every request I filed this month?',
+      deferring(scripted([[['reply', { text: promise }]]])));
+    assert.equal((await read(first)).content, promise, 'the promise is sent');
+    // The plain request always asks the model to answer `later` explicitly.
+    assert.deepEqual(plainReq.tools.map((tool) => tool.function.name), ['reply']);
+    assert.ok(plainReq.tools[0].function.parameters.required.includes('later'));
+    assert.equal(scheduled.length, 1, 'and a retry is scheduled behind it');
+    assert.equal(scheduled[0].ms, mayor.DEFER_DELAYS_MS[0]);
+    assert.equal((await lastTurn()).fallback, 'plain_later', 'the turn is recorded as a later try');
+
+    // The same promise in content, with no reply tool call, schedules it too.
+    scheduled.length = 0;
+    const inContent = async (req) => {
+      if (req.tools.length > 1) throw Object.assign(new Error('model timed out'), { code: 'timeout' });
+      return { content: promise, toolCalls: [], usage: {} };
+    };
+    const second = await turn('and the same list, please?', inContent);
+    assert.equal((await read(second)).content, promise);
+    assert.equal(scheduled.length, 1);
+    assert.equal((await lastTurn()).fallback, 'plain_later');
+
+    // A failure a later try cannot help: the promise is never sent.
+    scheduled.length = 0;
+    const refusing = (plain) => async (req) => {
+      if (req.tools.length > 1) throw Object.assign(new Error('OpenRouter model request failed (HTTP 400)'), { code: 'invalid_request', status: 400 });
+      return plain(req);
+    };
+    const noRetry = await turn('and the same list again?',
+      refusing(scripted([[['reply', { text: `Sure. ${promise}`, later: true }]]])));
+    const told = await read(noRetry);
+    assert.doesNotMatch(told.content, /come back|get back/i, 'no promise without a retry');
+    assert.equal(scheduled.length, 0);
+    assert.equal((await lastTurn()).fallback, 'plain');
+    // Nothing left once the promise is cut: the honest line, unchanged.
+    const onlyPromise = await turn('one more try?',
+      refusing(scripted([[['reply', { text: 'I\'ll come back here in a minute with the table.', later: true }]]])));
+    assert.equal((await read(onlyPromise)).content, mayor.BROKEN_TEXT);
+    assert.equal(scheduled.length, 0);
+  });
+
   // Her turns run one after another, never side by side, wherever they run:
   // the person's DM machine answers one message at a time
   // (workflow-bot-replies-postgres.test.js), so there is no chain here.

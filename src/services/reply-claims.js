@@ -662,11 +662,13 @@ const CLAIMS = Object.freeze([
     proof: 'turn',
     // "I'll look into it", "I'll follow up", "let me sort that out", "I'll
     // get back to you": nothing brings the bot back to it later.
-    re: /\b(?:I(?:'ll| will|'m going to| am going to)|let me|we(?:'ll| will))\s+(?:(?:now|also|then|definitely|personally|quickly|go and|try to|make sure to|be sure to)\s+)*(?:follow(?:ing)?[ -]up|look(?:ing)? into|sort(?:ing)? (?:\w+ ){0,2}out|investigate|dig into|get back to|check into|chase (?:\w+ ){0,2}up|escalate)\b/i,
+    // #7494: "I'll come back here in a minute", "I'll come back to it" too.
+    re: /\b(?:I(?:'ll| will|'m going to| am going to)|let me|we(?:'ll| will))\s+(?:(?:now|also|then|definitely|personally|quickly|go and|try to|make sure to|be sure to)\s+)*(?:follow(?:ing)?[ -]up|look(?:ing)? into|sort(?:ing)? (?:\w+ ){0,2}out|investigate|dig into|get back to|check into|chase (?:\w+ ){0,2}up|escalate|come back (?:to|here|with|later|in)|be back (?:here|with|in))\b/i,
     // P3: a look this turn started that is still running posts what it finds
-    // here. P4, P5: a batch's reads, a note sent to a build.
+    // here. P4, P5: a batch's reads, a note sent to a build. #7494: a retry
+    // is scheduled for this turn (laterSet).
     turn: (t) => !!(t.revised || t.started || t.withdrew || t.reported || t.lookRunning
-      || t.batchQueued || t.steered || t.followedUp),
+      || t.batchQueued || t.steered || t.followedUp || t.laterSet),
     said: 'promises to come back to something later',
   },
   {
@@ -776,6 +778,19 @@ const CLAIMS = Object.freeze([
 ]);
 
 const BY_KIND = new Map(CLAIMS.map((c) => [c.kind, c]));
+
+/**
+ * Pure (#7494): does `text` promise to come back to something later? True
+ * when any of its sentences reads as the `promised` or `report_back` claim.
+ * The plain fallback uses it so a promise the model wrote without the flag
+ * still schedules the retry it promises.
+ */
+function promisesLater(text) {
+  const promised = BY_KIND.get('promised')?.re;
+  const reportBack = BY_KIND.get('report_back')?.re;
+  if (!promised || !reportBack) return false;
+  return sentencesOf(text).some((sentence) => promised.test(sentence) || reportBack.test(sentence));
+}
 
 /**
  * A status sentence (closed, moved) against the request it names. With no
@@ -1563,8 +1578,11 @@ async function unknownProjects(pool, ctx, text) {
  * of theirs. `ctx` is the turn's context: its flags (named above), its
  * place, and what its tools returned (noteTool). Empty when it all stands.
  */
-async function checkReply(pool, ctx, text, { buttons = null } = {}) {
+async function checkReply(pool, ctx, text, { buttons = null, later = false } = {}) {
   const turn = ctx || {};
+  // #7494: a retry scheduled for this turn backs a promise to come back. The
+  // copy keeps ctx itself untouched for the rest of the turn.
+  const checkedTurn = later ? { ...turn, laterSet: true } : turn;
   const receipt = receiptPhrases(turn);
   const found = mentions(text, { receipt });
   // 20 Nov 2026 (live-draft review, C): the reply tool's buttons that offer
@@ -1594,7 +1612,7 @@ async function checkReply(pool, ctx, text, { buttons = null } = {}) {
       numbers: ids(pending.flatMap((m) => (m.numbers.length ? m.numbers : m.near || []))),
     });
   }
-  const out = check(found.claims, { standing, turn });
+  const out = check(found.claims, { standing, turn: checkedTurn });
   try {
     // #6566: the report just filed is a real request on Homeroom's board.
     const filed = Number(turn.reported?.number);
@@ -1864,6 +1882,7 @@ module.exports = {
   usedAsRequest,
   receiptPhrases,
   mentions,
+  promisesLater,
   noteTool,
   noteKnownRequests,
   noteKnownProjects,

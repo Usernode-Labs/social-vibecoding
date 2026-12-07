@@ -26,6 +26,14 @@ function pool(routes = []) {
 
 const kinds = async (p, ctx, text) => (await claims.checkReply(p, ctx, text)).map((x) => x.kind);
 
+test('#7494: a promise to come back is recognised, and a scheduled retry backs it', () => {
+  for (const text of ['I\'ll come back here in a minute with the table.', 'I\'ll come back to it.', 'I will be back here shortly.']) {
+    assert.equal(claims.promisesLater(text), true, text);
+  }
+  assert.equal(claims.promisesLater('You can come back to it on its page.'), false);
+  assert.equal(claims.promisesLater('I\'ll message you here when it\'s ready.'), false);
+});
+
 test('the bot\'s server notes back a claim; its own earlier chat words do not', async () => {
   const ctx = { user: { id: 1 }, bot: { id: 2 }, appIds: new Set(), conversationId: 5 };
   // A tap's ack (metadata.homeroomBot.kind 'filed') is a record of the filing.

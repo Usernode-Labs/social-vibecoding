@@ -594,6 +594,14 @@ test('#11 (WP3): a promise to come back later, "the team was told" and "I withdr
   }
   assert.deepEqual(await kinds('You can look into it on its page, or vote No on it.'), [], 'what they can do is no promise');
   assert.deepEqual(await kinds('I\'ll message you here when it\'s ready.'), [], 'the platform does that itself');
+  // #7494: a promise to come back here is caught, and a scheduled retry backs it.
+  for (const text of ['I\'ll come back here in a minute with the table.', 'I\'ll come back to it.']) {
+    assert.deepEqual(await kinds(text), ['promised'], text);
+    assert.deepEqual(
+      (await mayor.claimProblems(pool, ctx, text, { later: true })).map((p) => p.kind), [],
+      `${text} with a retry scheduled`,
+    );
+  }
 
   assert.deepEqual(await kinds('I\'ve let the team know.'), ['reported']);
   assert.deepEqual(await kinds('The Homeroom team has been told.'), ['reported']);
