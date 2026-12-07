@@ -2,7 +2,7 @@
 
 A project an admin switches to Wasm gets, for each proposal preview, a second
 preview from the same commit: its backend compiled to WebAssembly (QuickJS
-through Javy) and run on shared **runners** in Kata microVMs, each app
+bytecode in Javy's module format) and run on shared **runners** in Kata microVMs, each app
 database's requests in a locked-down process of its own, reaching its
 database only through the **data service**. The Node preview is unchanged.
 Evidence and thresholds: the v2 framework document's step 3 ("Previews on
@@ -96,9 +96,10 @@ signed by the platform with `WASM_PASS_KEY` (PKCS#8), checked with
 
 ## Runner (`runner/`, port 3000)
 
-- `GET /health` without a pass: 200 `{ok, engine, modules, module_bytes,
-  apps, spares, requests, locked_down, warm, warm_busy, warm_mb, streams}`
-  (`apps`: app processes; `requests`: in flight; `warm_mb`: the warm
+- `GET /health` without a pass: 200 `{ok, engine, runtime, modules, module_bytes,
+  failures, apps, spares, requests, locked_down, warm, warm_busy, warm_mb, streams}`
+  (`runtime`: the runtime id, see "What a module is"; `failures`: module
+  failures remembered; `apps`: app processes; `requests`: in flight; `warm_mb`: the warm
   instances' memory; `streams`: event streams kept open), 503 until an app process has started
   and locked itself down (the first spare at boot); with a pass it is the
   app's own `/health`.
@@ -128,10 +129,12 @@ signed by the platform with `WASM_PASS_KEY` (PKCS#8), checked with
   at `public/tailwind.css` refuses the build). Bundles the server entry (`server.js`, else
   `package.json` `main`) with esbuild, pointing `express`, `pg`,
   `jsonwebtoken`, Node's modules and a few small Express companions at the
-  adapters (`guest/aliases.json`), then compiles it with Javy (dynamic,
-  against the image's engine). The project's files go into the module as
-  they are (see "What a module is"). Answers the module (`application/wasm`)
-  with `x-module-sha256`, `x-build-ms`, `x-bundle-bytes`, `x-files-bytes`
+  adapters (`guest/aliases.json`), then compiles it to bytecode in a
+  one-off app process and wraps that as Javy's dynamic module does (see
+  "Making a module"). The project's files go into the module as
+  they are written (see "What a module is"). Answers the module (`application/wasm`)
+  with `x-module-sha256`, `x-wasm-runtime` (this runner's runtime id),
+  `x-wasm-engine` (`base` or `intl`), `x-build-ms`, `x-bundle-bytes`, `x-files-bytes`
   and `x-wasm-stylesheet` (how the module got its stylesheet: `sent`,
   `built` with `x-wasm-stylesheet-ms`, or `none; <why>` or
   `failed; <why>`, the module then built without one), or 422
@@ -140,7 +143,8 @@ signed by the platform with `WASM_PASS_KEY` (PKCS#8), checked with
 - **The build runs no project code natively.** The one piece of project
   code it runs is the Tailwind config, and that only inside Wasm, in an app
   process of its own (see "The stylesheet"). Everything else is read:
-  esbuild bundles and Javy compiles, and neither runs what it reads.
+  esbuild bundles and the engine compiles (in a locked-down process of its
+  own), and neither runs what it reads.
 - `POST /_wasm/setup`, the bearer token and a `setup` pass: runs the
   module's top-level code once with queries allowed (the `CREATE TABLE IF NOT
   EXISTS` a container runs at every boot: a generated project's `start()`,
@@ -148,18 +152,70 @@ signed by the platform with `WASM_PASS_KEY` (PKCS#8), checked with
   with `error` when not ok (a throw, `process.exit(n)`, `process.exitCode`
   set) and `log` (the app's console) when it printed anything; 401 without
   the token, 502 for the pass or the module.
+- `POST /_wasm/check`, the bearer token, body JSON (at most 1 MiB)
+  `{"mod": "<sha256>", "env": {…}, "app": <id>}` (`env` and `app` optional;
+  `app` else `env.USERNODE_APP_ID`): gets the module as a request would
+  (made again for this runtime when it is another's), then runs the start a
+  request makes, in a one-off app process, with the given env and no
+  database: every query the app sends while starting fails, and the read a
+  start may send is answered with no rows, as a failed one always was. It
+  never reaches the data service, so it needs no data address: the
+  platform's check runner runs on production's side with
+  `WASM_PROD_DATA_ADDR=127.0.0.1:9`, an address nothing answers on, only
+  because a production runner does not start without one. Answers 200 with
+  the module this runner runs for `mod` (`application/wasm`; the module
+  itself, or the one made from it), `x-module-sha256` naming those bytes,
+  `x-wasm-runtime`, `x-made-from: <mod>` and `x-wasm-check`: `started` when
+  the start succeeded, or `inconclusive` when the app's own code threw or
+  called `process.exit` after at least one of its reads was answered with
+  no rows because there is no database (an app whose start reads a row it
+  expects, and exits without it). With a database that start may well
+  succeed, so it is not counted as a failure; the module was made and
+  linked and the runtime started before the app's code read.
+  `x-wasm-check-reason` then names the error (printable ASCII, at most 300
+  characters). 422 `{"reason", "log"}` when the
+  module cannot be had or made (a refusal, an unknown module) or its start
+  fails otherwise: the app threw or exited before any read, or, whatever
+  it read, the engine trapped, the start ran past its time limit, or it
+  made no Express app or server, or gave no answer (`log` is what it
+  printed while starting); 503 `{"reason"}` with `retry-after: 1` for a
+  failure that may pass (no app process now, the process died, the start
+  ran past `WASM_REQUEST_TIMEOUT_MS`, the module endpoint did not answer);
+  400 for a body that is not a check or a `mod` that is not a SHA-256; 401
+  without the token. The start runs under a request's limits
+  (`WASM_CPU_MS`, `WASM_MEMORY_MB`, and `WASM_REQUEST_TIMEOUT_MS` for it
+  and its outside calls, counted from when the start begins, after the
+  module was had and made).
 - Modules: on a miss, `GET ${WASM_MODULE_URL}/<sha256>` with the bearer
-  token (404: unknown module); the bytes must hash to the name. A fetch
+  token and `x-wasm-runtime: <runtime id>`. The runtime goes in a header and
+  never in a query string: the cluster's policy for this path admits only
+  `/internal/wasm/modules/<hex>`, and the path it checks includes the
+  query. The endpoint answers the module itself or one it keeps that was
+  made from it for this runtime, with `x-module-sha256` naming the bytes it
+  sent (404: unknown module); the bytes must hash to that name. A made
+  module is taken only when its meta says it was made from `<sha256>` for
+  this runtime; otherwise the runner logs why, fetches `<sha256>` again
+  without the header and makes it itself. A module whose meta names this
+  runtime is used as it is; any other (version 1, or another runtime's) is
+  made again from its own files (see "Making a module"), never refused for
+  its runtime. A fetch
   answered with a 5xx, or whose connection was refused or cut, is tried
   again after 0.25 s and after 1 s more (a new runner's first fetch was once
   answered 503 on its way to the platform); a 404, any other status and a
   timeout are final. Compiled
-  modules are kept in memory (LRU by bytes, `WASM_MODULE_CACHE_MB`); a
-  module asked for by many requests at once is fetched once. A module built
-  by a runner with another engine (another Javy) is refused with 502 "built
-  for another runner version": build it again.
-- Test hook, only with `WASM_TEST_HOOKS=1`: `x-usernode-test:
-  kill-after-commit` makes the process exit as soon as the data service has
+  modules are kept in memory (LRU by bytes, `WASM_MODULE_CACHE_MB`) under
+  the name the pass gives; a module asked for by many requests at once is
+  fetched and made once. **Failures are remembered** per module: one that
+  cannot pass (it does not bundle or compile, or the bytes fetched are not
+  what they should be) for 5 minutes, one that may (a timeout, a process
+  that died, a fetch that failed, an unknown module) for 10 seconds; at most 1,000, the least
+  recently used out first. A request for a module remembered as failed is
+  answered at once with that failure.
+- Test hooks, only with `WASM_TEST_HOOKS=1`: on `/_wasm/build`,
+  `x-usernode-test: bundle` answers the bundle esbuild made
+  (`text/javascript`) in place of the module (which is still made and
+  kept), so a test can compile the same bundle with Javy and compare.
+  `x-usernode-test: kill-after-commit` on an app's request makes the process exit as soon as the data service has
   answered the request's first write (a statement outside a transaction
   that is not a read, or a COMMIT), before anything is sent back. Every
   test hook is ignored on a request carrying `x-usernode-resend` (the
@@ -308,7 +364,7 @@ shares a process, an address space or a thread with another's.
 | `WASM_SECCOMP_TRAP` | 0 | 1: a system call an app process may not make prints its number before the process exits (developing only) |
 | `WASM_MODULE_CACHE_MB` | 512 | compiled modules kept |
 | `WASM_BUILD_DIR` | `/tmp` | must be writable (an emptyDir with a read-only root) |
-| `WASM_BUILD_CONCURRENCY`, `WASM_BUILD_TIMEOUT_MS` | 2, 120000 | |
+| `WASM_BUILD_CONCURRENCY`, `WASM_BUILD_TIMEOUT_MS` | 2, 120000 | builds at once, and as many modules made again at once beside them; each within the time limit |
 | `WASM_STYLESHEET` | the image's `/opt/wasm/stylesheet.wasm` | the stylesheet guest (see "The stylesheet"); empty: builds make no stylesheet |
 | `WASM_STYLESHEET_CPU_MS` | 30000 | running time one stylesheet may use |
 | `WASM_FETCH_TIMEOUT_MS` | 280000 | an app's outside call (never past its request's end) |
@@ -330,7 +386,7 @@ shares a process, an address space or a thread with another's.
 | `WASM_STATE_APP_MB`, `WASM_STATE_APP_KEYS` | 4, 10000 | app state one app database may hold (see "App state between requests"); past either, its own least recently used entries go |
 | `WASM_STATE_BUDGET_MB` | an eighth of the container's `memory.max` (256 without one) | app state the whole runner may hold; past it, the app database holding the most loses its least recently used entries |
 | `WASM_STATE_IDLE_CLEAR_MS` | 30000 | an app database with no request on this runner for longer loses its `'clear'` entries at its next request (a gate passes over a failed runner for 30 s) |
-| `WASM_GUEST_DIR`, `WASM_PLUGIN`, `WASM_PLUGIN_INTL`, `WASM_JAVY`, `WASM_ESBUILD` | the image's | the two engines: see "Intl" |
+| `WASM_GUEST_DIR`, `WASM_PLUGIN`, `WASM_PLUGIN_INTL`, `WASM_ESBUILD` | the image's | the guest, the two engines (see "Intl") and esbuild: what the runtime id is made of |
 
 ## Warm instances (the default)
 
@@ -467,16 +523,61 @@ exactly stays in the database.
 ## What a module is
 
 Javy's dynamically linked module (the app's QuickJS bytecode; QuickJS itself
-is the plugin every module shares) plus two custom sections the build
-appends: `usernode.meta` (`{abi, engine, entry}`: the guest protocol and the
-first 16 hex of the SHA-256 of the two engines' hashes, see "Intl") and
-`usernode.files` (every file of
-the tree but dotfiles, `node_modules`, `*.md`, `LICENSE*`, `Dockerfile*`,
-lockfiles and `project.toml`; at most 50 MiB). The app reads its files
-(`fs.readFileSync`, `res.sendFile`, `express.static`) from there; a static
-file's bytes are sent by the runner and never enter the instance. The
-project is at `/app`, as in its container. The same tree and runner image
-give the same module, byte for byte.
+is the plugin every module shares) plus custom sections the runner
+appends (module format 2):
+
+- `usernode.files`: every file of the tree but dotfiles, `node_modules`,
+  `*.md`, `LICENSE*`, `Dockerfile*`, lockfiles and `project.toml`; at most
+  50 MiB. Sources are kept as written, before the build gives them their
+  `__dirname`. The app reads its files (`fs.readFileSync`, `res.sendFile`,
+  `express.static`) from there; a static file's bytes are sent by the
+  runner and never enter the instance. The project is at `/app`, as in its
+  container.
+- `usernode.inputs` (absent when empty, same encoding): the files the
+  bundle read from the project that `usernode.files` leaves out (a dotfile
+  the server requires), from esbuild's metafile, as written. The app never
+  sees them; only making the module again reads them.
+- `usernode.meta`: `{"v":2, "runtime", "entry", "from", "abi", "engine"}`.
+  `runtime` is the runtime id of the runner that made it; `from` is there
+  only in a made module, naming the module it was made from. `abi` (the
+  guest protocol) and `engine` (the first 16 hex of the SHA-256 of the two
+  engines' hashes, see "Intl") are still written, so a runner from before
+  format 2 reads a module of another engine as it always did. A version 1
+  meta (`{abi, engine, entry}`) still loads, and is made again.
+
+**The runtime id** names everything that decides what a module's bytes
+are: the first 16 hex of the SHA-256 of `usernode-runtime`, the making
+version (`bundle.rs` `MAKE_VERSION`), the guest protocol, the SHA-256 of
+each engine and of esbuild, and the path and SHA-256 of every file of the
+guest directory (the runtime and its adapters), one per line, sorted. The
+runner works it out when it starts and logs it. Two runners with the same
+id make the same module from the same tree, byte for byte; a fix to one
+adapter gives a new id.
+
+### Making a module
+
+A build and making a module again take one path (`bundle.rs` `make`):
+the server entry and the files' `__dirname` (step 5), esbuild with its
+metafile, which engine, then **the compile in a one-off process**: a fresh
+app process, locked down as an app's, instantiates the engine and calls
+its `compile-src` export on the bundle (`engine.rs` `compile`), within 10 s
+of CPU and 512 MiB. A bundle that does not compile is refused with the
+engine's message. Then **the wrapper**: the runner writes the small module
+that links the bytecode to the engine's import namespace itself
+(`wrap.rs`), byte for byte what `javy build -C dynamic=y -C source=omitted`
+writes for the same bytecode, less the `producers` section Javy adds
+(Javy 9.1.0; `cargo test` and e2e compare).
+The runner image has no Javy.
+
+**Making again** writes a module's `usernode.files` and `usernode.inputs`
+into a fresh directory and makes there, with the entry its meta names; the
+two sections go into the new module unchanged, and its meta gets `from`.
+A version 1 module's sources already carry their `__dirname` line;
+adding it again is harmless. A version 1 module whose bundle read a dotfile
+cannot be made again (version 1 kept no inputs): it is refused, naming the
+file, and its app must be built again. The runner's `made` log line has
+`from`, `mod`, `runtime`, `ms` and the parts' times (`bundle_ms`,
+`compile_ms`, `wrap_ms`).
 
 ## The engine plugin (`plugin/`)
 
@@ -878,13 +979,16 @@ admin page, and the gate follows the list.
 
 ## Images
 
-`Dockerfile.runner` (the runner, Javy 9.1.0, esbuild 0.28.2, the two
+`Dockerfile.runner` (the runner, esbuild 0.28.2, the two
 engines built from `plugin/` with WASI SDK 24.0 and their preludes from
 `intl/` with the FormatJS packages pinned by `intl/package-lock.json`, the
 guest, the stylesheet
 guest built from `stylesheet/` with its packages pinned by
 `stylesheet/package-lock.json`) and `Dockerfile.data` (the data
-service), both with build context `runtime/wasm`, no build target. Built by
+service), both with build context `runtime/wasm`, no build target. Javy
+9.1.0 is in the `tools` stage only: it makes the engines ready
+(`javy init-plugin`) and compiles the stylesheet guest, and the runner
+image takes their output and not Javy. Built by
 `.github/workflows/build-kubernetes-images.yml` as the `wasm-runner` and
 `wasm-data` components (linux/amd64; they build on arm64 too). Debian trixie
 slim, base images pinned by digest, tool downloads by version and SHA-256.
@@ -896,7 +1000,8 @@ built by an arm64 runner is refused by an amd64 one.
 The Rust binaries are built with `cargo auditable` and esbuild is compiled
 from source, so the image's SBOM lists their crates and Go modules.
 **Known gap: Javy.** Its CLI is the prebuilt release binary, pinned by
-SHA-256; what it contains (Wasmtime, Wizer) is invisible to the image scan.
+SHA-256, used while the image is built; what it contains (Wasmtime, Wizer)
+is invisible to the scan of the stage that runs it.
 Building it from source with `cargo auditable` was tried and stopped: the
 9.1.0 CLI's `build.rs` embeds `target/wasm32-wasip1/release/plugin.wasm`,
 so the plugin must be built first for wasm32-wasip1. The plugin itself is
@@ -926,10 +1031,18 @@ image.
   millisecond, the slow lane (a run moves to it and finishes; an app over
   its budget starts there) and, on Linux, the lockdown: a sealed process
   keeps memory, time, randomness and stderr, and is killed for opening a
-  file, a socket, ptrace, `process_vm_readv` or a new thread.
+  file, a socket, ptrace, `process_vm_readv` or a new thread. Module
+  format 2: the meta's versions, the sections, the runtime id (the same
+  inputs give the same id; one guest file changed gives another), the
+  wrapper against Javy's own output (base and Intl), failure memory's
+  times and bound, a module of this runtime used as it is, another's made
+  again, a made module checked, a version 1 module made again, and a
+  check's queries refused.
 - `test/e2e.sh` (Docker and node on the host; `SKIP_BUILD=1` reuses the
-  images, `KEEP=1` leaves them up): Postgres 17, the data service, two
-  runners, a stand-in module endpoint, and each starter on Node beside it.
+  images, `KEEP=1` leaves them up): Postgres 17, the data service, three
+  runners, a stand-in module endpoint (`test/module-server.js`: it serves
+  `made/<sha>.<runtime>` when one is kept for the runtime asked, and
+  refuses a query string as the cluster does), and each starter on Node beside it.
   It generates the `grocery-list` and `signup-shifts` projects with the
   platform's own generator (`src/services/template.js`), builds them
   through runner A (the grocery list's stylesheet made by the runner, the
@@ -951,8 +1064,30 @@ image.
   ends it, while another app's request in flight is answered and the app's
   next request gets a new process; and with runner A held to one CPU
   (`docker update --cpuset-cpus 0`), a quiet app's 50 requests a second
-  beside another app's four loops (`neighbour` in the summary). Prints a
-  JSON summary.
+  beside another app's four loops (`neighbour` in the summary). Then
+  runtimes: runner C runs image B (`RUNNER_IMAGE_B`, the tree with one
+  adapter changed, so another runtime id) on production's side with a dead
+  data address. The runner's wrapper equals Javy's for a real bundle on
+  each engine (Javy run from the `tools` stage, `TOOLS_IMAGE`); C serves A's
+  module made again (the changed adapter answers, a required dotfile comes
+  from `usernode.inputs`), asking with `x-wasm-runtime`; after a restart it
+  takes the made module the endpoint keeps without making it again; a
+  wrong made module is refused and the module made on the runner;
+  `/_wasm/check` answers the module on A and a made one on C (`started`),
+  200 `inconclusive` for a start that throws or exits only after a read got
+  no rows, and 422 for a start that throws before any read (with what it
+  printed), exits, makes no app (even after a read) or runs past its time
+  limit after a read; a
+  failure is remembered. `OLD_RUNNER_IMAGE=<image>` adds a runner from
+  before format 2: its version 1 module is made again on A and answers as
+  there, and one whose bundle read a dotfile is refused naming it. Last,
+  the platform's own `src/services/wasm-runtime.js` against these runners:
+  `moduleMeta` and `moduleRuntime` read A's and the old runner's modules,
+  and `checkModule`, with production's runner token as the platform derives
+  it (runner C runs with that token), takes C's answers: started (the app
+  id it sends reaching the app), inconclusive with its reason, refused, a
+  module for another runtime refused, and a version 1 module made again.
+  Prints a JSON summary.
   - `WW_SRC=<checkout>` adds World Weather (somebody else's code: its Node
     twin runs only in a container of its own, unprivileged, on its own
     network, with a read-only copy of the source). Its outside services are

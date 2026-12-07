@@ -1,6 +1,8 @@
 # syntax=docker/dockerfile:1.7
-# The Wasm runner: builds app modules (esbuild + Javy) and runs them
-# (Wasmtime). Build context: runtime/wasm. See README.md.
+# The Wasm runner: makes app modules (esbuild, then the engine's own
+# compiler in a locked-down process) and runs them (Wasmtime). Javy runs
+# here only while the image is built (its plugins, the stylesheet guest),
+# never in the runner's image. Build context: runtime/wasm. See README.md.
 #
 #   docker build -f runtime/wasm/Dockerfile.runner runtime/wasm
 #
@@ -133,7 +135,6 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends ca-certificates \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --uid 1000 --user-group --home-dir /home/wasm --create-home --shell /usr/sbin/nologin wasm
-COPY --from=tools /usr/local/bin/javy /usr/local/bin/
 COPY --from=esbuild-build /out/esbuild /usr/local/bin/esbuild
 COPY --from=tools /opt/wasm/plugin.wasm /opt/wasm/plugin-intl.wasm /opt/wasm/
 COPY --from=tools /opt/wasm/stylesheet.wasm /opt/wasm/stylesheet.wasm
@@ -144,7 +145,6 @@ ENV PORT=3000 \
     WASM_PLUGIN=/opt/wasm/plugin.wasm \
     WASM_PLUGIN_INTL=/opt/wasm/plugin-intl.wasm \
     WASM_STYLESHEET=/opt/wasm/stylesheet.wasm \
-    WASM_JAVY=/usr/local/bin/javy \
     WASM_ESBUILD=/usr/local/bin/esbuild \
     WASM_BUILD_DIR=/tmp
 USER 1000:1000

@@ -264,9 +264,12 @@ test('the platform Pods may reach production\'s runners, to build and set up a s
 
 // The platform database as wasm-production.js reads and writes it: apps and
 // wasm_production rows, each statement answered as PostgreSQL would.
+// `runtime` is wasm_production_runtime's one row (services/wasm-rolls.js),
+// none until a test sets it.
 function fakeDb() {
   const apps = new Map();
   const wasm = new Map();
+  const state = { runtime: null, modules: new Map(), made: new Map(), tried: 0 };
   const addApp = (a) => apps.set(a.id, {
     slug: 'grocery', name: 'Grocery', repo_url: 'https://github.com/example/grocery', status: 'running', self_hosted: false,
     runtime_kind: 'kubernetes', runtime_name: `sv-app-${a.id}-grocery`, main_sha: SHA1, deploy_state: null, ...a,
@@ -284,11 +287,27 @@ function fakeDb() {
           .map((w) => { const a = apps.get(w.app_id); return { ...w, ...a, main_sha: a.main_sha ? a.main_sha.toLowerCase() : null }; });
         return { rows };
       }
+      if (text.startsWith('SELECT ready_image, ready_runtime, ready_at')) return { rows: state.runtime ? [{ ...state.runtime }] : [] };
+      if (text.startsWith('SELECT w.app_id, w.module, w.sha, w.generation')) {
+        // madeForReady: the switched app tried longest ago (never tried first) with nothing for the ready runtime.
+        const [runtime] = params;
+        const rows = [...wasm.values()].filter((w) => w.runtime === 'wasm' && w.module
+          && state.modules.get(w.module)?.runtime !== runtime && !state.made.has(`${w.module}:${runtime}`))
+          .sort((x, y) => (x.runtime_tried_at ?? -1) - (y.runtime_tried_at ?? -1) || x.app_id - y.app_id)
+          .slice(0, 1).map((w) => ({ ...apps.get(w.app_id), ...w }));
+        return { rows };
+      }
+      if (text === 'UPDATE wasm_production SET runtime_tried_at = NOW() WHERE app_id = $1') {
+        const w = wasm.get(params[0]);
+        if (w) w.runtime_tried_at = ++state.tried;
+        return { rows: [], rowCount: w ? 1 : 0 };
+      }
       if (text.startsWith("UPDATE wasm_production w SET runtime = 'wasm'")) {
         const [id, generation, mod, sha] = params;
         const w = wasm.get(id);
         const a = apps.get(id);
         if (!w || w.generation !== generation || a.main_sha?.toLowerCase() !== sha || a.deploy_state === 'deploying') return { rows: [] };
+        if (state.runtime?.rolling_since) return { rows: [] };
         const now = new Date();
         if (w.module !== mod) Object.assign(w, { previous_module: w.module, module_since: now });
         if (w.runtime === 'node') w.wasm_since = now;
@@ -321,7 +340,7 @@ function fakeDb() {
       throw new Error(`fakeDb: unexpected SQL: ${text}`);
     },
   };
-  return { pool, apps, wasm, addApp, addRow };
+  return { pool, apps, wasm, addApp, addRow, state };
 }
 
 // The switch's outside work, each step recorded in order.
@@ -392,7 +411,9 @@ test('switching on: built, its login made and set up before the address moves, a
   fx.deps.kubernetes = { inspectApplication: async () => ({ asleep: true }) };
   const again = await production.look(ON, db.pool, { deps: fx.deps });
   assert.deepEqual([again.items, again.wasm, again.held, fx.held], [[], 1, 1, []]);
-  const [shown] = (await production.adminPayload(db.pool, ON)).apps;
+  const payload = await production.adminPayload(db.pool, ON);
+  assert.deepEqual([payload.runtime.readyImage, payload.runtime.heldReason], [null, null], "production's runner runtime, none marked yet");
+  const [shown] = payload.apps;
   assert.deepEqual({ ...shown, wasmSince: typeof shown.wasmSince, moduleSince: typeof shown.moduleSince, updatedAt: null }, {
     id: 7, slug: 'grocery', name: 'Grocery', runtime: 'wasm', state: 'wasm', module: M2, sha: SHA1, previousModule: null,
     commit: SHA1, wasmSince: 'string', moduleSince: 'string', error: null, failedAt: null, updatedAt: null,
@@ -538,6 +559,103 @@ test('a switch waits for a release under way, and one overtaken by the list or a
   assert.deepEqual(await production.switchApp(ON, db.pool, { appId: 7, generation: 1, sha: SHA1 }, { deps: fx.deps }), { skipped: 'moved_on' });
   assert.deepEqual([db.wasm.get(7).runtime, fx.incidents, fx.calls.some(([step]) => step === 'hold')], ['node', [], false]);
   assert.deepEqual((await production.look(ON, db.pool, { deps: fx.deps })).items.map((item) => item.gen), [`g1-${SHA3}`]);
+}));
+
+test('a switch in flight when a runner roll begins changes nothing, none starts while it is under way, and each is asked again once it ends', () => withEnv(ON_ENV, async () => {
+  const db = fakeDb();
+  db.addApp({ id: 7 });
+  db.addRow({ app_id: 7 });
+  const fx = effects();
+  const { items: [item] } = await production.look(ON, db.pool, { deps: fx.deps });
+  assert.equal(item.gen, `g1-${SHA1}`, 'no roll ever: the generation as before');
+  // The roll is marked under way while the switch builds on the old runners: its write refuses.
+  fx.deps.build = async () => {
+    db.state.runtime = { rolling_since: new Date(), rolling_image: 'r@sha256:9', rolling_runtime: 'b'.repeat(16) };
+    return { moduleHash: M2, size: 1, stylesheet: 'built' };
+  };
+  assert.deepEqual(await production.switchApp(ON, db.pool, item.input, { deps: fx.deps }), { skipped: 'moved_on' });
+  assert.deepEqual([db.wasm.get(7).runtime, db.wasm.get(7).module, fx.incidents], ['node', null, []]);
+  assert.ok(!fx.calls.some(([step]) => step === 'hold'), 'its container is not put to sleep');
+  // While it is under way: no target, and a target already handed out does not start.
+  const rolling = await production.look(ON, db.pool, { deps: fx.deps });
+  assert.deepEqual([rolling.items, rolling.rolling], [[], true]);
+  fx.calls.length = 0;
+  assert.deepEqual(await production.switchApp(ON, db.pool, item.input, { deps: fx.deps }), { skipped: 'rolling' });
+  assert.deepEqual(fx.calls, []);
+  // Over: the same commit and generation are asked for again, under the roll's own generation.
+  const readyAt = new Date(Date.UTC(2026, 11, 7, 18, 0, 0));
+  db.state.runtime = { ready_image: 'r@sha256:9', ready_runtime: 'b'.repeat(16), ready_at: readyAt, rolling_since: null };
+  const after = await production.look(ON, db.pool, { deps: { ...fx.deps, check: async () => { throw new Error('nothing switched to check'); } } });
+  assert.deepEqual(after.items.map((x) => x.gen), [`g1-${SHA1}-r${readyAt.getTime() / 1000}`]);
+  fx.deps.build = async () => ({ moduleHash: M2, size: 1, stylesheet: 'built' });
+  assert.equal((await production.switchApp(ON, db.pool, after.items[0].input, { deps: fx.deps })).switched, true);
+}));
+
+test("each run has one switched app's module made for the ready runtime when none is stored; one that cannot be made goes back to Node", () => withEnv(ON_ENV, async () => {
+  const R = 'b'.repeat(16);
+  const db = fakeDb();
+  db.addApp({ id: 7 });
+  db.addApp({ id: 9, slug: 'notes' });
+  db.addRow({ app_id: 7, runtime: 'wasm', module: M1, sha: SHA1, tried_sha: SHA1, tried_generation: 1 });
+  db.addRow({ app_id: 9, runtime: 'wasm', module: M3, sha: SHA1, tried_sha: SHA1, tried_generation: 1 });
+  db.state.modules.set(M3, { runtime: R });
+  db.state.runtime = { ready_image: 'r@sha256:9', ready_runtime: R, ready_at: new Date() };
+  const fx = effects();
+  fx.deps.kubernetes = { inspectApplication: async () => ({ asleep: true }) };
+  const asked = [];
+  const stored = [];
+  fx.deps.runnerOrigin = () => 'http://usernode-wasm-prod-runner.social-apps.svc:3000';
+  fx.deps.storeMade = async (_pool, made) => { stored.push(made); db.state.made.set(`${made.from}:${made.runtime}`, 'x'); };
+  fx.deps.check = async ({ origin, mod, runtime, env, app }) => {
+    asked.push([origin, mod, runtime, env.USERNODE_ENV, env.USERNODE_APP_SLUG, app]);
+    return { ok: true, sha: 'f'.repeat(64), bytes: Buffer.from('made'), runtime, made: true };
+  };
+  const first = await production.look(ON, db.pool, { deps: fx.deps });
+  assert.deepEqual(first.made, { app: 7, made: true });
+  assert.deepEqual(asked, [['http://usernode-wasm-prod-runner.social-apps.svc:3000', M1, R, 'production', 'grocery', 7]],
+    "the module of the runtime's own (notes) is not asked for");
+  assert.deepEqual(stored.map((m) => [m.from, m.runtime, m.appId]), [[M1, R, 7]]);
+  // Nothing left: nothing asked.
+  assert.equal((await production.look(ON, db.pool, { deps: fx.deps })).made, undefined);
+  assert.equal(asked.length, 1);
+  // A start that threw only for want of a database passes: kept with why, never back to Node.
+  const M4 = 'd'.repeat(64);
+  db.addApp({ id: 13, slug: 'kasirku' });
+  db.addRow({ app_id: 13, runtime: 'wasm', module: M4, sha: SHA1, tried_sha: SHA1, tried_generation: 1 });
+  fx.deps.check = async ({ runtime }) => ({ ok: true, sha: 'e'.repeat(64), bytes: Buffer.from('made'), runtime, made: true,
+    check: 'inconclusive', checkReason: 'Error: no rows in products' });
+  assert.deepEqual((await production.look(ON, db.pool, { deps: fx.deps })).made, { app: 13, made: true, inconclusive: 'Error: no rows in products' });
+  assert.deepEqual(stored.map((m) => [m.from, m.check, m.checkReason]).slice(-1), [[M4, 'inconclusive', 'Error: no rows in products']]);
+  assert.deepEqual([stored[0].check, stored[0].checkReason], ['started', null]);
+  assert.deepEqual([db.wasm.get(13).runtime, fx.incidents, fx.wakes], ['wasm', [], []]);
+  // A failure that may pass (a runner of the old runtime still answering) waits for the next run.
+  db.addApp({ id: 11, slug: 'recipes' });
+  db.addRow({ app_id: 11, runtime: 'wasm', module: M2, sha: SHA1, tried_sha: SHA1, tried_generation: 1 });
+  fx.deps.check = async () => ({ ok: false, refused: false, reason: 'the runner answered for runtime aaaaaaaaaaaaaaaa' });
+  assert.match((await production.look(ON, db.pool, { deps: fx.deps })).made.waits, /runtime a{16}/);
+  assert.deepEqual([db.wasm.get(11).runtime, fx.incidents], ['wasm', []]);
+  // One that cannot be made or started: back on Node with why.
+  fx.deps.check = async () => ({ ok: false, refused: true, reason: 'ReferenceError: require is not defined' });
+  assert.deepEqual((await production.look(ON, db.pool, { deps: fx.deps })).made, { app: 11, fellBack: true });
+  assert.equal(db.wasm.get(11).runtime, 'node');
+  assert.match(db.wasm.get(11).error, /^Its module cannot be made again or started on production's runner runtime \(b{16}\): ReferenceError/);
+  assert.deepEqual([fx.incidents.map((i) => i.appId), fx.wakes], [[11], [11]]);
+  // One whose making keeps failing for a reason that may pass never blocks
+  // the others: the app tried longest ago goes first.
+  db.addApp({ id: 15, slug: 'ledger' });
+  db.addApp({ id: 17, slug: 'quiz' });
+  db.addRow({ app_id: 15, runtime: 'wasm', module: 'e'.repeat(64), sha: SHA1, tried_sha: SHA1, tried_generation: 1 });
+  db.addRow({ app_id: 17, runtime: 'wasm', module: 'f'.repeat(64), sha: SHA1, tried_sha: SHA1, tried_generation: 1 });
+  fx.deps.check = async ({ app }) => ({ ok: false, refused: false, reason: `no answer for ${app}` });
+  const order = [];
+  for (let i = 0; i < 3; i += 1) order.push((await production.look(ON, db.pool, { deps: fx.deps })).made.app);
+  assert.deepEqual(order, [15, 17, 15]);
+  // No ready runtime yet, or a roll under way: nothing asked.
+  for (const runtime of [null, { ready_runtime: R, rolling_since: new Date() }]) {
+    db.state.runtime = runtime;
+    db.state.made.clear();
+    assert.equal((await production.look(ON, db.pool, { deps: { ...fx.deps, check: async () => { throw new Error('not asked'); } } })).made, undefined);
+  }
 }));
 
 test('where this deploy cannot serve from Wasm, every switched app goes back to Node and its container wakes', () => withEnv(ON_ENV, async () => {

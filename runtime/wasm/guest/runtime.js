@@ -1078,6 +1078,22 @@ function run(load) {
     return;
   }
 
+  // A CHECK (q.head.check, the runner's /_wasm/check): the start a request
+  // makes, with no database, and whether it would serve. Its answer says why
+  // not, with what the app printed while starting.
+  // `ended` says what ended a start that failed: the app's code (`threw`,
+  // `exited`) or what it left (`no_app`).
+  if (q.head.check) {
+    let error = null;
+    let ended = null;
+    if (bootError) { error = inspect(bootError); ended = 'threw'; }
+    else if (state.exit !== null) { error = 'the app called process.exit(' + state.exit + ') while starting'; ended = 'exited'; }
+    else if (!(state.app || state.apps[0])) { error = 'the app made no Express app or server'; ended = 'no_app'; }
+    const body = enc.encode(JSON.stringify({ ok: !error, error, ended, log: bootLog, abi: ABI }));
+    respond(200, [['content-type', 'application/json']], body);
+    return;
+  }
+
   state.phase = 'request';
   if (bootError || state.exit !== null) {
     if (bootLog) writeErr(bootLog.replace(/\n$/, ''));

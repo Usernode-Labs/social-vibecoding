@@ -1490,3 +1490,26 @@ test('a deploy asked to run a root image as a numeric user says so in the pod, a
       /runAsUser must be a positive integer/);
   }
 });
+
+test("the platform never makes a bare Pod: its role in the apps namespace may make Deployments and only read Pods", () => {
+  // usernode-infra's social-runtime-app-manager role: deployments create to
+  // delete, pods get/list/watch. A createNamespacedPod would be refused with
+  // a 403 there; the Wasm roll's check runner is a Deployment of one.
+  const files = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (/\.(c?js|ts)$/.test(entry.name)) files.push(full);
+    }
+  };
+  walk(path.join(__dirname, '..', 'src'));
+  const making = files.filter((file) => /\bcreateNamespacedPod\b/.test(fs.readFileSync(file, 'utf8')));
+  assert.deepEqual(making, []);
+  const { wasmCheckRunnerManifest } = kubernetes._wasmManifestsForTest;
+  const checker = wasmCheckRunnerManifest({ namespace: 'social-apps', cfg: { wasmRuntimeClass: 'kata', generatedAppServiceAccount: 'social-generated-app', wasmProdRunnerReplicas: 2 },
+    name: 'usernode-wasm-prod-check-0a1b2c', run: '0a1b2c', image: `r@sha256:${'1'.repeat(64)}`, platformUrl: 'http://platform' });
+  assert.deepEqual([checker.kind, checker.spec.replicas, checker.spec.strategy.type], ['Deployment', 1, 'Recreate']);
+  assert.deepEqual(checker.spec.selector.matchLabels, { 'social.usernode.io/runtime-name': 'usernode-wasm-prod-check', 'social.usernode.io/wasm-check-run': '0a1b2c' });
+  assert.equal(checker.spec.template.metadata.labels['app.kubernetes.io/name'], 'usernode-wasm-prod-runner');
+});
