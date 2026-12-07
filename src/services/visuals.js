@@ -41,6 +41,7 @@ const releaseHolds = require('./release-holds');
 const tokenOrderCheck = require('./token-order-check');
 const outsideScriptCheck = require('./outside-script-check');
 const buildOutputCheck = require('./build-output-check');
+const wasmStateCheck = require('./wasm-state-check');
 const smallChange = require('./small-change');
 const assetRouteCheck = require('./asset-route-check');
 const renderHealth = require('./render-health');
@@ -3014,6 +3015,14 @@ async function settleCaptureRun(config, pool, run) {
     config, pool, sessionId: session.id, appSlug: app.slug, repoOwner, repoName, commitHash,
   }).catch(() => null);
   if (buildOutputOutcome) extraRows.push(buildOutputOutcome.row);
+  // A value the server code keeps in memory between requests, on an app on
+  // the Wasm production list, where each warm instance would keep it apart:
+  // a failing check naming each variable. Cached per head, always blocking,
+  // fails open. Never throws.
+  const wasmStateOutcome = shotsOnly ? null : await wasmStateCheck.maybeRunWasmStateCheck({
+    config, pool, sessionId: session.id, app, commitHash,
+  }).catch(() => null);
+  if (wasmStateOutcome) extraRows.push(wasmStateOutcome.row);
   // The small-change tag, watch only: a row for admins, never a check row,
   // so it is not awaited and nothing below reads it. Cached per head like
   // the review above. Never rejects.

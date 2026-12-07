@@ -69,8 +69,11 @@
 // app that needs app secrets, or uses what the runtime does not give it yet
 // (Intl, timers, files the image build makes: wasm-compat.js), stays on Node
 // with that reason. Packages and Node modules the runtime lacks (sockets, child
-// processes) fail the module build. What no scan sees, state an app keeps
-// in memory, is the side-by-side check's to keep off the list.
+// processes) fail the module build. A value its server code keeps in memory
+// between requests keeps it on Node too (wasm-state-guard.js), so a release
+// that adds one goes back to Node with the variable named; what that reading
+// cannot see is the side-by-side check's, with two instances, to keep off
+// the list.
 
 const crypto = require('crypto');
 const fs = require('fs');
@@ -706,7 +709,9 @@ async function checkoutCommit(app, sha, dir) {
  * What the app needs that Wasm does not give it, from its source: the app
  * secrets its dapp.json declares that its container would get a value for
  * (stored, the platform's, or a default), then what its server code uses
- * that the runtime lacks (wasm-compat.js). null when none.
+ * that the runtime lacks (wasm-compat.js), then values its server code keeps
+ * in memory between requests, which each warm instance would keep apart
+ * (wasm-state-guard.js). null when none.
  */
 async function needs(config, pool, app, dir) {
   const manifest = require('./app-manifest').read(dir);
@@ -716,7 +721,7 @@ async function needs(config, pool, app, dir) {
   const used = (manifest.secrets || []).map((s) => s.key).filter((k) => merged.env[k] != null);
   if (used.length) return `It uses app secrets, which Wasm does not give it (${used.slice(0, 5).join(', ')}).`;
   if (merged.missingRequired.length) return `It needs app secrets, which Wasm does not give it (${merged.missingRequired.slice(0, 5).join(', ')}).`;
-  return require('./wasm-compat').verdict(dir);
+  return require('./wasm-compat').verdict(dir) || require('./wasm-state-guard').verdict(dir);
 }
 
 // Production's own stylesheet, while its container is awake and runs this
@@ -844,6 +849,6 @@ module.exports = {
   signPass, passPublicKey, runnerToken, dbSecret, dbPassword, makeLogin,
   servingFor, runnerAddresses, heldIds,
   validate, refusal, adminPayload, applyList, retry, switchOff, fallBack,
-  look, madeForReady, switchApp, stylesheetVerdict, needs,
+  look, madeForReady, switchApp, stylesheetVerdict, needs, checkoutCommit,
   _resetForTest,
 };

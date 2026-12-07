@@ -542,6 +542,26 @@ test("a commit whose server code uses what Wasm lacks stays on Node, with the re
   }
 });
 
+test('a commit whose server code keeps values between requests stays on Node, with the state check\'s reason (wasm-state-guard.js)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wasm-needs-'));
+  const write = (rel, text) => fs.writeFileSync(path.join(dir, rel), text);
+  const noSecrets = { query: async () => ({ rows: [] }) };
+  const config = { dataEncryptionKey: 'k'.repeat(64) };
+  try {
+    write('server.js', "let cache = null;\napp.get('/n', async (req, res) => { cache = await load(); res.json(cache); });");
+    const why = await production.needs(config, noSecrets, { id: 7 }, dir);
+    assert.match(why, /^Its server code keeps values in memory between requests/);
+    assert.match(why, /`cache` \(server\.js:1\), assigned at server\.js:2/);
+    write('server.js', "// homeroom: per instance, a connection this process holds\nlet cache = null;\napp.get('/n', async (req, res) => { cache = await load(); res.json(cache); });");
+    assert.equal(await production.needs(config, noSecrets, { id: 7 }, dir), null);
+    // What Wasm lacks is said first: it is the one a release cannot get past.
+    write('server.js', "let n = 0;\napp.get('/n', (req, res) => { n++; res.json([].sort((a, b) => a.localeCompare(b))); });");
+    assert.match(await production.needs(config, noSecrets, { id: 7 }, dir), /^Its server code uses what Wasm does not give it yet\./);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a switch waits for a release under way, and one overtaken by the list or a release changes nothing', () => withEnv(ON_ENV, async () => {
   const db = fakeDb();
   db.addApp({ id: 7, deploy_state: 'deploying' });

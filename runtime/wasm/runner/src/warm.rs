@@ -64,6 +64,10 @@ pub struct Config {
     pub per_module: usize,
     /// Bytes of memory the free and busy warm instances may hold together.
     pub budget: usize,
+    /// Test only (WASM_TEST_TWO_INSTANCES): a key gets a second instance
+    /// before its first serves again, so requests one at a time alternate
+    /// between two (least recently used first, as always).
+    pub two_instances: bool,
 }
 
 /// The budget when WASM_WARM_BUDGET_MB is not set: a quarter of the memory
@@ -113,7 +117,9 @@ impl<H: Clone> Pool<H> {
         let mut g = self.inner.lock().unwrap();
         let (entries, next) = &mut *g;
         let free = entries.iter_mut().filter(|(_, e)| &e.key == key && !e.busy && e.handle.is_some()).min_by_key(|(_, e)| e.last).map(|(id, _)| *id);
-        if let Some(id) = free {
+        // Two instances asked for and only one of the key so far: make the second.
+        let alone = self.cfg.two_instances && self.cfg.per_module >= 2 && entries.values().filter(|e| &e.key == key).count() < 2;
+        if let Some(id) = free.filter(|_| !alone) {
             let e = entries.get_mut(&id).unwrap();
             e.busy = true;
             e.last = now;
@@ -201,7 +207,7 @@ mod tests {
         Key::new(module, app, db, &None)
     }
     fn pool(recycle_after: u32, max: usize, per_module: usize) -> Pool<&'static str> {
-        Pool::new(Config { recycle_after, idle: Duration::from_secs(60), max, per_module, budget: usize::MAX })
+        Pool::new(Config { recycle_after, idle: Duration::from_secs(60), max, per_module, budget: usize::MAX, two_instances: false })
     }
     fn new_id(t: Take<&'static str>) -> u64 {
         match t {
@@ -241,6 +247,44 @@ mod tests {
         let i2 = new_id(p2.take(&a, now));
         assert_ne!(i1, i2);
         assert!(matches!(p2.take(&a, now), Take::Fresh));
+    }
+
+    #[test]
+    fn two_instances_alternate_one_request_at_a_time() {
+        let a = key("m", 1, "d");
+        let t0 = Instant::now();
+        let at = |ms: u64| t0 + Duration::from_millis(ms);
+        // Off: one request at a time always meets the one instance.
+        let p = pool(100, 10, 4);
+        let id = new_id(p.take(&a, at(0)));
+        p.attach(id, "A");
+        p.give_back(id, true, 0, at(1));
+        assert!(matches!(p.take(&a, at(2)), Take::Warm(i, _) if i == id));
+        // On: the second request makes a second instance, then they take turns.
+        let p = Pool::new(Config { recycle_after: 100, idle: Duration::from_secs(60), max: 10, per_module: 4, budget: usize::MAX, two_instances: true });
+        let first = new_id(p.take(&a, at(0)));
+        p.attach(first, "A");
+        p.give_back(first, true, 0, at(1));
+        let second = new_id(p.take(&a, at(2)));
+        assert_ne!(first, second);
+        p.attach(second, "B");
+        p.give_back(second, true, 0, at(3));
+        let mut seen = vec![];
+        for n in 0..4u64 {
+            match p.take(&a, at(10 + n * 2)) {
+                Take::Warm(i, h) => { seen.push(h); p.give_back(i, true, 0, at(11 + n * 2)); }
+                _ => panic!("expected a warm instance"),
+            }
+        }
+        assert_eq!(seen, ["A", "B", "A", "B"]);
+        // Never more than two for requests one at a time.
+        assert_eq!(p.counts().0, 2);
+        // With one instance a key (WASM_WARM_PER_MODULE=1) there is no second.
+        let p = Pool::new(Config { recycle_after: 100, idle: Duration::from_secs(60), max: 10, per_module: 1, budget: usize::MAX, two_instances: true });
+        let id = new_id(p.take(&a, at(0)));
+        p.attach(id, "A");
+        p.give_back(id, true, 0, at(1));
+        assert!(matches!(p.take(&a, at(2)), Take::Warm(..)));
     }
 
     #[test]
@@ -297,7 +341,7 @@ mod tests {
 
     #[test]
     fn idle_instances_go() {
-        let p = Pool::new(Config { recycle_after: 100, idle: Duration::from_millis(500), max: 10, per_module: 1, budget: usize::MAX });
+        let p = Pool::new(Config { recycle_after: 100, idle: Duration::from_millis(500), max: 10, per_module: 1, budget: usize::MAX, two_instances: false });
         let t0 = Instant::now();
         let a = key("m", 1, "d");
         let id = new_id(p.take(&a, t0));
@@ -310,7 +354,7 @@ mod tests {
 
     #[test]
     fn memory_over_the_budget_lets_the_least_recently_used_go() {
-        let p = Pool::new(Config { recycle_after: 100, idle: Duration::from_secs(60), max: 10, per_module: 1, budget: 10 << 20 });
+        let p = Pool::new(Config { recycle_after: 100, idle: Duration::from_secs(60), max: 10, per_module: 1, budget: 10 << 20, two_instances: false });
         let t0 = Instant::now();
         let (a, b, c) = (key("m", 1, "d"), key("m", 2, "d"), key("m", 3, "d"));
         let ia = new_id(p.take(&a, t0));

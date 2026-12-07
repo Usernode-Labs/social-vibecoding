@@ -15,8 +15,8 @@
 // What fails loudly already has no rule: a package or Node module the
 // runtime does not carry (child_process, net, ws, zlib, …) fails the
 // module build by name, a cipher throws, and an app whose start fails
-// fails its setup. What no scan can see stays the side-by-side check's
-// before a switch: state an app keeps in memory between requests.
+// fails its setup. State an app keeps in memory between requests is read
+// apart, with a parser (wasm-state-guard.js), from the same files.
 //
 // The scan reads the files the module's bundle is made of: the server
 // entry the runner picks (server.js, else package.json's main) and every

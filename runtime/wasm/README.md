@@ -373,6 +373,7 @@ shares a process, an address space or a thread with another's.
 | `WASM_PLATFORM_URL` | none | production's runners only (a previews' runner refuses to start with it): the platform's in-network base URL, whose addresses for apps an app may call (see "Production") |
 | `WASM_APP_ENV` | `staging` | the app's `USERNODE_ENV` |
 | `WASM_TEST_HOOKS` | 0 | |
+| `WASM_TEST_TWO_INSTANCES` | 0 | 1, with `WASM_TEST_HOOKS=1` on a previews' runner: requests one at a time alternate between two warm instances of their app (see "Guards" under "App state between requests") |
 | `WASM_WARM` | 200 | warm instances (the default), each recycled after N requests; 0: a fresh instance per request (see "Warm instances") |
 | `WASM_WARM_IDLE_MS` | 60000 | a warm instance unused this long is let go |
 | `WASM_WARM_MAX` | 200 | warm instances per runner, least recently used let go first |
@@ -525,6 +526,31 @@ taken its writes. While two gates disagree about a failed runner (up to
 time to live, a rate limit allows up to twice its number and a
 `setIfAbsent` lock can be taken twice. Money and anything that must hold
 exactly stays in the database.
+
+### Guards
+
+Two things catch an app that keeps values in module variables instead.
+
+- The platform reads the server code (`src/services/wasm-state-guard.js`,
+  a parse with acorn, never a run): a variable that outlives a request
+  (declared at a file's top level or in start-up code) and that code
+  running in a request writes. A proposal of an app on the Wasm production
+  list fails the check "Nothing kept in memory between requests"
+  (`src/services/wasm-state-check.js`), and the switch refuses such an
+  app, so a release falls back to Node with the reason (`needs` in
+  `src/services/wasm-production.js`). A value that truly belongs to one
+  copy passes with `// homeroom: per instance, <why>` above its
+  declaration; the template's `live-updates.js` (the streams a process
+  holds open) passes by name. The reading cannot see a value kept through
+  another name, through `this` or by a package.
+- For what the reading misses, `WASM_TEST_TWO_INSTANCES=1` (with
+  `WASM_TEST_HOOKS=1`, on a previews' runner only) gives an app a second
+  warm instance before its first serves again; as always, a request takes
+  the free instance that served least recently, so requests one at a time
+  alternate A, B, A, B. A value one request leaves in a module variable
+  is then missing from the next, as it would be under load, so the
+  side-by-side checker (`app-reviews/wasm-bench/sbs`) sees the difference
+  against Node.
 
 ## What a module is
 

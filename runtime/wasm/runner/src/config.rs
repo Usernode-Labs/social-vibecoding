@@ -90,6 +90,12 @@ pub struct Config {
     pub warm_idle: Duration,
     pub warm_max: usize,
     pub warm_per_module: usize,
+    /// WASM_TEST_TWO_INSTANCES=1, a test setting for the side-by-side checker:
+    /// an app gets a second warm instance before its first is used again, so
+    /// requests one at a time alternate between two, and a value one request
+    /// left in a module variable for the next shows as a different answer.
+    /// Only with WASM_TEST_HOOKS=1, and never on production's runners.
+    pub warm_two_instances: bool,
     /// A warm instance whose memory has grown past this is let go after its
     /// request (the plugin's QuickJS collects no cycles, so a heap only grows).
     pub warm_memory_bytes: usize,
@@ -225,6 +231,9 @@ impl Config {
             warm_idle: Duration::from_millis(num("WASM_WARM_IDLE_MS", 60_000)?),
             warm_max: num("WASM_WARM_MAX", 200)?,
             warm_per_module: num("WASM_WARM_PER_MODULE", 4)?,
+            warm_two_instances: var("WASM_TEST_TWO_INSTANCES").as_deref() == Some("1")
+                && var("WASM_TEST_HOOKS").as_deref() == Some("1")
+                && side == Side::Preview,
             warm_memory_bytes: match var("WASM_WARM_MEMORY_MB") {
                 Some(_) => num::<usize>("WASM_WARM_MEMORY_MB", 32)? << 20,
                 None => (num::<usize>("WASM_MEMORY_MB", 64)? << 20) / 2,
