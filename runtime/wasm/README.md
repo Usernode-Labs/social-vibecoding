@@ -453,8 +453,14 @@ ones, plus `cors`, `body-parser`, `cookie-parser`, `dotenv`, `uuid`,
 
 What differs from the same code on Node, known:
 
-- A request runs the app's top-level code again (cheap), but the queries it
-  starts there are skipped: migrations belong to `/_wasm/setup`.
+- A request runs the app's top-level code again (cheap), but the writes
+  and schema changes it starts there are skipped and answered with no rows:
+  migrations belong to `/_wasm/setup`. Its plain reads on the pool are
+  sent, so a start that asks whether a table exists sees what a restarted
+  Node would; one that fails is answered with no rows. What the app prints
+  while starting is logged only if the start fails.
+- In the entry file, `require.main` is the entry's own module, so an app
+  that starts only `if (require.main === module)` starts.
 - In-memory state lasts one request (a cache, a counter, who is listening).
 - Timers fire only while the request waits for its answer, at once (time
   does not pass for them); those left after the answer are dropped.

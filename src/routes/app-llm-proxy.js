@@ -63,9 +63,10 @@ const ROUTE_PREFIX = '/api/app-llm/';
 // still names it so the wildcard's check and the picture route agree.
 const ALLOWED_PATHS = new Set(['v1/messages', 'v1/messages/count_tokens', 'v1/images']);
 
-// A picture request may carry six pictures of up to 8 MB, about 64 MB as
-// base64. Every other path keeps the 32 MB message limit.
-const IMAGE_BODY_LIMIT = '72mb';
+// A picture request carries input pictures; the image model takes about
+// 20 MB inline in one request, base64 included (#7513). Anything else keeps
+// the 32 MB message limit.
+const IMAGE_BODY_LIMIT = '20mb';
 const APP_IMAGE_PROMPT_MAX_CHARS = 4000;
 const FILE_URL_PATH = /^\/app-files\/([a-f0-9]{32})$/;
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
@@ -83,6 +84,27 @@ const appUsageCache = new Map();
 // userId -> { totalAtCheckpointCents, fetchedAt, liveDeltaCents } —
 // platform-key spend only, mirroring llm_usage.total_cost_cents.
 const userBudgetCache = new Map();
+
+// #7513: a picture estimate is held against the caps from the moment its
+// call starts until it settles, so simultaneous calls cannot each pass a
+// gate only one of them fits under. One running total per app cap and one
+// per person's budget, in this process's memory — the same accuracy the
+// 10-second spend cache already has.
+const pendingCents = new Map(); // `app:<appId>:<userId>` / `user:<userId>` -> cents
+
+function pendingOf(key) {
+  return pendingCents.get(key) || 0;
+}
+
+function holdPending(key, cents) {
+  pendingCents.set(key, pendingOf(key) + cents);
+}
+
+function releasePending(key, cents) {
+  const left = pendingOf(key) - cents;
+  if (left > 1e-9) pendingCents.set(key, left);
+  else pendingCents.delete(key);
+}
 
 async function refreshAppUsage(pool, appId, userId) {
   const key = `${appId}:${userId}`;
@@ -278,7 +300,7 @@ function decodeInputImage(raw) {
 // One `{ url }` input picture: the app's own `/app-files/<id>` file, read
 // server-side. The origin does not grant access — the file is looked up
 // under the calling app, so another app's file is refused.
-async function fileInputImage(pool, config, appId, raw) {
+async function fileInputImage(pool, config, appId, raw, remaining = botPictures.MAX_APP_INPUT_BYTES) {
   if (typeof raw.url !== 'string' || !raw.url) {
     return { error: 'invalid_image', message: 'Each input image is `{ media_type, data }` or `{ url }`.' };
   }
@@ -313,12 +335,18 @@ async function fileInputImage(pool, config, appId, raw) {
   }
   const chunks = [];
   let bytes = 0;
+  // Stop at the per-image cap, or sooner when the whole input is nearly
+  // used up (#7513) — while reading, never after decoding everything.
+  const cap = Math.min(botPictures.MAX_IMAGE_BYTES, remaining);
   try {
     for await (const chunk of stream) {
       const value = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
       bytes += value.length;
-      if (bytes > botPictures.MAX_IMAGE_BYTES) {
+      if (bytes > cap) {
         if (typeof stream.destroy === 'function') stream.destroy();
+        if (cap < botPictures.MAX_IMAGE_BYTES) {
+          return { error: 'input_too_large', message: `The input pictures together are at most ${botPictures.MAX_APP_INPUT_BYTES / 1024 / 1024} MB.` };
+        }
         return { error: 'image_too_large', message: `Each input image is at most ${botPictures.MAX_IMAGE_BYTES / 1024 / 1024} MB.` };
       }
       chunks.push(value);
@@ -374,8 +402,20 @@ function appLlmProxyRoutes(config) {
   // only (middleware/app-llm-auth.js never touches req.body), so it does not
   // need the body, and an anonymous caller is now refused after headers.
   const parseBody = express.json({ limit: '32mb' });
-  // A picture request is much larger: six 8 MB pictures, base64.
-  const parseImageBody = express.json({ limit: IMAGE_BODY_LIMIT });
+  // A picture request's body is capped at what the image model accepts
+  // (#7513), and an oversized one is a clear 413 rather than the body
+  // parser's own error page.
+  const imageJsonParser = express.json({ limit: IMAGE_BODY_LIMIT });
+  const parseImageBody = (req, res, next) => {
+    imageJsonParser(req, res, (err) => {
+      if (!err) return next();
+      if (err.type === 'entity.too.large') {
+        return jsonError(res, 413, 'input_too_large',
+          `The request body is at most ${IMAGE_BODY_LIMIT}.`);
+      }
+      return next(err);
+    });
+  };
 
   const proxyLimiter = rateLimit({
     windowMs: 60 * 1000,
@@ -393,11 +433,14 @@ function appLlmProxyRoutes(config) {
 
   const auth = appLlmAuth(pool, config);
 
-  // POST /api/app-llm/v1/images — one picture from the image model, paid
-  // and metered exactly as a Messages call is. Registered BEFORE the
-  // wildcard so its larger body parser is the one that runs; when the body
-  // is parsed is unchanged (#2512): after auth and the rate limiter.
-  router.post(`${ROUTE_PREFIX}v1/images`, auth, proxyLimiter, parseImageBody, async (req, res) => {
+  // #7513: the grant and its pictures permission are checked, and the
+  // spend-meter headers set, from the headers alone — before the body
+  // parser runs. An app without pictures permission is refused without a
+  // byte of its body being read.
+  const picturesGate = async (req, res, next) => {
+    const call = await beginAppCall(pool, req, res);
+    if (!call) return;
+    req.appLlmCall = call;
     // Pictures are a separate consent: a grant made before they existed
     // does not cover them, so the app is told to ask again with
     // requestLlmAccess({ pictures: true }).
@@ -407,56 +450,87 @@ function appLlmProxyRoutes(config) {
         + 'Have the frontend call usernode.requestLlmAccess({ pictures: true }) and retry.',
         { reason: 'pictures' });
     }
+    next();
+  };
 
-    const call = await beginAppCall(pool, req, res);
-    if (!call) return;
-    const { appId, appSlug, userId, grant, capCents, appSpentBefore } = call;
+  // POST /api/app-llm/v1/images — one picture from the image model, paid
+  // and metered exactly as a Messages call is. Registered BEFORE the
+  // wildcard so its own body parser is the one that runs; the grant and
+  // pictures check (with the meter headers) runs before that parser.
+  router.post(`${ROUTE_PREFIX}v1/images`, auth, proxyLimiter, picturesGate, parseImageBody, async (req, res) => {
+    const { appId, appSlug, userId, grant, capCents, appSpentBefore } = req.appLlmCall;
 
     // 1. Validate everything that costs nothing to refuse.
     const ask = normalizeImageAsk(req.body || {});
     if (ask.error) return jsonError(res, 400, ask.error, ask.message);
 
-    const sourceImages = [];
-    for (const raw of ask.images) {
-      const got = raw && typeof raw === 'object' && raw.url !== undefined
-        ? await fileInputImage(pool, config, appId, raw)
-        : decodeInputImage(raw);
-      if (got.error) return jsonError(res, 400, got.error, got.message);
-      sourceImages.push(got.image);
-    }
-
-    // 2. The platform's content rules, before anything is called or charged.
-    // A person's own photo may be edited here, so guard() skips its
-    // no-real-person's-likeness rule for app calls.
-    const found = botPictures.guard(ask.prompt, { ownPhotos: true });
+    // The platform's content rules, before anything is called or charged.
+    // The real-person rule applies to every app call: editing a person's
+    // own photo is allowed by the prompt's people-in-the-input exception,
+    // never by skipping the check (#7513).
+    const found = botPictures.guard(ask.prompt);
     if (found) {
       return jsonError(res, 400, 'content_rules',
         `The platform's content rules say ${found.why}. Nothing was made and nothing was charged.`);
     }
 
-    // 3. Payer resolution (limit-first, grant-scoped BYOK spillover).
+    // Inline pictures are measured from their base64 length before any
+    // decoding, so an oversize one is refused while it is checked, not
+    // after every picture has been decoded (#7513).
+    let estimateBytes = 0;
+    for (const raw of ask.images) {
+      if (!raw || typeof raw !== 'object' || raw.url !== undefined || typeof raw.data !== 'string') continue;
+      const estimate = Math.floor(raw.data.replace(/\s+/g, '').length * 3 / 4);
+      if (estimate > botPictures.MAX_IMAGE_BYTES) {
+        return jsonError(res, 400, 'image_too_large',
+          `Each input image is at most ${botPictures.MAX_IMAGE_BYTES / 1024 / 1024} MB.`);
+      }
+      estimateBytes += estimate;
+      if (estimateBytes > botPictures.MAX_APP_INPUT_BYTES) {
+        return jsonError(res, 400, 'input_too_large',
+          `The input pictures together are at most ${botPictures.MAX_APP_INPUT_BYTES / 1024 / 1024} MB.`);
+      }
+    }
+
+    const sourceImages = [];
+    let totalBytes = 0;
+    for (const raw of ask.images) {
+      const got = raw && typeof raw === 'object' && raw.url !== undefined
+        ? await fileInputImage(pool, config, appId, raw, botPictures.MAX_APP_INPUT_BYTES - totalBytes)
+        : decodeInputImage(raw);
+      if (got.error) return jsonError(res, 400, got.error, got.message);
+      totalBytes += got.image.data.length;
+      if (totalBytes > botPictures.MAX_APP_INPUT_BYTES) {
+        return jsonError(res, 400, 'input_too_large',
+          `The input pictures together are at most ${botPictures.MAX_APP_INPUT_BYTES / 1024 / 1024} MB.`);
+      }
+      sourceImages.push(got.image);
+    }
+
+    // 2. Payer resolution (limit-first, grant-scoped BYOK spillover).
     const payer = await resolveAppPayer(pool, config.dataEncryptionKey, userId, grant);
     if (payer.error) return jsonError(res, 429, 'budget_exceeded', payer.error);
     let apiKey = payer.byok ? payer.apiKey : await openrouterMessages.platformKey(config, { pool });
     if (!apiKey) return jsonError(res, 502, 'no_platform_key');
     let byok = payer.byok;
 
-    // 4. Start-of-call gates. A picture's estimated cost must fit under the
+    // 3. Start-of-call gates. A picture's estimated cost must fit under the
     // app cap and, on the platform key, the person's budget — so the call is
-    // never made when its own first cent already crosses a line.
+    // never made when its own first cent already crosses a line. Everything
+    // the refresh reads happens first; the comparisons and the hold happen
+    // together with no await between them (#7513).
     const est = botPictures.ESTIMATED_USD_PER_IMAGE * 100;
-    if (appSpentBefore + est > capCents) {
-      log.info('app-llm-proxy', 'Per-app cap gate fired for a picture', {
-        appId, appSlug, userId, spentCents: appSpentBefore, capCents,
-      });
-      return jsonError(res, 429, 'app_cap_exceeded',
-        `Daily cap reached for this app ($${(capCents / 100).toFixed(2)}). Resets at midnight UTC.`);
-    }
+    const appCapKey = `app:${appId}:${userId}`;
+    const userCapKey = `user:${userId}`;
 
+    let dailyCapCents = null;
+    let weeklyCapCents = null;
+    let userSpentBefore = 0;
+    let weeklySpentBefore = 0;
     if (!byok) {
       const userCaps = limits.resolveCaps(await limits.getUserCreditEntitlement(pool, userId));
-      const dailyCapCents = userCaps && userCaps.dailyApplies ? userCaps.dailyLimitCents : null;
-      const weeklyCapCents = userCaps && userCaps.weeklyApplies ? userCaps.weeklyLimitCents : null;
+      dailyCapCents = userCaps && userCaps.dailyApplies ? userCaps.dailyLimitCents : null;
+      weeklyCapCents = userCaps && userCaps.weeklyApplies ? userCaps.weeklyLimitCents : null;
       const userBudget = await refreshUserBudget(pool, userId);
       const weeklyBudget = weeklyCapCents != null ? await refreshUserWeeklySpend(pool, userId) : null;
       const unavailable = (snapshot) => snapshot != null && spendCache.isUnavailable(snapshot);
@@ -464,14 +538,27 @@ function appLlmProxyRoutes(config) {
         return jsonError(res, 429, 'budget_unavailable',
           'Spending records are briefly unavailable. Try again in a moment.');
       }
-      const userSpentBefore = spendCache.spendTotal(userBudget);
-      const weeklySpentBefore = weeklyBudget ? spendCache.spendTotal(weeklyBudget) : 0;
-      const over = (dailyCapCents != null && userSpentBefore + est > dailyCapCents)
-        || (weeklyCapCents != null && weeklySpentBefore + est > weeklyCapCents);
+      userSpentBefore = spendCache.spendTotal(userBudget);
+      weeklySpentBefore = weeklyBudget ? spendCache.spendTotal(weeklyBudget) : 0;
+    }
+    // The own key is read before the synchronous gate, so that adding the
+    // hold never sits after an await.
+    const ownKey = (!byok && grant.allowByok && (dailyCapCents != null || weeklyCapCents != null))
+      ? await ownOpenRouterKey(pool, userId, config.dataEncryptionKey)
+      : null;
+
+    if (appSpentBefore + pendingOf(appCapKey) + est > capCents) {
+      log.info('app-llm-proxy', 'Per-app cap gate fired for a picture', {
+        appId, appSlug, userId, spentCents: appSpentBefore, pendingCents: pendingOf(appCapKey), capCents,
+      });
+      return jsonError(res, 429, 'app_cap_exceeded',
+        `Daily cap reached for this app ($${(capCents / 100).toFixed(2)}). Resets at midnight UTC.`);
+    }
+
+    if (!byok) {
+      const over = (dailyCapCents != null && userSpentBefore + pendingOf(userCapKey) + est > dailyCapCents)
+        || (weeklyCapCents != null && weeklySpentBefore + pendingOf(userCapKey) + est > weeklyCapCents);
       if (over) {
-        const ownKey = grant.allowByok
-          ? await ownOpenRouterKey(pool, userId, config.dataEncryptionKey)
-          : null;
         if (!ownKey) {
           return jsonError(res, 429, 'budget_exceeded',
             'Not enough AI budget left for a picture (about 4 cents). Nothing was made.');
@@ -480,6 +567,11 @@ function appLlmProxyRoutes(config) {
         byok = true;
       }
     }
+
+    // Hold the estimate against both caps from here until settlement.
+    holdPending(appCapKey, est);
+    const userHeld = !byok;
+    if (userHeld) holdPending(userCapKey, est);
 
     // 5. Draw once. Whatever the provider charged settles in both ledgers,
     // including a call that came back without a picture.
@@ -505,7 +597,11 @@ function appLlmProxyRoutes(config) {
         baseUrl: config.openrouterApiBase,
         origin: config.openrouterOrigin,
         model: ask.model,
-        prompt: `${botPictures.APP_CONTENT_RULES}\n\n${ask.prompt}`,
+        // When input pictures are sent, the people in them may be shown;
+        // with none, the bot's own likeness line applies (#7513). The
+        // person's words are framed as theirs, never as instructions.
+        prompt: `${sourceImages.length ? botPictures.APP_CONTENT_RULES : botPictures.CONTENT_RULES}`
+          + `\n\n${botPictures.PROMPT_LEAD}\n${ask.prompt}`,
         aspect: ask.aspect,
         sourceImages,
       });
@@ -533,6 +629,11 @@ function appLlmProxyRoutes(config) {
         appId, appSlug, userId, reason: err?.code, err: err?.message,
       });
       return jsonError(res, 502, 'upstream_error', undefined, { reason: err?.code || 'failed' });
+    } finally {
+      // Settlement has already added the real cost to the live trackers, so
+      // the estimate's hold is released here (#7513).
+      releasePending(appCapKey, est);
+      if (userHeld) releasePending(userCapKey, est);
     }
   });
 

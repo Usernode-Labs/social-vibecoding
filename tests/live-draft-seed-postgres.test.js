@@ -73,6 +73,76 @@ test('the live draft thread seed, against the full schema', { timeout: 120000 },
 // 27 Nov 2026 (request 7262): the other seeded thread, whose draft is still
 // being worked on, so the before & after shots show its preview header before
 // it is proposed: where it stands and Propose, and no Open change.
+// 7 Dec 2026: the thread whose draft is up for a vote with nothing pending,
+// so its card offers Approve and then says what happens next. The member is
+// its creator and collaborator, so their own Yes counts.
+test('the draft vote seed, against the full schema', { timeout: 120000 }, async (t) => {
+  const admin = new Pool({ connectionString: DSN, connectionTimeoutMillis: 2000 });
+  try { await admin.query('SELECT 1'); } catch (err) {
+    await admin.end();
+    if (process.env.TEST_DATABASE_URL) throw err;
+    t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check'); return;
+  }
+  const dbName = 'live_draft_vote_seed_' + crypto.randomBytes(6).toString('hex');
+  await admin.query(`CREATE DATABASE ${dbName}`);
+  const url = new URL(DSN); url.pathname = '/' + dbName;
+  const pool = new Pool({ connectionString: String(url), max: 4 });
+  pool.on('error', () => {});
+  const env = process.env.USERNODE_ENV;
+  t.after(async () => {
+    process.env.USERNODE_ENV = env;
+    await pool.end();
+    await admin.query(`DROP DATABASE ${dbName}`);
+    await admin.end();
+  });
+  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
+  const { seedStagingDraftVoteThread } = require('../src/db/migrate');
+  const liveDrafts = require('../src/services/live-drafts');
+  const dm = require('../src/services/homeroom-bot-dm');
+
+  const user = async (name, synthetic = false) => (await pool.query(
+    'INSERT INTO users (username, password, is_synthetic) VALUES ($1, \'x\', $2) RETURNING id', [name, synthetic])).rows[0];
+  const member = await user('usernode-capture');
+  const bot = await user('homeroom_bot', true);
+  const { rows: [appRow] } = await pool.query(
+    `INSERT INTO apps (name, slug, status, created_by, view_visibility, collab_visibility)
+     VALUES ('Staging demo: recipe box', 'staging-demo-recipe-box', 'running', $1, 'private', 'members') RETURNING id`,
+    [member.id]);
+  const app = (await pool.query('SELECT id, community_id FROM apps WHERE id = $1', [appRow.id])).rows[0];
+  await pool.query('INSERT INTO community_members (community_id, user_id) VALUES ($1, $2)', [app.community_id, member.id]);
+  await pool.query(`INSERT INTO app_collaborators (app_id, user_id, status) VALUES ($1, $2, 'member')`, [app.id, member.id]);
+  await pool.query(
+    `INSERT INTO app_activity (app_id, user_id, date, seconds_spent) VALUES ($1, $2, CURRENT_DATE, 120)`,
+    [app.id, member.id],
+  );
+  const { rows: [c] } = await pool.query(`INSERT INTO conversations (kind, created_by) VALUES ('direct', $1) RETURNING id`, [member.id]);
+  await pool.query('INSERT INTO conversation_direct_pairs (conversation_id, user_low_id, user_high_id) VALUES ($1, $2, $3)',
+    [c.id, Math.min(member.id, bot.id), Math.max(member.id, bot.id)]);
+
+  process.env.USERNODE_ENV = 'production';
+  await seedStagingDraftVoteThread(pool);
+  assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM live_drafts')).rows[0].n, 0, 'nothing outside staging');
+
+  process.env.USERNODE_ENV = 'staging';
+  await seedStagingDraftVoteThread(pool);
+  await seedStagingDraftVoteThread(pool);
+  const { rows } = await pool.query('SELECT id, root_message_id FROM live_drafts');
+  assert.equal(rows.length, 1, 'a second boot adds nothing');
+  const draft = await liveDrafts.forThread(pool, { userId: member.id, rootId: rows[0].root_message_id });
+  const said = liveDrafts.describe(draft);
+  assert.deepEqual([said.state, said.editable, said.live, said.proposal.open, said.proposal.pending],
+    ['proposed', true, 'live', true, 0], 'up for a vote, every change in it');
+  // The card's own read agrees: open, and their Yes counts and is not in.
+  const [fresh] = await dm.draftStates(pool, { user: { id: member.id } });
+  assert.equal(fresh.state, 'open');
+  assert.equal(fresh.approve, true);
+  assert.equal(fresh.approval.approved, false);
+  const { rows: thread } = await pool.query(
+    'SELECT content FROM conversation_messages WHERE thread_root_id = $1 ORDER BY id', [rows[0].root_message_id]);
+  assert.ok(thread.length >= 2);
+  assert.ok(thread.every((m) => m.content.startsWith('Staging demo:')), 'obviously fake');
+});
+
 test('the open live draft seed, against the full schema', { timeout: 120000 }, async (t) => {
   const admin = new Pool({ connectionString: DSN, connectionTimeoutMillis: 2000 });
   try { await admin.query('SELECT 1'); } catch (err) {

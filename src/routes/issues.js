@@ -2181,11 +2181,40 @@ function issueRoutes(config) {
         }
       }
 
-      const { rows } = await pool.query(
-        `INSERT INTO issues (app_id, github_issue_number, title, description, kind, payload, created_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
-        [app.id, githubIssueNumber, title, description, kind, JSON.stringify(payload), req.user.id]
-      );
+      // #7501, #7516: a request with a GitHub twin and the bot's place in
+      // its line are one write. The debt commits with the INSERT, so the
+      // first answer and the "created" update already show where the
+      // request stands. A twinless row (a governance proposal) keeps the
+      // plain INSERT.
+      let rows;
+      let filedOwe = { owed: false, eventId: null };
+      if (githubIssueNumber) {
+        const client = await pool.connect();
+        try {
+          await client.query('BEGIN');
+          ({ rows } = await client.query(
+            `INSERT INTO issues (app_id, github_issue_number, title, description, kind, payload, created_by)
+             VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+            [app.id, githubIssueNumber, title, description, kind, JSON.stringify(payload), req.user.id]
+          ));
+          filedOwe = await require('../services/homeroom-bot').owePlatformFiling(pool, {
+            app, issueNumber: githubIssueNumber, requester: req.user,
+            issue: { number: githubIssueNumber, title }, db: client,
+          });
+          await client.query('COMMIT');
+        } catch (err) {
+          await client.query('ROLLBACK').catch(() => {});
+          throw err;
+        } finally {
+          client.release();
+        }
+      } else {
+        ({ rows } = await pool.query(
+          `INSERT INTO issues (app_id, github_issue_number, title, description, kind, payload, created_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+          [app.id, githubIssueNumber, title, description, kind, JSON.stringify(payload), req.user.id]
+        ));
+      }
 
       // Stamp the screenshots with the filed issue so the orphan sweep keeps
       // them. Best-effort, like the feedback route's: the issue already
@@ -2274,30 +2303,18 @@ function issueRoutes(config) {
         await workflow().fileProposal(rows[0].id, app.id).catch((err) =>
           log.warn('issues', 'Filing the governance proposal failed', { issueId: rows[0].id, err: err.message }));
       }
-      pushIssueUpdate({ action: 'created', appSlug: app.slug, appId: app.id, issueId: rows[0].id, kind });
-      // The Homeroom bot triages a new request as soon as it exists — the
-      // create carries the local row's id, so the twin's number goes here.
+      // The bot's place in line was recorded with the request's INSERT
+      // (#7516). Settle it now, at most 3 s: start the card the refresh
+      // would have started and wake the refresh, then tell the open screens
+      // and answer, so both already show where the request stands.
       if (githubIssueNumber) {
-        try {
-          require('../services/homeroom-bot').noteIssueActivity({ appId: app.id, issueNumber: githubIssueNumber, reason: 'created' });
-        } catch (botErr) {
-          log.warn('issues', 'Homeroom bot wake failed', { err: botErr.message });
-        }
-        // #7501: when the bot will take it, its look is owed in the same step,
-        // so the request reads "Waiting its turn" (In progress) from the first
-        // paint instead of "Take a look" for the 20 seconds before the refresh
-        // queues it. Best effort, never awaited into the response.
-        try {
-          Promise.resolve(require('../services/homeroom-bot').owePlatformFiling(pool, {
-            app, issueNumber: githubIssueNumber, requester: req.user,
-            issue: { number: githubIssueNumber, title },
-          })).catch((botErr) => {
-            log.warn('issues', 'Homeroom bot filing owe failed', { err: botErr.message });
-          });
-        } catch (botErr) {
-          log.warn('issues', 'Homeroom bot filing owe failed', { err: botErr.message });
-        }
+        await require('../services/homeroom-bot').settleFiling(pool, {
+          app, issueNumber: githubIssueNumber, requester: req.user,
+          issue: { number: githubIssueNumber, title },
+          owed: filedOwe.owed, eventId: filedOwe.eventId,
+        });
       }
+      pushIssueUpdate({ action: 'created', appSlug: app.slug, appId: app.id, issueId: rows[0].id, kind });
 
       log.info('issues', 'Issue created', { issueId: rows[0].id, kind, title });
       res.status(201).json({ issue: rows[0] });

@@ -318,6 +318,28 @@ test('the client keeps a ready card\'s state only as one it knows, and only the 
   });
   assert.equal('approval' in read[3], false, 'counts that are not counts are not drawn');
   assert.deepEqual(normalizeBotReadyNow(null), []);
+
+  // 7 Dec 2026: a draft's proposal reads as a ready card's change, plus its
+  // own epoch, Approve and what its checks wait on.
+  const { normalizeBotDraftNow } = loadTsx(API);
+  const words = { stage: { id: 'core:work.stage.checking' }, stageOthers: { id: 'core:work.stage.checking' }, line: null };
+  const drafts = normalizeBotDraftNow({
+    drafts: [
+      { sessionId: 30, epoch: 2, state: 'open', approve: true, approval: { missing: 1, needed: 1, last: true, approved: false, waitingOn: [], more: 0, counts: true, firstVersion: false },
+        checking: { stage: 'checking', line: { code: 'checks' }, words } },
+      { sessionId: 31, state: 'live' },
+      { state: 'open' },
+      { sessionId: 32, state: 'nowhere' },
+    ],
+  });
+  assert.deepEqual(drafts.map((entry) => entry.sessionId), [30, 31], 'an entry without a session, or with an unknown state, is dropped');
+  assert.equal(drafts[0].approve, true);
+  assert.equal(drafts[0].epoch, 2);
+  assert.deepEqual(drafts[0].approval, { missing: 1, needed: 1, last: true, approved: false, waitingOn: [], more: 0 });
+  assert.deepEqual(drafts[0].checking, { stage: 'checking', line: { code: 'checks' }, words });
+  assert.equal(drafts[1].approve, false, 'no Approve on a change that is live');
+  assert.equal(drafts[1].epoch, null);
+  assert.deepEqual(normalizeBotDraftNow(null), []);
 });
 
 test('a vote on one of the bot\'s changes reads its requester\'s DM again', () => {
@@ -486,6 +508,69 @@ test('Page Turners, read as it stands: the ready card after each Yes and after t
       await pool.query(`INSERT INTO app_collaborators (app_id, user_id, status) VALUES ($1, $2, 'member')`, [app.id, alex.id]);
       await pool.query('INSERT INTO community_members (community_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [app.community_id, alex.id]);
       assert.equal((await ready()).length, 1);
+    });
+
+    await t.test('a draft up for a vote reads its proposal as a ready card does, and Approve is offered there', async () => {
+      // A project of one person's, so their own Yes is the one that makes it live.
+      const { rows: [inserted] } = await pool.query(
+        `INSERT INTO apps (name, slug, status, created_by, view_visibility, collab_visibility, repo_url)
+         VALUES ('Solo Garden', 'solo-garden', 'running', $1, 'private', 'private', 'https://github.com/usernode-bot/solo-garden')
+         RETURNING id`,
+        [alex.id],
+      );
+      // The community is made by an AFTER INSERT trigger, so read it back.
+      const solo = (await pool.query('SELECT id, community_id, slug, name FROM apps WHERE id = $1', [inserted.id])).rows[0];
+      await pool.query('INSERT INTO community_members (community_id, user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [solo.community_id, alex.id]);
+      await pool.query(`INSERT INTO app_collaborators (app_id, user_id, status) VALUES ($1, $2, 'member') ON CONFLICT DO NOTHING`, [solo.id, alex.id]);
+      await pool.query(
+        `INSERT INTO app_activity (app_id, user_id, date, seconds_spent) VALUES ($1, $2, CURRENT_DATE, 120) ON CONFLICT DO NOTHING`,
+        [solo.id, alex.id],
+      );
+      const { rows: [proposal] } = await pool.query(
+        `INSERT INTO chat_sessions (app_id, user_id, branch_name, status, session_title, promoted_at, check_state)
+         VALUES ($1, $2, 'draft-solo-1', 'promoted', 'Night theme', NOW(), 'passing') RETURNING id`,
+        [solo.id, alex.id],
+      );
+      // The draft that put it up: proposed, its proposal the session above.
+      await pool.query(
+        `INSERT INTO live_drafts (app_id, user_id, root_message_id, session_id, state, edits, live_state,
+                                  proposal_session_id, proposed_head_sha, proposed_at, updated_at)
+         VALUES ($1, $2, 9001, NULL, 'proposed', 2, 'live', $3, repeat('a', 40), NOW(), NOW())`,
+        [solo.id, alex.id, proposal.id],
+      );
+      const { rows: [{ approval_epoch: epoch }] } = await pool.query('SELECT approval_epoch FROM chat_sessions WHERE id = $1', [proposal.id]);
+      const drafts = async (who = alex) => dm.draftStates(pool, { user: { id: who.id } });
+
+      const [mine] = await drafts();
+      assert.equal(mine.sessionId, proposal.id);
+      assert.equal(mine.epoch, Number(epoch));
+      assert.equal(mine.state, 'open');
+      assert.equal(mine.approve, true, 'their own Yes counts and is not in: Approve is offered');
+      assert.equal(mine.approval.counts, true);
+      assert.equal(mine.approval.firstVersion, false);
+      assert.ok(mine.approval.missing >= 1, 'its own Yes is still needed');
+      assert.equal(mine.approval.approved, false);
+      assert.equal('checking' in mine, false, 'its checks are not running');
+      assert.deepEqual(await drafts(priya), [], 'another person\'s draft is not read');
+
+      // Their Yes in: where it stands, and what happens next.
+      await pool.query(`INSERT INTO pr_votes (session_id, user_id, vote, approval_epoch) VALUES ($1, $2, 'yes', $3)`, [proposal.id, alex.id, epoch]);
+      const [approved] = await drafts();
+      assert.equal(approved.approval.approved, true);
+      assert.equal(approved.approve, false);
+      assert.deepEqual(approved.goesLive, { soon: true }, 'their Yes was the last needed: it goes live in a minute or two');
+
+      // Merged and live: no Approve.
+      await pool.query(`UPDATE chat_sessions SET status = 'merged', merged_at = NOW(), live_at = NOW() WHERE id = $1`, [proposal.id]);
+      const [live] = await drafts();
+      assert.equal(live.state, 'live');
+      assert.equal('approve' in live, false);
+
+      // Closed without going live: said as closed, never offered.
+      await pool.query(`UPDATE chat_sessions SET status = 'closed', live_at = NULL WHERE id = $1`, [proposal.id]);
+      const [closed] = await drafts();
+      assert.equal(closed.state, 'closed');
+      assert.equal('approve' in closed, false);
     });
 
     await t.test('Priya\'s card counts from 11:56, through the restart, and says it waited for the first version', async () => {

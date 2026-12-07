@@ -155,15 +155,19 @@ test('the request: an image-output model through Chat Completions, data collecti
   assert.match(two.messages[0].content[2].image_url.url, /^data:image\/jpeg;base64,/);
 });
 
-test('app picture calls use the same rules without the bot\'s likeness line', () => {
-  // A person may edit their own photo, so the app rules and guard leave the
-  // no-real-person's-likeness line out; every other rule stays.
-  assert.doesNotMatch(pictures.APP_CONTENT_RULES, /No real person's likeness/);
+test('app picture calls keep the real-person rule, widened only for the people sent', () => {
+  // #7513: the likeness rule is on every app call. With input pictures the
+  // prompt may show the people in them and no one else; the guard itself is
+  // never skipped.
+  assert.match(pictures.APP_CONTENT_RULES, /No real person's likeness, except the people in the pictures sent with this/);
+  assert.match(pictures.APP_CONTENT_RULES, /Anyone else in the picture is made up/);
+  assert.match(pictures.CONTENT_RULES, /No real person's likeness: any person in the picture is made up/);
   assert.match(pictures.APP_CONTENT_RULES, /Never draw:/);
   assert.match(pictures.APP_CONTENT_RULES, /No brand names, logos or trademarks/);
   assert.deepEqual(pictures.guard('a photo of my wife'), { rule: 'real_people', why: "no real person's likeness" });
-  assert.equal(pictures.guard('a photo of my wife', { ownPhotos: true }), null);
-  assert.equal(pictures.guard('a gory battle', { ownPhotos: true })?.rule, 'gore');
+  assert.deepEqual(pictures.guard('a deepfake of a famous actor'), { rule: 'real_people', why: "no real person's likeness" });
+  assert.equal(pictures.guard('a gory battle')?.rule, 'gore');
+  assert.equal(pictures.guard('put me in this jacket'), null);
 });
 
 test('the answer: its pictures as data URLs, a model that sends none, and a refusal', async () => {

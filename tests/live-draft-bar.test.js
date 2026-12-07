@@ -197,6 +197,17 @@ test('the controls are the preview header\'s, beside its way out; Discard draft 
   assert.match(read('frontend/src/features/staging/placement.ts'), /sessionId: Number\(input\.sessionId\) \|\| null,/);
 });
 
+test('the draft\'s acts share one busy state, and Approve is the ready card\'s own Yes', () => {
+  const bar = read(BAR);
+  // 7 Dec 2026: the draft card's Approve is one of the draft's own acts, so
+  // it shares the card's one-call-at-a-time busy and error.
+  assert.match(bar, /busy: 'propose' \| 'update' \| 'undo' \| 'close' \| 'approve' \| null;/);
+  assert.match(bar, /act: \(what: 'propose' \| 'update' \| 'undo' \| 'approve', approve\?: \{ sessionId: number; epoch: number \| null \}\) => Promise<void>;/);
+  assert.match(bar, /if \(what === 'approve'\) \{[\s\S]{0,300}setBusy\('approve'\);[\s\S]{0,400}api\.approveChange\(sessionId, epoch\)/);
+  assert.match(bar, /noteApprovedHere\(sessionId, epoch, out\.goesLive \|\| null\);\s*await loadBotActivity\(\);/);
+  assert.match(bar, /if \(alive\.current\) setError\(t\('messages:bot\.ready\.line\.updated'\)\);/);
+});
+
 test('a refusal on the header\'s line goes once the draft is proposed (24 Nov 2026: two Proposes at once)', () => {
   // The Propose under the bot's reply and this one, tapped together: this one
   // is told the draft is being put up for a vote, and that line goes once the

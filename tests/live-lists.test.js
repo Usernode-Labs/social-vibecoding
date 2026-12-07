@@ -202,7 +202,57 @@ test('the Workshop\'s List reads its lists again on the same pushes, past the ke
   assert.match(src, /void readDesk\(Date\.now\(\), \{ fresh: past \}\)/);
   assert.match(src, /\}, \[slug, bump, again, moved\]\);/);
   const desk = read('frontend/src/features/ai/desk.ts');
-  assert.match(desk, /if \(!fresh && kept && now - kept\.at < KEEP_MS\) return kept\.read;/, 'a read for a move skips the kept copy');
-  assert.match(desk, /const init = fresh \? FRESH : undefined;/, 'and the service worker\'s saved one');
+  assert.match(desk, /const past = fresh \|\| freshNext;\s+freshNext = false;\s+if \(!past && kept && now - kept\.at < KEEP_MS\) return kept\.read;/, 'a read for a move (or a vote just saved) skips the kept copy');
+  assert.match(desk, /const init = past \? FRESH : undefined;/, 'and the service worker\'s saved one');
   assert.match(desk, /json<AiWork>\(`\/api\/ai\/work\$\{qs\}`, init\)/);
+});
+
+test('a saved vote drops the desk\'s kept lists and makes the next read go fresh once (#7510)', async () => {
+  // desk.ts subscribes to both saved-vote stores. A publish is newer than any
+  // list the module kept, so the first read after it asks the server past the
+  // kept copy and the service worker's saved one; the read after that may use
+  // what it brought back.
+  const listeners = () => {
+    const set = new Set();
+    return {
+      get: () => ({}),
+      set() {},
+      subscribe(fn) { set.add(fn); return () => set.delete(fn); },
+      emit() { for (const fn of [...set]) fn(); },
+    };
+  };
+  const change = listeners();
+  const gov = listeners();
+  const desk = loadTsx('frontend/src/features/ai/desk.ts', {
+    cache: false,
+    stubs: { '../dev-board/card/cards-store': { voteSavedStore: change, govVoteSavedStore: gov } },
+  });
+  const hadFetch = global.fetch;
+  const calls = [];
+  global.fetch = async (url, init) => {
+    calls.push({ url: String(url), init });
+    return { ok: true, json: async () => (String(url).startsWith('/api/ai/work') ? { items: [] } : { items: [] }) };
+  };
+  try {
+    await desk.readDesk(1000);
+    assert.equal(calls.length, 2, 'both lists are read');
+    assert.ok(calls.every((c) => c.init && c.init.cache === undefined), 'the first read may take the worker\'s copy');
+
+    await desk.readDesk(2000);
+    assert.equal(calls.length, 2, 'inside KEEP_MS the kept copy answers');
+
+    change.emit();
+    await desk.readDesk(3000);
+    assert.equal(calls.length, 4, 'the read after a saved vote skips the kept copy');
+    assert.ok(calls.slice(2).every((c) => c.init && c.init.cache === 'no-cache'), 'and asks past the worker\'s saved copy');
+
+    await desk.readDesk(4000);
+    assert.equal(calls.length, 4, 'the fresh read is one-shot: what it brought back is kept again');
+
+    gov.emit();
+    await desk.readDesk(5000);
+    assert.equal(calls.length, 6, 'a saved group decision forgets the lists the same way');
+  } finally {
+    if (hadFetch === undefined) delete global.fetch; else global.fetch = hadFetch;
+  }
 });

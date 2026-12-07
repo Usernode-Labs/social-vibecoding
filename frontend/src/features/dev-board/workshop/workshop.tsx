@@ -65,6 +65,7 @@ import { Improve } from '../../improve/improve-controller.js';
 import { improveStore } from '../../improve/improve-store.js';
 import { swatchFor } from '../../../lib/community-color';
 import { openBot } from '../../messages/store';
+import { closeThread, messagesSnapshot } from '../../messages/store';
 import { togglePin } from '../../nav/pin-actions';
 import { pinnedAppsStore } from '../../nav/pinned-apps-store.js';
 import { gridStore } from '../../home/grid-store';
@@ -109,8 +110,8 @@ import { CharterPage } from './charter-page';
 import { DiscussionCard } from './hub-discussion';
 import { takeWorkshopPanelItem, WORKSHOP_SIDE_QUERY } from './panel-target';
 import { BesideEmpty } from '../list/beside';
-import { BesideChat, useBotChatId, type ChatAt } from '../list/beside-chat';
-import { restoreThreadAddress, takeThreadArrival, useThreadArrival } from './thread-address';
+import { BesideChat, WORKSHOP_CHAT_HOST, useBotChatId, type ChatAt } from '../list/beside-chat';
+import { clearWorkshopChatRoots, dropThreadArrival, followThreadAddress, noteWorkshopChatRoot, restoreThreadAddress, takeThreadArrival, useThreadArrival, useWorkshopChatRoot } from './thread-address';
 import { closeNewThread, startNewThread } from '../../messages/new-thread';
 import { liveStartWaiting } from '../../messages/new-chat-carry';
 import { showWsChatOver } from './list-closed';
@@ -1878,10 +1879,28 @@ export function DevWorkshop(): ReactNode {
   const chatWanted = chatShown && signedIn;
   const botId = useBotChatId(chatWanted);
   const [chatAt, setChatAt] = useState<ChatAt | null>(null);
+  // The root of the thread the chat column is showing (7 Dec 2026). A row
+  // hands one through `chatAt`, but a thread started by New chat is known
+  // only to the messages store; the column reports its root here
+  // (./thread-address.ts) so an item that takes the column can leave, and
+  // closing it can bring the same thread back. It is kept while an item is
+  // open in the side panel.
+  const chatRoot = useWorkshopChatRoot(v.slug || '');
   // A thread the address named (`/app/<slug>/workshop/thread/<id>`), kept
   // until the chat has taken it or fallen back to a new chat (../list/beside-chat.tsx).
   const [arrivedRoot, setArrivedRoot] = useState<number | null>(null);
-  useEffect(() => { setChatAt(null); setChatOver(false); setArrivedRoot(null); }, [v.slug, tab]);
+  useEffect(() => { setChatAt(null); setChatOver(false); clearWorkshopChatRoots(); setArrivedRoot(null); }, [v.slug, tab]);
+  // CLOSING AN ITEM BRINGS THE COLUMN'S THREAD BACK (7 Dec 2026): an item took
+  // the column's place, unmounting the chat, so a thread started by New chat
+  // (known only by its root) is asked for again at its own address.
+  const hadSideItem = useRef(false);
+  useEffect(() => {
+    const had = hadSideItem.current;
+    hadSideItem.current = !!sideItem;
+    if (had && !sideItem && chatRoot != null) {
+      setChatAt({ threadRootId: chatRoot, focusMessageId: null });
+    }
+  }, [sideItem, chatRoot]);
   // Room beside the list again (the window widened, the List chosen): the
   // chat is beside it, and nothing stands over the Workshop.
   useEffect(() => { if (chatBeside || !pageShown) setChatOver(false); }, [chatBeside, pageShown]);
@@ -1891,6 +1910,7 @@ export function DevWorkshop(): ReactNode {
     const leave = () => {
       setChatOver(false);
       setChatAt(null);
+      noteWorkshopChatRoot(v.slug || '', null);
       setArrivedRoot(null);
       if (v.slug) restoreThreadAddress(v.slug);
       closeNewThread();
@@ -1912,6 +1932,7 @@ export function DevWorkshop(): ReactNode {
     if (!signedIn || !v.slug) return false;
     setSideItem(null);
     setChatAt(null);
+    noteWorkshopChatRoot(v.slug, null);
     // The column starts a new chat set to this project whenever nothing else
     // is open in it (../list/beside-chat.tsx), so over the Workshop, or
     // before the chat is known, showing it is enough.
@@ -1927,13 +1948,55 @@ export function DevWorkshop(): ReactNode {
   // editor is), so its arrival wins over the reset the same render makes.
   const threadArrival = useThreadArrival();
   useEffect(() => {
-    if (!v.slug || (tab !== 'all' && tab !== 'workshop')) return;
+    if (!v.slug) return;
+    // The route settled somewhere other than All items or the Workshop (a
+    // `?ws=` place, a remembered place, another screen): forget the arrival
+    // so it does not open the thread later by surprise.
+    if (tab !== 'all' && tab !== 'workshop') { dropThreadArrival(v.slug); return; }
     const rootId = takeThreadArrival(v.slug);
     if (rootId == null) return;
     if (!signedIn) { restoreThreadAddress(v.slug); return; }
+    // THE ADDRESS IS THE WORKSHOP'S BEFORE THE CHAT CLAIMS BACK (7 Dec 2026):
+    // the over-chat claim is pushed at /workshop and the follow rewrites it,
+    // exactly as when a row opens a thread. Left at the thread address, Back
+    // landed on the same arrival again and could never leave the page.
+    restoreThreadAddress(v.slug);
     openThreadBeside(rootId);
     setArrivedRoot(rootId);
   }, [v.slug, tab, threadArrival]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A THREAD OPEN BESIDE THE LIST OWNS THE NEXT BACK (7 Dec 2026), as an item
+  // open in the side panel does: Back closes it and puts the Workshop's own
+  // address back, and the next press leaves the page. The record must sit at
+  // /workshop — a New chat's first message may already have written the
+  // thread's address — so the address is restored before the record is
+  // pushed and the thread's address is followed after it, as a row does.
+  // Moving from one thread to another keeps the one claim.
+  const threadBeside = chatBeside && pageShown && signedIn && chatRoot != null;
+  const chatRootRef = useRef<number | null>(null);
+  chatRootRef.current = chatRoot;
+  useEffect(() => {
+    if (!threadBeside || !v.slug) return undefined;
+    const slug = v.slug;
+    let backed = false;
+    restoreThreadAddress(slug);
+    const release = pushDismissible(() => {
+      backed = true;
+      noteWorkshopChatRoot(slug, null);
+      setChatAt(null);
+      // Only the Workshop's own copy of the chat is closed; another page's
+      // thread is never this claim's to close.
+      const route = messagesSnapshot().route;
+      if (route.embedded && route.host === WORKSHOP_CHAT_HOST) closeThread();
+      restoreThreadAddress(slug);
+      return true;
+    });
+    if (chatRootRef.current != null) followThreadAddress(slug, chatRootRef.current);
+    return () => {
+      if (backed) return;
+      restoreThreadAddress(slug);
+      release();
+    };
+  }, [threadBeside, v.slug]);
   // OPEN EDITOR (6 Dec 2026): the Hub's button carries a live start and lands
   // here, on the Workshop. The chat column opens at once — over the Workshop
   // where there is no room beside its list, as New chat does — and

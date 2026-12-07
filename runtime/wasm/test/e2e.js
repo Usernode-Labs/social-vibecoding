@@ -408,11 +408,23 @@ async function race(twin) {
 
 // What the starters do not exercise: outside calls started together (they
 // overlap), AbortSignal.timeout, Promise.allSettled, timers, crypto, the
-// time limit, the private-address guard, and a live-updates event stream.
+// time limit, the private-address guard, a live-updates event stream, a read
+// while starting, `require.main`, an SVG's type and a start that fails.
 const DEMO = `const express = require('express');
 const crypto = require('crypto');
+const path = require('path');
+const { Pool } = require('pg');
 const app = express();
 const BOOT = crypto.randomUUID();
+let startRead = 'not asked';
+if (require.main === module && process.env.DEMO_START_READ) {
+  startRead = 'pending';
+  new Pool().query("SELECT to_regclass('public.grocery_items') IS NOT NULL AS present")
+    .then((r) => { startRead = r.rows.length ? r.rows[0].present : 'no rows'; }, () => { startRead = 'failed'; });
+}
+if (process.env.DEMO_FAIL_START) { console.error('cannot start: ' + process.env.DEMO_FAIL_START); process.exit(1); }
+app.use(express.static(path.join(__dirname, 'public')));
+app.get('/start', (_req, res) => res.json({ main: require.main === module, startRead }));
 const slow = (n, opts) => fetch(process.env.DEMO_SLOW_URL + '/slow?n=' + n, opts).then((r) => r.json());
 const count = () => { globalThis.__n = (globalThis.__n || 0) + 1; return globalThis.__n; };
 app.get('/fetch2', async (_req, res) => {
@@ -496,12 +508,31 @@ async function instances(get) {
   summary.instances = out;
 }
 
+/** A request's start: its reads are sent, `require.main` is the entry, and a start that fails says why. */
+async function starts(get) {
+  const read = await get(RUNNER_A, '/start', { db: APPS.grocery.db, env: { DEMO_START_READ: '1' } });
+  check(read.status === 200 && read.json.startRead === true, "starts: a read while starting is sent (it sees the grocery list's table)", read);
+  check(read.status === 200 && read.json.main === true, 'starts: require.main is the entry module, as in Node', read);
+  const none = await get(RUNNER_A, '/start', { env: { DEMO_START_READ: '1' } });
+  check(none.status === 200 && none.json.startRead === 'no rows', 'starts: a read that fails while starting is answered with no rows, as every one was before', none);
+  const pic = await get(RUNNER_A, '/pic.svg');
+  check(pic.status === 200 && pic.type === 'image/svg+xml', "starts: an SVG file's type has no charset, as Node sends it", pic.type);
+  const since = new Date(Date.now() - 1000).toISOString();
+  const failed = await get(RUNNER_A, '/count', { app: 298, env: { DEMO_FAIL_START: 'no settings' } });
+  await sleep(300);
+  const log = execFileSync('sh', ['-c', 'docker logs --since "$1" "$2" 2>&1', 'sh', since, `${process.env.CONTAINER_PREFIX}-runner-a`], { encoding: 'utf8' });
+  check(failed.status === 500 && /cannot start: no settings/.test(log) && /process\.exit\(1\) while starting/.test(log), "starts: a start that fails says why in the runner's log", { status: failed.status, log: log.slice(-600) });
+  summary.starts = { read: read.json, failed_read: none.json, svg: pic.type, failed_start: failed.status };
+}
+
 async function demo() {
   const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'wasm-demo-'));
   fs.writeFileSync(path.join(dir, 'server.js'), DEMO);
-  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'demo', main: 'server.js', dependencies: { express: '^4' } }));
+  fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'demo', main: 'server.js', dependencies: { express: '^4', pg: '^8' } }));
+  fs.mkdirSync(path.join(dir, 'public'));
+  fs.writeFileSync(path.join(dir, 'public', 'pic.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>');
   const tgz = path.join(dir, 'p.tgz');
-  execFileSync('tar', ['-C', dir, '-czf', tgz, 'server.js', 'package.json']);
+  execFileSync('tar', ['-C', dir, '-czf', tgz, 'server.js', 'package.json', 'public']);
   const built = await request(`${RUNNER_A}/_wasm/build`, { method: 'POST', headers: { authorization: `Bearer ${runnerToken}` }, body: fs.readFileSync(tgz) });
   if (!check(built.status === 200, 'demo: builds', built.body.toString())) return;
   const mod = built.headers['x-module-sha256'];
@@ -511,9 +542,10 @@ async function demo() {
     const pass = mintPass(KEYS, { app: o.app || 299, ses: 399, mod, db: o.db || 'app_demo_staging_s399_000000_w', env: Object.assign({ DEMO_SLOW_URL: env('SLOW_URL') }, o.env || {}) });
     const t0 = Date.now();
     const r = await request(base + p, { headers: Object.assign({ 'x-usernode-pass': pass }, o.headers || {}) });
-    return { status: r.status, json: (() => { try { return JSON.parse(r.body.toString()); } catch (_) { return r.body.toString(); } })(), ms: Date.now() - t0 };
+    return { status: r.status, json: (() => { try { return JSON.parse(r.body.toString()); } catch (_) { return r.body.toString(); } })(), ms: Date.now() - t0, type: r.headers['content-type'] };
   };
   await instances(get);
+  await starts(get);
   const f = await get(RUNNER_A, '/fetch2');
   check(f.status === 200 && f.json.a.n === '1' && f.json.b.n === '2', 'demo: two outside calls', f);
   check(f.status === 200 && f.json.ms < 550, 'demo: the two 300 ms calls overlap', f.json);
@@ -838,9 +870,10 @@ async function memory() {
     await stylesheetBuilds();
     await setup('grocery');
     await setup('signup');
-    // The data service refuses a pass whose database is not a twin: every query fails, the app answers 500.
+    // A preview pass whose database is not a twin is refused by the runner before the app runs
+    // (main.rs, since the production switch); the data service would refuse its queries too.
     const bad = await request(`${RUNNER_A}/api/list`, { headers: { 'x-usernode-pass': mintPass(KEYS, { app: 201, ses: 301, mod: APPS.grocery.mod, db: 'postgres', user: 7 }), 'x-usernode-token': mintToken(KEYS, 201, 7, 'alice') } });
-    check(bad.status === 500, 'a pass naming a database that is not a twin: the data service refuses its queries', `${bad.status} ${bad.body}`);
+    check(bad.status === 502 && /pass refused/.test(bad.body), 'a pass naming a database that is not a twin: the runner refuses it', `${bad.status} ${bad.body}`);
     // A pass edited after signing (another app) keeps its old signature: refused.
     const good = mintPass(KEYS, { app: 201, ses: 301, mod: APPS.grocery.mod, db: APPS.grocery.db });
     const [, sig] = good.split('.');

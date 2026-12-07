@@ -7315,6 +7315,18 @@
     "text": "Open public thread",
     "description": "On the draft card in a private thread with Homeroom bot, which lists what the person changed in the editor (a live copy of the project beside the chat). Link once the draft is up for a vote: opens the change's public thread, the page where the group discusses it and votes."
   },
+  "draftCard.approve": {
+    "text": "Approve",
+    "description": "On the draft card in a private thread with Homeroom bot, once the draft is up for a vote. The main button: the person approves the change in the vote, which on a project of their own is what makes it go live."
+  },
+  "draftCard.approving": {
+    "text": "Approving…",
+    "description": "On the draft card in a private thread with Homeroom bot, once the draft is up for a vote. The Approve button's words while the person's approval is being saved."
+  },
+  "draftCard.checking": {
+    "text": "Not ready to approve yet: {{status}}.",
+    "description": "On the draft card in a private thread with Homeroom bot, once the draft is up for a vote but the change's checks are still running. {{status}} is the change's current step, in the platform's own words, for example \"Checking its work\"."
+  },
   "pressed.build": {
     "text": "Your words pressed Build it",
     "description": "One small line under a card of Homeroom bot's in a private thread, when the person answered in typed words and Homeroom bot pressed the card's button for them. Here the button was Build it, on a plan card. \"Build it\" is that button's name."

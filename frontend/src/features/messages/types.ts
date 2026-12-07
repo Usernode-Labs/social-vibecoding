@@ -762,10 +762,26 @@ export interface HomeroomBotReadyNow {
   canWithdraw?: boolean;
 }
 
-/** One read of the bot DM's cards: its activity cards and its ready cards. */
+/**
+ * 7 Dec 2026: a draft's proposal as it stands now, read with the same
+ * activity read and by the same rules (services/homeroom-bot-dm.js
+ * draftStates), keyed by the proposal's session id. `approve`: the reader's
+ * own Yes counts, is not in yet, and the change is ready for it;
+ * `checking`: its checks still run, so the card says so and holds Approve
+ * back.
+ */
+export type HomeroomBotDraftNow = Omit<HomeroomBotReadyNow, 'messageId'> & {
+  sessionId: number;
+  epoch: number | null;
+  approve: boolean;
+  checking?: HomeroomBotWaits;
+};
+
+/** One read of the bot DM's cards: its activity cards, its ready cards and its drafts' changes. */
 export interface HomeroomBotActivityRead {
   cards: HomeroomBotActivity[];
   ready: HomeroomBotReadyNow[];
+  drafts: HomeroomBotDraftNow[];
 }
 
 export interface ConversationMember extends ConversationUser {
@@ -1073,6 +1089,13 @@ export interface MessagesSnapshot {
    */
   errorOffline?: boolean;
   threadError: string | null;
+  /**
+   * The HTTP status of the failed read beside `threadError`: null when there
+   * was no answer at all (offline, a timeout, a server that never replied).
+   * 7 Dec 2026: the Workshop's chat column tells a refusal (401, 403, 404)
+   * from a passing failure (offline, 5xx, 429) by it.
+   */
+  threadErrorStatus?: number | null;
   /** The same, for the open conversation's `threadError`. */
   threadErrorOffline?: boolean;
   /**
@@ -1138,6 +1161,13 @@ export interface ReplyThreadState {
   messages: ConversationMessage[];
   loading: boolean;
   error: string | null;
+  /**
+   * The HTTP status of the failed read, or null when there was no answer
+   * (offline, a timeout) or the read succeeded. 7 Dec 2026: a Workshop
+   * thread falls back to a new chat only when its read refused it (401, 403,
+   * 404); any other failure keeps it open with Try again.
+   */
+  errorStatus?: number | null;
   nextBefore: number | null;
   /**
    * #5219: when this thread hangs off a Homeroom bot request card, the

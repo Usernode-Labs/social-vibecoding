@@ -813,13 +813,27 @@ const BOT_SOURCE = (name: string) => ({ kind: 'system' as const, name });
 export async function botOwed(db: Db, p: {
   appId: number; issueNumber: number; reason: string; priority: number; payer?: number | null; requestedBy?: number | null;
   changedBy?: string | null; threadSeenAt?: string | null; key?: string | null; source?: string; waitMs?: number | null;
-}): Promise<void> {
-  await appendEvent(db, BOT_REQUEST, botRequestKey(p.appId, p.issueNumber), {
+}): Promise<number> {
+  return appendEvent(db, BOT_REQUEST, botRequestKey(p.appId, p.issueNumber), {
     type: 'Owed',
     payload: { appId: Number(p.appId), issueNumber: Number(p.issueNumber), reason: p.reason, priority: p.priority,
       payer: p.payer ?? null, requestedBy: p.requestedBy ?? null, changedBy: p.changedBy ?? null, threadSeenAt: p.threadSeenAt ?? null,
       ...(p.waitMs ? { waitMs: Number(p.waitMs) } : {}) } as any,
   }, { requestKey: p.key || `owed:${randomUUID()}`, source: BOT_SOURCE(p.source || 'owed'), appId: Number(p.appId) });
+}
+
+// Wait up to waitMs for an Owed event appended earlier (a filing's, in its
+// own transaction, once that has committed) to be taken by the machine.
+// A process running no runtime, or an event still `pending`, is not an
+// error: the committed event is projected moments later.
+export async function settleBotOwed(eventId: number, waitMs = 3000): Promise<EventOutcome | null> {
+  if (!runtime || !Number.isInteger(Number(eventId))) return null;
+  try {
+    return await runtime.waitForEvent(Number(eventId), waitMs);
+  } catch (err) {
+    log?.warn('workflow', 'Could not settle a filed request\'s debt', { eventId, message: (err as Error).message });
+    return null;
+  }
 }
 
 // The same, waiting briefly for its instance's answer (bot-request's reply:
