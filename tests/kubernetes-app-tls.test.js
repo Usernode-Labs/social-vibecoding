@@ -56,7 +56,10 @@ for (const secretName of ['social-apps-wildcard-tls', 'custom-domain-tls']) {
     }
     assert.deepEqual(objects.get(`Secret/${secretName}`), { retained: 'shared certificate' });
     assert.deepEqual(objects.get('Secret/sv-preview-10-s4017-tls'), { retained: 'legacy certificate' });
-    assert.ok(mutations.filter(key => key.startsWith('Secret/')).every(key => key.endsWith('-env')));
+    // The only Secrets written: each app's env, and the shared homeroom/state
+    // modules (services/kubernetes.js ensureAppModules), never TLS material.
+    assert.ok(mutations.filter(key => key.startsWith('Secret/'))
+      .every(key => key.endsWith('-env') || key === `Secret/${kubernetes.APP_MODULES_NAME}`));
   });
 }
 

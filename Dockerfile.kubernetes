@@ -128,6 +128,10 @@ COPY --chown=node:node worker ./worker
 # from (services/app-templates.js). They sit outside src/ only so that
 # check-sql.js leaves their queries alone, so they need their own line.
 COPY --chown=node:node app-templates ./app-templates
+# Homeroom's modules for an app's server (homeroom/state), which the
+# platform mounts into every app container (services/kubernetes.js
+# appModulesSecret). Outside src/ for the same reason as app-templates.
+COPY --chown=node:node app-runtime ./app-runtime
 # Copy the whole generated public tree: it contains the source assets plus the
 # prerendered document, every lazy shell chunk, and the compiled stylesheet.
 COPY --chown=node:node --from=shell /build/public ./public

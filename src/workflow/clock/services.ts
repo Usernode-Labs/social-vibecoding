@@ -765,6 +765,20 @@ export const JOBS: readonly Job[] = Object.freeze([
       : { off: true }),
   },
   {
+    // Homeroom's modules for an app's server (homeroom/state,
+    // app-runtime/homeroom) take this build's files when it starts, in the
+    // Secret every app container mounts (services/kubernetes.js
+    // ensureAppModules); each app reads them at its next start. The newest
+    // build's files, as for the gate, so a build still running during a
+    // rollout never puts an older copy back. Nothing written when they are
+    // unchanged.
+    name: 'app-modules', everyMs: 10 * MIN, newestOnly: true, leaseMs: 5 * MIN,
+    run: async (_ctx: WorkContext, { config }: JobDeps) => {
+      if (legacy('services/application-runtime').mode(config) !== 'kubernetes') return { off: true };
+      return legacy('services/kubernetes').ensureAppModules(config);
+    },
+  },
+  {
     // The Wasm previews' runners and data service take this build's images
     // when it starts (services/kubernetes.js ensureWasmBackends, once per
     // process), not at the next twin build: a release that changes the

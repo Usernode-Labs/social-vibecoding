@@ -409,8 +409,14 @@ its own process (`runner/src/state.rs`), never in an instance: every warm
 instance, and the app's next process, sees the same values. The guest's
 `homeroom/state` (`guest/adapters/state.js`, aliased in
 `guest/aliases.json`) reaches it with a host call (`k: "st"`) batched with
-the app's queries. The plan, and why it is shaped so:
-`app-reviews/wasm-bench/STATE-PLAN.md`.
+the app's queries. On Node the platform provides the same API under the
+same name, held in the app's process (`app-runtime/homeroom/state.js`,
+mounted at `/node_modules/homeroom` in every app container), so the same
+code runs on both and nothing is copied into an app's repository. One
+suite checks both backings
+(`test/state-app.js` and `test/state-checks.js`, run by `test/e2e.sh` here
+and by `tests/homeroom-state.test.js` on Node). The plan, and why it is
+shaped so: `app-reviews/wasm-bench/STATE-PLAN.md`.
 
 ```js
 const state = require('homeroom/state');
@@ -906,11 +912,14 @@ image.
     error, and that a busy instance is not waited for (the request runs in
     another instance). `WASM_WARM=0` runs both with a fresh instance per
     request instead, and checks that nothing lasts.
-  - App state (`state` in the summary): a counter app on several warm
-    instances answers each press, then a reload, with the new count; a
-    resent `incr` counts once; a cached read that raced a write does not
-    keep the old rows; five concurrent misses compute once; a value too
-    large to keep is answered; `del` removes a cached entry; a write
-    outside `/api/` clears; a `'user'` entry is each person's own and never
-    stored for guests; values are copied; and they outlive the app's
-    process.
+  - App state (`state` in the summary): the checks the Node copy passes
+    too (`test/state-checks.js` on `test/state-app.js`): each press, then
+    a reload, answers the new count; only a write that succeeds clears; a
+    cached read that raced a write does not keep the old rows; five
+    concurrent misses compute once; a computation that fails is not kept;
+    a value too large to keep is answered; a `'keep'` entry outlasts writes
+    and `del` removes it; a write outside `/api/` clears; `'user'` and
+    `'signed-in'` entries; values are copied; every refusal in the same
+    words; a time to live ends. Then what only the runner has: the reloads
+    reach several warm instances, a resent `incr` counts once, and the
+    values outlive the app's process.

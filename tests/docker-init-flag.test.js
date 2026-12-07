@@ -1,4 +1,5 @@
-// #767: `docker run --init` on app/staging containers.
+// #767: `docker run --init` on app/staging containers (now `docker create
+// --init`, then a copy of Homeroom's modules, then `docker start`).
 //
 // Why this test is worth its weight: without --init the app's Node process
 // is PID 1, and Linux DISCARDS signals PID 1 has installed no handler for.
@@ -61,10 +62,10 @@ test('runContainer passes --init so SIGTERM reaches the app', async () => {
       env: { PORT: '3000' },
       port: '3000',
     });
-    assert.equal(calls.length, 1);
+    // Created, given Homeroom's modules, then started.
+    assert.deepEqual(calls.map((c) => c.args[0]), ['create', 'cp', 'start']);
     const { cmd, args } = calls[0];
     assert.equal(cmd, 'docker');
-    assert.equal(args[0], 'run');
     assert.ok(
       args.includes('--init'),
       'runContainer must pass --init — without it Node runs as PID 1 and discards SIGTERM'
