@@ -64,6 +64,8 @@ pub struct Config {
     pub log_summary: Duration,
     pub guest_dir: PathBuf,
     pub plugin: PathBuf,
+    /// The engine with Intl (README: "Intl").
+    pub plugin_intl: PathBuf,
     pub javy: PathBuf,
     pub esbuild: PathBuf,
     pub build_dir: PathBuf,
@@ -204,6 +206,7 @@ impl Config {
             },
             guest_dir: var("WASM_GUEST_DIR").unwrap_or_else(|| "/opt/wasm/guest".into()).into(),
             plugin: var("WASM_PLUGIN").unwrap_or_else(|| "/opt/wasm/plugin.wasm".into()).into(),
+            plugin_intl: var("WASM_PLUGIN_INTL").unwrap_or_else(|| "/opt/wasm/plugin-intl.wasm".into()).into(),
             javy: var("WASM_JAVY").unwrap_or_else(|| "/usr/local/bin/javy".into()).into(),
             esbuild: var("WASM_ESBUILD").unwrap_or_else(|| "/usr/local/bin/esbuild".into()).into(),
             build_dir: var("WASM_BUILD_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir),

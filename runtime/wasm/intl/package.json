@@ -1,0 +1,13 @@
+{
+  "name": "wasm-intl",
+  "private": true,
+  "description": "The preludes of the Wasm runtime's two engines (../README.md, \"Intl\"): localeCompare for both, FormatJS and the CLDR data of locales.txt for the one with Intl, evaluated when the image's engines are made.",
+  "dependencies": {
+    "@formatjs/intl-datetimeformat": "8.2.3",
+    "@formatjs/intl-getcanonicallocales": "4.0.0",
+    "@formatjs/intl-locale": "5.5.3",
+    "@formatjs/intl-numberformat": "10.2.1",
+    "@formatjs/intl-pluralrules": "7.2.1",
+    "esbuild": "0.28.2"
+  }
+}

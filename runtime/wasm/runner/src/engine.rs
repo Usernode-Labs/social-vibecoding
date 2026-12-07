@@ -21,6 +21,13 @@
 //!
 //! The runner compiles modules (`compiler`); this process only loads what it
 //! compiled (`Runtime::load`), with the same settings (`config`).
+//!
+//! There are two engines (README: "Intl"): the one every app gets, and the
+//! one with `Intl` for apps whose code uses it. A module's imports name the
+//! one it was built against (`INTL_NAMESPACE`), and it is linked to that one.
+//! Each starts from its own memory image, mapped from the shared file; an
+//! instance's memory is counted above it (its limit, and what the runner's
+//! warm line and budget read).
 
 use crate::ipc;
 use crate::lane::LaneState;
@@ -50,7 +57,8 @@ pub struct Outcome {
     /// A warm instance's guest says it is not sound any more (an uncaught
     /// error, process.exit, a request it did not answer).
     pub discard: bool,
-    /// The instance's memory (the QuickJS heap's linear memory) when it ended.
+    /// The instance's memory (the QuickJS heap's linear memory) when it
+    /// ended, above its engine's image.
     pub memory: usize,
 }
 
@@ -96,8 +104,10 @@ pub struct Ctx {
     /// Warm only: where the next request comes from, and where the current one reports its end.
     jobs: Option<mpsc::Receiver<Job>>,
     done: Option<oneshot::Sender<Outcome>>,
-    /// The guest's memory as last seen (it only grows).
+    /// The guest's memory as last seen (it only grows), above its engine's image.
     memory: usize,
+    /// Its engine's memory image (`Plugin::image`).
+    image: usize,
 }
 
 #[derive(Deserialize)]
@@ -141,9 +151,30 @@ impl Drop for Running {
     }
 }
 
+/// The import namespace of the engine with `Intl` (plugin/src/lib.rs).
+pub const INTL_NAMESPACE: &str = "usernode-intl-plugin-v1";
+
+/// One of the two engines, ready to instantiate.
+struct Plugin {
+    pre: InstancePre<Ctx>,
+    /// Its linear memory as its snapshot left it, which every instance starts
+    /// from: 1.4 MiB for the engine every app gets, 41 MiB with `Intl`.
+    image: usize,
+}
+
+/// A plugin's memory image: its memory's initial size.
+pub fn memory_image(module: &Module) -> usize {
+    module
+        .exports()
+        .find(|e| e.name() == "memory")
+        .and_then(|e| e.ty().memory().map(|m| (m.minimum() * m.page_size()) as usize))
+        .unwrap_or(0)
+}
+
 pub struct Runtime {
     pub engine: Engine,
-    plugin: InstancePre<Ctx>,
+    base: Plugin,
+    intl: Plugin,
     epoch: Duration,
     active: Arc<Active>,
 }
@@ -153,26 +184,31 @@ fn werr(e: wasmtime::Error) -> anyhow::Error {
 }
 
 impl Runtime {
-    /// The engine of an app's process: `plugin` is the shared QuickJS engine
-    /// as the runner compiled it (mapped from the file, so its code pages
-    /// are shared between the processes), at most `slots` instances at once.
-    pub fn new(plugin: &std::path::Path, slots: u32, memory_bytes: usize, epoch: Duration) -> Result<Self> {
+    /// The engine of an app's process: `plugin` and `plugin_intl` are the
+    /// shared QuickJS engines as the runner compiled them (mapped from their
+    /// files, so their code and memory images are shared between the
+    /// processes), at most `slots` instances at once, each with
+    /// `memory_bytes` above its engine's image (`image`: the larger of the two).
+    pub fn new(plugin: &std::path::Path, plugin_intl: &std::path::Path, image: usize, slots: u32, memory_bytes: usize, epoch: Duration) -> Result<Self> {
         let mut c = config();
         let mut p = PoolingAllocationConfig::default();
         p.total_core_instances(slots * 2);
         p.total_memories(slots);
         p.total_tables(slots * 2);
         p.total_stacks(slots);
-        p.max_memory_size(memory_bytes);
+        p.max_memory_size(memory_bytes + image);
         p.table_elements(20_000);
         p.max_unused_warm_slots(8.min(slots));
         c.allocation_strategy(InstanceAllocationStrategy::Pooling(p));
         let engine = Engine::new(&c).map_err(werr)?;
-        // SAFETY: the runner compiled this file from the image's plugin with `config()`.
-        let module = unsafe { Module::deserialize_file(&engine, plugin) }.map_err(|e| anyhow!("loading the plugin {}: {e:?}", plugin.display()))?;
         let mut linker = Linker::new(&engine);
         wasi(&mut linker).map_err(werr)?;
-        let plugin = linker.instantiate_pre(&module).map_err(werr)?;
+        let load = |path: &std::path::Path| -> Result<Plugin> {
+            // SAFETY: the runner compiled this file from the image's plugin with `config()`.
+            let module = unsafe { Module::deserialize_file(&engine, path) }.map_err(|e| anyhow!("loading the plugin {}: {e:?}", path.display()))?;
+            Ok(Plugin { image: memory_image(&module), pre: linker.instantiate_pre(&module).map_err(werr)? })
+        };
+        let (base, intl) = (load(plugin)?, load(plugin_intl)?);
 
         // The clock that interrupts a guest: one tick every EPOCH_MS while
         // an instance runs, none while the app is idle.
@@ -196,7 +232,12 @@ impl Runtime {
             }
         })?;
         up.recv().map_err(|_| anyhow!("the epoch thread did not start"))?;
-        Ok(Runtime { engine, plugin, epoch, active })
+        Ok(Runtime { engine, base, intl, epoch, active })
+    }
+
+    /// The engine `module` was built against.
+    fn plugin_for(&self, module: &Module) -> &Plugin {
+        if module.imports().any(|i| i.module() == INTL_NAMESPACE) { &self.intl } else { &self.base }
     }
 
     /// A module the runner compiled.
@@ -209,14 +250,15 @@ impl Runtime {
     /// goes to the runner as soon as the guest writes it; the run goes on to
     /// its end (work after the answer) and reports how it ended.
     pub async fn run(&self, module: &Module, input: &[u8], port: Port, cpu: Duration, memory: usize, lane: Arc<LaneState>) -> Outcome {
-        let mut ctx = self.ctx(memory, lane);
+        let plugin = self.plugin_for(module);
+        let mut ctx = self.ctx(memory, plugin.image, lane);
         ctx.inbox.extend_from_slice(&(input.len() as u32).to_le_bytes());
         ctx.inbox.extend_from_slice(input);
         ctx.port = Some(port);
         ctx.max_ticks = ticks_for(cpu, ctx.epoch_ms);
         ctx.running = Some(Running::new(&self.active));
         let mut store = self.store(ctx);
-        let error = match self.start(&mut store, module).await {
+        let error = match self.start(&mut store, module, plugin).await {
             Ok(()) => None,
             Err(e) => Some(describe(&e)),
         };
@@ -228,14 +270,15 @@ impl Runtime {
     /// stops (a trap, the time limit, it let itself go) or the channel
     /// closes. A request in progress when it stops gets its outcome, with the error.
     pub async fn run_warm(&self, module: &Module, cpu: Duration, memory: usize, jobs: mpsc::Receiver<Job>, lane: Arc<LaneState>) {
-        let mut ctx = self.ctx(memory, lane);
+        let plugin = self.plugin_for(module);
+        let mut ctx = self.ctx(memory, plugin.image, lane);
         ctx.jobs = Some(jobs);
         // What runs before the first request is read (the guest runtime's own
         // top level) gets a request's time, as it does in a fresh instance.
         ctx.max_ticks = ticks_for(cpu, ctx.epoch_ms);
         ctx.running = Some(Running::new(&self.active));
         let mut store = self.store(ctx);
-        let r = self.start(&mut store, module).await;
+        let r = self.start(&mut store, module, plugin).await;
         let mut ctx = store.into_data();
         if let Some(done) = ctx.done.take() {
             let error = match r {
@@ -246,9 +289,10 @@ impl Runtime {
         }
     }
 
-    fn ctx(&self, memory: usize, lane: Arc<LaneState>) -> Ctx {
+    /// `memory` above the engine's `image`.
+    fn ctx(&self, memory: usize, image: usize, lane: Arc<LaneState>) -> Ctx {
         Ctx {
-            limits: StoreLimitsBuilder::new().memory_size(memory).instances(4).build(),
+            limits: StoreLimitsBuilder::new().memory_size(memory + image).instances(4).build(),
             inbox: vec![],
             inpos: 0,
             outbox: vec![],
@@ -265,6 +309,7 @@ impl Runtime {
             jobs: None,
             done: None,
             memory: 0,
+            image,
         }
     }
 
@@ -286,8 +331,8 @@ impl Runtime {
         store
     }
 
-    async fn start(&self, store: &mut Store<Ctx>, module: &Module) -> Result<()> {
-        let plugin = self.plugin.instantiate_async(&mut *store).await.map_err(werr)?;
+    async fn start(&self, store: &mut Store<Ctx>, module: &Module, plugin: &Plugin) -> Result<()> {
+        let plugin = plugin.pre.instantiate_async(&mut *store).await.map_err(werr)?;
         let mut imports: Vec<Extern> = vec![];
         for i in module.imports() {
             imports.push(plugin.get_export(&mut *store, i.name()).ok_or_else(|| anyhow!("the plugin has no export {}: module built for another engine", i.name()))?);
@@ -388,7 +433,7 @@ fn wasi(l: &mut Linker<Ctx>) -> wasmtime::Result<()> {
             return Ok(EBADF);
         }
         let (d, ctx) = mem(&mut c)?;
-        ctx.memory = d.len();
+        ctx.memory = d.len().saturating_sub(ctx.image);
         let mut total = 0usize;
         for i in 0..n.max(0) as usize {
             let p = rd32(d, iovs as usize + i * 8)?;

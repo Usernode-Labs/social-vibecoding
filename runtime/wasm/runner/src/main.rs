@@ -144,32 +144,63 @@ fn main() -> Result<()> {
     rt.block_on(serve(cfg, cpus))
 }
 
-/// The plugin compiled once for this runner's engine, in a file every app
-/// process maps (its code pages shared between them): its path and id.
-fn compile_plugin(engine: &wasmtime::Engine, cfg: &config::Config) -> Result<(std::path::PathBuf, String)> {
+/// The two engines (README: "Intl"), compiled once for this runner, in files
+/// every app process maps (their code and memory images shared between
+/// them).
+struct Engines {
+    base: std::path::PathBuf,
+    intl: std::path::PathBuf,
+    /// What every module records: one id for the pair, so a change to either
+    /// makes every module be built again.
+    id: String,
+    /// The larger of their memory images.
+    image: usize,
+}
+
+fn compile_engines(engine: &wasmtime::Engine, cfg: &config::Config) -> Result<Engines> {
     let t = Instant::now();
-    let bytes = std::fs::read(&cfg.plugin).with_context(|| format!("reading the plugin {}", cfg.plugin.display()))?;
-    let engine_id = wasm_common::sha256_hex(&bytes)[..16].to_string();
-    let compiled = engine.precompile_module(&bytes).map_err(|e| anyhow::anyhow!("compiling the plugin: {e:?}"))?;
+    let read = |p: &std::path::Path| std::fs::read(p).with_context(|| format!("reading the plugin {}", p.display()));
+    let (base, intl) = (read(&cfg.plugin)?, read(&cfg.plugin_intl)?);
+    let id = wasm_common::sha256_hex(format!("{}\n{}", wasm_common::sha256_hex(&base), wasm_common::sha256_hex(&intl)).as_bytes())[..16].to_string();
     let dir = cfg.build_dir.join("wasm-engine");
     std::fs::create_dir_all(&dir)?;
-    let path = dir.join(format!("plugin-{engine_id}.cwasm"));
-    let tmp = tempfile::NamedTempFile::new_in(&dir)?;
-    std::fs::write(tmp.path(), &compiled)?;
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(tmp.path(), std::fs::Permissions::from_mode(0o444))?;
-    }
-    tmp.persist(&path)?;
-    log::info("plugin compiled", json!({ "engine": engine_id, "ms": t.elapsed().as_secs_f64() * 1e3, "bytes": compiled.len() }));
-    Ok((path, engine_id))
+    let compile = |bytes: &[u8], name: &str| -> Result<(std::path::PathBuf, usize, usize)> {
+        let compiled = engine.precompile_module(bytes).map_err(|e| anyhow::anyhow!("compiling the plugin {name}: {e:?}"))?;
+        let path = dir.join(format!("{name}-{id}.cwasm"));
+        let tmp = tempfile::NamedTempFile::new_in(&dir)?;
+        std::fs::write(tmp.path(), &compiled)?;
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(tmp.path(), std::fs::Permissions::from_mode(0o444))?;
+        }
+        tmp.persist(&path)?;
+        let len = compiled.len();
+        drop(compiled);
+        // SAFETY: compiled just now, by this engine. Mapped from the file
+        // rather than copied: the engine with Intl is 46 MB.
+        let image = engine::memory_image(&unsafe { wasmtime::Module::deserialize_file(engine, &path) }.map_err(|e| anyhow::anyhow!("{e:?}"))?);
+        Ok((path, image, len))
+    };
+    let (base_path, base_image, base_bytes) = compile(&base, "plugin")?;
+    let (intl_path, intl_image, intl_bytes) = compile(&intl, "plugin-intl")?;
+    drop((base, intl));
+    // What compiling them used goes back to the system: the runner would
+    // otherwise keep about 12 MiB of free heap from it (measured, 7 Dec 2026).
+    // SAFETY: malloc_trim only releases free memory.
+    unsafe { libc::malloc_trim(0) };
+    log::info(
+        "plugins compiled",
+        json!({ "engine": id, "ms": t.elapsed().as_secs_f64() * 1e3, "bytes": base_bytes, "intl_bytes": intl_bytes, "image_mb": base_image as f64 / 1048576.0, "intl_image_mb": intl_image as f64 / 1048576.0 }),
+    );
+    Ok(Engines { base: base_path, intl: intl_path, id, image: base_image.max(intl_image) })
 }
 
 async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
     let passes = PassKey::from_base64(&cfg.pass_pubkey)?;
     let side = cfg.side;
     let engine = engine::compiler()?;
-    let (plugin_compiled, engine_id) = compile_plugin(&engine, &cfg)?;
+    let engines = compile_engines(&engine, &cfg)?;
+    let engine_id = engines.id.clone();
     let stylesheet_guest = match &cfg.stylesheet {
         Some(p) => Some(stylesheet::compile(p, &engine)?),
         None => None,
@@ -178,6 +209,7 @@ async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
     let builder = bundle::Builder::new(
         cfg.guest_dir.clone(),
         cfg.plugin.clone(),
+        cfg.plugin_intl.clone(),
         cfg.javy.clone(),
         cfg.esbuild.clone(),
         cfg.build_dir.clone(),
@@ -205,7 +237,9 @@ async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
     let workers = workers::Pool::new(workers::Config {
         exe: std::env::current_exe().context("this program's path")?,
         args: worker::Args {
-            plugin: plugin_compiled,
+            plugin: engines.base,
+            plugin_intl: engines.intl,
+            image: engines.image,
             epoch_ms: cfg.epoch.as_millis() as u64,
             memory: cfg.memory_bytes,
             slots,
@@ -405,7 +439,7 @@ async fn build(state: Arc<State>, req: Request<hyper::body::Incoming>) -> Res {
             log::info(
                 "built",
                 json!({
-                    "mod": b.sha, "ms": round(b.ms), "bytes": b.wasm.len(), "bundle_bytes": b.bundle_bytes, "files_bytes": b.files_bytes, "source_bytes": source_bytes,
+                    "mod": b.sha, "ms": round(b.ms), "bytes": b.wasm.len(), "bundle_bytes": b.bundle_bytes, "files_bytes": b.files_bytes, "source_bytes": source_bytes, "intl": b.intl,
                     "stylesheet": b.stylesheet.word(), "stylesheet_reason": b.stylesheet.reason(), "stylesheet_ms": css_ms, "stylesheet_bytes": css_bytes,
                 }),
             );
@@ -416,6 +450,7 @@ async fn build(state: Arc<State>, req: Request<hyper::body::Incoming>) -> Res {
                 .header("x-build-ms", format!("{:.0}", b.ms))
                 .header("x-bundle-bytes", b.bundle_bytes.to_string())
                 .header("x-files-bytes", b.files_bytes.to_string())
+                .header("x-wasm-engine", if b.intl { "intl" } else { "base" })
                 .header("x-wasm-stylesheet", stylesheet_header(&b.stylesheet));
             if let Some(ms) = css_ms {
                 r = r.header("x-wasm-stylesheet-ms", format!("{ms:.0}"));

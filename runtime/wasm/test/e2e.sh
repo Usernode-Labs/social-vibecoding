@@ -224,7 +224,7 @@ KEYS="$OUT/keys" MODULES="$OUT/modules" PG_CONTAINER="$NAME-pg" \
 RUNNER_A="http://127.0.0.1:$PORT_A" RUNNER_B="http://127.0.0.1:$PORT_B" \
 NODE_GROCERY="http://127.0.0.1:$PORT_NG" NODE_SIGNUP="http://127.0.0.1:$PORT_NS" \
 GROCERY_TGZ="$OUT/grocery.tgz" SIGNUP_TGZ="$OUT/signup.tgz" SLOW_URL="http://$NAME-modules:3000" \
-CONTAINER_PREFIX="$NAME" BENCH="${BENCH:-0}" BENCH_SECONDS="${BENCH_SECONDS:-20}" WARM_A="$WARM_A" WARM_B="$WARM_B" \
+CONTAINER_PREFIX="$NAME" NODE_IMAGE="$NODE_IMAGE" BENCH="${BENCH:-0}" BENCH_SECONDS="${BENCH_SECONDS:-20}" WARM_A="$WARM_A" WARM_B="$WARM_B" \
   env ${WW_ENV[@]+"${WW_ENV[@]}"} node "$HERE/e2e.js" | tee "$OUT/summary.json" || status=$?
 
 say "runner logs (last lines)"
