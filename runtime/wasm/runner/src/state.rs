@@ -20,11 +20,15 @@
 //! - Caps: bytes and keys per app database (its own least recently used
 //!   entries go first), and bytes for the whole runner (the app database
 //!   holding the most loses its least recently used).
-//! - Everything of an app database goes when its module changes (a release
-//!   starts empty, as a Node release does). Its `'clear'` entries go when it
-//!   had no request here for longer than `idle_clear`: another runner may
-//!   have taken its writes meanwhile (a gate passes over a failed runner for
-//!   30 s).
+//! - Each module (a release of the app) has entries of its own: a new
+//!   release starts empty, as a Node release does, and never reads values
+//!   the old code shaped. While both are served (a release's setup, the
+//!   gate's switch) neither clears the other. Writes and `del` reach every
+//!   module's entries. A module's entries go once another module of the app
+//!   has served requests and it has served none for `OLD_MODULE`.
+//! - An app database's `'clear'` entries go when it had no request here for
+//!   longer than `idle_clear`: another runner may have taken its writes
+//!   meanwhile (a gate passes over a failed runner for 30 s).
 //! - It survives app processes exiting and warm instances being let go; it
 //!   ends with the runner.
 
@@ -42,10 +46,13 @@ pub const MAX_KEY: usize = 512;
 pub const MAX_VALUE: usize = 1 << 20;
 /// What an entry costs beside its key and value (the maps' share).
 const OVERHEAD: usize = 96;
-/// How long an `incr`'s answer is kept for a resent request.
-const OP_KEPT: Duration = Duration::from_secs(600);
+/// How long an `incr`'s answer is kept for a resent request (the gate resends within seconds).
+const OP_KEPT: Duration = Duration::from_secs(120);
 /// Answers kept for resent requests, per app database.
-const OPS_MAX: usize = 10_000;
+const OPS_MAX: usize = 2_000;
+/// A module that served no request for this long, while another module of
+/// the same app database did, loses its entries.
+pub const OLD_MODULE: Duration = Duration::from_secs(600);
 
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -68,22 +75,57 @@ pub fn default_budget() -> usize {
 /// An app database: the pass's `app` and `db`.
 pub type Tenant = (u64, String);
 
-/// Where an entry lives in its app database: a plain key (`get`, `set`,
-/// `incr`, `setIfAbsent`, `list`), or a `cached` key with its scope part
-/// (`p` everyone, `u:<id>` one person, `s` signed-in people, `g` guests).
+/// Whose entries a call reaches: an app database, as one module (release) of the app sees them.
+#[derive(Clone, Debug)]
+pub struct Space {
+    pub tenant: Tenant,
+    pub module: Arc<str>,
+}
+
+/// Where an entry lives in its app database: the module it belongs to and a
+/// plain key (`get`, `set`, `incr`, `setIfAbsent`, `list`), or a `cached`
+/// key with its scope part (`p` everyone, `u:<id>` one person, `s` signed-in
+/// people, `g` guests).
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 enum Slot {
-    Kv(String),
-    Cached(String, String),
+    Kv(Arc<str>, String),
+    Cached(Arc<str>, String, String),
 }
 
 impl Slot {
-    fn size(&self) -> usize {
+    fn kv(s: &Space, key: &str) -> Slot {
+        Slot::Kv(s.module.clone(), key.to_string())
+    }
+    fn cached(s: &Space, scope: &str, key: &str) -> Slot {
+        Slot::Cached(s.module.clone(), scope.to_string(), key.to_string())
+    }
+    fn module(&self) -> &Arc<str> {
         match self {
-            Slot::Kv(k) => k.len(),
-            Slot::Cached(s, k) => s.len() + k.len(),
+            Slot::Kv(m, _) | Slot::Cached(m, _, _) => m,
         }
     }
+    /// The app's own key, whatever its module and scope.
+    fn key(&self) -> &str {
+        match self {
+            Slot::Kv(_, k) | Slot::Cached(_, _, k) => k,
+        }
+    }
+    fn size(&self) -> usize {
+        match self {
+            Slot::Kv(_, k) => k.len(),
+            Slot::Cached(_, s, k) => s.len() + k.len(),
+        }
+    }
+}
+
+/// What became of a computed `cached` value.
+#[derive(Debug, PartialEq)]
+pub enum Put {
+    Stored,
+    /// Not stored, and why: a write came in while it was computed, it was
+    /// deleted meanwhile, or it is larger than an entry may be. The value is
+    /// still the request's answer.
+    NotStored(&'static str),
 }
 
 struct Entry {
@@ -109,7 +151,8 @@ struct Fill {
 
 #[derive(Default)]
 struct App {
-    module: String,
+    /// When each module last served a request here.
+    modules: HashMap<Arc<str>, Instant>,
     /// Raised by each write the app answers.
     gen: u64,
     last_request: Option<Instant>,
@@ -159,15 +202,18 @@ impl App {
         gone.iter().filter_map(|s| self.remove(s)).map(|e| e.size).sum()
     }
 
-    fn drop_all(&mut self) -> usize {
-        let bytes = self.bytes;
-        self.entries.clear();
-        self.order.clear();
-        self.bytes = 0;
-        for (_, f) in self.fills.drain() {
-            f.notify.notify_waiters();
-        }
-        bytes
+    /// Removes every entry `gone` names, and ends their computations.
+    fn drop_where(&mut self, gone: impl Fn(&Slot) -> bool) -> usize {
+        let slots: Vec<Slot> = self.entries.keys().filter(|s| gone(s)).cloned().collect();
+        let freed = slots.iter().filter_map(|s| self.remove(s)).map(|e| e.size).sum();
+        self.fills.retain(|s, f| {
+            let keep = !gone(s);
+            if !keep {
+                f.notify.notify_waiters();
+            }
+            keep
+        });
+        freed
     }
 
     fn release_fill(&mut self, slot: &Slot, token: u64) -> Option<Fill> {
@@ -223,6 +269,13 @@ pub fn ttl_of(ms: Option<f64>) -> Result<Duration, String> {
     }
 }
 
+/// Whether an answer is to a write: a 2xx to POST, PUT, PATCH or DELETE,
+/// whatever its path (live updates announce only those under `/api/`, but a
+/// cache is only ever cleared too often, never too rarely).
+pub fn is_write(method: &str, status: u16) -> bool {
+    matches!(method, "POST" | "PUT" | "PATCH" | "DELETE") && (200..300).contains(&status)
+}
+
 /// A number as JSON text: whole numbers without a fraction.
 pub fn number_text(n: f64) -> String {
     if n.fract() == 0.0 && n.abs() < 9_007_199_254_740_992.0 {
@@ -237,27 +290,22 @@ impl Store {
         Store { cfg, inner: Mutex::new(Inner { apps: HashMap::new(), bytes: 0, tick: 0 }), tokens: AtomicU64::new(0) }
     }
 
-    /// A request of `t` running `module` arrived: a new module starts empty,
-    /// and after a quiet spell the `'clear'` entries go (module docs).
-    pub fn touch(&self, t: &Tenant, module: &str, now: Instant) {
+    /// A request of `s` arrived: after a quiet spell the app database's
+    /// `'clear'` entries go (module docs).
+    pub fn touch(&self, s: &Space, now: Instant) {
         let mut g = self.inner.lock().unwrap();
-        let app = g.apps.entry(t.clone()).or_default();
+        let app = g.apps.entry(s.tenant.clone()).or_default();
         let mut freed = 0;
-        if app.module != module {
-            if !app.module.is_empty() {
-                freed += app.drop_all();
-                app.gen += 1;
-            }
-            app.module = module.to_string();
-        } else if app.last_request.is_some_and(|l| now.saturating_duration_since(l) > self.cfg.idle_clear) {
+        if app.last_request.is_some_and(|l| now.saturating_duration_since(l) > self.cfg.idle_clear) {
             freed += app.drop_clear();
             app.gen += 1;
         }
         app.last_request = Some(now);
+        app.modules.insert(s.module.clone(), now);
         g.bytes -= freed;
     }
 
-    /// The app answered a write (streams.rs `is_announced_write`).
+    /// The app answered a write (`is_write`).
     pub fn written(&self, t: &Tenant) {
         let mut g = self.inner.lock().unwrap();
         let Some(app) = g.apps.get_mut(t) else { return };
@@ -275,7 +323,7 @@ impl Store {
     #[allow(clippy::too_many_arguments)]
     fn put(&self, g: &mut Inner, t: &Tenant, slot: Slot, value: Arc<str>, ttl: Duration, clear: bool, now: Instant) -> Result<(), String> {
         let size = slot.size() + value.len() + OVERHEAD;
-        if value.len() > MAX_VALUE || size > self.cfg.app_bytes {
+        if !self.fits(&slot, &value) {
             return Err(format!("a state value is at most {} bytes", MAX_VALUE.min(self.cfg.app_bytes.saturating_sub(OVERHEAD + slot.size()))));
         }
         let tick = Self::tick(g);
@@ -314,34 +362,37 @@ impl Store {
         v
     }
 
-    pub fn get(&self, t: &Tenant, key: &str, now: Instant) -> Result<Option<Arc<str>>, String> {
+    pub fn get(&self, s: &Space, key: &str, now: Instant) -> Result<Option<Arc<str>>, String> {
         check_key(key)?;
         let mut g = self.inner.lock().unwrap();
-        Ok(self.live(&mut g, t, &Slot::Kv(key.to_string()), now))
+        Ok(self.live(&mut g, &s.tenant, &Slot::kv(s, key), now))
     }
 
-    pub fn set(&self, t: &Tenant, key: &str, value: Arc<str>, ttl: Duration, now: Instant) -> Result<(), String> {
+    pub fn set(&self, s: &Space, key: &str, value: Arc<str>, ttl: Duration, now: Instant) -> Result<(), String> {
         check_key(key)?;
         let mut g = self.inner.lock().unwrap();
-        self.put(&mut g, t, Slot::Kv(key.to_string()), value, ttl, false, now)
+        self.put(&mut g, &s.tenant, Slot::kv(s, key), value, ttl, false, now)
     }
 
     /// Whether it was set: only when the key holds nothing alive.
-    pub fn set_if_absent(&self, t: &Tenant, key: &str, value: Arc<str>, ttl: Duration, now: Instant) -> Result<bool, String> {
+    pub fn set_if_absent(&self, s: &Space, key: &str, value: Arc<str>, ttl: Duration, now: Instant) -> Result<bool, String> {
         check_key(key)?;
-        let slot = Slot::Kv(key.to_string());
+        let slot = Slot::kv(s, key);
         let mut g = self.inner.lock().unwrap();
-        if self.live(&mut g, t, &slot, now).is_some() {
+        if self.live(&mut g, &s.tenant, &slot, now).is_some() {
             return Ok(false);
         }
-        self.put(&mut g, t, slot, value, ttl, false, now)?;
+        self.put(&mut g, &s.tenant, slot, value, ttl, false, now)?;
         Ok(true)
     }
 
-    pub fn del(&self, t: &Tenant, key: &str) -> Result<(), String> {
+    /// Removes the key: the plain one and every `cached` one of that name,
+    /// in every scope and module, and ends their computations (what they
+    /// computed is answered, not stored).
+    pub fn del(&self, s: &Space, key: &str) -> Result<(), String> {
         check_key(key)?;
         let mut g = self.inner.lock().unwrap();
-        let freed = g.apps.get_mut(t).and_then(|a| a.remove(&Slot::Kv(key.to_string()))).map_or(0, |e| e.size);
+        let freed = g.apps.get_mut(&s.tenant).map_or(0, |a| a.drop_where(|slot| slot.key() == key));
         g.bytes -= freed;
         Ok(())
     }
@@ -349,12 +400,13 @@ impl Store {
     /// The new number. The time to live counts from when the key was made
     /// (a fixed window); adding keeps it. `once` is the request's operation
     /// ID and the call's place: a resent request gets the first answer.
-    pub fn incr(&self, t: &Tenant, key: &str, by: f64, ttl: Duration, once: Option<(String, u32)>, now: Instant) -> Result<f64, String> {
+    pub fn incr(&self, s: &Space, key: &str, by: f64, ttl: Duration, once: Option<(String, u32)>, now: Instant) -> Result<f64, String> {
         check_key(key)?;
         if !by.is_finite() {
             return Err("incr adds a finite number".into());
         }
-        let slot = Slot::Kv(key.to_string());
+        let t = &s.tenant;
+        let slot = Slot::kv(s, key);
         let mut g = self.inner.lock().unwrap();
         if let Some(k) = &once {
             if let Some((n, until)) = g.apps.get(t).and_then(|a| a.ops.get(k)) {
@@ -375,6 +427,9 @@ impl Store {
             None => (0.0, now + ttl),
         };
         let n = old + by;
+        if !n.is_finite() {
+            return Err(format!("incr: {key:?} would no longer be a finite number"));
+        }
         let left = expires.saturating_duration_since(now).max(Duration::from_millis(1));
         self.put(&mut g, t, slot, Arc::from(number_text(n)), left, false, now)?;
         if let Some(k) = once {
@@ -390,20 +445,29 @@ impl Store {
     }
 
     /// Plain keys under `prefix`, in key order, at most `limit`.
-    pub fn list(&self, t: &Tenant, prefix: &str, limit: usize, now: Instant) -> Vec<(String, Arc<str>)> {
-        let mut g = self.inner.lock().unwrap();
-        let Some(app) = g.apps.get_mut(t) else { return vec![] };
-        let mut keys: Vec<&String> = app.entries.iter().filter(|(_, e)| e.expires > now).filter_map(|(s, _)| if let Slot::Kv(k) = s { k.starts_with(prefix).then_some(k) } else { None }).collect();
-        keys.sort();
-        keys.into_iter().take(limit).map(|k| (k.clone(), app.entries[&Slot::Kv(k.clone())].value.clone())).collect()
+    pub fn list(&self, s: &Space, prefix: &str, limit: usize, now: Instant) -> Vec<(String, Arc<str>)> {
+        let g = self.inner.lock().unwrap();
+        let Some(app) = g.apps.get(&s.tenant) else { return vec![] };
+        let mut items: Vec<(&String, &Entry)> = app
+            .entries
+            .iter()
+            .filter(|(_, e)| e.expires > now)
+            .filter_map(|(slot, e)| match slot {
+                Slot::Kv(m, k) if *m == s.module && k.starts_with(prefix) => Some((k, e)),
+                _ => None,
+            })
+            .collect();
+        items.sort_by(|a, b| a.0.cmp(b.0));
+        items.into_iter().take(limit).map(|(k, e)| (k.clone(), e.value.clone())).collect()
     }
 
     /// A `cached` lookup by request `rid`: the value, or the lead to compute
     /// it, after waiting for another request's computation of the same key.
     /// Waits no longer than `deadline` (the request's own).
-    pub async fn cached_get(&self, t: &Tenant, scope: &str, key: &str, rid: u64, deadline: Instant) -> Result<Cached, String> {
+    pub async fn cached_get(&self, s: &Space, scope: &str, key: &str, rid: u64, deadline: Instant) -> Result<Cached, String> {
         check_key(key)?;
-        let slot = Slot::Cached(scope.to_string(), key.to_string());
+        let t = &s.tenant;
+        let slot = Slot::cached(s, scope, key);
         loop {
             let now = Instant::now();
             let notify;
@@ -445,27 +509,36 @@ impl Store {
     }
 
     /// A computed value, from the lead `token`: stored when no write came in
-    /// since the computation began. Whether it was stored.
+    /// and no `del` reached it since the computation began, and when it fits.
     #[allow(clippy::too_many_arguments)]
-    pub fn cached_put(&self, t: &Tenant, scope: &str, key: &str, token: u64, value: Arc<str>, ttl: Duration, clear: bool, now: Instant) -> Result<bool, String> {
+    pub fn cached_put(&self, s: &Space, scope: &str, key: &str, token: u64, value: Arc<str>, ttl: Duration, clear: bool, now: Instant) -> Result<Put, String> {
         check_key(key)?;
-        let slot = Slot::Cached(scope.to_string(), key.to_string());
+        let t = &s.tenant;
+        let slot = Slot::cached(s, scope, key);
         let mut g = self.inner.lock().unwrap();
-        let Some(app) = g.apps.get_mut(t) else { return Ok(false) };
+        let Some(app) = g.apps.get_mut(t) else { return Ok(Put::NotStored("no longer computing")) };
         let gen = app.gen;
-        let Some(fill) = app.release_fill(&slot, token) else { return Ok(false) };
+        let Some(fill) = app.release_fill(&slot, token) else { return Ok(Put::NotStored("deleted while it was computed")) };
         if clear && fill.gen != gen {
-            return Ok(false);
+            return Ok(Put::NotStored("a write came in while it was computed"));
+        }
+        if !self.fits(&slot, &value) {
+            return Ok(Put::NotStored("too large"));
         }
         self.put(&mut g, t, slot, value, ttl, clear, now)?;
-        Ok(true)
+        Ok(Put::Stored)
+    }
+
+    /// Whether a value may be stored at all (an entry's limit).
+    fn fits(&self, slot: &Slot, value: &str) -> bool {
+        value.len() <= MAX_VALUE && slot.size() + value.len() + OVERHEAD <= self.cfg.app_bytes
     }
 
     /// The computation of the lead `token` failed: the others stop waiting.
-    pub fn cached_fail(&self, t: &Tenant, scope: &str, key: &str, token: u64) {
-        let slot = Slot::Cached(scope.to_string(), key.to_string());
+    pub fn cached_fail(&self, s: &Space, scope: &str, key: &str, token: u64) {
+        let slot = Slot::cached(s, scope, key);
         let mut g = self.inner.lock().unwrap();
-        if let Some(app) = g.apps.get_mut(t) {
+        if let Some(app) = g.apps.get_mut(&s.tenant) {
             app.release_fill(&slot, token);
         }
     }
@@ -484,7 +557,8 @@ impl Store {
         }
     }
 
-    /// Ends what has expired, and forgets app databases holding nothing.
+    /// Ends what has expired and the entries of old modules, and forgets
+    /// app databases holding nothing.
     pub fn sweep(&self, now: Instant) {
         let mut g = self.inner.lock().unwrap();
         let mut freed = 0;
@@ -492,6 +566,14 @@ impl Store {
             let gone: Vec<Slot> = app.entries.iter().filter(|(_, e)| e.expires <= now).map(|(s, _)| s.clone()).collect();
             for s in gone {
                 freed += app.remove(&s).map_or(0, |e| e.size);
+            }
+            // A module replaced by another that serves while it does not.
+            if let Some(latest) = app.modules.values().max().copied() {
+                let old: Vec<Arc<str>> = app.modules.iter().filter(|(_, seen)| latest.saturating_duration_since(**seen) > OLD_MODULE).map(|(m, _)| m.clone()).collect();
+                for m in old {
+                    freed += app.drop_where(|slot| *slot.module() == m);
+                    app.modules.remove(&m);
+                }
             }
             app.ops.retain(|_, (_, until)| *until > now);
             app.fills.retain(|_, f| f.until > now);
@@ -515,8 +597,11 @@ mod tests {
     fn store() -> Store {
         Store::new(Config { app_bytes: 64 << 10, app_keys: 100, budget: 1 << 20, idle_clear: Duration::from_secs(30) })
     }
-    fn t(app: u64) -> Tenant {
-        (app, format!("db{app}"))
+    fn sp(app: u64, module: &str) -> Space {
+        Space { tenant: (app, format!("db{app}")), module: Arc::from(module) }
+    }
+    fn t(app: u64) -> Space {
+        sp(app, "m1")
     }
     fn v(s: &str) -> Arc<str> {
         Arc::from(s)
@@ -539,7 +624,7 @@ mod tests {
         let now = Instant::now();
         s.set(&t(1), "a", v("1"), MIN, now).unwrap();
         assert_eq!(s.get(&t(2), "a", now).unwrap(), None);
-        assert_eq!(s.get(&(1, "twin".into()), "a", now).unwrap(), None);
+        assert_eq!(s.get(&Space { tenant: (1, "twin".into()), module: Arc::from("m1") }, "a", now).unwrap(), None);
     }
 
     #[test]
@@ -646,12 +731,12 @@ mod tests {
             let far = Instant::now() + MIN;
             let now = Instant::now();
             let Cached::Lead(a) = s.cached_get(&t(1), "p", "board", 1, far).await.unwrap() else { panic!() };
-            assert!(s.cached_put(&t(1), "p", "board", a, v("[1]"), MIN, true, now).unwrap());
+            assert_eq!(s.cached_put(&t(1), "p", "board", a, v("[1]"), MIN, true, now).unwrap(), Put::Stored);
             let Cached::Lead(b) = s.cached_get(&t(1), "p", "weather", 1, far).await.unwrap() else { panic!() };
-            assert!(s.cached_put(&t(1), "p", "weather", b, v("\"sun\""), MIN, false, now).unwrap());
+            assert_eq!(s.cached_put(&t(1), "p", "weather", b, v("\"sun\""), MIN, false, now).unwrap(), Put::Stored);
             s.set(&t(1), "plain", v("1"), MIN, now).unwrap();
             assert_eq!(s.cached_get(&t(1), "p", "board", 2, far).await.unwrap(), Cached::Hit(v("[1]")));
-            s.written(&t(1));
+            s.written(&t(1).tenant);
             assert!(matches!(s.cached_get(&t(1), "p", "board", 3, far).await.unwrap(), Cached::Lead(_)));
             assert_eq!(s.cached_get(&t(1), "p", "weather", 3, far).await.unwrap(), Cached::Hit(v("\"sun\"")));
             assert!(s.get(&t(1), "plain", now).unwrap().is_some());
@@ -664,13 +749,13 @@ mod tests {
             let s = store();
             let far = Instant::now() + MIN;
             let Cached::Lead(a) = s.cached_get(&t(1), "p", "board", 1, far).await.unwrap() else { panic!() };
-            s.written(&t(1)); // the write answered while the read computed
-            assert!(!s.cached_put(&t(1), "p", "board", a, v("[\"old\"]"), MIN, true, Instant::now()).unwrap());
+            s.written(&t(1).tenant); // the write answered while the read computed
+            assert_ne!(s.cached_put(&t(1), "p", "board", a, v("[\"old\"]"), MIN, true, Instant::now()).unwrap(), Put::Stored);
             assert!(matches!(s.cached_get(&t(1), "p", "board", 2, far).await.unwrap(), Cached::Lead(_)));
             // An outside answer ('keep') is not about the app's writes: stored.
             let Cached::Lead(b) = s.cached_get(&t(1), "p", "w", 1, far).await.unwrap() else { panic!() };
-            s.written(&t(1));
-            assert!(s.cached_put(&t(1), "p", "w", b, v("1"), MIN, false, Instant::now()).unwrap());
+            s.written(&t(1).tenant);
+            assert_eq!(s.cached_put(&t(1), "p", "w", b, v("1"), MIN, false, Instant::now()).unwrap(), Put::Stored);
         });
     }
 
@@ -686,7 +771,7 @@ mod tests {
             let waiter = tokio::spawn(async move { s2.cached_get(&t(1), "p", "k", 2, far).await.unwrap() });
             tokio::time::sleep(Duration::from_millis(20)).await;
             assert!(!waiter.is_finished(), "the second waits");
-            assert!(s.cached_put(&t(1), "p", "k", a, v("42"), MIN, true, Instant::now()).unwrap());
+            assert_eq!(s.cached_put(&t(1), "p", "k", a, v("42"), MIN, true, Instant::now()).unwrap(), Put::Stored);
             assert_eq!(waiter.await.unwrap(), Cached::Hit(v("42")));
         });
     }
@@ -703,7 +788,7 @@ mod tests {
             s.cached_fail(&t(1), "p", "k", a);
             assert!(matches!(waiter.await.unwrap(), Cached::Lead(_)));
             // The new lead's request ends without a put: the next one leads.
-            s.request_ended(&t(1), 2);
+            s.request_ended(&t(1).tenant, 2);
             assert!(matches!(s.cached_get(&t(1), "p", "k", 3, far).await.unwrap(), Cached::Lead(_)));
             // A waiter stops at its own deadline and computes alone.
             let soon = Instant::now() + Duration::from_millis(30);
@@ -725,28 +810,112 @@ mod tests {
     }
 
     #[test]
-    fn a_new_module_starts_empty_and_a_quiet_spell_drops_clear_entries() {
+    fn a_quiet_spell_drops_clear_entries() {
         rt().block_on(async {
             let s = store();
             let far = Instant::now() + 10 * MIN;
             let now = Instant::now();
-            s.touch(&t(1), "m1", now);
+            s.touch(&t(1), now);
             s.set(&t(1), "plain", v("1"), 10 * MIN, now).unwrap();
             let Cached::Lead(a) = s.cached_get(&t(1), "p", "board", 1, far).await.unwrap() else { panic!() };
             s.cached_put(&t(1), "p", "board", a, v("1"), 10 * MIN, true, now).unwrap();
             // Requests closer than the quiet spell keep everything.
-            s.touch(&t(1), "m1", now + Duration::from_secs(20));
-            s.touch(&t(1), "m1", now + Duration::from_secs(40));
+            s.touch(&t(1), now + Duration::from_secs(20));
+            s.touch(&t(1), now + Duration::from_secs(40));
             assert!(matches!(s.cached_get(&t(1), "p", "board", 2, far).await.unwrap(), Cached::Hit(_)));
             // Over 30 s with no request here: another runner may have taken writes.
-            s.touch(&t(1), "m1", now + Duration::from_secs(75));
+            s.touch(&t(1), now + Duration::from_secs(75));
             assert!(matches!(s.cached_get(&t(1), "p", "board", 3, far).await.unwrap(), Cached::Lead(_)));
             assert!(s.get(&t(1), "plain", now + Duration::from_secs(75)).unwrap().is_some());
-            // A new module: nothing kept.
-            s.touch(&t(1), "m2", now + Duration::from_secs(76));
-            assert!(s.get(&t(1), "plain", now + Duration::from_secs(76)).unwrap().is_none());
+        });
+    }
+
+    #[test]
+    fn modules_keep_their_own_entries_and_an_old_one_goes() {
+        rt().block_on(async {
+            let s = store();
+            let far = Instant::now() + 30 * MIN;
+            let now = Instant::now();
+            let (old, new) = (sp(1, "m1"), sp(1, "m2"));
+            s.touch(&old, now);
+            s.set(&old, "limit", v("3"), 30 * MIN, now).unwrap();
+            // A release's new module: empty for it, and serving it clears nothing of the old one.
+            s.touch(&new, now);
+            assert_eq!(s.get(&new, "limit", now).unwrap(), None);
+            s.set(&new, "limit", v("1"), 30 * MIN, now).unwrap();
+            s.touch(&old, now);
+            assert_eq!(s.get(&old, "limit", now).unwrap().as_deref(), Some("3"));
+            assert_eq!(s.get(&new, "limit", now).unwrap().as_deref(), Some("1"));
+            assert_eq!(s.list(&new, "", 10, now).len(), 1, "a list is its module's");
+            // A write clears every module's 'clear' entries.
+            let Cached::Lead(a) = s.cached_get(&old, "p", "board", 1, far).await.unwrap() else { panic!() };
+            assert_eq!(s.cached_put(&old, "p", "board", a, v("1"), 30 * MIN, true, now).unwrap(), Put::Stored);
+            s.written(&new.tenant);
+            assert!(matches!(s.cached_get(&old, "p", "board", 2, far).await.unwrap(), Cached::Lead(_)));
+            // The old module served nothing for OLD_MODULE while the new one did: its entries go.
+            s.touch(&new, now + OLD_MODULE + Duration::from_secs(1));
+            s.sweep(now + OLD_MODULE + Duration::from_secs(1));
+            assert_eq!(s.get(&old, "limit", now + OLD_MODULE).unwrap(), None);
+            assert!(s.get(&new, "limit", now + OLD_MODULE).unwrap().is_some());
+        });
+    }
+
+    #[test]
+    fn del_removes_every_entry_of_the_key_and_its_computations() {
+        rt().block_on(async {
+            let s = store();
+            let far = Instant::now() + MIN;
+            let now = Instant::now();
+            s.set(&t(1), "k", v("1"), MIN, now).unwrap();
+            for (scope, rid) in [("p", 1), ("u:7", 2)] {
+                let Cached::Lead(a) = s.cached_get(&t(1), scope, "k", rid, far).await.unwrap() else { panic!() };
+                s.cached_put(&t(1), scope, "k", a, v("2"), MIN, false, now).unwrap();
+            }
+            let Cached::Lead(other) = s.cached_get(&sp(1, "m2"), "p", "k", 3, far).await.unwrap() else { panic!() };
+            s.cached_put(&sp(1, "m2"), "p", "k", other, v("2"), MIN, false, now).unwrap();
+            // A computation in progress when the key is deleted is answered, not stored.
+            let Cached::Lead(running) = s.cached_get(&t(1), "s", "k", 4, far).await.unwrap() else { panic!() };
+            s.set(&t(1), "kept", v("1"), MIN, now).unwrap();
+            s.del(&t(1), "k").unwrap();
+            assert_eq!(s.get(&t(1), "k", now).unwrap(), None);
+            assert!(matches!(s.cached_get(&t(1), "p", "k", 5, far).await.unwrap(), Cached::Lead(_)));
+            assert!(matches!(s.cached_get(&t(1), "u:7", "k", 6, far).await.unwrap(), Cached::Lead(_)));
+            assert!(matches!(s.cached_get(&sp(1, "m2"), "p", "k", 7, far).await.unwrap(), Cached::Lead(_)));
+            assert_ne!(s.cached_put(&t(1), "s", "k", running, v("old"), MIN, false, now).unwrap(), Put::Stored);
+            assert!(s.get(&t(1), "kept", now).unwrap().is_some());
+        });
+    }
+
+    #[test]
+    fn a_cached_value_too_large_is_answered_not_stored() {
+        rt().block_on(async {
+            let s = Store::new(Config { app_bytes: 1 << 10, app_keys: 10, budget: 1 << 20, idle_clear: Duration::from_secs(30) });
+            let far = Instant::now() + MIN;
+            let Cached::Lead(a) = s.cached_get(&t(1), "p", "big", 1, far).await.unwrap() else { panic!() };
+            let big = v(&format!("\"{}\"", "x".repeat(2000)));
+            assert_eq!(s.cached_put(&t(1), "p", "big", a, big, MIN, true, Instant::now()).unwrap(), Put::NotStored("too large"));
+            // Its lead is released: the next miss leads at once.
+            assert!(matches!(s.cached_get(&t(1), "p", "big", 2, far).await.unwrap(), Cached::Lead(_)));
             assert_eq!(s.bytes(), 0);
         });
+    }
+
+    #[test]
+    fn incr_never_stores_a_number_that_is_not_finite() {
+        let s = store();
+        let now = Instant::now();
+        s.set(&t(1), "n", v("1.7e308"), MIN, now).unwrap();
+        assert!(s.incr(&t(1), "n", 1.7e308, MIN, None, now).unwrap_err().contains("finite"));
+        assert_eq!(s.get(&t(1), "n", now).unwrap().as_deref(), Some("1.7e308"));
+    }
+
+    #[test]
+    fn writes_are_every_answered_write_whatever_its_path() {
+        assert!(is_write("POST", 201));
+        assert!(is_write("DELETE", 204));
+        assert!(is_write("PATCH", 200) && is_write("PUT", 200));
+        assert!(!is_write("POST", 400));
+        assert!(!is_write("GET", 200) && !is_write("HEAD", 200) && !is_write("OPTIONS", 204));
     }
 
     #[test]

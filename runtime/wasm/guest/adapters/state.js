@@ -46,6 +46,8 @@ async function set(key, value, opts) {
   await call({ o: 's', key, ttl }, textOf(value, 'set'));
 }
 
+/** Removes the key: the plain one and every `cached` one of that name (in
+ * every scope), and a computation of it in progress is answered, not stored. */
 async function del(key) {
   checkKey(key, 'del');
   await call({ o: 'd', key });
@@ -80,6 +82,7 @@ async function list(prefix, opts) {
 // Misses of one key in this instance share one computation (a second miss
 // of the request's own would otherwise wait on itself in the runner).
 const filling = new Map();
+const warned = new Set(); // keys already said to be too large, once per instance
 
 async function fill(key, sc, w, ttl, compute) {
   const r = await call({ o: 'cg', key, sc });
@@ -93,14 +96,22 @@ async function fill(key, sc, w, ttl, compute) {
     failed();
     throw e;
   }
-  if (lead !== undefined) await call({ o: 'cp', key, sc, w, ttl, t: lead }, text);
+  if (lead !== undefined) {
+    const put = await call({ o: 'cp', key, sc, w, ttl, t: lead }, text);
+    // Too large to keep: still this request's answer, computed again next time.
+    if (put.why === 'too large' && !warned.has(key)) {
+      warned.add(key);
+      console.warn(`homeroom/state cached: the value of ${JSON.stringify(key)} (${text.length} bytes) is too large to keep, so it is computed for every request`);
+    }
+  }
   return text;
 }
 
 /** The stored value, or compute()'s, stored. `onWrite: 'clear'` (the
  * default) drops it after every write the app answers; `'keep'` keeps it
  * until its time. `scope`: 'public' (one entry), 'user' (one per signed-in
- * person, guests one of their own), 'signed-in' (signed-in people, guests). */
+ * person; for anyone not signed in it is computed and never stored),
+ * 'signed-in' (one for signed-in people, one for everyone else). */
 async function cached(key, opts, compute) {
   checkKey(key, 'cached');
   if (typeof opts === 'function' || typeof compute !== 'function') throw new TypeError('homeroom/state cached: called as cached(key, { ttlMs }, compute)');

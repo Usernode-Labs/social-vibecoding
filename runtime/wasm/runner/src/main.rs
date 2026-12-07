@@ -524,8 +524,7 @@ async fn setup(state: Arc<State>, req: Request<hyper::body::Incoming>) -> Res {
     worker.ensure(&module);
     let t0 = Instant::now();
     let head = json!({ "m": "SETUP", "u": "/", "h": [], "env": app_env(&state, &pass, side), "setup": true });
-    state.store.touch(&(pass.app, pass.db.clone()), &pass.module, Instant::now());
-    let mut calls = Box::new(calls::Calls::new(
+    let calls = Box::new(calls::Calls::new(
         raw,
         pass.db.clone(),
         state.rid.fetch_add(1, Relaxed),
@@ -536,7 +535,6 @@ async fn setup(state: Arc<State>, req: Request<hyper::body::Incoming>) -> Res {
         module.files.clone(),
         t0 + state.cfg.setup_timeout,
     ));
-    calls.state = Some(calls::StateCtx { store: state.store.clone(), tenant: (pass.app, pass.db.clone()), user: None });
     let id = state.runs.fetch_add(1, Relaxed) + 1;
     let run = json!({ "mod": module.sha, "cpu_ms": state.cfg.setup_cpu_limit.as_millis() as u64, "memory": state.cfg.memory_bytes });
     let (mut reply_rx, done_rx) = worker.start(id, &run, &request_frame(&head, &[]), Some(calls), module.files.clone());
@@ -722,10 +720,12 @@ async fn app_request(state: Arc<State>, req: Request<hyper::body::Incoming>, pee
         t0 + state.cfg.request_timeout,
     ));
     calls.kill_after_commit = kill;
-    // App state: this app database's, and who is asking from the verified token alone.
-    state.store.touch(&(pass.app, pass.db.clone()), &pass.module, Instant::now());
-    let user = user_id.as_ref().map(|v| v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string()));
-    calls.state = Some(calls::StateCtx { store: state.store.clone(), tenant: (pass.app, pass.db.clone()), user });
+    // App state: this app database's as this module sees it, and who is
+    // asking from the verified token alone. A setup run gets none.
+    let space = state::Space { tenant: (pass.app, pass.db.clone()), module: Arc::from(pass.module.as_str()) };
+    state.store.touch(&space, Instant::now());
+    let user = user_id.as_ref().filter(|v| !v.is_null()).map(|v| v.as_str().map(str::to_string).unwrap_or_else(|| v.to_string()));
+    calls.state = Some(calls::StateCtx { store: state.store.clone(), space, user });
     let log_base = json!({
         "app": pass.app, "ses": pass.ses, "mod": short(&pass.module), "m": method.as_str(), "path": path, "user": user_id, "worker": worker.seq,
     });
@@ -793,9 +793,11 @@ async fn app_request(state: Arc<State>, req: Request<hyper::body::Incoming>, pee
     // Live updates (streams.rs): a write announces itself to the app
     // database's open streams, and an event stream is kept open.
     let db = (pass.app, pass.db.clone());
-    // The same writes clear the app's `cached` entries made with onWrite 'clear' (state.rs).
-    if streams::is_announced_write(&method, &path, r.status) {
+    // Any answered write clears the app's `cached` entries made with onWrite 'clear' (state.rs).
+    if state::is_write(method.as_str(), r.status) {
         state.store.written(&db);
+    }
+    if streams::is_announced_write(&method, &path, r.status) {
         state.streams.changed(&db);
     }
     if streams::is_event_stream(&method, r.status, &r.headers) {

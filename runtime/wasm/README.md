@@ -419,19 +419,25 @@ if (await state.incr('ai:' + req.user.id, 1, { ttlMs: 60_000 }) > 10) return res
 
 - `cached(key, { ttlMs, onWrite = 'clear', scope = 'public' }, compute)`:
   the stored value or `compute()`'s, stored. `'clear'` entries are dropped
-  after every write the runner announces (a 2xx answer to POST, PUT, PATCH
-  or DELETE under `/api/`, as live updates); a miss that began before such
-  a write is answered but not stored. `'keep'` entries last their time (an
-  outside service's answer). Concurrent misses of one key on the runner
-  wait for one computation (its request's own second miss does not).
-  `scope`: `'public'`, `'user'` (each signed-in person, guests one entry
-  together) or `'signed-in'` (signed-in people, guests): the runner takes
-  who is asking from the verified token, never from the app.
-- `get(key)` (undefined when absent), `set(key, value, { ttlMs })`,
-  `del(key)`: never cleared by writes.
+  after every write the app answers (a 2xx answer to POST, PUT, PATCH or
+  DELETE, whatever its path); a miss that began before such a write is
+  answered but not stored. `'keep'` entries last their time (an outside
+  service's answer) or until `del`. Concurrent misses of one key on the
+  runner wait for one computation (its request's own second miss does
+  not). A value too large to keep is answered, not stored, and the app's
+  log says so once. `scope`: `'public'`, `'user'` (each signed-in person;
+  for anyone not signed in it is computed and never stored, since guest
+  tokens carry no id) or `'signed-in'` (one entry for signed-in people,
+  one for everyone else): the runner takes who is asking from the verified
+  token, never from the app.
+- `get(key)` (undefined when absent), `set(key, value, { ttlMs })`: never
+  cleared by writes. `del(key)` removes the plain key and every `cached`
+  entry of that name, in every scope; a computation of it in progress is
+  answered, not stored.
 - `incr(key, by = 1, { ttlMs })`: the new number; the time counts from when
   the key was made (a fixed window). A request the gate resends (the same
-  operation ID) gets the same answers from its `incr` calls, in order.
+  operation ID, within 2 minutes) gets the same answers from its `incr`
+  calls, in order.
 - `setIfAbsent(key, value, { ttlMs })`: whether it was set.
 - `list(prefix, { limit = 100 })`: `[{ key, value }]` in key order (up to
   1000), plain keys only.
@@ -439,9 +445,14 @@ if (await state.incr('ai:' + req.user.id, 1, { ttlMs: 60_000 }) > 10) return res
 Values are JSON, copied in and out. `ttlMs` is required, at most a day.
 Keys are up to 512 bytes, values up to 1 MiB and the app database's cap.
 Entries belong to the pass's app database: a twin and production never
-share one. They end at their time, by the caps (`WASM_STATE_*`), when the
-app's module changes (a release starts empty, as a Node release does), and
-when the runner restarts; they outlive app processes and warm instances.
+share one. Each module (release) of the app has entries of its own, so a
+release starts empty, as a Node release does, and new code never reads
+values the old code shaped; while both are served neither clears the
+other, and the old one's entries go once it has served nothing for 10
+minutes while the new one serves. Writes and `del` reach every module's
+entries. A setup run (`/_wasm/setup`) has no app state. Entries end at
+their time, by the caps (`WASM_STATE_*`) and when the runner restarts;
+they outlive app processes and warm instances.
 The gate sends an app database's requests to one runner (it ranks runners
 by the pass's `db`); when it moves, the runner it moves to starts empty,
 and the one it left drops its `'clear'` entries once the app had no
@@ -836,9 +847,11 @@ image.
   rules, the warm pool (binding, busy means fresh, recycling, letting go
   after an error, least recently used, idle, the memory budget and its
   default), app state (times to live, each app database's own, `incr` once
-  per resent request, the caps, clear on write, a miss that raced a write,
-  one computation for concurrent misses, scopes, a new module and a quiet
-  spell), live updates (which answers are kept open, which writes
+  per resent request and never past a finite number, the caps, clear on
+  any write, a miss that raced a write, one computation for concurrent
+  misses, scopes, `del` of every entry of a key, a value too large to keep,
+  each module's own entries and an old one's end, a quiet spell), live
+  updates (which answers are kept open, which writes
   announce, batching, heartbeats, a stream's age, a page that goes, the
   limits), a CPU quota in CPUs, the clocks to the
   millisecond, the slow lane (a run moves to it and finishes; an app over
@@ -891,6 +904,8 @@ image.
   - App state (`state` in the summary): a counter app on several warm
     instances answers each press, then a reload, with the new count; a
     resent `incr` counts once; a cached read that raced a write does not
-    keep the old rows; five concurrent misses compute once; a `'user'`
-    entry is each person's own; values are copied; and they outlive the
-    app's process.
+    keep the old rows; five concurrent misses compute once; a value too
+    large to keep is answered; `del` removes a cached entry; a write
+    outside `/api/` clears; a `'user'` entry is each person's own and never
+    stored for guests; values are copied; and they outlive the app's
+    process.

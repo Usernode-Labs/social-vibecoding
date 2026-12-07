@@ -11,7 +11,7 @@ use crate::data::DataClient;
 use crate::fetch::{FetchCall, Fetcher};
 use crate::identity::Identity;
 use crate::modules::Files;
-use crate::state::{self, Cached, Store, Tenant};
+use crate::state::{self, Cached, Put, Space, Store};
 use bytes::Bytes;
 use ring::{digest, hmac, rand::SecureRandom};
 use serde::Deserialize;
@@ -47,12 +47,13 @@ pub struct Calls {
     incrs: u32,
 }
 
-/// What app state calls need: the store, the pass's app database, and who
-/// is asking (a signed-in person's id; None for a guest or nobody).
+/// What app state calls need: the store, the pass's app database and
+/// module, and who is asking (a signed-in person's id; None for a guest or
+/// nobody).
 #[derive(Clone)]
 pub struct StateCtx {
     pub store: Arc<Store>,
-    pub tenant: Tenant,
+    pub space: Space,
     pub user: Option<String>,
 }
 
@@ -60,7 +61,7 @@ impl Drop for Calls {
     /// The request's `cached` computations end with it: whoever waits on one takes the lead.
     fn drop(&mut self) {
         if let Some(s) = &self.state {
-            s.store.request_ended(&s.tenant, self.rid);
+            s.store.request_ended(&s.space.tenant, self.rid);
         }
     }
 }
@@ -344,13 +345,16 @@ async fn run_state(ctx: Option<StateCtx>, rid: u64, op: Option<String>, deadline
 }
 
 /// The part of a `cached` key that says whose it is, from the verified token
-/// alone: the app cannot name another person's entry.
-fn scope_tag(scope: &str, user: Option<&str>) -> Result<String, String> {
+/// alone: the app cannot name another person's entry. None: nothing is
+/// stored (`'user'` with nobody signed in: guest tokens carry no id, and an
+/// entry shared by every guest could hand one visitor's answer to another).
+fn scope_tag(scope: &str, user: Option<&str>) -> Result<Option<String>, String> {
     match (scope, user) {
-        ("public" | "", _) => Ok("p".into()),
-        ("user", Some(u)) => Ok(format!("u:{u}")),
-        ("signed-in", Some(_)) => Ok("s".into()),
-        ("user" | "signed-in", None) => Ok("g".into()),
+        ("public" | "", _) => Ok(Some("p".into())),
+        ("user", Some(u)) => Ok(Some(format!("u:{u}"))),
+        ("user", None) => Ok(None),
+        ("signed-in", Some(_)) => Ok(Some("s".into())),
+        ("signed-in", None) => Ok(Some("g".into())),
         (other, _) => Err(format!("scope is 'public', 'user' or 'signed-in', not {other:?}")),
     }
 }
@@ -367,7 +371,7 @@ async fn state_call(ctx: &StateCtx, rid: u64, op: Option<&str>, deadline: Instan
     let s = |k: &str| c.call.get(k).and_then(Value::as_str).unwrap_or("");
     let key = s("key");
     let ttl = || state::ttl_of(c.call.get("ttl").and_then(Value::as_f64));
-    let t = &ctx.tenant;
+    let t = &ctx.space;
     let now = Instant::now();
     let with_value = |v: Option<Arc<str>>| match v {
         Some(v) => format!("{{\"v\":{v}}}"),
@@ -394,10 +398,13 @@ async fn state_call(ctx: &StateCtx, rid: u64, op: Option<&str>, deadline: Instan
             let items: Vec<String> = ctx.store.list(t, s("prefix"), limit, now).into_iter().map(|(k, v)| format!("[{},{v}]", Value::String(k))).collect();
             format!("{{\"items\":[{}]}}", items.join(","))
         }
-        "cg" => match ctx.store.cached_get(t, &scope_tag(s("sc"), ctx.user.as_deref())?, key, rid, deadline).await? {
-            Cached::Hit(v) => with_value(Some(v)),
-            Cached::Lead(token) => json!({ "t": token }).to_string(),
-            Cached::Alone => "{}".into(),
+        "cg" => match scope_tag(s("sc"), ctx.user.as_deref())? {
+            None => "{}".into(),
+            Some(scope) => match ctx.store.cached_get(t, &scope, key, rid, deadline).await? {
+                Cached::Hit(v) => with_value(Some(v)),
+                Cached::Lead(token) => json!({ "t": token }).to_string(),
+                Cached::Alone => "{}".into(),
+            },
         },
         "cp" => {
             let token = c.call.get("t").and_then(Value::as_u64).ok_or("cached: the lead's token is missing")?;
@@ -406,12 +413,15 @@ async fn state_call(ctx: &StateCtx, rid: u64, op: Option<&str>, deadline: Instan
                 "keep" => false,
                 other => return Err(format!("onWrite is 'clear' or 'keep', not {other:?}")),
             };
-            let scope = scope_tag(s("sc"), ctx.user.as_deref())?;
-            json!({ "stored": ctx.store.cached_put(t, &scope, key, token, json_value(&c.body)?, ttl()?, clear, now)? }).to_string()
+            let Some(scope) = scope_tag(s("sc"), ctx.user.as_deref())? else { return Ok(json!({ "stored": false }).to_string()) };
+            match ctx.store.cached_put(t, &scope, key, token, json_value(&c.body)?, ttl()?, clear, now)? {
+                Put::Stored => json!({ "stored": true }).to_string(),
+                Put::NotStored(why) => json!({ "stored": false, "why": why }).to_string(),
+            }
         }
         "cf" => {
-            if let Some(token) = c.call.get("t").and_then(Value::as_u64) {
-                ctx.store.cached_fail(t, &scope_tag(s("sc"), ctx.user.as_deref())?, key, token);
+            if let (Some(token), Some(scope)) = (c.call.get("t").and_then(Value::as_u64), scope_tag(s("sc"), ctx.user.as_deref())?) {
+                ctx.store.cached_fail(t, &scope, key, token);
             }
             "{}".into()
         }
@@ -558,12 +568,13 @@ mod tests {
 
     #[test]
     fn state_scopes_come_from_the_verified_token() {
-        assert_eq!(scope_tag("public", Some("7")).unwrap(), "p");
-        assert_eq!(scope_tag("", None).unwrap(), "p");
-        assert_eq!(scope_tag("user", Some("7")).unwrap(), "u:7");
-        assert_eq!(scope_tag("user", None).unwrap(), "g");
-        assert_eq!(scope_tag("signed-in", Some("7")).unwrap(), "s");
-        assert_eq!(scope_tag("signed-in", None).unwrap(), "g");
+        let tag = |sc, u| scope_tag(sc, u).unwrap();
+        assert_eq!(tag("public", Some("7")).as_deref(), Some("p"));
+        assert_eq!(tag("", None).as_deref(), Some("p"));
+        assert_eq!(tag("user", Some("7")).as_deref(), Some("u:7"));
+        assert_eq!(tag("user", None), None, "nobody signed in: computed, never stored");
+        assert_eq!(tag("signed-in", Some("7")).as_deref(), Some("s"));
+        assert_eq!(tag("signed-in", None).as_deref(), Some("g"));
         assert!(scope_tag("members", Some("7")).is_err());
         assert!(json_value(b"{\"a\":[1]}").is_ok());
         assert!(json_value(b"{bad").is_err());

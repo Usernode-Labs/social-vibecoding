@@ -31,7 +31,9 @@
 //      a press then a reload answers the new count whichever warm instance
 //      takes it, a resent `incr` counts once, a cached read that raced a
 //      write does not keep the old rows, concurrent misses compute once,
-//      and a `'user'` entry is each person's own.
+//      a `'user'` entry is each person's own (never stored for guests), a
+//      value too large to keep is still answered, `del` reaches a cached
+//      entry, and a write outside `/api/` clears too.
 // Prints a JSON summary and exits non-zero on any failure.
 
 const crypto = require('crypto');
@@ -615,6 +617,10 @@ app.get('/api/computes', async (_req, res) => res.json({ n: (await state.get('co
 app.get('/api/wait', async (_req, res) => { await slow(); res.json({ boot: BOOT }); });
 app.post('/api/hit', async (_req, res) => res.json({ n: await state.incr('hits', 1, TTL) }));
 app.get('/api/hits', async (_req, res) => res.json({ n: (await state.get('hits')) || 0 }));
+app.get('/api/big', async (_req, res) => res.json({ size: (await state.cached('big', TTL, async () => 'x'.repeat(2 << 20))).length }));
+app.get('/api/upstream', async (req, res) => res.json(await state.cached('upstream', { ttlMs: 60000, onWrite: 'keep' }, async () => ({ v: req.query.v }))));
+app.post('/api/upstream/refresh', async (_req, res) => { await state.del('upstream'); res.json({ ok: true }); });
+app.post('/press', async (_req, res) => { await pool.query('INSERT INTO state_presses DEFAULT VALUES'); res.json({ ok: true }); });
 app.get('/api/me', async (req, res) => res.json(await state.cached('me', { ttlMs: 60000, scope: 'user' }, async () => ({ as: req.query.as }))));
 app.get('/api/kv', async (_req, res) => {
   const v = { a: [1] };
@@ -716,12 +722,29 @@ async function appState() {
   check(five.every((r) => r.status === 200 && r.json.n === truth) && c1 - c0 === 1, 'state: concurrent misses of one key wait for one computation', { answers: five.map((r) => r.json.n), computes: c1 - c0, truth });
   out.single_flight = { requests: 5, computes: c1 - c0, instances: new Set(five.map((r) => r.json.boot)).size };
 
-  // A 'user' entry is each person's own; guests share one of their own.
+  // A value too large to keep is still the answer.
+  const big = await call('GET', '/api/big');
+  check(big.status === 200 && big.json.size === 2 << 20, 'state: a cached value too large to keep is answered, not a failure', { status: big.status, json: typeof big.json === 'object' ? big.json : String(big.json).slice(0, 200) });
+
+  // del removes a cached entry ('keep' ones are dropped by no write).
+  const u1 = (await call('GET', '/api/upstream?v=1')).json.v;
+  const u2 = (await call('GET', '/api/upstream?v=2')).json.v;
+  await call('POST', '/api/upstream/refresh');
+  const u3 = (await call('GET', '/api/upstream?v=3')).json.v;
+  check(u1 === '1' && u2 === '1' && u3 === '3', 'state: del removes a cached entry', { u1, u2, u3 });
+
+  // A write outside /api/ clears 'clear' entries too.
+  const n1 = (await call('GET', '/api/count')).json.n;
+  await call('POST', '/press');
+  const n2 = (await call('GET', '/api/count')).json.n;
+  check(n2 === n1 + 1, 'state: a write outside /api/ clears cached entries', { n1, n2 });
+
+  // A 'user' entry is each person's own; anyone not signed in is computed, never stored.
   const me = {};
   for (const [who, as] of [['alice', 'alice'], ['bob', 'bob'], ['alice', 'not-alice'], [null, 'guest'], [null, 'guest2']]) {
     me[`${who || 'guest'}:${as}`] = (await call('GET', `/api/me?as=${as}`, { user: who })).json.as;
   }
-  check(me['alice:alice'] === 'alice' && me['bob:bob'] === 'bob' && me['alice:not-alice'] === 'alice' && me['guest:guest'] === 'guest' && me['guest:guest2'] === 'guest',
+  check(me['alice:alice'] === 'alice' && me['bob:bob'] === 'bob' && me['alice:not-alice'] === 'alice' && me['guest:guest'] === 'guest' && me['guest:guest2'] === 'guest2',
     'state: a user-scoped entry is each person\'s own', me);
 
   // Values are copied in and out; locks, lists, deletes, and the time to live is required.
