@@ -36643,6 +36643,21 @@ html:root body #dev-workshop:has(> .dev-ws[data-ws-tab="all"][data-ws-list-split
     --dev-ws-list-gap: calc(var(--list-edge-gap, 16px) + 12px);
   }
 }
+/* …AND ITS HEAD STANDS ON THE COLUMN'S TOP LINE (7 Dec 2026). The column
+   beside the List begins 8px under the header (`.dev-ws-side`), and a
+   thread's, a request's and a preview's head cards stand on that line, as
+   the bot tab's do. Pinned, the List's head comes to rest there too: the
+   header's foot (`--ws-pin-top`) and `--ws-head-gap`. At rest it stood 7px
+   lower, 15px under the header: the page sheet's 1px top line (`.dc-lift`),
+   #dev-body's 4px (THE ALL ITEMS BOARD STARTS SOONER) and the Workshop's 10px
+   column gap under the folded place bar. Beside a column the head rests
+   where it pins, so the three tops are one line before the List scrolls and
+   after. The List with no column beside it (under 1180px) keeps its 15px. */
+@media (min-width: 768px) {
+  html:root body:has(#platform-header .header-place-name) #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"][data-ws-list-split] .dev-ws-pane-head {
+    margin-block-start: calc(var(--ws-head-gap) - 1px - 4px - 10px);
+  }
+}
 /* The page's gutter on the rail's side is the list's to place, as the bot
    tab's is (#ai-screen[data-ai-docked]): the page's strip reaches back over
    it, so the scroller does not clip the cards a margin under the gutter
@@ -36744,19 +36759,34 @@ html[data-ws-preview="three"] body { --dev-ws-side-list-w: 360px !important; }
   --ws-preview-w: clamp(320px, var(--ws-preview-chosen-w, 50%), calc(100% - 360px));
 }
 #dev-ws-chat:has(> .dev-ws-chat-preview) > .ai-main-pane { flex: 1 1 0; min-width: 0; }
+/* THE PREVIEW STARTS ON THE COLUMN'S TOP LINE (7 Dec 2026). The column
+   (`.dev-ws-side`) begins 8px under the header, and the thread's head card
+   stands on that line (`--pill-top: 0px` on `#dev-ws-chat .dev-private-thread`),
+   as the bot tab's three heads do. The section's 8px top padding put the
+   preview's first card 8px lower, so the artifact's head sat 8px under the
+   thread's. Like the bot tab's `.ai-preview-pane:has(> .detail-card)`, it pads
+   only its far side and its foot, where it ends level with the reply box. */
 #dev-ws-chat > .dev-ws-chat-preview {
   position: relative; flex: 0 0 var(--ws-preview-w); min-width: 0; min-height: 0;
   display: flex; flex-direction: column;
-  padding: 8px 12px 12px 4px;
+  padding: 0 12px 12px 4px;
 }
-/* The bar stands on the section's inline-start edge, half over the thread and
-   half over the preview, from below the card's rounded corner to its foot: the
-   shared `.side-panel-divider` grip and hover bar, tied to the section rather
-   than to the window. It is never drawn when the preview has the whole
-   screen (the element is not rendered there either; this is the guard). */
+/* The bar stands in the middle of the gap between the thread's cards and the
+   preview's, half over each: the shared `.side-panel-divider` grip, tied to
+   the section rather than to the window. It is never drawn when the preview
+   has the whole screen (the element is not rendered there either; this is
+   the guard).
+   IN THE MIDDLE OF THE GAP, BOTH WAYS (7 Dec 2026). On the section's own edge
+   the grip sat 4px towards the preview, 1px from its card and 9px from the
+   thread's: the thread's cards keep 12px from that edge (`--thread-gutter`)
+   and the preview's 4px (the padding above), so the bar moves half the
+   difference towards the thread, as the bot tab's preview bar does. And it
+   runs from below the card's top corner to above its foot's, so the grip,
+   centred on the bar, is centred on the cards: from below the top corner to
+   the foot it stood 14px under their middle. */
 #dev-ws-chat > .dev-ws-chat-preview > #ws-preview-divider {
-  position: absolute; inset-inline-start: calc(var(--divider-w) / -2); inset-inline-end: auto;
-  top: 28px; bottom: 12px;
+  position: absolute; inset-inline-start: calc(var(--divider-w) / -2 - (12px - 4px) / 2); inset-inline-end: auto;
+  top: 20px; bottom: calc(12px + 20px);
 }
 #dev-ws-chat > .dev-ws-chat-preview[data-ws-chat-preview="full"] > #ws-preview-divider { display: none; }
 #dev-ws-chat > .dev-ws-chat-preview :is(.detail-card-head, .detail-card-body) {
