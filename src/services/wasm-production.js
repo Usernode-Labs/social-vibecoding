@@ -337,6 +337,16 @@ async function servingFor(pool, appId) {
   return cache.apps.get(Number(appId)) || null;
 }
 
+/**
+ * The ready addresses of production's runners, read from their headless
+ * Service (wasm-runner-choice.js): [] when none is listed or the name does
+ * not resolve. The platform's own calls to a switched app pick among them as
+ * the gate does (application-runtime productionTarget).
+ */
+async function runnerAddresses(config, { lookupRunners = require('./wasm-runner-choice').lookupRunners } = {}) {
+  return lookupRunners(require('./kubernetes').wasmRunnerHost(config, { production: true, pods: true }));
+}
+
 /** The ids of apps whose container Wasm keeps asleep (none where Wasm in production is off). */
 async function heldIds(config, pool) {
   if (!configured(config)) return new Set();
@@ -739,7 +749,7 @@ module.exports = {
   RUNNER_NAME, DATA_NAME, MAX_APPS, CACHE_TTL_MS, SETTLE_MS, INCIDENT_KIND,
   servingState, deployState, configured, isProductionDb, productionDb, appEnv, platformEnv,
   signPass, passPublicKey, runnerToken, dbSecret, dbPassword, makeLogin,
-  servingFor, heldIds,
+  servingFor, runnerAddresses, heldIds,
   validate, refusal, adminPayload, applyList, retry, switchOff, fallBack,
   look, switchApp, stylesheetVerdict, needs,
   _resetForTest,

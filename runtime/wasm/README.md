@@ -39,11 +39,13 @@ platform <──(module by hash)────────────────
   and `X-Usernode-Runtime: wasm`; the gate adds an operation ID to every
   request that is not GET/HEAD/OPTIONS and resends it once, with the same
   ID and `x-usernode-resend: 1`, when the runner fails before sending a
-  response byte. It sends every request of one twin to the same runner, the
-  one that ranks highest for the twin's address (rendezvous hashing), so a
-  runner that comes or goes moves only its own share of twins. When a
-  twin's requests move, the gate ends its live-update streams on the runner
-  it left, and their pages reconnect where its writes now go. A stream
+  response byte. It sends every request of one app database to the same
+  runner, the one that ranks highest for the database the pass names
+  (rendezvous hashing, `src/services/wasm-runner-choice.js`), whatever host
+  the request came in on, so a runner that comes or goes moves only its own
+  share of databases. When a database's requests move, the gate ends its
+  live-update streams on the runner it left, and their pages reconnect
+  where its writes now go. A stream
   (`Accept: text/event-stream`) has a connection of its own, outside the
   pool every other request shares. The resend never goes back to the
   runner that failed: the gate reads the runners' addresses again (it keeps
@@ -481,8 +483,9 @@ its rule there, and nothing else.
   100 ms), as live-updates.js does on Node. A change the app announces some
   other way (`notify()` from a timer) is not sent: timers do not outlive a
   request here. This needs every write of an app database to reach the
-  runner holding its streams, so the app gate sends each twin to one runner
-  (`scripts/app-gate.js`, `pickRunner`). Gates choose alike from the same
+  runner holding its streams, so the app gate sends each app database to
+  one runner (`scripts/app-gate.js`, `pickRunner`), and the platform's own
+  calls go to the same one. Gates choose alike from the same
   runners, but each passes over a failed runner on its own (30 s): a page
   whose stream went through one gate and its writes through another can
   then miss changes, until a request of its twin reaches the stream's gate
@@ -683,7 +686,10 @@ Production's runners never take test hooks.
   stylesheet) go to production's runners as the gate sends a visitor's: a
   pass naming its module and database, and an operation ID for a write
   (`application-runtime.js` `productionTarget`). Its sleeping container
-  would answer nothing.
+  would answer nothing. They reach the runner the gate sends the app's
+  database to, read from the runners' headless Service, so a write such as
+  an erasure reaches the runner holding the app's live updates; the runner
+  Service only when no runner is listed.
 - **The modules a row names** (its module and the one before) are kept by
   the module sweep.
 

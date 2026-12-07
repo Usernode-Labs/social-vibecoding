@@ -2137,9 +2137,16 @@ async function ensureWasmProduction(config, { readyTimeoutMs = 240000, retryAfte
  * setup): the previews' or, with `production`, production's own.
  */
 function wasmRunnerOrigin(config, { production = false } = {}) {
+  return `http://${wasmRunnerHost(config, { production })}:3000`;
+}
+
+// The runner Service's name in the cluster, and with `pods` its headless
+// Service's, which lists each ready runner's own address
+// (wasm-runner-choice.js).
+function wasmRunnerHost(config, { production = false, pods = false } = {}) {
   const namespace = config?.kubernetes?.appNamespace || process.env.APP_NAMESPACE || 'social-apps';
   const name = production ? require('./wasm-production').RUNNER_NAME : require('./wasm-previews').RUNNER_NAME;
-  return `http://${name}.${namespace}.svc:3000`;
+  return `${name}${pods ? require('./wasm-runner-choice').PODS_SUFFIX : ''}.${namespace}.svc`;
 }
 
 /**
@@ -4824,7 +4831,7 @@ async function execInWorker(config, runtimeName, command, stdinText = null, { ti
 }
 
 module.exports = {
-  ensureWasmBackends, ensureWasmProduction, wasmRunnerOrigin, applyTwinIngress, deleteTwinIngress,
+  ensureWasmBackends, ensureWasmProduction, wasmRunnerOrigin, wasmRunnerHost, applyTwinIngress, deleteTwinIngress,
   _wasmManifestsForTest: { wasmRunnerManifest, wasmDataManifest, wasmServiceManifests, wasmIdentityKeys },
   batchWorkPlacement, waitForBatchPool,
   reconcileAppResourceProfiles,
