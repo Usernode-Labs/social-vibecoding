@@ -65,7 +65,9 @@ import {
   useAuthScreensPatch,
   zoomFx,
 } from './shared';
-import { DeepLinkBackdrop, type DeepLinkPlace, deepLinkPlace, deepLinkReturnTo, deepLinkTitle } from './deep-link-sign-in';
+import {
+  DeepLinkBackdrop, type DeepLinkPlace, deepLinkPlace, deepLinkReturnTo, deepLinkTitle, deeperInProject, signInReturnTo,
+} from './deep-link-sign-in';
 import { DeadInvite, InviteJoinBar, InvitePending, inviteTokenFrom, MadeForYou, onInviteLink, useInvitePreview } from './invite-card';
 import {
   type ReleaseAccount,
@@ -871,6 +873,20 @@ export function intentTitle(intent: GuestIntent, t: Translate, waitlist: boolean
 function sessionEmail(): string | null {
   const email = (legacy().App?.user as { email?: unknown } | undefined)?.email;
   return typeof email === 'string' && email ? email : null;
+}
+
+/**
+ * The address the router remembered for after the sign-in (a link opened
+ * signed out, or the page a session that ended was on), or ''. Read where a
+ * sheet is drawn, which is after the router has shown this screen for it.
+ */
+function rememberedLink(): string {
+  try {
+    const pending = (legacy().AuthScreens as { _pendingHash?: unknown } | undefined)?._pendingHash;
+    return typeof pending === 'string' ? pending : '';
+  } catch {
+    return '';
+  }
 }
 
 export function LandingScreen() {
@@ -1763,8 +1779,12 @@ export function LandingScreen() {
   // A visitor tried to take part on a project's page: the sign-in sheet,
   // titled for it, and signing in lands back on that page, the address the
   // shell restores after a sign-in (AuthScreens.finishLogin).
+  // A page deeper in that project (a request the visitor was reading, the
+  // page a session that ended was on) is kept instead (#7299).
   const askFor = useCallback((i: GuestIntent) => {
-    (legacy().AuthScreens?.rememberDeepLink as undefined | ((h: string) => void))?.(projectHash(i.app.slug));
+    if (!deeperInProject(rememberedLink(), i.app.slug)) {
+      (legacy().AuthScreens?.rememberDeepLink as undefined | ((h: string) => void))?.(projectHash(i.app.slug));
+    }
     noteSignUpFrom(i.kind);
     setResume(null);
     setIntent(i);
@@ -2616,7 +2636,7 @@ export function LandingScreen() {
           phoneLink={phoneSignIn}
           askName={false}
           from="signin"
-          returnTo={`/${projectHash(intent.app.slug)}`}
+          returnTo={signInReturnTo(rememberedLink(), `/${projectHash(intent.app.slug)}`)}
           resume={resume}
           onClose={closeIntent}
           primaryClass={PRIMARY_PILL}
@@ -2636,7 +2656,7 @@ export function LandingScreen() {
           phoneLink={phoneSignIn}
           askName={false}
           from={routeSheet.opening.route === 'signup' ? 'story' : 'signin'}
-          returnTo="/"
+          returnTo={signInReturnTo(rememberedLink(), '/')}
           route={routeSheet.opening}
           releaseToken={routeSheet.releaseToken}
           onClose={closeRouteSheet}
@@ -2652,7 +2672,7 @@ export function LandingScreen() {
           phoneLink={phoneSignIn}
           askName={false}
           from={sheet === 'signin' ? 'signin' : 'story'}
-          returnTo={guestProject ? `/${projectHash(guestProject.slug)}` : '/'}
+          returnTo={signInReturnTo(rememberedLink(), guestProject ? `/${projectHash(guestProject.slug)}` : '/')}
           resume={resume}
           releaseToken={sheet === 'start' ? release?.token ?? null : null}
           releaseSignIn={sheet === 'start' && !releaseUsed ? release?.signIn ?? null : null}

@@ -551,10 +551,11 @@ test('the landing offers what the options list, never inside the app, and reopen
   assert.match(landing, /doc\.cookie = `\$\{name\}=; Max-Age=0; path=\/\$\{secure \? '; Secure' : ''\}`;/);
   assert.match(landing, /setSheet\(inviteTokenFrom\(location\.pathname\) \? 'join' : 'start'\);/);
   assert.match(landing, /from="invite"\s+returnTo=\{location\.pathname\}/);
-  // Back to Home, or to the public project's page the sheet was opened over
-  // (features/guest), so a provider's trip lands where the visitor was.
-  assert.match(landing, /from=\{sheet === 'signin' \? 'signin' : 'story'\}\s+returnTo=\{guestProject \? `\/\$\{projectHash\(guestProject\.slug\)\}` : '\/'\}/);
-  assert.match(landing, /from="signin"\s+returnTo=\{`\/\$\{projectHash\(intent\.app\.slug\)\}`\}/,
+  // Back to the page the router remembered (#7299: the request a session
+  // ended on), else Home, or the public project's page the sheet was opened
+  // over (features/guest), so a provider's trip lands where the visitor was.
+  assert.match(landing, /from=\{sheet === 'signin' \? 'signin' : 'story'\}\s+returnTo=\{signInReturnTo\(rememberedLink\(\), guestProject \? `\/\$\{projectHash\(guestProject\.slug\)\}` : '\/'\)\}/);
+  assert.match(landing, /from="signin"\s+returnTo=\{signInReturnTo\(rememberedLink\(\), `\/\$\{projectHash\(intent\.app\.slug\)\}`\)\}/,
     'a project page\'s Join, Vote or Ask comes back to that page');
 });
 
