@@ -48,6 +48,7 @@
 // Pure: the declare route reads the app once and passes `selfApp`.
 
 const { SAMPLE_NAMES } = require('../../worker/shots-samples');
+const { describeModelCalls } = require('./shots-model-calls');
 
 // Each demo state in a few words, with who it is for (its persona and
 // alsoFor), in shots-demo-states.js's order. tests/shots-ready-states.test.js
@@ -330,16 +331,28 @@ function hasSetup(story) {
  * with its personas: none for a child app), `dataNote` (where everything
  * else comes from) and `warnings` (see the top of this file).
  */
-function declarationAdvice(intent, { selfApp = false } = {}) {
+function declarationAdvice(intent, { selfApp = false, modelCalls = [] } = {}) {
   const stories = Array.isArray(intent?.stories) ? intent.stories.filter((s) => s && typeof s === 'object') : [];
   if (intent?.impact === 'none' || !stories.length) return null;
   const available = selfApp ? READY_STATES : [];
   const personasOf = new Map(available.map((state) => [state.id, state.personas]));
   const seeds = selfApp ? SEEDS.self : SEEDS.child;
   const lacking = new Map();
+  // The change's own code adds a model call (shots-model-calls.js): every
+  // declared change needs a live reply, whatever its words, setup or persona
+  // say. The words still count as the backstop, for a claim about the bot's
+  // chat replies that an app's own diff does not show.
+  const liveNeed = NEEDS.find((need) => need.live);
+  if (liveNeed && Array.isArray(modelCalls) && modelCalls.length) {
+    lacking.set(liveNeed, []);
+  }
   for (const story of stories) {
     const setup = hasSetup(story);
     const words = wordsOf(story);
+    const id = String(story.id || 'A declared change');
+    if (liveNeed && Array.isArray(modelCalls) && modelCalls.length) {
+      if (!lacking.get(liveNeed).includes(id)) lacking.get(liveNeed).push(id);
+    }
     for (const need of NEEDS) {
       if ((need.skipPersonas || []).includes(story.persona)) continue;
       // A ready-made state helps only a change shot as somebody it is for:
@@ -352,17 +365,22 @@ function declarationAdvice(intent, { selfApp = false } = {}) {
       if (!need.live && (setup || heldForThem)) continue;
       if (!need.test.test(words)) continue;
       if (!lacking.has(need)) lacking.set(need, []);
-      lacking.get(need).push(String(story.id || 'A declared change'));
+      if (!lacking.get(need).includes(id)) lacking.get(need).push(id);
     }
   }
+  const found = describeModelCalls(modelCalls);
   const warnings = [...lacking].map(([need, ids]) => {
-    const lead = `${ids.join(', ')} ${ids.length > 1 ? 'seem' : 'seems'} to need ${need.needs}, and `;
     if (need.live) {
+      const lead = found.length
+        ? `${ids.join(', ')} ${ids.length > 1 ? 'seem' : 'seems'} to need ${need.needs}: its code adds a model `
+          + `call (${found.join(', ')}), and `
+        : `${ids.join(', ')} ${ids.length > 1 ? 'seem' : 'seems'} to need ${need.needs}, and `;
       return `${lead}nothing on these copies answers with a model: they have no model key, so the Homeroom bot `
         + 'is switched off there and says only that. Never make a step wait for a reply: start from '
         + `${selfApp ? 'a ready-made state that already holds it (see availableStates)' : 'a reply the copies already hold'}, `
         + `or seed the reply in ${seeds} as the stored message. ${SEED_SIDES}`;
     }
+    const lead = `${ids.join(', ')} ${ids.length > 1 ? 'seem' : 'seems'} to need ${need.needs}, and `;
     const holders = [...new Set(need.states.filter((id) => personasOf.has(id)).flatMap((id) => personasOf.get(id)))];
     if (holders.length) {
       const who = holders.join(' or ');
