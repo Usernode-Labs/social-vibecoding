@@ -44,8 +44,9 @@
  *             element's path from body and the spot inside its box. The pins
  *             the shell hands it are drawn on the page, so they scroll with
  *             it; a pin with an anchor is drawn on that element's current
- *             box, redrawn when the frame's width changes, so a page that
- *             reflows keeps its pin on the same part.
+ *             box, redrawn when the frame's width changes and once the page
+ *             has loaded and its fonts are ready, so a page that reflows or
+ *             settles its pictures keeps its pin on the same part.
  *             Any artifact takes pins: nothing in this is a design's.
  *   picture   shell → { __artifact: 'picture', id, scale, lib }
  *             frame → { __artifact: 'picture', id, blob }  or  { ..., id, error }
@@ -93,11 +94,14 @@ function elAt(path){if(!path||!path.length)return null;var node=document.body,i;
 function anchorOf(e){var el=e&&e.target;if(!el||typeof el.getBoundingClientRect!=='function')return null;var path=pathOf(el);if(!path)return null;var r=el.getBoundingClientRect();if(!r||!(r.width>0)||!(r.height>0))return null;var ax=(Number(e.clientX)-r.left)/r.width,ay=(Number(e.clientY)-r.top)/r.height;if(!isFinite(ax)||!isFinite(ay))return null;return{path:path,x:Math.max(0,Math.min(1,ax)),y:Math.max(0,Math.min(1,ay))};}
 function take(e){if(!on){if(F&&e.type==='click'){var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;if(a){e.preventDefault();say({__artifact:'link',href:String(a.getAttribute('href')||'')});}}return;}if(layer&&layer.contains(e.target))return;e.preventDefault();e.stopPropagation();if(typeof e.stopImmediatePropagation==='function')e.stopImmediatePropagation();if(e.type!=='click')return;var s=size(),x=e.pageX/s.w,y=e.pageY/s.h,m={__artifact:'pin',x:Math.max(0,Math.min(1,x)),y:Math.max(0,Math.min(1,y)),element:describe(e.target)},a=anchorOf(e);if(a)m.anchor=a;say(m);}
 ['click','mousedown','mouseup','pointerdown','pointerup','touchstart','touchend','submit'].forEach(function(n){window.addEventListener(n,take,true);});
-var last=[];
+var drawnPins=[];
 function spot(p){if(p&&p.anchor&&p.anchor.path){var el=elAt(p.anchor.path);if(el&&typeof el.getBoundingClientRect==='function'){var r=el.getBoundingClientRect();if(r&&r.width>0&&r.height>0)return{x:r.left+scrollX+p.anchor.x*r.width,y:r.top+scrollY+p.anchor.y*r.height};}}var s=size();return{x:p.x*s.w,y:p.y*s.h};}
-function draw(pins){if(!document.body)return;last=pins||[];if(!layer){layer=document.createElement('div');layer.setAttribute('data-artifact-pins','');layer.style.cssText='position:absolute;left:0;top:0;width:0;height:0;z-index:2147483647;pointer-events:none';document.body.appendChild(layer);}
-layer.innerHTML='';last.forEach(function(p){var m=document.createElement('div'),at=spot(p);m.textContent=String(p.n);m.style.cssText='position:absolute;left:'+at.x+'px;top:'+(at.y-26)+'px;min-width:26px;height:26px;padding:0 6px;box-sizing:border-box;border-radius:50% 50% 50% 0;background:'+(p.open?'#0a6ee0':'#3f3f46')+';color:#fff;font:600 12px/26px system-ui,sans-serif;text-align:center;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)';layer.appendChild(m);});}
-window.addEventListener('resize',function(){if(last.length)draw(last);});
+function draw(pins){if(!document.body)return;drawnPins=pins||[];if(!layer){layer=document.createElement('div');layer.setAttribute('data-artifact-pins','');layer.style.cssText='position:absolute;left:0;top:0;width:0;height:0;z-index:2147483647;pointer-events:none';document.body.appendChild(layer);}
+layer.innerHTML='';drawnPins.forEach(function(p){var m=document.createElement('div'),at=spot(p);m.textContent=String(p.n);m.style.cssText='position:absolute;left:'+at.x+'px;top:'+(at.y-26)+'px;min-width:26px;height:26px;padding:0 6px;box-sizing:border-box;border-radius:50% 50% 50% 0;background:'+(p.open?'#0a6ee0':'#3f3f46')+';color:#fff;font:600 12px/26px system-ui,sans-serif;text-align:center;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.35)';layer.appendChild(m);});}
+function redraw(){if(drawnPins.length)draw(drawnPins);}
+window.addEventListener('resize',redraw);
+window.addEventListener('load',redraw);
+if(document.fonts&&document.fonts.ready&&document.fonts.ready.then)document.fonts.ready.then(redraw,function(){});
 var snap=null,drawing={};
 function reply(id,blob,error){say({__artifact:'picture',id:id,blob:blob,error:error});}
 function snapshot(d){var id=String(d.id||'');if(!id||drawing[id])return;drawing[id]=true;
