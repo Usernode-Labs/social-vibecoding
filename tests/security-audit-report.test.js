@@ -334,6 +334,38 @@ test('findings group by the upgrade that fixes them: one per package, and packag
   assert.match(priv, /actions\/runs\/123/);
 });
 
+test('a grouped upgrade offers one safe target: the newest published fix across its advisories', () => {
+  // The tar upgrade of #7420: three advisories, three fixes. Offering them all
+  // let the bot pick 7.5.24, which two of them did not accept.
+  const tar = (fixedVersion, id) => vuln({ id, package: 'tar', version: '7.4.3', fixedVersion });
+  const findings = [
+    tar('7.5.24', 'GHSA-wpwg-r92p-fjjh'),
+    tar('8.0.0', 'CVE-2026-140240'),
+    tar('8.0.2', 'GHSA-aaaa-bbbb-cccc'),
+  ];
+  const report = contract.fromAssessments(contract.COMPONENTS.map((component) => ({
+    version: 1, component, complete: true, checkedAt: new Date(now).toISOString(), mode: 'audit',
+    image: `sha256:${'b'.repeat(64)}`, ...context,
+    findings: component === 'platform' ? findings : [],
+    status: component === 'platform' ? 'findings' : 'clean',
+  })), context);
+  const item = observer.itemsFrom({ report, run: run(), complete: true }, [], app, now).items[0];
+  assert.deepEqual(item.evidence.lines, ['platform: tar 7.4.3, upgrade to 8.0.2 or later.']);
+  const priv = item.evidencePrivate.lines.join('\n');
+  assert.match(priv, /tar 7\.4\.3 in platform, fixed in 8\.0\.2:/);
+  assert.doesNotMatch(priv, /7\.5\.24|8\.0\.0 /);
+  assert.match(priv, /GHSA-wpwg-r92p-fjjh/, 'the advisories stay listed');
+});
+
+test('the offered fix compares versions as versions, and reads a fix listed per release line', () => {
+  const line = (findings) => observer.itemsFrom(result(findings), [], app, now).items[0].evidence.lines[0];
+  const tar = (fixedVersion, id) => vuln({ id, package: 'tar', version: '7.4.3', fixedVersion });
+  assert.equal(line([tar('8.0.9', 'CVE-2026-44441'), tar('8.0.10', 'CVE-2026-44442')]),
+    'capture, platform, standalone, starter and worker: tar 7.4.3, upgrade to 8.0.10 or later.');
+  assert.equal(line([tar('7.5.24, 8.0.2', 'CVE-2026-44443')]),
+    'capture, platform, standalone, starter and worker: tar 7.4.3, upgrade to 8.0.2 or later.');
+});
+
 test('an upgrade keeps its request and target as packages join it, and a request filed per advisory hands on its target', () => {
   const first = observer.itemsFrom(result([vuln({ package: 'openssl' })]), [], app, now).items[0];
   assert.equal(first.key, 'openssl');
