@@ -260,6 +260,10 @@ function appOrigin(config, ref) {
  * Wasm (services/wasm-production.js) is asked at production's runners with a
  * pass naming its module and database, as the gate asks for a visitor: its
  * container is held asleep and never woken, so its Service answers nothing.
+ * It is asked at the runner the gate sends that database to
+ * (wasm-runner-choice.js), which holds its pages' live updates: a write sent
+ * to another runner would reach none of them. The runner Service, which
+ * reaches any runner, only when no runner is listed.
  * `write` adds the operation ID the gate gives every write. A pass lasts a
  * minute: ask again for a later round of requests.
  *
@@ -270,7 +274,9 @@ function appOrigin(config, ref) {
  * that resolves nowhere (`sv-app-undefined-undefined`), which the shell
  * probe would read as an app that gates everyone (#1894).
  */
-async function productionTarget(config, pool, app, { write = false, production = require('./wasm-production') } = {}) {
+async function productionTarget(config, pool, app, {
+  write = false, production = require('./wasm-production'), lookupRunners = require('./wasm-runner-choice').lookupRunners,
+} = {}) {
   if (!app || (!app.runtime_name && !(app.id && app.slug))) return null;
   const ref = productionRef(config, app);
   if (pool && app.id && !brokered(ref)) {
@@ -280,7 +286,10 @@ async function productionTarget(config, pool, app, { write = false, production =
         'x-usernode-pass': production.signPass({ appId: app.id, moduleHash: served.mod, db: served.db, env: served.env }),
       };
       if (write) headers['x-usernode-op'] = crypto.randomUUID();
-      return { origin: kubernetes.wasmRunnerOrigin(config, { production: true }), headers };
+      const { highestFor, routeKey } = require('./wasm-runner-choice');
+      const runners = await lookupRunners(kubernetes.wasmRunnerHost(config, { production: true, pods: true }));
+      const runner = highestFor(routeKey(headers['x-usernode-pass']), runners);
+      return { origin: runner ? `http://${runner}:3000` : kubernetes.wasmRunnerOrigin(config, { production: true }), headers };
     }
   }
   const origin = appOrigin(config, ref);
