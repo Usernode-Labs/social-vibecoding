@@ -7943,7 +7943,9 @@ async function recordLiveBuild(pool, runId, built, model = null) {
   ).catch((err) => log.warn('homeroom-bot', 'Could not record the live build on its run', { runId, err: err.message }));
   // #7484: the build's charged cost is now on the run and the running figure
   // is cleared, so the payer's card settles on exactly what it was charged.
-  void buildingTimeLive.publish(pool, runId);
+  // Deferred one turn: the push is fire-and-forget, and a slow or failed read
+  // behind it must neither hold up nor follow the record's own statement.
+  setImmediate(() => { void buildingTimeLive.publish(pool, runId); });
 }
 
 /**
@@ -10297,12 +10299,12 @@ async function buildLive({
     const buildArgs = {
       pool, config, bot, app, repo, issueNumber, issue, seed, buildNote,
       ...recipeBudgets(app, config, turnBudgetMs, { firstVersion, recipe }), model, specModel, deps, onSpec, proposalCeiling,
+      platformRepo: isPlatformRepo(app, config), presetSpec,
       // #7484: a live build reports its running cost so the payer's Settings
       // figure moves while it runs. A retry's first try is included.
       onCost: (usd) => void buildingTimeLive.noteRunCost(
         pool, runId, carriedCostUsd + (Number(first?.costUsd) || 0) + usd,
       ),
-      platformRepo: isPlatformRepo(app, config), presetSpec,
       // 18 Nov 2026: the version of the plan it builds from, which its copy
       // on the build's session keeps (live.publishSpec keepVersion), so the
       // change says it is built from that version and not a newer one.
