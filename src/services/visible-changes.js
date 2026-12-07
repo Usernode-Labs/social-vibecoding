@@ -122,6 +122,12 @@ function validControlledFailurePath(value) {
 const controlledFailurePathSchema = relativePathSchema.refine(validControlledFailurePath,
   'Must be one exact GET path on the app\'s own address, with its query if it has one (no fragment or wildcard)');
 
+// A fixed reply answers one of the app's own API requests, so its path stays
+// under /api/ even though a controlled failure may name any same-site GET.
+function validControlledReplyPath(value) {
+  return validControlledFailurePath(value) && value.startsWith('/api/');
+}
+
 // The fixed reply's text as it is shown and sent: compact JSON. Null when
 // the value does not serialise (a value with a throwing toJSON).
 function replyBodyText(body) {
@@ -158,7 +164,7 @@ const controlledReplyBodySchema = z.union([
 // POST, answered with status 200 and this JSON body on both copies. Doing
 // it in the browser keeps both builds free of a fake and of a model key.
 const controlledReplySchema = z.object({
-  path: relativePathSchema.refine(validControlledFailurePath,
+  path: relativePathSchema.refine(validControlledReplyPath,
     'Must be one exact, same-origin /api/ GET or POST path (optional query, no fragment or wildcard)'),
   method: z.enum(CONTROLLED_REPLY_METHODS),
   body: controlledReplyBodySchema,
