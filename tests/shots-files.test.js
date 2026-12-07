@@ -541,6 +541,85 @@ test('only the files of ready changes are published, and the manifest hash names
   assert.notEqual(shots.summarize(reworded, rewordedSaved).manifestHash, forward.manifestHash);
 });
 
+// A change whose visible result is a helper model's fixed reply: the
+// request, its method and the author's JSON, with the label as step one.
+function replyIntent() {
+  const raw = fixtures.intent();
+  raw.stories[0].intent.steps = [contract.CONTROLLED_REPLY_LABEL, 'Type what it should do', 'Tab to the name'];
+  raw.stories[0].intent.controlledReply = {
+    path: '/api/apps/suggest-name', method: 'POST', body: { name: 'Swimming Spots Map' },
+  };
+  return contract.parseIntent(raw);
+}
+
+test('a request answered is recorded only when it is the change\'s own declared reply', () => {
+  const intent = replyIntent();
+  const reply = intent.stories[0].intent.controlledReply;
+  const raw = (overrides = {}) => ({
+    change: 'invite-suggestions', kind: 'request_answered',
+    request: reply.path, method: reply.method, body: reply.body, ...overrides,
+  });
+  assert.deepEqual(shots.condition(intent, raw()), {
+    change: 'invite-suggestions', kind: 'request_answered',
+    request: '/api/apps/suggest-name', method: 'POST', body: '{"name":"Swimming Spots Map"}',
+  });
+  assert.deepEqual(shots.condition(intent, raw({ afterHits: 2 })).afterHits, 2);
+  // Another request, another method, or a reply the agent made up is refused.
+  for (const impostor of [{ request: '/api/apps/other' }, { method: 'GET' },
+    { body: { name: 'Somewhere Else' } }, { request: '/api/apps/suggest-name?cache=1' }]) {
+    assert.throws(() => shots.condition(intent, raw(impostor)), refusal('invalid_condition'), JSON.stringify(impostor));
+  }
+  assert.throws(() => shots.condition(intent, raw({ afterHits: -1 })), refusal('invalid_condition'));
+  // A change with no declared reply cannot record one at all.
+  assert.throws(() => shots.condition(stillIntent(), raw()), refusal('invalid_condition'));
+});
+
+test('a change whose declared reply the after build never sent is skipped, with the reason', () => {
+  const intent = replyIntent();
+  const saved = new Map();
+  for (const side of ['before', 'after']) {
+    save(saved, intent, { change: 'invite-suggestions', screen: 'desktop', side }, sideShot(side));
+  }
+  const reason = 'The declared request (POST /api/apps/suggest-name) was never sent on the after build, '
+    + 'so these shots cannot show its reply.';
+  // The shots are there, but no after hit: the reply was never used.
+  const withoutHits = shots.summarize(intent, saved, new Map(), {
+    conditions: new Map([['invite-suggestions', [{ kind: 'request_answered',
+      request: '/api/apps/suggest-name', method: 'POST', body: '{"name":"Swimming Spots Map"}' }]]]),
+  });
+  assert.deepEqual(withoutHits.stories[0].status, 'skipped');
+  assert.equal(withoutHits.stories[0].reason, reason);
+  assert.equal(withoutHits.verdict.passed, false);
+  assert.equal(shots.summarize(intent, saved).stories[0].reason, reason, 'no condition at all is the same');
+
+  // One after hit shows the reply arrived on the after build.
+  const withHits = shots.summarize(intent, saved, new Map(), {
+    conditions: new Map([['invite-suggestions', [{ kind: 'request_answered',
+      request: '/api/apps/suggest-name', method: 'POST', body: '{"name":"Swimming Spots Map"}', afterHits: 1 }]]]),
+  });
+  assert.equal(withHits.stories[0].status, 'ready');
+  assert.deepEqual(withHits.stories[0].conditions, [{ kind: 'request_answered',
+    request: '/api/apps/suggest-name', method: 'POST', body: '{"name":"Swimming Spots Map"}', afterHits: 1 }]);
+
+  // The agent's own skip still wins, with its own words.
+  const agentSkipped = shots.summarize(intent, saved, new Map([['invite-suggestions', 'The name field is gone.']]));
+  assert.deepEqual(agentSkipped.stories[0], { id: 'invite-suggestions', status: 'skipped', reason: 'The name field is gone.' });
+});
+
+test('cleaned conditions keep a declared reply\'s method and body, and drop a credential', () => {
+  const entry = { kind: 'request_answered', request: '/api/apps/suggest-name', method: 'POST', body: '{"name":"One"}' };
+  assert.deepEqual(shots.cleanConditions([entry, { ...entry, kind: 'request_held' }]), [
+    { ...entry, method: 'POST' },
+    { kind: 'request_held', request: '/api/apps/suggest-name' },
+  ]);
+  for (const bad of [
+    { ...entry, method: 'PUT' },
+    { ...entry, body: 'not json' },
+    { ...entry, body: '{"token":"ghp_abcdefghijklmnop"}' },
+    { ...entry, body: JSON.stringify({ text: 'x'.repeat(contract.MAX_REPLY_BYTES) }) },
+  ]) assert.deepEqual(shots.cleanConditions([bad]), [], JSON.stringify(bad).slice(0, 80));
+});
+
 test('a shots verdict is recognised by its mode alone', () => {
   const verdict = shots.summarize(stillIntent(), new Map()).verdict;
   assert.equal(shots.SHOTS_MODE, 'shots');
