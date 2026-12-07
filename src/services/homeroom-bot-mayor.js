@@ -432,6 +432,10 @@ const OFF_TEXT = 'I\'m switched off right now, so I\'m not working on anything. 
 const BUSY_TEXT = 'You\'ve sent me a lot in the last hour. Give me a little while and ask again.';
 // The last resort, when nothing below could answer at all.
 const BROKEN_TEXT = 'I couldn\'t answer just now. Try again in a minute.';
+// #7493: the reply ran past what one message can hold. Said in place of the
+// deferred promise, because nothing is scheduled to try again.
+const TOO_LONG_TEXT = 'That answer was too long for one reply, so I couldn\'t send it. Ask me for it in parts, for example the '
+  + 'first 20 rows, and I\'ll go from there.';
 /**
  * Whether a tap's act that failed is the platform's to try again: inside
  * the person's DM machine's work (`key`, the act's claim), anything but a
@@ -511,6 +515,15 @@ const PLAIN_NOTE_NO_LATER = PLAIN_NOTE.replace(
   'If answering needs a lookup or an action, say plainly that you could not do it just now and that they can send\n'
     + 'it again. Never say you will come back to it: nothing asks you again.',
 );
+// #7493: a retry after the answer ran past its output limit is asked for a
+// part, not the same reply with more room. A whole list never fits in one
+// message, so more room alone fails the same way.
+const PARTIAL_ANSWER_NOTE = [
+  'YOUR LAST TRY WAS TOO LONG',
+  'Your last try at this answer ran past what one reply can hold. Answer only the first part (about 20 rows or',
+  'items), say in one sentence how many are left, and offer the next part as a suggestion such as "Next 20".',
+  'Never write the whole list, and never say you will come back to it.',
+].join('\n');
 // How many of one project's requests the bot reads at once (the setting,
 // else its default: homeroom-bot.js readsPerApp).
 function readsAtOnce(settings) {
@@ -4604,7 +4617,7 @@ function codeOf(err) {
  * a fresh route, after `waitMs`:
  *   - a provider that was busy or broke is asked again, after a few seconds
  *     for a rate limit;
- *   - one cut off at its output limit gets more room;
+ *   - one cut off at its output limit gets more room and is asked for a part;
  *   - a provider's refusal (a 4xx other than the key's) goes to another
  *     provider, and a round that forced the reply tool on a provider that
  *     refuses forced tool choices lets the model choose;
@@ -4615,7 +4628,7 @@ function retryPlan(err, { forced = false, elapsedMs = 0, attempt = 1, retryOutpu
   if (attempt >= MAX_ATTEMPTS) return null;
   const code = err?.code;
   let plan = null;
-  if (code === 'output_limit') plan = { maxOutputTokens: retryOutputTokens };
+  if (code === 'output_limit') plan = { maxOutputTokens: retryOutputTokens, partial: true };
   else if (code === 'invalid_request' && err?.status) plan = forced ? { toolChoice: 'auto' } : {};
   else if (code === 'rate_limited') {
     // #3772: a provider that says when to come back is believed, up to a point.
@@ -4658,10 +4671,15 @@ function avoidProviders(before, err) {
  */
 async function askModel(t, { messages, tools, toolChoice, where, attempts = MAX_ATTEMPTS, retryOutputTokens, ...rest }) {
   let overrides = {};
+  // #7493: once a try has run past its output limit, every later try is asked
+  // for a part instead of the same answer again. The note is built from the
+  // current messages each time, so a picture-stripping rewrite is kept too.
+  let partialAnswer = false;
   for (let attempt = 1; ; attempt += 1) {
     // A person's Stop (homeroom-bot-stop.js): nothing more is asked, a retry
     // after its wait included.
     botStop.check(t.signal);
+    if (partialAnswer) overrides.messages = [...messages, { role: 'system', content: PARTIAL_ANSWER_NOTE }];
     try {
       const res = await t.chat({
         apiKey: t.apiKey,
@@ -4731,8 +4749,9 @@ async function askModel(t, { messages, tools, toolChoice, where, attempts = MAX_
         plan = retryPlan(err, { forced, elapsedMs: Date.now() - t.startedMs, attempt, retryOutputTokens });
       }
       if (!plan) throw err;
-      const { waitMs = 0, ...change } = plan;
+      const { waitMs = 0, partial, ...change } = plan;
       overrides = { ...overrides, ...change };
+      if (partial) partialAnswer = true;
       t.route += 1;
       if (waitMs) await t.sleep(waitMs);
     }
@@ -4795,13 +4814,24 @@ async function plainAnswer(t, history, { later = true } = {}) {
 }
 
 /**
+ * Pure: whether any of a turn's recorded failures (`where:code[:status]`) was
+ * the answer running past its output limit (#7493) at any point, whatever the
+ * turn's last error was.
+ */
+const OUTPUT_LIMIT_FAILURE = /^[^:]+:output_limit(?::|$)/;
+function hitOutputLimit(failures) {
+  return Array.isArray(failures) && failures.some((f) => OUTPUT_LIMIT_FAILURE.test(String(f)));
+}
+
+/**
  * What the person is told when the model gave no answer, in order: what was
  * done before it failed (a withdrawal, a report); what the records say, for a
  * question about their work; that the key does not work, when no request
- * can get past it; one plain answer; and only then that it will answer later
- * (#3772) or, when a later try cannot help, BROKEN_TEXT. `defer` is whether
- * the turn is asked again on its own: a provider's failure, never the key's,
- * and only when what was said leaves something unanswered.
+ * can get past it; that the answer was too long for one reply (#7493); one
+ * plain answer; and only then that it will answer later (#3772) or, when a
+ * later try cannot help, BROKEN_TEXT. `defer` is whether the turn is asked
+ * again on its own: a provider's failure, never the key's, and only when what
+ * was said leaves something unanswered.
  */
 async function fallbackAnswer(pool, t, { error, errorStatus = null, history }) {
   const { ctx } = t;
@@ -4841,6 +4871,10 @@ async function fallbackAnswer(pool, t, { error, errorStatus = null, history }) {
     };
   }
   if (KEY_ERRORS.has(error) && errorStatus !== 403) return { fallback: 'key', text: KEY_TEXT, cards: [], defer: false };
+  // #7493: the answer ran past what one reply can hold at some point. The
+  // plain answer cannot look anything up and cannot write the list either,
+  // so it is not tried, and nothing is scheduled to come back.
+  if (hitOutputLimit(t.failures)) return { fallback: 'too_long', text: TOO_LONG_TEXT, cards: [], defer: false };
   const plain = await plainAnswer(t, history, { later: deferrable });
   // #6583: the plain answer is checked as the rounds' answer is, with no
   // second pass: what it says that is shown false is cut.
@@ -5816,7 +5850,7 @@ async function answer(pool, config, { bot, user, settings, conversationId, messa
     // say nothing until they have an answer.
     if (deps.deferAttempt || deps.resume) return null;
   }
-  if (fallback === 'key' || fallback === 'broken' || fallback === 'deferred' || fallback === 'credit') return sayHere(text);
+  if (fallback === 'key' || fallback === 'broken' || fallback === 'deferred' || fallback === 'credit' || fallback === 'too_long') return sayHere(text);
   if (fallback) return sayHere(text, { objects: cards, metadata: { kind: 'chat' } });
   // P1: what the turn looked at, as one line above the words (lookedMeta).
   const looked = await lookedMeta(pool, ctx, Date.now() - t.startedMs);
@@ -10106,11 +10140,13 @@ module.exports = {
   OFF_TEXT,
   BUSY_TEXT,
   BROKEN_TEXT,
+  TOO_LONG_TEXT,
   KEY_TEXT,
   CREDIT_TEXT,
   CREDIT_GAVE_UP_TEXT,
   CREDIT_GAVE_UP_OWED_TEXT,
   PLAIN_NOTE,
+  PARTIAL_ANSWER_NOTE,
   TOOLS,
   MAX_OFFERS,
   offerRoom,
@@ -10146,6 +10182,8 @@ module.exports = {
   buildWords,
   retryPlan,
   avoidProviders,
+  askModel,
+  hitOutputLimit,
   fallbackAnswer,
   retryAct,
   normalizeCalls,
