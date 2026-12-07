@@ -240,6 +240,10 @@ const STAGING_SEEDS = Object.freeze([
   // it was still open, which goes on in its own thread. Obviously fake,
   // staging only.
   stagingSeed('seedStagingSpunOutChange', async (pool, config) => { return seedStagingSpunOutChange(pool); }),
+  // #7421's shots: a change on the Homeroom project's board whose checks
+  // failed, so its "Checks failing · N" tag can be opened. Obviously fake,
+  // staging only.
+  stagingSeed('seedStagingFailingChecksCard', async (pool, config) => { return seedStagingFailingChecksCard(pool, config); }),
   // Never-built changes archived by themselves: one of the capture member's
   // own changes, archived by the system because nothing was ever built on it
   // and it was quiet for 30 days, so Done and its page show the line.
@@ -2664,6 +2668,59 @@ async function seedStagingNeverBuiltArchived(pool) {
 // shots' member fixture (usernode-capture) as a member. Nothing here is a
 // signal the code reads to decide anything; idempotent by slug, number and
 // branch; strictly a no-op outside staging.
+// #7421: a change on the Homeroom project's board whose checks failed, with
+// the three kinds of failed row the list under its tag draws (a page, the
+// repo unit suite, an advisory check). Obviously fake, staging only.
+async function seedStagingFailingChecksCard(pool, config) {
+  if (process.env.USERNODE_ENV !== 'staging') return seedSkipped('not staging');
+  const tx = await pool.connect();
+  try {
+    await tx.query('BEGIN');
+    const member = (await tx.query("SELECT id FROM users WHERE username = 'usernode-capture' LIMIT 1")).rows[0];
+    const app = (await tx.query(
+      'SELECT id, community_id FROM apps WHERE slug = $1 LIMIT 1', [config.selfAppSlug])).rows[0];
+    if (!member || !app) {
+      await tx.query('ROLLBACK');
+      return seedSkipped(!member ? 'no user usernode-capture' : 'no project');
+    }
+    if (app.community_id) {
+      await tx.query(
+        `INSERT INTO community_members (community_id, user_id, source) VALUES ($1, $2, 'joined')
+         ON CONFLICT DO NOTHING`, [app.community_id, member.id]);
+    }
+    const results = [
+      { name: 'Staging demo: the welcome card says hello', path: '/', status: 'fail',
+        failureReason: 'Obviously fake: expected "Welcome" on the page and did not find it.' },
+      { name: 'Repo unit suite (npm test) passes', path: 'package.json', status: 'fail', index: -3,
+        failureReason: 'Obviously fake: 1 test failed | # tests 26 | # pass 25 | # fail 1',
+        failureDetails: [{ file: 'tests/welcome.test.js', test: 'welcome > greets a visitor',
+          excerpt: 'error: "Obviously fake: expected Welcome but got Hello"' }] },
+      { name: 'Staging demo: content rules', path: 'README.md', status: 'fail', advisory: true,
+        failureReason: 'Obviously fake: no reason was recorded.' },
+    ];
+    await tx.query(
+      `INSERT INTO chat_sessions (app_id, user_id, branch_name, session_title, pr_number, pr_title,
+                                  linked_issues, status, shared_at, promoted_at, check_state,
+                                  integration_merges_clean, pr_summary_md, test_results, created_at)
+       SELECT $1, $2, 'staging-fixture/failing-checks-card',
+              'Staging demo: a change whose checks failed',
+              9172, 'Staging demo: a change whose checks failed',
+              ARRAY[]::int[], 'promoted', NOW() - INTERVAL '2 days', NOW() - INTERVAL '2 days',
+              'failing', TRUE,
+              'Obviously fake: a change on the board whose checks failed, so the list under its tag can be read.',
+              $3::jsonb, NOW() - INTERVAL '3 days'
+        WHERE NOT EXISTS (SELECT 1 FROM chat_sessions
+                           WHERE app_id = $1 AND branch_name = 'staging-fixture/failing-checks-card')`,
+      [app.id, member.id, JSON.stringify(results)]);
+    await tx.query('COMMIT');
+  } catch (err) {
+    await tx.query('ROLLBACK').catch(() => {});
+    log.warn('db', 'Staging failing-checks card seed failed', { message: err.message });
+    return seedSkipped(`failed: ${err.message}`);
+  } finally { tx.release(); }
+  return undefined;
+}
+
 async function seedStagingSpunOutChange(pool) {
   if (process.env.USERNODE_ENV !== 'staging') return seedSkipped('not staging');
   const tx = await pool.connect();

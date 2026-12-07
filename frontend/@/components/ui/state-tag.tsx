@@ -42,6 +42,10 @@ import { cn } from '@/lib/utils';
  * A tag is not a control. The row it sits on is what you press, so it is a
  * span, flat, with no edge and no hover. The yellow Vote button is a button
  * and is not this.
+ *
+ * One exception (#7421): a tag that itself opens something — the "Checks
+ * failing · N" tag on a change's row, which opens the change's checks — passes
+ * `button`, and is drawn as a button with the same look.
  */
 
 export type TagState = 'plain' | 'working' | 'needs';
@@ -59,17 +63,28 @@ const stateTag = cva('one-tag', {
   defaultVariants: { state: 'plain', ask: false },
 });
 
-export interface StateTagProps extends React.HTMLAttributes<HTMLSpanElement> {
+export interface StateTagProps extends React.HTMLAttributes<HTMLElement> {
   state?: TagState;
   /** A `needs` tag that asks for something other than a decision: a tint in the dark. */
   ask?: boolean;
+  /** The tag itself is the control (it opens a list): draw it as a button. */
+  button?: boolean;
 }
 
-export function StateTag({ state = 'plain', ask = false, className, children, ...props }: StateTagProps) {
-  return (
-    <span data-state-tag={state} className={cn(stateTag({ state, ask }), className)} {...props}>
+export function StateTag({ state = 'plain', ask = false, button = false, className, children, ...props }: StateTagProps) {
+  const cls = cn(stateTag({ state, ask }), className);
+  const content = (
+    <>
       {state === 'working' ? <span className="dc-status-spinner-arc" aria-hidden="true"></span> : null}
       {children}
+    </>
+  );
+  if (button) {
+    return <button type="button" data-state-tag={state} className={cls} {...props}>{content}</button>;
+  }
+  return (
+    <span data-state-tag={state} className={cls} {...props}>
+      {content}
     </span>
   );
 }
