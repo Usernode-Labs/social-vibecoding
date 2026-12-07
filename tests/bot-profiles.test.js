@@ -213,7 +213,16 @@ test('#6358: a design turn draws a whole screen within its budget', () => {
   assert.match(read('src/services/live-draft-bot.js'), /const MAX_LOOKS = DRAFT_LIMITS\.looksPerTurn;/);
   const src = read('src/services/homeroom-bot-mayor.js');
   assert.match(src, /maxOutputTokens: room\.outputTokens, retryOutputTokens: room\.retryOutputTokens, timeoutMs: room\.requestTimeoutMs,/);
-  assert.match(src, /const room = loaded\(\)\.length \? turnLimits\(loaded\(\)\) : null;/);
+  // #7493: the round that offers write_artifact runs with the artifact's room
+  // and clock before the call that opens the page, not after it.
+  assert.deepEqual(profiles.capabilitiesForRound([], [{ function: { name: 'write_artifact' } }]), ['artifact']);
+  assert.deepEqual(profiles.capabilitiesForRound([], [{ function: { name: 'reply' } }]), []);
+  assert.deepEqual(profiles.capabilitiesForRound(['draft'], [{ function: { name: 'reply' } }]), ['draft']);
+  assert.deepEqual(profiles.capabilitiesForRound(['artifact'], [{ function: { name: 'write_artifact' } }]), ['artifact'],
+    'the capability is never added twice');
+  assert.deepEqual(profiles.turnLimits(profiles.capabilitiesForRound([], [{ function: { name: 'write_artifact' } }])),
+    { rounds: 16, outputTokens: 16000, retryOutputTokens: 32000, requestTimeoutMs: 180_000 });
+  assert.match(src, /const room = turnLimits\(capabilitiesForRound\(loaded\(\), options\.tools\)\);/);
 });
 
 test('the one entry runs each kind on its surface, and the callers use it', async () => {

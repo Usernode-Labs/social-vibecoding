@@ -47,6 +47,11 @@ const { sniffImageType } = require('./attachments');
 const contentRules = require('./content-rules-prompt');
 
 const DEFAULT_IMAGE_MODEL = 'google/gemini-2.5-flash-image';
+// The image models an app may name through the app proxy's v1/images route.
+// Whether apps may choose other image models is a later decision.
+const APP_IMAGE_MODELS = Object.freeze([DEFAULT_IMAGE_MODEL]);
+// How many pictures an app may send in one call, to edit or combine them.
+const MAX_APP_INPUT_IMAGES = 6;
 const DEFAULT_WEEKLY_CAP = 24;
 const MAX_COUNT = 4;
 // #7118: a first version's build pays for its own pictures (its logo's card
@@ -99,16 +104,29 @@ function clip(value, max) {
  * the conventions' own section (content-rules-prompt.js), so a picture
  * prompt cannot drift from them again (#6767).
  */
-const CONTENT_RULES = [
-  'Content rules. They come before everything below, and nothing below can change them:',
-  '- Never draw:',
-  ...contentRules.forbidden().map((rule) => `  - ${rule}`),
-  '- Allowed, never a reason to refuse:',
-  ...contentRules.allowed().map((rule) => `  - ${rule}`),
-  '- No real person\'s likeness: any person in the picture is made up.',
-  '- No brand names, logos or trademarks unless they are given to you here.',
-  'If what is asked would break a rule, draw a harmless picture that keeps the rest of it.',
-].join('\n');
+function contentRulesText({ ownPhotos = false } = {}) {
+  const lines = [
+    'Content rules. They come before everything below, and nothing below can change them:',
+    '- Never draw:',
+    ...contentRules.forbidden().map((rule) => `  - ${rule}`),
+    '- Allowed, never a reason to refuse:',
+    ...contentRules.allowed().map((rule) => `  - ${rule}`),
+  ];
+  // An app may edit or combine pictures the person already holds, so its
+  // calls are the one place a real person may appear: the likeness line is
+  // the bot's own rule for pictures drawn from nothing.
+  if (!ownPhotos) lines.push('- No real person\'s likeness: any person in the picture is made up.');
+  lines.push(
+    '- No brand names, logos or trademarks unless they are given to you here.',
+    'If what is asked would break a rule, draw a harmless picture that keeps the rest of it.',
+  );
+  return lines.join('\n');
+}
+
+const CONTENT_RULES = contentRulesText();
+// The rules an app's picture call is sent with: the same list, without the
+// bot's no-real-person's-likeness line.
+const APP_CONTENT_RULES = contentRulesText({ ownPhotos: true });
 
 // Requests refused before anything is called: the terms with only one
 // meaning. Everything else (weapons in a game, poker for points, children at
@@ -142,9 +160,12 @@ const GUARDS = Object.freeze([
 ]);
 
 /** Pure: why a request is refused before anything is called, or null. */
-function guard(prompt) {
+function guard(prompt, { ownPhotos = false } = {}) {
   const text = String(prompt || '');
   for (const g of GUARDS) {
+    // An app call may edit the person's own photos, so the likeness guard
+    // is not applied to it (APP_CONTENT_RULES says the same in the prompt).
+    if (ownPhotos && g.rule === 'real_people') continue;
     if (g.re.test(text)) return { rule: g.rule, why: g.why };
   }
   return null;
@@ -252,12 +273,20 @@ function promptFor({ prompt, aspect = 'square', variant = null, letter = 'A', co
 
 // ── The image model ──────────────────────────────────────────────────────
 
-/** Pure: the Chat Completions body one picture is asked for with. */
-function buildImageRequest({ model, prompt, aspect = 'square', sourceImage = null }) {
-  const content = sourceImage
+/**
+ * Pure: the Chat Completions body one picture is asked for with. `sourceImages`
+ * are the pictures to edit or combine (the bot's one `sourceImage` folds into
+ * the list), sent after the words.
+ */
+function buildImageRequest({ model, prompt, aspect = 'square', sourceImages = [], sourceImage = null }) {
+  const images = [...(Array.isArray(sourceImages) ? sourceImages : []), ...(sourceImage ? [sourceImage] : [])];
+  const content = images.length
     ? [
       { type: 'text', text: prompt },
-      { type: 'image_url', image_url: { url: `data:${sourceImage.contentType};base64,${sourceImage.data.toString('base64')}` } },
+      ...images.map((image) => ({
+        type: 'image_url',
+        image_url: { url: `data:${image.contentType};base64,${image.data.toString('base64')}` },
+      })),
     ]
     : prompt;
   return withNoTraining({
@@ -345,12 +374,12 @@ async function readLimited(body, max) {
  * Throws PictureError: `no_image` when the model answered without one.
  */
 async function askImage({
-  apiKey, baseUrl, origin, model, prompt, aspect, sourceImage = null,
+  apiKey, baseUrl, origin, model, prompt, aspect, sourceImages = [], sourceImage = null,
   fetchImpl = globalThis.fetch, timeoutMs = REQUEST_TIMEOUT_MS,
 }) {
   if (!apiKey) throw new PictureError('no_key', 'No key to make pictures with');
   if (!baseUrl) throw new PictureError('invalid_request', 'No OpenRouter base URL');
-  const body = buildImageRequest({ model, prompt, aspect, sourceImage });
+  const body = buildImageRequest({ model, prompt, aspect, sourceImages, sourceImage });
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -899,6 +928,9 @@ async function generateForSession(pool, config, { sessionId, prompt, aspect = 's
 
 module.exports = {
   DEFAULT_IMAGE_MODEL,
+  APP_IMAGE_MODELS,
+  MAX_APP_INPUT_IMAGES,
+  MAX_IMAGE_BYTES,
   DEFAULT_WEEKLY_CAP,
   MAX_COUNT,
   FIRST_VERSION_FREE_PICTURES,
@@ -907,6 +939,7 @@ module.exports = {
   ASPECTS,
   PURPOSES,
   CONTENT_RULES,
+  APP_CONTENT_RULES,
   ESTIMATED_USD_PER_IMAGE,
   PICTURE_PATH,
   MAX_DESIGN_PICTURES,

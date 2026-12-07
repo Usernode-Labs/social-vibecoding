@@ -48,6 +48,9 @@ export function LlmConsentCard({ view }: { view: LlmConsentModalView }): ReactNo
         <p className="text-sm text-zinc-600 dark:text-zinc-400 mb-3 italic">{t('project:modals.aiConsent.purposeQuote', { purpose: view.purpose })}</p>
       ) : null}
       <p className="text-sm text-zinc-600 dark:text-zinc-400 mb-3">{view.intro}</p>
+      {view.pictures ? (
+        <p className="text-sm text-zinc-600 dark:text-zinc-400 mb-3">{view.pictures}</p>
+      ) : null}
       {view.capacity.t === 'blocked' ? (
         <Alert variant="notice" density="compact">
           {view.capacity.eligibilityUnavailable

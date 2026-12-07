@@ -1,0 +1,194 @@
+/**
+ * A PRIVATE THREAD OPENED BESIDE A PROJECT'S LIST HAS AN ADDRESS (7 Dec 2026).
+ *
+ * The Workshop's chat column (../list/beside-chat.tsx) holds one of the
+ * viewer's private threads beside the All items list, or over the Workshop
+ * where there is no room beside it. Until now the thread lived only in the
+ * page's memory (`chatAt`), so a reload opened a new chat, Copy link handed
+ * out the Workshop's address, and a bookmark could not reach the thread.
+ *
+ * Its address is the Workshop's own with the thread named after it:
+ *
+ *   /app/<slug>/workshop/thread/<rootId>
+ *
+ * The Homeroom bot page's `#homeroom-bot/thread/<id>`, an old Messages
+ * `#messages/<id>/thread/<id>` link and a reply thread beside a community's
+ * room (#3494) are untouched: only the Workshop's column gets this address.
+ *
+ * The helpers here are pure but for two small seams, both modelled on the
+ * side panel's own (#6110, public/js/app-view.js `_followPanelAddress` /
+ * `_restorePanelAddress`):
+ *
+ *   - the address is written IN PLACE (`history.replaceState`), so opening a
+ *     thread adds no step to Back, exactly as an item opened in the panel
+ *     does;
+ *   - the router (public/js/app.js) reads the address once and notes the
+ *     arrival here, and the Workshop takes it (`takeThreadArrival`).
+ */
+
+import { useSyncExternalStore } from 'react';
+
+export interface WorkshopThreadAt {
+  slug: string;
+  rootId: number;
+}
+
+function validSlug(slug: unknown): slug is string {
+  return typeof slug === 'string' && slug.length > 0;
+}
+
+function validRoot(rootId: unknown): rootId is number {
+  return typeof rootId === 'number' && Number.isSafeInteger(rootId) && rootId > 0;
+}
+
+/** The thread's own address in `slug`'s Workshop, or null for a bad slug or id. */
+export function workshopThreadAddress(slug: string, rootId: number): string | null {
+  if (!validSlug(slug) || !validRoot(rootId)) return null;
+  return `/app/${encodeURIComponent(slug)}/workshop/thread/${rootId}`;
+}
+
+/** The Workshop's own address, or null for a bad slug. */
+export function workshopAddress(slug: string): string | null {
+  if (!validSlug(slug)) return null;
+  return `/app/${encodeURIComponent(slug)}/workshop`;
+}
+
+/**
+ * The thread a Workshop address names. Takes a pathname (`/app/…`) or a hash
+ * spelling (`#app/…`) and ignores any `?` or `#` after the path. Exactly
+ * `app/<slug>/workshop/thread/<digits>` is accepted, with an optional
+ * trailing slash; a non-numeric, zero or leading-zero id, extra segments, an
+ * undecodable slug, a slug containing `/`, and the `board`/`dev` spellings
+ * are all refused.
+ */
+export function threadFromWorkshopAddress(path: unknown): WorkshopThreadAt | null {
+  if (typeof path !== 'string') return null;
+  let value = path.trim();
+  if (value.startsWith('#')) value = value.slice(1);
+  const cut = value.search(/[?#]/);
+  if (cut !== -1) value = value.slice(0, cut);
+  value = value.replace(/^\/+/, '').replace(/\/+$/, '');
+  const segs = value.split('/');
+  if (segs.length !== 5) return null;
+  const [root, slugPart, place, thread, idPart] = segs;
+  if (root !== 'app' || place !== 'workshop' || thread !== 'thread') return null;
+  if (!/^[1-9]\d*$/.test(idPart)) return null;
+  const rootId = Number(idPart);
+  if (!Number.isSafeInteger(rootId) || rootId <= 0) return null;
+  let slug: string;
+  try {
+    slug = decodeURIComponent(slugPart);
+  } catch {
+    return null;
+  }
+  if (!validSlug(slug) || slug.includes('/')) return null;
+  return { slug, rootId };
+}
+
+// ── The arrival: read by the router, taken once by the Workshop ──────────
+
+let arrivals: WorkshopThreadAt | null = null;
+let version = 0;
+const listeners = new Set<() => void>();
+
+function emit(): void {
+  version += 1;
+  for (const listener of listeners) listener();
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+/** The router read `slug`'s thread address: the Workshop opens it once. */
+export function noteThreadArrival(slug: string, rootId: number): void {
+  if (!validSlug(slug) || !validRoot(rootId)) return;
+  if (arrivals && arrivals.slug === slug && arrivals.rootId === rootId) return;
+  arrivals = { slug, rootId };
+  emit();
+}
+
+/** The page's root id waiting for `slug`, spent once; null when there is none. */
+export function takeThreadArrival(slug: string): number | null {
+  if (!arrivals || arrivals.slug !== slug) return null;
+  const rootId = arrivals.rootId;
+  arrivals = null;
+  return rootId;
+}
+
+/** A page already mounted hears a new arrival. */
+export function useThreadArrival(): number {
+  return useSyncExternalStore(subscribe, () => version, () => 0);
+}
+
+// ── The address writers: the page's address follows the column ───────────
+
+/** The address on screen as a Workshop path, or '' when another screen's. */
+function currentWorkshopPath(): string {
+  if (typeof window === 'undefined' || !window.location) return '';
+  const loc = window.location;
+  const hash = String(loc.hash || '').replace(/^#/, '');
+  if (hash) return hash.startsWith('app/') ? `/${hash}`.replace(/\/+$/, '') : '';
+  return String(loc.pathname || '').replace(/\/+$/, '');
+}
+
+function hereAddress(): string {
+  const loc = window.location;
+  return `${loc.pathname || ''}${loc.search || ''}${loc.hash || ''}`;
+}
+
+/**
+ * Write the open thread's address in place, as the side panel writes its
+ * item's (#6110): only from this Workshop's own address or another thread
+ * address of the same slug, so a panel item's address, another project's, or
+ * another screen's is never overwritten. A no-op without `history`, and it
+ * swallows an exception rather than breaking the chat.
+ */
+export function followThreadAddress(slug: string, rootId: number): boolean {
+  const to = workshopThreadAddress(slug, rootId);
+  if (!to || typeof window === 'undefined' || !window.history) return false;
+  const here = currentWorkshopPath();
+  if (here !== workshopAddress(slug)) {
+    const at = threadFromWorkshopAddress(here);
+    if (!at || at.slug !== slug) return false;
+  }
+  const search = typeof window.location !== 'undefined' && window.location ? String(window.location.search || '') : '';
+  const target = `${to}${search}`;
+  if (hereAddress() === target) return true;
+  try {
+    const state = window.history.state && typeof window.history.state === 'object' ? window.history.state : {};
+    window.history.replaceState(state, '', target);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Put the Workshop's own address back when the thread closes, only while the
+ * address is still that thread's of the same slug. A no-op elsewhere (a
+ * panel item's address, another screen, an address already restored).
+ */
+export function restoreThreadAddress(slug: string): boolean {
+  const back = workshopAddress(slug);
+  if (!back || typeof window === 'undefined' || !window.history) return false;
+  const here = currentWorkshopPath();
+  const at = threadFromWorkshopAddress(here);
+  if (!at || at.slug !== slug) return false;
+  const search = typeof window.location !== 'undefined' && window.location ? String(window.location.search || '') : '';
+  const target = `${back}${search}`;
+  if (hereAddress() === target) return false;
+  try {
+    const state = window.history.state && typeof window.history.state === 'object' ? { ...window.history.state } : {};
+    window.history.replaceState(state, '', target);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+if (typeof window !== 'undefined') {
+  const host = ((window as any).UsernodeReact ||= {});
+  host.workshopThread = { ...(host.workshopThread || {}), arrive: noteThreadArrival };
+}

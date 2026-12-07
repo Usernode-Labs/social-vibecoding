@@ -85,6 +85,9 @@ function mockQuery(sql, params) {
     const row = {
       app_id: appId, user_id: userId, status: 'active',
       daily_cap_cents: cap, allow_byok: byok,
+      // The consent dialog now also covers pictures: every saved grant
+      // records when that was agreed (request #7503).
+      pictures_allowed_at: new Date().toISOString(),
       created_at: existing?.created_at || new Date().toISOString(),
       revoked_at: null,
     };
@@ -190,6 +193,29 @@ test('POST creates a grant with the default $1.00 cap', async () => {
     assert.equal(grant.status, 'active');
     assert.equal(grant.dailyCapCents, 100);
     assert.equal(grant.allowByok, false);
+    // Every grant saved now also agrees to pictures (request #7503).
+    assert.equal(grant.picturesAllowed, true);
+    assert.ok(state.grants.get('11:7').pictures_allowed_at);
+  });
+});
+
+test('bootstrap returns whether the grant covers pictures (request #7503)', async () => {
+  await withServer(async (base) => {
+    const before = await fetch(`${base}/api/apps/demo-app/llm-grant`, {
+      headers: { 'X-Usernode-App-Bridge': 'isolated-v2' },
+    });
+    assert.equal((await before.json()).grant, null);
+
+    await fetch(`${base}/api/me/llm-grants`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ appSlug: 'demo-app' }),
+    });
+    const after = await fetch(`${base}/api/apps/demo-app/llm-grant`, {
+      headers: { 'X-Usernode-App-Bridge': 'isolated-v2' },
+    });
+    const { grant } = await after.json();
+    assert.equal(grant.picturesAllowed, true);
   });
 });
 

@@ -722,9 +722,14 @@
       "schemaSha256": "1be9a5127c524a13d14f4ed815f0cb5d8a148e6a5489d5ba90ec7674385cf327"
     },
     {
+      "id": "app-llm-grants-pictures-allowed",
+      "sha256": "46af67edaf6dc0ccbee9559e2037ea347f926a8d10138e2ce7652310eab974c0",
+      "schemaSha256": "99ffaa90f2eeeda77ea9326a5f3458d2b915d795707b697bc0cd593cc06b77b9"
+    },
+    {
       "id": "invite-link-cleared",
       "sha256": "2c72791da2addc15ad1ff767d44a3239bb2fbb161158883d9affd042c852f4f9",
-      "schemaSha256": "95ffabedf9125146c49c30cda06b0a8fab77b3c2aaa49820915d8a6b17a7082a"
+      "schemaSha256": "0c7cabd34210dee8ba9d2ebce413bd5d530134142f880bb34d7de096b7fcf121"
     }
   ]
 }

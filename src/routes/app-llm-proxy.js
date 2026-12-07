@@ -12,17 +12,22 @@ const limits = require('../services/limits');
 const spendCache = require('../services/spend-cache');
 const anthropicStream = require('../services/anthropic-stream');
 const openrouterMessages = require('../services/openrouter-messages');
+const botPictures = require('../services/bot-pictures');
+const appFiles = require('../services/app-files');
+const { sniffImageType } = require('../services/attachments');
 const log = require('../services/logger');
 
 // Dapp → platform LLM proxy (issue #34).
 //
-// Lets apps make Claude API calls billed to the signed-in user's
-// existing daily token budget (or, under a grant that allows it, their own
-// OpenRouter key), gated by an explicit per-app, per-user grant
-// (app_llm_grants) with a daily cap — so apps never handle raw API keys.
-// The contract is Anthropic's Messages API, Claude models only; since task
-// 2275 the calls go to OpenRouter's Claude Messages endpoint with the model
-// ids mapped (services/openrouter-messages.js), never to api.anthropic.com.
+// Lets apps make model calls billed to the signed-in user's existing daily
+// token budget (or, under a grant that allows it, their own OpenRouter key),
+// gated by an explicit per-app, per-user grant (app_llm_grants) with a daily
+// cap — so apps never handle raw API keys. Messages calls speak Anthropic's
+// API for Claude models; since task 2275 they go to OpenRouter's Claude
+// Messages endpoint with the model ids mapped (services/openrouter-messages.js),
+// never to api.anthropic.com. Request #7503 added one picture endpoint
+// (v1/images) on the same grant, payer and ledgers, through the image model
+// the bot itself uses (services/bot-pictures.js).
 // Auth (app token + user iframe JWT + active grant) lives in
 // middleware/app-llm-auth.js; the stream-forwarding mechanics are shared
 // with the worker proxy via services/anthropic-stream.js.
@@ -53,8 +58,18 @@ const log = require('../services/logger');
 const ROUTE_PREFIX = '/api/app-llm/';
 
 // Tighter than the worker proxy's catch-all — callers are unreviewed
-// app code, so only the two JSON message endpoints are forwarded.
-const ALLOWED_PATHS = new Set(['v1/messages', 'v1/messages/count_tokens']);
+// app code, so only the message endpoints and the one picture endpoint are
+// forwarded. `v1/images` has its own route (its body is far bigger); the set
+// still names it so the wildcard's check and the picture route agree.
+const ALLOWED_PATHS = new Set(['v1/messages', 'v1/messages/count_tokens', 'v1/images']);
+
+// A picture request may carry six pictures of up to 8 MB, about 64 MB as
+// base64. Every other path keeps the 32 MB message limit.
+const IMAGE_BODY_LIMIT = '72mb';
+const APP_IMAGE_PROMPT_MAX_CHARS = 4000;
+const FILE_URL_PATH = /^\/app-files\/([a-f0-9]{32})$/;
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+const INPUT_IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp']);
 
 // Same TTL scheme as the worker proxy's userBudgetCache, additionally
 // keyed per (app, user) for the per-app cap check.
@@ -202,6 +217,149 @@ async function recordAppSpend(pool, appId, userId, costCents, { byok = false } =
   }
 }
 
+// The prelude both routes share, in the order it must run: the spend-meter
+// headers and the unreadable-ledger refusal. Returns the call context, or
+// null when it has already answered.
+async function beginAppCall(pool, req, res) {
+  const { appId, appSlug, userId, grant } = req.appLlm;
+  const capCents = grant.dailyCapCents;
+  const appUsage = await refreshAppUsage(pool, appId, userId);
+  // #2513: refuse an UNREADABLE ledger with a code that says "try again",
+  // before the spend header formats it (Infinity serialises as 0) and
+  // before the per-app gate reports it as `app_cap_exceeded` with a
+  // "resets at midnight" message. A transient outage must not be dressed
+  // up as an exhausted cap — the user would wait until tomorrow for
+  // something that clears in a second.
+  if (spendCache.isUnavailable(appUsage)) {
+    log.warn('app-llm-proxy', 'App usage ledger unavailable; refusing', { appId, appSlug, userId });
+    res.status(429).json({
+      ok: false,
+      code: 'budget_unavailable',
+      message: 'Spending records are briefly unavailable. Try again in a moment.',
+    });
+    return null;
+  }
+  const appSpentBefore = spendCache.spendTotal(appUsage);
+  res.setHeader('x-usernode-llm-spent-cents', spentCentsHeaderValue(appSpentBefore));
+  res.setHeader('x-usernode-llm-cap-cents', String(capCents));
+  return { appId, appSlug, userId, grant, capCents, appSpentBefore };
+}
+
+function jsonError(res, status, code, message, extra = {}) {
+  return res.status(status).json({ ok: false, code, ...(message ? { message } : {}), ...extra });
+}
+
+// One `{ media_type, data }` input picture, decoded and sniffed. Accepts PNG,
+// JPEG and WebP only: the image model's own kinds.
+function decodeInputImage(raw) {
+  if (!raw || typeof raw !== 'object') return { error: 'invalid_image' };
+  const mediaType = String(raw.media_type || '').toLowerCase();
+  if (!INPUT_IMAGE_TYPES.has(mediaType)) {
+    return { error: 'invalid_image', message: 'Each input image is a PNG, JPEG or WebP picture.' };
+  }
+  if (typeof raw.data !== 'string') {
+    return { error: 'invalid_image', message: 'Each input image is `{ media_type, data }` with base64 data.' };
+  }
+  const cleaned = raw.data.replace(/\s+/g, '');
+  if (!cleaned || !BASE64.test(cleaned)) {
+    return { error: 'invalid_image', message: 'Each input image\'s data is base64.' };
+  }
+  const data = Buffer.from(cleaned, 'base64');
+  if (data.length > botPictures.MAX_IMAGE_BYTES) {
+    return { error: 'image_too_large', message: `Each input image is at most ${botPictures.MAX_IMAGE_BYTES / 1024 / 1024} MB.` };
+  }
+  const contentType = sniffImageType(data);
+  if (!INPUT_IMAGE_TYPES.has(contentType)) {
+    return { error: 'invalid_image', message: 'Each input image is a PNG, JPEG or WebP picture.' };
+  }
+  return { image: { contentType, data } };
+}
+
+// One `{ url }` input picture: the app's own `/app-files/<id>` file, read
+// server-side. The origin does not grant access — the file is looked up
+// under the calling app, so another app's file is refused.
+async function fileInputImage(pool, config, appId, raw) {
+  if (typeof raw.url !== 'string' || !raw.url) {
+    return { error: 'invalid_image', message: 'Each input image is `{ media_type, data }` or `{ url }`.' };
+  }
+  let url;
+  try {
+    url = new URL(raw.url, 'https://platform.invalid');
+  } catch {
+    return { error: 'invalid_image', message: 'Each input image\'s url is the app\'s own /app-files/ picture.' };
+  }
+  const relative = url.origin === 'https://platform.invalid';
+  if ((!relative && url.hostname !== require('../services/caddy').USERNODE_DOMAIN)
+      || url.search || url.hash) {
+    return { error: 'invalid_image', message: 'Each input image\'s url is the app\'s own /app-files/ picture.' };
+  }
+  const match = FILE_URL_PATH.exec(url.pathname);
+  if (!match) {
+    return { error: 'invalid_image', message: 'Each input image\'s url is the app\'s own /app-files/ picture.' };
+  }
+  const file = await appFiles.findAppFile(pool, { appId, fileId: match[1] });
+  if (!file) {
+    return { error: 'invalid_image', message: 'That picture is not in this app\'s file storage.' };
+  }
+  const store = appFiles.getStore(config);
+  if (!store) {
+    return { error: 'invalid_image', message: 'That picture could not be read just now.' };
+  }
+  let stream;
+  try {
+    stream = await store.getFileStream(file.app_id, file.id);
+  } catch {
+    return { error: 'invalid_image', message: 'That picture could not be read just now.' };
+  }
+  const chunks = [];
+  let bytes = 0;
+  try {
+    for await (const chunk of stream) {
+      const value = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      bytes += value.length;
+      if (bytes > botPictures.MAX_IMAGE_BYTES) {
+        if (typeof stream.destroy === 'function') stream.destroy();
+        return { error: 'image_too_large', message: `Each input image is at most ${botPictures.MAX_IMAGE_BYTES / 1024 / 1024} MB.` };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return { error: 'invalid_image', message: 'That picture could not be read just now.' };
+  }
+  const data = Buffer.concat(chunks);
+  const contentType = sniffImageType(data);
+  if (!INPUT_IMAGE_TYPES.has(contentType)) {
+    return { error: 'invalid_image', message: 'Each input image is a PNG, JPEG or WebP picture.' };
+  }
+  return { image: { contentType, data } };
+}
+
+/** Pure: the validated shape of a v1/images body, or { error, message }. */
+function normalizeImageAsk(body = {}) {
+  const model = body.model == null ? botPictures.APP_IMAGE_MODELS[0] : String(body.model);
+  if (!botPictures.APP_IMAGE_MODELS.includes(model)) {
+    return { error: 'unsupported_model', message: `The only image model available is ${botPictures.APP_IMAGE_MODELS[0]}.` };
+  }
+  if (typeof body.prompt !== 'string' || !body.prompt.trim()) {
+    return { error: 'invalid_prompt', message: 'Say what the picture should show in `prompt`.' };
+  }
+  if (body.prompt.length > APP_IMAGE_PROMPT_MAX_CHARS) {
+    return { error: 'invalid_prompt', message: `The prompt is at most ${APP_IMAGE_PROMPT_MAX_CHARS} characters.` };
+  }
+  const aspect = body.aspect == null ? 'square' : String(body.aspect);
+  if (!Object.prototype.hasOwnProperty.call(botPictures.ASPECTS, aspect)) {
+    return { error: 'invalid_aspect', message: 'aspect is square, wide or tall.' };
+  }
+  if (body.images != null && !Array.isArray(body.images)) {
+    return { error: 'invalid_image', message: 'images is a list of input pictures.' };
+  }
+  const images = body.images || [];
+  if (images.length > botPictures.MAX_APP_INPUT_IMAGES) {
+    return { error: 'too_many_images', message: `At most ${botPictures.MAX_APP_INPUT_IMAGES} input images.` };
+  }
+  return { model, prompt: body.prompt, aspect, images };
+}
+
 function appLlmProxyRoutes(config) {
   const router = Router();
   const pool = getPool(config);
@@ -216,6 +374,8 @@ function appLlmProxyRoutes(config) {
   // only (middleware/app-llm-auth.js never touches req.body), so it does not
   // need the body, and an anonymous caller is now refused after headers.
   const parseBody = express.json({ limit: '32mb' });
+  // A picture request is much larger: six 8 MB pictures, base64.
+  const parseImageBody = express.json({ limit: IMAGE_BODY_LIMIT });
 
   const proxyLimiter = rateLimit({
     windowMs: 60 * 1000,
@@ -233,38 +393,161 @@ function appLlmProxyRoutes(config) {
 
   const auth = appLlmAuth(pool, config);
 
+  // POST /api/app-llm/v1/images — one picture from the image model, paid
+  // and metered exactly as a Messages call is. Registered BEFORE the
+  // wildcard so its larger body parser is the one that runs; when the body
+  // is parsed is unchanged (#2512): after auth and the rate limiter.
+  router.post(`${ROUTE_PREFIX}v1/images`, auth, proxyLimiter, parseImageBody, async (req, res) => {
+    // Pictures are a separate consent: a grant made before they existed
+    // does not cover them, so the app is told to ask again with
+    // requestLlmAccess({ pictures: true }).
+    if (!req.appLlm.grant.picturesAllowed) {
+      return jsonError(res, 403, 'grant_required',
+        'The user has not allowed this app to make pictures. '
+        + 'Have the frontend call usernode.requestLlmAccess({ pictures: true }) and retry.',
+        { reason: 'pictures' });
+    }
+
+    const call = await beginAppCall(pool, req, res);
+    if (!call) return;
+    const { appId, appSlug, userId, grant, capCents, appSpentBefore } = call;
+
+    // 1. Validate everything that costs nothing to refuse.
+    const ask = normalizeImageAsk(req.body || {});
+    if (ask.error) return jsonError(res, 400, ask.error, ask.message);
+
+    const sourceImages = [];
+    for (const raw of ask.images) {
+      const got = raw && typeof raw === 'object' && raw.url !== undefined
+        ? await fileInputImage(pool, config, appId, raw)
+        : decodeInputImage(raw);
+      if (got.error) return jsonError(res, 400, got.error, got.message);
+      sourceImages.push(got.image);
+    }
+
+    // 2. The platform's content rules, before anything is called or charged.
+    // A person's own photo may be edited here, so guard() skips its
+    // no-real-person's-likeness rule for app calls.
+    const found = botPictures.guard(ask.prompt, { ownPhotos: true });
+    if (found) {
+      return jsonError(res, 400, 'content_rules',
+        `The platform's content rules say ${found.why}. Nothing was made and nothing was charged.`);
+    }
+
+    // 3. Payer resolution (limit-first, grant-scoped BYOK spillover).
+    const payer = await resolveAppPayer(pool, config.dataEncryptionKey, userId, grant);
+    if (payer.error) return jsonError(res, 429, 'budget_exceeded', payer.error);
+    let apiKey = payer.byok ? payer.apiKey : await openrouterMessages.platformKey(config, { pool });
+    if (!apiKey) return jsonError(res, 502, 'no_platform_key');
+    let byok = payer.byok;
+
+    // 4. Start-of-call gates. A picture's estimated cost must fit under the
+    // app cap and, on the platform key, the person's budget — so the call is
+    // never made when its own first cent already crosses a line.
+    const est = botPictures.ESTIMATED_USD_PER_IMAGE * 100;
+    if (appSpentBefore + est > capCents) {
+      log.info('app-llm-proxy', 'Per-app cap gate fired for a picture', {
+        appId, appSlug, userId, spentCents: appSpentBefore, capCents,
+      });
+      return jsonError(res, 429, 'app_cap_exceeded',
+        `Daily cap reached for this app ($${(capCents / 100).toFixed(2)}). Resets at midnight UTC.`);
+    }
+
+    if (!byok) {
+      const userCaps = limits.resolveCaps(await limits.getUserCreditEntitlement(pool, userId));
+      const dailyCapCents = userCaps && userCaps.dailyApplies ? userCaps.dailyLimitCents : null;
+      const weeklyCapCents = userCaps && userCaps.weeklyApplies ? userCaps.weeklyLimitCents : null;
+      const userBudget = await refreshUserBudget(pool, userId);
+      const weeklyBudget = weeklyCapCents != null ? await refreshUserWeeklySpend(pool, userId) : null;
+      const unavailable = (snapshot) => snapshot != null && spendCache.isUnavailable(snapshot);
+      if (unavailable(userBudget) || unavailable(weeklyBudget)) {
+        return jsonError(res, 429, 'budget_unavailable',
+          'Spending records are briefly unavailable. Try again in a moment.');
+      }
+      const userSpentBefore = spendCache.spendTotal(userBudget);
+      const weeklySpentBefore = weeklyBudget ? spendCache.spendTotal(weeklyBudget) : 0;
+      const over = (dailyCapCents != null && userSpentBefore + est > dailyCapCents)
+        || (weeklyCapCents != null && weeklySpentBefore + est > weeklyCapCents);
+      if (over) {
+        const ownKey = grant.allowByok
+          ? await ownOpenRouterKey(pool, userId, config.dataEncryptionKey)
+          : null;
+        if (!ownKey) {
+          return jsonError(res, 429, 'budget_exceeded',
+            'Not enough AI budget left for a picture (about 4 cents). Nothing was made.');
+        }
+        apiKey = ownKey;
+        byok = true;
+      }
+    }
+
+    // 5. Draw once. Whatever the provider charged settles in both ledgers,
+    // including a call that came back without a picture.
+    const settle = async (costUsd) => {
+      const costCents = Math.round(Number(costUsd || 0) * 1e6) / 10000;
+      if (!(costCents > 0)) return 0;
+      await limits.recordSpend(pool, userId, costCents, { byok });
+      await recordAppSpend(pool, appId, userId, costCents, { byok });
+      const appLive = appUsageCache.get(`${appId}:${userId}`);
+      if (appLive) appLive.liveDeltaCents += costCents;
+      if (!byok) {
+        const live = userBudgetCache.get(userId);
+        if (live) live.liveDeltaCents += costCents;
+        const liveWeekly = weeklyBudgetCache.get(userId);
+        if (liveWeekly) liveWeekly.liveDeltaCents += costCents;
+      }
+      return costCents;
+    };
+
+    try {
+      const result = await botPictures.askImage({
+        apiKey,
+        baseUrl: config.openrouterApiBase,
+        origin: config.openrouterOrigin,
+        model: ask.model,
+        prompt: `${botPictures.APP_CONTENT_RULES}\n\n${ask.prompt}`,
+        aspect: ask.aspect,
+        sourceImages,
+      });
+      const costCents = await settle(result.costUsd);
+      return res.status(200).json({
+        images: result.images.map((image) => ({
+          media_type: image.contentType,
+          data: image.data.toString('base64'),
+        })),
+        costCents,
+      });
+    } catch (err) {
+      const costCents = await settle(err?.costUsd);
+      // #6898: on the platform's key, OpenRouter's 402 for credit is the one
+      // stored outage.
+      if (!byok && err?.code === 'billing') {
+        void require('../services/openrouter-credit')
+          .noteOutage(pool, { words: 'an app\'s picture call met OpenRouter\'s 402 for credit' }).catch(() => null);
+      }
+      if (err?.code === 'no_image') {
+        return jsonError(res, 502, 'no_image', undefined, costCents > 0 ? { costCents } : {});
+      }
+      if (err?.code === 'timeout') return jsonError(res, 504, 'timeout');
+      log.warn('app-llm-proxy', 'Picture call failed', {
+        appId, appSlug, userId, reason: err?.code, err: err?.message,
+      });
+      return jsonError(res, 502, 'upstream_error', undefined, { reason: err?.code || 'failed' });
+    }
+  });
+
   router.post(`${ROUTE_PREFIX}*`, auth, proxyLimiter, parseBody, async (req, res) => {
     const upstreamPathRaw = req.params[0] || '';
     if (!ALLOWED_PATHS.has(upstreamPathRaw)) {
       return res.status(404).json({ ok: false, code: 'unsupported_endpoint' });
     }
 
-    const { appId, appSlug, userId, grant } = req.appLlm;
-
-    // Spend-meter headers (issue #655), set before ANY response body
-    // so they ride every post-auth outcome — successful streams,
-    // upstream errors, and the gate 429s below. The value is the
-    // cumulative spend at the START of this call (the call's own cost
-    // isn't known until after headers have flushed).
-    const capCents = grant.dailyCapCents;
-    const appUsage = await refreshAppUsage(pool, appId, userId);
-    // #2513: refuse an UNREADABLE ledger with a code that says "try again",
-    // before the spend header formats it (Infinity serialises as 0) and
-    // before the per-app gate reports it as `app_cap_exceeded` with a
-    // "resets at midnight" message. A transient outage must not be dressed
-    // up as an exhausted cap — the user would wait until tomorrow for
-    // something that clears in a second.
-    if (spendCache.isUnavailable(appUsage)) {
-      log.warn('app-llm-proxy', 'App usage ledger unavailable; refusing', { appId, appSlug, userId });
-      return res.status(429).json({
-        ok: false,
-        code: 'budget_unavailable',
-        message: 'Spending records are briefly unavailable. Try again in a moment.',
-      });
-    }
-    const appSpentBefore = spendCache.spendTotal(appUsage);
-    res.setHeader('x-usernode-llm-spent-cents', spentCentsHeaderValue(appSpentBefore));
-    res.setHeader('x-usernode-llm-cap-cents', String(capCents));
+    // Spend-meter headers (issue #655) and the unreadable-ledger refusal,
+    // shared with the picture route: set before ANY response body so they
+    // ride every post-auth outcome.
+    const call = await beginAppCall(pool, req, res);
+    if (!call) return;
+    const { appId, appSlug, userId, grant, capCents, appSpentBefore } = call;
 
     // 1. Payer resolution (limit-first, grant-scoped BYOK spillover).
     const payer = await resolveAppPayer(pool, config.dataEncryptionKey, userId, grant);

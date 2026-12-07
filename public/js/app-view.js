@@ -14398,6 +14398,15 @@ const AppView = {
     const segs = (hash || String(loc.pathname || '').replace(/^\/+/, '').replace(/\/+$/, '')).split('/');
     // #6110: while the Workshop's side panel holds an item, the address is
     // the item's (_followPanelAddress), and the page is still the page.
+    // 7 Dec 2026: a private thread open in the Workshop's chat column has
+    // its own address too (`/app/<slug>/workshop/thread/<id>`), and the page
+    // it stands on is still the Workshop.
+    if (segs.length === 5 && segs[0] === 'app' && segs[2] === 'workshop'
+        && segs[3] === 'thread' && /^[1-9]\d*$/.test(segs[4] || '')) {
+      let at;
+      try { at = decodeURIComponent(segs[1]); } catch { return false; }
+      return at === slug;
+    }
     if (segs.length !== 3 || segs[0] !== 'app') return AppView._panelAddressIsUp(slug);
     let at;
     try { at = decodeURIComponent(segs[1]); } catch { return false; }
@@ -14495,7 +14504,7 @@ const AppView = {
     // with Back): the address stays the item's.
     if (AppView._panelAddressIsUp(stamp.slug) && AppView._panelAddress.to === here) return false;
     const item = /^\/app\/([^/?#]+)\/dev\/(issues|changes|proposals|shared|governance)\/\d+(?:\/\d+)?(?:[?#]|$)/.exec(here);
-    const page = /^\/app\/([^/?#]+)\/(workshop|board|dev)(?:[?#]|$)/.exec(stamp.from);
+    const page = /^\/app\/([^/?#]+)\/(workshop|board|dev)(?:\/thread\/\d+)?(?:[?#]|$)/.exec(stamp.from);
     if (!item || !page || item[1] !== page[1] || page[1] !== encodeURIComponent(stamp.slug)) {
       AppView._dropPanelAddressStamp();
       return false;
@@ -15342,9 +15351,16 @@ const AppView = {
   // change for it (up for a vote or merging), a session that is not quiet
   // (_quietFor), a claim younger than STALL_DAYS, or Homeroom bot on it. An
   // old claim, an assignee alone, or only closed or quiet sessions is not.
+  // 7 Dec 2026 (#7501): a request whose own standing is a change's stage
+  // (being checked, up for a vote, going live) is being worked on whatever
+  // `in_progress` still says: the server's row already says a change exists,
+  // so a stale `in_progress`, or a change row not read yet, cannot put the
+  // request back in Needs you as "Take a look".
   _issueLiveWork(it, now = Date.now()) {
     if (!it) return false;
     if (AppView._botOn(it)) return true;
+    const standing = AppView._issueStanding(it);
+    if (standing && (standing.stage === 'checking' || standing.stage === 'up_for_vote' || standing.stage === 'going_live')) return true;
     const ip = it.in_progress || null;
     if (!ip) return false;
     const sessions = Array.isArray(ip.sessions) ? ip.sessions.filter(Boolean) : [];
@@ -32172,6 +32188,7 @@ const AppView = {
 
     if (!bridge.current()) return;
     const active = info.grant && info.grant.status === 'active';
+    const picturesAllowed = !!(info.grant && info.grant.picturesAllowed);
 
     // Read-only usage meter (issue #655) — never opens the consent
     // dialog. Both spend buckets are summed because the proxy's cap
@@ -32186,19 +32203,38 @@ const AppView = {
         spentCentsToday:
           (info.grant.spentTodayCents || 0) + (info.grant.byokSpentTodayCents || 0),
         dailyCapCents: info.grant.dailyCapCents,
+        picturesAllowed,
       });
       return;
     }
 
     const current = active
-      ? { granted: true, dailyCapCents: info.grant.dailyCapCents, allowByok: info.grant.allowByok }
+      ? {
+        granted: true,
+        dailyCapCents: info.grant.dailyCapCents,
+        allowByok: info.grant.allowByok,
+        picturesAllowed,
+      }
       : { granted: false };
-    if (type === 'get-access' || active) {
+    if (type === 'get-access') {
+      reply(current);
+      return;
+    }
+    // Pictures are a separate agreement: a grant made before they existed
+    // covers text only, so an app asking for pictures re-opens the dialog
+    // (prefilled with what the grant already says) rather than replying at
+    // once. An app that never asks for pictures is never asked again.
+    const needsPictures = active && !!data.pictures && !picturesAllowed;
+    if (active && !needsPictures) {
       reply(current);
       return;
     }
 
-    const decision = await AppView.showLlmConsentModal(info);
+    const decision = await AppView.showLlmConsentModal(info, {
+      pictures: data.pictures ? PlatformI18n.t('changes:dialog.llm.pictures') : null,
+      dailyCapCents: active ? info.grant.dailyCapCents : null,
+      allowByok: active ? info.grant.allowByok : null,
+    });
     if (!bridge.current()) return;
     if (!decision) {
       reply({ granted: false, declined: true });
@@ -32224,6 +32260,7 @@ const AppView = {
         granted: true,
         dailyCapCents: j.grant.dailyCapCents,
         allowByok: j.grant.allowByok,
+        picturesAllowed: !!j.grant.picturesAllowed,
       });
     } catch (err) {
       reply(null, PlatformI18n.t('changes:bridge.saveNetwork'));
@@ -32738,7 +32775,8 @@ const AppView = {
   _llmModalEl: null,
   /** The open dialog's resolver, so its card's buttons can dispatch by name. */
   _llmConsentSettle: null,
-  showLlmConsentModal(info) {
+  showLlmConsentModal(info, options) {
+    const opts = options || {};
     return new Promise((resolve) => {
       // Recreate the element on every open so listeners from a prior
       // dialog don't accumulate on the reused node.
@@ -32759,7 +32797,9 @@ const AppView = {
       const realAppName = info.app?.name || info.app?.slug || '';
       const appName = realAppName || PlatformI18n.t('changes:dialog.llm.fallbackApp');
       const suggested = info.llm?.suggestedCapCents ?? null;
-      const prefillCents = suggested ?? info.defaultCapCents ?? 100;
+      // Re-asking for an existing grant keeps the cap and BYOK choice it
+      // already has; a first consent uses the app's suggestion as before.
+      const prefillCents = opts.dailyCapCents ?? suggested ?? info.defaultCapCents ?? 100;
       // Zero is intentional for an unverified account with no key of its
       // own; never coerce it to the historical $25 fallback.
       const parsedMax = Number(info.maxCapCents);
@@ -32775,6 +32815,9 @@ const AppView = {
         // The title is a sentence: with no real name it has its own wording.
         appUnnamed: !realAppName,
         purpose: info.llm?.purpose ? String(info.llm.purpose) : null,
+        // One sentence, only when the app asked for pictures (new grant or a
+        // re-ask): the dialog's one job is still whether this app may use AI.
+        pictures: opts.pictures ? String(opts.pictures) : null,
         intro: byokOnly
           ? (realAppName
             ? PlatformI18n.t('changes:dialog.llm.introOwnKey', { app: realAppName })
@@ -32794,7 +32837,7 @@ const AppView = {
             // before), never the included one.
             byok: info.hasOwnKey
               ? {
-                checked: byokOnly,
+                checked: typeof opts.allowByok === 'boolean' ? opts.allowByok : byokOnly,
                 label: byokOnly
                   ? PlatformI18n.t('changes:dialog.llm.ownKeyRequired')
                   : PlatformI18n.t('changes:dialog.llm.ownKeyFallback'),

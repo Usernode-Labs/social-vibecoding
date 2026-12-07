@@ -23,13 +23,13 @@
  * tab's column rules, scoped to `#dev-ws-chat` too.
  */
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 import { EmbeddedConversation } from '../../messages';
 import { openBotConversation } from '../../messages/api';
 import { NewThreadDocked, startNewThread, useNewThread } from '../../messages/new-thread';
-import { useMessagesSnapshot } from '../../messages/store';
+import { closeThread, useMessagesSnapshot } from '../../messages/store';
 import { knownBotConversation, noteBotConversation } from '../../ai/door';
 import { liveStartWaiting } from '../../messages/new-chat-carry';
 import { ListScopeContext } from '../../ai/list-closed';
@@ -40,6 +40,7 @@ import { SidePanelDivider } from '../../side-panel/side-panel';
 import { MIN_PANEL_W, WS_PREVIEW_WIDTH_KEY, inlineStartOf, probeLayout } from '../../side-panel/resize';
 import { useMessages } from '../../../lib/i18n/react';
 import { WS_LIST, restoreWsList, useWsPreview } from '../workshop/list-closed';
+import { followThreadAddress, restoreThreadAddress } from '../workshop/thread-address';
 import { SideDivider } from '../workshop/side-divider';
 
 /** This page's name for the chat it embeds (../../messages/store.ts `host`). */
@@ -88,7 +89,7 @@ export function chatPreviewHere(entry: Pick<DetailEntry, 'kind' | 'ref'> | null 
   return entry.ref.conversationId === botId && entry.ref.rootId === rootId;
 }
 
-export function BesideChat({ botId, slug, at, over = false }: {
+export function BesideChat({ botId, slug, at, over = false, arrived = null, onArrivedSettled }: {
   botId: number;
   /** The project the list is of: a new chat here is set to it, as the tab's is to the project picked there. */
   slug: string;
@@ -102,6 +103,16 @@ export function BesideChat({ botId, slug, at, over = false }: {
    * to drag: nothing stands beside the column.
    */
   over?: boolean;
+  /**
+   * A thread the address named (7 Dec 2026, `../workshop/thread-address.ts`):
+   * `/app/<slug>/workshop/thread/<id>`. It is the one the column is about to
+   * take, so a thread the viewer cannot open falls back to a new chat
+   * quietly instead of drawing the failed one, and the caller hears when it
+   * has settled (`onArrivedSettled`).
+   */
+  arrived?: number | null;
+  /** The arrival has loaded or fallen back: one address does not outlive it. */
+  onArrivedSettled?: () => void;
 }): ReactNode {
   const snap = useMessagesSnapshot();
   const blank = useNewThread(botId);
@@ -172,6 +183,54 @@ export function BesideChat({ botId, slug, at, over = false }: {
     if (over && closed) { restoreWsList(); return; }
     startNewThread(botId, { project: slug, builder: 'homeroom' });
   }, [botId, slug, blank, threadOpen, snap.route.threadRootId, at, over]);
+  // THE ADDRESS FOLLOWS THE THREAD (7 Dec 2026), as the side panel's follows
+  // its item (#6110, public/js/app-view.js). A row, a door or a new chat's
+  // first message makes the column's thread the address
+  // (`/app/<slug>/workshop/thread/<id>`); closing it, or New chat, puts the
+  // Workshop's own address back. `followThreadAddress` writes only from the
+  // Workshop's address or the same project's thread address, so a panel
+  // item's address is never overwritten.
+  const hadOpenThread = useRef(false);
+  useEffect(() => {
+    if (here && threadOpen && rootId) followThreadAddress(slug, rootId);
+    else if (here && hadOpenThread.current) restoreThreadAddress(slug);
+    hadOpenThread.current = threadOpen;
+  }, [here, threadOpen, rootId, slug]);
+  // Leaving the column (another place, an item in the panel, the page gone):
+  // the Workshop's address comes back, unless something else has written its
+  // own over it.
+  const slugForAddress = useRef(slug);
+  slugForAddress.current = slug;
+  useEffect(() => () => { restoreThreadAddress(slugForAddress.current); }, []);
+  // A THREAD THE ADDRESS NAMED THAT CANNOT OPEN (7 Dec 2026: somebody else's
+  // root id, a thread gone, signed out) falls back to the column's new chat,
+  // quietly: the failed thread is not drawn (a layout effect keeps the
+  // correction ahead of the paint) and the address goes back above. Only an
+  // arrival goes this way; a thread opened from a row keeps its own answer.
+  const arrivalThread = arrived != null && snap.thread && snap.thread.rootId === arrived ? snap.thread : null;
+  useLayoutEffect(() => {
+    if (arrived == null) return;
+    const openRoot = snap.route.threadRootId;
+    if (openRoot === arrived) {
+      // The thread's own read lands on `thread`; a thread that could not be
+      // read at all may leave it null with the conversation-level error set
+      // instead (`threadError`). Either is a thread that will not open.
+      const failed = arrivalThread
+        ? !arrivalThread.loading && !!arrivalThread.error && !arrivalThread.messages.length
+        : !snap.loadingThread && !!snap.threadError;
+      if (failed) {
+        onArrivedSettled?.();
+        closeThread();
+        return;
+      }
+      if (arrivalThread && !arrivalThread.loading && !arrivalThread.error) onArrivedSettled?.();
+      return;
+    }
+    // The chat moved on to something else (a row, New chat): the arrival is
+    // spent. While the route is still between the page and the thread
+    // (nothing embedded yet), it is not.
+    if ((at?.threadRootId ?? null) !== arrived) onArrivedSettled?.();
+  }, [arrived, snap.route.threadRootId, snap.threadError, snap.loadingThread, at, arrivalThread?.loading, arrivalThread?.error, arrivalThread?.messages.length]); // eslint-disable-line react-hooks/exhaustive-deps
   if (typeof document === 'undefined') return null;
   return createPortal((
     <aside id="dev-ws-chat" className="dev-ws-side dev-ws-side-chat" data-ws-side-chat="" data-ws-chat-over={over ? '' : undefined}>

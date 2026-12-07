@@ -25,7 +25,7 @@ const FAILURE_STAGES = new Set([
 ]);
 const TOOLS = new Set([
   'get_brief', 'save_shot', 'save_clip', 'skip_change', 'note_change', 'note_problem', 'fail_request',
-  'control_request', 'upload_file', 'browser_navigate', 'browser_navigate_back', 'browser_snapshot',
+  'control_request', 'answer_request', 'upload_file', 'browser_navigate', 'browser_navigate_back', 'browser_snapshot',
   'browser_take_screenshot', 'browser_click', 'browser_type', 'browser_fill_form',
   'browser_press_key', 'browser_select_option', 'browser_hover', 'browser_mouse_move_xy',
   'browser_drag', 'browser_resize', 'browser_wait_for', 'browser_console_messages',

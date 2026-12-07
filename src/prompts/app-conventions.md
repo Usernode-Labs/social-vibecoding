@@ -1897,9 +1897,9 @@ actually set?" without leaving the app. Changing one still means the
 repo's Settings → Secrets and variables → Actions (plus, usually, a
 `deploy.yml` edit), which is out of the panel's scope by design.
 
-## App LLM access — the platform Claude proxy
+## App LLM access: the platform's AI proxy
 
-Apps that want AI features call Claude **through the platform's
+Apps that want AI features call a model **through the platform's
 LLM proxy**, billed to the signed-in user's existing daily AI budget
 under an explicit per-app, per-user permission grant. **Never ask
 users for Anthropic API keys, and never store an API key as an app
@@ -1926,8 +1926,8 @@ const LLM_ENABLED = !!process.env.USERNODE_LLM_PROXY_TOKEN;
 
 The app's **server** calls the proxy, forwarding the user's iframe
 token (the same `x-usernode-token` value the frontend already sends —
-see "Auth"). Two endpoints are available, both POST, mirroring the
-Anthropic Messages API:
+see "Auth"). The message endpoints are available, both POST, mirroring
+the Anthropic Messages API:
 
 - `POST ${USERNODE_LLM_PROXY_URL}/v1/messages`
 - `POST ${USERNODE_LLM_PROXY_URL}/v1/messages/count_tokens`
@@ -2001,6 +2001,69 @@ treat a rejection like `LLM_ENABLED === false` (for `getLlmUsage`,
 
 Recommended pattern: call the proxy; on `grant_required`, have the
 frontend `await usernode.requestLlmAccess()` and retry once granted.
+
+### Making pictures
+
+An app with AI access may also ask for a picture: from a description, or by
+editing up to six pictures the app already holds (a person's full-body photo
+and photos of their clothes, for example). It goes through the same proxy,
+the same grant, the same per-app cap and the same spend meter as a Messages
+call, and is billed the same way.
+
+- `POST ${USERNODE_LLM_PROXY_URL}/v1/images`, with the same two headers.
+
+The body:
+
+- `prompt` (text, up to 4000 characters) says what to draw or how to change
+  the pictures sent in.
+- `images` (optional, at most 6): pictures to edit or combine. Each is either
+  `{ "media_type": "image/png" | "image/jpeg" | "image/webp", "data": "<base64>" }`
+  or `{ "url": "https://<platform>/app-files/<32-hex>" }`, a picture in this
+  app's own file storage (a URL the app already holds). Each picture is at
+  most 8 MB. Files of another app are refused.
+- `aspect` (optional): `square`, `wide` or `tall`.
+- `model` (optional): omit it. Nano Banana (`google/gemini-2.5-flash-image`)
+  is the only image model an app may name; anything else is
+  `400 { code: 'unsupported_model' }`.
+
+The answer is one picture per call, not streamed:
+
+```json
+{ "images": [{ "media_type": "image/png", "data": "<base64>" }], "costCents": 3.9 }
+```
+
+A picture costs about 4 cents. It is paid from the same place as the app's
+text calls: the person's AI budget while it lasts, then their own
+OpenRouter key if they allowed that, and never past the daily cap they set.
+The spend meter headers are on the answer as they are for Messages.
+
+Errors specific to pictures:
+
+- `403 { code: 'grant_required', reason: 'pictures' }`: the person allowed
+  this app to use AI before pictures existed, or did not agree to pictures.
+  Call `usernode.requestLlmAccess({ pictures: true })`, then retry. A
+  `grant_required` with no `reason` is still the app having no AI access
+  at all.
+- `400 { code: 'too_many_images' }`: more than 6 input pictures.
+- `400 { code: 'image_too_large' }`: an input picture over 8 MB.
+- `400 { code: 'invalid_image' }`: an input picture that is not a PNG, JPEG
+  or WebP, or a URL that is not this app's own `/app-files/` picture.
+- `400 { code: 'invalid_aspect' }`, `400 { code: 'invalid_prompt' }`: the
+  body named something the route does not take.
+- `400 { code: 'content_rules' }`: the request breaks the platform's content
+  rules. Nothing was made or charged.
+- `429 { code: 'app_cap_exceeded' }` and `429 { code: 'budget_exceeded' }`:
+  as for Messages.
+- `502 { code: 'no_image' }`: the model answered without a picture. Treat it
+  as a failure to show, never as an empty gallery.
+- `504 { code: 'timeout' }`: the picture took longer than 90 seconds.
+
+Staging containers have no proxy (above), so a picture feature must degrade
+there too: hide it, or say that pictures are not available here.
+
+A picture made from a person's own photo is theirs. Store it in the app's own
+file storage at private visibility, and never show it to anyone else unless
+that person shares it.
 
 ### Declaring consent metadata in `dapp.json`
 
