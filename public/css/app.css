@@ -37081,9 +37081,10 @@ html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread .messages-message :i
    (face, name and time over the words); only the words a row says itself
    are drawn as a bubble. Yours on the right in sky tint (--one-bubble-out),
    the corner under your face square; the bot's on the left in cream
-   (--one-bubble-in), its first corner square. A card, the bot's laid-out
-   answers and its quiet step lines keep their own look, and words inside a
-   card are the card's: none of them is the row's own words. */
+   (--one-bubble-in), its first corner square. A laid-out answer shares that
+   bubble at the wider 720px measure; a card and a quiet step line keep
+   their own look, and words inside a card are the card's: none of them is
+   the row's own words. */
 html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread .messages-message > .min-w-0 > .messages-markdown {
   width: fit-content;
   max-width: min(88%, 40rem);
@@ -37094,6 +37095,20 @@ html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread .messages-message > 
   background: var(--one-bubble-in);
   color: var(--one-ink);
 }
+/* The frame has no intrinsic width (as .messages-bubble-rich), so it takes the
+   row's width up to the laid-out measure, with its own scroll for a wide table. */
+html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread .messages-message > .min-w-0 > .messages-bot-html {
+  max-width: min(100%, 720px);
+  margin-top: 4px;
+  padding: 8px 12px;
+  border-radius: 16px;
+  border-start-start-radius: 4px;
+  background: var(--one-bubble-in);
+  color: var(--one-ink);
+}
+/* The words drawn while the frame measures keep their size: lookOf reads it
+   off them. Only the colour comes from the bubble. */
+html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread .messages-message > .min-w-0 > .messages-bot-html > .messages-markdown.gc-msg-content { color: inherit; }
 html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread .messages-message-self > .min-w-0 > .messages-markdown {
   margin-inline-start: auto;
   border-start-start-radius: 16px;
