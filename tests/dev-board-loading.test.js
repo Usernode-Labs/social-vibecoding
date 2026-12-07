@@ -330,7 +330,7 @@ test('the home grid draws placeholders from the FIRST paint, prerender included'
     'the post-hydration gate is gone — nothing is left to delay them');
   assert.match(GRID, /!state\.ready && !state\.notice/,
     'placeholders while unready, unless there is a notice to show instead');
-  assert.match(read('public/index.html'), /id="app-list"[\s\S]{0,400}?animate-pulse/,
+  assert.match(read('public/index.html'), /id="app-list"[\s\S]{0,400}?tile-skeleton[\s\S]{0,400}?animate-pulse/,
     'and the shipped document proves it: the prerendered grid pulses');
 
   // A placeholder must not answer the queries a real tile answers. The tile

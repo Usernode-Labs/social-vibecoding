@@ -715,6 +715,11 @@
       "id": "charter-branch-is-a-decision",
       "sha256": "4f624d3c93b1cce836cca28123c2fc033e2424cb22c10e24691877a8aa0530b2",
       "schemaSha256": "16d80f35ea8101b5681d880da5b882933d072ef41fb52a5dbaf04a692ebbe7f2"
+    },
+    {
+      "id": "homeroom-bot-runs-live-cost",
+      "sha256": "36bd98585bacbdd2e4df6a4d974fe12d2fed635ff434ed4267829bd1ffca12ef",
+      "schemaSha256": "1be9a5127c524a13d14f4ed815f0cb5d8a148e6a5489d5ba90ec7674385cf327"
     }
   ]
 }

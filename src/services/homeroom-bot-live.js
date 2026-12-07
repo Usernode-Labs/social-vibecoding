@@ -5041,6 +5041,11 @@ async function buildAndPropose({
   // guidance for the spec and the build, and a trial's watch of its turns.
   // Production passes neither.
   specGuidance = null, buildGuidance = null, onProgress = null,
+  // #7484: this build's running cost (spec, build turns and review
+  // together), for a live build's payer figure. Called after the spec turn,
+  // as each build turn ends, and after the review. A watcher never stops a
+  // turn: throwing or failing is swallowed here (see `reportCost`).
+  onCost = null,
   // And which turn is starting, 'spec' then 'build', for the same watch.
   onStage = null,
   // WP1 (#2): resolves why this build should stop where it is, or null to
@@ -5243,6 +5248,13 @@ async function buildAndPropose({
   // (buildNudgePrompt): carried on every outcome after it, for the run.
   let noChange = null;
   const noChangeOut = () => (noChange ? { noChange } : {});
+  // #7484: report this build's running cost to a watcher (a live build's
+  // payer figure). Never awaited and never allowed to stop a turn, the way
+  // teeProgress already treats onProgress.
+  const reportCost = (usd) => {
+    if (typeof onCost !== 'function') return;
+    try { onCost(usd); } catch { /* a watcher never stops a turn */ }
+  };
   const costsOut = () => {
     const stages = {};
     const specPart = spec && !spec.preset ? stageCosts.part({
@@ -5420,6 +5432,9 @@ async function buildAndPropose({
     })));
   // The build turn runs the build's model again.
   await stampSessionModel(pool, session, model);
+  // #7484: the spec's spend counts from the moment it is known, so a build
+  // whose plan was just written already shows it.
+  reportCost(Number(spec.costUsd) || 0);
   if (spec.blocked) {
     // Impossible as written: nothing is built, and the caller says why.
     log.info('homeroom-bot', 'The spec found the request impossible; not building', {
@@ -5601,6 +5616,8 @@ async function buildAndPropose({
     costUsd = buildCostUsd == null && spec.costUsd == null
       ? null
       : (buildCostUsd || 0) + (spec.costUsd || 0);
+    // #7484: the build turn's and each nudge's spend, with the spec's.
+    reportCost(Number(costUsd) || 0);
   };
   countTurn(routed);
   // WP1 (#2): and once the build turn is over, whatever it came to, just
@@ -5798,6 +5815,9 @@ async function buildAndPropose({
       if (reviewed.finalSha) landedSha = reviewed.finalSha;
       if (Number(reviewed.finalCommits) > 0) landedCommits = Number(reviewed.finalCommits);
       if (Number(reviewed.costUsd) > 0) costUsd = (Number(costUsd) || 0) + Number(reviewed.costUsd);
+      // #7484: the review's fixes, so the payer's figure moves after each
+      // one and lands on what the build was charged.
+      reportCost(Number(costUsd) || 0);
     }
     const skippedLate = await skipNow('reviewed');
     if (skippedLate) return { ...(await fail(skippedLate)), skipped: skippedLate, costUsd, review: reviewed };

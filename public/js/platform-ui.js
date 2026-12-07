@@ -193,22 +193,42 @@
       } catch {}
       // Fallback: a hidden textarea + execCommand. Off-screen rather
       // than display:none — a non-rendered element can't be selected.
+      // execCommand copies whatever is selected, and select() does not
+      // always take (iOS ignores it on a readonly field): a press that left
+      // a button's words selected copied those words instead of the link
+      // (#7324). So the copy event is answered with the value itself, and
+      // only a selection that is the value counts where no event fires.
       let ta = null;
+      let given = false;
+      const before = document.activeElement;
+      const onCopy = (event) => {
+        if (!event.clipboardData) return;
+        event.clipboardData.setData('text/plain', value);
+        event.preventDefault();
+        given = true;
+      };
       try {
         ta = document.createElement('textarea');
         ta.value = value;
-        ta.setAttribute('readonly', '');
+        ta.setAttribute('aria-hidden', 'true');
+        ta.setAttribute('inputmode', 'none');
         ta.style.position = 'fixed';
         ta.style.top = '-9999px';
         ta.style.left = '-9999px';
+        ta.style.fontSize = '16px';
         document.body.appendChild(ta);
+        try { ta.focus({ preventScroll: true }); } catch {}
         ta.select();
         ta.setSelectionRange(0, value.length);
-        return document.execCommand('copy');
+        document.addEventListener('copy', onCopy, true);
+        const copied = document.execCommand('copy');
+        return copied && (given || (ta.selectionStart === 0 && ta.selectionEnd === value.length));
       } catch {
         return false;
       } finally {
+        document.removeEventListener('copy', onCopy, true);
         if (ta && ta.parentNode) ta.parentNode.removeChild(ta);
+        try { if (before && before.focus) before.focus({ preventScroll: true }); } catch {}
       }
     },
 

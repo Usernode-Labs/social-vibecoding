@@ -50,6 +50,7 @@ import { Input } from '@/components/ui/input';
 
 import { useMessages } from '../../lib/i18n/react';
 import { useDialog } from './use-dialog';
+import { legacyCopy } from '../message-actions/clipboard';
 
 export type ShareAudience = 'members' | 'public';
 
@@ -153,7 +154,7 @@ export function ShareDialog() {
   }
 
   // Verbatim from AppView.copyShareUrl: try the async clipboard first, fall
-  // back to select + execCommand for browsers/contexts where
+  // back to a hidden field + execCommand (legacyCopy) for browsers/contexts where
   // navigator.clipboard isn't available (e.g. http: localhost in some
   // browsers), then flash the outcome on the button for 1.5s.
   async function copy() {
@@ -169,15 +170,9 @@ export function ShareDialog() {
     } catch {
       /* falls through to the execCommand path below */
     }
-    if (!ok && input) {
-      try {
-        input.focus();
-        input.select();
-        ok = document.execCommand('copy');
-      } catch {
-        /* both paths refused — say so on the button */
-      }
-    }
+    // The fallback copies the link itself, never the page's selection: a
+    // press can leave the button's own words selected (#7324).
+    if (!ok) ok = legacyCopy(url);
     setCopyLabel(ok ? 'copied' : 'failed');
     if (flashRef.current) clearTimeout(flashRef.current);
     flashRef.current = setTimeout(() => setCopyLabel('idle'), 1500);

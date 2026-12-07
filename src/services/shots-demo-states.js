@@ -760,8 +760,13 @@ const STATES = [
         [FIXTURE_SEASON_ID, FIXTURE_EVENT_ID, FIXTURE_EVENT_CHALLENGE_ID]
       );
       if (fixture.rowCount !== 1) return false;
+      // Only its own completion row: the scorer-credits state writes other
+      // fixture-marked rows on the same challenge, and neither may block the
+      // other.
       const credited = await client.query(
-        `SELECT 1 FROM user_activities WHERE user_id = $1 AND challenge_id = $2 AND metadata->>'fixture' = $3`,
+        `SELECT 1 FROM user_activities
+          WHERE user_id = $1 AND challenge_id = $2 AND metadata->>'fixture' = $3
+            AND metadata->>'kind' = 'challenge_completion'`,
         [ctx.member.id, FIXTURE_EVENT_CHALLENGE_ID, FIXTURE_MARK]
       );
       return credited.rowCount === 0;
@@ -784,6 +789,72 @@ const STATES = [
         shows: [{
           state: 'Your standing in the season ("Standings update every few hours") and a challenge you finished (Done, points earned).',
           path: '/#leaderboard/challenges',
+        }],
+      };
+    },
+  },
+  {
+    // #7491: credits in the shape the challenge scorer writes, so the
+    // Challenges History tab can show one credit with its exact time and one
+    // that records only its day. Neither carries metadata.kind: the scorer
+    // leaves it off a counted credit (user_activities_completion_unique keys
+    // on it), and it would mark the card done.
+    id: 'shots-demo-member-scorer-credits-v1',
+    persona: 'member',
+    needs: {
+      user_activities: ['user_id', 'season_event_id', 'challenge_id', 'activity_type', 'points',
+        'description', 'metadata', 'activity_at', 'source', 'created_at', 'updated_at'],
+      challenges: ['id', 'season_event_id', 'enabled', 'completed'],
+    },
+    free: async (client, ctx) => {
+      const open = await client.query(
+        `SELECT 1 FROM challenges c
+          WHERE c.id = $1 AND c.season_event_id = $2 AND c.enabled AND NOT c.completed`,
+        [FIXTURE_EVENT_CHALLENGE_ID, FIXTURE_EVENT_ID]
+      );
+      if (open.rowCount !== 1) return false;
+      const credited = await client.query(
+        `SELECT 1 FROM user_activities
+          WHERE user_id = $1 AND challenge_id = $2
+            AND source = 'challenge_scorer' AND metadata->>'fixture' = $3`,
+        [ctx.member.id, FIXTURE_EVENT_CHALLENGE_ID, FIXTURE_MARK]
+      );
+      return credited.rowCount === 0;
+    },
+    async install(client, ctx) {
+      // In the scorer's own column order (challenge-scorer.js INSERT_SQL).
+      // activity_type is the template's category, trimmed, as
+      // challenge-rules.js activityTypeFor reads it. A credit with no time of
+      // day is stored at noon UTC, marked timestamp_precision 'day', because
+      // activity_at cannot be empty; activity-time.js then draws the day
+      // alone. created_at is when the points were written, so the History
+      // tab can say when each credit landed.
+      await client.query(
+        `INSERT INTO user_activities
+           (user_id, season_event_id, activity_type, points, description, metadata,
+            activity_at, source, challenge_id, created_at, updated_at)
+         SELECT $1, c.season_event_id, COALESCE(NULLIF(TRIM(ct.category), ''), 'challenge'),
+                credit.points, credit.description, credit.metadata::jsonb,
+                credit.activity_at, 'challenge_scorer', c.id, credit.credited_at, credit.credited_at
+           FROM challenges c
+           JOIN challenge_templates ct ON ct.id = c.challenge_template_id
+           CROSS JOIN (VALUES
+             (10, '[shots fixture] Voted on a proposal',
+              '{"source_key":"shots-demo:vote","rule_id":null,"measure":"VOTE_CAST","timestamp_precision":"instant","fixture":"shots-demo"}',
+              date_trunc('minute', NOW() - INTERVAL '26 hours'),
+              date_trunc('minute', NOW() - INTERVAL '26 hours') + INTERVAL '40 minutes'),
+             (15, '[shots fixture] Tried an app',
+              '{"source_key":"shots-demo:try-app","rule_id":null,"measure":"TRY_APPS","timestamp_precision":"day","fixture":"shots-demo"}',
+              date_trunc('day', NOW() AT TIME ZONE 'UTC' - INTERVAL '3 days') AT TIME ZONE 'UTC' + INTERVAL '12 hours',
+              date_trunc('day', NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' + INTERVAL '1 day 3 hours')
+           ) AS credit(points, description, metadata, activity_at, credited_at)
+          WHERE c.id = $2 AND c.season_event_id = $3`,
+        [ctx.member.id, FIXTURE_EVENT_CHALLENGE_ID, FIXTURE_EVENT_ID]
+      );
+      return {
+        shows: [{
+          state: 'The History tab: "Share the season announcement" in progress with two credits written by the challenge scorer, one with an exact time and one with only its day, each with the day it was credited.',
+          path: '/#leaderboard/challenge-history',
         }],
       };
     },
