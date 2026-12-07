@@ -719,6 +719,42 @@ test('invite links against a real PostgreSQL', async (t) => {
       assert.ok(ids.indexOf(fresh.id) < ids.indexOf(full.link.id), 'live before used up');
     });
 
+    await t.test('#7464: a follower who is now a member counts as joined, not waiting', async () => {
+      const arena = await app('arena');
+      await pool.query('INSERT INTO users (id, username, has_platform_access) VALUES (41, \'mia\', FALSE) ON CONFLICT DO NOTHING');
+      const made = await invites.createInvite(pool, { app: arena, user: ADA, maxUses: 25 });
+      // They followed the link and are still queued: the link has not let
+      // them in yet.
+      await pool.query(
+        "INSERT INTO community_invite_redemptions (invite_id, user_id, status) VALUES ($1, 41, 'queued')", [made.link.id]);
+      const link = async () => (await invites.listInvites(pool, { app: arena, user: ADA })).links.find((l) => l.id === made.link.id);
+      const queued = await link();
+      assert.deepEqual([queued.joined, queued.waiting], [0, 1], 'queued and not a member: waiting');
+      const outBefore = (await invites.linksOutFor(pool, [arena.id], ADA.id)).get(arena.id).joined;
+
+      // They got into the community another way (the Join button, a second
+      // link, an accepted invite): a queued redemption with no applied_at,
+      // but the person is now a member.
+      await pool.query(
+        'INSERT INTO community_members (community_id, user_id) VALUES ($1, 41) ON CONFLICT DO NOTHING', [arena.community_id]);
+      const inNow = await link();
+      assert.deepEqual([inNow.joined, inNow.waiting], [1, 0], 'now a member: joined, not waiting');
+
+      // The hub line and the Communities list read the same rule, so they
+      // agree with the pane.
+      await pool.query('UPDATE community_invites SET shared_at = NOW() WHERE id = $1', [made.link.id]);
+      const outAfter = (await invites.linksOutFor(pool, [arena.id], ADA.id)).get(arena.id).joined;
+      assert.equal(outAfter, outBefore + 1, 'the list counts them joined too');
+
+      // A queued redemption for someone who is still not a member keeps
+      // waiting.
+      await pool.query('INSERT INTO users (id, username, has_platform_access) VALUES (42, \'ned\', FALSE) ON CONFLICT DO NOTHING');
+      await pool.query(
+        "INSERT INTO community_invite_redemptions (invite_id, user_id, status) VALUES ($1, 42, 'queued')", [made.link.id]);
+      const mixed = await link();
+      assert.deepEqual([mixed.joined, mixed.waiting], [1, 1], 'a non-member still waits');
+    });
+
     await t.test('WP-D: what joining means, said from the project\'s real rule', async () => {
       const governance = require('../src/services/governance');
       // The default rule is said for the vote's own headcount

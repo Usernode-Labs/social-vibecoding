@@ -269,6 +269,8 @@ async function createInvite(pool, { app, user, days, maxUses, note }) {
  * those that ended in the last ENDED_KEEP_DAYS days, each carrying how it
  * ended (`status`, the same names and order of precedence as deadReason)
  * and what became of the people who followed it (`joined`, `waiting`).
+ * `joined` includes a follower who is now a member of the community, even
+ * if they got in another way, so a waiting row flips as soon as they join.
  */
 const ENDED_KEEP_DAYS = 30;
 async function listInvites(pool, { app, user }) {
@@ -288,9 +290,15 @@ async function listInvites(pool, { app, user }) {
        FROM community_invites i
        LEFT JOIN users u ON u.id = i.created_by
        LEFT JOIN LATERAL (
-         SELECT COUNT(*) FILTER (WHERE x.status = 'joined')::int AS joined,
-                COUNT(*) FILTER (WHERE x.status = 'queued' AND x.applied_at IS NULL)::int AS waiting
+         -- A queued redemption whose user is now a member counts as joined:
+         -- they may have got in through another link, the Join button, or an
+         -- accepted collaborator invite, not through this link's own grant.
+         SELECT COUNT(*) FILTER (WHERE x.status = 'joined'
+                                   OR (x.status = 'queued' AND x.applied_at IS NULL AND m.user_id IS NOT NULL))::int AS joined,
+                COUNT(*) FILTER (WHERE x.status = 'queued' AND x.applied_at IS NULL AND m.user_id IS NULL)::int AS waiting
            FROM community_invite_redemptions x
+           LEFT JOIN community_members m
+             ON m.community_id = i.community_id AND m.user_id = x.user_id
           WHERE x.invite_id = i.id
        ) r ON TRUE
       WHERE i.app_id = $1
@@ -425,9 +433,10 @@ async function inviteSummary(pool, { app, user }) {
  * rowSubtitle), for every project in the list at once: Map(appId ->
  * { links, joined }), over the viewer's own LIVE links (listInvites' live:
  * not turned off, not past its end, not used up, its maker still able to
- * grant it) and the people who joined through them. One query for the
- * whole list, never one per project. A project the viewer has no live link
- * for is absent.
+ * grant it) and the people who joined through them (as listInvites counts
+ * them: a follower now a member counts, however they got in). One query for
+ * the whole list, never one per project. A project the viewer has no live
+ * link for is absent.
  */
 async function linksOutFor(pool, appIds, userId) {
   const out = new Map();
@@ -437,8 +446,11 @@ async function linksOutFor(pool, appIds, userId) {
     `SELECT i.app_id, COUNT(*)::int AS links, COALESCE(SUM(r.joined), 0)::int AS joined
        FROM community_invites i
        LEFT JOIN LATERAL (
-         SELECT COUNT(*) FILTER (WHERE x.status = 'joined')::int AS joined
+         SELECT COUNT(*) FILTER (WHERE x.status = 'joined'
+                                   OR (x.status = 'queued' AND x.applied_at IS NULL AND m.user_id IS NOT NULL))::int AS joined
            FROM community_invite_redemptions x
+           LEFT JOIN community_members m
+             ON m.community_id = i.community_id AND m.user_id = x.user_id
           WHERE x.invite_id = i.id
        ) r ON TRUE
       WHERE i.app_id = ANY($1::int[]) AND i.created_by = $2

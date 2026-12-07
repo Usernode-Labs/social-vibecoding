@@ -717,9 +717,14 @@
       "schemaSha256": "16d80f35ea8101b5681d880da5b882933d072ef41fb52a5dbaf04a692ebbe7f2"
     },
     {
+      "id": "homeroom-bot-runs-live-cost",
+      "sha256": "36bd98585bacbdd2e4df6a4d974fe12d2fed635ff434ed4267829bd1ffca12ef",
+      "schemaSha256": "1be9a5127c524a13d14f4ed815f0cb5d8a148e6a5489d5ba90ec7674385cf327"
+    },
+    {
       "id": "invite-link-cleared",
       "sha256": "2c72791da2addc15ad1ff767d44a3239bb2fbb161158883d9affd042c852f4f9",
-      "schemaSha256": "b75c21ec846eb2db43853b084187b468f9cd40c96a8863a3e2e974172637cddc"
+      "schemaSha256": "95ffabedf9125146c49c30cda06b0a8fab77b3c2aaa49820915d8a6b17a7082a"
     }
   ]
 }

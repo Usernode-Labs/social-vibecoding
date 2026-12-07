@@ -164,6 +164,41 @@ function listWords(list) {
   return list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`;
 }
 
+// Versions compared as versions, not as text: runs of digits compare as
+// numbers, so 8.0.10 is newer than 8.0.9, and the rest as written, which
+// covers npm (8.0.2), Debian and Alpine (3.5.1-r0, 1:2.3-1+deb12u1) and
+// dotted browser releases. The shorter sequence is the lower one. Pure.
+function compareVersions(a, b) {
+  const left = String(a).match(/\d+|\D+/g) || [];
+  const right = String(b).match(/\d+|\D+/g) || [];
+  for (let i = 0; i < Math.min(left.length, right.length); i += 1) {
+    if (left[i] === right[i]) continue;
+    if (/^\d/.test(left[i]) && /^\d/.test(right[i])) {
+      const order = Number(left[i]) - Number(right[i]);
+      if (order) return order < 0 ? -1 : 1;
+      continue;
+    }
+    return left[i] < right[i] ? -1 : 1;
+  }
+  return left.length === right.length ? 0 : left.length < right.length ? -1 : 1;
+}
+
+// The one version to offer for an installed version: the newest published fix
+// among every advisory found, so the upgrade clears all of them. Offering a
+// list let the bot pick 7.5.24 for tar, which two further advisories did not
+// accept (#7420). One advisory may itself list a fix per release line
+// ("7.5.24, 8.0.0"), and the newest of those counts too. Pure.
+function highestFix(fixes) {
+  let best = null;
+  for (const fix of fixes) {
+    for (const version of String(fix).split(/,\s*/)) {
+      if (!version) continue;
+      if (best === null || compareVersions(version, best) > 0) best = version;
+    }
+  }
+  return best;
+}
+
 // What to upgrade, one line per installed version that has a published fix:
 // the public tier, which the bot's request on the board shows. The shared
 // evidence scrubber removes @mentions, so an npm scope is spelled out as
@@ -180,7 +215,7 @@ function upgradeLines(findings) {
   }
   const packageName = (name) => name.replace(/^@([^/]+)\//, 'npm scope $1, package ');
   return [...byVersion.values()].map((v) => `${listWords([...v.components].sort())}: ${packageName(v.package)} ${v.version}, `
-    + `upgrade to ${[...v.fixes].sort().join(' or ')} or later.`);
+    + `upgrade to ${highestFix(v.fixes)} or later.`);
 }
 
 const LISTED_ADVISORIES = 30;
@@ -203,7 +238,7 @@ function privateLines(findings) {
     const ids = [...v.ids].sort((a, b) => LEVELS.indexOf(b[1]) - LEVELS.indexOf(a[1]) || a[0].localeCompare(b[0]));
     const listed = ids.slice(0, LISTED_ADVISORIES).map(([id, severity]) => `${id} (${severity})`).join(', ');
     const more = ids.length > LISTED_ADVISORIES ? ` and ${ids.length - LISTED_ADVISORIES} more` : '';
-    const fix = v.fixes.size ? `fixed in ${[...v.fixes].sort().join(' or ')}` : 'no published fix';
+    const fix = v.fixes.size ? `fixed in ${highestFix(v.fixes)}` : 'no published fix';
     const until = v.until ? `; reviewed exception until ${v.until}` : '';
     return `${v.package} ${v.version} in ${listWords([...v.components].sort())}, ${fix}${until}: ${listed}${more}.`;
   });

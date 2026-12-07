@@ -77,6 +77,21 @@ export function requestPath(slug: string, issueNumber: number): string {
   return `#app/${encodeURIComponent(slug)}/dev/issues/${issueNumber}`;
 }
 
+/**
+ * The week after a push from services/building-time-live.js (#7484): the
+ * pushed week replaces what is shown, because it is the whole week with a
+ * running build's spend folded in. A demo week is never replaced, and a push
+ * without a `requests` array is ignored. The initial fetch may not have
+ * landed yet; the payload is enough on its own, so it still applies. Pure.
+ */
+export function pushedWeek(
+  prev: BuildingTimeWeek | null,
+  pushed: BuildingTimeWeek | null | undefined,
+): BuildingTimeWeek | null {
+  if (pushed && Array.isArray(pushed.requests) && !prev?.demo) return pushed;
+  return prev;
+}
+
 function demoAsked(): boolean {
   try {
     return new URLSearchParams(window.location.search).get('demo') === '1';
@@ -230,9 +245,25 @@ export function BuildingTime(): ReactNode {
       shown = visible;
     });
     sized.observe(el);
+    // #7484: a live build pushes the payer's whole week over the per-user
+    // socket (app.js turns it into this event). Apply it in place, so the
+    // figure moves while the section is open and a push that arrives before
+    // this section's first fetch still lands.
+    const pushed = (event: Event) => {
+      if (demoAsked()) return;
+      const week = (event as CustomEvent<BuildingTimeWeek | null>).detail;
+      if (!week || !Array.isArray(week.requests)) return;
+      setWeek((prev) => pushedWeek(prev, week));
+      if (week.resetsAt) {
+        const m = resetMoment('weekly', { at: week.resetsAt });
+        setReset({ ...m, utc: resetUtc('weekly', { at: week.resetsAt }) });
+      }
+    };
+    document.addEventListener('homeroom:building-time-changed', pushed);
     return () => {
       sized.disconnect();
       ctl?.abort();
+      document.removeEventListener('homeroom:building-time-changed', pushed);
     };
   }, []);
 

@@ -401,7 +401,8 @@ test('an opening that failed opens on what went wrong', async () => {
 // stays the bare link.
 test('Copy and Share on the invite pane add a short via tag to the link', () => {
   const src = read('frontend/src/features/app-context/invite-pane.tsx');
-  assert.match(src, /navigator\.clipboard\.writeText\(withVia\(url, 'copied'\)\)/);
+  // Through copyText's fallback chain, which copies the link itself (#7324).
+  assert.match(src, /await copyText\(withVia\(url, 'copied'\)\)/);
   assert.match(src, /url: withVia\(url, 'shared'\)/);
   assert.match(src, /value=\{url\}/, 'the link shown in the box is unchanged');
 });
