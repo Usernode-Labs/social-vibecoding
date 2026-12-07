@@ -5592,6 +5592,12 @@ async function messageThread(pool, { userId, conversationId, message }) {
   const { rows: [p] = [] } = await pool.query(
     `SELECT p.kind, p.state, p.result_ref, a.slug, a.name, p.about_kind, p.about_number,
             (SELECT f.issue_number FROM homeroom_bot_first_versions f WHERE f.app_id = p.app_id) AS first_issue,
+            EXISTS (
+              SELECT 1 FROM homeroom_bot_first_versions f
+                JOIN homeroom_bot_runs r ON r.app_id = f.app_id AND r.issue_number = f.issue_number
+                JOIN chat_sessions cs ON cs.id = r.proposal_session_id
+               WHERE f.app_id = p.app_id AND cs.status = 'merged' AND cs.live_at IS NOT NULL
+            ) AS first_live,
             (p.holds_bot AND p.hold_lifted_at IS NULL) AS holding,
             (SELECT r.metadata->'homeroomBot'->>'changeKind' FROM conversation_messages r
               WHERE r.id = p.root_message_id) AS change_kind,
@@ -5640,6 +5646,9 @@ async function messageThread(pool, { userId, conversationId, message }) {
     ? {
       kind: 'first_version', state: p.state, appSlug: p.slug, appName: p.name || p.slug,
       issueNumber: Number(p.first_issue) || null,
+      // #7495: its change merged and live, so the thread may make pages,
+      // screens and previews like any private thread about the project.
+      live: p.first_live === true,
     }
     : null;
   // And Earlier chat: what they and the bot said in Main Chat before threads.
