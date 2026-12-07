@@ -679,6 +679,43 @@ test("production has its own runners and data service: each holds only productio
     [production.RUNNER_NAME, production.DATA_NAME, `${production.RUNNER_NAME}-pods`, `${production.DATA_NAME}-pods`]);
 }));
 
+// An app verifies a guest's token with USERNODE_GUEST_JWT_PUBLIC_KEY, which
+// every container gets (app-identity-env.js). The runners never had it, so
+// on Wasm The Best Color took its guests for strangers and refused their
+// reads (7 Dec 2026). Both pools now get it from their own Secret, where
+// guests exist, and the runner hands it to every app.
+test("both pools' runners get the guest tokens' key, as every app container does, from their own Secret", () => withEnv({
+  ...ON_ENV, IFRAME_JWT_PUBLIC_KEY: 'identity-pem', USERNODE_JWT_PUBLIC_KEY: undefined,
+  EDGE_JWT_SECRET: 'wasm-guest-key-test-edge-secret-0123456789abcdef',
+}, () => {
+  const { wasmRunnerManifest, wasmIdentityKeys } = kubernetes._wasmManifestsForTest;
+  const platformJwt = require('../src/services/platform-jwt');
+  const jwt = require('jsonwebtoken');
+  const cfg = { generatedAppServiceAccount: 'social-generated-app', wasmRunnerImage: 'r@sha256:1', wasmRuntimeClass: 'kata' };
+  for (const [name, secret, isProduction] of [[previews.RUNNER_NAME, 'usernode-wasm-keys', false], [production.RUNNER_NAME, 'usernode-wasm-prod-keys', true]]) {
+    const env = new Map(wasmRunnerManifest({ namespace: 'social-apps', cfg, name, platformUrl: 'http://platform', production: isProduction })
+      .spec.template.spec.containers[0].env.map((e) => [e.name, e]));
+    assert.deepEqual(env.get('USERNODE_GUEST_JWT_PUBLIC_KEY').valueFrom.secretKeyRef, { name: secret, key: 'guest-pubkey', optional: true }, name);
+  }
+
+  // The Secrets' identity keys: the signed-in key, and the guest key that checks a guest token the gate signs.
+  const keys = wasmIdentityKeys();
+  assert.deepEqual(Object.keys(keys), ['identity-pubkey', 'guest-pubkey']);
+  assert.equal(keys['identity-pubkey'], 'identity-pem');
+  assert.equal(keys['guest-pubkey'], platformJwt.guestPublicKeyPem());
+  const claims = jwt.verify(platformJwt.signGuestToken({ appId: 7 }), keys['guest-pubkey'], { algorithms: ['ES256'] });
+  assert.equal(claims.guest, true);
+
+  // Where there are no guests (no edge secret: a staging copy), no key, and the runner starts without it, as an app's container does.
+  const saved = process.env.EDGE_JWT_SECRET;
+  delete process.env.EDGE_JWT_SECRET;
+  try {
+    assert.deepEqual(wasmIdentityKeys(), { 'identity-pubkey': 'identity-pem' });
+    delete process.env.IFRAME_JWT_PUBLIC_KEY;
+    assert.throws(() => wasmIdentityKeys(), /identity public key is not set/);
+  } finally { process.env.EDGE_JWT_SECRET = saved; }
+}));
+
 test("production's builds, setups and module reads go to production's runners with production's own token", () => withEnv({ ...ON_ENV, WASM_RUNNER_TOKEN: 't'.repeat(40) }, async () => {
   const token = production.runnerToken();
   assert.match(token, /^[0-9a-f]{64}$/);
