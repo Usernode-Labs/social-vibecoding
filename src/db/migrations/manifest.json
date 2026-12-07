@@ -727,9 +727,14 @@
       "schemaSha256": "99ffaa90f2eeeda77ea9326a5f3458d2b915d795707b697bc0cd593cc06b77b9"
     },
     {
+      "id": "wasm-production",
+      "sha256": "ce638634aa619c54a57ddcc1eb5b0fd81b5d8788d1a03d48ad203536066fad5a",
+      "schemaSha256": "6cfe7ef699e224c944a5502f5fcb08b0cdbbc4b3c32a3b2231e17b9d8f7de1f8"
+    },
+    {
       "id": "invite-link-cleared",
       "sha256": "2c72791da2addc15ad1ff767d44a3239bb2fbb161158883d9affd042c852f4f9",
-      "schemaSha256": "0c7cabd34210dee8ba9d2ebce413bd5d530134142f880bb34d7de096b7fcf121"
+      "schemaSha256": "d173f0c8d80f2ee8f8f93f803aaddc51d651a2984a35c8ae46129482ff0ff608"
     }
   ]
 }

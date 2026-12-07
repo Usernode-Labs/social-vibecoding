@@ -36,6 +36,7 @@ mod worker;
 mod workers;
 
 use anyhow::{Context, Result};
+use config::Side;
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::header::{HeaderName, HeaderValue};
@@ -46,14 +47,16 @@ use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use wasm_common::log;
 use wasm_common::pass::{now_s, Pass, PassKey, Scope};
+use wasm_common::{is_production_db, is_twin_db, log};
 
 const MAX_REQUEST_BODY: usize = 10 << 20;
 const MAX_SOURCE: usize = 20 << 20;
 
 struct State {
     cfg: config::Config,
+    /// The passes of this runner's side (`cfg.side`): the previews' key or
+    /// production's, never both (README.md, "Production").
     passes: PassKey,
     engine_id: String,
     modules: modules::Store,
@@ -161,6 +164,7 @@ fn compile_plugin(engine: &wasmtime::Engine, cfg: &config::Config) -> Result<(st
 
 async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
     let passes = PassKey::from_base64(&cfg.pass_pubkey)?;
+    let side = cfg.side;
     let engine = engine::compiler()?;
     let (plugin_compiled, engine_id) = compile_plugin(&engine, &cfg)?;
     let stylesheet_guest = match &cfg.stylesheet {
@@ -206,7 +210,7 @@ async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
             cpu_share: cfg.app_cpu_share,
             parent: std::process::id(),
             trap: cfg.seccomp_trap,
-            hooks: cfg.test_hooks,
+            hooks: hooks_on(cfg.test_hooks, side),
         },
         max: cfg.apps_max,
         idle: cfg.app_idle,
@@ -218,7 +222,7 @@ async fn serve(cfg: config::Config, cpus: Option<Vec<usize>>) -> Result<()> {
     let stylesheet = stylesheet_guest.map(|m| stylesheet::Maker::new(m, workers.clone(), cfg.stylesheet_cpu_limit, cfg.memory_bytes));
     let started = json!({
         "stylesheet": stylesheet.as_ref().map(|m| short(m.sha()).to_string()),
-        "port": port, "engine": engine_id, "workers": cfg.workers, "test_hooks": cfg.test_hooks, "module_url": cfg.module_url.is_some(),
+        "port": port, "engine": engine_id, "workers": cfg.workers, "test_hooks": hooks_on(cfg.test_hooks, side), "module_url": cfg.module_url.is_some(), "production": side == Side::Production,
         "warm": cfg.warm, "warm_budget_mb": cfg.warm_budget_bytes >> 20, "apps_max": cfg.apps_max, "spares": cfg.spares, "locked_down": lockdown::ENFORCED, "cpus": cpus,
     });
     let warm = warm::Pool::new(warm::Config { recycle_after: cfg.warm.max(1), idle: cfg.warm_idle, max: cfg.warm_max, per_module: cfg.warm_per_module, budget: cfg.warm_budget_bytes });
@@ -289,7 +293,7 @@ async fn route(state: Arc<State>, req: Request<hyper::body::Incoming>, peer: Soc
                 if ok { StatusCode::OK } else { StatusCode::SERVICE_UNAVAILABLE },
                 json!({
                     "ok": ok, "engine": state.engine_id, "modules": n, "module_bytes": bytes, "warm": warm, "warm_busy": busy, "warm_mb": warm_bytes >> 20, "streams": state.streams.count(),
-                    "apps": apps, "spares": spares, "requests": requests, "locked_down": lockdown::ENFORCED,
+                    "apps": apps, "spares": spares, "requests": requests, "locked_down": lockdown::ENFORCED, "production": state.cfg.side == Side::Production,
                 }),
             )
         }
@@ -413,8 +417,9 @@ async fn build(state: Arc<State>, req: Request<hyper::body::Incoming>) -> Res {
 
 // ---------------------------------------------------------------- the app's environment
 
-/// What the app finds in process.env: the platform's names, as a container gets them.
-fn app_env(state: &State, pass: &Pass) -> Map<String, Value> {
+/// What the app finds in process.env: the platform's names, as a container
+/// gets them. A production pass's app is in production, whatever it says.
+fn app_env(state: &State, pass: &Pass, side: Side) -> Map<String, Value> {
     let mut env = Map::new();
     if let Some(extra) = &pass.env {
         for (k, v) in extra {
@@ -423,6 +428,9 @@ fn app_env(state: &State, pass: &Pass) -> Map<String, Value> {
                 env.insert(k.clone(), Value::String(v.clone()));
             }
         }
+    }
+    if side == Side::Production {
+        env.insert("USERNODE_ENV".into(), Value::String("production".into()));
     }
     env.entry("USERNODE_ENV").or_insert_with(|| Value::String(state.cfg.app_env.clone()));
     env.insert("USERNODE_APP_ID".into(), Value::String(pass.app.to_string()));
@@ -437,13 +445,29 @@ fn app_env(state: &State, pass: &Pass) -> Map<String, Value> {
     env
 }
 
-fn pass_of(state: &State, req: &Request<hyper::body::Incoming>, scope: Scope) -> Result<(Pass, String), String> {
+fn pass_of(state: &State, req: &Request<hyper::body::Incoming>, scope: Scope) -> Result<(Pass, String, Side), String> {
     let raw = req.headers().get("x-usernode-pass").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let pass = state.passes.verify(&raw, now_s()).map_err(|e| e.to_string())?;
+    let side = state.cfg.side;
+    let pass = check_pass(&state.passes, side, &raw, now_s())?;
     if pass.scope != scope {
         return Err(format!("pass refused: its scope is not {}", if scope == Scope::Req { "req" } else { "setup" }));
     }
-    Ok((pass, raw))
+    Ok((pass, raw, side))
+}
+
+/// A pass, checked with this runner's one key. Each side's passes name only
+/// its own kind of database: a twin for the previews', an app's production
+/// database for production's. The two never overlap (`production_db_rule`),
+/// and the data service this runner's calls go to checks the same again
+/// with its own key. A pass of the other side does not check at all: this
+/// runner has no key for it.
+fn check_pass(key: &PassKey, side: Side, raw: &str, now: u64) -> Result<Pass, String> {
+    let pass = key.verify(raw, now).map_err(|e| e.to_string())?;
+    match side {
+        Side::Preview if !is_twin_db(&pass.db) => Err("pass refused: a preview pass names a twin database".into()),
+        Side::Production if !is_production_db(&pass.db) => Err("pass refused: a production pass names an app's production database".into()),
+        _ => Ok(pass),
+    }
 }
 
 /// A 'Q' frame payload: 'Q' + JSON head + "\n" + the body.
@@ -467,7 +491,7 @@ async fn setup(state: Arc<State>, req: Request<hyper::body::Incoming>) -> Res {
     if !bearer_ok(&state, &req) {
         return refuse(StatusCode::UNAUTHORIZED, "the runner token is required");
     }
-    let (pass, raw) = match pass_of(&state, &req, Scope::Setup) {
+    let (pass, raw, side) = match pass_of(&state, &req, Scope::Setup) {
         Ok(p) => p,
         Err(e) => return refuse(StatusCode::BAD_GATEWAY, &e),
     };
@@ -481,7 +505,7 @@ async fn setup(state: Arc<State>, req: Request<hyper::body::Incoming>) -> Res {
     };
     worker.ensure(&module);
     let t0 = Instant::now();
-    let head = json!({ "m": "SETUP", "u": "/", "h": [], "env": app_env(&state, &pass), "setup": true });
+    let head = json!({ "m": "SETUP", "u": "/", "h": [], "env": app_env(&state, &pass, side), "setup": true });
     let calls = Box::new(calls::Calls::new(
         raw,
         pass.db.clone(),
@@ -513,7 +537,7 @@ async fn setup(state: Arc<State>, req: Request<hyper::body::Incoming>) -> Res {
     let console: String = done.ended.stderr.chars().take(4000).collect();
     log::info(
         "setup",
-        json!({ "app": pass.app, "ses": pass.ses, "mod": short(&pass.module), "worker": worker.seq, "ok": ok, "statements": statements, "ms": ms, "error": error, "console": console }),
+        json!({ "app": pass.app, "ses": pass.ses, "production": side == Side::Production, "mod": short(&pass.module), "worker": worker.seq, "ok": ok, "statements": statements, "ms": ms, "error": error, "console": console }),
     );
     let mut v = json!({ "ok": ok, "statements": statements, "ms": ms });
     if let Some(e) = error {
@@ -568,6 +592,13 @@ fn test_hook(headers: &hyper::HeaderMap, hooks: bool) -> Option<&str> {
     headers.get("x-usernode-test").and_then(|v| v.to_str().ok())
 }
 
+/// Whether a request's test hooks may run: hooks on (WASM_TEST_HOOKS=1), and
+/// never on production's runners. The gate passes `x-usernode-test` through,
+/// as twins' test runs send it, so any visitor of a switched app could send it.
+fn hooks_on(hooks: bool, side: Side) -> bool {
+    hooks && side == Side::Preview
+}
+
 /// The kill-after-commit hook: the runner exits once a write has committed.
 fn kill_after_commit(headers: &hyper::HeaderMap, hooks: bool) -> bool {
     test_hook(headers, hooks) == Some("kill-after-commit")
@@ -578,7 +609,7 @@ const PROCESS_HOOKS: &[&str] = &["exit-process", "forbidden-open", "forbidden-re
 
 async fn app_request(state: Arc<State>, req: Request<hyper::body::Incoming>, peer: SocketAddr) -> Res {
     let t0 = Instant::now();
-    let (pass, raw) = match pass_of(&state, &req, Scope::Req) {
+    let (pass, raw, side) = match pass_of(&state, &req, Scope::Req) {
         Ok(p) => p,
         Err(e) => {
             log::warn("request refused", json!({ "reason": e, "path": req.uri().path() }));
@@ -611,8 +642,9 @@ async fn app_request(state: Arc<State>, req: Request<hyper::body::Incoming>, pee
     let claims = token.as_deref().and_then(|t| state.identity.check_request(t, pass.app));
     let user_id = claims.as_ref().and_then(|c| c.get("id")).cloned();
     let op = headers.get("x-usernode-op").and_then(|v| v.to_str().ok()).filter(|o| valid_op(o)).map(str::to_string);
-    let kill = kill_after_commit(headers, state.cfg.test_hooks);
-    let process_hook = test_hook(headers, state.cfg.test_hooks).filter(|h| PROCESS_HOOKS.contains(h)).map(str::to_string);
+    let hooks = hooks_on(state.cfg.test_hooks, side);
+    let kill = kill_after_commit(headers, hooks);
+    let process_hook = test_hook(headers, hooks).filter(|h| PROCESS_HOOKS.contains(h)).map(str::to_string);
     let ip = headers
         .get("x-forwarded-for")
         .and_then(|v| v.to_str().ok())
@@ -652,7 +684,7 @@ async fn app_request(state: Arc<State>, req: Request<hyper::body::Incoming>, pee
         }
     }
 
-    let mut head = json!({ "m": method.as_str(), "u": url, "h": hs, "ip": ip, "env": app_env(&state, &pass), "warm": warm_id.is_some() });
+    let mut head = json!({ "m": method.as_str(), "u": url, "h": hs, "ip": ip, "env": app_env(&state, &pass, side), "warm": warm_id.is_some() });
     if let (Some(t), Some(c)) = (&token, &claims) {
         head["tok"] = Value::String(t.clone());
         head["claims"] = c.clone();
@@ -793,6 +825,19 @@ mod tests {
         p.insert("x-usernode-test", "forbidden-open".parse().unwrap());
         assert_eq!(test_hook(&p, true), Some("forbidden-open"));
         assert_eq!(test_hook(&p, false), None);
+        // Never on a production pass, even with WASM_TEST_HOOKS=1: any
+        // visitor of a switched app could send the header.
+        assert!(hooks_on(true, Side::Preview));
+        assert!(!hooks_on(true, Side::Production));
+        assert!(!hooks_on(false, Side::Preview));
+        assert_eq!(test_hook(&p, hooks_on(true, Side::Production)), None);
+        assert!(!kill_after_commit(&h_kill(), hooks_on(true, Side::Production)));
+    }
+
+    fn h_kill() -> hyper::HeaderMap {
+        let mut h = hyper::HeaderMap::new();
+        h.insert("x-usernode-test", "kill-after-commit".parse().unwrap());
+        h
     }
 
     #[test]
@@ -807,6 +852,44 @@ mod tests {
         }
         h.insert("x-wasm-stylesheet-length", "2097152".parse().unwrap());
         assert_eq!(stylesheet_length(&h), Ok(Some(2 << 20)));
+    }
+
+    /// A runner takes only its own side's passes, and each side's passes
+    /// name only their own kind of database.
+    #[test]
+    fn passes_by_side() {
+        use base64::engine::general_purpose::STANDARD;
+        use base64::Engine as _;
+        use wasm_common::pass::{generate, sign};
+        let (preview_pk8, preview_pub) = generate().unwrap();
+        let (prod_pk8, prod_pub) = generate().unwrap();
+        let (other_pk8, _) = generate().unwrap();
+        let previews = PassKey::from_base64(&STANDARD.encode(&preview_pub)).unwrap();
+        let prod = PassKey::from_base64(&STANDARD.encode(&prod_pub)).unwrap();
+        let now = 1_800_000_000;
+        let pass = |db: &str| Pass { v: 1, app: 7, ses: 0, module: "a".repeat(64), db: db.into(), user: None, scope: Scope::Req, exp: now + 60, env: None };
+        let twin = "app_grocery_staging_s1_abcdef_w";
+
+        let p = check_pass(&previews, Side::Preview, &sign(&preview_pk8, &pass(twin)).unwrap(), now).unwrap();
+        assert_eq!(p.db, twin);
+        let p = check_pass(&prod, Side::Production, &sign(&prod_pk8, &pass("app_grocery")).unwrap(), now).unwrap();
+        assert_eq!(p.db, "app_grocery");
+
+        // The other side's passes do not check: a previews' runner has no
+        // production key, and production's runner no previews' key.
+        assert_eq!(check_pass(&previews, Side::Preview, &sign(&prod_pk8, &pass("app_grocery")).unwrap(), now), Err("bad pass signature".into()));
+        assert_eq!(check_pass(&prod, Side::Production, &sign(&preview_pk8, &pass(twin)).unwrap(), now), Err("bad pass signature".into()));
+        // A pass of the right key naming the other kind of database.
+        let e = check_pass(&previews, Side::Preview, &sign(&preview_pk8, &pass("app_grocery")).unwrap(), now).unwrap_err();
+        assert!(e.contains("a preview pass names a twin database"), "{e}");
+        let e = check_pass(&prod, Side::Production, &sign(&prod_pk8, &pass(twin)).unwrap(), now).unwrap_err();
+        assert!(e.contains("a production pass names"), "{e}");
+        // Any other key: refused by both.
+        assert_eq!(check_pass(&prod, Side::Production, &sign(&other_pk8, &pass("app_grocery")).unwrap(), now), Err("bad pass signature".into()));
+        // An expired production pass says so.
+        let mut old = pass("app_grocery");
+        old.exp = now - 1;
+        assert_eq!(check_pass(&prod, Side::Production, &sign(&prod_pk8, &old).unwrap(), now), Err("pass expired".into()));
     }
 
     #[test]

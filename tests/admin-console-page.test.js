@@ -178,6 +178,8 @@ test('the console island imports every admin module, console first', () => {
     // Test accounts: make, list and retire first-time-user test accounts.
     'admin-test-accounts',
     'admin-topochain', 'admin-users',
+    // Wasm runtime: the apps served from the Wasm runners, in production and as previews' twins.
+    'admin-wasm',
     // Welcome messages: the group and first message somebody let in gets.
     'admin-welcome-dm',
     // The workflow machines: problems, instances and timelines.

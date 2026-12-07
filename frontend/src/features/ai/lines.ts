@@ -109,6 +109,12 @@ export interface Line {
   ref?: string;
   /** The second line: its reason and its time, joined by a middle dot. */
   sub?: string;
+  /**
+   * 7 Dec 2026: how long ago it was made, as its second line says it ("5d
+   * ago"), said again after its number on the narrow row, which draws no
+   * second line ("R#7364 · 5d ago"). The Workshop's board rows set it.
+   */
+  when?: string;
   /** The one thing at the row's end. */
   end?: LineEnd;
   /** 1 Dec 2026: nobody is moving it (Not moving), for Waiting on someone's card line. */

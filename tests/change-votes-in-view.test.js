@@ -138,3 +138,67 @@ test('the change page takes its ask when it draws the Votes card, or hears one w
   const mount = read('frontend/src/features/dev-board/mount.ts');
   assert.match(mount, /showVotes: \(sessionId: number\) => askVotesInView\(sessionId\),/);
 });
+
+// 7 Dec 2026 (bug 03): a request opened at a change's Votes card was held by
+// two holds at once. The request's head held its top (holdTopInView) and the
+// change's section held its card; each put the scroller back on every scroll
+// for six seconds, about 200 writes, and the card's, listening second, won
+// every round. The door's ask is keyed by the change, so the head's guard did
+// not see it. One hold per scroller now: the card's takes over from the top's,
+// and a top hold that starts while the card's is on stands aside.
+test('bug 03: one hold per scroller; the card a door asked for takes over from the top', () => {
+  const { holdVotesInView, holdTopInView, HOLD_MS } = loadTsx(MODULE);
+  const timers = [];
+  const saved = { window: global.window, ResizeObserver: global.ResizeObserver };
+  global.window = {
+    setTimeout: (fn, ms) => { timers.push({ fn, ms }); return timers.length; },
+    clearTimeout: () => {},
+    scrollBy: () => { throw new Error('the thread scroller moves, not the page'); },
+  };
+  global.ResizeObserver = class { observe() {} disconnect() {} };
+  try {
+    const page = fakePage();
+    let top = 0;
+    let writes = 0;
+    Object.defineProperty(page.scroller, 'scrollTop', { get: () => top, set: (v) => { writes += 1; top = v; } });
+    Object.assign(page.scroller, { isConnected: true, ownerDocument: page.card.ownerDocument });
+
+    // The request's head holds its top first (request-head.tsx).
+    holdTopInView(page.scroller);
+    page.scroller.scrollTop = 30;
+    page.fire('scroll');
+    assert.equal(page.scroller.scrollTop, 0, 'the top is held');
+
+    // The change's section takes the door's ask: the card's hold takes over.
+    holdVotesInView(page.card);
+    assert.equal(page.scroller.scrollTop, 888, 'the card under the header');
+    assert.equal(page.listening('scroll'), 1, 'one hold listens to the scroller');
+    assert.equal(page.listening('wheel'), 1, 'and one waits for the reader');
+    // The thread's first load puts the scroller back at the top: the card's
+    // hold puts it right, and nothing puts it back at the top again.
+    writes = 0;
+    page.scroller.scrollTop = 0;
+    page.fire('scroll');
+    assert.equal(page.scroller.scrollTop, 888);
+    assert.equal(writes, 2, 'the load\'s write and one put-right, not a fight');
+
+    // A top hold that starts while the card's is on stands aside, and its
+    // release does not end the card's.
+    const late = holdTopInView(page.scroller);
+    page.scroller.scrollTop = 0;
+    page.fire('scroll');
+    assert.equal(page.scroller.scrollTop, 888, 'still the card');
+    late();
+    assert.equal(page.listening('scroll'), 1);
+
+    // Once the card's hold ends, the scroller is free for the next one.
+    assert.equal(timers[timers.length - 1].ms, HOLD_MS);
+    timers[timers.length - 1].fn();
+    assert.equal(page.listening('scroll'), 0, 'nothing left listening');
+    holdTopInView(page.scroller);
+    assert.equal(page.scroller.scrollTop, 0, 'a later page holds its top again');
+  } finally {
+    global.window = saved.window;
+    global.ResizeObserver = saved.ResizeObserver;
+  }
+});

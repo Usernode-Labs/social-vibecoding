@@ -303,9 +303,50 @@ test('#6245: a row pressed in an opened group keeps its place, and a live refres
     'a row that no longer needs you goes at once');
   assert.deepEqual(holdOrder([], drawn), [], 'an emptied list holds nothing');
 
+  // Executed, render by render (7 Dec 2026): the hook itself, under the
+  // pointer, under focus, and while a row of the card is open beside the list.
+  const { hookRunner } = require('./lib/hook-runner');
+  const runner = hookRunner();
+  const { useHeld } = loadTsx('frontend/src/features/ai/lists.tsx', { stubs: { react: runner.React } });
+  const keys = (out) => out.held.map((line) => line.key);
+  const rowsOf = (...ks) => ks.map((k) => (typeof k === 'string' ? { key: k } : k));
+  let out = runner.render(useHeld, rowsOf('a', 'b', 'c'));
+  assert.deepEqual(keys(out), ['a', 'b', 'c']);
+  out = runner.render(useHeld, rowsOf('c', 'a', 'b'));
+  assert.deepEqual(keys(out), ['c', 'a', 'b'], 'not in use, a card follows its rows');
+  out.handlers.onPointerEnter();
+  out = runner.render(useHeld, rowsOf('b', 'x', 'c', 'a'));
+  assert.deepEqual(keys(out), ['c', 'a', 'b', 'x'], 'the pointer on it: the order on screen, then what arrived');
+  out.handlers.onPointerLeave();
+  assert.deepEqual(keys(runner.result), ['b', 'x', 'c', 'a'], 'let go, it settles into the incoming order');
+  runner.result.handlers.onFocus({ relatedTarget: null });
+  out = runner.render(useHeld, rowsOf('a', 'c', 'b', 'x'));
+  assert.deepEqual(keys(out), ['b', 'x', 'c', 'a'], 'a row with keyboard focus holds it too');
+  out.handlers.onBlur({ relatedTarget: null });
+  assert.deepEqual(keys(runner.result), ['a', 'c', 'b', 'x']);
+  // Open beside the list (lit), a row holds its card with the pointer and
+  // focus gone; the card settles once nothing in it is open.
+  out = runner.render(useHeld, rowsOf('a', { key: 'c', lit: true }, 'b', 'x'));
+  out = runner.render(useHeld, rowsOf('x', 'b', { key: 'c', lit: true }, 'a', 'y'));
+  assert.deepEqual(keys(out), ['a', 'c', 'b', 'x', 'y'], 'a row open: the card keeps its order, what arrived follows');
+  out = runner.render(useHeld, rowsOf('x', 'b', 'c', 'a', 'y'));
+  assert.deepEqual(keys(out), ['x', 'b', 'c', 'a', 'y'], 'the panel shut: it settles');
+  // Touch lets go of the card before the click that opens the row, and the
+  // click both opens it and reorders the rows: the card keeps the order that
+  // was on screen, not the one the click brought.
+  out.handlers.onPointerEnter();
+  runner.result.handlers.onPointerLeave();
+  out = runner.render(useHeld, rowsOf('b', 'c', 'a', 'y', { key: 'x', lit: true }));
+  assert.deepEqual(keys(out), ['x', 'b', 'c', 'a', 'y'], 'opened by a tap, the row stays where it was pressed');
+  runner.unmount();
+
   const lists = read('frontend/src/features/ai/lists.tsx');
-  assert.match(lists, /const held = holding && drawn\.current \? holdOrder\(lines, drawn\.current\) : lines;/,
-    'Needs you holds its order, only while held');
+  assert.match(lists, /const holding = using \|\| lines\.some\(\(line\) => line\.lit\);/,
+    'in use, or with a row of it open');
+  assert.match(lists, /if \(holding && !drawn\) setDrawn\(onScreen\.current \|\| lines\.map\(\(line\) => line\.key\)\);/,
+    'from the order last on screen');
+  assert.match(lists, /const held = holding && drawn \? holdOrder\(lines, drawn\) : lines;/,
+    'a card holds its order, only while held');
   assert.match(lists, /onPointerEnter: start,\s+onPointerLeave: end,/, 'the pointer over the band holds it');
   assert.match(lists, /onFocus: \(e: React\.FocusEvent\) => \{ if \(!within\(e\.relatedTarget\)\) start\(\); \},/,
     'a row with keyboard focus holds it too');

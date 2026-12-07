@@ -5919,6 +5919,10 @@
     "text": "{{project}} · {{ref}}",
     "description": "The Homeroom bot tab's thread list, drawn as three bands: Needs you (what asks something of the person), In progress (being built, checked or waiting on somebody else) and Done (everything finished). The small line under a row's title where the list is narrow: the project's name ({{project}}) and the thread's number ({{ref}}, such as \"#6277\" or \"PR 7077\"), or \"Only you\" for a private thread."
   },
+  "ai.row.whereWhen": {
+    "text": "{{where}} · {{when}}",
+    "description": "The Workshop's task list: the small line under a row's title where the list is narrow. {{where}} is the row's number, with its project's name before it where the list names one (\"R#7364\", \"Homeroom · PR#7315\"); {{when}} is how long ago it was made, in the short form the row's wider second line uses (\"5d ago\", \"3h ago\")."
+  },
   "ai.row.closes": {
     "text": "Closes #{{number}}",
     "description": "The Homeroom bot tab's and the Workshop's task list: the second line of a row for a vote to close a request, naming the request ({{number}}) it would close, before the day."

@@ -92,6 +92,7 @@ async function deploy(config, {
   app, environment, sessionId, imageRef, env, dockerName,
   port = 3000, memory, cpus, labels, runtimeName = null, internalOnly = false,
   command = [], runAsUser = null, onRollout = null, attempt = null, servingAttempt = null, claim = 0,
+  asleepAt = null,
 }) {
   const previewPolicy = require('./platform-preview-data-policy');
   if (environment === 'staging' && app.slug === previewPolicy.PLATFORM_SLUG
@@ -183,6 +184,8 @@ async function deploy(config, {
     command, ...(runAsUser != null ? { runAsUser } : {}),
     ...(onRollout ? { onRollout } : {}),
     ...(attempt ? { attempt, servingAttempt, claim } : {}),
+    // A production container Wasm holds asleep (production-sleep.holdForDeploy).
+    ...(asleepAt != null ? { asleepAt } : {}),
   });
 }
 

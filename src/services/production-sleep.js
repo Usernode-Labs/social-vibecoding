@@ -4,6 +4,11 @@
 // Only documented exceptions stay awake. Missing activity keeps an app running. The web
 // process records access and asks app delivery to wake; only conductor work
 // changes Kubernetes. Two app.wake work slots bound wakes across replicas.
+//
+// An app served from Wasm (services/wasm-production.js) has its container
+// held asleep: hold() puts it to sleep whatever its activity, a deploy of it
+// leaves it asleep (holdForDeploy), a wake is refused while it is held, and
+// the sweep never wakes it. Its switch back to Node asks for the wake.
 const log = require('./logger');
 const { isHealth } = require('./gateway-activity');
 const { APP_SLEEP_LOCK } = require('./advisory-locks');
@@ -99,6 +104,15 @@ async function access(pool, appId, uri, { config = null, deps = {}, request = {}
   return { eligible: true, ready: !row?.asleep_at, waking: !health };
 }
 
+// A wake asked for an app that is asleep, without recording a use: its
+// switch back from Wasm to Node (services/wasm-production.js). A wake
+// refused meanwhile (wake_backoff) is asked again by the next visit.
+async function askWake(pool, appId, { deps = {} } = {}) {
+  const { rows: [row] } = await pool.query('SELECT asleep_at FROM app_runtime_sleep WHERE app_id = $1', [Number(appId)]);
+  if (row?.asleep_at) await requestWake(Number(appId), row.asleep_at, { deps });
+  return !!row?.asleep_at;
+}
+
 // One use of an app, written where the sweep reads it, and a wake asked for
 // when it is asleep. Returns its row, or undefined when it has none.
 async function recordUse(pool, appId, { deps, locks }) {
@@ -144,8 +158,10 @@ async function sweep(config, pool, { deps = {}, shouldStop = () => false } = {})
       WHERE a.status = 'running' AND a.self_hosted IS NOT TRUE AND a.runtime_kind = 'kubernetes'
       ORDER BY a.id`);
   const summary = { examined: rows.length, asleep: 0, waking: 0, skipped: 0 };
-  // Adding an exception or disabling sleep wakes existing sleepers too.
-  for (const app of rows.filter((a) => a.asleep_at && (p.excluded[a.id] || p.afterMs === 0)).slice(0, 10)) {
+  // Adding an exception or disabling sleep wakes existing sleepers too, but
+  // never one Wasm serves (its container is held asleep).
+  const held = await require('./wasm-production').heldIds(config, pool);
+  for (const app of rows.filter((a) => a.asleep_at && !held.has(Number(a.id)) && (p.excluded[a.id] || p.afterMs === 0)).slice(0, 10)) {
     if (shouldStop()) return summary;
     await requestWake(app.id, app.asleep_at, { deps }); summary.waking += 1;
   }
@@ -208,13 +224,18 @@ async function wake(config, pool, appId, { deps = {}, signal = null } = {}) {
   if (!policy(config).supported) return { status: 'skipped' };
   const kubernetes = deps.kubernetes || require('./kubernetes');
   const locks = deps.locks || require('../db/session-locks');
+  const wasmOn = require('./wasm-production').configured(config);
   const app = await locks.withSessionLock(pool, [APP_SLEEP_LOCK, Number(appId)], async () => {
     signal?.throwIfAborted();
     const { rows: [row] } = await pool.query(
-      `SELECT a.id, a.slug, a.runtime_name, s.asleep_at::text AS asleep_at, s.deployment_uid
+      `SELECT a.id, a.slug, a.runtime_name, s.asleep_at::text AS asleep_at, s.deployment_uid,
+              EXISTS (SELECT 1 FROM wasm_production w WHERE w.app_id = a.id AND w.runtime = 'wasm') AS on_wasm
          FROM apps a JOIN app_runtime_sleep s ON s.app_id = a.id
         WHERE a.id = $1 AND a.status = 'running' AND a.self_hosted IS NOT TRUE`, [appId]);
     if (!row?.asleep_at) return null;
+    // Wasm serves it: only its switch back to Node wakes it. Read under the
+    // lock, which the switch's wake is asked after.
+    if (row.on_wasm && wasmOn) return { held: true };
     const deployment = await kubernetes.readProductionForSleep(config, row, { waking: true });
     if (!deployment) throw new Error('The sleeping app runtime is missing or no longer owned');
     const result = await kubernetes.scaleProductionForSleep(config, deployment, 1);
@@ -223,6 +244,10 @@ async function wake(config, pool, appId, { deps = {}, signal = null } = {}) {
     return row;
   });
   if (!app) return { status: 'healthy' };
+  if (app.held) {
+    log.info('production-sleep', 'Wake refused: Wasm serves this app', { appId });
+    return { status: 'held' };
+  }
   // Requests must still be able to record activity and hear "waking" while
   // the pod starts. Holding the app lock here would exhaust decision timeouts.
   await kubernetes.waitForPreview(config, app.runtime_name, { timeoutMs: 4 * 60 * 1000 });
@@ -234,4 +259,59 @@ async function wake(config, pool, appId, { deps = {}, signal = null } = {}) {
   return { status: 'started' };
 }
 
-module.exports = { ANNOTATION, policy, isAsleep, access, idleAt, sweep, wake };
+/**
+ * Put the container of an app Wasm now serves to sleep, whatever its
+ * activity (services/wasm-production.js): its sleep recorded (kept if it
+ * already slept) and its Deployment at no replicas with the mark, behind
+ * the app gate, which is what sends its address to the runners. Under the
+ * app's sleep lock, so no use or wake is half-done meanwhile. Throws when it
+ * cannot; the switch's next run tries again.
+ */
+async function hold(config, pool, appId, { deps = {} } = {}) {
+  if (!policy(config).supported) throw new Error('Production sleep is not supported on this deploy');
+  const kubernetes = deps.kubernetes || require('./kubernetes');
+  const locks = deps.locks || require('../db/session-locks');
+  return locks.withSessionLock(pool, [APP_SLEEP_LOCK, Number(appId)], async () => {
+    const { rows: [app] } = await pool.query(
+      `SELECT a.id, a.slug, a.runtime_name FROM apps a
+        WHERE a.id = $1 AND a.status = 'running' AND a.self_hosted IS NOT TRUE AND a.runtime_kind = 'kubernetes'`, [appId]);
+    if (!app?.runtime_name) throw new Error('The app has no running Kubernetes runtime');
+    const deployment = await kubernetes.readProductionForSleep(config, app, { holding: true });
+    if (!deployment) throw new Error('Its runtime is missing, not the platform\'s, or not behind the app gate');
+    const { rows: [claimed] } = await pool.query(
+      `INSERT INTO app_runtime_sleep (app_id, last_request_at, asleep_at, runtime_name, deployment_uid)
+       VALUES ($1, now(), now(), $2, $3)
+       ON CONFLICT (app_id) DO UPDATE SET asleep_at = COALESCE(app_runtime_sleep.asleep_at, now()),
+         runtime_name = EXCLUDED.runtime_name, deployment_uid = EXCLUDED.deployment_uid
+       RETURNING asleep_at::text AS asleep_at`, [app.id, app.runtime_name, deployment.metadata.uid]);
+    if (isAsleep(deployment)) return { status: 'asleep' };
+    const outcome = await kubernetes.scaleProductionForSleep(config, deployment, 0, claimed.asleep_at);
+    if (outcome !== 'scaled') throw new Error(`The container was not put to sleep: ${outcome}`);
+    log.info('production-sleep', 'Production container held asleep for Wasm', { appId: app.id, runtimeName: app.runtime_name });
+    return { status: 'scaled' };
+  });
+}
+
+/**
+ * For a deploy of an app's production: when Wasm serves it and its container
+ * is held asleep, the time it went to sleep, so the deploy leaves it asleep
+ * (kubernetes.deployApplication `asleepAt`). null when the container may
+ * run: not on Wasm, or on Wasm with a container that was never put to sleep
+ * (hold() failed), which the deploy keeps running and the wasm-production
+ * job puts to sleep once the release is on Wasm too. Nothing is recorded
+ * here: a sleep row says which Deployment slept, which only hold() and the
+ * sweep know. Read fresh, under the app's sleep lock.
+ */
+async function holdForDeploy(config, pool, appId, { deps = {} } = {}) {
+  if (!require('./wasm-production').configured(config)) return null;
+  const locks = deps.locks || require('../db/session-locks');
+  return locks.withSessionLock(pool, [APP_SLEEP_LOCK, Number(appId)], async () => {
+    const { rows: [row] } = await pool.query(
+      `SELECT s.asleep_at::text AS asleep_at
+         FROM app_runtime_sleep s JOIN wasm_production w ON w.app_id = s.app_id AND w.runtime = 'wasm'
+        WHERE s.app_id = $1 AND s.asleep_at IS NOT NULL`, [Number(appId)]);
+    return row ? row.asleep_at : null;
+  });
+}
+
+module.exports = { ANNOTATION, policy, isAsleep, access, askWake, idleAt, sweep, wake, hold, holdForDeploy };
