@@ -762,10 +762,26 @@ export interface HomeroomBotReadyNow {
   canWithdraw?: boolean;
 }
 
-/** One read of the bot DM's cards: its activity cards and its ready cards. */
+/**
+ * 7 Dec 2026: a draft's proposal as it stands now, read with the same
+ * activity read and by the same rules (services/homeroom-bot-dm.js
+ * draftStates), keyed by the proposal's session id. `approve`: the reader's
+ * own Yes counts, is not in yet, and the change is ready for it;
+ * `checking`: its checks still run, so the card says so and holds Approve
+ * back.
+ */
+export type HomeroomBotDraftNow = Omit<HomeroomBotReadyNow, 'messageId'> & {
+  sessionId: number;
+  epoch: number | null;
+  approve: boolean;
+  checking?: HomeroomBotWaits;
+};
+
+/** One read of the bot DM's cards: its activity cards, its ready cards and its drafts' changes. */
 export interface HomeroomBotActivityRead {
   cards: HomeroomBotActivity[];
   ready: HomeroomBotReadyNow[];
+  drafts: HomeroomBotDraftNow[];
 }
 
 export interface ConversationMember extends ConversationUser {

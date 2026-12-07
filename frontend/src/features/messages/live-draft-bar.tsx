@@ -43,6 +43,9 @@ import { confirmAction } from '../../lib/confirm';
 import { stagingBridge } from '../staging/staging-bridge.js';
 import { stagingStore } from '../staging/staging-store.js';
 
+import * as api from './api';
+import { loadBotActivity, noteApprovedHere } from './bot-activity-store';
+
 /** The window event public/js/app.js turns a `live_draft_changed` frame into. */
 export const LIVE_DRAFT_EVENT = 'live-draft-changed';
 
@@ -493,11 +496,11 @@ export function LiveDraftWatch({ rootId, onDraft }: { rootId: number; onDraft?: 
 
 /** What a live draft's preview can do to it: Propose or Update proposal, and Discard draft. */
 export interface LiveDraftActs {
-  busy: 'propose' | 'update' | 'undo' | 'close' | null;
+  busy: 'propose' | 'update' | 'undo' | 'close' | 'approve' | null;
   /** Why the last of them failed, said on the header's line. */
   error: string | null;
   /** 4 Dec 2026: `undo` takes back the draft's newest change (its card in the thread, ./draft-changes-card.tsx). */
-  act: (what: 'propose' | 'update' | 'undo') => Promise<void>;
+  act: (what: 'propose' | 'update' | 'undo' | 'approve', approve?: { sessionId: number; epoch: number | null }) => Promise<void>;
   /** Asks first, then ends the draft (POST /api/live-drafts/:id/close). */
   discard: () => Promise<void>;
   /**
@@ -527,7 +530,28 @@ export function useLiveDraftActs(draft: LiveDraft | null): LiveDraftActs {
   const failed = (err: any) => {
     if (alive.current) setError(err?.said || t('messages:liveDraft.error'));
   };
-  const act = async (what: 'propose' | 'update' | 'undo') => {
+  const act = async (what: 'propose' | 'update' | 'undo' | 'approve', approve?: { sessionId: number; epoch: number | null }) => {
+    // 7 Dec 2026: the draft card's Approve is the ready card's own Yes, cast
+    // from this browser on the version in the vote; it shares the card's
+    // one-call-at-a-time busy and error.
+    if (what === 'approve') {
+      const sessionId = Number(approve?.sessionId);
+      if (!(sessionId > 0)) return;
+      setBusy('approve');
+      setError(null);
+      const epoch = approve?.epoch ?? null;
+      try {
+        const out = await api.approveChange(sessionId, epoch);
+        if (out.ok) {
+          noteApprovedHere(sessionId, epoch, out.goesLive || null);
+          await loadBotActivity();
+        } else if (out.stale) {
+          await loadBotActivity();
+          if (alive.current) setError(t('messages:bot.ready.line.updated'));
+        } else if (alive.current) setError(out.error);
+      } catch (err) { failed(err); } finally { if (alive.current) setBusy(null); }
+      return;
+    }
     if (!draft) return;
     setBusy(what);
     setError(null);
