@@ -5,6 +5,12 @@
  * project's page, where Join lives; joining there fires
  * sv:membership-changed, the store reads the pins back, and the card leaves
  * the list.
+ *
+ * The section draws from the first paint, with the placeholders it already
+ * has (the filter line, the Featured covers and four cards), so the bottom of
+ * Home is never blank while it loads. The pins only gate the real list: until
+ * they are known it is held back, so a joined or pinned community never
+ * flashes into it.
  */
 import { useEffect, useMemo, useState } from 'react';
 
@@ -14,6 +20,12 @@ import type { GuestApp } from '../guest/guest-data';
 import { CommunitiesToJoin, readDirectory } from './communities-to-join';
 import { homePinsStore } from './home-pins-store';
 import { useSettledHomeQuery } from './use-home-query';
+
+/**
+ * What the list leaves out before the pins are known: nothing, so the real
+ * list is never drawn without them (join or pin, then the community leaves).
+ */
+const EMPTY: ReadonlySet<string> = Object.freeze(new Set<string>());
 
 export function HomeJoin() {
   const pins = useStoreState(homePinsStore);
@@ -26,8 +38,9 @@ export function HomeJoin() {
   // (#6604 review). The two reads are independent, and waiting for the pins
   // meant that when the directory had already failed, the section still drew
   // its four loading placeholders until the pins settled, so a failed read
-  // looked like one still in flight. The section itself still draws only once
-  // the pins are in, because they decide which communities are left out.
+  // looked like one still in flight. The pins decide which communities are
+  // left out, so they gate the real list, not the section: it draws its
+  // placeholders from the first paint (7 Dec 2026).
   //
   // Only while Home is the screen on show (#6591). Home stays mounted behind
   // every other screen, so reading at mount meant every page load, wherever
@@ -55,12 +68,11 @@ export function HomeJoin() {
     ...pins.pins.map((p) => p.slug),
   ]), [pins.joined, pins.pins]);
 
-  if (!pins.ready) return <section id="home-join-section" className="px-3 pb-6" hidden />;
   return (
     <CommunitiesToJoin
-      apps={apps}
+      apps={pins.ready ? apps : null}
       failed={failed}
-      exclude={exclude}
+      exclude={pins.ready ? exclude : EMPTY}
       signedIn
       query={query}
       onRetry={() => { setApps(null); setAttempt((n) => n + 1); }}
