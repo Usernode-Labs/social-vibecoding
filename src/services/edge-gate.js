@@ -828,6 +828,20 @@ async function handleAccess(pool, req, res) {
       res.set('X-Usernode-Identity', guestToken(vis.appId));
     }
     if (viaKubernetesGate) {
+      // A production app served from Wasm (services/wasm-production.js):
+      // the runners, with a production pass naming its module and its
+      // production database. Its container is held asleep, so this is not a
+      // use of it and wakes nothing.
+      const served = isProduction ? await require('./wasm-production').servingFor(pool, vis.appId) : null;
+      if (served) {
+        res.set('X-Usernode-Upstream', require('./wasm-previews').RUNNER_NAME);
+        res.set('X-Usernode-Runtime', 'wasm');
+        res.set('X-Usernode-Pass', require('./wasm-production').signPass({
+          appId: vis.appId, moduleHash: served.mod, db: served.db, userId: identityFor, env: served.env,
+        }));
+        res.set('X-Usernode-Applink', chromelessUrl(slug));
+        return res.status(200).send('ok');
+      }
       if (isProduction) {
         const runtime = await require('./production-sleep').access(pool, vis.appId, uri, {
           request: { method, userAgent: req.headers['user-agent'], upgrade: ws },

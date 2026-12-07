@@ -18,6 +18,15 @@
 //! the app's code runs again, so an outside call is repeated and an answer
 //! built from the time or randomness may differ. `_ops` is created on first
 //! use and keeps a day.
+//!
+//! MODES. One binary, two deployments that never share a key. In preview
+//! mode (the default) a pass must name a twin database, and the service logs
+//! in as its `<db>_owner`. In production mode (WASM_DATA_MODE=production) a
+//! pass must name an app's production database, and the service logs in as
+//! that database's own Wasm login, `<db>_wasm`, which becomes `<db>_owner`
+//! as it connects (pool.rs): the container's login and password are never
+//! touched. Each deployment holds only its own pass key and secret, so a
+//! preview pass cannot even be checked by the production one.
 
 use crate::pool::{Held, Pools};
 use crate::sql::{self, TxControl};
@@ -27,7 +36,42 @@ use std::collections::{HashMap, HashSet};
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::{Arc, Mutex};
 use wasm_common::pass::{now_s, Pass, PassKey};
-use wasm_common::{is_twin_db, log};
+use wasm_common::{is_production_db, is_twin_db, log};
+
+/// Which databases this data service serves (WASM_DATA_MODE).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mode {
+    /// Twin databases on the preview server, as their `<db>_owner`.
+    Preview,
+    /// Apps' production databases on the main server, as their `<db>_wasm`.
+    Production,
+}
+
+impl Mode {
+    pub fn parse(v: Option<&str>) -> Result<Mode, String> {
+        match v.map(str::trim).filter(|v| !v.is_empty()) {
+            None | Some("preview") => Ok(Mode::Preview),
+            Some("production") => Ok(Mode::Production),
+            Some(other) => Err(format!("WASM_DATA_MODE must be preview or production, got {other:?}")),
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Mode::Preview => "preview",
+            Mode::Production => "production",
+        }
+    }
+
+    /// None when a pass of this mode may name `db`, else why not.
+    pub fn refuses(self, db: &str) -> Option<&'static str> {
+        match self {
+            Mode::Preview if !is_twin_db(db) => Some("its database is not a twin database"),
+            Mode::Production if !is_production_db(db) => Some("its database is not an app's production database"),
+            _ => None,
+        }
+    }
+}
 
 #[derive(Deserialize)]
 pub struct Req {
@@ -74,6 +118,7 @@ const OPS_PUT: &str = "INSERT INTO _ops (op, seq, reply) VALUES ($1, $2, $3) ON 
 
 pub struct Service {
     key: PassKey,
+    mode: Mode,
     pub pools: Arc<Pools>,
     passes: Mutex<HashMap<String, Pass>>,
     ops_ready: Mutex<HashSet<String>>,
@@ -84,8 +129,8 @@ fn err(e: impl std::fmt::Display) -> String {
 }
 
 impl Service {
-    pub fn new(key: PassKey, pools: Arc<Pools>) -> Self {
-        Service { key, pools, passes: Mutex::new(HashMap::new()), ops_ready: Mutex::new(HashSet::new()) }
+    pub fn new(key: PassKey, pools: Arc<Pools>, mode: Mode) -> Self {
+        Service { key, mode, pools, passes: Mutex::new(HashMap::new()), ops_ready: Mutex::new(HashSet::new()) }
     }
 
     /// The pass's claims, remembered until it expires (a check costs ~44 µs).
@@ -96,11 +141,7 @@ impl Service {
                 return Ok(p.clone());
             }
         }
-        let p = self.key.verify(pass, now).map_err(|e| e.to_string())?;
-        if !is_twin_db(&p.db) {
-            log::warn("pass refused", json!({ "reason": "not a twin database", "app": p.app, "ses": p.ses, "db": p.db }));
-            return Err("pass refused: its database is not a twin database".into());
-        }
+        let p = check_pass(&self.key, self.mode, pass, now)?;
         let mut m = self.passes.lock().unwrap();
         if m.len() > 50_000 {
             m.retain(|_, p| p.exp >= now);
@@ -115,7 +156,7 @@ impl Service {
             Ok(p) => p,
             Err(e) => {
                 self.pools.stats.refused.fetch_add(1, Relaxed);
-                if !e.contains("twin") {
+                if !e.contains("its database") {
                     log::warn("pass refused", json!({ "reason": e }));
                 }
                 return json!({ "e": e, "code": "pass" }).to_string();
@@ -340,4 +381,79 @@ async fn put(conn: &mut crate::pool::Conn, op: &str, seq: &str, reply: &str) -> 
     let st = conn.prepare(OPS_PUT).await?;
     let p = [sql::Text(Some(op.into())), sql::Text(Some(seq.into())), sql::Text(Some(reply.into()))];
     conn.client.execute(&st, &[&p[0], &p[1], &p[2]]).await
+}
+
+/// A pass checked against this service's one key, and its database against
+/// its mode. A refusal for the database is logged here, with the pass's app.
+pub fn check_pass(key: &PassKey, mode: Mode, pass: &str, now: u64) -> Result<Pass, String> {
+    let p = key.verify(pass, now).map_err(|e| e.to_string())?;
+    if let Some(why) = mode.refuses(&p.db) {
+        log::warn("pass refused", json!({ "reason": why, "mode": mode.name(), "app": p.app, "ses": p.ses, "db": p.db }));
+        return Err(format!("pass refused: {why}"));
+    }
+    Ok(p)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use base64::engine::general_purpose::STANDARD;
+    use base64::Engine as _;
+    use wasm_common::pass::{generate, sign, Scope};
+
+    fn pass(db: &str, exp: u64) -> Pass {
+        Pass { v: 1, app: 7, ses: 0, module: "a".repeat(64), db: db.into(), user: None, scope: Scope::Req, exp, env: None }
+    }
+
+    #[test]
+    fn modes() {
+        assert_eq!(Mode::parse(None), Ok(Mode::Preview));
+        assert_eq!(Mode::parse(Some("")), Ok(Mode::Preview));
+        assert_eq!(Mode::parse(Some("preview")), Ok(Mode::Preview));
+        assert_eq!(Mode::parse(Some(" production ")), Ok(Mode::Production));
+        assert!(Mode::parse(Some("copy")).is_err());
+        assert!(Mode::parse(Some("Production")).is_err());
+        assert_eq!(Mode::Preview.refuses("app_x_staging_s1_abcdef_w"), None);
+        assert!(Mode::Preview.refuses("app_x").is_some());
+        assert_eq!(Mode::Production.refuses("app_x"), None);
+        assert!(Mode::Production.refuses("app_x_staging_s1_abcdef_w").is_some());
+        assert!(Mode::Production.refuses("usernode").is_some());
+    }
+
+    /// The two deployments' keys are apart: neither checks the other's
+    /// passes, and each refuses the other's kind of database even with its
+    /// own key (a pass the platform should never sign).
+    #[test]
+    fn a_preview_pass_never_opens_a_production_database() {
+        let (preview_pk8, preview_pub) = generate().unwrap();
+        let (prod_pk8, prod_pub) = generate().unwrap();
+        let preview_key = PassKey::from_base64(&STANDARD.encode(&preview_pub)).unwrap();
+        let prod_key = PassKey::from_base64(&STANDARD.encode(&prod_pub)).unwrap();
+        let now = 1_800_000_000;
+        let twin = "app_grocery_staging_s1_abcdef_w";
+        let prod = "app_grocery";
+
+        // Each with its own key and its own kind of database.
+        assert_eq!(check_pass(&preview_key, Mode::Preview, &sign(&preview_pk8, &pass(twin, now + 60)).unwrap(), now).unwrap().db, twin);
+        assert_eq!(check_pass(&prod_key, Mode::Production, &sign(&prod_pk8, &pass(prod, now + 60)).unwrap(), now).unwrap().db, prod);
+
+        // A preview pass at the production service: another key, refused before its database is read.
+        for db in [twin, prod] {
+            let token = sign(&preview_pk8, &pass(db, now + 60)).unwrap();
+            assert_eq!(check_pass(&prod_key, Mode::Production, &token, now), Err("bad pass signature".to_string()), "{db}");
+        }
+        // A production pass at the preview service: the same.
+        for db in [twin, prod] {
+            let token = sign(&prod_pk8, &pass(db, now + 60)).unwrap();
+            assert_eq!(check_pass(&preview_key, Mode::Preview, &token, now), Err("bad pass signature".to_string()), "{db}");
+        }
+        // Even with the right key, the wrong kind of database is refused.
+        let e = check_pass(&preview_key, Mode::Preview, &sign(&preview_pk8, &pass(prod, now + 60)).unwrap(), now).unwrap_err();
+        assert!(e.contains("not a twin database"), "{e}");
+        let e = check_pass(&prod_key, Mode::Production, &sign(&prod_pk8, &pass(twin, now + 60)).unwrap(), now).unwrap_err();
+        assert!(e.contains("not an app's production database"), "{e}");
+        // The platform's own database never.
+        let e = check_pass(&prod_key, Mode::Production, &sign(&prod_pk8, &pass("usernode", now + 60)).unwrap(), now).unwrap_err();
+        assert!(e.contains("production database"), "{e}");
+    }
 }

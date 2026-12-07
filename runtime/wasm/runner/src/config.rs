@@ -11,6 +11,12 @@ pub struct Config {
     /// Where modules are fetched by hash (`GET {url}/<sha256>`); None: only modules built here.
     pub module_url: Option<String>,
     pub data_addr: String,
+    /// Production (README.md, "Production"): passes signed with the
+    /// production key, which only the production data service at
+    /// `prod_data_addr` serves. Both or neither: None, this runner refuses
+    /// production passes (they do not check against the previews' key).
+    pub prod_pass_pubkey: Option<String>,
+    pub prod_data_addr: Option<String>,
     pub jwt_public_key: Option<String>,
     pub guest_jwt_public_key: Option<String>,
     pub workers: usize,
@@ -106,12 +112,17 @@ impl Config {
         if epoch_ms == 0 {
             bail!("EPOCH_MS must be at least 1");
         }
+        if var("WASM_PROD_PASS_PUBKEY").is_some() != var("WASM_PROD_DATA_ADDR").is_some() {
+            bail!("WASM_PROD_PASS_PUBKEY and WASM_PROD_DATA_ADDR are set together, or neither");
+        }
         Ok(Config {
             port: num("PORT", 3000)?,
             pass_pubkey: var("WASM_PASS_PUBKEY").context("WASM_PASS_PUBKEY is not set")?,
             runner_token: var("WASM_RUNNER_TOKEN").context("WASM_RUNNER_TOKEN is not set")?,
             module_url: var("WASM_MODULE_URL").map(|u| u.trim_end_matches('/').to_string()),
             data_addr: var("WASM_DATA_ADDR").context("WASM_DATA_ADDR is not set")?,
+            prod_pass_pubkey: var("WASM_PROD_PASS_PUBKEY"),
+            prod_data_addr: var("WASM_PROD_DATA_ADDR"),
             jwt_public_key: pem("USERNODE_JWT_PUBLIC_KEY"),
             guest_jwt_public_key: pem("USERNODE_GUEST_JWT_PUBLIC_KEY"),
             workers: num("WORKERS", std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2))?.max(1),

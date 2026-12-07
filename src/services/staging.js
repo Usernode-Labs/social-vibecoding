@@ -1205,12 +1205,16 @@ async function rebuildProductionInner(config, app, options = {}) {
     // Likewise the app-groups env pair (#6669) — production only; a staging
     // container must not be able to change who decides.
     const groupsEnv = await appGroupsEnv.productionGroupsEnv(prodPool, app.id);
+    // Served from Wasm (services/wasm-production.js): the release goes to
+    // its container asleep, and the Wasm switch builds its module.
+    const asleepAt = await require('./production-sleep').holdForDeploy(config, prodPool, app.id);
     phase('deploy');
     watch?.start('deploy');
     const deployed = await applicationRuntime.deploy(config, {
       app,
       environment: 'production',
       imageRef: build.imageRef,
+      ...(asleepAt ? { asleepAt } : {}),
       dockerName: containerName,
       labels: /^[a-f0-9]{40}$/i.test(mainSha || '')
         ? { 'social.usernode.io/source-revision': mainSha.toLowerCase() } : {},

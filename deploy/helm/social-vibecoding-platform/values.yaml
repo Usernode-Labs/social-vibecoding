@@ -264,6 +264,17 @@ config:
   # WASM_DB_SECRET, and the infra policy that lets the runners reach the data
   # service. "off" builds no twin; switched projects build as any other.
   wasmPreviews: "off"
+  # Wasm in production, one app at a time (src/services/wasm-production.js,
+  # runtime/wasm/README.md "Production"): "on" serves the apps an admin lists
+  # from the runners, each with its own production database, while its
+  # container sleeps. Needs wasmPreviews "on" (the runners), appGate "on",
+  # production sleep, secrets.wasmProdPassKey and secrets.wasmProdDbSecret,
+  # wasmProdPgHost, and the infra policy for the production data service.
+  # Anything else puts every listed app back on Node.
+  wasmProduction: "off"
+  # The main database server's read-write address, which the production data
+  # service reaches (resolved once by the conductor). Empty: none.
+  wasmProdPgHost: ""
   wasmRuntimeClass: kata
   wasmRunnerReplicas: 2
   # Empty: the runner's own default, warm instances (an app's instance serves
@@ -446,6 +457,14 @@ secrets:
   # With the conductor on it is the conductor's alone (its own Secret, see
   # templates/secret.yaml): the web Pods ask it for every managed key.
   openrouterManagementApiKey: ""
+  # Wasm in production (config.wasmProduction): the production pass key
+  # (Ed25519, PKCS#8 PEM; never the previews' wasmPassKey), which every
+  # platform Pod holds, and the secret each switched app's Wasm login
+  # password derives from (32 characters at least; never wasmDbSecret),
+  # which with the conductor on is the conductor's alone. Supply both through
+  # encrypted external values.
+  wasmProdPassKey: ""
+  wasmProdDbSecret: ""
   # Optional Gmail sender credentials. Set all three in encrypted external values.
   gmailOauthClientId: ""
   gmailOauthClientSecret: ""

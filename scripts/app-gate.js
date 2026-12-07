@@ -667,6 +667,15 @@ function createGate({
           clearTimeout(answerTimer);
           upRes.once('end', endActivity);
           upRes.once('close', endActivity);
+          // A production app on Wasm keeps the chromeless rescue its
+          // container had (see proxy): a 401 to a top-level visit goes to
+          // the platform's view of it. A twin's answer names no applink.
+          const applink = String(decision.headers['x-usernode-applink'] || '');
+          if (upRes.statusCode === 401 && applink && isDocumentVisit(req)) {
+            upRes.resume();
+            res.writeHead(302, { location: `${applink}?path=${req.url}`, 'cache-control': 'no-store' });
+            return res.end();
+          }
           const out = cleanHeaders(upRes.headers);
           const robots = searchRobots.appHostRobots({ host: req.headers.host, url: req.url });
           if (robots) out['x-robots-tag'] = searchRobots.withRobots(out['x-robots-tag'], robots);

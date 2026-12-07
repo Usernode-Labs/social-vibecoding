@@ -564,6 +564,15 @@ async function dropDatabaseWith(dbName, { strict, execute, retry, server = PRIMA
   const role = ownerRoleName(dbName);
   if (!SAFE_IDENT.test(role)) return;
 
+  // An app's production database may have a Wasm login (wasmLoginName),
+  // which owns nothing: it goes before the owner it may become. Only a name
+  // a production pass may name has one (wasm-production.isProductionDb).
+  if (require('./wasm-production').isProductionDb(dbName) && SAFE_IDENT.test(wasmLoginName(dbName))) {
+    await execute(`DROP ROLE IF EXISTS ${wasmLoginName(dbName)}`).catch((err) => {
+      log.warn('db-manager', 'Failed to drop the Wasm login', { dbName, server, err: err.message });
+    });
+  }
+
   await execute(`DROP OWNED BY ${role} CASCADE`).catch(() => {});
   await execute(`DROP ROLE IF EXISTS ${role}`).catch((err) => {
     log.warn('db-manager', 'Failed to drop role (may still own objects in another DB)', {
@@ -715,6 +724,68 @@ async function setTwinOwnerPassword(dbName, password, { server }) {
   const role = ownerRoleName(dbName);
   if (!SAFE_IDENT.test(role)) throw new Error('setTwinOwnerPassword: unsafe role name');
   await adminExecutor(serverKey(server))(`ALTER ROLE ${role} LOGIN PASSWORD '${password}'`);
+}
+
+// Wasm in production (services/wasm-production.js): the production data
+// service's own login to an app's production database, `<db>_wasm`, with
+// the password it derives from the name (wasm-production.dbPassword). It
+// may connect to that database and become its owner role (the data service
+// sets `role` as it connects), and nothing else: it inherits nothing, so
+// until it becomes the owner it can read nothing, and it owns nothing. The
+// owner's own login and password, which the container uses, are never
+// touched. It is kept when the app goes back to Node (only passes the
+// platform signs for an app on Wasm reach the data service that knows its
+// password), and dropped with the database. On the main server, where
+// production databases are.
+const WASM_LOGIN_SUFFIX = '_wasm';
+
+function wasmLoginName(dbName) {
+  return `${dbName}${WASM_LOGIN_SUFFIX}`;
+}
+
+/**
+ * Pure: the statements that make (or make again) `<db>_wasm`, each
+ * idempotent, all in the maintenance database. A role of that name that is
+ * not such a login (it owns something, a database among them, is a member
+ * of another role, or holds an attribute a login here never has) is
+ * refused, never altered.
+ */
+function wasmLoginStatements(dbName, password) {
+  if (!/^[0-9a-f]{64}$/.test(String(password))) throw new Error('wasmLoginStatements: unexpected password shape');
+  const login = wasmLoginName(dbName);
+  const owner = ownerRoleName(dbName);
+  for (const name of [dbName, login, owner]) {
+    if (!/^[a-z_][a-z0-9_]{0,62}$/.test(name)) throw new Error(`wasmLoginStatements: unsafe name ${JSON.stringify(name)}`);
+  }
+  // A name long enough to cut the owner's short is not one a login is made for.
+  if (owner !== `${dbName}${ROLE_SUFFIX}`) throw new Error('wasmLoginStatements: the owner role name is cut short');
+  return [
+    `DO $$
+DECLARE
+  r RECORD;
+  owner_oid oid := (SELECT o.oid FROM pg_catalog.pg_roles o WHERE o.rolname = '${owner}');
+BEGIN
+  IF owner_oid IS NULL THEN RAISE EXCEPTION 'No role ${owner}'; END IF;
+  SELECT * INTO r FROM pg_catalog.pg_roles WHERE rolname = '${login}';
+  IF NOT FOUND THEN
+    CREATE ROLE ${login} LOGIN NOINHERIT PASSWORD '${password}';
+  ELSIF r.rolsuper OR r.rolcreaterole OR r.rolcreatedb OR r.rolreplication OR r.rolbypassrls
+     OR EXISTS (SELECT 1 FROM pg_catalog.pg_shdepend d
+                 WHERE d.refclassid = 'pg_catalog.pg_authid'::pg_catalog.regclass AND d.refobjid = r.oid AND d.deptype = 'o')
+     OR EXISTS (SELECT 1 FROM pg_catalog.pg_database d WHERE d.datdba = r.oid)
+     OR EXISTS (SELECT 1 FROM pg_catalog.pg_auth_members m WHERE m.member = r.oid AND m.roleid <> owner_oid) THEN
+    RAISE EXCEPTION 'The role ${login} exists and is not a Wasm login; it is left as it is';
+  ELSE
+    ALTER ROLE ${login} WITH LOGIN NOINHERIT PASSWORD '${password}';
+  END IF;
+END $$;`,
+    `GRANT ${owner} TO ${login} WITH INHERIT FALSE, SET TRUE`,
+    `GRANT CONNECT ON DATABASE ${dbName} TO ${login}`,
+  ];
+}
+
+async function ensureWasmLogin(dbName, password, { execute = null } = {}) {
+  for (const sql of wasmLoginStatements(dbName, password)) await (execute || execInDb)(sql);
 }
 
 function isPreviewSideDb(name) {
@@ -4079,6 +4150,9 @@ module.exports = {
   dropDatabase,
   cloneDatabase,
   setTwinOwnerPassword,
+  wasmLoginName,
+  wasmLoginStatements,
+  ensureWasmLogin,
   connectionUrl,
   // Per-preview connection ceiling (#1771).
   stagingConnectionLimit,
