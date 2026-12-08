@@ -26,6 +26,11 @@ intl = []
 [dependencies]
 anyhow = "1.0"
 javy-plugin-api = { version = "=7.1.0", features = ["json"] }
+# QuickJS allocates through Rust's allocator, which tells it each allocation's
+# real size: with its own allocator on wasm32-wasip1 it counts 8 bytes an
+# allocation, and its collection trigger (src/lib.rs, config) never fires.
+# The version is the one javy-plugin-api's rquickjs uses (Cargo.lock).
+rquickjs-core = { version = "=0.12.0", features = ["rust-alloc"] }
 serde = { version = "1.0", default-features = false, features = ["derive"] }
 serde_json = "1.0"
 

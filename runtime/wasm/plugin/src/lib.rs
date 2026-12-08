@@ -7,6 +7,11 @@
 //!
 //! - `__rows(rows, names, kinds)`: node-pg's row objects, built in compiled
 //!   code from the data service's rows (`rows.rs`).
+//! - QuickJS's own collection rule, which Javy's configuration leaves off:
+//!   garbage that refers to itself (Express's request and response, most app
+//!   objects) is freed once QuickJS's heap passes 1.5 times what the last
+//!   collection left, so a warm instance's memory stops growing with it
+//!   (`config`; README: "Warm instances").
 //! - A prelude evaluated here, so `javy init-plugin`'s snapshot holds it
 //!   loaded and every instance starts with it (README: "Intl"). Built twice:
 //!   the engine every app gets has localeCompare in Node's order and no
@@ -38,14 +43,19 @@ import_namespace!("javy-default-plugin-v4");
 #[cfg(feature = "intl")]
 import_namespace!("usernode-intl-plugin-v1");
 
-// Javy's default plugin's own configuration, unchanged.
+// Javy's default plugin's own configuration, with QuickJS's collection
+// trigger on: Javy sets it to usize::MAX, so QuickJS never collects by itself.
+// 256 KiB is QuickJS's own first threshold; after each collection QuickJS
+// sets the next at 1.5 times what is left. It counts real sizes because it
+// allocates through Rust's allocator (Cargo.toml, rquickjs-core).
 fn config() -> Config {
     // Read shared config JSON in from stdin (`javy init-plugin` runs this).
     let mut config = Config::default();
     config
         .text_encoding(true)
         .javy_stream_io(true)
-        .simd_json_builtins(true);
+        .simd_json_builtins(true)
+        .gc_threshold(256 * 1024);
 
     let mut config_bytes = vec![];
     let shared_config = match io::stdin().read_to_end(&mut config_bytes) {
