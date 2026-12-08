@@ -113,8 +113,10 @@ function heldFindings(s, reasons) {
   if (!reasons.includes('github_checks_failing') && !reasons.includes('github_stuck')) return [];
   const rec = s.merge_held_findings;
   if (!rec || typeof rec !== 'object' || !Array.isArray(rec.checks)) return [];
-  const head = normalizeSha(s.reviewed_head_sha) || normalizeSha(s.integration_head_sha);
-  if (!head || normalizeSha(rec.head) !== head) return [];
+  // Compared as the same string the machine stored (row.head), not as a sha.
+  const same = (v) => (typeof v === 'string' ? v.trim().toLowerCase() : '');
+  const head = same(s.reviewed_head_sha) || same(s.integration_head_sha);
+  if (!head || same(rec.head) !== head) return [];
   return rec.checks.filter((c) => c && typeof c === 'object' && typeof c.name === 'string').slice(0, FINDINGS_CHECKS)
     .map((c) => ({
       name: findingText(c.name),
