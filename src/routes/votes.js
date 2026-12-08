@@ -2954,6 +2954,7 @@ function mergedRowSelect(opts = null) {
            ${require('../services/integration').HELD_UNTIL_SQL} AS merge_held_until,
            ${require('../services/integration').HELD_AT_SQL} AS merge_held_at,
            ${require('../services/integration').HELD_SINCE_SQL} AS merge_held_since,
+           ${require('../services/integration').HELD_FINDINGS_SQL} AS merge_held_findings,
            -- An admin's force merge (services/merge-requirements.js
            -- FORCE_SQL): the change page reads its own row from here, so its
            -- Votes card can say the force skips the vote, and the force an

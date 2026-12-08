@@ -77,7 +77,7 @@ const BOOT_ORDER = [
   'seedStagingMergedPrs', 'seedStagingReportSnapshots', 'seedStagingSmallChangeTags',
   'seedStagingMyOpenPr', 'seedStagingAdminNoPr', 'seedStagingApproverNoPr',
   'seedStagingImportedPrProposal', 'seedStagingChecksAdvisoryCard', 'seedStagingExternalAgentProposal',
-  'seedStagingRestartEligibleMerge', 'seedStagingGithubChecksHold', 'seedStagingPlatformLimit',
+  'seedStagingRestartEligibleMerge', 'seedStagingGithubChecksHold', 'seedStagingGithubChecksFailing', 'seedStagingPlatformLimit',
   'seedStagingOtherUserProposal', 'seedStagingTopicScrollThreads', 'seedStagingGroupedFollowOns',
   'seedStagingArchiveProposalFixtures', 'seedStagingActiveSessions', 'seedStagingSharedSession',
   'seedStagingChangeBuiltForRequest', 'seedStagingChangeAlsoCloses', 'seedStagingDiscussionContext',
