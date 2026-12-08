@@ -896,14 +896,20 @@ carry most of them.
   (`#landing`, `#apps`; `features/guest/guest-discover.tsx` and
   `guest-home.tsx`) is the Round 2 signed-out designs' version H, drawn as
   the signed-in Home's version H is: the blue top bar (the landing's own
-  `#landing-header`, with the search that filters Open apps, How it works,
-  Sign in and Sign up), from 860px a see-through menu (Browse, Most active
-  this week, the people box, then How it works, Private communities and
-  Changelog), the hero "Apps you build together" on the soft sky with the
-  featured apps' cards fanned beside its words, Open apps
-  (`features/home/open-apps.tsx`, the kind choice shared with the menu),
-  "Like Wikipedia, but for apps", How it works in four steps, and the
-  footer (`home-footer.tsx`) with Come build with us. One block of
+  `#landing-header`, with the search that filters Open apps, and from 960px
+  a field, under it a magnifier that opens one; How it works, Sign in and
+  Sign up), from 860px a see-through menu that scrolls with the page
+  (Browse, Most active this week, the people box, then How it works and
+  Private communities), the hero "Apps you build together" on the soft sky
+  with a turning wheel of the apps' cards beside its words from 860px
+  (under them where the hero wraps; still under reduced motion), Open apps
+  (`features/home/open-apps.tsx`, the kind choice shared with the menu; on
+  a phone "Show more apps" in place of the pager, and the people and Most
+  active under it), "Like Wikipedia, but for apps", How it works as a demo
+  (`guest-demo.tsx`: a drawn window of the app, its caption and four parts;
+  four cards on a phone), and the footer (`home-footer.tsx`) with Come build
+  with us and the Changelog link. Build a new app's dashed "+" tile is the
+  signed-in Home's too, and takes the sun only under the pointer. One block of
   `public/css/app.css` ("THE SIGNED-OUT HOME, VERSION H") draws it from
   `--gh-*` tokens and the `--home-h-*` ones, in light and dark. Inside the
   Homeroom app the landing is still the whole story (`story.tsx`). The page

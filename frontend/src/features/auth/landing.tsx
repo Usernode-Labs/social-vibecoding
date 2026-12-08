@@ -90,7 +90,7 @@ import { cardCover, morph, projectHero } from '../guest/card-morph';
 import { GuestChangelog } from '../guest/changelog';
 import { GuestCommunities } from '../guest/guest-communities';
 import { GuestDiscover } from '../guest/guest-discover';
-import { GUEST_HOW_ID, GuestBarSearch, GuestHero, scrollToPart } from '../guest/guest-home';
+import { GUEST_APPS_ID, GUEST_HOW_ID, GuestBarSearch, GuestHero, scrollToPart } from '../guest/guest-home';
 import { guestSearchFrom, withGuestSearch } from '../guest/search-history';
 import { type GuestIntent, GuestProject } from '../guest/guest-project';
 import { type GuestApp, NEW_ACCOUNTS_WAIT, newAccountsWait, projectHash } from '../guest/guest-data';
@@ -1833,13 +1833,18 @@ export function LandingScreen() {
   // words are kept on Home's history entry, and Back brings this visit's.
   const [guestQuery, setGuestQuery] = useState('');
   const [guestSearchOpen, setGuestSearchOpen] = useState(false);
+  const guestQueryNow = useRef('');
   useEffect(() => {
-    const restore = () => setGuestQuery(guestSearchFrom(window.history.state));
+    const restore = () => { const q = guestSearchFrom(window.history.state); guestQueryNow.current = q; setGuestQuery(q); };
     restore();
     window.addEventListener('popstate', restore);
     return () => window.removeEventListener('popstate', restore);
   }, []);
   const changeGuestQuery = useCallback((value: string) => {
+    // The first letter typed brings Open apps, where the results are, to the
+    // top: the hero would otherwise hold them below the screen.
+    if (!guestQueryNow.current.trim() && value.trim()) scrollToPart(GUEST_APPS_ID);
+    guestQueryNow.current = value;
     setGuestQuery(value);
     try { window.history.replaceState(withGuestSearch(window.history.state, value), ''); } catch { /* History unavailable: search still works. */ }
   }, []);

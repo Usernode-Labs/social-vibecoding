@@ -250,8 +250,10 @@ test('Featured is a sideways row with its arrows, More apps a sheet of rows eigh
   assert.match(html, /data-home-h-next=""/);
   assert.match(html, /<ul class="home-h-list" data-home-h-list="">/);
   assert.equal(loadTsx('frontend/src/features/home/open-apps.tsx').OPEN_PAGE, 8);
-  // The page draws no aside of its own: the menu holds Most active and the people.
-  assert.match(html, /class="home-h-split home-h-split-solo"/);
+  // Its aside (the people, then Most active) is under More apps on a phone;
+  // from 860px the menu holds them and app.css hides it there.
+  assert.match(html, /class="home-h-split"/);
+  assert.match(read('public/css/app.css'), /\[data-guest-h\] \.home-h-aside \{ display: none; \}/);
   assert.doesNotMatch(html, /blur-\[|style="background/);
 });
 
@@ -855,16 +857,15 @@ test('version H\'s hero heads the signed-out Home: the headline, its sentence, B
     'Just for your group?', 'Make it private →',
     'Explore apps',
     'No account needed',
-    // On a phone, under the buttons (request #7268): the door to the public changelog.
-    'See what changed lately in the Changelog',
   ]);
   assert.match(html, /<section data-landing-story="" data-landing-story-compact="" data-guest-h-hero="" class="gh-hero" aria-labelledby="gh-hero-title">/);
   assert.match(html, /<h1 id="gh-hero-title" class="gh-hero-title">Apps you build together<\/h1>/);
   // Build an app is the one way to make an account here; Explore apps
   // scrolls to Open apps, and the private door is a link.
-  assert.match(html, /<button type="button" class="gh-pill gh-pill-sun" data-landing-story-start="">Build an app<\/button><a href="\/communities" class="gh-hero-small" data-landing-story-private="">/);
+  assert.match(html, /<button type="button" class="gh-pill gh-pill-sun" data-landing-story-start=""><svg class="gh-pill-plus"[^>]*>.*?<\/svg>Build an app<\/button><a href="\/communities" class="gh-hero-small" data-landing-story-private=""><span class="gh-hero-ask">Just for your group\?<br\/><\/span><u>Make it private →<\/u><\/a>/);
+  assert.match(html, /<svg class="gh-sparkle"[^>]*aria-hidden="true">/);
   assert.match(html, /<button type="button" class="gh-pill gh-pill-white" data-landing-story-explore="">Explore apps<\/button>/);
-  assert.deepEqual([...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map((m) => m[1]), ['/communities', '/changelog']);
+  assert.deepEqual([...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map((m) => m[1]), ['/communities']);
   assert.match(read(HOME), /onClick=\{\(\) => scrollToPart\(GUEST_APPS_ID\)\}/);
   assert.doesNotMatch(html, /data-landing-story-month/, 'no figures until the read brings them');
   // THIS MONTH, once the read has it: one pill over the headline.
@@ -872,14 +873,17 @@ test('version H\'s hero heads the signed-out Home: the headline, its sentence, B
   assert.match(lived, /<span class="gh-stat" data-landing-story-month=""><i aria-hidden="true"><\/i><span><strong>1,409<\/strong> changes · <strong>87<\/strong> contributors this month<\/span><\/span>/);
   const one = renderComponent(HOME, 'GuestHero', { apps: [], month: { changes: 1, contributors: 1 }, onStart() {} });
   assert.match(one, /<strong>1<\/strong> change · <strong>1<\/strong> contributor/);
-  // The featured apps fanned beside the words, an odd number so one stands
-  // in the middle; one with no picture is a pastel card with its icon. For the eye only.
-  const apps = ['a', 'b', 'c', 'd'].map((slug, i) => ({ slug, name: slug.toUpperCase(), featured: true, featured_order: i + 1, illustration_url: i ? null : '/p.webp' }));
+  // The wheel of apps beside the words, from five apps: the featured ones
+  // first; one with no picture is a pastel card with its icon. For the eye only.
+  const four = ['a', 'b', 'c', 'd'].map((slug, i) => ({ slug, name: slug.toUpperCase(), featured: true, featured_order: i + 1, illustration_url: i ? null : '/p.webp' }));
+  assert.doesNotMatch(renderComponent(HOME, 'GuestHero', { apps: four, month: null, onStart() {} }), /gh-deck/, 'too few for a wheel');
+  const apps = [...four, { slug: 'e', name: 'E', featured: true, featured_order: 5, illustration_url: null }];
   const deck = renderComponent(HOME, 'GuestHero', { apps, month: null, onStart() {} });
-  assert.match(deck, /<div class="gh-deck" aria-hidden="true">/);
-  assert.equal([...deck.matchAll(/class="gh-deck-card"/g)].length, 3);
-  assert.equal([...deck.matchAll(/class="gh-deck-plain"/g)].length, 2);
-  assert.match(read('public/css/app.css'), /@container \(min-width: 760px\) \{\s+\.gh-deck \{/, 'only where the hero holds it beside its words');
+  assert.match(deck, /<div class="gh-deck"><div class="gh-wheel" aria-hidden="true">/);
+  assert.equal([...deck.matchAll(/class="gh-wheel-card"/g)].length, 5);
+  assert.equal([...deck.matchAll(/class="gh-wheel-plain"/g)].length, 4);
+  assert.match(read(HOME), /const still = reducedMotion\(\);/, 'a still wheel under reduced motion');
+  assert.match(read('public/css/app.css'), /@media \(min-width: 860px\) \{\s+\.gh-deck \{ display: block;/, 'from 860px; under the words where the hero wraps');
   for (const file of ['sky.webp']) {
     assert.ok(fs.existsSync(path.join(__dirname, '..', 'public/brand/bg', file)), `${file} ships with the shell`);
   }
@@ -915,12 +919,17 @@ test('version H\'s hero heads the signed-out Home: the headline, its sentence, B
   assert.doesNotMatch(message('auth:signInSheet.email.lead'), /waitlist/i);
   assert.doesNotMatch(read(LANDING), /<GuestDiscover[^>]*\bwaitlist=/, 'the card that read it is gone');
 
-  // UNDER OPEN APPS: the Wikipedia line, then How it works in four steps,
-  // which the bar's and the menu's How it works scroll to.
+  // UNDER OPEN APPS: the Wikipedia line, then How it works as its demo (a
+  // drawn window, its caption and four parts; four cards on a phone), which
+  // the bar's and the menu's How it works scroll to.
   const how = renderComponent(HOME, 'GuestHow', {});
   assert.match(how, /<p class="gh-wiki-words">Like Wikipedia, but for <span class="gh-wiki-app">apps<\/span>\.<\/p>/);
   assert.match(how, /<section id="guest-how" class="gh-how" aria-labelledby="gh-how-title"/);
-  assert.equal([...how.matchAll(/<li class="gh-step">/g)].length, 4);
+  assert.match(how, /<a href="\/communities" class="gh-how-link">Private communities work the same way →<\/a>/);
+  assert.match(how, /<div class="gh-demo" data-guest-h-demo="">/);
+  assert.equal([...how.matchAll(/class="gh-demo-part"/g)].length, 4);
+  assert.equal([...how.matchAll(/<figure class="gh-dc gh-dc-\d"/g)].length, 4);
+  assert.match(read('frontend/src/features/guest/guest-demo.tsx'), /reducedMotion\(\)/, 'still under reduced motion');
   assert.match(read(LANDING), /data-guest-h-bar-how=""[^>]*onClick=\{\(\) => scrollToPart\(GUEST_HOW_ID\)\}/);
 });
 

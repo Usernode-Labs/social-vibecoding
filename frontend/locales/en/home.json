@@ -1163,6 +1163,10 @@
     "text": "{{from}}–{{to}} of {{total}}",
     "description": "Beside the list's heading in Home's Open apps section (version H, the signed-in Home's directory of public communities): which rows of the list this page shows, out of how many."
   },
+  "open.showMore": {
+    "text": "Show more apps",
+    "description": "Button at the foot of More apps on the signed-out Home on a phone (version H's Open apps): shows the next eight apps under the ones already listed. An arrow follows it."
+  },
   "open.none": {
     "text": "Nothing matches that yet.",
     "description": "Shown in Home's Open apps section (version H, the signed-in Home's directory of public communities) when the chosen kind or the search leaves no community."

@@ -5,23 +5,26 @@
  * together:
  *
  *   * GuestBarSearch, the search in the blue top bar (#landing-header on
- *     this page), which narrows the apps listed under it. On a phone it is a
- *     magnifying glass that opens the field over the bar;
- *   * GuestMenu, the Browse menu down the left from 860px: All and every
- *     kind of app the directory has (the same choice as Open apps' chips,
- *     which a phone shows instead), Most active this week, the month's
- *     figures, then How it works and Private communities;
- *   * GuestHero, "Apps you build together" on the sky, with Build an app
- *     (an account), Make it private, Explore apps and, from 860px, a fan of
- *     the featured apps' pictures;
+ *     this page), which narrows the apps listed under it. Under 960px (a
+ *     phone, a narrow window) it is a magnifying glass that opens the field
+ *     over the bar; typing brings Open apps, where the results are, to the top;
+ *   * GuestMenu, the Browse menu down the left from 860px, which scrolls with
+ *     the page: All and every kind of app the directory has (the same choice
+ *     as Open apps' chips, which a narrower page shows instead), Most active
+ *     this week, the month's figures, then How it works and Private
+ *     communities;
+ *   * GuestHero, "Apps you build together" on the sky with its sparkle, with
+ *     + Build an app (an account), Make it private, Explore apps and, from
+ *     860px, GuestWheel: the apps' pictures turning slowly on a wheel, the one
+ *     at the top saying how lively it is (still under reduced motion);
  *   * between Open apps (../home/open-apps.tsx, the signed-in Home's own)
  *     and the footer (../home/home-footer.tsx, the same): "Like Wikipedia,
- *     but for apps." and How it works, its four steps.
+ *     but for apps." and How it works, its demo (./guest-demo.tsx).
  *
  * Every colour is app.css's ("THE SIGNED-OUT HOME, VERSION H"), from the
  * signed-in Home's --home-h-* tokens and this page's own --gh-* ones.
  */
-import { type CSSProperties, type ReactNode, useEffect, useRef } from 'react';
+import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef } from 'react';
 
 import {
   BookOpenIcon,
@@ -31,11 +34,12 @@ import {
   GamepadIcon,
   HeartIcon,
   LockIcon,
-  NewspaperIcon,
   PencilLineIcon,
+  PlusIcon,
   QuestionCircleIcon,
   SearchIcon,
   SlidersIcon,
+  SparkleIcon,
   SquaresFourIcon,
   UserGroupIcon,
   XIcon,
@@ -43,11 +47,12 @@ import {
 
 import { RichMessage, useMessages } from '../../lib/i18n/react';
 import { reducedMotion } from '../../lib/reduced-motion';
-import { CHANGELOG_PATH, COMMUNITIES_PATH } from '../auth/story';
+import { COMMUNITIES_PATH } from '../auth/story';
 import type { MonthActivity } from '../auth/landing';
-import { MostActive, PeopleBox, mostActive } from '../home/open-apps';
+import { MostActive, PeopleBox, liveLine, mostActive } from '../home/open-apps';
 import { useSearchHint } from '../home/search-hint';
 import { featuredApps, presentCategories, type GuestApp } from './guest-data';
+import { GuestDemo } from './guest-demo';
 import { GuestIcon } from './guest-discover';
 
 /** The id Explore apps scrolls to: Open apps on this page. */
@@ -138,7 +143,7 @@ export function GuestBarSearch({ query, onQuery, open, onOpen }: {
   );
 }
 
-/** The Browse menu down the left of the page, from 860px. */
+/** The Browse menu down the left of the page, from 860px. It scrolls with the page. */
 export function GuestMenu({ apps, kind, onKind, month }: {
   apps: readonly GuestApp[];
   kind: string | null;
@@ -173,7 +178,8 @@ export function GuestMenu({ apps, kind, onKind, month }: {
             })}
           </nav>
         ) : null}
-        <MostActive apps={active} className="gh-menu-active" />
+        {/* Not a heading here: the menu comes before the hero's h1. */}
+        <MostActive apps={active} className="gh-menu-active" plainHeading />
         <PeopleBox month={month} />
         <nav className="gh-menu-foot" aria-label={t('auth:guest.h.how')}>
           <button type="button" className="gh-row" data-guest-h-how="" onClick={() => scrollToPart(GUEST_HOW_ID)}>
@@ -183,10 +189,6 @@ export function GuestMenu({ apps, kind, onKind, month }: {
           <a href={COMMUNITIES_PATH} className="gh-row">
             <LockIcon className="gh-row-icon" strokeWidth="1.7" aria-hidden="true" />
             <span className="gh-row-words">{t('auth:guest.h.private')}</span>
-          </a>
-          <a href={CHANGELOG_PATH} className="gh-row" data-landing-story-changelog="">
-            <NewspaperIcon className="gh-row-icon" strokeWidth="1.7" aria-hidden="true" />
-            <span className="gh-row-words">{t('auth:guest.h.changelog')}</span>
           </a>
         </nav>
       </div>
@@ -200,10 +202,144 @@ const TINTS = ['#e5f0fc', '#e8f3e2', '#fff6ac', '#fde7dc', '#ece8fb'];
 /** A count as the reader writes numbers (1,099). */
 const fmt = (n: number) => new Intl.NumberFormat(typeof document === 'undefined' ? undefined : document.documentElement.lang || undefined).format(n);
 
+/** The most cards the wheel carries, and the fewest it turns with. */
+const WHEEL_MAX = 14;
+const WHEEL_MIN = 5;
+
+/** The wheel's apps: the featured ones first (they have pictures), then the liveliest with an icon. */
+export function wheelApps(apps: readonly GuestApp[]): GuestApp[] {
+  const featured = featuredApps(apps);
+  const seen = new Set(featured.map((a) => a.slug));
+  const rest = mostActive(apps.filter((a) => !seen.has(a.slug) && (a.illustration_url || a.icon_url)), WHEEL_MAX);
+  return [...featured, ...rest].slice(0, WHEEL_MAX);
+}
+
+/**
+ * THE WHEEL, from 860px: the apps' cards on the rim of a large wheel that
+ * turns slowly (one card every 3.4s), each tilted to the rim, smaller and
+ * fainter towards the ends. The card at the top says how lively it is ("3
+ * changes live this week", or how many were active) in a bubble over it.
+ * The pointer over it pauses it; reduced motion draws it still. For the eye
+ * only: every app is in Open apps under it.
+ */
+export function GuestWheel({ apps }: { apps: readonly GuestApp[] }) {
+  const th = useMessages('home');
+  const root = useRef<HTMLDivElement>(null);
+  const cards = useMemo(() => wheelApps(apps), [apps]);
+  useEffect(() => {
+    const el = root.current;
+    if (!el || cards.length < WHEEL_MIN) return undefined;
+    const items = Array.from(el.querySelectorAll<HTMLElement>('.gh-wheel-c'));
+    const notes = items.map((i) => i.querySelector<HTMLElement>('.gh-wheel-note'));
+    const N = items.length;
+    let W = 0; let H = 0; let CW = 176; let CH = 208;
+    const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
+    const smooth = (x: number) => { const v = clamp(x, 0, 1); return v * v * v * (v * (v * 6 - 15) + 10); };
+    const wrap = (d: number) => { const v = ((d % N) + N) % N; return v > N / 2 ? v - N : v; };
+    const rtl = getComputedStyle(el).direction === 'rtl' ? -1 : 1;
+    const frame = (t: number) => {
+      const u = t / 3400;
+      const tt = t / 1000;
+      const R = Math.max(W * 1.45, 760);
+      for (let k = 0; k < N; k++) {
+        const d = wrap(k - u);
+        const ad = Math.abs(d);
+        const a = (d * (CW * 1.08)) / R;
+        const x = rtl * R * Math.sin(a);
+        const y = H * 0.5 - CH / 2 + R * (1 - Math.cos(a)) + 14;
+        const scale = 1 - Math.min(ad, 3) * 0.05;
+        const deg = rtl * a * 57.2958;
+        const e = items[k];
+        e.style.transform = `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,0) rotate(${deg.toFixed(3)}deg) scale(${scale.toFixed(4)})`;
+        e.style.opacity = (1 - smooth((Math.abs(x) - W * 0.48) / (W * 0.14))).toFixed(3);
+        e.style.zIndex = String(100 - Math.round(ad * 10));
+        e.style.setProperty('--dim', clamp((ad - 0.3) * 0.09, 0, 0.24).toFixed(3));
+        const note = notes[k];
+        if (note) {
+          const v = smooth(1 - (ad - 0.15) / 0.75);
+          note.style.opacity = v.toFixed(3);
+          note.style.transform = `translate3d(-50%,${(6 * (1 - v) + Math.sin(tt * 1.6 + k) * 2.5).toFixed(2)}px,0) rotate(${(-deg).toFixed(3)}deg) scale(${(0.94 + 0.06 * v).toFixed(4)})`;
+        }
+      }
+    };
+    const still = reducedMotion();
+    let clock = 0;
+    const size = () => {
+      W = el.clientWidth; H = el.clientHeight;
+      CW = Math.round(Math.max(118, Math.min(176, W * 0.235, H * 0.5)));
+      CH = Math.round(CW * 1.18);
+      el.style.setProperty('--cw', `${CW}px`);
+      el.style.setProperty('--ch', `${CH}px`);
+      frame(clock);
+    };
+    size();
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(size) : null;
+    ro?.observe(el);
+    if (still) return () => ro?.disconnect();
+    // It turns only while it is on screen, and eases to a stop under the pointer.
+    let hover = false; let seen = true; let raf = 0; let last = 0; let speed = 1;
+    const onEnter = () => { hover = true; };
+    const onLeave = () => { hover = false; };
+    el.addEventListener('pointerenter', onEnter);
+    el.addEventListener('pointerleave', onLeave);
+    const loop = (now: number) => {
+      const dt = last ? Math.min(64, now - last) : 16;
+      last = now;
+      speed += ((hover ? 0 : 1) - speed) * (1 - Math.exp(-dt / 220));
+      clock += dt * speed;
+      frame(clock);
+      raf = seen ? requestAnimationFrame(loop) : 0;
+    };
+    const io = typeof IntersectionObserver === 'function' ? new IntersectionObserver(([en]) => {
+      seen = en.isIntersecting;
+      if (seen && !raf) { last = 0; raf = requestAnimationFrame(loop); }
+    }) : null;
+    io?.observe(el);
+    raf = requestAnimationFrame(loop);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro?.disconnect();
+      io?.disconnect();
+      el.removeEventListener('pointerenter', onEnter);
+      el.removeEventListener('pointerleave', onLeave);
+    };
+  }, [cards]);
+  if (cards.length < WHEEL_MIN) return null;
+  return (
+    <div ref={root} className="gh-wheel" aria-hidden="true">
+      {cards.map((app, i) => {
+        const note = liveLine(app, th);
+        const live = (app.merged_week || 0) > 0;
+        return (
+          <div key={app.slug} className="gh-wheel-c">
+            <div className="gh-wheel-card" style={{ '--gh-tint': TINTS[i % TINTS.length] } as CSSProperties}>
+              {app.illustration_url ? (
+                <img src={app.illustration_url} alt="" loading="lazy" draggable={false} />
+              ) : (
+                <span className="gh-wheel-plain"><GuestIcon app={app} size="lg" /></span>
+              )}
+              <span className="gh-wheel-label"><GuestIcon app={app} size="sm" className="gh-wheel-icon" /><b>{app.name}</b></span>
+            </div>
+            {note ? (
+              <div className="gh-wheel-note">
+                <span className="gh-wheel-bubble">
+                  {live ? <span className="gh-wheel-check">✓</span> : <span className="gh-wheel-dot" />}
+                  <span>{note}</span>
+                </span>
+              </div>
+            ) : null}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 /**
  * The hero: the month's pill, the headline and its sentence, then the two
- * ways on, each with its small line under it. From 860px the featured apps'
- * pictures stand beside it on an arc, for the eye only.
+ * ways on, each with its small line under it, and the sparkle in the sky.
+ * From 860px the wheel of apps stands beside it (or under it, where the
+ * column is too narrow for both: H's hero wraps), for the eye only.
  */
 export function GuestHero({ apps, month, onStart, welcomeEmail = null }: {
   apps: readonly GuestApp[] | null;
@@ -213,13 +349,9 @@ export function GuestHero({ apps, month, onStart, welcomeEmail = null }: {
   welcomeEmail?: string | null;
 }) {
   const t = useMessages('auth');
-  // An odd number of cards, so one stands in the middle of the arc.
-  // A featured app with no picture is a pastel card with its icon on it, as H draws one.
-  const pictured = featuredApps(apps || []).slice(0, 7);
-  const deck = pictured.length % 2 ? pictured : pictured.slice(0, -1);
-  const mid = (deck.length - 1) / 2;
   return (
     <section data-landing-story="" data-landing-story-compact="" data-guest-h-hero="" className="gh-hero" aria-labelledby="gh-hero-title">
+      <SparkleIcon className="gh-sparkle" aria-hidden="true" />
       <div className="gh-hero-words">
         {welcomeEmail ? (
           <div className="gh-hero-welcome">
@@ -241,13 +373,16 @@ export function GuestHero({ apps, month, onStart, welcomeEmail = null }: {
         ) : null}
         <h1 id="gh-hero-title" className="gh-hero-title">{t('auth:guest.h.headline')}</h1>
         <p className="gh-hero-sub">{t('auth:guest.h.sub')}</p>
+        {/* Two pairs, a button over its small line. On a phone the two buttons
+            share one row and the two small lines the row under it. */}
         <div className="gh-hero-actions" data-landing-story-actions="">
           <span className="gh-hero-pair">
             <button type="button" className="gh-pill gh-pill-sun" data-landing-story-start="" onClick={onStart}>
+              <PlusIcon className="gh-pill-plus" strokeWidth="2.4" aria-hidden="true" />
               {t('auth:guest.h.build')}
             </button>
             <a href={COMMUNITIES_PATH} className="gh-hero-small" data-landing-story-private="">
-              {t('auth:guest.h.privateAsk')}<br /><u>{t('auth:guest.h.privateLink')} →</u>
+              <span className="gh-hero-ask">{t('auth:guest.h.privateAsk')}<br /></span><u>{t('auth:guest.h.privateLink')} →</u>
             </a>
           </span>
           <span className="gh-hero-pair">
@@ -257,37 +392,13 @@ export function GuestHero({ apps, month, onStart, welcomeEmail = null }: {
             <span className="gh-hero-small">{t('auth:guest.h.noAccount')}</span>
           </span>
         </div>
-        <a href={CHANGELOG_PATH} className="gh-hero-changelog">{t('auth:guest.changelog.link')}</a>
       </div>
-      {deck.length >= 3 ? (
-        <div className="gh-deck" aria-hidden="true">
-          {deck.map((app, i) => {
-            const d = i - mid;
-            return (
-              <span key={app.slug} className="gh-deck-card" style={{ '--d': d, '--ad': Math.abs(d), '--gh-tint': TINTS[i % TINTS.length] } as CSSProperties}>
-                {app.illustration_url ? (
-                  <img src={app.illustration_url} alt="" loading="lazy" draggable={false} />
-                ) : (
-                  <span className="gh-deck-plain"><GuestIcon app={app} size="lg" /></span>
-                )}
-                <span className="gh-deck-label"><GuestIcon app={app} size="sm" className="gh-deck-icon" /><span className="truncate">{app.name}</span></span>
-              </span>
-            );
-          })}
-        </div>
-      ) : null}
+      {apps && apps.length >= WHEEL_MIN ? <div className="gh-deck"><GuestWheel apps={apps} /></div> : null}
     </section>
   );
 }
 
-const STEPS = [
-  ['auth:guest.h.how.step1.title', 'auth:guest.h.how.step1.body'],
-  ['auth:guest.h.how.step2.title', 'auth:guest.h.how.step2.body'],
-  ['auth:guest.h.how.step3.title', 'auth:guest.h.how.step3.body'],
-  ['auth:guest.h.how.step4.title', 'auth:guest.h.how.step4.body'],
-] as const;
-
-/** "Like Wikipedia, but for apps.", then How it works and its four steps on the sky. */
+/** "Like Wikipedia, but for apps.", then How it works: its label, heading and sentence, and the demo. */
 export function GuestHow() {
   const t = useMessages('auth');
   return (
@@ -306,15 +417,7 @@ export function GuestHow() {
           </div>
           <a href={COMMUNITIES_PATH} className="gh-how-link">{t('auth:guest.h.how.private')} →</a>
         </div>
-        <ol className="gh-steps" aria-label={t('auth:guest.h.how.steps')}>
-          {STEPS.map(([title, body], i) => (
-            <li key={title} className="gh-step">
-              <span className="gh-step-n" aria-hidden="true">{i + 1}</span>
-              <b className="gh-step-title">{t(title)}</b>
-              <span className="gh-step-body">{t(body)}</span>
-            </li>
-          ))}
-        </ol>
+        <GuestDemo />
       </section>
     </>
   );

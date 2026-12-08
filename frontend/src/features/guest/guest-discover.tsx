@@ -62,6 +62,7 @@ import { useStoreState } from '../../lib/use-store-state';
 import { HomeFooter } from '../home/home-footer';
 import { OpenApps } from '../home/open-apps';
 import type { MonthActivity } from '../auth/landing';
+import { CHANGELOG_PATH } from '../auth/story';
 import { GUEST_APPS_ID, GuestFooterActions, GuestHow, GuestMenu } from './guest-home';
 import { CORNER_UNPIN, CommunityTileFace, MinusGlyph } from '../home/pinned-communities';
 import { devicePinsStore, loadDevicePins, toggleDevicePin } from './device-pins';
@@ -309,8 +310,8 @@ export function GuestDiscover({ apps, failed, hero, onRetry, signedIn = false, o
   const appTile = (app: GuestApp) => (
     <span key={app.slug} className="relative flex min-w-0 flex-col items-center gap-1.5 py-1 text-center" data-guest-pinned-app={app.slug}>
       <TryLink app={app} className="flex min-w-0 flex-col items-center gap-1.5 no-underline" onOpenInside={open} inside={signedIn}>
-        <GuestIcon app={app} size="md" />
-        <span className="max-w-full line-clamp-2 break-words text-[12.5px] font-semibold leading-[15px] text-zinc-800 dark:text-zinc-200">{app.name}</span>
+        <GuestIcon app={app} size="lg" className="gh-pin-icon" />
+        <span className="gh-pin-name">{app.name}</span>
       </TryLink>
       {/* #6389: the control's box is 44px so a finger finds it; the drawn
           badge stays 24px, centred where it was, so nothing about the tile
@@ -336,12 +337,14 @@ export function GuestDiscover({ apps, failed, hero, onRetry, signedIn = false, o
           <div className="gh-col">
             {hero}
 
+            {/* What this device pinned, drawn as the signed-in Home's Pinned apps:
+                a serif heading over a white card of tiles (app.css .gh-pins). */}
             {pinnedApps.length || pinnedCommunities.length ? (
-              <div className="gh-pins flex flex-col gap-2">
+              <div className="gh-pins">
                 {pinnedApps.length ? (
                   <section data-guest-pinned-apps="">
                     <h2 className="gh-pins-label">{th('home:grid.heading')}</h2>
-                    <div className="grid grid-cols-4 gap-x-1 gap-y-4 pt-2 md:grid-cols-8">
+                    <div className="gh-pins-card">
                       {pinnedApps.map((a) => appTile(a))}
                     </div>
                   </section>
@@ -349,11 +352,11 @@ export function GuestDiscover({ apps, failed, hero, onRetry, signedIn = false, o
                 {pinnedCommunities.length ? (
                   <section data-guest-pinned-communities="">
                     <h2 className="gh-pins-label">{th('home:communities.heading')}</h2>
-                    <div className="grid grid-cols-4 gap-x-1 gap-y-4 pt-2 md:grid-cols-8">
+                    <div className="gh-pins-card">
                       {pinnedCommunities.map((app) => (
                         <ProjectLink key={app.slug} slug={app.slug} className="flex min-w-0 flex-col items-center gap-1.5 rounded-2xl py-1 text-center no-underline" data-guest-pinned-community={app.slug}>
                           <CommunityTileFace slug={app.slug} name={app.name || app.slug} iconUrl={app.icon_url || null} iconEmoji={app.icon_emoji || null} iconColor={app.icon_color || null} />
-                          <span className="max-w-full line-clamp-2 break-words text-[12.5px] font-semibold leading-[15px] text-zinc-800 dark:text-zinc-200">{app.name}</span>
+                          <span className="gh-pin-name">{app.name}</span>
                         </ProjectLink>
                       ))}
                     </div>
@@ -393,8 +396,9 @@ export function GuestDiscover({ apps, failed, hero, onRetry, signedIn = false, o
                   query={q}
                   kind={kind}
                   onKind={setKind}
-                  aside={false}
                   sectionId={GUEST_APPS_ID}
+                  visitor
+                  month={month}
                   canCreate={!signedIn}
                   onCreate={start}
                   onRetry={onRetry}
@@ -406,7 +410,11 @@ export function GuestDiscover({ apps, failed, hero, onRetry, signedIn = false, o
           </div>
         </div>
       </div>
-      <HomeFooter id="guest-footer" actions={signedIn ? undefined : <GuestFooterActions onStart={start} />} />
+      <HomeFooter
+        id="guest-footer"
+        actions={signedIn ? undefined : <GuestFooterActions onStart={start} />}
+        small={<a href={CHANGELOG_PATH} data-landing-story-changelog="">{t('auth:guest.h.changelog')}</a>}
+      />
     </div>
   );
 }

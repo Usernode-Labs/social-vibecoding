@@ -4665,7 +4665,7 @@
       "path": "/?shot=anon#apps",
       "repeat": 3,
       "persona": "guest",
-      "expectSelector": "#auth-landing-screen:not(.hidden):not(:has([data-guest-retry])) :has(#landing-header [data-guest-search]) [data-guest-discover]:has(.wip-sort > select[data-home-join-sort] + .wip-sort-mark):not(:has([data-guest-try])) #guest-open-apps [data-home-join-lead] [data-guest-lead]",
+      "expectSelector": "#auth-landing-screen:not(.hidden):not(:has([data-guest-retry])):has(#landing-header [data-guest-search]) [data-guest-discover]:has(.wip-sort > select[data-home-join-sort] + .wip-sort-mark):not(:has([data-guest-try])) #guest-open-apps [data-home-join-lead] [data-guest-lead]",
       "allowConsoleErrors": true
     },
     {

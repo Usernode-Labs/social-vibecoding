@@ -256,8 +256,7 @@ test('the glyphs that do NOT prerender are the ones that render behind state', (
     //
     // Its "A private community" row drew LockIcon in the static document.
     // Since 8 Dec 2026 the signed-out Home's menu draws it again, on its
-    // Private communities row, as NewspaperIcon on Changelog, so both left
-    // this list (version H, signed out).
+    // Private communities row, so it left this list (version H, signed out).
     // ── The create dialog's rework took four paths OUT of this list, ──
     // ── and the make screen's More options put them back ─────────────
     //
@@ -275,6 +274,7 @@ test('the glyphs that do NOT prerender are the ones that render behind state', (
     // change beside Yes / No, drawn only once the run has a change open.
     'M4 9h10.5a5.5 5.5 0 0 1 0 11H11',
     'M9 14 4 9l5-5',
+    'M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z',
     'M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.347a1.125 1.125 0 010 1.972l-11.54 6.347a1.125 1.125 0 01-1.667-.986V5.653z',
     // ── #2718 moved paths across this line, in both directions ───────
     //

@@ -28,11 +28,12 @@ const LEGAL = [
 ] as const;
 
 /**
- * `id` and `actions` are the signed-out Home's (../guest/guest-home.tsx):
- * its own id, so the two footers are never one id twice in the document, and
- * its own buttons under the motto in place of Build an app.
+ * `id`, `actions` and `small` are the signed-out Home's
+ * (../guest/guest-home.tsx): its own id, so the two footers are never one id
+ * twice in the document, its own buttons under the motto in place of Build
+ * an app, and the changelog's link before the legal ones.
  */
-export function HomeFooter({ id = 'home-footer', actions }: { id?: string; actions?: ReactNode } = {}) {
+export function HomeFooter({ id = 'home-footer', actions, small }: { id?: string; actions?: ReactNode; small?: ReactNode } = {}) {
   const t = useMessages('home');
   const grid = useStoreState(gridStore);
   const canCreate = Boolean(grid.ready && grid.create);
@@ -62,6 +63,7 @@ export function HomeFooter({ id = 'home-footer', actions }: { id?: string; actio
         <div className="home-h-band-row home-h-band-small">
           <span>{t('home:foot.copyright')}</span>
           <nav aria-label={t('home:foot.legal')} className="home-h-band-legal">
+            {small}
             {LEGAL.map(([key, href]) => (
               <a key={key} href={href} target="_blank" rel="noopener noreferrer">{t(key)}</a>
             ))}
