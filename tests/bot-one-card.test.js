@@ -31,6 +31,7 @@ const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const LIVE = 'frontend/src/features/messages/bot-live-card.tsx';
 const QUESTION = 'frontend/src/features/messages/bot-question.tsx';
 const HEAD = 'frontend/src/features/messages/bot-head-card.tsx';
+const TRACK = 'frontend/src/features/messages/bot-track.tsx';
 const API = 'frontend/src/features/messages/api.ts';
 
 globalThis.window = {
@@ -110,6 +111,15 @@ test('the live card moves through the stages in the words every screen uses, wit
   const checking = draw(track({ work: at('checking'), step: 'checks' }));
   assert.match(checking, /data-bot-live="checking"/);
 
+  // 8 Dec 2026 (#7527): the card a filed plan leaves says the request was made.
+  const { FiledCardLine } = loadTsx(TRACK);
+  const foot = createElement(FiledCardLine, { builds: true, href: '#app/plant-pal/dev/issues/12', number: 12, project: 'Plant Pal' });
+  const justFiled = renderToHtml(createElement(LiveTrackCard, { track: track(), title: 'Dark mode', foot }));
+  assert.match(justFiled, /data-bot-filed-card="builds"/, 'at its foot');
+  assert.ok(justFiled.includes('Request #12 was created and Homeroom bot is working on it.'));
+  const liveSrc = read(LIVE);
+  assert.match(liveSrc, /filed && !ENDED_STAGES\.has\(track\.work\.stage\)/, 'never once the work has ended');
+
   const vote = draw(track({ work: at('up_for_vote'), step: 'vote', links: links({ proposal: '#app/plant-pal/dev/changes/7' }) }));
   assert.match(vote, /<a class="[^"]*bg-violet-600[^"]*" href="#app\/plant-pal\/dev\/changes\/7" data-bot-live-vote="">Vote<\/a>/,
     'the act, in the accent');
@@ -130,7 +140,7 @@ test('the live card moves through the stages in the words every screen uses, wit
 test('the card stands under the reply in place of the request\'s plain card, which stays until a track is read', () => {
   const row = read('frontend/src/features/messages/message-row.tsx');
   assert.match(row, /const objects = message\.objects\.filter\(\(object\) => !\(head && isHeadCard\(head, object\)\) && !isLiveCardObject\(liveWork, object\)\);/);
-  assert.match(row, /\{liveWork \? <BotLiveCard work=\{liveWork\} objects=\{message\.objects\} \/> : null\}/);
+  assert.match(row, /\{liveWork \? <BotLiveCard work=\{liveWork\} objects=\{message\.objects\} filed=\{botMeta\(message\)\?\.outcome\?\.state === 'filed'\} \/> : null\}/);
   const { BotLiveCard } = loadTsx(LIVE);
   const carried = { type: 'issue', appSlug: 'plant-pal', issueNumber: 12, available: true, title: 'Dark mode', subtitle: 'Plant Pal' };
   const html = renderToHtml(createElement(BotLiveCard, { work: { appSlug: 'plant-pal', issueNumber: 12 }, objects: [carried] }));

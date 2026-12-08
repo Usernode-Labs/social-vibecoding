@@ -4969,11 +4969,11 @@
   },
   "bot.words.filedExplainBuilds": {
     "text": "Request #{{number}} was created and Homeroom bot is working on it. Open <0>request #{{number}}</0> to see more details.",
-    "description": "One quiet line on a plan card in a private thread with Homeroom bot, after the person pressed Build it on a project Homeroom bot builds on. {{number}} is the new request's number; the linked words open the request's page, and <0> is that link."
+    "description": "One quiet line under the new card of a request filed from a private thread with Homeroom bot, on a project Homeroom bot builds on. {{number}} is the new request's number; the linked words open the request's page, and <0> is that link."
   },
   "bot.words.filedExplainWaits": {
     "text": "Request #{{number}} was created. It waits in {{project}}'s requests for the group. Open <0>request #{{number}}</0> to see more details.",
-    "description": "One quiet line on a plan card in a private thread with Homeroom bot, after the person pressed Build it on a project Homeroom bot does not build on. {{number}} is the new request's number and {{project}} the project's name; \"the group\" is the project's members. The linked words open the request's page, and <0> is that link."
+    "description": "One quiet line under the new card of a request filed from a private thread with Homeroom bot, on a project Homeroom bot does not build on. {{number}} is the new request's number and {{project}} the project's name; \"the group\" is the project's members. The linked words open the request's page, and <0> is that link."
   },
   "bot.words.filedLineBuilds": {
     "text": "Filed. I'll look at it now. How it goes shows on its page.",

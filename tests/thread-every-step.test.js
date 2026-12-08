@@ -183,7 +183,7 @@ const HEAD = { before: 'Here is what I would build on Sample Garden.', appName: 
 const PLAN_OFFER = { title: 'Night theme', steps: ['Add a Night theme switch to Settings', 'Darken every screen when it is on'], editor: true };
 
 test('the plan card: the request and its plan, with the buttons the plan allows', () => {
-  const { planOfferOf, planOfferState, planRequestHref, repeatsHeading, filedExplainId } = loadTsx(PLAN);
+  const { planOfferOf, planOfferState, planRequestHref, repeatsHeading } = loadTsx(PLAN);
   assert.deepEqual(plain(planOfferOf(offer({ planOffer: PLAN_OFFER }))), PLAN_OFFER);
   assert.equal(planOfferOf(offer({})), null, 'an offer sent before the plan card keeps its two buttons');
   assert.equal(planOfferOf(offer({ planOffer: PLAN_OFFER, kind: 'chat' })), null);
@@ -246,23 +246,12 @@ test('the plan card: the request and its plan, with the buttons the plan allows'
   assert.doesNotMatch(filed, /data-plan-offer="/);
   assert.match(filed, /data-plan-state="filed"/);
 
-  // #7527: a filed card says the request was made and the bot is on it, its number opening the request.
-  assert.equal(filedExplainId({ status: 'closed', appSlug: 'sample-garden', outcome: { state: 'filed', issueNumber: 12 } }), 'messages:bot.words.filedExplainBuilds');
-  assert.equal(filedExplainId({ status: 'closed', appSlug: 'sample-garden', appName: 'Sample Garden', outcome: { state: 'filed', issueNumber: 12, words: { code: 'filed_waits' } } }),
-    'messages:bot.words.filedExplainWaits');
-  assert.equal(filedExplainId({ status: 'closed', appSlug: 'sample-garden', outcome: { state: 'filed', issueNumber: 12, words: { code: 'filed_waits' } } }),
-    'messages:bot.words.filedExplainBuilds', 'no project name to put in the waiting line');
-  assert.equal(filedExplainId({ status: 'closed', outcome: { state: 'filed', issueNumber: 12 } }), null, 'no project to open');
-  assert.equal(filedExplainId({ status: 'closed', appSlug: 'sample-garden', outcome: { state: 'posted', issueNumber: 12 } }), null, 'only a filed card');
+  // 8 Dec 2026 (#7527): the filed plan card keeps its own settled line; the
+  // explainer with the link lives on the request's new card (messages-bot-track.test.js).
   assert.match(filed, /data-bot-outcome="filed"/);
-  assert.match(filed, /<a href="#app\/sample-garden\/dev\/issues\/12" class="font-semibold text-violet-700 hover:underline dark:text-violet-300" data-plan-offer-request="">request #12<\/a> to see more details\./);
-  assert.ok(filed.includes('Request #12 was created and Homeroom bot is working on it. Open '), 'the bot is working on it');
-  assert.doesNotMatch(filed, /Filed as request #12\./, 'the old line does not say the number twice');
-
-  const waits = card({ planOffer: PLAN_OFFER, status: 'closed', outcome: { state: 'filed', issueNumber: 12, words: { code: 'filed_waits', project: 'Sample Garden' } } });
-  assert.ok(waits.includes('Request #12 was created. It waits in Sample Garden'), 'it waits for the group');
-  assert.ok(waits.includes('requests for the group.'));
-  assert.match(waits, /<a href="#app\/sample-garden\/dev\/issues\/12"[^>]*data-plan-offer-request="">request #12<\/a>/);
+  assert.ok(filed.includes('Filed as request #12.'), 'the settled line says what it became');
+  assert.doesNotMatch(filed, /data-plan-offer-request/);
+  assert.doesNotMatch(filed, /was created and Homeroom bot is working on it/, 'the explainer is on the request\'s card');
   const replaced = card({ planOffer: PLAN_OFFER, status: 'closed', replaced: true });
   assert.ok(replaced.includes(`<p class="bot-plan-replaced" data-bot-plan-offer="" data-plan-state="replaced">${message('messages:planOffer.replaced')}</p>`));
   assert.doesNotMatch(replaced, /bot-plan-title/);
