@@ -19653,6 +19653,13 @@ async function seedStagingTopochain(pool, config) {
       // it, so the list shows the date alone. It is the row the change's
       // before/after shots point at; every other row here carries a real
       // time (or no precision at all, from the default source).
+      //
+      // base+15…base+17 (#7486) are the points-history times the change is
+      // about: two credits hours apart on one day, which used to read as one
+      // run's shared minute, and one credit whose action time was never
+      // recorded, which now shows its date alone instead of that minute.
+      // DATA ONLY: the History tab reads these rows as they are; the scorer
+      // never touches them.
       await pool.query(
         `INSERT INTO user_activities
            (id, user_id, season_event_id, activity_type, points, description,
@@ -19689,7 +19696,16 @@ async function seedStagingTopochain(pool, config) {
            (${base + 14}, $1, $2, 'partner_challenge', 100, 'Completed a partner challenge (staging demo).',
             '{"kind": "partner_challenge"}'::jsonb,
             (date_trunc('day', NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') - INTERVAL '2 days',
-            900500, 'api')
+            900500, 'api'),
+           (${base + 15}, $1, $2, 'COMMUNITY', 100, 'Joined a community',
+            '{"timestamp_precision": "instant", "measure": "COMMUNITY_JOINED", "fixture": "activity-times"}'::jsonb,
+            '2026-11-11T09:41:00.000Z', 900500, DEFAULT),
+           (${base + 16}, $1, $2, 'COMMUNITY', 100, 'Created an app for a community',
+            '{"timestamp_precision": "instant", "measure": "COMMUNITY_APP_CREATED", "fixture": "activity-times"}'::jsonb,
+            '2026-11-11T13:05:00.000Z', 900500, DEFAULT),
+           (${base + 17}, $1, $2, 'COMMUNITY', 100, 'Block production is on',
+            '{"timestamp_precision": "day", "measure": "BLOCK_PRODUCTION_ON", "fixture": "activity-times"}'::jsonb,
+            '2026-11-11T12:00:00.000Z', 900500, DEFAULT)
          ON CONFLICT (id) DO NOTHING`,
         [viewerId, EVENT_REGULAR_ID]
       );

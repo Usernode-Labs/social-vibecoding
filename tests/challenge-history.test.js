@@ -267,3 +267,47 @@ test('a challenge with no credits still lists under Done, with its points', () =
   assert.doesNotMatch(html, /<ul class="space-y-1">/, 'no empty list');
   assert.doesNotMatch(html, /id="tc-se-history-progress"/, 'no empty group');
 });
+
+// #7486: the History tab is the points list people read. A whole scorer run's
+// credits used to share its minute; each line now carries the time of the
+// action, and a credit whose time was never recorded shows its date alone.
+test('#7486: two credits hours apart draw two different times', () => {
+  const { view } = build({
+    challenges: [ch(1, 'Join a community', DONE)],
+    mine: new Map([[1, {
+      activities_total: 300,
+      activities: [
+        credit({ description: 'Joined a community', activity_at: '2026-11-11T09:41:00.000Z' }),
+        credit({ description: 'Created an app', activity_at: '2026-11-11T13:05:00.000Z' }),
+      ],
+    }]]),
+  });
+  const html = render(view);
+  const whens = [...html.matchAll(/data-activity-when=""[^>]*>([^<]+)</g)].map((m) => m[1]);
+  assert.equal(whens.length, 2);
+  assert.notEqual(whens[0], whens[1], 'the two credits show their own times');
+  for (const text of whens) assert.match(text, / · /);
+});
+
+test('#7486: a day-only credit draws its date alone, and its Credited line stays the same', () => {
+  const { view } = build({
+    challenges: [ch(1, 'Join a community', DONE)],
+    mine: new Map([[1, {
+      activities_total: 100,
+      activities: [credit({
+        description: 'Block production is on',
+        activity_at: '2026-11-11T12:00:00.000Z',
+        activity_time_precision: 'day',
+        credited_at: '2026-11-11T15:00:00.000Z',
+      })],
+    }]]),
+  });
+  const html = render(view);
+  const whens = [...html.matchAll(/data-activity-when=""[^>]*>([^<]+)</g)].map((m) => m[1]);
+  assert.equal(whens.length, 1);
+  assert.doesNotMatch(whens[0], / · /, 'the date alone, never the minute points were counted');
+  const day = new Intl.DateTimeFormat(undefined, { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })
+    .format(new Date('2026-11-11T15:00:00.000Z'));
+  assert.ok(html.includes(`>${message('leaderboard:history.credited', { day })}</time>`),
+    'the Credited line is unchanged');
+});
