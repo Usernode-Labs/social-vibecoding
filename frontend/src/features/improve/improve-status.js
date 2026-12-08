@@ -45,6 +45,9 @@ const ImproveStatus = {
       iconUrl: record.icon_url || null,
       iconEmoji: record.icon_emoji || null,
       iconColor: record.icon_color || null,
+      // Not yet the app's own record: the top bar takes no colour read off
+      // this one's icon (features/header/community-tint.ts).
+      pending: true,
     });
   },
 

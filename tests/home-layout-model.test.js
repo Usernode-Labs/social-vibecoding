@@ -211,10 +211,10 @@ test('the visible row budget is measured from the screen, floored and capped', (
   // output could never grow.
   assert.match(HOME, /cs\.gridAutoRows/);
   assert.match(HOME, /cs\.rowGap/);
-  // The grid's offset inside the scroller's CONTENT, less the parked search
-  // bar: the answer must not change as the viewer scrolls.
-  assert.match(HOME, /screen\.scrollTop/);
-  assert.match(HOME, /- resting;/);
+  // The grid's offset inside the scroller's CONTENT: the answer must not
+  // change as the viewer scrolls. Nothing is parked above it since 8 Dec 2026.
+  assert.match(HOME, /\+ \(pageScroll \? 0 : screen\.scrollTop\);/);
+  assert.doesNotMatch(HOME, /- resting;/);
   // A resize is the one thing that changes the budget, and it re-renders only
   // when a WHOLE row's worth of it changed.
   assert.match(HOME, /addEventListener\('resize'/);

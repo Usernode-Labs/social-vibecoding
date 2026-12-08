@@ -1666,7 +1666,11 @@ test('no declared check asks for the cards open; the board’s checks read its r
   // admin fixture the checks sign in as (#9115's is retired once its plan
   // builds). No check opened either request's page, so there was none to
   // fold them into. 674 leaves 206 slots.
-  checkCap.assertPinned(DAPP.tests.length, 674);
+  // 674 → 673: −1 (Home's search row is in view at every width, 8 Dec
+  // 2026). The check that pulled the parked row out by ?shot=home-search
+  // went: "Home feed renders with the app search bar" already reads the row.
+  // 673 leaves 207 slots.
+  checkCap.assertPinned(DAPP.tests.length, 673);
   // Every selector fits the runner's cap (app-manifest.js
   // MAX_TEST_SELECTOR_LEN): a longer one is cut mid-token and fails on every
   // build with "was not found".

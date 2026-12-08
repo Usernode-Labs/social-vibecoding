@@ -304,32 +304,53 @@ impl Calls {
                 let _ = ring::rand::SystemRandom::new().fill(&mut b);
                 (json!({ "bl": n }).to_string(), Some(Bytes::from(b)))
             }
-            "hash" => {
-                let alg = match s("a").as_str() {
-                    "sha1" => &digest::SHA1_FOR_LEGACY_USE_ONLY,
-                    "sha256" => &digest::SHA256,
-                    "sha384" => &digest::SHA384,
-                    "sha512" => &digest::SHA512,
-                    _ => return (json!({ "e": "Digest method not supported" }).to_string(), None),
-                };
-                let d = digest::digest(alg, body);
-                (json!({ "bl": d.as_ref().len() }).to_string(), Some(Bytes::copy_from_slice(d.as_ref())))
-            }
+            "hash" => match digest_of(&s("a"), body) {
+                Some(d) => (json!({ "bl": d.len() }).to_string(), Some(Bytes::from(d))),
+                None => (json!({ "e": "Digest method not supported" }).to_string(), None),
+            },
             "hmac" => {
-                let alg = match s("a").as_str() {
-                    "sha1" => hmac::HMAC_SHA1_FOR_LEGACY_USE_ONLY,
-                    "sha256" => hmac::HMAC_SHA256,
-                    "sha384" => hmac::HMAC_SHA384,
-                    "sha512" => hmac::HMAC_SHA512,
-                    _ => return (json!({ "e": "Invalid digest" }).to_string(), None),
-                };
                 let kl = (call.get("kl").and_then(Value::as_u64).unwrap_or(0) as usize).min(body.len());
-                let tag = hmac::sign(&hmac::Key::new(alg, &body[..kl]), &body[kl..]);
-                (json!({ "bl": tag.as_ref().len() }).to_string(), Some(Bytes::copy_from_slice(tag.as_ref())))
+                match hmac_of(&s("a"), &body[..kl], &body[kl..]) {
+                    Some(tag) => (json!({ "bl": tag.len() }).to_string(), Some(Bytes::from(tag))),
+                    None => (json!({ "e": "Invalid digest" }).to_string(), None),
+                }
             }
             other => (json!({ "e": format!("unknown host call {other:?}") }).to_string(), None),
         }
     }
+}
+
+/// A digest the guest's `crypto.createHash` asked for, or None for one the
+/// runner does not compute. md5 is there for what apps use it for (a stable
+/// pick from a seed, a cache key), never for security.
+fn digest_of(alg: &str, data: &[u8]) -> Option<Vec<u8>> {
+    let alg = match alg {
+        "md5" => return Some(<md5::Md5 as md5::Digest>::digest(data).to_vec()),
+        "sha1" => &digest::SHA1_FOR_LEGACY_USE_ONLY,
+        "sha256" => &digest::SHA256,
+        "sha384" => &digest::SHA384,
+        "sha512" => &digest::SHA512,
+        _ => return None,
+    };
+    Some(digest::digest(alg, data).as_ref().to_vec())
+}
+
+/// An HMAC the guest's `crypto.createHmac` asked for, as `digest_of`.
+fn hmac_of(alg: &str, key: &[u8], data: &[u8]) -> Option<Vec<u8>> {
+    let alg = match alg {
+        "md5" => {
+            use ::hmac::{KeyInit, Mac};
+            let mut mac = ::hmac::Hmac::<md5::Md5>::new_from_slice(key).ok()?;
+            mac.update(data);
+            return Some(mac.finalize().into_bytes().to_vec());
+        }
+        "sha1" => hmac::HMAC_SHA1_FOR_LEGACY_USE_ONLY,
+        "sha256" => hmac::HMAC_SHA256,
+        "sha384" => hmac::HMAC_SHA384,
+        "sha512" => hmac::HMAC_SHA512,
+        _ => return None,
+    };
+    Some(hmac::sign(&hmac::Key::new(alg, key), data).as_ref().to_vec())
 }
 
 /// An app state call (`k: "st"`): its place in the frame, the call, its body
@@ -607,6 +628,19 @@ mod tests {
         assert!(json_value(b"{\"a\":[1]}").is_ok());
         assert!(json_value(b"{bad").is_err());
         assert!(json_value(b"").is_err());
+    }
+
+    #[test]
+    fn digests_as_node_computes_them() {
+        let hex = |b: Vec<u8>| b.iter().map(|x| format!("{x:02x}")).collect::<String>();
+        assert_eq!(hex(digest_of("md5", b"abc").unwrap()), "900150983cd24fb0d6963f7d28e17f72");
+        assert_eq!(hex(digest_of("md5", b"").unwrap()), "d41d8cd98f00b204e9800998ecf8427e");
+        assert_eq!(hex(digest_of("sha256", b"abc").unwrap()), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert!(digest_of("md4", b"abc").is_none());
+        // RFC 2104's example.
+        assert_eq!(hex(hmac_of("md5", b"Jefe", b"what do ya want for nothing?").unwrap()), "750c783e6ab0b503eaa86e310a5db738");
+        assert_eq!(hex(hmac_of("sha256", b"Jefe", b"what do ya want for nothing?").unwrap()), "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
+        assert!(hmac_of("sha224", b"k", b"v").is_none());
     }
 
     #[test]

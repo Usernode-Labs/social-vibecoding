@@ -289,6 +289,28 @@ test('the declared check walks the reported flow and asserts the hub came back',
   assert.match(body, /'data-shot-tab-back', onPage \? \(shown\(\) \|\| 'none'\) : 'left'/);
 });
 
+// Issue #7520: the header's up target and the page's own parent rule say the
+// same thing, and an up target is never the page it stands on. With the new
+// Workshop on, All items is drawn as the Workshop, so the header's old
+// `litPlace` answer sent the arrow to the page it was already on.
+test('the header\'s up target agrees with the page\'s parent rule and is never the page itself (issue #7520)', () => {
+  const { upTarget } = loadTsx('frontend/src/features/nav-drawer/header-drawer.tsx');
+  const { pageParent, canonicalTab } = loadTsx('frontend/src/features/dev-board/workshop/workshop.tsx');
+  assert.equal(upTarget('all', true), canonicalTab(pageParent('all', true), true), 'the header and the page agree');
+  assert.equal(upTarget('all', true), 'status', 'the new Workshop goes up to the Hub');
+  for (const newWorkshop of [true, false]) {
+    for (const key of ['status', 'workshop', 'needs', 'all', 'plan', 'charter', 'discussion', 'posts', 'bot', 'c:onboarding']) {
+      const stands = canonicalTab(key, newWorkshop);
+      if (stands === 'status') {
+        assert.equal(upTarget(key, newWorkshop), 'status', `${key}: drawn as the Hub, its up is Home (handled before this)`);
+        continue;
+      }
+      assert.notEqual(canonicalTab(upTarget(key, newWorkshop), newWorkshop), stands,
+        `${key} (new Workshop ${newWorkshop}): a step up, never the same page`);
+    }
+  }
+});
+
 // ── 2. Up arrows ───────────────────────────────────────────────────────
 
 function stepBackHarness({ current, below, sameDocument = true, navigationApi = true }) {

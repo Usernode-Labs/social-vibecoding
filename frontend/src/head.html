@@ -494,6 +494,29 @@
     }());
   </script>
   <script>
+    // A project's colour on the top bar before the first paint (8 Dec 2026).
+    // From 768px a project's page wears its colour on the bar, which
+    // features/header/community-tint.ts publishes once the app view knows
+    // its project, a few hundred milliseconds into a reload: the bar was
+    // H's blue until then. That hook keeps the last colour it published for
+    // each project under this key, and a reload of the project's address
+    // puts it back on <html> at once.
+    (function () {
+      try {
+        var m = location.pathname.match(/^\/app\/([^\/?#]+)/) || location.hash.match(/^#app\/([^\/?]+)/);
+        if (!m) return;
+        var v = JSON.parse(localStorage.getItem('homeroom:project-bar:' + decodeURIComponent(m[1])) || 'null');
+        var hex = /^#[0-9a-f]{6}$/i;
+        if (!v || !hex.test(v.c) || !hex.test(v.d)) return;
+        var root = document.documentElement;
+        root.style.setProperty('--project-color', v.c);
+        root.style.setProperty('--project-color-dark', v.d);
+        root.setAttribute('data-project-color', '');
+        root.setAttribute('data-project-ink', v.ink === 'dark' ? 'dark' : 'light');
+      } catch (e) { /* storage blocked: the bar waits for the hook */ }
+    }());
+  </script>
+  <script>
     // Language first paint (frontend/locales/README.md). The document is
     // prerendered in English, and another language is applied after
     // hydration, once its pack has loaded. When this device last showed

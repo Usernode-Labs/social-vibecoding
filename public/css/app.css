@@ -7151,46 +7151,24 @@ html.first-paint-reserved #home-challenges-section.home-section-pending {
   align-self: start;
 }
 
-/* The feed body is a full-height flex COLUMN so the trailing sections can
-   be bottom-anchored on a tall screen.
-
-   min-height:100% (of the #home-screen scroller) does double duty:
-   - it guarantees the scroller can always be scrolled by at least the
-     hidden search bar's height, even with an empty "Your apps" — a short
-     page would otherwise leave the bar permanently on screen (the search
-     bar sits ABOVE this box inside the same scroller, so total content is
-     always barHeight + 100%, and Home._searchReveal parks the scroller at
-     barHeight);
-   - it makes this box exactly as tall as the visible feed at that resting
-     scroll position, which is what makes "anchored to the bottom of the
-     box" read as "anchored to the bottom of the page".
-
-   Height stays AUTO (min-height is only a floor), so nothing shrinks and
-   nothing clips once the content is taller than the viewport. The
-   safe-area padding keeps a bottom-anchored section off an iPhone's home
-   indicator; box-sizing:border-box means it eats into the 100% rather
-   than adding scroll. */
+/* The feed body is a flex column. It had a min-height of 100% for two jobs,
+   both gone: bottom-anchoring the trailing sections (they are widgets in the
+   grid now) and keeping a short page scrollable by the search row's height,
+   so the row could be parked (Home opens with the row in view since 8 Dec
+   2026). The safe-area padding keeps the last section off an iPhone's home
+   indicator. */
 .home-body-fill {
   display: flex;
   flex-direction: column;
-  min-height: 100%;
   /* #home-screen is the one screen root with no `.platform-safe-scroll`, so
      it reserves the tab bar's band here instead — same `max()`, same reason
      (see that utility near the top of this file). It matters more here than
-     anywhere else: the trailing sections are BOTTOM-ANCHORED to this box, so
-     under-reserving does not merely crop the last card, it parks Create and
-     Challenges permanently behind the bar. */
+     anywhere else: nothing else on Home clears the bar. */
   padding-bottom: max(var(--platform-tabs-h, 0px), var(--platform-safe-bottom));
   /* 4px, so the first label (its own `pt-4`) clears the header's notch by
      the 12px Workshop, Messages and Profile leave: the bar overlaps this
-     box by 8. It sits on #home-body, not the search bar, because the bar
-     parks by its own offsetHeight (home.js), and a taller bar would park
-     the gap away with it. */
+     box by 8. */
   padding-top: 4px;
-}
-html[data-browser-scroller="home-screen"] .home-body-fill {
-  /* The header overlaps its content by .5rem (its rounded lower edge). */
-  min-height: calc(100dvh - var(--browser-banner-h) - var(--platform-header-h) - var(--platform-safe-top) + .5rem);
 }
 
 /* The Workshop front page's three dots, travelling its path from the start
@@ -8077,15 +8055,13 @@ html:root .wip-sort > select:focus-visible { outline: 2px solid currentColor; ou
   padding: 0.75rem var(--wip-gutter) 0;
 }
 @media (min-width: 768px) { .wip-topbar { padding-top: 1.75rem; } }
-/* On a phone the row comes out from under the header when it is pulled down:
-   it keeps a clear step below the header's edge, which overlaps the top of
-   the row (asked 19 Nov 2026; the field stood 5px under it). */
+/* On a phone the row keeps a clear step below the header's edge, which
+   overlaps the top of the row (asked 19 Nov 2026; the field stood 5px under it). */
 @media (max-width: 767.98px) {
   html:root #home-search-bar > .wip-topbar { padding-top: var(--wip-topbar-pad-phone); }
   /* There the row is the field alone, the whole width (phone review, 23 Nov
-     2026): it waits under the header until pulled down, so New project is
-     the grid's last tile instead (home.js hasSideCard), as in the brand look,
-     and the field's words are no longer cut beside a button. */
+     2026): New project is the grid's last tile instead (home.js hasSideCard),
+     as in the brand look, and the field's words are not cut beside a button. */
   html:root #home-search-bar #home-new-project-top { display: none; }
   html:root #home-search-bar .wip-search { max-width: none; }
 }
@@ -13075,14 +13051,12 @@ html:root #communities-screen .cm-grid[data-cm-grid="joined"] :is(.cm-card-membe
   color: var(--text-muted);
 }
 
-/* THE PARKED SEARCH BAR IS TRANSPARENT (QA 2026-09-24 Q30c). Parking the
-   scroller at the bar's height does not take the bar off the screen on a
-   phone: the platform header is translucent (rgba(255,255,255,.5) over a
-   blur) and overlays the top of the scroller, so the parked bar sat right
-   under it and "Search your apps…" read through the Homeroom logo on every
-   load. Home._searchReveal already stamps whether the bar is showing
-   (data-revealed, half the bar or more); the bar simply fades with it. A
-   focused bar is never transparent, whatever its scroll position, so a
+/* A SEARCH ROW SCROLLED HALF AWAY IS TRANSPARENT (QA 2026-09-24 Q30c). A
+   header that is see-through overlays the top of the scroller, and a row
+   scrolled under it read through the logo. Home._searchReveal stamps whether
+   the row is showing (data-revealed, half the row or more); the row simply
+   fades with it. It is in view when Home opens, at every width, since the
+   phone's pull-down reveal went (8 Dec 2026). A focused row is never transparent, whatever its scroll position, so a
    keyboard focus can never leave the caret in an invisible field (the focus
    handler in home.js also scrolls it out, see _searchReveal.reveal). */
 #home-search-bar {
@@ -13105,9 +13079,7 @@ html:root #communities-screen .cm-grid[data-cm-grid="joined"] :is(.cm-card-membe
 /* NOTE: .home-bottom-anchor is gone with the two trailing sections it
    existed for ("Featured apps" and "Create an app", which pushed to the
    bottom of a short feed). Both are widgets in the grid now, so there is
-   nothing below the grid left to anchor. .home-body-fill above stays — its
-   min-height is what keeps the hidden search bar pullable on a short page,
-   which was always a separate job. */
+   nothing below the grid left to anchor. */
 
 /* Discover's rows and its phone pane (#apps) went with its screen (One
    Home, #6361): its directory is Home's Communities to join. */
@@ -36736,16 +36708,17 @@ html:root body #dev-workshop:has(> .dev-ws[data-ws-tab="all"][data-ws-list-split
 /* …AND ITS HEAD STANDS ON THE COLUMN'S TOP LINE (7 Dec 2026). The column
    beside the List begins 8px under the header (`.dev-ws-side`), and a
    thread's, a request's and a preview's head cards stand on that line, as
-   the bot tab's do. Pinned, the List's head comes to rest there too: the
-   header's foot (`--ws-pin-top`) and `--ws-head-gap`. At rest it stood 7px
-   lower, 15px under the header: the page sheet's 1px top line (`.dc-lift`),
-   #dev-body's 4px (THE ALL ITEMS BOARD STARTS SOONER) and the Workshop's 10px
-   column gap under the folded place bar. Beside a column the head rests
-   where it pins, so the three tops are one line before the List scrolls and
-   after. The List with no column beside it (under 1180px) keeps its 15px. */
+   the bot tab's do. Pinned, a head comes to rest there too: the header's
+   foot (`--ws-pin-top`) and the 8px line (`--ws-head-gap`, which only the
+   List declares, so the Board reads the 8px fallback here). At rest it stood
+   7px lower, 15px under the header: the page sheet's 1px top line
+   (`.dc-lift`), #dev-body's 4px (THE ALL ITEMS BOARD STARTS SOONER) and the
+   Workshop's 10px column gap under the folded place bar. Board and List both
+   rest where they pin now, with or without a column, so switching between
+   them no longer makes the page jump (#7521). */
 @media (min-width: 768px) {
-  html:root body:has(#platform-header .header-place-name) #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"][data-ws-list-split] .dev-ws-pane-head {
-    margin-block-start: calc(var(--ws-head-gap) - 1px - 4px - 10px);
+  html:root body:has(#platform-header .header-place-name) #dev-workshop .dev-ws[data-ws-tab="all"] .dev-ws-pane-head {
+    margin-block-start: calc(var(--ws-head-gap, 8px) - 1px - 4px - 10px);
   }
 }
 /* The page's gutter on the rail's side is the list's to place, as the bot
@@ -37042,6 +37015,9 @@ html:root #home-screen {
   --home-h-motto: rgb(18 26 14 / 0.4);
   --home-h-arrow-bg: #ffffff;
   --home-h-arrow-ink: #15140f;
+  --home-h-field: #ffffff;
+  --home-h-field-line: transparent;
+  --home-h-field-shadow: 0 1px 2px rgb(11 59 107 / 0.2);
   --home-h-serif: 'Source Serif 4', Georgia, 'Times New Roman', serif;
   background-color: var(--home-h-paper);
   background-image: radial-gradient(var(--home-h-dots) 0.7px, transparent 1px), radial-gradient(var(--home-h-dots-2) 0.6px, transparent 0.9px), var(--home-h-wash);
@@ -37080,6 +37056,9 @@ html:root.dark #home-screen {
   --home-h-motto: rgb(255 254 234 / 0.45);
   --home-h-arrow-bg: var(--dark-cream-fill);
   --home-h-arrow-ink: #15140f;
+  --home-h-field: rgb(255 254 234 / 0.08);
+  --home-h-field-line: rgb(255 254 234 / 0.16);
+  --home-h-field-shadow: 0 0 #0000;
 }
 /* Section labels are headings here: serif, sentence case, no highlighter. */
 html:root #home-screen .home-area-label > span:first-child,
@@ -37197,7 +37176,10 @@ html:root #home-screen .home-h-row > .home-h-ic { width: 44px; height: 44px; bor
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .home-h-row-members { font-size: 0.8125rem; color: var(--home-h-mut); white-space: nowrap; }
-@media (max-width: 479.98px) { .home-h-row-members { display: none; } }
+@media (max-width: 479.98px) {
+  .home-h-row-members { display: none; }
+  .home-h-pages { gap: 4px; padding-inline: 8px; }
+}
 .home-h-open {
   flex: none; height: 32px; padding: 0 14px; border-radius: 999px; display: inline-flex; align-items: center;
   font-size: 0.84375rem; font-weight: 500; color: var(--home-h-ink); box-shadow: inset 0 0 0 1px var(--home-h-line-strong);
@@ -37214,7 +37196,8 @@ html:root #home-screen .home-h-row > .home-h-ic { width: 44px; height: 44px; bor
 }
 .home-h-make:hover .home-h-make-plus { background: color-mix(in srgb, var(--home-h-sun) 88%, var(--home-h-sun-ink)); }
 .home-h-make-arrow { width: 18px; height: 18px; color: var(--home-h-mut); margin-inline-start: auto; }
-.home-h-pages { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; padding: 12px; border-top: 1px solid var(--home-h-line); }
+.home-h-pages { display: flex; align-items: center; justify-content: center; flex-wrap: nowrap; gap: 6px; padding: 12px; border-top: 1px solid var(--home-h-line); }
+.home-h-page-gap { display: inline-flex; align-items: center; justify-content: center; min-width: 14px; height: 36px; color: var(--home-h-mut); font-size: 0.875rem; font-weight: 600; }
 .home-h-page, .home-h-page-step {
   height: 36px; min-width: 36px; padding: 0 12px; border: 0; border-radius: 18px; cursor: pointer;
   background: transparent; color: var(--home-h-ink); font: inherit; font-size: 0.875rem; font-weight: 500;
@@ -37298,25 +37281,15 @@ html:root.dark .home-h-band-logo { filter: invert(0.9); }
 @media (max-width: 767.98px) {
   html:root #home-screen .home-main:has(> #home-footer) { padding-bottom: 0; }
 }
-/* The bar's search and New project are drawn only from 768px, beside the menu (below). */
-.header-h-tools { display: none; }
-.header-h-find { display: none; }
 /* H's PHONE BAR (7 Dec 2026): the blue bar a little taller (56px, H's own),
-   its logotype 28px tall, a hairline edge under it, a search glyph before
-   the bell, and every control a 44px target. The bottom tab bar stays. */
+   its logotype 28px tall, a hairline edge under it, and every control a 44px
+   target. The bottom tab bar stays. */
 @media (max-width: 767.98px) {
   html:root:not([data-community-tint]):not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header {
     min-height: calc(var(--platform-safe-top, 0px) + 56px);
     box-shadow: 0 1px 0 rgb(21 20 15 / 0.16);
   }
   html:root:not([data-community-tint]):not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #header-title-name > svg { height: 28px; width: auto; }
-  html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header .header-h-tools { display: flex; flex: none; align-items: center; }
-  html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)) #platform-header .header-h-tools > :is(.header-h-search, .header-h-new) { display: none; }
-  html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header .header-h-find {
-    display: grid; place-items: center; width: 44px; height: 44px; margin-block: -8px; padding: 0;
-    border: 0; background: none; color: inherit; cursor: pointer;
-  }
-  .header-h-find-glyph { width: 22px; height: 22px; }
   html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header :is(#notifications-btn, #platform-mark-btn) { min-height: 44px; margin-block: -8px; }
   html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #notifications-btn { min-width: 44px; }
 }
@@ -37356,10 +37329,10 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
 /* ── THE TOP BAR AND THE MENU, VERSION H (7 Dec 2026) ─────────────────────
    From 768px, signed in, the top bar is version H's full-width band: the
    panel's sky blue from the window's left edge, Homeroom's logotype at its
-   start, the search and New project in it (features/header/header-search.tsx),
-   then the bell and the menu. The menu starts under it and is drawn
-   see-through on the page's cream, with today's rows (Home, Communities,
-   Messages, Recents, You). A phone keeps its two blue bars; the admin
+   start, then the bell and the menu. It holds no search and no New project
+   (8 Dec 2026): those are Home's own row, and Communities has its own
+   search. The menu starts under it and is drawn see-through on the page's
+   cream, with today's rows (Home, Communities, Messages, Recents, You). A phone keeps its two blue bars; the admin
    console, a community's own tint and a running app's tone keep their bar.
    EVERY VALUE IS A TOKEN, --h-*, declared here for light and for dark. */
 @media (min-width: 768px) {
@@ -37371,12 +37344,6 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
     --h-bar-edge: 0 1px 0 rgb(21 20 15 / 0.16);
     /* The menu keeps its 212px: 264px narrowed the Workshop board under its 976px two-column line. */
     --h-field-bg: rgb(255 255 255);
-    --h-field-ink: #15140f;
-    --h-field-mut: #75746a;
-    --h-key-bg: rgb(21 20 15 / 0.06);
-    --h-key-ink: #45443a;
-    --h-field-line: transparent;
-    --h-field-shadow: 0 1px 2px rgb(11 59 107 / 0.2);
     --h-bar-ink-2: rgb(11 11 8 / 0.8);
     --h-bar-ink-3: rgb(11 11 8 / 0.72);
     --h-font: 'Geist', ui-sans-serif, system-ui, sans-serif;
@@ -37389,8 +37356,16 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
     --h-menu-on-bg: rgb(255 255 255);
     --h-menu-on-edge: inset 0 0 0 1px rgb(21 20 15 / 0.09), 0 1px 3px rgb(21 20 15 / 0.06);
     --h-menu-line: rgb(21 20 15 / 0.09);
-    --h-sun: #ffee6f;
-    --h-sun-ink: #15140f;
+    /* THE CORNER'S GRID (8 Dec 2026). The menu's rows and the bar's brand
+       share one set of measures: the menu's inset, the row's own padding, the
+       glyph and the gap after it. 11 + 12 + 18 / 2 puts the glyphs' centre at
+       32px, under the fold button's (which stays on the folded strip's
+       centre), and the logotype starts where the rows' words do. */
+    --h-menu-pad: 11px;
+    --h-menu-row-pad: 12px;
+    --h-menu-ic: 18px;
+    --h-menu-gap: 11px;
+    --h-brand-x: calc(var(--h-menu-pad) + var(--h-menu-row-pad) + var(--h-menu-ic) + var(--h-menu-gap));
   }
   html:root.dark {
     --h-menu-bg: rgb(19 19 24 / 0.85);
@@ -37402,20 +37377,13 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
     --h-menu-on-bg: #262731;
     --h-menu-on-edge: inset 0 0 0 1px rgb(255 254 234 / 0.12);
     --h-menu-line: rgb(255 254 234 / 0.1);
-    --h-sun: var(--dark-sun);
-    /* H's dark bar is a night blue, its field a see-through light one. */
+    /* H's dark bar is a night blue. */
     --h-bar-bg: #1b2a4e;
     --h-bar-ink: var(--dark-cream-ink);
     --h-bar-ink-2: rgb(255 254 234 / 0.8);
     --h-bar-ink-3: rgb(255 254 234 / 0.66);
     --h-bar-edge: 0 1px 0 rgb(0 0 0 / 0.4);
     --h-field-bg: rgb(255 254 234 / 0.08);
-    --h-field-line: rgb(255 254 234 / 0.16);
-    --h-field-ink: var(--dark-cream-ink);
-    --h-field-mut: rgb(255 254 234 / 0.6);
-    --h-key-bg: rgb(255 254 234 / 0.1);
-    --h-key-ink: rgb(255 254 234 / 0.75);
-    --h-field-shadow: none;
   }
   /* The bar: blue from edge to edge, over the menu. */
   html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header {
@@ -37427,8 +37395,13 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
     --text-muted: var(--h-bar-ink-3);
     font-family: var(--h-font);
     --lit-ink: var(--h-bar-ink);
-    min-height: var(--h-bar-h);
+    --one-ink: var(--h-bar-ink);     /* a project's name over its place */
+    --one-ink-2: var(--h-bar-ink-2);
+    min-height: calc(var(--h-bar-h) + var(--platform-safe-top, 0px));
     padding-block: 0;
+    /* The old bar's 0.75rem over its row (.un-safe-top-extend, !important)
+       sat every control 6px under the logotype's centre; H's row is the bar. */
+    padding-top: var(--platform-safe-top, 0px) !important;
     margin-bottom: 0;
     padding-inline-start: calc(var(--wip-nav-w) + 1rem);
     padding-inline-end: 24px;
@@ -37440,12 +37413,58 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
   }
   html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)) #platform-header#platform-header::before,
   html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)) #platform-header#platform-header::after { content: none !important; }
+  /* ON A PROJECT'S PAGE THE BAR WEARS THE PROJECT'S COLOUR (8 Dec 2026), on
+     every place of it, the running app's too, and the blue comes back when
+     you leave (features/header/community-tint.ts publishes
+     `data-project-color`). The colour is lib/community-color.ts's, fitted
+     for white words, so its ink is white (`data-project-ink="dark"` is the
+     guard for a colour that is not). In the dark it is the same hue brought
+     down to the night-blue bar's depth (`--project-color-dark`), under the
+     dark's cream ink. The colour is the same on every place: the header
+     reads it from the app's own record only, never from a launch's cached
+     one (community-tint.ts). */
+  html:root[data-project-color]:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header {
+    --h-bar-bg: var(--project-color);
+    --h-bar-ink: #fff;
+    /* Every word on it is full white: the colour is fitted for white at 4.6:1,
+       and a see-through white (0.86, 0.78) fell to 3.9 and 3.5. */
+    --h-bar-ink-2: #fff;
+    --h-bar-ink-3: #fff;
+    --h-bar-logo: #fff;
+  }
+  html:root[data-project-color][data-project-ink="dark"]:not(.dark):not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header {
+    --h-bar-ink: #0b0b08;
+    --h-bar-ink-2: #0b0b08;
+    --h-bar-ink-3: #0b0b08;
+    --h-bar-logo: #0b0b08;
+  }
+  html:root.dark[data-project-color]:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header {
+    --h-bar-bg: var(--project-color-dark);
+    --h-bar-ink: var(--dark-cream-ink);
+    --h-bar-ink-2: rgb(255 254 234 / 0.8);
+    --h-bar-ink-3: rgb(255 254 234 / 0.66);
+    --h-bar-logo: var(--dark-cream-ink);
+  }
+  /* THE COLUMN'S TOP LINE IS THE DRAWN BAR'S FOOT (#7521). Version H's bar is
+     `--h-bar-h` (64px) tall, but `--platform-header-h` still carries the old
+     52px bar, so the column read from 60px: 4px up inside the bar, its "New
+     chat" head sliding under it. Here it is measured from the bar actually
+     drawn, the same 8px line the All workshop threads column already uses.
+     The base `.dev-ws-side` rule keeps its 52px bar for the admin console, a
+     tinted bar and a running app's tone, which this selector excludes the
+     same way the bar's own rule does. */
+  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) > .dev-ws-side {
+    top: calc(var(--browser-banner-h, 0px) + var(--h-bar-h) + var(--platform-safe-top, 0px) + 8px);
+  }
+  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) > .dev-ws-side.dev-ws-side-empty {
+    top: calc(var(--browser-banner-h, 0px) + var(--h-bar-h) + var(--platform-safe-top, 0px) + 10px);
+  }
   /* Homeroom's logotype at the bar's start, after the fold button: a link Home. */
   html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header .admin-header-home {
     display: block;
     position: absolute;
-    inset-inline-start: 60px;
-    top: 50%;
+    inset-inline-start: var(--h-brand-x);
+    top: calc(var(--platform-safe-top, 0px) + var(--h-bar-h) / 2);
     transform: translateY(-50%);
     width: 124px;
     height: 28px;
@@ -37453,50 +37472,18 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
     -webkit-mask: url('/brand/homeroom-logotype-black.png') left center / contain no-repeat;
     mask: url('/brand/homeroom-logotype-black.png') left center / contain no-repeat;
   }
-  html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)) #platform-header #sidebar-toggle { top: 50%; transform: translateY(-50%); color: var(--h-bar-ink); }
-  /* The page's name keeps only the room its words take, so the search starts
-     at the page's edge as in H; on Home it has no words and no width. */
+  html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)) #platform-header #sidebar-toggle { top: calc(var(--platform-safe-top, 0px) + var(--h-bar-h) / 2); transform: translateY(-50%); color: var(--h-bar-ink); }
+  /* A project's name over its place sits on the bar's centre, with the logotype
+     and the bell: H's bar has no foot line 0.5rem up to centre it against. */
+  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #header-title > span:has(> span > .header-place-name) { top: 0; }
+  /* The page's name keeps only the room its words take; on Home it has no words and no width. */
   html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #header-title { flex: 0 1 auto; max-width: 28%; }
-  /* H's bar names no page: the search starts at the same place on every screen.
-     A project's page keeps its name there, which is its switcher. */
+  /* H's bar names no page. A project's page keeps its name there, which is its switcher. */
   html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):not(:has(#app-view:not(.hidden))) #platform-header #header-title { display: none; }
   html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #header-title:empty { display: none; }
-  /* The search and New project: drawn only here. */
-  html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header .header-h-tools {
-    display: flex; align-items: center; gap: 12px; flex: 1 1 auto; min-width: 0;
-  }
-  .header-h-search {
-    position: relative; display: flex; align-items: center; flex: 0 1 560px; min-width: 180px; height: 40px;
-    padding-inline: 40px 10px; border-radius: 12px; background: var(--h-field-bg); color: var(--h-field-ink);
-    box-shadow: inset 0 0 0 1px var(--h-field-line), var(--h-field-shadow); cursor: text;
-  }
-  .header-h-search:focus-within { box-shadow: inset 0 0 0 1px var(--h-field-line), var(--h-field-shadow), 0 0 0 2px var(--h-sun); }
-  .header-h-search-glyph { position: absolute; inset-inline-start: 14px; width: 18px; height: 18px; color: var(--h-field-mut); }
-  .header-h-search > input {
-    flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent;
-    font: inherit; font-size: 0.90625rem; color: var(--h-field-ink);
-  }
-  .header-h-search > input::placeholder { color: var(--h-field-mut); }
-  .header-h-search > input::-webkit-search-cancel-button { -webkit-appearance: none; }
-  .header-h-search-key {
-    flex: none; padding: 3px 7px; border-radius: 7px; font: inherit; font-size: 0.71875rem; font-weight: 500;
-    color: var(--h-key-ink); background: var(--h-key-bg);
-  }
-  .header-h-new {
-    margin-inline-start: auto; flex: none; display: inline-flex; align-items: center; gap: 7px;
-    height: 40px; padding: 0 18px; border: 0; border-radius: 999px; cursor: pointer;
-    font: inherit; font-size: 0.90625rem; font-weight: 600; white-space: nowrap;
-    background: var(--h-sun); color: var(--h-sun-ink);
-    box-shadow: inset 0 0 0 1px var(--h-sun-ink), 0 1px 0 var(--h-sun-ink);
-    transition: transform 0.12s;
-  }
-  .header-h-new:hover { transform: translateY(-1px); }
-  .header-h-new-glyph { width: 16px; height: 16px; }
   /* A project's pause notice hung in the old bar; H's bar is full, so it is a line at the page's top. */
   html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)) #app-view #dev-forum-scroll#dev-forum-scroll > #dev-code-pause-notice#dev-code-pause-notice#dev-code-pause-notice:not(.hidden) { position: relative; inset: auto; z-index: auto; height: auto; padding: 8px var(--wip-gutter, 12px) 0; display: block; pointer-events: auto; }
   html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)) #app-view #dev-forum-scroll#dev-forum-scroll > #dev-code-pause-notice#dev-code-pause-notice#dev-code-pause-notice > [data-code-pause] { max-width: none; margin-top: 0; }
-  /* Home's own search row is the bar's now. */
-  html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)) #home-screen #home-search-bar { display: none; }
   /* The menu: under the bar, see-through on the cream, today's rows. */
   html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) > #platform-tabs {
     --wip-nav-ink: var(--h-menu-ink);
@@ -37511,14 +37498,14 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
     --wip-nav-count-ink: var(--h-field-bg);
     --wip-nav-row-h: 38px;
     --wip-nav-row-radius: 10px;
-    --wip-nav-row-pad: 12px;
-    --wip-nav-row-gap: 11px;
+    --wip-nav-row-pad: var(--h-menu-row-pad);
+    --wip-nav-row-gap: var(--h-menu-gap);
     --wip-nav-row-space: 2px;
-    --wip-nav-pad: 14px;
-    --wip-nav-ic-size: 18px;
+    --wip-nav-pad: var(--h-menu-pad);
+    --wip-nav-ic-size: var(--h-menu-ic);
     --wip-nav-size: 0.90625rem;
     --wip-nav-head-size: 0.71875rem;
-    top: calc(var(--browser-banner-h, 0px) + var(--h-bar-h));
+    top: calc(var(--browser-banner-h, 0px) + var(--h-bar-h) + var(--platform-safe-top, 0px));
     font-family: var(--h-font);
     padding-top: 22px;
     padding-bottom: 28px;
@@ -37548,6 +37535,8 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
   html:root #home-screen #home-body { container-type: inline-size; }
   html:root #home-screen .home-main { --home-h-side: max(0px, calc((100cqw - 1160px) / 2)); padding-inline: var(--home-h-side); }
   html:root #home-screen #home-footer { margin-inline: calc(-1 * var(--home-h-side) - 24px); margin-bottom: -1.5rem; }
+  /* The search row keeps to the cards' edges: 1160px with its own 12px gutters inside, as a section's cards are. */
+  html:root #home-screen #home-search-bar > .home-column { max-width: 1160px; margin-inline: auto; }
 }
 /* Pinned projects says nothing until something is pinned. */
 html:root #home-screen #home-apps-section:not(:has(#app-list > *)) { display: none; }
@@ -37567,8 +37556,19 @@ html:root #home-screen #home-join-section [data-home-join-kind] {
 html:root #home-screen #home-join-section [data-home-join-kind][aria-pressed="true"] { background: #121a0e; color: #fffeea; box-shadow: inset 0 0 0 1px #121a0e; }
 html:root.dark #home-screen #home-join-section [data-home-join-kind] { background: transparent; }
 html:root.dark #home-screen #home-join-section [data-home-join-kind][aria-pressed="true"] { background: var(--dark-cream-ink); color: #15140f; box-shadow: none; }
-/* Home's own search field (a phone's, under the bar): H's field, radius 12 with a soft shadow. */
-html:root #home-screen #home-search-input { border-radius: 12px; border-color: transparent; background: var(--home-h-card); box-shadow: 0 1px 2px rgb(11 59 107 / 0.2); }
+/* Home's own search row, H's field and sun pill. The top bar holds neither
+   (8 Dec 2026), so this row is on screen at every width, with New project at
+   its end from 768px (a phone's is Pinned apps' tile). */
+html:root #home-screen #home-search-input {
+  height: 40px; border-radius: 12px; border-color: transparent; padding-inline-start: 40px;
+  background: var(--home-h-field); color: var(--home-h-ink); font-size: 0.90625rem;
+  box-shadow: inset 0 0 0 1px var(--home-h-field-line), var(--home-h-field-shadow);
+}
+html:root #home-screen #home-search-input::placeholder { color: var(--home-h-mut); }
+/* Focus: an ink ring inside a sun one, so it reads on the white field (the sun alone was 1.1:1). */
+html:root #home-screen #home-search-input:focus-visible { box-shadow: inset 0 0 0 1px var(--home-h-field-line), var(--home-h-field-shadow), 0 0 0 2px var(--home-h-ink), 0 0 0 4px var(--home-h-sun); }
+html:root #home-screen #home-search-bar .wip-search > svg { inset-inline-start: 14px; width: 18px; height: 18px; color: var(--home-h-mut); }
+html:root #home-screen #home-search-bar #home-new-project-top { height: 40px; padding: 0 18px; font-size: 0.90625rem; font-weight: 600; }
 /* A featured project with no picture: H's plain pastel panel (open-apps.tsx
    passes the tint); in the dark the same tint, deep in the card's colour. */
 .home-h-ftint { display: block; background: var(--home-h-tint); }

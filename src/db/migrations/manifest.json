@@ -750,6 +750,11 @@
       "id": "live-drafts-edit-parent",
       "sha256": "f6e74f72c7ca6d6222e622e7c9dbefa723be559311bc53485d686f54cc939200",
       "schemaSha256": "8425ee995dd5a9490513af71cce8918a1d348a6601bc1cab03dc593d972842f0"
+    },
+    {
+      "id": "invite-link-cleared",
+      "sha256": "2c72791da2addc15ad1ff767d44a3239bb2fbb161158883d9affd042c852f4f9",
+      "schemaSha256": "bda4ef408155d5117793a2ccf7ea57a9118cf828c8551b2315c10b83d46ef2c8"
     }
   ]
 }

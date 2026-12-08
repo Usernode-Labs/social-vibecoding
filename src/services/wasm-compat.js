@@ -51,6 +51,11 @@ const TIMERS_ALLOWED_IN = Object.freeze(['live-updates.js']);
 // failed start already fails the module's setup, loudly.
 const HARMLESS_TIMER_RE = /^setTimeout\s*\(\s*(?:\(\s*\)|[\w$]+)\s*=>\s*\{?\s*(?:[\w$.]+\s*\.\s*abort|process\s*\.\s*exit)\s*\([^)]*\)\s*;?\s*\}?\s*,/;
 
+// The digests the runner computes for the guest's crypto (runtime/wasm/
+// runner/src/calls.rs `digest_of`, `hmac_of`). Node takes the name in any case.
+const DIGESTS = Object.freeze(['md5', 'sha1', 'sha256', 'sha384', 'sha512']);
+const DIGEST_RE = /(?<![\w$])create(?:Hash|Hmac)\s*\(\s*(['"`])([^'"`\n$]+)\1/;
+
 const FS_WRITES = 'writeFile|appendFile|createWriteStream|mkdir|mkdtemp|unlink|rmdir|rm|rename|copyFile|cp|symlink|link|chmod|chown|truncate|utimes';
 const FS_WRITE_RE = new RegExp(`^(?:${FS_WRITES})(?:Sync)?$`);
 
@@ -396,6 +401,14 @@ const RULES = Object.freeze([
     },
   },
   {
+    id: 'digests',
+    says: 'a digest the runtime does not compute',
+    closedBy: 'the runner computing that digest (runtime/wasm/runner/src/calls.rs)',
+    // A name the code computes is not read: it fails loudly per request.
+    find: ({ lexed }) => matches(lexed.bare, DIGEST_RE, (m) => m[2])
+      .filter((m) => !DIGESTS.includes(m.what.toLowerCase())),
+  },
+  {
     id: 'session-locks',
     says: 'advisory locks that outlive a transaction, which a request\'s connection does not keep',
     closedBy: 'never: pg_advisory_xact_lock inside a transaction works',
@@ -443,6 +456,6 @@ function verdict(root) {
 }
 
 module.exports = {
-  PASS_ENV, TIMERS_ALLOWED_IN, RULES,
+  PASS_ENV, TIMERS_ALLOWED_IN, DIGESTS, RULES,
   lex, entryOf, serverFiles, buildSteps, scan, describe, verdict,
 };

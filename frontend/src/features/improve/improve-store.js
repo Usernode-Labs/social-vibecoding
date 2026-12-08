@@ -160,6 +160,7 @@ export function topicWorkshopHref(route) {
  * @property {string|null} iconUrl
  * @property {string|null} iconEmoji
  * @property {string|null} iconColor  the colour dapp.json sets beside the icon, if any
+ * @property {boolean} pending  the target is a launcher's or this device's remembered record, until the app's own read lands
  * @property {string|null} version
  * @property {boolean} deploying
  * @property {boolean} readOnly
@@ -249,6 +250,9 @@ const INITIAL = {
   /** The project's colour when its dapp.json sets one (`icon.color`); null
       means the page derives one from the icon (lib/community-color.ts). */
   iconColor: null,
+  /** The target came from a launch's cached record (ImproveStatus.setPendingApp)
+      and the app's own read has not confirmed it yet. */
+  pending: false,
   /** Short commit sha for the version row, or null while unknown. */
   version: null,
   /** Whether a deploy is in flight for the target — renders as a pill. */

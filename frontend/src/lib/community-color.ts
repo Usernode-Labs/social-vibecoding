@@ -227,6 +227,33 @@ function dominantLab(data: ArrayLike<number>): [number, number, number] | null {
   return [sL / sw, sa / sw, sb / sw];
 }
 
+/**
+ * The same colour for a bar in the dark (8 Dec 2026): its hue kept, its
+ * lightness and chroma brought down to those of version H's night-blue bar
+ * (#1b2a4e is about L 0.29, C 0.07), so a project's bar sits with the dark
+ * ground as the night blue does and still reads as that project's colour.
+ * The dark's light ink (--dark-cream-ink) stays well inside its ceiling on it.
+ */
+export const DARK_BAR: FitCaps = { C: 0.065, L: 0.30 };
+
+/** A hex colour darkened for the dark bar (`DARK_BAR`); null for anything that is not one. */
+export function darkBarColor(hex: string | null | undefined): string | null {
+  const rgb = parseHex(hex);
+  if (!rgb) return null;
+  const [L0, a, b] = rgbToLab(rgb[0], rgb[1], rgb[2]);
+  const h = Math.atan2(b, a);
+  const L = Math.min(L0, DARK_BAR.L);
+  let C = Math.min(Math.hypot(a, b), DARK_BAR.C);
+  let lin = fromLch(L, C, h);
+  while (!inGamut(lin) && C > 0) { C -= 0.004; lin = fromLch(L, C, h); }
+  return toHex(lin);
+}
+
+/** Whether white words read on a colour (4.5:1), so a bar knows its ink. */
+export function takesLightInk(hex: string): boolean {
+  return contrastWithWhite(hex) >= 4.5;
+}
+
 /* ── the answer for a project ──────────────────────────────────────── */
 
 /* v2 (#3523): a reading is stored FITTED, and the fit for a read colour got
