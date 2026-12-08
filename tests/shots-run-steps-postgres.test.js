@@ -124,7 +124,10 @@ test('the steps of a shots run against the full PostgreSQL schema', { timeout: 1
     const { deps, calls, rootDir } = copiesDeps();
     let kept = null;
     const out = await copies(s, id, { onImages: (images) => { kept = images; } }, deps);
-    assert.deepEqual(out, { fixtureFingerprint: 'fixture-1', baseImageDigest: 'sha256:base', headImageDigest: 'sha256:head', afterOnly: false });
+    const { copiesStagesMs, ...rest } = out;
+    assert.deepEqual(rest, { fixtureFingerprint: 'fixture-1', baseImageDigest: 'sha256:base', headImageDigest: 'sha256:head', afterOnly: false });
+    assert.ok(copiesStagesMs && typeof copiesStagesMs === 'object', 'the copies say how long each stage took');
+    assert.ok(Object.values(copiesStagesMs).every((ms) => Number.isFinite(ms) && ms >= 0), 'each stage is a duration in ms');
     assert.deepEqual(kept.base.imageRef, 'img:base', 'the images are handed over once built (the step\'s checkpoint)');
     assert.equal(fs.existsSync(rootDir), false, 'the checkouts are this process\'s and go');
     assert.deepEqual(calls.removed, [], 'nothing to remove on a fresh step');

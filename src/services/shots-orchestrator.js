@@ -1285,6 +1285,38 @@ function removeCopies(config, { runId, appSlug }) {
  * stop there and it resolves `{ stale: true }` (what they made is the
  * run's cleanup's to remove).
  */
+// How long each phase of building a run's copies took, by the stage names
+// preparePair and resetPair report (checkout_revisions, build_revisions,
+// clone_base, deploy_pair, seed_shots_demo_states, …), in milliseconds. A
+// phase lasts until the next one is reported; at most MAX_STAGES names are
+// kept, and the time after the last one is `brief`'s (the brief and the
+// run's control plane).
+const MAX_STAGES = 40;
+const STAGE_NAME = /^[a-z0-9_]{1,64}$/;
+function stageClock(now = Date.now) {
+  const stages = {};
+  let current = null;
+  let since = now();
+  const close = () => {
+    if (!current) return;
+    if (current in stages || Object.keys(stages).length < MAX_STAGES) stages[current] = (stages[current] || 0) + Math.max(0, now() - since);
+  };
+  return {
+    note(event) {
+      const name = event && typeof event === 'object' ? event.stage : null;
+      if (typeof name !== 'string' || !STAGE_NAME.test(name) || name === current) return;
+      close();
+      current = name;
+      since = now();
+    },
+    finish() {
+      close();
+      current = null;
+      return { ...stages };
+    },
+  };
+}
+
 async function buildCopies(config, pool, {
   runId, sessionId, kind = 'run', intent: rawIntent, baseSha, headSha, budgetMs,
   images = null, onImages = null, onProgress = null, fresh = true, current = null,
@@ -1297,6 +1329,12 @@ async function buildCopies(config, pool, {
     github: injected.github || github,
     removeCopies: injected.removeCopies || removeCopies,
     shotsDensity: injected.shotsDensity || shotsDensity,
+  };
+  const clock = stageClock(injected.now);
+  const reported = onProgress;
+  onProgress = (event) => {
+    clock.note(event);
+    if (typeof reported === 'function') reported(event);
   };
   const row = await loadSession(pool, sessionId);
   const { session, app } = publicSessionAndApp(row);
@@ -1326,6 +1364,7 @@ async function buildCopies(config, pool, {
     if (!sameProvenance(exploration, expectedProvenance)) {
       throw new ShotsOrchestrationError('shots_provenance_mismatch', 'The before and after builds did not match their fixture and images.');
     }
+    clock.note({ stage: 'brief' });
     const selfApp = app.slug === config.selfAppSlug;
     const guest = await deps.identities.shotsGuestIdentity(pool, app, { selfApp });
     // Each side's tile on Homeroom's home screen, from its own dapp.json. A
@@ -1403,6 +1442,7 @@ async function buildCopies(config, pool, {
       baseImageDigest: pair.sides.base.imageDigest,
       headImageDigest: pair.sides.head.imageDigest,
       afterOnly,
+      copiesStagesMs: clock.finish(),
     };
   } finally {
     // The checkouts are this process's; the copies are the run's.
@@ -1824,6 +1864,7 @@ async function cleanupRun(config, pool, {
 
 module.exports = {
   ShotsOrchestrationError,
+  stageClock,
   exactSha,
   headForSession,
   intentForSession,
