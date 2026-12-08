@@ -36,7 +36,9 @@ import { WAITING_LINES } from '../../../lib/work-stages';
 import { PlanCardView, type PlanCardState } from '../../messages/bot-plan-view';
 import { WORK_CHANGED_EVENT } from '../../messages/bot-shared';
 import { PlanCrops } from '../../messages/plan-crops';
+import { BOT_AVATAR } from '../../messages/format';
 import type { HomeroomBotPlan } from '../../messages/types';
+import { waitingPlanPost } from '../../group-chat/composer-store';
 import { openRequestSpec, type RequestSpecCard } from './request-model';
 
 /** What GET /api/apps/:slug/issues/:number/bot-plan answers (services/homeroom-bot-public-plan.js). */
@@ -316,9 +318,10 @@ export function answersOf(plan: RequestBotPlan, picked: ReadonlyArray<string | n
 }
 
 /**
- * The plan's decision directly under its card (RequestPlan below): Change
- * something, then Build it, the main button, while the plan waits for it.
- * Nothing once it is pressed: the card says it is building.
+ * The plan's decision directly under its card (RequestPlan below): Give
+ * input on the plan (until 8 Dec 2026, Change something), then Build it, the
+ * main button, while the plan waits for it. Nothing once it is pressed: the
+ * card says it is building.
  */
 export function PlanActions({ ctl }: { ctl: RequestPlanControl }): ReactNode {
   const t = useMessages('project');
@@ -340,6 +343,59 @@ export function PlanRefused({ ctl }: { ctl: RequestPlanControl }): ReactNode {
   const t = useMessages('project');
   if (!ctl.refused) return null;
   return <p className="dev-thread-foot-also" role="status" data-request-plan-refused="">{t(ctl.refused)}</p>;
+}
+
+/**
+ * THE PLAN IS HOMEROOM BOT'S POST IN THE DISCUSSION (8 Dec 2026). While the
+ * plan waits for Build it, it is drawn where the request's discussion ends
+ * (`#gc-thread-next`, ../../group-chat/thread-shell.tsx), as the bot's own
+ * post, with its decision under it, as a private thread with the bot draws
+ * a plan in its stream. The request's card keeps its foot, which says where
+ * the request stands and offers See the plan (./request-head.tsx). Once
+ * Build it is pressed the plan goes back into the card, where what became of
+ * it is said.
+ *
+ * While it is drawn its post is the waiting plan (waitingPlanPost): a reply
+ * quoting it is input on the plan, and the reply box says so.
+ */
+export function PlanPost({ slug, number, ctl, specs = [] }: {
+  slug: string;
+  number: number;
+  ctl: RequestPlanControl;
+  specs?: readonly RequestSpecCard[];
+}): ReactNode {
+  const t = useMessages('project');
+  const postId = ctl.plan?.postId ?? null;
+  useEffect(() => {
+    waitingPlanPost.set({ postId });
+    return () => { if (waitingPlanPost.get().postId === postId) waitingPlanPost.set({ postId: null }); };
+  }, [postId]);
+  return (
+    <article className="messages-message dev-request-plan-post" data-request-plan-post="" tabIndex={-1}
+      aria-label={t('project:topic.request.botPlan.postLabel')}>
+      <img src={BOT_AVATAR} alt="" className="h-9 w-9 shrink-0 rounded-full object-cover" data-bot-avatar="" />
+      <div className="min-w-0 flex-1">
+        <div className="messages-message-head">
+          <span className="messages-message-author">{t('project:topic.request.botPlan.by')}</span>
+        </div>
+        <RequestPlan slug={slug} number={number} ctl={ctl} specs={specs} />
+      </div>
+    </article>
+  );
+}
+
+/**
+ * 8 Dec 2026: bring the waiting plan's post into view from a press on
+ * the request's page, found from the press itself (another pane can hold the
+ * same page, #4640), and move focus to it so a keyboard reader lands there.
+ */
+export function showPlanPost(from: Element | null, smooth = true): boolean {
+  const page = from?.closest('.dev-request') || null;
+  const post = page?.querySelector<HTMLElement>('[data-request-plan-post]') || null;
+  if (!post) return false;
+  post.scrollIntoView?.({ block: 'start', behavior: smooth ? 'smooth' : 'auto' });
+  post.focus?.({ preventScroll: true });
+  return true;
 }
 
 /**
