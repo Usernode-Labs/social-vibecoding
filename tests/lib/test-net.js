@@ -42,7 +42,21 @@
 'use strict';
 
 // Materialize the ignored SQL input even for direct node --test invocations.
-require('../../src/db/schema-source').ensureSchema();
+// Rendering it from the migrations takes ~40 ms, in every test process (2,678
+// of them in a full run: ~110 s of the suite's time). The process that has
+// done it says so in the environment its children inherit (`node --test`'s
+// runner loads this preload too, and scripts/test-shard.js does it before it
+// starts any), so a test process whose parent already made the file only
+// checks that it is still there.
+{
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const target = path.join(__dirname, '..', '..', 'src', 'db', 'schema.sql');
+  if (process.env.USERNODE_TEST_SCHEMA_ENSURED !== target || !fs.existsSync(target)) {
+    require('../../src/db/schema-source').ensureSchema();
+    process.env.USERNODE_TEST_SCHEMA_ENSURED = target;
+  }
+}
 
 // A forced exit waits until the process's report has reached the runner.
 require('./forced-exit');
