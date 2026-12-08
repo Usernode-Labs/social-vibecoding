@@ -80,6 +80,20 @@ test('each changed file selects the suites that name it; a changed suite selects
   assert.deepEqual(sel.unmatched, []);
 });
 
+test('a suite that loads another is mapped as that suite: by what it names, and by a change to it', () => {
+  const texts = new Map([
+    ['tests/crash.test.js', "require('../src/services/build-runs');"],
+    ['tests/crash-part2.test.js', "require('./crash.test.js');"],
+    ['tests/other.test.js', "require('../src/services/other');"],
+  ]);
+  assert.deepEqual(tc.loadedSuites("require('./crash.test.js'); require('./lib/x.js')"), ['tests/crash.test.js']);
+  assert.deepEqual(tc.selectSuites(['src/services/build-runs.js'], texts).suites,
+    ['tests/crash-part2.test.js', 'tests/crash.test.js']);
+  assert.deepEqual(tc.selectSuites(['tests/crash.test.js'], texts).suites,
+    ['tests/crash-part2.test.js', 'tests/crash.test.js']);
+  assert.deepEqual(tc.selectSuites(['tests/crash-part2.test.js'], texts).suites, ['tests/crash-part2.test.js']);
+});
+
 test('a changed file no suite names is reported, not silently dropped', () => {
   const sel = tc.selectSuites(['docs/new-note.md', 'src/services/github.js'], suiteTexts);
   assert.deepEqual(sel.unmatched, ['docs/new-note.md']);

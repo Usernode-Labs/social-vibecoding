@@ -40,3 +40,25 @@ test('the crash suite itself spends its budget and grace, never bigger numbers o
   assert.match(src, /Number\(process\.env\.BOT_BUILD_CRASH_BUDGET_MS\) \|\| BUDGET_MS_DEFAULT/);
   assert.match(src, /started \+ BUDGET_MS \+ GRACE_MS/);
 });
+
+test('the crash suite\'s parts deal out every kill point once, and each part has its file', () => {
+  const parts = require('./lib/bot-build-crash-parts');
+  for (const file of parts.partFiles()) assert.ok(fs.existsSync(path.join(root, file)), `${file} is missing`);
+  const seen = new Map();
+  for (let i = 0; i < 400; i += 1) {
+    const k = parts.partOf(`point ${i}`, parts.PARTS);
+    assert.ok(k >= 1 && k <= parts.PARTS);
+    seen.set(k, (seen.get(k) || 0) + 1);
+  }
+  assert.equal(seen.size, parts.PARTS, 'every part gets kill points');
+  assert.equal(parts.partOf('same name', 4), parts.partOf('same name', 4));
+  const main = path.join(root, 'tests', 'bot-build-crash-postgres.test.js');
+  assert.deepEqual(parts.currentPart({}, main), { k: 1, n: parts.PARTS });
+  assert.deepEqual(parts.currentPart({}, path.join(root, 'tests', 'bot-build-crash-postgres-part3.test.js')), { k: 3, n: parts.PARTS });
+  assert.equal(parts.currentPart({ BOT_BUILD_CRASH_PART: 'all' }, main), null);
+  assert.deepEqual(parts.currentPart({ BOT_BUILD_CRASH_PART: '2/3' }, main), { k: 2, n: 3 });
+  assert.throws(() => parts.currentPart({ BOT_BUILD_CRASH_PART: '4/3' }, main));
+  for (const file of parts.partFiles().slice(1)) {
+    assert.match(fs.readFileSync(path.join(root, file), 'utf8'), /require\('\.\/bot-build-crash-postgres\.test\.js'\)/);
+  }
+});

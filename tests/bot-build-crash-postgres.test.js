@@ -51,6 +51,11 @@
 // Like the repository's other postgres suites it skips when no database is
 // reachable, unless TEST_DATABASE_URL insists on one.
 //
+// It runs in parts (tests/lib/bot-build-crash-parts.js): this file is part 1,
+// tests/bot-build-crash-postgres-partN.test.js load it as part N, and each
+// runs the uninterrupted builds and its share of the kill points.
+//
+//   BOT_BUILD_CRASH_PART       k/n, or `all` for every kill point here
 //   BOT_BUILD_CRASH_LANES      builds run at once (default 4), a database each
 //   BOT_BUILD_CRASH_ONLY       a,b,…: only the kill points whose name has one
 //   BOT_BUILD_CRASH_BUDGET_MS  stop starting kill points after this long
@@ -74,10 +79,12 @@ const path = require('node:path');
 const { Pool } = require('pg');
 const world = require('./lib/bot-build-crash');
 const { BUDGET_MS: BUDGET_MS_DEFAULT, GRACE_MS } = require('./lib/bot-build-crash-budget');
+const parts = require('./lib/bot-build-crash-parts');
 
 const DSN = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL || 'postgres://postgres:postgres@127.0.0.1:5432/postgres';
 const LANES = Math.max(1, Number(process.env.BOT_BUILD_CRASH_LANES) || 4);
 const ONLY = process.env.BOT_BUILD_CRASH_ONLY || null;
+const PART = parts.currentPart();
 const BUDGET_MS = Number(process.env.BOT_BUILD_CRASH_BUDGET_MS) || BUDGET_MS_DEFAULT;
 const MODEL = 'test/coder';
 const REVIEWER = 'test/reviewer';
@@ -145,7 +152,7 @@ const SCENARIOS = {
 // are todo rather than failing.
 const KNOWN_BUGS = [];
 
-test('bot builds and bench trials carried on through a crash at every step they save', { timeout: 1500000 }, async (t) => {
+test(`bot builds and bench trials carried on through a crash at every step they save${PART ? ` (part ${PART.k} of ${PART.n})` : ''}`, { timeout: 1500000 }, async (t) => {
   const started = Date.now();
   const admin = new Pool({ connectionString: DSN, connectionTimeoutMillis: 2000, max: 2 });
   try { await admin.query('SELECT 1'); } catch (err) {
@@ -348,7 +355,8 @@ test('bot builds and bench trials carried on through a crash at every step they 
   const points = [...fakes, ...saves, ...stops];
   const where = (p) => `${p.mode === 'stop' ? 'stopped' : 'killed'} at ${p.point}${p.then ? `, then at ${p.then}` : ''}`;
   const nameOf = (p) => `${p.id} ${where(p)} (${p.label})`;
-  const chosen = ONLY ? points.filter((p) => ONLY.split(',').some((s) => `${nameOf(p)} `.includes(s))) : points;
+  const mine = PART ? points.filter((p) => parts.partOf(nameOf(p), PART.n) === PART.k) : points;
+  const chosen = ONLY ? mine.filter((p) => ONLY.split(',').some((s) => `${nameOf(p)} `.includes(s))) : mine;
   const order = runOrder(chosen);
 
   const results = new Array(chosen.length);
@@ -404,7 +412,8 @@ test('bot builds and bench trials carried on through a crash at every step they 
   if (ensuredUnderTurn.length) {
     t.diagnostic(`a worker made sure (worker.ensureWorker) while a turn of its session ran in it: ${ensuredUnderTurn.join(', ')}`);
   }
-  t.diagnostic(`${chosen.length - skipped} of ${chosen.length} kill points run in ${Math.round((Date.now() - started) / 1000)} s on ${LANES} lanes`);
+  t.diagnostic(`${chosen.length - skipped} of ${chosen.length} kill points run in ${Math.round((Date.now() - started) / 1000)} s on ${LANES} lanes`
+    + (PART ? ` (part ${PART.k} of ${PART.n}: ${mine.length} of all ${points.length} points)` : ''));
   // A skip is not a failure: what ran out is the machine's time, not the
   // code's correctness, and a red suite on a busy node would be the
   // platform's fault. But a run that skipped proves less than one that did

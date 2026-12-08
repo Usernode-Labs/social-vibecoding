@@ -68,6 +68,13 @@
 // to any of them selects the suite. Declare the directory a module reads
 // from rather than today's files in it, so a new file is covered too.
 //
+// ── A suite that loads another ──────────────────────────────────────────
+//
+// A suite split into files (the crash suite's parts) is one file that holds
+// the tests and siblings that `require('./<that suite>.test.js')` it. Each
+// sibling is mapped as if it were the suite it loads: it is selected by
+// what that suite names or declares, and by a change to that suite itself.
+//
 // The command is the `test` script from package.json with the selected
 // files in place of its glob, so the two cannot drift: same preload, same
 // flags, same timeout.
@@ -277,9 +284,28 @@ function covers(declared, file) {
   return file === declared || file.startsWith(`${declared}/`);
 }
 
+// The suites a suite loads with `require('./<name>.test.js')`, as
+// `tests/<name>.test.js` (see "A suite that loads another" above).
+const SUITE_REQUIRE = /require\(\s*['"]\.\/([^'"/]+\.test\.js)['"]\s*\)/g;
+function loadedSuites(text) {
+  return [...String(text).matchAll(SUITE_REQUIRE)].map((m) => `${TESTS_DIR}/${m[1]}`);
+}
+
+// Each suite's text with the text of the suites it loads after it, so a
+// suite that only loads another is mapped by what that one names.
+function withLoaded(suiteTexts) {
+  const out = new Map();
+  for (const [suite, text] of suiteTexts) {
+    const loaded = loadedSuites(text).filter((s) => s !== suite && suiteTexts.has(s));
+    out.set(suite, loaded.length ? [text, ...loaded.map((s) => suiteTexts.get(s))].join('\n') : text);
+  }
+  return out;
+}
+
 // The mapping: which suites each changed file (and each importer) selects,
 // by name or by a suite's declaration; `declared` lists the latter.
-function selectSuites(changed, suiteTexts, importers = new Map()) {
+function selectSuites(changed, rawSuiteTexts, importers = new Map()) {
+  const suiteTexts = withLoaded(rawSuiteTexts);
   // schema.sql is ignored/generated, but hundreds of structural guards read
   // it by path. Source changes must still select those consumers.
   const schemaInputs = changed.filter(file => file.startsWith('src/db/migrations/')
@@ -296,8 +322,12 @@ function selectSuites(changed, suiteTexts, importers = new Map()) {
   for (const [file, via] of consider) {
     const hits = [];
     const declared = [];
-    if (isSuite(file) && suiteTexts.has(file)) hits.push(file);
-    else {
+    if (isSuite(file) && suiteTexts.has(file)) {
+      hits.push(file);
+      for (const [suite, text] of rawSuiteTexts) {
+        if (suite !== file && loadedSuites(text).includes(file)) hits.push(suite);
+      }
+    } else {
       const patterns = namePatterns(file);
       for (const [suite, text] of suiteTexts) {
         if (patterns.some((re) => re.test(text))) hits.push(suite);
@@ -409,7 +439,7 @@ function main(argv = process.argv.slice(2)) {
 }
 
 module.exports = {
-  parseArgs, namePatterns, selectSuites, alwaysSuites, declaredPaths, importersOf, importedPaths, testCommand, changedFiles, resolveBase, missingBaselineEntries, main,
+  parseArgs, namePatterns, selectSuites, loadedSuites, alwaysSuites, declaredPaths, importersOf, importedPaths, testCommand, changedFiles, resolveBase, missingBaselineEntries, main,
   SUITE_GLOB, IMPORT_ROOTS, DEFAULT_BASES,
 };
 
