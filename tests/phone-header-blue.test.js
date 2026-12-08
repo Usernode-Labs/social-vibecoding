@@ -57,9 +57,9 @@ test('the bar is the tab bar\'s token, flat and white-inked, on a phone only', (
     'border-end-end-radius: 0;',
     'box-shadow: none;',
   ]) assert.ok(body.includes(decl), decl);
-  assert.doesNotMatch(b.slice(b.indexOf('@media')), /#3c7bd8|#122a52/i, 'the token, not its hex');
+  assert.doesNotMatch(b.slice(b.indexOf('@media')), /#3090e1|#122a52/i, 'the token, not its hex');
   // The token's two values are the tab bar's, light and dark.
-  assert.match(CSS, /html:root \{[\s\S]*?--wip-nav-bg: #3c7bd8;/);
+  assert.match(CSS, /html:root \{[\s\S]*?--wip-nav-bg: #3090e1;/);
   assert.match(CSS, /html:root\.dark \{\n  --wip-nav-bg: #122a52;\n/);
 });
 

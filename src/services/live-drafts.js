@@ -205,7 +205,16 @@ const MAX_TITLE = 120;
 const DRAFT_COLUMNS = `d.id, d.app_id, d.user_id, d.private_thread_id, d.root_message_id, d.session_id, d.state,
   d.base_sha, d.head_sha, d.edits, d.live_state, d.last_error, d.created_at, d.updated_at,
   d.proposal_session_id, d.proposed_head_sha, d.proposed_at, d.followup_path, d.followup_armed_at,
-  d.built_on_session_id, d.title,
+  d.built_on_session_id, d.title, d.main_sha, d.main_checked_at, d.based_at,
+  d.catch_up_conflicts, d.catch_up_conflicts_sha,
+  -- Request 7506: changes that went live after the draft's base was set (and
+  -- were merged after it too: one merged before that is already in the base,
+  -- even when production only ran it afterwards). A legacy merged row with no
+  -- merge time falls back to when it went live.
+  (SELECT COUNT(*)::int FROM chat_sessions m
+     WHERE m.app_id = d.app_id AND m.status = 'merged'
+       AND COALESCE(m.merged_at, m.live_at) > COALESCE(d.based_at, d.created_at)
+       AND m.live_at > COALESCE(d.based_at, d.created_at)) AS went_live,
   a.slug AS app_slug, a.name AS app_name, a.repo_url,
   cs.branch_name, cs.status AS session_status, cs.staging_url, cs.staging_commit_sha,
   cs.staging_runtime_kind, cs.staging_runtime_name, cs.pr_number, cs.last_activity_at,
@@ -555,7 +564,25 @@ function changesOf(draft) {
     .map((c) => ({ n: Number(c.n), summary: oneLine(c.summary, MAX_CHANGE_SUMMARY), inProposal: c.inProposal === true }));
 }
 
-/** Pure: a draft as the client reads it. */
+/**
+ * Pure (request 7506): how a draft started from main stands against main's
+ * head when last read: { changes, conflicts } while it is behind, else null.
+ * Only a draft from main is ever behind: one started from a proposal follows
+ * that proposal. `conflicts` are the files of the last catch-up that could
+ * not merge, and only while they were for the main commit we last saw.
+ */
+function behindOf(draft) {
+  if (!draft || Number(draft.built_on_session_id) > 0) return null;
+  const main = exact(draft.main_sha);
+  const base = exact(draft.base_sha);
+  if (!main || !base || main === base) return null;
+  const conflicts = exact(draft.catch_up_conflicts_sha) === main && Array.isArray(draft.catch_up_conflicts)
+    ? draft.catch_up_conflicts : [];
+  return { changes: Math.max(0, Number(draft.went_live) || 0), conflicts };
+}
+
+/**
+ * Pure: a draft as the client reads it. */
 function describe(draft) {
   if (!draft) return null;
   return {
@@ -594,6 +621,8 @@ function describe(draft) {
     // 4 Dec 2026: what is in it, oldest first (its newest MAX_CHANGES):
     // each change's number, its summary, and whether the proposal has it.
     changes: changesOf(draft),
+    // Request 7506: how main has moved since this draft started from it.
+    behind: behindOf(draft),
     error: draft.last_error || null,
     updatedAt: draft.updated_at ? new Date(draft.updated_at).toISOString() : null,
   };
@@ -925,7 +954,7 @@ async function open(pool, config, { user, rootId, proposalNumber = null, proposa
     }
     // The proposal it is on is at that head (C's "not in the proposal yet").
     await pool.query(
-      `UPDATE live_drafts SET base_sha = $2, head_sha = $2,
+      `UPDATE live_drafts SET base_sha = $2, head_sha = $2, based_at = NOW(),
               proposed_head_sha = CASE WHEN proposal_session_id IS NULL THEN proposed_head_sha ELSE $2 END,
               updated_at = NOW() WHERE id = $1`,
       [draft.id, head],
@@ -1261,16 +1290,22 @@ async function sendToPreview(pool, config, { draft, files, since, head, deps = {
 
 /**
  * Bring an open draft's preview to its head after it slept or was built
- * again (opening the preview calls it). Never throws.
+ * again (opening the preview calls it). `automatic`: the catch-up nobody
+ * asked for (a change went live, or a read found main ahead), which is not
+ * the person using the draft, so it neither touches its activity clock nor
+ * makes their other previews sleep. Never throws.
  */
-async function syncPreview(pool, config, { draft, deps = {} }) {
+async function syncPreview(pool, config, { draft, automatic = false, deps = {} }) {
   try {
     if (!editable(draft) || !exact(draft.head_sha)) return { ok: false };
-    await pool.query('UPDATE chat_sessions SET last_activity_at = NOW() WHERE id = $1', [draft.session_id]).catch(() => {});
-    // Opened again: it is the one in use, and the others make room for it.
-    await makeRoom(pool, config, { userId: draft.user_id, keepSessionId: draft.session_id, deps });
     const status = await control(config, draft, 'status', { deps });
+    // Not up: nothing to sync, and nothing to make room for.
     if (!status.reachable || !status.supervised || status.status !== 200) return { ok: false, why: 'not_up' };
+    if (!automatic) {
+      await pool.query('UPDATE chat_sessions SET last_activity_at = NOW() WHERE id = $1', [draft.session_id]).catch(() => {});
+      // Opened again: it is the one in use, and the others make room for it.
+      await makeRoom(pool, config, { userId: draft.user_id, keepSessionId: draft.session_id, deps });
+    }
     const at = exact(status.body?.head);
     if (at === exact(draft.head_sha)) return { ok: true, synced: false };
     const files = await filesBetween(draft, at || draft.staging_commit_sha || draft.base_sha, draft.head_sha, deps);
@@ -1492,22 +1527,36 @@ async function applyEdit(pool, config, { draftId, userId, files, summary, deps =
   if (!list.length || list.some((f) => !f.path || f.content == null)) return { ok: false, error: 'Nothing to save.' };
   const message = String(summary || 'Live draft edit').replace(/\s+/g, ' ').trim().slice(0, 200) || 'Live draft edit';
   const github = deps.github || require('./github');
+  // The head this edit is made on. A catch-up or another save that moved the
+  // branch meanwhile makes the push refuse rather than write on a stale base.
+  const parent = exact(draft.head_sha);
   let commit;
   try {
-    commit = await github.pushFiles(repo.owner, repo.repo, list, { branch: draft.branch_name, message });
+    commit = await github.pushFiles(repo.owner, repo.repo, list, {
+      branch: draft.branch_name, message, expectParent: parent,
+    });
   } catch (err) {
+    if (err.code === 'moved' || err.status === 409) {
+      log.info('live-drafts', 'A draft edit met a draft that had moved', { draftId: draft.id });
+      return {
+        ok: false, status: 409, code: 'draft_changed',
+        error: 'This draft changed just now, so nothing was saved. Look at it again first.',
+      };
+    }
     log.warn('live-drafts', 'A draft edit could not be saved', { draftId: draft.id, err: err.message });
     return { ok: false, platform: true, error: 'The edit could not be saved to the draft. Try again in a moment.' };
   }
   const head = exact(commit?.sha);
   if (!head) return { ok: false, error: 'The edit could not be saved to the draft.' };
-  const since = exact(draft.head_sha);
+  // The commit the branch actually held, which is what the preview must be
+  // told the files changed since (never the row's possibly stale head).
+  const since = exact(commit?.parents?.[0]?.sha) || parent;
   await pool.query(
     `UPDATE live_drafts SET head_sha = $2, edits = edits + 1, updated_at = NOW() WHERE id = $1`, [draft.id, head],
   );
   await pool.query(
-    'INSERT INTO live_draft_edits (draft_id, commit_sha, summary, paths) VALUES ($1, $2, $3, $4)',
-    [draft.id, head, message, list.map((f) => f.path)],
+    'INSERT INTO live_draft_edits (draft_id, commit_sha, parent_sha, summary, paths) VALUES ($1, $2, $3, $4, $5)',
+    [draft.id, head, since, message, list.map((f) => f.path)],
   );
   await pool.query('UPDATE chat_sessions SET last_activity_at = NOW() WHERE id = $1', [draft.session_id]).catch(() => {});
   // Changed again: it is the one in use, and the others make room for it.
@@ -1563,7 +1612,8 @@ async function applyEdit(pool, config, { draftId, userId, files, summary, deps =
  */
 async function lastEdits(pool, draftId) {
   const { rows } = await pool.query(
-    `SELECT e.id, e.commit_sha, e.summary, e.paths, (e.id <= ${PROPOSED_EDIT_SQL}) AS in_proposal,
+    `SELECT e.id, e.commit_sha, e.parent_sha, e.summary, e.paths, e.created_at,
+            (e.id <= ${PROPOSED_EDIT_SQL}) AS in_proposal,
             (d.proposing_at IS NOT NULL AND d.proposing_at >= NOW() - make_interval(secs => $2)) AS proposing
        FROM live_draft_edits e JOIN live_drafts d ON d.id = e.draft_id
       WHERE e.draft_id = $1 ORDER BY e.id DESC LIMIT 2`,
@@ -1648,7 +1698,14 @@ async function undoEdit(pool, config, { draftId, userId, editId, steps = null, d
       if (Number(newest.id) !== Number(editId)) {
         return no(409, 'draft_changed', 'This draft changed just now, so nothing was undone. Look at it again first.');
       }
-      const before = exact(prev ? prev.commit_sha : draft.base_sha);
+      // A catch-up after this edit may have written over the same file:
+      // undoing it here would take the new version back too.
+      const moved = await catchUpChangedSameFiles(draft, newest, deps);
+      if (moved.length) return no(409, 'caught_up', UNDO_CAUGHT_UP);
+      // The commit this edit was made on, so an undo puts its files back as
+      // they were just before it: never before an earlier edit whose files a
+      // catch-up has since merged main's version into.
+      const before = exact(newest.parent_sha) || exact(prev ? prev.commit_sha : draft.base_sha);
       if (!before) return no(409, 'not_undoable', 'This draft cannot be changed any more.');
       const github = deps.github || require('./github');
       const summary = String(newest.summary || '').replace(/\s+/g, ' ').trim();
@@ -1825,6 +1882,446 @@ async function undoLast(pool, config, { user, draftId, deps = {} }) {
   const now = await byId(pool, draft.id);
   noteChanged(now, { reload: !!preview.ok && !preview.rebuilding }, deps);
   return { status: 200, body: { ok: true, draft: describe(now), undone: { summary: oneLine(out.summary, MAX_CHANGE_SUMMARY) } } };
+}
+
+// ── Keeping up with the project (request 7506) ─────────────────────────
+//
+// A draft started from main runs the project as it was when it opened. When
+// one of the project's changes goes live, the draft is behind: its preview
+// still shows the old version. With no edits of its own it catches up by
+// itself (nothing of the person's can be lost). With edits, the preview's
+// header says how many changes went live and offers one button that merges
+// main into the draft's branch as one commit; the merge is not an edit, so
+// "N changes so far", Undo and the proposal's text are unchanged.
+//
+// A draft started from a proposal follows that proposal: it is never moved
+// to main. `main_sha` is main's head when the draft last looked,
+// `main_checked_at` when it last looked (the read fallback is once a minute),
+// `based_at` when `base_sha` was last set, and `catch_up_conflicts` the files
+// of a catch-up that could not merge, for the main commit they were for.
+
+const FRESHEN_MS = 60 * 1000;
+const NOT_CAUGHT_UP = 'The new version could not be brought in just now. Try again in a moment.';
+const UNDO_CAUGHT_UP = 'The new version changed the same file since, so this change can\'t be undone here. Ask Homeroom bot to take it out.';
+
+/**
+ * The files `paths` whose text at the draft's head differs from its text at
+ * `commit`: a catch-up merged main's version into them after the edit. An
+ * undo would take that version back too, so it is refused. There is no
+ * time test: an edit saved after a catch-up can still have a later catch-up
+ * change its files, and the newest edit is always the head's own commit
+ * unless one did.
+ */
+async function catchUpChangedSameFiles(draft, edit, deps = {}) {
+  const repo = repoOf(draft);
+  const head = exact(draft.head_sha);
+  const commit = exact(edit.commit_sha);
+  if (!repo || !head || !commit) return [];
+  const github = deps.github || require('./github');
+  const changed = [];
+  for (const p of Array.isArray(edit.paths) ? edit.paths : []) {
+    const safe = supervisor().safePath(p);
+    if (!safe) continue;
+    const now = await github.getFileContent(repo.owner, repo.repo, safe, head).catch(() => null);
+    const then = await github.getFileContent(repo.owner, repo.repo, safe, commit).catch(() => null);
+    if (now !== then) changed.push(safe);
+  }
+  return changed;
+}
+
+/**
+ * The conductor's half of a catch-up (`draft.catchUp`): move a draft started
+ * from main to main's head, or merge main into it when it has edits or
+ * commits of its own, guarded so an edit that lands meanwhile is never lost.
+ * `knownMain` is main's head a caller already read (catchUpProject reads it
+ * once for every draft of the app). Resolves `{ ok: true, head, base, main }`
+ * or `{ ok: false, status, code, error }` (`code: 'conflict'` with `files`
+ * when both sides changed them). Runs where code-host writes may, each write
+ * kept as a durable step.
+ */
+async function catchUpDraft(pool, config, { draftId, userId, expectHead = null, knownMain = null, resolved = [], steps = null, deps = {} }) {
+  const kept = steps && typeof steps.once === 'function' ? steps : require('./durable-steps').none();
+  const no = (status, code, error, extra = {}) => ({ ok: false, status, code, error, ...extra });
+  const first = await byId(pool, draftId, { userId });
+  if (!first) return no(404, 'no_draft', 'No open draft of yours.');
+  const locked = deps.withLock || ((id, fn) => require('./proposal-update').withProposalLock(pool, id, fn));
+  return locked(first.session_id, async () => {
+    const draft = await byId(pool, draftId, { userId });
+    if (!draft || !editable(draft)) return no(404, 'no_draft', 'No open draft of yours.');
+    if (Number(draft.built_on_session_id) > 0) {
+      return no(409, 'from_proposal', 'This draft follows a proposal, so it is never moved to main.');
+    }
+    const head = exact(draft.head_sha);
+    const base = exact(draft.base_sha);
+    if (!head || !base || (expectHead && exact(expectHead) !== head)) {
+      return no(409, 'draft_changed', 'This draft changed just now, so nothing was brought in. Look at it again first.');
+    }
+    const repo = repoOf(draft);
+    if (!repo || !draft.branch_name) return no(409, 'not_catchable', 'This draft cannot be changed any more.');
+    const mirror = deps.repoMirror || require('./repo-mirror');
+    let dir;
+    let main;
+    try {
+      main = exact(knownMain);
+      if (!main) {
+        dir = await mirror.ensureMirror(repo.owner, repo.repo);
+        main = exact(await mirror.defaultBranchSha(dir));
+      }
+    } catch (err) {
+      log.warn('live-drafts', 'Could not read main for a draft', { draftId: draft.id, err: err.message });
+      return no(503, 'not_caught_up', NOT_CAUGHT_UP);
+    }
+    if (!main) return no(503, 'not_caught_up', NOT_CAUGHT_UP);
+    if (main === base) {
+      await pool.query(
+        `UPDATE live_drafts SET main_sha = $2, main_checked_at = NOW(),
+                catch_up_conflicts = NULL, catch_up_conflicts_sha = NULL WHERE id = $1`,
+        [draft.id, main],
+      ).catch(() => {});
+      return { ok: true, current: true, head, base, main };
+    }
+
+    // No edits and no commits of its own: move the branch to main. Fast
+    // forward only, so an edit that landed meanwhile fails and changes
+    // nothing.
+    if (Number(draft.edits) === 0 && head === base) {
+      const github = deps.github || require('./github');
+      try {
+        await github.advanceBranchToSha(repo.owner, repo.repo, draft.branch_name, main);
+      } catch (err) {
+        log.info('live-drafts', 'A draft moved while it caught up', { draftId: draft.id, err: err.message });
+        return no(409, 'draft_changed', 'This draft changed just now, so nothing was brought in. Look at it again first.');
+      }
+      return kept.once('record', async () => {
+        // updated_at is left alone: a catch-up is not one of the person's
+        // edits, and must not make the draft look recently used.
+        const { rows: [row] } = await pool.query(
+          `UPDATE live_drafts SET base_sha = $2, head_sha = $2, based_at = NOW(), main_sha = $2, main_checked_at = NOW(),
+                  catch_up_conflicts = NULL, catch_up_conflicts_sha = NULL
+            WHERE id = $1 AND edits = 0 AND head_sha = $3 RETURNING id`,
+          [draft.id, main, head],
+        );
+        // An edit landed on top of the moved branch: keep it, and only move
+        // the base (the branch did reach main).
+        if (!row) {
+          // The edit kept its own head, so return the row as it stands: the
+          // base may already be main, or the edit's own save set it.
+          const latest = await byId(pool, draftId, { userId });
+          if (!latest) return no(404, 'no_draft', 'No open draft of yours.');
+          if (exact(latest.head_sha) !== head) {
+            await pool.query(
+              `UPDATE live_drafts SET base_sha = $2, based_at = NOW(), main_sha = $2, main_checked_at = NOW() WHERE id = $1 AND base_sha = $3`,
+              [draft.id, main, base],
+            );
+            return { ok: true, head: exact(latest.head_sha), base: main, main, moved: true };
+          }
+        }
+        return { ok: true, head, base: main, main };
+      });
+    }
+
+    // Edits, or commits an undo left: merge main into the draft as one
+    // commit. Nothing is written to git unless every conflict is resolved.
+    if (!dir) dir = await mirror.ensureMirror(repo.owner, repo.repo).catch(() => null);
+    if (!dir) return no(503, 'not_caught_up', NOT_CAUGHT_UP);
+    const resolvedMap = new Map((Array.isArray(resolved) ? resolved : [])
+      .filter((r) => r && typeof r.path === 'string' && typeof r.content === 'string')
+      .map((r) => [supervisor().safePath(r.path), r.content]).filter(([p]) => p));
+    let merged;
+    try {
+      merged = await mirror.mergeTree(dir, head, main);
+    } catch (err) {
+      log.warn('live-drafts', 'Could not merge main into a draft', { draftId: draft.id, err: err.message });
+      return no(503, 'not_caught_up', NOT_CAUGHT_UP);
+    }
+    const unresolved = (merged.conflicts || []).map((p) => supervisor().safePath(p)).filter(Boolean)
+      .filter((p) => !resolvedMap.has(p));
+    if (!merged.clean && unresolved.length) {
+      await pool.query(
+        `UPDATE live_drafts SET catch_up_conflicts = $2, catch_up_conflicts_sha = $3,
+                main_sha = $3, main_checked_at = NOW() WHERE id = $1`,
+        [draft.id, unresolved, main],
+      ).catch(() => {});
+      return {
+        ok: false, status: 409, code: 'conflict',
+        error: `The new version changes the same files: ${unresolved.slice(0, 3).join(', ')}${unresolved.length > 3 ? ` and ${unresolved.length - 3} more` : ''}. Ask Homeroom bot to sort it out.`,
+        files: unresolved,
+      };
+    }
+    let paths;
+    try {
+      paths = await mirror.changedPaths(dir, head, merged.tree);
+    } catch (err) {
+      log.warn('live-drafts', 'Could not read what a merge changed', { draftId: draft.id, err: err.message });
+      return no(503, 'not_caught_up', NOT_CAUGHT_UP);
+    }
+    // Every path is sent as the MERGED tree has it. A file only one side
+    // changed is that side's own blob, which the code host already has, so
+    // its sha is enough. A file merged inside (both sides changed different
+    // parts) is a blob only this mirror has: send its content, or the
+    // person's edit would be replaced by main's copy of the file.
+    const files = [];
+    for (const p of paths) {
+      const safe = supervisor().safePath(p);
+      if (!safe) continue;
+      if (resolvedMap.has(safe)) { files.push({ path: safe, content: resolvedMap.get(safe) }); continue; }
+      const entry = await Promise.resolve(mirror.fileEntry ? mirror.fileEntry(dir, merged.tree, safe) : null).catch(() => null);
+      if (!entry) { files.push({ path: safe, delete: true }); continue; }
+      const atMain = await Promise.resolve(mirror.fileEntry ? mirror.fileEntry(dir, main, safe) : null).catch(() => null);
+      const atHead = await Promise.resolve(mirror.fileEntry ? mirror.fileEntry(dir, head, safe) : null).catch(() => null);
+      if (entry.sha === atMain?.sha || entry.sha === atHead?.sha) {
+        files.push({ path: safe, sha: entry.sha, mode: entry.mode });
+        continue;
+      }
+      const content = typeof mirror.fileContent === 'function'
+        ? await Promise.resolve(mirror.fileContent(dir, merged.tree, safe)).catch(() => null) : null;
+      // A binary the merge combined cannot be sent as text: refuse rather
+      // than write bytes nobody chose.
+      if (typeof content !== 'string' || content.includes('\u0000')) return no(503, 'not_caught_up', NOT_CAUGHT_UP);
+      files.push({ path: safe, content });
+    }
+    const push = files.length
+      ? await kept.once('push', async () => {
+        const github = deps.github || require('./github');
+        try {
+          const commit = await github.pushFiles(repo.owner, repo.repo, files, {
+            branch: draft.branch_name, message: 'Bring in the new version of main', mergeParent: main, expectParent: head,
+          });
+          // The main this merge was made against is kept WITH the push, so a
+          // durable retry records that one and never a newer head.
+          return { sha: exact(commit?.sha), main };
+        } catch (err) {
+          if (err.code === 'moved' || err.status === 409) return { moved: true };
+          throw err;
+        }
+      })
+      : { sha: head, main };
+    if (push?.moved) return no(409, 'draft_changed', 'This draft changed just now, so nothing was brought in. Look at it again first.');
+    const commitSha = exact(push?.sha);
+    const mergedMain = exact(push?.main) || main;
+    if (!commitSha) return no(503, 'not_caught_up', NOT_CAUGHT_UP);
+    return kept.once('record', async () => {
+      const { rows: [row] } = await pool.query(
+        `UPDATE live_drafts SET head_sha = $2, base_sha = $3, based_at = NOW(), main_sha = $3, main_checked_at = NOW(),
+                catch_up_conflicts = NULL, catch_up_conflicts_sha = NULL
+          WHERE id = $1 AND head_sha = $4 RETURNING id`,
+        [draft.id, commitSha, mergedMain, head],
+      );
+      if (!row) {
+        // The row moved after the merge was committed: re-read it so the
+        // caller syncs the preview to the head (and base) it actually has,
+        // rather than leaving a stale base behind.
+        const latest = await byId(pool, draftId, { userId });
+        if (!latest) return no(404, 'no_draft', 'No open draft of yours.');
+        return { ok: true, head: exact(latest.head_sha), base: exact(latest.base_sha), main: mergedMain, moved: true };
+      }
+      // The newest edit is told the merge commit, under undoEdit's guard, so
+      // a proposal later moved to the merge still finds its edit.
+      await pool.query(
+        `UPDATE live_draft_edits e SET restored_sha = $2
+           FROM live_drafts d
+          WHERE e.draft_id = $1 AND d.id = $1
+            AND e.id = (SELECT MAX(x.id) FROM live_draft_edits x WHERE x.draft_id = $1)
+            AND (d.proposed_head_sha IS NULL OR (d.proposed_head_sha <> e.commit_sha
+                 AND (e.restored_sha IS NULL OR d.proposed_head_sha <> e.restored_sha)))`,
+        [draft.id, commitSha],
+      ).catch(() => {});
+      return { ok: true, head: commitSha, base: mergedMain, main: mergedMain };
+    });
+  });
+}
+
+/** `draft.catchUp`, as a platform operation: the draft is its author's, editable, and they may still change the project. */
+const catchUpOperation = {
+  async authorize({ pool }, request, user) {
+    const none = { status: 404, code: 'no_draft', error: 'No open draft of yours.' };
+    const idOf = (value) => (Number.isSafeInteger(Number(value)) && Number(value) > 0 ? Number(value) : null);
+    if (!idOf(request?.input?.draftId)) return { status: 400, code: 'bad_request', error: 'bad_request' };
+    const draft = await byId(pool, request.input.draftId, { userId: user?.id });
+    if (!draft || Number(draft.app_id) !== Number(request.appId) || !editable(draft)) return none;
+    if (Number(draft.built_on_session_id) > 0) return none;
+    const access = require('./app-access');
+    const { rows: [app] } = await pool.query('SELECT * FROM apps WHERE id = $1', [draft.app_id]);
+    if (!app || !(await access.checkAppAccess(pool, app, user, 'collab'))) return none;
+    return null;
+  },
+  async run({ config, pool }, request, user, steps) {
+    return catchUpDraft(pool, config, {
+      draftId: Number(request.input.draftId), userId: Number(user.id),
+      expectHead: request.input.expectHead || null,
+      resolved: Array.isArray(request.input.resolved) ? request.input.resolved : [], steps,
+    });
+  },
+};
+
+/** The catch-up's merge, from wherever it may be made: a conductor, as Undo asks for `draft.undo`. */
+async function askCatchUp(pool, config, { draft, user, resolved = [], deps = {} }) {
+  const ops = deps.platformOperations || require('./platform-operations');
+  const input = { draftId: Number(draft.id), expectHead: exact(draft.head_sha), ...(resolved.length ? { resolved } : {}) };
+  if (deps.platformOperations || ops.OPERATIONS?.has?.('draft.catchUp')) {
+    return ops.request({ op: 'draft.catchUp', appId: Number(draft.app_id), userId: Number(user.id), input });
+  }
+  const roles = require('./process-role');
+  if (roles.runsWorkflow(deps.processRole || roles.processRole())) {
+    return catchUpDraft(pool, config, { draftId: Number(draft.id), userId: Number(user.id), expectHead: input.expectHead, resolved, deps });
+  }
+  log.error('live-drafts', 'draft.catchUp is not a platform operation of this build, and this process may not write to the code host', { draftId: draft.id });
+  return { ok: false, status: 503, code: 'not_caught_up', error: NOT_CAUGHT_UP };
+}
+
+/**
+ * Bring `user`'s draft up to date with the project (POST
+ * /api/live-drafts/:id/catch-up): the merge is made on a conductor
+ * (`draft.catchUp`, catchUpDraft), then the preview is brought to the new
+ * head and the person's tabs are told. Nothing here is public: a proposal
+ * keeps being kept up to date by the merge lane.
+ */
+async function catchUp(pool, config, { user, draftId, resolved = [], deps = {} }) {
+  if (!user?.id) return refuse(401, 'sign_in', 'Sign in first.');
+  const draft = await byId(pool, draftId, { userId: user.id });
+  if (!editable(draft)) return refuse(404, 'no_draft', 'No open draft of yours.');
+  if (Number(draft.built_on_session_id) > 0) {
+    return refuse(409, 'from_proposal', 'This draft follows a proposal, so it is never moved to main.');
+  }
+  if (!(await settle(pool, draft, deps))) return refuse(404, 'no_draft', 'No open draft of yours.');
+  if (!(await enabled(pool))) return refuse(503, 'drafts_off', 'App previews in chats are switched off right now.');
+  const out = await askCatchUp(pool, config, { draft, user, resolved, deps });
+  if (!out?.ok) {
+    const now = await byId(pool, draft.id);
+    if (out?.code === 'conflict') {
+      noteChanged(now, {}, deps);
+      return { status: 409, body: { ok: false, error: 'conflict', message: out.error, files: out.files || [], draft: describe(now) } };
+    }
+    log.warn('live-drafts', 'A draft did not catch up', { draftId: draft.id, status: out?.status, error: out?.error });
+    return { status: out?.status || 500, body: { ok: false, error: out?.code || 'not_caught_up', message: out?.error || NOT_CAUGHT_UP } };
+  }
+  await pool.query('UPDATE chat_sessions SET last_activity_at = NOW() WHERE id = $1', [draft.session_id]).catch(() => {});
+  const now = await byId(pool, draft.id);
+  const preview = await syncPreview(pool, config, { draft: now, deps });
+  if (preview.ok && !preview.rebuilding && !preview.catchingUp) {
+    await pool.query("UPDATE live_drafts SET live_state = 'live', last_error = NULL WHERE id = $1", [draft.id]);
+  }
+  noteChanged(await byId(pool, draft.id), { reload: !!preview.ok && !preview.rebuilding }, deps);
+  return { status: 200, body: { ok: true, draft: describe(await byId(pool, draft.id)) } };
+}
+
+/** Main's head for an app's repository, from the mirror (never a hardcoded branch name). Throws when it cannot be read. */
+async function readMainSha(repo, deps = {}) {
+  const mirror = deps.repoMirror || require('./repo-mirror');
+  const dir = await mirror.ensureMirror(repo.owner, repo.repo);
+  return exact(await mirror.defaultBranchSha(dir));
+}
+
+/**
+ * A change of `appId` went live (the merge lane's `liveDrafts.catchUp`
+ * work): every editable draft started from main notes main's head. One with
+ * no edits catches up at once and syncs its preview; one with edits is only
+ * told, so its header offers the button. A draft that idled out is settled
+ * (closed) rather than caught up. One draft's failure does not stop the rest;
+ * it is counted in `failed`, so the work item is retried.
+ */
+async function catchUpProject(pool, config, { appId, deps = {} }) {
+  try {
+    if (!(await enabled(pool))) return { skipped: 'off' };
+    const { rows } = await pool.query(
+      `SELECT ${DRAFT_COLUMNS} ${DRAFT_JOINS}
+        WHERE d.app_id = $1 AND d.built_on_session_id IS NULL AND ${EDITABLE_SQL}`,
+      [Number(appId)],
+    );
+    if (!rows.length) return { drafts: 0 };
+    // A draft nobody has touched for hours is closed on any read of it, and
+    // catching it up would keep it alive.
+    const drafts = [];
+    for (const draft of rows) if (await settle(pool, draft, deps)) drafts.push(draft);
+    if (!drafts.length) return { drafts: 0 };
+    const repo = repoOf(drafts[0]);
+    if (!repo) return { drafts: drafts.length };
+    let main = null;
+    try {
+      main = await readMainSha(repo, deps);
+    } catch (err) {
+      log.warn('live-drafts', 'Could not read main for the project\'s drafts', { appId: Number(appId), err: err.message });
+      return { drafts: drafts.length, failed: 1 };
+    }
+    if (!main) return { drafts: drafts.length, main: null };
+    let failed = 0;
+    for (const draft of drafts) {
+      try {
+        await pool.query('UPDATE live_drafts SET main_sha = $2, main_checked_at = NOW() WHERE id = $1', [draft.id, main]);
+        if (Number(draft.edits) !== 0) {
+          const now = await byId(pool, draft.id);
+          if (now) noteChanged(now, {}, deps);
+          continue;
+        }
+        const out = await catchUpDraft(pool, config, {
+          draftId: draft.id, userId: draft.user_id, expectHead: exact(draft.head_sha), knownMain: main, deps,
+        });
+        if (!out?.ok) {
+          const now = await byId(pool, draft.id);
+          if (out?.code === 'conflict') { if (now) noteChanged(now, {}, deps); } else failed += 1;
+          continue;
+        }
+        const now = await byId(pool, draft.id);
+        if (!now) continue;
+        const preview = await syncPreview(pool, config, { draft: now, automatic: true, deps });
+        noteChanged(now, { reload: !!preview?.ok && !preview?.rebuilding }, deps);
+      } catch (err) {
+        failed += 1;
+        log.warn('live-drafts', 'A draft did not catch up after a change went live', { draftId: draft.id, err: err.message });
+      }
+    }
+    log.info('live-drafts', 'Drafts caught up after a change went live', {
+      appId: Number(appId), drafts: drafts.length, main, ...(failed ? { failed } : {}),
+    });
+    return { drafts: drafts.length, main, ...(failed ? { failed } : {}) };
+  } catch (err) {
+    log.warn('live-drafts', 'Could not catch drafts up after a change went live', { appId, err: err.message });
+    return { failed: 1 };
+  }
+}
+
+/**
+ * The read fallback (request 7506): note main's head for a draft from main,
+ * at most once a minute, and ask for the catch-up of one with no edits that
+ * is behind. Once that catch-up is made, the preview is brought to the new
+ * head and the person's tabs are told, so an open preview shows it. Never
+ * waits for the catch-up, and never throws.
+ */
+async function freshen(pool, config, { draft, deps = {} }) {
+  try {
+    if (!draft || !editable(draft) || Number(draft.built_on_session_id) > 0) return;
+    if (!(await enabled(pool))) return;
+    const checked = draft.main_checked_at ? new Date(draft.main_checked_at).getTime() : 0;
+    if (checked && Date.now() - checked < FRESHEN_MS) return;
+    const repo = repoOf(draft);
+    if (!repo) return;
+    const main = await readMainSha(repo, deps);
+    if (!main) {
+      await pool.query('UPDATE live_drafts SET main_checked_at = NOW() WHERE id = $1', [draft.id]).catch(() => {});
+      return;
+    }
+    await pool.query('UPDATE live_drafts SET main_sha = $2, main_checked_at = NOW() WHERE id = $1', [draft.id, main]);
+    if (Number(draft.edits) === 0 && main !== exact(draft.base_sha)) {
+      const ops = deps.platformOperations || require('./platform-operations');
+      void Promise.resolve(ops.request({
+        op: 'draft.catchUp', appId: Number(draft.app_id), userId: Number(draft.user_id),
+        input: { draftId: Number(draft.id), expectHead: exact(draft.head_sha) },
+      })).then(async (out) => {
+        if (!out?.ok) return;
+        const now = await byId(pool, draft.id);
+        if (!now || !editable(now)) return;
+        const preview = await syncPreview(pool, config, { draft: now, automatic: true, deps });
+        noteChanged(await byId(pool, draft.id), { reload: !!preview?.ok && !preview?.rebuilding }, deps);
+      }).catch((err) => log.warn('live-drafts', 'A draft did not catch up on a read', { draftId: draft.id, err: err.message }));
+    }
+  } catch (err) {
+    // Even a failed read counts as a look, so the next read waits a minute
+    // instead of trying again on every one.
+    if (draft?.id) {
+      await pool.query('UPDATE live_drafts SET main_checked_at = NOW() WHERE id = $1', [draft.id]).catch(() => {});
+    }
+    log.warn('live-drafts', 'Could not read main for a draft on a read', { draftId: draft?.id, err: err.message });
+  }
 }
 
 // ── Putting it up for a vote, or away ───────────────────────────────────
@@ -2158,5 +2655,6 @@ module.exports = {
   draftableFor, platformRunsInPlace, proposalRow, proposalStart, builtOnOf, stackOf,
   filesBetween, sendToPreview, syncPreview, applyEdit, proposalText, propose, updateProposal, close,
   titleOf, changesOf, undoLast, undoEdit, undoOperation, MAX_CHANGES,
+  catchUp, catchUpDraft, catchUpOperation, catchUpProject, freshen, behindOf,
   previewStatus, changesSince, armFollowup, followUp, followupLine, FOLLOWUP_MAX_AGE_MS,
 };

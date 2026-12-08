@@ -605,6 +605,20 @@ serve at once while a release rolls out.
   `get`, `set`, `del`, `incr`, `setIfAbsent` and `list(prefix)`. It is
   there only when the server runs on Homeroom: a plain `node server.js`
   elsewhere does not have it.
+
+  Homeroom reads the server code for this: a proposal whose server code
+  writes a module variable from a request can fail the check "Nothing kept
+  in memory between requests", which names each variable and where it is
+  written. Writes in
+  code that runs once at start-up are fine, and so is a client made on
+  first use (`if (!pool) pool = new Pool()`). A value that truly belongs
+  to one copy of the server (the streams it holds open) is marked with a
+  comment on the line above its declaration, saying why:
+
+  ```js
+  // homeroom: per instance, the event streams this process holds open
+  const listeners = new Set();
+  ```
 - **Not on local disk either.** The disk is gone at the next restart and is
   not shared between copies. A file people upload, or one the server makes,
   goes through the platform's file storage ("App file storage"), and its URL

@@ -518,6 +518,11 @@ test('every app keeps its state in the database and starts cheaply, wherever an 
   assert.doesNotMatch(text, /\.\/homeroom\/state/, 'never a file in the app\'s repository');
   assert.match(text, /\*\*Not on local disk either\.\*\* The disk is gone at the next restart .* file storage \("App file storage"\)/);
   assert.match(text, /\*\*Start-up is cheap\.\*\* .* no outside calls, reads no large tables and does no heavy computing/);
+  // The check that reads it (src/services/wasm-state-check.js), and the mark
+  // the reading takes for a value that is one copy's (wasm-state-guard.js).
+  assert.match(text, /can fail the check "Nothing kept in memory between requests", which names each variable and where it is written/);
+  assert.match(section.content, /\/\/ homeroom: per instance, the event streams this process holds open\n\s*const listeners = new Set\(\);/);
+  assert.match('// homeroom: per instance, the event streams this process holds open', require('../src/services/wasm-state-guard').PER_INSTANCE_RE);
   assert.doesNotMatch(text, /wasm|webassembly/i, 'a rule for every app, not one runtime');
   assert.doesNotMatch(section.content, /—/, 'no em dashes');
   for (const heading of ['App file storage', 'Database']) assert.match(getAppConventions(), new RegExp(`^## ${heading}`, 'm'), heading);

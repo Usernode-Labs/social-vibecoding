@@ -348,12 +348,12 @@ test('HomeJoin always renders the section, and holds the real list back until th
   const src = read(HOME_JOIN);
   assert.doesNotMatch(src, /if \(!pins\.ready\) return <section[^>]*hidden \/>/,
     'the hidden early return is gone');
-  assert.match(src, /apps=\{pins\.ready \? apps : null\}/,
+  // Version H draws the directory as Open apps; the pins still gate it.
+  assert.match(src, /const ready = pins\.ready \? apps : null;/,
     'the directory is held back until the pins know what to leave out');
-  assert.match(src, /exclude=\{pins\.ready \? exclude : EMPTY\}/,
-    'nor is anything excluded before then');
-  assert.match(src, /const EMPTY: ReadonlySet<string> = Object\.freeze\(new Set<string>\(\)\);/,
-    'a frozen empty set, so a joined or pinned community never flashes in');
+  assert.match(src, /apps=\{pool\}/, 'Open apps is handed the gated directory');
+  assert.match(src, /ready\.filter\(\(a\) => !exclude\.has\(a\.slug\)\)/,
+    'and only that, less what is joined or pinned, so nothing flashes in');
 });
 
 test('Communities to join draws its placeholders while the directory loads', () => {

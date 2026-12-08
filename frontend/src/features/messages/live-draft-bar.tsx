@@ -75,6 +75,12 @@ export interface LiveDraft {
   title?: string | null;
   /** 4 Dec 2026: what is in it, oldest first, and whether its proposal holds each (./draft-changes-card.tsx). */
   changes?: LiveDraftChange[];
+  /**
+   * Request 7506: how main has moved since this draft started from it, while
+   * it is behind: how many of the project's changes went live, and the files
+   * of a catch-up that could not merge.
+   */
+  behind?: { changes: number; conflicts: string[] } | null;
 }
 
 /** One change of a live draft: its number, what it did, and whether the vote has it. */
@@ -123,13 +129,42 @@ export function draftLine(draft: LiveDraft): { id: string; values?: Record<strin
  * and whether it is bad news. A preview that could not start is said here,
  * where the bar used to say it.
  */
-export function draftHeadLine(draft: LiveDraft): { id: string; values?: Record<string, unknown>; bad: boolean } {
+export function draftHeadLine(
+  draft: LiveDraft,
+  /** The surface's words, for the "and N more" after the first three files. */
+  tr?: (id: string, values?: Record<string, unknown>) => string,
+): { id: string; values?: Record<string, unknown>; bad: boolean } {
   if (draft.live === 'failed') return { id: 'messages:liveDraft.head.failed', bad: true };
   if (draft.live === 'starting') return { id: 'messages:liveDraft.head.starting', bad: false };
   if (draft.live === 'rebuilding') return { id: 'messages:liveDraft.head.rebuilding', bad: false };
+  // A proposed draft's own pending changes come before anything about main:
+  // the catch-up never touches the proposal, so "not in the proposal yet" is
+  // still the news about the person's work.
   const proposal = draft.state === 'proposed' ? draft.proposal : null;
+  if (proposal && proposal.pending > 0) {
+    return { id: 'messages:liveDraft.head.pending', values: { count: proposal.pending }, bad: false };
+  }
+  // Request 7506: while main is ahead of the draft, say what went live, or
+  // name the files both sides changed.
+  const behind = draft.behind;
+  if (behind) {
+    const files = Array.isArray(behind.conflicts) ? behind.conflicts.filter(Boolean) : [];
+    if (files.length) {
+      const shown = files.slice(0, 3).join(', ');
+      const more = files.length > 3 && tr
+        ? ` ${tr('messages:liveDraft.head.conflictMore', { count: files.length - 3 })}` : '';
+      return {
+        id: 'messages:liveDraft.head.conflict',
+        values: { files: `${shown}${more}` },
+        bad: true,
+      };
+    }
+    if (behind.changes > 0) {
+      return { id: 'messages:liveDraft.head.behind', values: { count: behind.changes }, bad: false };
+    }
+    return { id: 'messages:liveDraft.head.behindSome', bad: false };
+  }
   if (proposal) {
-    if (proposal.pending > 0) return { id: 'messages:liveDraft.head.pending', values: { count: proposal.pending }, bad: false };
     // Started on their own proposal and not changed yet: it is on that PR,
     // with nothing of its own ("Up for a vote with every change" said a
     // change was made).
@@ -154,6 +189,17 @@ export function draftAction(draft: LiveDraft): 'propose' | 'update' | null {
   if (draft.state === 'open') return draft.edits > 0 ? 'propose' : null;
   if (draft.state === 'proposed' && draft.proposal?.open && draft.proposal.pending > 0) return 'update';
   return null;
+}
+
+/**
+ * Request 7506: whether the header offers "Bring in the new version". The
+ * server catches a draft with no edits up by itself, so the button is for
+ * one with edits of its own, while main is ahead and nothing conflicts.
+ */
+export function draftCatchUp(draft: LiveDraft | null | undefined): boolean {
+  if (!draft || !draft.behind) return false;
+  if (Array.isArray(draft.behind.conflicts) && draft.behind.conflicts.length) return false;
+  return draft.edits > 0;
 }
 
 /**
@@ -501,6 +547,10 @@ export interface LiveDraftActs {
   error: string | null;
   /** 4 Dec 2026: `undo` takes back the draft's newest change (its card in the thread, ./draft-changes-card.tsx). */
   act: (what: 'propose' | 'update' | 'undo' | 'approve', approve?: { sessionId: number; epoch: number | null }) => Promise<void>;
+  /** Request 7506: brings the project's new version into the draft (POST /api/live-drafts/:id/catch-up). */
+  catchUp: () => Promise<void>;
+  /** True while that is in flight: the header's one button says so. */
+  catchingUp: boolean;
   /** Asks first, then ends the draft (POST /api/live-drafts/:id/close). */
   discard: () => Promise<void>;
   /**
@@ -519,6 +569,7 @@ export interface LiveDraftActs {
 export function useLiveDraftActs(draft: LiveDraft | null): LiveDraftActs {
   const t = useMessages('messages');
   const [busy, setBusy] = useState<LiveDraftActs['busy']>(null);
+  const [catchingUp, setCatchingUp] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
@@ -556,7 +607,8 @@ export function useLiveDraftActs(draft: LiveDraft | null): LiveDraftActs {
     setBusy(what);
     setError(null);
     try {
-      const out = await call<{ draft: LiveDraft }>(`/api/live-drafts/${draft.id}/${what}`, { method: 'POST', body: '{}' });
+      const path = `/api/live-drafts/${draft.id}/${what}`;
+      const out = await call<{ draft: LiveDraft }>(path, { method: 'POST', body: '{}' });
       if (out?.draft) {
         noteDraft(out.draft, draft.sessionId);
         // Its thread's watcher reads the same answer, so the card in the
@@ -566,6 +618,24 @@ export function useLiveDraftActs(draft: LiveDraft | null): LiveDraftActs {
         }
       }
     } catch (err) { failed(err); } finally { if (alive.current) setBusy(null); }
+  };
+  // Request 7506: the header's one button brings the project's new version
+  // into the draft (POST /api/live-drafts/:id/catch-up). It is the draft's
+  // own act with its own in-flight state, so the header's Propose and
+  // Update proposal keep reading `busy` as they did.
+  const catchUp = async () => {
+    if (!draft || catchingUp) return;
+    setCatchingUp(true);
+    setError(null);
+    try {
+      const out = await call<{ draft: LiveDraft }>(`/api/live-drafts/${draft.id}/catch-up`, { method: 'POST', body: '{}' });
+      if (out?.draft) {
+        noteDraft(out.draft, draft.sessionId);
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent(LIVE_DRAFT_EVENT, { detail: { draft: out.draft } }));
+        }
+      }
+    } catch (err) { failed(err); } finally { if (alive.current) setCatchingUp(false); }
   };
   const discard = async () => {
     if (!draft) return;
@@ -595,7 +665,7 @@ export function useLiveDraftActs(draft: LiveDraft | null): LiveDraftActs {
     onSelect: () => { void discard(); },
     data: { 'data-live-draft-close': '' },
   } : null;
-  return { busy, error, act, discard, discardItem };
+  return { busy, error, act, catchUp, catchingUp, discard, discardItem };
 }
 
 /**
@@ -613,16 +683,19 @@ export function LiveDraftControls({ draft, acts }: { draft: LiveDraft | null; ac
   // Not a live draft's preview: nothing.
   if (!draft || !acts) return null;
 
-  const { busy, error, act } = acts;
-  const line = draftHeadLine(draft);
+  const { busy, error, act, catchUp, catchingUp } = acts;
+  const line = draftHeadLine(draft, t);
   const action = draftAction(draft);
+  const canCatchUp = draftCatchUp(draft);
   const changeHref = draftChangeHref(draft);
 
   return (
     <span className="staging-draft" data-live-draft={draft.id} data-live-draft-state={draft.live || ''} role="group"
       aria-label={t('messages:liveDraft.controls')}>
       <span className="staging-draft-line" data-bad={line.bad ? '' : undefined} data-live-draft-line="" aria-live="polite"
-        title={line.bad ? t('messages:liveDraft.foot.failedSub') : undefined}>
+        title={line.id === 'messages:liveDraft.head.conflict'
+          ? t('messages:liveDraft.head.conflictTitle')
+          : line.bad ? t('messages:liveDraft.foot.failedSub') : undefined}>
         {error || t(line.id, line.values)}
       </span>
       {changeHref ? (
@@ -633,6 +706,12 @@ export function LiveDraftControls({ draft, acts }: { draft: LiveDraft | null; ac
             window.location.hash = changeHref;
           }}>
           {t('messages:liveDraft.openChange')}
+        </button>
+      ) : null}
+      {canCatchUp ? (
+        <button type="button" className="staging-draft-quiet" data-live-draft-catch-up=""
+          disabled={catchingUp || busy !== null || draft.live !== 'live'} onClick={() => void catchUp()}>
+          {catchingUp ? t('messages:liveDraft.catchUpBusy') : t('messages:liveDraft.catchUp')}
         </button>
       ) : null}
       {action === 'propose' ? (

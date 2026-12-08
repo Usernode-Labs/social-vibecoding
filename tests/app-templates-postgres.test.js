@@ -22,7 +22,9 @@
 // real ones, as a page does, beside the plain requests.
 //
 // The app's dependencies (express, pg, jsonwebtoken, and ws for a game)
-// resolve from this repository's node_modules through NODE_PATH. Skipped when no server is
+// resolve from this repository's node_modules through NODE_PATH, and
+// `homeroom/state` from app-runtime/, which the platform mounts at
+// /node_modules/homeroom in every app container. Skipped when no server is
 // reachable, required when TEST_DATABASE_URL is set.
 
 const test = require('node:test');
@@ -256,7 +258,7 @@ async function boot(dir, dbUrl, env, extra = {}) {
     cwd: dir,
     env: {
       PATH: process.env.PATH,
-      NODE_PATH: path.join(__dirname, '..', 'node_modules'),
+      NODE_PATH: [path.join(__dirname, '..', 'node_modules'), path.join(__dirname, '..', 'app-runtime')].join(path.delimiter),
       DATABASE_URL: dbUrl,
       USERNODE_JWT_PUBLIC_KEY: publicKey,
       USERNODE_APP_ID: APP_ID,

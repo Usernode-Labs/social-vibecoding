@@ -25,11 +25,16 @@ const COMMENTS_SHOWN = 200;
 // Two different people reporting a comment hides it for everyone.
 const HIDE_AFTER_REPORTS = 2;
 
-// Who has the list open: user id -> { username, seen }, in this process only.
-// A screen checks in on the timer it already keeps (public/live-updates.js,
-// a look a minute), so somebody gone from the window drops off within a look
-// or two. At most this many names come back; `more` counts the rest.
-const present = new Map();
+// Kept in homeroom/state, which Homeroom gives the server and every copy of
+// it shares (a module variable would be one copy's). Read when first needed,
+// so a plain `node server.js` elsewhere still starts.
+const state = () => require('homeroom/state');
+
+// Who has the list open: an entry `present:<user id>` holding their name,
+// which ends PRESENCE_WINDOW_MS after their last check-in. A screen checks in
+// on the timer it already keeps (public/live-updates.js, a look a minute), so
+// somebody gone from the window drops off within a look or two. At most this
+// many names come back; `more` counts the rest.
 const PRESENCE_WINDOW_MS = 90000;
 const PRESENCE_NAMES = 50;
 
@@ -202,30 +207,29 @@ async function migrate(pool) {
 // gets an empty list and the screen simply has no @ list. Cached for a
 // minute per viewer, so the answer one member got is never shown to somebody
 // the platform refuses.
-const memberCache = new Map(); // viewer id -> { at, members }
 const MEMBER_CACHE_MS = 60 * 1000;
 
 async function memberList(req) {
   if (!req.user) return [];
-  const hit = memberCache.get(req.user.id);
-  if (hit && Date.now() - hit.at < MEMBER_CACHE_MS) return hit.members;
   const token = req.query.token || req.headers['x-usernode-token'];
   if (!PLATFORM_API_BASE || !token) return [];
   const headers = { 'x-usernode-user-token': token };
   if (process.env.USERNODE_LLM_PROXY_TOKEN) headers['x-usernode-app-token'] = process.env.USERNODE_LLM_PROXY_TOKEN;
   try {
-    const resp = await fetch(`${PLATFORM_API_BASE}/members?limit=200`, { headers });
-    if (!resp.ok) return [];
-    const body = await resp.json();
-    const list = (body.members || [])
-      .map((m) => ({ id: m.id, username: m.username }))
-      .filter((m) => typeof m.username === 'string' && m.username);
-    if (!list.length) return [];
-    if (memberCache.size > 500) memberCache.clear();
-    memberCache.set(req.user.id, { at: Date.now(), members: list });
-    return list;
+    // One list per viewer ('user'), kept through this app's own writes
+    // ('keep'). A refusal or an empty answer is not kept.
+    return await state().cached('members', { ttlMs: MEMBER_CACHE_MS, scope: 'user', onWrite: 'keep' }, async () => {
+      const resp = await fetch(`${PLATFORM_API_BASE}/members?limit=200`, { headers });
+      if (!resp.ok) throw Object.assign(new Error(`HTTP ${resp.status}`), { quiet: true });
+      const body = await resp.json();
+      const list = (body.members || [])
+        .map((m) => ({ id: m.id, username: m.username }))
+        .filter((m) => typeof m.username === 'string' && m.username);
+      if (!list.length) throw Object.assign(new Error('no members'), { quiet: true });
+      return list;
+    });
   } catch (err) {
-    console.warn('members lookup failed: ' + err.message);
+    if (!err.quiet) console.warn('members lookup failed: ' + err.message);
     return [];
   }
 }
@@ -270,26 +274,28 @@ function routes(app, pool) {
   // new arrival, through notify(), and only then, so check-ins do not loop.
   // Real time, not req.now: a preview opened at a chosen moment still moves
   // through today.
-  app.get('/api/presence', (req, res) => {
-    const now = Date.now();
+  app.get('/api/presence', async (req, res) => {
     // Read the person out of req.user ONE guarded way, null for a guest, so
     // this read route never assumes somebody is signed in.
     const me = req.user ? req.user.id : null;
     const myName = req.user ? req.user.username : null;
+    const mine = me === null ? null : `present:${me}`;
     let arrived = false;
-    if (me !== null) {
-      const was = present.get(me);
-      arrived = !was || now - was.seen > PRESENCE_WINDOW_MS;
-      present.set(me, { username: myName, seen: now });
+    try {
+      if (mine) {
+        // An entry that ended (or never was) is somebody arriving.
+        arrived = (await state().get(mine)) === undefined;
+        await state().set(mine, myName, { ttlMs: PRESENCE_WINDOW_MS });
+      }
+      const here = (await state().list('present:'))
+        .filter((e) => e.key !== mine)
+        .map((e) => e.value)
+        .sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
+      res.json({ here: here.slice(0, PRESENCE_NAMES), more: Math.max(0, here.length - PRESENCE_NAMES) });
+    } catch (err) {
+      console.warn('presence failed: ' + err.message);
+      res.json({ here: [], more: 0 });
     }
-    for (const [id, p] of present) {
-      if (now - p.seen > PRESENCE_WINDOW_MS) present.delete(id);
-    }
-    const here = [...present]
-      .filter(([id]) => id !== me)
-      .map(([, p]) => p.username)
-      .sort((a, b) => a.toLowerCase().localeCompare(b.toLowerCase()));
-    res.json({ here: here.slice(0, PRESENCE_NAMES), more: Math.max(0, here.length - PRESENCE_NAMES) });
     if (arrived) require('./live-updates').notify();
   });
 

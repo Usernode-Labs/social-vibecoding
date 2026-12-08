@@ -138,6 +138,9 @@ test('a tool call is noted only when it left something that stays, in plain word
   // Step 6: a live draft's change saved, and a plan put back to be planned again.
   assert.deepEqual(each('apply_changes', {}, { saved: true, preview: 'restarted' }), { did: 'saved a change to the live draft', stays: 'it stays in the draft' });
   assert.deepEqual(each('change_plan', {}, { ok: true, said: 'Thanks.' }), { did: 'asked for a new plan', stays: 'it is planned again' });
+  // Request 7506: the project's new version merged into the draft stays in it.
+  assert.deepEqual(each('bring_in_new_version', {}, { ok: true }), { did: 'brought the project\'s new version into the live draft', stays: 'it stays in the draft' });
+  assert.equal(each('bring_in_new_version', {}, { ok: false, conflicts: ['app.js'] }), undefined, 'a merge that conflicts changed nothing');
 
   // A tool this module does not know: its effect cannot be named, and cannot
   // be ruled out, so the line says neither "nothing" nor what.

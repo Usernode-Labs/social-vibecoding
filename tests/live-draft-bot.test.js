@@ -1119,3 +1119,73 @@ test('24 Nov: previewStatus reads the supervisor\'s status; changesSince reads e
   assert.deepEqual(await liveDrafts.changesSince({ ...row, head_sha: A }, { github }), { files: [], more: 0 });
   assert.equal(await liveDrafts.changesSince({ ...row, base_sha: null }, { github }), null);
 });
+
+test('request 7506: a draft behind main says what went live, and the bot can bring it in', async () => {
+  const liveDrafts = require('../src/services/live-drafts');
+  const behind = {
+    ...DRAFT, built_on_session_id: null, main_sha: 'd'.repeat(40), base_sha: 'a'.repeat(40),
+    went_live: 2, based_at: '2026-12-01T10:00:00Z',
+  };
+  const line = draftBot.behindLine(behind, ['Bigger start button', 'Notes field']);
+  assert.match(line, /before 2 changes went live/);
+  assert.match(line, /Bigger start button; Notes field/);
+  assert.match(line, /offer to bring in the new version/);
+  assert.equal(draftBot.behindLine({ ...behind, main_sha: behind.base_sha }), null, 'not behind');
+  assert.equal(draftBot.behindLine({ ...behind, built_on_session_id: 9 }), null, 'a draft from a proposal follows it');
+  assert.match(draftBot.behindLine({ ...behind, went_live: 0 }), /project has changed/);
+  const conflict = draftBot.behindLine({ ...behind, catch_up_conflicts: ['app.js'], catch_up_conflicts_sha: behind.main_sha });
+  assert.match(conflict, /conflicts in these files.*app\.js/);
+  assert.match(conflict, /read_file with at "new"/);
+
+  // The prompt carries it, right after where the draft started.
+  const prompt = draftBot.draftPrompt({
+    username: 'evan', draft: behind, edits: [], files: [{ path: 'server.js' }], notes: null,
+    behindTitles: ['Bigger start button'],
+  });
+  assert.match(prompt, /This draft started from main\.\nThis draft started before 2 changes went live/);
+
+  // Main's newest version can be read.
+  assert.deepEqual(draftBot.resolveAt('new', { draft: behind }),
+    { sha: behind.main_sha, label: 'main\'s newest version, after this draft started' });
+  assert.match(draftBot.resolveAt('new', { draft: { ...behind, main_sha: null } }).error, /not known/);
+
+  // The tool is offered, and its call reaches the service.
+  assert.ok(draftBot.TOOLS.some((t) => t.function.name === 'bring_in_new_version'));
+  assert.ok(require('../src/services/bot-profiles').DRAFT_TOOLS.includes('bring_in_new_version'));
+  const caught = [];
+  const s = setup({
+    liveExtra: {
+      async catchUp(_pool, _config, args) {
+        caught.push(args);
+        return { status: 200, body: { draft: { ...DRAFT, headSha: 'c'.repeat(40) } } };
+      },
+    },
+    script: [
+      { calls: [['bring_in_new_version', { resolved: [{ path: 'app.js', content: 'combined' }] }]] },
+      { reply: 'Brought the new version in.' },
+    ],
+  });
+  await s.run('Bring in the new version');
+  assert.equal(caught.length, 1);
+  assert.deepEqual(caught[0].resolved, [{ path: 'app.js', content: 'combined' }]);
+  assert.deepEqual(caught[0].draftId, DRAFT.id);
+
+  // A save not applied yet refuses it, as a look is refused: the merge would
+  // run under an edit that is not in the draft (review).
+  const blocked = [];
+  const s2 = setup({
+    liveExtra: {
+      async catchUp(_pool, _config, args) {
+        blocked.push(args);
+        return { status: 200, body: { draft: { ...DRAFT } } };
+      },
+    },
+    script: [
+      { calls: [['write_file', { path: 'app.js', content: 'not saved' }], ['bring_in_new_version', {}]] },
+      { reply: 'Save that change first.' },
+    ],
+  });
+  await s2.run('Bring in the new version and add a line');
+  assert.equal(blocked.length, 0, 'nothing was merged while a save was pending');
+  assert.match(JSON.stringify(s2.seenByModel.at(-1)), /changes not saved yet/);
+});

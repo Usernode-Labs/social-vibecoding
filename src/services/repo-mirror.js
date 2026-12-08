@@ -374,6 +374,35 @@ async function changedPaths(dir, from, to) {
   return text(stdout).split('\0').map((s) => s.trim()).filter(Boolean).sort();
 }
 
+/**
+ * The blob a path holds at `committish`: { sha, mode } or null when it holds
+ * no file there. Used to send a merged path as main's own blob
+ * (services/live-drafts.js catchUpDraft).
+ */
+async function fileEntry(dir, committish, filePath) {
+  const r = await git(dir, ['ls-tree', '-z', safeSha(committish), '--', String(filePath)], { allowFail: true });
+  if (r.code !== 0) return null;
+  const field = text(r.stdout).split('\0').find(Boolean);
+  if (!field) return null;
+  const m = /^(\d{6}) (\w+) ([0-9a-f]{40})\t/.exec(field);
+  if (!m || m[2] !== 'blob') return null;
+  return { mode: m[1], sha: m[3] };
+}
+
+/**
+ * The text a path holds at `committish` (a commit or the tree a merge wrote),
+ * or null when it holds no file there. A live draft's catch-up sends a file
+ * merged inside (both sides changed it, in different places) as its own
+ * content, because that blob exists only in this mirror
+ * (services/live-drafts.js catchUpDraft).
+ */
+async function fileContent(dir, committish, filePath) {
+  const entry = await fileEntry(dir, committish, filePath);
+  if (!entry) return null;
+  const r = await git(dir, ['cat-file', 'blob', entry.sha]);
+  return text(r.stdout);
+}
+
 // A branch name we are willing to hand to git. Deliberately stricter than
 // git's own rules: no leading dash (which would be read as an option), no
 // `..` (which would make a range), no `.lock` suffix, and nothing outside a
@@ -501,6 +530,8 @@ module.exports = {
   treeOf,
   mergeTree,
   changedPaths,
+  fileEntry,
+  fileContent,
   resolveBranch,
   listBranches,
   hasCommit,

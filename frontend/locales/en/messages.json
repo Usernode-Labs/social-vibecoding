@@ -6759,6 +6759,38 @@
     "text": "Up for a vote with every change",
     "description": "Short status in the header of a live draft's preview once it is proposed and the proposal has every change made in the draft."
   },
+  "liveDraft.head.behind_one": {
+    "text": "{{count}} change went live since this draft started",
+    "description": "Short status in the header of a live draft's preview when one of the project's changes went live after the draft started. Singular form; English writes the count."
+  },
+  "liveDraft.head.behind_other": {
+    "text": "{{count}} changes went live since this draft started",
+    "description": "Short status in the header of a live draft's preview when changes on the project went live after the draft started. Plural form."
+  },
+  "liveDraft.head.behindSome": {
+    "text": "The project changed since this draft started",
+    "description": "Short status in the header of a live draft's preview when the project moved after the draft started, and no number of changes was counted."
+  },
+  "liveDraft.head.conflict": {
+    "text": "The new version changes the same files: {{files}}. Ask Homeroom bot to sort it out.",
+    "description": "Bad news in the header of a live draft's preview when bringing in the new version would conflict: it names the files both sides changed and says to ask Homeroom bot. {{files}} is those file paths."
+  },
+  "liveDraft.head.conflictMore": {
+    "text": "and {{count}} more",
+    "description": "Follows the first three file names in the conflict line of a live draft's preview, for the ones left out. {{count}} is how many more files there are."
+  },
+  "liveDraft.head.conflictTitle": {
+    "text": "Both versions changed these files. Ask Homeroom bot in this chat to combine them.",
+    "description": "Tooltip of the conflict line in the header of a live draft's preview, which names the files both the draft and the new version changed. The line is often cut short on a phone, so this says the whole advice."
+  },
+  "liveDraft.catchUp": {
+    "text": "Bring in the new version",
+    "description": "Button in the header of a live draft's preview, beside Propose: adds the project's latest version to the draft, keeping the changes made in it."
+  },
+  "liveDraft.catchUpBusy": {
+    "text": "Bringing in the new version…",
+    "description": "The Bring in the new version button's words while the project's latest version is being merged into the draft."
+  },
   "liveDraft.update": {
     "text": "Update proposal",
     "description": "Button in the header of a live draft's preview after it was proposed: puts the changes made in the draft since into the same proposal."

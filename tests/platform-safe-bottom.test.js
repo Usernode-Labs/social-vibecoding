@@ -312,6 +312,21 @@ test('#home-screen reads the token instead of a second env() of its own', () => 
     '.home-body-fill must clear #platform-tabs too — nothing else on Home does');
 });
 
+test('a phone closes the strip between Home\'s footer and the tab bar', () => {
+  // The 1.5rem under Home's last line predates version H's footer and now
+  // shows as a cream strip between the green band and the fixed bar. A phone
+  // zeroes it when the footer is the column's last child; the reservation in
+  // .home-body-fill stays, so the band meets the bar instead of going under
+  // it.
+  const rule = /@media \(max-width: 767\.98px\) \{\s*html:root #home-screen \.home-main:has\(> #home-footer\) \{ padding-bottom: 0; \}\s*\}/;
+  assert.match(APP_CSS, rule,
+    "app.css must zero .home-main's bottom padding on a phone when the footer is its child");
+  const m = /\.home-body-fill\s*\{([\s\S]*?)\}/.exec(APP_CSS);
+  assert.ok(m, '.home-body-fill is missing');
+  assert.match(m[1], CLEARANCE,
+    '.home-body-fill must still clear the tab bar');
+});
+
 test('no bare env(safe-area-inset-bottom) survives in app.css', () => {
   // Exactly two places may name it as a var() fallback: the :root token and the
   // platform-surface restatement. The token's OWN definition (#7061) is the one
