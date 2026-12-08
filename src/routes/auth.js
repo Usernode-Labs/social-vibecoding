@@ -1701,7 +1701,7 @@ function authRoutes(config) {
     if (!req.user) return res.status(401).json({ error: 'Not authenticated' });
     const body = req.body || {};
     const changes = {};
-    for (const key of ['marketingEmail', 'activityEmail', 'marketingSms']) {
+    for (const key of ['marketingEmail', 'activityEmail', 'adminAlertEmail', 'marketingSms']) {
       if (body[key] === undefined) continue;
       if (typeof body[key] !== 'boolean') return res.status(400).json({ error: `${key} must be true or false` });
       changes[key] = body[key];

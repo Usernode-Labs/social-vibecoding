@@ -15,7 +15,7 @@ const prefs = require('../src/services/contact-preferences');
 
 function memoryPool({ user = {}, phone = null, consent = null } = {}) {
   const state = {
-    user: { email: 'ada@example.test', email_confirmed: true, marketing_email: false, activity_email: true, ...user },
+    user: { email: 'ada@example.test', email_confirmed: true, marketing_email: false, activity_email: true, admin_alert_email: true, full_admin: true, ...user },
     phone,
     consent,
     events: [],
@@ -33,6 +33,7 @@ function memoryPool({ user = {}, phone = null, consent = null } = {}) {
       }
       if (/UPDATE users SET marketing_email/.test(sql)) { state.user.marketing_email = params[0]; return { rows: [] }; }
       if (/UPDATE users SET activity_email/.test(sql)) { state.user.activity_email = params[0]; return { rows: [] }; }
+      if (/UPDATE users SET admin_alert_email/.test(sql)) { state.user.admin_alert_email = params[0]; return { rows: [] }; }
       if (/INSERT INTO sms_marketing_consents \(phone_e164, user_id, opted_in_at/.test(sql)) {
         state.consent = { ...(state.consent || {}), opted_in_at: new Date(Date.now() + 1000).toISOString() };
         return { rows: [] };
@@ -56,6 +57,7 @@ test('defaults: news by email and by text off, activity emails on', async () => 
   assert.deepEqual(await prefs.read(pool, 7), {
     marketingEmail: false,
     activityEmail: true,
+    adminAlertEmail: true,
     marketingSms: false,
     email: true,
     phone: '•••• 4567',
@@ -90,6 +92,24 @@ test('turning activity emails off is recorded as a withdrawal', async () => {
   assert.equal(out.activityEmail, false);
   assert.equal(pool.state.events[0].channel, 'activity_email');
   assert.equal(pool.state.events[0].granted, false);
+});
+
+test('the admin alerts switch is on by default and saved for a full admin, with no consent event', async () => {
+  const pool = memoryPool();
+  assert.equal((await prefs.read(pool, 7)).adminAlertEmail, true);
+  const out = await prefs.update(pool, 7, { adminAlertEmail: false });
+  assert.equal(out.adminAlertEmail, false);
+  assert.equal(pool.state.events.length, 0, 'a service alert is not consent');
+  assert.equal((await prefs.update(pool, 7, { adminAlertEmail: true })).adminAlertEmail, true);
+});
+
+test('only a full admin reads or changes the admin alerts switch', async () => {
+  for (const user of [{ full_admin: false, is_admin: true, admin_readonly: true }, { full_admin: false, is_admin: false }]) {
+    const pool = memoryPool({ user });
+    assert.equal((await prefs.read(pool, 7)).adminAlertEmail, null);
+    await assert.rejects(prefs.update(pool, 7, { adminAlertEmail: false }),
+      (err) => err.code === 'not_admin' && err.status === 403);
+  }
 });
 
 test('news by email needs a confirmed address', async () => {

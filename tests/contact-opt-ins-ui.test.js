@@ -47,6 +47,14 @@ test('the boxes are on the account-creating steps, never on a plain sign-in', ()
   assert.match(welcome, /saveAccount\(handle, \{ marketingEmail: account\.needsUsername && newsByEmail \}\)/);
 });
 
+test('the admin alerts switch is drawn only for a full admin, from the catalog', () => {
+  const src = read('frontend/src/features/settings/sections/contact-preferences.tsx');
+  assert.match(src, /prefs\.adminAlertEmail !== null \? \(/);
+  assert.match(src, /id="settings-contact-admin-alert-email"/);
+  assert.match(src, /settings:privacy\.contact\.adminAlertEmail\.label/);
+  assert.match(src, /settings:privacy\.contact\.adminAlertEmail\.help/);
+});
+
 test('Settings › Privacy shows Email & texts before usage analytics, switches off until read', () => {
   const { ContactPreferencesSection } = loadTsx('frontend/src/features/settings/sections/contact-preferences.tsx');
   const html = renderToHtml(createElement(ContactPreferencesSection, {}));

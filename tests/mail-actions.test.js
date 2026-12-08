@@ -9,7 +9,7 @@ test('covers every kind', () => {
   assert.deepEqual(Object.keys(ACTIONS).sort(), [...templates.KINDS, ...templates.DRIP_KINDS].sort());
   // 13, then the two waitlist reminders (services/waitlist-reminders.js),
   // then app slot grants (#7043).
-  assert.equal(templates.KINDS.length, 17);
+  assert.equal(templates.KINDS.length, 18);
   // The drip emails: drafts on Admin > Email templates that nothing sends yet.
   assert.equal(templates.DRIP_KINDS.length, 11);
   assert.equal(actionFor('otp'), ACTIONS.otp);
@@ -94,7 +94,7 @@ test('activity mails and the waitlist reminders carry their unsubscribe headers;
 test('only what an admin or an operator receives is English only', () => {
   const only = Object.entries(ACTIONS).filter(([, a]) => a.englishOnly).map(([k]) => k).sort();
   // #6643: release_hold goes to full admins, like the content report.
-  assert.deepEqual(only, ['admin_test', 'content_report', 'release_hold']);
+  assert.deepEqual(only, ['admin_test', 'content_report', 'release_hold', 'release_notice_digest']);
 });
 
 test('url values are checked', () => {
