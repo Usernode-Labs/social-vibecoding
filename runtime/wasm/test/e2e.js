@@ -21,7 +21,9 @@
 //   9. with WARM_A > 0 (warm instances, the runner's default): an app's
 //      globals last between its requests and never reach another app or
 //      database, an instance is recycled and let go after an error, a busy
-//      one is not waited for (WARM_A=0: every request starts from nothing);
+//      one is not waited for, garbage that refers to itself is collected so
+//      an instance making a lot of it is kept (WARM_A=0: every request
+//      starts from nothing);
 //  10. each app database in a process of its own: what its lockdown refuses
 //      (opening a file, the runner's memory, a socket, ptrace) kills that
 //      process and nothing else, a process that exits costs its app only
@@ -487,6 +489,11 @@ app.get('/slowcount', async (_req, res) => { await slow(9); res.json({ n: count(
 app.get('/whoami', (req, res) => res.json({ n: count(), boot: BOOT, token: req.headers['x-usernode-token'] || null, tag: process.env.DEMO_TAG || null, hdr: req.headers['x-demo'] || null }));
 app.get('/fail', (_req, res) => { Promise.reject(new Error('left unhandled')); res.json({ ok: true }); });
 app.get('/exit', (_req, res) => { res.json({ ok: true }); process.exit(3); });
+// About 2.5 MB of garbage that refers to itself: freed only by a collection.
+app.get('/cycles', (_req, res) => {
+  for (let i = 0; i < 2000; i++) { const a = { s: 'x'.repeat(1000) + i }; const b = { a }; a.b = b; }
+  res.json({ n: count(), boot: BOOT });
+});
 app.listen(3000);
 `;
 
@@ -536,6 +543,17 @@ async function instances(get) {
     const bad = await get(RUNNER_A, route, { app: 604, db: D1 });
     const after = (await get(RUNNER_A, '/count', { app: 604, db: D1 })).json;
     check(bad.status === status && after.n === 1 && after.boot !== before.boot, `warm: let go after ${route}`, { before, bad: bad.status, after });
+  }
+  // Garbage that refers to itself is collected: 40 requests making about
+  // 100 MB of it, three times the warm line (WASM_WARM_MEMORY_MB, 32 MB on
+  // runner A), all run in one instance. Uncollected, it would pass the line
+  // every dozen requests and be let go.
+  if (warmA > 40) {
+    const seq = [];
+    for (let i = 0; i < 40; i++) seq.push((await get(RUNNER_A, '/cycles', { app: 606, db: D1 })).json);
+    check(seq.every((x, i) => x && x.n === i + 1 && x.boot === seq[0].boot),
+      'warm: garbage that refers to itself is collected, so an instance making 100 MB of it in 40 requests is kept',
+      seq.filter((x, i) => !x || x.n !== i + 1 || x.boot !== seq[0].boot).slice(0, 3));
   }
   // A busy instance is not waited for: the second request runs in another
   // instance (a new warm one, or a fresh one at WASM_WARM_PER_MODULE), with globals of its own.
