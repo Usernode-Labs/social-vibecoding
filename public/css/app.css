@@ -37125,6 +37125,13 @@ html:root #home-screen #home-new-project-top {
 /* A phone swipes the row: no arrows there, so the heading keeps its words. */
 @media (max-width: 767.98px) { .home-h-arrows { display: none; } }
 #home-join-section > .home-area-label > span:first-child { min-width: max-content; }
+/* A phone: the sort keeps its size and moves under the heading, at its end,
+   when both don't fit (#7539). */
+@media (max-width: 767.98px) {
+  html:root #home-screen #home-join-section > .home-area-label { flex-wrap: wrap; row-gap: 8px; }
+  html:root #home-screen #home-join-section > .home-area-label > .home-h-tools { flex: none; margin-inline-start: auto; }
+  html:root #home-screen #home-join-section > .home-area-label > span:first-child { font-size: 1.6875rem; }
+}
 .home-h-arrow {
   width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
   background: var(--home-h-arrow-bg); color: var(--home-h-arrow-ink);
