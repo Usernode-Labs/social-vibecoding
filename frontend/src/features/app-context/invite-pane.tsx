@@ -429,9 +429,9 @@ export function InvitePane({ slug, label, unnamed = false, titled = true }: { sl
     }
   };
 
-  // Clear ended (#7465): every ended link this viewer can see goes off the
-  // list in one tap. The rows stay on the server, so an old link still says
-  // why it ended when anyone opens it.
+  // Remove ended links (#7465): every ended link this viewer can see goes off
+  // the list in one tap. The rows stay on the server, so an old link still
+  // says why it ended when anyone opens it.
   const clearEnded = async () => {
     if (!slug) return;
     setBusy(true);

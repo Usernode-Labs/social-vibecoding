@@ -19732,14 +19732,14 @@ async function seedStagingInviteChallengeStatuses(pool) {
     const VIEWER = viewerRows[0].id;
 
     // #7465's shots: the member's own ended links on the Homeroom project, so
-    // its Invite pane has a pile for Clear ended to sweep. The links below are
-    // the invite challenge's own fixture and hang off an arbitrary app; the
-    // pane reads one project's links, so these sit on the self-hosted app the
-    // member opens. Obviously fake, and ON CONFLICT DO NOTHING keeps a reboot
-    // from duplicating them. No `cleared_at` in the inserts: the before copy's
-    // schema lacks that column, and these rows should reach both copies. The
-    // guarded reset does use it, only where the column exists, so a visit that
-    // cleared them still finds them on the next boot.
+    // its Invite pane has a pile for Remove ended links to sweep. The links
+    // below are the invite challenge's own fixture and hang off an arbitrary
+    // app; the pane reads one project's links, so these sit on the self-hosted
+    // app the member opens. Obviously fake, and ON CONFLICT DO NOTHING keeps a
+    // reboot from duplicating them. No `cleared_at` in the inserts: the before
+    // copy's schema lacks that column, and these rows should reach both
+    // copies. The guarded reset does use it, only where the column exists, so
+    // a visit that cleared them still finds them on the next boot.
     const { rows: selfAppRows } = await pool.query(
       'SELECT id, community_id FROM apps WHERE self_hosted = TRUE ORDER BY id ASC LIMIT 1');
     const SELF_APP = selfAppRows[0];

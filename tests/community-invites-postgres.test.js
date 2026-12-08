@@ -825,7 +825,7 @@ test('invite links against a real PostgreSQL', async (t) => {
       assert.equal((await tier(nia)).has_platform_access, true);
     });
 
-    await t.test('#7465: Clear ended sweeps the ended links it can see, and a cleared link still says why it ended', async () => {
+    await t.test('#7465: Remove ended links sweeps the ended links it can see, and a cleared link still says why it ended', async () => {
       // A project of its own, so only the links made here are in the way.
       await pool.query('INSERT INTO communities (id) VALUES (50)');
       await pool.query(

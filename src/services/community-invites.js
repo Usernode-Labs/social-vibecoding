@@ -19,9 +19,9 @@
  *                 the people who followed it. One the viewer cleared is left
  *                 out (clearEndedInvites), though the link still works out
  *                 why it is dead if anybody opens it.
- *   clearEndedInvites  Clear ended: mark every ended link the viewer can see
- *                 (`cleared_at`), so the list they read next leaves them out.
- *                 Live and paused links stay, and so does the row.
+ *   clearEndedInvites  Remove ended links: mark every ended link the viewer can
+ *                 see (`cleared_at`), so the list they read next leaves them
+ *                 out. Live and paused links stay, and so does the row.
  *   revokeInvite  its maker, a project admin or a platform admin turns it
  *                 off. People it queued who were not let in yet are cancelled
  *                 with it; people who already joined stay.
@@ -339,11 +339,12 @@ async function listInvites(pool, { app, user }) {
 }
 
 /**
- * Clear ended: stamp `cleared_at` on every link that ended and the viewer can
- * see (their own, or every link when they manage the project, as listInvites
- * scopes them), so the next list leaves them out. Live and paused links are
- * not ended and are not touched, and queued redemptions are left alone. The
- * rows stay, so a cleared link still says why it ended when anyone opens it.
+ * Remove ended links: stamp `cleared_at` on every link that ended and the
+ * viewer can see (their own, or every link when they manage the project, as
+ * listInvites scopes them), so the next list leaves them out. Live and paused
+ * links are not ended and are not touched, and queued redemptions are left
+ * alone. The rows stay, so a cleared link still says why it ended when anyone
+ * opens it.
  * Returns `{ ok: true, cleared }`, or `{ ok: false, status: 401 }` with no
  * user.
  */

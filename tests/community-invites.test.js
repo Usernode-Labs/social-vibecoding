@@ -624,13 +624,13 @@ test('#7322: a quiet re-read counts a join, never makes a link, and the row says
   }
 });
 
-// #7465: Clear ended, the pane's one-tap tidy-up. Drawn only when the list
-// has ended links, and posting the sweep route the service pins above.
-test('#7465: Clear ended is drawn only with ended links, and posts the sweep route', async () => {
+// #7465: Remove ended links, the pane's one-tap tidy-up. Drawn only when the
+// list has ended links, and posting the sweep route the service pins above.
+test('#7465: Remove ended links is drawn only with ended links, and posts the sweep route', async () => {
   const route = read('src/routes/community-invites.js');
   assert.match(route, /router\.post\('\/api\/apps\/:slug\/invite-links\/clear-ended', drainGuard, sameOriginBrowserOnly,/);
   assert.match(route, /invites\.clearEndedInvites\(pool, \{ app, user: req\.user \}\)/);
-  assert.equal(message('agent:appContext.invite.clearEnded'), 'Clear ended');
+  assert.equal(message('agent:appContext.invite.clearEnded'), 'Remove ended links');
   const data = read('frontend/src/features/app-context/invite-data.ts');
   assert.match(data, /export function inviteClearEndedUrl\(slug: string\): string \{\s+return `\$\{inviteLinksUrl\(slug\)\}\/clear-ended`;\s+\}/);
   const pane = read('frontend/src/features/app-context/invite-pane.tsx');
@@ -652,7 +652,7 @@ test('#7465: Clear ended is drawn only with ended links, and posts the sweep rou
     global.fetch = async () => ({ ok: true, json: async () => answer });
     await api.prepareInvite('notes-ab12');
     const onlyLive = renderToHtml(createElement(api.InvitePane, { slug: 'notes-ab12', label: 'Notes' }));
-    assert.doesNotMatch(onlyLive, /app-invite-clear-ended/, 'nothing ended, no Clear ended');
+    assert.doesNotMatch(onlyLive, /app-invite-clear-ended/, 'nothing ended, no Remove ended links');
     assert.match(onlyLive, /id="app-invite-change-open"/, 'Change is still there');
     api.forgetPreparedInvite();
     answer = state([
@@ -662,7 +662,7 @@ test('#7465: Clear ended is drawn only with ended links, and posts the sweep rou
     await api.prepareInvite('notes-ab12');
     const withEnded = renderToHtml(createElement(api.InvitePane, { slug: 'notes-ab12', label: 'Notes' }));
     assert.match(withEnded, /id="app-invite-clear-ended"/, 'an ended link, so the action is there');
-    assert.match(withEnded, />Clear ended</);
+    assert.match(withEnded, />Remove ended links</);
   } finally {
     global.fetch = realFetch;
     api.forgetPreparedInvite();

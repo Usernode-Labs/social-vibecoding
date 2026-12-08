@@ -82,7 +82,7 @@ export function inviteLinksUrl(slug: string): string {
   return `/api/apps/${encodeURIComponent(slug)}/invite-links`;
 }
 
-/** Clear ended (#7465): take every ended link this viewer can see off the list. */
+/** Remove ended links (#7465): take every ended link this viewer can see off the list. */
 export function inviteClearEndedUrl(slug: string): string {
   return `${inviteLinksUrl(slug)}/clear-ended`;
 }
