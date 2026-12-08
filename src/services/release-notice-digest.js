@@ -134,6 +134,7 @@ async function sweepUser(db, userId, { now }) {
     one: valid.length === 1,
     more: Math.max(0, valid.length - listed.length),
     hasMore: valid.length > listed.length,
+    oneMore: valid.length - listed.length === 1,
     items: listed.map(itemOf),
   };
 }
