@@ -135,9 +135,8 @@ async function runFailure(octokit, owner, repo, runId) {
       const { data: annotations } = await octokit.rest.checks.listAnnotations({
         owner, repo, check_run_id: job.id, per_page: 50,
       });
-      const first = (annotations || []).find((a) => a && a.annotation_level === 'failure'
-        && a.message && !/^Process completed with exit code \d+\.?$/.test(String(a.message).trim()));
-      out.reason = first ? String(first.message).split('\n')[0].trim().slice(0, 240) || null : null;
+      // The same rule the change page reads a held merge's checks by.
+      out.reason = require('./github-check-findings').failureMessages(annotations)[0] || null;
     } catch (err) {
       log.debug('release-watch', 'Could not read the failed job\'s annotations', { repo: `${owner}/${repo}`, runId, err: err.message });
     }

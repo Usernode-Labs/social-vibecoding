@@ -21195,6 +21195,12 @@ div.dev-card-topic [data-work-note] { font-size: 12.5px; line-height: 1.45; marg
 .dev-change-gate-note { grid-column: 1 / -1; margin: 8px 0 0; font-size: 13px; line-height: 1.4; color: var(--text-muted); }
 .dev-change-gate-facts { grid-column: 1 / -1; margin-top: 8px; display: grid; gap: 2px; font-size: 13px; line-height: 1.4; color: var(--text-muted); font-variant-numeric: tabular-nums; }
 .dev-change-gate-facts p { margin: 0; }
+.dev-change-gate-found { grid-column: 1 / -1; margin-top: 8px; font-size: 13px; line-height: 1.4; color: var(--text-muted); }
+.dev-change-gate-found-head { margin: 0 0 4px; }
+.dev-change-gate-found ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.dev-change-gate-found li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-width: 0; }
+.dev-change-gate-found li > :first-child { color: var(--text-primary); font-weight: 600; }
+.dev-change-gate-found code { font-size: 12px; overflow-wrap: anywhere; white-space: normal; }
 .dev-change-gate-facts [data-change-vote-fact="tally"] { color: var(--text-primary); }
 .dev-change-gate-facts [data-ask="true"] { color: var(--accent); font-weight: 600; }
 .dev-change-gate-link {
@@ -24362,9 +24368,9 @@ a.dev-ws-hero-pending {
    color.ts: dapp.json's `icon.color`, else one read off its icon, always dark
    enough for white text), so which community you are in reads before any
    word does. The header puts it on <html> as `--community-tint`
-   (`data-community-tint`, features/header/community-tint.ts) on the
-   project's pages only, never in the running app, whose bar stays the
-   standard one and takes the app's tone (#1945); and it holds the colour
+   (`data-community-tint`, features/header/community-tint.ts) on every
+   place of the project, the running app's too (8 Dec 2026: the app's tone,
+   #1945, paints the frame around it, not the bar); and it holds the colour
    across a switch from one community to the next.
 
    THE HEADER. On the project's pages its fill is the faked-glass layer
@@ -38199,7 +38205,7 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
     --h-field-bg: rgb(255 254 234 / 0.08);
   }
   /* The bar: blue from edge to edge, over the menu. */
-  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header {
+  html:root:is(:not([data-app-tone]), [data-project-color]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header {
     --brand-ink: var(--h-bar-ink);
     --brand-tint: rgb(255 255 255 / 0.18);
     --brand-line: rgb(255 255 255 / 0.4);
@@ -38224,8 +38230,8 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
     box-shadow: var(--h-bar-edge);
     clip-path: none;
   }
-  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)) #platform-header#platform-header::before,
-  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)) #platform-header#platform-header::after { content: none !important; }
+  html:root:is(:not([data-app-tone]), [data-project-color]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)) #platform-header#platform-header::before,
+  html:root:is(:not([data-app-tone]), [data-project-color]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)) #platform-header#platform-header::after { content: none !important; }
   /* ON A PROJECT'S PAGE THE BAR WEARS THE PROJECT'S COLOUR (8 Dec 2026), on
      every place of it, the running app's too, and the blue comes back when
      you leave (features/header/community-tint.ts publishes
@@ -38236,7 +38242,7 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
      dark's cream ink. The colour is the same on every place: the header
      reads it from the app's own record only, never from a launch's cached
      one (community-tint.ts). */
-  html:root[data-project-color]:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header {
+  html:root[data-project-color] body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header {
     --h-bar-bg: var(--project-color);
     --h-bar-ink: #fff;
     /* Every word on it is full white: the colour is fitted for white at 4.6:1,
@@ -38245,13 +38251,13 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
     --h-bar-ink-3: #fff;
     --h-bar-logo: #fff;
   }
-  html:root[data-project-color][data-project-ink="dark"]:not(.dark):not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header {
+  html:root[data-project-color][data-project-ink="dark"]:not(.dark) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header {
     --h-bar-ink: #0b0b08;
     --h-bar-ink-2: #0b0b08;
     --h-bar-ink-3: #0b0b08;
     --h-bar-logo: #0b0b08;
   }
-  html:root.dark[data-project-color]:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header {
+  html:root.dark[data-project-color] body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header {
     --h-bar-bg: var(--project-color-dark);
     --h-bar-ink: var(--dark-cream-ink);
     --h-bar-ink-2: rgb(255 254 234 / 0.8);
@@ -38266,14 +38272,14 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
      The base `.dev-ws-side` rule keeps its 52px bar for the admin console, a
      tinted bar and a running app's tone, which this selector excludes the
      same way the bar's own rule does. */
-  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) > .dev-ws-side {
+  html:root:is(:not([data-app-tone]), [data-project-color]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) > .dev-ws-side {
     top: calc(var(--browser-banner-h, 0px) + var(--h-bar-h) + var(--platform-safe-top, 0px) + 8px);
   }
-  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) > .dev-ws-side.dev-ws-side-empty {
+  html:root:is(:not([data-app-tone]), [data-project-color]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) > .dev-ws-side.dev-ws-side-empty {
     top: calc(var(--browser-banner-h, 0px) + var(--h-bar-h) + var(--platform-safe-top, 0px) + 10px);
   }
   /* Homeroom's logotype at the bar's start, after the fold button: a link Home. */
-  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header .admin-header-home {
+  html:root:is(:not([data-app-tone]), [data-project-color]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header .admin-header-home {
     display: block;
     position: absolute;
     inset-inline-start: var(--h-brand-x);
@@ -38288,12 +38294,12 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
   html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)) #platform-header #sidebar-toggle { top: calc(var(--platform-safe-top, 0px) + var(--h-bar-h) / 2); transform: translateY(-50%); color: var(--h-bar-ink); }
   /* A project's name over its place sits on the bar's centre, with the logotype
      and the bell: H's bar has no foot line 0.5rem up to centre it against. */
-  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #header-title > span:has(> span > .header-place-name) { top: 0; }
+  html:root:is(:not([data-app-tone]), [data-project-color]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #header-title > span:has(> span > .header-place-name) { top: 0; }
   /* The page's name keeps only the room its words take; on Home it has no words and no width. */
-  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #header-title { flex: 0 1 auto; max-width: 28%; }
+  html:root:is(:not([data-app-tone]), [data-project-color]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #header-title { flex: 0 1 auto; max-width: 28%; }
   /* H's bar names no page. A project's page keeps its name there, which is its switcher. */
-  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):not(:has(#app-view:not(.hidden))) #platform-header #header-title { display: none; }
-  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #header-title:empty { display: none; }
+  html:root:is(:not([data-app-tone]), [data-project-color]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):not(:has(#app-view:not(.hidden))) #platform-header #header-title { display: none; }
+  html:root:is(:not([data-app-tone]), [data-project-color]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #header-title:empty { display: none; }
   /* A project's pause notice hung in the old bar; H's bar is full, so it is a line at the page's top. */
   html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)) #app-view #dev-forum-scroll#dev-forum-scroll > #dev-code-pause-notice#dev-code-pause-notice#dev-code-pause-notice:not(.hidden) { position: relative; inset: auto; z-index: auto; height: auto; padding: 8px var(--wip-gutter, 12px) 0; display: block; pointer-events: auto; }
   html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)) #app-view #dev-forum-scroll#dev-forum-scroll > #dev-code-pause-notice#dev-code-pause-notice#dev-code-pause-notice > [data-code-pause] { max-width: none; margin-top: 0; }

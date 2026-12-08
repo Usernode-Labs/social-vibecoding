@@ -8535,8 +8535,14 @@ const AppView = {
     // 19 Nov 2026 (T1.7): approved, and GitHub's required checks never passed
     // after 15 tries, so Homeroom stopped asking until the change or main
     // moves ('github_stuck', beside the hold it came from).
+    // What GitHub's failed required checks found on the held head
+    // (services/integration.js heldFindings): drawn under the card by
+    // MergeCard's list, only while they fail or it is stuck on them.
+    const found = item.integration && Array.isArray(item.integration.githubFindings)
+      ? item.integration.githubFindings : [];
     if (reasons.indexOf('github_stuck') !== -1) {
       return {
+        checks: found,
         name: PlatformI18n.t('changes:page.merge.name'),
         figure: PlatformI18n.t('changes:page.merge.figure.stuck'),
         tone: 'bad', done: false, hold: 'stuck',
@@ -8554,6 +8560,7 @@ const AppView = {
     };
     if (failing) {
       return {
+        checks: found,
         name: PlatformI18n.t('changes:page.merge.name'),
         figure: PlatformI18n.t('changes:page.merge.figure.failing'),
         tone: 'bad', done: false, hold: 'failing',
@@ -8575,6 +8582,13 @@ const AppView = {
       note.push(PlatformI18n.t('changes:page.merge.note.githubChecksProgress', {
         done: progress.done, total: progress.total,
       }));
+      // Which checks the merge waits on: a failing check GitHub shows that
+      // is not named here does not hold it.
+      if (Array.isArray(progress.required) && progress.required.length) {
+        note.push(PlatformI18n.t('changes:page.merge.note.waitsOn', {
+          checks: progress.required.filter((name) => typeof name === 'string').join(', '),
+        }));
+      }
     }
     return {
       name: PlatformI18n.t('changes:page.merge.name'),

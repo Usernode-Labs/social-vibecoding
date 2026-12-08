@@ -169,6 +169,28 @@ export interface Failing {
   // failure is the build, not a check that did not pass.
   previewBuild?: boolean;
   buildExcerpt?: string | null;
+  // A required check on GitHub that failed when Homeroom asked GitHub to
+  // merge the approved change (githubFailing): not one of Homeroom's own.
+  github?: boolean;
+}
+
+// GitHub's failed required checks on the change's current head, from the
+// record the proposal machine keeps with the merge's hold (its
+// `refused.findings`, selected as `github_findings`: { head, checks }), only
+// while `integration_block_reasons` still says they fail or the merge is
+// stuck on them. Each is one failing entry, its findings as the reason.
+export function githubFailing(row: Row | null | undefined, head: string): Failing[] {
+  const reasons: unknown[] = Array.isArray(row?.integration_block_reasons) ? row!.integration_block_reasons : [];
+  if (!reasons.includes('github_checks_failing') && !reasons.includes('github_stuck')) return [];
+  const rec = row?.github_findings;
+  if (!rec || typeof rec !== 'object' || String(rec.head || '').toLowerCase() !== head || !Array.isArray(rec.checks)) return [];
+  return rec.checks.filter((c: Row) => c && typeof c.name === 'string').slice(0, 8).map((c: Row) => {
+    const found: string[] = Array.isArray(c.findings) ? c.findings.filter((x: unknown) => typeof x === 'string') : [];
+    const lines = found.length ? found : [c.step ? `It failed at the step "${c.step}" and reported nothing more.` : 'It failed and reported nothing more.'];
+    if (Number(c.more) > 0) lines.push(`and ${Number(c.more)} more like these`);
+    if (typeof c.url === 'string' && c.url) lines.push(`Its run on GitHub: ${c.url}`);
+    return { name: clipText(c.name, 200), path: null, reason: clipText(lines.join('\n'), FAILING_REASON_CHARS), github: true };
+  });
 }
 
 // How much of a failed build's log the fix turn is shown. The row stores up
@@ -235,6 +257,10 @@ export function checksDue(row: Row | null | undefined): Due | null {
   const { failing, total } = onHead && (row.check_state === 'failing' || (row.check_state === 'error' && buildBroken))
     ? failingChecks(row.test_results)
     : { failing: [] as Failing[], total: Array.isArray(row.test_results) ? row.test_results.length : 0 };
+  // GitHub's required checks failed when Homeroom asked it to merge the
+  // approved change: due the same round as Homeroom's own failing checks.
+  const github = githubFailing(row, head);
+  if (github.length) failing.push(...github);
   const broken = SETTLED_CHECKS.has(row.check_state) ? brokenOnHead(row, row.reviewed_head_sha) : [];
   const skipped = row.fix_revised || !SETTLED_CHECKS.has(row.check_state) ? [] : skippedOnHead(row, row.reviewed_head_sha);
   // #6832: a change that changes nothing on screen is complete only with one

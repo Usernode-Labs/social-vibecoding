@@ -516,6 +516,9 @@ test('every app keeps its state in the database and starts cheaply, wherever an 
   assert.match(text, /\*\*Nothing in module variables between requests\.\*\* .* goes through `homeroom\/state`, which Homeroom provides to every app's server: nothing to install, nothing to copy, nothing to mount/);
   assert.match(text, /require\('homeroom\/state'\)/);
   assert.doesNotMatch(text, /\.\/homeroom\/state/, 'never a file in the app\'s repository');
+  // 8 Dec 2026: two copies can answer at once (a rollout, a failed copy), so
+  // what is kept there is never what decides that something happens once.
+  assert.match(text, /a rate limit can allow up to twice its number and a `setIfAbsent` lock can be taken twice, so a payment, a seat, a vote or anything else that must happen exactly once is decided in the database, in a transaction/);
   assert.match(text, /\*\*Not on local disk either\.\*\* The disk is gone at the next restart .* file storage \("App file storage"\)/);
   assert.match(text, /\*\*Start-up is cheap\.\*\* .* no outside calls, reads no large tables and does no heavy computing/);
   // The check that reads it (src/services/wasm-state-check.js), and the mark

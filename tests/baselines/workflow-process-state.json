@@ -205,7 +205,8 @@
       "services | uses src/services/proposal-diagram.js:syncPrBlock": "a declared diagram's block written into the pull request body (pr.diagram, one of the proposal's GitHub moves), from the row as it is when it runs; owed by the write that stored the diagram (storeDeclared), cut out of the route's call after its response, which a restart lost; keeps nothing",
       "services | uses src/services/schema-safety.js:mergeRefusal": "the additive-only rule on an original that versions follow (merge.gate, before the rest of the gate, not when forced): a count of its following versions, and only then the change's diff read from the code host and its added lines scanned for destructive schema statements; fails open, keeps nothing",
       "services | uses src/services/schema-safety.js:sayOnce": "says the additive-only refusal in the proposal's own thread (merge.gate), unless it is already the thread's last system line; one read and one insert, keeps nothing",
-      "services | uses src/services/schema-safety.js:BLOCK_REASON": "the reason merge.gate declines such a change with, destructive_schema (a constant)"
+      "services | uses src/services/schema-safety.js:BLOCK_REASON": "the reason merge.gate declines such a change with, destructive_schema (a constant)",
+      "services | uses src/services/github-check-findings.js:readFindings": "what GitHub's failed required checks found on a refused head (proposal.attempt, only when GitHub said they failed): branch protection, the check runs and their annotations, read through GitHub with a timeout; never throws (an unread answer is []), and keeps nothing: the machine keeps the answer with the hold"
     },
     "shots": {
       "services | uses src/services/pr-metadata.js:syncShotsPrBlock": "github.prShotsBlock: the pull request description's shots block (GitHub), cut out of scheduleForSession's floating promise; now durable work at a run's start and when the slot settles",

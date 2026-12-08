@@ -1,17 +1,16 @@
 /**
  * THE COMMUNITY'S COLOUR ON THE HEADER, while you are on a project's pages
  * under the Communities tab: the Hub, Discussion, Needs you, the Workshop,
- * and a card or a session under them (#852). NOT in the running app: there
- * the bar is the standard one, taking the app's tone as it always has.
+ * and a card or a session under them (#852), and in the running app too
+ * (8 Dec 2026): opening the app keeps the bar the Hub and the Workshop wear,
+ * so the project reads as one place. The app's own tone (`data-app-tone`)
+ * still paints the frame around the app, never the bar.
  *
  * The colour is lib/community-color.ts's, from the header's own record of
  * the app (../improve/improve-store.js). It lands on <html> as
  * `--community-tint` with `data-community-tint`, so app.css paints the bar
  * from it ("The project's colour"), and the page's band and Open app read
  * the same property rather than working it out a second time.
- *
- * WHICH HALF is the store's `tab`: 'dev' is the project's pages, anything
- * else with a target is the running app.
  *
  * HELD ACROSS A SWITCH. Going from one community to another clears the
  * header's record while the next app loads (improve-status.js publishes no
@@ -26,8 +25,9 @@
  * page it takes the project's colour instead, App included. That is a
  * second publication, `data-project-color` with `--project-color`,
  * `--project-color-dark` (the same hue darkened for the dark bar) and
- * `data-project-ink`, which only the H block of app.css reads, so the
- * phone's bar and the running app's own tone keep the rules above.
+ * `data-project-ink`, which only the H block of app.css reads (the phone's
+ * bar reads `--community-tint`). In the running app it wins over the app's
+ * own tone, which keeps painting the frame around the app.
  *
  * ONE COLOUR PER PROJECT, THE SAME ON EVERY PLACE. The colour is read only
  * from the app's own record (the one setAppOpen publishes). A launch names
@@ -92,27 +92,22 @@ export function barColorSource(t: { slug: string | null; iconUrl?: string | null
 const BOOT_GRACE_MS = 1500;
 
 export function useCommunityHeaderTint(): string | null {
-  const { slug, tab, iconUrl, iconEmoji, iconColor, pending } = useStoreState(improveStore) as {
-    slug: string | null; tab: string; iconUrl: string | null; iconEmoji: string | null; iconColor: string | null; pending?: boolean;
+  const { slug, iconUrl, iconEmoji, iconColor, pending } = useStoreState(improveStore) as {
+    slug: string | null; iconUrl: string | null; iconEmoji: string | null; iconColor: string | null; pending?: boolean;
   };
   const { screen } = useStoreState(navStore) as { screen: string | null };
   const inView = screen === 'app-view';
-  // A project's pages are a target on its Dev half; the running app is a
-  // target on any other half. No target is the gap between two, which is neither.
-  const inRunningApp = inView && !!slug && tab !== 'dev';
   // The app's own record, or the colour a pending one sets: never a reading
   // of a pending record's icon.
   const src = inView ? barColorSource({ slug, iconUrl, iconEmoji, iconColor, pending }) : null;
   const live = useResolvedCommunityColor(src);
   const held = useRef<string | null>(null);
-  const heldAll = useRef<string | null>(null);
-  if (!inView || inRunningApp) held.current = null;
+  if (!inView) held.current = null;
   else if (live) held.current = live;
-  if (!inView) heldAll.current = null;
-  else if (live) heldAll.current = live;
-  const tint = inView && !inRunningApp ? (live || held.current) : null;
+  // The phone's bar: every place of the project, the running app's too.
+  const tint = inView ? (live || held.current) : null;
   // The desktop bar's colour: any place of the project, the running app too.
-  const project = inView ? (live || (slug ? knownBarColor(slug) : null) || heldAll.current) : null;
+  const project = inView ? (live || (slug ? knownBarColor(slug) : null) || held.current) : null;
   const seenView = useRef(false);
   if (inView) seenView.current = true;
   useIsomorphicLayoutEffect(() => {

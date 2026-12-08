@@ -140,6 +140,11 @@ const EVENTS = {
   // T1.7: the proposal machine: its approved merge was held MAX_HELD_TRIES
   // times on `head` (GitHub's required checks, GitHub itself) and stopped.
   MergeStuck: (p: any) => ({ ...session(p), head: optSha(p?.head), why: text(p?.why, 200) }),
+  // The proposal machine: GitHub's required checks failed on `head` after the
+  // group approved it, with what they found kept with the hold. Only "look
+  // now": checksDue reads the findings off the row (rules/bot-readiness.ts
+  // githubFailing) and the round is asked like any failing check's.
+  GithubChecksFailed: (p: any) => ({ ...session(p), head: optSha(p?.head) }),
   // T1.7: the proposal machine: a sync with main could not resolve the
   // conflict on `head` (`files`: what conflicted).
   ConflictUnresolved: (p: any) => ({
@@ -572,6 +577,7 @@ export function botChange(): Machine<BState, Facts> {
     DeployFailed: { to: deployFailed },
     ConflictUnresolved: { to: conflictUnresolved },
     MergeStuck: { to: mergeStuck },
+    GithubChecksFailed: { to: look },
     Live: { to: wentLive },
     Closed: { to: closed as any },
     Voted: { to: voted },
@@ -582,7 +588,7 @@ export function botChange(): Machine<BState, Facts> {
     Proposed: { ignore: 'ended' }, Verdict: { ignore: 'ended' }, ShotsSettled: { ignore: 'ended' }, FixRoundEnded: { ignore: 'ended' }, FixRefused: { ignore: 'ended' },
     Look: { ignore: 'ended' }, VoteOpened: { ignore: 'ended' }, FixUnanswered: { ignore: 'ended' }, PreviewStopped: { ignore: 'ended' },
     Merged: { ignore: 'ended' }, Live: { ignore: 'ended' },
-    DeployFailed: { ignore: 'ended' }, ConflictUnresolved: { ignore: 'ended' }, MergeStuck: { ignore: 'ended' },
+    DeployFailed: { ignore: 'ended' }, ConflictUnresolved: { ignore: 'ended' }, MergeStuck: { ignore: 'ended' }, GithubChecksFailed: { ignore: 'ended' },
     Closed: { ignore: 'ended' }, Voted: { ignore: 'ended' }, RetryFollowup: retryFollowup, ...works,
   };
   // Once merged only its Merged (when a look saw the merge first) and its
@@ -593,7 +599,7 @@ export function botChange(): Machine<BState, Facts> {
     FixRoundEnded: { ignore: 'merged' }, FixRefused: { ignore: 'merged' }, Look: { ignore: 'merged' }, VoteOpened: { ignore: 'merged' },
     FixUnanswered: { ignore: 'merged' },
     PreviewStopped: { ignore: 'merged' },
-    ConflictUnresolved: { ignore: 'merged' }, MergeStuck: { ignore: 'merged' },
+    ConflictUnresolved: { ignore: 'merged' }, MergeStuck: { ignore: 'merged' }, GithubChecksFailed: { ignore: 'merged' },
   };
   // Closed: put up for a vote again (reopened), it is followed again.
   const closedState = { ...ended, Proposed: { to: look } };
@@ -652,6 +658,7 @@ export function botChange(): Machine<BState, Facts> {
       DeployFailed: fromMachine('merge-followups'),
       ConflictUnresolved: fromMachine('proposal'),
       MergeStuck: fromMachine('proposal'),
+      GithubChecksFailed: fromMachine('proposal'),
       Live: fromMachine('merge-followups'),
       Closed: fromMachine('proposal'),
       Look: timer,

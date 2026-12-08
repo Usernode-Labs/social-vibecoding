@@ -52,7 +52,12 @@ export async function readFacts(tx: Tx, sessionId: number): Promise<Facts> {
             cs.reviewed_head_sha, cs.imported_pr_head_sha, cs.checks_commit_sha, cs.handoff_head_sha,
             cs.checks_checked_at, cs.shots_state, cs.shots_run_id, cs.shots_detail, cs.shots_updated_at, cs.pr_diagram,
             cs.built_from_session_id, cs.built_from_version,
-            cs.test_results, cs.linked_issues,
+            cs.test_results, cs.linked_issues, cs.integration_block_reasons,
+            -- What GitHub's failed required checks found, kept with the merge's
+            -- hold (services/integration.js HELD_FINDINGS_SQL; rules/bot-readiness.ts githubFailing).
+            (SELECT CASE WHEN wi.data->'refused'->'findings' IS NULL THEN NULL
+              ELSE jsonb_build_object('head', wi.data->'refused'->>'head', 'checks', wi.data->'refused'->'findings') END
+              FROM wf_instances wi WHERE wi.machine = 'proposal' AND wi.key = 'session:' || cs.id) AS github_findings,
             run.id AS run_id, run.issue_number, req.user_id AS requester_id,
             ws.stage AS work_stage, ws.line AS work_line, ws.vote_open AS work_vote_open,
             EXISTS (SELECT 1 FROM homeroom_bot_runs x

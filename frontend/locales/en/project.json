@@ -3295,6 +3295,22 @@
     "text": "Trying again in about {{count}} min.",
     "description": "The last sentence of the line under the Merging card on a change's page: when Homeroom asks GitHub again. {{count}} is how many minutes from now."
   },
+  "topic.change.gate.merge.foundHead": {
+    "text": "What GitHub's failed checks found:",
+    "description": "A heading over the list of GitHub's failed required checks on the Merging card of a change's page, each check's name followed by the problem it reported."
+  },
+  "topic.change.gate.merge.foundMore_one": {
+    "text": "and {{count}} more",
+    "description": "After the problems a failed GitHub check reported, on the Merging card of a change's page: how many more it reported that are not listed. {{count}} is 1."
+  },
+  "topic.change.gate.merge.foundMore_other": {
+    "text": "and {{count}} more",
+    "description": "After the problems a failed GitHub check reported, on the Merging card of a change's page: how many more it reported that are not listed. {{count}} is how many."
+  },
+  "topic.change.gate.merge.foundStep": {
+    "text": "Stopped at \"{{step}}\".",
+    "description": "On the Merging card of a change's page, beside a failed GitHub check that reported no problem of its own: the step of the check where it failed. {{step}} is the step's name, as GitHub shows it."
+  },
   "topic.change.gate.merge.nextNow": {
     "text": "Trying again now.",
     "description": "The last sentence of the line under the Merging card on a change's page: Homeroom is asking GitHub to merge it again now."
