@@ -21,13 +21,35 @@ ARG CARGO_AUDITABLE_VERSION=0.7.8
 WORKDIR /src
 RUN --mount=type=cache,id=wasm-cargo-registry,target=/usr/local/cargo/registry \
     cargo install --locked "cargo-auditable@${CARGO_AUDITABLE_VERSION}"
+# The crates the workspace depends on are compiled in a layer of their own,
+# keyed by the manifests and the lockfile alone, before any source is copied.
+# A release builds on a fresh GitHub runner, where a `--mount=type=cache`
+# target directory starts empty every time (the Actions layer cache does not
+# carry cache mounts), so with the target in a cache mount every change under
+# runtime/wasm recompiled Wasmtime and everything else from nothing: 271 s of
+# the 410 s wasm-runner job on 7 Dec 2026, the longest step of the release.
+# As a layer, the compiled dependencies come back from the layer cache, and
+# a source change compiles only this workspace's own crates. The workspace's
+# crates are stubbed for this step and then removed from target/, so the
+# build below compiles the real ones whatever the files' timestamps say.
 COPY Cargo.toml Cargo.lock ./
+COPY common/Cargo.toml common/Cargo.toml
+COPY runner/Cargo.toml runner/Cargo.toml
+COPY dsvc/Cargo.toml dsvc/Cargo.toml
+RUN --mount=type=cache,id=wasm-cargo-registry,target=/usr/local/cargo/registry \
+    mkdir -p common/src runner/src dsvc/src \
+ && touch common/src/lib.rs \
+ && echo 'fn main() {}' > runner/src/main.rs \
+ && echo 'fn main() {}' > dsvc/src/main.rs \
+ && cargo auditable build --release --locked -p wasm-runner \
+ && cargo clean --release --locked -p wasm-common -p wasm-runner -p wasm-data \
+ && rm -rf common/src runner/src dsvc/src
 COPY common common
 COPY runner runner
 COPY dsvc dsvc
 RUN --mount=type=cache,id=wasm-cargo-registry,target=/usr/local/cargo/registry \
-    --mount=type=cache,id=wasm-runner-target,target=/src/target \
-    cargo auditable build --release --locked -p wasm-runner \
+    touch common/src/lib.rs runner/src/main.rs dsvc/src/main.rs \
+ && cargo auditable build --release --locked -p wasm-runner \
  && cp target/release/wasm-runner /usr/local/bin/wasm-runner
 
 # npm's prebuilt esbuild carries the Go it was built with, whose standard

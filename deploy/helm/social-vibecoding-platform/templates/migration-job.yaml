@@ -23,6 +23,13 @@ spec:
       restartPolicy: Never
       serviceAccountName: {{ include "social-vibecoding-platform.fullname" . }}-migrator
       automountServiceAccountToken: false
+      # The release waits for this Job (an Argo Sync hook) before any new Pod
+      # starts, and it makes the whole schema and every seed, query after query: placed in another
+      # data centre than the database primary it pays ~35 ms on each round trip,
+      # as the platform's own Pods did. Same preference as theirs.
+      {{- with include "social-vibecoding-platform.databasePrimaryAffinity" . }}
+      {{- . | nindent 6 }}
+      {{- end }}
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
