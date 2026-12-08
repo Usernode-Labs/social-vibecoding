@@ -382,6 +382,27 @@ const SEEDS = {
         + `{{/if}}`,
     },
 
+    // #7526: the once-a-day email listing the changes the admins were only
+    // told about. The list is one value built in code: a <ul> in the HTML and
+    // plain lines in the text (services/mail/actions.js digestList).
+    release_notice_digest: {
+      name: ACTIONS.release_notice_digest.label,
+      layout: STANDARD_LAYOUT,
+      subject: `{{count}} {{#if one}}change{{else}}changes{{/if}} to look at, not held`,
+      preheader: `{{count}} {{#if one}}change{{else}}changes{{/if}} Homeroom flagged for you, gathered into one email.`,
+      why: `You are receiving this because you are an administrator of Homeroom, and changes were flagged for you. You can turn these emails off in Settings, Privacy, Email & texts.`,
+      html: `<p style="margin:0 0 12px;font-size:13px;font-weight:600;letter-spacing:0.8px;text-transform:uppercase;color:#5f6673">For your information</p>`
+        + `<p>These changes are up for a vote and are not held. Homeroom flagged them since the last email.</p>`
+        + `{{items}}`
+        + `{{#if hasMore}}<p>{{more}} more {{#if oneMore}}change is{{else}}changes are{{/if}} in the bell on Homeroom.</p>{{/if}}`
+        + `<p>You can turn these emails off in Settings, Privacy, Email &amp; texts. The bell still shows each one.</p>`,
+      text: `For your information\n\n`
+        + `These changes are up for a vote and are not held. Homeroom flagged them since the last email.\n\n`
+        + `{{items}}\n\n`
+        + `{{#if hasMore}}{{more}} more {{#if oneMore}}change is{{else}}changes are{{/if}} in the bell on Homeroom.\n\n{{/if}}`
+        + `You can turn these emails off in Settings, Privacy, Email & texts. The bell still shows each one.`,
+    },
+
     project_invite: {
       name: ACTIONS.project_invite.label,
       layout: STANDARD_LAYOUT,

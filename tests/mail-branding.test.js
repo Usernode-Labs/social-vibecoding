@@ -70,6 +70,8 @@ test('every kind is framed, and framed exactly once', () => {
           ? /this address is Homeroom's compliance inbox for content reports\./
           : kind === 'release_hold'
           ? /you are an administrator of Homeroom, and a change is waiting for an administrator's approval\./
+          : kind === 'release_notice_digest'
+          ? /you are an administrator of Homeroom, and changes were flagged for you\./
           : /activity on your account or your place on the waitlist/,
     `${kind}: says why it arrived`);
     if (kind === 'project_invite') assert.doesNotMatch(html, /mail you asked for/, 'an invite was not asked for');
