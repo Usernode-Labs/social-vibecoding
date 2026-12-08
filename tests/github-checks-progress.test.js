@@ -76,7 +76,8 @@ test('counts only the required checks, a completed run is done, a missing one is
       { name: 'A check nobody requires', status: 'completed' },
     ],
   });
-  assert.deepEqual(await progress.readProgress({ repoUrl: REPO, headSha: SHA }), { done: 1, total: 2 });
+  assert.deepEqual(await progress.readProgress({ repoUrl: REPO, headSha: SHA }), { done: 1, total: 2, required: ['Build and scan worker', 'Security merge gate'] },
+    'the names the merge waits on, once each');
   assert.equal(calls.branchArgs.branch, 'main');
   assert.equal(calls.runsArgs.ref, SHA);
   assert.equal(calls.runsArgs.filter, 'latest');
@@ -88,7 +89,7 @@ test('a required check with no run yet is not done, and any completed result cou
     branch: { checks: [{ context: 'Audit all three lockfiles' }, { context: 'Security regressions' }] },
     runs: [{ name: 'Security regressions', status: 'completed', conclusion: 'failure' }],
   });
-  assert.deepEqual(await progress.readProgress({ repoUrl: REPO, headSha: SHA }), { done: 1, total: 2 },
+  assert.deepEqual(await progress.readProgress({ repoUrl: REPO, headSha: SHA }), { done: 1, total: 2, required: ['Audit all three lockfiles', 'Security regressions'] },
     'a failure is finished; the card shows the failing state separately');
 });
 
@@ -101,7 +102,7 @@ test('branch protection\'s old contexts list works as the required names', async
       { name: 'Security merge gate', status: 'completed' },
     ],
   });
-  assert.deepEqual(await progress.readProgress({ repoUrl: REPO, headSha: SHA }), { done: 2, total: 2 });
+  assert.deepEqual(await progress.readProgress({ repoUrl: REPO, headSha: SHA }), { done: 2, total: 2, required: ['Audit all three lockfiles', 'Security merge gate'] });
 });
 
 test('a refusal or a missing branch protection answers null, never a guessed count', async () => {
@@ -136,8 +137,8 @@ test('a repository on the git host, a short SHA, or GitHub off answers null with
 test('one answer is kept for a minute per head, null included', async () => {
   reset();
   const calls = stub({ branch: { checks: [{ context: 'x' }] }, runs: [] });
-  assert.deepEqual(await progress.readProgress({ repoUrl: REPO, headSha: SHA }), { done: 0, total: 1 });
-  assert.deepEqual(await progress.readProgress({ repoUrl: REPO, headSha: SHA }), { done: 0, total: 1 });
+  assert.deepEqual(await progress.readProgress({ repoUrl: REPO, headSha: SHA }), { done: 0, total: 1, required: ['x'] });
+  assert.deepEqual(await progress.readProgress({ repoUrl: REPO, headSha: SHA }), { done: 0, total: 1, required: ['x'] });
   assert.equal(calls.branch, 1, 'the second read is the cached answer');
   assert.equal(calls.runs, 1);
 

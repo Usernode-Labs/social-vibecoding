@@ -8699,6 +8699,10 @@
     "text": "GitHub's checks: {{done}} of {{total}} done.",
     "description": "The last sentence under the Merging card of a change's page while GitHub's own required checks are still running: how many of the checks GitHub requires before a merge have finished, and how many there are, such as 7 of 10. Shown only when Homeroom could read them from GitHub. \"GitHub\" is a product name and stays as it is."
   },
+  "page.merge.note.waitsOn": {
+    "text": "The merge waits on: {{checks}}.",
+    "description": "On the Merging card of a change's page while GitHub holds the merge: the names of GitHub's checks the merge waits on, joined by commas. A failing check that is not one of them does not hold the merge."
+  },
   "page.merge.note.githubWait": {
     "text": "Approved and tested. GitHub held the merge back for a moment.",
     "description": "The line under the Merging card of a change's page when GitHub held the merge back for a moment (it was busy, or refused it for a reason nobody has to act on). \"GitHub\" is a product name and stays as it is."

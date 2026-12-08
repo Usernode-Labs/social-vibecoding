@@ -354,6 +354,16 @@ export function proposalServices({ config, pool }: Deps): Record<string, WorkHan
         const out = await legacy('routes/votes').attemptMerge(config, pool, Number(ctx.input.sessionId), {
           head: ctx.input.head ?? null, resumeFrom: ctx.resumeFrom, checkpoint: ctx.checkpoint,
         });
+        // GitHub refused it because its required checks failed: what each
+        // failed check found, kept with the hold (machine.ts `refused`) for
+        // the change's page, the stuck line and Homeroom bot's fix turn. A
+        // read that fails answers [] and the hold says only "failing".
+        if (out?.outcome === 'refused' && out.githubChecks === 'failing' && ctx.input.head) {
+          const row = await session(Number(ctx.input.sessionId));
+          out.githubFindings = await legacy('services/github-check-findings').readFindings({
+            repoUrl: row?.repo_url || null, headSha: String(ctx.input.head),
+          });
+        }
         return JSON.parse(JSON.stringify(out)) as Json;
       },
     },
