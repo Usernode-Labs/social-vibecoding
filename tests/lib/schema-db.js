@@ -74,6 +74,7 @@ function urlFor(admin, database) {
   const opts = (admin && admin.options) || (admin && admin.connectionParameters) || {};
   const extra = {};
   for (const key of ['ssl', 'options', 'connectionTimeoutMillis']) if (opts[key] != null) extra[key] = opts[key];
+  if (extra.connectionTimeoutMillis == null && admin && admin.connectionTimeoutMillis) extra.connectionTimeoutMillis = admin.connectionTimeoutMillis;
   if (opts.connectionString) {
     const u = new URL(opts.connectionString);
     u.pathname = `/${database}`;
@@ -106,9 +107,10 @@ async function ensureTemplate(admin) {
     }
     await locker.query(`ALTER DATABASE ${quoteIdent(building)} WITH ALLOW_CONNECTIONS false IS_TEMPLATE true`);
     await locker.query(`ALTER DATABASE ${quoteIdent(building)} RENAME TO ${quoteIdent(name)}`);
-    // Earlier windows' templates, and builds a crash left: best effort, as a
-    // copy may be under way from one.
-    const { rows } = await locker.query('SELECT datname FROM pg_database WHERE starts_with(datname, $1) AND datname <> $2', [prefix.replace(/_[0-9a-f]{16}_$/, '_'), name]);
+    // This schema's earlier windows, and builds a crash left: best effort, as
+    // a copy may be under way from one. Another schema's templates are left
+    // alone: another checkout may be using the same server.
+    const { rows } = await locker.query('SELECT datname FROM pg_database WHERE starts_with(datname, $1) AND datname <> $2', [prefix, name]);
     for (const { datname } of rows) {
       if (!/^ut_schema_[0-9a-f]{16}_\d+(_b[0-9a-f]{8})?$/.test(datname)) continue;
       await locker.query(`ALTER DATABASE ${quoteIdent(datname)} IS_TEMPLATE false`).catch(() => {});

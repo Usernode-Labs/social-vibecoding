@@ -298,16 +298,19 @@ function loadedSuites(text) {
 // The `test:changed: when` lines of the tests/lib/ helpers a text requires.
 const LIB_REQUIRE = /require\(\s*['"]\.\/lib\/([^'"]+?)(?:\.js)?['"]\s*\)/g;
 const libMarkerCache = new Map();
-function libMarkers(text, readLib = (name) => fs.readFileSync(path.join(ROOT, TESTS_DIR, 'lib', `${name}.js`), 'utf8')) {
+const readRepoLib = (name) => fs.readFileSync(path.join(ROOT, TESTS_DIR, 'lib', `${name}.js`), 'utf8');
+function libMarkers(text, readLib = readRepoLib) {
+  // Only the repository's own files are cached: a caller's reader is asked each time.
+  const cache = readLib === readRepoLib ? libMarkerCache : new Map();
   const out = [];
   for (const m of String(text).matchAll(LIB_REQUIRE)) {
     const name = m[1];
-    if (!libMarkerCache.has(name)) {
+    if (!cache.has(name)) {
       let lib = '';
       try { lib = readLib(name); } catch { /* not a file: nothing declared */ }
-      libMarkerCache.set(name, String(lib).split('\n').filter((l) => l.startsWith('// test:changed: when ')).join('\n'));
+      cache.set(name, String(lib).split('\n').filter((l) => l.startsWith('// test:changed: when ')).join('\n'));
     }
-    if (libMarkerCache.get(name)) out.push(libMarkerCache.get(name));
+    if (cache.get(name)) out.push(cache.get(name));
   }
   return out;
 }
