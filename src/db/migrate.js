@@ -17827,7 +17827,7 @@ async function seedStagingGithubChecksFailing(pool) {
             'promoted', NOW() - INTERVAL '2 hours', $7::text, 'passing', 'done',
             $7::text, NOW() - INTERVAL '2 minutes', '[]'::jsonb,
             $7::text, $7::text, TRUE, 'clean', 0, 1, 0,
-            'Staging demo: obviously fake. Homeroom built it and its checks passed, but GitHub\'s required checks failed on a made-up vulnerable package, so GitHub refuses the merge.',
+            'Staging demo: obviously fake. Homeroom built it and its checks passed, but GitHub''s required checks failed on a made-up vulnerable package, so GitHub refuses the merge.',
             NOW() - INTERVAL '3 hours', NOW() - INTERVAL '2 minutes')`,
         [SESSION_ID, appId, botId, BRANCH, title, prNumber, head],
       );
