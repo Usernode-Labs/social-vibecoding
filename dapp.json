@@ -1378,10 +1378,10 @@
       "expectText": "New community"
     },
     {
-      "name": "One Home (#6361): Home's last section is Open apps (version H; Communities to join before), after Pinned apps, and Home draws no Discover lane, no continue card and no list of the viewer's communities",
+      "name": "One Home (#6361): Home's last section is Discover more apps (Open apps until #7528; Communities to join before), after Pinned apps, and Home draws no Discover lane, no continue card and no list of the viewer's communities",
       "path": "/?demo=1",
       "expectSelector": "#home-body:not(:has(#home-discover-section)):not(:has(#home-continue-card)) #home-apps-section ~ #home-communities-section[hidden] ~ #home-join-section:not([hidden]) > h2.home-area-label",
-      "expectText": "Open apps"
+      "expectText": "Discover more apps"
     },
     {
       "name": "The launcher grid shows two rows by default, with a way to the rest",
@@ -1417,10 +1417,10 @@
       "expectSelector": "#app-list .app-card:not(:has(.users-badge)):not(:has(.status-dot))"
     },
     {
-      "name": "#apps, Discover's old address, opens Home on its Open apps (One Home, #6361: the directory is Home's; version H names it Open apps)",
+      "name": "#apps, Discover's old address, opens Home on its Discover more apps (One Home, #6361: the directory is Home's; named so since #7528)",
       "path": "/#apps",
       "expectSelector": "#home-screen:not(.hidden) #home-body #home-join-section:not([hidden]):not(:has([data-home-join],[data-guest-card-footer])) > h2.home-area-label",
-      "expectText": "Open apps"
+      "expectText": "Discover more apps"
     },
     {
       "name": "Admins get a Featured apps console section",
