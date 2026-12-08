@@ -8077,15 +8077,13 @@ html:root .wip-sort > select:focus-visible { outline: 2px solid currentColor; ou
   padding: 0.75rem var(--wip-gutter) 0;
 }
 @media (min-width: 768px) { .wip-topbar { padding-top: 1.75rem; } }
-/* On a phone the row comes out from under the header when it is pulled down:
-   it keeps a clear step below the header's edge, which overlaps the top of
-   the row (asked 19 Nov 2026; the field stood 5px under it). */
+/* On a phone the row keeps a clear step below the header's edge, which
+   overlaps the top of the row (asked 19 Nov 2026; the field stood 5px under it). */
 @media (max-width: 767.98px) {
   html:root #home-search-bar > .wip-topbar { padding-top: var(--wip-topbar-pad-phone); }
   /* There the row is the field alone, the whole width (phone review, 23 Nov
-     2026): it waits under the header until pulled down, so New project is
-     the grid's last tile instead (home.js hasSideCard), as in the brand look,
-     and the field's words are no longer cut beside a button. */
+     2026): New project is the grid's last tile instead (home.js hasSideCard),
+     as in the brand look, and the field's words are not cut beside a button. */
   html:root #home-search-bar #home-new-project-top { display: none; }
   html:root #home-search-bar .wip-search { max-width: none; }
 }
@@ -13075,14 +13073,12 @@ html:root #communities-screen .cm-grid[data-cm-grid="joined"] :is(.cm-card-membe
   color: var(--text-muted);
 }
 
-/* THE PARKED SEARCH BAR IS TRANSPARENT (QA 2026-09-24 Q30c). Parking the
-   scroller at the bar's height does not take the bar off the screen on a
-   phone: the platform header is translucent (rgba(255,255,255,.5) over a
-   blur) and overlays the top of the scroller, so the parked bar sat right
-   under it and "Search your apps…" read through the Homeroom logo on every
-   load. Home._searchReveal already stamps whether the bar is showing
-   (data-revealed, half the bar or more); the bar simply fades with it. A
-   focused bar is never transparent, whatever its scroll position, so a
+/* A SEARCH ROW SCROLLED HALF AWAY IS TRANSPARENT (QA 2026-09-24 Q30c). A
+   header that is see-through overlays the top of the scroller, and a row
+   scrolled under it read through the logo. Home._searchReveal stamps whether
+   the row is showing (data-revealed, half the row or more); the row simply
+   fades with it. It is in view when Home opens, at every width, since the
+   phone's pull-down reveal went (8 Dec 2026). A focused row is never transparent, whatever its scroll position, so a
    keyboard focus can never leave the caret in an invisible field (the focus
    handler in home.js also scrolls it out, see _searchReveal.reveal). */
 #home-search-bar {
@@ -37086,7 +37082,7 @@ html:root.dark #home-screen {
   --home-h-arrow-ink: #15140f;
   --home-h-field: rgb(255 254 234 / 0.08);
   --home-h-field-line: rgb(255 254 234 / 0.16);
-  --home-h-field-shadow: none;
+  --home-h-field-shadow: 0 0 #0000;
 }
 /* Section labels are headings here: serif, sentence case, no highlighter. */
 html:root #home-screen .home-area-label > span:first-child,
@@ -37513,8 +37509,8 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
   html:root #home-screen #home-body { container-type: inline-size; }
   html:root #home-screen .home-main { --home-h-side: max(0px, calc((100cqw - 1160px) / 2)); padding-inline: var(--home-h-side); }
   html:root #home-screen #home-footer { margin-inline: calc(-1 * var(--home-h-side) - 24px); margin-bottom: -1.5rem; }
-  /* The search row keeps to the same column: 1160px inside its own 12px gutters. */
-  html:root #home-screen #home-search-bar > .home-column { max-width: calc(1160px + 2 * var(--wip-gutter, 12px)); margin-inline: auto; }
+  /* The search row keeps to the cards' edges: 1160px with its own 12px gutters inside, as a section's cards are. */
+  html:root #home-screen #home-search-bar > .home-column { max-width: 1160px; margin-inline: auto; }
 }
 /* Pinned projects says nothing until something is pinned. */
 html:root #home-screen #home-apps-section:not(:has(#app-list > *)) { display: none; }
@@ -37535,14 +37531,15 @@ html:root #home-screen #home-join-section [data-home-join-kind][aria-pressed="tr
 html:root.dark #home-screen #home-join-section [data-home-join-kind] { background: transparent; }
 html:root.dark #home-screen #home-join-section [data-home-join-kind][aria-pressed="true"] { background: var(--dark-cream-ink); color: #15140f; box-shadow: none; }
 /* Home's own search row, H's field and sun pill. The top bar holds neither
-   (8 Dec 2026), so from 768px this row is on screen again with New project at
-   its end; a phone's row still waits under the bar to be pulled out. */
+   (8 Dec 2026), so this row is on screen at every width, with New project at
+   its end from 768px (a phone's is Pinned apps' tile). */
 html:root #home-screen #home-search-input {
   height: 40px; border-radius: 12px; border-color: transparent; padding-inline-start: 40px;
   background: var(--home-h-field); color: var(--home-h-ink); font-size: 0.90625rem;
   box-shadow: inset 0 0 0 1px var(--home-h-field-line), var(--home-h-field-shadow);
 }
 html:root #home-screen #home-search-input::placeholder { color: var(--home-h-mut); }
+html:root #home-screen #home-search-input:focus-visible { box-shadow: inset 0 0 0 1px var(--home-h-field-line), var(--home-h-field-shadow), 0 0 0 2px var(--home-h-sun); }
 html:root #home-screen #home-search-bar .wip-search > svg { inset-inline-start: 14px; width: 18px; height: 18px; color: var(--home-h-mut); }
 html:root #home-screen #home-search-bar #home-new-project-top { height: 40px; padding: 0 18px; font-size: 0.90625rem; font-weight: 600; }
 /* A featured project with no picture: H's plain pastel panel (open-apps.tsx

@@ -1,14 +1,14 @@
-// Hidden-until-pulled home search bar.
+// Home's search row, always in view when Home opens.
 //
-// The bar is the FIRST child inside #home-screen and is NOT sticky, so it
-// occupies real scroll space above the content. Home._searchReveal parks
-// the scroller at scrollTop = <bar height>, which hides it; a slight pull
-// down (a scroll up on desktop) reveals it. Past that the scroller sits at
-// 0 and the kit's attachPullToRefresh — which only engages from a resting
-// scrollTop of 0 (public/usernode-native/v1/native.js onTouchStart) —
-// arms the refresh. That composition is the whole design: no new gesture
-// recognizer exists, and these tests hold the pieces it depends on in
-// place.
+// The row is the FIRST child inside #home-screen and is NOT sticky: it is on
+// screen at the top of the page, at every width, and scrolls away with the
+// page. Until 8 Dec 2026 a phone parked the scroller at the row's height and
+// a pull brought it out (phone review, 23 Nov 2026); with no search in the
+// top bar any more, the user's call was to keep it in sight. From scrollTop 0
+// the kit's attachPullToRefresh (public/usernode-native/v1/native.js
+// onTouchStart) arms the refresh, as before. Home._searchReveal now only
+// stamps whether the row is showing (data-revealed) and brings a
+// half-scrolled row out when it takes the focus.
 //
 // Run with: node --test tests/home-search-reveal.test.js
 
@@ -66,17 +66,16 @@ function makeHome(opts = {}) {
   return { Home: sandbox.__Home, screen, bar, page, sandbox };
 }
 
-test('mobile web parks and reads the search bar using document scrolling', () => {
+test('mobile web reads the search row using document scrolling, and parks nothing', () => {
   const { Home, screen, bar, page } = makeHome({ pageScroll: true, barHeight: 58 });
   Home._searchReveal.sync();
-  assert.equal(page.scrollTop, 58);
+  assert.equal(page.scrollTop, 0, 'Home opens at the top, the search in sight');
   assert.equal(screen.scrollTop, 0, 'the former inner pane no longer scrolls');
-  page.scrollTop = 12;
-  Home._searchReveal.mark();
   assert.equal(bar.dataset.revealed, 'true');
   page.scrollTop = 340;
   Home._searchReveal.sync();
   assert.equal(page.scrollTop, 340, 'a background render preserves the reading position');
+  assert.equal(bar.dataset.revealed, 'false');
 });
 
 // ── index.html structure ──────────────────────────────────────────
@@ -99,63 +98,46 @@ test('the bar is neither sticky nor class-hidden any more', () => {
     'a sticky bar could never scroll out of view');
   assert.doesNotMatch(barTag, /\bhidden\b/,
     'visibility is a scroll position now, not a class');
-  assert.match(barTag, /data-revealed="false"/, 'ships with the state stamped');
+  assert.match(barTag, /data-revealed="true"/, 'ships in view, with the state stamped');
 });
 
-test('the content body guarantees the scroller can always scroll', () => {
-  // Without this, a short "Your apps" list makes the page unscrollable
-  // and the bar is stuck on screen permanently. The min-height now lives
-  // in .home-body-fill (which also makes the body the flex column that
-  // bottom-anchors the trailing sections) rather than an inline style.
+test('the content body fills the scroller', () => {
+  // A short page (an empty "Your apps") still fills the scroller, so the
+  // footer and the ground reach its foot. The min-height lives in
+  // .home-body-fill rather than an inline style.
   const body = INDEX.match(/<div id="home-body"[^>]*>/)[0];
   assert.match(body, /class="[^"]*\bhome-body-fill\b/);
   const rule = read('public/css/app.css').match(/\.home-body-fill \{[^}]*\}/)[0];
   assert.match(rule, /min-height:\s*100%/);
 });
 
-// ── sync(): park the scroller past the bar ────────────────────────
+// ── sync(): stamps, never scrolls ─────────────────────────────────
 
-test('sync tucks the bar away by exactly its measured height', () => {
-  const { Home, screen, bar } = makeHome({ barHeight: 52, scrollTop: 0 });
-  Home._searchReveal.sync();
-  assert.equal(screen.scrollTop, 52, 'measured, never hard-coded');
-  assert.equal(bar.dataset.revealed, 'false');
-});
+// 8 Dec 2026: no width parks the row. A phone used to; from 768px it never
+// did (#17 of the 19 Oct polish board).
+for (const phone of [true, false]) {
+  test(`sync leaves Home at the top, the row in view (${phone ? 'phone' : 'from 768px'})`, () => {
+    const { Home, screen, bar, sandbox } = makeHome({ barHeight: 58, scrollTop: 0 });
+    sandbox.PlatformUI = { isPhoneLayout: () => phone };
+    const glides = [];
+    screen.scrollTo = (opts) => glides.push(opts);
+    Home._searchReveal.sync();
+    assert.equal(screen.scrollTop, 0);
+    assert.equal(bar.dataset.revealed, 'true');
+    assert.deepEqual(glides, []);
+  });
+}
 
-// #17 of the 19 Oct polish board: from 768px the bar stays in view. Parked,
-// the desktop showed no search at all, and an empty blur glided the page
-// back up on its own.
-test('from 768px the bar is never tucked: not at first, and not on an empty blur', () => {
-  const { Home, screen, bar, sandbox } = makeHome({ barHeight: 58, scrollTop: 0 });
-  sandbox.PlatformUI = { isPhoneLayout: () => false };
-  const glides = [];
-  screen.scrollTo = (opts) => glides.push(opts);
-  Home._searchReveal.sync();
-  assert.equal(screen.scrollTop, 0, 'Home opens at the top, the search in sight');
-  assert.equal(bar.dataset.revealed, 'true');
-  Home._searchReveal.pin();
-  Home._searchReveal.unpin();
-  assert.deepEqual(glides, [], 'leaving the empty box scrolls nothing');
-  assert.equal(screen.scrollTop, 0);
-  // The phone keeps the tuck.
-  const phone = makeHome({ barHeight: 58, scrollTop: 0 });
-  phone.sandbox.PlatformUI = { isPhoneLayout: () => true };
-  phone.Home._searchReveal.sync();
-  assert.equal(phone.screen.scrollTop, 58);
-});
-
-test('sync never yanks a user who has scrolled further down', () => {
-  const { Home, screen } = makeHome({ barHeight: 52, scrollTop: 800 });
-  Home._searchReveal.sync();
-  assert.equal(screen.scrollTop, 800,
-    'a WS-driven re-render must not scroll the page under the user');
+test('the reveal controller has no parking left', () => {
+  for (const gone of ['tucks', 'glide', 'pin', 'unpin', 'isPinned', 'shotRevealed']) {
+    assert.equal(typeof makeHome().Home._searchReveal[gone], 'undefined', gone);
+  }
 });
 
 for (const pageScroll of [false, true]) {
   test(`refresh preserves every search position (${pageScroll ? 'document' : 'element'} scrolling)`, () => {
-    const { Home, screen, page, bar } = makeHome({ pageScroll });
+    const { Home, page, screen, bar } = makeHome({ pageScroll });
     const scroller = pageScroll ? page : screen;
-    Home._searchReveal.sync();
     for (const position of [0, 20, 52, 340]) {
       scroller.scrollTop = position;
       for (let refresh = 0; refresh < 3; refresh++) Home._searchReveal.sync();
@@ -165,19 +147,7 @@ for (const pageScroll of [false, true]) {
   });
 }
 
-test('an unmeasurable screen does not consume initial positioning', () => {
-  const { Home, screen, bar } = makeHome({ barHeight: 0 });
-  Home._searchReveal.sync();
-  assert.equal(screen.scrollTop, 0);
-  bar.offsetHeight = 58;
-  Home._searchReveal.sync();
-  assert.equal(screen.scrollTop, 58);
-  screen.scrollTop = 12;
-  Home._searchReveal.sync();
-  assert.equal(screen.scrollTop, 12);
-});
-
-test('load positions search before the response and preserves a reveal while waiting', async () => {
+test('load leaves the scroll position where the viewer put it', async () => {
   const { Home, screen, sandbox } = makeHome();
   Home._probeShortcutSupport = () => {};
   Home.publishImproveTarget = () => {};
@@ -186,15 +156,15 @@ test('load positions search before the response and preserves a reveal while wai
   Home.render = () => Home._searchReveal.sync();
   let finish;
   sandbox.fetch = () => {
-    assert.equal(screen.scrollTop, 52, 'parked before the catalog request');
+    assert.equal(screen.scrollTop, 0, 'nothing parked before the catalog request');
     return new Promise(resolve => { finish = resolve; });
   };
   const loading = Home.load();
-  screen.scrollTop = 0;
+  screen.scrollTop = 120;
   finish({ ok: true, json: async () => ({ apps: [] }) });
   await loading;
   assert.equal(Home._appsLoaded, true);
-  assert.equal(screen.scrollTop, 0, 'response does not undo the user gesture');
+  assert.equal(screen.scrollTop, 120, 'the response does not move the page');
 });
 
 test('sync wires the scroll listener that stamps data-revealed', () => {
@@ -209,85 +179,10 @@ test('mark: data-revealed flips with the scroll position', () => {
   assert.equal(bar.dataset.revealed, 'true', 'at rest at the top = revealed');
   screen.scrollTop = 52;
   Home._searchReveal.mark();
-  assert.equal(bar.dataset.revealed, 'false', 'parked past the bar = hidden');
+  assert.equal(bar.dataset.revealed, 'false', 'scrolled past the row = hidden');
   screen.scrollTop = 10;
   Home._searchReveal.mark();
   assert.equal(bar.dataset.revealed, 'true', 'mostly showing counts as revealed');
-});
-
-// ── Pinning: focus, a live query, the shot deep link ──────────────
-
-test('a focused bar is pinned — sync leaves it alone', () => {
-  const { Home, screen } = makeHome({ barHeight: 52, scrollTop: 0 });
-  Home._searchReveal.pin();
-  assert.equal(Home._searchReveal.isPinned(), true);
-  Home._searchReveal.sync();
-  assert.equal(screen.scrollTop, 0, 'never scrolls the focused field away');
-});
-
-test('a non-empty query pins the bar even without focus', () => {
-  const { Home, screen } = makeHome({ barHeight: 52, scrollTop: 0 });
-  Home._query = 'chess';
-  assert.equal(Home._searchReveal.isPinned(), true);
-  Home._searchReveal.sync();
-  assert.equal(screen.scrollTop, 0);
-});
-
-test('unpin re-tucks the bar (blur on an empty field)', () => {
-  const { Home, screen } = makeHome({ barHeight: 52, scrollTop: 0 });
-  Home._searchReveal.pin();
-  Home._searchReveal.sync();
-  assert.equal(screen.scrollTop, 0);
-  Home._searchReveal.unpin();
-  assert.equal(screen.scrollTop, 52, 'unpin syncs immediately');
-});
-
-test('a bar the viewer can see glides away; the first park is instant', () => {
-  // Re-tucked with one scrollTop write, the whole screen moved up by the
-  // bar's height in a single frame, while the keyboard was still going down.
-  const { Home, screen } = makeHome({ barHeight: 52, scrollTop: 0 });
-  const glides = [];
-  screen.scrollTo = (opts) => { glides.push(opts); screen.scrollTop = opts.top; };
-  Home._searchReveal.sync();
-  assert.equal(screen.scrollTop, 52, 'nothing is drawn yet: parked at once');
-  assert.deepEqual(glides, []);
-  screen.scrollTop = 0;
-  Home._searchReveal.pin();
-  Home._searchReveal.unpin();
-  assert.equal(glides.length, 1);
-  assert.equal(glides[0].top, 52);
-  assert.equal(glides[0].behavior, 'smooth');
-});
-
-test('reduced motion tucks the bar at once', () => {
-  const { Home, screen, sandbox } = makeHome({ barHeight: 52, scrollTop: 0 });
-  sandbox.matchMedia = () => ({ matches: true });
-  const glides = [];
-  screen.scrollTo = (opts) => { glides.push(opts); };
-  Home._searchReveal.sync();
-  screen.scrollTop = 0;
-  Home._searchReveal.unpin();
-  assert.equal(screen.scrollTop, 52);
-  assert.deepEqual(glides, []);
-});
-
-test('?shot=home-search leaves the bar revealed for screenshots', () => {
-  const { Home, screen, bar } = makeHome({
-    barHeight: 52, scrollTop: 0, search: '?shot=home-search',
-  });
-  assert.equal(Home._searchReveal.shotRevealed(), true);
-  Home._searchReveal.sync();
-  assert.equal(screen.scrollTop, 0, 'the revealed bar is URL-reachable');
-  assert.equal(bar.dataset.revealed, 'true');
-});
-
-test('an unrelated ?shot value does not pin the bar', () => {
-  const { Home, screen } = makeHome({
-    barHeight: 52, scrollTop: 0, search: '?shot=card-menu',
-  });
-  assert.equal(Home._searchReveal.shotRevealed(), false);
-  Home._searchReveal.sync();
-  assert.equal(screen.scrollTop, 52);
 });
 
 // ── Wiring pins ──────────────────────────────────────────────────
@@ -297,29 +192,27 @@ test('home syncs the reveal state', () => {
     'home keeps the measured reveal state current');
 });
 
-test('the search input pins on focus/input and releases on empty blur', () => {
+test('the search input brings the row out on focus, and nothing parks it again', () => {
   const start = HOME_SRC.indexOf('_wireSearch() {');
   const wire = HOME_SRC.slice(start, HOME_SRC.indexOf('_wireDiscoveryCards(listEl, onChange)', start));
   assert.ok(wire.length > 200, 'located _wireSearch');
-  // QA 2026-09-24 Q30c: focus also REVEALS the bar, which is transparent
-  // while parked under the translucent header.
-  assert.match(wire, /addEventListener\('focus', \(\) => \{\s*Home\._searchReveal\.pin\(\);\s*Home\._searchReveal\.reveal\(\);\s*\}\)/);
-  assert.match(wire, /Home\._searchReveal\.pin\(\)/);
-  assert.match(wire, /if \(!input\.value\) Home\._searchReveal\.unpin\(\)/);
+  // QA 2026-09-24 Q30c: focus REVEALS a row scrolled half away, which is
+  // transparent there.
+  assert.match(wire, /addEventListener\('focus', \(\) => \{\s*Home\._searchReveal\.reveal\(\);\s*\}\)/);
+  assert.doesNotMatch(wire, /_searchReveal\.(pin|unpin)\(/);
 });
 
-test('home PTR is still element-mode on #home-screen (the second stage)', () => {
-  // The kit only engages from scrollTop 0, which is exactly what makes
-  // "pull once for search, keep pulling for refresh" work.
+test('home PTR is still element-mode on #home-screen', () => {
+  // The kit only engages from scrollTop 0, where Home now opens.
   const app = read('public/js/app.js');
   assert.match(app, /pullToRefresh\(home,/);
   assert.match(app, /const home = document\.getElementById\('home-screen'\)/);
 });
 
-// QA 2026-09-24 Q30c: parked, the bar sat under the phone's translucent header
-// and "Search your apps…" read through the Homeroom logo on every load. It is
-// transparent while parked, never while focused, and a focus brings it out.
-test('the parked bar is transparent, and a focus reveals it', () => {
+// QA 2026-09-24 Q30c: a row scrolled under a see-through header read through
+// the logo. It is transparent while half scrolled away, never while focused,
+// and a focus brings it out.
+test('a row scrolled away is transparent, and a focus reveals it', () => {
   const css = read('public/css/app.css');
   assert.match(css, /#home-search-bar\[data-revealed="false"\]:not\(:focus-within\) \{\s*opacity: 0;\s*\}/);
   for (const [from, to] of [[52, 0], [30, 0], [0, 0], [800, 800]]) {

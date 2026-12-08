@@ -57,28 +57,24 @@ function boot(elements) {
   return { doc, win, apply };
 }
 
-test('the launcher at rest reads as unscrolled: rest is the parked search bar', () => {
-  const { doc } = boot({
-    'home-search-bar': { offsetHeight: 52 },
-    'home-screen': { scrollTop: 52 },
+// 8 Dec 2026: Home's search row is in view at every width, so the launcher
+// rests at the top like every other screen (a phone used to park the row).
+for (const phone of [true, false]) {
+  test(`the launcher rests at the top: no search row is parked there (${phone ? 'phone' : 'from 768px'})`, () => {
+    const had = 'window' in globalThis;
+    const saved = globalThis.window;
+    globalThis.window = { PlatformUI: { isPhoneLayout: () => phone } };
+    try {
+      const { doc } = boot({
+        'home-search-bar': { offsetHeight: 58 },
+        'home-screen': { scrollTop: 0 },
+      });
+      assert.equal(doc.props['--home-star-y'], '0px');
+    } finally {
+      if (had) globalThis.window = saved; else delete globalThis.window;
+    }
   });
-  assert.equal(doc.props['--home-star-y'], '0px');
-});
-
-test('from 768px the launcher rests at the top: its search bar is not parked there (#17)', () => {
-  const had = 'window' in globalThis;
-  const saved = globalThis.window;
-  globalThis.window = { PlatformUI: { isPhoneLayout: () => false } };
-  try {
-    const { doc } = boot({
-      'home-search-bar': { offsetHeight: 58 },
-      'home-screen': { scrollTop: 0 },
-    });
-    assert.equal(doc.props['--home-star-y'], '0px');
-  } finally {
-    if (had) globalThis.window = saved; else delete globalThis.window;
-  }
-});
+}
 
 test('the wallpaper follows document scrolling on mobile web', () => {
   const { doc, apply } = boot({
@@ -86,26 +82,25 @@ test('the wallpaper follows document scrolling on mobile web', () => {
     'home-screen': { scrollTop: 0 },
   });
   doc.documentElement.dataset = { browserScroller: 'home-screen' };
-  doc.scrollingElement = { scrollTop: 92 };
+  doc.scrollingElement = { scrollTop: 40 };
   apply();
   assert.equal(doc.props['--home-star-y'], '-40px');
-  doc.scrollingElement.scrollTop = 112;
+  doc.scrollingElement.scrollTop = 60;
   doc.listeners.scroll.fn({ target: doc });
   assert.equal(doc.props['--home-star-y'], '-60px');
 });
 
-test('scrolling the launcher moves the star up by the distance past rest', () => {
+test('scrolling the launcher moves the star up by the distance scrolled', () => {
   const { doc } = boot({
     'home-search-bar': { offsetHeight: 52 },
-    'home-screen': { scrollTop: 52 },
+    'home-screen': { scrollTop: 0 },
   });
-  doc.els['home-screen'].scrollTop = 112;
+  doc.els['home-screen'].scrollTop = 60;
   doc.fire('scroll', 'home-screen');
   assert.equal(doc.props['--home-star-y'], '-60px', 'written inside the scroll event, no frame later');
-  // Pulling the search bar into view moves the page — and the star — down.
   doc.els['home-screen'].scrollTop = 0;
   doc.fire('scroll', 'home-screen');
-  assert.equal(doc.props['--home-star-y'], '52px');
+  assert.equal(doc.props['--home-star-y'], '0px');
 });
 
 test('the listener is capture-phase and passive, and ignores nested scrollers', () => {

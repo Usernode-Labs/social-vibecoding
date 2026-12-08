@@ -131,11 +131,8 @@ export function HomeScreen() {
   const screenRef = useRef<HTMLElement | null>(null);
   useVisibilityHiddenClass(screenRef, 'home-screen', true);
   // Unfolding the Duo keeps the section that was at the top of the view there
-  // (./scroll-anchor.ts). At rest is the parked search row's height.
-  useEffect(() => keepHomeAnchor(screenRef.current, () => {
-    const bar = document.getElementById('home-search-bar');
-    return (bar && bar.offsetHeight) || 0;
-  }), []);
+  // (./scroll-anchor.ts).
+  useEffect(() => keepHomeAnchor(screenRef.current), []);
   // EDIT MODE (#4669) is read here for the heading's doors: "Edit" that
   // starts it (#5871) and "Done" that ends it. The store starts not ready,
   // with no items and editing off, so the prerender and the first client
@@ -161,14 +158,12 @@ export function HomeScreen() {
   return (
     <main ref={screenRef} id="home-screen" className="flex-1 overflow-y-auto" style={{ position: 'relative' }} data-page-bounce="">
       {/*
-          Hidden-until-pulled search bar (iOS idiom). Deliberately the FIRST
-          child of the scroller and NOT sticky: it occupies real scroll space
-          above the content, so Home._searchReveal can park the scroller at
-          scrollTop = <bar height> and a slight pull down (a scroll up on
-          desktop) slides it into view. Keep pulling once it is fully shown
-          and the kit's pull-to-refresh takes over — attachPullToRefresh only
-          engages from scrollTop 0, so the two stages compose with no extra
-          gesture code.
+          Home's search row. The FIRST child of the scroller and NOT
+          sticky: it is in view when Home opens, at every width, and scrolls
+          away with the page. Until 8 Dec 2026 a phone parked the scroller at
+          the row's height and a pull brought it out; with no search in the
+          top bar, the row stays in sight instead (Home._searchReveal). From
+          scrollTop 0 a pull is the kit's pull-to-refresh, as before.
           Still OUTSIDE #app-list: Home.render() wholesale-replaces the
           grid's innerHTML on every WS app event and every keystroke, and the
           input must keep its focus/caret through those re-renders. Wired
@@ -183,7 +178,7 @@ export function HomeScreen() {
           hide. Letting the page ground show through is both the correct
           colour and the one that cannot drift if the ground ever moves.
       */}
-      <div id="home-search-bar" data-revealed="false">
+      <div id="home-search-bar" data-revealed="true">
         {/*
             The bar's box stays full-bleed; only its content sits in the
             1024px column, and the px-3 gutter lives here (not on the bar) so
@@ -201,8 +196,7 @@ export function HomeScreen() {
             the rounded bar with its 8px notch (`-mb-2`), and `pt-3` left the
             field ~4px under it, so it read as clipped by the bar. 8 for the
             notch and 12 of air, the step Discover, Communities and Settings
-            already take. A phone keeps `pt-3`: its bar tucks under the
-            header, and the reveal reads the bar's height, not a constant.
+            already take. A phone keeps `pt-3`.
         */}
         {/* The field is a short one at the row's start, and New project, the
             page's one filled action, ends the row. */}
@@ -239,9 +233,8 @@ export function HomeScreen() {
       </div>
       {/*
           .home-body-fill (app.css) makes this a min-height:100% flex column:
-          the min-height guarantees the scroller can always be scrolled by at
-          least the search bar's height, even with an empty "Your apps" — a
-          short page would otherwise leave the bar permanently on screen.
+          the min-height keeps a short page (an empty "Your apps") filling
+          the scroller, so the footer and the ground reach its foot.
           (It used to do double duty as the flex context for
           .home-bottom-anchor on the two trailing sections; those are widgets
           in the grid now, so nothing below the grid is anchored any more.)
