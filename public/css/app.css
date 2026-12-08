@@ -37420,18 +37420,22 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
      for white words, so its ink is white (`data-project-ink="dark"` is the
      guard for a colour that is not). In the dark it is the same hue brought
      down to the night-blue bar's depth (`--project-color-dark`), under the
-     dark's cream ink. */
+     dark's cream ink. The colour is the same on every place: the header
+     reads it from the app's own record only, never from a launch's cached
+     one (community-tint.ts). */
   html:root[data-project-color]:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header {
     --h-bar-bg: var(--project-color);
     --h-bar-ink: #fff;
-    --h-bar-ink-2: rgb(255 255 255 / 0.86);
-    --h-bar-ink-3: rgb(255 255 255 / 0.78);
+    /* Every word on it is full white: the colour is fitted for white at 4.6:1,
+       and a see-through white (0.86, 0.78) fell to 3.9 and 3.5. */
+    --h-bar-ink-2: #fff;
+    --h-bar-ink-3: #fff;
     --h-bar-logo: #fff;
   }
   html:root[data-project-color][data-project-ink="dark"]:not(.dark):not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header {
     --h-bar-ink: #0b0b08;
-    --h-bar-ink-2: rgb(11 11 8 / 0.8);
-    --h-bar-ink-3: rgb(11 11 8 / 0.72);
+    --h-bar-ink-2: #0b0b08;
+    --h-bar-ink-3: #0b0b08;
     --h-bar-logo: #0b0b08;
   }
   html:root.dark[data-project-color]:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header {

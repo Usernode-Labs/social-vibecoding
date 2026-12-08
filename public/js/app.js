@@ -6555,6 +6555,7 @@ const App = {
       name: known.name,
       icon_url: known.iconUrl || null,
       icon_emoji: known.iconEmoji || null,
+      icon_color: known.iconColor || null,
       self_hosted: !!known.selfHosted,
     };
   },

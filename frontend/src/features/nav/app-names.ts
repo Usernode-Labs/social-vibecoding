@@ -53,11 +53,11 @@ import { pinnedAppsStore } from './pinned-apps-store.js';
 import { recentAppsStore } from './recent-apps-store.js';
 
 /** What the strips draw an app with. */
-export type AppFace = { slug: string; name: string; iconUrl: string | null; iconEmoji: string | null };
+export type AppFace = { slug: string; name: string; iconUrl: string | null; iconEmoji: string | null; iconColor?: string | null };
 
 type Named = { slug?: string; name?: string | null; iconUrl?: string | null; iconEmoji?: string | null };
 
-type Community = { name?: string; iconUrl?: string | null; iconEmoji?: string | null; selfHosted?: boolean };
+type Community = { name?: string; iconUrl?: string | null; iconEmoji?: string | null; iconColor?: string | null; selfHosted?: boolean };
 
 /** Where a name may be remembered, in the order they are asked. */
 export type NameSources = {
@@ -99,6 +99,8 @@ export function knownFace(slug: string, sources: NameSources = sourcesNow()): Ap
       name: String(community.name),
       iconUrl: community.iconUrl || null,
       iconEmoji: community.iconEmoji || null,
+      // The colour its dapp.json sets: the top bar wears it from a launch's first frame.
+      iconColor: community.iconColor || null,
     };
   }
   for (const list of sources.lists) {

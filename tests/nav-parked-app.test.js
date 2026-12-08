@@ -329,8 +329,8 @@ test('with no launcher row, the App tab\'s header says the name the device remem
     App.navigateToApp('whiteboard-ab12cd');
     assert.equal(document.title, 'Whiteboard');
     assert.deepEqual({ ...App._rememberedAppRecord('whiteboard-ab12cd') }, {
-      slug: 'whiteboard-ab12cd', name: 'Whiteboard', icon_url: null, icon_emoji: '🎨', self_hosted: false,
-    }, 'shaped like the launcher\'s row');
+      slug: 'whiteboard-ab12cd', name: 'Whiteboard', icon_url: null, icon_emoji: '🎨', icon_color: null, self_hosted: false,
+    }, 'shaped like the launcher\'s row (its set colour too, for the top bar)');
   }
   {
     // The launcher's row, when there is one, is still what names it.

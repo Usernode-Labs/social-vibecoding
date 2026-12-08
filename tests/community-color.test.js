@@ -148,7 +148,7 @@ test('from 768px the top bar wears the project\'s colour on every place, darkene
   const tint = read('frontend/src/features/header/community-tint.ts');
   // The running app is a place of the project too: the desktop bar's colour
   // is published on every place, apart from the phone's `data-community-tint`.
-  assert.match(tint, /const project = inView \? \(live \|\| heldAll\.current\) : null;/);
+  assert.match(tint, /const project = inView \? \(live \|\| \(slug \? knownBarColor\(slug\) : null\) \|\| heldAll\.current\) : null;/);
   assert.match(tint, /root\.setAttribute\('data-project-color', ''\);/);
   // A reload paints it before the first frame, from what the hook kept.
   assert.match(tint, /export const PROJECT_BAR_KEY = 'homeroom:project-bar:';/);
@@ -172,4 +172,40 @@ test('the bar\'s logotype starts where the menu\'s words do, and the fold button
   assert.match(block, /--wip-nav-pad: var\(--h-menu-pad\);/);
   // The old bar's 0.75rem over its row is gone: one centre line for every control.
   assert.match(block, /padding-top: var\(--platform-safe-top, 0px\) !important;/);
+});
+
+test('a project wears one colour on every place, the running app\'s too, and only its own record decides it (8 Dec 2026)', () => {
+  const fixed = (state) => ({ get: () => state, set() {}, subscribe: () => () => {} });
+  const mod = loadTsx('frontend/src/features/header/community-tint.ts', {
+    stubs: {
+      '../improve/improve-store.js': { improveStore: fixed({}) },
+      '../nav/nav-store.js': { navStore: fixed({ screen: null }) },
+    },
+  });
+  // The Hub and the App tab, once the app's own record is in: the same source.
+  const record = { slug: 'plant-pal', iconUrl: null, iconEmoji: '🪴', iconColor: '#a9cf97' };
+  const hub = mod.barColorSource({ ...record, pending: false });
+  const app = mod.barColorSource({ ...record, pending: false });
+  assert.deepEqual(hub, app);
+  assert.equal(color.communityColorNow(hub), color.communityColorNow(app));
+  // The App tab's launch names it first from a cached record. One without the
+  // colour dapp.json sets lends nothing: reading its emoji gave another colour.
+  assert.equal(mod.barColorSource({ slug: 'plant-pal', iconEmoji: '🪴', pending: true }), null);
+  assert.notEqual(color.communityColorNow({ key: 'plant-pal', iconEmoji: '🪴' }), color.communityColorNow(hub),
+    'the colour read off the emoji is not the set one (why a pending record must not lend it)');
+  // One that carries the set colour lends exactly the colour the record will.
+  assert.equal(color.communityColorNow(mod.barColorSource({ slug: 'plant-pal', iconEmoji: '🪴', iconColor: '#a9cf97', pending: true })),
+    color.communityColorNow(hub));
+
+  const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+  // The launch's records carry the set colour, and say they are pending.
+  assert.match(read('frontend/src/features/improve/improve-status.js'), /iconColor: record\.icon_color \|\| null,[\s\S]{0,200}pending: true,/);
+  assert.match(read('frontend/src/features/improve/improve-controller.js'), /pending: !!target\.pending,/);
+  assert.match(read('public/js/app.js'), /icon_color: known\.iconColor \|\| null,/);
+  assert.match(read('frontend/src/features/nav/app-names.ts'), /iconColor: community\.iconColor \|\| null,/);
+  // Kept for the next reload only from the app's own record.
+  assert.match(read('frontend/src/features/header/community-tint.ts'), /if \(live && slug && !pending\) keepBarColor\(slug, live, dark, ink\);/);
+  // Words on a project's bar are full white: the colour is fitted for white at 4.6:1.
+  const css = read('public/css/app.css');
+  assert.match(css, /--h-bar-bg: var\(--project-color\);\n    --h-bar-ink: #fff;\n[^}]*--h-bar-ink-2: #fff;\n    --h-bar-ink-3: #fff;/);
 });
