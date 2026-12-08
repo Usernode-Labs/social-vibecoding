@@ -256,6 +256,8 @@ test('the Workshop: the List, the thread and the preview start on one top line, 
   // The List's head rests where it pins, `--ws-head-gap` under the header's
   // foot, which is the column's line: the margin takes back what stands above
   // it at rest (the sheet's 1px line, #dev-body's 4px, the 10px column gap).
+  // Board and List share the one line now, with or without a column (#7521):
+  // the Board is given the 8px fallback, since only the List declares it.
   const headGapRe = /\nhtml:root #dev-workshop \.dev-ws\[data-ws-tab="all"\]\[data-ws-view="list"\] \{ --ws-head-gap: (\d+)px; \}/;
   assert.match(css, headGapRe);
   assert.equal(Number(headGapRe.exec(css)[1]), LINE, 'pinned, the List\'s head is on the column\'s line');
@@ -263,12 +265,17 @@ test('the Workshop: the List, the thread and the preview start on one top line, 
   const sheetLine = px(/\n\.dc-lift \{[^}]*border-top: (\d+px) solid var\(--app-sheet-line\);/.exec(css)[1]);
   const bodyPad = px(/html:root body:has\(#platform-header \.header-place-name\) #dev-body:has\(> #dev-workshop > \.dev-ws\[data-ws-tab="all"\]\) \{ padding-top: (\d+px); \}/.exec(css)[1]);
   const wsGap = px(/\n\.dev-ws \{ display: flex; flex-direction: column; gap: (\d+px); \}/.exec(css)[1]);
-  const rest = /@media \(min-width: 768px\) \{\s+html:root body:has\(#platform-header \.header-place-name\) #dev-workshop \.dev-ws\[data-ws-tab="all"\]\[data-ws-view="list"\]\[data-ws-list-split\] \.dev-ws-pane-head \{\s+margin-block-start: calc\(var\(--ws-head-gap\) - (\d+px) - (\d+px) - (\d+px)\);\s+\}\s+\}/.exec(css);
-  assert.ok(rest, 'beside a column, the List\'s head rests where it pins');
+  const rest = /@media \(min-width: 768px\) \{\s+html:root body:has\(#platform-header \.header-place-name\) #dev-workshop \.dev-ws\[data-ws-tab="all"\] \.dev-ws-pane-head \{\s+margin-block-start: calc\(var\(--ws-head-gap, 8px\) - (\d+px) - (\d+px) - (\d+px)\);\s+\}\s+\}/.exec(css);
+  assert.ok(rest, 'Board and List heads rest where they pin, with or without a column');
   // At rest the head is sheetLine + bodyPad + wsGap under the header, plus
   // the margin, `--ws-head-gap` less those three: the head gap, the line.
   assert.deepEqual(rest.slice(1).map(px), [sheetLine, bodyPad, wsGap], 'the margin takes back the sheet\'s line, the page padding and the column gap');
   assert.equal(sheetLine + bodyPad + wsGap, 15, 'the 15px it stood under the header at rest, 7px under the line');
+
+  // Version H's drawn bar is `--h-bar-h` tall, not `--platform-header-h`, so
+  // the column is placed from it: the same 8px line as the heads (#7521).
+  assert.match(css, /html:root:not\(\[data-app-tone\]\) body:has\(> #platform-tabs:not\(\.hidden\):not\(\.platform-tabs-route-hidden\)\):not\(:has\(#admin-screen:not\(\.hidden\)\)\) > \.dev-ws-side \{\s+top: calc\(var\(--browser-banner-h, 0px\) \+ var\(--h-bar-h\) \+ var\(--platform-safe-top, 0px\) \+ 8px\);\s+\}/, 'the column starts where the heads do, 8px under version H\'s drawn bar');
+  assert.match(css, /html:root:not\(\[data-app-tone\]\) body:has\(> #platform-tabs:not\(\.hidden\):not\(\.platform-tabs-route-hidden\)\):not\(:has\(#admin-screen:not\(\.hidden\)\)\) > \.dev-ws-side\.dev-ws-side-empty \{\s+top: calc\(var\(--browser-banner-h, 0px\) \+ var\(--h-bar-h\) \+ var\(--platform-safe-top, 0px\) \+ 10px\);\s+\}/, 'the empty box keeps its own slightly larger gap, measured from the same bar');
 
   // The preview's grip: centred on the bar, whose middle stands in the
   // middle of the gap, which runs from `gutter` before the section's edge to
