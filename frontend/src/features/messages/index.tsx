@@ -48,6 +48,7 @@ import { DraftChangesCard, DraftThreadContext } from './draft-changes-card';
 import { EarlierCard, earlierCards } from './earlier-cards';
 import { EditorButton, editorButtonShown } from './editor-button';
 import { ThreadChanges } from './thread-changes';
+import { ThreadBuildingCard, ThreadChangeCard, ThreadChangePins, cardPlaces, createPinStore } from './thread-change-cards';
 import { requestPageOf } from './request-page';
 import { RequestTag, stripGroups, summaryParts } from './bot-strip';
 import { useTrackOf } from './bot-track';
@@ -2061,6 +2062,9 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
     ? rootId : null;
   const [privateWhere, setPrivateWhere] = usePrivateThread(privateRoot);
   const privateMine = !!privateRoot && isOwnPrivateThread(privateWhere, privateRootMessage, meId);
+  // #7529: where the thread's change cards stand under its head as it
+  // scrolls (./thread-change-cards.tsx), one store per thread.
+  const changePins = useMemo(() => createPinStore(), [rootId]);
   // 20 Nov 2026 (live-draft review, G and I): the thread's live draft, read
   // and kept current here now that it has no bar (./live-draft-bar.tsx): its
   // preview comes up when the bot opens it, reloads after each edit, and the
@@ -2215,6 +2219,14 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
   // line that says what it was (./earlier-cards.tsx). The sheet's alone.
   const folded = sheet && privateMine ? earlierCards(replies) : NO_EARLIER_CARDS;
   let afterFold = false;
+  // #7529: on the thread's page, each change going in it has a card where
+  // its part of the thread begins, held under the head while the reader is
+  // in that part, and the bot's builds have a card at the thread's foot
+  // (./thread-change-cards.tsx).
+  const changeCardsOn = sheet && privateMine && hasThreadChanges(privateWhere);
+  const changeCards = changeCardsOn
+    ? cardPlaces(merged.flatMap((row) => (row.kind === 'reply' ? [row.message.id] : [])), privateWhere?.changes || [])
+    : null;
   const repliesPart = (
     <DraftThreadContext.Provider value={rootId}>
     <>
@@ -2265,15 +2277,19 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
               ? <NewMessagesDivider key="unread-line" ref={unreadLine} /> : null;
             if (line) newLineDrawn = true;
             afterFold = !!fold;
+            const cards = changeCards?.get(message.id);
+            const cardRows = cards ? cards.map((change) => <ThreadChangeCard key={`change-${change.key}`} change={change} store={changePins} />) : null;
             const messageRow = <MessageRow key={message.clientKey || message.id} message={{ ...message, threadRootId: message.threadRootId || rootId }} conversationId={conversationId} grouped={grouped && !divider} channels={channels} kind={kind} inThread botChat={botChat} flat={sheet} focused={flashId === message.id} planCardId={isPlanMessage(message) ? cardId || flatPlans.cardOf.get(message.id) || null : null} />;
             const row = fold
               ? <EarlierCard key={message.clientKey || message.id} messageId={message.id} label={fold} focused={flashId === message.id}>{messageRow}</EarlierCard>
               : messageRow;
-            return divider || line ? <Fragment key={message.clientKey || message.id}>{divider}{line}{row}</Fragment> : row;
+            return divider || line || cardRows ? <Fragment key={message.clientKey || message.id}>{divider}{line}{cardRows}{row}</Fragment> : row;
           })}
           {/* 4 Dec 2026: what the thread's draft holds, after its newest message (./draft-changes-card.tsx). */}
           {privateMine ? <DraftChangesCard draft={liveDraft} /> : null}
           {threadWorking ? <BotWorkingCard typist={threadWorking} /> : null}
+          {/* #7529: what the bot is building here, or what waits its turn: the discussion card's last block. */}
+          {changeCardsOn ? <ThreadBuildingCard changes={privateWhere?.changes} /> : null}
           {privateRoot && privateMine && root ? (
             <PrivateThreadDoors
               rootId={privateRoot}
@@ -2405,6 +2421,12 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
           foot={(
             <>
               <JumpToLatest scroller={scroller} />
+              {/* #7529: the change cards scrolled past, held under the head.
+                  After Jump to latest, never between it and the scroller:
+                  app.css fades the box right before that control's overlay
+                  (THE WORDS FADE OUT BEFORE THE FLOATING CONTROLS), and a
+                  0-tall layer there is faded to nothing. */}
+              {changeCardsOn ? <ThreadChangePins scroller={scroller} changes={privateWhere?.changes || []} store={changePins} /> : null}
               <ChatStatusLine className="messages-typing">{typingLine(t, threadTyping)}</ChatStatusLine>
               <MessageComposer threadRootId={rootId} scroller={scroller} />
             </>

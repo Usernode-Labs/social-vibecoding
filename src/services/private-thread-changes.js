@@ -29,6 +29,16 @@
 // Nothing here is stored: every read derives the lines from the cards, the
 // work states and the draft, so a line can never disagree with the request's
 // own page.
+//
+// 8 Dec 2026 (#7529, a change's card in its part of the thread): each line
+// also says where its part of the thread begins (`startId`, the message of
+// its plan card, or the thread's root for the request it was opened about),
+// so the thread draws the change's card there and holds it under its head
+// while the reader is in that part. A change the bot is building says when
+// this try began (`startedAt`) and, for the thread's own read, how long the
+// bot's builds usually take (`typicalMinutes`, homeroom-bot-dm.js
+// typicalMinutes: the median of its last 30 days), for the building card at
+// the thread's foot.
 
 const log = require('./logger');
 
@@ -131,7 +141,7 @@ function ended(track) {
 // thread's root.
 const CARDS_SQL = `
   SELECT c.id, c.status, c.title, c.issue_number, c.app_id, c.created_at, c.expires_at,
-         a.slug, a.name
+         c.message_id, a.slug, a.name
     FROM bot_cards c
     JOIN conversation_messages m ON m.id = c.message_id AND m.deleted_at IS NULL
     JOIN apps a ON a.id = c.app_id
@@ -188,17 +198,36 @@ async function approvalOf(pool, { sessionId, userId, deps = {} }) {
 }
 
 /**
+ * Pure (#7529): what a request the bot is building says of its clock, from
+ * its track: when this try began (`startedAt`, ISO) and whether it is its
+ * checks that run (`checking`). Nothing for a line that is not being built.
+ */
+function buildClockOf(track, stand) {
+  if (!track || stand?.turn !== 'building') return {};
+  const at = track.tryStartedAt || track.work?.since || track.since || null;
+  const ms = at ? new Date(at).getTime() : NaN;
+  return {
+    ...(Number.isFinite(ms) ? { startedAt: new Date(ms).toISOString() } : {}),
+    ...(track.work?.stage === 'checking' ? { checking: true } : {}),
+  };
+}
+
+/**
  * The changes still going in `rootId`, the person's private thread, oldest
  * first: [{ key, kind: 'plan' | 'request' | 'draft', title, app: { slug,
  * name }, step, turn, busy, number?, href?, actionId?, sessionId?,
- * waitingOn?, more?, needed?, missing?, draftId?, changes?, pending? }].
+ * waitingOn?, more?, needed?, missing?, draftId?, changes?, pending?,
+ * startId?, startedAt?, checking?, typicalMinutes? }].
  * `href` is the change's public thread, there only once it has one.
+ * `startId` is the message its part of the thread begins at (#7529).
  * `thread` is the thread's own row when the caller has read it
  * ({ about_kind, about_number, app_id, slug, name }); else it is read here.
- * Never throws: a thread whose changes cannot be read has none, and its head
- * falls back to saying where the thread went.
+ * `timing`: also say how long the bot's builds usually take, on each line
+ * it is building (the thread's own read; the lists and the bot's prompt do
+ * without it). Never throws: a thread whose changes cannot be read has none,
+ * and its head falls back to saying where the thread went.
  */
-async function changesFor(pool, { user, rootId, thread = null, deps = {} }) {
+async function changesFor(pool, { user, rootId, thread = null, timing = false, deps = {} }) {
   const userId = Number(user?.id);
   const root = Number(rootId);
   if (!Number.isInteger(userId) || userId <= 0 || !Number.isInteger(root) || root <= 0) return [];
@@ -215,17 +244,20 @@ async function changesFor(pool, { user, rootId, thread = null, deps = {} }) {
       const key = `${slug}#${n}`;
       if (!requests.has(key)) requests.set(key, { appId: Number(appId), slug, name: name || slug, number: n, ...extra });
     };
+    // Where each part of the thread begins: its plan card's message, or the
+    // root for the request the thread was opened about.
+    const startOf = (card) => (Number(card?.message_id) > 0 ? { startId: Number(card.message_id) } : {});
     if (about?.about_kind === 'request' && about.about_number && about.app_id && about.slug) {
-      note(about.app_id, about.slug, about.name, about.about_number, { about: true });
+      note(about.app_id, about.slug, about.name, about.about_number, { about: true, startId: root });
     }
     for (const card of cards) {
-      if (card.status === 'done') note(card.app_id, card.slug, card.name, card.issue_number, { title: card.title || null, actionId: Number(card.id) });
+      if (card.status === 'done') note(card.app_id, card.slug, card.name, card.issue_number, { title: card.title || null, actionId: Number(card.id), ...startOf(card) });
     }
     for (const card of cards) {
       if (card.status !== 'open') continue;
       out.push({
         key: `plan:${Number(card.id)}`, kind: 'plan', title: card.title || '', app: { slug: card.slug, name: card.name || card.slug },
-        step: 'plan', turn: 'you', busy: false, actionId: Number(card.id),
+        step: 'plan', turn: 'you', busy: false, actionId: Number(card.id), ...startOf(card),
       });
     }
     if (requests.size) {
@@ -273,6 +305,8 @@ async function changesFor(pool, { user, rootId, thread = null, deps = {} }) {
             app: { slug: r.slug, name: r.name }, ...stand,
             number: r.number, href: requestHref(r.slug, r.number),
             ...(r.actionId ? { actionId: r.actionId } : {}),
+            ...(r.startId ? { startId: r.startId } : {}),
+            ...buildClockOf(track, stand),
           };
           // Up for a vote: who it still waits on, and how many approvals.
           const sessionId = Number(track?.proposalId) || null;
@@ -298,10 +332,33 @@ async function changesFor(pool, { user, rootId, thread = null, deps = {} }) {
     out.sort((a, b) => (Number(a.actionId) || 0) - (Number(b.actionId) || 0));
     const draftLine = await draftChange(pool, { userId, root, deps });
     if (draftLine) out.push(draftLine);
-    return out.slice(-MAX_CHANGES);
+    const lines = out.slice(-MAX_CHANGES);
+    // #7529: how long the bot's builds usually take, for the building card's
+    // "About N minutes left", read once and only with something building.
+    if (timing && lines.some((c) => c.turn === 'building' && c.startedAt)) {
+      const minutes = await typicalBuildMinutes(pool, deps);
+      if (minutes) for (const c of lines) if (c.turn === 'building' && c.startedAt) c.typicalMinutes = minutes;
+    }
+    return lines;
   } catch (err) {
     log.warn('private-thread-changes', 'Could not read a thread\'s changes', { rootId: root, err: err.message });
     return [];
+  }
+}
+
+/**
+ * #7529: about how many minutes the bot takes to build a change, as its DM
+ * says it (homeroom-bot-dm.js typicalMinutes), or null when that cannot be
+ * read. Never throws.
+ */
+async function typicalBuildMinutes(pool, deps = {}) {
+  try {
+    const dm = deps.dm || require('./homeroom-bot-dm');
+    if (typeof dm.typicalMinutes !== 'function') return null;
+    const n = Number(await dm.typicalMinutes(pool));
+    return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
+  } catch {
+    return null;
   }
 }
 
@@ -484,6 +541,8 @@ module.exports = {
   PLAN_LINE_DAYS,
   standOf,
   liveLineGone,
+  buildClockOf,
+  typicalBuildMinutes,
   approvalOf,
   changesFor,
   draftChange,

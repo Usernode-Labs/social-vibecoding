@@ -234,3 +234,70 @@ test('Homeroom bot\'s my_work answer places a private thread as the tab does', (
   assert.equal(lists.counts.needsYou, 0, 'a private thread asks nothing that the heading counts');
   assert.equal(lists.counts.inProgress, 1);
 });
+
+// 8 Dec 2026 (#7529, a change's card in its part of the thread): each line
+// says where its part of the thread begins, and a change the bot is building
+// says when this try began and, for the thread's own read, how long the
+// bot's builds usually take.
+test('a line says where its part of the thread begins, and a build its clock', async () => {
+  const root = 100;
+  const building = { work: { stage: 'building', since: '2026-12-08T10:00:00.000Z' }, busy: true, tryStartedAt: '2026-12-08T10:02:00.000Z' };
+  const checking = { work: { stage: 'checking', since: '2026-12-08T09:00:00.000Z' }, busy: true, tryStartedAt: null };
+  const tracks = { 41: building, 42: checking };
+  const pool = {
+    async query(sql) {
+      if (/FROM bot_cards c/.test(sql)) {
+        return { rows: [
+          { id: 7, status: 'done', title: 'Night theme', issue_number: 41, app_id: 3, message_id: 120, slug: 'plant-pal', name: 'Plant Pal' },
+          { id: 8, status: 'done', title: 'Bigger buttons', issue_number: 42, app_id: 3, message_id: 140, slug: 'plant-pal', name: 'Plant Pal' },
+          { id: 9, status: 'open', title: 'Snooze for a day', issue_number: null, app_id: 3, message_id: 160, slug: 'plant-pal', name: 'Plant Pal' },
+        ] };
+      }
+      if (/MAX\(created_at\)/.test(sql)) return { rows: [{ at: null }] };
+      if (/unnest\(\$2::int\[\]\) AS k\(n\)/.test(sql)) return { rows: [{ n: 41, title: 'Night theme', state: 'open' }, { n: 42, title: 'Bigger buttons', state: 'open' }] };
+      if (/bot_request_holds/.test(sql)) return { rows: [] };
+      return { rows: [] };
+    },
+  };
+  let typicalReads = 0;
+  const deps = {
+    track: { async tracksForRequests(_pool, { numbers }) { return new Map(numbers.filter((n) => tracks[n]).map((n) => [n, tracks[n]])); } },
+    liveDrafts: { async forThread() { return null; }, editable: () => false },
+    dm: { async typicalMinutes() { typicalReads += 1; return 12; } },
+  };
+  const thread = { about_kind: 'request', about_number: 40, app_id: 3, slug: 'plant-pal', name: 'Plant Pal' };
+  tracks[40] = { work: { stage: 'up_for_vote' }, waitingOn: 'others', busy: false };
+
+  const lines = await changes.changesFor(pool, { user: { id: 2 }, rootId: root, thread, timing: true, deps });
+  const byKey = Object.fromEntries(lines.map((l) => [l.key, l]));
+  assert.equal(byKey['request:plant-pal#40'].startId, root, 'the request the thread was opened about begins at its root');
+  assert.equal(byKey['request:plant-pal#41'].startId, 120, 'a posted request begins at its plan card');
+  assert.equal(byKey['plan:9'].startId, 160, 'a plan begins at its own card');
+  assert.equal(byKey['request:plant-pal#41'].startedAt, '2026-12-08T10:02:00.000Z', 'this try\'s clock, not the stage\'s');
+  assert.equal(byKey['request:plant-pal#41'].typicalMinutes, 12);
+  assert.equal(byKey['request:plant-pal#41'].checking, undefined);
+  assert.equal(byKey['request:plant-pal#42'].checking, true, 'its checks run');
+  assert.equal(byKey['request:plant-pal#42'].startedAt, '2026-12-08T09:00:00.000Z', 'no try clock: when the stage began');
+  assert.equal(byKey['request:plant-pal#40'].startedAt, undefined, 'only a change being built has a clock');
+  assert.equal(byKey['request:plant-pal#40'].typicalMinutes, undefined);
+  assert.equal(typicalReads, 1, 'read once for the thread');
+
+  // The lists and the bot's prompt read without the usual time.
+  typicalReads = 0;
+  const quiet = await changes.changesFor(pool, { user: { id: 2 }, rootId: root, thread, deps });
+  assert.equal(typicalReads, 0);
+  assert.equal(quiet.find((l) => l.key === 'request:plant-pal#41').typicalMinutes, undefined);
+  assert.equal(quiet.find((l) => l.key === 'request:plant-pal#41').startId, 120);
+});
+
+test('a build\'s clock and the usual time are read safely', async () => {
+  const { buildClockOf, typicalBuildMinutes } = changes;
+  assert.deepEqual(buildClockOf(null, { turn: 'building' }), {});
+  assert.deepEqual(buildClockOf({ work: { stage: 'building', since: 'x' } }, { turn: 'line' }), {}, 'not being built: no clock');
+  assert.deepEqual(buildClockOf({ work: { stage: 'building', since: 'not a date' } }, { turn: 'building' }), {});
+  assert.deepEqual(buildClockOf({ work: { stage: 'checking' } }, { turn: 'building' }), { checking: true });
+  assert.equal(await typicalBuildMinutes({}, { dm: { async typicalMinutes() { return 7.4; } } }), 7);
+  assert.equal(await typicalBuildMinutes({}, { dm: { async typicalMinutes() { throw new Error('down'); } } }), null);
+  assert.equal(await typicalBuildMinutes({}, { dm: {} }), null);
+  assert.equal(await typicalBuildMinutes({}, { dm: { async typicalMinutes() { return 0; } } }), null);
+});
