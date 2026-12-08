@@ -23,6 +23,7 @@ const repoRef = require('./repo-ref');
 const CACHE_TTL_MS = 60 * 1000;
 const READ_TIMEOUT_MS = 2000;
 const MAX_CHECK_RUNS = 100;
+const MAX_NAMES = 12;
 const SHA_RE = /^[0-9a-f]{40}$/i;
 
 // `owner/repo@sha` -> { answer, at }. Null answers are kept too: a GitHub
@@ -70,7 +71,9 @@ async function load(owner, repo, sha) {
     const run = latest.get(name);
     if (run && run.status === 'completed') done += 1;
   }
-  return { done, total: required.length };
+  // The names too: the card says which checks the merge waits on, so a
+  // failing check that is not one of them reads as not holding it.
+  return { done, total: required.length, required: required.slice(0, MAX_NAMES) };
 }
 
 function withTimeout(promise, ms) {
@@ -85,7 +88,8 @@ function withTimeout(promise, ms) {
 }
 
 /**
- * `{ done, total }` of GitHub's required checks on `headSha`, or null.
+ * `{ done, total, required }` of GitHub's required checks on `headSha`
+ * (`required`: their names, in branch protection's order), or null.
  *
  * Never throws. `repoUrl` is the app's repository and `headSha` the commit
  * GitHub is checking; a repository on Homeroom's own git host has no GitHub
@@ -119,5 +123,6 @@ function _resetForTests() {
 
 module.exports = {
   readProgress,
+  requiredNames,
   _resetForTests,
 };

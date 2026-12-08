@@ -2136,7 +2136,9 @@ function sessionRoutes(config) {
                 ${require('../services/integration').HELD_UNTIL_SQL} AS merge_held_until,
                 -- #6563: when Homeroom last tried it, and first met this hold.
                 ${require('../services/integration').HELD_AT_SQL} AS merge_held_at,
-                ${require('../services/integration').HELD_SINCE_SQL} AS merge_held_since
+                ${require('../services/integration').HELD_SINCE_SQL} AS merge_held_since,
+                -- What GitHub's failed required checks found (HELD_FINDINGS_SQL).
+                ${require('../services/integration').HELD_FINDINGS_SQL} AS merge_held_findings
          FROM chat_sessions cs
          JOIN apps a ON cs.app_id = a.id
          WHERE cs.id = $1 AND (cs.user_id = $2 OR $3::boolean)`,

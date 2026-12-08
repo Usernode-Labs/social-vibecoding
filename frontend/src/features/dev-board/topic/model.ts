@@ -777,7 +777,16 @@ export type ChangeMergeView = ChangeGateView & {
    * the card leaves them out. `github_wait` (busy or refused) keeps them.
    */
   hold?: 'github_checks' | 'github_wait' | 'failing' | 'merging' | 'stuck';
+  /**
+   * What GitHub's failed required checks found on the held head
+   * (services/github-check-findings.js, read by services/integration.js
+   * heldFindings): only while the hold is `failing` or `stuck`.
+   */
+  checks?: GithubFailedCheck[];
 };
+
+/** One failed required check: GitHub's own words, and a link to its run. */
+export type GithubFailedCheck = { name: string; url: string | null; findings: string[]; more: number; step: string | null };
 
 /** #4455: what a change's page says about the change itself, as the thread's root post. */
 export interface ChangeThreadView {

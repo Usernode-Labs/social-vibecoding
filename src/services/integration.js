@@ -91,6 +91,42 @@ const HELD_AT_SQL = `(SELECT wi.data->'refused'->>'at' FROM wf_instances wi
 const HELD_SINCE_SQL = `(SELECT COALESCE(wi.data->'refused'->>'since', wi.data->'refused'->>'at') FROM wf_instances wi
   WHERE wi.machine = 'proposal' AND wi.key = 'session:' || cs.id)`;
 
+// What GitHub's failed required checks found on the held head
+// (services/github-check-findings.js, kept by the proposal machine with the
+// hold as `refused.findings`), with the head they were read on. Read only
+// alongside 'github_checks_failing' / 'github_stuck' and only for the head
+// the row claims (readIntegration), so a record of an older head says
+// nothing. Select it as `merge_held_findings`.
+const HELD_FINDINGS_SQL = `(SELECT CASE WHEN wi.data->'refused'->'findings' IS NULL THEN NULL
+    ELSE jsonb_build_object('head', wi.data->'refused'->>'head', 'checks', wi.data->'refused'->'findings') END
+  FROM wf_instances wi WHERE wi.machine = 'proposal' AND wi.key = 'session:' || cs.id)`;
+
+const FINDINGS_CHECKS = 8;
+const FINDINGS_EACH = 3;
+const FINDINGS_TEXT = 240;
+const findingText = (v) => (typeof v === 'string' ? v.slice(0, FINDINGS_TEXT) : null);
+
+// The held findings the card draws: only with a failing-checks hold and only
+// for the head the row claims; each one shaped again, as a stored record is
+// read back (a missing field is null, never an exception).
+function heldFindings(s, reasons) {
+  if (!reasons.includes('github_checks_failing') && !reasons.includes('github_stuck')) return [];
+  const rec = s.merge_held_findings;
+  if (!rec || typeof rec !== 'object' || !Array.isArray(rec.checks)) return [];
+  // Compared as the same string the machine stored (row.head), not as a sha.
+  const same = (v) => (typeof v === 'string' ? v.trim().toLowerCase() : '');
+  const head = same(s.reviewed_head_sha) || same(s.integration_head_sha);
+  if (!head || same(rec.head) !== head) return [];
+  return rec.checks.filter((c) => c && typeof c === 'object' && typeof c.name === 'string').slice(0, FINDINGS_CHECKS)
+    .map((c) => ({
+      name: findingText(c.name),
+      url: typeof c.url === 'string' && /^https:\/\/github\.com\//.test(c.url) ? c.url : null,
+      findings: (Array.isArray(c.findings) ? c.findings : []).map(findingText).filter(Boolean).slice(0, FINDINGS_EACH),
+      more: Number.isInteger(c.more) && c.more > 0 ? c.more : 0,
+      step: findingText(c.step),
+    }));
+}
+
 /**
  * The `integration` block the API serializes and the card renders. Calls
  * nothing, never throws, and is correct on a row that predates the columns.
@@ -127,6 +163,9 @@ function readIntegration(session) {
     // hold reason, so a stale record says nothing (HELD_AT_SQL, HELD_SINCE_SQL).
     heldAt: s.merge_held_at ? new Date(s.merge_held_at).toISOString() : null,
     heldSince: s.merge_held_since ? new Date(s.merge_held_since).toISOString() : null,
+    // What GitHub's failed required checks found (HELD_FINDINGS_SQL): [] unless
+    // the merge is held on them for the head the row claims.
+    githubFindings: heldFindings(s, Array.isArray(s.integration_block_reasons) ? s.integration_block_reasons : []),
     error: s.integration_error || null,
     // Derived, so every surface agrees without re-deriving: is this answer
     // about the head the row currently claims? A measurement about a head
@@ -521,6 +560,7 @@ module.exports = {
   HELD_UNTIL_SQL,
   HELD_AT_SQL,
   HELD_SINCE_SQL,
+  HELD_FINDINGS_SQL,
   isFresh,
   measure,
   fetchAppMirror,
