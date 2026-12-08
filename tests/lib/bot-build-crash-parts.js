@@ -4,47 +4,57 @@
 // -partN siblings). Whole, it was the unit suite's longest file: 120 s of
 // kill points by its budget, ~150 s with setup, on 5.5 cores, so on the
 // platform it held one shard to itself and that shard set the suite's wall
-// clock (scripts/test-shard-plan.js). And it still ran out of budget before
-// it reached every kill point (212 of 381 alone on a 12-core laptop, 80 of
-// 381 beside the rest of the suite). In PARTS files, each with the same
-// setup and uninterrupted runs, and the kill points dealt out by a hash of
-// their name, the files are planned onto different shards like any others,
-// and each part has a quarter of the points to get through in its budget.
+// clock (scripts/test-shard-plan.js). And it ran out of budget before it
+// reached every kill point (212 of 381 alone on a 12-core laptop, 80 of 381
+// beside the rest of the suite).
 //
-// Which part a process runs: BOT_BUILD_CRASH_PART=k/n, or `all` for every
-// point in one process (the suite as it was); otherwise the file it was
-// started as, `bot-build-crash-postgres.test.js` being part 1 and
-// `bot-build-crash-postgres-partK.test.js` part K.
+// A part is a set of scenarios: its file runs those scenarios'
+// uninterrupted builds and every kill point derived from them, and nothing
+// else. The split is by scenario, not by kill point, on purpose: the kill
+// points are derived from the uninterrupted build's recorded saves, and on
+// a loaded machine two processes recorded different saves for the same
+// scenario (296 to 352 points where 381 is usual), so dealing points out
+// by name across processes could drop or repeat some. By scenario, each
+// point is derived and run in one process, as in the whole suite.
+//
+// Which part a process runs: the file it was started as,
+// `bot-build-crash-postgres-partK.test.js` being part K whatever the
+// environment says, so a BOT_BUILD_CRASH_PART left in the environment cannot
+// make every part file run the same scenarios. The suite's own file is
+// part 1, unless BOT_BUILD_CRASH_PART names another part (1..PARTS), or
+// `all` for every scenario in one process (the suite as it was), for a run
+// of that file alone.
 
-const crypto = require('node:crypto');
 const path = require('node:path');
 
-const PARTS = 4;
+// About 150, 140 and 95 kill points (8 Dec 2026).
+const PART_SCENARIOS = [['trial'], ['review'], ['later', 'kept']];
+const PARTS = PART_SCENARIOS.length;
 const BASE = 'bot-build-crash-postgres';
 
-/** `{ k, n }` for this process, or null for every point. */
+/** `{ k, n, scenarios }` for this process, or null for every scenario. */
 function currentPart(env = process.env, mainFile = require.main && require.main.filename) {
+  const part = (k) => ({ k, n: PARTS, scenarios: PART_SCENARIOS[k - 1] });
+  const name = mainFile ? path.basename(mainFile) : '';
+  const own = new RegExp(`^${BASE}-part(\\d+)\\.test\\.js$`).exec(name);
+  if (own) {
+    const k = Number(own[1]);
+    if (k < 2 || k > PARTS) throw new Error(`${name} names no part of the crash suite (1..${PARTS})`);
+    return part(k);
+  }
   const raw = env.BOT_BUILD_CRASH_PART;
   if (raw === 'all') return null;
   if (raw) {
-    const m = /^(\d+)\/(\d+)$/.exec(String(raw).trim());
-    if (!m || +m[1] < 1 || +m[1] > +m[2]) throw new Error(`BOT_BUILD_CRASH_PART must be k/n or all, not ${JSON.stringify(raw)}`);
-    return { k: +m[1], n: +m[2] };
+    const k = Number(raw);
+    if (!Number.isInteger(k) || k < 1 || k > PARTS) throw new Error(`BOT_BUILD_CRASH_PART must be 1..${PARTS} or all, not ${JSON.stringify(raw)}`);
+    return part(k);
   }
-  const name = mainFile ? path.basename(mainFile) : '';
-  const m = new RegExp(`^${BASE}-part(\\d+)\\.test\\.js$`).exec(name);
-  if (m) return { k: +m[1], n: PARTS };
-  return { k: 1, n: PARTS };
+  return part(1);
 }
 
-/** The part (1..n) a kill point belongs to, by its name. */
-function partOf(name, n) {
-  return (crypto.createHash('sha1').update(String(name)).digest().readUInt32BE(0) % n) + 1;
-}
-
-/** The part files, as `tests/<name>`: what must exist for every point to run. */
+/** The part files, as `tests/<name>`: what must exist for every scenario to run. */
 function partFiles(n = PARTS) {
   return Array.from({ length: n }, (_, i) => `tests/${i === 0 ? BASE : `${BASE}-part${i + 1}`}.test.js`);
 }
 
-module.exports = { PARTS, currentPart, partOf, partFiles };
+module.exports = { PARTS, PART_SCENARIOS, currentPart, partFiles };

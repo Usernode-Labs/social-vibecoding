@@ -53,9 +53,11 @@
 //
 // It runs in parts (tests/lib/bot-build-crash-parts.js): this file is part 1,
 // tests/bot-build-crash-postgres-partN.test.js load it as part N, and each
-// runs the uninterrupted builds and its share of the kill points.
+// runs its scenarios' uninterrupted builds and every kill point of those.
 //
-//   BOT_BUILD_CRASH_PART       k/n, or `all` for every kill point here
+//   BOT_BUILD_CRASH_PART       a part's number, or `all` for every scenario,
+//                              when this file is run itself (a part file is
+//                              always its own part)
 //   BOT_BUILD_CRASH_LANES      builds run at once (default 4), a database each
 //   BOT_BUILD_CRASH_ONLY       a,b,…: only the kill points whose name has one
 //   BOT_BUILD_CRASH_BUDGET_MS  stop starting kill points after this long
@@ -152,6 +154,10 @@ const SCENARIOS = {
 // are todo rather than failing.
 const KNOWN_BUGS = [];
 
+// The scenarios this process builds and kills: its part's (see above).
+const HERE = PART ? PART.scenarios : Object.keys(SCENARIOS);
+const RUN = Object.fromEntries(Object.entries(SCENARIOS).filter(([id]) => HERE.includes(id)));
+
 test(`bot builds and bench trials carried on through a crash at every step they save${PART ? ` (part ${PART.k} of ${PART.n})` : ''}`, { timeout: 1500000 }, async (t) => {
   const started = Date.now();
   const admin = new Pool({ connectionString: DSN, connectionTimeoutMillis: 2000, max: 2 });
@@ -214,10 +220,10 @@ test(`bot builds and bench trials carried on through a crash at every step they 
 
   // ── The uninterrupted runs ──────────────────────────────────────────
   const baselines = {};
-  await Promise.all(Object.entries(SCENARIOS).map(async ([id, scenario], i) => {
+  await Promise.all(Object.entries(RUN).map(async ([id, scenario], i) => {
     baselines[id] = await lanes[i % lanes.length].run(scenario, {});
   }));
-  for (const [id, scenario] of Object.entries(SCENARIOS)) {
+  for (const [id, scenario] of Object.entries(RUN)) {
     await t.test(`${scenario.title}: uninterrupted, the end every crash below must reach`, () => {
       const b = baselines[id];
       t.diagnostic(`${scenario.title}: ${b.saves.length} saves: ${b.saves.map((s) => `${s.n} ${s.label}`).join(' | ')}`);
@@ -273,7 +279,7 @@ test(`bot builds and bench trials carried on through a crash at every step they 
   const fakes = [];
   const saves = [];
   const stops = [];
-  for (const [id] of Object.entries(SCENARIOS)) {
+  for (const [id] of Object.entries(RUN)) {
     const b = baselines[id];
     const scenario = SCENARIOS[id];
     const from = scenario.savesFrom ? b.saves.find((s) => s.label === scenario.savesFrom)?.n || 1 : 1;
@@ -344,7 +350,7 @@ test(`bot builds and bench trials carried on through a crash at every step they 
   // session paused as its turn ended): the removal's item is held by the
   // killed process too, and the build carried on resumes that session,
   // which waits for a teardown under way until its item's lease lapses.
-  const triaged = baselines.trial.saves.find((s) => s.label === '+triage');
+  const triaged = baselines.trial && baselines.trial.saves.find((s) => s.label === '+triage');
   if (triaged) {
     fakes.push({
       id: 'trial', point: `save:${triaged.n}:before`, saveLabel: triaged.label,
@@ -352,11 +358,11 @@ test(`bot builds and bench trials carried on through a crash at every step they 
       plan: { removeWorkerHold: true },
     });
   }
-  const points = [...fakes, ...saves, ...stops];
+  // The fakes' points above are listed for every scenario; a part keeps its own.
+  const points = [...fakes, ...saves, ...stops].filter((p) => p.id in RUN);
   const where = (p) => `${p.mode === 'stop' ? 'stopped' : 'killed'} at ${p.point}${p.then ? `, then at ${p.then}` : ''}`;
   const nameOf = (p) => `${p.id} ${where(p)} (${p.label})`;
-  const mine = PART ? points.filter((p) => parts.partOf(nameOf(p), PART.n) === PART.k) : points;
-  const chosen = ONLY ? mine.filter((p) => ONLY.split(',').some((s) => `${nameOf(p)} `.includes(s))) : mine;
+  const chosen = ONLY ? points.filter((p) => ONLY.split(',').some((s) => `${nameOf(p)} `.includes(s))) : points;
   const order = runOrder(chosen);
 
   const results = new Array(chosen.length);
@@ -413,7 +419,7 @@ test(`bot builds and bench trials carried on through a crash at every step they 
     t.diagnostic(`a worker made sure (worker.ensureWorker) while a turn of its session ran in it: ${ensuredUnderTurn.join(', ')}`);
   }
   t.diagnostic(`${chosen.length - skipped} of ${chosen.length} kill points run in ${Math.round((Date.now() - started) / 1000)} s on ${LANES} lanes`
-    + (PART ? ` (part ${PART.k} of ${PART.n}: ${mine.length} of all ${points.length} points)` : ''));
+    + (PART ? ` (part ${PART.k} of ${PART.n}: ${HERE.join(', ')})` : ''));
   // A skip is not a failure: what ran out is the machine's time, not the
   // code's correctness, and a red suite on a busy node would be the
   // platform's fault. But a run that skipped proves less than one that did
