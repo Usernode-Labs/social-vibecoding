@@ -1274,9 +1274,5 @@
   "foot.link.deleteAccount": {
     "text": "Delete Account",
     "description": "Link to the page about deleting an account in the footer at the bottom of the signed-in Home."
-  },
-  "search.placeholderShort": {
-    "text": "Search apps and communities",
-    "description": "Placeholder of the search field in the blue top bar on a computer (version H), on every signed-in screen. The ⌘K hint is drawn beside it, so it does not name the shortcut."
   }
 }

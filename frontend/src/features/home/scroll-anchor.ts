@@ -12,8 +12,8 @@
  * far into it the view is, whenever it scrolls; when the scroller's width
  * changes it scrolls that section back to the same place. Where the browser
  * has already done it (Chromium's own anchoring), the shift is zero and
- * nothing moves. At rest (the search row parked under the header, or the top
- * of the page) nothing is remembered: the search row's own parking decides.
+ * nothing moves. At rest (the top of the page, its search row in view)
+ * nothing is remembered.
  */
 
 /** The parts of Home that can be at the top of the view, in page order. */
@@ -40,17 +40,14 @@ export function anchorShift(anchor: Anchor, nowTop: number, viewTop: number): nu
   return Math.abs(shift) < 1 ? 0 : Math.round(shift);
 }
 
-/**
- * Watch `screen` (Home's scroller). `restTop` is the offset that reads as
- * not scrolled (the parked search row's height). Returns the cleanup.
- */
-export function keepHomeAnchor(screen: HTMLElement | null, restTop: () => number): () => void {
+/** Watch `screen` (Home's scroller). Returns the cleanup. */
+export function keepHomeAnchor(screen: HTMLElement | null): () => void {
   if (!screen || typeof window === 'undefined' || typeof ResizeObserver === 'undefined') return () => {};
   let anchor: Anchor | null = null;
   let width = screen.clientWidth;
   const viewTop = () => screen.getBoundingClientRect().top;
   const remember = () => {
-    if (!width || screen.scrollTop <= restTop()) { anchor = null; return; }
+    if (!width || screen.scrollTop <= 0) { anchor = null; return; }
     const parts = [...screen.querySelectorAll(ANCHORS)].map((el) => ({ el, box: el.getBoundingClientRect() }));
     anchor = pickAnchor(parts, viewTop());
   };

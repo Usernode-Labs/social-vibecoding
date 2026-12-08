@@ -50,7 +50,6 @@ import { PlatformMark } from './platform-mark';
 import { InAppActions } from './in-app-actions';
 import { SidebarToggle } from '../nav/sidebar-toggle';
 import { AdminHeaderNote } from '../admin/admin-header-note';
-import { HeaderSearch } from './header-search';
 import { improveStore, topicBackHref } from '../improve/improve-store.js';
 import { useHeaderLayout } from './use-header-layout';
 import { nativeBackEnabled, useNativeBackNavigation } from './native-back-navigation';
@@ -586,8 +585,6 @@ export function PlatformHeader() {
         {/* The Admin console's note, in the title's seat on a computer
             (../admin/admin-header-note.tsx). app.css shows it there only. */}
         <AdminHeaderNote />
-        {/* Version H's search and New project, in the bar from 768px (./header-search.tsx). */}
-        <HeaderSearch />
         {/* `gap-2.5`, not `gap-1`. The bell and the mark are an ALERT and a
             MENU — one tells you something happened, the other opens the app's
             options — and at 4px they read as two halves of one segmented

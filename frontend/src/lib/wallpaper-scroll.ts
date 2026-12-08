@@ -20,11 +20,6 @@
  * paints with the content that moved it; rAF is used only when the visible
  * screen changes, where the DOM has not settled yet.
  *
- * "At rest" is not scrollTop 0 on the launcher: Home._searchReveal parks
- * its scroller at the pulled-down search bar's height, so the offset is
- * measured from there — pulling the bar into view moves the star down with
- * the rest of the page, as it should.
- *
  * The app view has no scroller of its own (the app scrolls inside its
  * frame), so in an app the star sits at rest; the same for any route that
  * paints no wallpaper, where the property is simply unread.
@@ -69,20 +64,6 @@ type DocLike = EventTarget & Pick<Document, 'getElementById'> & {
 };
 type WinLike = Pick<Window, 'addEventListener' | 'requestAnimationFrame'>;
 
-/**
- * The scroll position a root reads as "not scrolled": Home's parks its
- * search bar, on a phone only (#17; features/home/home.js
- * `_searchReveal.tucks`, the same question asked the same way).
- */
-export function restTop(doc: DocLike, rootId: string): number {
-  if (rootId !== 'home-screen') return 0;
-  const ui = typeof window === 'undefined' ? undefined
-    : (window as unknown as { PlatformUI?: { isPhoneLayout?: () => boolean } }).PlatformUI;
-  if (ui?.isPhoneLayout?.() === false) return 0;
-  const bar = doc.getElementById('home-search-bar');
-  return (bar && (bar as HTMLElement).offsetHeight) || 0;
-}
-
 /** The wallpaper root that is showing, if any. */
 export function visibleRoot(doc: DocLike): { root: string; scroller: string } | null {
   for (const [root, scroller] of SCROLLER_OF) {
@@ -99,7 +80,7 @@ export function starY(doc: DocLike): number {
   const scroller = doc.documentElement.dataset?.browserScroller === showing.scroller
     ? doc.scrollingElement : doc.getElementById(showing.scroller);
   if (!scroller) return 0;
-  return Math.max(-STAR_HEIGHT_PX, -Math.round(scroller.scrollTop - restTop(doc, showing.root)));
+  return Math.max(-STAR_HEIGHT_PX, -Math.round(scroller.scrollTop));
 }
 
 export function initWallpaperScroll(doc: DocLike, win: WinLike): () => void {

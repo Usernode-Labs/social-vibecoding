@@ -541,7 +541,7 @@ test('after a width change the anchor goes back where it stood, and an anchor al
 
 test('Home watches its scroller, and the sections it can anchor to are Home\'s own', () => {
   const index = fs.readFileSync(path.join(ROOT, 'frontend/src/features/home/index.tsx'), 'utf8');
-  assert.match(index, /useEffect\(\(\) => keepHomeAnchor\(screenRef\.current,/);
+  assert.match(index, /useEffect\(\(\) => keepHomeAnchor\(screenRef\.current\)/);
   for (const sel of ['#home-apps-section', '#home-challenges-section', '[data-home-join-featured]']) {
     assert.ok(anchorMod.ANCHORS.includes(sel), sel);
   }

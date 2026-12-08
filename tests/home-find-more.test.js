@@ -464,10 +464,9 @@ test('every block is one bordered box, sized by its own content', () => {
 // viewport has no free space to absorb and the sections flow normally right
 // below the grid (no gap, no clipping, no measurement, no media query).
 test('the feed column survives the sections it used to bottom-anchor', () => {
-  // .home-body-fill still guarantees the scroller can be pulled by at least
-  // the hidden search bar's height — that is why it outlives the two
-  // anchored sections it was introduced alongside.
-  assert.match(CSS, /\.home-body-fill \{[^}]*min-height: 100%/);
+  // .home-body-fill stays for the tab bar's clearance; its min-height went
+  // with the parked search row (8 Dec 2026), the last job it had.
+  assert.doesNotMatch(CSS, /\.home-body-fill \{[^}]*min-height/);
   assert.match(INDEX, /id="home-body" class="home-column home-body-fill"/);
   // Nothing is bottom-anchored any more: the grid is the whole feed. Matched
   // as a class ATTRIBUTE, so the comment explaining why it went doesn't

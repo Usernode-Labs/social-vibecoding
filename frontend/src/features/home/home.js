@@ -1,5 +1,4 @@
 import { readInterfaceMode } from '../settings/interface-mode';
-import { reducedMotion } from '../../lib/reduced-motion';
 // The home screen's launcher grid: loads the viewer's apps, lays them out on
 // the (column, row) canvas HomeLayout models, renders the tiles, and owns the
 // drag-to-rearrange gesture.
@@ -119,8 +118,7 @@ const Home = {
       Home._reloadPending = true;
       return;
     }
-    // Establish the initial search position before the catalog request;
-    // later refreshes must preserve the position the user chose.
+    // Wire the search row's scroll stamp before the catalog request.
     Home._searchReveal.sync();
     if (App.user && !App._sessionFromSnapshot) window.UsernodeReact?.appAllowance?.refresh?.();
     // The tiles' vote counts (request 6500): a bridge read, the same as the
@@ -699,18 +697,13 @@ const Home = {
       const rootPx = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
       const counted = !named ? 0 : named.endsWith('rem') ? parseFloat(named) * rootPx : parseFloat(named) || 0;
       const row = counted > cell ? counted : cell;
-      // The resting scroll position parks the hidden search bar out of sight
-      // (see _searchReveal), so the grid's top AT REST is its offset in the
-      // scroller's content minus that bar. Measuring the live rect alone
-      // would hand a viewer who has scrolled down a bigger budget than the
-      // one they see when they scroll back.
-      // Only where the bar parks (a phone, _searchReveal.tucks).
-      const bar = document.getElementById('home-search-bar');
-      const resting = (Home._searchReveal.tucks() && bar && bar.offsetHeight) || 0;
+      // The grid's top AT REST is its offset in the scroller's content (Home
+      // rests at the top, its search row in view): measuring the live rect
+      // alone would hand a viewer who has scrolled down a bigger budget than
+      // the one they see when they scroll back.
       const top = grid.getBoundingClientRect().top
         - screen.getBoundingClientRect().top
-        + (pageScroll ? 0 : screen.scrollTop)
-        - resting;
+        + (pageScroll ? 0 : screen.scrollTop);
       const room = (viewport * Home.APPS_VIEWPORT_FRACTION) - top;
       // n rows occupy n cells and the n-1 gaps between them.
       const rows = Math.floor((room + gap) / (row + gap));
@@ -741,12 +734,9 @@ const Home = {
       const shot = new URLSearchParams(location.search).get('shot');
       if (shot === 'create-enabled' || shot === 'create-disabled') return false;
     } catch { /* no address to read */ }
-    // New project is a button on the search row from 768px, where the search
-    // row is on screen; a phone, whose search row waits to be pulled into
-    // view, keeps the tile (phone review, 23 Nov 2026): on a phone the button
-    // waited under the header with the search, so nothing on screen started
-    // a project until the page was pulled down. There the collapsed grid
-    // ends with the tile again, and the row is the field alone (app.css).
+    // New project is a button on the search row from 768px. A phone keeps
+    // the tile (phone review, 23 Nov 2026): there the collapsed grid ends
+    // with it, and the row is the field alone, the whole width (app.css).
     try { return !!window.matchMedia('(min-width: 768px)').matches; } catch { return false; }
   },
 
@@ -1928,18 +1918,16 @@ const Home = {
     return tracks.join(' ');
   },
 
-  // ===== Hidden search bar (pull-to-reveal) =====
+  // ===== Home's search row =====
   //
-  // The bar is the first child INSIDE #home-screen and is not sticky,
-  // so it occupies real scroll space above the content. Parking the
-  // scroller at scrollTop = barHeight hides it; a slight pull down (a
-  // scroll up on desktop) reveals it. Past that, scrollTop is 0 and
-  // the kit's attachPullToRefresh — which only engages from a resting
-  // scrollTop of 0 — arms the refresh. No new gesture code: the two
-  // stages compose for free.
+  // The row is the first child INSIDE #home-screen and is not sticky, so
+  // it scrolls away with the page. It is always in view when Home opens,
+  // at every width (8 Dec 2026): the phone's pull-to-reveal, which parked
+  // the scroller at the row's height until a pull brought it out (phone
+  // review, 23 Nov 2026), is gone now that the top bar has no search to
+  // stand in for it. At scrollTop 0 the kit's attachPullToRefresh still
+  // arms the refresh, as it always did.
   _searchReveal: {
-    _pinned: false,
-    _initializedBar: null,
     _scrollWired: false,
     _rafPending: false,
 
@@ -1949,38 +1937,11 @@ const Home = {
     },
     barEl() { return document.getElementById('home-search-bar'); },
 
-    // Screenshot-state deep link (?shot=home-search): the revealed bar
-    // is otherwise interaction-only, so before/after captures and
-    // dapp.json tests could never see it. Pure UI state — no writes,
-    // no env gate — so it works in production the moment it ships.
-    shotRevealed() {
-      try {
-        return new URLSearchParams(location.search).get('shot') === 'home-search';
-      } catch (err) { return false; }
-    },
-
-    // Focused, mid-query, or deep-linked: leave the bar wherever the
-    // user put it, including during initial positioning and empty blur.
-    isPinned() {
-      if (Home._searchReveal._pinned) return true;
-      if ((Home._query || '').trim()) return true;
-      return Home._searchReveal.shotRevealed();
-    },
-
-    pin() { Home._searchReveal._pinned = true; },
-
-    // A PHONE ONLY (#17 of the 19 Oct polish board). Under 768px the bar
-    // parks under the header and a pull brings it out. From 768px there is
-    // no pull: the parked bar left the desktop with no search in sight, and
-    // an empty blur scrolled the page back up on its own. There it stays in
-    // view. `!== false`: with no PlatformUI to ask, it parks, as it did.
-    tucks() { return window.PlatformUI?.isPhoneLayout?.() !== false; },
-
-    // Bring a parked or half-parked bar all the way out (QA 2026-09-24
-    // Q30c). A parked bar is transparent under the translucent header now
+    // Bring a half-scrolled row all the way out when it takes the focus
+    // (QA 2026-09-24 Q30c): a row scrolled half away is transparent
     // (app.css), so focusing it must also SHOW it. Only from near the top:
-    // a page scrolled well past the bar is left to the browser's own
-    // focus scrolling.
+    // a page scrolled well past the row is left to the browser's own focus
+    // scrolling.
     reveal() {
       const screen = Home._searchReveal.screenEl();
       const bar = Home._searchReveal.barEl();
@@ -1988,10 +1949,6 @@ const Home = {
       const h = bar.offsetHeight || 0;
       if (h && screen.scrollTop > 0 && screen.scrollTop <= h) screen.scrollTop = 0;
       Home._searchReveal.mark();
-    },
-    unpin() {
-      Home._searchReveal._pinned = false;
-      Home._searchReveal.sync({ park: true });
     },
 
     // Stamp the current state on the bar so tests / screenshot checks
@@ -2006,37 +1963,14 @@ const Home = {
       bar.dataset.revealed = revealed ? 'true' : 'false';
     },
 
-    // Park once per mounted, measurable bar. Refreshes only stamp its
-    // current state, preserving even a partially revealed search field.
-    // Empty-field blur can explicitly request parking again.
-    sync({ park = false } = {}) {
+    // Wire the scroll listener and stamp where the row is. It moves
+    // nothing: the row is where the viewer left it.
+    sync() {
       const screen = Home._searchReveal.screenEl();
       const bar = Home._searchReveal.barEl();
       if (!screen || !bar) return;
       Home._searchReveal._wireScroll(screen);
-      const h = bar.offsetHeight || 0;
-      const initial = Home._searchReveal._initializedBar !== bar;
-      if (h) Home._searchReveal._initializedBar = bar;
-      if ((initial || park) && Home._searchReveal.tucks() && !Home._searchReveal.isPinned()
-        && h && screen.scrollTop < h) {
-        if (initial) screen.scrollTop = h;
-        else Home._searchReveal.glide(screen, h);
-      }
       Home._searchReveal.mark();
-    },
-
-    // Tuck a bar the viewer can SEE. The first park happens before anything
-    // is drawn, so it is instant; a later one (blur on an empty field) moved
-    // the whole screen up by the bar's height in a single frame while the
-    // keyboard was still going down. Scrolled smoothly, it slides away.
-    glide(screen, top) {
-      let still = false;
-      try { still = reducedMotion(); } catch (err) { /* unknown: animate */ }
-      if (still || typeof screen.scrollTo !== 'function') {
-        screen.scrollTop = top;
-        return;
-      }
-      screen.scrollTo({ top, behavior: 'smooth' });
     },
 
     _wireScroll(screen) {
@@ -2248,9 +2182,6 @@ const Home = {
       Home.render();
     };
     input.addEventListener('input', () => {
-      // Typing pins the bar open — a re-render must never scroll the
-      // field the user is typing into off the top of the screen.
-      Home._searchReveal.pin();
       // EDIT MODE (#4669): a value in the field ends it, so arranging the
       // shelf and searching never happen at once.
       if (Home._editing && input.value) Home._editing = false;
@@ -2258,14 +2189,7 @@ const Home = {
       Home._searchDebounce = setTimeout(apply, 100);
     });
     input.addEventListener('focus', () => {
-      Home._searchReveal.pin();
       Home._searchReveal.reveal();
-    });
-    // Leaving an empty field releases the pin, so the next render (or a
-    // scroll down) can tuck the bar away again. A field with text in it
-    // stays pinned by isPinned()'s query check.
-    input.addEventListener('blur', () => {
-      if (!input.value) Home._searchReveal.unpin();
     });
     input.addEventListener('keydown', (e) => {
       if (e.key === 'Escape' && input.value) {
@@ -2315,7 +2239,6 @@ const Home = {
     installHomeSearchShortcut({
       doc: document,
       open: (showing) => {
-        if (Home._focusBarSearch()) return;
         // Under a look the field on screen is the kit page's: focusSearch finds it.
         if (!showing || Home._searchField() !== input) { Home.focusSearch(); return; }
         try {
@@ -2324,16 +2247,6 @@ const Home = {
         } catch (err) { /* nothing to focus */ }
       },
     });
-  },
-
-  // Version H (7 Dec 2026): from 768px the search is the top bar's
-  // (features/header/header-search.tsx); when it is drawn, the shortcut puts
-  // the cursor there. True when it did.
-  _focusBarSearch() {
-    const bar = document.getElementById('header-search-input');
-    if (!bar || bar.offsetParent === null) return false;
-    try { bar.focus(); bar.select?.(); } catch (err) { /* nothing to focus */ }
-    return true;
   },
 
   // Add / remove one app from "Your apps", from anywhere: a discovery rail,
