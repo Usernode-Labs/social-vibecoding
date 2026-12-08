@@ -178,6 +178,25 @@ test('advisory locks that outlive a transaction; a transaction\'s own lock works
   assert.deepEqual(rulesIn({ 'server.js': "await client.query(`SELECT pg_advisory_xact_lock(hashtext('cage:' || $1))`, [id]);" }), []);
 });
 
+test('a digest the runtime does not compute; md5 and the SHAs it does, in any case', () => {
+  const ok = "crypto.createHash('md5').update(s).digest('hex'); createHmac(\"SHA256\", k); crypto.createHash(`sha1`); createHash(alg);";
+  assert.deepEqual(rulesIn({ 'server.js': ok }), []);
+  assert.deepEqual(placesIn({ 'server.js': "const h = crypto.createHash('sha224');\ncreateHmac('ripemd160', k);" }, 'digests'),
+    [{ file: 'server.js', line: 1, what: 'sha224' }, { file: 'server.js', line: 2, what: 'ripemd160' }]);
+  assert.deepEqual(rulesIn({ 'server.js': "// createHash('md4') in a comment" }), []);
+});
+
+test('the release check\'s digests are the ones the guest lists and the runner computes', () => {
+  const root = path.join(__dirname, '..', 'runtime', 'wasm');
+  const guest = fs.readFileSync(path.join(root, 'guest', 'adapters', 'crypto.js'), 'utf8');
+  assert.match(guest, new RegExp(`getHashes: \\(\\) => \\[${compat.DIGESTS.map((d) => `'${d}'`).join(', ')}\\]`));
+  const calls = fs.readFileSync(path.join(root, 'runner', 'src', 'calls.rs'), 'utf8');
+  for (const fn of ['digest_of', 'hmac_of']) {
+    const body = calls.slice(calls.indexOf(`fn ${fn}(`), calls.indexOf('_ => return None', calls.indexOf(`fn ${fn}(`)));
+    assert.deepEqual([...body.matchAll(/^\s*"([\w-]+)" =>/gm)].map((m) => m[1]), [...compat.DIGESTS], fn);
+  }
+});
+
 test('the admin row says what, and where, in a few words', () => {
   const dir = project({
     'server.js': "require('./lib/time');\nconst m = await import(name);\nsetInterval(a, 1);\nsetInterval(b, 1);\nsetInterval(c, 1);\nsetInterval(d, 1);",

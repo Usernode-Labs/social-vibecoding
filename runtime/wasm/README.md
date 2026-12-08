@@ -711,7 +711,7 @@ to the data service, `fetch`es at the same time. Also there: `Buffer`,
 `crypto.randomUUID`, `structuredClone`, `atob`/`btoa`, and a console that
 writes to the log. The adapters (`guest/adapters/`) are Express 4, node-pg,
 jsonwebtoken, read-only `fs`, `path`, `events`, `crypto` (random bytes,
-SHA and HMAC), `url`, `util`, `http.createServer`, `querystring` and small
+md5, SHA and their HMACs), `url`, `util`, `http.createServer`, `querystring` and small
 ones, plus `cors`, `body-parser`, `cookie-parser`, `dotenv`, `uuid`,
 `node-fetch`, and `compression`, `helmet` and `morgan` as no-ops, and
 Homeroom's own `homeroom/state` (app state held by the runner).
@@ -763,6 +763,10 @@ its rule there, and nothing else.
 - `fs` is read-only; no `child_process`, `net`, sockets, `zlib`, streams,
   WebSockets; `crypto` has no ciphers or key pairs. A project that needs
   them fails its build by name.
+- `crypto`'s digests (`createHash`, `createHmac`) are md5, sha1, sha256,
+  sha384 and sha512; another one throws "Digest method not supported". A
+  project whose server code names another one stays on Node in production
+  (the release check's `digests` rule).
 - No ETag or 304 answers, no `Last-Modified` on static files.
 - An RS256 or ES256 token is checked against Homeroom's keys whatever key
   the app passes to `jsonwebtoken.verify` (the app is only ever given those).

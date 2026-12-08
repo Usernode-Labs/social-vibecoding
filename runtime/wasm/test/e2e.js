@@ -471,6 +471,8 @@ app.get('/crypto', (_req, res) => res.json({
   uuid: /^[0-9a-f-]{36}$/.test(crypto.randomUUID()),
   sha: crypto.createHash('sha256').update('abc').digest('hex'),
   hmac: crypto.createHmac('sha256', 'k').update('v').digest('base64'),
+  md5: crypto.createHash('md5').update('abc').digest('hex'),
+  hmacMd5: crypto.createHmac('md5', 'k').update('v').digest('hex'),
 }));
 app.get('/spin', () => { for (;;) {} });
 app.get('/count', (_req, res) => res.json({ n: count(), boot: BOOT }));
@@ -585,7 +587,7 @@ async function demo() {
   const later = await get(RUNNER_A, '/later');
   check(later.status === 200 && later.json.later === true, 'demo: a timer answers', later);
   const c = await get(RUNNER_A, '/crypto');
-  const want = { uuid: true, sha: crypto.createHash('sha256').update('abc').digest('hex'), hmac: crypto.createHmac('sha256', 'k').update('v').digest('base64') };
+  const want = { uuid: true, sha: crypto.createHash('sha256').update('abc').digest('hex'), hmac: crypto.createHmac('sha256', 'k').update('v').digest('base64'), md5: crypto.createHash('md5').update('abc').digest('hex'), hmacMd5: crypto.createHmac('md5', 'k').update('v').digest('hex') };
   check(JSON.stringify(c.json) === JSON.stringify(want), 'demo: crypto as in Node', c.json);
   const blocked = await get(RUNNER_B, '/fetch2');
   check(blocked.status === 500, 'demo: a runner without WASM_FETCH_ALLOW_PRIVATE refuses private addresses', blocked);
