@@ -160,8 +160,8 @@ test('the glyphs live in the module, not inline beside it', () => {
   //
   // Each allowance is pinned to what makes it safe: exactly ONE <svg>, hidden
   // from assistive tech (the picture's label is on its wrapper), no literal
-  // path data, and nothing borrowed from the glyph set. A third file here, or
-  // a second <svg> in either one, is a glyph escaping.
+  // path data, and nothing borrowed from the glyph set. A fourth file here, or
+  // a second <svg> in any one, is a glyph escaping.
   const PICTURES = 'frontend/src/features/review-flow/illustrations.tsx';
   const SCENES = 'frontend/src/lib/diagram/scene.tsx';
   for (const file of [PICTURES, SCENES]) {
@@ -172,7 +172,22 @@ test('the glyphs live in the module, not inline beside it', () => {
     assert.ok(!/\sd="/.test(src), `${file} carries no literal path attribute`);
     assert.ok(!/from '@\/components\/ui\/icons'/.test(src), `${file} draws scenes, not glyphs from the set`);
   }
-  const shellFiles = featureFiles().filter((f) => !f.startsWith('frontend/src/features/admin/') && f !== PICTURES && f !== SCENES);
+  // The avatar creator's face (#7525) is a third kind of drawing: the client
+  // serialises it into a PNG rather than drawing it into the document, so it
+  // lives in a template string and its path attribute is computed
+  // (`d="${PATHS.x}"`) rather than JSX's `d={PATHS.x}`. It is pinned the same
+  // way, with the literal-path test reading the path data itself.
+  const FACE = 'frontend/src/features/profile/avatar-builder.ts';
+  {
+    const src = read(FACE);
+    const tags = svgTags(src);
+    assert.equal(tags.length, 1, `${FACE} draws its face in exactly one <svg>`);
+    assert.match(tags[0], /aria-hidden="true"/, 'the drawing is hidden; the <img> carries its label');
+    assert.ok(!/\sd="M/.test(src), `${FACE} carries no literal path data`);
+    assert.ok(!/from '@\/components\/ui\/icons'/.test(src), `${FACE} draws a face, not a glyph from the set`);
+  }
+  const shellFiles = featureFiles().filter((f) => !f.startsWith('frontend/src/features/admin/')
+    && f !== PICTURES && f !== SCENES && f !== FACE);
   assert.deepEqual(shellFiles.filter((f) => svgTags(read(f)).length > 0), [],
     'a raw <svg> in a feature file is a glyph that escaped the module');
 });

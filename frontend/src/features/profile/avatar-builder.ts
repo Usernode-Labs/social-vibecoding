@@ -108,6 +108,35 @@ const TOP_FILLS: Readonly<Record<string, string>> = Object.freeze({
 const INK = '#1f1f1f';
 
 /**
+ * Every outline the face draws, in one table, referenced as `d="${PATHS.x}"`.
+ *
+ * The face is a drawing, not a glyph from the shell's 24-grid set
+ * (frontend/@/components/ui/icons.tsx), so it is drawn here, the same way the
+ * review flow's pictures and the diagram scenes draw their own. Its path data
+ * lives in this one table rather than typed inline beside it: a drawing whose
+ * outline is written as a literal `d="M…"` is how a second spelling of it
+ * gets loose (tests/shell-icon-set.test.js).
+ */
+const PATHS = Object.freeze({
+  longBack: 'M15 30 Q15 9 32 9 Q49 9 49 30 L49 52 Q45 52 44 40 L44 26 Q40 17 32 17 Q24 17 20 26 L20 40 Q19 52 15 52 Z',
+  longFront: 'M19 28 Q19 12 32 12 Q45 12 45 28 Q41 18 32 18 Q23 18 19 28 Z',
+  curlyFront: 'M20 26 Q22 15 32 15 Q42 15 44 26 Q38 20 32 20 Q26 20 20 26 Z',
+  bunFront: 'M20 27 Q20 13 32 13 Q44 13 44 27 Q40 18 32 18 Q24 18 20 27 Z',
+  buzzFront: 'M20 28 Q20 14 32 14 Q44 14 44 28 Q40 20 32 20 Q24 20 20 28 Z',
+  shortFront: 'M19 28 Q19 13 32 13 Q45 13 45 28 Q41 19 32 19 Q23 19 19 28 Z',
+  happyLeft: 'M24.5 29 Q27 26.5 29.5 29',
+  happyRight: 'M34.5 29 Q37 26.5 39.5 29',
+  sleepyLeft: 'M24.5 29 L29.5 29',
+  sleepyRight: 'M34.5 29 L39.5 29',
+  glassesBridge: 'M31.4 29 L32.6 29',
+  grin: 'M26 34.5 Q32 41 38 34.5 Q32 37 26 34.5 Z',
+  calm: 'M29 36.5 L35 36.5',
+  smile: 'M27 35 Q32 39 37 35',
+  shoulders: 'M12 64 Q12 46 32 46 Q52 46 52 64 Z',
+  neck: 'M27 46 Q32 50 37 46 L37 50 Q32 53 27 50 Z',
+} as const);
+
+/**
  * A stored style, made safe to draw: unknown keys dropped, an unknown value
  * replaced by the default's. The creator always opens, whatever an older
  * version left behind.
@@ -127,7 +156,7 @@ export function normaliseStyle(input: unknown): AvatarStyle {
 /** The hair, drawn behind the head (long hair frames the face down to the top). */
 function hairBack(style: AvatarStyle, hair: string): string {
   if (style.hair !== 'long') return '';
-  return `<path d="M15 30 Q15 9 32 9 Q49 9 49 30 L49 52 Q45 52 44 40 L44 26 Q40 17 32 17 Q24 17 20 26 L20 40 Q19 52 15 52 Z" fill="${hair}"/>`;
+  return `<path d="${PATHS.longBack}" fill="${hair}"/>`;
 }
 
 /** The hair's crown, over the head. */
@@ -136,7 +165,7 @@ function hairFront(style: AvatarStyle, hair: string): string {
     case 'none':
       return '';
     case 'long':
-      return `<path d="M19 28 Q19 12 32 12 Q45 12 45 28 Q41 18 32 18 Q23 18 19 28 Z" fill="${hair}"/>`;
+      return `<path d="${PATHS.longFront}" fill="${hair}"/>`;
     case 'curly':
       return [
         `<circle cx="23" cy="20" r="5" fill="${hair}"/>`,
@@ -144,18 +173,18 @@ function hairFront(style: AvatarStyle, hair: string): string {
         `<circle cx="41" cy="20" r="5" fill="${hair}"/>`,
         `<circle cx="20" cy="27" r="4" fill="${hair}"/>`,
         `<circle cx="44" cy="27" r="4" fill="${hair}"/>`,
-        `<path d="M20 26 Q22 15 32 15 Q42 15 44 26 Q38 20 32 20 Q26 20 20 26 Z" fill="${hair}"/>`,
+        `<path d="${PATHS.curlyFront}" fill="${hair}"/>`,
       ].join('');
     case 'bun':
       return [
         `<circle cx="32" cy="9" r="4.5" fill="${hair}"/>`,
-        `<path d="M20 27 Q20 13 32 13 Q44 13 44 27 Q40 18 32 18 Q24 18 20 27 Z" fill="${hair}"/>`,
+        `<path d="${PATHS.bunFront}" fill="${hair}"/>`,
       ].join('');
     case 'buzz':
-      return `<path d="M20 28 Q20 14 32 14 Q44 14 44 28 Q40 20 32 20 Q24 20 20 28 Z" fill="${hair}"/>`;
+      return `<path d="${PATHS.buzzFront}" fill="${hair}"/>`;
     case 'short':
     default:
-      return `<path d="M19 28 Q19 13 32 13 Q45 13 45 28 Q41 19 32 19 Q23 19 19 28 Z" fill="${hair}"/>`;
+      return `<path d="${PATHS.shortFront}" fill="${hair}"/>`;
   }
 }
 
@@ -163,13 +192,13 @@ function eyes(style: AvatarStyle): string {
   switch (style.eyes) {
     case 'happy':
       return [
-        `<path d="M24.5 29 Q27 26.5 29.5 29" stroke="${INK}" stroke-width="1.6" fill="none" stroke-linecap="round"/>`,
-        `<path d="M34.5 29 Q37 26.5 39.5 29" stroke="${INK}" stroke-width="1.6" fill="none" stroke-linecap="round"/>`,
+        `<path d="${PATHS.happyLeft}" stroke="${INK}" stroke-width="1.6" fill="none" stroke-linecap="round"/>`,
+        `<path d="${PATHS.happyRight}" stroke="${INK}" stroke-width="1.6" fill="none" stroke-linecap="round"/>`,
       ].join('');
     case 'sleepy':
       return [
-        `<path d="M24.5 29 L29.5 29" stroke="${INK}" stroke-width="1.6" stroke-linecap="round"/>`,
-        `<path d="M34.5 29 L39.5 29" stroke="${INK}" stroke-width="1.6" stroke-linecap="round"/>`,
+        `<path d="${PATHS.sleepyLeft}" stroke="${INK}" stroke-width="1.6" stroke-linecap="round"/>`,
+        `<path d="${PATHS.sleepyRight}" stroke="${INK}" stroke-width="1.6" stroke-linecap="round"/>`,
       ].join('');
     case 'glasses':
       return [
@@ -177,7 +206,7 @@ function eyes(style: AvatarStyle): string {
         `<circle cx="37" cy="29" r="1.8" fill="${INK}"/>`,
         `<circle cx="27" cy="29" r="4.4" fill="none" stroke="${INK}" stroke-width="1.2"/>`,
         `<circle cx="37" cy="29" r="4.4" fill="none" stroke="${INK}" stroke-width="1.2"/>`,
-        `<path d="M31.4 29 L32.6 29" stroke="${INK}" stroke-width="1.2" stroke-linecap="round"/>`,
+        `<path d="${PATHS.glassesBridge}" stroke="${INK}" stroke-width="1.2" stroke-linecap="round"/>`,
       ].join('');
     case 'round':
     default:
@@ -191,12 +220,12 @@ function eyes(style: AvatarStyle): string {
 function mouth(style: AvatarStyle): string {
   switch (style.mouth) {
     case 'grin':
-      return `<path d="M26 34.5 Q32 41 38 34.5 Q32 37 26 34.5 Z" fill="${INK}"/>`;
+      return `<path d="${PATHS.grin}" fill="${INK}"/>`;
     case 'calm':
-      return `<path d="M29 36.5 L35 36.5" stroke="${INK}" stroke-width="1.6" stroke-linecap="round"/>`;
+      return `<path d="${PATHS.calm}" stroke="${INK}" stroke-width="1.6" stroke-linecap="round"/>`;
     case 'smile':
     default:
-      return `<path d="M27 35 Q32 39 37 35" stroke="${INK}" stroke-width="1.6" fill="none" stroke-linecap="round"/>`;
+      return `<path d="${PATHS.smile}" stroke="${INK}" stroke-width="1.6" fill="none" stroke-linecap="round"/>`;
   }
 }
 
@@ -212,11 +241,11 @@ export function avatarSvg(input: unknown, size = 64): string {
   const hair = HAIR_FILLS[style.hairColour];
   const skin = SKIN_FILLS[style.skin];
   return [
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="${size}" height="${size}">`,
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="${size}" height="${size}" aria-hidden="true">`,
     `<rect width="64" height="64" rx="32" fill="${background}"/>`,
     hairBack(style, hair),
-    `<path d="M12 64 Q12 46 32 46 Q52 46 52 64 Z" fill="${top}"/>`,
-    `<path d="M27 46 Q32 50 37 46 L37 50 Q32 53 27 50 Z" fill="${skin}"/>`,
+    `<path d="${PATHS.shoulders}" fill="${top}"/>`,
+    `<path d="${PATHS.neck}" fill="${skin}"/>`,
     `<circle cx="32" cy="29" r="13" fill="${skin}"/>`,
     hairFront(style, hair),
     eyes(style),

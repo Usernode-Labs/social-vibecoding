@@ -514,16 +514,22 @@ test('the writes share one per-user rate-limit bucket', () => {
   for (const surface of [
     /'\/api\/me\/profile',\s*requireUser,\s*profileWriteLimiter/,
     /'\/api\/me\/avatar',\s*requireUser,\s*profileWriteLimiter/,
+    // The avatar creator's parts (#7525): a write like any other profile
+    // write, so it shares the same per-user allowance rather than adding
+    // a second one.
+    /'\/api\/me\/avatar-style',\s*requireUser,\s*profileWriteLimiter/,
   ]) {
     assert.match(route, surface);
   }
-  // Three profile writes plus the account-email request/verify loop and the
-  // username-change code request (#5281). Counted at the ROUTE level
-  // (`requireUser,` immediately before it) rather than by bare occurrences
-  // of the name: the import line mentions it too, and since the username change that line
-  // also destructures usernameChangeLimiter beside it.
+  // Four profile writes (profile, avatar upload and removal, and the avatar
+  // creator's parts, #7525) plus the account-email request/verify loop and
+  // the username-change code request (#5281).
+  // Counted at the ROUTE level (`requireUser,` immediately before it) rather
+  // than by bare occurrences of the name: the import line mentions it too,
+  // and since the username change that line also destructures
+  // usernameChangeLimiter beside it.
   assert.equal(
-    (route.match(/requireUser,\s*profileWriteLimiter/g) || []).length, 5,
+    (route.match(/requireUser,\s*profileWriteLimiter/g) || []).length, 6,
   );
 });
 
