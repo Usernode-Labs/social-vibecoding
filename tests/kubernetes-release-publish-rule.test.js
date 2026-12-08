@@ -128,13 +128,13 @@ const checkedJobs = ['Plan image release', 'Resolve platform image', 'Resolve wo
 const waitingPublisher = { name: 'Publish atomic Helm release', status: 'queued' };
 
 function argoStatus({ digest = DIGEST, health = 'Healthy', sync = 'Synced', phase = 'Succeeded',
-  result = digest, operation = null, chart = REPO } = {}) {
+  result = digest, operation = null, chart = REPO, compared = [digest, 'values-sha'] } = {}) {
   // Real production has the chart and a separate Git source for Helm values.
   return {
     spec: { sources: [{ repoURL: `oci://ghcr.io/${chart}`, targetRevision: 'release' }, { repoURL: 'values-repo' }] },
     operation,
     status: {
-      sync: { status: sync, revisions: [digest, 'values-sha'] },
+      sync: { status: sync, revisions: compared },
       health: { status: health },
       operationState: { phase, syncResult: { revisions: [result, 'values-sha'] } },
     },
@@ -241,6 +241,29 @@ test('rollout health requires the promoted digest, successful sync and no queued
     { phase: 'Running' }, { phase: 'Failed' }, { operation: {} }, { chart: 'wrong-chart' },
   ]) assert.equal(argoHasRolledOut(argoStatus(overrides), REPO, DIGEST), false, JSON.stringify(overrides));
   assert.equal(argoHasRolledOut(null, REPO, DIGEST), false);
+});
+
+test('an Unknown comparison does not hold back a chart whose rollout succeeded, nor clear one still under way', async () => {
+  // 8 Dec 2026, run 48078147525: the promoted chart was deployed and healthy
+  // at 13:47, then Argo could not render the platform from 13:58 to 14:34
+  // (a deleted values file), and the release failed after ARGO_WAIT_MS.
+  const unknown = overrides => argoStatus({ sync: 'Unknown', compared: [], ...overrides });
+  assert.equal(argoHasRolledOut(unknown(), REPO, DIGEST), true);
+  assert.equal(argoHasRolledOut(unknown({ compared: null }), REPO, DIGEST), true);
+  assert.equal(argoHasRolledOut(unknown({ compared: [DIGEST, 'values-sha'] }), REPO, DIGEST), true);
+  const older = 'sha256:' + 'b'.repeat(64);
+  for (const overrides of [
+    { result: older }, { compared: [older, 'values-sha'] }, { health: 'Progressing' }, { health: 'Missing' },
+    { phase: 'Running' }, { phase: 'Failed' }, { operation: {} },
+  ]) assert.equal(argoHasRolledOut(unknown(overrides), REPO, DIGEST), false, JSON.stringify(overrides));
+  assert.equal(argoHasRolledOut(argoStatus({ sync: 'OutOfSync', compared: [] }), REPO, DIGEST), false);
+  assert.equal(argoHasRolledOut(argoStatus({ compared: [] }), REPO, DIGEST), false);
+
+  const outage = replay({ argo: unknown });
+  assert.equal((await outage.decide(latest)).publish, true);
+  assert.equal(outage.clock(), 0);
+  const neverDeployed = replay({ argo: () => unknown({ result: older }) });
+  await assert.rejects(neverDeployed.decide(latest), /Argo CD did not report.*within 6 minutes/);
 });
 
 test('publish as soon as the exact rollout is healthy, or fail closed if status stays unavailable', async () => {
