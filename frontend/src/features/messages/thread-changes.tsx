@@ -73,6 +73,13 @@ export interface ThreadChange {
   /** A draft's changes, and how many of them its vote does not hold yet. */
   changes?: number;
   pending?: number;
+  /** #7529: the message its part of the thread begins at (./thread-change-cards.tsx). */
+  startId?: number;
+  /** While the bot builds it: when this try began (ISO), and whether its checks are what run. */
+  startedAt?: string;
+  checking?: boolean;
+  /** How long the bot's builds usually take, in minutes, for its time left. */
+  typicalMinutes?: number;
 }
 
 const KINDS: ReadonlySet<string> = new Set(['plan', 'request', 'draft']);
@@ -92,6 +99,13 @@ function positive(value: unknown): number | undefined {
 function count(value: unknown): number | undefined {
   const n = Number(value);
   return Number.isSafeInteger(n) && n >= 0 ? n : undefined;
+}
+
+/** A time the server said, as ISO, or nothing. */
+function isoTime(value: unknown): string | undefined {
+  if (typeof value !== 'string' || value.length > 40) return undefined;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : undefined;
 }
 
 /** An in-app address, or nothing: a public thread's link never leaves the app. */
@@ -145,6 +159,10 @@ export function threadChangesOf(input: unknown): ThreadChange[] {
       ...(positive(row.draftId) ? { draftId: positive(row.draftId)! } : {}),
       ...(count(row.changes) !== undefined ? { changes: count(row.changes)! } : {}),
       ...(count(row.pending) !== undefined ? { pending: count(row.pending)! } : {}),
+      ...(positive(row.startId) ? { startId: positive(row.startId)! } : {}),
+      ...(isoTime(row.startedAt) ? { startedAt: isoTime(row.startedAt)! } : {}),
+      ...(row.checking === true ? { checking: true } : {}),
+      ...(positive(row.typicalMinutes) && positive(row.typicalMinutes)! <= 240 ? { typicalMinutes: positive(row.typicalMinutes)! } : {}),
     });
   }
   return out;
@@ -223,7 +241,7 @@ export function changesTally(list: readonly ThreadChange[]): { all: number; goin
   };
 }
 
-function TurnTag({ change }: { change: ThreadChange }): ReactNode {
+export function TurnTag({ change }: { change: ThreadChange }): ReactNode {
   const t = useMessages('messages');
   const line = turnLine(change);
   return (

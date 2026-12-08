@@ -38624,6 +38624,114 @@ html:is(.un-kb, .platform-kb-open) .thread-changes-loose :is(.thread-change-body
 html:is(.un-kb, .platform-kb-open) .thread-changes-loose .thread-change[data-open] .thread-change-stepword { display: inline; }
 html:is(.un-kb, .platform-kb-open) .thread-changes-loose .thread-change-head { min-height: 40px; padding-block: 4px; }
 
+/* A CHANGE'S CARD IN ITS PART OF THE THREAD (8 Dec 2026, request #7529,
+   features/messages/thread-change-cards.tsx). Each change going in the
+   thread has a card where its part begins: its title and project, whose
+   turn it is (the one tag), and its five steps as short bars with the step
+   in words. Scrolled past, it is HELD UNDER THE HEAD as a row of the same
+   words: the layer `.thread-change-pins` lies over the top of the scroller,
+   from the line under the head and as wide as the discussion card. Each
+   row's inset, corners and padding are set from the scroll as it flattens
+   from the card into the row (its words stay where they were), so only its
+   surface and outline are drawn here. The card under a row is hidden while
+   the row stands over it. */
+.thread-change-card,
+.thread-change-pin {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 14px;
+  background: var(--messages-surface);
+  color: var(--text-primary);
+  text-align: start;
+}
+.thread-change-card {
+  margin: 10px 16px 6px;
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 1px var(--app-sheet-line);
+}
+.thread-change-card[data-grabbed] { visibility: hidden; }
+.thread-change-card-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.thread-change-card-names { flex: 1 1 0; min-width: 0; display: flex; align-items: baseline; gap: 6px; overflow: hidden; }
+.thread-change-card-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.9375rem;
+  line-height: 1.3125rem;
+  font-weight: 650;
+}
+.thread-change-card-app { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.75rem; line-height: 1rem; color: var(--text-muted); }
+/* On a phone the title has the line: the project's name cut to "Staging de…"
+   beside it said nothing and took the title's room. */
+@media (max-width: 519.98px) { .thread-change-card-app { display: none; } }
+html:root .thread-change-card-top > .one-tag { flex: 0 1 auto; min-width: 0; max-width: 55%; }
+.thread-change-card-steps { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.thread-change-card-segs { flex: none; display: grid; grid-template-columns: repeat(5, 22px); gap: 3px; }
+.thread-change-card-seg { display: block; height: 4px; border-radius: 999px; background: var(--one-line); }
+.thread-change-card-seg[data-state="done"] { background: var(--one-ink-3); }
+.thread-change-card-seg[data-state="now"] { background: var(--lit-ink); }
+:is(.thread-change-card, .thread-change-pin)[data-live] .thread-change-card-seg { background: var(--state-ok); }
+.thread-change-card-step { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.75rem; line-height: 0.875rem; color: var(--text-secondary); }
+/* The layer: nothing in it takes a tap but its rows. Under the head (z 6),
+   over the replies. */
+.thread-change-pins { position: absolute; z-index: 5; height: 0; pointer-events: none; }
+.thread-change-pins[hidden] { display: none; }
+.thread-change-pin {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+  border: 0;
+  pointer-events: auto;
+  cursor: pointer;
+  font: inherit;
+  box-shadow: inset 0 0 0 1px var(--app-sheet-line);
+}
+/* Flattened, it is a row of the discussion card: its sides and lower edge
+   are the card's hairline, and a soft shadow falls on the replies under it. */
+.thread-change-pin[data-flat] {
+  box-shadow: inset 1px 0 0 var(--app-sheet-line), inset -1px 0 0 var(--app-sheet-line), inset 0 -1px 0 var(--app-sheet-line), 0 6px 14px -10px rgba(0, 0, 0, .45);
+}
+.thread-change-pin:focus-visible { outline: 2px solid var(--one-link-line, var(--accent)); outline-offset: -2px; }
+@media (hover: hover) {
+  .thread-change-pin:hover .thread-change-card-title { text-decoration: underline; text-underline-offset: 2px; }
+}
+/* WITH THE KEYBOARD UP no row is held: the reply box keeps its room, and
+   each card stays in its place in the thread. */
+html:is(.un-kb, .platform-kb-open) .thread-change-pins { display: none; }
+html:is(.un-kb, .platform-kb-open) .thread-change-card[data-grabbed] { visibility: visible; }
+
+/* THE BUILDING CARD, the discussion card's last block while Homeroom bot
+   builds a change of the thread or one waits its turn: what it is, how long
+   is left, and a bar, one row and bar for each change when there is more
+   than one. Its band is the accent's faint tint, and a bar still moving is
+   drawn in --lit-ink. A change with no clock to go by has no bar: its words
+   say it is under way. */
+.thread-building {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 10px 16px 12px;
+  padding: 14px 16px 16px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--lit-ink) 7%, var(--messages-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lit-ink) 22%, transparent);
+  color: var(--text-primary);
+}
+.thread-building-eyebrow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.75rem; line-height: 1rem; color: var(--text-muted); }
+.thread-building-title { font-size: 1.0625rem; line-height: 1.375rem; font-weight: 700; overflow-wrap: anywhere; }
+.thread-building-sub { margin-top: 2px; font-size: 0.875rem; line-height: 1.25rem; color: var(--text-secondary); }
+.thread-building-row { margin-top: 10px; }
+.thread-building-row:not(:has(> .thread-building-row-head, > .thread-building-bar)) { display: none; }
+.thread-building-row-head { display: flex; justify-content: space-between; gap: 8px; font-size: 0.875rem; line-height: 1.1875rem; }
+.thread-building-row-head + .thread-building-bar { margin-top: 6px; }
+.thread-building-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+.thread-building-row-status { flex: none; color: var(--text-secondary); }
+.thread-building-bar { display: block; height: 6px; border-radius: 999px; background: var(--one-line); overflow: hidden; }
+.thread-building-bar > i { display: block; height: 100%; border-radius: 999px; background: var(--lit-ink); }
+
 /* THE EDITOR BUTTON: the head's word pill; dark while its pane is open. A
    head with it, Artifacts, the menu and the close button gives its title
    room first, as a head narrower still already does. */
