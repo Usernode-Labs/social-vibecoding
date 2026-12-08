@@ -2326,6 +2326,10 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
   // request went a second time; a done thread, and one made into a project,
   // keep their foot.
   const showChanges = privateMine && hasThreadChanges(privateWhere);
+  // #7538: the opening part is held only while no change card is drawn. With
+  // the cards on, they are the one tracker held under the head (see below),
+  // and holding the opening part too would stand two trackers there.
+  const postHeld = showChanges && !changeCardsOn;
   const changesSayIt = showChanges && !privateWhere?.made && (privateWhere?.state === 'filed' || privateWhere?.state === 'posted');
   const footShown = privateMine && !!privateWhere && (privateWhere.state !== 'open' || !!privateWhere.made) && !changesSayIt;
   // 8 Dec 2026 (#7529): with changes going, the opening part is held just
@@ -2333,13 +2337,15 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
   // THREAD, EVERY STEP). It is the scroller's own child, so it is what
   // sticks; its top is held as far above its change lines as the opening
   // message is tall (--thread-post-lead), so that message scrolls away and
-  // the lines stay. Read again whenever the part changes size: an image in
-  // the message loading, or the column narrowing, moves the lines.
+  // the lines stay. Once the change cards are drawn (#7538) their rows are
+  // what is held instead, so this part is not held at all. Read again
+  // whenever the part changes size: an image in the message loading, or the
+  // column narrowing, moves the lines.
   useIsomorphicLayoutEffect(() => {
     const post = pagePostRef.current;
     if (!page || !post) return undefined;
     post.style.removeProperty('--thread-post-lead');
-    if (!showChanges) return undefined;
+    if (!postHeld) return undefined;
     const read = () => {
       const lines = post.querySelector('.thread-changes');
       if (!lines) return;
@@ -2353,7 +2359,7 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
       watch?.disconnect();
       post.style.removeProperty('--thread-post-lead');
     };
-  }, [page, showChanges, privateWhere]);
+  }, [page, postHeld, privateWhere]);
   // 4 Dec 2026: the Editor button, wherever the thread has a draft or can start one (./editor-button.tsx).
   const editorOn = draftsOn && privateWhere?.state !== 'done';
   const editorShown = !!privateRoot && editorButtonShown({ mine: privateMine, draft: liveDraft, enabled: editorOn });
@@ -2471,8 +2477,10 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
               lines under the opening message, rather than in the head. 8 Dec
               2026 (#7529): with changes going, the opening message scrolls
               away and the lines hold under the head card, the replies passing
-              behind them (app.css, ONE THREAD, EVERY STEP). */}
-          <div ref={pagePostRef} className="dev-thread-page-post" data-thread-page-post="" data-thread-post-held={showChanges ? '' : undefined}>
+              behind them (app.css, ONE THREAD, EVERY STEP). #7538: once the
+              change cards are drawn, their rows are what is held and this
+              part scrolls away with its lines. */}
+          <div ref={pagePostRef} className="dev-thread-page-post" data-thread-page-post="" data-thread-post-held={postHeld ? '' : undefined}>
             <div className="dev-request-root dev-thread-card" data-thread-card="">
               {rootRow ? <div className="min-w-0">{rootRow}</div> : null}
               {showChanges ? <ThreadChanges changes={privateWhere?.changes} /> : null}

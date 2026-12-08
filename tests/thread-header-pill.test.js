@@ -534,8 +534,9 @@ test('a private thread with the bot is drawn on the public thread\'s page, from 
   assert.match(messages, /<EditorButton rootId=\{privateRoot\} draft=\{liveDraft\} enabled=\{editorOn\}\n\s*className="messages-thread-action messages-thread-preview dev-thread-head-text" \/>/);
   assert.match(read('frontend/src/features/messages/artifacts-button.tsx'), /<button type="button" className=\{className\} data-reply-preview="" data-reply-artifacts=""/);
   // The opening message is the first card, its foot where the thread went; the replies the second.
-  // 8 Dec 2026 (#7529): the same part, held under the head with changes going.
-  assert.match(messages, /<div ref=\{pagePostRef\} className="dev-thread-page-post" data-thread-page-post="" data-thread-post-held=\{showChanges \? '' : undefined\}>\s*<div className="dev-request-root dev-thread-card" data-thread-card="">/);
+  // 8 Dec 2026 (#7529): the same part, held under the head with changes going
+  // (#7538: unless a change card is drawn, whose row is held instead).
+  assert.match(messages, /<div ref=\{pagePostRef\} className="dev-thread-page-post" data-thread-page-post="" data-thread-post-held=\{postHeld \? '' : undefined\}>\s*<div className="dev-request-root dev-thread-card" data-thread-card="">/);
   assert.match(messages, /<PrivateThreadFoot where=\{privateWhere\}/);
   assert.match(messages, /<div className="dev-thread-page-replies" data-thread-page-replies="">\{repliesPart\}<\/div>/);
   const page = read('frontend/src/features/group-chat/thread-page.tsx');

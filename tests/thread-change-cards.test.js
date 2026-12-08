@@ -180,6 +180,10 @@ test('the thread page mounts the cards, the held rows and the building card, on 
   const index = read(`${DIR}/index.tsx`);
   assert.match(index, /const changePins = useMemo\(\(\) => createPinStore\(\), \[rootId\]\);/);
   assert.match(index, /const changeCardsOn = sheet && privateMine && hasThreadChanges\(privateWhere\);/);
+  // #7538: the card's held row is the one tracker under the head, so the
+  // opening part is not held while the cards are drawn.
+  assert.match(index, /const postHeld = showChanges && !changeCardsOn;/, 'the opening part is not held with the cards on');
+  assert.match(index, /data-thread-post-held=\{postHeld \? '' : undefined\}/);
   assert.match(index, /<ThreadChangeCard key=\{`change-\$\{change\.key\}`\} change=\{change\} store=\{changePins\} \/>/);
   assert.match(index, /\{changeCardsOn \? <ThreadBuildingCard changes=\{privateWhere\?\.changes\} \/> : null\}\n\s*\{privateRoot && privateMine && root \? \(/,
     'the building card is the discussion card\'s last block, before the doors');
@@ -195,6 +199,13 @@ test('the thread page mounts the cards, the held rows and the building card, on 
   assert.match(block, /\.thread-change-card\[data-grabbed\] \{ visibility: hidden; \}/);
   assert.match(block, /\.thread-change-pins \{ position: absolute; z-index: 5;/, 'under the head (6), over the replies');
   assert.match(block, /html:is\(\.un-kb, \.platform-kb-open\) \.thread-change-pins \{ display: none; \}/, 'the keyboard up: nothing held');
+  // #7538: while a card is in the thread the opening part is never held, so
+  // only the card's row stands under the head.
+  const heldAt = css.indexOf('THE LINES HOLD UNDER THE HEAD');
+  assert.ok(heldAt > 0);
+  const held = css.slice(heldAt, css.indexOf('The lines sit in the card', heldAt));
+  assert.equal(held.split(':not(:has(.thread-change-card))').length - 1, 3,
+    'the held opening part excludes a thread with change cards');
   assert.match(block, /\.thread-building-bar > i \{[^}]*background: var\(--lit-ink\);/, 'a moving bar is the lit ink');
   assert.doesNotMatch(block, /animation:|—|#fff\b/);
 });
