@@ -1,6 +1,6 @@
 'use strict';
-// crypto, the common parts: random bytes and UUIDs, hashes and HMACs (sha1,
-// sha256, sha384, sha512; computed by the runner), timingSafeEqual.
+// crypto, the common parts: random bytes and UUIDs, hashes and HMACs (md5,
+// sha1, sha256, sha384, sha512; computed by the runner), timingSafeEqual.
 // Ciphers, key pairs and signing are not available.
 
 const rt = require('../runtime.js');
@@ -45,7 +45,7 @@ module.exports = {
   createHash: (alg) => new Hash(alg, null),
   createHmac: (alg, key) => new Hash(alg, rt.toBytes(key)),
   timingSafeEqual,
-  getHashes: () => ['sha1', 'sha256', 'sha384', 'sha512'],
+  getHashes: () => ['md5', 'sha1', 'sha256', 'sha384', 'sha512'],
   webcrypto: globalThis.crypto,
   createCipheriv: unavailable('createCipheriv'),
   createDecipheriv: unavailable('createDecipheriv'),
