@@ -24,7 +24,7 @@
  * Every colour is app.css's ("THE SIGNED-OUT HOME, VERSION H"), from the
  * signed-in Home's --home-h-* tokens and this page's own --gh-* ones.
  */
-import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef } from 'react';
+import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 import {
   BookOpenIcon,
@@ -52,7 +52,7 @@ import type { MonthActivity } from '../auth/landing';
 import { MostActive, PeopleBox, liveLine, mostActive } from '../home/open-apps';
 import { useSearchHint } from '../home/search-hint';
 import { featuredApps, presentCategories, type GuestApp } from './guest-data';
-import { GuestDemo } from './guest-demo';
+import { GuestDemo, MotionToggle } from './guest-demo';
 import { GuestIcon } from './guest-discover';
 
 /** The id Explore apps scrolls to: Open apps on this page. */
@@ -125,7 +125,7 @@ export function GuestBarSearch({ query, onQuery, open, onOpen }: {
           onChange={(e) => onQuery(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Escape') close(); }}
         />
-        {hint === 'none' ? null : <kbd className="gh-search-key" aria-hidden="true">{hint === 'cmd' ? '⌘K' : 'Ctrl K'}</kbd>}
+        {hint === 'none' ? null : <kbd className="gh-search-key" aria-hidden="true">{hint === 'cmd' ? '⌘K' : t('auth:guest.h.search.ctrlK')}</kbd>}
         <button type="button" className="gh-search-close" aria-label={t('auth:guest.h.search.close')} onClick={close}>
           <XIcon className="h-4 w-4" aria-hidden="true" />
         </button>
@@ -219,13 +219,23 @@ export function wheelApps(apps: readonly GuestApp[]): GuestApp[] {
  * turns slowly (one card every 3.4s), each tilted to the rim, smaller and
  * fainter towards the ends. The card at the top says how lively it is ("3
  * changes live this week", or how many were active) in a bubble over it.
- * The pointer over it pauses it; reduced motion draws it still. For the eye
+ * The pointer over it, keyboard focus in it and its Pause button stop it
+ * (WCAG 2.2.2); reduced motion draws it still, with no button. For the eye
  * only: every app is in Open apps under it.
  */
 export function GuestWheel({ apps }: { apps: readonly GuestApp[] }) {
   const th = useMessages('home');
+  const t = useMessages('auth');
   const root = useRef<HTMLDivElement>(null);
   const cards = useMemo(() => wheelApps(apps), [apps]);
+  const [still, setStill] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [focus, setFocus] = useState(false);
+  // What the turning loop reads, and how it is woken when that changes.
+  const hold = useRef(false);
+  const wake = useRef<() => void>(() => {});
+  useEffect(() => { setStill(reducedMotion()); }, []);
+  useEffect(() => { hold.current = paused || focus; wake.current(); }, [paused, focus]);
   useEffect(() => {
     const el = root.current;
     if (!el || cards.length < WHEEL_MIN) return undefined;
@@ -276,27 +286,32 @@ export function GuestWheel({ apps }: { apps: readonly GuestApp[] }) {
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(size) : null;
     ro?.observe(el);
     if (still) return () => ro?.disconnect();
-    // It turns only while it is on screen, and eases to a stop under the pointer.
+    // It turns only while it is on screen, and eases to a stop under the
+    // pointer, with focus in it, or paused; stopped, it asks for no frames.
     let hover = false; let seen = true; let raf = 0; let last = 0; let speed = 1;
+    const start = () => { if (!raf && seen) { last = 0; raf = requestAnimationFrame(loop); } };
     const onEnter = () => { hover = true; };
-    const onLeave = () => { hover = false; };
+    const onLeave = () => { hover = false; start(); };
     el.addEventListener('pointerenter', onEnter);
     el.addEventListener('pointerleave', onLeave);
-    const loop = (now: number) => {
+    function loop(now: number) {
       const dt = last ? Math.min(64, now - last) : 16;
       last = now;
-      speed += ((hover ? 0 : 1) - speed) * (1 - Math.exp(-dt / 220));
+      const goal = hover || hold.current ? 0 : 1;
+      speed += (goal - speed) * (1 - Math.exp(-dt / 220));
       clock += dt * speed;
       frame(clock);
-      raf = seen ? requestAnimationFrame(loop) : 0;
-    };
+      raf = seen && !(goal === 0 && speed < 0.002) ? requestAnimationFrame(loop) : 0;
+    }
+    wake.current = start;
     const io = typeof IntersectionObserver === 'function' ? new IntersectionObserver(([en]) => {
       seen = en.isIntersecting;
-      if (seen && !raf) { last = 0; raf = requestAnimationFrame(loop); }
+      start();
     }) : null;
     io?.observe(el);
     raf = requestAnimationFrame(loop);
     return () => {
+      wake.current = () => {};
       cancelAnimationFrame(raf);
       ro?.disconnect();
       io?.disconnect();
@@ -306,6 +321,11 @@ export function GuestWheel({ apps }: { apps: readonly GuestApp[] }) {
   }, [cards]);
   if (cards.length < WHEEL_MIN) return null;
   return (
+    <div
+      className="gh-deck"
+      onFocus={(e) => { let v = false; try { v = (e.target as HTMLElement).matches(':focus-visible'); } catch { /* older */ } if (v) setFocus(true); }}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocus(false); }}
+    >
     <div ref={root} className="gh-wheel" aria-hidden="true">
       {cards.map((app, i) => {
         const note = liveLine(app, th);
@@ -331,6 +351,16 @@ export function GuestWheel({ apps }: { apps: readonly GuestApp[] }) {
           </div>
         );
       })}
+    </div>
+    {still ? null : (
+      <MotionToggle
+        className="gh-wheel-motion"
+        paused={paused}
+        onToggle={() => setPaused((p) => !p)}
+        pauseLabel={t('auth:guest.h.wheel.pause')}
+        playLabel={t('auth:guest.h.wheel.play')}
+      />
+    )}
     </div>
   );
 }
@@ -393,7 +423,7 @@ export function GuestHero({ apps, month, onStart, welcomeEmail = null }: {
           </span>
         </div>
       </div>
-      {apps && apps.length >= WHEEL_MIN ? <div className="gh-deck"><GuestWheel apps={apps} /></div> : null}
+      {apps && apps.length >= WHEEL_MIN ? <GuestWheel apps={apps} /> : null}
     </section>
   );
 }

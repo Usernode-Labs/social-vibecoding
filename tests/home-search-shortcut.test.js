@@ -214,5 +214,5 @@ test('the search box names the device\'s own shortcut, and none on a phone', () 
   // its key a chip at its end, named by the same hint and none on a phone.
   const guest = fs.readFileSync(path.join(__dirname, '..', 'frontend', 'src', 'features/guest/guest-home.tsx'), 'utf8');
   assert.match(guest, /const hint = useSearchHint\(\);/);
-  assert.match(guest, /\{hint === 'none' \? null : <kbd className="gh-search-key" aria-hidden="true">\{hint === 'cmd' \? '⌘K' : 'Ctrl K'\}<\/kbd>\}/);
+  assert.match(guest, /\{hint === 'none' \? null : <kbd className="gh-search-key" aria-hidden="true">\{hint === 'cmd' \? '⌘K' : t\('auth:guest\.h\.search\.ctrlK'\)\}<\/kbd>\}/);
 });

@@ -20,17 +20,21 @@
  * phone version: the four parts as cards in a row, one a screen, that turn
  * every 3.5s and swipe, with dots under them.
  *
- * It starts when it comes into view. Under reduced motion nothing plays on
- * its own: each part shows its last step, and the tabs, arrows, dots and a
- * swipe still move between them. The window is a picture (aria-hidden); the
+ * It plays only while it is on screen and the tab is shown. Each has a
+ * Pause / Play button (WCAG 2.2.2), keyboard focus inside it holds it, and
+ * once somebody picks a part (a tab, an arrow, a dot or a swipe) it stops
+ * moving on by itself: the part picked still plays its steps. Under reduced
+ * motion nothing plays on its own: each part shows its last step, and the
+ * tabs, arrows, dots and a swipe still move between them. The window is a picture (aria-hidden); the
  * caption and the part's name are the words a screen reader meets. The
  * people in it are drawn, not anybody's picture.
  */
-import { type CSSProperties, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type FocusEvent, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 
-import { ChevronLeftIcon, ChevronRightIcon } from '@/components/ui/icons';
+import { ChevronLeftIcon, ChevronRightIcon, PauseIcon, PlayIcon } from '@/components/ui/icons';
 
 import { useMessages } from '../../lib/i18n/react';
+import { getDateLocale } from '../../lib/i18n/runtime';
 import { reducedMotion } from '../../lib/reduced-motion';
 
 /** A message id of the auth namespace (each one a whole literal below, for the language inventory). */
@@ -91,6 +95,15 @@ const PEOPLE = {
   kai: { bg: '#ffee6f', skin: '#c48a62', hair: '#4a3020', shirt: '#e86a4a' },
 } as const;
 type Person = keyof typeof PEOPLE;
+/** Their names, the catalog's. */
+const NAMES: Record<Person, Id> = {
+  maya: 'auth:guest.h.demo.maya',
+  jon: 'auth:guest.h.demo.jon',
+  ari: 'auth:guest.h.demo.ari',
+  kai: 'auth:guest.h.demo.kai',
+};
+/** A share, as the language writes a percentage. */
+const percent = (n: number) => new Intl.NumberFormat(getDateLocale() || undefined, { style: 'percent', maximumFractionDigits: 0 }).format(n / 100);
 function Face({ who, className = '' }: { who: Person; className?: string }) {
   const f = PEOPLE[who];
   return <span className={`gh-face ${className}`} style={{ '--face-bg': f.bg, '--face-skin': f.skin, '--face-hair': f.hair, '--face-shirt': f.shirt } as CSSProperties} />;
@@ -113,7 +126,7 @@ function BestColor({ dark = false, picked = false, ring = false, uv = 31 }: { da
       <div className="gh-bc-tiles">
         <span className="gh-bc-tile gh-bc-lime"><b>{t('auth:guest.h.demo.lime')}</b><i>#B8EF2A</i></span>
         <span className={`gh-bc-tile gh-bc-uv${picked ? ' is-on' : ''}`}><b>{t('auth:guest.h.demo.uv')}</b><i>#6C4BFF</i></span>
-        <span className="gh-bc-vs">VS</span>
+        <span className="gh-bc-vs">{t('auth:guest.h.demo.vs')}</span>
       </div>
       <div className="gh-bc-lb"><b>{t('auth:guest.h.demo.board')}</b><span>{t('auth:guest.h.demo.today')}</span></div>
       {rows.map(([c, name, pct]) => (
@@ -121,7 +134,7 @@ function BestColor({ dark = false, picked = false, ring = false, uv = 31 }: { da
           <span className="gh-bc-dot" style={{ '--c': c } as CSSProperties} />
           <span className="gh-bc-n">{t(name)}</span>
           <span className="gh-bc-track"><span style={{ width: `${pct * 2.5}%`, '--c': c } as CSSProperties} /></span>
-          <span className="gh-bc-p">{pct}%</span>
+          <span className="gh-bc-p">{percent(pct)}</span>
         </div>
       ))}
     </div>
@@ -241,7 +254,7 @@ function Scene({ part, k }: { part: number; k: number }) {
           <small className="gh-ds-cap">{t('auth:guest.h.demo.members')}</small>
           {voters.map(([who, name, at]) => (
             <span key={who} className="gh-ds-voter">
-              <Face who={who} /><b>{name ? t(name) : who}</b>
+              <Face who={who} /><b>{t(name || NAMES[who])}</b>
               <span className={`gh-ds-vs${on(k, at)}`}><i>{t('auth:guest.h.demo.notYet')}</i><em>✓ {t('auth:guest.h.demo.voted')}</em></span>
             </span>
           ))}
@@ -268,38 +281,76 @@ function Scene({ part, k }: { part: number; k: number }) {
         <b># {t('auth:guest.h.demo.discussion')}</b>
         <small>{t('auth:guest.h.demo.app')}</small>
         {talk.map(([who, line, at]) => (
-          <span key={who} className={`gh-ds-msg gh-ds-fx${on(k, at)}`}><Face who={who} /><span><b>{who}</b>{t(line)}</span></span>
+          <span key={who} className={`gh-ds-msg gh-ds-fx${on(k, at)}`}><Face who={who} /><span><b>{t(NAMES[who])}</b>{t(line)}</span></span>
         ))}
       </div>
     </>
   );
 }
 
-/** Starts once the element comes into view, then stays started. */
-function useSeen(ref: RefObject<HTMLElement | null>): boolean {
-  const [seen, setSeen] = useState(false);
+/** Whether the element is on screen and the tab is shown: a timer runs only then. */
+function useInView(ref: RefObject<HTMLElement | null>): boolean {
+  const [inView, setInView] = useState(false);
   useEffect(() => {
     const el = ref.current;
-    if (!el || seen) return undefined;
-    if (typeof IntersectionObserver !== 'function') { setSeen(true); return undefined; }
-    const io = new IntersectionObserver(([en]) => { if (en.isIntersecting) { setSeen(true); io.disconnect(); } }, { threshold: 0.15 });
-    io.observe(el);
-    return () => io.disconnect();
-  }, [ref, seen]);
-  return seen;
+    if (!el) return undefined;
+    let near = typeof IntersectionObserver !== 'function';
+    const update = () => setInView(near && document.visibilityState !== 'hidden');
+    const io = near ? null : new IntersectionObserver(([en]) => { near = en.isIntersecting; update(); }, { threshold: 0.15 });
+    io?.observe(el);
+    document.addEventListener('visibilitychange', update);
+    update();
+    return () => { io?.disconnect(); document.removeEventListener('visibilitychange', update); };
+  }, [ref]);
+  return inView;
+}
+
+/**
+ * Keyboard focus inside a moving piece holds it (a click does not: a tab
+ * pressed with the pointer plays its part). Handlers for its root.
+ */
+function useKeyFocus() {
+  const [focus, setFocus] = useState(false);
+  const onFocus = useCallback((e: FocusEvent<HTMLElement>) => {
+    let visible = false;
+    try { visible = (e.target as HTMLElement).matches(':focus-visible'); } catch { /* an older browser */ }
+    if (visible) setFocus(true);
+  }, []);
+  const onBlur = useCallback((e: FocusEvent<HTMLElement>) => {
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocus(false);
+  }, []);
+  return { focus, onFocus, onBlur };
+}
+
+/** The Pause / Play button of a moving piece (the wheel, the demo, the cards). */
+export function MotionToggle({ paused, onToggle, pauseLabel, playLabel, className = '' }: {
+  paused: boolean; onToggle: () => void; pauseLabel: string; playLabel: string; className?: string;
+}) {
+  const Icon = paused ? PlayIcon : PauseIcon;
+  return (
+    <button type="button" className={`gh-motion ${className}`} aria-label={paused ? playLabel : pauseLabel} onClick={onToggle} data-guest-h-motion={paused ? 'paused' : 'playing'}>
+      <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+    </button>
+  );
 }
 
 /** From 768px: the window, its caption, and the four parts as tabs. */
 function GuestDemoStage() {
   const t = useMessages('auth');
   const wrap = useRef<HTMLDivElement>(null);
-  const seen = useSeen(wrap);
+  const inView = useInView(wrap);
+  const { focus, onFocus, onBlur } = useKeyFocus();
   const [fit, setFit] = useState(0);
   const [part, setPart] = useState(0);
   const [k, setK] = useState(0);
   // Which time this part was started, so its tab's bar starts again.
   const [run, setRun] = useState(0);
   const [still, setStill] = useState(false);
+  // Paused with its button; picked, once somebody chose a part (it then stays on it).
+  const [paused, setPaused] = useState(false);
+  const [picked, setPicked] = useState(false);
+  // Whether it has played at all, so its bar is still until then.
+  const [started, setStarted] = useState(false);
   useEffect(() => { setStill(reducedMotion()); }, []);
   useEffect(() => {
     const el = wrap.current;
@@ -314,21 +365,25 @@ function GuestDemoStage() {
     setK(still ? PARTS[n].steps.length - 1 : 0);
     setRun((r) => r + 1);
   }, [still]);
+  const choose = useCallback((p: number) => { setPicked(true); go(p); }, [go]);
   useEffect(() => { if (still) setK(PARTS[part].steps.length - 1); }, [still, part]);
-  // The steps, each after the last's time; after a part's last step, the next part.
+  const playing = inView && !still && !paused && !focus;
+  useEffect(() => { if (playing) setStarted(true); }, [playing]);
+  // The steps, each after the last's time; after a part's last step, the
+  // next part, unless somebody picked this one.
+  const steps = PARTS[part].steps;
+  const step = Math.min(k, steps.length - 1);
+  const done = picked && step === steps.length - 1;
   useEffect(() => {
-    if (!seen || still) return undefined;
-    const steps = PARTS[part].steps;
+    if (!playing || done) return undefined;
     const id = window.setTimeout(() => {
       if (k + 1 < steps.length) setK(k + 1);
       else go(part + 1);
-    }, steps[Math.min(k, steps.length - 1)].ms);
+    }, steps[step].ms);
     return () => window.clearTimeout(id);
-  }, [seen, still, part, k, go]);
-  const steps = PARTS[part].steps;
-  const step = Math.min(k, steps.length - 1);
+  }, [playing, done, part, k, step, steps, go]);
   return (
-    <div className="gh-demo" data-guest-h-demo="">
+    <div className="gh-demo" data-guest-h-demo="" onFocus={onFocus} onBlur={onBlur}>
       <figure className="gh-demo-sky" aria-label={t('auth:guest.h.demo.label')}>
         <div ref={wrap} className="gh-demo-fit" style={{ height: fit ? Math.round(STAGE_H * fit) : undefined }}>
           <div className={`gh-ds${fit ? ' is-fit' : ''}`} data-part={part} style={{ transform: `scale(${fit || 1})` }} aria-hidden="true">
@@ -355,25 +410,39 @@ function GuestDemoStage() {
           <span className="gh-demo-n">{step + 1}</span>
           <span key={`${part}-${step}`} className="gh-demo-words">{t(steps[step].cap)}</span>
         </figcaption>
-      </figure>
-      <div className="gh-demo-tabs">
-        <button type="button" className="gh-demo-arrow" aria-label={t('auth:guest.h.demo.prev')} onClick={() => go(part - 1)}>
-          <ChevronLeftIcon className="h-3.5 w-3.5 rtl:-scale-x-100" aria-hidden="true" />
-        </button>
-        <div className="gh-demo-parts">
-          {PARTS.map((p, i) => (
-            <button key={p.label} type="button" className="gh-demo-part" aria-pressed={i === part} onClick={() => go(i)}>
-              <span className="gh-demo-bar">
-                {i === part ? <span key={run} className={`gh-demo-fill${seen && !still ? ' is-playing' : ''}`} style={{ animationDuration: `${total(i)}ms` }} /> : null}
-              </span>
-              <span>{t(p.label)}</span>
-            </button>
-          ))}
+        <div className="gh-demo-tabs">
+          <button type="button" className="gh-demo-arrow" aria-label={t('auth:guest.h.demo.prev')} onClick={() => choose(part - 1)}>
+            <ChevronLeftIcon className="h-3.5 w-3.5 rtl:-scale-x-100" aria-hidden="true" />
+          </button>
+          <div className="gh-demo-parts">
+            {PARTS.map((p, i) => (
+              <button key={p.label} type="button" className="gh-demo-part" aria-pressed={i === part} onClick={() => choose(i)}>
+                <span className="gh-demo-bar">
+                  {i === part ? (
+                    <span
+                      key={run}
+                      className={`gh-demo-fill${started && !still ? ' is-playing' : ''}${playing ? '' : ' is-held'}`}
+                      style={{ animationDuration: `${total(i)}ms` }}
+                    />
+                  ) : null}
+                </span>
+                <span>{t(p.label)}</span>
+              </button>
+            ))}
+          </div>
+          <button type="button" className="gh-demo-arrow" aria-label={t('auth:guest.h.demo.next')} onClick={() => choose(part + 1)}>
+            <ChevronRightIcon className="h-3.5 w-3.5 rtl:-scale-x-100" aria-hidden="true" />
+          </button>
+          {still ? null : (
+            <MotionToggle
+              paused={paused || done}
+              onToggle={() => { if (paused || done) { setPaused(false); setPicked(false); if (done) go(part + 1); } else setPaused(true); }}
+              pauseLabel={t('auth:guest.h.demo.pause')}
+              playLabel={t('auth:guest.h.demo.play')}
+            />
+          )}
         </div>
-        <button type="button" className="gh-demo-arrow" aria-label={t('auth:guest.h.demo.next')} onClick={() => go(part + 1)}>
-          <ChevronRightIcon className="h-3.5 w-3.5 rtl:-scale-x-100" aria-hidden="true" />
-        </button>
-      </div>
+      </figure>
     </div>
   );
 }
@@ -382,20 +451,26 @@ function GuestDemoStage() {
 function GuestDemoCards() {
   const t = useMessages('auth');
   const track = useRef<HTMLDivElement>(null);
-  const seen = useSeen(track);
+  const inView = useInView(track);
+  const { focus, onFocus, onBlur } = useKeyFocus();
   const [at, setAt] = useState(0);
-  const [round, setRound] = useState(0);
+  const [still, setStill] = useState(false);
+  const [paused, setPaused] = useState(false);
+  // Once somebody moves the cards themselves (a dot or a swipe), they stay put.
+  const [picked, setPicked] = useState(false);
+  useEffect(() => { setStill(reducedMotion()); }, []);
   const show = useCallback((i: number) => {
     const el = track.current;
     const card = el?.children[i] as HTMLElement | undefined;
     if (!el || !card) return;
     el.scrollTo({ left: card.offsetLeft - el.offsetLeft, behavior: reducedMotion() ? 'auto' : 'smooth' });
   }, []);
+  const playing = inView && !still && !paused && !picked && !focus;
   useEffect(() => {
-    if (!seen || reducedMotion()) return undefined;
-    const id = window.setInterval(() => show((at + 1) % PARTS.length), 3500);
-    return () => window.clearInterval(id);
-  }, [seen, at, round, show]);
+    if (!playing) return undefined;
+    const id = window.setTimeout(() => show((at + 1) % PARTS.length), 3500);
+    return () => window.clearTimeout(id);
+  }, [playing, at, show]);
   const onScroll = () => {
     const el = track.current;
     if (!el) return;
@@ -403,9 +478,10 @@ function GuestDemoCards() {
     const i = Math.round(Math.abs(el.scrollLeft) / (w + 12));
     if (i !== at) setAt(Math.max(0, Math.min(PARTS.length - 1, i)));
   };
+  const held = paused || picked;
   return (
-    <div className="gh-demo-phone" data-guest-h-demo-cards="">
-      <div ref={track} className="gh-dc-track" onScroll={onScroll}>
+    <div className="gh-demo-phone" data-guest-h-demo-cards="" onFocus={onFocus} onBlur={onBlur}>
+      <div ref={track} className="gh-dc-track" onScroll={onScroll} onPointerDown={() => setPicked(true)}>
         {PARTS.map((p, i) => (
           <figure key={p.label} className={`gh-dc gh-dc-${i + 1}`}>
             <div className="gh-dc-pane" aria-hidden="true">
@@ -451,9 +527,18 @@ function GuestDemoCards() {
             className="gh-dc-dot"
             aria-label={t(p.label)}
             aria-pressed={i === at}
-            onClick={() => { show(i); setRound((r) => r + 1); }}
+            onClick={() => { setPicked(true); show(i); }}
           />
         ))}
+        {still ? null : (
+          <MotionToggle
+            className="gh-dc-motion"
+            paused={held}
+            onToggle={() => { if (held) { setPaused(false); setPicked(false); } else setPaused(true); }}
+            pauseLabel={t('auth:guest.h.demo.pause')}
+            playLabel={t('auth:guest.h.demo.play')}
+          />
+        )}
       </div>
     </div>
   );

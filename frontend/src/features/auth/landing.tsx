@@ -1922,7 +1922,11 @@ export function LandingScreen() {
     <main
       ref={rootRef}
       id="auth-landing-screen"
-      data-guest-h={guestHome ? '' : undefined}
+      // Never in the prerender: hydration keeps an attribute it does not
+      // expect, so a prerendered mark would stay on /communities, /changelog
+      // and an invite, whose bar is not H's. Set once revealed, only while
+      // the signed-out Home itself is drawn.
+      data-guest-h={mounted && guestHome ? '' : undefined}
       className="hidden fixed inset-0 z-40 bg-white dark:bg-zinc-950 flex flex-col"
     >
       {mounted ? (

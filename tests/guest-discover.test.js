@@ -1251,3 +1251,34 @@ test('a search leads with the community named what was typed, the loose matches 
     'the exact name leads the description-only match, which is still shown');
   assert.deepEqual(cardsOf(draw('fres')), ['game-corner', 'fresh-one'], 'a partial query with no exact name keeps the sort');
 });
+
+test('the H bar is the signed-out Home\'s alone: never in the prerender, set once revealed, and not on /communities, /changelog or an invite', () => {
+  // Hydration keeps an attribute it does not expect, so a prerendered mark
+  // stayed on every other landing page and painted H's blue bar there.
+  const html = fs.readFileSync(path.join(__dirname, '..', 'public/index.html'), 'utf8');
+  const main = html.match(/<main[^>]*id="auth-landing-screen"[^>]*>/);
+  assert.ok(main, 'the landing is in the shell');
+  assert.doesNotMatch(main[0], /data-guest-h/);
+  const src = read(LANDING);
+  assert.match(src, /data-guest-h=\{mounted && guestHome \? '' : undefined\}/);
+  assert.match(src, /const guestHome = guestTop && !guestProject && !linkPending && !groupsPage && !changelogPage;/);
+  // The bar's look keys on it: every H rule of the bar names it.
+  const css = read('public/css/app.css');
+  assert.ok(css.includes('html:root #auth-landing-screen[data-guest-h] #landing-header#landing-header {'));
+});
+
+test('every moving piece has a Pause / Play button, holds under keyboard focus, and stops moving on once a part is picked (WCAG 2.2.2)', () => {
+  const demo = read('frontend/src/features/guest/guest-demo.tsx');
+  const home = read('frontend/src/features/guest/guest-home.tsx');
+  assert.equal((demo.match(/<MotionToggle/g) || []).length, 2, 'the demo and its phone cards');
+  assert.equal((home.match(/<MotionToggle/g) || []).length, 1, 'the wheel');
+  for (const id of ['demo.pause', 'demo.play', 'wheel.pause', 'wheel.play']) assert.ok(message(`auth:guest.h.${id}`));
+  assert.match(demo, /const playing = inView && !still && !paused && !focus;/);
+  assert.match(demo, /const playing = inView && !still && !paused && !picked && !focus;/);
+  assert.match(demo, /document\.addEventListener\('visibilitychange', update\)/, 'a hidden tab stops it');
+  assert.match(demo, /const done = picked && step === steps\.length - 1;/, 'a picked part plays and stays');
+  assert.match(home, /const goal = hover \|\| hold\.current \? 0 : 1;/);
+  // Reduced motion: still, and no button.
+  assert.equal((demo.match(/\{still \? null : \(/g) || []).length, 2);
+  assert.match(home, /\{still \? null : \(/);
+});

@@ -37667,10 +37667,14 @@ html:root #auth-landing-screen[data-guest-h] [data-guest-h] [data-home-join-kind
 html:root #auth-landing-screen[data-guest-h] [data-guest-h] #guest-open-apps > .home-h-rail { padding-top: 4px; }
 html:root.dark #auth-landing-screen[data-guest-h] .app-icon-tile[data-icon="emoji"] { background: var(--dark-cream-fill); }
 .home-h-split-solo { grid-template-columns: minmax(0, 1fr) !important; }
-/* Most active this week and the month's figures: the menu's from 860px, under More apps before it. */
+/* Most active this week and the month's figures: the menu's from 860px. */
 @media (min-width: 860px) {
   html:root #auth-landing-screen[data-guest-h] [data-guest-h] .home-h-aside { display: none; }
   html:root #auth-landing-screen[data-guest-h] [data-guest-h] .home-h-split { grid-template-columns: minmax(0, 1fr); }
+}
+/* Under 860px the people box alone sits under More apps, as H draws it. */
+@media (max-width: 859.98px) {
+  html:root #auth-landing-screen[data-guest-h] [data-guest-h] .home-h-aside > :not([data-home-h-people]) { display: none; }
 }
 /* A phone, as H draws it there: "1–8 of 238" at the heading's end in place
    of the sort, the list's foot "Show more apps →" (open-apps.tsx `visitor`). */
@@ -37735,11 +37739,29 @@ html:root.dark #auth-landing-screen[data-guest-h] .gh-wiki-app { color: var(--da
 .gh-demo-fit { position: relative; width: 100%; aspect-ratio: 960 / 540; overflow: hidden; border-radius: 16px; box-shadow: 0 0 0 1px rgb(18 26 14 / 0.16), 0 26px 50px -30px rgb(18 26 14 / 0.6); }
 .gh-ds {
   position: absolute; left: 0; top: 0; width: 960px; height: 540px; transform-origin: 0 0; opacity: 0; direction: ltr;
-  background: #4a80d9; color: #111111; font-family: var(--gh-font); font-size: 14px; line-height: 1.35; text-align: left; letter-spacing: -0.005em;
+  background: var(--ds-side); color: var(--ds-ink); font-family: var(--gh-font); font-size: 14px; line-height: 1.35; text-align: left; letter-spacing: -0.005em;
 }
 .gh-ds.is-fit { opacity: 1; }
 .gh-ds *, .gh-ds *::before, .gh-ds *::after { box-sizing: border-box; }
-html:root.dark .gh-ds, html:root.dark .gh-dc-pane { filter: brightness(0.86); }
+/* The window's own inks: the light app's, and in the dark the dark app's,
+   so the picture is darker without going grey. The Best Color app keeps its
+   own palette (it turns dark in part 4), a little dimmed. */
+.gh-ds, .gh-dc-screen {
+  --ds-ink: #111111; --ds-soft: #333333; --ds-mut: #666666; --ds-card: #ffffff; --ds-fill: #f0f0f0; --ds-line: #e4e4e4;
+  --ds-side: #4a80d9; --ds-main: radial-gradient(120% 80% at 85% 0%, #fdf6d8 0%, rgb(253 246 216 / 0) 60%), #fcfbf1;
+}
+html:root.dark .gh-ds, html:root.dark .gh-dc-screen {
+  --ds-ink: var(--dark-ink); --ds-soft: rgb(255 254 234 / 0.78); --ds-mut: rgb(255 254 234 / 0.6); --ds-card: #24242d; --ds-fill: #31313b;
+  --ds-line: rgb(255 254 234 / 0.12); --ds-side: #2d5596; --ds-main: radial-gradient(120% 80% at 85% 0%, rgb(255 238 111 / 0.07) 0%, rgb(255 238 111 / 0) 60%), #1a1a21;
+}
+html:root.dark .gh-ds .gh-bc, html:root.dark .gh-dc-tiles { filter: brightness(0.88); }
+html:root.dark .gh-dc-1 .gh-dc-pane { background: linear-gradient(180deg, #2f5f8c, #1f3550); }
+html:root.dark .gh-dc-2 .gh-dc-pane { background: linear-gradient(180deg, #4d6e40, #2a3a24); }
+html:root.dark .gh-dc-3 .gh-dc-pane { background: linear-gradient(180deg, #7d6d28, #3d3618); }
+html:root.dark .gh-dc-4 .gh-dc-pane { background: linear-gradient(180deg, #7c4a5c, #3e2630); }
+html:root.dark .gh-dc-screen { box-shadow: 0 -6px 24px -10px rgb(0 0 0 / 0.6); }
+html:root.dark :is(.gh-ds-side-row.is-lit, .gh-ds-side-sub.is-lit, .gh-ds-post.is-on, .gh-ds-yes.is-on, .gh-ds-approved, .gh-ds-status-ico.is-live, .gh-dc-votes > .is-yes) { color: #111111; }
+html:root.dark :is(.gh-ds-yes:not(.is-on), .gh-ds-no, .gh-dc-votes > span:not(.is-yes)) { box-shadow: inset 0 0 0 1px rgb(255 254 234 / 0.35); }
 .gh-ds-side { position: absolute; left: 0; top: 0; bottom: 0; width: 170px; padding: 16px 10px; display: flex; flex-direction: column; gap: 4px; color: #ffffff; font-size: 13px; font-weight: 600; }
 .gh-ds-side-logo {
   display: block; width: 104px; height: 22px; margin: 0 0 12px 8px; background: #ffffff;
@@ -37747,19 +37769,19 @@ html:root.dark .gh-ds, html:root.dark .gh-dc-pane { filter: brightness(0.86); }
   mask: url('/brand/homeroom-logotype-black.png') left center / contain no-repeat;
 }
 .gh-ds-side-row { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border-radius: 9px; transition: background 0.4s, color 0.4s; }
-.gh-ds-side-row.is-lit, .gh-ds-side-sub.is-lit { background: #ffee6f; color: #111111; }
+.gh-ds-side-row.is-lit, .gh-ds-side-sub.is-lit { background: #ffee6f; color: var(--ds-ink); }
 .gh-ds-side-row .gh-bc-logo { width: 18px; height: 18px; }
 .gh-ds-side-cap { margin: 12px 0 2px 10px; font-size: 10px; letter-spacing: 0.09em; text-transform: uppercase; opacity: 0.75; }
 .gh-ds-side-sub { display: flex; align-items: center; height: 26px; margin-inline-start: 26px; padding: 0 10px; border-radius: 8px; font-size: 12.5px; font-weight: 500; }
 .gh-ds-side-sub[hidden] { display: none; }
 .gh-ds-main {
   position: absolute; left: 170px; top: 0; right: 0; bottom: 0; border-radius: 22px 0 0 22px; overflow: hidden;
-  background: radial-gradient(120% 80% at 85% 0%, #fdf6d8 0%, rgb(253 246 216 / 0) 60%), #fcfbf1;
+  background: var(--ds-main);
 }
 .gh-ds-top { position: relative; height: 48px; display: flex; align-items: center; gap: 9px; padding: 0 20px; border-bottom: 1px solid rgb(0 0 0 / 0.06); font-size: 15px; }
 .gh-ds-scene { position: absolute; left: 0; right: 0; top: 48px; bottom: 0; animation: gh-fade 0.4s ease backwards; }
 @keyframes gh-fade { from { opacity: 0; } }
-.gh-ds-card { position: absolute; background: #ffffff; border-radius: 20px; box-shadow: 0 24px 50px -28px rgb(10 30 60 / 0.5), 0 0 0 1px rgb(0 0 0 / 0.05); }
+.gh-ds-card { position: absolute; background: var(--ds-card); border-radius: 20px; box-shadow: 0 24px 50px -28px rgb(10 30 60 / 0.5), 0 0 0 1px rgb(0 0 0 / 0.05); }
 .gh-ds-fx { opacity: 0; transform: translateY(8px); transition: opacity 0.45s ease, transform 0.55s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .gh-ds-fx.is-on { opacity: 1; transform: none; }
 .gh-ds-out { transition: opacity 0.35s; }
@@ -37779,42 +37801,42 @@ html:root.dark .gh-ds, html:root.dark .gh-dc-pane { filter: brightness(0.86); }
     var(--face-bg);
 }
 .gh-bc-logo { display: inline-block; flex: none; width: 24px; height: 24px; border-radius: 50%; background: conic-gradient(#ff5a5f, #ffd23f, #3ee07a, #1fa2ff, #8a5cff, #ff5a5f); }
-.gh-ds-chip { display: inline-flex; align-items: center; height: 32px; padding: 0 14px; border-radius: 16px; background: #ffffff; box-shadow: inset 0 0 0 1px #e1e1e1; font-size: 13px; white-space: nowrap; }
+.gh-ds-chip { display: inline-flex; align-items: center; height: 32px; padding: 0 14px; border-radius: 16px; background: var(--ds-card); box-shadow: inset 0 0 0 1px var(--ds-line); font-size: 13px; white-space: nowrap; }
 /* Part 1: the chat with Homeroom bot, then the app it built. */
 .gh-ds-chat { left: 24px; top: 18px; width: 400px; height: 456px; }
-.gh-ds-chat-head { display: flex; align-items: center; gap: 10px; height: 54px; padding: 0 14px; border-bottom: 1px solid #efefef; }
+.gh-ds-chat-head { display: flex; align-items: center; gap: 10px; height: 54px; padding: 0 14px; border-bottom: 1px solid var(--ds-line); }
 .gh-ds-chat-head b { display: block; font-size: 14px; }
-.gh-ds-chat-head small { display: block; font-size: 11px; color: #6b6b6b; }
+.gh-ds-chat-head small { display: block; font-size: 11px; color: var(--ds-mut); }
 .gh-ds-ask { position: absolute; left: 0; right: 0; top: 92px; display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
 .gh-ds-ask > b { font-size: 18px; }
-.gh-ds-ask > span:nth-child(2) { margin-bottom: 10px; font-size: 12.5px; color: #666666; }
+.gh-ds-ask > span:nth-child(2) { margin-bottom: 10px; font-size: 12.5px; color: var(--ds-mut); }
 .gh-ds-mine { position: absolute; right: 14px; top: 70px; display: flex; align-items: flex-start; gap: 8px; max-width: 300px; }
 .gh-ds-mine > span:first-child { padding: 8px 12px; border-radius: 14px 4px 14px 14px; background: #3c7bd8; color: #ffffff; font-size: 13px; }
 .gh-ds-reply { position: absolute; left: 14px; right: 14px; top: 136px; display: flex; gap: 10px; font-size: 13px; line-height: 1.45; transition-delay: 0.4s; }
 .gh-ds-reply b { display: block; font-size: 12px; }
 .gh-ds-chat .gh-ds-status { left: 50px; top: 222px; width: 334px; transition-delay: 0.8s; }
 .gh-ds-open { position: absolute; left: 50px; top: 322px; display: inline-flex; align-items: center; height: 32px; padding: 0 14px; border-radius: 16px; background: #111111; color: #fffeea; font-size: 12.5px; font-weight: 600; }
-.gh-ds-input { position: absolute; left: 14px; right: 14px; bottom: 14px; height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 6px 0 16px; border-radius: 22px; background: #ffffff; box-shadow: inset 0 0 0 1.5px #dcdcdc; transition: box-shadow 0.3s; }
+.gh-ds-input { position: absolute; left: 14px; right: 14px; bottom: 14px; height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 6px 0 16px; border-radius: 22px; background: var(--ds-card); box-shadow: inset 0 0 0 1.5px var(--ds-line); transition: box-shadow 0.3s; }
 .gh-ds-input.is-focus { box-shadow: inset 0 0 0 2px #3c7bd8, 0 0 0 4px rgb(60 123 216 / 0.14); }
-.gh-ds-plus { font-size: 18px; color: #555555; }
+.gh-ds-plus { font-size: 18px; color: var(--ds-mut); }
 .gh-ds-type { display: inline-block; max-width: 0; overflow: hidden; white-space: nowrap; vertical-align: bottom; }
 .gh-ds-type.is-on { max-width: 360px; transition: max-width 2.2s steps(48, end); }
 .gh-ds-input .gh-ds-type { font-size: 13px; }
-.gh-ds-ph { font-size: 13px; color: #8a8a8a; }
+.gh-ds-ph { font-size: 13px; color: var(--ds-mut); }
 .gh-ds-ph[hidden] { display: none; }
 .gh-ds-send { margin-inline-start: auto; flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: #c9c9c9; color: #ffffff; font-weight: 700; transition: background 0.3s, box-shadow 0.3s; }
 .gh-ds-send.is-on { background: #2f6fdc; }
 .gh-ds-send.is-hit, .gh-ds-suggest.is-hit, .gh-ds-yes.is-hit { box-shadow: 0 0 0 3px rgb(47 111 220 / 0.55); }
-.gh-ds-status { position: absolute; height: 88px; border-radius: 14px; background: #ffffff; box-shadow: inset 0 0 0 1px #e6e6e6; }
+.gh-ds-status { position: absolute; height: 88px; border-radius: 14px; background: var(--ds-card); box-shadow: inset 0 0 0 1px var(--ds-line); }
 .gh-ds-status-ico { position: absolute; left: 14px; top: 14px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; background: #3c7bd8; font-size: 14px; font-weight: 700; }
-.gh-ds-status-ico.is-live { background: #b5d79f; color: #111111; }
+.gh-ds-status-ico.is-live { background: #b5d79f; color: var(--ds-ink); }
 .gh-ds-spin { width: 14px; height: 14px; border-radius: 50%; border: 2.5px solid rgb(255 255 255 / 0.45); border-top-color: #ffffff; animation: gh-spin 0.8s linear infinite; }
 @keyframes gh-spin { to { transform: rotate(360deg); } }
-.gh-ds-status-k { position: absolute; left: 56px; top: 12px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: #555555; }
+.gh-ds-status-k { position: absolute; left: 56px; top: 12px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ds-mut); }
 .gh-ds-status-t { position: absolute; left: 56px; top: 27px; font-size: 14.5px; }
-.gh-ds-status-l { position: absolute; left: 56px; top: 47px; font-size: 12px; color: #666666; }
+.gh-ds-status-l { position: absolute; left: 56px; top: 47px; font-size: 12px; color: var(--ds-mut); }
 .gh-ds-segs { position: absolute; left: 56px; top: 70px; display: flex; gap: 5px; }
-.gh-ds-segs > span { width: 46px; height: 5px; border-radius: 3px; background: #e4e4e4; transition: background 0.5s; }
+.gh-ds-segs > span { width: 46px; height: 5px; border-radius: 3px; background: var(--ds-fill); transition: background 0.5s; }
 .gh-ds-segs > .is-on { background: #3c7bd8; }
 .gh-ds-segs > .is-live { background: #8cc56f; }
 .gh-ds-ghost { position: absolute; left: 450px; top: 18px; width: 316px; height: 456px; padding: 22px; border-radius: 22px; background: rgb(255 255 255 / 0.4); box-shadow: inset 0 0 0 2px rgb(255 255 255 / 0.75); }
@@ -37858,32 +37880,32 @@ html:root.dark .gh-ds, html:root.dark .gh-dc-pane { filter: brightness(0.86); }
 .gh-bc-track > span { display: block; height: 100%; border-radius: 3px; background: var(--c); transition: width 0.6s; }
 .gh-bc-p { width: 32px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 /* Part 2: Suggest, a pin, the words, then the change on its way to a vote. */
-.gh-ds-tool { position: absolute; left: 20px; right: 20px; top: -42px; z-index: 5; display: flex; align-items: center; height: 36px; padding: 0 16px; border-radius: 18px; background: #ffffff; box-shadow: 0 10px 30px -12px rgb(0 0 0 / 0.35); color: #2d6fd6; font-size: 13px; font-weight: 600; }
+.gh-ds-tool { position: absolute; left: 20px; right: 20px; top: -42px; z-index: 5; display: flex; align-items: center; height: 36px; padding: 0 16px; border-radius: 18px; background: var(--ds-card); box-shadow: 0 10px 30px -12px rgb(0 0 0 / 0.35); color: #2d6fd6; font-size: 13px; font-weight: 600; }
 .gh-ds-suggest { position: absolute; right: 20px; top: -37px; display: inline-flex; align-items: center; height: 26px; padding: 0 12px; border-radius: 13px; background: #e6effc; color: #2d6fd6; font-size: 13px; font-weight: 600; transition: box-shadow 0.3s; }
-.gh-ds-pin { position: absolute; left: 238px; top: 152px; z-index: 4; width: 30px; height: 30px; border-radius: 50% 50% 50% 4px; background: #ffffff; box-shadow: 0 0 0 2.5px #2f6fdc, 0 4px 10px rgb(0 0 0 / 0.25); }
+.gh-ds-pin { position: absolute; left: 238px; top: 152px; z-index: 4; width: 30px; height: 30px; border-radius: 50% 50% 50% 4px; background: var(--ds-card); box-shadow: 0 0 0 2.5px #2f6fdc, 0 4px 10px rgb(0 0 0 / 0.25); }
 .gh-ds-note { left: 380px; top: 26px; width: 390px; height: 196px; padding: 14px 16px; }
-.gh-ds-note-to { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #666666; }
-.gh-ds-note-to > span { padding: 3px 10px; border-radius: 12px; background: #ececec; color: #111111; font-weight: 600; }
+.gh-ds-note-to { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--ds-mut); }
+.gh-ds-note-to > span { padding: 3px 10px; border-radius: 12px; background: var(--ds-fill); color: var(--ds-ink); font-weight: 600; }
 .gh-ds-note-say { min-height: 24px; margin-top: 16px; font-size: 15px; }
 .gh-ds-note-say .gh-ds-type.is-on { transition-delay: 0.4s; }
-.gh-ds-note-title { display: flex; align-items: center; gap: 10px; height: 34px; margin-top: 14px; padding: 0 10px; border-radius: 9px; background: #f0f0f0; font-size: 12.5px; }
+.gh-ds-note-title { display: flex; align-items: center; gap: 10px; height: 34px; margin-top: 14px; padding: 0 10px; border-radius: 9px; background: var(--ds-fill); font-size: 12.5px; }
 .gh-ds-post { position: absolute; right: 16px; bottom: 14px; display: grid; place-items: center; width: 62px; height: 32px; border-radius: 16px; background: #fbf4cf; color: #9a9270; box-shadow: inset 0 0 0 1px #e8dfa8; font-size: 13px; font-weight: 700; transition: background 0.3s, color 0.3s, box-shadow 0.3s; }
-.gh-ds-post.is-on { background: #ffee6f; color: #111111; box-shadow: inset 0 0 0 1.5px #111111; }
+.gh-ds-post.is-on { background: #ffee6f; color: var(--ds-ink); box-shadow: inset 0 0 0 1.5px #111111; }
 .gh-ds-status-b { left: 380px; top: 246px; width: 390px; box-shadow: 0 18px 40px -16px rgb(0 0 0 / 0.4), 0 0 0 1px rgb(0 0 0 / 0.05); }
 .gh-ds-status-b .gh-ds-segs > span { width: 52px; }
 /* Part 3: the change's page and its votes. */
 .gh-ds-change { left: 24px; top: 18px; width: 400px; height: 456px; padding: 20px; }
 .gh-ds-change-head { display: flex; align-items: center; gap: 12px; }
 .gh-ds-change-head .gh-bc-logo { width: 40px; height: 40px; }
-.gh-ds-change-head small { display: block; font-size: 11.5px; color: #555555; }
-.gh-ds-change-head em { margin-inline-start: 4px; padding: 1px 8px; border-radius: 10px; box-shadow: inset 0 0 0 1px #cccccc; font-style: normal; color: #111111; }
+.gh-ds-change-head small { display: block; font-size: 11.5px; color: var(--ds-mut); }
+.gh-ds-change-head em { margin-inline-start: 4px; padding: 1px 8px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--ds-line); font-style: normal; color: var(--ds-ink); }
 .gh-ds-change-head b { display: block; font-size: 19px; }
-.gh-ds-change > p { margin: 12px 0 14px; font-size: 13px; color: #333333; }
+.gh-ds-change > p { margin: 12px 0 14px; font-size: 13px; color: var(--ds-soft); }
 .gh-ds-ba { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .gh-ds-ba > span { display: flex; flex-direction: column; gap: 6px; }
-.gh-ds-ba small, .gh-ds-cap { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #777777; }
+.gh-ds-ba small, .gh-ds-cap { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ds-mut); }
 .gh-ds-ba small.is-after { color: #2d6fd6; }
-.gh-ds-thumb { display: flex; gap: 6px; height: 120px; padding: 10px; border-radius: 12px; background: #ffffff; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.08); }
+.gh-ds-thumb { display: flex; gap: 6px; height: 120px; padding: 10px; border-radius: 12px; background: var(--ds-card); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.08); }
 .gh-ds-thumb > i { flex: 1; border-radius: 9px; background: #b8ef2a; }
 .gh-ds-thumb > i + i { background: #6c4bff; }
 .gh-ds-thumb.is-dark { background: #0e0e13; box-shadow: 0 0 0 2px #3c7bd8; }
@@ -37892,9 +37914,9 @@ html:root.dark .gh-ds, html:root.dark .gh-dc-pane { filter: brightness(0.86); }
 .gh-ds-checks > span { display: inline-flex; align-items: center; height: 26px; padding: 0 10px; border-radius: 13px; background: #eef6ea; color: #2f6b20; font-size: 12px; font-weight: 600; }
 .gh-ds-vote { left: 444px; top: 18px; width: 322px; height: 456px; padding: 20px; display: flex; flex-direction: column; align-items: flex-start; }
 .gh-ds-vote-n { margin-top: 4px; font-size: 26px; letter-spacing: -0.02em; }
-.gh-ds-vote-l { font-size: 12px; color: #666666; }
-.gh-ds-bar { align-self: stretch; height: 7px; margin: 10px 0 12px; border-radius: 4px; background: #e8e8e8; overflow: hidden; }
-.gh-ds-bar > span { display: block; height: 100%; background: #111111; transition: width 0.7s cubic-bezier(0.3, 1.2, 0.5, 1); }
+.gh-ds-vote-l { font-size: 12px; color: var(--ds-mut); }
+.gh-ds-bar { align-self: stretch; height: 7px; margin: 10px 0 12px; border-radius: 4px; background: var(--ds-fill); overflow: hidden; }
+.gh-ds-bar > span { display: block; height: 100%; background: var(--ds-ink); transition: width 0.7s cubic-bezier(0.3, 1.2, 0.5, 1); }
 .gh-ds-pair { display: flex; gap: 8px; }
 .gh-ds-yes, .gh-ds-no { display: inline-flex; align-items: center; height: 36px; padding: 0 16px; border-radius: 18px; box-shadow: inset 0 0 0 1px #121a0e; font-size: 13.5px; font-weight: 600; transition: background 0.3s, box-shadow 0.3s; }
 .gh-ds-yes.is-on { background: #a9cf97; }
@@ -37903,7 +37925,7 @@ html:root.dark .gh-ds, html:root.dark .gh-dc-pane { filter: brightness(0.86); }
 .gh-ds-voter { align-self: stretch; display: flex; align-items: center; gap: 10px; height: 36px; font-size: 13px; }
 .gh-ds-vs { position: relative; margin-inline-start: auto; height: 22px; min-width: 96px; font-size: 12px; font-weight: 600; }
 .gh-ds-vs > i, .gh-ds-vs > em { position: absolute; right: 0; top: 0; height: 22px; padding: 0 9px; border-radius: 11px; display: flex; align-items: center; font-style: normal; white-space: nowrap; transition: opacity 0.35s, transform 0.45s cubic-bezier(0.3, 1.6, 0.5, 1); }
-.gh-ds-vs > i { background: #f1f1f1; color: #888888; }
+.gh-ds-vs > i { background: var(--ds-fill); color: var(--ds-mut); }
 .gh-ds-vs > em { background: #e8f3e2; color: #2f6b20; opacity: 0; transform: scale(0.6); }
 .gh-ds-vs.is-on > i { opacity: 0; }
 .gh-ds-vs.is-on > em { opacity: 1; transform: none; }
@@ -37912,15 +37934,15 @@ html:root.dark .gh-ds, html:root.dark .gh-dc-pane { filter: brightness(0.86); }
 .gh-ds-live-ico { position: absolute; left: 18px; top: 18px; width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: #111111; color: #ffffff; font-size: 18px; }
 .gh-ds-live > small { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: 0.09em; text-transform: uppercase; color: #3e8a2a; }
 .gh-ds-live > b { display: block; font-size: 17px; }
-.gh-ds-live > span { display: block; font-size: 12.5px; color: #666666; }
+.gh-ds-live > span { display: block; font-size: 12.5px; color: var(--ds-mut); }
 .gh-ds-faces { display: flex !important; margin-top: 10px; }
 .gh-ds-faces > .gh-face { width: 26px; height: 26px; margin-inline-end: -6px; }
 .gh-ds-talk { left: 380px; top: 172px; width: 386px; height: 302px; padding: 16px; transition-delay: 0.2s; }
 .gh-ds-talk > b { display: block; font-size: 14px; }
-.gh-ds-talk > small { display: block; padding-bottom: 10px; border-bottom: 1px solid #eeeeee; font-size: 12px; color: #777777; }
-.gh-ds-msg { display: flex; align-items: flex-start; gap: 10px; margin-top: 14px; font-size: 13px; color: #333333; transition-delay: 0.4s; }
+.gh-ds-talk > small { display: block; padding-bottom: 10px; border-bottom: 1px solid var(--ds-line); font-size: 12px; color: var(--ds-mut); }
+.gh-ds-msg { display: flex; align-items: flex-start; gap: 10px; margin-top: 14px; font-size: 13px; color: var(--ds-soft); transition-delay: 0.4s; }
 .gh-ds-msg > .gh-face { width: 30px; height: 30px; }
-.gh-ds-msg b { display: block; font-size: 12.5px; color: #111111; }
+.gh-ds-msg b { display: block; font-size: 12.5px; color: var(--ds-ink); }
 /* direction: logical */
 /* The caption strip, and the four parts under it. */
 .gh-demo-cap {
@@ -37931,7 +37953,7 @@ html:root.dark .gh-ds, html:root.dark .gh-dc-pane { filter: brightness(0.86); }
 .gh-demo-words { animation: gh-cap-in 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
 @keyframes gh-cap-in { from { opacity: 0; transform: translateY(8px); } }
 .gh-demo-words { display: inline-block; }
-.gh-demo-tabs { display: flex; align-items: center; gap: 12px; margin-top: 16px; }
+.gh-demo-tabs { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
 .gh-demo-arrow {
   flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
   background: var(--home-h-arrow-bg); color: var(--home-h-arrow-ink); box-shadow: inset 0 0 0 1px var(--home-h-arrow-line);
@@ -37947,6 +37969,16 @@ html:root.dark .gh-ds, html:root.dark .gh-dc-pane { filter: brightness(0.86); }
 .gh-demo-fill { display: block; height: 100%; background: var(--home-h-ink); transform-origin: left; }
 [dir="rtl"] .gh-demo-fill { transform-origin: right; }
 .gh-demo-fill.is-playing { animation: gh-fill linear forwards; }
+.gh-demo-fill.is-held { animation-play-state: paused; }
+/* Pause / Play on each moving piece (WCAG 2.2.2): a small round button in the
+   arrows' look; on the wheel, at its foot's end, over the cards. */
+.gh-motion {
+  flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+  background: var(--home-h-arrow-bg); color: var(--home-h-arrow-ink); box-shadow: inset 0 0 0 1px var(--home-h-arrow-line);
+}
+.gh-motion:focus-visible { outline: 2px solid var(--gh-sun-ink); outline-offset: 2px; }
+.gh-wheel-motion { position: absolute; inset-inline-end: 12px; bottom: 12px; z-index: 200; width: 32px; height: 32px; }
+.gh-dc-motion { width: 28px; height: 28px; margin-inline-start: 8px; }
 @keyframes gh-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 /* A phone: the four parts as cards in a row, a screen on each. */
 .gh-dc-track {
@@ -37962,15 +37994,15 @@ html:root.dark .gh-ds, html:root.dark .gh-dc-pane { filter: brightness(0.86); }
 .gh-dc-4 .gh-dc-pane { background: linear-gradient(180deg, #f6b8cf, #fbe0ea); }
 .gh-dc-screen {
   display: flex; flex-direction: column; align-items: flex-start; gap: 8px; width: 100%; height: 100%; padding: 16px 14px; box-sizing: border-box; overflow: hidden;
-  border-radius: 18px 18px 0 0; background: #ffffff; box-shadow: 0 -6px 24px -10px rgb(10 30 60 / 0.35); color: #111111; font-size: 12.5px; line-height: 1.35;
+  border-radius: 18px 18px 0 0; background: var(--ds-card); box-shadow: 0 -6px 24px -10px rgb(10 30 60 / 0.35); color: var(--ds-ink); font-size: 12.5px; line-height: 1.35;
 }
 .gh-dc-screen .gh-ds-chip { height: 28px; padding: 0 12px; font-size: 12px; }
 .gh-dc-screen .gh-ds-cap { margin-top: 2px; }
 .gh-dc-screen .gh-ds-thumb { align-self: stretch; height: 100px; }
 .gh-dc-ask { font-size: 15px; }
-.gh-dc-input { align-self: stretch; display: flex; align-items: center; height: 36px; margin-top: auto; margin-bottom: 4px; padding: 0 14px; border-radius: 18px; box-shadow: inset 0 0 0 1.5px #dcdcdc; color: #8a8a8a; }
+.gh-dc-input { align-self: stretch; display: flex; align-items: center; height: 36px; margin-top: auto; margin-bottom: 4px; padding: 0 14px; border-radius: 18px; box-shadow: inset 0 0 0 1.5px var(--ds-line); color: var(--ds-mut); }
 .gh-dc-mine { align-self: flex-end; max-width: 85%; margin-top: 8px; padding: 8px 12px; border-radius: 14px 4px 14px 14px; background: #3c7bd8; color: #ffffff; }
-.gh-dc-reply { display: flex; align-items: flex-start; gap: 8px; color: #333333; }
+.gh-dc-reply { display: flex; align-items: flex-start; gap: 8px; color: var(--ds-soft); }
 .gh-dc-votes { align-self: stretch; display: flex; gap: 6px; margin-top: 4px; }
 .gh-dc-votes > span { flex: 1; display: grid; place-items: center; height: 32px; border-radius: 16px; box-shadow: inset 0 0 0 1px #121a0e; font-weight: 600; }
 .gh-dc-votes > .is-yes { background: #a9cf97; }
@@ -37979,7 +38011,7 @@ html:root.dark .gh-ds, html:root.dark .gh-dc-pane { filter: brightness(0.86); }
 .gh-dc-toast { align-self: center; display: inline-flex; align-items: center; height: 32px; margin-top: auto; margin-bottom: 14px; padding: 0 14px; border-radius: 16px; background: #111111; color: #fffeea; font-weight: 600; }
 .gh-dc-cap { display: flex; align-items: center; gap: 10px; font-size: 0.9375rem; font-weight: 600; color: var(--home-h-ink); }
 .gh-dc-cap > .gh-demo-n { width: 22px; height: 22px; font-size: 0.6875rem; }
-.gh-dc-dots { display: flex; justify-content: center; gap: 2px; margin-top: 10px; }
+.gh-dc-dots { display: flex; justify-content: center; align-items: center; gap: 2px; margin-top: 10px; }
 .gh-dc-dot {
   position: relative; width: 7px; height: 7px; margin: 10px 3px; padding: 0; border: 0; border-radius: 4px; cursor: pointer;
   background: var(--gh-demo-track); transition: width 0.25s;

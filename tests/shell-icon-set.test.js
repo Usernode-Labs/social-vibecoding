@@ -232,10 +232,10 @@ test('the glyphs that do NOT prerender are the ones that render behind state', (
     'M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z',
     // ── The project card's preview loop (11 Nov 2026) ───────────────────
     //
-    // PauseIcon is drawn only once a loop plays, after the island mounts
-    // (features/guest/project-card.tsx), so it never prerenders.
-    'M9 6.5v11',
-    'M15 6.5v11',
+    // PauseIcon was drawn only once a loop played, after the island mounts
+    // (features/guest/project-card.tsx). Since 8 Dec 2026 the signed-out
+    // Home's How it works draws it from the first render, on the demo's
+    // Pause button (features/guest/guest-demo.tsx), so it left this list.
     // ── One Home (#6361) retired Discover's screen and its tab ──────────
     //
     // The rail's Discover tab drew CompassIcon (two paths) in the static
