@@ -1,6 +1,6 @@
 /**
- * Communities to join on the signed-in Home (One Home, #6361): the shared
- * section (./communities-to-join.tsx) over the public directory, less the
+ * Open apps on the signed-in Home (version H, 7 Dec 2026; Communities to
+ * join before, One Home, #6361) over the public directory, less the
  * communities already on this Home, joined or pinned. A card opens the
  * project's page, where Join lives; joining there fires
  * sv:membership-changed, the store reads the pins back, and the card leaves
@@ -17,15 +17,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { useStoreState } from '../../lib/use-store-state';
 import { useVisibility } from '../../lib/visibility-store';
 import type { GuestApp } from '../guest/guest-data';
-import { CommunitiesToJoin, readDirectory } from './communities-to-join';
+import { readDirectory } from './communities-to-join';
+import { gridStore } from './grid-store';
+import { OpenApps } from './open-apps';
 import { homePinsStore } from './home-pins-store';
 import { useSettledHomeQuery } from './use-home-query';
-
-/**
- * What the list leaves out before the pins are known: nothing, so the real
- * list is never drawn without them (join or pin, then the community leaves).
- */
-const EMPTY: ReadonlySet<string> = Object.freeze(new Set<string>());
 
 export function HomeJoin() {
   const pins = useStoreState(homePinsStore);
@@ -68,13 +64,22 @@ export function HomeJoin() {
     ...pins.pins.map((p) => p.slug),
   ]), [pins.joined, pins.pins]);
 
+  // Version H (7 Dec 2026): Home draws the directory as Open apps
+  // (./open-apps.tsx); the Communities page and the landing keep
+  // Communities to join.
+  const grid = useStoreState(gridStore);
+  // The directory is held back until the pins know what to leave out, so a
+  // joined or pinned community never flashes in.
+  const ready = pins.ready ? apps : null;
+  const pool = useMemo(() => (ready ? ready.filter((a) => !exclude.has(a.slug)) : null), [ready, exclude]);
   return (
-    <CommunitiesToJoin
-      apps={pins.ready ? apps : null}
+    <OpenApps
+      apps={pool}
+      all={apps}
       failed={failed}
-      exclude={pins.ready ? exclude : EMPTY}
-      signedIn
       query={query}
+      canCreate={Boolean(grid.ready && grid.create)}
+      onCreate={() => { (window as any).App?.showCreateModal?.(); }}
       onRetry={() => { setApps(null); setAttempt((n) => n + 1); }}
     />
   );

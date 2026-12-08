@@ -415,8 +415,26 @@ function readOnce(): Promise<GuestApp[] | null> {
   }
   return fetch('/api/public/apps?include_wallets=0', init)
     .then((res) => (res.ok ? res.json() : null))
-    .then((body) => (Array.isArray(body?.apps) ? body.apps as GuestApp[] : null))
+    .then((body) => {
+      if (!Array.isArray(body?.apps)) return null;
+      // The month's figures ride the same answer (publicMonthActivity):
+      // kept for Home's people box (./open-apps.tsx), null when left out.
+      const m = body.month;
+      monthActivity = m && typeof m === 'object'
+        ? { changes: Math.max(0, Number(m.changes) || 0), contributors: Math.max(0, Number(m.contributors) || 0) }
+        : null;
+      return body.apps as GuestApp[];
+    })
     .catch(() => null);
+}
+
+/** This month across the public directory: changes voted in and live, and the people who made them. */
+export interface MonthActivity { changes: number; contributors: number }
+
+/** The last read's month figures, or null before a read or when it had none. */
+let monthActivity: MonthActivity | null = null;
+export function directoryMonth(): MonthActivity | null {
+  return monthActivity;
 }
 
 /** Wait between tries. */

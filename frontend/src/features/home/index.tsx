@@ -94,6 +94,7 @@ import { useHomeSearchPlaceholder } from './search-hint';
 import { CreateCompact } from './create-tile';
 import { ChallengesSection } from './panels/sections';
 import { HomeJoin } from './home-join';
+import { HomeFooter } from './home-footer';
 import { HomeCommunityMatches } from './pinned-communities';
 import { HomeSearchMake } from './search-make';
 import { SectionHeading } from './panels/ui';
@@ -490,6 +491,7 @@ export function HomeScreen() {
         */}
         <VerifyCard />
         <HomeJoin />
+        <HomeFooter />
         {/*
             THE "YOU" AREA IS GONE, and Profile did not go with it. A fifth
             area held one row — an avatar, "Profile", "Your points, settings
