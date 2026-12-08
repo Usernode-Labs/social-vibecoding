@@ -18,6 +18,21 @@ const MAX_UNRELEASED_MS = 15 * 60_000;
 const ARGO_WAIT_MS = 6 * 60_000;
 const POLL_MS = 10_000;
 
+// Argo says Unknown when it cannot render the desired state at all, and its
+// comparison revisions may then be missing. On 8 Dec 2026 an infra commit
+// deleted a values file the Application still listed: for 36 minutes every
+// comparison failed, a verified release waited out ARGO_WAIT_MS and failed,
+// and it stayed unpublished until someone re-ran it by hand. Unknown says
+// nothing about the rollout already done. The last sync operation, which must
+// have deployed this exact digest, still succeeded, nothing is queued, and
+// health is still read from the live resources, so a rollout under way still
+// shows as Progressing. A digest promoted but never synced still waits.
+function argoComparison(status, source, digest) {
+  const compared = status?.sync?.revisions?.[source];
+  if (status?.sync?.status === 'Synced') return compared === digest;
+  return status?.sync?.status === 'Unknown' && (!compared || compared === digest);
+}
+
 function argoHasRolledOut(application, repository, digest) {
   const sources = application?.spec?.sources;
   if (!Array.isArray(sources)) return false;
@@ -25,8 +40,8 @@ function argoHasRolledOut(application, repository, digest) {
     entry?.repoURL === `oci://ghcr.io/${repository}` && entry.targetRevision === 'release');
   const status = application?.status;
   return source >= 0 && DIGEST.test(digest)
-    && application.operation == null && status?.sync?.status === 'Synced'
-    && status.health?.status === 'Healthy' && status.sync.revisions?.[source] === digest
+    && application.operation == null && argoComparison(status, source, digest)
+    && status.health?.status === 'Healthy'
     && status.operationState?.phase === 'Succeeded'
     && status.operationState.syncResult?.revisions?.[source] === digest;
 }
@@ -92,7 +107,7 @@ async function chooseRelease(candidate, { previous, tip, compare, peers, jobs, h
 
     const rolledOut = await healthy(active.digest);
     if (rolledOut && (due || !pending || now() - started >= BATCH_WAIT_MS)) {
-      return { publish: true, reason: `Argo CD reports the promoted chart ${active.digest} synced and healthy.` };
+      return { publish: true, reason: `Argo CD reports the promoted chart ${active.digest} deployed and healthy.` };
     }
     if (now() - started >= ARGO_WAIT_MS) {
       throw new Error(`Argo CD did not report the promoted chart ${active.digest} synced and healthy within ${ARGO_WAIT_MS / 60_000} minutes. Inspect the rollout or use a verified manual release to recover.`);
@@ -163,7 +178,11 @@ async function main(env) {
       const application = await getJson(
         'https://argocd.platform.beta.usernodelabs.org/api/v1/applications/social-vibecoding-platform', argoToken
       ).catch(() => null);
-      return argoHasRolledOut(application, repository, digest);
+      const rolledOut = argoHasRolledOut(application, repository, digest);
+      if (rolledOut && application.status.sync.status === 'Unknown') {
+        console.log(`Argo CD cannot compare the platform now (sync status Unknown); its last sync deployed ${digest} and it is healthy.`);
+      }
+      return rolledOut;
     },
   });
   const message = `${decision.publish ? 'Publishing' : 'Skipping'} ${sha}: ${decision.reason}`;
