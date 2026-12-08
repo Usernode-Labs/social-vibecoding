@@ -305,11 +305,15 @@ test('it is a kit modal over the editor, presented the way the editor is', () =>
 });
 
 test('the editor under it is inert, and the step renders after the lifted card', () => {
-  assert.match(SHEET, /id="profile-edit-sheet" ref=\{panelRef\} className=\{CARD_CLASS\} inert=\{cropping\}/);
+  // #7525 added a second step over the editor (the avatar creator), and the
+  // card must be inert under that one too.
+  assert.match(SHEET, /id="profile-edit-sheet" ref=\{panelRef\} className=\{CARD_CLASS\} inert=\{cropping \|\| creatingAvatar\}/);
   const cardAt = SHEET.indexOf('id="profile-edit-sheet"');
   const stepAt = SHEET.indexOf('<AvatarCropDialog');
+  const creatorAt = SHEET.indexOf('<AvatarCreatorDialog');
   const rootEnd = SHEET.lastIndexOf('</div>\n  );\n}');
   assert.ok(cardAt > 0 && stepAt > cardAt && rootEnd > stepAt, 'the last child of #profile-edit-root');
+  assert.ok(creatorAt > 0 && rootEnd > creatorAt, 'the avatar creator is a sibling of the card, not a child');
   assert.match(VIEW, /cropSource=\{state\.cropSource\}/);
 });
 

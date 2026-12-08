@@ -755,6 +755,11 @@
       "id": "invite-link-cleared",
       "sha256": "2c72791da2addc15ad1ff767d44a3239bb2fbb161158883d9affd042c852f4f9",
       "schemaSha256": "bda4ef408155d5117793a2ccf7ea57a9118cf828c8551b2315c10b83d46ef2c8"
+    },
+    {
+      "id": "user-avatar-styles",
+      "sha256": "9d18fd74539569b40c00f1435f7298b84bf4712725fc5e9c89d14c7deb3bda16",
+      "schemaSha256": "530318b9da0e4cbe40ccf6e47962e78a15e4f1da5d3171a2b27e1710f1d0aad4"
     }
   ]
 }

@@ -59,6 +59,7 @@ const accountEmail = require('../services/account-email');
 const accountExport = require('../services/account-export');
 const socialIdentity = require('../services/social-identity');
 const { avatarUrlFor, generatedAvatarUrl } = require('../services/avatar-url');
+const { validateAvatarStyle } = require('../services/avatar-style');
 const {
   buildChallengeRow,
   DONE_EXPR,
@@ -1577,6 +1578,53 @@ function profileRoutes(config) {
         });
       } catch (err) {
         log.error('profile', 'Avatar delete failed', {
+          userId: req.user.id, err: err.message,
+        });
+        return res.status(500).json({ error: 'Internal server error' });
+      }
+    }
+  );
+
+  // ── GET / PUT /api/me/avatar-style ───────────────────────────────────
+  //
+  // The avatar creator's own record (#7525): the six parts a person chose,
+  // used only so the step reopens on the face they made last. The picture
+  // itself is the uploaded PNG (POST /api/me/avatar), so nothing here is
+  // drawn on the server. `{ style: null }` means no avatar was ever made.
+  router.get('/api/me/avatar-style', requireUser, async (req, res) => {
+    try {
+      const { rows } = await pool.query(
+        'SELECT style FROM user_avatar_styles WHERE user_id = $1', [req.user.id]
+      );
+      return res.json({ style: rows[0] ? rows[0].style : null });
+    } catch (err) {
+      log.error('profile', 'Avatar style read failed', {
+        userId: req.user.id, err: err.message,
+      });
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
+  router.put(
+    '/api/me/avatar-style',
+    requireUser,
+    profileWriteLimiter,
+    sameOriginBrowserOnly,
+    async (req, res) => {
+      const verdict = validateAvatarStyle(req.body);
+      if (!verdict.ok) return res.status(400).json({ error: verdict.error });
+      try {
+        const { rows } = await pool.query(
+          `INSERT INTO user_avatar_styles (user_id, style)
+           VALUES ($1, $2::jsonb)
+           ON CONFLICT (user_id) DO UPDATE
+             SET style = EXCLUDED.style, updated_at = NOW()
+           RETURNING style`,
+          [req.user.id, JSON.stringify(verdict.style)]
+        );
+        return res.json({ style: rows[0].style });
+      } catch (err) {
+        log.error('profile', 'Avatar style save failed', {
           userId: req.user.id, err: err.message,
         });
         return res.status(500).json({ error: 'Internal server error' });

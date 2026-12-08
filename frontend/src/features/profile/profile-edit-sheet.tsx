@@ -115,6 +115,8 @@ import { returnKeyHandler } from '../../lib/return-to-next';
 import { useSheet } from '../../lib/sheet';
 import type { CropRect } from './avatar-crop';
 import { AvatarCropDialog, type CropSource } from './avatar-crop-dialog';
+import { AvatarCreatorDialog } from './avatar-creator-dialog';
+import { avatarPng, type AvatarStyle } from './avatar-builder';
 import { cleanDisplayName, displayNameProblem } from './display-name';
 import { Profile } from './profile.js';
 import { PublicProfileCard } from './public-profile-card';
@@ -319,6 +321,7 @@ export function ProfileEditSheet({
   });
   const fileRef = useRef<HTMLInputElement | null>(null);
   const chooseRef = useRef<HTMLButtonElement | null>(null);
+  const createAvatarRef = useRef<HTMLButtonElement | null>(null);
 
   // What Back left behind the last time, if anything (QA 2026-09-24 Q16):
   // see Profile._draft. Taken once, by the opening render.
@@ -347,6 +350,14 @@ export function ProfileEditSheet({
   // A generated picture is not a photo to remove; only a real upload is (#7135).
   const [showRemove, setShowRemove] = useState(!!user.hasPhoto);
 
+  // #7525: the avatar creator's step and what it staged. `avatarStyle` is the
+  // face Use avatar accepted, kept so Save can remember its parts and dropped
+  // when a different picture is staged instead.
+  const [creatingAvatar, setCreatingAvatar] = useState(false);
+  const [creatorStyle, setCreatorStyle] = useState<AvatarStyle | null>(null);
+  const [loadingCreator, setLoadingCreator] = useState(false);
+  const [madeAvatarStyle, setMadeAvatarStyle] = useState<AvatarStyle | null>(null);
+
   // A name the tidying would change counts as a change (#7281), as does a
   // trimmed bio, so a stored "iqiyi." can be saved as "iqiyi" straight away.
   const dirty = cleanDisplayName(name) !== String(user.displayName || '')
@@ -368,18 +379,30 @@ export function ProfileEditSheet({
     wasCropping.current = cropping;
   }, [cropping]);
 
+  // The creator is a step of its own over this card too (#7525), so the same
+  // rule holds: the card is `inert` while it is up, and focus comes back to
+  // the row that opened it.
+  const wasCreating = useRef(creatingAvatar);
+  useEffect(() => {
+    if (wasCreating.current && !creatingAvatar) createAvatarRef.current?.focus({ preventScroll: true });
+    wasCreating.current = creatingAvatar;
+  }, [creatingAvatar]);
+
   const photoFailed = (err: unknown): void => {
     setPhotoError((err instanceof Error && err.message)
       || t('profile:edit.photo.unusable'));
   };
 
   // A picked file opens the positioning step; nothing is staged yet (#3525).
+  // It also replaces a made avatar, so its parts are no longer what Save should
+  // remember.
   const onFile = async (): Promise<void> => {
     const input = fileRef.current;
     const chosen = input && input.files && input.files[0];
     if (input) input.value = '';
     if (!chosen) return;
     setPhotoError(null);
+    setMadeAvatarStyle(null);
     try {
       await Profile.beginAvatarCrop(chosen);
     } catch (err) {
@@ -394,6 +417,37 @@ export function ProfileEditSheet({
       if (await Profile.acceptAvatarCrop(crop)) setShowRemove(true);
     } catch (err) {
       photoFailed(err);
+    }
+  };
+
+  // Create an avatar (#7525): the step opens on the face last made, read once
+  // from the account. A read that fails (or none made yet) starts from the
+  // default face rather than refusing to open.
+  const onOpenCreator = async (): Promise<void> => {
+    if (creatingAvatar || loadingCreator) return;
+    setPhotoError(null);
+    setLoadingCreator(true);
+    try {
+      setCreatorStyle(await Profile.readAvatarStyle());
+      setCreatingAvatar(true);
+    } finally {
+      setLoadingCreator(false);
+    }
+  };
+
+  // Use avatar: the drawn face is rasterised and staged exactly where a cut
+  // photo is staged, so Save uploads it through the same path.
+  const onUseAvatar = async (style: AvatarStyle): Promise<void> => {
+    setPhotoError(null);
+    try {
+      const blob = await avatarPng(style);
+      Profile._stageBlob(blob);
+      setShowRemove(true);
+      setMadeAvatarStyle(style);
+      setCreatingAvatar(false);
+    } catch {
+      setCreatingAvatar(false);
+      setPhotoError(t('profile:avatar.failed'));
     }
   };
 
@@ -415,7 +469,7 @@ export function ProfileEditSheet({
     setFieldErrors({});
     setName(cleaned);
     const result = await Profile._save({
-      displayName: cleaned, bio,
+      displayName: cleaned, bio, avatarStyle: madeAvatarStyle,
     });
     if (result.ok) return;
     if (result.fieldErrors) setFieldErrors(result.fieldErrors);
@@ -427,7 +481,7 @@ export function ProfileEditSheet({
     <div id="profile-edit-root" ref={rootRef} className={ROOT_CLASS}>
       {/* Return in the name goes on to the bio, where it is a new line
           (#3907: the iOS keyboard's chevrons are gone). */}
-      <div id="profile-edit-sheet" ref={panelRef} className={CARD_CLASS} inert={cropping} onKeyDown={returnKeyHandler()}>
+      <div id="profile-edit-sheet" ref={panelRef} className={CARD_CLASS} inert={cropping || creatingAvatar} onKeyDown={returnKeyHandler()}>
         <div className="text-lg font-bold pt-3 pb-4">{t('profile:edit.title')}</div>
 
         {/*
@@ -472,9 +526,24 @@ export function ProfileEditSheet({
                   ? `${ROW_ACTION_CLASS} text-red-700 dark:text-red-400`
                   : `${ROW_ACTION_CLASS} text-red-700 dark:text-red-400 hidden`
               }
-              onClick={() => { Profile.stageAvatarRemoval(); setShowRemove(false); }}
+              onClick={() => { Profile.stageAvatarRemoval(); setShowRemove(false); setMadeAvatarStyle(null); }}
             >
               {t('profile:edit.photo.remove')}
+            </button>
+            {/*
+                #7525: the avatar creator's door. Closes the group as a normal
+                row, so the hairline above it is drawn like every other; the
+                step it opens is a screen of its own (./avatar-creator-dialog.tsx).
+            */}
+            <button
+              id="profile-edit-create-avatar"
+              ref={createAvatarRef}
+              className={`${ROW_ACTION_CLASS} text-violet-700 dark:text-violet-400`}
+              disabled={loadingCreator}
+              aria-busy={loadingCreator || undefined}
+              onClick={() => { void onOpenCreator(); }}
+            >
+              {t('profile:edit.photo.createAvatar')}
             </button>
           </Group>
           <p
@@ -686,6 +755,13 @@ export function ProfileEditSheet({
           source={cropSource}
           onAccept={onCropAccept}
           onCancel={() => Profile.cancelAvatarCrop()}
+        />
+      ) : null}
+      {creatingAvatar ? (
+        <AvatarCreatorDialog
+          initial={creatorStyle}
+          onUse={onUseAvatar}
+          onCancel={() => setCreatingAvatar(false)}
         />
       ) : null}
     </div>

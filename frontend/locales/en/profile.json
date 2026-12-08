@@ -715,6 +715,202 @@
     "text": "Could not upload the photo.",
     "description": "Error shown in the Edit profile sheet when uploading the new profile photo failed and the server gave no reason."
   },
+  "edit.photo.createAvatar": {
+    "text": "Create an avatar",
+    "description": "Row in the Photo group of the Edit profile sheet: opens the avatar creator, where a drawn face is made from choices."
+  },
+  "avatar.title": {
+    "text": "Create an avatar",
+    "description": "Heading of the avatar creator step in Edit profile."
+  },
+  "avatar.help": {
+    "text": "Pick the parts of your face. Nothing is saved until you press Save.",
+    "description": "Explanation at the top of the avatar creator. \"Save\" is the button on the Edit profile sheet behind it."
+  },
+  "avatar.preview": {
+    "text": "Your avatar",
+    "description": "Alternative text of the drawn face previewed in the avatar creator."
+  },
+  "avatar.hair": {
+    "text": "Hair",
+    "description": "Label over the hair style choices in the avatar creator."
+  },
+  "avatar.hairColour": {
+    "text": "Hair colour",
+    "description": "Label over the hair colour swatches in the avatar creator."
+  },
+  "avatar.skin": {
+    "text": "Skin tone",
+    "description": "Label over the skin tone swatches in the avatar creator."
+  },
+  "avatar.eyes": {
+    "text": "Eyes",
+    "description": "Label over the eye choices in the avatar creator."
+  },
+  "avatar.mouth": {
+    "text": "Mouth",
+    "description": "Label over the mouth choices in the avatar creator."
+  },
+  "avatar.background": {
+    "text": "Background",
+    "description": "Label over the background colour swatches in the avatar creator."
+  },
+  "avatar.hair.short": {
+    "text": "Short",
+    "description": "Hair choice in the avatar creator."
+  },
+  "avatar.hair.long": {
+    "text": "Long",
+    "description": "Hair choice in the avatar creator."
+  },
+  "avatar.hair.curly": {
+    "text": "Curly",
+    "description": "Hair choice in the avatar creator."
+  },
+  "avatar.hair.bun": {
+    "text": "Bun",
+    "description": "Hair choice in the avatar creator."
+  },
+  "avatar.hair.buzz": {
+    "text": "Buzz cut",
+    "description": "Hair choice in the avatar creator."
+  },
+  "avatar.hair.none": {
+    "text": "None",
+    "description": "Hair choice in the avatar creator: no drawn hair."
+  },
+  "avatar.hairColour.black": {
+    "text": "Black",
+    "description": "Hair colour swatch name in the avatar creator."
+  },
+  "avatar.hairColour.brown": {
+    "text": "Brown",
+    "description": "Hair colour swatch name in the avatar creator."
+  },
+  "avatar.hairColour.auburn": {
+    "text": "Auburn",
+    "description": "Hair colour swatch name in the avatar creator."
+  },
+  "avatar.hairColour.blonde": {
+    "text": "Blonde",
+    "description": "Hair colour swatch name in the avatar creator."
+  },
+  "avatar.hairColour.grey": {
+    "text": "Grey",
+    "description": "Hair colour swatch name in the avatar creator."
+  },
+  "avatar.hairColour.blue": {
+    "text": "Blue",
+    "description": "Hair colour swatch name in the avatar creator."
+  },
+  "avatar.hairColour.pink": {
+    "text": "Pink",
+    "description": "Hair colour swatch name in the avatar creator."
+  },
+  "avatar.hairColour.green": {
+    "text": "Green",
+    "description": "Hair colour swatch name in the avatar creator."
+  },
+  "avatar.skin.tone1": {
+    "text": "Skin tone 1",
+    "description": "Skin tone swatch name in the avatar creator, numbered from the lightest."
+  },
+  "avatar.skin.tone2": {
+    "text": "Skin tone 2",
+    "description": "Skin tone swatch name in the avatar creator, numbered from the lightest."
+  },
+  "avatar.skin.tone3": {
+    "text": "Skin tone 3",
+    "description": "Skin tone swatch name in the avatar creator, numbered from the lightest."
+  },
+  "avatar.skin.tone4": {
+    "text": "Skin tone 4",
+    "description": "Skin tone swatch name in the avatar creator, numbered from the lightest."
+  },
+  "avatar.skin.tone5": {
+    "text": "Skin tone 5",
+    "description": "Skin tone swatch name in the avatar creator, numbered from the lightest."
+  },
+  "avatar.skin.tone6": {
+    "text": "Skin tone 6",
+    "description": "Skin tone swatch name in the avatar creator, numbered from the lightest."
+  },
+  "avatar.eyes.round": {
+    "text": "Round",
+    "description": "Eye choice in the avatar creator."
+  },
+  "avatar.eyes.happy": {
+    "text": "Happy",
+    "description": "Eye choice in the avatar creator."
+  },
+  "avatar.eyes.sleepy": {
+    "text": "Sleepy",
+    "description": "Eye choice in the avatar creator."
+  },
+  "avatar.eyes.glasses": {
+    "text": "Glasses",
+    "description": "Eye choice in the avatar creator."
+  },
+  "avatar.mouth.smile": {
+    "text": "Smile",
+    "description": "Mouth choice in the avatar creator."
+  },
+  "avatar.mouth.grin": {
+    "text": "Grin",
+    "description": "Mouth choice in the avatar creator."
+  },
+  "avatar.mouth.calm": {
+    "text": "Calm",
+    "description": "Mouth choice in the avatar creator."
+  },
+  "avatar.background.teal": {
+    "text": "Teal",
+    "description": "Background colour swatch name in the avatar creator."
+  },
+  "avatar.background.indigo": {
+    "text": "Indigo",
+    "description": "Background colour swatch name in the avatar creator."
+  },
+  "avatar.background.terracotta": {
+    "text": "Terracotta",
+    "description": "Background colour swatch name in the avatar creator."
+  },
+  "avatar.background.plum": {
+    "text": "Plum",
+    "description": "Background colour swatch name in the avatar creator."
+  },
+  "avatar.background.ochre": {
+    "text": "Ochre",
+    "description": "Background colour swatch name in the avatar creator."
+  },
+  "avatar.background.slate": {
+    "text": "Slate",
+    "description": "Background colour swatch name in the avatar creator."
+  },
+  "avatar.background.moss": {
+    "text": "Moss",
+    "description": "Background colour swatch name in the avatar creator."
+  },
+  "avatar.background.rose": {
+    "text": "Rose",
+    "description": "Background colour swatch name in the avatar creator."
+  },
+  "avatar.use": {
+    "text": "Use avatar",
+    "description": "Button in the avatar creator: puts the drawn face in the profile photo, to be saved."
+  },
+  "avatar.cancel": {
+    "text": "Cancel",
+    "description": "Button in the avatar creator: closes it and keeps the picture as it was."
+  },
+  "avatar.preparing": {
+    "text": "Making your avatar",
+    "description": "Shown on the avatar creator's button while the drawn face is being turned into a picture."
+  },
+  "avatar.failed": {
+    "text": "That avatar could not be made. Try again.",
+    "description": "Error shown in the Edit profile sheet when the drawn avatar could not be turned into a picture."
+  },
   "edit.name.group": {
     "text": "Your name",
     "description": "Heading of the name section of the Edit profile sheet."

@@ -1004,6 +1004,40 @@ const Profile = {
     profileStore.set({ pendingAvatarUrl: null, pendingRemove: true });
   },
 
+  // ── the avatar creator's chosen parts (#7525) ────────────────────────
+  //
+  // The picture itself is the PNG the creator stages (it goes through the
+  // existing upload), so these two calls only carry the six ids the step
+  // reopens on. Neither ever blocks a save or an open: a read that fails
+  // means the step starts from the default face.
+
+  /** The style the creator last made, or null. */
+  async readAvatarStyle() {
+    try {
+      const res = await fetch('/api/me/avatar-style', { credentials: 'same-origin' });
+      if (!res.ok) return null;
+      const body = await res.json();
+      return body && body.style ? body.style : null;
+    } catch (_) {
+      return null;
+    }
+  },
+
+  /** Remember a made avatar's parts, beside the uploaded picture. */
+  async saveAvatarStyle(style) {
+    try {
+      const res = await fetch('/api/me/avatar-style', {
+        method: 'PUT',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(style),
+      });
+      if (!res.ok) console.warn('profile: avatar style was not saved');
+    } catch (err) {
+      console.warn('profile: avatar style was not saved', err);
+    }
+  },
+
   hasPendingAvatar() { return Profile._pendingAvatar != null; },
 
   // The signed-in user as the identity card should render it: the real one,
@@ -1195,7 +1229,7 @@ const Profile = {
   // which keep the sheet open with the user's other edits intact) or
   // `{ error }`. The sheet component owns the disabled state and the messages;
   // this owns the order and the truth-refresh.
-  async _save({ displayName, bio, detailsOnly = false }) {
+  async _save({ displayName, bio, detailsOnly = false, avatarStyle = null }) {
     try {
       if (!detailsOnly && Profile._pendingAvatar === 'remove') {
         const res = await fetch('/api/me/avatar', {
@@ -1214,6 +1248,10 @@ const Profile = {
         if (!res.ok) {
           throw new Error((await Profile._errText(res)) || t('profile:edit.photo.uploadFailed'));
         }
+        // #7525: a made avatar's parts are remembered so the creator reopens
+        // on them. The picture is already saved, so a failure here is logged
+        // and not a failed save.
+        if (avatarStyle) await Profile.saveAvatarStyle(avatarStyle);
       }
 
       const res = await fetch('/api/me/profile', {
