@@ -19,7 +19,10 @@
  *     on 7 Dec 2026, AGENTS.md);
  *   * MORE APPS, every other community of the kind in the chosen sort, as a
  *     sheet of rows two across from 768px and one on a phone, eight to a
- *     page with "1–8 of 40" over it and page numbers under it. While a
+ *     page with "1–8 of 40" over it and one row of page numbers under it:
+ *     the first and last page and the page you are on with a neighbour each
+ *     side (just the current page on a narrow phone), "…" where pages are
+ *     left out (pageWindow). While a
  *     search is typed it is the search's results, featured ones included.
  *     Its last row is "Build a new app", which opens "What do you want to
  *     make?" for anyone who may make one;
@@ -36,6 +39,7 @@ import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, PlusWideIcon } from
 import { Select } from '@/components/ui/select';
 
 import { useMessages } from '../../lib/i18n/react';
+import { useMinWidth } from '../../lib/use-min-width';
 import { AppsLoadError } from '../apps/load-error';
 import { GuestCover, GuestIcon, ProjectLink } from '../guest/guest-discover';
 import { featuredApps, presentCategories, sortApps, type GuestApp } from '../guest/guest-data';
@@ -61,6 +65,26 @@ export function sortOpen(apps: readonly GuestApp[], sort: OpenSort): GuestApp[] 
   indexed.sort((a, b) => (b.app.merged_week || 0) - (a.app.merged_week || 0)
     || (b.app.active_users || 0) - (a.app.active_users || 0) || a.i - b.i);
   return indexed.map((x) => x.app);
+}
+
+/**
+ * The page numbers a pager draws, 0-based, in order: the first and last page,
+ * and the page you are on with `near` neighbours each side, clamped to the
+ * range. `'gap'` stands where pages are skipped, one always, so the row keeps
+ * a predictable width. The wide window is at most five numbers; the narrow
+ * one (near 0) at most three.
+ */
+export function pageWindow(pages: number, at: number, near: number): Array<number | 'gap'> {
+  const last = pages - 1;
+  const indexes = new Set<number>([0, last]);
+  for (let n = Math.max(0, at - near); n <= Math.min(last, at + near); n++) indexes.add(n);
+  const sorted = [...indexes].sort((a, b) => a - b);
+  const out: Array<number | 'gap'> = [];
+  sorted.forEach((n, i) => {
+    if (i > 0 && n - sorted[i - 1] > 1) out.push('gap');
+    out.push(n);
+  });
+  return out;
 }
 
 /** The words at a card's foot: changes live this week, else people active, else nothing. */
@@ -113,6 +137,7 @@ export function OpenApps({ apps, all, failed = false, query, canCreate, onCreate
 }) {
   const t = useMessages('home');
   const ta = useMessages('auth');
+  const wide = useMinWidth(480);
   const [kind, setKind] = useState<string | null>(null);
   const [sort, setSort] = useState<OpenSort>('trending');
   const [page, setPage] = useState(0);
@@ -257,16 +282,20 @@ export function OpenApps({ apps, all, failed = false, query, canCreate, onCreate
             <button type="button" className="home-h-page-step" disabled={at === 0} onClick={() => goPage(at - 1)}>
               {t('home:open.prevPage')}
             </button>
-            {Array.from({ length: pages }, (_, n) => (
-              <button
-                key={n}
-                type="button"
-                className="home-h-page"
-                aria-current={n === at ? 'page' : undefined}
-                onClick={() => goPage(n)}
-              >
-                {n + 1}
-              </button>
+            {pageWindow(pages, at, wide ? 1 : 0).map((n, i) => (
+              n === 'gap' ? (
+                <span key={`gap-${i}`} className="home-h-page-gap" aria-hidden="true">…</span>
+              ) : (
+                <button
+                  key={n}
+                  type="button"
+                  className="home-h-page"
+                  aria-current={n === at ? 'page' : undefined}
+                  onClick={() => goPage(n)}
+                >
+                  {n + 1}
+                </button>
+              )
             ))}
             <button type="button" className="home-h-page-step" disabled={at >= pages - 1} onClick={() => goPage(at + 1)}>
               {t('home:open.nextPage')}

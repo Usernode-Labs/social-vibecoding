@@ -37197,7 +37197,10 @@ html:root #home-screen .home-h-row > .home-h-ic { width: 44px; height: 44px; bor
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .home-h-row-members { font-size: 0.8125rem; color: var(--home-h-mut); white-space: nowrap; }
-@media (max-width: 479.98px) { .home-h-row-members { display: none; } }
+@media (max-width: 479.98px) {
+  .home-h-row-members { display: none; }
+  .home-h-pages { gap: 4px; padding-inline: 8px; }
+}
 .home-h-open {
   flex: none; height: 32px; padding: 0 14px; border-radius: 999px; display: inline-flex; align-items: center;
   font-size: 0.84375rem; font-weight: 500; color: var(--home-h-ink); box-shadow: inset 0 0 0 1px var(--home-h-line-strong);
@@ -37214,7 +37217,8 @@ html:root #home-screen .home-h-row > .home-h-ic { width: 44px; height: 44px; bor
 }
 .home-h-make:hover .home-h-make-plus { background: color-mix(in srgb, var(--home-h-sun) 88%, var(--home-h-sun-ink)); }
 .home-h-make-arrow { width: 18px; height: 18px; color: var(--home-h-mut); margin-inline-start: auto; }
-.home-h-pages { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; padding: 12px; border-top: 1px solid var(--home-h-line); }
+.home-h-pages { display: flex; align-items: center; justify-content: center; flex-wrap: nowrap; gap: 6px; padding: 12px; border-top: 1px solid var(--home-h-line); }
+.home-h-page-gap { display: inline-flex; align-items: center; justify-content: center; min-width: 14px; height: 36px; color: var(--home-h-mut); font-size: 0.875rem; font-weight: 600; }
 .home-h-page, .home-h-page-step {
   height: 36px; min-width: 36px; padding: 0 12px; border: 0; border-radius: 18px; cursor: pointer;
   background: transparent; color: var(--home-h-ink); font: inherit; font-size: 0.875rem; font-weight: 500;
