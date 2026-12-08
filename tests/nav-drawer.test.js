@@ -216,6 +216,48 @@ test('on the Hub the arrow goes back to Home (One Home, #6361); on a place it go
   assert.equal(math.headerFrame(2, 44).back.live, true, 'and the arrow is pressable where it rests');
 });
 
+// Issue #7520: on a phone the Workshop's back arrow did nothing. With the new
+// Workshop on (everyone since 1 Dec 2026) the Workshop is drawn as All items,
+// whose lit place is the Workshop itself, so the arrow asked for the page it
+// was already on. Its parent is the Hub, as Needs you's and a channel's is.
+test('issue #7520: the new Workshop\'s back arrow goes up to the Hub, not to the page it stands on', () => {
+  const newWorkshop = (on) => ({
+    '../../lib/new-workshop': { newWorkshopOn: () => on, useNewWorkshop: () => on },
+  });
+  const calls = [];
+  const placeStore = {
+    '../dev-board/workshop/place-store': { openPlace: (slug, key) => { calls.push([slug, key]); return false; } },
+  };
+
+  const on = loadTsx(`${DIR}/header-drawer.tsx`, { stubs: { ...placeStore, ...newWorkshop(true) } });
+  on.upFromPlace('notes', 'all');
+  assert.deepEqual(calls, [['notes', 'status']], 'All items IS the Workshop: its parent is the Hub');
+  calls.length = 0;
+  for (const place of ['workshop', 'needs', 'c:onboarding', 'plan']) on.upFromPlace('notes', place);
+  on.upFromPlace('notes', 'bot');
+  assert.deepEqual(calls, [
+    ['notes', 'status'], ['notes', 'status'], ['notes', 'status'], ['notes', 'status'], ['notes', 'workshop'],
+  ], 'every place goes to the Hub; the bot\'s slots are still under the Workshop');
+
+  calls.length = 0;
+  const off = loadTsx(`${DIR}/header-drawer.tsx`, { stubs: { ...placeStore, ...newWorkshop(false) } });
+  off.upFromPlace('notes', 'all');
+  assert.deepEqual(calls, [['notes', 'workshop']], '?newWorkshop=0 keeps All items under the Workshop');
+
+  // The pure rule the label and the press share.
+  const { upTarget } = loadTsx(`${DIR}/header-drawer.tsx`, { stubs: newWorkshop(true) });
+  assert.equal(upTarget('all', true), 'status');
+  assert.equal(upTarget('all', false), 'workshop');
+  assert.equal(upTarget('bot', true), 'workshop');
+  assert.equal(upTarget('bot', false), 'workshop');
+  for (const key of ['status', 'workshop', 'needs', 'plan', 'charter', 'c:onboarding']) {
+    assert.equal(upTarget(key, true), 'status', key);
+  }
+  const drawer = read(`${DIR}/header-drawer.tsx`);
+  assert.match(drawer, /const newWorkshop = useNewWorkshop\(\);/);
+  assert.match(drawer, /const up = upTarget\(shown\.place, newWorkshop\);/, 'the label names the same parent the press opens');
+});
+
 test('the lit tab climbs the same ladder on a phone: a place to its Hub, the Hub to All communities', () => {
   const ladder = read('frontend/src/features/workshop/tab-ladder.ts');
   assert.doesNotMatch(ladder, /drawerStore|pressDrawerTab/, 'no drawer of its own to step through');
