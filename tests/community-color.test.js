@@ -94,10 +94,9 @@ test('dapp.json\'s icon.color reaches the page: manifest, column, list and app r
     'Homeroom sets its own: its mark is black and white, so it has no hue to read');
 });
 
-test('the header wears the colour on a project\'s pages, and not in the running app', () => {
-  // The owner kept the colour on the Communities tab's pages and took it off
-  // the running app (#852 review): there the bar is the standard one and
-  // takes the app's tone. Which half is the improve store's `tab`.
+test('the header wears the colour on every place of a project, the running app\'s too', () => {
+  // #852 review took the colour off the running app; on 8 Dec 2026 the owner
+  // asked for it back: opening the app keeps the bar the Hub wears.
   const { renderToHtml, createElement } = require('./lib/render-tsx');
   const fixed = (state) => ({ get: () => state, set() {}, subscribe: () => () => {} });
   const tintFor = (improve, screen) => {
@@ -113,7 +112,7 @@ test('the header wears the colour on a project\'s pages, and not in the running 
   };
   const app = { slug: 'garden', iconUrl: null, iconEmoji: '🌱', iconColor: null };
   assert.equal(tintFor({ ...app, tab: 'dev' }, 'app-view'), '#2e6660', 'the project\'s pages: its colour');
-  assert.equal(tintFor({ ...app, tab: 'app' }, 'app-view'), 'none', 'the running app: the standard bar');
+  assert.equal(tintFor({ ...app, tab: 'app' }, 'app-view'), '#2e6660', 'the running app: the same colour');
   assert.equal(tintFor({ ...app, tab: 'dev' }, 'workshop-screen'), 'none', 'off the app view: nothing');
   assert.equal(tintFor({ slug: null, tab: 'app', iconUrl: null, iconEmoji: null, iconColor: null }, 'app-view'), 'none',
     'no target and nothing held yet: nothing');
@@ -146,9 +145,10 @@ test('from 768px the top bar wears the project\'s colour on every place, darkene
 
   const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
   const tint = read('frontend/src/features/header/community-tint.ts');
-  // The running app is a place of the project too: the desktop bar's colour
-  // is published on every place, apart from the phone's `data-community-tint`.
-  assert.match(tint, /const project = inView \? \(live \|\| \(slug \? knownBarColor\(slug\) : null\) \|\| heldAll\.current\) : null;/);
+  // The running app is a place of the project too: both bars' colours are
+  // published on every place (8 Dec 2026: the phone's too).
+  assert.match(tint, /const project = inView \? \(live \|\| \(slug \? knownBarColor\(slug\) : null\) \|\| held\.current\) : null;/);
+  assert.match(tint, /const tint = inView \? \(live \|\| held\.current\) : null;/);
   assert.match(tint, /root\.setAttribute\('data-project-color', ''\);/);
   // A reload paints it before the first frame, from what the hook kept.
   assert.match(tint, /export const PROJECT_BAR_KEY = 'homeroom:project-bar:';/);
@@ -156,8 +156,11 @@ test('from 768px the top bar wears the project\'s colour on every place, darkene
 
   const css = read('public/css/app.css');
   const scope = 'body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header';
-  assert.ok(css.includes(`html:root[data-project-color]:not([data-app-tone]) ${scope} {\n    --h-bar-bg: var(--project-color);\n    --h-bar-ink: #fff;`));
-  assert.ok(css.includes(`html:root.dark[data-project-color]:not([data-app-tone]) ${scope} {\n    --h-bar-bg: var(--project-color-dark);\n    --h-bar-ink: var(--dark-cream-ink);`));
+  // A running app's own tone (`data-app-tone`) never takes the bar back.
+  assert.ok(css.includes(`html:root[data-project-color] ${scope} {\n    --h-bar-bg: var(--project-color);\n    --h-bar-ink: #fff;`));
+  assert.ok(css.includes(`html:root.dark[data-project-color] ${scope} {\n    --h-bar-bg: var(--project-color-dark);\n    --h-bar-ink: var(--dark-cream-ink);`));
+  assert.ok(!css.includes('[data-project-color]:not([data-app-tone])'), 'no project-colour rule gives way to the app\'s tone');
+  assert.ok(css.includes(`html:root:is(:not([data-app-tone]), [data-project-color]) ${scope} {`), 'the H bar stays up in a running app with a tone');
 });
 
 test('the bar\'s logotype starts where the menu\'s words do, and the fold button sits over its glyphs (8 Dec 2026)', () => {
