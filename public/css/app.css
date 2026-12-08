@@ -37195,10 +37195,10 @@ html:root #home-screen .home-h-row > .home-h-ic { width: 44px; height: 44px; bor
 .home-h-make:hover { background: color-mix(in srgb, var(--home-h-sun) 18%, transparent); }
 .home-h-make-plus {
   width: 44px; height: 44px; border-radius: 12px; flex: none; display: grid; place-items: center;
-  border: 1.5px dashed var(--home-h-line-strong); color: var(--home-h-soft);
+  background: var(--home-h-sun); border: 1.5px solid var(--home-h-sun-ink); color: var(--home-h-sun-ink);
   transition: background 0.15s, border-color 0.15s;
 }
-.home-h-make:hover .home-h-make-plus { background: var(--home-h-sun); border: 1.5px solid var(--home-h-sun-ink); color: var(--home-h-sun-ink); }
+.home-h-make:hover .home-h-make-plus { background: color-mix(in srgb, var(--home-h-sun) 88%, var(--home-h-sun-ink)); }
 .home-h-make-arrow { width: 18px; height: 18px; color: var(--home-h-mut); margin-inline-start: auto; }
 .home-h-pages { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px; padding: 12px; border-top: 1px solid var(--home-h-line); }
 .home-h-page, .home-h-page-step {
