@@ -33,7 +33,9 @@ const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 const { spawn, execFileSync } = require('node:child_process');
-const { closedPromise, waitForReady, stopProxy, startOnFreePorts } = require('./lib/shots-proxy');
+const {
+  closedPromise, waitForReady, stopProxy, freePersonaPorts, startOnFreePorts,
+} = require('./lib/shots-proxy');
 
 const TOKENS = Object.freeze({
   member: 'member.fixture.jwt',
@@ -236,10 +238,15 @@ test('the ready file appears whole: written under another name, then renamed int
 test('without persona ports the proxy is the single shared listener it was, and attaches nothing', async (t) => {
   // The worker image's build-time verifiers start it this way.
   const up = await upstreams(t);
-  const proxy = await startProxy(t, { ...up, withPersonaPorts: false });
+  // No persona ports are probed before it starts: with none to bind, the
+  // proxy's shared listener could otherwise take a just-released probe port.
+  const proxy = await startProxyOn(t, {}, { ...up, withPersonaPorts: false });
   assert.equal(await send(proxy.shared, `${up.base}/`), 200);
   assert.deepEqual(up.seen.map(({ token }) => token), [null]);
-  assert.notEqual(await send(proxy.ports.member, `${up.base}/`), 200, 'no persona listener exists');
+  // Probe only once it is up: the shared listener is already bound, so the
+  // kernel cannot hand it this free port, and nothing else listens there.
+  const probe = (await freePersonaPorts()).member;
+  assert.notEqual(await send(probe, `${up.base}/`), 200, 'no persona listener exists');
 });
 
 test('the token never leaves the proxy: diagnostics carry a boolean, and the control plane stays on the shared port', async (t) => {
