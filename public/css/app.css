@@ -37345,7 +37345,7 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
     --h-bar-ink: #0b0b08;          /* the bar's words and icons are dark ink, as H's links are */
     --h-bar-logo: rgb(255 255 255);/* the logotype alone is white */
     --h-bar-edge: 0 1px 0 rgb(21 20 15 / 0.16);
-    --wip-nav-w: 264px;
+    /* The menu keeps its 212px: 264px narrowed the Workshop board under its 976px two-column line. */
     --h-field-bg: rgb(255 255 255);
     --h-field-ink: #15140f;
     --h-field-mut: #75746a;
