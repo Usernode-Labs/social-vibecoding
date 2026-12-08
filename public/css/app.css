@@ -37274,6 +37274,16 @@ html:root.dark .home-h-band-logo { filter: invert(0.9); }
 .home-h-band-links { display: flex; flex-wrap: wrap; gap: 10px 24px; font-size: 1.0625rem; }
 .home-h-band-small { font-size: 0.875rem; opacity: 0.8; }
 .home-h-band-legal { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+/* The 1.5rem under Home's last line is the room it got before version H's
+   footer existed ("That's every public community." stood flush against the
+   tab bar). With the footer last, it shows as a cream strip between the green
+   band and the phone's bar. Only a phone cancels it: from 768px the footer
+   already reaches down over it (margin-bottom: -1.5rem, above). The strip
+   under the band is what goes; .home-body-fill's tab-bar reservation stays,
+   so the band ends at the bar's top edge rather than under it. */
+@media (max-width: 767.98px) {
+  html:root #home-screen .home-main:has(> #home-footer) { padding-bottom: 0; }
+}
 /* The bar's search and New project are drawn only from 768px, beside the menu (below). */
 .header-h-tools { display: none; }
 .header-h-find { display: none; }
