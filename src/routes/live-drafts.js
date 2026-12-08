@@ -24,6 +24,8 @@ const { drainGuard } = require('../services/lifecycle');
 //   POST /api/live-drafts/:id/update     move its proposal to the draft's head (20 Nov 2026, C)
 //   POST /api/live-drafts/:id/undo       take back its newest change, while the proposal does not hold it
 //                                        (4 Dec 2026, live-drafts.js undoLast)
+//   POST /api/live-drafts/:id/catch-up   bring in the new version of main, after a change went live
+//                                        (request 7506, live-drafts.js catchUp)
 //   POST /api/live-drafts/:id/close      put it away (a proposal it made stays up for a vote)
 function liveDraftRoutes(config) {
   const router = Router();
@@ -43,8 +45,12 @@ function liveDraftRoutes(config) {
     const rootId = idOf(req.query.rootId);
     if (!rootId) return res.status(400).json({ error: 'rootId is required' });
     try {
+      const first = await liveDrafts.forThread(pool, { userId: req.user.id, rootId });
+      // Request 7506: a draft from main that fell behind notes main's head
+      // (and, with no edits, catches up) as it is read, at most once a minute.
+      await liveDrafts.freshen(pool, config, { draft: first });
       const [draft, on, { rows: [project] }] = await Promise.all([
-        liveDrafts.forThread(pool, { userId: req.user.id, rootId }),
+        first ? liveDrafts.forThread(pool, { userId: req.user.id, rootId }) : null,
         liveDrafts.enabled(pool),
         pool.query(
           `SELECT a.slug, a.self_hosted FROM private_threads pt JOIN apps a ON a.id = pt.app_id
@@ -82,7 +88,10 @@ function liveDraftRoutes(config) {
     if (!req.user) return res.status(401).json({ error: 'Sign in first' });
     const id = idOf(req.params.id);
     try {
-      const draft = id ? await liveDrafts.byId(pool, id, { userId: req.user.id }) : null;
+      const first = id ? await liveDrafts.byId(pool, id, { userId: req.user.id }) : null;
+      if (!first) return res.status(404).json({ ok: false, error: 'no_draft' });
+      await liveDrafts.freshen(pool, config, { draft: first });
+      const draft = await liveDrafts.byId(pool, id, { userId: req.user.id });
       if (!draft) return res.status(404).json({ ok: false, error: 'no_draft' });
       const synced = liveDrafts.editable(draft) ? await liveDrafts.syncPreview(pool, config, { draft }) : { ok: false };
       res.json({ ok: true, synced: !!synced.synced, draft: liveDrafts.describe(await liveDrafts.byId(pool, id)) });
@@ -124,6 +133,22 @@ function liveDraftRoutes(config) {
       const out = await liveDrafts.undoLast(pool, config, { user: req.user, draftId: id });
       res.status(out.status).json(out.body);
     } catch (err) { failed(res, 'Undo', err); }
+  });
+
+  // Request 7506: the one button that brings the project's new version into
+  // a draft with edits of its own (live-drafts.js catchUp).
+  router.post('/api/live-drafts/:id/catch-up', drainGuard, conversationActionLimiter, sameOriginBrowserOnly, json, async (req, res) => {
+    if (!req.user) return res.status(401).json({ error: 'Sign in first' });
+    const id = idOf(req.params.id);
+    if (!id) return res.status(404).json({ ok: false, error: 'no_draft' });
+    try {
+      const requested = Array.isArray(req.body?.resolved) ? req.body.resolved : [];
+      const resolved = requested
+        .filter((r) => r && typeof r.path === 'string' && typeof r.content === 'string')
+        .slice(0, 200).map((r) => ({ path: r.path, content: r.content }));
+      const out = await liveDrafts.catchUp(pool, config, { user: req.user, draftId: id, resolved });
+      res.status(out.status).json(out.body);
+    } catch (err) { failed(res, 'Catch up', err); }
   });
 
   router.post('/api/live-drafts/:id/close', conversationActionLimiter, sameOriginBrowserOnly, async (req, res) => {

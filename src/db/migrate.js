@@ -328,6 +328,8 @@ const STAGING_SEEDS = Object.freeze([
   stagingSeed('seedStagingDraftVoteThread', async (pool, config) => { await seedStagingDraftVoteThread(pool); }),
   // 27 Nov 2026 (request 7262): a thread whose draft is not proposed yet, for the preview header's shots.
   stagingSeed('seedStagingOpenLiveDraft', async (pool, config) => { await seedStagingOpenLiveDraft(pool); }),
+  // Request 7506: a thread whose draft started from main and is behind it, for the catch-up line and button's shots.
+  stagingSeed('seedStagingBehindLiveDraft', async (pool, config) => { await seedStagingBehindLiveDraft(pool); }),
   // 4 Dec 2026 (one thread, every step): a private thread that holds three
   // changes at once, so its head shows a line for each (waiting its turn,
   // posted and not started, a plan waiting for its answer) and its newest
@@ -4890,6 +4892,121 @@ async function seedStagingOpenLiveDraft(pool) {
     );
   } catch (err) {
     log.warn('db', 'Staging open live draft seeding failed', { message: err.message });
+  }
+}
+
+// Request 7506: the before & after shots show a live draft that started from
+// main and is behind it: the preview's header says how many changes went live
+// and offers Bring in the new version, where before it said only "N changes
+// so far". A fresh staging copy has no draft, so its rows are stored for the
+// shots' member fixture on the same fake project: the thread's lines as
+// words, its draft open with two edits, and a change that went live after the
+// draft started. The catch-up columns are written only where the schema has
+// them, so the before copy shows the old header and the after copy shows the
+// new one. Idempotent through the root message's key and the draft's row;
+// strictly a no-op outside staging.
+async function seedStagingBehindLiveDraft(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  try {
+    const people = await pool.query(
+      "SELECT id, username FROM users WHERE username IN ('usernode-capture', 'homeroom_bot')",
+    );
+    const member = people.rows.find((row) => row.username === 'usernode-capture');
+    const bot = people.rows.find((row) => row.username === 'homeroom_bot');
+    const app = (await pool.query("SELECT id, slug, name FROM apps WHERE slug = 'staging-demo-recipe-box' LIMIT 1")).rows[0];
+    if (!member || !bot || !app || member.id === bot.id) return;
+    const low = Math.min(member.id, bot.id);
+    const high = Math.max(member.id, bot.id);
+    const conversationId = (await pool.query(
+      'SELECT conversation_id FROM conversation_direct_pairs WHERE user_low_id = $1 AND user_high_id = $2',
+      [low, high],
+    )).rows[0]?.conversation_id;
+    if (!conversationId) return;
+    const key = 'staging-demo-live-draft-behind-thread';
+    let rootId = (await pool.query(
+      'SELECT id FROM conversation_messages WHERE conversation_id = $1 AND sender_id = $2 AND idempotency_key = $3',
+      [conversationId, bot.id, key],
+    )).rows[0]?.id;
+    if (!rootId) {
+      rootId = (await pool.query(
+        `INSERT INTO conversation_messages (conversation_id, sender_id, content, metadata, idempotency_key, created_at)
+         VALUES ($1, $2, $3, $4::jsonb, $5, NOW() - INTERVAL '26 minutes') RETURNING id`,
+        [conversationId, bot.id, `New thread, about ${app.name}.`,
+          JSON.stringify({ homeroomBot: { kind: 'opened_thread', appSlug: app.slug, appName: app.name } }), key],
+      )).rows[0].id;
+      await pool.query(
+        `INSERT INTO conversation_messages (conversation_id, sender_id, content, thread_root_id, created_at)
+         VALUES ($1, $2, 'Staging demo: show each recipe''s cooking time under its name.', $4, NOW() - INTERVAL '25 minutes'),
+                ($1, $3, 'Staging demo: done in the app''s preview: each recipe shows its cooking time under its name.', $4, NOW() - INTERVAL '18 minutes'),
+                ($1, $2, 'Staging demo: now sort the list by cooking time.', $4, NOW() - INTERVAL '3 minutes'),
+                ($1, $3, 'Staging demo: done in the app''s preview: the list is sorted by cooking time. Nothing here is proposed yet: Propose in the preview''s header puts these changes up for a vote.', $4, NOW() - INTERVAL '2 minutes')`,
+        [conversationId, member.id, bot.id, rootId],
+      );
+    }
+    const thread = (await pool.query(
+      `INSERT INTO private_threads (user_id, conversation_id, root_message_id, app_id, kind, state, title, title_source,
+                                    created_at, updated_at)
+       VALUES ($1, $2, $3, $4, 'ask', 'open', 'Staging demo: a cooking time on each recipe', 'person',
+               NOW() - INTERVAL '26 minutes', NOW() - INTERVAL '2 minutes')
+       ON CONFLICT (root_message_id) DO UPDATE SET updated_at = private_threads.updated_at
+       RETURNING id`,
+      [member.id, conversationId, rootId, app.id],
+    )).rows[0];
+    const sha = (c) => c.repeat(40);
+    // A change of the project that went live after the draft started.
+    const liveChange = (await pool.query(
+      "SELECT id FROM chat_sessions WHERE app_id = $1 AND session_title = 'Staging demo: a darker header that went live' LIMIT 1",
+      [app.id],
+    )).rows[0];
+    if (!liveChange) {
+      await pool.query(
+        `INSERT INTO chat_sessions (app_id, user_id, status, is_headless, linked_issues, session_title, branch_name,
+                                    pr_number, pr_title, merged_at, live_at, last_activity_at)
+         VALUES ($1, $2, 'merged', FALSE, '{}', 'Staging demo: a darker header that went live',
+                 'staging-fixture/live-draft-behind-merged', 9101, 'Staging demo: a darker header',
+                 NOW() - INTERVAL '12 minutes', NOW() - INTERVAL '10 minutes', NOW() - INTERVAL '10 minutes')`,
+        [app.id, member.id],
+      );
+    }
+    const had = await pool.query('SELECT id FROM live_drafts WHERE root_message_id = $1 AND user_id = $2', [rootId, member.id]);
+    if (!had.rows.length) {
+      const change = (await pool.query(
+        `INSERT INTO chat_sessions (app_id, user_id, status, is_headless, linked_issues, session_title, branch_name, last_activity_at)
+         VALUES ($1, $2, 'paused', FALSE, '{}', $3, 'staging-fixture/live-draft-behind', NOW()) RETURNING id`,
+        [app.id, member.id, `Live draft of ${app.name}`],
+      )).rows[0];
+      const draft = (await pool.query(
+        `INSERT INTO live_drafts (app_id, user_id, private_thread_id, root_message_id, session_id, state, base_sha, head_sha,
+                                  edits, live_state, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, 'open', $6, $7, 2, 'live', NOW() - INTERVAL '26 minutes', NOW())
+         RETURNING id`,
+        [app.id, member.id, thread.id, rootId, change.id, sha('d'), sha('f')],
+      )).rows[0];
+      await pool.query(
+        `INSERT INTO live_draft_edits (draft_id, commit_sha, summary, paths, created_at)
+         VALUES ($1, $2, 'Staging demo: each recipe shows its cooking time', ARRAY['public/index.html'], NOW() - INTERVAL '18 minutes'),
+                ($1, $3, 'Staging demo: the list sorted by cooking time', ARRAY['public/index.html'], NOW() - INTERVAL '2 minutes')`,
+        [draft.id, sha('e'), sha('f')],
+      );
+    }
+    // The catch-up facts, where this build's schema has their columns (so the
+    // before copy keeps the old header). Kept open on every boot.
+    const caught = (await pool.query(
+      "SELECT 1 FROM information_schema.columns WHERE table_name = 'live_drafts' AND column_name = 'main_sha' LIMIT 1",
+    )).rows.length > 0;
+    if (caught) {
+      await pool.query(
+        `UPDATE live_drafts SET main_sha = $2, based_at = NOW() - INTERVAL '20 minutes',
+                main_checked_at = NOW(), updated_at = NOW()
+          WHERE root_message_id = $1 AND user_id = $3`,
+        [rootId, sha('9'), member.id],
+      );
+    } else {
+      await pool.query('UPDATE live_drafts SET updated_at = NOW(), live_state = \'live\' WHERE root_message_id = $1 AND user_id = $2',
+        [rootId, member.id]);
+    }
+  } catch (err) {
+    log.warn('db', 'Staging behind live draft seeding failed', { message: err.message });
   }
 }
 
@@ -20992,6 +21109,8 @@ module.exports = {
   seedStagingDraftVoteThread,
   // 27 Nov 2026 (request 7262): its shots' thread, before the draft is proposed.
   seedStagingOpenLiveDraft,
+  // Request 7506: its shots' thread, whose draft is behind main.
+  seedStagingBehindLiveDraft,
   // 4 Dec 2026 (one thread, every step): its own suite runs it (tests/thread-changes-seed-postgres.test.js).
   seedStagingThreadChanges,
   migrateAppDbsToPerRole,

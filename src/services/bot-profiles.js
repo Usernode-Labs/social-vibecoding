@@ -150,6 +150,8 @@ const DRAFT_TOOLS = Object.freeze([
   'list_files', 'search_code', 'read_file', 'edit_file', 'write_file', 'apply_changes', 'look_at_preview',
   // 24 Nov 2026: where the preview stands, and what the draft changed so far.
   'preview_status', 'draft_changes',
+  // Request 7506: bring the project's new version into the draft.
+  'bring_in_new_version',
 ]);
 // Artifacts, stage 2: what every kind of artifact is written and changed
 // with (src/services/bot-tools/artifact.js). The chat's own reply and

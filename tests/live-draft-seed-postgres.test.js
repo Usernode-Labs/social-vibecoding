@@ -163,7 +163,7 @@ test('the open live draft seed, against the full schema', { timeout: 120000 }, a
     await admin.end();
   });
   await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
-  const { seedStagingOpenLiveDraft } = require('../src/db/migrate');
+  const { seedStagingOpenLiveDraft, seedStagingBehindLiveDraft } = require('../src/db/migrate');
   const liveDrafts = require('../src/services/live-drafts');
 
   const user = async (name, synthetic = false) => (await pool.query(
@@ -196,4 +196,18 @@ test('the open live draft seed, against the full schema', { timeout: 120000 }, a
     'SELECT content FROM conversation_messages WHERE thread_root_id = $1 ORDER BY id', [rows[0].root_message_id]);
   assert.equal(thread.length, 4);
   assert.ok(thread.every((m) => m.content.startsWith('Staging demo:')), 'obviously fake');
+
+  // Request 7506: a second thread's draft started from main and is behind it.
+  process.env.USERNODE_ENV = 'production';
+  await seedStagingBehindLiveDraft(pool);
+  assert.equal((await pool.query('SELECT COUNT(*)::int AS n FROM live_drafts')).rows[0].n, 1, 'nothing outside staging');
+  process.env.USERNODE_ENV = 'staging';
+  await seedStagingBehindLiveDraft(pool);
+  await seedStagingBehindLiveDraft(pool);
+  const all = (await pool.query('SELECT id, root_message_id FROM live_drafts ORDER BY id')).rows;
+  assert.equal(all.length, 2, 'a second boot adds nothing');
+  const behindRow = all.find((r) => r.root_message_id !== rows[0].root_message_id);
+  const behind = liveDrafts.describe(await liveDrafts.forThread(pool, { userId: member.id, rootId: behindRow.root_message_id }));
+  assert.deepEqual([behind.state, behind.edits, behind.behind],
+    ['open', 2, { changes: 1, conflicts: [] }], 'behind by the one change that went live after it started');
 });

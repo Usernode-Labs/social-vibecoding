@@ -440,6 +440,14 @@ function statusWords({ state, status, draft, edits = [] }) {
 function resolveAt(at, { draft, edits = [] } = {}) {
   if (at == null || at === '') return null;
   const text = String(at).trim().toLowerCase();
+  // Request 7506: main's newest version, for reading both sides of a
+  // catch-up conflict.
+  if (text === 'new') {
+    const sha = String(draft?.main_sha || '').toLowerCase();
+    return /^[0-9a-f]{40}$/.test(sha)
+      ? { sha, label: 'main\'s newest version, after this draft started' }
+      : { error: 'Main\'s newest version is not known for this draft yet. Try again in a moment.' };
+  }
   if (['main', 'start', 'base'].includes(text)) {
     const sha = String(draft?.base_sha || '').toLowerCase();
     const on = require('./live-drafts').builtOnOf(draft);
@@ -671,6 +679,34 @@ const TOOLS = Object.freeze([
       parameters: { type: 'object', properties: { path: { type: 'string' } }, additionalProperties: false },
     },
   },
+  {
+    // Request 7506: bring the project's new version into the draft.
+    type: 'function',
+    function: {
+      name: 'bring_in_new_version',
+      description: 'Bring the project\'s latest version into this draft as one merge, after changes on the project '
+        + 'went live since the draft started. It is not one of their changes: their saved changes stay, and their count '
+        + 'does not go up. Use it only when they ask for it or agree. If it would conflict, it changes nothing and '
+        + 'answers the files both sides changed: read both versions (read_file with at "new" reads main\'s) and call it '
+        + 'again with `resolved`, each file\'s combined text.',
+      parameters: {
+        type: 'object',
+        properties: {
+          resolved: {
+            type: 'array',
+            maxItems: 50,
+            items: {
+              type: 'object',
+              properties: { path: { type: 'string' }, content: { type: 'string' } },
+              required: ['path', 'content'],
+              additionalProperties: false,
+            },
+          },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
   // Step 6: the turn's own reply tool (homeroom-bot-mayor.js) ends it.
 ]);
 
@@ -745,7 +781,33 @@ function startLine(draft) {
     : `This draft started from ${pr}, someone else's proposal, and builds on it: nothing you save changes ${pr}.`;
 }
 
-function draftPrompt({ username, draft, edits, files, notes, opening = false, recent = null, preview = null }) {
+/**
+ * Pure (request 7506): what to tell the draft's turn when main is ahead of a
+ * draft started from it: how many of the project's changes went live since,
+ * their titles, and the files of a catch-up that could not merge. It gives
+ * the bot the real reason the preview may lack something, and offers the
+ * catch-up, instead of guessing.
+ */
+function behindLine(draft, titles = []) {
+  if (!draft || Number(draft.built_on_session_id) > 0) return null;
+  const main = String(draft.main_sha || '').toLowerCase();
+  const base = String(draft.base_sha || '').toLowerCase();
+  if (!/^[0-9a-f]{40}$/.test(main) || !/^[0-9a-f]{40}$/.test(base) || main === base) return null;
+  const count = Math.max(0, Number(draft.went_live) || 0);
+  const named = (Array.isArray(titles) ? titles : []).map((t) => String(t || '').trim()).filter(Boolean).slice(0, 5);
+  const listed = named.length ? ` (${named.join('; ')})` : '';
+  const conflicts = String(draft.catch_up_conflicts_sha || '').toLowerCase() === main && Array.isArray(draft.catch_up_conflicts)
+    ? draft.catch_up_conflicts.filter(Boolean) : [];
+  const lines = [count > 0
+    ? `This draft started before ${count} ${count === 1 ? 'change' : 'changes'} went live on the project${listed}, so the preview does not show ${count === 1 ? 'it' : 'them'}. If they ask why something they expected is missing, say this is why, and offer to bring in the new version.`
+    : 'The project has changed since this draft started, so its preview may be missing something they expected. If they ask why something is missing, say this is why, and offer to bring in the new version.'];
+  if (conflicts.length) {
+    lines.push(`Bringing in the new version conflicts in these files, which both sides changed: ${conflicts.slice(0, 3).join(', ')}${conflicts.length > 3 ? ` and ${conflicts.length - 3} more` : ''}. Read both versions (read_file with at "new" reads main's) and offer to combine them with bring_in_new_version, passing each resolved file.`);
+  }
+  return lines.join(' ');
+}
+
+function draftPrompt({ username, draft, edits, files, notes, opening = false, recent = null, preview = null, behindTitles = [] }) {
   const name = draft.app_name || draft.app_slug;
   const listed = files.slice(0, MAX_LISTED).map((f) => f.path).join('\n');
   // B: which files each edit changed, and the files changed most recently.
@@ -756,10 +818,12 @@ function draftPrompt({ username, draft, edits, files, notes, opening = false, re
     : null;
   const shown = recentLines(recent);
   const skill = draftSkill();
+  const behind = behindLine(draft, behindTitles);
   return [
     'THIS THREAD\'S LIVE DRAFT',
     `You are changing the app "${name}" together with @${username}, in a live draft, with the draft tools.`,
     startLine(draft),
+    ...(behind ? [behind] : []),
     '',
     require('./design-bot').fillSkill(skill.rules, { applies: MAX_APPLIES, looks: MAX_LOOKS, statuses: MAX_STATUS }),
     '',
@@ -1019,13 +1083,30 @@ async function openSession(pool, config, { user, draft, opening = false, imageIn
   let nearNoted = false;
   let lastNoted = false;
 
+  // Request 7506: what went live since a draft from main started, so the
+  // turn can say the real reason the preview lacks it (behindLine).
+  let behindTitles = [];
+  if (Number(draft.built_on_session_id) === 0
+      && /^[0-9a-f]{40}$/i.test(String(draft.main_sha || '')) && /^[0-9a-f]{40}$/i.test(String(draft.base_sha || ''))
+      && String(draft.main_sha).toLowerCase() !== String(draft.base_sha).toLowerCase()) {
+    behindTitles = (await pool.query(
+      `SELECT pr_title FROM chat_sessions
+        WHERE app_id = $1 AND status = 'merged' AND live_at > $2
+        ORDER BY live_at DESC LIMIT 5`,
+      [draft.app_id, draft.based_at || draft.created_at],
+    ).catch(() => ({ rows: [] }))).rows.map((r) => String(r.pr_title || '').trim()).filter(Boolean);
+  }
+
   return {
     capability: 'draft',
     draft,
     project,
     projectName: project.name,
     opening,
-    prompt: draftPrompt({ username: user.username, draft, edits, files, notes, opening, recent, preview: previewStateOf(draft, liveOf) }),
+    prompt: draftPrompt({
+      username: user.username, draft, edits, files, notes, opening, recent,
+      preview: previewStateOf(draft, liveOf), behindTitles,
+    }),
 
     /** Whether the session runs tool `name`. */
     owns(name) { return SESSION_NAMES.has(name); },
@@ -1071,6 +1152,31 @@ async function openSession(pool, config, { user, draft, opening = false, imageIn
           const got = typeof liveDrafts.changesSince === 'function' ? await liveDrafts.changesSince(current, deps) : null;
           if (!got) return { ok: false, error: 'Homeroom could not read what this draft changed just now. Change no code for it.' };
           return changesWords(got, { only, unsaved: [...pending.keys()] });
+        }
+        if (name === 'bring_in_new_version') {
+          // A save not applied yet is not in the draft: bringing the new
+          // version in now would merge under an edit that is not there.
+          if (pending.size) return { ok: false, error: 'You have changes not saved yet: apply_changes first, then bring in the new version.' };
+          const resolved = (Array.isArray(args?.resolved) ? args.resolved : [])
+            .filter((r) => r && typeof r.path === 'string' && typeof r.content === 'string')
+            .slice(0, 50).map((r) => ({ path: r.path, content: r.content }));
+          const out = await liveDrafts.catchUp(pool, config, { user, draftId: draft.id, resolved, deps });
+          const body = out?.body || {};
+          if (out?.status === 200 && body.draft) {
+            current = (await liveDrafts.byId(pool, draft.id)) || { ...current, head_sha: body.draft.headSha };
+            fileList = null;
+            cache.clear();
+            return {
+              ok: true, head: body.draft.headSha || null,
+              note: 'The project\'s new version is in the draft. Their saved changes are still in it. The preview reloads once it serves the new head.',
+            };
+          }
+          const conflicts = Array.isArray(body.files) ? body.files.filter(Boolean) : [];
+          return {
+            ok: false,
+            error: String(body.message || 'The new version could not be brought in just now.').slice(0, 400),
+            ...(conflicts.length ? { conflicts } : {}),
+          };
         }
         if (name === 'list_files') {
           const words = String(args?.match || '').toLowerCase().split(/\s+/).filter(Boolean);
@@ -1211,4 +1317,5 @@ module.exports = {
   MAX_LOOKS, notLookable, NOT_LOOKABLE_WORDS, LOOK_FAILED, withoutVersionLines,
   MAX_STATUS, PREVIEW_STATE_LINES, SIGNED_IN_AS, FOLLOWUP_NOTE, PICTURE_LEFT_OUT,
   previewStateOf, redactLog, servesWords, statusWords, resolveAt, lineDiff, changesWords, savedLines, startLine,
+  behindLine,
 };

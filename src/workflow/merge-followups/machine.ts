@@ -38,6 +38,7 @@ export const WORK = Object.freeze({
   issues: 'issues.closeAfterMerge',
   closePr: 'github.closePullRequest',
   journey: 'journey.changeLive',
+  drafts: 'liveDrafts.catchUp',
 });
 // The kinds a follow-up can be retried as: those with a handler.
 const RETRYABLE: ReadonlySet<string> = new Set(Object.values(WORK));
@@ -253,6 +254,9 @@ function toLive(e: Event<any>, data: Data, deliveredSha: string | null, ctx: Tra
     // request says so (its change machine).
     writes.push(toBotChange(d.sessionId, 'Live'));
     work.push({ kind: WORK.journey, key: 'journey', input: { sessionId: d.sessionId, sha: deliveredSha, at: d.mergedAt } });
+    // Request 7506: a live draft of this project that started from main
+    // catches up with the change that just went live.
+    if (d.role === 'merge') work.push({ kind: WORK.drafts, key: 'drafts', input: { appId: d.appId } });
   }
   const messages = [...(x.messages || []), ...d.included.map((id) => ({
     to: { machine: MACHINE, key: sessionKey(id) }, event: { type: 'CarrierDelivered', payload: { sha: deliveredSha, mergeSha: d.mergeSha } },

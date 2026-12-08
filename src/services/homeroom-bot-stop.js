@@ -159,6 +159,10 @@ const LASTING = Object.freeze({
   // preview) by the chat's own turn. Its changes not yet saved are not.
   apply_changes: (_args, result) => (result?.saved
     ? { did: 'saved a change to the live draft', stays: 'it stays in the draft' } : null),
+  // Request 7506: the project's new version merged into a live draft. It
+  // stays in the draft, though not among the person's own changes.
+  bring_in_new_version: (_args, result) => (result?.ok
+    ? { did: 'brought the project\'s new version into the live draft', stays: 'it stays in the draft' } : null),
   // A request's plan put back in the queue to be planned again (change_plan).
   change_plan: (_args, result) => (result?.ok && !result.drafted
     ? { did: 'asked for a new plan', stays: 'it is planned again' } : null),
