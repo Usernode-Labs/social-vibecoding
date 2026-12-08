@@ -40,7 +40,7 @@ const BUILD_OUTPUT_CHECK_PATH = 'added files';
 // Synthetic-row index namespace: -1 the missing-advisory rollup, -2 the
 // over-ceiling guard (visuals.js), -3 the unit suite, -4 the asset route,
 // -5 the Content rules review, -6 render health, -7 the sign-in token order,
-// -8 the outside-script check.
+// -8 the outside-script check, -10 the Wasm state check.
 const BUILD_OUTPUT_CHECK_INDEX = -9;
 const REASON_MAX = 600;
 const CACHE_MAX = 500;
