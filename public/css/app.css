@@ -36736,16 +36736,17 @@ html:root body #dev-workshop:has(> .dev-ws[data-ws-tab="all"][data-ws-list-split
 /* …AND ITS HEAD STANDS ON THE COLUMN'S TOP LINE (7 Dec 2026). The column
    beside the List begins 8px under the header (`.dev-ws-side`), and a
    thread's, a request's and a preview's head cards stand on that line, as
-   the bot tab's do. Pinned, the List's head comes to rest there too: the
-   header's foot (`--ws-pin-top`) and `--ws-head-gap`. At rest it stood 7px
-   lower, 15px under the header: the page sheet's 1px top line (`.dc-lift`),
-   #dev-body's 4px (THE ALL ITEMS BOARD STARTS SOONER) and the Workshop's 10px
-   column gap under the folded place bar. Beside a column the head rests
-   where it pins, so the three tops are one line before the List scrolls and
-   after. The List with no column beside it (under 1180px) keeps its 15px. */
+   the bot tab's do. Pinned, a head comes to rest there too: the header's
+   foot (`--ws-pin-top`) and the 8px line (`--ws-head-gap`, which only the
+   List declares, so the Board reads the 8px fallback here). At rest it stood
+   7px lower, 15px under the header: the page sheet's 1px top line
+   (`.dc-lift`), #dev-body's 4px (THE ALL ITEMS BOARD STARTS SOONER) and the
+   Workshop's 10px column gap under the folded place bar. Board and List both
+   rest where they pin now, with or without a column, so switching between
+   them no longer makes the page jump (#7521). */
 @media (min-width: 768px) {
-  html:root body:has(#platform-header .header-place-name) #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"][data-ws-list-split] .dev-ws-pane-head {
-    margin-block-start: calc(var(--ws-head-gap) - 1px - 4px - 10px);
+  html:root body:has(#platform-header .header-place-name) #dev-workshop .dev-ws[data-ws-tab="all"] .dev-ws-pane-head {
+    margin-block-start: calc(var(--ws-head-gap, 8px) - 1px - 4px - 10px);
   }
 }
 /* The page's gutter on the rail's side is the list's to place, as the bot
@@ -37444,6 +37445,20 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
   }
   html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)) #platform-header#platform-header::before,
   html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)) #platform-header#platform-header::after { content: none !important; }
+  /* THE COLUMN'S TOP LINE IS THE DRAWN BAR'S FOOT (#7521). Version H's bar is
+     `--h-bar-h` (64px) tall, but `--platform-header-h` still carries the old
+     52px bar, so the column read from 60px: 4px up inside the bar, its "New
+     chat" head sliding under it. Here it is measured from the bar actually
+     drawn, the same 8px line the All workshop threads column already uses.
+     The base `.dev-ws-side` rule keeps its 52px bar for the admin console, a
+     tinted bar and a running app's tone, which this selector excludes the
+     same way the bar's own rule does. */
+  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) > .dev-ws-side {
+    top: calc(var(--browser-banner-h, 0px) + var(--h-bar-h) + var(--platform-safe-top, 0px) + 8px);
+  }
+  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) > .dev-ws-side.dev-ws-side-empty {
+    top: calc(var(--browser-banner-h, 0px) + var(--h-bar-h) + var(--platform-safe-top, 0px) + 10px);
+  }
   /* Homeroom's logotype at the bar's start, after the fold button: a link Home. */
   html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header .admin-header-home {
     display: block;
