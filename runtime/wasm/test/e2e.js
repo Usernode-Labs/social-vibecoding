@@ -452,9 +452,16 @@ if (require.main === module && process.env.DEMO_START_READ) {
   new Pool().query("SELECT to_regclass('public.grocery_items') IS NOT NULL AS present")
     .then((r) => { startRead = r.rows.length ? r.rows[0].present : 'no rows'; }, () => { startRead = 'failed'; });
 }
+let startWrite = 'not asked';
+if (process.env.DEMO_START_WRITE) {
+  startWrite = 'pending';
+  // A seed's upsert, as mypage-777ed2 starts: ON CONFLICT … DO UPDATE … RETURNING.
+  new Pool().query("INSERT INTO grocery_items (id, category_id, text) SELECT id, category_id, text FROM grocery_items ORDER BY id LIMIT 1 ON CONFLICT (id) DO UPDATE SET text = EXCLUDED.text || ' (boot)' RETURNING id, text")
+    .then((r) => { startWrite = r.rows.length ? r.rows[0] : 'no rows'; }, () => { startWrite = 'failed'; });
+}
 if (process.env.DEMO_FAIL_START) { console.error('cannot start: ' + process.env.DEMO_FAIL_START); process.exit(1); }
 app.use(express.static(path.join(__dirname, 'public')));
-app.get('/start', (_req, res) => res.json({ main: require.main === module, startRead }));
+app.get('/start', (_req, res) => res.json({ main: require.main === module, startRead, startWrite }));
 const slow = (n, opts) => fetch(process.env.DEMO_SLOW_URL + '/slow?n=' + n, opts).then((r) => r.json());
 const count = () => { globalThis.__n = (globalThis.__n || 0) + 1; return globalThis.__n; };
 app.get('/fetch2', async (_req, res) => {
@@ -547,6 +554,16 @@ async function starts(get) {
   check(read.status === 200 && read.json.main === true, 'starts: require.main is the entry module, as in Node', read);
   const none = await get(RUNNER_A, '/start', { env: { DEMO_START_READ: '1' } });
   check(none.status === 200 && none.json.startRead === 'no rows', 'starts: a read that fails while starting is answered with no rows, as every one was before', none);
+  // A write whose rows the start reads (a seed's upsert, then its id): tried and rolled back.
+  const first = () => sql(APPS.grocery.db, "SELECT id || ':' || text FROM grocery_items ORDER BY id LIMIT 1");
+  const before = first();
+  const wrote = await get(RUNNER_A, '/start', { db: APPS.grocery.db, env: { DEMO_START_WRITE: '1' } });
+  const after = first();
+  const cut = before.indexOf(':');
+  const w = wrote.json && wrote.json.startWrite;
+  check(wrote.status === 200 && w && w.id === Number(before.slice(0, cut)) && w.text === before.slice(cut + 1) + ' (boot)',
+    'starts: a write with RETURNING while starting answers the rows it would return', { before, startWrite: w });
+  check(after === before, 'starts: that write commits nothing', { before, after });
   const pic = await get(RUNNER_A, '/pic.svg');
   check(pic.status === 200 && pic.type === 'image/svg+xml', "starts: an SVG file's type has no charset, as Node sends it", pic.type);
   const since = new Date(Date.now() - 1000).toISOString();
@@ -554,7 +571,7 @@ async function starts(get) {
   await sleep(300);
   const log = execFileSync('sh', ['-c', 'docker logs --since "$1" "$2" 2>&1', 'sh', since, `${process.env.CONTAINER_PREFIX}-runner-a`], { encoding: 'utf8' });
   check(failed.status === 500 && /cannot start: no settings/.test(log) && /process\.exit\(1\) while starting/.test(log), "starts: a start that fails says why in the runner's log", { status: failed.status, log: log.slice(-600) });
-  summary.starts = { read: read.json, failed_read: none.json, svg: pic.type, failed_start: failed.status };
+  summary.starts = { read: read.json, failed_read: none.json, write: w, svg: pic.type, failed_start: failed.status };
 }
 
 async function demo() {

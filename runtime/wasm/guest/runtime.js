@@ -27,7 +27,10 @@
 // registered). Its writes and schema changes are skipped and answered empty:
 // migrations run once per release, in /_wasm/setup, where they are sent. Its
 // plain reads on the pool are sent, so a start that asks (does this table
-// exist?) sees what a restarted Node would.
+// exist?) sees what a restarted Node would. A write on the pool whose rows
+// the app reads (RETURNING: a seed's upsert, then its id) is sent in a
+// transaction that is always rolled back, so it answers the rows a restarted
+// Node would see and commits nothing.
 //
 // FRAMES. stdin and stdout carry frames: u32 little-endian length, then the
 // payload: one kind byte, a JSON head, and optionally "\n" and raw bytes.
@@ -694,13 +697,39 @@ function plainRead(text) {
 }
 const EMPTY = () => ({ command: null, rowCount: 0, rows: [], fields: [], oid: null });
 
+// A write a request's boot may try and roll back: one INSERT, UPDATE, DELETE
+// or MERGE (or a WITH ending in one) with RETURNING, calling no function
+// whose effect a rollback does not undo. Statements that change the schema or
+// lock cannot sit inside these; words like DO (ON CONFLICT … DO UPDATE) can.
+const WRITE_START = /^(insert|update|delete|merge|with)\b/i;
+const NOT_ROLLED_BACK = /\b(setval|set_config|pg_advisory\w*|pg_try_advisory\w*|lo_\w+|pg_terminate_backend|pg_cancel_backend|pg_reload_conf|pg_notify|dblink\w*)\s*\(/i;
+function returningWrite(text) {
+  const s = String(text).replace(/^(\s|--[^\n]*(\n|$)|\/\*[\s\S]*?\*\/)+/, '');
+  if (!WRITE_START.test(s) || !/\breturning\b/i.test(s) || NOT_ROLLED_BACK.test(s)) return false;
+  const end = s.indexOf(';');
+  return end < 0 || s.slice(end + 1).trim() === '';
+}
+// Sends it on a connection of its own, between BEGIN and ROLLBACK; a failure
+// is answered with no rows, as before.
+function triedWrite(text, p, rowMode) {
+  const c = nextClient++;
+  const send = (sql, params) => hostCall({ k: 'q', c, s: sql, p: params || [] }).then(({ r }) => finishResult(r));
+  const end = () => send('ROLLBACK').catch(() => undefined).then(() => releaseClient(c)).catch(() => undefined);
+  return send('BEGIN')
+    .then(() => hostCall({ k: 'q', c, s: text, p }))
+    .then(({ r }) => end().then(() => finishResult(r, rowMode)))
+    .catch(() => end().then(() => { state.skipped++; return EMPTY(); }));
+}
+
 /** One statement; `c` 0 is the pool, any other number a client holding its connection. */
 function query(c, text, values, rowMode) {
   const p = (values || []).map(paramText);
   if (state.mode === 'request' && state.phase === 'init') {
     // The app's boot (its migrate) runs once per release, in setup: here its
     // writes are skipped. A plain read is sent; one that fails is answered
-    // empty, as every boot statement was before.
+    // empty, as every boot statement was before. A write whose rows it reads
+    // is tried and rolled back.
+    if (c === 0 && returningWrite(text)) return triedWrite(String(text), p, rowMode);
     if (c !== 0 || !plainRead(text)) { state.skipped++; return P.resolve(EMPTY()); }
     return hostCall({ k: 'q', c, s: String(text), p }).then(({ r }) => finishResult(r, rowMode)).catch(() => { state.skipped++; return EMPTY(); });
   }

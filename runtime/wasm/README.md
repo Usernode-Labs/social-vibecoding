@@ -725,7 +725,13 @@ its rule there, and nothing else.
   and schema changes it starts there are skipped and answered with no rows:
   migrations belong to `/_wasm/setup`. Its plain reads on the pool are
   sent, so a start that asks whether a table exists sees what a restarted
-  Node would; one that fails is answered with no rows. What the app prints
+  Node would; one that fails is answered with no rows. A write on the pool
+  whose rows it reads (one statement with `RETURNING`, such as a seed's
+  `INSERT … ON CONFLICT … DO UPDATE … RETURNING id`) is sent on a
+  connection of its own inside a transaction that is always rolled back:
+  it answers the rows a restarted Node would read and commits nothing, so
+  a row only such a write would add (no conflict) is not there afterwards,
+  and its sequence still advances. What the app prints
   while starting is logged only if the start fails.
 - In the entry file, `require.main` is the entry's own module, so an app
   that starts only `if (require.main === module)` starts.
