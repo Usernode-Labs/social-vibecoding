@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { ReactNode } from 'react';
 
 import { CheckIcon, InfoCircleIcon, WarningTriangleIcon } from '@/components/ui/icons';
 
@@ -73,7 +74,7 @@ export function OfferRefused({ refusal }: { refusal: OfferRefusal | null }) {
  * replaces is not drawn. A settled state gets no fill: a quiet line, a grey
  * check for what was done, red only for what failed.
  */
-export function OfferOutcome({ outcome }: { outcome: BotOutcome }) {
+export function OfferOutcome({ outcome, line = null }: { outcome: BotOutcome; line?: ReactNode }) {
   const next = outcome.filedNext ? filedNextLine(outcome.filedNext) : null;
   // 4 Dec 2026: a plan card's own three (filed, posted, editor) are done too (./bot-plan-offer.tsx).
   const Icon = outcome.state === 'failed' ? WarningTriangleIcon : outcome.state === 'declined' ? null : CheckIcon;
@@ -87,7 +88,8 @@ export function OfferOutcome({ outcome }: { outcome: BotOutcome }) {
       {Icon ? <Icon className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" /> : null}
       <div className="min-w-0">
         {/* 4 Dec 2026: a fixed line is worded in the reader's language (./bot-words.ts). */}
-        <p className="m-0">{plainText(botLine(outcome.words) || outcome.text)}</p>
+        {/* 8 Dec 2026: a card that has its own whole line with a link in it draws that instead. */}
+        <p className="m-0">{line ?? plainText(botLine(outcome.words) || outcome.text)}</p>
         {next ? <p className="m-0 mt-0.5" data-bot-outcome-next={outcome.filedNext?.say}>{next}</p> : null}
       </div>
     </div>

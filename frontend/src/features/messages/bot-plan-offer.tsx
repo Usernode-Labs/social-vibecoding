@@ -38,7 +38,7 @@ import type { ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
 
-import { useMessages } from '../../lib/i18n/react';
+import { RichMessage, useMessages } from '../../lib/i18n/react';
 import { DraftFold, DRAFT_FOLD_CHARS, type BotHead } from './bot-head-card';
 import { OfferOutcome, OfferRefused, refusalOf, retiredLine, type OfferRefusal } from './bot-question';
 import { draftLabels } from './bot-words';
@@ -77,6 +77,19 @@ export function planRequestHref(meta: Pick<HomeroomBotMeta, 'appSlug' | 'issueNu
   const number = Number(meta.outcome?.issueNumber || meta.issueNumber);
   if (!meta.appSlug || !Number.isInteger(number) || number <= 0) return null;
   return `#app/${encodeURIComponent(meta.appSlug)}/dev/issues/${number}`;
+}
+
+/**
+ * 8 Dec 2026 (#7527): the line a filed plan card says under its check, once
+ * it can name the request it became: the bot is working on it, or it waits
+ * for the group on a project the bot does not build on. Null keeps today's
+ * line (no request named, or a state other than filed).
+ */
+export function filedExplainId(meta: Pick<HomeroomBotMeta, 'status' | 'outcome' | 'replaced' | 'appSlug' | 'appName' | 'issueNumber'>): string | null {
+  if (planOfferState(meta) !== 'filed' || !planRequestHref(meta)) return null;
+  return meta.outcome?.words?.code === 'filed_waits' && meta.appName
+    ? 'messages:bot.words.filedExplainWaits'
+    : 'messages:bot.words.filedExplainBuilds';
 }
 
 /** Pure: whether the bot's words before the card only say what the card's heading says. */
@@ -154,6 +167,15 @@ export function BotPlanOfferCard({ message, conversationId, head = null, channel
   const details = head ? draftLabels(head.rest) : '';
   const steps = plan.steps || [];
   const href = planRequestHref(meta);
+  // #7527: a filed card says what became of it in one line, with the request's number as the link.
+  const explainId = filedExplainId(meta);
+  const explain = explainId && href && meta.outcome ? (
+    <RichMessage
+      id={explainId}
+      values={{ number: String(meta.outcome.issueNumber || meta.issueNumber), project: meta.appName || '' }}
+      components={[<a href={href} className="font-semibold text-violet-700 hover:underline dark:text-violet-300" data-plan-offer-request="" />]}
+    />
+  ) : null;
   const closedLine = state === 'closed'
     ? (meta.closedWhy || (meta.retired ? t(retiredLine(meta.retired)) : meta.expired ? t('messages:bot.offer.expired') : t('messages:bot.actions.closed')))
     : null;
@@ -220,7 +242,7 @@ export function BotPlanOfferCard({ message, conversationId, head = null, channel
             ) : null}
           </div>
         ) : null}
-        {meta.outcome ? <OfferOutcome outcome={meta.outcome} /> : null}
+        {meta.outcome ? <OfferOutcome outcome={meta.outcome} line={explain} /> : null}
         {state === 'answered' && meta.answer ? <p className="messages-bot-answered">{t('messages:bot.actions.youChose', { choice: meta.answer })}</p> : null}
         {closedLine ? <p className="messages-bot-answered" data-bot-retired={meta.retired || undefined}>{closedLine}</p> : null}
         {state === 'posted' ? (

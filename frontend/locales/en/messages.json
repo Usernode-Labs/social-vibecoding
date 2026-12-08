@@ -4967,6 +4967,14 @@
     "text": "Filed as request #{{number}}. I don't build on {{project}} yet, so it waits in its requests for the group.",
     "description": "What a request draft's card says in a private chat with Homeroom bot once the person tapped File it, on a project Homeroom bot does not build on. {{number}} is the new request's number and {{project}} the project's name. \"I\" is Homeroom bot; \"the group\" is the project's members."
   },
+  "bot.words.filedExplainBuilds": {
+    "text": "Request #{{number}} was created and Homeroom bot is working on it. Open <0>request #{{number}}</0> to see more details.",
+    "description": "One quiet line on a plan card in a private thread with Homeroom bot, after the person pressed Build it on a project Homeroom bot builds on. {{number}} is the new request's number; the linked words open the request's page, and <0> is that link."
+  },
+  "bot.words.filedExplainWaits": {
+    "text": "Request #{{number}} was created. It waits in {{project}}'s requests for the group. Open <0>request #{{number}}</0> to see more details.",
+    "description": "One quiet line on a plan card in a private thread with Homeroom bot, after the person pressed Build it on a project Homeroom bot does not build on. {{number}} is the new request's number and {{project}} the project's name; \"the group\" is the project's members. The linked words open the request's page, and <0> is that link."
+  },
   "bot.words.filedLineBuilds": {
     "text": "Filed. I'll look at it now. How it goes shows on its page.",
     "description": "Homeroom bot's words under a request's card in a private chat, after the person said yes to filing its draft, on a project Homeroom bot builds on. \"I\" is Homeroom bot; \"its page\" is the request's page."
