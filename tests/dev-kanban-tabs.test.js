@@ -436,15 +436,20 @@ test('the surface that draws the columns restores the active one, or ?col= reach
   // either one is silent.
   const body = APP_VIEW_SRC.slice(APP_VIEW_SRC.indexOf('  _repaintDevBody()'));
   const fn = body.slice(0, body.indexOf('\n  },'));
-  assert.equal((fn.match(/_loadKanbanFilters\(/g) || []).length, 2,
-    'both surfaces restore this app\'s filters');
-  assert.equal((fn.match(/_loadKanbanTab\(/g) || []).length, 2,
-    'and both restore this app\'s active column');
-  // Each restore is guarded, so a repaint never clobbers a tap: the Board
-  // branch by its own host being absent, the Workshop branch by the slug.
-  const workshop = fn.slice(fn.indexOf("_kanbanFiltersSlug !== App.currentApp"));
-  assert.match(workshop, /_loadKanbanTab\(App\.currentApp\)/,
-    'the Workshop restores the column inside the slug guard, not on every repaint');
+  assert.equal((fn.match(/_loadKanbanFilters\(/g) || []).length, 1,
+    'the Board branch restores this app\'s filters');
+  assert.equal((fn.match(/_loadKanbanTab\(/g) || []).length, 1,
+    'and it restores this app\'s active column');
+  // The Workshop branch restores the same pair through the shared guard
+  // (#7481), which fires only on the first paint or an app switch, so a
+  // repaint never clobbers a tap.
+  const workshop = fn.slice(fn.indexOf('<div id="dev-workshop"></div>'));
+  assert.match(workshop, /AppView\._syncKanbanFiltersSlug\(\);/,
+    'the Workshop restores filters and column through the shared slug guard');
+  const sync = APP_VIEW_SRC.slice(APP_VIEW_SRC.indexOf('  _syncKanbanFiltersSlug() {'));
+  assert.match(sync.slice(0, sync.indexOf('\n  },')),
+    /_loadKanbanFilters\(App\.currentApp\)[\s\S]*_loadKanbanTab\(App\.currentApp\)/,
+    'the guard restores both this app\'s filters and its column');
 });
 
 // ── ?view= override on the view mode ───────────────────────────────────────

@@ -1440,6 +1440,9 @@ test('a filter set on the Workshop is persisted, and clearing it is persisted to
   const AppView = makeAppView({ sessionStore: store });
   seed(AppView);
   assert.equal(AppView._getViewMode(), 'workshop', 'the Workshop is the default surface');
+  // The surface has mounted, so the in-memory set belongs to this project
+  // (#7481: a repaint only reloads when the slug differs).
+  AppView._kanbanFiltersSlug = 'demo-app';
 
   AppView._kanbanFilters.priority = 'high';
   AppView._repaintBoardSurface();
@@ -1463,6 +1466,7 @@ test('the Workshop republishes the filter bar, so a chip\'s × actually clears t
     },
   });
   seed(AppView);
+  AppView._kanbanFiltersSlug = 'demo-app';
   const published = [];
   AppView._publishKanbanFilters = (v) => published.push(plain(v));
 
@@ -1485,8 +1489,15 @@ test('the Workshop restores the stored filters on an app switch, not on every re
   assert.equal(AppView._kanbanFiltersSlug, null, 'nothing loaded yet');
   const branch = APP_VIEW_SRC.slice(APP_VIEW_SRC.indexOf('<div id="dev-workshop"></div>'));
   assert.match(branch.slice(0, branch.indexOf('_rerenderWorkshop();')),
-    /if \(AppView\._kanbanFiltersSlug !== App\.currentApp\) \{\s*\n\s*AppView\._kanbanFilters = AppView\._loadKanbanFilters\(App\.currentApp\);/,
+    /AppView\._syncKanbanFiltersSlug\(\);/,
     'the reload is behind the slug guard');
+  // #7481: the guard now lives in one place, and it skips a null project so
+  // a refresh while no project is open never reloads defaults over the saved
+  // set.
+  const sync = APP_VIEW_SRC.slice(APP_VIEW_SRC.indexOf('  _syncKanbanFiltersSlug() {'));
+  assert.match(sync.slice(0, sync.indexOf('\n  },')),
+    /if \(!App\.currentApp\) return false;[\s\S]*_kanbanFiltersSlug !== App\.currentApp[\s\S]*_loadKanbanFilters\(App\.currentApp\)/,
+    'a null project touches nothing; a different project reloads its set');
 });
 
 test('the theme filter constrains sessions too, not just issues and proposals', () => {
