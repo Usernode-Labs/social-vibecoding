@@ -233,7 +233,12 @@ function TurnTag({ change }: { change: ThreadChange }): ReactNode {
   );
 }
 
-function StepLine({ change }: { change: ThreadChange }): ReactNode {
+/**
+ * The five steps as bars with their names. A request's head card draws the
+ * same line (../dev-board/topic/request-head.tsx RequestBar), from the
+ * request's standing.
+ */
+export function StepLine({ change }: { change: Pick<ThreadChange, 'step' | 'turn' | 'busy'> }): ReactNode {
   const t = useMessages('messages');
   return (
     <ol className="thread-change-steps" aria-label={t('messages:threadChanges.steps')} data-thread-change-steps="">

@@ -46,6 +46,12 @@ export const ThreadCardContext = createContext<{
    * own page, which reads the change's row.
    */
   row?: Standing | null;
+  /**
+   * 8 Dec 2026: a request's page, where its discussion ends
+   * (`#gc-thread-next`): the foot of its one change is drawn again there
+   * (`ThreadFoot` `mirror`).
+   */
+  next?: Element | null;
 }>({ card: false, page: '' });
 
 function appData(): { slug: string; name: string; icon_emoji: string | null; icon_url: string | null } | null {
@@ -129,7 +135,7 @@ export function WordsBy({ who, name = null, basis = null }: {
   );
 }
 
-export function ThreadFoot({ what, headline, sub, tone = null, progress = null, busy = false, children = null, extra = null, float = null }: {
+export function ThreadFoot({ what, headline, sub, tone = null, progress = null, busy = false, children = null, extra = null, float = null, mirror = null, mirrorOnly = false }: {
   /** For `data-thread-foot`: what the foot is saying. */
   what: string;
   headline: string;
@@ -147,6 +153,16 @@ export function ThreadFoot({ what, headline, sub, tone = null, progress = null, 
    * (`FootFloat`): its short line and the actions it keeps. Null draws none.
    */
   float?: { sub: string | null; actions: ReactNode } | null;
+  /**
+   * 8 Dec 2026: where a request's discussion ends (`#gc-thread-next`,
+   * ../../group-chat/thread-shell.tsx). The foot is drawn again there, its
+   * headline, its line, its bar and its buttons (`FootCopy`), so a reader
+   * who has read down to the newest reply has the next step under it, as a
+   * private thread always does. Null draws no copy.
+   */
+  mirror?: Element | null;
+  /** Only the copy: the card has no foot of its own here (a change still being built). */
+  mirrorOnly?: boolean;
 }): ReactNode {
   const pct = progress == null ? null : Math.round(Math.max(0, Math.min(1, progress)) * 100);
   // Whether the foot ends its card: nothing drawn follows it, at any level
@@ -168,6 +184,12 @@ export function ThreadFoot({ what, headline, sub, tone = null, progress = null, 
     }
     el.toggleAttribute('data-thread-foot-end', end);
   });
+  const copy = mirror ? (
+    <FootCopy host={mirror} what={what} tone={tone} headline={headline} sub={sub || null} pct={pct} busy={busy} status={mirrorOnly}>
+      {children}
+    </FootCopy>
+  ) : null;
+  if (mirrorOnly) return copy;
   return (
     <div ref={box} className="dev-thread-foot" data-thread-foot={what} data-thread-foot-tone={tone || undefined} role="group">
       <div className="dev-thread-foot-st" role="status">
@@ -180,6 +202,53 @@ export function ThreadFoot({ what, headline, sub, tone = null, progress = null, 
       {children ? <div className="dev-thread-foot-acts">{children}</div> : null}
       {extra ? <div className="dev-thread-foot-extra">{extra}</div> : null}
       {float ? <FootFloat foot={box} what={what} tone={tone} headline={headline} sub={float.sub} actions={float.actions} /> : null}
+      {copy}
+    </div>
+  );
+}
+
+/**
+ * THE NEXT STEP AGAIN WHERE THE DISCUSSION ENDS (8 Dec 2026). A private
+ * thread with Homeroom bot always ends on something to press; a request's
+ * page said its next step only in its card's foot, at the top, which the
+ * reader has scrolled away from by the time they reach the newest reply. The
+ * foot is drawn again under the replies: the same headline, line and bar,
+ * the same buttons (the same elements, so a press does what the foot's
+ * does).
+ *
+ * Like the header's row (`FootFloat`), it wears none of the foot's own class
+ * or data attributes, so whatever looks for the foot finds the foot; its
+ * parts take the foot's part classes, so it is drawn alike. Its line is not
+ * a status of its own, since the foot already announces it, unless it is the
+ * only one (`status`).
+ */
+function FootCopy({ host, ...view }: FootCopyProps & { host: Element }): ReactNode {
+  return createPortal(<FootCopyView {...view} />, host);
+}
+
+interface FootCopyProps {
+  what: string;
+  tone: FootTone;
+  headline: string;
+  sub: string | null;
+  pct: number | null;
+  busy: boolean;
+  status: boolean;
+  children: ReactNode;
+}
+
+/** The copy itself, drawn where `FootCopy` puts it. */
+export function FootCopyView({ what, tone, headline, sub, pct, busy, status, children }: FootCopyProps): ReactNode {
+  return (
+    <div className="dev-thread-next" data-thread-next={what} data-thread-next-tone={tone || undefined} role="group" aria-label={headline}>
+      <div className="dev-thread-foot-st" role={status ? 'status' : undefined}>
+        <b className="dev-thread-foot-head">{headline}</b>
+        {sub ? <span className="dev-thread-foot-sub">{sub}</span> : null}
+        {pct != null ? (
+          <span className="dev-thread-foot-bar" data-busy={busy ? '' : undefined} aria-hidden="true"><i style={{ width: `${pct}%` }} /></span>
+        ) : null}
+      </div>
+      {children ? <div className="dev-thread-foot-acts">{children}</div> : null}
     </div>
   );
 }

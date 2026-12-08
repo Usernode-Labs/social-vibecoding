@@ -3991,6 +3991,14 @@
     "text": "Homeroom bot's plan",
     "description": "On a request's page, the words a reply quoting Homeroom bot's plan shows when the plan has no title (Change something stages that quote in the reply box)."
   },
+  "topic.request.botPlan.by": {
+    "text": "Homeroom bot",
+    "description": "Name over Homeroom bot's plan where a request's discussion ends, drawn as the bot's post while the plan waits for Build it."
+  },
+  "topic.request.botPlan.postLabel": {
+    "text": "Homeroom bot's plan",
+    "description": "Accessible name of Homeroom bot's plan where a request's discussion ends, drawn as the bot's post while the plan waits for Build it; See the plan moves to it."
+  },
   "topic.request.botPlan.refused.changing": {
     "text": "Somebody asked for a change to this plan, and the next plan is on its way. Build it comes back with it.",
     "description": "On a request's page, under Homeroom bot's plan, after Build it was pressed: it did not build, because a change to the plan was asked for and a newer plan is being written."
@@ -7268,8 +7276,12 @@
     "description": "Main button at the foot of a request's card while Homeroom bot's plan for it waits: starts building what the plan describes, with the answers picked in the plan's card. Any member of the community may press it. The same words as the button on the plan card in the chat with Homeroom bot."
   },
   "topic.card.foot.changePlan": {
-    "text": "Change something",
-    "description": "Second button at the foot of a request's card while Homeroom bot's plan for it waits, beside Build it: starts a reply on the request that quotes the plan, so the bot can write a new version of it."
+    "text": "Give input on the plan",
+    "description": "Button under Homeroom bot's plan where a request's discussion ends while the plan waits, beside Build it: starts a reply on the request that quotes the plan, so the bot reads the reply and writes a new version of the plan."
+  },
+  "topic.card.foot.seePlan": {
+    "text": "See the plan",
+    "description": "Button at the foot of a request's card while Homeroom bot's plan for it waits: brings the plan into view where the request's discussion ends, where it can be built or given input on."
   },
   "topic.card.foot.ask.overlaps": {
     "text": "Request #{{other}} changes the same part of the app. Which should be built first?",

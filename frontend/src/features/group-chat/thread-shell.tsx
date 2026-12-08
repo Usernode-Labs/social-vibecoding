@@ -276,6 +276,10 @@ function RequestShell(props: ThreadShellProps) {
           them on a wide one. A decision's page has none. */}
       {decision ? null : <div id="gc-thread-rail" className="dev-request-rail" />}
       <div id="gc-thread-messages" />
+      {/* 8 Dec 2026: a request's next step again, where its discussion ends,
+          under the newest reply (dev-board/topic/request-head.tsx portals
+          into it, ./thread-card.tsx ThreadFoot `mirror`). */}
+      {change || decision ? null : <div id="gc-thread-next" className="dev-request-next" />}
     </ThreadPage>
   );
 }
