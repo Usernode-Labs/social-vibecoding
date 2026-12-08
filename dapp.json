@@ -1390,10 +1390,10 @@
       "expectText": "Show all"
     },
     {
-      "name": "Each home area is introduced by its own label (#1478; the standard look's Home calls the first Pinned projects since 20 Nov 2026)",
+      "name": "Each home area is introduced by its own label (#1478; the first is Pinned apps since version H, 7 Dec 2026)",
       "path": "/?demo=1",
       "expectSelector": "#home-body #home-apps-section > h2.home-area-label",
-      "expectText": "Pinned projects"
+      "expectText": "Pinned apps"
     },
     {
       "name": "App tiles are placed at explicit grid cells, with iOS-sized two-line labels (#951)",

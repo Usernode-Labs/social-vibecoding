@@ -37424,7 +37424,7 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
   .header-h-new:hover { transform: translateY(-1px); }
   .header-h-new-glyph { width: 16px; height: 16px; }
   /* A project's pause notice hung in the old bar; H's bar is full, so it is a line at the page's top. */
-  html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)) #app-view #dev-forum-scroll#dev-forum-scroll > #dev-code-pause-notice#dev-code-pause-notice#dev-code-pause-notice { position: relative; inset: auto; z-index: auto; height: auto; padding: 8px var(--wip-gutter, 12px) 0; display: block; pointer-events: auto; }
+  html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)) #app-view #dev-forum-scroll#dev-forum-scroll > #dev-code-pause-notice#dev-code-pause-notice#dev-code-pause-notice:not(.hidden) { position: relative; inset: auto; z-index: auto; height: auto; padding: 8px var(--wip-gutter, 12px) 0; display: block; pointer-events: auto; }
   html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)) #app-view #dev-forum-scroll#dev-forum-scroll > #dev-code-pause-notice#dev-code-pause-notice#dev-code-pause-notice > [data-code-pause] { max-width: none; margin-top: 0; }
   /* Home's own search row is the bar's now. */
   html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)) #home-screen #home-search-bar { display: none; }
