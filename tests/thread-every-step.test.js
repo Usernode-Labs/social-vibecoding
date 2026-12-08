@@ -245,6 +245,13 @@ test('the plan card: the request and its plan, with the buttons the plan allows'
   const filed = card({ planOffer: PLAN_OFFER, status: 'closed', outcome: { state: 'filed', issueNumber: 12, text: 'Filed as request #12. I am building it now.' } });
   assert.doesNotMatch(filed, /data-plan-offer="/);
   assert.match(filed, /data-plan-state="filed"/);
+
+  // 8 Dec 2026 (#7527): the filed plan card keeps its own settled line; the
+  // explainer with the link lives on the request's new card (messages-bot-track.test.js).
+  assert.match(filed, /data-bot-outcome="filed"/);
+  assert.ok(filed.includes('Filed as request #12.'), 'the settled line says what it became');
+  assert.doesNotMatch(filed, /data-plan-offer-request/);
+  assert.doesNotMatch(filed, /was created and Homeroom bot is working on it/, 'the explainer is on the request\'s card');
   const replaced = card({ planOffer: PLAN_OFFER, status: 'closed', replaced: true });
   assert.ok(replaced.includes(`<p class="bot-plan-replaced" data-bot-plan-offer="" data-plan-state="replaced">${message('messages:planOffer.replaced')}</p>`));
   assert.doesNotMatch(replaced, /bot-plan-title/);

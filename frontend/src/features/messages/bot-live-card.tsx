@@ -1,10 +1,10 @@
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 
 import { buttonVariants } from '@/components/ui/button';
 
 import { useMessages } from '../../lib/i18n/react';
 import { ActivityLink } from './bot-activity';
-import { ENDED_STAGES, TrackBadge, TrackBar, trackDetail, trackEyebrow, trackPlace, useTrackOf } from './bot-track';
+import { ENDED_STAGES, FiledCardLine, TrackBadge, TrackBar, trackDetail, trackEyebrow, trackPlace, useTrackOf } from './bot-track';
 import { watchTrack } from './bot-work';
 import { ObjectCard } from './format';
 import type { BotLiveWork, BotTrack, ConversationMessage, SharedObjectCard } from './types';
@@ -46,7 +46,7 @@ export function isLiveCardObject(work: BotLiveWork | null, object: SharedObjectC
 const VOTE_CLASS = buttonVariants({ layout: 'iconRow', variant: 'pillAccent', size: 'sm' });
 
 /** The card, drawn from a track: its state, its title, where it is, its five steps, and Vote when it is time. */
-export function LiveTrackCard({ track, title }: { track: BotTrack; title: string }) {
+export function LiveTrackCard({ track, title, foot = null }: { track: BotTrack; title: string; foot?: ReactNode }) {
   const t = useMessages('messages');
   const ended = ENDED_STAGES.has(track.work.stage);
   const vote = track.work.stage === 'up_for_vote' && track.links?.proposal ? track.links.proposal : null;
@@ -77,6 +77,7 @@ export function LiveTrackCard({ track, title }: { track: BotTrack; title: string
           {request ? <ActivityLink href={request}>{t('messages:bot.track.link.request', { number: String(track.issueNumber) })}</ActivityLink> : null}
         </div>
       ) : null}
+      {foot}
     </div>
   );
 }
@@ -85,12 +86,26 @@ export function LiveTrackCard({ track, title }: { track: BotTrack; title: string
  * Under a reply that started work: the request's live card, else (no track
  * read yet, or none) the request's plain card the reply carries.
  */
-export function BotLiveCard({ work, objects }: { work: BotLiveWork; objects: readonly SharedObjectCard[] }) {
+export function BotLiveCard({ work, objects, filed = false }: { work: BotLiveWork; objects: readonly SharedObjectCard[]; filed?: boolean }) {
   useMessages('messages');
   useEffect(() => watchTrack(work.appSlug, work.issueNumber), [work.appSlug, work.issueNumber]);
   const track = useTrackOf({ appSlug: work.appSlug, appName: work.appName, issueNumber: work.issueNumber, firstVersion: false });
   const carried = objects.find((object) => isLiveCardObject(work, object)) || null;
   if (!track) return carried ? <div className="messages-object-list"><ObjectCard object={carried} /></div> : null;
   const title = work.title || track.title || carried?.title || track.appName || work.appName || work.appSlug;
-  return <LiveTrackCard track={track} title={title} />;
+  // 8 Dec 2026 (#7527): the new card under a plan whose request was just
+  // filed says the request was made and the bot is on it, its number opening
+  // the request. It stops saying so once the work has ended.
+  const number = Number(work.issueNumber);
+  const foot = filed && !ENDED_STAGES.has(track.work.stage) && work.appSlug && Number.isInteger(number) && number > 0
+    ? (
+      <FiledCardLine
+        builds
+        href={`#app/${encodeURIComponent(work.appSlug)}/dev/issues/${number}`}
+        number={number}
+        project={work.appName || track.appName || ''}
+      />
+    )
+    : null;
+  return <LiveTrackCard track={track} title={title} foot={foot} />;
 }
