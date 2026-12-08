@@ -2055,6 +2055,7 @@
 "tests/shots-before-seeds-script.test.js":[1.3,1],
 "tests/shots-boundary.test.js":[0.1,1.1],
 "tests/shots-brief-budget.test.js":[1.2,0.7],
+"tests/shots-browser-bootstrap-parallel.test.js":[1.3,1],
 "tests/shots-browser-density.test.js":[0.3,0.7],
 "tests/shots-browser-observer.test.js":[1.7,0.9],
 "tests/shots-cleanup-postgres.test.js":[0.3,1.2],

@@ -145,6 +145,97 @@ function failureSummary(event) {
     + ` while ${FAILURE_STAGES[event.failureStage]}: ${detail}`;
 }
 
+// How many personas sign in at once (SHOTS_BOOTSTRAP_CONCURRENCY, 1 to 8;
+// 3 by default: the ordinary signed-in personas all at once). One context and
+// two page loads each, in one Chromium.
+function personaConcurrency(env = process.env) {
+  const value = Number.parseInt(env.SHOTS_BOOTSTRAP_CONCURRENCY || '', 10);
+  return Number.isSafeInteger(value) && value >= 1 && value <= 8 ? value : 3;
+}
+
+// Runs `task` over `items`, at most `limit` at a time, and rejects with the
+// first error once every started task has settled (no task is left running
+// against a browser the caller is about to close).
+async function eachLimited(items, limit, task) {
+  const queue = [...items];
+  let firstError = null;
+  const lanes = Array.from({ length: Math.min(limit, queue.length) }, async () => {
+    while (queue.length && !firstError) {
+      const item = queue.shift();
+      try { await task(item); } catch (error) { if (!firstError) firstError = error; }
+    }
+  });
+  await Promise.all(lanes);
+  if (firstError) throw firstError;
+}
+
+// One persona: its sign-in on each side, in order, in its own context, then
+// its storage state. `memberCatalogs` gets the member's hosted-app catalog of
+// each side at that side's index.
+async function bootstrapPersona({
+  browser, persona, token, origins, outputDir, listedHomeKey, warmDemo, memberCatalogs, progress,
+}) {
+  const context = await browser.newContext({ serviceWorkers: 'block' });
+  try {
+    for (const [index, origin] of origins.entries()) {
+      const url = new URL('/', origin);
+      url.searchParams.set('token', token);
+      const bootstrap = {};
+      progress.side = index === 0 ? 'base' : 'head';
+      progress.bootstrap = bootstrap;
+      progress.stage = 'exchange';
+      // Use the same token-to-session exchange as deterministic replay.
+      // Navigating alone loses a Secure session cookie on private HTTP.
+      await bootstrapInternalSession(context, origin, url.href, token, bootstrap);
+      progress.stage = 'navigate';
+      const page = await context.newPage();
+      await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 30_000 });
+      const final = new URL(page.url());
+      if (final.origin !== origin) {
+        throw new SessionBootstrapError('cross_origin_navigation', 'Shots authentication left its private origin.');
+      }
+      if (persona === 'invited_member_listed' && listedHomeKey) {
+        // This member has been Home before: the app remembers it in this
+        // browser's storage, which the saved state carries forward.
+        await page.evaluate((key) => {
+          localStorage.setItem(key, String(Date.now()));
+        }, listedHomeKey);
+      }
+      await page.close();
+      progress.stage = 'cookie';
+      const sessionCookiePresent = (await context.cookies(origin)).some((cookie) =>
+        cookie.name === 'session' || (origin.startsWith('https:') && cookie.name === '__Host-usernode_session'));
+      reportAuth(persona, index === 0 ? 'base' : 'head', bootstrap, sessionCookiePresent);
+      if (bootstrap.sessionCookieInstalled && !sessionCookiePresent) {
+        throw new SessionBootstrapError('session_bootstrap_failed', 'The shots browser did not retain its private session cookie.');
+      }
+      if (persona === 'member') {
+        progress.stage = 'hosted_catalog';
+        const side = index === 0 ? 'base' : 'head';
+        memberCatalogs[index] = await loadTrustedHostedAppOrigins(context, origin, (result) => {
+          process.stdout.write(`__USERNODE_SHOTS_BROWSER__ ${JSON.stringify({
+            kind: 'hosted_app_catalog', side, ...result,
+          })}\n`);
+        }, process.env.SHOTS_RUN_ID);
+      }
+      if (warmDemo) {
+        const side = index === 0 ? 'base' : 'head';
+        await warmDemoData(context, origin, (result) => {
+          process.stdout.write(`__USERNODE_SHOTS_BROWSER__ ${JSON.stringify({
+            kind: 'demo_data', persona: reportedPersona(persona), side, ...result,
+          })}\n`);
+        });
+      }
+    }
+    progress.stage = 'storage_state';
+    progress.side = null;
+    progress.bootstrap = null;
+    const target = path.join(outputDir, `${persona}.json`);
+    await context.storageState({ path: target });
+    await fs.chmod(target, 0o600);
+  } finally { await context.close(); }
+}
+
 async function main(progress) {
   const { chromium } = require('/usr/local/lib/node_modules/@playwright/mcp/node_modules/playwright');
   const origins = JSON.parse(process.env.SHOTS_ALLOWED_ORIGINS || '[]').map((value) => new URL(value).origin);
@@ -193,70 +284,29 @@ async function main(progress) {
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
   });
   try {
-    for (const [persona, token] of Object.entries(personas)) {
-      progress.persona = persona;
-      progress.side = null;
-      progress.bootstrap = null;
-      const context = await browser.newContext({ serviceWorkers: 'block' });
+    // Each persona signs in in a browser context of its own, so the
+    // personas are independent: they sign in side by side, at most
+    // personaConcurrency() at once, instead of one after another (on
+    // Homeroom's own copies each sign-in opens the whole shell on both
+    // sides, several seconds each, all on the agent's clock). Within a
+    // persona the two sides still go one after the other, in one context, as
+    // before. Each persona keeps its own progress; the first to fail is the
+    // one the failure names.
+    let failed = false;
+    await eachLimited(Object.entries(personas), personaConcurrency(), async ([persona, token]) => {
+      const own = { stage: 'exchange', persona, side: null, bootstrap: null };
       try {
-        for (const [index, origin] of origins.entries()) {
-          const url = new URL('/', origin);
-          url.searchParams.set('token', token);
-          const bootstrap = {};
-          progress.side = index === 0 ? 'base' : 'head';
-          progress.bootstrap = bootstrap;
-          progress.stage = 'exchange';
-          // Use the same token-to-session exchange as deterministic replay.
-          // Navigating alone loses a Secure session cookie on private HTTP.
-          await bootstrapInternalSession(context, origin, url.href, token, bootstrap);
-          progress.stage = 'navigate';
-          const page = await context.newPage();
-          await page.goto(url.href, { waitUntil: 'domcontentloaded', timeout: 30_000 });
-          const final = new URL(page.url());
-          if (final.origin !== origin) {
-            throw new SessionBootstrapError('cross_origin_navigation', 'Shots authentication left its private origin.');
-          }
-          if (persona === 'invited_member_listed' && listedHomeKey) {
-            // This member has been Home before: the app remembers it in this
-            // browser's storage, which the saved state carries forward.
-            await page.evaluate((key) => {
-              localStorage.setItem(key, String(Date.now()));
-            }, listedHomeKey);
-          }
-          await page.close();
-          progress.stage = 'cookie';
-          const sessionCookiePresent = (await context.cookies(origin)).some((cookie) =>
-            cookie.name === 'session' || (origin.startsWith('https:') && cookie.name === '__Host-usernode_session'));
-          reportAuth(persona, index === 0 ? 'base' : 'head', bootstrap, sessionCookiePresent);
-          if (bootstrap.sessionCookieInstalled && !sessionCookiePresent) {
-            throw new SessionBootstrapError('session_bootstrap_failed', 'The shots browser did not retain its private session cookie.');
-          }
-          if (persona === 'member') {
-            progress.stage = 'hosted_catalog';
-            const side = index === 0 ? 'base' : 'head';
-            memberCatalogs.push(await loadTrustedHostedAppOrigins(context, origin, (result) => {
-              process.stdout.write(`__USERNODE_SHOTS_BROWSER__ ${JSON.stringify({
-                kind: 'hosted_app_catalog', side, ...result,
-              })}\n`);
-            }, process.env.SHOTS_RUN_ID));
-          }
-          if (warmDemo) {
-            const side = index === 0 ? 'base' : 'head';
-            await warmDemoData(context, origin, (result) => {
-              process.stdout.write(`__USERNODE_SHOTS_BROWSER__ ${JSON.stringify({
-                kind: 'demo_data', persona: reportedPersona(persona), side, ...result,
-              })}\n`);
-            });
-          }
+        await bootstrapPersona({
+          browser, persona, token, origins, outputDir, listedHomeKey, warmDemo, memberCatalogs, progress: own,
+        });
+      } catch (error) {
+        if (!failed) {
+          failed = true;
+          Object.assign(progress, own);
         }
-        progress.stage = 'storage_state';
-        progress.side = null;
-        progress.bootstrap = null;
-        const target = path.join(outputDir, `${persona}.json`);
-        await context.storageState({ path: target });
-        await fs.chmod(target, 0o600);
-      } finally { await context.close(); }
-    }
+        throw error;
+      }
+    });
     progress.persona = 'guest';
     progress.stage = 'storage_state';
     const guestState = path.join(outputDir, 'guest.json');
@@ -302,5 +352,5 @@ async function run() {
 if (require.main === module) run();
 
 module.exports = {
-  FAILURE_STAGES, SIGNED_OUT_STATE, DEMO_DATA_REQUESTS, errorClass, failureEvent, failureSummary, warmsDemoData, warmDemoData,
+  FAILURE_STAGES, SIGNED_OUT_STATE, DEMO_DATA_REQUESTS, bootstrapPersona, eachLimited, personaConcurrency, errorClass, failureEvent, failureSummary, warmsDemoData, warmDemoData,
 };
