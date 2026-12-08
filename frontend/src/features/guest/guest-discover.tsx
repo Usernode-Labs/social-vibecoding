@@ -1,16 +1,16 @@
 /**
  * The guest Home: what a visitor with no account sees first
- * (features/auth/landing.tsx draws it under the story's short hero).
+ * (features/auth/landing.tsx draws it under the blue top bar).
  *
- * ONE HOME, SIGNED OUT (#6361). The same page a member's Home is: one
- * search, Pinned apps (this device's, once it has pinned one; #6433), the
- * communities this device pinned, then Communities, the public directory as
- * picture cards, admin-featured first and then the most people active
- * (../home/communities-to-join.tsx), more as you scroll. A visitor pins an
- * app from the bar while it is open (../auth/landing.tsx), never from a
- * suggested row here. Pins are kept on the device (./device-pins.ts) and
- * move to the account at sign-in. The Featured and All apps sections, their
- * sort and Show more went with it.
+ * VERSION H, SIGNED OUT (8 Dec 2026; ./guest-home.tsx). The Browse menu down
+ * the left from 860px (the kinds of app, Most active this week, the month's
+ * figures), the hero, the communities and apps this device pinned (#6433,
+ * once it has pinned one), then Open apps, the signed-in Home's own
+ * (../home/open-apps.tsx): Featured, More apps a page at a time, Build a new
+ * app. Then "Like Wikipedia, but for apps.", How it works and the footer.
+ * The search is the top bar's. A visitor pins an app from the bar while it
+ * is open (../auth/landing.tsx), never from a row here. Pins are kept on the
+ * device (./device-pins.ts) and move to the account at sign-in.
  *
  * A card is the community card (../communities/card.tsx, approved 20 Nov
  * 2026): its picture, its own icon standing on the picture's edge, its
@@ -50,18 +50,19 @@
  * Join, Vote, Ask), never as a wall.
  */
 
-import { useHomeSearchPlaceholder } from '../home/search-hint';
-import { guestSearchFrom, withGuestSearch } from './search-history';
-import { type AnchorHTMLAttributes, type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type AnchorHTMLAttributes, type MouseEvent, type ReactNode, useEffect, useMemo, useState } from 'react';
 
-import { ArrowRightShortIcon, SearchIcon, XIcon } from '@/components/ui/icons';
+import { ArrowRightShortIcon } from '@/components/ui/icons';
 import { cn } from '@/lib/utils';
 
 import { useMessages } from '../../lib/i18n/react';
 import { AppsLoadError, InlineError } from '../apps/load-error';
 import { matchesSearch } from '../../lib/search-rank.js';
 import { useStoreState } from '../../lib/use-store-state';
-import { CommunitiesToJoin } from '../home/communities-to-join';
+import { HomeFooter } from '../home/home-footer';
+import { OpenApps } from '../home/open-apps';
+import type { MonthActivity } from '../auth/landing';
+import { GUEST_APPS_ID, GuestFooterActions, GuestHow, GuestMenu } from './guest-home';
 import { CORNER_UNPIN, CommunityTileFace, MinusGlyph } from '../home/pinned-communities';
 import { devicePinsStore, loadDevicePins, toggleDevicePin } from './device-pins';
 import { useCommunityColor } from '../../lib/community-color';
@@ -260,12 +261,12 @@ export function TryLink({ app, className, onOpenInside, inside = false, children
   );
 }
 
-export function GuestDiscover({ apps, failed, hero, onRetry, signedIn = false, onOpenInside }: {
+export function GuestDiscover({ apps, failed, hero, onRetry, signedIn = false, onOpenInside, query = '', month = null, onStart }: {
   /** The public directory, or null while it loads. */
   apps: GuestApp[] | null;
   /** The directory could not be read. */
   failed: boolean;
-  /** The story's short version, above everything (features/auth/story.tsx). */
+  /** The hero above everything (./guest-home.tsx GuestHero, or a waiting account's card). */
   hero: ReactNode;
   /** Read the directory again, from the line that says it could not be. */
   onRetry?: () => void;
@@ -276,49 +277,22 @@ export function GuestDiscover({ apps, failed, hero, onRetry, signedIn = false, o
   signedIn?: boolean;
   /** Open an app in the landing's own viewer (TryLink). */
   onOpenInside?: (app: GuestApp) => void;
+  /** What the top bar's search holds (./guest-home.tsx GuestBarSearch). */
+  query?: string;
+  /** The month's figures, for the Browse menu. */
+  month?: MonthActivity | null;
+  /** Make an account: Build a new app and the footer's Come build with us. */
+  onStart?: () => void;
 }) {
-  // ONE HOME (#6361): THE SAME HOME, SIGNED OUT. Under the story: one search,
-  // Pinned apps (this device's, shown once it has pinned one; #6433 took the
-  // suggested row and its + away), the communities this device pinned, then
-  // Communities, the directory's picture cards. Pins are kept on the device
-  // (./device-pins.ts) and move to the account at sign-in. The Featured and
-  // All apps sections, their sort control and Show more went with it.
+  // THE SIGNED-OUT HOME IN VERSION H (8 Dec 2026; ./guest-home.tsx): the
+  // Browse menu down the left from 860px, then the hero, the device's pins
+  // (once it has pinned something), Open apps (the signed-in Home's own,
+  // ../home/open-apps.tsx), How it works and the footer. The search is the
+  // top bar's (../auth/landing.tsx). Pins are kept on the device
+  // (./device-pins.ts) and move to the account at sign-in.
   const t = useMessages('auth');
   const th = useMessages('home');
-  const searchPlaceholder = useHomeSearchPlaceholder();
-  const [query, setQuery] = useState('');
-  // The project page replaces this component. Keep the query on the Home
-  // history entry so Back restores this visit, independently of other tabs.
-  useEffect(() => {
-    const restore = () => setQuery(guestSearchFrom(window.history.state));
-    restore();
-    window.addEventListener('popstate', restore);
-    return () => window.removeEventListener('popstate', restore);
-  }, []);
-  const changeQuery = (value: string) => {
-    setQuery(value);
-    try { window.history.replaceState(withGuestSearch(window.history.state, value), ''); } catch { /* History unavailable: search still works. */ }
-  };
-  // THE SEARCH IS BEHIND A BUTTON (Evan, 13 Nov 2026): a full-width field
-  // between the story and the communities pushed the first cards down for
-  // something most first visits never use. The round button on the
-  // Communities heading shows the field, in the place it always had (over
-  // the pins, which it filters too), and puts the cursor in it; the field's
-  // × empties it and puts it away, and so does Escape. A search kept on the
-  // history entry (Back from a project's page) shows the field with it. The
-  // field stays in the document while it is put away, so the declared check
-  // that asks whether this Home can be searched still finds it.
-  const [searchOpen, setSearchOpen] = useState(false);
-  const searchRef = useRef<HTMLInputElement>(null);
-  const focusSearch = useRef(false);
-  const searchShown = searchOpen || !!query;
-  useEffect(() => {
-    if (!searchShown || !focusSearch.current) return;
-    focusSearch.current = false;
-    searchRef.current?.focus();
-  }, [searchShown]);
-  const openSearch = () => { focusSearch.current = true; setSearchOpen(true); };
-  const closeSearch = () => { changeQuery(''); setSearchOpen(false); };
+  const [kind, setKind] = useState<string | null>(null);
 
   const device = useStoreStateLocal();
   useEffect(() => { loadDevicePins(); }, []);
@@ -330,6 +304,7 @@ export function GuestDiscover({ apps, failed, hero, onRetry, signedIn = false, o
   const pinnedApps = device.apps.map((s) => bySlug.get(s)).filter((a): a is GuestApp => !!a && matches(a));
   const pinnedCommunities = device.communities.map((s) => bySlug.get(s)).filter((a): a is GuestApp => !!a && matches(a));
   const open = onOpenInside || (() => {});
+  const start = onStart || (() => {});
 
   const appTile = (app: GuestApp) => (
     <span key={app.slug} className="relative flex min-w-0 flex-col items-center gap-1.5 py-1 text-center" data-guest-pinned-app={app.slug}>
@@ -354,121 +329,88 @@ export function GuestDiscover({ apps, failed, hero, onRetry, signedIn = false, o
   );
 
   return (
-    <div data-guest-discover="" className="flex flex-col gap-5">
-      {hero}
-      {/* Nothing in this stack while the search is put away and the device
-          has pinned nothing: then it is out of the page's rhythm too, so the
-          story is not followed by an empty gap. */}
-      <div className={searchShown || pinnedApps.length || pinnedCommunities.length ? 'flex flex-col gap-2 px-4' : 'hidden'}>
-        <label className={searchShown ? SEARCH_FIELD : `${SEARCH_FIELD} hidden`}>
-          <SearchIcon className="h-[18px] w-[18px] shrink-0" />
-          <input
-            ref={searchRef}
-            type="search"
-            data-guest-search=""
-            value={query}
-            onChange={(e) => changeQuery(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Escape') closeSearch(); }}
-            placeholder={searchPlaceholder}
-            aria-label={th('home:search.label')}
-            className="h-11 min-w-0 flex-1 bg-transparent text-base text-zinc-900 outline-none placeholder:text-zinc-400 dark:text-zinc-100 dark:placeholder:text-zinc-500"
-          />
-          <button
-            type="button"
-            data-guest-search-close=""
-            aria-label={t('auth:guest.search.close')}
-            title={t('auth:guest.search.close')}
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-zinc-100"
-            onClick={closeSearch}
-          >
-            <XIcon className="h-4 w-4" />
-          </button>
-        </label>
+    <div data-guest-discover="" data-guest-h="" className="gh-page">
+      <div className="gh-lay">
+        <GuestMenu apps={all} kind={kind} onKind={setKind} month={month} />
+        <div className="gh-main">
+          <div className="gh-col">
+            {hero}
 
-        {pinnedApps.length ? (
-          <section data-guest-pinned-apps="">
-            <h2 className={`${SMALL_CAPS_LABEL} pt-4 pb-1.5`}>{th('home:grid.heading')}</h2>
-            <div className="grid grid-cols-4 gap-x-1 gap-y-4 pt-2">
-              {pinnedApps.map((a) => appTile(a))}
-            </div>
-          </section>
-        ) : null}
+            {pinnedApps.length || pinnedCommunities.length ? (
+              <div className="gh-pins flex flex-col gap-2">
+                {pinnedApps.length ? (
+                  <section data-guest-pinned-apps="">
+                    <h2 className="gh-pins-label">{th('home:grid.heading')}</h2>
+                    <div className="grid grid-cols-4 gap-x-1 gap-y-4 pt-2 md:grid-cols-8">
+                      {pinnedApps.map((a) => appTile(a))}
+                    </div>
+                  </section>
+                ) : null}
+                {pinnedCommunities.length ? (
+                  <section data-guest-pinned-communities="">
+                    <h2 className="gh-pins-label">{th('home:communities.heading')}</h2>
+                    <div className="grid grid-cols-4 gap-x-1 gap-y-4 pt-2 md:grid-cols-8">
+                      {pinnedCommunities.map((app) => (
+                        <ProjectLink key={app.slug} slug={app.slug} className="flex min-w-0 flex-col items-center gap-1.5 rounded-2xl py-1 text-center no-underline" data-guest-pinned-community={app.slug}>
+                          <CommunityTileFace slug={app.slug} name={app.name || app.slug} iconUrl={app.icon_url || null} iconEmoji={app.icon_emoji || null} iconColor={app.icon_color || null} />
+                          <span className="max-w-full line-clamp-2 break-words text-[12.5px] font-semibold leading-[15px] text-zinc-800 dark:text-zinc-200">{app.name}</span>
+                        </ProjectLink>
+                      ))}
+                    </div>
+                  </section>
+                ) : null}
+              </div>
+            ) : null}
 
-        {pinnedCommunities.length ? (
-          <section data-guest-pinned-communities="">
-            <h2 className={`${SMALL_CAPS_LABEL} pt-4 pb-1.5`}>{th('home:communities.heading')}</h2>
-            <div className="grid grid-cols-4 gap-x-1 gap-y-4 pt-2">
-              {pinnedCommunities.map((app) => (
-                <ProjectLink key={app.slug} slug={app.slug} className="flex min-w-0 flex-col items-center gap-1.5 rounded-2xl py-1 text-center no-underline" data-guest-pinned-community={app.slug}>
-                  <CommunityTileFace slug={app.slug} name={app.name || app.slug} iconUrl={app.icon_url || null} iconEmoji={app.icon_emoji || null} iconColor={app.icon_color || null} />
-                  <span className="max-w-full line-clamp-2 break-words text-[12.5px] font-semibold leading-[15px] text-zinc-800 dark:text-zinc-200">{app.name}</span>
-                </ProjectLink>
-              ))}
-            </div>
-          </section>
-        ) : null}
+            {failed && !apps?.length ? (
+              // #7399: the same warning block as the app list's on Home, with its
+              // icon, what happened and Try again, rather than a bare line.
+              <div id={GUEST_APPS_ID} className="flex flex-col items-center py-6">
+                <AppsLoadError
+                  title={th('home:join.failed')}
+                  detail={th('home:join.failedDetail')}
+                  retryLabel={t('auth:guest.retry')}
+                  retryAttrs={{ 'data-guest-retry': '' }}
+                  onRetry={onRetry}
+                />
+              </div>
+            ) : (
+              <div>
+                {failed ? (
+                  // A cached list is still worth showing, but say it could not be
+                  // read fresh, with a way to try again (#7399).
+                  <InlineError
+                    message={th('home:join.failed')}
+                    onRetry={onRetry}
+                    retryAttrs={{ 'data-guest-retry': '' }}
+                    className="mb-3 px-2"
+                  />
+                ) : null}
+                {/* The visitor's apps are the signed-in Home's Open apps, from one path. */}
+                <OpenApps
+                  apps={apps}
+                  all={apps}
+                  query={q}
+                  kind={kind}
+                  onKind={setKind}
+                  aside={false}
+                  sectionId={GUEST_APPS_ID}
+                  canCreate={!signedIn}
+                  onCreate={start}
+                  onRetry={onRetry}
+                />
+              </div>
+            )}
+
+            {signedIn ? null : <GuestHow />}
+          </div>
+        </div>
       </div>
-
-      {failed && !apps?.length ? (
-        // #7399: the same warning block as the app list's on Home, with its
-        // icon, what happened and Try again, rather than a bare line.
-        <div className="flex flex-col items-center px-4 py-6">
-          <AppsLoadError
-            title={th('home:join.failed')}
-            detail={th('home:join.failedDetail')}
-            retryLabel={t('auth:guest.retry')}
-            retryAttrs={{ 'data-guest-retry': '' }}
-            onRetry={onRetry}
-          />
-        </div>
-      ) : (
-        // The visitor's cards are the signed-in Home's, from one path (#6609).
-        <div className="px-1">
-          {failed ? (
-            // A cached list is still worth showing, but say it could not be
-            // read fresh, with a way to try again (#7399).
-            <InlineError
-              message={th('home:join.failed')}
-              onRetry={onRetry}
-              retryAttrs={{ 'data-guest-retry': '' }}
-              className="mb-3 px-2"
-            />
-          ) : null}
-          <CommunitiesToJoin
-            apps={apps}
-            exclude={EMPTY}
-            signedIn={false}
-            query={q}
-            emptyLine={(
-              <p data-guest-empty="" role="status" className="px-2 py-10 text-center text-[15px] text-zinc-500 dark:text-zinc-400">
-                {t('auth:guest.empty')}
-              </p>
-            )}
-            headingAction={searchShown ? null : (
-              <button
-                type="button"
-                data-guest-search-open=""
-                aria-expanded={false}
-                aria-label={t('auth:guest.search.open')}
-                title={t('auth:guest.search.open')}
-                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-zinc-900 hover:bg-zinc-50 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
-                onClick={openSearch}
-              >
-                <SearchIcon className="h-5 w-5" />
-              </button>
-            )}
-          />
-        </div>
-      )}
+      <HomeFooter id="guest-footer" actions={signedIn ? undefined : <GuestFooterActions onStart={start} />} />
     </div>
   );
 }
 
-const EMPTY: ReadonlySet<string> = new Set();
-
-// The search field's box. The × at its end is the field's own height, so the
-// box keeps less room after it than before the magnifying glass.
-const SEARCH_FIELD = 'flex h-11 items-center gap-2 rounded-[14px] bg-white ps-3.5 text-zinc-400 shadow-[inset_0_0_0_1px_var(--app-sheet-line)] dark:bg-zinc-900 dark:text-zinc-500';
 
 function useStoreStateLocal() {
   return useStoreState(devicePinsStore);

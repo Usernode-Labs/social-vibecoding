@@ -90,6 +90,8 @@ import { cardCover, morph, projectHero } from '../guest/card-morph';
 import { GuestChangelog } from '../guest/changelog';
 import { GuestCommunities } from '../guest/guest-communities';
 import { GuestDiscover } from '../guest/guest-discover';
+import { GUEST_HOW_ID, GuestBarSearch, GuestHero, scrollToPart } from '../guest/guest-home';
+import { guestSearchFrom, withGuestSearch } from '../guest/search-history';
 import { type GuestIntent, GuestProject } from '../guest/guest-project';
 import { type GuestApp, NEW_ACCOUNTS_WAIT, newAccountsWait, projectHash } from '../guest/guest-data';
 import { menuIsPopover, VisitorAppMenu, VisitorMark, VisitorSuggestPrompt } from '../guest/visitor-app-menu';
@@ -1823,6 +1825,24 @@ export function LandingScreen() {
   // Sign in and Sign up at its right, a hairline under it, on Home and on a
   // project's page alike. An open app keeps the centred title and its back.
   const guestTop = guestPages && !showBack && !gate;
+  // THE SIGNED-OUT HOME IN VERSION H (8 Dec 2026, ../guest/guest-home.tsx):
+  // the guest Discover itself, nothing in its place. Its bar is this one,
+  // drawn as H's blue band with the search and How it works in it.
+  const guestHome = guestTop && !guestProject && !linkPending && !groupsPage && !changelogPage;
+  // What the bar's search holds. The project page replaces Home, so the
+  // words are kept on Home's history entry, and Back brings this visit's.
+  const [guestQuery, setGuestQuery] = useState('');
+  const [guestSearchOpen, setGuestSearchOpen] = useState(false);
+  useEffect(() => {
+    const restore = () => setGuestQuery(guestSearchFrom(window.history.state));
+    restore();
+    window.addEventListener('popstate', restore);
+    return () => window.removeEventListener('popstate', restore);
+  }, []);
+  const changeGuestQuery = useCallback((value: string) => {
+    setGuestQuery(value);
+    try { window.history.replaceState(withGuestSearch(window.history.state, value), ''); } catch { /* History unavailable: search still works. */ }
+  }, []);
   const onBack = useCallback(() => {
     if (st.openSlug) { live.current.closeLandingApp(); return; }
     // Discover in the app goes back to the story it was opened from.
@@ -1887,6 +1907,8 @@ export function LandingScreen() {
    * returns immediately on a hidden viewer and because the rule "an anchor
    * here closes the viewer" is easier to keep than its exceptions.
    */
+  // Build an app and Come build with us on the signed-out Home: an account first.
+  const startFromHome = useCallback(() => { noteSignUpFrom('story'); setSheet('start'); }, []);
   const onLeaveCta = useCallback(() => {
     live.current.resetViewer();
   }, []);
@@ -1895,6 +1917,7 @@ export function LandingScreen() {
     <main
       ref={rootRef}
       id="auth-landing-screen"
+      data-guest-h={guestHome ? '' : undefined}
       className="hidden fixed inset-0 z-40 bg-white dark:bg-zinc-950 flex flex-col"
     >
       {mounted ? (
@@ -1919,6 +1942,7 @@ export function LandingScreen() {
       <header
         id="landing-header"
         data-guest-top={guestTop ? '' : undefined}
+        data-guest-search-open={guestHome && (guestSearchOpen || guestQuery) ? '' : undefined}
         className={`un-safe-top-extend relative flex items-center gap-3 px-4 pt-2 pb-4 shrink-0${guestPages ? ` ${GUEST_BAR}` : ''}`}
       >
         <div className="w-7 h-7 shrink-0 flex items-center justify-center">
@@ -1982,6 +2006,10 @@ export function LandingScreen() {
             carrying h-7, and the lead group must stay that div.
         */}
         <div className="w-7 shrink-0 [[data-guest-top]_&]:hidden" aria-hidden="true" />
+        {/* Version H's search, on the signed-out Home only (../guest/guest-home.tsx). */}
+        {guestHome ? (
+          <GuestBarSearch query={guestQuery} onQuery={changeGuestQuery} open={guestSearchOpen} onOpen={setGuestSearchOpen} />
+        ) : null}
         {/*
             THE ONE WAY IN THE BAR CARRIES (the guest Discover, 21 Oct 2026):
             a quiet "Sign in", for somebody who has an account and is looking
@@ -2009,6 +2037,16 @@ export function LandingScreen() {
           data-landing-actions=""
           className={hiddenLast(session || !guestPages, guestTop ? 'flex shrink-0 items-center gap-1.5' : `absolute bottom-4 end-4 flex items-center gap-1.5 ${GUEST_BAR_RIGHT}`)}
         >
+          {guestHome && !session ? (
+            <button
+              type="button"
+              data-guest-h-bar-how=""
+              className="un-touch-target -my-2 min-h-11 rounded-full px-2 text-[15px] font-medium"
+              onClick={() => scrollToPart(GUEST_HOW_ID)}
+            >
+              {t('auth:guest.h.how')}
+            </button>
+          ) : null}
           <button
             type="button"
             data-landing-sign-in=""
@@ -2118,7 +2156,7 @@ export function LandingScreen() {
             safe-area inset in the scroller's own padding — so the pin cannot
             introduce an overflow of its own.
         */}
-        <div className={`${guestPages ? 'max-w-6xl' : 'max-w-sm md:max-w-lg xl:max-w-2xl'} mx-auto flex min-h-full flex-col ${madeForYou ? 'pb-4' : 'pb-[34px]'}`}>
+        <div className={`${guestHome ? 'w-full' : guestPages ? 'max-w-6xl' : 'max-w-sm md:max-w-lg xl:max-w-2xl'} mx-auto flex min-h-full flex-col ${guestHome ? '' : madeForYou ? 'pb-4' : 'pb-[34px]'}`}>
           {/*
               Offline explanation (#1021). Both ways in from this screen —
               the marketing waitlist page and Sign in — need a connection, so
@@ -2518,19 +2556,15 @@ export function LandingScreen() {
               apps={apps}
               failed={appsFailed}
               signedIn={waitingGuest}
+              query={guestHome ? guestQuery : ''}
+              month={month}
+              onStart={startFromHome}
               onOpenInside={(app) => { void live.current.openLandingApp(app); }}
               onRetry={() => { st.appsReady = live.current.loadLandingApps(); }}
               hero={waitingGuest ? (
                 <WaitlistCard email={sessionEmail()} />
               ) : (
-                <Story
-                  compact
-                  primaryClass={PRIMARY_PILL}
-                  welcomeEmail={releaseEmail}
-                  month={month}
-                  onStart={() => setSheet('start')}
-                  onSignIn={() => setSheet('signin')}
-                />
+                <GuestHero apps={apps} month={month} welcomeEmail={releaseEmail} onStart={startFromHome} />
               )}
             />
           ) : null}

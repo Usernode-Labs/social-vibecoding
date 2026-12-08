@@ -827,7 +827,7 @@
       "name": "Guest back arrow returns to the app directory (#1028)",
       "path": "/?shot=anon-back#landing",
       "expectSelector": "#auth-landing-screen:not(.hidden) #app-viewer.hidden[data-anon-back=\"done\"]",
-      "expectText": "The app library anyone can edit",
+      "expectText": "Apps you build together",
       "allowConsoleErrors": true
     },
     {
@@ -1661,10 +1661,10 @@
       "allowConsoleErrors": true
     },
     {
-      "name": "Landing tells the story and asks people to get started (first session)",
+      "name": "Landing tells the story and asks people to get started (first session; version H, 8 Dec 2026)",
       "path": "/?shot=anon#landing",
-      "expectSelector": "#auth-landing-screen:not(.hidden):has(#landing-header [data-landing-sign-in]:not(.hidden)) [data-guest-discover] [data-landing-story] h1",
-      "expectText": "The app library anyone can edit",
+      "expectSelector": "#auth-landing-screen:not(.hidden):has(#landing-header [data-landing-sign-in]:not(.hidden)) [data-guest-discover] [data-landing-story][data-guest-h-hero] h1",
+      "expectText": "Apps you build together",
       "allowConsoleErrors": true
     },
     {
@@ -1821,7 +1821,7 @@
     {
       "name": "Landing has Sign in and one filled button in its bar, and under the story Explore apps and the door to private communities (first session)",
       "path": "/?shot=anon#landing",
-      "expectSelector": "#auth-landing-screen:not(.hidden):has(#landing-header button[data-landing-sign-up]):has([data-landing-story-explore] + a[data-landing-story-private][href=\"/communities\"]) #landing-header [data-landing-sign-in]:not(.hidden)",
+      "expectSelector": "#auth-landing-screen:not(.hidden):has(#landing-header button[data-landing-sign-up]):has([data-landing-story-explore]):has(a[data-landing-story-private][href=\"/communities\"]) #landing-header [data-landing-sign-in]:not(.hidden)",
       "expectText": "Sign in",
       "allowConsoleErrors": true
     },
@@ -4661,11 +4661,11 @@
       "allowConsoleErrors": true
     },
     {
-      "name": "Signed out, 3 loads: #apps opens the same searchable Home (#6507), its community cards each a picture and one link to its page with no Try it on the card, not \"could not load\" (#6015; One Home, #6361); the sort menu is a chip with its own chevron",
+      "name": "Signed out, 3 loads: #apps opens the same Home (#6507), its search in the top bar and its Open apps led by Featured, with no Try it, not \"could not load\" (#6015; One Home, #6361; version H, 8 Dec 2026); the sort menu is a chip with its own chevron",
       "path": "/?shot=anon#apps",
       "repeat": 3,
       "persona": "guest",
-      "expectSelector": "#auth-landing-screen:not(.hidden):not(:has([data-guest-retry])) [data-guest-discover]:has([data-guest-search]):has(.wip-sort > select[data-home-join-sort] + .wip-sort-mark) [data-guest-card]:has(> [data-guest-card-cover]):not(:has([data-guest-try])) a[data-guest-card-link][href^=\"/app/\"]",
+      "expectSelector": "#auth-landing-screen:not(.hidden):not(:has([data-guest-retry])) :has(#landing-header [data-guest-search]) [data-guest-discover]:has(.wip-sort > select[data-home-join-sort] + .wip-sort-mark):not(:has([data-guest-try])) #guest-open-apps [data-home-join-lead] [data-guest-lead]",
       "allowConsoleErrors": true
     },
     {

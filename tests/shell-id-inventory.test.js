@@ -507,6 +507,12 @@ const RETIRED_IDS = {
 
 // Ids a conversion chunk deliberately added, each with the reason.
 const ADDED_IDS = {
+  // ── The signed-out Home, version H (8 Dec 2026) ─────────────────────
+  'gh-hero-title': 'The signed-out Home\'s hero headline, "Apps you build together", which its section is labelled by (features/guest/guest-home.tsx).',
+  'guest-open-apps': 'Open apps on the signed-out Home: the signed-in Home\'s section under its own id, so the two never share one (features/home/open-apps.tsx sectionId).',
+  'guest-how': 'How it works on the signed-out Home, which the bar\'s and the menu\'s How it works scroll to (features/guest/guest-home.tsx).',
+  'gh-how-title': 'How it works\' heading, which its section is labelled by (features/guest/guest-home.tsx).',
+  'guest-footer': 'The signed-out Home\'s foot: the signed-in Home\'s footer under its own id, with Come build with us and Explore apps (features/home/home-footer.tsx).',
   // ── The signed-in Home, version H (7 Dec 2026) ──────────────────────
   'home-footer': 'The foot of the signed-in Home in version H: the logotype, the motto, Build an app and the band of Homeroom\'s links (features/home/home-footer.tsx).',
   // ── All communities (1 Dec 2026) ────────────────────────────────────

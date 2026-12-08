@@ -5587,75 +5587,8 @@ html:root #auth-landing-screen:has(:is([data-guest-discover], [data-guest-groups
 #auth-landing-screen #landing-header [data-landing-sign-in] {
   font-family: var(--site-sans);
 }
-/* THE LIST. Its heading is a title in the serif, not a label over a card;
-   the search and the chips are outlined, the chosen chip is ink; a card is
-   a white face on an ink outline with its name in the serif. */
-#auth-landing-screen [data-guest-discover] [data-home-join-section] > .home-area-label > span:first-child {
-  font-family: var(--site-serif);
-  font-size: 28px;
-  line-height: 34px;
-  font-weight: 400;
-  letter-spacing: -0.01em;
-  text-transform: none;
-  color: var(--site-ink);
-}
-@media (min-width: 768px) {
-  #auth-landing-screen [data-guest-discover] [data-home-join-section] > .home-area-label > span:first-child {
-    font-size: 34px;
-    line-height: 40px;
-  }
-}
-#auth-landing-screen [data-guest-discover] :is([data-guest-search-open], [data-home-join-kind], [data-home-join-sort]) {
-  background-color: var(--site-panel);
-  color: var(--site-ink);
-  box-shadow: inset 0 0 0 1px var(--site-line);
-}
-/* The sort menu is one of the chips (`.wip-sort`): its chevron takes the ink too. */
-#auth-landing-screen [data-guest-discover] .wip-sort { color: var(--site-ink); }
-#auth-landing-screen [data-guest-discover] [data-guest-search-open] {
-  box-shadow: inset 0 0 0 1px var(--site-line), 0 2px 0 var(--site-line);
-}
-#auth-landing-screen [data-guest-discover] [data-home-join-kind][aria-pressed="true"] {
-  background-color: var(--site-chosen);
-  color: var(--site-chosen-ink);
-}
-#auth-landing-screen [data-guest-discover] label:has(> [data-guest-search]) {
-  background-color: var(--site-panel);
-  box-shadow: inset 0 0 0 1px var(--site-line);
-}
-/* The field has its own × (which also puts it away), so the browser's
-   clear button beside it was a second one doing half the job. */
-#auth-landing-screen [data-guest-discover] [data-guest-search]::-webkit-search-cancel-button {
-  -webkit-appearance: none;
-  display: none;
-}
-#auth-landing-screen [data-guest-discover] :is(#guest-join-featured-label, [data-home-join-rest]) {
-  color: var(--site-label);
-  font-weight: 500;
-}
-/* A community's card is the community card (A COMMUNITY'S CARD, approved
-   20 Nov 2026) in the site's own colours: its white panel on an ink outline
-   with a hard edge under it, 14px corners, its ink and muted words, and its
-   name in the serif at the card's own size. The larger first row of
-   Featured is the card's own larger size. */
-#auth-landing-screen [data-guest-discover] {
-  --cm-bg: var(--site-panel);
-  --cm-radius: 14px;
-  --cm-edge: 0 2px 0 var(--site-line);
-  --cm-edge-on: 0 2px 0 var(--site-line);
-  --cm-edge-lift: 0 2px 0 var(--site-line), 0 22px 36px -14px rgb(0 0 0 / 0.34);
-  --cm-ink: var(--site-ink);
-  --cm-muted: var(--site-muted);
-  --cm-body: var(--site-muted);
-}
-#auth-landing-screen [data-guest-discover] .cm-card {
-  border: 1px solid var(--site-line);
-}
-#auth-landing-screen [data-guest-discover] [data-guest-card-link] {
-  font-family: var(--site-serif);
-  font-weight: 400;
-  letter-spacing: -0.005em;
-}
+/* THE LIST is the signed-out Home's Open apps now, drawn in version H
+   (THE SIGNED-OUT HOME, VERSION H), not in this look. */
 /* ── THE PAGE ABOUT PRIVATE COMMUNITIES (the B3 design, 23 Nov 2026) ─────
    frontend/src/features/guest/guest-communities.tsx. Top to bottom: the
    hero (its words beside a walk through a community, played as four
@@ -36987,7 +36920,7 @@ html:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"][data-ws-
    keeps the rest: a card's live line is words, led by H's still green dot.
    EVERY VALUE IS A TOKEN, --home-h-*, declared once for light and once for
    dark; a dark rule names only --dark-* inks (THE DARK INK CEILING). */
-html:root #home-screen {
+html:root :is(#home-screen, #auth-landing-screen[data-guest-h] [data-guest-h]) {
   --home-h-paper: #fffeea;
   --home-h-ink: #15140f;
   --home-h-soft: #45443a;
@@ -37028,7 +36961,7 @@ html:root #home-screen {
   background-attachment: fixed;
   color: var(--home-h-ink);
 }
-html:root.dark #home-screen {
+html:root.dark :is(#home-screen, #auth-landing-screen[data-guest-h] [data-guest-h]) {
   --home-h-paper: #131318;
   --home-h-ink: var(--dark-cream-ink);
   --home-h-soft: #d9d8c6;
@@ -37142,7 +37075,7 @@ html:root #home-screen #home-join-section > .home-h-rail { scroll-padding-inline
 }
 /* H's green dot before the live line (asked for, 7 Dec 2026): still, never pulsing. */
 .home-h-live::before { content: ''; width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--home-h-dot); }
-html:root #home-screen .home-h-ic { width: 36px; height: 36px; border-radius: 10px; flex: none; overflow: hidden; }
+html:root :is(#home-screen, #auth-landing-screen) .home-h-ic { width: 36px; height: 36px; border-radius: 10px; flex: none; overflow: hidden; }
 .home-h-ic-sm { width: 24px; height: 24px; border-radius: 7px; flex: none; overflow: hidden; }
 /* More apps and the column beside it. */
 .home-h-split { display: grid; gap: 22px; padding-top: 18px; }
@@ -37168,7 +37101,7 @@ html:root #home-screen .home-h-ic { width: 36px; height: 36px; border-radius: 10
 }
 .home-h-row:hover { background: var(--home-h-hover); }
 .home-h-row:has(a:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
-html:root #home-screen .home-h-row > .home-h-ic { width: 44px; height: 44px; border-radius: 12px; }
+html:root :is(#home-screen, #auth-landing-screen) .home-h-row > .home-h-ic { width: 44px; height: 44px; border-radius: 12px; }
 .home-h-row .home-h-row-name { font-size: 0.9375rem; letter-spacing: -0.015em; }
 .home-h-row-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .home-h-row-sub {
@@ -37293,6 +37226,399 @@ html:root.dark .home-h-band-logo { filter: invert(0.9); }
   html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header :is(#notifications-btn, #platform-mark-btn) { min-height: 44px; margin-block: -8px; }
   html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #notifications-btn { min-width: 44px; }
 }
+/* ── THE SIGNED-OUT HOME, VERSION H (8 Dec 2026) ──────────────────────────
+   The Round 2 home designs' version H as a visitor with no account sees it
+   (features/guest/guest-home.tsx, guest-discover.tsx; AGENTS.md, "The
+   signed-out Home wears version H"). #auth-landing-screen carries
+   [data-guest-h] while it shows that page, and the page's own root carries
+   it too; nothing here reaches the landing's other pages (a project's page,
+   the page about private communities, the changelog, an open app).
+   The bar is #landing-header, drawn as H's blue band: the logotype in a
+   264px column, the search, then How it works, Sign in and the sun Sign up.
+   Under it the Browse menu (from 860px), the hero on the sky, Open apps
+   (the signed-in Home's own, ../home/open-apps.tsx, drawn by THE SIGNED-IN
+   HOME, VERSION H above from the same --home-h-* tokens), "Like Wikipedia,
+   but for apps.", How it works and the footer.
+   EVERY VALUE IS A TOKEN, --gh-* (or --home-h-*), declared once for light and
+   once for dark; a dark rule names only --dark-* inks (THE DARK INK CEILING). */
+html:root #auth-landing-screen[data-guest-h] {
+  --gh-bar: #3090e1;
+  --gh-bar-edge: 0 1px 0 rgb(21 20 15 / 0.16);
+  --gh-bar-ink: #0b0b08;
+  --gh-bar-hover: rgb(255 255 255 / 0.18);
+  --gh-logo: #ffffff;
+  --gh-field: #ffffff;
+  --gh-field-ink: #15140f;
+  --gh-field-mut: #75746a;
+  --gh-field-line: transparent;
+  --gh-field-shadow: 0 1px 2px rgb(11 59 107 / 0.2);
+  --gh-key-bg: rgb(21 20 15 / 0.06);
+  --gh-key-ink: #45443a;
+  --gh-sun: #ffee6f;
+  --gh-sun-ink: #15140f;
+  --gh-white: #ffffff;
+  --gh-white-ink: #121a0e;
+  --gh-pill-line: #121a0e;
+  --gh-menu-bg: rgb(255 254 234 / 0.72);
+  --gh-menu-line: rgb(21 20 15 / 0.09);
+  --gh-menu-ink: #45443a;
+  --gh-menu-icon: #75746a;
+  --gh-menu-hover: rgb(21 20 15 / 0.045);
+  --gh-menu-on-bg: #ffffff;
+  --gh-menu-on-ink: #15140f;
+  --gh-menu-on-edge: inset 0 0 0 1px rgb(21 20 15 / 0.09), 0 1px 3px rgb(21 20 15 / 0.06);
+  --gh-hero-ink: #121a0e;
+  --gh-hero-muted: rgb(18 26 14 / 0.6);
+  --gh-hero-sky:
+    linear-gradient(180deg, rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.26)),
+    linear-gradient(100deg, rgb(255 255 255 / 0) 40%, rgb(236 246 255 / 0.22) 100%),
+    #7db8e4 url('/brand/sky.webp') center 30% / cover no-repeat;
+  --gh-hero-edge: inset 0 0 0 1px rgb(21 20 15 / 0.08);
+  --gh-stat-bg: rgb(255 255 255 / 0.82);
+  --gh-stat-ink: #15140f;
+  --gh-stat-edge: inset 0 0 0 1px rgb(255 255 255 / 0.6);
+  --gh-deck-edge: 0 0 0 1px rgb(18 26 14 / 0.07), 0 1px 2px rgb(18 26 14 / 0.06), 0 18px 34px -20px rgb(18 40 70 / 0.42);
+  --gh-deck-label: rgb(255 255 255 / 0.94);
+  --gh-deck-ink: #121a0e;
+  --gh-wiki-line: rgb(18 26 14 / 0.22);
+  --gh-wiki-ink: #121a0e;
+  --gh-wiki-mark: #ffee6f;
+  --gh-label: #565c53;
+  --gh-how-sub: #41483c;
+  --gh-how-link: #121a0e;
+  --gh-step-bg: rgb(255 255 255 / 0.92);
+  --gh-step-line: rgb(18 26 14 / 0.12);
+  --gh-step-ink: #121a0e;
+  --gh-step-soft: #41483c;
+  --gh-step-n-bg: #121a0e;
+  --gh-step-n-ink: #fffeea;
+  --gh-font: 'Geist', ui-sans-serif, system-ui, sans-serif;
+  --gh-serif: 'Source Serif 4', Georgia, 'Times New Roman', serif;
+  --gh-ground: #fffeea;
+  background: var(--gh-ground);
+}
+html:root.dark #auth-landing-screen[data-guest-h] {
+  --gh-ground: #131318;
+  --gh-bar: #1b2a4e;
+  --gh-bar-edge: 0 1px 0 rgb(0 0 0 / 0.4);
+  --gh-bar-ink: var(--dark-cream-ink);
+  --gh-bar-hover: rgb(255 254 234 / 0.08);
+  --gh-logo: var(--dark-cream-ink);
+  --gh-field: rgb(255 254 234 / 0.08);
+  --gh-field-ink: var(--dark-cream-ink);
+  --gh-field-mut: rgb(255 254 234 / 0.6);
+  --gh-field-line: rgb(255 254 234 / 0.16);
+  --gh-field-shadow: none;
+  --gh-key-bg: rgb(255 254 234 / 0.1);
+  --gh-key-ink: rgb(255 254 234 / 0.75);
+  --gh-sun: var(--dark-sun);
+  --gh-white: var(--dark-cream-fill);
+  --gh-pill-line: #121a0e;
+  --gh-menu-bg: rgb(19 19 24 / 0.85);
+  --gh-menu-line: rgb(255 254 234 / 0.1);
+  --gh-menu-ink: rgb(255 254 234 / 0.82);
+  --gh-menu-icon: rgb(255 254 234 / 0.6);
+  --gh-menu-hover: rgb(255 254 234 / 0.06);
+  --gh-menu-on-bg: #262731;
+  --gh-menu-on-ink: var(--dark-cream-ink);
+  --gh-menu-on-edge: inset 0 0 0 1px rgb(255 254 234 / 0.12);
+  --gh-hero-ink: var(--dark-cream-ink);
+  --gh-hero-muted: rgb(255 254 234 / 0.66);
+  --gh-hero-sky:
+    linear-gradient(rgb(10 16 48 / 0.62), rgb(10 16 48 / 0.72)),
+    #1d2e6a url('/brand/sky.webp') center 30% / cover no-repeat;
+  --gh-hero-edge: inset 0 0 0 1px rgb(255 254 234 / 0.1);
+  --gh-stat-bg: rgb(19 19 24 / 0.78);
+  --gh-stat-ink: var(--dark-cream-ink);
+  --gh-stat-edge: inset 0 0 0 1px rgb(255 254 234 / 0.15);
+  --gh-deck-edge: 0 0 0 1px rgb(255 254 234 / 0.08), 0 1px 2px rgb(0 0 0 / 0.3), 0 20px 36px -20px rgb(0 0 0 / 0.7);
+  --gh-deck-label: rgb(24 26 36 / 0.92);
+  --gh-deck-ink: var(--dark-cream-ink);
+  --gh-wiki-line: rgb(255 254 234 / 0.25);
+  --gh-wiki-ink: var(--dark-cream-ink);
+  --gh-wiki-mark: transparent;
+  --gh-label: rgb(255 254 234 / 0.6);
+  --gh-how-sub: rgb(255 254 234 / 0.75);
+  --gh-how-link: #9ccbf5;
+  --gh-step-bg: rgb(29 29 37 / 0.92);
+  --gh-step-line: rgb(255 254 234 / 0.12);
+  --gh-step-ink: var(--dark-cream-ink);
+  --gh-step-soft: rgb(255 254 234 / 0.72);
+  --gh-step-n-bg: var(--dark-cream-fill);
+  --gh-step-n-ink: #15140f;
+}
+
+/* THE BAR. Blue from edge to edge, over the menu; one row, its words dark
+   ink and its logotype white. A phone keeps the landing bar's height. */
+html:root #auth-landing-screen[data-guest-h] #landing-header#landing-header {
+  background: var(--gh-bar);
+  box-shadow: var(--gh-bar-edge);
+  clip-path: none;
+  gap: 8px;
+  padding-inline: 16px 10px;
+  color: var(--gh-bar-ink);
+  font-family: var(--gh-font);
+}
+html:root #auth-landing-screen[data-guest-h] #landing-header::before { content: none; }
+html:root #auth-landing-screen[data-guest-h] #landing-header-title {
+  flex: 1 1 auto;
+  color: var(--gh-logo);
+}
+html:root #auth-landing-screen[data-guest-h] #landing-header-title > svg { color: var(--gh-logo); }
+html:root #auth-landing-screen[data-guest-h] #landing-header [data-landing-actions] { gap: 6px; }
+html:root #auth-landing-screen[data-guest-h] #landing-header :is([data-landing-sign-in], [data-guest-h-bar-how]) {
+  color: var(--gh-bar-ink);
+  font-family: var(--gh-font);
+  font-weight: 500;
+  font-size: 0.90625rem;
+  padding-inline: 12px;
+}
+html:root #auth-landing-screen[data-guest-h] #landing-header :is([data-landing-sign-in], [data-guest-h-bar-how]):hover { background: var(--gh-bar-hover); }
+html:root #auth-landing-screen[data-guest-h] #landing-header [data-landing-sign-up] {
+  background: var(--gh-sun);
+  color: var(--gh-sun-ink);
+  font-family: var(--gh-font);
+  font-weight: 600;
+  font-size: 0.90625rem;
+  padding-inline: 16px;
+  box-shadow: inset 0 0 0 1px var(--gh-sun-ink), 0 1px 0 var(--gh-sun-ink);
+}
+html:root #auth-landing-screen[data-guest-h] #landing-header [data-landing-sign-up]:hover { background: color-mix(in srgb, var(--gh-sun) 92%, var(--gh-sun-ink)); }
+html:root #auth-landing-screen[data-guest-h] #landing-header [data-guest-h-bar-how] { display: none; }
+/* The search: a white field with its glyph and ⌘K; on a phone a glyph that opens it over the bar. */
+.gh-search { position: relative; display: none; align-items: center; min-width: 0; }
+.gh-search > input {
+  width: 100%; height: 40px; box-sizing: border-box; border: 0; border-radius: 12px; margin: 0;
+  padding-block: 0; padding-inline: 40px 56px; background: var(--gh-field); color: var(--gh-field-ink);
+  font: inherit; font-size: 0.90625rem; box-shadow: var(--gh-field-shadow), inset 0 0 0 1px var(--gh-field-line);
+  -webkit-appearance: none; appearance: none;
+}
+.gh-search > input::placeholder { color: var(--gh-field-mut); }
+.gh-search > input::-webkit-search-cancel-button { -webkit-appearance: none; display: none; }
+.gh-search > input:focus-visible { outline: 2px solid var(--gh-sun); outline-offset: 1px; }
+.gh-search-glyph { position: absolute; inset-inline-start: 14px; width: 18px; height: 18px; color: var(--gh-field-mut); pointer-events: none; }
+.gh-search-key {
+  position: absolute; inset-inline-end: 10px; padding: 3px 7px; border-radius: 7px;
+  font: 500 0.71875rem var(--gh-font); background: var(--gh-key-bg); color: var(--gh-key-ink); pointer-events: none;
+}
+.gh-search-close {
+  position: absolute; inset-inline-end: 0; display: none; width: 40px; height: 40px; place-items: center;
+  border: 0; background: none; color: var(--gh-field-mut); cursor: pointer;
+}
+.gh-search-find {
+  display: grid; place-items: center; width: 44px; height: 44px; margin-block: -8px; padding: 0; flex: none;
+  border: 0; background: none; color: var(--gh-bar-ink); cursor: pointer;
+}
+@media (max-width: 767.98px) {
+  /* Open, the field takes the row: no logotype, no buttons, its × to put it away. */
+  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-search-open] > :is(#landing-header-title, .gh-search-find, [data-landing-actions]) { display: none; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-search-open] .gh-search { display: flex; flex: 1 1 auto; margin-block: -6px; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header .gh-search-key { display: none; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header .gh-search-close { display: grid; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header [data-landing-sign-in] { padding-inline: 8px; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header [data-landing-sign-up] { padding-inline: 12px; }
+}
+@media (min-width: 768px) {
+  html:root body #auth-landing-screen[data-guest-h] #landing-header#landing-header.un-safe-top-extend {
+    min-height: 64px;
+    padding-block: 0 !important;
+    padding-inline: 0 24px;
+    gap: 16px;
+  }
+  html:root #auth-landing-screen[data-guest-h] #landing-header-title {
+    flex: 0 0 264px; box-sizing: border-box; padding-inline-start: 26px;
+    display: flex; align-items: center;
+  }
+  html:root #auth-landing-screen[data-guest-h] #landing-header .gh-search { display: flex; flex: 1 1 auto; max-width: 560px; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header .gh-search-find { display: none; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header [data-landing-actions] { margin-inline-start: auto; gap: 8px; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header :is([data-landing-sign-in], [data-guest-h-bar-how], [data-landing-sign-up]) { min-height: 40px; height: 40px; margin-block: 0; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header [data-guest-h-bar-how] { display: inline-flex; align-items: center; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header [data-landing-sign-up] { padding-inline: 18px; }
+}
+
+/* THE PAGE: the menu and the column side by side, the footer across both. */
+.gh-page { display: flex; flex-direction: column; min-height: 100%; font-family: var(--gh-font); color: var(--home-h-ink); letter-spacing: -0.005em; }
+.gh-lay { display: flex; flex: 1 0 auto; min-width: 0; }
+.gh-main { flex: 1 1 0; min-width: 0; box-sizing: border-box; padding: 16px 16px 40px; }
+.gh-col { max-width: 1160px; margin-inline: auto; display: flex; flex-direction: column; gap: 32px; }
+@media (min-width: 768px) {
+  .gh-main { padding: 20px clamp(16px, 3vw, 36px) 56px; }
+  .gh-col { gap: 40px; }
+}
+/* Open apps sits in the column's own gutter here: no padding of its own. */
+html:root #auth-landing-screen[data-guest-h] [data-guest-h] #guest-open-apps { padding-inline: 0; padding-bottom: 0; }
+/* THE BROWSE MENU, from 860px: the kinds, Most active this week, the month's figures, two ways on. */
+.gh-menu { display: none; }
+@media (min-width: 860px) {
+  .gh-menu {
+    display: block; flex: 0 0 264px; box-sizing: border-box; padding: 22px 14px 28px;
+    background: var(--gh-menu-bg); border-inline-end: 1px solid var(--gh-menu-line);
+  }
+}
+.gh-menu-in { position: sticky; top: 22px; display: flex; flex-direction: column; gap: 24px; }
+.gh-menu-in > nav { display: flex; flex-direction: column; gap: 2px; }
+.gh-menu-cap, html:root #auth-landing-screen .gh-menu .home-h-cap {
+  font-size: 0.71875rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+  color: var(--home-h-mut); padding: 0 12px 8px;
+}
+.gh-row {
+  display: flex; align-items: center; gap: 11px; height: 38px; width: 100%; box-sizing: border-box; padding: 0 12px;
+  border: 0; border-radius: 10px; background: transparent; color: var(--gh-menu-ink);
+  font: inherit; font-size: 0.90625rem; text-align: start; text-decoration: none; cursor: pointer; transition: background 0.12s;
+}
+.gh-row:hover { background: var(--gh-menu-hover); }
+.gh-row[aria-pressed="true"] { background: var(--gh-menu-on-bg); color: var(--gh-menu-on-ink); font-weight: 600; box-shadow: var(--gh-menu-on-edge); }
+.gh-row-icon { width: 18px; height: 18px; flex: none; color: var(--gh-menu-icon); }
+.gh-row-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html:root #auth-landing-screen .gh-menu .home-h-active { margin: 0; }
+html:root #auth-landing-screen .gh-menu .home-h-active-row { min-height: 38px; padding: 0 12px; }
+html:root #auth-landing-screen .gh-menu .home-h-active-name { font-size: 0.90625rem; color: var(--gh-menu-ink); }
+html:root #auth-landing-screen .gh-menu .home-h-people { margin-inline: 2px; }
+.gh-menu-foot { border-top: 1px solid var(--gh-menu-line); padding-top: 14px; }
+/* A phone has no menu: its kinds are Open apps' chips. From 860px the menu holds them. */
+@media (min-width: 860px) {
+  html:root #auth-landing-screen[data-guest-h] [data-guest-h] [data-home-join-section] > [role="group"]:has([data-home-join-kind]) { display: none; }
+}
+
+/* THE HERO: the month's pill, the headline and its sentence, two ways on, the featured pictures beside. */
+.gh-hero {
+  position: relative; display: flex; min-height: 312px; border-radius: 20px; overflow: hidden; isolation: isolate;
+  background: var(--gh-hero-sky); box-shadow: var(--gh-hero-edge); color: var(--gh-hero-ink);
+}
+.gh-hero-words {
+  flex: 1 1 380px; min-width: 0; box-sizing: border-box; padding: clamp(24px, 3vw, 36px) clamp(22px, 3.5vw, 48px);
+  display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 12px;
+}
+.gh-stat {
+  display: inline-flex; align-items: center; gap: 9px; min-height: 36px; padding: 0 15px 0 13px; border-radius: 999px;
+  background: var(--gh-stat-bg); color: var(--gh-stat-ink); box-shadow: var(--gh-stat-edge);
+  font-size: 0.875rem; font-variant-numeric: tabular-nums;
+}
+.gh-stat strong { font-weight: 600; }
+/* From a "You're in" link: the welcome, with the address under it. */
+.gh-hero-welcome { font-size: 0.8125rem; line-height: 1.125rem; font-weight: 600; color: var(--gh-hero-muted); }
+.gh-hero-email { margin-top: 2px; font-size: 0.9375rem; line-height: 1.25rem; overflow-wrap: anywhere; color: var(--gh-hero-ink); }
+/* H's green dot, still (asked for on 7 Dec 2026). */
+.gh-stat > i { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--home-h-dot); }
+.gh-hero-title {
+  margin: 0; max-width: 7.2em; font-family: var(--gh-serif); font-weight: 440; letter-spacing: -0.025em;
+  font-size: clamp(2rem, 3.5vw, 2.875rem); line-height: 1.04; text-wrap: balance;
+}
+.gh-hero-sub { margin: 0; max-width: 440px; font-size: 1rem; line-height: 1.45; }
+.gh-hero-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; margin-top: 2px; }
+.gh-hero-pair { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; }
+.gh-hero-small { padding-inline-start: 10px; font-size: 0.8125rem; line-height: 1.3; color: var(--gh-hero-muted); text-decoration: none; }
+.gh-hero-small u { font-weight: 600; color: var(--gh-hero-ink); text-underline-offset: 3px; }
+.gh-pill {
+  height: 46px; padding: 0 22px; border: 0; border-radius: 23px; display: inline-flex; align-items: center; gap: 8px;
+  font: inherit; font-size: 1rem; font-weight: 600; text-decoration: none; white-space: nowrap; cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.3, 1.5, 0.5, 1), box-shadow 0.2s;
+}
+.gh-pill-sun { background: var(--gh-sun); color: var(--gh-sun-ink); box-shadow: inset 0 0 0 1px var(--gh-pill-line), 0 2px 0 var(--gh-pill-line); }
+.gh-pill-white { background: var(--gh-white); color: var(--gh-white-ink); box-shadow: inset 0 0 0 1px var(--gh-pill-line), 0 2px 0 var(--gh-pill-line); }
+.gh-pill:hover { transform: translateY(-1px); box-shadow: inset 0 0 0 1px var(--gh-pill-line), 0 3px 0 var(--gh-pill-line); }
+.gh-pill:active { transform: translateY(1px); box-shadow: inset 0 0 0 1px var(--gh-pill-line); }
+.gh-pill:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+/* The featured apps' pictures on an arc where the hero is wide enough to hold
+   them beside its words, faded at both ends. For the eye only. */
+.gh-hero { container-type: inline-size; }
+.gh-deck { display: none; }
+@container (min-width: 760px) {
+  .gh-deck {
+    display: block; position: relative; flex: 1.25 1 460px; min-width: 0; min-height: 312px; overflow: hidden;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 14%, #000 92%, transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0, #000 14%, #000 92%, transparent 100%);
+  }
+}
+.gh-deck-card {
+  position: absolute; inset-inline-start: 50%; top: 50%; width: 150px; height: 178px; margin: -96px 0 0 -75px;
+  border-radius: 16px; overflow: hidden; background: var(--gh-deck-label); box-shadow: var(--gh-deck-edge);
+  transform: translate(calc(var(--d) * 124px), calc(var(--ad) * var(--ad) * 12px)) rotate(calc(var(--d) * 5deg)) scale(calc(1 - var(--ad) * 0.05));
+  z-index: calc(10 - var(--ad));
+}
+[dir="rtl"] .gh-deck-card { margin: -96px -75px 0 0; }
+.gh-deck-card > img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.gh-deck-plain { display: flex; width: 100%; height: 100%; align-items: center; justify-content: center; padding-bottom: 30px; box-sizing: border-box; background: var(--gh-tint); }
+html:root.dark .gh-deck-plain { filter: brightness(0.8); }
+.gh-deck-label .gh-deck-icon { width: 18px; height: 18px; border-radius: 5px; font-size: 11px; margin-inline-end: 6px; box-shadow: none; }
+.gh-deck-label {
+  position: absolute; inset-inline: 7px; bottom: 7px; height: 28px; padding: 0 9px; border-radius: 9px; box-sizing: border-box;
+  display: flex; align-items: center; background: var(--gh-deck-label); color: var(--gh-deck-ink); padding-inline-start: 5px;
+  font-size: 0.75rem; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* The changelog's door: in the menu from 860px, under the hero's buttons on a phone. */
+.gh-hero-changelog { font-size: 0.8125rem; color: var(--gh-hero-ink); text-underline-offset: 3px; }
+@media (min-width: 860px) { .gh-hero-changelog { display: none; } }
+
+/* Pinned on this device, over Open apps. */
+.gh-pins-label { margin: 0; font-size: 0.71875rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--home-h-mut); }
+
+/* Open apps, as the signed-in Home draws it: a serif heading, the grey sort, H's chips. */
+html:root #auth-landing-screen[data-guest-h] [data-guest-h] [data-home-join-section] > .home-area-label > span:first-child {
+  font-family: var(--gh-serif); font-size: 1.875rem; line-height: 1.05; font-weight: 440; letter-spacing: -0.025em;
+  text-transform: none; color: var(--home-h-ink);
+}
+html:root #auth-landing-screen[data-guest-h] [data-guest-h] [data-home-join-section] > .home-area-label { padding-top: 0; }
+html:root #auth-landing-screen[data-guest-h] [data-guest-h] .wip-sort { color: var(--home-h-soft); }
+html:root #auth-landing-screen[data-guest-h] [data-guest-h] .wip-sort > select {
+  height: 36px; min-height: 36px; border-radius: 10px; padding-inline: 12px 32px; background-color: var(--home-h-pill); box-shadow: none;
+  font-size: 0.84375rem; font-weight: 500; color: var(--home-h-soft);
+}
+html:root #auth-landing-screen[data-guest-h] [data-guest-h] [data-home-join-kind] {
+  min-height: 38px; height: 38px; padding-inline: 16px; font-size: 0.875rem; font-weight: 500;
+  background: var(--home-h-card); color: var(--home-h-ink); box-shadow: inset 0 0 0 1px var(--home-h-arrow-line); border: 0;
+}
+html:root #auth-landing-screen[data-guest-h] [data-guest-h] [data-home-join-kind][aria-pressed="true"] { background: var(--gh-step-n-bg); color: var(--gh-step-n-ink); box-shadow: none; }
+html:root #auth-landing-screen[data-guest-h] [data-guest-h] #guest-open-apps > .home-h-rail { padding-top: 4px; }
+html:root.dark #auth-landing-screen[data-guest-h] .app-icon-tile[data-icon="emoji"] { background: var(--dark-cream-fill); }
+.home-h-split-solo { grid-template-columns: minmax(0, 1fr) !important; }
+.home-h-foot-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 10px; }
+html:root #auth-landing-screen[data-guest-h] [data-guest-h] .home-h-foot { margin-top: 0; }
+
+/* "Like Wikipedia, but for apps." between two hairlines. */
+.gh-wiki { display: flex; align-items: center; gap: 22px; padding: 6px 0; }
+.gh-wiki-line { flex: 1; height: 1px; background: linear-gradient(90deg, transparent, var(--gh-wiki-line), transparent); }
+.gh-wiki-words {
+  margin: 0; font-family: var(--gh-serif); font-weight: 440; letter-spacing: -0.025em;
+  font-size: clamp(1.5rem, 2.4vw, 2rem); line-height: 1.2; color: var(--gh-wiki-ink); text-align: center;
+}
+@media (min-width: 640px) { .gh-wiki-words { white-space: nowrap; } }
+.gh-wiki-app { font-style: italic; padding: 0 0.12em; background: linear-gradient(var(--gh-wiki-mark), var(--gh-wiki-mark)) 0 82% / 100% 42% no-repeat; }
+html:root.dark #auth-landing-screen[data-guest-h] .gh-wiki-app { color: var(--dark-sun); }
+
+/* HOW IT WORKS: its label, heading and sentence, then the four steps on the sky. */
+.gh-how { display: flex; flex-direction: column; gap: 18px; }
+.gh-how-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.gh-how-words { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.gh-how-label { font-size: 0.75rem; line-height: 1rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--gh-label); }
+.gh-how-title { margin: 0; font-family: var(--gh-serif); font-weight: 440; letter-spacing: -0.025em; font-size: 2.125rem; line-height: 1.08; color: var(--home-h-ink); }
+.gh-how-sub { margin: 0; font-size: 1rem; line-height: 1.5; color: var(--gh-how-sub); }
+.gh-how-link { font-size: 0.875rem; font-weight: 600; color: var(--gh-how-link); text-decoration: none; }
+.gh-how-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.gh-steps {
+  list-style: none; margin: 0; padding: clamp(12px, 2.6vw, 32px); border-radius: 20px;
+  display: grid; gap: 12px; grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: var(--gh-hero-sky); box-shadow: inset 0 0 0 1px var(--gh-step-line);
+}
+@media (max-width: 1023.98px) { .gh-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 559.98px) { .gh-steps { grid-template-columns: minmax(0, 1fr); } }
+.gh-step {
+  display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 16px;
+  background: var(--gh-step-bg); box-shadow: inset 0 0 0 1px var(--gh-step-line); color: var(--gh-step-ink);
+}
+.gh-step-n {
+  width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--gh-step-n-bg); color: var(--gh-step-n-ink); font-size: 0.75rem; font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.gh-step-title { font-size: 0.9375rem; font-weight: 600; }
+.gh-step-body { font-size: 0.875rem; line-height: 1.4; color: var(--gh-step-soft); }
+@media (prefers-reduced-motion: reduce) { .gh-pill, .gh-row { transition: none; } .gh-pill:hover { transform: none; } }
+:where(html[data-motion="reduce"]) .gh-pill, :where(html[data-motion="reduce"]) .gh-row { transition: none; }
+:where(html[data-motion="reduce"]) .gh-pill:hover { transform: none; }
+:where(html[data-motion="reduce"]) .gh-pill { transition: none; }
+:where(html[data-motion="reduce"]) .gh-pill:hover { transform: none; }
+
 /* ── H'S GROUND ON EVERY SIGNED-IN SCREEN ──────────────────────────────────
    The bar and the see-through menu stand on one wall: the cream (or the
    dark's #131318) with H's five washes and two grains, the same as Home's.

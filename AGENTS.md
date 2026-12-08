@@ -374,8 +374,8 @@ is no replay plan to write and nothing to verify locally.
   the app; hidden until the first pin), Challenges as a sideways row, then
   **Open apps** (the public directory, version H: **Featured**, what an
   admin featured, as a sideways row, then More apps a page at a time,
-  `features/home/open-apps.tsx`; the Communities page and the landing still
-  draw it as Communities to join, `features/home/communities-to-join.tsx`). Home lists none of the
+  `features/home/open-apps.tsx`, which the signed-out Home draws too; the
+  Communities page still draws it as Communities to join, `features/home/communities-to-join.tsx`). Home lists none of the
   communities you are in; its search still finds them
   (`#home-communities-section`, `HomeCommunityMatches` in
   `features/home/pinned-communities.tsx`, hidden until something is typed).
@@ -891,29 +891,38 @@ carry most of them.
 - **At most one pill on a list row.** Use `AppPills limit={1}`. Pass the
   heading's own words to a row's label so the row does not repeat them.
 
-- **The signed-out pages wear the website's look, not the shell's (13 Nov
-  2026).** The guest Discover (its short story and its list) and the page
-  about private communities are a visitor's next click after onhomeroom.com,
-  so they are drawn as that site is: clouds with a white window in them,
-  serif headlines (Young Serif, the stand-in the new look already ships;
-  the two heroes' headline and buttons are Source Serif 4, `--site-display`,
-  lighter and tighter), sun pills on an ink outline, outlined cards, and
-  bands of colour down the page. The two heroes share one frame (17 Nov
-  2026): a white window on the clouds with two pills under its words; the
+- **The signed-out Home wears version H; the page about private
+  communities wears the website's look (8 Dec 2026).** The signed-out Home
+  (`#landing`, `#apps`; `features/guest/guest-discover.tsx` and
+  `guest-home.tsx`) is the Round 2 signed-out designs' version H, drawn as
+  the signed-in Home's version H is: the blue top bar (the landing's own
+  `#landing-header`, with the search that filters Open apps, How it works,
+  Sign in and Sign up), from 860px a see-through menu (Browse, Most active
+  this week, the people box, then How it works, Private communities and
+  Changelog), the hero "Apps you build together" on the soft sky with the
+  featured apps' cards fanned beside its words, Open apps
+  (`features/home/open-apps.tsx`, the kind choice shared with the menu),
+  "Like Wikipedia, but for apps", How it works in four steps, and the
+  footer (`home-footer.tsx`) with Come build with us. One block of
+  `public/css/app.css` ("THE SIGNED-OUT HOME, VERSION H") draws it from
+  `--gh-*` tokens and the `--home-h-*` ones, in light and dark. Inside the
+  Homeroom app the landing is still the whole story (`story.tsx`). The page
+  about private communities (`/communities`,
+  `features/guest/guest-communities.tsx`) is a visitor's next click after
+  onhomeroom.com, so it is drawn as that site is: clouds with a white window
+  in them, serif headlines (Source Serif 4, `--site-display`), sun pills on
+  an ink outline, outlined cards, and bands of colour down the page; the
   pictures are in `public/brand/`, whose README says where each came from.
   `public/css/app.css` ("THE WEBSITE'S LOOK ON THE SIGNED-OUT PAGES")
   declares that look's variables on `#auth-landing-screen` and moves them for
-  the dark shell in one rule. The two components drawn only there
-  (`features/auth/story.tsx`'s short story, `features/guest/guest-communities.tsx`)
-  spell every colour as one of those variables and name no `dark:` class; the
-  pieces shared with the signed-in app (the bar's button, the search, the
-  chips, the cards) keep their classes and are repainted from that block by
-  their own hooks. The one exception is the walk through a community in the
-  private page's hero (the B3 design, 23 Nov 2026): it is a picture of the
-  app, so it keeps one palette of its own in both modes, declared on
-  `.hr-demo` in the same block. Everything a member sees once signed in
-  keeps the rules above. `tests/guest-discover.test.js` and
-  `tests/guest-communities.test.js` hold it.
+  the dark shell in one rule; the components drawn only there spell every
+  colour as one of those variables and name no `dark:` class. The one
+  exception is the walk through a community in that page's hero (the B3
+  design, 23 Nov 2026): it is a picture of the app, so it keeps one palette
+  of its own in both modes, declared on `.hr-demo` in the same block.
+  Everything a member sees once signed in keeps the rules above.
+  `tests/guest-discover.test.js` and `tests/guest-communities.test.js` hold
+  it.
 
 - **Settings and Profile wear the brand's editorial voice (#7072, 24 Nov
   2026).** A sky band at the head of the page, headings
@@ -943,8 +952,8 @@ carry most of them.
   this week") behind H's green dot, which stays still (asked for on 7 Dec
   2026). One block of `public/css/app.css` ("THE
   SIGNED-IN HOME, VERSION H") draws it from `--home-h-*` tokens, in light
-  and dark. The Communities page and the signed-out landing keep
-  Communities to join until their own turn. From 768px the top bar is version H's full-width
+  and dark. The Communities page keeps Communities to join until
+  its own turn; the signed-out Home wears version H too (above). From 768px the top bar is version H's full-width
   sky band (`--wip-nav-bg: #3090e1`) on every signed-in screen: the logotype,
   then the bell and the menu, and no search or New project (8 Dec 2026):
   search stays on Home and on the Communities page. Home's search row is

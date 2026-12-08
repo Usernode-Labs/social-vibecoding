@@ -236,14 +236,15 @@ test('the card\'s measures: a 16:9 picture, a 56px icon 14px over its edge, 15px
   assert.doesNotMatch(block, /blur\(|backdrop-filter|gray-|indigo-/);
 });
 
-test('every place draws the same card from its own tokens: the signed-in pages and the visitor page', () => {
+// The signed-out Home wears version H since 8 Dec 2026 and sets no card tokens of its own.
+test('every place draws the same card from its own tokens', () => {
   const tokenRule = (selector) => {
     const at = css.indexOf(`${selector} {\n  --cm-bg:`);
     assert.ok(at >= 0, `${selector} sets the card's tokens`);
     return css.slice(at, css.indexOf('}', at));
   };
   assert.match(tokenRule('html:root'), /--cm-bg: var\(--wip-card-bg\);[\s\S]*--cm-edge-lift: inset 0 0 0 1px var\(--wip-card-line\), /);
-  assert.match(tokenRule('#auth-landing-screen [data-guest-discover]'), /--cm-bg: var\(--site-panel\);\s*--cm-radius: 14px;/);
+  assert.equal(css.indexOf('#auth-landing-screen [data-guest-discover] {\n  --cm-bg:'), -1, 'the signed-out Home keeps the signed-in tokens');
   // No look restyles the card's parts by hand: only tokens, and the edge, the
   // votes and the visitor page's outline and serif name.
   for (const part of ['.cm-card-pic', '.cm-card-icon', '.cm-card-week', '.cm-card-desc']) {
