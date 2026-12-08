@@ -194,7 +194,10 @@ export function AvatarCreatorDialog({ initial, onUse, onCancel }: {
           return (
             <div key={part} id={`profile-avatar-${part}`}>
               <div className={GROUP_LABEL_CLASS}>{t(PART_LABEL[part])}</div>
-              <div className="flex flex-wrap gap-2">
+              {/* A phone's card is ~310px inside its padding: eight 44px
+                  swatches cannot sit on one row, so they take two even rows
+                  of four there and one wrapped row from 640px (#7525 review). */}
+              <div className={swatches ? 'grid grid-cols-4 gap-2 sm:flex sm:flex-wrap' : 'flex flex-wrap gap-2'}>
                 {options.map((option) => {
                   const pressed = style[part] === option;
                   const label = t(OPTION_LABEL[part][option]);
@@ -224,6 +227,10 @@ export function AvatarCreatorDialog({ initial, onUse, onCancel }: {
                     <Chip
                       key={option}
                       size="bar"
+                      /* Drawn 36px, as the shell's chips are; the empty
+                         pseudo-element gives it the 44px finger target the
+                         phone review asks for without changing the pill. */
+                      className="relative after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']"
                       selected={pressed}
                       disabled={busy}
                       onClick={() => choose(part, option)}
