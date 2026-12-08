@@ -2315,7 +2315,6 @@ const Home = {
     installHomeSearchShortcut({
       doc: document,
       open: (showing) => {
-        if (Home._focusBarSearch()) return;
         // Under a look the field on screen is the kit page's: focusSearch finds it.
         if (!showing || Home._searchField() !== input) { Home.focusSearch(); return; }
         try {
@@ -2324,16 +2323,6 @@ const Home = {
         } catch (err) { /* nothing to focus */ }
       },
     });
-  },
-
-  // Version H (7 Dec 2026): from 768px the search is the top bar's
-  // (features/header/header-search.tsx); when it is drawn, the shortcut puts
-  // the cursor there. True when it did.
-  _focusBarSearch() {
-    const bar = document.getElementById('header-search-input');
-    if (!bar || bar.offsetParent === null) return false;
-    try { bar.focus(); bar.select?.(); } catch (err) { /* nothing to focus */ }
-    return true;
   },
 
   // Add / remove one app from "Your apps", from anywhere: a discovery rail,

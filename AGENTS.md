@@ -946,9 +946,9 @@ carry most of them.
   and dark. The Communities page and the signed-out landing keep
   Communities to join until their own turn. From 768px the top bar is version H's full-width
   sky band (`--wip-nav-bg: #3090e1`) on every signed-in screen: the logotype,
-  the search (`features/header/header-search.tsx`, which hands its words to
-  `#home-search-input`; Home's own search row is hidden there) and New
-  project, then the bell and the menu; the side menu under it is see-through
+  then the bell and the menu, and no search or New project (8 Dec 2026):
+  search stays on Home (its own row, with New project) and on the
+  Communities page; the side menu under it is see-through
   cream with the same rows, on H's ground (cream, its five washes and
   grain; #131318 and a night-blue bar in the dark), which every signed-in
   screen paints through `--home-washes` (app.css "THE TOP BAR AND THE MENU, VERSION H").
