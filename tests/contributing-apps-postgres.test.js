@@ -39,7 +39,8 @@ test('contributing apps against the full schema', { timeout: 120000 }, async (t)
     return t.skip(`PostgreSQL unavailable: ${err.message}`);
   }
   const name = `contributing_${crypto.randomBytes(6).toString('hex')}`;
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN);
   url.pathname = `/${name}`;
   const pool = new Pool({ connectionString: String(url), max: 4 });
@@ -48,7 +49,6 @@ test('contributing apps against the full schema', { timeout: 120000 }, async (t)
     await admin.query(`DROP DATABASE ${name}`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
 
   const user = async (username) => (await pool.query(
     `INSERT INTO users (username, password) VALUES ($1, 'x') RETURNING id`,

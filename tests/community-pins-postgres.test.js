@@ -22,10 +22,10 @@ test('community pins: a member\'s, ten at most, in order, dropped on leaving, im
   let pool;
   let server;
   try {
-    await root.query(`CREATE DATABASE ${name}`);
+    // The whole schema, copied from a template (tests/lib/schema-db.js).
+    await require('./lib/schema-db').create(root, name);
     const url = new URL(dsn); url.pathname = `/${name}`;
     pool = new Pool({ connectionString: url.toString() });
-    await pool.query(fs.readFileSync(path.join(__dirname, '../src/db/schema.sql'), 'utf8'));
     const addUser = async (username) => (await pool.query(
       "INSERT INTO users (username, password) VALUES ($1, 'unused') RETURNING id, username", [username])).rows[0];
     const alice = await addUser('alice');

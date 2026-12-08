@@ -209,7 +209,8 @@ test('on PostgreSQL the one pass fills what the per-row searches filled, and bri
     return;
   }
   const name = `fixture_boot_cost_${crypto.randomBytes(6).toString('hex')}`;
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN); url.pathname = `/${name}`;
   const pool = new Pool({ connectionString: String(url), max: 2 });
   t.after(async () => {
@@ -217,7 +218,6 @@ test('on PostgreSQL the one pass fills what the per-row searches filled, and bri
     await admin.query(`DROP DATABASE ${name} WITH (FORCE)`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   await pool.query(`
     INSERT INTO users (id, username, password) VALUES (1, 'a', 'x');
     INSERT INTO apps (id, name, slug, status) VALUES

@@ -26,10 +26,10 @@ test('processes and the roster, against the full schema', { timeout: 120000 }, a
     t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check'); return;
   }
   const name = 'processes_' + crypto.randomBytes(6).toString('hex');
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN); url.pathname = '/' + name;
   const pool = new Pool({ connectionString: String(url), max: 6 });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   const processes = require('../src/services/processes');
   // How often the process would have exited for a capacity claim it lost.
   let claimLost = 0;

@@ -84,7 +84,8 @@ async function openDatabase(t) {
     return null;
   }
   const name = `request_bot_work_${crypto.randomBytes(6).toString('hex')}`;
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN);
   url.pathname = `/${name}`;
   const pool = new pg.Pool({ connectionString: String(url), max: 6 });
@@ -94,7 +95,6 @@ async function openDatabase(t) {
     await admin.query(`DROP DATABASE IF EXISTS ${name}`).catch(() => {});
     await admin.end().catch(() => {});
   });
-  await pool.query(fs.readFileSync(path.join(__dirname, '../src/db/schema.sql'), 'utf8'));
   return pool;
 }
 

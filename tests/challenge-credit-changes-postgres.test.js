@@ -25,7 +25,8 @@ test('credits resolve through records the viewer may see, and the staging seed r
       t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check'); return;
     }
     const name = `credit_changes_${crypto.randomBytes(6).toString('hex')}`;
-    await admin.query(`CREATE DATABASE ${name}`);
+    // The whole schema, copied from a template (tests/lib/schema-db.js).
+    await require('./lib/schema-db').create(admin, name);
     const url = new URL(DSN); url.pathname = `/${name}`;
     const pool = new Pool({ connectionString: String(url), max: 4 });
     const env = process.env.USERNODE_ENV;
@@ -35,7 +36,6 @@ test('credits resolve through records the viewer may see, and the staging seed r
       await admin.query(`DROP DATABASE ${name}`);
       await admin.end();
     });
-    await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
 
     const person = async (username) => (await pool.query(
       `INSERT INTO users (username, password) VALUES ($1, 'unused') RETURNING id`, [username]

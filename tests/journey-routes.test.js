@@ -34,7 +34,8 @@ test('every Journey route answers, refuses bad input, and is admins only', { tim
     t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check'); return;
   }
   const name = 'journey_routes_' + crypto.randomBytes(6).toString('hex');
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN); url.pathname = '/' + name;
   const pool = new Pool({ connectionString: String(url), max: 6 });
   let server = null;
@@ -44,7 +45,6 @@ test('every Journey route answers, refuses bad input, and is admins only', { tim
     await admin.query(`DROP DATABASE IF EXISTS ${name}`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   const { rows } = await pool.query(
     `INSERT INTO users (username, password, is_admin, has_platform_access, platform_access_granted_at) VALUES
        ('lead', 'x', TRUE, TRUE, NOW()), ('mia', 'x', FALSE, TRUE, NOW() - INTERVAL '1 day') RETURNING id`);

@@ -38,7 +38,8 @@ test('the App bench studio against the full PostgreSQL schema', { timeout: 12000
     return;
   }
   const name = `bench_studio_${crypto.randomBytes(6).toString('hex')}`;
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN); url.pathname = `/${name}`;
   const pool = new Pool({ connectionString: String(url), max: 6 });
   let making;
@@ -48,7 +49,6 @@ test('the App bench studio against the full PostgreSQL schema', { timeout: 12000
     await admin.query(`DROP DATABASE ${name}`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
 
   const studio = require('../src/services/bench/studio');
   const packs = require('../src/services/bench/packs');

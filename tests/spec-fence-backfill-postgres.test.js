@@ -24,10 +24,10 @@ test('wrapped specs are unwrapped whatever blank comes first, and no other spec 
   const name = `spec_fence_backfill_${process.pid}`;
   let pool;
   try {
-    await root.query(`CREATE DATABASE ${name}`);
+    // The whole schema, copied from a template (tests/lib/schema-db.js).
+    await require('./lib/schema-db').create(root, name);
     const url = new URL(dsn); url.pathname = `/${name}`;
     pool = new Pool({ connectionString: url.toString() });
-    await pool.query(fs.readFileSync(path.join(__dirname, '../src/db/schema.sql'), 'utf8'));
     const user = (await pool.query("INSERT INTO users (username, password) VALUES ('ada', 'unused') RETURNING id")).rows[0].id;
     const app = (await pool.query("INSERT INTO apps (slug, name, created_by, repo_url) VALUES ('a', 'a', $1, 'https://git.example.test/a') RETURNING id", [user])).rows[0].id;
 

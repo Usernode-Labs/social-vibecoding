@@ -41,10 +41,10 @@ test('force-stop commands against the full PostgreSQL schema', { timeout: 60000 
     t.skip('PostgreSQL unavailable; TEST_DATABASE_URL requires this regression'); return;
   }
   const name = `worker_stop_${randomUUID().replaceAll('-', '')}`;
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(admin.options.connectionString); url.pathname = `/${name}`;
   const pool = new Pool({ connectionString: String(url), max: 12 });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   t.mock.method(require('../src/db/pool'), 'getPool', () => pool);
   const worker = require('../src/services/worker');
   const calls = []; const announcements = [];

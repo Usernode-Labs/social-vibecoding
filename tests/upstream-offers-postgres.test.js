@@ -30,10 +30,10 @@ test('upstream offers: mark, the clock\'s reads, one open update, keeps, members
   const name = `upstream_offers_test_${process.pid}`;
   let pool;
   try {
-    await root.query(`CREATE DATABASE ${name}`);
+    // The whole schema, copied from a template (tests/lib/schema-db.js).
+    await require('./lib/schema-db').create(root, name);
     const url = new URL(dsn); url.pathname = `/${name}`;
     pool = new Pool({ connectionString: url.toString() });
-    await pool.query(fs.readFileSync(path.join(__dirname, '../src/db/schema.sql'), 'utf8'));
 
     const addUser = async (username, synthetic = false) => (await pool.query(
       "INSERT INTO users (username, password, is_synthetic) VALUES ($1, 'unused', $2) RETURNING id", [username, synthetic])).rows[0].id;

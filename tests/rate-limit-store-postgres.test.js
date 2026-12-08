@@ -27,7 +27,8 @@ test('shared limiters count in Postgres, one budget for every process', { timeou
     t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check'); return;
   }
   const dbName = 'rate_limits_' + crypto.randomBytes(6).toString('hex');
-  await admin.query(`CREATE DATABASE ${dbName}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, dbName);
   const url = new URL(DSN); url.pathname = '/' + dbName;
   const pool = new Pool({ connectionString: String(url), max: 4 });
   t.after(async () => {
@@ -36,7 +37,6 @@ test('shared limiters count in Postgres, one budget for every process', { timeou
     await admin.query(`DROP DATABASE ${dbName}`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   store.setPool(pool);
 
   await t.test('two processes\' stores share one count, kept by hash, and a window starts again once it has passed', async () => {

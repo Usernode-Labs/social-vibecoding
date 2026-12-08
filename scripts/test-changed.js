@@ -74,6 +74,10 @@
 // the tests and siblings that `require('./<that suite>.test.js')` it. Each
 // sibling is mapped as if it were the suite it loads: it is selected by
 // what that suite names or declares, and by a change to that suite itself.
+// Likewise a helper under tests/lib/ may declare what its users depend on
+// with its own `test:changed: when` line (tests/lib/schema-db.js: the
+// schema a suite no longer reads itself): every suite that requires
+// `./lib/<helper>` carries that declaration.
 //
 // The command is the `test` script from package.json with the selected
 // files in place of its glob, so the two cannot drift: same preload, same
@@ -291,21 +295,40 @@ function loadedSuites(text) {
   return [...String(text).matchAll(SUITE_REQUIRE)].map((m) => `${TESTS_DIR}/${m[1]}`);
 }
 
+// The `test:changed: when` lines of the tests/lib/ helpers a text requires.
+const LIB_REQUIRE = /require\(\s*['"]\.\/lib\/([^'"]+?)(?:\.js)?['"]\s*\)/g;
+const libMarkerCache = new Map();
+function libMarkers(text, readLib = (name) => fs.readFileSync(path.join(ROOT, TESTS_DIR, 'lib', `${name}.js`), 'utf8')) {
+  const out = [];
+  for (const m of String(text).matchAll(LIB_REQUIRE)) {
+    const name = m[1];
+    if (!libMarkerCache.has(name)) {
+      let lib = '';
+      try { lib = readLib(name); } catch { /* not a file: nothing declared */ }
+      libMarkerCache.set(name, String(lib).split('\n').filter((l) => l.startsWith('// test:changed: when ')).join('\n'));
+    }
+    if (libMarkerCache.get(name)) out.push(libMarkerCache.get(name));
+  }
+  return out;
+}
+
 // Each suite's text with the text of the suites it loads after it, so a
-// suite that only loads another is mapped by what that one names.
-function withLoaded(suiteTexts) {
+// suite that only loads another is mapped by what that one names, and with
+// the declarations of the helpers it requires.
+function withLoaded(suiteTexts, readLib) {
   const out = new Map();
   for (const [suite, text] of suiteTexts) {
     const loaded = loadedSuites(text).filter((s) => s !== suite && suiteTexts.has(s));
-    out.set(suite, loaded.length ? [text, ...loaded.map((s) => suiteTexts.get(s))].join('\n') : text);
+    const parts = [text, ...loaded.map((s) => suiteTexts.get(s))];
+    out.set(suite, [...parts, ...libMarkers(parts.join('\n'), readLib)].join('\n'));
   }
   return out;
 }
 
 // The mapping: which suites each changed file (and each importer) selects,
 // by name or by a suite's declaration; `declared` lists the latter.
-function selectSuites(changed, rawSuiteTexts, importers = new Map()) {
-  const suiteTexts = withLoaded(rawSuiteTexts);
+function selectSuites(changed, rawSuiteTexts, importers = new Map(), { readLib } = {}) {
+  const suiteTexts = withLoaded(rawSuiteTexts, readLib);
   // schema.sql is ignored/generated, but hundreds of structural guards read
   // it by path. Source changes must still select those consumers.
   const schemaInputs = changed.filter(file => file.startsWith('src/db/migrations/')
@@ -439,7 +462,7 @@ function main(argv = process.argv.slice(2)) {
 }
 
 module.exports = {
-  parseArgs, namePatterns, selectSuites, loadedSuites, alwaysSuites, declaredPaths, importersOf, importedPaths, testCommand, changedFiles, resolveBase, missingBaselineEntries, main,
+  parseArgs, namePatterns, selectSuites, loadedSuites, libMarkers, alwaysSuites, declaredPaths, importersOf, importedPaths, testCommand, changedFiles, resolveBase, missingBaselineEntries, main,
   SUITE_GLOB, IMPORT_ROOTS, DEFAULT_BASES,
 };
 

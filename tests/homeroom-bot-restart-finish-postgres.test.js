@@ -195,7 +195,8 @@ test('a restart no longer loses a finished bot build: recovery leaves it to its 
     return;
   }
   const name = `hbot_finish_${crypto.randomBytes(6).toString('hex')}`;
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN); url.pathname = `/${name}`;
   const pool = new Pool({ connectionString: String(url), max: 8 });
   // A session's rest and close are the proposal machine's moves
@@ -214,7 +215,6 @@ test('a restart no longer loses a finished bot build: recovery leaves it to its 
     await admin.end();
     fs.rmSync(journalDir, { recursive: true, force: true });
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   await platform.startWorkflow({ databaseUrl: String(url), dataEncryptionKey: 'synthetic-key', wfPoolMax: 4, wfSlots: 2 }, { loops: false });
 
   const { rows: [botUser] } = await pool.query(

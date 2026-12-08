@@ -161,12 +161,12 @@ test('production sleep uses real SQL claims and session locks', { timeout: 12000
     t.skip('PostgreSQL unavailable; TEST_DATABASE_URL requires this check'); return;
   }
   const dbName = `app_sleep_${crypto.randomBytes(6).toString('hex')}`;
-  await admin.query(`CREATE DATABASE ${dbName}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, dbName);
   const url = new URL(dsn); url.pathname = '/' + dbName;
   const pool = new Pool({ connectionString: String(url), max: 8 });
   pool.on('error', () => {});
   t.after(async () => { await pool.end(); await admin.query(`DROP DATABASE ${dbName}`); await admin.end(); });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   const { rows: [owner] } = await pool.query(`INSERT INTO users (username, password) VALUES ('sleep-owner', 'x') RETURNING id`);
   let seq = 0;
   async function fixture() {

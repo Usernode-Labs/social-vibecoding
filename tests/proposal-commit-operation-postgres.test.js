@@ -41,10 +41,10 @@ test('a CLI hand-off\'s commit is conductor work', { timeout: 120000 }, async (t
     t.skip('PostgreSQL unavailable; TEST_DATABASE_URL requires this check'); return;
   }
   const name = `proposal_commit_${randomUUID().replaceAll('-', '')}`;
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(admin.options.connectionString); url.pathname = `/${name}`;
   const pool = new Pool({ connectionString: String(url), max: 12 });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   t.mock.method(require('../src/db/pool'), 'getPool', () => pool);
   const operations = require('../src/services/platform-operations');
   const { currentProposalBranchHead } = require('../src/routes/proposal-handoff');

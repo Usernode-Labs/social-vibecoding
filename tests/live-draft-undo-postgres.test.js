@@ -93,7 +93,8 @@ test('a live draft\'s title, its changes and Undo, against the full PostgreSQL s
     t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check'); return;
   }
   const dbName = 'live_draft_undo_' + crypto.randomBytes(6).toString('hex');
-  await admin.query(`CREATE DATABASE ${dbName}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, dbName);
   const url = new URL(DSN); url.pathname = '/' + dbName;
   const pool = new Pool({ connectionString: String(url), max: 5 });
   pool.on('error', () => {});
@@ -102,7 +103,6 @@ test('a live draft\'s title, its changes and Undo, against the full PostgreSQL s
     await admin.query(`DROP DATABASE ${dbName}`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
 
   let seq = 0;
   const user = async () => (await pool.query(

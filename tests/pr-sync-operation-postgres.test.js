@@ -23,10 +23,10 @@ test('a pull request\'s metadata is conductor work', { timeout: 90000 }, async (
     t.skip('PostgreSQL unavailable; TEST_DATABASE_URL requires this check'); return;
   }
   const name = `pr_sync_${randomUUID().replaceAll('-', '')}`;
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(admin.options.connectionString); url.pathname = `/${name}`;
   const pool = new Pool({ connectionString: String(url), max: 12 });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   t.mock.method(require('../src/db/pool'), 'getPool', () => pool);
 
   // GitHub, for the platform repository: every write recorded with the

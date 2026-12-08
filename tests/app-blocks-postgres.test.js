@@ -21,11 +21,11 @@ test('personal app blocks isolate viewers, preserve contributors, suppress alert
   let pool, server;
   const closed = [];
   try {
-    await root.query(`CREATE DATABASE ${name}`);
+    // The whole schema, copied from a template (tests/lib/schema-db.js).
+    await require('./lib/schema-db').create(root, name);
     const url = new URL(dsn); url.pathname = `/${name}`;
     pool = new Pool({ connectionString: url.toString() });
     pool.on('connect', client => closed.push(new Promise(resolve => client.once('end', resolve))));
-    await pool.query(fs.readFileSync(path.join(__dirname, '../src/db/schema.sql'), 'utf8'));
     const addUser = async username => (await pool.query("INSERT INTO users (username,password) VALUES ($1,'unused') RETURNING id,username", [username])).rows[0];
     const alice = await addUser('alice'), bob = await addUser('bob'), collaborator = await addUser('carol');
     const addApp = async (slug, visibility='public', selfHosted=false) => (await pool.query(

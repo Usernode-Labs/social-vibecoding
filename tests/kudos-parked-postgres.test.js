@@ -25,7 +25,8 @@ test('kudos parked against the full PostgreSQL schema', { timeout: 120000 }, asy
     t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check'); return;
   }
   const dbName = 'kudos_parked_' + crypto.randomBytes(6).toString('hex');
-  await admin.query(`CREATE DATABASE ${dbName}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, dbName);
   const url = new URL(DSN); url.pathname = '/' + dbName;
   const pool = new Pool({ connectionString: String(url), max: 4 });
   t.after(async () => {
@@ -33,7 +34,6 @@ test('kudos parked against the full PostgreSQL schema', { timeout: 120000 }, asy
     await admin.query(`DROP DATABASE ${dbName}`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
 
   const { rows: [ada] } = await pool.query(`INSERT INTO users (username, password) VALUES ('kp_ada', 'x') RETURNING id`);
   const { rows: [sam] } = await pool.query(`INSERT INTO users (username, password) VALUES ('kp_sam', 'x') RETURNING id`);

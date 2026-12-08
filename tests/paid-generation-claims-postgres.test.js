@@ -26,7 +26,8 @@ test('a paid generation claims its row, once at a time on any process', { timeou
     t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check'); return;
   }
   const dbName = 'paid_claims_' + crypto.randomBytes(6).toString('hex');
-  await admin.query(`CREATE DATABASE ${dbName}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, dbName);
   const url = new URL(DSN); url.pathname = '/' + dbName;
   const pool = new Pool({ connectionString: String(url), max: 4 });
   t.after(async () => {
@@ -34,7 +35,6 @@ test('a paid generation claims its row, once at a time on any process', { timeou
     await admin.query(`DROP DATABASE ${dbName}`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   const { rows: [u] } = await pool.query(`INSERT INTO users (username, password) VALUES ('ada', 'x') RETURNING id`);
   const { rows: [a] } = await pool.query(`INSERT INTO apps (name, slug, created_by) VALUES ('Demo', 'demo', $1) RETURNING id`, [u.id]);
 

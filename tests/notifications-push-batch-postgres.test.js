@@ -29,7 +29,8 @@ test('a batch of notifications reads as each does alone, against the full Postgr
     return;
   }
   const name = `notif_batch_${crypto.randomBytes(6).toString('hex')}`;
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN); url.pathname = `/${name}`;
   const pool = new Pool({ connectionString: String(url), max: 4 });
   t.after(async () => {
@@ -37,7 +38,6 @@ test('a batch of notifications reads as each does alone, against the full Postgr
     await admin.query(`DROP DATABASE ${name}`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
 
   const pushed = [];
   const realPush = ws.pushNotificationToUser;

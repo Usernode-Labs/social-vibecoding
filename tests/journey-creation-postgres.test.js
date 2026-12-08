@@ -26,7 +26,8 @@ async function freshDatabase(t, prefix) {
     return null;
   }
   const name = prefix + crypto.randomBytes(6).toString('hex');
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN); url.pathname = '/' + name;
   const pool = new Pool({ connectionString: String(url), max: 4 });
   t.after(async () => {
@@ -34,7 +35,6 @@ async function freshDatabase(t, prefix) {
     await admin.query(`DROP DATABASE IF EXISTS ${name}`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   const user = async (username, cols = {}) => {
     const base = { has_platform_access: true, ...cols };
     const keys = Object.keys(base);

@@ -29,7 +29,8 @@ test('the bot\'s near-the-end-of-the-week line is seeded in the member\'s chat w
     return t.skip(`PostgreSQL unavailable: ${err.message}`);
   }
   const name = `hrbot_allowance_${crypto.randomBytes(6).toString('hex')}`;
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN);
   url.pathname = `/${name}`;
   const pool = new Pool({ connectionString: String(url), max: 4 });
@@ -38,7 +39,6 @@ test('the bot\'s near-the-end-of-the-week line is seeded in the member\'s chat w
     await admin.query(`DROP DATABASE ${name}`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   await pool.query(`ALTER TABLE users ALTER COLUMN contact_policy SET DEFAULT 'anyone',
                                  ALTER COLUMN profile_discoverable SET DEFAULT TRUE`);
 

@@ -26,7 +26,8 @@ test('a Workshop pass owed is kept on the app\'s row', { timeout: 60000 }, async
     t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check'); return;
   }
   const dbName = 'workshop_changes_' + crypto.randomBytes(6).toString('hex');
-  await admin.query(`CREATE DATABASE ${dbName}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, dbName);
   const url = new URL(DSN); url.pathname = '/' + dbName;
   const pool = new Pool({ connectionString: String(url), max: 4 });
   t.after(async () => {
@@ -34,7 +35,6 @@ test('a Workshop pass owed is kept on the app\'s row', { timeout: 60000 }, async
     await admin.query(`DROP DATABASE ${dbName}`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   const llm = require('../src/services/llm');
   t.mock.method(llm, 'isEnabled', () => true);
   const themes = require('../src/services/workshop-themes');

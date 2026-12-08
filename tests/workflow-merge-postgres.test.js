@@ -39,7 +39,8 @@ test('the merge against the full PostgreSQL schema', { timeout: 240000 }, async 
     t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check'); return;
   }
   const dbName = 'wf_merge_' + crypto.randomBytes(6).toString('hex');
-  await admin.query(`CREATE DATABASE ${dbName}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, dbName);
   const url = new URL(DSN); url.pathname = '/' + dbName;
   const pool = new Pool({ connectionString: String(url), max: 12 });
   pool.on('error', () => {});
@@ -50,7 +51,6 @@ test('the merge against the full PostgreSQL schema', { timeout: 240000 }, async 
     await admin.query(`DROP DATABASE ${dbName}`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   await pool.query(`INSERT INTO wf_settings (key, value) VALUES ('enabled:${MACHINE}', '1'), ('enabled:merge-followups', '1'),
                     ('enabled:${QUEUE}', '1') ON CONFLICT DO NOTHING`);
 

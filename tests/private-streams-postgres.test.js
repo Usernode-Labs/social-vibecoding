@@ -22,7 +22,8 @@ test('private platform SSE uses current authority', { timeout: 30000 }, async (t
         return;
     }
     const name = 'private_reads_' + crypto.randomBytes(5).toString('hex');
-    await admin.query(`CREATE DATABASE ${name}`);
+    // The whole schema, copied from a template (tests/lib/schema-db.js).
+    await require('./lib/schema-db').create(admin, name);
     const url = new URL(DSN);
     url.pathname = '/' + name;
     const pool = new Pool({ connectionString: String(url), max: 8 });
@@ -31,7 +32,6 @@ test('private platform SSE uses current authority', { timeout: 30000 }, async (t
         await admin.query(`DROP DATABASE ${name}`);
         await admin.end();
     });
-    await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
     let seq = 0;
     async function person(isAdmin = false) {
         const { rows: [u] } = await pool.query("INSERT INTO users (username,password,has_platform_access,is_admin) VALUES ($1,'synthetic',TRUE,$2) RETURNING id", ['reader_' + (++seq), isAdmin]);

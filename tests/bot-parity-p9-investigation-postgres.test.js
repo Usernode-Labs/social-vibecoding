@@ -40,7 +40,8 @@ test('looks into code and investigations, against the full PostgreSQL schema', {
     return;
   }
   const name = `bot_parity_p9_${crypto.randomBytes(6).toString('hex')}`;
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN); url.pathname = `/${name}`;
   const pool = new Pool({ connectionString: String(url), max: 10 });
   const runtimes = [];
@@ -50,7 +51,6 @@ test('looks into code and investigations, against the full PostgreSQL schema', {
     await admin.query(`DROP DATABASE ${name}`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
 
   // ── Fixture ─────────────────────────────────────────────────────────
   let seq = 0;

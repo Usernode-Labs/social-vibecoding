@@ -94,6 +94,20 @@ test('a suite that loads another is mapped as that suite: by what it names, and 
   assert.deepEqual(tc.selectSuites(['tests/crash-part2.test.js'], texts).suites, ['tests/crash-part2.test.js']);
 });
 
+test('a tests/lib helper\'s own "when" line is carried by every suite that requires it', () => {
+  const texts = new Map([
+    ['tests/db.test.js', "await require('./lib/schema-db-fixture').create(admin, db);"],
+    ['tests/plain.test.js', "require('./lib/other-fixture');"],
+  ]);
+  const readLib = (name) => (name === 'schema-db-fixture'
+    ? "'use strict';\n// test:changed: when src/db/migrations/ src/db/schema.sql\n"
+    : "'use strict';\n");
+  assert.deepEqual(tc.selectSuites(['src/db/migrations/add-x.sql'], texts, new Map(), { readLib }).suites, ['tests/db.test.js']);
+  assert.deepEqual(tc.selectSuites(['src/db/schema.sql'], texts, new Map(), { readLib }).suites, ['tests/db.test.js']);
+  // The real helper declares the schema's inputs.
+  assert.match(fs.readFileSync(path.join(root, 'tests', 'lib', 'schema-db.js'), 'utf8'), /^\/\/ test:changed: when src\/db\/schema\.sql src\/db\/migrations\//m);
+});
+
 test('a changed file no suite names is reported, not silently dropped', () => {
   const sel = tc.selectSuites(['docs/new-note.md', 'src/services/github.js'], suiteTexts);
   assert.deepEqual(sel.unmatched, ['docs/new-note.md']);

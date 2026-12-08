@@ -48,11 +48,11 @@ test('a staging preview shows the shots member a change whose screenshots failed
   const database = `shots_failed_${crypto.randomBytes(6).toString('hex')}`;
   let pool;
   try {
-    await root.query(`CREATE DATABASE ${database}`);
+    // The whole schema, copied from a template (tests/lib/schema-db.js).
+    await require('./lib/schema-db').create(root, database);
     const url = new URL(DSN); url.pathname = `/${database}`;
     pool = new Pool({ connectionString: url.toString() });
     pool.on('error', () => {});
-    await pool.query(fs.readFileSync(path.join(__dirname, '../src/db/schema.sql'), 'utf8'));
     const owner = (await pool.query(
       `INSERT INTO users (username, password) VALUES ('staging-demo-user', 'staging-demo-not-a-login') RETURNING id`
     )).rows[0];

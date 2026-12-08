@@ -39,7 +39,8 @@ test('a project’s rules, stored by the reconcile and read by the gate', { time
     return;
   }
   const name = `gov_rules_${crypto.randomBytes(6).toString('hex')}`;
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN); url.pathname = `/${name}`;
   const pool = new Pool({ connectionString: String(url), max: 4, connectionTimeoutMillis: 10000 });
   t.after(async () => {
@@ -47,7 +48,6 @@ test('a project’s rules, stored by the reconcile and read by the gate', { time
     await admin.query(`DROP DATABASE ${name}`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
 
   const user = async (username) => (await pool.query(
     `INSERT INTO users (username, password, has_platform_access) VALUES ($1, 'x', TRUE) RETURNING id, username`,

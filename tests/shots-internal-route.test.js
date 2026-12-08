@@ -35,11 +35,11 @@ const ready = (async () => {
     return;
   }
   dbName = 'shots_route_' + crypto.randomBytes(6).toString('hex');
-  await admin.query(`CREATE DATABASE ${dbName}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, dbName);
   const url = new URL(DSN); url.pathname = '/' + dbName;
   pool = new Pool({ connectionString: String(url), max: 4 });
   pool.on('error', () => {});
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   const { rows: [u] } = await pool.query(`INSERT INTO users (username, password) VALUES ('route', 'x') RETURNING id`);
   const { rows: [a] } = await pool.query(`INSERT INTO apps (name, slug, created_by) VALUES ('route', 'route', $1) RETURNING id`, [u.id]);
   await pool.query(`INSERT INTO chat_sessions (id, app_id, user_id, status) VALUES (42, $1, $2, 'promoted'), (43, $1, $2, 'promoted')`, [a.id, u.id]);

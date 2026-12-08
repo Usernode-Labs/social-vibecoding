@@ -45,7 +45,8 @@ test('the self-hosted electorate, checked once per person', { timeout: 180000 },
     t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check'); return;
   }
   const name = 'self_electorate_' + crypto.randomBytes(6).toString('hex');
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN); url.pathname = '/' + name;
   const pool = new Pool({ connectionString: String(url), max: 4 });
   t.after(async () => {
@@ -53,7 +54,6 @@ test('the self-hosted electorate, checked once per person', { timeout: 180000 },
     await admin.query(`DROP DATABASE ${name}`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
 
   const activeUsers = require('../src/services/active-users');
   const { SELF_HOSTED_PEOPLE_SQL } = require('../src/workflow/rules/electorate.ts');

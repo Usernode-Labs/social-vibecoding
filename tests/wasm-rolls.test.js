@@ -1078,7 +1078,8 @@ test('against PostgreSQL: made modules stored, sent and swept, the roll state, a
     return;
   }
   const name = `app_wrolls_platform_${crypto.randomBytes(4).toString('hex')}`;
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(dsn);
   url.pathname = `/${name}`;
   const pool = new Pool({ connectionString: String(url), max: 4 });
@@ -1088,7 +1089,6 @@ test('against PostgreSQL: made modules stored, sent and swept, the roll state, a
     await admin.query(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`).catch(() => {});
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   const { rows: [owner] } = await pool.query(`INSERT INTO users (username, password) VALUES ('wrolls-owner', 'x') RETURNING id`);
   const { rows: [app] } = await pool.query(
     `INSERT INTO apps (name, slug, created_by, status, runtime_kind, runtime_name, main_sha, repo_url)

@@ -33,7 +33,8 @@ test('work orders: the list is the count, and a close frees a slot', { timeout: 
     t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check'); return;
   }
   const name = `work_orders_${crypto.randomBytes(6).toString('hex')}`;
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN); url.pathname = `/${name}`;
   const pool = new Pool({ connectionString: String(url), max: 4 });
   // inspectFork's one public GitHub read: answered "no fork yet", offline.
@@ -45,7 +46,6 @@ test('work orders: the list is the count, and a close frees a slot', { timeout: 
     await admin.query(`DROP DATABASE ${name}`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
 
   const user = async (username) => (await pool.query(
     "INSERT INTO users (username, password) VALUES ($1, 'x') RETURNING id", [username])).rows[0].id;

@@ -30,11 +30,11 @@ test('batched fixtures preserve real PostgreSQL data, ordering and repeated-boot
   let client;
   await admin.connect();
   try {
-    await admin.query(`CREATE DATABASE ${database}`);
+    // The whole schema, copied from a template (tests/lib/schema-db.js).
+    await require('./lib/schema-db').create(admin, database);
     url.pathname = `/${database}`;
     client = new Client({ connectionString: url.toString() });
     await client.connect();
-    await client.query(fs.readFileSync(path.join(__dirname, '../src/db/schema.sql'), 'utf8'));
     await client.query('BEGIN'); // stable NOW/CURRENT_DATE for repeatability
     await client.query(`
       INSERT INTO users(id, username, password, is_admin) VALUES

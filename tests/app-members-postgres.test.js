@@ -28,7 +28,8 @@ test('app members and hidden accounts against the full PostgreSQL schema', { tim
     t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check'); return;
   }
   const name = 'app_members_' + crypto.randomBytes(6).toString('hex');
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN); url.pathname = '/' + name;
   const pool = new Pool({ connectionString: String(url), max: 4 });
   t.after(async () => {
@@ -36,7 +37,6 @@ test('app members and hidden accounts against the full PostgreSQL schema', { tim
     await admin.query(`DROP DATABASE ${name}`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   // #5104: accounts start out reachable only by people they share a project
   // with, and out of searches. This file's people are strangers who write
   // to, invite and find each other, which is what it pins, so here they

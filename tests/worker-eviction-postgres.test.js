@@ -28,7 +28,8 @@ test('idle workers are the eviction clock\'s, against the full PostgreSQL schema
     return;
   }
   const name = `worker_eviction_${crypto.randomBytes(6).toString('hex')}`;
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN); url.pathname = `/${name}`;
   const pool = new Pool({ connectionString: String(url), max: 6 });
   t.after(async () => {
@@ -36,7 +37,6 @@ test('idle workers are the eviction clock\'s, against the full PostgreSQL schema
     await admin.query(`DROP DATABASE ${name} WITH (FORCE)`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   const { rows: [user] } = await pool.query("INSERT INTO users (username, password) VALUES ('w', 'x') RETURNING id");
   const { rows: [app] } = await pool.query(
     "INSERT INTO apps (name, slug, status, created_by) VALUES ('W', 'w', 'running', $1) RETURNING id", [user.id]);

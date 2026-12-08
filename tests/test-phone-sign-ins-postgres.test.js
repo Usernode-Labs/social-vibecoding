@@ -49,7 +49,8 @@ test('one-time phone sign-ins, in production mode, against the full schema', { t
     t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check'); return;
   }
   const name = 'test_phone_sign_ins_' + crypto.randomBytes(6).toString('hex');
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN); url.pathname = '/' + name;
   const pool = new Pool({ connectionString: String(url), max: 6 });
   const config = {
@@ -70,7 +71,6 @@ test('one-time phone sign-ins, in production mode, against the full schema', { t
     await admin.query(`DROP DATABASE ${name}`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
 
   const invites = require('../src/services/community-invites');
   const phoneAuth = require('../src/services/firebase-phone-auth');

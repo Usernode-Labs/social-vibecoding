@@ -33,7 +33,8 @@ test('workflow machines in a process of their own, and through its crash', { tim
     t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check'); return;
   }
   const dbName = 'wf_procs_' + crypto.randomBytes(6).toString('hex');
-  await admin.query(`CREATE DATABASE ${dbName}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, dbName);
   const url = new URL(DSN); url.pathname = '/' + dbName;
   const databaseUrl = String(url);
   const pool = new Pool({ connectionString: databaseUrl, max: 6 });
@@ -55,7 +56,6 @@ test('workflow machines in a process of their own, and through its crash', { tim
     await admin.query(`DROP DATABASE ${dbName} WITH (FORCE)`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   await procs.prepare(pool);
 
   // The configuration, as config.js reads it: the web side's, and the

@@ -33,7 +33,8 @@ test('PostgreSQL: the capture receipt is editable, expires normally and never re
     t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check'); return;
   }
   const name = 'feedback_seed_' + crypto.randomBytes(6).toString('hex');
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(dsn); url.pathname = '/' + name;
   const pool = new Pool({ connectionString: String(url) });
   t.after(async () => {
@@ -41,7 +42,6 @@ test('PostgreSQL: the capture receipt is editable, expires normally and never re
     await admin.query(`DROP DATABASE ${name}`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(path.join(__dirname, '../src/db/schema.sql'), 'utf8'));
   await pool.query(`
     INSERT INTO users (id, username, password) VALUES
       (7, 'usernode-capture', 'unused'), (8, 'another-member', 'unused');

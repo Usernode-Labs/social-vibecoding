@@ -65,7 +65,8 @@ test('the first version being built, from the records the bot leaves', { timeout
     return;
   }
   const name = `first_version_${crypto.randomBytes(6).toString('hex')}`;
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN); url.pathname = `/${name}`;
   pool = new Pool({ connectionString: String(url), max: 8 });
   t.after(async () => {
@@ -73,7 +74,6 @@ test('the first version being built, from the records the bot leaves', { timeout
     await admin.query(`DROP DATABASE ${name}`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
 
   let seq = 0;
   async function user(prefix, { synthetic = false } = {}) {

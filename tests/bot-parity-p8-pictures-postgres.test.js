@@ -76,7 +76,8 @@ test('pictures and the compare card against the full schema', { timeout: 120000 
     return t.skip(`PostgreSQL unavailable: ${err.message}`);
   }
   const name = `bot_pictures_${crypto.randomBytes(6).toString('hex')}`;
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN);
   url.pathname = `/${name}`;
   const pool = new Pool({ connectionString: String(url), max: 6 });
@@ -85,7 +86,6 @@ test('pictures and the compare card against the full schema', { timeout: 120000 
     await admin.query(`DROP DATABASE ${name} WITH (FORCE)`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
 
   require('../src/db/pool').getPool = () => pool;
   require('../src/services/app-numbers').setPool?.(pool);

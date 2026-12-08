@@ -25,7 +25,8 @@ test('an export is claimed and ticketed on its row, wherever it is asked', { tim
     t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check'); return;
   }
   const dbName = 'db_export_' + crypto.randomBytes(6).toString('hex');
-  await admin.query(`CREATE DATABASE ${dbName}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, dbName);
   const url = new URL(DSN); url.pathname = '/' + dbName;
   // Two processes: two pools on one database.
   const one = new Pool({ connectionString: String(url), max: 4 });
@@ -36,7 +37,6 @@ test('an export is claimed and ticketed on its row, wherever it is asked', { tim
     await admin.query(`DROP DATABASE ${dbName}`);
     await admin.end();
   });
-  await one.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   const dbExport = require('../src/services/db-export');
 
   const { rows: [u] } = await one.query(`INSERT INTO users (username, password) VALUES ('ada', 'x') RETURNING id`);

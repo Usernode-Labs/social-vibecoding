@@ -73,7 +73,8 @@ test('platform signals against the full schema', { timeout: 180000 }, async (t) 
     return;
   }
   const name = `platform_signals_${crypto.randomBytes(6).toString('hex')}`;
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN); url.pathname = `/${name}`;
   const pool = new Pool({ connectionString: String(url), max: 6 });
   const savedEnv = { mode: process.env.PLATFORM_SIGNALS, kinds: process.env.PLATFORM_SIGNALS_KINDS, bot: process.env.PLATFORM_SIGNALS_BOT };
@@ -85,7 +86,6 @@ test('platform signals against the full schema', { timeout: 180000 }, async (t) 
     await admin.query(`DROP DATABASE ${name}`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   delete process.env.PLATFORM_SIGNALS_KINDS;
   delete process.env.PLATFORM_SIGNALS_BOT;
 

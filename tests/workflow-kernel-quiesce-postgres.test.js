@@ -61,10 +61,10 @@ test('a quiesced runtime claims nothing new and finishes the work it runs', { ti
     t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check'); return;
   }
   const name = 'kq_' + crypto.randomBytes(6).toString('hex');
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN); url.pathname = '/' + name;
   const pool = new Pool({ connectionString: String(url), max: 10 });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   await pool.query(`INSERT INTO wf_settings (key, value) VALUES ('ownership_mode', 'log') ON CONFLICT (key) DO NOTHING`);
 
   let releaseFirst;

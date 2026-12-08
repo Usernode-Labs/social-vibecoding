@@ -26,7 +26,8 @@ test('platform workflow commands require current authority', { timeout: 30000 },
     t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check'); return;
   }
   const db = 'wf_authority_' + crypto.randomBytes(6).toString('hex');
-  await admin.query(`CREATE DATABASE ${db}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, db);
   const url = new URL(DSN); url.pathname = '/' + db;
   const pool = new Pool({ connectionString: String(url), max: 8 });
   const runtimes = [];
@@ -36,7 +37,6 @@ test('platform workflow commands require current authority', { timeout: 30000 },
     await admin.query(`DROP DATABASE ${db}`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   await pool.query(`INSERT INTO wf_settings (key, value) VALUES ('enabled:proposal', '1'), ('enabled:governance-proposal', '1')`);
   let n = 0;
   const user = async (isAdmin = false, readonly = false) => (await pool.query(

@@ -32,7 +32,8 @@ test('the start line is claimed once per failing head and attempt, and the bot\'
     return;
   }
   const name = `bot_checks_start_${crypto.randomBytes(6).toString('hex')}`;
-  await root.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(root, name);
   const url = new URL(DSN); url.pathname = `/${name}`;
   const pool = new Pool({ connectionString: String(url), max: 4 });
   t.after(async () => {
@@ -40,7 +41,6 @@ test('the start line is claimed once per failing head and attempt, and the bot\'
     await root.query(`DROP DATABASE ${name}`);
     await root.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
 
   const { rows: [ada] } = await pool.query(
     "INSERT INTO users (username, password, has_platform_access) VALUES ('ada', 'x', TRUE) RETURNING id");

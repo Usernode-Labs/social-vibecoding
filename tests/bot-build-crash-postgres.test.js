@@ -187,10 +187,10 @@ test(`bot builds and bench trials carried on through a crash at every step they 
   });
 
   // One schema, copied for each lane.
-  await admin.query(`CREATE DATABASE ${template}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, template);
   {
     const p = new Pool({ connectionString: urlOf(template), max: 1 });
-    await p.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
     await p.query(world.WORLD_SQL);
     // The bot and the bench's user, each with its included OpenRouter key
     // (openrouter-managed-keys.js MANAGED_SOURCE); a first-version
