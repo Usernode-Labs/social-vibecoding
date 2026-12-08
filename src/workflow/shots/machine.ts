@@ -63,6 +63,7 @@ export interface Run {
   copiesAt: string | null;         // its copies serve: the agent may be waited for from here
   agentStartedAt: string | null;   // the agent's clock: its first dispatch
   agentWaitUntil: string | null;   // waiting for the agent, until
+  copiesStagesMs?: Json | null;    // how long each phase of building its copies took (shots-orchestrator.stageClock)
   platformRetry: boolean;          // this run is a platform fault's one retry
   afterOnly: boolean;
   // What publishing it will publish: the agent's verdict, its manifest and
@@ -747,7 +748,8 @@ function copiesDone(s: Live, e: Event<WorkResultPayload>, f: Facts, ctx: Transit
     const failed = out?.failed || { code: 'shots_copies_failed', message: errorOf(e), fault: 'database' };
     return fail(s, f, ctx, { code: failed.code, reason: failed.message, fault: failed.fault, retryAt: failed.retryAt, copiesSettled: true });
   }
-  const run: Run = { ...r, afterOnly: !!out.afterOnly, copiesAt: ctx.now.toISOString() };
+  const run: Run = { ...r, afterOnly: !!out.afterOnly, copiesAt: ctx.now.toISOString(),
+    copiesStagesMs: out.copiesStagesMs && typeof out.copiesStagesMs === 'object' ? out.copiesStagesMs : null };
   const writes: DomainWrite[] = [{ type: 'runMoved', runId: r.id, state: 'exploring', patch: {
     fixtureFingerprint: out.fixtureFingerprint, baseImageDigest: out.baseImageDigest, headImageDigest: out.headImageDigest } }];
   return dispatchOrWait({ name: s.name, data: { ...s.data, run } } as Live, f, ctx, deps, writes);
@@ -788,9 +790,39 @@ function signInFailure(trace: any): string | null {
     + `${persona ? ` as ${persona}` : ''}${code ? ` (${code})` : ''}.`;
 }
 
+// Where a run's time went before its pictures were taken, added to the
+// trace's timingsMs (the admin export's timings_json, a failed run's
+// diagnosis): from the run's start to its copies serving (revision, the
+// copies' queue and their build, `untilCopies`), from then to the agent's
+// first dispatch (the proposal's worker busy with another turn,
+// `waitForAgent`), and the agent's turns (`agentTurn`), with the copies'
+// own phases (`copiesStages`). The agent's own trace covers only its turn,
+// so until now a run that waited twenty minutes for its copies or for the
+// worker said nothing of it.
+export function phaseTimings(r: Run, now: Date): Record<string, Json> {
+  const at = (v: string | null | undefined) => (v ? Date.parse(v) : NaN);
+  const span = (from: number, to: number) => (Number.isFinite(from) && Number.isFinite(to) && to >= from ? to - from : null);
+  const out: Record<string, Json> = {};
+  const untilCopies = span(at(r.startedAt), at(r.copiesAt));
+  const waitForAgent = span(at(r.copiesAt), at(r.agentStartedAt));
+  const agentTurn = span(at(r.agentStartedAt), now.getTime());
+  if (untilCopies != null) out.untilCopies = untilCopies;
+  if (waitForAgent != null) out.waitForAgent = waitForAgent;
+  if (agentTurn != null) out.agentTurn = agentTurn;
+  if (r.copiesStagesMs && typeof r.copiesStagesMs === 'object') out.copiesStages = r.copiesStagesMs;
+  return out;
+}
+
+function withPhaseTimings(out: any, r: Run, now: Date): any {
+  if (!out || typeof out !== 'object') return out;
+  const trace = out.trace && typeof out.trace === 'object' ? out.trace : {};
+  const timings = trace.timingsMs && typeof trace.timingsMs === 'object' ? trace.timingsMs : {};
+  return { ...out, trace: { ...trace, timingsMs: { ...timings, ...phaseTimings(r, now) } } };
+}
+
 function agentDone(s: Live, e: Event<WorkResultPayload>, f: Facts, ctx: TransitionContext, deps: Deps): Outcome<SState> {
   const r = s.data.run!;
-  const out = result(e);
+  const out = withPhaseTimings(result(e), r, ctx.now);
   if (!out) {
     return fail(s, f, ctx, { code: 'shots_agent_failed', reason: `The shots agent's step failed: ${errorOf(e)}`.slice(0, 2000), fault: 'agent_exit' });
   }

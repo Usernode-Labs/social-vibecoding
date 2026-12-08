@@ -41,7 +41,9 @@ const ERROR_OUTCOMES = new Set([
 ]);
 // The timings worth reading to a person. Anything else the trace stores is
 // left out rather than passed through.
-const TIMING_KEYS = ['provisioning', 'agentExploration', 'artifactPersist', 'cleanup', 'idleWait', 'total'];
+const TIMING_KEYS = ['provisioning', 'agentExploration', 'artifactPersist', 'cleanup', 'idleWait', 'total',
+  // Where the run's time went before its agent (shots machine phaseTimings).
+  'untilCopies', 'waitForAgent', 'agentTurn'];
 
 const code = (value) => (CODE_RE.test(String(value || '')) ? String(value) : null);
 const integer = (value, max = Number.MAX_SAFE_INTEGER) => (
