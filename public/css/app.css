@@ -37589,9 +37589,10 @@ html:root #auth-landing-screen .gh-menu .home-h-people { margin-inline: 2px; }
   .gh-hero-small { padding-inline-start: 4px; font-size: 0.78125rem; }
   .gh-hero-ask { display: none; }
   /* Review of 8 Dec 2026: a finger's minimum on this screen. The small line
-     and the kind chips keep what they draw and grow their box to 44px. */
+     keeps what it draws and grows its box to 44px. */
   .gh-hero-small { min-height: 44px; display: inline-flex; align-items: center; }
-  html:root #auth-landing-screen[data-guest-h] [data-guest-h] [data-home-join-kind] { min-height: 44px; height: 44px; }
+  /* The sort above Open apps is a finger's target too. */
+  html:root #auth-landing-screen[data-guest-h] [data-guest-h] .wip-sort > select { height: 44px; min-height: 44px; }
 }
 /* THE WHEEL (guest-home.tsx GuestWheel), from 860px: the apps' cards on a
    large wheel's rim, placed each frame by the component; faded at both ends,
@@ -37665,8 +37666,10 @@ html:root #auth-landing-screen[data-guest-h] [data-guest-h] .wip-sort > select {
   height: 36px; min-height: 36px; border-radius: 10px; padding-inline: 12px 32px; background-color: var(--home-h-pill); box-shadow: none;
   font-size: 0.84375rem; font-weight: 500; color: var(--home-h-soft);
 }
+/* A kind chip is a finger's target on a phone (and from 860px the menu holds
+   them instead): 44px tall, its words and look unchanged. */
 html:root #auth-landing-screen[data-guest-h] [data-guest-h] [data-home-join-kind] {
-  min-height: 38px; height: 38px; padding-inline: 16px; font-size: 0.875rem; font-weight: 500;
+  min-height: 44px; height: 44px; padding-inline: 16px; font-size: 0.875rem; font-weight: 500;
   background: var(--home-h-card); color: var(--home-h-ink); box-shadow: inset 0 0 0 1px var(--home-h-arrow-line); border: 0;
 }
 html:root #auth-landing-screen[data-guest-h] [data-guest-h] [data-home-join-kind][aria-pressed="true"] { background: var(--gh-step-n-bg); color: var(--gh-step-n-ink); box-shadow: none; }
