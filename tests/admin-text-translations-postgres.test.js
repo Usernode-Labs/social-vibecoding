@@ -42,7 +42,8 @@ test('a pass, a correction, an approval and a new English, on the real table', {
     return;
   }
   const name = `admin_text_${crypto.randomBytes(6).toString('hex')}`;
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN); url.pathname = `/${name}`;
   const pool = new Pool({ connectionString: String(url), max: 4, connectionTimeoutMillis: 10000 });
   t.after(async () => {
@@ -50,7 +51,6 @@ test('a pass, a correction, an approval and a new English, on the real table', {
     await admin.query(`DROP DATABASE ${name}`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   await pool.query(
     `INSERT INTO app_version_configs (os, min_build_number, must_update_message, is_active)
      VALUES ('ios', 10, 'Update now.', TRUE)`,

@@ -31,7 +31,8 @@ test('the waitlist switch on the real schema: sign-ups, the grant\'s triggers, a
       t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check'); return;
     }
     const name = 'waitlist_open_' + crypto.randomBytes(6).toString('hex');
-    await admin.query(`CREATE DATABASE ${name}`);
+    // The whole schema, copied from a template (tests/lib/schema-db.js).
+    await require('./lib/schema-db').create(admin, name);
     const url = new URL(DSN); url.pathname = '/' + name;
     const pool = new Pool({ connectionString: String(url), max: 6 });
     const poolPath = require.resolve('../src/db/pool');
@@ -43,7 +44,6 @@ test('the waitlist switch on the real schema: sign-ups, the grant\'s triggers, a
       await admin.query(`DROP DATABASE IF EXISTS ${name}`);
       await admin.end();
     });
-    await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
     // The mailer's bookkeeping finds this database through db/pool.
     require.cache[poolPath] = {
       exports: { getPool: () => pool },

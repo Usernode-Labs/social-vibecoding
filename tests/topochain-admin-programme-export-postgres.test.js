@@ -61,7 +61,8 @@ test('the programme CSV, against the full PostgreSQL schema', { timeout: 180000 
     t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check'); return;
   }
   const name = 'programme_csv_' + crypto.randomBytes(6).toString('hex');
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN); url.pathname = '/' + name;
   const pool = new Pool({ connectionString: String(url), max: 4 });
   currentPool = pool;
@@ -70,7 +71,6 @@ test('the programme CSV, against the full PostgreSQL schema', { timeout: 180000 
     await admin.query(`DROP DATABASE ${name}`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
 
   const one = async (sql, params) => (await pool.query(sql, params)).rows[0];
   const season = (nm, order, active) => one(

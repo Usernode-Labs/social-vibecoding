@@ -263,6 +263,15 @@ function runPlanned(files, opts, ledger, pass) {
 }
 
 async function main() {
+  // What tests/lib/test-net.js does in every test process, done once here so
+  // they inherit it (USERNODE_TEST_SCHEMA_ENSURED) instead of each redoing it.
+  try {
+    require('../src/db/schema-source').ensureSchema();
+    process.env.USERNODE_TEST_SCHEMA_ENSURED = require('../tests/lib/schema-marker').current();
+  } catch {
+    // Each test process's preload renders it and reports the failure, as before.
+    delete process.env.USERNODE_TEST_SCHEMA_ENSURED;
+  }
   const shard = shardPlan.parseShard(process.env.TEST_SHARD || '1/1');
   if (!shard) {
     process.stderr.write(`test-shard: TEST_SHARD must be k/n, not ${JSON.stringify(process.env.TEST_SHARD)}\n`);

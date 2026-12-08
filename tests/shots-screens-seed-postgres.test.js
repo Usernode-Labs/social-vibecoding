@@ -50,11 +50,11 @@ test('a staging preview owes the shots member a change with three screens (Postg
   const database = `shots_screens_${crypto.randomBytes(6).toString('hex')}`;
   let pool;
   try {
-    await root.query(`CREATE DATABASE ${database}`);
+    // The whole schema, copied from a template (tests/lib/schema-db.js).
+    await require('./lib/schema-db').create(root, database);
     const url = new URL(DSN); url.pathname = `/${database}`;
     pool = new Pool({ connectionString: url.toString() });
     pool.on('error', () => {});
-    await pool.query(fs.readFileSync(path.join(__dirname, '../src/db/schema.sql'), 'utf8'));
     // What seedStagingDemoAppCard and the capture accounts leave for it: the
     // demo owner, the demo app, and the shots member on it.
     const owner = (await pool.query(

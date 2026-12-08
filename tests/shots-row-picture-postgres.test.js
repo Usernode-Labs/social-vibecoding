@@ -53,11 +53,11 @@ test('one row picture per change, made once and read by both lists (PostgreSQL)'
   let pool;
   let server;
   try {
-    await root.query(`CREATE DATABASE ${database}`);
+    // The whole schema, copied from a template (tests/lib/schema-db.js).
+    await require('./lib/schema-db').create(root, database);
     const url = new URL(DSN); url.pathname = `/${database}`;
     pool = new Pool({ connectionString: url.toString() });
     pool.on('error', () => {});
-    await pool.query(fs.readFileSync(path.join(__dirname, '../src/db/schema.sql'), 'utf8'));
     const member = (await pool.query(
       `INSERT INTO users (username, password) VALUES ('usernode-capture', 'x') RETURNING id, username`
     )).rows[0];

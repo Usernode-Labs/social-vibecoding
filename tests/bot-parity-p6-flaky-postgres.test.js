@@ -55,7 +55,8 @@ test('flaky checks: filed once, built outside the slots, and the waiting changes
     return;
   }
   const name = `bot_p6_${crypto.randomBytes(6).toString('hex')}`;
-  await root.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(root, name);
   const url = new URL(DSN); url.pathname = `/${name}`;
   const pool = new Pool({ connectionString: String(url), max: 6 });
   t.after(async () => {
@@ -63,7 +64,6 @@ test('flaky checks: filed once, built outside the slots, and the waiting changes
     await root.query(`DROP DATABASE ${name}`);
     await root.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
 
   const { rows: [bot] } = await pool.query(
     "INSERT INTO users (username, password, is_synthetic) VALUES ('homeroom_bot', 'x', TRUE) RETURNING id, username");

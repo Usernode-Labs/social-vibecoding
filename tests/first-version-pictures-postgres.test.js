@@ -53,7 +53,8 @@ test('a first version\'s card picture applies once, after its version merged', {
     return t.skip(`PostgreSQL unavailable: ${err.message}`);
   }
   const name = `fv_pictures_${crypto.randomBytes(6).toString('hex')}`;
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN);
   url.pathname = `/${name}`;
   const pool = new Pool({ connectionString: String(url), max: 4 });
@@ -62,7 +63,6 @@ test('a first version\'s card picture applies once, after its version merged', {
     await admin.query(`DROP DATABASE ${name} WITH (FORCE)`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
 
   require('../src/db/pool').getPool = () => pool;
   const { applyFirstCard, cardToneFor } = require('../src/services/first-version-pictures');

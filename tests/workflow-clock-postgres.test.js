@@ -24,7 +24,8 @@ test('the clock machine runs each job once at a time, wherever the workflow runs
     t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check'); return;
   }
   const dbName = 'wf_clock_' + crypto.randomBytes(6).toString('hex');
-  await admin.query(`CREATE DATABASE ${dbName}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, dbName);
   const url = new URL(DSN); url.pathname = '/' + dbName;
   const pool = new Pool({ connectionString: String(url), max: 12 });
   pool.on('error', () => {});
@@ -35,7 +36,6 @@ test('the clock machine runs each job once at a time, wherever the workflow runs
     await admin.query(`DROP DATABASE ${dbName} WITH (FORCE)`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
 
   const { createRuntime } = require('../src/workflow/kernel/index.ts');
   const { MACHINE, clock, clockKey } = require('../src/workflow/clock/machine.ts');

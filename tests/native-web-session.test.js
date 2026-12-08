@@ -63,13 +63,13 @@ test('native web session recovery against PostgreSQL', { skip: !DSN && 'set TEST
       // writes, and a hand-kept copy of every column these queries read fell
       // behind the first new users column.
       const name = `native_auth_plan_${crypto.randomBytes(6).toString('hex')}`;
-      await admin.query(`CREATE DATABASE ${name}`);
+      // The whole schema, copied from a template (tests/lib/schema-db.js).
+      await require('./lib/schema-db').create(admin, name);
       const url = new URL(DSN); url.pathname = `/${name}`;
       const client = new Client({ connectionString: String(url) });
       let count = 0;
       try {
         await client.connect();
-        await client.query(fs.readFileSync(path.join(__dirname, '../src/db/schema.sql'), 'utf8'));
         for (const file of [
           'middleware/auth.js', 'middleware/topochain-auth.js',
           'routes/cli-auth.js', 'routes/status.js', 'routes/topochain/mobile.js',

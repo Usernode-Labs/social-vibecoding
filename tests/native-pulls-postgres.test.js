@@ -53,7 +53,8 @@ test('a proposal is opened, read, refused and merged by Homeroom itself', { time
     return t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check');
   }
   const name = 'native_pulls_' + crypto.randomBytes(6).toString('hex');
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN); url.pathname = '/' + name;
   const pool = new Pool({ connectionString: String(url), max: 8 });
   const env = {
@@ -71,7 +72,6 @@ test('a proposal is opened, read, refused and merged by Homeroom itself', { time
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   requests._resetForTests();
   requests.setPool(pool);
   await pool.query(`INSERT INTO apps (name, slug, repo_url) VALUES ('X', 'x-1', 'https://git.example.test/apps/x-1')`);

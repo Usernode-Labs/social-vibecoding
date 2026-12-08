@@ -69,7 +69,8 @@ test('a git-host app: prepare, patch, native proposal, update, moved head', { ti
     return t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check');
   }
   const name = 'agent_git_host_' + crypto.randomBytes(6).toString('hex');
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN); url.pathname = '/' + name;
   const pool = new Pool({ connectionString: String(url), max: 8 });
   const env = {
@@ -90,7 +91,6 @@ test('a git-host app: prepare, patch, native proposal, update, moved head', { ti
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   requests._resetForTests();
   requests.setPool(pool);
   const { rows: [userRow] } = await pool.query(

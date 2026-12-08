@@ -21,10 +21,10 @@ test('privileged operations are conductor work', { timeout: 90000 }, async (t) =
     t.skip('PostgreSQL unavailable; TEST_DATABASE_URL requires this check'); return;
   }
   const name = `platform_ops_${randomUUID().replaceAll('-', '')}`;
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(admin.options.connectionString); url.pathname = `/${name}`;
   const pool = new Pool({ connectionString: String(url), max: 12 });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   t.mock.method(require('../src/db/pool'), 'getPool', () => pool);
 
   // The code host: every write recorded with the process role that made it.

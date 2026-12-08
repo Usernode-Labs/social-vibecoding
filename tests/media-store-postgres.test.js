@@ -20,12 +20,12 @@ test('media cleanup and uploads are fenced by real PostgreSQL references and tra
     t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check'); return;
   }
   const name = 'media_store_' + crypto.randomBytes(6).toString('hex');
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN); url.pathname = '/' + name;
   const pool = new Pool({ connectionString: String(url), max: 8 });
   pool.on('error', () => {});
   t.after(async () => { await pool.end(); await admin.query(`DROP DATABASE ${name} WITH (FORCE)`); await admin.end(); });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   // Two independent owners, as publication and dense copies will be. An
   // immediate FK on every key is the storage contract, across all tables.
   await pool.query(`CREATE TABLE media_test_refs (id text PRIMARY KEY, object_key text REFERENCES media_objects(object_key));

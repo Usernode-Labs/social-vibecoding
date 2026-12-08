@@ -20,10 +20,10 @@ test('conductor completion durably publishes a committed turn without repeating 
     t.skip('PostgreSQL unavailable; TEST_DATABASE_URL requires this suite'); return;
   }
   const name = `turn_publication_${randomUUID().replaceAll('-', '')}`;
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(admin.options.connectionString); url.pathname = `/${name}`;
   const pool = new Pool({ connectionString: String(url) });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   t.mock.method(db, 'getPool', () => pool);
   const previousRole = process.env.PROCESS_ROLE;
   process.env.PROCESS_ROLE = 'conductor';

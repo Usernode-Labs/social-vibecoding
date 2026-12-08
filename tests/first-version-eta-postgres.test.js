@@ -31,7 +31,8 @@ test('the estimate, from the first versions that went live lately', { timeout: 1
     return;
   }
   const name = `first_version_eta_${crypto.randomBytes(6).toString('hex')}`;
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN); url.pathname = `/${name}`;
   const pool = new Pool({ connectionString: String(url), max: 4 });
   t.after(async () => {
@@ -40,7 +41,6 @@ test('the estimate, from the first versions that went live lately', { timeout: 1
     await admin.query(`DROP DATABASE ${name}`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
 
   const { rows: [maker] } = await pool.query(
     `INSERT INTO users (username, password, has_platform_access) VALUES ('ada_eta', 'x', TRUE) RETURNING id`,

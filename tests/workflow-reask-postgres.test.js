@@ -28,7 +28,8 @@ test('an event an older build refused as unknown is asked again once no older bu
     t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check'); return;
   }
   const dbName = 'wf_reask_' + crypto.randomBytes(6).toString('hex');
-  await admin.query(`CREATE DATABASE ${dbName}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, dbName);
   const url = new URL(DSN); url.pathname = '/' + dbName;
   const pool = new Pool({ connectionString: String(url), max: 4 });
   const sha = process.env.GIT_SHA;
@@ -41,7 +42,6 @@ test('an event an older build refused as unknown is asked again once no older bu
     await admin.query(`DROP DATABASE ${dbName} WITH (FORCE)`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   await platform.startWorkflow({ databaseUrl: String(url), dataEncryptionKey: 'synthetic-key', wfPoolMax: 4, wfSlots: 2 }, { loops: false });
 
   // What an older build left: a refusal, written as the kernel writes it.

@@ -34,7 +34,8 @@ test('the taste eval against the full PostgreSQL schema and its routes', { timeo
     return;
   }
   const name = `bench_taste_${crypto.randomBytes(6).toString('hex')}`;
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN); url.pathname = `/${name}`;
   const pool = new Pool({ connectionString: String(url), max: 6 });
   const poolMod = require('../src/db/pool');
@@ -48,7 +49,6 @@ test('the taste eval against the full PostgreSQL schema and its routes', { timeo
     await admin.query(`DROP DATABASE ${name}`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
 
   const taste = require('../src/services/bench/taste');
   const suites = require('../src/services/bench/suites');

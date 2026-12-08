@@ -59,11 +59,11 @@ test('a staging preview has a published run whose card lists what the shots agen
   let pool;
   let server;
   try {
-    await root.query(`CREATE DATABASE ${database}`);
+    // The whole schema, copied from a template (tests/lib/schema-db.js).
+    await require('./lib/schema-db').create(root, database);
     const url = new URL(DSN); url.pathname = `/${database}`;
     pool = new Pool({ connectionString: url.toString() });
     pool.on('error', () => {});
-    await pool.query(fs.readFileSync(path.join(__dirname, '../src/db/schema.sql'), 'utf8'));
     // What seedStagingGalleryProposals leaves for it: the demo owner and the
     // gallery's own demo app.
     await pool.query(`INSERT INTO users (username, password) VALUES ('staging-demo-user', 'staging-demo-not-a-login')`);

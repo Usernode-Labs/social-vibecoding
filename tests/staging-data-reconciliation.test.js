@@ -48,11 +48,11 @@ test('Preview lists and actions share persisted identities, with private viewer 
   let pool, server;
   const closed = [];
   try {
-    await admin.query(`CREATE DATABASE ${name}`);
+    // The whole schema, copied from a template (tests/lib/schema-db.js).
+    await require('./lib/schema-db').create(admin, name);
     const url = new URL(dsn); url.pathname = `/${name}`;
     pool = new Pool({ connectionString: url.toString() });
     pool.on('connect', client => closed.push(new Promise(resolve => client.once('end', resolve))));
-    await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
     const viewers = (await pool.query(
       "INSERT INTO users (username, password) VALUES ('usernode-capture-admin', 'unused'), ('viewer-two', 'unused') RETURNING id, username")).rows;
     await pool.query("INSERT INTO users (id, username, password) VALUES (900001, 'staging-demo-user', 'staging-demo-not-a-login')");

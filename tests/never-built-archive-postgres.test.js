@@ -45,7 +45,8 @@ test('never-built quiet changes are archived, against the full PostgreSQL schema
     return;
   }
   const name = `never_built_${crypto.randomBytes(6).toString('hex')}`;
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN); url.pathname = `/${name}`;
   const pool = new Pool({ connectionString: String(url), max: 6 });
   pool.on('error', () => {});
@@ -54,7 +55,6 @@ test('never-built quiet changes are archived, against the full PostgreSQL schema
     await admin.query(`DROP DATABASE ${name}`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
 
   const { rows: [owner] } = await pool.query(`INSERT INTO users (username, password) VALUES ('batun_fake', 'x') RETURNING id`);
   const { rows: [voter] } = await pool.query(`INSERT INTO users (username, password) VALUES ('voter_fake', 'x') RETURNING id`);

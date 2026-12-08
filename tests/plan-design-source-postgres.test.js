@@ -46,7 +46,8 @@ test('a plan names the design it came from: the migration, the boot backfill, th
     return t.skip(`PostgreSQL unavailable: ${err.message}`);
   }
   const name = `plan_design_source_${crypto.randomBytes(6).toString('hex')}`;
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN);
   url.pathname = `/${name}`;
   const pool = new Pool({ connectionString: String(url), max: 4 });
@@ -55,7 +56,6 @@ test('a plan names the design it came from: the migration, the boot backfill, th
     await admin.query(`DROP DATABASE ${name}`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   require('../src/db/pool').getPool = () => pool;
   const wsBus = require('../src/services/ws-bus');
   wsBus.publish = () => {};

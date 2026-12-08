@@ -89,7 +89,8 @@ test('voteLineTarget and handVoteLine against the full PostgreSQL schema', { tim
     return;
   }
   const name = `hrbot_vote_line_${crypto.randomBytes(6).toString('hex')}`;
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN); url.pathname = `/${name}`;
   const pool = new Pool({ connectionString: String(url), max: 8 });
   // A follow-up handed to the bot is owed a look by its request's
@@ -104,7 +105,6 @@ test('voteLineTarget and handVoteLine against the full PostgreSQL schema', { tim
     await admin.query(`DROP DATABASE ${name}`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   await platform.startWorkflow({ databaseUrl: String(url), dataEncryptionKey: 'synthetic-key', wfPoolMax: 4, wfSlots: 2 }, { loops: false });
   // The bot's queue is bot-request's projection: a test clears it as the
   // machines would have none (each request's instance, its pending events

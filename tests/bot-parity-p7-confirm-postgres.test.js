@@ -34,7 +34,8 @@ test('a confirm card runs its sealed action once, as the admin, and nothing else
     return;
   }
   const name = `bot_p7_${crypto.randomBytes(6).toString('hex')}`;
-  await root.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(root, name);
   const url = new URL(DSN); url.pathname = `/${name}`;
   const pool = new Pool({ connectionString: String(url), max: 4 });
   t.after(async () => {
@@ -42,7 +43,6 @@ test('a confirm card runs its sealed action once, as the admin, and nothing else
     await root.query(`DROP DATABASE ${name}`);
     await root.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
 
   const user = async (username, { isAdmin = false, synthetic = false } = {}) => (await pool.query(
     `INSERT INTO users (username, password, has_platform_access, is_admin, is_synthetic)

@@ -20,7 +20,8 @@ test('notification reads require current resource access', { timeout: 30000 }, a
         return;
     }
     const db = 'notification_reads_' + crypto.randomBytes(5).toString('hex');
-    await admin.query(`CREATE DATABASE ${db}`);
+    // The whole schema, copied from a template (tests/lib/schema-db.js).
+    await require('./lib/schema-db').create(admin, db);
     const url = new URL(DSN);
     url.pathname = '/' + db;
     const pool = new Pool({ connectionString: String(url), max: 8 });
@@ -31,7 +32,6 @@ test('notification reads require current resource access', { timeout: 30000 }, a
         server.closeAllConnections();
         await new Promise(r => server.close(r));
     } pm.getPool = prev; await pool.end(); await admin.query(`DROP DATABASE ${db}`); await admin.end(); });
-    await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
     const config = { databaseUrl: String(url), dataEncryptionKey: 'synthetic-notification-key', mobilePushEnabled: false };
     const app = express();
     app.use(express.json());

@@ -31,11 +31,11 @@ test('demo inbox users can be reported through the real API with multiline detai
   let pool, server;
   const connectionsClosed = [];
   try {
-    await root.query(`CREATE DATABASE ${database}`);
+    // The whole schema, copied from a template (tests/lib/schema-db.js).
+    await require('./lib/schema-db').create(root, database);
     const url = new URL(dsn); url.pathname = `/${database}`;
     pool = new Pool({ connectionString: url.toString() });
     pool.on('connect', client => connectionsClosed.push(new Promise(resolve => client.once('end', resolve))));
-    await pool.query(fs.readFileSync(path.join(__dirname, '../src/db/schema.sql'), 'utf8'));
     const reporter = (await pool.query("INSERT INTO users(username,password) VALUES ('fixture-reporter','unused') RETURNING id,username")).rows[0];
     const unrelated = (await pool.query("INSERT INTO users(username,password,profile_published) VALUES ('ada','unused',TRUE) RETURNING id")).rows[0];
     const web = express(); web.use(express.json());

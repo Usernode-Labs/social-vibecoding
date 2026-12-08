@@ -1149,9 +1149,9 @@ test('against PostgreSQL: the login, the switch, the fall back, the sweep and th
   assert.deepEqual((await admin.query('SELECT rolname FROM pg_roles WHERE rolname = ANY($1)', [[`${appDb}_wasm`, `${appDb}_owner`]])).rows, []);
 
   // The platform's side on its real schema.
-  await admin.query(`CREATE DATABASE ${platformDb}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, platformDb);
   const pool = connect(platformDb);
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   const { rows: [owner] } = await pool.query(`INSERT INTO users (username, password) VALUES ('wprod-owner', 'x') RETURNING id`);
   const { rows: [app] } = await pool.query(
     `INSERT INTO apps (name, slug, created_by, status, runtime_kind, runtime_name, main_sha, repo_url)

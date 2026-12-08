@@ -30,7 +30,8 @@ test('a preview whose checks run is on the cluster is not out of date enough to 
     t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check'); return;
   }
   const dbName = 'staging_reap_' + crypto.randomBytes(6).toString('hex');
-  await admin.query(`CREATE DATABASE ${dbName}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, dbName);
   const url = new URL(DSN); url.pathname = '/' + dbName;
   const pool = new Pool({ connectionString: String(url), max: 4 });
   // An idle client the server drops (the database is dropped WITH (FORCE)
@@ -41,7 +42,6 @@ test('a preview whose checks run is on the cluster is not out of date enough to 
     await admin.query(`DROP DATABASE ${dbName} WITH (FORCE)`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
 
   const { rows: [u] } = await pool.query(`INSERT INTO users (username, password) VALUES ('reaper', 'x') RETURNING id`);
   const { rows: [a] } = await pool.query(

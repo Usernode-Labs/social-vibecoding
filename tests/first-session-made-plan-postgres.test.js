@@ -68,7 +68,8 @@ test('the made screen reads the waiting plan off the real GET /api/apps/:slug, f
     return;
   }
   const name = `made_plan_${crypto.randomBytes(6).toString('hex')}`;
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN); url.pathname = `/${name}`;
   pool = new Pool({ connectionString: String(url), max: 6 });
   t.after(async () => {
@@ -76,7 +77,6 @@ test('the made screen reads the waiting plan off the real GET /api/apps/:slug, f
     await admin.query(`DROP DATABASE ${name}`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
 
   const user = async (username, synthetic = false) => (await pool.query(
     `INSERT INTO users (username, password, has_platform_access, is_synthetic) VALUES ($1, 'x', TRUE, $2)

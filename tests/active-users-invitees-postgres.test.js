@@ -26,7 +26,8 @@ test('accepted invitees in the vote electorate, against the full schema', { time
     t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check'); return;
   }
   const name = 'active_invitees_' + crypto.randomBytes(6).toString('hex');
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN); url.pathname = '/' + name;
   const pool = new Pool({ connectionString: String(url), max: 6 });
   t.after(async () => {
@@ -34,7 +35,6 @@ test('accepted invitees in the vote electorate, against the full schema', { time
     await admin.query(`DROP DATABASE ${name}`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
 
   const activeUsers = require('../src/services/active-users');
   const { acceptInvite } = require('../src/services/collab-invites');

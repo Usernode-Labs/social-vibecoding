@@ -32,7 +32,8 @@ test('the benchmark\'s staging fixtures against the full PostgreSQL schema', { t
     return;
   }
   const name = `bench_demo_${crypto.randomBytes(6).toString('hex')}`;
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN); url.pathname = `/${name}`;
   const pool = new Pool({ connectionString: String(url), max: 4 });
   const realEnv = process.env.USERNODE_ENV;
@@ -42,7 +43,6 @@ test('the benchmark\'s staging fixtures against the full PostgreSQL schema', { t
     await admin.query(`DROP DATABASE ${name}`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   await pool.query("INSERT INTO apps (name, slug, status, repo_url) VALUES ('Todo', 'todo', 'running', 'https://github.com/o/todo'), ('Notes', 'notes', 'running', 'https://github.com/o/notes')");
 
   delete process.env.USERNODE_ENV;

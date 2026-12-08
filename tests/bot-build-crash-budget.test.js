@@ -40,3 +40,22 @@ test('the crash suite itself spends its budget and grace, never bigger numbers o
   assert.match(src, /Number\(process\.env\.BOT_BUILD_CRASH_BUDGET_MS\) \|\| BUDGET_MS_DEFAULT/);
   assert.match(src, /started \+ BUDGET_MS \+ GRACE_MS/);
 });
+
+test('the crash suite\'s parts run every scenario once, and each part has its file', () => {
+  const parts = require('./lib/bot-build-crash-parts');
+  for (const file of parts.partFiles()) assert.ok(fs.existsSync(path.join(root, file)), `${file} is missing`);
+  const src = fs.readFileSync(path.join(root, 'tests', 'bot-build-crash-postgres.test.js'), 'utf8');
+  const declared = [...src.slice(src.indexOf('const SCENARIOS = {'), src.indexOf('// The bugs the kill points show')).matchAll(/^  (\w+): \{$/gm)].map((m) => m[1]).sort();
+  assert.deepEqual(parts.PART_SCENARIOS.flat().sort(), declared, 'every scenario in exactly one part');
+  const main = path.join(root, 'tests', 'bot-build-crash-postgres.test.js');
+  assert.equal(parts.currentPart({}, main).k, 1);
+  assert.equal(parts.currentPart({}, path.join(root, 'tests', 'bot-build-crash-postgres-part3.test.js')).k, 3);
+  assert.equal(parts.currentPart({ BOT_BUILD_CRASH_PART: '2' }, path.join(root, 'tests', 'bot-build-crash-postgres-part3.test.js')).k, 3,
+    'a part file is its own part whatever the environment says');
+  assert.equal(parts.currentPart({ BOT_BUILD_CRASH_PART: 'all' }, main), null);
+  assert.equal(parts.currentPart({ BOT_BUILD_CRASH_PART: '2' }, main).k, 2);
+  assert.throws(() => parts.currentPart({ BOT_BUILD_CRASH_PART: '9' }, main));
+  for (const file of parts.partFiles().slice(1)) {
+    assert.match(fs.readFileSync(path.join(root, file), 'utf8'), /require\('\.\/bot-build-crash-postgres\.test\.js'\)/);
+  }
+});

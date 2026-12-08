@@ -40,7 +40,8 @@ test('the teardown mark is on the row, read by a deploy in any process', async (
     t.skip('PostgreSQL unavailable; set TEST_DATABASE_URL to require this check'); return;
   }
   const name = `teardown_mark_${crypto.randomBytes(5).toString('hex')}`;
-  await admin.query(`CREATE DATABASE ${name}`);
+  // The whole schema, copied from a template (tests/lib/schema-db.js).
+  await require('./lib/schema-db').create(admin, name);
   const url = new URL(DSN); url.pathname = `/${name}`;
   const pool = new Pool({ connectionString: String(url), max: 3 });
   pool.on('error', onPoolError);
@@ -50,7 +51,6 @@ test('the teardown mark is on the row, read by a deploy in any process', async (
     await admin.query(`DROP DATABASE ${name} WITH (FORCE)`);
     await admin.end();
   });
-  await pool.query(fs.readFileSync(require.resolve('../src/db/schema.sql'), 'utf8'));
   const { rows: [owner] } = await pool.query("INSERT INTO users (username, password) VALUES ('mark-owner', 'x') RETURNING id");
   const { rows: [app] } = await pool.query(
     "INSERT INTO apps (name, slug, status, created_by, runtime_kind, runtime_name) VALUES ('Mark', 'mark-app', 'running', $1, 'docker', 'usernode-app-mark-app') RETURNING *",
