@@ -1,7 +1,9 @@
 /**
  * The foot of the signed-in Home in version H (7 Dec 2026): Homeroom's
- * logotype, the line it stands for, "Build an app" for anyone who may make
- * one, a green hill, and the band of Homeroom's own links. It is the last
+ * logotype, the line it stands for, the month's figures centred under it
+ * (round 1 of the home page, #7528: "50 people built here this month", which
+ * sat beside More apps before), "Build an app" for anyone who may make one,
+ * a green hill, and the band of Homeroom's own links. It is the last
  * thing in Home's column (app.css orders anything unnamed last), and it
  * draws nothing that loads: the hill is CSS and the logotype is the brand
  * file the sidebar already shows.
@@ -28,12 +30,16 @@ const LEGAL = [
 ] as const;
 
 /**
+ * `people` is the signed-in Home's: the month's figures (./home-join.tsx
+ * HomeMonth), between the motto and the hill. The signed-out Home keeps them
+ * in its Browse menu and passes none.
+ *
  * `id`, `actions` and `small` are the signed-out Home's
  * (../guest/guest-home.tsx): its own id, so the two footers are never one id
  * twice in the document, its own buttons under the motto in place of Build
  * an app, and the changelog's link before the legal ones.
  */
-export function HomeFooter({ id = 'home-footer', actions, small }: { id?: string; actions?: ReactNode; small?: ReactNode } = {}) {
+export function HomeFooter({ id = 'home-footer', actions, small, people }: { id?: string; actions?: ReactNode; small?: ReactNode; people?: ReactNode } = {}) {
   const t = useMessages('home');
   const grid = useStoreState(gridStore);
   const canCreate = Boolean(grid.ready && grid.create);
@@ -42,6 +48,7 @@ export function HomeFooter({ id = 'home-footer', actions, small }: { id?: string
       <div className="home-h-foot-top">
         <img className="home-h-foot-logo" src="/brand/homeroom-logotype-silver.webp" alt={t('home:foot.logo')} width="1240" height="310" loading="lazy" />
         <p className="home-h-foot-motto">{t('home:foot.motto')}</p>
+        {people ? <div className="home-h-foot-people">{people}</div> : null}
         {actions ? <div className="home-h-foot-actions">{actions}</div> : canCreate ? (
           <button type="button" className="home-h-foot-cta" data-home-foot-make="" onClick={() => { (window as any).App?.showCreateModal?.(); }}>
             {t('home:open.make')}

@@ -17,9 +17,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useStoreState } from '../../lib/use-store-state';
 import { useVisibility } from '../../lib/visibility-store';
 import type { GuestApp } from '../guest/guest-data';
-import { readDirectory } from './communities-to-join';
-import { gridStore } from './grid-store';
-import { OpenApps } from './open-apps';
+import { directoryMonth, readDirectory } from './communities-to-join';
+import { OpenApps, PeopleBox } from './open-apps';
 import { homePinsStore } from './home-pins-store';
 import { useSettledHomeQuery } from './use-home-query';
 
@@ -65,9 +64,8 @@ export function HomeJoin() {
   ]), [pins.joined, pins.pins]);
 
   // Version H (7 Dec 2026): Home draws the directory as Open apps
-  // (./open-apps.tsx); the Communities page and the landing keep
-  // Communities to join.
-  const grid = useStoreState(gridStore);
+  // (./open-apps.tsx), "Discover more apps" since round 1 (#7528); the
+  // Communities page keeps Communities to join.
   // The directory is held back until the pins know what to leave out, so a
   // joined or pinned community never flashes in.
   const ready = pins.ready ? apps : null;
@@ -78,9 +76,30 @@ export function HomeJoin() {
       all={apps}
       failed={failed}
       query={query}
-      canCreate={Boolean(grid.ready && grid.create)}
-      onCreate={() => { (window as any).App?.showCreateModal?.(); }}
+      // Round 1 (#7528): no column beside More apps. Most active this week
+      // is not drawn, and the month's figures are the footer's (HomeMonth).
+      aside={false}
       onRetry={() => { setApps(null); setAttempt((n) => n + 1); }}
     />
   );
+}
+
+/**
+ * The month's figures in Home's footer (round 1, #7528): "50 people built
+ * here this month" over "987 changes voted in", centred under the motto
+ * (./home-footer.tsx). They ride the public directory's answer, which
+ * HomeJoin reads the first time Home is shown; this waits on the same round
+ * (readDirectory shares it), so it asks for nothing of its own. Nothing in
+ * the prerender: it draws once the directory has answered.
+ */
+export function HomeMonth() {
+  const shown = useVisibility('home-screen', true);
+  const [month, setMonth] = useState<ReturnType<typeof directoryMonth>>(null);
+  useEffect(() => {
+    if (!shown) return undefined;
+    let live = true;
+    void readDirectory().then(() => { if (live) setMonth(directoryMonth()); });
+    return () => { live = false; };
+  }, [shown]);
+  return <PeopleBox month={month} />;
 }

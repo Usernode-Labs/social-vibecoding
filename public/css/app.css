@@ -36995,8 +36995,10 @@ html:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"][data-ws-
    The Round 2 home designs' version H, signed in: the cream page with its
    colour wash and grain, Source Serif headings, and Open apps
    (features/home/open-apps.tsx): a sideways Featured row of picture cards,
-   More apps as a sheet of rows with page numbers, and Most active this week
-   with the month's figures beside it from 1024px.
+   then More apps as a grid of the landing's community cards with the page
+   numbers on the page under it, the whole width (round 1, #7528; a sheet of
+   rows beside Most active this week and the month's figures before). The
+   month's figures are the footer's now, under the motto.
    Home is the exception to two of the shell's rules (AGENTS.md, "The
    signed-in Home wears version H"): its section labels are serif headings
    in sentence case, not small caps, and its page is the website's cream. It
@@ -37026,7 +37028,6 @@ html:root :is(#home-screen, #auth-landing-screen[data-guest-h] [data-guest-h]) {
     radial-gradient(40% 36% at 8% 88%, rgb(169 207 151 / 0.42), transparent 72%),
     radial-gradient(36% 32% at 92% 86%, rgb(207 230 255 / 0.6), transparent 72%);
   --home-h-range: #565c53;
-  --home-h-pill: rgb(21 20 15 / 0.05);
   --home-h-arrow-line: rgb(18 26 14 / 0.25);
   --home-h-dash: rgb(21 20 15 / 0.28);
   --home-h-motto: rgb(18 26 14 / 0.4);
@@ -37035,7 +37036,17 @@ html:root :is(#home-screen, #auth-landing-screen[data-guest-h] [data-guest-h]) {
   --home-h-field: #ffffff;
   --home-h-field-line: transparent;
   --home-h-field-shadow: 0 1px 2px rgb(11 59 107 / 0.2);
+  /* More apps' cards (round 1, #7528): the landing's, an ink edge with a 2px
+     foot, the name in Young Serif. */
+  --home-h-card-edge: #121a0e;
+  --home-h-card-ink: #121a0e;
+  --home-h-card-meta: #41483c;
+  --home-h-card-live: #1c64a8;
+  /* The platform's sort pill, on the cream: white, one hairline. */
+  --home-h-sort-bg: #ffffff;
+  --home-h-sort-line: rgb(0 0 0 / 0.14);
   --home-h-serif: 'Source Serif 4', Georgia, 'Times New Roman', serif;
+  --home-h-card-serif: 'Young Serif', Georgia, 'Times New Roman', serif;
   background-color: var(--home-h-paper);
   background-image: radial-gradient(var(--home-h-dots) 0.7px, transparent 1px), radial-gradient(var(--home-h-dots-2) 0.6px, transparent 0.9px), var(--home-h-wash);
   /* One size and place per layer: the two grains, then the wash's five gradients. */
@@ -37068,7 +37079,6 @@ html:root.dark :is(#home-screen, #auth-landing-screen[data-guest-h] [data-guest-
     radial-gradient(40% 36% at 8% 88%, rgb(169 207 151 / 0.076), transparent 72%),
     radial-gradient(36% 32% at 92% 86%, rgb(207 230 255 / 0.11), transparent 72%);
   --home-h-range: #a09f92;
-  --home-h-pill: rgb(255 254 234 / 0.08);
   --home-h-arrow-line: rgb(255 254 234 / 0.25);
   --home-h-dash: rgb(255 254 234 / 0.3);
   --home-h-motto: rgb(255 254 234 / 0.45);
@@ -37077,6 +37087,12 @@ html:root.dark :is(#home-screen, #auth-landing-screen[data-guest-h] [data-guest-
   --home-h-field: rgb(255 254 234 / 0.08);
   --home-h-field-line: rgb(255 254 234 / 0.16);
   --home-h-field-shadow: 0 0 #0000;
+  --home-h-card-edge: rgb(255 254 234 / 0.28);
+  --home-h-card-ink: var(--dark-cream-ink);
+  --home-h-card-meta: #d9d8c6;
+  --home-h-card-live: #8cc2f2;
+  --home-h-sort-bg: var(--home-h-card);
+  --home-h-sort-line: rgb(255 254 234 / 0.2);
 }
 /* Section labels are headings here: serif, sentence case, no highlighter. */
 html:root #home-screen .home-area-label > span:first-child,
@@ -37110,7 +37126,7 @@ html:root #home-screen #home-new-project-top {
 @media (max-width: 767.98px) { .home-h-arrows { display: none; } }
 #home-join-section > .home-area-label > span:first-child { min-width: max-content; }
 .home-h-arrow {
-  width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+  width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
   background: var(--home-h-arrow-bg); color: var(--home-h-arrow-ink);
   box-shadow: inset 0 0 0 1px var(--home-h-arrow-line); cursor: pointer;
 }
@@ -37140,14 +37156,14 @@ html:root #home-screen #home-join-section > .home-h-rail { scroll-padding-inline
 .home-h-fcover { aspect-ratio: 16 / 10; border-radius: 15px; width: 100%; }
 .home-h-fwords { padding: 14px 10px 8px; display: flex; flex-direction: column; gap: 10px; flex: 1; min-width: 0; }
 .home-h-who { display: flex; align-items: center; gap: 11px; min-width: 0; }
-.home-h-fname, .home-h-row-name {
+.home-h-fname {
   display: block; font-size: 1rem; font-weight: 600; letter-spacing: -0.018em;
   color: var(--home-h-ink); text-decoration: none;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-/* A card's and a row's name is its one link, stretched over the whole of it. */
-.home-h-fname::after, .home-h-row > .home-h-row-words > .home-h-row-name::after { content: ''; position: absolute; inset: 0; z-index: 1; }
-.home-h-fname:focus-visible, .home-h-row-name:focus-visible { outline: none; }
+/* A card's name is its one link, stretched over the whole of it. */
+.home-h-fname::after { content: ''; position: absolute; inset: 0; z-index: 1; }
+.home-h-fname:focus-visible { outline: none; }
 .home-h-fdesc {
   margin: 0; font-size: 0.875rem; line-height: 1.45; color: var(--home-h-soft);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.9em;
@@ -37162,7 +37178,7 @@ html:root #home-screen #home-join-section > .home-h-rail { scroll-padding-inline
 .home-h-live::before { content: ''; width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--home-h-dot); }
 html:root :is(#home-screen, #auth-landing-screen) .home-h-ic { width: 36px; height: 36px; border-radius: 10px; flex: none; overflow: hidden; }
 .home-h-ic-sm { width: 24px; height: 24px; border-radius: 7px; flex: none; overflow: hidden; }
-/* More apps and the column beside it. */
+/* More apps and, on the signed-out Home under 860px, the column beside it. */
 .home-h-split { display: grid; gap: 22px; padding-top: 18px; }
 @media (min-width: 1024px) { .home-h-split { grid-template-columns: minmax(0, 1fr) 248px; align-items: start; } }
 .home-h-listhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 10px; }
@@ -37171,65 +37187,49 @@ html:root :is(#home-screen, #auth-landing-screen) .home-h-ic { width: 36px; heig
   color: var(--home-h-mut);
 }
 .home-h-range { font-size: 0.8125rem; color: var(--home-h-range); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.home-h-sheet {
-  background: var(--home-h-card); border-radius: 22px; overflow: hidden;
-  box-shadow: inset 0 0 0 1px var(--home-h-line), 0 1px 3px rgb(21 20 15 / 0.06);
+/* MORE APPS IS A GRID OF THE LANDING'S CARDS (round 1, #7528): the community
+   card (features/guest/guest-discover.tsx Card), four across where four fit,
+   at least 180px each, two on a phone (the card grid's own "join" rules), on
+   the page with no sheet round it. The card is the landing's: an ink edge
+   with a 2px foot, radius 14, the name in Young Serif, its week in words.
+   Every value is the card's own --cm-* token, pointed here. */
+.home-h-grid {
+  --cm-card-min: 180px;
+  --cm-cols: 4;
+  --cm-gap: 16px;
+  --cm-radius: 14px;
+  --cm-bg: var(--home-h-card);
+  --cm-edge: 0 2px 0 var(--home-h-card-edge);
+  --cm-edge-on: 0 2px 0 var(--home-h-card-edge);
+  --cm-edge-lift: 0 2px 0 var(--home-h-card-edge), 0 22px 36px -14px rgb(0 0 0 / 0.34);
+  --cm-ink: var(--home-h-card-ink);
+  --cm-body: var(--home-h-card-meta);
+  --cm-muted: var(--home-h-card-meta);
+  --cm-link: var(--home-h-card-live);
+  list-style: none; margin: 0; padding: 0;
 }
-.home-h-list { list-style: none; margin: 0; padding: 0; display: grid; }
-@media (min-width: 768px) {
-  .home-h-list { grid-template-columns: 1fr 1fr; }
-  .home-h-list > .home-h-row:nth-child(odd) { border-inline-end: 1px solid var(--home-h-line); }
-}
-.home-h-row {
-  position: relative; display: flex; align-items: center; gap: 14px; min-width: 0;
-  padding: 14px 18px; border-bottom: 1px solid var(--home-h-line); transition: background 0.12s;
-}
-.home-h-row:hover { background: var(--home-h-hover); }
-.home-h-row:has(a:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
-html:root :is(#home-screen, #auth-landing-screen) .home-h-row > .home-h-ic { width: 44px; height: 44px; border-radius: 12px; }
-.home-h-row .home-h-row-name { font-size: 0.9375rem; letter-spacing: -0.015em; }
-.home-h-row-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.home-h-gitem { display: flex; min-width: 0; }
+.home-h-gitem > .cm-card { flex: 1 1 auto; border: 1px solid var(--home-h-card-edge); }
+.home-h-grid .cm-card-name { font-family: var(--home-h-card-serif); font-weight: 400; }
+.home-h-none { margin: 0; padding: 28px; text-align: center; font-size: 0.9375rem; color: var(--home-h-soft); }
 .home-h-row-sub {
   display: block; font-size: 0.8125rem; color: var(--home-h-mut);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.home-h-row-members { font-size: 0.8125rem; color: var(--home-h-mut); white-space: nowrap; }
 @media (max-width: 479.98px) {
-  .home-h-row-members { display: none; }
-  .home-h-pages { gap: 4px; padding-inline: 8px; }
+  .home-h-pages { gap: 4px; }
 }
-.home-h-open {
-  flex: none; height: 32px; padding: 0 14px; border-radius: 999px; display: inline-flex; align-items: center;
-  font-size: 0.84375rem; font-weight: 500; color: var(--home-h-ink); box-shadow: inset 0 0 0 1px var(--home-h-line-strong);
-}
-.home-h-make {
-  width: 100%; display: flex; align-items: center; gap: 14px; padding: 14px 18px; border: 0; cursor: pointer;
-  background: none; color: var(--home-h-ink); text-align: start; font: inherit;
-}
-.home-h-make:hover { background: color-mix(in srgb, var(--home-h-sun) 18%, transparent); }
-/* Build a new app (signed in and signed out alike): a dashed "+" tile, which
-   takes the sun and an ink edge only under the pointer, as H draws it. */
-.home-h-make-plus {
-  width: 44px; height: 44px; border-radius: 12px; flex: none; display: grid; place-items: center; box-sizing: border-box;
-  background: transparent; border: 1.5px dashed var(--home-h-dash); color: var(--home-h-soft);
-  transition: background 0.15s, border-color 0.15s, color 0.15s;
-}
-.home-h-make:hover .home-h-make-plus { background: var(--home-h-sun); border: 1.5px solid var(--home-h-sun-ink); color: var(--home-h-sun-ink); }
-.home-h-make-arrow { width: 18px; height: 18px; color: var(--home-h-mut); margin-inline-start: auto; transition: transform 0.15s, color 0.15s; }
-.home-h-make:hover .home-h-make-arrow { transform: translateX(3px); color: var(--home-h-ink); }
-[dir="rtl"] .home-h-make:hover .home-h-make-arrow { transform: translateX(-3px) scaleX(-1); }
-.home-h-pages { display: flex; align-items: center; justify-content: center; flex-wrap: nowrap; gap: 6px; padding: 12px; border-top: 1px solid var(--home-h-line); }
+.home-h-pages { display: flex; align-items: center; justify-content: center; flex-wrap: nowrap; gap: 6px; padding: 20px 0 4px; }
 .home-h-page-gap { display: inline-flex; align-items: center; justify-content: center; min-width: 14px; height: 36px; color: var(--home-h-mut); font-size: 0.875rem; font-weight: 600; }
 .home-h-page, .home-h-page-step {
   height: 36px; min-width: 36px; padding: 0 12px; border: 0; border-radius: 18px; cursor: pointer;
-  background: transparent; color: var(--home-h-ink); font: inherit; font-size: 0.875rem; font-weight: 500;
+  background: var(--home-h-card); color: var(--home-h-ink); font: inherit; font-size: 0.875rem; font-weight: 500;
   box-shadow: inset 0 0 0 1px var(--home-h-arrow-line);
 }
-.home-h-page { padding: 0; box-shadow: none; font-weight: 600; }
+.home-h-page { padding: 0; background: transparent; box-shadow: none; font-weight: 600; }
 .home-h-page[aria-current="page"] { background: #121a0e; color: #fffeea; }
 html:root.dark .home-h-page[aria-current="page"] { background: var(--home-h-sun); color: #15140f; }
 .home-h-page-step:disabled { opacity: 0.4; cursor: default; }
-.home-h-none { margin: 0; padding: 28px; text-align: center; font-size: 0.9375rem; color: var(--home-h-soft); }
 .home-h-none-link { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; text-decoration: underline; color: var(--home-h-ink); cursor: pointer; }
 .home-h-aside { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
 .home-h-active { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -37270,6 +37270,8 @@ html:root #home-screen #home-footer { order: 9; padding-inline: 0; margin-inline
   font-weight: 500; letter-spacing: -0.02em; text-transform: uppercase; color: var(--home-h-motto);
 }
 @media (max-width: 767.98px) { .home-h-foot-motto { font-size: 0.75rem; } }
+/* The month's figures (round 1, #7528): a 258px card centred under the motto, 22px below it. */
+.home-h-foot-people { width: 258px; max-width: 100%; margin-top: 4px; text-align: start; }
 .home-h-foot-cta {
   height: 46px; padding: 0 24px; border: 0; border-radius: 23px; cursor: pointer; font: inherit; font-weight: 600;
   background: var(--home-h-sun); color: var(--home-h-sun-ink);
@@ -37336,7 +37338,7 @@ html:root.dark .home-h-band-logo { filter: invert(0.9); }
 html:root #auth-landing-screen[data-guest-h] {
   --gh-bar: #3090e1;
   --gh-bar-edge: 0 1px 0 rgb(21 20 15 / 0.16);
-  --gh-bar-ink: #0b0b08;
+  --gh-bar-ink: #ffffff; /* How it works and Sign in are white on the blue (round 1, #7528); Sign up keeps the sun */
   --gh-bar-hover: rgb(255 255 255 / 0.18);
   --gh-logo: #ffffff;
   --gh-field: #ffffff;
@@ -37458,8 +37460,9 @@ html:root.dark #auth-landing-screen[data-guest-h] {
   --gh-demo-hover: rgb(255 254 234 / 0.08);
 }
 
-/* THE BAR. Blue from edge to edge, over the menu; one row, its words dark
-   ink and its logotype white. A phone keeps the landing bar's height. */
+/* THE BAR. Blue from edge to edge, over the menu; one row, its words and
+   its logotype white (round 1, #7528; its words dark ink before), the sun
+   Sign up the one filled action. A phone keeps the landing bar's height. */
 html:root #auth-landing-screen[data-guest-h] #landing-header#landing-header {
   background: var(--gh-bar);
   box-shadow: var(--gh-bar-edge);
@@ -37475,7 +37478,7 @@ html:root #auth-landing-screen[data-guest-h] #landing-header-title {
   color: var(--gh-logo);
 }
 html:root #auth-landing-screen[data-guest-h] #landing-header-title > svg { color: var(--gh-logo); }
-/* From 768px the logotype is the signed-in bar's 24px, in the 52px bar. */
+/* From 768px the logotype is the signed-in bar's 24px, in the 48px bar (52px until round 1, #7528). */
 @media (min-width: 768px) { html:root #auth-landing-screen[data-guest-h] #landing-header-title > svg { height: 24px; } }
 html:root #auth-landing-screen[data-guest-h] #landing-header [data-landing-actions] { gap: 6px; }
 html:root #auth-landing-screen[data-guest-h] #landing-header :is([data-landing-sign-in], [data-guest-h-bar-how]) {
@@ -37537,7 +37540,7 @@ html:root #auth-landing-screen[data-guest-h] #landing-header [data-guest-h-bar-h
 }
 @media (min-width: 768px) {
   html:root body #auth-landing-screen[data-guest-h] #landing-header#landing-header.un-safe-top-extend {
-    min-height: 52px;
+    min-height: 48px;
     padding-block: 0 !important;
     padding-inline: 0 24px;
     gap: 16px;
@@ -37736,16 +37739,17 @@ html:root.dark .gh-wheel-card { background: color-mix(in srgb, var(--gh-tint) 70
   overflow-wrap: anywhere; font-size: 0.8125rem; line-height: 1.15; font-weight: 600; color: var(--home-h-ink);
 }
 
-/* Open apps, as the signed-in Home draws it: a serif heading, the grey sort, H's chips. */
+/* Discover more apps, as the signed-in Home draws it: a serif heading, the sort pill, H's chips. */
 html:root #auth-landing-screen[data-guest-h] [data-guest-h] [data-home-join-section] > .home-area-label > span:first-child {
   font-family: var(--gh-serif); font-size: 1.875rem; line-height: 1.05; font-weight: 440; letter-spacing: -0.025em;
   text-transform: none; color: var(--home-h-ink);
 }
 html:root #auth-landing-screen[data-guest-h] [data-guest-h] [data-home-join-section] > .home-area-label { padding-top: 0; }
-html:root #auth-landing-screen[data-guest-h] [data-guest-h] .wip-sort { color: var(--home-h-soft); }
+html:root #auth-landing-screen[data-guest-h] [data-guest-h] .wip-sort { color: var(--home-h-ink); }
 html:root #auth-landing-screen[data-guest-h] [data-guest-h] .wip-sort > select {
-  height: 36px; min-height: 36px; border-radius: 10px; padding-inline: 12px 32px; background-color: var(--home-h-pill); box-shadow: none;
-  font-size: 0.84375rem; font-weight: 500; color: var(--home-h-soft);
+  height: 36px; min-height: 36px; border-radius: 9999px; padding-inline: 18px 40px;
+  background-color: var(--home-h-sort-bg); box-shadow: inset 0 0 0 1px var(--home-h-sort-line);
+  font-size: 0.9375rem; font-weight: 500; color: inherit;
 }
 /* A kind chip is a finger's target on a phone (and from 860px the menu holds
    them instead): 44px tall, its words and look unchanged. */
@@ -37778,7 +37782,7 @@ html:root.dark #auth-landing-screen[data-guest-h] .app-icon-tile[data-icon="emoj
   html:root #auth-landing-screen[data-guest-h] [data-guest-h] [data-home-join-section] > .home-area-label > span:first-child { font-size: 1.6875rem; }
 }
 .home-h-more {
-  display: block; width: 100%; padding: 14px; border: 0; border-top: 1px solid var(--home-h-line); background: none; cursor: pointer;
+  display: block; width: 100%; margin-top: 12px; padding: 14px; border: 0; border-radius: 999px; background: none; cursor: pointer;
   font: inherit; font-size: 0.875rem; font-weight: 500; color: var(--home-h-ink); text-align: center;
 }
 .home-h-more:hover { background: var(--home-h-hover); }
@@ -38163,15 +38167,15 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
    EVERY VALUE IS A TOKEN, --h-*, declared here for light and for dark. */
 @media (min-width: 768px) {
   html:root {
-    --h-bar-h: 52px;           /* 64px read too heavy over the pages (8 Dec 2026): the old bar's 52 */
+    --h-bar-h: 48px;           /* 64px read too heavy over the pages, then 52 (8 Dec 2026); 48 since round 1 (#7528) */
     --h-bar-bg: #3090e1;           /* H keeps the same sky in the dark */
-    --h-bar-ink: #0b0b08;          /* the bar's words and icons are dark ink, as H's links are */
+    --h-bar-ink: #ffffff;          /* the bar's icons are white, as on a project's colour (round 1, #7528; dark ink before) */
     --h-bar-logo: rgb(255 255 255);/* the logotype alone is white */
     --h-bar-edge: 0 1px 0 rgb(21 20 15 / 0.16);
     /* The menu keeps its 212px: 264px narrowed the Workshop board under its 976px two-column line. */
     --h-field-bg: rgb(255 255 255);
-    --h-bar-ink-2: rgb(11 11 8 / 0.8);
-    --h-bar-ink-3: rgb(11 11 8 / 0.72);
+    --h-bar-ink-2: #ffffff;
+    --h-bar-ink-3: #ffffff;
     --h-font: 'Geist', ui-sans-serif, system-ui, sans-serif;
     --h-menu-bg: rgb(255 254 234 / 0.72);
     --h-menu-ink: #45443a;
@@ -38299,6 +38303,18 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
     mask: url('/brand/homeroom-logotype-black.png') left center / contain no-repeat;
   }
   html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)) #platform-header #sidebar-toggle { top: calc(var(--platform-safe-top, 0px) + var(--h-bar-h) / 2); transform: translateY(-50%); color: var(--h-bar-ink); }
+  /* ON A PROJECT'S PAGE THE PROJECT IS THE BAR'S NAME (round 1 of the home
+     page, #7528). Its tile and its name over the place ("Homeroom" over
+     "Hub") stand where Homeroom's logotype stands everywhere else, after the
+     fold button, and the logotype is not drawn: on Homeroom's own pages the
+     two said the same name twice. The menu open or folded, the same spot. */
+  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):has(#app-view:not(.hidden)) #platform-header .admin-header-home { display: none; }
+  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):has(#app-view:not(.hidden)) #platform-header { padding-inline-start: calc(var(--h-brand-x) - 16px + 4px); } /* less the row's 16px gap after the empty left group: the tile 4px past the logotype's start, where the design draws it */
+  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):has(#app-view:not(.hidden)) #platform-header #header-title > span:has(> span > #header-title-name > svg) { display: inline-flex; }
+  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):has(#app-view:not(.hidden)) #platform-header #header-title > span > #header-app-tile { display: flex; width: 30px; height: 30px; border-radius: 8px; }
+  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):has(#app-view:not(.hidden)) #platform-header #header-title > span > span > #header-title-name:has(> svg) { display: block; }
+  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):has(#app-view:not(.hidden)) #platform-header #header-title-name > svg { width: 66px; height: 17px; }
+  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):has(#app-view:not(.hidden)) #platform-header #header-title > span:has(> span > #header-title-name > svg) .header-place-name { font-size: 12px; font-weight: 500; line-height: 13px; letter-spacing: 0; }
   /* A project's name over its place sits on the bar's centre, with the logotype
      and the bell: H's bar has no foot line 0.5rem up to centre it against. */
   html:root:is(:not([data-app-tone]), [data-project-color]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #header-title > span:has(> span > .header-place-name) { top: 0; }
@@ -38366,12 +38382,15 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
 }
 /* Pinned projects says nothing until something is pinned. */
 html:root #home-screen #home-apps-section:not(:has(#app-list > *)) { display: none; }
-/* The sort is a grey filled pill, as H draws it. */
+/* The sort is the platform's own sort pill (.wip-sort: white, fully round,
+   one hairline, its chevron), 36px tall to line up with the arrows (round 1,
+   #7528; a grey box before). The signed-out Home's is the same, below. */
 html:root #home-screen #home-join-section .wip-sort > select {
-  height: 36px; min-height: 36px; border-radius: 10px; padding-inline: 12px 32px; background-color: var(--home-h-pill); box-shadow: none;
-  font-size: 0.84375rem; font-weight: 500; color: var(--home-h-soft);
+  height: 36px; min-height: 36px; border-radius: 9999px; padding-inline: 18px 40px;
+  background-color: var(--home-h-sort-bg); box-shadow: inset 0 0 0 1px var(--home-h-sort-line);
+  font-size: 0.9375rem; font-weight: 500; color: inherit;
 }
-html:root #home-screen #home-join-section .wip-sort { color: var(--home-h-soft); }
+html:root #home-screen #home-join-section .wip-sort { color: var(--home-h-ink); }
 /* An emoji tile in the dark is a cream tile: some emoji (♟️) are drawn in black and vanish on a dark one. */
 html:root.dark #home-screen .app-icon-tile[data-icon="emoji"] { background: var(--dark-cream-fill); }
 /* Open apps' kind chips, as H draws them: a thin ink outline, the one picked filled in ink. */

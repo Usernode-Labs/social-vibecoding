@@ -399,8 +399,6 @@ export function GuestDiscover({ apps, failed, hero, onRetry, signedIn = false, o
                   sectionId={GUEST_APPS_ID}
                   visitor
                   month={month}
-                  canCreate={!signedIn}
-                  onCreate={start}
                   onRetry={onRetry}
                 />
               </div>

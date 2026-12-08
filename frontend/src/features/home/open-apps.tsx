@@ -9,8 +9,10 @@
  *
  * In order:
  *
- *   * the heading, "Open apps", with the sort (Most active, New, Most built
- *     this week) and the arrows that move the Featured row;
+ *   * the heading, "Discover more apps" ("Open apps" until round 1 of the
+ *     home page, request #7528), with the sort (Most active, New, Most
+ *     built this week) in the platform's own sort pill, 36px tall to line
+ *     up with the arrows that move the Featured row;
  *   * the kind chips (All, then every kind the directory has);
  *   * FEATURED, a sideways row of picture cards, what an admin featured in
  *     their order, of the chosen kind, left out while a search is typed. A
@@ -18,37 +20,46 @@
  *     or else "12 active this week", behind H's still green dot (asked for
  *     on 7 Dec 2026, AGENTS.md);
  *   * MORE APPS, every other community of the kind in the chosen sort, as a
- *     sheet of rows two across from 768px and one on a phone, eight to a
- *     page with "1–8 of 40" over it and one row of page numbers under it:
+ *     grid of the landing's community cards (../guest/guest-discover.tsx
+ *     Card: picture band, icon, name, members, sentence and this week;
+ *     "New" where it is), four across where four fit and two on a phone,
+ *     eight to a page with "1–8 of 40" over it and one row of page numbers
+ *     on the page under it (round 1, #7528: no white sheet round them):
  *     the first and last page and the page you are on with a neighbour each
  *     side (just the current page on a narrow phone), "…" where pages are
  *     left out (pageWindow). While a
  *     search is typed it is the search's results, featured ones included.
- *     Its last row is "Build a new app", which opens "What do you want to
- *     make?" for anyone who may make one;
- *   * beside it from 1024px, under it before: Most active this week (the
- *     five communities with the most people active, from the whole
- *     directory) and the month's figures, "55 people built here this month"
- *     over "1,099 changes voted in", which ride the directory's own answer
+ *     The "Build a new app" row under it is gone (#7528): New project at
+ *     the top of Home, and the signed-out hero's Build an app, are the way
+ *     to make one;
+ *   * where the page asks for it (`aside`, the signed-out Home), beside it
+ *     from 1024px, under it before: Most active this week (the five
+ *     communities with the most people active, from the whole directory)
+ *     and the month's figures, "55 people built here this month" over
+ *     "1,099 changes voted in", which ride the directory's own answer
  *     (publicMonthActivity). Its faces are drawn placeholders, not people.
+ *     The signed-in Home has neither beside it since #7528: the month's
+ *     figures are in its footer (./home-footer.tsx), and Most active this
+ *     week is not drawn.
  */
 import { type CSSProperties, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { Chip, FadeRail } from '@/components/ui/chip';
-import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, PlusWideIcon } from '@/components/ui/icons';
+import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from '@/components/ui/icons';
 import { Select } from '@/components/ui/select';
 
 import { useMessages } from '../../lib/i18n/react';
 import { useMinWidth } from '../../lib/use-min-width';
 import { AppsLoadError } from '../apps/load-error';
-import { GuestCover, GuestIcon, ProjectLink } from '../guest/guest-discover';
+import { CommunityCardSkeleton } from '../communities/card';
+import { Card, GuestCover, GuestIcon, ProjectLink } from '../guest/guest-discover';
 import { featuredApps, presentCategories, sortApps, type GuestApp } from '../guest/guest-data';
 import { directoryMonth } from './communities-to-join';
 import { SectionHeading } from './panels/ui';
 import { rankCommunities } from './use-home-query';
 import { WipCard } from './wip-kit';
 
-/** Rows to a page of More apps. */
+/** Cards to a page of More apps: two full rows of four. */
 export const OPEN_PAGE = 8;
 
 /** How many Most active this week names. */
@@ -170,16 +181,13 @@ export function MostActive({ apps, className, plainHeading = false }: {
   );
 }
 
-export function OpenApps({ apps, all, failed = false, query, canCreate, onCreate, onRetry, kind: kindProp, onKind, aside = true, sectionId = 'home-join-section', visitor = false, month: monthProp }: {
+export function OpenApps({ apps, all, failed = false, query, onRetry, kind: kindProp, onKind, aside = true, sectionId = 'home-join-section', visitor = false, month: monthProp }: {
   /** The directory less what is on this Home, or null while it loads. */
   apps: GuestApp[] | null;
   /** The whole directory, for Most active this week. */
   all: GuestApp[] | null;
   failed?: boolean;
   query: string;
-  /** Whether "Build a new app" is drawn: the viewer may make one. */
-  canCreate: boolean;
-  onCreate: () => void;
   onRetry?: () => void;
   /**
    * The kind chosen, when the page holds it (the signed-out Home's Browse
@@ -188,7 +196,11 @@ export function OpenApps({ apps, all, failed = false, query, canCreate, onCreate
    */
   kind?: string | null;
   onKind?: (kind: string | null) => void;
-  /** Most active this week and the month's figures beside More apps. The signed-out Home has them in its menu. */
+  /**
+   * Most active this week and the month's figures beside More apps: the
+   * signed-out Home's (its menu has them from 860px, and this is where they
+   * are under that). The signed-in Home passes false (#7528).
+   */
   aside?: boolean;
   /** The section's id: Home's own; the signed-out Home names its own, so the two are never in the document twice. */
   sectionId?: string;
@@ -294,12 +306,11 @@ export function OpenApps({ apps, all, failed = false, query, canCreate, onCreate
     );
   } else if (!apps) {
     body = (
-      <div className="home-h-sheet animate-pulse" aria-label={ta('auth:guest.loading')}>
-        <ul className="home-h-list">
+      <div className="animate-pulse" aria-label={ta('auth:guest.loading')}>
+        <ul className="cm-grid home-h-grid" data-cm-grid="join">
           {[0, 1, 2, 3].map((i) => (
-            <li key={i} className="home-h-row" data-loading="">
-              <span className="home-h-ic bg-zinc-200/70 dark:bg-zinc-800/70" />
-              <span className="h-4 w-32 rounded bg-zinc-200/70 dark:bg-zinc-800/70" />
+            <li key={i} className="home-h-gitem" data-loading="">
+              <CommunityCardSkeleton />
             </li>
           ))}
         </ul>
@@ -316,39 +327,20 @@ export function OpenApps({ apps, all, failed = false, query, canCreate, onCreate
     );
   } else {
     body = (
-      <div className="home-h-sheet">
+      <div className="home-h-body">
         {list.length ? (
-          <ul className="home-h-list" data-home-h-list="">
-            {slice.map((app) => {
-              const sub = app.description || liveLine(app, t) || '';
-              return (
-                <li key={app.slug} className="home-h-row" data-home-h-row={app.slug}>
-                  <GuestIcon app={app} size="md" className="home-h-ic" />
-                  <span className="home-h-row-words">
-                    <ProjectLink slug={app.slug} className="home-h-row-name" data-guest-card-link="">{app.name}</ProjectLink>
-                    {sub ? <span className="home-h-row-sub">{sub}</span> : null}
-                  </span>
-                  {app.member_count ? (
-                    <span className="home-h-row-members">{t('home:join.members', { count: app.member_count })}</span>
-                  ) : null}
-                  <span className="home-h-open" aria-hidden="true">{t('home:open.open')}</span>
-                </li>
-              );
-            })}
+          <ul className="cm-grid home-h-grid" data-cm-grid="join" data-home-h-list="">
+            {slice.map((app, i) => (
+              // The landing's community card (../guest/guest-discover.tsx):
+              // its name is its one link, stretched over the whole card.
+              <li key={app.slug} className="home-h-gitem" data-home-h-row={app.slug}>
+                <Card app={app} eager={i < 4} />
+              </li>
+            ))}
           </ul>
         ) : (
           <p className="home-h-none">{t('home:join.allJoined')}</p>
         )}
-        {canCreate ? (
-          <button type="button" className="home-h-make" data-home-h-make="" onClick={onCreate}>
-            <span className="home-h-make-plus"><PlusWideIcon className="h-5 w-5" strokeWidth="2" aria-hidden="true" /></span>
-            <span className="home-h-row-words">
-              <b className="home-h-row-name">{t('home:open.make')}</b>
-              <span className="home-h-row-sub">{t('home:open.makeSub')}</span>
-            </span>
-            <ChevronRightIcon className="home-h-make-arrow rtl:-scale-x-100" aria-hidden="true" />
-          </button>
-        ) : null}
         {grow && slice.length < list.length ? (
           <button type="button" className="home-h-more" data-home-h-more="" onClick={() => setShown((n) => n + OPEN_PAGE)}>
             {t('home:open.showMore')} <span aria-hidden="true">→</span>
