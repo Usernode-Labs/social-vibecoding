@@ -307,6 +307,10 @@
     "text": "Change",
     "description": "Small link beside the heading of the invite links list in the Invite pane of the app menu: a verb, unfolds the two drop-downs that set how long a new link works and for how many people."
   },
+  "appContext.invite.clearEnded": {
+    "text": "Remove ended links",
+    "description": "Small link beside the invite links heading in the Invite pane of the app menu, shown only when some links ended: takes every ended link off the list in one tap."
+  },
   "appContext.invite.liveLinks": {
     "text": "All links",
     "description": "Small heading in the Invite pane of the app menu over the list of every invite link, the ones that still work first and the ones that ended in the last 30 days after them, shown to someone who manages the project."

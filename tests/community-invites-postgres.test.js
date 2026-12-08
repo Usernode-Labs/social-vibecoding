@@ -137,6 +137,9 @@ async function connectPool() {
   // migration of its own too (tests/invite-link-guard-postgres.test.js runs
   // the guard itself against the full schema).
   await pool.query(fs.readFileSync(path.join(__dirname, '..', 'src', 'db', 'migrations', 'invite-link-guard.sql'), 'utf8'));
+  // #7465: a cleared ended link leaves the list but stays a row. A migration
+  // of its own, as the schema block above is the shipped baseline.
+  await pool.query(fs.readFileSync(path.join(__dirname, '..', 'src', 'db', 'migrations', 'invite-link-cleared.sql'), 'utf8'));
   // The fixture: ada (who had access before the invite tree), an open
   // community and a group.
   await pool.query(`
@@ -820,6 +823,70 @@ test('invite links against a real PostgreSQL', async (t) => {
       const { rows: [{ id: nia }] } = await pool.query("SELECT id FROM users WHERE username = 'nia'");
       await waitlist.grantPlatformAccess(pool, nia, { manualRelease: true });
       assert.equal((await tier(nia)).has_platform_access, true);
+    });
+
+    await t.test('#7465: Remove ended links sweeps the ended links it can see, and a cleared link still says why it ended', async () => {
+      // A project of its own, so only the links made here are in the way.
+      await pool.query('INSERT INTO communities (id) VALUES (50)');
+      await pool.query(
+        `INSERT INTO apps (id, slug, name, created_by, collab_visibility, view_visibility, community_id)
+         VALUES (50, 'clear-arena', 'Clear Arena', 1, 'public', 'public', 50)`);
+      await pool.query('INSERT INTO community_members (community_id, user_id) VALUES (50, 1), (50, 2)');
+      const arena = await app('clear-arena');
+      const BO = as(2, 'bo', true);
+      const made = async (over = {}) => (await invites.createInvite(pool, { app: arena, user: ADA, ...over })).link;
+
+      const live = await made({ days: 7, maxUses: 25 });
+      const paused = await made({ days: 7, maxUses: 25 });
+      await pool.query('UPDATE community_invites SET paused_at = NOW() WHERE id = $1', [paused.id]);
+      const expired = await made({ days: 7, maxUses: 25 });
+      await pool.query("UPDATE community_invites SET expires_at = NOW() - INTERVAL '1 day' WHERE id = $1", [expired.id]);
+      const usedUp = await made({ days: 7, maxUses: 1 });
+      await pool.query('UPDATE community_invites SET uses = 1 WHERE id = $1', [usedUp.id]);
+      await pool.query(
+        "INSERT INTO community_invite_redemptions (invite_id, user_id, status) VALUES ($1, 31, 'joined')", [usedUp.id]);
+      const revoked = await made({ days: 7, maxUses: 25 });
+      await invites.revokeInvite(pool, { inviteId: revoked.id, user: ADA });
+
+      // The manager's list has them all, each with how it ended.
+      const before = (await invites.listInvites(pool, { app: arena, user: ADA })).links;
+      assert.deepEqual(
+        Object.fromEntries(before.map((l) => [l.id, l.status])),
+        { [live.id]: 'live', [paused.id]: 'paused', [expired.id]: 'expired', [usedUp.id]: 'used_up', [revoked.id]: 'revoked' });
+
+      // Somebody else's ended link: a non-manager clears only their own.
+      const boExpired = (await invites.createInvite(pool, { app: arena, user: BO })).link;
+      await pool.query("UPDATE community_invites SET expires_at = NOW() - INTERVAL '1 hour' WHERE id = $1", [boExpired.id]);
+      assert.deepEqual(await invites.clearEndedInvites(pool, { app: arena, user: BO }), { ok: true, cleared: 1 });
+      // The manager clears everyone's: the three of theirs that ended, not
+      // the live or paused one.
+      assert.deepEqual(await invites.clearEndedInvites(pool, { app: arena, user: ADA }), { ok: true, cleared: 3 });
+      const after = (await invites.listInvites(pool, { app: arena, user: ADA })).links;
+      assert.deepEqual(after.map((l) => l.id).sort((a, b) => a - b), [live.id, paused.id].sort((a, b) => a - b),
+        'live and paused stay; expired, used up and turned off are gone');
+      assert.deepEqual(await invites.clearEndedInvites(pool, { app: arena, user: ADA }), { ok: true, cleared: 0 },
+        'a second tap has nothing left to clear');
+      assert.deepEqual(await invites.clearEndedInvites(pool, { app: arena, user: null }), { ok: false, status: 401 });
+
+      // The row stays: opening the cleared link still says it expired.
+      const stillThere = (await pool.query('SELECT cleared_at FROM community_invites WHERE id = $1', [expired.id])).rows[0];
+      assert.ok(stillThere.cleared_at, 'kept, marked');
+      assert.equal((await invites.standing(pool, expired.token, ADA)).reason, 'expired');
+      assert.equal((await invites.preview(pool, expired.token)).reason, 'expired');
+
+      // A maker who lost standing and comes back: the cleared link works
+      // again, so it lists again, as live.
+      const { rows: [{ id: miaId }] } = await pool.query(
+        "INSERT INTO users (id, username, has_platform_access) VALUES (60, 'mia', TRUE) RETURNING id");
+      await pool.query('INSERT INTO community_members (community_id, user_id) VALUES (50, $1)', [miaId]);
+      const mia = as(miaId, 'mia', true);
+      const lost = (await invites.createInvite(pool, { app: arena, user: mia })).link;
+      await pool.query('DELETE FROM community_members WHERE community_id = 50 AND user_id = $1', [miaId]);
+      assert.deepEqual(await invites.clearEndedInvites(pool, { app: arena, user: ADA }), { ok: true, cleared: 1 });
+      assert.equal((await invites.listInvites(pool, { app: arena, user: ADA })).links.some((l) => l.id === lost.id), false);
+      await pool.query('INSERT INTO community_members (community_id, user_id) VALUES (50, $1)', [miaId]);
+      const back = (await invites.listInvites(pool, { app: arena, user: ADA })).links.find((l) => l.id === lost.id);
+      assert.equal(back?.status, 'live', 'cleared, but its maker holds again: live once more');
     });
   } finally {
     await dropSchema(pool);

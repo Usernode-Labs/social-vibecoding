@@ -82,6 +82,11 @@ export function inviteLinksUrl(slug: string): string {
   return `/api/apps/${encodeURIComponent(slug)}/invite-links`;
 }
 
+/** Remove ended links (#7465): take every ended link this viewer can see off the list. */
+export function inviteClearEndedUrl(slug: string): string {
+  return `${inviteLinksUrl(slug)}/clear-ended`;
+}
+
 /**
  * The pane's state. `makeIfNone` makes the viewer's first link when they may
  * and have none that still works, which is what opening the pane does.

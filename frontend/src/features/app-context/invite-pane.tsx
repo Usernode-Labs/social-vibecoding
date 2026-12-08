@@ -20,7 +20,9 @@
  *      the project sees everyone's, with who made each. How long each lasts
  *      and how many it is for is on its row, so the pane spells out nothing
  *      else (#4599: the sentence under the link, the line about newcomers
- *      and the joining rule are gone).
+ *      and the joining rule are gone). When the list has ended links, Clear
+ *      ended (#7465) sits beside Change: one tap takes them all off the
+ *      list, though the rows stay and an old link still says how it ended.
  *   3. CHANGE, a small link beside that heading: how long and for how many,
  *      within the server's limits; a new link is made with them. Never and
  *      No limit come first and are the defaults: a link has no end and no
@@ -64,6 +66,7 @@ import { Skeleton, SkeletonGroup } from '@/components/ui/skeleton';
 import {
   forgetPreparedInvite,
   inviteApi,
+  inviteClearEndedUrl,
   inviteLinksUrl,
   isJoinNotice,
   prepareInvite,
@@ -426,6 +429,23 @@ export function InvitePane({ slug, label, unnamed = false, titled = true }: { sl
     }
   };
 
+  // Remove ended links (#7465): every ended link this viewer can see goes off
+  // the list in one tap. The rows stay on the server, so an old link still
+  // says why it ended when anyone opens it.
+  const clearEnded = async () => {
+    if (!slug) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await inviteApi(inviteClearEndedUrl(slug), { method: 'POST' });
+      await load();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
 
   if (!slug) return <div id="app-invite-pane"><p className={NOTE}>{t('agent:appContext.invite.noProject')}</p></div>;
@@ -563,11 +583,18 @@ export function InvitePane({ slug, label, unnamed = false, titled = true }: { sl
               ? t('agent:appContext.invite.liveLinks')
               : t('agent:appContext.invite.yourLinks')}
           </h4>
-          {changing ? null : (
-            <button id="app-invite-change-open" type="button" className={CHANGE_LINK} onClick={() => setChanging(true)}>
-              {t('agent:appContext.invite.change')}
-            </button>
-          )}
+          <span className="flex items-center gap-4">
+            {endedLinks.length > 0 ? (
+              <button id="app-invite-clear-ended" type="button" className={`${CHANGE_LINK} disabled:opacity-50`} disabled={busy} onClick={clearEnded}>
+                {t('agent:appContext.invite.clearEnded')}
+              </button>
+            ) : null}
+            {changing ? null : (
+              <button id="app-invite-change-open" type="button" className={CHANGE_LINK} onClick={() => setChanging(true)}>
+                {t('agent:appContext.invite.change')}
+              </button>
+            )}
+          </span>
         </div>
         {/* #51: one ruled list, every row the same height, the links that
             still work first; the ended ones fold under their count. */}

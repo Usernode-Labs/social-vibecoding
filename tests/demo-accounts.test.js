@@ -151,6 +151,7 @@ test('the guard keeps a presenter inside its own copy', async () => {
   // Its own project's doors outward.
   await refused('POST', `${own}/fork`, 'demo_account');
   await refused('POST', `${own}/invite-links`, 'demo_account');
+  await refused('POST', `${own}/invite-links/clear-ended`, 'demo_account');
   await refused('POST', `${own}/visibility-pr`, 'demo_account');
   await refused('DELETE', own, 'demo_account');
   // Suggestions to its own project only.
