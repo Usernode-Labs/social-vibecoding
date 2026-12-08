@@ -10448,7 +10448,7 @@ html:root #communities-screen :is( .communities-note) { color: var(--wip-ink-mut
    values there and the brand kit names its own. */
 html:root {
   /* The colours are Homeroom's brand kit's (asked 20 Nov 2026): its deep sky for the panel, white words, and the place you are on in the sun. */
-  --wip-nav-bg: #3c7bd8;                 /* the panel */
+  --wip-nav-bg: #3090e1;                 /* the panel: version H's sky (signed-in Home, 7 Dec 2026; it was #3c7bd8) */
   --wip-nav-ink: rgb(255 255 255 / 0.88);
   --wip-nav-ink-strong: #ffffff;
   --wip-nav-mut: rgb(255 255 255 / 0.72);
