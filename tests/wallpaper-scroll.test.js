@@ -76,6 +76,21 @@ for (const phone of [true, false]) {
   });
 }
 
+test('on a phone a launcher scrolled by a row\'s height reads as scrolled, not at rest', () => {
+  const had = 'window' in globalThis;
+  const saved = globalThis.window;
+  globalThis.window = { PlatformUI: { isPhoneLayout: () => true } };
+  try {
+    const { doc } = boot({
+      'home-search-bar': { offsetHeight: 52 },
+      'home-screen': { scrollTop: 52 },
+    });
+    assert.equal(doc.props['--home-star-y'], '-52px', 'no parked row is subtracted');
+  } finally {
+    if (had) globalThis.window = saved; else delete globalThis.window;
+  }
+});
+
 test('the wallpaper follows document scrolling on mobile web', () => {
   const { doc, apply } = boot({
     'home-search-bar': { offsetHeight: 52 },

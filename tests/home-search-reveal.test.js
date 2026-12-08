@@ -101,14 +101,13 @@ test('the bar is neither sticky nor class-hidden any more', () => {
   assert.match(barTag, /data-revealed="true"/, 'ships in view, with the state stamped');
 });
 
-test('the content body fills the scroller', () => {
-  // A short page (an empty "Your apps") still fills the scroller, so the
-  // footer and the ground reach its foot. The min-height lives in
-  // .home-body-fill rather than an inline style.
+test('the content body no longer pads the scroller for a parked row', () => {
+  // Its min-height:100% kept a short page scrollable by the row's height so
+  // the row could be parked; nothing parks it now.
   const body = INDEX.match(/<div id="home-body"[^>]*>/)[0];
   assert.match(body, /class="[^"]*\bhome-body-fill\b/);
   const rule = read('public/css/app.css').match(/\.home-body-fill \{[^}]*\}/)[0];
-  assert.match(rule, /min-height:\s*100%/);
+  assert.doesNotMatch(rule, /min-height/);
 });
 
 // ── sync(): stamps, never scrolls ─────────────────────────────────

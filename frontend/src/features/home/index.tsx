@@ -232,9 +232,8 @@ export function HomeScreen() {
         </div>
       </div>
       {/*
-          .home-body-fill (app.css) makes this a min-height:100% flex column:
-          the min-height keeps a short page (an empty "Your apps") filling
-          the scroller, so the footer and the ground reach its foot.
+          .home-body-fill (app.css) makes this a flex column and clears the
+          tab bar.
           (It used to do double duty as the flex context for
           .home-bottom-anchor on the two trailing sections; those are widgets
           in the grid now, so nothing below the grid is anchored any more.)

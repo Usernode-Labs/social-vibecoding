@@ -1423,11 +1423,6 @@
       "expectText": "Open apps"
     },
     {
-      "name": "Home's search row is in view when Home opens, at every width (8 Dec 2026: the phone's pull-down reveal is gone)",
-      "path": "/?demo=1",
-      "expectSelector": "#home-search-bar[data-revealed=\"true\"] #home-search-input"
-    },
-    {
       "name": "Admins get a Featured apps console section",
       "path": "/admin/featured-apps",
       "expectText": "Featured apps"

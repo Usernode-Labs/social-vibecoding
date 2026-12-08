@@ -7151,46 +7151,24 @@ html.first-paint-reserved #home-challenges-section.home-section-pending {
   align-self: start;
 }
 
-/* The feed body is a full-height flex COLUMN so the trailing sections can
-   be bottom-anchored on a tall screen.
-
-   min-height:100% (of the #home-screen scroller) does double duty:
-   - it guarantees the scroller can always be scrolled by at least the
-     hidden search bar's height, even with an empty "Your apps" — a short
-     page would otherwise leave the bar permanently on screen (the search
-     bar sits ABOVE this box inside the same scroller, so total content is
-     always barHeight + 100%, and Home._searchReveal parks the scroller at
-     barHeight);
-   - it makes this box exactly as tall as the visible feed at that resting
-     scroll position, which is what makes "anchored to the bottom of the
-     box" read as "anchored to the bottom of the page".
-
-   Height stays AUTO (min-height is only a floor), so nothing shrinks and
-   nothing clips once the content is taller than the viewport. The
-   safe-area padding keeps a bottom-anchored section off an iPhone's home
-   indicator; box-sizing:border-box means it eats into the 100% rather
-   than adding scroll. */
+/* The feed body is a flex column. It had a min-height of 100% for two jobs,
+   both gone: bottom-anchoring the trailing sections (they are widgets in the
+   grid now) and keeping a short page scrollable by the search row's height,
+   so the row could be parked (Home opens with the row in view since 8 Dec
+   2026). The safe-area padding keeps the last section off an iPhone's home
+   indicator. */
 .home-body-fill {
   display: flex;
   flex-direction: column;
-  min-height: 100%;
   /* #home-screen is the one screen root with no `.platform-safe-scroll`, so
      it reserves the tab bar's band here instead — same `max()`, same reason
      (see that utility near the top of this file). It matters more here than
-     anywhere else: the trailing sections are BOTTOM-ANCHORED to this box, so
-     under-reserving does not merely crop the last card, it parks Create and
-     Challenges permanently behind the bar. */
+     anywhere else: nothing else on Home clears the bar. */
   padding-bottom: max(var(--platform-tabs-h, 0px), var(--platform-safe-bottom));
   /* 4px, so the first label (its own `pt-4`) clears the header's notch by
      the 12px Workshop, Messages and Profile leave: the bar overlaps this
-     box by 8. It sits on #home-body, not the search bar, because the bar
-     parks by its own offsetHeight (home.js), and a taller bar would park
-     the gap away with it. */
+     box by 8. */
   padding-top: 4px;
-}
-html[data-browser-scroller="home-screen"] .home-body-fill {
-  /* The header overlaps its content by .5rem (its rounded lower edge). */
-  min-height: calc(100dvh - var(--browser-banner-h) - var(--platform-header-h) - var(--platform-safe-top) + .5rem);
 }
 
 /* The Workshop front page's three dots, travelling its path from the start
@@ -13101,9 +13079,7 @@ html:root #communities-screen .cm-grid[data-cm-grid="joined"] :is(.cm-card-membe
 /* NOTE: .home-bottom-anchor is gone with the two trailing sections it
    existed for ("Featured apps" and "Create an app", which pushed to the
    bottom of a short feed). Both are widgets in the grid now, so there is
-   nothing below the grid left to anchor. .home-body-fill above stays — its
-   min-height is what keeps the hidden search bar pullable on a short page,
-   which was always a separate job. */
+   nothing below the grid left to anchor. */
 
 /* Discover's rows and its phone pane (#apps) went with its screen (One
    Home, #6361): its directory is Home's Communities to join. */
@@ -37539,7 +37515,8 @@ html:root #home-screen #home-search-input {
   box-shadow: inset 0 0 0 1px var(--home-h-field-line), var(--home-h-field-shadow);
 }
 html:root #home-screen #home-search-input::placeholder { color: var(--home-h-mut); }
-html:root #home-screen #home-search-input:focus-visible { box-shadow: inset 0 0 0 1px var(--home-h-field-line), var(--home-h-field-shadow), 0 0 0 2px var(--home-h-sun); }
+/* Focus: an ink ring inside a sun one, so it reads on the white field (the sun alone was 1.1:1). */
+html:root #home-screen #home-search-input:focus-visible { box-shadow: inset 0 0 0 1px var(--home-h-field-line), var(--home-h-field-shadow), 0 0 0 2px var(--home-h-ink), 0 0 0 4px var(--home-h-sun); }
 html:root #home-screen #home-search-bar .wip-search > svg { inset-inline-start: 14px; width: 18px; height: 18px; color: var(--home-h-mut); }
 html:root #home-screen #home-search-bar #home-new-project-top { height: 40px; padding: 0 18px; font-size: 0.90625rem; font-weight: 600; }
 /* A featured project with no picture: H's plain pastel panel (open-apps.tsx
