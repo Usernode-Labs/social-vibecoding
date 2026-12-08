@@ -47,6 +47,7 @@
     "@modelcontextprotocol/sdk": "1.32.2",
     "@octokit/app": "^15.1.2",
     "@octokit/rest": "^22.0.1",
+    "acorn": "8.19.0",
     "bcrypt": "^5.1.1",
     "bech32": "^2.0.0",
     "compression": "^1.8.2",

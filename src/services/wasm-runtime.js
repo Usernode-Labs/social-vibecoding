@@ -26,6 +26,16 @@
 //                 (workflow/preview/services.ts) and its module with the
 //                 module sweep.
 //
+// A module is made by one runtime: the runner's engines, guest runtime,
+// adapters and bundler, named by a 16-hex runtime id the runner reports
+// (x-wasm-runtime, /health). A runner of another runtime makes the module
+// again from the app's own files, which every module carries, instead of
+// refusing it. For production that is done ahead of time
+// (services/wasm-rolls.js, checkModule): the platform keeps each module made
+// again (storeMade), and a runner asking for a module for its runtime is
+// sent that one (moduleFor). Previews' runners make twins' modules again on
+// first use and keep them to themselves.
+//
 // A twin that fails never fails the Node preview: the build logs why and
 // the preview serves without one.
 
@@ -47,6 +57,79 @@ const STYLESHEET_RETRIES_MS = Object.freeze([1000, 2000]);
 const TWIN_DEADLINE_MS = Math.max(10000, parseInt(process.env.WASM_TWIN_DEADLINE_MS || '90000', 10) || 90000);
 const BUILD_TIMEOUT_MS = 120000;
 const SETUP_TIMEOUT_MS = 60000;
+// A module made again and started once (POST /_wasm/check): its making is
+// bounded by the runner (a 10 s CPU limit for the compile), its start as a
+// setup is; this covers a fetch, both and the answer.
+const CHECK_TIMEOUT_MS = 120000;
+const MODULE_RE = /^[0-9a-f]{64}$/;
+const RUNTIME_RE = /^[0-9a-f]{16}$/;
+// How a check's one start went (x-wasm-check, wasm_made.check_result).
+const CHECK_RESULTS = new Set(['started', 'inconclusive']);
+// The module's own record of what made it (runtime/wasm/runner/src/modules.rs).
+const META_SECTION = 'usernode.meta';
+// A meta larger than this is not one a runner wrote.
+const META_MAX_BYTES = 64 * 1024;
+
+// An unsigned LEB128 at `at`: [value, next offset], or null past the end.
+function readUleb(bytes, at) {
+  let value = 0;
+  let shift = 0;
+  for (let i = at; i < bytes.length && shift < 35; i += 1) {
+    value += (bytes[i] & 0x7f) * 2 ** shift;
+    if (!(bytes[i] & 0x80)) return [value, i + 1];
+    shift += 7;
+  }
+  return null;
+}
+
+/**
+ * A module's `usernode.meta` custom section, parsed: version 2 is
+ * {v: 2, runtime, entry, from?, abi, engine}, version 1 {abi, engine, entry}.
+ * Null for bytes that are not a Wasm module or carry no readable meta (the
+ * last section of the name wins, as the runner reads it). What made a module
+ * is read here, from the module itself, never from a runner's header.
+ */
+function moduleMeta(bytes) {
+  const b = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes || []);
+  if (b.length < 8 || b.readUInt32LE(0) !== 0x6d736100) return null;
+  let meta = null;
+  let at = 8;
+  while (at < b.length) {
+    const id = b[at];
+    const size = readUleb(b, at + 1);
+    if (!size) return null;
+    const end = size[1] + size[0];
+    if (end > b.length) return null;
+    if (id === 0) {
+      const name = readUleb(b, size[1]);
+      if (!name || name[1] + name[0] > end) return null;
+      if (b.toString('utf8', name[1], name[1] + name[0]) === META_SECTION) {
+        const payload = b.subarray(name[1] + name[0], end);
+        meta = null;
+        if (payload.length <= META_MAX_BYTES) {
+          try {
+            const parsed = JSON.parse(payload.toString('utf8'));
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) meta = parsed;
+          } catch { /* not a meta a runner wrote */ }
+        }
+      }
+    }
+    at = end;
+  }
+  return meta;
+}
+
+/** The runtime id a module's meta says made it (version 2), or null. */
+function moduleRuntime(bytes) {
+  const meta = moduleMeta(bytes);
+  return meta?.v === 2 ? runtimeId(meta.runtime) : null;
+}
+
+/** A runtime id as a runner reports it, or null when it is not one. */
+function runtimeId(value) {
+  const id = String(value || '').trim().toLowerCase();
+  return RUNTIME_RE.test(id) ? id : null;
+}
 
 function kubernetes() { return require('./kubernetes'); }
 function dbManager() { return require('./db-manager'); }
@@ -119,12 +202,18 @@ async function buildModule(config, pool, { app, sourceDir = null, archive = null
   const moduleHash = crypto.createHash('sha256').update(bytes).digest('hex');
   const said = String(res.headers.get('x-module-sha256') || '').toLowerCase();
   if (said && said !== moduleHash) throw new Error('Wasm build answered a module that does not match its hash');
+  // The runtime that made it, as the module's own meta says (none for a
+  // version 1 module): the same bytes always say the same, whoever built them.
+  const runtime = moduleRuntime(bytes);
   await pool.query(
-    `INSERT INTO wasm_modules (sha256, bytes, size, app_id) VALUES ($1, $2, $3, $4)
-     ON CONFLICT (sha256) DO UPDATE SET used_at = NOW()`,
-    [moduleHash, bytes, bytes.length, app.id]);
+    `INSERT INTO wasm_modules (sha256, bytes, size, app_id, runtime) VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT (sha256) DO UPDATE SET used_at = NOW(), runtime = EXCLUDED.runtime`,
+    [moduleHash, bytes, bytes.length, app.id, runtime]);
   const madeMs = res.headers.get('x-wasm-stylesheet-ms');
-  return { moduleHash, size: bytes.length, ms: Date.now() - started, ...stylesheetOf(res, Boolean(css)), stylesheetMs: madeMs == null ? null : Number(madeMs) };
+  return {
+    moduleHash, size: bytes.length, ms: Date.now() - started, runtime,
+    ...stylesheetOf(res, Boolean(css)), stylesheetMs: madeMs == null ? null : Number(madeMs),
+  };
 }
 
 /**
@@ -341,29 +430,178 @@ function untilAborted(promise, signal) {
 
 /** A module's bytes for a runner (routes/wasm-internal.js), marking it used. */
 async function moduleBytes(pool, sha256) {
-  if (!/^[0-9a-f]{64}$/.test(String(sha256))) return null;
+  if (!MODULE_RE.test(String(sha256))) return null;
   const { rows } = await pool.query(
     'UPDATE wasm_modules SET used_at = NOW() WHERE sha256 = $1 RETURNING bytes', [sha256]);
   return rows[0] ? rows[0].bytes : null;
 }
 
 /**
+ * What a runner of `runtime` is sent when a pass names module `sha256`
+ * (routes/wasm-internal.js): the module made from it for that runtime when
+ * the platform keeps one, else the module itself, which the runner makes
+ * again. { sha, bytes }, `sha` naming the bytes sent, or null when neither
+ * is stored. Both are marked used, so the one a runner still asks for
+ * outlives the sweep's day as the module itself does. No runtime, or one
+ * that is not an id: the module itself, as before runtimes had ids.
+ */
+async function moduleFor(pool, sha256, runtime = null) {
+  if (!MODULE_RE.test(String(sha256))) return null;
+  const id = runtimeId(runtime);
+  if (id) {
+    const { rows: [made] } = await pool.query(
+      'SELECT made_sha FROM wasm_made WHERE from_sha = $1 AND runtime = $2', [sha256, id]);
+    if (made) {
+      const bytes = await moduleBytes(pool, made.made_sha);
+      if (bytes) {
+        await pool.query('UPDATE wasm_modules SET used_at = NOW() WHERE sha256 = $1', [sha256]);
+        return { sha: made.made_sha, bytes };
+      }
+    }
+  }
+  const bytes = await moduleBytes(pool, sha256);
+  return bytes ? { sha: sha256, bytes } : null;
+}
+
+/**
+ * Keep a module a production runner made again from `from` for `runtime`
+ * (services/wasm-rolls.js, checkModule): stored by its own SHA-256, with what
+ * it was made from and for, and named as `from`'s for that runtime, with how
+ * its one start went (`check`: 'started' or 'inconclusive', `checkReason`).
+ * The module's own meta must say it was made for `runtime` (and, made again,
+ * from `from`): what is stored is what the bytes say, never a header. A
+ * module the runner answered unchanged (`from` itself) has that runtime
+ * recorded and names itself for it, so it is not made again. Only
+ * production's runners make what is stored here: a previews' runner never
+ * sends a made module to the platform. Answers the made module's SHA-256.
+ */
+async function storeMade(pool, { from, runtime, bytes, appId = null, check = 'started', checkReason = null }) {
+  if (!MODULE_RE.test(String(from || ''))) throw new Error('A made module names the module it was made from by its SHA-256');
+  const id = runtimeId(runtime);
+  if (!id) throw new Error('A made module names the runtime it was made for');
+  if (!CHECK_RESULTS.has(check)) throw new Error(`A made module's check is started or inconclusive, not ${check}`);
+  const meta = moduleMeta(bytes);
+  const said = meta?.v === 2 ? runtimeId(meta.runtime) : null;
+  if (said !== id) throw new Error(`A made module's meta says runtime ${said || 'none'}, not ${id}`);
+  const reason = check === 'inconclusive' ? String(checkReason || '').slice(0, 600) || null : null;
+  const sha = crypto.createHash('sha256').update(bytes).digest('hex');
+  if (sha !== from && String(meta.from || '').toLowerCase() !== from) {
+    throw new Error(`A made module's meta says it was made from ${meta.from || 'nothing'}, not ${from}`);
+  }
+  if (sha === from) {
+    await pool.query(
+      `WITH m AS (UPDATE wasm_modules SET runtime = $2 WHERE sha256 = $1 RETURNING sha256)
+       INSERT INTO wasm_made (from_sha, runtime, made_sha, check_result, check_reason) SELECT sha256, $2, sha256, $3, $4 FROM m
+       ON CONFLICT (from_sha, runtime) DO UPDATE SET made_sha = EXCLUDED.made_sha, check_result = EXCLUDED.check_result,
+              check_reason = EXCLUDED.check_reason, created_at = NOW()`,
+      [from, id, check, reason]);
+    return sha;
+  }
+  // One statement: the made module and its name for `from` land together.
+  await pool.query(
+    `WITH m AS (
+       INSERT INTO wasm_modules (sha256, bytes, size, app_id, runtime, made_from) VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (sha256) DO UPDATE SET used_at = NOW()
+       RETURNING sha256)
+     INSERT INTO wasm_made (from_sha, runtime, made_sha, check_result, check_reason) SELECT $6, $5, sha256, $7, $8 FROM m
+     ON CONFLICT (from_sha, runtime) DO UPDATE SET made_sha = EXCLUDED.made_sha, check_result = EXCLUDED.check_result,
+            check_reason = EXCLUDED.check_reason, created_at = NOW()`,
+    [sha, bytes, bytes.length, appId == null ? null : Number(appId), id, from, check, reason]);
+  return sha;
+}
+
+/**
+ * Module `mod` made again for a production runner's runtime and started once
+ * there (POST /_wasm/check): its top-level code, with `env` and no database.
+ * `origin` is the runner's own address: the roll's check runner, or
+ * production's runner Service; `app` is the app's id, which a real request
+ * carries (USERNODE_APP_ID). Answers { ok: true, sha, bytes, runtime, made,
+ * check, checkReason } (`made` false when `mod` already was that runtime's),
+ * { ok: false, refused: true, reason } when it cannot be made or started, or
+ * { ok: false, refused: false, reason } for a failure that may pass (a time
+ * limit, a process that died, no answer). Never throws for the runner's
+ * answer.
+ *
+ * `check` is the runner's x-wasm-check: 'started', or 'inconclusive' when the
+ * module was made and linked but the app's own start threw only because the
+ * check has no database (it read data, found no rows, and threw), with
+ * x-wasm-check-reason. Inconclusive passes: the module is kept and serves,
+ * and the admins see the app was only partly checked. A runner from before
+ * the header answers none, which is 'started'. A value this platform does
+ * not know is not trusted as a pass.
+ */
+async function checkModule({ origin, mod, env = {}, app = null, runtime = null, signal = null, fetchImpl = fetch }) {
+  let res;
+  try {
+    res = await fetchImpl(`${origin}/_wasm/check`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${runnerToken({ production: true })}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ mod, env, ...(app == null ? {} : { app: Number(app) }) }),
+      signal: anySignal([AbortSignal.timeout(CHECK_TIMEOUT_MS), signal]),
+    });
+  } catch (err) {
+    return { ok: false, refused: false, reason: `the runner did not answer: ${err.message}` };
+  }
+  if (res.status === 422) {
+    const text = await res.text().catch(() => '');
+    let reason = text;
+    try { reason = JSON.parse(text).reason || text; } catch { /* plain text */ }
+    return { ok: false, refused: true, reason: String(reason || 'refused').replace(/\s+/g, ' ').trim().slice(0, 600) };
+  }
+  if (!res.ok) return { ok: false, refused: false, reason: `the runner answered ${await readReason(res)}` };
+  const bytes = Buffer.from(await res.arrayBuffer());
+  const sha = crypto.createHash('sha256').update(bytes).digest('hex');
+  const said = String(res.headers.get('x-module-sha256') || '').toLowerCase();
+  // The same trust as a build's: the bytes are the ones it named, and their
+  // own meta says they were made from the module asked for (or are it), for
+  // the runtime expected.
+  if (said !== sha) return { ok: false, refused: false, reason: 'the runner answered a module that does not match its hash' };
+  const meta = moduleMeta(bytes);
+  const made = meta?.v === 2 ? runtimeId(meta.runtime) : null;
+  if (sha !== mod && String(meta?.from || '').toLowerCase() !== mod) {
+    return { ok: false, refused: false, reason: 'the runner answered a module made from another one' };
+  }
+  if (!made || (runtime && made !== runtime)) {
+    return { ok: false, refused: false, reason: `the runner answered for runtime ${made || 'unknown'}, not ${runtime || 'a known one'}` };
+  }
+  const check = String(res.headers.get('x-wasm-check') || 'started').trim().toLowerCase();
+  if (!CHECK_RESULTS.has(check)) {
+    return { ok: false, refused: false, reason: `the runner answered a check this platform does not know (x-wasm-check: ${check.slice(0, 40)})` };
+  }
+  const checkReason = check === 'inconclusive'
+    ? String(res.headers.get('x-wasm-check-reason') || 'no reason given').replace(/\s+/g, ' ').trim().slice(0, 600)
+    : null;
+  return { ok: true, sha, bytes, runtime: made, made: sha !== mod, check, checkReason };
+}
+
+/**
  * Modules no serving twin names and nothing has used for a day (a rebuild of
  * the same commit reuses one). Never one an app's production names, serving
  * or kept for its rollback (wasm_production's module and previous_module,
- * services/wasm-production.js), however long since a request used it.
+ * services/wasm-production.js), however long since a request used it. A
+ * module made again from another (wasm_made) is kept while that other one is
+ * named so and it was made for the runtime production's runners run, the one
+ * before it (a rollback), or the one being rolled to
+ * (wasm_production_runtime); otherwise the same day applies to it.
  */
 async function sweepModules(pool) {
   const { rowCount } = await pool.query(
     `DELETE FROM wasm_modules m
       WHERE m.used_at < NOW() - INTERVAL '1 day'
         AND NOT EXISTS (SELECT 1 FROM chat_sessions s WHERE s.wasm_twin ->> 'mod' = m.sha256)
-        AND NOT EXISTS (SELECT 1 FROM wasm_production p WHERE m.sha256 IN (p.module, p.previous_module))`);
+        AND NOT EXISTS (SELECT 1 FROM wasm_production p WHERE m.sha256 IN (p.module, p.previous_module))
+        AND NOT EXISTS (
+          SELECT 1 FROM wasm_made d
+           WHERE d.made_sha = m.sha256
+             AND d.runtime IN (SELECT unnest(ARRAY[r.ready_runtime, r.previous_runtime, r.rolling_runtime]) FROM wasm_production_runtime r)
+             AND (EXISTS (SELECT 1 FROM wasm_production p WHERE d.from_sha IN (p.module, p.previous_module))
+                  OR EXISTS (SELECT 1 FROM chat_sessions s WHERE s.wasm_twin ->> 'mod' = d.from_sha)))`);
   if (rowCount) log.info('wasm-runtime', 'Unused Wasm modules dropped', { dropped: rowCount });
   return rowCount;
 }
 
 module.exports = {
   MAX_SOURCE_BYTES, MAX_STYLESHEET_BYTES, TWIN_DEADLINE_MS, twinRuntimeName, sourceArchive, buildModule, nodeStylesheet,
-  startTwin, finishTwin, prepareTwin, runSetup, removeTwin, moduleBytes, sweepModules,
+  startTwin, finishTwin, prepareTwin, runSetup, removeTwin, moduleBytes, moduleFor, storeMade, checkModule, runtimeId,
+  moduleMeta, moduleRuntime, sweepModules,
 };

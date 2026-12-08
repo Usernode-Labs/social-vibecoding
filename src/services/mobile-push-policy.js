@@ -251,7 +251,7 @@ function platformIncidentCopy(detail) {
   if (hour) {
     const [, kind, n] = hour;
     return {
-      title: 'Unexpected events piling up',
+      title: Number(n) === 1 ? 'An unexpected event' : 'Unexpected events piling up',
       body: `${n} ${incidentKindLabel(kind)} in the last hour. Admin \u2192 Unexpected events has each one`,
     };
   }

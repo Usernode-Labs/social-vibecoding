@@ -730,6 +730,16 @@
       "id": "wasm-production",
       "sha256": "ce638634aa619c54a57ddcc1eb5b0fd81b5d8788d1a03d48ad203536066fad5a",
       "schemaSha256": "6cfe7ef699e224c944a5502f5fcb08b0cdbbc4b3c32a3b2231e17b9d8f7de1f8"
+    },
+    {
+      "id": "wasm-runtime-rolls",
+      "sha256": "3d6bd4c199ec2e19a5e1ba76e29b85959903aaa240cf8e38a1bc3982b9cbb2c0",
+      "schemaSha256": "52335107f87f47afd5a4b9e7d93f49081f1059457e8d598fc171c99c22c7ef76"
+    },
+    {
+      "id": "wasm-production-generations",
+      "sha256": "581b3025b2441deec0bf889d62e2eaadc9c781fa7f576e427dd873e4c608210e",
+      "schemaSha256": "d4f0a5fab5104c6a25d45db466fe86fb4d4fcf64313f1adf764c9822f167f9f1"
     }
   ]
 }

@@ -82,29 +82,35 @@ const OVER = 'That event is over.';
 // a minute per viewer, so the answer one member got is never shown to
 // somebody the platform refuses.
 
-const cache = new Map(); // viewer id -> { at, members }
+// Kept in homeroom/state, which Homeroom gives the server and every copy of
+// it shares (a module variable would be one copy's). Read when first needed,
+// so a plain `node server.js` elsewhere still starts: without the platform it
+// never gets this far.
+const state = () => require('homeroom/state');
 const CACHE_MS = 60 * 1000;
 
 async function members(req) {
   if (!req.user) return { status: 'unavailable', members: null };
-  const hit = cache.get(req.user.id);
-  if (hit && Date.now() - hit.at < CACHE_MS) return { status: 'ok', members: hit.members };
   const token = req.query.token || req.headers['x-usernode-token'];
   if (!PLATFORM_API_BASE || !token) return { status: 'unavailable', members: null };
   const headers = { 'x-usernode-user-token': token };
   if (process.env.USERNODE_LLM_PROXY_TOKEN) headers['x-usernode-app-token'] = process.env.USERNODE_LLM_PROXY_TOKEN;
   try {
-    const resp = await fetch(`${PLATFORM_API_BASE}/members?limit=200`, { headers });
-    if (resp.status === 403) return { status: 'not_member', members: null };
-    if (!resp.ok) return { status: 'unavailable', members: null };
-    const body = await resp.json();
-    const list = (body.members || []).map((m) => ({ id: m.id, username: m.username }));
-    if (!list.length) return { status: 'unavailable', members: null };
-    if (cache.size > 500) cache.clear();
-    cache.set(req.user.id, { at: Date.now(), members: list });
+    // One list per viewer ('user'), kept through this app's own writes
+    // ('keep'): what changes it is the project's membership, not this app.
+    // A refusal or an empty answer is not kept, so the next look asks again.
+    const list = await state().cached('members', { ttlMs: CACHE_MS, scope: 'user', onWrite: 'keep' }, async () => {
+      const resp = await fetch(`${PLATFORM_API_BASE}/members?limit=200`, { headers });
+      if (!resp.ok) throw Object.assign(new Error(`HTTP ${resp.status}`), { quiet: true, status: resp.status });
+      const body = await resp.json();
+      const found = (body.members || []).map((m) => ({ id: m.id, username: m.username }));
+      if (!found.length) throw Object.assign(new Error('no members'), { quiet: true });
+      return found;
+    });
     return { status: 'ok', members: list };
   } catch (err) {
-    console.warn('members lookup failed: ' + err.message);
+    if (err.status === 403) return { status: 'not_member', members: null };
+    if (!err.quiet) console.warn('members lookup failed: ' + err.message);
     return { status: 'unavailable', members: null };
   }
 }

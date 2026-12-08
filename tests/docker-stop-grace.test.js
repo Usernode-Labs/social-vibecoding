@@ -391,8 +391,8 @@ test('runContainer passes labels through as --label pairs', async () => {
       port: 3000,
       labels: { 'usernode.env.fp': 'c0ffee00c0ffee00' },
     });
-    const run = calls.find((c) => c.args[0] === 'run');
-    assert.ok(run, 'docker run must have been reached');
+    const run = calls.find((c) => c.args[0] === 'create');
+    assert.ok(run, 'docker create must have been reached');
     const i = run.args.indexOf('--label');
     assert.ok(i > 0, 'the label must be handed to docker run');
     assert.equal(run.args[i + 1], 'usernode.env.fp=c0ffee00c0ffee00');
@@ -409,7 +409,7 @@ test('runContainer with no labels adds no --label flag', async () => {
     await docker.runContainer('usernode-app-demo', {
       image: 'img:latest', env: {}, port: 3000,
     });
-    const run = calls.find((c) => c.args[0] === 'run');
+    const run = calls.find((c) => c.args[0] === 'create');
     assert.equal(run.args.includes('--label'), false,
       'the option is additive — existing callers are untouched');
   } finally {

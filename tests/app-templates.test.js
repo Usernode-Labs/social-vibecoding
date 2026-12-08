@@ -434,7 +434,12 @@ test('a tier list says who else is here', () => {
   assert.doesNotMatch(script, /el\.presence\.innerHTML/);
   assert.match(script, /loadPresence\(\);\s+if \(window\.usernode && window\.usernode\.ready\)/, 'not what the opening cover waits on');
   const api = fs.readFileSync(path.join(appTemplates.STARTERS_DIR, 'tier-list/api.js'), 'utf8');
-  assert.match(api, /const present = new Map\(\);/);
+  // Who is here is kept in homeroom/state, which every copy of the server
+  // shares; a module Map was one copy's (src/services/wasm-state-guard.js).
+  assert.doesNotMatch(api, /const present = new Map\(\);/);
+  assert.match(api, /const state = \(\) => require\('homeroom\/state'\);/);
+  assert.match(api, /await state\(\)\.set\(mine, myName, \{ ttlMs: PRESENCE_WINDOW_MS \}\);/);
+  assert.match(api, /await state\(\)\.list\('present:'\)/);
   assert.match(api, /const PRESENCE_WINDOW_MS = 90000;/);
   assert.match(api, /app\.get\('\/api\/presence'/);
   // Presence itself stores nothing: the tables are the ones the entry names.

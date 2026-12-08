@@ -1071,9 +1071,13 @@
     "text": "<0>{{used}} of {{count}} coding sessions in use.</0> At the limit, idle sessions are paused to make room.",
     "description": "Second line of the \"Nearing the session limit\" notification to an administrator. {{used}} is how many coding sessions are running and {{count}} the limit. The part in <0> is shown bold."
   },
-  "row.incident.hour.label": {
+  "row.incident.hour.label_one": {
+    "text": "An unexpected event",
+    "description": "First line of a notification to an administrator: an error of a kind admins are told of at once (an app sent back from Wasm to Node) happened within the last hour."
+  },
+  "row.incident.hour.label_other": {
     "text": "Unexpected events piling up",
-    "description": "First line of a notification to an administrator: many errors of one kind happened within an hour."
+    "description": "First line of a notification to an administrator: {{count}} errors of one kind happened within an hour."
   },
   "row.incident.hour.body_one": {
     "text": "<0>{{count}} {{kind}} in the last hour.</0> Admin → Unexpected events has each one.",

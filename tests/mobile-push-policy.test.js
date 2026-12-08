@@ -435,6 +435,10 @@ test('unexpected events alerts say how many of what, with no app (#4296)', () =>
     title: 'Unexpected events piling up',
     body: '6 build interrupted in the last hour. Admin \u2192 Unexpected events has each one',
   });
+  assert.deepEqual(copy('hour:wasm_fell_back:1'), {
+    title: 'An unexpected event',
+    body: '1 wasm fell back in the last hour. Admin \u2192 Unexpected events has each one',
+  });
   assert.deepEqual(copy('digest:9:build_interrupted=7'), {
     title: '9 unexpected events yesterday',
     body: 'build interrupted 7, other 2',

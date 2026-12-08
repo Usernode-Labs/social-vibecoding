@@ -4,8 +4,9 @@
 //! through `live-updates.js`: `GET /api/changes` is an event stream, and
 //! after every write to `/api/*` that succeeds, each open stream gets
 //! `event: change`, a few close together sent as one. On Node the app's one
-//! process holds the streams. A Wasm instance lasts one request, so it cannot:
-//! it answers the stream's head and stops. Until this module, the runner then
+//! process holds the streams. A Wasm instance runs nothing after its answer
+//! (a warm one only waits for its next request), so it cannot: it answers
+//! the stream's head and stops. Until this module, the runner then
 //! closed the stream, and every open page reconnected after its 3-second
 //! retry and fetched its whole screen again, about 40 requests a minute per
 //! open page whether anything changed or not (seen on the pilot, 1 Dec 2026).

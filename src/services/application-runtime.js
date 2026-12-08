@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const docker = require('./docker');
 const caddy = require('./caddy');
 const kubernetes = require('./kubernetes');
@@ -252,6 +253,47 @@ function appOrigin(config, ref) {
   return `http://${ref.runtimeName}.${namespace}.svc:${APP_PORT}`;
 }
 
+/**
+ * Where the platform itself asks an app's production server (the shell
+ * probe, an account's erasure, the design bot's stylesheet read):
+ * { origin, headers }, or null when it has no address. An app served from
+ * Wasm (services/wasm-production.js) is asked at production's runners with a
+ * pass naming its module and database, as the gate asks for a visitor: its
+ * container is held asleep and never woken, so its Service answers nothing.
+ * It is asked at the runner the gate sends that database to
+ * (wasm-runner-choice.js), which holds its pages' live updates: a write sent
+ * to another runner would reach none of them. The runner Service, which
+ * reaches any runner, only when no runner is listed.
+ * `write` adds the operation ID the gate gives every write. A pass lasts a
+ * minute: ask again for a later round of requests.
+ *
+ * The app ROW decides the address, not the slug alone: `runtime_kind` and
+ * `runtime_name` are what the deploy created. A row with neither
+ * `runtime_name` nor an id and slug names no workload, and gets no address:
+ * productionRef derives rather than validates, and would make up a name
+ * that resolves nowhere (`sv-app-undefined-undefined`), which the shell
+ * probe would read as an app that gates everyone (#1894).
+ */
+async function productionTarget(config, pool, app, { write = false, production = require('./wasm-production') } = {}) {
+  if (!app || (!app.runtime_name && !(app.id && app.slug))) return null;
+  const ref = productionRef(config, app);
+  if (pool && app.id && !brokered(ref)) {
+    const served = await production.servingFor(pool, app.id);
+    if (served) {
+      const headers = {
+        'x-usernode-pass': production.signPass({ appId: app.id, moduleHash: served.mod, db: served.db, env: served.env }),
+      };
+      if (write) headers['x-usernode-op'] = crypto.randomUUID();
+      const { highestFor, routeKey } = require('./wasm-runner-choice');
+      const runners = typeof production.runnerAddresses === 'function' ? await production.runnerAddresses(config) : [];
+      const runner = highestFor(routeKey(headers['x-usernode-pass']), runners);
+      return { origin: runner ? `http://${runner}:3000` : kubernetes.wasmRunnerOrigin(config, { production: true }), headers };
+    }
+  }
+  const origin = appOrigin(config, ref);
+  return origin ? { origin, headers: {} } : null;
+}
+
 async function probeHealth(config, ref, { timeoutMs = 3000 } = {}) {
   if (brokered(ref)) return previewProjects.probeHealth(config, ref, { timeoutMs });
   if ((ref.runtimeKind || mode(config)) === 'docker') {
@@ -292,5 +334,5 @@ async function remove(config, ref, options = {}) {
 }
 
 module.exports = {
-  mode, productionRef, appOrigin, build, buildReadsWholeSource, cleanupFailedBuilds, deploy, dnsAlias, status, inspect, probeHealth, logs, restart, remove,
+  mode, productionRef, appOrigin, productionTarget, build, buildReadsWholeSource, cleanupFailedBuilds, deploy, dnsAlias, status, inspect, probeHealth, logs, restart, remove,
 };

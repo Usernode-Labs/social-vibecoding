@@ -32,7 +32,11 @@ const DB_SUFFIX = '_w';
 const RUNNER_NAME = 'usernode-wasm-runner';
 const DATA_NAME = 'usernode-wasm-data';
 const PASS_VERSION = 1;
-const PASS_TTL_S = new Map([['req', 60], ['setup', 300]]);
+// A request's pass outlives the request: the runner gives one 280 s
+// (WASM_REQUEST_TIMEOUT_MS), and the data service checks the pass at every
+// query, so one saving a long AI answer must still hold. A pass is bound to
+// one app database whatever its age.
+const PASS_TTL_S = new Map([['req', 300], ['setup', 300]]);
 
 // Postgres keeps 63 bytes of a name; a twin's owner login is `<db>_owner`.
 const MAX_DB_BYTES = 63 - '_owner'.length;

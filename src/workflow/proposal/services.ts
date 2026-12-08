@@ -73,9 +73,15 @@ export function proposalServices({ config, pool }: Deps): Record<string, WorkHan
         }
 
         // The pull request: created when there is none (a failure refuses
-        // the promote) or its title backfilled. Imported proposals always
-        // have theirs.
-        if (!imported && (!row.pr_number || !row.pr_title)) {
+        // the promote), its title backfilled, or its description written when
+        // it still has none. A native CLI proposal opens its draft pull
+        // request at its first upload, before any build has sent a summary,
+        // so that draft's body is only its footer; the group would vote on an
+        // empty description. A description the author wrote is never
+        // replaced here. Imported proposals always have theirs.
+        const describing = !!row.pr_number && !!row.pr_title
+          && !String(row.pr_summary_md || '').trim() && row.pr_summary_source !== 'author';
+        if (!imported && (!row.pr_number || !row.pr_title || describing)) {
           const creating = !row.pr_number;
           let result = null;
           let error: any = null;
@@ -92,7 +98,9 @@ export function proposalServices({ config, pool }: Deps): Record<string, WorkHan
             result = await legacy('services/pr-metadata').applyPrMetadata({
               pool, session: row, repoOwner: repo?.owner, repoName: repo?.repo,
               userMessage: msg?.content || '', ccSummary: '', username: owner?.username || 'someone',
-              apiKey, userId: Number(input.userId), allowModelGeneration, preferredTitle: row.proposed_pr_title || null,
+              apiKey, userId: Number(input.userId), allowModelGeneration,
+              // Filling the description only: the title it has stays.
+              preferredTitle: (describing ? row.pr_title : row.proposed_pr_title) || null,
             });
           } catch (err) {
             error = err;

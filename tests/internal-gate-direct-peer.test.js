@@ -132,6 +132,40 @@ test('any forwarding header disqualifies, not just x-forwarded-for', async () =>
   }
 });
 
+test("the in-cluster proxy's lone x-forwarded-proto: http does not disqualify an internal call", async () => {
+  // Cilium's HTTP proxy (production's Wasm runners calling the platform's
+  // addresses for apps under a path-filtered policy) adds it to every request
+  // and adds no X-Forwarded-For.
+  for (const value of ['http', 'HTTP', ' http ']) {
+    const req = await resolve(
+      request({ peer: '10.244.2.39', headers: { 'x-forwarded-proto': value } }),
+      { hostname: '', trustDirectPeer: true, lookup: dnsUp }
+    );
+    assert.equal(isDirectInternalCall(req), true, `x-forwarded-proto: ${JSON.stringify(value)}`);
+  }
+});
+
+test('a front door is still refused, with x-forwarded-proto or without', async () => {
+  // Every front door (the ingress, Caddy, the app gate) appends
+  // X-Forwarded-For, and a request from the internet came over https.
+  for (const headers of [
+    { 'x-forwarded-proto': 'http', 'x-forwarded-for': '203.0.113.7' },
+    { 'x-forwarded-proto': 'https', 'x-forwarded-for': '203.0.113.7' },
+    { 'x-forwarded-proto': 'https' },
+    { 'x-forwarded-proto': 'http', forwarded: 'for=203.0.113.7' },
+    { 'x-forwarded-proto': 'http', 'x-real-ip': '203.0.113.7' },
+    { 'x-forwarded-proto': 'http', 'x-forwarded-host': 'app.onhomeroom.com' },
+    { 'x-forwarded-proto': 'http, https' },
+    { 'x-forwarded-proto': ['http', 'https'] },
+  ]) {
+    const req = await resolve(request({ peer: '172.18.0.9', headers }), { lookup: dnsUp });
+    assert.equal(isDirectInternalCall(req), false, JSON.stringify(headers));
+  }
+  // And a public peer stays refused whatever it sends.
+  const req = await resolve(request({ peer: '203.0.113.7', headers: { 'x-forwarded-proto': 'http' } }), { lookup: dnsUp });
+  assert.equal(isDirectInternalCall(req), false);
+});
+
 test('an empty forwarding header does not disqualify a real internal call', async () => {
   // A header present but empty is not evidence of a proxy hop, and refusing
   // it would break a legitimate caller for no gain.

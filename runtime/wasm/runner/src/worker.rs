@@ -9,7 +9,7 @@
 //! ended ('D'). It never sees a pass, a key or an address: the runner keeps
 //! them and runs the calls. When the runner goes, so does it.
 
-use crate::engine::{Job, Outcome, Port, Runtime};
+use crate::engine::{Compiled, Job, Outcome, Port, Runtime};
 use crate::ipc;
 use crate::lane::{Budget, LaneState, Lanes};
 use crate::lockdown;
@@ -29,10 +29,13 @@ use wasmtime::Module;
 /// What the runner tells a new process (its one argument, JSON).
 #[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Args {
-    /// The plugin as the runner compiled it.
+    /// The two engines as the runner compiled them (README: "Intl").
     pub plugin: PathBuf,
+    pub plugin_intl: PathBuf,
+    /// The larger of their memory images.
+    pub image: usize,
     pub epoch_ms: u64,
-    /// Memory per instance.
+    /// Memory per instance, above its engine's image.
     pub memory: usize,
     /// Instances at once.
     pub slots: u32,
@@ -61,6 +64,10 @@ pub struct RunHead {
     /// A process-level test hook (only with WASM_TEST_HOOKS).
     #[serde(default)]
     pub test: Option<String>,
+    /// Not an app's run: compile the input (a bundle's JavaScript) with this
+    /// engine ("base" or "intl") and answer its bytecode (bundle.rs).
+    #[serde(default)]
+    pub compile: Option<String>,
 }
 
 /// How a run ended, as the runner reads it.
@@ -111,7 +118,7 @@ fn end(code: i32) -> ! {
 fn start(args: &str) -> Result<()> {
     let a: Args = serde_json::from_str(args).context("the process's arguments")?;
     lockdown::early(a.parent)?;
-    let runtime = Arc::new(Runtime::new(&a.plugin, a.slots, a.memory, Duration::from_millis(a.epoch_ms))?);
+    let runtime = Arc::new(Runtime::new(&a.plugin, &a.plugin_intl, a.image, a.slots, a.memory, Duration::from_millis(a.epoch_ms))?);
     let fast = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
     let lanes = Lanes::start()?;
     // SAFETY: the runner gives this process its end of a socket pair as stdin.
@@ -222,6 +229,9 @@ fn start_run(sh: &Arc<Shared>, id: u64, payload: &[u8]) {
             test_hook(t, sh.a.parent);
         }
     }
+    if let Some(engine) = &head.compile {
+        return start_compile(sh, id, engine == "intl", input, Duration::from_millis(head.cpu_ms), head.memory);
+    }
     let Some(module) = sh.modules.lock().unwrap().get(&head.module).cloned() else {
         return sh.done(id, &Ended { error: Some(format!("module {} is not loaded", head.module)), ..Default::default() });
     };
@@ -263,6 +273,42 @@ fn start_run(sh: &Arc<Shared>, id: u64, payload: &[u8]) {
             });
         }
     }
+}
+
+/// A compile (`RunHead::compile`): its answer is 'R' with status 200 and the
+/// bytecode, or 422 and the engine's words; a trap (its time or memory
+/// limit) ends it with the error and no answer. It is nobody's request: no
+/// lane change, no app's budget.
+fn start_compile(sh: &Arc<Shared>, id: u64, intl: bool, src: Vec<u8>, cpu: Duration, memory: usize) {
+    let lane = LaneState::new(u64::MAX, Budget::new(0.0));
+    let (abort, reg) = AbortHandle::new_pair();
+    let (answers, _) = mpsc::unbounded_channel();
+    sh.runs.lock().unwrap().insert(id, RunEntry { answers, abort });
+    let rt = sh.runtime.clone();
+    let l2 = lane.clone();
+    let job = Abortable::new(async move { rt.compile(intl, &src, cpu, memory, l2).await }, reg);
+    let sh = sh.clone();
+    tokio::spawn(async move {
+        let reply = |status: u16, body: &[u8]| {
+            let mut f = format!("R{{\"s\":{status}}}\n").into_bytes();
+            f.extend_from_slice(body);
+            let _ = sh.out.send(ipc::encode(ipc::REPLY, id, &f));
+        };
+        let error = match sh.lanes.drive(job, lane.clone()).await {
+            Some(Ok(Ok(Compiled::Bytecode(b)))) => {
+                reply(200, &b);
+                None
+            }
+            Some(Ok(Ok(Compiled::Refused(why)))) => {
+                reply(422, why.as_bytes());
+                None
+            }
+            Some(Ok(Err(e))) => Some(crate::engine::describe(&e)),
+            Some(Err(_)) => Some("stopped by the runner".into()),
+            None => Some("the compile failed".into()),
+        };
+        sh.done(id, &Ended { replied: error.is_none(), error, cpu_us: lane.cpu_us(), ..Default::default() });
+    });
 }
 
 /// The warm instance `inst`, made if it has none (or its last one ended).
@@ -320,10 +366,12 @@ mod tests {
     #[test]
     fn frames_say_what_they_carry() {
         let h: RunHead = serde_json::from_str(r#"{"mod":"ab","cpu_ms":2000,"memory":67108864}"#).unwrap();
-        assert_eq!((h.module.as_str(), h.cpu_ms, h.warm, h.test), ("ab", 2000, None, None));
+        assert_eq!((h.module.as_str(), h.cpu_ms, h.warm, h.test, h.compile), ("ab", 2000, None, None, None));
+        let c: RunHead = serde_json::from_str(r#"{"mod":"","cpu_ms":10000,"memory":536870912,"compile":"intl"}"#).unwrap();
+        assert_eq!(c.compile.as_deref(), Some("intl"));
         let e: Ended = serde_json::from_str(r#"{"error":null}"#).unwrap();
         assert!(e.error.is_none() && !e.replied && e.cpu_us == 0);
-        let a = Args { plugin: "/p".into(), epoch_ms: 10, memory: 1, slots: 2, slow_after_ms: 10, cpu_share: 0.5, parent: 1, trap: false, hooks: false };
+        let a = Args { plugin: "/p".into(), plugin_intl: "/pi".into(), image: 0, epoch_ms: 10, memory: 1, slots: 2, slow_after_ms: 10, cpu_share: 0.5, parent: 1, trap: false, hooks: false };
         let back: Args = serde_json::from_str(&serde_json::to_string(&a).unwrap()).unwrap();
         assert_eq!(back.slots, 2);
     }

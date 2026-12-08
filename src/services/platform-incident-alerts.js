@@ -15,9 +15,9 @@
 //           none. "Once a day" is "no digest notification yet today" per
 //           admin, so a restart or a second sweep cannot send it twice.
 //   hour    straight away, when one kind reaches HOURLY_THRESHOLD incidents
-//           in the last hour, and at most once per kind per hour: an admin
-//           who had an hour alert for that kind in the last hour gets no
-//           second one, read or not.
+//           in the last hour (a kind in KIND_THRESHOLDS, its own line), and
+//           at most once per kind per hour: an admin who had an hour alert
+//           for that kind in the last hour gets no second one, read or not.
 //
 // Full admins only (is_admin AND NOT admin_readonly), like platform_limit:
 // the section is readable by view-only admins, but the page goes to the
@@ -44,6 +44,16 @@ const incidents = require('./platform-incidents');
 
 // One kind this many times within an hour is an alert of its own.
 const HOURLY_THRESHOLD = 5;
+// Kinds rare enough, and pressing enough, to be told of before that.
+// An app back on Node from Wasm in production: its container woke and serves
+// it, but an admin decides whether to fix what Wasm lacked or take it off the
+// list, and the next release falls back again until then.
+// A held runner roll: production's runners stay on the image they run, and
+// only an admin (a fix, or an app off the list) lets the roll go on.
+const KIND_THRESHOLDS = new Map([
+  [incidents.KINDS.WASM_FELL_BACK, 1],
+  [incidents.KINDS.WASM_ROLL_HELD, 1],
+]);
 // The digest goes out from this UTC hour (15:00 UTC is 8am in California).
 const DIGEST_HOUR_UTC = 15;
 const SWEEP_INTERVAL_MS = 5 * 60 * 1000;
@@ -92,10 +102,10 @@ function hourToken(kind, n) {
   return `hour:${kind}:${figure(n)}`;
 }
 
-/** The kinds past HOURLY_THRESHOLD in [{ kind, n }], as tokens. Pure. */
+/** The kinds at or past their line (KIND_THRESHOLDS, else `threshold`) in [{ kind, n }], as tokens. Pure. */
 function hourAlerts(counts, threshold = HOURLY_THRESHOLD) {
   return (counts || [])
-    .filter((c) => c && Number(c.n) >= threshold)
+    .filter((c) => c && Number(c.n) >= (KIND_THRESHOLDS.get(c.kind) ?? threshold))
     .map((c) => ({ kind: c.kind, n: Number(c.n), detail: hourToken(c.kind, c.n) }))
     .filter((a) => a.detail);
 }
@@ -197,6 +207,7 @@ async function sweep(pool, deps = {}) {
 
 module.exports = {
   HOURLY_THRESHOLD,
+  KIND_THRESHOLDS,
   DIGEST_HOUR_UTC,
   SWEEP_INTERVAL_MS,
   digestDue,
