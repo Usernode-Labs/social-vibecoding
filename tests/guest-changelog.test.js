@@ -73,11 +73,11 @@ test('the landing draws it at its own address, and the front page links to it', 
   assert.match(landing, /location\.pathname === CHANGELOG_PATH/);
   assert.match(landing, /\{changelogPage \? \(\s*<GuestChangelog \/>/);
   assert.match(landing, /import \{ GuestChangelog \} from '\.\.\/guest\/changelog';/);
-  // Under the two buttons, a plain underlined line, not a third pill.
-  const story = read(STORY);
-  assert.match(story, /data-landing-story-changelog=""/);
-  assert.match(story, /<a href=\{CHANGELOG_PATH\} data-landing-story-changelog=""[^>]*underline[^>]*>/);
-  assert.equal(catalog['guest.changelog.link'].text, message('auth:guest.changelog.link'));
+  // In the small print at the foot of the signed-out Home, before the legal
+  // links (version H, 8 Dec 2026): a link, not a pill.
+  const discover = read('frontend/src/features/guest/guest-discover.tsx');
+  assert.match(discover, /small=\{<a href=\{CHANGELOG_PATH\} data-landing-story-changelog="">\{t\('auth:guest\.h\.changelog'\)\}<\/a>\}/);
+  assert.equal(message('auth:guest.h.changelog'), 'Changelog');
   // The gate lets a visitor with no account open it.
   assert.match(read('src/middleware/auth.js'), /\|\| pathname === '\/changelog'/);
 });

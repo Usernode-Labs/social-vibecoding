@@ -4,14 +4,14 @@
 // (frontend/src/features/auth/landing.tsx).
 //
 //   - the pure sorting, filtering and featuring Discover does (guest-data.ts);
-//   - Discover rendered: one card for every project, each one link to the
-//     project's own page, no card locked and no button on a card; Featured
-//     and All apps the same grid; the card's picture growing into the page
-//     as it opens (card-morph.ts);
+//   - the signed-out Home rendered (version H, 8 Dec 2026; guest-home.tsx):
+//     the menu, the hero, Open apps (the signed-in Home's, one link per
+//     project to its own page, no card locked and no button on a card), How
+//     it works and the footer; the bar's search; a pinned tile's picture
+//     growing into the page as it opens (card-morph.ts);
 //   - the project page rendered: Try it or Sign in to use it, Join, counts
 //     and never a name;
-//   - the story's short version over Discover, which keeps the landing's
-//     declared checks' Continue and email line;
+//   - the hero over Open apps, which keeps the landing's declared checks;
 //   - the bar's one quiet Sign in, and the sheets titled for what a visitor
 //     tried to do.
 //
@@ -172,43 +172,35 @@ const discoverProps = (over = {}) => ({
   apps: APPS, failed: false, hero: null, primaryClass: 'pill', onOpenInside() {}, ...over,
 });
 
-test('every card opens its project\'s page, no card is locked, and each project is one card in its grid: featured first, then the most active (One Home, #6361)', () => {
+test('every card opens its project\'s page, no card is locked, and each project is one card: Featured first, then More apps (version H, 8 Dec 2026)', () => {
   const html = renderComponent(DISCOVER, 'GuestDiscover', discoverProps());
-  // The signed-out Home's Communities: Featured first, what an admin
-  // featured in its order, in the same wrapping grid as the rest (#6434);
-  // then the rest by people active, under its own heading, with the
-  // featured ones left out so each community shows once (#6584, #6597).
+  // The signed-out Home's Open apps is the signed-in Home's (features/home/
+  // open-apps.tsx): Featured first, what an admin featured in its order, as a
+  // sideways row; then More apps, the rest by people active, with the
+  // featured ones left out so each project shows once.
   assert.deepEqual([...html.matchAll(/data-guest-featured="([^"]+)"/g)].map((m) => m[1]), ['todo-list', 'game-corner']);
-  assert.deepEqual([...html.matchAll(/<article data-guest-card="([^"]+)"/g)].map((m) => m[1]), ['fresh-one']);
-  assert.ok(html.indexOf('data-home-join-featured=""') < html.indexOf('<article data-guest-card="'), 'the strip leads');
+  assert.deepEqual([...html.matchAll(/data-home-h-row="([^"]+)"/g)].map((m) => m[1]), ['fresh-one']);
+  assert.ok(html.indexOf('data-home-join-lead=') < html.indexOf('data-home-h-row='), 'the row leads');
+  assert.match(html, /<section id="guest-open-apps" data-home-join-section=""/, 'under its own id, never the signed-in Home\'s');
   // ONE link per card, its name, at the page's clean address a search
-  // engine can follow; it stretches over the whole card, so the picture and
-  // the gaps open it too, and nothing is nested in a link.
+  // engine can follow, and nothing nested in a link.
   for (const slug of ['todo-list', 'fresh-one', 'game-corner']) {
-    const card = cardOf(html, slug);
+    const card = itemOf(html, slug);
     assert.equal((card.match(/<a /g) || []).length, 1, `${slug}: one link`);
-    assert.match(card, new RegExp(`<a href="/app/${slug}" data-guest-card-link=""`));
-    assert.match(card, /after:absolute after:inset-0 after:z-\[1\] after:content-\[(?:''|&#x27;&#x27;)\]/);
+    assert.match(card, new RegExp(`<a href="/app/${slug}" class="[^"]+" data-guest-card-link=""`));
   }
   assert.doesNotMatch(html, /href="#app\//, 'no card links by fragment');
-  // A plain click on Discover stays in the page, at the fragment signing in
-  // returns to, the card's picture growing into the page; a new tab, or an
-  // address that is already a path, is the browser's.
-  const src = read(DISCOVER);
-  assert.match(src, /if \(e\.defaultPrevented \|\| e\.button !== 0 \|\| e\.metaKey \|\| e\.ctrlKey \|\| e\.shiftKey \|\| e\.altKey\) return;\s+if \(location\.pathname !== '\/'\) return;\s+e\.preventDefault\(\);\s+(?:\/\/[^\n]*\n\s+)*morph\(cardCover\(slug\), \(\) => \{ location\.hash = projectHash\(slug\); \}, \(\) => projectHero\(slug\)\);/);
-  assert.match(src, /return <a href=\{projectPath\(slug\)\} onClick=\{onClick\} \{\.\.\.rest\}>\{children\}<\/a>;/);
   assert.doesNotMatch(html, /<a [^>]*>(?:(?!<\/a>).)*<a /, 'no link inside a link');
   assert.doesNotMatch(html, /Account required|grayscale|data-icon="lock"/);
   const words = text(html);
   assert.ok(words.includes('Classic games, fresh every day.'));
   assert.ok(!words.some((w) => /^Latest change/.test(w)), 'what changed lately is the project page\'s');
   assert.ok(!words.some((w) => /^0 /.test(w)), 'no zero is printed');
-  // What a card says about itself stops at two lines (#5851): the card's
-  // own sentence, clamped by app.css, with no utility class to undo it.
-  const about = html.match(/<span class="([^"]+)" data-cm-desc="" data-guest-card-about="">/);
-  assert.ok(about, 'a card shows what it is');
-  assert.equal(about[1], 'cm-card-desc');
-  assert.match(read('public/css/app.css'), /\.cm-card-desc \{\s*display: -webkit-box;\s*-webkit-box-orient: vertical;\s*-webkit-line-clamp: 2;/);
+  // A pinned tile still opens its page in place, the picture growing into it.
+  const src = read(DISCOVER);
+  assert.match(src, /if \(e\.defaultPrevented \|\| e\.button !== 0 \|\| e\.metaKey \|\| e\.ctrlKey \|\| e\.shiftKey \|\| e\.altKey\) return;\s+if \(location\.pathname !== '\/'\) return;\s+e\.preventDefault\(\);\s+(?:\/\/[^\n]*\n\s+)*morph\(cardCover\(slug\), \(\) => \{ location\.hash = projectHash\(slug\); \}, \(\) => projectHero\(slug\)\);/);
+  assert.match(src, /return <a href=\{projectPath\(slug\)\} onClick=\{onClick\} \{\.\.\.rest\}>\{children\}<\/a>;/);
+  assert.match(src, /<OpenApps\s+apps=\{apps\}\s+all/, 'the signed-in Home\'s own section');
 });
 
 // What a card says, by its numbers (the 21 Oct 2026 review: the median
@@ -221,67 +213,48 @@ const FACT_APPS = [
   { slug: 'quiet', name: 'Quiet', member_count: 3, active_users: 4, open_votes: 0, last_merged_at: ago(60), merged_week: 0 },
 ].map((a) => ({ ...a, created_at: ago(200), requires_login: true, guest_ready: false, url: `https://${a.slug}.example`, contributors: [{}] }));
 
+// A project's item on the signed-out Home: Featured's card or a row of More apps.
+function itemOf(html, slug) {
+  const at = html.search(new RegExp(`<li class="[^"]*" data-(?:guest-featured|home-h-row)="${slug}"`));
+  assert.ok(at >= 0, slug);
+  return html.slice(at, html.indexOf('</li>', at));
+}
+
 function cardOf(html, slug) {
   const at = html.search(new RegExp(`<article data-guest-(?:card|featured)="${slug}"`));
   assert.ok(at >= 0, slug);
   return html.slice(at, html.indexOf('</article>', at));
 }
 
-test('a card is the community card: its picture, its icon, its name over the members, its sentence and this week; no pill on the picture', () => {
-  const { MIN_MEMBERS, MIN_ACTIVE } = loadTsx(DATA);
-  assert.deepEqual([MIN_MEMBERS, MIN_ACTIVE], [25, 10]);
-  const html = renderComponent(DISCOVER, 'GuestDiscover', discoverProps({ apps: FACT_APPS }));
-  const busy = cardOf(html, 'busy');
-  // The picture first, a direct child, which the card-to-page morph grows from.
-  // No picture of its own: its icon is the picture (an initial on its tile, over its tint), and the name stands alone over the members, in words.
-  assert.match(busy, /^<article data-guest-(?:card|featured)="busy"[^>]*><span class="cm-card-pic" data-cm-band="tint" data-cm-tint="[1-5]" data-guest-card-cover=""><span class="cm-band-face"><span class="cm-band-icon" data-icon="letter" aria-hidden="true">B<\/span><\/span>/);
-  assert.match(busy, /<span class="cm-card-body" data-cm-bare=""><span class="cm-card-head"><span class="cm-card-id"><a href="\/app\/busy" data-guest-card-link="" class="cm-card-name [^"]*">Busy<\/a><span class="cm-card-members" data-cm-members="">87 members<\/span>/);
-  // This week: how many were active (the directory's active_users) and how many changes went live.
-  assert.match(busy, /<span class="cm-week-in"><span>43 active<\/span><span class="cm-week-live">6 changes live this week<\/span><\/span>/);
-  assert.match(cardOf(html, 'quiet'), /<span class="cm-week-in"><span>4 active this week<\/span><\/span>/, 'nothing went live: the active alone, with its week');
-  // No pill on the picture: the count is in words beside the icon, and the link is the name alone.
-  assert.doesNotMatch(html, /data-guest-card-people/);
-  assert.doesNotMatch(html, /data-guest-card-link="" aria-label=/, 'the link is the name alone');
+test('a card says who it is and this week in words: its icon, its name over the members, its sentence, and what went live', () => {
+  const html = renderComponent(DISCOVER, 'GuestDiscover', discoverProps({ apps: FACT_APPS.map((a, i) => ({ ...a, featured: i === 0, featured_order: 1 })) }));
+  const busy = itemOf(html, 'busy');
+  // Featured's card: its cover, then the icon and the name over the members, its sentence and its week.
+  assert.match(busy, /<a href="\/app\/busy" class="home-h-fname" data-guest-card-link="">Busy<\/a><small class="home-h-row-sub">87 members<\/small>/);
+  assert.match(busy, /<span class="home-h-live" data-home-h-live="">6 changes live this week<\/span>/);
+  // A row of More apps: the name over its week, and Open, which is the row's link drawn as a word.
+  const quiet = itemOf(html, 'quiet');
+  assert.match(quiet, /data-guest-card-link="">Quiet<\/a><span class="home-h-row-sub">4 active this week<\/span>/);
+  assert.match(quiet, /<span class="home-h-open" aria-hidden="true">Open<\/span>/);
   // Votes and what changed lately are the project page's, not a card's.
   for (const slug of ['busy', 'some', 'quiet']) {
-    const words = text(cardOf(html, slug));
+    const words = text(itemOf(html, slug));
     assert.ok(!words.some((w) => /up for a vote|voted in|Updated|Latest change/.test(w)), `${slug}: ${words}`);
-    assert.doesNotMatch(cardOf(html, slug), /data-guest-card-(?:fact|activity|votes)=/);
   }
-  assert.deepEqual(text(cardOf(html, 'quiet')).slice(0, 3), ['Q', 'Quiet', '3 members'],
-    'the letter tile, then the name and the members: a visitor\'s card carries no Pin or Join (#6433)');
 });
 
-test('the cards are one grid that reflows, four across where four fit and two on a phone, and the cards look worth tapping', () => {
-  const src = read(DISCOVER);
-  assert.doesNotMatch(src, /CARD_GRID/, 'the grid is the community card\'s');
-  // One Home (#6361): Home's Communities to join draws them, signed in or out.
-  assert.match(read(JOIN), /<div className=\{GRID\} data-cm-grid="join">\s*\{list\.slice\(0, shown\)\.map\(\(app, i\) => \(\s*<Card/);
-  assert.match(read(JOIN), /const GRID = 'cm-grid px-1';/);
-  const css = read('public/css/app.css');
-  assert.match(css, /@media \(max-width: 639\.98px\) \{\s*\.cm-grid:is\(\[data-cm-grid="join"\], \[data-cm-grid="lead"\]\) \{ gap: 12px; \}[\s\S]*?\.cm-grid\[data-cm-grid="join"\] \{ grid-template-columns: repeat\(2, minmax\(0, 1fr\)\); \}/, 'two across on a phone, 12px apart');
-  assert.match(css, /@media \(min-width: 1024px\) \{ :root \{ --cm-cols: 4; \} \}/, 'four across from 1024px');
-  assert.doesNotMatch(src, /snap-x|overflow-x-auto/, 'nothing scrolls sideways');
+test('Featured is a sideways row with its arrows, More apps a sheet of rows eight to a page', () => {
   const html = renderComponent(DISCOVER, 'GuestDiscover', discoverProps());
-  const card = cardOf(html, 'todo-list');
-  const cls = card.match(/^<article[^>]* class="([^"]+)"/)[1].split(' ');
-  // Rising under a pointer (hoverOnlyWhenSupported: not on a touch screen),
-  // giving under a press, ringed for the keyboard, still for anyone who asks
-  // for less motion; its shadow under the pointer and its picture's growth
-  // are the card's own CSS.
-  for (const c of ['cm-card', 'group', 'hover:-translate-y-1', 'active:scale-[0.97]', 'has-[a:focus-visible]:outline', 'motion-reduce:hover:translate-y-0', 'motion-reduce:active:scale-100']) {
-    assert.ok(cls.includes(c), c);
-  }
-  assert.match(card, /^<article [^>]*data-cm-lift=""/);
-  assert.match(css, /\.cm-card\[data-cm-lift\]:hover \{ box-shadow: var\(--cm-edge-lift\); \}/);
-  assert.match(css, /\.cm-card\[data-cm-lift\]:hover :is\(\.cm-card-img, \.cm-band-face\) \{ transform: scale\(1\.04\); \}/, 'the picture, or the band\'s icon, grows a little');
-  // A community with no picture draws its icon as the picture on a wash of
-  // its colour (23 Nov 2026), drawn by app.css: no stock background, no blur.
-  const fresh = cardOf(html, 'fresh-one');
-  assert.match(fresh, /<span class="cm-card-pic" data-cm-band="(?:wait|tint|wash)"[^>]* data-guest-card-cover=""><span class="cm-band-face"><span class="cm-band-icon"/);
-  assert.doesNotMatch(html, /data-cm-scene|radial-gradient|blur-\[|style="background/);
-  // The arrow only shows under a pointer or keyboard focus.
-  assert.match(card, /<span aria-hidden="true" class="absolute bottom-2 end-2 [^"]*opacity-0[^"]*group-hover:opacity-100[^"]*group-has-\[a:focus-visible\]:opacity-100/);
+  assert.match(html, /<ul class="home-h-rail" data-home-join-lead="2" aria-label="Featured">/);
+  assert.match(html, /data-home-h-prev=""/);
+  assert.match(html, /data-home-h-next=""/);
+  assert.match(html, /<ul class="home-h-list" data-home-h-list="">/);
+  assert.equal(loadTsx('frontend/src/features/home/open-apps.tsx').OPEN_PAGE, 8);
+  // Its aside (the people, then Most active) is under More apps on a phone;
+  // from 860px the menu holds them and app.css hides it there.
+  assert.match(html, /class="home-h-split"/);
+  assert.match(read('public/css/app.css'), /\[data-guest-h\] \.home-h-aside \{ display: none; \}/);
+  assert.doesNotMatch(html, /blur-\[|style="background/);
 });
 
 test('a project\'s picture that cannot load falls back to the card with no picture, never a broken image', () => {
@@ -305,19 +278,18 @@ test('a visitor\'s card has no buttons at all: Try it, Join and Pin are the proj
   assert.doesNotMatch(html, /data-guest-try=/);
   assert.doesNotMatch(html, /<button[^>]*>Try it/);
   for (const slug of ['todo-list', 'game-corner', 'fresh-one']) {
-    const card = cardOf(html, slug);
+    const card = itemOf(html, slug);
     assert.deepEqual(card.match(/<button/g) || [], [], `${slug}: no button`);
     assert.doesNotMatch(card, /data-home-pin=|data-home-join=|data-guest-card-footer/);
   }
-  // The page behind the card is where a visitor joins; the card has no way
-  // to join of its own (#6433, #6609).
   assert.doesNotMatch(read(DISCOVER), /onJoin=|onIntent\?\.\(\{ kind: 'join'/);
-  // A waitlisted account is signed in: every project is still there,
-  // Featured's and the rest's, each once (#6584, #6597).
+  // A waitlisted account is signed in: every project is still there, each once.
   const signedIn = renderComponent(DISCOVER, 'GuestDiscover', discoverProps({ signedIn: true }));
-  assert.deepEqual([...signedIn.matchAll(/<article data-guest-(?:featured|card)="([^"]+)"/g)].map((m) => m[1]),
+  assert.deepEqual([...signedIn.matchAll(/data-(?:guest-featured|home-h-row)="([^"]+)"/g)].map((m) => m[1]),
     ['todo-list', 'game-corner', 'fresh-one']);
   assert.doesNotMatch(signedIn, /data-guest-join=/);
+  // Signed in, the page under the list is its own: no How it works and no way to sign up at its foot.
+  assert.doesNotMatch(signedIn, /data-guest-h-how-section|data-guest-h-foot-join/);
 });
 
 test('signed out with nothing pinned: no suggested apps and no hint line; Pinned apps is not drawn (#6433)', () => {
@@ -561,37 +533,14 @@ test('Featured is the first strip of Communities to join, signed in or out: the 
   assert.doesNotMatch(onlyFeatured, new RegExp(message('home:join.empty').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
 });
 
-test('the list is the same cards, most active first, eight at a time, more as you scroll near its end (One Home, #6361)', () => {
+test('More apps is the rest, most active first, eight to a page with the page\'s numbers', () => {
   const html = renderComponent(DISCOVER, 'GuestDiscover', discoverProps({ apps: MANY }));
   assert.deepEqual([...html.matchAll(/data-guest-featured="([^"]+)"/g)].map((m) => m[1]), [], 'nothing featured by an admin');
-  assert.deepEqual([...html.matchAll(/<article data-guest-card="([^"]+)"/g)].map((m) => m[1]),
+  assert.deepEqual([...html.matchAll(/data-home-h-row="([^"]+)"/g)].map((m) => m[1]),
     ['a01', 'a02', 'a03', 'a04', 'a05', 'a06', 'a07', 'a08'], 'in order of people active, tryable or not');
-  // No Show more: a sentinel under the cards, which the scroller's own
-  // IntersectionObserver reads: the nearest ancestor that scrolls, Home's
-  // #home-screen signed in and the landing's #auth-landing-scroll signed out.
-  // Rooted on #home-screen alone, a visitor never got past the first page.
-  assert.match(html, /data-home-join-more=""/);
-  assert.doesNotMatch(html, /data-guest-show-more=|data-guest-(?:more|row)=/);
-  const src = read(JOIN);
-  assert.match(src, /export const JOIN_PAGE = 8;/);
-  assert.match(src, /const root = scrollParent\(el\);/);
-  assert.doesNotMatch(src, /getElementById\('home-screen'\)/);
-  const { scrollParent } = loadTsx(JOIN);
-  const node = (overflowY, parent = null) => ({ overflowY, parentElement: parent });
-  const landing = node('auto');
-  const card = node('visible', node('visible', landing));
-  const saved = globalThis.getComputedStyle;
-  globalThis.getComputedStyle = (el) => ({ overflowY: el.overflowY });
-  try {
-    assert.equal(scrollParent(card), landing, 'the box that scrolls the cards');
-    assert.equal(scrollParent(node('visible', node('visible'))), null, 'else the viewport');
-  } finally {
-    if (saved) globalThis.getComputedStyle = saved; else delete globalThis.getComputedStyle;
-  }
-  assert.match(src, /setShown\(\(n\) => n \+ JOIN_PAGE\)/);
-  assert.doesNotMatch(read(DISCOVER), /CARDS_STEP|setShown\(cards\.length/);
+  assert.match(html, /<span class="home-h-range" data-home-h-range="">1–8 of 20<\/span>/);
   const catalog = JSON.parse(read('frontend/locales/en/auth.json'));
-  assert.equal(catalog['guest.more'], undefined, 'its heading went with it');
+  assert.equal(catalog['guest.more'], undefined, 'the old heading is gone');
 });
 
 test('the card grows into its project\'s page and back: a view transition with one name, skipped without support or with less motion', async () => {
@@ -674,56 +623,30 @@ test('the picture you pressed is the one that flies: the page\'s comes in at the
   assert.match(css, /::view-transition-group\(guest-hero\) \{\s+animation-duration: 0\.4s;\s+animation-timing-function: cubic-bezier\(0\.2, 0\.8, 0\.2, 1\);/);
 });
 
-test('the kinds, and the sort of the rest; what an account adds is the hero\'s, not a card in the grid', () => {
+test('the kinds, in the chips and in the menu, and the sort of the rest', () => {
   // Nothing featured, so all three cards are the list the sort orders.
   const html = renderComponent(DISCOVER, 'GuestDiscover', discoverProps({ apps: APPS.map((a) => ({ ...a, featured: false })) }));
-  assert.match(html, /aria-pressed="true"[^>]*data-home-join-kind="all"[^>]*>All</);
   assert.match(html, /data-home-join-kind="games"/);
   assert.match(html, /data-home-join-kind="tools"/);
   assert.doesNotMatch(html, /data-home-join-kind="learning"/, 'only kinds some app has');
-  // One Home (#6361): featured then the rest, and the rest ordered by the
-  // menu beside its heading (on its own line when nothing is featured). The
-  // old Discover sort control is gone.
-  assert.doesNotMatch(html, /data-guest-sort=/);
+  // The menu's Browse names the same kinds, All first and chosen, each a
+  // button that says whether it is the one chosen (from 860px it stands in
+  // for the chips, app.css).
+  assert.deepEqual([...html.matchAll(/data-guest-h-kind="([^"]+)"/g)].map((m) => m[1]), ['all', 'games', 'tools']);
+  assert.match(html, /aria-pressed="true" data-guest-h-kind="all"/);
   const sort = html.match(/<select[^>]*data-home-join-sort=""[^>]*>([\s\S]*?)<\/select>/);
   assert.ok(sort, 'the rest has a sort menu');
   assert.match(sort[0], new RegExp(`aria-label="${message('home:join.sort.label')}"`));
-  assert.deepEqual([...sort[1].matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]), ['new', 'popular', 'trending', 'played', 'hearts', 'name'],
-    'New, Popular, Most active, Most played, Most hearts and A to Z, in that order');
-  assert.match(sort[1], new RegExp(`<option value="trending" selected="">${message('home:join.sort.active')}</option>`),
-    'most active until another is picked');
-  assert.equal(message('home:join.sort.new'), 'New');
-  assert.equal(message('home:join.sort.popular'), 'Popular');
-  assert.equal(message('home:join.sort.name'), 'A to Z');
-  // The menu is drawn as one of the chips beside it (27 Nov 2026): the
-  // <select> in a `.wip-sort` box with our own chevron after it, a pill of a
-  // chip's height in the site's outline, and no browser arrow. It was the
-  // form field from Settings, the one thing on the page drawn that way.
+  assert.deepEqual([...sort[1].matchAll(/<option value="([^"]+)"/g)].map((m) => m[1]), ['trending', 'new', 'week'],
+    'the signed-in Home\'s sorts: Most active, New, Most built this week');
   assert.match(html, /<span class="wip-sort" data-home-join-sort-box=""><select[^>]*data-home-join-sort=""[^>]*>[\s\S]*?<\/select><svg[^>]*class="wip-sort-mark"[^>]*aria-hidden="true"/,
     'the select, then its chevron, in one box');
-  const appCss = read('public/css/app.css');
-  const sortRule = appCss.match(/html:root \.wip-sort > select \{[^}]*\}/);
-  assert.ok(sortRule, 'app.css draws the menu');
-  assert.match(sortRule[0], /-webkit-appearance: none;\s+appearance: none;/, 'no browser arrow');
-  assert.match(sortRule[0], /height: 2\.75rem;/, 'a chip\'s 44px');
-  assert.match(sortRule[0], /border-radius: 9999px;/, 'a pill');
-  assert.match(sortRule[0], /padding-inline: 1\.25rem 2\.5rem;/, 'room for the chevron, at the end in either reading direction');
-  assert.match(appCss, /\.wip-sort-mark \{[^}]*inset-inline-end: 1rem;[^}]*pointer-events: none;[^}]*\}/, 'a press on the chevron opens the menu');
-  assert.match(appCss, /#auth-landing-screen \[data-guest-discover\] :is\(\[data-guest-search-open\], \[data-home-join-kind\], \[data-home-join-sort\]\) \{\s+background-color: var\(--site-panel\);\s+color: var\(--site-ink\);\s+box-shadow: inset 0 0 0 1px var\(--site-line\);/,
-    'signed out it wears the chips\' panel, ink and outline');
-  assert.doesNotMatch(appCss, /#home-join-section select \{ border-radius/, 'signed in nothing squares its corners: it is pressed, so it is a pill');
   // One card is nothing to order: the menu is not drawn.
   const one = renderComponent(DISCOVER, 'GuestDiscover', discoverProps({ apps: APPS.filter((a) => a.slug === 'fresh-one') }));
   assert.doesNotMatch(one, /data-home-join-sort=/, 'one card, no sort');
-  // The "Want to join in?" card is gone (Evan, 22 Oct 2026): it said what
-  // the hero says, with a second way in, partway down the grid.
+  // The page shares one choice of kind between the menu and the chips.
+  assert.match(read(DISCOVER), /kind=\{kind\}\s+onKind=\{setKind\}/);
   assert.doesNotMatch(html, /data-guest-join=|data-guest-join-continue=/);
-  const src = read(DISCOVER);
-  assert.doesNotMatch(src, /function JoinIn|joinDismissed|auth:guest\.join\.(title|waitlist|signUp|notNow)/);
-  const catalog = JSON.parse(read('frontend/locales/en/auth.json'));
-  for (const id of ['guest.join.title', 'guest.join.waitlist', 'guest.join.signUp', 'guest.join.notNow']) {
-    assert.equal(catalog[id], undefined, `${id} went with the card`);
-  }
 });
 
 test('while the directory loads, placeholders; when it cannot be read, a line and Try again', () => {
@@ -924,114 +847,51 @@ test('Top contributors on the signed-out page: the hub\'s list and rules, This m
 
 // ─── the story's short version ────────────────────────────────────
 
-test('the short story heads Discover: the headline, the Wikipedia line on two lines, and two buttons, Explore apps and the door to private communities', () => {
-  const html = renderComponent(STORY, 'Story', { compact: true, primaryClass: 'pill', onStart() {}, onSignIn() {} });
+test('version H\'s hero heads the signed-out Home: the headline, its sentence, Build an app with the door to private communities, Explore apps, and the month', () => {
+  const HOME = 'frontend/src/features/guest/guest-home.tsx';
+  const html = renderComponent(HOME, 'GuestHero', { apps: [], month: null, onStart() {} });
   assert.deepEqual(text(html), [
-    'Welcome to Homeroom',
-    'The app library anyone can edit',
-    // Two sentences, a line each.
-    'Community apps you can build together.', 'Like Wikipedia, but for software.',
+    'Apps you build together',
+    message('auth:guest.h.sub'),
+    'Build an app',
+    'Just for your group?', 'Make it private →',
     'Explore apps',
-    'How it works for private communities',
-    // Under the two buttons (request #7268): the door to the public changelog.
-    'See what changed lately in the Changelog',
+    'No account needed',
   ]);
-  assert.equal(message('auth:guest.hero.headline'), 'The app library anyone can edit');
-  assert.equal(message('auth:guest.hero.explore'), 'Explore apps');
-  assert.equal(message('auth:guest.hero.privateHow'), 'How it works for private communities');
-  assert.match(html, /data-landing-story="" data-landing-story-compact=""/);
-  // DREA'S HERO (17 Nov 2026), in the website's look: clouds edge to edge, one
-  // white window on them with no strip of dots, the headline in the hero's
-  // own lighter serif, and its line as two centred lines. Every colour is
-  // one of the look's variables (public/css/app.css), so the short story
-  // names no colour of the app's palette and no dark class.
-  assert.match(html, /<div data-landing-story="" data-landing-story-compact="" class="site-band site-clouds \[--band:var\(--site-sky\)\] [^"]*"><div data-landing-story-window="" class="border border-\[color:var\(--site-line\)\] bg-\[var\(--site-panel\)\] [^"]*"><div class="[^"]*\bitems-center\b[^"]*\btext-center\b[^"]*">/);
-  assert.match(html, /<h1 class="font-\[family-name:var\(--site-display\)\] font-normal [^"]*">The app library anyone can edit<\/h1>/);
-  assert.match(html, /<p class="[^"]*"><span class="block">Community apps you can build together\.<\/span> <span class="block">Like Wikipedia, but for software\.<\/span><\/p>/);
-  // No numbered points and no closing line: they stood between a visitor
-  // and the apps.
-  assert.doesNotMatch(html, /<ol|<li |data-landing-story-points|data-landing-story-next/);
-  const css = read('public/css/app.css');
-  {
-    const src = read(STORY);
-    const compact = src.slice(src.indexOf('if (compact) {'), src.indexOf('const s = fitStyle(fit);'));
-    assert.doesNotMatch(compact, /\b(?:text|bg|border|shadow)-(?:zinc|violet|white|black)\b/);
-    assert.doesNotMatch(compact, /\bdark:/);
-    for (const name of new Set([...compact.matchAll(/var\((--site-[a-z-]+)\)/g)].map((m) => m[1]))) {
-      assert.match(css, new RegExp(`#auth-landing-screen \\{[^}]*${name}:`), `${name} is declared`);
-    }
+  assert.match(html, /<section data-landing-story="" data-landing-story-compact="" data-guest-h-hero="" class="gh-hero" aria-labelledby="gh-hero-title">/);
+  assert.match(html, /<h1 id="gh-hero-title" class="gh-hero-title">Apps you build together<\/h1>/);
+  // Build an app is the one way to make an account here; Explore apps
+  // scrolls to Open apps, and the private door is a link.
+  assert.match(html, /<button type="button" class="gh-pill gh-pill-sun" data-landing-story-start=""><svg class="gh-pill-plus"[^>]*>.*?<\/svg>Build an app<\/button><a href="\/communities" class="gh-hero-small" data-landing-story-private=""><span class="gh-hero-ask">Just for your group\?<br\/><\/span><u>Make it private →<\/u><\/a>/);
+  assert.match(html, /<svg class="gh-sparkle"[^>]*aria-hidden="true">/);
+  assert.match(html, /<button type="button" class="gh-pill gh-pill-white" data-landing-story-explore="">Explore apps<\/button>/);
+  assert.deepEqual([...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map((m) => m[1]), ['/communities']);
+  assert.match(read(HOME), /onClick=\{\(\) => scrollToPart\(GUEST_APPS_ID\)\}/);
+  assert.doesNotMatch(html, /data-landing-story-month/, 'no figures until the read brings them');
+  // THIS MONTH, once the read has it: one pill over the headline.
+  const lived = renderComponent(HOME, 'GuestHero', { apps: [], month: { changes: 1409, contributors: 87 }, onStart() {} });
+  assert.match(lived, /<span class="gh-stat" data-landing-story-month=""><i aria-hidden="true"><\/i><span><strong>1,409<\/strong> changes · <strong>87<\/strong> contributors this month<\/span><\/span>/);
+  const one = renderComponent(HOME, 'GuestHero', { apps: [], month: { changes: 1, contributors: 1 }, onStart() {} });
+  assert.match(one, /<strong>1<\/strong> change · <strong>1<\/strong> contributor/);
+  // The wheel of apps beside the words, from five apps: the featured ones
+  // first; one with no picture is a pastel card with its icon. For the eye only.
+  const four = ['a', 'b', 'c', 'd'].map((slug, i) => ({ slug, name: slug.toUpperCase(), featured: true, featured_order: i + 1, illustration_url: i ? null : '/p.webp' }));
+  assert.doesNotMatch(renderComponent(HOME, 'GuestHero', { apps: four, month: null, onStart() {} }), /gh-deck/, 'too few for a wheel');
+  const apps = [...four, { slug: 'e', name: 'E', featured: true, featured_order: 5, illustration_url: null }];
+  const deck = renderComponent(HOME, 'GuestHero', { apps, month: null, onStart() {} });
+  assert.match(deck, /<div class="gh-deck"><div class="gh-wheel" aria-hidden="true">/);
+  assert.equal([...deck.matchAll(/class="gh-wheel-card"/g)].length, 5);
+  assert.equal([...deck.matchAll(/class="gh-wheel-plain"/g)].length, 4);
+  assert.match(read(HOME), /const still = reducedMotion\(\);/, 'a still wheel under reduced motion');
+  assert.match(read('public/css/app.css'), /@media \(min-width: 860px\) \{\s+\.gh-deck \{ display: block;/, 'from 860px; under the words where the hero wraps');
+  for (const file of ['sky.webp']) {
+    assert.ok(fs.existsSync(path.join(__dirname, '..', 'public/brand/bg', file)), `${file} ships with the shell`);
   }
-  // The clouds are a picture behind the band, as wide as the usable page.
-  // At night (the dark shell) the band is a dark sky with stars in their
-  // place, two tiles of small dots over a deep blue: no second picture.
-  assert.match(css, /\n#auth-landing-screen \.site-clouds::before \{[^}]*width: var\(--platform-usable-w\);[^}]*background: var\(--site-sky\) url\('\/brand\/sky\.webp'\) center \/ cover no-repeat;\s+\}/);
-  const night = css.match(/\.dark #auth-landing-screen \.site-clouds::before \{[^}]*\}/);
-  assert.ok(night, 'the dark shell has its own sky');
-  assert.equal([...night[0].matchAll(/radial-gradient\(/g)].length, 19, 'ten stars on one tile and nine on another');
-  assert.match(night[0], /linear-gradient\(180deg, #050d1c 0%, #0b1f43 100%\);\s+background-size: (?:520px 360px, ){10}(?:730px 410px, ){9}auto;/);
-  assert.doesNotMatch(night[0], /url\(/);
-  // The hero's face is vendored, never fetched from another origin.
-  assert.match(css, /--site-display: 'Source Serif 4', 'Young Serif', Georgia, 'Times New Roman', serif;/);
-  assert.match(css, /@font-face \{\s+font-family: 'Source Serif 4';\s+src: url\('\/fonts\/source-serif-4\/source-serif-4-latin-opsz-normal\.woff2'\) format\('woff2'\);/);
-  assert.ok(fs.existsSync(path.join(__dirname, '..', 'public/fonts/source-serif-4/source-serif-4-latin-opsz-normal.woff2')));
-  assert.match(read('public/fonts/source-serif-4/LICENSE.txt'), /SIL Open Font License/, 'the OFL travels with the font');
-  // "Welcome to Homeroom" is a wide screen's: on a phone the wordmark is
-  // directly above the headline.
-  assert.match(html, /<div class="[^"]* hidden md:block lg:hidden">Welcome to Homeroom<\/div><h1 /);
-  // A SHORTER HERO ON A COMPUTER (27 Nov 2026): from lg the label goes too,
-  // the headline is 54px from xl, there is less room over the words and
-  // under the buttons, and both pictures and "This month" are a size smaller.
-  assert.match(html, /<div class="flex min-w-0 flex-col items-center [^"]* lg:pt-7 lg:pb-\[72px\]">/);
-  assert.match(html, /<h1 class="[^"]*md:text-\[50px\] md:leading-\[54px\] xl:text-\[54px\] xl:leading-\[58px\] md:mt-4 lg:mt-0">/);
-  assert.match(html, /<div class="hidden min-w-0 py-4 ps-6 pe-8 lg:block xl:pe-10" aria-hidden="true"><img src="\/brand\/landing-communities\.webp"[^>]*class="mx-auto h-auto w-full max-w-\[500px\]"/);
-  assert.match(html, /<img src="\/brand\/landing-people\.webp"[^>]*class="h-auto w-\[280px\] max-w-full shrink-0"/);
-  assert.match(read(STORY), /data-landing-story-month="" className="w-full max-w-\[460px\] lg:max-w-\[400px\] border/);
-  // TWO THINGS TO PRESS, and neither makes an account (the bar's one button
-  // does): Explore apps brings the list under the hero to the top, and the
-  // other is the door to the page about private communities.
-  assert.equal([...html.matchAll(/<button /g)].length, 1);
-  assert.match(html, /<div data-landing-story-actions="" class="[^"]*"><button type="button" data-landing-story-explore="" class="[^"]*bg-\[var\(--site-sun\)\][^"]*">Explore apps<\/button><a href="\/communities" data-landing-story-private="" class="[^"]*bg-\[var\(--site-panel\)\][^"]*">How it works for private communities<\/a><\/div>/);
-  assert.match(read(STORY), /let next = event\.currentTarget\.closest\('\[data-landing-story\]'\)\?\.nextElementSibling as HTMLElement \| null;/);
-  assert.match(read(STORY), /next\.scrollIntoView\(\{ behavior: calm \? 'auto' : 'smooth', block: 'start' \}\);/);
-  assert.doesNotMatch(html, /data-landing-story-join|data-landing-story-start|data-landing-story-how|data-landing-story-signin/);
-  assert.doesNotMatch(read(STORY), /data-landing-story-join|noteSignUpFrom\('hero'\)/);
-  assert.doesNotMatch(read(LANDING), /data-landing-story-sign-up/);
-  assert.deepEqual([...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map((m) => m[1]), ['/communities', '/changelog']);
-  // Under them, a plain underlined line, not a third pill (request #7268).
-  assert.match(html, /<a href="\/changelog" data-landing-story-changelog="" class="[^"]*underline[^"]*">See what changed lately in the Changelog<\/a>/);
-  assert.equal(loadTsx(STORY).COMMUNITIES_PATH, '/communities');
-  // The pictures, for the eye only: the communities page beside the words
-  // from lg, and from md the people on the window's bottom edge. No figures
-  // until the directory's read has brought them.
-  assert.match(html, /<div class="hidden [^"]*\blg:block\b[^"]*" aria-hidden="true"><img src="\/brand\/landing-communities\.webp" alt=""/);
-  assert.match(html, /<div class="relative z-10 -mt-16 hidden [^"]*\bmd:grid\b[^"]*"><div class="[^"]*"><img src="\/brand\/landing-people\.webp" alt=""/);
-  // (The renderer also emits a preload for each picture ahead of the markup.)
-  assert.ok(html.indexOf('<h1') < html.lastIndexOf('/brand/landing-communities.webp'), 'the words first, the pictures after');
-  for (const file of ['landing-communities.webp', 'landing-people.webp', 'sky.webp']) {
-    assert.ok(fs.existsSync(path.join(__dirname, '..', 'public/brand', file)), `${file} ships with the shell`);
-  }
-  assert.doesNotMatch(html, /data-landing-story-month/);
-  assert.doesNotMatch(html, new RegExp(message('auth:guest.hero.month.title')));
-
-  // THIS MONTH: the changes that went live across the public apps and the
-  // people who made them, once the read has them. A yellow window on the
-  // clouds beside the people from md; on a phone one line under the
-  // Wikipedia line.
-  const lived = renderComponent(STORY, 'Story', { compact: true, primaryClass: 'pill', onStart() {}, month: { changes: 1409, contributors: 87 } });
-  assert.equal([...lived.matchAll(/data-landing-story-month=""/g)].length, 2);
-  assert.match(lived, /<p data-landing-story-month="" class="[^"]*\bmd:hidden\b[^"]*"><span>This month<\/span><span><strong class="font-semibold [^"]*">1,409<\/strong> changes<\/span><span><strong class="font-semibold [^"]*">87<\/strong> contributors<\/span><\/p>/);
-  // …drawn as one of the site's little windows: a sun window whose strip has
-  // its three dots and the title, the two figures large over their words.
-  assert.match(lived, /<div data-landing-story-month="" class="[^"]*bg-\[var\(--site-sun\)\][^"]*"><div class="[^"]*"><span class="flex gap-1\.5" aria-hidden="true">(?:<span class="[^"]*"><\/span>){3}<\/span>This month<\/div><div class="p-3"><div class="grid grid-cols-2 [^"]*"><p class="[^"]*\buppercase\b[^"]*"><strong class="[^"]*">1,409<\/strong> changes<\/p><p class="[^"]*\buppercase\b[^"]*"><strong class="[^"]*">87<\/strong> contributors<\/p><\/div><\/div><\/div>/);
-  // One of each is said in the singular.
-  const one = renderComponent(STORY, 'Story', { compact: true, primaryClass: 'pill', onStart() {}, month: { changes: 1, contributors: 1 } });
-  assert.match(one, />1<\/strong> change<\/span>/);
-  assert.match(one, />1<\/strong> contributor<\/span>/);
 
   // The landing hands it the figures that ride beside the directory, and
   // reads them off the payload in one place: nothing for a month with no
   // change in it, a missing object, or figures that are not numbers.
-  assert.match(read(LANDING), /<Story\s+compact\s+primaryClass=\{PRIMARY_PILL\}\s+welcomeEmail=\{releaseEmail\}\s+month=\{month\}/);
+  assert.match(read(LANDING), /<GuestHero apps=\{apps\} month=\{month\} welcomeEmail=\{releaseEmail\} onStart=\{startFromHome\} \/>/);
   assert.match(read(LANDING), /show\.month\?\.\(monthActivityOf\(data\)\);/);
   const { monthActivityOf } = loadTsx(LANDING);
   assert.deepEqual(monthActivityOf({ apps: [], month: { changes: 1409, contributors: 87 } }), { changes: 1409, contributors: 87 });
@@ -1041,33 +901,36 @@ test('the short story heads Discover: the headline, the Wikipedia line on two li
   assert.equal(monthActivityOf({ month: { changes: 'many', contributors: 3 } }), null);
   assert.equal(monthActivityOf(null), null);
 
-  // THE BAR'S BUTTON IS THE ONE WAY TO MAKE AN ACCOUNT, and says what
-  // pressing it does from the one switch, Admin › Waitlist's (#6633): the
-  // public options' `waitlist_enabled`, and the waitlist's words until they
-  // arrive, so the first paint is what the prerendered document says.
+  // THE BAR'S BUTTON says what pressing it does from the one switch,
+  // Admin › Waitlist's (#6633): the public options' `waitlist_enabled`, and
+  // the waitlist's words until they arrive.
   assert.match(read(LANDING), /\{accountsWait \? t\('auth:guest\.hero\.joinWaitlist'\) : t\('auth:guest\.header\.signUp'\)\}/);
   assert.equal(message('auth:guest.hero.joinWaitlist'), 'Join the waitlist');
   assert.equal(message('auth:guest.header.signUp'), 'Sign up');
   assert.match(read(LANDING), /const accountsWait = newAccountsWait\(waitlistPayload\);/);
-  assert.doesNotMatch(read(LANDING), /waitlist=\{NEW_ACCOUNTS_WAIT\}/);
   const { NEW_ACCOUNTS_WAIT, newAccountsWait } = loadTsx(DATA);
   assert.equal(NEW_ACCOUNTS_WAIT, true);
   assert.equal(newAccountsWait(null), true, 'until the options arrive');
   assert.equal(newAccountsWait({}), true, 'an older server');
   assert.equal(newAccountsWait({ waitlist_enabled: true }), true);
   assert.equal(newAccountsWait({ waitlist_enabled: false }), false, 'only an explicit off');
-  // The page about private communities and the email step read the same
-  // switch (one `waitlist` reader here: that page; the looks' frame went
-  // with the looks, 26 Nov 2026).
   assert.equal([...read(LANDING).matchAll(/waitlist=\{accountsWait\}/g)].length, 1);
   assert.match(read(LANDING), /<GuestCommunities waitlist=\{accountsWait\} onStart=\{\(\) => setSheet\('start'\)\} \/>/);
-  // The sign-in sheet's email step, the one sign-in, names no waitlist at all.
   assert.doesNotMatch(message('auth:signInSheet.email.lead'), /waitlist/i);
   assert.doesNotMatch(read(LANDING), /<GuestDiscover[^>]*\bwaitlist=/, 'the card that read it is gone');
-  // No examples: the real apps follow it.
-  assert.doesNotMatch(html, /For example/);
-  // Nothing to fit, so no steps: the layout effect leaves it alone.
-  assert.match(read(STORY), /if \(!story \|\| !foot \|\| !story\.offsetHeight\) return;\s+if \(compact\) return;/);
+
+  // UNDER OPEN APPS: the Wikipedia line, then How it works as its demo (a
+  // drawn window, its caption and four parts; four cards on a phone), which
+  // the bar's and the menu's How it works scroll to.
+  const how = renderComponent(HOME, 'GuestHow', {});
+  assert.match(how, /<p class="gh-wiki-words">Like Wikipedia, but for <span class="gh-wiki-app">apps<\/span>\.<\/p>/);
+  assert.match(how, /<section id="guest-how" class="gh-how" aria-labelledby="gh-how-title"/);
+  assert.match(how, /<a href="\/communities" class="gh-how-link">Private communities work the same way →<\/a>/);
+  assert.match(how, /<div class="gh-demo" data-guest-h-demo="">/);
+  assert.equal([...how.matchAll(/class="gh-demo-part"/g)].length, 4);
+  assert.equal([...how.matchAll(/<figure class="gh-dc gh-dc-\d"/g)].length, 4);
+  assert.match(read('frontend/src/features/guest/guest-demo.tsx'), /reducedMotion\(\)/, 'still under reduced motion');
+  assert.match(read(LANDING), /data-guest-h-bar-how=""[^>]*onClick=\{\(\) => scrollToPart\(GUEST_HOW_ID\)\}/);
 });
 
 test('inside the Homeroom app the full story stays the front door, with Look around first to Discover', () => {
@@ -1224,79 +1087,59 @@ test('a project page\'s sheets are titled for what the visitor tried, and come b
   assert.match(src, /returnTo=\{signInReturnTo\(rememberedLink\(\), `\/\$\{projectHash\(intent\.app\.slug\)\}`\)\}/);
 });
 
-test('the landing\'s declared checks hold Discover and the bar\'s Sign in, folded into the story\'s own', () => {
+test('the landing\'s declared checks hold Discover and the bar\'s Sign in, folded into the hero\'s own', () => {
   const manifest = JSON.parse(read('dapp.json'));
-  const story = manifest.tests.find((t) => t.name === 'Landing tells the story and asks people to get started (first session)');
+  const story = manifest.tests.find((t) => /^Landing tells the story and asks people to get started \(first session/.test(t.name));
   assert.ok(story, 'the check keeps its name, so it keeps gating');
   assert.equal(story.path, '/?shot=anon#landing');
   assert.match(story.expectSelector, /#landing-header \[data-landing-sign-in\]:not\(\.hidden\)/);
-  assert.match(story.expectSelector, /\[data-guest-discover\] \[data-landing-story\] h1$/);
-  assert.equal(story.expectText, 'The app library anyone can edit');
-  // The bar's Sign in and its one filled button, and under the short story
-  // two things to press: Explore apps, and the door to the page about
-  // private communities.
+  assert.match(story.expectSelector, /\[data-guest-discover\] \[data-landing-story\]\[data-guest-h-hero\] h1$/);
+  assert.equal(story.expectText, message('auth:guest.h.headline'));
+  // The bar's Sign in and its one filled button, and in the hero Explore
+  // apps and the door to the page about private communities.
   const one = manifest.tests.find((t) => /^Landing has Sign in and one filled button in its bar, and under the story Explore apps and the door to private communities/.test(t.name));
   assert.ok(one);
-  assert.match(one.expectSelector, /:has\(#landing-header button\[data-landing-sign-up\]\):has\(\[data-landing-story-explore\] \+ a\[data-landing-story-private\]\[href="\/communities"\]\) #landing-header \[data-landing-sign-in\]:not\(\.hidden\)$/);
-  // Under the runner's selector cap (`MAX_TEST_SELECTOR_LEN`).
+  assert.match(one.expectSelector, /:has\(#landing-header button\[data-landing-sign-up\]\):has\(\[data-landing-story-explore\]\):has\(a\[data-landing-story-private\]\[href="\/communities"\]\) #landing-header \[data-landing-sign-in\]:not\(\.hidden\)$/);
   assert.ok(one.expectSelector.length <= 256);
-  // And the page behind that door, at its own address, in Discover's place.
   const groups = manifest.tests.find((t) => t.path === '/communities?shot=anon');
   assert.ok(groups, 'the page about private communities has a declared check');
   assert.match(groups.expectSelector, /^#auth-landing-screen:not\(\.hidden\):not\(:has\(\[data-guest-discover\]\)\) \[data-guest-groups\]:has\(\[data-guest-groups-demo\]\):has\(button\[data-guest-groups-start\]\)/);
   assert.equal(groups.expectText, 'You or the group');
 });
 
-// ─── the search, behind a button ──────────────────────────────────
+// ─── the search, in the bar ───────────────────────────────────────
 
-test('the search is put away until its button is pressed, and stays in the document for the check that asks for it', () => {
-  const html = renderComponent(DISCOVER, 'GuestDiscover', discoverProps());
-  // At rest: the field is in the document and hidden, with the whole stack
-  // it heads (this device has pinned nothing), and the round button rides
-  // the Communities heading.
-  assert.match(html, /<div class="hidden"><label class="flex h-11 items-center gap-2 rounded-\[14px\] bg-white ps-3\.5 [^"]* hidden">/);
-  assert.match(html, /<input type="search" data-guest-search="" /);
-  assert.match(html, /<h2 class="home-area-label [^"]*"><span [^>]*>Communities<\/span><button type="button" data-guest-search-open="" aria-expanded="false" aria-label="Search apps and communities" title="Search apps and communities" class="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white /);
-  // The field's own × puts it away again.
-  assert.match(html, /<button type="button" data-guest-search-close="" aria-label="Close search" title="Close search" class="flex h-11 w-11 shrink-0 /);
-  const src = read(DISCOVER);
-  assert.match(src, /const searchShown = searchOpen \|\| !!query;/, 'a search kept on the history entry shows the field with it');
-  assert.match(src, /const openSearch = \(\) => \{ focusSearch\.current = true; setSearchOpen\(true\); \};/);
-  assert.match(src, /const closeSearch = \(\) => \{ changeQuery\(''\); setSearchOpen\(false\); \};/);
-  assert.match(src, /onKeyDown=\{\(e\) => \{ if \(e\.key === 'Escape'\) closeSearch\(\); \}\}/);
-  assert.match(src, /headingAction=\{searchShown \? null : \(/, 'one control at a time: the button, or the field with its ×');
-  // The signed-in Home draws the same section with no button: its own search
-  // leads the page.
-  assert.match(read(JOIN), /<SectionHeading action=\{headingAction\}>\{heading\}<\/SectionHeading>/);
-  assert.doesNotMatch(read('frontend/src/features/home/home-join.tsx'), /headingAction/);
-  // The declared check that asks whether this Home can be searched still
-  // finds the field.
+test('the search is in the bar: a field from 768px, a button on a phone that opens it, and its × puts it away', () => {
+  const HOME = 'frontend/src/features/guest/guest-home.tsx';
+  const html = renderComponent(HOME, 'GuestBarSearch', { query: '', onQuery() {}, open: false, onOpen() {} });
+  assert.match(html, /^<label class="gh-search" data-guest-h-search="">/);
+  assert.match(html, /<input type="search" data-guest-search="" placeholder="Search apps and communities" aria-label="Search apps and communities" value=""\/>/);
+  assert.match(html, /<button type="button" class="gh-search-close" aria-label="Close search">/);
+  assert.match(html, /<button type="button" class="gh-search-find" data-guest-search-open="" aria-label="Search">/);
+  // Open, or holding words, the field is marked so (a phone then draws it over the bar).
+  assert.match(renderComponent(HOME, 'GuestBarSearch', { query: 'x', onQuery() {}, open: false, onOpen() {} }), /data-guest-h-search="" data-open=""/);
+  const src = read(HOME);
+  assert.match(src, /const close = \(\) => \{ onQuery\(''\); onOpen\(false\); \};/);
+  assert.match(src, /onKeyDown=\{\(e\) => \{ if \(e\.key === 'Escape'\) close\(\); \}\}/);
+  // The landing draws it in its bar on the signed-out Home only, and hands its words to the list.
+  const landing = read(LANDING);
+  assert.match(landing, /\{guestHome \? \(\s+<GuestBarSearch query=\{guestQuery\} onQuery=\{changeGuestQuery\}/);
+  assert.match(landing, /query=\{guestHome \? guestQuery : ''\}/);
+  // The declared check that asks whether this Home can be searched finds the field in the bar.
   const manifest = JSON.parse(read('dapp.json'));
-  assert.ok(manifest.tests.some((t) => /\[data-guest-discover\]:has\(\[data-guest-search\]\)/.test(t.expectSelector || '')));
+  assert.ok(manifest.tests.some((t) => /:has\(#landing-header \[data-guest-search\]\) \[data-guest-discover\]/.test(t.expectSelector || '')));
 });
 
 test('a visitor\'s search that matches nothing says so, rather than leaving the page blank (visual audit, Nov 2026)', () => {
-  // The list is the visitor's whole page under the search, and it drew
-  // nothing for a search with no matches: the heading, filters and cards
-  // went and nothing took their place. Signed-in Home answers that itself,
-  // so the list stays empty unless it is handed a line to draw.
-  const { CommunitiesToJoin } = loadTsx(JOIN);
-  const { renderToHtml, createElement } = require('./lib/render-tsx');
-  const line = () => createElement('p', { 'data-guest-empty': '' }, 'none');
-  const draw = (over = {}) => renderToHtml(createElement(CommunitiesToJoin, {
-    apps: APPS, exclude: new Set(), signedIn: false, query: 'zzzzqqq', ...over,
-  }));
-  assert.equal(draw(), '', 'with no line given, still nothing');
-  assert.equal(draw({ emptyLine: line() }), '<p data-guest-empty="">none</p>');
-  assert.match(draw({ query: 'o', emptyLine: line() }), /data-guest-card=/, 'a search with matches draws them');
-  assert.doesNotMatch(draw({ query: 'o', emptyLine: line() }), /data-guest-empty/, 'and not the line');
-  // The visitor's page hands it the catalog's own line for this case.
-  const src = read(DISCOVER);
-  assert.match(src, /emptyLine=\{\(\s*<p data-guest-empty="" role="status" className="[^"]*">\s*\{t\('auth:guest\.empty'\)\}\s*<\/p>\s*\)\}/);
-  assert.equal(message('auth:guest.empty'), 'No apps match that yet.');
-  assert.doesNotMatch(read('frontend/src/features/home/home-join.tsx'), /emptyLine/, 'Home keeps its own answer');
+  const none = renderComponent(DISCOVER, 'GuestDiscover', discoverProps({ query: 'zzzzqqq' }));
+  assert.match(none, /<p class="home-h-none" data-home-h-none="">/);
+  assert.ok(text(none).includes(message('home:open.none')));
+  assert.doesNotMatch(none, /data-home-h-row=|data-guest-featured=/);
+  const some = renderComponent(DISCOVER, 'GuestDiscover', discoverProps({ query: 'fresh' }));
+  assert.match(some, /data-home-h-row="fresh-one"/, 'a search with matches draws them');
+  assert.doesNotMatch(some, /data-home-h-none/);
+  assert.doesNotMatch(some, /data-guest-featured=/, 'no Featured while searching');
 });
-
 
 test('guest directory searches belong to their history entry and preserve other navigation state (#6507)', () => {
   const { guestSearchFrom, withGuestSearch } = loadTsx('frontend/src/features/guest/search-history.ts');
@@ -1306,10 +1149,11 @@ test('guest directory searches belong to their history entry and preserve other 
   assert.equal(guestSearchFrom(withGuestSearch(state, '')), '');
   assert.equal(guestSearchFrom(withGuestSearch(null, 'x'.repeat(1001))), '');
   for (const invalid of [null, 7, 'garden', { homeroomGuestSearch: 7 }]) assert.equal(guestSearchFrom(invalid), '');
-  const src = read(DISCOVER);
-  assert.match(src, /useState\(''\)/, 'first render remains the empty prerender');
+  // The bar's search lives on the landing now (version H), with the same rules.
+  const src = read(LANDING);
+  assert.match(src, /const \[guestQuery, setGuestQuery\] = useState\(''\);/, 'first render remains the empty prerender');
   assert.match(src, /addEventListener\('popstate', restore\)/);
-  assert.match(src, /replaceState\(withGuestSearch\(window.history.state, value\), ''\)/);
+  assert.match(src, /replaceState\(withGuestSearch\(window\.history\.state, value\), ''\)/);
 });
 
 // ─── project-card.tsx and visitor-view.tsx ───────────────────────
@@ -1351,24 +1195,18 @@ test('See what visitors see: the visitor\'s own page under a bar with the way ba
   assert.equal(message('project:visitorView.inert'), 'Visitors are asked to sign in here');
 });
 
-test('the list wears the website\'s look signed out only: repainted by its own hooks under the landing, its classes left alone', () => {
+test('the website\'s look is the private page\'s and the bar\'s: repainted by its own hooks under the landing; the signed-out Home wears version H', () => {
   const css = read('public/css/app.css');
   const a = css.indexOf("/* ── THE WEBSITE'S LOOK ON THE SIGNED-OUT PAGES");
-  // With the landing's own rules, between its two marks.
   const b = css.indexOf("/* the website's look on the signed-out pages: end */");
   assert.ok(a > 0 && b > a, 'the block sits between its two marks');
   const block = css.slice(a, b);
-  // A band's colour runs edge to edge as a border image let out to the
-  // sides, never as a viewport-sized shadow; its reach is the usable box's
-  // width, the one width the sheet reads (tests/usable-box.test.js).
   assert.match(block, /#auth-landing-screen \.site-band \{\s+background-color: var\(--band\);\s+border-image: conic-gradient\(var\(--band\) 0 0\) fill 0 \/ 0 \/ 0 var\(--platform-usable-w\);\s+\}/);
   assert.doesNotMatch(block, /100v(?:w|max)/);
-  // Every rule of the block is under the landing's root (or names it), so
-  // the same chips and cards on the signed-in Home are untouched.
+  // Every rule of the block is under the landing's root (or names it).
   const selectors = [...block.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/(^|\})\s*([^{}@]+)\{/g)].map((m) => m[2].trim()).filter(Boolean);
   assert.ok(selectors.length > 15);
   for (const selector of selectors) {
-    // Split a selector list on its own commas, not on those inside :is().
     let depth = 0;
     let part = '';
     const parts = [];
@@ -1380,31 +1218,22 @@ test('the list wears the website\'s look signed out only: repainted by its own h
     parts.push(part);
     for (const one of parts) assert.match(one, /#auth-landing-screen/, one.trim());
   }
-  // The heading is a title in the serif; the search and the chips are
-  // outlined and the chosen chip is ink; a card is a white face on an ink
-  // outline with its name in the serif.
-  assert.match(block, /\[data-home-join-section\] > \.home-area-label > span:first-child \{\s+font-family: var\(--site-serif\);/);
-  assert.match(block, /:is\(\[data-guest-search-open\], \[data-home-join-kind\], \[data-home-join-sort\]\) \{\s+background-color: var\(--site-panel\);\s+color: var\(--site-ink\);\s+box-shadow: inset 0 0 0 1px var\(--site-line\);/);
-  assert.match(block, /\[data-home-join-kind\]\[aria-pressed="true"\] \{\s+background-color: var\(--site-chosen\);\s+color: var\(--site-chosen-ink\);/);
-  // The card is the community card in the site's colours: its tokens, an ink outline, the name in the serif.
-  assert.match(block, /#auth-landing-screen \[data-guest-discover\] \{\s+--cm-bg: var\(--site-panel\);\s+--cm-radius: 14px;\s+--cm-edge: 0 2px 0 var\(--site-line\);/);
-  assert.match(block, /#auth-landing-screen \[data-guest-discover\] \.cm-card \{\s+border: 1px solid var\(--site-line\);/);
-  assert.match(block, /\[data-guest-card-link\] \{\s+font-family: var\(--site-serif\);/);
-  // The bar's button is the secondary pill on every signed-out page: the
-  // panel's white with ink words on the ink outline. The sun is the page's
-  // own main action, so the bar does not show a second one.
+  // The list's old look went: the signed-out Home's list is the signed-in Home's Open apps.
+  assert.doesNotMatch(block, /\[data-guest-card-link\] \{\s+font-family: var\(--site-serif\);/);
+  assert.doesNotMatch(block, /#auth-landing-screen \[data-guest-discover\] \{\s+--cm-bg:/);
+  // The bar's button on the other signed-out pages is the secondary pill.
   assert.match(block, /#auth-landing-screen #landing-header \[data-landing-sign-up\] \{\s+background-color: var\(--site-panel\);\s+color: var\(--site-ink\);\s+font-family: var\(--site-sans\);\s+box-shadow: inset 0 0 0 1px var\(--site-line\), 0 2px 0 var\(--site-line\);/);
-  assert.doesNotMatch(block, /#landing-header \[data-landing-sign-up\][^{]*\{[^}]*--site-sun/);
-  // The hooks it paints by are the components' own, and the shared
-  // components carry no class of the look.
-  const discover = read(DISCOVER);
-  for (const hook of ['data-guest-search-open', 'data-guest-search=', 'data-guest-card=', 'data-guest-featured=', 'data-guest-card-link', 'data-guest-card-about']) assert.ok(discover.includes(hook), hook);
-  const join = read('frontend/src/features/home/communities-to-join.tsx');
-  for (const hook of ['data-home-join-section', 'data-home-join-kind', 'guest-join-featured-label', 'data-home-join-rest']) assert.ok(join.includes(hook), hook);
-  assert.doesNotMatch(join, /--site-/);
-  // The faces it names are the ones the stylesheet already declares.
-  assert.match(css, /@font-face \{\s+font-family: 'Young Serif';/);
-  assert.match(css, /@font-face \{\s+font-family: 'Geist';/);
+  // VERSION H, SIGNED OUT: one block of its own, every rule under the
+  // landing's root marked as the Home or under a class only the page draws.
+  const h0 = css.indexOf('/* ── THE SIGNED-OUT HOME, VERSION H');
+  assert.ok(h0 > 0, 'the block is there');
+  const h = css.slice(h0, css.indexOf('/* ──', h0 + 10));
+  assert.match(h, /--gh-ground:/);
+  assert.doesNotMatch(h.replace(/\/\*[\s\S]*?\*\//g, ''), /\b(?:gray|indigo)-/);
+  // The hooks it paints by are the components' own.
+  const home = read('frontend/src/features/guest/guest-home.tsx');
+  for (const hook of ['data-guest-h-menu', 'data-guest-h-hero', 'data-guest-search=', 'data-guest-h-kind']) assert.ok(home.includes(hook), hook);
+  assert.match(read(DISCOVER), /data-guest-h=""/);
 });
 
 test('a search leads with the community named what was typed, the loose matches still under it (#7021)', () => {
@@ -1421,4 +1250,35 @@ test('a search leads with the community named what was typed, the loose matches 
   assert.deepEqual(cardsOf(draw('Fresh')), ['fresh-one', 'game-corner'],
     'the exact name leads the description-only match, which is still shown');
   assert.deepEqual(cardsOf(draw('fres')), ['game-corner', 'fresh-one'], 'a partial query with no exact name keeps the sort');
+});
+
+test('the H bar is the signed-out Home\'s alone: never in the prerender, set once revealed, and not on /communities, /changelog or an invite', () => {
+  // Hydration keeps an attribute it does not expect, so a prerendered mark
+  // stayed on every other landing page and painted H's blue bar there.
+  const html = fs.readFileSync(path.join(__dirname, '..', 'public/index.html'), 'utf8');
+  const main = html.match(/<main[^>]*id="auth-landing-screen"[^>]*>/);
+  assert.ok(main, 'the landing is in the shell');
+  assert.doesNotMatch(main[0], /data-guest-h/);
+  const src = read(LANDING);
+  assert.match(src, /data-guest-h=\{mounted && guestHome \? '' : undefined\}/);
+  assert.match(src, /const guestHome = guestTop && !guestProject && !linkPending && !groupsPage && !changelogPage;/);
+  // The bar's look keys on it: every H rule of the bar names it.
+  const css = read('public/css/app.css');
+  assert.ok(css.includes('html:root #auth-landing-screen[data-guest-h] #landing-header#landing-header {'));
+});
+
+test('every moving piece has a Pause / Play button, holds under keyboard focus, and stops moving on once a part is picked (WCAG 2.2.2)', () => {
+  const demo = read('frontend/src/features/guest/guest-demo.tsx');
+  const home = read('frontend/src/features/guest/guest-home.tsx');
+  assert.equal((demo.match(/<MotionToggle/g) || []).length, 2, 'the demo and its phone cards');
+  assert.equal((home.match(/<MotionToggle/g) || []).length, 1, 'the wheel');
+  for (const id of ['demo.pause', 'demo.play', 'wheel.pause', 'wheel.play']) assert.ok(message(`auth:guest.h.${id}`));
+  assert.match(demo, /const playing = inView && !still && !paused && !focus;/);
+  assert.match(demo, /const playing = inView && !still && !paused && !picked && !focus;/);
+  assert.match(demo, /document\.addEventListener\('visibilitychange', update\)/, 'a hidden tab stops it');
+  assert.match(demo, /const done = picked && step === steps\.length - 1;/, 'a picked part plays and stays');
+  assert.match(home, /const goal = hover \|\| hold\.current \? 0 : 1;/);
+  // Reduced motion: still, and no button.
+  assert.equal((demo.match(/\{still \? null : \(/g) || []).length, 2);
+  assert.match(home, /\{still \? null : \(/);
 });

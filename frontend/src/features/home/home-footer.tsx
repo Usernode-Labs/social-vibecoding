@@ -6,6 +6,8 @@
  * draws nothing that loads: the hill is CSS and the logotype is the brand
  * file the sidebar already shows.
  */
+import type { ReactNode } from 'react';
+
 import { useMessages } from '../../lib/i18n/react';
 import { useStoreState } from '../../lib/use-store-state';
 import { gridStore } from './grid-store';
@@ -25,16 +27,22 @@ const LEGAL = [
   ['home:foot.link.deleteAccount', 'https://onhomeroom.com/legal/account-deletion'],
 ] as const;
 
-export function HomeFooter() {
+/**
+ * `id`, `actions` and `small` are the signed-out Home's
+ * (../guest/guest-home.tsx): its own id, so the two footers are never one id
+ * twice in the document, its own buttons under the motto in place of Build
+ * an app, and the changelog's link before the legal ones.
+ */
+export function HomeFooter({ id = 'home-footer', actions, small }: { id?: string; actions?: ReactNode; small?: ReactNode } = {}) {
   const t = useMessages('home');
   const grid = useStoreState(gridStore);
   const canCreate = Boolean(grid.ready && grid.create);
   return (
-    <footer id="home-footer" className="home-h-foot">
+    <footer id={id} className="home-h-foot">
       <div className="home-h-foot-top">
         <img className="home-h-foot-logo" src="/brand/homeroom-logotype-silver.webp" alt={t('home:foot.logo')} width="1240" height="310" loading="lazy" />
         <p className="home-h-foot-motto">{t('home:foot.motto')}</p>
-        {canCreate ? (
+        {actions ? <div className="home-h-foot-actions">{actions}</div> : canCreate ? (
           <button type="button" className="home-h-foot-cta" data-home-foot-make="" onClick={() => { (window as any).App?.showCreateModal?.(); }}>
             {t('home:open.make')}
           </button>
@@ -55,6 +63,7 @@ export function HomeFooter() {
         <div className="home-h-band-row home-h-band-small">
           <span>{t('home:foot.copyright')}</span>
           <nav aria-label={t('home:foot.legal')} className="home-h-band-legal">
+            {small}
             {LEGAL.map(([key, href]) => (
               <a key={key} href={href} target="_blank" rel="noopener noreferrer">{t(key)}</a>
             ))}

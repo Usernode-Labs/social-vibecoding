@@ -32,7 +32,7 @@
  *     over "1,099 changes voted in", which ride the directory's own answer
  *     (publicMonthActivity). Its faces are drawn placeholders, not people.
  */
-import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { Chip, FadeRail } from '@/components/ui/chip';
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, PlusWideIcon } from '@/components/ui/icons';
@@ -89,7 +89,8 @@ export function pageWindow(pages: number, at: number, near: number): Array<numbe
 
 /** The words at a card's foot: changes live this week, else people active, else nothing. */
 /** A count as the reader writes numbers (1,099). */
-const fmt = (n: number) => new Intl.NumberFormat(document.documentElement.lang || undefined).format(n);
+// The page's language, read only where there is a page (a server render has none).
+const fmt = (n: number) => new Intl.NumberFormat((typeof document !== 'undefined' && document.documentElement.lang) || undefined).format(n);
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function liveLine(app: GuestApp, t: (id: any, p?: any) => string): string | null {
@@ -123,7 +124,53 @@ const FACES = [
   { bg: '#ffee6f', skin: '#c48a62', hair: '#4a3020', shirt: '#e86a4a' },
 ];
 
-export function OpenApps({ apps, all, failed = false, query, canCreate, onCreate, onRetry }: {
+/**
+ * The month's figures: four drawn people over "55 people built here this
+ * month" and "1,099 changes voted in". Beside More apps on the signed-in
+ * Home; in the Browse menu on the signed-out one (../guest/guest-home.tsx).
+ */
+export function PeopleBox({ month }: { month: { contributors: number; changes: number } | null }) {
+  const t = useMessages('home');
+  if (!month || month.contributors <= 1) return null;
+  return (
+    <div className="home-h-people" data-home-h-people="">
+      <span className="home-h-faces">
+        {FACES.map((f) => <span key={f.bg} className="home-h-face" style={{ '--face-bg': f.bg, '--face-skin': f.skin, '--face-hair': f.hair, '--face-shirt': f.shirt } as CSSProperties} />)}
+      </span>
+      <b className="home-h-people-big">{t('home:open.people', { count: month.contributors, n: fmt(month.contributors) })}</b>
+      <span className="home-h-row-sub">{t('home:open.changes', { count: month.changes, n: fmt(month.changes) })}</span>
+    </div>
+  );
+}
+
+/** Most active this week: the five communities with the most people active, each a link to its page. */
+export function MostActive({ apps, className, plainHeading = false }: {
+  apps: readonly GuestApp[];
+  className?: string;
+  /** Its label as plain words, not a heading: where it comes before the page's h1 (the signed-out Home's menu). */
+  plainHeading?: boolean;
+}) {
+  const t = useMessages('home');
+  // Its own id: the signed-out Home draws it twice (the menu, and under More apps on a narrower page).
+  const capId = useId();
+  if (!apps.length) return null;
+  const Cap = plainHeading ? 'div' : 'h3';
+  return (
+    <nav aria-labelledby={capId} className={className}>
+      <Cap id={capId} className="home-h-cap">{t('home:open.mostActive')}</Cap>
+      <ul className="home-h-active" data-home-h-active="">
+        {apps.map((app) => (
+          <li key={app.slug} className="home-h-active-row">
+            <GuestIcon app={app} size="sm" className="home-h-ic-sm" />
+            <ProjectLink slug={app.slug} className="home-h-active-name">{app.name}</ProjectLink>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+export function OpenApps({ apps, all, failed = false, query, canCreate, onCreate, onRetry, kind: kindProp, onKind, aside = true, sectionId = 'home-join-section', visitor = false, month: monthProp }: {
   /** The directory less what is on this Home, or null while it loads. */
   apps: GuestApp[] | null;
   /** The whole directory, for Most active this week. */
@@ -134,11 +181,35 @@ export function OpenApps({ apps, all, failed = false, query, canCreate, onCreate
   canCreate: boolean;
   onCreate: () => void;
   onRetry?: () => void;
+  /**
+   * The kind chosen, when the page holds it (the signed-out Home's Browse
+   * menu picks it too, ../guest/guest-home.tsx). Without it the chips keep
+   * their own.
+   */
+  kind?: string | null;
+  onKind?: (kind: string | null) => void;
+  /** Most active this week and the month's figures beside More apps. The signed-out Home has them in its menu. */
+  aside?: boolean;
+  /** The section's id: Home's own; the signed-out Home names its own, so the two are never in the document twice. */
+  sectionId?: string;
+  /**
+   * The signed-out Home's phone (under 768px), as version H draws it there:
+   * "1–8 of 238" at the heading's end in place of the sort, and More apps
+   * grows by a page under "Show more apps →" rather than paging.
+   */
+  visitor?: boolean;
+  /** The month's figures, when the caller reads them itself (the signed-out Home). */
+  month?: { contributors: number; changes: number } | null;
 }) {
   const t = useMessages('home');
   const ta = useMessages('auth');
   const wide = useMinWidth(480);
-  const [kind, setKind] = useState<string | null>(null);
+  const tablet = useMinWidth(768);
+  const grow = visitor && !tablet;
+  const [shown, setShown] = useState(OPEN_PAGE);
+  const [ownKind, setOwnKind] = useState<string | null>(null);
+  const kind = kindProp === undefined ? ownKind : kindProp;
+  const setKind = (k: string | null) => { if (onKind) onKind(k); else setOwnKind(k); };
   const [sort, setSort] = useState<OpenSort>('trending');
   const [page, setPage] = useState(0);
   const rail = useRef<HTMLUListElement | null>(null);
@@ -158,13 +229,14 @@ export function OpenApps({ apps, all, failed = false, query, canCreate, onCreate
       { description: true },
     );
   }, [pool, sort, kind, query, featured]);
-  useEffect(() => { setPage(0); }, [kind, query, sort]);
+  useEffect(() => { setPage(0); setShown(OPEN_PAGE); }, [kind, query, sort]);
 
   const pages = Math.max(1, Math.ceil(list.length / OPEN_PAGE));
   const at = Math.min(page, pages - 1);
-  const slice = list.slice(at * OPEN_PAGE, at * OPEN_PAGE + OPEN_PAGE);
+  const slice = grow ? list.slice(0, shown) : list.slice(at * OPEN_PAGE, at * OPEN_PAGE + OPEN_PAGE);
+  const from = grow ? 1 : at * OPEN_PAGE + 1;
   const active = useMemo(() => mostActive(all || []), [all]);
-  const month = apps ? directoryMonth() : null;
+  const month = monthProp !== undefined ? monthProp : apps ? directoryMonth() : null;
 
   const move = (dir: 1 | -1) => {
     const el = rail.current;
@@ -277,7 +349,12 @@ export function OpenApps({ apps, all, failed = false, query, canCreate, onCreate
             <ChevronRightIcon className="home-h-make-arrow rtl:-scale-x-100" aria-hidden="true" />
           </button>
         ) : null}
-        {pages > 1 ? (
+        {grow && slice.length < list.length ? (
+          <button type="button" className="home-h-more" data-home-h-more="" onClick={() => setShown((n) => n + OPEN_PAGE)}>
+            {t('home:open.showMore')} <span aria-hidden="true">→</span>
+          </button>
+        ) : null}
+        {pages > 1 && !grow ? (
           <nav className="home-h-pages" aria-label={t('home:open.pages')} data-home-h-pages="">
             <button type="button" className="home-h-page-step" disabled={at === 0} onClick={() => goPage(at - 1)}>
               {t('home:open.prevPage')}
@@ -306,13 +383,19 @@ export function OpenApps({ apps, all, failed = false, query, canCreate, onCreate
     );
   }
 
+  const range = t('home:open.range', { from, to: from + slice.length - 1, total: fmt(list.length) });
   const title = query
     ? t('home:open.results', { query })
     : kind ? ta(`auth:guest.category.${kind}`) : t('home:open.more');
 
   return (
-    <section id="home-join-section" data-home-join-section="" data-home-h="" className="px-3 pb-6" aria-busy={apps || failed ? undefined : true}>
-      <SectionHeading action={<span className="home-h-tools">{list.length > 1 ? sortMenu : null}{arrows}</span>}>
+    <section id={sectionId} data-home-join-section="" data-home-h="" className="px-3 pb-6" aria-busy={apps || failed ? undefined : true}>
+      <SectionHeading action={(
+        <span className="home-h-tools">
+          {list.length > 1 ? sortMenu : null}{arrows}
+          {visitor && list.length ? <span className="home-h-range-head" aria-hidden="true">{range}</span> : null}
+        </span>
+      )}>
         {t('home:open.heading')}
       </SectionHeading>
       {!query && kinds.length ? (
@@ -355,46 +438,20 @@ export function OpenApps({ apps, all, failed = false, query, canCreate, onCreate
           })}
         </ul>
       ) : null}
-      <div className="home-h-split">
+      <div className={aside ? "home-h-split" : "home-h-split home-h-split-solo"}>
         <div className="min-w-0" ref={listTop}>
           <div className="home-h-listhead">
             <h3 className="home-h-cap" data-home-join-rest="">{title}</h3>
-            {list.length ? (
-              <span className="home-h-range" data-home-h-range="">
-                {t('home:open.range', {
-                  from: at * OPEN_PAGE + 1,
-                  to: at * OPEN_PAGE + slice.length,
-                  total: fmt(list.length),
-                })}
-              </span>
-            ) : null}
+            {list.length ? <span className="home-h-range" data-home-h-range="">{range}</span> : null}
           </div>
           {body}
         </div>
+        {aside ? (
         <aside className="home-h-aside" aria-label={t('home:open.asideLabel')}>
-          {active.length ? (
-            <nav aria-labelledby="home-h-active-cap">
-              <h3 id="home-h-active-cap" className="home-h-cap">{t('home:open.mostActive')}</h3>
-              <ul className="home-h-active" data-home-h-active="">
-                {active.map((app) => (
-                  <li key={app.slug} className="home-h-active-row">
-                    <GuestIcon app={app} size="sm" className="home-h-ic-sm" />
-                    <ProjectLink slug={app.slug} className="home-h-active-name">{app.name}</ProjectLink>
-                  </li>
-                ))}
-              </ul>
-            </nav>
-          ) : null}
-          {month && month.contributors > 1 ? (
-            <div className="home-h-people" data-home-h-people="">
-              <span className="home-h-faces">
-                {FACES.map((f) => <span key={f.bg} className="home-h-face" style={{ '--face-bg': f.bg, '--face-skin': f.skin, '--face-hair': f.hair, '--face-shirt': f.shirt } as CSSProperties} />)}
-              </span>
-              <b className="home-h-people-big">{t('home:open.people', { count: month.contributors, n: fmt(month.contributors) })}</b>
-              <span className="home-h-row-sub">{t('home:open.changes', { count: month.changes, n: fmt(month.changes) })}</span>
-            </div>
-          ) : null}
+          <MostActive apps={active} />
+          <PeopleBox month={month} />
         </aside>
+        ) : null}
       </div>
     </section>
   );

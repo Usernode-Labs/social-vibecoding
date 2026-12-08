@@ -518,6 +518,13 @@
         "commit"
       ],
       "why": "A key into the STALL_TEXT table of message ids ('pr' | 'prCommit' | 'commit'), never shown."
+    },
+    "frontend/src/features/guest/guest-demo.tsx": {
+      "texts": [
+        "#B8EF2A",
+        "#6C4BFF"
+      ],
+      "why": "The hex codes of the two colours in the drawn example app of How it works: a colour's code, the same in every language."
     }
   }
 }

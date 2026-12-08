@@ -494,7 +494,7 @@ test('landing app open/close use the kit zoom with the flex-sibling outEl', () =
   assert.match(tsx, /const zoomFrom = st\.zoomFrom;\s+st\.zoomFrom = null;\s+zoomFx\(/);
   assert.match(tsx, /type: 'zoom-out',\s+el: viewer,[\s\S]*?fromEl: \(\) => \(zoomFrom && zoomFrom\.isConnected \? zoomFrom : null\),\s+fallback: 'none',/);
   // Discover's own tiles hand nothing over: they open as they did.
-  assert.match(tsx, /signedIn=\{waitingGuest\}\s+onOpenInside=\{\(app\) => \{ void live\.current\.openLandingApp\(app\); \}\}\s+onRetry=/);
+  assert.match(tsx, /signedIn=\{waitingGuest\}\s+(?:\w+=\{[^}]*\}\s+)*onOpenInside=\{\(app\) => \{ void live\.current\.openLandingApp\(app\); \}\}\s+onRetry=/);
   assert.doesNotMatch(tsx, /#landing-apps \.app-card\[data-slug=/,
     'nothing resolves a landing tile any more — the grid is retired');
   // #764: two visible flex:1 siblings split the height 50/50, so the kit's

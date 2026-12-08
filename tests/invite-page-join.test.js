@@ -562,5 +562,6 @@ test('#4203: the invite page pins Join below its scroller, clear of the home ind
   assert.match(landing, /\{madeForYou && !openApp \? \(\s+<InviteJoinBar /, 'not over an open app');
   // The scroller ends above the bar, so its own 34px home-indicator clearance
   // is the bar's job on an invite.
-  assert.ok(landing.includes("flex min-h-full flex-col ${madeForYou ? 'pb-4' : 'pb-[34px]'}"));
+  // (The signed-out Home, version H, runs to its footer and takes none.)
+  assert.ok(landing.includes("flex min-h-full flex-col ${guestHome ? '' : madeForYou ? 'pb-4' : 'pb-[34px]'}"));
 });

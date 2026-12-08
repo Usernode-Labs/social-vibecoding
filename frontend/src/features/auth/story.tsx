@@ -36,13 +36,12 @@
 // beside it (../first-session/example-mark.tsx).
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
-import { Button, buttonVariants } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
 import { ChevronRightIcon } from '@/components/ui/icons';
 import { cn } from '@/lib/utils';
 
 import { Message, RichMessage } from '../../lib/i18n/react';
 import { noteSignUpFrom } from './sign-up-from';
-import { reducedMotion } from '../../lib/reduced-motion';
 import { FRONT } from '../first-session/examples';
 import { useMessages } from '../../lib/i18n/react';
 import { ExampleMark } from '../first-session/example-mark';
@@ -70,51 +69,18 @@ export const CHANGELOG_PATH = '/changelog';
 // Every colour here is a variable of public/css/app.css's "THE WEBSITE'S LOOK
 // ON THE SIGNED-OUT PAGES", which the dark shell moves; nothing below names a
 // dark class of its own.
-const SITE_SERIF = 'font-[family-name:var(--site-serif)] font-normal';
 // The hero's own face (Drea's mock-up, 17 Nov 2026): a lighter, tighter serif
 // than the section headings', at a sturdy optical size.
 export const SITE_DISPLAY = "font-[family-name:var(--site-display)] font-normal [font-variation-settings:'opsz'_28]";
 // The small label over a headline, as the site sets "Currently in early testing".
 export const SITE_LABEL = 'text-[13px] leading-[18px] uppercase tracking-[0.04em] text-[color:var(--site-label)]';
-// A link inside a sentence: ink, underlined (the site has no second accent).
-const SITE_LINK = 'font-semibold text-[color:var(--site-ink)] underline decoration-1 underline-offset-[3px] un-touch-target';
-// One of the three dots a window's strip carries.
-const WINDOW_DOT = 'h-2 w-2 rounded-full border border-[color:var(--site-line)] md:h-2.5 md:w-2.5';
 
-// The short story's two buttons, the Button primitive's site kinds: a sun
-// pill on an ink outline (primary), and its plain white twin beside it
-// (secondary, as the bar's button is), which is a link here, so it takes the
+// The site look's two buttons (the page about private communities): the
+// Button primitive's site kinds, a sun pill on an ink outline (primary), and
+// its plain white twin (secondary), which is a link there, so it takes the
 // same classes from buttonVariants.
 export const HERO_TAP = 'no-underline un-touch-target';
 export const HERO_SECONDARY = cn(buttonVariants({ layout: 'site', variant: 'siteSecondary', size: 'site', ink: 'site' }), HERO_TAP);
-
-// "Explore apps" brings what follows the story (the communities, which start
-// right under it) to the top of the screen, clear of the bar.
-function exploreApps(event: { currentTarget: HTMLElement }): void {
-  let next = event.currentTarget.closest('[data-landing-story]')?.nextElementSibling as HTMLElement | null;
-  // A block that is put away (the search, while nothing is pinned) has no height: pass it.
-  while (next && !next.offsetHeight) next = next.nextElementSibling as HTMLElement | null;
-  if (!next) return;
-  next.style.scrollMarginTop = '52px';
-  const calm = reducedMotion();
-  next.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
-}
-
-// The short story's headline. On a phone it leads the page, the welcome label
-// being a wide screen's; under a greeted address (`welcomeEmail`) the label
-// shows on a phone too, so the headline keeps its room above there as well.
-//
-// A SHORTER HERO ON A COMPUTER (Evan, 27 Nov 2026): at 1280 by 800 the sky
-// band was 640px tall and the list of communities started 108px from the
-// bottom of the window. From lg the hero gives the height back: no "Welcome
-// to Homeroom" label (the wordmark is directly above it, as on a phone), the
-// headline at 54px from xl where it was 60, less room over the words and
-// under the buttons, and the two pictures and "This month" a size smaller.
-// The band is about 480px there and the first row of communities reaches the
-// window. A phone and a tablet keep the hero they had.
-const HERO_HEADLINE_TYPE = `${SITE_DISPLAY} text-[31px] leading-[35px] tracking-[-0.03em] text-[color:var(--site-ink)] md:text-[50px] md:leading-[54px] xl:text-[54px] xl:leading-[58px]`;
-const HERO_HEADLINE = `${HERO_HEADLINE_TYPE} md:mt-4 lg:mt-0`;
-const HERO_HEADLINE_AFTER = `mt-2 ${HERO_HEADLINE_TYPE}`;
 
 // THE STORY SHRINKS TO FIT ITS SCREEN (Evan, 10 Oct 2026, iPhone Safari): on
 // a phone shorter than the story, Get started fell below the fold, under
@@ -172,32 +138,13 @@ export function nextStep(fit: number, footBottom: number, screenBottom: number):
   return fit + 1;
 }
 
-export function Story({ primaryClass, welcomeEmail = null, onStart, onSignIn, compact = false, lookAround = false, month = null }: {
+export function Story({ primaryClass, welcomeEmail = null, onStart, onSignIn, lookAround = false }: {
   primaryClass: string;
   /** The address a "You're in" mail's link names, greeted under the welcome. */
   welcomeEmail?: string | null;
   onStart: () => void;
   /** The foot line's "Sign in": the sheet in its Sign in mode. Continue's when absent. */
   onSignIn?: () => void;
-  /**
-   * THE SHORT STORY, over the guest Discover (features/guest/guest-discover.tsx):
-   * the headline, two short lines that say what this place is like, and two
-   * buttons: Explore apps, which brings the list under it to the top, and
-   * the door to the page about private communities. Neither makes an
-   * account: the 21 Oct 2026 review found two Sign ins, then two Sign ups, on
-   * one screen read as a mistake, so that is the bar's filled button alone
-   * ("Join the waitlist" while new accounts wait, landing.tsx). No examples
-   * (the real apps follow it) and, on a phone, no pictures, so the first
-   * apps are near the first screen; nothing to fit, so no steps.
-   */
-  compact?: boolean;
-  /**
-   * The short story's two figures, "This month": changes that went live
-   * across the public apps in the last 30 days and the people who made them
-   * (GET /api/public/apps `month`). Null until the directory is read, and
-   * when it came without them; then nothing is drawn in their place.
-   */
-  month?: { changes: number; contributors: number } | null;
   /**
    * Inside the Homeroom app the full story is still the front door
    * (landing.tsx `storyFront`), and this adds "Look around first" under its
@@ -223,7 +170,6 @@ export function Story({ primaryClass, welcomeEmail = null, onStart, onSignIn, co
     const story = storyRef.current;
     const foot = footRef.current;
     if (!story || !foot || !story.offsetHeight) return;
-    if (compact) return;
     // The address arrives after the story is drawn, a line more to fit:
     // start again from full size.
     if (fittedFor.current !== welcomeEmail) {
@@ -240,13 +186,13 @@ export function Story({ primaryClass, welcomeEmail = null, onStart, onSignIn, co
     const next = nextStep(fit, foot.getBoundingClientRect().bottom + scrolled, screenFoot());
     if (next === null) f.settled = true;
     else setFit(next);
-  }, [fit, measure, welcomeEmail, compact]);
+  }, [fit, measure, welcomeEmail]);
   // A new screen (a turned phone, a resized window) starts again from full
   // size. A story first laid out while its screen was hidden is measured
   // once it shows.
   useEffect(() => {
     const story = storyRef.current;
-    if (!story || compact) return undefined;
+    if (!story) return undefined;
     const onResize = () => {
       const f = fitting.current;
       if (!f) return;
@@ -276,7 +222,7 @@ export function Story({ primaryClass, welcomeEmail = null, onStart, onSignIn, co
       window.removeEventListener('resize', onResize);
       shown?.disconnect();
     };
-  }, [compact]);
+  }, []);
   const foot = (
     <>
       <a href="#signup" data-landing-story-start="" className={primaryClass} onClick={(e) => { e.preventDefault(); noteSignUpFrom('story'); onStart(); }}>
@@ -307,130 +253,6 @@ export function Story({ primaryClass, welcomeEmail = null, onStart, onSignIn, co
       ) : null}
     </>
   );
-  if (compact) {
-    // On the page itself, as the story always was, and short. THE PITCH
-    // (Evan, 13 Nov 2026): Homeroom is the app library anyone can edit, said
-    // the way Wikipedia says it of an encyclopedia. The headline, then the
-    // comparison as two lines, then two buttons. The three numbered points
-    // and the closing line that were here (13 Nov) went on 17 Nov 2026: they
-    // stood between a visitor and the apps, which say it better.
-    //
-    // TWO BUTTONS, NEITHER AN ACCOUNT: Explore apps scrolls to the list under
-    // the hero, and the white one is the door to the page about private
-    // communities (../guest/guest-communities.tsx), a different promise from
-    // the one this hero makes. The bar's button is still the one way to make
-    // an account (landing.tsx), in white: the sun is this hero's Explore apps.
-    //
-    // THE PICTURES are for the eye only: the communities page beside the
-    // words from lg, and from md the people on the window's bottom edge with
-    // "This month" beside them (how many changes went live across the public
-    // apps and how many people made them, once the directory's read has
-    // brought them: `month`). From lg the yellow window laps over the white
-    // one and the people over the page under the sky.
-    //
-    // ON A PHONE the apps should start near the first screen: no "Welcome to
-    // Homeroom" (the wordmark is directly above), no pictures, and the two
-    // figures as one line. ON A COMPUTER the same aim, from lg: see the note
-    // over HERO_HEADLINE_TYPE.
-    const figures = month ? [
-      { id: 'auth:guest.hero.month.changes', count: month.changes },
-      { id: 'auth:guest.hero.month.contributors', count: month.contributors },
-    ] : [];
-    return (
-      <div ref={storyRef} data-landing-story="" data-landing-story-compact="" className="site-band site-clouds [--band:var(--site-sky)] px-3 pt-3 pb-4 md:px-6 md:pt-5 md:pb-6 lg:pb-0">
-        {/* DREA'S HERO (17 Nov 2026): one white window on the clouds, its
-            words centred in the left part and a picture of the communities
-            page on the right; the people sit on the window's bottom edge and
-            "This month" is a yellow window on the sky beside them. */}
-        <div data-landing-story-window="" className="border border-[color:var(--site-line)] bg-[var(--site-panel)] lg:grid lg:grid-cols-[minmax(0,9fr)_minmax(0,11fr)] lg:items-center">
-          <div className="flex min-w-0 flex-col items-center px-4 pt-6 pb-6 text-center md:px-8 md:pt-10 md:pb-20 lg:ps-6 lg:pe-0 lg:pt-7 lg:pb-[72px]">
-            <div className={welcomeEmail ? SITE_LABEL : `${SITE_LABEL} hidden md:block lg:hidden`}>{t('auth:story.welcome')}</div>
-            {welcomeEmail ? (
-              <div data-landing-story-email="" className="mt-1 max-w-full text-[15px] leading-5 font-semibold text-[color:var(--site-muted)] [overflow-wrap:anywhere]">{welcomeEmail}</div>
-            ) : null}
-            <h1 className={welcomeEmail ? HERO_HEADLINE_AFTER : HERO_HEADLINE}>
-              {t('auth:guest.hero.headline')}
-            </h1>
-            {/* Its two sentences are a line each, at every width. */}
-            <p className="mt-3 text-[17px] leading-[24px] text-[color:var(--site-muted)] md:mt-4 md:text-[20px] md:leading-[28px]">
-              <RichMessage id="auth:guest.hero.sub" components={[<span className="block" />, <span className="block" />]} />
-            </p>
-            {month ? (
-              <p data-landing-story-month="" className="mt-2.5 flex flex-wrap justify-center gap-x-3 gap-y-0.5 text-[15px] leading-5 text-[color:var(--site-muted)] md:hidden">
-                <span>{t('auth:guest.hero.month.title')}</span>
-                {figures.map((f) => (
-                  <span key={f.id}>
-                    <RichMessage id={f.id} values={{ count: f.count, total: f.count.toLocaleString() }} components={[<strong className="font-semibold text-[color:var(--site-ink)]" />]} />
-                  </span>
-                ))}
-              </p>
-            ) : null}
-            <div data-landing-story-actions="" className="mt-5 flex flex-wrap justify-center gap-2.5 md:mt-6">
-              <Button type="button" data-landing-story-explore="" layout="site" variant="sitePrimary" size="site" ink="siteOnSun" className={HERO_TAP} onClick={exploreApps}>
-                {t('auth:guest.hero.explore')}
-              </Button>
-              <a href={COMMUNITIES_PATH} data-landing-story-private="" className={HERO_SECONDARY}>
-                {t('auth:guest.hero.privateHow')}
-              </a>
-            </div>
-            {/* Under the two buttons: the door to the public changelog
-                (request #7268), a plain underlined line rather than a third
-                pill, so it never competes with the two ways in. */}
-            <a href={CHANGELOG_PATH} data-landing-story-changelog="" className="mt-3 inline-flex min-h-11 items-center text-[15px] leading-5 text-[color:var(--site-ink)] underline decoration-1 underline-offset-[3px] hover:decoration-2">
-              {t('auth:guest.changelog.link')}
-            </a>
-          </div>
-          <div className="hidden min-w-0 py-4 ps-6 pe-8 lg:block xl:pe-10" aria-hidden="true">
-            <img
-              src="/brand/landing-communities.webp"
-              alt=""
-              width={1060}
-              height={656}
-              draggable={false}
-              className="mx-auto h-auto w-full max-w-[500px]"
-            />
-          </div>
-        </div>
-        {/* The yellow window laps over the white one, and the people over the
-            page under the sky (from lg, where there is room for both). */}
-        <div className="relative z-10 -mt-16 hidden grid-cols-[minmax(0,9fr)_minmax(0,11fr)] items-start md:grid lg:-mb-7">
-          <div className="flex min-w-0 justify-center ps-4 lg:ps-6">
-            <img
-              src="/brand/landing-people.webp"
-              alt=""
-              width={572}
-              height={410}
-              draggable={false}
-              className="h-auto w-[280px] max-w-full shrink-0"
-            />
-          </div>
-          <div className="flex min-w-0 justify-center px-6 pt-20 lg:pt-10">
-            {month ? (
-              <div data-landing-story-month="" className="w-full max-w-[460px] lg:max-w-[400px] border border-[color:var(--site-on-sun)] bg-[var(--site-sun)] text-[color:var(--site-on-sun)]">
-                <div className="flex h-8 items-center gap-2.5 border-b border-[color:var(--site-on-sun)] px-3 text-[13px] leading-[18px] font-semibold uppercase tracking-[0.04em]">
-                  <span className="flex gap-1.5" aria-hidden="true">
-                    <span className="h-2.5 w-2.5 rounded-full border border-[color:var(--site-on-sun)] bg-[#e8452e]" />
-                    <span className="h-2.5 w-2.5 rounded-full border border-[color:var(--site-on-sun)] bg-[#f2a531]" />
-                    <span className="h-2.5 w-2.5 rounded-full border border-[color:var(--site-on-sun)] bg-[#3cc23c]" />
-                  </span>
-                  {t('auth:guest.hero.month.title')}
-                </div>
-                <div className="p-3">
-                  <div className="grid grid-cols-2 border border-[color:var(--site-on-sun)] bg-[var(--site-sun-pale)] py-3.5">
-                    {figures.map((f) => (
-                      <p key={f.id} className="min-w-0 px-3 text-center text-[15px] leading-5 uppercase tracking-[0.02em]">
-                        <RichMessage id={f.id} values={{ count: f.count, total: f.count.toLocaleString() }} components={[<strong className="mb-1 block text-[40px] leading-[44px] font-normal tracking-[-0.03em]" />]} />
-                      </p>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            ) : null}
-          </div>
-        </div>
-      </div>
-    );
-  }
   const s = fitStyle(fit);
   return (
     <div ref={storyRef} data-landing-story="" className="px-4 flex grow flex-col text-center">

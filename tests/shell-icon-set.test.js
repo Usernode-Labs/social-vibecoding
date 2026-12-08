@@ -232,10 +232,10 @@ test('the glyphs that do NOT prerender are the ones that render behind state', (
     'M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z',
     // ── The project card's preview loop (11 Nov 2026) ───────────────────
     //
-    // PauseIcon is drawn only once a loop plays, after the island mounts
-    // (features/guest/project-card.tsx), so it never prerenders.
-    'M9 6.5v11',
-    'M15 6.5v11',
+    // PauseIcon was drawn only once a loop played, after the island mounts
+    // (features/guest/project-card.tsx). Since 8 Dec 2026 the signed-out
+    // Home's How it works draws it from the first render, on the demo's
+    // Pause button (features/guest/guest-demo.tsx), so it left this list.
     // ── One Home (#6361) retired Discover's screen and its tab ──────────
     //
     // The rail's Discover tab drew CompassIcon (two paths) in the static
@@ -254,10 +254,9 @@ test('the glyphs that do NOT prerender are the ones that render behind state', (
     'M15.75 5.25a3 3 0 0 1 3 3m3 0a6 6 0 0 1-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1 1 21.75 8.25Z',
     // ── The create dialog is retired ───────────────────────────────────
     //
-    // Its "A private community" row drew LockIcon in the static document;
-    // the lock still draws behind state (the signed-out landing, the hub's
-    // ⋯ menu, a community's card), so it is on this list again.
-    'M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z',
+    // Its "A private community" row drew LockIcon in the static document.
+    // Since 8 Dec 2026 the signed-out Home's menu draws it again, on its
+    // Private communities row, so it left this list (version H, signed out).
     // ── The create dialog's rework took four paths OUT of this list, ──
     // ── and the make screen's More options put them back ─────────────
     //
@@ -579,6 +578,23 @@ test('the glyphs that do NOT prerender are the ones that render behind state', (
     // never in the static document.
     'M12 17v5',
     'M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z',
+    // ── The signed-out Home's Browse menu (version H, 8 Dec 2026) ──────
+    //
+    // Its rows are the kinds the directory has, so they draw once it is
+    // read: All's four squares, then Games, Tools, Learning, Creative and
+    // Money (features/guest/guest-home.tsx).
+    'M5.5 4h3.5A1.5 1.5 0 0 1 10.5 5.5V9A1.5 1.5 0 0 1 9 10.5H5.5A1.5 1.5 0 0 1 4 9V5.5A1.5 1.5 0 0 1 5.5 4z',
+    'M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9a1.5 1.5 0 0 1-1.5 1.5H15A1.5 1.5 0 0 1 13.5 9V5.5A1.5 1.5 0 0 1 15 4z',
+    'M5.5 13.5H9a1.5 1.5 0 0 1 1.5 1.5v3.5A1.5 1.5 0 0 1 9 20H5.5A1.5 1.5 0 0 1 4 18.5V15a1.5 1.5 0 0 1 1.5-1.5z',
+    'M15 13.5h3.5A1.5 1.5 0 0 1 20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15a1.5 1.5 0 0 1-1.5-1.5V15a1.5 1.5 0 0 1 1.5-1.5z',
+    'M8 8h8a5 5 0 0 1 0 10H8A5 5 0 0 1 8 8z',
+    'M8 11v4M6 13h4M15.5 12h.01M18 14h.01',
+    'M4 7h10M18 7h2M4 17h2M10 17h10',
+    'M16 5a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM8 15a2 2 0 1 1 0 4 2 2 0 0 1 0-4z',
+    'M12 6c-2-1.4-4.5-2-8-2v14c3.5 0 6 .6 8 2 2-1.4 4.5-2 8-2V4c-3.5 0-6 .6-8 2zM12 6v14',
+    'M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3',
+    'M12 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16z',
+    'M12 8v8M14.5 9.5c-1-1-4-1-4 .8 0 2 4 1.2 4 3.2 0 1.8-3 2-4.3.8',
   ];
   assert.deepEqual(absent.sort(), expected.sort());
 });

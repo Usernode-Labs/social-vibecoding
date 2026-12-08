@@ -148,12 +148,12 @@ test('the landing: the story in place of the pitch unless switched off, for nobo
   assert.match(landing, /useState\(\s+\(\) => typeof location !== 'undefined' && onInviteLink\(location\.pathname\),\s+\);/);
   assert.match(landing, /const pitchHidden = madeForYou \|\| deadInvite \|\| storyOn \|\| invitePending \|\| waitingGuest;/);
   // Polish N10: the email line's "Sign in" opens the same sheet titled Sign in.
-  // The story heads the guest Discover now, in its short version
-  // (features/guest, tests/guest-discover.test.js), with the same two ways in.
-  // It has no button of its own since 13 Nov 2026: the bar's says join the
-  // waitlist while new accounts wait (guest-data newAccountsWait), and the
-  // story is handed the month's two figures instead.
-  assert.match(landing, /<Story\s+compact\s+primaryClass=\{PRIMARY_PILL\}\s+welcomeEmail=\{releaseEmail\}\s+month=\{month\}\s+onStart=\{\(\) => setSheet\('start'\)\}\s+onSignIn=\{\(\) => setSheet\('signin'\)\}\s+\/>/);
+  // Version H's hero heads the signed-out Home now (8 Dec 2026;
+  // features/guest/guest-home.tsx, tests/guest-discover.test.js): its Build an
+  // app opens the start sheet, noting where the sign-up began, and the bar's
+  // Sign in opens Sign in. It is handed the month's two figures.
+  assert.match(landing, /const startFromHome = useCallback\(\(\) => \{ noteSignUpFrom\('story'\); setSheet\('start'\); \}, \[\]\);/);
+  assert.match(landing, /<GuestHero apps=\{apps\} month=\{month\} welcomeEmail=\{releaseEmail\} onStart=\{startFromHome\} \/>/);
   // A new account from its sheet is asked what to make, not which communities to join.
   assert.match(landing, /sessionStorage\.setItem\('usernode:first-session:make', '1'\)/);
   assert.match(landing, /fetch\('\/api\/me\/first-session\/started', \{ method: 'POST', credentials: 'same-origin' \}\)/);

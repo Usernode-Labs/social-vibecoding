@@ -1,0 +1,465 @@
+/**
+ * THE SIGNED-OUT HOME, VERSION H (8 Dec 2026): the Round 2 home designs'
+ * version H, as a visitor with no account sees it. The parts the landing
+ * (../auth/landing.tsx) and the guest Discover (./guest-discover.tsx) put
+ * together:
+ *
+ *   * GuestBarSearch, the search in the blue top bar (#landing-header on
+ *     this page), which narrows the apps listed under it. Under 960px (a
+ *     phone, a narrow window) it is a magnifying glass that opens the field
+ *     over the bar; typing brings Open apps, where the results are, to the top;
+ *   * GuestMenu, the Browse menu down the left from 860px, which scrolls with
+ *     the page: All and every kind of app the directory has (the same choice
+ *     as Open apps' chips, which a narrower page shows instead), Most active
+ *     this week, the month's figures, then How it works and Private
+ *     communities;
+ *   * GuestHero, "Apps you build together" on the sky with its sparkle, with
+ *     + Build an app (an account), Make it private, Explore apps and, from
+ *     860px, GuestWheel: the apps' pictures turning slowly on a wheel, the one
+ *     at the top saying how lively it is (still under reduced motion);
+ *   * between Open apps (../home/open-apps.tsx, the signed-in Home's own)
+ *     and the footer (../home/home-footer.tsx, the same): "Like Wikipedia,
+ *     but for apps." and How it works, its demo (./guest-demo.tsx).
+ *
+ * Every colour is app.css's ("THE SIGNED-OUT HOME, VERSION H"), from the
+ * signed-in Home's --home-h-* tokens and this page's own --gh-* ones.
+ */
+import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+
+import {
+  BookOpenIcon,
+  CoinIcon,
+  CupIcon,
+  EllipsisHorizontalIcon,
+  GamepadIcon,
+  HeartIcon,
+  LockIcon,
+  PencilLineIcon,
+  PlusIcon,
+  QuestionCircleIcon,
+  SearchIcon,
+  SlidersIcon,
+  SparkleIcon,
+  SquaresFourIcon,
+  UserGroupIcon,
+  XIcon,
+} from '@/components/ui/icons';
+
+import { RichMessage, useMessages } from '../../lib/i18n/react';
+import { reducedMotion } from '../../lib/reduced-motion';
+import { COMMUNITIES_PATH } from '../auth/story';
+import type { MonthActivity } from '../auth/landing';
+import { MostActive, PeopleBox, liveLine, mostActive } from '../home/open-apps';
+import { useSearchHint } from '../home/search-hint';
+import { featuredApps, presentCategories, type GuestApp } from './guest-data';
+import { GuestDemo, MotionToggle } from './guest-demo';
+import { GuestIcon } from './guest-discover';
+
+/** The id Explore apps scrolls to: Open apps on this page. */
+export const GUEST_APPS_ID = 'guest-open-apps';
+/** The id How it works scrolls to. */
+export const GUEST_HOW_ID = 'guest-how';
+
+/** Bring a part of the page to the top of the landing's scroller. */
+export function scrollToPart(id: string): void {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.style.scrollMarginTop = '16px';
+  el.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth', block: 'start' });
+}
+
+/** Each kind's glyph in the Browse menu. */
+const KIND_ICON: Record<string, (p: { className?: string; strokeWidth?: string }) => ReactNode> = {
+  games: GamepadIcon,
+  social: UserGroupIcon,
+  tools: SlidersIcon,
+  learning: BookOpenIcon,
+  creative: PencilLineIcon,
+  money: CoinIcon,
+  health: HeartIcon,
+  food: CupIcon,
+  other: EllipsisHorizontalIcon,
+};
+
+/**
+ * The bar's search. `open` is the phone's: there the bar shows a magnifying
+ * glass, and the field takes the bar's row while it is open or holds words.
+ * From 768px the field is always drawn, and ⌘K (Ctrl K) puts the cursor in it.
+ */
+export function GuestBarSearch({ query, onQuery, open, onOpen }: {
+  query: string;
+  onQuery: (q: string) => void;
+  open: boolean;
+  onOpen: (open: boolean) => void;
+}) {
+  const t = useMessages('auth');
+  const field = useRef<HTMLInputElement>(null);
+  const focusNext = useRef(false);
+  useEffect(() => {
+    if (open && focusNext.current) { focusNext.current = false; field.current?.focus(); }
+  }, [open]);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k' && field.current && field.current.offsetParent) {
+        e.preventDefault();
+        field.current.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  const close = () => { onQuery(''); onOpen(false); };
+  // The key to press, on a device that has one (the first render names none).
+  const hint = useSearchHint();
+  return (
+    <>
+      <label className="gh-search" data-guest-h-search="" data-open={open || query ? '' : undefined}>
+        <SearchIcon className="gh-search-glyph" strokeWidth="1.7" aria-hidden="true" />
+        <input
+          ref={field}
+          type="search"
+          data-guest-search=""
+          value={query}
+          placeholder={t('auth:guest.h.search.label')}
+          aria-label={t('auth:guest.h.search.label')}
+          onChange={(e) => onQuery(e.target.value)}
+          onKeyDown={(e) => { if (e.key === 'Escape') close(); }}
+        />
+        {hint === 'none' ? null : <kbd className="gh-search-key" aria-hidden="true">{hint === 'cmd' ? '⌘K' : t('auth:guest.h.search.ctrlK')}</kbd>}
+        <button type="button" className="gh-search-close" aria-label={t('auth:guest.h.search.close')} onClick={close}>
+          <XIcon className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </label>
+      <button
+        type="button"
+        className="gh-search-find"
+        data-guest-search-open=""
+        aria-label={t('auth:guest.h.search.open')}
+        onClick={() => { focusNext.current = true; onOpen(true); }}
+      >
+        <SearchIcon className="h-[22px] w-[22px]" strokeWidth="1.8" aria-hidden="true" />
+      </button>
+    </>
+  );
+}
+
+/** The Browse menu down the left of the page, from 860px. It scrolls with the page. */
+export function GuestMenu({ apps, kind, onKind, month }: {
+  apps: readonly GuestApp[];
+  kind: string | null;
+  onKind: (kind: string | null) => void;
+  month: MonthActivity | null;
+}) {
+  const t = useMessages('auth');
+  const kinds = presentCategories(apps);
+  const active = mostActive(apps);
+  const pick = (k: string | null) => {
+    onKind(k);
+    scrollToPart(GUEST_APPS_ID);
+  };
+  return (
+    <aside className="gh-menu" data-guest-h-menu="">
+      <div className="gh-menu-in">
+        {kinds.length ? (
+          <nav aria-label={t('auth:guest.h.menu')}>
+            <div className="gh-menu-cap">{t('auth:guest.h.menu')}</div>
+            <button type="button" className="gh-row" aria-pressed={!kind} data-guest-h-kind="all" onClick={() => pick(null)}>
+              <SquaresFourIcon className="gh-row-icon" strokeWidth="1.7" aria-hidden="true" />
+              <span className="gh-row-words">{t('auth:guest.category.all')}</span>
+            </button>
+            {kinds.map((k) => {
+              const Icon = KIND_ICON[k] || EllipsisHorizontalIcon;
+              return (
+                <button key={k} type="button" className="gh-row" aria-pressed={kind === k} data-guest-h-kind={k} onClick={() => pick(kind === k ? null : k)}>
+                  <Icon className="gh-row-icon" strokeWidth="1.7" aria-hidden="true" />
+                  <span className="gh-row-words">{t(`auth:guest.category.${k}` as 'auth:guest.category.all')}</span>
+                </button>
+              );
+            })}
+          </nav>
+        ) : null}
+        {/* Not a heading here: the menu comes before the hero's h1. */}
+        <MostActive apps={active} className="gh-menu-active" plainHeading />
+        <PeopleBox month={month} />
+        <nav className="gh-menu-foot" aria-label={t('auth:guest.h.how')}>
+          <button type="button" className="gh-row" data-guest-h-how="" onClick={() => scrollToPart(GUEST_HOW_ID)}>
+            <QuestionCircleIcon className="gh-row-icon" strokeWidth="1.7" aria-hidden="true" />
+            <span className="gh-row-words">{t('auth:guest.h.how')}</span>
+          </button>
+          <a href={COMMUNITIES_PATH} className="gh-row">
+            <LockIcon className="gh-row-icon" strokeWidth="1.7" aria-hidden="true" />
+            <span className="gh-row-words">{t('auth:guest.h.private')}</span>
+          </a>
+        </nav>
+      </div>
+    </aside>
+  );
+}
+
+/** Version H's pastels for a card with no picture, in turn. */
+const TINTS = ['#e5f0fc', '#e8f3e2', '#fff6ac', '#fde7dc', '#ece8fb'];
+
+/** A count as the reader writes numbers (1,099). */
+const fmt = (n: number) => new Intl.NumberFormat(typeof document === 'undefined' ? undefined : document.documentElement.lang || undefined).format(n);
+
+/** The most cards the wheel carries, and the fewest it turns with. */
+const WHEEL_MAX = 14;
+const WHEEL_MIN = 5;
+
+/** The wheel's apps: the featured ones first (they have pictures), then the liveliest with an icon. */
+export function wheelApps(apps: readonly GuestApp[]): GuestApp[] {
+  const featured = featuredApps(apps);
+  const seen = new Set(featured.map((a) => a.slug));
+  const rest = mostActive(apps.filter((a) => !seen.has(a.slug) && (a.illustration_url || a.icon_url)), WHEEL_MAX);
+  return [...featured, ...rest].slice(0, WHEEL_MAX);
+}
+
+/**
+ * THE WHEEL, from 860px: the apps' cards on the rim of a large wheel that
+ * turns slowly (one card every 3.4s), each tilted to the rim, smaller and
+ * fainter towards the ends. The card at the top says how lively it is ("3
+ * changes live this week", or how many were active) in a bubble over it.
+ * The pointer over it, keyboard focus in it and its Pause button stop it
+ * (WCAG 2.2.2); reduced motion draws it still, with no button. For the eye
+ * only: every app is in Open apps under it.
+ */
+export function GuestWheel({ apps }: { apps: readonly GuestApp[] }) {
+  const th = useMessages('home');
+  const t = useMessages('auth');
+  const root = useRef<HTMLDivElement>(null);
+  const cards = useMemo(() => wheelApps(apps), [apps]);
+  const [still, setStill] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [focus, setFocus] = useState(false);
+  // What the turning loop reads, and how it is woken when that changes.
+  const hold = useRef(false);
+  const wake = useRef<() => void>(() => {});
+  useEffect(() => { setStill(reducedMotion()); }, []);
+  useEffect(() => { hold.current = paused || focus; wake.current(); }, [paused, focus]);
+  useEffect(() => {
+    const el = root.current;
+    if (!el || cards.length < WHEEL_MIN) return undefined;
+    const items = Array.from(el.querySelectorAll<HTMLElement>('.gh-wheel-c'));
+    const notes = items.map((i) => i.querySelector<HTMLElement>('.gh-wheel-note'));
+    const N = items.length;
+    let W = 0; let H = 0; let CW = 176; let CH = 208;
+    const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
+    const smooth = (x: number) => { const v = clamp(x, 0, 1); return v * v * v * (v * (v * 6 - 15) + 10); };
+    const wrap = (d: number) => { const v = ((d % N) + N) % N; return v > N / 2 ? v - N : v; };
+    const rtl = getComputedStyle(el).direction === 'rtl' ? -1 : 1;
+    const frame = (t: number) => {
+      const u = t / 3400;
+      const tt = t / 1000;
+      const R = Math.max(W * 1.45, 760);
+      for (let k = 0; k < N; k++) {
+        const d = wrap(k - u);
+        const ad = Math.abs(d);
+        const a = (d * (CW * 1.08)) / R;
+        const x = rtl * R * Math.sin(a);
+        const y = H * 0.5 - CH / 2 + R * (1 - Math.cos(a)) + 14;
+        const scale = 1 - Math.min(ad, 3) * 0.05;
+        const deg = rtl * a * 57.2958;
+        const e = items[k];
+        e.style.transform = `translate3d(${x.toFixed(2)}px,${y.toFixed(2)}px,0) rotate(${deg.toFixed(3)}deg) scale(${scale.toFixed(4)})`;
+        e.style.opacity = (1 - smooth((Math.abs(x) - W * 0.48) / (W * 0.14))).toFixed(3);
+        e.style.zIndex = String(100 - Math.round(ad * 10));
+        e.style.setProperty('--dim', clamp((ad - 0.3) * 0.09, 0, 0.24).toFixed(3));
+        const note = notes[k];
+        if (note) {
+          const v = smooth(1 - (ad - 0.15) / 0.75);
+          note.style.opacity = v.toFixed(3);
+          note.style.transform = `translate3d(-50%,${(6 * (1 - v) + Math.sin(tt * 1.6 + k) * 2.5).toFixed(2)}px,0) rotate(${(-deg).toFixed(3)}deg) scale(${(0.94 + 0.06 * v).toFixed(4)})`;
+        }
+      }
+    };
+    const still = reducedMotion();
+    let clock = 0;
+    const size = () => {
+      W = el.clientWidth; H = el.clientHeight;
+      CW = Math.round(Math.max(118, Math.min(176, W * 0.235, H * 0.5)));
+      CH = Math.round(CW * 1.18);
+      el.style.setProperty('--cw', `${CW}px`);
+      el.style.setProperty('--ch', `${CH}px`);
+      frame(clock);
+    };
+    size();
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(size) : null;
+    ro?.observe(el);
+    if (still) return () => ro?.disconnect();
+    // It turns only while it is on screen, and eases to a stop under the
+    // pointer, with focus in it, or paused; stopped, it asks for no frames.
+    let hover = false; let seen = true; let raf = 0; let last = 0; let speed = 1;
+    const start = () => { if (!raf && seen) { last = 0; raf = requestAnimationFrame(loop); } };
+    const onEnter = () => { hover = true; };
+    const onLeave = () => { hover = false; start(); };
+    el.addEventListener('pointerenter', onEnter);
+    el.addEventListener('pointerleave', onLeave);
+    function loop(now: number) {
+      const dt = last ? Math.min(64, now - last) : 16;
+      last = now;
+      const goal = hover || hold.current ? 0 : 1;
+      speed += (goal - speed) * (1 - Math.exp(-dt / 220));
+      clock += dt * speed;
+      frame(clock);
+      raf = seen && !(goal === 0 && speed < 0.002) ? requestAnimationFrame(loop) : 0;
+    }
+    wake.current = start;
+    const io = typeof IntersectionObserver === 'function' ? new IntersectionObserver(([en]) => {
+      seen = en.isIntersecting;
+      start();
+    }) : null;
+    io?.observe(el);
+    raf = requestAnimationFrame(loop);
+    return () => {
+      wake.current = () => {};
+      cancelAnimationFrame(raf);
+      ro?.disconnect();
+      io?.disconnect();
+      el.removeEventListener('pointerenter', onEnter);
+      el.removeEventListener('pointerleave', onLeave);
+    };
+  }, [cards]);
+  if (cards.length < WHEEL_MIN) return null;
+  return (
+    <div
+      className="gh-deck"
+      onFocus={(e) => { let v = false; try { v = (e.target as HTMLElement).matches(':focus-visible'); } catch { /* older */ } if (v) setFocus(true); }}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocus(false); }}
+    >
+    <div ref={root} className="gh-wheel" aria-hidden="true">
+      {cards.map((app, i) => {
+        const note = liveLine(app, th);
+        const live = (app.merged_week || 0) > 0;
+        return (
+          <div key={app.slug} className="gh-wheel-c">
+            <div className="gh-wheel-card" style={{ '--gh-tint': TINTS[i % TINTS.length] } as CSSProperties}>
+              {app.illustration_url ? (
+                <img src={app.illustration_url} alt="" loading="lazy" draggable={false} />
+              ) : (
+                <span className="gh-wheel-plain"><GuestIcon app={app} size="lg" /></span>
+              )}
+              <span className="gh-wheel-label"><GuestIcon app={app} size="sm" className="gh-wheel-icon" /><b>{app.name}</b></span>
+            </div>
+            {note ? (
+              <div className="gh-wheel-note">
+                <span className="gh-wheel-bubble">
+                  {live ? <span className="gh-wheel-check">✓</span> : <span className="gh-wheel-dot" />}
+                  <span>{note}</span>
+                </span>
+              </div>
+            ) : null}
+          </div>
+        );
+      })}
+    </div>
+    {still ? null : (
+      <MotionToggle
+        className="gh-wheel-motion"
+        paused={paused}
+        onToggle={() => setPaused((p) => !p)}
+        pauseLabel={t('auth:guest.h.wheel.pause')}
+        playLabel={t('auth:guest.h.wheel.play')}
+      />
+    )}
+    </div>
+  );
+}
+
+/**
+ * The hero: the month's pill, the headline and its sentence, then the two
+ * ways on, each with its small line under it, and the sparkle in the sky.
+ * From 860px the wheel of apps stands beside it (or under it, where the
+ * column is too narrow for both: H's hero wraps), for the eye only.
+ */
+export function GuestHero({ apps, month, onStart, welcomeEmail = null }: {
+  apps: readonly GuestApp[] | null;
+  month: MonthActivity | null;
+  onStart: () => void;
+  /** From a "You're in" mail's link: the address it was sent to, greeted above the headline. */
+  welcomeEmail?: string | null;
+}) {
+  const t = useMessages('auth');
+  return (
+    <section data-landing-story="" data-landing-story-compact="" data-guest-h-hero="" className="gh-hero" aria-labelledby="gh-hero-title">
+      <SparkleIcon className="gh-sparkle" aria-hidden="true" />
+      <div className="gh-hero-words">
+        {welcomeEmail ? (
+          <div className="gh-hero-welcome">
+            <div>{t('auth:story.welcome')}</div>
+            <div data-landing-story-email="" className="gh-hero-email">{welcomeEmail}</div>
+          </div>
+        ) : null}
+        {month && month.changes > 0 ? (
+          <span className="gh-stat" data-landing-story-month="">
+            <i aria-hidden="true" />
+            <span>
+              <RichMessage
+                id="auth:guest.h.stat"
+                values={{ count: month.changes, changes: fmt(month.changes), contributors: fmt(month.contributors) }}
+                components={[<strong />, <strong />]}
+              />
+            </span>
+          </span>
+        ) : null}
+        <h1 id="gh-hero-title" className="gh-hero-title">{t('auth:guest.h.headline')}</h1>
+        <p className="gh-hero-sub">{t('auth:guest.h.sub')}</p>
+        {/* Two pairs, a button over its small line. On a phone the two buttons
+            share one row and the two small lines the row under it. */}
+        <div className="gh-hero-actions" data-landing-story-actions="">
+          <span className="gh-hero-pair">
+            <button type="button" className="gh-pill gh-pill-sun" data-landing-story-start="" onClick={onStart}>
+              <PlusIcon className="gh-pill-plus" strokeWidth="2.4" aria-hidden="true" />
+              {t('auth:guest.h.build')}
+            </button>
+            <a href={COMMUNITIES_PATH} className="gh-hero-small" data-landing-story-private="">
+              <span className="gh-hero-ask">{t('auth:guest.h.privateAsk')}<br /></span><u>{t('auth:guest.h.privateLink')} →</u>
+            </a>
+          </span>
+          <span className="gh-hero-pair">
+            <button type="button" className="gh-pill gh-pill-white" data-landing-story-explore="" onClick={() => scrollToPart(GUEST_APPS_ID)}>
+              {t('auth:guest.hero.explore')}
+            </button>
+            <span className="gh-hero-small">{t('auth:guest.h.noAccount')}</span>
+          </span>
+        </div>
+      </div>
+      {apps && apps.length >= WHEEL_MIN ? <GuestWheel apps={apps} /> : null}
+    </section>
+  );
+}
+
+/** "Like Wikipedia, but for apps.", then How it works: its label, heading and sentence, and the demo. */
+export function GuestHow() {
+  const t = useMessages('auth');
+  return (
+    <>
+      <div className="gh-wiki" role="note">
+        <span className="gh-wiki-line" aria-hidden="true" />
+        <p className="gh-wiki-words"><RichMessage id="auth:guest.h.wiki" components={[<span className="gh-wiki-app" />]} /></p>
+        <span className="gh-wiki-line" aria-hidden="true" />
+      </div>
+      <section id={GUEST_HOW_ID} className="gh-how" aria-labelledby="gh-how-title" data-guest-h-how-section="">
+        <div className="gh-how-head">
+          <div className="gh-how-words">
+            <span className="gh-how-label">{t('auth:guest.h.how.label')}</span>
+            <h2 id="gh-how-title" className="gh-how-title">{t('auth:guest.h.how.title')}</h2>
+            <p className="gh-how-sub">{t('auth:guest.h.how.sub')}</p>
+          </div>
+          <a href={COMMUNITIES_PATH} className="gh-how-link">{t('auth:guest.h.how.private')} →</a>
+        </div>
+        <GuestDemo />
+      </section>
+    </>
+  );
+}
+
+/** The footer's two buttons for a visitor: an account, and back up to the apps. */
+export function GuestFooterActions({ onStart }: { onStart: () => void }) {
+  const t = useMessages('auth');
+  return (
+    <>
+      <button type="button" className="gh-pill gh-pill-sun" data-guest-h-foot-join="" onClick={onStart}>{t('auth:guest.h.foot.join')}</button>
+      <button type="button" className="gh-pill gh-pill-white" onClick={() => scrollToPart(GUEST_APPS_ID)}>{t('auth:guest.hero.explore')}</button>
+    </>
+  );
+}

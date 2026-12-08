@@ -767,6 +767,12 @@ export const BookmarkIcon = stroked(
   'M17.593 3.322c1.1.128 1.907 1.077 1.907 2.185V21L12 17.25 4.5 21V5.507c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0 1 11.186 0Z',
 );
 
+/** Version H's four-pointed sparkle in the sky (the signed-out Home's hero). */
+export const SparkleIcon = filled(
+  'SparkleIcon',
+  'M12 0c1 8 3 10 12 12-9 2-11 4-12 12-1-8-3-10-12-12 9-2 11-4 12-12z',
+);
+
 export const BookmarkSolidIcon = filled(
   'BookmarkSolidIcon',
   'M6.32 2.577a49.255 49.255 0 0 1 11.36 0c1.497.174 2.57 1.46 2.57 2.93V21a.75.75 0 0 1-1.085.67L12 18.089l-7.165 3.583A.75.75 0 0 1 3.75 21V5.507c0-1.47 1.073-2.756 2.57-2.93Z',
@@ -1130,3 +1136,39 @@ export const COMMUNITY_EMBLEMS = EMBLEMS.length;
 export function CommunityEmblem({ emblem, colours, className }: { emblem: number; colours: string[]; className?: string }) {
   return <svg className={className} viewBox="0 0 100 100" focusable="false" aria-hidden="true">{EMBLEMS[emblem % EMBLEMS.length](colours)}</svg>;
 }
+
+// ── The signed-out Home's Browse menu (version H, 8 Dec 2026) ───────────
+// One glyph per kind of app, beside its name in the menu
+// (features/guest/guest-home.tsx). Health is HeartIcon and food CupIcon,
+// above; social is UserGroupIcon.
+/** Four squares: All, every kind at once. */
+export const SquaresFourIcon = stroked('SquaresFourIcon', [
+  'M5.5 4h3.5A1.5 1.5 0 0 1 10.5 5.5V9A1.5 1.5 0 0 1 9 10.5H5.5A1.5 1.5 0 0 1 4 9V5.5A1.5 1.5 0 0 1 5.5 4z',
+  'M15 4h3.5A1.5 1.5 0 0 1 20 5.5V9a1.5 1.5 0 0 1-1.5 1.5H15A1.5 1.5 0 0 1 13.5 9V5.5A1.5 1.5 0 0 1 15 4z',
+  'M5.5 13.5H9a1.5 1.5 0 0 1 1.5 1.5v3.5A1.5 1.5 0 0 1 9 20H5.5A1.5 1.5 0 0 1 4 18.5V15a1.5 1.5 0 0 1 1.5-1.5z',
+  'M15 13.5h3.5A1.5 1.5 0 0 1 20 15v3.5a1.5 1.5 0 0 1-1.5 1.5H15a1.5 1.5 0 0 1-1.5-1.5V15a1.5 1.5 0 0 1 1.5-1.5z',
+]);
+/** A game controller: Games. */
+export const GamepadIcon = stroked('GamepadIcon', [
+  'M8 8h8a5 5 0 0 1 0 10H8A5 5 0 0 1 8 8z',
+  'M8 11v4M6 13h4M15.5 12h.01M18 14h.01',
+]);
+/** Two sliders: Tools. */
+export const SlidersIcon = stroked('SlidersIcon', [
+  'M4 7h10M18 7h2M4 17h2M10 17h10',
+  'M16 5a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM8 15a2 2 0 1 1 0 4 2 2 0 0 1 0-4z',
+]);
+/** An open book: Learning. */
+export const BookOpenIcon = stroked('BookOpenIcon', 'M12 6c-2-1.4-4.5-2-8-2v14c3.5 0 6 .6 8 2 2-1.4 4.5-2 8-2V4c-3.5 0-6 .6-8 2zM12 6v14');
+/** A pencil: Creative. */
+export const PencilLineIcon = stroked('PencilLineIcon', 'M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3');
+/** A coin: Money. */
+export const CoinIcon = stroked('CoinIcon', [
+  'M12 4a8 8 0 1 1 0 16 8 8 0 0 1 0-16z',
+  'M12 8v8M14.5 9.5c-1-1-4-1-4 .8 0 2 4 1.2 4 3.2 0 1.8-3 2-4.3.8',
+]);
+/** A question in a circle: How it works. */
+export const QuestionCircleIcon = stroked('QuestionCircleIcon', [
+  'M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17z',
+  'M9.8 9.5a2.3 2.3 0 1 1 3.3 2.1c-.7.4-1.1.9-1.1 1.7M12 16.5h.01',
+]);
