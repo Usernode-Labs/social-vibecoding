@@ -48,13 +48,14 @@
 // runner loads this preload too, and scripts/test-shard.js does it before it
 // starts any), so a test process whose parent already made the file only
 // checks that it is still there.
+// The mark names the file and the times the file and the migrations'
+// manifest were last written, so a schema.sql replaced or a migration
+// recorded since is rendered (and checked) again.
 {
-  const fs = require('node:fs');
-  const path = require('node:path');
-  const target = path.join(__dirname, '..', '..', 'src', 'db', 'schema.sql');
-  if (process.env.USERNODE_TEST_SCHEMA_ENSURED !== target || !fs.existsSync(target)) {
+  const marker = require('./schema-marker');
+  if (process.env.USERNODE_TEST_SCHEMA_ENSURED !== marker.current()) {
     require('../../src/db/schema-source').ensureSchema();
-    process.env.USERNODE_TEST_SCHEMA_ENSURED = target;
+    process.env.USERNODE_TEST_SCHEMA_ENSURED = marker.current();
   }
 }
 
