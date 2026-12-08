@@ -581,6 +581,14 @@ test('the thread page mounts every part, for the reader\'s own private thread al
   const exits = index.slice(index.indexOf('exits={('), index.indexOf('foot={(', index.indexOf('exits={(')));
   assert.doesNotMatch(exits, /ThreadChanges/, 'not in the head');
   assert.match(index, /<ThreadChanges changes=\{privateWhere\?\.changes\} className="thread-changes-loose" \/>/);
+  // 8 Dec 2026 (#7529): with changes going the opening part is the one held,
+  // and the distance from its top to its lines is written for the CSS.
+  assert.match(index, /data-thread-page-post="" data-thread-post-held=\{showChanges \? '' : undefined\}/,
+    'only a thread with changes going is held');
+  assert.match(index, /post\.style\.setProperty\('--thread-post-lead', `\$\{Math\.max\(0, lead\)\}px`\);/,
+    'the opening message above the lines is held above them, so it scrolls away');
+  assert.match(index, /typeof ResizeObserver === 'function' \? new ResizeObserver\(read\)/,
+    'read again when it changes height');
   assert.match(index, /\{privateMine \? <DraftChangesCard draft=\{liveDraft\} \/> : null\}/,
     'the card is drawn where it always was');
   assert.match(index, /<DraftThreadContext\.Provider value=\{rootId\}>/,
@@ -610,6 +618,16 @@ test('the thread page mounts every part, for the reader\'s own private thread al
   assert.match(block, /\.dev-thread-card > \.thread-changes:first-child \{ display: flex;/, 'a thread from New chat: the lines lead the card');
   assert.doesNotMatch(block, /\[data-thread-head-tight\]|\.messages-thread-header > \.thread-changes/, 'nothing of them is held in the head');
   assert.match(block, /\.thread-changes\.thread-changes-loose \{[^}]*max-height:/, 'beside the chat they stand loose, at most a third of a phone');
+  // 8 Dec 2026 (#7529): with changes going, the opening part is held under
+  // the head card while the replies scroll behind it, opaque, and its top is
+  // held as far up as the opening message above the lines is tall. With the
+  // keyboard up it scrolls again, and its lines are capped.
+  assert.match(block, /\[data-thread-page-post\]\[data-thread-post-held\] \{\n\s*position: sticky;\n\s*top: calc\(0px - var\(--thread-post-lead, 0px\)\);\n\s*z-index: 1;\n\s*background: var\(--thread-card-solid\);/,
+    'the lines hold under the head, opaque over the replies');
+  assert.match(block, /html:is\(\.un-kb, \.platform-kb-open\):root [^{]*\[data-thread-page-post\]\[data-thread-post-held\] \{ position: static; \}/,
+    'with the keyboard up they scroll again, so the box keeps its room');
+  assert.match(block, /\[data-thread-page-post\]\[data-thread-post-held\] \.thread-changes-list \{ max-height: 40dvh; \}/,
+    'a long list of lines scrolls inside itself');
   // Every box in the discussion card has its edge: the bot's cards are filled
   // with the card's own white there, so each takes the hairline.
   assert.match(block, /\.dev-private-thread \.messages-message :is\(\[data-bot-ready\], \[data-bot-live\], \.messages-object-card, \.messages-attachment, \.messages-pending-object\) \{\n\s*box-shadow: inset 0 0 0 1px var\(--app-sheet-line\);/);
