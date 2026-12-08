@@ -5,7 +5,7 @@ import {
   UserIcon, WarningTriangleIcon, XIcon,
 } from '@/components/ui/icons';
 
-import { useMessages } from '../../lib/i18n/react';
+import { RichMessage, useMessages } from '../../lib/i18n/react';
 import { t as translate } from '../../lib/i18n/runtime';
 import { buttonVariants } from '@/components/ui/button';
 
@@ -38,6 +38,38 @@ import { inZone } from '../../lib/time-zone';
  * Nothing here reads on its first render beyond the store it is handed
  * (./bot-work.tsx), and every picture loads in an effect.
  */
+
+/**
+ * 8 Dec 2026 (#7527): the quiet line under the new request card a private
+ * thread shows once Build it filed the request. It says the request was
+ * made and the bot is working on it (or that it waits for the group, on a
+ * project the bot does not build on), and its number opens the request.
+ * Drawn in the settled style a plan card's outcome uses: a grey check and
+ * small grey text, no fill (services/homeroom-bot-activity.js sendCard puts
+ * `filedCard` on the card's metadata; BotCardOrTrack below draws it).
+ */
+export function FiledCardLine({ builds, href, number, project }: {
+  builds: boolean;
+  href: string;
+  number: number;
+  project: string;
+}): ReactNode {
+  return (
+    <div
+      className="flex items-start gap-1.5 text-[0.8125rem] leading-[1.125rem] text-zinc-500 dark:text-zinc-400"
+      data-bot-filed-card={builds ? 'builds' : 'waits'}
+    >
+      <CheckIcon className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+      <p className="m-0">
+        <RichMessage
+          id={builds ? 'messages:bot.words.filedExplainBuilds' : 'messages:bot.words.filedExplainWaits'}
+          values={{ number: String(number), project }}
+          components={[<a href={href} className="font-semibold text-violet-700 hover:underline dark:text-violet-300" data-bot-filed-link="" />]}
+        />
+      </p>
+    </div>
+  );
+}
 
 export const TRACK_STEPS: readonly BotTrackStep[] = ['plan', 'build', 'checks', 'vote', 'live'];
 
@@ -551,6 +583,8 @@ export interface TrackCardProps {
   links?: ReactNode[];
   /** Its pictures, for the cards that show them. */
   pictures?: boolean;
+  /** 8 Dec 2026 (#7527): a quiet line at its foot, for the card a filing made (FiledCardLine above). */
+  foot?: ReactNode;
   /** For a test: the moment its clock counts to. */
   now?: Date;
 }
@@ -561,7 +595,7 @@ export interface TrackCardProps {
  * The card in a request's thread (the only place there that says where it
  * is), and the same card on the request's page.
  */
-export function TrackCard({ track, title, project = null, links = [], pictures = false, now }: TrackCardProps) {
+export function TrackCard({ track, title, project = null, links = [], pictures = false, foot = null, now }: TrackCardProps) {
   const t = useMessages('messages');
   const ticking = useNow(!now && ticks(track));
   const at = now || ticking;
@@ -591,6 +625,7 @@ export function TrackCard({ track, title, project = null, links = [], pictures =
       <TrackBar track={track} labels />
       {pictures ? <TrackPictures track={track} /> : null}
       {links.length ? <div className="flex flex-wrap gap-2">{links}</div> : null}
+      {foot}
     </div>
   );
 }
@@ -657,7 +692,22 @@ export function BotCardOrTrack({ message, words = null }: { message: Conversatio
   useMessages('messages');
   const meta = message.metadata?.homeroomBot || null;
   const track = useTrackOf(meta ? { appSlug: meta.appSlug, appName: meta.appName, issueNumber: meta.issueNumber, firstVersion: meta.firstVersion === true } : null);
-  if (!meta || !track || (track.rootId && track.rootId !== message.id)) return <BotActivityCard message={message} words={words} />;
+  // 8 Dec 2026 (#7527): a request filed from its private thread says so on
+  // the new card that follows it, its number opening the request. On a
+  // project the bot does not build on it waits for the group instead; with
+  // no project name to say that, it says the bot is on it.
+  const number = Number(meta?.issueNumber);
+  const filed = meta?.filedCard && meta.appSlug && Number.isInteger(number) && number > 0
+    ? (
+      <FiledCardLine
+        builds={meta.filedCard === 'builds' || !meta.appName}
+        href={`#app/${encodeURIComponent(meta.appSlug)}/dev/issues/${number}`}
+        number={number}
+        project={meta.appName || ''}
+      />
+    )
+    : null;
+  if (!meta || !track || (track.rootId && track.rootId !== message.id)) return <BotActivityCard message={message} words={words} foot={filed} />;
   const title = meta.askedText
     ? translate('messages:bot.activity.youAsked', { request: meta.askedText })
     : track.title || track.appName;
@@ -668,6 +718,7 @@ export function BotCardOrTrack({ message, words = null }: { message: Conversatio
       project={meta.askedText ? (meta.appName || meta.appSlug || null) : null}
       links={trackLinks(track)}
       pictures
+      foot={filed}
     />
   );
 }

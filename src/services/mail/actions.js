@@ -33,6 +33,7 @@
 const { PRODUCTION_ORIGIN } = require('../cli-auth-constants');
 const { destination } = require('./tracking');
 const { englishFrom, englishTexts } = require('../push-text');
+const { MAX_ITEMS: DIGEST_MAX_ITEMS, digestListHtml } = require('../admin-alert-list');
 
 // The email catalog's English, for the wording a value builds in code. Read when
 // asked, so a catalog edit is seen on the next send.
@@ -264,6 +265,20 @@ const codeAction = (label, expiry) => ({
   sample: { code: '123456' },
   values: (payload) => ({ code: str(payload.code) }),
 });
+
+// #7526: the daily admin alert's list, from the digest's `items`. Its html
+// form is built in ../admin-alert-list.js, so no markup lives here.
+function digestList(payload) {
+  const items = (Array.isArray(payload.items) ? payload.items : []).slice(0, DIGEST_MAX_ITEMS).map((item) => ({
+    app: clip(item && item.app, 80),
+    title: clip((item && item.title) || 'A change', 160),
+    why: clip((item && item.why) || 'was flagged for admins', 120),
+    url: url(item && item.url) || PRODUCTION_ORIGIN,
+  }));
+  const said = Number(payload.count);
+  const count = Math.max(items.length, Number.isFinite(said) ? Math.max(0, Math.floor(said)) : 0);
+  return { items, count, more: Math.max(0, count - items.length) };
+}
 
 const ACTIONS = {
   otp: codeAction('Sign-in code (OTP)', 'for 10 minutes'),
@@ -503,6 +518,49 @@ const ACTIONS = {
         url: url(payload.url) || PRODUCTION_ORIGIN,
       };
     },
+  },
+
+  // #7526: the once-a-day "changes flagged to admins" email. The template
+  // language has no loop, so the list is one value built in code: plain lines
+  // in the text, a <ul> in the HTML (htmlValues). Each line names the
+  // project, the change and why it was flagged.
+  release_notice_digest: {
+    label: 'Changes flagged to admins, daily',
+    placeholders: {
+      count: text('How many changes are in this email and any it could not list'),
+      more: text('How many changes were left out, beyond the ten this email lists'),
+      hasMore: flag('True when changes were left out'),
+      oneMore: flag('True when exactly one change was left out'),
+      one: flag('True when the email lists exactly one change'),
+      items: text('The list: one line per change, with its project, title, why and link', { fromCode: true }),
+    },
+    required: BOTH('items'),
+    englishOnly: true,
+    sample: {
+      count: 2,
+      more: 0,
+      hasMore: false,
+      one: false,
+      oneMore: false,
+      items: [
+        { app: 'Recipe Box', title: 'Add a tip jar to the recipe page', why: 'not read in full', url: 'https://app.onhomeroom.com/#app/recipe-box/dev/proposals/12' },
+        { app: 'Stylist', title: 'Try on with camera', why: 'asks for a device capability', url: 'https://app.onhomeroom.com/#app/stylist/dev/proposals/13' },
+      ],
+    },
+    values: (payload) => {
+      const listed = digestList(payload);
+      return {
+        count: String(listed.count),
+        more: String(listed.more),
+        hasMore: listed.more > 0,
+        oneMore: listed.more === 1,
+        one: listed.count === 1,
+        items: listed.items
+          .map((it) => `${it.app}: ${it.title}, ${it.why}\n${it.url}`)
+          .join('\n\n'),
+      };
+    },
+    htmlValues: (payload) => ({ items: digestListHtml(digestList(payload)) }),
   },
 
   project_invite: {

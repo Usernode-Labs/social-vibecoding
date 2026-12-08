@@ -1,6 +1,7 @@
 /**
  * Settings › Privacy › Email & texts (#6044): what Homeroom may send you.
- * Three switches, each saved on its own through GET/PUT
+ * Three switches, each saved on its own through GET/PUT, and (for a full
+ * admin, #7526) a fourth for the daily admin alerts
  * /api/me/contact-preferences (src/services/contact-preferences.js), which
  * records every change as proof of consent:
  *
@@ -35,11 +36,13 @@ import { useWindowEvent } from '../../../lib/legacy-dom';
 
 import { HELP, PrivacySwitch, SaveStatus, useSavedFlash } from './privacy-text';
 
-type Choice = 'marketingEmail' | 'activityEmail' | 'marketingSms';
+type Choice = 'marketingEmail' | 'activityEmail' | 'adminAlertEmail' | 'marketingSms';
 
 interface Prefs {
   marketingEmail: boolean;
   activityEmail: boolean;
+  /** #7526: the daily admin alerts, or null when the person is not a full admin. */
+  adminAlertEmail: boolean | null;
   marketingSms: boolean;
   /** A confirmed address to send to. */
   email: boolean;
@@ -47,12 +50,13 @@ interface Prefs {
   phone: string | null;
 }
 
-const NONE: Prefs = { marketingEmail: false, activityEmail: false, marketingSms: false, email: false, phone: null };
+const NONE: Prefs = { marketingEmail: false, activityEmail: false, adminAlertEmail: null, marketingSms: false, email: false, phone: null };
 
 function fromBody(body: Record<string, unknown>): Prefs {
   return {
     marketingEmail: body.marketingEmail === true,
     activityEmail: body.activityEmail === true,
+    adminAlertEmail: typeof body.adminAlertEmail === 'boolean' ? body.adminAlertEmail : null,
     marketingSms: body.marketingSms === true,
     email: body.email === true,
     phone: typeof body.phone === 'string' ? body.phone : null,
@@ -134,6 +138,19 @@ export function ContactPreferencesSection() {
           description={t('settings:privacy.contact.activityEmail.help')}
           onChange={(e) => void change('activityEmail', e.currentTarget.checked)}
         />
+        {/* #7526: only a full admin is offered the daily admin alerts. Not in
+            the first render, so the prerendered page is unchanged. */}
+        {prefs.adminAlertEmail !== null ? (
+          <PrivacySwitch
+            id="settings-contact-admin-alert-email"
+            label={t('settings:privacy.contact.adminAlertEmail.label')}
+            checked={prefs.adminAlertEmail}
+            disabled={!loaded || saving !== null}
+            describedBy="settings-contact-admin-alert-email-help"
+            description={t('settings:privacy.contact.adminAlertEmail.help')}
+            onChange={(e) => void change('adminAlertEmail', e.currentTarget.checked)}
+          />
+        ) : null}
         {prefs.phone ? (
           <PrivacySwitch
             id="settings-contact-marketing-sms"

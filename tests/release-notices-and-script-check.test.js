@@ -217,30 +217,38 @@ test('a change that keeps email addresses is a notice carrying what it keeps; wi
   assert.equal(clear.state, 'clear', 'a script from another site holds nothing: the check fails it instead');
 });
 
-test('the notice\'s detail, mail reasons and subject say what the change now keeps or uses', async () => {
+test('the notice\'s detail says what the change now keeps or uses, and it is queued for the digest', async () => {
   const mails = [];
   let detail = null;
+  let queued = null;
   const db = pool([
     [/UPDATE release_holds rh SET notified_at = NOW\(\)/, (params) => ({
-      rows: [{ id: 8, rules: ['people', 'secret', 'people:email', 'people:phone'], status: 'notice', session_id: params[0], author_id: 5, app_id: 2, app_slug: 'stylist', app_name: 'Stylist', title: 'Book a fitting' }],
+      rows: [{ id: 8, rules: ['people', 'secret', 'people:email', 'people:phone'], status: 'notice', head_sha: 'a'.repeat(40), session_id: params[0], author_id: 5, app_id: 2, app_slug: 'stylist', app_name: 'Stylist', title: 'Book a fitting' }],
     })],
     [/INSERT INTO notifications/, (params) => { detail = params[3]; return { rows: [{ id: 100, user_id: 8 }] }; }],
-    [/SELECT id, email, locale FROM users/, { rows: [{ id: 8, email: 'a@example.com', locale: null }] }],
-    [/SELECT username FROM users/, { rows: [{ username: 'homeroom_bot' }] }],
+    [/INSERT INTO release_notice_mail_items/, (params) => { queued = params; return { rows: [], rowCount: 1 }; }],
   ]);
   await holds.notifyIfDue({
     pool: db, sessionId: 70,
     deps: { notifications: { hydrateAndPush: async () => {} }, sendMail: async (_c, mail) => { mails.push(mail); } },
   });
   assert.equal(detail, 'notice:people,secret|people:email,people:phone');
-  assert.deepEqual(mails[0].reasons, ['It now keeps people\'s email addresses and phone numbers', 'It now uses a private key for an outside service']);
-  assert.deepEqual([mails[0].held, mails[0].unread], [false, false]);
+  assert.deepEqual(mails, [], 'notices go in the daily email now');
+  assert.deepEqual(queued, [[8], 70, 2, 'a'.repeat(40), ['people', 'secret', 'people:email', 'people:phone']]);
 
-  const mail = buildMessage('release_hold', { to: 'a@example.com', ...mails[0] });
+  const payload = ACTIONS.release_hold.values({
+    appName: 'Stylist', title: 'Book a fitting', author: 'homeroom_bot', held: false, asks: false, unread: false,
+    reasons: holds.reasonWords(['people', 'secret', 'people:email', 'people:phone']),
+    url: holds.changeUrl('stylist', 70),
+  });
+  assert.deepEqual(payload.reasons, "It now keeps people's email addresses and phone numbers. It now uses a private key for an outside service.");
+  assert.deepEqual([payload.held, payload.unread], [false, false]);
+
+  const mail = buildMessage('release_hold', { to: 'a@example.com', ...payload });
   assert.equal(mail.subject, 'For your information: Book a fitting');
   assert.match(mail.text, /You do not need to do anything\. Open the change if you want to look at it\./);
   assert.doesNotMatch(mail.text, /read only the first part/);
-  const big = buildMessage('release_hold', { ...mails[0], reasons: ['It could not be read in full'], unread: true });
+  const big = buildMessage('release_hold', { ...payload, reasons: ['It could not be read in full'], unread: true });
   assert.equal(big.subject, 'Not read in full: Book a fitting');
   assert.equal(ACTIONS.release_hold.values({ held: false }).unread, true, 'a notice from before `unread` was a change not read in full');
   assert.equal(ACTIONS.release_hold.values({}).unread, false);

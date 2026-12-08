@@ -250,9 +250,38 @@ test('the card: its status word and try, the title, where it is and why, the bar
     /data-bot-track-slots="plant-pal"/);
 });
 
+// 8 Dec 2026 (#7527): a request filed from a private thread says so on the
+// new card that follows it: one quiet line, its number the link. The card is
+// the request's track card (BotCardOrTrack), or the activity card when the
+// viewer's tracks have none, and the line sits at its foot either way.
+test('#7527: the request’s new card says it was made and links the request', () => {
+  const { FiledCardLine } = loadTsx(TRACK);
+  const drawLine = (props) => renderToHtml(createElement(FiledCardLine, props));
+  const builds = drawLine({ builds: true, href: '#app/sample-garden/dev/issues/12', number: 12, project: 'Sample Garden' });
+  assert.match(builds, /data-bot-filed-card="builds"/);
+  assert.ok(builds.includes('Request #12 was created and Homeroom bot is working on it. Open '), 'the bot is on it');
+  assert.match(builds, /<a href="#app\/sample-garden\/dev\/issues\/12" class="font-semibold text-violet-700 hover:underline dark:text-violet-300" data-bot-filed-link="">request #12<\/a> to see more details\./);
+  assert.match(builds, /text-zinc-500 dark:text-zinc-400/, 'the settled style: small grey text, no fill');
+  assert.match(builds, /<svg[^>]*aria-hidden="true"/, 'after a grey check');
+
+  const waits = drawLine({ builds: false, href: '#app/sample-garden/dev/issues/12', number: 12, project: 'Sample Garden' });
+  assert.match(waits, /data-bot-filed-card="waits"/);
+  assert.match(waits, /Request #12 was created\. It waits in Sample Garden(?:&#x27;|')s requests for the group\./);
+  assert.match(waits, /<a href="#app\/sample-garden\/dev\/issues\/12"[^>]*data-bot-filed-link="">request #12<\/a> to see more details\./);
+
+  // The row draws it under the card that follows the plan, once the server
+  // says the request was filed from its private thread.
+  const src = read(TRACK);
+  assert.match(src, /const filed = meta\?\.filedCard && meta\.appSlug && Number\.isInteger\(number\)/);
+  assert.match(src, /builds=\{meta\.filedCard === 'builds' \|\| !meta\.appName\}/, 'no project name to put in the waiting line');
+  assert.match(src, /foot=\{filed\}/);
+  assert.match(read('src/services/homeroom-bot-activity.js'), /if \(filed && place\) metadata\.filedCard = builds \? 'builds' : 'waits';/,
+    'said only on a card in a private thread');
+});
+
 test('a thread\'s card is the track once the viewer\'s tracks have one for the request, and a try starts a divider', () => {
   const src = read(TRACK);
-  assert.match(src, /if \(!meta \|\| !track \|\| \(track\.rootId && track\.rootId !== message\.id\)\) return <BotActivityCard message=\{message\} words=\{words\} \/>;/, 'else the activity card as it was');
+  assert.match(src, /if \(!meta \|\| !track \|\| \(track\.rootId && track\.rootId !== message\.id\)\) return <BotActivityCard message=\{message\} words=\{words\} foot=\{filed\} \/>;/, 'else the activity card as it was');
   const row = read('frontend/src/features/messages/message-row.tsx');
   assert.match(row, /<BotCardOrTrack /);
   const screen = read('frontend/src/features/messages/index.tsx');
@@ -423,6 +452,13 @@ test('#6151: a filed design\'s line says what happens next: its codes read field
   const meta = { kind: 'design_filed', appSlug: 'ear', appName: 'Ear Trainer', filedNext: { say: 'builds', version: 4 } };
   assert.deepEqual(normalizeBotMeta({ homeroomBot: meta }).homeroomBot.filedNext, { say: 'builds', version: 4 });
   assert.equal(normalizeBotMeta({ homeroomBot: { ...meta, filedNext: { say: 'nonsense' } } }).homeroomBot.filedNext, undefined);
+  // 8 Dec 2026 (#7527): whether a request's new card says the bot is on it.
+  const { normalizeFiledCard } = loadTsx(API);
+  assert.equal(normalizeFiledCard('builds'), 'builds');
+  assert.equal(normalizeFiledCard('waits'), 'waits');
+  for (const bad of [null, '', 'filed', [], { builds: true }, 1]) assert.equal(normalizeFiledCard(bad), null, JSON.stringify(bad));
+  assert.equal(normalizeBotMeta({ homeroomBot: { kind: 'activity', appSlug: 'ear', issueNumber: 4, filedCard: 'waits' } }).homeroomBot.filedCard, 'waits');
+  assert.equal(normalizeBotMeta({ homeroomBot: { kind: 'activity', appSlug: 'ear', issueNumber: 4, filedCard: 'nonsense' } }).homeroomBot.filedCard, undefined);
 
   // Drawn after the line, in the design thread.
   const { MessageRow } = loadTsx('frontend/src/features/messages/message-row.tsx');

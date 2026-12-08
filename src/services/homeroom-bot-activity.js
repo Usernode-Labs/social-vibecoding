@@ -207,6 +207,9 @@ function jobCardKey(jobKey) {
 async function sendCard(pool, {
   app, issueNumber, requester, bot, key, startedAt = null, filed = false, queued = false, lowAllowance = false,
   allowanceUsedUp = false, dm, hello = null, lookAt = null, go = false, waitsForFirstVersion = false,
+  // 8 Dec 2026 (#7527): whether the bot builds on the project, said on a
+  // request's new card in its private thread.
+  builds = true,
   // The request's thread home, when the caller has read it (null: it has
   // none). Omitted: read here.
   home,
@@ -244,6 +247,11 @@ async function sendCard(pool, {
   // other request that is not a first version has no card (sendDm refuses
   // it): where it stands is on its page.
   const place = home === undefined ? await homeOf(pool, { app, issueNumber, requester, dm }) : home;
+  // 8 Dec 2026 (#7527): a request's new card in a private thread says the
+  // request was made, and that the bot is on it (or that it waits for the
+  // group, on a project the bot does not build on), with its number as the
+  // link (frontend/src/features/messages/bot-track.tsx FiledCardLine).
+  if (filed && place) metadata.filedCard = builds ? 'builds' : 'waits';
   if (place) {
     return dm.sendDm(pool, {
       bot, userId: requester.userId, content: words, metadata, idempotencyKey: key, home: place.rootId,
@@ -302,6 +310,19 @@ async function waitsForFirstVersion(pool, app, issueNumber, deps) {
     return botSvc.heldForFirstVersion(holds, { appId: app.id, issueNumber });
   } catch {
     return false;
+  }
+}
+
+/**
+ * 8 Dec 2026 (#7527): whether the bot builds on `app`, for the line a
+ * request's new card says in its private thread. Never throws: a read that
+ * fails says the bot is working on the request, which is how a card got sent.
+ */
+function buildsOn(settings, app) {
+  try {
+    return require('./homeroom-bot-live').isLiveFor(settings, app);
+  } catch {
+    return true;
   }
 }
 
@@ -451,6 +472,7 @@ async function startCard(pool, {
       lowAllowance: home ? allowanceUsedUp : lowAllowance, allowanceUsedUp,
       hello: home ? null : hello,
       waitsForFirstVersion: waits, home,
+      builds: filed ? buildsOn(s, app) : true,
     });
     if (!sent?.messageId || sent.duplicate) return sent || null;
     await recordCard(pool, sent, { userId: requester.userId, appId: app.id, issueNumber: n });

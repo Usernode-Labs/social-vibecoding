@@ -477,7 +477,8 @@ export const MessageRow = memo(function MessageRow({
       {/* 4 Dec 2026: typed words pressed one of the card's buttons, said in one small line (./bot-pressed.tsx). */}
       <BotPressedLine message={message} />
       {/* 18 Nov 2026: the request the reply started work on, followed live. */}
-      {liveWork ? <BotLiveCard work={liveWork} objects={message.objects} /> : null}
+      {/* 8 Dec 2026 (#7527): a plan whose request was just filed says so on the card that follows it. */}
+      {liveWork ? <BotLiveCard work={liveWork} objects={message.objects} filed={botMeta(message)?.outcome?.state === 'filed'} /> : null}
       {fileAttachments.length ? <div className="messages-attachments">{fileAttachments.map((attachment) => <Attachment key={attachment.id} attachment={attachment} />)}</div> : null}
       {objects.length ? <div className="messages-object-list">{objects.map((object, index) => <ObjectCard key={`${object.type}-${index}`} object={object} />)}</div> : null}
       {/* #3660: a link in the words to one of Homeroom's own pages, as the

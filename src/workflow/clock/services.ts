@@ -478,6 +478,11 @@ export const JOBS: readonly Job[] = Object.freeze([
 
   // ── What people are told ────────────────────────────────────────────
   {
+    // The once-a-day email listing the changes flagged to admins (#7526).
+    name: 'release-notice-digest', everyMs: 15 * MIN,
+    run: (_ctx: WorkContext, { pool, config }: JobDeps) => legacy('services/release-notice-digest').sweep(pool, { config }),
+  },
+  {
     // The once-a-day "what needs your vote" digest.
     name: 'vote-digest', everyMs: HOUR,
     run: (_ctx: WorkContext, { pool }: JobDeps) => legacy('services/vote-digest').sweep(pool),

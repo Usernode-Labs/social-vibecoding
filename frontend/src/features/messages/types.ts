@@ -233,6 +233,12 @@ export interface HomeroomBotMeta {
   /** 4 Dec 2026: the message's own words as a fixed line's code, when they are one (./bot-words.ts). */
   words?: BotLineWords;
   /**
+   * 8 Dec 2026 (#7527): a request's new card in its private thread, filed
+   * from there: whether the bot builds on the project, so the card says it
+   * is working on the request (or that the request waits for the group).
+   */
+  filedCard?: 'builds' | 'waits';
+  /**
    * 18 Nov 2026: the request a reply queued or started work on, drawn under
    * it as a card that follows it live (./bot-live-card.tsx).
    */

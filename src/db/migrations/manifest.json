@@ -757,9 +757,14 @@
       "schemaSha256": "bda4ef408155d5117793a2ccf7ea57a9118cf828c8551b2315c10b83d46ef2c8"
     },
     {
+      "id": "admin-alert-email",
+      "sha256": "6ad06ad1a898e02109819a3c265971e4664971beac08fe89ab12202d9137b999",
+      "schemaSha256": "0ccee17eeda459c8a91be78de6b81146f553887ee6a4fe129f81a2f5be883851"
+    },
+    {
       "id": "user-avatar-styles",
       "sha256": "9d18fd74539569b40c00f1435f7298b84bf4712725fc5e9c89d14c7deb3bda16",
-      "schemaSha256": "530318b9da0e4cbe40ccf6e47962e78a15e4f1da5d3171a2b27e1710f1d0aad4"
+      "schemaSha256": "a37a4ecdff356bcb181ec76cfc145385c74e290cb630bb4c0483c4c53732d0fa"
     }
   ]
 }
