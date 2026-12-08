@@ -954,6 +954,10 @@ carry most of them.
   cream with the same rows, on H's ground (cream, its five washes and
   grain; #131318 and a night-blue bar in the dark), which every signed-in
   screen paints through `--home-washes` (app.css "THE TOP BAR AND THE MENU, VERSION H").
+  On a project's page, every place of it and the running app too, the bar
+  wears the project's colour (`data-project-color`, from
+  `features/header/community-tint.ts`), darkened in the dark, and its
+  logotype starts where the menu's words do.
   The phone keeps its two blue bars.
 
 Tests pin the literals where they live (`tests/section-heading-primitives`,

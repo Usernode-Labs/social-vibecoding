@@ -118,3 +118,58 @@ test('the header wears the colour on a project\'s pages, and not in the running 
   assert.equal(tintFor({ slug: null, tab: 'app', iconUrl: null, iconEmoji: null, iconColor: null }, 'app-view'), 'none',
     'no target and nothing held yet: nothing');
 });
+
+test('from 768px the top bar wears the project\'s colour on every place, darkened in the dark (8 Dec 2026)', () => {
+  const lab = (hex) => {
+    const [L, a, b] = color.rgbToLab(...color.parseHex(hex));
+    return { L, C: Math.hypot(a, b), h: Math.atan2(b, a) };
+  };
+  // The dark bar: the night-blue bar's depth, the project's own hue.
+  for (const hex of ['#5a7d49', '#846a9e', '#837605', '#986d24', '#37477b', '#c0532f']) {
+    const dark = color.darkBarColor(hex);
+    const d = lab(dark); const o = lab(hex);
+    assert.ok(d.L <= color.DARK_BAR.L + 0.005, `${hex} → ${dark} has lightness ${d.L.toFixed(3)}`);
+    assert.ok(d.C <= color.DARK_BAR.C + 0.005, `${hex} → ${dark} has chroma ${d.C.toFixed(3)}`);
+    const turn = Math.abs(Math.atan2(Math.sin(d.h - o.h), Math.cos(d.h - o.h)));
+    assert.ok(turn < 0.15, `${hex} → ${dark} keeps its hue (turned ${turn.toFixed(3)} rad)`);
+    // The dark's cream ink (#e5e4d5) reads on it with room to spare.
+    const [r, g, b] = color.parseHex(dark);
+    const lin = (c) => { const v = c / 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    const Y = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+    const cream = 0.2126 * lin(0xe5) + 0.7152 * lin(0xe4) + 0.0722 * lin(0xd5);
+    assert.ok((cream + 0.05) / (Y + 0.05) >= 7, `cream ink on ${dark}`);
+  }
+  assert.equal(color.darkBarColor('nope'), null);
+  // Every colour the bar can wear carries white words, so its ink is light.
+  assert.equal(color.takesLightInk(color.fitForWhiteText('#ffee6f')), true);
+  assert.equal(color.takesLightInk('#ffee6f'), false);
+
+  const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
+  const tint = read('frontend/src/features/header/community-tint.ts');
+  // The running app is a place of the project too: the desktop bar's colour
+  // is published on every place, apart from the phone's `data-community-tint`.
+  assert.match(tint, /const project = inView \? \(live \|\| heldAll\.current\) : null;/);
+  assert.match(tint, /root\.setAttribute\('data-project-color', ''\);/);
+  // A reload paints it before the first frame, from what the hook kept.
+  assert.match(tint, /export const PROJECT_BAR_KEY = 'homeroom:project-bar:';/);
+  assert.ok(read('frontend/src/head.html').includes("localStorage.getItem('homeroom:project-bar:' + decodeURIComponent(m[1]))"));
+
+  const css = read('public/css/app.css');
+  const scope = 'body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header';
+  assert.ok(css.includes(`html:root[data-project-color]:not([data-app-tone]) ${scope} {\n    --h-bar-bg: var(--project-color);\n    --h-bar-ink: #fff;`));
+  assert.ok(css.includes(`html:root.dark[data-project-color]:not([data-app-tone]) ${scope} {\n    --h-bar-bg: var(--project-color-dark);\n    --h-bar-ink: var(--dark-cream-ink);`));
+});
+
+test('the bar\'s logotype starts where the menu\'s words do, and the fold button sits over its glyphs (8 Dec 2026)', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'public/css/app.css'), 'utf8');
+  const block = css.slice(css.indexOf('/* ── THE TOP BAR AND THE MENU, VERSION H'));
+  const val = (name) => Number(block.match(new RegExp(`${name}: (\\d+)px;`))[1]);
+  // The fold button's glyph is centred on 32px (10 + 12 + 20 / 2, the base
+  // measures it is placed by, folded and open); H's rows centre theirs there.
+  assert.equal(val('--h-menu-pad') + val('--h-menu-row-pad') + val('--h-menu-ic') / 2, 32);
+  assert.match(block, /--h-brand-x: calc\(var\(--h-menu-pad\) \+ var\(--h-menu-row-pad\) \+ var\(--h-menu-ic\) \+ var\(--h-menu-gap\)\);/);
+  assert.match(block, /#platform-header \.admin-header-home \{[^}]*inset-inline-start: var\(--h-brand-x\);[^}]*top: calc\(var\(--platform-safe-top, 0px\) \+ var\(--h-bar-h\) \/ 2\);/);
+  assert.match(block, /--wip-nav-pad: var\(--h-menu-pad\);/);
+  // The old bar's 0.75rem over its row is gone: one centre line for every control.
+  assert.match(block, /padding-top: var\(--platform-safe-top, 0px\) !important;/);
+});
