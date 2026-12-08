@@ -33,6 +33,7 @@
 const { PRODUCTION_ORIGIN } = require('../cli-auth-constants');
 const { destination } = require('./tracking');
 const { englishFrom, englishTexts } = require('../push-text');
+const { MAX_ITEMS: DIGEST_MAX_ITEMS, digestListHtml } = require('../admin-alert-list');
 
 // The email catalog's English, for the wording a value builds in code. Read when
 // asked, so a catalog edit is seen on the next send.
@@ -265,8 +266,8 @@ const codeAction = (label, expiry) => ({
   values: (payload) => ({ code: str(payload.code) }),
 });
 
-// #7526: the daily admin alert's list, from the digest's `items`.
-const DIGEST_MAX_ITEMS = 10;
+// #7526: the daily admin alert's list, from the digest's `items`. Its html
+// form is built in ../admin-alert-list.js, so no markup lives here.
 function digestList(payload) {
   const items = (Array.isArray(payload.items) ? payload.items : []).slice(0, DIGEST_MAX_ITEMS).map((item) => ({
     app: clip(item && item.app, 80),
@@ -277,11 +278,6 @@ function digestList(payload) {
   const said = Number(payload.count);
   const count = Math.max(items.length, Number.isFinite(said) ? Math.max(0, Math.floor(said)) : 0);
   return { items, count, more: Math.max(0, count - items.length) };
-}
-function digestListHtml({ items }) {
-  return `<ul style="margin:12px 0;padding-left:20px">${items.map((it) => `<li style="margin:0 0 8px">`
-    + `<strong>${wordsToHtml(it.app)}</strong>: <a href="${wordsToHtml(it.url)}" style="color:#0a6ee0">`
-    + `${wordsToHtml(it.title)}</a>, ${wordsToHtml(it.why)}</li>`).join('')}</ul>`;
 }
 
 const ACTIONS = {
