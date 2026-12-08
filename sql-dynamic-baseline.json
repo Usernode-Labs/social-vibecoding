@@ -642,7 +642,7 @@
     {
       "source": "src/routes/sessions.js",
       "kind": "structural-template",
-      "fingerprint": "746f59b975f936b6550d",
+      "fingerprint": "67189bd5fbdb85424eec",
       "count": 1,
       "preview": "`SELECT cs.*, a.slug as app_slug, a.name as app_name, a.repo_url, a.locked AS app_locked, (SELECT COUNT(*)::int FROM pr_votes pv WHERE pv.session_id = cs.id AND"
     },
@@ -1807,6 +1807,13 @@
       "fingerprint": "d538ceffe7eeac6a1532",
       "count": 1,
       "preview": "QUEUE_SNAPSHOT_SQL"
+    },
+    {
+      "source": "src/services/homeroom-bot.js",
+      "kind": "runtime-built-identifier",
+      "fingerprint": "db0fa513acd7c5229257",
+      "count": 3,
+      "preview": "CHECKS_ROW_SQL"
     },
     {
       "source": "src/services/http-stream-access.js",
