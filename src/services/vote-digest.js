@@ -48,6 +48,30 @@ const MIN_GAP_HOURS = 20;
 const MAX_COUNT = 99;
 
 /**
+ * A change Homeroom bot built for a request that has since been closed is
+ * not something to ask for a vote on (#7485): the nightly reminder and the
+ * weekly digest both leave it out. Written against the `chat_sessions` alias
+ * `cs`, so either read can AND it into its own WHERE.
+ *
+ * It drops a change only when EVERY request its bot runs name is closed: a
+ * run pointing at an open request keeps it, and so does a run whose request
+ * has no `requests` row (a GitHub-only or legacy one), so data we cannot
+ * read never hides anything. The work state is not touched: closing a
+ * request does not close or withdraw its change. The rule is read on each
+ * sweep, so reopening a request brings the change back with nothing stored.
+ */
+const REQUEST_STILL_OPEN_SQL = `NOT (
+  EXISTS (SELECT 1 FROM homeroom_bot_runs r
+            JOIN requests q ON q.app_id = r.app_id AND q.number = r.issue_number
+           WHERE (r.proposal_session_id = cs.id OR r.build_session_id = cs.id)
+             AND q.state = 'closed')
+  AND NOT EXISTS (SELECT 1 FROM homeroom_bot_runs r
+            LEFT JOIN requests q ON q.app_id = r.app_id AND q.number = r.issue_number
+           WHERE (r.proposal_session_id = cs.id OR r.build_session_id = cs.id)
+             AND (q.id IS NULL OR q.state = 'open'))
+)`;
+
+/**
  * Users who owe at least one vote, with the count.
  *
  * A stakeholder is one of exactly two things: a member who keeps the app
@@ -70,8 +94,10 @@ const MAX_COUNT = 99;
  * asked for, a change they were told is ready to try in the last 24 hours,
  * a project's first version (it goes live without a vote:
  * services/first-version-rule.js), a change whose checks have not passed or
- * which still waits to sync with main (#6402: services/vote-ready.js), and
- * anyone who had a digest in the last MIN_GAP_HOURS.
+ * which still waits to sync with main (#6402: services/vote-ready.js), a
+ * change Homeroom bot built for a request that is now closed (#7485:
+ * REQUEST_STILL_OPEN_SQL), and anyone who had a digest in the last
+ * MIN_GAP_HOURS.
  *
  * Deliberately ONE query rather than a loop: this runs over every user on
  * the platform, and per-user round trips would make an hourly sweep a
@@ -100,6 +126,8 @@ const PENDING_SQL = `
        -- not ask anyone for a vote it has.
        AND EXISTS (SELECT 1 FROM work_states ws
                     WHERE ws.item_kind = 'change' AND ws.item_ref = cs.id AND ws.vote_open)
+       -- #7485: nor a change whose request has been closed since it was built.
+       AND ${REQUEST_STILL_OPEN_SQL}
   )
   SELECT s.user_id, COUNT(DISTINCT p.id) AS pending,
          -- The one change, when there is exactly one: the row names it, so a
@@ -215,6 +243,7 @@ async function sweep(pool) {
 module.exports = {
   sweep,
   PENDING_SQL,
+  REQUEST_STILL_OPEN_SQL,
   INTERVAL_MS,
   MIN_GAP_HOURS,
   MAX_COUNT,

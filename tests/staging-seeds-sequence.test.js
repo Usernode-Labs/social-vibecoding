@@ -86,7 +86,7 @@ const BOOT_ORDER = [
   'seedStagingForkLineage', 'seedStagingDemoMode', 'seedStagingMembersPanel',
   'seedStagingUserDirectory', 'seedStagingApproverPanel', 'seedStagingAppAdminsPanel',
   'seedStagingReadonlyDevTab', 'seedStagingQuietDiscussion', 'seedStagingVoteCardChat',
-  'seedStagingBotProjectNotification', 'seedStagingWeeklyDigestRow', 'seedStagingBotAllowanceWarning',
+  'seedStagingBotProjectNotification', 'seedStagingWeeklyDigestRow', 'seedStagingClosedRequestDigest', 'seedStagingBotAllowanceWarning',
   'seedStagingBuildingTimeLive', 'seedStagingYourApps', 'seedCatalog', 'seedStagingAppGroups',
   'seedChangedStarters', 'seedStagingBrowseCardBranches', 'seedStagingAppSortSignals',
   'seedStagingFeaturedApps', 'seedStagingFeaturedKinds', 'seedStagingAppQuotaUsers',

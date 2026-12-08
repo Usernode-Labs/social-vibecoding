@@ -47,6 +47,10 @@
  */
 
 const log = require('./logger');
+// #7485: a change built for a request that is now closed is not counted or
+// listed here either. Written against the alias `cs` by that module's own
+// read, and used by this one's `open` query below.
+const { REQUEST_STILL_OPEN_SQL } = require('./vote-digest');
 
 const INTERVAL_MS = 60 * 60 * 1000;      // swept hourly (the weekly-digest clock)
 const POST_DAY_UTC = 5;                  // Friday
@@ -90,6 +94,7 @@ async function readWeek(pool, appId, since, viewerId = null) {
        FROM chat_sessions cs
       WHERE cs.app_id = $1
         AND cs.status = 'promoted'
+        AND ${REQUEST_STILL_OPEN_SQL}
       ORDER BY cs.promoted_at ASC NULLS LAST, cs.created_at ASC, cs.id ASC`,
     [appId, viewerId]
   );
