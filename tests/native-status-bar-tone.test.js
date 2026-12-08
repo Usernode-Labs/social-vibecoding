@@ -217,7 +217,7 @@ test('statusBarToneFor: an open dark overlay wins, then the app, then nothing', 
   // header, always fitted for white text, so the glyphs are light there.
   assert.equal(tone({ communityTint: true }), 'dark');
   assert.equal(tone({ communityTint: true, appTone: 'light' }), 'dark',
-    'the tint is only ever on the project\'s pages; in a running app it is taken off');
+    'the tint wins over the app\'s tone: the running app keeps the project\'s bar (8 Dec 2026)');
   assert.equal(tone({ communityTint: false, appTone: 'light' }), 'light');
   // iPhone Duo: with the clock in the side strip, over the wallpaper, the
   // header's tint and the app's page colour are not under it. The overlays,

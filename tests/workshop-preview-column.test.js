@@ -274,8 +274,8 @@ test('the Workshop: the List, the thread and the preview start on one top line, 
 
   // Version H's drawn bar is `--h-bar-h` tall, not `--platform-header-h`, so
   // the column is placed from it: the same 8px line as the heads (#7521).
-  assert.match(css, /html:root:not\(\[data-app-tone\]\) body:has\(> #platform-tabs:not\(\.hidden\):not\(\.platform-tabs-route-hidden\)\):not\(:has\(#admin-screen:not\(\.hidden\)\)\) > \.dev-ws-side \{\s+top: calc\(var\(--browser-banner-h, 0px\) \+ var\(--h-bar-h\) \+ var\(--platform-safe-top, 0px\) \+ 8px\);\s+\}/, 'the column starts where the heads do, 8px under version H\'s drawn bar');
-  assert.match(css, /html:root:not\(\[data-app-tone\]\) body:has\(> #platform-tabs:not\(\.hidden\):not\(\.platform-tabs-route-hidden\)\):not\(:has\(#admin-screen:not\(\.hidden\)\)\) > \.dev-ws-side\.dev-ws-side-empty \{\s+top: calc\(var\(--browser-banner-h, 0px\) \+ var\(--h-bar-h\) \+ var\(--platform-safe-top, 0px\) \+ 10px\);\s+\}/, 'the empty box keeps its own slightly larger gap, measured from the same bar');
+  assert.match(css, /html:root:is\(:not\(\[data-app-tone\]\), \[data-project-color\]\) body:has\(> #platform-tabs:not\(\.hidden\):not\(\.platform-tabs-route-hidden\)\):not\(:has\(#admin-screen:not\(\.hidden\)\)\) > \.dev-ws-side \{\s+top: calc\(var\(--browser-banner-h, 0px\) \+ var\(--h-bar-h\) \+ var\(--platform-safe-top, 0px\) \+ 8px\);\s+\}/, 'the column starts where the heads do, 8px under version H\'s drawn bar');
+  assert.match(css, /html:root:is\(:not\(\[data-app-tone\]\), \[data-project-color\]\) body:has\(> #platform-tabs:not\(\.hidden\):not\(\.platform-tabs-route-hidden\)\):not\(:has\(#admin-screen:not\(\.hidden\)\)\) > \.dev-ws-side\.dev-ws-side-empty \{\s+top: calc\(var\(--browser-banner-h, 0px\) \+ var\(--h-bar-h\) \+ var\(--platform-safe-top, 0px\) \+ 10px\);\s+\}/, 'the empty box keeps its own slightly larger gap, measured from the same bar');
 
   // The preview's grip: centred on the bar, whose middle stands in the
   // middle of the gap, which runs from `gutter` before the section's edge to
