@@ -378,7 +378,8 @@ function fail(s: Live, f: Facts, ctx: TransitionContext, failure: {
   const fault = failure.fault && PLATFORM_FAULTS.has(failure.fault) ? failure.fault : null;
   const retryAt = retryOf(r, f, ctx, fault, failure.retryAt);
   const next: Data = { ...d, last: { id: r.id, head: r.head, fault, retryAt, retried: false, row: true } };
-  const trace = { ...((failure.trace as object) || {}), ...(fault ? { platformFault: { kind: fault, ...(retryAt ? { retryAt: Date.parse(retryAt) } : {}) } } : {}),
+  const traced = withPhaseTimings({ trace: failure.trace || {} }, r, ctx.now).trace;
+  const trace = { ...(traced as object), ...(fault ? { platformFault: { kind: fault, ...(retryAt ? { retryAt: Date.parse(retryAt) } : {}) } } : {}),
     ...(retryAt ? { automaticRetry: true } : {}), failure: { code: failure.code, message: failure.reason } } as Json;
   return step({ name: 'failed', data: next }, {
     writes: [{ type: 'runMoved', runId: r.id, state: 'failed',
@@ -795,10 +796,14 @@ function signInFailure(trace: any): string | null {
 // diagnosis): from the run's start to its copies serving (revision, the
 // copies' queue and their build, `untilCopies`), from then to the agent's
 // first dispatch (the proposal's worker busy with another turn,
-// `waitForAgent`), and the agent's turns (`agentTurn`), with the copies'
-// own phases (`copiesStages`). The agent's own trace covers only its turn,
-// so until now a run that waited twenty minutes for its copies or for the
-// worker said nothing of it.
+// `waitForAgent`), the agent's turns from that first dispatch (`agentTurn`:
+// its queue, the worker's start, which agentDispatches[].workerPrepareMs
+// also gives, and any second dispatch included), the whole run so far
+// (`sinceStart`), and the copies' own phases (`copiesStages`). Written on
+// the agent's result and on every failure, a copies failure or a deadline
+// included. The agent's own trace covers only its turn, so until now a run
+// that waited twenty minutes for its copies or for the worker said nothing
+// of it.
 export function phaseTimings(r: Run, now: Date): Record<string, Json> {
   const at = (v: string | null | undefined) => (v ? Date.parse(v) : NaN);
   const span = (from: number, to: number) => (Number.isFinite(from) && Number.isFinite(to) && to >= from ? to - from : null);
@@ -806,9 +811,11 @@ export function phaseTimings(r: Run, now: Date): Record<string, Json> {
   const untilCopies = span(at(r.startedAt), at(r.copiesAt));
   const waitForAgent = span(at(r.copiesAt), at(r.agentStartedAt));
   const agentTurn = span(at(r.agentStartedAt), now.getTime());
+  const sinceStart = span(at(r.startedAt), now.getTime());
   if (untilCopies != null) out.untilCopies = untilCopies;
   if (waitForAgent != null) out.waitForAgent = waitForAgent;
   if (agentTurn != null) out.agentTurn = agentTurn;
+  if (sinceStart != null) out.sinceStart = sinceStart;
   if (r.copiesStagesMs && typeof r.copiesStagesMs === 'object') out.copiesStages = r.copiesStagesMs;
   return out;
 }

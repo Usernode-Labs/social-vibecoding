@@ -65,15 +65,17 @@ test('a run\'s phases: until its copies served, its wait for the worker, and the
     untilCopies: 210000,
     waitForAgent: 990000,
     agentTurn: 136000,
+    sinceStart: 1336000,
     copiesStages: { build_revisions: 61000, deploy_pair: 40000 },
   });
 });
 
 test('a phase whose ends are not both known is left out, never guessed', () => {
   const now = new Date('2026-12-07T15:05:00.000Z');
-  assert.deepEqual(phaseTimings(run({ copiesAt: null, agentStartedAt: null }), now), {});
+  assert.deepEqual(phaseTimings(run({ copiesAt: null, agentStartedAt: null }), now), { sinceStart: 300000 });
+  assert.deepEqual(phaseTimings(run({ startedAt: null, copiesAt: null, agentStartedAt: null }), now), {});
   assert.deepEqual(phaseTimings(run({ agentStartedAt: '2026-12-07T15:10:00.000Z' }), now), {
-    untilCopies: 210000, waitForAgent: 390000,
+    untilCopies: 210000, waitForAgent: 390000, sinceStart: 300000,
   }, 'a clock that went backwards says nothing');
 });
 
@@ -82,11 +84,12 @@ test('a failed run\'s diagnosis reads the new timings beside the agent\'s', () =
     id: 'a'.repeat(32), state: 'failed', failure_code: 'shots_capture_incomplete',
     trace_summary: { timingsMs: {
       agentExploration: 136136, total: 136143, untilCopies: 210000, waitForAgent: 990000, agentTurn: 136500,
-      copiesStages: { build_revisions: 61000 },
+      sinceStart: 1336500, copiesStages: { build_revisions: 61000 },
     } },
   });
   assert.deepEqual(read.timingsMs, {
     agentExploration: 136136, total: 136143, untilCopies: 210000, waitForAgent: 990000, agentTurn: 136500,
+    sinceStart: 1336500,
   });
 });
 
@@ -126,7 +129,7 @@ test('a published run\'s trace says how long its copies, its wait and its agent 
   const moved = out.writes.find((w) => w.type === 'runMoved');
   assert.deepEqual(moved.patch.traceSummary.timingsMs, {
     agentExploration: 130000, total: 130010,
-    untilCopies: 210000, waitForAgent: 990000, agentTurn: 136000, copiesStages: { deploy_pair: 40000 },
+    untilCopies: 210000, waitForAgent: 990000, agentTurn: 136000, sinceStart: 1336000, copiesStages: { deploy_pair: 40000 },
   });
 });
 
@@ -140,4 +143,14 @@ test('a failed run\'s trace says the same', () => {
   assert.equal(moved.patch.failureCode, 'shots_capture_incomplete');
   assert.equal(moved.patch.traceSummary.timingsMs.waitForAgent, 990000);
   assert.equal(moved.patch.traceSummary.timingsMs.agentExploration, 130000);
+});
+
+test('copies that failed, or a run past its deadline, still say how long the run took and where', () => {
+  const copies = apply(state('building_copies', { copiesAt: null, agentStartedAt: null, dispatches: 0 }),
+    workDone(WORK.copies, 'copies:1', { failed: { code: 'shots_copies_failed', message: 'clone timed out', fault: 'database' } }),
+    '2026-12-07T15:12:00.000Z');
+  assert.equal(copies.next.name, 'failed');
+  const moved = copies.writes.find((w) => w.type === 'runMoved');
+  assert.deepEqual(moved.patch.traceSummary.timingsMs, { sinceStart: 720000 });
+  assert.equal(moved.patch.traceSummary.failure.code, 'shots_copies_failed');
 });

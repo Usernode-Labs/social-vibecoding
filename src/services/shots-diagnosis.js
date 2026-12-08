@@ -43,7 +43,7 @@ const ERROR_OUTCOMES = new Set([
 // left out rather than passed through.
 const TIMING_KEYS = ['provisioning', 'agentExploration', 'artifactPersist', 'cleanup', 'idleWait', 'total',
   // Where the run's time went before its agent (shots machine phaseTimings).
-  'untilCopies', 'waitForAgent', 'agentTurn'];
+  'untilCopies', 'waitForAgent', 'agentTurn', 'sinceStart'];
 
 const code = (value) => (CODE_RE.test(String(value || '')) ? String(value) : null);
 const integer = (value, max = Number.MAX_SAFE_INTEGER) => (

@@ -1364,7 +1364,7 @@ async function buildCopies(config, pool, {
     if (!sameProvenance(exploration, expectedProvenance)) {
       throw new ShotsOrchestrationError('shots_provenance_mismatch', 'The before and after builds did not match their fixture and images.');
     }
-    onProgress({ stage: 'brief' });
+    clock.note({ stage: 'brief' });
     const selfApp = app.slug === config.selfAppSlug;
     const guest = await deps.identities.shotsGuestIdentity(pool, app, { selfApp });
     // Each side's tile on Homeroom's home screen, from its own dapp.json. A
