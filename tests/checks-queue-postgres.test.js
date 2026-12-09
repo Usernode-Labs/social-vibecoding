@@ -251,19 +251,37 @@ test('early units reserve spare shared capacity once and transfer it only to the
       [`session:${s.id}`, { preparing: { n: 2, head } }]);
     return { runId: crypto.randomUUID(), sessionId: s.id, appId, attempt: 2, commitSha: head };
   }));
+  const refusals = [];
+  const logInfo = t.mock.method(require('../src/services/logger'), 'info', (tag, msg, fields) => {
+    if (msg === 'Early unit-suite slot refused') refusals.push(fields);
+  });
+  const reason = () => refusals.at(-1)?.reason;
   const reserve = (input, db = pool) => checksQueue.reserveEarlyUnitSlot(config, db, input);
   assert.equal(await reserve({ ...inputs[0], attempt: 1 }), false);
+  assert.equal(reason(), 'not_preparing');
+  assert.equal(refusals.at(-1).sessionId, inputs[0].sessionId);
+  assert.equal(refusals.at(-1).runId, inputs[0].runId);
+  assert.equal(refusals.at(-1).cap, 4);
   assert.equal(await reserve({ ...inputs[0], commitSha: 'f'.repeat(40) }), false);
+  assert.equal(reason(), 'not_preparing');
   capacity.mock.mockImplementation(async () => ({ available: false, cap: 0 }));
   assert.equal(await reserve(inputs[0]), false);
+  assert.equal(reason(), 'pool_unavailable');
+  capacity.mock.mockImplementation(async () => ({ available: true, cap: 1 }));
+  assert.equal(await reserve(inputs[0]), false);
+  assert.equal(reason(), 'cap_below_2');
   capacity.mock.restore();
   t.mock.method(require('../src/services/kubernetes'), 'checkPoolCapacity', async () => ({ available: true, cap: 4 }));
   const ordinary = await ask(pool, await session(pool, appId));
   assert.equal(await reserve(inputs[0]), false, 'a regular waiter is first even when there is room');
+  assert.equal(reason(), 'runs_waiting');
+  assert.equal(refusals.at(-1).waiting, 1);
   assert.deepEqual((await checksQueue.admit(pool)).admit, [ordinary]);
 
   const raced = await Promise.all(inputs.map((input, i) => reserve(input, i % 2 ? secondPool : pool)));
   assert.equal(raced.filter(Boolean).length, 1);
+  assert.deepEqual(refusals.slice(-3).map((r) => r.reason), Array(3).fill('early_suite_held'));
+  const sameSession = { ...inputs[raced.indexOf(true)], runId: crypto.randomUUID() };
   const early = inputs[raced.indexOf(true)];
   const claim = { ...early, earlyRunId: early.runId, runId: crypto.randomUUID(), manifest: { launched: false } };
   assert.equal(await checksQueue.takeEarlyUnitSlot(secondPool, { ...claim, commitSha: 'f'.repeat(40) }), null);
@@ -282,6 +300,10 @@ test('early units reserve spare shared capacity once and transfer it only to the
   const main = await askMain(pool, appId, 'e'.repeat(40));
   await checksQueue.admit(pool);
   assert.equal(await reserve(inputs.find(x => x !== early)), false, 'one shared slot stays available');
+  assert.equal(reason(), 'no_free_slot');
+  assert.equal(await reserve(sameSession), false);
+  assert.ok(['no_free_slot', 'same_session_held'].includes(reason()));
+  logInfo.mock.restore();
   assert.ok((await admittedIds(pool)).includes(later));
   assert.ok((await admittedIds(pool)).includes(main), 'main retains its own slot');
 });
