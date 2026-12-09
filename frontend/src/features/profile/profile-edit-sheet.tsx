@@ -97,6 +97,17 @@
  * Remove photo, that it waits for Save. The step renders as the last child of
  * the root and this card is `inert` while it is up; the dialog's header says
  * why both.
+ *
+ * ── The Photo group leads with the picture, and offers two ways to one (#7525)
+ *
+ * The group opens on the picture itself, large and centred, with the note
+ * that says where a change stands under it. Then its three actions, each a
+ * row with its glyph: Upload a photo (the file picker, then "Position your
+ * photo"), Make an avatar ("Make your avatar", ./avatar-builder-dialog.tsx,
+ * which draws one in the generated pictures' own shapes or as a face) and
+ * Remove photo. A made avatar is staged the way a positioned photo is, so
+ * Save, Remove photo and the note treat the two alike. The builder opens on
+ * the last design made in this tab, else on one seeded from the username.
  */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -104,7 +115,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { PersonAvatar } from '@/components/ui/feed';
 import { Input } from '@/components/ui/input';
-import { ChevronDownIcon } from '@/components/ui/icons';
+import { ChevronDownIcon, DraftTrashIcon, FaceSmileIcon, PhotoIcon } from '@/components/ui/icons';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
@@ -114,6 +125,8 @@ import { useIsomorphicLayoutEffect } from '../../lib/legacy-dom';
 import { returnKeyHandler } from '../../lib/return-to-next';
 import { useSheet } from '../../lib/sheet';
 import type { CropRect } from './avatar-crop';
+import { avatarPng, designFromSeed, seedOf, type AvatarDesign } from './avatar-builder';
+import { AvatarBuilderDialog } from './avatar-builder-dialog';
 import { AvatarCropDialog, type CropSource } from './avatar-crop-dialog';
 import { cleanDisplayName, displayNameProblem } from './display-name';
 import { Profile } from './profile.js';
@@ -147,6 +160,13 @@ const COUNTER_CLASS = 'text-xs text-zinc-500 tabular-nums dark:text-zinc-400';
  * The Photo row's second line: what choosing does, and then where a change
  * stands, because nothing about a staged photo is saved until Save (#3525).
  */
+/**
+ * The last avatar made in this tab, so the builder reopens on it after Use
+ * avatar and a change of mind. Kept per username: another account signing in
+ * on the same tab starts from its own.
+ */
+let lastDesign: { username: string; design: AvatarDesign } | null = null;
+
 function photoNote(pending: 'new' | 'removed' | null): string {
   if (pending === 'new') return translate('profile:edit.photo.noteNew');
   if (pending === 'removed') return translate('profile:edit.photo.noteRemoved');
@@ -346,6 +366,11 @@ export function ProfileEditSheet({
   const [saving, setSaving] = useState(false);
   // A generated picture is not a photo to remove; only a real upload is (#7135).
   const [showRemove, setShowRemove] = useState(!!user.hasPhoto);
+  // "Make your avatar" is up. Local: unlike a chosen file there is nothing to
+  // decode or release, and closing the editor unmounts it with the card.
+  const [building, setBuilding] = useState(false);
+  const makeRef = useRef<HTMLButtonElement | null>(null);
+  const [builderSeed] = useState(() => (Date.now() & 0x7fffffff));
 
   // A name the tidying would change counts as a change (#7281), as does a
   // trimmed bio, so a stored "iqiyi." can be saved as "iqiyi" straight away.
@@ -367,6 +392,31 @@ export function ProfileEditSheet({
     if (wasCropping.current && !cropping) chooseRef.current?.focus({ preventScroll: true });
     wasCropping.current = cropping;
   }, [cropping]);
+  // The same for the avatar step, back to Make an avatar.
+  const wasBuilding = useRef(building);
+  useEffect(() => {
+    if (wasBuilding.current && !building) makeRef.current?.focus({ preventScroll: true });
+    wasBuilding.current = building;
+  }, [building]);
+
+  const ownName = String(user.username || username || '');
+  const initialDesign = (): AvatarDesign => (lastDesign && lastDesign.username === ownName
+    ? lastDesign.design
+    : designFromSeed(seedOf(ownName)));
+
+  // Use avatar: the drawing becomes a PNG and is staged like a photo.
+  const onAvatarUse = async (design: AvatarDesign): Promise<void> => {
+    setPhotoError(null);
+    lastDesign = { username: ownName, design };
+    try {
+      const blob = await avatarPng(design, Profile.AVATAR_MAX_PX);
+      Profile._stageBlob(blob);
+      setShowRemove(true);
+    } catch {
+      setPhotoError(t('profile:avatar.failed'));
+    }
+    setBuilding(false);
+  };
 
   const photoFailed = (err: unknown): void => {
     setPhotoError((err instanceof Error && err.message)
@@ -427,7 +477,7 @@ export function ProfileEditSheet({
     <div id="profile-edit-root" ref={rootRef} className={ROOT_CLASS}>
       {/* Return in the name goes on to the bio, where it is a new line
           (#3907: the iOS keyboard's chevrons are gone). */}
-      <div id="profile-edit-sheet" ref={panelRef} className={CARD_CLASS} inert={cropping} onKeyDown={returnKeyHandler()}>
+      <div id="profile-edit-sheet" ref={panelRef} className={CARD_CLASS} inert={cropping || building} onKeyDown={returnKeyHandler()}>
         <div className="text-lg font-bold pt-3 pb-4">{t('profile:edit.title')}</div>
 
         {/*
@@ -446,34 +496,43 @@ export function ProfileEditSheet({
 
         <section className="mb-4">
           <Group title={t('profile:edit.photo.group')}>
-            <div className="un-group-row flex items-center gap-3 px-4 py-2.5">
+            <div className="un-group-row flex flex-col items-center gap-2 px-4 pt-5 pb-4 text-center">
               <div id="profile-edit-preview" className="shrink-0">
-                <PersonAvatar name={username} src={avatarUrl} size={44} aria-hidden="true" />
+                <PersonAvatar name={username} src={avatarUrl} size={80} aria-hidden="true" />
               </div>
-              <div className="min-w-0">
-                <div className={ROW_LABEL_CLASS}>{t('profile:edit.photo.label')}</div>
-                <p id="profile-edit-photo-note" className="text-xs text-zinc-500 dark:text-zinc-400" aria-live="polite">
-                  {photoNote(pendingPhoto)}
-                </p>
-              </div>
+              <div className={`${ROW_LABEL_CLASS} font-medium`}>{t('profile:edit.photo.label')}</div>
+              <p id="profile-edit-photo-note" className="max-w-xs text-xs text-zinc-500 dark:text-zinc-400" aria-live="polite">
+                {photoNote(pendingPhoto)}
+              </p>
             </div>
             <button
               id="profile-edit-choose"
               ref={chooseRef}
-              className={`${ROW_ACTION_CLASS} text-violet-700 dark:text-violet-400`}
+              className={`${ROW_ACTION_CLASS} gap-3 text-violet-700 dark:text-violet-400`}
               onClick={() => fileRef.current?.click()}
             >
+              <PhotoIcon aria-hidden="true" className="w-5 h-5 shrink-0" />
               {t('profile:edit.photo.change')}
+            </button>
+            <button
+              id="profile-edit-make"
+              ref={makeRef}
+              className={`${ROW_ACTION_CLASS} gap-3 text-violet-700 dark:text-violet-400`}
+              onClick={() => { setPhotoError(null); setBuilding(true); }}
+            >
+              <FaceSmileIcon aria-hidden="true" className="w-5 h-5 shrink-0" />
+              {t('profile:edit.photo.make')}
             </button>
             <button
               id="profile-edit-remove"
               className={
                 showRemove
-                  ? `${ROW_ACTION_CLASS} text-red-700 dark:text-red-400`
-                  : `${ROW_ACTION_CLASS} text-red-700 dark:text-red-400 hidden`
+                  ? `${ROW_ACTION_CLASS} gap-3 text-red-700 dark:text-red-400`
+                  : `${ROW_ACTION_CLASS} gap-3 text-red-700 dark:text-red-400 hidden`
               }
               onClick={() => { Profile.stageAvatarRemoval(); setShowRemove(false); }}
             >
+              <DraftTrashIcon aria-hidden="true" className="w-5 h-5 shrink-0" />
               {t('profile:edit.photo.remove')}
             </button>
           </Group>
@@ -686,6 +745,14 @@ export function ProfileEditSheet({
           source={cropSource}
           onAccept={onCropAccept}
           onCancel={() => Profile.cancelAvatarCrop()}
+        />
+      ) : null}
+      {building && !cropSource ? (
+        <AvatarBuilderDialog
+          initial={initialDesign()}
+          seed={builderSeed}
+          onUse={onAvatarUse}
+          onCancel={() => setBuilding(false)}
         />
       ) : null}
     </div>

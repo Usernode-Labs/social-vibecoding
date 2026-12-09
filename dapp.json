@@ -950,9 +950,9 @@
       "expectText": "Connect or change social accounts"
     },
     {
-      "name": "Edit profile is a card of inset-grouped rows, and a new photo is positioned in the circle first (#1285, #3525)",
+      "name": "Edit profile is a card of inset-grouped rows, offers Make an avatar, and a new photo is positioned in the circle first (#1285, #3525, #7525)",
       "path": "/?shot=profile-photo#profile",
-      "expectSelector": "body:has(#profile-photo-crop-stage[role='application'] > img) #profile-edit-sheet[inert] .un-group .un-group-row #profile-edit-username[disabled]",
+      "expectSelector": "body:has(#profile-photo-crop-stage[role='application'] > img) #profile-edit-sheet[inert]:has(#profile-edit-choose + #profile-edit-make) .un-group .un-group-row #profile-edit-username[disabled]",
       "expectText": "Position your photo"
     },
     {

@@ -676,20 +676,24 @@
     "description": "Note under \"Profile photo\" in the Edit profile sheet: the accepted image formats, and that any file size is accepted because it is made smaller before it is used. Keep the format names."
   },
   "edit.photo.noteNew": {
-    "text": "New photo, not saved yet. Press Save to use it.",
-    "description": "Note under \"Profile photo\" in the Edit profile sheet after a new photo was chosen. \"Save\" is the button at the foot of the sheet."
+    "text": "New picture, not saved yet. Press Save to use it.",
+    "description": "Note under the profile picture in the Edit profile sheet after a new photo was chosen or an avatar was made. \"Save\" is the button at the foot of the sheet."
   },
   "edit.photo.noteRemoved": {
     "text": "Your photo will be removed when you press Save.",
     "description": "Note under \"Profile photo\" in the Edit profile sheet after \"Remove photo\" was pressed. \"Save\" is the button at the foot of the sheet."
   },
   "edit.photo.change": {
-    "text": "Change photo",
-    "description": "Row in the Edit profile sheet: opens the file picker to choose a new profile photo. \"Change\" is a verb."
+    "text": "Upload a photo",
+    "description": "Row in the Edit profile sheet's Photo group: opens the file picker to choose a photo for the profile picture."
   },
   "edit.photo.remove": {
     "text": "Remove photo",
     "description": "Row in the Edit profile sheet: removes the profile photo once the sheet is saved."
+  },
+  "edit.photo.make": {
+    "text": "Make an avatar",
+    "description": "Row in the Edit profile sheet's Photo group: opens a dialog where the person draws their own profile picture from shapes or a face, instead of uploading a photo."
   },
   "edit.photo.unusable": {
     "text": "That image could not be used. Try a PNG, JPEG or WebP.",
@@ -914,6 +918,218 @@
   "crop.use": {
     "text": "Use photo",
     "description": "Button in the photo-positioning dialog: accepts the chosen part of the photo."
+  },
+  "avatar.title": {
+    "text": "Make your avatar",
+    "description": "Title of the \"Make your avatar\" dialog, opened from Edit profile."
+  },
+  "avatar.help": {
+    "text": "Pick shapes or a face, then press Use avatar. Nothing is saved until you press Save.",
+    "description": "Line under the title of the \"Make your avatar\" dialog, opened from Edit profile. \"Use avatar\" is this dialog's button; \"Save\" is the Edit profile sheet's own button."
+  },
+  "avatar.preview": {
+    "text": "Your avatar",
+    "description": "Accessible name of the large picture at the top of the \"Make your avatar\" dialog, opened from Edit profile: the avatar as it stands."
+  },
+  "avatar.shuffle": {
+    "text": "Shuffle",
+    "description": "Button under the picture in the \"Make your avatar\" dialog, opened from Edit profile: makes a new random picture in the chosen style (Shapes or Face)."
+  },
+  "avatar.modes": {
+    "text": "Avatar style",
+    "description": "Accessible name of the two-part switch in the \"Make your avatar\" dialog, opened from Edit profile that chooses between Shapes and Face."
+  },
+  "avatar.mode.shapes": {
+    "text": "Shapes",
+    "description": "Option in the \"Make your avatar\" dialog, opened from Edit profile: an abstract picture made of a disc, a block and a half-circle, like Homeroom's own generated pictures."
+  },
+  "avatar.mode.face": {
+    "text": "Face",
+    "description": "Option in the \"Make your avatar\" dialog, opened from Edit profile: a picture of a simple drawn person."
+  },
+  "avatar.pattern": {
+    "text": "Pattern",
+    "description": "Label over a row of small pictures in the \"Make your avatar\" dialog, opened from Edit profile, Shapes tab: each is a different arrangement of the shapes."
+  },
+  "avatar.patternN": {
+    "text": "Pattern {{number}}",
+    "description": "Accessible name of one of the small pattern pictures in the \"Make your avatar\" dialog, opened from Edit profile. {{number}} counts them from 1."
+  },
+  "avatar.background": {
+    "text": "Background",
+    "description": "Label over the background colour swatches in the \"Make your avatar\" dialog, opened from Edit profile."
+  },
+  "avatar.mark": {
+    "text": "Accent",
+    "description": "Label over the colour swatches for the small half-circle in the \"Make your avatar\" dialog, opened from Edit profile, Shapes tab."
+  },
+  "avatar.skin": {
+    "text": "Skin tone",
+    "description": "Label over the skin tone swatches in the \"Make your avatar\" dialog, opened from Edit profile, Face tab."
+  },
+  "avatar.skinN": {
+    "text": "Skin tone {{number}}",
+    "description": "Accessible name of one skin tone swatch in the \"Make your avatar\" dialog, opened from Edit profile. {{number}} counts them from 1, lightest first."
+  },
+  "avatar.hair": {
+    "text": "Hair",
+    "description": "Label over the hair style choices in the \"Make your avatar\" dialog, opened from Edit profile, Face tab."
+  },
+  "avatar.hair.short": {
+    "text": "Short",
+    "description": "Hair style choice in the \"Make your avatar\" dialog, opened from Edit profile, Face tab."
+  },
+  "avatar.hair.long": {
+    "text": "Long",
+    "description": "Hair style choice in the \"Make your avatar\" dialog, opened from Edit profile, Face tab."
+  },
+  "avatar.hair.curly": {
+    "text": "Curly",
+    "description": "Hair style choice in the \"Make your avatar\" dialog, opened from Edit profile, Face tab."
+  },
+  "avatar.hair.bun": {
+    "text": "Bun",
+    "description": "Hair style choice in the \"Make your avatar\" dialog, opened from Edit profile, Face tab."
+  },
+  "avatar.hair.buzz": {
+    "text": "Buzz cut",
+    "description": "Hair style choice in the \"Make your avatar\" dialog, opened from Edit profile, Face tab."
+  },
+  "avatar.hair.none": {
+    "text": "None",
+    "description": "Hair style choice in the \"Make your avatar\" dialog, opened from Edit profile, Face tab."
+  },
+  "avatar.hairColour": {
+    "text": "Hair colour",
+    "description": "Label over the hair colour swatches in the \"Make your avatar\" dialog, opened from Edit profile, Face tab."
+  },
+  "avatar.hairColour.black": {
+    "text": "Black",
+    "description": "Accessible name of a hair colour swatch in the \"Make your avatar\" dialog, opened from Edit profile."
+  },
+  "avatar.hairColour.brown": {
+    "text": "Brown",
+    "description": "Accessible name of a hair colour swatch in the \"Make your avatar\" dialog, opened from Edit profile."
+  },
+  "avatar.hairColour.auburn": {
+    "text": "Auburn",
+    "description": "Accessible name of a hair colour swatch in the \"Make your avatar\" dialog, opened from Edit profile."
+  },
+  "avatar.hairColour.blond": {
+    "text": "Blond",
+    "description": "Accessible name of a hair colour swatch in the \"Make your avatar\" dialog, opened from Edit profile."
+  },
+  "avatar.hairColour.grey": {
+    "text": "Grey",
+    "description": "Accessible name of a hair colour swatch in the \"Make your avatar\" dialog, opened from Edit profile."
+  },
+  "avatar.hairColour.blue": {
+    "text": "Blue",
+    "description": "Accessible name of a hair colour swatch in the \"Make your avatar\" dialog, opened from Edit profile."
+  },
+  "avatar.hairColour.pink": {
+    "text": "Pink",
+    "description": "Accessible name of a hair colour swatch in the \"Make your avatar\" dialog, opened from Edit profile."
+  },
+  "avatar.hairColour.green": {
+    "text": "Green",
+    "description": "Accessible name of a hair colour swatch in the \"Make your avatar\" dialog, opened from Edit profile."
+  },
+  "avatar.eyes": {
+    "text": "Eyes",
+    "description": "Label over the eye choices in the \"Make your avatar\" dialog, opened from Edit profile, Face tab."
+  },
+  "avatar.eyes.dots": {
+    "text": "Round",
+    "description": "Eye choice in the \"Make your avatar\" dialog, opened from Edit profile, Face tab."
+  },
+  "avatar.eyes.happy": {
+    "text": "Happy",
+    "description": "Eye choice in the \"Make your avatar\" dialog, opened from Edit profile, Face tab."
+  },
+  "avatar.eyes.sleepy": {
+    "text": "Sleepy",
+    "description": "Eye choice in the \"Make your avatar\" dialog, opened from Edit profile, Face tab."
+  },
+  "avatar.eyes.glasses": {
+    "text": "Glasses",
+    "description": "Eye choice in the \"Make your avatar\" dialog, opened from Edit profile, Face tab."
+  },
+  "avatar.mouth": {
+    "text": "Mouth",
+    "description": "Label over the mouth choices in the \"Make your avatar\" dialog, opened from Edit profile, Face tab."
+  },
+  "avatar.mouth.smile": {
+    "text": "Smile",
+    "description": "Mouth choice in the \"Make your avatar\" dialog, opened from Edit profile, Face tab."
+  },
+  "avatar.mouth.grin": {
+    "text": "Grin",
+    "description": "Mouth choice in the \"Make your avatar\" dialog, opened from Edit profile, Face tab."
+  },
+  "avatar.mouth.calm": {
+    "text": "Calm",
+    "description": "Mouth choice in the \"Make your avatar\" dialog, opened from Edit profile, Face tab."
+  },
+  "avatar.colour.teal": {
+    "text": "Teal",
+    "description": "Accessible name of a colour swatch in the \"Make your avatar\" dialog, opened from Edit profile."
+  },
+  "avatar.colour.indigo": {
+    "text": "Indigo",
+    "description": "Accessible name of a colour swatch in the \"Make your avatar\" dialog, opened from Edit profile."
+  },
+  "avatar.colour.terracotta": {
+    "text": "Terracotta",
+    "description": "Accessible name of a colour swatch in the \"Make your avatar\" dialog, opened from Edit profile."
+  },
+  "avatar.colour.plum": {
+    "text": "Plum",
+    "description": "Accessible name of a colour swatch in the \"Make your avatar\" dialog, opened from Edit profile."
+  },
+  "avatar.colour.ochre": {
+    "text": "Ochre",
+    "description": "Accessible name of a colour swatch in the \"Make your avatar\" dialog, opened from Edit profile."
+  },
+  "avatar.colour.slate": {
+    "text": "Slate",
+    "description": "Accessible name of a colour swatch in the \"Make your avatar\" dialog, opened from Edit profile."
+  },
+  "avatar.colour.moss": {
+    "text": "Moss",
+    "description": "Accessible name of a colour swatch in the \"Make your avatar\" dialog, opened from Edit profile."
+  },
+  "avatar.colour.rose": {
+    "text": "Rose",
+    "description": "Accessible name of a colour swatch in the \"Make your avatar\" dialog, opened from Edit profile."
+  },
+  "avatar.colour.cyan": {
+    "text": "Cyan",
+    "description": "Accessible name of a colour swatch in the \"Make your avatar\" dialog, opened from Edit profile."
+  },
+  "avatar.colour.amber": {
+    "text": "Amber",
+    "description": "Accessible name of a colour swatch in the \"Make your avatar\" dialog, opened from Edit profile."
+  },
+  "avatar.colour.violet": {
+    "text": "Violet",
+    "description": "Accessible name of a colour swatch in the \"Make your avatar\" dialog, opened from Edit profile."
+  },
+  "avatar.colour.brown": {
+    "text": "Brown",
+    "description": "Accessible name of a colour swatch in the \"Make your avatar\" dialog, opened from Edit profile."
+  },
+  "avatar.use": {
+    "text": "Use avatar",
+    "description": "Main button of the \"Make your avatar\" dialog, opened from Edit profile: puts the picture in Edit profile, ready for Save."
+  },
+  "avatar.preparing": {
+    "text": "Preparing…",
+    "description": "Shown on the Use avatar button of the \"Make your avatar\" dialog, opened from Edit profile while the picture is being made."
+  },
+  "avatar.failed": {
+    "text": "That avatar could not be made. Try again.",
+    "description": "Error under the Photo group in Edit profile when the drawn avatar could not be turned into a picture."
   },
   "staking.title": {
     "text": "Staking",
