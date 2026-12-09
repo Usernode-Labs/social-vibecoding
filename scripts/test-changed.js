@@ -397,11 +397,19 @@ function missingBaselineEntries(changed, baselineFiles = readBaselineFiles(), ex
     && (baselineFiles === null || !Object.prototype.hasOwnProperty.call(baselineFiles, file)));
 }
 
-/** The changed paths that are deleted test files the baseline still names. */
-function staleBaselineEntries(changed, baselineFiles = readBaselineFiles(), exists = (file) => fs.existsSync(path.join(ROOT, file))) {
-  if (baselineFiles === null) return [];
-  return changed.filter((file) => isSuite(file) && !exists(file)
-    && Object.prototype.hasOwnProperty.call(baselineFiles, file));
+/**
+ * Every entry or override of the baseline that names no test file in this
+ * tree, whatever changed: a deleted test, a renamed one (git names only its
+ * new path), an override left behind. The same rule the unit suite fails on
+ * (shardPlan.staleEntries). `[]` when the baseline cannot be read.
+ */
+function staleBaselineEntries(current = shardPlan.listTestFiles(ROOT), raw = readBaselineRaw()) {
+  if (!raw) return [];
+  return shardPlan.staleEntries(current, raw).stale;
+}
+
+function readBaselineRaw() {
+  try { return JSON.parse(fs.readFileSync(shardPlan.DURATIONS_FILE, 'utf8')); } catch { return null; }
 }
 
 function readBaselineFiles() {
@@ -461,9 +469,9 @@ function main(argv = process.argv.slice(2)) {
       + `  npm run test:durations -- --add ${missingDurations.join(',')}\n`);
     for (const file of missingDurations) process.stdout.write(`    ${file}\n`);
   }
-  const staleDurations = staleBaselineEntries(changed);
+  const staleDurations = staleBaselineEntries();
   if (staleDurations.length) {
-    process.stdout.write('These deleted test files still have an entry in tests/baselines/test-durations.json; drop them with:\n'
+    process.stdout.write('tests/baselines/test-durations.json names files that are not test files (deleted or renamed); drop them with:\n'
       + '  npm run test:durations -- --prune\n');
     for (const file of staleDurations) process.stdout.write(`    ${file}\n`);
   }

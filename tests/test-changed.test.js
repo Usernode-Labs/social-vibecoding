@@ -227,15 +227,14 @@ test('a new test file with no baseline entry is reported; one with an entry, a n
     'an unreadable baseline counts as missing every entry');
 });
 
-test('a deleted test file the baseline still names is reported; one with no entry, or one that exists, is not', () => {
-  const exists = (file) => file !== 'tests/deleted.test.js' && file !== 'tests/gone-unnamed.test.js';
-  assert.deepEqual(tc.staleBaselineEntries(
-    ['tests/deleted.test.js', 'tests/gone-unnamed.test.js', 'tests/known.test.js', 'tests/lib/x.test.js', 'src/x.js'],
-    { 'tests/deleted.test.js': [1, 1], 'tests/known.test.js': [1, 1] },
-    exists,
-  ), ['tests/deleted.test.js']);
-  assert.deepEqual(tc.staleBaselineEntries(['tests/deleted.test.js'], null, () => false), [],
-    'an unreadable baseline names nothing');
+test('an entry or override for a file that is not a test file is reported, whatever changed; a missing one is not', () => {
+  const current = ['tests/known.test.js', 'tests/renamed-to.test.js'];
+  assert.deepEqual(tc.staleBaselineEntries(current, {
+    files: { 'tests/known.test.js': [1, 1], 'tests/renamed-from.test.js': [1, 1] },
+    overrides: { 'tests/deleted.test.js': { cores: 2, why: 'x' } },
+  }), ['tests/deleted.test.js', 'tests/renamed-from.test.js']);
+  assert.deepEqual(tc.staleBaselineEntries(current, null), [], 'an unreadable baseline names nothing');
+  assert.deepEqual(tc.staleBaselineEntries(), [], 'this tree\'s baseline names only test files');
 });
 
 test('--list names a new test file with no baseline entry and fails; one that has an entry passes', () => {
