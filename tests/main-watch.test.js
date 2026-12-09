@@ -556,7 +556,7 @@ test('runMainSuite: MAIN_WATCH_PREEMPT_MS sets the window, and 0 never drops a r
   watching(t);
   const saved = process.env.MAIN_WATCH_PREEMPT_MS;
   t.after(() => { if (saved === undefined) delete process.env.MAIN_WATCH_PREEMPT_MS; else process.env.MAIN_WATCH_PREEMPT_MS = saved; });
-  for (const [value, expected] of [['0', 0], ['90000', 90_000], ['nonsense', 60_000], ['', 60_000]]) {
+  for (const [value, expected] of [['0', 0], ['90000', 90_000], ['nonsense', 60_000], ['', 60_000], ['99999999999', 3_600_000]]) {
     process.env.MAIN_WATCH_PREEMPT_MS = value;
     const pool = watchPool({ tip: SHA });
     const suite = slowSuite(300);

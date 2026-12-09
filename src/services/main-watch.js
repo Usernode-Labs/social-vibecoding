@@ -450,7 +450,9 @@ function preemptMs() {
   const raw = process.env.MAIN_WATCH_PREEMPT_MS;
   if (raw == null || String(raw).trim() === '') return 60_000;
   const n = Number.parseInt(raw, 10);
-  return Number.isFinite(n) && n >= 0 ? n : 60_000;
+  // An hour at most: the run is far past its start by then, and the value
+  // stays within the SQL int it is read as.
+  return Number.isFinite(n) && n >= 0 ? Math.min(n, 3_600_000) : 60_000;
 }
 
 // Why nobody reads this run's verdict any more, or null while somebody may.
@@ -551,12 +553,11 @@ function watchVerdict(config, pool, app, { sha, phase = null, runId, everyMs = s
     const kubernetes = require('./kubernetes');
     let over = false;
     try {
-      const settled = await settle();
+      // The runner first (two minutes at most): a Job whose creation was in
+      // flight exists once it has returned, and the scan below finds it.
+      const settled = (await settle()) || (await settle());
       await kubernetes.cancelPreviewChecks(config, mainSessionId(app), runId);
-      // A Job whose creation was still in flight is found once the runner
-      // has returned: look again then.
-      if (!settled && await settle()) await kubernetes.cancelPreviewChecks(config, mainSessionId(app), runId);
-      over = settled || !!(await settle());
+      over = settled;
     } catch (err) {
       log.warn('main-watch', 'A stopped check of main did not end in time (non-fatal)', { appId: app.id, runId, err: err.message });
     }
