@@ -107,7 +107,14 @@ function plainName(raw) {
 // "near the foot of the page") are dropped; what is left must be one plain
 // name, found on screen as a heading first when the author called it one.
 function scrollTarget(raw) {
-  let text = String(raw || '').trim()
+  const whole = String(raw || '').trim().replace(/^the\s+/i, '');
+  // A quoted name is taken whole, commas and all, whatever follows it.
+  const quoted = /^["“‘`]([^"”’`]+)["”’`]/.exec(whole);
+  if (quoted) {
+    const name = quoted[1].trim();
+    return name && name.length <= 60 ? { text: name } : null;
+  }
+  let text = whole
     .replace(/\s*,.*$/, '')
     .replace(/\s+so\s+(?:that\s+)?.*$/i, '')
     .replace(/\s+(?:near|at|towards?|by)\s+the\s+(?:foot|bottom|top|end|middle|head)\b.*$/i, '')
@@ -144,11 +151,17 @@ function parseStep(raw) {
   if ((match = /^(?:go to|open|visit|navigate to|load|start at)\s+(\/\S*)$/i.exec(text))) {
     return { action: 'goto', path: match[1] };
   }
-  // Waiting for a page or a part of it to load: the page's own requests and
-  // markup settle, as after every step. What it shows is checked by the
-  // change's expected words, not by this step's.
-  if (/^wait\s+(?:for|until)\s+(?!["'“‘`]).+?\s+(?:to\s+(?:finish\s+)?load(?:ing)?|(?:has|have)\s+loaded|loads?|to\s+settle|is\s+ready|are\s+ready)$/i.test(text)
-    || /^wait\s+for\s+(?:the\s+)?(?:page|screen|app)(?:\s+to\s+(?:finish\s+)?load(?:ing)?)?$/i.test(text)) {
+  // Waiting for a page or a part of it to load, described in lower-case
+  // words ("the garage", "the project card and its sections"): the page's
+  // own requests and markup settle, as after every step, and what it shows
+  // is checked by the change's expected words. A name that reads as the
+  // screen's own label ("Wait for Results to load", quoted or capitalised)
+  // is still waited for as text, below.
+  if ((match = /^wait\s+(?:for|until)\s+(?:the\s+)?(.+?)\s+(?:to\s+(?:finish\s+)?load(?:ing)?|(?:has|have)\s+loaded|loads?|to\s+settle|is\s+ready|are\s+ready)$/i.exec(text))
+    && /^[a-z][a-z0-9 '-]*$/.test(match[1])) {
+    return { action: 'settle' };
+  }
+  if (/^wait\s+for\s+(?:the\s+)?(?:page|screen|app)(?:\s+to\s+(?:finish\s+)?load(?:ing)?)?$/i.test(text)) {
     return { action: 'settle' };
   }
   if ((match = /^wait\s+(?:for\s+)?(\d{1,2})\s*(?:s|secs?|seconds?)$/i.exec(text))) {
@@ -255,11 +268,19 @@ function restatesStart(raw, { startPath, persona }) {
   if (signedOut && persona !== 'guest') return false;
   if (signedIn && persona === 'guest') return false;
   const known = startWords(startPath);
-  const words = lower.replace(/\bas a (?:guest|visitor)\b/g, ' ')
-    .split(/[^a-z0-9'=?-]+/).filter(Boolean)
-    .flatMap((word) => (/^\?/.test(word) ? word.slice(1).split(/[=&]/).filter(Boolean) : [word]));
-  if (!words.length) return false;
+  // A query the step names ("with ?demo=1") must be the start's own, each
+  // key with its value.
   let names = 0;
+  const startQuery = new URL(startPath, 'http://start.invalid').searchParams;
+  for (const query of named.match(/\?\S+/g) || []) {
+    for (const [key, value] of new URLSearchParams(query.slice(1))) {
+      if (!startQuery.has(key) || startQuery.get(key) !== value) return false;
+      names += 1;
+    }
+  }
+  const words = lower.replace(/\bas a (?:guest|visitor)\b/g, ' ').replace(/\?\S+/g, ' ')
+    .split(/[^a-z0-9'-]+/).filter(Boolean);
+  if (!words.length && !names) return false;
   for (const word of words) {
     const bare = word.replace(/'s$/, '');
     if (known.has(bare) || known.has(word)) { names += 1; continue; }
@@ -280,18 +301,19 @@ const PLAIN_PAGE = new Set([
 
 // ── Setup hints ─────────────────────────────────────────────────────────
 //
-// hints.setup is guidance for the model. A part of it this pass can follow:
-// one that says nothing needs making ("Nothing to create or sign in to …",
-// "It needs no click, only a scroll"), one that says any of a kind will do
-// ("Any public project in the directory works"), and a fallback for when the
-// copy lacks something ("if Game Corner is missing on the copy, open Home…"):
-// a missing thing leaves the after side without the change's expected words,
-// and the model takes the change. A part in step words is followed before the
-// steps, on both sides. Anything else leaves the change to the model.
+// hints.setup is guidance for the model, and hints are never executed
+// (AGENTS.md). This pass takes a change despite its setup only when every
+// part of the setup asks for nothing: one that says nothing needs making
+// ("Nothing to create or sign in to …", "It needs no click, only a scroll"),
+// one that says any of a kind will do ("Any public project in the directory
+// works"), and a fallback for when the copy lacks something ("if Game Corner
+// is missing on the copy, open Home…"): a missing thing leaves the after side
+// without the change's expected words, and the model takes the change. A
+// setup that asks for anything (data, a click) leaves the change to the
+// model. Returns true when the setup asks for nothing.
 
-function setupSteps(setup) {
+function setupAsksNothing(setup) {
   const parts = String(setup || '').split(/(?<=[.;!])\s+|[;]\s*/).map((p) => p.trim()).filter(Boolean);
-  const steps = [];
   for (const part of parts) {
     const clause = part.replace(/[.;!]+$/, '').trim();
     if (!clause) continue;
@@ -299,14 +321,9 @@ function setupSteps(setup) {
     if (/^(?:it|this|the (?:change|state|section|screen))\s+needs\s+(?:no|nothing)\b/i.test(clause)) continue;
     if (/^any\b.+\b(?:works?|will do|is fine|does)$/i.test(clause)) continue;
     if (/^if\b/i.test(clause)) continue;
-    const pieces = clause.split(/,?\s+then\s+|,\s+and\s+then\s+/i);
-    for (const piece of pieces) {
-      const step = parseStep(piece);
-      if (!step || step.action === 'frame') return null;
-      steps.push(step);
-    }
+    return false;
   }
-  return steps;
+  return true;
 }
 
 /**
@@ -317,19 +334,18 @@ function planStory(story, { statePersonas = null } = {}) {
   const intent = story?.intent || {};
   if (intent.animation === 'motion') return { ok: false, reason: 'motion' };
   if (intent.controlledFailurePath || intent.controlledReply) return { ok: false, reason: 'controlled' };
-  const setup = intent.hints?.setup ? setupSteps(intent.hints.setup) : [];
-  if (!setup) return { ok: false, reason: 'setup' };
+  if (intent.hints?.setup && !setupAsksNothing(intent.hints.setup)) return { ok: false, reason: 'setup' };
   if (intent.baseState === 'not_present') return { ok: false, reason: 'not_present' };
   const expect = Array.isArray(intent.hints?.expectText) ? intent.hints.expectText.filter((t) => String(t || '').trim()) : [];
   if (!expect.length) return { ok: false, reason: 'no_expect_text' };
   if (statePersonas && !statePersonas.includes(story.persona)) return { ok: false, reason: 'persona' };
   if (typeof intent.startPath !== 'string' || !intent.startPath.startsWith('/')) return { ok: false, reason: 'step_unread' };
-  const steps = [...setup];
+  const steps = [];
   const declared = Array.isArray(intent.steps) ? intent.steps : [];
   for (let i = 0; i < declared.length; i += 1) {
-    // Only the first step, and only with no setup before it, can be the
-    // start restated: after any other step the page has moved.
-    if (i === 0 && !setup.length && restatesStart(declared[i], { startPath: intent.startPath, persona: story.persona })) continue;
+    // Only the first step can be the start restated: after any other step
+    // the page has moved.
+    if (i === 0 && restatesStart(declared[i], { startPath: intent.startPath, persona: story.persona })) continue;
     const step = parseStep(declared[i]);
     if (!step) return { ok: false, reason: 'step_unread' };
     steps.push(step);
@@ -570,6 +586,7 @@ const shotAt = (density) => ({ ...SHOT, scale: density > 1 ? 'device' : 'css' })
 // shots taken. The page stays open for the close-ups and the dark shot
 // (darkShot); `close` ends it.
 async function openSide({ browser, devices, options, story, viewport, plan, side, origin, deadline, abort = null }) {
+  if (abort?.reason) throw new ReplayStop(abort.reason);
   const context = await browser.newContext({
     ...device.screenContextOptions({ devices, phone: options.phone, deviceDensity: options.deviceDensity, viewport }),
     storageState: options.storageState,
@@ -577,7 +594,11 @@ async function openSide({ browser, devices, options, story, viewport, plan, side
     serviceWorkers: 'block',
   });
   const close = () => context.close().catch(() => {});
+  // Closed by the other side's failure: whatever this side is waiting on
+  // (a navigation, a click) ends there and then.
+  if (abort) abort.closers.push(close);
   try {
+    if (abort?.reason) throw new ReplayStop(abort.reason);
     if (fs.existsSync(PAGE_INIT_SCRIPT)) await context.addInitScript({ path: PAGE_INIT_SCRIPT });
     const page = await context.newPage();
     const shot = shotAt(options.density);
@@ -910,12 +931,15 @@ async function replay({ env = process.env, playwright = null, fetchImpl = fetch,
             const sides = afterOnly ? ['after'] : ['before', 'after'];
             // The first side to fail stops the other at once: the change is
             // the model's either way, so its time is not spent waiting.
-            const abort = { reason: null };
+            const abort = { reason: null, closers: [] };
             const opened = await Promise.allSettled(sides.map((side) => openSide({
               browser, devices: pw.devices, options, story, viewport, plan, side,
               origin: sideOrigin[side], deadline, abort,
             }).catch((error) => {
-              if (!abort.reason) abort.reason = error instanceof ReplayStop ? error.reason : 'error';
+              if (!abort.reason) {
+                abort.reason = error instanceof ReplayStop ? error.reason : 'error';
+                for (const close of abort.closers) close();
+              }
               throw error;
             })));
             const taken = Object.fromEntries(sides.map((side, i) => [side, opened[i].value]));
@@ -988,6 +1012,6 @@ async function main() {
 if (require.main === module) main();
 
 module.exports = {
-  EXIT_ALL_DONE, EXIT_SOME_LEFT, REASONS, parseStep, planStory, plainName, restatesStart, setupSteps, withQuery,
+  EXIT_ALL_DONE, EXIT_SOME_LEFT, REASONS, parseStep, planStory, plainName, restatesStart, setupAsksNothing, withQuery,
   proxyFor, replay,
 };

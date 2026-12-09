@@ -30,6 +30,9 @@ test('reads only the plain step shapes', () => {
   assert.deepEqual(parseStep('Press Enter'), { action: 'key', key: 'Enter' });
   assert.deepEqual(parseStep('Press Esc'), { action: 'key', key: 'Escape' });
   assert.deepEqual(parseStep('Wait for "Saved" to appear'), { action: 'wait', text: 'Saved' });
+  // A label of the screen is still waited for as text.
+  assert.deepEqual(parseStep('Wait for Results to load'), { action: 'wait', text: 'Results' });
+  assert.deepEqual(parseStep('Scroll to "Plans, pricing and billing", about halfway'), { action: 'scroll', text: 'Plans, pricing and billing' });
   assert.deepEqual(parseStep('Scroll to Recently live'), { action: 'scroll', text: 'Recently live' });
   assert.deepEqual(parseStep('Look at the header'), { action: 'look', text: 'header' });
   // Words that place a thing, or say more than a name, are not read.
@@ -482,6 +485,9 @@ test('a first step that restates the start address is passed over, and only that
   assert.equal(restatesStart('Open Members', member('/home')), false);
   assert.equal(restatesStart('Open the project page', member('/')), false);
   assert.equal(restatesStart('Open the app with ?demo=1', member('/')), false);
+  // A query is compared key by value, not word by word.
+  assert.equal(restatesStart('Open the app with ?demo=1', member('/?demo=0&other=1')), false);
+  assert.equal(restatesStart('Open the app with ?demo=1', member('/?lang=en&demo=1')), true);
   assert.equal(restatesStart('Open the page while signed out.', member('/')), false);
   assert.equal(restatesStart('Open the page signed in.', guest('/')), false);
   assert.equal(restatesStart('Go to /app/x', member('/app/x')), false);
@@ -505,6 +511,9 @@ test('the declared phrasings of scrolling, waiting and watching are read', () =>
   assert.deepEqual(parseStep('Wait for the garage to load'), { action: 'settle' });
   assert.deepEqual(parseStep('Wait for the project card and its sections to load.'), { action: 'settle' });
   assert.deepEqual(parseStep('Wait for "Saved" to appear'), { action: 'wait', text: 'Saved' });
+  // A label of the screen is still waited for as text.
+  assert.deepEqual(parseStep('Wait for Results to load'), { action: 'wait', text: 'Results' });
+  assert.deepEqual(parseStep('Scroll to "Plans, pricing and billing", about halfway'), { action: 'scroll', text: 'Plans, pricing and billing' });
   assert.deepEqual(parseStep('Wait 2 seconds'), { action: 'pause', ms: 2000 });
   assert.deepEqual(parseStep('Stop with the heading at the top of the screen, so the Featured cards under it are in view.'), { action: 'frame' });
   assert.deepEqual(parseStep('Watch the grid during the countdown'), { action: 'frame' });
@@ -520,23 +529,21 @@ test('the declared phrasings of scrolling, waiting and watching are read', () =>
   ]) assert.equal(parseStep(step), null, step);
 });
 
-test('setup hints are followed where they say nothing is needed or name steps', () => {
-  const { setupSteps, planStory } = replayer;
-  assert.deepEqual(setupSteps('Nothing to create or sign in to: the section is on the first page a signed-out visitor gets. It needs no click, only a scroll.'), []);
-  assert.deepEqual(setupSteps('Any public project in the directory works; if Some Game is missing on the copy, open Home signed out and click the first app card to reach a project\'s page.'), []);
-  assert.deepEqual(setupSteps('Open Settings, then press Notifications.'), [
-    { action: 'click', name: 'Settings' }, { action: 'click', name: 'Notifications' },
-  ]);
-  assert.equal(setupSteps('Create a request with a long title and two replies.'), null);
-  assert.equal(setupSteps('Have another member vote on the change.'), null);
-  // Setup steps go first, and the first declared step is then taken as written.
-  const plan = planStory({ id: 'c', persona: 'member', intent: {
-    startPath: '/', steps: ['Open Home'], hints: { setup: 'Press Pin', expectText: ['x'] },
-  } });
-  assert.deepEqual(plan.steps, [{ action: 'click', name: 'Pin' }, { action: 'click', name: 'Home' }]);
+test('a setup hint lets the pass take a change only when it asks for nothing', () => {
+  const { setupAsksNothing, planStory } = replayer;
+  assert.equal(setupAsksNothing('Nothing to create or sign in to: the section is on the first page a signed-out visitor gets. It needs no click, only a scroll.'), true);
+  assert.equal(setupAsksNothing('Any public project in the directory works; if Some Game is missing on the copy, open Home signed out and click the first app card to reach a project\'s page.'), true);
+  // Hints are never executed: one that asks for a click or data is the model's.
+  assert.equal(setupAsksNothing('Open Settings, then press Notifications.'), false);
+  assert.equal(setupAsksNothing('Create a request with a long title and two replies.'), false);
+  assert.equal(setupAsksNothing('Nothing to create. Pin the app first.'), false);
   assert.deepEqual(planStory({ id: 'c', persona: 'member', intent: {
-    startPath: '/', steps: ['Open Home'], hints: { setup: 'Seed three apps first', expectText: ['x'] },
+    startPath: '/', steps: ['Open Home'], hints: { setup: 'Press Pin', expectText: ['x'] },
   } }), { ok: false, reason: 'setup' });
+  const plan = planStory({ id: 'c', persona: 'member', intent: {
+    startPath: '/', steps: ['Open Home', 'Press Pin'], hints: { setup: 'Nothing to create.', expectText: ['x'] },
+  } });
+  assert.deepEqual(plan.steps, [{ action: 'click', name: 'Pin' }]);
 });
 
 test('a pass follows the new step shapes, and a side that fails stops the other at once', async (t) => {

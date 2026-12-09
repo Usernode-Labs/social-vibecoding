@@ -1385,11 +1385,12 @@ say plainly what to do, and it leaves everything else to the model:
 
 - It takes a change only when it has `hints.expectText`, is not `motion`,
   declares no controlled failure or controlled reply, and is not
-  `baseState: "not_present"`. A `hints.setup` is followed only where it
-  says nothing needs making ("Nothing to create…", "It needs no click"),
-  that any of a kind will do ("Any public project works"), gives a
-  fallback ("if X is missing…"), or is itself in step words (taken first,
-  on both sides); any other setup leaves the change to the model.
+  `baseState: "not_present"`. Hints are never executed: a `hints.setup`
+  lets it take the change only when every part of it asks for nothing (it
+  says nothing needs making, "Nothing to create…", "It needs no click";
+  that any of a kind will do, "Any public project works"; or gives a
+  fallback, "if X is missing…"). Any other setup leaves the change to the
+  model.
 - It reads a step only in these shapes, naming one plain thing: open or go
   to a `/path`; click, tap, open, select, choose, expand or toggle a name
   (a trailing "button", "link", "tab", "menu item", … narrows it to that
@@ -1408,13 +1409,14 @@ say plainly what to do, and it leaves everything else to the model:
   section headed X", "past the hero to X", with "so … in view", ", about
   …" or "near the foot of the page" dropped, or to the bottom; "Wait for
   the garage to load" (the page settles; the expected words decide) and
-  "Wait 2 seconds" (at most 5); "Press Gas to start the race" (the name is
+  "Wait 2 seconds" (at most 5), while "Wait for Results to load", a
+  label of the screen, still waits for that text; "Press Gas to start the race" (the name is
   what comes before a purpose verb); and "Watch …" or "Stop with the
   heading at the top of the screen, so …", which only frame.
 - A name must match exactly one visible control (by role and accessible
   name, then label, then text), case aside. None within 5 s, or two, leaves
   the change to the model. Both sides of a screen run at once, and the
-  first to fail stops the other where it is.
+  first to fail closes the other's browser where it is.
 - The after side must show every `expectText` word, and both sides must end
   on the same path, query and hash. It frames each side on `hints.focusTarget` when
   that is one visible element (and takes the element shot from it), else on
