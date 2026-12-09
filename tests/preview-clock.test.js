@@ -309,6 +309,8 @@ async function makeShell({ react = true, fetch = async () => ({ ok: true, json: 
   const AppView = sandbox.__AppView;
   AppView.appData = { slug: 'bins-1a2b3c', self_hosted: false };
   AppView._tokenFresh = { slug: 'bins-1a2b3c', token: 'tok-1', at: Date.now() };
+  // A preview is framed with a preview identity, cached apart from the app's own.
+  AppView._previewTokenFresh = { slug: 'bins-1a2b3c', token: 'tok-1', at: Date.now() };
   AppView.iframeToken = 'tok-1';
   AppView.iframeTokenSlug = 'bins-1a2b3c';
   return { AppView, iframe, store: storeMod.stagingStore, handlers: storeMod.stagingHandlers };
