@@ -37,8 +37,9 @@ test('the before side is built as the revision\'s, without a session, so runs on
   const checkout = { sha: 'b'.repeat(40), dir: '/tmp/none' };
   await environment.buildRevision(config, { app, session, checkout, shared: true });
   await environment.buildRevision(config, { app, session, checkout });
-  assert.equal(calls[0].sessionId, null);
-  assert.equal(calls[1].sessionId, 42, 'the head is the proposal\'s own');
+  assert.equal(calls[0].shared, true, 'on the BuildKit lane, one Job per revision');
+  assert.equal(calls[0].sessionId, 42, 'kpack keeps its per-session Build');
+  assert.equal(calls[1].shared, false, 'the head is the proposal\'s own');
   // A joined Job that failed: the shared build is tried once more; a session's is not.
   calls.length = 0;
   let failures = 1;
@@ -74,6 +75,8 @@ test('the before side\'s image is started ahead only on Kubernetes, for a declar
   // The preview's build starts it beside its own, is never failed by it, and never waits for it.
   const staging = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/services/staging.js'), 'utf8');
   assert.match(staging, /\n\s+require\('\.\/shots-environment'\)\.warmBaseImage\(config, \{ app, session \}\)\n\s+\.then\(/);
+  assert.match(staging, /const reportImage = \(image\) => \{\n\s+startBaseWarm\(\);/, 'once the head\'s own build has its place on the lane');
+  assert.match(staging, /onProgress: reportImage,/);
 });
 
 test('only the Homeroom self-app shots runtime bypasses the server app cap', () => {

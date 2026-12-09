@@ -925,8 +925,13 @@ function quotaRoom(cfg, runtime, clients) {
 // image (reusableJob reads the digest from its Pod). It never makes room in
 // a full quota: a build nobody waits on does not evict history for itself.
 async function createBuild(config, {
-  app, revision, environment, sessionId, sourceDir, starterTree = false, onProgress = null, detach = false,
+  app, revision, environment, sessionId: ownSession, sourceDir, starterTree = false, onProgress = null, detach = false,
+  shared = false,
 }, runtime) {
+  // `shared`: the revision's build rather than one proposal's (the shots'
+  // before side): named and labelled with no session, so every caller that
+  // builds it, a detached one included, joins one Job.
+  const sessionId = shared ? null : ownSession;
   if (!/^[a-f0-9]{40}$/i.test(revision || '')) {
     throw new Error('Kubernetes builds require a full 40-character Git commit SHA');
   }
@@ -1091,8 +1096,12 @@ async function createBuild(config, {
       starterCache: starter ? { starter: starter.id, key: starter.key, export: starterExport } : null,
     };
   } catch (err) {
-    await runtime.deleteIfPresent(batch, 'deleteNamespacedJob', name, namespace, { propagationPolicy: 'Background' })
-      .catch((cleanupErr) => log.warn('kubernetes', 'Failed BuildKit Job cleanup failed', { name, err: cleanupErr.message }));
+    // Only the Job this build waited on: a shared Job's other waiter may
+    // already have replaced it with a fresh one, which is not ours to delete.
+    const uid = created?.metadata?.uid;
+    await runtime.deleteIfPresent(batch, 'deleteNamespacedJob', name, namespace, uid
+      ? { body: { propagationPolicy: 'Background', preconditions: { uid } } }
+      : { propagationPolicy: 'Background' }).catch((cleanupErr) => log.warn('kubernetes', 'Failed BuildKit Job cleanup failed', { name, err: cleanupErr.message }));
     throw err;
   }
 }

@@ -330,9 +330,9 @@ async function immutableImageDigest(config, imageRef) {
 }
 
 // `shared`: the build is the revision's, not the proposal's (the base
-// side, a commit of main): it carries no session, so every proposal on the
-// same base, and warmBaseImage before them, names one and the same BuildKit
-// Job. Two runs on one new base then build it once, and a Job warmBaseImage
+// side, a commit of main): on the BuildKit lane it carries no session, so
+// every proposal on the same base, and warmBaseImage before them, names one
+// and the same Job (kpack keeps its per-session Build). Two runs on one new base then build it once, and a Job warmBaseImage
 // started is joined while it runs, or reused once it has finished. A
 // joined Job that fails fails every build waiting on it, and its waiters
 // delete it: the shared build is tried once more, as a build of its own,
@@ -363,7 +363,8 @@ async function buildRevision(config, {
     app,
     revision: checkout.sha,
     environment: 'staging',
-    sessionId: shared ? null : session.id,
+    sessionId: session.id,
+    shared,
     sourceDir: checkout.dir,
     dockerImage,
     onProgress,
@@ -418,7 +419,8 @@ async function warmBaseImage(config, { app, session }) {
   try {
     const checkout = await checkoutExactRevision({ app, session, sha, side: 'base', parentDir });
     return await applicationRuntime.build(config, {
-      app, revision: checkout.sha, environment: 'staging', sessionId: null, sourceDir: checkout.dir, detach: true,
+      app, revision: checkout.sha, environment: 'staging', sessionId: session.id, sourceDir: checkout.dir,
+      detach: true, shared: true,
     });
   } finally {
     await fs.rm(parentDir, { recursive: true, force: true }).catch(() => {});

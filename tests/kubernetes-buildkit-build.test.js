@@ -845,7 +845,7 @@ test('createBuild: a failed Job reports through the buildFailed/buildLog contrac
     assert.equal(err.killed, undefined);
     return true;
   });
-  assert.equal(state.deleted.filter((d) => d.propagationPolicy === 'Background').length, 1, 'the failed Job is deleted after diagnostics');
+  assert.equal(state.deleted.filter((d) => (d.body || d).propagationPolicy === 'Background').length, 1, 'the failed Job is deleted after diagnostics');
 });
 
 test('createBuild: a Job whose daemon preflight failed is the lane being unavailable, not the build failing', async () => {
@@ -861,7 +861,7 @@ test('createBuild: a Job whose daemon preflight failed is the lane being unavail
     assert.equal(err.buildFailed, true, 'still a failed build for a caller that does not fall back');
     return true;
   });
-  assert.equal(state.deleted.filter((d) => d.propagationPolicy === 'Background').length, 1, 'the doomed Job is removed');
+  assert.equal(state.deleted.filter((d) => (d.body || d).propagationPolicy === 'Background').length, 1, 'the doomed Job is removed');
   // Any other exit code is the Dockerfile's problem.
   const genuine = fakeCluster({
     jobReads: [{ failed: 1, conditions: [{ type: 'Failed', status: 'True', reason: 'BackoffLimitExceeded' }] }],
@@ -1023,6 +1023,25 @@ test('createBuild: a detached build of a revision already built reuses it, and n
   }, runtimeWith(full.clients)), (err) => err.laneFull === true);
   assert.equal(attempts.length, 1);
   assert.deepEqual(prunedNames(full.state), [], 'nothing is pruned for a build nobody waits on');
+});
+
+test('createBuild: a shared build is named and labelled without its session, so every caller of the revision joins one Job', async () => {
+  const { clients, state } = fakeCluster();
+  await buildkit.createBuild(config(), {
+    app, revision, environment: 'staging', sessionId: 42, shared: true, sourceDir: sourceTree(['Dockerfile']),
+  }, runtimeWith(clients));
+  assert.match(state.jobs[0].metadata.name, /^bk-12-bbbbbbbbbbbb-[a-f0-9]{12}$/);
+  assert.equal(state.jobs[0].metadata.labels['social.usernode.io/session-id'], undefined);
+});
+
+test('createBuild: a failed build deletes only the Job it waited on, never a replacement of the same name', async () => {
+  const { clients, state } = fakeCluster({ podExitCode: 1, podMessage: 'boom',
+    jobReads: [{ failed: 1, conditions: [{ type: 'Failed', status: 'True' }] }] });
+  await assert.rejects(buildkit.createBuild(config(), {
+    app, revision, environment: 'staging', sessionId: 42, sourceDir: sourceTree(['Dockerfile']),
+  }, runtimeWith(clients)));
+  const jobDelete = state.deleted.find((d) => d.name === state.jobs[0].metadata.name);
+  assert.deepEqual(jobDelete.body, { propagationPolicy: 'Background', preconditions: { uid: 'uid-1' } });
 });
 
 test('createBuild: a detached build does not queue for the build pool', async (t) => {

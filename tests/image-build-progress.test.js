@@ -177,9 +177,10 @@ test('the staging build hands image progress on once a second, keeps the last on
     poolMod.getPool = savedGetPool;
   }
   const src = read('src/services/staging.js');
-  assert.match(src, /onProgress: imageProgress\.report,/);
+  assert.match(src, /onProgress: reportImage,/);
+  assert.match(src, /const reportImage = \(image\) => \{\n\s+startBaseWarm\(\);\n\s+imageProgress\.report\(image\);/);
   assert.match(src, /if \(reportedPhases\) timings\.imagePhases = reportedPhases;/);
-  assert.match(read('src/services/application-runtime.js'), /kubernetes\.createBuild\(config, \{ app, revision, environment, sessionId, sourceDir, starterTree, onProgress \}\)/);
+  assert.match(read('src/services/application-runtime.js'), /kubernetes\.createBuild\(config, \{ app, revision, environment, sessionId, sourceDir, starterTree, onProgress, shared \}\)/);
   const build = visuals.buildProgressFromTimings({ imageBuildMs: 184000, imagePhases: [{ name: 'restore', ms: 20000 }, { name: 'build', ms: 121000.4 }, { name: 'export', ms: 35000 }] });
   assert.deepEqual(build.steps[0], { key: 'image_build', ms: 184000, phases: [{ name: 'restore', ms: 20000 }, { name: 'build', ms: 121000 }, { name: 'export', ms: 35000 }] });
 });
