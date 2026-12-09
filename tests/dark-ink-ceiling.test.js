@@ -148,10 +148,23 @@ test('the dark blocks read the ceiling tokens, not literals', () => {
     '--site-ink: var(--dark-cream-ink);',
     '--text-primary: var(--dark-thread-ink);',
     '--bl-solid: var(--dark-thread-fill);',
+    // H's menu count disc: a blank disc in the dark until 9 Dec 2026.
+    '--h-menu-count-bg: var(--dark-cream-fill);',
   ];
   for (const line of expected) assert.ok(CSS.includes(line), `app.css declares ${line}`);
   // A row's title is one weight lighter in the dark, where light words read heavier.
   assert.match(CSS, /html:root\.dark \{[^}]*--wip-title-weight: 600;/);
+});
+
+test("H's dark count disc is the ceiling's cream, with H's own dark ink in it", () => {
+  const at = CSS.indexOf('--h-menu-count-bg: var(--dark-cream-fill);');
+  assert.ok(at > 0, "H's dark block names the ceiling's cream fill for its count disc");
+  const blockStart = CSS.lastIndexOf('html:root.dark {', at);
+  assert.ok(blockStart > 0 && blockStart < at, "inside H's dark token block");
+  const block = CSS.slice(blockStart, CSS.indexOf('}', at));
+  assert.match(block, /--h-menu-count-ink: #15140f;/, "the figures are H's own dark ink");
+  assert.doesNotMatch(block, /--h-menu-count-ink: var\(--h-field-bg\)/,
+    'the near-cream ink that made the disc look blank is not the dark one');
 });
 
 // ── no bright literal in a dark rule ────────────────────────────────────

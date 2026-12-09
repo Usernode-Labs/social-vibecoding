@@ -10459,6 +10459,17 @@ html:root #platform-tabs :is(.platform-tab, .platform-rail-settings, .platform-r
   box-shadow: none;
   color: var(--wip-nav-ink-strong);
 }
+/* EVERY ROW'S TINT FADES IN (9 Dec 2026): the hover ground and a row's colour
+   change over about a seventh of a second, so the pointer's move reads as one
+   motion rather than a jump. The lit card's own slide is a transform, a
+   separate property, and is untouched. Reduced motion changes at once. */
+html:root #platform-tabs :is(.platform-tab, .platform-rail-settings, .platform-rail-community, .dev-ws-place, .platform-rail-sub, .platform-rail-pin) {
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  html:root #platform-tabs :is(.platform-tab, .platform-rail-settings, .platform-rail-community, .dev-ws-place, .platform-rail-sub, .platform-rail-pin) { transition: none; }
+}
+html:root:where([data-motion="reduce"]) #platform-tabs :is(.platform-tab, .platform-rail-settings, .platform-rail-community, .dev-ws-place, .platform-rail-sub, .platform-rail-pin) { transition: none; }
 html:root #platform-tabs :is(.platform-tab, .platform-rail-settings, .platform-rail-community:not([data-rail-open]), .dev-ws-place, .platform-rail-sub)[aria-current="page"] {
   background: var(--wip-nav-on-bg);
   box-shadow: none;
@@ -10580,6 +10591,15 @@ html:root #platform-tabs :is(.platform-rail-votes, .platform-tab-votes, .platfor
   html:root #platform-tabs.platform-tabs { padding-inline: var(--wip-nav-pad); gap: var(--wip-nav-row-space); }
   html:root #platform-tabs :is(.platform-tab, .platform-rail-community) { min-height: var(--wip-nav-row-h); padding-inline-start: var(--wip-nav-row-pad); gap: var(--wip-nav-row-gap); border-radius: var(--wip-nav-row-radius); font-size: var(--wip-nav-size); font-weight: 600; }
   html:root #platform-tabs .platform-tab { padding-inline-end: var(--wip-nav-row-pad); }
+  /* A COMMUNITY'S TILE SITS IN THE ROWS' ICON COLUMN (9 Dec 2026). Its 22px
+     tile is centred on the glyphs' 18px column, so its name starts where the
+     top rows' names do: the padding gives up the half tile it overhangs, and
+     the gap after it takes the other half. Folded, the strip's own rule
+     (padding 0, gap 0) out-ranks this one and keeps its centring. */
+  html:root #platform-tabs:is(:not(.platform-tabs-folded), .platform-tabs-peek) .platform-rail-community {
+    padding-inline-start: calc(var(--wip-nav-row-pad) - (var(--wip-nav-tile) - var(--wip-nav-ic-size)) / 2);
+    gap: calc(var(--wip-nav-row-gap) - (var(--wip-nav-tile) - var(--wip-nav-ic-size)) / 2);
+  }
   /* SETTINGS IS A BUTTON AT THE END OF YOUR ROW, NOT A ROW (20 Nov 2026).
      Given a row's height and start padding, it stood 5px above You with its
      glyph off centre, and its hover and lit fill poked out over the row's
@@ -29558,7 +29578,7 @@ html.un-android #back-btn > #back-icon-arrow:not(.hidden) + .back-icon-android {
     position: absolute;
     top: 2px;
     bottom: 6px;
-    inset-inline-start: 18px;
+    inset-inline-start: calc(var(--wip-nav-row-pad) + var(--wip-nav-ic-size) / 2);
     width: 1px;
     background: color-mix(in srgb, var(--text-muted) 38%, transparent);
     pointer-events: none;
@@ -29578,23 +29598,23 @@ html.un-android #back-btn > #back-icon-arrow:not(.hidden) + .back-icon-android {
     position: relative;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--wip-nav-row-gap);
     box-sizing: border-box;
     width: auto;
-    height: 30px;
-    margin-inline-start: 24px;
-    padding-block: 0 0; padding-inline: 6px 8px;
-    border-radius: 8px;
+    height: var(--wip-nav-row-h);
+    margin-inline-start: calc(var(--wip-nav-ic-size) + var(--wip-nav-row-gap));
+    padding-block: 0 0; padding-inline: var(--wip-nav-row-pad) 8px;
+    border-radius: var(--wip-nav-row-radius);
     color: var(--text-primary);
-    font-size: 13.5px;
-    font-weight: 500;
+    font-size: var(--wip-nav-size);
+    font-weight: 400;
     line-height: 18px;
     text-decoration: none;
     white-space: nowrap;
     -webkit-tap-highlight-color: transparent;
   }
   .platform-rail-nest :is(.dev-ws-places-group .dev-ws-place, .platform-rail-group[data-rail-headed] .platform-rail-sub) {
-    margin-inline-start: 36px;
+    margin-inline-start: calc(var(--wip-nav-ic-size) + var(--wip-nav-row-gap) + 12px);
   }
   .platform-rail-nest :is(.dev-ws-place, .platform-rail-sub)[aria-current="page"] {
     background: var(--lit-tint);
@@ -29608,9 +29628,9 @@ html.un-android #back-btn > #back-icon-arrow:not(.hidden) + .back-icon-android {
     }
   }
   .platform-rail-nest :is(.dev-ws-place-glyph, .platform-rail-sub-glyph) {
-    flex: 0 0 16px;
-    width: 16px;
-    height: 16px;
+    flex: 0 0 var(--wip-nav-ic-size);
+    width: var(--wip-nav-ic-size);
+    height: var(--wip-nav-ic-size);
     margin: 0;
     color: var(--text-muted);
   }
@@ -29629,13 +29649,13 @@ html.un-android #back-btn > #back-icon-arrow:not(.hidden) + .back-icon-android {
     align-items: center;
     justify-content: center;
     box-sizing: border-box;
-    min-width: 16px;
-    height: 16px;
-    padding: 0 4px;
+    min-width: var(--wip-nav-count);
+    height: var(--wip-nav-count);
+    padding: 0 6px;
     border-radius: 999px;
     background: var(--accent);
     color: #fff;
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 700;
     line-height: 1;
   }
@@ -29647,7 +29667,7 @@ html.un-android #back-btn > #back-icon-arrow:not(.hidden) + .back-icon-android {
   .platform-rail-nest :is(.dev-ws-places-head, .platform-rail-subhead),
   .platform-rail-nest .dev-ws-places-group + .dev-ws-places-group .dev-ws-places-head {
     flex: none;
-    padding-block: 8px 3px; padding-inline: 30px 8px;
+    padding-block: 8px 3px; padding-inline: calc(var(--wip-nav-row-pad) + var(--wip-nav-ic-size) + var(--wip-nav-row-gap)) 8px;
     color: var(--text-muted);
     font-size: 12px;
     font-weight: 600;
@@ -38193,6 +38213,8 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
     --h-menu-on-bg: rgb(255 255 255);
     --h-menu-on-edge: inset 0 0 0 1px rgb(21 20 15 / 0.09), 0 1px 3px rgb(21 20 15 / 0.06);
     --h-menu-line: rgb(21 20 15 / 0.09);
+    --h-menu-count-bg: var(--h-menu-ink-strong);
+    --h-menu-count-ink: var(--h-field-bg);
     /* THE CORNER'S GRID (8 Dec 2026). The menu's rows and the bar's brand
        share one set of measures: the menu's inset, the row's own padding, the
        glyph and the gap after it. 11 + 12 + 18 / 2 puts the glyphs' centre at
@@ -38214,6 +38236,12 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
     --h-menu-on-bg: #262731;
     --h-menu-on-edge: inset 0 0 0 1px rgb(255 254 234 / 0.12);
     --h-menu-line: rgb(255 254 234 / 0.1);
+    /* THE COUNT READS IN THE DARK (9 Dec 2026): the cream disc kept H's strong
+       ink as its figures, which sat all but on the disc itself and left it
+       looking blank. The disc is the ceiling's cream fill now and its figures
+       H's own light ink, as a count on a white disc is in the light. */
+    --h-menu-count-bg: var(--dark-cream-fill);
+    --h-menu-count-ink: #15140f;
     /* H's dark bar is a night blue. */
     --h-bar-bg: #1b2a4e;
     --h-bar-ink: var(--dark-cream-ink);
@@ -38343,8 +38371,8 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
     --wip-nav-on-bg: var(--h-menu-on-bg);
     --wip-nav-on-ink: var(--h-menu-ink-strong);
     --wip-nav-foot-line: var(--h-menu-line);
-    --wip-nav-count-bg: var(--h-menu-ink-strong);
-    --wip-nav-count-ink: var(--h-field-bg);
+    --wip-nav-count-bg: var(--h-menu-count-bg);
+    --wip-nav-count-ink: var(--h-menu-count-ink);
     --wip-nav-row-h: 38px;
     --wip-nav-row-radius: 10px;
     --wip-nav-row-pad: var(--h-menu-row-pad);
@@ -38361,10 +38389,17 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
     background: var(--h-menu-bg); /* see-through, no blur: the shell draws none (tests/no-glass-one-scheme) */
     box-shadow: inset -1px 0 0 var(--h-menu-line);
   }
+  /* On the dark lit card a count is the same cream disc as everywhere else:
+     the light's dark disc on a dark card was a hole. */
+  html:root.dark body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) > #platform-tabs {
+    --wip-nav-on-count-bg: var(--h-menu-count-bg);
+    --wip-nav-on-count-ink: var(--h-menu-count-ink);
+  }
   /* H's rows: plain words in the soft ink, the place you are on a white card in the strong ink. */
   html:root body:not(:has(#admin-screen:not(.hidden))) > #platform-tabs :is(.platform-tab, .platform-rail-community) { font-weight: 400; color: var(--h-menu-ink); }
   html:root body:not(:has(#admin-screen:not(.hidden))) > #platform-tabs :is(.platform-tab, .platform-rail-community, .dev-ws-place, .platform-rail-sub)[aria-current="page"] { font-weight: 600; color: var(--h-menu-ink-strong); background: var(--h-menu-on-bg); }
   html:root body:not(:has(#admin-screen:not(.hidden))) > #platform-tabs .platform-tab-glyph { color: var(--h-menu-icon); }
+  html:root body:not(:has(#admin-screen:not(.hidden))) > #platform-tabs :is(.dev-ws-place-glyph, .platform-rail-sub-glyph) { color: var(--h-menu-icon); }
   html:root body:not(:has(#admin-screen:not(.hidden))) > #platform-tabs :is(.platform-rail-head, .platform-rail-head-label, .platform-side-apps-head) {
     font-size: 0.71875rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--h-menu-faint);
   }
