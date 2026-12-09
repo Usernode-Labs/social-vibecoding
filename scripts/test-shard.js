@@ -37,6 +37,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 const shardPlan = require('./test-shard-plan');
+const testBatch = require('./test-batch');
 const { testCommand } = require('./test-changed');
 
 // npm runs a script from the package's own directory.
@@ -262,6 +263,112 @@ function runPlanned(files, opts, ledger, pass) {
   });
 }
 
+/**
+ * Pure: `passes` (shardPasses) with the files of `batches` taken out of
+ * them and run first as a pass of their own, `{ batches, files,
+ * concurrency, heapMiB }`, ahead of the last pass (the shard's ordinary
+ * files) and after any pass of files that need a heap of their own. With no
+ * batches, `passes` as they are.
+ */
+function withBatchPass(passes, batches, sizing) {
+  if (!batches.length) return passes;
+  const batched = new Set(batches.flat());
+  const left = passes.map((p) => ({ ...p, files: p.files.filter((f) => !batched.has(f)) })).filter((p) => p.files.length);
+  const pass = { batches, files: batches.flat(), concurrency: Math.min(sizing.concurrency, batches.length), heapMiB: sizing.heapMiB };
+  const own = left.filter((p) => p.heapMiB && sizing.heapMiB && p.heapMiB > sizing.heapMiB);
+  const rest = left.filter((p) => !own.includes(p));
+  return [...own, pass, ...rest];
+}
+
+/**
+ * The node arguments that run `files` in one process with node's test
+ * isolation off (scripts/test-batch.js): the test script's preloads and
+ * timeout, the ledger, TAP on stdout. `--test-force-exit` goes to it as it
+ * goes to every file's own process, so a file that left a handle still ends
+ * with its tests.
+ */
+function batchArgs(files, opts, pass) {
+  return [
+    ...opts.requires.flatMap((r) => ['--require', r]),
+    '--require', LEDGER_PRELOAD,
+    ...(pass.heapMiB ? [`--max-old-space-size=${pass.heapMiB}`] : []),
+    '--test', testBatch.ISOLATION_FLAG, '--test-reporter=tap',
+    ...(opts.childForceExit ? ['--test-force-exit'] : []),
+    ...(Number.isFinite(opts.timeout) ? [`--test-timeout=${opts.timeout}`] : []),
+    ...files,
+  ];
+}
+
+/**
+ * Pure: a batch's TAP with a `location:` given to the failure node prints
+ * for a file that threw as it loaded (`not ok N - tests/x.test.js`, with no
+ * location of its own), as a file's own process gives one: the platform
+ * names a failure's file by its location (unit-suite.js
+ * failingTestsWithExcerpts).
+ */
+function locateLoadFailures(text, files, root = ROOT) {
+  const mine = new Set(files);
+  const lines = String(text).split('\n');
+  const out = [];
+  for (let i = 0; i < lines.length; i += 1) {
+    out.push(lines[i]);
+    const m = /^not ok \d+ - (tests\/[^/\s]+\.test\.js)$/.exec(lines[i]);
+    if (!m || !mine.has(m[1]) || lines[i + 1] !== '  ---') continue;
+    let end = i + 2;
+    while (end < lines.length && lines[end] !== '  ...') end += 1;
+    if (lines.slice(i + 2, end).some((l) => /^ {2}location:/.test(l))) continue;
+    out.push(lines[i + 1], `  location: '${path.join(root, m[1])}:1:1'`);
+    i += 1;
+  }
+  return out.join('\n');
+}
+
+// One batch: its files in one node process. Its TAP is held until it ends
+// and then printed whole, so it never interleaves with another's; its
+// failures name their own files (each test's `location:`). Resolves
+// whether every test passed: the process's exit code, which node sets from
+// its tests. A batch is bounded as a whole by the time one file may take:
+// past it, it is killed and fails.
+function runBatch(files, opts, pass) {
+  return new Promise((resolve) => {
+    const out = [];
+    const err = [];
+    const child = spawn(process.execPath, batchArgs(files, opts, pass), {
+      cwd: ROOT,
+      env: { ...process.env, TEST_SHARD_BATCH: '1' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const limit = Number.isFinite(opts.timeout) ? opts.timeout : null;
+    let killed = false;
+    const timer = limit ? setTimeout(() => { killed = true; child.kill('SIGKILL'); }, limit) : null;
+    child.stdout.on('data', (d) => out.push(d));
+    child.stderr.on('data', (d) => err.push(d));
+    const done = (code, signal) => {
+      if (timer) clearTimeout(timer);
+      process.stdout.write(`# batch of ${files.length} files in one process: ${files.join(' ')}\n`);
+      process.stdout.write(locateLoadFailures(Buffer.concat(out).toString('utf8'), files));
+      if (err.length) process.stderr.write(Buffer.concat(err));
+      if (killed) process.stdout.write(`# batch killed after ${limit} ms: ${files.join(' ')}\n`);
+      else if (code !== 0) process.stdout.write(`# batch exited ${code === null ? signal : code}: ${files.join(' ')}\n`);
+      resolve(code === 0 && !killed);
+    };
+    child.on('error', (e) => { process.stderr.write(`test-shard: a batch did not start: ${e.message}\n`); });
+    child.on('close', done);
+  });
+}
+
+/** A batch pass: its batches, `pass.concurrency` at once. Resolves whether all passed. */
+async function runBatches(pass, opts, ledger) {
+  process.env.TEST_SHARD_LEDGER = ledger;
+  const queue = [...pass.batches];
+  let passed = true;
+  const worker = async () => {
+    while (queue.length) passed = (await runBatch(queue.shift(), opts, pass)) && passed;
+  };
+  await Promise.all(Array.from({ length: Math.max(1, pass.concurrency) }, worker));
+  return passed;
+}
+
 async function main() {
   // What tests/lib/test-net.js does in every test process, done once here so
   // they inherit it (USERNODE_TEST_SCHEMA_ENSURED) instead of each redoing it.
@@ -282,9 +389,12 @@ async function main() {
   let shards = null;
   let opts = null;
   let durations = null;
+  let rawDurations = null;
   try {
     opts = runOptionsOf(pkg);
-    durations = shardPlan.loadDurations(path.join(ROOT, 'tests', 'baselines', 'test-durations.json'));
+    const durationsFile = path.join(ROOT, 'tests', 'baselines', 'test-durations.json');
+    durations = shardPlan.loadDurations(durationsFile);
+    rawDurations = JSON.parse(fs.readFileSync(durationsFile, 'utf8'));
     shards = shardPlan.plan(files, durations, shard.n);
     shardPlan.verifyPartition(shards, files);
   } catch (err) {
@@ -297,17 +407,23 @@ async function main() {
   const ledger = path.join(dir, 'ledger.jsonl');
   const limit = memoryLimit();
   const sizing = shardSizing({ memoryLimitBytes: limit, cores: os.availableParallelism() });
-  const passes = shardPasses(mine, sizing, { memoryLimitBytes: limit });
+  // TEST_SHARD_BATCHES=off runs every file alone, as before batches existed.
+  const { batches } = process.env.TEST_SHARD_BATCHES === 'off'
+    ? { batches: [] }
+    : testBatch.batchesOf(testBatch.batchable(mine, { root: ROOT, raw: rawDurations, heapOverrides: HEAP_OVERRIDES }), rawDurations, sizing.concurrency);
+  const passes = withBatchPass(shardPasses(mine, sizing, { memoryLimitBytes: limit }), batches, sizing);
   // On stderr: stdout is the TAP and the shard lines the platform reads.
   process.stderr.write(limit
     ? `test-shard: ${Math.round(limit / MIB)} MiB memory limit: `
-      + `${passes.map((p) => `${p.files.length} file(s), ${p.concurrency} at once, ${p.heapMiB} MiB old space`).join('; then ')}\n`
-    : `test-shard: no memory limit: ${sizing.concurrency} files at once\n`);
+      + `${passes.map((p) => `${p.files.length} file(s)${p.batches ? ` in ${p.batches.length} shared processes` : ''}, ${p.concurrency} at once, ${p.heapMiB} MiB old space`).join('; then ')}\n`
+    : `test-shard: no memory limit: ${passes.map((p) => `${p.files.length} file(s)${p.batches ? ` in ${p.batches.length} shared processes` : ''}, ${p.concurrency} at once`).join('; then ')}\n`);
   let passed = true;
   const startedAt = Date.now();
   // Each pass prints its own TAP and counts; the platform sums a shard's
   // count lines (src/services/unit-suite.js joinUnitShardOutputs).
-  for (const pass of passes) passed = (await runPlanned(pass.files, opts, ledger, pass)) && passed;
+  for (const pass of passes) {
+    passed = (await (pass.batches ? runBatches(pass, opts, ledger) : runPlanned(pass.files, opts, ledger, pass))) && passed;
+  }
   // What the plan expected this shard's files to take beside what they did,
   // read by the platform with the Job's phase times (unit-suite.js
   // SHARD_TIME_LINE): a baseline gone stale shows as the two parting.
@@ -334,6 +450,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-  compare, readLedger, runOptionsOf, shardSizing, shardPasses, memoryLimit, main,
+  compare, readLedger, runOptionsOf, shardSizing, shardPasses, withBatchPass, batchArgs, locateLoadFailures, memoryLimit, main,
   HEAP_OVERRIDES, RESERVE_MIB, PROCESS_OVERHEAD_MIB, MIN_HEAP_MIB,
 };
