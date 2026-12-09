@@ -39355,37 +39355,49 @@ html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="lis
    outranks the platform's, so it is said again here; the next step, drawn
    again under the replies, is that card's top when it is there. */
 html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(#gc-thread-messages:empty):not(:has(#gc-thread-next:not(:empty))) .dev-request-sheet > .messages-composer.messages-composer-thread { border-radius: var(--ws-kard-r); }
-/* WHAT SCROLLS UP FADES OUT OVER THE REPLY BOX. The replies run on under
-   the box (THE CARDS GO UNDER THE PILL AND UNDER THE REPLY BOX) and were cut
-   flat on its top edge: a bubble sliced in two over the box's 12px of
-   white, which read as the discussion sliding under a band. The last 16px
-   over the box now fade into the card's own fill, so nothing is sliced and
-   the white over the box reads as the end of the fade. No line is drawn
-   across the box's top, as before, and the newest reply still ends 12px
-   over the box, where the fade is all but clear. The fade belongs to the
-   replies card, so it follows the box's own timeline: while the box stands
-   apart as a card of its own (THE BOX IS A CARD OF ITS OWN ONCE THE REPLIES
-   SCROLL AWAY) it is not drawn, and it comes in as the two join. With no
-   scroll timelines the box stays joined and the fade stays; with no replies
-   there is no card to fade. It sits inside the card's side hairlines. */
-html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-request .dev-request-sheet > :is(.messages-composer, .platform-safe-bar)::before {
+/* WHAT SCROLLS UP RUNS DOWN TO THE MESSAGE BOX'S OWN LINE. The replies run
+   on under the reply box (THE CARDS GO UNDER THE PILL AND UNDER THE REPLY
+   BOX) and were cut flat on its top edge, 12px of the card's fill over the
+   message box: a bubble sliced in two over a band of white. The band is
+   clear now, as far down as the scroller runs under the box
+   (`--ws-foot-open`, the platform's `--composer-tuck`), so what scrolls up
+   is in sight until it meets the message box's line and shows round its
+   upper corners. The box's fill is a layer of its own for that, standing
+   inside its hairlines and starting where the scroller ends; the message
+   box is opaque, and the newest reply still ends 12px over the box.
+   Only while the scroller does run under it: with somebody typing, or a
+   reply, an attachment or an error standing over the message box, the
+   platform stops the scroller at the box's top edge and the box keeps its
+   whole fill. With no replies the box is the whole card, filled from its
+   top line. Where the box stands apart as a card of its own (THE BOX IS A
+   CARD OF ITS OWN ONCE THE REPLIES SCROLL AWAY) it is filled whole too,
+   and opens over the same range the two join on. The box's two side
+   hairlines stand over a 1px strip of the fill each: the replies card's
+   own run on under them, and two hairlines drawn over each other read as
+   a darker one. */
+html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-request:has(.dev-thread-card) { --ws-foot-open: 22px; }
+html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-request:has(.dev-thread-card) .dev-request-sheet:has(> .chat-status:empty + .messages-composer > .messages-composer-card):not(:has(> .messages-composer > :not(.hidden, :empty) ~ .messages-composer-card)) > .messages-composer {
+  isolation: isolate;
+  background: linear-gradient(var(--foot-fill), var(--foot-fill)) 0 0 / 1px 100% no-repeat, linear-gradient(var(--foot-fill), var(--foot-fill)) 100% 0 / 1px 100% no-repeat;
+}
+html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-request:has(.dev-thread-card) .dev-request-sheet:has(> .chat-status:empty + .messages-composer > .messages-composer-card):not(:has(> .messages-composer > :not(.hidden, :empty) ~ .messages-composer-card)) > .messages-composer::before {
   content: "";
   position: absolute;
-  inset-inline: 1px;
-  bottom: 100%;
-  height: 16px;
-  background: linear-gradient(to top, var(--foot-fill), color-mix(in srgb, var(--foot-fill) 60%, transparent) 5px, color-mix(in srgb, var(--foot-fill) 20%, transparent) 10px, transparent);
+  z-index: -1;
+  inset: var(--ws-foot-open) 1px 1px;
+  border-radius: inherit;
+  background: var(--foot-fill);
   pointer-events: none;
 }
-html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(#gc-thread-messages:empty):not(:has(#gc-thread-next:not(:empty))) .dev-request-sheet > :is(.messages-composer, .platform-safe-bar)::before { content: none; }
+html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(#gc-thread-messages:empty) .dev-request-sheet > .messages-composer::before { top: 1px; }
 @supports (view-timeline: --a) and (timeline-scope: --a) {
-  html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) #dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card):has(#gc-thread-messages:not(:empty)) .dev-request-sheet > :is(.messages-composer, .platform-safe-bar)::before {
-    animation: ws-foot-fade linear both;
+  html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) #dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card):has(#gc-thread-messages:not(:empty)) .dev-request-sheet > .messages-composer::before {
+    animation: ws-foot-open linear both;
     animation-timeline: --thread-replies;
     animation-range: entry 0px entry var(--foot-r);
   }
 }
-@keyframes ws-foot-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ws-foot-open { from { top: 1px; } to { top: var(--ws-foot-open); } }
 
 /* A PUBLIC THREAD (a request, a change, a decision) is a page of three
    cards that scrolls whole: the thread itself (its head joined to what it

@@ -200,47 +200,64 @@ test('the reply box keeps the platform\'s shapes: the replies card\'s foot, or t
   assert.ok(alone, 'the box with no replies over it');
   assert.equal(value(alone, 'border-radius'), 'var(--ws-kard-r)');
   // Nothing in the block pins or re-spaces the box: where it stands, what
-  // runs under it and how it joins the replies are the platform's.
+  // runs under it and how it joins the replies are the platform's. Its fill
+  // alone is the block's (the next test).
   root.walkRules((r) => {
     if (!/messages-composer|platform-safe-bar/.test(r.selector) || /::before$/.test(r.selector)) return;
-    for (const d of r.nodes) if (d.type === 'decl') assert.match(d.prop, /^(border-radius|--[\w-]+)$/, `${r.selector} { ${d.prop} }`);
+    for (const d of r.nodes) if (d.type === 'decl') assert.match(d.prop, /^(border-radius|isolation|background|--[\w-]+)$/, `${r.selector} { ${d.prop} }`);
   });
 });
 
-test('what scrolls up fades out over the reply box, and only while the box is the replies card\'s foot', () => {
-  // The replies run on under the box and were cut flat on its top edge. The
-  // last 16px over it fade into the card's own fill instead: a layer of the
-  // box, standing over it, inside the card's side hairlines, never in the
-  // way of a press.
+test('what scrolls up runs down to the message box\'s line: the band over it is clear while the scroller runs under the box', () => {
+  // The replies run on under the box and were cut flat on its top edge, 12px
+  // of fill over the message box. The band is clear as far down as the
+  // scroller runs (the platform's tuck), so the box's fill is a layer of its
+  // own, inside its hairlines, starting where the scroller ends.
   const T = `${COLUMN}:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread))`;
-  const BOX = '.dev-request-sheet > :is(.messages-composer, .platform-safe-bar)::before';
-  const fade = rules(`${T} .dev-request ${BOX}`)[0];
-  assert.ok(fade, 'the fade over the box');
-  assert.equal(value(fade, 'content'), '""');
-  assert.equal(value(fade, 'position'), 'absolute');
-  assert.equal(value(fade, 'bottom'), '100%');
-  assert.equal(value(fade, 'height'), '16px');
-  assert.equal(value(fade, 'inset-inline'), '1px');
-  assert.equal(value(fade, 'pointer-events'), 'none');
-  assert.match(value(fade, 'background'), /^linear-gradient\(to top, var\(--foot-fill\), .*, transparent\)$/);
-  // With no replies the box is the whole card, and there is nothing to fade.
-  const alone = rules(`${T} .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(#gc-thread-messages:empty):not(:has(#gc-thread-next:not(:empty))) ${BOX}`)[0];
-  assert.ok(alone, 'no fade with no replies');
-  assert.equal(value(alone, 'content'), 'none');
-  // Where the box stands apart as a card of its own, the fade follows the
-  // box's own timeline in, over the same range the platform joins them on.
-  const timed = rules(`${T} #dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card):has(#gc-thread-messages:not(:empty)) ${BOX}`)[0];
-  assert.ok(timed, 'the fade on the replies\' timeline');
+  // Only in the state the platform tucks the scroller in: nothing typed at,
+  // nothing standing over the message box. The condition is the platform's.
+  const TUCKED = '.dev-request:has(.dev-thread-card) .dev-request-sheet:has(> .chat-status:empty + .messages-composer > .messages-composer-card):not(:has(> .messages-composer > :not(.hidden, :empty) ~ .messages-composer-card)) >';
+  const before = css.slice(0, at);
+  const tuck = before.match(/\n([^\n{}]+) > :is\(#gc-thread-scroll, \.dev-request-scroll\) \{\s*--composer-tuck: (\d+px);\s*margin-bottom: calc\(-1 \* var\(--composer-tuck\)\);/);
+  assert.ok(tuck, 'the platform\'s tuck');
+  assert.ok(tuck[1].endsWith(TUCKED.slice(0, -2)), 'on the same condition');
+  const open = rules(`${T} .dev-request:has(.dev-thread-card)`).map((r) => value(r, '--ws-foot-open')).filter(Boolean);
+  assert.deepEqual(open, [tuck[2]], 'the band is as deep as the tuck');
+
+  const box = rules(`${T} ${TUCKED} .messages-composer`)[0];
+  assert.ok(box, 'the box while the scroller runs under it');
+  assert.equal(value(box, 'isolation'), 'isolate');
+  // Its own ground is two 1px strips of the fill under its side hairlines:
+  // the replies card's run on under them, and two read as a darker one.
+  assert.equal(value(box, 'background'), 'linear-gradient(var(--foot-fill), var(--foot-fill)) 0 0 / 1px 100% no-repeat, linear-gradient(var(--foot-fill), var(--foot-fill)) 100% 0 / 1px 100% no-repeat');
+  const fill = rules(`${T} ${TUCKED} .messages-composer::before`)[0];
+  assert.ok(fill, 'the fill, a layer of the box');
+  assert.equal(value(fill, 'content'), '""');
+  assert.equal(value(fill, 'position'), 'absolute');
+  assert.equal(value(fill, 'z-index'), '-1');
+  assert.equal(value(fill, 'inset'), 'var(--ws-foot-open) 1px 1px');
+  assert.equal(value(fill, 'border-radius'), 'inherit');
+  assert.equal(value(fill, 'background'), 'var(--foot-fill)');
+  assert.equal(value(fill, 'pointer-events'), 'none');
+  // With no replies the box is the whole card, filled from its top line.
+  const alone = rules(`${T} .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(#gc-thread-messages:empty) .dev-request-sheet > .messages-composer::before`)[0];
+  assert.ok(alone, 'the whole card with no replies');
+  assert.equal(value(alone, 'top'), '1px');
+  // Where the box stands apart as a card of its own it is filled whole, and
+  // opens over the range the platform joins the two on.
+  const timed = rules(`${T} #dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card):has(#gc-thread-messages:not(:empty)) .dev-request-sheet > .messages-composer::before`)[0];
+  assert.ok(timed, 'the fill on the replies\' timeline');
   assert.equal(timed.parent.type, 'atrule');
   assert.equal(timed.parent.name, 'supports');
   assert.equal(timed.parent.params, '(view-timeline: --a) and (timeline-scope: --a)');
-  assert.equal(value(timed, 'animation'), 'ws-foot-fade linear both');
+  assert.equal(value(timed, 'animation'), 'ws-foot-open linear both');
   assert.equal(value(timed, 'animation-timeline'), '--thread-replies');
   assert.equal(value(timed, 'animation-range'), 'entry 0px entry var(--foot-r)');
   let frames = null;
-  root.walkAtRules('keyframes', (a) => { if (a.params === 'ws-foot-fade') frames = a; });
-  assert.ok(frames, '@keyframes ws-foot-fade');
-  assert.equal(frames.toString().replace(/\s+/g, ' '), '@keyframes ws-foot-fade { from { opacity: 0; } to { opacity: 1; } }');
-  // The platform joins the box to the replies over the same range.
-  assert.match(css.slice(0, at), /animation-timeline: --thread-replies;\s*animation-range: entry 0px entry var\(--foot-r\);/);
+  root.walkAtRules('keyframes', (a) => { if (a.params === 'ws-foot-open') frames = a; });
+  assert.ok(frames, '@keyframes ws-foot-open');
+  assert.equal(frames.toString().replace(/\s+/g, ' '), '@keyframes ws-foot-open { from { top: 1px; } to { top: var(--ws-foot-open); } }');
+  assert.match(before, /animation-timeline: --thread-replies;\s*animation-range: entry 0px entry var\(--foot-r\);/);
+  // No fade is drawn over the box.
+  assert.doesNotMatch(block, /ws-foot-fade/);
 });
