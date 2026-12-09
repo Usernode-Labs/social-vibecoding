@@ -121,7 +121,10 @@ Ordered by how badly an agent working offline gets each one wrong.
    key.
    AI goes through `USERNODE_LLM_PROXY_URL` with the app token plus the user's
    forwarded iframe token, billed to their own budget under a consent
-   grant. Uploads go through `usernode.uploadFile()` (bridge) or
+   grant. An app with AI access can also make or edit pictures (`POST`
+   `.../v1/images`, Nano Banana, about 4¢ each) once the person agrees to
+   pictures with `usernode.requestLlmAccess({ pictures: true })`: see
+   "Making pictures". Uploads go through `usernode.uploadFile()` (bridge) or
    `USERNODE_STORAGE_URL` (server); persist the returned URL, never
    file bytes in Postgres. Both are absent in staging — detect and
    degrade. App-directory reads use `USERNODE_PLATFORM_API_V1_URL`,

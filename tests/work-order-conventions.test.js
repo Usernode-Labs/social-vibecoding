@@ -95,6 +95,17 @@ test('the excerpt covers what an offline agent gets wrong, in priority order', (
   assert.match(essentials, /passwords or card\s+data/);
 });
 
+// 9 Dec 2026 (#7584): an app with AI access can also make or edit pictures
+// through the proxy, but the excerpt never said so, and a bot planned a
+// canvas collage where a made picture belonged. The sentence points at the
+// full "Making pictures" rules.
+test('the excerpt says an app with AI access can make pictures too', () => {
+  const essentials = prompts.getWorkOrderEssentials();
+  assert.match(essentials, /v1\/images/);
+  assert.match(essentials, /requestLlmAccess\(\{ pictures: true \}\)/);
+  assert.match(essentials, /Making pictures/);
+});
+
 test('the excerpt states the vendoring rule without claiming a check enforces it', () => {
   const essentials = prompts.getWorkOrderEssentials();
 
