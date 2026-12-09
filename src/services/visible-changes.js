@@ -23,9 +23,12 @@ const IMPACTS = Object.freeze(['ui', 'motion', 'none']);
 // fixtures (#4437): private members without platform access, in two states,
 // present only on the platform's own paired copies. `caught_up_member`
 // (#7382) is Homeroom's own fixture member whose Needs you is empty, present
-// only there too.
+// only there too. `newcomer` and `newcomer_waitlist` (#4105) are accounts
+// made a moment ago, in their first run with access and on the waitlist
+// without it, present only there as well.
 const PERSONAS = Object.freeze([
   'member', 'read_only_admin', 'full_admin', 'guest', 'invited_member', 'invited_member_listed', 'caught_up_member',
+  'newcomer', 'newcomer_waitlist',
 ]);
 const ANIMATIONS = Object.freeze(['none', 'steps', 'motion']);
 const CONTROLLED_FAILURE_LABEL = 'Controlled test: deliberately block the declared API GET on both revisions.';

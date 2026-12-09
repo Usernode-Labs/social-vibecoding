@@ -34,6 +34,7 @@ const PHONE_DENSITY = 3;
 const DESKTOP_DENSITY = 3;
 const PERSONA_DIRS = Object.freeze([
   'member', 'admin', 'full_admin', 'guest', 'invited_member', 'invited_member_listed', 'caught_up_member',
+  'newcomer', 'newcomer_waitlist',
 ]);
 // Each browser may have a twin for the before side (`member_before`,
 // `member_phone_before`; write-shots-mcp-config.js), so both sides of a state

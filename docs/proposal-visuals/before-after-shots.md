@@ -108,6 +108,17 @@ external agent (`visible_changes` on the CLI's `proposal_submit_build`). The sha
   signed-out visitors declared for a signed-in persona
   (`shots-identities.personaWarnings`). They are warnings, not refusals: a
   change to the sign-in page itself is a real guest change.
+  Homeroom's own copies also hold fixture people, each with its persona,
+  made by `src/services/shots-fixtures.js` only in the run's two throwaway
+  databases (no email, phone or usable password; a child app's copies hold
+  none, and declaring one there warns): `invited_member` and
+  `invited_member_listed`, private members an invite let in (#4437);
+  `caught_up_member`, a member with nothing left on Needs you (#7382); and
+  `newcomer`, an account made a moment ago with access whose first run is
+  still owed ("What do you want to make?", the tour), and
+  `newcomer_waitlist`, one made a moment ago without access, on the
+  waitlist (#4105). A fixture persona's browser starts only for a run that
+  declares a change for it, and a newcomer's starts with empty storage.
 - The same answer says what data the copies hold
   (`shots-ready-states.declarationAdvice`). `availableStates` names each
   ready-made state with its personas (the demo states below; none for a

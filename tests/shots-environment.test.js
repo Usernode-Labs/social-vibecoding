@@ -113,6 +113,7 @@ test('each paired reset serializes clones and adds the same fixtures to both rev
     fullAdmin: fixtures.ensureFullAdminIdentity,
     hostedApp: fixtures.ensureHostedAppFixture,
     invitedCan: fixtures.canInstallInvitedFixtures, invited: fixtures.ensureInvitedFixtures,
+    newcomerCan: fixtures.canInstallNewcomerFixtures, newcomer: fixtures.ensureNewcomerFixtures,
     inspectDemo: demoStates.inspectDemoStates, installDemo: demoStates.installDemoStates,
   };
   const runId = '2'.repeat(32);
@@ -168,6 +169,12 @@ test('each paired reset serializes clones and adds the same fixtures to both rev
       { id: fixtures.INVITED_LISTED_PROFILE, persona: 'invited_member_listed', path: '/', side },
       { id: fixtures.INVITE_LINK_PROFILE, persona: 'guest', path: `/invite/${fixtures.invitedInviteToken(runId)}`, side },
     ]);
+    // The newcomers (#4105), seeded after the invited fixtures, both sides.
+    fixtures.canInstallNewcomerFixtures = async () => true;
+    fixtures.ensureNewcomerFixtures = async ({ side, at }) => (moments.push(['newcomer', side, at]), [
+      { id: fixtures.NEWCOMER_FIRST_RUN_PROFILE, persona: 'newcomer', path: '/', side },
+      { id: fixtures.NEWCOMER_WAITLIST_PROFILE, persona: 'newcomer_waitlist', path: '/', side },
+    ]);
     // Each side can hold some demo states; only those BOTH can hold are
     // written, and both sides are written together.
     const [first, second, third] = demoStates.STATE_IDS;
@@ -190,7 +197,7 @@ test('each paired reset serializes clones and adds the same fixtures to both rev
     }, pair,
       { onProgress: (event) => progress.push(event.stage) });
     assert.deepEqual(order, [pair.sides.base.dbName, pair.sides.head.dbName]);
-    assert.equal(moments.length, 8);
+    assert.equal(moments.length, 10);
     assert.equal(new Set(moments.map(([, , at]) => at)).size, 1, 'one moment, read once per reset');
     assert.equal(moments[0][2], new Date(Date.parse(moments[0][2])).toISOString());
     assert.deepEqual(progress.slice(0, 6), [
@@ -202,10 +209,11 @@ test('each paired reset serializes clones and adds the same fixtures to both rev
       dbs: [`postgres://fixture@db/${pair.sides.base.dbName}`, `postgres://fixture@db/${pair.sides.head.dbName}`],
       stateIds: [first, third],
     }]);
-    assert.deepEqual(deployment.availableFixtures.slice(5).map((fixture) => fixture.id), [first, third]);
+    assert.deepEqual(deployment.availableFixtures.slice(7).map((fixture) => fixture.id), [first, third]);
     assert.ok(progress.includes('seed_invited_fixtures'));
+    assert.ok(progress.includes('seed_newcomer_fixtures'));
     assert.ok(progress.includes('seed_shots_demo_states'));
-    assert.equal(deployment.availableFixtures.length, 7);
+    assert.equal(deployment.availableFixtures.length, 9);
     assert.equal(deployment.availableFixtures[0].persona, 'full_admin');
     assert.deepEqual(deployment.availableFixtures[0].appMembership,
       { appId: 42, slug, status: 'member' });
@@ -220,7 +228,9 @@ test('each paired reset serializes clones and adds the same fixtures to both rev
     assert.equal(deployment.availableFixtures[4].persona, 'guest');
     assert.equal(deployment.availableFixtures[4].path,
       `/invite/${fixtures.invitedInviteToken(runId)}`);
-    assert.equal(deployment.availableFixtures[5].persona, 'member', 'a demo state');
+    assert.deepEqual(deployment.availableFixtures.slice(5, 7).map((fixture) => fixture.persona),
+      ['newcomer', 'newcomer_waitlist']);
+    assert.equal(deployment.availableFixtures[7].persona, 'member', 'a demo state');
     const pairedEnvs = deployedEnvs.filter((env) => env.DATABASE_URL);
     assert.equal(pairedEnvs.length, 2);
     assert.ok(pairedEnvs.every((env) => env.MAX_APPS === '0'));
@@ -246,6 +256,7 @@ test('each paired reset serializes clones and adds the same fixtures to both rev
         + `+${fixtures.HOSTED_APP_PROFILE}@${captureDigest}`
         + `+${fixtures.INVITED_FIRST_VISIT_PROFILE}+${fixtures.INVITED_LISTED_PROFILE}`
         + `+${fixtures.INVITE_LINK_PROFILE}`
+        + `+${fixtures.NEWCOMER_FIRST_RUN_PROFILE}+${fixtures.NEWCOMER_WAITLIST_PROFILE}`
         + `+${first}+${third}`).digest('hex'));
   } finally {
     runtime.remove = original.remove;
@@ -257,6 +268,8 @@ test('each paired reset serializes clones and adds the same fixtures to both rev
     fixtures.ensureHostedAppFixture = original.hostedApp;
     fixtures.canInstallInvitedFixtures = original.invitedCan;
     fixtures.ensureInvitedFixtures = original.invited;
+    fixtures.canInstallNewcomerFixtures = original.newcomerCan;
+    fixtures.ensureNewcomerFixtures = original.newcomer;
     demoStates.inspectDemoStates = original.inspectDemo;
     demoStates.installDemoStates = original.installDemo;
   }
@@ -435,6 +448,7 @@ test('the self app\'s reset writes the change\'s seeds into the before copy, nam
     clone: dbManager.cloneFromPreparedSource, connectionUrl: dbManager.connectionUrl,
     fullAdmin: fixtures.ensureFullAdminIdentity, hostedApp: fixtures.ensureHostedAppFixture,
     invitedCan: fixtures.canInstallInvitedFixtures, invited: fixtures.ensureInvitedFixtures,
+    newcomerCan: fixtures.canInstallNewcomerFixtures, newcomer: fixtures.ensureNewcomerFixtures,
     inspectDemo: demoStates.inspectDemoStates, fetch: global.fetch,
   };
   const runId = '5'.repeat(32);
@@ -461,6 +475,11 @@ test('the self app\'s reset writes the change\'s seeds into the before copy, nam
     fixtures.ensureHostedAppFixture = async () => ({ id: fixtures.HOSTED_APP_PROFILE, persona: 'member', path: '/#' });
     fixtures.canInstallInvitedFixtures = async () => false;
     fixtures.ensureInvitedFixtures = async () => [];
+    // #4105: the before copy cannot hold the newcomers, so neither side
+    // gets them and nothing is installed on the after side alone.
+    const newcomerInstalls = [];
+    fixtures.canInstallNewcomerFixtures = async ({ side }) => side === 'head';
+    fixtures.ensureNewcomerFixtures = async ({ side }) => (newcomerInstalls.push(side), []);
     demoStates.inspectDemoStates = async () => [];
     // The seed runner's /result, and the hosted fixture's health probe, both
     // answer from here.
@@ -492,6 +511,8 @@ test('the self app\'s reset writes the change\'s seeds into the before copy, nam
       applied: ['seedStagingLandingDirectory'],
       leftOut: [{ name: 'seedNeedsNewTable', why: 'schema' }],
     });
+    assert.deepEqual(newcomerInstalls, [], 'the newcomers go in on both sides or neither');
+    assert.ok(!deployment.availableFixtures.some((fixture) => /^newcomer/.test(fixture.persona)));
     assert.ok(removed.includes(`${pair.sides.head.runtimeName}-seeds`), 'the runner is removed');
     assert.equal(pair.seedsDeployment, null);
   } finally {
@@ -504,6 +525,8 @@ test('the self app\'s reset writes the change\'s seeds into the before copy, nam
     fixtures.ensureHostedAppFixture = original.hostedApp;
     fixtures.canInstallInvitedFixtures = original.invitedCan;
     fixtures.ensureInvitedFixtures = original.invited;
+    fixtures.canInstallNewcomerFixtures = original.newcomerCan;
+    fixtures.ensureNewcomerFixtures = original.newcomer;
     demoStates.inspectDemoStates = original.inspectDemo;
     global.fetch = original.fetch;
   }
@@ -515,6 +538,7 @@ test('a seed runner that says its seeds failed ends the wait at once, and is rem
     clone: dbManager.cloneFromPreparedSource, connectionUrl: dbManager.connectionUrl,
     fullAdmin: fixtures.ensureFullAdminIdentity, hostedApp: fixtures.ensureHostedAppFixture,
     invitedCan: fixtures.canInstallInvitedFixtures, invited: fixtures.ensureInvitedFixtures,
+    newcomerCan: fixtures.canInstallNewcomerFixtures, newcomer: fixtures.ensureNewcomerFixtures,
     inspectDemo: demoStates.inspectDemoStates, fetch: global.fetch,
   };
   const runId = '7'.repeat(32);
@@ -541,6 +565,9 @@ test('a seed runner that says its seeds failed ends the wait at once, and is rem
     fixtures.ensureHostedAppFixture = async () => ({ id: fixtures.HOSTED_APP_PROFILE, persona: 'member', path: '/#' });
     fixtures.canInstallInvitedFixtures = async () => false;
     fixtures.ensureInvitedFixtures = async () => [];
+    // #4105: a newcomer install that fails leaves them out, never fails the reset.
+    fixtures.canInstallNewcomerFixtures = async () => true;
+    fixtures.ensureNewcomerFixtures = async () => { throw new Error('newcomer insert failed'); };
     demoStates.inspectDemoStates = async () => [];
     global.fetch = async (url) => {
       if (String(url).endsWith('/result')) resultReads += 1;
@@ -553,6 +580,7 @@ test('a seed runner that says its seeds failed ends the wait at once, and is rem
       kubernetes: { captureImage: `capture@sha256:${'c'.repeat(64)}`, appDomain: 'apps.example.invalid', platformDomain: 'example.invalid' },
     }, pair);
     assert.deepEqual(deployment.beforeSeeds, { ran: false, reason: 'failed' });
+    assert.ok(!deployment.availableFixtures.some((fixture) => /^newcomer/.test(fixture.persona)));
     assert.equal(resultReads, 1, 'one read of /result, not a poll until the deadline');
     assert.ok(Date.now() - started < 5_000, 'the reset does not wait out SEEDS_TIMEOUT_MS');
     assert.ok(removed.includes(`${pair.sides.head.runtimeName}-seeds`), 'the runner is removed');
@@ -567,6 +595,8 @@ test('a seed runner that says its seeds failed ends the wait at once, and is rem
     fixtures.ensureHostedAppFixture = original.hostedApp;
     fixtures.canInstallInvitedFixtures = original.invitedCan;
     fixtures.ensureInvitedFixtures = original.invited;
+    fixtures.canInstallNewcomerFixtures = original.newcomerCan;
+    fixtures.ensureNewcomerFixtures = original.newcomer;
     demoStates.inspectDemoStates = original.inspectDemo;
     global.fetch = original.fetch;
   }

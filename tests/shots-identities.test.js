@@ -66,6 +66,21 @@ test('the caught-up member\'s token names only the identity its demo state insta
   }
 });
 
+// The newcomers (#4105), minted the same way: only a shots clone whose
+// resetPair made the matching accounts can turn a token into a session.
+test('the newcomers\' tokens name only the identities resetPair installs', () => {
+  const original = visuals.mintCaptureToken;
+  visuals.mintCaptureToken = (user, appId) => `${appId}:${user.id}:${user.username}`;
+  try {
+    assert.deepEqual(identities.mintNewcomerTokens(42), {
+      newcomer: `42:${fixtures.NEWCOMER_USER_ID}:${fixtures.NEWCOMER_USERNAME}`,
+      newcomer_waitlist: `42:${fixtures.NEWCOMER_WAITLIST_USER_ID}:${fixtures.NEWCOMER_WAITLIST_USERNAME}`,
+    });
+  } finally {
+    visuals.mintCaptureToken = original;
+  }
+});
+
 // The guest browser is not signed in. A guest token goes only where the
 // production edge would give one (services/edge-gate.js): a view-public,
 // unsuspended child app, with app-host sign-in on and a guest signer.
@@ -251,6 +266,17 @@ test('persona warnings say no shots browser is a child app\'s creator or admin',
     story('empty-needs', 'caught_up_member', 'The Needs you page says nothing is waiting.'),
   ], { selfApp: true }), [], 'Homeroom\'s own copies hold the caught-up member');
 
+  // #4105: so are the newcomers.
+  const newcomers = await warn([
+    story('make', 'newcomer', 'A new account sees What do you want to make?'),
+    story('waiting', 'newcomer_waitlist', 'An account without access sees the waitlist screen.'),
+  ]);
+  assert.equal(newcomers.length, 1);
+  assert.match(newcomers[0], /^make, waiting are declared for a newcomer/);
+  assert.match(newcomers[0], /present only in the paired copies of Homeroom itself/);
+  assert.deepEqual(await warn([story('make', 'newcomer', 'A new account sees What do you want to make?')],
+    { selfApp: true }), [], 'Homeroom\'s own copies hold the newcomers');
+
   // Homeroom's own copies: the administrator personas are its administrators.
   assert.deepEqual(await warn([
     story('merge-panel', 'full_admin', 'The admin console shows a merge panel.'),
@@ -269,6 +295,7 @@ test('all Homeroom shots personas carry preview-only authority', async () => {
     ...await identities.mintShotsAuthTokens(pool, 42, { selfApp: true }),
     ...identities.mintInvitedTokens(42),
     ...identities.mintCaughtUpToken(42),
+    ...identities.mintNewcomerTokens(42),
   };
   for (const [persona, token] of Object.entries(tokens)) {
     assert.equal(platformJwt.verifyAppIdentityToken(token, { appId: 42, allowPreview: true }).env, 'preview', persona);
