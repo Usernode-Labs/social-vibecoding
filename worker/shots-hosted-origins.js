@@ -124,6 +124,30 @@ function hostedAppSlugs(file, baseOrigin, headOrigin) {
   return parseHostedAppCatalog(file, baseOrigin, headOrigin).map((app) => app.slug);
 }
 
+// A declared change on the run's own app (`shotsApp`, src/services/
+// shots-app-ref.js, #7525) is reachable only when that app is in BOTH
+// sides' catalogs: its frame's origin is allowed only then. The run installs
+// it on both copies, but each side's catalog is read on its own, and a read
+// that failed leaves it out. Such a change is marked unavailable with why,
+// so the agent skips it rather than shoot an empty frame.
+function withShotsAppReachability(declaredChanges, eligibleSlugs) {
+  if (!Array.isArray(declaredChanges)) return declaredChanges;
+  const eligible = new Set(Array.isArray(eligibleSlugs) ? eligibleSlugs : []);
+  return declaredChanges.map((change) => {
+    const shotsApp = change && change.shotsApp;
+    if (!shotsApp || !shotsApp.path || shotsApp.unavailable) return change;
+    const slug = /^\/app\/([^/?#]+)/.exec(shotsApp.path)?.[1];
+    if (slug && eligible.has(slug)) return change;
+    return {
+      ...change,
+      shotsApp: {
+        ...shotsApp,
+        unavailable: 'The shots app is not in both copies\' app lists for this browser, so its frame cannot load.',
+      },
+    };
+  });
+}
+
 function browserAllowedOrigins(baseOrigin, headOrigin, file) {
   if (!baseOrigin || !headOrigin || baseOrigin === headOrigin) {
     throw new Error('Shots browser requires distinct paired origins.');
@@ -147,4 +171,5 @@ module.exports = {
   parseHostedOriginsFile,
   hostedAppSlugs,
   browserAllowedOrigins,
+  withShotsAppReachability,
 };

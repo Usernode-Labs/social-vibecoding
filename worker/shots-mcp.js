@@ -13,7 +13,7 @@ const { z } = require('/usr/local/lib/node_modules/zod');
 const fs = require('node:fs');
 const net = require('node:net');
 const path = require('node:path');
-const { hostedAppSlugs } = require('./shots-hosted-origins');
+const { hostedAppSlugs, withShotsAppReachability } = require('./shots-hosted-origins');
 const boundary = require('./shots-boundary');
 const samples = require('./shots-samples');
 
@@ -665,7 +665,14 @@ server.registerTool('get_brief', {
     if (!origins?.base || !origins?.head) throw new Error('The brief has no before and after addresses.');
     const eligibleHostedAppSlugs = hostedAppSlugs(process.env.SHOTS_HOSTED_ORIGINS_FILE,
       new URL(origins.base).origin, new URL(origins.head).origin);
-    return resultContent({ ...withoutReplayed(withTwins(context)), eligibleHostedAppSlugs });
+    const brief = withoutReplayed(withTwins(context));
+    return resultContent({
+      ...brief,
+      ...(Array.isArray(brief?.declaredChanges)
+        ? { declaredChanges: withShotsAppReachability(brief.declaredChanges, eligibleHostedAppSlugs) }
+        : {}),
+      eligibleHostedAppSlugs,
+    });
   } catch (error) { return toolError(error); }
 });
 
