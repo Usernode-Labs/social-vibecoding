@@ -131,12 +131,13 @@ function parseStep(raw) {
     const target = plainName(match[1]);
     return target ? { action: 'scroll', text: target.name } : null;
   }
-  // Words that only say where to look: the page is already there, so they
-  // bring the thing into view when it is one plain name on screen, and do
-  // nothing otherwise (the expected words still decide whether it arrived).
+  // Words that only say where to look: read only when they name one plain
+  // thing, which must then be on screen (it is brought into view). One that
+  // places its target ("the status on the first row") is not read, so the
+  // model finds the place the author meant.
   if ((match = /^(?:look at|see|view|notice|observe|find|read)\s+(.+)$/i.exec(text))) {
     const target = plainName(match[1]);
-    return { action: 'look', ...(target ? { text: target.name } : {}) };
+    return target ? { action: 'look', text: target.name } : null;
   }
   if ((match = /^(?:click|tap|press|select|choose|open|expand|toggle)\s+(?:on\s+)?(.+)$/i.exec(text))) {
     const target = plainName(match[1]);
@@ -329,9 +330,9 @@ async function takeStep(page, origin, step, deadline) {
       break;
     }
     case 'look': {
-      if (!step.text) break;
-      const target = await findOne(textCandidates(page, step.text), Math.min(until, Date.now() + 2_000));
-      if (target) await target.scrollIntoViewIfNeeded({ timeout: 3_000 }).catch(() => {});
+      const target = await findOne(textCandidates(page, step.text), until);
+      if (!target) throw new ReplayStop('step_failed');
+      await target.scrollIntoViewIfNeeded({ timeout: 3_000 }).catch(() => {});
       break;
     }
     default: throw new ReplayStop('step_unread');
@@ -407,7 +408,9 @@ async function shootSide({ browser, devices, options, story, viewport, plan, sid
     }
     await settle(page, 1_500);
     if (new URL(page.url()).origin !== origin) throw new ReplayStop('off_app');
-    const where = (() => { const u = new URL(page.url()); return `${u.pathname}${u.hash}`; })();
+    // The whole address but its origin: a tab or filter kept in the query is
+    // part of the state the two sides must share.
+    const where = (() => { const u = new URL(page.url()); return `${u.pathname}${u.search}${u.hash}`; })();
     const screen = await page.screenshot(SHOT);
     let elementShot = null;
     if (element) {
@@ -471,7 +474,13 @@ function controlClient({ platform, runId, token, fetchImpl = fetch }) {
   };
 }
 
-async function saveOne(request, { change, screen, side, kind, theme = null, image, box = null }) {
+// Uploads may run a little past the pass's own deadline, never long: the
+// model must still have its time for what is left.
+const UPLOAD_GRACE_MS = 15_000;
+
+async function saveOne(request, { change, screen, side, kind, theme = null, image, box = null, deadline = Infinity }) {
+  const left = deadline + UPLOAD_GRACE_MS - Date.now();
+  if (left <= 0) throw new ReplayStop('time');
   const query = new URLSearchParams({
     change, screen, side, kind, ...(theme ? { theme } : {}),
     // Whether a still shows anybody's private things is the agent's call;
@@ -479,16 +488,16 @@ async function saveOne(request, { change, screen, side, kind, theme = null, imag
     showsPrivate: '1',
     ...(box ? { focus: box.view.join(','), focusPage: box.page.join(',') } : {}),
   });
-  const { result } = await request(`/shot?${query}`, { method: 'POST', binary: image });
+  const { result } = await request(`/shot?${query}`, { method: 'POST', binary: image, timeoutMs: Math.min(60_000, left) });
   return result || {};
 }
 
 // Both sides' shots of one screen, in the order Homeroom checks them: the
 // before screen, the after screen against it, each element shot against its
 // screen, then the dark screens against their light ones.
-async function saveScreen(request, { story, viewport, shots, afterOnly, dark }) {
+async function saveScreen(request, { story, viewport, shots, afterOnly, dark, deadline = Infinity }) {
   const sides = afterOnly ? ['after'] : ['before', 'after'];
-  const base = { change: story.id, screen: viewport.name };
+  const base = { change: story.id, screen: viewport.name, deadline };
   for (const side of sides) {
     const result = await saveOne(request, { ...base, side, kind: 'screen', image: shots[side].screen });
     if (result.saved === false) throw new ReplayStop('refused');
@@ -500,20 +509,26 @@ async function saveScreen(request, { story, viewport, shots, afterOnly, dark }) 
     const result = await saveOne(request, { ...base, side, kind: 'element', image: element.image, box: element.box });
     if (result.saved === false || result.elementNotInScreen) throw new ReplayStop('element_mismatch');
   }
+  // Each side's dark shot is decided on its own: a proposal that adds a
+  // dark mode has a before side that looks the same in dark (not kept) and
+  // an after side that does not.
+  let taken = 0;
+  let same = 0;
   for (const side of sides) {
     const image = shots[side].dark;
     if (!image) continue;
+    taken += 1;
     let result;
     try { result = await saveOne(request, { ...base, side, kind: 'screen', theme: 'dark', image }); }
-    catch { throw new ReplayStop('dark_refused'); }
-    if (result.sameAsLight) {
-      // Switching the system's mode changed nothing: the next screens are
-      // taken with darkMode's parameter instead, and when that changes
-      // nothing either, the app has no dark mode and none is taken.
-      if (dark.inPlace) { dark.inPlace = false; dark.retryThis = true; } else { dark.param = null; }
-      return;
-    }
+    catch (error) { throw new ReplayStop(error?.reason === 'time' ? 'time' : 'dark_refused'); }
+    if (result.sameAsLight) { same += 1; continue; }
     if (result.saved === false) throw new ReplayStop('dark_refused');
+  }
+  // Switching the system's mode changed nothing on either side: this screen
+  // is taken again with darkMode's parameter, and so are the next; when that
+  // changes nothing either, the app has no dark mode and none is taken.
+  if (taken && same === taken) {
+    if (dark.inPlace) { dark.inPlace = false; dark.retryThis = true; } else { dark.param = null; }
   }
 }
 
@@ -604,7 +619,7 @@ async function replay({ env = process.env, playwright = null, fetchImpl = fetch,
               // state the after side shows.
               if (!afterOnly && shots.before.where !== shots.after.where) throw new ReplayStop('path_differs');
               dark.retryThis = false;
-              await saveScreen(request, { story, viewport, shots, afterOnly, dark });
+              await saveScreen(request, { story, viewport, shots, afterOnly, dark, deadline });
               // A dark shot the system's mode could not take is taken again
               // once, with darkMode's parameter.
               if (!dark.retryThis) break;

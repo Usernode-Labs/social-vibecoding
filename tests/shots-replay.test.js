@@ -41,6 +41,7 @@ test('reads only the plain step shapes', () => {
     'Drag the card to Done',
     'Check the Remember me box',
     'Hover the avatar',
+    'Look at the status on the first row',
     '',
   ]) assert.equal(parseStep(step), null, step);
   // A quoted name is taken whole, whatever its words.
@@ -260,14 +261,25 @@ test('a page that ignores the system mode gets its dark shot by the parameter', 
     answer: (q) => {
       if (q.theme !== 'dark') return { saved: true };
       darkTries += 1;
-      return darkTries === 1 ? { saved: false, sameAsLight: true } : { saved: true };
+      // Both in-place dark shots come out the same as light.
+      return darkTries <= 2 ? { saved: false, sameAsLight: true } : { saved: true };
     },
   });
   const out = await replayer.replay({ env: envFor(dir), playwright: fakePlaywright(sites), fetchImpl: control.fetchImpl });
   assert.deepEqual(out.done, ['members']);
-  const dark = control.saved.filter((s) => s.theme === 'dark');
-  // The in-place before (same as light), then both sides again by parameter.
-  assert.equal(dark.length, 3);
+  // The two in-place ones, then both sides again by the parameter.
+  assert.equal(control.saved.filter((s) => s.theme === 'dark').length, 4);
+});
+
+test('a proposal that adds a dark mode keeps its after side\'s dark shot', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shots-replay-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const control = fakeControl(brief([membersStory]), {
+    answer: (q) => (q.theme === 'dark' && q.side === 'before' ? { saved: false, sameAsLight: true } : { saved: true }),
+  });
+  const out = await replayer.replay({ env: envFor(dir), playwright: fakePlaywright(sites), fetchImpl: control.fetchImpl });
+  assert.deepEqual(out.done, ['members']);
+  assert.deepEqual(control.saved.filter((s) => s.theme === 'dark').map((s) => s.side), ['before', 'after']);
 });
 
 test('the runner, the image, the bridge and the agent are wired to it', () => {

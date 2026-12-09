@@ -1353,20 +1353,21 @@ say plainly what to do, and it leaves everything else to the model:
   (a trailing "button", "link", "tab", "menu item", … narrows it to that
   role); type "text" into a field named by its label or placeholder; type
   into the focused field; press Enter, Escape or Tab; wait for, scroll to,
-  or look at a name. A name with words that place it ("Save in the dialog",
+  or look at a name (which must then be on screen). A name with words that place it ("Save in the dialog",
   "the ⋯ on the first row") is not read. One step not read leaves the whole
   change to the model.
 - A name must match exactly one visible control (by role and accessible
   name, then label, then text), case aside. None within 8 s, or two, leaves
   the change to the model.
 - The after side must show every `expectText` word, and both sides must end
-  on the same path and hash. It frames each side on `hints.focusTarget` when
+  on the same path, query and hash. It frames each side on `hints.focusTarget` when
   that is one visible element (and takes the element shot from it), else on
   the first expected word.
 - It saves through the same `/shot` route the shots bridge uses, in the
   order Homeroom checks them, then takes the dark shots as the bridge does
   (the page switched to dark where it stands; when Homeroom answers
-  `sameAsLight`, once more with `darkMode`'s parameter). Any refusal,
+  `sameAsLight` for both sides, once more with `darkMode`'s parameter; a
+  side alone answering it is a proposal that adds a dark mode). Any refusal,
   `sameAsOtherSide`, `elementNotInScreen` or dark refusal leaves the change
   to the model, whose saves replace what was saved.
 
