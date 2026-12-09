@@ -1276,17 +1276,23 @@ function clip(text, max) {
   return s.length > max ? `${s.slice(0, max - 1)}…` : s;
 }
 
-/** Stored screenshots by id, from either store (a round's or a bench trial's). */
+/**
+ * Stored screenshots by id, from either table (a round's or a bench
+ * trial's), each with its bytes as `data`, read from the media store when
+ * the row has a key. Throws when a keyed screenshot cannot be read.
+ */
 async function readArtifactsById(pool, ids) {
   const list = [...new Set((ids || []).filter((x) => typeof x === 'string' && /^[0-9a-f]{32}$/.test(x)))];
   if (!list.length) return new Map();
   const { rows } = await pool.query(
-    `SELECT id, content_type, data FROM bot_capture_artifacts WHERE id = ANY($1::text[])
+    `SELECT id, content_type, data, object_key FROM bot_capture_artifacts WHERE id = ANY($1::text[])
      UNION ALL
-     SELECT id, content_type, data FROM bench_trial_artifacts WHERE id = ANY($1::text[])`,
+     SELECT id, content_type, data, object_key FROM bench_trial_artifacts WHERE id = ANY($1::text[])`,
     [list],
   );
-  return new Map(rows.map((r) => [r.id, r]));
+  const media = require('./media-store');
+  const store = rows.some((r) => r.object_key) ? media.getStore() : null;
+  return new Map(await Promise.all(rows.map(async (r) => [r.id, { ...r, data: await media.rowBytes(store, r) }])));
 }
 
 /**

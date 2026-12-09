@@ -207,7 +207,7 @@ test('both lists draw the four cards through the one component, and neither work
   const lists = read('frontend/src/features/ai/lists.tsx');
   const board = read('frontend/src/features/dev-board/list/board-list.tsx');
   const tab = lists.slice(lists.indexOf('export function AiCards('));
-  const ws = board.slice(board.indexOf('if (newWorkshop) {'), board.indexOf('// ── Everyone\'s:'));
+  const ws = board.slice(board.indexOf('// ── The board\'s rows, a card a section'));
   for (const [name, src] of [['tab', tab], ['workshop', ws]]) {
     assert.match(src, /<TaskCards\s/, `${name}: the shared cards`);
     assert.doesNotMatch(src, /<ListCard\s+id="(needs|others|progress)"/, `${name}: no card of its own`);
@@ -321,7 +321,7 @@ test('rules 8 to 14: the heads, the search, one Filters, one note, a failed read
   assert.match(read('frontend/src/features/dialogs/board-filters.tsx'), /<Select\s+id="board-filters-kind"/);
   // 12, 13. One note for a search with no match anywhere; the tab's failed card in the Workshop's cards too.
   const board = read('frontend/src/features/dev-board/list/board-list.tsx');
-  const ws = board.slice(board.indexOf('if (newWorkshop) {'), board.indexOf('// ── Everyone\'s:'));
+  const ws = board.slice(board.indexOf('// ── The board\'s rows, a card a section'));
   assert.match(ws, /const nothingMatches = !!q && !loading && desk\.settled && found\.settled\s*&& !openRows\.length && !doneLines\.length && !found\.foundLines\.length;/);
   assert.match(ws, /failed=\{desk\.settled \? desk\.failed : null\}\s*onRetry=\{desk\.retry\}/);
   assert.match(read('frontend/src/features/dev-board/list/task-cards.tsx'), /\{failed \? <div className=\{plane\} data-ai-sheet="failed"><ListsFailed failed=\{failed\} onRetry=\{\(\) => onRetry\?\.\(\)\} \/><\/div> : null\}/);
@@ -680,7 +680,7 @@ test('the bot tab\'s more specific words stand where they are true; the rules\' 
 
 test('an archived session or change is Done, by the week it was archived, with Unarchive its own button; never In progress', () => {
   const board = read('frontend/src/features/dev-board/list/board-list.tsx');
-  const ws = board.slice(board.indexOf('if (newWorkshop) {'), board.indexOf('// ── Everyone\'s:'));
+  const ws = board.slice(board.indexOf('// ── The board\'s rows, a card a section'));
   assert.match(ws, /const archivedDone: DoneItem\[\] = restOf\(v\.cols, 'inprogress'\)\.flatMap\(\(row\) => \(row\.t === 'archived' \? row\.rows : \[\]\)\)/);
   assert.match(ws, /task: \{ stage: 'done' \},/);
   assert.match(ws, /open: \(\) => follow\(changeHref\(slug, r\.id\), null\),/);

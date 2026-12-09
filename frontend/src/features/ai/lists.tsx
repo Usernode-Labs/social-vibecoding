@@ -76,7 +76,6 @@ import { GlyphTile } from './glyph-tile';
 import { HISTORY_KINDS, type HistoryKind } from './filter-address';
 import type { HistoryRow, HistoryState } from './history';
 import type { Found } from './search';
-import { BOT_AVATAR } from '../messages/format';
 import { FiltersButton, KIND_WORDS, WHO_WORDS } from './filters-menu';
 import { botTabCards, type CardKey } from '../dev-board/list/open-cards';
 import { SearchEmpty, TaskCards, withTag } from '../dev-board/list/task-cards';
@@ -401,8 +400,6 @@ export const MORE = `flex w-full min-h-[44px] md:min-h-[36px] items-center justi
 
 // Waiting on you's way back, at the end of its accent-tinted strip.
 const WAITING_BACK = `ms-auto inline-flex min-h-[32px] shrink-0 items-center rounded-lg px-2 text-[13px] font-semibold hover:bg-white/50 active:bg-white/70 dark:hover:bg-white/[0.1] dark:active:bg-white/[0.16] ${FOCUS}`;
-// The head's Needs you count, as the link it is: the accent's ink, underlined.
-const HEAD_LINK = 'rounded-[3px] text-sm font-semibold text-[color:var(--accent)] underline underline-offset-[3px] hover:text-violet-700 dark:hover:text-violet-300 focus-visible:outline-none focus-visible:shadow-[inset_0_0_0_2px_var(--accent)]';
 
 /**
  * Mobile polish 05 (24 Nov 2026): the line under a band's last new row.
@@ -828,89 +825,6 @@ function FoundRow({ line }: { line: FoundLine }): ReactNode {
 }
 
 // ── The list ─────────────────────────────────────────────────────────────
-
-/** The head's counts, as its line says them: a zero says nothing (Y03). */
-function headWords(needs: number, next: number): { id: string; values: Record<string, number> } {
-  if (needs > 0) return next > 0
-    ? { id: 'messages:ai.head.counts', values: { needs, next } }
-    : { id: 'messages:ai.head.needs', values: { needs } };
-  return next > 0 ? { id: 'messages:ai.head.clear', values: { next } } : { id: 'messages:ai.head.clearAlone', values: {} };
-}
-
-/**
- * THE HEAD'S LINE (30 Nov 2026, exported): the Homeroom mark, the counts the
- * bands below carry, and New chat, on this tab's head card and over a
- * project's All items list (../dev-board/list/board-list.tsx), where the
- * same counts and the same New chat lead the same bands. The counts open
- * Waiting on you and In progress where the page passes the way in (this
- * tab); a zero is not a link.
- */
-export function BotHero({ ready, needCount, progressCount, onOpenWaiting, onOpenProgress, newChat = null, heading = true }: {
-  /** The lists have been read: until then the line says no counts. */
-  ready: boolean;
-  needCount: number;
-  progressCount: number;
-  onOpenWaiting?: () => void;
-  onOpenProgress?: () => void;
-  /** The New chat button, at the end of the line. */
-  newChat?: ReactNode;
-  /** The page's heading for a screen reader (this tab); a page with its own heading leaves it out. */
-  heading?: boolean;
-}): ReactNode {
-  const t = useMessages('messages');
-  const counts = ready ? headWords(needCount, progressCount) : null;
-  // #7103: the Needs you count is the way into Waiting on you. A zero has
-  // nothing to open, and says Nothing needs you in the plain weight.
-  const needsLink = needCount > 0 && !!onOpenWaiting;
-  // #7157: and the In progress count is the way into its own list, drawn
-  // the same way, in the counts and in the Nothing needs you wording. A zero
-  // is not a link, and the wordings without one draw no <1> at all.
-  const progressLink = progressCount > 0 && !!onOpenProgress;
-  return (
-    // THE HEAD'S LINE: the Homeroom mark, the counts the bands below carry,
-    // and New chat. The page is named once on screen, by the bar above
-    // (phone review, 23 Nov 2026, S14): the heading stays for a screen
-    // reader, by role and not as an <h1>, because this screen is in the
-    // served document while hidden (request #7166).
-    <section className="flex items-center gap-3 px-4 pt-3" data-ai-hero="">
-      <img src={BOT_AVATAR} alt="" className="h-10 w-10 shrink-0 rounded-[13px] object-cover" />
-      <span className="flex min-w-0 flex-1 flex-col">
-        {heading ? <div role="heading" aria-level={1} className="sr-only">{t('messages:ai.hero.name')}</div> : null}
-        {counts ? (
-          <span className="truncate text-[13px] text-zinc-500 dark:text-zinc-400" data-ai-hero-sub="">
-            <RichMessage
-              id={counts.id}
-              values={counts.values}
-              components={[needsLink
-                ? (
-                  <button
-                    type="button"
-                    className={HEAD_LINK}
-                    onClick={onOpenWaiting}
-                    aria-label={t('messages:ai.waiting.open', { count: needCount })}
-                    data-ai-waiting-open=""
-                  />
-                )
-                : <strong className="text-sm font-semibold text-zinc-900 dark:text-zinc-100" />,
-              progressLink
-                ? (
-                  <button
-                    type="button"
-                    className={HEAD_LINK}
-                    onClick={onOpenProgress}
-                    aria-label={t('messages:ai.progress.open', { count: progressCount })}
-                    data-ai-progress-open=""
-                  />
-                )
-                : <span />]}
-            />
-          </span>
-        ) : null}
-      </span>
-      {newChat}
-    </section>
-  );
-}
 
 /** A head card: the plane, holding the head's line and whatever rides under it (this tab's search and project filter). */
 export function HeadCard({ flush = false, children }: { flush?: boolean; children: ReactNode }): ReactNode {

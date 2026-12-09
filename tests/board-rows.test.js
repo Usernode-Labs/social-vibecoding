@@ -325,11 +325,15 @@ test('a column is one card: Waiting keeps its order toggle at its top, Done says
 test('All items in the Workshop: the head is one row, the strip pins with it, and rows open beside the board', () => {
   const AppView = makeAppView();
   const html = workshopHtml(AppView, 'all');
-  assert.match(html, /<section class="dev-ws-pane" data-ws-pane=""><div class="dev-ws-pane-head"><div class="dev-ws-allbar" data-ws-allbar=""><div class="dev-ws-pagehead" data-ws-pagehead=""><button type="button" class="dev-ws-page-back un-touch-target" data-ws-page-back="" aria-label="Back to Workshop"/);
-  assert.match(html, /<div class="dev-ws-pagehead-text"><h2 class="dev-ws-pagehead-title">All items<\/h2><\/div><\/div><div class="dev-ws-viewbar" data-ws-viewbar="">[\s\S]*?data-board-view-option="board"[\s\S]*?data-board-view-option="list"[\s\S]*?<\/div><\/div><div id="dev-actions"/,
-    'no "Workshop" eyebrow and no grouping switch (request 6708); the Board and List switch (28 Nov 2026), then the tools');
-  assert.match(html, /<\/div><div id="dev-kanban-tabs" role="tablist" aria-label="Board columns" class="dev-kanban-stages">[\s\S]*?<\/div><\/div><div class="dev-ws-pane-body"><div class="dev-ws-board" data-ws-stage=""><div id="dev-kanban"/,
-    'the strip is in the pinned head, the board in the body');
+  // 9 Dec 2026: the page is the Workshop itself, so no way back and no name
+  // of its own: the Board and List switch first (28 Nov 2026), then the tools.
+  assert.match(html, /<section class="dev-ws-pane" data-ws-pane=""><div class="dev-ws-pane-head"><div class="dev-ws-allbar" data-ws-allbar=""><div class="dev-ws-viewbar" data-ws-viewbar="">[\s\S]*?data-board-view-option="board"[\s\S]*?data-board-view-option="list"[\s\S]*?<\/div><\/div><div id="dev-actions"/,
+    'no way back, no eyebrow and no grouping switch (request 6708)');
+  assert.ok(!html.includes('data-ws-pagehead'));
+  assert.match(html, /<\/div><\/div><div class="dev-ws-pane-body"><div class="dev-ws-board" data-ws-stage="">/, 'the items in the body');
+  // On Board, the strip is in the pinned head (the first render is the List, prefs.ts).
+  const ws = fs.readFileSync(path.join(__dirname, '..', 'frontend/src/features/dev-board/workshop/workshop.tsx'), 'utf8');
+  assert.match(ws, /<StageStrip/);
   assert.ok(!html.includes('data-ws-pagebar'), 'no back bar of its own above the pane');
 });
 

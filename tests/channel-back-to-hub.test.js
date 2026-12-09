@@ -52,7 +52,8 @@ test('one disc: the Workshop\'s page head and the channels draw the same button'
   assert.equal(message('project:pageBack.backTo', { place: 'Homeroom' }), 'Back to Homeroom');
   assert.match(button, /<ChevronLeftIcon className="dev-ws-page-back-glyph" aria-hidden="true" \/>/);
   assert.match(fn(BACK, 'PageBack'), /<PageBackButton label=\{label\} onBack=\{onBack\} data-ws-page-back="" \/>/);
-  assert.match(WORKSHOP, /import \{ PageBack \} from '\.\/page-back';/);
+  // Its pages draw it (9 Dec 2026: the Workshop itself has no way back of its own).
+  assert.match(read('frontend/src/features/dev-board/workshop/week-pages.tsx'), /import \{ PageBack \} from '\.\/page-back';/);
   assert.doesNotMatch(WORKSHOP, /function PageBack\(/, 'defined once, in page-back.tsx');
   assert.match(SCREEN, /import \{ PageBackButton \} from '\.\.\/dev-board\/workshop\/page-back';/);
 });

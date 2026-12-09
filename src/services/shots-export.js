@@ -81,8 +81,8 @@ const EXPORT_COLUMNS = Object.freeze([
   // host ("private_address:pair_host"), never by destination.
   'egress_blocked_json',
   // A failure on a platform step (shots-state PLATFORM_FAULT_KINDS:
-  // database, clone, worker_bootstrap, github_rate_limited, agent_exit),
-  // which the recovery sweep takes again once; the retry's own row has
+  // database, clone, worker_bootstrap, github_rate_limited, agent_exit,
+  // release), which the recovery sweep takes again once; the retry's own row has
   // `trigger` platform-retry.
   'platform_fault',
 ]);

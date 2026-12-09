@@ -600,7 +600,14 @@ async function reviewCapture({
   const grading = require('./bench/grading');
   const picked = captureMod.pickShots(capture);
   if (!picked.chosen.length) return { ok: false, error: 'the capture kept no screenshots', costUsd: 0, ms: 0 };
-  const stored = await (deps.readArtifacts || require('./bot-configs').readArtifactsById)(pool, picked.chosen.map((s) => s.artifactId));
+  let stored;
+  try {
+    stored = await (deps.readArtifacts || require('./bot-configs').readArtifactsById)(pool, picked.chosen.map((s) => s.artifactId));
+  } catch (err) {
+    // A screenshot in the media store that could not be read: the round
+    // goes unreviewed, as one whose screenshots are gone does.
+    return { ok: false, error: `the capture's screenshots could not be read (${String(err.message || err).slice(0, 200)})`, costUsd: 0, ms: 0 };
+  }
   const shots = [];
   let total = 0;
   for (const sh of picked.chosen) {
