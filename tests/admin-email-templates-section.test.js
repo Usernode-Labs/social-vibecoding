@@ -99,19 +99,10 @@ function payload() {
 
 const count = (html, re) => (html.match(re) || []).length;
 
-test('the section is registered everywhere the console reads, inside the registry rules', () => {
-  const consoleJs = read('frontend/src/features/admin/admin-console.js');
-  const sections = consoleJs.slice(consoleJs.indexOf('SECTIONS: ['), consoleJs.indexOf('isOpen()'));
-  assert.match(sections, /\{ key: 'email-templates', label: 'Email templates', group: 'Content & apps' \}/);
-  assert.ok(sections.indexOf("key: 'email-templates'") > sections.indexOf("key: 'mail'"), 'beside Email delivery');
-  assert.match(consoleJs, /'email-templates': 'AdminEmailTemplates'/);
-  assert.match(consoleJs, /'email-templates': '<svg class="w-5 h-5 shrink-0"/, 'it has a nav icon');
-  assert.ok(read('frontend/src/features/admin/sections.ts').includes("import './admin-email-templates.tsx';"));
-
-  const src = read(SECTION);
-  assert.match(src, /render\(el: Element\) \{\s*host = el;\s*mountLegacyPortal\(el, <EmailTemplatesSection \/>\);/);
-  assert.match(src, /destroy\(\) \{\s*unmountLegacyPortal\(host\);\s*host = null;/);
-  assert.match(src, /\(window as any\)\.AdminEmailTemplates = AdminEmailTemplates/);
+// Its registration (SECTIONS, SECTION_MODULES, the nav icon, the barrel,
+// render/destroy, the ownership audit) is pinned with every other section's in
+// tests/admin-section-registry-contract.test.js.
+test('the section and its parts never reach for the shell primitives, open a tab, inject server HTML or write an em dash', () => {
   for (const file of [SECTION, ...PARTS]) {
     const part = read(file);
     assert.ok(!/@\/components\/ui/.test(part), `${file}: the console never reaches for the shell primitives`);
@@ -119,10 +110,6 @@ test('the section is registered everywhere the console reads, inside the registr
     assert.ok(!/dangerouslySetInnerHTML/.test(part), `${file}: server HTML goes only into the sandboxed frame`);
     assert.ok(!/—/.test(part), `${file}: no em dashes`);
   }
-
-  const audit = read('scripts/audit-react-ownership.mjs');
-  assert.match(audit, /\{ sel: '#admin-section-content', when: '#admin\/email-templates' \}/);
-  assert.match(audit, /'#admin\/email-templates'/, 'and the audit visits the route');
 });
 
 test('lists every action (18 sent, 11 drip drafts), one row each, with its live version, languages and when it was edited', () => {

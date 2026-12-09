@@ -402,19 +402,13 @@ test('export.csv walks every page: a full chunk is followed by the next cursor',
     'each page asks for rows below the last id it saw, so none is skipped or repeated');
 });
 
-test('the section is registered everywhere the console reads, inside the registry rules', () => {
-  const consoleJs = read('frontend/src/features/admin/admin-console.js');
-  const sectionBlock = consoleJs.slice(consoleJs.indexOf('SECTIONS: ['), consoleJs.indexOf('isOpen()'));
-  assert.match(sectionBlock, /\{ key: 'homeroom-bot', label: 'Homeroom bot', group: 'Delivery & sign-in' \}/);
-  assert.match(consoleJs, /'homeroom-bot': 'AdminHomeroomBot'/);
-  const sections = read('frontend/src/features/admin/sections.ts');
-  assert.ok(sections.includes("import './admin-homeroom-bot.tsx';"), 'the barrel imports the module');
-
+// Its registration (SECTIONS, SECTION_MODULES, the nav icon, the barrel, the
+// window publication, render/destroy, no shell primitives, no new tab, the
+// ownership audit) is pinned with every other section's in
+// tests/admin-section-registry-contract.test.js.
+test('the section gates its writes and offers its modes, the export and the budget controls', () => {
   const tsx = read('frontend/src/features/admin/admin-homeroom-bot.tsx');
-  assert.ok(!/from '@\/components\/ui\//.test(tsx), 'the console never reaches for the shell primitives');
-  assert.match(tsx, /window as any\)\.AdminHomeroomBot = AdminHomeroomBot/);
   assert.match(tsx, /canWrite\(\)/, 'the writes are gated in the UI too');
-  assert.ok(!/target="_blank"/.test(tsx), 'nothing in the console opens a new tab');
   // #3710: an app is set Live; the bot itself is on or off. A greyed-out
   // "Live (not in this build)" mode beside a live list read as a contradiction.
   assert.doesNotMatch(tsx, /<option value="live"/, 'live is not a mode');

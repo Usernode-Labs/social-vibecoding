@@ -66,7 +66,8 @@ test('every declared persona has a browser, and the guest\'s always starts signe
     assert.ok(phone.includes('--ignore-roots'));
     assert.equal(args('member').includes('--device'), false);
     const worker = fs.readFileSync(path.join(__dirname, '..', 'worker', 'write-shots-mcp-config.js'), 'utf8');
-    assert.ok(worker.includes(`const PHONE_DEVICE = '${PHONE_DEVICE}';`), 'the dry run presents as the worker\'s phone');
+    assert.ok(worker.includes("const { PHONE_DEVICE } = device;"), 'the worker presents as shots-device.js\'s phone');
+    assert.equal(PHONE_DEVICE, require('../worker/shots-device').PHONE_DEVICE, 'the dry run presents as the worker\'s phone');
   } finally {
     fs.rmSync(stateDir, { recursive: true, force: true });
   }

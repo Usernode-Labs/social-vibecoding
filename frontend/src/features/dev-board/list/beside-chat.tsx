@@ -133,6 +133,50 @@ export function listBand(ask: ListBand, column: ListBand, card: number): ListBan
   return { top, bottom };
 }
 
+/** A section of the list (its `.board-card`) as the band reads it. */
+export interface ListSection {
+  /** Which section it is (`data-ai-sheet`). */
+  key: string;
+  /** Its height now. */
+  height: number;
+  /** It rests shut: shut, and its rows folded all the way away. */
+  resting: boolean;
+}
+
+/**
+ * THE CHAT HOLDS STILL AS THE LIST OPENS (9 Dec 2026). Pure: how tall the
+ * list (`total`, its height now) stands with every section shut, which is
+ * what the chat is centred on, so opening a section, or folding one away,
+ * never moves it. A section that rests shut counts as it is and is kept in
+ * `seen`; an open one, or one still folding, counts at the height it last
+ * rested at, else at a resting sibling's (not Done's, which is taller),
+ * else as it is. What the list holds besides its sections (the space
+ * between them, what a search found) counts as it is.
+ */
+export function restingHeight(total: number, sections: readonly ListSection[], seen: Map<string, number>): number {
+  let now = 0;
+  for (const s of sections) {
+    now += s.height;
+    if (s.resting) seen.set(s.key, s.height);
+  }
+  const sibling = sections.find((s) => s.resting && s.key !== 'done')?.height;
+  let rest = 0;
+  for (const s of sections) rest += s.resting ? s.height : seen.get(s.key) ?? sibling ?? s.height;
+  return total - now + rest;
+}
+
+/** The list's sections as they stand, for restingHeight. */
+function sectionsOf(list: Element): ListSection[] {
+  return [...list.querySelectorAll<HTMLElement>(':scope > .board-card')].map((el) => {
+    const fold = el.querySelector('.board-card-fold');
+    return {
+      key: el.dataset.aiSheet || '',
+      height: el.getBoundingClientRect().height,
+      resting: el.dataset.boardCard === 'shut' && (!fold || fold.getBoundingClientRect().height < 0.5),
+    };
+  });
+}
+
 /** How far the list's page is scrolled: its nearest scrolling box's, else the window's. */
 function scrolledBy(el: Element): number {
   for (let box = el.parentElement; box; box = box.parentElement) {
@@ -146,7 +190,9 @@ function scrolledBy(el: Element): number {
  * The band (above, `listBand`) for the chat in `aside`, measured again when
  * the list, its head card, the column or what the column holds changes, and
  * never as the page scrolls: it is where the list stands unscrolled, so the
- * card holds still while the list moves under the pointer.
+ * card holds still while the list moves under the pointer. The list's foot
+ * is where it rests with every section shut (`restingHeight`), so the card
+ * holds still as a section opens and shuts too.
  */
 function useListBand(aside: RefObject<HTMLElement | null>, on: boolean): ListBand | null {
   const [band, setBand] = useState<ListBand | null>(null);
@@ -156,6 +202,7 @@ function useListBand(aside: RefObject<HTMLElement | null>, on: boolean): ListBan
       return undefined;
     }
     let frame = 0;
+    const seen = new Map<string, number>();
     const lead = () => document.querySelector('#dev-workshop [data-ws-head-hero]');
     const cards = () => document.querySelector('#dev-board-list .ai-lists');
     const measure = () => {
@@ -168,9 +215,10 @@ function useListBand(aside: RefObject<HTMLElement | null>, on: boolean): ListBan
       if (ask && card && top && list) {
         const by = scrolledBy(list);
         const box = ask.getBoundingClientRect();
+        const rect = list.getBoundingClientRect();
         next = listBand(
           { top: box.top, bottom: box.bottom },
-          { top: top.getBoundingClientRect().top + by, bottom: list.getBoundingClientRect().bottom + by },
+          { top: top.getBoundingClientRect().top + by, bottom: rect.top + by + restingHeight(rect.height, sectionsOf(list), seen) },
           card.offsetHeight,
         );
       }

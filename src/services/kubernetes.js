@@ -332,8 +332,25 @@ function buildkitRuntime() {
 // TTL frees the quota, so it is not a verdict to remember. Under
 // `buildkit` the failure surfaces, because that setting is the way to find
 // out the lane is not actually being used.
+//
+// `detach`: a build nobody waits on, made ahead of a caller that will want
+// its image (shots-environment.warmBaseImage). It goes to the BuildKit lane
+// or nowhere (`{ skipped }`): kpack is the lane's fallback for a build
+// somebody waits on, and too heavy to spend on one that may go unused.
 async function createBuild(config, params) {
   const { engine } = buildkit.selectEngine(config, params.sourceDir);
+  if (params.detach) {
+    if (engine !== buildkit.ENGINE) return { skipped: 'not_buildkit' };
+    const remembered = buildkit.unavailableReason();
+    if (remembered) return { skipped: 'lane_unavailable' };
+    try {
+      return await buildkit.createBuild(config, params, buildkitRuntime());
+    } catch (err) {
+      if (!err?.engineUnavailable) throw err;
+      if (!err.laneFull) buildkit.noteUnavailable(err);
+      return { skipped: err.laneFull ? 'lane_full' : 'lane_unavailable' };
+    }
+  }
   if (engine !== buildkit.ENGINE) return createKpackBuild(config, params);
   const strict = config.kubernetes.buildEngine === buildkit.ENGINE;
   const remembered = strict ? null : buildkit.unavailableReason();

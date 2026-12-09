@@ -31,6 +31,22 @@ jobs:
           POSTGRES_PASSWORD: postgres
         ports: [5432/tcp]
         options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+      # A second pair for the preview data policy suite, so it can run beside
+      # the role split suite. Both create and drop cluster-wide roles and
+      # databases, and the role bootstrap adopts every app_% role and opens
+      # every database on its server, so the two must not share a server.
+      postgres17_policy:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: [5432/tcp]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+      postgres18_policy:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: [5432/tcp]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v6
       - name: Record the pull request tree before tests
@@ -88,15 +104,18 @@ jobs:
           TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:${{ job.services.postgres17.ports['5432'] }}/postgres
           TEST_PREVIEW_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:${{ job.services.postgres18.ports['5432'] }}/postgres
 
-      # Use matching PG18 client tools against the two disposable services.
+      # Use matching PG18 client tools against the disposable services.
       # Container wrappers forward PG* through the environment, never argv.
       # Platform previews start from an empty database on every path, and no
-      # copy path takes the platform's (SEC-06): the same two servers.
+      # copy path takes the platform's (SEC-06). The two suites run at once,
+      # each on its own pair of servers with its own temporary directory, and
+      # each one's output is printed whole once both have finished.
       - name: Verify database identities and tenant copies
         timeout-minutes: 5
         run: |
           tool_dir="$RUNNER_TEMP/database-role-tools"
-          mkdir -p "$tool_dir" "$RUNNER_TEMP/database-role-tmp"
+          log_dir="$RUNNER_TEMP/database-suite-logs"
+          mkdir -p "$tool_dir" "$log_dir" "$RUNNER_TEMP/database-role-tmp" "$RUNNER_TEMP/database-policy-tmp"
           for tool in psql pg_dump pg_restore; do
             cat > "$tool_dir/$tool" <<'SH'
           #!/bin/sh
@@ -109,13 +128,31 @@ jobs:
             chmod +x "$tool_dir/$tool"
           done
           PATH="$tool_dir:$PATH" TMPDIR="$RUNNER_TEMP/database-role-tmp" \
-            node --test --test-timeout=180000 tests/database-role-split-postgres.test.js
-          PATH="$tool_dir:$PATH" TMPDIR="$RUNNER_TEMP/database-role-tmp" \
-            TEST_DATABASE_URL="$DATABASE_ROLES_TEST_URL" TEST_PREVIEW_DATABASE_URL="$DATABASE_ROLES_TEST_PREVIEW_URL" \
-            node --test --test-timeout=180000 tests/platform-preview-data-policy-postgres.test.js
+            node --test --test-timeout=180000 tests/database-role-split-postgres.test.js \
+            > "$log_dir/database-role-split.log" 2>&1 &
+          role_split=$!
+          PATH="$tool_dir:$PATH" TMPDIR="$RUNNER_TEMP/database-policy-tmp" \
+            TEST_DATABASE_URL="$DATABASE_POLICY_TEST_URL" TEST_PREVIEW_DATABASE_URL="$DATABASE_POLICY_TEST_PREVIEW_URL" \
+            node --test --test-timeout=180000 tests/platform-preview-data-policy-postgres.test.js \
+            > "$log_dir/platform-preview-data-policy.log" 2>&1 &
+          policy=$!
+          failed=''
+          wait "$role_split" || failed="$failed database-role-split"
+          wait "$policy" || failed="$failed platform-preview-data-policy"
+          for suite in database-role-split platform-preview-data-policy; do
+            echo "::group::$suite"
+            cat "$log_dir/$suite.log"
+            echo '::endgroup::'
+          done
+          if [ -n "$failed" ]; then
+            echo "::error::PostgreSQL suites failed:$failed"
+            exit 1
+          fi
         env:
           DATABASE_ROLES_TEST_URL: postgres://postgres:postgres@127.0.0.1:${{ job.services.postgres17.ports['5432'] }}/postgres
           DATABASE_ROLES_TEST_PREVIEW_URL: postgres://postgres:postgres@127.0.0.1:${{ job.services.postgres18.ports['5432'] }}/postgres
+          DATABASE_POLICY_TEST_URL: postgres://postgres:postgres@127.0.0.1:${{ job.services.postgres17_policy.ports['5432'] }}/postgres
+          DATABASE_POLICY_TEST_PREVIEW_URL: postgres://postgres:postgres@127.0.0.1:${{ job.services.postgres18_policy.ports['5432'] }}/postgres
 
       - name: Verify private stream and notification access
         if: inputs.full_suite

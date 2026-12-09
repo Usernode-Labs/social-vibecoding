@@ -26,6 +26,10 @@ const COPY_LIMITS = Object.freeze([
   'a controlled failure covers one API GET, never a POST, PUT or DELETE',
   'there is no native phone app, so anything only its bridge shows cannot be shown',
   'two requests cannot be made to race, so a state only a race reaches cannot be staged',
+  // #7525: a change to the bar above a running app was declared on a real
+  // project's /app/<slug>, which shows "App not available" on both copies.
+  'on Homeroom\'s own copies no other project\'s app runs, so a change seen around a running app starts at'
+    + ' "/app/@shots-app", the run\'s own app (member only)',
 ]);
 
 // Where the seed goes, for any app the author may be building.

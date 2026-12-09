@@ -6,6 +6,12 @@
 // Exercises the route end-to-end (express + mocked pool + stubbed
 // GitHub service), mirroring tests/github-issues-route.test.js.
 //
+// The gates all three settings-PR routes share (403 for a non-creator
+// non-admin, 503 with GitHub disabled, 400 with no repo_url, and a full
+// admin proposing on an app they did not create) run once per route in
+// tests/pr-route-contract.test.js; this file keeps what is particular
+// to this route.
+//
 // Run with: node --test tests/visibility-pr-route.test.js
 
 const { test } = require('node:test');
@@ -113,28 +119,10 @@ test('invalid combos are rejected with 400', async () => {
   assert.match((await res.json()).error, /cannot be private to view/);
 });
 
-test('non-creator non-admin gets 403', async () => {
-  currentUser = { id: 99, username: 'rando', isAdmin: false };
-  const res = await propose({ collabVisibility: 'private', viewVisibility: 'public' });
-  assert.equal(res.status, 403);
-});
-
 test('same-as-current visibility is a 400', async () => {
   const res = await propose({ collabVisibility: 'public', viewVisibility: 'public' });
   assert.equal(res.status, 400);
   assert.match((await res.json()).error, /already has that visibility/);
-});
-
-test('GitHub disabled means 503', async () => {
-  ghEnabled = false;
-  const res = await propose({ collabVisibility: 'private', viewVisibility: 'public' });
-  assert.equal(res.status, 503);
-});
-
-test('no repo_url means 400', async () => {
-  appRow.repo_url = null;
-  const res = await propose({ collabVisibility: 'private', viewVisibility: 'public' });
-  assert.equal(res.status, 400);
 });
 
 test('an open visibility PR dedupes to 409 with a pointer at it', async () => {
@@ -183,16 +171,6 @@ test('success stamps requires_explicit_approval = true / reason = visibility on 
   const res = await propose({ collabVisibility: 'private', viewVisibility: 'public' });
   assert.equal(res.status, 201);
   assert.deepEqual(stamps, [[4242, true, 'visibility']]);
-});
-
-test('admins can propose on apps they did not create', async () => {
-  // Full admin (canAdminWrite) — the visibility-pr gate is full-admin-or-
-  // creator since issue #311; a view-only admin would not pass it.
-  currentUser = { id: 50, username: 'boss', isAdmin: true, canAdminWrite: true };
-  const res = await propose({ collabVisibility: 'private', viewVisibility: 'private' });
-  assert.equal(res.status, 201);
-  const pr = ghCalls.find((c) => c.op === 'pr');
-  assert.equal(pr.title, 'Make this app private (collaborators only)');
 });
 
 test('the old instant PATCH /visibility route is gone (404)', async () => {

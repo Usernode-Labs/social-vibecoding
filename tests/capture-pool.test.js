@@ -32,10 +32,21 @@
 // dispatch mechanics, and a suite that took 2s × waves would be minutes long.
 // One case runs the settling path so the happy shape is covered too.
 //
+// Time is simulated (tests/lib/simulated-clock.js). Every wait in these
+// cases (a hung navigation, a settle window, an assertion poll, a cohort's
+// deadline, a noisy page's interval) is a setTimeout, a setInterval or a
+// Date.now() read, in capture.js and in the fake browser alike, and all
+// three are mocked for every test, so the elapsed-time assertions below read
+// the simulated clock. The file used to spend ~42 s waiting on real timers;
+// it now runs in under a second, with the same assertions.
+//
 // Run with: node --test tests/capture-pool.test.js
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { useSimulatedClock } = require('./lib/simulated-clock');
+
+useSimulatedClock();
 
 const {
   runTests, runTestGroup, groupTestsByUrl, groupTestsByDocument, groupTests, cohortsOf,
@@ -831,14 +842,15 @@ test('cold fallback still fails a missing selector within a bounded window', asy
   const assertMaxMs = 100;
   // The fallback pays one hash-switch judgement and one cold reload, each with
   // a settle and an assertion window, so the bound comes from those windows —
-  // not a fixed wall-clock constant. It is timed with the monotonic
-  // performance.now(): a step of the wall clock once failed this test at
-  // 326ms of real time (#4933).
+  // not a fixed wall-clock constant. It is timed on the simulated clock
+  // (Date.now() is mocked, see tests/lib/simulated-clock.js), which only moves
+  // forward: a step of the real wall clock once failed this test at 326ms
+  // of real time (#4933), when it was timed with performance.now().
   const windowsMs = 2 * (settleMaxMs + assertMaxMs);
-  const started = performance.now();
+  const started = Date.now();
   await runTestGroup({ newPage: async () => page }, group,
     { settleQuietMs: 20, settleMaxMs, assertMaxMs, assertPollMs: 20 });
-  const elapsed = performance.now() - started;
+  const elapsed = Date.now() - started;
   const row = read().frames.find((f) => f.index === 1);
   assert.equal(row.status, 'fail');
   assert.match(row.failureReason, /#never/);

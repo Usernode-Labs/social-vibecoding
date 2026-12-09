@@ -3,8 +3,9 @@
 // src/routes/app-platform-api.js + the appPlatformAuth middleware in
 // src/middleware/app-llm-auth.js.
 //
-// Covers: the auth matrix (private-IP gate, missing/malformed/unknown
-// app token, success), token → app scoping (each app only ever sees
+// The door (private-IP gate, missing/malformed/unknown app token) is one
+// contract shared with the other app-facing doors:
+// tests/app-token-door-contract.test.js. Covers here: token → app scoping (each app only ever sees
 // its own rows), row filtering (active/paused/archived never leak),
 // the proposed/voting/merging/merged status mapping, gate-derived eta
 // (visibility window vs approvals_required clock-off mode), and keyset
@@ -160,34 +161,6 @@ test.beforeEach(() => {
   // The governance service TTL-caches per app id — flush between tests.
   governance.invalidateGovernance(1);
   governance.invalidateGovernance(2);
-});
-
-// ── Auth matrix ──────────────────────────────────────────────────────
-
-test('non-private source IP is rejected', async () => {
-  const { status, body } = await getFeed({ headers: { 'x-forwarded-for': '8.8.8.8' } });
-  assert.equal(status, 403);
-  assert.equal(body.code, 'forbidden_ip');
-});
-
-test('missing app token (the staging-container shape) is rejected', async () => {
-  const { status, body } = await getFeed({ token: null });
-  assert.equal(status, 401);
-  assert.equal(body.code, 'missing_app_token');
-});
-
-test('malformed app token is rejected without a lookup', async () => {
-  for (const bad of ['deadbeef', 'Z'.repeat(64), 'a'.repeat(63)]) {
-    const { status, body } = await getFeed({ token: bad });
-    assert.equal(status, 401);
-    assert.equal(body.code, 'missing_app_token');
-  }
-});
-
-test('unknown app token is rejected', async () => {
-  const { status, body } = await getFeed({ token: 'f'.repeat(64) });
-  assert.equal(status, 401);
-  assert.equal(body.code, 'bad_app_token');
 });
 
 // ── Scoping ──────────────────────────────────────────────────────────
