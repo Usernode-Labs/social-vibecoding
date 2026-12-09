@@ -7,7 +7,7 @@ const { collectPodDiagnostics, conditionDetails, boundedText } = require('./kube
 const { waitForWorkerBootstrap } = require('./kubernetes-worker-bootstrap');
 const buildkit = require('./kubernetes-buildkit');
 const { watchDeployment } = require('./kubernetes-deployment-watch');
-const { readPodStart, mergePodStart } = require('./check-pod-start');
+const { readPodStart, mergePodStart, podTimes } = require('./check-pod-start');
 const repoRef = require('./repo-ref');
 
 // The client is 967 ES modules: about a quarter of a second and 70 MB to
@@ -4540,6 +4540,16 @@ async function runCheckJob(config, {
   // started its container is the platform's fault, and a DeadlineExceeded
   // Job may have taken its Pod by the time its failure is read.
   let podStart = null;
+  // A unit suite's start, for its phase times (unit-suite.js shardTiming):
+  // when this runner was asked for the Job (requestedAt) and created it
+  // (createdAt, after waiting for the check pool), on this process's clock,
+  // and the last Pod read, whose own stamps say when it was placed and its
+  // container started. Kept on what this returns or throws as `podTimes`.
+  const requestedAt = Date.now();
+  let createdAt = null;
+  let lastPod = null;
+  const notePodTimes = (pod) => { if (pod) lastPod = pod; };
+  const timesOfPod = () => ({ requestedAt, createdAt, ...(podTimes(lastPod, kind) || {}) });
   const retainPartial = !unitSuite && salvagePartial;
   const retained = createCheckOutputAccumulator(maxBuffer);
   const reportLine = line => {
@@ -4588,6 +4598,7 @@ async function runCheckJob(config, {
     // A refused create (the namespace's quota, for one) leaves no Job to own
     // the Secret; the finally below deletes it.
     const createdJob = await create(() => batch.createNamespacedJob({ namespace, body }));
+    createdAt = Date.now();
     // A platform restart must not orphan private clone credentials. The Job's
     // TTL also garbage-collects its input Secret if normal cleanup cannot run.
     // The Secret goes first so a Pod never starts without its input, which
@@ -4683,6 +4694,7 @@ async function runCheckJob(config, {
         if (pod) {
           progressPodName = progressPodName || pod.metadata?.name || null;
           podStart = mergePodStart(podStart, readPodStart(pod, kind));
+          notePodTimes(pod);
         }
       } catch { signal?.throwIfAborted(); }
     };
@@ -4694,6 +4706,7 @@ async function runCheckJob(config, {
         const pods = await observeCheck(core.listNamespacedPod({ namespace, labelSelector: `job-name=${name}` }), signal);
         const pod = pods.items?.[0];
         if (pod) podStart = mergePodStart(podStart, readPodStart(pod, kind));
+        notePodTimes(pod);
         const err = new Error(`${kind} Job ${name} failed`);
         err.stdout = pod ? await observeCheck(core.readNamespacedPodLog({ name: pod.metadata.name, namespace, container: kind, limitBytes: maxBuffer }), signal).catch(() => '') : '';
         const terminated = pod?.status?.containerStatuses?.find(c => c.name === kind)?.state?.terminated;
@@ -4703,6 +4716,7 @@ async function runCheckJob(config, {
         err.killed = jobReason === 'DeadlineExceeded' || terminated?.reason === 'OOMKilled';
         err.captureJobTerminated = true;
         err.podStart = podStart;
+        if (unitSuite) err.podTimes = timesOfPod();
         throw err;
       }
       if (job.status?.succeeded) {
@@ -4718,7 +4732,7 @@ async function runCheckJob(config, {
           err.stdout = boundedOutput(stdout);
           throw err;
         }
-        return { stdout, runtimeName: name };
+        return unitSuite ? { stdout, runtimeName: name, podTimes: timesOfPod() } : { stdout, runtimeName: name };
       }
       tick += 1;
       if (tick % PROGRESS_EVERY_TICKS === 1) await watchStart();
@@ -4734,12 +4748,14 @@ async function runCheckJob(config, {
     err.stdout = await readOutput().catch(() => '');
     await watchStart();
     err.podStart = podStart;
+    if (unitSuite) err.podTimes = timesOfPod();
     // A coordinated owner confirms foreground termination before replacement.
     if (!signal) await deleteIfPresent(batch, 'deleteNamespacedJob', name, namespace, { propagationPolicy: 'Background' });
     throw err;
   } catch (err) {
     signal?.throwIfAborted();
     if (err && typeof err === 'object' && err.podStart === undefined) err.podStart = podStart;
+    if (unitSuite && err && typeof err === 'object' && err.podTimes === undefined) err.podTimes = timesOfPod();
     const stdout = boundedOutput(reconcileCheckOutput(retained.output(), err.stdout));
     // Capture output is a frame protocol, so every runtime-level ending can
     // be settled honestly even when it produced zero complete frames. Keep
@@ -4891,7 +4907,15 @@ async function collectCheckJob(config, {
   // returned with every state: the harvest needs it most when the Job ended
   // by its deadline and took the Pod with it.
   let podStart = null;
-  const notePod = (pod) => { if (pod) podStart = mergePodStart(podStart, readPodStart(pod, kind)); };
+  // The last Pod read, for a unit suite's phase times (podTimes, as
+  // runCheckJob keeps them; here the Job's own creation stands for when it
+  // was created, and nothing says when it was asked for).
+  let lastPod = null;
+  const notePod = (pod) => {
+    if (!pod) return;
+    lastPod = pod;
+    podStart = mergePodStart(podStart, readPodStart(pod, kind));
+  };
   const retained = createCheckOutputAccumulator(maxBuffer);
   const findPod = async () => {
     if (podName) return podName;
@@ -4949,7 +4973,12 @@ async function collectCheckJob(config, {
     } catch { /* the Job's own status is enough */ }
     const timedOut = described.failedReason === 'DeadlineExceeded' || terminatedReason === 'OOMKilled';
     const partial = described.state === 'failed' || over || logFailed;
+    const jobCreated = job.metadata?.creationTimestamp;
+    const createdMs = jobCreated instanceof Date ? jobCreated.getTime() : Date.parse(jobCreated || '');
     return {
+      ...(unitSuite ? { podTimes: {
+        requestedAt: null, createdAt: Number.isFinite(createdMs) ? createdMs : null, ...(podTimes(lastPod, kind) || {}),
+      } } : {}),
       state: described.state,
       stdout,
       stderr: [described.failedReason, terminatedReason].filter(Boolean).join(': '),
