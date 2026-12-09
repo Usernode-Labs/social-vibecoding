@@ -24,6 +24,8 @@ export const SIGN_UP_FROM = [
   'hero',
   'header_sign_in',
   'header_sign_up',
+  'menu_sign_in',
+  'menu_sign_up',
   'join',
   'vote',
   'ask',

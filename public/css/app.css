@@ -37356,7 +37356,8 @@ html:root.dark .home-h-band-logo { filter: invert(0.9); }
    The bar is #landing-header, drawn as H's blue band: the logotype in a
    264px column, the search (from 960px; a magnifying glass under it), then
    How it works, Sign in and the sun Sign up. Under it the Browse menu
-   (from 860px, scrolling with the page), the hero on the sky, Open apps
+   (from 860px, held in place under the bar, the sign-in corner at its
+   foot), the hero on the sky, Open apps
    (the signed-in Home's own, ../home/open-apps.tsx, drawn by THE SIGNED-IN
    HOME, VERSION H above from the same --home-h-* tokens), "Like Wikipedia,
    but for apps.", How it works and the footer.
@@ -37599,18 +37600,28 @@ html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] [da
 }
 /* Open apps sits in the column's own gutter here: no padding of its own. */
 html:root #auth-landing-screen[data-guest-h] [data-guest-h] #guest-open-apps { padding-inline: 0; padding-bottom: 0; }
-/* THE BROWSE MENU, from 860px: the kinds, Most active this week, the month's
-   figures, two ways on. It scrolls with the page, as H's does: held in place,
-   its foot was out of reach on a short window. */
+/* THE BROWSE MENU, from 860px: the kinds (four and More), Most active this
+   week (three), two ways on, and at its foot the sign-in corner. It is HELD
+   IN PLACE under the bar, as the signed-in sidebar is: as tall as the page's
+   scroller (--gh-menu-h, which guest-home.tsx measures; the bar's 48px until
+   it has), its corner always at the foot. It scrolled with the page before,
+   because held in place its foot was out of reach on a short window; now
+   what is above the corner gives way instead (the rules under the corner's),
+   and scrolls by itself on a window shorter than that. */
 .gh-menu { display: none; }
 @media (min-width: 860px) {
   .gh-menu {
-    display: block; flex: 0 0 264px; box-sizing: border-box; padding: 22px 14px 28px;
+    display: flex; flex-direction: column; flex: 0 0 264px; box-sizing: border-box;
+    position: sticky; top: 0; align-self: flex-start; height: var(--gh-menu-h, calc(100dvh - 48px));
+    container: gh-menu / size;
     background: var(--gh-menu-bg); border-inline-end: 1px solid var(--gh-menu-line);
   }
 }
-.gh-menu-in { display: flex; flex-direction: column; gap: 24px; }
-.gh-menu-in > nav { display: flex; flex-direction: column; gap: 2px; }
+.gh-menu-in {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box;
+  padding: 22px 14px 14px; display: flex; flex-direction: column; gap: 20px;
+}
+.gh-menu-in > nav { display: flex; flex-direction: column; gap: 2px; flex: none; }
 .gh-menu-cap, html:root #auth-landing-screen .gh-menu .home-h-cap {
   font-size: 0.71875rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
   color: var(--home-h-mut); padding: 0 12px 8px;
@@ -37627,8 +37638,36 @@ html:root #auth-landing-screen[data-guest-h] [data-guest-h] #guest-open-apps { p
 html:root #auth-landing-screen .gh-menu .home-h-active { margin: 0; }
 html:root #auth-landing-screen .gh-menu .home-h-active-row { min-height: 38px; padding: 0 12px; }
 html:root #auth-landing-screen .gh-menu .home-h-active-name { font-size: 0.90625rem; color: var(--gh-menu-ink); }
-html:root #auth-landing-screen .gh-menu .home-h-people { margin-inline: 2px; }
+.gh-row-count { margin-inline-start: auto; flex: none; font-size: 0.78125rem; font-variant-numeric: tabular-nums; color: var(--home-h-mut); }
 .gh-menu-foot { border-top: 1px solid var(--gh-menu-line); padding-top: 14px; }
+/* THE SIGN-IN CORNER, at the menu's foot where a member's own row is: the
+   month's figures (the people box, without its card) over Sign in and Sign
+   up. Its one line stands in for the figures where there are none. */
+.gh-menu-corner {
+  flex: none; display: flex; flex-direction: column; gap: 12px; padding: 14px;
+  border-top: 1px solid var(--gh-menu-line); background: var(--home-h-card);
+}
+.gh-menu-corner .home-h-people { margin: 0; padding: 0 2px; border-radius: 0; background: none; box-shadow: none; }
+.gh-menu-corner .home-h-face { width: 34px; height: 34px; }
+.gh-menu-corner .home-h-face + .home-h-face { margin-inline-start: -8px; }
+.gh-menu-corner .home-h-people-big { font-size: 1.25rem; line-height: 1.08; }
+.gh-menu-corner-line { display: none; margin: 0; padding: 0 2px; font-size: 0.8125rem; line-height: 1.4; color: var(--gh-menu-ink); }
+.gh-menu-corner:not(:has(.home-h-people)) .gh-menu-corner-line { display: block; }
+.gh-menu-corner-go { display: flex; gap: 8px; }
+.gh-menu-corner-go .gh-pill { height: 38px; padding: 0 14px; justify-content: center; font-size: 0.875rem; }
+.gh-menu-corner-go .gh-pill-sun { flex: 1 1 auto; min-width: 0; padding: 0 10px; }
+/* A SHORTER WINDOW, by the menu's own height (the window's, less the bar).
+   With the figures the menu needs about 772px, so under 780 they step out of
+   the corner (the hero's pill and the footer still say them) and its line
+   stands in; without them it needs about 677px, so under 684 Most active
+   this week steps aside too (Open apps lists every app). */
+@container gh-menu (max-height: 779.98px) {
+  .gh-menu-corner .home-h-people { display: none; }
+  .gh-menu-corner .gh-menu-corner-line { display: block; }
+}
+@container gh-menu (max-height: 683.98px) {
+  .gh-menu-in > .gh-menu-active { display: none; }
+}
 /* A phone has no menu: its kinds are Open apps' chips. From 860px the menu holds them. */
 @media (min-width: 860px) {
   html:root #auth-landing-screen[data-guest-h] [data-guest-h] [data-home-join-section] > [role="group"]:has([data-home-join-kind]) { display: none; }

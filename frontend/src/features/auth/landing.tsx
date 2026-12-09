@@ -1921,6 +1921,11 @@ export function LandingScreen() {
    */
   // Build an app and Come build with us on the signed-out Home: an account first.
   const startFromHome = useCallback(() => { noteSignUpFrom('story'); setSheet('start'); }, []);
+  // The Browse menu's sign-in corner (../guest/guest-home.tsx): the bar's two
+  // buttons again, at the menu's foot, each noting itself as its sheet opens.
+  const menuSignIn = useCallback(() => { noteSignUpFrom('menu_sign_in'); setSheet('signin'); }, []);
+  const menuSignUp = useCallback(() => { noteSignUpFrom('menu_sign_up'); setSheet('start'); }, []);
+  const menuAccount = useMemo(() => ({ waitlist: accountsWait, onSignIn: menuSignIn, onSignUp: menuSignUp }), [accountsWait, menuSignIn, menuSignUp]);
   const onLeaveCta = useCallback(() => {
     live.current.resetViewer();
   }, []);
@@ -2575,6 +2580,7 @@ export function LandingScreen() {
               query={guestHome ? guestQuery : ''}
               month={month}
               onStart={startFromHome}
+              account={menuAccount}
               onOpenInside={(app) => { void live.current.openLandingApp(app); }}
               onRetry={() => { st.appsReady = live.current.loadLandingApps(); }}
               hero={waitingGuest ? (

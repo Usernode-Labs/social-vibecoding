@@ -1197,7 +1197,7 @@
   },
   "open.mostActive": {
     "text": "Most active this week",
-    "description": "Small heading over the five communities with the most people active in the last seven days, beside the list in Home's Open apps section (version H, the signed-in Home's directory of public communities)."
+    "description": "Small heading over the communities with the most people active in the last seven days (five beside the list in Home's Open apps section, version H, the signed-in Home's directory of public communities; three in the signed-out Home's Browse menu)."
   },
   "open.people_one": {
     "text": "{{n}} person built here this month",
