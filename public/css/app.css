@@ -33748,7 +33748,9 @@ html:root #dev-board-list .board-card-face-more {
    sky tint, as tall as what it holds and centred on the list beside it: Homeroom
    bot's mark, the question at a card title's size, its line, About and
    Agent over the message box, and four small starts under it. The column
-   paints nothing else (no head, no card behind). About and Agent are white
+   paints nothing else (no head, no card behind). It reads from the start
+   side, as a card's words do: the mark, the question and its line over the
+   box, and the starts under it, none of them centred. About and Agent are white
    with the field's hairline here, not the menu chip's sticker edge, so they
    read as settings beside the starts. The tab's column keeps its pane. */
 html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] {
@@ -33773,12 +33775,12 @@ html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-loo
   content: ""; flex: none; height: var(--ws-band-bottom, 0px);
 }
 html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card {
-  display: flex; flex-direction: column; align-items: center; gap: 0;
+  display: flex; flex-direction: column; align-items: stretch; gap: 0;
   width: 100%; max-width: 720px; margin: auto;
   padding: 28px 22px 22px; border-radius: 20px;
   background: var(--ws-ask-tint); box-shadow: var(--one-card-edge);
 }
-html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-hello { display: flex; flex-direction: column; align-items: center; text-align: center; }
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-hello { display: flex; flex-direction: column; align-items: flex-start; text-align: start; }
 html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-hello > img { width: 44px; height: 44px; border-radius: 12px; object-fit: cover; }
 html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-title {
   margin: 14px 0 0; font-size: 1.75rem; font-weight: 700; line-height: 2.125rem; letter-spacing: -0.015em;
@@ -33797,7 +33799,7 @@ html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-loo
 html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card .messages-composer-card { margin-bottom: 0; }
 html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card .messages-composer-count:not(:has(span:not(:empty))) { display: none; }
 html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-starts {
-  display: flex; flex-wrap: wrap; justify-content: center; gap: 6px;
+  display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 6px;
   width: 100%; margin-top: 14px;
 }
 html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-start {
@@ -36718,6 +36720,40 @@ html:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-new][data-ws-view="li
     border-start-start-radius: 0; border-start-end-radius: 0;
   }
   html:root #dev-workshop .dev-ws[data-ws-headcard] .dev-ws-allbar > .dev-ws-switch { display: none; }
+  /* ITS WASH AND ITS EDGE (9 Dec 2026, as designed for #7551). The card is
+     two boxes, the hero over the sticky head, so it is dressed in two
+     halves that meet without a seam: the hero wears the hub hero's first
+     wash in its top corner on the end side (`--wip-hero-wash-a`, the
+     project's own hue, light and dark), gone at 89% of its height, before
+     the head comes over its last 7px (a later stop drew a seam there); the head wears
+     the third in its bottom corner on the start side, gone by its top. One
+     hairline goes round both (each draws three sides of it), and the lift
+     is under the head, the card's foot. The border is always there, and only
+     its colour changes once the head pins, so pinning moves nothing; pinned,
+     the card behind the head (`::before`) takes the head's wash and the
+     card's whole edge, out over that border. */
+  html:root #dev-workshop .dev-ws[data-ws-headcard] {
+    --ws-headcard-crown: radial-gradient(60% 105% at 96% 10%, var(--wip-hero-wash-a), transparent 75%);
+    --ws-headcard-foot: radial-gradient(40% 120% at 0% 100%, var(--wip-hero-wash-c), transparent 70%);
+  }
+  html:root #dev-workshop .dev-ws[data-ws-headcard] .dev-ws-headhero {
+    padding: 15px 15px 8px;
+    border: 1px solid var(--one-hair); border-block-end: 0;
+    background-image: var(--ws-headcard-crown);
+  }
+  html:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"][data-ws-headcard] .dev-ws-pane-head {
+    border: 1px solid var(--one-hair); border-block-start: 0;
+    background-image: var(--ws-headcard-foot);
+    box-shadow: var(--one-lift);
+  }
+  html:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"][data-ws-headcard][data-ws-head-pinned] .dev-ws-pane-head {
+    border-color: transparent; background-image: none;
+  }
+  html:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"][data-ws-headcard][data-ws-head-pinned] .dev-ws-pane-head::before {
+    inset: -1px;
+    background-image: var(--ws-headcard-foot);
+    box-shadow: var(--one-card-edge);
+  }
 }
 .dev-ws-headhero-tile { flex: none; width: 52px; height: 52px; border-radius: 14px; }
 .dev-ws-headhero-text { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
@@ -36735,6 +36771,18 @@ html:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-new][data-ws-view="li
   font-size: 0.875rem; line-height: 1.25rem; color: var(--one-ink-2); white-space: nowrap;
 }
 .dev-ws-headhero-meta > .dev-ws-hero-active { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+/* A "·" between who it is for and who was active, in the 14px gap between
+   them, as the audience's own words are parted. When the faces wrap to a
+   line of their own the dot would lead it: it then stands left of the
+   line's start, outside the meta, which clips it (on that axis only, so the
+   faces' rings stay). Read by nobody: the words are separate already. */
+.dev-ws-headhero-meta { overflow-x: clip; }
+.dev-ws-headhero-meta > .dev-ws-hero-active { position: relative; }
+.dev-ws-headhero-meta > .dev-ws-hero-active::before {
+  content: "\00B7"; content: "\00B7" / "";
+  position: absolute; inset-block: 0; inset-inline-start: -14px; width: 14px;
+  display: flex; align-items: center; justify-content: center;
+}
 .dev-ws-headhero-meta .dev-ws-hero-active-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .dev-ws-headhero-meta .dev-ws-hero-face { box-shadow: 0 0 0 2px var(--wip-card-bg); }
 .dev-ws-headhero-meta .dev-ws-hero-active-names { display: none; }
