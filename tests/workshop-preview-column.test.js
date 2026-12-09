@@ -349,7 +349,8 @@ test('the Workshop: with no room beside it, New chat opens over the Workshop, an
   // (`/app/<slug>/workshop/thread/<id>`), and hears when it has settled.
   assert.match(workshop, /<BesideChat botId=\{botId\} slug=\{slug\} at=\{chatAt\} over=\{!chatBeside\} arrived=\{arrivedRoot\} onArrivedSettled=\{\(\) => setArrivedRoot\(null\)\} \/>/);
   const chat = read('frontend/src/features/dev-board/list/beside-chat.tsx');
-  assert.match(chat, /data-ws-chat-over=\{over \? '' : undefined\}>\s+\{over \? null : <SideDivider \/>\}/, 'no line to drag over the Workshop');
+  // 9 Dec 2026: the aside also carries its ref and the list's band (useListBand).
+  assert.match(chat, /data-ws-chat-over=\{over \? '' : undefined\} ref=\{asideRef\} style=\{bandStyle\}>\s+\{over \? null : <SideDivider \/>\}/, 'no line to drag over the Workshop');
   assert.match(chat, /if \(over && closed\) \{ restoreWsList\(\); return; \}/, 'a thread closed there goes back to the Workshop');
   const css = read('public/css/app.css');
   assert.match(css, /html\[data-ws-chat-over\] body #dev-forum-scroll \{ visibility: hidden; \}/);
