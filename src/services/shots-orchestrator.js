@@ -24,6 +24,7 @@ const shotsAgent = require('./shots-agent');
 const shotsControl = require('./shots-control');
 const shotsHomeTile = require('./shots-home-tile');
 const shotsStarter = require('./shots-starter');
+const shotsAppRef = require('./shots-app-ref');
 const environment = require('./shots-environment');
 const identities = require('./shots-identities');
 const planContract = require('./visible-changes');
@@ -1391,8 +1392,12 @@ async function buildCopies(config, pool, {
     // the run's diagnostics rank a visit against all of them.
     const declaredChecks = declaredCheckSummary(pair.sides.head.checkout, intent, testingPathsForSession(session));
     const seedBrief = changeSeedsBrief(exploration.beforeSeeds, exploration.afterSeeds);
+    // A change that names the run's own running app (`/app/@shots-app`,
+    // #7525) opens it at this run's path: decided here, before the agent
+    // starts, never by the agent from what a page shows.
+    const briefIntent = shotsAppRef.resolveIntent(intent, exploration.availableFixtures, run.id);
     const context = shotsBrief({
-      run, session, revision, pair, deployment: exploration, intent,
+      run, session, revision, pair, deployment: exploration, intent: briefIntent,
       guestKind: guest.kind,
       homeTile: shotsHomeTile.briefEntry(homeTiles),
       selfApp,
@@ -1404,7 +1409,7 @@ async function buildCopies(config, pool, {
       origins: exploration.origins,
       phoneTestCode: exploration.phoneTestCode || null,
       navigationHints: {
-        intentPaths: intent.stories.map((story) => story.intent.startPath),
+        intentPaths: briefIntent.stories.map((story) => story.intent.startPath),
         testingPaths: context.changeContext.testingPaths,
         declaredPaths: declaredChecks.map((check) => check.path),
       },

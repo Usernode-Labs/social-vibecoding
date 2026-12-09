@@ -233,6 +233,14 @@ there. The brief keeps to a size you can read whole, so its
 reference lists hold the best first: declaredChecksLeftOut, a changedFiles
 that is not complete and a truncated diff say some of a list was left out.
 
+A declared change with shotsApp was declared on this run's own running app,
+shotsApp.name: its intent.startPath already opens it, on both addresses
+alike. When shotsApp.unavailable is set instead, call skip_change for that
+change at once with that reason. Another project's app does not run on
+these copies: when a change's own path opens one and both sides show "App
+not available", skip it with that reason. Never open a different app in its
+place unless the change itself names shotsApp.
+
 If the brief has changeSeeds, some demo-data seeds wrote nothing on a copy
 (#7172). didNothing.before and didNothing.after list them, each with its
 outcome (skipped, failed, or nothing) and the reason. A seed under leftOut

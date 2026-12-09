@@ -1292,6 +1292,33 @@ has revised the proposal (`fix_revised`), so it never loops. A round that
 adds nothing says nothing (the shots card already gives the reason) and sends
 the ready card that waited on it.
 
+## A running app on Homeroom's copies
+
+Homeroom's before and after copies are throwaway databases. No other
+project's app runs on them, so `/app/<that project>` shows "App not
+available" on both sides. On 8 Dec 2026 PR #7525 (the top bar keeping a
+project's colour above its running app) declared a real project's
+`/app/the-best-color-f989c5` and lost its shots that way.
+
+Every Homeroom run starts one app of its own, the hosted-app fixture
+"Homeroom shots app" (`shots-fixtures.installHostedAppFixture`), at a slug
+that changes with each run. It loads the bridge, so it reports its page
+colour (`data-app-tone`), and it has no icon, so its project colour is its
+name's swatch. A change seen around a running app (the bar, the frame, the
+side menu beside it) declares `startPath: "/app/@shots-app"` and persona
+`member`. `services/shots-app-ref.js` turns that into this run's path
+before the agent starts and marks the change with `shotsApp` in the brief,
+so the agent opens the same app on both sides and never chooses one itself.
+A change that names it on an app built on Homeroom, or for another persona,
+carries `shotsApp.unavailable` and is skipped at once with that reason.
+
+Two warnings say it while the author can still declare again: the declare
+route and `submit_work` warn when a Homeroom change opens another project's
+`/app/<slug>`, and when an app built on Homeroom names `/app/@shots-app`.
+They are advice: a change that needs a particular app's own content keeps
+its path, and is skipped when that app is not there. Try it ignores the
+reserved path (`preview-start.js`).
+
 ## A skip its author can fix
 
 From 9 to 12 October 2026, of the 166 merged proposals that needed shots, 22

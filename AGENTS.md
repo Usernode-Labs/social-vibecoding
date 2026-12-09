@@ -215,6 +215,13 @@ is no replay plan to write and nothing to verify locally.
   first, `expectText` gives short text that shows the state was reached, and
   `focusTarget` locates the element to point at. Hints guide; they are never
   executed.
+- Another project's app does not run on Homeroom's copies: `/app/<slug>`
+  shows "App not available" on both sides. A change seen around a running
+  app (the bar, the frame, the side menu beside it) declares
+  `startPath: "/app/@shots-app"` with persona `member`, and each run opens
+  its own app, "Homeroom shots app", there
+  (`docs/proposal-visuals/before-after-shots.md`, "A running app on
+  Homeroom's copies").
 - If a fresh staging copy lacks the state a change shows, seed it in the same
   proposal (`src/db/migrate.js`, idempotent, obviously fake): it reaches both
   copies when main's schema can hold it. A seed that needs a table or column
