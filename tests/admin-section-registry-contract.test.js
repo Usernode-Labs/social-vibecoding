@@ -46,6 +46,10 @@ const ADMIN_DIR = 'frontend/src/features/admin';
 const CONSOLE = read('frontend/src/features/admin/admin-console.js');
 const BARREL = read('frontend/src/features/admin/sections.ts');
 const AUDIT = read('scripts/audit-react-ownership.mjs');
+// The routes the audit opens, read apart from OWNED: a section kept in OWNED
+// but dropped from ROUTES is scoped and never visited, and must fail.
+const AUDIT_ROUTES = AUDIT.slice(AUDIT.indexOf('\nconst ROUTES = ['), AUDIT.indexOf('\n];', AUDIT.indexOf('\nconst ROUTES = [')));
+
 
 const sectionBlock = CONSOLE.slice(CONSOLE.indexOf('SECTIONS: ['), CONSOLE.indexOf('isOpen()'));
 const SECTIONS = [...sectionBlock.matchAll(/\{ key: '([a-z0-9-]+)', label: '([^']+)', group: '([^']+)'[^}]*\}/g)]
@@ -116,7 +120,7 @@ test('every section is registered everywhere the console reads, inside the regis
 
     const host = mod === 'AdminTopochain' ? '#admin-topo-content' : '#admin-section-content';
     const scoped = AUDIT.includes(`{ sel: '${host}', when: '#admin/${key}' }`);
-    const visited = AUDIT.includes(`'#admin/${key}'`);
+    const visited = AUDIT_ROUTES.includes(`'#admin/${key}'`);
     if (UNAUDITED.has(key)) {
       assert.ok(!scoped && !visited, `${key} is audited now: take it out of UNAUDITED`);
     } else {

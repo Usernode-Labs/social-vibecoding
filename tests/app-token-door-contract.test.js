@@ -219,6 +219,13 @@ function assertRefused(result, status, code, label) {
 }
 
 // ── The contract ─────────────────────────────────────────────────────
+
+// What a caller with the right identity sends: a user door gets a good user
+// token, so the app token is the only thing wrong; the feed gets none, as its
+// callers send none.
+function goodUserToken(door) {
+  return door.user ? userJwt() : undefined;
+}
 //
 // `who` picks the doors a case applies to; `run` gets the door and, for a
 // door with several routes, runs once per route.
@@ -228,8 +235,9 @@ const CASES = [
     title: 'non-private source IP is rejected',
     who: () => true,
     run: async (door, path) => {
-      // A user token rides along so the IP gate is the only thing wrong.
-      const r = await door.call({ ip: '8.8.8.8', userToken: userJwt(), path });
+      // On a user door a good user token rides along, so the IP gate is the
+      // only thing wrong; the feed takes none, so none is sent.
+      const r = await door.call({ ip: '8.8.8.8', userToken: goodUserToken(door), path });
       assertRefused(r, 403, 'forbidden_ip', door.name);
     },
   },
@@ -237,7 +245,7 @@ const CASES = [
     title: 'missing app token (the staging-container shape) is rejected',
     who: (door) => door.missingAppToken,
     run: async (door, path) => {
-      const r = await door.call({ appToken: null, userToken: userJwt(), path });
+      const r = await door.call({ appToken: null, userToken: goodUserToken(door), path });
       assertRefused(r, 401, 'missing_app_token', door.name);
     },
   },
@@ -246,7 +254,7 @@ const CASES = [
     who: () => true,
     run: async (door, path) => {
       for (const bad of MALFORMED_APP_TOKENS) {
-        const r = await door.call({ appToken: bad, userToken: userJwt(), path });
+        const r = await door.call({ appToken: bad, userToken: goodUserToken(door), path });
         assertRefused(r, 401, 'missing_app_token', `${door.name} ${bad}`);
       }
     },
@@ -255,7 +263,7 @@ const CASES = [
     title: 'well-formed but unknown app token is rejected',
     who: () => true,
     run: async (door, path) => {
-      const r = await door.call({ appToken: UNKNOWN_APP_TOKEN, userToken: userJwt(), path });
+      const r = await door.call({ appToken: UNKNOWN_APP_TOKEN, userToken: goodUserToken(door), path });
       assertRefused(r, 401, 'bad_app_token', door.name);
     },
   },
