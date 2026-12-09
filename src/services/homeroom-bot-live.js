@@ -3876,7 +3876,10 @@ function buildPrompt({
     ...BATCH_STEPS_LINES,
     ...APP_SERVER_LINES,
     ...(platformRepo ? [] : serverStateLines()),
-    ...(platformRepo ? [] : PICTURE_PLAN_LINES),
+    // The picture line reaches the platform's own builds too: the spec prompt
+    // already does, and the platform is an app on Homeroom like any other
+    // place a request can ask for a made picture (#7584).
+    ...PICTURE_PLAN_LINES,
     ...stageGuidanceLines('build', { firstVersion, guidance, reviewed }),
     '',
     // The rules every on-platform build works under (services/build-contract.js).

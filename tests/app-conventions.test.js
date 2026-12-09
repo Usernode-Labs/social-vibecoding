@@ -544,8 +544,7 @@ test('every app keeps its state in the database and starts cheaply, wherever an 
 
 // 9 Dec 2026 (#7584): when a request asks for a made picture, the bot plans
 // the platform's picture maker rather than hand-assembling a collage. The
-// line reaches the spec and every app build, and Homeroom's own builds leave
-// it out as they leave out the app server rules.
+// line reaches the spec and every build, Homeroom's own included.
 test('the spec and the build plan a made picture with v1/images, never a collage', () => {
   const live = require('../src/services/homeroom-bot-live');
   const section = getConventionSection('app-llm-access-the-platforms-ai-proxy');
@@ -561,12 +560,11 @@ test('the spec and the build plan a made picture with v1/images, never a collage
     live.specPrompt({ seed: 's', buildNote: 'n', html: true }),
     live.buildPrompt({ seed: 's', buildNote: 'n' }),
     live.buildPrompt({ seed: 's', buildNote: 'n', firstVersion: true }),
+    live.buildPrompt({ seed: 's', buildNote: 'n', platformRepo: true }),
   ];
   for (const prompt of withGuidance) {
     for (const line of lines) assert.ok(prompt.includes(line), `carries ${JSON.stringify(line)}`);
   }
-  assert.ok(!live.buildPrompt({ seed: 's', buildNote: 'n', platformRepo: true }).includes(pictureLine),
-    'not Homeroom itself, which is no app');
 
   const joined = lines.join('\n');
   assert.match(joined, /v1\/images/);
