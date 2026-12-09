@@ -268,17 +268,28 @@ const CAPTURE_TEST_DEVICE_SCALE = process.env.CAPTURE_TEST_DEVICE_SCALE || '1';
 // row, scoped to the app being captured.
 //
 // Delegates to platformJwt.signAppIdentityToken, so a capture token is the
-// SAME kind of credential /api/iframe-token mints — RS256, issuer
-// `usernode`, audience `usernode:app:<appId>`, `pur: 'iframe'` — just with
-// a shorter life. Homeroom's own captures also carry `env: 'preview'`
-// so production platform consumers refuse them. Authored apps retain their
-// existing preview integrations. The self-app clone exchanges its token for a local
+// SAME kind of credential /api/iframe-token mints for a preview: RS256,
+// issuer `usernode`, audience `usernode:app:<appId>`, `pur: 'iframe'`,
+// just with a shorter life. Every capture visits a preview-kind container
+// (a preview, a shots copy, a design capture), which runs unvoted code and
+// is given the preview identity key (staging-env.js), so every capture
+// token is a preview identity: `env: 'preview'`, signed with the preview
+// key, refused by the production app and by production platform consumers.
+// The platform routes a preview's own code calls (the directory, its stored
+// files) take preview identities. `previewOnly` now only picks the platform
+// preview's persona ids. The self-app clone exchanges its token for a local
 // session via middleware/auth.js.
+//
+// `production`: the one capture that visits the PRODUCTION app, the legacy
+// "before" shot of an authored app (its prod origin, below). That token is
+// a production identity and goes only into that address, never to a
+// preview: the same capture user, signed in where the shot is taken.
 //
 // Returns '' when the row is absent so callers degrade to unauthenticated
 // capture — never throws on a missing user.
-function mintCaptureToken(user, appId, { previewOnly = false } = {}) {
+function mintCaptureToken(user, appId, { previewOnly = false, production = false } = {}) {
   if (!user) return '';
+  if (production && previewOnly) throw new Error('visuals: a platform preview persona has no production identity');
   return platformJwt.signAppIdentityToken({
     appId,
     user: {
@@ -289,7 +300,7 @@ function mintCaptureToken(user, appId, { previewOnly = false } = {}) {
       locale: user.locale ?? null,
     },
     ttl: platformJwt.CAPTURE_TTL,
-    environment: previewOnly || process.env.USERNODE_ENV === 'staging' ? 'preview' : 'production',
+    environment: production ? 'production' : 'preview',
   });
 }
 
@@ -2030,6 +2041,7 @@ async function captureForSession(config, session, app, commitHash, stagingResult
     // clone exchanges it for a local session via middleware/auth.js.
     let captureUser = null;
     let captureToken = '';
+    let prodCaptureToken = '';
     try {
       const { rows } = await pool.query(
         'SELECT id, username, usernode_pubkey FROM users WHERE username = $1',
@@ -2038,6 +2050,11 @@ async function captureForSession(config, session, app, commitHash, stagingResult
       captureUser = rows[0] || null;
       if (captureUser) {
         captureToken = mintCaptureToken(captureUser, app.id, { previewOnly: app.slug === config.selfAppSlug });
+        // The legacy "before" shot visits the production app: a production
+        // identity for that address alone (the preview gets captureToken).
+        if (app.slug !== config.selfAppSlug) {
+          prodCaptureToken = mintCaptureToken(captureUser, app.id, { production: true });
+        }
       } else {
         log.warn('visuals', 'Capture user missing — capturing unauthenticated', {
           sessionId: session.id, username: CAPTURE_USERNAME,
@@ -2183,8 +2200,10 @@ async function captureForSession(config, session, app, commitHash, stagingResult
           beforeUrl = `${prodOrigin}${visitPath}`;
           if (p !== '/' && !isFragmentTarget) beforeFallbackUrl = `${prodOrigin}/`;
         } else {
-          beforeUrl = withToken(`${prodOrigin}${visitPath}`, screenshotToken);
-          if (p !== '/') beforeFallbackUrl = withToken(`${prodOrigin}/`, screenshotToken);
+          // A production identity, never the preview's: each side is
+          // signed in with the identity its own container takes.
+          beforeUrl = withToken(`${prodOrigin}${visitPath}`, prodCaptureToken);
+          if (p !== '/') beforeFallbackUrl = withToken(`${prodOrigin}/`, prodCaptureToken);
         }
       }
       return {

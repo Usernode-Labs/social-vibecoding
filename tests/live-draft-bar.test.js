@@ -232,6 +232,9 @@ test('the messages pane reads the draft on an open thread of theirs, with no bar
   const bar = read(BAR);
   assert.match(bar, /const step = draftPreviewStep\(\{[\s\S]{0,200}paneHere: paneOn\(next\.sessionId\), framed: frameShowsPreview\(\),\s*\}\);/);
   assert.match(bar, /if \(step === 'open'\) openPreview\(next\);\s*else if \(step === 'reload'\) void reloadPreview\(next\.sessionId, next\.app\.slug\);/);
+  // The reloaded draft is framed with a preview identity, never the app's own.
+  assert.match(bar, /await view\._mintToken\(slug, \{ preview: true \}\)/);
+  assert.doesNotMatch(bar, /_mintToken\(slug\)/);
 });
 
 // 24 Nov 2026: a cleared frame's `src` property reads back as Homeroom's own
