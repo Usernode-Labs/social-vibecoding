@@ -1384,8 +1384,12 @@ itself, with plain Playwright and no model (`worker/shots-replay.js`, run by
 say plainly what to do, and it leaves everything else to the model:
 
 - It takes a change only when it has `hints.expectText`, is not `motion`,
-  declares no `hints.setup`, controlled failure or controlled reply, is not
-  `baseState: "not_present"`, and the run is not at device density.
+  declares no controlled failure or controlled reply, and is not
+  `baseState: "not_present"`. A `hints.setup` is followed only where it
+  says nothing needs making ("Nothing to create…", "It needs no click"),
+  that any of a kind will do ("Any public project works"), gives a
+  fallback ("if X is missing…"), or is itself in step words (taken first,
+  on both sides); any other setup leaves the change to the model.
 - It reads a step only in these shapes, naming one plain thing: open or go
   to a `/path`; click, tap, open, select, choose, expand or toggle a name
   (a trailing "button", "link", "tab", "menu item", … narrows it to that
@@ -1394,9 +1398,23 @@ say plainly what to do, and it leaves everything else to the model:
   or look at a name (which must then be on screen). A name with words that place it ("Save in the dialog",
   "the ⋯ on the first row") is not read. One step not read leaves the whole
   change to the model.
+- It also reads the shapes the first live runs declared (9 Dec 2026, kept
+  in `tests/fixtures/shots-replay-declared-2026-12-09.json`): a first step
+  that only restates the start ("Open the title screen", "Open Home",
+  "Open the page while signed out", "Open the Homeroom project's Workshop
+  on a desktop-width window; …"), passed over when every word it names is
+  a word of `startPath` or a word for a page in general and its signed-in
+  or signed-out matches the persona; a scroll to "the X heading", "the
+  section headed X", "past the hero to X", with "so … in view", ", about
+  …" or "near the foot of the page" dropped, or to the bottom; "Wait for
+  the garage to load" (the page settles; the expected words decide) and
+  "Wait 2 seconds" (at most 5); "Press Gas to start the race" (the name is
+  what comes before a purpose verb); and "Watch …" or "Stop with the
+  heading at the top of the screen, so …", which only frame.
 - A name must match exactly one visible control (by role and accessible
-  name, then label, then text), case aside. None within 8 s, or two, leaves
-  the change to the model.
+  name, then label, then text), case aside. None within 5 s, or two, leaves
+  the change to the model. Both sides of a screen run at once, and the
+  first to fail stops the other where it is.
 - The after side must show every `expectText` word, and both sides must end
   on the same path, query and hash. It frames each side on `hints.focusTarget` when
   that is one visible element (and takes the element shot from it), else on
