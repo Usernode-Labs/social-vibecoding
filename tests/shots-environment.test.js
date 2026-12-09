@@ -39,6 +39,19 @@ test('the before side is built as the revision\'s, without a session, so runs on
   await environment.buildRevision(config, { app, session, checkout });
   assert.equal(calls[0].sessionId, null);
   assert.equal(calls[1].sessionId, 42, 'the head is the proposal\'s own');
+  // A joined Job that failed: the shared build is tried once more; a session's is not.
+  calls.length = 0;
+  let failures = 1;
+  runtime.build.mock.mockImplementation(async (_config, params) => {
+    calls.push(params);
+    if (failures-- > 0) throw Object.assign(new Error('joined Job failed'), { buildFailed: true });
+    return { imageRef: 'registry.test/apps/demo@sha256:1', buildRef: 'bk/y' };
+  });
+  const again = await environment.buildRevision(config, { app, session, checkout, shared: true });
+  assert.equal(again.buildRef, 'bk/y');
+  assert.equal(calls.length, 2);
+  failures = 1;
+  await assert.rejects(environment.buildRevision(config, { app, session, checkout }), /joined Job failed/);
   const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/services/shots-environment.js'), 'utf8');
   assert.match(src, /buildRevision\(config, \{ app, session, checkout: baseCheckout, onProgress, shared: true \}\)/);
 });
@@ -52,13 +65,15 @@ test('the before side\'s image is started ahead only on Kubernetes, for a declar
     app, session: { ...declared, shots_detail: null },
   }), { skipped: 'no_declaration' });
   assert.deepEqual(await environment.warmBaseImage({ appRuntime: 'kubernetes' }, {
+    app, session: { ...declared, shots_detail: { intent: { impact: 'none', stories: [] } } },
+  }), { skipped: 'no_declaration' }, 'nothing to shoot, nothing to build');
+  assert.deepEqual(await environment.warmBaseImage({ appRuntime: 'kubernetes' }, {
     app, session: { ...declared, handoff_base_sha: 'main' },
   }), { skipped: 'no_base' });
   assert.equal(build.mock.callCount(), 0);
-  // The preview's build starts it beside its own, and is never failed by it.
+  // The preview's build starts it beside its own, is never failed by it, and never waits for it.
   const staging = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/services/staging.js'), 'utf8');
-  assert.match(staging, /require\('\.\/shots-environment'\)\.warmBaseImage\(config, \{ app, session \}\)\n\s+\.then\(/);
-  assert.match(staging, /await baseWarm;/);
+  assert.match(staging, /\n\s+require\('\.\/shots-environment'\)\.warmBaseImage\(config, \{ app, session \}\)\n\s+\.then\(/);
 });
 
 test('only the Homeroom self-app shots runtime bypasses the server app cap', () => {

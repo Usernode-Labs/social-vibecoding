@@ -333,7 +333,10 @@ async function immutableImageDigest(config, imageRef) {
 // side, a commit of main): it carries no session, so every proposal on the
 // same base, and warmBaseImage before them, names one and the same BuildKit
 // Job. Two runs on one new base then build it once, and a Job warmBaseImage
-// started is joined while it runs, or reused once it has finished.
+// started is joined while it runs, or reused once it has finished. A
+// joined Job that fails fails every build waiting on it, and its waiters
+// delete it: the shared build is tried once more, as a build of its own,
+// so a warm Job's bad luck never fails a run that would have built anyway.
 async function buildRevision(config, {
   app, session, checkout, reuseImageRef = null, onProgress = null, shared = false,
 }) {
@@ -356,7 +359,7 @@ async function buildRevision(config, {
       imageDigest: await docker.imageDigest(dockerImage), reused: true,
     };
   }
-  const built = await applicationRuntime.build(config, {
+  const params = {
     app,
     revision: checkout.sha,
     environment: 'staging',
@@ -364,7 +367,17 @@ async function buildRevision(config, {
     sourceDir: checkout.dir,
     dockerImage,
     onProgress,
-  });
+  };
+  let built;
+  try {
+    built = await applicationRuntime.build(config, params);
+  } catch (err) {
+    if (!shared || applicationRuntime.mode(config) !== 'kubernetes') throw err;
+    log.warn('shots', 'Shared before-side build failed; building it once more', {
+      appId: app.id, revision: checkout.sha, error: err?.message || String(err),
+    });
+    built = await applicationRuntime.build(config, params);
+  }
   return {
     ...built,
     imageDigest: await immutableImageDigest(config, built.imageRef),
@@ -397,7 +410,8 @@ const SHOTS_FALLBACK_UID = 1000;
 // before.
 async function warmBaseImage(config, { app, session }) {
   if (applicationRuntime.mode(config) !== 'kubernetes') return { skipped: 'runtime' };
-  if (!session?.shots_detail?.intent) return { skipped: 'no_declaration' };
+  const intent = session?.shots_detail?.intent;
+  if (!intent || intent.impact === 'none') return { skipped: 'no_declaration' };
   const sha = String(session.handoff_base_sha || '').trim().toLowerCase();
   if (!/^[0-9a-f]{40}$/.test(sha)) return { skipped: 'no_base' };
   const parentDir = await fs.mkdtemp(path.join(os.tmpdir(), `usernode-shots-warm-${session.id}-`));

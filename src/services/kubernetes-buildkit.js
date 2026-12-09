@@ -970,7 +970,17 @@ async function createBuild(config, {
   const starter = starterCache(cfg, runtime, app, { starterTree });
   const starterExport = Boolean(starter && starterTree);
   const inputSecretName = runtime.withSuffix(name, 'input');
-  await require('./kubernetes').waitForBatchPool(config);
+  if (detach) {
+    // A build nobody waits on does not queue for the pool: no room now, no build.
+    try {
+      await require('./kubernetes').waitForBatchPool(config, { waitMs: 0 });
+    } catch (err) {
+      if (!err?.infrastructure) throw err;
+      return { skipped: 'pool_busy' };
+    }
+  } else {
+    await require('./kubernetes').waitForBatchPool(config);
+  }
   const privateRead = require('./project-source').workloadRead(repo.owner, repo.name, { expiresIn: 7200 });
   const cloneUrl = privateRead?.url || await runtime.getCloneUrl(repo.owner, repo.name);
   const body = jobManifest(cfg, runtime, {

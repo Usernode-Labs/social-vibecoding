@@ -1025,6 +1025,22 @@ test('createBuild: a detached build of a revision already built reuses it, and n
   assert.deepEqual(prunedNames(full.state), [], 'nothing is pruned for a build nobody waits on');
 });
 
+test('createBuild: a detached build does not queue for the build pool', async (t) => {
+  const waits = [];
+  t.mock.method(kubernetes, 'waitForBatchPool', async (_config, options) => {
+    waits.push(options);
+    throw Object.assign(new Error('The dedicated build pool is unavailable'), { infrastructure: true });
+  });
+  const { clients, state } = fakeCluster();
+  const result = await buildkit.createBuild(config(), {
+    app, revision, environment: 'staging', sessionId: null, sourceDir: sourceTree(['Dockerfile']), detach: true,
+  }, runtimeWith(clients));
+  assert.deepEqual(result, { skipped: 'pool_busy' });
+  assert.deepEqual(waits, [{ waitMs: 0 }]);
+  assert.equal(state.jobs.length, 0);
+  assert.equal(state.secrets.length, 0, 'no clone credential is written for a build that does not start');
+});
+
 test('kubernetes.createBuild: a detached build goes to the lane or nowhere, never to kpack', async () => {
   const kpackCreated = [];
   const custom = {

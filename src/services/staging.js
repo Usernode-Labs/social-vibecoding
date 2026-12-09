@@ -535,8 +535,10 @@ async function buildAndDeployStagingInner(config, session, app, commitHash, { at
     // The before side of the shots this head is built for, its image started
     // beside this one's on the BuildKit lane and not waited for
     // (shots-environment.warmBaseImage). Its own checkout, never the
-    // preview's failure.
-    const baseWarm = require('./shots-environment').warmBaseImage(config, { app, session })
+    // preview's failure, and never awaited: the preview does not wait on a
+    // guess. What it starts lives on the cluster (a Job), and a restart
+    // only loses the log line below.
+    require('./shots-environment').warmBaseImage(config, { app, session })
       .then((warmed) => {
         if (warmed?.pending || warmed?.reused) {
           log.info('staging', 'Shots base image started ahead', {
@@ -566,7 +568,6 @@ async function buildAndDeployStagingInner(config, session, app, commitHash, { at
       // The twin reads the tree once, as it starts; then the checkout goes.
       if (twinWork) await twinWork.archived.catch(() => {});
       await docker.execFileAsync('rm', ['-rf', cloneDir]).catch(() => {});
-      await baseWarm;
     }
     // The clone says which server it was made on (the preview server when
     // STAGING_DB_ADMIN_URL names one). The container keeps this URL for its
