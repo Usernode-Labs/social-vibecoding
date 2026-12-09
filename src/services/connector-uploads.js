@@ -336,11 +336,13 @@ async function takeImage(pool, { userId, uploadId, field }) {
   const taken = await takeUpload(pool, { userId, uploadId, kind: 'screenshot', field });
   if (!taken.ok) return taken;
   const { rows } = await pool.query(
-    `SELECT data FROM issue_screenshots
+    `SELECT data, object_key FROM issue_screenshots
       WHERE id = $1 AND user_id = $2 AND issue_number IS NULL`,
     [taken.mediaId, userId]
   );
-  const data = rows && rows[0] && Buffer.isBuffer(rows[0].data) ? rows[0].data : null;
+  const row = rows && rows[0];
+  const media = require('./media-store');
+  const data = row ? await media.rowBytes(row.object_key ? media.getStore() : null, row) : null;
   if (!data) {
     return fail('upload_not_found', `Upload ${taken.uploadId}'s picture is gone. Ask prepare_upload for a new command and send it again.`);
   }
