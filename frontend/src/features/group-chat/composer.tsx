@@ -42,6 +42,7 @@ import { useMessages } from '../../lib/i18n/react';
 import { useStoreState } from '../../lib/use-store-state';
 import {
   composerStore,
+  waitingPlanPost,
   type ComposerScope,
   type ComposerSlot,
   type QuoteChipView,
@@ -198,6 +199,11 @@ export function ChatComposer({ scope, slug, thread = null, placeholder, above, s
   const slot = useComposerSlot(scope);
   const draftScope = chatScopeKey(slug, thread);
   carryOldChatDraft(slug, thread, draftScope, scope === 'general');
+  // 8 Dec 2026: a reply staged on Homeroom bot's waiting plan is input on
+  // it (./composer-store.ts waitingPlanPost), and the box says so.
+  const plan = useStoreState(waitingPlanPost).postId;
+  const staged = scope === 'thread' && slot.quote && plan != null ? controller()?.replyDraft : null;
+  const onPlan = !!staged && staged.source === 'message' && Number(staged.refMsgId) === plan;
   shown[scope] = draftScope;
   // The refs `#` offers are read when somebody first types `#`, not when a
   // chat is merely shown; their arrival draws the list.
@@ -206,7 +212,7 @@ export function ChatComposer({ scope, slug, thread = null, placeholder, above, s
   const place: ComposerPlace = {
     scope: draftScope,
     inThread: scope === 'thread',
-    placeholder,
+    placeholder: onPlan ? t('chat:group.composer.planInput') : placeholder,
     label: scope === 'thread' ? t('chat:group.composer.page.reply') : placeholder,
     // A topic's channel is a channel: it formats as Messages' channels do.
     formatting: scope === 'general',

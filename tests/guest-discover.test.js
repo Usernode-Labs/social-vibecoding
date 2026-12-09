@@ -187,7 +187,7 @@ test('every card opens its project\'s page, no card is locked, and each project 
   for (const slug of ['todo-list', 'fresh-one', 'game-corner']) {
     const card = itemOf(html, slug);
     assert.equal((card.match(/<a /g) || []).length, 1, `${slug}: one link`);
-    assert.match(card, new RegExp(`<a href="/app/${slug}" class="[^"]+" data-guest-card-link=""`));
+    assert.match(card, new RegExp(`<a href="/app/${slug}" [^>]*data-guest-card-link=""`));
   }
   assert.doesNotMatch(html, /href="#app\//, 'no card links by fragment');
   assert.doesNotMatch(html, /<a [^>]*>(?:(?!<\/a>).)*<a /, 'no link inside a link');
@@ -232,10 +232,13 @@ test('a card says who it is and this week in words: its icon, its name over the 
   // Featured's card: its cover, then the icon and the name over the members, its sentence and its week.
   assert.match(busy, /<a href="\/app\/busy" class="home-h-fname" data-guest-card-link="">Busy<\/a><small class="home-h-row-sub">87 members<\/small>/);
   assert.match(busy, /<span class="home-h-live" data-home-h-live="">6 changes live this week<\/span>/);
-  // A row of More apps: the name over its week, and Open, which is the row's link drawn as a word.
+  // A card of More apps (round 1, #7528): the landing's community card, its
+  // name the one link, its week in words at its foot, and no Open pill.
   const quiet = itemOf(html, 'quiet');
-  assert.match(quiet, /data-guest-card-link="">Quiet<\/a><span class="home-h-row-sub">4 active this week<\/span>/);
-  assert.match(quiet, /<span class="home-h-open" aria-hidden="true">Open<\/span>/);
+  assert.match(quiet, /<article data-guest-card="quiet"/);
+  assert.match(quiet, /class="cm-card-name[^"]*">Quiet<\/a>/);
+  assert.match(quiet, /<span class="cm-card-week" data-cm-week=""><span class="cm-week-in"><span>4 active this week<\/span><\/span><\/span>/);
+  assert.doesNotMatch(quiet, /home-h-open|>Open</);
   // Votes and what changed lately are the project page's, not a card's.
   for (const slug of ['busy', 'some', 'quiet']) {
     const words = text(itemOf(html, slug));
@@ -243,12 +246,14 @@ test('a card says who it is and this week in words: its icon, its name over the 
   }
 });
 
-test('Featured is a sideways row with its arrows, More apps a sheet of rows eight to a page', () => {
+test('Featured is a sideways row with its arrows, More apps a grid of the landing\'s cards eight to a page, with no Build a new app row (#7528)', () => {
   const html = renderComponent(DISCOVER, 'GuestDiscover', discoverProps());
   assert.match(html, /<ul class="home-h-rail" data-home-join-lead="2" aria-label="Featured">/);
   assert.match(html, /data-home-h-prev=""/);
   assert.match(html, /data-home-h-next=""/);
-  assert.match(html, /<ul class="home-h-list" data-home-h-list="">/);
+  assert.match(html, /<ul class="cm-grid home-h-grid" data-cm-grid="join" data-home-h-list="">/);
+  assert.doesNotMatch(html, /data-home-h-make|Build a new app/, 'the Build a new app row is gone');
+  assert.match(html, /<h2[^>]*>(?:(?!<\/h2>).)*Discover more apps/, 'the heading reads Discover more apps');
   assert.equal(loadTsx('frontend/src/features/home/open-apps.tsx').OPEN_PAGE, 8);
   // Its aside (the people, then Most active) is under More apps on a phone;
   // from 860px the menu holds them and app.css hides it there.

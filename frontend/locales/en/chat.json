@@ -47,6 +47,10 @@
     "text": "Reply",
     "description": "Accessible name of the reply box at the foot of a request's or a change's page, where the person writes a reply to it. A noun: the reply being written."
   },
+  "group.composer.planInput": {
+    "text": "Give input on the plan…",
+    "description": "Placeholder of the reply box on a request's page while the reply quotes Homeroom bot's plan (after Give input on the plan): the bot reads the reply as a change to the plan."
+  },
   "group.composer.page.send": {
     "text": "Send",
     "description": "Tooltip and accessible name of the round arrow button beside the reply box at the foot of a request's or a change's page: sends the reply the person typed. A verb."

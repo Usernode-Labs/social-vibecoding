@@ -7089,6 +7089,9 @@ async function reconcileRevision({ config, pool, session, app, issueNumber, deps
 
 const CHECKS_ROW_SQL = `SELECT cs.id, cs.app_id, cs.linked_issues, cs.check_state, cs.checks_commit_sha,
             cs.reviewed_head_sha, cs.test_results, cs.shots_state, cs.shots_detail, cs.pr_diagram, a.slug, a.name, a.repo_url,
+            cs.integration_block_reasons,
+            -- GitHub's failed required checks (rules/bot-readiness.ts githubFailing).
+            ${require('./integration').HELD_FINDINGS_SQL} AS github_findings,
             EXISTS (
               SELECT 1 FROM homeroom_bot_runs r
                WHERE r.proposal_session_id = cs.id

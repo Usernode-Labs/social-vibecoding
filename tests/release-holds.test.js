@@ -222,28 +222,32 @@ test('the admins are told once, never the author, and only for a change up for a
   assert.deepEqual(none, { notified: 0 }, 'already told, or not up for a vote: nothing is sent');
 });
 
-test('a change that is only told about says so in the bell row and the mail', async () => {
+test('a change that is only told about is queued for the daily digest, not mailed at once', async () => {
   const mails = [];
+  const queued = [];
   const db = pool([
     [/UPDATE release_holds rh SET notified_at = NOW\(\)/, (params, sql) => {
       assert.match(sql, /due\.status IN \('waiting', 'notice'\)/, 'a notice is claimed like a hold');
       assert.match(sql, /ORDER BY \(due\.status = 'waiting'\) DESC/, 'a hold first, when a change has both');
-      return { rows: [{ id: 8, rules: ['unread'], status: 'notice', session_id: params[0], author_id: 5, app_id: 2, app_slug: 'calc', app_name: 'Calc', title: 'Add a search field' }] };
+      return { rows: [{ id: 8, rules: ['unread'], status: 'notice', head_sha: 'a'.repeat(40), session_id: params[0], author_id: 5, app_id: 2, app_slug: 'calc', app_name: 'Calc', title: 'Add a search field' }] };
     }],
     [/INSERT INTO notifications/, (params) => {
       assert.equal(params[3], 'notice:unread', 'the detail says it is a notice');
       return { rows: [{ id: 100, user_id: 8 }] };
     }],
-    [/SELECT id, email, locale FROM users/, { rows: [{ id: 8, email: 'a@example.com', locale: null }] }],
-    [/SELECT username FROM users/, { rows: [{ username: 'maya' }] }],
+    [/INSERT INTO release_notice_mail_items/, (params, sql) => {
+      assert.match(sql, /ON CONFLICT \(user_id, session_id, head_sha\) DO NOTHING/, 'one row per admin per version');
+      queued.push(params);
+      return { rows: [], rowCount: 1 };
+    }],
   ]);
   const out = await holds.notifyIfDue({
     pool: db, sessionId: 21,
     deps: { notifications: { hydrateAndPush: async () => {} }, sendMail: async (_config, mail) => { mails.push(mail); } },
   });
   assert.deepEqual(out, { notified: 1 });
-  assert.equal(mails[0].held, false);
-  assert.deepEqual(mails[0].reasons, ['It could not be read in full']);
+  assert.deepEqual(mails, [], 'a notice no longer mails one change at a time');
+  assert.deepEqual(queued, [[[8], 21, 2, 'a'.repeat(40), ['unread']]], 'the told admin waits for the daily digest');
   assert.equal(holds.NOTICE_DETAIL, 'notice:');
 });
 

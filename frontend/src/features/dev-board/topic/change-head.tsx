@@ -60,7 +60,7 @@ import { useInlineImageViewer } from '../../image-viewer/image-viewer';
 import { ActionButton, ChangeTag, TitleContent, TitleEditButton, VoteButton, isVoteSpec } from '../card/dev-card';
 import type { ActionSpec, DevCardModel, StatusPillState, TitleSpec } from '../card/model';
 import { ThreadHeadCard } from './thread-head';
-import type { ChangeGateView, ChangeMergeView, ChangeThreadView, ChangeUpstreamView, FixChecksView, TopicBody } from './model';
+import type { ChangeGateView, ChangeMergeView, ChangeThreadView, ChangeUpstreamView, FixChecksView, GithubFailedCheck, TopicBody } from './model';
 import { shortDate } from '../../../lib/timestamp';
 import { changeRail, leadRow, type RailOpen } from './rail-model';
 import type { Standing } from '../../../lib/work-state';
@@ -355,10 +355,12 @@ function VoteCloses({ closes, id }: { closes: ClosesRequest[]; id: number | null
  * own words until then), and offers its author Fix it with the re-run
  * beside it (`fix`, `rerun`).
  */
-export function GateCard({ which, g, action, rerun = null, id, closes = [], line = false }: {
+export function GateCard({ which, g, action, rerun = null, id, closes = [], line = false, found = null }: {
   which: 'votes' | 'testing' | 'merge'; g: ChangeGateView; action: ReactNode; rerun?: ReactNode; id: number | null; closes?: ClosesRequest[];
   /** #6615: one of the pair's one-line rows, drawn in the strip that floats under the sheet's header. */
   line?: boolean;
+  /** The merge card's list of what GitHub's failed checks found (GithubFoundList). */
+  found?: ReactNode;
 }): ReactNode {
   const t = useMessages('project');
   const open = () => (window as any).AppView?.openTechnicalDetails?.(id, 'checks');
@@ -425,6 +427,7 @@ export function GateCard({ which, g, action, rerun = null, id, closes = [], line
           ))}
         </div>
       ) : null}
+      {found}
       {/* #6225: what a yes would close, under the tally. */}
       {which === 'votes' && closes.length ? <VoteCloses closes={closes} id={id} /> : null}
       {why ? (
@@ -532,7 +535,41 @@ export function MergeCard({ g, id, line = false }: { g: ChangeMergeView; id: num
     tone: long ? 'warn' : g.tone,
     note,
   };
-  return <GateCard which="merge" g={shown} action={null} id={id} line={line} />;
+  const found = !line && g.checks?.length ? <GithubFoundList checks={g.checks} /> : null;
+  return <GateCard which="merge" g={shown} action={null} id={id} line={line} found={found} />;
+}
+
+/**
+ * What GitHub's failed required checks found on the held head, one check a
+ * row: its name (a link to its run on GitHub), then its findings in its own
+ * words ("Node.js: tar@7.5.24: CVE-2026-140241 (fix 8.0.0)"), how many more
+ * it reported, or the step it stopped at when it said nothing. Before this,
+ * the card said only that they failed, and the reason was in GitHub's
+ * Actions logs, which most members cannot open.
+ */
+export function GithubFoundList({ checks }: { checks: GithubFailedCheck[] }): ReactNode {
+  const t = useMessages('project');
+  return (
+    <div className="dev-change-gate-found" data-change-github-found="">
+      <p className="dev-change-gate-found-head">{t('project:topic.change.gate.merge.foundHead')}</p>
+      <ul>
+        {checks.map((check) => (
+          <li key={check.name} data-change-github-check={check.name}>
+            {check.url
+              ? <a className="dev-change-gate-link" href={check.url} target="_blank" rel="noopener noreferrer">{check.name}</a>
+              : <span>{check.name}</span>}
+            {check.findings.map((text) => <code key={text}>{text}</code>)}
+            {check.more > 0
+              ? <span className="dev-change-gate-found-more">{t(check.more === 1 ? 'project:topic.change.gate.merge.foundMore_one' : 'project:topic.change.gate.merge.foundMore_other', { count: check.more })}</span>
+              : null}
+            {!check.findings.length && check.step
+              ? <span className="dev-change-gate-found-more">{t('project:topic.change.gate.merge.foundStep', { step: check.step })}</span>
+              : null}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 /**
@@ -896,8 +933,14 @@ export function phaseOf(v: ChangeThreadView): ChangePhase {
   return changePhase({ status: v.status ? { key: v.status.key, label: v.status.label } : null, votes: v.votes, testing: v.testing, merge: v.merge || null });
 }
 
-export function ChangeFoot({ id, card, v, page, ballot = false, tail = null, float = false, row = null }: {
+export function ChangeFoot({ id, card, v, page, ballot = false, tail = null, float = false, row = null, mirror = null }: {
   id: number | null; card: DevCardModel; v: ChangeThreadView; page: string; ballot?: boolean;
+  /**
+   * 8 Dec 2026: on a request's page with one change, where its discussion
+   * ends (`#gc-thread-next`): the foot is drawn again there (./thread-card.tsx
+   * `ThreadFoot` `mirror`).
+   */
+  mirror?: Element | null;
   /**
    * On a request's page with one change: the REQUEST's stored row, which
    * words the foot's headline and line in place of the change's own row
@@ -964,6 +1007,7 @@ export function ChangeFoot({ id, card, v, page, ballot = false, tail = null, flo
       busy={foot.key === 'testing'}
       extra={tail}
       float={floating}
+      mirror={mirror}
     >
       {tests ? (
         <button type="button" className="gc-vote-btn" data-thread-foot-see="checks" onClick={() => see('checks')}>

@@ -1120,8 +1120,8 @@
     "description": "Accessible name of the remove badge on an app a visitor pinned on this device. {{app}} is the app's name."
   },
   "open.heading": {
-    "text": "Open apps",
-    "description": "Heading of Home's Open apps section (version H, the signed-in Home's directory of public communities), over the kind chips, the Featured row and the list."
+    "text": "Discover more apps",
+    "description": "Heading of the section of public communities at the foot of Home, signed in and signed out, over the kind chips, the Featured row of picture cards and the More apps grid. It read 'Open apps' before."
   },
   "open.sort.week": {
     "text": "Most built this week",
@@ -1175,17 +1175,9 @@
     "text": "Show everything",
     "description": "Link after 'Nothing matches that yet.' in Home's Open apps section (version H, the signed-in Home's directory of public communities): clears the chosen kind."
   },
-  "open.open": {
-    "text": "Open",
-    "description": "Pill at the end of each row of the list in Home's Open apps section (version H, the signed-in Home's directory of public communities): the row opens the community's page."
-  },
   "open.make": {
     "text": "Build a new app",
-    "description": "Last row of the list in Home's Open apps section (version H, the signed-in Home's directory of public communities): opens 'What do you want to make?'."
-  },
-  "open.makeSub": {
-    "text": "Start it, and a community grows around it",
-    "description": "Second line of the 'Build a new app' row in Home's Open apps section (version H, the signed-in Home's directory of public communities)."
+    "description": "Button under the motto in the signed-in Home's footer, for anyone who may make an app: opens 'What do you want to make?'."
   },
   "open.pages": {
     "text": "Pages",

@@ -134,7 +134,7 @@ test('a request with one change says it once: the card\'s summary covers the cha
   const changes = read(CHANGES);
   // The card's summary, written from the request and its change, is the one summary.
   assert.match(head, /const covers = !editing && summary\?\.basis === 'change';/);
-  assert.match(head, /useMemo\(\(\) => \(\{ card: true, page, covers, row \}\), \[page, covers, row\]\)/);
+  assert.match(head, /useMemo\(\(\) => \(\{ card: true, page, covers, row, next \}\), \[page, covers, row, next\]\)/);
   assert.match(changes, /covered=\{thread\.card && sole && !!thread\.covers\}/);
   assert.match(changes, /const summary = covered \? '' : view\?\.body\.summaryHtml \|\| '';/);
   assert.equal(message('project:topic.card.summaryByBotChange'), 'Summary by Homeroom bot, from the request and its change.');
@@ -270,7 +270,7 @@ test('the card keeps to itself: the menu on its first line, a reason where a pic
   // A request's foot does not repeat the timeline's note, nor show a button that only says the bot is busy.
   const request = read(REQUEST);
   assert.match(request, /const repeats = !!said2 && !!noted && \(noted\.includes\(said2\) \|\| said2\.includes\(noted\)\);/);
-  assert.match(request, /const a = s\.action && !\(s\.action\.disabled && foot\?\.busy\) \? s\.action : null;/);
+  assert.match(request, /const a = !mirrorOnly && s\.action && !\(s\.action\.disabled && foot\?\.busy\) \? s\.action : null;/);
   // The timeline's notes have three tones, and older steps show their day only.
   assert.match(css, /\.dev-rail-note\[data-rail-note="plain"\] \{ background: var\(--rail-note-plain, /);
   assert.match(css, /\.dev-rail-note\[data-rail-note="bad"\] \{ background: var\(--rail-bad-tint\); \}/);
@@ -384,7 +384,7 @@ test('both heads draw the card, and keep Votes, Testing and the progress card in
   // A lone change under a request draws the same foot, over the same pair.
   const changes = read(CHANGES);
   assert.match(changes, /const lone = thread\.card && !ballot;/);
-  assert.match(changes, /\{lone && view && item\.state !== 'underway' && hasCards\(item\)\s*\? <ChangeFoot id=\{item\.id\} card=\{view\.card\} v=\{view\.v\} page=\{thread\.page\} tail=\{tail\} row=\{row\} \/> : null\}/);
+  assert.match(changes, /\{lone && view && item\.state !== 'underway' && hasCards\(item\)\s*\? <ChangeFoot id=\{item\.id\} card=\{view\.card\} v=\{view\.v\} page=\{thread\.page\} tail=\{tail\} row=\{row\} mirror=\{mirror\} \/> : null\}/);
 });
 
 test('the layer: over the card, × on its right, Escape and the dimmed card close it', () => {

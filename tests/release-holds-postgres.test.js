@@ -141,8 +141,13 @@ test('a held change against the full schema', async (t) => {
   assert.equal((await holds.forSessions(pool, [big])).has(big), false, 'nor does the card');
   const sameNotice = await holds.apply(pool, { sessionId: big, appId, commitHash: 'f'.repeat(40), rules: ['unread'] });
   assert.deepEqual([sameNotice.id, sameNotice.opened], [noticed.id, false], 'one notice per change');
+  const mailsBeforeNotice = mails.length;
   assert.deepEqual(await holds.notifyIfDue({ pool, sessionId: big, deps }), { notified: 2 });
   assert.deepEqual(await holds.notifyIfDue({ pool, sessionId: big, deps }), { notified: 0 }, 'told once');
+  assert.equal(mails.length, mailsBeforeNotice, 'a notice waits for the daily digest, it is not mailed at once');
+  const queued = (await pool.query(
+    `SELECT user_id FROM release_notice_mail_items WHERE session_id = $1 ORDER BY user_id`, [big])).rows;
+  assert.deepEqual(queued.map((r) => r.user_id), [boss, chief], 'one queue row per told admin');
   // The same version read again tells nobody; a new one that is still not
   // read in full does, since being told of one says nothing about the next.
   await holds.apply(pool, { sessionId: big, appId, commitHash: 'f'.repeat(40), rules: ['unread'] });
@@ -152,7 +157,10 @@ test('a held change against the full schema', async (t) => {
   const told = (await pool.query(
     `SELECT DISTINCT detail FROM notifications WHERE kind = 'release_hold' AND session_id = $1`, [big])).rows;
   assert.deepEqual(told, [{ detail: 'notice:unread' }]);
-  assert.equal(mails[mails.length - 1].held, false);
+  assert.equal(mails.length, mailsBeforeNotice, 'no notice went out as its own email');
+  assert.equal((await pool.query(
+    `SELECT COUNT(*)::int AS n FROM release_notice_mail_items WHERE session_id = $1`, [big])).rows[0].n, 4,
+  'each new version queues one item per admin');
   assert.equal((await holds.listForAdmin(pool, { viewerId: boss })).history.find((h) => h.sessionId === big).outcome, 'notice',
     'the console lists it as told, never as waiting');
   // An admin's no on it is an ordinary vote: nothing is declined or closed.

@@ -1378,10 +1378,10 @@
       "expectText": "New community"
     },
     {
-      "name": "One Home (#6361): Home's last section is Open apps (version H; Communities to join before), after Pinned apps, and Home draws no Discover lane, no continue card and no list of the viewer's communities",
+      "name": "One Home (#6361): Home's last section is Discover more apps (Open apps until #7528; Communities to join before), after Pinned apps, and Home draws no Discover lane, no continue card and no list of the viewer's communities",
       "path": "/?demo=1",
       "expectSelector": "#home-body:not(:has(#home-discover-section)):not(:has(#home-continue-card)) #home-apps-section ~ #home-communities-section[hidden] ~ #home-join-section:not([hidden]) > h2.home-area-label",
-      "expectText": "Open apps"
+      "expectText": "Discover more apps"
     },
     {
       "name": "The launcher grid shows two rows by default, with a way to the rest",
@@ -1417,10 +1417,10 @@
       "expectSelector": "#app-list .app-card:not(:has(.users-badge)):not(:has(.status-dot))"
     },
     {
-      "name": "#apps, Discover's old address, opens Home on its Open apps (One Home, #6361: the directory is Home's; version H names it Open apps)",
+      "name": "#apps, Discover's old address, opens Home on its Discover more apps (One Home, #6361: the directory is Home's; named so since #7528)",
       "path": "/#apps",
       "expectSelector": "#home-screen:not(.hidden) #home-body #home-join-section:not([hidden]):not(:has([data-home-join],[data-guest-card-footer])) > h2.home-area-label",
-      "expectText": "Open apps"
+      "expectText": "Discover more apps"
     },
     {
       "name": "Admins get a Featured apps console section",
@@ -4785,14 +4785,17 @@
       ]
     },
     {
-      "name": "The decision sits under the plan: a request whose plan waits has Change something and Build it directly under the plan's card, and the card's foot no longer carries them",
+      "name": "A request's page reads like a private thread: its head card draws the five steps with Plan the current one, and the plan that waits is Homeroom bot's post where the discussion ends, with Give input on the plan and Build it under it, while the card's foot offers See the plan and draws no plan of its own",
       "path": "/app/staging-demo-plan-waiting/dev/issues/9122",
-      "expectSelector": "#gc-thread-head .dev-request-root:not(:has(.dev-thread-foot [data-thread-foot-build])) .dev-request-plan[data-request-plan=\"open\"]:not(:has([data-bot-plan-build])) > [data-request-plan-acts] > [data-thread-foot-revise] + [data-thread-foot-build]",
+      "expectSelector": ".dev-request:has(#gc-thread-bar .dev-thread-head-steps[data-request-steps=\"plan\"] .thread-change-step[data-step-key=\"plan\"][data-state=\"now\"]):has(#gc-thread-head .dev-request-root .dev-thread-foot [data-thread-foot-see-plan]):not(:has(#gc-thread-head .dev-request-plan)) #gc-thread-next > [data-request-plan-post] .dev-request-plan[data-request-plan=\"open\"]:not(:has([data-bot-plan-build])) > [data-request-plan-acts] > [data-thread-foot-revise] + [data-thread-foot-build]",
       "expectText": "Build it",
       "id": "request-plan-foot",
       "impact": [
         "frontend/src/features/dev-board/topic/request-plan.tsx",
         "frontend/src/features/dev-board/topic/request-head.tsx",
+        "frontend/src/features/dev-board/topic/request-steps.ts",
+        "frontend/src/features/dev-board/topic/thread-card.tsx",
+        "frontend/src/features/group-chat/thread-shell.tsx",
         "frontend/src/features/messages/bot-plan-view.tsx"
       ]
     },

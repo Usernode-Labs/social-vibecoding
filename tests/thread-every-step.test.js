@@ -245,6 +245,13 @@ test('the plan card: the request and its plan, with the buttons the plan allows'
   const filed = card({ planOffer: PLAN_OFFER, status: 'closed', outcome: { state: 'filed', issueNumber: 12, text: 'Filed as request #12. I am building it now.' } });
   assert.doesNotMatch(filed, /data-plan-offer="/);
   assert.match(filed, /data-plan-state="filed"/);
+
+  // 8 Dec 2026 (#7527): the filed plan card keeps its own settled line; the
+  // explainer with the link lives on the request's new card (messages-bot-track.test.js).
+  assert.match(filed, /data-bot-outcome="filed"/);
+  assert.ok(filed.includes('Filed as request #12.'), 'the settled line says what it became');
+  assert.doesNotMatch(filed, /data-plan-offer-request/);
+  assert.doesNotMatch(filed, /was created and Homeroom bot is working on it/, 'the explainer is on the request\'s card');
   const replaced = card({ planOffer: PLAN_OFFER, status: 'closed', replaced: true });
   assert.ok(replaced.includes(`<p class="bot-plan-replaced" data-bot-plan-offer="" data-plan-state="replaced">${message('messages:planOffer.replaced')}</p>`));
   assert.doesNotMatch(replaced, /bot-plan-title/);
@@ -581,6 +588,18 @@ test('the thread page mounts every part, for the reader\'s own private thread al
   const exits = index.slice(index.indexOf('exits={('), index.indexOf('foot={(', index.indexOf('exits={(')));
   assert.doesNotMatch(exits, /ThreadChanges/, 'not in the head');
   assert.match(index, /<ThreadChanges changes=\{privateWhere\?\.changes\} className="thread-changes-loose" \/>/);
+  // 8 Dec 2026 (#7529): with changes going the opening part is the one held,
+  // and the distance from its top to its lines is written for the CSS.
+  // #7538: once the change cards are drawn their rows are held instead, so
+  // the opening part is not held while they are.
+  assert.match(index, /const postHeld = showChanges && !changeCardsOn;/,
+    'not while a change card is drawn');
+  assert.match(index, /data-thread-page-post="" data-thread-post-held=\{postHeld \? '' : undefined\}/,
+    'only a thread with changes going, and no change card, is held');
+  assert.match(index, /post\.style\.setProperty\('--thread-post-lead', `\$\{Math\.max\(0, lead\)\}px`\);/,
+    'the opening message above the lines is held above them, so it scrolls away');
+  assert.match(index, /typeof ResizeObserver === 'function' \? new ResizeObserver\(read\)/,
+    'read again when it changes height');
   assert.match(index, /\{privateMine \? <DraftChangesCard draft=\{liveDraft\} \/> : null\}/,
     'the card is drawn where it always was');
   assert.match(index, /<DraftThreadContext\.Provider value=\{rootId\}>/,
@@ -610,6 +629,22 @@ test('the thread page mounts every part, for the reader\'s own private thread al
   assert.match(block, /\.dev-thread-card > \.thread-changes:first-child \{ display: flex;/, 'a thread from New chat: the lines lead the card');
   assert.doesNotMatch(block, /\[data-thread-head-tight\]|\.messages-thread-header > \.thread-changes/, 'nothing of them is held in the head');
   assert.match(block, /\.thread-changes\.thread-changes-loose \{[^}]*max-height:/, 'beside the chat they stand loose, at most a third of a phone');
+  // 8 Dec 2026 (#7529): with changes going, the opening part is held under
+  // the head card while the replies scroll behind it, opaque, and its top is
+  // held as far up as the opening message above the lines is tall. With the
+  // keyboard up it scrolls again, and its lines are capped.
+  assert.match(block, /\[data-thread-page-post\]\[data-thread-post-held\] \{\n\s*position: sticky;\n\s*top: calc\(0px - var\(--thread-post-lead, 0px\)\);\n\s*z-index: 1;\n\s*background: var\(--thread-card-solid\);/,
+    'the lines hold under the head, opaque over the replies');
+  assert.match(block, /html:is\(\.un-kb, \.platform-kb-open\):root [^{]*\[data-thread-page-post\]\[data-thread-post-held\] \{ position: static; \}/,
+    'with the keyboard up they scroll again, so the box keeps its room');
+  assert.match(block, /\[data-thread-page-post\]\[data-thread-post-held\] \.thread-changes-list \{ max-height: 40dvh; \}/,
+    'a long list of lines scrolls inside itself');
+  // #7538: not while a change card is in the thread: its held row is the one
+  // tracker under the head then, so all three rules leave that thread alone.
+  assert.equal(block.split(':not(:has(.thread-change-card))').length - 1, 3,
+    'the held opening part excludes a thread with change cards');
+  assert.match(block, /dev-private-thread:has\(\.dev-thread-card\):not\(:has\(\.thread-change-card\)\) [^{]*\[data-thread-page-post\]\[data-thread-post-held\] \{\n\s*position: sticky;/,
+    'the sticky rule is the scoped one');
   // Every box in the discussion card has its edge: the bot's cards are filled
   // with the card's own white there, so each takes the hairline.
   assert.match(block, /\.dev-private-thread \.messages-message :is\(\[data-bot-ready\], \[data-bot-live\], \.messages-object-card, \.messages-attachment, \.messages-pending-object\) \{\n\s*box-shadow: inset 0 0 0 1px var\(--app-sheet-line\);/);

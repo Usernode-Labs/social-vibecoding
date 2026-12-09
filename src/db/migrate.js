@@ -465,6 +465,7 @@ const STAGING_SEEDS = Object.freeze([
   // while its own required checks finish, so the change page has the Merging
   // card to show. A fresh copy never meets it: GitHub has to refuse a merge.
   stagingSeed('seedStagingGithubChecksHold', async (pool, config) => { await seedStagingGithubChecksHold(pool); }),
+  stagingSeed('seedStagingGithubChecksFailing', async (pool) => { await seedStagingGithubChecksFailing(pool); }),
   // The admin limits area's shots: the bot's credit under its warning line,
   // so a full admin's Notifications sheet has a row to show.
   stagingSeed('seedStagingPlatformLimit', async (pool, config) => { await seedStagingPlatformLimit(pool); }),
@@ -17764,6 +17765,151 @@ async function seedStagingGithubChecksHold(pool) {
   }
 }
 
+// The same change as seedStagingGithubChecksHold, held because GitHub's
+// required checks FAILED, with what they found kept on the proposal
+// machine's refusal record: the Merging card lists each failed check, its
+// finding, how many more, and the step one stopped at. Its own row and id,
+// so both cards are on every staging copy.
+async function seedStagingGithubChecksFailing(pool) {
+  if (process.env.USERNODE_ENV !== 'staging') return;
+  const SESSION_ID = 999_999_970;
+  const BRANCH = 'staging-fixture/github-checks-failing';
+  const tx = await pool.connect();
+  try {
+    await tx.query('BEGIN');
+    const app = (await tx.query(
+      'SELECT id FROM apps WHERE self_hosted = TRUE ORDER BY id ASC LIMIT 1'
+    )).rows[0];
+    if (!app) {
+      await tx.query('ROLLBACK');
+      log.warn('db', 'Staging GitHub-checks-failing fixture skipped: self-app row missing');
+      return seedSkipped('no self-hosted project');
+    }
+    const appId = app.id;
+    await tx.query(
+      `INSERT INTO users (username, password, is_synthetic, display_name)
+       VALUES ('homeroom_bot', 'staging-demo-not-a-login', TRUE, 'Homeroom bot')
+       ON CONFLICT (username) DO UPDATE SET is_synthetic = TRUE`,
+    );
+    const botId = (await tx.query(
+      "SELECT id FROM users WHERE username = 'homeroom_bot' AND is_synthetic = TRUE LIMIT 1",
+    )).rows[0]?.id;
+    if (!botId) {
+      await tx.query('ROLLBACK');
+      return seedSkipped('no Homeroom bot user');
+    }
+    // Read before the session insert, so an id another fixture owns is left
+    // alone rather than read as this one.
+    const taken = (await tx.query('SELECT branch_name FROM chat_sessions WHERE id = $1', [SESSION_ID])).rows[0];
+    if (taken && taken.branch_name !== BRANCH) {
+      await tx.query('ROLLBACK');
+      log.warn('db', 'Staging GitHub-checks-failing fixture id is taken', { sessionId: SESSION_ID });
+      return;
+    }
+    const prNumber = 900190;
+    const title = '[staging fixture] A change whose GitHub checks found a vulnerable package';
+    // Not a 40-character hex sha on purpose: the preview machine builds every
+    // promoted change with a real head, and this fixture has no branch to
+    // build. Every read that compares it to the row compares the same string.
+    const head = 'staging-fixture-failing-head';
+    if (!taken) {
+      await tx.query(
+        `INSERT INTO chat_sessions
+           (id, app_id, user_id, branch_name, session_title, pr_title, pr_number, pr_url,
+            status, promoted_at, reviewed_head_sha, check_state, check_phase,
+            checks_commit_sha, checks_checked_at, test_results,
+            integration_head_sha, integration_main_sha, integration_merges_clean,
+            merge_conflict_state, behind_main, votes_required, approval_epoch,
+            pr_summary_md, created_at, last_activity_at)
+         VALUES
+           ($1::int, $2::int, $3::int, $4::text, $5::text, $5::text, $6::int,
+            'https://github.com/example/example/pull/' || $6::int,
+            'promoted', NOW() - INTERVAL '2 hours', $7::text, 'passing', 'done',
+            $7::text, NOW() - INTERVAL '2 minutes', '[]'::jsonb,
+            $7::text, $7::text, TRUE, 'clean', 0, 1, 0,
+            'Staging demo: obviously fake. Homeroom built it and its checks passed, but GitHub''s required checks failed on a made-up vulnerable package, so GitHub refuses the merge.',
+            NOW() - INTERVAL '3 hours', NOW() - INTERVAL '2 minutes')`,
+        [SESSION_ID, appId, botId, BRANCH, title, prNumber, head],
+      );
+    } else {
+      // Keep the fixture in the state it is for on every boot where neither
+      // workflow machine holds the row yet: once the proposal machine holds
+      // it, its status and promotion are the machine's to move, and once the
+      // preview machine holds it, the checks' verdict is its own. A seed that
+      // wrote either would be a second writer of a column only src/workflow/
+      // may write. The instance's own record below still resets the wait, so
+      // the times keep counting on a copy that has been up a while.
+      await tx.query(
+        `UPDATE chat_sessions
+            SET status = 'promoted', pr_number = $2, pr_title = $3, pr_url = $4,
+                reviewed_head_sha = $5, check_state = 'passing', check_phase = 'done',
+                checks_commit_sha = $5, checks_checked_at = NOW() - INTERVAL '2 minutes',
+                integration_head_sha = $5, integration_main_sha = $5,
+                integration_merges_clean = TRUE, merge_conflict_state = 'clean', behind_main = 0,
+                integration_block_reasons = '["github_checks_failing"]'::jsonb,
+                votes_required = 1, promoted_at = NOW() - INTERVAL '2 hours',
+                last_activity_at = NOW() - INTERVAL '2 minutes'
+          WHERE id = $1
+            AND NOT wf_holds('proposal', 'session:' || id)
+            AND NOT wf_holds('preview', 'session:' || id)`,
+        [SESSION_ID, prNumber, title, `https://github.com/example/example/pull/${prNumber}`, head],
+      );
+    }
+    await tx.query(
+      `UPDATE chat_sessions
+          SET integration_block_reasons = '["github_checks_failing"]'::jsonb
+        WHERE id = $1`,
+      [SESSION_ID],
+    );
+    // The yeses an approved change has: other members, never the bot itself.
+    await tx.query(
+      `INSERT INTO pr_votes (session_id, user_id, vote, approval_epoch, created_at)
+       SELECT $1::int, u.id, 'yes', 0, NOW() - INTERVAL '1 hour'
+         FROM (SELECT id FROM users
+                WHERE is_synthetic = FALSE AND COALESCE(admin_readonly, FALSE) = FALSE
+                ORDER BY is_admin DESC, id ASC LIMIT 3) u
+       ON CONFLICT (session_id, user_id) DO NOTHING`,
+      [SESSION_ID],
+    );
+    // The refusal the proposal machine wrote when GitHub held the merge: its
+    // instance carries the times the card counts, and is what the merge queue
+    // reads to know it may not ask again until `retryAt`. Ten minutes keeps
+    // it held while the shots are taken, and the queue tries again after.
+    await tx.query("SELECT set_config('app.wf_writer', 'transition', true)");
+    await tx.query(
+      `INSERT INTO wf_instances (machine, key, app_id, state, data, version, machine_version)
+       VALUES ('proposal', $1::text, $2::int, 'in_review', jsonb_build_object(
+                 'sessionId', $3::int, 'appId', $2::int, 'imported', false,
+                 'slot', 'none', 'n', 1, 'attempt', NULL, 'sync', NULL,
+                 'claim', jsonb_build_object('n', 1, 'at', NOW() - INTERVAL '3 minutes'),
+                 'refused', jsonb_build_object(
+                   'head', $4::text, 'main', NULL, 'kind', 'blocked', 'checks', 'failing',
+                   'at', NOW() - INTERVAL '2 minutes',
+                   'retryAt', NOW() + INTERVAL '10 minutes',
+                   'since', NOW() - INTERVAL '40 minutes', 'tries', 3, 'botTold', true,
+                   -- What the failed required checks found (services/github-check-findings.js):
+                   -- made up, with no link, so nothing here points at a real run.
+                   'findings', $5::jsonb)), 0, 6)
+       ON CONFLICT (machine, key) DO UPDATE
+         SET state = EXCLUDED.state, data = EXCLUDED.data,
+             version = wf_instances.version + 1, machine_version = EXCLUDED.machine_version,
+             updated_at = NOW()`,
+      [`session:${SESSION_ID}`, appId, SESSION_ID, head, JSON.stringify([
+        { name: 'Build and scan platform', conclusion: 'failure', url: null,
+          findings: ['Node.js: example-package@1.2.3: CVE-0000-00000 (fix 1.2.4), a staging demo'], more: 1, step: null },
+        { name: 'Security merge gate', conclusion: 'failure', url: null, findings: [], more: 0, step: 'Decide' },
+      ])],
+    );
+    await tx.query('COMMIT');
+    log.info('db', 'Staging GitHub-checks-failing fixture seeded', { appId, sessionId: SESSION_ID, prNumber });
+  } catch (err) {
+    await tx.query('ROLLBACK');
+    log.warn('db', 'Staging GitHub-checks-failing seeding failed', { message: err.message });
+  } finally {
+    tx.release();
+  }
+}
+
 // Community-voted priority + assigned-person votes on the staging
 // my-open-PR fixture proposal, so a prod-cloned staging preview shows the
 // chips backed by REAL topic_attribute_votes rows — a clear winner, more
@@ -21261,6 +21407,7 @@ module.exports = {
   seedStagingBotFixesPlatform,
   // #6563: the approved change GitHub is holding, the Merging card's shot.
   seedStagingGithubChecksHold,
+  seedStagingGithubChecksFailing,
   seedStagingPlatformLimit,
   seedStagingBotProjectNotification,
   seedStagingBotAllowanceWarning,

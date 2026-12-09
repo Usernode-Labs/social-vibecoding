@@ -400,6 +400,8 @@ export function normalizeBotMeta(input: unknown): { homeroomBot: HomeroomBotMeta
       ...(normalizeLiveWork(pick(bot, 'liveWork')) ? { liveWork: normalizeLiveWork(pick(bot, 'liveWork'))! } : {}),
       // 4 Dec 2026: a fixed line's code, worded in the reader's language (./bot-words.ts).
       ...(normalizeLineWords(pick(bot, 'words')) ? { words: normalizeLineWords(pick(bot, 'words'))! } : {}),
+      // 8 Dec 2026 (#7527): a request's new card in its private thread, filed from there (./bot-track.tsx).
+      ...(normalizeFiledCard(pick(bot, 'filedCard')) ? { filedCard: normalizeFiledCard(pick(bot, 'filedCard'))! } : {}),
       // 4 Dec 2026 (one thread, every step): the request and its plan in one card, and words that pressed a button.
       ...(normalizePlanOffer(pick(bot, 'planOffer')) ? { planOffer: normalizePlanOffer(pick(bot, 'planOffer'))! } : {}),
       ...(normalizePressed(pick(bot, 'pressed')) ? { pressed: normalizePressed(pick(bot, 'pressed'))! } : {}),
@@ -472,6 +474,11 @@ export function normalizeBotOutcome(input: unknown): BotOutcome | null {
     ...(kind ? { kind } : {}), ...(issueNumber ? { issueNumber } : {}), ...(next ? { filedNext: next } : {}),
     ...(line ? { words: line } : {}),
   };
+}
+
+/** 8 Dec 2026 (#7527): a filed request's new card as the server marks it (homeroom-bot-activity.js sendCard), or null. */
+export function normalizeFiledCard(input: unknown): 'builds' | 'waits' | null {
+  return input === 'builds' || input === 'waits' ? input : null;
 }
 
 /** 18 Nov 2026: the request a reply started work on, as the server stores it (homeroom-bot-mayor.js liveWorkOf), or null. */

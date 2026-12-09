@@ -545,7 +545,7 @@ async function notifyIfDue({ config = null, pool, sessionId, deps = {} } = {}) {
                         ORDER BY (due.status = 'waiting') DESC, due.id LIMIT 1)
           AND rh.notified_at IS NULL
           AND cs.id = rh.session_id AND cs.status = 'promoted'
-      RETURNING rh.id, rh.rules, rh.status, cs.id AS session_id, cs.user_id AS author_id, cs.app_id,
+      RETURNING rh.id, rh.rules, rh.status, rh.head_sha, cs.id AS session_id, cs.user_id AS author_id, cs.app_id,
                 a.slug AS app_slug, a.name AS app_name,
                 COALESCE(NULLIF(cs.pr_title, ''), NULLIF(cs.session_title, ''), 'A change') AS title`,
       [sessionId]);
@@ -575,7 +575,14 @@ async function notifyIfDue({ config = null, pool, sessionId, deps = {} } = {}) {
     await Promise.all(created.map((row) => notifications.hydrateAndPush(pool, row)))
       .catch((err) => log.warn('release-holds', 'Pushing the hold to the bell failed', { sessionId, err: err.message }));
 
-    await mailAdmins({ config, pool, hold, rules: hold.rules, held, adminIds: created.map((r) => r.user_id), deps });
+    if (held) {
+      // A held change still asks at once: its yes is owed today.
+      await mailAdmins({ config, pool, hold, rules: hold.rules, held, adminIds: created.map((r) => r.user_id), deps });
+    } else {
+      // A change the admins are only told about waits for the daily digest
+      // (services/release-notice-digest.js): one queue row per told admin.
+      await queueNotices(pool, { hold, adminIds: created.map((r) => r.user_id) });
+    }
     log.info('release-holds', held ? 'Admins asked to approve a held change' : 'Admins told about a change that is not held',
       { sessionId, admins: created.length });
     return { notified: created.length };
@@ -583,6 +590,21 @@ async function notifyIfDue({ config = null, pool, sessionId, deps = {} } = {}) {
     log.warn('release-holds', 'Could not tell the admins about a hold', { sessionId, err: err.message });
     return { notified: 0 };
   }
+}
+
+// #7526: a notice is told of in one daily email, not one mail per change. The
+// bell rows were just written; each told admin gets a queue row, and the
+// digest gathers them. The unique key makes the same version one row.
+async function queueNotices(pool, { hold, adminIds }) {
+  const ids = [...new Set((adminIds || []).map(Number).filter((n) => Number.isInteger(n) && n > 0))];
+  if (!ids.length) return 0;
+  const { rowCount } = await pool.query(
+    `INSERT INTO release_notice_mail_items (user_id, session_id, app_id, head_sha, rules)
+     SELECT admin_id, $2, $3, $4, $5::text[]
+       FROM unnest($1::int[]) AS admin_id
+     ON CONFLICT (user_id, session_id, head_sha) DO NOTHING`,
+    [ids, hold.session_id, hold.app_id, hold.head_sha == null ? '' : String(hold.head_sha).toLowerCase(), hold.rules]);
+  return rowCount || 0;
 }
 
 function changeUrl(slug, sessionId) {
@@ -794,6 +816,6 @@ module.exports = {
   addedByFile, tripped, cleanRules, ruleWords, reasonWords, holds, capabilitiesAdded, capabilitiesOf,
   tagsOf, valuesOf, peopleKept, personKind,
   heldSql, approvedSql, gateFor, forSessions,
-  evaluate, apply, notifyIfDue, sweep, onVote, listForAdmin, changeUrl,
+  evaluate, apply, notifyIfDue, queueNotices, sweep, onVote, listForAdmin, changeUrl,
   _resetCache,
 };

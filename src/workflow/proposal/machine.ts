@@ -223,7 +223,11 @@ export interface Data {
   // across the repeat refusals of one head (`at` is the last try), so the
   // page can say how long it has waited and call an unusually long one out.
   // `tries` (T1.7): how many times this head has been held so far.
-  refused?: { head: string | null; main: string | null; kind: string; at?: string; retryAt?: string | null; checks?: GithubChecks | null; since?: string; tries?: number } | null;
+  refused?: { head: string | null; main: string | null; kind: string; at?: string; retryAt?: string | null; checks?: GithubChecks | null; since?: string; tries?: number;
+    // What GitHub's failed required checks found (services/github-check-findings.js).
+    findings?: GithubFinding[];
+    // The bot's change was told its GitHub checks fail on this head (GithubChecksFailed).
+    botTold?: boolean } | null;
   // #6546: GitHub's required checks failed on this approved change and it was
   // brought up to date with main so they run again on today's main: once per
   // approval epoch (a clean sync keeps the votes, so the epoch stays), so a
@@ -319,6 +323,19 @@ export const SYNC_REASONS: ReadonlySet<string> = new Set([
 ]);
 // #6546: what GitHub's required status checks said when it refused a merge.
 export type GithubChecks = 'pending' | 'failing';
+// What one failed required check found on the held head
+// (services/github-check-findings.js readFindings): its name, a link to its
+// run, its first findings in its own words, how many more, and its failed
+// step when it left no finding.
+export type GithubFinding = { name: string; conclusion?: string; url?: string | null; findings: string[]; more?: number; step?: string | null };
+// Pure: the first failed check and its first finding in one line, for the
+// stuck line and the bot's hand-off; null when nothing was read.
+export function findingsLine(findings: GithubFinding[] | null | undefined): string | null {
+  const first = (Array.isArray(findings) ? findings : []).find((f) => f && f.name);
+  if (!first) return null;
+  const why = (first.findings && first.findings[0]) || (first.step ? `failed at "${first.step}"` : null);
+  return why ? `${first.name}: ${why}` : first.name;
+}
 // The sync for an approved change whose required GitHub checks failed: their
 // run tested the pull request against the main it was opened on, and a merge
 // of today's main pushes a head GitHub checks again (githubChecksSyncNow).
@@ -1197,17 +1214,32 @@ function attempted(s: Live, e: Event<any>, f: Facts, ctx: TransitionContext, dep
       // across its repeat refusals), then held until it or main moves.
       const tries = retryAt ? (heldBefore ? (Number(s.data.refused!.tries) || 1) + 1 : 1) : undefined;
       const stuck = !!retryAt && Number(tries) >= MAX_HELD_TRIES;
+      // What the failed checks found: this refusal's read, else the one an
+      // earlier refusal of this same head made (a read can fail on its own).
+      const read: GithubFinding[] = checks === 'failing' && Array.isArray(r?.githubFindings) ? r.githubFindings : [];
+      const findings: GithubFinding[] = checks !== 'failing' ? []
+        : read.length ? read
+          : (s.data.refused && s.data.refused.head === f.row!.head && Array.isArray(s.data.refused.findings) ? s.data.refused.findings : []);
+      const found = findingsLine(findings);
       if (retryAt) {
         const reason = kind === 'github_busy' ? 'github_busy'
           : checks ? (failedAgain ? 'github_checks_failing' : 'github_checks')
             : 'github_refused';
         writes.push({ type: 'mergeHeld', sessionId: s.data.sessionId, reason, ...(stuck ? { also: 'github_stuck' } : {}) });
       }
+      // GitHub's required checks fail on this head, not for want of a sync
+      // with main, and Homeroom read what they found: the bot's change is
+      // handed back to the bot for a fix round, once per head (its change
+      // machine decides; rules/bot-readiness.ts githubFailing). A change of
+      // anybody else's writes nothing.
+      const toldBefore = !!(s.data.refused && s.data.refused.head === f.row!.head && s.data.refused.botTold);
+      const tellBot = failedAgain && findings.length > 0 && !stuck;
+      if (tellBot && !toldBefore) writes.push(toBotChange(s.data.sessionId, 'GithubChecksFailed', { head: f.row!.head ?? null }));
       if (stuck) {
         retryAt = null;
         const owner = f.row!.userId ? `<@${f.row!.userId}>` : 'Its author';
         const what = checks === 'pending' ? 'its required checks on GitHub never finished'
-          : checks === 'failing' ? 'its required checks on GitHub keep failing'
+          : checks === 'failing' ? (found ? `its required checks on GitHub keep failing (${found})` : 'its required checks on GitHub keep failing')
             : kind === 'github_busy' ? 'GitHub stayed busy' : 'GitHub kept refusing it';
         writes.push(line(e, s.data, `${prLabel(f.row!)} is approved, but it could not go live: ${what} after ${tries} tries. `
           + `${owner}: Homeroom stops asking until the change or main moves.`));
@@ -1223,7 +1255,8 @@ function attempted(s: Live, e: Event<any>, f: Facts, ctx: TransitionContext, dep
         push: { mergeFailed: true, resolving: kind === 'conflict' },
         refused: kind === 'base_moved' ? null : {
           head: f.row!.head, main: f.row!.integrationMain, kind, at: ctx.now.toISOString(), retryAt, checks,
-          ...(since ? { since } : {}), ...(tries ? { tries } : {}),
+          ...(since ? { since } : {}), ...(tries ? { tries } : {}), ...(findings.length ? { findings } : {}),
+          ...(tellBot || toldBefore ? { botTold: true } : {}),
         },
       });
       return checks === 'failing' ? githubChecksSyncNow(out, f, ctx) : out;

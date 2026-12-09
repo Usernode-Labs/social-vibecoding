@@ -212,6 +212,7 @@ test('the plan card, from Here is what I would build to its request, against the
     assert.deepEqual(await changesOf(ada, searchRoot), [{
       key: `plan:${searchCard.id}`, kind: 'plan', title: 'Add a search box', app: { slug: 'note-board', name: 'Note board' },
       step: 'plan', turn: 'you', busy: false, actionId: Number(searchCard.id),
+      startId: Number(searchCard.message_id), // #7529: its card in the thread is drawn at the plan
     }]);
     assert.deepEqual(await threadChanges.changesFor(pool, { user: ola, rootId: searchRoot }), [], 'never somebody else\'s');
     const quiet = await privateThreads.stateOf(pool, { user: ada, rootId: searchRoot, bot, changes: false });
@@ -295,6 +296,7 @@ test('the plan card, from Here is what I would build to its request, against the
     assert.deepEqual(await changesOf(ada, searchRoot), [{
       key: `request:note-board#${posted}`, kind: 'request', title: 'Add a search box', app: { slug: 'note-board', name: 'Note board' },
       step: 'plan', turn: 'posted', busy: false, number: posted, href: `#app/note-board/dev/issues/${posted}`, actionId: Number(searchCard.id),
+      startId: Number(searchCard.message_id),
     }]);
     assert.match(
       mayor.planHistoryLine({ card: { ...row, app_name: 'Note board' }, meta }),

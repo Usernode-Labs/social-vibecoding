@@ -79,3 +79,61 @@ test('the component draws the window, narrow first, wide from 480px', () => {
   assert.match(SOURCE, /pageWindow\(pages, at, wide \? 1 : 0\)/, 'the window follows the width');
   assert.match(SOURCE, /className="home-h-page-gap" aria-hidden="true"/, 'the gap is not a button and is hidden from screen readers');
 });
+
+// The Discover heading's sort pill was cut off at a phone's right edge
+// (#7539): the heading and the pill could neither shrink nor wrap. Under
+// 768px the row now wraps, the pill keeps its size and moves to the line's
+// end, and the heading takes the signed-out Home's phone size.
+function narrowBlocks() {
+  const out = [];
+  const re = /@media\s*\(max-width:\s*767\.98px\)\s*\{/g;
+  let m;
+  while ((m = re.exec(CSS))) {
+    let i = re.lastIndex;
+    let depth = 1;
+    for (; i < CSS.length && depth > 0; i++) {
+      if (CSS[i] === '{') depth += 1;
+      else if (CSS[i] === '}') depth -= 1;
+    }
+    out.push(CSS.slice(m.index, i));
+  }
+  return out;
+}
+
+function bodyOf(block, selector) {
+  for (const rule of block.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (rule[1].includes(selector)) return rule[2];
+  }
+  return null;
+}
+
+test('the Discover heading wraps its sort on a phone instead of cutting it (#7539)', () => {
+  const blocks = narrowBlocks();
+  const wrap = blocks.find((block) => block.includes('#home-screen #home-join-section > .home-area-label {'));
+  assert.ok(wrap, 'a max-width: 767.98px block sets the Discover heading row');
+
+  const label = bodyOf(wrap, '#home-join-section > .home-area-label');
+  assert.ok(label, 'the heading row is drawn');
+  assert.match(label, /flex-wrap:\s*wrap/, 'the heading row wraps');
+
+  const tools = bodyOf(wrap, '.home-h-tools');
+  assert.ok(tools, 'the sort tools are drawn');
+  assert.match(tools, /flex:\s*none/, 'the sort keeps its size');
+  assert.match(tools, /margin-inline-start:\s*auto/, 'the sort sits at the heading line\'s end');
+
+  const heading = bodyOf(wrap, '> span:first-child');
+  assert.ok(heading, 'the heading words are drawn');
+  assert.match(heading, /font-size:\s*1\.6875rem/, 'the phone heading matches the signed-out Home');
+
+  // Nothing on the signed-in Home hides the sort or lets it be squeezed.
+  for (const rule of CSS.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const selector = rule[1];
+    if (!/#home-screen/.test(selector)) continue;
+    if (!/(\.home-h-tools|\[data-home-join-sort-box\])/.test(selector)) continue;
+    const body = rule[2];
+    assert.doesNotMatch(body, /display:\s*none/, `the sort is never hidden: ${selector.trim()}`);
+    const shrink = body.match(/flex-shrink:\s*(\d+(?:\.\d+)?)/);
+    assert.ok(!shrink || Number(shrink[1]) === 0, `the sort is never squeezed: ${selector.trim()}`);
+    assert.doesNotMatch(body, /flex:\s*[1-9]/, `the sort never grows over the heading: ${selector.trim()}`);
+  }
+});

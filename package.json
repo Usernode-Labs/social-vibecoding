@@ -48,7 +48,7 @@
     "@octokit/app": "^15.1.2",
     "@octokit/rest": "^22.0.1",
     "acorn": "8.19.0",
-    "bcrypt": "^5.1.1",
+    "bcrypt": "^6.0.0",
     "bech32": "^2.0.0",
     "compression": "^1.8.2",
     "cookie-parser": "^1.4.7",
@@ -74,13 +74,10 @@
   },
   "overrides": {
     "postcss-selector-parser": "7.1.7",
-    "@mapbox/node-pre-gyp": {
-      "tar": "7.5.22"
-    },
     "decode-uri-component": "$decode-uri-component",
     "websocket-driver": "0.8.3"
   },
   "allowScripts": {
-    "bcrypt@5.1.1": true
+    "bcrypt@6.0.0": true
   }
 }

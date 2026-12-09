@@ -391,12 +391,14 @@ export interface BotActivityCardViewProps {
   loaded?: boolean;
   failed?: boolean;
   onRetry?: () => void;
+  /** 8 Dec 2026 (#7527): a quiet line at its foot, for the card a filing made (./bot-track.tsx FiledCardLine). */
+  foot?: ReactNode;
   /** For a test: the moment elapsed time is counted to. */
   now?: Date;
 }
 
 /** One card, from what was read: a pure render, so a test can draw every state. */
-export function BotActivityCardView({ meta, card, loaded = false, failed = false, onRetry, now }: BotActivityCardViewProps) {
+export function BotActivityCardView({ meta, card, loaded = false, failed = false, onRetry, foot = null, now }: BotActivityCardViewProps) {
   const t = useMessages('messages');
   // A merge of Homeroom itself going live counts down to its release.
   const release = card && card.state === 'done' && card.outcome === 'going_live' ? card.release || null : null;
@@ -505,6 +507,7 @@ export function BotActivityCardView({ meta, card, loaded = false, failed = false
         </div>
       </div>
       {links.length ? <div className="flex flex-wrap gap-2">{links}</div> : null}
+      {foot}
     </div>
   );
 }
@@ -530,7 +533,7 @@ function useNow(active: boolean): Date {
  * waiting for its state, so neither the first read nor a new card's flashes
  * the words.
  */
-export function BotActivityCard({ message, words = null }: { message: ConversationMessage; words?: ReactNode }) {
+export function BotActivityCard({ message, words = null, foot = null }: { message: ConversationMessage; words?: ReactNode; foot?: ReactNode }) {
   // Subscribed: the card's title is read from the catalog as it renders.
   useMessages('messages');
   const snap = useBotActivity();
@@ -549,7 +552,7 @@ export function BotActivityCard({ message, words = null }: { message: Conversati
   }, [known, snap.loaded, drawnAt]);
   const meta = message.metadata?.homeroomBot;
   if (!meta) return null;
-  if (known === 'none' && words) return <>{words}</>;
+  if (known === 'none' && words) return <>{words}{foot}</>;
   return (
     <BotActivityCardView
       meta={meta}
@@ -557,6 +560,7 @@ export function BotActivityCard({ message, words = null }: { message: Conversati
       loaded={known === 'none'}
       failed={known === 'failed'}
       onRetry={() => { void loadBotActivity(); }}
+      foot={foot}
       now={now}
     />
   );

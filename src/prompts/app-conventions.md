@@ -599,7 +599,13 @@ serve at once while a release rolls out.
 
   Values are JSON, every entry has a time to live (`ttlMs`, at most a
   day), and all of them are gone at a restart, so they are never the only
-  copy of anything. `cached` takes `scope: 'user'` for an answer that
+  copy of anything. Two copies of the server can also answer at once for a
+  short while, each with its own values: while a release rolls out, and
+  briefly after the copy serving the app fails. Then a rate limit can allow
+  up to twice its number and a `setIfAbsent` lock can be taken twice, so a
+  payment, a seat, a vote or anything else that must happen exactly once is
+  decided in the database, in a transaction, never by a lock kept here.
+  `cached` takes `scope: 'user'` for an answer that
   differs per person, and `onWrite: 'keep'` for an outside service's answer,
   which the app's own writes do not change. The other operations are
   `get`, `set`, `del`, `incr`, `setIfAbsent` and `list(prefix)`. It is

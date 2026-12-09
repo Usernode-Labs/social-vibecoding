@@ -66,3 +66,13 @@ export interface ComposerState {
 export const EMPTY_COMPOSER: ComposerState = { general: EMPTY_SLOT, thread: EMPTY_SLOT };
 
 export const composerStore = createStore<ComposerState>(EMPTY_COMPOSER);
+
+/**
+ * 8 Dec 2026: Homeroom bot's post of the plan that waits for Build it on the
+ * request page being shown (dev-board/topic/request-plan.tsx PlanPost). A
+ * reply staged on that post is input on the plan, which the bot reads as a
+ * change to it, so the thread's box says so in its placeholder
+ * (./composer.tsx). A plain reply is not heard by the bot on a request's
+ * page, so the box says nothing of the plan otherwise.
+ */
+export const waitingPlanPost = createStore<{ postId: number | null }>({ postId: null });

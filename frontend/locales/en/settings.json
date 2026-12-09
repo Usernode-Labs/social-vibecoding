@@ -4263,6 +4263,14 @@
     "text": "When something you asked for is ready, news about people you invited, and projects you joined opening, if no phone of yours gets the notification.",
     "description": "Small line under the \"Activity emails\" switch in Settings > Privacy: which emails it covers."
   },
+  "privacy.contact.adminAlertEmail.label": {
+    "text": "Admin alerts by email",
+    "description": "Switch in Settings > Privacy > Email & texts, shown only to full administrators: whether Homeroom emails one daily list of changes that were not read in full, keep people's data or ask for a device capability. On by default."
+  },
+  "privacy.contact.adminAlertEmail.help": {
+    "text": "One email a day listing changes that were not read in full, keep people's data or ask for a device capability. The bell still shows each one.",
+    "description": "Small line under the \"Admin alerts by email\" switch in Settings > Privacy: what the daily email lists, and that the bell still shows every change."
+  },
   "privacy.contact.marketingSms.label": {
     "text": "Homeroom news by text",
     "description": "Switch in Settings > Privacy > Email & texts: whether Homeroom may send product news by text message to the account's verified phone number. Off until the person turns it on."

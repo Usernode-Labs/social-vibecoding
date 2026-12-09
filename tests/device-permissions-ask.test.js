@@ -100,16 +100,16 @@ test('a change that only asks for the camera is a notice carrying its name; one 
   assert.match(waiting.sql, /ON CONFLICT \(session_id\) WHERE status = 'waiting'/);
 });
 
-test('the notice names the project and the capability in the bell row\'s detail and the mail', async () => {
+test('the notice names the project and the capability in the bell row, and waits for the daily digest', async () => {
   const mails = [];
   let detail = null;
+  let queued = null;
   const db = pool([
     [/UPDATE release_holds rh SET notified_at = NOW\(\)/, (params) => ({
-      rows: [{ id: 8, rules: ['capability', 'capability:camera'], status: 'notice', session_id: params[0], author_id: 5, app_id: 2, app_slug: 'stylist', app_name: 'Stylist', title: 'Open a live camera view' }],
+      rows: [{ id: 8, rules: ['capability', 'capability:camera'], status: 'notice', head_sha: 'a'.repeat(40), session_id: params[0], author_id: 5, app_id: 2, app_slug: 'stylist', app_name: 'Stylist', title: 'Open a live camera view' }],
     })],
     [/INSERT INTO notifications/, (params) => { detail = params[3]; return { rows: [{ id: 100, user_id: 8 }] }; }],
-    [/SELECT id, email, locale FROM users/, { rows: [{ id: 8, email: 'a@example.com', locale: null }] }],
-    [/SELECT username FROM users/, { rows: [{ username: 'homeroom_bot' }] }],
+    [/INSERT INTO release_notice_mail_items/, (params) => { queued = params; return { rows: [], rowCount: 1 }; }],
   ]);
   const out = await holds.notifyIfDue({
     pool: db, sessionId: 40,
@@ -117,10 +117,8 @@ test('the notice names the project and the capability in the bell row\'s detail 
   });
   assert.deepEqual(out, { notified: 1 });
   assert.equal(detail, 'notice:capability|capability:camera', 'what it asks for, as tags after the rules');
-  assert.equal(mails[0].held, false);
-  assert.equal(mails[0].asks, true);
-  assert.equal(mails[0].unread, false);
-  assert.deepEqual(mails[0].reasons, ['It now asks to see and record video from your camera']);
+  assert.deepEqual(mails, [], 'no email per change: the digest gathers these');
+  assert.deepEqual(queued, [[8], 40, 2, 'a'.repeat(40), ['capability', 'capability:camera']]);
 });
 
 test('the mail says why a change that is not held is told about, and still reads a notice from before', () => {

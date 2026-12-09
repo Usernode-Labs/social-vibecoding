@@ -21,6 +21,12 @@
 // Sign-in codes and other service texts and emails need no opt-in and are
 // not touched here.
 //
+// #7526 adds one choice, not a consent: admin_alert_email, "Admin alerts by
+// email", the daily list of changes flagged to full admins
+// (services/release-notice-digest.js). Only a full admin reads or changes it,
+// it is on until they say otherwise, and no contact_consent_events row is
+// written for it: it is a service alert about the platform, not consent.
+//
 // Every answer that changes something is also written to
 // contact_consent_events, the proof of consent: the channel, yes or no, where
 // it was given (the sign-up form or Settings), the wording version the person
@@ -53,7 +59,8 @@ function maskPhone(phone) {
 
 async function accountRow(pool, userId) {
   const { rows } = await pool.query(
-    `SELECT u.email, u.email_confirmed, u.marketing_email, u.activity_email,
+    `SELECT u.email, u.email_confirmed, u.marketing_email, u.activity_email, u.admin_alert_email,
+            (u.is_admin = TRUE AND u.admin_readonly = FALSE) AS full_admin,
             p.phone_e164
        FROM users u
        LEFT JOIN user_phone_identities p ON p.user_id = u.id
@@ -85,6 +92,8 @@ async function read(pool, userId) {
   return {
     marketingEmail: row.marketing_email === true,
     activityEmail: row.activity_email !== false,
+    // #7526: only a full admin sees this switch; null for everyone else.
+    adminAlertEmail: row.full_admin ? row.admin_alert_email !== false : null,
     marketingSms: await smsOptedIn(pool, row.phone_e164),
     email: !!(row.email && row.email_confirmed),
     phone: maskPhone(row.phone_e164),
@@ -125,6 +134,18 @@ async function update(pool, userId, changes, { source = 'settings' } = {}) {
   if (typeof changes.activityEmail === 'boolean' && changes.activityEmail !== (row.activity_email !== false)) {
     await pool.query('UPDATE users SET activity_email = $1 WHERE id = $2', [changes.activityEmail, Number(userId)]);
     await recordEvent(pool, { userId, channel: 'activity_email', granted: changes.activityEmail, source, email });
+  }
+
+  // #7526: the daily admin alerts. It is a service alert, not consent, so no
+  // contact_consent_events row is written (that table's channel CHECK would
+  // refuse it anyway). Only a full admin may change it.
+  if (typeof changes.adminAlertEmail === 'boolean') {
+    if (!row.full_admin) {
+      throw new ContactPreferencesError('not_admin', 'Only full admins can change admin alerts.', 403);
+    }
+    if (changes.adminAlertEmail !== (row.admin_alert_email !== false)) {
+      await pool.query('UPDATE users SET admin_alert_email = $1 WHERE id = $2', [changes.adminAlertEmail, Number(userId)]);
+    }
   }
 
   if (typeof changes.marketingSms === 'boolean') {
