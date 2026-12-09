@@ -2,10 +2,20 @@
 
 const crypto = require('node:crypto');
 
-// Engagement and delivery reports are opt-in. Codes and recovery links
-// must never acquire pixels or redirects when new templates are added.
-const TRACKED_KINDS = new Set(['build_ready', 'invite_activity', 'waitlist_released', 'project_invite', 'waitlist_reminder', 'waitlist_reminder_last']);
-function isTracked(kind) { return TRACKED_KINDS.has(kind); }
+// Which kinds the engagement report measures is each action's own `tracked`
+// (./actions.js), never a list kept here: a list by hand missed every drip
+// email. Codes and recovery links say `tracked: false`, so they never acquire
+// pixels or redirects. Read when first asked, because ./actions.js reaches
+// this module through ./tracking.js.
+let trackedSet = null;
+function trackedKindsSet() {
+  if (!trackedSet) {
+    const { ACTIONS } = require('./actions');
+    trackedSet = new Set(Object.keys(ACTIONS).filter((kind) => ACTIONS[kind].tracked === true));
+  }
+  return trackedSet;
+}
+function isTracked(kind) { return trackedKindsSet().has(kind); }
 function messageId() { return crypto.randomBytes(24).toString('hex'); }
 
 async function suppression(pool, recipient) {
@@ -151,4 +161,4 @@ async function ingestBrevo(pool, event, now = Date.now()) {
   return 'recorded';
 }
 
-module.exports = { trackedKinds: () => [...TRACKED_KINDS], isTracked, messageId, suppression, verifyResend, ingestResend, ingestBrevo, normalizeBrevoMessageId };
+module.exports = { trackedKinds: () => [...trackedKindsSet()], isTracked, messageId, suppression, verifyResend, ingestResend, ingestBrevo, normalizeBrevoMessageId };

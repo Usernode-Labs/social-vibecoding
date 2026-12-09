@@ -26,6 +26,15 @@
 // `replyTo()` the address a reply goes to (a transport passes it on as its
 // provider takes one: transports/).
 //
+// `tracked`, on every action, says whether a send of it is measured in Admin >
+// Email delivery's engagement report: an open pixel, followed links and an
+// attributed unsubscribe (./tracking.js, ./events.js trackedKinds). Every action
+// says it, true or false, and tests/mail-tracked-kinds.test.js fails on one that
+// does not: a mail with an unsubscribe link (every mail sent unasked: the drip,
+// activity, reminders) is tracked, and a mail that carries a code or is an
+// admin's alert is not. A kind listed by hand once went stale, and a month of
+// the drip's sends never reached the report (Dec 2026).
+//
 // `codeWords` marks the actions whose `values()` build words from the email
 // catalog. A send asks for the reader's translator only for these, and only when
 // their template is translated, so a login code never waits on that read.
@@ -259,6 +268,7 @@ const TEAM = 'The Homeroom team, the sender Homeroom uses today';
 
 const codeAction = (label, expiry) => ({
   label,
+  tracked: false,
   placeholders: { code: text(`The six-digit code, valid ${expiry}`, SECRET) },
   required: BOTH('code'),
   englishOnly: false,
@@ -289,6 +299,7 @@ const ACTIONS = {
 
   waitlist_joined: {
     label: 'Waitlist welcome',
+    tracked: false,
     placeholders: {
       code: text('Six-digit verification code, valid for 15 minutes', SECRET),
       hasCode: flag('True when the mail carries a verification code', 'code'),
@@ -308,6 +319,7 @@ const ACTIONS = {
 
   waitlist_code: {
     label: 'Waitlist confirmation or status code',
+    tracked: false,
     placeholders: {
       code: text('Six-digit code, valid for 15 minutes', SECRET),
       hasCode: flag('False when no code could be made and the mail only points to the status page', 'code'),
@@ -333,6 +345,7 @@ const ACTIONS = {
 
   waitlist_released: {
     label: 'Waitlist release',
+    tracked: true,
     placeholders: {
       url: link('The button: signs the person in or starts their account'),
       hasAccount: flag('True when the person already has an account'),
@@ -377,6 +390,7 @@ const ACTIONS = {
 
   waitlist_reminder: {
     label: 'Waitlist reminder',
+    tracked: true,
     placeholders: REMINDER_PLACEHOLDERS,
     required: BOTH('url', 'unsubscribeUrl'),
     englishOnly: false,
@@ -393,6 +407,7 @@ const ACTIONS = {
 
   waitlist_reminder_last: {
     label: 'Waitlist last reminder',
+    tracked: true,
     placeholders: REMINDER_PLACEHOLDERS,
     required: BOTH('url'),
     englishOnly: false,
@@ -409,6 +424,7 @@ const ACTIONS = {
 
   password_reset: {
     label: 'Password reset',
+    tracked: false,
     placeholders: { url: link('The reset link, valid for 30 minutes') },
     required: BOTH('url'),
     englishOnly: false,
@@ -419,6 +435,7 @@ const ACTIONS = {
 
   admin_test: {
     label: 'Admin test email',
+    tracked: false,
     placeholders: {
       provider: text('The mail provider that sent it'),
       from: text('The sender address'),
@@ -438,6 +455,7 @@ const ACTIONS = {
 
   content_report: {
     label: 'Content report',
+    tracked: false,
     placeholders: {
       subject: text('The subject line: the reason and what was reported, at most 200 characters', { fromCode: true }),
       reason: text('The report reason, in words'),
@@ -477,6 +495,7 @@ const ACTIONS = {
   // a private key.
   release_hold: {
     label: 'Change held for approval',
+    tracked: false,
     placeholders: {
       app: text('The project\'s name, at most 80 characters, when known'),
       hasApp: flag('True when the project is named'),
@@ -526,6 +545,7 @@ const ACTIONS = {
   // project, the change and why it was flagged.
   release_notice_digest: {
     label: 'Changes flagged to admins, daily',
+    tracked: false,
     placeholders: {
       count: text('How many changes are in this email and any it could not list'),
       more: text('How many changes were left out, beyond the ten this email lists'),
@@ -565,6 +585,7 @@ const ACTIONS = {
 
   project_invite: {
     label: 'Project invite',
+    tracked: true,
     placeholders: {
       inviter: text('Who invited them, when known'),
       hasInviter: flag('True when the inviter is known'),
@@ -588,6 +609,7 @@ const ACTIONS = {
 
   build_ready: {
     label: 'Homeroom bot: ready to try',
+    tracked: true,
     placeholders: {
       // With no name, the catalog's word for an unnamed project.
       app: text('The project\'s name, at most 80 characters', { fromCode: true }),
@@ -609,6 +631,7 @@ const ACTIONS = {
 
   invite_activity: {
     label: 'Invite activity',
+    tracked: true,
     placeholders: {
       app: text('The project\'s name, at most 80 characters, when known'),
       hasApp: flag('True when the project is named'),
@@ -631,6 +654,7 @@ const ACTIONS = {
 
   project_opened: {
     label: 'Project opened',
+    tracked: true,
     placeholders: {
       app: text('The project\'s name, at most 80 characters, when known'),
       hasApp: flag('True when the project is named'),
@@ -647,6 +671,7 @@ const ACTIONS = {
   },
   app_slots_granted: {
     label: 'App slots granted',
+    tracked: true,
     placeholders: {
       username: text('The person\'s username, at most 60 characters, when known'),
       hasUsername: flag('True when the person is named'),
@@ -680,6 +705,7 @@ const ACTIONS = {
 
   drip_welcome: {
     label: 'Drip 1: Welcome (Evan)',
+    tracked: true,
     drip: {
       from: EVAN,
       trigger: 'First sign-in to a new account.',
@@ -703,6 +729,7 @@ const ACTIONS = {
 
   drip_no_project: {
     label: 'Drip 2: No project yet',
+    tracked: true,
     drip: {
       from: TEAM,
       trigger: 'Signed in, but has not joined or made a project.',
@@ -722,6 +749,7 @@ const ACTIONS = {
 
   drip_suggest_change: {
     label: 'Drip 3: How to suggest a change',
+    tracked: true,
     drip: {
       from: TEAM,
       trigger: 'Joined a project but has not suggested a change, voted or made a request.',
@@ -741,6 +769,7 @@ const ACTIONS = {
 
   drip_change_vote: {
     label: 'Drip 4: Your change is up for a vote',
+    tracked: true,
     drip: {
       from: TEAM,
       trigger: 'Their first change is waiting on votes.',
@@ -760,6 +789,7 @@ const ACTIONS = {
 
   drip_change_failed: {
     label: 'Drip 5: Didn\'t make it this time',
+    tracked: true,
     drip: {
       from: TEAM,
       trigger: 'The vote on their first change closes without it passing, under that group\'s own voting rules. A single no vote does not trigger it.',
@@ -779,6 +809,7 @@ const ACTIONS = {
 
   drip_change_live: {
     label: 'Drip 6: Your idea is live (Evan)',
+    tracked: true,
     drip: {
       from: EVAN,
       trigger: 'A change of theirs goes live more than 3 days after they signed up.',
@@ -802,6 +833,7 @@ const ACTIONS = {
 
   drip_alone: {
     label: 'Drip 7: Not alone in here',
+    tracked: true,
     drip: {
       from: TEAM,
       trigger: 'They made a project that still has no other members.',
@@ -821,6 +853,7 @@ const ACTIONS = {
 
   drip_invite_waiting: {
     label: 'Drip 8: Invite still waiting',
+    tracked: true,
     drip: {
       from: TEAM,
       trigger: 'They shared an invite (by text, email, AirDrop or link) and nobody has joined through it.',
@@ -840,6 +873,7 @@ const ACTIONS = {
 
   drip_missed: {
     label: 'Drip 9: Here\'s what you missed',
+    tracked: true,
     drip: {
       from: TEAM,
       trigger: 'They were active, then have not visited for 7 days.',
@@ -859,6 +893,7 @@ const ACTIONS = {
 
   drip_honest_question: {
     label: 'Drip 10: Honest question (Evan)',
+    tracked: true,
     drip: {
       from: EVAN,
       trigger: 'No visits for 21 days.',
@@ -882,6 +917,7 @@ const ACTIONS = {
 
   drip_monthly: {
     label: 'Monthly: How it\'s going (Evan)',
+    tracked: true,
     drip: {
       from: EVAN,
       trigger: 'Once a month, to everyone who has signed in and not unsubscribed. Written by hand each month: it does not go while any part in {curly braces} is left.',
