@@ -36,6 +36,10 @@ const { asTransition } = require('./lib/as-transition');
 const DSN = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL
   || 'postgres://postgres:postgres@127.0.0.1:5432/postgres';
 
+// A stored screenshot's key is its bytes' hash (the storage check), as a
+// real capture computes it.
+const sha256Of = (text) => crypto.createHash('sha256').update(text).digest('hex');
+
 const OPUS = 'anthropic/claude-opus-5.5';
 const GLM = 'z-ai/glm-5.3-flash';
 
@@ -278,7 +282,7 @@ test('bot configurations against the full PostgreSQL schema', { timeout: 180000 
 
   await t.test('the live build\'s outcome and its round-0 snapshot become results; a side trial\'s too; then blind pairs', async () => {
     // The review's screenshots, stored per round.
-    const kept = [{ id: 'phone-light-populated', viewport: 'phone', look: 'light', state: 'populated', data: Buffer.from('png0'), width: 390, height: 844, bytes: 4, sha256: 'c'.repeat(64) }];
+    const kept = [{ id: 'phone-light-populated', viewport: 'phone', look: 'light', state: 'populated', data: Buffer.from('png0'), width: 390, height: 844, bytes: 4, sha256: sha256Of('png0') }];
     const ids0 = await review.storeRoundShots(pool, { botRunId: runId, round: 0 }, kept);
     const ids2 = await review.storeRoundShots(pool, { botRunId: runId, round: 2 }, kept);
     const r0 = { booted: true, shots: [{ ...shots('r0')[0], artifactId: ids0['phone-light-populated'] }] };
@@ -594,7 +598,7 @@ test('bot configurations against the full PostgreSQL schema', { timeout: 180000 
   });
 
   await t.test('review screenshots older than 7 days go, unless a pair still waiting for a pick shows them', async () => {
-    const kept = [{ id: 'phone-light-populated', viewport: 'phone', look: 'light', state: 'populated', data: Buffer.from('png'), width: 390, height: 844, bytes: 3, sha256: 'd'.repeat(64) }];
+    const kept = [{ id: 'phone-light-populated', viewport: 'phone', look: 'light', state: 'populated', data: Buffer.from('png'), width: 390, height: 844, bytes: 3, sha256: sha256Of('png') }];
     const old = await runRow({ issue: 31 });
     const waiting = await runRow({ issue: 32 });
     await review.storeRoundShots(pool, { botRunId: old, round: 0 }, kept);
