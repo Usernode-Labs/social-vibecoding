@@ -22,9 +22,10 @@
 //     node:assert, fs, path, url, util, crypto, os, vm (no project module,
 //     no package, no child_process, net, http, worker_threads, …), each by
 //     a literal name, and imports nothing dynamically;
-//   - it names no process state but read-only facts (process.cwd(),
-//     process.platform, …): never process.env, process.on, process.exit,
-//     process.exitCode, process.chdir, process.stdout;
+//   - it names `process` only to read process.cwd(), .platform, .arch,
+//     .version or .pid: never process.env, process.on, process.exit,
+//     process.exitCode, process.chdir, process.stdout, nor `process` itself
+//     (destructured, passed on);
 //   - it names no `globalThis`, `global.`, `mock`, `.only`, test hooks
 //     (before, after, beforeEach, afterEach), `setInterval`, `fs.watch`,
 //     `require.cache`, `runInThisContext`, `Error.prepareStackTrace`, or an
@@ -62,8 +63,9 @@ const BUILTINS = new Set([
 // against the whole source, comments included: a false refusal costs a
 // little time, a false pass could cost a wrong verdict.
 const FORBIDDEN = [
-  [/\bprocess\s*\.\s*(?!cwd\s*\(\s*\)|(?:platform|arch|version|versions|execPath|pid)\b)/, 'uses process state other than a read-only fact'],
-  [/\bprocess\s*\[/, 'reaches process by a computed key'],
+  // Any mention of `process` but these reads: destructuring it (`const {
+  // env } = process`) or handing it on is refused with the rest.
+  [/\bprocess\b(?!\s*\.\s*(?:cwd\s*\(\s*\)|(?:platform|arch|version|pid)\b))/, 'uses process state other than a read-only fact'],
   [/\bglobalThis\b/, 'names globalThis'],
   [/(?<![\w$.])global\s*\./, 'names the global object'],
   [/\bmock\b/, 'mocks'],

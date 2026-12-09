@@ -51,6 +51,8 @@ test('the source rules pass a file that only reads and asserts, and refuse each 
     "require('node:http')": /requires node:http/,
     "require('./lib/render-tsx')": /requires \.\/lib\/render-tsx/,
     'process.env.X = 1': /process state/,
+    'const { env } = process; env.TZ = "UTC";': /process state/,
+    'const p = process;': /process state/,
     "process.on('exit', () => {})": /process state/,
     'process.exitCode = 1': /process state/,
     "process.chdir('/')": /process state/,
@@ -160,6 +162,19 @@ test('a batch runs node with the test script\'s preloads, the ledger, isolation 
   ]);
 });
 
+test('the shard\'s summary adds every pass\'s counts and prints them once; other lines pass through whole', () => {
+  const counts = testShard.makeSummary();
+  const out = [];
+  const sink = testShard.summaryFilter(counts, (t) => out.push(t));
+  sink.push('ok 1 - a\n# tests 2\n# pa');
+  sink.push('ss 2\n# fail 0\n# duration_ms 12.5\n#  tests in a comment\n');
+  sink.push('ok 1 - b\n# tests 3\n# pass 2\n# fail 1');
+  sink.end();
+  assert.equal(out.join(''), 'ok 1 - a\n#  tests in a comment\nok 1 - b\n');
+  assert.deepEqual(counts.lines(40), ['# tests 5', '# pass 4', '# fail 1', '# duration_ms 40']);
+  assert.deepEqual(testShard.makeSummary().lines(1), [], 'nothing counted, nothing printed');
+});
+
 // ── End to end: a shard that batches, on a repository of small files ──
 
 function miniRepo() {
@@ -207,6 +222,12 @@ test('a shard runs its small files in shared processes, records each, and still 
     assert.match(r.stderr, /8 file\(s\) in \d+ shared processes/);
     const ran = [...r.stdout.matchAll(/^ok \d+ - (\w+) runs$/gm)].map((m) => m[1]).sort();
     assert.deepEqual(ran, ['big', 's1', 's2', 's3', 's4', 's5', 's6', 's7', 's8']);
+    // One summary for the shard, after every pass: the platform's live
+    // progress reads the first one it sees as the whole.
+    assert.deepEqual(r.stdout.split('\n').filter((l) => /^# (tests|pass|fail) \d+$/.test(l)), ['# tests 9', '# pass 9', '# fail 0']);
+    const tracker = unitSuite.makeUnitSuiteTracker(null);
+    for (const l of r.stdout.split('\n')) tracker.feed(l);
+    assert.equal(tracker.snapshot().ran, 9);
     const joined = unitSuite.joinUnitShardOutputs([{ stdout: r.stdout }]);
     assert.match(joined.stdout, /^# tests 9$/m, 'the batches\' counts add to the rest');
     assert.deepEqual(unitSuite.shardCoverage([{ stdout: r.stdout }]), { ok: true, checked: true, files: 9 });

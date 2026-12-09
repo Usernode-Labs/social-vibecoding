@@ -222,10 +222,56 @@ function runFallback(pkg, shard, files) {
   });
 }
 
+// The TAP summary counters node prints at the end of each run (`# tests 9`),
+// as unit-suite.js reads them (SUMMARY_LINE).
+const SUMMARY = /^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) (\d+(?:\.\d+)?)\s*$/;
+
+/**
+ * The shard's one summary. A shard runs several passes and batches, and
+ * each prints its own counts; the platform's live progress takes the first
+ * counts it sees as the whole (unit-suite.js makeUnitSuiteTracker), so each
+ * pass's are held back here (`take`, line by line) and printed once, added
+ * up, after the last pass (`lines`).
+ */
+function makeSummary() {
+  const totals = new Map();
+  return {
+    take(line) {
+      const m = SUMMARY.exec(line);
+      if (!m) return false;
+      if (m[1] !== 'duration_ms') totals.set(m[1], (totals.get(m[1]) || 0) + Number(m[2]));
+      return true;
+    },
+    lines(durationMs) {
+      if (!totals.size) return [];
+      return [...['tests', 'suites', 'pass', 'fail', 'cancelled', 'skipped', 'todo'].filter((k) => totals.has(k)).map((k) => `# ${k} ${totals.get(k)}`),
+        `# duration_ms ${durationMs}`];
+    },
+  };
+}
+
+/** A stream of TAP text to stdout, whole lines only, the summary's taken out. */
+function summaryFilter(summary, write = (s) => process.stdout.write(s)) {
+  let rest = '';
+  return {
+    push(chunk) {
+      const text = rest + String(chunk);
+      const parts = text.split('\n');
+      rest = parts.pop();
+      const kept = parts.filter((l) => !summary.take(l));
+      if (kept.length) write(`${kept.join('\n')}\n`);
+    },
+    end() {
+      if (rest && !summary.take(rest)) write(`${rest}\n`);
+      rest = '';
+    },
+  };
+}
+
 // The planned files through node:test `run`, as TAP on stdout. Resolves
 // whether the run passed: node's own verdict over every file (its summary's
 // `success`), never a count read off the output.
-function runPlanned(files, opts, ledger, pass) {
+function runPlanned(files, opts, ledger, pass, counts = makeSummary()) {
   const { run } = require('node:test');
   const { tap } = require('node:test/reporters');
   // Every test process inherits it, with the preload that writes to it.
@@ -256,9 +302,10 @@ function runPlanned(files, opts, ledger, pass) {
       process.stderr.write(`test-shard: the test runner failed: ${err && err.stack ? err.stack : err}\n`);
     });
     const out = stream.compose(tap);
-    out.pipe(process.stdout, { end: false });
+    const sink = summaryFilter(counts);
+    out.on('data', (chunk) => sink.push(chunk));
     // node's verdict when it gave one; otherwise, no failure seen at all.
-    out.on('end', () => finish(!errored && (summary ? summary.success === true : failed === 0)));
+    out.on('end', () => { sink.end(); finish(!errored && (summary ? summary.success === true : failed === 0)); });
     out.on('error', () => finish(false));
   });
 }
@@ -327,9 +374,9 @@ function locateLoadFailures(text, files, root = ROOT) {
 // and then printed whole, so it never interleaves with another's; its
 // failures name their own files (each test's `location:`). Resolves
 // whether every test passed: the process's exit code, which node sets from
-// its tests. A batch is bounded as a whole by the time one file may take:
-// past it, it is killed and fails.
-function runBatch(files, opts, pass) {
+// its tests. A batch is bounded as its files were, each by the test
+// script's timeout: past their sum it is killed and fails.
+function runBatch(files, opts, pass, counts = makeSummary()) {
   return new Promise((resolve) => {
     const out = [];
     const err = [];
@@ -338,7 +385,7 @@ function runBatch(files, opts, pass) {
       env: { ...process.env, TEST_SHARD_BATCH: '1' },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
-    const limit = Number.isFinite(opts.timeout) ? opts.timeout : null;
+    const limit = Number.isFinite(opts.timeout) ? opts.timeout * files.length : null;
     let killed = false;
     const timer = limit ? setTimeout(() => { killed = true; child.kill('SIGKILL'); }, limit) : null;
     child.stdout.on('data', (d) => out.push(d));
@@ -346,7 +393,9 @@ function runBatch(files, opts, pass) {
     const done = (code, signal) => {
       if (timer) clearTimeout(timer);
       process.stdout.write(`# batch of ${files.length} files in one process: ${files.join(' ')}\n`);
-      process.stdout.write(locateLoadFailures(Buffer.concat(out).toString('utf8'), files));
+      const sink = summaryFilter(counts);
+      sink.push(locateLoadFailures(Buffer.concat(out).toString('utf8'), files));
+      sink.end();
       if (err.length) process.stderr.write(Buffer.concat(err));
       if (killed) process.stdout.write(`# batch killed after ${limit} ms: ${files.join(' ')}\n`);
       else if (code !== 0) process.stdout.write(`# batch exited ${code === null ? signal : code}: ${files.join(' ')}\n`);
@@ -358,12 +407,12 @@ function runBatch(files, opts, pass) {
 }
 
 /** A batch pass: its batches, `pass.concurrency` at once. Resolves whether all passed. */
-async function runBatches(pass, opts, ledger) {
+async function runBatches(pass, opts, ledger, counts = makeSummary()) {
   process.env.TEST_SHARD_LEDGER = ledger;
   const queue = [...pass.batches];
   let passed = true;
   const worker = async () => {
-    while (queue.length) passed = (await runBatch(queue.shift(), opts, pass)) && passed;
+    while (queue.length) passed = (await runBatch(queue.shift(), opts, pass, counts)) && passed;
   };
   await Promise.all(Array.from({ length: Math.max(1, pass.concurrency) }, worker));
   return passed;
@@ -421,9 +470,12 @@ async function main() {
   const startedAt = Date.now();
   // Each pass prints its own TAP and counts; the platform sums a shard's
   // count lines (src/services/unit-suite.js joinUnitShardOutputs).
+  const counts = makeSummary();
   for (const pass of passes) {
-    passed = (await (pass.batches ? runBatches(pass, opts, ledger) : runPlanned(pass.files, opts, ledger, pass))) && passed;
+    passed = (await (pass.batches ? runBatches(pass, opts, ledger, counts) : runPlanned(pass.files, opts, ledger, pass, counts))) && passed;
   }
+  // Every pass's counts, added up, once (makeSummary).
+  for (const l of counts.lines(Date.now() - startedAt)) process.stdout.write(`${l}\n`);
   // What the plan expected this shard's files to take beside what they did,
   // read by the platform with the Job's phase times (unit-suite.js
   // SHARD_TIME_LINE): a baseline gone stale shows as the two parting.
@@ -450,6 +502,6 @@ if (require.main === module) {
 }
 
 module.exports = {
-  compare, readLedger, runOptionsOf, shardSizing, shardPasses, withBatchPass, batchArgs, locateLoadFailures, memoryLimit, main,
+  compare, readLedger, runOptionsOf, shardSizing, shardPasses, withBatchPass, batchArgs, locateLoadFailures, makeSummary, summaryFilter, memoryLimit, main,
   HEAP_OVERRIDES, RESERVE_MIB, PROCESS_OVERHEAD_MIB, MIN_HEAP_MIB,
 };
