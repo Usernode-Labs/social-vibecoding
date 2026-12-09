@@ -27,8 +27,9 @@ const STAGING_FIXTURE_BCRYPT_COST = 4;
 
 // One entry of STAGING_SEEDS (which follows migrate()). `background` keeps a
 // slow seed off the boot's critical path as it always was; `ownCopyOnly`
-// marks a seed that reaches beyond the database, so the pair's other copy
-// never runs it; `phaseEnd` is a boot timing boundary that falls inside the
+// marks a seed that reaches beyond the database, or that writes what only
+// the running revision may (its own manifest and commit), so the pair's
+// other copy never runs it; `phaseEnd` is a boot timing boundary that falls inside the
 // list.
 function stagingSeed(name, run, options = {}) {
   return Object.freeze({ name, run, ...options });
@@ -244,7 +245,10 @@ const STAGING_SEEDS = Object.freeze([
   stagingSeed('seedStagingAdminDetailsUser', async (pool, config) => { await seedStagingAdminDetailsUser(pool); }),
   stagingSeed('seedStagingSupportUser', async (pool, config) => { await seedStagingSupportUser(pool); }),
   stagingSeed('seedStagingDuplicateUser', async (pool, config) => { await seedStagingDuplicateUser(pool); }),
-  stagingSeed('seedSelfApp', async (pool, config) => { await seedSelfApp(pool, config); }),
+  // The running revision's own dapp.json (its name, icon, governance and
+  // topics) and GIT_SHA: a copy's own, so the shots runner never writes the
+  // after copy's into the before copy, whose boot wrote the base's.
+  stagingSeed('seedSelfApp', async (pool, config) => { await seedSelfApp(pool, config); }, { ownCopyOnly: true }),
   stagingSeed('seedTermsVersions', async (pool, config) => { await seedTermsVersions(pool); }),
   stagingSeed('seedStagingPrivateRequest', async (pool, config) => { await seedStagingPrivateRequest(pool); }),
   // #6664's shots: a project anyone may see but only its collaborators may

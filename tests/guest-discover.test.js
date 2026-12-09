@@ -935,7 +935,7 @@ test('version H\'s hero heads the signed-out Home: the headline, its sentence, B
   assert.equal([...how.matchAll(/class="gh-demo-part"/g)].length, 4);
   assert.equal([...how.matchAll(/<figure class="gh-dc gh-dc-\d"/g)].length, 4);
   assert.match(read('frontend/src/features/guest/guest-demo.tsx'), /reducedMotion\(\)/, 'still under reduced motion');
-  assert.match(read(LANDING), /data-guest-h-bar-how=""[^>]*onClick=\{\(\) => scrollToPart\(GUEST_HOW_ID\)\}/);
+  assert.match(read(LANDING), /data-guest-h-bar-how=""[^>]*onClick=\{\(\) => \(guestProject \? toHome\(\{ part: GUEST_HOW_ID \}\) : scrollToPart\(GUEST_HOW_ID\)\)\}/);
 });
 
 test('inside the Homeroom app the full story stays the front door, with Look around first to Discover', () => {
@@ -1130,7 +1130,7 @@ test('the search is in the bar: a field from 768px, a button on a phone that ope
   assert.match(src, /onKeyDown=\{\(e\) => \{ if \(e\.key === 'Escape'\) close\(\); \}\}/);
   // The landing draws it in its bar on the signed-out Home only, and hands its words to the list.
   const landing = read(LANDING);
-  assert.match(landing, /\{guestHome \? \(\s+<GuestBarSearch query=\{guestQuery\} onQuery=\{changeGuestQuery\}/);
+  assert.match(landing, /\{guestBarH \? \(\s+<GuestBarSearch query=\{guestQuery\} onQuery=\{changeGuestQuery\}/);
   assert.match(landing, /query=\{guestHome \? guestQuery : ''\}/);
   // The declared check that asks whether this Home can be searched finds the field in the bar.
   const manifest = JSON.parse(read('dapp.json'));
@@ -1331,7 +1331,7 @@ test('the H bar is the signed-out Home\'s alone: never in the prerender, set onc
   assert.ok(main, 'the landing is in the shell');
   assert.doesNotMatch(main[0], /data-guest-h/);
   const src = read(LANDING);
-  assert.match(src, /data-guest-h=\{mounted && guestHomePage \? '' : undefined\}/);
+  assert.match(src, /data-guest-h=\{mounted && guestHPage \? '' : undefined\}/);
   assert.match(src, /const guestHomePage = guestPages && !openApp && !gate && !guestProject && !linkPending && !groupsPage && !changelogPage;/);
   assert.match(src, /const guestHome = guestTop && guestHomePage;/);
   // The bar's look keys on it, and on the browser's own bar: every H rule of

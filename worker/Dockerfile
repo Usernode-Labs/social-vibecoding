@@ -275,6 +275,9 @@ COPY shots-samples.js /usr/local/bin/shots-samples.js
 RUN node /usr/local/bin/shots-samples.js /usr/local/share/usernode/shots-samples
 COPY shots-browser-bootstrap.js /usr/local/bin/shots-browser-bootstrap.js
 COPY session-bootstrap.js /usr/local/bin/session-bootstrap.js
+# The device each shots browser presents as and the density it saves at:
+# read by the config writer, the shots bridge and the first pass alike.
+COPY shots-device.js /usr/local/bin/shots-device.js
 COPY write-shots-mcp-config.js /usr/local/bin/write-shots-mcp-config.js
 # The shots' deterministic first pass (run-cc.sh, when the platform switches
 # it on): follows each declared change's steps with plain Playwright before

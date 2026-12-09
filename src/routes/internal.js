@@ -24,6 +24,7 @@ const shotsControl = require('../services/shots-control');
 const shotsState = require('../services/shots-state');
 const shotsIdentities = require('../services/shots-identities');
 const shotsReadyStates = require('../services/shots-ready-states');
+const shotsAppRef = require('../services/shots-app-ref');
 const shotsModelCalls = require('../services/shots-model-calls');
 const turnLifecycle = require('../services/turn-lifecycle');
 
@@ -330,6 +331,7 @@ function internalRoutes(_config) {
     let warnings = [];
     let advice = null;
     let missingDiagram = false;
+    let namedApp = [];
     try {
       const { rows } = await pool.query(
         'SELECT a.id, a.slug, (s.pr_diagram IS NOT NULL) AS has_diagram '
@@ -359,6 +361,10 @@ function internalRoutes(_config) {
           });
         }
         advice = shotsReadyStates.declarationAdvice(result.intent, { selfApp, modelCalls });
+        // Another project's app does not run on Homeroom's copies (#7525).
+        namedApp = shotsAppRef.namedAppWarnings(result.intent, { selfApp, selfAppSlug: _config.selfAppSlug });
+        const misuse = shotsAppRef.refMisuse(result.intent, { selfApp });
+        if (misuse) namedApp.push(misuse);
         warnings = await shotsIdentities.personaWarnings(
           pool, { id: rows[0].id, slug: rows[0].slug }, result.intent, { selfApp }
         );
@@ -370,6 +376,7 @@ function internalRoutes(_config) {
       log.warn('internal-api', 'Could not check the declared personas', { sessionId, err: err.message });
     }
     if (advice) warnings = [...warnings, ...advice.warnings];
+    if (namedApp.length) warnings = [...warnings, ...namedApp];
     if (missingDiagram) warnings = [...warnings, IMPACT_NONE_DIAGRAM_NUDGE];
     return res.json({
       ok: true,

@@ -30,9 +30,20 @@ const brokered = (ref) => ref?.runtimeKind === previewProjects.RUNTIME_KIND;
 // `starterTree`: the revision is the app's starter exactly as the platform
 // just generated it (services/app-creator.js), so a BuildKit build may
 // write that starter's shared layer cache (services/kubernetes-buildkit.js).
+// `detach`: start the build and return without waiting for it, for a
+// caller that will build the same revision later and wants to find it made
+// (kubernetes.createBuild); `{ skipped }` where that cannot be done.
+// `shared`: on the BuildKit lane, the revision's build rather than the
+// session's, which every caller of the same revision joins
+// (kubernetes-buildkit.js); kpack keeps its per-session Build.
 async function build(config, {
   app, revision, environment, sessionId, sourceDir, dockerImage, starterTree = false, onProgress = null,
+  detach = false, shared = false,
 }) {
+  if (detach) {
+    if (mode(config) !== 'kubernetes' || previewProjects.active()) return { skipped: 'runtime' };
+    return kubernetes.createBuild(config, { app, revision, environment, sessionId, sourceDir, detach: true, shared });
+  }
   if (environment === 'production' && previewProjects.active()) {
     return previewProjects.build(config, { app, sourceDir, onProgress });
   }
@@ -40,7 +51,7 @@ async function build(config, {
     await docker.buildImage(sourceDir, dockerImage, { GIT_SHA: revision }, { onProgress });
     return { runtimeKind: 'docker', imageRef: dockerImage, buildRef: null };
   }
-  return kubernetes.createBuild(config, { app, revision, environment, sessionId, sourceDir, starterTree, onProgress });
+  return kubernetes.createBuild(config, { app, revision, environment, sessionId, sourceDir, starterTree, onProgress, shared });
 }
 
 // Whether `build` needs every file of `sourceDir`. Docker builds FROM that

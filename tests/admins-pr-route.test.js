@@ -6,6 +6,12 @@
 // Exercises the routes end-to-end (express + mocked pool + stubbed
 // GitHub service), mirroring tests/visibility-pr-route.test.js.
 //
+// The gates all three settings-PR routes share (403 for a non-creator
+// non-admin, 503 with GitHub disabled, 400 with no repo_url, and a full
+// admin proposing on an app they did not create) run once per route in
+// tests/pr-route-contract.test.js; this file keeps what is particular
+// to this route.
+//
 // Run with: node --test tests/admins-pr-route.test.js
 
 const { test } = require('node:test');
@@ -160,13 +166,6 @@ test('an unchanged roster is a 400 — including pure re-ordering and re-casing'
 
 // ── gates ────────────────────────────────────────────────────────────
 
-test('non-creator non-admin gets 403', async () => {
-  currentUser = { id: 99, username: 'rando', isAdmin: false };
-  const res = await propose({ admins: ['alice'] });
-  assert.equal(res.status, 403);
-  assert.match((await res.json()).error, /app creator or an app admin/);
-});
-
 test('a non-viewer of a private app gets the existence-hiding 404', async () => {
   appRow.collab_visibility = 'private';
   appRow.view_visibility = 'private';
@@ -180,18 +179,6 @@ test('the self-hosted platform app is refused with 403 (reconcile skips it)', as
   const res = await propose({ admins: ['alice'] });
   assert.equal(res.status, 403);
   assert.match((await res.json()).error, /does not apply to the self-app row/);
-});
-
-test('GitHub disabled means 503', async () => {
-  ghEnabled = false;
-  const res = await propose({ admins: ['alice'] });
-  assert.equal(res.status, 503);
-});
-
-test('no repo_url means 400', async () => {
-  appRow.repo_url = null;
-  const res = await propose({ admins: ['alice'] });
-  assert.equal(res.status, 400);
 });
 
 test('an open admins PR dedupes to 409 with a pointer at it', async () => {
@@ -264,12 +251,6 @@ test('an empty array succeeds when the current roster is non-empty (revocation s
   assert.match(pr.title, /no per-app admins/);
 });
 
-test('a full platform admin can propose on apps they did not create', async () => {
-  currentUser = { id: 50, username: 'boss', isAdmin: true, canAdminWrite: true };
-  const res = await propose({ admins: ['alice'] });
-  assert.equal(res.status, 201);
-});
-
 // ── GET /admins openProposal pointer ─────────────────────────────────
 
 test('GET /admins returns openProposal when an admins PR is up for vote, null otherwise', async () => {
@@ -287,7 +268,6 @@ test('GET /admins returns openProposal when an admins PR is up for vote, null ot
   assert.deepEqual(body.openProposal,
     { sessionId: 88, prNumber: 654, prUrl: 'https://github.com/o/r/pull/654' });
 });
-
 
 test('a configured web route admits a settings operation without writer access', async () => {
   const operations = require('../src/services/platform-operations');
