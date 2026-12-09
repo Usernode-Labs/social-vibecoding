@@ -92,6 +92,8 @@ test('its tokens are declared once, light and dark, and nothing after them names
 test('every rule is the List view\'s, or the column\'s beside it', () => {
   root.walkRules((r) => {
     if (r.selector === 'html:root' || r.selector === 'html.dark:root') return;
+    // A keyframe's steps select nothing; the one that names them is scoped.
+    if (r.parent.type === 'atrule' && r.parent.name === 'keyframes') return;
     for (const part of postcss.list.comma(r.selector)) {
       assert.match(part, /data-ws-view="list"|\.dev-ws-side\b|#dev-ws-chat\b/, `${part} reaches past the Workshop's List`);
     }
@@ -197,10 +199,48 @@ test('the reply box keeps the platform\'s shapes: the replies card\'s foot, or t
   const alone = rules(`${T} .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(#gc-thread-messages:empty):not(:has(#gc-thread-next:not(:empty))) .dev-request-sheet > .messages-composer.messages-composer-thread`)[0];
   assert.ok(alone, 'the box with no replies over it');
   assert.equal(value(alone, 'border-radius'), 'var(--ws-kard-r)');
-  // Nothing in the block pins, fades or re-spaces the box: where it stands,
-  // what runs under it and how it joins the replies are the platform's.
+  // Nothing in the block pins or re-spaces the box: where it stands, what
+  // runs under it and how it joins the replies are the platform's.
   root.walkRules((r) => {
-    if (!/messages-composer|platform-safe-bar/.test(r.selector)) return;
+    if (!/messages-composer|platform-safe-bar/.test(r.selector) || /::before$/.test(r.selector)) return;
     for (const d of r.nodes) if (d.type === 'decl') assert.match(d.prop, /^(border-radius|--[\w-]+)$/, `${r.selector} { ${d.prop} }`);
   });
+});
+
+test('what scrolls up fades out over the reply box, and only while the box is the replies card\'s foot', () => {
+  // The replies run on under the box and were cut flat on its top edge. The
+  // last 16px over it fade into the card's own fill instead: a layer of the
+  // box, standing over it, inside the card's side hairlines, never in the
+  // way of a press.
+  const T = `${COLUMN}:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread))`;
+  const BOX = '.dev-request-sheet > :is(.messages-composer, .platform-safe-bar)::before';
+  const fade = rules(`${T} .dev-request ${BOX}`)[0];
+  assert.ok(fade, 'the fade over the box');
+  assert.equal(value(fade, 'content'), '""');
+  assert.equal(value(fade, 'position'), 'absolute');
+  assert.equal(value(fade, 'bottom'), '100%');
+  assert.equal(value(fade, 'height'), '16px');
+  assert.equal(value(fade, 'inset-inline'), '1px');
+  assert.equal(value(fade, 'pointer-events'), 'none');
+  assert.match(value(fade, 'background'), /^linear-gradient\(to top, var\(--foot-fill\), .*, transparent\)$/);
+  // With no replies the box is the whole card, and there is nothing to fade.
+  const alone = rules(`${T} .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(#gc-thread-messages:empty):not(:has(#gc-thread-next:not(:empty))) ${BOX}`)[0];
+  assert.ok(alone, 'no fade with no replies');
+  assert.equal(value(alone, 'content'), 'none');
+  // Where the box stands apart as a card of its own, the fade follows the
+  // box's own timeline in, over the same range the platform joins them on.
+  const timed = rules(`${T} #dev-topic-thread .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(.dev-thread-card):has(#gc-thread-messages:not(:empty)) ${BOX}`)[0];
+  assert.ok(timed, 'the fade on the replies\' timeline');
+  assert.equal(timed.parent.type, 'atrule');
+  assert.equal(timed.parent.name, 'supports');
+  assert.equal(timed.parent.params, '(view-timeline: --a) and (timeline-scope: --a)');
+  assert.equal(value(timed, 'animation'), 'ws-foot-fade linear both');
+  assert.equal(value(timed, 'animation-timeline'), '--thread-replies');
+  assert.equal(value(timed, 'animation-range'), 'entry 0px entry var(--foot-r)');
+  let frames = null;
+  root.walkAtRules('keyframes', (a) => { if (a.params === 'ws-foot-fade') frames = a; });
+  assert.ok(frames, '@keyframes ws-foot-fade');
+  assert.equal(frames.toString().replace(/\s+/g, ' '), '@keyframes ws-foot-fade { from { opacity: 0; } to { opacity: 1; } }');
+  // The platform joins the box to the replies over the same range.
+  assert.match(css.slice(0, at), /animation-timeline: --thread-replies;\s*animation-range: entry 0px entry var\(--foot-r\);/);
 });
