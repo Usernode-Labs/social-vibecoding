@@ -441,7 +441,9 @@ export function draftPreviewStep(input: {
 }
 
 // The frame shows the draft's newest edit: the same address, with a sign-in
-// token minted now (the one it opened with lasts an hour).
+// token minted now (the one it opened with lasts an hour). A preview's
+// identity, as the frame was opened with: never the app's own, which the
+// draft's unvoted code would read (AppView._mintToken's `preview`).
 async function reloadPreview(sessionId: number | null, slug: string) {
   if (!paneOn(sessionId)) return;
   const frame = stagingBridge.frame();
@@ -450,7 +452,7 @@ async function reloadPreview(sessionId: number | null, slug: string) {
   let src = frame.getAttribute('src') as string;
   try {
     const view = (window as any).AppView;
-    const token = typeof view?._mintToken === 'function' ? await view._mintToken(slug) : null;
+    const token = typeof view?._mintToken === 'function' ? await view._mintToken(slug, { preview: true }) : null;
     const url = new URL(src);
     if (token && url.searchParams.has('token')) {
       url.searchParams.set('token', token);

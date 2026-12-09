@@ -650,7 +650,9 @@ test('the route reads the signed-in person\'s cards and nothing the request name
 
 test('catching up is a POST of its own, for the signed-in person, naming nothing, from the page only', () => {
   const routes = read('src/routes/conversations.js');
-  const start = routes.indexOf("router.post('/api/conversations/homeroom-bot/activity', conversationMessageLimiter, sameOriginBrowserOnly, async (req, res) => {");
+  // The page sends it as the chat opens: the page-open bucket, not the one
+  // for sending messages (tests/rate-limits.test.js).
+  const start = routes.indexOf("router.post('/api/conversations/homeroom-bot/activity', botChatOpenLimiter, sameOriginBrowserOnly, async (req, res) => {");
   assert.ok(start > -1, 'the route exists, rate-limited and same-origin only');
   assert.ok(start < routes.indexOf("router.post('/api/conversations/:id/"), 'and is declared before the id routes');
   const body = routes.slice(start, routes.indexOf('\n  });', start));

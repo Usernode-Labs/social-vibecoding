@@ -15,6 +15,9 @@
 //   ─────────────  ─────   ────────────────────────  ─────────────────────  ──────────────
 //   app identity   RS256   IFRAME_JWT_PRIVATE_KEY    usernode:app:<appId>   iframe
 //                          (verify: …_PUBLIC_KEY)
+//   preview        RS256   derived from IFRAME_JWT_PRIVATE_KEY  usernode:app:<appId>  iframe
+//    identity              (verify: previewPublicKeyPem(), injected into
+//                          preview containers only; env: 'preview')
 //   app guest      ES256   derived from EDGE_JWT_SECRET  usernode:app:<appId>:guest  guest
 //                          (verify: guestPublicKeyPem(), injected into apps as
 //                          USERNODE_GUEST_JWT_PUBLIC_KEY)
@@ -172,6 +175,151 @@ function iframeVerifyKeys() {
   return keys;
 }
 
+// ── Preview identities: a key of their own ────────────────────────────
+//
+// A preview runs code nobody has voted on, and the identity the shell
+// frames it with is in that code's hands: the bridge moves `?token=` into
+// the page's query, where the app reads it. Signed with the production key,
+// that token was good on the production app for an hour (the RS256, issuer
+// and audience checks every app makes pass alike), and an app's server
+// checks no `env` claim: the ~40 pre-cutover scaffolds check nothing but
+// the signature, today's scaffold the algorithm, issuer, audience and
+// `pur`. So `env: 'preview'` alone could never keep a preview's identity
+// out of production; only the KEY can, because the key is the one thing
+// every one of those verifiers checks.
+//
+// So every preview identity (the shell's preview frame, the capture and
+// shots fixtures, the platform's own sanitized preview) is signed with a
+// SECOND RSA key, and only preview containers (staging-env.js), the
+// previews' Wasm runners and the gate on a preview host are given its
+// public half. A production container keeps production's public half, so
+// a preview's token fails its signature check there, in the legacy two-line
+// middleware and in today's scaffold alike. Nothing in an app's repository
+// changes: the container's environment does (USERNODE_JWT_PUBLIC_KEY,
+// JWT_SECRET and IFRAME_JWT_PUBLIC_KEY name the preview half in a preview).
+//
+// RSA, not the guest key's EC: today's scaffold pins `algorithms:
+// ['RS256']`, so a preview container must verify the same algorithm.
+//
+// DERIVED from IFRAME_JWT_PRIVATE_KEY, as the guest key is from the edge
+// secret, so every platform replica signs with the same key and no new
+// secret has to be deployed; rotating the identity key rotates this one too
+// (the env fingerprint then rebuilds every preview with the new half). The
+// derivation is the standard one with a deterministic source of candidates:
+// HKDF-SHA256 over the identity key's PKCS#8 bytes, its own label, gives
+// 1024-bit candidates (top two bits and the low bit set, so p·q has exactly
+// 2048 bits); OpenSSL's primality test (crypto.checkPrimeSync) picks the
+// first prime of each sequence; d is e⁻¹ mod lcm(p−1, q−1). It costs about
+// 60 ms once per process (assertIframeKeyPair does it at boot). Whoever
+// could derive it already holds the production signing key, so it widens
+// nothing. checkPrimeSync's Miller-Rabin bases are random, so two replicas
+// could disagree only if a composite passed it: below 2^-128 per candidate.
+const PREVIEW_KEY_INFO = 'usernode preview app identity signing key v1';
+const RSA_E = 65537n;
+let _previewPair = null;
+
+function bigintB64u(n) {
+  let hex = n.toString(16);
+  if (hex.length % 2) hex = `0${hex}`;
+  return Buffer.from(hex, 'hex').toString('base64url');
+}
+
+function modInverse(a, m) {
+  let [r0, r1] = [((a % m) + m) % m, m];
+  let [s0, s1] = [1n, 0n];
+  while (r1 !== 0n) {
+    const q = r0 / r1;
+    [r0, r1] = [r1, r0 - q * r1];
+    [s0, s1] = [s1, s0 - q * s1];
+  }
+  if (r0 !== 1n) throw new Error('platform-jwt: no modular inverse');
+  return ((s0 % m) + m) % m;
+}
+
+function gcd(a, b) {
+  while (b) [a, b] = [b, a % b];
+  return a;
+}
+
+function derivedPrime(ikm, label) {
+  for (let i = 0; i < 100000; i += 1) {
+    const bytes = Buffer.from(crypto.hkdfSync('sha256', ikm, Buffer.from(ISSUER),
+      Buffer.from(`${PREVIEW_KEY_INFO} ${label} ${i}`), 128));
+    bytes[0] |= 0xc0;
+    bytes[127] |= 0x01;
+    const candidate = BigInt(`0x${bytes.toString('hex')}`);
+    // gcd(e, p−1) = 1, so e has an inverse (e is prime).
+    if ((candidate - 1n) % RSA_E === 0n) continue;
+    if (crypto.checkPrimeSync(candidate)) return candidate;
+  }
+  throw new Error('platform-jwt: no prime found for the preview key');
+}
+
+function derivePreviewPair(sourcePem) {
+  const ikm = crypto.createPrivateKey(sourcePem).export({ type: 'pkcs8', format: 'der' });
+  const a = derivedPrime(ikm, 'p');
+  const b = derivedPrime(ikm, 'q');
+  // Two independent 1024-bit draws: equal or close only with negligible
+  // probability, refused all the same (FIPS 186-4's |p−q| > 2^(nlen/2−100)).
+  const diff = a > b ? a - b : b - a;
+  if (diff < (1n << 924n)) throw new Error('platform-jwt: preview key primes too close');
+  const [p, q] = a > b ? [a, b] : [b, a];
+  const lambda = ((p - 1n) * (q - 1n)) / gcd(p - 1n, q - 1n);
+  const d = modInverse(RSA_E, lambda);
+  const privateKey = crypto.createPrivateKey({
+    format: 'jwk',
+    key: {
+      kty: 'RSA',
+      n: bigintB64u(p * q),
+      e: bigintB64u(RSA_E),
+      d: bigintB64u(d),
+      p: bigintB64u(p),
+      q: bigintB64u(q),
+      dp: bigintB64u(d % (p - 1n)),
+      dq: bigintB64u(d % (q - 1n)),
+      qi: bigintB64u(modInverse(q, p)),
+    },
+  });
+  return {
+    privatePem: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
+    publicPem: crypto.createPublicKey(privateKey).export({ type: 'spki', format: 'pem' }).toString(),
+  };
+}
+
+// The production deployment's preview pair, or null where this process
+// holds no production signing key (a staging clone, which signs everything
+// with its own pair and treats every identity as a preview's).
+function previewKeyPair() {
+  const source = pem(process.env.IFRAME_JWT_PRIVATE_KEY);
+  if (!source) return null;
+  const fingerprint = crypto.createHash('sha256').update(source).digest('hex');
+  if (_previewPair && _previewPair.fingerprint === fingerprint) return _previewPair;
+  _previewPair = { fingerprint, ...derivePreviewPair(source) };
+  return _previewPair;
+}
+
+function previewPrivateKey() {
+  const pair = previewKeyPair();
+  // A staging clone: its own pair signs every identity it mints.
+  return pair ? pair.privatePem : iframePrivateKey();
+}
+
+// The public halves a preview identity verifies against: the derived half
+// in production; in a staging clone, everything it trusts (it is a preview
+// itself, and so is every identity in it).
+function previewVerifyKeys() {
+  const pair = previewKeyPair();
+  return pair ? [pair.publicPem] : iframeVerifyKeys();
+}
+
+// The public half a preview container is given to verify its viewers'
+// tokens (staging-env.js platformStagingEnv, the previews' Wasm runners), or
+// null where this process signs no preview identities at all.
+function previewPublicKeyPem() {
+  const pair = previewKeyPair();
+  return pair ? pair.publicPem : signingPublicKeyPem();
+}
+
 // The public half of the key THIS process signs app-identity tokens with,
 // or null when it signs none. Production's is the injected pair's. A
 // staging clone's is its own ephemeral pair's, which is NOT the
@@ -244,7 +392,9 @@ function signAppIdentityToken({ appId, user, ttl, agent = false, environment = p
       // member's allowance or reads on their behalf while they are away.
       ...(agent ? { scope: 'access_token' } : {}),
     },
-    iframePrivateKey(),
+    // A preview identity is signed with the preview key, so no production
+    // app takes it ("Preview identities", above).
+    environment === 'preview' ? previewPrivateKey() : iframePrivateKey(),
     {
       algorithm: 'RS256',
       issuer: ISSUER,
@@ -362,26 +512,53 @@ function verifyGuestToken(token, { appId }) {
   return claims;
 }
 
-function verifyAppIdentityToken(token, { appId, allowPreview = process.env.USERNODE_ENV === 'staging' }) {
+// Which identities a caller takes:
+//   default        production's: the production key, `env: 'production'`.
+//                  A preview's token fails its signature here.
+//   allowPreview   production's and previews' (a platform route a preview's
+//                  own code calls: the directory, a preview's stored files).
+//                  The default in a staging clone, where all are previews'.
+//   previewOnly    previews' alone (the gate on a preview's host): the
+//                  preview key, never a production identity.
+function verifyAppIdentityToken(token, {
+  appId,
+  allowPreview = process.env.USERNODE_ENV === 'staging',
+  previewOnly = false,
+}) {
   const opts = {
     algorithm: 'RS256',
     audience: appAudience(appId),
     purpose: PUR_IFRAME,
   };
   // Try each trusted public half. In production that is one key and this is
-  // a plain call; in a staging clone it is the production parent's key then
-  // the clone's own.
+  // a plain call (two where previews are taken: production's, then the
+  // preview key); in a staging clone it is the production parent's preview
+  // key then the clone's own.
   //
-  // The FIRST failure is what gets rethrown, not the last: the injected key
-  // is the primary authority, so its error is the diagnostic one. A token
-  // that is really a wrong-`pur` parent token would otherwise be reported as
-  // "invalid signature" (the second key's complaint) and send whoever reads
-  // the log looking for a key mismatch instead of a claim bug.
-  const keys = iframeVerifyKeys();
+  // The error rethrown is the one from the key whose signature matched, if
+  // any did (else the first): that key's complaint is the diagnostic one. A
+  // token that is really a wrong-`pur` parent token, or a preview identity
+  // for another app, would otherwise be reported as "invalid signature" (the
+  // other key's complaint) and send whoever reads the log looking for a key
+  // mismatch instead of a claim bug.
+  const derived = previewKeyPair()?.publicPem || null;
+  const keys = [...new Set([
+    ...(previewOnly ? [] : iframeVerifyKeys()),
+    ...(previewOnly || allowPreview ? previewVerifyKeys() : []),
+  ])];
+  const takesPreview = allowPreview || previewOnly;
   let firstErr = null;
+  let claimErr = null;
   for (const key of keys) {
     try {
       const claims = verifyWith(token, key, opts);
+      // The preview key signs preview identities and nothing else.
+      if (key === derived && claims.env !== 'preview') {
+        throw new Error('invalid app identity environment');
+      }
+      if (previewOnly && claims.env === 'production') {
+        throw new Error('production identity cannot enter a preview');
+      }
       // Preview/capture identities may enter a preview, never production
       // resources. Only the trusted signer can add/remove this claim, and
       // every signer has set it since #5873, so a production consumer refuses
@@ -391,18 +568,19 @@ function verifyAppIdentityToken(token, { appId, allowPreview = process.env.USERN
       if (claims.env !== undefined && claims.env !== 'preview' && claims.env !== 'production') {
         throw new Error('invalid app identity environment');
       }
-      if (claims.env === undefined && !allowPreview) {
+      if (claims.env === undefined && !takesPreview) {
         throw new Error('app identity has no environment');
       }
-      if (claims.env === 'preview' && !allowPreview) {
+      if (claims.env === 'preview' && !takesPreview) {
         throw new Error('preview identity cannot access production resources');
       }
       return claims;
     } catch (err) {
       if (!firstErr) firstErr = err;
+      if (!claimErr && !(err && err.message === 'invalid signature')) claimErr = err;
     }
   }
-  throw firstErr;
+  throw claimErr || firstErr;
 }
 
 // ── Worker → platform internal API ────────────────────────────────────
@@ -737,6 +915,23 @@ function assertIframeKeyPair() {
     ttl: '1m',
   });
   verifyAppIdentityToken(probe, { appId: 1 });
+  // The preview pair, derived here once so no request waits on it: it must
+  // round-trip, be a key of its own, and be refused where production's
+  // identities are taken.
+  const previewPair = previewKeyPair();
+  if (previewPair.publicPem.trim() === pub.export({ type: 'spki', format: 'pem' }).toString().trim()) {
+    throw new Error('the preview identity key is the production key');
+  }
+  const previewProbe = signAppIdentityToken({
+    appId: 1,
+    user: { id: 1, username: '__boot_probe__', usernode_pubkey: null, locale: null },
+    ttl: '1m',
+    environment: 'preview',
+  });
+  verifyAppIdentityToken(previewProbe, { appId: 1, previewOnly: true });
+  if (orNull(() => verifyAppIdentityToken(previewProbe, { appId: 1, allowPreview: false }))) {
+    throw new Error('a preview identity verifies as a production one');
+  }
   return { bits };
 }
 
@@ -773,6 +968,7 @@ module.exports = {
   verifyGuestToken,
   guestPublicKeyPem,
   signingPublicKeyPem,
+  previewPublicKeyPem,
   signWorkerToken,
   verifyWorkerToken,
   signProjectSourceToken,
@@ -800,4 +996,6 @@ module.exports = {
   generateStagingIframeKeyPair,
   iframeVerifyKeys,
   _resetStagingSigningPair,
+  // Test seam: the pure derivation, to show it gives one key per identity key.
+  _derivePreviewPair: derivePreviewPair,
 };

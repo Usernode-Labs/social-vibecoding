@@ -76,6 +76,20 @@ const { readSessionCookie } = require('./browser-session-cookies');
 // code, and the token it would receive is good for the production app too.
 // Previews keep the behaviour they had (members-only for private apps).
 //
+// ── A preview's identities are its own ──────────────────────────────────
+//
+// The shell frames a preview with a PREVIEW identity (/api/iframe-token
+// `preview=1`), signed with the preview key the production app never
+// trusts (platform-jwt.js, "Preview identities: a key of their own"). So
+// each host takes only its own kind: an app identity on a preview host
+// (`?token=`, `x-usernode-token`, the frame door's `frame=`) is checked
+// against the preview key alone, and on a production host against the
+// production key alone. And a preview host never lets a production
+// identity through in its address, whatever the app's visibility: the
+// preview's code would read it, and it is good on the production app. Such
+// a request (a shell tab from before this rule, or a path that forgot) is
+// refused before the preview sees it.
+//
 // ── Guests (P15) ────────────────────────────────────────────────────────
 //
 // Every view-public app (a public community's, or a public app with
@@ -776,6 +790,17 @@ async function handleAccess(pool, req, res) {
     return res.redirect(302, location);
   };
 
+  // A production identity is never handed to a preview (see the header).
+  if (!isProduction) {
+    const offered = query.get('token');
+    if (offered && platformJwt.orNull(
+      () => platformJwt.verifyAppIdentityToken(offered, { appId: vis.appId, allowPreview: false })
+    )) {
+      log.warn('edge-gate', 'Production identity refused on a preview', { host });
+      return res.status(403).send('Forbidden');
+    }
+  }
+
   // Every sign-in hop starts here. A visit gets a FRESH state each time
   // (never one it already holds, which the app's own code could have
   // planted): its value in the cookie, its SHA-256 in the address. Two tabs
@@ -949,7 +974,7 @@ async function handleAccess(pool, req, res) {
     if (frameToken) {
       if (!crossSiteFrame || !vis.viewPrivate) return redirect(next);
       const claims = platformJwt.orNull(
-        () => platformJwt.verifyAppIdentityToken(frameToken, { appId: vis.appId })
+        () => platformJwt.verifyAppIdentityToken(frameToken, { appId: vis.appId, previewOnly: !isProduction })
       );
       const member = !!claims && Number.isInteger(claims.id)
         && (await appAccess.isViewMember(pool, vis.appId, claims.id)
@@ -1158,9 +1183,11 @@ async function handleAccess(pool, req, res) {
   }
 
   // 2. An app identity token the request carries: the shell's ?token= on an
-  // iframe load, or the x-usernode-token header app frontends forward.
+  // iframe load, or the x-usernode-token header app frontends forward. Each
+  // host takes its own kind only: a preview's on a preview host, a
+  // production one on a production host (see the header).
   const iframeJwt = platformJwt.orNull(
-    () => platformJwt.verifyAppIdentityToken(queryToken || ownToken || '', { appId: vis.appId })
+    () => platformJwt.verifyAppIdentityToken(queryToken || ownToken || '', { appId: vis.appId, previewOnly: !isProduction })
   );
   if (iframeJwt && Number.isInteger(iframeJwt.id)
       && (await appAccess.isViewMember(pool, vis.appId, iframeJwt.id)

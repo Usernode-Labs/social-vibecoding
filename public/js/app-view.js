@@ -1549,18 +1549,34 @@ const AppView = {
   // way when a permission was revoked cannot write its old grant set back.
   _tokenEpoch: {},
 
+  // A PREVIEW's identity is another credential: `{ preview: true }` mints
+  // one signed with the preview key, which the production app and the gate
+  // at its production address never trust (src/services/platform-jwt.js,
+  // "Preview identities: a key of their own"). A preview runs code nobody
+  // has voted on, and that code reads its token, so every frame that shows a
+  // preview (swapToStaging, the frame door's 'staging-iframe', a live
+  // draft's reload) asks for this kind, never the app's own. It is cached in
+  // a slot and an in-flight key of its own, so neither kind is ever handed
+  // out for the other.
+  _previewTokenFresh: null,
+
+  _tokenKey(slug, preview) {
+    return preview ? `preview:${slug}` : slug;
+  },
+
   // Resolves the token string for `slug`, or null on any failure. Never
   // rejects, and never touches iframeToken/iframeTokenSlug — a prewarm for
   // an app the user hasn't opened must not repoint the held token away from
   // the app that IS open (that would make its next iframe render tokenless).
-  _mintToken(slug) {
+  _mintToken(slug, { preview = false } = {}) {
     if (!slug) return Promise.resolve(null);
-    const fresh = AppView._tokenFresh;
+    const fresh = preview ? AppView._previewTokenFresh : AppView._tokenFresh;
     if (fresh && fresh.slug === slug
         && (Date.now() - fresh.at) < AppView.TOKEN_FRESH_MS) {
       return Promise.resolve(fresh.token);
     }
-    const inflight = AppView._tokenInflight[slug];
+    const key = AppView._tokenKey(slug, preview);
+    const inflight = AppView._tokenInflight[key];
     if (inflight) return inflight;
     const epoch = AppView._tokenEpoch[slug] || 0;
     let p = null;
@@ -1568,7 +1584,8 @@ const AppView = {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), AppView.TOKEN_REQUEST_TIMEOUT_MS);
       try {
-        const res = await fetch(`/api/iframe-token?app=${encodeURIComponent(slug)}`, { signal: controller.signal });
+        const kind = preview ? '&preview=1' : '';
+        const res = await fetch(`/api/iframe-token?app=${encodeURIComponent(slug)}${kind}`, { signal: controller.signal });
         if (!res.ok) return null;
         const { token, permissions } = await res.json();
         if (!token) return null;
@@ -1577,7 +1594,9 @@ const AppView = {
         // #6512: unless forgetToken ran meanwhile; then this answer predates
         // a revoke, and its caller gets the token with no grant set cached.
         if ((AppView._tokenEpoch[slug] || 0) !== epoch) return token;
-        AppView._tokenFresh = { slug, token, permissions: permissions || null, at: Date.now() };
+        const entry = { slug, token, permissions: permissions || null, at: Date.now() };
+        if (preview) AppView._previewTokenFresh = entry;
+        else AppView._tokenFresh = entry;
         return token;
       } catch {
         return null;
@@ -1585,10 +1604,10 @@ const AppView = {
         clearTimeout(timer);
         // Only this mint's own entry: forgetToken may have detached it, and a
         // newer mint for the same app may hold the slot by now.
-        if (!p || AppView._tokenInflight[slug] === p) delete AppView._tokenInflight[slug];
+        if (!p || AppView._tokenInflight[key] === p) delete AppView._tokenInflight[key];
       }
     })();
-    AppView._tokenInflight[slug] = p;
+    AppView._tokenInflight[key] = p;
     return p;
   },
 
@@ -1610,7 +1629,9 @@ const AppView = {
     if (!slug) return;
     AppView._tokenEpoch[slug] = (AppView._tokenEpoch[slug] || 0) + 1;
     delete AppView._tokenInflight[slug];
+    delete AppView._tokenInflight[AppView._tokenKey(slug, true)];
     if (AppView._tokenFresh && AppView._tokenFresh.slug === slug) AppView._tokenFresh = null;
+    if (AppView._previewTokenFresh && AppView._previewTokenFresh.slug === slug) AppView._previewTokenFresh = null;
     if (AppView.iframePermissionsSlug === slug) AppView.iframePermissions = null;
     if (fromOtherTab) return;
     const channel = AppView._grantsChannel();
@@ -29978,6 +29999,11 @@ const AppView = {
     // whole window) while the server is asked.
     staging.open();
     AppView._stagingHeader(sessionId, app, opts);
+    // The preview's identity is asked for now, beside the server's answer
+    // below, so the open waits on one round trip rather than two
+    // (swapToStaging joins this mint). A preview identity, never the app's
+    // own (_mintToken's `preview`); it never rejects.
+    if (slug) AppView._mintToken(slug, { preview: true });
     // The preview's own address (?preview=<slug>/<id>) and the layout it was
     // in (?preview-at=...), written in place, so a reload or a copied link
     // reopens it (restorePreviewFromAddress).
@@ -30428,11 +30454,14 @@ const AppView = {
       : null;
     AppView._setStagingLoader(true, { title: PlatformI18n.t('changes:frame.loader.signingIn'), sub: '' });
 
-    // Join the app's in-flight mint (or its fresh cache entry). Capture this
-    // result locally: a different app's later refresh must never choose the
-    // identity attached to this preview, including its testing deep links.
+    // Join the app's in-flight PREVIEW mint (or its fresh cache entry): a
+    // preview identity, never the app's own, which its unvoted code would
+    // read and could use on the production app (_mintToken's `preview`).
+    // Capture this result locally: a different app's later refresh must
+    // never choose the identity attached to this preview, including its
+    // testing deep links.
     let token = null;
-    try { token = await AppView._mintToken(slug); } catch { /* retry below */ }
+    try { token = await AppView._mintToken(slug, { preview: true }); } catch { /* retry below */ }
     if (!current()) return;
     if (!token) {
       AppView._finishStagingTelemetry(opts && opts.telemetryAttempt, 'failure', { errorCode: 'network' });
@@ -31921,7 +31950,9 @@ const AppView = {
     if (!AppView.FRAME_DOOR_FRAMES.includes(frameId)) return;
     const request = AppView._bridgeRequest(e, frameId);
     if (!request || !request.slug) return;
-    AppView._mintToken(request.slug).then((token) => {
+    // The staging preview's door is a preview's: it gets a preview identity,
+    // as the frame was opened with (swapToStaging).
+    AppView._mintToken(request.slug, { preview: frameId === 'staging-iframe' }).then((token) => {
       request.post({ __usernode_frame_door: 'token', nonce, token: token || null });
     });
   },

@@ -98,7 +98,10 @@ const INHERITED_KEYS = [
  */
 function platformStagingEnv(app, config = null) {
   const env = {
-    ...appIdentityEnv(app, config),
+    // The preview identity key's public half, never production's: a
+    // preview's viewers are signed in with preview identities, which the
+    // production container refuses (platform-jwt.js, "Preview identities").
+    ...appIdentityEnv(app, config, { preview: true }),
     PORT: '3000',
     USERNODE_ENV: 'staging',
     // #1213/#1908: both the stable v1 and legacy app-facing platform API

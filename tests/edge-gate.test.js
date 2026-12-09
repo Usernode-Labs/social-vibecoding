@@ -227,9 +227,11 @@ function authorize(query, { sessionCookie = SESSION_TOKEN } = {}) {
     sessionCookie ? { Cookie: `session=${sessionCookie}` } : {});
 }
 
-const iframeToken = (id, appId = PRIV_APP_ID, username = `u${id}`) => platformJwt.signAppIdentityToken({
-  appId, user: { id, username },
+const iframeToken = (id, appId = PRIV_APP_ID, username = `u${id}`, environment = 'production') => platformJwt.signAppIdentityToken({
+  appId, user: { id, username }, environment,
 });
+// What the shell frames a preview with (/api/iframe-token `preview=1`).
+const previewToken = (id, appId = PRIV_APP_ID, username = `u${id}`) => iframeToken(id, appId, username, 'preview');
 
 function edgeToken(pur, claims, opts = {}) {
   return jwt.sign({ ...claims, pur }, opts.secret || EDGE_SECRET, {
@@ -763,9 +765,43 @@ test('private: outsiders, other apps’ tokens, forged and worker tokens are ref
 
 test('private: the screenshot fixture passes on a preview only', async () => {
   const preview = `privapp--s42.${DOMAIN}`;
-  const tok = iframeToken(CAPTURE_ID, PRIV_APP_ID, 'usernode-capture');
+  // A capture token is a preview identity (visuals.mintCaptureToken).
+  const tok = previewToken(CAPTURE_ID, PRIV_APP_ID, 'usernode-capture');
   assert.equal((await gate({ host: preview, usernodeToken: tok })).status, 200);
   assert.equal((await gate({ host: PRIV_HOST, usernodeToken: tok })).status, 302, 'never on production');
+});
+
+// A preview runs unvoted code that reads its token: it is framed with a
+// preview identity, signed with a key the production app never trusts
+// (platform-jwt.js, "Preview identities"), and each host takes its own kind.
+test('each host takes its own kind of identity: a preview’s on a preview, a production one on production', async () => {
+  const preview = `privapp--s42.${DOMAIN}`;
+  assert.equal((await gate({ host: preview, usernodeToken: previewToken(MEMBER_ID) })).status, 200,
+    'a member’s preview identity opens the private preview');
+  assert.notEqual((await gate({ host: PRIV_HOST, usernodeToken: previewToken(MEMBER_ID) })).status, 200,
+    'and never the production app');
+  assert.equal((await gate({ host: PRIV_HOST, usernodeToken: iframeToken(MEMBER_ID) })).status, 200,
+    'a production identity opens the production app');
+  assert.notEqual((await gate({ host: preview, usernodeToken: iframeToken(MEMBER_ID) })).status, 200,
+    'and never the preview');
+  // The first document load trades the address's preview identity for the door.
+  const load = await gate({ host: preview, uri: `/?token=${previewToken(MEMBER_ID)}`, dest: 'document' });
+  assert.equal(load.status, 302);
+  assert.ok(accessSet(load), 'the door opens');
+});
+
+test('a production identity in a preview’s address is refused before the preview sees it, public or private', async () => {
+  for (const [slug, appId] of [['pubapp', PUB_APP_ID], ['privapp', PRIV_APP_ID]]) {
+    const host = `${slug}--s42.${DOMAIN}`;
+    const leaked = await gate({ host, uri: `/deep?token=${iframeToken(MEMBER_ID, appId)}`, dest: 'document' });
+    assert.equal(leaked.status, 403, `${slug}: never passed on to unvoted code`);
+    assert.equal(accessSet(leaked), undefined, `${slug}: and no door`);
+  }
+  // A public preview framed the way the shell frames it passes untouched.
+  const ok = await gate({ host: `pubapp--s42.${DOMAIN}`, uri: `/deep?token=${previewToken(MEMBER_ID, PUB_APP_ID)}`, dest: 'document' });
+  assert.equal(ok.status, 200);
+  // The production address keeps taking its own, as before.
+  assert.equal((await gate({ host: PUB_HOST, uri: `/deep?token=${iframeToken(MEMBER_ID, PUB_APP_ID)}`, dest: 'document' })).status, 200);
 });
 
 test('private: a member’s live cookie signs them in; the door-only cookie upgrades on a visit', async () => {

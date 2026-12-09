@@ -14,6 +14,7 @@ const attachments = require('../services/attachments');
 const { sameOriginBrowserOnly } = require('../middleware/same-site-browser');
 const {
   attachmentUploadLimiter,
+  botChatOpenLimiter,
   conversationMessageLimiter,
   conversationActionLimiter,
   conversationSafetyLimiter,
@@ -159,7 +160,10 @@ function conversationRoutes(config, { pool = getPool(config) } = {}) {
   // read above: idempotent, it sends each missing card once and nothing on a
   // second call. Their own work only: it reads nothing from the request but
   // who is signed in. → { added }
-  router.post('/api/conversations/homeroom-bot/activity', conversationMessageLimiter, sameOriginBrowserOnly, async (req, res) => {
+  // Sent by the page as the chat opens, not by a person: the page-open
+  // bucket (middleware/rate-limits.js botChatOpenLimiter), not the one for
+  // sending messages.
+  router.post('/api/conversations/homeroom-bot/activity', botChatOpenLimiter, sameOriginBrowserOnly, async (req, res) => {
     try {
       if (isDemo(req)) return res.json(await stagingMessages.ensureDemoUnderWayCard(pool, req.user));
       const activity = require('../services/homeroom-bot-activity');
@@ -175,7 +179,11 @@ function conversationRoutes(config, { pool = getPool(config) } = {}) {
   // a change's page). Their own DM only; it takes no user.
   //
   //   POST /api/conversations/homeroom-bot  → { conversationId }
-  router.post('/api/conversations/homeroom-bot', conversationMessageLimiter, sameOriginBrowserOnly, async (req, res) => {
+  //
+  // Asked by every page that draws the chat (a project's Workshop on a wide
+  // window, All workshop threads) as it opens: the page-open bucket
+  // (middleware/rate-limits.js botChatOpenLimiter).
+  router.post('/api/conversations/homeroom-bot', botChatOpenLimiter, sameOriginBrowserOnly, async (req, res) => {
     try {
       if (!req.user?.id || req.user.isSynthetic) return res.status(403).json({ error: 'forbidden' });
       // 1 Nov 2026: the staging demo's chat, with its fixture in it before the
