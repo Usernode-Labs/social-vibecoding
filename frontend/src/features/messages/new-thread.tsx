@@ -324,6 +324,27 @@ function key(): string {
 export const NewThreadDocked = createContext(false);
 
 /**
+ * THE WORKSHOP'S OWN LOOK (9 Dec 2026). Beside a project's Workshop list
+ * (../dev-board/list/beside-chat.tsx) the resting new chat is one short card
+ * in the sky tint, centred in the column: Homeroom bot's mark, "What should
+ * change in Homeroom?" and "Pick a start, or just type.", then About and
+ * Agent over the message box, and under it four starts as small chips (Fix
+ * an issue, Add a feature, Edit a live preview where it is offered, Ask a
+ * question). It has no head of its own (the list's way back keeps one when
+ * the list is closed), so no "Only you can see it": the thread it makes
+ * says so once it exists. The Homeroom bot tab and Messages keep the pane
+ * as it is.
+ */
+export const NewThreadLook = createContext<'workshop' | null>(null);
+
+/** The Workshop look's starts, in order, and their short words; the live start sits between add and ask. */
+const WORKSHOP_STARTS = [
+  { key: 'fix', label: 'messages:newThread.workshop.starts.fix' },
+  { key: 'add', label: 'messages:newThread.workshop.starts.add' },
+  { key: 'ask', label: 'messages:newThread.workshop.starts.ask' },
+] as const;
+
+/**
  * START LIVE PREVIEW (26 Nov 2026). Once About is a project whose app can be
  * changed live (`offersLive`), the head offers it as a button, where the
  * sixth start used to write its words into the box:
@@ -384,6 +405,7 @@ export const liveOpeningStore = createStore<{ rootId: number; name: string } | n
 export function NewThreadPanel({ conversationId }: { conversationId: number }): ReactNode {
   const t = useMessages('messages');
   const docked = useContext(NewThreadDocked);
+  const workshop = useContext(NewThreadLook) === 'workshop' && docked;
   const beside = useContext(LiveStartBeside);
   const reopen = useContext(LiveStartReopen);
   // #6963: the bot tab's list is hidden, and a new chat under its own head
@@ -752,62 +774,8 @@ export function NewThreadPanel({ conversationId }: { conversationId: number }): 
     if (item) setAttachments((items) => items.filter((candidate) => candidate.id !== item.id));
   };
 
-  return (
-    <aside className="messages-reply-pane platform-kb-column dc-lift dc-lift-session" aria-label={t('messages:newThread.title')} data-bot-new-thread-pane="" data-bot-new-thread-docked={docked ? '' : undefined} data-bot-new-thread-own={own || undefined} data-bot-new-thread-setup={setup ? builder : undefined}>
-      <header className="messages-thread-header">
-        {showList ? (
-          <button type="button" className="messages-thread-action messages-thread-back" data-reply-show-list=""
-            aria-label={t('messages:ai.list.show')} title={t('messages:ai.list.show')}
-            onClick={restoreList}>
-            <ListBulletIcon aria-hidden="true" />
-          </button>
-        ) : null}
-        <div className="min-w-0 flex-1">
-          <div className="messages-thread-name">{setup ? t('messages:newThread.builder.setup.title', { builder: ownName }) : t('messages:newThread.title')}</div>
-          <div className="messages-thread-sub">
-            {setup
-              ? t('messages:newThread.builder.setup.sub')
-              : own ? t('messages:newThread.builder.sub', { builder: ownName, product: BUILDER_PRODUCT[own] })
-              // The button shares the head's one line with these words, so they are the short ones:
-              // in a narrow column the long line was cut to "With Homeroom bo…" beside it.
-              : liveInHead ? t('messages:newThread.barSub') : t('messages:newThread.sub')}
-          </div>
-        </div>
-        {liveInHead ? (
-          <Button type="button" variant="unstyled" size="none" ink="none" className="messages-live-start" data-bot-new-thread-live={reopen ? 'show' : ''} disabled={reopen ? false : holding}
-            aria-label={reopen ? t('messages:newThread.live.showLabel') : t('messages:newThread.live.startLabel', { app: appName })}
-            title={reopen ? t('messages:newThread.live.showLabel') : t('messages:newThread.live.startLabel', { app: appName })}
-            // The field keeps the keyboard if it had it.
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={reopen || (() => { void startLive(); })}>
-            <PlayIcon aria-hidden="true" />
-            <span>{t('messages:newThread.live.button')}</span>
-          </Button>
-        ) : null}
-        {/* In the phone's drawer the bar's back disc is the way out. */}
-        {docked || inBar ? null : (
-          <button type="button" className="messages-thread-action" aria-label={t('messages:newThread.close')} title={t('messages:newThread.close')} onClick={() => closeNewThread()}>
-            <XIcon aria-hidden="true" />
-          </button>
-        )}
-      </header>
-      {/* Claude Code or ChatGPT picked, and Homeroom's connector is not in it
-          yet: the steps to add it, where the starts and the box go. Those two
-          stay mounted behind it (app.css hides them), so what was typed is
-          still there once it is connected. */}
-      {setup && own ? (
-        <BuilderSetup
-          builder={own}
-          checking={links.phase === 'loading'}
-          missed={missed}
-          onCheck={() => { void checkAgain(); }}
-          onUseBot={() => { setBuilder('homeroom'); setMissed(false); toField(); }}
-        />
-      ) : null}
-      {/* A thread's foot, as every chat's (@/components/ui/chat, "A chat's
-          foot"), with no typing line: nobody else is in a thread that does
-          not exist yet. The starts sit in the middle of it, where the first
-          message will land (app.css "THE BLANK THREAD'S OPENING"). */}
+  // The thread's foot with its starts in the middle of it (the Workshop's look draws its own card instead).
+  const scroll = (
       <div ref={scroller} className="messages-thread-scroll messages-reply-scroll platform-safe-scroll flex flex-col justify-end chat-transcript">
         <div className="messages-starts" data-bot-new-thread-start="">
           <div className="messages-starts-hello">
@@ -835,6 +803,10 @@ export function NewThreadPanel({ conversationId }: { conversationId: number }): 
           </div>
         </div>
       </div>
+  );
+
+  // The box, with About and Agent over it: under the starts, or inside the Workshop's card.
+  const composerBar = (
       <ChatComposerBar as="form" className={`messages-composer messages-composer-thread${drop.dragging ? ' messages-composer-dragging' : ''}`} onSubmit={(e) => { void send(e); }} {...drop.handlers}>
         {drawing && !own ? <p className="messages-composer-hint" data-bot-new-thread-draws="">{t('messages:newThread.draws')}</p> : null}
         {own ? <p className="messages-composer-hint" data-bot-new-thread-handoff="">{t('messages:newThread.builder.handoff', { builder: ownName })}</p> : null}
@@ -847,6 +819,7 @@ export function NewThreadPanel({ conversationId }: { conversationId: number }): 
           />
           <BuilderChip
             builder={builder}
+            agent={workshop}
             open={pickingBuilder}
             onOpen={(el) => {
               builderChipRef.current = el;
@@ -940,6 +913,124 @@ export function NewThreadPanel({ conversationId }: { conversationId: number }): 
         </div>
         {drop.dragging ? <DropOverlay className="messages-drop-overlay" /> : null}
       </ChatComposerBar>
+  );
+
+  const liveLabel = reopen ? t('messages:newThread.live.showLabel') : t('messages:newThread.live.startLabel', { app: appName });
+  const startLiveNow = reopen || (() => { void startLive(); });
+
+  return (
+    <aside className="messages-reply-pane platform-kb-column dc-lift dc-lift-session" aria-label={t('messages:newThread.title')} data-bot-new-thread-pane="" data-bot-new-thread-docked={docked ? '' : undefined} data-bot-new-thread-own={own || undefined} data-bot-new-thread-setup={setup ? builder : undefined} data-bot-new-thread-look={workshop ? 'workshop' : undefined}>
+      {workshop && !showList ? null : (
+      <header className="messages-thread-header">
+        {showList ? (
+          <button type="button" className="messages-thread-action messages-thread-back" data-reply-show-list=""
+            aria-label={t('messages:ai.list.show')} title={t('messages:ai.list.show')}
+            onClick={restoreList}>
+            <ListBulletIcon aria-hidden="true" />
+          </button>
+        ) : null}
+        <div className="min-w-0 flex-1">
+          <div className="messages-thread-name">{setup ? t('messages:newThread.builder.setup.title', { builder: ownName }) : t('messages:newThread.title')}</div>
+          <div className="messages-thread-sub">
+            {setup
+              ? t('messages:newThread.builder.setup.sub')
+              : own ? t('messages:newThread.builder.sub', { builder: ownName, product: BUILDER_PRODUCT[own] })
+              // The button shares the head's one line with these words, so they are the short ones:
+              // in a narrow column the long line was cut to "With Homeroom bo…" beside it.
+              : liveInHead ? t('messages:newThread.barSub') : t('messages:newThread.sub')}
+          </div>
+        </div>
+        {liveInHead ? (
+          <Button type="button" variant="unstyled" size="none" ink="none" className="messages-live-start" data-bot-new-thread-live={reopen ? 'show' : ''} disabled={reopen ? false : holding}
+            aria-label={reopen ? t('messages:newThread.live.showLabel') : t('messages:newThread.live.startLabel', { app: appName })}
+            title={reopen ? t('messages:newThread.live.showLabel') : t('messages:newThread.live.startLabel', { app: appName })}
+            // The field keeps the keyboard if it had it.
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={reopen || (() => { void startLive(); })}>
+            <PlayIcon aria-hidden="true" />
+            <span>{t('messages:newThread.live.button')}</span>
+          </Button>
+        ) : null}
+        {/* In the phone's drawer the bar's back disc is the way out. */}
+        {docked || inBar ? null : (
+          <button type="button" className="messages-thread-action" aria-label={t('messages:newThread.close')} title={t('messages:newThread.close')} onClick={() => closeNewThread()}>
+            <XIcon aria-hidden="true" />
+          </button>
+        )}
+      </header>
+      )}
+      {/* Claude Code or ChatGPT picked, and Homeroom's connector is not in it
+          yet: the steps to add it, where the starts and the box go. Those two
+          stay mounted behind it (app.css hides them), so what was typed is
+          still there once it is connected. */}
+      {setup && own ? (
+        <BuilderSetup
+          builder={own}
+          checking={links.phase === 'loading'}
+          missed={missed}
+          onCheck={() => { void checkAgain(); }}
+          onUseBot={() => { setBuilder('homeroom'); setMissed(false); toField(); }}
+        />
+      ) : null}
+      {/* A thread's foot, as every chat's (@/components/ui/chat, "A chat's
+          foot"), with no typing line: nobody else is in a thread that does
+          not exist yet. The starts sit in the middle of it, where the first
+          message will land (app.css "THE BLANK THREAD'S OPENING"). */}
+      {workshop ? (
+        <div ref={scroller} className="messages-ws-ask platform-safe-scroll" data-bot-new-thread-start="">
+          <div className="messages-ws-ask-card">
+            <div className="messages-ws-ask-hello">
+              <img src={BOT_AVATAR} alt="" />
+              <h2 className="messages-ws-ask-title">
+                {project ? t('messages:newThread.workshop.title', { app: appName }) : t('messages:newThread.workshop.titleAny')}
+              </h2>
+              <p className="messages-ws-ask-sub">{t('messages:newThread.workshop.sub')}</p>
+            </div>
+            {composerBar}
+            <div className="messages-ws-starts" role="group" aria-label={t('messages:newThread.starts.label')} data-bot-new-thread-starts="">
+              {WORKSHOP_STARTS.map((chip) => {
+                const start = pills.find((one) => one.key === chip.key);
+                if (!start) return null;
+                const button = (
+                  <button
+                    key={chip.key}
+                    type="button"
+                    className="messages-ws-start"
+                    data-bot-new-thread-opener={start.key}
+                    data-bot-new-thread-kind={start.kind}
+                    aria-pressed={begun?.key === start.key}
+                    // The field keeps the keyboard if it had it.
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => begin(start)}
+                  >
+                    <start.Icon aria-hidden="true" />
+                    <span>{t(chip.label)}</span>
+                  </button>
+                );
+                // The live start, where it is offered, before Ask a question.
+                return chip.key === 'ask' && liveInHead ? [(
+                  <button
+                    key="live"
+                    type="button"
+                    className="messages-ws-start"
+                    data-bot-new-thread-live={reopen ? 'show' : ''}
+                    disabled={reopen ? false : holding}
+                    aria-label={liveLabel}
+                    title={liveLabel}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={startLiveNow}
+                  >
+                    <PlayIcon aria-hidden="true" />
+                    <span>{t('messages:newThread.workshop.starts.live')}</span>
+                  </button>
+                ), button] : button;
+              })}
+            </div>
+          </div>
+        </div>
+      ) : scroll}
+      {workshop ? null : composerBar}
     </aside>
   );
 }
+

@@ -7,6 +7,13 @@
 // while an explicit [] is a real, authoritative "no admins" — without
 // that asymmetry there would be no way to revoke the last admin.
 //
+// The rules all three settings blocks share (absent / null / no dapp.json /
+// unparseable dapp.json and a wrong-shaped block resolve to a present null;
+// for governance and visibility, reconcile is a no-op without the block or
+// without the app row) run once per block in
+// tests/app-manifest-block-contract.test.js; this file keeps what is
+// particular to this block.
+//
 // Run with: node --test tests/app-manifest-admins.test.js
 
 const { test } = require('node:test');
@@ -38,26 +45,12 @@ test('valid admins array passes through in declared order + casing', () => {
   });
 });
 
-test('absent block resolves to null (also: no dapp.json, unparseable dapp.json)', () => {
-  withManifest({ secrets: [] }, (m) => assert.equal(m.admins, null));
-  withManifest(null, (m) => assert.equal(m.admins, null));
-  withManifest('{not json', (m) => assert.equal(m.admins, null));
-  withManifest({ admins: null }, (m) => assert.equal(m.admins, null));
-});
-
 test('an explicit empty array is NOT null — it means "clear the roster"', () => {
   withManifest({ admins: [] }, (m) => {
     assert.deepEqual(m.admins, []);
     assert.notEqual(m.admins, null,
       'absence and emptiness must stay distinguishable, or revocation is impossible');
   });
-});
-
-test('non-array block resolves to null (treated as absent)', () => {
-  withManifest({ admins: 'alice' }, (m) => assert.equal(m.admins, null));
-  withManifest({ admins: { users: ['alice'] } }, (m) => assert.equal(m.admins, null));
-  withManifest({ admins: 7 }, (m) => assert.equal(m.admins, null));
-  withManifest({ admins: true }, (m) => assert.equal(m.admins, null));
 });
 
 test('non-string, empty and over-long entries are dropped', () => {
@@ -94,15 +87,6 @@ test('readAdmins is callable directly on a parsed object', () => {
   assert.equal(appManifest.readAdmins({}), null);
   assert.equal(appManifest.readAdmins(null), null);
   assert.equal(appManifest.readAdmins(undefined), null);
-});
-
-test("read()'s three early-return literals all carry admins: null", () => {
-  // ENOENT (no dapp.json), read failure, and parse failure must all
-  // agree with the happy path's shape — a missing key here would make
-  // `manifest.admins` undefined and silently skip the reconcile.
-  withManifest(null, (m) => assert.ok('admins' in m && m.admins === null));
-  withManifest('{not json', (m) => assert.ok('admins' in m && m.admins === null));
-  withManifest({ secrets: [] }, (m) => assert.ok('admins' in m && m.admins === null));
 });
 
 test('describeAdmins matches the platform wording', () => {

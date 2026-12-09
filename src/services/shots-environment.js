@@ -329,7 +329,17 @@ async function immutableImageDigest(config, imageRef) {
   return applicationRuntime.mode(config) === 'docker' ? docker.imageDigest(imageRef) : imageRef;
 }
 
-async function buildRevision(config, { app, session, checkout, reuseImageRef = null, onProgress = null }) {
+// `shared`: the build is the revision's, not the proposal's (the base
+// side, a commit of main): on the BuildKit lane it carries no session, so
+// every proposal on the same base, and warmBaseImage before them, names one
+// and the same Job (kpack keeps its per-session Build). Two runs on one new base then build it once, and a Job warmBaseImage
+// started is joined while it runs, or reused once it has finished. A
+// joined Job that fails fails every build waiting on it, and its waiters
+// delete it: the shared build is tried once more, as a build of its own,
+// so a warm Job's bad luck never fails a run that would have built anyway.
+async function buildRevision(config, {
+  app, session, checkout, reuseImageRef = null, onProgress = null, shared = false,
+}) {
   if (reuseImageRef && session.staging_commit_sha === checkout.sha) {
     const reusable = applicationRuntime.mode(config) !== 'docker' || await docker.imageExists(reuseImageRef);
     if (reusable) {
@@ -349,15 +359,26 @@ async function buildRevision(config, { app, session, checkout, reuseImageRef = n
       imageDigest: await docker.imageDigest(dockerImage), reused: true,
     };
   }
-  const built = await applicationRuntime.build(config, {
+  const params = {
     app,
     revision: checkout.sha,
     environment: 'staging',
     sessionId: session.id,
+    shared,
     sourceDir: checkout.dir,
     dockerImage,
     onProgress,
-  });
+  };
+  let built;
+  try {
+    built = await applicationRuntime.build(config, params);
+  } catch (err) {
+    if (!shared || applicationRuntime.mode(config) !== 'kubernetes') throw err;
+    log.warn('shots', 'Shared before-side build failed; building it once more', {
+      appId: app.id, revision: checkout.sha, error: err?.message || String(err),
+    });
+    built = await applicationRuntime.build(config, params);
+  }
   return {
     ...built,
     imageDigest: await immutableImageDigest(config, built.imageRef),
@@ -378,6 +399,34 @@ async function buildRevision(config, { app, session, checkout, reuseImageRef = n
 const ROOT_IMAGE_REJECTION = /runAsNonRoot and image will run as root/;
 const SHOTS_FALLBACK_UID = 1000;
 
+// The before side's image, started while the proposal's own preview is
+// built (services/staging.js), so the shots that follow find it made. The
+// base is a commit of main that no preview builds, and its first shots run
+// used to build it while the copies waited: 60 s at the median and up to
+// three minutes on the platform (shot_runs, 8-9 Dec 2026), on about a third
+// of its runs. Only for a proposal that declared visible changes, on the
+// BuildKit lane, and never waited on: the Job is named as the shots' own
+// base build names it (buildRevision `shared`), which joins it or reuses
+// its image. Anything that goes wrong only means the shots build it, as
+// before.
+async function warmBaseImage(config, { app, session }) {
+  if (applicationRuntime.mode(config) !== 'kubernetes') return { skipped: 'runtime' };
+  const intent = session?.shots_detail?.intent;
+  if (!intent || intent.impact === 'none') return { skipped: 'no_declaration' };
+  const sha = String(session.handoff_base_sha || '').trim().toLowerCase();
+  if (!/^[0-9a-f]{40}$/.test(sha)) return { skipped: 'no_base' };
+  const parentDir = await fs.mkdtemp(path.join(os.tmpdir(), `usernode-shots-warm-${session.id}-`));
+  try {
+    const checkout = await checkoutExactRevision({ app, session, sha, side: 'base', parentDir });
+    return await applicationRuntime.build(config, {
+      app, revision: checkout.sha, environment: 'staging', sessionId: session.id, sourceDir: checkout.dir,
+      detach: true, shared: true,
+    });
+  } finally {
+    await fs.rm(parentDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
 async function deployShotsRuntime(config, params, deploy = applicationRuntime.deploy) {
   try {
     return await deploy(config, params);
@@ -389,6 +438,54 @@ async function deployShotsRuntime(config, params, deploy = applicationRuntime.de
       runtimeName: params.runtimeName || null, uid: SHOTS_FALLBACK_UID,
     });
     return deploy(config, { ...params, runAsUser: SHOTS_FALLBACK_UID });
+  }
+}
+
+// Paths no staging seed reads, at run time or through the image the seeds run
+// from: the shell's UI source (built into public/index.html and the bundle,
+// which no seed opens), its stylesheets and classic scripts, the tests, and
+// prose for people and agents. A path outside these may reach a seed:
+// everything under src/ and scripts/, frontend/locales (the server reads the
+// catalogs), dapp.json (seedSelfApp writes the manifest), the packages.
+const SEED_INERT_PATH = /^(?:frontend\/src\/|frontend\/@\/|public\/css\/|public\/js\/|tests\/|docs\/|\.agents\/|\.claude\/|\.github\/|[^/]+\.md$)/;
+
+async function trackedBlobs(dir) {
+  const { stdout } = await git(['-C', dir, 'ls-files', '-s', '-z'], { timeout: 30_000 });
+  const blobs = new Map();
+  for (const entry of String(stdout || '').split('\0')) {
+    if (!entry) continue;
+    // "<mode> <object> <stage>\t<path>"
+    const tab = entry.indexOf('\t');
+    if (tab < 0) throw new Error('unreadable ls-files entry');
+    blobs.set(entry.slice(tab + 1), entry.slice(0, tab));
+  }
+  return blobs;
+}
+
+/**
+ * Whether the head checkout's staging seeds are exactly the base's: every
+ * tracked file outside SEED_INERT_PATH has the same mode and content on both
+ * sides. The base copy's own boot has then already run these very seeds, so
+ * running them again from the head image (applyChangeSeedsToBefore) writes
+ * nothing the after copy's boot did not. Anything unreadable answers false,
+ * and the seeds run as before.
+ */
+async function seedInputsMatch(baseDir, headDir) {
+  try {
+    const [base, head] = await Promise.all([trackedBlobs(baseDir), trackedBlobs(headDir)]);
+    if (!base.size || !head.size) return false;
+    for (const [file, blob] of head) {
+      if (base.get(file) !== blob && !SEED_INERT_PATH.test(file)) return false;
+    }
+    for (const file of base.keys()) {
+      if (!head.has(file) && !SEED_INERT_PATH.test(file)) return false;
+    }
+    return true;
+  } catch (error) {
+    log.warn('shots', 'Could not compare the revisions\' seed inputs; the before-copy seeds will run', {
+      error: error?.message || String(error),
+    });
+    return false;
   }
 }
 
@@ -432,7 +529,7 @@ async function preparePair(config, {
     stage('build_revisions');
     const [baseImage, headImage] = images?.base && images?.head ? [images.base, images.head]
       : await allSettledValues([
-        buildRevision(config, { app, session, checkout: baseCheckout, onProgress }),
+        buildRevision(config, { app, session, checkout: baseCheckout, onProgress, shared: true }),
         buildRevision(config, {
           app, session, checkout: headCheckout,
           reuseImageRef: session.staging_image_ref || null, onProgress,
@@ -440,10 +537,14 @@ async function preparePair(config, {
       ]);
     if (typeof onImages === 'function') await onImages({ base: baseImage, head: headImage });
     // The head checkout is removed before a later reset, so record here
-    // whether this revision can run its seeds against the before copy.
+    // whether this revision can run its seeds against the before copy, and
+    // whether its seeds can differ from the ones the base copy's boot runs.
     const hasBeforeSeedRunner = await fs.access(
       path.join(headCheckout.dir, 'scripts/shots-before-seeds.js')
     ).then(() => true, () => false);
+    const seedsAsBase = hasBeforeSeedRunner
+      && stagingEnv.envFingerprint(baseEnv) === stagingEnv.envFingerprint(headEnv)
+      && await seedInputsMatch(baseCheckout.dir, headCheckout.dir);
     const kind = applicationRuntime.mode(config);
     return {
       runId: run.id,
@@ -469,6 +570,7 @@ async function preparePair(config, {
           dbName: dbManager.shotsDbName(app.slug, run.id, 'head'),
           runtimeName: runtimeName(run.id, 'head', kind), ...headImage,
           hasBeforeSeedRunner,
+          seedsAsBase,
         },
       },
       deployments: null,
@@ -563,12 +665,13 @@ function validSeedsResult(value) {
   return { ran: true, applied: value.applied, leftOut, ...(outcomes ? { outcomes: outcomes.outcomes } : {}) };
 }
 
-// The head copy's own report of what its staging seeds did, read from the
-// copy's platform_settings once it has booted. Never throws: a copy that has
-// none (an older image, or an app with no such key) simply has no report.
-async function readAfterSeeds(config, pair, cloneBySide) {
+// A copy's own report of what its boot's staging seeds did, read from the
+// copy's platform_settings once it has booted: the parsed row, or null when
+// the copy has none (an older image, or an app with no such key) or it could
+// not be read. Never throws.
+async function readSeedReport(config, pair, cloneBySide, side) {
   const url = dbManager.connectionUrl(
-    pair.sides.head.dbName, cloneBySide.head.password, { server: cloneBySide.head.server }
+    pair.sides[side].dbName, cloneBySide[side].password, { server: cloneBySide[side].server }
   );
   const client = new Client({
     connectionString: url,
@@ -581,21 +684,66 @@ async function readAfterSeeds(config, pair, cloneBySide) {
     await client.connect();
     const { rows } = await client.query("SELECT value FROM platform_settings WHERE key = 'staging_seed_report'");
     if (!rows.length) return null;
-    let parsed = null;
-    try { parsed = JSON.parse(rows[0].value); } catch (_) { return null; }
-    const valid = validSeedOutcomes(parsed);
-    if (!valid) {
-      log.warn('shots', 'The after copy answered an unreadable staging seed report', { runId: pair.runId });
-      return null;
-    }
-    return { ran: true, ...valid };
+    try { return JSON.parse(rows[0].value); } catch (_) { return null; }
   } catch (error) {
-    log.warn('shots', 'Could not read the after copy\'s staging seed report', {
-      runId: pair.runId, error: error?.message || String(error),
+    log.warn('shots', 'Could not read a copy\'s staging seed report', {
+      runId: pair.runId, side, error: error?.message || String(error),
     });
     return null;
   } finally {
     await client.end().catch(() => {});
+  }
+}
+// Through this object so a test can answer for a copy's database.
+const seedReports = { read: readSeedReport };
+
+// The head copy's report, for the shots agent's notes on seeds that wrote
+// nothing there.
+async function readAfterSeeds(config, pair, cloneBySide) {
+  const parsed = await seedReports.read(config, pair, cloneBySide, 'head');
+  if (!parsed) return null;
+  const valid = validSeedOutcomes(parsed);
+  if (!valid) {
+    log.warn('shots', 'The after copy answered an unreadable staging seed report', { runId: pair.runId });
+    return null;
+  }
+  return { ran: true, ...valid };
+}
+
+// How long to wait for the base copy's boot to say its background seeds are
+// done (the translations import, bounded at 10 s by its own timeout) before
+// running the seed runner instead.
+const BASE_SEEDS_SETTLE_MS = 30_000;
+const BASE_SEEDS_POLL_MS = 1_000;
+
+/**
+ * The before copy's seeds when its boot already ran the very seeds the runner
+ * would: the base copy's own report, once it says every seed (background ones
+ * too) has finished. Null when the report is missing, unreadable, from a
+ * revision that does not say whether it settled, or not settled in time: the
+ * caller then runs the seed runner as before.
+ */
+async function settledBaseSeeds(config, pair, cloneBySide, {
+  settleMs = BASE_SEEDS_SETTLE_MS, pollMs = BASE_SEEDS_POLL_MS,
+} = {}) {
+  const deadline = Date.now() + settleMs;
+  for (;;) {
+    const parsed = await seedReports.read(config, pair, cloneBySide, 'base');
+    if (!parsed || parsed.version !== 1 || typeof parsed.settled !== 'boolean') return null;
+    if (parsed.settled) {
+      const listed = Array.isArray(parsed.outcomes) && parsed.outcomes.length;
+      const outcomes = listed ? validSeedOutcomes(parsed) : { outcomes: [] };
+      if (!outcomes) return null;
+      // A seed that failed on the base boot may succeed on a second try, as
+      // the runner would give it: hand over to the runner.
+      if (outcomes.outcomes.some((entry) => entry.outcome === 'failed')) return null;
+      return {
+        ran: true, applied: [], leftOut: [], same: true,
+        ...(outcomes.outcomes.length ? { outcomes: outcomes.outcomes } : {}),
+      };
+    }
+    if (Date.now() + pollMs > deadline) return null;
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
   }
 }
 
@@ -775,8 +923,17 @@ async function resetPair(config, pair, { onProgress = null } = {}) {
       // The change's own staging seeds, written into the before copy too. A
       // seed whose tables the before copy lacks is rolled back there and
       // named, so the shots agent can say why a claim was skipped.
-      onProgress?.({ stage: 'seed_before_copy' });
-      beforeSeeds = await applyChangeSeedsToBefore(config, pair, cloneBySide);
+      // The change cannot alter what the seeds write, and the base copy's
+      // boot ran them: once its report says they all finished, that report
+      // is the before copy's. Otherwise the runner writes them, as before.
+      if (pair.sides.head.seedsAsBase) {
+        onProgress?.({ stage: 'seed_before_copy_same' });
+        beforeSeeds = await settledBaseSeeds(config, pair, cloneBySide);
+      }
+      if (!beforeSeeds) {
+        onProgress?.({ stage: 'seed_before_copy' });
+        beforeSeeds = await applyChangeSeedsToBefore(config, pair, cloneBySide);
+      }
       pair.beforeSeeds = beforeSeeds;
       const fixtureProfiles = [changeSeedsProfile(beforeSeeds)];
       // One moment for every row written below, on both sides: read once
@@ -819,6 +976,23 @@ async function resetPair(config, pair, { onProgress = null } = {}) {
             runId: pair.runId, error: error?.message || String(error),
           });
         }
+      }
+      // The newcomer fixtures (#4105): an account in its first run and one
+      // on the waitlist. Both sides or neither, and never thrown over.
+      onProgress?.({ stage: 'seed_newcomer_fixtures' });
+      try {
+        const newcomerReady = await allSettledValues(['base', 'head'].map((side) =>
+          shotsFixtures.canInstallNewcomerFixtures(fixtureInputs[side])));
+        if (newcomerReady.every(Boolean)) {
+          const newcomer = await allSettledValues(['base', 'head'].map((side) =>
+            shotsFixtures.ensureNewcomerFixtures(fixtureInputs[side])));
+          availableFixtures.push(...newcomer[0]);
+          fixtureProfiles.push(...newcomer[0].map((entry) => entry.id));
+        }
+      } catch (error) {
+        log.warn('shots', 'Newcomer fixtures left out of a pair', {
+          runId: pair.runId, error: error?.message || String(error),
+        });
       }
       // The demo states (shots-demo-states.js) a screen needs. Each goes
       // in only where both revisions can hold it.
@@ -927,6 +1101,11 @@ module.exports = {
   checkoutExactRevision,
   resolvedStagingEnv,
   buildRevision,
+  warmBaseImage,
+  SEED_INERT_PATH,
+  seedInputsMatch,
+  settledBaseSeeds,
+  seedReports,
   preparePair,
   resetPair,
   stopPair,

@@ -3,7 +3,8 @@
 // The connector tools of the Homeroom bot's configurations, first versions'
 // and later changes' (services/mcp-tools.js, routes/bot-configs.js):
 // admin-only three times over like the studio's (registered only for a full
-// admin, refused in the handler before any call, refused by every route),
+// admin, refused in the handler before any call, both held by
+// tests/mcp-admin-tools-contract.test.js, and refused by every route),
 // reads read-only and writes acting, what people and models wrote inside the
 // untrusted envelope, a pair BLIND: Left and Right, their screenshots as
 // images after a caption, and nothing that says which configuration built
@@ -18,8 +19,7 @@ const assert = require('node:assert/strict');
 const tools = require('../src/services/mcp-tools');
 const { READ_SCOPE, WRITE_SCOPE } = require('../src/services/mcp-connect-constants');
 
-const READS = ['list_bot_configs', 'get_bot_config_pair'];
-const WRITES = ['save_bot_config', 'set_bot_config_role', 'set_bot_config_budget', 'submit_bot_config_pick'];
+// The tool lists are in tests/mcp-admin-tools-contract.test.js (TARGETS).
 const ADMIN = { id: 1, username: 'evan', isAdmin: true, canAdminWrite: true };
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 const OPUS = 'anthropic/claude-opus-5.5';
@@ -51,24 +51,12 @@ function stubFetch(t, respond) {
   return calls;
 }
 
-test('only a full admin\'s connector has them; reads are read-only, writes act', () => {
-  for (const user of [{ id: 2, username: 'ann' }, { id: 3, username: 'viewer', isAdmin: true, canAdminWrite: false }]) {
-    const { specs } = register({ user });
-    for (const name of [...READS, ...WRITES]) assert.ok(!specs.has(name), `${name} is not offered to ${user.username}`);
-  }
+// Who is offered them is held with every
+// other admin-only group's in
+// tests/mcp-admin-tools-contract.test.js: offered only to a full admin, reads
+// read-only and writes acting, and every handler refusing before any call.
+test('saving asks the person first, a pair is blind, and the schemas refuse what the routes would', () => {
   const { specs } = register({ user: { ...ADMIN } });
-  for (const name of READS) {
-    assert.ok(specs.has(name), name);
-    assert.equal(specs.get(name).annotations.readOnlyHint, true, `${name} is a read`);
-    assert.ok(!tools.ACTING_TOOLS.includes(name));
-    assert.match(specs.get(name).description, /^Admin only\./);
-  }
-  for (const name of WRITES) {
-    assert.ok(specs.has(name), name);
-    assert.equal(specs.get(name).annotations.readOnlyHint, false, `${name} is a write`);
-    assert.ok(tools.ACTING_TOOLS.includes(name), `${name} acts`);
-    assert.match(specs.get(name).description, /^Admin only\./);
-  }
   // Saving a current configuration changes what new projects are built with: the person is asked first.
   assert.match(specs.get('save_bot_config').description, /ask the person first/);
   assert.match(specs.get('get_bot_config_pair').description, /you must not try to tell/);
@@ -78,30 +66,6 @@ test('only a full admin\'s connector has them; reads are read-only, writes act',
   assert.equal(save.recipe.safeParse(RECIPE).success, true);
   assert.equal(save.recipe.safeParse({ ...RECIPE, reviewer: { ...RECIPE.reviewer, maxRounds: 9 } }).success, false);
   assert.equal(specs.get('submit_bot_config_pick').inputSchema.pick.safeParse('both').success, false);
-});
-
-test('every handler refuses before any call when the user is no longer a full admin, or the scope is missing', async (t) => {
-  const calls = stubFetch(t, () => ({ body: {} }));
-  const user = { ...ADMIN };
-  const { handlers } = register({ user });
-  user.canAdminWrite = false;
-  const args = { recipe: RECIPE, role: 'side', label: 'x', versionId: 3, pairId: 'abcdefgh12', pick: 'left', weeklyUsd: 50 };
-  for (const name of [...READS, ...WRITES]) {
-    // eslint-disable-next-line no-await-in-loop
-    const out = await handlers.get(name)(args);
-    assert.equal(out.structuredContent.code, 'admin_only', name);
-  }
-  const readOnly = register({ user: { ...ADMIN }, scopes: [READ_SCOPE] });
-  for (const name of WRITES) {
-    // eslint-disable-next-line no-await-in-loop
-    assert.equal((await readOnly.handlers.get(name)(args)).structuredContent.code, 'insufficient_scope', name);
-  }
-  const noRead = register({ user: { ...ADMIN }, scopes: [] });
-  for (const name of READS) {
-    // eslint-disable-next-line no-await-in-loop
-    assert.equal((await noRead.handlers.get(name)(args)).structuredContent.code, 'insufficient_scope', name);
-  }
-  assert.equal(calls.length, 0, 'nothing reached the platform');
 });
 
 test('list_bot_configs reads every version with its numbers; labels and notes are untrusted', async (t) => {

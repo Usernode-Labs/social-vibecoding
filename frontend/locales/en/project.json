@@ -1527,6 +1527,10 @@
     "text": "See what’s live",
     "description": "Main button on the card at the end of a project's Needs-you feed: opens the project's Workshop, with what went live lately."
   },
+  "workshop.head.backToHub": {
+    "text": "Back to Hub",
+    "description": "Button with a left arrow at the start of the second row of the head card of a project's Workshop (wide screens): goes back to the project's Hub, the project's front page."
+  },
   "needsYou.end.backToHub": {
     "text": "Back to Hub",
     "description": "Second button on the card at the end of a project's Needs-you feed: back to the project's Hub."
@@ -4006,6 +4010,14 @@
   "topic.request.botPlan.quote": {
     "text": "Homeroom bot's plan",
     "description": "On a request's page, the words a reply quoting Homeroom bot's plan shows when the plan has no title (Change something stages that quote in the reply box)."
+  },
+  "topic.request.botPlan.by": {
+    "text": "Homeroom bot",
+    "description": "Name over Homeroom bot's plan where a request's discussion ends, drawn as the bot's post while the plan waits for Build it."
+  },
+  "topic.request.botPlan.postLabel": {
+    "text": "Homeroom bot's plan",
+    "description": "Accessible name of Homeroom bot's plan where a request's discussion ends, drawn as the bot's post while the plan waits for Build it; See the plan moves to it."
   },
   "topic.request.botPlan.refused.changing": {
     "text": "Somebody asked for a change to this plan, and the next plan is on its way. Build it comes back with it.",
@@ -7284,8 +7296,12 @@
     "description": "Main button at the foot of a request's card while Homeroom bot's plan for it waits: starts building what the plan describes, with the answers picked in the plan's card. Any member of the community may press it. The same words as the button on the plan card in the chat with Homeroom bot."
   },
   "topic.card.foot.changePlan": {
-    "text": "Change something",
-    "description": "Second button at the foot of a request's card while Homeroom bot's plan for it waits, beside Build it: starts a reply on the request that quotes the plan, so the bot can write a new version of it."
+    "text": "Give input on the plan",
+    "description": "Button under Homeroom bot's plan where a request's discussion ends while the plan waits, beside Build it: starts a reply on the request that quotes the plan, so the bot reads the reply and writes a new version of the plan."
+  },
+  "topic.card.foot.seePlan": {
+    "text": "See the plan",
+    "description": "Button at the foot of a request's card while Homeroom bot's plan for it waits: brings the plan into view where the request's discussion ends, where it can be built or given input on."
   },
   "topic.card.foot.ask.overlaps": {
     "text": "Request #{{other}} changes the same part of the app. Which should be built first?",
@@ -7547,6 +7563,10 @@
     "text": "Done",
     "description": "Heading of the last group of the List view of a project's All items page: changes that have gone live. Followed by how many there are."
   },
+  "boardList.group.doneWeek": {
+    "text": "Done this week",
+    "description": "Name of the last card of a project's Workshop list, beside its number: how many changes went live this week (since Monday). Used in place of \"Done\" when the number counts this week's alone; a search or filter shows \"Done\" with the matches instead."
+  },
   "boardList.heading.count_one": {
     "text": "{{group}} · {{count}}",
     "description": "What a screen reader says for a band's heading in the List view of a project's All items page: the band's name ({{group}}, for example Needs you or Not started) and how many rows it holds ({{count}}). English shows it in both forms."
@@ -7706,6 +7726,34 @@
   "boardList.card.needs.none": {
     "text": "Nothing waits on you",
     "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, the one line under a section's name on its card in the list view (Needs you), when nothing needs the person: the card shows 0 and cannot be opened."
+  },
+  "boardList.card.people.more_one": {
+    "text": "+{{count}}",
+    "description": "Last circle in the row of faces at the right end of a shut card's head on a project's Workshop list (Needs you, Waiting on someone or In progress): how many more people the card is about than the faces shown. Keep it as short as a plus sign and a number."
+  },
+  "boardList.card.people.more_other": {
+    "text": "+{{count}}",
+    "description": "Last circle in the row of faces at the right end of a shut card's head on a project's Workshop list (Needs you, Waiting on someone or In progress): how many more people the card is about than the faces shown. Keep it as short as a plus sign and a number."
+  },
+  "boardList.card.people.namesAndMore_one": {
+    "text": "{{names}} and {{count}} more",
+    "description": "Read aloud by a screen reader only. On a project's Workshop list, at the right end of a shut card's head (Needs you, Waiting on someone or In progress), beside a row of small round faces of the people that card is about. {{names}} is a list of up to three usernames with their @ (or \"Homeroom bot\"), already joined with commas and \"and\"; {{count}} is how many more people the card is about who are not named. It fills {{people}} in the card's sentence (\"Asked by {{people}}\")."
+  },
+  "boardList.card.people.namesAndMore_other": {
+    "text": "{{names}} and {{count}} more",
+    "description": "Read aloud by a screen reader only. On a project's Workshop list, at the right end of a shut card's head (Needs you, Waiting on someone or In progress), beside a row of small round faces of the people that card is about. {{names}} is a list of up to three usernames with their @ (or \"Homeroom bot\"), already joined with commas and \"and\"; {{count}} is how many more people the card is about who are not named. It fills {{people}} in the card's sentence (\"Asked by {{people}}\")."
+  },
+  "boardList.card.people.needs": {
+    "text": "Asked by {{people}}",
+    "description": "Read aloud by a screen reader only, for the faces on the Needs you card. On a project's Workshop list, at the right end of a shut card's head (Needs you, Waiting on someone or In progress), beside a row of small round faces of the people that card is about. {{people}} is who made the things that wait on the reader: usernames with their @, or \"Homeroom bot\", possibly ending \"and 18 more\"."
+  },
+  "boardList.card.people.others": {
+    "text": "Waiting on {{people}}",
+    "description": "Read aloud by a screen reader only, for the faces on the Waiting on someone card. On a project's Workshop list, at the right end of a shut card's head (Needs you, Waiting on someone or In progress), beside a row of small round faces of the people that card is about. {{people}} is who the card's requests wait on: usernames with their @, or \"Homeroom bot\", possibly ending \"and 9 more\"."
+  },
+  "boardList.card.people.progress": {
+    "text": "Started by {{people}}",
+    "description": "Read aloud by a screen reader only, for the faces on the In progress card. On a project's Workshop list, at the right end of a shut card's head (Needs you, Waiting on someone or In progress), beside a row of small round faces of the people that card is about. {{people}} is who started the requests and changes under way: usernames with their @, or \"Homeroom bot\", possibly ending \"and 4 more\"."
   },
   "boardList.card.others.on_one": {
     "text": "{{count}} waiting on @{{who}}",

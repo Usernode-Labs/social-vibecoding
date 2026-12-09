@@ -23,7 +23,7 @@ import { useRef, type HTMLAttributes, type ReactNode } from 'react';
 
 import { useThreadHeadFit } from './thread-head-fit';
 
-export function ThreadHeadCard({ lead = null, tile, line = null, title, sub = null, menu = null, exits = null, attrs }: {
+export function ThreadHeadCard({ lead = null, tile, line = null, title, sub = null, menu = null, exits = null, below = null, attrs }: {
   /** A button before the tile, where a phone draws its back arrow. */
   lead?: ReactNode;
   /** The project's tile, or the other member's round face. */
@@ -38,6 +38,12 @@ export function ThreadHeadCard({ lead = null, tile, line = null, title, sub = nu
   menu?: ReactNode;
   /** The ways out of a column, after a thin line (`.dev-thread-exits`). */
   exits?: ReactNode;
+  /**
+   * 8 Dec 2026: a row the whole width of the card under everything else: a
+   * request's five steps (./request-steps.ts). app.css wraps the head onto
+   * it.
+   */
+  below?: ReactNode;
   /** The header's own attributes (a private thread's `data-reply-head`, which its checks find it by). */
   attrs?: HTMLAttributes<HTMLElement> & Record<`data-${string}`, string | undefined>;
 }): ReactNode {
@@ -55,6 +61,7 @@ export function ThreadHeadCard({ lead = null, tile, line = null, title, sub = nu
       </div>
       {menu}
       {exits}
+      {below}
     </header>
   );
 }

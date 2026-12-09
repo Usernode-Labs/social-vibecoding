@@ -215,6 +215,13 @@ is no replay plan to write and nothing to verify locally.
   first, `expectText` gives short text that shows the state was reached, and
   `focusTarget` locates the element to point at. Hints guide; they are never
   executed.
+- Another project's app does not run on Homeroom's copies: `/app/<slug>`
+  shows "App not available" on both sides. A change seen around a running
+  app (the bar, the frame, the side menu beside it) declares
+  `startPath: "/app/@shots-app"` with persona `member`, and each run opens
+  its own app, "Homeroom shots app", there
+  (`docs/proposal-visuals/before-after-shots.md`, "A running app on
+  Homeroom's copies").
 - If a fresh staging copy lacks the state a change shows, seed it in the same
   proposal (`src/db/migrate.js`, idempotent, obviously fake): it reaches both
   copies when main's schema can hold it. A seed that needs a table or column
@@ -898,9 +905,11 @@ carry most of them.
   the signed-in Home's version H is: the blue top bar (the landing's own
   `#landing-header`, with the search that filters Open apps, and from 960px
   a field, under it a magnifier that opens one; How it works, Sign in and
-  Sign up), from 860px a see-through menu that scrolls with the page
-  (Browse, Most active this week, the people box, then How it works and
-  Private communities), the hero "Apps you build together" on the soft sky
+  Sign up), from 860px a see-through menu held in place under the bar
+  (Browse: four kinds and More; Most active this week: three; How it works
+  and Private communities; and at its foot the sign-in corner, the month's
+  figures over Sign in and Sign up, which give way on a shorter window as
+  `app.css` says), the hero "Apps you build together" on the soft sky
   with a turning wheel of the apps' cards beside its words from 860px
   (under them where the hero wraps; still under reduced motion), Open apps
   (`features/home/open-apps.tsx`, the kind choice shared with the menu; on
@@ -934,7 +943,23 @@ carry most of them.
   of its own in both modes, declared on `.hr-demo` in the same block.
   Everything a member sees once signed in keeps the rules above.
   `tests/guest-discover.test.js` and `tests/guest-communities.test.js` hold
-  it.
+  it. **A public project's page wears version H too (9 Dec 2026).** Signed
+  out, `#app/<slug>…` stands in Home's frame (`features/guest/
+  guest-project-page.tsx`): the same blue bar with its search, the Browse
+  menu from 860px and Home's footer, `data-guest-h` on the screen set as
+  Home's is (`guestHPage` in `landing.tsx`). The page has no Open apps or
+  How it works of its own, so the bar's search (from the first letter
+  typed), the menu's kinds and How it works go to Home carrying what was
+  asked (`toHome`); the landing holds Home's kind for that. The page itself
+  (`guest-project.tsx`) carries `data-guest-h-project` and the project's
+  colour as `--ghp-color`, and one block of `public/css/app.css` ("THE
+  SIGNED-OUT PROJECT PAGE, VERSION H") draws it from `--ghp-*` tokens in
+  light and dark: the project card white on the cream with the colour only
+  behind its picture, its name in the serif, Open and the sign-up buttons
+  the sun pill, Join and Share the white one, every section a white card
+  under a serif heading. "See what visitors see" (`visitor-view.tsx`) draws
+  the same page, on the same ground, under its own bar.
+  `tests/guest-project-h.test.js` holds it.
 
 - **Settings and Profile wear the brand's editorial voice (#7072, 24 Nov
   2026).** A sky band at the head of the page, headings

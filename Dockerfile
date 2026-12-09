@@ -121,7 +121,12 @@ COPY --from=buildx-tools /src/internal/namesgenerator/NOTICE /usr/local/share/do
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY vendor/decode-uri-component ./vendor/decode-uri-component
-RUN npm ci --production
+# npm is only the install tool: nothing in this image runs it once the
+# dependencies are in (the container starts `node` directly). Its bundled tar
+# is 7.x, which the tar advisories of 28 Nov 2026 onwards affect, and no npm
+# release takes tar 8 yet (#7541), so npm leaves the image here.
+RUN npm ci --production \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 COPY . .
 RUN node scripts/build-schema.js
 # COPY generated assets after the source tree so a developer's ignored local

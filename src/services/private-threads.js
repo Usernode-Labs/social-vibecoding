@@ -95,7 +95,7 @@ async function stateOf(pool, { user, rootId, bot = null, deps = {}, changes = tr
   // oldest first, [] with none. `changes: false` for a caller that only
   // wants where the thread went.
   const changesOf = async (thread) => (changes && user?.id
-    ? (deps.threadChanges || require('./private-thread-changes')).changesFor(pool, { user, rootId, thread, deps })
+    ? (deps.threadChanges || require('./private-thread-changes')).changesFor(pool, { user, rootId, thread, timing: true, deps })
     : []);
   const { rows: [row] } = await pool.query(
     `SELECT p.state, p.result_ref, p.kind, p.title AS own_title, p.title_source,

@@ -76,6 +76,19 @@ function mintCaughtUpToken(appId) {
   };
 }
 
+// The newcomers' tokens (#4105), minted the same way: from the fixed fixture
+// identities. Only a shots clone whose resetPair inserted the newcomers can
+// turn one into a session; a child app's copies hold no such user.
+function mintNewcomerTokens(appId) {
+  const mint = (id, username) => visuals.mintCaptureToken({
+    id, username, usernode_pubkey: null, locale: 'en',
+  }, appId, { previewOnly: true });
+  return {
+    newcomer: mint(fixtures.NEWCOMER_USER_ID, fixtures.NEWCOMER_USERNAME),
+    newcomer_waitlist: mint(fixtures.NEWCOMER_WAITLIST_USER_ID, fixtures.NEWCOMER_WAITLIST_USERNAME),
+  };
+}
+
 // What the guest browser is to the app it shoots, and the token it carries
 // if any. Homeroom's own copies show a browser with no session their
 // signed-out pages, so it needs nothing. A child app learns of a visitor
@@ -122,6 +135,8 @@ const INVITED_PERSONAS = new Set(['invited_member', 'invited_member_listed']);
 // The caught-up member (#7382) is Homeroom's own fixture too, present only in
 // Homeroom's paired copies.
 const CAUGHT_UP_PERSONAS = new Set(['caught_up_member']);
+// The newcomers (#4105) are Homeroom's own fixtures as well.
+const NEWCOMER_PERSONAS = new Set(['newcomer', 'newcomer_waitlist']);
 
 // What follows either role warning: what the shots can and cannot do.
 const ROLE_ADVICE = 'A screen the app keeps for particular accounts (its creator, a list of usernames or ids) '
@@ -185,6 +200,13 @@ async function personaWarnings(pool, app, intent, { selfApp = false } = {}) {
         + 'copies of Homeroom itself: this app\'s copies hold no such account, so that browser cannot sign in '
         + 'here. If the change is for an ordinary signed-in person, declare it again with persona member.');
     }
+    const newcomers = signedIn.filter((story) => NEWCOMER_PERSONAS.has(story.persona)).map((story) => story.id);
+    if (newcomers.length) {
+      warnings.push(`${newcomers.join(', ')} ${newcomers.length > 1 ? 'are' : 'is'} declared for a newcomer, `
+        + 'but newcomer and newcomer_waitlist are Homeroom\'s own fixture people, present only in the paired '
+        + 'copies of Homeroom itself: this app\'s copies hold no such account, so that browser cannot sign in '
+        + 'here. If the change is for an ordinary signed-in person, declare it again with persona member.');
+    }
     const admins = signedIn.filter((story) => ADMIN_PERSONAS.has(story.persona)).map((story) => story.id);
     if (admins.length) {
       warnings.push(`${admins.join(', ')} ${admins.length > 1 ? 'are' : 'is'} declared for an administrator `
@@ -203,4 +225,4 @@ async function personaWarnings(pool, app, intent, { selfApp = false } = {}) {
   return warnings;
 }
 
-module.exports = { mintShotsAuthTokens, mintInvitedTokens, mintCaughtUpToken, shotsGuestKind, shotsGuestIdentity, personaWarnings };
+module.exports = { mintShotsAuthTokens, mintInvitedTokens, mintCaughtUpToken, mintNewcomerTokens, shotsGuestKind, shotsGuestIdentity, personaWarnings };

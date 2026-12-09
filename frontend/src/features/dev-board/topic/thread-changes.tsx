@@ -759,9 +759,11 @@ function LookFacts({ v }: { v: ChangeThreadView }): ReactNode {
   );
 }
 
-function ChangeBody({ item, view, plan = null, ballot = false, request, tail = null, covered = false, look = false, row = null }: {
+function ChangeBody({ item, view, plan = null, ballot = false, request, tail = null, covered = false, look = false, row = null, mirror = null }: {
   /** Opened from its row in a ballot (the card look's Look): its summary, two facts and its picture. */
   look?: boolean;
+  /** 8 Dec 2026: where the request's discussion ends, for a copy of its one change's foot (./change-head.tsx ChangeFoot). */
+  mirror?: Element | null;
   /** The request's own stored row, for the foot of its one change (./change-head.tsx ChangeFoot). */
   row?: Standing | null;
   item: ThreadItem; view: ChangeView | null; plan?: RequestSpecCard | null; ballot?: boolean; request: number;
@@ -799,7 +801,7 @@ function ChangeBody({ item, view, plan = null, ballot = false, request, tail = n
           the pair below is then the content of the layer the timeline's
           steps open (change-head.tsx ChangeGates). */}
       {lone && view && item.state !== 'underway' && hasCards(item)
-        ? <ChangeFoot id={item.id} card={view.card} v={view.v} page={thread.page} tail={tail} row={row} /> : null}
+        ? <ChangeFoot id={item.id} card={view.card} v={view.v} page={thread.page} tail={tail} row={row} mirror={mirror} /> : null}
       {item.state === 'underway' || !hasCards(item) ? (
         propose.can ? (
           // #6599: its one action, where the Votes card will appear, with the
@@ -896,7 +898,8 @@ function ChangeBlock({ item, plan = null, request, onChanged, sole = false }: {
       <ChangeLine item={item} view={view} propose={propose} footed={footed} sole={thread.card && sole} />
       {/* The request's one change: its foot says where the REQUEST stands
           (the request's own row), as the timeline's last step does. */}
-      <ChangeBody item={item} view={view} plan={plan} request={request} tail={footed ? workWithBot : null} covered={thread.card && sole && !!thread.covers} row={sole ? thread.row || null : null} />
+      <ChangeBody item={item} view={view} plan={plan} request={request} tail={footed ? workWithBot : null} covered={thread.card && sole && !!thread.covers} row={sole ? thread.row || null : null}
+        mirror={thread.card && sole ? thread.next || null : null} />
       {footed ? null : workWithBot}
     </div>
   );

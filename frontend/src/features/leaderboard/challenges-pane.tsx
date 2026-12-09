@@ -170,6 +170,9 @@ type DetailView = {
   // how often it runs and when the next one is due (or that it is due now).
   // Null on a challenge counted on the spot, so no line is drawn.
   scoringNote?: string | null;
+  // #7394: under that, on a Use apps challenge while it is Not started,
+  // which time in apps counts. Null otherwise, so no line is drawn.
+  useAppsNote?: string | null;
   // The template's illustration slug and an upload's tone, for the artwork
   // well (see DetailPage).
   illustration: string | null;
@@ -653,6 +656,9 @@ export function DetailPage({ view }: { view: DetailView }): ReactNode {
           that it is due now), so a rail that has not moved yet is explained.
           The same small grey note the points line uses; no action, no box. */}
       {view.scoringNote ? <p className={NOTE} data-challenge-scoring>{view.scoringNote}</p> : null}
+      {/* #7394: on a Use apps challenge that is Not started, which app time
+          counts, in the same small grey note right under the count line. */}
+      {view.useAppsNote ? <p className={NOTE} data-challenge-use-apps>{view.useAppsNote}</p> : null}
       {/* #6592: the organiser's one-line task — what to do to start and
           finish — right under the rail. It is their own words, so no heading
           and no label: the same plain prose the notes below it use. */}

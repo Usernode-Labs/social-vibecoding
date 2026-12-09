@@ -108,6 +108,17 @@ external agent (`visible_changes` on the CLI's `proposal_submit_build`). The sha
   signed-out visitors declared for a signed-in persona
   (`shots-identities.personaWarnings`). They are warnings, not refusals: a
   change to the sign-in page itself is a real guest change.
+  Homeroom's own copies also hold fixture people, each with its persona,
+  made by `src/services/shots-fixtures.js` only in the run's two throwaway
+  databases (no email, phone or usable password; a child app's copies hold
+  none, and declaring one there warns): `invited_member` and
+  `invited_member_listed`, private members an invite let in (#4437);
+  `caught_up_member`, a member with nothing left on Needs you (#7382); and
+  `newcomer`, an account made a moment ago with access whose first run is
+  still owed ("What do you want to make?", the tour), and
+  `newcomer_waitlist`, one made a moment ago without access, on the
+  waitlist (#4105). A fixture persona's browser starts only for a run that
+  declares a change for it, and a newcomer's starts with empty storage.
 - The same answer says what data the copies hold
   (`shots-ready-states.declarationAdvice`). `availableStates` names each
   ready-made state with its personas (the demo states below; none for a
@@ -1292,6 +1303,33 @@ has revised the proposal (`fix_revised`), so it never loops. A round that
 adds nothing says nothing (the shots card already gives the reason) and sends
 the ready card that waited on it.
 
+## A running app on Homeroom's copies
+
+Homeroom's before and after copies are throwaway databases. No other
+project's app runs on them, so `/app/<that project>` shows "App not
+available" on both sides. On 8 Dec 2026 PR #7525 (the top bar keeping a
+project's colour above its running app) declared a real project's
+`/app/the-best-color-f989c5` and lost its shots that way.
+
+Every Homeroom run starts one app of its own, the hosted-app fixture
+"Homeroom shots app" (`shots-fixtures.installHostedAppFixture`), at a slug
+that changes with each run. It loads the bridge, so it reports its page
+colour (`data-app-tone`), and it has no icon, so its project colour is its
+name's swatch. A change seen around a running app (the bar, the frame, the
+side menu beside it) declares `startPath: "/app/@shots-app"` and persona
+`member`. `services/shots-app-ref.js` turns that into this run's path
+before the agent starts and marks the change with `shotsApp` in the brief,
+so the agent opens the same app on both sides and never chooses one itself.
+A change that names it on an app built on Homeroom, or for another persona,
+carries `shotsApp.unavailable` and is skipped at once with that reason.
+
+Two warnings say it while the author can still declare again: the declare
+route and `submit_work` warn when a Homeroom change opens another project's
+`/app/<slug>`, and when an app built on Homeroom names `/app/@shots-app`.
+They are advice: a change that needs a particular app's own content keeps
+its path, and is skipped when that app is not there. Try it ignores the
+reserved path (`preview-start.js`).
+
 ## A skip its author can fix
 
 From 9 to 12 October 2026, of the 166 merged proposals that needed shots, 22
@@ -1338,6 +1376,56 @@ directory, at `SHOTS_CLIP_SIZE`, the desktop motion screens' size, or
 files under `SHOTS_DIR/<member|admin|full_admin|guest>` via `--output-dir`,
 and its phone browser under `SHOTS_DIR/<persona>_phone`.
 
+## The deterministic first pass (off until switched on)
+
+Before the model's turn, the worker can follow each declared change's steps
+itself, with plain Playwright and no model (`worker/shots-replay.js`, run by
+`run-cc.sh` after the browsers' sign-in). It is for the changes whose steps
+say plainly what to do, and it leaves everything else to the model:
+
+- It takes a change only when it has `hints.expectText`, is not `motion`,
+  declares no `hints.setup`, controlled failure or controlled reply, is not
+  `baseState: "not_present"`, and the run is not at device density.
+- It reads a step only in these shapes, naming one plain thing: open or go
+  to a `/path`; click, tap, open, select, choose, expand or toggle a name
+  (a trailing "button", "link", "tab", "menu item", … narrows it to that
+  role); type "text" into a field named by its label or placeholder; type
+  into the focused field; press Enter, Escape or Tab; wait for, scroll to,
+  or look at a name (which must then be on screen). A name with words that place it ("Save in the dialog",
+  "the ⋯ on the first row") is not read. One step not read leaves the whole
+  change to the model.
+- A name must match exactly one visible control (by role and accessible
+  name, then label, then text), case aside. None within 8 s, or two, leaves
+  the change to the model.
+- The after side must show every `expectText` word, and both sides must end
+  on the same path, query and hash. It frames each side on `hints.focusTarget` when
+  that is one visible element (and takes the element shot from it), else on
+  the first expected word.
+- It saves through the same `/shot` route the shots bridge uses, in the
+  order Homeroom checks them, then takes the dark shots as the bridge does
+  (the page switched to dark where it stands; when Homeroom answers
+  `sameAsLight` for both sides, once more with `darkMode`'s parameter; a
+  side alone answering it is a proposal that adds a dark mode). Any refusal,
+  `sameAsOtherSide`, `elementNotInScreen` or dark refusal leaves the change
+  to the model, whose saves replace what was saved.
+
+The changes it shot are written to `SHOTS_REPLAY_DONE_FILE`; the bridge's
+`get_brief` drops them from `declaredChanges` and lists them under
+`alreadyShot`, and the system prompt tells the model to leave them. When it
+shot every change, the model's turn is skipped (`run-cc.sh` exits 0 without
+starting Claude Code). What it shot does not get the model's "Also noticed"
+look.
+
+It is off until an admin switches it on: `PUT /api/admin/shots/replay`
+with `{ "enabled": true }` (one `platform_settings` row, `shots_replay`,
+read once as a run's copies are built). Each run's trace says what happened
+under `replay`: `path` (`replay` when the pass shot every change, `mixed`,
+`model`, or `off`), `declared`, `shot`, `reasons` (why changes were left,
+counted: `step_unread`, `no_expect_text`, `step_failed`, `expect_missing`,
+`same_both_sides`, …) and `durationMs`, also `timingsMs.replay`. The hit
+rate is the share of runs whose `trace_summary->'replay'->>'path'` is
+`replay`.
+
 ## Where it lives
 
 | Piece | File |
@@ -1353,6 +1441,7 @@ and its phone browser under `SHOTS_DIR/<persona>_phone`.
 | Run flow and the brief (`executeRun`, `shotsBrief`) | `src/services/shots-orchestrator.js` |
 | Shots agent prompt and dispatch | `src/services/shots-agent.js` |
 | Shots bridge (MCP server `shots`) | `worker/shots-mcp.js` |
+| The deterministic first pass, and its switch | `worker/shots-replay.js`, `src/services/shots-replay.js` |
 | Fixture identities and the hosted app and invited fixtures; demo states for the personas; the pair's one moment (`pairMoment`, `atMoment`) | `src/services/shots-fixtures.js`, `src/services/shots-demo-states.js` |
 | What a declaration is told about the copies' data (`availableStates`, `dataNote`, data warnings) | `src/services/shots-ready-states.js` |
 | Persona sign-in on both sides, and the demo data a copy makes on first view (`warmDemoData`) | `worker/shots-browser-bootstrap.js` |

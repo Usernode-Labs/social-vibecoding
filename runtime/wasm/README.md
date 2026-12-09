@@ -421,20 +421,28 @@ is never used for anything else.
 - An instance serves one request at a time. A request that finds its app's
   warm instances busy (`WASM_WARM_PER_MODULE`) runs in a fresh one; nothing
   waits.
-- Its memory only grows: the Javy plugin's QuickJS never runs its cycle
-  collector, so garbage that refers to itself (Express's request and
-  response, most app objects) stays. A warm instance is therefore also let
-  go once its memory passes `WASM_WARM_MEMORY_MB` (half the instance limit
-  by default): about 15 KB a request for a small read, 60 to 80 KB for World
-  Weather's 853 districts, so several hundred to a few thousand requests per
-  instance. Without that line it would run out of memory (seen at 794
-  requests of the 853 districts in a 64 MiB instance).
+- Garbage that refers to itself (Express's request and response, most app
+  objects) is freed by QuickJS's cycle collector, which the engine runs by
+  QuickJS's own rule (see "The engine plugin"). Linear memory never shrinks,
+  but what a collection frees is used again, so a warm instance's memory
+  stays near the most its app holds at once. A warm instance is also let go
+  once its memory passes `WASM_WARM_MEMORY_MB` (half the instance limit by
+  default), for an app whose own data keeps growing.
+  Before the collector ran (until Dec 2026) every request's garbage stayed:
+  about 15 KB a request for a small read, 60 to 80 KB for World Weather's 853
+  districts, and about 1.4 MB for The Best Color's list of 500 players, whose
+  instance passed a 32 MB line every 22 or 23 reads and whose next read then
+  started the app again (about 0.3 s). Measured on the test VM (8 Dec 2026,
+  The Best Color at that size, 200 reads): with the collector, no instance let
+  go for memory, 16 to 17 MB at most, and 26% less runner CPU a read, since
+  the app no longer starts again; on a small read with no garbage to speak of,
+  4.7% more runner CPU (0.06 ms), most of it (3.1%) from Rust's allocator.
 - Its memory is kept between requests. Measured on the test VM (20
-  grocery-list apps, each its own process, one list read each), a warm
-  instance added about 0.8 MiB of private memory per active app (2.3
-  against 1.5 MiB per app, PSS), and its memory then grew about 24 KB a
-  list read: 1.9 MB after its first, 6.6 MB at its 200th, when it is
-  recycled. The pool keeps the memory of all warm instances under a budget
+  grocery-list apps, each its own process, one list read each, before the
+  collector ran), a warm instance added about 0.8 MiB of private memory per
+  active app (2.3 against 1.5 MiB per app, PSS), and its memory then grew
+  about 24 KB a list read: 1.9 MB after its first, 6.6 MB at its 200th, when
+  it is recycled. The pool keeps the memory of all warm instances under a budget
   (`WASM_WARM_BUDGET_MB`, by default a quarter of the container's memory
   limit): past it, the least recently used free instances are let go, so
   more active apps than fit mean more fresh starts, never a runner out of
@@ -623,6 +631,20 @@ builds it for wasm32-wasip1 and has the pinned Javy make it ready
 image used to take the plugin `javy emit-plugin` makes. `src/shared_config`
 is Javy's code, copied unchanged (Apache-2.0 WITH LLVM-exception).
 
+- **QuickJS's collector runs by its own rule.** Javy turns it off
+  (`gc_threshold` at `usize::MAX`); the plugin sets QuickJS's own first
+  threshold, 256 KiB, after which QuickJS collects whenever its heap passes
+  1.5 times what the last collection left, inside whichever request
+  allocates past it. QuickJS counts the heap through its allocator, and with
+  its own on wasm32-wasip1 it counts 8 bytes an allocation (an instance it
+  took for 200 KB held 30 MiB), so its rule never fired: it allocates
+  through Rust's allocator instead (rquickjs-core's `rust-alloc` feature),
+  which keeps each allocation's size in an 8-byte header. That header makes
+  the engine with `Intl`'s image 3.8 MiB larger (45 MiB). Measured against
+  the alternatives on the test VM (8 Dec 2026): a collection after every
+  request also removed The Best Color's restarts, but cost 19% more runner
+  CPU on a small read; a collection after the answer, only once the heap had
+  grown by half, came out the same as this rule.
 - **`__rows(rows, names, kinds)`** builds node-pg's row objects from the
   data service's rows in compiled code: each column's name an atom once per
   result, each row one object, its properties defined in column order. The
@@ -684,15 +706,16 @@ the 111 apps' server code named `Intl` or a `toLocale…String` method, and
 
 **Memory.** Each engine's code and memory image are mapped copy-on-write
 from one file and shared by every instance and app process. The image of
-the engine with `Intl` is 41 MiB of linear memory, about half of it free
+the engine with `Intl` is 45 MiB of linear memory, about half of it free
 space the allocator kept after loading (the other engine's: about
 1.4 MiB). `WASM_MEMORY_MB`, the warm line (`WASM_WARM_MEMORY_MB`) and the
 warm budget count what an instance holds above its own engine's image, so
 an app on either engine has the same room. Not counted: the image's pages
 an instance writes to, and its free space an instance fills. Measured on
-the test VM (7 Dec 2026, 13 apps): 7 to 21 MiB of private memory per app
-process of an app using `Intl`, 5 to 7 MiB for one on the engine without
-it (0.1 to 0.2 MiB more than before there were two). A fresh instance of
+the test VM (8 Dec 2026, 13 apps, right after each one's walk): 9.7 to
+35.1 MiB of private memory per app process of an app using `Intl` (0.2 to
+4.0 MiB more than before the collector and Rust's allocator), 4.6 to 8.0
+MiB for one on the engine without it. A fresh instance of
 the engine with `Intl` costs about 1.5 ms more CPU than one of the other
 (the pages it touches); warm instances start alike. The runner compiles
 both engines when it starts, then gives back the memory that took

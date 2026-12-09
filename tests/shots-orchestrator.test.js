@@ -38,6 +38,37 @@ const provenance = {
   headImageDigest: 'sha256:head',
 };
 
+// #4105: the newcomers' browsers are named only where the pair installed them.
+test('the brief names a newcomer\'s browser only when the pair installed that newcomer', () => {
+  const checkout = fs.mkdtempSync(path.join(os.tmpdir(), 'shots-newcomer-brief-'));
+  try {
+    fs.writeFileSync(path.join(checkout, 'dapp.json'), JSON.stringify({ tests: [] }));
+    const briefFor = (availableFixtures) => orchestrator.shotsBrief({
+      run: { id: RUN_ID },
+      session: { pr_title: 'First-run examples' },
+      revision: {
+        baseSha: BASE, headSha: HEAD, files: ['frontend/src/features/first-session/make.tsx'], filesComplete: true,
+        diffSummary: { text: '', fileCount: 1, truncated: false },
+      },
+      pair: { sides: { base: {}, head: { checkout } } },
+      deployment: { origins: { base: 'http://base.internal', head: 'http://head.internal' }, availableFixtures },
+      intent: contract.parseIntent(fixtures.intent()),
+      selfApp: true,
+    });
+    assert.ok(!('newcomer' in briefFor([]).browsers));
+    const brief = briefFor([
+      { id: 'platform-newcomer-first-run-v1', persona: 'newcomer', path: '/' },
+      { id: 'platform-newcomer-waitlist-v1', persona: 'newcomer_waitlist', path: '/' },
+    ]);
+    assert.equal(brief.browsers.newcomer.tool, 'browser_newcomer');
+    assert.match(brief.browsers.newcomer.who, /made a moment ago, in its first run, with access/);
+    assert.equal(brief.browsers.newcomer_waitlist.tool, 'browser_newcomer_waitlist');
+    assert.match(brief.browsers.newcomer_waitlist.who, /without access, on the waitlist/);
+  } finally {
+    fs.rmSync(checkout, { recursive: true, force: true });
+  }
+});
+
 test('a child app\'s brief says no browser holds a role in the app, and to skip an owner-only screen at once', () => {
   const checkout = fs.mkdtempSync(path.join(os.tmpdir(), 'shots-app-roles-'));
   try {

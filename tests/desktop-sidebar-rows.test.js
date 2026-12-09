@@ -220,3 +220,18 @@ test('#6025: the community rows drag onto Pinned apps while Home is on show', ()
   assert.match(css, /\.platform-rail-community\.un-reorder-ghost \{\n    background: var\(--bg-primary\);\n    border-radius: 10px;\n  \}/,
     'the floating copy is solid, so it reads over the grid');
 });
+
+test('one icon column, and every row fades its tint in (9 Dec 2026)', () => {
+  const css = read('public/css/app.css');
+  // A community's 22px tile stands centred on the rows' 18px glyph column:
+  // the padding gives up the half tile it overhangs, the gap takes the other.
+  assert.match(css, /html:root #platform-tabs:is\(:not\(\.platform-tabs-folded\), \.platform-tabs-peek\) \.platform-rail-community \{\n    padding-inline-start: calc\(var\(--wip-nav-row-pad\) - \(var\(--wip-nav-tile\) - var\(--wip-nav-ic-size\)\) \/ 2\);\n    gap: calc\(var\(--wip-nav-row-gap\) - \(var\(--wip-nav-tile\) - var\(--wip-nav-ic-size\)\) \/ 2\);\n  \}/,
+    'the tile is centred on the glyphs\' column, its name with the top rows\' names');
+  // The pointer's tint and a row's colour change over about a seventh of a
+  // second, on every row kind, and at once under reduced motion.
+  assert.match(css, /html:root #platform-tabs :is\(\.platform-tab, \.platform-rail-settings, \.platform-rail-community, \.dev-ws-place, \.platform-rail-sub, \.platform-rail-pin\) \{\n  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;\n\}/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\n  html:root #platform-tabs :is\(\.platform-tab, \.platform-rail-settings, \.platform-rail-community, \.dev-ws-place, \.platform-rail-sub, \.platform-rail-pin\) \{ transition: none; \}\n\}/,
+    'the system\'s reduced motion changes at once');
+  assert.match(css, /html:root:where\(\[data-motion="reduce"\]\) #platform-tabs :is\(\.platform-tab, \.platform-rail-settings, \.platform-rail-community, \.dev-ws-place, \.platform-rail-sub, \.platform-rail-pin\) \{ transition: none; \}/,
+    'and so does Homeroom\'s own setting');
+});

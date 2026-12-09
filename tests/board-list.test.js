@@ -370,7 +370,7 @@ test('the list leads with the Homeroom bot tab\'s head, and New chat and a priva
   const chat = read('frontend/src/features/dev-board/list/beside-chat.tsx');
   assert.match(chat, /export const WORKSHOP_CHAT_HOST = 'workshop';/);
   assert.match(chat, /<NewThreadDocked\.Provider value>\s*<EmbeddedConversation conversationId=\{botId\} active at=\{at\} threadsOnly host=\{WORKSHOP_CHAT_HOST\} \/>\s*<\/NewThreadDocked\.Provider>/);
-  assert.match(chat, /<aside id="dev-ws-chat" className="dev-ws-side dev-ws-side-chat" data-ws-side-chat="" data-ws-chat-over=\{over \? '' : undefined\}>\s*\{over \? null : <SideDivider \/>\}/);
+  assert.match(chat, /<aside id="dev-ws-chat" className="dev-ws-side dev-ws-side-chat" data-ws-side-chat="" data-ws-chat-over=\{over \? '' : undefined\} ref=\{asideRef\} style=\{bandStyle\}>\s*\{over \? null : <SideDivider \/>\}/);
   // Never empty: a new chat set to this project whenever nothing else is open in it.
   assert.match(chat, /if \(blank \|\| threadOpen \|\| asked\.current\) return;\s*if \(over && closed\) \{ restoreWsList\(\); return; \}\s*startNewThread\(botId, \{ project: slug, builder: 'homeroom' \}\);/);
   // The tab's own copy is named too, so the two take turns.
@@ -608,7 +608,8 @@ test('the new Workshop\'s cards: each section rests as its number, its name over
   assert.match(card, /export const PEEK_MAX = 3;/);
   assert.match(card, /<h3 className="m-0">\s*\{href \? \(\s*<a href=\{href\} className="board-card-head" aria-label=\{label\} data-board-card-door="">\s*\{head\}\s*<\/a>\s*\) : toggles \? \(\s*<button\s+type="button"\s+className="board-card-head"\s+aria-expanded=\{shown\}/);
   assert.match(card, /const shown = !href && !loading && some && \(open \|\| held\);\s*const toggles = !href && !loading && some && !held;/, 'a door (the Communities page\'s cards, 1 Dec 2026) never opens in place');
-  assert.match(card, /\{!loading && !shown && some \? <Peek lines=\{peeks\} \/> : null\}/, 'no pictures beside a number still being read');
+  // 9 Dec 2026: the Workshop's look draws faces there instead, under the same condition.
+  assert.match(card, /\{!loading && !shown && some \? \(\n\s+look === 'workshop'[^\n]*\n\s+\? <Faces [^\n]*\n\s+: <Peek lines=\{peeks\} \/>\n\s+\) : null\}/, 'no pictures beside a number still being read');
   assert.match(card, /<section data-ai-list=\{list\} data-board-list-group=\{id\}>/);
 
   const m = loadTsx(MODEL);
@@ -1023,4 +1024,104 @@ test('the List reads the saved-vote store as its cards do (#7510)', () => {
   assert.match(list, /return votes && task\.vote \? \{ \.\.\.task, vote: \{ \.\.\.task\.vote, yes: votes\.yes, need: votes\.need \} \} : task;/);
   assert.match(list, /task: taskOf\(item\),/);
   assert.match(list, /const groups = groupAll<Line>\(\{ entries, needs: yourNeeds, filtering, answered \}\);/);
+});
+
+test('the Workshop list\'s head card, its cards\' own look and the new chat beside it (9 Dec 2026)', () => {
+  // The head card: who this is over the controls, from 768px; the hero scrolls away and the controls pin.
+  const head = read('frontend/src/features/dev-board/workshop/workshop-head.tsx');
+  assert.match(head, /<div className="dev-ws-headhero" data-ws-head-hero="">/);
+  assert.match(head, /onClick=\{\(e\) => toggleSwitcher\('list', e\.currentTarget\)\}/, 'the name is the switch to another community\'s list');
+  assert.match(head, /data-ws-back-hub=""/);
+  const ws = read(WORKSHOP);
+  assert.match(ws, /const headCard = !!\(newWorkshop && tab === 'all' && group === 'stage' && listView && slug && signedInViewer\(\)\);/);
+  const pane = ws.slice(ws.indexOf('<section className="dev-ws-pane" data-ws-pane="">'));
+  assert.ok(pane.indexOf('<WorkshopHeadHero') < pane.indexOf('<div className="dev-ws-pane-head">'), 'the hero stands over the sticky head, not in it');
+  assert.ok(pane.indexOf('<BackToHub') < pane.indexOf('<div className="dev-ws-viewbar"'), 'Back to Hub, then Board | List');
+  assert.match(ws, /\{headCard \? <BackToHub onHub=\{\(\) => upTab\('status'\)\} \/> : null\}/);
+  for (const id of ['project:workshop.head.backToHub', 'project:boardList.group.doneWeek']) assert.ok(message(id), id);
+
+  // The cards: the Workshop's look, its rows folding in and out once opened, and its line a label over the bar.
+  const list = read(LIST);
+  assert.match(list, /look="workshop"/);
+  const card = read('frontend/src/features/dev-board/list/list-card.tsx');
+  assert.match(card, /const folds = look === 'workshop' && !href;/);
+  assert.match(card, /className="board-card-fold" data-board-card-body="" data-fold=\{shown \? 'open' : 'shut'\} inert=\{!shown\}/, 'a shut fold cannot be reached');
+  const css = read('public/css/app.css');
+  assert.match(css, /html:root #dev-board-list \.board-card-fold\[data-fold="shut"\] \{ grid-template-rows: 0fr; \}/);
+  assert.match(css, /html:root #dev-board-list :is\(\.board-card-fold, \.board-card-fold-in, \.board-card-tip\) \{ transition: none; \}/, 'still for reduced motion');
+
+  // The new chat beside it: one card, About and Agent over the box, the starts under it; the tab keeps its pane.
+  const chat = read('frontend/src/features/dev-board/list/beside-chat.tsx');
+  assert.match(chat, /<NewThreadLook\.Provider value="workshop">/);
+  const pane2 = read('frontend/src/features/messages/new-thread.tsx');
+  assert.match(pane2, /const workshop = useContext\(NewThreadLook\) === 'workshop' && docked;/);
+  const ask = pane2.slice(pane2.indexOf('<div className="messages-ws-ask-card">'));
+  assert.ok(ask.indexOf('{composerBar}') > 0 && ask.indexOf('{composerBar}') < ask.indexOf('className="messages-ws-starts"'), 'the box, then the starts');
+  assert.match(pane2, /agent=\{workshop\}/);
+  for (const id of ['messages:newThread.workshop.title', 'messages:newThread.workshop.sub', 'messages:newThread.builder.chipAgent']) assert.ok(message(id), id);
+});
+
+test('the Workshop\'s four cards are one card, and the chat beside them is centred on them (9 Dec 2026)', () => {
+  // The join is drawn: each section stays the list's own child (a declared check selects them so).
+  const css = read('public/css/app.css');
+  const W = '.board-card[data-board-card-look="workshop"]';
+  const P = `html:root #dev-board-list .ai-lists > ${W}`;
+  assert.ok(css.includes(`${P} + ${W} { margin-top: -16px; }`), 'a section after another pulls up over the list\'s 16px gap');
+  assert.match(css, /html:root #dev-board-list\[data-board-list-look="cards"\] > \.ai-lists,\nhtml:root #ai-screen \.ai-lists\[data-ai-look="cards"\] \{ gap: 16px; \}/, 'the gap the join pulls over');
+  assert.ok(css.includes(`${P}:not(${W} + *) {\n  border-start-start-radius: 20px; border-start-end-radius: 20px;`), 'the first keeps the top corners');
+  assert.ok(css.includes(`${P}:not(:has(+ ${W})) {\n  border-end-start-radius: 20px; border-end-end-radius: 20px;`), 'the last keeps the bottom ones');
+  assert.match(css, /inset 0 1px 0 var\(--one-line\), var\(--one-lift\);/, 'the lift under the last alone');
+
+  // The chat's card centred on the list's column, from the head card's top to the cards' foot.
+  const { listBand } = loadTsx('frontend/src/features/dev-board/list/beside-chat.tsx');
+  assert.deepEqual(listBand({ top: 56, bottom: 900 }, { top: 109, bottom: 720 }, 330), { top: 53, bottom: 180 });
+  assert.deepEqual(listBand({ top: 56, bottom: 900 }, { top: 109, bottom: 1015 }, 330), { top: 53, bottom: 0 }, 'a list taller than the window: down to the column\'s foot');
+  assert.equal(listBand({ top: 56, bottom: 900 }, { top: 109, bottom: 400 }, 330), null, 'too short for the card: centred in the column as before');
+  const chat = read('frontend/src/features/dev-board/list/beside-chat.tsx');
+  assert.match(chat, /const band = useListBand\(asideRef, !over\);/);
+  assert.match(chat, /const bandStyle = band \? \{ '--ws-band-top': `\$\{band\.top\}px`, '--ws-band-bottom': `\$\{band\.bottom\}px` \} as CSSProperties : undefined;/);
+  assert.match(css, /> \.messages-ws-ask::after \{\n  content: ""; flex: none; height: var\(--ws-band-bottom, 0px\);\n\}/, 'the space below is a spacer: .platform-safe-scroll holds the bottom padding');
+});
+
+test('the Workshop\'s one card shows who each section is about, as faces in the deck\'s place (9 Dec 2026)', () => {
+  const { cardPeople, CARD_FACES } = loadTsx('frontend/src/features/dev-board/list/task-model.ts');
+  assert.equal(CARD_FACES, 3);
+  const rows = [
+    { who: { name: 'sam' }, task: { stage: 'approval', asks: 'vote' } },
+    { who: { you: true }, task: { stage: 'making' } },
+    { who: { name: '@Sam' }, task: { stage: 'making' } },
+    { who: { bot: true }, task: { stage: 'making' } },
+    { who: { name: 'pat' }, task: { stage: 'answer', waitsOn: 'lee' } },
+    { who: null, task: { stage: 'making' } },
+    { who: { name: 'jo' }, task: { stage: 'making' } },
+  ];
+  // Needs you and In progress: who made each row, each once, never you, Homeroom bot by its mark.
+  assert.deepEqual(plain(cardPeople('needs', rows)), { people: [{ name: 'sam' }, { bot: true }, { name: 'pat' }], total: 4 });
+  assert.deepEqual(plain(cardPeople('progress', rows.slice(0, 4))), { people: [{ name: 'sam' }, { bot: true }], total: 2 });
+  // Waiting on someone: the one person a request waits on, else who made it.
+  assert.deepEqual(plain(cardPeople('others', rows.slice(3, 5))), { people: [{ name: 'lee' }], total: 1 }, 'never Homeroom bot');
+  // Done keeps its deck; nobody to show is the deck too.
+  assert.deepEqual(plain(cardPeople('done', rows)), { people: [], total: 0 });
+  assert.deepEqual(plain(cardPeople('needs', [{ who: { you: true } }])), { people: [], total: 0 });
+
+  // Each list says who made each row: the Workshop's board rows and the tab's lines alike.
+  assert.match(read('frontend/src/features/dev-board/list/board-list.tsx'), /who: b\.mine \? \{ you: true \} : b\.byBot \? \{ bot: true \} : cardMaker\(b\.by\),/);
+  assert.match(read('public/js/app-view.js'), /kind: 'change', noun: 'change', n: null, by, mine: !!mineBy,\n(?:\s+\/\/.*\n)+\s+byBot: isBot,/, 'the bot is told by its account, never by its name on screen');
+  const lines = read('frontend/src/features/ai/lines.ts');
+  assert.match(lines, /who: row\.rootId \? \{ you: true \} : row\.maker \|\| null,/);
+  assert.match(lines, /by: th\.by \|\| null,\n\s+who: makerOf\(th\),/);
+
+  // Drawn on the Workshop's look alone, in the deck's place, Done and a door excepted.
+  assert.match(read('frontend/src/features/dev-board/list/task-cards.tsx'), /people=\{look === 'workshop' \? cardPeople\(key, lines\) : null\}/);
+  const card = read('frontend/src/features/dev-board/list/list-card.tsx');
+  assert.match(card, /look === 'workshop' && people && people\.people\.length && id !== 'done' && id !== 'threads'\n\s+\? <Faces card=\{id\} people=\{people\.people\} total=\{people\.total\} \/>\n\s+: <Peek lines=\{peeks\} \/>/);
+  assert.match(card, /<PersonAvatar key=\{p\.name!\} name=\{p\.name!\} size=\{null\} className="board-card-face" data-board-card-face="" \/>/, 'a person is the one round picture every surface draws');
+  assert.match(card, /<span className="sr-only">\{t\(PEOPLE_WORDS\[card\], \{ people: said \}\)\}<\/span>/, 'a screen reader hears who');
+  assert.equal(message('project:boardList.card.people.needs'), 'Asked by {{people}}');
+  assert.equal(message('project:boardList.card.people.others'), 'Waiting on {{people}}');
+  assert.equal(message('project:boardList.card.people.progress'), 'Started by {{people}}');
+  const css = read('public/css/app.css');
+  assert.match(css, /html:root #dev-board-list \.board-card-face \+ \.board-card-face \{ margin-inline-start: -8px; \}/);
+  assert.match(css, /box-shadow: 0 0 0 2px var\(--one-surface\);/, 'ringed in the card\'s surface');
+  assert.match(css, /@container ai-list \(max-width: 519\.98px\) \{\n  html:root #dev-board-list \.board-card-faces \{ display: none; \}\n\}/, 'a narrow list drops them as it drops the deck');
 });

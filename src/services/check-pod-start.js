@@ -133,7 +133,30 @@ function browserNotRunSentence(fault) {
   return notRunSentence(BROWSER_NOT_RUN_LEAD[fault.lead] || BROWSER_NOT_RUN_LEAD.start, fault.cause);
 }
 
+// When `pod` was made, placed on a node (PodScheduled) and its `container`
+// started and ended, as epoch milliseconds (the API keeps whole seconds):
+// `{ podCreatedAt, scheduledAt, startedAt, finishedAt }`, each null when the
+// Pod does not say. For the unit suite's phase times (unit-suite.js
+// shardTiming): scheduledAt - podCreatedAt is the wait for a node, startedAt
+// - scheduledAt the image pull and container create. Null for no Pod.
+function podTimes(pod, container) {
+  if (!pod || typeof pod !== 'object') return null;
+  const at = (value) => (value instanceof Date ? value.getTime() : timeOf(value));
+  const status = pod.status || {};
+  const scheduled = (status.conditions || []).find((c) => c && c.type === 'PodScheduled' && c.status === 'True');
+  const statuses = status.containerStatuses || [];
+  const own = statuses.find((c) => c && c.name === container) || (statuses.length === 1 ? statuses[0] : null);
+  const state = (own && own.state) || {};
+  return {
+    podCreatedAt: at(pod.metadata && pod.metadata.creationTimestamp),
+    scheduledAt: at(scheduled && scheduled.lastTransitionTime),
+    startedAt: at((state.running && state.running.startedAt) || (state.terminated && state.terminated.startedAt)),
+    finishedAt: at(state.terminated && state.terminated.finishedAt),
+  };
+}
+
 module.exports = {
+  podTimes,
   BROWSER_NOT_RUN_LEAD,
   readPodStart,
   mergePodStart,

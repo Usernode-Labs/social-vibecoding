@@ -8,11 +8,12 @@
  *     this page), which narrows the apps listed under it. Under 960px (a
  *     phone, a narrow window) it is a magnifying glass that opens the field
  *     over the bar; typing brings Open apps, where the results are, to the top;
- *   * GuestMenu, the Browse menu down the left from 860px, which scrolls with
- *     the page: All and every kind of app the directory has (the same choice
- *     as Open apps' chips, which a narrower page shows instead), Most active
- *     this week, the month's figures, then How it works and Private
- *     communities;
+ *   * GuestMenu, the Browse menu down the left from 860px, held in place
+ *     under the bar as the signed-in sidebar is: All and the first four kinds
+ *     of app the directory has, the rest behind More (the same choice as Open
+ *     apps' chips, which a narrower page shows instead), Most active this
+ *     week (three apps), How it works and Private communities, and at its
+ *     foot the sign-in corner: the month's figures over Sign in and Sign up;
  *   * GuestHero, "Apps you build together" on the sky with its sparkle, with
  *     + Build an app (an account), Make it private, Explore apps and, from
  *     860px, GuestWheel: the apps' pictures turning slowly on a wheel, the one
@@ -28,6 +29,8 @@ import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useStat
 
 import {
   BookOpenIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
   CoinIcon,
   CupIcon,
   EllipsisHorizontalIcon,
@@ -143,31 +146,86 @@ export function GuestBarSearch({ query, onQuery, open, onOpen }: {
   );
 }
 
-/** The Browse menu down the left of the page, from 860px. It scrolls with the page. */
-export function GuestMenu({ apps, kind, onKind, month }: {
+/** A count as the reader writes numbers (1,099). */
+const fmt = (n: number) => new Intl.NumberFormat(typeof document === 'undefined' ? undefined : document.documentElement.lang || undefined).format(n);
+
+/** The kinds the Browse menu shows before More. More folds at least two away, or there is no More. */
+export const MENU_KINDS = 4;
+/** The apps Most active this week names in the menu (five beside More apps, on a narrower page). */
+export const MENU_ACTIVE = 3;
+
+/** The kinds the menu shows while the rest are behind More: the first few, and the one chosen. */
+export function menuKinds(kinds: readonly string[], kind: string | null, more: boolean): string[] {
+  if (more || kinds.length <= MENU_KINDS + 1) return [...kinds];
+  return kinds.filter((k, i) => i < MENU_KINDS || k === kind);
+}
+
+/** The sign-in corner's two buttons. */
+export type MenuAccount = {
+  /** New accounts start on the waitlist, so Sign up says Join the waitlist (as the bar's does). */
+  waitlist: boolean;
+  onSignIn: () => void;
+  onSignUp: () => void;
+};
+
+/**
+ * The Browse menu down the left of the page, from 860px. It is held in place
+ * under the bar while the page scrolls, as tall as the page's scroller, so
+ * it is made to fit: the first four kinds and More, three of Most active this
+ * week, the two ways on, and the sign-in corner at its foot, where a member's
+ * own row is once signed in. app.css drops the month's figures, then Most
+ * active this week, on a shorter window; shorter still, what is above the
+ * corner scrolls by itself, so the foot is never out of reach.
+ */
+export function GuestMenu({ apps, kind, onKind, month, account = null, onHow }: {
   apps: readonly GuestApp[];
-  kind: string | null;
+  /** The kind picked; null is All; undefined, none (a project's page is not a list of apps). */
+  kind: string | null | undefined;
   onKind: (kind: string | null) => void;
   month: MonthActivity | null;
+  /** Sign in and Sign up at the menu's foot. None for an account on the waitlist, which is signed in. */
+  account?: MenuAccount | null;
+  /** How it works, where the page has no How it works of its own (a project's page goes to Home's). */
+  onHow?: () => void;
 }) {
   const t = useMessages('auth');
+  const root = useRef<HTMLElement>(null);
+  const [more, setMore] = useState(false);
   const kinds = presentCategories(apps);
-  const active = mostActive(apps);
+  const shown = menuKinds(kinds, kind ?? null, more);
+  const folded = kinds.length - shown.length;
+  const active = mostActive(apps, MENU_ACTIVE);
   const pick = (k: string | null) => {
     onKind(k);
     scrollToPart(GUEST_APPS_ID);
   };
+  // As tall as the page's scroller shows, whatever stands over it (the bar,
+  // a notch): app.css reads --gh-menu-h, and has the bar's 48px until this ran.
+  useEffect(() => {
+    const el = root.current;
+    if (!el) return undefined;
+    let scroller: HTMLElement | null = el.parentElement;
+    while (scroller && !/(auto|scroll)/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+    if (!scroller) return undefined;
+    const box = scroller;
+    const size = () => { if (box.clientHeight) el.style.setProperty('--gh-menu-h', `${box.clientHeight}px`); };
+    size();
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(size) : null;
+    ro?.observe(box);
+    return () => ro?.disconnect();
+  }, []);
+  const figures = !!month && month.contributors > 1;
   return (
-    <aside className="gh-menu" data-guest-h-menu="">
+    <aside ref={root} className="gh-menu" data-guest-h-menu="">
       <div className="gh-menu-in">
         {kinds.length ? (
           <nav aria-label={t('auth:guest.h.menu')}>
             <div className="gh-menu-cap">{t('auth:guest.h.menu')}</div>
-            <button type="button" className="gh-row" aria-pressed={!kind} data-guest-h-kind="all" onClick={() => pick(null)}>
+            <button type="button" className="gh-row" aria-pressed={kind === null} data-guest-h-kind="all" onClick={() => pick(null)}>
               <SquaresFourIcon className="gh-row-icon" strokeWidth="1.7" aria-hidden="true" />
               <span className="gh-row-words">{t('auth:guest.category.all')}</span>
             </button>
-            {kinds.map((k) => {
+            {shown.map((k) => {
               const Icon = KIND_ICON[k] || EllipsisHorizontalIcon;
               return (
                 <button key={k} type="button" className="gh-row" aria-pressed={kind === k} data-guest-h-kind={k} onClick={() => pick(kind === k ? null : k)}>
@@ -176,13 +234,31 @@ export function GuestMenu({ apps, kind, onKind, month }: {
                 </button>
               );
             })}
+            {more ? (
+              <button type="button" className="gh-row" aria-expanded="true" data-guest-h-more="" onClick={() => setMore(false)}>
+                <ChevronUpIcon className="gh-row-icon" strokeWidth="1.7" aria-hidden="true" />
+                <span className="gh-row-words">{t('auth:guest.h.less')}</span>
+              </button>
+            ) : folded > 0 ? (
+              <button
+                type="button"
+                className="gh-row"
+                aria-expanded="false"
+                aria-label={t('auth:guest.h.moreKinds', { count: folded, n: fmt(folded) })}
+                data-guest-h-more=""
+                onClick={() => setMore(true)}
+              >
+                <ChevronDownIcon className="gh-row-icon" strokeWidth="1.7" aria-hidden="true" />
+                <span className="gh-row-words">{t('auth:guest.h.more')}</span>
+                <span className="gh-row-count" aria-hidden="true">{fmt(folded)}</span>
+              </button>
+            ) : null}
           </nav>
         ) : null}
         {/* Not a heading here: the menu comes before the hero's h1. */}
         <MostActive apps={active} className="gh-menu-active" plainHeading />
-        <PeopleBox month={month} />
         <nav className="gh-menu-foot" aria-label={t('auth:guest.h.how')}>
-          <button type="button" className="gh-row" data-guest-h-how="" onClick={() => scrollToPart(GUEST_HOW_ID)}>
+          <button type="button" className="gh-row" data-guest-h-how="" onClick={onHow ?? (() => scrollToPart(GUEST_HOW_ID))}>
             <QuestionCircleIcon className="gh-row-icon" strokeWidth="1.7" aria-hidden="true" />
             <span className="gh-row-words">{t('auth:guest.h.how')}</span>
           </button>
@@ -192,15 +268,33 @@ export function GuestMenu({ apps, kind, onKind, month }: {
           </a>
         </nav>
       </div>
+      {/* THE SIGN-IN CORNER, where a member's own row is: the month's figures
+          over the two ways in. An account on the waitlist has the figures alone. */}
+      {figures || account ? (
+        <div className="gh-menu-corner" data-guest-h-corner="">
+          <PeopleBox month={month} />
+          {account ? (
+            <>
+              {/* In the figures' place where there are none, or no room for them (app.css). */}
+              <p className="gh-menu-corner-line">{t('auth:guest.h.corner.line')}</p>
+              <div className="gh-menu-corner-go">
+                <button type="button" className="gh-pill gh-pill-white" data-guest-h-corner-sign-in="" onClick={account.onSignIn}>
+                  {t('auth:guest.header.signIn')}
+                </button>
+                <button type="button" className="gh-pill gh-pill-sun" data-guest-h-corner-sign-up="" onClick={account.onSignUp}>
+                  {account.waitlist ? t('auth:guest.hero.joinWaitlist') : t('auth:guest.header.signUp')}
+                </button>
+              </div>
+            </>
+          ) : null}
+        </div>
+      ) : null}
     </aside>
   );
 }
 
 /** Version H's pastels for a card with no picture, in turn. */
 const TINTS = ['#e5f0fc', '#e8f3e2', '#fff6ac', '#fde7dc', '#ece8fb'];
-
-/** A count as the reader writes numbers (1,099). */
-const fmt = (n: number) => new Intl.NumberFormat(typeof document === 'undefined' ? undefined : document.documentElement.lang || undefined).format(n);
 
 /** The most cards the wheel carries, and the fewest it turns with. */
 const WHEEL_MAX = 14;

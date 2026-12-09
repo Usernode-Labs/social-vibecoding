@@ -55,6 +55,24 @@ test('readPodStart reads whether the Pod was scheduled, whether its container st
   assert.equal(podStart.readPodStart(null, 'capture'), null, 'no Pod, no reading');
 });
 
+test('podTimes: when the Pod was made, placed, and its container started and ended', () => {
+  const pod = {
+    metadata: { creationTimestamp: '2026-12-09T10:00:00Z' },
+    status: {
+      conditions: [{ type: 'PodScheduled', status: 'True', lastTransitionTime: new Date('2026-12-09T10:00:02Z') }],
+      containerStatuses: [{ name: 'unit-suite', state: { terminated: {
+        startedAt: '2026-12-09T10:00:09Z', finishedAt: '2026-12-09T10:02:30Z' } } }],
+    },
+  };
+  const at = (s) => Date.parse(`2026-12-09T10:${s}Z`);
+  assert.deepEqual(podStart.podTimes(pod, 'unit-suite'), {
+    podCreatedAt: at('00:00'), scheduledAt: at('00:02'), startedAt: at('00:09'), finishedAt: at('02:30'),
+  });
+  assert.deepEqual(podStart.podTimes({ metadata: {}, status: { conditions: [{ type: 'PodScheduled', status: 'False' }] } }, 'unit-suite'),
+    { podCreatedAt: null, scheduledAt: null, startedAt: null, finishedAt: null }, 'a Pod still waiting');
+  assert.equal(podStart.podTimes(null, 'unit-suite'), null);
+});
+
 test('mergePodStart: once the container has started it stays started; otherwise the latest reading wins', () => {
   const waiting = podStart.readPodStart(pod({ minutes: 1 }), 'capture', NOW);
   const later = podStart.readPodStart(pod({ minutes: 9, state: { waiting: { reason: 'ErrImagePull' } } }), 'capture', NOW);

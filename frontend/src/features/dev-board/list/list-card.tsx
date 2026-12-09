@@ -42,20 +42,34 @@
  * smaller, the name and its line on one line (`.board-card-top`) and the bar
  * a thin line under them, so the rows start sooner. Shut, nothing changes:
  * the name over its line over the bar. app.css draws both.
+ *
+ * THE WORKSHOP'S LOOK (9 Dec 2026, `look="workshop"`, the project's own
+ * list only: the Homeroom bot tab and the Communities page keep the card
+ * above). The name a size up; its line is said, not shown: the words stay
+ * in the head for a screen reader and for the page's checks, and a card's
+ * bar shows them in a small label while the pointer is on it or the head
+ * has the keyboard (Done's days show its line the same way). A card with
+ * nothing in it, or still being read, keeps its line in sight: there it
+ * says why. Shut, the chevron points down; and a card opens and shuts by
+ * unfolding its rows (`.board-card-fold`): once a card has been opened its
+ * rows stay in the page, folded away and inert while it is shut, so shutting
+ * it folds them back rather than dropping them. No motion for reduced
+ * motion.
  */
 
-import { useId, type CSSProperties, type ReactNode, type Ref } from 'react';
+import { useId, useState, type CSSProperties, type ReactNode, type Ref } from 'react';
 
 import { ChevronDownIcon, ChevronRightIcon } from '@/components/ui/icons';
+import { PersonAvatar } from '@/components/ui/feed';
 import { StateTag, type TagState } from '@/components/ui/state-tag';
 
 import { useMessages } from '../../../lib/i18n/react';
-import { getDateLocale } from '../../../lib/i18n/runtime';
+import { getDateLocale, listText } from '../../../lib/i18n/runtime';
 import { GlyphTile } from '../../ai/glyph-tile';
 import type { PeekFace } from '../../ai/tally';
 import type { CardKey } from './open-cards';
 import { usePageDark } from '../../../lib/page-theme';
-import { pictureFor } from './task-model';
+import { pictureFor, type CardPerson } from './task-model';
 import type { DayBar } from './done-weeks';
 
 /** The first three things a shut card shows, as their rows' pictures. */
@@ -118,6 +132,12 @@ export interface ListCardProps {
   /** Its rows, for the shut card's pictures (a Line, or just what the deck draws of one). */
   peeks?: readonly PeekFace[];
   /**
+   * 9 Dec 2026 (the Workshop's look): who the card is about, drawn as faces
+   * in the deck's place while it is shut (./task-model.ts cardPeople). With
+   * nobody to show, the deck.
+   */
+  people?: { people: readonly CardPerson[]; total: number } | null;
+  /**
    * A door, not a disclosure (above): the head is a link to this address,
    * named `label`, and the card never opens in place.
    */
@@ -130,6 +150,8 @@ export interface ListCardProps {
   /** Open whatever the viewer chose (the filter bar narrows the list). */
   held?: boolean;
   onToggle: (open: boolean) => void;
+  /** The Workshop's look (above): the name a size up, the line in the bar's label, the rows unfolding. */
+  look?: 'workshop';
   children?: ReactNode;
 }
 
@@ -150,6 +172,26 @@ function Facts({ facts }: { facts: readonly CardFact[] }): ReactNode {
           {fact.text}
         </span>
       ))}
+    </span>
+  );
+}
+
+/**
+ * The Workshop's look: what the line says, in a small label over the bar
+ * while the pointer is on it (app.css). The facts with their dots, or the
+ * line as it is. Only drawn; the line itself is still in the head. It
+ * follows the bar or the days in the head's text, the rule that shows it
+ * reading the one before it.
+ */
+function BarTip({ facts, line }: { facts: readonly CardFact[]; line: string }): ReactNode {
+  return (
+    <span className="board-card-tip" data-board-card-tip="">
+      {facts.length > 1 ? facts.map((fact, i) => (
+        <span key={fact.text} className="board-card-fact" data-shade={Math.min(i, SHADES - 1)}>
+          <i className="board-card-key" />
+          {fact.text}
+        </span>
+      )) : line}
     </span>
   );
 }
@@ -235,9 +277,43 @@ function Peek({ lines }: { lines: readonly PeekFace[] }): ReactNode {
   );
 }
 
+/**
+ * WHO IT IS ABOUT (9 Dec 2026, the Workshop's look): up to CARD_FACES faces
+ * in the deck's place, each the one round picture every surface draws for
+ * that name (@/components/ui/feed.tsx PersonAvatar: the initial on the
+ * person's colour), Homeroom bot by its mark, overlapping and ringed in the
+ * card's surface, then "+N" for the rest. A screen reader hears who, in the
+ * card's own words ("Asked by @sam, @pat and 18 more").
+ */
+const BOT_MARK = '/brand/homeroom-mark.png';
+const PEOPLE_WORDS: Readonly<Record<'needs' | 'others' | 'progress', string>> = Object.freeze({
+  needs: 'project:boardList.card.people.needs',
+  others: 'project:boardList.card.people.others',
+  progress: 'project:boardList.card.people.progress',
+});
+
+function Faces({ card, people, total }: { card: 'needs' | 'others' | 'progress'; people: readonly CardPerson[]; total: number }): ReactNode {
+  const t = useMessages('project');
+  const tm = useMessages('messages');
+  const rest = Math.max(0, total - people.length);
+  const names = listText(people.map((p) => (p.bot ? tm('messages:ai.row.byBot') : `@${p.name}`)));
+  const said = rest ? t('project:boardList.card.people.namesAndMore', { names, count: rest }) : names;
+  return (
+    <span className="board-card-faces" data-board-card-faces={String(total)}>
+      <span className="board-card-faces-row" aria-hidden="true">
+        {people.map((p) => (p.bot
+          ? <img key="bot" className="board-card-face" src={BOT_MARK} alt="" data-board-card-face="bot" />
+          : <PersonAvatar key={p.name!} name={p.name!} size={null} className="board-card-face" data-board-card-face="" />))}
+        {rest ? <span className="board-card-face board-card-face-more">{t('project:boardList.card.people.more', { count: rest })}</span> : null}
+      </span>
+      <span className="sr-only">{t(PEOPLE_WORDS[card], { people: said })}</span>
+    </span>
+  );
+}
+
 export function ListCard({
   id, sheet, cardRef, list, name, icon, count, line, facts = [], days = null, badge = null,
-  owe = false, peeks = [], href, label, open, some, held = false, onToggle, children = null,
+  owe = false, peeks = [], people = null, href, label, open, some, held = false, onToggle, look, children = null,
 }: ListCardProps): ReactNode {
   const t = useMessages('project');
   const tm = useMessages('messages');
@@ -247,6 +323,15 @@ export function ListCard({
   // being read, is its head alone.
   const shown = !href && !loading && some && (open || held);
   const toggles = !href && !loading && some && !held;
+  // The Workshop's look: once opened, the rows stay, folded while shut, so
+  // the card can fold them away as it unfolded them.
+  const folds = look === 'workshop' && !href;
+  const [unfolded, setUnfolded] = useState(false);
+  if (folds && shown && !unfolded) setUnfolded(true);
+  const mounted = shown || (folds && unfolded);
+  // Its line is said, not shown, while it has something to open (the bar's label shows it).
+  const quiet = look === 'workshop' && !loading && some;
+  const tip = quiet ? <BarTip facts={facts} line={line} /> : null;
   const spoken = count ? t('project:boardList.heading.count', { count, group: name }) : name;
   const head = (
     <>
@@ -263,15 +348,22 @@ export function ListCard({
         </span>
         {!loading && facts.length > 1 ? <FactsBar facts={facts} /> : null}
         {!loading && days && days.length ? <Days days={days} /> : null}
+        {tip}
       </span>
-      {!loading && !shown && some ? <Peek lines={peeks} /> : null}
+      {!loading && !shown && some ? (
+        look === 'workshop' && people && people.people.length && id !== 'done' && id !== 'threads'
+          ? <Faces card={id} people={people.people} total={people.total} />
+          : <Peek lines={peeks} />
+      ) : null}
       {href ? <ChevronRightIcon className="board-card-chev" aria-hidden="true" /> : toggles ? (
         shown ? (
           <span className="board-card-less" data-board-card-less="">
             {tm('messages:ai.work.showLess')}
             <ChevronDownIcon className="board-card-chev rotate-180" aria-hidden="true" />
           </span>
-        ) : <ChevronRightIcon className="board-card-chev" aria-hidden="true" />
+        ) : look === 'workshop'
+          ? <ChevronDownIcon className="board-card-chev" aria-hidden="true" />
+          : <ChevronRightIcon className="board-card-chev" aria-hidden="true" />
       ) : null}
     </>
   );
@@ -283,6 +375,8 @@ export function ListCard({
       data-board-card={shown ? 'open' : 'shut'}
       data-owe={owe && count ? '' : undefined}
       data-empty={!loading && !some ? '' : undefined}
+      data-board-card-look={look}
+      data-board-card-quiet={quiet ? '' : undefined}
     >
       <section data-ai-list={list} data-board-list-group={id}>
         <h3 className="m-0">
@@ -295,7 +389,7 @@ export function ListCard({
               type="button"
               className="board-card-head"
               aria-expanded={shown}
-              aria-controls={shown ? bodyId : undefined}
+              aria-controls={mounted ? bodyId : undefined}
               onClick={() => onToggle(!shown)}
               data-board-card-toggle=""
             >
@@ -305,7 +399,13 @@ export function ListCard({
             <span className="board-card-head">{head}</span>
           )}
         </h3>
-        {shown ? <div id={bodyId} className="pt-1" data-board-card-body="">{children}</div> : null}
+        {mounted && folds ? (
+          <div id={bodyId} className="board-card-fold" data-board-card-body="" data-fold={shown ? 'open' : 'shut'} inert={!shown}>
+            <div className="board-card-fold-in">
+              <div className="pt-1">{children}</div>
+            </div>
+          </div>
+        ) : mounted ? <div id={bodyId} className="pt-1" data-board-card-body="">{children}</div> : null}
       </section>
     </div>
   );

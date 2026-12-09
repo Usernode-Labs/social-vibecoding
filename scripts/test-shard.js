@@ -281,9 +281,11 @@ async function main() {
   const files = shardPlan.listTestFiles(ROOT);
   let shards = null;
   let opts = null;
+  let durations = null;
   try {
     opts = runOptionsOf(pkg);
-    shards = shardPlan.plan(files, shardPlan.loadDurations(path.join(ROOT, 'tests', 'baselines', 'test-durations.json')), shard.n);
+    durations = shardPlan.loadDurations(path.join(ROOT, 'tests', 'baselines', 'test-durations.json'));
+    shards = shardPlan.plan(files, durations, shard.n);
     shardPlan.verifyPartition(shards, files);
   } catch (err) {
     process.stdout.write(`# shard ${shard.k}/${shard.n}: no time-balanced plan (${err.message}); running node's --test-shard\n`);
@@ -302,9 +304,15 @@ async function main() {
       + `${passes.map((p) => `${p.files.length} file(s), ${p.concurrency} at once, ${p.heapMiB} MiB old space`).join('; then ')}\n`
     : `test-shard: no memory limit: ${sizing.concurrency} files at once\n`);
   let passed = true;
+  const startedAt = Date.now();
   // Each pass prints its own TAP and counts; the platform sums a shard's
   // count lines (src/services/unit-suite.js joinUnitShardOutputs).
   for (const pass of passes) passed = (await runPlanned(pass.files, opts, ledger, pass)) && passed;
+  // What the plan expected this shard's files to take beside what they did,
+  // read by the platform with the Job's phase times (unit-suite.js
+  // SHARD_TIME_LINE): a baseline gone stale shows as the two parting.
+  const plannedMs = Math.round(shardPlan.estimate(mine, durations) * 1000);
+  process.stdout.write(`# shard-time ${shard.k}/${shard.n}: planned ${plannedMs} ms, took ${Date.now() - startedAt} ms\n`);
   const check = compare(mine, readLedger(ledger, process.pid));
   fs.rmSync(dir, { recursive: true, force: true });
   process.stdout.write(`# shard ${shard.k}/${shard.n}: ran ${check.ran} of ${mine.length} planned files (${files.length} in all, plan ${id})\n`);

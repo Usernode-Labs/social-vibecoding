@@ -349,7 +349,8 @@ test('the Workshop: with no room beside it, New chat opens over the Workshop, an
   // (`/app/<slug>/workshop/thread/<id>`), and hears when it has settled.
   assert.match(workshop, /<BesideChat botId=\{botId\} slug=\{slug\} at=\{chatAt\} over=\{!chatBeside\} arrived=\{arrivedRoot\} onArrivedSettled=\{\(\) => setArrivedRoot\(null\)\} \/>/);
   const chat = read('frontend/src/features/dev-board/list/beside-chat.tsx');
-  assert.match(chat, /data-ws-chat-over=\{over \? '' : undefined\}>\s+\{over \? null : <SideDivider \/>\}/, 'no line to drag over the Workshop');
+  // 9 Dec 2026: the aside also carries its ref and the list's band (useListBand).
+  assert.match(chat, /data-ws-chat-over=\{over \? '' : undefined\} ref=\{asideRef\} style=\{bandStyle\}>\s+\{over \? null : <SideDivider \/>\}/, 'no line to drag over the Workshop');
   assert.match(chat, /if \(over && closed\) \{ restoreWsList\(\); return; \}/, 'a thread closed there goes back to the Workshop');
   const css = read('public/css/app.css');
   assert.match(css, /html\[data-ws-chat-over\] body #dev-forum-scroll \{ visibility: hidden; \}/);
@@ -398,4 +399,32 @@ test('a live start waiting opens the Workshop\'s chat column at once (Open edito
   assert.match(chat,
     /if \(!threadOpen && !asked\.current && liveStartWaiting\(\)\) \{\s*startNewThread\(botId, \{ project: slug, builder: 'homeroom' \}\);\s*return;\s*\}/,
     'the resting new chat is started again so it takes the carry');
+});
+
+test('the Workshop\'s new chat holds still as the list beside it opens and shuts (9 Dec 2026)', () => {
+  const { restingHeight } = loadTsx('frontend/src/features/dev-board/list/beside-chat.tsx');
+  const seen = new Map();
+  const shut = [
+    { key: 'needs', height: 92, resting: true },
+    { key: 'others', height: 92, resting: true },
+    { key: 'progress', height: 92, resting: true },
+    { key: 'done', height: 114, resting: true },
+  ];
+  // All shut: the list as it is (what it holds besides its sections counts too), and each section is kept.
+  assert.equal(restingHeight(400, shut, seen), 400);
+  assert.equal(seen.get('progress'), 92);
+  // In progress open (or still folding away): it counts at the height it rested at, so the foot stays put.
+  const open = shut.map((s) => (s.key === 'progress' ? { key: 'progress', height: 520, resting: false } : s));
+  assert.equal(restingHeight(828, open, seen), 400);
+  // Opened before it was ever seen shut: a resting sibling's height, never Done's.
+  assert.equal(restingHeight(828, open, new Map()), 400);
+  const doneOpen = shut.map((s) => (s.key === 'done' ? { key: 'done', height: 600, resting: false } : s));
+  assert.equal(restingHeight(886, doneOpen, new Map()), 378, 'Done never seen shut: a sibling\'s height, the nearest there is');
+  assert.equal(restingHeight(886, doneOpen, seen), 400);
+  // Nothing resting and nothing seen: as it is.
+  assert.equal(restingHeight(500, [{ key: 'needs', height: 500, resting: false }], new Map()), 500);
+
+  const chat = read('frontend/src/features/dev-board/list/beside-chat.tsx');
+  assert.match(chat, /bottom: rect\.top \+ by \+ restingHeight\(rect\.height, sectionsOf\(list\), seen\)/, 'the band\'s foot is the list at rest');
+  assert.match(chat, /resting: el\.dataset\.boardCard === 'shut' && \(!fold \|\| fold\.getBoundingClientRect\(\)\.height < 0\.5\),/, 'a section folding away is not at rest yet');
 });

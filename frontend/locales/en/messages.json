@@ -4199,6 +4199,38 @@
     "text": "Loading your projects…",
     "description": "In the project picker of a new thread while the projects you are in are read."
   },
+  "newThread.builder.chipAgent": {
+    "text": "<0>Agent:</0> {{builder}}",
+    "description": "A chip over the message box of the new chat beside a project's Workshop list (wide screens), beside the About chip: who works on the thread, and opens the choice of Homeroom bot (the platform's own assistant), the person's own Claude Code or their own ChatGPT. <0> is the quiet lead word. {{builder}} is the product's name, for example \"Agent: Homeroom bot\". Its words are also its name for a screen reader."
+  },
+  "newThread.workshop.title": {
+    "text": "What should change in {{app}}?",
+    "description": "The heading of the new chat beside a project's Workshop list (wide screens), under Homeroom bot's mark and over the About and Agent chips and the message box. {{app}} is the project the chat is about, for example \"What should change in Homeroom?\"."
+  },
+  "newThread.workshop.titleAny": {
+    "text": "What should change?",
+    "description": "The heading of the new chat beside a project's Workshop list (wide screens) once About is set to Any project: no project is named."
+  },
+  "newThread.workshop.sub": {
+    "text": "Pick a start, or just type.",
+    "description": "The line under the heading of the new chat beside a project's Workshop list: the person may press one of the starts under the message box, or write their own message."
+  },
+  "newThread.workshop.starts.fix": {
+    "text": "Fix an issue",
+    "description": "A small start under the message box of the new chat beside a project's Workshop list, with a flag icon: writes \"I want to fix an issue\" into the box for the person to finish."
+  },
+  "newThread.workshop.starts.add": {
+    "text": "Add a feature",
+    "description": "A small start under the message box of the new chat beside a project's Workshop list, with a sparkle icon: writes \"I want to add a feature\" into the box for the person to finish."
+  },
+  "newThread.workshop.starts.live": {
+    "text": "Edit a live preview",
+    "description": "A small start under the message box of the new chat beside a project's Workshop list, with a play icon, shown only where the project can be changed live: opens a live draft of the app to edit, with Homeroom bot in a new chat about it."
+  },
+  "newThread.workshop.starts.ask": {
+    "text": "Ask a question",
+    "description": "A small start under the message box of the new chat beside a project's Workshop list, with a speech bubble icon: writes \"I have a question about\" into the box for the person to finish."
+  },
   "newThread.builder.chip": {
     "text": "<0>With:</0> {{builder}}",
     "description": "The second chip over the message box of a new thread, beside the project chip (\"About: …\"): who works on the thread. Its words are its name for a screen reader too. <0> is the label, drawn in a fainter ink than the name. {{builder}} is Homeroom bot, Claude Code or ChatGPT."
@@ -7150,6 +7182,98 @@
   "threadChanges.showFewer": {
     "text": "Show fewer",
     "description": "Button beside the summary line in the head of a private thread with Homeroom bot, once every change is listed: goes back to listing the first three."
+  },
+  "threadChanges.card.at.plan": {
+    "text": "Plan · step 2 of 5",
+    "description": "A private thread with Homeroom bot (the platform's builder bot, a name), the thread's own page. Each change going in the thread has a small card where its part of the thread begins, with its title, its project, whose turn it is and five short bars for its steps (Ask, Plan, Build, Vote, Live). Scrolled past, the card stays under the thread's title as a row. The line beside the bars: the change is at its Plan step, the second of the five."
+  },
+  "threadChanges.card.at.build": {
+    "text": "Build · step 3 of 5",
+    "description": "A private thread with Homeroom bot (the platform's builder bot, a name), the thread's own page. Each change going in the thread has a small card where its part of the thread begins, with its title, its project, whose turn it is and five short bars for its steps (Ask, Plan, Build, Vote, Live). Scrolled past, the card stays under the thread's title as a row. The line beside the bars: the change is at its Build step, the third of the five."
+  },
+  "threadChanges.card.at.vote": {
+    "text": "Vote · step 4 of 5",
+    "description": "A private thread with Homeroom bot (the platform's builder bot, a name), the thread's own page. Each change going in the thread has a small card where its part of the thread begins, with its title, its project, whose turn it is and five short bars for its steps (Ask, Plan, Build, Vote, Live). Scrolled past, the card stays under the thread's title as a row. The line beside the bars: the change is at its Vote step, the fourth of the five."
+  },
+  "threadChanges.card.at.live": {
+    "text": "Live · step 5 of 5",
+    "description": "A private thread with Homeroom bot (the platform's builder bot, a name), the thread's own page. Each change going in the thread has a small card where its part of the thread begins, with its title, its project, whose turn it is and five short bars for its steps (Ask, Plan, Build, Vote, Live). Scrolled past, the card stays under the thread's title as a row. The line beside the bars: the change is at its last step, Live, the fifth of the five."
+  },
+  "threadChanges.card.jump": {
+    "text": "Go to where this change began in the thread",
+    "description": "A private thread with Homeroom bot (the platform's builder bot, a name), the thread's own page. Each change going in the thread has a small card where its part of the thread begins, with its title, its project, whose turn it is and five short bars for its steps (Ask, Plan, Build, Vote, Live). Scrolled past, the card stays under the thread's title as a row. Screen-reader text of the row held under the thread's title: tapping it scrolls the thread back to the change's card."
+  },
+  "threadChanges.building.title": {
+    "text": "Homeroom bot is building it",
+    "description": "A private thread with Homeroom bot (the platform's builder bot, a name), the thread's own page. The card at the end of the thread while Homeroom bot builds a change asked for in it, or a change waits its turn to be built. Its title, with one change: the bot is building it now."
+  },
+  "threadChanges.building.checkingTitle": {
+    "text": "Homeroom bot is checking it",
+    "description": "A private thread with Homeroom bot (the platform's builder bot, a name), the thread's own page. The card at the end of the thread while Homeroom bot builds a change asked for in it, or a change waits its turn to be built. Its title, with one change: the bot built it and its automated checks are running."
+  },
+  "threadChanges.building.lineTitle": {
+    "text": "It is next in line",
+    "description": "A private thread with Homeroom bot (the platform's builder bot, a name), the thread's own page. The card at the end of the thread while Homeroom bot builds a change asked for in it, or a change waits its turn to be built. Its title, with one change: it waits its turn, and Homeroom bot has not started on it yet."
+  },
+  "threadChanges.building.sub": {
+    "text": "You will get a vote when it is ready.",
+    "description": "A private thread with Homeroom bot (the platform's builder bot, a name), the thread's own page. The card at the end of the thread while Homeroom bot builds a change asked for in it, or a change waits its turn to be built. The line under its title while the bot builds one change, when how long is left is not known. \"You\" is the reader."
+  },
+  "threadChanges.building.leftSub_one": {
+    "text": "About {{count}} minute left. You will get a vote when it is ready.",
+    "description": "A private thread with Homeroom bot (the platform's builder bot, a name), the thread's own page. The card at the end of the thread while Homeroom bot builds a change asked for in it, or a change waits its turn to be built. The line under its title while the bot builds one change: about how long is left, from how long its builds usually take. {{count}} is a number of minutes. \"You\" is the reader."
+  },
+  "threadChanges.building.leftSub_other": {
+    "text": "About {{count}} minutes left. You will get a vote when it is ready.",
+    "description": "A private thread with Homeroom bot (the platform's builder bot, a name), the thread's own page. The card at the end of the thread while Homeroom bot builds a change asked for in it, or a change waits its turn to be built. The line under its title while the bot builds one change: about how long is left, from how long its builds usually take. {{count}} is a number of minutes. \"You\" is the reader."
+  },
+  "threadChanges.building.longerSub": {
+    "text": "It is taking longer than usual. You will get a vote when it is ready.",
+    "description": "A private thread with Homeroom bot (the platform's builder bot, a name), the thread's own page. The card at the end of the thread while Homeroom bot builds a change asked for in it, or a change waits its turn to be built. The line under its title while the bot builds one change and it has run past the time its builds usually take. \"You\" is the reader."
+  },
+  "threadChanges.building.checkingSub": {
+    "text": "Its checks are running. You will get a vote when it is ready.",
+    "description": "A private thread with Homeroom bot (the platform's builder bot, a name), the thread's own page. The card at the end of the thread while Homeroom bot builds a change asked for in it, or a change waits its turn to be built. The line under its title while the automated checks of the one change built run. \"You\" is the reader."
+  },
+  "threadChanges.building.lineSub": {
+    "text": "Homeroom bot starts on it as soon as it is free.",
+    "description": "A private thread with Homeroom bot (the platform's builder bot, a name), the thread's own page. The card at the end of the thread while Homeroom bot builds a change asked for in it, or a change waits its turn to be built. The line under its title when its one change waits its turn: the bot is busy with other work first."
+  },
+  "threadChanges.building.many_one": {
+    "text": "Homeroom bot is building {{count}} change",
+    "description": "A private thread with Homeroom bot (the platform's builder bot, a name), the thread's own page. The card at the end of the thread while Homeroom bot builds a change asked for in it, or a change waits its turn to be built. Its title when it lists more than one change: how many of them the bot is building now (the others wait their turn). {{count}} is a number."
+  },
+  "threadChanges.building.many_other": {
+    "text": "Homeroom bot is building {{count}} changes",
+    "description": "A private thread with Homeroom bot (the platform's builder bot, a name), the thread's own page. The card at the end of the thread while Homeroom bot builds a change asked for in it, or a change waits its turn to be built. Its title when it lists more than one change: how many of them the bot is building now (the others wait their turn). {{count}} is a number."
+  },
+  "threadChanges.building.manyLine_one": {
+    "text": "{{count}} change is next in line",
+    "description": "A private thread with Homeroom bot (the platform's builder bot, a name), the thread's own page. The card at the end of the thread while Homeroom bot builds a change asked for in it, or a change waits its turn to be built. Its title when it lists more than one change and none is being built yet: they all wait their turn. {{count}} is a number."
+  },
+  "threadChanges.building.manyLine_other": {
+    "text": "{{count}} changes are next in line",
+    "description": "A private thread with Homeroom bot (the platform's builder bot, a name), the thread's own page. The card at the end of the thread while Homeroom bot builds a change asked for in it, or a change waits its turn to be built. Its title when it lists more than one change and none is being built yet: they all wait their turn. {{count}} is a number."
+  },
+  "threadChanges.building.manySub": {
+    "text": "You will get a vote on each one when it is ready.",
+    "description": "A private thread with Homeroom bot (the platform's builder bot, a name), the thread's own page. The card at the end of the thread while Homeroom bot builds a change asked for in it, or a change waits its turn to be built. The line under its title when it lists more than one change. \"You\" is the reader."
+  },
+  "threadChanges.building.rowChecking": {
+    "text": "Checking",
+    "description": "A private thread with Homeroom bot (the platform's builder bot, a name), the thread's own page. The card at the end of the thread while Homeroom bot builds a change asked for in it, or a change waits its turn to be built. Beside one change's name, when the card lists several: its automated checks are running."
+  },
+  "threadChanges.building.rowLonger": {
+    "text": "Taking longer than usual",
+    "description": "A private thread with Homeroom bot (the platform's builder bot, a name), the thread's own page. The card at the end of the thread while Homeroom bot builds a change asked for in it, or a change waits its turn to be built. Beside one change's name, when the card lists several: it has been building longer than its builds usually take."
+  },
+  "threadChanges.building.rowLeft_one": {
+    "text": "About {{count}} min left",
+    "description": "A private thread with Homeroom bot (the platform's builder bot, a name), the thread's own page. The card at the end of the thread while Homeroom bot builds a change asked for in it, or a change waits its turn to be built. Beside one change's name, when the card lists several: about how long is left. {{count}} is a number of minutes; \"min\" abbreviates minutes."
+  },
+  "threadChanges.building.rowLeft_other": {
+    "text": "About {{count}} min left",
+    "description": "A private thread with Homeroom bot (the platform's builder bot, a name), the thread's own page. The card at the end of the thread while Homeroom bot builds a change asked for in it, or a change waits its turn to be built. Beside one change's name, when the card lists several: about how long is left. {{count}} is a number of minutes; \"min\" abbreviates minutes."
   },
   "threadChanges.earlier.planAgreed": {
     "text": "Plan agreed",

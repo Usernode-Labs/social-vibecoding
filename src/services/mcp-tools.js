@@ -33,6 +33,7 @@ const crypto = require('crypto');
 const log = require('./logger');
 const { appWebPath, changeWebPath, changeLink } = require('./change-destination');
 const visibleChangesContract = require('./visible-changes');
+const shotsAppRef = require('./shots-app-ref');
 const diagramContract = require('./diagram');
 const proposalDiagram = require('./proposal-diagram');
 const unitSuiteRow = require('./unit-suite-row');
@@ -2922,7 +2923,7 @@ function registerTools(server, ctx) {
     claims: z.array(z.object({
       id: z.string(),
       claim: z.string(),
-      persona: z.enum(['member', 'read_only_admin', 'full_admin', 'guest', 'invited_member', 'invited_member_listed', 'caught_up_member']),
+      persona: z.enum(['member', 'read_only_admin', 'full_admin', 'guest', 'invited_member', 'invited_member_listed', 'caught_up_member', 'newcomer', 'newcomer_waitlist']),
       viewports: z.array(z.string()),
       steps: z.array(z.string()),
       baseState: z.enum(['present', 'not_present']),
@@ -7345,6 +7346,18 @@ function registerTools(server, ctx) {
           + 'Use seen when anything a person could notice changes, moment when the request came from a real incident, '
           + 'and steps otherwise.'];
       }
+    }
+    // #7525: another project's app does not run on Homeroom's before/after
+    // copies, and `/app/@shots-app` is only Homeroom's. Said now, while the
+    // author can still declare again, instead of after a run is spent.
+    if (acceptedVisibleChanges && result.appSlug) {
+      const selfApp = result.appSlug === config?.selfAppSlug;
+      const appAdvice = shotsAppRef.namedAppWarnings(acceptedVisibleChanges, {
+        selfApp, selfAppSlug: config?.selfAppSlug,
+      });
+      const misuse = shotsAppRef.refMisuse(acceptedVisibleChanges, { selfApp });
+      if (misuse) appAdvice.push(misuse);
+      if (appAdvice.length) warnings = [...(warnings || []), ...appAdvice];
     }
 
     // An UPDATE landed on a proposal that already exists, so there is no

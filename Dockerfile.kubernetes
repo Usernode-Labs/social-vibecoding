@@ -114,7 +114,12 @@ COPY --chown=node:node package.json package-lock.json ./
 COPY vendor/decode-uri-component ./vendor/decode-uri-component
 # The download cache stays out of this layer too (see asset-deps): here it
 # would ship in the image every pod pulls, in a directory only root can read.
-RUN npm ci --omit=dev --cache /tmp/npm-cache && rm -rf /tmp/npm-cache
+# npm is only the install tool: nothing in this image runs it once the
+# dependencies are in (the container starts `node` directly). Its bundled tar
+# is 7.x, which the tar advisories of 28 Nov 2026 onwards affect, and no npm
+# release takes tar 8 yet (#7541), so npm leaves the image here.
+RUN npm ci --omit=dev --cache /tmp/npm-cache && rm -rf /tmp/npm-cache \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 # Ship only runtime inputs. In particular, tests, docs, frontend sources and
 # both builder dependency trees stay out of the final image. scripts/ includes
 # the Kubernetes migration/asset entry points and shell-stamp.js, while

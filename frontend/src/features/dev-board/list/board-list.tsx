@@ -82,7 +82,7 @@ import { NewChatButton } from '../../ai/new-chat-button';
 import { useMessagesSnapshot } from '../../messages/store';
 import { postMentionDismiss } from '../../ai/mention-dismiss';
 import {
-  NEED_PILLS, applyWorkState, inProgress, liveThisWeek, needsYou, owedCount, upNext, withoutDismissed,
+  NEED_PILLS, applyWorkState, cardMaker, inProgress, liveThisWeek, needsYou, owedCount, upNext, withoutDismissed,
   type AiApp, type AiThread, type AiWork, type NeedItem, type WorkRow,
 } from '../../ai/model';
 import { devKanbanStore, devWorkshopStore, voteSavedStore } from '../card/cards-store';
@@ -555,6 +555,8 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
         task: taskOf(item),
         at: b.at ? new Date(b.at).toISOString() : null,
         past: entryKind(b),
+        // 9 Dec 2026: who made it, for its card's faces (./task-model.ts cardPeople).
+        who: b.mine ? { you: true } : b.byBot ? { bot: true } : cardMaker(b.by),
       } : {}),
     };
   };
@@ -807,6 +809,8 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   const week = dashboard ? Math.max(0, Number(dashboard.shippedWeek) || 0) : null;
   const yoursDone = yoursDoneHead(doneItems, !!doneCol?.footer && doneCol.footer.kind === 'loadMerged', nowMs);
   const doneCount = filtering ? doneLines.length : yoursOn ? yoursDone.week : week ?? total;
+  // 9 Dec 2026: while its number is this week's alone, Done says so ("Done this week").
+  const cardNames = !filtering && (yoursOn || week != null) ? { ...names, done: t('project:boardList.group.doneWeek') } : names;
   const doneSaid = yoursOn ? yoursDone.said : doneWords({ week, before: week ? 0 : total });
   const doneLine = filtering || (yoursOn && !doneLines.length)
     ? (doneLines.length ? t('project:boardList.card.done.live', { count: doneLines.length }) : t(noneId('')))
@@ -836,7 +840,7 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
           rows={openRows}
           ready={{ needs: !loading && desk.settled, others: !loading, progress: !loading }}
           reading={(key) => reading(names[key])}
-          names={names}
+          names={cardNames}
           lists={{ needs: 'work', others: 'others', progress: 'busy', done: 'done' }}
           opened={opened}
           onToggle={(key, next) => setCardOpen(key, next)}
@@ -849,6 +853,8 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
           failed={desk.settled ? desk.failed : null}
           onRetry={desk.retry}
           plane={PLANE_FLUSH}
+          // 9 Dec 2026: the project's own list wears the Workshop's look (./list-card.tsx).
+          look="workshop"
           noMatches={noMatches}
           found={<FoundCards lines={found} flush project onFoundRetry={found.retry} />}
           done={{

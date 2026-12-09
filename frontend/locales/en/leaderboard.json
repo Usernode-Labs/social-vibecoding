@@ -315,6 +315,10 @@
     "text": "A proposal counts when it is accepted and goes live this week: a change you made, or a change built for a request you filed, whoever built it. A change an admin forced live does not count. Counts run on a schedule, so a new one shows here a little later.",
     "description": "Under the progress rail on the Get a proposal accepted challenge's page: the plain-language rule the scorer pays by."
   },
+  "challenges.useApps.note": {
+    "text": "Only time in an app that is open in front of you counts. Time in a background tab, or after a minute without tapping, scrolling or typing, does not. Apps you made don't count. It stays Not started until your minutes reach the goal.",
+    "description": "Under the progress rail on the Use apps for N minutes challenge's page while it is not started: which time in apps the scorer counts, and that progress only shows once the goal is reached. \"Not started\" is the rail's own label."
+  },
   "challenges.weekApps.note": {
     "text": "Open one of this week's apps and stay at least 10 seconds. Apps you made don't count. The list changes every Monday.",
     "description": "Under the progress rail on the Try this week's apps challenge's page: the plain-language rule the scorer pays by."

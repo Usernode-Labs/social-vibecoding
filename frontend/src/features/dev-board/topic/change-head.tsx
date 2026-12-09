@@ -933,8 +933,14 @@ export function phaseOf(v: ChangeThreadView): ChangePhase {
   return changePhase({ status: v.status ? { key: v.status.key, label: v.status.label } : null, votes: v.votes, testing: v.testing, merge: v.merge || null });
 }
 
-export function ChangeFoot({ id, card, v, page, ballot = false, tail = null, float = false, row = null }: {
+export function ChangeFoot({ id, card, v, page, ballot = false, tail = null, float = false, row = null, mirror = null }: {
   id: number | null; card: DevCardModel; v: ChangeThreadView; page: string; ballot?: boolean;
+  /**
+   * 8 Dec 2026: on a request's page with one change, where its discussion
+   * ends (`#gc-thread-next`): the foot is drawn again there (./thread-card.tsx
+   * `ThreadFoot` `mirror`).
+   */
+  mirror?: Element | null;
   /**
    * On a request's page with one change: the REQUEST's stored row, which
    * words the foot's headline and line in place of the change's own row
@@ -1001,6 +1007,7 @@ export function ChangeFoot({ id, card, v, page, ballot = false, tail = null, flo
       busy={foot.key === 'testing'}
       extra={tail}
       float={floating}
+      mirror={mirror}
     >
       {tests ? (
         <button type="button" className="gc-vote-btn" data-thread-foot-see="checks" onClick={() => see('checks')}>

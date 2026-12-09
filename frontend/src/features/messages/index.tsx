@@ -48,6 +48,7 @@ import { DraftChangesCard, DraftThreadContext } from './draft-changes-card';
 import { EarlierCard, earlierCards } from './earlier-cards';
 import { EditorButton, editorButtonShown } from './editor-button';
 import { ThreadChanges } from './thread-changes';
+import { ThreadBuildingCard, ThreadChangeCard, ThreadChangePins, cardPlaces, createPinStore } from './thread-change-cards';
 import { requestPageOf } from './request-page';
 import { RequestTag, stripGroups, summaryParts } from './bot-strip';
 import { useTrackOf } from './bot-track';
@@ -1990,9 +1991,6 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
   // effect, never during the first render, so the first paint draws the CSS
   // default (and is the same markup on every render).
   const paneRef = useRef<HTMLElement>(null);
-  // 8 Dec 2026 (#7529): the discussion card's opening part, which holds the
-  // change lines under the head while the replies scroll behind it.
-  const pagePostRef = useRef<HTMLDivElement | null>(null);
   const [replyWidth, setReplyWidth] = useState<number | null>(null);
   const stripWidth = () => paneRef.current?.parentElement?.getBoundingClientRect().width ?? null;
   useEffect(() => {
@@ -2064,6 +2062,9 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
     ? rootId : null;
   const [privateWhere, setPrivateWhere] = usePrivateThread(privateRoot);
   const privateMine = !!privateRoot && isOwnPrivateThread(privateWhere, privateRootMessage, meId);
+  // #7529: where the thread's change cards stand under its head as it
+  // scrolls (./thread-change-cards.tsx), one store per thread.
+  const changePins = useMemo(() => createPinStore(), [rootId]);
   // 20 Nov 2026 (live-draft review, G and I): the thread's live draft, read
   // and kept current here now that it has no bar (./live-draft-bar.tsx): its
   // preview comes up when the bot opens it, reloads after each edit, and the
@@ -2218,6 +2219,14 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
   // line that says what it was (./earlier-cards.tsx). The sheet's alone.
   const folded = sheet && privateMine ? earlierCards(replies) : NO_EARLIER_CARDS;
   let afterFold = false;
+  // #7529: on the thread's page, each change going in it has a card where
+  // its part of the thread begins, held under the head while the reader is
+  // in that part, and the bot's builds have a card at the thread's foot
+  // (./thread-change-cards.tsx).
+  const changeCardsOn = sheet && privateMine && hasThreadChanges(privateWhere);
+  const changeCards = changeCardsOn
+    ? cardPlaces(merged.flatMap((row) => (row.kind === 'reply' ? [row.message.id] : [])), privateWhere?.changes || [])
+    : null;
   const repliesPart = (
     <DraftThreadContext.Provider value={rootId}>
     <>
@@ -2268,15 +2277,19 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
               ? <NewMessagesDivider key="unread-line" ref={unreadLine} /> : null;
             if (line) newLineDrawn = true;
             afterFold = !!fold;
+            const cards = changeCards?.get(message.id);
+            const cardRows = cards ? cards.map((change) => <ThreadChangeCard key={`change-${change.key}`} change={change} store={changePins} />) : null;
             const messageRow = <MessageRow key={message.clientKey || message.id} message={{ ...message, threadRootId: message.threadRootId || rootId }} conversationId={conversationId} grouped={grouped && !divider} channels={channels} kind={kind} inThread botChat={botChat} flat={sheet} focused={flashId === message.id} planCardId={isPlanMessage(message) ? cardId || flatPlans.cardOf.get(message.id) || null : null} />;
             const row = fold
               ? <EarlierCard key={message.clientKey || message.id} messageId={message.id} label={fold} focused={flashId === message.id}>{messageRow}</EarlierCard>
               : messageRow;
-            return divider || line ? <Fragment key={message.clientKey || message.id}>{divider}{line}{row}</Fragment> : row;
+            return divider || line || cardRows ? <Fragment key={message.clientKey || message.id}>{divider}{line}{cardRows}{row}</Fragment> : row;
           })}
           {/* 4 Dec 2026: what the thread's draft holds, after its newest message (./draft-changes-card.tsx). */}
           {privateMine ? <DraftChangesCard draft={liveDraft} /> : null}
           {threadWorking ? <BotWorkingCard typist={threadWorking} /> : null}
+          {/* #7529: what the bot is building here, or what waits its turn: the discussion card's last block. */}
+          {changeCardsOn ? <ThreadBuildingCard changes={privateWhere?.changes} /> : null}
           {privateRoot && privateMine && root ? (
             <PrivateThreadDoors
               rootId={privateRoot}
@@ -2312,32 +2325,6 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
   const showChanges = privateMine && hasThreadChanges(privateWhere);
   const changesSayIt = showChanges && !privateWhere?.made && (privateWhere?.state === 'filed' || privateWhere?.state === 'posted');
   const footShown = privateMine && !!privateWhere && (privateWhere.state !== 'open' || !!privateWhere.made) && !changesSayIt;
-  // 8 Dec 2026 (#7529): with changes going, the opening part is held just
-  // under the head card and the replies scroll behind it (app.css, ONE
-  // THREAD, EVERY STEP). It is the scroller's own child, so it is what
-  // sticks; its top is held as far above its change lines as the opening
-  // message is tall (--thread-post-lead), so that message scrolls away and
-  // the lines stay. Read again whenever the part changes size: an image in
-  // the message loading, or the column narrowing, moves the lines.
-  useIsomorphicLayoutEffect(() => {
-    const post = pagePostRef.current;
-    if (!page || !post) return undefined;
-    post.style.removeProperty('--thread-post-lead');
-    if (!showChanges) return undefined;
-    const read = () => {
-      const lines = post.querySelector('.thread-changes');
-      if (!lines) return;
-      const lead = Math.round(lines.getBoundingClientRect().top - post.getBoundingClientRect().top);
-      post.style.setProperty('--thread-post-lead', `${Math.max(0, lead)}px`);
-    };
-    read();
-    const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(read) : null;
-    watch?.observe(post);
-    return () => {
-      watch?.disconnect();
-      post.style.removeProperty('--thread-post-lead');
-    };
-  }, [page, showChanges, privateWhere]);
   // 4 Dec 2026: the Editor button, wherever the thread has a draft or can start one (./editor-button.tsx).
   const editorOn = draftsOn && privateWhere?.state !== 'done';
   const editorShown = !!privateRoot && editorButtonShown({ mine: privateMine, draft: liveDraft, enabled: editorOn });
@@ -2434,6 +2421,12 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
           foot={(
             <>
               <JumpToLatest scroller={scroller} />
+              {/* #7529: the change cards scrolled past, held under the head.
+                  After Jump to latest, never between it and the scroller:
+                  app.css fades the box right before that control's overlay
+                  (THE WORDS FADE OUT BEFORE THE FLOATING CONTROLS), and a
+                  0-tall layer there is faded to nothing. */}
+              {changeCardsOn ? <ThreadChangePins scroller={scroller} changes={privateWhere?.changes || []} store={changePins} /> : null}
               <ChatStatusLine className="messages-typing">{typingLine(t, threadTyping)}</ChatStatusLine>
               <MessageComposer threadRootId={rootId} scroller={scroller} />
             </>
@@ -2446,11 +2439,11 @@ function ReplyThreadPanel({ alone = false, onBack = null }: {
               and with nothing to hold it is not drawn at all. 4 Dec 2026:
               it and the replies are one discussion card (app.css, ONE
               DISCUSSION CARD), and the changes going in the thread are its
-              lines under the opening message, rather than in the head. 8 Dec
-              2026 (#7529): with changes going, the opening message scrolls
-              away and the lines hold under the head card, the replies passing
-              behind them (app.css, ONE THREAD, EVERY STEP). */}
-          <div ref={pagePostRef} className="dev-thread-page-post" data-thread-page-post="" data-thread-post-held={showChanges ? '' : undefined}>
+              lines under the opening message, so they scroll with the
+              discussion rather than sit in the head. What is held under the
+              head is each change's own row, as its card is scrolled past
+              (#7529, ./thread-change-cards.tsx). */}
+          <div className="dev-thread-page-post" data-thread-page-post="">
             <div className="dev-request-root dev-thread-card" data-thread-card="">
               {rootRow ? <div className="min-w-0">{rootRow}</div> : null}
               {showChanges ? <ThreadChanges changes={privateWhere?.changes} /> : null}

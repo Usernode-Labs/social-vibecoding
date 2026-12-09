@@ -275,7 +275,14 @@ COPY shots-samples.js /usr/local/bin/shots-samples.js
 RUN node /usr/local/bin/shots-samples.js /usr/local/share/usernode/shots-samples
 COPY shots-browser-bootstrap.js /usr/local/bin/shots-browser-bootstrap.js
 COPY session-bootstrap.js /usr/local/bin/session-bootstrap.js
+# The device each shots browser presents as and the density it saves at:
+# read by the config writer, the shots bridge and the first pass alike.
+COPY shots-device.js /usr/local/bin/shots-device.js
 COPY write-shots-mcp-config.js /usr/local/bin/write-shots-mcp-config.js
+# The shots' deterministic first pass (run-cc.sh, when the platform switches
+# it on): follows each declared change's steps with plain Playwright before
+# the model's turn, and leaves to the model whatever it cannot shoot surely.
+COPY shots-replay.js /usr/local/bin/shots-replay.js
 # #4087: run in every shots page before its scripts (dismisses the install strip).
 COPY shots-page-init.js /usr/local/share/usernode/shots-page-init.js
 # #2779: the coding agent's read-only Homeroom tools. The config carries no
@@ -339,6 +346,7 @@ RUN chmod +x /usr/local/bin/worker-run.sh \
               /usr/local/bin/shots-browser-observer.js \
               /usr/local/bin/shots-browser-bootstrap.js \
               /usr/local/bin/write-shots-mcp-config.js \
+              /usr/local/bin/shots-replay.js \
               /usr/local/bin/homeroom-read-mcp.js \
               /usr/local/bin/usernode-issues \
               /usr/local/bin/usernode-run-checks \

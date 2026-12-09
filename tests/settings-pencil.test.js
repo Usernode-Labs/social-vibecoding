@@ -63,7 +63,7 @@ test('wide it is a dropdown under the pencil; under 768px the + menu’s Setting
 test('it sits right after the project chip on both heads, the bot tab’s with one project picked', () => {
   const ws = WORKSHOP.slice(WORKSHOP.indexOf('<ListSwitch'));
   assert.ok(ws.indexOf('<SettingsPencil') > 0 && ws.indexOf('<SettingsPencil') < ws.indexOf('<NewChatButton'), 'after the switch, before New chat');
-  assert.match(WORKSHOP, /\{newWorkshop && group === 'stage' && listView && slug && signedInViewer\(\) \? \(\s+<SettingsPencil slug=\{slug\} name=\{projectName\} \/>/);
+  assert.match(WORKSHOP, /\{newWorkshop && group === 'stage' && listView && slug && signedInViewer\(\) \? \(\s+<SettingsPencil slug=\{slug\} name=\{projectName\} cog \/>/, 'a cog in the head card (9 Dec 2026)');
   const head = LISTS.slice(LISTS.indexOf('data-ai-project-more=""'));
   assert.ok(head.indexOf('<SettingsPencil') < head.indexOf('{newChat}'));
   assert.match(LISTS, /\{onlyPicked \? <SettingsPencil slug=\{onlyPicked\.slug\} name=\{onlyPicked\.name \|\| onlyPicked\.slug\} showName \/> : null\}/);

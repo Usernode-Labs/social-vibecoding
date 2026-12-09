@@ -25,9 +25,12 @@ test('the seed list keeps the boot order and gives every seed a unique name', ()
   }
 });
 
-test('only the starter-project seed reaches beyond the database', () => {
+// The starter-project seed reaches beyond the database; the self-app seed
+// writes the running revision's own manifest and commit, which on the before
+// copy must stay the base's (tests/shots-before-copy-manifest.test.js).
+test('only the starter-project and self-app seeds are a copy\'s own', () => {
   const ownCopyOnly = STAGING_SEEDS.filter((entry) => entry.ownCopyOnly).map((entry) => entry.name);
-  assert.deepEqual(ownCopyOnly, ['seedChangedStarters']);
+  assert.deepEqual(ownCopyOnly, ['seedSelfApp', 'seedChangedStarters']);
 });
 
 test('a normal boot leaves translations in the background', () => {

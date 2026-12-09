@@ -10459,6 +10459,17 @@ html:root #platform-tabs :is(.platform-tab, .platform-rail-settings, .platform-r
   box-shadow: none;
   color: var(--wip-nav-ink-strong);
 }
+/* EVERY ROW'S TINT FADES IN (9 Dec 2026): the hover ground and a row's colour
+   change over about a seventh of a second, so the pointer's move reads as one
+   motion rather than a jump. The lit card's own slide is a transform, a
+   separate property, and is untouched. Reduced motion changes at once. */
+html:root #platform-tabs :is(.platform-tab, .platform-rail-settings, .platform-rail-community, .dev-ws-place, .platform-rail-sub, .platform-rail-pin) {
+  transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+@media (prefers-reduced-motion: reduce) {
+  html:root #platform-tabs :is(.platform-tab, .platform-rail-settings, .platform-rail-community, .dev-ws-place, .platform-rail-sub, .platform-rail-pin) { transition: none; }
+}
+html:root:where([data-motion="reduce"]) #platform-tabs :is(.platform-tab, .platform-rail-settings, .platform-rail-community, .dev-ws-place, .platform-rail-sub, .platform-rail-pin) { transition: none; }
 html:root #platform-tabs :is(.platform-tab, .platform-rail-settings, .platform-rail-community:not([data-rail-open]), .dev-ws-place, .platform-rail-sub)[aria-current="page"] {
   background: var(--wip-nav-on-bg);
   box-shadow: none;
@@ -10580,6 +10591,15 @@ html:root #platform-tabs :is(.platform-rail-votes, .platform-tab-votes, .platfor
   html:root #platform-tabs.platform-tabs { padding-inline: var(--wip-nav-pad); gap: var(--wip-nav-row-space); }
   html:root #platform-tabs :is(.platform-tab, .platform-rail-community) { min-height: var(--wip-nav-row-h); padding-inline-start: var(--wip-nav-row-pad); gap: var(--wip-nav-row-gap); border-radius: var(--wip-nav-row-radius); font-size: var(--wip-nav-size); font-weight: 600; }
   html:root #platform-tabs .platform-tab { padding-inline-end: var(--wip-nav-row-pad); }
+  /* A COMMUNITY'S TILE SITS IN THE ROWS' ICON COLUMN (9 Dec 2026). Its 22px
+     tile is centred on the glyphs' 18px column, so its name starts where the
+     top rows' names do: the padding gives up the half tile it overhangs, and
+     the gap after it takes the other half. Folded, the strip's own rule
+     (padding 0, gap 0) out-ranks this one and keeps its centring. */
+  html:root #platform-tabs:is(:not(.platform-tabs-folded), .platform-tabs-peek) .platform-rail-community {
+    padding-inline-start: calc(var(--wip-nav-row-pad) - (var(--wip-nav-tile) - var(--wip-nav-ic-size)) / 2);
+    gap: calc(var(--wip-nav-row-gap) - (var(--wip-nav-tile) - var(--wip-nav-ic-size)) / 2);
+  }
   /* SETTINGS IS A BUTTON AT THE END OF YOUR ROW, NOT A ROW (20 Nov 2026).
      Given a row's height and start padding, it stood 5px above You with its
      glyph off centre, and its hover and lit fill poked out over the row's
@@ -29558,7 +29578,7 @@ html.un-android #back-btn > #back-icon-arrow:not(.hidden) + .back-icon-android {
     position: absolute;
     top: 2px;
     bottom: 6px;
-    inset-inline-start: 18px;
+    inset-inline-start: calc(var(--wip-nav-row-pad) + var(--wip-nav-ic-size) / 2);
     width: 1px;
     background: color-mix(in srgb, var(--text-muted) 38%, transparent);
     pointer-events: none;
@@ -29578,23 +29598,23 @@ html.un-android #back-btn > #back-icon-arrow:not(.hidden) + .back-icon-android {
     position: relative;
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: var(--wip-nav-row-gap);
     box-sizing: border-box;
     width: auto;
-    height: 30px;
-    margin-inline-start: 24px;
-    padding-block: 0 0; padding-inline: 6px 8px;
-    border-radius: 8px;
+    height: var(--wip-nav-row-h);
+    margin-inline-start: calc(var(--wip-nav-ic-size) + var(--wip-nav-row-gap));
+    padding-block: 0 0; padding-inline: var(--wip-nav-row-pad) 8px;
+    border-radius: var(--wip-nav-row-radius);
     color: var(--text-primary);
-    font-size: 13.5px;
-    font-weight: 500;
+    font-size: var(--wip-nav-size);
+    font-weight: 400;
     line-height: 18px;
     text-decoration: none;
     white-space: nowrap;
     -webkit-tap-highlight-color: transparent;
   }
   .platform-rail-nest :is(.dev-ws-places-group .dev-ws-place, .platform-rail-group[data-rail-headed] .platform-rail-sub) {
-    margin-inline-start: 36px;
+    margin-inline-start: calc(var(--wip-nav-ic-size) + var(--wip-nav-row-gap) + 12px);
   }
   .platform-rail-nest :is(.dev-ws-place, .platform-rail-sub)[aria-current="page"] {
     background: var(--lit-tint);
@@ -29608,9 +29628,9 @@ html.un-android #back-btn > #back-icon-arrow:not(.hidden) + .back-icon-android {
     }
   }
   .platform-rail-nest :is(.dev-ws-place-glyph, .platform-rail-sub-glyph) {
-    flex: 0 0 16px;
-    width: 16px;
-    height: 16px;
+    flex: 0 0 var(--wip-nav-ic-size);
+    width: var(--wip-nav-ic-size);
+    height: var(--wip-nav-ic-size);
     margin: 0;
     color: var(--text-muted);
   }
@@ -29629,13 +29649,13 @@ html.un-android #back-btn > #back-icon-arrow:not(.hidden) + .back-icon-android {
     align-items: center;
     justify-content: center;
     box-sizing: border-box;
-    min-width: 16px;
-    height: 16px;
-    padding: 0 4px;
+    min-width: var(--wip-nav-count);
+    height: var(--wip-nav-count);
+    padding: 0 6px;
     border-radius: 999px;
     background: var(--accent);
     color: #fff;
-    font-size: 10px;
+    font-size: 11px;
     font-weight: 700;
     line-height: 1;
   }
@@ -29647,7 +29667,7 @@ html.un-android #back-btn > #back-icon-arrow:not(.hidden) + .back-icon-android {
   .platform-rail-nest :is(.dev-ws-places-head, .platform-rail-subhead),
   .platform-rail-nest .dev-ws-places-group + .dev-ws-places-group .dev-ws-places-head {
     flex: none;
-    padding-block: 8px 3px; padding-inline: 30px 8px;
+    padding-block: 8px 3px; padding-inline: calc(var(--wip-nav-row-pad) + var(--wip-nav-ic-size) + var(--wip-nav-row-gap)) 8px;
     color: var(--text-muted);
     font-size: 12px;
     font-weight: 600;
@@ -31847,6 +31867,20 @@ html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev
   html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card):not([data-thread-head-tight]) .dev-request-bar .messages-thread-header > :is(.messages-thread-action, .dev-thread-exits, [data-private-thread-menu]) { margin-top: 2px; }
   html:root .dev-request:has(.dev-thread-card):not([data-thread-head-tight]) { --head-mid: 32px; }
 }
+/* A REQUEST'S FIVE STEPS IN ITS HEAD (8 Dec 2026, request-steps.ts). A
+   request's head card draws how far it has come as a private thread with
+   Homeroom bot draws it (the "ONE THREAD, EVERY STEP" rules below): Ask ·
+   Plan · Build · Vote · Live, five bars with their names, on a row the
+   card's whole width, 8px under the title. Once it is live every bar is
+   green. Tightened on scroll, the bars stay, thinner, and their names go,
+   so the head keeps saying where it stands in the little room it has. */
+html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request:has(.dev-thread-card) .dev-request-bar .messages-thread-header:has(> .dev-thread-head-steps) { flex-wrap: wrap; row-gap: 8px; }
+html:root :is(#dev-topic-thread, #ai-screen, #dev-ws-chat) .dev-request[data-thread-head-tight]:has(.dev-thread-card) .dev-request-bar .messages-thread-header:has(> .dev-thread-head-steps) { row-gap: 7px; }
+.dev-thread-head-steps { flex: 0 0 100%; order: 99; min-width: 0; }
+.dev-thread-head-steps[data-live] .thread-change-step .thread-change-seg { background: var(--state-ok); }
+.dev-thread-head-steps[data-live] .thread-change-check { color: var(--state-ok); }
+html:root .dev-request[data-thread-head-tight] .dev-thread-head-steps .thread-change-step-name { display: none; }
+html:root .dev-request[data-thread-head-tight] .dev-thread-head-steps .thread-change-seg { height: 4px; }
 /* THE HEAD EASES (20 Nov 2026). It changed size in one frame: the card
    dropped 20px of height, the tile and the title shrank and the small line
    jumped from over the title to under it, all at once, and back again on
@@ -33782,6 +33816,64 @@ html:root:where([data-motion="reduce"]) :is(#ai-screen, #dev-board-list, #commun
   html:root :is(#ai-screen, #dev-board-list, #communities-all-cards) .board-card[data-board-card="open"] .board-card-top { flex-wrap: wrap; gap: 2px 10px; }
 }
 
+/* THE WORKSHOP'S LOOK (9 Dec 2026, list/list-card.tsx `look="workshop"`):
+   the project's own list only. The name a size up (18px, and 21px where
+   the list is 600px wide or more), its icon 20px (22px).
+   The line is said, not shown, while the card has something to open
+   (`data-board-card-quiet`): its words are a small label over the bar while
+   the pointer is on the bar, or the head has the keyboard; Done's days carry
+   its line the same way. A card that opens unfolds its rows
+   (`.board-card-fold`, 0.28s) and folds them back as it shuts; once open,
+   the rows' own menus may hang past the fold. No motion for reduced
+   motion. Under 520px of list the name keeps the narrow card's size. */
+html:root #dev-board-list .board-card[data-board-card-look="workshop"] .board-card-name {
+  gap: 9px; font-size: 1.125rem; font-weight: 700; line-height: 1.5rem; letter-spacing: -0.01em;
+}
+html:root #dev-board-list .board-card[data-board-card-look="workshop"] .board-card-icon > svg { width: 20px; height: 20px; }
+@container ai-list (min-width: 600px) {
+  html:root #dev-board-list .board-card[data-board-card-look="workshop"] .board-card-name { font-size: 1.3125rem; line-height: 1.625rem; }
+  html:root #dev-board-list .board-card[data-board-card-look="workshop"] .board-card-icon > svg { width: 22px; height: 22px; }
+}
+html:root #dev-board-list .board-card[data-board-card-look="workshop"][data-board-card="open"] .board-card-name { font-size: 1.125rem; line-height: 1.5rem; }
+html:root #dev-board-list .board-card[data-board-card-quiet] .board-card-top > .board-card-line {
+  position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+html:root #dev-board-list .board-card[data-board-card-look="workshop"] :is(.board-card-text, .board-card-bar, .board-card-days) { position: relative; }
+html:root #dev-board-list .board-card[data-board-card-look="workshop"] :is(.board-card-bar, .board-card-days)::before { content: ""; position: absolute; inset: -10px -6px; }
+html:root #dev-board-list .board-card-tip {
+  position: absolute; z-index: 10; inset-inline-start: -10px; bottom: 18px;
+  display: flex; align-items: center; gap: 14px; padding: 8px 12px; border-radius: 12px;
+  background: var(--one-surface); color: var(--one-ink);
+  box-shadow: inset 0 0 0 1px var(--one-field-line), 0 2px 4px rgb(24 39 75 / 0.08), 0 12px 24px -8px rgb(24 39 75 / 0.28);
+  font-size: 0.8125rem; font-weight: 550; line-height: 1.125rem; white-space: nowrap;
+  pointer-events: none; opacity: 0; transition: opacity .12s ease;
+}
+html:root #dev-board-list .board-card-days ~ .board-card-tip { bottom: 44px; }
+html:root #dev-board-list .board-card-tip > .board-card-fact { gap: 7px; }
+html:root #dev-board-list .board-card[data-board-card-look="workshop"] :is(.board-card-bar, .board-card-days):hover ~ .board-card-tip,
+html:root #dev-board-list .board-card[data-board-card-look="workshop"] .board-card-head:focus-visible .board-card-tip { opacity: 1; }
+html:root #dev-board-list .board-card[data-board-card="open"] .board-card-tip { display: none; }
+html:root #dev-board-list .board-card-fold { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr; transition: grid-template-rows .28s cubic-bezier(.2, .7, .2, 1); }
+html:root #dev-board-list .board-card-fold[data-fold="shut"] { grid-template-rows: 0fr; }
+html:root #dev-board-list .board-card-fold-in { min-width: 0; min-height: 0; overflow: hidden; transition: opacity .22s ease; }
+html:root #dev-board-list .board-card-fold[data-fold="open"] > .board-card-fold-in {
+  overflow: visible; transition: opacity .22s ease, overflow 0s .3s; transition-behavior: allow-discrete;
+}
+html:root #dev-board-list .board-card-fold[data-fold="shut"] > .board-card-fold-in { opacity: 0; transition-duration: .14s; }
+@starting-style {
+  html:root #dev-board-list .board-card-fold[data-fold="open"] { grid-template-rows: 0fr; }
+  html:root #dev-board-list .board-card-fold[data-fold="open"] > .board-card-fold-in { overflow: hidden; opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:root #dev-board-list :is(.board-card-fold, .board-card-fold-in, .board-card-tip) { transition: none; }
+}
+html:root:where([data-motion="reduce"]) #dev-board-list :is(.board-card-fold, .board-card-fold-in, .board-card-tip) { transition: none; }
+@container ai-list (max-width: 519.98px) {
+  html:root #dev-board-list .board-card[data-board-card-look="workshop"] .board-card-name { font-size: 1rem; line-height: 1.25rem; }
+  html:root #dev-board-list .board-card[data-board-card-look="workshop"] .board-card-icon > svg { width: 19px; height: 19px; }
+}
+
 /* ── PICTURE ROWS on the new Workshop's list (30 Nov 2026): each row leads with
    its change's after still (features/ai/lists.tsx RowTile `pic`), or its
    project's tile framed in the picture's place, and its number alone in the
@@ -34003,6 +34095,121 @@ html:root :is(#ai-screen, #dev-ws-chat) .ai-main-pane .messages-layout > [data-b
 html:root :is(#ai-screen, #dev-ws-chat) .ai-main-pane .messages-layout > [data-bot-new-thread-docked] .messages-starts-hello { margin-bottom: 0; }
 html:root :is(#ai-screen, #dev-ws-chat) .ai-main-pane .messages-layout > [data-bot-new-thread-docked] > .messages-composer { margin-bottom: 8px; padding-inline: max(14px, calc((100% - 720px) / 2 - var(--thread-gutter))); }
 html:root :is(#ai-screen, #dev-ws-chat) .ai-main-pane .messages-layout > [data-bot-new-thread-docked] .messages-composer-card { margin-bottom: 14px; }
+
+/* THE WORKSHOP'S CARDS ARE ONE CARD (9 Dec 2026): the project's own list
+   draws its four sections joined, as the design's F has them: no gap
+   between them, the outer corners rounded, one hairline round the whole and
+   a lighter one between the sections, and the lift under the last alone.
+   Each section is still its own `.board-card` (a declared check selects them
+   as the list's children), so the join is drawn here: a section after
+   another pulls up over the list's 16px gap (the cards look's, above), the first keeps the top
+   corners and the last the bottom ones. */
+html:root #dev-board-list .ai-lists > .board-card[data-board-card-look="workshop"] {
+  border-radius: 0;
+  box-shadow: inset 1px 0 0 var(--one-hair), inset -1px 0 0 var(--one-hair), inset 0 1px 0 var(--one-line);
+}
+html:root #dev-board-list .ai-lists > .board-card[data-board-card-look="workshop"] + .board-card[data-board-card-look="workshop"] { margin-top: -16px; }
+html:root #dev-board-list .ai-lists > .board-card[data-board-card-look="workshop"]:not(.board-card[data-board-card-look="workshop"] + *) {
+  border-start-start-radius: 20px; border-start-end-radius: 20px;
+  box-shadow: inset 1px 0 0 var(--one-hair), inset -1px 0 0 var(--one-hair), inset 0 1px 0 var(--one-hair);
+}
+html:root #dev-board-list .ai-lists > .board-card[data-board-card-look="workshop"]:not(:has(+ .board-card[data-board-card-look="workshop"])) {
+  border-end-start-radius: 20px; border-end-end-radius: 20px;
+  box-shadow: inset 1px 0 0 var(--one-hair), inset -1px 0 0 var(--one-hair), inset 0 -1px 0 var(--one-hair), inset 0 1px 0 var(--one-line), var(--one-lift);
+}
+html:root #dev-board-list .ai-lists > .board-card[data-board-card-look="workshop"]:not(.board-card[data-board-card-look="workshop"] + *):not(:has(+ .board-card[data-board-card-look="workshop"])) { box-shadow: var(--one-card-edge); }
+/* WHO EACH SECTION IS ABOUT (9 Dec 2026, list-card.tsx Faces): shut, Needs
+   you, Waiting on someone and In progress show up to three faces in the
+   deck's place (who asks you, who it waits on, who started it), 30px,
+   overlapping by 8px and ringed in the card's surface, then "+N" in a grey
+   pill the faces' height. Homeroom bot is its mark. Done keeps its deck. A
+   narrow list drops them as it drops the deck. */
+html:root #dev-board-list .board-card-faces { display: flex; flex: none; align-items: center; }
+html:root #dev-board-list .board-card-faces-row { display: inline-flex; align-items: center; }
+html:root #dev-board-list .board-card-face {
+  position: relative; flex: none; display: grid; place-items: center;
+  width: 30px; height: 30px; border-radius: 9999px; object-fit: cover;
+  font-size: 12px; font-weight: 700; line-height: 1;
+  box-shadow: 0 0 0 2px var(--one-surface);
+}
+html:root #dev-board-list .board-card-face + .board-card-face { margin-inline-start: -8px; }
+html:root #dev-board-list .board-card-face-more {
+  width: auto; min-width: 30px; padding: 0 7px; border-radius: 9999px;
+  background: color-mix(in srgb, var(--one-ink) 8%, var(--one-surface)); color: var(--one-ink);
+  font-variant-numeric: tabular-nums;
+}
+@container ai-list (max-width: 519.98px) {
+  html:root #dev-board-list .board-card-faces { display: none; }
+}
+
+/* THE WORKSHOP'S NEW CHAT (9 Dec 2026, new-thread.tsx NewThreadLook): beside
+   a project's Workshop list the resting new chat is one short card in the
+   sky tint, as tall as what it holds and centred on the list beside it: Homeroom
+   bot's mark, the question at a card title's size, its line, About and
+   Agent over the message box, and four small starts under it. The column
+   paints nothing else (no head, no card behind). About and Agent are white
+   with the field's hairline here, not the menu chip's sticker edge, so they
+   read as settings beside the starts. The tab's column keeps its pane. */
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] {
+  --ws-ask-tint: radial-gradient(90% 70% at 88% 8%, #dde3f8 0%, rgb(221 227 248 / 0) 70%), radial-gradient(70% 60% at 8% 100%, #e4f1fb 0%, rgb(228 241 251 / 0) 70%), #f1f4fc;
+  display: flex; flex-direction: column;
+}
+html:root.dark #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] {
+  --ws-ask-tint: radial-gradient(90% 70% at 88% 8%, #232a40 0%, rgb(35 42 64 / 0) 70%), radial-gradient(70% 60% at 8% 100%, #1d2a36 0%, rgb(29 42 54 / 0) 70%), #1a1e29;
+}
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"]::before { content: none; }
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] > .messages-thread-header { flex: none; }
+/* The live start is one of the card's starts here, so the head (drawn only while the list is closed) does not offer it twice. */
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] > .messages-thread-header > .messages-live-start { display: none; }
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] > .messages-ws-ask {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto;
+  display: flex; flex-direction: column; padding: 10px var(--thread-gutter) 8px;
+  /* Centred on the list's column, from its head card's top to its cards' foot (beside-chat.tsx useListBand):
+     the space above is its padding, the space below a spacer, as .platform-safe-scroll holds the bottom padding. */
+  padding-top: max(10px, var(--ws-band-top, 0px));
+}
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] > .messages-ws-ask::after {
+  content: ""; flex: none; height: var(--ws-band-bottom, 0px);
+}
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card {
+  display: flex; flex-direction: column; align-items: center; gap: 0;
+  width: 100%; max-width: 720px; margin: auto;
+  padding: 28px 22px 22px; border-radius: 20px;
+  background: var(--ws-ask-tint); box-shadow: var(--one-card-edge);
+}
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-hello { display: flex; flex-direction: column; align-items: center; text-align: center; }
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-hello > img { width: 44px; height: 44px; border-radius: 12px; object-fit: cover; }
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-title {
+  margin: 14px 0 0; font-size: 1.75rem; font-weight: 700; line-height: 2.125rem; letter-spacing: -0.015em;
+  color: var(--one-ink); text-wrap: balance;
+}
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-sub { margin: 6px 0 0; font-size: 0.9375rem; line-height: 1.375rem; color: var(--one-ink-2); }
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card > .messages-composer {
+  width: 100%; margin: 20px 0 0; padding: 0 !important;
+  background: none; border: 0; box-shadow: none;
+}
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card .messages-project-row { margin-bottom: 8px; }
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card .messages-project-chip.one-chip {
+  background: var(--one-surface); box-shadow: inset 0 0 0 1px var(--one-field-line);
+}
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card .messages-project-chip.one-chip:hover { background: var(--one-quiet); }
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card .messages-composer-card { margin-bottom: 0; }
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card .messages-composer-count:not(:has(span:not(:empty))) { display: none; }
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-starts {
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 6px;
+  width: 100%; margin-top: 14px;
+}
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-start {
+  display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px 0 10px;
+  border: 0; border-radius: 9999px; background: var(--one-surface); box-shadow: inset 0 0 0 1px var(--one-field-line);
+  font: inherit; font-size: 0.8125rem; font-weight: 400; color: var(--one-ink); white-space: nowrap; cursor: pointer;
+}
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-start:hover { background: var(--one-quiet); }
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-start:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-start[aria-pressed="true"] { box-shadow: inset 0 0 0 1.5px var(--accent); }
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-start:disabled { opacity: .55; cursor: default; }
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-start > svg { flex: none; width: 16px; height: 16px; color: var(--one-ink-2); }
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"][data-bot-new-thread-setup] > .messages-ws-ask { display: none; }
 
 /* ── Start live preview (26 Nov 2026; features/messages/new-thread.tsx START LIVE PREVIEW). ── */
 /* In New chat's title card, once About is a project whose app can be changed live: a secondary action, flat in the
@@ -35251,6 +35458,67 @@ html:root #dev-topic-thread .dev-request:is([data-thread-page="request"], [data-
     box-shadow: inset 1px 0 0 var(--foot-line), inset -1px 0 0 var(--foot-line), inset 0 -1px 0 var(--foot-line);
   }
 }
+/* THE NEXT STEP AGAIN WHERE THE DISCUSSION ENDS (8 Dec 2026, thread-card.tsx
+   FootCopy). A private thread always ends on something to press; a request's
+   page said its next step only in its card's foot, far up the page by the
+   time the reader reaches the newest reply. The foot is drawn again under
+   the replies, in `#gc-thread-next`: the last part of the discussion card,
+   over a hairline, its sides the card's and the reply box its foot as
+   before, so the replies, the next step and the box read as one card. With
+   no replies it is that card's top. Its words and buttons are drawn as the
+   request card's foot draws them. */
+.dev-request-next:empty { display: none; }
+html:root #dev-topic-thread#dev-topic-thread .dev-request[data-thread-page="request"]:has(.dev-thread-card) #gc-thread-next:not(:empty) {
+  min-width: 0;
+  max-width: 900px;
+  margin-inline: auto;
+  padding: 0 16px calc(12px + var(--composer-tuck, 0px) + var(--composer-reach, 0px));
+  background-color: var(--one-surface);
+  box-shadow: inset 1px 0 0 var(--foot-line), inset -1px 0 0 var(--foot-line);
+}
+html:root #dev-topic-thread#dev-topic-thread .dev-request[data-thread-page="request"]:has(.dev-thread-card):has(#gc-thread-next:not(:empty)) #gc-thread-messages:not(:empty) { padding-bottom: 12px; }
+html:root #dev-topic-thread#dev-topic-thread .dev-request[data-thread-page="request"]:has(.dev-thread-card):has(#gc-thread-messages:empty) #gc-thread-next:not(:empty) {
+  margin-top: 12px;
+  padding-top: 4px;
+  border-start-start-radius: var(--foot-r);
+  border-start-end-radius: var(--foot-r);
+  box-shadow: inset 1px 0 0 var(--foot-line), inset -1px 0 0 var(--foot-line), inset 0 1px 0 var(--foot-line);
+}
+html:root #dev-topic-thread#dev-topic-thread .dev-request[data-thread-page="request"]:has(#gc-thread-next:not(:empty)) :is(#gc-thread-scroll, .dev-request-scroll)::after { height: 0; }
+html:root #dev-topic-thread .dev-request[data-thread-page="request"]:has(.dev-thread-card):has(#gc-thread-messages:empty):has(#gc-thread-next:not(:empty)) .dev-request-sheet > :is(.messages-composer, .platform-safe-bar) {
+  border-radius: 0 0 var(--foot-r) var(--foot-r);
+  box-shadow: inset 1px 0 0 var(--foot-line), inset -1px 0 0 var(--foot-line), inset 0 -1px 0 var(--foot-line);
+}
+@container thread-page (min-width: 888px) {
+  html:root:not(.thread-page-any) :is(.gc-tab-body, .dev-ws-side-body):not(.thread-page-any) > #dev-topic-thread:not(.thread-page-any) .dev-request:has(.dev-request-rail:not(:empty)) #gc-thread-next { grid-column: 1; grid-row: 3; }
+  html:root:not(.thread-page-any) :is(.gc-tab-body, .dev-ws-side-body):not(.thread-page-any) > #dev-topic-thread:not(.thread-page-any) .dev-request:has(.dev-request-rail:not(:empty)):has(#gc-thread-next:not(:empty)) .dev-request-rail { grid-row: 1 / span 3; }
+}
+.dev-thread-next { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding-top: 12px; border-top: 1px solid var(--one-line); }
+.dev-thread-next[data-thread-next-tone="bad"] .dev-thread-foot-head { color: var(--state-blocked); }
+.dev-thread-next[data-thread-next-tone="ok"] .dev-thread-foot-head { color: var(--state-ok); }
+.dev-thread-next[data-thread-next-tone="muted"] .dev-thread-foot-head { color: var(--text-secondary); }
+html:root #dev-topic-thread#dev-topic-thread #gc-thread-next .dev-thread-foot-st { flex: 1 1 auto; gap: 2px; }
+html:root #dev-topic-thread#dev-topic-thread #gc-thread-next .dev-thread-next:not([data-thread-next-tone]) .dev-thread-foot-head { color: var(--one-ink); }
+html:root #dev-topic-thread#dev-topic-thread #gc-thread-next .dev-thread-foot-head { font-size: 17px; font-weight: 600; line-height: 1.2; }
+html:root #dev-topic-thread#dev-topic-thread #gc-thread-next .dev-thread-foot-sub { font-size: 14px; line-height: 19px; color: var(--one-ink-2); }
+html:root #dev-topic-thread#dev-topic-thread #gc-thread-next .dev-thread-foot-acts { flex: none; max-width: 100%; }
+html:root #dev-topic-thread#dev-topic-thread #gc-thread-next .dev-thread-foot-acts > :is(button, a),
+html:root #dev-topic-thread#dev-topic-thread #gc-thread-next .dev-thread-foot-acts > [data-thread-foot-next] > :is(button, a) { flex: none; width: auto; }
+html:root #dev-topic-thread#dev-topic-thread #gc-thread-next .dev-thread-foot-acts .dev-request-primary {
+  height: 44px;
+  min-height: 0;
+  padding: 0 20px;
+  border-radius: 9999px;
+  background: var(--one-sun);
+  color: #121a0e;
+  box-shadow: var(--one-edge);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+html:root #dev-topic-thread#dev-topic-thread #gc-thread-next .dev-thread-foot-acts .dev-request-primary:hover { background: var(--one-sun); filter: brightness(1.03); }
+html:root #dev-topic-thread#dev-topic-thread #gc-thread-next .dev-thread-foot-acts .dev-request-primary:active { box-shadow: inset 0 0 0 1px var(--one-edge-line); transform: var(--one-press); }
 /* THE REPLY BOX IN A PRIVATE THREAD IS NEW CHAT'S BOX (4 Dec 2026). Sending
    New chat's first message opens its thread in the same column, and the box
    changed under the person's hands: New chat's has the field's hairline, a
@@ -36861,6 +37129,70 @@ html:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-new][data-ws-view="li
   max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
+/* THE WORKSHOP'S HEAD CARD (9 Dec 2026; workshop/workshop-head.tsx). From
+   768px the List's head is one card that says whose Workshop this is: the
+   project's tile, its name with ⌄ (the switch to another community's list,
+   so the pill that did that job is not drawn here), and who it is for and
+   who was active this week, the hub's own line. That part (the hero) stands
+   over the sticky head and scrolls away; the controls under it pin. Its
+   second row starts with Back to Hub, then Board / List, the cog and New
+   chat; the search, Filters and Yours stay on the row under. A phone keeps
+   the head as it was: the place's name is in its header there. */
+.dev-ws-headhero { display: none; }
+@media (min-width: 768px) {
+  html:root #dev-workshop .dev-ws[data-ws-headcard] .dev-ws-headhero {
+    display: flex; align-items: center; gap: 14px; min-width: 0;
+    padding: 16px 16px 8px;
+    background-color: var(--wip-card-bg);
+    border-start-start-radius: var(--wip-card-radius); border-start-end-radius: var(--wip-card-radius);
+  }
+  html:root #dev-workshop .dev-ws[data-ws-headcard]:not([data-ws-head-pinned]) .dev-ws-pane-head {
+    border-start-start-radius: 0; border-start-end-radius: 0;
+  }
+  html:root #dev-workshop .dev-ws[data-ws-headcard] .dev-ws-allbar > .dev-ws-switch { display: none; }
+}
+.dev-ws-headhero-tile { flex: none; width: 52px; height: 52px; border-radius: 14px; }
+.dev-ws-headhero-text { display: flex; flex: 1 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
+.dev-ws-headhero-name { margin: 0; min-width: 0; font-size: 1.375rem; font-weight: 700; line-height: 1.75rem; letter-spacing: -0.01em; }
+.dev-ws-headhero-switch {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 100%;
+  margin-inline-start: -6px; padding: 0 6px; border: 0; border-radius: 10px;
+  background: none; font: inherit; color: var(--one-ink); cursor: pointer;
+}
+.dev-ws-headhero-switch:is(:hover, [aria-expanded="true"]) { background: var(--one-quiet); }
+.dev-ws-headhero-switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.dev-ws-headhero-chev { flex: none; width: 18px; height: 18px; color: var(--one-ink-3); }
+.dev-ws-headhero-meta {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; min-width: 0;
+  font-size: 0.875rem; line-height: 1.25rem; color: var(--one-ink-2); white-space: nowrap;
+}
+.dev-ws-headhero-meta > .dev-ws-hero-active { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.dev-ws-headhero-meta .dev-ws-hero-active-words { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.dev-ws-headhero-meta .dev-ws-hero-face { box-shadow: 0 0 0 2px var(--wip-card-bg); }
+.dev-ws-headhero-meta .dev-ws-hero-active-names { display: none; }
+/* Back to Hub, the way up to the project's front page: an outlined pill, as
+   the filters' are, at the start of the controls' first row. */
+.dev-ws-allbar > .dev-ws-backhub {
+  order: 0; display: inline-flex; flex: none; align-items: center; gap: 6px;
+  height: 36px; padding-inline: 11px 14px; border: 0; border-radius: 9999px;
+  background: var(--one-surface); box-shadow: inset 0 0 0 1px var(--one-field-line);
+  font: inherit; font-size: 0.875rem; font-weight: 600; color: var(--one-ink); cursor: pointer;
+}
+.dev-ws-allbar > .dev-ws-backhub:hover { background: var(--one-quiet); }
+.dev-ws-allbar > .dev-ws-backhub:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dev-ws-backhub-glyph { flex: none; width: 17px; height: 17px; }
+@media (max-width: 767.98px) {
+  .dev-ws-allbar > .dev-ws-backhub { display: none; }
+}
+/* A narrow list (a wide chat beside it): the arrow alone, its words still its name. */
+@container ws-board (max-width: 519.98px) {
+  .dev-ws-allbar > .dev-ws-backhub { width: 36px; padding: 0; justify-content: center; }
+  .dev-ws-backhub-word {
+    position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+  }
+}
+
 /* ONE TASK LIST: THE HEAD PINS FROM 768PX, IN BOTH LISTS (1 Dec 2026, rule 8).
    The Homeroom bot tab's head card and the new Workshop's List head box are
    one head: from 768px each pins at the top of its scroller while the cards
@@ -36920,8 +37252,10 @@ html:root #dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"][data-ws-
    The Round 2 home designs' version H, signed in: the cream page with its
    colour wash and grain, Source Serif headings, and Open apps
    (features/home/open-apps.tsx): a sideways Featured row of picture cards,
-   More apps as a sheet of rows with page numbers, and Most active this week
-   with the month's figures beside it from 1024px.
+   then More apps as a grid of the landing's community cards with the page
+   numbers on the page under it, the whole width (round 1, #7528; a sheet of
+   rows beside Most active this week and the month's figures before). The
+   month's figures are the footer's now, under the motto.
    Home is the exception to two of the shell's rules (AGENTS.md, "The
    signed-in Home wears version H"): its section labels are serif headings
    in sentence case, not small caps, and its page is the website's cream. It
@@ -36951,7 +37285,6 @@ html:root :is(#home-screen, #auth-landing-screen[data-guest-h] [data-guest-h]) {
     radial-gradient(40% 36% at 8% 88%, rgb(169 207 151 / 0.42), transparent 72%),
     radial-gradient(36% 32% at 92% 86%, rgb(207 230 255 / 0.6), transparent 72%);
   --home-h-range: #565c53;
-  --home-h-pill: rgb(21 20 15 / 0.05);
   --home-h-arrow-line: rgb(18 26 14 / 0.25);
   --home-h-dash: rgb(21 20 15 / 0.28);
   --home-h-motto: rgb(18 26 14 / 0.4);
@@ -36960,7 +37293,17 @@ html:root :is(#home-screen, #auth-landing-screen[data-guest-h] [data-guest-h]) {
   --home-h-field: #ffffff;
   --home-h-field-line: transparent;
   --home-h-field-shadow: 0 1px 2px rgb(11 59 107 / 0.2);
+  /* More apps' cards (round 1, #7528): the landing's, an ink edge with a 2px
+     foot, the name in Young Serif. */
+  --home-h-card-edge: #121a0e;
+  --home-h-card-ink: #121a0e;
+  --home-h-card-meta: #41483c;
+  --home-h-card-live: #1c64a8;
+  /* The platform's sort pill, on the cream: white, one hairline. */
+  --home-h-sort-bg: #ffffff;
+  --home-h-sort-line: rgb(0 0 0 / 0.14);
   --home-h-serif: 'Source Serif 4', Georgia, 'Times New Roman', serif;
+  --home-h-card-serif: 'Young Serif', Georgia, 'Times New Roman', serif;
   background-color: var(--home-h-paper);
   background-image: radial-gradient(var(--home-h-dots) 0.7px, transparent 1px), radial-gradient(var(--home-h-dots-2) 0.6px, transparent 0.9px), var(--home-h-wash);
   /* One size and place per layer: the two grains, then the wash's five gradients. */
@@ -36993,7 +37336,6 @@ html:root.dark :is(#home-screen, #auth-landing-screen[data-guest-h] [data-guest-
     radial-gradient(40% 36% at 8% 88%, rgb(169 207 151 / 0.076), transparent 72%),
     radial-gradient(36% 32% at 92% 86%, rgb(207 230 255 / 0.11), transparent 72%);
   --home-h-range: #a09f92;
-  --home-h-pill: rgb(255 254 234 / 0.08);
   --home-h-arrow-line: rgb(255 254 234 / 0.25);
   --home-h-dash: rgb(255 254 234 / 0.3);
   --home-h-motto: rgb(255 254 234 / 0.45);
@@ -37002,6 +37344,12 @@ html:root.dark :is(#home-screen, #auth-landing-screen[data-guest-h] [data-guest-
   --home-h-field: rgb(255 254 234 / 0.08);
   --home-h-field-line: rgb(255 254 234 / 0.16);
   --home-h-field-shadow: 0 0 #0000;
+  --home-h-card-edge: rgb(255 254 234 / 0.28);
+  --home-h-card-ink: var(--dark-cream-ink);
+  --home-h-card-meta: #d9d8c6;
+  --home-h-card-live: #8cc2f2;
+  --home-h-sort-bg: var(--home-h-card);
+  --home-h-sort-line: rgb(255 254 234 / 0.2);
 }
 /* Section labels are headings here: serif, sentence case, no highlighter. */
 html:root #home-screen .home-area-label > span:first-child,
@@ -37034,8 +37382,15 @@ html:root #home-screen #home-new-project-top {
 /* A phone swipes the row: no arrows there, so the heading keeps its words. */
 @media (max-width: 767.98px) { .home-h-arrows { display: none; } }
 #home-join-section > .home-area-label > span:first-child { min-width: max-content; }
+/* A phone: the sort keeps its size and moves under the heading, at its end,
+   when both don't fit (#7539). */
+@media (max-width: 767.98px) {
+  html:root #home-screen #home-join-section > .home-area-label { flex-wrap: wrap; row-gap: 8px; }
+  html:root #home-screen #home-join-section > .home-area-label > .home-h-tools { flex: none; margin-inline-start: auto; }
+  html:root #home-screen #home-join-section > .home-area-label > span:first-child { font-size: 1.6875rem; }
+}
 .home-h-arrow {
-  width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+  width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
   background: var(--home-h-arrow-bg); color: var(--home-h-arrow-ink);
   box-shadow: inset 0 0 0 1px var(--home-h-arrow-line); cursor: pointer;
 }
@@ -37065,14 +37420,14 @@ html:root #home-screen #home-join-section > .home-h-rail { scroll-padding-inline
 .home-h-fcover { aspect-ratio: 16 / 10; border-radius: 15px; width: 100%; }
 .home-h-fwords { padding: 14px 10px 8px; display: flex; flex-direction: column; gap: 10px; flex: 1; min-width: 0; }
 .home-h-who { display: flex; align-items: center; gap: 11px; min-width: 0; }
-.home-h-fname, .home-h-row-name {
+.home-h-fname {
   display: block; font-size: 1rem; font-weight: 600; letter-spacing: -0.018em;
   color: var(--home-h-ink); text-decoration: none;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-/* A card's and a row's name is its one link, stretched over the whole of it. */
-.home-h-fname::after, .home-h-row > .home-h-row-words > .home-h-row-name::after { content: ''; position: absolute; inset: 0; z-index: 1; }
-.home-h-fname:focus-visible, .home-h-row-name:focus-visible { outline: none; }
+/* A card's name is its one link, stretched over the whole of it. */
+.home-h-fname::after { content: ''; position: absolute; inset: 0; z-index: 1; }
+.home-h-fname:focus-visible { outline: none; }
 .home-h-fdesc {
   margin: 0; font-size: 0.875rem; line-height: 1.45; color: var(--home-h-soft);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.9em;
@@ -37087,7 +37442,7 @@ html:root #home-screen #home-join-section > .home-h-rail { scroll-padding-inline
 .home-h-live::before { content: ''; width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--home-h-dot); }
 html:root :is(#home-screen, #auth-landing-screen) .home-h-ic { width: 36px; height: 36px; border-radius: 10px; flex: none; overflow: hidden; }
 .home-h-ic-sm { width: 24px; height: 24px; border-radius: 7px; flex: none; overflow: hidden; }
-/* More apps and the column beside it. */
+/* More apps and, on the signed-out Home under 860px, the column beside it. */
 .home-h-split { display: grid; gap: 22px; padding-top: 18px; }
 @media (min-width: 1024px) { .home-h-split { grid-template-columns: minmax(0, 1fr) 248px; align-items: start; } }
 .home-h-listhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 10px; }
@@ -37096,65 +37451,49 @@ html:root :is(#home-screen, #auth-landing-screen) .home-h-ic { width: 36px; heig
   color: var(--home-h-mut);
 }
 .home-h-range { font-size: 0.8125rem; color: var(--home-h-range); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.home-h-sheet {
-  background: var(--home-h-card); border-radius: 22px; overflow: hidden;
-  box-shadow: inset 0 0 0 1px var(--home-h-line), 0 1px 3px rgb(21 20 15 / 0.06);
+/* MORE APPS IS A GRID OF THE LANDING'S CARDS (round 1, #7528): the community
+   card (features/guest/guest-discover.tsx Card), four across where four fit,
+   at least 180px each, two on a phone (the card grid's own "join" rules), on
+   the page with no sheet round it. The card is the landing's: an ink edge
+   with a 2px foot, radius 14, the name in Young Serif, its week in words.
+   Every value is the card's own --cm-* token, pointed here. */
+.home-h-grid {
+  --cm-card-min: 180px;
+  --cm-cols: 4;
+  --cm-gap: 16px;
+  --cm-radius: 14px;
+  --cm-bg: var(--home-h-card);
+  --cm-edge: 0 2px 0 var(--home-h-card-edge);
+  --cm-edge-on: 0 2px 0 var(--home-h-card-edge);
+  --cm-edge-lift: 0 2px 0 var(--home-h-card-edge), 0 22px 36px -14px rgb(0 0 0 / 0.34);
+  --cm-ink: var(--home-h-card-ink);
+  --cm-body: var(--home-h-card-meta);
+  --cm-muted: var(--home-h-card-meta);
+  --cm-link: var(--home-h-card-live);
+  list-style: none; margin: 0; padding: 0;
 }
-.home-h-list { list-style: none; margin: 0; padding: 0; display: grid; }
-@media (min-width: 768px) {
-  .home-h-list { grid-template-columns: 1fr 1fr; }
-  .home-h-list > .home-h-row:nth-child(odd) { border-inline-end: 1px solid var(--home-h-line); }
-}
-.home-h-row {
-  position: relative; display: flex; align-items: center; gap: 14px; min-width: 0;
-  padding: 14px 18px; border-bottom: 1px solid var(--home-h-line); transition: background 0.12s;
-}
-.home-h-row:hover { background: var(--home-h-hover); }
-.home-h-row:has(a:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
-html:root :is(#home-screen, #auth-landing-screen) .home-h-row > .home-h-ic { width: 44px; height: 44px; border-radius: 12px; }
-.home-h-row .home-h-row-name { font-size: 0.9375rem; letter-spacing: -0.015em; }
-.home-h-row-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.home-h-gitem { display: flex; min-width: 0; }
+.home-h-gitem > .cm-card { flex: 1 1 auto; border: 1px solid var(--home-h-card-edge); }
+.home-h-grid .cm-card-name { font-family: var(--home-h-card-serif); font-weight: 400; }
+.home-h-none { margin: 0; padding: 28px; text-align: center; font-size: 0.9375rem; color: var(--home-h-soft); }
 .home-h-row-sub {
   display: block; font-size: 0.8125rem; color: var(--home-h-mut);
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.home-h-row-members { font-size: 0.8125rem; color: var(--home-h-mut); white-space: nowrap; }
 @media (max-width: 479.98px) {
-  .home-h-row-members { display: none; }
-  .home-h-pages { gap: 4px; padding-inline: 8px; }
+  .home-h-pages { gap: 4px; }
 }
-.home-h-open {
-  flex: none; height: 32px; padding: 0 14px; border-radius: 999px; display: inline-flex; align-items: center;
-  font-size: 0.84375rem; font-weight: 500; color: var(--home-h-ink); box-shadow: inset 0 0 0 1px var(--home-h-line-strong);
-}
-.home-h-make {
-  width: 100%; display: flex; align-items: center; gap: 14px; padding: 14px 18px; border: 0; cursor: pointer;
-  background: none; color: var(--home-h-ink); text-align: start; font: inherit;
-}
-.home-h-make:hover { background: color-mix(in srgb, var(--home-h-sun) 18%, transparent); }
-/* Build a new app (signed in and signed out alike): a dashed "+" tile, which
-   takes the sun and an ink edge only under the pointer, as H draws it. */
-.home-h-make-plus {
-  width: 44px; height: 44px; border-radius: 12px; flex: none; display: grid; place-items: center; box-sizing: border-box;
-  background: transparent; border: 1.5px dashed var(--home-h-dash); color: var(--home-h-soft);
-  transition: background 0.15s, border-color 0.15s, color 0.15s;
-}
-.home-h-make:hover .home-h-make-plus { background: var(--home-h-sun); border: 1.5px solid var(--home-h-sun-ink); color: var(--home-h-sun-ink); }
-.home-h-make-arrow { width: 18px; height: 18px; color: var(--home-h-mut); margin-inline-start: auto; transition: transform 0.15s, color 0.15s; }
-.home-h-make:hover .home-h-make-arrow { transform: translateX(3px); color: var(--home-h-ink); }
-[dir="rtl"] .home-h-make:hover .home-h-make-arrow { transform: translateX(-3px) scaleX(-1); }
-.home-h-pages { display: flex; align-items: center; justify-content: center; flex-wrap: nowrap; gap: 6px; padding: 12px; border-top: 1px solid var(--home-h-line); }
+.home-h-pages { display: flex; align-items: center; justify-content: center; flex-wrap: nowrap; gap: 6px; padding: 20px 0 4px; }
 .home-h-page-gap { display: inline-flex; align-items: center; justify-content: center; min-width: 14px; height: 36px; color: var(--home-h-mut); font-size: 0.875rem; font-weight: 600; }
 .home-h-page, .home-h-page-step {
   height: 36px; min-width: 36px; padding: 0 12px; border: 0; border-radius: 18px; cursor: pointer;
-  background: transparent; color: var(--home-h-ink); font: inherit; font-size: 0.875rem; font-weight: 500;
+  background: var(--home-h-card); color: var(--home-h-ink); font: inherit; font-size: 0.875rem; font-weight: 500;
   box-shadow: inset 0 0 0 1px var(--home-h-arrow-line);
 }
-.home-h-page { padding: 0; box-shadow: none; font-weight: 600; }
+.home-h-page { padding: 0; background: transparent; box-shadow: none; font-weight: 600; }
 .home-h-page[aria-current="page"] { background: #121a0e; color: #fffeea; }
 html:root.dark .home-h-page[aria-current="page"] { background: var(--home-h-sun); color: #15140f; }
 .home-h-page-step:disabled { opacity: 0.4; cursor: default; }
-.home-h-none { margin: 0; padding: 28px; text-align: center; font-size: 0.9375rem; color: var(--home-h-soft); }
 .home-h-none-link { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; text-decoration: underline; color: var(--home-h-ink); cursor: pointer; }
 .home-h-aside { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
 .home-h-active { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -37195,6 +37534,8 @@ html:root #home-screen #home-footer { order: 9; padding-inline: 0; margin-inline
   font-weight: 500; letter-spacing: -0.02em; text-transform: uppercase; color: var(--home-h-motto);
 }
 @media (max-width: 767.98px) { .home-h-foot-motto { font-size: 0.75rem; } }
+/* The month's figures (round 1, #7528): a 258px card centred under the motto, 22px below it. */
+.home-h-foot-people { width: 258px; max-width: 100%; margin-top: 4px; text-align: start; }
 .home-h-foot-cta {
   height: 46px; padding: 0 24px; border: 0; border-radius: 23px; cursor: pointer; font: inherit; font-weight: 600;
   background: var(--home-h-sun); color: var(--home-h-sun-ink);
@@ -37252,7 +37593,8 @@ html:root.dark .home-h-band-logo { filter: invert(0.9); }
    The bar is #landing-header, drawn as H's blue band: the logotype in a
    264px column, the search (from 960px; a magnifying glass under it), then
    How it works, Sign in and the sun Sign up. Under it the Browse menu
-   (from 860px, scrolling with the page), the hero on the sky, Open apps
+   (from 860px, held in place under the bar, the sign-in corner at its
+   foot), the hero on the sky, Open apps
    (the signed-in Home's own, ../home/open-apps.tsx, drawn by THE SIGNED-IN
    HOME, VERSION H above from the same --home-h-* tokens), "Like Wikipedia,
    but for apps.", How it works and the footer.
@@ -37261,7 +37603,7 @@ html:root.dark .home-h-band-logo { filter: invert(0.9); }
 html:root #auth-landing-screen[data-guest-h] {
   --gh-bar: #3090e1;
   --gh-bar-edge: 0 1px 0 rgb(21 20 15 / 0.16);
-  --gh-bar-ink: #0b0b08;
+  --gh-bar-ink: #ffffff; /* How it works and Sign in are white on the blue (round 1, #7528); Sign up keeps the sun */
   --gh-bar-hover: rgb(255 255 255 / 0.18);
   --gh-logo: #ffffff;
   --gh-field: #ffffff;
@@ -37383,9 +37725,10 @@ html:root.dark #auth-landing-screen[data-guest-h] {
   --gh-demo-hover: rgb(255 254 234 / 0.08);
 }
 
-/* THE BAR. Blue from edge to edge, over the menu; one row, its words dark
-   ink and its logotype white. A phone keeps the landing bar's height. */
-html:root #auth-landing-screen[data-guest-h] #landing-header#landing-header {
+/* THE BAR. Blue from edge to edge, over the menu; one row, its words and
+   its logotype white (round 1, #7528; its words dark ink before), the sun
+   Sign up the one filled action. A phone keeps the landing bar's height. */
+html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top]#landing-header {
   background: var(--gh-bar);
   box-shadow: var(--gh-bar-edge);
   clip-path: none;
@@ -37394,24 +37737,24 @@ html:root #auth-landing-screen[data-guest-h] #landing-header#landing-header {
   color: var(--gh-bar-ink);
   font-family: var(--gh-font);
 }
-html:root #auth-landing-screen[data-guest-h] #landing-header::before { content: none; }
-html:root #auth-landing-screen[data-guest-h] #landing-header-title {
+html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top]::before { content: none; }
+html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] #landing-header-title {
   flex: 1 1 auto;
   color: var(--gh-logo);
 }
-html:root #auth-landing-screen[data-guest-h] #landing-header-title > svg { color: var(--gh-logo); }
-/* From 768px the logotype is the signed-in bar's 24px, in the 52px bar. */
-@media (min-width: 768px) { html:root #auth-landing-screen[data-guest-h] #landing-header-title > svg { height: 24px; } }
-html:root #auth-landing-screen[data-guest-h] #landing-header [data-landing-actions] { gap: 6px; }
-html:root #auth-landing-screen[data-guest-h] #landing-header :is([data-landing-sign-in], [data-guest-h-bar-how]) {
+html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] #landing-header-title > svg { color: var(--gh-logo); }
+/* From 768px the logotype is the signed-in bar's 24px, in the 48px bar (52px until round 1, #7528). */
+@media (min-width: 768px) { html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] #landing-header-title > svg { height: 24px; } }
+html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] [data-landing-actions] { gap: 6px; }
+html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] :is([data-landing-sign-in], [data-guest-h-bar-how]) {
   color: var(--gh-bar-ink);
   font-family: var(--gh-font);
   font-weight: 500;
   font-size: 0.90625rem;
   padding-inline: 12px;
 }
-html:root #auth-landing-screen[data-guest-h] #landing-header :is([data-landing-sign-in], [data-guest-h-bar-how]):hover { background: var(--gh-bar-hover); }
-html:root #auth-landing-screen[data-guest-h] #landing-header [data-landing-sign-up] {
+html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] :is([data-landing-sign-in], [data-guest-h-bar-how]):hover { background: var(--gh-bar-hover); }
+html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] [data-landing-sign-up] {
   background: var(--gh-sun);
   color: var(--gh-sun-ink);
   font-family: var(--gh-font);
@@ -37420,8 +37763,8 @@ html:root #auth-landing-screen[data-guest-h] #landing-header [data-landing-sign-
   padding-inline: 16px;
   box-shadow: inset 0 0 0 1px var(--gh-sun-ink), 0 1px 0 var(--gh-sun-ink);
 }
-html:root #auth-landing-screen[data-guest-h] #landing-header [data-landing-sign-up]:hover { background: color-mix(in srgb, var(--gh-sun) 92%, var(--gh-sun-ink)); }
-html:root #auth-landing-screen[data-guest-h] #landing-header [data-guest-h-bar-how] { display: none; }
+html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] [data-landing-sign-up]:hover { background: color-mix(in srgb, var(--gh-sun) 92%, var(--gh-sun-ink)); }
+html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] [data-guest-h-bar-how] { display: none; }
 /* The search: a white field with its glyph and ⌘K; on a phone a glyph that opens it over the bar. */
 .gh-search { position: relative; display: none; align-items: center; min-width: 0; }
 .gh-search > input {
@@ -37451,36 +37794,36 @@ html:root #auth-landing-screen[data-guest-h] #landing-header [data-guest-h-bar-h
    magnifying glass, as on a phone, opens it over the bar. */
 @media (max-width: 959.98px) {
   /* Open, the field takes the row: no logotype, no buttons, its × to put it away. */
-  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-search-open] > :is(#landing-header-title, .gh-search-find, [data-landing-actions]) { display: none; }
-  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-search-open] .gh-search { display: flex; flex: 1 1 auto; max-width: none; margin-block: -6px; }
-  html:root #auth-landing-screen[data-guest-h] #landing-header .gh-search-key { display: none; }
-  html:root #auth-landing-screen[data-guest-h] #landing-header .gh-search-close { display: grid; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top][data-guest-search-open] > :is(#landing-header-title, .gh-search-find, [data-landing-actions]) { display: none; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top][data-guest-search-open] .gh-search { display: flex; flex: 1 1 auto; max-width: none; margin-block: -6px; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] .gh-search-key { display: none; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] .gh-search-close { display: grid; }
 }
 @media (max-width: 767.98px) {
-  html:root #auth-landing-screen[data-guest-h] #landing-header [data-landing-sign-in] { padding-inline: 8px; }
-  html:root #auth-landing-screen[data-guest-h] #landing-header [data-landing-sign-up] { padding-inline: 12px; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] [data-landing-sign-in] { padding-inline: 8px; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] [data-landing-sign-up] { padding-inline: 12px; }
 }
 @media (min-width: 768px) {
-  html:root body #auth-landing-screen[data-guest-h] #landing-header#landing-header.un-safe-top-extend {
-    min-height: 52px;
+  html:root body #auth-landing-screen[data-guest-h] #landing-header[data-guest-top]#landing-header.un-safe-top-extend {
+    min-height: 48px;
     padding-block: 0 !important;
     padding-inline: 0 24px;
     gap: 16px;
   }
-  html:root #auth-landing-screen[data-guest-h] #landing-header-title {
+  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] #landing-header-title {
     flex: 0 0 264px; box-sizing: border-box; padding-inline-start: 26px;
     display: flex; align-items: center;
   }
-  html:root #auth-landing-screen[data-guest-h] #landing-header [data-landing-actions] { gap: 8px; }
-  html:root #auth-landing-screen[data-guest-h] #landing-header .gh-search-find { margin-inline-start: auto; }
-  html:root #auth-landing-screen[data-guest-h] #landing-header :is([data-landing-sign-in], [data-guest-h-bar-how], [data-landing-sign-up]) { min-height: 36px; height: 36px; margin-block: 0; }
-  html:root #auth-landing-screen[data-guest-h] #landing-header [data-guest-h-bar-how] { display: inline-flex; align-items: center; }
-  html:root #auth-landing-screen[data-guest-h] #landing-header [data-landing-sign-up] { padding-inline: 18px; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] [data-landing-actions] { gap: 8px; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] .gh-search-find { margin-inline-start: auto; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] :is([data-landing-sign-in], [data-guest-h-bar-how], [data-landing-sign-up]) { min-height: 36px; height: 36px; margin-block: 0; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] [data-guest-h-bar-how] { display: inline-flex; align-items: center; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] [data-landing-sign-up] { padding-inline: 18px; }
 }
 @media (min-width: 960px) {
-  html:root #auth-landing-screen[data-guest-h] #landing-header .gh-search { display: flex; flex: 1 1 auto; max-width: 560px; }
-  html:root #auth-landing-screen[data-guest-h] #landing-header .gh-search-find { display: none; }
-  html:root #auth-landing-screen[data-guest-h] #landing-header [data-landing-actions] { margin-inline-start: auto; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] .gh-search { display: flex; flex: 1 1 auto; max-width: 560px; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] .gh-search-find { display: none; }
+  html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top] [data-landing-actions] { margin-inline-start: auto; }
 }
 
 /* THE PAGE: the menu and the column side by side, the footer across both. */
@@ -37494,18 +37837,28 @@ html:root #auth-landing-screen[data-guest-h] #landing-header [data-guest-h-bar-h
 }
 /* Open apps sits in the column's own gutter here: no padding of its own. */
 html:root #auth-landing-screen[data-guest-h] [data-guest-h] #guest-open-apps { padding-inline: 0; padding-bottom: 0; }
-/* THE BROWSE MENU, from 860px: the kinds, Most active this week, the month's
-   figures, two ways on. It scrolls with the page, as H's does: held in place,
-   its foot was out of reach on a short window. */
+/* THE BROWSE MENU, from 860px: the kinds (four and More), Most active this
+   week (three), two ways on, and at its foot the sign-in corner. It is HELD
+   IN PLACE under the bar, as the signed-in sidebar is: as tall as the page's
+   scroller (--gh-menu-h, which guest-home.tsx measures; the bar's 48px until
+   it has), its corner always at the foot. It scrolled with the page before,
+   because held in place its foot was out of reach on a short window; now
+   what is above the corner gives way instead (the rules under the corner's),
+   and scrolls by itself on a window shorter than that. */
 .gh-menu { display: none; }
 @media (min-width: 860px) {
   .gh-menu {
-    display: block; flex: 0 0 264px; box-sizing: border-box; padding: 22px 14px 28px;
+    display: flex; flex-direction: column; flex: 0 0 264px; box-sizing: border-box;
+    position: sticky; top: 0; align-self: flex-start; height: var(--gh-menu-h, calc(100dvh - 48px));
+    container: gh-menu / size;
     background: var(--gh-menu-bg); border-inline-end: 1px solid var(--gh-menu-line);
   }
 }
-.gh-menu-in { display: flex; flex-direction: column; gap: 24px; }
-.gh-menu-in > nav { display: flex; flex-direction: column; gap: 2px; }
+.gh-menu-in {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box;
+  padding: 22px 14px 14px; display: flex; flex-direction: column; gap: 20px;
+}
+.gh-menu-in > nav { display: flex; flex-direction: column; gap: 2px; flex: none; }
 .gh-menu-cap, html:root #auth-landing-screen .gh-menu .home-h-cap {
   font-size: 0.71875rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
   color: var(--home-h-mut); padding: 0 12px 8px;
@@ -37522,8 +37875,36 @@ html:root #auth-landing-screen[data-guest-h] [data-guest-h] #guest-open-apps { p
 html:root #auth-landing-screen .gh-menu .home-h-active { margin: 0; }
 html:root #auth-landing-screen .gh-menu .home-h-active-row { min-height: 38px; padding: 0 12px; }
 html:root #auth-landing-screen .gh-menu .home-h-active-name { font-size: 0.90625rem; color: var(--gh-menu-ink); }
-html:root #auth-landing-screen .gh-menu .home-h-people { margin-inline: 2px; }
+.gh-row-count { margin-inline-start: auto; flex: none; font-size: 0.78125rem; font-variant-numeric: tabular-nums; color: var(--home-h-mut); }
 .gh-menu-foot { border-top: 1px solid var(--gh-menu-line); padding-top: 14px; }
+/* THE SIGN-IN CORNER, at the menu's foot where a member's own row is: the
+   month's figures (the people box, without its card) over Sign in and Sign
+   up. Its one line stands in for the figures where there are none. */
+.gh-menu-corner {
+  flex: none; display: flex; flex-direction: column; gap: 12px; padding: 14px;
+  border-top: 1px solid var(--gh-menu-line); background: var(--home-h-card);
+}
+.gh-menu-corner .home-h-people { margin: 0; padding: 0 2px; border-radius: 0; background: none; box-shadow: none; }
+.gh-menu-corner .home-h-face { width: 34px; height: 34px; }
+.gh-menu-corner .home-h-face + .home-h-face { margin-inline-start: -8px; }
+.gh-menu-corner .home-h-people-big { font-size: 1.25rem; line-height: 1.08; }
+.gh-menu-corner-line { display: none; margin: 0; padding: 0 2px; font-size: 0.8125rem; line-height: 1.4; color: var(--gh-menu-ink); }
+.gh-menu-corner:not(:has(.home-h-people)) .gh-menu-corner-line { display: block; }
+.gh-menu-corner-go { display: flex; gap: 8px; }
+.gh-menu-corner-go .gh-pill { height: 38px; padding: 0 14px; justify-content: center; font-size: 0.875rem; }
+.gh-menu-corner-go .gh-pill-sun { flex: 1 1 auto; min-width: 0; padding: 0 10px; }
+/* A SHORTER WINDOW, by the menu's own height (the window's, less the bar).
+   With the figures the menu needs about 772px, so under 780 they step out of
+   the corner (the hero's pill and the footer still say them) and its line
+   stands in; without them it needs about 677px, so under 684 Most active
+   this week steps aside too (Open apps lists every app). */
+@container gh-menu (max-height: 779.98px) {
+  .gh-menu-corner .home-h-people { display: none; }
+  .gh-menu-corner .gh-menu-corner-line { display: block; }
+}
+@container gh-menu (max-height: 683.98px) {
+  .gh-menu-in > .gh-menu-active { display: none; }
+}
 /* A phone has no menu: its kinds are Open apps' chips. From 860px the menu holds them. */
 @media (min-width: 860px) {
   html:root #auth-landing-screen[data-guest-h] [data-guest-h] [data-home-join-section] > [role="group"]:has([data-home-join-kind]) { display: none; }
@@ -37661,16 +38042,17 @@ html:root.dark .gh-wheel-card { background: color-mix(in srgb, var(--gh-tint) 70
   overflow-wrap: anywhere; font-size: 0.8125rem; line-height: 1.15; font-weight: 600; color: var(--home-h-ink);
 }
 
-/* Open apps, as the signed-in Home draws it: a serif heading, the grey sort, H's chips. */
+/* Discover more apps, as the signed-in Home draws it: a serif heading, the sort pill, H's chips. */
 html:root #auth-landing-screen[data-guest-h] [data-guest-h] [data-home-join-section] > .home-area-label > span:first-child {
   font-family: var(--gh-serif); font-size: 1.875rem; line-height: 1.05; font-weight: 440; letter-spacing: -0.025em;
   text-transform: none; color: var(--home-h-ink);
 }
 html:root #auth-landing-screen[data-guest-h] [data-guest-h] [data-home-join-section] > .home-area-label { padding-top: 0; }
-html:root #auth-landing-screen[data-guest-h] [data-guest-h] .wip-sort { color: var(--home-h-soft); }
+html:root #auth-landing-screen[data-guest-h] [data-guest-h] .wip-sort { color: var(--home-h-ink); }
 html:root #auth-landing-screen[data-guest-h] [data-guest-h] .wip-sort > select {
-  height: 36px; min-height: 36px; border-radius: 10px; padding-inline: 12px 32px; background-color: var(--home-h-pill); box-shadow: none;
-  font-size: 0.84375rem; font-weight: 500; color: var(--home-h-soft);
+  height: 36px; min-height: 36px; border-radius: 9999px; padding-inline: 18px 40px;
+  background-color: var(--home-h-sort-bg); box-shadow: inset 0 0 0 1px var(--home-h-sort-line);
+  font-size: 0.9375rem; font-weight: 500; color: inherit;
 }
 /* A kind chip is a finger's target on a phone (and from 860px the menu holds
    them instead): 44px tall, its words and look unchanged. */
@@ -37703,7 +38085,7 @@ html:root.dark #auth-landing-screen[data-guest-h] .app-icon-tile[data-icon="emoj
   html:root #auth-landing-screen[data-guest-h] [data-guest-h] [data-home-join-section] > .home-area-label > span:first-child { font-size: 1.6875rem; }
 }
 .home-h-more {
-  display: block; width: 100%; padding: 14px; border: 0; border-top: 1px solid var(--home-h-line); background: none; cursor: pointer;
+  display: block; width: 100%; margin-top: 12px; padding: 14px; border: 0; border-radius: 999px; background: none; cursor: pointer;
   font: inherit; font-size: 0.875rem; font-weight: 500; color: var(--home-h-ink); text-align: center;
 }
 .home-h-more:hover { background: var(--home-h-hover); }
@@ -38044,6 +38426,125 @@ html:root.dark :is(.gh-ds-yes:not(.is-on), .gh-ds-no, .gh-dc-votes > span:not(.i
 :where(html[data-motion="reduce"]) .gh-sparkle, :where(html[data-motion="reduce"]) .gh-ds-spin, :where(html[data-motion="reduce"]) .gh-ds-ghost > span, :where(html[data-motion="reduce"]) .gh-demo-words, :where(html[data-motion="reduce"]) .gh-ds-scene { animation: none; }
 :where(html[data-motion="reduce"]) .gh-ds-fx, :where(html[data-motion="reduce"]) .gh-ds-out, :where(html[data-motion="reduce"]) .gh-ds-pop, :where(html[data-motion="reduce"]) .gh-ds-type, :where(html[data-motion="reduce"]) .gh-bc, :where(html[data-motion="reduce"]) .gh-bc *, :where(html[data-motion="reduce"]) .gh-ds-bar > span, :where(html[data-motion="reduce"]) .gh-ds-vs > *, :where(html[data-motion="reduce"]) .gh-dc-dot { transition: none; }
 
+/* ── THE SIGNED-OUT PROJECT PAGE, VERSION H (9 Dec 2026) ───────────────────
+   A public project's page for a visitor (features/guest/guest-project.tsx)
+   in the signed-out Home's version H (docs/superpowers/specs/2026-12-09-
+   signed-out-project-page-h-design.md). Under the landing it stands in H's
+   frame (guest-project-page.tsx: THE SIGNED-OUT HOME, VERSION H above draws
+   the bar, the menu and the footer); in "See what visitors see"
+   (visitor-view.tsx) it stands alone on the same ground. Its root carries
+   [data-guest-h-project] wherever it is drawn, and the project's colour as
+   --ghp-color, which is kept only behind the card's picture: the card is
+   white on the cream, its name in the serif, Open the sun pill, Join and
+   Share white on the ink outline; every section a white card under a serif
+   heading in sentence case.
+   EVERY VALUE IS A TOKEN, --ghp-*, declared once for light and once for
+   dark; the dark inks are the shell's --dark-* ones (THE DARK INK CEILING). */
+html:root [data-guest-h-project], html:root [data-ghp-ground] {
+  --ghp-card: #ffffff;
+  --ghp-edge: 0 0 0 1px rgb(18 26 14 / 0.08), 0 1px 2px rgb(18 26 14 / 0.05), 0 12px 26px -18px rgb(18 40 70 / 0.3);
+  --ghp-ink: #15140f;
+  --ghp-mut: #5f5e55;
+  --ghp-line: rgb(21 20 15 / 0.09);
+  --ghp-row: #fbfaf1;
+  --ghp-sun: #ffee6f;
+  --ghp-sun-ink: #15140f;
+  --ghp-pill-line: #121a0e;
+  --ghp-white: #ffffff;
+  --ghp-white-ink: #121a0e;
+  --ghp-more-bg: #15140f;
+  --ghp-more-ink: #fffeea;
+  --ghp-serif: 'Source Serif 4', Georgia, 'Times New Roman', serif;
+  --ghp-ground: #fffeea;
+}
+html:root.dark [data-guest-h-project], html:root.dark [data-ghp-ground] {
+  --ghp-card: #1d1d25;
+  --ghp-edge: 0 0 0 1px rgb(255 254 234 / 0.1), 0 12px 26px -18px rgb(0 0 0 / 0.75);
+  --ghp-ink: var(--dark-cream-ink);
+  --ghp-mut: rgb(255 254 234 / 0.66);
+  --ghp-line: rgb(255 254 234 / 0.1);
+  --ghp-row: rgb(255 254 234 / 0.04);
+  --ghp-sun: var(--dark-sun);
+  --ghp-sun-ink: #15140f;
+  --ghp-pill-line: #121a0e;
+  --ghp-white: var(--dark-cream-fill); /* Home's white pill in the dark, Explore apps' */
+  --ghp-white-ink: #15140f;
+  --ghp-more-bg: var(--dark-cream-fill);
+  --ghp-more-ink: #15140f;
+  --ghp-ground: #131318;
+}
+/* "See what visitors see": the page on H's ground. */
+html:root [data-ghp-ground] { background: var(--ghp-ground); }
+html:root [data-guest-h-project] { color: var(--ghp-ink); }
+/* In H's column the column's gutter is the page's: no padding of its own. */
+html:root .gh-col > [data-guest-h-project] { padding: 0; }
+
+/* THE PROJECT CARD: white on the cream, the project's colour behind its picture. */
+html:root [data-guest-h-project] [data-project-card="guest"] {
+  background: var(--ghp-card) !important;
+  color: var(--ghp-ink);
+  box-shadow: var(--ghp-edge);
+}
+html:root [data-guest-h-project] [data-project-card="guest"] [data-project-preview] { background: var(--ghp-color); }
+/* Beside the Browse menu the column is narrower than the page was: the
+   words keep room for "Sign up to open" whole, and the picture goes above
+   them until both fit side by side. */
+html:root [data-guest-h-project] [data-project-card="guest"] > :nth-child(2) { flex-basis: 340px; }
+html:root [data-guest-h-project] [data-project-card="guest"] [data-project-card-name] {
+  font-family: var(--ghp-serif); font-weight: 460; letter-spacing: -0.02em; color: var(--ghp-ink);
+}
+html:root [data-guest-h-project] [data-project-card="guest"] [data-project-card-description] { color: var(--ghp-mut); }
+html:root [data-guest-h-project] :is([data-guest-people], [data-guest-needs-account]) { color: var(--ghp-mut); }
+html:root [data-guest-h-project] [data-guest-people] b { color: var(--ghp-ink); }
+/* Open (or Sign up to open), and the other sun buttons on the page: H's sun pill on its ink outline. */
+html:root [data-guest-h-project] :is([data-project-card-actions] > :first-child, [data-guest-made-join], [data-guest-change-join]) {
+  background: var(--ghp-sun);
+  color: var(--ghp-sun-ink);
+  box-shadow: inset 0 0 0 1px var(--ghp-pill-line), 0 2px 0 var(--ghp-pill-line);
+}
+/* Join and Share: white on the same outline. */
+html:root [data-guest-h-project] :is([data-guest-join-project], [data-guest-share]) {
+  background: var(--ghp-white);
+  color: var(--ghp-white-ink);
+  box-shadow: inset 0 0 0 1px var(--ghp-pill-line), 0 2px 0 var(--ghp-pill-line);
+}
+html:root [data-guest-h-project] :is([data-project-card-actions] > *, [data-guest-made-join], [data-guest-change-join]) {
+  transition: transform 0.2s cubic-bezier(0.3, 1.5, 0.5, 1), box-shadow 0.2s;
+}
+html:root [data-guest-h-project] :is([data-project-card-actions] > *, [data-guest-made-join], [data-guest-change-join]):hover {
+  transform: translateY(-1px);
+  box-shadow: inset 0 0 0 1px var(--ghp-pill-line), 0 3px 0 var(--ghp-pill-line);
+}
+html:root [data-guest-h-project] :is([data-project-card-actions] > *, [data-guest-made-join], [data-guest-change-join]):active {
+  transform: translateY(1px);
+  box-shadow: inset 0 0 0 1px var(--ghp-pill-line);
+}
+@media (prefers-reduced-motion: reduce) {
+  html:root [data-guest-h-project] :is([data-project-card-actions] > *, [data-guest-made-join], [data-guest-change-join]) { transition: none; }
+  html:root [data-guest-h-project] :is([data-project-card-actions] > *, [data-guest-made-join], [data-guest-change-join]):hover { transform: none; }
+}
+html:root:where([data-motion="reduce"]) [data-guest-h-project] :is([data-project-card-actions] > *, [data-guest-made-join], [data-guest-change-join]) { transition: none; }
+html:root:where([data-motion="reduce"]) [data-guest-h-project] :is([data-project-card-actions] > *, [data-guest-made-join], [data-guest-change-join]):hover { transform: none; }
+
+/* THE SECTIONS: white cards on the cream, each under a serif heading. */
+html:root [data-guest-h-project] :is(.rounded-\[20px\], [data-ws-hub-discussion]) {
+  background: var(--ghp-card);
+  box-shadow: var(--ghp-edge);
+}
+/* The Discussion's title: its own rule names #dev-workshop in an :is(), so this one does too. */
+html:root [data-guest-h-project] :is(h2.uppercase, :is(#dev-workshop, [data-discussion-host]) .dev-ws-hub-discussion .dev-ws-hub-discussion-head > .dev-ws-hub-discussion-title) {
+  font-family: var(--ghp-serif); font-weight: 460; font-size: 1.375rem; line-height: 1.2;
+  letter-spacing: -0.015em; text-transform: none; color: var(--ghp-ink);
+}
+html:root [data-guest-h-project] [data-guest-made] h2 {
+  font-family: var(--ghp-serif); font-weight: 460; font-size: 1.25rem; line-height: 1.25; letter-spacing: -0.01em; color: var(--ghp-ink);
+}
+html:root [data-guest-h-project] [data-ghp-link] { color: var(--ghp-ink); text-decoration: underline; text-underline-offset: 3px; }
+/* A list's closing row: the row's own plane, its words and chevron in ink, its count an ink pill. */
+html:root [data-guest-h-project] :is([data-guest-votes-more], [data-guest-live-more]) { background: var(--ghp-row); color: var(--ghp-ink); }
+html:root [data-guest-h-project] :is([data-guest-votes-more], [data-guest-live-more]) > :is(span, svg) { color: var(--ghp-ink); }
+html:root [data-guest-h-project] :is([data-guest-votes-more], [data-guest-live-more]) > [data-ghp-more-pill] { background: var(--ghp-more-bg); color: var(--ghp-more-ink); }
+
 /* ── H'S GROUND ON EVERY SIGNED-IN SCREEN ──────────────────────────────────
    The bar and the see-through menu stand on one wall: the cream (or the
    dark's #131318) with H's five washes and two grains, the same as Home's.
@@ -38088,15 +38589,15 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
    EVERY VALUE IS A TOKEN, --h-*, declared here for light and for dark. */
 @media (min-width: 768px) {
   html:root {
-    --h-bar-h: 52px;           /* 64px read too heavy over the pages (8 Dec 2026): the old bar's 52 */
+    --h-bar-h: 48px;           /* 64px read too heavy over the pages, then 52 (8 Dec 2026); 48 since round 1 (#7528) */
     --h-bar-bg: #3090e1;           /* H keeps the same sky in the dark */
-    --h-bar-ink: #0b0b08;          /* the bar's words and icons are dark ink, as H's links are */
+    --h-bar-ink: #ffffff;          /* the bar's icons are white, as on a project's colour (round 1, #7528; dark ink before) */
     --h-bar-logo: rgb(255 255 255);/* the logotype alone is white */
     --h-bar-edge: 0 1px 0 rgb(21 20 15 / 0.16);
     /* The menu keeps its 212px: 264px narrowed the Workshop board under its 976px two-column line. */
     --h-field-bg: rgb(255 255 255);
-    --h-bar-ink-2: rgb(11 11 8 / 0.8);
-    --h-bar-ink-3: rgb(11 11 8 / 0.72);
+    --h-bar-ink-2: #ffffff;
+    --h-bar-ink-3: #ffffff;
     --h-font: 'Geist', ui-sans-serif, system-ui, sans-serif;
     --h-menu-bg: rgb(255 254 234 / 0.72);
     --h-menu-ink: #45443a;
@@ -38107,6 +38608,8 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
     --h-menu-on-bg: rgb(255 255 255);
     --h-menu-on-edge: inset 0 0 0 1px rgb(21 20 15 / 0.09), 0 1px 3px rgb(21 20 15 / 0.06);
     --h-menu-line: rgb(21 20 15 / 0.09);
+    --h-menu-count-bg: var(--h-menu-ink-strong);
+    --h-menu-count-ink: var(--h-field-bg);
     /* THE CORNER'S GRID (8 Dec 2026). The menu's rows and the bar's brand
        share one set of measures: the menu's inset, the row's own padding, the
        glyph and the gap after it. 11 + 12 + 18 / 2 puts the glyphs' centre at
@@ -38128,6 +38631,12 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
     --h-menu-on-bg: #262731;
     --h-menu-on-edge: inset 0 0 0 1px rgb(255 254 234 / 0.12);
     --h-menu-line: rgb(255 254 234 / 0.1);
+    /* THE COUNT READS IN THE DARK (9 Dec 2026): the cream disc kept H's strong
+       ink as its figures, which sat all but on the disc itself and left it
+       looking blank. The disc is the ceiling's cream fill now and its figures
+       H's own light ink, as a count on a white disc is in the light. */
+    --h-menu-count-bg: var(--dark-cream-fill);
+    --h-menu-count-ink: #15140f;
     /* H's dark bar is a night blue. */
     --h-bar-bg: #1b2a4e;
     --h-bar-ink: var(--dark-cream-ink);
@@ -38224,6 +38733,18 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
     mask: url('/brand/homeroom-logotype-black.png') left center / contain no-repeat;
   }
   html:root body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)) #platform-header #sidebar-toggle { top: calc(var(--platform-safe-top, 0px) + var(--h-bar-h) / 2); transform: translateY(-50%); color: var(--h-bar-ink); }
+  /* ON A PROJECT'S PAGE THE PROJECT IS THE BAR'S NAME (round 1 of the home
+     page, #7528). Its tile and its name over the place ("Homeroom" over
+     "Hub") stand where Homeroom's logotype stands everywhere else, after the
+     fold button, and the logotype is not drawn: on Homeroom's own pages the
+     two said the same name twice. The menu open or folded, the same spot. */
+  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):has(#app-view:not(.hidden)) #platform-header .admin-header-home { display: none; }
+  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):has(#app-view:not(.hidden)) #platform-header { padding-inline-start: calc(var(--h-brand-x) - 16px + 4px); } /* less the row's 16px gap after the empty left group: the tile 4px past the logotype's start, where the design draws it */
+  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):has(#app-view:not(.hidden)) #platform-header #header-title > span:has(> span > #header-title-name > svg) { display: inline-flex; }
+  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):has(#app-view:not(.hidden)) #platform-header #header-title > span > #header-app-tile { display: flex; width: 30px; height: 30px; border-radius: 8px; }
+  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):has(#app-view:not(.hidden)) #platform-header #header-title > span > span > #header-title-name:has(> svg) { display: block; }
+  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):has(#app-view:not(.hidden)) #platform-header #header-title-name > svg { width: 66px; height: 17px; }
+  html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))):has(#app-view:not(.hidden)) #platform-header #header-title > span:has(> span > #header-title-name > svg) .header-place-name { font-size: 12px; font-weight: 500; line-height: 13px; letter-spacing: 0; }
   /* A project's name over its place sits on the bar's centre, with the logotype
      and the bell: H's bar has no foot line 0.5rem up to centre it against. */
   html:root:is(:not([data-app-tone]), [data-project-color]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #header-title > span:has(> span > .header-place-name) { top: 0; }
@@ -38245,8 +38766,8 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
     --wip-nav-on-bg: var(--h-menu-on-bg);
     --wip-nav-on-ink: var(--h-menu-ink-strong);
     --wip-nav-foot-line: var(--h-menu-line);
-    --wip-nav-count-bg: var(--h-menu-ink-strong);
-    --wip-nav-count-ink: var(--h-field-bg);
+    --wip-nav-count-bg: var(--h-menu-count-bg);
+    --wip-nav-count-ink: var(--h-menu-count-ink);
     --wip-nav-row-h: 38px;
     --wip-nav-row-radius: 10px;
     --wip-nav-row-pad: var(--h-menu-row-pad);
@@ -38263,10 +38784,17 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
     background: var(--h-menu-bg); /* see-through, no blur: the shell draws none (tests/no-glass-one-scheme) */
     box-shadow: inset -1px 0 0 var(--h-menu-line);
   }
+  /* On the dark lit card a count is the same cream disc as everywhere else:
+     the light's dark disc on a dark card was a hole. */
+  html:root.dark body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) > #platform-tabs {
+    --wip-nav-on-count-bg: var(--h-menu-count-bg);
+    --wip-nav-on-count-ink: var(--h-menu-count-ink);
+  }
   /* H's rows: plain words in the soft ink, the place you are on a white card in the strong ink. */
   html:root body:not(:has(#admin-screen:not(.hidden))) > #platform-tabs :is(.platform-tab, .platform-rail-community) { font-weight: 400; color: var(--h-menu-ink); }
   html:root body:not(:has(#admin-screen:not(.hidden))) > #platform-tabs :is(.platform-tab, .platform-rail-community, .dev-ws-place, .platform-rail-sub)[aria-current="page"] { font-weight: 600; color: var(--h-menu-ink-strong); background: var(--h-menu-on-bg); }
   html:root body:not(:has(#admin-screen:not(.hidden))) > #platform-tabs .platform-tab-glyph { color: var(--h-menu-icon); }
+  html:root body:not(:has(#admin-screen:not(.hidden))) > #platform-tabs :is(.dev-ws-place-glyph, .platform-rail-sub-glyph) { color: var(--h-menu-icon); }
   html:root body:not(:has(#admin-screen:not(.hidden))) > #platform-tabs :is(.platform-rail-head, .platform-rail-head-label, .platform-side-apps-head) {
     font-size: 0.71875rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--h-menu-faint);
   }
@@ -38291,12 +38819,15 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
 }
 /* Pinned projects says nothing until something is pinned. */
 html:root #home-screen #home-apps-section:not(:has(#app-list > *)) { display: none; }
-/* The sort is a grey filled pill, as H draws it. */
+/* The sort is the platform's own sort pill (.wip-sort: white, fully round,
+   one hairline, its chevron), 36px tall to line up with the arrows (round 1,
+   #7528; a grey box before). The signed-out Home's is the same, below. */
 html:root #home-screen #home-join-section .wip-sort > select {
-  height: 36px; min-height: 36px; border-radius: 10px; padding-inline: 12px 32px; background-color: var(--home-h-pill); box-shadow: none;
-  font-size: 0.84375rem; font-weight: 500; color: var(--home-h-soft);
+  height: 36px; min-height: 36px; border-radius: 9999px; padding-inline: 18px 40px;
+  background-color: var(--home-h-sort-bg); box-shadow: inset 0 0 0 1px var(--home-h-sort-line);
+  font-size: 0.9375rem; font-weight: 500; color: inherit;
 }
-html:root #home-screen #home-join-section .wip-sort { color: var(--home-h-soft); }
+html:root #home-screen #home-join-section .wip-sort { color: var(--home-h-ink); }
 /* An emoji tile in the dark is a cream tile: some emoji (♟️) are drawn in black and vanish on a dark one. */
 html:root.dark #home-screen .app-icon-tile[data-icon="emoji"] { background: var(--dark-cream-fill); }
 /* Open apps' kind chips, as H draws them: a thin ink outline, the one picked filled in ink. */
@@ -38341,8 +38872,8 @@ html:root #home-screen .home-challenges-note::before {
 
      - THE THREAD'S LINES (features/messages/thread-changes.tsx): the
        changes going in the thread, in the discussion card under its opening
-       message, held under the head card while the replies scroll behind
-       them (THE LINES HOLD UNDER THE HEAD, below). One line
+       message, so they scroll with it; what holds under the head is each
+       change's own row (A CHANGE'S CARD IN ITS PART OF THE THREAD, below). One line
        is open, with the five steps under it (Ask, Plan, Build, Vote, Live)
        and the way to its public thread; the others are folded to their
        step's name and the turn. The turn is the one tag (`.one-tag`), which
@@ -38381,35 +38912,11 @@ html:root :is(#ai-screen, #dev-ws-chat) .dev-request.dev-private-thread:has(.dev
    into the replies: square below. */
 html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread [data-thread-page-post] .dev-thread-foot[data-thread-foot-end] { border-end-start-radius: 0; border-end-end-radius: 0; }
 
-/* THE LINES HOLD UNDER THE HEAD (8 Dec 2026, #7529). With changes going,
-   the discussion card's opening part stays at the top, just under the
-   thread's head card, while the replies scroll behind it. The opening part
-   is the scroller's own child, so it is what sticks (a sticky child of the
-   card would leave with the card). Its top is held as far above the change
-   lines as the opening message is tall (--thread-post-lead, read by
-   index.tsx), so that message scrolls away and the lines rest where the
-   head card ends: sticky resolves against the scroller's scroll-padding,
-   which is the head's own underside (the timeline's rule above says the
-   same). The card is opaque over the replies' ground, and its lower
-   hairline is the one line between it and them, since the replies' part
-   has no upper one. The head card keeps its own z-index, above this. */
-html:root :is(#ai-screen, #dev-ws-chat) .dev-request.dev-private-thread:has(.dev-thread-card) .dev-request-scroll > [data-thread-page-post][data-thread-post-held] {
-  position: sticky;
-  top: calc(0px - var(--thread-post-lead, 0px));
-  z-index: 1;
-  background: var(--thread-card-solid);
-  box-shadow: inset 1px 0 0 var(--foot-line), inset -1px 0 0 var(--foot-line), inset 0 1px 0 var(--foot-line), inset 0 -1px 0 var(--foot-line);
-}
-/* With the keyboard up the lines scroll with the replies, so the reply box
-   keeps its room, as the loose lines beside a chat do. */
-html:is(.un-kb, .platform-kb-open):root :is(#ai-screen, #dev-ws-chat) .dev-request.dev-private-thread:has(.dev-thread-card) .dev-request-scroll > [data-thread-page-post][data-thread-post-held] { position: static; }
-/* A long list of lines cannot cover the replies: it scrolls inside itself,
-   as it already can, at about 40% of the screen's height. */
-html:root :is(#ai-screen, #dev-ws-chat) .dev-request.dev-private-thread:has(.dev-thread-card) .dev-request-scroll > [data-thread-page-post][data-thread-post-held] .thread-changes-list { max-height: 40dvh; }
-
 /* The lines sit in the card's opening part, under its message and as wide
-   as its words. A thread begun from New chat has no message to show, and
-   the lines lead the card. */
+   as its words, and scroll with the discussion: what is held under the head
+   is each change's own row, as its card is scrolled past (A CHANGE'S CARD IN
+   ITS PART OF THE THREAD, below). A thread begun from New chat has no
+   message to show, and the lines lead the card. */
 .thread-changes {
   display: flex;
   flex-direction: column;
@@ -38529,6 +39036,114 @@ html:root .thread-change[data-turn="live"] .thread-change-stepword { display: no
 html:is(.un-kb, .platform-kb-open) .thread-changes-loose :is(.thread-change-body, .thread-change ~ .thread-change, .thread-changes-more, .thread-change-app) { display: none; }
 html:is(.un-kb, .platform-kb-open) .thread-changes-loose .thread-change[data-open] .thread-change-stepword { display: inline; }
 html:is(.un-kb, .platform-kb-open) .thread-changes-loose .thread-change-head { min-height: 40px; padding-block: 4px; }
+
+/* A CHANGE'S CARD IN ITS PART OF THE THREAD (8 Dec 2026, request #7529,
+   features/messages/thread-change-cards.tsx). Each change going in the
+   thread has a card where its part begins: its title and project, whose
+   turn it is (the one tag), and its five steps as short bars with the step
+   in words. Scrolled past, it is HELD UNDER THE HEAD as a row of the same
+   words: the layer `.thread-change-pins` lies over the top of the scroller,
+   from the line under the head and as wide as the discussion card. Each
+   row's inset, corners and padding are set from the scroll as it flattens
+   from the card into the row (its words stay where they were), so only its
+   surface and outline are drawn here. The card under a row is hidden while
+   the row stands over it. */
+.thread-change-card,
+.thread-change-pin {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 14px;
+  background: var(--messages-surface);
+  color: var(--text-primary);
+  text-align: start;
+}
+.thread-change-card {
+  margin: 10px 16px 6px;
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 1px var(--app-sheet-line);
+}
+.thread-change-card[data-grabbed] { visibility: hidden; }
+.thread-change-card-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.thread-change-card-names { flex: 1 1 0; min-width: 0; display: flex; align-items: baseline; gap: 6px; overflow: hidden; }
+.thread-change-card-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.9375rem;
+  line-height: 1.3125rem;
+  font-weight: 650;
+}
+.thread-change-card-app { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.75rem; line-height: 1rem; color: var(--text-muted); }
+/* On a phone the title has the line: the project's name cut to "Staging de…"
+   beside it said nothing and took the title's room. */
+@media (max-width: 519.98px) { .thread-change-card-app { display: none; } }
+html:root .thread-change-card-top > .one-tag { flex: 0 1 auto; min-width: 0; max-width: 55%; }
+.thread-change-card-steps { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.thread-change-card-segs { flex: none; display: grid; grid-template-columns: repeat(5, 22px); gap: 3px; }
+.thread-change-card-seg { display: block; height: 4px; border-radius: 999px; background: var(--one-line); }
+.thread-change-card-seg[data-state="done"] { background: var(--one-ink-3); }
+.thread-change-card-seg[data-state="now"] { background: var(--lit-ink); }
+:is(.thread-change-card, .thread-change-pin)[data-live] .thread-change-card-seg { background: var(--state-ok); }
+.thread-change-card-step { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.75rem; line-height: 0.875rem; color: var(--text-secondary); }
+/* The layer: nothing in it takes a tap but its rows. Under the head (z 6),
+   over the replies. */
+.thread-change-pins { position: absolute; z-index: 5; height: 0; pointer-events: none; }
+.thread-change-pins[hidden] { display: none; }
+.thread-change-pin {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+  border: 0;
+  pointer-events: auto;
+  cursor: pointer;
+  font: inherit;
+  box-shadow: inset 0 0 0 1px var(--app-sheet-line);
+}
+/* Flattened, it is a row of the discussion card: its sides and lower edge
+   are the card's hairline, and a soft shadow falls on the replies under it. */
+.thread-change-pin[data-flat] {
+  box-shadow: inset 1px 0 0 var(--app-sheet-line), inset -1px 0 0 var(--app-sheet-line), inset 0 -1px 0 var(--app-sheet-line), 0 6px 14px -10px rgba(0, 0, 0, .45);
+}
+.thread-change-pin:focus-visible { outline: 2px solid var(--one-link-line, var(--accent)); outline-offset: -2px; }
+@media (hover: hover) {
+  .thread-change-pin:hover .thread-change-card-title { text-decoration: underline; text-underline-offset: 2px; }
+}
+/* WITH THE KEYBOARD UP no row is held: the reply box keeps its room, and
+   each card stays in its place in the thread. */
+html:is(.un-kb, .platform-kb-open) .thread-change-pins { display: none; }
+html:is(.un-kb, .platform-kb-open) .thread-change-card[data-grabbed] { visibility: visible; }
+
+/* THE BUILDING CARD, the discussion card's last block while Homeroom bot
+   builds a change of the thread or one waits its turn: what it is, how long
+   is left, and a bar, one row and bar for each change when there is more
+   than one. Its band is the accent's faint tint, and a bar still moving is
+   drawn in --lit-ink. A change with no clock to go by has no bar: its words
+   say it is under way. */
+.thread-building {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 10px 16px 12px;
+  padding: 14px 16px 16px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--lit-ink) 7%, var(--messages-surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--lit-ink) 22%, transparent);
+  color: var(--text-primary);
+}
+.thread-building-eyebrow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.75rem; line-height: 1rem; color: var(--text-muted); }
+.thread-building-title { font-size: 1.0625rem; line-height: 1.375rem; font-weight: 700; overflow-wrap: anywhere; }
+.thread-building-sub { margin-top: 2px; font-size: 0.875rem; line-height: 1.25rem; color: var(--text-secondary); }
+.thread-building-row { margin-top: 10px; }
+.thread-building-row:not(:has(> .thread-building-row-head, > .thread-building-bar)) { display: none; }
+.thread-building-row-head { display: flex; justify-content: space-between; gap: 8px; font-size: 0.875rem; line-height: 1.1875rem; }
+.thread-building-row-head + .thread-building-bar { margin-top: 6px; }
+.thread-building-row-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 650; }
+.thread-building-row-status { flex: none; color: var(--text-secondary); }
+.thread-building-bar { display: block; height: 6px; border-radius: 999px; background: var(--one-line); overflow: hidden; }
+.thread-building-bar > i { display: block; height: 100%; border-radius: 999px; background: var(--lit-ink); }
 
 /* THE EDITOR BUTTON: the head's word pill; dark while its pane is open. A
    head with it, Artifacts, the menu and the close button gives its title

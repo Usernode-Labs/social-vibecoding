@@ -62,7 +62,8 @@ test('every way an account is made records the sign-up with the button it came f
 test('each button notes itself as its sheet opens', () => {
   const where = {
     'frontend/src/features/auth/story.tsx': ['story', 'story_sign_in'],
-    'frontend/src/features/auth/landing.tsx': ['header_sign_in', 'header_sign_up', 'link'],
+    // The bar's two buttons, the Browse menu's sign-in corner, a shared link's own sheet.
+    'frontend/src/features/auth/landing.tsx': ['header_sign_in', 'header_sign_up', 'menu_sign_in', 'menu_sign_up', 'link'],
     // The page about private communities, from either of its two buttons.
     'frontend/src/features/guest/guest-communities.tsx': ['groups'],
   };
