@@ -4215,6 +4215,10 @@
     "text": "Pick a start, or just type.",
     "description": "The line under the heading of the new chat beside a project's Workshop list: the person may press one of the starts under the message box, or write their own message."
   },
+  "newThread.workshop.placeholder": {
+    "text": "Tell Homeroom bot what to change…",
+    "description": "Placeholder of the message box in the new chat beside a project's Workshop list (wide screens), when Homeroom bot is the agent: the person writes what should change in the project. Its accessible name stays \"Message Homeroom bot\"."
+  },
   "newThread.workshop.starts.fix": {
     "text": "Fix an issue",
     "description": "A small start under the message box of the new chat beside a project's Workshop list, with a flag icon: writes \"I want to fix an issue\" into the box for the person to finish."

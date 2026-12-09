@@ -885,7 +885,7 @@ export function NewThreadPanel({ conversationId }: { conversationId: number }): 
               value={words}
               rows={1}
               maxLength={8000}
-              placeholder={own ? t('messages:newThread.builder.placeholder') : (object && prompt) || t('messages:newThread.placeholder')}
+              placeholder={own ? t('messages:newThread.builder.placeholder') : (object && prompt) || (workshop ? t('messages:newThread.workshop.placeholder') : t('messages:newThread.placeholder'))}
               aria-label={own ? t('messages:newThread.builder.placeholderLabel', { builder: ownName }) : t('messages:newThread.placeholder')}
               onChange={(e) => setWords(e.currentTarget.value)}
               onPaste={(e) => { const files = [...e.clipboardData.files]; if (files.length) { e.preventDefault(); void addFiles(files); } }}

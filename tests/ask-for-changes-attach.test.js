@@ -153,7 +153,8 @@ test('the new chat takes the carried item: its chip, its prompt, the caret, and 
   assert.match(panel, /<div className="messages-pending-object" data-bot-new-thread-object=\{object\.type\}>/);
   assert.match(panel, /\{pendingObjectLabel\(object, stagedCard\)\}/, 'the chip reads what a sent card reads');
   assert.match(panel, /<button type="button" onClick=\{\(\) => \{ setObject\(null\); setPrompt\(null\); \}\} aria-label=\{t\('messages:composer\.removeSharedItem'\)\}>×<\/button>/);
-  assert.match(panel, /placeholder=\{own \? t\('messages:newThread\.builder\.placeholder'\) : \(object && prompt\) \|\| t\('messages:newThread\.placeholder'\)\}/);
+  // The carried prompt wins over the box's own words, which beside a Workshop list are that place's (9 Dec 2026).
+  assert.match(panel, /placeholder=\{own \? t\('messages:newThread\.builder\.placeholder'\) : \(object && prompt\) \|\| \(workshop \? t\('messages:newThread\.workshop\.placeholder'\) : t\('messages:newThread\.placeholder'\)\)\}/);
   assert.match(panel, /\.\.\.\(object \? \{ object: referenceOf\(object\) \} : \{\}\),/, 'the staged title is never sent');
   assert.match(panel, /if \(takeWords\(preset\) \|\| preset\.object\) toField\(\);/, 'the caret is in the box');
   // The conversation composer keeps its own chip, for an item shared in a chat with people.
