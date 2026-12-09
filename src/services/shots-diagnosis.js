@@ -41,7 +41,7 @@ const ERROR_OUTCOMES = new Set([
 ]);
 // The timings worth reading to a person. Anything else the trace stores is
 // left out rather than passed through.
-const TIMING_KEYS = ['provisioning', 'agentExploration', 'artifactPersist', 'cleanup', 'idleWait', 'total',
+const TIMING_KEYS = ['provisioning', 'replay', 'agentExploration', 'artifactPersist', 'cleanup', 'idleWait', 'total',
   // Where the run's time went before its agent (shots machine phaseTimings).
   'untilCopies', 'waitForAgent', 'agentTurn', 'sinceStart'];
 
@@ -136,6 +136,10 @@ function fromRun(run, { lastWords = true } = {}) {
     timingsMs: timings(trace),
     workerOutOfMemory: oom == null ? null : oom > 0,
   };
+  // Which way the shots were taken (worker/shots-replay.js): only on a run
+  // that records it.
+  const replayPath = ['replay', 'mixed', 'model', 'off'].includes(trace.replay?.path) ? trace.replay.path : null;
+  if (replayPath) diagnosis.replayPath = replayPath;
   if (lastWords) diagnosis.lastWords = excerpt ? redactDiagnosticText(excerpt, 600) : null;
   return diagnosis;
 }

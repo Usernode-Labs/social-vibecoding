@@ -19,6 +19,7 @@ const shotsDiff = require('./shots-diff-worker');
 const pureDiff = require('./shots-diff');
 const shotsFiles = require('./shots-files');
 const shotsDensity = require('./shots-density');
+const shotsReplay = require('./shots-replay');
 const logRedaction = require('./log-redaction');
 const shotsAgent = require('./shots-agent');
 const shotsControl = require('./shots-control');
@@ -921,7 +922,7 @@ const AGENT_DIAGNOSTIC_KINDS = new Set([
   'browser_call_start', 'browser_call_pending', 'browser_call_end', 'browser_server_exit',
   'auth_bootstrap', 'hosted_app_catalog', 'hosted_app_allowlist', 'demo_data',
   'document_request', 'document_response', 'controlled_failure_set', 'controlled_failure_hit',
-  'sample_upload', 'closeup', 'answer_request',
+  'sample_upload', 'closeup', 'answer_request', 'shots_replay',
   'platform_asset', 'home_tile', 'legacy_tailwind_cdn', 'egress_blocked', 'worker_memory',
   'provider_request_start', 'provider_request_pending', 'provider_response_headers',
   'provider_response_first_byte', 'provider_request_end',
@@ -929,7 +930,7 @@ const AGENT_DIAGNOSTIC_KINDS = new Set([
 ]);
 const AGENT_DIAGNOSTIC_PHASES = new Set([
   'refresh', 'shots_proxy', 'shots_browser_bootstrap',
-  'shots_mcp_ready', 'claude', 'agent', 'done',
+  'shots_mcp_ready', 'shots_replay', 'shots_replay_done', 'claude', 'agent', 'done',
 ]);
 const AGENT_DIAGNOSTIC_TOOLS = new Set([
   'get_brief', 'save_shot', 'finish_shots', 'save_clip', 'skip_change', 'note_change', 'note_problem', 'fail_request',
@@ -957,6 +958,7 @@ function recordAgentDiagnostic(metrics, raw) {
   // A sample every few seconds would push the agent's own events out of the
   // ring, so samples are kept as a summary instead.
   if (kind === 'worker_memory') { recordWorkerMemory(metrics, raw); return; }
+  if (kind === 'shots_replay') recordReplay(metrics, raw);
   const activity = metrics.agentActivity;
   const event = { atMs: Math.max(0, Date.now() - metrics.startedAtMs), kind };
   if (AGENT_STARTUP_KINDS.has(kind) && activity.firstAtMs[kind] == null) {
@@ -1104,6 +1106,35 @@ function recordAgentDiagnostic(metrics, raw) {
   if (activity.events.length > MAX_AGENT_EVENTS) activity.events.shift();
 }
 
+// What the deterministic first pass did (worker/shots-replay.js): how many
+// declared changes it shot, why it left the others to the model (fixed
+// reason words, counted), and its time, also kept as `timingsMs.replay`.
+// `path` is the way the run's shots were taken: `replay` when the pass shot
+// every change (the model's turn was skipped), `mixed` when it shot some,
+// `model` when it shot none (or failed), `off` when the run did not use it.
+const REPLAY_REASON = /^[a-z_]{1,32}$/;
+function recordReplay(metrics, raw) {
+  const declared = Number.isSafeInteger(raw.storyCount) && raw.storyCount >= 0 && raw.storyCount <= 100 ? raw.storyCount : null;
+  const shot = Number.isSafeInteger(raw.count) && raw.count >= 0 && raw.count <= 100 ? raw.count : 0;
+  const durationMs = Number.isSafeInteger(raw.durationMs) && raw.durationMs >= 0 && raw.durationMs <= 3_600_000 ? raw.durationMs : null;
+  const reasons = {};
+  if (raw.reasons && typeof raw.reasons === 'object' && !Array.isArray(raw.reasons)) {
+    for (const [key, value] of Object.entries(raw.reasons).slice(0, 24)) {
+      if (REPLAY_REASON.test(key) && Number.isSafeInteger(value) && value > 0 && value <= 100) reasons[key] = value;
+    }
+  }
+  const path = raw.outcome === 'error' || !shot ? 'model' : declared != null && shot >= declared ? 'replay' : 'mixed';
+  metrics.replay = {
+    path,
+    outcome: raw.outcome === 'ok' || raw.outcome === 'partial' ? raw.outcome : 'error',
+    ...(declared != null ? { declared } : {}),
+    shot,
+    ...(Object.keys(reasons).length ? { reasons } : {}),
+    ...(durationMs != null ? { durationMs } : {}),
+  };
+  if (durationMs != null) metrics.timingsMs.replay = durationMs;
+}
+
 const EGRESS_HOST_KINDS = new Set(['pair_host', 'catalog_host', 'loopback', 'other']);
 const MEMORY_CLASSES = Object.freeze(['browser', 'agent', 'mcp', 'proxy', 'other']);
 const memoryMb = (value) => (Number.isSafeInteger(value) && value >= 0 && value <= 1_048_576 ? value : null);
@@ -1234,6 +1265,7 @@ function traceSummary(metrics, extra = {}) {
     ...(metrics.workerMemory ? { workerMemory: workerMemorySummary(metrics.workerMemory) } : {}),
     artifactBytes: metrics.artifactBytes,
     planSource: metrics.planSource || null,
+    ...(metrics.replay ? { replay: { ...metrics.replay } } : {}),
     ...(metrics.afterOnly ? { afterOnly: true } : {}),
     ...(Object.keys(metrics.tokenUsage).length ? { tokenUsage: { ...metrics.tokenUsage } } : {}),
   };
@@ -1329,6 +1361,7 @@ async function buildCopies(config, pool, {
     github: injected.github || github,
     removeCopies: injected.removeCopies || removeCopies,
     shotsDensity: injected.shotsDensity || shotsDensity,
+    shotsReplay: injected.shotsReplay || shotsReplay,
   };
   const clock = stageClock(injected.now);
   const reported = onProgress;
@@ -1428,6 +1461,9 @@ async function buildCopies(config, pool, {
       // (3x phone, 2x desktop) instead of 1x. Read once, so the whole run
       // takes one density (services/shots-density.js).
       deviceDensity: await deps.shotsDensity.enabledOrOff(pool),
+      // Off by default: the deterministic first pass before the model's turn
+      // (services/shots-replay.js). Read once, so the whole run takes one way.
+      replay: await deps.shotsReplay.enabledOrOff(pool),
       // #7172: the seeds that wrote nothing on each copy, so the verdict
       // carries them and a failed run names them.
       seeds: seedBrief?.didNothing || null,
@@ -1558,6 +1594,9 @@ async function dispatchAgent(config, pool, {
   const { session, app } = publicSessionAndApp(row);
   const metrics = newRunMetrics();
   metrics.planSource = 'shots_agent';
+  // Until the first pass says otherwise (recordReplay): a run that has it
+  // on and hears nothing from it (an older worker image) was the model's.
+  metrics.replay = a.replay === true ? { path: 'model', outcome: 'none', shot: 0 } : { path: 'off' };
   metrics.agentActivity.budgetMs = budgetMs;
   const guest = await deps.identities.shotsGuestIdentity(pool, app, { selfApp: a.selfApp === true });
   // The invited fixtures' tokens are minted only for a run that starts
@@ -1645,6 +1684,7 @@ async function dispatchAgent(config, pool, {
         twinBrowsers: Array.isArray(a.twinBrowsers) ? a.twinBrowsers : [],
         platformAssets: a.platformAssets === true,
         deviceDensity: a.deviceDensity === true,
+        replay: a.replay === true,
         onProgress: onProgress ? (line) => onProgress(`Shots agent: ${line}`) : null,
         onShotsDiagnostic,
         resumeThreadId: null,
