@@ -414,8 +414,10 @@ async function takeSlot(config, pool, app, mergeSha, { onRunId = null, signal = 
 //                  started is cheaper to drop than to wait for. Its green
 //                  could have narrowed a later red's suspects by its one
 //                  merge; that is the price. A run past the window runs on,
-//                  so merges that keep coming can never starve main of a
-//                  verdict.
+//                  and a run that another gave way to never gives way in
+//                  turn (its row's `replaces`), so merges that keep coming
+//                  can never starve main of a verdict. It keeps its slot
+//                  until its Pods have stopped (watchVerdict giveWay).
 //
 // The run for the commit the row is about is never stopped, nor one this
 // process does not hold: the stop takes the run's check_runs row only from
@@ -448,7 +450,8 @@ async function verdictUnread(pool, appId, { sha, phase, runId }) {
                        AND v.sha <> $2 AND v.created_at >= cr.started_at) AS newer_green,
             (EXISTS (SELECT 1 FROM check_runs cr
                       WHERE cr.run_id = $3
-                        AND COALESCE(cr.admitted_at, cr.started_at) >= NOW() - ($4::int * INTERVAL '1 millisecond'))
+                        AND COALESCE(cr.admitted_at, cr.started_at) >= NOW() - ($4::int * INTERVAL '1 millisecond')
+                        AND NOT (cr.manifest ? 'replaces'))
              AND EXISTS (SELECT 1 FROM check_runs w
                           WHERE w.kind = 'main' AND w.app_id = a.id AND w.run_id <> $3
                             AND w.admitted_at IS NULL
@@ -477,12 +480,58 @@ function watchVerdict(config, pool, app, { sha, phase = null, runId, everyMs = s
   let ended = false;
   let busy = false;
   let stopped = null;
+  let stopping = null;
+  const events = () => require('./events');
+  const record = (unread, ranMs) => {
+    log.info('main-watch', 'Stopped a check of main nobody would read', {
+      appId: app.id, slug: app.slug, runId, sha, tipSha: unread.tipSha, phase, why: unread.why, ranMs,
+    });
+    events().record(pool, {
+      type: events().EVENT_TYPES.MAIN_CHECK_STOPPED, appId: app.id,
+      metadata: { runId, sha: String(sha).toLowerCase(), tipSha: String(unread.tipSha).toLowerCase(), phase, why: unread.why, ranMs },
+    });
+  };
+  // Give way to the newest commit's run waiting for this app's slot
+  // ('newer_waiting'). Unlike the other stops, the slot is kept until this
+  // run's Pods have stopped (or a minute has passed), so the two suites never
+  // run side by side; and the waiting run is marked as a replacement, which
+  // never gives way in turn (verdictUnread), so merges that keep coming still
+  // get a verdict every other run.
+  const giveWay = async (unread) => {
+    const { rows: [mine] } = await pool.query(
+      'UPDATE check_runs SET heartbeat_at = NOW() WHERE run_id = $1 AND owner = $2 RETURNING run_id', [runId, checkRuns.selfOwner()]);
+    if (!mine || ended) return;
+    stopped = unread;
+    const ranMs = Date.now() - startedAt;
+    await pool.query(
+      `UPDATE check_runs SET manifest = manifest || jsonb_build_object('replaces', $2::text)
+        WHERE kind = 'main' AND app_id = $1 AND admitted_at IS NULL`,
+      [app.id, runId]).catch(() => {});
+    controller.abort(new Error('The newest merge\'s check of main is waiting for this one\'s slot'));
+    const kubernetes = require('./kubernetes');
+    try {
+      await kubernetes.cancelPreviewChecks(config, mainSessionId(app), runId);
+    } catch (err) {
+      log.warn('main-watch', 'A check of main giving way did not stop within a minute; freeing its slot regardless', {
+        appId: app.id, runId, err: err.message,
+      });
+      await kubernetes.deleteRunCheckJobs(config, { sessionId: mainSessionId(app), previewRunId: runId }).catch(() => {});
+    }
+    await pool.query('DELETE FROM check_runs WHERE run_id = $1 AND owner = $2', [runId, checkRuns.selfOwner()]);
+    checksQueue.slotFreed();
+    record(unread, ranMs);
+  };
   const tick = async () => {
     if (ended || busy || stopped) return;
     busy = true;
     try {
       const unread = await verdictUnread(pool, app.id, { sha, phase, runId });
       if (!unread || ended) return;
+      if (unread.why === 'newer_waiting') {
+        stopping = giveWay(unread);
+        await stopping;
+        return;
+      }
       const { rows: [taken] } = await pool.query(
         'DELETE FROM check_runs WHERE run_id = $1 AND owner = $2 RETURNING run_id', [runId, checkRuns.selfOwner()]);
       // Gone already (the run settled meanwhile), or another process's now.
@@ -492,14 +541,7 @@ function watchVerdict(config, pool, app, { sha, phase = null, runId, everyMs = s
       checksQueue.slotFreed();
       await require('./kubernetes').deleteRunCheckJobs(config, { sessionId: mainSessionId(app), previewRunId: runId });
       controller.abort(new Error('A newer merge made this check of main one nobody reads'));
-      log.info('main-watch', 'Stopped a check of main nobody would read', {
-        appId: app.id, slug: app.slug, runId, sha, tipSha: unread.tipSha, phase, why: unread.why, ranMs,
-      });
-      const events = require('./events');
-      events.record(pool, {
-        type: events.EVENT_TYPES.MAIN_CHECK_STOPPED, appId: app.id,
-        metadata: { runId, sha: String(sha).toLowerCase(), tipSha: String(unread.tipSha).toLowerCase(), phase, why: unread.why, ranMs },
-      });
+      record(unread, ranMs);
     } catch (err) {
       log.warn('main-watch', 'Could not tell whether a check of main is still read (non-fatal)', {
         appId: app.id, runId, err: err.message,
@@ -513,6 +555,8 @@ function watchVerdict(config, pool, app, { sha, phase = null, runId, everyMs = s
   return {
     signal: controller.signal,
     stopped: () => !!stopped,
+    // Resolves once a stop under way has finished with the run's Jobs and row.
+    drained: () => (stopping ? stopping.catch(() => {}) : Promise.resolve()),
     end: () => { ended = true; clearInterval(timer); },
   };
 }
@@ -577,6 +621,8 @@ async function runSuite(config, pool, app, parsed, mergeSha, { adopt = null, onR
     return { state: 'error', detail: { failureReason: String(err && err.message || err).slice(0, 600) } };
   } finally {
     watch?.end();
+    // A run giving way holds its slot until its Pods have stopped.
+    await watch?.drained();
     if (slot) await slot.release().catch(() => {});
     // The test-durations baseline, read at the merge commit: past a tenth of
     // the test files with no entry or a placeholder, one low-priority request

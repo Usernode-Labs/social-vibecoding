@@ -896,6 +896,13 @@ async function burst(t, { preemptMs }) {
   });
   const deleted = [];
   t.mock.method(require('../src/services/kubernetes'), 'deleteRunCheckJobs', async (cfg, args) => { deleted.push(args); return 1; });
+  // Stopping a run's Jobs takes a while: its Pods have to end.
+  const cancelled = [];
+  const cancelling = { ms: 400, during: [] };
+  t.mock.method(require('../src/services/kubernetes'), 'cancelPreviewChecks', async (cfg, sessionId, runId) => {
+    cancelled.push({ sessionId, previewRunId: runId });
+    await sleep(cancelling.ms);
+  });
   // The suite of each commit runs until released or stopped.
   const started = [];
   const releases = new Map();
@@ -928,7 +935,7 @@ async function burst(t, { preemptMs }) {
     [appId, sha])).rows.length);
   const stop = async () => { sampling = false; await sampler; return most; };
   t.after(stop);
-  return { pool, appId, merge, waitingFor, started, releases, deleted, stop };
+  return { pool, appId, merge, waitingFor, started, releases, deleted, cancelled, stop };
 }
 
 test('main-watch: a burst of merges is the run under way, then one run of the newest; never two of one app at once', async (t) => {
@@ -966,10 +973,37 @@ test('main-watch: a run barely started gives way to the newest merge\'s run wait
   const { rows: [held] } = await b.pool.query(
     "SELECT run_id FROM check_runs WHERE kind = 'main' AND app_id = $1 AND commit_sha = $2", [b.appId, A]);
   const ranB = b.merge(B);
+  await until(() => b.cancelled.length);
+  assert.deepEqual(b.cancelled, [{ sessionId: `main-${b.appId}`, previewRunId: held.run_id }], 'A\'s Jobs stopped');
+  assert.ok(await present(b.pool, held.run_id), 'A keeps the app\'s slot while its Pods stop');
+  assert.deepEqual(b.started, [A], 'and B waits for them');
   assert.equal((await within(ranA, 5000, 'A giving way')).state, 'superseded', 'the machine records nothing for A');
-  assert.deepEqual(b.deleted, [{ sessionId: `main-${b.appId}`, previewRunId: held.run_id }], 'A\'s Jobs deleted');
   await until(() => b.started.includes(B));
   b.releases.get(B)();
   assert.equal((await within(ranB, 5000, 'B')).state, 'skipped', 'the newest commit gets its verdict');
+  assert.deepEqual(b.deleted, []);
   assert.equal(await b.stop(), 1, 'never two of the app\'s checks of main at once');
+});
+
+test('main-watch: a run another gave way to never gives way in turn, so merges that keep coming still get a verdict', async (t) => {
+  const b = await burst(t, { preemptMs: null });
+  if (!b) return;
+  const [A, B, C] = ['a', 'b', 'c'].map((ch) => ch.repeat(40));
+  const ranA = b.merge(A);
+  await until(() => b.started.includes(A));
+  const ranB = b.merge(B);
+  assert.equal((await within(ranA, 5000, 'A giving way')).state, 'superseded');
+  await until(() => b.started.includes(B));
+  // C merges while B, A's replacement, is in its first minute.
+  const ranC = b.merge(C);
+  await b.waitingFor(C);
+  await sleep(800);
+  assert.deepEqual(b.started, [A, B], 'B runs on');
+  assert.equal(b.cancelled.length, 1, 'only A was stopped');
+  b.releases.get(B)();
+  assert.equal((await within(ranB, 5000, 'B')).state, 'skipped', 'B\'s verdict, superseded by C but a verdict');
+  await until(() => b.started.includes(C));
+  b.releases.get(C)();
+  assert.equal((await within(ranC, 5000, 'C')).state, 'skipped');
+  assert.equal(await b.stop(), 1);
 });
