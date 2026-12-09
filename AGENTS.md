@@ -492,7 +492,10 @@ is no replay plan to write and nothing to verify locally.
   glyph, the title over its number and when (who and when on a private
   thread), and the ask in plain blue words; Back to Hub ends the head's own
   line. A window under 1180px, or the List dragged away, makes the chat the
-  whole card; a phone draws no card, the List on the panel's tint. The first
+  whole card; a phone draws no card, the List on the panel's tint, and a thread
+  opened from it is cards from edge to edge, 12px apart and round where they
+  meet a gap (a request or a change, which is its own page there; a private
+  thread, one card, is the whole screen between the header and the tab bar). The first
   time a project's list is read in a browser it opens on **Yours only**
   (`AppView._takeKanbanFirstYours`, noted under `devKanbanYoursGiven:<slug>`),
   an ordinary filter from then on, and never on the Board, a board link or
