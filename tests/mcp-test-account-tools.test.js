@@ -7,10 +7,11 @@
 // (services/run-report.js), and send a test account a notification of every
 // kind (services/test-notifications.js).
 // Admin-only three times over, like the benchmark's tools: registered only for
-// a full admin, refused in the handler, refused by the route (which
-// tests/test-accounts-postgres.test.js and tests/mcp-connector-policy.test.js
-// cover); scope-guarded before any call; and the route's refusals reach the
-// session with their own codes.
+// a full admin, refused in the handler and scope-guarded before any call (all
+// three held by tests/mcp-admin-tools-contract.test.js), and refused by the
+// route (which tests/test-accounts-postgres.test.js and
+// tests/mcp-connector-policy.test.js cover); and the route's refusals reach
+// the session with their own codes.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -18,8 +19,7 @@ const assert = require('node:assert/strict');
 const tools = require('../src/services/mcp-tools');
 const { READ_SCOPE, WRITE_SCOPE } = require('../src/services/mcp-connect-constants');
 
-const TOOLS = ['create_test_account', 'create_test_phone_sign_in', 'send_test_release_email', 'list_test_accounts', 'retire_test_account', 'get_run_report', 'send_test_notifications'];
-const WRITES = ['create_test_account', 'create_test_phone_sign_in', 'send_test_release_email', 'retire_test_account', 'send_test_notifications'];
+// The tool lists are in tests/mcp-admin-tools-contract.test.js (TARGETS).
 
 function register({ user, scopes = [READ_SCOPE, WRITE_SCOPE], origin = 'https://homeroom.example' }) {
   const specs = new Map();
@@ -48,46 +48,10 @@ function stubFetch(t, respond) {
 
 const ADMIN = { id: 1, username: 'evan', isAdmin: true, canAdminWrite: true };
 
-test('only a full admin\'s connector has the test-account tools at all', () => {
-  for (const user of [{ id: 2, username: 'ann' }, { id: 3, username: 'viewer', isAdmin: true, canAdminWrite: false }]) {
-    const { specs } = register({ user });
-    for (const name of TOOLS) assert.ok(!specs.has(name), `${name} is not offered to ${user.username}`);
-    assert.ok(specs.has('list_apps'), 'everything else is as it was');
-  }
-  const { specs } = register({ user: { ...ADMIN } });
-  for (const name of TOOLS) assert.ok(specs.has(name), `${name} is offered to a full admin`);
-  assert.equal(specs.get('list_test_accounts').annotations.readOnlyHint, true);
-  assert.equal(specs.get('get_run_report').annotations.readOnlyHint, true);
-  for (const name of WRITES) assert.equal(specs.get(name).annotations.readOnlyHint, false, name);
-  // The writes are acting tools (out of the setup hint and the shipped
-  // read-only allow rules); the reads are named list_ and get_ so those
-  // rules cover them.
-  for (const name of WRITES) assert.ok(tools.ACTING_TOOLS.includes(name), name);
-  assert.ok(!tools.ACTING_TOOLS.includes('list_test_accounts'));
-  assert.ok(!tools.ACTING_TOOLS.includes('get_run_report'));
-  for (const name of WRITES) {
-    assert.doesNotMatch(name, /^(get|list)_/, `${name} must not borrow a read-only prefix`);
-  }
-});
-
-test('a handler refuses before any call when the user is no longer a full admin, or the scope is missing', async (t) => {
-  const calls = stubFetch(t, () => ({ body: {} }));
-  const user = { ...ADMIN };
-  const { handlers } = register({ user });
-  user.canAdminWrite = false;
-  for (const name of TOOLS) {
-    // eslint-disable-next-line no-await-in-loop
-    const out = await handlers.get(name)({ userId: 5, confirm: 'RETIRE' });
-    assert.equal(out.structuredContent.code, 'admin_only', name);
-  }
-  const readOnly = register({ user: { ...ADMIN }, scopes: [READ_SCOPE] });
-  for (const name of WRITES) {
-    // eslint-disable-next-line no-await-in-loop
-    const refused = await readOnly.handlers.get(name)({ userId: 5, confirm: 'RETIRE' });
-    assert.equal(refused.structuredContent.code, 'insufficient_scope', `${name} needs the write scope`);
-  }
-  assert.equal(calls.length, 0, 'nothing reached the platform');
-});
+// Who is offered the test-account tools is held with every
+// other admin-only group's in
+// tests/mcp-admin-tools-contract.test.js: offered only to a full admin, reads
+// read-only and writes acting, and every handler refusing before any call.
 
 test('create_test_account hands back the account once, with sign-in steps on this server\'s own origin', async (t) => {
   const calls = stubFetch(t, () => ({

@@ -6,8 +6,9 @@
 // list_test_accounts and retire_test_account wrap).
 //
 // The routes and the service run against real PostgreSQL in
-// tests/test-accounts-postgres.test.js. This file pins the section: that it is
-// registered everywhere a console section has to be; that Create posts the
+// tests/test-accounts-postgres.test.js. This file pins the section (its
+// registration everywhere a console section has to be is
+// tests/admin-section-registry-contract.test.js): that Create posts the
 // right body and the one-time password lands in exactly one place (never in
 // storage, the console or the address bar); that errors render as sentences;
 // that Retire asks in the page before it posts; and that a view-only admin is
@@ -111,30 +112,16 @@ function watchLeaks() {
 }
 
 // ── Registration ────────────────────────────────────────────────────────
-
-test('the section is registered everywhere a console section has to be', () => {
-  const consoleJs = read('frontend/src/features/admin/admin-console.js');
-  assert.match(consoleJs, /\{ key: 'test-accounts', label: 'Test accounts', group: 'People' \}/,
-    'a menu entry under People');
-  assert.match(consoleJs, /'test-accounts': 'AdminTestAccounts',/, 'SECTION_MODULES dispatches to the module');
-  assert.match(consoleJs, /'test-accounts': '<svg /, 'the menu entry has an icon like its neighbours');
-  assert.match(read('frontend/src/features/admin/sections.ts'), /import '\.\/admin-test-accounts\.tsx';/,
-    'the lazily imported barrel loads it');
-  assert.match(SRC, /\(window as any\)\.AdminTestAccounts = AdminTestAccounts;/, 'it publishes itself for _renderModule');
-  assert.match(SRC, /render\(el: Element\) \{\n\s+host = el;\n\s+mountLegacyPortal\(el, <TestAccountsSection \/>\);/,
-    'render(host) mounts the React section into the host it is handed');
-  assert.match(SRC, /destroy\(\) \{\n\s+unmountLegacyPortal\(host\);\n\s+host = null;/,
-    'destroy() unmounts it, which is what drops the one-time password with the rest of its state');
-  assert.ok(!SRC.includes("getElementById('admin-section-content')"), 'it uses the host it is given');
-  const audit = read('scripts/audit-react-ownership.mjs');
-  assert.match(audit, /\{ sel: '#admin-section-content', when: '#admin\/test-accounts' \}/,
-    'the ownership audit scopes the shared host to this route');
-  assert.match(audit, /'#admin\/test-accounts'/, 'and visits the route');
-  // No declared check of its own: dapp.json's count is pinned at the
-  // MAX_DECLARED_TESTS floor (tests/dev-board-fold.test.js), and a new route
-  // cannot fold into an existing check. The checks sign in as the view-only
-  // admin anyway, who sees only the notice; this file covers both branches.
-});
+//
+// tests/admin-section-registry-contract.test.js pins it with every other
+// section: the menu entry under People, SECTION_MODULES, the icon, the barrel,
+// the window publication, render(host)/destroy() (destroy is what drops the
+// one-time password with the rest of its state), the host it is handed, and
+// the ownership audit. No declared check of its own: dapp.json's count is
+// pinned at the MAX_DECLARED_TESTS floor (tests/dev-board-fold.test.js), and a
+// new route cannot fold into an existing check. The checks sign in as the
+// view-only admin anyway, who sees only the notice; this file covers both
+// branches.
 
 test('it calls only the four test-account routes, and draws nothing from the API as markup or a link', () => {
   const paths = [...CODE.matchAll(/['`](\/api\/[^'`]*)['`]/g)].map((m) => m[1]);
