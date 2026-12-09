@@ -370,7 +370,7 @@ test('the list leads with the Homeroom bot tab\'s head, and New chat and a priva
   const chat = read('frontend/src/features/dev-board/list/beside-chat.tsx');
   assert.match(chat, /export const WORKSHOP_CHAT_HOST = 'workshop';/);
   assert.match(chat, /<NewThreadDocked\.Provider value>\s*<EmbeddedConversation conversationId=\{botId\} active at=\{at\} threadsOnly host=\{WORKSHOP_CHAT_HOST\} \/>\s*<\/NewThreadDocked\.Provider>/);
-  assert.match(chat, /<aside id="dev-ws-chat" className="dev-ws-side dev-ws-side-chat" data-ws-side-chat="" data-ws-chat-over=\{over \? '' : undefined\}>\s*\{over \? null : <SideDivider \/>\}/);
+  assert.match(chat, /<aside id="dev-ws-chat" className="dev-ws-side dev-ws-side-chat" data-ws-side-chat="" data-ws-chat-over=\{over \? '' : undefined\} ref=\{asideRef\} style=\{bandStyle\}>\s*\{over \? null : <SideDivider \/>\}/);
   // Never empty: a new chat set to this project whenever nothing else is open in it.
   assert.match(chat, /if \(blank \|\| threadOpen \|\| asked\.current\) return;\s*if \(over && closed\) \{ restoreWsList\(\); return; \}\s*startNewThread\(botId, \{ project: slug, builder: 'homeroom' \}\);/);
   // The tab's own copy is named too, so the two take turns.
@@ -1058,4 +1058,26 @@ test('the Workshop list\'s head card, its cards\' own look and the new chat besi
   assert.ok(ask.indexOf('{composerBar}') > 0 && ask.indexOf('{composerBar}') < ask.indexOf('className="messages-ws-starts"'), 'the box, then the starts');
   assert.match(pane2, /agent=\{workshop\}/);
   for (const id of ['messages:newThread.workshop.title', 'messages:newThread.workshop.sub', 'messages:newThread.builder.chipAgent']) assert.ok(message(id), id);
+});
+
+test('the Workshop\'s four cards are one card, and the chat beside them is centred on them (9 Dec 2026)', () => {
+  // The join is drawn: each section stays the list's own child (a declared check selects them so).
+  const css = read('public/css/app.css');
+  const W = '.board-card[data-board-card-look="workshop"]';
+  const P = `html:root #dev-board-list .ai-lists > ${W}`;
+  assert.ok(css.includes(`${P} + ${W} { margin-top: -16px; }`), 'a section after another pulls up over the list\'s 16px gap');
+  assert.match(css, /html:root #dev-board-list\[data-board-list-look="cards"\] > \.ai-lists,\nhtml:root #ai-screen \.ai-lists\[data-ai-look="cards"\] \{ gap: 16px; \}/, 'the gap the join pulls over');
+  assert.ok(css.includes(`${P}:not(${W} + *) {\n  border-start-start-radius: 20px; border-start-end-radius: 20px;`), 'the first keeps the top corners');
+  assert.ok(css.includes(`${P}:not(:has(+ ${W})) {\n  border-end-start-radius: 20px; border-end-end-radius: 20px;`), 'the last keeps the bottom ones');
+  assert.match(css, /inset 0 1px 0 var\(--one-line\), var\(--one-lift\);/, 'the lift under the last alone');
+
+  // The chat's card centred on the list's column, from the head card's top to the cards' foot.
+  const { listBand } = loadTsx('frontend/src/features/dev-board/list/beside-chat.tsx');
+  assert.deepEqual(listBand({ top: 56, bottom: 900 }, { top: 109, bottom: 720 }, 330), { top: 53, bottom: 180 });
+  assert.deepEqual(listBand({ top: 56, bottom: 900 }, { top: 109, bottom: 1015 }, 330), { top: 53, bottom: 0 }, 'a list taller than the window: down to the column\'s foot');
+  assert.equal(listBand({ top: 56, bottom: 900 }, { top: 109, bottom: 400 }, 330), null, 'too short for the card: centred in the column as before');
+  const chat = read('frontend/src/features/dev-board/list/beside-chat.tsx');
+  assert.match(chat, /const band = useListBand\(asideRef, !over\);/);
+  assert.match(chat, /const bandStyle = band \? \{ '--ws-band-top': `\$\{band\.top\}px`, '--ws-band-bottom': `\$\{band\.bottom\}px` \} as CSSProperties : undefined;/);
+  assert.match(css, /> \.messages-ws-ask::after \{\n  content: ""; flex: none; height: var\(--ws-band-bottom, 0px\);\n\}/, 'the space below is a spacer: .platform-safe-scroll holds the bottom padding');
 });

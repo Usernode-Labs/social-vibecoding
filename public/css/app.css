@@ -34096,9 +34096,32 @@ html:root :is(#ai-screen, #dev-ws-chat) .ai-main-pane .messages-layout > [data-b
 html:root :is(#ai-screen, #dev-ws-chat) .ai-main-pane .messages-layout > [data-bot-new-thread-docked] > .messages-composer { margin-bottom: 8px; padding-inline: max(14px, calc((100% - 720px) / 2 - var(--thread-gutter))); }
 html:root :is(#ai-screen, #dev-ws-chat) .ai-main-pane .messages-layout > [data-bot-new-thread-docked] .messages-composer-card { margin-bottom: 14px; }
 
+/* THE WORKSHOP'S CARDS ARE ONE CARD (9 Dec 2026): the project's own list
+   draws its four sections joined, as the design's F has them: no gap
+   between them, the outer corners rounded, one hairline round the whole and
+   a lighter one between the sections, and the lift under the last alone.
+   Each section is still its own `.board-card` (a declared check selects them
+   as the list's children), so the join is drawn here: a section after
+   another pulls up over the list's 16px gap (the cards look's, above), the first keeps the top
+   corners and the last the bottom ones. */
+html:root #dev-board-list .ai-lists > .board-card[data-board-card-look="workshop"] {
+  border-radius: 0;
+  box-shadow: inset 1px 0 0 var(--one-hair), inset -1px 0 0 var(--one-hair), inset 0 1px 0 var(--one-line);
+}
+html:root #dev-board-list .ai-lists > .board-card[data-board-card-look="workshop"] + .board-card[data-board-card-look="workshop"] { margin-top: -16px; }
+html:root #dev-board-list .ai-lists > .board-card[data-board-card-look="workshop"]:not(.board-card[data-board-card-look="workshop"] + *) {
+  border-start-start-radius: 20px; border-start-end-radius: 20px;
+  box-shadow: inset 1px 0 0 var(--one-hair), inset -1px 0 0 var(--one-hair), inset 0 1px 0 var(--one-hair);
+}
+html:root #dev-board-list .ai-lists > .board-card[data-board-card-look="workshop"]:not(:has(+ .board-card[data-board-card-look="workshop"])) {
+  border-end-start-radius: 20px; border-end-end-radius: 20px;
+  box-shadow: inset 1px 0 0 var(--one-hair), inset -1px 0 0 var(--one-hair), inset 0 -1px 0 var(--one-hair), inset 0 1px 0 var(--one-line), var(--one-lift);
+}
+html:root #dev-board-list .ai-lists > .board-card[data-board-card-look="workshop"]:not(.board-card[data-board-card-look="workshop"] + *):not(:has(+ .board-card[data-board-card-look="workshop"])) { box-shadow: var(--one-card-edge); }
+
 /* THE WORKSHOP'S NEW CHAT (9 Dec 2026, new-thread.tsx NewThreadLook): beside
    a project's Workshop list the resting new chat is one short card in the
-   sky tint, as tall as what it holds and centred in the column: Homeroom
+   sky tint, as tall as what it holds and centred on the list beside it: Homeroom
    bot's mark, the question at a card title's size, its line, About and
    Agent over the message box, and four small starts under it. The column
    paints nothing else (no head, no card behind). About and Agent are white
@@ -34118,6 +34141,12 @@ html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-loo
 html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] > .messages-ws-ask {
   flex: 1 1 auto; min-height: 0; overflow-y: auto;
   display: flex; flex-direction: column; padding: 10px var(--thread-gutter) 8px;
+  /* Centred on the list's column, from its head card's top to its cards' foot (beside-chat.tsx useListBand):
+     the space above is its padding, the space below a spacer, as .platform-safe-scroll holds the bottom padding. */
+  padding-top: max(10px, var(--ws-band-top, 0px));
+}
+html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] > .messages-ws-ask::after {
+  content: ""; flex: none; height: var(--ws-band-bottom, 0px);
 }
 html:root #dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card {
   display: flex; flex-direction: column; align-items: center; gap: 0;

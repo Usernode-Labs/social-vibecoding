@@ -23,7 +23,7 @@
  * tab's column rules, scoped to `#dev-ws-chat` too.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 
 import { EmbeddedConversation } from '../../messages';
@@ -110,6 +110,98 @@ export function threadRefused(
   return snap.threadErrorStatus != null && REFUSED_STATUSES.has(snap.threadErrorStatus);
 }
 
+/** The space above and below the resting chat's card that centres it on the list's column. */
+export interface ListBand {
+  top: number;
+  bottom: number;
+}
+
+/**
+ * THE RESTING CHAT IS CENTRED ON THE LIST (9 Dec 2026). The column is the
+ * window's height and the list beside it is not, so the resting new chat's
+ * card is centred on the list's own column, from the top of its head card
+ * to the foot of its cards, rather than on the window. Pure: the space to
+ * leave above and below the card in the chat's box (`ask`), from where the
+ * list's column stands (`column`, unscrolled), both in the window's
+ * coordinates. Null when the card (`card`, its height) would not fit in
+ * that band: it is then centred in the column as before.
+ */
+export function listBand(ask: ListBand, column: ListBand, card: number): ListBand | null {
+  const top = Math.max(0, Math.round(column.top - ask.top));
+  const bottom = Math.max(0, Math.round(ask.bottom - Math.min(column.bottom, ask.bottom)));
+  if (ask.bottom - ask.top - top - bottom < card) return null;
+  return { top, bottom };
+}
+
+/** How far the list's page is scrolled: its nearest scrolling box's, else the window's. */
+function scrolledBy(el: Element): number {
+  for (let box = el.parentElement; box; box = box.parentElement) {
+    const y = getComputedStyle(box).overflowY;
+    if ((y === 'auto' || y === 'scroll') && box.scrollHeight > box.clientHeight) return box.scrollTop;
+  }
+  return window.scrollY || 0;
+}
+
+/**
+ * The band (above, `listBand`) for the chat in `aside`, measured again when
+ * the list, its head card, the column or what the column holds changes, and
+ * never as the page scrolls: it is where the list stands unscrolled, so the
+ * card holds still while the list moves under the pointer.
+ */
+function useListBand(aside: RefObject<HTMLElement | null>, on: boolean): ListBand | null {
+  const [band, setBand] = useState<ListBand | null>(null);
+  useEffect(() => {
+    if (!on || typeof ResizeObserver === 'undefined' || typeof MutationObserver === 'undefined') {
+      setBand(null);
+      return undefined;
+    }
+    let frame = 0;
+    const lead = () => document.querySelector('#dev-workshop [data-ws-head-hero]');
+    const cards = () => document.querySelector('#dev-board-list .ai-lists');
+    const measure = () => {
+      frame = 0;
+      const ask = aside.current?.querySelector('.messages-ws-ask');
+      const card = ask?.querySelector<HTMLElement>('.messages-ws-ask-card');
+      const top = lead();
+      const list = cards();
+      let next: ListBand | null = null;
+      if (ask && card && top && list) {
+        const by = scrolledBy(list);
+        const box = ask.getBoundingClientRect();
+        next = listBand(
+          { top: box.top, bottom: box.bottom },
+          { top: top.getBoundingClientRect().top + by, bottom: list.getBoundingClientRect().bottom + by },
+          card.offsetHeight,
+        );
+      }
+      setBand((was) => (was?.top === next?.top && was?.bottom === next?.bottom ? was : next));
+    };
+    const soon = () => { if (!frame) frame = requestAnimationFrame(measure); };
+    const sizes = new ResizeObserver(soon);
+    const watch = () => {
+      sizes.disconnect();
+      for (const el of [aside.current, lead(), cards(), aside.current?.querySelector('.messages-ws-ask-card')]) {
+        if (el) sizes.observe(el);
+      }
+      soon();
+    };
+    // What the column holds comes and goes (a thread, the new chat), and the list mounts after it.
+    const changes = new MutationObserver(watch);
+    if (aside.current) changes.observe(aside.current, { childList: true, subtree: true });
+    const page = document.getElementById('dev-workshop');
+    if (page) changes.observe(page, { childList: true });
+    watch();
+    window.addEventListener('resize', soon);
+    return () => {
+      if (frame) cancelAnimationFrame(frame);
+      sizes.disconnect();
+      changes.disconnect();
+      window.removeEventListener('resize', soon);
+    };
+  }, [aside, on]);
+  return band;
+}
+
 export function BesideChat({ botId, slug, at, over = false, arrived = null, onArrivedSettled }: {
   botId: number;
   /** The project the list is of: a new chat here is set to it, as the tab's is to the project picked there. */
@@ -139,6 +231,8 @@ export function BesideChat({ botId, slug, at, over = false, arrived = null, onAr
   const blank = useNewThread(botId);
   const here = !!snap.route.embedded && snap.route.conversationId === botId && snap.route.host === WORKSHOP_CHAT_HOST;
   const threadOpen = here && !!snap.route.threadRootId;
+  const asideRef = useRef<HTMLElement | null>(null);
+  const band = useListBand(asideRef, !over);
   // A PREVIEW BESIDE THE THREAD (1 Dec 2026), as on the Homeroom bot tab: a
   // design's Open preview, or a request draft's, opens the one detail column
   // (../../ai/detail.ts, drawn by ../../detail/detail-pane.tsx) beside the
@@ -261,8 +355,10 @@ export function BesideChat({ botId, slug, at, over = false, arrived = null, onAr
     if ((at?.threadRootId ?? null) !== arrived) onArrivedSettled?.();
   }, [arrived, snap.route.threadRootId, snap.threadGone, snap.threadErrorStatus, at, arrivalThread?.loading, arrivalThread?.error, arrivalThread?.errorStatus, arrivalThread?.messages.length]); // eslint-disable-line react-hooks/exhaustive-deps
   if (typeof document === 'undefined') return null;
+  // The resting chat's card centred on the list's column (useListBand, above).
+  const bandStyle = band ? { '--ws-band-top': `${band.top}px`, '--ws-band-bottom': `${band.bottom}px` } as CSSProperties : undefined;
   return createPortal((
-    <aside id="dev-ws-chat" className="dev-ws-side dev-ws-side-chat" data-ws-side-chat="" data-ws-chat-over={over ? '' : undefined}>
+    <aside id="dev-ws-chat" className="dev-ws-side dev-ws-side-chat" data-ws-side-chat="" data-ws-chat-over={over ? '' : undefined} ref={asideRef} style={bandStyle}>
       {over ? null : <SideDivider />}
       <div className="ai-main-pane" data-ai-main="" data-ai-column={blank ? 'new' : threadOpen ? 'thread' : undefined}>
         {/* The column's resting new chat has no ✕ of its own (NewThreadDocked), as on the tab.
