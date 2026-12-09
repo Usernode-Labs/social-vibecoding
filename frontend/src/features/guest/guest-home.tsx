@@ -192,7 +192,7 @@ export function GuestMenu({ apps, kind, onKind, month, account = null, onHow }: 
   const root = useRef<HTMLElement>(null);
   const [more, setMore] = useState(false);
   const kinds = presentCategories(apps);
-  const shown = menuKinds(kinds, kind, more);
+  const shown = menuKinds(kinds, kind ?? null, more);
   const folded = kinds.length - shown.length;
   const active = mostActive(apps, MENU_ACTIVE);
   const pick = (k: string | null) => {

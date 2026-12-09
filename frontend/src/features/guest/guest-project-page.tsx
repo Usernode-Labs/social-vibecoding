@@ -16,10 +16,10 @@ import type { MonthActivity } from '../auth/landing';
 import { CHANGELOG_PATH } from '../auth/story';
 import { HomeFooter } from '../home/home-footer';
 import type { GuestApp } from './guest-data';
-import { GuestFooterActions, GuestMenu } from './guest-home';
+import { GuestFooterActions, GuestMenu, type MenuAccount } from './guest-home';
 import { GuestProject, type GuestProjectProps } from './guest-project';
 
-export function GuestProjectPage({ apps, month, onKind, onHow, onStart, ...project }: GuestProjectProps & {
+export function GuestProjectPage({ apps, month, onKind, onHow, onStart, account = null, ...project }: GuestProjectProps & {
   /** The public directory, for the menu's kinds and Most active; null while it loads. */
   apps: GuestApp[] | null;
   /** The month's figures, for the menu's people box. */
@@ -30,12 +30,14 @@ export function GuestProjectPage({ apps, month, onKind, onHow, onStart, ...proje
   onHow: () => void;
   /** Make an account: the footer's Come build with us. */
   onStart: () => void;
+  /** Sign in and Sign up at the menu's foot, as on Home. None for a waiting account. */
+  account?: MenuAccount | null;
 }) {
   const t = useMessages('auth');
   return (
     <div data-guest-h="" data-guest-project-page="" className="gh-page">
       <div className="gh-lay">
-        <GuestMenu apps={apps || []} kind={undefined} onKind={onKind} month={month} onHow={onHow} />
+        <GuestMenu apps={apps || []} kind={undefined} onKind={onKind} month={month} onHow={onHow} account={project.signedIn ? null : account} />
         <div className="gh-main">
           <div className="gh-col">
             <GuestProject {...project} />

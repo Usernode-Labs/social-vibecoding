@@ -56,10 +56,10 @@ test('the project page stands in Home\'s frame: the Browse menu, the page in the
 
 test('the menu\'s How it works and kinds go where the page sends them', () => {
   const home = read(HOME);
-  assert.match(home, /export function GuestMenu\(\{ apps, kind, onKind, month, onHow \}/);
+  assert.match(home, /export function GuestMenu\(\{ apps, kind, onKind, month, account = null, onHow \}/);
   assert.match(home, /data-guest-h-how="" onClick=\{onHow \?\? \(\(\) => scrollToPart\(GUEST_HOW_ID\)\)\}/);
   const page = read(PAGE);
-  assert.match(page, /<GuestMenu apps=\{apps \|\| \[\]\} kind=\{undefined\} onKind=\{onKind\} month=\{month\} onHow=\{onHow\} \/>/);
+  assert.match(page, /<GuestMenu apps=\{apps \|\| \[\]\} kind=\{undefined\} onKind=\{onKind\} month=\{month\} onHow=\{onHow\} account=\{project\.signedIn \? null : account\} \/>/);
   // Home's kind can be the landing's, so a kind picked on a project page arrives there.
   const discover = read(DISCOVER);
   assert.match(discover, /const kind = onKindProp \? kindProp \?\? null : ownKind;/);
@@ -145,4 +145,10 @@ test('on a project page no kind in the menu is pressed: it is not a list of apps
   const menu = html.slice(0, html.indexOf('</aside>'));
   assert.match(menu, /aria-pressed="false" data-guest-h-kind="all"/);
   assert.doesNotMatch(menu, /aria-pressed="true"/);
+});
+
+test('the project page\'s menu has Home\'s sign-in corner, and none for a waiting account', () => {
+  const page = read(PAGE);
+  assert.match(page, /month=\{month\} onHow=\{onHow\} account=\{project\.signedIn \? null : account\} \/>/);
+  assert.match(read(LANDING), /onStart=\{startFromHome\}\n\s*account=\{menuAccount\}\n\s*\/>/);
 });

@@ -2612,6 +2612,7 @@ export function LandingScreen() {
               onKind={(k) => toHome({ kind: k, part: GUEST_APPS_ID })}
               onHow={() => toHome({ part: GUEST_HOW_ID })}
               onStart={startFromHome}
+              account={menuAccount}
             />
           ) : null}
           {/* At `/communities`, the page about private communities, in the
