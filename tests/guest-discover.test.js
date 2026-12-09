@@ -175,8 +175,8 @@ const discoverProps = (over = {}) => ({
 test('every card opens its project\'s page, no card is locked, and each project is one card: Featured first, then More apps (version H, 8 Dec 2026)', () => {
   const html = renderComponent(DISCOVER, 'GuestDiscover', discoverProps());
   // The signed-out Home's Open apps is the signed-in Home's (features/home/
-  // open-apps.tsx): Featured first, what an admin featured in its order, as a
-  // sideways row; then More apps, the rest by people active, with the
+  // open-apps.tsx): Featured first, what an admin featured in its order, as
+  // rows on the page; then More apps, the rest by people active, with the
   // featured ones left out so each project shows once.
   assert.deepEqual([...html.matchAll(/data-guest-featured="([^"]+)"/g)].map((m) => m[1]), ['todo-list', 'game-corner']);
   assert.deepEqual([...html.matchAll(/data-home-h-row="([^"]+)"/g)].map((m) => m[1]), ['fresh-one']);
@@ -213,9 +213,9 @@ const FACT_APPS = [
   { slug: 'quiet', name: 'Quiet', member_count: 3, active_users: 4, open_votes: 0, last_merged_at: ago(60), merged_week: 0 },
 ].map((a) => ({ ...a, created_at: ago(200), requires_login: true, guest_ready: false, url: `https://${a.slug}.example`, contributors: [{}] }));
 
-// A project's item on the signed-out Home: Featured's card or a row of More apps.
+// A project's item on the signed-out Home: one of Featured's cards or of More apps'.
 function itemOf(html, slug) {
-  const at = html.search(new RegExp(`<li class="[^"]*" data-(?:guest-featured|home-h-row)="${slug}"`));
+  const at = html.search(new RegExp(`<li class="home-h-gitem"(?: data-home-h-row="${slug}")?><article data-guest-(?:card|featured)="${slug}"`));
   assert.ok(at >= 0, slug);
   return html.slice(at, html.indexOf('</li>', at));
 }
@@ -229,9 +229,13 @@ function cardOf(html, slug) {
 test('a card says who it is and this week in words: its icon, its name over the members, its sentence, and what went live', () => {
   const html = renderComponent(DISCOVER, 'GuestDiscover', discoverProps({ apps: FACT_APPS.map((a, i) => ({ ...a, featured: i === 0, featured_order: 1 })) }));
   const busy = itemOf(html, 'busy');
-  // Featured's card: its cover, then the icon and the name over the members, its sentence and its week.
-  assert.match(busy, /<a href="\/app\/busy" class="home-h-fname" data-guest-card-link="">Busy<\/a><small class="home-h-row-sub">87 members<\/small>/);
-  assert.match(busy, /<span class="home-h-live" data-home-h-live="">6 changes live this week<\/span>/);
+  // Featured's card is More apps' own (9 Dec 2026; a card of its own in a
+  // sideways row before): the landing's community card, larger in the
+  // first row, its name the one link and its week in words at its foot.
+  assert.match(busy, /<article data-guest-featured="busy" data-guest-lead="" data-cm-size="lead"/);
+  assert.match(busy, /<a href="\/app\/busy" [^>]*class="cm-card-name[^"]*">Busy<\/a>/);
+  assert.match(busy, /<span class="cm-card-week" data-cm-week=""><span class="cm-week-in"><span>43 active<\/span><span class="cm-week-live">6 changes live this week<\/span><\/span><\/span>/);
+  assert.doesNotMatch(html, /home-h-fcard|home-h-fname|data-home-h-live/, 'no second kind of card');
   // A card of More apps (round 1, #7528): the landing's community card, its
   // name the one link, its week in words at its foot, and no Open pill.
   const quiet = itemOf(html, 'quiet');
@@ -246,11 +250,25 @@ test('a card says who it is and this week in words: its icon, its name over the 
   }
 });
 
-test('Featured is a sideways row with its arrows, More apps a grid of the landing\'s cards eight to a page, with no Build a new app row (#7528)', () => {
+test('Featured is rows on the page, its first row larger, More apps a grid of the landing\'s cards eight to a page, with no Build a new app row (#7528)', () => {
   const html = renderComponent(DISCOVER, 'GuestDiscover', discoverProps());
-  assert.match(html, /<ul class="home-h-rail" data-home-join-lead="2" aria-label="Featured">/);
-  assert.match(html, /data-home-h-prev=""/);
-  assert.match(html, /data-home-h-next=""/);
+  // Every featured app is in view (9 Dec 2026): a larger first row, then
+  // the rest in the card grid under it. Nothing scrolls sideways, so there
+  // are no arrows. A phone's first row is one card, the whole width, which
+  // is what a render with no window draws.
+  const featured = html.slice(html.indexOf('data-home-h-featured=""'), html.indexOf('class="home-h-split'));
+  assert.match(featured, /<h3 id="([^"]+)" class="home-h-cap">Featured<\/h3><ul class="cm-grid home-h-grid" data-cm-grid="join" data-cm-probe="" aria-hidden="true"><\/ul><ul class="cm-grid home-h-grid" aria-labelledby="\1" data-cm-grid="lead" data-home-join-lead="1" style="--cm-lead-cols:1">/);
+  assert.match(featured, /<ul class="cm-grid home-h-grid" aria-labelledby="[^"]+" data-cm-grid="join" data-home-join-featured-rest="">/);
+  assert.deepEqual([...featured.matchAll(/<article data-guest-featured="([^"]+)"( data-guest-lead="")?/g)].map((m) => [m[1], !!m[2]]),
+    [['todo-list', true], ['game-corner', false]], 'the first row is larger, the rest the grid\'s size');
+  assert.doesNotMatch(html, /home-h-rail|data-home-h-prev|data-home-h-next/, 'no sideways row, no arrows');
+  const open = read('frontend/src/features/home/open-apps.tsx');
+  assert.doesNotMatch(open, /scrollBy|home-h-rail|home-h-arrow/);
+  assert.match(open, /const lead = featured\.slice\(0, leadCount\);/, 'as many in the first row as useLeadCount reads off the grid');
+  assert.doesNotMatch(read('public/css/app.css'), /\.home-h-(?:rail|arrows?|fcard|fname)\b/);
+  // The count and the sort are on More apps' head, the list they are about.
+  assert.match(html, /<div class="home-h-listhead"><h3 class="home-h-cap" data-home-join-rest="">More apps<\/h3><span class="home-h-listtools"><span class="home-h-range" data-home-h-range="">1–1 of 1<\/span><\/span><\/div>/);
+  assert.match(open, /<span className="home-h-range" data-home-h-range="">\{range\}<\/span>\s+\{list\.length > 1 \? sortMenu : null\}/);
   assert.match(html, /<ul class="cm-grid home-h-grid" data-cm-grid="join" data-home-h-list="">/);
   assert.doesNotMatch(html, /data-home-h-make|Build a new app/, 'the Build a new app row is gone');
   assert.match(html, /<h2[^>]*>(?:(?!<\/h2>).)*Discover more apps/, 'the heading reads Discover more apps');

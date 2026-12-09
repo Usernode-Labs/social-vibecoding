@@ -1367,9 +1367,63 @@ function stageClock(now = Date.now) {
   };
 }
 
+// Who may make or remove a run's copies: the one process that holds its
+// copies step (the work item's lease), while it serves the newest release.
+//
+// A copy of Homeroom's own app is a platform preview, stamped with the
+// data-policy digest of the build that made it; a newer build whose digest
+// differs retires every preview stamped otherwise, on its boot and on its
+// clock (platform-preview-retirement.js). So copies a replaced build deploys
+// while a release rolls out are removed under the run seconds later: on 9
+// Dec 2026 a draining conductor deployed a run's copies at 13:05:46 and the
+// new build's retirement took both at 13:06:01; the run failed on a 404
+// (and twice on 7 Dec). A replaced or draining process therefore makes no
+// copies: it hands the step to the process that replaced it, which carries
+// it on from its checkpoint (the images kept).
+async function releaseSuperseded(pool, { selfApp }, injected = {}) {
+  const lifecycle = injected.lifecycle || require('./lifecycle');
+  if (lifecycle.isShuttingDown()) return true;
+  if (!selfApp) return false;
+  const policy = injected.policy || require('./platform-preview-data-policy');
+  return policy.newerBuildServing(pool);
+}
+
+// The step stopped because another process makes the copies now. A
+// release fault: the shots machine takes the run again once if the step
+// cannot be handed over (services.ts), and the kernel hands it over when
+// this process claims nothing more (shotsHandOver).
+function copiesHandedOver() {
+  return Object.assign(new ShotsOrchestrationError('shots_copies_handed_over',
+    'Homeroom was updating itself while these copies were being made, so its newer release makes them again.'),
+  { shotsPlatformFault: 'release', shotsHandOver: true });
+}
+
+// A 404 for one of this run's own runtimes while its copies start: they
+// were removed under the run (a newer build's retirement, or another
+// process's cleanup), not anything the proposal did. A release fault, so the
+// shots machine builds them again once instead of failing the shots.
+function ownRuntimeGone(error, runId) {
+  if (!error || typeof error !== 'object') return false;
+  const notFound = error.code === 404 || error.statusCode === 404
+    || error.response?.statusCode === 404 || error.response?.status === 404;
+  if (!notFound) return false;
+  let names;
+  try { names = ['base', 'head'].map((side) => environment.runtimeName(runId, side, 'kubernetes')); }
+  catch { return false; }
+  const text = `${error.message || ''}\n${typeof error.body === 'string' ? error.body : JSON.stringify(error.body || '')}`;
+  // The name whole, however the client quoted the API's body around it.
+  return names.some((name) => new RegExp(`(^|[^a-z0-9-])${name}(?![a-z0-9-])`).test(text));
+}
+
+function copiesGone(error) {
+  return Object.assign(new ShotsOrchestrationError('shots_copies_gone',
+    'The before and after copies were removed while they started, as Homeroom updated itself. They are made again.'),
+  { shotsPlatformFault: 'release', cause: error });
+}
+
 async function buildCopies(config, pool, {
   runId, sessionId, kind = 'run', intent: rawIntent, baseSha, headSha, budgetMs,
-  images = null, onImages = null, onProgress = null, fresh = true, current = null,
+  images = null, onImages = null, onProgress = null, fresh = true, current = null, signal = null,
 }, injected = {}) {
   const deps = {
     environment: injected.environment || environment,
@@ -1393,7 +1447,26 @@ async function buildCopies(config, pool, {
   const revision = await resolveRevisionContext(session, headSha, deps.github, { baseSha });
   const run = { id: runId, base_sha: revision.baseSha, head_sha: revision.headSha, intent };
   const ended = async () => typeof current === 'function' && !(await current());
+  const selfApp = app.slug === config.selfAppSlug;
+  // Asked before every phase that makes or removes copies. A lost lease
+  // throws its own stop (the kernel reports nothing, the next owner goes
+  // on); a replaced release hands the step over.
+  const owns = () => !signal?.aborted;
+  const superseded = injected.superseded || (() => releaseSuperseded(pool, { selfApp }));
+  const lost = () => {
+    if (signal?.aborted) {
+      throw signal.reason instanceof Error ? signal.reason : Object.assign(new Error('work lease lost'), { stopped: true });
+    }
+  };
+  const hold = async () => {
+    lost();
+    const replaced = await superseded();
+    // The lease may have gone while the release was asked.
+    lost();
+    if (replaced) throw copiesHandedOver();
+  };
   if (await ended()) return { stale: true };
+  await hold();
   if (!fresh) {
     const left = await deps.removeCopies(config, { runId, appSlug: app.slug });
     if (left.length) {
@@ -1404,7 +1477,19 @@ async function buildCopies(config, pool, {
   const pair = await deps.environment.preparePair(config, { pool, run, session, app, onProgress, images, onImages });
   try {
     if (await ended()) return { stale: true };
-    const exploration = await deps.environment.resetPair(config, pair, { onProgress });
+    await hold();
+    let exploration;
+    try {
+      exploration = await deps.environment.resetPair(config, pair, { onProgress, guard: hold, owns });
+    } catch (error) {
+      if (owns() && ownRuntimeGone(error, runId)) throw copiesGone(error);
+      throw error;
+    }
+    // A release that rolled out while the copies were deployed and seeded
+    // retires them next: they are made again by its build, not handed to
+    // the agent (what was made is removed first by the next attempt, or by
+    // the run's cleanup).
+    await hold();
     const expectedProvenance = {
       baseSha: run.base_sha,
       headSha: run.head_sha,
@@ -1416,7 +1501,6 @@ async function buildCopies(config, pool, {
       throw new ShotsOrchestrationError('shots_provenance_mismatch', 'The before and after builds did not match their fixture and images.');
     }
     clock.note({ stage: 'brief' });
-    const selfApp = app.slug === config.selfAppSlug;
     const guest = await deps.identities.shotsGuestIdentity(pool, app, { selfApp });
     // Each side's tile on Homeroom's home screen, from its own dapp.json. A
     // tile that cannot be drawn leaves the brief without one; it never stops
@@ -1491,6 +1575,7 @@ async function buildCopies(config, pool, {
       seeds: seedBrief?.didNothing || null,
     };
     if (await ended()) return { stale: true };
+    await hold();
     await shotsControl.create(pool, {
       runId, sessionId, kind, intent, context, homeTiles, afterOnly, agent,
       expiresAt: Date.now() + (Number(budgetMs) || 480_000) + CONTROL_SLACK_MS,
@@ -1962,6 +2047,8 @@ module.exports = {
   runCurrent,
   resolveRevision,
   buildCopies,
+  releaseSuperseded,
+  ownRuntimeGone,
   agentErrorOf,
   dispatchAgent,
   compareScreens,

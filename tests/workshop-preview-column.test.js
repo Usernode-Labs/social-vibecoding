@@ -392,7 +392,7 @@ test('a live start waiting opens the Workshop\'s chat column at once (Open edito
   const workshop = read('frontend/src/features/dev-board/workshop/workshop.tsx');
   assert.match(workshop, /import \{ liveStartWaiting \} from '\.\.\/\.\.\/messages\/new-chat-carry';/);
   assert.match(workshop,
-    /if \(!signedIn \|\| !v\.slug \|\| \(tab !== 'all' && tab !== 'workshop'\)\) return;\s*if \(!liveStartWaiting\(\)\) return;\s*newChatBeside\(\);/,
+    /if \(!signedIn \|\| !v\.slug \|\| tab !== 'all'\) return;\s*if \(!liveStartWaiting\(\)\) return;\s*newChatBeside\(\);/,
     'the arrival opens the column, over the Workshop where there is no room beside its list');
   const chat = read('frontend/src/features/dev-board/list/beside-chat.tsx');
   assert.match(chat, /import \{ liveStartWaiting \} from '\.\.\/\.\.\/messages\/new-chat-carry';/);

@@ -95,18 +95,14 @@ test('the list as wired: a visit per project while it is on screen, the tab\'s m
   assert.match(ws, /const listOnScreen = pageShown && screen === 'app-view';/, 'and leaves when the person goes to another screen');
   // Every band: new first, the tab's line, its count.
   for (const band of ['needsMarked', 'othersMarked', 'movingMarked']) assert.match(list, new RegExp(`const ${band} = newFirst\\(`));
-  // The old Workshop's four bands, then the new one's cards: their line and
-  // tags are the shared cards' (1 Dec 2026, one task list, task-cards.tsx),
-  // and Done's runs through its weeks.
-  assert.equal((list.match(/since=\{newSince\}/g) || []).length, 6, 'four bands on the old Workshop, the cards and Done\'s weeks on the new');
+  // The cards: their line and tags are the shared cards' (1 Dec 2026, one
+  // task list, task-cards.tsx), and Done's runs through its weeks. (The old
+  // Workshop's four bands went on 9 Dec 2026.)
+  assert.equal((list.match(/since=\{newSince\}/g) || []).length, 2, 'the cards and Done\'s weeks');
   const shared = read('frontend/src/features/dev-board/list/task-cards.tsx');
   assert.equal((shared.match(/since=\{since\}/g) || []).length, 3, 'each open card\'s rows');
   assert.match(shared, /const fresh = newCount\(lines\);/);
   assert.match(shared, /badge=\{settled && fresh \? \{ text: tp\('project:boardList\.card\.fresh', \{ count: fresh \}\), state: 'needs' \} : null\}/, 'the cards\' tags');
-  assert.match(list, /news=\{newCount\(othersLines\)\}/);
-  assert.match(list, /waitingNeeds \? 0 : newCount\(needLines\)\)/);
-  // Only your work's bands are the tab's, marked against the same visit.
-  assert.match(list, /visit: shownVisit,/);
   // Opening a row clears its own mark at once: the record learns it, and its unread dot goes.
   assert.match(list, /setCleared\(\(had\) => \(had\.has\(line\.key\) \? had : new Set\(\[\.\.\.had, line\.key\]\)\)\);\s+seeOpened\(\[band, line\.key, as\]\);\s+open\(\);/);
   assert.match(list, /if \(cleared\.has\(line\.key\)\) return \{ \.\.\.line, fresh: false, isNew: false \};/);

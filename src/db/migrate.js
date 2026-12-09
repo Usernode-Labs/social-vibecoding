@@ -202,6 +202,10 @@ async function migrate(config) {
   await moveMainChatToThreads(pool);
   await moveOldChatsToThreads(pool);
   await backfillPlanRows(pool);
+  // Before the workflow history's shorter window trims their events: a
+  // shots declaration's time and author, and a proposal's last reopen,
+  // copied onto their instances, which keep them from now on.
+  await backfillWorkflowKeptFacts(pool);
   // Artifacts, stage 0: a plan an older build posted during a rollout names its design.
   await require('../services/plan-design-source').backfill(pool);
   await backfillFiledDraftCards(pool);
@@ -1467,6 +1471,55 @@ async function revokeLegacyGithubGrants(pool, config) {
 // the moment it first runs, every `EU`/`LA`/… in the column is by definition
 // a pre-ISO-list answer, because the new picker ships in this same deploy.
 // After that a genuine `LA` means Laos and must never be rewritten.
+// The workflow history keeps 14 days (src/workflow/kernel/timers.ts
+// RETAIN_DAYS). Two facts were read from older events, and are kept on the
+// instance since that change: the shots declaration's time and author
+// (declaredAt, declaredActor; the change page's "declared at, by") and a
+// proposal's last reopen (reopenedAt; the never-built archive's quiet test).
+// Copied here from the events, by the rules their readers used, for every
+// instance that does not have them yet: idempotent, and run by the migration
+// before a process with the shorter window can purge those events.
+async function backfillWorkflowKeptFacts(pool) {
+  const tx = await pool.connect();
+  try {
+    await tx.query('BEGIN');
+    await tx.query("SELECT set_config('app.wf_writer', 'transition', true)");
+    const declared = await tx.query(
+      `WITH newest AS (
+         SELECT DISTINCT ON (e.key) e.key, e.created_at, e.actor
+           FROM wf_events e
+          WHERE e.machine = 'shots' AND e.result = 'accepted'
+            AND (e.type = 'Declared'
+                 OR (e.type = 'RetryRequested'
+                     AND e.payload->'intent' IS NOT NULL AND e.payload->'intent' <> 'null'::jsonb))
+            AND COALESCE(e.reply->>'kept', '') <> 'true'
+            AND COALESCE(e.reply->>'unchanged', '') <> 'true'
+          ORDER BY e.key, e.id DESC)
+       UPDATE wf_instances i
+          SET data = i.data || jsonb_build_object('declaredAt', to_jsonb(n.created_at), 'declaredActor', to_jsonb(n.actor)),
+              version = i.version + 1
+         FROM newest n
+        WHERE i.machine = 'shots' AND i.key = n.key AND NOT (i.data ? 'declaredAt')`);
+    const reopened = await tx.query(
+      `WITH newest AS (
+         SELECT e.key, max(e.created_at) AS at FROM wf_events e
+          WHERE e.machine = 'proposal' AND e.type = 'Reopen'
+          GROUP BY e.key)
+       UPDATE wf_instances i
+          SET data = i.data || jsonb_build_object('reopenedAt', to_jsonb(n.at)),
+              version = i.version + 1
+         FROM newest n
+        WHERE i.machine = 'proposal' AND i.key = n.key AND NOT (i.data ? 'reopenedAt')`);
+    await tx.query('COMMIT');
+    if (declared.rowCount || reopened.rowCount) {
+      log.info('db', 'Workflow kept facts backfilled', { declared: declared.rowCount, reopened: reopened.rowCount });
+    }
+  } catch (err) {
+    await tx.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally { tx.release(); }
+}
+
 async function migrateWaitlistCountryCodes(pool) {
   try {
     const { rows } = await pool.query(
@@ -14541,7 +14594,7 @@ async function seedStagingShotsNoticed(pool) {
 // pencil button beside a card's title, the other a wide, short row of three
 // filter chips above the cards. Each run also records a difference the change did not
 // make (a line further down the page), as a real comparison does. So the
-// project's Workshop list (the new Workshop, ?newWorkshop=1) and the
+// project's Workshop list and the
 // Homeroom bot tab, where each change's request is the member's own, have
 // rows to draw a change's picture on: on the before build the whole page
 // shrunk to the row, on the after build its row picture, which this seed has
@@ -21388,6 +21441,7 @@ async function seedStagingInviteLinkJoined(pool) {
 // regex) without running the entire migrate() boot sequence. It is not
 // meant to be called from anywhere else in the app.
 module.exports = {
+  backfillWorkflowKeptFacts,
   STAGING_SEEDS,
   runStagingSeeds,
   // #7172: the boot's record of seeds that wrote nothing, as its test seam.

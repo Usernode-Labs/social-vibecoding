@@ -247,9 +247,11 @@ export function clock() {
     // 2: a newest-build job's targets carry its release (an older build's
     // transition would hand them out without it, unclaimable).
     version: 2,
-    // A job that runs every minute writes two events a run: a week of them is
-    // history enough.
-    retainDays: 7,
+    // A job that runs every minute writes two events a run, most of the
+    // event log (1.4M a week in Dec 2026): two days of them is history
+    // enough, and no reader looks at a clock's past events (its last run is
+    // on the instance).
+    retainDays: 2,
     events: EVENTS,
     create: ['Arm'],
     // What web appends: an admin's Run now.

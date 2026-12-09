@@ -250,7 +250,7 @@ test('#3494: exactly one copy of the thread is drawn, and the page\'s has no hea
 test('#3494: the Discussion tab turns for Homeroom too; its #general is the Discussion\'s posts, not a chat (26 Nov 2026)', () => {
   // No door: the tab, the hub card's Open and a cold `?ws=discussion` all turn the page.
   assert.doesNotMatch(LANDER, /discussionElsewhere|openDiscussionElsewhere/);
-  assert.match(LANDER, /const openTab = \(asked: TabKey\) => \{\s*const next = canonicalTab\(asked, newWorkshop\);\s*setTab\(next\);\s*callAppView\('_setWorkshopTab', next, v\.slug\);/);
+  assert.match(LANDER, /const openTab = \(asked: TabKey\) => \{\s*const next = canonicalTab\(asked\);\s*setTab\(next\);\s*callAppView\('_setWorkshopTab', next, v\.slug\);/);
   assert.doesNotMatch(PD, /location\.hash|location\.replace|_setWorkshopTab/, 'the tab never navigates away');
 
   const { ProjectDiscussion, generalRoom } = loadTsx(PD_PATH, { stubs: { '../../messages': { EmbeddedConversation: () => null } } });

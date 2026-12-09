@@ -107,21 +107,25 @@ function bodyOf(block, selector) {
   return null;
 }
 
-test('the Discover heading wraps its sort on a phone instead of cutting it (#7539)', () => {
-  const blocks = narrowBlocks();
-  const wrap = blocks.find((block) => block.includes('#home-screen #home-join-section > .home-area-label {'));
-  assert.ok(wrap, 'a max-width: 767.98px block sets the Discover heading row');
+test('More apps\' head wraps its count and sort on a phone instead of cutting them (#7539)', () => {
+  // The sort moved from the section's heading to More apps' head on 9 Dec
+  // 2026, with the count: the head wraps at every width, and its tools keep
+  // their size at the line's end.
+  const ruleOf = (selector) => (CSS.match(new RegExp(`\\n${selector.replace(/\./g, '\\.')} \\{([^{}]*)\\}`)) || [])[1];
+  const head = ruleOf('.home-h-listhead');
+  assert.ok(head, 'the list head is drawn');
+  assert.match(head, /flex-wrap:\s*wrap/, 'the head wraps');
 
-  const label = bodyOf(wrap, '#home-join-section > .home-area-label');
-  assert.ok(label, 'the heading row is drawn');
-  assert.match(label, /flex-wrap:\s*wrap/, 'the heading row wraps');
-
-  const tools = bodyOf(wrap, '.home-h-tools');
-  assert.ok(tools, 'the sort tools are drawn');
+  const tools = ruleOf('.home-h-listtools');
+  assert.ok(tools, 'the count and the sort are drawn');
   assert.match(tools, /flex:\s*none/, 'the sort keeps its size');
-  assert.match(tools, /margin-inline-start:\s*auto/, 'the sort sits at the heading line\'s end');
+  assert.match(tools, /margin-inline-start:\s*auto/, 'the sort sits at the line\'s end');
+  assert.match(SOURCE, /<span className="home-h-listtools">\s+<span className="home-h-range" data-home-h-range="">\{range\}<\/span>\s+\{list\.length > 1 \? sortMenu : null\}/);
 
-  const heading = bodyOf(wrap, '> span:first-child');
+  const blocks = narrowBlocks();
+  const narrow = blocks.find((block) => block.includes('#home-screen #home-join-section > .home-area-label > span:first-child'));
+  assert.ok(narrow, 'a max-width: 767.98px block sets the Discover heading');
+  const heading = bodyOf(narrow, '> span:first-child');
   assert.ok(heading, 'the heading words are drawn');
   assert.match(heading, /font-size:\s*1\.6875rem/, 'the phone heading matches the signed-out Home');
 
@@ -129,11 +133,27 @@ test('the Discover heading wraps its sort on a phone instead of cutting it (#753
   for (const rule of CSS.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     const selector = rule[1];
     if (!/#home-screen/.test(selector)) continue;
-    if (!/(\.home-h-tools|\[data-home-join-sort-box\])/.test(selector)) continue;
+    if (!/(\.home-h-listtools|\[data-home-join-sort-box\])/.test(selector)) continue;
     const body = rule[2];
     assert.doesNotMatch(body, /display:\s*none/, `the sort is never hidden: ${selector.trim()}`);
     const shrink = body.match(/flex-shrink:\s*(\d+(?:\.\d+)?)/);
     assert.ok(!shrink || Number(shrink[1]) === 0, `the sort is never squeezed: ${selector.trim()}`);
-    assert.doesNotMatch(body, /flex:\s*[1-9]/, `the sort never grows over the heading: ${selector.trim()}`);
+    assert.doesNotMatch(body, /flex:\s*[1-9]/, `the sort never grows over the label: ${selector.trim()}`);
   }
+});
+
+test('a card of Discover more apps keeps Home\'s soft edge, on Featured and on More apps, signed in and signed out', () => {
+  // Asked for with Featured's rows (9 Dec 2026): the hairline and short lift
+  // every other card on Home has, as these cards had before 8 Dec, where
+  // More apps had an ink outline with a 2px foot since #7528. The grid's own
+  // rule points the card's tokens there, so both Homes draw it.
+  const grid = (CSS.match(/\n\.home-h-grid \{([^{}]*)\}/) || [])[1];
+  assert.ok(grid, 'the grid points the card\'s tokens at Home\'s');
+  assert.match(grid, /--cm-radius:\s*20px/);
+  assert.match(grid, /--cm-edge:\s*var\(--one-card-edge\)/);
+  assert.match(grid, /--cm-edge-on:\s*inset 0 0 0 1px var\(--one-hair-on\), var\(--one-lift\)/);
+  assert.match(CSS, /\n\.home-h-gitem > \.cm-card \{ flex: 1 1 auto; \}/, 'no outline of its own');
+  assert.doesNotMatch(CSS, /home-h-card-edge/, 'the ink edge is gone, token and all');
+  // Both of Featured's grids and More apps' are the one class, so they cannot differ.
+  assert.equal((SOURCE.match(/className="cm-grid home-h-grid"/g) || []).length, 5);
 });

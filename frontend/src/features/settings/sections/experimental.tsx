@@ -10,7 +10,7 @@ import { InterfaceModeControl } from '../interface-mode-control';
  *
  * New Workshop used to be a switch here too (30 Nov 2026: a project's
  * Workshop as its list, with cards and one Yours). It is everyone's since
- * 1 Dec 2026 (../../../lib/new-workshop.ts), so the switch is gone.
+ * 1 Dec 2026, so the switch is gone (the old Workshop went on 9 Dec 2026).
  *
  * #3624 Homeroom bot used to have a switch here too, while it was tried out
  * one person at a time. It works for everyone now, so the switch is gone.

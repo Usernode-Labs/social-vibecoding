@@ -68,23 +68,9 @@ test('In progress has its own address, kept beside the project filter', () => {
 });
 
 // 1 Dec 2026 (one task list): the tab's head says no counts any more (its
-// cards carry them), and In progress keeps its own address. The head's line
-// (BotHero) still makes a count the way in for a page that passes one.
-function hero(extra = {}) {
-  return renderComponent(LISTS, 'BotHero', { ready: true, needCount: 0, progressCount: 0, ...extra });
-}
-
-test('BotHero\'s In progress count opens the list, and only when something is in progress', () => {
-  const linked = hero({ progressCount: 2, onOpenProgress() {} });
-  assert.match(linked, /<button[^>]*data-ai-progress-open=""[^>]*>In progress: 2<\/button>/, 'the count is the way in');
-  assert.match(linked, new RegExp(`aria-label="${message('messages:ai.progress.open', { count: 2 })}"`));
-  // The Nothing needs you wording: the In progress half is a link there too.
-  assert.match(linked, /Nothing needs you/);
-  // Nothing in progress: no link to a list of nothing.
-  assert.doesNotMatch(hero({ progressCount: 0, onOpenProgress() {} }), /data-ai-progress-open/, 'a zero is not a link');
-  assert.doesNotMatch(hero({ progressCount: 2 }), /data-ai-progress-open/, 'no opener, no link');
-});
-
+// cards carry them), and In progress keeps its own address. (The head's
+// line that made a count the way in, BotHero, went with the old Workshop's
+// list, its last user, on 9 Dec 2026.)
 test('the tab\'s own head says no counts: its cards carry them (1 Dec 2026)', () => {
   const progress = [building(1, 'Display app logos', garden, 11)];
   const html = lists({ progress, onOpenWaiting() {}, onOpenProgress() {} });

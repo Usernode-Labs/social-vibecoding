@@ -712,10 +712,12 @@ space the allocator kept after loading (the other engine's: about
 warm budget count what an instance holds above its own engine's image, so
 an app on either engine has the same room. Not counted: the image's pages
 an instance writes to, and its free space an instance fills. Measured on
-the test VM (8 Dec 2026, 13 apps, right after each one's walk): 9.7 to
-35.1 MiB of private memory per app process of an app using `Intl` (0.2 to
-4.0 MiB more than before the collector and Rust's allocator), 4.6 to 8.0
-MiB for one on the engine without it. A fresh instance of
+the test VM (9 Dec 2026, 13 apps, one warm instance an app as in
+production, right after each one's walk): 7.0 to 22.6 MiB of private
+memory per app process of an app using `Intl` (0.1 to 1.3 MiB more than
+before the collector and Rust's allocator), 2.9 to 5.9 MiB for one on the
+engine without it. Figures taken with `WASM_TEST_TWO_INSTANCES=1` count two
+instances an app. A fresh instance of
 the engine with `Intl` costs about 1.5 ms more CPU than one of the other
 (the pages it touches); warm instances start alike. The runner compiles
 both engines when it starts, then gives back the memory that took

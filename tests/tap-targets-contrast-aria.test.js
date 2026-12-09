@@ -329,14 +329,6 @@ test('7164: a thread\'s reaction chips are pressed at 44px, and a chip never los
     'under the chips of its own row only, never under the message');
 });
 
-test('7164: the Workshop\'s head links (Open the board) are pressed at 44px', () => {
-  assert.match(CSS, /html:root #dev-workshop \.dev-ws-front-go \{[^}]*min-height: 2rem;/, 'drawn 32px tall, as before');
-  assert.match(read('frontend/src/features/dev-board/workshop/front-page.tsx'),
-    /className="dev-ws-front-go" data-ws-all-open=""/, 'Open the board is one of them');
-  assert.match(PHONE_TAPS, /html:root #dev-workshop \.dev-ws-front-go \{ position: relative; \}/);
-  assert.match(PHONE_TAPS, /html:root #dev-workshop \.dev-ws-front-go::after \{ content: ""; position: absolute; inset-inline: 0; top: 50%; height: 44px; transform: translateY\(-50%\); \}/);
-});
-
 test('7164: All items\' menu button and category chip are pressed at 44px', () => {
   const menu = CSS.match(/\.dev-ws-wrow-menu > \.gc-vote-btn\.dev-card-menu-btn \{\s*width: (\d+)px; height: (\d+)px;/);
   assert.ok(menu, 'the menu button has one drawn size');
