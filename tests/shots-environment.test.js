@@ -25,6 +25,42 @@ test('shots image tags key the exact revision and recipe', () => {
   assert.throws(() => environment.dockerImageName({ id: 42 }, 'main'), /exact 40-character/);
 });
 
+test('the before side is built as the revision\'s, without a session, so runs on one base share one build', async (t) => {
+  const calls = [];
+  t.mock.method(runtime, 'build', async (_config, params) => {
+    calls.push(params);
+    return { imageRef: `registry.test/apps/demo@sha256:${'e'.repeat(64)}`, buildRef: 'bk/x' };
+  });
+  const config = { appRuntime: 'kubernetes' };
+  const app = { id: 12, slug: 'demo' };
+  const session = { id: 42 };
+  const checkout = { sha: 'b'.repeat(40), dir: '/tmp/none' };
+  await environment.buildRevision(config, { app, session, checkout, shared: true });
+  await environment.buildRevision(config, { app, session, checkout });
+  assert.equal(calls[0].sessionId, null);
+  assert.equal(calls[1].sessionId, 42, 'the head is the proposal\'s own');
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/services/shots-environment.js'), 'utf8');
+  assert.match(src, /buildRevision\(config, \{ app, session, checkout: baseCheckout, onProgress, shared: true \}\)/);
+});
+
+test('the before side\'s image is started ahead only on Kubernetes, for a declared change with an exact base', async (t) => {
+  const build = t.mock.method(runtime, 'build', async () => ({ pending: true }));
+  const app = { id: 12, slug: 'demo', repo_url: 'https://github.com/example/demo' };
+  const declared = { id: 42, handoff_base_sha: 'b'.repeat(40), shots_detail: { intent: { stories: [] } } };
+  assert.deepEqual(await environment.warmBaseImage({ appRuntime: 'docker' }, { app, session: declared }), { skipped: 'runtime' });
+  assert.deepEqual(await environment.warmBaseImage({ appRuntime: 'kubernetes' }, {
+    app, session: { ...declared, shots_detail: null },
+  }), { skipped: 'no_declaration' });
+  assert.deepEqual(await environment.warmBaseImage({ appRuntime: 'kubernetes' }, {
+    app, session: { ...declared, handoff_base_sha: 'main' },
+  }), { skipped: 'no_base' });
+  assert.equal(build.mock.callCount(), 0);
+  // The preview's build starts it beside its own, and is never failed by it.
+  const staging = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/services/staging.js'), 'utf8');
+  assert.match(staging, /require\('\.\/shots-environment'\)\.warmBaseImage\(config, \{ app, session \}\)\n\s+\.then\(/);
+  assert.match(staging, /await baseWarm;/);
+});
+
 test('only the Homeroom self-app shots runtime bypasses the server app cap', () => {
   const config = { selfAppSlug: 'usernode-2d5619' };
   assert.deepEqual(environment.shotsCapacityEnv(config, { slug: 'usernode-2d5619' }), {

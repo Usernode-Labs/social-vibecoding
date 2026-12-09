@@ -532,6 +532,20 @@ async function buildAndDeployStagingInner(config, session, app, commitHash, { at
         clone: () => dbManager.cloneDatabase(prodDbName, twinDb, { viaTemplate: true, previewServerOnly: true }),
       });
     }
+    // The before side of the shots this head is built for, its image started
+    // beside this one's on the BuildKit lane and not waited for
+    // (shots-environment.warmBaseImage). Its own checkout, never the
+    // preview's failure.
+    const baseWarm = require('./shots-environment').warmBaseImage(config, { app, session })
+      .then((warmed) => {
+        if (warmed?.pending || warmed?.reused) {
+          log.info('staging', 'Shots base image started ahead', {
+            sessionId: session.id, buildRef: warmed.buildRef || null, reused: !!warmed.reused,
+          });
+        }
+      }, (err) => log.warn('staging', 'Shots base image could not be started ahead', {
+        sessionId: session.id, err: err?.message || String(err),
+      }));
     let build, cloned;
     try {
       if (parallelPreparation) {
@@ -552,6 +566,7 @@ async function buildAndDeployStagingInner(config, session, app, commitHash, { at
       // The twin reads the tree once, as it starts; then the checkout goes.
       if (twinWork) await twinWork.archived.catch(() => {});
       await docker.execFileAsync('rm', ['-rf', cloneDir]).catch(() => {});
+      await baseWarm;
     }
     // The clone says which server it was made on (the preview server when
     // STAGING_DB_ADMIN_URL names one). The container keeps this URL for its

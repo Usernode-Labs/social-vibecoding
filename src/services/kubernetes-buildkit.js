@@ -917,8 +917,15 @@ function quotaRoom(cfg, runtime, clients) {
 // the revision is that starter as the platform has just generated it,
 // which makes this the build that writes the starter's shared cache (see
 // the header). Only the caller that made the commit can say so.
+//
+// `detach`: a build nobody waits on (shots-environment.warmBaseImage). It
+// returns once its Job exists (`pending: true`), or at once when a Job of
+// the same name is already running or this revision was already built; a
+// later build of the same revision and name joins that Job or reuses its
+// image (reusableJob reads the digest from its Pod). It never makes room in
+// a full quota: a build nobody waits on does not evict history for itself.
 async function createBuild(config, {
-  app, revision, environment, sessionId, sourceDir, starterTree = false, onProgress = null,
+  app, revision, environment, sessionId, sourceDir, starterTree = false, onProgress = null, detach = false,
 }, runtime) {
   if (!/^[a-f0-9]{40}$/i.test(revision || '')) {
     throw new Error('Kubernetes builds require a full 40-character Git commit SHA');
@@ -980,7 +987,7 @@ async function createBuild(config, {
       ...(privateRead ? { PROJECT_SOURCE_TOKEN: privateRead.token } : {}),
     },
   };
-  const room = quotaRoom(cfg, runtime, clients);
+  const room = detach ? async () => false : quotaRoom(cfg, runtime, clients);
   const refused = (err, what) => {
     if (isQuotaRefusal(err)) markLaneFull(err, `no room in ${namespace}'s quota for ${what} (${err.message})`);
     else if (isLaneMissing(err)) markUnavailable(err, `cannot create ${what} in ${namespace} (${err.message})`);
@@ -1048,6 +1055,9 @@ async function createBuild(config, {
     } catch (err) {
       log.warn('kubernetes', 'BuildKit input Secret owner reference not set', { name, err: err.message });
     }
+  }
+  if (detach) {
+    return { buildRef: `${namespace}/${name}`, imageRef: null, requestedTag: tag, phases: [], pending: true, engine: ENGINE };
   }
   try {
     const clock = stepClock();

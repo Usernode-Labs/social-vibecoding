@@ -30,9 +30,17 @@ const brokered = (ref) => ref?.runtimeKind === previewProjects.RUNTIME_KIND;
 // `starterTree`: the revision is the app's starter exactly as the platform
 // just generated it (services/app-creator.js), so a BuildKit build may
 // write that starter's shared layer cache (services/kubernetes-buildkit.js).
+// `detach`: start the build and return without waiting for it, for a
+// caller that will build the same revision later and wants to find it made
+// (kubernetes.createBuild); `{ skipped }` where that cannot be done.
 async function build(config, {
   app, revision, environment, sessionId, sourceDir, dockerImage, starterTree = false, onProgress = null,
+  detach = false,
 }) {
+  if (detach) {
+    if (mode(config) !== 'kubernetes' || previewProjects.active()) return { skipped: 'runtime' };
+    return kubernetes.createBuild(config, { app, revision, environment, sessionId, sourceDir, detach: true });
+  }
   if (environment === 'production' && previewProjects.active()) {
     return previewProjects.build(config, { app, sourceDir, onProgress });
   }

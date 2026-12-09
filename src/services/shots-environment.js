@@ -329,7 +329,14 @@ async function immutableImageDigest(config, imageRef) {
   return applicationRuntime.mode(config) === 'docker' ? docker.imageDigest(imageRef) : imageRef;
 }
 
-async function buildRevision(config, { app, session, checkout, reuseImageRef = null, onProgress = null }) {
+// `shared`: the build is the revision's, not the proposal's (the base
+// side, a commit of main): it carries no session, so every proposal on the
+// same base, and warmBaseImage before them, names one and the same BuildKit
+// Job. Two runs on one new base then build it once, and a Job warmBaseImage
+// started is joined while it runs, or reused once it has finished.
+async function buildRevision(config, {
+  app, session, checkout, reuseImageRef = null, onProgress = null, shared = false,
+}) {
   if (reuseImageRef && session.staging_commit_sha === checkout.sha) {
     const reusable = applicationRuntime.mode(config) !== 'docker' || await docker.imageExists(reuseImageRef);
     if (reusable) {
@@ -353,7 +360,7 @@ async function buildRevision(config, { app, session, checkout, reuseImageRef = n
     app,
     revision: checkout.sha,
     environment: 'staging',
-    sessionId: session.id,
+    sessionId: shared ? null : session.id,
     sourceDir: checkout.dir,
     dockerImage,
     onProgress,
@@ -377,6 +384,32 @@ async function buildRevision(config, { app, session, checkout, reuseImageRef = n
 // Every other image keeps its own user.
 const ROOT_IMAGE_REJECTION = /runAsNonRoot and image will run as root/;
 const SHOTS_FALLBACK_UID = 1000;
+
+// The before side's image, started while the proposal's own preview is
+// built (services/staging.js), so the shots that follow find it made. The
+// base is a commit of main that no preview builds, and its first shots run
+// used to build it while the copies waited: 60 s at the median and up to
+// three minutes on the platform (shot_runs, 8-9 Dec 2026), on about a third
+// of its runs. Only for a proposal that declared visible changes, on the
+// BuildKit lane, and never waited on: the Job is named as the shots' own
+// base build names it (buildRevision `shared`), which joins it or reuses
+// its image. Anything that goes wrong only means the shots build it, as
+// before.
+async function warmBaseImage(config, { app, session }) {
+  if (applicationRuntime.mode(config) !== 'kubernetes') return { skipped: 'runtime' };
+  if (!session?.shots_detail?.intent) return { skipped: 'no_declaration' };
+  const sha = String(session.handoff_base_sha || '').trim().toLowerCase();
+  if (!/^[0-9a-f]{40}$/.test(sha)) return { skipped: 'no_base' };
+  const parentDir = await fs.mkdtemp(path.join(os.tmpdir(), `usernode-shots-warm-${session.id}-`));
+  try {
+    const checkout = await checkoutExactRevision({ app, session, sha, side: 'base', parentDir });
+    return await applicationRuntime.build(config, {
+      app, revision: checkout.sha, environment: 'staging', sessionId: null, sourceDir: checkout.dir, detach: true,
+    });
+  } finally {
+    await fs.rm(parentDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
 
 async function deployShotsRuntime(config, params, deploy = applicationRuntime.deploy) {
   try {
@@ -480,7 +513,7 @@ async function preparePair(config, {
     stage('build_revisions');
     const [baseImage, headImage] = images?.base && images?.head ? [images.base, images.head]
       : await allSettledValues([
-        buildRevision(config, { app, session, checkout: baseCheckout, onProgress }),
+        buildRevision(config, { app, session, checkout: baseCheckout, onProgress, shared: true }),
         buildRevision(config, {
           app, session, checkout: headCheckout,
           reuseImageRef: session.staging_image_ref || null, onProgress,
@@ -1052,6 +1085,7 @@ module.exports = {
   checkoutExactRevision,
   resolvedStagingEnv,
   buildRevision,
+  warmBaseImage,
   SEED_INERT_PATH,
   seedInputsMatch,
   settledBaseSeeds,
