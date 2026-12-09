@@ -60,7 +60,8 @@ test('takes a change only when it can tell it arrived', () => {
   assert.deepEqual(planStory(story({ hints: { setup: 'make one', expectText: ['x'] } })), { ok: false, reason: 'setup' });
   assert.deepEqual(planStory(story({ baseState: 'not_present' })), { ok: false, reason: 'not_present' });
   assert.deepEqual(planStory(story({ steps: ['Drag the card to Done'] })), { ok: false, reason: 'step_unread' });
-  assert.deepEqual(planStory(story({}), { deviceDensity: true }), { ok: false, reason: 'density' });
+  // A run taken at device density is shot here too (shots-device.js).
+  assert.equal(planStory(story({}), { deviceDensity: true }).ok, true);
   assert.deepEqual(planStory(story({}), { statePersonas: ['guest'] }), { ok: false, reason: 'persona' });
 });
 
@@ -77,7 +78,7 @@ test('adds a query parameter before the hash', () => {
 // { role, name, text, href? } and is visible when listed for the page's
 // current path; clicking one with `href` moves the page there.
 function fakePlaywright(sites) {
-  const launched = { contexts: 0, closed: false };
+  const launched = { contexts: 0, closed: false, options: [], shots: [], closeups: [] };
   const match = (matcher, value) => (matcher instanceof RegExp ? matcher.test(value || '') : String(value || '').toLowerCase().includes(String(matcher).toLowerCase()));
   function makeLocator(page, pick) {
     const all = () => pick(page.elements());
@@ -86,7 +87,7 @@ function fakePlaywright(sites) {
       click: async () => { if (element.href) page.go(element.href); },
       fill: async () => {},
       scrollIntoViewIfNeeded: async () => {},
-      screenshot: async () => Buffer.from(`element:${page.origin}:${element.name}`),
+      screenshot: async (options) => { launched.shots.push({ kind: 'element', scale: options?.scale }); return Buffer.from(`element:${page.origin}:${element.name}`); },
       evaluate: async () => ({ view: [0, 0, 100, 40], page: [0, 0, 100, 40] }),
     });
     return {
@@ -104,9 +105,15 @@ function fakePlaywright(sites) {
       goto: async (href) => { page.go(href); return { status: () => (sites[page.origin]?.[page.path] ? 200 : 404) }; },
       url: () => `${page.origin}${page.path}`,
       waitForLoadState: async () => {},
-      evaluate: async () => true,
+      evaluate: async () => ({ x: 0, y: 0, k: 1 }),
+      context: () => ({
+        newCDPSession: async () => ({
+          send: async (method, params) => { launched.closeups.push({ method, params, path: page.path, dark: !!page.dark }); return { data: Buffer.from(`closeup:${page.origin}`).toString('base64') }; },
+          detach: async () => {},
+        }),
+      }),
       emulateMedia: async ({ colorScheme }) => { page.dark = colorScheme === 'dark'; },
-      screenshot: async () => Buffer.from(`screen:${page.origin}:${page.path}:${page.dark ? 'dark' : 'light'}:${context.width}`),
+      screenshot: async (options) => { launched.shots.push({ kind: 'screen', scale: options?.scale }); return Buffer.from(`screen:${page.origin}:${page.path}:${page.dark ? 'dark' : 'light'}:${context.width}`); },
       keyboard: { press: async () => {}, type: async () => {} },
       getByRole: (role, { name } = {}) => makeLocator(page, (els) => els.filter((e) => e.role === role && match(name, e.name))),
       getByLabel: (name) => makeLocator(page, (els) => els.filter((e) => e.label && match(name, e.label))),
@@ -124,6 +131,7 @@ function fakePlaywright(sites) {
       launch: async () => ({
         newContext: async (options) => {
           launched.contexts += 1;
+          launched.options.push(options);
           const context = { width: options.viewport.width };
           return { addInitScript: async () => {}, newPage: async () => makePage(context), close: async () => {} };
         },
@@ -133,16 +141,26 @@ function fakePlaywright(sites) {
   };
 }
 
-function fakeControl(context, { answer = () => ({ saved: true }) } = {}) {
+function fakeControl(context, { answer = () => ({ saved: true }), closeups = [], refuse = null } = {}) {
   const saved = [];
+  const kept = [];
   const fetchImpl = async (url, init) => {
     const u = new URL(url);
     if (u.pathname.endsWith('/context')) return { ok: true, status: 200, json: async () => ({ ok: true, context }) };
+    if (u.pathname.endsWith('/closeups')) return { ok: true, status: 200, json: async () => ({ ok: true, result: { closeups } }) };
+    if (u.pathname.endsWith('/closeup')) {
+      kept.push({ ...Object.fromEntries(u.searchParams), body: String(init.body) });
+      return { ok: true, status: 200, json: async () => ({ ok: true, result: { saved: true } }) };
+    }
+    if (refuse) {
+      const code = refuse(Object.fromEntries(u.searchParams));
+      if (code) return { ok: false, status: 400, json: async () => ({ ok: false, code, message: 'refused' }) };
+    }
     const q = Object.fromEntries(u.searchParams);
     saved.push({ ...q, body: String(init.body) });
     return { ok: true, status: 200, json: async () => ({ ok: true, result: answer(q, String(init.body)) }) };
   };
-  return { saved, fetchImpl };
+  return { saved, kept, fetchImpl };
 }
 
 function envFor(stateDir, personas = ['member']) {
@@ -253,6 +271,73 @@ test('a pass leaves to the model a change it cannot be sure of', async (t) => {
   assert.equal(control.saved.length, 0);
 });
 
+// A run taken at device density (services/shots-density.js): each screen is
+// shot in the browser the agent's would be (shots-device.js), its stills at
+// device scale and saved with their density, the screen-size guard's
+// refusal named, and the close-ups Homeroom asks for taken on the after page
+// before its dark shot.
+test('a run at device density is shot as the agent\'s browsers shoot it, close-ups and all', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shots-replay-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const env = { ...envFor(dir), SHOTS_DEVICE_DENSITY: '1' };
+  const story = {
+    ...membersStory,
+    viewports: [{ name: 'desktop', width: 1280, height: 800 }, { name: 'phone', width: 390, height: 844 }],
+  };
+  const pw = fakePlaywright(sites);
+  const closeups = [
+    { change: 'members', screen: 'desktop', part: 1, rect: { x: 10, y: 20, w: 100, h: 40 }, scale: 6, saved: false },
+    { change: 'members', screen: 'desktop', part: 2, rect: { x: 10, y: 20, w: 100, h: 40 }, scale: 6, saved: true },
+    { change: 'other', screen: 'desktop', part: 1, rect: { x: 0, y: 0, w: 10, h: 10 }, scale: 6, saved: false },
+  ];
+  const control = fakeControl(brief([story], { screenBrowsers: { members: { desktop: 'browser_member', phone: 'browser_member_phone' } } }),
+    { closeups });
+  const out = await replayer.replay({ env, playwright: pw, fetchImpl: control.fetchImpl });
+  assert.deepEqual(out.done, ['members']);
+  assert.deepEqual(out.reasons, {});
+  // The desktop browser draws at the desktop density, the phone's is the
+  // device descriptor's, each at the declared size.
+  const device = require('../worker/shots-device');
+  const desktop = pw.launched.options.filter((o) => o.viewport.width === 1280);
+  const phone = pw.launched.options.filter((o) => o.viewport.width === 390);
+  assert.equal(desktop.length, 2);
+  assert.equal(phone.length, 2);
+  for (const o of desktop) assert.deepEqual([o.deviceScaleFactor, o.isMobile, o.viewport], [device.DESKTOP_DENSITY, undefined, { width: 1280, height: 800 }]);
+  for (const o of phone) assert.deepEqual([o.deviceScaleFactor, o.isMobile, o.viewport], [3, true, { width: 390, height: 844 }]);
+  assert.ok(pw.launched.shots.length > 0 && pw.launched.shots.every((shot) => shot.scale === 'device'));
+  // Every still says its density, as the agent's bridge does.
+  assert.ok(control.saved.length > 0 && control.saved.every((s) => s.density === '3'));
+  // The one close-up wanted and not saved, of this change and screen, taken
+  // on the after page in light, before the dark shot.
+  assert.deepEqual(control.kept.map((k) => [k.change, k.screen, k.part]), [['members', 'desktop', '1']]);
+  assert.equal(control.kept[0].body, 'closeup:http://after.test');
+  assert.equal(pw.launched.closeups.length, 1);
+  assert.deepEqual(pw.launched.closeups[0].params.clip, { x: 10, y: 20, width: 100, height: 40, scale: 6 });
+  assert.equal(pw.launched.closeups[0].dark, false);
+
+  // Off, the stills are 1x and no close-up is asked for.
+  const flat = fakePlaywright(sites);
+  const off = fakeControl(brief([membersStory]), { closeups });
+  await replayer.replay({ env: envFor(dir), playwright: flat, fetchImpl: off.fetchImpl });
+  assert.ok(flat.launched.shots.every((shot) => shot.scale === 'css'));
+  assert.ok(off.saved.every((s) => s.density === undefined));
+  assert.equal(off.kept.length, 0);
+  assert.equal(flat.launched.options[0].deviceScaleFactor, undefined);
+
+  // A screen shot the screen-size guard refuses is left to the model, named.
+  const sized = fakeControl(brief([membersStory]), { refuse: (q) => (q.kind === 'screen' ? 'screen_size_mismatch' : null) });
+  const refused = await replayer.replay({ env, playwright: fakePlaywright(sites), fetchImpl: sized.fetchImpl });
+  assert.deepEqual(refused.reasons, { screen_size: 1 });
+});
+
+test('the agent\'s browsers, its bridge and the first pass share one device', () => {
+  for (const file of ['worker/write-shots-mcp-config.js', 'worker/shots-mcp.js', 'worker/shots-replay.js']) {
+    assert.match(read(file), /require\('\.\/shots-device'\)/, file);
+  }
+  assert.match(read('worker/Dockerfile'), /COPY shots-device\.js \/usr\/local\/bin\/shots-device\.js/);
+  assert.doesNotMatch(read('worker/shots-replay.js'), /'iPhone 15'|deviceScaleFactor/);
+});
+
 test('a page that ignores the system mode gets its dark shot by the parameter', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shots-replay-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -269,6 +354,9 @@ test('a page that ignores the system mode gets its dark shot by the parameter', 
   assert.deepEqual(out.done, ['members']);
   // The two in-place ones, then both sides again by the parameter.
   assert.equal(control.saved.filter((s) => s.theme === 'dark').length, 4);
+  // Only the dark shots are taken again: the light stills (and any
+  // close-ups of them) stay the ones first saved.
+  assert.equal(control.saved.filter((s) => s.kind === 'screen' && s.theme !== 'dark').length, 2);
 });
 
 test('a proposal that adds a dark mode keeps its after side\'s dark shot', async (t) => {

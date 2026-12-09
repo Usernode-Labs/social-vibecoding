@@ -13,7 +13,7 @@ const { z } = require('/usr/local/lib/node_modules/zod');
 const fs = require('node:fs');
 const net = require('node:net');
 const path = require('node:path');
-const { hostedAppSlugs } = require('./shots-hosted-origins');
+const { hostedAppSlugs, withShotsAppReachability } = require('./shots-hosted-origins');
 const boundary = require('./shots-boundary');
 const samples = require('./shots-samples');
 
@@ -29,9 +29,8 @@ const shotsDir = String(process.env.SHOTS_DIR || '');
 // A run taken at the screen's own density (write-shots-mcp-config.js): its
 // phone browsers save at 3 device pixels per CSS pixel, its desktop ones at
 // 3 too, and each saved still says so, so Homeroom can keep a 1x copy of it.
-const deviceDensity = process.env.SHOTS_DEVICE_DENSITY === '1';
-const PHONE_DENSITY = 3;
-const DESKTOP_DENSITY = 3;
+const device = require('./shots-device');
+const deviceDensity = device.deviceDensityOn(process.env);
 const PERSONA_DIRS = Object.freeze([
   'member', 'admin', 'full_admin', 'guest', 'invited_member', 'invited_member_listed', 'caught_up_member',
   'newcomer', 'newcomer_waitlist',
@@ -132,7 +131,7 @@ function savedScreenshot(file) {
   return {
     image,
     origin: boundary.screenshotOrigin(path.join(shotsDir, found.dir), name, image),
-    density: deviceDensity ? (isPhoneDir(found.dir) ? PHONE_DENSITY : DESKTOP_DENSITY) : 1,
+    density: device.stillDensity({ phone: isPhoneDir(found.dir), deviceDensity }),
     dir: found.dir,
     name,
   };
@@ -665,7 +664,14 @@ server.registerTool('get_brief', {
     if (!origins?.base || !origins?.head) throw new Error('The brief has no before and after addresses.');
     const eligibleHostedAppSlugs = hostedAppSlugs(process.env.SHOTS_HOSTED_ORIGINS_FILE,
       new URL(origins.base).origin, new URL(origins.head).origin);
-    return resultContent({ ...withoutReplayed(withTwins(context)), eligibleHostedAppSlugs });
+    const brief = withoutReplayed(withTwins(context));
+    return resultContent({
+      ...brief,
+      ...(Array.isArray(brief?.declaredChanges)
+        ? { declaredChanges: withShotsAppReachability(brief.declaredChanges, eligibleHostedAppSlugs) }
+        : {}),
+      eligibleHostedAppSlugs,
+    });
   } catch (error) { return toolError(error); }
 });
 

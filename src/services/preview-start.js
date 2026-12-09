@@ -27,6 +27,7 @@
 // carries `startPath` to Try it (AppView.swapToStaging).
 
 const testingNotes = require('./testing-notes');
+const shotsAppRef = require('./shots-app-ref');
 
 const ROOT = '/';
 
@@ -44,6 +45,9 @@ function declaredStartPath(shotsDetail) {
     const path = story && typeof story === 'object' && story.intent
       ? story.intent.startPath
       : null;
+    // `/app/@shots-app` names the shots run's own app, which a preview does
+    // not have: it says nothing about where Try it should open (#7525).
+    if (shotsAppRef.namesShotsApp(path)) continue;
     const valid = testingNotes.validatePath(path);
     if (valid && valid !== ROOT) return valid;
   }
@@ -60,6 +64,7 @@ function startPathFor(session) {
   const declared = declaredStartPath(session && session.shots_detail);
   if (declared) return declared;
   const tested = testingNotes.validatePath(session ? session.testing_path : null);
+  if (shotsAppRef.namesShotsApp(tested)) return null;
   return tested && tested !== ROOT ? tested : null;
 }
 

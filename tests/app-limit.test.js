@@ -7,13 +7,16 @@
 // asked for something no admin could do. The limit is now stored in
 // platform_settings and edited in Admin → Limits. Pinned here:
 //
-//   1. The precedence: MAX_APPS <= 0 is an absolute off switch (evidence
-//      runtimes rely on it over a cloned production setting), then the
-//      admin's setting, then MAX_APPS.
-//   2. The read is cached per pool, invalidated by a write, and fails safe
-//      to MAX_APPS.
-//   3. GET/PUT /api/admin/app-limit: validation, the 409 when the deploy
-//      switched the cap off, and the audit columns.
+//   1. MAX_APPS <= 0 is an absolute off switch (evidence runtimes rely on
+//      it over a cloned production setting), ahead of the admin's setting.
+//   2. adminPayload says what is in force and where it comes from.
+//   3. PUT /api/admin/app-limit is a 409 when the deploy switched the cap
+//      off.
+//
+// What the app limit shares with the session limit (the precedence of the
+// setting over MAX_APPS, the cache and its fail-safe, validate() and set(),
+// and the GET/PUT round trip, validation and view-only gate) is pinned once
+// for both in tests/admin-limit-setting-contract.test.js.
 //   4. Every reader resolves the cap through effective() — no route reads
 //      config.maxApps for it any more.
 //   5. The console card.
@@ -70,14 +73,7 @@ function makeStore({ setting = null, live = 12, failReads = false } = {}) {
 
 const appLimit = require('../src/services/app-limit');
 
-// ─── 1. Precedence ──────────────────────────────────────────────────────
-
-test('the admin setting wins over MAX_APPS; with none stored, MAX_APPS applies', async () => {
-  assert.equal(await appLimit.effective(makeStore({ setting: 80 }), { maxApps: 50 }), 80);
-  assert.equal(await appLimit.effective(makeStore({ setting: 20 }), { maxApps: 50 }), 20,
-    'a setting below MAX_APPS is honoured too: it is a setting, not a raise-only floor');
-  assert.equal(await appLimit.effective(makeStore(), { maxApps: 50 }), 50);
-});
+// ─── 1. The off switch ──────────────────────────────────────────────────
 
 test('MAX_APPS <= 0 switches the cap off, the stored setting included, without reading it', async () => {
   // Evidence runtimes set MAX_APPS=0 over a database cloned from production;
@@ -89,50 +85,7 @@ test('MAX_APPS <= 0 switches the cap off, the stored setting included, without r
   }
 });
 
-test('a stored value that is not a usable limit is ignored', async () => {
-  for (const bad of ['0', '-3', 'abc', '', '100001']) {
-    assert.equal(await appLimit.effective(makeStore({ setting: bad }), { maxApps: 50 }), 50, bad);
-  }
-});
-
-// ─── 2. Cache and failure ───────────────────────────────────────────────
-
-test('the read is cached per pool and a write invalidates it', async () => {
-  const store = makeStore({ setting: 80 });
-  const config = { maxApps: 50 };
-  assert.equal(await appLimit.effective(store, config), 80);
-  store.state.setting = 90; // someone else's write, not through set()
-  assert.equal(await appLimit.effective(store, config), 80, 'cached within the TTL');
-  await appLimit.set(store, { value: 100, actorId: 1 });
-  assert.equal(await appLimit.effective(store, config), 100, 'set() invalidates this pool');
-  // A different pool never sees this one's cache.
-  assert.equal(await appLimit.effective(makeStore({ setting: 7 }), config), 7);
-  assert.equal(appLimit.CACHE_TTL_MS, 10 * 1000);
-});
-
-test('an unreadable setting falls back to MAX_APPS rather than dropping the cap', async () => {
-  assert.equal(await appLimit.effective(makeStore({ setting: 80, failReads: true }), { maxApps: 50 }), 50);
-});
-
-test('validate accepts a whole number from 1 to the ceiling, or null to clear', () => {
-  assert.equal(appLimit.validate(null), null);
-  assert.equal(appLimit.validate(1), null);
-  assert.equal(appLimit.validate(appLimit.MAX_SETTING), null);
-  for (const bad of [0, -1, 1.5, '80', undefined, NaN, appLimit.MAX_SETTING + 1, {}]) {
-    assert.equal(typeof appLimit.validate(bad), 'string', String(bad));
-  }
-});
-
-test('set() upserts with the actor, and null deletes the row', async () => {
-  const store = makeStore();
-  await appLimit.set(store, { value: 75, actorId: 1 });
-  const insert = store.state.queries.find((q) => /INSERT INTO platform_settings/.test(q.sql));
-  assert.deepEqual(insert.params, ['max_apps', '75', 1]);
-  assert.match(insert.sql, /ON CONFLICT \(key\) DO UPDATE/);
-  assert.match(insert.sql, /updated_by = EXCLUDED\.updated_by/);
-  await appLimit.set(store, { value: null, actorId: 1 });
-  assert.equal(store.state.setting, null);
-});
+// ─── 2. The payload ─────────────────────────────────────────────────────
 
 test('adminPayload says what is in force and where it comes from', async () => {
   const config = { maxApps: 50 };
@@ -150,7 +103,7 @@ test('adminPayload says what is in force and where it comes from', async () => {
   assert.equal(off.setting, null);
 });
 
-// ─── 3. The admin routes ────────────────────────────────────────────────
+// ─── 3. The admin route's own refusal ───────────────────────────────────
 
 async function mount(store, user, config = { jwtSecret: 'test', maxApps: 50 }) {
   const poolMod = require('../src/db/pool');
@@ -177,49 +130,11 @@ async function mount(store, user, config = { jwtSecret: 'test', maxApps: 50 }) {
 }
 
 const FULL_ADMIN = { id: 1, username: 'root', isAdmin: true, canAdminWrite: true };
-const VIEW_ADMIN = { id: 2, username: 'viewer', isAdmin: true, canAdminWrite: false, adminReadonly: true };
 
-test('PUT stores the limit, GET reads it back, and null goes back to MAX_APPS', async () => {
-  const store = makeStore({ live: 49 });
-  const { call, close } = await mount(store, FULL_ADMIN);
-  try {
-    let res = await call('GET');
-    assert.equal(res.status, 200);
-    assert.equal(res.body.limit, 50);
-    assert.equal(res.body.source, 'default');
-    assert.equal(res.body.used, 49);
-
-    res = await call('PUT', { limit: 100 });
-    assert.equal(res.status, 200);
-    assert.equal(res.body.limit, 100);
-    assert.equal(res.body.source, 'admin');
-    assert.equal(res.body.setting.updatedBy, 'root', 'the audit trail names who set it');
-
-    res = await call('PUT', { limit: null });
-    assert.equal(res.status, 200);
-    assert.equal(res.body.limit, 50);
-    assert.equal(res.body.source, 'default');
-  } finally {
-    close();
-  }
-});
-
-test('PUT refuses a bad value, a missing field, and a deploy that switched the cap off', async () => {
-  const store = makeStore();
-  const { call, close } = await mount(store, FULL_ADMIN);
-  try {
-    for (const bad of [0, -5, 2.5, '100', appLimit.MAX_SETTING + 1]) {
-      const res = await call('PUT', { limit: bad });
-      assert.equal(res.status, 400, JSON.stringify(bad));
-      assert.match(res.body.error, /app limit/i);
-    }
-    const missing = await call('PUT', {});
-    assert.equal(missing.status, 400);
-    assert.ok(!store.state.queries.some((q) => /INSERT INTO platform_settings/.test(q.sql)),
-      'nothing was written');
-  } finally {
-    close();
-  }
+// A bad value and a missing field are the contract's
+// (tests/admin-limit-setting-contract.test.js); this refusal is the app
+// cap's alone.
+test('PUT refuses a limit when the deploy switched the cap off', async () => {
   const off = await mount(makeStore(), FULL_ADMIN, { jwtSecret: 'test', maxApps: 0 });
   try {
     const res = await off.call('PUT', { limit: 100 });
@@ -228,21 +143,6 @@ test('PUT refuses a bad value, a missing field, and a deploy that switched the c
   } finally {
     off.close();
   }
-});
-
-test('a view-only admin can read the limit but not change it', async () => {
-  const store = makeStore();
-  const { call, close } = await mount(store, VIEW_ADMIN);
-  try {
-    assert.equal((await call('GET')).status, 200);
-    const res = await call('PUT', { limit: 100 });
-    assert.equal(res.status, 403);
-    assert.equal(store.state.setting, null);
-  } finally {
-    close();
-  }
-  const src = read('src/routes/admin.js');
-  assert.match(src, /router\.put\('\/api\/admin\/app-limit', requireAdminWrite,/);
 });
 
 // ─── 4. Every reader goes through effective() ───────────────────────────

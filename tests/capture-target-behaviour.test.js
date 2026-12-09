@@ -15,10 +15,17 @@
 // the browser it is handed, so the navigation count, the screencast calls and
 // the emitted frames are all observable without a real renderer.
 //
+// Time is simulated (tests/lib/simulated-clock.js): captureTarget's settle
+// and hold waits are setTimeout calls, so they run on the mocked clock and
+// the file no longer spends ~21 s sleeping through them.
+//
 // Run with: node --test tests/capture-target-behaviour.test.js
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { useSimulatedClock } = require('./lib/simulated-clock');
+
+useSimulatedClock();
 
 const { captureTarget, setFrameSink } = require('../capture/capture');
 

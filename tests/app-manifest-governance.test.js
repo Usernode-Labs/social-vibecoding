@@ -5,6 +5,13 @@
 // reconcileAppGovernance / applyGovernanceChange pair. Mirrors
 // tests/app-manifest-visibility.test.js.
 //
+// The rules all three settings blocks share (absent / null / no dapp.json /
+// unparseable dapp.json and a wrong-shaped block resolve to a present null;
+// for governance and visibility, reconcile is a no-op without the block or
+// without the app row) run once per block in
+// tests/app-manifest-block-contract.test.js; this file keeps what is
+// particular to this block.
+//
 // Run with: node --test tests/app-manifest-governance.test.js
 
 const { test } = require('node:test');
@@ -39,12 +46,6 @@ test('valid governance block passes through', () => {
   });
 });
 
-test('absent block resolves to null (also: no dapp.json, unparseable dapp.json)', () => {
-  withManifest({ secrets: [] }, (m) => assert.equal(m.governance, null));
-  withManifest(null, (m) => assert.equal(m.governance, null));
-  withManifest('{not json', (m) => assert.equal(m.governance, null));
-});
-
 test('partial block: absent axis stays null', () => {
   withManifest({ governance: { approvers: 'invited' } }, (m) => {
     assert.deepEqual(m.governance, { approvers: 'invited', approvals: null });
@@ -68,12 +69,6 @@ test('invalid values drop to null per axis', () => {
   withManifest({ governance: { approvers: 42, approvals: 'weekly' } }, (m) => {
     assert.equal(m.governance, null, 'both-bad resolves to null');
   });
-});
-
-test('non-object block resolves to null', () => {
-  withManifest({ governance: 'invited' }, (m) => assert.equal(m.governance, null));
-  withManifest({ governance: ['invited'] }, (m) => assert.equal(m.governance, null));
-  withManifest({ governance: 7 }, (m) => assert.equal(m.governance, null));
 });
 
 test('describeGovernance matches the platform wording', () => {
@@ -117,14 +112,6 @@ function mockPool(appRow, { members = [], createdBy = null, approversFrom = null
 
 const updates = (pool) =>
   pool.calls.filter((c) => /UPDATE apps SET approver_policy/.test(c.sql));
-
-test('reconcile: manifest without governance is a no-op', async () => {
-  const pool = mockPool({ id: 1, slug: 'a', approver_policy: 'anyone', approvals_required: null });
-  assert.equal(await appManifest.reconcileAppGovernance(pool, { id: 1 }, { governance: null }), false);
-  assert.equal(await appManifest.reconcileAppGovernance(pool, { id: 1 }, {}), false);
-  assert.equal(await appManifest.reconcileAppGovernance(pool, { id: 1 }, null), false);
-  assert.equal(pool.calls.length, 0, 'should not even hit the DB');
-});
 
 test('reconcile: equal settings are a no-op', async () => {
   const pool = mockPool({ id: 1, slug: 'a', approver_policy: 'invited', approvals_required: 1 });
@@ -206,11 +193,4 @@ test('reconcile: self-hosted apps are NOT skipped (unlike visibility)', async ()
     { governance: { approvers: 'invited', approvals: 1 } });
   assert.equal(changed, true);
   assert.deepEqual(updates(pool)[0].params, ['invited', 1, 10]);
-});
-
-test('reconcile: vanished app row is a no-op', async () => {
-  const pool = mockPool(null);
-  const changed = await appManifest.reconcileAppGovernance(pool, { id: 9 },
-    { governance: { approvers: 'invited', approvals: 1 } });
-  assert.equal(changed, false);
 });

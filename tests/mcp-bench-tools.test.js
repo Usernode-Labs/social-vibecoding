@@ -4,8 +4,10 @@
 // judge the Homeroom bot benchmark. Admin-only three times over (registered
 // only for a full admin, refused in the handler, refused by the route, which
 // tests/bench-grading-postgres.test.js covers); scope-guarded before any
-// call; and everything an item carries that people or models wrote comes
-// back inside the untrusted envelope.
+// call (the first two and the scopes, for the grading tools and the run
+// tools alike, are held by tests/mcp-admin-tools-contract.test.js); and
+// everything an item carries that people or models wrote comes back inside
+// the untrusted envelope.
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -13,7 +15,7 @@ const assert = require('node:assert/strict');
 const tools = require('../src/services/mcp-tools');
 const { READ_SCOPE, WRITE_SCOPE } = require('../src/services/mcp-connect-constants');
 
-const BENCH = ['list_bench_grading_queue', 'get_bench_item', 'submit_bench_grade', 'label_bench_task'];
+// The tool lists are in tests/mcp-admin-tools-contract.test.js (TARGETS).
 
 function register({ user, scopes = [READ_SCOPE, WRITE_SCOPE], imageInput }) {
   const specs = new Map();
@@ -42,35 +44,10 @@ function stubFetch(t, respond) {
 
 const ADMIN = { id: 1, username: 'evan', isAdmin: true, canAdminWrite: true };
 
-test('only a full admin\'s connector has the benchmark tools at all', () => {
-  for (const user of [{ id: 2, username: 'ann' }, { id: 3, username: 'viewer', isAdmin: true, canAdminWrite: false }]) {
-    const { specs } = register({ user });
-    for (const name of BENCH) assert.ok(!specs.has(name), `${name} is not offered to ${user.username}`);
-    assert.ok(specs.has('list_apps'), 'everything else is as it was');
-  }
-  const { specs } = register({ user: { ...ADMIN } });
-  for (const name of BENCH) assert.ok(specs.has(name), `${name} is offered to a full admin`);
-  assert.ok(specs.get('list_bench_grading_queue').annotations.readOnlyHint);
-  assert.ok(specs.get('get_bench_item').annotations.readOnlyHint);
-  assert.equal(specs.get('submit_bench_grade').annotations.readOnlyHint, false);
-  assert.equal(specs.get('label_bench_task').annotations.readOnlyHint, false);
-});
-
-test('a handler refuses before any call when the user is no longer a full admin, or the scope is missing', async (t) => {
-  const calls = stubFetch(t, () => ({ body: {} }));
-  const user = { ...ADMIN };
-  const { handlers } = register({ user });
-  user.canAdminWrite = false;
-  for (const name of BENCH) {
-    // eslint-disable-next-line no-await-in-loop
-    const out = await handlers.get(name)({ itemId: 'abcdefgh12345678', verdict: 'pass', critique: 'x'.repeat(30) });
-    assert.equal(out.structuredContent.code, 'admin_only', name);
-  }
-  const readOnly = register({ user: { ...ADMIN }, scopes: [READ_SCOPE] });
-  const refused = await readOnly.handlers.get('submit_bench_grade')({ itemId: 'abcdefgh12345678', verdict: 'pass', critique: 'x'.repeat(30) });
-  assert.equal(refused.structuredContent.code, 'insufficient_scope');
-  assert.equal(calls.length, 0, 'nothing reached the platform');
-});
+// Who is offered the grading tools and the run tools is held with every
+// other admin-only group's in
+// tests/mcp-admin-tools-contract.test.js: offered only to a full admin, reads
+// read-only and writes acting, and every handler refusing before any call.
 
 // One run's items, as soon as it ends: the queue mixes every run's waiting
 // items, so judging run 196 meant grading 53 of earlier runs' first.
@@ -258,23 +235,10 @@ test('label_bench_task carries a DM task\'s written answer as dmAnswer; an over-
 // run's results are aggregates only, because the same session grades blind
 // items.
 
-const RUN_TOOLS = ['list_bench_runs', 'get_bench_run', 'launch_bench_run', 'cancel_bench_run', 'regrade_bench_run'];
 const LAUNCH = { suiteId: 3, models: ['z-ai/glm-5.3-flash'], stages: ['triage'], repeats: 2, capUsd: 20 };
 
-test('the run tools are a full admin\'s only; launch, cancel and regrade are writes; the cap has no default', () => {
-  for (const user of [{ id: 2, username: 'ann' }, { id: 3, username: 'viewer', isAdmin: true, canAdminWrite: false }]) {
-    const { specs } = register({ user });
-    for (const name of RUN_TOOLS) assert.ok(!specs.has(name), `${name} is not offered to ${user.username}`);
-  }
+test('the run tools\' cap has no default, and their limits are the lane\'s own', () => {
   const { specs } = register({ user: { ...ADMIN } });
-  for (const name of RUN_TOOLS) assert.ok(specs.has(name), `${name} is offered to a full admin`);
-  assert.ok(specs.get('list_bench_runs').annotations.readOnlyHint);
-  assert.ok(specs.get('get_bench_run').annotations.readOnlyHint);
-  assert.equal(specs.get('launch_bench_run').annotations.readOnlyHint, false);
-  assert.equal(specs.get('cancel_bench_run').annotations.readOnlyHint, false);
-  assert.equal(specs.get('regrade_bench_run').annotations.readOnlyHint, false);
-  for (const name of ['launch_bench_run', 'cancel_bench_run', 'regrade_bench_run']) assert.ok(tools.ACTING_TOOLS.includes(name), `${name} acts`);
-
   const input = specs.get('launch_bench_run').inputSchema;
   assert.equal(input.capUsd.isOptional(), false, 'capUsd is required');
   assert.equal(input.capUsd.safeParse(undefined).success, false);
@@ -302,31 +266,6 @@ test('the run tools are a full admin\'s only; launch, cancel and regrade are wri
   const report = require('../src/services/bench/report');
   assert.deepEqual(specs.get('get_bench_run').inputSchema.slice.unwrap().options, [...report.CONNECTOR_SLICE_KEYS]);
   assert.ok(!report.CONNECTOR_SLICE_KEYS.includes('app_slug'));
-});
-
-test('the run tools refuse before any call: a user no longer a full admin, or a write without the write scope', async (t) => {
-  const calls = stubFetch(t, () => ({ body: {} }));
-  const user = { ...ADMIN };
-  const { handlers } = register({ user });
-  user.canAdminWrite = false;
-  for (const name of RUN_TOOLS) {
-    // eslint-disable-next-line no-await-in-loop
-    const out = await handlers.get(name)({ runId: 4, ...LAUNCH });
-    assert.equal(out.structuredContent.code, 'admin_only', name);
-  }
-  const readOnly = register({ user: { ...ADMIN }, scopes: [READ_SCOPE] });
-  for (const name of ['launch_bench_run', 'cancel_bench_run', 'regrade_bench_run']) {
-    // eslint-disable-next-line no-await-in-loop
-    const out = await readOnly.handlers.get(name)({ runId: 4, ...LAUNCH });
-    assert.equal(out.structuredContent.code, 'insufficient_scope', name);
-  }
-  const noRead = register({ user: { ...ADMIN }, scopes: [] });
-  for (const name of ['list_bench_runs', 'get_bench_run']) {
-    // eslint-disable-next-line no-await-in-loop
-    const out = await noRead.handlers.get(name)({ runId: 4 });
-    assert.equal(out.structuredContent.code, 'insufficient_scope', name);
-  }
-  assert.equal(calls.length, 0, 'nothing reached the platform');
 });
 
 test('list_bench_runs: progress from the status counts, and suite names, notes and usernames inside the envelope', async (t) => {
