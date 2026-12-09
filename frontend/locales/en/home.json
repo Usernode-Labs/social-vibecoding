@@ -1121,19 +1121,11 @@
   },
   "open.heading": {
     "text": "Discover more apps",
-    "description": "Heading of the section of public communities at the foot of Home, signed in and signed out, over the kind chips, the Featured row of picture cards and the More apps grid. It read 'Open apps' before."
+    "description": "Heading of the section of public communities at the foot of Home, signed in and signed out, over the kind chips, Featured's rows of picture cards and the More apps grid. It read 'Open apps' before."
   },
   "open.sort.week": {
     "text": "Most built this week",
     "description": "One choice of the sort menu in Home's Open apps section (version H, the signed-in Home's directory of public communities): the communities with the most changes that went live in the last seven days first."
-  },
-  "open.prev": {
-    "text": "Earlier featured apps",
-    "description": "Screen-reader label of the left arrow in Home's Open apps section (version H, the signed-in Home's directory of public communities)'s heading, which moves the Featured row back."
-  },
-  "open.next": {
-    "text": "More featured apps",
-    "description": "Screen-reader label of the right arrow in Home's Open apps section (version H, the signed-in Home's directory of public communities)'s heading, which moves the Featured row on."
   },
   "open.liveWeek_one": {
     "text": "{{n}} change live this week",
@@ -1153,7 +1145,7 @@
   },
   "open.more": {
     "text": "More apps",
-    "description": "Small heading over the list in Home's Open apps section (version H, the signed-in Home's directory of public communities), under the Featured row, when no kind is chosen and nothing is searched."
+    "description": "Small heading over the list in Home's Open apps section (version H, the signed-in Home's directory of public communities), under Featured, when no kind is chosen and nothing is searched."
   },
   "open.results": {
     "text": "Results for “{{query}}”",

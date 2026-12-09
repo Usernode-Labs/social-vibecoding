@@ -107,21 +107,25 @@ function bodyOf(block, selector) {
   return null;
 }
 
-test('the Discover heading wraps its sort on a phone instead of cutting it (#7539)', () => {
-  const blocks = narrowBlocks();
-  const wrap = blocks.find((block) => block.includes('#home-screen #home-join-section > .home-area-label {'));
-  assert.ok(wrap, 'a max-width: 767.98px block sets the Discover heading row');
+test('More apps\' head wraps its count and sort on a phone instead of cutting them (#7539)', () => {
+  // The sort moved from the section's heading to More apps' head on 9 Dec
+  // 2026, with the count: the head wraps at every width, and its tools keep
+  // their size at the line's end.
+  const ruleOf = (selector) => (CSS.match(new RegExp(`\\n${selector.replace(/\./g, '\\.')} \\{([^{}]*)\\}`)) || [])[1];
+  const head = ruleOf('.home-h-listhead');
+  assert.ok(head, 'the list head is drawn');
+  assert.match(head, /flex-wrap:\s*wrap/, 'the head wraps');
 
-  const label = bodyOf(wrap, '#home-join-section > .home-area-label');
-  assert.ok(label, 'the heading row is drawn');
-  assert.match(label, /flex-wrap:\s*wrap/, 'the heading row wraps');
-
-  const tools = bodyOf(wrap, '.home-h-tools');
-  assert.ok(tools, 'the sort tools are drawn');
+  const tools = ruleOf('.home-h-listtools');
+  assert.ok(tools, 'the count and the sort are drawn');
   assert.match(tools, /flex:\s*none/, 'the sort keeps its size');
-  assert.match(tools, /margin-inline-start:\s*auto/, 'the sort sits at the heading line\'s end');
+  assert.match(tools, /margin-inline-start:\s*auto/, 'the sort sits at the line\'s end');
+  assert.match(SOURCE, /<span className="home-h-listtools">\s+<span className="home-h-range" data-home-h-range="">\{range\}<\/span>\s+\{list\.length > 1 \? sortMenu : null\}/);
 
-  const heading = bodyOf(wrap, '> span:first-child');
+  const blocks = narrowBlocks();
+  const narrow = blocks.find((block) => block.includes('#home-screen #home-join-section > .home-area-label > span:first-child'));
+  assert.ok(narrow, 'a max-width: 767.98px block sets the Discover heading');
+  const heading = bodyOf(narrow, '> span:first-child');
   assert.ok(heading, 'the heading words are drawn');
   assert.match(heading, /font-size:\s*1\.6875rem/, 'the phone heading matches the signed-out Home');
 
@@ -129,11 +133,11 @@ test('the Discover heading wraps its sort on a phone instead of cutting it (#753
   for (const rule of CSS.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     const selector = rule[1];
     if (!/#home-screen/.test(selector)) continue;
-    if (!/(\.home-h-tools|\[data-home-join-sort-box\])/.test(selector)) continue;
+    if (!/(\.home-h-listtools|\[data-home-join-sort-box\])/.test(selector)) continue;
     const body = rule[2];
     assert.doesNotMatch(body, /display:\s*none/, `the sort is never hidden: ${selector.trim()}`);
     const shrink = body.match(/flex-shrink:\s*(\d+(?:\.\d+)?)/);
     assert.ok(!shrink || Number(shrink[1]) === 0, `the sort is never squeezed: ${selector.trim()}`);
-    assert.doesNotMatch(body, /flex:\s*[1-9]/, `the sort never grows over the heading: ${selector.trim()}`);
+    assert.doesNotMatch(body, /flex:\s*[1-9]/, `the sort never grows over the label: ${selector.trim()}`);
   }
 });

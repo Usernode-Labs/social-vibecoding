@@ -373,7 +373,7 @@ is no replay plan to write and nothing to verify locally.
   #6361).** Its sections are **Pinned apps** (`app_favorites`: a tile opens
   the app; hidden until the first pin), Challenges as a sideways row, then
   **Open apps** (the public directory, version H: **Featured**, what an
-  admin featured, as a sideways row, then More apps a page at a time,
+  admin featured, as rows on the page, then More apps a page at a time,
   `features/home/open-apps.tsx`, which the signed-out Home draws too; the
   Communities page still draws it as Communities to join, `features/home/communities-to-join.tsx`). Home lists none of the
   communities you are in; its search still finds them
@@ -955,14 +955,18 @@ carry most of them.
   dot grain, its section labels as Source Serif headings in sentence case
   (Home is the other exception to "a label over a card is small caps"),
   white cards on the cream, the sun pill for New project, and at its foot
-  **Open apps** (`features/home/open-apps.tsx`): the kind chips, a sideways
-  Featured row of picture cards with arrows, More apps as a sheet of rows
-  (two across from 768px) eight to a page with "1–8 of N" and page numbers,
-  Build a new app as its last row, and from 1024px Most active this week and
-  the month's figures beside it (the directory's own `month`), then the
-  footer (`home-footer.tsx`). A card's live line is words ("3 changes live
-  this week") behind H's green dot, which stays still (asked for on 7 Dec
-  2026). One block of `public/css/app.css` ("THE
+  **Open apps** (`features/home/open-apps.tsx`): the kind chips, Featured as
+  rows of picture cards on the page (9 Dec 2026: every featured app in view,
+  its first row larger, three on a laptop and one on a phone, and the rest
+  in the card grid under it; a sideways row with arrows before, which
+  showed four of ten), More apps as a grid of the same card (four across
+  where four fit, two on a phone) eight to a page, with "1–8 of N" and the
+  sort on its own head and page numbers under it, and on the signed-out Home
+  from 1024px Most active this week and the month's figures beside it (the
+  directory's own `month`), then the footer (`home-footer.tsx`). A card's
+  week is words at its foot ("3 changes live this week"). Do not bring the
+  sideways row back, or draw a featured app with a card of its own. One
+  block of `public/css/app.css` ("THE
   SIGNED-IN HOME, VERSION H") draws it from `--home-h-*` tokens, in light
   and dark. The Communities page keeps Communities to join until
   its own turn; the signed-out Home wears version H too (above). From 768px the top bar is version H's full-width
