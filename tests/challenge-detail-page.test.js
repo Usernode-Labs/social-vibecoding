@@ -588,3 +588,44 @@ test('#7329: an app row is a button that opens the app, with its own words', () 
   assert.match(render({ ...VIEW, items: { state: 'ready', kind: 'apps', weekly: true, rows: [] } }),
     /No apps have been picked for this week yet\./);
 });
+
+// ── #7394: which app time counts on a Not started Use apps challenge ─────
+
+const USE_APPS_CHALLENGE = {
+  id: 11, card_preview: { goal: 'Use apps for 10 minutes' },
+  counted_by: { measure: 'USE_APPS_MINUTES', target: 10 },
+};
+
+test('#7394: a Not started Use apps challenge says which app time counts', () => {
+  const pane = loadItemsController();
+  pane._detailChallenge = USE_APPS_CHALLENGE;
+  const view = pane.detailView();
+  assert.equal(view.state, 'new');
+  assert.equal(view.useAppsNote, message('leaderboard:challenges.useApps.note'));
+  assert.match(view.useAppsNote, /open in front of you counts/);
+});
+
+test('#7394: the note goes once the challenge is Started or Done, and on any other challenge', () => {
+  const pane = loadItemsController();
+  pane._detailChallenge = { ...USE_APPS_CHALLENGE, completed: true };
+  assert.notEqual(pane.detailView().state, 'new');
+  assert.equal(pane.detailView().useAppsNote, null, 'Done');
+  pane._detailChallenge = { ...USE_APPS_CHALLENGE, progress: { current: 1, target: 1 }, points_earned: 50 };
+  assert.notEqual(pane.detailView().state, 'new');
+  assert.equal(pane.detailView().useAppsNote, null, 'Started');
+  pane._detailChallenge = { id: 9, card_preview: { goal: 'Try apps' }, counted_by: { measure: 'TRY_APPS', target: 3 } };
+  assert.equal(pane.detailView().useAppsNote, null, 'another measure');
+  pane._detailChallenge = { id: 12, card_preview: { goal: 'Use apps' } };
+  assert.equal(pane.detailView().useAppsNote, null, 'no counted_by');
+});
+
+test('#7394: the page draws the note right under the count line, in the same grey', () => {
+  const scoring = 'Progress is counted every 10 minutes.';
+  const note = message('leaderboard:challenges.useApps.note');
+  const html = render({ ...VIEW, state: 'new', scoringNote: scoring, useAppsNote: note });
+  const a = html.indexOf('data-challenge-scoring');
+  const b = html.indexOf('data-challenge-use-apps');
+  assert.ok(a > -1 && b > a, 'the count line first, then the note');
+  assert.match(html, /<p class="([^"]+)" data-challenge-scoring="true">[^<]*<\/p><p class="\1" data-challenge-use-apps="true">/);
+  assert.doesNotMatch(render(VIEW), /data-challenge-use-apps/, 'no note, no line');
+});

@@ -1515,6 +1515,13 @@ const TopochainChallenges = {
     return !!(by && by.measure === 'TRY_FEATURED_APPS');
   },
 
+  // #7394: whether the page is a "Use apps for N minutes" challenge, counted
+  // by time spent in other people's apps.
+  _isUseAppsMinutes(c) {
+    const by = c && c.counted_by;
+    return !!(by && by.measure === 'USE_APPS_MINUTES');
+  },
+
   // Whether a list row is scored by connected accounts ("Connect X and
   // GitHub"): the server's `counted_by` names the rule's measure, the same
   // key _isInvites keys on.
@@ -1965,6 +1972,15 @@ const TopochainChallenges = {
       // runs and when the next one is due — or that it is due now, so recent
       // progress may not show yet. Null on a challenge counted on the spot.
       scoringNote: TopochainChallenges._scoringNoteOf(challenge),
+      // #7394: while a Use apps challenge is Not started, which time in apps
+      // counts. The scorer adds up only foreground, active seconds in apps
+      // the viewer did not make (app-activity.js, USE_APPS_MINUTES_SQL) and
+      // credits nothing until they reach the goal, so a rail that never moves
+      // after minutes of a hidden or idle app is explained. Gone once Started
+      // or Done.
+      useAppsNote: TopochainChallenges._isUseAppsMinutes(challenge) && rail.state === 'new'
+        ? PlatformI18n.t('leaderboard:challenges.useApps.note')
+        : null,
       // The same artwork as the card's tile, for the page's well.
       illustration: TopochainChallenges._illustrationOf(cp),
       illustrationTone: TopochainChallenges._illustrationToneOf(cp),
