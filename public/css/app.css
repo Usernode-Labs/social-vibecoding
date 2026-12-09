@@ -39219,8 +39219,12 @@ html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][d
 }
 /* The one blue in a head: a number that asks for you. */
 html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .board-card[data-owe] .board-card-head > .board-card-n { color: var(--ws-ask-ink); }
+/* The tag also says when your last visit was ("2 new since 9:40",
+   ../list/task-cards.tsx `since`): no line is drawn between the new rows
+   and the rest, which was the strongest divider in the panel. It gives way
+   before the section's name does where the panel is narrow. */
 html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .board-card-head .board-card-badge {
-  order: 3; flex: none; height: auto; min-height: 0; margin-inline-start: 4px; padding: 0; border-radius: 0;
+  order: 3; flex: 0 100 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; height: auto; min-height: 0; margin-inline-start: 4px; padding: 0; border-radius: 0;
   background: none; box-shadow: none;
   font-size: 0.71875rem; line-height: 1rem; font-weight: 600; color: var(--ws-ask-ink);
 }
@@ -39284,7 +39288,6 @@ html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][d
 html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-line] > [data-ai-dot] {
   position: static; order: 9; flex: none; width: 6px; height: 6px; margin: 0; transform: none; background: var(--ws-ask-ink);
 }
-html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-new-line] { padding: 4px 8px 4px 38px; }
 html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-group-more] {
   justify-content: flex-start; width: auto; min-height: 30px; margin: 0; padding: 0 8px 0 38px; border-radius: 8px;
   background: none; font-size: 0.78125rem; font-weight: 600; color: var(--one-ink-2); text-decoration: none;
@@ -39346,6 +39349,12 @@ html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="lis
 }
 html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-private-thread :is([data-thread-page-post], [data-thread-page-replies]) { border-radius: 0; }
 html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-request .messages-composer.messages-composer-thread { border-radius: 0 0 var(--ws-kard-r) var(--ws-kard-r); }
+/* With no replies there is no replies card over the box, so the box is the
+   whole card and round on all four corners, as the platform draws it (THE
+   FOOT, "With no replies a request's card is not drawn"). The rule above
+   outranks the platform's, so it is said again here; the next step, drawn
+   again under the replies, is that card's top when it is there. */
+html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(#gc-thread-messages:empty):not(:has(#gc-thread-next:not(:empty))) .dev-request-sheet > .messages-composer.messages-composer-thread { border-radius: var(--ws-kard-r); }
 
 /* A PUBLIC THREAD (a request, a change, a decision) is a page of three
    cards that scrolls whole: the thread itself (its head joined to what it

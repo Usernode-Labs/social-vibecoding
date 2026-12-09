@@ -170,3 +170,37 @@ test('the list is quiet: a section is a line, and a row says its number and when
   assert.ok(block.includes(`${W} #dev-board-list [data-ai-line] > .one-tag[data-state-tag="needs"] { color: var(--ws-ask-ink); }`), 'and on a row, the ask');
   assert.ok(block.includes(`${W} #dev-board-list [data-ai-row] [data-ai-line][data-ai-lit] { background: var(--lit-tint); }`), 'the open thread\'s row is lit, as where you are');
 });
+
+test('no rule is drawn between the new rows and the rest: the section\'s tag says since when', () => {
+  // The line was a 1.5px accent rule across the panel, stronger than the
+  // sections' own names. The list draws none (tests/workshop-new-since.test.js
+  // holds the wiring), so the block styles none, and the tag, longer now
+  // ("2 new since 9:40"), gives way before the section's name does.
+  assert.ok(!block.includes('[data-ai-new-line]'), 'no rule for a line the list does not draw');
+  const W = `html:root body #dev-body #dev-workshop#dev-workshop ${LIST}`;
+  const tag = rules(`${W} #dev-board-list .board-card-head .board-card-badge`)[0];
+  assert.ok(tag, 'the tag in a section\'s line');
+  assert.equal(value(tag, 'flex'), '0 100 auto');
+  assert.equal(value(tag, 'min-width'), '0');
+  assert.equal(value(tag, 'text-overflow'), 'ellipsis');
+  assert.equal(value(tag, 'white-space'), 'nowrap');
+});
+
+test('the reply box keeps the platform\'s shapes: the replies card\'s foot, or the whole card with no replies', () => {
+  // The column's cards are 12px, so the box's lower corners are too. With no
+  // replies there is no card over it and the platform rounds all four; the
+  // rule that squares its top outranks the platform's, so the block says the
+  // no-replies shape again, less the case where the next step stands over it.
+  const T = `${COLUMN}:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread))`;
+  const foot = rules(`${T} .dev-request .messages-composer.messages-composer-thread`)[0];
+  assert.equal(value(foot, 'border-radius'), '0 0 var(--ws-kard-r) var(--ws-kard-r)');
+  const alone = rules(`${T} .dev-request:is([data-thread-page="request"], [data-thread-page="change"]):has(#gc-thread-messages:empty):not(:has(#gc-thread-next:not(:empty))) .dev-request-sheet > .messages-composer.messages-composer-thread`)[0];
+  assert.ok(alone, 'the box with no replies over it');
+  assert.equal(value(alone, 'border-radius'), 'var(--ws-kard-r)');
+  // Nothing in the block pins, fades or re-spaces the box: where it stands,
+  // what runs under it and how it joins the replies are the platform's.
+  root.walkRules((r) => {
+    if (!/messages-composer|platform-safe-bar/.test(r.selector)) return;
+    for (const d of r.nodes) if (d.type === 'decl') assert.match(d.prop, /^(border-radius|--[\w-]+)$/, `${r.selector} { ${d.prop} }`);
+  });
+});

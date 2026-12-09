@@ -7603,6 +7603,14 @@
     "text": "{{count}} new",
     "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, a small tag beside the name of the Needs you card in the list view: how many of the things that need the viewer arrived since their last visit."
   },
+  "boardList.card.freshSince_one": {
+    "text": "{{count}} new since {{time}}",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, a small tag beside the name of a card in the list view (Needs you, Waiting on someone, In progress): how many of its rows arrived since the viewer's last visit to this list, and when that visit was. {{time}} is a clock time (\"9:40 AM\") or, for an earlier day, a short date."
+  },
+  "boardList.card.freshSince_other": {
+    "text": "{{count}} new since {{time}}",
+    "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, a small tag beside the name of a card in the list view (Needs you, Waiting on someone, In progress): how many of its rows arrived since the viewer's last visit to this list, and when that visit was. {{time}} is a clock time (\"9:40 AM\") or, for an earlier day, a short date."
+  },
   "boardList.card.today_one": {
     "text": "{{count}} today",
     "description": "With the new Workshop on (Settings > Experimental), on a project's Workshop, a small tag beside the name of the Done card in the list view: how many changes went live today."

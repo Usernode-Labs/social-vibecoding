@@ -508,7 +508,9 @@ is no replay plan to write and nothing to verify locally.
   that visit. The list marks what is
   new since your last visit to THAT project's list (1 Dec 2026) as the tab
   marks its own, with that page's code: a dot on each new row, the new rows
-  first under the accent line ("New since 9:40"), "2 new" on a card's tag.
+  first, and the count on a card's tag, which here also says when the visit
+  was ("2 new since 9:40"). The tab draws that as an accent line under the
+  new rows; this list draws no line (10 Dec 2026, `task-cards.tsx` `since`).
   A visit is kept per person per place on the server
   (`services/ai-visits.js` `scopeOf`: `'tab'`, or `'workshop:<app id>'`),
   read and told by that page's own hook (`features/ai/use-visit.ts`, `app`);

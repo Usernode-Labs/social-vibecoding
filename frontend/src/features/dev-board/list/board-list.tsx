@@ -22,8 +22,10 @@
  *
  * WHAT IS NEW SINCE YOUR LAST VISIT (1 Dec 2026): the list marks it as the
  * tab marks its own, with the tab's code: a dot on each new row, the new
- * rows first with the accent line under them ("New since 9:40"), and a
- * count on each card's tag or band's heading ("2 new"). It is measured from
+ * rows first, and a count on each card's tag, which here also says when
+ * the last visit was ("2 new since 9:40"; the tab draws that as an accent
+ * line under the new rows, and this list draws no line: ./task-cards.tsx
+ * `since`). It is measured from
  * your last visit to THIS project's list, not to the tab: a visit of its own
  * per person per project, kept on the server like the tab's and by the
  * tab's own hook (../../ai/use-visit.ts, `app`), opened while the list is on
@@ -735,7 +737,7 @@ export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [
                 weeks={weeks}
                 onWeek={onWeek}
                 onEarlier={onEarlier}
-                since={newSince}
+                // No line under Done's new rows either (./task-cards.tsx `since`): each keeps its dot.
               />
             ),
           }}
