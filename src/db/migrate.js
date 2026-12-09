@@ -52,6 +52,18 @@ async function runStagingSeeds(pool, config, {
   // nothing new.
   let pending = 0;
   let registered = false;
+  // The report's writes run one after another, so the last one written is
+  // the last one asked for: a `settled: false` from the end of the list can
+  // never land after the `settled: true` of a background seed that finished
+  // a moment later. `settled` tells the shots runner the boot's seeds are
+  // all done (shots-environment.js reads it before it skips running the
+  // same seeds against the before copy).
+  let reportWrites = Promise.resolve();
+  const report = (isSettled) => {
+    const snapshot = outcomes.slice();
+    reportWrites = reportWrites.then(() => writeStagingSeedReport(pool, snapshot, { settled: isSettled }));
+    return reportWrites;
+  };
   const settle = (outcome) => {
     outcomes.push(outcome);
     onOutcome?.(outcome);
@@ -59,7 +71,7 @@ async function runStagingSeeds(pool, config, {
   };
   const settled = async () => {
     pending -= 1;
-    if (boot && registered && pending === 0) await writeStagingSeedReport(pool, outcomes);
+    if (boot && registered && pending === 0) await report(true);
   };
   for (const entry of seeds) {
     if (typeof each === 'function') {
@@ -81,7 +93,7 @@ async function runStagingSeeds(pool, config, {
   registered = true;
   // After the seeds a boot waits for. A background one still running when
   // this lands writes the report again when the last of them settles.
-  if (boot) await writeStagingSeedReport(pool, outcomes);
+  if (boot) await report(pending === 0);
   return outcomes;
 }
 
@@ -90,7 +102,7 @@ async function runStagingSeeds(pool, config, {
 // A fresh copy's seeds rerun on every boot; this row is rewritten, never
 // duplicated.
 const SEED_REPORT_KEY = 'staging_seed_report';
-async function writeStagingSeedReport(pool, outcomes) {
+async function writeStagingSeedReport(pool, outcomes, { settled = null } = {}) {
   if (process.env.USERNODE_ENV !== 'staging') return;
   const wroteNothing = outcomes
     .filter((outcome) => outcome && outcome.outcome && outcome.outcome !== 'wrote')
@@ -101,7 +113,9 @@ async function writeStagingSeedReport(pool, outcomes) {
       `INSERT INTO platform_settings (key, value, updated_at)
        VALUES ($1, $2, NOW())
        ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
-      [SEED_REPORT_KEY, JSON.stringify({ version: 1, outcomes: wroteNothing })]);
+      [SEED_REPORT_KEY, JSON.stringify({
+        version: 1, outcomes: wroteNothing, ...(typeof settled === 'boolean' ? { settled } : {}),
+      })]);
   } catch (error) {
     log.warn('db', 'Could not record what the staging seeds did', { message: error?.message || String(error) });
   }
