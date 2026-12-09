@@ -38486,8 +38486,11 @@ html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread [data-thread-page-po
    which is the head's own underside (the timeline's rule above says the
    same). The card is opaque over the replies' ground, and its lower
    hairline is the one line between it and them, since the replies' part
-   has no upper one. The head card keeps its own z-index, above this. */
-html:root :is(#ai-screen, #dev-ws-chat) .dev-request.dev-private-thread:has(.dev-thread-card) .dev-request-scroll > [data-thread-page-post][data-thread-post-held] {
+   has no upper one. The head card keeps its own z-index, above this. Once
+   the thread draws a change's card (#7538), that card's row is what is held
+   and this part scrolls away with its lines, so the scope below excludes a
+   thread with a .thread-change-card in it. */
+html:root :is(#ai-screen, #dev-ws-chat) .dev-request.dev-private-thread:has(.dev-thread-card):not(:has(.thread-change-card)) .dev-request-scroll > [data-thread-page-post][data-thread-post-held] {
   position: sticky;
   top: calc(0px - var(--thread-post-lead, 0px));
   z-index: 1;
@@ -38496,10 +38499,10 @@ html:root :is(#ai-screen, #dev-ws-chat) .dev-request.dev-private-thread:has(.dev
 }
 /* With the keyboard up the lines scroll with the replies, so the reply box
    keeps its room, as the loose lines beside a chat do. */
-html:is(.un-kb, .platform-kb-open):root :is(#ai-screen, #dev-ws-chat) .dev-request.dev-private-thread:has(.dev-thread-card) .dev-request-scroll > [data-thread-page-post][data-thread-post-held] { position: static; }
+html:is(.un-kb, .platform-kb-open):root :is(#ai-screen, #dev-ws-chat) .dev-request.dev-private-thread:has(.dev-thread-card):not(:has(.thread-change-card)) .dev-request-scroll > [data-thread-page-post][data-thread-post-held] { position: static; }
 /* A long list of lines cannot cover the replies: it scrolls inside itself,
    as it already can, at about 40% of the screen's height. */
-html:root :is(#ai-screen, #dev-ws-chat) .dev-request.dev-private-thread:has(.dev-thread-card) .dev-request-scroll > [data-thread-page-post][data-thread-post-held] .thread-changes-list { max-height: 40dvh; }
+html:root :is(#ai-screen, #dev-ws-chat) .dev-request.dev-private-thread:has(.dev-thread-card):not(:has(.thread-change-card)) .dev-request-scroll > [data-thread-page-post][data-thread-post-held] .thread-changes-list { max-height: 40dvh; }
 
 /* The lines sit in the card's opening part, under its message and as wide
    as its words. A thread begun from New chat has no message to show, and
