@@ -698,6 +698,9 @@ test('proposal machine against the full PostgreSQL schema', { timeout: 180000 },
     assert.equal((await row(s)).status, 'paused');
     assert.equal((await row(s)).archived_at, null);
     assert.equal((await row(s)).close_reason, null, '#6100: a reopen clears why it was closed');
+    const reopenedAt = (await pool.query(`SELECT data->>'reopenedAt' AS at FROM wf_instances WHERE machine = $1 AND key = $2`,
+      [MACHINE, sessionKey(s.id)])).rows[0].at;
+    assert.ok(reopenedAt && Date.now() - Date.parse(reopenedAt) < 60000, 'the instance keeps when it was reopened, for the never-built archive');
     assert.equal((await workOf(s, WORK.reopen)).length, 0, 'the reopen waits for the close under way');
     release();
     await running;

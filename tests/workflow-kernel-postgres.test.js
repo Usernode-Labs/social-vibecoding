@@ -1570,7 +1570,8 @@ test('workflow kernel against the full PostgreSQL schema', { timeout: 180000 }, 
   });
 
   await t.test('retention purges history older than two weeks, not instances', async () => {
-    const before = (await pool.query(`SELECT count(*)::int AS n FROM wf_events WHERE key = 'k1'`)).rows[0].n;
+    const before = (await pool.query(`SELECT count(*)::int AS n FROM wf_events WHERE key = 'k1' AND status = 'processed'`)).rows[0].n;
+    assert.ok(before > 0, 'k1 has processed history to keep');
     await pool.query(`BEGIN; SET LOCAL app.wf_writer = 'transition';
       UPDATE wf_events SET processed_at = now() - interval '15 days' WHERE key = 'k6';
       UPDATE wf_work SET settled_at = now() - interval '15 days' WHERE key = 'k6';
@@ -1582,7 +1583,7 @@ test('workflow kernel against the full PostgreSQL schema', { timeout: 180000 }, 
     assert.equal((await pool.query(`SELECT count(*)::int AS n FROM wf_receipts WHERE key = 'k6'`)).rows[0].n, 0);
     assert.equal((await inst('k6')).state, 'closed');
     assert.ok((await pool.query(`SELECT count(*)::int AS n FROM wf_receipts WHERE key = 'k1'`)).rows[0].n > 0);
-    assert.equal((await pool.query(`SELECT count(*)::int AS n FROM wf_events WHERE key = 'k1'`)).rows[0].n, before,
+    assert.equal((await pool.query(`SELECT count(*)::int AS n FROM wf_events WHERE key = 'k1' AND status = 'processed'`)).rows[0].n, before,
       'thirteen days of history are kept');
   });
 });

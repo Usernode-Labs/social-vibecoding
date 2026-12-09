@@ -667,9 +667,14 @@ test('shots machine against the full PostgreSQL schema', { timeout: 180000 }, as
     // A retry with a declaration that shows nothing: not needed, and GitHub
     // is not asked.
     const before = calls(WORK.revision).length;
-    await send(s, 'RetryRequested', { intent: INTENT('none') }, route);
+    const declaredBefore = (await instance(s)).data.declaredAt;
+    await rt.append(machine, sessionKey(s.id), { type: 'RetryRequested', payload: { sessionId: s.id, intent: INTENT('none') } },
+      { requestKey: `t-${++rk}`, source: route, appId: s.app_id, actor: 'user:7' });
     await settle();
     assert.equal((await instance(s)).state, 'not_needed');
+    const retried = (await instance(s)).data;
+    assert.equal(retried.declaredActor, 'user:7', 'a retry with a declaration records who made it');
+    assert.ok(Date.parse(retried.declaredAt) >= Date.parse(declaredBefore), 'and when');
     assert.equal((await row(s)).shots_state, 'not_required');
     assert.equal(calls(WORK.revision).length, before);
   });
@@ -1137,7 +1142,8 @@ test('shots machine against the full PostgreSQL schema', { timeout: 180000 }, as
     for (const impact of ['ui', 'motion']) {
       defaults();
       const s = await proposal();
-      await declare(s, INTENT(impact));
+      await rt.append(machine, sessionKey(s.id), { type: 'Declared', payload: { sessionId: s.id, intent: INTENT(impact), head: null } },
+        { requestKey: `t-${++rk}`, source: route, appId: s.app_id, actor: 'turn:homeroom_bot_follow_up' });
       await settle();
       let r = await row(s);
       assert.equal(r.shots_detail.intent.impact, impact);
@@ -1148,8 +1154,7 @@ test('shots machine against the full PostgreSQL schema', { timeout: 180000 }, as
         FROM wf_instances WHERE machine = 'shots' AND key = $1`, [`session:${s.id}`])).rows[0];
       const first = await stood();
       assert.ok(first.at && !Number.isNaN(Date.parse(first.at)), `${impact}: the declaration's time is kept`);
-      assert.equal(first.actor, (await pool.query(`SELECT actor FROM wf_events WHERE machine = 'shots' AND key = $1 AND type = 'Declared'
-        ORDER BY id DESC LIMIT 1`, [`session:${s.id}`])).rows[0].actor, `${impact}: and its actor`);
+      assert.equal(first.actor, 'turn:homeroom_bot_follow_up', `${impact}: and its actor`);
       await laterHead(s, SHA('b'));
       const kept = await declareGuarded(s, INTENT('none'));
       await settle();
