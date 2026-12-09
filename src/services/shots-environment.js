@@ -855,7 +855,14 @@ async function applyChangeSeedsToBefore(config, pair, cloneBySide) {
   }
 }
 
-async function resetPair(config, pair, { onProgress = null } = {}) {
+// `guard`: asked before the copies are deployed (after the clones, which
+// take a while); it throws when the caller may no longer make them (its
+// lease lost, or its release replaced: shots-orchestrator.buildCopies).
+// `owns`: whether the caller still owns the copies. A failure removes what
+// this reset made only while it does: the copies are named by the run, so a
+// caller that lost them to another process would otherwise remove that
+// process's copies (two owners of one run, across a release).
+async function resetPair(config, pair, { onProgress = null, guard = null, owns = null } = {}) {
   if (!pair?.preparedSource || !pair?.sides) throw new ShotsEnvironmentError('invalid_shots_pair', 'Prepared shots pair is required.');
   await stopPair(config, pair, { strict: true });
   try {
@@ -873,6 +880,7 @@ async function resetPair(config, pair, { onProgress = null } = {}) {
     }
     const cloneBySide = Object.fromEntries(clones);
     const phoneTestCode = pairPhoneTestCode(config, pair);
+    if (typeof guard === 'function') await guard('deploy_pair');
     onProgress?.({ stage: 'deploy_pair' });
     const deployments = await allSettledValues(['base', 'head'].map(async (side) => {
       const spec = pair.sides[side];
@@ -1041,8 +1049,10 @@ async function resetPair(config, pair, { onProgress = null } = {}) {
       phoneTestCode,
     };
   } catch (err) {
-    await stopPair(config, pair);
-    await Promise.all(['base', 'head'].map((side) => dbManager.dropDatabase(pair.sides[side].dbName, { strict: true }).catch(() => {})));
+    if (typeof owns !== 'function' || owns()) {
+      await stopPair(config, pair);
+      await Promise.all(['base', 'head'].map((side) => dbManager.dropDatabase(pair.sides[side].dbName, { strict: true }).catch(() => {})));
+    }
     throw err;
   }
 }
