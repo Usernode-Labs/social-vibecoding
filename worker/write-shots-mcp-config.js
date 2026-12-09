@@ -4,6 +4,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { browserAllowedOrigins } = require('./shots-hosted-origins');
+const device = require('./shots-device');
 
 const output = process.argv[2];
 const stateDir = process.env.SHOTS_BROWSER_STATE_DIR;
@@ -42,20 +43,18 @@ const phoneClipSize = SIZE.test(process.env.SHOTS_PHONE_CLIP_SIZE || '')
 // as a phone. It saves into its own directory beside the persona's
 // (`member_phone`): the boundary keeps one closed-session record per
 // directory, so a desktop session can never stand for a phone clip's.
-const PHONE_DEVICE = 'iPhone 15';
-// Experimental, off unless the platform switched it on for this run
-// (services/shots-density.js): shots saved at the screen's own density.
-// The browsers then save at device scale (patch-playwright-mcp.js
-// reads SHOTS_SCREENSHOT_SCALE), so the browser's density is the shots'
-// density: the phone's is its device's (3), and a desktop browser draws at
-// 3 too, so a card can zoom into a change without drawing it soft (at 2,
-// one desktop piece in eight the card shows needed more: the close-up
-// capture design, 2026-10-21). Playwright takes a density only with a fixed viewport, so the
-// desktop browser opens at 1280x720 instead of its window's size; the agent
-// resizes to each declared screen before it shoots, as it always has. Off,
-// every shot is 1x, as it always was.
-const deviceDensity = process.env.SHOTS_DEVICE_DENSITY === '1';
-const DESKTOP_DENSITY = 3;
+// The device, and the density each browser saves at in a run taken at the
+// screen's own density (experimental, off unless the platform switched it on
+// for this run: services/shots-density.js), are shots-device.js's, which the
+// deterministic first pass (shots-replay.js) shoots with too. The browsers
+// then save at device scale (patch-playwright-mcp.js reads
+// SHOTS_SCREENSHOT_SCALE), so the browser's density is the shots' density.
+// Playwright takes a density only with a fixed viewport, so the desktop
+// browser opens at 1280x720 instead of its window's size; the agent resizes
+// to each declared screen before it shoots, as it always has. Off, every
+// shot is 1x, as it always was.
+const { PHONE_DEVICE } = device;
+const deviceDensity = device.deviceDensityOn(process.env);
 const sizeOf = (size) => {
   const [width, height] = size.split('x').map(Number);
   return { width, height };
@@ -125,8 +124,7 @@ const proxyFor = (persona) => {
 const browserConfig = (persona, phone, before = false) => {
   const observed = directory(persona, phone, before);
   const contextOptions = {
-    ...(!phone && deviceDensity
-      ? { viewport: { width: 1280, height: 720 }, deviceScaleFactor: DESKTOP_DENSITY } : {}),
+    ...(!phone ? device.desktopDensityOptions(deviceDensity) : {}),
     ...(recordClips
       ? { recordVideo: { dir: path.join(shotsDir, observed), size: sizeOf(phone ? phoneClipSize : clipSize) } } : {}),
   };

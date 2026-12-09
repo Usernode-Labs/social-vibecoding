@@ -29,9 +29,8 @@ const shotsDir = String(process.env.SHOTS_DIR || '');
 // A run taken at the screen's own density (write-shots-mcp-config.js): its
 // phone browsers save at 3 device pixels per CSS pixel, its desktop ones at
 // 3 too, and each saved still says so, so Homeroom can keep a 1x copy of it.
-const deviceDensity = process.env.SHOTS_DEVICE_DENSITY === '1';
-const PHONE_DENSITY = 3;
-const DESKTOP_DENSITY = 3;
+const device = require('./shots-device');
+const deviceDensity = device.deviceDensityOn(process.env);
 const PERSONA_DIRS = Object.freeze([
   'member', 'admin', 'full_admin', 'guest', 'invited_member', 'invited_member_listed', 'caught_up_member',
   'newcomer', 'newcomer_waitlist',
@@ -132,7 +131,7 @@ function savedScreenshot(file) {
   return {
     image,
     origin: boundary.screenshotOrigin(path.join(shotsDir, found.dir), name, image),
-    density: deviceDensity ? (isPhoneDir(found.dir) ? PHONE_DENSITY : DESKTOP_DENSITY) : 1,
+    density: device.stillDensity({ phone: isPhoneDir(found.dir), deviceDensity }),
     dir: found.dir,
     name,
   };
