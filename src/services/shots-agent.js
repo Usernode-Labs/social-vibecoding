@@ -41,8 +41,9 @@ member, browser_admin for read_only_admin, browser_full_admin for full_admin,
 browser_guest for guest. The guest browser is not signed in: it sees what a
 visitor who is not signed in sees, and the brief says what that is here.
 The brief also names a browser for an invited fixture's persona when this
-run has one (browser_invited_member, browser_invited_member_listed) and for
-the caught-up member (browser_caught_up_member): use that one for a change
+run has one (browser_invited_member, browser_invited_member_listed), for
+the caught-up member (browser_caught_up_member) and for the newcomers
+(browser_newcomer, browser_newcomer_waitlist): use that one for a change
 declared for it.
 A phone screen (narrower than 768 px) has a browser of its own: the same
 name with _phone (browser_member_phone for member, and so on), signed in as

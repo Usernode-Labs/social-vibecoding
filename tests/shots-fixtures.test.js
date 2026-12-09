@@ -14,6 +14,8 @@ test('shots identities and rows cannot be created, inspected, or copied outside 
   await assert.rejects(fixtures.ensureHostedAppFixture(input), /isolated shots database/);
   await assert.rejects(fixtures.canInstallInvitedFixtures(input), /isolated shots database/);
   await assert.rejects(fixtures.ensureInvitedFixtures(input), /isolated shots database/);
+  await assert.rejects(fixtures.canInstallNewcomerFixtures(input), /isolated shots database/);
+  await assert.rejects(fixtures.ensureNewcomerFixtures(input), /isolated shots database/);
 });
 
 test('the invite link\'s token is a 22-character community-invite token, the same on both sides of a run', () => {
@@ -204,4 +206,63 @@ test('one moment for both sides: every NOW() a fixture writes is the pair\'s mom
     'a time before the moment is counted back from it too');
   // A statement without NOW() is passed through as it was.
   assert.deepEqual(sides.base[0], { sql: 'BEGIN', params: undefined });
+});
+
+// #4105: two accounts made a moment ago, as a fresh test account starts.
+function newcomerClient({ existing = [] } = {}) {
+  const queries = [];
+  return {
+    queries,
+    async query(sql, params) {
+      queries.push({ sql, params });
+      if (/SELECT id, username FROM users/.test(sql)) return { rowCount: existing.length, rows: existing };
+      return { rowCount: 1, rows: [] };
+    },
+  };
+}
+
+test('the newcomers are a first-run account with access and a waitlisted one, with no email, phone or login', async () => {
+  const client = newcomerClient();
+  const installed = await fixtures.installNewcomerFixtures(client);
+  assert.deepEqual(installed.map((entry) => [entry.id, entry.persona, entry.startPath]), [
+    [fixtures.NEWCOMER_FIRST_RUN_PROFILE, 'newcomer', '/'],
+    [fixtures.NEWCOMER_WAITLIST_PROFILE, 'newcomer_waitlist', '/'],
+  ]);
+  assert.equal(fixtures.NEWCOMER_USER_ID, 2147483004);
+  assert.equal(fixtures.NEWCOMER_WAITLIST_USER_ID, 2147483005);
+  const users = client.queries.filter(({ sql }) => /INSERT INTO users/.test(sql));
+  assert.deepEqual(users.map(({ params }) => params), [
+    [fixtures.NEWCOMER_USER_ID, fixtures.NEWCOMER_USERNAME],
+    [fixtures.NEWCOMER_WAITLIST_USER_ID, fixtures.NEWCOMER_WAITLIST_USERNAME],
+  ]);
+  for (const { sql } of users) {
+    assert.doesNotMatch(sql, /\bemail\b|\bphone\b|private_member_since/);
+    assert.match(sql, /'__shots_not_a_login__'/);
+    assert.match(sql, /needs_communities_choice,\s+getting_started_gate, exclude_podium, test_account_created_at/);
+    assert.match(sql, /TRUE, FALSE, TRUE, TRUE, TRUE, NOW\(\), NULL, NOW\(\)/);
+    assert.match(sql, /needs_communities_choice = TRUE[\s\S]*tour_done_at = NULL/);
+  }
+  assert.ok(!client.queries.some(({ sql }) => /user_terms_consents|user_phone_identities/.test(sql)));
+  // Only the first-run account is let in, the way a test account is.
+  const access = client.queries.filter(({ sql }) => /SET has_platform_access = TRUE/.test(sql));
+  assert.deepEqual(access.map(({ params }) => params[0]), [fixtures.NEWCOMER_USER_ID]);
+  assert.equal(access[0].params[1], false, 'never a release by hand');
+  // Only the waitlist account is listed: no email, confirmed, not released.
+  const listed = client.queries.filter(({ sql }) => /INSERT INTO waitlist_signups/.test(sql));
+  assert.equal(listed.length, 1);
+  assert.deepEqual(listed[0].params, [fixtures.NEWCOMER_WAITLIST_USER_ID]);
+  assert.match(listed[0].sql, /SELECT NULL, NOW\(\), NOW\(\), NULL, \$1/);
+  assert.match(listed[0].sql, /WHERE NOT EXISTS \(SELECT 1 FROM waitlist_signups WHERE linked_user_id = \$1\)/);
+});
+
+test('the newcomers refuse a reserved id or username held by somebody else', async () => {
+  await fixtures.installNewcomerFixtures(newcomerClient({
+    existing: [{ id: fixtures.NEWCOMER_USER_ID, username: fixtures.NEWCOMER_USERNAME }],
+  }));
+  await assert.rejects(fixtures.installNewcomerFixtures(newcomerClient({
+    existing: [{ id: fixtures.NEWCOMER_USER_ID, username: 'somebody-real' }],
+  })), /conflict/);
+  await assert.rejects(fixtures.installNewcomerFixtures(newcomerClient({
+    existing: [{ id: 12, username: fixtures.NEWCOMER_WAITLIST_USERNAME }],
+  })), /conflict/);
 });

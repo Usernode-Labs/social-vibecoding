@@ -60,7 +60,8 @@ const sizeOf = (size) => {
   const [width, height] = size.split('x').map(Number);
   return { width, height };
 };
-const PERSONAS = ['member', 'read_only_admin', 'full_admin', 'guest', 'invited_member', 'invited_member_listed', 'caught_up_member'];
+const PERSONAS = ['member', 'read_only_admin', 'full_admin', 'guest', 'invited_member', 'invited_member_listed', 'caught_up_member',
+  'newcomer', 'newcomer_waitlist'];
 // Which desktop browsers this run starts (services/worker.js
 // SHOTS_BROWSER_PERSONAS): the four ordinary ones, plus an invited
 // fixture's only when the run's declared changes name it.

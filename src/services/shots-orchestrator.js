@@ -363,6 +363,8 @@ const BROWSER_TOOLS = Object.freeze({
   invited_member: 'browser_invited_member',
   invited_member_listed: 'browser_invited_member_listed',
   caught_up_member: 'browser_caught_up_member',
+  newcomer: 'browser_newcomer',
+  newcomer_waitlist: 'browser_newcomer_waitlist',
 });
 const phoneTool = (persona) => `${BROWSER_TOOLS[persona]}_phone`;
 // The invited fixtures' personas (#4437): their browsers start only for a
@@ -372,7 +374,10 @@ const phoneTool = (persona) => `${BROWSER_TOOLS[persona]}_phone`;
 const INVITED_PERSONAS = new Set(['invited_member', 'invited_member_listed']);
 // The caught-up member (#7382) is an opt-in fixture too: its browser starts
 // only for a run that names it, and only where the pair installed its state.
-const OPT_IN_PERSONAS = new Set([...INVITED_PERSONAS, 'caught_up_member']);
+// The newcomers (#4105) likewise: an account in its first run and one on
+// the waitlist, made only on the platform's own paired copies.
+const NEWCOMER_PERSONAS = new Set(['newcomer', 'newcomer_waitlist']);
+const OPT_IN_PERSONAS = new Set([...INVITED_PERSONAS, 'caught_up_member', ...NEWCOMER_PERSONAS]);
 const ORDINARY_PERSONAS = Object.freeze(['member', 'read_only_admin', 'full_admin', 'guest']);
 // Which desktop browsers this run starts (worker/write-shots-mcp-config.js
 // reads it as SHOTS_BROWSER_PERSONAS): the four ordinary ones, plus an
@@ -753,6 +758,16 @@ function shotsBrief({
           'a member who has already voted on everything waiting in their projects, so Needs you is empty; '
           + 'the fixture exists only in these two throwaway copies'),
       } : {}),
+      ...(invitedInstalled.has('newcomer') ? {
+        newcomer: browser('newcomer',
+          'an account made a moment ago, in its first run, with access; '
+          + 'the fixture exists only in these two throwaway copies'),
+      } : {}),
+      ...(invitedInstalled.has('newcomer_waitlist') ? {
+        newcomer_waitlist: browser('newcomer_waitlist',
+          'an account made a moment ago without access, on the waitlist; '
+          + 'the fixture exists only in these two throwaway copies'),
+      } : {}),
     },
     screenBrowsers: screenBrowsers(intent),
     secondAccount: secondAccountBrief(selfApp),
@@ -1024,7 +1039,8 @@ function recordAgentDiagnostic(metrics, raw) {
   }
   if (raw.signal === 'SIGTERM' || raw.signal === 'SIGINT') event.signal = raw.signal;
   if (['base', 'head', 'hosted', 'outside'].includes(raw.side)) event.side = raw.side;
-  if (['member', 'admin', 'full_admin', 'guest', 'invited_member', 'invited_member_listed', 'caught_up_member'].includes(raw.persona)) event.persona = raw.persona;
+  if (['member', 'admin', 'full_admin', 'guest', 'invited_member', 'invited_member_listed', 'caught_up_member',
+    'newcomer', 'newcomer_waitlist'].includes(raw.persona)) event.persona = raw.persona;
   // A call in the persona's phone browser rather than its desktop one.
   if (raw.phone === true) event.phone = true;
   if (['intent_start', 'declared_check', 'other'].includes(raw.routeHint)) {
@@ -1061,7 +1077,8 @@ function recordAgentDiagnostic(metrics, raw) {
       || kind === 'browser_call_start' || kind === 'browser_call_pending'
       || kind === 'browser_call_end') {
     event.tool = AGENT_DIAGNOSTIC_TOOLS.has(raw.tool) ? raw.tool : 'other';
-    if (['member', 'admin', 'full_admin', 'guest', 'invited_member', 'invited_member_listed', 'caught_up_member'].includes(raw.persona)) event.persona = raw.persona;
+    if (['member', 'admin', 'full_admin', 'guest', 'invited_member', 'invited_member_listed', 'caught_up_member',
+      'newcomer', 'newcomer_waitlist'].includes(raw.persona)) event.persona = raw.persona;
     if (['base', 'head', 'outside'].includes(raw.side)) event.side = raw.side;
     if (Number.isSafeInteger(raw.routeOrdinal) && raw.routeOrdinal > 0
         && raw.routeOrdinal <= 1000) event.routeOrdinal = raw.routeOrdinal;
@@ -1573,6 +1590,8 @@ async function dispatchAgent(config, pool, {
       ? await deps.identities.mintInvitedTokens(app.id) : {}),
     ...(a.selfApp === true && optInPersonas.includes('caught_up_member')
       ? await deps.identities.mintCaughtUpToken(app.id) : {}),
+    ...(a.selfApp === true && optInPersonas.some((persona) => NEWCOMER_PERSONAS.has(persona))
+      ? await deps.identities.mintNewcomerTokens(app.id) : {}),
   };
   await shotsControl.extend(pool, runId, Date.now() + budgetMs + CONTROL_SLACK_MS);
   let progressAt = 0;

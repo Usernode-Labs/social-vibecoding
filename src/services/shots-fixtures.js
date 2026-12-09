@@ -40,6 +40,23 @@ const INVITED_MEMBER_LISTED_USERNAME = 'usernode-shots-invited-listed';
 // minted into a token the same way the invited fixtures' are.
 const CAUGHT_UP_MEMBER_USER_ID = 2147483003;
 const CAUGHT_UP_MEMBER_USERNAME = 'usernode-shots-caught-up';
+// THE NEWCOMER FIXTURES (#4105). Two accounts made a moment ago, in the
+// state a fresh test account starts in (services/test-accounts.js create,
+// with a username chosen): no username step, terms not yet agreed, "What do
+// you want to make?" still owed, the First challenges list on, kept off
+// leaderboards, marked as a test account, tour not done. The first-run
+// newcomer is let in the way a test account is (grantPlatformAccess, never
+// a release by hand); the waitlist newcomer has no access and one confirmed
+// waitlist row with no email, as a phone sign-up holds. No email, phone or
+// usable password: sessions come from minted tokens only. Written only into
+// the two disposable shots databases, beside the other fixtures' ids
+// (2147483003 is the caught-up member's).
+const NEWCOMER_USER_ID = 2147483004;
+const NEWCOMER_USERNAME = 'usernode-shots-newcomer';
+const NEWCOMER_WAITLIST_USER_ID = 2147483005;
+const NEWCOMER_WAITLIST_USERNAME = 'usernode-shots-newcomer-waitlist';
+const NEWCOMER_FIRST_RUN_PROFILE = 'platform-newcomer-first-run-v1';
+const NEWCOMER_WAITLIST_PROFILE = 'platform-newcomer-waitlist-v1';
 const INVITED_FIRST_VISIT_PROFILE = 'platform-invited-member-first-visit-v1';
 const INVITED_LISTED_PROFILE = 'platform-invited-member-listed-v1';
 const INVITE_LINK_PROFILE = 'platform-guest-invite-link-v1';
@@ -448,6 +465,102 @@ async function ensureInvitedFixtures({ databaseUrl, slug, runId, side, selfAppSl
   return inTransaction(databaseUrl, (client) => installInvitedFixtures(client, { selfAppSlug, runId }), { at });
 }
 
+// Whether a side can hold the newcomer fixtures: the waitlist table with a
+// nullable email (a phone-shaped row) and the first-run columns on users.
+// A copy missing any of them gets the newcomers left out.
+async function canInstallNewcomerFixtures({ databaseUrl, slug, runId, side }) {
+  assertShotsDatabase(databaseUrl, slug, runId, side);
+  return withClient(databaseUrl, async (client) => {
+    const { rows } = await client.query(
+      `SELECT to_regclass('public.waitlist_signups') IS NOT NULL AS has_waitlist,
+              EXISTS (SELECT 1 FROM information_schema.columns
+                       WHERE table_schema = 'public' AND table_name = 'waitlist_signups'
+                         AND column_name = 'email' AND is_nullable = 'YES') AS email_nullable,
+              (SELECT COUNT(*)::int FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'users'
+                  AND column_name IN ('needs_communities_choice', 'getting_started_gate',
+                                      'exclude_podium', 'test_account_created_at',
+                                      'tour_done_at', 'needs_username_choice')) AS user_columns`
+    );
+    return rows[0]?.has_waitlist === true && rows[0]?.email_nullable === true
+      && Number(rows[0]?.user_columns) === 6;
+  });
+}
+
+// The two newcomers, as one transaction. Idempotent: a retried reset lands
+// on the update path, which puts the first-run flags back as they start.
+async function installNewcomerFixtures(client) {
+  const accounts = [
+    [NEWCOMER_USER_ID, NEWCOMER_USERNAME],
+    [NEWCOMER_WAITLIST_USER_ID, NEWCOMER_WAITLIST_USERNAME],
+  ];
+  const conflict = await client.query(
+    `SELECT id, username FROM users
+      WHERE id = ANY($1::bigint[]) OR username = ANY($2::text[])
+      FOR UPDATE`,
+    [accounts.map(([id]) => id), accounts.map(([, username]) => username)]
+  );
+  const reserved = new Map(accounts);
+  if (conflict.rows.some((row) => reserved.get(Number(row.id)) !== row.username)) {
+    throw new Error('The reserved shots newcomer identities conflict with cloned data.');
+  }
+  for (const [userId, username] of accounts) {
+    // email, phone and private_member_since stay NULL; no terms consent.
+    await client.query(
+      `INSERT INTO users
+         (id, username, password, is_admin, can_create_apps, has_platform_access,
+          password_set, needs_username_choice, needs_communities_choice,
+          getting_started_gate, exclude_podium, test_account_created_at, tour_done_at, created_at)
+       VALUES ($1, $2, '__shots_not_a_login__', FALSE, FALSE, FALSE,
+               TRUE, FALSE, TRUE, TRUE, TRUE, NOW(), NULL, NOW())
+       ON CONFLICT (id) DO UPDATE
+         SET username = EXCLUDED.username, password = EXCLUDED.password,
+             is_admin = FALSE, can_create_apps = FALSE, has_platform_access = FALSE,
+             password_set = TRUE, needs_username_choice = FALSE,
+             needs_communities_choice = TRUE, getting_started_gate = TRUE,
+             exclude_podium = TRUE, tour_done_at = NULL,
+             test_account_created_at = COALESCE(users.test_account_created_at, EXCLUDED.test_account_created_at)`,
+      [userId, username]
+    );
+  }
+  // Let in the way a test account is: the access triggers join Homeroom's
+  // community as they do for anybody let in.
+  await require('./waitlist').grantPlatformAccess(client, NEWCOMER_USER_ID);
+  // On the waitlist with no email, confirmed and not released:
+  // member-waitlist.stateFor reads 'listed'.
+  await client.query(
+    `INSERT INTO waitlist_signups (email, submitted_at, confirmed_at, released_at, linked_user_id)
+     SELECT NULL, NOW(), NOW(), NULL, $1
+      WHERE NOT EXISTS (SELECT 1 FROM waitlist_signups WHERE linked_user_id = $1)`,
+    [NEWCOMER_WAITLIST_USER_ID]
+  );
+  return [
+    {
+      id: NEWCOMER_FIRST_RUN_PROFILE,
+      persona: 'newcomer',
+      startPath: '/',
+      path: '/',
+      userId: NEWCOMER_USER_ID,
+      username: NEWCOMER_USERNAME,
+      purpose: 'An account made a moment ago, with access, in its first run: What do you want to make? still owed.',
+    },
+    {
+      id: NEWCOMER_WAITLIST_PROFILE,
+      persona: 'newcomer_waitlist',
+      startPath: '/',
+      path: '/',
+      userId: NEWCOMER_WAITLIST_USER_ID,
+      username: NEWCOMER_WAITLIST_USERNAME,
+      purpose: 'An account made a moment ago without access, on the waitlist.',
+    },
+  ];
+}
+
+async function ensureNewcomerFixtures({ databaseUrl, slug, runId, side, at = null }) {
+  assertShotsDatabase(databaseUrl, slug, runId, side);
+  return inTransaction(databaseUrl, (client) => installNewcomerFixtures(client), { at });
+}
+
 module.exports = {
   assertShotsDatabase,
   pairMoment,
@@ -482,4 +595,13 @@ module.exports = {
   canInstallInvitedFixtures,
   installInvitedFixtures,
   ensureInvitedFixtures,
+  NEWCOMER_USER_ID,
+  NEWCOMER_USERNAME,
+  NEWCOMER_WAITLIST_USER_ID,
+  NEWCOMER_WAITLIST_USERNAME,
+  NEWCOMER_FIRST_RUN_PROFILE,
+  NEWCOMER_WAITLIST_PROFILE,
+  canInstallNewcomerFixtures,
+  installNewcomerFixtures,
+  ensureNewcomerFixtures,
 };

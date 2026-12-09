@@ -820,6 +820,23 @@ async function resetPair(config, pair, { onProgress = null } = {}) {
           });
         }
       }
+      // The newcomer fixtures (#4105): an account in its first run and one
+      // on the waitlist. Both sides or neither, and never thrown over.
+      onProgress?.({ stage: 'seed_newcomer_fixtures' });
+      try {
+        const newcomerReady = await allSettledValues(['base', 'head'].map((side) =>
+          shotsFixtures.canInstallNewcomerFixtures(fixtureInputs[side])));
+        if (newcomerReady.every(Boolean)) {
+          const newcomer = await allSettledValues(['base', 'head'].map((side) =>
+            shotsFixtures.ensureNewcomerFixtures(fixtureInputs[side])));
+          availableFixtures.push(...newcomer[0]);
+          fixtureProfiles.push(...newcomer[0].map((entry) => entry.id));
+        }
+      } catch (error) {
+        log.warn('shots', 'Newcomer fixtures left out of a pair', {
+          runId: pair.runId, error: error?.message || String(error),
+        });
+      }
       // The demo states (shots-demo-states.js) a screen needs. Each goes
       // in only where both revisions can hold it.
       onProgress?.({ stage: 'seed_shots_demo_states' });

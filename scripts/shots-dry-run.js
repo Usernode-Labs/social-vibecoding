@@ -36,6 +36,9 @@ const PERSONAS = Object.freeze({
   // #7382: a dry run has no caught-up member either, so its browser starts
   // signed out unless the author supplies a storage state.
   caught_up_member: { dir: 'caught_up_member', server: 'browser_caught_up_member' },
+  // #4105: nor any newcomer; their browsers start signed out the same way.
+  newcomer: { dir: 'newcomer', server: 'browser_newcomer' },
+  newcomer_waitlist: { dir: 'newcomer_waitlist', server: 'browser_newcomer_waitlist' },
 });
 // A phone screen's browser presents as this device, as a hosted turn's does
 // (worker/write-shots-mcp-config.js); tests/shots-dry-run.test.js pins the pair.
