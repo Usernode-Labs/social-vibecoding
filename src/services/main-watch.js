@@ -86,12 +86,17 @@
 // A run takes a slot in the checks queue (services/checks-queue.js) before
 // its Job exists, like a proposal's run: first in line, with a slot of its
 // own besides the proposals' cap, because it gates every merge on the app
-// and its suite runs against a Postgres in its own pod. A run still waiting
-// when a newer merge claims the row leaves the line; nobody would read it.
+// and its suite runs against a Postgres in its own pod. One app's runs go
+// one at a time (checks-queue.js planAdmission): a newer merge's run waits
+// for the one under way, so a burst of merges is that run and then one run
+// of the newest commit, never four suites of one main side by side (9 Dec
+// 2026). A run still waiting when a newer merge claims the row leaves the
+// line; nobody would read it.
 // A run already running when a newer merge claims the row runs on, because
 // a superseded green is still read (main-red-fix.js takes the newest green
 // before a red to tell which merges broke main), unless its verdict is one
-// nobody reads: then it is stopped, its Jobs deleted and its slot freed at
+// nobody reads, or it has barely started and the newest merge's run waits
+// behind it: then it is stopped, its Jobs deleted and its slot freed at
 // once (watchVerdict).
 
 const crypto = require('crypto');
@@ -401,6 +406,17 @@ async function takeSlot(config, pool, app, mergeSha, { onRunId = null, signal = 
 //                  suspects. The tip copying a pass of its tree
 //                  (unit-suite-reuse.js) is the common way.
 //
+//   'newer_waiting' a run for the newer commit the row is about waits for
+//                  this one's slot (one run per app at a time,
+//                  checks-queue.js planAdmission), and this one has run for
+//                  less than MAIN_WATCH_PREEMPT_MS: the newest commit's
+//                  verdict is the one every gate reads, and a run barely
+//                  started is cheaper to drop than to wait for. Its green
+//                  could have narrowed a later red's suspects by its one
+//                  merge; that is the price. A run past the window runs on,
+//                  so merges that keep coming can never starve main of a
+//                  verdict.
+//
 // The run for the commit the row is about is never stopped, nor one this
 // process does not hold: the stop takes the run's check_runs row only from
 // its own owner, so a run another process adopted (adoptRun's claim) is that
@@ -412,6 +428,16 @@ function stopPollMs() {
   return Math.max(100, Number(process.env.MAIN_WATCH_STOP_POLL_MS) || 15_000);
 }
 
+// How long a run under way may be dropped for a newer merge's run waiting
+// behind it (verdictUnread 'newer_waiting'), counted from its admission.
+// 0 never drops one.
+function preemptMs() {
+  const raw = process.env.MAIN_WATCH_PREEMPT_MS;
+  if (raw == null || String(raw).trim() === '') return 60_000;
+  const n = Number.parseInt(raw, 10);
+  return Number.isFinite(n) && n >= 0 ? n : 60_000;
+}
+
 // Why nobody reads this run's verdict any more, or null while somebody may.
 // `runId` is its checks-queue row, whose start is when the run began.
 async function verdictUnread(pool, appId, { sha, phase, runId }) {
@@ -419,14 +445,23 @@ async function verdictUnread(pool, appId, { sha, phase, runId }) {
     `SELECT a.main_check_sha,
             EXISTS (SELECT 1 FROM main_watch_verdicts v JOIN check_runs cr ON cr.run_id = $3
                      WHERE v.app_id = a.id AND v.state = 'passing' AND v.superseded = FALSE
-                       AND v.sha <> $2 AND v.created_at >= cr.started_at) AS newer_green
+                       AND v.sha <> $2 AND v.created_at >= cr.started_at) AS newer_green,
+            (EXISTS (SELECT 1 FROM check_runs cr
+                      WHERE cr.run_id = $3
+                        AND COALESCE(cr.admitted_at, cr.started_at) >= NOW() - ($4::int * INTERVAL '1 millisecond'))
+             AND EXISTS (SELECT 1 FROM check_runs w
+                          WHERE w.kind = 'main' AND w.app_id = a.id AND w.run_id <> $3
+                            AND w.admitted_at IS NULL
+                            AND LOWER(w.commit_sha) = LOWER(a.main_check_sha)
+                            AND w.heartbeat_at >= NOW() - ($5::int * INTERVAL '1 millisecond'))) AS newer_waiting
        FROM apps a WHERE a.id = $1`,
-    [appId, String(sha).toLowerCase(), runId]
+    [appId, String(sha).toLowerCase(), runId, preemptMs(), Math.round(checkRuns.ORPHAN_MS)]
   );
   // The row is about this commit (or cannot be read): its verdict is the one.
   if (!r || !r.main_check_sha || sameSha(r.main_check_sha, sha)) return null;
   if (phase === 'recheck') return { why: 'recheck', tipSha: r.main_check_sha };
   if (r.newer_green === true) return { why: 'newer_green', tipSha: r.main_check_sha };
+  if (r.newer_waiting === true) return { why: 'newer_waiting', tipSha: r.main_check_sha };
   return null;
 }
 

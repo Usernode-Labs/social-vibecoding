@@ -440,13 +440,15 @@ const NEWER = 'e'.repeat(40);
 // A pool that answers the watch: `tip` is apps.main_check_sha, `newerGreen`
 // whether a run claimed after this one has passed, `held` whether this
 // process still owns the run's queue row.
-function watchPool({ tip = SHA, newerGreen = false, held = true } = {}) {
+function watchPool({ tip = SHA, newerGreen = false, newerWaiting = false, held = true } = {}) {
   const calls = [];
   return {
     calls,
     async query(sql, params) {
       calls.push({ sql, params });
-      if (/SELECT a\.main_check_sha,/.test(sql)) return { rows: [{ main_check_sha: tip, newer_green: newerGreen }], rowCount: 1 };
+      if (/SELECT a\.main_check_sha,/.test(sql)) {
+        return { rows: [{ main_check_sha: tip, newer_green: newerGreen, newer_waiting: newerWaiting }], rowCount: 1 };
+      }
       if (/DELETE FROM check_runs WHERE run_id = \$1 AND owner = \$2 RETURNING run_id/.test(sql)) {
         return held ? { rows: [{ run_id: params[0] }], rowCount: 1 } : { rows: [], rowCount: 0 };
       }
@@ -499,8 +501,44 @@ test('runMainSuite: a running run a newer merge\'s green made pointless is stopp
     const unread = pool.calls.find((c) => /SELECT a\.main_check_sha,/.test(c.sql));
     assert.match(unread.sql, /v\.state = 'passing' AND v\.superseded = FALSE\s+AND v\.sha <> \$2 AND v\.created_at >= cr\.started_at/,
       'a green recorded for the row\'s own run since this one started: a run claimed after it');
-    assert.deepEqual(unread.params, [12, SHA, runId]);
+    assert.deepEqual(unread.params.slice(0, 3), [12, SHA, runId]);
+    assert.equal(unread.params[3], 60_000, 'a run under way may be dropped for a newer one in its first minute');
   } finally { suite.restore(); }
+});
+
+// 9 Dec 2026: four runs of the platform's main at once, twice, after merges
+// seconds apart. One run per app at a time (checks-queue.js planAdmission);
+// a run barely started gives way to the newer merge's run waiting behind it.
+test('runMainSuite: a run barely started gives way to the newer merge\'s run waiting for its app\'s slot', async (t) => {
+  const { deleted } = watching(t);
+  const pool = watchPool({ tip: NEWER, newerWaiting: true });
+  const suite = slowSuite(10_000);
+  try {
+    const out = await mainWatch.runMainSuite(KUBE, pool, { app: APP, sha: SHA, phase: 'first' });
+    assert.equal(out.state, 'superseded', 'nothing recorded for it');
+    assert.equal(deleted.length, 1, 'its Jobs deleted');
+    assert.equal(JSON.parse(stoppedEvents(pool)[0].params[4]).why, 'newer_waiting');
+    const unread = pool.calls.find((c) => /SELECT a\.main_check_sha,/.test(c.sql));
+    assert.match(unread.sql, /w\.kind = 'main' AND w\.app_id = a\.id AND w\.run_id <> \$3\s+AND w\.admitted_at IS NULL\s+AND LOWER\(w\.commit_sha\) = LOWER\(a\.main_check_sha\)/,
+      'a run for the commit the row is about, waiting');
+    assert.match(unread.sql, /COALESCE\(cr\.admitted_at, cr\.started_at\) >= NOW\(\) - \(\$4::int/, 'within the window of its own start');
+  } finally { suite.restore(); }
+});
+
+test('runMainSuite: MAIN_WATCH_PREEMPT_MS sets the window, and 0 never drops a run under way', async (t) => {
+  watching(t);
+  const saved = process.env.MAIN_WATCH_PREEMPT_MS;
+  t.after(() => { if (saved === undefined) delete process.env.MAIN_WATCH_PREEMPT_MS; else process.env.MAIN_WATCH_PREEMPT_MS = saved; });
+  for (const [value, expected] of [['0', 0], ['90000', 90_000], ['nonsense', 60_000], ['', 60_000]]) {
+    process.env.MAIN_WATCH_PREEMPT_MS = value;
+    const pool = watchPool({ tip: SHA });
+    const suite = slowSuite(300);
+    try {
+      await mainWatch.runMainSuite(KUBE, pool, { app: APP, sha: SHA, phase: 'first' });
+      const unread = pool.calls.find((c) => /SELECT a\.main_check_sha,/.test(c.sql));
+      assert.equal(unread.params[3], expected, `MAIN_WATCH_PREEMPT_MS=${JSON.stringify(value)}`);
+    } finally { suite.restore(); }
+  }
 });
 
 test('runMainSuite: a superseded recheck is stopped though no newer run has passed: its verdict is thrown away', async (t) => {

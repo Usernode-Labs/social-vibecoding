@@ -341,11 +341,13 @@ test('two processes grant the pilot slot once and hold only four proposal runs',
   t.mock.method(require('../src/services/kubernetes'), 'checkPoolCapacity',
     async () => ({ available: true, cap: 5 }));
 
-  const mains = [await askMain(pool, appId, 'a'.repeat(40)), await askMain(other, appId, 'b'.repeat(40))];
+  // Two apps' merges: one app's checks of main go one at a time.
+  const { rows: [app2, app3] } = await pool.query(`INSERT INTO apps (slug) VALUES ('second'), ('third') RETURNING id`);
+  const mains = [await askMain(pool, appId, 'a'.repeat(40)), await askMain(other, app2.id, 'b'.repeat(40))];
   const proposals = [];
   for (let i = 0; i < 3; i += 1) proposals.push(await ask(pool, await session(pool, appId)));
   assert.deepEqual((await checksQueue.admit(pool)).admit.sort(), [...mains, ...proposals].sort());
-  const nextMain = await askMain(other, appId, 'c'.repeat(40));
+  const nextMain = await askMain(other, app3.id, 'c'.repeat(40));
   const firstSession = await session(pool, appId);
   const first = await as('pilot-owner', () => ask(pool, firstSession));
   const second = await ask(other, await session(other, appId, { status: 'active' }));
@@ -872,4 +874,102 @@ test('main-watch: a running check is stopped once a newer merge has passed, neve
   assert.equal(out.state, 'superseded');
   assert.equal((await pool.query('SELECT 1 FROM check_runs WHERE run_id = $1', [row.run_id])).rows.length, 0, 'its slot is free');
   assert.deepEqual(deleted, [{ sessionId: `main-${appId}`, previewRunId: row.run_id }], 'and its Jobs deleted');
+});
+
+// ── One check of main per app at a time ─────────────────────────────────
+//
+// 9 Dec 2026: the platform's main ran its unit suite four times at once,
+// twice, after merges seconds apart, and every unit suite on the cluster
+// took twice as long while they did. A burst of merges is now the run under
+// way and then one run of the newest commit.
+
+async function burst(t, { preemptMs }) {
+  const env = await fresh(t, { cap: 4 });
+  if (!env) return null;
+  const { pool, appId } = env;
+  const saved = { poll: process.env.MAIN_WATCH_STOP_POLL_MS, preempt: process.env.MAIN_WATCH_PREEMPT_MS };
+  process.env.MAIN_WATCH_STOP_POLL_MS = '100';
+  if (preemptMs == null) delete process.env.MAIN_WATCH_PREEMPT_MS; else process.env.MAIN_WATCH_PREEMPT_MS = String(preemptMs);
+  t.after(() => {
+    if (saved.poll === undefined) delete process.env.MAIN_WATCH_STOP_POLL_MS; else process.env.MAIN_WATCH_STOP_POLL_MS = saved.poll;
+    if (saved.preempt === undefined) delete process.env.MAIN_WATCH_PREEMPT_MS; else process.env.MAIN_WATCH_PREEMPT_MS = saved.preempt;
+  });
+  const deleted = [];
+  t.mock.method(require('../src/services/kubernetes'), 'deleteRunCheckJobs', async (cfg, args) => { deleted.push(args); return 1; });
+  // The suite of each commit runs until released or stopped.
+  const started = [];
+  const releases = new Map();
+  t.mock.method(unitSuite, 'maybeRunUnitSuite', (opts) => new Promise((resolve, reject) => {
+    started.push(opts.ref);
+    releases.set(opts.ref, () => resolve(null));
+    opts.signal?.addEventListener('abort', () => reject(opts.signal.reason), { once: true });
+  }));
+  t.after(() => { for (const release of releases.values()) release(); });
+  // How many of the app's checks of main ever held a slot at once.
+  let most = 0;
+  let sampling = true;
+  const sampler = (async () => {
+    while (sampling) {
+      const { rows: [r] } = await pool.query(
+        "SELECT COUNT(*)::int AS n FROM check_runs WHERE kind = 'main' AND app_id = $1 AND admitted_at IS NOT NULL", [appId]);
+      most = Math.max(most, r.n);
+      await sleep(20);
+    }
+  })();
+  const app = { id: appId, slug: 'demo', repo_url: 'https://github.com/org/demo' };
+  const config = { workerRuntime: 'kubernetes', kubernetes: { workerNamespace: 'workers' } };
+  // A merge: the main-check machine claims the row for its commit, then its run starts.
+  const merge = async (sha) => {
+    await pool.query('UPDATE apps SET main_check_sha = $2 WHERE id = $1', [appId, sha]);
+    return mainWatch.runMainSuite(config, pool, { app, sha, phase: 'first' });
+  };
+  const waitingFor = (sha) => until(async () => (await pool.query(
+    "SELECT 1 FROM check_runs WHERE kind = 'main' AND app_id = $1 AND commit_sha = $2 AND admitted_at IS NULL",
+    [appId, sha])).rows.length);
+  const stop = async () => { sampling = false; await sampler; return most; };
+  t.after(stop);
+  return { pool, appId, merge, waitingFor, started, releases, deleted, stop };
+}
+
+test('main-watch: a burst of merges is the run under way, then one run of the newest; never two of one app at once', async (t) => {
+  const b = await burst(t, { preemptMs: 0 });
+  if (!b) return;
+  const [A, B, C] = ['a', 'b', 'c'].map((ch) => ch.repeat(40));
+  const ranA = b.merge(A);
+  await until(() => b.started.includes(A));
+  // Two more merges seconds apart: B waits for A, and C takes B's turn.
+  const ranB = b.merge(B);
+  await b.waitingFor(B);
+  await sleep(600);
+  assert.deepEqual(b.started, [A], 'B waits while A runs, with slots to spare');
+  const ranC = b.merge(C);
+  assert.equal((await within(ranB, 5000, 'B leaving the line')).state, 'superseded', 'B never runs: C is newer');
+  await b.waitingFor(C);
+  await sleep(600);
+  assert.deepEqual(b.started, [A], 'C waits too: A is past the window, so it runs on');
+  b.releases.get(A)();
+  assert.equal((await within(ranA, 5000, 'A')).state, 'skipped', 'A\'s verdict, as the stub suite gives it');
+  await until(() => b.started.includes(C));
+  b.releases.get(C)();
+  assert.equal((await within(ranC, 5000, 'C')).state, 'skipped');
+  assert.deepEqual(b.started, [A, C], 'three merges, two runs');
+  assert.equal(await b.stop(), 1, 'never two of the app\'s checks of main at once');
+  assert.deepEqual(b.deleted, [], 'nothing stopped');
+});
+
+test('main-watch: a run barely started gives way to the newest merge\'s run waiting behind it', async (t) => {
+  const b = await burst(t, { preemptMs: null });
+  if (!b) return;
+  const [A, B] = ['a', 'b'].map((ch) => ch.repeat(40));
+  const ranA = b.merge(A);
+  await until(() => b.started.includes(A));
+  const { rows: [held] } = await b.pool.query(
+    "SELECT run_id FROM check_runs WHERE kind = 'main' AND app_id = $1 AND commit_sha = $2", [b.appId, A]);
+  const ranB = b.merge(B);
+  assert.equal((await within(ranA, 5000, 'A giving way')).state, 'superseded', 'the machine records nothing for A');
+  assert.deepEqual(b.deleted, [{ sessionId: `main-${b.appId}`, previewRunId: held.run_id }], 'A\'s Jobs deleted');
+  await until(() => b.started.includes(B));
+  b.releases.get(B)();
+  assert.equal((await within(ranB, 5000, 'B')).state, 'skipped', 'the newest commit gets its verdict');
+  assert.equal(await b.stop(), 1, 'never two of the app\'s checks of main at once');
 });
