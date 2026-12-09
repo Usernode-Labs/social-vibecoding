@@ -1142,9 +1142,18 @@ test('shots machine against the full PostgreSQL schema', { timeout: 180000 }, as
       let r = await row(s);
       assert.equal(r.shots_detail.intent.impact, impact);
       assert.equal(r.shots_detail.declaredOnHead, SHA('a'), 'the turn head the declaration was made on');
+      // When and by whom stay on the instance, for the change page once the
+      // event log is trimmed.
+      const stood = async () => (await pool.query(`SELECT data->>'declaredAt' AS at, data->>'declaredActor' AS actor
+        FROM wf_instances WHERE machine = 'shots' AND key = $1`, [`session:${s.id}`])).rows[0];
+      const first = await stood();
+      assert.ok(first.at && !Number.isNaN(Date.parse(first.at)), `${impact}: the declaration's time is kept`);
+      assert.equal(first.actor, (await pool.query(`SELECT actor FROM wf_events WHERE machine = 'shots' AND key = $1 AND type = 'Declared'
+        ORDER BY id DESC LIMIT 1`, [`session:${s.id}`])).rows[0].actor, `${impact}: and its actor`);
       await laterHead(s, SHA('b'));
       const kept = await declareGuarded(s, INTENT('none'));
       await settle();
+      assert.deepEqual(await stood(), first, `${impact}: a held "none" keeps the standing declaration's time`);
       const reply = await eventReply(kept);
       assert.equal(reply.kept, true, `${impact}: the declaration was kept`);
       assert.match(reply.reason, /already declares what a person sees/);

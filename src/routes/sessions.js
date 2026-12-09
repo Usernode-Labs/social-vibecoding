@@ -2252,11 +2252,17 @@ function sessionRoutes(config) {
       } catch { rows[0].proposal_lane = null; }
 
       // #7160: when the standing shots declaration was made, and by which
-      // turn, person or Homeroom itself. The newest accepted Declared (or
-      // RetryRequested carrying an intent) event, skipping a guarded answer
-      // that kept or found unchanged the standing one.
+      // turn, person or Homeroom itself. The shots instance keeps both
+      // (declaredAt, declaredActor), so this survives the event log's
+      // retention; a declaration made before it kept them is read from its
+      // event: the newest accepted Declared (or RetryRequested carrying an
+      // intent), skipping a guarded answer that kept or found unchanged the
+      // standing one.
       try {
-        const { rows: declaredRows } = await pool.query(
+        const shots = await require('../workflow/platform.ts').shotsInstance(Number(rows[0].id));
+        const kept = shots && shots.data && typeof shots.data.declaredAt === 'string'
+          ? [{ created_at: shots.data.declaredAt, actor: shots.data.declaredActor ?? null }] : null;
+        const { rows: declaredRows } = kept ? { rows: kept } : await pool.query(
           `SELECT created_at, actor FROM wf_events
             WHERE machine = 'shots' AND key = $1 AND result = 'accepted'
               AND (type = 'Declared'

@@ -108,6 +108,7 @@ test('never-built quiet changes are archived, against the full PostgreSQL schema
       message: await change(45),
       threadLine: await change(45),
       reopened: await change(45),
+      reopenedKept: await change(45),
       workOrder: await change(45),
     };
     await pool.query(`INSERT INTO pr_votes (session_id, user_id, vote) VALUES ($1, $2, 'yes')`, [skip.voted, voter.id]);
@@ -119,6 +120,12 @@ test('never-built quiet changes are archived, against the full PostgreSQL schema
       `INSERT INTO wf_events (machine, key, app_id, type, payload, source, request_key, status)
        VALUES ('proposal', $1, $2, 'Reopen', '{}'::jsonb, '{"kind":"route","name":"reopen"}'::jsonb, $3, 'pending')`,
       [`session:${skip.reopened}`, app.id, `reopen-${skip.reopened}`]));
+    // A reopen the proposal instance keeps, its event trimmed away.
+    await asTransition((c) => c.query(
+      `INSERT INTO wf_instances (machine, key, app_id, state, data, machine_version)
+       VALUES ('proposal', $1, $2, 'underway', jsonb_build_object('reopenedAt', now()), 1)
+       ON CONFLICT (machine, key) DO UPDATE SET data = wf_instances.data || jsonb_build_object('reopenedAt', now())`,
+      [`session:${skip.reopenedKept}`, app.id]));
     await pool.query(
       `INSERT INTO external_agent_tasks (user_id, app_id, fork_owner, fork_repo, branch_name, base_sha, origin_session_id, status)
        VALUES ($1, $2, 'o', 'r', 'b', $3, $4, 'open')`, [owner.id, app.id, SHA, skip.workOrder]);

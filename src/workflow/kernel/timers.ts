@@ -57,6 +57,15 @@ export async function nextDeadlineMs(pool: Pool): Promise<number | null> {
 // `workDays` (a machine's own `retainDays` when it keeps less), receipts
 // `receiptsDays` after their instance went terminal (approximated by its
 // last update). Instances themselves are kept.
+//
+// Fourteen days: nothing decides from an older event. What a reader needs
+// for longer is kept on the instance (the shots declaration's time and
+// actor, a proposal's last reopen); the other readers look back minutes to
+// hours (a campaign's refused promote, a recovered turn's asks, a reask),
+// and a duplicate request is answered from its receipt, which outlives
+// the event.
+export const RETAIN_DAYS = 14;
+
 export async function purge(pool: Pool, opts: {
   lockTimeoutMs: number; statementTimeoutMs: number;
   machines: ReadonlyMap<string, Machine<any, any>>; eventsDays?: number; receiptsDays?: number; workDays?: number;
@@ -72,10 +81,10 @@ export async function purge(pool: Pool, opts: {
     }
     await client.query(
       `DELETE FROM wf_events WHERE status = 'processed' AND processed_at < now() - make_interval(days => $1)`,
-      [opts.eventsDays ?? 90]);
+      [opts.eventsDays ?? RETAIN_DAYS]);
     await client.query(
       `DELETE FROM wf_work WHERE status = 'settled' AND settled_at < now() - make_interval(days => $1)`,
-      [opts.workDays ?? 90]);
+      [opts.workDays ?? RETAIN_DAYS]);
     // A machine that keeps a shorter history (its `retainDays`: a clock that
     // runs every minute) loses its processed events and settled work sooner.
     for (const [machine, { retainDays }] of opts.machines) {
