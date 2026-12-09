@@ -177,13 +177,15 @@ export type MenuAccount = {
  * active this week, on a shorter window; shorter still, what is above the
  * corner scrolls by itself, so the foot is never out of reach.
  */
-export function GuestMenu({ apps, kind, onKind, month, account = null }: {
+export function GuestMenu({ apps, kind, onKind, month, account = null, onHow }: {
   apps: readonly GuestApp[];
   kind: string | null;
   onKind: (kind: string | null) => void;
   month: MonthActivity | null;
   /** Sign in and Sign up at the menu's foot. None for an account on the waitlist, which is signed in. */
   account?: MenuAccount | null;
+  /** How it works, where the page has no How it works of its own (a project's page goes to Home's). */
+  onHow?: () => void;
 }) {
   const t = useMessages('auth');
   const root = useRef<HTMLElement>(null);
@@ -255,7 +257,7 @@ export function GuestMenu({ apps, kind, onKind, month, account = null }: {
         {/* Not a heading here: the menu comes before the hero's h1. */}
         <MostActive apps={active} className="gh-menu-active" plainHeading />
         <nav className="gh-menu-foot" aria-label={t('auth:guest.h.how')}>
-          <button type="button" className="gh-row" data-guest-h-how="" onClick={() => scrollToPart(GUEST_HOW_ID)}>
+          <button type="button" className="gh-row" data-guest-h-how="" onClick={onHow ?? (() => scrollToPart(GUEST_HOW_ID))}>
             <QuestionCircleIcon className="gh-row-icon" strokeWidth="1.7" aria-hidden="true" />
             <span className="gh-row-words">{t('auth:guest.h.how')}</span>
           </button>

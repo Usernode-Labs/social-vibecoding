@@ -262,7 +262,7 @@ export function TryLink({ app, className, onOpenInside, inside = false, children
   );
 }
 
-export function GuestDiscover({ apps, failed, hero, onRetry, signedIn = false, onOpenInside, query = '', month = null, onStart, account = null }: {
+export function GuestDiscover({ apps, failed, hero, onRetry, signedIn = false, onOpenInside, query = '', month = null, onStart, account = null, kind: kindProp, onKind: onKindProp }: {
   /** The public directory, or null while it loads. */
   apps: GuestApp[] | null;
   /** The directory could not be read. */
@@ -286,6 +286,13 @@ export function GuestDiscover({ apps, failed, hero, onRetry, signedIn = false, o
   onStart?: () => void;
   /** Sign in and Sign up at the foot of the Browse menu (./guest-home.tsx). None for a waiting account. */
   account?: MenuAccount | null;
+  /**
+   * The kind picked, when the landing holds it (a kind picked in a project
+   * page's menu arrives here, ./guest-project-page.tsx). Without `onKind`
+   * the page keeps its own.
+   */
+  kind?: string | null;
+  onKind?: (kind: string | null) => void;
 }) {
   // THE SIGNED-OUT HOME IN VERSION H (8 Dec 2026; ./guest-home.tsx): the
   // Browse menu down the left from 860px, then the hero, the device's pins
@@ -295,7 +302,9 @@ export function GuestDiscover({ apps, failed, hero, onRetry, signedIn = false, o
   // (./device-pins.ts) and move to the account at sign-in.
   const t = useMessages('auth');
   const th = useMessages('home');
-  const [kind, setKind] = useState<string | null>(null);
+  const [ownKind, setOwnKind] = useState<string | null>(null);
+  const kind = onKindProp ? kindProp ?? null : ownKind;
+  const setKind = onKindProp || setOwnKind;
 
   const device = useStoreStateLocal();
   useEffect(() => { loadDevicePins(); }, []);

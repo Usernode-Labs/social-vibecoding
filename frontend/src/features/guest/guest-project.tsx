@@ -284,7 +284,8 @@ export function GuestChange({ vote, app, signedIn = false, onBack, onIntent }: {
   );
 }
 
-export function GuestProject({ app, onIntent, onOpenInside, onShare, onAllCommunities, signedIn = false, preview = false, initialOverview = null, initialContributors = null }: {
+/** What the signed-out project page is drawn from (also by ./guest-project-page.tsx). */
+export interface GuestProjectProps {
   /** The project's card from the public directory. */
   app: GuestApp;
   /**
@@ -311,7 +312,9 @@ export function GuestProject({ app, onIntent, onOpenInside, onShare, onAllCommun
   initialOverview?: GuestOverview | null;
   /** Top contributors already read (tests); otherwise the card reads its own. */
   initialContributors?: GuestTopContributors | null;
-}) {
+}
+
+export function GuestProject({ app, onIntent, onOpenInside, onShare, onAllCommunities, signedIn = false, preview = false, initialOverview = null, initialContributors = null }: GuestProjectProps) {
   const t = useMessages('auth');
   const color = useCommunityColor({ color: app.icon_color, iconUrl: app.icon_url, iconEmoji: app.icon_emoji, key: app.slug });
   const [overview, setOverview] = useState<GuestOverview | null>(initialOverview);

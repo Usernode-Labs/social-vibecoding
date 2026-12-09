@@ -92,7 +92,8 @@ import { GuestCommunities } from '../guest/guest-communities';
 import { GuestDiscover } from '../guest/guest-discover';
 import { GUEST_APPS_ID, GUEST_HOW_ID, GuestBarSearch, GuestHero, scrollToPart } from '../guest/guest-home';
 import { guestSearchFrom, withGuestSearch } from '../guest/search-history';
-import { type GuestIntent, GuestProject } from '../guest/guest-project';
+import { type GuestIntent } from '../guest/guest-project';
+import { GuestProjectPage } from '../guest/guest-project-page';
 import { type GuestApp, NEW_ACCOUNTS_WAIT, newAccountsWait, projectHash } from '../guest/guest-data';
 import { menuIsPopover, VisitorAppMenu, VisitorMark, VisitorSuggestPrompt } from '../guest/visitor-app-menu';
 import { noteSignUpFrom } from './sign-up-from';
@@ -1836,25 +1837,64 @@ export function LandingScreen() {
   const guestHomePage = guestPages && !openApp && !gate && !guestProject && !linkPending && !groupsPage && !changelogPage;
   // The BAR is H's (its search, How it works, the blue band) only on top.
   const guestHome = guestTop && guestHomePage;
+  // A PUBLIC PROJECT'S PAGE IN VERSION H TOO (9 Dec 2026,
+  // ../guest/guest-project-page.tsx): the same bar, the Browse menu, the
+  // ground and the footer around the project's own page. Its search, its
+  // menu's kinds and How it works are Home's, so they go there (`toHome`).
+  const guestProjectPage = guestPages && !!guestProject && !openApp && !gate && !linkPending;
+  const guestHPage = guestHomePage || guestProjectPage;
+  const guestBarH = guestTop && guestHPage;
+  // The kind picked on Home, held here so a project page's menu can pick it.
+  const [guestKind, setGuestKind] = useState<string | null>(null);
+  // What a project page asked Home for, applied once Home is drawn.
+  const homeAsk = useRef<{ query?: string; part?: string }>({});
   // What the bar's search holds. The project page replaces Home, so the
   // words are kept on Home's history entry, and Back brings this visit's.
   const [guestQuery, setGuestQuery] = useState('');
   const [guestSearchOpen, setGuestSearchOpen] = useState(false);
   const guestQueryNow = useRef('');
   useEffect(() => {
-    const restore = () => { const q = guestSearchFrom(window.history.state); guestQueryNow.current = q; setGuestQuery(q); };
+    const restore = () => {
+      // popstate's restore keeps the words the page carried Home.
+      const pending = homeAsk.current.query;
+      const q = pending ?? guestSearchFrom(window.history.state);
+      guestQueryNow.current = q;
+      setGuestQuery(q);
+    };
     restore();
     window.addEventListener('popstate', restore);
     return () => window.removeEventListener('popstate', restore);
   }, []);
+  // From a project page to Home, carrying the words typed, the kind picked or
+  // the part to show (How it works).
+  const toHome = useCallback((ask: { query?: string; kind?: string | null; part?: string }) => {
+    homeAsk.current = { query: ask.query, part: ask.part };
+    if (ask.kind !== undefined) setGuestKind(ask.kind);
+    if (ask.query !== undefined) { guestQueryNow.current = ask.query; setGuestQuery(ask.query); }
+    location.hash = '#apps';
+  }, []);
+  useEffect(() => {
+    if (!guestHomePage || !mounted) return undefined;
+    const { query, part } = homeAsk.current;
+    homeAsk.current = {};
+    if (query !== undefined) {
+      try { window.history.replaceState(withGuestSearch(window.history.state, query), ''); } catch { /* History unavailable: search still works. */ }
+    }
+    const to = part ?? (query?.trim() ? GUEST_APPS_ID : undefined);
+    if (!to) return undefined;
+    const frame = requestAnimationFrame(() => scrollToPart(to));
+    return () => cancelAnimationFrame(frame);
+  }, [guestHomePage, mounted]);
   const changeGuestQuery = useCallback((value: string) => {
+    // On a project page the words are for Home's Open apps: the first letter goes there.
+    if (guestProject && value.trim()) { toHome({ query: value }); return; }
     // The first letter typed brings Open apps, where the results are, to the
     // top: the hero would otherwise hold them below the screen.
     if (!guestQueryNow.current.trim() && value.trim()) scrollToPart(GUEST_APPS_ID);
     guestQueryNow.current = value;
     setGuestQuery(value);
     try { window.history.replaceState(withGuestSearch(window.history.state, value), ''); } catch { /* History unavailable: search still works. */ }
-  }, []);
+  }, [guestProject, toHome]);
   const onBack = useCallback(() => {
     if (st.openSlug) { live.current.closeLandingApp(); return; }
     // Discover in the app goes back to the story it was opened from.
@@ -1938,7 +1978,7 @@ export function LandingScreen() {
       // expect, so a prerendered mark would stay on /communities, /changelog
       // and an invite, whose bar is not H's. Set once revealed, only while
       // the signed-out Home itself is drawn.
-      data-guest-h={mounted && guestHomePage ? '' : undefined}
+      data-guest-h={mounted && guestHPage ? '' : undefined}
       className="hidden fixed inset-0 z-40 bg-white dark:bg-zinc-950 flex flex-col"
     >
       {mounted ? (
@@ -1963,7 +2003,7 @@ export function LandingScreen() {
       <header
         id="landing-header"
         data-guest-top={guestTop ? '' : undefined}
-        data-guest-search-open={guestHome && (guestSearchOpen || guestQuery) ? '' : undefined}
+        data-guest-search-open={guestBarH && (guestSearchOpen || guestQuery) ? '' : undefined}
         className={`un-safe-top-extend relative flex items-center gap-3 px-4 pt-2 pb-4 shrink-0${guestPages ? ` ${GUEST_BAR}` : ''}`}
       >
         <div className="w-7 h-7 shrink-0 flex items-center justify-center">
@@ -2028,7 +2068,7 @@ export function LandingScreen() {
         */}
         <div className="w-7 shrink-0 [[data-guest-top]_&]:hidden" aria-hidden="true" />
         {/* Version H's search, on the signed-out Home only (../guest/guest-home.tsx). */}
-        {guestHome ? (
+        {guestBarH ? (
           <GuestBarSearch query={guestQuery} onQuery={changeGuestQuery} open={guestSearchOpen} onOpen={setGuestSearchOpen} />
         ) : null}
         {/*
@@ -2058,12 +2098,12 @@ export function LandingScreen() {
           data-landing-actions=""
           className={hiddenLast(session || !guestPages, guestTop ? 'flex shrink-0 items-center gap-1.5' : `absolute bottom-4 end-4 flex items-center gap-1.5 ${GUEST_BAR_RIGHT}`)}
         >
-          {guestHome && !session ? (
+          {guestBarH && !session ? (
             <button
               type="button"
               data-guest-h-bar-how=""
               className="un-touch-target -my-2 min-h-11 rounded-full px-2 text-[15px] font-medium"
-              onClick={() => scrollToPart(GUEST_HOW_ID)}
+              onClick={() => (guestProject ? toHome({ part: GUEST_HOW_ID }) : scrollToPart(GUEST_HOW_ID))}
             >
               {t('auth:guest.h.how')}
             </button>
@@ -2177,7 +2217,7 @@ export function LandingScreen() {
             safe-area inset in the scroller's own padding — so the pin cannot
             introduce an overflow of its own.
         */}
-        <div className={`${guestHomePage ? 'w-full' : guestPages ? 'max-w-6xl' : 'max-w-sm md:max-w-lg xl:max-w-2xl'} mx-auto flex min-h-full flex-col ${guestHomePage ? '' : madeForYou ? 'pb-4' : 'pb-[34px]'}`}>
+        <div className={`${guestHPage ? 'w-full' : guestPages ? 'max-w-6xl' : 'max-w-sm md:max-w-lg xl:max-w-2xl'} mx-auto flex min-h-full flex-col ${guestHPage ? '' : madeForYou ? 'pb-4' : 'pb-[34px]'}`}>
           {/*
               Offline explanation (#1021). Both ways in from this screen —
               the marketing waitlist page and Sign in — need a connection, so
@@ -2552,7 +2592,7 @@ export function LandingScreen() {
             <Story primaryClass={PRIMARY_PILL} welcomeEmail={releaseEmail} onStart={() => setSheet('start')} onSignIn={() => setSheet('signin')} lookAround />
           ) : null}
           {guestPages && guestProject ? (
-            <GuestProject
+            <GuestProjectPage
               app={guestProject}
               signedIn={waitingGuest}
               primaryClass={PRIMARY_PILL}
@@ -2560,6 +2600,11 @@ export function LandingScreen() {
               onOpenInside={(app, from) => { st.pressed = from || null; void live.current.openLandingApp(app); }}
               onShare={shareProject}
               onAllCommunities={onBack}
+              apps={apps}
+              month={month}
+              onKind={(k) => toHome({ kind: k, part: GUEST_APPS_ID })}
+              onHow={() => toHome({ part: GUEST_HOW_ID })}
+              onStart={startFromHome}
             />
           ) : null}
           {/* At `/communities`, the page about private communities, in the
@@ -2578,6 +2623,8 @@ export function LandingScreen() {
               failed={appsFailed}
               signedIn={waitingGuest}
               query={guestHome ? guestQuery : ''}
+              kind={guestKind}
+              onKind={setGuestKind}
               month={month}
               onStart={startFromHome}
               account={menuAccount}
