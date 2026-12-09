@@ -760,6 +760,11 @@
       "id": "admin-alert-email",
       "sha256": "6ad06ad1a898e02109819a3c265971e4664971beac08fe89ab12202d9137b999",
       "schemaSha256": "0ccee17eeda459c8a91be78de6b81146f553887ee6a4fe129f81a2f5be883851"
+    },
+    {
+      "id": "media-captures-and-request-pictures",
+      "sha256": "4187db86168e7294f55febc3d159d3f24103c991aeb41a3db4d9998b1b537a00",
+      "schemaSha256": "a75cbbabd5697f969efc54325af8c5a3dc071408cf90f2278be3c5f8b030145a"
     }
   ]
 }

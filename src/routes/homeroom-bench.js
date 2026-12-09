@@ -173,9 +173,11 @@ function homeroomBenchRoutes(config) {
     if (!/^[0-9a-f]{32}$/.test(id)) return res.status(404).json({ error: 'Screenshot not found' });
     try {
       const { rows: [row] } = await pool.query(
-        'SELECT content_type, data, sha256 FROM bench_trial_artifacts WHERE id = $1', [id],
+        'SELECT content_type, data, object_key, sha256 FROM bench_trial_artifacts WHERE id = $1', [id],
       );
       if (!row) return res.status(404).json({ error: 'Screenshot not found' });
+      const media = require('../services/media-store');
+      const data = await media.rowBytes(row.object_key ? media.getStore() : null, row);
       res.set({
         'Content-Type': row.content_type === 'image/png' ? 'image/png' : 'application/octet-stream',
         'Cache-Control': 'private, max-age=3600',
@@ -183,7 +185,7 @@ function homeroomBenchRoutes(config) {
         'Content-Security-Policy': "default-src 'none'",
         ETag: `"${row.sha256}"`,
       });
-      return res.send(Buffer.isBuffer(row.data) ? row.data : Buffer.from(row.data || ''));
+      return res.send(data);
     } catch (err) {
       log.error('bench', 'Bench screenshot read failed', { message: err.message });
       return res.status(500).json({ error: 'Internal server error' });
