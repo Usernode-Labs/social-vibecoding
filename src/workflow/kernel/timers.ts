@@ -6,7 +6,7 @@
 import { checkout, enterPipeline } from './pipeline.ts';
 import { PURGE_LOCK } from './services.ts';
 import type { Machine } from './machine.ts';
-import type { Pool } from './types.ts';
+import type { Pool, PoolClient } from './types.ts';
 
 export async function fireDueTimers(pool: Pool, opts: { lockTimeoutMs: number; statementTimeoutMs: number; limit?: number }): Promise<number> {
   const client = await checkout(pool);
@@ -66,56 +66,97 @@ export async function nextDeadlineMs(pool: Pool): Promise<number | null> {
 // the event.
 export const RETAIN_DAYS = 14;
 
+// The purge deletes in small transactions, each up to `batchSize` rows of
+// one rule, walking the table's primary key, so a large backlog (the first
+// run after a window shrinks) is many short commits rather than one long
+// transaction past the statement limit and one burst of WAL. A run stops
+// after `budgetMs` and the next hourly run carries on from the start.
+export const PURGE_BATCH = 5000;
+export const PURGE_BUDGET_MS = 5 * 60 * 1000;
+
+type Rule = { table: string; keys: string[]; where: string; params: unknown[] };
+
 export async function purge(pool: Pool, opts: {
   lockTimeoutMs: number; statementTimeoutMs: number;
   machines: ReadonlyMap<string, Machine<any, any>>; eventsDays?: number; receiptsDays?: number; workDays?: number;
+  batchSize?: number; budgetMs?: number;
 }): Promise<boolean> {
   const client = await checkout(pool);
+  const batch = opts.batchSize ?? PURGE_BATCH;
+  const until = Date.now() + (opts.budgetMs ?? PURGE_BUDGET_MS);
+  let locked = false;
   try {
-    await enterPipeline(client, { ...opts, statementTimeoutMs: Math.max(opts.statementTimeoutMs, 60000) });
-    // One process purges at a time; another finding it under way skips.
-    const { rows: [lock] } = await client.query('SELECT pg_try_advisory_xact_lock($1, 0) AS got', [PURGE_LOCK]);
-    if (!lock.got) {
-      await client.query('COMMIT');
-      return false;
-    }
-    await client.query(
-      `DELETE FROM wf_events WHERE status = 'processed' AND processed_at < now() - make_interval(days => $1)`,
-      [opts.eventsDays ?? RETAIN_DAYS]);
-    await client.query(
-      `DELETE FROM wf_work WHERE status = 'settled' AND settled_at < now() - make_interval(days => $1)`,
-      [opts.workDays ?? RETAIN_DAYS]);
+    // One process purges at a time; another finding it under way skips. The
+    // lock is the session's, held across the batches' transactions.
+    const { rows: [lock] } = await client.query('SELECT pg_try_advisory_lock($1, 0) AS got', [PURGE_LOCK]);
+    if (!lock.got) return false;
+    locked = true;
+    const rules: Rule[] = [
+      { table: 'wf_events', keys: ['id'], where: `status = 'processed' AND processed_at < now() - make_interval(days => $1)`,
+        params: [opts.eventsDays ?? RETAIN_DAYS] },
+      { table: 'wf_work', keys: ['id'], where: `status = 'settled' AND settled_at < now() - make_interval(days => $1)`,
+        params: [opts.workDays ?? RETAIN_DAYS] },
+    ];
     // A machine that keeps a shorter history (its `retainDays`: a clock that
     // runs every minute) loses its processed events and settled work sooner.
     for (const [machine, { retainDays }] of opts.machines) {
       if (retainDays == null) continue;
-      await client.query(
-        `DELETE FROM wf_events WHERE machine = $1 AND status = 'processed' AND processed_at < now() - make_interval(days => $2)`,
-        [machine, retainDays]);
-      await client.query(
-        `DELETE FROM wf_work WHERE machine = $1 AND status = 'settled' AND settled_at < now() - make_interval(days => $2)`,
-        [machine, retainDays]);
-      // Its receipts too, ended instance or not: such a machine's request
-      // keys never come back after that long (a timer's names its version,
-      // a work result its item).
-      await client.query(
-        `DELETE FROM wf_receipts WHERE machine = $1 AND created_at < now() - make_interval(days => $2)`,
-        [machine, retainDays]);
+      rules.push(
+        { table: 'wf_events', keys: ['id'], where: `machine = $1 AND status = 'processed' AND processed_at < now() - make_interval(days => $2)`,
+          params: [machine, retainDays] },
+        { table: 'wf_work', keys: ['id'], where: `machine = $1 AND status = 'settled' AND settled_at < now() - make_interval(days => $2)`,
+          params: [machine, retainDays] },
+        // Its receipts too, ended instance or not: such a machine's request
+        // keys never come back after that long (a timer's names its version,
+        // a work result its item).
+        { table: 'wf_receipts', keys: ['machine', 'key', 'request_key'],
+          where: `machine = $1 AND created_at < now() - make_interval(days => $2)`, params: [machine, retainDays] });
     }
     for (const [machine, { terminal }] of opts.machines) {
       if (!terminal.size) continue;
-      await client.query(
-        `DELETE FROM wf_receipts r USING wf_instances i
-          WHERE r.machine = $1 AND i.machine = r.machine AND i.key = r.key
-            AND i.state = ANY($2::text[]) AND i.updated_at < now() - make_interval(days => $3)`,
-        [machine, [...terminal], opts.receiptsDays ?? 30]);
+      rules.push({ table: 'wf_receipts', keys: ['machine', 'key', 'request_key'],
+        where: `machine = $1 AND EXISTS (SELECT 1 FROM wf_instances i WHERE i.machine = wf_receipts.machine AND i.key = wf_receipts.key
+                  AND i.state = ANY($2::text[]) AND i.updated_at < now() - make_interval(days => $3))`,
+        params: [machine, [...terminal], opts.receiptsDays ?? 30] });
     }
-    await client.query('COMMIT');
+    for (const rule of rules) {
+      if (!(await purgeRule(client, opts, rule, batch, until))) break;
+    }
     return true;
-  } catch (err) {
-    await client.query('ROLLBACK').catch(() => {});
-    throw err;
   } finally {
+    if (locked) await client.query('SELECT pg_advisory_unlock($1, 0)', [PURGE_LOCK]).catch(() => {});
     client.release();
+  }
+}
+
+// One rule, a batch per transaction: the next `batch` keys past the last one
+// that match, then those rows (the same range, the same test). False when
+// the run's time is spent.
+async function purgeRule(client: PoolClient, opts: { lockTimeoutMs: number; statementTimeoutMs: number },
+  rule: Rule, batch: number, until: number): Promise<boolean> {
+  const cols = rule.keys.join(', ');
+  const n = rule.params.length;
+  const tuple = (from: number) => `(${rule.keys.map((_, i) => `$${from + i}`).join(', ')})`;
+  let after: unknown[] | null = null;
+  for (;;) {
+    if (Date.now() >= until) return false;
+    await enterPipeline(client, { ...opts, statementTimeoutMs: Math.max(opts.statementTimeoutMs, 60000) });
+    try {
+      const past: string = after ? ` AND (${cols}) > ${tuple(n + 1)}` : '';
+      const { rows }: { rows: Record<string, unknown>[] } = await client.query(
+        `SELECT ${cols} FROM ${rule.table} WHERE ${rule.where}${past} ORDER BY ${cols} LIMIT ${batch}`,
+        [...rule.params, ...(after ?? [])]);
+      if (!rows.length) { await client.query('COMMIT'); return true; }
+      const last: unknown[] = rule.keys.map((k: string): unknown => rows[rows.length - 1][k]);
+      const upTo = ` AND (${cols}) <= ${tuple(n + (after ? rule.keys.length : 0) + 1)}`;
+      await client.query(`DELETE FROM ${rule.table} WHERE ${rule.where}${past}${upTo}`,
+        [...rule.params, ...(after ?? []), ...last]);
+      await client.query('COMMIT');
+      if (rows.length < batch) return true;
+      after = last;
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    }
   }
 }

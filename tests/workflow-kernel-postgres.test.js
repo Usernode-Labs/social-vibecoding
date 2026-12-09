@@ -1586,4 +1586,30 @@ test('workflow kernel against the full PostgreSQL schema', { timeout: 180000 }, 
     assert.equal((await pool.query(`SELECT count(*)::int AS n FROM wf_events WHERE key = 'k1' AND status = 'processed'`)).rows[0].n, before,
       'thirteen days of history are kept');
   });
+
+  await t.test('a large backlog is purged in small transactions, carried on by the next run when its time is spent', async () => {
+    await pool.query(`BEGIN; SET LOCAL app.wf_writer = 'transition';
+      INSERT INTO wf_events (machine, key, app_id, type, payload, source, request_key, status, result, created_at, processed_at)
+        SELECT 'kt-counter', 'k-backlog', 7, 'Inc', '{}'::jsonb, '{"kind":"system"}'::jsonb, 'backlog-' || g, 'processed', 'accepted',
+               now() - interval '20 days', now() - interval '20 days' FROM generate_series(1, 230) g;
+      INSERT INTO wf_work (machine, key, kind, work_key, input, status, settled_at)
+        SELECT 'kt-counter', 'k-backlog', 'kt.echo', 'backlog-' || g, '{}'::jsonb, 'settled', now() - interval '20 days'
+          FROM generate_series(1, 120) g;
+      INSERT INTO wf_receipts (machine, key, request_key, payload_hash, outcome, event_id)
+        SELECT 'kt-counter', 'k6', 'backlog-' || g, 'h', '{}'::jsonb, 1 FROM generate_series(1, 130) g;
+      COMMIT`);
+    const left = async () => (await pool.query(`SELECT
+      (SELECT count(*)::int FROM wf_events WHERE key = 'k-backlog') AS events,
+      (SELECT count(*)::int FROM wf_work WHERE key = 'k-backlog') AS work,
+      (SELECT count(*)::int FROM wf_receipts WHERE key = 'k6') AS receipts`)).rows[0];
+    // Each deleting transaction takes its own transaction id.
+    const commits = async () => Number((await pool.query('SELECT txid_current() AS x')).rows[0].x);
+    assert.equal(await rt.purge({ batchSize: 50, budgetMs: 0 }), true, 'a run with no time left still ends cleanly');
+    assert.deepEqual(await left(), { events: 230, work: 120, receipts: 130 }, 'and deletes nothing');
+    const from = await commits();
+    assert.equal(await rt.purge({ batchSize: 50 }), true);
+    assert.deepEqual(await left(), { events: 0, work: 0, receipts: 0 }, 'everything past its window is gone');
+    assert.ok(await commits() - from > 5 + 3 + 3, 'in batches of fifty, each its own transaction');
+    assert.equal((await inst('k6')).state, 'closed', 'instances stay');
+  });
 });

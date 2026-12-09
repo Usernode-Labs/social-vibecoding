@@ -79,6 +79,38 @@ test('the shots declaration\'s time and author, against the full PostgreSQL sche
     assert.deepEqual(await shotsDeclared(pool, id), { at: '2026-11-21T09:00:00.000Z', by: 'user:ada_fake' });
   });
 
+  await t.test('the migration copies an older declaration and reopen onto their instances, once', async () => {
+    const { backfillWorkflowKeptFacts } = require('../src/db/migrate');
+    const old = await change();
+    await instance(old, {});
+    await event(old, 'Declared', { payload: { intent: { impact: 'ui' } }, actor: 'turn:build', at: '2026-10-01T09:00:00Z' });
+    await event(old, 'Declared', { payload: { intent: { impact: 'none' } }, actor: 'turn:fix', reply: { kept: true }, at: '2026-10-02T09:00:00Z' });
+    const kept = await change();
+    await instance(kept, { declaredAt: '2026-12-01T10:00:00.000Z', declaredActor: 'turn:x' });
+    await event(kept, 'Declared', { payload: { intent: { impact: 'ui' } }, actor: 'turn:older', at: '2026-10-01T09:00:00Z' });
+    const reopened = await change();
+    await asTransition(async (c) => {
+      await c.query(`INSERT INTO wf_instances (machine, key, app_id, state, data, machine_version)
+        VALUES ('proposal', $1, $2, 'paused', '{}'::jsonb, 1)`, [`session:${reopened}`, app.id]);
+      for (const at of ['2026-10-03T09:00:00Z', '2026-10-05T09:00:00Z']) {
+        await c.query(`INSERT INTO wf_events (machine, key, app_id, type, payload, source, request_key, status, result, created_at, processed_at)
+          VALUES ('proposal', $1, $2, 'Reopen', '{}'::jsonb, '{"kind":"route"}'::jsonb, $3, 'processed', 'accepted', $4, $4)`,
+          [`session:${reopened}`, app.id, `t-${++rk}`, at]);
+      }
+    });
+    await backfillWorkflowKeptFacts(pool);
+    const data = async (machine, id) => (await pool.query(
+      'SELECT data, version FROM wf_instances WHERE machine = $1 AND key = $2', [machine, `session:${id}`])).rows[0];
+    // The events go; the instances answer.
+    await asTransition((c) => c.query(`DELETE FROM wf_events WHERE key = ANY($1)`, [[old, kept, reopened].map((id) => `session:${id}`)]));
+    assert.deepEqual(await shotsDeclared(pool, old), { at: '2026-10-01T09:00:00.000Z', by: 'turn:build' });
+    assert.deepEqual(await shotsDeclared(pool, kept), { at: '2026-12-01T10:00:00.000Z', by: 'turn:x' }, 'a kept one is left alone');
+    assert.equal(new Date((await data('proposal', reopened)).data.reopenedAt).toISOString(), '2026-10-05T09:00:00.000Z', 'the last reopen');
+    const versions = [(await data('shots', old)).version, (await data('proposal', reopened)).version];
+    await backfillWorkflowKeptFacts(pool);
+    assert.deepEqual([(await data('shots', old)).version, (await data('proposal', reopened)).version], versions, 'a second run changes nothing');
+  });
+
   await t.test('nothing declared, or its event trimmed: null', async () => {
     const never = await change();
     assert.equal(await shotsDeclared(pool, never), null);
