@@ -16,6 +16,11 @@
 // (workshop-preview-column.test.js pins the two together). The bot tab keeps
 // its 28px.
 //
+// 10 Dec 2026: the List view is one card (workshop-one-card.test.js). Its
+// block sets the same two figures again for the List view, the inset to the
+// card's start and the gap to nothing, and places the column by the same
+// sum, so what is pinned here still holds: one sum, no figure of a rule's own.
+//
 // What this pins, read off app.css's parsed rules:
 //  - `--list-edge-gap` is declared once, on :root.
 //  - The bot tab's two readers use it (its cards' margin, its folded gap).

@@ -5256,8 +5256,8 @@
     "description": "Button under a long comment that has been expanded, on a request's or proposal's card and page: cuts it back to four lines."
   },
   "filters.quick.yours": {
-    "text": "Yours",
-    "description": "Name of an icon toggle chip in the filter strip, read as its tooltip and by screen readers, above a project's list of requests and changes (All items): shows only the person's own work as the Homeroom bot tab reads it: everything they filed, built, claimed, voted on, wrote in or chose Notify me on."
+    "text": "Yours only",
+    "description": "Name of a toggle in the filter strip (its words beside its icon on the Workshop's list, and its tooltip and screen-reader name everywhere), above a project's list of requests and changes (All items): shows only the person's own work as the Homeroom bot tab reads it: everything they filed, built, claimed, voted on, wrote in or chose Notify me on. On while pressed; everyone's work shows when it is off."
   },
   "filters.search.placeholder": {
     "text": "Search requests, changes, comments or #",

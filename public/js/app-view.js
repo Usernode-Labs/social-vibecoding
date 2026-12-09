@@ -449,6 +449,31 @@ const AppView = {
     AppView._kanbanYoursUrlSeed = false;
     return seed;
   },
+  // 10 Dec 2026: whether this project's list starts on Yours only, asked once
+  // per project per browser. Only for a signed-in viewer (Yours is theirs),
+  // and only where the Workshop opens as its List: the Board shows everyone's
+  // work until its viewer narrows it, whether the Board is their kept choice
+  // or this visit's link (`?view=kanban`, `?ws=all`, `#app/<slug>/board`). Never on the
+  // staging demo (`?demo=1`), a fixture of a whole project whose rows are
+  // nobody's: narrowed to yours it would open empty. The note is kept apart
+  // from the filters (`devKanbanYoursGiven:<slug>`), because clearing every
+  // filter removes their key, and a list that came back narrowed each time
+  // would not be the viewer's choice.
+  KANBAN_YOURS_GIVEN_KEY: 'devKanbanYoursGiven',
+  _takeKanbanFirstYours(slug) {
+    if (!slug || !AppView._viewerUsername()) return false;
+    const key = `${AppView.KANBAN_YOURS_GIVEN_KEY}:${slug}`;
+    try {
+      if (window.localStorage.getItem(key)) return false;
+      const search = String((window.location && window.location.search) || '');
+      if (/[?&]demo=1(&|$)/.test(search)) return false;
+      // The same three addresses list/prefs.ts reads as "the board, this visit".
+      if (AppView._boardViewForVisit === 'board' || /[?&](?:view=kanban|ws=all|board=board)(&|$)/.test(search)) return false;
+      if (window.localStorage.getItem('devBoardView') === 'board' || AppView._storedBoardPreference()) return false;
+      window.localStorage.setItem(key, '1');
+      return true;
+    } catch { return false; }
+  },
   _takeKanbanSearchSeed() {
     if (AppView._kanbanSearchUrlSeed === undefined) {
       try {
@@ -501,7 +526,12 @@ const AppView = {
     // `?yours=1`: All items narrowed to your work, as a link (the Homeroom
     // bot tab's rows, a declared check). Consumed on the first load, as `?q=`
     // is, and then an ordinary filter the viewer can clear.
-    const yoursSeed = AppView._takeKanbanYoursSeed();
+    // 10 Dec 2026: THE LIST OPENS ON YOUR OWN WORK. The first time a
+    // project's Workshop list is read in this browser, with no filters stored
+    // for it, Yours only is on. A seed, as `?yours=1` is, not a default: it is
+    // an ordinary filter from then on, and the note that it was given once
+    // (_takeKanbanFirstYours) keeps a cleared one cleared.
+    const yoursSeed = AppView._takeKanbanYoursSeed() || (!raw && AppView._takeKanbanFirstYours(slug));
     if (yoursSeed) stored = { ...stored, yours: true };
     if (stored.yours) AppView._loadYours();
     const seed = AppView._takeKanbanSearchSeed();

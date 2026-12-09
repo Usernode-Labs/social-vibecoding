@@ -38888,3 +38888,490 @@ html:root .bot-plan-acts > .bot-plan-link { min-height: 36px; }
   .bot-plan-title { font-size: 1rem; line-height: 1.3125rem; }
 }
 
+/* ══ THE WORKSHOP IS ONE CARD (10 Dec 2026) ══════════════════════════════
+   The chat is what the Workshop is for, and the List beside it is how you
+   find a thread: so the two are one card, not a page of cards with a column
+   of more cards beside it. From 768px the List view draws
+
+     - ONE CARD for the whole Workshop, 8px under the header and after the
+       side menu, 12px from the window's end and foot, the page's hairline
+       and lift round all of it;
+     - THE LIST AS A FLAT PANEL of that card: a tint of the page's cream, no
+       shading, one line where the chat begins. It is its own scroller
+       (#dev-forum-scroll, the page's, given the panel's box), so the List
+       scrolls under its head and the chat never moves;
+     - THE CHAT ON WHITE, the rest of the card: the column beside the List
+       (`body > .dev-ws-side`, fixed, as before) wears the card's fill and
+       its far corners. What stands in it (a thread, a preview, how a change
+       got here) is a small card on that white: one card per thing, not one
+       per part of a thing.
+
+   A window under 1180px has no room beside the List, so the card is the
+   List, and a thread opens over it as the whole card (THE CHAT OVER THE
+   WORKSHOP). The List dragged away leaves the chat the whole card too. A
+   phone draws no card: the List is the screen, on the panel's tint.
+
+   Every rule here is scoped to the List view (`data-ws-view="list"` on the
+   Workshop's root) or to the column it brings, so the Board, the Hub and
+   every other page are as they were. The tokens are declared once, light
+   and dark, and nothing after them names a colour. */
+html:root {
+  --ws-card-fill: var(--one-surface, #ffffff);
+  --ws-card-r: 20px;
+  --ws-card-gap-top: 8px;
+  --ws-card-gap-start: 8px;
+  --ws-card-gap-end: 12px;
+  --ws-card-gap-foot: 12px;
+  --ws-panel: #fcfbf1;
+  --ws-panel-line: rgb(18 26 14 / 0.11);
+  --ws-panel-hover: rgb(18 26 14 / 0.045);
+  --ws-panel-w: 380px;
+  /* What asks for you, in the quiet list: a count, a row's "Vote" or "Read",
+     the new mark. Plain blue text, where the page's cards drew a filled tag.
+     This look's own accent is ink (`--accent` is `--wip-ink-action` on these
+     pages), so the blue is the lit ink's, which is tuned for both grounds. */
+  --ws-ask-ink: var(--lit-ink);
+  /* A small card on the card's white: a thread, a preview, a timeline. */
+  --ws-kard-r: 12px;
+  --ws-kard-line: rgb(18 26 14 / 0.1);
+  --ws-kard-lift: 0 1px 2px rgb(24 39 75 / 0.06), 0 6px 16px -6px rgb(24 39 75 / 0.13);
+  /* A head held over what scrolls under it: the same hairline, a longer lift. */
+  --ws-kard-under: 0 10px 18px -12px rgb(24 39 75 / 0.28);
+  --ws-kard-float: 0 1px 2px rgb(24 39 75 / 0.08), 0 8px 18px -8px rgb(24 39 75 / 0.28);
+  --ws-kard-edge: inset 0 0 0 1px var(--ws-kard-line), var(--ws-kard-lift);
+  --ws-kard-gap: 8px;
+}
+html.dark:root {
+  --ws-panel: #111110;
+  --ws-panel-line: rgb(255 254 234 / 0.12);
+  --ws-panel-hover: rgb(255 254 234 / 0.06);
+  --ws-kard-line: rgb(255 254 234 / 0.14);
+  --ws-kard-lift: 0 1px 2px rgb(0 0 0 / 0.4), 0 6px 16px -6px rgb(0 0 0 / 0.5);
+  --ws-kard-under: 0 10px 18px -12px rgb(0 0 0 / 0.6);
+  --ws-kard-float: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 18px -8px rgb(0 0 0 / 0.6);
+}
+
+@media (min-width: 768px) {
+  /* The List's width until the line beside it is dragged (side-divider.tsx
+     writes the dragged width on <body>'s own style, which outweighs this):
+     a panel, not half the page. Its floor is still the divider's 360px. */
+  html:root body:has(#dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"]) {
+    --dev-ws-side-list-w: var(--ws-panel-w);
+    --dev-ws-list-inset: var(--ws-card-gap-start);
+    --dev-ws-list-gap: 0px;
+  }
+  /* The page's strip reaches both gutters, so the panel is placed from the
+     side menu's edge and the window's, as the column is. */
+  html:root body #app-content > :has(> #dev-forum-scroll > #dev-body > #dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"]) {
+    margin-inline: calc(-1 * var(--platform-gutter, 0px));
+  }
+  /* THE PANEL. The strip's own 1px top line is part of the 8px. It is the
+     containing block of what it scrolls: a screen reader's own words
+     (`.sr-only`, absolute) were placed from the strip, past its foot, so the
+     strip could be scrolled under the header by anything that brought a row
+     into view, and a panel with an edge shows that where a page did not. */
+  html:root body #dev-forum-scroll:has(> #dev-body > #dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"]) {
+    position: relative;
+    margin-block: calc(var(--ws-card-gap-top) - 1px) var(--ws-card-gap-foot);
+    margin-inline: var(--ws-card-gap-start) var(--ws-card-gap-end);
+    border: 1px solid var(--one-hair);
+    border-radius: var(--ws-card-r);
+    background-color: var(--ws-panel);
+    box-shadow: var(--one-lift);
+    overflow-x: clip;
+    scrollbar-width: thin;
+  }
+  html:root body #dev-forum-scroll:has(> #dev-body > #dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"]):has(.dev-ws[data-ws-tab="all"][data-ws-view="list"][data-ws-list-split]) {
+    align-self: flex-start;
+    width: var(--dev-ws-side-list-w);
+    margin-inline-end: 0;
+    border-inline-end-color: var(--ws-panel-line);
+    border-start-end-radius: 0; border-end-end-radius: 0;
+  }
+  html:root body #dev-forum-scroll:has(> #dev-body > #dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"]) > #dev-body {
+    padding: 0;
+  }
+  html:root body #dev-forum-scroll > #dev-body > #dev-workshop:has(> .dev-ws[data-ws-tab="all"][data-ws-view="list"]) {
+    margin: 0; max-width: none; width: 100%;
+  }
+
+  /* THE CHAT'S SIDE OF THE CARD. The column starts on the panel's line and
+     ends with the card. Its lift is drawn by a layer of its own, cut off on
+     the List's side, so no shadow falls across the panel it is one card
+     with. The wash in its far corner is the project's own (the hub hero's
+     first, light and dark). */
+  html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side {
+    inset-inline-start: calc(var(--dev-ws-side-start) + var(--dev-ws-list-inset) + var(--dev-ws-side-list-w) + var(--dev-ws-list-gap));
+    inset-inline-end: var(--ws-card-gap-end);
+    bottom: var(--ws-card-gap-foot);
+    margin: 0;
+    border: 1px solid var(--one-hair); border-inline-start: 0;
+    border-start-start-radius: 0; border-end-start-radius: 0;
+    border-start-end-radius: var(--ws-card-r); border-end-end-radius: var(--ws-card-r);
+    background-color: var(--ws-card-fill);
+    background-image: radial-gradient(60% 55% at 100% 0%, var(--wip-hero-wash-a, transparent), transparent 70%);
+    box-shadow: none;
+    overflow: visible;
+  }
+  html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side::after {
+    content: ''; position: absolute; z-index: -1; inset: -1px; inset-inline-start: 0;
+    border-radius: inherit; pointer-events: none;
+    box-shadow: var(--one-lift);
+    clip-path: inset(-40px -40px -40px 0);
+  }
+  html[dir="rtl"]:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side::after {
+    clip-path: inset(-40px 0 -40px -40px);
+  }
+  /* The List dragged away, or the chat over a Workshop with no room beside
+     it: the column is the whole card. */
+  html:root:is([data-ws-list-closed], [data-ws-chat-over]) :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side {
+    inset-inline-start: calc(var(--dev-ws-side-start) + var(--ws-card-gap-start));
+    border-inline-start: 1px solid var(--one-hair);
+    border-radius: var(--ws-card-r);
+    box-shadow: var(--one-lift);
+  }
+  html:root:is([data-ws-list-closed], [data-ws-chat-over]) :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side::after { content: none; }
+  html[data-ws-list-closed] body #dev-forum-scroll:has(> #dev-body > #dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"]) {
+    visibility: hidden;
+  }
+  /* The place for an item before there is one (a visitor's, who has no
+     chat): the same side of the card, its outline drawn inside it. */
+  html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side.dev-ws-side-empty {
+    top: calc(var(--browser-banner-h, 0px) + var(--platform-header-h, 3.25rem) + var(--platform-safe-top, 0px) + 8px);
+    outline: 1.5px dashed var(--app-sheet-line); outline-offset: -16px;
+  }
+
+  /* THE LINE BETWEEN THEM carries the grip. side-divider.tsx places the grip
+     in the middle of a gap between cards; there is no gap here, so its own
+     measure is overruled and the grip stands on the panel's line. */
+  html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side > .dev-ws-side-divider {
+    inset-inline-start: -12px !important;
+  }
+}
+/* WHERE THE DOCUMENT SCROLLS (a tablet's browser), the panel is not a
+   scroller: it is as long as its list, and never shorter than the chat's
+   side beside it, so the two still end on one line. */
+@media (min-width: 768px) {
+  html[data-browser-scroller] body #dev-forum-scroll:has(> #dev-body > #dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"]) {
+    min-height: calc(100dvh - var(--browser-banner-h, 0px) - var(--platform-header-h, 3.25rem) - var(--platform-safe-top, 0px) - 7px - var(--ws-card-gap-foot));
+  }
+}
+
+/* A PHONE HAS NO CARD: the List is the screen, on the panel's tint, and the
+   chat over it is the screen on the card's white, from edge to edge and
+   down to the tab bar (the column itself runs on under the bar, as it did,
+   so only its ground stops there). */
+@media (max-width: 767.98px) {
+  html:root body #dev-forum-scroll:has(> #dev-body > #dev-workshop > .dev-ws[data-ws-tab="all"][data-ws-view="list"]) { flex: 1 0 auto; background-color: var(--ws-panel); }
+  html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side { inset-inline-start: 0; }
+  html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side::before {
+    content: ''; position: absolute; z-index: -1; inset: -8px 0 max(var(--platform-tabs-h, 0px), var(--platform-safe-bottom, 0px));
+    background-color: var(--ws-card-fill); pointer-events: none;
+  }
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-pane-head {
+    margin: 0; padding: 10px 12px; border: 0; border-block-end: 1px solid var(--ws-panel-line); border-radius: 0;
+    background: none; box-shadow: none;
+  }
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-pane-head::before,
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-pane-head::after { content: none; }
+}
+
+/* ── THE LIST, QUIET (10 Dec 2026) ────────────────────────────────────────
+   Beside the chat the List is the quieter half, so nothing in it is a card
+   and nothing in it shouts. Its head is flat on the panel and pinned: the
+   title's line (who this is, and the way up to the Hub), New chat across
+   the panel, the search, then one line of the filters and the two views,
+   and one hairline under them. A section is one small-caps line with its
+   count (blue only where the count is yours to act on); a row is a small
+   glyph, its title over one line of where it is, and what it asks in plain
+   words, blue only when it is yours to do. The big numbers, the bars, the
+   faces and the week's chart are the Hub's and the Board's to draw: the
+   elements are still rendered (the declared checks read them) and are left
+   out here. */
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] {
+  --ws-hero-h: 0px;
+  /* Where the head pins: the top of the panel, which scrolls itself. Where
+     the document scrolls instead (a touch browser, lib/browser-scroll.ts),
+     under the header. */
+  --ws-list-pin: 0px;
+  --ws-head-gap: 0px;
+  gap: 0;
+}
+html[data-browser-scroller] body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] {
+  --ws-list-pin: calc(var(--browser-banner-h, 0px) + var(--platform-header-h, 3.25rem) + var(--platform-safe-top, 0px));
+}
+@media (min-width: 768px) {
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"][data-ws-headcard] { --ws-hero-h: 60px; }
+  /* The title's line. */
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"][data-ws-headcard] .dev-ws-headhero {
+    position: sticky; top: var(--ws-list-pin); z-index: 32;
+    box-sizing: border-box; height: var(--ws-hero-h); padding: 14px 12px 10px; gap: 10px; align-items: center;
+    border: 0; border-radius: 0;
+    background: var(--ws-panel);
+  }
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-headhero-tile { width: 36px; height: 36px; border-radius: 10px; }
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-headhero-text { gap: 0; }
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-headhero-name { font-size: 1.0625rem; line-height: 1.3125rem; letter-spacing: 0; }
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-headhero-switch { gap: 4px; margin-inline-start: -5px; padding: 0 5px; border-radius: 7px; }
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-headhero-chev { width: 14px; height: 14px; }
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-headhero-meta {
+    display: block; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-size: 0.78125rem; line-height: 1.0625rem; font-weight: 400; color: var(--one-ink-2);
+  }
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-headhero-meta > .dev-ws-hero-active { display: none; }
+  /* Back to Hub, quiet at the line's end: its arrow and its words, no pill. */
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-headhero > .dev-ws-backhub {
+    display: inline-flex; flex: none; align-items: center; gap: 5px;
+    height: 30px; margin-inline-end: -4px; padding: 0 8px; border: 0; border-radius: 8px;
+    background: none; box-shadow: none;
+    font: inherit; font-size: 0.78125rem; font-weight: 600; white-space: nowrap; color: var(--one-ink-2); cursor: pointer;
+  }
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-headhero > .dev-ws-backhub:hover { background: var(--one-quiet); color: var(--one-ink); }
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-headhero > .dev-ws-backhub:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-backhub-glyph { width: 15px; height: 15px; }
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-headhero > .dev-ws-backhub > .dev-ws-backhub-word {
+    position: static; width: auto; height: auto; margin: 0; overflow: visible; clip: auto; white-space: nowrap;
+  }
+  /* The controls pin under it, flat on the panel, over one hairline. */
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-pane-head {
+    position: sticky; top: calc(var(--ws-list-pin) + var(--ws-hero-h)); z-index: 31;
+    margin: 0; padding: 0 12px 10px; gap: 0;
+    border: 0; border-block-end: 1px solid var(--ws-panel-line); border-radius: 0;
+    background: var(--ws-panel); box-shadow: none;
+  }
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"]:not([data-ws-headcard]) .dev-ws-pane-head { padding-block-start: 12px; }
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-pane-head::before,
+  html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-pane-head::after { content: none; }
+}
+/* The controls: New chat, the search, then the filters and the views. The
+   three boxes the search and the filters come in are passed through, so
+   every control is the bar's own item and takes its place by `order`. */
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 4px;
+}
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar::after { content: none; }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar :is(#dev-actions, #dev-kanban-filterbar, #dev-filter-row) { display: contents; }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar > .dev-ws-newchat { order: 1; flex: 0 0 100%; margin: 0 0 2px; }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-newchat > .one-fab {
+  display: inline-flex; flex-direction: row; width: 100%; height: 40px; min-height: 40px; padding: 0 14px; gap: 8px; border-radius: 12px;
+  font-size: 0.90625rem; font-weight: 700;
+}
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-newchat > .one-fab > span {
+  position: static; width: auto; height: auto; margin: 0; overflow: visible; clip: auto; white-space: nowrap;
+}
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar .dev-ws-search {
+  order: 2; flex: 0 0 100%; min-width: 0; max-width: none; height: 36px; margin: 0; padding: 0 10px; gap: 8px;
+  border-radius: 10px; background: var(--ws-card-fill); box-shadow: inset 0 0 0 1px var(--one-hair);
+}
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar .dev-ws-search:focus-within { box-shadow: inset 0 0 0 1.5px var(--accent); }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar .dev-ws-search-input { font-size: 0.84375rem; }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar :is(#dev-kanban-filters-btn, [data-quick-filter]) {
+  order: 3; height: 30px; min-width: 0; padding: 0 7px; gap: 5px; border: 0; border-radius: 8px;
+  background: none; box-shadow: none;
+  font-size: 0.8125rem; font-weight: 500; white-space: nowrap; color: var(--one-ink-2);
+}
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar :is(#dev-kanban-filters-btn, [data-quick-filter]):hover { background: var(--one-quiet); color: var(--one-ink); }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar :is(#dev-kanban-filters-btn[data-active], [data-quick-filter][aria-pressed="true"]) {
+  background: var(--lit-tint); color: var(--lit-ink);
+}
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar :is(#dev-kanban-filters-btn, [data-quick-filter]) .dev-chip-word {
+  position: static; width: auto; height: auto; margin: 0; overflow: visible; clip: auto; white-space: nowrap;
+}
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar #dev-kanban-active-chips > * { order: 3; }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar > .dev-ws-viewbar { order: 4; margin: 0; margin-inline-start: auto; }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar > .dev-ws-viewbar .one-seg {
+  min-height: 30px; border-radius: 8px;
+}
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar > .dev-ws-viewbar .one-seg::before { border-radius: 6px; }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar > .dev-ws-viewbar .one-seg > button {
+  min-height: 26px; padding: 0 8px; border-radius: 6px; font-size: 0.78125rem; font-weight: 600;
+}
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar > .dev-ws-plus { order: 5; }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar .dev-ws-pencil {
+  width: 30px; height: 30px; min-width: 0; min-height: 0; border-radius: 8px;
+  background: none; box-shadow: none; color: var(--one-ink-2);
+}
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] .dev-ws-allbar .dev-ws-pencil:is(:hover, [aria-expanded="true"]) { background: var(--one-quiet); color: var(--one-ink); }
+
+/* The sections. */
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] :is(.dev-ws-pane-body, .dev-ws-board) { padding: 0; gap: 0; }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list { gap: 0; padding: 6px 8px 16px; }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .ai-lists { gap: 2px; }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .board-card.board-card {
+  margin: 0; padding: 0; border-radius: 0; background: none; box-shadow: none;
+}
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .board-card-head {
+  display: flex; align-items: center; gap: 6px; width: 100%; height: 32px; min-height: 32px; padding: 0 6px;
+  border-radius: 8px; background: none; box-shadow: none; color: var(--one-ink-2); text-align: start;
+}
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list :is(button, a).board-card-head:hover { color: var(--one-ink); }
+/* A section that does not fold (nothing in it) keeps the chevron's room. */
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .board-card-head:not(:has(.board-card-chev)) { padding-inline-start: 26px; }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .board-card-head :is(.board-card-text, .board-card-top, .board-card-name) { display: contents; }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .board-card-head :is(.board-card-icon, .board-card-line, .board-card-bar, .board-card-days, .board-card-tip, .board-card-faces, .board-card-peek) { display: none; }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .board-card-head .board-card-name > .truncate {
+  order: 1; flex: 0 1 auto; min-width: 0;
+  font-size: 0.75rem; line-height: 1rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: inherit;
+}
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .board-card-head > .board-card-n {
+  order: 2; flex: none; width: auto; min-width: 0; margin: 0;
+  font-size: 0.8125rem; line-height: 1rem; font-weight: 700; letter-spacing: 0; text-align: start; color: inherit;
+}
+/* The one blue in a head: a number that asks for you. */
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .board-card[data-owe] .board-card-head > .board-card-n { color: var(--ws-ask-ink); }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .board-card-head .board-card-badge {
+  order: 3; flex: none; height: auto; min-height: 0; margin-inline-start: 4px; padding: 0; border-radius: 0;
+  background: none; box-shadow: none;
+  font-size: 0.71875rem; line-height: 1rem; font-weight: 600; color: var(--ws-ask-ink);
+}
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .board-card[data-owe] .board-card-name::before { content: none; }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .board-card-head .board-card-name { color: inherit; }
+/* Nothing in it: its own words say so, after its name. */
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .board-card[data-empty] .board-card-head .board-card-line {
+  display: block; order: 3; flex: 0 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 0.78125rem; line-height: 1rem; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--one-ink-3);
+}
+/* The fold's mark leads the line: down while open, sideways while shut. */
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .board-card-head > .board-card-less {
+  order: 0; display: inline-flex; margin: 0; padding: 0; background: none; font-size: 0; line-height: 0; color: inherit;
+}
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .board-card-head .board-card-chev {
+  order: 0; flex: none; width: 14px; height: 14px; margin: 0; color: inherit; transform: rotate(-90deg); transition: transform 150ms ease;
+}
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .board-card-head > .board-card-less > .board-card-chev { transform: none; }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list .board-card-fold-in > .pt-1,
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-board-card-body].pt-1 { padding-top: 0; }
+
+/* The rows. One row at every width of the panel: the glyph, the title over
+   where it is, what it asks, and the dot for what is new at its end. */
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-row] [data-ai-line] {
+  min-height: 46px; padding: 5px 8px; gap: 10px; border-radius: 10px;
+}
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-row] [data-ai-line]:hover { background: var(--ws-panel-hover); }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-row] [data-ai-line][data-ai-lit] { background: var(--lit-tint); }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-row] [data-ai-line][data-ai-lit] .ai-row-title { color: var(--lit-ink); }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-row]::before,
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-row]::after,
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-row] [data-ai-line]::before,
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-row] [data-ai-line]::after { content: none; }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-line] > .ai-row-pic {
+  flex: none; display: flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; border-radius: 5px; background: none; box-shadow: none; color: var(--one-ink-2);
+}
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-line] > .ai-row-pic[data-ai-row-pic="shot"] { box-shadow: inset 0 0 0 1px var(--ws-panel-line); }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-line] > .ai-row-pic > .ai-row-pic-glyph { width: 16px; height: 16px; }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-line] > .ai-row-project { display: none; }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-line] .ai-row-title {
+  display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; -webkit-line-clamp: none;
+  font-size: 0.875rem; line-height: 1.1875rem;
+}
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-line] :is(.ai-row-sub, .ai-row-where) {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 0.78125rem; line-height: 1.0625rem; color: var(--one-ink-2);
+}
+/* The one small line: its number and how long ago; a private thread, which
+   has no number, says who and when. */
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-line] .ai-row-where { display: block; }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-line] .ai-row-sub { display: none; }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-line="private"] .ai-row-sub { display: block; }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-line="private"] .ai-row-sub + .ai-row-where { display: none; }
+/* What it asks, in words: blue where it is yours to do. */
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-line] > .one-tag {
+  flex: none; height: auto; min-height: 0; padding: 0; border-radius: 0; background: none; box-shadow: none;
+  font-size: 0.78125rem; line-height: 1.0625rem; font-weight: 600; color: var(--one-ink-2);
+}
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-line] > .one-tag[data-state-tag="needs"] { color: var(--ws-ask-ink); }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-line] > [data-ai-dot] {
+  position: static; order: 9; flex: none; width: 6px; height: 6px; margin: 0; transform: none; background: var(--ws-ask-ink);
+}
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-new-line] { padding: 4px 8px 4px 38px; }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-group-more] {
+  justify-content: flex-start; width: auto; min-height: 30px; margin: 0; padding: 0 8px 0 38px; border-radius: 8px;
+  background: none; font-size: 0.78125rem; font-weight: 600; color: var(--one-ink-2); text-decoration: none;
+}
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-group-more]::before { content: none; }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-group-more] > svg { width: 13px; height: 13px; }
+html:root body #dev-body #dev-workshop#dev-workshop .dev-ws[data-ws-tab="all"][data-ws-view="list"] #dev-board-list [data-ai-group-more]:hover { background: none; color: var(--one-ink); }
+
+/* ── THE CHAT'S SIDE: SMALL CARDS ON WHITE (10 Dec 2026) ──────────────────
+   On the page's cream every part of a thread was its own 20px card. On the
+   card's white a thread is ONE thing, so it is one small card: 12px
+   corners, a lighter hairline, a soft lift, 8px from the next. The tokens
+   the column's cards already read are tuned once here, on the column, so
+   the head, the body, how it got here, the replies and a preview all
+   follow. */
+html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side {
+  --thread-gutter: 12px;
+  --thread-card-r: var(--ws-kard-r);
+  --thread-card: var(--ws-card-fill);
+  --thread-card-solid: var(--ws-card-fill);
+  --thread-card-edge: var(--ws-kard-edge);
+  --detail-card: var(--ws-card-fill);
+  --detail-card-edge: var(--ws-kard-edge);
+  --foot-fill: var(--ws-card-fill);
+  --foot-line: var(--ws-kard-line);
+  padding-block-start: 12px;
+}
+
+/* A NEW CHAT is not a card: its question, its box and its starts stand in
+   the middle of the white, as the first thing the Workshop asks. */
+html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] > .messages-ws-ask {
+  justify-content: center; padding: 16px 24px 12vh;
+}
+html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] > .messages-ws-ask::after { content: none; }
+html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card {
+  max-width: 720px; margin: 0 auto; padding: 0; border-radius: 0; background: none; box-shadow: none;
+}
+html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-hello { align-items: center; text-align: center; }
+html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-title { font-size: 1.625rem; line-height: 2rem; }
+html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-ask-card .messages-project-row { justify-content: center; }
+html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-starts { justify-content: center; gap: 8px; }
+html:root body > #dev-ws-chat#dev-ws-chat .ai-main-pane .messages-layout > [data-bot-new-thread-look="workshop"] .messages-ws-start { height: 36px; padding: 0 14px 0 12px; font-size: 0.84375rem; font-weight: 500; }
+
+/* A PRIVATE THREAD is one card: its head, what was said and the reply box.
+   The head still floats over the scroller (so it stays while the thread
+   scrolls under it), but nothing shows between them: the body starts on the
+   head's foot, the head's last line the rule between the two. */
+html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-request:has(.dev-thread-card) {
+  --pill-top: 0px; --pill-under: calc(var(--pill-h) - 1px);
+  --foot-fill: var(--ws-card-fill); --foot-line: var(--ws-kard-line); --foot-r: var(--ws-kard-r);
+}
+html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-request .dev-request-bar .messages-thread-header {
+  border-radius: var(--ws-kard-r) var(--ws-kard-r) 0 0;
+  background-color: var(--ws-card-fill);
+  box-shadow: inset 0 0 0 1px var(--ws-kard-line);
+}
+html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-request[data-thread-head-tight] .dev-request-bar .messages-thread-header {
+  box-shadow: inset 0 0 0 1px var(--ws-kard-line), var(--ws-kard-under);
+}
+html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-private-thread :is([data-thread-page-post], [data-thread-page-replies]) { border-radius: 0; }
+html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-request .messages-composer.messages-composer-thread { border-radius: 0 0 var(--ws-kard-r) var(--ws-kard-r); }
+
+/* A PUBLIC THREAD (a request, a change, a decision) is a page of three
+   cards that scrolls whole: the thread itself (its head joined to what it
+   asks and its vote), how it got here, and the replies. At rest the head
+   is the top of the first card. Scrolled, the card goes on under it and
+   the head floats alone, a card of its own, with the lift that says so. */
+html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-request:not(.dev-private-thread) #gc-thread-head {
+  margin-top: 0; border-radius: 0 0 var(--ws-kard-r) var(--ws-kard-r);
+}
+html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-request:not(.dev-private-thread)[data-thread-head-tight] .dev-request-bar .messages-thread-header {
+  border-radius: var(--ws-kard-r);
+  box-shadow: inset 0 0 0 1px var(--ws-kard-line), var(--ws-kard-float);
+}
+html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-request:not(.dev-private-thread) :is(#gc-thread-rail, #gc-thread-messages) { border-radius: var(--ws-kard-r); }
+html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-request:not(.dev-private-thread) :is(#gc-thread-head, #gc-thread-rail) { box-shadow: var(--ws-kard-edge); }
+html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-request:not(.dev-private-thread) #gc-thread-rail:not(:empty) { margin-top: var(--ws-kard-gap); }
+html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-request:not(.dev-private-thread) #gc-thread-messages { margin-top: var(--ws-kard-gap); border-radius: var(--ws-kard-r) var(--ws-kard-r) 0 0; }
+html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-request .dev-thread-float { border-radius: 0 0 var(--ws-kard-r) var(--ws-kard-r); }
+
+/* A PREVIEW (an artifact, a change's running copy) is a window: its bar and
+   what it shows are one small card beside the thread's. */
+html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-ws-chat-preview .detail-card { gap: 0; }
+html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-ws-chat-preview .detail-card-head {
+  border-radius: var(--ws-kard-r) var(--ws-kard-r) 0 0;
+  box-shadow: inset 0 0 0 1px var(--ws-kard-line);
+}
+html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-ws-chat-preview .detail-card-body { margin-top: -1px; border-radius: 0 0 var(--ws-kard-r) var(--ws-kard-r); }
+html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-ws-chat-preview .detail-card-body:first-child { margin-top: 0; border-radius: var(--ws-kard-r); }
+html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side:is(#dev-ws-chat#dev-ws-chat, :has(#dev-topic-thread#dev-topic-thread)) .dev-ws-chat-preview[data-ws-chat-preview="full"] { background: var(--ws-card-fill); border-radius: inherit; }

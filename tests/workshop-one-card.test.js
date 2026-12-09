@@ -1,0 +1,172 @@
+'use strict';
+
+// THE WORKSHOP IS ONE CARD (10 Dec 2026).
+//
+// The Workshop's List view was a page of cards (a head card, four section
+// cards) with a column of more cards beside it (a thread's head, its body,
+// how it got here, its replies). It is one card now: the List a flat tinted
+// panel of it, the chat the rest of it on white, and what stands in the chat
+// a small card. The whole of it is one block at the end of app.css, drawn
+// over the markup the page already had.
+//
+// What this pins, read off app.css's parsed rules:
+//  - One headed block, the last in the sheet. Its tokens are declared once
+//    for light and once for dark, and no rule after them names a colour.
+//  - Every rule is scoped to the List view or to the column beside it, so
+//    the Board, the Hub and every other page are as they were.
+//  - From 768px the page's scroller is the panel (its own box, the List's
+//    width when a column stands beside it, the containing block of what it
+//    scrolls) and the column starts on the panel's line: the shared inset
+//    and gap, set to the card's start and to nothing.
+//  - The List dragged away, or the chat over a narrow Workshop, makes the
+//    column the whole card.
+//  - A phone draws no card and never paints the column's ground over the
+//    tab bar.
+//  - The list is quiet: a section is a small-caps line, its count blue only
+//    when it asks for you, and a row's project column gives way to its
+//    number and when.
+//
+// The first-visit Yours only is tests/dev-kanban-filters.test.js's; Back to
+// Hub at the end of the head's line is tests/board-list.test.js's.
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const postcss = require('postcss');
+
+const ROOT = path.join(__dirname, '..');
+const css = fs.readFileSync(path.join(ROOT, 'public/css/app.css'), 'utf8');
+const MARK = 'THE WORKSHOP IS ONE CARD (10 Dec 2026)';
+const at = css.indexOf(MARK);
+const block = css.slice(css.lastIndexOf('/*', at));
+const root = postcss.parse(block);
+
+const LIST = '.dev-ws[data-ws-tab="all"][data-ws-view="list"]';
+const PANEL = `html:root body #dev-forum-scroll:has(> #dev-body > #dev-workshop > ${LIST})`;
+const COLUMN = 'html:root :is(html[data-ws-chat-over] > body, body:has(.dev-ws[data-ws-view="list"])) > .dev-ws-side.dev-ws-side';
+
+function inMedia(node) {
+  for (let p = node.parent; p; p = p.parent) if (p.type === 'atrule' && p.name === 'media') return p.params;
+  return null;
+}
+function rules(selector, media) {
+  const out = [];
+  root.walkRules((r) => {
+    if (r.selector !== selector) return;
+    const m = inMedia(r);
+    if (media === undefined || (media === null ? m === null : m && m.includes(media))) out.push(r);
+  });
+  return out;
+}
+function value(rule, prop) {
+  const d = rule && rule.nodes.find((n) => n.type === 'decl' && n.prop === prop);
+  return d ? d.value : null;
+}
+
+test('one headed block, the last in the sheet', () => {
+  assert.ok(at > 0, 'the block is headed');
+  assert.equal(css.indexOf(MARK, at + 1), -1, 'once');
+  assert.doesNotMatch(block.slice(block.indexOf(MARK) + MARK.length), /\n\/\* ══ /, 'and it is the sheet\'s last headed block');
+});
+
+test('its tokens are declared once, light and dark, and nothing after them names a colour', () => {
+  const light = rules('html:root');
+  const dark = rules('html.dark:root');
+  assert.equal(light.length, 1);
+  assert.equal(dark.length, 1);
+  for (const token of ['--ws-card-fill', '--ws-card-r', '--ws-panel', '--ws-panel-line', '--ws-panel-w', '--ws-kard-r', '--ws-kard-line', '--ws-kard-lift', '--ws-kard-edge', '--ws-kard-gap']) {
+    assert.ok(value(light[0], token), `${token} is declared`);
+  }
+  // Dark changes the values an edge is made of, never the edge (as --one-card-edge is kept).
+  for (const token of ['--ws-panel', '--ws-panel-line', '--ws-kard-line', '--ws-kard-lift']) assert.ok(value(dark[0], token), `${token} has a dark value`);
+  assert.equal(value(dark[0], '--ws-kard-edge'), null);
+  assert.equal(value(light[0], '--ws-kard-edge'), 'inset 0 0 0 1px var(--ws-kard-line), var(--ws-kard-lift)');
+  assert.equal(value(light[0], '--ws-panel-w'), '380px', 'a panel, wider than the divider\'s 360px floor');
+  root.walkDecls((d) => {
+    if (d.parent === light[0] || d.parent === dark[0]) return;
+    assert.doesNotMatch(d.value, /#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\(/i, `${d.parent.selector} { ${d.prop} } names a colour of its own`);
+  });
+});
+
+test('every rule is the List view\'s, or the column\'s beside it', () => {
+  root.walkRules((r) => {
+    if (r.selector === 'html:root' || r.selector === 'html.dark:root') return;
+    for (const part of postcss.list.comma(r.selector)) {
+      assert.match(part, /data-ws-view="list"|\.dev-ws-side\b|#dev-ws-chat\b/, `${part} reaches past the Workshop's List`);
+    }
+  });
+});
+
+test('from 768px the page\'s scroller is the panel of the card', () => {
+  const [panel] = rules(PANEL, 'min-width: 768px');
+  assert.ok(panel, 'the panel is drawn from 768px');
+  assert.equal(value(panel, 'background-color'), 'var(--ws-panel)');
+  assert.equal(value(panel, 'border-radius'), 'var(--ws-card-r)');
+  assert.equal(value(panel, 'border'), '1px solid var(--one-hair)');
+  assert.equal(value(panel, 'box-shadow'), 'var(--one-lift)', 'the card\'s lift, with no hairline of its own over the border');
+  assert.equal(value(panel, 'position'), 'relative', 'what it scrolls is placed from it, not from the strip');
+  assert.equal(value(panel, 'overflow-x'), 'clip', 'clip, so it is no scroller of its own where the document scrolls');
+  // Beside a column it is the List's width, square where the chat begins.
+  const [split] = rules(`${PANEL}:has(${LIST}[data-ws-list-split])`, 'min-width: 768px');
+  assert.ok(split, 'beside a column');
+  assert.equal(value(split, 'width'), 'var(--dev-ws-side-list-w)');
+  assert.equal(value(split, 'border-inline-end-color'), 'var(--ws-panel-line)', 'one line where the chat begins');
+});
+
+test('the column starts on the panel\'s line and ends with the card', () => {
+  const [vars] = rules(`html:root body:has(#dev-workshop > ${LIST})`, 'min-width: 768px');
+  assert.ok(vars);
+  assert.equal(value(vars, '--dev-ws-side-list-w'), 'var(--ws-panel-w)');
+  assert.equal(value(vars, '--dev-ws-list-inset'), 'var(--ws-card-gap-start)');
+  assert.equal(value(vars, '--dev-ws-list-gap'), '0px', 'no gap: the two are one card');
+  const placed = rules(COLUMN, 'min-width: 768px').find((r) => value(r, 'inset-inline-start'));
+  assert.ok(placed);
+  assert.equal(value(placed, 'inset-inline-start'),
+    'calc(var(--dev-ws-side-start) + var(--dev-ws-list-inset) + var(--dev-ws-side-list-w) + var(--dev-ws-list-gap))',
+    'the same sum every rule that places the column reads (workshop-list-edge-gap.test.js)');
+  assert.equal(value(placed, 'inset-inline-end'), 'var(--ws-card-gap-end)');
+  assert.equal(value(placed, 'bottom'), 'var(--ws-card-gap-foot)');
+});
+
+test('the List dragged away, or the chat over a narrow Workshop, makes the column the whole card', () => {
+  const whole = [];
+  root.walkRules((r) => {
+    if (/^html:root:is\(\[data-ws-list-closed\], \[data-ws-chat-over\]\) /.test(r.selector) && value(r, 'inset-inline-start')) whole.push(r);
+  });
+  assert.equal(whole.length, 1);
+  assert.match(inMedia(whole[0]) || '', /min-width:\s*768px/);
+  assert.equal(value(whole[0], 'inset-inline-start'), 'calc(var(--dev-ws-side-start) + var(--ws-card-gap-start))',
+    'it keeps a placement of its own (workshop-list-edge-gap.test.js: the list dragged away reads no inset)');
+  assert.equal(value(whole[0], 'border-radius'), 'var(--ws-card-r)');
+});
+
+test('a phone draws no card, and the column\'s ground stops at the tab bar', () => {
+  const [ground] = rules(`${COLUMN}::before`, 'max-width: 767.98px');
+  assert.ok(ground, 'the white is a layer of its own on a phone');
+  assert.match(value(ground, 'inset') || '', /max\(var\(--platform-tabs-h, 0px\), var\(--platform-safe-bottom, 0px\)\)$/,
+    'the column runs on under the tab bar; its ground does not');
+  for (const r of rules(COLUMN, 'max-width: 767.98px')) {
+    assert.equal(value(r, 'background-color'), null, 'a fill on the column itself covered the tab bar');
+    assert.equal(value(r, 'background'), null);
+  }
+  const [list] = rules(PANEL, 'max-width: 767.98px');
+  assert.equal(value(list, 'background-color'), 'var(--ws-panel)', 'the List is the screen, on the panel\'s tint');
+});
+
+test('the list is quiet: a section is a line, and a row says its number and when', () => {
+  const W = `html:root body #dev-body #dev-workshop#dev-workshop ${LIST}`;
+  assert.ok(block.includes(`${W} `), 'the List\'s rules outweigh the page\'s own, which name two ids');
+  // A section's facts, bar, days and pictures are not drawn; its name and count are.
+  const hidden = [];
+  root.walkRules((r) => { if (value(r, 'display') === 'none') hidden.push(r.selector); });
+  const gone = hidden.join('\n');
+  for (const part of ['.board-card-line', '.board-card-bar', '.board-card-days', '.board-card-peek', '.board-card-faces', '.ai-row-project']) {
+    assert.ok(gone.includes(part), `${part} is not drawn in the quiet list`);
+  }
+  // The one blue in a head is a number that asks for you, and on a row the ask: one token, declared once.
+  assert.equal(value(rules('html:root')[0], '--ws-ask-ink'), 'var(--lit-ink)');
+  assert.ok(block.includes(`${W} #dev-board-list .board-card[data-owe] .board-card-head > .board-card-n { color: var(--ws-ask-ink); }`));
+  assert.ok(block.includes(`${W} #dev-board-list [data-ai-line] > .one-tag[data-state-tag="needs"] { color: var(--ws-ask-ink); }`), 'and on a row, the ask');
+  assert.ok(block.includes(`${W} #dev-board-list [data-ai-row] [data-ai-line][data-ai-lit] { background: var(--lit-tint); }`), 'the open thread\'s row is lit, as where you are');
+});

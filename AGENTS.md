@@ -481,7 +481,22 @@ is no replay plan to write and nothing to verify locally.
   `features/ai/glyph-tile.tsx`), Done this week's rows with one Show more
   and then the earlier weeks, each opening its week's page (`done-weeks.tsx`),
   and the filters' Yours as the one switch for your own work, which narrows
-  the cards and leaves them as they were. Its cards are All workshop threads' own
+  the cards and leaves them as they were. **From 10 Dec 2026 the List view
+  is one card** (app.css THE WORKSHOP IS ONE CARD,
+  `tests/workshop-one-card.test.js`): from 768px the List is a flat tinted
+  panel of it (the page's own scroller, `#dev-forum-scroll`, given the
+  panel's box; 380px until its line is dragged, 360px at least) and the chat
+  is the rest of it on white, where a thread, a preview and how a change got
+  here are small 12px cards, one per thing. The list is quiet: a section is a
+  small-caps line with its count (blue only when it asks for you), a row is a
+  glyph, the title over its number and when (who and when on a private
+  thread), and the ask in plain blue words; Back to Hub ends the head's own
+  line. A window under 1180px, or the List dragged away, makes the chat the
+  whole card; a phone draws no card, the List on the panel's tint. The first
+  time a project's list is read in a browser it opens on **Yours only**
+  (`AppView._takeKanbanFirstYours`, noted under `devKanbanYoursGiven:<slug>`),
+  an ordinary filter from then on, and never on the Board, a board link or
+  the staging demo. The Board is unchanged. Its cards are All workshop threads' own
   (`TaskCards`, the same rules): its search also lists what was said in the
   project's threads (`list/project-search.ts`,
   `GET /api/apps/:slug/message-search`), its Filters add that page's kinds, a
@@ -827,7 +842,10 @@ carry most of them.
   (the list's own container query, not the window's) it is the narrow row:
   the title on up to two lines over one small "project · number" line, a
   small picture in the tile's place, no second line and no ⋯. Do not copy
-  either row into a list without that reason.
+  either row into a list without that reason. The Workshop's own List is a
+  panel beside the chat since 10 Dec 2026, so there the same row is drawn
+  as a sidebar's (app.css THE WORKSHOP IS ONE CARD): 0.875rem over
+  0.78125rem, a 20px glyph in the picture's place and no project column.
 - **Where something stands is one tag, in three states** (`StateTag`,
   `frontend/@/components/ui/state-tag.tsx`, drawn once as app.css's
   `.one-tag`): `plain` for where it stands, `working` with the turning mark
