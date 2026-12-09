@@ -48,9 +48,11 @@ const TRANSITIONS = Object.freeze({
 // proposal, by its kind (shots-orchestrator.platformFault): the shots
 // machine takes the same head again once. Only these kinds are taken again:
 // a build that fails, a change that broke on the after build or a state the
-// copies cannot reach is the proposal's to fix.
+// copies cannot reach is the proposal's to fix. `release`: Homeroom updated
+// itself while the copies were made, and they were handed to its newer
+// build or removed under the run (shots-orchestrator buildCopies).
 const PLATFORM_FAULT_KINDS = new Set([
-  'database', 'clone', 'worker_bootstrap', 'github_rate_limited', 'github_unavailable', 'agent_exit',
+  'database', 'clone', 'worker_bootstrap', 'github_rate_limited', 'github_unavailable', 'agent_exit', 'release',
 ]);
 
 const { currentCode, agentBusyCode, AGENT_BUSY_REASON, DATABASE_BUSY_CODE, DATABASE_BUSY_REASON } = detailRules;
