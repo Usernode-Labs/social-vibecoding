@@ -209,7 +209,8 @@ follow the same order as the shots and check visuals, in four releases:
    table keeps one) and reports what remains per table.
 3. **Cleanup**, once the clock reports `done: true`: readers use
    `media.bytes` and stop selecting `data`; `rowBytes`, the backfill and
-   its clock go.
+   its clock go (a clock job a release no longer defines is retired by
+   that release).
 4. **Drop the bytes**, once every process runs release 3: a tracked
    migration that refuses any remaining bytes or missing key, drops
    `data` and makes `object_key` mandatory. `VACUUM FULL` of the three

@@ -173,11 +173,11 @@ function homeroomBenchRoutes(config) {
     if (!/^[0-9a-f]{32}$/.test(id)) return res.status(404).json({ error: 'Screenshot not found' });
     try {
       const { rows: [row] } = await pool.query(
-        'SELECT content_type, data, object_key, sha256 FROM bench_trial_artifacts WHERE id = $1', [id],
+        'SELECT content_type, object_key, sha256 FROM bench_trial_artifacts WHERE id = $1', [id],
       );
       if (!row) return res.status(404).json({ error: 'Screenshot not found' });
       const media = require('../services/media-store');
-      const data = await media.rowBytes(row.object_key ? media.getStore() : null, row);
+      const data = await media.bytes(media.getStore(), row);
       res.set({
         'Content-Type': row.content_type === 'image/png' ? 'image/png' : 'application/octet-stream',
         'Cache-Control': 'private, max-age=3600',

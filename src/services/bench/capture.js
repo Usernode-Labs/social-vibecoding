@@ -493,17 +493,18 @@ function pickShots(capture, max = MAX_GRADING_SHOTS) {
   return { chosen, identical, total: shots.size };
 }
 
-/** Artifact rows by id, with their bytes (from the media store when keyed), for one trial. */
+/** Artifact rows by id, with their bytes from the media store, for one trial. */
 async function readArtifacts(pool, trialId, ids) {
   if (!ids.length) return [];
   const { rows } = await pool.query(
-    `SELECT id, shot_id, content_type, data, object_key, width, height
+    `SELECT id, shot_id, content_type, object_key, width, height
        FROM bench_trial_artifacts WHERE trial_id = $1 AND id = ANY($2::text[])`,
     [Number(trialId), ids],
   );
+  if (!rows.length) return [];
   const media = require('../media-store');
-  const store = rows.some((r) => r.object_key) ? media.getStore() : null;
-  return Promise.all(rows.map(async (r) => ({ ...r, data: await media.rowBytes(store, r) })));
+  const store = media.getStore();
+  return Promise.all(rows.map(async (r) => ({ ...r, data: await media.bytes(store, r) })));
 }
 
 module.exports = {

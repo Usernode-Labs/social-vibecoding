@@ -141,17 +141,6 @@ async function bytes(store, row, { key = 'object_key' } = {}) {
   return Buffer.concat(chunks);
 }
 
-// Step 5's tables (bot_capture_artifacts, bench_trial_artifacts,
-// issue_screenshots) while their backfill runs: a row with a key is read
-// from the store, one without from its own bytes. A keyed row's failure
-// propagates: its `data` is empty, and reading that would hide a missing
-// object. Gone with the backfill once every row has a key.
-async function rowBytes(store, row) {
-  if (row.object_key) return bytes(store, row);
-  if (row.data == null) throw new Error('Media row has neither an object key nor bytes');
-  return Buffer.isBuffer(row.data) ? row.data : Buffer.from(row.data);
-}
-
 // Access checks, status and cache/ETag headers belong to the caller. S3
 // receives the range itself; no full video is downloaded just to slice it.
 async function respond(res, store, row, range = null) {
@@ -281,4 +270,4 @@ async function sweep(pool, store, {
   return out;
 }
 
-module.exports = { PREFIX, ORPHAN_AGE_MS, objectKey, createMediaStore, getStore, put, putMany, inTransaction, stream, bytes, rowBytes, respond, sweep };
+module.exports = { PREFIX, ORPHAN_AGE_MS, objectKey, createMediaStore, getStore, put, putMany, inTransaction, stream, bytes, respond, sweep };

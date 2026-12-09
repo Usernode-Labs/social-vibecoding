@@ -238,7 +238,9 @@ test('GET /issue-images/:id serves stored bytes with the immutable cache header'
   poolHandler = async (sql, params) => {
     if (sql.includes('FROM issue_screenshots')) {
       assert.deepEqual(params, [GOOD_ID]);
-      return { rows: [{ content_type: 'image/png', data: PNG }] };
+      const key = require('../src/services/media-store').objectKey(PNG);
+      mediaStore.files.set(key, { data: PNG, contentType: 'image/png', lastModified: new Date() });
+      return { rows: [{ content_type: 'image/png', object_key: key }] };
     }
     return { rows: [] };
   };

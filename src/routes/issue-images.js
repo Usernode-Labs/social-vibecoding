@@ -20,8 +20,7 @@ const media = require('../services/media-store');
 // immutable cache header is safe; a GC'd orphan id just 404s for fresh
 // fetchers. No Range support — these are small images, not video.
 //
-// The bytes are in the platform media store once a row has a key
-// (media-store.js). They are read whole and sent as before, so the
+// The bytes are in the platform media store (media-store.js). They are read whole and sent as before, so the
 // response, its Express ETag and its 304s are what they were (the
 // largest stored screenshot was 3.3 MB on 9 Dec 2026).
 function issueImageRoutes(config) {
@@ -33,11 +32,11 @@ function issueImageRoutes(config) {
     if (!/^[a-f0-9]{32}$/.test(id)) return res.status(404).end();
     try {
       const { rows } = await pool.query(
-        'SELECT content_type, data, object_key FROM issue_screenshots WHERE id = $1',
+        'SELECT content_type, object_key FROM issue_screenshots WHERE id = $1',
         [id]
       );
       if (!rows.length) return res.status(404).end();
-      const data = await media.rowBytes(rows[0].object_key ? media.getStore(config) : null, rows[0]);
+      const data = await media.bytes(media.getStore(config), rows[0]);
       // #2515: the type here is a STORED value, so a file whose recorded
       // content_type says image/* while its bytes are markup must not be
       // sniffed into HTML on the platform's own origin.

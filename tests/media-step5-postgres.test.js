@@ -1,10 +1,10 @@
 'use strict';
 
 // Media storage, step 5 (media-captures-and-request-pictures.sql): the
-// review loop's screenshots, a bench trial's and a request's pictures, while
-// their bytes move to the media store one row at a time. Exactly one of a
-// row's key and bytes is set; every reader reads either; the store's
-// cleanup keeps an object a row of these tables still names.
+// review loop's screenshots, a bench trial's and a request's pictures, in
+// the media store. Exactly one of a row's key and bytes is set until the
+// bytes column goes; every reader reads the key; the store's cleanup keeps
+// an object a row of these tables still names.
 //
 // Skips when no PostgreSQL is reachable, unless TEST_DATABASE_URL insists.
 
@@ -22,7 +22,7 @@ const png = (n) => Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0
 const sha = (data) => crypto.createHash('sha256').update(data).digest('hex');
 const hex = () => crypto.randomBytes(16).toString('hex');
 
-test('step 5 tables hold a key or bytes, and every reader reads both', { timeout: 180000 }, async (t) => {
+test('step 5 tables hold a key, and every reader reads it from the store', { timeout: 180000 }, async (t) => {
   const admin = new Pool({ connectionString: DSN, connectionTimeoutMillis: 10000 });
   admin.on('error', () => {});
   try { await admin.query('SELECT 1'); } catch (err) {
@@ -59,28 +59,28 @@ test('step 5 tables hold a key or bytes, and every reader reads both', { timeout
     `INSERT INTO bench_trials (run_id, task_id, model, attempt, status, item_token)
      VALUES ($1, $2, 'z-ai/glm-5.3-flash', 1, 'ok', $3) RETURNING id`, [benchRun.id, task.id, hex()]);
 
-  // A row as an older writer stores it (bytes), or as the new one does (a key).
-  const capture = async ({ id = hex(), shotId, data, keyed, round = 0 }) => {
-    const key = keyed ? await fixtureKey(pool, data) : null;
+  // A row as the writers store it: its file in the store, its key here.
+  const capture = async ({ id = hex(), shotId, data, round = 0 }) => {
+    const key = await fixtureKey(pool, data);
     await pool.query(
-      `INSERT INTO bot_capture_artifacts (id, bot_run_id, round, shot_id, viewport, look, state, content_type, data, width, height, bytes, sha256, object_key)
-       VALUES ($1, $2, $3, $4, 'phone', 'light', 'populated', 'image/png', $5, 390, 844, $6, $7, $8)`,
-      [id, run.id, round, shotId, keyed ? null : data, data.length, sha(data), key]);
+      `INSERT INTO bot_capture_artifacts (id, bot_run_id, round, shot_id, viewport, look, state, content_type, width, height, bytes, sha256, object_key)
+       VALUES ($1, $2, $3, $4, 'phone', 'light', 'populated', 'image/png', 390, 844, $5, $6, $7)`,
+      [id, run.id, round, shotId, data.length, sha(data), key]);
     return { id, key };
   };
-  const benchShot = async ({ id = hex(), shotId, data, keyed }) => {
-    const key = keyed ? await fixtureKey(pool, data) : null;
+  const benchShot = async ({ id = hex(), shotId, data }) => {
+    const key = await fixtureKey(pool, data);
     await pool.query(
-      `INSERT INTO bench_trial_artifacts (id, trial_id, shot_id, viewport, look, state, content_type, data, width, height, bytes, sha256, object_key)
-       VALUES ($1, $2, $3, 'phone', 'light', 'populated', 'image/png', $4, 390, 844, $5, $6, $7)`,
-      [id, trial.id, shotId, keyed ? null : data, data.length, sha(data), key]);
+      `INSERT INTO bench_trial_artifacts (id, trial_id, shot_id, viewport, look, state, content_type, width, height, bytes, sha256, object_key)
+       VALUES ($1, $2, $3, 'phone', 'light', 'populated', 'image/png', 390, 844, $4, $5, $6)`,
+      [id, trial.id, shotId, data.length, sha(data), key]);
     return { id, key };
   };
-  const picture = async ({ id = hex(), data, keyed }) => {
-    const key = keyed ? await fixtureKey(pool, data) : null;
+  const picture = async ({ id = hex(), data }) => {
+    const key = await fixtureKey(pool, data);
     await pool.query(
-      `INSERT INTO issue_screenshots (id, user_id, content_type, size_bytes, data, object_key)
-       VALUES ($1, $2, 'image/png', $3, $4, $5)`, [id, user.id, data.length, keyed ? null : data, key]);
+      `INSERT INTO issue_screenshots (id, user_id, content_type, size_bytes, object_key)
+       VALUES ($1, $2, 'image/png', $3, $4)`, [id, user.id, data.length, key]);
     return { id, key };
   };
 
@@ -102,19 +102,23 @@ test('step 5 tables hold a key or bytes, and every reader reads both', { timeout
     await assert.rejects(pool.query(both[2][1], [hex(), null, media.PREFIX + 'f'.repeat(64)]), { code: '23503' });
   });
 
-  await t.test('the review and the pair views read a capture whether it moved or not', async () => {
+  await t.test('the review and the pair views read a capture from the store', async () => {
     const old = await capture({ shotId: 'phone-light-populated', data: png('old capture') });
-    const moved = await capture({ shotId: 'phone-light-empty', data: png('moved capture'), keyed: true });
-    const benchMoved = await benchShot({ shotId: 'phone-light-populated', data: png('moved bench'), keyed: true });
+    const moved = await capture({ shotId: 'phone-light-empty', data: png('moved capture') });
+    const benchMoved = await benchShot({ shotId: 'phone-light-populated', data: png('moved bench') });
     const benchOld = await benchShot({ shotId: 'phone-light-empty', data: png('old bench') });
-    const read = await require('../src/services/bot-configs').readArtifactsById(pool, [old.id, moved.id, benchMoved.id, benchOld.id]);
+    const configs = require('../src/services/bot-configs');
+    const read = await configs.readArtifactsById(pool, [old.id, moved.id, benchMoved.id, benchOld.id]);
     assert.equal(read.get(old.id).data.toString(), png('old capture').toString());
     assert.equal(read.get(moved.id).data.toString(), png('moved capture').toString());
     assert.equal(read.get(benchMoved.id).data.toString(), png('moved bench').toString());
     assert.equal(read.get(benchOld.id).data.toString(), png('old bench').toString());
-    const trialRows = await require('../src/services/bench/capture').readArtifacts(pool, trial.id, [benchMoved.id, benchOld.id]);
+    assert.equal((await configs.readArtifactsById(pool, [hex()])).size, 0, 'an unknown id reads nothing');
+    const capture5 = require('../src/services/bench/capture');
+    const trialRows = await capture5.readArtifacts(pool, trial.id, [benchMoved.id, benchOld.id]);
     assert.deepEqual(trialRows.map((r) => r.data.toString()).sort(), [png('moved bench'), png('old bench')].map(String).sort());
-    // The first version's real screens are copied from a moved capture too.
+    assert.deepEqual(await capture5.readArtifacts(pool, trial.id, [hex()]), []);
+    // The first version's real screens are copied from the store too.
     const fvs = require('../src/services/first-version-screens');
     const kept = await fvs.keepRealScreens(pool, run.id, {
       booted: true,
@@ -134,10 +138,9 @@ test('step 5 tables hold a key or bytes, and every reader reads both', { timeout
     assert.match(review.error, /could not be read/);
   });
 
-  await t.test('a request picture is served the same whether it moved or not', async (tt) => {
+  await t.test('a request picture is served whole from the store, with its ETag and 304s', async (tt) => {
     const data = png('request picture');
-    const old = await picture({ data });
-    const moved = await picture({ data, keyed: true });
+    const moved = await picture({ data });
     tt.mock.method(require('../src/db/pool'), 'getPool', () => pool);
     delete require.cache[require.resolve('../src/routes/issue-images')];
     const { issueImageRoutes } = require('../src/routes/issue-images');
@@ -154,14 +157,14 @@ test('step 5 tables hold a key or bytes, and every reader reads both', { timeout
         res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
       }).on('error', reject);
     });
-    const a = await get(old.id);
     const b = await get(moved.id);
-    assert.equal(a.status, 200);
     assert.equal(b.status, 200);
     assert.ok(b.body.equals(data));
-    for (const h of ['content-type', 'cache-control', 'x-content-type-options', 'etag', 'content-length']) {
-      assert.equal(b.headers[h], a.headers[h], h);
-    }
+    assert.equal(b.headers['content-type'], 'image/png');
+    assert.equal(b.headers['cache-control'], 'public, max-age=31536000, immutable');
+    assert.equal(b.headers['x-content-type-options'], 'nosniff');
+    assert.equal(b.headers['content-length'], String(data.length));
+    assert.ok(b.headers.etag, 'an ETag, for the 304 below');
     assert.equal((await get(moved.id, { 'If-None-Match': b.headers.etag })).status, 304);
     assert.equal((await get(hex())).status, 404);
     store.files.delete(moved.key);
@@ -171,7 +174,7 @@ test('step 5 tables hold a key or bytes, and every reader reads both', { timeout
 
   await t.test('cleanup keeps an object a step 5 row still names, and takes it once none does', async () => {
     const data = png('cleanup');
-    const { id, key } = await picture({ data, keyed: true });
+    const { id, key } = await picture({ data });
     store.files.get(key).lastModified = new Date(0);
     const later = media.ORPHAN_AGE_MS * 2;
     // Every object in this store is a day old by then; the ones the
@@ -190,7 +193,7 @@ test('step 5 tables hold a key or bytes, and every reader reads both', { timeout
   });
 });
 
-test('step 5 writers upload first, and the backfill moves what older writers left', { timeout: 180000 }, async (t) => {
+test('step 5 writers upload first and store a key', { timeout: 180000 }, async (t) => {
   const admin = new Pool({ connectionString: DSN, connectionTimeoutMillis: 10000 });
   admin.on('error', () => {});
   try { await admin.query('SELECT 1'); } catch (err) {
@@ -205,7 +208,6 @@ test('step 5 writers upload first, and the backfill moves what older writers lef
   pool.on('error', () => {});
   t.after(async () => { await pool.end(); await admin.query(`DROP DATABASE ${name} WITH (FORCE)`); await admin.end(); });
   const store = useMemoryMedia(t, { now: () => 0 });
-  const backfill = require('../src/services/media-step5-backfill');
   const { saveIssueScreenshot } = require('../src/services/issue-screenshots');
 
   const { rows: [user] } = await pool.query("INSERT INTO users (username, password) VALUES ('stepfivew', 'x') RETURNING id");
@@ -250,64 +252,5 @@ test('step 5 writers upload first, and the backfill moves what older writers lef
     assert.equal(row.size_bytes, data.length);
     assert.ok(store.files.get(row.object_key).data.equals(data));
     await assert.rejects(saveIssueScreenshot(pool, { userId: user.id, contentType: 'image/png', data: Buffer.alloc(0) }), TypeError);
-  });
-
-  await t.test('the backfill moves byte rows one at a time, checks hashes, and says when it is done', async () => {
-    const old = [png('old 1'), png('old 2'), png('old 3')];
-    const capId = hex();
-    await pool.query(
-      `INSERT INTO bot_capture_artifacts (id, bot_run_id, round, shot_id, viewport, look, state, content_type, data, bytes, sha256)
-       VALUES ($1, $2, 5, 'phone-light-populated', 'phone', 'light', 'populated', 'image/png', $3, $4, $5)`,
-      [capId, run.id, old[0], old[0].length, sha(old[0])]);
-    const picIds = [hex(), hex()];
-    for (const [i, id] of picIds.entries()) {
-      await pool.query(`INSERT INTO issue_screenshots (id, user_id, content_type, size_bytes, data) VALUES ($1, $2, 'image/png', $3, $4)`,
-        [id, user.id, old[i + 1].length, old[i + 1]]);
-    }
-    assert.deepEqual(await backfill.run(pool, null), { skipped: 'unconfigured', done: false });
-    const first = await backfill.run(pool, store, { limit: 2 });
-    assert.equal(first.migrated, 2);
-    assert.equal(first.done, false);
-    assert.equal(first.remaining.bot_capture_artifacts + first.remaining.issue_screenshots, 1, 'a turn each, then stop at the limit');
-    const second = await backfill.run(pool, store);
-    assert.equal(second.migrated, 1);
-    assert.deepEqual(second.remaining, { bot_capture_artifacts: 0, bench_trial_artifacts: 0, issue_screenshots: 0 });
-    assert.equal(second.done, true);
-    const { rows } = await pool.query(
-      `SELECT object_key FROM bot_capture_artifacts WHERE id = $1 UNION ALL
-       SELECT object_key FROM issue_screenshots WHERE id = ANY($2::text[])`, [capId, picIds]);
-    assert.deepEqual(rows.map((r) => r.object_key).sort(), old.map((d) => media.PREFIX + sha(d)).sort());
-    for (const d of old) assert.ok(store.files.get(media.PREFIX + sha(d)).data.equals(d));
-    // A row whose bytes are not what its hash says is left alone, loudly.
-    const bad = hex();
-    await pool.query(
-      `INSERT INTO bot_capture_artifacts (id, bot_run_id, round, shot_id, viewport, look, state, content_type, data, bytes, sha256)
-       VALUES ($1, $2, 6, 'phone-light-populated', 'phone', 'light', 'populated', 'image/png', $3, 3, $4)`,
-      [bad, run.id, Buffer.from('bad'), 'e'.repeat(64)]);
-    await assert.rejects(backfill.run(pool, store), /checksum mismatch in bot_capture_artifacts/);
-    const { rows: [still] } = await pool.query('SELECT data, object_key FROM bot_capture_artifacts WHERE id = $1', [bad]);
-    assert.equal(still.object_key, null);
-    assert.equal(still.data.toString(), 'bad');
-    await pool.query('DELETE FROM bot_capture_artifacts WHERE id = $1', [bad]);
-  });
-
-  await t.test('a row another transaction holds is skipped, and still counted as remaining', async () => {
-    const data = png('held');
-    const id = hex();
-    await pool.query(`INSERT INTO issue_screenshots (id, user_id, content_type, size_bytes, data) VALUES ($1, $2, 'image/png', $3, $4)`,
-      [id, user.id, data.length, data]);
-    const holder = await pool.connect();
-    try {
-      await holder.query('BEGIN');
-      await holder.query('SELECT 1 FROM issue_screenshots WHERE id = $1 FOR UPDATE', [id]);
-      const out = await backfill.run(pool, store);
-      assert.equal(out.migrated, 0);
-      assert.equal(out.remaining.issue_screenshots, 1);
-      assert.equal(out.done, false);
-    } finally {
-      await holder.query('ROLLBACK');
-      holder.release();
-    }
-    assert.equal((await backfill.run(pool, store)).done, true);
   });
 });
