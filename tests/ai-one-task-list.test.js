@@ -232,8 +232,8 @@ test('the new Workshop lists your private threads about the project as Only you 
   assert.match(src, /pictures: true,/, 'picture rows');
 });
 
-test('AGENTS.md describes the page as the cards', () => {
-  const agents = read('AGENTS.md');
+test('the map of the screens for agents describes the page as the cards', () => {
+  const agents = read('docs/agents/product-map.md');
   assert.match(agents, /It is the new Workshop's list for\s+everyone, scoped to all your threads/);
   assert.match(agents, /\*\*The Homeroom bot tab left\s+both bars on 1 Dec 2026\*\*/);
 });
