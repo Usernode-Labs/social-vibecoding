@@ -484,29 +484,39 @@ async function queueRows(client) {
 async function reserveEarlyUnitSlot(config, pool, { runId, sessionId, appId, attempt, commitSha }) {
   const capacity = await require('./kubernetes').checkPoolCapacity(config);
   const cap = Math.min(maxConcurrentRuns(), capacity.cap);
-  if (!capacity.available || cap < 2) return false;
-  const reserved = await withAdmissionLock(pool, async (client) => {
+  // One line per refusal, its reason a fixed word, so a log query can count
+  // the reasons per day (app-reviews/SELF-EDIT-CHECKS-PLAN.md, step 1).
+  const refuse = (reason, extra = {}) => {
+    log.info('checks-queue', 'Early unit-suite slot refused', { reason, cap, sessionId, runId, ...extra });
+    return false;
+  };
+  if (!capacity.available) return refuse('pool_unavailable');
+  if (cap < 2) return refuse('cap_below_2');
+  const outcome = await withAdmissionLock(pool, async (client) => {
     const rows = await queueRows(client);
     const plan = planAdmission(rows, { cap, available: false });
     const shared = plan.holding.proposal + Math.max(0, plan.holding.main - 1);
-    if (plan.waiting || shared >= cap - 1 || rows.some((row) => {
-      const run = plan.byRun.get(row.run_id);
-      return run.holding && (row.early_unit === true || run.sessionId === sessionId);
-    })) return false;
+    const held = { waiting: plan.waiting, shared, heldProposal: plan.holding.proposal, heldMain: plan.holding.main };
+    if (plan.waiting) return { reason: 'runs_waiting', held };
+    if (shared >= cap - 1) return { reason: 'no_free_slot', held };
+    const holding = rows.filter((row) => plan.byRun.get(row.run_id).holding);
+    if (holding.some((row) => row.early_unit === true)) return { reason: 'early_suite_held', held };
+    if (holding.some((row) => plan.byRun.get(row.run_id).sessionId === sessionId)) return { reason: 'same_session_held', held };
     const preparing = await client.query(
       `SELECT 1 FROM wf_instances WHERE machine = 'preview' AND key = $1
         AND data->'preparing'->>'n' = $2 AND data->'preparing'->>'head' = $3 FOR UPDATE`,
       [`session:${sessionId}`, String(attempt), commitSha]);
-    if (!preparing.rowCount) return false;
+    if (!preparing.rowCount) return { reason: 'not_preparing', held };
     const created = await client.query(
       `INSERT INTO check_runs (run_id, session_id, app_id, kind, commit_sha, owner, manifest, admitted_at)
        VALUES ($1, $2, $3, 'proposal', $4, $5, '{"workflow":true,"earlyUnit":true}', NOW())
        ON CONFLICT (run_id) DO NOTHING`,
       [runId, sessionId, appId, commitSha, checkRuns.selfOwner()]);
-    return created.rowCount === 1;
+    return created.rowCount === 1 ? { reserved: true } : { reason: 'run_exists', held };
   });
-  if (reserved) log.info('checks-queue', 'Reserved an early unit-suite slot', { sessionId, runId, commitSha });
-  return reserved;
+  if (!outcome.reserved) return refuse(outcome.reason, outcome.held);
+  log.info('checks-queue', 'Reserved an early unit-suite slot', { sessionId, runId, commitSha });
+  return true;
 }
 
 // Transfer the slot and its accounting to the capture claim in one write,
