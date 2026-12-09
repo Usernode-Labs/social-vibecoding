@@ -1,12 +1,11 @@
 /**
- * THE NEW WORKSHOP (30 Nov 2026; everyone's since 1 Dec 2026,
- * ../../../lib/new-workshop.ts) draws this list as the Workshop itself: each
+ * THE WORKSHOP (30 Nov 2026; everyone's since 1 Dec 2026, and the only
+ * one since the old Workshop went on 9 Dec 2026) draws this list: each
  * section a card with a peek (./list-card.tsx: its number, its name over one
  * line saying what it is made of, its first three things as small pictures,
  * opening in place; Needs you starts open, ./open-cards.ts), every row led by
  * its change's after still or its project's tile, and the filters' Yours chip
- * in the place of "Only your work". With `?newWorkshop=0` (until 8 Dec
- * 2026), this list is drawn as below.
+ * in the place of "Only your work".
  *
  * ALL ITEMS AS ONE LIST (28 Nov 2026): the board's second view, beside its
  * four columns (../card/dev-kanban.tsx). The same items, read as Needs
@@ -15,25 +14,11 @@
  * somebody to move, as what waits on an answer does, and the Homeroom bot
  * tab calls both "Not moving". It has no band of its own.
  *
- * ONE RENDERER (30 Nov 2026): the Homeroom bot tab's. Ticked or not, the
- * list is drawn by ../../ai/lists.tsx: its band (Band, BandHead), its row
- * (Row: the project's tile, its name over the item's number, the title over
- * one small line, one tag at the end), its Show more under a long band, and
- * its look in app.css. Nothing folds, as nothing there does.
- *
- * Which row is in which band is ./model.ts. This file turns the board's
- * rows into the tab's rows (`entryLine`) and lays out the bands.
- *
- * YOUR WORK, ticked, is the Homeroom bot tab's own three bands narrowed to
- * this project, read, decided and drawn by the tab's own code: its reads
- * (../../ai/desk.ts readDesk), its rules (../../ai/model.ts), its rows'
- * words (../../ai/lines.ts useAiLines) and its bands (AiBands): the same
- * rows and ⋯, the same Show more, Done running on into this project's
- * History, and the same notes for a search, an empty band and a read that
- * failed. Nothing about what is yours is decided in this file, so the two
- * pages cannot disagree. Unticked, the same Needs you leads, each thread
- * drawn as its board row where it has one, and every other open row of the
- * project follows.
+ * ONE RENDERER (1 Dec 2026, one task list): the Homeroom bot tab's own
+ * cards (./task-cards.tsx TaskCards) and rows (../../ai/lists.tsx), under
+ * the one set of rules (./task-model.ts). Which row is in which section is
+ * ./model.ts. This file turns the board's rows into the tab's rows
+ * (`entryLine`) and hands them to the cards.
  *
  * WHAT IS NEW SINCE YOUR LAST VISIT (1 Dec 2026): the list marks it as the
  * tab marks its own, with the tab's code: a dot on each new row, the new
@@ -46,39 +31,31 @@
  * leaves for the next, is ./visit-marks.ts. Opening a row clears its own
  * mark at once; a first visit marks nothing but unread rows' dots.
  *
- * THE HEAD AND THE CHAT (30 Nov 2026), as on the tab: over the bands, the
- * tab's head line (BotHero: the Homeroom mark, the counts the bands carry,
- * New chat), and beside the list on a wide window, the tab's own chat
- * (./beside-chat.tsx), whose resting state is a new chat set to this project.
- * The new Workshop's cards draw no head card (1 Dec 2026): each card carries
- * its own count, and New chat ends the first line of the Workshop's own head
- * (../workshop/workshop.tsx `.dev-ws-newchat`), so the list has one head box.
+ * THE CHAT (30 Nov 2026), as on the tab: beside the list on a wide window,
+ * the tab's own chat (./beside-chat.tsx), whose resting state is a new chat
+ * set to this project. The cards draw no head card (1 Dec 2026): each card
+ * carries its own count, and New chat ends the first line of the Workshop's
+ * own head (../workshop/workshop.tsx `.dev-ws-newchat`), so the list has one
+ * head box.
  *
  * A row opens its item beside the list on a wide window (the Workshop's
  * panel, `openRef`) and as its page anywhere else. A private thread of the
  * viewer's opens in the chat beside the list (`openThread`), and in the
- * Homeroom bot tab, where it lives, where there is no room for it. New chat
- * opens beside the list the same way (`onNewChat`), else the tab's New chat
- * set to this project.
+ * Homeroom bot tab, where it lives, where there is no room for it.
  *
  * React owns everything under `#dev-board-list`.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { CheckIcon, ClockIcon, UserGroupIcon, UserIcon } from '@/components/ui/icons';
-
 import { changeHref } from '../../../lib/change-href';
 import { useMessages } from '../../../lib/i18n/react';
 import { useStoreState } from '../../../lib/use-store-state';
 import { forgetDesk, readDesk, type DeskFailure } from '../../ai/desk';
-import { botNewAddress, botTabAddress } from '../../ai/door';
-import type { HistoryKind } from '../../ai/filter-address';
-import { useHistory, type HistoryRow } from '../../ai/history';
-import { BAND_FIRST, useAiLines, verbOf, type Glyph, type Line, type LineEnd } from '../../ai/lines';
-import { AiBands, Band, BandHead, BandNote, BandRows, BotHero, FoundCards, HeadCard, LoadingLines, NothingNeedsYou, PLANE_FLUSH, type BandMore } from '../../ai/lists';
+import { botTabAddress } from '../../ai/door';
+import { useAiLines, verbOf, type Glyph, type Line, type LineEnd } from '../../ai/lines';
+import { BandNote, FoundCards, PLANE_FLUSH, type BandMore } from '../../ai/lists';
 import { useLiveLists, withoutVoted, type Voted } from '../../ai/live';
-import { NewChatButton } from '../../ai/new-chat-button';
 import { useMessagesSnapshot } from '../../messages/store';
 import { postMentionDismiss } from '../../ai/mention-dismiss';
 import {
@@ -87,8 +64,6 @@ import {
 } from '../../ai/model';
 import { devKanbanStore, devWorkshopStore, voteSavedStore } from '../card/cards-store';
 import { openHref, voteSpecs } from '../card/fold';
-import { FooterView } from '../card/footer';
-import { ListRowView } from '../card/list-rows';
 import { pillWithSavedVote, savedSideFor, shownPill, votedSide } from '../card/model';
 import { kanbanFiltersStore } from '../kanban-filters-store';
 import { codeWords, rowWords, type TopicRef } from '../workshop/work-row';
@@ -98,17 +73,15 @@ import {
 } from './model';
 import type { WorkStatePush } from '../../../lib/work-state';
 import { WORKSHOP_CHAT_HOST } from './beside-chat';
-import { usePrefs } from './prefs';
-import { SearchEmpty, TaskCards, joinFacts, withTag } from './task-cards';
+import { SearchEmpty, TaskCards, withTag } from './task-cards';
 import { doneWords, glyphOf, noneWordsOf, rowNumbers, type TaskWords } from './task-model';
 import { useProjectSearch } from './project-search';
-import { setCardOpen, useOpenCards, type CardKey } from './open-cards';
+import { setCardOpen, useOpenCards } from './open-cards';
 import { DoneWeeks, dayStartUtc, doneDays, doneRows, yoursDoneHead, type DoneItem } from './done-weeks';
-import { useNewWorkshop } from '../../../lib/new-workshop';
 import type { SinceWeek } from '../workshop/workshop';
 import { noteOpened, useListVisit } from '../../ai/use-visit';
 import {
-  newCount, newFirst, openedHistory, openedNeed, openedThread, sinceWords, visitSeen, withOpened,
+  newFirst, sinceWords, visitSeen, withOpened,
   type LastVisit, type OpenedEntry,
 } from '../../ai/visit';
 import { listSeen, marked, type BusyStanding, type MarkBand } from './visit-marks';
@@ -272,9 +245,7 @@ export interface BoardListProps {
   openRef?: (ref: TopicRef) => boolean;
   /** Open one of the viewer's private threads in the chat beside the list. False when there is no room: then the tab opens it. */
   openThread?: (rootId: number) => boolean;
-  /** Open a new chat set to this project beside the list. False when there is no room: then the tab's New chat opens. */
-  onNewChat?: () => boolean;
-  /** With the new Workshop on: the project's weeks (../workshop/workshop.tsx sinceWeeks), for Done's earlier weeks. */
+  /** The project's weeks (../workshop/workshop.tsx sinceWeeks), for Done's earlier weeks. */
   weeks?: readonly SinceWeek[];
   /** Open a week's page in the Workshop. */
   onWeek?: (week: SinceWeek) => void;
@@ -284,7 +255,7 @@ export interface BoardListProps {
   shown?: boolean;
 }
 
-export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat, weeks = [], onWeek, onEarlier, shown = true }: BoardListProps): ReactNode {
+export function BoardList({ slug, openKey = null, openRef, openThread, weeks = [], onWeek, onEarlier, shown = true }: BoardListProps): ReactNode {
   const t = useMessages('project');
   const tm = useMessages('messages');
   const v = useStoreState(devKanbanStore);
@@ -292,24 +263,14 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   // from it until the next read carries the vote itself.
   const savedVotes = useStoreState(voteSavedStore);
   const filters = useStoreState(kanbanFiltersStore);
-  const stored = usePrefs();
   const desk = useDeskLists(slug, v, shown);
-  // 30 Nov 2026: the new Workshop (an experiment): the cards, the picture
-  // rows, and the filters' Yours chip as the one switch for your own work.
-  const newWorkshop = useNewWorkshop();
   const opened = useOpenCards();
   const dashboard = useStoreState(devWorkshopStore).dashboard || null;
   // Your work is somebody's: signed out, the list is everyone's whatever was stored.
   const signedIn = typeof window !== 'undefined' && !!(window as unknown as { App?: { user?: unknown } }).App?.user;
-  // With the new Workshop on, Yours narrows the board's own rows (AppView
-  // applies it, as it does on the Board) and the list keeps its cards: the
-  // tab's bands, every one open, are the List's "Only your work" alone.
-  const ownWork = newWorkshop ? false : stored.yours;
-  const yoursOn = newWorkshop && signedIn && !!filters.yours;
-  const prefs = signedIn ? { ...stored, yours: ownWork } : { ...stored, yours: false };
-  // Done's kind chips (History's), this page's own pick; a project starts on All.
-  const [historyKind, setHistoryKind] = useState<HistoryKind | null>(null);
-  useEffect(() => { setHistoryKind(null); }, [slug]);
+  // Yours narrows the board's own rows (AppView applies it, as it does on
+  // the Board) and the list keeps its cards.
+  const yoursOn = signedIn && !!filters.yours;
   // As the tab does it: a private thread marked done from its row's ⋯ leaves
   // at once, and an @ row's Dismiss takes it out of Needs you at once, its
   // thread back where it would be; the next read of the lists confirms both.
@@ -325,15 +286,13 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
 
   const app = useMemo(() => appOf(slug), [slug]);
   const entries = useMemo(() => entriesOf(v.cols), [v.cols]);
-  // With the new Workshop on, Yours narrows the rows without opening every
-  // card (`yoursOn`, below): the filter bar's search and filters do both.
-  const filtering = !!filters.q || filters.count > 0
-    || (!newWorkshop && !!(filters.quick && (filters.quick.assignedToMe || filters.quick.yours)));
+  // Yours narrows the rows without opening every card (`yoursOn`, above):
+  // the filter bar's search and filters do both.
+  const filtering = !!filters.q || filters.count > 0;
 
   // The tab's lists, by the tab's rules. `read`: both arrived, which is what
-  // Unticked's Needs you takes as the viewer's word on what is theirs.
-  // `listed`: at least one did, which Your work draws, as the tab draws what
-  // it has under its note when the other could not be read.
+  // Needs you takes as the viewer's word on what is theirs. `listed`: at
+  // least one did.
   const read = desk.settled && !!desk.work && !!desk.needs;
   const listed = desk.settled && (!!desk.work || !!desk.needs);
   const listedWork = useMemo(() => withoutDismissed(desk.work, dismissed), [desk.work, dismissed]);
@@ -344,24 +303,6 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   const progress = useMemo(() => (listed ? inProgress(desk.needs, listedWork) : []), [listed, desk.needs, listedWork]);
   const waiting = useMemo(() => (listed ? upNext(desk.needs, listedWork) : []), [listed, desk.needs, listedWork]);
   const live = useMemo(() => (listed ? liveThisWeek(desk.work) : []), [listed, desk.work]);
-
-  // Done runs on into this project's History, as the tab's does with this
-  // project picked: read once Your work is shown, and again when Homeroom
-  // bot's work moves (the server narrows it to the project).
-  const [showings, setShowings] = useState(1);
-  useEffect(() => {
-    if (typeof window === 'undefined') return undefined;
-    const moved = () => setShowings((n) => n + 1);
-    window.addEventListener('homeroom-bot-work-changed', moved);
-    return () => window.removeEventListener('homeroom-bot-work-changed', moved);
-  }, []);
-  const history = useHistory({
-    showing: prefs.yours && signedIn ? showings : 0,
-    signedIn,
-    projects: [slug],
-    kind: historyKind,
-    demo: !!demoQs(),
-  });
 
   const dismissNamed = (row: WorkRow) => {
     const threadId = row.threadId;
@@ -383,12 +324,6 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
     setDoneRoots((had) => new Set([...had, rootId]));
     desk.retry();
   };
-  // Done's strip says when the search narrows it, and its chip ends the
-  // search: the Workshop's own, which the filter bar's Search chip clears.
-  const clearQuery = () => {
-    (window as unknown as { AppView?: { _dismissKanbanFilter?: (key: string) => void } }).AppView?._dismissKanbanFilter?.('q');
-  };
-
   // A row of the tab's opens beside the list where the board has room, and
   // as its own address otherwise; a private thread is the tab's to show.
   const follow = (href: string | null | undefined, rootId: number | null | undefined) => {
@@ -402,17 +337,16 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
     if (ref && openRef && openRef(ref)) return;
     if (href) window.location.hash = href;
   };
-  // 1 Dec 2026 (one task list, rule 9): with the new Workshop on, the search
-  // finds what was said in this project's threads too (./project-search.ts),
-  // listed under the cards; a message opens where a row does.
-  const found = useProjectSearch(slug, newWorkshop ? filters.q || '' : '', (href) => follow(href, null));
+  // 1 Dec 2026 (one task list, rule 9): the search finds what was said in
+  // this project's threads too (./project-search.ts), listed under the
+  // cards; a message opens where a row does.
+  const found = useProjectSearch(slug, filters.q || '', (href) => follow(href, null));
   // The row lit is what is open beside the list: an item's page, or a
   // private thread in the chat there (the tab's own key for it).
   const chat = useMessagesSnapshot().route;
   const chatRoot = chat.embedded && chat.host === WORKSHOP_CHAT_HOST ? chat.threadRootId : null;
   const lit = chatRoot ? `private:${chatRoot}` : litKey(openKey, slug, entries);
   const lines = useAiLines({
-    query: prefs.yours ? filters.q : '',
     lit,
     ready: read,
     rows,
@@ -420,20 +354,14 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
     progress,
     waiting,
     live,
-    openRow: (row: WorkRow) => { if (prefs.yours) seeOpened(openedNeed(row)); follow(row.href, row.rootId); },
-    openThread: (th: AiThread) => { if (prefs.yours) seeOpened(openedThread(th)); follow(th.href, th.rootId ?? null); },
+    openRow: (row: WorkRow) => follow(row.href, row.rootId),
+    openThread: (th: AiThread) => follow(th.href, th.rootId ?? null),
     onDone: markedDone,
     onDismiss: dismissNamed,
     picked: [slug],
     appFor: (s: string) => (s === slug ? app : null),
-    history,
-    openHistory: (row: HistoryRow) => { if (prefs.yours) seeOpened(openedHistory(row)); follow(row.href, row.rootId ?? null); },
-    historyKind,
-    // 1 Dec 2026: Only your work's bands mark what is new since your last
-    // visit to this list; the other views mark their own rows (below).
-    visit: shownVisit,
-    // 1 Dec 2026 (one task list): the new Workshop's rows are picture rows.
-    pictures: newWorkshop,
+    // 1 Dec 2026 (one task list): the Workshop's rows are picture rows.
+    pictures: true,
   });
 
   const byKey = new Map(rows.map((row) => [row.key, row]));
@@ -494,7 +422,7 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   // beside the list where the board has room, and as its page otherwise.
   // A Needs you row the tab listed keeps what the tab's row carried: the
   // Dismiss of a thread somebody named you in, and its new-messages mark.
-  // What a board row is, in the glyph the tab's rows carry: on the new
+  // What a board row is, in the glyph the tab's rows carry: on the
   // Workshop's picture rows, it stands where a row with no picture has none
   // (../../ai/glyph-tile.tsx). A row the tab listed keeps the tab's.
   // 1 Dec 2026 (one row, both lists): by the one rule the tab's rows are
@@ -524,7 +452,7 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
       key: item.key,
       kind: b.kind,
       app,
-      glyph: newWorkshop ? entryGlyph(item) : 'code',
+      glyph: entryGlyph(item),
       // Its number by the tab's rule too (./task-model.ts rowNumbers): a
       // change's own, said with what it is for ("PR#7315 · … · for #7329").
       number: rowNumbers({ kind: entryKind(b), own: Number(b.n) || null, change: b.noun === 'change' ? Number(b.n) || null : null, requests: b.linked }).number,
@@ -538,8 +466,8 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
         if (e.ref && openRef && openRef(e.ref)) return;
         if (href && typeof window !== 'undefined') window.location.hash = href;
       },
-      // On the new Workshop's list, one project's, the row names its number alone, beside its picture.
-      project: newWorkshop ? '' : app.name || app.slug,
+      // On the Workshop's list, one project's, the row names its number alone, beside its picture.
+      project: '',
       ref: b.n ? codeWords(b) : '',
       sub: rowWords(b, { whoFirst: true, code: false }),
       // The narrow row's "R#7364 · 5d ago": the time its second line says.
@@ -547,22 +475,19 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
       end: end || undefined,
       dismiss: tab?.dismiss ?? null,
       fresh: !!tab?.fresh,
-      pic: newWorkshop ? b.pic || null : undefined,
-      // 1 Dec 2026 (one task list): on the new Workshop's cards, what the row
-      // is as the one set of rules reads it, when it was made (Needs you is
-      // newest first) and its kind.
-      ...(newWorkshop ? {
-        task: taskOf(item),
-        at: b.at ? new Date(b.at).toISOString() : null,
-        past: entryKind(b),
-        // 9 Dec 2026: who made it, for its card's faces (./task-model.ts cardPeople).
-        who: b.mine ? { you: true } : b.byBot ? { bot: true } : cardMaker(b.by),
-      } : {}),
+      pic: b.pic || null,
+      // 1 Dec 2026 (one task list): what the row is as the one set of rules
+      // reads it, when it was made (Needs you is newest first) and its kind.
+      task: taskOf(item),
+      at: b.at ? new Date(b.at).toISOString() : null,
+      past: entryKind(b),
+      // 9 Dec 2026: who made it, for its card's faces (./task-model.ts cardPeople).
+      who: b.mine ? { you: true } : b.byBot ? { bot: true } : cardMaker(b.by),
     };
   };
   // A row the tab lists that the board has no row for (a private thread, a
   // thread only the tab's lists reach) is the tab's own line already.
-  // On the new Workshop's list every row is a picture row: a tab's line too, framed.
+  // On the Workshop's list every row is a picture row: a tab's line too, framed.
   // 1 Dec 2026 (one task list): a private thread of the viewer's is marked
   // Only you (only they see it) where the row's number would be, its lock
   // in the picture's place, as the Homeroom bot tab draws it.
@@ -570,11 +495,11 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
     ? { ...line, project: '', ref: tm('messages:ai.short.private'), pic: null }
     : line);
   const itemLines = (items: readonly Item<Line>[]): Line[] => items.flatMap((item) => (
-    item.entry ? [entryLine(item)] : item.line ? [newWorkshop ? onlyYou({ ...item.line, pic: item.line.pic ?? null }) : item.line] : []
+    item.entry ? [entryLine(item)] : item.line ? [onlyYou({ ...item.line, pic: item.line.pic ?? null })] : []
   ));
 
   // ── What is new since your last visit to this list (./visit-marks.ts) ─
-  // The rows of each band as both views draw them, before any mark.
+  // The rows of each card, before any mark.
   const notStarted = t('project:boardList.notStarted');
   const standing = (items: readonly Item<Line>[], as: BusyStanding) => itemLines(items).map((line) => [line, as] as const);
   const baseNeeds = itemLines(groups.needs);
@@ -590,11 +515,11 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   // 1 Dec 2026 (release stalls): a merged change of Homeroom itself that is
   // not live yet is In progress, "Going live", in both lists (./model.ts
   // entryTask); the board's Done column holds it, so it is taken from there.
-  const goingLive = (item: Item<Line>) => !!newWorkshop && item.entry?.col === 'done' && item.entry.row.brief?.release === 'going';
+  const goingLive = (item: Item<Line>) => item.entry?.col === 'done' && item.entry.row.brief?.release === 'going';
   const baseMoving = [...standing(groups.making, 'making'), ...standing(groups.review, 'review'), ...standing(groups.done.filter(goingLive), 'review')];
-  // Done: when each went live; on the new Workshop, with the viewer's own
-  // private threads about this project marked done this week, Only you.
-  const closedMine = newWorkshop && !filtering ? lines.liveLines.filter((line) => line.kind === 'closed')
+  // Done: when each went live, with the viewer's own private threads about
+  // this project marked done this week, Only you.
+  const closedMine = !filtering ? lines.liveLines.filter((line) => line.kind === 'closed')
     .map((line) => ({ line: onlyYou({ ...line, pic: null }), at: Date.parse(String(line.at || '')) || 0 })) : [];
   const baseDone = [
     ...groups.done.filter((item) => !goingLive(item)).flatMap((item) => itemLines([item]).map((line) => ({ line, at: Number(item.entry?.row.brief?.at) || 0 }))),
@@ -646,86 +571,22 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
   const sayTag = (w: TaskWords) => t(w.id, w.values);
   const doneMarked = baseDone.map((item) => ({ line: mark(withTag(item.line, sayTag), 'done', '', item.at), at: item.at }));
 
-  // ── The bands ──────────────────────────────────────────────────────────
-  // The tab's own (../../ai/lists.tsx Band): its card, its strip, its rows
-  // and its Show more under a long band. Nothing folds. A band keeps the
-  // group's key the page's checks find it by (`data-board-list-group`).
   const names = {
     needs: t('project:boardList.group.needs'),
     others: t('project:boardList.group.others'),
     progress: t('project:boardList.group.progress'),
     done: t('project:boardList.group.done'),
   };
-  // While the filter bar narrows the board, every match is in sight.
-  const first = (n: number) => (filtering ? Infinity : n);
-  const band = (key: string, list: string, head: ReactNode, body: ReactNode) => (
-    <Band flush sheet={key} list={list} sectionProps={{ 'data-board-list-group': key }} head={head}>{body}</Band>
-  );
-  // `empty`: the words beside the name, and its whole spoken name, when a band says it is done (Needs you's "all done").
-  // `news`: how many of its rows are new since your last visit, the tab's "2 new".
-  const strip = (name: string, icon: ReactNode, count: number, owe = false, empty: { aside: string; spoken: string } | null = null, news = 0) => (
-    <BandHead
-      owe={owe}
-      news={news}
-      icon={icon}
-      name={name}
-      count={count || null}
-      aside={empty ? empty.aside : null}
-      spoken={count ? t('project:boardList.heading.count', { count, group: name }) : empty ? empty.spoken : name}
-    />
-  );
-  const loadingRows = (name: string) => <LoadingLines label={t('project:kanban.column.loading', { column: name })} />;
-  // The new Workshop's cards: while a section is read its card says so,
-  // where its line will be; and short facts on one line, joined as the
-  // language on screen joins them.
+  // While a section is read its card says so, where its line will be.
   const reading = (name: string) => t('project:kanban.column.loading', { column: name });
-  const facts = (parts: readonly string[]) => joinFacts(parts, t);
 
-  // ── The head: the tab's own line, over either view ────────────────────
-  // New chat opens beside the list where the chat is (the Workshop's
-  // `onNewChat`), else the tab's New chat set to this project. A guest has
-  // nothing of their own to count and no chat, so no head.
-  const openNewChat = () => {
-    if (onNewChat && onNewChat()) return;
-    if (typeof window !== 'undefined') window.location.hash = botNewAddress({ project: slug });
-  };
-  const headCard = (ready: boolean, needCount: number, progressCount: number) => (signedIn ? (
-    <HeadCard flush>
-      <BotHero heading={false} ready={ready} needCount={needCount} progressCount={progressCount} newChat={<NewChatButton onOpen={openNewChat} />} />
-    </HeadCard>
-  ) : null);
-
-  // ── Your work: the tab's three bands for this project, drawn by the tab ─
-  if (prefs.yours) {
-    return (
-      <div id="dev-board-list" className="board-list" data-board-list="yours">
-        <div className="ai-lists flex min-w-0 flex-col gap-3">
-          {headCard(read, lines.needCount, lines.progressCount)}
-          <AiBands
-            flush
-            lines={lines}
-            ready={read}
-            failed={desk.settled ? desk.failed : null}
-            onRetry={desk.retry}
-            query={filters.q}
-            onQueryClear={clearQuery}
-            history={history}
-            historyKind={historyKind}
-            onHistoryKind={setHistoryKind}
-          />
-        </div>
-      </div>
-    );
-  }
-
-  // ── The new Workshop: the board's rows, a card a section, what needs you first
+  // ── The board's rows, a card a section, what needs you first
   // 1 Dec 2026 (one task list): drawn by the Homeroom bot tab's own cards
   // (./task-cards.tsx TaskCards) under the one set of rules (./task-model.ts):
   // every open row carries its facts (./model.ts entryTask, set in
   // entryLine above), and which card it is in, its card's facts, its tag and
   // the order are the rules'. This adapter supplies the rows, Done (this
   // week, then the earlier weeks), the search's messages and the notes.
-  if (newWorkshop) {
   const doneCol = v.cols.find((c) => c.key === 'done') || null;
   const issuesCol = v.cols.find((c) => c.key === 'issues') || null;
   const rest = restOf(v.cols, 'inprogress');
@@ -879,84 +740,6 @@ export function BoardList({ slug, openKey = null, openRef, openThread, onNewChat
             ),
           }}
         />
-      </div>
-    </div>
-  );
-  }
-
-  // ── Everyone's: the board's rows in the tab's bands, what needs you first
-  const waitingNeeds = loading || !desk.settled;
-  const doneCol = v.cols.find((c) => c.key === 'done') || null;
-  const issuesCol = v.cols.find((c) => c.key === 'issues') || null;
-  const extras = restOf(v.cols, 'inprogress');
-  // Each band's rows with their marks, what is new since your last visit
-  // first (above). In progress: what is being made, then what waits for
-  // approval, each row's tag saying which. Only what moves.
-  const needLines = needsMarked;
-  const movingLines = movingMarked;
-  // Waiting on someone: what waits on a person's answer, then what nobody
-  // has started, last, each row tagged Not started. Both wait for somebody
-  // to move, as the Homeroom bot tab's "Not moving" says of either. Its head
-  // counts what waits on an answer and says the rest in words ("2 · 67 not
-  // started"), so a long backlog does not bury the few somebody can unblock.
-  const answerLines = baseOthers.filter(([, as]) => as === 'others');
-  const backlogLines = baseOthers.filter(([, as]) => as === 'backlog');
-  const othersLines = othersMarked;
-  const othersHead = (
-    <BandHead
-      icon={<UserGroupIcon />}
-      news={newCount(othersLines)}
-      name={names.others}
-      count={answerLines.length || null}
-      aside={backlogLines.length ? t('project:boardList.waiting.notStarted', { count: backlogLines.length }) : null}
-      spoken={backlogLines.length
-        ? (answerLines.length
-          ? t('project:boardList.waiting.spoken', { group: names.others, waiting: answerLines.length, count: backlogLines.length })
-          : t('project:boardList.waiting.spokenNotStarted', { group: names.others, count: backlogLines.length }))
-        : answerLines.length ? t('project:boardList.heading.count', { count: answerLines.length, group: names.others }) : names.others}
-    />
-  );
-  // Done, newest first, with what went live since your last visit (or has
-  // something unread) before the rest.
-  const doneLines = newFirst(doneMarked.map((item) => item.line));
-  const issuesFoot = issuesCol && issuesCol.footer ? <div className="board-list-foot"><FooterView f={issuesCol.footer} /></div> : null;
-  return (
-    <div id="dev-board-list" className="board-list" data-board-list="all">
-      <div className="ai-lists flex min-w-0 flex-col gap-3">
-        {headCard(!loading && desk.settled, needLines.length, movingLines.length)}
-        {/* Empty, each band says so in the tab's own words (../../ai/lists.tsx). */}
-        {band('needs', 'work', strip(names.needs, <UserIcon />, waitingNeeds ? 0 : needLines.length, true,
-          !waitingNeeds && !needLines.length ? { aside: tm('messages:ai.band.allDone'), spoken: tm('messages:ai.band.allDoneSpoken') } : null,
-          waitingNeeds ? 0 : newCount(needLines)),
-          waitingNeeds ? loadingRows(names.needs)
-            : needLines.length ? <BandRows lines={needLines} first={first(BAND_FIRST.needs)} since={newSince} />
-              : <NothingNeedsYou progressCount={movingLines.length} />)}
-
-        {!loading && (othersLines.length || issuesFoot) ? band('others', 'others', othersHead,
-          <>
-            {othersLines.length ? <BandRows lines={othersLines} first={first(BAND_FIRST.busy)} since={newSince} lift="moved" /> : null}
-            {issuesFoot}
-          </>) : null}
-
-        {band('progress', 'busy', strip(names.progress, <ClockIcon />, loading ? 0 : movingLines.length, false, null, loading ? 0 : newCount(movingLines)),
-          loading ? loadingRows(names.progress) : (
-            <>
-              {movingLines.length ? <BandRows lines={movingLines} first={first(BAND_FIRST.busy)} since={newSince} lift="moved" />
-                : <BandNote>{filtering ? t('project:boardList.empty.filtered') : tm('messages:ai.band.progressEmpty')}</BandNote>}
-              {extras.map((row) => <div key={row.key} className="board-list-extra"><ListRowView row={row} /></div>)}
-            </>
-          ))}
-
-        {band('done', 'done', strip(names.done, <CheckIcon strokeWidth="2.25" />, loading || doneCol?.pending ? 0 : (doneCol ? doneCol.count : doneLines.length), false, null,
-          loading || doneCol?.pending ? 0 : newCount(doneLines)),
-          loading || doneCol?.pending ? loadingRows(names.done) : (
-            <>
-              {doneCol && doneCol.status ? <p className="board-list-status" title={doneCol.status.title}>{doneCol.status.text}</p> : null}
-              {doneLines.length ? <BandRows lines={doneLines} first={first(BAND_FIRST.done)} since={newSince} />
-                : <BandNote>{tm('messages:ai.history.empty')}</BandNote>}
-              {doneCol && doneCol.footer ? <div className="board-list-foot"><FooterView f={doneCol.footer} /></div> : null}
-            </>
-          ))}
       </div>
     </div>
   );

@@ -210,11 +210,10 @@ test('the empty filter host reserves the loaded search row height', () => {
     'an empty host must remain in layout while the filters load');
 
   const reservedHeight = hostClasses.find((cls) => cls.startsWith('min-h-'));
-  const searchStart = FILTERS_SRC.match(/const SEARCH_CLS = '([^']+)'/);
-  assert.ok(searchStart, 'the search field starts with a literal height utility');
-  const searchHeight = searchStart[1].split(/\s+/).find((cls) => cls.startsWith('h-'));
-  assert.equal(reservedHeight?.slice('min-'.length), searchHeight,
-    'the empty frame and loaded search occupy the same baseline row');
+  assert.equal(reservedHeight, 'min-h-8', 'the empty frame holds a row of its own');
+  // 9 Dec 2026: the search is the Workshop's own field (the old Workshop's
+  // h-8 pill went with it), drawn inside its bar by app.css.
+  assert.match(FILTERS_SRC, /className="dev-ws-search-input"/);
 });
 
 test('an unloaded board draws placeholders, not four empty columns', () => {

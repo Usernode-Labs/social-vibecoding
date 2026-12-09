@@ -464,14 +464,14 @@ is no replay plan to write and nothing to verify locally.
   where it is for it (`place-store.ts`). While an app runs in a
   kept frame its App row carries the green still-open dot, and that
   community keeps its row and its App row in the sidebar until the frame
-  goes (`features/app-frame/live-apps.tsx`). **The new Workshop** is
-  everyone's (1 Dec 2026; an experiment behind a Settings › Experimental
-  switch from 30 Nov, now gone): `frontend/src/lib/new-workshop.ts`,
-  `AppView._newWorkshop`. `?newWorkshop=0` draws the old Workshop for one
-  visit, an escape hatch that goes after 8 Dec 2026 with the old Workshop's
-  code, which stays in place, unused, until that cleanup; the declared
-  checks that pinned the old Workshop ask for it by that address until
-  then. The Workshop place draws All items
+  goes (`features/app-frame/live-apps.tsx`). **The Workshop** is its
+  list, everyone's since 1 Dec 2026 (an experiment behind a Settings ›
+  Experimental switch from 30 Nov). The old Workshop, its front page,
+  All items as a page under it and its `?newWorkshop=0` escape hatch were
+  removed on 9 Dec 2026, with their code (`lib/new-workshop.ts`,
+  `AppView._newWorkshop`, `workshop/front-page.tsx`) and the declared checks
+  that pinned them: nothing reads `newWorkshop` any more. The Workshop place
+  draws All items
   (`AppView._canonicalPlace` sends `workshop` to `all`) with no way back and
   as its List by default, each section a card with a peek
   (`features/dev-board/list/list-card.tsx`, `open-cards.ts`; its line's
@@ -486,23 +486,15 @@ is no replay plan to write and nothing to verify locally.
   project's threads (`list/project-search.ts`,
   `GET /api/apps/:slug/message-search`), its Filters add that page's kinds, a
   search with no match anywhere is one note, a failed read that page's card
-  with Try again, and an archived session is a picture row. With
-  `?newWorkshop=0`, everything below holds. **All
-  items** is a page under the Workshop (its "See all"), with a way back, and
-  the Workshop stays lit in the list while it is up. It reads two ways,
-  the viewer's choice and kept in their browser: **Board**, the four
-  columns, or **List** (`features/dev-board/list/`), the same rows as Needs
-  you, Waiting on someone (what nobody has started last, tagged Not
-  started), In progress and Done, one row a
-  thread, drawn by All workshop threads' own band and row
-  (`features/ai/lists.tsx` `Band`, `Row`) whether or not **Only your work**
-  is ticked; nothing there folds. Ticked, the list is that tab's own bands
-  for the project (`AiBands`, from `features/ai/lines.ts`), so what is yours
-  is decided, and drawn, in one place. Both Workshops' List marks what is
+  with Try again, and an archived session is a picture row. It reads two
+  ways, the viewer's choice and kept in their browser: **List**, the cards,
+  or **Board**, the four columns (`features/dev-board/card/dev-kanban.tsx`), which a
+  board link (`#app/<slug>/board`, `?view=kanban`, `?ws=all`) opens for
+  that visit. The list marks what is
   new since your last visit to THAT project's list (1 Dec 2026) as the tab
   marks its own, with that page's code: a dot on each new row, the new rows
-  first under the accent line ("New since 9:40"), "2 new" on a card's tag
-  or a band's heading. A visit is kept per person per place on the server
+  first under the accent line ("New since 9:40"), "2 new" on a card's tag.
+  A visit is kept per person per place on the server
   (`services/ai-visits.js` `scopeOf`: `'tab'`, or `'workshop:<app id>'`),
   read and told by that page's own hook (`features/ai/use-visit.ts`, `app`);
   what counts as new is `features/dev-board/list/visit-marks.ts`, and the

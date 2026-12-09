@@ -157,8 +157,9 @@ test('#5164: refreshHubLive does nothing off its places', () => {
 test('#5164: the hub\'s effect polls while its own places are up, and cleans up', () => {
   assert.match(hubTsx, /HUB_REFRESH_MS = 30_000/);
   const effect = hubTsx.slice(hubTsx.indexOf('THE HUB\'S QUIET REFRESH'), hubTsx.indexOf('const group = useWorkshopGroup();'));
-  assert.ok(effect.includes("tab === 'status' || tab === 'needs' || tab === 'workshop'"),
-    'the hub\'s own places only: a channel, All items and the plan do not poll');
+  // 9 Dec 2026: the Workshop place is drawn as All items, which reads its own lists.
+  assert.ok(effect.includes("const isHubPlace = tab === 'status' || tab === 'needs';"),
+    'the hub\'s own places only: a channel, the Workshop and the plan do not poll');
   assert.match(effect, /visibilityState !== 'visible'\) return/, 'a hidden tab is skipped');
   assert.match(effect, /getClientRects\(\)\.length/, 'an unmounted host is skipped, as hub-cards.tsx does');
   assert.match(effect, /callAppView\('refreshHubLive'\)/, 'the tick goes through AppView');

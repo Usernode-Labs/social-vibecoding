@@ -127,9 +127,8 @@ test('a carried item waits a moment for its new chat, and is taken once', () => 
   carry.carryToNewChat(item, null, 1000);
   carry.carryToNewChat(null);
   assert.equal(carry.takeCarried(1000), null, 'taken back');
-  // 24 Nov 2026: a project's Workshop box carries its words and the start it
-  // chose (../frontend/src/features/dev-board/workshop/front-page.tsx), the
-  // same way and for the same moment, and no item.
+  // 24 Nov 2026: words and a start are carried the same way and for the
+  // same moment, and no item.
   carry.carryWordsToNewChat('Make the start button bigger', null, 1000);
   assert.deepEqual(carry.takeCarried(1000), { object: null, placeholder: null, words: 'Make the start button bigger', start: null, send: false, project: null });
   carry.carryWordsToNewChat('', 'fix', 1000);

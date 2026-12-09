@@ -187,8 +187,8 @@ test('no declared check asks for the cards open; the board’s checks read its r
 
   const rows = DAPP.tests.find((t) => t.name === '#app/<slug>/board resolves onto the stage pane, its cards drawn as the Workshop’s rows (#4486)');
   assert.ok(rows, 'the board route check pins the rows');
-  // `newWorkshop=0` (1 Dec 2026): the board's checks pin the old Workshop's board until it goes after 8 Dec 2026.
-  assert.equal(rows.path, '/?demo=1&newWorkshop=0#app/usernode-2d5619/board');
+  // A board link opens the Workshop's Board view (9 Dec 2026: no `?newWorkshop=0` any more).
+  assert.equal(rows.path, '/?demo=1#app/usernode-2d5619/board');
   assert.match(rows.expectSelector, /\[data-ws-stage\] #dev-kanban \.dev-kanban-col \.dev-kanban-card \.dev-ws-wrow\.dev-ws-brow\[data-issue-row\]/);
 
   const open = DAPP.tests.find((t) => /shot=board-open/.test(t.path || ''));
@@ -1670,7 +1670,13 @@ test('no declared check asks for the cards open; the board’s checks read its r
   // 2026). The check that pulled the parked row out by ?shot=home-search
   // went: "Home feed renders with the app search bar" already reads the row.
   // 673 leaves 207 slots.
-  checkCap.assertPinned(DAPP.tests.length, 673);
+  // 673 → 668: −5 (the old Workshop retired, 9 Dec 2026). The 86 checks that
+  // asked for it by `?newWorkshop=0` lost the parameter; the five that read
+  // only its front page (the question, Your work, the path, Lately, and a
+  // week's page opened from its This week) went with it. workshop.grouping-ear
+  // reads the Workshop's own head now, and the search dot is read from the
+  // Hub. 668 leaves 212 slots.
+  checkCap.assertPinned(DAPP.tests.length, 668);
   // Every selector fits the runner's cap (app-manifest.js
   // MAX_TEST_SELECTOR_LEN): a longer one is cut mid-token and fails on every
   // build with "was not found".
