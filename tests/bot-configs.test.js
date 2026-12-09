@@ -221,7 +221,7 @@ test('the side builds\' weekly budget is a platform setting, $25 unless set', ()
   assert.equal(configs.DEFAULT_SIDE_WEEKLY_CENTS, 2500);
 });
 
-test('a blind pair drops the same screens from both sides when one side\'s images do not fit', async () => {
+test('a blind pair drops the same screens from both sides when one side\'s images do not fit', async (t) => {
   const MB = 1024 * 1024;
   const id = (n) => String(n).repeat(32).slice(0, 32);
   const sizes = { [id(1)]: 3 * MB, [id(2)]: 2 * MB, [id(3)]: 0.5 * MB, [id(4)]: 1 * MB, [id(5)]: 1 * MB, [id(6)]: 0.5 * MB };
@@ -232,9 +232,18 @@ test('a blind pair drops the same screens from both sides when one side\'s image
   // Left's dark screen would take it past half the pair's 8 MB; right's fits.
   const left = { booted: true, shots: [shot('phone-light-populated', id(1), 1), shot('phone-dark-populated', id(2), 2), shot('phone-light-empty', id(3), 3)] };
   const right = { booted: true, shots: [shot('phone-light-populated', id(4), 4), shot('phone-dark-populated', id(5), 5), shot('phone-light-empty', id(6), 6)] };
+  const store = require('./lib/media-store').useMemoryMedia(t);
+  const media = require('../src/services/media-store');
   const pool = {
     async query(_sql, [ids]) {
-      return { rows: ids.map((x) => ({ id: x, content_type: 'image/png', data: Buffer.alloc(sizes[x], 1) })) };
+      return {
+        rows: await Promise.all(ids.map(async (x) => {
+          const data = Buffer.alloc(sizes[x], 1);
+          const key = media.objectKey(data);
+          await store.putObject(key, data, 'image/png');
+          return { id: x, content_type: 'image/png', object_key: key };
+        })),
+      };
     },
   };
   const [l, r] = await configs.pairViews(pool, [left, right], { images: true });

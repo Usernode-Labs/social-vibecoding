@@ -176,9 +176,12 @@ test('the real screens are the booted capture\'s main phone screens, three at mo
   assert.deepEqual(fvs.realShotsOf(null), []);
 });
 
-test('keepRealScreens copies them from the run\'s own captures', async () => {
+test('keepRealScreens copies them from the run\'s own captures', async (t) => {
   const capture = { booted: true, shots: [{ id: 'phone-light-populated', sha256: 'x', artifactId: 'abc' }] };
-  const pool = fakePool([[/FROM bot_capture_artifacts/, [{ id: 'abc', data: PNG, width: 390, height: 844 }]]]);
+  const store = require('./lib/media-store').useMemoryMedia(t);
+  const key = require('../src/services/media-store').objectKey(PNG);
+  await store.putObject(key, PNG, 'image/png');
+  const pool = fakePool([[/FROM bot_capture_artifacts/, [{ id: 'abc', object_key: key, width: 390, height: 844 }]]]);
   assert.equal(await fvs.keepRealScreens(pool, 7, capture), 1);
   const select = pool.calls.find((c) => /FROM bot_capture_artifacts/.test(c.sql));
   assert.match(select.sql, /WHERE bot_run_id = \$1 AND id = ANY/, 'only this run\'s');
