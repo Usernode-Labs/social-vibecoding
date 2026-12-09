@@ -38477,8 +38477,8 @@ html:root #home-screen .home-challenges-note::before {
 
      - THE THREAD'S LINES (features/messages/thread-changes.tsx): the
        changes going in the thread, in the discussion card under its opening
-       message, held under the head card while the replies scroll behind
-       them (THE LINES HOLD UNDER THE HEAD, below). One line
+       message, so they scroll with it; what holds under the head is each
+       change's own row (A CHANGE'S CARD IN ITS PART OF THE THREAD, below). One line
        is open, with the five steps under it (Ask, Plan, Build, Vote, Live)
        and the way to its public thread; the others are folded to their
        step's name and the turn. The turn is the one tag (`.one-tag`), which
@@ -38517,38 +38517,11 @@ html:root :is(#ai-screen, #dev-ws-chat) .dev-request.dev-private-thread:has(.dev
    into the replies: square below. */
 html:root :is(#ai-screen, #dev-ws-chat) .dev-private-thread [data-thread-page-post] .dev-thread-foot[data-thread-foot-end] { border-end-start-radius: 0; border-end-end-radius: 0; }
 
-/* THE LINES HOLD UNDER THE HEAD (8 Dec 2026, #7529). With changes going,
-   the discussion card's opening part stays at the top, just under the
-   thread's head card, while the replies scroll behind it. The opening part
-   is the scroller's own child, so it is what sticks (a sticky child of the
-   card would leave with the card). Its top is held as far above the change
-   lines as the opening message is tall (--thread-post-lead, read by
-   index.tsx), so that message scrolls away and the lines rest where the
-   head card ends: sticky resolves against the scroller's scroll-padding,
-   which is the head's own underside (the timeline's rule above says the
-   same). The card is opaque over the replies' ground, and its lower
-   hairline is the one line between it and them, since the replies' part
-   has no upper one. The head card keeps its own z-index, above this. Once
-   the thread draws a change's card (#7538), that card's row is what is held
-   and this part scrolls away with its lines, so the scope below excludes a
-   thread with a .thread-change-card in it. */
-html:root :is(#ai-screen, #dev-ws-chat) .dev-request.dev-private-thread:has(.dev-thread-card):not(:has(.thread-change-card)) .dev-request-scroll > [data-thread-page-post][data-thread-post-held] {
-  position: sticky;
-  top: calc(0px - var(--thread-post-lead, 0px));
-  z-index: 1;
-  background: var(--thread-card-solid);
-  box-shadow: inset 1px 0 0 var(--foot-line), inset -1px 0 0 var(--foot-line), inset 0 1px 0 var(--foot-line), inset 0 -1px 0 var(--foot-line);
-}
-/* With the keyboard up the lines scroll with the replies, so the reply box
-   keeps its room, as the loose lines beside a chat do. */
-html:is(.un-kb, .platform-kb-open):root :is(#ai-screen, #dev-ws-chat) .dev-request.dev-private-thread:has(.dev-thread-card):not(:has(.thread-change-card)) .dev-request-scroll > [data-thread-page-post][data-thread-post-held] { position: static; }
-/* A long list of lines cannot cover the replies: it scrolls inside itself,
-   as it already can, at about 40% of the screen's height. */
-html:root :is(#ai-screen, #dev-ws-chat) .dev-request.dev-private-thread:has(.dev-thread-card):not(:has(.thread-change-card)) .dev-request-scroll > [data-thread-page-post][data-thread-post-held] .thread-changes-list { max-height: 40dvh; }
-
 /* The lines sit in the card's opening part, under its message and as wide
-   as its words. A thread begun from New chat has no message to show, and
-   the lines lead the card. */
+   as its words, and scroll with the discussion: what is held under the head
+   is each change's own row, as its card is scrolled past (A CHANGE'S CARD IN
+   ITS PART OF THE THREAD, below). A thread begun from New chat has no
+   message to show, and the lines lead the card. */
 .thread-changes {
   display: flex;
   flex-direction: column;
