@@ -1895,7 +1895,7 @@
     {
       "source": "src/services/media-store.js",
       "kind": "structural-template",
-      "fingerprint": "d8331bb2edcffc591bd4",
+      "fingerprint": "5f5f37b6284ab36c0d0e",
       "count": 1,
       "preview": "`SELECT EXISTS ( SELECT 1 FROM shot_run_files WHERE object_key = $1 OR dense_object_key = $1${sizedOf('shot_run_files')} UNION ALL SELECT 1 FROM shot_artifacts "
     },

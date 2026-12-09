@@ -123,6 +123,17 @@ async function bytes(store, row, { key = 'object_key' } = {}) {
   return Buffer.concat(chunks);
 }
 
+// Step 5's tables (bot_capture_artifacts, bench_trial_artifacts,
+// issue_screenshots) while their backfill runs: a row with a key is read
+// from the store, one without from its own bytes. A keyed row's failure
+// propagates: its `data` is empty, and reading that would hide a missing
+// object. Gone with the backfill once every row has a key.
+async function rowBytes(store, row) {
+  if (row.object_key) return bytes(store, row);
+  if (row.data == null) throw new Error('Media row has neither an object key nor bytes');
+  return Buffer.isBuffer(row.data) ? row.data : Buffer.from(row.data);
+}
+
 // Access checks, status and cache/ETag headers belong to the caller. S3
 // receives the range itself; no full video is downloaded just to slice it.
 async function respond(res, store, row, range = null) {
@@ -180,6 +191,15 @@ async function removeOrphan(pool, store, key, cutoff) {
       `SELECT 1 FROM information_schema.columns
         WHERE table_schema = current_schema() AND table_name = 'shot_artifacts' AND column_name = 'row_object_key'`);
     const rowOf = rowColumn.length ? ' OR row_object_key = $1' : '';
+    // Step 5's tables, by a later migration than these (media-captures-
+    // and-request-pictures.sql): asked for the same way.
+    const { rows: stepFive } = await tx.query(
+      `SELECT table_name FROM information_schema.columns
+        WHERE table_schema = current_schema() AND column_name = 'object_key'
+          AND table_name IN ('bot_capture_artifacts', 'bench_trial_artifacts', 'issue_screenshots')
+        ORDER BY table_name`);
+    const stepFiveOf = stepFive.map((row) => `
+      UNION ALL SELECT 1 FROM ${row.table_name} WHERE object_key = $1`).join('');
     const { rows: [references] } = await tx.query(`SELECT EXISTS (
       SELECT 1 FROM shot_run_files WHERE object_key = $1 OR dense_object_key = $1${sizedOf('shot_run_files')}
       UNION ALL SELECT 1 FROM shot_artifacts WHERE object_key = $1 OR dense_object_key = $1${sizedOf('shot_artifacts')}${rowOf}
@@ -187,7 +207,7 @@ async function removeOrphan(pool, store, key, cutoff) {
       UNION ALL SELECT 1 FROM shot_diagnostic_artifacts WHERE object_key = $1
       UNION ALL SELECT 1 FROM session_visuals WHERE object_key = $1
       UNION ALL SELECT 1 FROM check_run_media WHERE object_key = $1
-      UNION ALL SELECT 1 FROM homeroom_bot_picture_images WHERE object_key = $1
+      UNION ALL SELECT 1 FROM homeroom_bot_picture_images WHERE object_key = $1${stepFiveOf}
     ) AS present`, [key]);
     if (references.present) {
       await tx.query('COMMIT');
@@ -243,4 +263,4 @@ async function sweep(pool, store, {
   return out;
 }
 
-module.exports = { PREFIX, ORPHAN_AGE_MS, objectKey, createMediaStore, getStore, put, putMany, stream, bytes, respond, sweep };
+module.exports = { PREFIX, ORPHAN_AGE_MS, objectKey, createMediaStore, getStore, put, putMany, stream, bytes, rowBytes, respond, sweep };

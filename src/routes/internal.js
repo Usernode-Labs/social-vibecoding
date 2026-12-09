@@ -508,11 +508,13 @@ function internalRoutes(_config) {
     if (!/^[a-f0-9]{32}$/.test(id)) return res.status(404).json({ ok: false, code: 'not_found', message: 'No such picture.' });
     try {
       // The same picture /issue-images/:id serves anyone with its link.
-      const { rows: [row] } = await pool.query('SELECT content_type, data FROM issue_screenshots WHERE id = $1', [id]);
-      if (!row || !row.data) return res.status(404).json({ ok: false, code: 'not_found', message: 'No such picture.' });
+      const { rows: [row] } = await pool.query('SELECT content_type, data, object_key FROM issue_screenshots WHERE id = $1', [id]);
+      if (!row) return res.status(404).json({ ok: false, code: 'not_found', message: 'No such picture.' });
+      const media = require('../services/media-store');
+      const data = await media.rowBytes(row.object_key ? media.getStore(_config) : null, row);
       res.set('Content-Type', row.content_type || 'application/octet-stream');
       res.set('X-Content-Type-Options', 'nosniff');
-      return res.send(row.data);
+      return res.send(data);
     } catch (err) {
       log.error('internal-api', 'A request\'s picture read failed', { sessionId, err: err.message });
       return res.status(500).json({ ok: false, code: 'internal_error', message: 'The picture could not be read just now.' });
