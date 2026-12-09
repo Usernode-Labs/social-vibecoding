@@ -878,6 +878,8 @@ const groupChatWriteLimiter = makeLimiter({
 // Platform Messages has separate safety buckets from app group chat. Failed
 // consent/membership attempts intentionally count: refunding them would turn
 // these endpoints into an unbounded user/conversation enumeration oracle.
+// What a page sends by itself when the chat with Homeroom bot opens is not
+// here: it has `botChatOpenLimiter` below.
 const conversationMessageLimiter = makeLimiter({
   windowMs: 60 * 1000,
   max: 60,
@@ -1024,6 +1026,32 @@ const appOpenMarkLimiter = makeLimiter({
   windowMs: 60 * 1000,
   max: 600,
   name: 'app-open-mark',
+  keyByUser: true,
+  message: 'Too many page loads. Slow down for a minute.',
+});
+
+// What a page sends by itself when the chat with Homeroom bot opens beside a
+// project's Workshop list or on All workshop threads: the viewer's chat,
+// found or made the first time (POST /api/conversations/homeroom-bot), and
+// the cards their work under way is missing there
+// (POST /api/conversations/homeroom-bot/activity). Both were on
+// `conversation-message`, 60 a minute per user, a bucket sized for a person
+// sending messages. A declared-check run opens hundreds of pages as one
+// account in about 80 seconds, fifteen pages at once (three shards of five,
+// services/visuals.js), and every Workshop it opens on a desktop-width window
+// sends one or both. On 9 Dec 2026 that went past 60 within a minute, and the
+// 429 was a console error on the Workshop page that loaded next, which failed
+// About's check on two proposals that did not touch it. Its three retries
+// come within seconds (capture/capture.js), inside the same minute, so they
+// failed too: the #7111 and #7340 story again, for the bot's chat. Both
+// calls are idempotent and touch only the viewer's own rows (the catch-up
+// under a per-person lock), so the ceiling is for a client gone wrong, not
+// for opening pages. Sending, editing and deleting a message, answering a
+// card and mark read stay on `conversation-message`: a person does those.
+const botChatOpenLimiter = makeLimiter({
+  windowMs: 60 * 1000,
+  max: 600,
+  name: 'bot-chat-open',
   keyByUser: true,
   message: 'Too many page loads. Slow down for a minute.',
 });
@@ -1828,4 +1856,4 @@ const linkPreviewLimiter = makeLimiter({
 const dictationLimiter = makeLimiter({ windowMs: 60000, max: 12, name: 'dictation', shared: true, keyByUser: true,
   message: 'Too many recordings. Try again in a minute.' });
 
-module.exports = { publicPlayLimiter, languageCacheLimiter, dictationLimiter, FEEDBACK_SUBMITS_PER_HOUR, linkCardLimiter, linkPreviewLimiter, benchGradingLimiter, benchRunLimiter, benchStudioLimiter, challengeAdminLimiter, featuredAdminLimiter, testAccountLimiter, inviteLinkCreateLimiter, inviteRedeemLimiter, invitePreviewLimiter, emojiTileLimiter, appAllowanceRequestLimiter, topochainMobileReadLimiter, partnerActivityLimiter, partnerActivityParticipantLimiter, explorerProxyLimiter, githubLookupLimiter, userDirectoryLimiter, dbExportLimiter, loginBurstLimiter, loginSustainedLimiter, loginIdentityLimiter, registerLimiter, otpRequestLimiter, otpRequestEmailLimiter, otpVerifyLimiter, usernameCheckLimiter, releaseLinkLimiter, phoneOtpRequestLimiter, phoneOtpRequestPhoneLimiter, phoneVerifyLimiter, oauthSignInLimiter, passwordResetRequestLimiter, passwordResetRequestEmailLimiter, passwordResetConfirmLimiter, walletAuthLimiter, mobileWalletClaimLimiter, homeLayoutLimiter, draftWriteLimiter, walletCheckLimiter, appCreateLimiter, issueCreateLimiter, closeProposalLimiter, issueKindLimiter, groupChatWriteLimiter, conversationMessageLimiter, conversationActionLimiter, conversationSafetyLimiter, conversationInviteLimiter, conversationReactionLimiter, conversationReportLimiter, friendshipLimiter, messageBookmarkLimiter, notificationBookmarkLimiter, appChatReadLimiter, appChatLoadLimiter, appOpenMarkLimiter, attributeVoteLimiter, governanceVoteLimiter, attachmentUploadLimiter, appFileUploadLimiter, feedbackTitleLimiter, feedbackSubmitLimiter, boardOrderLimiter, issueScreenshotLimiter, requestSpecLimiter, feedbackVideoLimiter, profileWriteLimiter, accountExportLimiter, usernameChangeLimiter, usernameChooseLimiter, publicProfileReadLimiter, publicProjectReadLimiter, profileReportLimiter, topochainMobilePushRegistrationLimiter, reportAiLimiter, uiTelemetryLimiter, uiTelemetryAnonLimiter, firstSessionMomentLimiter, workshopAskLimiter, reportSnapshotLimiter, waitlistJoinLimiter, waitlistJoinAnonLimiter, waitlistJoinClientLimiter, waitlistJoinClientUserLimiter, waitlistTokenLimiter, waitlistTokenScanLimiter, waitlistCodeConfirmLimiter, waitlistResendLimiter, waitlistResendIpLimiter, waitlistStatusLimiter, waitlistStatusIpLimiter, waitlistAnswersLimiter, smsTestLimiter, smsTestNumberLimiter, emailPreviewLimiter, platformLimitsCheckLimiter, limitTextSendLimiter, limitTextVerifyLimiter, mailTestLimiter };
+module.exports = { publicPlayLimiter, languageCacheLimiter, dictationLimiter, FEEDBACK_SUBMITS_PER_HOUR, linkCardLimiter, linkPreviewLimiter, benchGradingLimiter, benchRunLimiter, benchStudioLimiter, challengeAdminLimiter, featuredAdminLimiter, testAccountLimiter, inviteLinkCreateLimiter, inviteRedeemLimiter, invitePreviewLimiter, emojiTileLimiter, appAllowanceRequestLimiter, topochainMobileReadLimiter, partnerActivityLimiter, partnerActivityParticipantLimiter, explorerProxyLimiter, githubLookupLimiter, userDirectoryLimiter, dbExportLimiter, loginBurstLimiter, loginSustainedLimiter, loginIdentityLimiter, registerLimiter, otpRequestLimiter, otpRequestEmailLimiter, otpVerifyLimiter, usernameCheckLimiter, releaseLinkLimiter, phoneOtpRequestLimiter, phoneOtpRequestPhoneLimiter, phoneVerifyLimiter, oauthSignInLimiter, passwordResetRequestLimiter, passwordResetRequestEmailLimiter, passwordResetConfirmLimiter, walletAuthLimiter, mobileWalletClaimLimiter, homeLayoutLimiter, draftWriteLimiter, walletCheckLimiter, appCreateLimiter, issueCreateLimiter, closeProposalLimiter, issueKindLimiter, groupChatWriteLimiter, conversationMessageLimiter, conversationActionLimiter, conversationSafetyLimiter, conversationInviteLimiter, conversationReactionLimiter, conversationReportLimiter, friendshipLimiter, messageBookmarkLimiter, notificationBookmarkLimiter, appChatReadLimiter, appChatLoadLimiter, appOpenMarkLimiter, botChatOpenLimiter, attributeVoteLimiter, governanceVoteLimiter, attachmentUploadLimiter, appFileUploadLimiter, feedbackTitleLimiter, feedbackSubmitLimiter, boardOrderLimiter, issueScreenshotLimiter, requestSpecLimiter, feedbackVideoLimiter, profileWriteLimiter, accountExportLimiter, usernameChangeLimiter, usernameChooseLimiter, publicProfileReadLimiter, publicProjectReadLimiter, profileReportLimiter, topochainMobilePushRegistrationLimiter, reportAiLimiter, uiTelemetryLimiter, uiTelemetryAnonLimiter, firstSessionMomentLimiter, workshopAskLimiter, reportSnapshotLimiter, waitlistJoinLimiter, waitlistJoinAnonLimiter, waitlistJoinClientLimiter, waitlistJoinClientUserLimiter, waitlistTokenLimiter, waitlistTokenScanLimiter, waitlistCodeConfirmLimiter, waitlistResendLimiter, waitlistResendIpLimiter, waitlistStatusLimiter, waitlistStatusIpLimiter, waitlistAnswersLimiter, smsTestLimiter, smsTestNumberLimiter, emailPreviewLimiter, platformLimitsCheckLimiter, limitTextSendLimiter, limitTextVerifyLimiter, mailTestLimiter };
