@@ -1843,7 +1843,10 @@ export function LandingScreen() {
   // menu's kinds and How it works are Home's, so they go there (`toHome`).
   const guestProjectPage = guestPages && !!guestProject && !openApp && !gate && !linkPending;
   const guestHPage = guestHomePage || guestProjectPage;
-  const guestBarH = guestTop && guestHPage;
+  // Inside the Homeroom app #apps is the app's own Discover, under its
+  // back-arrow bar with no search: there a project page's bar keeps no H
+  // search or How it works, or the words typed would be lost (review, 9 Dec 2026).
+  const guestBarH = guestTop && (guestHomePage || (guestProjectPage && !(storyOn && inApp)));
   // The kind picked on Home, held here so a project page's menu can pick it.
   const [guestKind, setGuestKind] = useState<string | null>(null);
   // What a project page asked Home for, applied once Home is drawn.
@@ -1873,6 +1876,10 @@ export function LandingScreen() {
     if (ask.query !== undefined) { guestQueryNow.current = ask.query; setGuestQuery(ask.query); }
     location.hash = '#apps';
   }, []);
+  useEffect(() => {
+    // Neither page drawn (an app opened, /communities): nothing is carried any more.
+    if (!guestHomePage && !guestProjectPage) homeAsk.current = {};
+  }, [guestHomePage, guestProjectPage]);
   useEffect(() => {
     if (!guestHomePage || !mounted) return undefined;
     const { query, part } = homeAsk.current;

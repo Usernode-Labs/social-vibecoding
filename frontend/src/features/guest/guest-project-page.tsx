@@ -35,7 +35,7 @@ export function GuestProjectPage({ apps, month, onKind, onHow, onStart, ...proje
   return (
     <div data-guest-h="" data-guest-project-page="" className="gh-page">
       <div className="gh-lay">
-        <GuestMenu apps={apps || []} kind={null} onKind={onKind} month={month} onHow={onHow} />
+        <GuestMenu apps={apps || []} kind={undefined} onKind={onKind} month={month} onHow={onHow} />
         <div className="gh-main">
           <div className="gh-col">
             <GuestProject {...project} />

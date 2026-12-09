@@ -34,8 +34,7 @@ test('landing turns H on for a project page: the screen, its bar and a full-widt
   const src = read(LANDING);
   assert.match(src, /const guestProjectPage = guestPages && !!guestProject && !openApp && !gate && !linkPending;/);
   assert.match(src, /const guestHPage = guestHomePage \|\| guestProjectPage;/);
-  assert.match(src, /const guestBarH = guestTop && guestHPage;/);
-  assert.match(src, /data-guest-h=\{mounted && guestHPage \? '' : undefined\}/);
+    assert.match(src, /data-guest-h=\{mounted && guestHPage \? '' : undefined\}/);
   assert.match(src, /\{guestBarH \? \(\s*<GuestBarSearch /);
   assert.match(src, /\{guestBarH && !session \? \(\s*<button[^>]*\n\s*type="button"\n\s*data-guest-h-bar-how=""/);
   assert.match(src, /data-guest-search-open=\{guestBarH && /);
@@ -60,7 +59,7 @@ test('the menu\'s How it works and kinds go where the page sends them', () => {
   assert.match(home, /export function GuestMenu\(\{ apps, kind, onKind, month, onHow \}/);
   assert.match(home, /data-guest-h-how="" onClick=\{onHow \?\? \(\(\) => scrollToPart\(GUEST_HOW_ID\)\)\}/);
   const page = read(PAGE);
-  assert.match(page, /<GuestMenu apps=\{apps \|\| \[\]\} kind=\{null\} onKind=\{onKind\} month=\{month\} onHow=\{onHow\} \/>/);
+  assert.match(page, /<GuestMenu apps=\{apps \|\| \[\]\} kind=\{undefined\} onKind=\{onKind\} month=\{month\} onHow=\{onHow\} \/>/);
   // Home's kind can be the landing's, so a kind picked on a project page arrives there.
   const discover = read(DISCOVER);
   assert.match(discover, /const kind = onKindProp \? kindProp \?\? null : ownKind;/);
@@ -124,4 +123,26 @@ test('one CSS block draws it from tokens, declared for light and for dark', () =
   assert.match(dark[1], /--ghp-white: var\(--dark-cream-fill\)/);
   // Visitor view stands on the same ground.
   assert.match(css, /\[data-ghp-ground\][^{]*\{[^}]*background: var\(--ghp-ground\)/);
+});
+
+// Review of 9 Dec 2026: inside the Homeroom app, #apps is the app's own
+// Discover under its back-arrow bar, which has no search: a project page
+// there keeps the app's bar as it was, with no H search or How it works.
+test('inside the Homeroom app a project page keeps its bar: no H search or How it works', () => {
+  const src = read(LANDING);
+  assert.match(src, /const guestBarH = guestTop && \(guestHomePage \|\| \(guestProjectPage && !\(storyOn && inApp\)\)\);/);
+});
+
+test('what a project page asked Home for never outlives the visit: cleared once neither page is drawn', () => {
+  const src = read(LANDING);
+  assert.match(src, /if \(!guestHomePage && !guestProjectPage\) homeAsk\.current = \{\};/);
+});
+
+test('on a project page no kind in the menu is pressed: it is not a list of apps', () => {
+  assert.match(read(HOME), /aria-pressed=\{kind === null\} data-guest-h-kind="all"/);
+  assert.match(read(PAGE), /<GuestMenu apps=\{apps \|\| \[\]\} kind=\{undefined\}/);
+  const html = renderComponent(PAGE, 'GuestProjectPage', pageProps());
+  const menu = html.slice(0, html.indexOf('</aside>'));
+  assert.match(menu, /aria-pressed="false" data-guest-h-kind="all"/);
+  assert.doesNotMatch(menu, /aria-pressed="true"/);
 });

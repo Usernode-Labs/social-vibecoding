@@ -179,7 +179,8 @@ export type MenuAccount = {
  */
 export function GuestMenu({ apps, kind, onKind, month, account = null, onHow }: {
   apps: readonly GuestApp[];
-  kind: string | null;
+  /** The kind picked; null is All; undefined, none (a project's page is not a list of apps). */
+  kind: string | null | undefined;
   onKind: (kind: string | null) => void;
   month: MonthActivity | null;
   /** Sign in and Sign up at the menu's foot. None for an account on the waitlist, which is signed in. */
@@ -220,7 +221,7 @@ export function GuestMenu({ apps, kind, onKind, month, account = null, onHow }: 
         {kinds.length ? (
           <nav aria-label={t('auth:guest.h.menu')}>
             <div className="gh-menu-cap">{t('auth:guest.h.menu')}</div>
-            <button type="button" className="gh-row" aria-pressed={!kind} data-guest-h-kind="all" onClick={() => pick(null)}>
+            <button type="button" className="gh-row" aria-pressed={kind === null} data-guest-h-kind="all" onClick={() => pick(null)}>
               <SquaresFourIcon className="gh-row-icon" strokeWidth="1.7" aria-hidden="true" />
               <span className="gh-row-words">{t('auth:guest.category.all')}</span>
             </button>
