@@ -983,7 +983,12 @@ RUN npm install --global npm@11.21.1 undici@6.29.1 \\
 RUN apk upgrade --no-cache
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev
+# npm is only the install tool: the app starts with node server.js, so
+# npm leaves the runtime image once the dependencies are in. Its bundled
+# tar is 7.x, which the tar advisories of 28 Nov 2026 onwards affect, and no
+# npm release takes tar 8 yet.
+RUN npm ci --omit=dev \\
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 COPY --chown=1000:1000 . .
 # After the source copy so the compiled stylesheet is not overwritten by the
 # source tree (which deliberately does not contain one).
