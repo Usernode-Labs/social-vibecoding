@@ -855,9 +855,9 @@ async function applyChangeSeedsToBefore(config, pair, cloneBySide) {
   }
 }
 
-// `guard`: asked before the copies are deployed (after the clones, which
-// take a while); it throws when the caller may no longer make them (its
-// lease lost, or its release replaced: shots-orchestrator.buildCopies).
+// `guard`: asked before each clone and before the copies are deployed; it
+// throws when the caller may no longer make them (its lease lost, or its
+// release replaced: shots-orchestrator.buildCopies).
 // `owns`: whether the caller still owns the copies. A failure removes what
 // this reset made only while it does: the copies are named by the run, so a
 // caller that lost them to another process would otherwise remove that
@@ -871,6 +871,9 @@ async function resetPair(config, pair, { onProgress = null, guard = null, owns =
     // them to reduce contention against the same immutable source.
     const clones = [];
     for (const side of ['base', 'head']) {
+      // A clone drops a database of the same name first: asked before each,
+      // so a caller that lost the copies never replaces its successor's.
+      if (typeof guard === 'function') await guard(`clone_${side}`);
       onProgress?.({ stage: `clone_${side}` });
       const spec = pair.sides[side];
       const cloned = await dbManager.cloneFromPreparedSource(pair.preparedSource, spec.dbName, {

@@ -170,6 +170,28 @@ test('the reset is handed the same guard and ownership the step holds', async ()
   await assert.rejects(copies(p.deps, { signal: lease.signal }), /stop/);
 });
 
+test('copies a release rolled out under are never handed to the agent', async () => {
+  let superseded = false;
+  const p = processOf({ copies: null }, {
+    superseded: async () => superseded,
+    reset: async () => {
+      superseded = true; // the release rolls out while they deploy and seed
+      return { origins: {}, baseSha: BASE, headSha: HEAD, fixtureFingerprint: 'fixture-1',
+        baseImageDigest: 'sha256:base', headImageDigest: 'sha256:head' };
+    },
+  });
+  await assert.rejects(copies(p.deps), { code: 'shots_copies_handed_over' });
+});
+
+test('a lease lost while the release is asked stops the step all the same', async () => {
+  const lease = new AbortController();
+  const p = processOf({ copies: null }, {
+    superseded: async () => { lease.abort(new Error('work lease lost')); return false; },
+  });
+  await assert.rejects(copies(p.deps, { signal: lease.signal }), /work lease lost/);
+  assert.equal(p.calls.prepared, 0);
+});
+
 test('a 404 on the run\'s own runtime while its copies start is a release fault, taken again', async () => {
   const name = environment.runtimeName(RUN, 'base', 'kubernetes');
   assert.equal(name, 'sv-shots-4d420f53f39ea061-b');
@@ -233,6 +255,22 @@ test('a reset whose caller lost the lease during the clones deploys nothing and 
   assert.deepEqual(calls.deployed, [], 'no copies made by a process that no longer owns them');
   assert.equal(calls.removed.length, 2, 'only the start of the reset, while it still owned them');
   assert.deepEqual(calls.dropped, [], 'the new owner\'s databases, named by the run, are left alone');
+});
+
+test('a lease lost during the first clone stops the reset before the second, which would drop the successor\'s database', async (t) => {
+  const { calls, pair } = resetWorld(t);
+  let owned = true;
+  const cloned = [];
+  dbManager.cloneFromPreparedSource.mock.mockImplementation(async (_source, dbName) => {
+    cloned.push(dbName);
+    owned = false; // the lease lapses during the base clone
+    return { password: 'disposable' };
+  });
+  const guard = async () => { if (!owned) throw new Error('work lease lost'); };
+  await assert.rejects(environment.resetPair({ selfAppSlug: 'usernode-2d5619' }, pair, { guard, owns: () => owned }), /work lease lost/);
+  assert.deepEqual(cloned, [pair.sides.base.dbName], 'the head clone never starts');
+  assert.deepEqual(calls.deployed, []);
+  assert.deepEqual(calls.dropped, []);
 });
 
 test('a reset that fails while its caller still owns the copies removes what it made, as before', async (t) => {

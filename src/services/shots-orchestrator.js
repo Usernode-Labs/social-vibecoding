@@ -1453,11 +1453,17 @@ async function buildCopies(config, pool, {
   // on); a replaced release hands the step over.
   const owns = () => !signal?.aborted;
   const superseded = injected.superseded || (() => releaseSuperseded(pool, { selfApp }));
-  const hold = async () => {
+  const lost = () => {
     if (signal?.aborted) {
       throw signal.reason instanceof Error ? signal.reason : Object.assign(new Error('work lease lost'), { stopped: true });
     }
-    if (await superseded()) throw copiesHandedOver();
+  };
+  const hold = async () => {
+    lost();
+    const replaced = await superseded();
+    // The lease may have gone while the release was asked.
+    lost();
+    if (replaced) throw copiesHandedOver();
   };
   if (await ended()) return { stale: true };
   await hold();
@@ -1479,6 +1485,11 @@ async function buildCopies(config, pool, {
       if (owns() && ownRuntimeGone(error, runId)) throw copiesGone(error);
       throw error;
     }
+    // A release that rolled out while the copies were deployed and seeded
+    // retires them next: they are made again by its build, not handed to
+    // the agent (what was made is removed first by the next attempt, or by
+    // the run's cleanup).
+    await hold();
     const expectedProvenance = {
       baseSha: run.base_sha,
       headSha: run.head_sha,
@@ -1564,6 +1575,7 @@ async function buildCopies(config, pool, {
       seeds: seedBrief?.didNothing || null,
     };
     if (await ended()) return { stale: true };
+    await hold();
     await shotsControl.create(pool, {
       runId, sessionId, kind, intent, context, homeTiles, afterOnly, agent,
       expiresAt: Date.now() + (Number(budgetMs) || 480_000) + CONTROL_SLACK_MS,
