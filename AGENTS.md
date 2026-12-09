@@ -700,13 +700,11 @@ is no replay plan to write and nothing to verify locally.
   original order (`app.js` must stay last), and **converted markup is
   like-for-like** — same ids, class strings, `hidden` semantics and `data-*`
   attributes as the hand-written shell, because `public/js/**` looks those up
-  by `getElementById` and `dapp.json`'s 750+ declared checks (its `tests`
-  array; count it rather than trusting this line) select on deep chains of
-  them. Their ceiling is `MAX_DECLARED_TESTS` in
-  `src/services/app-manifest.js` (880; read it there too), and the manifest
-  keeps 20 slots clear of it (`tests/lib/check-cap.js`). On 1 Nov 2026 it
-  stood at 751 of 880: still fold a new check into an existing one first,
-  as the guards' message in `check-cap.js` says. The structural baseline is
+  by `getElementById` and `dapp.json`'s declared checks (its `tests` array)
+  select on deep chains of them. Their ceiling is `MAX_DECLARED_TESTS` in
+  `src/services/app-manifest.js`, and the manifest keeps 20 slots clear of it
+  (`tests/lib/check-cap.js`): fold a new check into an existing one first, as
+  the guards' message in `check-cap.js` says. The structural baseline is
   `tests/baselines/shell-markup.json` (ids, `data-*` names, script order,
   stylesheet order), enforced by `tests/shell-id-inventory.test.js`,
   `tests/dapp-selectors-resolve.test.js` and
@@ -755,12 +753,8 @@ between them is about the SURFACE each is drawn for, not about styling.
 
 - **The platform shell** — `frontend/@/components/ui/**`. shadcn primitives,
   hand-rolled, `cssVariables: false`, in the platform's `zinc`/`violet`
-  palette. Twenty modules today: `alert`, `button`,
-  `chat`, `chip`, `dialog`, `feed`, `field`, `grouped-list`, `icon-tile`,
-  `icons`, `input`, `label`, `password-input`, `progress-ring`,
-  `select`, `skeleton`, `switch`, `tabs`, `textarea`, `wordmark`.
-  Count them in the directory rather than trusting this line — it has been
-  stale before, and a primitive nobody knows exists gets hand-written instead.
+  palette. List that directory before drawing a control: a primitive nobody
+  knows exists gets hand-written instead.
   Variants are `cva` tables; every class in them is a complete literal, because
   Tailwind's extractor is a regex over source text and a computed class name is
   a class name that never gets compiled.
@@ -774,10 +768,9 @@ between them is about the SURFACE each is drawn for, not about styling.
   scripts that read it as a bare identifier; nothing in `frontend/src` or
   `public/js` reads the global now, so a new module imports it.
 
-The console used to be a genuinely separate design system — the topochain
-admin's `gray`/`indigo`, deliberately not the shell's `zinc`/`violet`. The
-widget-language reskin folded it in: same scales, same figure/ground, same
-filled controls, same radii. `gray-*` and `indigo-*` now appear NOWHERE in the
+The console draws from the shell's `zinc`/`violet` scales, never the topochain
+admin's old `gray`/`indigo`; its controls, cards and headings are option A's
+(below), not the shell's. `gray-*` and `indigo-*` appear NOWHERE in the
 product, and `tests/admin-ui-registry.test.js` enforces that as one rule over
 `frontend/@/components/ui/**`, `frontend/src/**` and `public/js/**` rather than
 as a split. It is worth knowing WHY that rule is absolute: `zinc` and `violet`
@@ -786,7 +779,7 @@ a violet — so a stray `bg-gray-100` or `bg-indigo-500` renders an untuned stoc
 hue beside the platform's, which is a difference no reviewer spots in a diff of
 class strings.
 
-**Do not cross the surfaces.** What is left after the reskin is a density
+**Do not cross the surfaces.** What separates the two surfaces is a density
 boundary, and it does not dissolve as sections convert to React: a 44px tap
 target and a card with 1.5rem of padding are right on `#home` and wrong in a
 table of 130 rows on a 27" display. A shell component handed `AdminUI.card`
@@ -1064,7 +1057,7 @@ it is in.
 
 **Every admin section renders from React.** `admin-console.js` is a chassis
 (routing, the nav, `canWrite`/`_alert`/`_confirm`, the money helpers) and
-`admin-topochain.js` is a router for the eleven programme screens under
+`admin-topochain.js` is a router for the programme screens under
 `frontend/src/features/admin/topochain/`. Neither builds markup. A NEW section
 follows the same seam rather than reintroducing an `innerHTML` one.
 
