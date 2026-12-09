@@ -228,9 +228,15 @@ function appPlatformAuth(pool, opts = {}) {
       // alongside app B's app token. On the user-token-only path the
       // "resolved" app came from the token's own aud, and this same
       // verification is what makes that identity authentic.
+      //
+      // The user-token-only path is a preview's (it holds no app token), and
+      // a preview's viewer carries a preview identity, signed with the
+      // preview key (platform-jwt.js, "Preview identities"): this path takes
+      // it, as it took the production identity previews were framed with
+      // before. With an app token, production identities only, as always.
       let claims;
       try {
-        claims = platformJwt.verifyAppIdentityToken(userToken, { appId: app.id });
+        claims = platformJwt.verifyAppIdentityToken(userToken, { appId: app.id, ...(userTokenOnly ? { allowPreview: true } : {}) });
       } catch (err) {
         if (isGuestToken(userToken, app.id)) return res.status(401).json(ACCOUNT_REQUIRED);
         return res.status(401).json({ ok: false, code: 'bad_user_token', message: err.message });

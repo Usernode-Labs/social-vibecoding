@@ -195,7 +195,10 @@ async function makeHarness() {
   legacyScript(SRC, '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   const AppView = sandbox.__AppView;
   AppView.appData = { slug: 'usernode-2d5619', self_hosted: false };
-  AppView._tokenFresh = { slug: AppView.appData.slug, token: 'tok-1', at: Date.now() };
+  // The preview's identity (a preview identity, `preview=1`) and, apart, the
+  // app's own: a preview frame is only ever opened with the first.
+  AppView._previewTokenFresh = { slug: AppView.appData.slug, token: 'tok-1', at: Date.now() };
+  AppView._tokenFresh = { slug: AppView.appData.slug, token: 'app-own-tok', at: Date.now() };
   AppView.iframeToken = 'tok-1';
   AppView.iframeTokenSlug = 'usernode-2d5619';
 
@@ -584,6 +587,33 @@ test('preview background changes do not navigate and clear with the preview', as
   assert.equal(h.store.get().background, '#0a0d14');
   h.bridge.clearSrc();
   assert.equal(h.store.get().background, '');
+});
+
+// A preview runs unvoted code that reads its token, so it is framed with a
+// preview identity (src/services/platform-jwt.js, "Preview identities"),
+// never the app's own, which is good on the production app.
+test('a preview is opened with a preview identity, minted with preview=1, never the app’s own', async () => {
+  const h = await makeHarness();
+  const { AppView, iframe, sandbox } = h;
+  AppView._previewTokenFresh = null;
+  const asked = [];
+  sandbox.fetch = async (url) => {
+    asked.push(String(url));
+    return { ok: true, json: async () => ({ token: 'minted-preview', permissions: null }) };
+  };
+  await AppView.swapToStaging('https://preview.example', null, { verified: true });
+  assert.deepEqual(asked, ['/api/iframe-token?app=usernode-2d5619&preview=1']);
+  assert.match(iframe.src, /\?token=minted-preview&/);
+  assert.doesNotMatch(iframe.src, /app-own-tok/, 'the app’s own identity, fresh in its slot, is never attached');
+  assert.equal(AppView._tokenFresh.token, 'app-own-tok', 'and the app’s own slot is left as it was');
+  assert.equal(AppView._previewTokenFresh.token, 'minted-preview');
+
+  // Each kind has its own slot and its own mint: neither is handed out for the other.
+  assert.equal(await AppView._mintToken('usernode-2d5619'), 'app-own-tok');
+  assert.equal(await AppView._mintToken('usernode-2d5619', { preview: true }), 'minted-preview');
+  AppView.forgetToken('usernode-2d5619', { fromOtherTab: true });
+  assert.equal(AppView._previewTokenFresh, null, 'a forgotten grant drops both kinds');
+  assert.equal(AppView._tokenFresh, null);
 });
 
 test('#1993 React bridge exposes retry state and clears it without replacing the iframe', async () => {
