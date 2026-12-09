@@ -37098,16 +37098,9 @@ html:root.dark .home-h-page[aria-current="page"] { background: var(--home-h-sun)
 }
 .home-h-faces { display: flex; }
 .home-h-face {
-  width: 42px; height: 42px; border-radius: 50%; box-shadow: 0 0 0 3px var(--home-h-card);
-  /* A drawn person, front to back: eyes, cheeks, head, hair behind it, shirt, ground. */
-  background:
-    radial-gradient(circle at 43% 47%, rgb(21 20 15 / 0.85) 0 3.2%, transparent 4%),
-    radial-gradient(circle at 57% 47%, rgb(21 20 15 / 0.85) 0 3.2%, transparent 4%),
-    radial-gradient(ellipse 7% 3% at 50% 57%, rgb(21 20 15 / 0.55) 0 60%, transparent 100%),
-    radial-gradient(circle at 50% 50%, var(--face-skin) 0 19%, transparent 20%),
-    radial-gradient(ellipse 25% 23% at 50% 42%, var(--face-hair) 0 98%, transparent 100%),
-    radial-gradient(ellipse 36% 26% at 50% 100%, var(--face-shirt) 0 98%, transparent 100%),
-    var(--face-bg);
+  /* An illustrated portrait (open-apps.tsx FACES), cut round and ringed in the card's colour so the overlap reads (9 Dec 2026). */
+  display: block; flex: none; width: 42px; height: 42px; border-radius: 50%; object-fit: cover;
+  background: #4a8fe0; box-shadow: 0 0 0 3px var(--home-h-card);
 }
 .home-h-face + .home-h-face { margin-inline-start: -10px; }
 .home-h-people-big { font-family: var(--home-h-serif); font-weight: 500; font-size: 1.375rem; line-height: 1.05; letter-spacing: -0.03em; }

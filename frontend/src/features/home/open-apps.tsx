@@ -44,7 +44,7 @@
  *     communities with the most people active, from the whole directory)
  *     and the month's figures, "55 people built here this month" over
  *     "1,099 changes voted in", which ride the directory's own answer
- *     (publicMonthActivity). Its faces are drawn placeholders, not people.
+ *     (publicMonthActivity). Its faces are illustrated portraits, not people.
  *     The signed-in Home has neither beside it since #7528: the month's
  *     figures are in its footer (./home-footer.tsx), and Most active this
  *     week is not drawn.
@@ -134,13 +134,12 @@ export function mostActive(apps: readonly GuestApp[], n = MOST_ACTIVE): GuestApp
     .map((x) => x.app);
 }
 
-/** Four drawn people for the month's box: ground, skin, hair and shirt. Pictures, not anybody's face. */
-const FACES = [
-  { bg: '#3c7bd8', skin: '#f1c7a1', hair: '#3a2418', shirt: '#ffee6f' },
-  { bg: '#a9cf97', skin: '#8d5a3b', hair: '#15140f', shirt: '#fffeea' },
-  { bg: '#f6b8cf', skin: '#f6d5b8', hair: '#c4672f', shirt: '#3c7bd8' },
-  { bg: '#ffee6f', skin: '#c48a62', hair: '#4a3020', shirt: '#e86a4a' },
-];
+/**
+ * Four drawn people for the month's box: the illustrated portraits Homeroom
+ * already ships (public/brand/groups, flat colour on a blue ground). Pictures,
+ * not anybody's face, so no alt text: the figure beside them says it.
+ */
+const FACES = ['f1', 'm3', 'f4', 'm4'];
 
 /**
  * The month's figures: four drawn people over "55 people built here this
@@ -153,7 +152,7 @@ export function PeopleBox({ month }: { month: { contributors: number; changes: n
   return (
     <div className="home-h-people" data-home-h-people="">
       <span className="home-h-faces">
-        {FACES.map((f) => <span key={f.bg} className="home-h-face" style={{ '--face-bg': f.bg, '--face-skin': f.skin, '--face-hair': f.hair, '--face-shirt': f.shirt } as CSSProperties} />)}
+        {FACES.map((f) => <img key={f} className="home-h-face" src={`/brand/groups/avatar-${f}.webp`} alt="" width={42} height={42} decoding="async" />)}
       </span>
       <b className="home-h-people-big">{t('home:open.people', { count: month.contributors, n: fmt(month.contributors) })}</b>
       <span className="home-h-row-sub">{t('home:open.changes', { count: month.changes, n: fmt(month.changes) })}</span>
