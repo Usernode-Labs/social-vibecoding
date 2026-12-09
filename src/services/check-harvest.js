@@ -156,7 +156,11 @@ async function collectForWorkflow(config, pool, { runKey, session, app, signal }
         unitTracker.feed(line);
       },
       signal,
-    }))).then((results) => joinUnitResults(results, Number(unitFrom.unitShards) || 1)) : Promise.resolve(null),
+    }))).then((results) => {
+      const joined = joinUnitResults(results, Number(unitFrom.unitShards) || 1);
+      // Each shard's phase times, read before the join, as the live path keeps them.
+      return joined ? { ...joined, timings: unitSuite.readTimings(results) } : joined;
+    }) : Promise.resolve(null),
   ]);
   if (signal?.aborted) throw signal.reason;
   if (capture && (capture.state === 'gone' || capture.state === 'aborted')) return null;
@@ -167,7 +171,7 @@ async function collectForWorkflow(config, pool, { runKey, session, app, signal }
     unitOutcome = await unitSuite.outcomeFromLog({
       pool, appId: app.id, sessionId, succeeded: unit.state === 'succeeded',
       stdout: unit.stdout, stderr: unit.stderr, timedOut: unit.timedOut || unit.state === 'timeout',
-      exitCode: unit.exitCode, graduated, tracker: unitTracker,
+      exitCode: unit.exitCode, graduated, tracker: unitTracker, timings: unit.timings || null,
     });
   }
   // A suite that blocks merges and cannot be read is one only a fresh run

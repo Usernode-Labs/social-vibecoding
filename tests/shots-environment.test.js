@@ -113,6 +113,7 @@ test('each paired reset serializes clones and adds the same fixtures to both rev
     fullAdmin: fixtures.ensureFullAdminIdentity,
     hostedApp: fixtures.ensureHostedAppFixture,
     invitedCan: fixtures.canInstallInvitedFixtures, invited: fixtures.ensureInvitedFixtures,
+    newcomerCan: fixtures.canInstallNewcomerFixtures, newcomer: fixtures.ensureNewcomerFixtures,
     inspectDemo: demoStates.inspectDemoStates, installDemo: demoStates.installDemoStates,
   };
   const runId = '2'.repeat(32);
@@ -168,6 +169,12 @@ test('each paired reset serializes clones and adds the same fixtures to both rev
       { id: fixtures.INVITED_LISTED_PROFILE, persona: 'invited_member_listed', path: '/', side },
       { id: fixtures.INVITE_LINK_PROFILE, persona: 'guest', path: `/invite/${fixtures.invitedInviteToken(runId)}`, side },
     ]);
+    // The newcomers (#4105), seeded after the invited fixtures, both sides.
+    fixtures.canInstallNewcomerFixtures = async () => true;
+    fixtures.ensureNewcomerFixtures = async ({ side, at }) => (moments.push(['newcomer', side, at]), [
+      { id: fixtures.NEWCOMER_FIRST_RUN_PROFILE, persona: 'newcomer', path: '/', side },
+      { id: fixtures.NEWCOMER_WAITLIST_PROFILE, persona: 'newcomer_waitlist', path: '/', side },
+    ]);
     // Each side can hold some demo states; only those BOTH can hold are
     // written, and both sides are written together.
     const [first, second, third] = demoStates.STATE_IDS;
@@ -190,7 +197,7 @@ test('each paired reset serializes clones and adds the same fixtures to both rev
     }, pair,
       { onProgress: (event) => progress.push(event.stage) });
     assert.deepEqual(order, [pair.sides.base.dbName, pair.sides.head.dbName]);
-    assert.equal(moments.length, 8);
+    assert.equal(moments.length, 10);
     assert.equal(new Set(moments.map(([, , at]) => at)).size, 1, 'one moment, read once per reset');
     assert.equal(moments[0][2], new Date(Date.parse(moments[0][2])).toISOString());
     assert.deepEqual(progress.slice(0, 6), [
@@ -202,10 +209,11 @@ test('each paired reset serializes clones and adds the same fixtures to both rev
       dbs: [`postgres://fixture@db/${pair.sides.base.dbName}`, `postgres://fixture@db/${pair.sides.head.dbName}`],
       stateIds: [first, third],
     }]);
-    assert.deepEqual(deployment.availableFixtures.slice(5).map((fixture) => fixture.id), [first, third]);
+    assert.deepEqual(deployment.availableFixtures.slice(7).map((fixture) => fixture.id), [first, third]);
     assert.ok(progress.includes('seed_invited_fixtures'));
+    assert.ok(progress.includes('seed_newcomer_fixtures'));
     assert.ok(progress.includes('seed_shots_demo_states'));
-    assert.equal(deployment.availableFixtures.length, 7);
+    assert.equal(deployment.availableFixtures.length, 9);
     assert.equal(deployment.availableFixtures[0].persona, 'full_admin');
     assert.deepEqual(deployment.availableFixtures[0].appMembership,
       { appId: 42, slug, status: 'member' });
@@ -220,7 +228,9 @@ test('each paired reset serializes clones and adds the same fixtures to both rev
     assert.equal(deployment.availableFixtures[4].persona, 'guest');
     assert.equal(deployment.availableFixtures[4].path,
       `/invite/${fixtures.invitedInviteToken(runId)}`);
-    assert.equal(deployment.availableFixtures[5].persona, 'member', 'a demo state');
+    assert.deepEqual(deployment.availableFixtures.slice(5, 7).map((fixture) => fixture.persona),
+      ['newcomer', 'newcomer_waitlist']);
+    assert.equal(deployment.availableFixtures[7].persona, 'member', 'a demo state');
     const pairedEnvs = deployedEnvs.filter((env) => env.DATABASE_URL);
     assert.equal(pairedEnvs.length, 2);
     assert.ok(pairedEnvs.every((env) => env.MAX_APPS === '0'));
@@ -246,6 +256,7 @@ test('each paired reset serializes clones and adds the same fixtures to both rev
         + `+${fixtures.HOSTED_APP_PROFILE}@${captureDigest}`
         + `+${fixtures.INVITED_FIRST_VISIT_PROFILE}+${fixtures.INVITED_LISTED_PROFILE}`
         + `+${fixtures.INVITE_LINK_PROFILE}`
+        + `+${fixtures.NEWCOMER_FIRST_RUN_PROFILE}+${fixtures.NEWCOMER_WAITLIST_PROFILE}`
         + `+${first}+${third}`).digest('hex'));
   } finally {
     runtime.remove = original.remove;
@@ -257,6 +268,8 @@ test('each paired reset serializes clones and adds the same fixtures to both rev
     fixtures.ensureHostedAppFixture = original.hostedApp;
     fixtures.canInstallInvitedFixtures = original.invitedCan;
     fixtures.ensureInvitedFixtures = original.invited;
+    fixtures.canInstallNewcomerFixtures = original.newcomerCan;
+    fixtures.ensureNewcomerFixtures = original.newcomer;
     demoStates.inspectDemoStates = original.inspectDemo;
     demoStates.installDemoStates = original.installDemo;
   }
@@ -435,6 +448,7 @@ test('the self app\'s reset writes the change\'s seeds into the before copy, nam
     clone: dbManager.cloneFromPreparedSource, connectionUrl: dbManager.connectionUrl,
     fullAdmin: fixtures.ensureFullAdminIdentity, hostedApp: fixtures.ensureHostedAppFixture,
     invitedCan: fixtures.canInstallInvitedFixtures, invited: fixtures.ensureInvitedFixtures,
+    newcomerCan: fixtures.canInstallNewcomerFixtures, newcomer: fixtures.ensureNewcomerFixtures,
     inspectDemo: demoStates.inspectDemoStates, fetch: global.fetch,
   };
   const runId = '5'.repeat(32);
@@ -461,6 +475,11 @@ test('the self app\'s reset writes the change\'s seeds into the before copy, nam
     fixtures.ensureHostedAppFixture = async () => ({ id: fixtures.HOSTED_APP_PROFILE, persona: 'member', path: '/#' });
     fixtures.canInstallInvitedFixtures = async () => false;
     fixtures.ensureInvitedFixtures = async () => [];
+    // #4105: the before copy cannot hold the newcomers, so neither side
+    // gets them and nothing is installed on the after side alone.
+    const newcomerInstalls = [];
+    fixtures.canInstallNewcomerFixtures = async ({ side }) => side === 'head';
+    fixtures.ensureNewcomerFixtures = async ({ side }) => (newcomerInstalls.push(side), []);
     demoStates.inspectDemoStates = async () => [];
     // The seed runner's /result, and the hosted fixture's health probe, both
     // answer from here.
@@ -492,9 +511,85 @@ test('the self app\'s reset writes the change\'s seeds into the before copy, nam
       applied: ['seedStagingLandingDirectory'],
       leftOut: [{ name: 'seedNeedsNewTable', why: 'schema' }],
     });
+    assert.deepEqual(newcomerInstalls, [], 'the newcomers go in on both sides or neither');
+    assert.ok(!deployment.availableFixtures.some((fixture) => /^newcomer/.test(fixture.persona)));
     assert.ok(removed.includes(`${pair.sides.head.runtimeName}-seeds`), 'the runner is removed');
     assert.equal(pair.seedsDeployment, null);
   } finally {
+    runtime.remove = original.remove;
+    runtime.deploy = original.deploy;
+    runtime.appOrigin = original.appOrigin;
+    dbManager.cloneFromPreparedSource = original.clone;
+    dbManager.connectionUrl = original.connectionUrl;
+    fixtures.ensureFullAdminIdentity = original.fullAdmin;
+    fixtures.ensureHostedAppFixture = original.hostedApp;
+    fixtures.canInstallInvitedFixtures = original.invitedCan;
+    fixtures.ensureInvitedFixtures = original.invited;
+    fixtures.canInstallNewcomerFixtures = original.newcomerCan;
+    fixtures.ensureNewcomerFixtures = original.newcomer;
+    demoStates.inspectDemoStates = original.inspectDemo;
+    global.fetch = original.fetch;
+  }
+});
+
+test('a change no seed can read skips the before-copy seed runner; the base copy\'s boot already ran those seeds', async () => {
+  const original = {
+    remove: runtime.remove, deploy: runtime.deploy, appOrigin: runtime.appOrigin,
+    clone: dbManager.cloneFromPreparedSource, connectionUrl: dbManager.connectionUrl,
+    fullAdmin: fixtures.ensureFullAdminIdentity, hostedApp: fixtures.ensureHostedAppFixture,
+    invitedCan: fixtures.canInstallInvitedFixtures, invited: fixtures.ensureInvitedFixtures,
+    inspectDemo: demoStates.inspectDemoStates, fetch: global.fetch, readReport: environment.seedReports.read,
+  };
+  const runId = '8'.repeat(32);
+  const slug = 'usernode-2d5619';
+  const pair = {
+    app: { slug }, runId, sessionId: 48,
+    preparedSource: { fingerprint: 'source-fingerprint' },
+    sides: Object.fromEntries(['base', 'head'].map((side) => [side, {
+      dbName: dbManager.shotsDbName(slug, runId, side), runtimeName: `shots-${side}`,
+      sha: side === 'base' ? 'a'.repeat(40) : 'b'.repeat(40),
+      imageRef: `image-${side}`, imageDigest: `digest-${side}`, env: {},
+      ...(side === 'head' ? { hasBeforeSeedRunner: true, seedsAsBase: true } : {}),
+    }])),
+  };
+  const deployed = [];
+  const stages = [];
+  try {
+    runtime.remove = async () => {};
+    runtime.deploy = async (_config, spec) => { deployed.push(spec); return { runtimeName: spec.runtimeName }; };
+    runtime.appOrigin = (_config, deployment) => `http://${deployment.runtimeName}`;
+    dbManager.cloneFromPreparedSource = async () => ({ password: 'disposable' });
+    dbManager.connectionUrl = (dbName) => `postgres://fixture@db/${dbName}`;
+    fixtures.ensureFullAdminIdentity = async () => ({ id: fixtures.FULL_ADMIN_PROFILE, persona: 'full_admin', path: '/#admin/users' });
+    fixtures.ensureHostedAppFixture = async () => ({ id: fixtures.HOSTED_APP_PROFILE, persona: 'member', path: '/#' });
+    fixtures.canInstallInvitedFixtures = async () => false;
+    fixtures.ensureInvitedFixtures = async () => [];
+    demoStates.inspectDemoStates = async () => [];
+    global.fetch = async () => ({ ok: true, status: 200, text: async () => 'ok' });
+    const reads = [];
+    environment.seedReports.read = async (_config, _pair, _clones, side) => {
+      reads.push(side);
+      return side === 'base'
+        ? { version: 1, settled: true, outcomes: [{ name: 'seedA', outcome: 'skipped', reason: 'no row x' }] }
+        : null;
+    };
+    const deployment = await environment.resetPair({
+      selfAppSlug: slug,
+      appRuntime: 'kubernetes',
+      kubernetes: { captureImage: `capture@sha256:${'c'.repeat(64)}`, appDomain: 'apps.example.invalid', platformDomain: 'example.invalid' },
+    }, pair, { onProgress: (event) => stages.push(event.stage) });
+    assert.ok(!deployed.some((spec) => (spec.command || []).includes('scripts/shots-before-seeds.js')),
+      'no seed runner is deployed');
+    assert.ok(stages.includes('seed_before_copy_same') && !stages.includes('seed_before_copy'),
+      'the skipped step has its own stage name in the run\'s timings');
+    assert.equal(deployment.beforeSeeds.ran, true, 'the before copy holds the seeds: its boot ran them');
+    assert.deepEqual(deployment.beforeSeeds.leftOut, []);
+    assert.equal(deployment.beforeSeeds.same, true);
+    assert.deepEqual(deployment.beforeSeeds.outcomes, [{ name: 'seedA', outcome: 'skipped', reason: 'no row x' }],
+      'the base boot\'s own report says which seeds wrote nothing there');
+    assert.ok(reads.includes('base'));
+  } finally {
+    environment.seedReports.read = original.readReport;
     runtime.remove = original.remove;
     runtime.deploy = original.deploy;
     runtime.appOrigin = original.appOrigin;
@@ -509,12 +604,91 @@ test('the self app\'s reset writes the change\'s seeds into the before copy, nam
   }
 });
 
+test('the base copy stands in only once its boot says every seed finished; otherwise the runner runs', async () => {
+  const original = environment.seedReports.read;
+  const pair = { runId: '9'.repeat(32) };
+  const answer = (reports) => {
+    let i = 0;
+    environment.seedReports.read = async () => reports[Math.min(i++, reports.length - 1)];
+  };
+  try {
+    answer([{ version: 1, outcomes: [], settled: false }, { version: 1, outcomes: [], settled: true }]);
+    assert.deepEqual(await environment.settledBaseSeeds({}, pair, {}, { settleMs: 1_000, pollMs: 1 }),
+      { ran: true, applied: [], leftOut: [], same: true }, 'waits for the background seeds');
+    answer([{ version: 1, outcomes: [], settled: false }]);
+    assert.equal(await environment.settledBaseSeeds({}, pair, {}, { settleMs: 20, pollMs: 5 }), null,
+      'a boot still seeding past the wait hands over to the runner');
+    answer([{ version: 1, outcomes: [] }]);
+    assert.equal(await environment.settledBaseSeeds({}, pair, {}, { settleMs: 20, pollMs: 5 }), null,
+      'a base revision that does not say whether it settled hands over to the runner');
+    answer([null]);
+    assert.equal(await environment.settledBaseSeeds({}, pair, {}, { settleMs: 20, pollMs: 5 }), null,
+      'a missing or unreadable report hands over to the runner');
+    answer([{ version: 1, settled: true, outcomes: [{ name: 'seedFlaky', outcome: 'failed', reason: 'deadlock' }] }]);
+    assert.equal(await environment.settledBaseSeeds({}, pair, {}, { settleMs: 20, pollMs: 5 }), null,
+      'a seed that failed on the base boot gets the runner\'s second try');
+    answer([{ version: 1, settled: true, outcomes: [{ name: 'x', outcome: 'exploded' }] }]);
+    assert.equal(await environment.settledBaseSeeds({}, pair, {}, { settleMs: 20, pollMs: 5 }), null);
+  } finally {
+    environment.seedReports.read = original;
+  }
+});
+
+test('seed inputs match only when every differing path is one no seed reads', async () => {
+  const fsSync = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { execFileSync } = require('node:child_process');
+  const root = fsSync.mkdtempSync(path.join(os.tmpdir(), 'seed-inputs-'));
+  const repo = (name, files) => {
+    const dir = path.join(root, name);
+    for (const [file, text] of Object.entries(files)) {
+      fsSync.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      fsSync.writeFileSync(path.join(dir, file), text);
+    }
+    execFileSync('git', ['init', '-q', dir]);
+    execFileSync('git', ['-C', dir, 'add', '-A']);
+    return dir;
+  };
+  const common = { 'src/db/migrate.js': 'seeds', 'dapp.json': '{}', 'frontend/locales/en/a.json': '{}' };
+  try {
+    const base = repo('base', { ...common, 'frontend/src/a.tsx': 'a', 'tests/a.test.js': 'a', 'docs/x.md': 'x' });
+    const ui = repo('ui', { ...common, 'frontend/src/a.tsx': 'b', 'public/css/app.css': 'c', 'tests/b.test.js': 'b', 'AGENTS.md': 'y' });
+    assert.equal(await environment.seedInputsMatch(base, ui), true, 'a UI, test and docs change cannot change a seed');
+    for (const [label, files] of [
+      ['server code', { 'src/db/migrate.js': 'other seeds' }],
+      ['the manifest', { 'dapp.json': '{"topics":[]}' }],
+      ['a catalog', { 'frontend/locales/en/a.json': '{"x":1}' }],
+      ['a new script', { 'scripts/new.js': 'x' }],
+      ['a nested markdown file', { 'src/prompts/guide.md': 'x' }],
+    ]) {
+      const head = repo(`head-${label.replace(/\W/g, '')}`, { ...common, 'frontend/src/a.tsx': 'a', ...files });
+      assert.equal(await environment.seedInputsMatch(base, head), false, `${label} may change what a seed writes`);
+    }
+    const removed = repo('removed', { 'src/db/migrate.js': 'seeds', 'frontend/locales/en/a.json': '{}' });
+    assert.equal(await environment.seedInputsMatch(base, removed), false, 'a deleted seed input counts too');
+    assert.equal(await environment.seedInputsMatch(base, path.join(root, 'missing')), false,
+      'an unreadable checkout runs the seeds');
+  } finally {
+    fsSync.rmSync(root, { recursive: true, force: true });
+  }
+  for (const inert of ['frontend/src/x.tsx', 'frontend/@/components/ui/button.tsx', 'public/js/app.js', 'public/css/app.css',
+    'tests/x.test.js', 'docs/a.md', '.agents/skills/x/SKILL.md', 'README.md']) {
+    assert.match(inert, environment.SEED_INERT_PATH, inert);
+  }
+  for (const live of ['src/db/migrate.js', 'scripts/shots-before-seeds.js', 'frontend/locales/en/a.json', 'dapp.json',
+    'package.json', 'public/index.html', 'public/brand/x.png', 'src/prompts/design-guidance.md']) {
+    assert.doesNotMatch(live, environment.SEED_INERT_PATH, live);
+  }
+});
+
 test('a seed runner that says its seeds failed ends the wait at once, and is removed', async () => {
   const original = {
     remove: runtime.remove, deploy: runtime.deploy, appOrigin: runtime.appOrigin,
     clone: dbManager.cloneFromPreparedSource, connectionUrl: dbManager.connectionUrl,
     fullAdmin: fixtures.ensureFullAdminIdentity, hostedApp: fixtures.ensureHostedAppFixture,
     invitedCan: fixtures.canInstallInvitedFixtures, invited: fixtures.ensureInvitedFixtures,
+    newcomerCan: fixtures.canInstallNewcomerFixtures, newcomer: fixtures.ensureNewcomerFixtures,
     inspectDemo: demoStates.inspectDemoStates, fetch: global.fetch,
   };
   const runId = '7'.repeat(32);
@@ -541,6 +715,9 @@ test('a seed runner that says its seeds failed ends the wait at once, and is rem
     fixtures.ensureHostedAppFixture = async () => ({ id: fixtures.HOSTED_APP_PROFILE, persona: 'member', path: '/#' });
     fixtures.canInstallInvitedFixtures = async () => false;
     fixtures.ensureInvitedFixtures = async () => [];
+    // #4105: a newcomer install that fails leaves them out, never fails the reset.
+    fixtures.canInstallNewcomerFixtures = async () => true;
+    fixtures.ensureNewcomerFixtures = async () => { throw new Error('newcomer insert failed'); };
     demoStates.inspectDemoStates = async () => [];
     global.fetch = async (url) => {
       if (String(url).endsWith('/result')) resultReads += 1;
@@ -553,6 +730,7 @@ test('a seed runner that says its seeds failed ends the wait at once, and is rem
       kubernetes: { captureImage: `capture@sha256:${'c'.repeat(64)}`, appDomain: 'apps.example.invalid', platformDomain: 'example.invalid' },
     }, pair);
     assert.deepEqual(deployment.beforeSeeds, { ran: false, reason: 'failed' });
+    assert.ok(!deployment.availableFixtures.some((fixture) => /^newcomer/.test(fixture.persona)));
     assert.equal(resultReads, 1, 'one read of /result, not a poll until the deadline');
     assert.ok(Date.now() - started < 5_000, 'the reset does not wait out SEEDS_TIMEOUT_MS');
     assert.ok(removed.includes(`${pair.sides.head.runtimeName}-seeds`), 'the runner is removed');
@@ -567,6 +745,8 @@ test('a seed runner that says its seeds failed ends the wait at once, and is rem
     fixtures.ensureHostedAppFixture = original.hostedApp;
     fixtures.canInstallInvitedFixtures = original.invitedCan;
     fixtures.ensureInvitedFixtures = original.invited;
+    fixtures.canInstallNewcomerFixtures = original.newcomerCan;
+    fixtures.ensureNewcomerFixtures = original.newcomer;
     demoStates.inspectDemoStates = original.inspectDemo;
     global.fetch = original.fetch;
   }

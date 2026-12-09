@@ -17,8 +17,12 @@ const reportedPersona = (persona) => (
   persona === 'member' ? 'member' : persona === 'full_admin' ? 'full_admin'
     : persona === 'guest' ? 'guest' : persona === 'invited_member' ? 'invited_member'
       : persona === 'invited_member_listed' ? 'invited_member_listed'
-        : persona === 'caught_up_member' ? 'caught_up_member' : 'admin'
+        : persona === 'caught_up_member' ? 'caught_up_member'
+          : persona === 'newcomer' ? 'newcomer'
+            : persona === 'newcomer_waitlist' ? 'newcomer_waitlist' : 'admin'
 );
+// The newcomers (#4105): accounts made a moment ago, whose storage starts empty.
+const NEWCOMER_PERSONAS = new Set(['newcomer', 'newcomer_waitlist']);
 // What the guest browser starts from: no cookie and no storage on any origin.
 const SIGNED_OUT_STATE = '{"cookies":[],"origins":[]}\n';
 
@@ -201,6 +205,15 @@ async function bootstrapPersona({
           localStorage.setItem(key, String(Date.now()));
         }, listedHomeKey);
       }
+      if (NEWCOMER_PERSONAS.has(persona)) {
+        // A newcomer's first run starts as a fresh browser would (#4105):
+        // whatever this one load left in storage is dropped, so the saved
+        // state carries only the session cookie.
+        await page.evaluate(() => {
+          localStorage.clear();
+          sessionStorage.clear();
+        });
+      }
       await page.close();
       progress.stage = 'cookie';
       const sessionCookiePresent = (await context.cookies(origin)).some((cookie) =>
@@ -261,6 +274,13 @@ async function main(progress) {
   // on the platform's own paired copies, wrote the matching account.
   if (process.env.SHOTS_CAUGHT_UP_MEMBER_TOKEN) {
     personas.caught_up_member = String(process.env.SHOTS_CAUGHT_UP_MEMBER_TOKEN);
+  }
+  // The newcomers (#4105) too: resetPair made their accounts on both copies.
+  if (process.env.SHOTS_NEWCOMER_TOKEN) {
+    personas.newcomer = String(process.env.SHOTS_NEWCOMER_TOKEN);
+  }
+  if (process.env.SHOTS_NEWCOMER_WAITLIST_TOKEN) {
+    personas.newcomer_waitlist = String(process.env.SHOTS_NEWCOMER_WAITLIST_TOKEN);
   }
   if (origins.length !== 2 || !outputDir || !proxy || Object.values(personas).some((value) => !value)) {
     throw new Error('Shots browser bootstrap configuration is incomplete.');

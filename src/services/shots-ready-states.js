@@ -258,9 +258,11 @@ const NEEDS = Object.freeze([
   { needs: 'a friend request', test: /\bfriend requests?\b/i, states: ['shots-demo-member-friend-request-v1'] },
   { needs: 'a remix', test: /\b(?:remix(?:ed|es)?|suggest (?:this|it) back)\b/i, states: ['shots-demo-member-remix-v1'] },
   {
+    // #4105: the first-run newcomer holds it on Homeroom's own copies, an
+    // account made a moment ago with "What do you want to make?" still owed.
     needs: 'a member in their first session (its tour)',
-    test: /\b(?:first[- ]session|onboarding tour|the tour|tour(?:'s)? (?:last |first )?card)\b/i,
-    states: [],
+    test: /\b(?:first[- ]session|first[- ]run|onboarding tour|the tour|tour(?:'s)? (?:last |first )?card)\b/i,
+    states: ['platform-newcomer-first-run-v1'],
   },
   {
     // The invited fixtures (#4437) hold this on Homeroom's own copies: the
@@ -271,9 +273,11 @@ const NEEDS = Object.freeze([
     states: ['platform-guest-invite-link-v1', 'platform-invited-member-first-visit-v1',
       'platform-invited-member-listed-v1'],
   },
-  // The listed invited member is on the platform waitlist, joined by email.
+  // The listed invited member is on the platform waitlist, joined by email;
+  // the waitlist newcomer (#4105) is an account without access, listed with
+  // no email.
   { needs: 'an account on the waitlist', test: /\bwait[- ]?list(?:ed)?\b/i,
-    states: ['platform-invited-member-listed-v1'] },
+    states: ['platform-invited-member-listed-v1', 'platform-newcomer-waitlist-v1'] },
   {
     // #7137: a signed-out visitor's project page whose app a guest can open,
     // and the Open button it draws there. The page is the visitor's own, so
@@ -306,8 +310,10 @@ const NEEDS = Object.freeze([
     states: [],
     // The guest browser IS a visitor with nothing yet; the invited members
     // are fixtures whose own fresh state is the fixture (#4437); the
-    // caught-up member's empty Needs you is the state above.
-    skipPersonas: ['guest', 'invited_member', 'invited_member_listed', 'caught_up_member'],
+    // caught-up member's empty Needs you is the state above; a newcomer's
+    // nothing-yet is its own fixture (#4105).
+    skipPersonas: ['guest', 'invited_member', 'invited_member_listed', 'caught_up_member',
+      'newcomer', 'newcomer_waitlist'],
   },
 ]);
 
@@ -324,6 +330,8 @@ const FIXTURE_STATES = Object.freeze({
   'platform-guest-invite-link-v1': ['guest'],
   'platform-invited-member-first-visit-v1': ['invited_member'],
   'platform-invited-member-listed-v1': ['invited_member_listed'],
+  'platform-newcomer-first-run-v1': ['newcomer'],
+  'platform-newcomer-waitlist-v1': ['newcomer_waitlist'],
 });
 
 // What a seed may hold. The platform's seed rule ("seed fake identities

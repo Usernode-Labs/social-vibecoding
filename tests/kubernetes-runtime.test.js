@@ -1434,7 +1434,9 @@ test('unit-suite input Secret is removed when Job admission fails', async () => 
 test('unit-suite credentials are owned by the Job and cleaned after its deadline', async (t) => {
   let secret, deletedJob, deletedSecret, owned;
   let clock = 0;
-  t.mock.method(Date, 'now', () => ++clock <= 2 ? 0 : 20000);
+  // Four reads before the wait: the run's name, when the Job was asked for
+  // and created (its phase times), and its deadline.
+  t.mock.method(Date, 'now', () => ++clock <= 4 ? 0 : 20000);
   kubernetes._setClientsForTest({
     batch: {
       async createNamespacedJob() { return { metadata: { uid: 'job-uid' } }; },

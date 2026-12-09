@@ -151,6 +151,27 @@ function plan(files, durations, n, { concurrency = CONCURRENCY, cpus = CPUS } = 
   return shards.map((s) => s.files);
 }
 
+/**
+ * How long the plan expects one shard's `files` to take, in seconds: the
+ * same end `plan` balances on (its longest file, its files shared over
+ * `concurrency` processes, its CPU over `cpus`). scripts/test-shard.js
+ * prints it beside the time the shard took, so a stale baseline shows.
+ */
+function estimate(files, durations, { concurrency = CONCURRENCY, cpus = CPUS } = {}) {
+  let longest = 0;
+  let slot = 0;
+  let cpu = 0;
+  for (const file of files) {
+    const known = durations.files.get(file);
+    const seconds = known ? known.seconds : durations.defaultSeconds;
+    const cores = known ? Math.max(known.cores, 0.05) : 1;
+    longest = Math.max(longest, seconds);
+    slot += seconds;
+    cpu += seconds * cores;
+  }
+  return Math.max(longest, slot / concurrency, cpu / cpus);
+}
+
 /** Throws unless the shards hold every file exactly once and nothing else. */
 function verifyPartition(shards, files) {
   const want = new Set(files);
@@ -183,5 +204,5 @@ function parseShard(value) {
 }
 
 module.exports = {
-  CONCURRENCY, CPUS, DURATIONS_FILE, listTestFiles, loadDurations, baselineGaps, plan, verifyPartition, planId, parseShard,
+  CONCURRENCY, CPUS, DURATIONS_FILE, listTestFiles, loadDurations, baselineGaps, plan, estimate, verifyPartition, planId, parseShard,
 };

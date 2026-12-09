@@ -28,7 +28,7 @@ test('every demo state is a ready-made state with a name, in the same order, for
   const ids = new Set(demoStates.STATE_IDS);
   const fixtures = require('../src/services/shots-fixtures');
   const fixtureIds = new Set([fixtures.INVITED_FIRST_VISIT_PROFILE, fixtures.INVITED_LISTED_PROFILE,
-    fixtures.INVITE_LINK_PROFILE]);
+    fixtures.INVITE_LINK_PROFILE, fixtures.NEWCOMER_FIRST_RUN_PROFILE, fixtures.NEWCOMER_WAITLIST_PROFILE]);
   for (const need of readyStates.NEEDS) {
     assert.ok(need.states.every((id) => ids.has(id) || fixtureIds.has(id)), need.needs);
   }
@@ -320,6 +320,22 @@ test('an open vote to close a request is ready-made for the member', () => {
 // 2 Dec 2026 (#7382): a change to the empty Needs you page. The ordinary
 // member still owes votes in other ready-made states, so the empty page is a
 // second fixture member's, and only that persona is told it is ready-made.
+// #4105: the newcomers hold a brand-new account's first run and the
+// waitlist on Homeroom's own copies, for their own personas only.
+test('the newcomers hold the first run, the tour and the waitlist for their own personas', () => {
+  const held = declare(
+    story('make', 'A brand-new account\'s first run asks What do you want to make?', { persona: 'newcomer' }),
+    story('tour', 'The tour\'s last card names the plan.', { persona: 'newcomer' }),
+    story('waiting', 'An account on the waitlist sees when it will hear from us.', { persona: 'newcomer_waitlist' }),
+  );
+  assert.deepEqual(warned(held, true), []);
+  // A member is not a newcomer: its first-run claim is still warned about.
+  const [member] = warned(declare(story('first-run', 'The first run asks what you want to make.')), true);
+  assert.match(member, /^first-run seems to need a member in their first session \(its tour\)/);
+  // A child app's copies hold no newcomers.
+  assert.ok(warned(held, false).length > 0);
+});
+
 test('a member with nothing left waiting on Needs you is ready-made for the caught-up member', () => {
   const claim = 'Needs you says nothing is waiting on your vote.';
   assert.deepEqual(warned(declare(story('caught-up', claim, { persona: 'caught_up_member' })), true), [],

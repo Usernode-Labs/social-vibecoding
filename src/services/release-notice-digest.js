@@ -100,9 +100,10 @@ async function sweepUser(db, userId, { now }) {
   const dropAll = !user || !user.full_admin || user.admin_alert_email === false
     || !user.email || !String(user.email).trim();
   if (dropAll) {
+    // Stored times follow the sweep's clock, the same clock the daily guard reads.
     await db.query(
-      `UPDATE release_notice_mail_items SET mailed_at = NOW(), skipped = TRUE
-        WHERE user_id = $1 AND mailed_at IS NULL`, [userId]);
+      `UPDATE release_notice_mail_items SET mailed_at = $2, skipped = TRUE
+        WHERE user_id = $1 AND mailed_at IS NULL`, [userId, now]);
     return null;
   }
 
@@ -122,8 +123,8 @@ async function sweepUser(db, userId, { now }) {
   // older version, or one dropped as stale or held) is not owed again.
   await db.query(
     `UPDATE release_notice_mail_items
-        SET mailed_at = NOW(), skipped = (NOT (id = ANY($2::bigint[])))
-      WHERE user_id = $1 AND mailed_at IS NULL`, [userId, listedIds]);
+        SET mailed_at = $3, skipped = (NOT (id = ANY($2::bigint[])))
+      WHERE user_id = $1 AND mailed_at IS NULL`, [userId, listedIds, now]);
   if (!listed.length) return null;
 
   return {

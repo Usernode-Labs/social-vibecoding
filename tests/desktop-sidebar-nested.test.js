@@ -136,10 +136,10 @@ test('the pages: the inbox\'s list beside a conversation, the list as the page w
 
 test('the look: one indent a level, one unbroken line, the parent unfilled', () => {
   const css = block1024();
-  assert.match(css, /\.platform-rail-nest-in::before \{\n    content: "";\n    position: absolute;\n    top: 2px;\n    bottom: 6px;\n    inset-inline-start: 18px;\n    width: 1px;/, 'one line under the parent\'s tile, past the sub-headers, at the start edge');
-  assert.match(css, /\.platform-rail-nest :is\(\.dev-ws-place, \.platform-rail-sub\) \{[^}]*margin-inline-start: 24px;[^}]*\}/);
-  assert.match(css, /\.platform-rail-nest :is\(\.dev-ws-places-group \.dev-ws-place, \.platform-rail-group\[data-rail-headed\] \.platform-rail-sub\) \{\n    margin-inline-start: 36px;\n  \}/, 'a headed group is a step in');
-  assert.match(css, /padding-block: 8px 3px; padding-inline: 30px 8px;[^}]*text-transform: none;/, 'sub-headers where the rows above start, in sentence case');
+  assert.match(css, /\.platform-rail-nest-in::before \{\n    content: "";\n    position: absolute;\n    top: 2px;\n    bottom: 6px;\n    inset-inline-start: calc\(var\(--wip-nav-row-pad\) \+ var\(--wip-nav-ic-size\) \/ 2\);\n    width: 1px;/, 'one line under the parent\'s tile, past the sub-headers, at the start edge');
+  assert.match(css, /\.platform-rail-nest :is\(\.dev-ws-place, \.platform-rail-sub\) \{[^}]*gap: var\(--wip-nav-row-gap\);[^}]*height: var\(--wip-nav-row-h\);[^}]*margin-inline-start: calc\(var\(--wip-nav-ic-size\) \+ var\(--wip-nav-row-gap\)\);[^}]*\}/, 'a place is a row, in the icon column');
+  assert.match(css, /\.platform-rail-nest :is\(\.dev-ws-places-group \.dev-ws-place, \.platform-rail-group\[data-rail-headed\] \.platform-rail-sub\) \{\n    margin-inline-start: calc\(var\(--wip-nav-ic-size\) \+ var\(--wip-nav-row-gap\) \+ 12px\);\n  \}/, 'a headed group is a step in');
+  assert.match(css, /padding-block: 8px 3px; padding-inline: calc\(var\(--wip-nav-row-pad\) \+ var\(--wip-nav-ic-size\) \+ var\(--wip-nav-row-gap\)\) 8px;[^}]*text-transform: none;/, 'sub-headers where the rows above start, in sentence case');
   assert.match(css, /\.platform-rail-community\[data-rail-open\]\[aria-current="page"\] \{\n    background: transparent;/);
   assert.doesNotMatch(css, /platform-rail-conversations/);
   assert.match(css, /--platform-rail-full: 212px;/, 'the deeper rows need 212px');

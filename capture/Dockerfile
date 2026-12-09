@@ -74,6 +74,10 @@ WORKDIR /app
 # drives it, launched through PUPPETEER_EXECUTABLE_PATH; no headless shell.
 COPY capture/package.json ./
 # Current browser client uses patched Zod 4; retain the FTP parser fix.
+# npm is only the install tool: nothing in this image runs it once the
+# browser is in (capture.js and the shots fixture start with `node`). Its
+# bundled tar is 7.x, which the tar advisories of 28 Nov 2026 onwards affect,
+# and no npm release takes tar 8 yet (#7541), so npm leaves the image here.
 ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 RUN npm install --omit=dev \
   && npx playwright-core install --with-deps --no-shell chromium \
@@ -81,7 +85,8 @@ RUN npm install --omit=dev \
   && test "$(ls -d "$PLAYWRIGHT_BROWSERS_PATH"/chromium-* | wc -l)" = 1 \
   && ln -s "$(ls -d "$PLAYWRIGHT_BROWSERS_PATH"/chromium-*)/chrome-linux64/chrome" /usr/local/bin/chromium \
   && /usr/local/bin/chromium --version \
-  && chown -R node:node /app
+  && chown -R node:node /app \
+  && rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 COPY capture/fonts.conf /etc/fonts/local.conf
 RUN fc-cache -f
 

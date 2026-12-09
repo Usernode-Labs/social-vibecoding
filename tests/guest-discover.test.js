@@ -1099,6 +1099,8 @@ test('the landing\'s declared checks hold Discover and the bar\'s Sign in, folde
   assert.equal(story.path, '/?shot=anon#landing');
   assert.match(story.expectSelector, /#landing-header \[data-landing-sign-in\]:not\(\.hidden\)/);
   assert.match(story.expectSelector, /\[data-guest-discover\] \[data-landing-story\]\[data-guest-h-hero\] h1$/);
+  // The Browse menu's sign-in corner too: Sign in, then Sign up, at its foot.
+  assert.match(story.expectSelector, /:has\(\[data-guest-h-menu\] \[data-guest-h-corner-sign-in\] \+ \[data-guest-h-corner-sign-up\]\) \[data-guest-discover\]/);
   assert.equal(story.expectText, message('auth:guest.h.headline'));
   // The bar's Sign in and its one filled button, and in the hero Explore
   // apps and the door to the page about private communities.
@@ -1241,6 +1243,70 @@ test('the website\'s look is the private page\'s and the bar\'s: repainted by it
   assert.match(read(DISCOVER), /data-guest-h=""/);
 });
 
+test('the Browse menu is held in place, folds its kinds behind More and ends on the sign-in corner', () => {
+  const HOME = 'frontend/src/features/guest/guest-home.tsx';
+  const { menuKinds, MENU_KINDS, MENU_ACTIVE } = loadTsx(HOME);
+  assert.equal(MENU_KINDS, 4);
+  assert.equal(MENU_ACTIVE, 3);
+  const kinds = ['games', 'social', 'tools', 'learning', 'creative', 'money', 'health', 'food', 'other'];
+  // Four and More; the kind chosen stays in sight while the rest are folded.
+  assert.deepEqual(menuKinds(kinds, null, false), ['games', 'social', 'tools', 'learning']);
+  assert.deepEqual(menuKinds(kinds, 'food', false), ['games', 'social', 'tools', 'learning', 'food']);
+  assert.deepEqual(menuKinds(kinds, null, true), kinds);
+  // More folds at least two rows away, or it is not drawn: five kinds are five rows.
+  assert.deepEqual(menuKinds(kinds.slice(0, 5), null, false), kinds.slice(0, 5));
+
+  const apps = kinds.map((category, i) => ({ slug: `kind-${i}`, name: `App ${i}`, category, active_users: 9 - i, member_count: 3 }));
+  const month = { contributors: 40, changes: 948 };
+  const account = { waitlist: true, onSignIn() {}, onSignUp() {} };
+  const draw = (props) => renderComponent(HOME, 'GuestMenu', { apps, kind: null, onKind() {}, month, account, ...props });
+  const html = draw({});
+  const rows = (h) => [...h.matchAll(/data-guest-h-kind="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(rows(html), ['all', 'games', 'social', 'tools', 'learning']);
+  assert.match(html, new RegExp(`<button[^>]*aria-expanded="false"[^>]*aria-label="${message('auth:guest.h.moreKinds', { count: 5, n: '5' })}"[^>]*data-guest-h-more=""`));
+  assert.ok(html.includes(`>${message('auth:guest.h.more')}</span><span class="gh-row-count" aria-hidden="true">5</span>`));
+  assert.equal(message('auth:guest.h.moreKinds', { count: 1, n: '1' }), '1 more kind');
+  assert.deepEqual(rows(draw({ kind: 'money' })), ['all', 'games', 'social', 'tools', 'learning', 'money']);
+  // Three of Most active this week, then the two ways on, then the corner.
+  const active = html.slice(html.indexOf('data-home-h-active'));
+  assert.equal((active.slice(0, active.indexOf('</ul>')).match(/class="home-h-active-row"/g) || []).length, 3);
+  assert.ok(html.indexOf('data-home-h-active') < html.indexOf('data-guest-h-how'), 'How it works follows Most active this week');
+  assert.ok(html.indexOf('data-guest-h-how') < html.indexOf('data-guest-h-corner'), 'the corner is last');
+  // The corner: the month's figures, then Sign in and what Sign up says while accounts wait.
+  const corner = html.slice(html.indexOf('data-guest-h-corner=""'));
+  assert.match(corner, /^data-guest-h-corner=""><div class="home-h-people"/);
+  assert.equal((html.match(/data-home-h-people/g) || []).length, 1, 'the figures are in the corner alone');
+  assert.ok(corner.includes(message('home:open.people', { count: 40, n: '40' })));
+  assert.ok(corner.includes(`data-guest-h-corner-sign-in="">${message('auth:guest.header.signIn')}</button>`));
+  assert.ok(corner.includes(`data-guest-h-corner-sign-up="">${message('auth:guest.hero.joinWaitlist')}</button>`));
+  assert.ok(draw({ account: { ...account, waitlist: false } }).includes(`data-guest-h-corner-sign-up="">${message('auth:guest.header.signUp')}</button>`));
+  assert.ok(corner.includes(`<p class="gh-menu-corner-line">${message('auth:guest.h.corner.line')}</p>`));
+  // An account on the waitlist is signed in: the figures, no buttons. With neither, no corner.
+  const waiting = draw({ account: null });
+  assert.match(waiting, /data-guest-h-corner=""><div class="home-h-people"/);
+  assert.doesNotMatch(waiting, /data-guest-h-corner-sign-in/);
+  assert.doesNotMatch(draw({ account: null, month: null }), /data-guest-h-corner/);
+  assert.match(read(DISCOVER), /<GuestMenu apps=\{all\} kind=\{kind\} onKind=\{setKind\} month=\{month\} account=\{signedIn \? null : account\} \/>/);
+  const landing = read(LANDING);
+  assert.match(landing, /const menuSignIn = useCallback\(\(\) => \{ noteSignUpFrom\('menu_sign_in'\); setSheet\('signin'\); \}, \[\]\);/);
+  assert.match(landing, /const menuSignUp = useCallback\(\(\) => \{ noteSignUpFrom\('menu_sign_up'\); setSheet\('start'\); \}, \[\]\);/);
+  assert.match(landing, /const menuAccount = useMemo\(\(\) => \(\{ waitlist: accountsWait, onSignIn: menuSignIn, onSignUp: menuSignUp \}\), \[accountsWait, menuSignIn, menuSignUp\]\);/);
+  assert.match(landing, /signedIn=\{waitingGuest\}[\s\S]{0,200}account=\{menuAccount\}/);
+
+  // Held in place, as tall as the page's scroller, and only what is above the corner scrolls.
+  const css = read('public/css/app.css');
+  const h0 = css.indexOf('/* ── THE SIGNED-OUT HOME, VERSION H');
+  const h = css.slice(h0, css.indexOf('/* ──', h0 + 10));
+  assert.match(h, /@media \(min-width: 860px\) \{\s+\.gh-menu \{\s+display: flex; flex-direction: column; flex: 0 0 264px; box-sizing: border-box;\s+position: sticky; top: 0; align-self: flex-start; height: var\(--gh-menu-h, calc\(100dvh - 48px\)\);\s+container: gh-menu \/ size;/);
+  assert.match(h, /\.gh-menu-in \{\s+flex: 1 1 auto; min-height: 0; overflow-y: auto;/);
+  assert.match(h, /\.gh-menu-corner \{\s+flex: none;/);
+  assert.match(read(HOME), /el\.style\.setProperty\('--gh-menu-h', `\$\{box\.clientHeight\}px`\)/);
+  // A shorter window: the figures leave the corner first (its line stands in), then Most active this week.
+  assert.match(h, /@container gh-menu \(max-height: 779\.98px\) \{\s+\.gh-menu-corner \.home-h-people \{ display: none; \}\s+\.gh-menu-corner \.gh-menu-corner-line \{ display: block; \}\s+\}/);
+  assert.match(h, /@container gh-menu \(max-height: 683\.98px\) \{\s+\.gh-menu-in > \.gh-menu-active \{ display: none; \}\s+\}/);
+  assert.match(h, /\.gh-menu-corner:not\(:has\(\.home-h-people\)\) \.gh-menu-corner-line \{ display: block; \}/);
+});
+
 test('a search leads with the community named what was typed, the loose matches still under it (#7021)', () => {
   // The real component: CommunitiesToJoin ranks the list it draws, so a
   // change that filters without ranking fails here by the order it renders.
@@ -1265,11 +1331,30 @@ test('the H bar is the signed-out Home\'s alone: never in the prerender, set onc
   assert.ok(main, 'the landing is in the shell');
   assert.doesNotMatch(main[0], /data-guest-h/);
   const src = read(LANDING);
-  assert.match(src, /data-guest-h=\{mounted && guestHome \? '' : undefined\}/);
-  assert.match(src, /const guestHome = guestTop && !guestProject && !linkPending && !groupsPage && !changelogPage;/);
-  // The bar's look keys on it: every H rule of the bar names it.
+  assert.match(src, /data-guest-h=\{mounted && guestHomePage \? '' : undefined\}/);
+  assert.match(src, /const guestHomePage = guestPages && !openApp && !gate && !guestProject && !linkPending && !groupsPage && !changelogPage;/);
+  assert.match(src, /const guestHome = guestTop && guestHomePage;/);
+  // The bar's look keys on it, and on the browser's own bar: every H rule of
+  // the bar names both, so the app's bar (its back arrow) keeps its look.
   const css = read('public/css/app.css');
-  assert.ok(css.includes('html:root #auth-landing-screen[data-guest-h] #landing-header#landing-header {'));
+  assert.ok(css.includes('html:root #auth-landing-screen[data-guest-h] #landing-header[data-guest-top]#landing-header {'));
+  const barRules = css.match(/#auth-landing-screen\[data-guest-h\] #landing-header[^-\w]/g) || [];
+  assert.ok(barRules.length > 20, 'the bar has its H rules');
+  for (const rule of barRules) assert.ok(rule.endsWith('['), `a bar rule names [data-guest-top]: ${rule}`);
+  assert.doesNotMatch(css, /#auth-landing-screen\[data-guest-h\] #landing-header(?!\[data-guest-top\])[\s:.#]/);
+});
+
+// Thread 61274 (9 Dec 2026): in the iPhone app a visitor reaches Discover from
+// the story, under a bar with a back arrow. That Discover is H's page too:
+// without data-guest-h its sections came out unstyled and wider than the phone.
+test('the iPhone app\'s Discover is the version H page, under the app\'s own bar', () => {
+  const src = read(LANDING);
+  assert.match(src, /const appDiscover = storyOn && inApp && discoverLink;/);
+  assert.match(src, /const showBack = !!openApp \|\| appDiscover;/);
+  // appDiscover turns the bar's guestTop off but not the page's guestHomePage.
+  const page = src.match(/const guestHomePage = ([^;]+);/)[1];
+  assert.doesNotMatch(page, /guestTop|showBack|appDiscover/, 'the page does not depend on which bar is drawn');
+  assert.match(page, /!openApp/, 'an open app is not the Home');
 });
 
 test('every moving piece has a Pause / Play button, holds under keyboard focus, and stops moving on once a part is picked (WCAG 2.2.2)', () => {

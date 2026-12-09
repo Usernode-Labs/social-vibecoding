@@ -7,6 +7,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 // React bundle the dependency is explicit (#1082 chunk E).
 import { AdminUI } from './admin-console.js';
 import { mountLegacyPortal, unmountLegacyPortal } from '../../lib/legacy-portals';
+import {
+  Badge, EmptyState, ErrorState, Field, Figures, Input, List, Panel, ScreenHeader, Segmented,
+  Skeleton, TabPanel, Tabs, Toolbar,
+} from './topochain/ui.tsx';
+import type { Column, Figure } from './topochain/ui.tsx';
 
 // Email delivery section of the admin console (#admin/mail).
 //
@@ -15,20 +20,31 @@ import { mountLegacyPortal, unmountLegacyPortal } from '../../lib/legacy-portals
 // the mail was delivered, throttled, or never had a transport to go out
 // on. That is deliberate — it is what stops the endpoints being account
 // oracles — but it means a broken mailer is INVISIBLE from every user
-// surface. This section is the compensating visibility, and it answers
-// the three questions an operator actually has, in order:
+// surface. This section is the compensating visibility.
 //
-//   1. Is mail configured, and as whom?          (status card)
-//   2. Who sends it?                             (provider card, PUT /api/admin/mail/provider)
-//   3. Does it work RIGHT NOW?                   (send a test)
-//   4. What has it been doing?                   (activity ledger)
+// ── Layout (Dec 2026) ─────────────────────────────────────────────────
 //
-// The status and activity cards deliberately mirror the ones on
-// Admin → Settings (the programme settings screen), down to the copy and
-// the colours: an operator who learned to read one should not have to
-// learn the other. That card is untouched; this section reads the newer
-// /api/admin/mail/* routes, which add the test send and the per-kind
-// filter it needs.
+// It was one long column of five differently drawn cards: status, provider,
+// test send, engagement reports and the ledger, each with its own borders and
+// its own table. It is now the SMS section's shape, built from the kit's
+// parts (topochain/ui.tsx):
+//
+//   - a one-line answer to "is mail going out, and who sends it?"
+//     (#admin-mail-health), above everything, on every tab;
+//   - four figures from the reads the page already makes (sent and not sent
+//     in the last 24 hours, held back by the throttle, the approximate open
+//     rate over 30 days);
+//   - four tabs, by job, most read first:
+//       Recent email activity — the ledger (#admin-mail-activity)
+//       Engagement            — the 30-day reports (#admin-mail-reports)
+//       Send a test email     — the test send (#admin-mail-send)
+//       Settings              — the configuration (#admin-mail-status) and
+//                               who sends (#admin-mail-provider)
+//
+// Every panel stays mounted (TabPanel hides with the attribute), so the ids
+// the declared checks select on are in the document whichever tab is up.
+// The words they read stay visible on the first tab: "Recent email activity"
+// is that tab's name, and "Email is sent by" opens the health line.
 //
 // PERMISSIONS: visible to any admin (full and view-only). The two reads
 // are open to both; changing the provider and the test send are
@@ -39,22 +55,11 @@ import { mountLegacyPortal, unmountLegacyPortal } from '../../lib/legacy-portals
 //
 // ── React-owned (#1120 slice 12) ──────────────────────────────────────
 //
-// Seventh section through the seam. Two things worth naming here.
-//
-// The `generation` counter is gone, and this section is the clearest case
-// for why it existed: a test send legitimately takes up to ~17 seconds, so
-// the window in which the operator navigates away mid-request is not
-// theoretical. Every one of the four request paths checked
-// `if (mine !== generation) return;` before writing. React unmounting the
-// component covers that, and the one remaining `alive` ref covers the
-// narrower "did THIS component go away" question rather than "does that id
-// still belong to me".
-//
-// And the activity table re-bound its own two buttons after every repaint —
-// `getElementById('admin-mail-refresh')?.addEventListener(...)` at the foot
-// of `loadActivity`, because the repaint had just replaced the nodes it
-// bound last time. That is the shape that leaks a listener the day someone
-// repaints without re-binding, or binds twice.
+// The `generation` counter is gone: a test send legitimately takes up to
+// ~17 seconds, so the window in which the operator navigates away
+// mid-request is not theoretical. React unmounting the component covers
+// that, and the `alive` ref covers the narrower "did THIS component go
+// away" question rather than "does that id still belong to me".
 
 interface ProviderOption {
   name: string;
@@ -123,23 +128,28 @@ async function fetchJson(url: string, opts?: RequestInit): Promise<{ status: num
   }
 }
 
-// Colour per delivery status. `sent` is the only unambiguously good outcome;
-// `suppressed_rate_limit` is the throttle working, not a fault, so it reads
-// as informational rather than red.
-function statusClass(status?: string): string {
-  if (status === 'sent') return 'text-emerald-700 dark:text-emerald-400';
-  if (status === 'suppressed_bounce') return 'text-rose-700 dark:text-rose-400';
-  if (status === 'failed') return 'text-rose-700 dark:text-rose-400';
-  if (status === 'suppressed_rate_limit') return 'text-amber-800 dark:text-amber-400';
-  if (status === 'no_transport') return 'text-amber-800 dark:text-amber-400';
-  if (status === 'no_template') return 'text-rose-700 dark:text-rose-400';
-  if (status === 'skipped_staging') return 'text-sky-700 dark:text-sky-400';
-  return 'text-zinc-500 dark:text-zinc-400';
+// The kit's soft pill per delivery status, for a status repeated down a list.
+// `sent` is the only unambiguously good outcome; `suppressed_rate_limit` is the
+// throttle working, not a fault, so it reads as "needs a look", not red. The
+// raw status is the pill's word: it is the same word the ledger stores, and an
+// operator comparing the test result to the list should see one vocabulary.
+const STATUS_TONES: Record<string, string> = {
+  sent: 'mint',
+  skipped_staging: 'sky',
+  suppressed_rate_limit: 'amber',
+  no_transport: 'amber',
+  failed: 'red',
+  suppressed_bounce: 'red',
+  no_template: 'red',
+  invalid_recipient: 'red',
+};
+
+function StatusBadge({ status }: { status?: string }) {
+  return <Badge tone={STATUS_TONES[status || ''] || 'zinc'} label={status || 'unknown'} />;
 }
 
 // One plain-English sentence per outcome. The raw status is shown too — it is
-// the same word the ledger uses, and an operator comparing the panel to the
-// table below should see the same vocabulary in both.
+// the same word the ledger uses.
 function outcomeHeadline(outcome: Outcome): string {
   switch (outcome.status) {
     case 'sent': return 'Delivered to the provider. Check the inbox.';
@@ -154,18 +164,11 @@ function outcomeHeadline(outcome: Outcome): string {
   }
 }
 
+const MUTED = 'text-xs text-zinc-500 dark:text-zinc-400';
+const SUBHEAD = 'adm-title text-sm font-semibold mb-2';
+
 function Mono({ children }: { children: React.ReactNode }) {
   return <code className="font-mono text-xs">{children}</code>;
-}
-
-/** The sender line, shown under every shape of the status card. */
-function Sender({ s }: { s: MailStatus }) {
-  return (
-    <div className="text-zinc-500 dark:text-zinc-400 mt-1">
-      {'Sending as '}<Mono>{s.from || '(unset)'}</Mono>
-      {s.usingDefaultFrom ? <> <span className="text-zinc-500 dark:text-zinc-400">(built-in default)</span></> : null}
-    </div>
-  );
 }
 
 /** Comma-joined `<code>` list — the `.map(...).join(', ')` the templates used. */
@@ -180,73 +183,114 @@ function CodeList({ keys }: { keys?: string[] }) {
   );
 }
 
-function StatusCard({ status, failed }: { status: MailStatus | null; failed: boolean }) {
-  if (failed) return <p className="text-sm text-zinc-500 dark:text-zinc-400">Could not load the mail configuration.</p>;
-  if (!status) return <p className={AdminUI.loading}>Loading…</p>;
+const when = (iso?: string) => (iso ? String(iso).replace('T', ' ').slice(0, 16) : '');
 
-  // A staging preview is a clone of production data, so it can never reach a
-  // real provider — say so plainly rather than letting a tester read a card
-  // and wait for an inbox that will never fill.
+function providerLabel(status: MailStatus, name?: string): string {
+  const o = (status.providers || []).find((p) => p.name === name);
+  return (o && o.label) || name || 'unknown';
+}
+
+// ── The answer above the tabs ──────────────────────────────────────────
+
+/**
+ * One line, on every tab: does mail go out, and who sends it. The detail
+ * (what each provider lacks, which flows are affected) is on the Settings
+ * tab, beside the control that fixes it.
+ */
+function MailHealth({ status, failed, onSettings }: {
+  status: MailStatus | null; failed: boolean; onSettings: () => void;
+}) {
+  let badge: React.ReactNode = null;
+  let line: React.ReactNode;
+  if (failed) {
+    badge = <Badge tone="red" label="Unknown" />;
+    line = 'Could not load the mail configuration.';
+  } else if (!status) {
+    line = <span className={AdminUI.loading}>Loading…</span>;
+  } else if (status.stagingLogOnly) {
+    // A staging preview is a clone of production data, so it can never reach
+    // a real provider: say so plainly rather than letting a tester wait for
+    // an inbox that will never fill.
+    badge = <Badge tone="sky" label="Staging" />;
+    line = <>
+      {'Email is sent by nobody on this staging preview: every message is written to the platform log ('}
+      <Mono>platform-mail</Mono>{') instead.'}
+    </>;
+  } else if (status.configured) {
+    badge = <Badge tone="mint" label="Working" />;
+    line = <>
+      {'Email is sent by '}<span className="font-medium">{providerLabel(status, status.provider)}</span>
+      {', as '}<Mono>{status.from || '(unset)'}</Mono>{'.'}
+    </>;
+  } else {
+    badge = <Badge tone="red" label="Not deliverable" />;
+    line = 'Email is sent by nobody: no mail sender is configured, and people are still told to check their email.';
+  }
+  return (
+    <div id="admin-mail-health" className={`${AdminUI.card} mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 text-sm`}>
+      {badge}
+      <span className="min-w-0 flex-1 break-words">{line}</span>
+      {status && !failed && !status.configured && !status.stagingLogOnly ? (
+        <button type="button" className={AdminUI.btn.outlineSm} onClick={onSettings}>How to fix it</button>
+      ) : null}
+    </div>
+  );
+}
+
+// ── Settings: the configuration and who sends ──────────────────────────
+
+function Sender({ s }: { s: MailStatus }) {
+  return (
+    <p className={`${MUTED} mt-2`}>
+      {'Sending as '}<Mono>{s.from || '(unset)'}</Mono>
+      {s.usingDefaultFrom ? ' (built-in default)' : null}
+    </p>
+  );
+}
+
+function StatusCard({ status, failed }: { status: MailStatus | null; failed: boolean }) {
+  if (failed) return <ErrorState title="Could not load the mail configuration." />;
+  if (!status) return <Skeleton rows={3} />;
+
   if (status.stagingLogOnly) {
     return (
-      <div className="rounded-lg border border-sky-300 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/40 px-4 py-3 text-sm">
-        <div className="font-semibold text-sky-800 dark:text-sky-300">
-          Staging preview: email is rendered to the log, never delivered
-        </div>
-        <p className="text-sky-800/80 dark:text-sky-300/80 mt-1">
+      <Panel title="Staging preview: email is rendered to the log, never delivered">
+        <p className="text-sm">
           {'This preview holds a clone of production data, so it must not mail real people. Login codes and links appear in the platform log ('}
           <Mono>platform-mail</Mono>
           {') so you can complete a flow by hand. A test send here checks the plumbing up to the transport and stops there.'}
         </p>
         <Sender s={status} />
-      </div>
+      </Panel>
     );
   }
 
   if (status.configured) {
     return (
-      <div className={`${AdminUI.card} px-4 py-3 text-sm`}>
-        <span className="font-semibold text-emerald-700 dark:text-emerald-400">Email is configured:</span>
-        <span className="text-zinc-500 dark:text-zinc-400">
-          {' login codes and waitlist confirmations are being sent via '}
+      <Panel title="Configuration">
+        <p className="text-sm">
+          <Badge tone="mint" label="Email is configured" />
+          {' Login codes and waitlist confirmations are being sent via '}
           <span className="font-medium">{status.provider || 'unknown'}</span>{'.'}
-        </span>
+        </p>
         <Sender s={status} />
-      </div>
+      </Panel>
     );
   }
 
   return (
-    <div className="rounded-lg border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-4 py-3 text-sm">
-      <div className="font-semibold text-amber-800 dark:text-amber-300">
-        Email is not deliverable: no mail sender configured
-      </div>
-      <p className="text-amber-800/80 dark:text-amber-300/80 mt-1">
-        These flows still report success to the user but deliver nothing:
-      </p>
-      <ul className="list-disc ms-5 mt-1 text-amber-800/80 dark:text-amber-300/80">
+    <Panel title="Email is not deliverable: no mail sender configured" tone="danger">
+      <p className="text-sm">These flows still report success to the user but deliver nothing:</p>
+      <ul className="list-disc ms-5 mt-1 text-sm">
         {/* eslint-disable-next-line react/no-array-index-key */}
         {(status.affectedFlows || []).map((f, i) => <li key={i}>{f}</li>)}
       </ul>
-      <p className="text-amber-800/80 dark:text-amber-300/80 mt-2">Providers:</p>
-      {/* Per-provider readiness, so the card says which provider needs what
-          instead of a flat "mail is broken". */}
-      <ul className="list-disc ms-5 mt-1 text-amber-800/80 dark:text-amber-300/80">
-        {(status.providers || []).map((p) => (
-          <li key={p.name}>
-            {`${p.label || p.name}: `}
-            {p.configured
-              ? <span className="text-emerald-700 dark:text-emerald-400">ready</span>
-              : <>{'needs '}<CodeList keys={p.missing} /></>}
-          </li>
-        ))}
-      </ul>
-      <p className="text-amber-800/80 dark:text-amber-300/80 mt-2">
+      <p className="text-sm mt-3">
         {'Set '}<CodeList keys={status.missing} />
         {' in the platform’s Platform variables panel, then redeploy. The mailbox behind those credentials must also be authorised to send as '}
         <Mono>{status.from || ''}</Mono>{'.'}
       </p>
-    </div>
+    </Panel>
   );
 }
 
@@ -268,7 +312,8 @@ function selectedProvider(status: MailStatus): string {
  * Who sends platform mail. The saved choice wins over PLATFORM_MAIL_PROVIDER
  * and is read at send time, so it takes effect within seconds, with no
  * redeploy. A provider that is not ready cannot be chosen, here or on the
- * server (409).
+ * server (409). Each provider says what it lacks, so this card is also the
+ * list of what to set up.
  */
 function ProviderCard({ status, write, onSaved }: {
   status: MailStatus; write: boolean; onSaved: () => void;
@@ -311,84 +356,88 @@ function ProviderCard({ status, write, onSaved }: {
     setNote({
       text: status.stagingLogOnly
         ? `Saved: ${option.label || option.name}. This preview still only logs.`
-        : `Saved. Email is now sent by ${option.label || option.name}. Send a test email below to check it.`,
+        : `Saved. Email is now sent by ${option.label || option.name}. Send a test email to check it.`,
     });
     onSaved();
   };
 
   return (
-    <div id="admin-mail-provider" className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-4 py-3 mb-4">
-      <h3 className="text-sm font-semibold mb-2">Email is sent by</h3>
-      {options.map((o) => (
-        <label key={o.name} className="flex items-start gap-2 text-sm py-1">
-          <input
-            type="radio"
-            name="admin-mail-provider"
-            value={o.name}
-            checked={picked === o.name}
-            disabled={!write || !o.ready}
-            onChange={() => setPicked(o.name)}
-            className="mt-1"
-          />
-          <span>
-            <span className="font-medium">{o.label || o.name}</span>
-            {o.ready ? (
-              <span className="text-xs text-emerald-700 dark:text-emerald-400">{' Ready'}</span>
-            ) : (
-              <span className="text-xs text-amber-700 dark:text-amber-400">
-                {' Needs '}<CodeList keys={o.missing} />
-              </span>
-            )}
-          </span>
-        </label>
-      ))}
-      <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">
-        {SOURCE_NOTES[status.source || 'default'] || SOURCE_NOTES.default}
-        {' A provider that is not ready cannot be chosen.'}
-        {status.stagingLogOnly ? ' This preview saves the choice and still only logs.' : ''}
-      </p>
-      {!write ? (
-        <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-2">
-          Changing who sends email needs full admin access. Any admin can read this section.
+    <div id="admin-mail-provider">
+      <Panel
+        title="Email is sent by"
+        footer={write ? (
+          <button
+            id="admin-mail-provider-save"
+            type="button"
+            className={AdminUI.btn.primary}
+            disabled={saving || !changed || !option || !option.ready}
+            onClick={save}
+          >
+            {saving ? 'Saving…' : 'Save'}
+          </button>
+        ) : undefined}
+      >
+        {options.map((o) => (
+          <label key={o.name} className="flex items-start gap-2 text-sm py-1">
+            <input
+              type="radio"
+              name="admin-mail-provider"
+              value={o.name}
+              checked={picked === o.name}
+              disabled={!write || !o.ready}
+              onChange={() => setPicked(o.name)}
+              className="mt-1"
+            />
+            <span>
+              <span className="font-medium">{o.label || o.name}</span>
+              {o.ready ? (
+                <span className="text-xs text-emerald-700 dark:text-emerald-400">{' Ready'}</span>
+              ) : (
+                <span className="text-xs text-amber-700 dark:text-amber-400">
+                  {' Needs '}<CodeList keys={o.missing} />
+                </span>
+              )}
+            </span>
+          </label>
+        ))}
+        <p className={`${MUTED} mt-1`}>
+          {SOURCE_NOTES[status.source || 'default'] || SOURCE_NOTES.default}
+          {' A provider that is not ready cannot be chosen.'}
+          {status.stagingLogOnly ? ' This preview saves the choice and still only logs.' : ''}
         </p>
-      ) : (
-        <button
-          id="admin-mail-provider-save"
-          type="button"
-          className={`${AdminUI.btn.primary} mt-2`}
-          disabled={saving || !changed || !option || !option.ready}
-          onClick={save}
-        >
-          {saving ? 'Saving…' : 'Save'}
-        </button>
-      )}
-      {note ? (
-        <p className={`text-sm mt-2 ${note.bad ? 'text-rose-600 dark:text-rose-400' : 'text-zinc-500 dark:text-zinc-400'}`}>
-          {note.text}
-        </p>
-      ) : null}
+        {!write ? (
+          <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-2">
+            Changing who sends email needs full admin access. Any admin can read this section.
+          </p>
+        ) : null}
+        {note ? (
+          <p className={`text-sm mt-2 ${note.bad ? 'text-rose-600 dark:text-rose-400' : 'text-zinc-500 dark:text-zinc-400'}`}>
+            {note.text}
+          </p>
+        ) : null}
+      </Panel>
     </div>
   );
 }
+
+// ── Send a test email ──────────────────────────────────────────────────
 
 function OutcomeRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex gap-2">
-      <span className="text-zinc-500 dark:text-zinc-400 w-24 shrink-0">{label}</span>
-      <span className="min-w-0 break-words">{children}</span>
+      <dt className="text-zinc-500 dark:text-zinc-400 w-24 shrink-0">{label}</dt>
+      <dd className="min-w-0 break-words">{children}</dd>
     </div>
   );
 }
 
-function OutcomePanel({ outcome }: { outcome: Outcome }) {
+function OutcomePanel({ outcome, onShow }: { outcome: Outcome; onShow: () => void }) {
   const subject = outcome.message && outcome.message.subject;
   return (
     <div className={`${AdminUI.card} px-4 py-3 text-sm mt-3`}>
       <div className="font-semibold mb-2">{outcomeHeadline(outcome)}</div>
-      <div className="space-y-1">
-        <OutcomeRow label="Status">
-          <span className={`font-medium ${statusClass(outcome.status)}`}>{outcome.status}</span>
-        </OutcomeRow>
+      <dl className="space-y-1">
+        <OutcomeRow label="Status"><StatusBadge status={outcome.status} /></OutcomeRow>
         <OutcomeRow label="Provider">{outcome.provider || '—'}</OutcomeRow>
         <OutcomeRow label="Sent as"><Mono>{outcome.from || '(unset)'}</Mono></OutcomeRow>
         {outcome.reference ? <OutcomeRow label="Reference"><Mono>{outcome.reference}</Mono></OutcomeRow> : null}
@@ -399,8 +448,13 @@ function OutcomePanel({ outcome }: { outcome: Outcome }) {
           ? <OutcomeRow label="Took">{`${outcome.durationMs} ms`}</OutcomeRow>
           : null}
         {outcome.error ? <OutcomeRow label="Detail">{outcome.error}</OutcomeRow> : null}
-      </div>
-      {subject ? <div className="text-xs text-zinc-500 dark:text-zinc-400 mt-2">{`Subject: ${subject}`}</div> : null}
+      </dl>
+      {subject ? <div className={`${MUTED} mt-2`}>{`Subject: ${subject}`}</div> : null}
+      {outcome.deliveryId ? (
+        <button type="button" className={`${AdminUI.btn.link} text-sm mt-2`} onClick={onShow}>
+          Show it in Recent email activity
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -412,95 +466,102 @@ function OutcomePanel({ outcome }: { outcome: Outcome }) {
  */
 function TransportError() {
   return (
-    <div className="rounded-lg border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 px-4 py-3 text-sm mt-3">
-      <div className="font-semibold text-rose-800 dark:text-rose-300">Could not reach the platform</div>
-      <p className="text-rose-800/80 dark:text-rose-300/80 mt-1">
-        The request did not get a reply, so whether the email was attempted is
-        unknown. Check the activity table below before sending again.
-      </p>
+    <div className="mt-3">
+      <ErrorState
+        title="Could not reach the platform"
+        message="The request did not get a reply, so whether the email was attempted is
+          unknown. Check Recent email activity before sending again."
+      />
     </div>
   );
 }
 
-const CHIP_BTN = 'rounded-lg border border-zinc-300 dark:border-zinc-700 px-2 py-1 text-xs';
-const TH = 'text-start font-medium pb-1 pe-3';
+// ── Recent email activity: the ledger ──────────────────────────────────
+
+const DELIVERY_COLUMNS: Column<Delivery>[] = [
+  { label: 'When (UTC)', primary: true, tdClass: 'whitespace-nowrap text-zinc-500 dark:text-zinc-400', cell: (r) => when(r.created_at) },
+  { label: 'Kind', tdClass: 'whitespace-nowrap', cell: (r) => r.kind || '' },
+  { label: 'Recipient', tdClass: 'break-words', cell: (r) => r.recipient || '' },
+  { label: 'Status', cell: (r) => <StatusBadge status={r.status} /> },
+];
+
+// The rarely read half of a row: who carried it and what the provider said.
+function DeliveryDetails({ r }: { r: Delivery }) {
+  return (
+    <dl className="grid gap-1 text-sm">
+      <OutcomeRow label="Provider">{r.provider || '—'}</OutcomeRow>
+      <OutcomeRow label="Detail">{r.error || '—'}</OutcomeRow>
+      <OutcomeRow label="Ledger id"><Mono>{r.id}</Mono></OutcomeRow>
+    </dl>
+  );
+}
+
+type Activity = { deliveries?: Delivery[]; last24h?: Record<string, number>; reports?: MailReports };
 
 function ActivityCard({
-  data, failed, kindFilter, onToggleFilter, onRefresh, highlightId,
+  data, failed, kindFilter, onFilter, onRefresh, highlightId,
 }: {
-  data: { deliveries?: Delivery[]; last24h?: Record<string, number> } | null;
+  data: Activity | null;
   failed: boolean; kindFilter: string | null; highlightId: number | null;
-  onToggleFilter: () => void; onRefresh: () => void;
+  onFilter: (kind: string | null) => void; onRefresh: () => void;
 }) {
-  if (failed) return <p className="text-sm text-zinc-500 dark:text-zinc-400">Could not load recent activity.</p>;
-  if (!data) return <p className={AdminUI.loading}>Loading…</p>;
-  const deliveries = data.deliveries || [];
-  const last24h = data.last24h || {};
+  const deliveries = (data && data.deliveries) || [];
+  const last24h = (data && data.last24h) || {};
   const totals = Object.keys(last24h).sort().map((k) => `${k} ${last24h[k]}`).join(' · ');
   return (
-    <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-4 py-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-sm font-semibold">Recent email activity</h3>
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-zinc-500 dark:text-zinc-400">
-            {totals ? `last 24h: ${totals}` : 'nothing in the last 24h'}
-          </span>
-          <button id="admin-mail-filter" type="button" className={CHIP_BTN} onClick={onToggleFilter}>
-            {kindFilter ? 'Show all mail' : 'Test emails only'}
-          </button>
-          <button id="admin-mail-refresh" type="button" className={CHIP_BTN} onClick={onRefresh}>Refresh</button>
-        </div>
-      </div>
-      {deliveries.length ? (
-        <div className="overflow-x-auto mt-2">
-          <table className="w-full text-xs">
-            <thead className="text-zinc-500 dark:text-zinc-400">
-              <tr>
-                <th className={TH}>When</th>
-                <th className={TH}>Kind</th>
-                <th className={TH}>Recipient</th>
-                <th className={TH}>Provider</th>
-                <th className={TH}>Status</th>
-                <th className="text-start font-medium pb-1">Detail</th>
-              </tr>
-            </thead>
-            <tbody>
-              {deliveries.map((r) => (
-                <tr key={r.id}
-                  className={`border-t border-zinc-100 dark:border-zinc-800${
-                    highlightId && r.id === highlightId ? ' bg-violet-50 dark:bg-violet-950/40' : ''}`}>
-                  <td className="py-1.5 pe-3 whitespace-nowrap text-zinc-500 dark:text-zinc-400">
-                    {r.created_at ? String(r.created_at).replace('T', ' ').slice(0, 19) : ''}
-                  </td>
-                  <td className="py-1.5 pe-3 whitespace-nowrap">{r.kind || ''}</td>
-                  <td className="py-1.5 pe-3">{r.recipient || ''}</td>
-                  <td className="py-1.5 pe-3 whitespace-nowrap text-zinc-500 dark:text-zinc-400">{r.provider || '—'}</td>
-                  <td className={`py-1.5 pe-3 whitespace-nowrap font-medium ${statusClass(r.status)}`}>{r.status || ''}</td>
-                  <td className="py-1.5 text-zinc-500 dark:text-zinc-400">{r.error || ''}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+    <div id="admin-mail-activity">
+      <Toolbar>
+        <Segmented<'all' | 'test'>
+          id="admin-mail-filter"
+          label="Which mail"
+          value={kindFilter ? 'test' : 'all'}
+          options={[{ value: 'all', label: 'All mail' }, { value: 'test', label: 'Test emails only' }]}
+          onChange={(v) => onFilter(v === 'test' ? 'admin_test' : null)}
+        />
+        <button id="admin-mail-refresh" type="button" className={AdminUI.btn.outlineSm} onClick={onRefresh}>Refresh</button>
+      </Toolbar>
+      {failed ? (
+        <ErrorState title="Could not load recent activity." onRetry={onRefresh} />
+      ) : !data ? (
+        <Skeleton rows={6} />
+      ) : deliveries.length ? (
+        <>
+          <List<Delivery>
+            items={deliveries}
+            columns={DELIVERY_COLUMNS}
+            rowKey={(r) => r.id}
+            details={(r) => <DeliveryDetails r={r} />}
+            rowClass={(r) => (highlightId && r.id === highlightId ? 'bg-violet-50 dark:bg-violet-950/40' : '')}
+          />
+          <p className={`${MUTED} mt-2`}>
+            {`The 25 most recent, newest first. Open a row for its provider and what the provider said. ${totals ? `Last 24 hours: ${totals}.` : 'Nothing in the last 24 hours.'}`}
+          </p>
+        </>
       ) : (
-        <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-2">
-          {kindFilter ? 'No test emails have been sent yet.' : 'No mail has been attempted yet.'}
-        </p>
+        <EmptyState
+          title={kindFilter ? 'No test emails have been sent yet.' : 'No mail has been attempted yet.'}
+          body="Every send, whatever its outcome, appears here."
+        />
       )}
     </div>
   );
 }
 
+// ── Engagement: the 30-day reports ─────────────────────────────────────
+
 interface MailMetric {
   label: string; sent: number; tracked_sent: number; delivered: number; bounced: number; complained: number;
   opened: number; clicked: number; unsubscribed: number;
+}
+interface TrackingEvent {
+  id: number; type: string; kind: string; recipient: string; url?: string;
+  user_agent_class?: string; created_at: string; meta?: { demo?: string; proxyOrPrefetch?: boolean };
 }
 interface MailReports {
   byKind: MailMetric[]; byDay: MailMetric[]; trackingEnabled: boolean;
   /** False unless mail goes out through Resend or Brevo with its webhook connected. */
   deliveryEvents?: boolean;
-  recentEvents: Array<{ id: number; type: string; kind: string; recipient: string; url?: string;
-    user_agent_class?: string; created_at: string; meta?: { demo?: string; proxyOrPrefetch?: boolean } }>;
+  recentEvents: TrackingEvent[];
 }
 const METRICS = [
   ['sent', 'Sent'], ['delivered', 'Delivered'], ['bounced', 'Bounced'], ['complained', 'Complained'],
@@ -510,47 +571,98 @@ const METRICS = [
 // shown as a 0 that reads as "nothing was delivered" (reports.js).
 const DELIVERY_METRICS = new Set<string>(['delivered', 'bounced', 'complained']);
 
+const openRate = (opened: number, trackedSent: number) => (trackedSent ? `${Math.round(opened / trackedSent * 100)}%` : '—');
+
+const EVENT_COLUMNS: Column<TrackingEvent>[] = [
+  { label: 'When (UTC)', primary: true, tdClass: 'whitespace-nowrap text-zinc-500 dark:text-zinc-400', cell: (e) => when(e.created_at) },
+  { label: 'Event', cell: (e) => <>{e.type}{e.meta?.demo ? <> <Badge tone="sky" label="Staging demo" /></> : null}</> },
+  { label: 'Kind', tdClass: 'whitespace-nowrap', cell: (e) => e.kind },
+  { label: 'Recipient', tdClass: 'break-words', cell: (e) => e.recipient },
+];
+
+// A tracked link is shown as text, never as a link: it is API-supplied.
+function EventDetails({ e }: { e: TrackingEvent }) {
+  return (
+    <dl className="grid gap-1 text-sm">
+      <OutcomeRow label="Reader">{e.user_agent_class || '—'}</OutcomeRow>
+      <OutcomeRow label="Link">{e.url ? <span className="font-mono text-xs break-all">{e.url}</span> : '—'}</OutcomeRow>
+    </dl>
+  );
+}
+
 function TrackingReports({ reports, failed, onRefresh }: { reports: MailReports | null; failed: boolean; onRefresh: () => void }) {
   const [group, setGroup] = useState<'byKind' | 'byDay'>('byKind');
-  return <div id="admin-mail-reports" className={`${AdminUI.card} p-4 mt-4`}>
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <h3 className={AdminUI.cardTitle}>Email engagement</h3>
-      <button type="button" className={AdminUI.btn.outlineSm} onClick={onRefresh}>Refresh reports</button>
+  const metrics = reports ? METRICS.filter(([key]) => reports.deliveryEvents || !DELIVERY_METRICS.has(key)) : [];
+  const columns: Column<MailMetric>[] = [
+    { label: group === 'byKind' ? 'Kind' : 'Day (UTC)', primary: true, tdClass: 'font-medium', cell: (row) => row.label },
+    ...metrics.map(([key, label]) => ({ label, tdClass: 'tabular-nums', cell: (row: MailMetric) => row[key] })),
+    { label: 'Open rate (approx.)', tdClass: 'tabular-nums', cell: (row) => openRate(row.opened, row.tracked_sent) },
+  ];
+  return (
+    <div id="admin-mail-reports">
+      <Toolbar>
+        <Segmented<'byKind' | 'byDay'>
+          id="admin-mail-report-group"
+          label="Report grouping"
+          value={group}
+          options={[{ value: 'byKind', label: 'By kind' }, { value: 'byDay', label: 'By day' }]}
+          onChange={setGroup}
+        />
+        <button type="button" className={AdminUI.btn.outlineSm} onClick={onRefresh}>Refresh reports</button>
+      </Toolbar>
+      <p className={`${MUTED} mb-2`}>Last 30 days, non-transactional mail only.</p>
+      {failed ? <ErrorState title="Could not load email reports." onRetry={onRefresh} /> : !reports
+        ? <Skeleton rows={5} /> : <>
+          {!reports.deliveryEvents ? <p id="admin-mail-delivery-off" className={`${MUTED} mb-2`}>Delivered, bounced and complained are not shown: only the Resend and Brevo transports, with their webhooks connected, report them. Gmail does not.</p> : null}
+          {!reports.trackingEnabled ? <p className={`${MUTED} mb-2`}>Click and open tracking is off. Set PLATFORM_MAIL_TRACKING_SECRET in Platform variables to track future non-transactional mail.</p> : null}
+          {reports[group].length
+            ? <List<MailMetric> items={reports[group]} columns={columns} rowKey={(row) => row.label} />
+            : <EmptyState title="No tracked messages in the last 30 days." />}
+          <details className={`${MUTED} mt-2`}>
+            <summary className="cursor-pointer">How these are counted</summary>
+            <p className="mt-1">Counts are unique messages, grouped by kind or send day in UTC. Sent means accepted by the provider.</p>
+            <p className="mt-1">Open rate is approximate. Apple Mail privacy protection, image proxies and link scanners may fetch content before a person reads it.
+              User agent classes are hints and cannot identify every proxy. Open rate uses only messages sent with tracking enabled.</p>
+          </details>
+          <h3 className={`${SUBHEAD} mt-6`}>Recent tracking events</h3>
+          {reports.recentEvents.length
+            ? <List<TrackingEvent> items={reports.recentEvents} columns={EVENT_COLUMNS} rowKey={(e) => e.id} details={(e) => <EventDetails e={e} />} />
+            : <EmptyState title="No tracking events yet." />}
+        </>}
     </div>
-    <p className={`${AdminUI.muted} mt-2`}>Last 30 days. Non-transactional mail only. Counts are unique messages, grouped by kind or send day in UTC.
-      Sent means accepted by the provider.</p>
-    <p className={`${AdminUI.muted} mt-2`}>Open rate is approximate. Apple Mail privacy protection, image proxies and link scanners may fetch content before a person reads it.
-      User agent classes are hints and cannot identify every proxy. Open rate uses only messages sent with tracking enabled.</p>
-    {failed ? <p className={`${AdminUI.muted} mt-3`}>Could not load email reports.</p> : !reports
-      ? <p className={`${AdminUI.loading} mt-3`}>Loading…</p> : <>
-        {!reports.deliveryEvents ? <p id="admin-mail-delivery-off" className={`${AdminUI.muted} mt-3`}>Delivered, bounced and complained are not shown: only the Resend and Brevo transports, with their webhooks connected, report them. Gmail does not.</p> : null}
-        {!reports.trackingEnabled ? <p className={`${AdminUI.muted} mt-3`}>Click and open tracking is off. Set PLATFORM_MAIL_TRACKING_SECRET in Platform variables to track future non-transactional mail.</p> : null}
-        <div className="flex gap-2 mt-3" aria-label="Report grouping">
-          <button type="button" className={group === 'byKind' ? AdminUI.btn.primarySm : AdminUI.btn.outlineSm} aria-pressed={group === 'byKind'} onClick={() => setGroup('byKind')}>By kind</button>
-          <button type="button" className={group === 'byDay' ? AdminUI.btn.primarySm : AdminUI.btn.outlineSm} aria-pressed={group === 'byDay'} onClick={() => setGroup('byDay')}>By day</button>
-        </div>
-        {reports[group].length ? reports[group].map((row) => <div key={row.label} className="border-t border-zinc-200 dark:border-zinc-800 py-3 mt-3">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h4 className="text-sm font-semibold">{row.label}</h4>
-            <span className={AdminUI.muted}>Approx. open rate: {row.tracked_sent ? `${Math.round(row.opened / row.tracked_sent * 100)}%` : '—'}</span>
-          </div>
-          <dl className={`grid grid-cols-2 sm:grid-cols-4 ${reports.deliveryEvents ? 'lg:grid-cols-7' : 'lg:grid-cols-4'} gap-3 mt-3`}>
-            {METRICS.filter(([key]) => reports.deliveryEvents || !DELIVERY_METRICS.has(key)).map(([key, label]) => <div key={key}><dt className="text-xs text-zinc-500 dark:text-zinc-400">{label}</dt><dd className="text-sm font-semibold mt-1">{row[key]}</dd></div>)}
-          </dl>
-        </div>) : <p className={`${AdminUI.muted} mt-3`}>No tracked messages in the last 30 days.</p>}
-        <h4 className="text-sm font-semibold mt-4">Recent tracking events</h4>
-        {reports.recentEvents.length ? <ul className="divide-y divide-zinc-200 dark:divide-zinc-800 mt-2">
-          {reports.recentEvents.map((event) => <li key={event.id} className="py-3 text-sm">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <span className="font-semibold">{event.type} · {event.kind}{event.meta?.demo ? ' · Staging demo' : ''}</span>
-              <time className="text-xs text-zinc-500 dark:text-zinc-400">{String(event.created_at).replace('T', ' ').slice(0, 19)} UTC</time>
-            </div>
-            <p className={`${AdminUI.muted} break-words`}>{event.recipient}{event.user_agent_class ? ` · ${event.user_agent_class}` : ''}</p>
-            {event.url ? <p className="font-mono text-xs break-all mt-1">{event.url}</p> : null}
-          </li>)}
-        </ul> : <p className={`${AdminUI.muted} mt-2`}>No tracking events yet.</p>}
-      </>}
-  </div>;
+  );
+}
+
+// ── The figures ────────────────────────────────────────────────────────
+
+// Statuses that mean nothing went out and something is wrong. The throttle
+// (`suppressed_rate_limit`) is counted on its own, and a staging preview's
+// `skipped_staging` is what "sent" means there.
+const NOT_SENT = ['failed', 'no_transport', 'no_template', 'suppressed_bounce', 'invalid_recipient'];
+
+function mailFigures(
+  status: MailStatus | null, last24h: Record<string, number> | null, reports: MailReports | null,
+  show: (tab: MailTab) => void,
+): Figure[] {
+  const n = (k: string) => (last24h ? last24h[k] || 0 : 0);
+  const staging = !!(status && status.stagingLogOnly);
+  // A preview is a clone of production, so its `sent` rows are production's:
+  // what the preview itself did is only what it logged.
+  const sent = last24h ? (staging ? n('skipped_staging') : n('sent')) : null;
+  const notSent = last24h ? NOT_SENT.reduce((sum, k) => sum + n(k), 0) : null;
+  const held = last24h ? n('suppressed_rate_limit') : null;
+  let rate: string | null = null;
+  if (reports) {
+    const opened = reports.byKind.reduce((sum, r) => sum + (r.opened || 0), 0);
+    const tracked = reports.byKind.reduce((sum, r) => sum + (r.tracked_sent || 0), 0);
+    rate = openRate(opened, tracked);
+  }
+  return [
+    { key: 'sent', label: staging ? 'Logged, last 24 hours' : 'Sent, last 24 hours', value: sent === null ? null : sent.toLocaleString(), tone: 'green', onClick: () => show('activity'), title: 'Show recent email activity' },
+    { key: 'not-sent', label: 'Not sent, last 24 hours', value: notSent === null ? null : notSent.toLocaleString(), tone: notSent ? 'yellow' : 'sky', onClick: () => show('activity'), title: 'Show recent email activity' },
+    { key: 'held', label: 'Held back, last 24 hours', title: 'Held back by the outbound throttle', value: held === null ? null : held.toLocaleString(), tone: held ? 'yellow' : 'sky' },
+    { key: 'open-rate', label: 'Opened, last 30 days (approx.)', value: rate, tone: 'sky', onClick: () => show('engagement'), title: 'Show engagement' },
+  ];
 }
 
 type Result =
@@ -559,29 +671,43 @@ type Result =
   | { kind: 'outcome'; outcome: Outcome }
   | { kind: 'transport' };
 
+type MailTab = 'activity' | 'engagement' | 'test' | 'settings';
+const MAIL_TABS_ID = 'admin-mail-tabs';
+
 function MailSection() {
   const write = canWrite();
+  const [tab, setTab] = useState<MailTab>('activity');
   const [status, setStatus] = useState<MailStatus | null>(null);
   const [statusFailed, setStatusFailed] = useState(false);
-  const [activity, setActivity] = useState<any>(null);
+  const [activity, setActivity] = useState<Activity | null>(null);
   const [activityFailed, setActivityFailed] = useState(false);
+  // The figures count all mail. The ledger's filter narrows the 24-hour
+  // totals the same read returns, so the figures keep the last unfiltered
+  // answer instead of jumping to the test emails' counts.
+  const [allLast24h, setAllLast24h] = useState<Record<string, number> | null>(null);
   const [kindFilter, setKindFilter] = useState<string | null>(null);
   // Ledger id of the row the last test produced, so it can be pointed at in
-  // the table below rather than described in prose.
+  // the ledger rather than described in prose.
   const [highlightId, setHighlightId] = useState<number | null>(null);
   const [to, setTo] = useState('');
   const [sending, setSending] = useState(false);
   const [result, setResult] = useState<Result>({ kind: 'none' });
   const alive = useRef(true);
   useEffect(() => () => { alive.current = false; }, []);
+  // Only the latest ledger read may land: switching the filter while an
+  // earlier read is out must not leave that read's rows under the new choice.
+  const activitySeq = useRef(0);
 
   const loadActivity = useCallback(async (filter: string | null) => {
+    const mine = ++activitySeq.current;
     const url = `/api/admin/mail/activity?limit=25${filter ? `&kind=${encodeURIComponent(filter)}` : ''}`;
     const { ok, data } = await fetchJson(url);
     if (!alive.current) return;
+    if (mine !== activitySeq.current) return;
     if (!ok || !data) { setActivityFailed(true); return; }
     setActivityFailed(false);
     setActivity(data);
+    if (!filter) setAllLast24h(data.last24h || {});
   }, []);
 
   const loadStatus = useCallback(async () => {
@@ -599,7 +725,7 @@ function MailSection() {
 
   useEffect(() => { loadActivity(kindFilter); }, [kindFilter, loadActivity]);
 
-  // A new provider changes the status card and what the reports can show
+  // A new provider changes the status and what the reports can show
   // (delivered, bounced and complained come from the provider's webhook).
   const providerSaved = () => { loadStatus(); loadActivity(kindFilter); };
 
@@ -635,75 +761,99 @@ function MailSection() {
     setHighlightId(outcome.deliveryId || null);
     setResult({ kind: 'outcome', outcome });
     // The new ledger row is the durable half of the answer — pull it in
-    // straight away so the panel and the table agree.
+    // straight away so the result and the ledger agree.
     loadActivity(kindFilter);
+  };
+
+  const reports = activity?.reports || null;
+
+  // The result's "Show it" hides the panel it sits in, so focus goes to the
+  // tab it opened rather than being dropped on the page.
+  const showActivity = () => {
+    setTab('activity');
+    if (typeof document !== 'undefined') document.getElementById(`${MAIL_TABS_ID}-tab-activity`)?.focus();
   };
 
   return (
     <div>
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
-        <h2 className={AdminUI.cardTitle}>Email delivery</h2>
-      </div>
-      <p className="text-sm text-zinc-500 dark:text-zinc-400 mb-4">
-        Login codes and waitlist mail are sent on always-200 endpoints, so a user
-        is told “check your email” whether or not anything went out.
-        This is where that becomes visible.
-      </p>
-      <div id="admin-mail-status" className="mb-4">
-        <StatusCard status={status} failed={statusFailed} />
-      </div>
-      {status && !statusFailed && (status.providers || []).length ? (
-        <ProviderCard status={status} write={write} onSaved={providerSaved} />
-      ) : null}
-      <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 px-4 py-3 mb-4">
-        <h3 className="text-sm font-semibold mb-2">Send a test email</h3>
-        {write ? (
-          <>
-            <div className="flex flex-wrap items-end gap-2">
-              <label className="block text-xs grow max-w-md">
-                <span className="text-zinc-500 dark:text-zinc-400">Recipient</span>
-                <input id="admin-mail-to" type="email" autoComplete="off" spellCheck={false}
-                  placeholder="you@example.com"
-                  className="mt-1 w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 px-3 py-1.5 text-sm"
-                  value={to}
-                  onChange={(e) => setTo(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); sendTest(); } }} />
-              </label>
-              <button id="admin-mail-send" type="button" className={AdminUI.btn.primary}
-                disabled={sending} onClick={sendTest}>
-                {sending ? 'Sending…' : 'Send test email'}
-              </button>
-            </div>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-2">
-              Sends one message through the configured provider and reports exactly what
-              happened, unlike the flows this checks, which always report success. Up to
-              10 per hour, and no more than one to the same address every 30 seconds.
-            </p>
-          </>
-        ) : (
-          <p className="text-sm text-zinc-500 dark:text-zinc-400">
-            Sending a test email needs full admin access. The configuration and the
-            delivery history above and below are readable by any admin.
-          </p>
-        )}
-        <div id="admin-mail-result">
-          {result.kind === 'outcome' ? <OutcomePanel outcome={result.outcome} /> : null}
-          {result.kind === 'transport' ? <TransportError /> : null}
-          {result.kind === 'note' ? (
-            <p className={`text-sm mt-3 ${result.bad ? 'text-rose-600 dark:text-rose-400' : 'text-zinc-500 dark:text-zinc-400'}`}>
-              {result.text}
-            </p>
-          ) : null}
-        </div>
-      </div>
-      <TrackingReports reports={activity?.reports || null} failed={activityFailed} onRefresh={() => loadActivity(kindFilter)} />
-      <div id="admin-mail-activity" className="mt-4">
+      <ScreenHeader
+        title="Email delivery"
+        subtitle="Login codes and waitlist mail are sent on always-200 endpoints, so a user is told “check your email” whether or not anything went out. This is where that becomes visible."
+      />
+      <MailHealth status={status} failed={statusFailed} onSettings={() => setTab('settings')} />
+      <Figures id="admin-mail-figures" items={mailFigures(status, allLast24h, reports, setTab)} />
+      <Tabs<MailTab>
+        id={MAIL_TABS_ID}
+        label="Email delivery"
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { key: 'activity', label: 'Recent email activity' },
+          { key: 'engagement', label: 'Engagement' },
+          { key: 'test', label: 'Send a test email' },
+          { key: 'settings', label: 'Settings' },
+        ]}
+      />
+      <TabPanel tabsId={MAIL_TABS_ID} tab="activity" active={tab === 'activity'}>
         <ActivityCard
           data={activity} failed={activityFailed} kindFilter={kindFilter} highlightId={highlightId}
-          onToggleFilter={() => setKindFilter((k) => (k ? null : 'admin_test'))}
+          onFilter={setKindFilter}
           onRefresh={() => loadActivity(kindFilter)}
         />
-      </div>
+      </TabPanel>
+      <TabPanel tabsId={MAIL_TABS_ID} tab="engagement" active={tab === 'engagement'}>
+        <TrackingReports reports={reports} failed={activityFailed} onRefresh={() => loadActivity(kindFilter)} />
+      </TabPanel>
+      <TabPanel tabsId={MAIL_TABS_ID} tab="test" active={tab === 'test'}>
+        <Panel title="Send a test email">
+          {write ? (
+            <>
+              <div className="flex flex-wrap items-end gap-2">
+                <Field label="Recipient" htmlFor="admin-mail-to" className="grow max-w-md">
+                  <Input id="admin-mail-to" type="email" autoComplete="off" spellCheck={false}
+                    placeholder="you@example.com"
+                    value={to}
+                    onChange={(e) => setTo(e.target.value)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); sendTest(); } }} />
+                </Field>
+                <button id="admin-mail-send" type="button" className={AdminUI.btn.primary}
+                  disabled={sending} onClick={sendTest}>
+                  {sending ? 'Sending…' : 'Send test email'}
+                </button>
+              </div>
+              <p className={`${MUTED} mt-2`}>
+                Sends one message through the configured provider and reports exactly what
+                happened, unlike the flows this checks, which always report success. Up to
+                10 per hour, and no more than one to the same address every 30 seconds.
+              </p>
+            </>
+          ) : (
+            <p className="text-sm text-zinc-500 dark:text-zinc-400">
+              Sending a test email needs full admin access. The configuration on the Settings
+              tab and the delivery history are readable by any admin.
+            </p>
+          )}
+          <div id="admin-mail-result">
+            {result.kind === 'outcome' ? <OutcomePanel outcome={result.outcome} onShow={showActivity} /> : null}
+            {result.kind === 'transport' ? <TransportError /> : null}
+            {result.kind === 'note' ? (
+              <p className={`text-sm mt-3 ${result.bad ? 'text-rose-600 dark:text-rose-400' : 'text-zinc-500 dark:text-zinc-400'}`}>
+                {result.text}
+              </p>
+            ) : null}
+          </div>
+        </Panel>
+      </TabPanel>
+      <TabPanel tabsId={MAIL_TABS_ID} tab="settings" active={tab === 'settings'}>
+        {/* The status and the provider stay siblings, in this order: a
+            declared check selects `#admin-mail-status ~ #admin-mail-provider`. */}
+        <div id="admin-mail-status" className="mb-4">
+          <StatusCard status={status} failed={statusFailed} />
+        </div>
+        {status && !statusFailed && (status.providers || []).length ? (
+          <ProviderCard status={status} write={write} onSaved={providerSaved} />
+        ) : null}
+      </TabPanel>
     </div>
   );
 }
@@ -733,5 +883,6 @@ if (typeof window !== 'undefined') (window as any).AdminMail = AdminMail;
 // ProviderCard is exported for tests/admin-mail-provider.test.js, which
 // renders it: which option is checked and which are disabled is decided at
 // render time, and no declared check sees a full admin's Save button (the
-// checker is a view-only admin).
-export { AdminMail, ProviderCard };
+// checker is a view-only admin). MailSection and MailHealth are exported for
+// tests/admin-mail-tabs.test.js, which renders the tabs.
+export { AdminMail, MailHealth, MailSection, ProviderCard };

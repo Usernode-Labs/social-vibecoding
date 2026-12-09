@@ -151,6 +151,10 @@ fi
 # Optional: the caught-up member's token (#7382), present only for a run
 # whose declared changes name that persona, on the platform's own copies.
 : "${SHOTS_CAUGHT_UP_MEMBER_TOKEN:=}"
+# Optional: the newcomers' tokens (#4105), present only for a run whose
+# declared changes name those personas, on the platform's own copies.
+: "${SHOTS_NEWCOMER_TOKEN:=}"
+: "${SHOTS_NEWCOMER_WAITLIST_TOKEN:=}"
 : "${AGENT_PROVIDER:=anthropic}"
 
 SYSTEM_PROMPT_FLAGS=""
@@ -557,11 +561,11 @@ elif [ "$MODE" = "shots" ]; then
   # reading browser storage state or inherited process credentials. Each
   # persona's phone browser (browser_<persona>_phone, present only when a
   # declared screen is a phone's) is denied the same browser tools.
-  PERMISSION_FLAGS="--dangerously-skip-permissions --disallowed-tools Bash Edit Write NotebookEdit Read Glob Grep WebFetch WebSearch Task Agent Skill TodoWrite mcp__browser_member__browser_evaluate mcp__browser_member__browser_run_code mcp__browser_member__browser_run_code_unsafe mcp__browser_member__browser_file_upload mcp__browser_member__browser_drop mcp__browser_admin__browser_evaluate mcp__browser_admin__browser_run_code mcp__browser_admin__browser_run_code_unsafe mcp__browser_admin__browser_file_upload mcp__browser_admin__browser_drop mcp__browser_full_admin__browser_evaluate mcp__browser_full_admin__browser_run_code mcp__browser_full_admin__browser_run_code_unsafe mcp__browser_full_admin__browser_file_upload mcp__browser_full_admin__browser_drop mcp__browser_guest__browser_evaluate mcp__browser_guest__browser_run_code mcp__browser_guest__browser_run_code_unsafe mcp__browser_guest__browser_file_upload mcp__browser_guest__browser_drop mcp__browser_member_phone__browser_evaluate mcp__browser_member_phone__browser_run_code mcp__browser_member_phone__browser_run_code_unsafe mcp__browser_member_phone__browser_file_upload mcp__browser_member_phone__browser_drop mcp__browser_admin_phone__browser_evaluate mcp__browser_admin_phone__browser_run_code mcp__browser_admin_phone__browser_run_code_unsafe mcp__browser_admin_phone__browser_file_upload mcp__browser_admin_phone__browser_drop mcp__browser_full_admin_phone__browser_evaluate mcp__browser_full_admin_phone__browser_run_code mcp__browser_full_admin_phone__browser_run_code_unsafe mcp__browser_full_admin_phone__browser_file_upload mcp__browser_full_admin_phone__browser_drop mcp__browser_guest_phone__browser_evaluate mcp__browser_guest_phone__browser_run_code mcp__browser_guest_phone__browser_run_code_unsafe mcp__browser_guest_phone__browser_file_upload mcp__browser_guest_phone__browser_drop mcp__browser_invited_member__browser_evaluate mcp__browser_invited_member__browser_run_code mcp__browser_invited_member__browser_run_code_unsafe mcp__browser_invited_member__browser_file_upload mcp__browser_invited_member__browser_drop mcp__browser_invited_member_phone__browser_evaluate mcp__browser_invited_member_phone__browser_run_code mcp__browser_invited_member_phone__browser_run_code_unsafe mcp__browser_invited_member_phone__browser_file_upload mcp__browser_invited_member_phone__browser_drop mcp__browser_invited_member_listed__browser_evaluate mcp__browser_invited_member_listed__browser_run_code mcp__browser_invited_member_listed__browser_run_code_unsafe mcp__browser_invited_member_listed__browser_file_upload mcp__browser_invited_member_listed__browser_drop mcp__browser_invited_member_listed_phone__browser_evaluate mcp__browser_invited_member_listed_phone__browser_run_code mcp__browser_invited_member_listed_phone__browser_run_code_unsafe mcp__browser_invited_member_listed_phone__browser_file_upload mcp__browser_invited_member_listed_phone__browser_drop mcp__browser_caught_up_member__browser_evaluate mcp__browser_caught_up_member__browser_run_code mcp__browser_caught_up_member__browser_run_code_unsafe mcp__browser_caught_up_member__browser_file_upload mcp__browser_caught_up_member__browser_drop mcp__browser_caught_up_member_phone__browser_evaluate mcp__browser_caught_up_member_phone__browser_run_code mcp__browser_caught_up_member_phone__browser_run_code_unsafe mcp__browser_caught_up_member_phone__browser_file_upload mcp__browser_caught_up_member_phone__browser_drop"
+  PERMISSION_FLAGS="--dangerously-skip-permissions --disallowed-tools Bash Edit Write NotebookEdit Read Glob Grep WebFetch WebSearch Task Agent Skill TodoWrite mcp__browser_member__browser_evaluate mcp__browser_member__browser_run_code mcp__browser_member__browser_run_code_unsafe mcp__browser_member__browser_file_upload mcp__browser_member__browser_drop mcp__browser_admin__browser_evaluate mcp__browser_admin__browser_run_code mcp__browser_admin__browser_run_code_unsafe mcp__browser_admin__browser_file_upload mcp__browser_admin__browser_drop mcp__browser_full_admin__browser_evaluate mcp__browser_full_admin__browser_run_code mcp__browser_full_admin__browser_run_code_unsafe mcp__browser_full_admin__browser_file_upload mcp__browser_full_admin__browser_drop mcp__browser_guest__browser_evaluate mcp__browser_guest__browser_run_code mcp__browser_guest__browser_run_code_unsafe mcp__browser_guest__browser_file_upload mcp__browser_guest__browser_drop mcp__browser_member_phone__browser_evaluate mcp__browser_member_phone__browser_run_code mcp__browser_member_phone__browser_run_code_unsafe mcp__browser_member_phone__browser_file_upload mcp__browser_member_phone__browser_drop mcp__browser_admin_phone__browser_evaluate mcp__browser_admin_phone__browser_run_code mcp__browser_admin_phone__browser_run_code_unsafe mcp__browser_admin_phone__browser_file_upload mcp__browser_admin_phone__browser_drop mcp__browser_full_admin_phone__browser_evaluate mcp__browser_full_admin_phone__browser_run_code mcp__browser_full_admin_phone__browser_run_code_unsafe mcp__browser_full_admin_phone__browser_file_upload mcp__browser_full_admin_phone__browser_drop mcp__browser_guest_phone__browser_evaluate mcp__browser_guest_phone__browser_run_code mcp__browser_guest_phone__browser_run_code_unsafe mcp__browser_guest_phone__browser_file_upload mcp__browser_guest_phone__browser_drop mcp__browser_invited_member__browser_evaluate mcp__browser_invited_member__browser_run_code mcp__browser_invited_member__browser_run_code_unsafe mcp__browser_invited_member__browser_file_upload mcp__browser_invited_member__browser_drop mcp__browser_invited_member_phone__browser_evaluate mcp__browser_invited_member_phone__browser_run_code mcp__browser_invited_member_phone__browser_run_code_unsafe mcp__browser_invited_member_phone__browser_file_upload mcp__browser_invited_member_phone__browser_drop mcp__browser_invited_member_listed__browser_evaluate mcp__browser_invited_member_listed__browser_run_code mcp__browser_invited_member_listed__browser_run_code_unsafe mcp__browser_invited_member_listed__browser_file_upload mcp__browser_invited_member_listed__browser_drop mcp__browser_invited_member_listed_phone__browser_evaluate mcp__browser_invited_member_listed_phone__browser_run_code mcp__browser_invited_member_listed_phone__browser_run_code_unsafe mcp__browser_invited_member_listed_phone__browser_file_upload mcp__browser_invited_member_listed_phone__browser_drop mcp__browser_caught_up_member__browser_evaluate mcp__browser_caught_up_member__browser_run_code mcp__browser_caught_up_member__browser_run_code_unsafe mcp__browser_caught_up_member__browser_file_upload mcp__browser_caught_up_member__browser_drop mcp__browser_caught_up_member_phone__browser_evaluate mcp__browser_caught_up_member_phone__browser_run_code mcp__browser_caught_up_member_phone__browser_run_code_unsafe mcp__browser_caught_up_member_phone__browser_file_upload mcp__browser_caught_up_member_phone__browser_drop mcp__browser_newcomer__browser_evaluate mcp__browser_newcomer__browser_run_code mcp__browser_newcomer__browser_run_code_unsafe mcp__browser_newcomer__browser_file_upload mcp__browser_newcomer__browser_drop mcp__browser_newcomer_phone__browser_evaluate mcp__browser_newcomer_phone__browser_run_code mcp__browser_newcomer_phone__browser_run_code_unsafe mcp__browser_newcomer_phone__browser_file_upload mcp__browser_newcomer_phone__browser_drop mcp__browser_newcomer_waitlist__browser_evaluate mcp__browser_newcomer_waitlist__browser_run_code mcp__browser_newcomer_waitlist__browser_run_code_unsafe mcp__browser_newcomer_waitlist__browser_file_upload mcp__browser_newcomer_waitlist__browser_drop mcp__browser_newcomer_waitlist_phone__browser_evaluate mcp__browser_newcomer_waitlist_phone__browser_run_code mcp__browser_newcomer_waitlist_phone__browser_run_code_unsafe mcp__browser_newcomer_waitlist_phone__browser_file_upload mcp__browser_newcomer_waitlist_phone__browser_drop"
   # Each browser's twin for the before side (browser_<persona>_before and
   # browser_<persona>_phone_before, write-shots-mcp-config.js) is denied the
   # same browser tools.
-  for SHOTS_TWIN_PERSONA in member admin full_admin guest invited_member invited_member_listed caught_up_member; do
+  for SHOTS_TWIN_PERSONA in member admin full_admin guest invited_member invited_member_listed caught_up_member newcomer newcomer_waitlist; do
     for SHOTS_TWIN_SERVER in "browser_${SHOTS_TWIN_PERSONA}_before" "browser_${SHOTS_TWIN_PERSONA}_phone_before"; do
       for SHOTS_TWIN_DENIED in browser_evaluate browser_run_code browser_run_code_unsafe browser_file_upload browser_drop; do
         PERMISSION_FLAGS="$PERMISSION_FLAGS mcp__${SHOTS_TWIN_SERVER}__${SHOTS_TWIN_DENIED}"
@@ -634,6 +638,7 @@ if [ "$MODE" = "build" ]; then
 fi
 
 SHOTS_PROXY_PID=""
+SHOTS_REPLAY_ALL_DONE=""
 SHOTS_DIAGNOSTIC_TAIL_PID=""
 SHOTS_TMP=""
 cleanup_shots() {
@@ -675,6 +680,11 @@ if [ "$MODE" = "shots" ]; then
   # starts one.
   [ -z "$SHOTS_CAUGHT_UP_MEMBER_TOKEN" ] || mkdir -p "$SHOTS_DIR/caught_up_member" \
     || die "could not create the shots directories"
+  # The newcomers' browsers (#4105) save beside these when this run starts them.
+  [ -z "$SHOTS_NEWCOMER_TOKEN" ] || mkdir -p "$SHOTS_DIR/newcomer" \
+    || die "could not create the shots directories"
+  [ -z "$SHOTS_NEWCOMER_WAITLIST_TOKEN" ] || mkdir -p "$SHOTS_DIR/newcomer_waitlist" \
+    || die "could not create the shots directories"
   tail -n +1 -s 0.2 -f "$SHOTS_BROWSER_DIAGNOSTIC_FILE" &
   SHOTS_DIAGNOSTIC_TAIL_PID=$!
   export SHOTS_PROXY_PORT=17891
@@ -710,12 +720,26 @@ if [ "$MODE" = "shots" ]; then
   node /usr/local/bin/shots-browser-bootstrap.js \
     || die "$(head -c 300 "$SHOTS_BOOTSTRAP_FAILURE_FILE" 2>/dev/null | tr -d '\r\n' | grep . || echo 'shots browser authentication failed')"
   unset SHOTS_MEMBER_TOKEN SHOTS_ADMIN_TOKEN SHOTS_FULL_ADMIN_TOKEN SHOTS_GUEST_TOKEN \
-    SHOTS_INVITED_MEMBER_TOKEN SHOTS_INVITED_MEMBER_LISTED_TOKEN SHOTS_CAUGHT_UP_MEMBER_TOKEN
+    SHOTS_INVITED_MEMBER_TOKEN SHOTS_INVITED_MEMBER_LISTED_TOKEN SHOTS_CAUGHT_UP_MEMBER_TOKEN \
+    SHOTS_NEWCOMER_TOKEN SHOTS_NEWCOMER_WAITLIST_TOKEN
   BROWSER_MCP_CONFIG="$SHOTS_TMP/mcp.json"
   node /usr/local/bin/write-shots-mcp-config.js "$BROWSER_MCP_CONFIG" \
     || die "could not create shots MCP config"
   echo "__USERNODE_PHASE__ shots_mcp_ready"
   BROWSER_MCP_FLAGS="--mcp-config $BROWSER_MCP_CONFIG --strict-mcp-config"
+  # The deterministic first pass (shots-replay.js), when the platform
+  # switched it on for this run: it follows each declared change's steps with
+  # plain Playwright and saves the changes it can shoot with certainty. Exit 0
+  # means it shot every one, and the model's turn is skipped; any other exit
+  # leaves the rest (or all) to the model, which the bridge's brief tells
+  # which changes are done (SHOTS_REPLAY_DONE_FILE).
+  if [ "${SHOTS_REPLAY:-0}" = "1" ] && [ -f /usr/local/bin/shots-replay.js ]; then
+    echo "__USERNODE_PHASE__ shots_replay"
+    export SHOTS_REPLAY_DONE_FILE="$SHOTS_TMP/replay-done.json"
+    if node /usr/local/bin/shots-replay.js; then
+      SHOTS_REPLAY_ALL_DONE=1
+    fi
+  fi
 fi
 
 # ── In-loop local Postgres (build turns only) ────────────────────────
@@ -785,7 +809,11 @@ fi
 # inline `-p` argument: a single argv string is capped at 128 KiB in this
 # container too, so passing the file's contents as an argument would just
 # move the host-side E2BIG failure here.
-if [ -n "$CLAUDE_RESUME_SESSION_ID" ]; then
+if [ "$MODE" = "shots" ] && [ -n "$SHOTS_REPLAY_ALL_DONE" ]; then
+  # Every declared change was shot by the first pass: no model turn.
+  echo "__USERNODE_PHASE__ shots_replay_done"
+  CC_EXIT=0
+elif [ -n "$CLAUDE_RESUME_SESSION_ID" ]; then
   echo "__USERNODE_PHASE__ claude (resume $CLAUDE_RESUME_SESSION_ID, mode $MODE)"
   run_claude --print $PERMISSION_FLAGS $BROWSER_MCP_FLAGS $SYSTEM_PROMPT_FLAGS --verbose $STOP_GUARD_FLAGS \
     --resume "$CLAUDE_RESUME_SESSION_ID" \
