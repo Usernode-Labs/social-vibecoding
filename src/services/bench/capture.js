@@ -318,22 +318,31 @@ function script() {
   return scriptSource;
 }
 
-/** Store a trial's screenshots, replacing any it had. Resolves { shotId: artifactId }. */
+/**
+ * Store a trial's screenshots, replacing any it had: the images in the media
+ * store and their rows in one transaction (media-store.js). Resolves
+ * { shotId: artifactId }.
+ */
 async function storeShots(pool, trialId, kept) {
-  const ids = {};
-  await pool.query('DELETE FROM bench_trial_artifacts WHERE trial_id = $1', [Number(trialId)]);
-  for (const s of kept) {
-    const id = crypto.randomBytes(16).toString('hex');
-    // eslint-disable-next-line no-await-in-loop
-    await pool.query(
-      `INSERT INTO bench_trial_artifacts
-         (id, trial_id, shot_id, viewport, look, state, content_type, data, width, height, bytes, sha256)
-       VALUES ($1, $2, $3, $4, $5, $6, 'image/png', $7, $8, $9, $10, $11)`,
-      [id, Number(trialId), s.id, s.viewport, s.look, s.state, s.data, s.width, s.height, s.bytes, s.sha256],
-    );
-    ids[s.id] = id;
-  }
-  return ids;
+  const media = require('../media-store');
+  const store = media.getStore();
+  return media.inTransaction(pool, async (tx) => {
+    await tx.query('DELETE FROM bench_trial_artifacts WHERE trial_id = $1', [Number(trialId)]);
+    const keys = kept.length ? await media.putMany(tx, store, kept.map((s) => ({ data: s.data, contentType: 'image/png' }))) : [];
+    const ids = {};
+    for (const [i, s] of kept.entries()) {
+      const id = crypto.randomBytes(16).toString('hex');
+      // eslint-disable-next-line no-await-in-loop
+      await tx.query(
+        `INSERT INTO bench_trial_artifacts
+           (id, trial_id, shot_id, viewport, look, state, content_type, object_key, width, height, bytes, sha256)
+         VALUES ($1, $2, $3, $4, $5, $6, 'image/png', $7, $8, $9, $10, $11)`,
+        [id, Number(trialId), s.id, s.viewport, s.look, s.state, keys[i], s.width, s.height, s.bytes, s.sha256],
+      );
+      ids[s.id] = id;
+    }
+    return ids;
+  });
 }
 
 // R5: how often a detached step is asked where it is.

@@ -22,12 +22,18 @@ const assert = require('node:assert/strict');
 const poolMod = require('../src/db/pool');
 let poolQueries = [];
 let poolHandler = async () => ({ rows: [] });
+const fakeQuery = async (sql, params) => {
+  poolQueries.push({ sql: String(sql), params });
+  return poolHandler(String(sql), params);
+};
+// A screenshot is saved on a client of its own, in one transaction, its
+// bytes in the media store (services/issue-screenshots.js).
 poolMod.getPool = () => ({
-  query: async (sql, params) => {
-    poolQueries.push({ sql: String(sql), params });
-    return poolHandler(String(sql), params);
-  },
+  query: fakeQuery,
+  connect: async () => ({ query: fakeQuery, release() {} }),
 });
+const mediaStore = require('./lib/media-store').memoryMediaStore();
+require('../src/services/media-store').getStore = () => mediaStore;
 
 const llm = require('../src/services/llm');
 llm.generateIssueTitle = async () => ({ title: 'Generated title', usage: undefined, model: 'claude-haiku-4-5' });

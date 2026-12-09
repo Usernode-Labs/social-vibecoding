@@ -255,11 +255,7 @@ async function storeUpload(pool, { uploadId, userId, kind, contentType, body }) 
       mediaRow
     );
   } else {
-    await pool.query(
-      `INSERT INTO issue_screenshots (id, user_id, content_type, size_bytes, data)
-       VALUES ($1, $2, $3, $4, $5)`,
-      mediaRow
-    );
+    await require('./issue-screenshots').saveIssueScreenshot(pool, { id: mediaId, userId, contentType, data: body });
   }
   const { rows } = await pool.query(
     `UPDATE connector_uploads

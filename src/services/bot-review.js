@@ -672,30 +672,38 @@ function unreviewedLine(state) {
 
 /**
  * Store one round's screenshots (capture.captureTrial's `store`), for a live
- * run (`botRunId`) or a bench trial (`trialId`), replacing that round's.
- * Resolves { shotId: artifactId }.
+ * run (`botRunId`) or a bench trial (`trialId`), replacing that round's: the
+ * images in the media store and their rows in one transaction
+ * (media-store.js). Resolves { shotId: artifactId }. Throws when the store
+ * cannot keep them (the capture says the screenshots could not be stored).
  */
 async function storeRoundShots(pool, { botRunId = null, trialId = null, round }, kept) {
   if ((botRunId == null) === (trialId == null)) throw new Error('storeRoundShots: name a run or a trial');
-  if (botRunId != null) {
-    await pool.query('DELETE FROM bot_capture_artifacts WHERE bot_run_id = $1 AND round = $2', [Number(botRunId), Number(round)]);
-  } else {
-    await pool.query('DELETE FROM bot_capture_artifacts WHERE trial_id = $1 AND round = $2', [Number(trialId), Number(round)]);
-  }
-  const ids = {};
-  for (const s of kept || []) {
-    const id = crypto.randomBytes(16).toString('hex');
-    // eslint-disable-next-line no-await-in-loop
-    await pool.query(
-      `INSERT INTO bot_capture_artifacts
-         (id, bot_run_id, trial_id, round, shot_id, viewport, look, state, content_type, data, width, height, bytes, sha256)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'image/png', $9, $10, $11, $12, $13)`,
-      [id, botRunId == null ? null : Number(botRunId), trialId == null ? null : Number(trialId), Number(round),
-        s.id, s.viewport, s.look, s.state, s.data, s.width, s.height, s.bytes, s.sha256],
-    );
-    ids[s.id] = id;
-  }
-  return ids;
+  const media = require('./media-store');
+  const store = media.getStore();
+  const shots = kept || [];
+  return media.inTransaction(pool, async (tx) => {
+    if (botRunId != null) {
+      await tx.query('DELETE FROM bot_capture_artifacts WHERE bot_run_id = $1 AND round = $2', [Number(botRunId), Number(round)]);
+    } else {
+      await tx.query('DELETE FROM bot_capture_artifacts WHERE trial_id = $1 AND round = $2', [Number(trialId), Number(round)]);
+    }
+    const keys = shots.length ? await media.putMany(tx, store, shots.map((s) => ({ data: s.data, contentType: 'image/png' }))) : [];
+    const ids = {};
+    for (const [i, s] of shots.entries()) {
+      const id = crypto.randomBytes(16).toString('hex');
+      // eslint-disable-next-line no-await-in-loop
+      await tx.query(
+        `INSERT INTO bot_capture_artifacts
+           (id, bot_run_id, trial_id, round, shot_id, viewport, look, state, content_type, object_key, width, height, bytes, sha256)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'image/png', $9, $10, $11, $12, $13)`,
+        [id, botRunId == null ? null : Number(botRunId), trialId == null ? null : Number(trialId), Number(round),
+          s.id, s.viewport, s.look, s.state, keys[i], s.width, s.height, s.bytes, s.sha256],
+      );
+      ids[s.id] = id;
+    }
+    return ids;
+  });
 }
 
 /** A capture summary's stored artifact ids, in plan order. Pure. */
