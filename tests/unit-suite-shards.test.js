@@ -210,6 +210,10 @@ test('maybeRunUnitSuite splits a repo with test:shard on Kubernetes, and reads i
 // ── The run script ───────────────────────────────────────────────────────
 
 const hasBash = spawnSync('bash', ['-c', 'true']).status === 0;
+// The script's clock, for a snippet of it run here, and its output without
+// the phase-time line it ends with (pinned on its own below).
+const FAKE_CLOCK = 'now_ms() { echo 1796813376000; }';
+const withoutTiming = (stdout) => stdout.trim().split('\n').filter((l) => !l.startsWith(`${unitSuite.TIMING_SENTINEL}=`));
 
 test('a shard runs the pretest, then test:shard; without TEST_SHARD, npm test as always', { skip: !hasBash && 'no bash' }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'unit-shard-script-'));
@@ -224,14 +228,16 @@ test('a shard runs the pretest, then test:shard; without TEST_SHARD, npm test as
       delete env.TEST_SHARD;
       if (shard) env.TEST_SHARD = shard;
       return spawnSync('bash', ['-c',
-        `set -eu\nWS="${dir}"\ncd "${dir}"\nnpm() { echo "npm $*"; }\n${tail}`],
+        `set -eu\nWS="${dir}"\ncd "${dir}"\n${FAKE_CLOCK}\nnpm() { echo "npm $*"; }\n${tail}`],
       { encoding: 'utf8', env });
     };
     const sharded = run('2/3');
     assert.equal(sharded.status, 0);
-    assert.deepEqual(sharded.stdout.trim().split('\n'), ['npm run pretest --if-present', 'npm run test:shard']);
+    assert.deepEqual(withoutTiming(sharded.stdout), ['npm run pretest --if-present', 'npm run test:shard']);
+    assert.match(sharded.stdout, /^__UNIT_SUITE_TIMING__=shard=2\/3 .*pretest0=1796813376000 pretest1=1796813376000 tests0=1796813376000 tests1=1796813376000 end=1796813376000$/m);
     const whole = run(null);
-    assert.deepEqual(whole.stdout.trim().split('\n'), ['npm test']);
+    assert.deepEqual(withoutTiming(whole.stdout), ['npm test']);
+    assert.match(whole.stdout, /^__UNIT_SUITE_TIMING__=shard=1\/1 .*pretest0= pretest1= tests0=1796813376000/m, 'no pretest of its own');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -253,6 +259,7 @@ test('the SQL is validated once, in the first shard, beside its tests; either fa
       return spawnSync('bash', ['-c', `set -eu
 WS="${dir}"
 cd "${dir}"
+${FAKE_CLOCK}
 npm() {
   case "$*" in
     "run lint:sql") sleep 0.2; echo "lint ran"; return "$LINT_RC" ;;
@@ -265,7 +272,8 @@ ${tail}`], { encoding: 'utf8', env });
     };
     const ok = run('1/3', 0, 0);
     assert.equal(ok.status, 0, ok.stderr);
-    assert.deepEqual(ok.stdout.trim().split('\n'), ['tests ran', 'lint ran'], 'the tests do not wait for the lint; its output follows theirs');
+    assert.deepEqual(withoutTiming(ok.stdout), ['tests ran', 'lint ran'], 'the tests do not wait for the lint; its output follows theirs');
+    assert.match(ok.stdout, /^__UNIT_SUITE_TIMING__=shard=1\/3 .*lint0=1796813376000 lint1=1796813376000 /m, 'the lint\'s start and end');
     const lintRed = run('1/3', 3, 0);
     assert.equal(lintRed.status, 3, 'a failed lint fails a shard whose tests passed');
     assert.match(lintRed.stderr, /unit-suite: npm run lint:sql failed \(exit 3\)/);
@@ -273,7 +281,8 @@ ${tail}`], { encoding: 'utf8', env });
     assert.equal(run('1/3', 3, 1).status, 1, 'the tests\' own status is kept when both fail');
     const second = run('2/3', 3, 0);
     assert.equal(second.status, 0, 'only the first shard lints');
-    assert.deepEqual(second.stdout.trim().split('\n'), ['tests ran']);
+    assert.deepEqual(withoutTiming(second.stdout), ['tests ran']);
+    assert.match(second.stdout, /^__UNIT_SUITE_TIMING__=shard=2\/3 .*lint0= lint1= /m, 'no lint, no lint times');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -401,4 +410,141 @@ test('the harvest joins a run\'s unit shards, and a missing shard is no suite at
   const redShard = { state: 'failed', stdout: shardOutput('/tmp/tmp.B', { failures: [['x', 'tests/x.test.js']] }), stderr: '', exitCode: 1 };
   assert.equal(checkHarvest.joinUnitResults([ok('/tmp/tmp.A'), redShard], 3).state, 'failed', 'a shard missing beside a red one');
   assert.equal(checkHarvest.joinUnitResults([redShard, { state: 'gone', stdout: '' }], 2).state, 'failed', 'a shard gone beside a red one');
+});
+
+// ── Where each shard's time goes ─────────────────────────────────────────
+//
+// The run waits for its slowest shard, so to choose between more shards and
+// less setup per shard the platform records, per shard: the Job's wait for
+// the pool and a node, the image pull, the script's phases (fetch, install,
+// PostgreSQL, pretest, tests, the SQL lint beside them), the plan's estimate
+// for its tests against what they took, and the suite's slowest shard and
+// spread. It is a record only: nothing about the verdict reads it.
+
+const T0 = 1796813376000;
+function timingLine(k, n, at, { lint = false } = {}) {
+  const v = (ms) => String(T0 + ms);
+  return `${unitSuite.TIMING_SENTINEL}=shard=${k}/${n} start=${v(0)} cloned=${v(3000)} installed=${v(23000)}`
+    + ` pg0=${v(23100)} pg1=${v(25000)} lint0=${lint ? v(25100) : ''} lint1=${lint ? v(70000) : ''}`
+    + ` pretest0=${v(25200)} pretest1=${v(33000)} tests0=${v(33000)} tests1=${v(at)} end=${v(at + 100)}`;
+}
+const timedOutput = (k, n, at, opts) => [shardOutput(`/tmp/tmp.${k}`),
+  `# shard-time ${k}/${n}: planned 26000 ms, took ${at - 33500} ms`, timingLine(k, n, at, opts)].join('\n');
+
+test('a shard\'s phase times: its Pod\'s start, the script\'s phases, its tests against the plan', () => {
+  const pod = { requestedAt: T0 - 9000, createdAt: T0 - 8000, podCreatedAt: T0 - 8000, scheduledAt: T0 - 7000, startedAt: T0 - 1000 };
+  assert.deepEqual(unitSuite.shardTiming(timedOutput(1, 5, 80000, { lint: true }), pod), {
+    shard: 1, of: 5,
+    poolWaitMs: 1000, scheduleMs: 1000, podStartMs: 6000,
+    fetchMs: 3000, installMs: 20000, postgresMs: 1900, pretestMs: 7800, testsMs: 47000,
+    plannedTestsMs: 26000, runnerTestsMs: 46500,
+    lintMs: 44900, lintTailMs: 0,
+    scriptMs: 80100, totalMs: 88100,
+  });
+  // An app's own suite: no PostgreSQL, no pretest, no plan, no Pod read.
+  const app = `${unitSuite.TIMING_SENTINEL}=shard=1/1 start=${T0} cloned=${T0 + 1000} installed=${T0 + 9000}`
+    + ` pg0= pg1= lint0= lint1= pretest0= pretest1= tests0=${T0 + 9000} tests1=${T0 + 19000} end=${T0 + 19050}`;
+  assert.deepEqual(unitSuite.shardTiming(app), {
+    shard: 1, of: 1, fetchMs: 1000, installMs: 8000, testsMs: 10000, scriptMs: 19050,
+  });
+  assert.equal(unitSuite.shardTiming(shardOutput('/tmp/tmp.1')), null, 'no timing line (setup failed, or the log lost its end)');
+});
+
+test('the suite\'s timings: every shard in order, the slowest and the spread, on one basis', () => {
+  const pod = () => ({ requestedAt: T0 - 2000, createdAt: T0 - 1000, scheduledAt: T0 - 1000, startedAt: T0 });
+  const all = unitSuite.suiteTimings([
+    { stdout: timedOutput(2, 3, 90000), podTimes: pod() },
+    { stdout: timedOutput(1, 3, 70000, { lint: true }), podTimes: pod() },
+    { stdout: timedOutput(3, 3, 60000), podTimes: pod() },
+  ]);
+  assert.deepEqual(all.shards.map((s) => s.shard), [1, 2, 3]);
+  assert.equal(all.slowestBy, 'totalMs');
+  assert.equal(all.slowestShard, 2);
+  assert.equal(all.slowestMs, 91100);
+  assert.equal(all.spreadMs, 30000);
+  // A shard whose Pod was not read is compared with the others by its
+  // script's time alone; one that printed nothing is counted as untimed.
+  const mixed = unitSuite.suiteTimings([
+    { stdout: timedOutput(1, 3, 70000), podTimes: pod() },
+    { stdout: timedOutput(2, 3, 90000) },
+    { stdout: shardOutput('/tmp/tmp.3') },
+  ]);
+  assert.equal(mixed.slowestBy, 'scriptMs');
+  assert.equal(mixed.slowestShard, 2);
+  assert.equal(mixed.spreadMs, 20000);
+  assert.equal(mixed.untimedShards, 1);
+  assert.equal(unitSuite.suiteTimings([{ stdout: '' }]), null);
+  const forLog = unitSuite.timingsForLog(all);
+  assert.equal(forLog.slowestShard, 2);
+  assert.equal(forLog.shards[0], '1/3 pool=1000 sched=0 pull=1000 fetch=3000 install=20000 pg=1900 pretest=7800 '
+    + 'tests=37000 planned=26000 runner=36500 lint=44900 lintTail=0 script=70100 total=71100');
+});
+
+test('the timings ride on what the shards return and throw, into the row and the log line', async (t) => {
+  const answers = {};
+  const runJob = async (opts) => {
+    const k = Number(opts.env.TEST_SHARD.split('/')[0]);
+    const podTimes = { requestedAt: T0 - 2000, createdAt: T0 - 1000, scheduledAt: T0, startedAt: T0 };
+    if (answers[k]) throw Object.assign(answers[k], { podTimes });
+    return { stdout: timedOutput(k, 3, 50000 + k * 10000), podTimes };
+  };
+  const out = await unitSuite.runUnitSuiteShards({}, {
+    sessionId: 7, options, shards: 3, tracker: unitSuite.makeUnitSuiteTracker(null), runJob,
+  });
+  assert.equal(out.timings.slowestShard, 3);
+  assert.equal(out.timings.shards.length, 3);
+  answers[2] = Object.assign(new Error('exit 1'), { code: 1,
+    stdout: `${shardOutput('/tmp/tmp.2', { failures: [['broken', 'tests/x.test.js']] })}\n${timingLine(2, 3, 99000)}` });
+  const err = await unitSuite.runUnitSuiteShards({}, {
+    sessionId: 7, options, shards: 3, tracker: unitSuite.makeUnitSuiteTracker(null), runJob,
+  }).catch((e) => e);
+  assert.equal(err.timings.slowestShard, 2, 'a failed shard\'s times are kept too');
+  assert.equal(err.timings.shards[1].podStartMs, 0);
+  // The timing lines are sentinels: a red suite's reason never shows one.
+  assert.doesNotMatch(unitSuite.failureOutcomeParts(err.stdout, err.stderr).reason, /__UNIT_SUITE_TIMING__/);
+
+  const github = require('../src/services/github');
+  const history = require('../src/services/check-history');
+  const logger = require('../src/services/logger');
+  t.mock.method(github, 'isEnabled', () => true);
+  t.mock.method(github, 'getCloneUrl', async () => 'https://example.test/repo');
+  t.mock.method(history, 'loadGraduated', async () => new Set());
+  t.mock.method(github, 'getFileContent', async () => JSON.stringify({ scripts: { test: 'node --test', 'test:shard': 'x' } }));
+  t.mock.method(kubernetes, 'runUnitSuiteJob', async (config, opts) => {
+    const k = Number(opts.env.TEST_SHARD.split('/')[0]);
+    return {
+      stdout: timedOutput(k, 5, 40000 + k * 1000),
+      podTimes: { requestedAt: T0 - 1000, createdAt: T0 - 500, scheduledAt: T0, startedAt: T0 },
+    };
+  });
+  const logged = [];
+  t.mock.method(logger, 'info', (...args) => { logged.push(args); });
+  const outcome = await unitSuite.maybeRunUnitSuite({
+    config: { workerRuntime: 'kubernetes' }, pool: { query: async () => ({ rows: [] }) },
+    appId: 1, sessionId: 9, repoOwner: 'o', repoName: 'r', ref: 'a'.repeat(40),
+  });
+  assert.equal(outcome.row.status, 'pass');
+  assert.equal(outcome.row.timings.shards.length, 5);
+  assert.equal(outcome.row.timings.slowestShard, 5);
+  assert.equal(outcome.row.timings.spreadMs, 4000);
+  const finished = logged.find(([, msg]) => msg === 'Unit suite finished');
+  assert.ok(finished, 'the suite\'s log line');
+  assert.equal(finished[2].timings.slowestShard, 5);
+  assert.equal(finished[2].timings.shards.length, 5);
+});
+
+test('a suite that printed no timing line keeps its row as it was', async (t) => {
+  const github = require('../src/services/github');
+  const history = require('../src/services/check-history');
+  t.mock.method(github, 'isEnabled', () => true);
+  t.mock.method(github, 'getCloneUrl', async () => 'https://example.test/repo');
+  t.mock.method(history, 'loadGraduated', async () => new Set());
+  t.mock.method(github, 'getFileContent', async () => JSON.stringify({ scripts: { test: 'node --test' } }));
+  t.mock.method(kubernetes, 'runUnitSuiteJob', async () => ({ stdout: shardOutput('/tmp/tmp.1') }));
+  const outcome = await unitSuite.maybeRunUnitSuite({
+    config: { workerRuntime: 'kubernetes' }, pool: { query: async () => ({ rows: [] }) },
+    appId: 1, sessionId: 9, repoOwner: 'o', repoName: 'r', ref: 'a'.repeat(40),
+  });
+  assert.equal(outcome.row.status, 'pass');
+  assert.equal('timings' in outcome.row, false);
 });

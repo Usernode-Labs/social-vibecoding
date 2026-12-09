@@ -162,6 +162,12 @@ const ROOT_SENTINEL = '__UNIT_SUITE_ROOT__';
 // how many failing tests the run printed in all, so a reader knows whether
 // the names it holds are all of them (failuresNamedInFull).
 const RECAP_SENTINEL = '__UNIT_SUITE_RECAP__';
+// Printed as `<sentinel>=shard=<k/n> start=<ms> cloned=<ms> …` once the
+// tests (and the SQL lint beside them) have ended, pass or fail: when each
+// phase of the Job's script began and ended, as epoch milliseconds on the
+// pod's clock. shardTiming below turns them into how long each phase took.
+// Like every sentinel, the failure readers skip it.
+const TIMING_SENTINEL = '__UNIT_SUITE_TIMING__';
 // The recap's bounds: this many failing tests, each with this many lines of
 // its block. node:test prints `location:` third, so a clipped block still
 // says which file the test is in.
@@ -950,6 +956,14 @@ function notRunOutcome({
 // mirror, same fallback staging's clone uses.
 const RUN_SCRIPT = `
 set -eu
+# Epoch milliseconds, for the phase times printed at the end
+# (${TIMING_SENTINEL}). bash 5's EPOCHREALTIME, else whole seconds.
+now_ms() {
+  local t="\${EPOCHREALTIME:-}"
+  t="\${t/[.,]/}"
+  if [ "\${#t}" -ge 13 ]; then echo "\${t:0:13}"; else echo "$(date +%s)000"; fi
+}
+T_START=$(now_ms)
 # The worker image runs as USER node — work somewhere it can write.
 WS="$(mktemp -d)"
 cd "$WS"
@@ -973,6 +987,7 @@ else
 fi
 unset PROJECT_SOURCE_TOKEN
 git submodule update --init --recursive --depth 1 >/dev/null 2>&1 || true
+T_CLONED=$(now_ms)
 echo "${HEAD_SENTINEL}=$(git rev-parse HEAD)"
 echo "${CLONED_SENTINEL}"
 if [ -f package-lock.json ]; then
@@ -980,6 +995,7 @@ if [ -f package-lock.json ]; then
 else
   npm install --no-audit --no-fund --loglevel=error
 fi
+T_INSTALLED=$(now_ms)
 echo "${SETUP_DONE_SENTINEL}"
 # The SQL checker needs a real catalog and permission to create its throwaway
 # shadow database. Its script path is the explicit opt-in; ordinary app suites
@@ -1006,6 +1022,7 @@ if node -e "const p=require('./package.json');process.exit(p.scripts?.['lint:sql
   # directory is created empty with the image and discarded with the
   # container. They belong to this server alone, never to a database that
   # outlives its job.
+  T_PG0=$(now_ms)
   pg_ctl -D /home/node/pgdata -w -o "-c max_locks_per_transaction=1024 -c fsync=off -c synchronous_commit=off -c full_page_writes=off" -l /tmp/unit-suite-postgres.log start >/dev/null
   trap 'pg_ctl -D /home/node/pgdata -m fast stop >/dev/null 2>&1 || true' EXIT
   # db-manager uses this shared maintenance database. Provision it before
@@ -1013,6 +1030,7 @@ if node -e "const p=require('./package.json');process.exit(p.scripts?.['lint:sql
   PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 >/dev/null <<'SQL_MAINTENANCE'
 SELECT 'CREATE DATABASE usernode' WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = 'usernode')\\gexec
 SQL_MAINTENANCE
+  T_PG1=$(now_ms)
   export SQL_CHECK_CONNECTION_URL=postgres://postgres:postgres@127.0.0.1:5432/postgres
   # A suite split across Jobs (TEST_SHARD=k/n) validates the SQL once, in
   # its first shard; every shard keeps the server for its own tests. It runs
@@ -1020,8 +1038,9 @@ SQL_MAINTENANCE
   # shard's alone, ahead of its tests, and the same CPU now overlaps them.
   # Its output is printed after the tests, and its failure fails the suite.
   if [ -z "\${TEST_SHARD:-}" ] || [ "\${TEST_SHARD%%/*}" = "1" ]; then
-    rm -f "$WS/.unit-suite-lint.status"
-    ( set +e; npm run lint:sql > "$WS/.unit-suite-lint.log" 2>&1; echo $? > "$WS/.unit-suite-lint.status" ) &
+    rm -f "$WS/.unit-suite-lint.status" "$WS/.unit-suite-lint.end"
+    T_LINT0=$(now_ms)
+    ( set +e; npm run lint:sql > "$WS/.unit-suite-lint.log" 2>&1; echo $? > "$WS/.unit-suite-lint.status"; now_ms > "$WS/.unit-suite-lint.end" ) &
     LINT_PID=$!
   fi
 fi
@@ -1030,7 +1049,9 @@ fi
 # suite in every Job it is given, which is still correct.
 TEST_CMD="npm test"
 if [ -n "\${TEST_SHARD:-}" ] && node -e "process.exit(require('./package.json').scripts?.['test:shard']?0:1)"; then
+  T_PRE0=$(now_ms)
   npm run pretest --if-present
+  T_PRE1=$(now_ms)
   TEST_CMD="npm run test:shard"
 fi
 # A copy of the run's own output, so a red run can print its failures again
@@ -1038,8 +1059,10 @@ fi
 # can lose its start. The exit code stays npm test's.
 TEST_LOG="$WS/.unit-suite-test.log"
 set +e
+T_TEST0=$(now_ms)
 $TEST_CMD | tee "$TEST_LOG"
 TEST_STATUS=\${PIPESTATUS[0]}
+T_TEST1=$(now_ms)
 set -e
 if [ -n "\${LINT_PID:-}" ]; then
   wait "$LINT_PID" || true
@@ -1049,7 +1072,9 @@ if [ -n "\${LINT_PID:-}" ]; then
     echo "unit-suite: npm run lint:sql failed (exit $LINT_STATUS)" >&2
     if [ "$TEST_STATUS" -eq 0 ]; then TEST_STATUS=$LINT_STATUS; fi
   fi
+  T_LINT1=$(cat "$WS/.unit-suite-lint.end" 2>/dev/null || true)
 fi
+echo "${TIMING_SENTINEL}=shard=\${TEST_SHARD:-1/1} start=\${T_START:-} cloned=\${T_CLONED:-} installed=\${T_INSTALLED:-} pg0=\${T_PG0:-} pg1=\${T_PG1:-} lint0=\${T_LINT0:-} lint1=\${T_LINT1:-} pretest0=\${T_PRE0:-} pretest1=\${T_PRE1:-} tests0=\${T_TEST0:-} tests1=\${T_TEST1:-} end=$(now_ms)"
 if [ "$TEST_STATUS" -ne 0 ]; then
   echo "${ROOT_SENTINEL}=$(pwd -P)"
   # A failing test's subtests (indented, printed before it) are held in sb
@@ -1132,6 +1157,124 @@ function shardCoverage(parts) {
   const ran = seen.reduce((n, x) => n + x.ran, 0);
   if (ran !== first.total) return fail(`${ran} of ${first.total} files ran`);
   return { ok: true, checked: true, files: ran };
+}
+
+// What scripts/test-shard.js prints after its tests: the plan's estimate
+// for this shard's files and the time they took, in milliseconds.
+const SHARD_TIME_LINE = /^# shard-time (\d+)\/(\d+): planned (\d+) ms, took (\d+) ms\s*$/;
+
+/**
+ * Where one Job's time went, from its output and its Pod (`podTimes`, as
+ * kubernetes.runCheckJob or collectCheckJob kept them), in milliseconds:
+ *
+ *   poolWaitMs   asked for → Job created (waiting for room in the check pool)
+ *   scheduleMs   Job created → Pod placed on a node
+ *   podStartMs   placed → container started (image pull, container create)
+ *   fetchMs      the script's start → the commit checked out
+ *   installMs    npm ci
+ *   postgresMs   the local PostgreSQL started and its maintenance database made
+ *   pretestMs    `npm run pretest` (schema build, shell ensure), split suites only
+ *   testsMs      the test command, start to end
+ *   plannedTestsMs / runnerTestsMs  the shard plan's estimate for its files
+ *                and the time test-shard.js measured for them
+ *   lintMs       `npm run lint:sql`, beside the tests (the first shard)
+ *   lintTailMs   how long the lint ran on after the tests had ended
+ *   scriptMs     the script's start → its timing line
+ *   totalMs      Job created → the timing line (only when the Job's creation is known)
+ *
+ * The script's own stamps are the pod's clock, the Pod's the API server's
+ * (whole seconds), createdAt this platform's: a difference across clocks is
+ * as good as the clocks agree, and is never below zero here. A phase that
+ * did not run is left out. Null when the Job printed no timing line (its
+ * setup failed, or its log lost its end).
+ */
+function shardTiming(stdout, podTimes = null) {
+  let marks = null;
+  let plan = null;
+  for (const l of String(stdout || '').split('\n')) {
+    if (l.startsWith(`${TIMING_SENTINEL}=`)) {
+      marks = {};
+      for (const pair of l.slice(TIMING_SENTINEL.length + 1).trim().split(/\s+/)) {
+        const at = pair.indexOf('=');
+        if (at > 0) marks[pair.slice(0, at)] = pair.slice(at + 1);
+      }
+    }
+    const m = SHARD_TIME_LINE.exec(l);
+    if (m) plan = { plannedTestsMs: Number(m[3]), runnerTestsMs: Number(m[4]) };
+  }
+  if (!marks) return null;
+  const num = (v) => (/^\d{10,}$/.test(String(v || '')) ? Number(v) : null);
+  const t = (key) => num(marks[key]);
+  const pod = podTimes && typeof podTimes === 'object' ? podTimes : {};
+  const span = (from, to) => (Number.isFinite(from) && Number.isFinite(to) ? Math.max(0, Math.round(to - from)) : undefined);
+  const shardM = /^(\d+)\/(\d+)$/.exec(String(marks.shard || ''));
+  const out = {
+    shard: shardM ? Number(shardM[1]) : 1,
+    of: shardM ? Number(shardM[2]) : 1,
+    poolWaitMs: span(pod.requestedAt, pod.createdAt),
+    scheduleMs: span(pod.createdAt ?? pod.podCreatedAt, pod.scheduledAt),
+    podStartMs: span(pod.scheduledAt, pod.startedAt),
+    fetchMs: span(t('start'), t('cloned')),
+    installMs: span(t('cloned'), t('installed')),
+    postgresMs: span(t('pg0'), t('pg1')),
+    pretestMs: span(t('pretest0'), t('pretest1')),
+    testsMs: span(t('tests0'), t('tests1')),
+    ...(plan || {}),
+    lintMs: span(t('lint0'), t('lint1')),
+    lintTailMs: span(t('tests1'), t('lint1')),
+    scriptMs: span(t('start'), t('end')),
+    totalMs: span(pod.createdAt, t('end')),
+  };
+  for (const key of Object.keys(out)) if (out[key] === undefined) delete out[key];
+  return out;
+}
+
+/**
+ * The suite's timings from its Jobs' outputs (`parts`: `{ stdout, podTimes }`,
+ * one a shard): every shard's shardTiming, in shard order, the slowest
+ * shard (the run waits for it) and the spread between the slowest and the
+ * fastest. They are compared by totalMs when every shard has one, else by
+ * scriptMs (`slowestBy` says which), so a Pod's wait is never weighed
+ * against a script's alone. `untimedShards` counts the Jobs that printed no
+ * timing line. Null when none did.
+ */
+function suiteTimings(parts) {
+  const list = parts || [];
+  const shards = list.map((p) => shardTiming(p && p.stdout, p && p.podTimes)).filter(Boolean)
+    .sort((a, b) => a.shard - b.shard);
+  if (!shards.length) return null;
+  const by = shards.every((s) => Number.isFinite(s.totalMs)) ? 'totalMs' : 'scriptMs';
+  const timed = shards.filter((s) => Number.isFinite(s[by]));
+  const slowest = timed.reduce((m, s) => (!m || s[by] > m[by] ? s : m), null);
+  const fastest = timed.reduce((m, s) => (!m || s[by] < m[by] ? s : m), null);
+  return {
+    shards,
+    ...(slowest ? {
+      slowestBy: by, slowestShard: slowest.shard, slowestMs: slowest[by], spreadMs: slowest[by] - fastest[by],
+    } : {}),
+    ...(shards.length < list.length ? { untimedShards: list.length - shards.length } : {}),
+  };
+}
+
+// suiteTimings, but never throwing: the timings are a record of the run,
+// never a reason for it to fail.
+function readTimings(parts) {
+  try { return suiteTimings(parts); } catch { return null; }
+}
+
+// The timings as one log field: the suite's figures and each shard's
+// phases, one short string a shard, for a log query to read at a glance.
+function timingsForLog(timings) {
+  if (!timings) return undefined;
+  const short = { poolWaitMs: 'pool', scheduleMs: 'sched', podStartMs: 'pull', fetchMs: 'fetch', installMs: 'install',
+    postgresMs: 'pg', pretestMs: 'pretest', testsMs: 'tests', plannedTestsMs: 'planned', runnerTestsMs: 'runner',
+    lintMs: 'lint', lintTailMs: 'lintTail', scriptMs: 'script', totalMs: 'total' };
+  return {
+    slowestBy: timings.slowestBy, slowestShard: timings.slowestShard, slowestMs: timings.slowestMs, spreadMs: timings.spreadMs,
+    ...(timings.untimedShards ? { untimedShards: timings.untimedShards } : {}),
+    shards: timings.shards.map((s) => `${s.shard}/${s.of} ${Object.entries(short)
+      .filter(([k]) => Number.isFinite(s[k])).map(([k, name]) => `${name}=${s[k]}`).join(' ')}`),
+  };
 }
 
 /**
@@ -1453,6 +1596,7 @@ async function maybeRunUnitSuite({ config, pool, appId, sessionId, repoOwner, re
   let setupFailed = false;
   let shards = 1;
   let resultStdout = '';
+  let timings = null;
   try {
     const privateRead = require('./project-source').workloadRead(repoOwner, repoName, { expiresIn: 7200 });
     const cloneUrl = privateRead?.url || await github.getCloneUrl(repoOwner, repoName);
@@ -1484,10 +1628,12 @@ async function maybeRunUnitSuite({ config, pool, appId, sessionId, repoOwner, re
         : await docker.runOneShot(`usernode-unit-suite-${sessionId}`, options);
     readSummary(result?.stdout);
     resultStdout = String(result?.stdout || '');
+    timings = result?.timings || readTimings([{ stdout: result?.stdout, podTimes: result?.podTimes }]);
     passed = true;
   } catch (err) {
     if (signal?.aborted) throw signal.reason;
     readSummary(err.stdout);
+    timings = err.timings || readTimings([{ stdout: err.stdout, podTimes: err.podTimes }]);
     const timedOut = err.killed === true || err.signal === 'SIGTERM' || err.signal === 'SIGKILL';
     ({ reason, unitDetails, notRun, setupFailed } = readFailure({
       sessionId, stdout: err.stdout, stderr: err.stderr, error: err, timedOut, runtime,
@@ -1503,6 +1649,7 @@ async function maybeRunUnitSuite({ config, pool, appId, sessionId, repoOwner, re
     sessionId, repo: `${repoOwner}/${repoName}`, ref, passed, graduated,
     durationMs: Date.now() - startedAt, tests: summary ? summary.tests : undefined,
     ...(notRun ? { reason: notRun.reason } : {}),
+    ...(timings ? { timings: timingsForLog(timings) } : {}),
   });
 
   if (passed && commitSha) {
@@ -1512,7 +1659,7 @@ async function maybeRunUnitSuite({ config, pool, appId, sessionId, repoOwner, re
     });
   }
 
-  return shapeOutcome({ passed, reason, graduated, summary, unitDetails, notRun, setupFailed });
+  return shapeOutcome({ passed, reason, graduated, summary, unitDetails, notRun, setupFailed, timings });
 }
 
 // ── Reusing a pass (services/unit-suite-reuse.js) ────────────────────────
@@ -1696,12 +1843,16 @@ async function runUnitSuiteShards(config, {
   if (signal?.aborted) throw signal.reason;
   const parts = settled.map((r) => (r.status === 'fulfilled' ? (r.value || {}) : (r.reason || {})));
   const failed = settled.filter((r) => r.status === 'rejected').map((r) => r.reason || new Error('unit-suite shard failed'));
+  // Each shard's phase times, read before the outputs are joined (each
+  // keeps its own Pod's), and carried on what this returns or throws.
+  const timings = readTimings(parts);
   if (!failed.length) {
     const joined = joinUnitShardOutputs(parts);
+    joined.timings = timings;
     // Every shard passed, but together they did not run every test file:
     // a failed suite, whatever the tests said.
     if (!joined.coverage.ok) {
-      throw Object.assign(new Error(joined.coverage.reason), { stdout: joined.stdout, stderr: joined.stderr, code: 1 });
+      throw Object.assign(new Error(joined.coverage.reason), { stdout: joined.stdout, stderr: joined.stderr, code: 1, timings });
     }
     return joined;
   }
@@ -1714,13 +1865,13 @@ async function runUnitSuiteShards(config, {
     });
     // The other shards' lines reached the run's tracker, so say outright
     // that this suite did not get going.
-    if (setup) throw Object.assign(err, { shardNotRun: true });
+    if (setup) throw Object.assign(err, { shardNotRun: true, timings });
   }
   const joined = joinUnitShardOutputs(parts);
   const first = failed[0];
   const err = Object.assign(new Error(first.message || 'npm test failed'), {
     stdout: joined.stdout, stderr: joined.stderr, code: first.code,
-    killed: failed.some((e) => e.killed === true), signal: first.signal,
+    killed: failed.some((e) => e.killed === true), signal: first.signal, timings,
   });
   throw err;
 }
@@ -1757,7 +1908,7 @@ function passedIn(testResults) {
 // (`setupFailed`) is a red suite like any other: failing, recorded in
 // history. Its row is marked `setupFailed` so main-watch, which never paused
 // merges for a suite that could not get going, still reads it as 'error'.
-function shapeOutcome({ passed, reason, graduated, summary, unitDetails = null, notRun = null, setupFailed = false }) {
+function shapeOutcome({ passed, reason, graduated, summary, unitDetails = null, notRun = null, setupFailed = false, timings = null }) {
   const checkKey = appManifest.checkKey(UNIT_CHECK_NAME, UNIT_CHECK_PATH);
   const neverRan = !passed && !!notRun;
   const ownSetup = !passed && !neverRan && !!setupFailed;
@@ -1781,6 +1932,10 @@ function shapeOutcome({ passed, reason, graduated, summary, unitDetails = null, 
       // whose TAP carried no diagnostics keeps the names-only reason.
       ...(details.length ? { failureDetails: details } : {}),
       ...(details.length && unitDetails.truncated ? { failureDetailsTruncated: true } : {}),
+      // Where each shard's time went (suiteTimings): its Pod's start, the
+      // script's phases, its tests against the plan's estimate, and the
+      // slowest shard with the spread to the fastest. For the record only.
+      ...(timings ? { timings } : {}),
     },
     history: neverRan ? null : { checkKey, name: UNIT_CHECK_NAME, path: UNIT_CHECK_PATH, passed },
     ...(neverRan ? { notRun: notRun.detail } : {}),
@@ -1804,7 +1959,7 @@ function shapeOutcome({ passed, reason, graduated, summary, unitDetails = null, 
 // runUnitSuiteShards does.
 async function outcomeFromLog({
   pool, appId, sessionId, succeeded, stdout, stderr = '', timedOut = false, exitCode = undefined,
-  graduated = false, tracker = null, podStart = null, shardNotRun = false,
+  graduated = false, tracker = null, podStart = null, shardNotRun = false, timings = null,
 }) {
   const t = tracker || makeUnitSuiteTracker(await loadExpectedTests(pool, appId));
   for (const line of String(stdout || '').split('\n')) {
@@ -1824,8 +1979,9 @@ async function outcomeFromLog({
   log.info('unit-suite', 'Unit suite outcome read from its finished Job', {
     sessionId, appId, passed, graduated, tests: summary ? summary.tests : undefined,
     ...(notRun ? { notRun: notRun.reason } : {}),
+    ...(timings ? { timings: timingsForLog(timings) } : {}),
   });
-  return shapeOutcome({ passed, reason, graduated, summary, unitDetails, notRun, setupFailed });
+  return shapeOutcome({ passed, reason, graduated, summary, unitDetails, notRun, setupFailed, timings });
 }
 
 // The unit suite a launcher started under `previewRunId` (the preview
@@ -1867,6 +2023,7 @@ async function collectUnitSuite({ config, pool, appId, sessionId, previewRunId, 
     pool, appId, sessionId, succeeded: unit.state === 'succeeded',
     stdout: unit.stdout, stderr: unit.stderr, timedOut: unit.timedOut || unit.state === 'timeout',
     exitCode: unit.exitCode, graduated, tracker, podStart: unit.podStart || null, shardNotRun: !!unit.shardNotRun,
+    timings: readTimings(results),
   });
   report();
   return outcome;
@@ -1904,6 +2061,10 @@ module.exports = {
   ROOT_SENTINEL,
   joinUnitShardOutputs,
   shardCoverage,
+  shardTiming,
+  suiteTimings,
+  timingsForLog,
+  TIMING_SENTINEL,
   combineUnitSnapshots,
   runUnitSuiteShards,
   unitSuiteShardCount,
