@@ -211,7 +211,9 @@ follow the same order as the shots and check visuals, in four releases:
    `media.bytes` and stop selecting `data`; `rowBytes`, the backfill and
    its clock go (a clock job a release no longer defines is retired by
    that release).
-4. **Drop the bytes**, once every process runs release 3: a tracked
-   migration that refuses any remaining bytes or missing key, drops
-   `data` and makes `object_key` mandatory. `VACUUM FULL` of the three
+4. **Drop the bytes**, once every process runs release 3:
+   `media-captures-and-request-pictures-drop-bytes.sql` refuses any
+   remaining bytes or missing key, drops `data` and makes `object_key`
+   mandatory; the two screenshot tables also hold their key to their own
+   hash (`object_key = 'media/sha256/' || sha256`), as step 4's tables do. `VACUUM FULL` of the three
    tables is separate maintenance at a quiet time, as after step 4.

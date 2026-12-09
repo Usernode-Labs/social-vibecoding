@@ -765,6 +765,11 @@
       "id": "media-captures-and-request-pictures",
       "sha256": "4187db86168e7294f55febc3d159d3f24103c991aeb41a3db4d9998b1b537a00",
       "schemaSha256": "a75cbbabd5697f969efc54325af8c5a3dc071408cf90f2278be3c5f8b030145a"
+    },
+    {
+      "id": "media-captures-and-request-pictures-drop-bytes",
+      "sha256": "cf49a44a4db1e2a0e8eb72cdcc4f3d117442b659cc6c1360d8887dcea83c3a1a",
+      "schemaSha256": "6e9e985a5f880354f1f24b096347fc8776a5e5da769d3807fbad731924daed0d"
     }
   ]
 }
