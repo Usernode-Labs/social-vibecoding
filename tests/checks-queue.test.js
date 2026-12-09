@@ -344,6 +344,12 @@ test('one main-watch run per app at a time: a newer merge waits for its app\'s r
   assert.deepEqual(checksQueue.planAdmission([dying, newer], { cap: 4 }).admit, []);
   const gone = main({ app_id: 10, admitted: true, alive: false, withinDeadline: false });
   assert.deepEqual(checksQueue.planAdmission([gone, newer], { cap: 4 }).admit, [newer.run_id]);
+  // So does a stopped run whose Pods were not known to have ended
+  // (main-watch.js watchVerdict lingers its row), until its Jobs' deadline.
+  const lingering = main({ app_id: 10, admitted: true, lingering: true, withinDeadline: true });
+  assert.deepEqual(checksQueue.planAdmission([lingering, newer], { cap: 4 }).admit, []);
+  const pastIt = main({ app_id: 10, admitted: true, lingering: true, withinDeadline: false });
+  assert.deepEqual(checksQueue.planAdmission([pastIt, newer], { cap: 4 }).admit, [newer.run_id]);
 });
 
 test('the pilot lends one slot to the first waiting proposal while extra main-watch already holds a slot', () => {

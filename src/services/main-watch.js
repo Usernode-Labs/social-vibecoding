@@ -359,9 +359,17 @@ async function takeSlot(config, pool, app, mergeSha, { onRunId = null, signal = 
   if (onRunId) await onRunId(runId);
   const stopHeartbeat = checkRuns.startHeartbeat(pool, runId);
   const release = async () => { stopHeartbeat(); await checkRuns.finish(pool, runId); };
-  const slot = await checksQueue.waitForSlot(pool, {
-    runId, signal, stillWanted: () => stillTheMerge(pool, app.id, mergeSha),
-  });
+  let slot;
+  try {
+    slot = await checksQueue.waitForSlot(pool, {
+      runId, signal, stillWanted: () => stillTheMerge(pool, app.id, mergeSha),
+    });
+  } catch (err) {
+    // Aborted while waiting: the row goes, or one app's next run would wait
+    // behind a run that never starts.
+    await release().catch(() => {});
+    throw err;
+  }
   if (slot.outcome === 'superseded') {
     await release();
     log.info('main-watch', 'Left the checks queue: a newer merge took the row', {
@@ -372,7 +380,9 @@ async function takeSlot(config, pool, app, mergeSha, { onRunId = null, signal = 
   if (slot.waitedMs >= checksQueue.POLL_MS) {
     log.info('main-watch', 'Checks slot granted', { appId: app.id, sha: mergeSha, waitedMs: slot.waitedMs });
   }
-  return { superseded: false, runId, release };
+  // `keep()`: a run whose Jobs may still be on the cluster leaves its row
+  // counted until their deadline (check-runs.linger), heartbeat stopped.
+  return { superseded: false, runId, release, keep: stopHeartbeat };
 }
 
 // ── A run whose verdict nobody reads ─────────────────────────────────────
@@ -500,6 +510,7 @@ function watchVerdict(config, pool, app, { sha, phase = null, runId, everyMs = s
   let stopped = null;
   let stopping = null;
   let runner = null;
+  let lingering = false;
   const stop = async (unread) => {
     const { rows: [mine] } = await pool.query(
       'UPDATE check_runs SET heartbeat_at = NOW() WHERE run_id = $1 AND owner = $2 RETURNING run_id', [runId, checkRuns.selfOwner()]);
@@ -530,10 +541,17 @@ function watchVerdict(config, pool, app, { sha, phase = null, runId, everyMs = s
     try {
       await kubernetes.cancelPreviewChecks(config, mainSessionId(app), runId);
     } catch (err) {
-      log.warn('main-watch', 'A stopped check of main did not end within a minute; freeing its slot regardless', {
+      // Not known to have ended: its row stays counted, holding the app's
+      // turn, until its Jobs' deadline (check-runs.linger, checks-queue.js
+      // `lingering`), and its Jobs are deleted in the background.
+      log.warn('main-watch', 'A stopped check of main did not end within a minute; its slot is held until its Jobs\' deadline', {
         appId: app.id, runId, err: err.message,
       });
       await kubernetes.deleteRunCheckJobs(config, { sessionId: mainSessionId(app), previewRunId: runId }).catch(() => {});
+      if (await checkRuns.linger(pool, runId)) {
+        lingering = true;
+        return;
+      }
     }
     await pool.query('DELETE FROM check_runs WHERE run_id = $1 AND owner = $2', [runId, checkRuns.selfOwner()]);
     checksQueue.slotFreed();
@@ -561,6 +579,8 @@ function watchVerdict(config, pool, app, { sha, phase = null, runId, everyMs = s
     follow: (promise) => { runner = promise; },
     stopped: () => !!stopped,
     drained: () => (stopping ? stopping.catch(() => {}) : Promise.resolve()),
+    // The stop left the run's row counted until its Jobs' deadline.
+    lingering: () => lingering,
     end: () => { ended = true; clearInterval(timer); },
   };
 }
@@ -629,7 +649,8 @@ async function runSuite(config, pool, app, parsed, mergeSha, { adopt = null, onR
     watch?.end();
     // A run giving way holds its slot until its Pods have stopped.
     await watch?.drained();
-    if (slot) await slot.release().catch(() => {});
+    if (slot && watch?.lingering()) slot.keep();
+    else if (slot) await slot.release().catch(() => {});
     // The test-durations baseline, read at the merge commit: past a tenth of
     // the test files with no entry or a placeholder, one low-priority request
     // asks for a refresh. Never a failure, never a pause, and never throws.

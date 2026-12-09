@@ -454,6 +454,7 @@ function watchPool({ tip = SHA, newerGreen = false, newerWaiting = false, held =
         || /UPDATE check_runs SET heartbeat_at = NOW\(\) WHERE run_id = \$1 AND owner = \$2 RETURNING run_id/.test(sql)) {
         return held ? { rows: [{ run_id: params[0] }], rowCount: 1 } : { rows: [], rowCount: 0 };
       }
+      if (/'\{"settled": true\}'/.test(sql)) return { rows: [], rowCount: 1 };
       return { rows: [], rowCount: 0 };
     },
   };
@@ -790,4 +791,38 @@ test('parseRepo: the rules\' one parser, the ssh form, a trailing slash and the 
   // A stored address on Homeroom's git host parses the same way.
   assert.deepEqual(parseRepo('https://git.onhomeroom.com/apps/shop'), { owner: 'apps', repo: 'shop' });
   for (const notOne of ['https://github.com/acme', 'not a url', '', null]) assert.equal(parseRepo(notOne), null, String(notOne));
+});
+
+test('runMainSuite: a stopped run whose Pods are not known to have ended keeps its row counted until their deadline', async (t) => {
+  const { enqueued, deleted } = watching(t);
+  // Its foreground cancel fails (a timeout, an API error).
+  t.mock.method(kubernetes, 'cancelPreviewChecks', async () => { throw new Error('Preview checks still stopping: sv-unit-suite-smain-12-x'); });
+  const pool = watchPool({ tip: NEWER, newerWaiting: true });
+  const suite = slowSuite(10_000);
+  try {
+    const out = await mainWatch.runMainSuite(KUBE, pool, { app: APP, sha: SHA, phase: 'first' });
+    assert.equal(out.state, 'superseded');
+    const runId = enqueued[0].runId;
+    assert.deepEqual(deleted, [{ sessionId: 'main-12', previewRunId: runId }], 'its Jobs deleted in the background');
+    assert.ok(pool.calls.some((c) => /SET manifest = manifest \|\| '\{"settled": true\}'::jsonb WHERE run_id = \$1/.test(c.sql) && c.params[0] === runId),
+      'its row lingers (check-runs.linger): it holds the app\'s turn until its Jobs\' deadline');
+    assert.ok(!pool.calls.some((c) => /^DELETE FROM check_runs WHERE run_id = \$1/.test(c.sql) && c.params[0] === runId),
+      'and is not deleted, by the stop or by the run\'s own release');
+  } finally { suite.restore(); }
+});
+
+test('runMainSuite: a run aborted while it waits for its slot gives its row back', async (t) => {
+  t.mock.method(checksQueue, 'isEnabled', () => true);
+  const enqueued = [];
+  t.mock.method(checksQueue, 'enqueue', async (pool, row) => { enqueued.push(row); return { position: 1 }; });
+  t.mock.method(checksQueue, 'waitForSlot', async () => { throw new Error('the work item\'s lease was lost'); });
+  const pool = fakePool();
+  const suite = stubSuite(async () => pass);
+  try {
+    const out = await mainWatch.runMainSuite(KUBE, pool, { app: APP, sha: SHA });
+    assert.equal(out.state, 'error', 'a run that could not happen');
+    assert.equal(suite.calls.length, 0);
+    assert.ok(pool.calls.some((c) => /DELETE FROM check_runs WHERE run_id = \$1/.test(c.sql) && c.params[0] === enqueued[0].runId),
+      'its row goes, or the app\'s next run would wait behind a run that never starts');
+  } finally { suite.restore(); }
 });
