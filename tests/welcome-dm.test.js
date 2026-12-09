@@ -3,7 +3,8 @@
 // Welcome messages (#admin/welcome-dm): the parts that need no database.
 // The trigger, the sweep and the routes run against real PostgreSQL in
 // tests/welcome-dm-postgres.test.js; this pins the rendering helpers, the
-// console card, and every place a new section has to be registered.
+// console card and its declared check. Every place a new section has to be
+// registered is tests/admin-section-registry-contract.test.js.
 //
 // Run with: node --test tests/welcome-dm.test.js
 
@@ -76,15 +77,10 @@ test('the sweep is a scheduled job of the workflow, and the write is for full ad
   assert.match(schema, /COMMENT ON TABLE welcome_dm_queue IS 'staging:private';/);
 });
 
-test('the section is registered everywhere a console section has to be', () => {
-  const consoleJs = read('frontend/src/features/admin/admin-console.js');
-  assert.match(consoleJs, /\{ key: 'welcome-dm', label: 'Welcome messages', group: 'People' \}/);
-  assert.match(consoleJs, /'welcome-dm': 'AdminWelcomeDm'/);
-  assert.match(consoleJs, /'welcome-dm': '<svg/, 'the nav entry has an icon like its neighbours');
-  assert.match(read('frontend/src/features/admin/sections.ts'), /import '\.\/admin-welcome-dm\.tsx';/);
-  const audit = read('scripts/audit-react-ownership.mjs');
-  assert.match(audit, /\{ sel: '#admin-section-content', when: '#admin\/welcome-dm' \}/);
-  assert.match(audit, /'#admin\/welcome-dm'/);
+// Its registration everywhere a console section has to be (SECTIONS,
+// SECTION_MODULES, the icon, the barrel, the ownership audit) is pinned with
+// every other section's in tests/admin-section-registry-contract.test.js.
+test('one declared check covers the section', () => {
   const dapp = JSON.parse(read('dapp.json'));
   const declared = dapp.tests.filter((t) => t.path === '/#admin/welcome-dm');
   assert.equal(declared.length, 1, 'one declared check covers the section');
