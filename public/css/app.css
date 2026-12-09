@@ -3021,6 +3021,10 @@ html.dark[data-contrast="more"] .dark\:border-zinc-800 { border-color: #48484a; 
   --un-navbar-bg: rgba(11, 11, 12, 0.78);
   --un-zoom-bg: var(--bg-primary);
 }
+/* A GROUPED CARD STANDS OFF A DARK SHEET (screen review, 9 Dec 2026). In the dark the group and the sheet were
+   both #1c1c1e, so the edit-profile popup's fields had no card at all. Inside a kit sheet or modal the group is
+   one step lighter, as the light's tinted card is on its white sheet. */
+.dark :is(.un-modal, .un-sheet) { --un-group-bg: #2c2c2e; }
 
 /* Full-screen modal roots whose card is currently riding inside a kit
    presentModal (see frontend/src/lib/static-modal.ts): the legacy fixed
@@ -10648,6 +10652,8 @@ html:root.dark {
   --wip-btn-sticker-line: var(--dark-cream-ink);
   --wip-btn-link-ink: var(--dark-cream-ink);
   --wip-btn-link-off: #71717a;
+  --wip-btn-1-off-bg: rgb(255 254 234 / 0.1);           /* a disabled level 1: a cream tint, not the sun at --wip-btn-off */
+  --wip-btn-1-off-ink: rgb(255 254 234 / 0.5);
 }
 html:root :is(button, a, label, summary, [role="button"]):where(.bg-violet-600, .wip-cta, .rf-go, .rf-end-btn, .rf-desc-go, .gc-vote-btn-primary, .bg-red-500\/10, .bg-red-600, .border.border-red-400, .border:is(.text-red-500, .text-red-600, .text-red-700), :is(.bg-zinc-100, .bg-zinc-200, .bg-white.shadow-sm, .border.border-zinc-300):is(.rounded, .rounded-md, .rounded-lg, .rounded-xl, .rounded-full)):where(:not(.ui-lrow, .ui-plain, [role="radio"], [role="switch"], [role="tab"], [role="option"], [role="menuitem"], #platform-tabs *, #admin-screen *, .wip-fold-pill, .wip-head-more, .one-btn, .one-chip, .one-fab, .one-disc, .one-link, .one-tag)) {
   border: 1px solid var(--wip-btn-line);
@@ -10681,6 +10687,15 @@ html:root :is(button, a, label, summary, [role="button"]):is(.bg-violet-600, .wi
   color: var(--wip-btn-1-ink);
 }
 html:root :is(button, a, label, summary, [role="button"]):is(.bg-violet-600, .wip-cta, .rf-go, .rf-end-btn-go, .gc-vote-btn-primary):where(:not(.ui-lrow, .ui-plain, [role="radio"], [role="switch"], [role="tab"], [role="option"], [role="menuitem"], #platform-tabs *, #admin-screen *, .wip-fold-pill, .wip-head-more, .one-btn, .one-chip, .one-fab, .one-disc, .one-link, .one-tag)):hover:not(:disabled, [aria-disabled="true"]) { background: var(--wip-btn-1-hover); filter: none; }
+/* A DISABLED LEVEL 1 IS NOT THE SUN IN THE DARK (screen review, 9 Dec 2026): the sun at --wip-btn-off is a solid
+   gold on the dark card, and Save in the edit-profile popup read as pressable. It is a flat cream tint with dimmed
+   words there, as the light's pale sun reads. */
+html:root.dark :is(button, a, label, summary, [role="button"]):is(.bg-violet-600, .wip-cta, .rf-go, .rf-end-btn-go, .gc-vote-btn-primary):where(:not(.ui-lrow, .ui-plain, [role="radio"], [role="switch"], [role="tab"], [role="option"], [role="menuitem"], #platform-tabs *, #admin-screen *, .wip-fold-pill, .wip-head-more, .one-btn, .one-chip, .one-fab, .one-disc, .one-link, .one-tag)):is(:disabled, [aria-disabled="true"]) {
+  border-color: transparent;
+  background: var(--wip-btn-1-off-bg);
+  color: var(--wip-btn-1-off-ink);
+  opacity: 1;
+}
 /* Level 2 is flat. A secondary in red words is the destructive level's (below), so it is left out here: this
    rule's class pair outranks that one's. */
 html:root :is(button, a, label, summary, [role="button"]):is(:is(.bg-zinc-100, .bg-zinc-200, .bg-white.shadow-sm, .border.border-zinc-300):is(.rounded, .rounded-md, .rounded-lg, .rounded-xl, .rounded-full), .rf-desc-go, .rf-end-btn:not(.rf-end-btn-go)):where(:not(.ui-lrow, .ui-plain, [role="radio"], [role="switch"], [role="tab"], [role="option"], [role="menuitem"], #platform-tabs *, #admin-screen *, .wip-fold-pill, .wip-head-more, .one-btn, .one-chip, .one-fab, .one-disc, .one-link, .one-tag, .text-red-500, .text-red-600, .text-red-700)) {
@@ -34758,6 +34773,14 @@ html:root #dev-workshop .dev-ws[data-ws-tab="status"] > .dev-ws-tabbody [data-ws
    in the title card is put away and the card starts at its tile. Wherever the bar has no disc (a desktop, a card
    opened from Messages) the chip stays, a flat disc in the card. */
 html:root body:has(#platform-header [data-nav-drawer-back]) #dev-topic-thread .dev-request > .dev-request-back { display: none; }
+/* ONE BACK WHERE THE DRAWER LENDS ITS DISC (screen review, 9 Dec 2026). Homeroom bot's New chat borrows Messages'
+   drawer disc on a phone (features/ai/new-chat-bar.ts) while the bot tab's own arrow to Communities stays in the
+   slot (App._BACK_SLOT 'ai-screen'): the disc is the way back from there, so the slot's arrow steps aside. */
+html:root #platform-header .platform-header-left:has(> [data-nav-drawer-back]) > #back-btn { display: none; }
+/* The charter's and the plan's own disc goes to the Hub, as the bar's drawer disc beside it does, so it is put away
+   as All items' is; the charter's head held nothing else, so the head goes with it. */
+html:root body:has(#platform-header [data-nav-drawer-back]) .dev-ws-planhead > [data-ws-page-back] { display: none; }
+html:root body:has(#platform-header [data-nav-drawer-back]) .dev-ws-planhead:not(:has(> :not([data-ws-page-back]))) { display: none; }
 html:root body:has(#platform-header [data-nav-drawer-back]) #dev-topic-thread .dev-request:has(.dev-thread-card) .dev-request-bar .messages-thread-header { padding-inline-start: 16px; }
 html:root #dev-topic-thread#dev-topic-thread .dev-request:has(.dev-thread-card) > .dev-request-back .dev-topic-back {
   background: var(--one-surface);
@@ -38203,6 +38226,13 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
     --h-bar-ink-3: rgb(255 254 234 / 0.66);
     --h-bar-edge: 0 1px 0 rgb(0 0 0 / 0.4);
     --h-field-bg: rgb(255 254 234 / 0.08);
+  }
+  /* THE BACK DISC KEEPS ITS OWN INK ON THE BAR (screen review, 9 Dec 2026). The bar points `--one-ink` at
+     its white ink, and the desktop back disc is drawn in `--one-surface` with `--one-ink` as its chevron, so
+     in the light it was a white circle with no arrow. The disc is white there, so its chevron is the phone
+     disc's dark ink; in the dark the disc is the dark card and the bar's cream ink still reads on it. */
+  html:root:not(.dark):is(:not([data-app-tone]), [data-project-color]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header #back-btn {
+    color: var(--one-back-ink);
   }
   /* The bar: blue from edge to edge, over the menu. */
   html:root:is(:not([data-app-tone]), [data-project-color]) body:has(> #platform-tabs:not(.hidden):not(.platform-tabs-route-hidden)):not(:has(#admin-screen:not(.hidden))) #platform-header {
