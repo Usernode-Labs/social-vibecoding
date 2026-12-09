@@ -97,7 +97,10 @@ function makeAppView(fetchImpl, { stubSwap = true, uiTelemetry = null } = {}) {
   legacyScript(SRC, '\n;globalThis.__AppView = AppView;').runInContext(sandbox);
   const AppView = sandbox.__AppView;
   AppView.appData = { slug: 'usernode-2d5619', self_hosted: true };
-  AppView._tokenFresh = { slug: AppView.appData.slug, token: 'test-token', at: Date.now() };
+  // A preview is framed with a preview identity (`preview=1`), cached in
+  // its own slot, never the app's own (src/services/platform-jwt.js,
+  // "Preview identities").
+  AppView._previewTokenFresh = { slug: AppView.appData.slug, token: 'test-token', at: Date.now() };
   // Spy on swapToStaging — the terminal "open the iframe" step. We don't want
   // its real readiness machinery, just to know it was called and with what.
   const swaps = [];
@@ -538,25 +541,38 @@ const readyResponse = () => ({ ok: true, json: async () => ({ status: 'ready', v
 function authHarness(fetchImpl) {
   const h = makeAppView(fetchImpl, { stubSwap: false });
   h.AppView._tokenFresh = null;
+  h.AppView._previewTokenFresh = null;
   return h;
 }
 
-test('#1993 preview joins a delayed initial mint and never navigates without its token', async () => {
+const PREVIEW_MINT = '/api/iframe-token?app=usernode-2d5619&preview=1';
+
+// The app's own identity is good on the production app; a preview runs
+// unvoted code that reads its token. So a preview never joins the app's own
+// mint (the Dev tab's): it asks for a preview identity of its own, beside the
+// server's answer, and never navigates without it.
+test('#1993 preview mints its own preview identity beside the ensure, never joining the app’s, and never navigates without it', async () => {
   const response = deferred();
-  let mints = 0;
+  const asked = [];
   const { AppView, dom } = authHarness(async (url) => {
-    if (url.includes('/iframe-token')) { mints++; return response.promise; }
+    if (url.includes('/iframe-token')) {
+      asked.push(url);
+      return url.includes('preview=1') ? response.promise : tokenResponse('app-own-token');
+    }
     return readyResponse();
   });
   const initial = AppView.refreshToken('usernode-2d5619');
   const opening = AppView.ensureStaging(7, null, null, {});
   await tick();
-  assert.equal(mints, 1, 'joins the in-flight request started by Dev navigation');
+  assert.deepEqual(asked, ['/api/iframe-token?app=usernode-2d5619', PREVIEW_MINT],
+    'the app’s own mint and the preview’s, apart');
   assert.equal(dom.els['staging-iframe'].src, '', 'no tokenless navigation');
   assert.match(dom.els['staging-loader-title'].textContent, /signing in/i);
-  response.resolve(tokenResponse('joined-token'));
+  response.resolve(tokenResponse('preview-token'));
   await Promise.all([initial, opening]);
-  assert.equal(dom.els['staging-iframe'].src, 'https://live.example/?demo=1&token=joined-token&un-theme=light');
+  assert.equal(asked.length, 2, 'the open joined the preview mint it started beside the ensure');
+  assert.equal(dom.els['staging-iframe'].src, 'https://live.example/?demo=1&token=preview-token&un-theme=light');
+  assert.equal(AppView.iframeToken, 'app-own-token', 'the app’s own identity stays the app frame’s');
 });
 
 test('#1993 failed token request exposes a retry that obtains a new token', async () => {
@@ -603,10 +619,10 @@ test('#1993 read-only previews verify without requesting a rebuild', async () =>
   });
   AppView.appData.can_collaborate = false;
   await AppView.ensureStaging(7, 'https://live.example', null, {});
-  assert.deepEqual(calls, [
+  assert.deepEqual([...calls].sort(), [
+    PREVIEW_MINT,
     '/api/sessions/7/preview-status',
-    '/api/iframe-token?app=usernode-2d5619',
-  ]);
+  ], 'a status read and the preview identity, asked for side by side; no rebuild');
   assert.equal(dom.els['staging-iframe'].src, 'https://live.example/?demo=1&token=reader-token&un-theme=light');
 });
 
@@ -626,7 +642,7 @@ test('#1993 rebuild completion acquires authentication before navigating', async
   assert.equal(dom.els['staging-iframe'].src, '');
   await AppView.onStagingRebuildResult(7, { url: 'https://rebuilt.example' });
   assert.equal(dom.els['staging-iframe'].src, 'https://rebuilt.example/?demo=1&token=rebuilt-token&un-theme=light');
-  assert.ok(calls.includes('/api/iframe-token?app=usernode-2d5619'));
+  assert.ok(calls.includes(PREVIEW_MINT));
 });
 
 for (const action of ['close', 'switch app', 'new preview']) {
@@ -669,10 +685,12 @@ test('#1993 ignores another app’s cached token and an expired fresh-cache entr
     { slug: 'usernode-2d5619', at: Date.now() - 61_000 },
   ]) {
     const h = authHarness(async (url) => {
-      assert.equal(url, '/api/iframe-token?app=usernode-2d5619');
+      assert.equal(url, PREVIEW_MINT);
       return tokenResponse('correct-token');
     });
-    h.AppView._tokenFresh = { ...cached, token: 'wrong-token' };
+    h.AppView._previewTokenFresh = { ...cached, token: 'wrong-token' };
+    // The app's own identity, fresh, is never the preview's either.
+    h.AppView._tokenFresh = { slug: 'usernode-2d5619', at: Date.now(), token: 'wrong-token' };
     h.AppView.iframeToken = 'wrong-token';
     h.AppView.iframeTokenSlug = 'other-app';
     await h.AppView.swapToStaging('https://live.example', null, { verified: true });

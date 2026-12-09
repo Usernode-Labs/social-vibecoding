@@ -155,7 +155,7 @@ interface LegacyWindow {
     lastSessionFailure?(): NativeSessionFailureRecord | null;
   };
   AppView?: {
-    _mintToken?(slug: string): Promise<string | null>;
+    _mintToken?(slug: string, opts?: { preview?: boolean }): Promise<string | null>;
     mountViewerCover?(
       viewer: Element,
       frame: Element | null,

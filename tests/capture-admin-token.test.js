@@ -51,10 +51,11 @@ test('mintCaptureToken signs the iframe-token payload shape', () => {
   assert.equal(decoded.id, 8);
   assert.equal(decoded.username, 'usernode-capture-admin');
   assert.equal(decoded.usernode_pubkey, null);
-  // Same authority and purpose as a live iframe token — the capture
-  // browser hits the staging container through the ordinary token path.
+  // Same authority and purpose as a preview's iframe token: the capture
+  // browser hits a preview-kind container through the ordinary token path,
+  // with a preview identity (src/services/platform-jwt.js, "Preview identities").
   assert.equal(decoded.pur, 'iframe');
-  assert.equal(decoded.env, 'production');
+  assert.equal(decoded.env, 'preview');
   assert.equal(decoded.iss, 'usernode');
   assert.deepEqual(decoded.aud, `usernode:app:${APP_ID}`);
   // Short-lived: a capture run is minutes, so the token is 15m, not 1h.
@@ -166,5 +167,25 @@ test('visuals.js signs test URLs with testsToken and screenshots with screenshot
 test('Homeroom capture identities work in previews and are refused at production consumers', () => {
   const token = mintCaptureToken(ADMIN_USER, APP_ID, { previewOnly: true });
   assert.equal(platformJwt.verifyAppIdentityToken(token, { appId: APP_ID, allowPreview: true }).env, 'preview');
-  assert.throws(() => platformJwt.verifyAppIdentityToken(token, { appId: APP_ID, allowPreview: false }), /preview identity/);
+  assert.throws(() => platformJwt.verifyAppIdentityToken(token, { appId: APP_ID, allowPreview: false }), /invalid signature/);
+});
+
+// Every capture visits a preview-kind container, which runs unvoted code and
+// holds the preview key, so every capture token is a preview identity: the
+// production app's own container refuses it. The one capture that visits the
+// production app, the legacy "before" shot, gets a production identity of its
+// own, used for that address only.
+test('an authored app’s capture token is a preview identity; only the before shot’s is a production one', () => {
+  const jwt = require('jsonwebtoken');
+  const prodPem = process.env.IFRAME_JWT_PUBLIC_KEY.replace(/\\n/g, '\n');
+  const capture = mintCaptureToken(CAPTURE_USER, APP_ID);
+  assert.throws(() => jwt.verify(capture, prodPem), /invalid signature/, 'the production container refuses it');
+  assert.equal(jwt.verify(capture, platformJwt.previewPublicKeyPem()).username, 'usernode-capture', 'a preview signs it in');
+  const before = mintCaptureToken(CAPTURE_USER, APP_ID, { production: true });
+  assert.equal(platformJwt.verifyAppIdentityToken(before, { appId: APP_ID }).env, 'production');
+  assert.throws(() => mintCaptureToken(CAPTURE_USER, APP_ID, { previewOnly: true, production: true }), /no production identity/);
+  // Wired that way: the preview side gets the preview identity, the prod side its own.
+  const src = read('src/services/visuals.js');
+  assert.match(src, /beforeUrl = withToken\(`\$\{prodOrigin\}\$\{visitPath\}`, prodCaptureToken\)/);
+  assert.match(src, /prodCaptureToken = mintCaptureToken\(captureUser, app\.id, \{ production: true \}\)/);
 });

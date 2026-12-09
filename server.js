@@ -995,6 +995,13 @@ app.get('/api/iframe-token', async (req, res) => {
   if (!slug) {
     return res.status(400).json({ error: 'app query parameter is required' });
   }
+  // `preview=1`: the identity is for a PREVIEW of the app (the shell's
+  // preview frame and its door, a live draft's reload). A preview runs code
+  // nobody has voted on and that code reads its token, so it gets a preview
+  // identity, signed with the preview key: the production app and the gate
+  // at its production address refuse it (platform-jwt.js, "Preview
+  // identities: a key of their own").
+  const forPreview = req.query.preview === '1';
 
   const pool = getPool(config);
   let appRow;
@@ -1070,7 +1077,7 @@ app.get('/api/iframe-token', async (req, res) => {
       // The platform itself is entered through cookies in production; its
       // app identity is only for the sanitized preview. Nested identities
       // minted by a preview also stay preview-only.
-      environment: appRow.slug === config.selfAppSlug || process.env.USERNODE_ENV === 'staging'
+      environment: forPreview || appRow.slug === config.selfAppSlug || process.env.USERNODE_ENV === 'staging'
         ? 'preview' : 'production',
     });
   } catch (err) {

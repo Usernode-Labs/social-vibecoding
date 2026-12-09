@@ -479,11 +479,21 @@ test('canonical platform preview tokens cannot fetch production directory data',
 });
 
 
-test('marked preview identities cannot read the production directory through either auth path', async () => {
+// A preview's viewer carries a preview identity, signed with the preview key
+// (src/services/platform-jwt.js, "Preview identities"), and a preview holds no
+// app token: the user-token-only path is a preview's (#1213), so it takes one,
+// as it took the production identity previews were framed with before. With
+// an app token (a production container's call), production identities only.
+test('a preview identity reads the directory through the preview’s path only, never beside an app token', async () => {
+  state.users = [user(42, 'alice')];
   const userToken = platformJwt.signAppIdentityToken({ appId: APP_A_ID, user: { id: 7, username: 'tester' }, environment: 'preview' });
-  for (const token of [APP_A_TOKEN, null]) {
-    const result = await lookup({ token, userToken, qs: '?username=alice' });
-    assert.equal(result.status, 401);
-    assert.equal(result.body.code, 'bad_user_token');
-  }
+  const viaApp = await lookup({ token: APP_A_TOKEN, userToken, qs: '?username=alice' });
+  assert.equal(viaApp.status, 401);
+  assert.equal(viaApp.body.code, 'bad_user_token');
+  const viaPreview = await lookup({ token: null, userToken, qs: '?username=alice' });
+  assert.equal(viaPreview.status, 200);
+  assert.equal(viaPreview.body.user.username, 'alice');
+  // Still bound to the app it was minted for.
+  const other = platformJwt.signAppIdentityToken({ appId: APP_A_ID + 1000, user: { id: 7, username: 'tester' }, environment: 'preview' });
+  assert.equal((await lookup({ token: null, userToken: other, qs: '?username=alice' })).status, 401);
 });

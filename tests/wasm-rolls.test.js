@@ -489,6 +489,33 @@ test("production's runners are written with the image marked ready, never the bu
   assert.equal(imageOf(cluster.kinds.Deployment.get(previews.RUNNER_NAME)), IMG_NEW);
 }));
 
+// The previews' runners run code nobody has voted on, so their Secret holds
+// the preview key's public half, as a preview's container does, and
+// production's keeps production's. A runner reads its Secret at start, so
+// the previews' pod template names the key it was given: a new key rolls
+// the previews' runners and no others.
+test("the previews' runners get the preview key and roll when it changes; production's keep production's key and no such mark", (t) => {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', {
+    modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+  });
+  return withEnv({ ...ON_ENV, IFRAME_JWT_PRIVATE_KEY: privateKey, IFRAME_JWT_PUBLIC_KEY: publicKey }, async () => {
+    t.after(() => { kubernetes._setClientsForTest(null); kubernetes._resetWasmBackendsForTest(); });
+    const platformJwt = require('../src/services/platform-jwt');
+    const previewPem = platformJwt.previewPublicKeyPem();
+    assert.notEqual(previewPem.trim(), publicKey.trim());
+    kubernetes._resetWasmBackendsForTest();
+    const cluster = fakeCluster();
+    kubernetes._setClientsForTest(cluster.clients);
+    await kubernetes.ensureWasmBackends(ON, { pool: rollDb().pool });
+
+    assert.equal(cluster.kinds.Secret.get('usernode-wasm-keys').stringData['identity-pubkey'], previewPem);
+    assert.equal(cluster.kinds.Secret.get('usernode-wasm-prod-keys').stringData['identity-pubkey'], publicKey);
+    const mark = (name) => cluster.kinds.Deployment.get(name).spec.template.metadata.annotations?.['social.usernode.io/identity-key'];
+    assert.equal(mark(previews.RUNNER_NAME), crypto.createHash('sha256').update(previewPem).digest('hex').slice(0, 16));
+    assert.equal(mark(production.RUNNER_NAME), undefined, "production's runners never roll for the previews' key");
+  });
+});
+
 test("a process writing production's runners as a roll writes them never puts the old image back: it reads again and decides again", (t) => withEnv(ON_ENV, async () => {
   t.after(() => { kubernetes._setClientsForTest(null); kubernetes._resetWasmBackendsForTest(); });
   const db = rollDb();
