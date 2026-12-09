@@ -24,6 +24,24 @@ test('image runtime policy rejects vulnerable patches and unreviewed major migra
   }
 });
 
+test('runtime images that never run npm remove it, and its tar 7, after installing (#7541)', () => {
+  const removal = 'rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx';
+  for (const file of ['Dockerfile', 'Dockerfile.kubernetes', 'capture/Dockerfile', 'src/services/template.js']) {
+    const source = fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+    const stage = source.slice(source.lastIndexOf('\nFROM '));
+    const runtime = stage.slice(0, stage.indexOf('CMD [') + 40).split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+    const at = runtime.indexOf(removal);
+    assert.ok(at > 0, `${file}: the runtime stage removes npm`);
+    assert.equal(runtime.indexOf(removal, at + 1), -1, file);
+    // Nothing after the removal may need npm or npx.
+    assert.doesNotMatch(runtime.slice(at + removal.length), /\bnpm |\bnpx /, file);
+    assert.match(runtime, /CMD \["node", /, `${file}: the container starts node, not npm`);
+  }
+  // The worker runs npm for every proposal's unit suite, so it keeps npm.
+  const worker = fs.readFileSync(path.join(__dirname, '..', 'worker/Dockerfile'), 'utf8');
+  assert.doesNotMatch(worker, /rm -rf \/usr\/local\/lib\/node_modules\/npm /);
+});
+
 test('security exceptions are exact, scoped to one advisory, and expire', () => {
   const now = Date.parse('2026-10-23');
   assert.equal(excepted('zod', '3.25.76', ['GHSA-mrhx-c7xc-m3w5'], now), true);
