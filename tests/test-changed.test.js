@@ -227,6 +227,16 @@ test('a new test file with no baseline entry is reported; one with an entry, a n
     'an unreadable baseline counts as missing every entry');
 });
 
+test('an entry or override for a file that is not a test file is reported, whatever changed; a missing one is not', () => {
+  const current = ['tests/known.test.js', 'tests/renamed-to.test.js'];
+  assert.deepEqual(tc.staleBaselineEntries(current, {
+    files: { 'tests/known.test.js': [1, 1], 'tests/renamed-from.test.js': [1, 1] },
+    overrides: { 'tests/deleted.test.js': { cores: 2, why: 'x' } },
+  }), ['tests/deleted.test.js', 'tests/renamed-from.test.js']);
+  assert.deepEqual(tc.staleBaselineEntries(current, null), [], 'an unreadable baseline names nothing');
+  assert.deepEqual(tc.staleBaselineEntries(), [], 'this tree\'s baseline names only test files');
+});
+
 test('--list names a new test file with no baseline entry and fails; one that has an entry passes', () => {
   const added = `tests/zz-no-baseline-${process.pid}-${Date.now()}.test.js`;
   const file = path.join(root, added);

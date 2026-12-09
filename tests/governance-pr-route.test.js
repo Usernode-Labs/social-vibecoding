@@ -3,6 +3,12 @@
 // settings. Mirrors tests/visibility-pr-route.test.js (express +
 // mocked pool + stubbed GitHub service).
 //
+// The gates all three settings-PR routes share (403 for a non-creator
+// non-admin, 503 with GitHub disabled, 400 with no repo_url, and a full
+// admin proposing on an app they did not create) run once per route in
+// tests/pr-route-contract.test.js; this file keeps what is particular
+// to this route.
+//
 // Run with: node --test tests/governance-pr-route.test.js
 
 const { test } = require('node:test');
@@ -148,28 +154,10 @@ test('invalid values are rejected with 400', async () => {
   assert.equal(res.status, 400);
 });
 
-test('non-creator non-admin gets 403', async () => {
-  currentUser = { id: 99, username: 'rando', isAdmin: false };
-  const res = await propose({ approverPolicy: 'invited', approvalsRequired: 1 });
-  assert.equal(res.status, 403);
-});
-
 test('same-as-current settings are a 400', async () => {
   const res = await propose({ approverPolicy: 'anyone', approvalsRequired: null });
   assert.equal(res.status, 400);
   assert.match((await res.json()).error, /already has those approval settings/);
-});
-
-test('GitHub disabled means 503', async () => {
-  ghEnabled = false;
-  const res = await propose({ approverPolicy: 'invited', approvalsRequired: 1 });
-  assert.equal(res.status, 503);
-});
-
-test('no repo_url means 400', async () => {
-  appRow.repo_url = null;
-  const res = await propose({ approverPolicy: 'invited', approvalsRequired: 1 });
-  assert.equal(res.status, 400);
 });
 
 test('an open governance PR dedupes to 409 with a pointer at it', async () => {
@@ -237,14 +225,6 @@ test('the self-hosted platform app is ALLOWED (unlike visibility-pr)', async () 
   assert.equal(res.status, 201);
   const pr = ghCalls.find((c) => c.op === 'pr');
   assert.match(pr.title, /invited approvers/);
-});
-
-test('admins can propose on apps they did not create', async () => {
-  currentUser = { id: 50, username: 'boss', isAdmin: true, canAdminWrite: true };
-  const res = await propose({ approverPolicy: 'invited', approvalsRequired: 2 });
-  assert.equal(res.status, 201);
-  const pr = ghCalls.find((c) => c.op === 'pr');
-  assert.match(pr.title, /at least 2 approvals/);
 });
 
 // ── initialApprovers: invites sent alongside the switch to 'invited' ─────

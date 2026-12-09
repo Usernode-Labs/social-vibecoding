@@ -127,9 +127,8 @@ test('a carried item waits a moment for its new chat, and is taken once', () => 
   carry.carryToNewChat(item, null, 1000);
   carry.carryToNewChat(null);
   assert.equal(carry.takeCarried(1000), null, 'taken back');
-  // 24 Nov 2026: a project's Workshop box carries its words and the start it
-  // chose (../frontend/src/features/dev-board/workshop/front-page.tsx), the
-  // same way and for the same moment, and no item.
+  // 24 Nov 2026: words and a start are carried the same way and for the
+  // same moment, and no item.
   carry.carryWordsToNewChat('Make the start button bigger', null, 1000);
   assert.deepEqual(carry.takeCarried(1000), { object: null, placeholder: null, words: 'Make the start button bigger', start: null, send: false, project: null });
   carry.carryWordsToNewChat('', 'fix', 1000);
@@ -154,7 +153,8 @@ test('the new chat takes the carried item: its chip, its prompt, the caret, and 
   assert.match(panel, /<div className="messages-pending-object" data-bot-new-thread-object=\{object\.type\}>/);
   assert.match(panel, /\{pendingObjectLabel\(object, stagedCard\)\}/, 'the chip reads what a sent card reads');
   assert.match(panel, /<button type="button" onClick=\{\(\) => \{ setObject\(null\); setPrompt\(null\); \}\} aria-label=\{t\('messages:composer\.removeSharedItem'\)\}>×<\/button>/);
-  assert.match(panel, /placeholder=\{own \? t\('messages:newThread\.builder\.placeholder'\) : \(object && prompt\) \|\| t\('messages:newThread\.placeholder'\)\}/);
+  // The carried prompt wins over the box's own words, which beside a Workshop list are that place's (9 Dec 2026).
+  assert.match(panel, /placeholder=\{own \? t\('messages:newThread\.builder\.placeholder'\) : \(object && prompt\) \|\| \(workshop \? t\('messages:newThread\.workshop\.placeholder'\) : t\('messages:newThread\.placeholder'\)\)\}/);
   assert.match(panel, /\.\.\.\(object \? \{ object: referenceOf\(object\) \} : \{\}\),/, 'the staged title is never sent');
   assert.match(panel, /if \(takeWords\(preset\) \|\| preset\.object\) toField\(\);/, 'the caret is in the box');
   // The conversation composer keeps its own chip, for an item shared in a chat with people.

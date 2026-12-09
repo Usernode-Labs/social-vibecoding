@@ -5,8 +5,9 @@
 // before/after screenshots (services/mcp-tools.js, routes/bench-studio.js).
 // Admin-only three times over like the benchmark's own tools
 // (tests/mcp-bench-tools.test.js): registered only for a full admin,
-// refused in the handler before any call, and refused by every route
-// (tests/mcp-connector-policy.test.js pins the routes' gates). Everything
+// refused in the handler before any call (both held for every admin-only
+// group by tests/mcp-admin-tools-contract.test.js), and refused by every
+// route (tests/mcp-connector-policy.test.js pins the routes' gates). Everything
 // people or models wrote comes back inside the untrusted envelope, and
 // screenshots come back as images after a caption.
 
@@ -16,17 +17,7 @@ const assert = require('node:assert/strict');
 const tools = require('../src/services/mcp-tools');
 const { READ_SCOPE, WRITE_SCOPE } = require('../src/services/mcp-connect-constants');
 
-const READS = [
-  'get_bench_studio', 'get_bench_studio_run', 'get_bench_reference_order', 'get_bench_gallery',
-  'list_bench_context_packs', 'get_bench_context_pack', 'list_bench_suites', 'get_bench_suite',
-  'list_bench_trials', 'get_bench_trial', 'get_bench_trial_transcript', 'get_homeroom_bot', 'list_recent_shots', 'get_recent_shots',
-  'get_browser_languages',
-];
-const WRITES = [
-  'launch_bench_studio', 'submit_bench_reference', 'rerun_bench_trial', 'cancel_bench_trial', 'keep_bench_trial',
-  'deploy_bench_preview', 'create_bench_context_pack', 'add_bench_task', 'edit_bench_task', 'rate_homeroom_bot_run',
-  'set_homeroom_bot_settings',
-];
+// The tool lists are in tests/mcp-admin-tools-contract.test.js (TARGETS).
 const ADMIN = { id: 1, username: 'evan', isAdmin: true, canAdminWrite: true };
 // A 1x1 PNG.
 const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
@@ -58,57 +49,15 @@ function stubFetch(t, respond) {
 
 const text = (out) => out.content.filter((c) => c.type === 'text').map((c) => c.text).join('\n');
 
-test('only a full admin\'s connector has the studio\'s tools; reads are read-only, writes act', () => {
-  for (const user of [{ id: 2, username: 'ann' }, { id: 3, username: 'viewer', isAdmin: true, canAdminWrite: false }]) {
-    const { specs } = register({ user });
-    for (const name of [...READS, ...WRITES]) assert.ok(!specs.has(name), `${name} is not offered to ${user.username}`);
-    assert.ok(specs.has('list_apps'), 'everything else is as it was');
-  }
+// Who is offered the studio's tools is held with every
+// other admin-only group's in
+// tests/mcp-admin-tools-contract.test.js: offered only to a full admin, reads
+// read-only and writes acting, and every handler refusing before any call.
+test('a launch must name its cap', () => {
   const { specs } = register({ user: { ...ADMIN } });
-  for (const name of READS) {
-    assert.ok(specs.has(name), `${name} is offered to a full admin`);
-    assert.equal(specs.get(name).annotations.readOnlyHint, true, `${name} is a read`);
-    assert.ok(!tools.ACTING_TOOLS.includes(name), `${name} does not act`);
-  }
-  for (const name of WRITES) {
-    assert.ok(specs.has(name), `${name} is offered to a full admin`);
-    assert.equal(specs.get(name).annotations.readOnlyHint, false, `${name} is a write`);
-    assert.ok(tools.ACTING_TOOLS.includes(name), `${name} acts`);
-    assert.match(specs.get(name).description, /^Admin only\./);
-  }
-  // A launch must name its cap.
   const launch = specs.get('launch_bench_studio').inputSchema;
   assert.equal(launch.capUsd.isOptional(), false);
   assert.equal(launch.confirmLargeCap.isOptional(), true);
-});
-
-test('every handler refuses before any call when the user is no longer a full admin, or the scope is missing', async (t) => {
-  const calls = stubFetch(t, () => ({ body: {} }));
-  const user = { ...ADMIN };
-  const { handlers } = register({ user });
-  user.canAdminWrite = false;
-  const args = {
-    runId: 4, taskId: 5, trialId: 6, packId: 7, suiteId: 8, sessionId: 9, capUsd: 10, label: 'ref-v1', patch: 'x',
-    name: 'theme', guidance: 'g', kind: 'first_version', rating: 'yes',
-  };
-  for (const name of [...READS, ...WRITES]) {
-    // eslint-disable-next-line no-await-in-loop
-    const out = await handlers.get(name)(args);
-    assert.equal(out.structuredContent.code, 'admin_only', name);
-  }
-  const readOnly = register({ user: { ...ADMIN }, scopes: [READ_SCOPE] });
-  for (const name of WRITES) {
-    // eslint-disable-next-line no-await-in-loop
-    const out = await readOnly.handlers.get(name)(args);
-    assert.equal(out.structuredContent.code, 'insufficient_scope', name);
-  }
-  const noRead = register({ user: { ...ADMIN }, scopes: [] });
-  for (const name of READS) {
-    // eslint-disable-next-line no-await-in-loop
-    const out = await noRead.handlers.get(name)(args);
-    assert.equal(out.structuredContent.code, 'insufficient_scope', name);
-  }
-  assert.equal(calls.length, 0, 'nothing reached the platform');
 });
 
 test('launch_bench_studio: no cap is refused, a cap over $100 needs confirmLargeCap, then it posts the run', async (t) => {

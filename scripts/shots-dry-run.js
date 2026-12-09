@@ -41,8 +41,8 @@ const PERSONAS = Object.freeze({
   newcomer_waitlist: { dir: 'newcomer_waitlist', server: 'browser_newcomer_waitlist' },
 });
 // A phone screen's browser presents as this device, as a hosted turn's does
-// (worker/write-shots-mcp-config.js); tests/shots-dry-run.test.js pins the pair.
-const PHONE_DEVICE = 'iPhone 15';
+// (worker/shots-device.js).
+const { PHONE_DEVICE } = require('../worker/shots-device');
 // The same MCP browser tools a hosted turn is denied (worker/run-cc.sh).
 const DENIED_BROWSER_TOOLS = ['browser_evaluate', 'browser_run_code', 'browser_run_code_unsafe', 'browser_file_upload',
   'browser_drop'];
@@ -174,7 +174,9 @@ function localBridge(runtimeDir) {
     .replace("require('./shots-boundary')",
       `require(${JSON.stringify(path.join(ROOT, 'worker', 'shots-boundary.js'))})`)
     .replace("require('./shots-samples')",
-      `require(${JSON.stringify(path.join(ROOT, 'worker', 'shots-samples.js'))})`);
+      `require(${JSON.stringify(path.join(ROOT, 'worker', 'shots-samples.js'))})`)
+    .replace("require('./shots-device')",
+      `require(${JSON.stringify(path.join(ROOT, 'worker', 'shots-device.js'))})`);
   const file = path.join(runtimeDir, 'shots-mcp.js');
   fs.writeFileSync(file, source, { mode: 0o600 });
   return file;

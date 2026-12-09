@@ -215,6 +215,13 @@ is no replay plan to write and nothing to verify locally.
   first, `expectText` gives short text that shows the state was reached, and
   `focusTarget` locates the element to point at. Hints guide; they are never
   executed.
+- Another project's app does not run on Homeroom's copies: `/app/<slug>`
+  shows "App not available" on both sides. A change seen around a running
+  app (the bar, the frame, the side menu beside it) declares
+  `startPath: "/app/@shots-app"` with persona `member`, and each run opens
+  its own app, "Homeroom shots app", there
+  (`docs/proposal-visuals/before-after-shots.md`, "A running app on
+  Homeroom's copies").
 - If a fresh staging copy lacks the state a change shows, seed it in the same
   proposal (`src/db/migrate.js`, idempotent, obviously fake): it reaches both
   copies when main's schema can hold it. A seed that needs a table or column
@@ -373,7 +380,7 @@ is no replay plan to write and nothing to verify locally.
   #6361).** Its sections are **Pinned apps** (`app_favorites`: a tile opens
   the app; hidden until the first pin), Challenges as a sideways row, then
   **Open apps** (the public directory, version H: **Featured**, what an
-  admin featured, as a sideways row, then More apps a page at a time,
+  admin featured, as rows on the page, then More apps a page at a time,
   `features/home/open-apps.tsx`, which the signed-out Home draws too; the
   Communities page still draws it as Communities to join, `features/home/communities-to-join.tsx`). Home lists none of the
   communities you are in; its search still finds them
@@ -457,14 +464,14 @@ is no replay plan to write and nothing to verify locally.
   where it is for it (`place-store.ts`). While an app runs in a
   kept frame its App row carries the green still-open dot, and that
   community keeps its row and its App row in the sidebar until the frame
-  goes (`features/app-frame/live-apps.tsx`). **The new Workshop** is
-  everyone's (1 Dec 2026; an experiment behind a Settings › Experimental
-  switch from 30 Nov, now gone): `frontend/src/lib/new-workshop.ts`,
-  `AppView._newWorkshop`. `?newWorkshop=0` draws the old Workshop for one
-  visit, an escape hatch that goes after 8 Dec 2026 with the old Workshop's
-  code, which stays in place, unused, until that cleanup; the declared
-  checks that pinned the old Workshop ask for it by that address until
-  then. The Workshop place draws All items
+  goes (`features/app-frame/live-apps.tsx`). **The Workshop** is its
+  list, everyone's since 1 Dec 2026 (an experiment behind a Settings ›
+  Experimental switch from 30 Nov). The old Workshop, its front page,
+  All items as a page under it and its `?newWorkshop=0` escape hatch were
+  removed on 9 Dec 2026, with their code (`lib/new-workshop.ts`,
+  `AppView._newWorkshop`, `workshop/front-page.tsx`) and the declared checks
+  that pinned them: nothing reads `newWorkshop` any more. The Workshop place
+  draws All items
   (`AppView._canonicalPlace` sends `workshop` to `all`) with no way back and
   as its List by default, each section a card with a peek
   (`features/dev-board/list/list-card.tsx`, `open-cards.ts`; its line's
@@ -479,23 +486,15 @@ is no replay plan to write and nothing to verify locally.
   project's threads (`list/project-search.ts`,
   `GET /api/apps/:slug/message-search`), its Filters add that page's kinds, a
   search with no match anywhere is one note, a failed read that page's card
-  with Try again, and an archived session is a picture row. With
-  `?newWorkshop=0`, everything below holds. **All
-  items** is a page under the Workshop (its "See all"), with a way back, and
-  the Workshop stays lit in the list while it is up. It reads two ways,
-  the viewer's choice and kept in their browser: **Board**, the four
-  columns, or **List** (`features/dev-board/list/`), the same rows as Needs
-  you, Waiting on someone (what nobody has started last, tagged Not
-  started), In progress and Done, one row a
-  thread, drawn by All workshop threads' own band and row
-  (`features/ai/lists.tsx` `Band`, `Row`) whether or not **Only your work**
-  is ticked; nothing there folds. Ticked, the list is that tab's own bands
-  for the project (`AiBands`, from `features/ai/lines.ts`), so what is yours
-  is decided, and drawn, in one place. Both Workshops' List marks what is
+  with Try again, and an archived session is a picture row. It reads two
+  ways, the viewer's choice and kept in their browser: **List**, the cards,
+  or **Board**, the four columns (`features/dev-board/card/dev-kanban.tsx`), which a
+  board link (`#app/<slug>/board`, `?view=kanban`, `?ws=all`) opens for
+  that visit. The list marks what is
   new since your last visit to THAT project's list (1 Dec 2026) as the tab
   marks its own, with that page's code: a dot on each new row, the new rows
-  first under the accent line ("New since 9:40"), "2 new" on a card's tag
-  or a band's heading. A visit is kept per person per place on the server
+  first under the accent line ("New since 9:40"), "2 new" on a card's tag.
+  A visit is kept per person per place on the server
   (`services/ai-visits.js` `scopeOf`: `'tab'`, or `'workshop:<app id>'`),
   read and told by that page's own hook (`features/ai/use-visit.ts`, `app`);
   what counts as new is `features/dev-board/list/visit-marks.ts`, and the
@@ -936,7 +935,23 @@ carry most of them.
   of its own in both modes, declared on `.hr-demo` in the same block.
   Everything a member sees once signed in keeps the rules above.
   `tests/guest-discover.test.js` and `tests/guest-communities.test.js` hold
-  it.
+  it. **A public project's page wears version H too (9 Dec 2026).** Signed
+  out, `#app/<slug>…` stands in Home's frame (`features/guest/
+  guest-project-page.tsx`): the same blue bar with its search, the Browse
+  menu from 860px and Home's footer, `data-guest-h` on the screen set as
+  Home's is (`guestHPage` in `landing.tsx`). The page has no Open apps or
+  How it works of its own, so the bar's search (from the first letter
+  typed), the menu's kinds and How it works go to Home carrying what was
+  asked (`toHome`); the landing holds Home's kind for that. The page itself
+  (`guest-project.tsx`) carries `data-guest-h-project` and the project's
+  colour as `--ghp-color`, and one block of `public/css/app.css` ("THE
+  SIGNED-OUT PROJECT PAGE, VERSION H") draws it from `--ghp-*` tokens in
+  light and dark: the project card white on the cream with the colour only
+  behind its picture, its name in the serif, Open and the sign-up buttons
+  the sun pill, Join and Share the white one, every section a white card
+  under a serif heading. "See what visitors see" (`visitor-view.tsx`) draws
+  the same page, on the same ground, under its own bar.
+  `tests/guest-project-h.test.js` holds it.
 
 - **Settings and Profile wear the brand's editorial voice (#7072, 24 Nov
   2026).** A sky band at the head of the page, headings
@@ -957,14 +972,21 @@ carry most of them.
   dot grain, its section labels as Source Serif headings in sentence case
   (Home is the other exception to "a label over a card is small caps"),
   white cards on the cream, the sun pill for New project, and at its foot
-  **Open apps** (`features/home/open-apps.tsx`): the kind chips, a sideways
-  Featured row of picture cards with arrows, More apps as a sheet of rows
-  (two across from 768px) eight to a page with "1–8 of N" and page numbers,
-  Build a new app as its last row, and from 1024px Most active this week and
-  the month's figures beside it (the directory's own `month`), then the
-  footer (`home-footer.tsx`). A card's live line is words ("3 changes live
-  this week") behind H's green dot, which stays still (asked for on 7 Dec
-  2026). One block of `public/css/app.css` ("THE
+  **Open apps** (`features/home/open-apps.tsx`): the kind chips, Featured as
+  rows of picture cards on the page (9 Dec 2026: every featured app in view,
+  its first row larger, three on a laptop and one on a phone, and the rest
+  in the card grid under it; a sideways row with arrows before, which
+  showed four of ten), More apps as a grid of the same card (four across
+  where four fit, two on a phone) eight to a page, with "1–8 of N" and the
+  sort on its own head and page numbers under it, and on the signed-out Home
+  from 1024px Most active this week and the month's figures beside it (the
+  directory's own `month`), then the footer (`home-footer.tsx`). A card's
+  week is words at its foot ("3 changes live this week"). These cards keep
+  Home's soft edge on Featured and More apps alike, signed in and signed
+  out (one hairline and a short lift, radius 20, `--one-card-edge`; an ink
+  outline with a 2px foot from #7528 until 9 Dec 2026). Do not bring the
+  sideways row back, or draw a featured app with a card of its own. One
+  block of `public/css/app.css` ("THE
   SIGNED-IN HOME, VERSION H") draws it from `--home-h-*` tokens, in light
   and dark. The Communities page keeps Communities to join until
   its own turn; the signed-out Home wears version H too (above). From 768px the top bar is version H's full-width

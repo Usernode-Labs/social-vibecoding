@@ -121,6 +121,8 @@ test('the Homeroom bot DM, read by a model, against the full PostgreSQL schema',
   // (no timers, no work).
   const platform = require('../src/workflow/platform.ts');
   require('../src/db/pool').getPool = () => pool;
+  // Screenshots and request pictures go to the media store (media-store.js).
+  require('./lib/media-store').useMemoryMedia(t);
   t.after(async () => {
     await platform.stopWorkflow();
     await pool.end();

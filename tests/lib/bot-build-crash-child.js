@@ -129,6 +129,16 @@ for (const fn of ['connect', 'createConnection']) {
 
 require(spec.fixture)(world);
 
+// The review's screenshots go to the platform media store. One directory of
+// files for every child of a run (BOT_BUILD_CRASH_MEDIA), so a build carried
+// on in the next child still reads the round a killed one stored.
+if (process.env.BOT_BUILD_CRASH_MEDIA) {
+  const media = require(path.join(SRC, 'services/media-store'));
+  const store = require(path.join(SRC, 'services/staging-media-store'))
+    .createStagingMediaStore({ directory: process.env.BOT_BUILD_CRASH_MEDIA });
+  media.getStore = () => store;
+}
+
 // The build's handler, real, with its checkpoint counted (and, armed, the
 // process killed right before or right after a save), and the handler's
 // runs recorded so the test can check no two ever overlapped.

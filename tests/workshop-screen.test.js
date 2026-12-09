@@ -1040,11 +1040,11 @@ test('#4486: a row on All items opens its page beside the board on a wide window
   assert.match(workshopTsx, /<WorkList rows=\{rows\} slug=\{slug\} openKey=\{openKey\} onOpen=\{onOpen\} variant="board" category=\{false\} \/>/,
     'and By category’s');
   // 16 Oct 2026: and from the bot's slots page (?ws=bot), one `sideOpen`.
-  assert.match(workshopTsx, /const sideOpen = !!sideItem && \(tab === 'workshop' \|\| tab === 'all' \|\| tab === 'bot'\);/);
+  assert.match(workshopTsx, /const sideOpen = !!sideItem && \(tab === 'all' \|\| tab === 'bot'\);/);
   assert.match(workshopTsx, /\{sideOpen && sideItem \? <TopicSidePanel item=\{sideItem\} onClose=\{closeSide\} \/> : null\}/);
   assert.match(workshopTsx, /data-ws-side-open=\{sideOpen \? '' : undefined\}/);
   // It closes whenever the tab changes, and when the window narrows.
-  assert.match(workshopTsx, /useEffect\(\(\) => \{\s*setSideItem\(null\);\s*if \(tab !== 'workshop'\) setOpenWeek\(null\);\s*\}, \[tab\]\);/);
+  assert.match(workshopTsx, /useEffect\(\(\) => \{\s*setSideItem\(null\);\s*setOpenWeek\(null\);\s*\}, \[tab\]\);/);
   assert.match(workshopTsx, /useEffect\(\(\) => \{\s*if \(!sideWide\) setSideItem\(null\);\s*\}, \[sideWide\]\);/);
   // #6208: the list keeps its reading width at the 24px inset and the panel
   // takes the room it leaves (the width body defines, which the portalled
@@ -1062,7 +1062,8 @@ test('#4486: the one-row head and the pipeline pin together under the project’
   // Both live in the pane head, which is what pins (position: sticky, under
   // the tabs at the measured offset), so the column names stay on screen.
   const head = workshopTsx.slice(workshopTsx.indexOf('<div className="dev-ws-pane-head">'), workshopTsx.indexOf('<div className="dev-ws-pane-body">'));
-  assert.match(head, /<div className="dev-ws-allbar" data-ws-allbar="">[\s\S]{0,400}?<PageBack[\s\S]*?eyebrow=\{false\}[\s\S]*?<DevActionsRow/);
+  assert.match(head, /<div className="dev-ws-allbar" data-ws-allbar="">[\s\S]*?data-ws-viewbar=""[\s\S]*?<DevActionsRow/);
+  assert.doesNotMatch(head, /<PageBack/, 'no way back: the Workshop is a place (9 Dec 2026)');
   assert.doesNotMatch(head, /GroupStrip/, 'no grouping switch between them (request 6708)');
   // 28 Nov 2026: the strip names the board's columns, so it goes with them
   // when the page is read as the list (../list/board-list.tsx).
@@ -1203,10 +1204,10 @@ test('#6380: the Workshop takes the item the column left for it, and sets that p
   assert.match(workshopTsx, /const sideWide = useMediaFlag\(WORKSHOP_SIDE_QUERY\);/);
   assert.doesNotMatch(workshopTsx, /const SIDE_QUERY = /);
   // Taken only where the panel can be, and into the panel's item.
-  assert.match(workshopTsx, /if \(!v\.slug \|\| tab !== canonicalTab\('workshop', newWorkshop\) \|\| !sideWide \|\| !pageShown\) return;\s*const slug = v\.slug;\s*void takeWorkshopPanelItem\(slug\)\.then\(\(ref\) => \{\s*if \(live && ref && slug === v\.slug\) setSideItem\(ref\);/);
+  assert.match(workshopTsx, /if \(!v\.slug \|\| tab !== 'all' \|\| !sideWide \|\| !pageShown\) return;\s*const slug = v\.slug;\s*void takeWorkshopPanelItem\(slug\)\.then\(\(ref\) => \{\s*if \(live && ref && slug === v\.slug\) setSideItem\(ref\);/);
   // And a page already up takes it too, a turn later, from the event.
   assert.match(workshopTsx, /window\.addEventListener\('usernode:workshop-panel-target', onTarget\);/);
-  assert.match(workshopTsx, /\}, \[v\.slug, tab, sideWide, pageShown, newWorkshop\]\);/);
+  assert.match(workshopTsx, /\}, \[v\.slug, tab, sideWide, pageShown\]\);/);
   // It runs AFTER the resets that would wipe it: a page mounting straight
   // onto the stash keeps it.
   const at = workshopTsx.indexOf('takeWorkshopPanelItem(slug)');

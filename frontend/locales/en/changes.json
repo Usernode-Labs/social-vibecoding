@@ -519,10 +519,6 @@
     "text": "Only you",
     "description": "Chip above a project's Workshop list showing that only the reader's own private work, nobody else's to see, is shown (picked as the Kind under Filters); pressing it removes the filter."
   },
-  "board.filterChip.assignedToYou": {
-    "text": "Assigned to you",
-    "description": "Chip above the Workshop board showing that only the cards assigned to the viewer are shown."
-  },
   "board.filterChip.yours": {
     "text": "Yours",
     "description": "Chip above the Workshop board (All items) showing that only the person's own work as the Homeroom bot tab reads it: everything they filed, built, claimed, voted on, wrote in or chose Notify me on. It is dismissable."

@@ -5,7 +5,8 @@
 // /api/v4/admin route (tests/challenge-admin-routes.test.js covers the
 // hand-off; tests/mcp-connector-policy.test.js pins the gates). Admin-only
 // three times over like the benchmark's tools: registered only for a full
-// admin, refused in the handler before any call, and refused by every route.
+// admin, refused in the handler before any call (both held by
+// tests/mcp-admin-tools-contract.test.js), and refused by every route.
 // Fields keep the console's own names both ways, a console refusal comes back
 // with its code and the fields it named, and everything admins wrote comes
 // back inside the untrusted envelope.
@@ -16,14 +17,7 @@ const assert = require('node:assert/strict');
 const tools = require('../src/services/mcp-tools');
 const { READ_SCOPE, WRITE_SCOPE } = require('../src/services/mcp-connect-constants');
 
-const READS = [
-  'list_challenge_events', 'get_challenge_event', 'list_challenge_templates', 'get_challenge_template', 'get_challenge_scoring',
-];
-const WRITES = [
-  'save_challenge_event', 'add_challenge', 'edit_challenge', 'reorder_challenges', 'move_challenge', 'remove_challenge',
-  'save_challenge_template', 'delete_challenge_template', 'save_challenge_scoring_rule', 'delete_challenge_scoring_rule',
-  'run_challenge_scoring',
-];
+// The tool lists are in tests/mcp-admin-tools-contract.test.js (TARGETS).
 const ADMIN = { id: 1, username: 'evan', isAdmin: true, canAdminWrite: true };
 const BASE = 'http://platform.internal';
 
@@ -91,58 +85,15 @@ const EVENT = {
   users_count: 120, onchain_accounts_count: 4, user_activities_count: 300,
 };
 
-test('only a full admin\'s connector has the challenge tools; reads are read-only, writes act', () => {
-  for (const user of [{ id: 2, username: 'ann' }, { id: 3, username: 'viewer', isAdmin: true, canAdminWrite: false }]) {
-    const { specs } = register({ user });
-    for (const name of [...READS, ...WRITES]) assert.ok(!specs.has(name), `${name} is not offered to ${user.username}`);
-    assert.ok(specs.has('list_apps'), 'everything else is as it was');
-  }
+// Who is offered the challenge tools is held with every
+// other admin-only group's in
+// tests/mcp-admin-tools-contract.test.js: offered only to a full admin, reads
+// read-only and writes acting, and every handler refusing before any call.
+test('the destructive challenge tools say what they cost', () => {
   const { specs } = register({ user: { ...ADMIN } });
-  for (const name of READS) {
-    assert.ok(specs.has(name), `${name} is offered to a full admin`);
-    assert.equal(specs.get(name).annotations.readOnlyHint, true, `${name} is a read`);
-    assert.ok(!tools.ACTING_TOOLS.includes(name), `${name} does not act`);
-    assert.match(specs.get(name).description, /^Admin only\./);
-  }
-  for (const name of WRITES) {
-    assert.ok(specs.has(name), `${name} is offered to a full admin`);
-    assert.equal(specs.get(name).annotations.readOnlyHint, false, `${name} is a write`);
-    assert.ok(tools.ACTING_TOOLS.includes(name), `${name} acts`);
-    assert.match(specs.get(name).description, /^Admin only\./);
-  }
-  // The destructive ones say what they cost.
   assert.match(specs.get('remove_challenge').description, /deletes every credit people earned for it/);
   assert.match(specs.get('run_challenge_scoring').description, /Preview first/);
   assert.match(specs.get('save_challenge_template').description, /changes every challenge made from it, in every event/);
-});
-
-test('every handler refuses before any call when the user is no longer a full admin, or the scope is missing', async (t) => {
-  const calls = stubFetch(t, () => ({ body: {} }));
-  const user = { ...ADMIN };
-  const { handlers } = register({ user });
-  user.canAdminWrite = false;
-  const args = {
-    eventId: 7, challengeId: 41, templateId: 12, ruleId: 3, targetEventId: 8, challengeIds: [41],
-    fields: { goal: 'g' }, confirm: 'REMOVE', dryRun: true,
-  };
-  for (const name of [...READS, ...WRITES]) {
-    // eslint-disable-next-line no-await-in-loop
-    const out = await handlers.get(name)(args);
-    assert.equal(out.structuredContent.code, 'admin_only', name);
-  }
-  const readOnly = register({ user: { ...ADMIN }, scopes: [READ_SCOPE] });
-  for (const name of WRITES) {
-    // eslint-disable-next-line no-await-in-loop
-    const out = await readOnly.handlers.get(name)(args);
-    assert.equal(out.structuredContent.code, 'insufficient_scope', name);
-  }
-  const noRead = register({ user: { ...ADMIN }, scopes: [] });
-  for (const name of READS) {
-    // eslint-disable-next-line no-await-in-loop
-    const out = await noRead.handlers.get(name)(args);
-    assert.equal(out.structuredContent.code, 'insufficient_scope', name);
-  }
-  assert.equal(calls.length, 0, 'nothing reached the platform');
 });
 
 test('list_challenge_events passes the filters through and wraps the names', async (t) => {

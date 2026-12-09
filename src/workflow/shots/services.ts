@@ -51,7 +51,15 @@ function failureOf(error: any): Json {
 // the agent's turn followed where its worker still runs it. Where the kernel
 // cannot hand it back (this process still claims), `otherwise` is reported,
 // the failure the step would have reported, a platform fault.
+//
+// The copies step also hands itself back when this process's release was
+// replaced while it ran (shots-orchestrator buildCopies, `shotsHandOver`):
+// copies of Homeroom's own app a replaced build deploys are retired under the
+// run by the newer one, so they are made by the process that replaced it.
+// Where that cannot be done, the release fault is reported, and the machine
+// takes the run again once.
 const handBack = (error: unknown, otherwise: Json) => (legacy('services/db-retry').handBackOnDrain(error)
+  || (error as { shotsHandOver?: unknown })?.shotsHandOver === true
   ? new HandedBack(error, otherwise) : null);
 
 export function shotsServices({ config, pool }: Deps): Record<string, WorkHandler> {
@@ -93,7 +101,7 @@ export function shotsServices({ config, pool }: Deps): Record<string, WorkHandle
           return await orchestrator().buildCopies(config, pool, {
             runId: input.runId, sessionId: input.sessionId, kind: 'run', intent: input.intent,
             baseSha: input.baseSha, headSha: input.headSha, budgetMs: input.budgetMs,
-            images: kept.images || null, fresh,
+            images: kept.images || null, fresh, signal,
             onImages: (images: unknown) => ctx.checkpoint({ images: JSON.parse(JSON.stringify(images)) as Json }),
             // The run may end while its copies are built (a new head, a
             // Stop): they stop at the next phase, and the machine's cleanup,

@@ -56,7 +56,9 @@ function row(over = {}) {
 const promoted = (over) => row({ class: 2, ...over });
 const handoff = (over) => row({ class: 3, ...over });
 const draft = (over) => row({ class: 4, ...over });
-const main = (over) => row({ kind: 'main', class: 1, session_id: null, app_id: 7, ...over });
+// Each main-watch row is another app's unless a test names the app: one
+// app's runs go one at a time.
+const main = (over) => row({ kind: 'main', class: 1, session_id: null, app_id: 1000 + seq + 1, ...over });
 
 // ── The slot count ──────────────────────────────────────────────────────
 
@@ -308,6 +310,46 @@ test('main-watch has a slot of its own besides the cap, and goes first for any f
   const waiting = promoted();
   plan = checksQueue.planAdmission([...full, waiting], { cap: 2 });
   assert.deepEqual(plan.admit, [], 'the reserved slot is main-watch\'s alone');
+});
+
+// 9 Dec 2026: the platform's main ran four times at once after merges
+// seconds apart, and every unit suite on the cluster took twice as long.
+test('one main-watch run per app at a time: a newer merge waits for its app\'s run, and passes over nobody', () => {
+  const running = main({ app_id: 10, admitted: true });
+  const newer = main({ app_id: 10 });
+  const otherApp = main({ app_id: 11 });
+  const p = promoted();
+  let plan = checksQueue.planAdmission([running, newer, otherApp, p], { cap: 4 });
+  assert.deepEqual(plan.admit, [otherApp.run_id, p.run_id],
+    'another app\'s merge and a proposal go; the same app\'s waits');
+  assert.equal(plan.byRun.get(newer.run_id).waiting, true);
+  assert.equal(plan.byRun.get(newer.run_id).ahead, 0, 'first in line for when its app\'s run is over');
+  assert.deepEqual(plan.holding, { main: 2, proposal: 1 });
+
+  // Two of one app's merges waiting at once (a burst): only the first goes.
+  const first = main({ app_id: 10 });
+  const second = main({ app_id: 10 });
+  plan = checksQueue.planAdmission([first, second], { cap: 4 });
+  assert.deepEqual(plan.admit, [first.run_id]);
+  assert.equal(plan.byRun.get(second.run_id).waiting, true);
+
+  // Its app's run over, the waiting one goes, in main-watch's own slot.
+  plan = checksQueue.planAdmission([newer, p], { cap: 1 });
+  assert.deepEqual(plan.admit, [newer.run_id, p.run_id]);
+  assert.deepEqual(plan.holding, { main: 1, proposal: 1 });
+
+  // A dead run whose Jobs may still be on the cluster holds its app's turn
+  // until its deadline, as it holds its slot.
+  const dying = main({ app_id: 10, admitted: true, alive: false, withinDeadline: true });
+  assert.deepEqual(checksQueue.planAdmission([dying, newer], { cap: 4 }).admit, []);
+  const gone = main({ app_id: 10, admitted: true, alive: false, withinDeadline: false });
+  assert.deepEqual(checksQueue.planAdmission([gone, newer], { cap: 4 }).admit, [newer.run_id]);
+  // So does a stopped run whose Pods were not known to have ended
+  // (main-watch.js watchVerdict lingers its row), until its Jobs' deadline.
+  const lingering = main({ app_id: 10, admitted: true, lingering: true, withinDeadline: true });
+  assert.deepEqual(checksQueue.planAdmission([lingering, newer], { cap: 4 }).admit, []);
+  const pastIt = main({ app_id: 10, admitted: true, lingering: true, withinDeadline: false });
+  assert.deepEqual(checksQueue.planAdmission([pastIt, newer], { cap: 4 }).admit, [newer.run_id]);
 });
 
 test('the pilot lends one slot to the first waiting proposal while extra main-watch already holds a slot', () => {

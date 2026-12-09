@@ -40,7 +40,7 @@
 import { useLayoutEffect, useRef, useState, type ComponentType } from 'react';
 
 import { useRailFade } from '@/components/ui/chip';
-import { AdjustmentsIcon, SearchIcon, UserCheckIcon, UserIcon, type IconProps } from '@/components/ui/icons';
+import { AdjustmentsIcon, SearchIcon, UserIcon, type IconProps } from '@/components/ui/icons';
 
 import {
   kanbanFiltersStore,
@@ -48,8 +48,6 @@ import {
 } from './kanban-filters-store';
 import { useMessages } from '../../lib/i18n/react';
 import { useStoreState } from '../../lib/use-store-state';
-import { useNewWorkshop } from '../../lib/new-workshop';
-import { useMediaMatch } from '../../lib/use-narrow';
 import { BOT_SEARCH_SHORTCUT_KEYS, installBotSearchShortcut } from '../ai/search-shortcut';
 
 function controller(): any {
@@ -91,10 +89,6 @@ const ICON_CHIP_PAD = 'relative justify-center min-w-8 px-2';
 const iconChipCls = (active: boolean) => `${CHIP_BASE} ${ICON_CHIP_PAD} ${active ? CHIP_ON : CHIP_IDLE}`;
 const CHIP_ICON = 'w-4 h-4 shrink-0';
 
-const SEARCH_CLS = 'h-8 rounded-full border border-zinc-300 dark:border-zinc-700 '
-  + 'bg-white dark:bg-zinc-800 px-3 text-xs text-zinc-900 dark:text-zinc-100 '
-  + 'flex-1 min-w-[10rem]';
-
 /**
  * #1935: the two one-tap filters for the viewer's own board. They are the
  * same chip as everything else in the strip, as TOGGLES — selected while on,
@@ -103,11 +97,10 @@ const SEARCH_CLS = 'h-8 rounded-full border border-zinc-300 dark:border-zinc-700
  */
 // `label` is a message id (frontend/locales/en/project.json), read when the strip renders.
 const QUICK_FILTERS: Array<{
-  key: 'assignedToMe' | 'yours';
+  key: 'yours';
   label: string;
   Icon: ComponentType<IconProps>;
 }> = [
-  { key: 'assignedToMe', label: 'project:filters.quick.assignedToYou', Icon: UserCheckIcon },
   { key: 'yours', label: 'project:filters.quick.yours', Icon: UserIcon },
 ];
 
@@ -123,8 +116,6 @@ const QUICK_FILTERS: Array<{
  * other rather than being read back out of the computed style on every frame.
  */
 const ROW_GAP_PX = 8;
-/** Where the strip's chips are glyphs alone (app.css: their words show from 700px). */
-const PHONE_FILTERS_QUERY = '(max-width: 699.98px)';
 const SEARCH_MIN_PX = 160;
 
 /**
@@ -243,26 +234,18 @@ export function KanbanFiltersView({
   const chipsRef = useRef<HTMLSpanElement | null>(null);
   const chipsFade = useRailFade(chipsRef).style;
   const measuredFits = useQuickFiltersFit(rowRef, !!quick);
-  // S12 (phone review, 23 Nov 2026): on a phone All items' head has one
-  // Filters button, in words, and the two quick toggles are in its sheet,
-  // with their names beside their switches. Three bare glyphs said nothing of
-  // what the two people did or which was on.
-  // Below 700px, where the chips' words are hidden (app.css #5820); from
-  // there up each says its own.
-  const phone = useMediaMatch(PHONE_FILTERS_QUERY);
-  // 30 Nov 2026: with the new Workshop on (../../lib/new-workshop.ts), Yours
-  // is the one quick toggle and the page's way to your own work on either
-  // view, so on a phone it stays on the strip, its word beside Filters.
-  const oneYours = useNewWorkshop();
-  const fits = measuredFits && (oneYours || !phone);
-  // 1 Dec 2026 (one task list, rule 9): with the new Workshop on, Ctrl+K
+  // 30 Nov 2026: Yours is the one quick toggle and the page's way to your
+  // own work on either view, so on a phone it stays on the strip, its word
+  // beside Filters, wherever the row has room for it.
+  const fits = measuredFits;
+  // 1 Dec 2026 (one task list, rule 9): Ctrl+K
   // (⌘K) puts the cursor in this search while it is on screen, as it does in
   // the Homeroom bot tab's (../ai/search-shortcut.ts, the same listener).
   // A listener, not a decision about what is drawn: installed from a layout
   // effect only because this file keeps to those (no passive effect here).
-  useLayoutEffect(() => (oneYours && mounted
+  useLayoutEffect(() => (mounted
     ? installBotSearchShortcut(() => document.getElementById('dev-kanban-search') as HTMLInputElement | null)
-    : undefined), [oneYours, mounted]);
+    : undefined), [mounted]);
   // The decision is the board's, not this component's: the dialog's payload,
   // the `Filters (n)` count and the chip row all turn on it, and all three are
   // built in app-view.js. Reported from a layout effect so the publish it
@@ -281,23 +264,21 @@ export function KanbanFiltersView({
       placeholder={t('project:filters.search.placeholder')}
       defaultValue={q}
       aria-label={t('project:filters.search.label')}
-      aria-keyshortcuts={oneYours ? BOT_SEARCH_SHORTCUT_KEYS : undefined}
-      className={oneYours ? 'dev-ws-search-input' : SEARCH_CLS}
+      aria-keyshortcuts={BOT_SEARCH_SHORTCUT_KEYS}
+      className="dev-ws-search-input"
       onChange={() => controller()?._onKanbanSearchInput?.()}
     />
   );
   return (
     <div id="dev-filter-row" ref={rowRef} className="flex flex-wrap items-center gap-2">
-      {/* 30 Nov 2026: with the new Workshop on, the search is the app's own
-          field, the Homeroom bot tab's: its glyph inside a hairline box
-          that takes the accent while it has the cursor (app.css, THE NEW
-          WORKSHOP'S HEAD). The field keeps its id, which AppView reads. */}
-      {oneYours ? (
-        <label className="dev-ws-search" data-kanban-search-box="">
-          <SearchIcon className="dev-ws-search-glyph" aria-hidden="true" />
-          {search}
-        </label>
-      ) : search}
+      {/* 30 Nov 2026: the search is the app's own field, the Homeroom bot
+          tab's: its glyph inside a hairline box that takes the accent while
+          it has the cursor (app.css, THE NEW WORKSHOP'S HEAD). The field
+          keeps its id, which AppView reads. */}
+      <label className="dev-ws-search" data-kanban-search-box="">
+        <SearchIcon className="dev-ws-search-glyph" aria-hidden="true" />
+        {search}
+      </label>
       {/* #4486: the chips, one group: `display: contents` here, so they are
           the row's own items as they always were, and one wrapping item in
           All items' one-row head (app.css `.dev-ws-allbar`). */}
@@ -315,7 +296,7 @@ export function KanbanFiltersView({
           {count > 0 ? <span className="dev-chip-count" aria-hidden="true">{count}</span> : null}
           <span className="sr-only dev-chip-word">{filtersLabel}</span>
         </button>
-        {/* The toggles the board publishes: Yours alone with the new Workshop on. */}
+        {/* The toggle the board publishes: Yours. */}
         {quick ? QUICK_FILTERS.filter(({ key }) => key in quick).map(({ key, label, Icon }) => (
           <button
             key={key}

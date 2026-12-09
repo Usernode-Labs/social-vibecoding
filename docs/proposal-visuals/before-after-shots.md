@@ -1303,6 +1303,33 @@ has revised the proposal (`fix_revised`), so it never loops. A round that
 adds nothing says nothing (the shots card already gives the reason) and sends
 the ready card that waited on it.
 
+## A running app on Homeroom's copies
+
+Homeroom's before and after copies are throwaway databases. No other
+project's app runs on them, so `/app/<that project>` shows "App not
+available" on both sides. On 8 Dec 2026 PR #7525 (the top bar keeping a
+project's colour above its running app) declared a real project's
+`/app/the-best-color-f989c5` and lost its shots that way.
+
+Every Homeroom run starts one app of its own, the hosted-app fixture
+"Homeroom shots app" (`shots-fixtures.installHostedAppFixture`), at a slug
+that changes with each run. It loads the bridge, so it reports its page
+colour (`data-app-tone`), and it has no icon, so its project colour is its
+name's swatch. A change seen around a running app (the bar, the frame, the
+side menu beside it) declares `startPath: "/app/@shots-app"` and persona
+`member`. `services/shots-app-ref.js` turns that into this run's path
+before the agent starts and marks the change with `shotsApp` in the brief,
+so the agent opens the same app on both sides and never chooses one itself.
+A change that names it on an app built on Homeroom, or for another persona,
+carries `shotsApp.unavailable` and is skipped at once with that reason.
+
+Two warnings say it while the author can still declare again: the declare
+route and `submit_work` warn when a Homeroom change opens another project's
+`/app/<slug>`, and when an app built on Homeroom names `/app/@shots-app`.
+They are advice: a change that needs a particular app's own content keeps
+its path, and is skipped when that app is not there. Try it ignores the
+reserved path (`preview-start.js`).
+
 ## A skip its author can fix
 
 From 9 to 12 October 2026, of the 166 merged proposals that needed shots, 22
@@ -1357,8 +1384,13 @@ itself, with plain Playwright and no model (`worker/shots-replay.js`, run by
 say plainly what to do, and it leaves everything else to the model:
 
 - It takes a change only when it has `hints.expectText`, is not `motion`,
-  declares no `hints.setup`, controlled failure or controlled reply, is not
-  `baseState: "not_present"`, and the run is not at device density.
+  declares no controlled failure or controlled reply, and is not
+  `baseState: "not_present"`. Hints are never executed: a `hints.setup`
+  lets it take the change only when every part of it asks for nothing (it
+  says nothing needs making, "Nothing to create…", "It needs no click";
+  that any of a kind will do, "Any public project works"; or gives a
+  fallback, "if X is missing…"). Any other setup leaves the change to the
+  model.
 - It reads a step only in these shapes, naming one plain thing: open or go
   to a `/path`; click, tap, open, select, choose, expand or toggle a name
   (a trailing "button", "link", "tab", "menu item", … narrows it to that
@@ -1367,9 +1399,24 @@ say plainly what to do, and it leaves everything else to the model:
   or look at a name (which must then be on screen). A name with words that place it ("Save in the dialog",
   "the ⋯ on the first row") is not read. One step not read leaves the whole
   change to the model.
+- It also reads the shapes the first live runs declared (9 Dec 2026, kept
+  in `tests/fixtures/shots-replay-declared-2026-12-09.json`): a first step
+  that only restates the start ("Open the title screen", "Open Home",
+  "Open the page while signed out", "Open the Homeroom project's Workshop
+  on a desktop-width window; …"), passed over when every word it names is
+  a word of `startPath` or a word for a page in general and its signed-in
+  or signed-out matches the persona; a scroll to "the X heading", "the
+  section headed X", "past the hero to X", with "so … in view", ", about
+  …" or "near the foot of the page" dropped, or to the bottom; "Wait for
+  the garage to load" (the page settles; the expected words decide) and
+  "Wait 2 seconds" (at most 5), while "Wait for Results to load", a
+  label of the screen, still waits for that text; "Press Gas to start the race" (the name is
+  what comes before a purpose verb); and "Watch …" or "Stop with the
+  heading at the top of the screen, so …", which only frame.
 - A name must match exactly one visible control (by role and accessible
-  name, then label, then text), case aside. None within 8 s, or two, leaves
-  the change to the model.
+  name, then label, then text), case aside. None within 5 s, or two, leaves
+  the change to the model. Both sides of a screen run at once, and the
+  first to fail closes the other's browser where it is.
 - The after side must show every `expectText` word, and both sides must end
   on the same path, query and hash. It frames each side on `hints.focusTarget` when
   that is one visible element (and takes the element shot from it), else on

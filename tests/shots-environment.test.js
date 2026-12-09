@@ -25,6 +25,60 @@ test('shots image tags key the exact revision and recipe', () => {
   assert.throws(() => environment.dockerImageName({ id: 42 }, 'main'), /exact 40-character/);
 });
 
+test('the before side is built as the revision\'s, without a session, so runs on one base share one build', async (t) => {
+  const calls = [];
+  t.mock.method(runtime, 'build', async (_config, params) => {
+    calls.push(params);
+    return { imageRef: `registry.test/apps/demo@sha256:${'e'.repeat(64)}`, buildRef: 'bk/x' };
+  });
+  const config = { appRuntime: 'kubernetes' };
+  const app = { id: 12, slug: 'demo' };
+  const session = { id: 42 };
+  const checkout = { sha: 'b'.repeat(40), dir: '/tmp/none' };
+  await environment.buildRevision(config, { app, session, checkout, shared: true });
+  await environment.buildRevision(config, { app, session, checkout });
+  assert.equal(calls[0].shared, true, 'on the BuildKit lane, one Job per revision');
+  assert.equal(calls[0].sessionId, 42, 'kpack keeps its per-session Build');
+  assert.equal(calls[1].shared, false, 'the head is the proposal\'s own');
+  // A joined Job that failed: the shared build is tried once more; a session's is not.
+  calls.length = 0;
+  let failures = 1;
+  runtime.build.mock.mockImplementation(async (_config, params) => {
+    calls.push(params);
+    if (failures-- > 0) throw Object.assign(new Error('joined Job failed'), { buildFailed: true });
+    return { imageRef: 'registry.test/apps/demo@sha256:1', buildRef: 'bk/y' };
+  });
+  const again = await environment.buildRevision(config, { app, session, checkout, shared: true });
+  assert.equal(again.buildRef, 'bk/y');
+  assert.equal(calls.length, 2);
+  failures = 1;
+  await assert.rejects(environment.buildRevision(config, { app, session, checkout }), /joined Job failed/);
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/services/shots-environment.js'), 'utf8');
+  assert.match(src, /buildRevision\(config, \{ app, session, checkout: baseCheckout, onProgress, shared: true \}\)/);
+});
+
+test('the before side\'s image is started ahead only on Kubernetes, for a declared change with an exact base', async (t) => {
+  const build = t.mock.method(runtime, 'build', async () => ({ pending: true }));
+  const app = { id: 12, slug: 'demo', repo_url: 'https://github.com/example/demo' };
+  const declared = { id: 42, handoff_base_sha: 'b'.repeat(40), shots_detail: { intent: { stories: [] } } };
+  assert.deepEqual(await environment.warmBaseImage({ appRuntime: 'docker' }, { app, session: declared }), { skipped: 'runtime' });
+  assert.deepEqual(await environment.warmBaseImage({ appRuntime: 'kubernetes' }, {
+    app, session: { ...declared, shots_detail: null },
+  }), { skipped: 'no_declaration' });
+  assert.deepEqual(await environment.warmBaseImage({ appRuntime: 'kubernetes' }, {
+    app, session: { ...declared, shots_detail: { intent: { impact: 'none', stories: [] } } },
+  }), { skipped: 'no_declaration' }, 'nothing to shoot, nothing to build');
+  assert.deepEqual(await environment.warmBaseImage({ appRuntime: 'kubernetes' }, {
+    app, session: { ...declared, handoff_base_sha: 'main' },
+  }), { skipped: 'no_base' });
+  assert.equal(build.mock.callCount(), 0);
+  // The preview's build starts it beside its own, is never failed by it, and never waits for it.
+  const staging = require('node:fs').readFileSync(require('node:path').join(__dirname, '../src/services/staging.js'), 'utf8');
+  assert.match(staging, /\n\s+require\('\.\/shots-environment'\)\.warmBaseImage\(config, \{ app, session \}\)\n\s+\.then\(/);
+  assert.match(staging, /const reportImage = \(image\) => \{\n\s+startBaseWarm\(\);/, 'once the head\'s own build has its place on the lane');
+  assert.match(staging, /onProgress: reportImage,/);
+});
+
 test('only the Homeroom self-app shots runtime bypasses the server app cap', () => {
   const config = { selfAppSlug: 'usernode-2d5619' };
   assert.deepEqual(environment.shotsCapacityEnv(config, { slug: 'usernode-2d5619' }), {

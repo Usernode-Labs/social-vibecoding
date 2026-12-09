@@ -23,6 +23,8 @@
 // Run with: node --test tests/connector-uploads.test.js
 
 const test = require('node:test');
+const { mock } = test;
+const { memoryMediaStore } = require('./lib/media-store');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -53,19 +55,29 @@ const sha = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypisom'), Buffer.alloc(64, 7)]);
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40, 1)]);
 
-// A pool that answers by SQL substring, recording every call.
+// A pool that answers by SQL substring, recording every call. A client it
+// hands out (a screenshot's save, issue-screenshots.js) answers the same,
+// and its transaction and media registry statements need no stub.
+const TX = /^(BEGIN|COMMIT|ROLLBACK)$|INSERT INTO media_objects/;
 function fakePool(handlers, queries = []) {
-  return {
+  const pool = {
     queries,
     async query(sql, params) {
       queries.push({ sql, params });
+      if (TX.test(sql)) return { rows: [] };
       for (const [needle, rows] of handlers) {
         if (sql.includes(needle)) return { rows: typeof rows === 'function' ? rows(params) : rows };
       }
       throw new Error(`unstubbed query: ${sql.slice(0, 80)}`);
     },
+    async connect() { return { query: (sql, params) => pool.query(sql, params), release() {} }; },
   };
+  return pool;
 }
+
+// A screenshot's bytes go to the media store (media-store.js).
+const mediaStore = memoryMediaStore();
+mock.method(require('../src/services/media-store'), 'getStore', () => mediaStore);
 
 // ── 1. The credential ──────────────────────────────────────────────────
 
@@ -219,7 +231,8 @@ test('a video and a screenshot go where the feedback dialog\'s go, unlinked, and
     assert.match(sJson.nextStep, /53 in screenshotUploadIds, or show it in a plan's text/);
     const sIns = queries.find((q) => q.sql.includes('INSERT INTO issue_screenshots'));
     assert.equal(sJson.path, `/issue-images/${sIns.params[0]}`, 'the path a plan\'s text shows it at');
-    assert.deepEqual(sIns.params.slice(1, 3), [7, 'image/png']);
+    assert.deepEqual(sIns.params.slice(1, 4), [7, 'image/png', PNG.length]);
+    assert.ok(mediaStore.files.get(sIns.params[4]).data.equals(PNG), 'its bytes in the media store, its key on the row');
   });
 });
 

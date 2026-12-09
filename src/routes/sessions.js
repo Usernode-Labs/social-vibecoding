@@ -2251,30 +2251,10 @@ function sessionRoutes(config) {
         };
       } catch { rows[0].proposal_lane = null; }
 
-      // #7160: when the standing shots declaration was made, and by which
-      // turn, person or Homeroom itself. The newest accepted Declared (or
-      // RetryRequested carrying an intent) event, skipping a guarded answer
-      // that kept or found unchanged the standing one.
+      // #7160: when the standing shots declaration was made, and by whom
+      // (services/shots-declared.js).
       try {
-        const { rows: declaredRows } = await pool.query(
-          `SELECT created_at, actor FROM wf_events
-            WHERE machine = 'shots' AND key = $1 AND result = 'accepted'
-              AND (type = 'Declared'
-                   OR (type = 'RetryRequested'
-                       AND payload->'intent' IS NOT NULL AND payload->'intent' <> 'null'::jsonb))
-              AND COALESCE(reply->>'kept', '') <> 'true'
-              AND COALESCE(reply->>'unchanged', '') <> 'true'
-            ORDER BY id DESC LIMIT 1`,
-          [`session:${rows[0].id}`]
-        );
-        let actor = declaredRows[0] && declaredRows[0].actor ? String(declaredRows[0].actor) : null;
-        if (actor && /^user:\d+$/.test(actor)) {
-          const { rows: who } = await pool.query('SELECT username FROM users WHERE id = $1', [Number(actor.slice(5))]);
-          if (who[0] && who[0].username) actor = `user:${who[0].username}`;
-        }
-        rows[0].shots_declared = declaredRows[0]
-          ? { at: new Date(declaredRows[0].created_at).toISOString(), by: actor }
-          : null;
+        rows[0].shots_declared = await require('../services/shots-declared').shotsDeclared(pool, rows[0].id);
       } catch { rows[0].shots_declared = null; }
 
       // A GET on this route is NOT by itself evidence that the user opened

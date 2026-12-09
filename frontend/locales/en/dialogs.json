@@ -807,14 +807,6 @@
     "text": "Only proposals you haven’t weighed in on yet",
     "description": "Explanation under the \"Waiting on you\" switch in the board filters dialog. To weigh in is to vote."
   },
-  "boardFilters.assigned.title": {
-    "text": "Assigned to you",
-    "description": "Label of a switch in the board filters dialog: show only items assigned to this person."
-  },
-  "boardFilters.assigned.description": {
-    "text": "Only items the group voted onto you",
-    "description": "Explanation under the \"Assigned to you\" switch in the board filters dialog: the group assigns an item to a person by vote."
-  },
   "boardFilters.yours.title": {
     "text": "Yours",
     "description": "Title of a switch in the board's Filters dialog: show only the person's own work as the Homeroom bot tab reads it: everything they filed, built, claimed, voted on, wrote in or chose Notify me on."

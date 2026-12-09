@@ -1,8 +1,9 @@
 'use strict';
 
 // The Small changes admin section (frontend/src/features/admin/admin-small-changes.tsx),
-// where the watch-only small-change tag is read. Pins that the section is
-// registered everywhere the console reads, that it renders a payload of
+// where the watch-only small-change tag is read. Pins that the section only
+// reads its one route (its registration everywhere the console reads is
+// tests/admin-section-registry-contract.test.js), that it renders a payload of
 // every verdict in plain words, that it has words for every verdict and
 // veto the service can store, and that staging has rows for it to show.
 // The declared-check manifest is on its 20-slot floor, so the screen is
@@ -62,24 +63,10 @@ function render(props) {
   return renderToHtml(createElement(SmallChangesView, { verdict: '', onVerdict() {}, ...props }));
 }
 
-test('the section is registered everywhere the console reads, inside the registry rules', () => {
-  const consoleJs = read('frontend/src/features/admin/admin-console.js');
-  const sectionBlock = consoleJs.slice(consoleJs.indexOf('SECTIONS: ['), consoleJs.indexOf('isOpen()'));
-  assert.match(sectionBlock, /\{ key: 'small-changes', label: 'Small changes', group: 'Content & apps' \}/);
-  assert.match(consoleJs, /'small-changes': 'AdminSmallChanges'/);
-  assert.match(consoleJs, /'small-changes': '<svg class="w-5 h-5 shrink-0"/, 'it has a nav icon');
-  assert.ok(read('frontend/src/features/admin/sections.ts').includes("import './admin-small-changes.tsx';"));
-
+test('the section reads its one route and writes nothing', () => {
   const tsx = read(TSX);
-  assert.match(tsx, /window as any\)\.AdminSmallChanges = AdminSmallChanges/);
-  assert.ok(!/from '@\/components\/ui\//.test(tsx), 'the console never reaches for the shell primitives');
-  assert.ok(!/target="_blank"/.test(tsx), 'nothing in the console opens a new tab');
   assert.match(tsx, /fetchJson\(`\/api\/admin\/small-change-tags\?limit=\$\{LIMIT\}`\)/);
   assert.ok(!/method: '(POST|PUT|DELETE)'/.test(tsx), 'read only: the screen writes nothing');
-
-  const audit = read('scripts/audit-react-ownership.mjs');
-  assert.match(audit, /\{ sel: '#admin-section-content', when: '#admin\/small-changes' \}/);
-  assert.match(audit, /'#admin\/small-changes'/, 'and the audit visits the route');
 });
 
 test('every verdict and veto the service can store has words on the screen', () => {

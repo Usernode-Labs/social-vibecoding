@@ -23,8 +23,11 @@
 //   - A paused red is asked again by itself: after confirmRetryMs when its
 //     confirmation could not run, after recheckMs when it was confirmed, at
 //     most maxRechecks times (the instance's deadline).
-//   - A newer commit while a run is under way: its own first run starts, and
-//     the older run's verdict is recorded as superseded and changes nothing.
+//   - A newer commit while a run is under way: its own first run is asked
+//     for, and the older run's verdict is recorded as superseded and changes
+//     nothing. The newer run waits for the older one's slot: one app's runs
+//     go one at a time (services/checks-queue.js planAdmission), and an
+//     older run barely started gives way to it.
 //     An older run whose verdict nobody would read (a recheck, or one a
 //     newer run's green already outdates) is stopped by its own process and
 //     reports 'superseded', which is recorded nowhere (main-watch.js

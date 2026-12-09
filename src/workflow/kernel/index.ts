@@ -271,7 +271,7 @@ export function createRuntime(opts: RuntimeOptions) {
       await Promise.all(runs);
       return runs.length;
     },
-    purge: (o: { eventsDays?: number; receiptsDays?: number; workDays?: number } = {}) =>
+    purge: (o: { eventsDays?: number; receiptsDays?: number; workDays?: number; batchSize?: number; budgetMs?: number } = {}) =>
       purge(opts.pool, { ...timeouts, ...o, machines }),
 
     release: (machine: string, key: string, o: { mode: 'retry' | 'skip'; actor: string }) =>
