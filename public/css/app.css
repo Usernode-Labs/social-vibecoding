@@ -37187,6 +37187,18 @@ html:root #home-screen #home-new-project-top {
 }
 .home-h-gitem { display: flex; min-width: 0; }
 .home-h-gitem > .cm-card { flex: 1 1 auto; border: 1px solid var(--home-h-card-edge); }
+/* SIGNED IN, A CARD KEEPS HOME'S OWN SOFT EDGE (9 Dec 2026, asked for with
+   Featured's rows): one hairline and a short lift, radius 20, as every
+   other card on Home and as these cards were before 8 Dec, on Featured and
+   on More apps alike. The ink outline with its 2px foot is the signed-out
+   Home's, the landing's look, and stays there. */
+html:root #home-screen .home-h-grid {
+  --cm-radius: 20px;
+  --cm-edge: var(--one-card-edge);
+  --cm-edge-on: inset 0 0 0 1px var(--one-hair-on), var(--one-lift);
+  --cm-edge-lift: inset 0 0 0 1px var(--one-hair-on), var(--one-lift), 0 22px 36px -14px rgb(0 0 0 / 0.34);
+}
+html:root #home-screen .home-h-gitem > .cm-card { border: 0; }
 .home-h-grid .cm-card-name { font-family: var(--home-h-card-serif); font-weight: 400; }
 .home-h-none { margin: 0; padding: 28px; text-align: center; font-size: 0.9375rem; color: var(--home-h-soft); }
 .home-h-row-sub {
