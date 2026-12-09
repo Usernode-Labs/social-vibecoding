@@ -1,0 +1,554 @@
+[
+ {
+  "ran": "12:11",
+  "reasons": {
+   "density": 2
+  },
+  "durationMs": 154,
+  "stories": [
+   {
+    "id": "home-featured-rows",
+    "persona": "member",
+    "intent": {
+     "startPath": "/#home",
+     "steps": [
+      "Open Home.",
+      "Scroll down to the Discover more apps heading near the foot of the page."
+     ],
+     "animation": "none",
+     "baseState": "present",
+     "hints": {
+      "expectText": [
+       "Discover more apps",
+       "Featured"
+      ],
+      "focusTarget": {
+       "by": "css",
+       "value": "#home-join-section"
+      }
+     }
+    }
+   },
+   {
+    "id": "guest-featured-rows",
+    "persona": "guest",
+    "intent": {
+     "startPath": "/?shot=anon#apps",
+     "steps": [
+      "Open the signed-out Home.",
+      "Scroll down to the Discover more apps heading."
+     ],
+     "animation": "none",
+     "baseState": "present",
+     "hints": {
+      "expectText": [
+       "Discover more apps",
+       "Featured"
+      ],
+      "focusTarget": {
+       "by": "css",
+       "value": "#guest-open-apps"
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "ran": "12:15",
+  "reasons": {
+   "density": 1
+  },
+  "durationMs": 152,
+  "stories": [
+   {
+    "id": "workshop-card-faces",
+    "persona": "member",
+    "intent": {
+     "startPath": "/app/usernode-2d5619/workshop",
+     "steps": [
+      "Open the Homeroom project's Workshop on a desktop-width window; it opens on its List.",
+      "If a section of the joined card is already open, press its Show less to shut it."
+     ],
+     "animation": "none",
+     "baseState": "present",
+     "hints": {
+      "focusTarget": {
+       "by": "css",
+       "value": "#dev-board-list .ai-lists"
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "ran": "12:20",
+  "reasons": {
+   "density": 1
+  },
+  "durationMs": 122,
+  "stories": [
+   {
+    "id": "title",
+    "persona": "member",
+    "intent": {
+     "startPath": "/",
+     "steps": [
+      "Open the title screen"
+     ],
+     "animation": "none",
+     "baseState": "present",
+     "hints": {
+      "expectText": [
+       "FIRE"
+      ],
+      "focusTarget": {
+       "by": "css",
+       "value": "#start h1"
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "ran": "12:32",
+  "reasons": {
+   "density": 1
+  },
+  "durationMs": 154,
+  "stories": [
+   {
+    "id": "chat-holds-still",
+    "persona": "member",
+    "intent": {
+     "startPath": "/app/usernode-2d5619/workshop",
+     "steps": [
+      "Open the Homeroom project's Workshop on a desktop-width window; it opens on its List, with the new-chat box to the right of the list.",
+      "If a section of the joined card is already open, press its head to shut it.",
+      "Press the In progress section's head to open it, and watch the new-chat box while it opens.",
+      "Press the In progress head again to shut it, and watch the new-chat box while it shuts."
+     ],
+     "animation": "motion",
+     "baseState": "present",
+     "hints": {
+      "expectText": [
+       "In progress",
+       "What should change in Homeroom?"
+      ],
+      "focusTarget": {
+       "by": "css",
+       "value": ".messages-ws-ask-card"
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "ran": "12:36",
+  "reasons": {
+   "density": 2
+  },
+  "durationMs": 153,
+  "stories": [
+   {
+    "id": "home-featured-rows",
+    "persona": "member",
+    "intent": {
+     "startPath": "/#home",
+     "steps": [
+      "Open Home.",
+      "Scroll down to the Discover more apps heading near the foot of the page."
+     ],
+     "animation": "none",
+     "baseState": "present",
+     "hints": {
+      "expectText": [
+       "Discover more apps",
+       "Featured"
+      ],
+      "focusTarget": {
+       "by": "css",
+       "value": "#home-join-section"
+      }
+     }
+    }
+   },
+   {
+    "id": "guest-featured-rows",
+    "persona": "guest",
+    "intent": {
+     "startPath": "/",
+     "steps": [
+      "Open the address signed out: it is the signed-out Home, with the hero Apps you build together at its top.",
+      "Scroll down past the hero to the Discover more apps heading, about one screen down.",
+      "Stop with the heading at the top of the screen, so the Featured cards under it are in view."
+     ],
+     "animation": "none",
+     "baseState": "present",
+     "hints": {
+      "setup": "Nothing to create or sign in to: the section is on the first page a signed-out visitor gets. It needs no click, only a scroll.",
+      "expectText": [
+       "Discover more apps",
+       "Featured",
+       "More apps"
+      ],
+      "focusTarget": {
+       "by": "css",
+       "value": "#guest-open-apps"
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "ran": "12:47",
+  "reasons": {
+   "density": 3
+  },
+  "durationMs": 162,
+  "stories": [
+   {
+    "id": "garage-tagline-sound",
+    "persona": "member",
+    "intent": {
+     "startPath": "/",
+     "steps": [
+      "Wait for the garage to load",
+      "Scroll to the end of the Kendaraan list"
+     ],
+     "animation": "none",
+     "baseState": "present",
+     "hints": {
+      "expectText": [
+       "Race Fast. Fight Dirty.",
+       "8 pembalap",
+       "Suara: Nyala"
+      ],
+      "focusTarget": {
+       "by": "css",
+       "value": "#sound-toggle"
+      }
+     }
+    }
+   },
+   {
+    "id": "eight-kart-race",
+    "persona": "member",
+    "intent": {
+     "startPath": "/",
+     "steps": [
+      "Press Gas to start the race",
+      "Watch the grid during the countdown"
+     ],
+     "animation": "none",
+     "baseState": "present",
+     "hints": {
+      "expectText": [
+       "/ 8",
+       "Putaran 1/3"
+      ],
+      "focusTarget": {
+       "by": "css",
+       "value": ".pos"
+      }
+     }
+    }
+   },
+   {
+    "id": "eight-row-results",
+    "persona": "member",
+    "intent": {
+     "startPath": "/?demo=1",
+     "steps": [
+      "Open the app with ?demo=1"
+     ],
+     "animation": "none",
+     "baseState": "present",
+     "hints": {
+      "expectText": [
+       "8. Sari",
+       "Komputer, Kart Roket"
+      ],
+      "focusTarget": {
+       "by": "text",
+       "exact": true,
+       "value": "8. Sari"
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "ran": "13:12",
+  "reasons": {
+   "setup": 1
+  },
+  "durationMs": 154,
+  "stories": [
+   {
+    "id": "guest-project-h",
+    "persona": "guest",
+    "intent": {
+     "startPath": "/#app/some-game-0a1b2c/dev/hub",
+     "steps": [
+      "Open the page while signed out.",
+      "Wait for the project card and its sections to load."
+     ],
+     "animation": "none",
+     "baseState": "present",
+     "hints": {
+      "setup": "Any public project in the directory works; if Some Game is missing on the copy, open Home signed out and click the first app card to reach a project's page.",
+      "expectText": [
+       "All communities"
+      ],
+      "focusTarget": {
+       "by": "css",
+       "value": "[data-guest-project]"
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "ran": "13:17",
+  "reasons": {
+   "setup": 1,
+   "step_unread": 1
+  },
+  "durationMs": 154,
+  "stories": [
+   {
+    "id": "home-featured-rows",
+    "persona": "member",
+    "intent": {
+     "startPath": "/#home",
+     "steps": [
+      "Open Home.",
+      "Scroll down to the Discover more apps heading near the foot of the page."
+     ],
+     "animation": "none",
+     "baseState": "present",
+     "hints": {
+      "expectText": [
+       "Discover more apps",
+       "Featured"
+      ],
+      "focusTarget": {
+       "by": "css",
+       "value": "#home-join-section"
+      }
+     }
+    }
+   },
+   {
+    "id": "guest-featured-rows",
+    "persona": "guest",
+    "intent": {
+     "startPath": "/",
+     "steps": [
+      "Open the address signed out: it is the signed-out Home, with the hero Apps you build together at its top.",
+      "Scroll down past the hero to the Discover more apps heading, about one screen down.",
+      "Stop with the heading at the top of the screen, so the Featured cards under it are in view."
+     ],
+     "animation": "none",
+     "baseState": "present",
+     "hints": {
+      "setup": "Nothing to create or sign in to: the section is on the first page a signed-out visitor gets. It needs no click, only a scroll.",
+      "expectText": [
+       "Discover more apps",
+       "Featured",
+       "More apps"
+      ],
+      "focusTarget": {
+       "by": "css",
+       "value": "#guest-open-apps"
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "ran": "13:34",
+  "reasons": {
+   "step_unread": 2
+  },
+  "durationMs": 156,
+  "stories": [
+   {
+    "id": "home-featured-rows",
+    "persona": "member",
+    "intent": {
+     "startPath": "/",
+     "steps": [
+      "Open Home.",
+      "Scroll down to the section headed Discover more apps so its Featured cards are in view."
+     ],
+     "animation": "none",
+     "baseState": "present",
+     "hints": {
+      "expectText": [
+       "Discover more apps",
+       "Featured"
+      ],
+      "focusTarget": {
+       "by": "css",
+       "value": "#home-join-section"
+      }
+     }
+    }
+   },
+   {
+    "id": "guest-featured-rows",
+    "persona": "guest",
+    "intent": {
+     "startPath": "/",
+     "steps": [
+      "Open the landing page signed out.",
+      "Scroll down past the hero to the Featured apps so the cards are in view."
+     ],
+     "animation": "none",
+     "baseState": "present",
+     "hints": {
+      "expectText": [
+       "Featured"
+      ],
+      "focusTarget": {
+       "by": "css",
+       "value": "#guest-open-apps"
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "ran": "13:45",
+  "reasons": {
+   "step_failed": 1
+  },
+  "durationMs": 11351,
+  "stories": [
+   {
+    "id": "howto",
+    "persona": "member",
+    "intent": {
+     "startPath": "/",
+     "steps": [
+      "Open the title screen"
+     ],
+     "animation": "none",
+     "baseState": "present",
+     "hints": {
+      "expectText": [
+       "TAP FIRE TO SHOOT"
+      ],
+      "focusTarget": {
+       "by": "css",
+       "value": ".how"
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "ran": "14:18",
+  "reasons": {
+   "step_unread": 1
+  },
+  "durationMs": 160,
+  "stories": [
+   {
+    "id": "head-card-and-chat-restored",
+    "persona": "member",
+    "intent": {
+     "startPath": "/app/usernode-2d5619/workshop",
+     "steps": [
+      "Open the Homeroom project's Workshop on a wide desktop window; it opens on its List, with the head card at the top of the list and the new-chat card to the right.",
+      "If a section of the list is open, press its head to shut it, so the head card and the chat card are both in view."
+     ],
+     "animation": "none",
+     "baseState": "present",
+     "hints": {
+      "expectText": [
+       "Back to Hub",
+       "What should change in Homeroom?",
+       "Tell Homeroom bot what to change"
+      ],
+      "focusTarget": {
+       "by": "css",
+       "value": "[data-ws-head-hero]"
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "ran": "14:19",
+  "reasons": {
+   "not_present": 1,
+   "step_failed": 1
+  },
+  "durationMs": 16153,
+  "stories": [
+   {
+    "id": "create-avatar-row-and-creator",
+    "persona": "member",
+    "intent": {
+     "startPath": "/#profile",
+     "steps": [
+      "Press Edit profile.",
+      "Press Create an avatar."
+     ],
+     "animation": "none",
+     "baseState": "not_present",
+     "hints": {
+      "expectText": [
+       "Create an avatar",
+       "Use avatar",
+       "Skin tone"
+      ],
+      "focusTarget": {
+       "by": "text",
+       "exact": true,
+       "value": "Create an avatar"
+      }
+     }
+    }
+   },
+   {
+    "id": "avatar-used-not-saved",
+    "persona": "member",
+    "intent": {
+     "startPath": "/#profile",
+     "steps": [
+      "Press Edit profile.",
+      "Press Create an avatar.",
+      "Press Use avatar."
+     ],
+     "animation": "none",
+     "baseState": "present",
+     "hints": {
+      "expectText": [
+       "New photo, not saved yet",
+       "Create an avatar"
+      ],
+      "focusTarget": {
+       "by": "text",
+       "exact": true,
+       "value": "Create an avatar"
+      }
+     }
+    }
+   }
+  ]
+ }
+]
