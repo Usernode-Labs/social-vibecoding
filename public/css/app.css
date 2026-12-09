@@ -37293,9 +37293,8 @@ html:root :is(#home-screen, #auth-landing-screen[data-guest-h] [data-guest-h]) {
   --home-h-field: #ffffff;
   --home-h-field-line: transparent;
   --home-h-field-shadow: 0 1px 2px rgb(11 59 107 / 0.2);
-  /* More apps' cards (round 1, #7528): the landing's, an ink edge with a 2px
-     foot, the name in Young Serif. */
-  --home-h-card-edge: #121a0e;
+  /* The cards of Featured and More apps (round 1, #7528): the name in Young
+     Serif; their edge is Home's soft one (--one-card-edge, 9 Dec 2026). */
   --home-h-card-ink: #121a0e;
   --home-h-card-meta: #41483c;
   --home-h-card-live: #1c64a8;
@@ -37344,7 +37343,6 @@ html:root.dark :is(#home-screen, #auth-landing-screen[data-guest-h] [data-guest-
   --home-h-field: rgb(255 254 234 / 0.08);
   --home-h-field-line: rgb(255 254 234 / 0.16);
   --home-h-field-shadow: 0 0 #0000;
-  --home-h-card-edge: rgb(255 254 234 / 0.28);
   --home-h-card-ink: var(--dark-cream-ink);
   --home-h-card-meta: #d9d8c6;
   --home-h-card-live: #8cc2f2;
@@ -37376,76 +37374,26 @@ html:root #home-screen #home-new-project-top {
   border-radius: 999px;
   box-shadow: inset 0 0 0 1px var(--home-h-sun-ink), 0 1px 0 var(--home-h-sun-ink);
 }
-/* Open apps' heading carries the sort and the arrows at its end. */
-.home-h-tools { display: flex; align-items: center; gap: 10px; flex: none; }
-.home-h-arrows { display: flex; gap: 6px; }
-/* A phone swipes the row: no arrows there, so the heading keeps its words. */
-@media (max-width: 767.98px) { .home-h-arrows { display: none; } }
 #home-join-section > .home-area-label > span:first-child { min-width: max-content; }
-/* A phone: the sort keeps its size and moves under the heading, at its end,
-   when both don't fit (#7539). */
+/* A phone: the heading takes the signed-out Home's phone size. */
 @media (max-width: 767.98px) {
-  html:root #home-screen #home-join-section > .home-area-label { flex-wrap: wrap; row-gap: 8px; }
-  html:root #home-screen #home-join-section > .home-area-label > .home-h-tools { flex: none; margin-inline-start: auto; }
   html:root #home-screen #home-join-section > .home-area-label > span:first-child { font-size: 1.6875rem; }
 }
-.home-h-arrow {
-  width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
-  background: var(--home-h-arrow-bg); color: var(--home-h-arrow-ink);
-  box-shadow: inset 0 0 0 1px var(--home-h-arrow-line); cursor: pointer;
-}
-.home-h-arrow:hover { filter: brightness(0.96); }
-/* Featured: one sideways row, four cards across a wide page, a card and a
-   half on a phone, snapping to each card. */
-html:root #home-screen #home-join-section > .home-h-rail { padding-top: 4px; }
-/* The row snaps inside the page's gutter, not at the screen's edge. */
-html:root #home-screen #home-join-section > .home-h-rail { scroll-padding-inline: var(--wip-gutter, 12px); }
-.home-h-rail {
-  list-style: none; margin: 0; padding: 2px 0 10px;
-  display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 54px) / 4);
-  gap: 18px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none;
-}
-.home-h-rail::-webkit-scrollbar { display: none; }
-@media (max-width: 1023.98px) { .home-h-rail { grid-auto-columns: calc((100% - 36px) / 3); } }
-@media (max-width: 767.98px) { .home-h-rail { grid-auto-columns: 78%; gap: 12px; } }
-.home-h-fcard {
-  position: relative; scroll-snap-align: start; min-width: 0;
-  display: flex; flex-direction: column; padding: 8px; border-radius: 22px;
-  background: var(--home-h-card); color: var(--home-h-ink);
-  box-shadow: inset 0 0 0 1px var(--home-h-line), 0 1px 3px rgb(21 20 15 / 0.06);
-  transition: transform 0.16s, box-shadow 0.16s;
-}
-.home-h-fcard:hover { transform: translateY(-3px); box-shadow: inset 0 0 0 1px var(--home-h-line-strong), 0 14px 30px -14px rgb(21 20 15 / 0.22); }
-.home-h-fcard:has(a:focus-visible) { outline: 2px solid var(--accent); outline-offset: 3px; }
-.home-h-fcover { aspect-ratio: 16 / 10; border-radius: 15px; width: 100%; }
-.home-h-fwords { padding: 14px 10px 8px; display: flex; flex-direction: column; gap: 10px; flex: 1; min-width: 0; }
-.home-h-who { display: flex; align-items: center; gap: 11px; min-width: 0; }
-.home-h-fname {
-  display: block; font-size: 1rem; font-weight: 600; letter-spacing: -0.018em;
-  color: var(--home-h-ink); text-decoration: none;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-/* A card's name is its one link, stretched over the whole of it. */
-.home-h-fname::after { content: ''; position: absolute; inset: 0; z-index: 1; }
-.home-h-fname:focus-visible { outline: none; }
-.home-h-fdesc {
-  margin: 0; font-size: 0.875rem; line-height: 1.45; color: var(--home-h-soft);
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; min-height: 2.9em;
-}
-.home-h-live {
-  align-self: flex-start; margin-top: auto; padding: 0 10px; border-radius: 999px;
-  font-size: 0.78rem; font-weight: 500; line-height: 24px; white-space: nowrap;
-  color: var(--home-h-tag-ink); background: var(--home-h-tag-bg);
-  display: inline-flex; align-items: center; gap: 6px; padding-inline-start: 8px;
-}
-/* H's green dot before the live line (asked for, 7 Dec 2026): still, never pulsing. */
-.home-h-live::before { content: ''; width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--home-h-dot); }
-html:root :is(#home-screen, #auth-landing-screen) .home-h-ic { width: 36px; height: 36px; border-radius: 10px; flex: none; overflow: hidden; }
+/* FEATURED IS ROWS ON THE PAGE (9 Dec 2026), never a sideways row: its
+   first row larger (features/communities/card.tsx useLeadCount sets
+   --cm-lead-cols; the card grid's own "lead" rules size it), the rest in the
+   card grid under it, in More apps' own card (.home-h-grid, below). */
+.home-h-featured { padding-top: 6px; }
+.home-h-featured > .home-h-cap { padding-bottom: 10px; }
 .home-h-ic-sm { width: 24px; height: 24px; border-radius: 7px; flex: none; overflow: hidden; }
 /* More apps and, on the signed-out Home under 860px, the column beside it. */
 .home-h-split { display: grid; gap: 22px; padding-top: 18px; }
 @media (min-width: 1024px) { .home-h-split { grid-template-columns: minmax(0, 1fr) 248px; align-items: start; } }
-.home-h-listhead { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 10px; }
+.home-h-listhead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; padding-bottom: 10px; }
+/* The count and the sort, at the head's end: the sort orders this list
+   alone, so it sits on it. It keeps its size and moves under the label,
+   at the line's end, when both don't fit (#7539's rule, on this row now). */
+.home-h-listtools { display: flex; align-items: center; gap: 12px; flex: none; margin-inline-start: auto; }
 .home-h-cap {
   margin: 0; font-size: 0.71875rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
   color: var(--home-h-mut);
@@ -37454,18 +37402,22 @@ html:root :is(#home-screen, #auth-landing-screen) .home-h-ic { width: 36px; heig
 /* MORE APPS IS A GRID OF THE LANDING'S CARDS (round 1, #7528): the community
    card (features/guest/guest-discover.tsx Card), four across where four fit,
    at least 180px each, two on a phone (the card grid's own "join" rules), on
-   the page with no sheet round it. The card is the landing's: an ink edge
-   with a 2px foot, radius 14, the name in Young Serif, its week in words.
-   Every value is the card's own --cm-* token, pointed here. */
+   the page with no sheet round it. The name is in Young Serif, its week in
+   words. ITS EDGE IS HOME'S SOFT ONE (9 Dec 2026, asked for with Featured's
+   rows, signed in and signed out): one hairline and a short lift, radius
+   20 (--one-card-edge), as every other card on Home and as these cards
+   were before 8 Dec, on Featured and More apps alike; an ink outline with
+   a 2px foot from #7528 until then. Every value is the card's own --cm-*
+   token, pointed here. */
 .home-h-grid {
   --cm-card-min: 180px;
   --cm-cols: 4;
   --cm-gap: 16px;
-  --cm-radius: 14px;
+  --cm-radius: 20px;
   --cm-bg: var(--home-h-card);
-  --cm-edge: 0 2px 0 var(--home-h-card-edge);
-  --cm-edge-on: 0 2px 0 var(--home-h-card-edge);
-  --cm-edge-lift: 0 2px 0 var(--home-h-card-edge), 0 22px 36px -14px rgb(0 0 0 / 0.34);
+  --cm-edge: var(--one-card-edge);
+  --cm-edge-on: inset 0 0 0 1px var(--one-hair-on), var(--one-lift);
+  --cm-edge-lift: inset 0 0 0 1px var(--one-hair-on), var(--one-lift), 0 22px 36px -14px rgb(0 0 0 / 0.34);
   --cm-ink: var(--home-h-card-ink);
   --cm-body: var(--home-h-card-meta);
   --cm-muted: var(--home-h-card-meta);
@@ -37473,7 +37425,7 @@ html:root :is(#home-screen, #auth-landing-screen) .home-h-ic { width: 36px; heig
   list-style: none; margin: 0; padding: 0;
 }
 .home-h-gitem { display: flex; min-width: 0; }
-.home-h-gitem > .cm-card { flex: 1 1 auto; border: 1px solid var(--home-h-card-edge); }
+.home-h-gitem > .cm-card { flex: 1 1 auto; }
 .home-h-grid .cm-card-name { font-family: var(--home-h-card-serif); font-weight: 400; }
 .home-h-none { margin: 0; padding: 28px; text-align: center; font-size: 0.9375rem; color: var(--home-h-soft); }
 .home-h-row-sub {
@@ -37520,9 +37472,6 @@ html:root.dark .home-h-page[aria-current="page"] { background: var(--home-h-sun)
 }
 .home-h-face + .home-h-face { margin-inline-start: -10px; }
 .home-h-people-big { font-family: var(--home-h-serif); font-weight: 500; font-size: 1.375rem; line-height: 1.05; letter-spacing: -0.03em; }
-@media (prefers-reduced-motion: reduce) { .home-h-fcard { transition: none; } .home-h-fcard:hover { transform: none; } }
-:where(html[data-motion="reduce"]) .home-h-fcard { transition: none; }
-:where(html[data-motion="reduce"]) .home-h-fcard:hover { transform: none; }
 /* Home's foot: the logotype, the motto, Build an app, a green hill and the band of links. */
 html:root #home-screen #home-footer { order: 9; padding-inline: 0; margin-inline: 0; }
 .home-h-foot { margin-top: 48px; color: var(--home-h-ink); }
@@ -38061,7 +38010,6 @@ html:root #auth-landing-screen[data-guest-h] [data-guest-h] [data-home-join-kind
   background: var(--home-h-card); color: var(--home-h-ink); box-shadow: inset 0 0 0 1px var(--home-h-arrow-line); border: 0;
 }
 html:root #auth-landing-screen[data-guest-h] [data-guest-h] [data-home-join-kind][aria-pressed="true"] { background: var(--gh-step-n-bg); color: var(--gh-step-n-ink); box-shadow: none; }
-html:root #auth-landing-screen[data-guest-h] [data-guest-h] #guest-open-apps > .home-h-rail { padding-top: 4px; }
 html:root.dark #auth-landing-screen[data-guest-h] .app-icon-tile[data-icon="emoji"] { background: var(--dark-cream-fill); }
 .home-h-split-solo { grid-template-columns: minmax(0, 1fr) !important; }
 /* Most active this week and the month's figures: the menu's from 860px. */
@@ -38073,15 +38021,10 @@ html:root.dark #auth-landing-screen[data-guest-h] .app-icon-tile[data-icon="emoj
 @media (max-width: 859.98px) {
   html:root #auth-landing-screen[data-guest-h] [data-guest-h] .home-h-aside > :not([data-home-h-people]) { display: none; }
 }
-/* A phone, as H draws it there: "1–8 of 238" at the heading's end in place
-   of the sort, the list's foot "Show more apps →" (open-apps.tsx `visitor`). */
-.home-h-range-head { display: none; }
+/* A phone, as H draws it there: no sort, "1–8 of 238" at More apps' head,
+   the list's foot "Show more apps →" (open-apps.tsx `visitor`). */
 @media (max-width: 767.98px) {
-  html:root #auth-landing-screen[data-guest-h] [data-guest-h] .home-h-range-head {
-    display: inline; font-size: 0.71875rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
-    color: var(--home-h-mut); font-variant-numeric: tabular-nums; white-space: nowrap;
-  }
-  html:root #auth-landing-screen[data-guest-h] [data-guest-h] :is([data-home-join-sort-box], .home-h-listhead > .home-h-range) { display: none; }
+  html:root #auth-landing-screen[data-guest-h] [data-guest-h] [data-home-join-sort-box] { display: none; }
   html:root #auth-landing-screen[data-guest-h] [data-guest-h] [data-home-join-section] > .home-area-label > span:first-child { font-size: 1.6875rem; }
 }
 .home-h-more {
@@ -38820,8 +38763,8 @@ html:root:not([data-app-tone]) body:has(> #platform-tabs:not(.hidden):not(.platf
 /* Pinned projects says nothing until something is pinned. */
 html:root #home-screen #home-apps-section:not(:has(#app-list > *)) { display: none; }
 /* The sort is the platform's own sort pill (.wip-sort: white, fully round,
-   one hairline, its chevron), 36px tall to line up with the arrows (round 1,
-   #7528; a grey box before). The signed-out Home's is the same, below. */
+   one hairline, its chevron), 36px tall (round 1, #7528; a grey box
+   before), at More apps' head. The signed-out Home's is the same, below. */
 html:root #home-screen #home-join-section .wip-sort > select {
   height: 36px; min-height: 36px; border-radius: 9999px; padding-inline: 18px 40px;
   background-color: var(--home-h-sort-bg); box-shadow: inset 0 0 0 1px var(--home-h-sort-line);
@@ -38851,10 +38794,6 @@ html:root #home-screen #home-search-input::placeholder { color: var(--home-h-mut
 html:root #home-screen #home-search-input:focus-visible { box-shadow: inset 0 0 0 1px var(--home-h-field-line), var(--home-h-field-shadow), 0 0 0 2px var(--home-h-ink), 0 0 0 4px var(--home-h-sun); }
 html:root #home-screen #home-search-bar .wip-search > svg { inset-inline-start: 14px; width: 18px; height: 18px; color: var(--home-h-mut); }
 html:root #home-screen #home-search-bar #home-new-project-top { height: 40px; padding: 0 18px; font-size: 0.90625rem; font-weight: 600; }
-/* A featured project with no picture: H's plain pastel panel (open-apps.tsx
-   passes the tint); in the dark the same tint, deep in the card's colour. */
-.home-h-ftint { display: block; background: var(--home-h-tint); }
-html:root.dark .home-h-ftint { background: color-mix(in srgb, var(--home-h-tint) 70%, #2a2b3a); background: oklch(from var(--home-h-tint) 0.8 calc(c + 0.04) h); }
 /* No challenge open: a card with a star in a sun disc, not a bare line. */
 html:root #home-screen .home-challenges-note {
   position: relative; min-height: 76px; padding-inline-start: 72px;
