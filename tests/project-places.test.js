@@ -269,7 +269,7 @@ test('the ladder walks places: a channel, Needs you or the Workshop goes up to t
   assert.match(read('frontend/src/features/workshop/tab-ladder.ts'), /\.sort\(\(a, b\) => \(b\.depth \|\| 0\) - \(a\.depth \|\| 0\)\)\[0\]/);
   const { pageParent } = loadTsx(`${DIR}/workshop.tsx`);
   assert.deepEqual(['c:onboarding', 'discussion', 'needs', 'workshop', 'all', 'plan'].map((tab) => pageParent(tab)),
-    ['status', 'status', 'status', 'status', 'workshop', 'status']);
+    ['status', 'status', 'status', 'status', 'status', 'status']);
 });
 
 test('a channel\'s own address opens the page on it, and every old address keeps working', () => {

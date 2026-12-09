@@ -11,13 +11,11 @@
  * Its own module so the store (the door's half) and the panel (the taker)
  * can both import it without importing each other.
  *
- * WORDS AND A START TOO (24 Nov 2026). A project's Workshop asks "What
- * should change in Garden club?" over a box of its own and four starts
- * (../dev-board/workshop/front-page.tsx). What was typed there, and which
- * start was pressed, wait here the same way, for the same moment: the new
- * chat opens with the words in its box and the start chosen, exactly as
- * pressing that start inside New chat would (./new-thread.tsx `begin`).
- * Nothing is sent for the person.
+ * WORDS AND A START TOO (24 Nov 2026): a carry may hold words for the box
+ * and a start to choose (`carryWordsToNewChat`), and the new chat opens
+ * with them, exactly as pressing that start inside New chat would
+ * (./new-thread.tsx `begin`). Nothing is sent for the person. (The old
+ * Workshop's front page, the first to carry them, went on 9 Dec 2026.)
  *
  * A LIVE START, SENT (27 Nov 2026). An app's own menu has a Start editor
  * card (../app-context/app-context-sheet.tsx): it opens a new chat about the

@@ -63,8 +63,8 @@ function threadsRoutes() {
   router.get('/api/apps/:slug/threads/:number', async (req, res, next) => {
     // `/threads/yours` is the viewer's own threads on the project, a route of
     // routes/ai-work.js mounted after this one: it is passed on, not answered
-    // as a thread that is not there (24 Nov 2026: the Workshop's front page
-    // reads it on every visit, and a 404 is a console error on the page).
+    // as a thread that is not there (24 Nov 2026: the Workshop reads it,
+    // and a 404 is a console error on the page).
     if (req.params.number === 'yours') return next();
     res.set('Cache-Control', 'private, no-store');
     try {

@@ -2831,6 +2831,20 @@
       "preview": "`BEGIN; SET LOCAL lock_timeout = '${Math.max(0, Math.floor(lockTimeoutMs))}ms'`"
     },
     {
+      "source": "src/workflow/kernel/timers.ts",
+      "kind": "structural-template",
+      "fingerprint": "5e098e2583ed8a3912a5",
+      "count": 1,
+      "preview": "`SELECT ${cols} FROM ${rule.table} WHERE ${rule.where}${past} ORDER BY ${cols} LIMIT ${batch}`"
+    },
+    {
+      "source": "src/workflow/kernel/timers.ts",
+      "kind": "structural-template",
+      "fingerprint": "bd3563e03212f1957472",
+      "count": 1,
+      "preview": "`DELETE FROM ${rule.table} WHERE ${rule.where}${past}${upTo}`"
+    },
+    {
       "source": "src/workflow/merge-followups/facts.ts",
       "kind": "structural-template",
       "fingerprint": "6546f4bcb3c26b70439c",

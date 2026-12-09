@@ -62,6 +62,10 @@ const CANDIDATES_SQL = `
         (SELECT MAX(m.created_at) FROM chat_session_messages m WHERE m.session_id = cs.id),
         (SELECT MAX(t.created_at) FROM chat_messages t
           WHERE t.thread_type = 'session' AND t.thread_ref = cs.id AND t.app_id = cs.app_id),
+        (SELECT (i.data->>'reopenedAt')::timestamptz FROM wf_instances i
+          WHERE i.machine = 'proposal' AND i.key = 'session:' || cs.id),
+        -- A reopen from before the instance kept reopenedAt, while the event
+        -- log still holds it.
         (SELECT MAX(w.created_at) FROM wf_events w
           WHERE w.machine = 'proposal' AND w.key = 'session:' || cs.id AND w.type = 'Reopen')
       ) AS at

@@ -29,8 +29,8 @@ export function takePendingPrivateRequest(slug: string): number | null {
 
 /**
  * Whether a door is waiting to open one of this project's private requests,
- * without taking it: the Workshop's front page opens its Private requests
- * page for it (./front-page.tsx), whose list then takes it.
+ * without taking it: the Workshop's Private requests row opens its page for
+ * it (./private-requests.tsx PrivateRequestsDoor), whose list then takes it.
  */
 export function peekPendingPrivateRequest(slug: string): boolean {
   return !!pending && pending.slug === slug;

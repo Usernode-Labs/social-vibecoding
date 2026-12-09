@@ -667,9 +667,14 @@ test('shots machine against the full PostgreSQL schema', { timeout: 180000 }, as
     // A retry with a declaration that shows nothing: not needed, and GitHub
     // is not asked.
     const before = calls(WORK.revision).length;
-    await send(s, 'RetryRequested', { intent: INTENT('none') }, route);
+    const declaredBefore = (await instance(s)).data.declaredAt;
+    await rt.append(machine, sessionKey(s.id), { type: 'RetryRequested', payload: { sessionId: s.id, intent: INTENT('none') } },
+      { requestKey: `t-${++rk}`, source: route, appId: s.app_id, actor: 'user:7' });
     await settle();
     assert.equal((await instance(s)).state, 'not_needed');
+    const retried = (await instance(s)).data;
+    assert.equal(retried.declaredActor, 'user:7', 'a retry with a declaration records who made it');
+    assert.ok(Date.parse(retried.declaredAt) >= Date.parse(declaredBefore), 'and when');
     assert.equal((await row(s)).shots_state, 'not_required');
     assert.equal(calls(WORK.revision).length, before);
   });
@@ -1137,14 +1142,23 @@ test('shots machine against the full PostgreSQL schema', { timeout: 180000 }, as
     for (const impact of ['ui', 'motion']) {
       defaults();
       const s = await proposal();
-      await declare(s, INTENT(impact));
+      await rt.append(machine, sessionKey(s.id), { type: 'Declared', payload: { sessionId: s.id, intent: INTENT(impact), head: null } },
+        { requestKey: `t-${++rk}`, source: route, appId: s.app_id, actor: 'turn:homeroom_bot_follow_up' });
       await settle();
       let r = await row(s);
       assert.equal(r.shots_detail.intent.impact, impact);
       assert.equal(r.shots_detail.declaredOnHead, SHA('a'), 'the turn head the declaration was made on');
+      // When and by whom stay on the instance, for the change page once the
+      // event log is trimmed.
+      const stood = async () => (await pool.query(`SELECT data->>'declaredAt' AS at, data->>'declaredActor' AS actor
+        FROM wf_instances WHERE machine = 'shots' AND key = $1`, [`session:${s.id}`])).rows[0];
+      const first = await stood();
+      assert.ok(first.at && !Number.isNaN(Date.parse(first.at)), `${impact}: the declaration's time is kept`);
+      assert.equal(first.actor, 'turn:homeroom_bot_follow_up', `${impact}: and its actor`);
       await laterHead(s, SHA('b'));
       const kept = await declareGuarded(s, INTENT('none'));
       await settle();
+      assert.deepEqual(await stood(), first, `${impact}: a held "none" keeps the standing declaration's time`);
       const reply = await eventReply(kept);
       assert.equal(reply.kept, true, `${impact}: the declaration was kept`);
       assert.match(reply.reason, /already declares what a person sees/);
