@@ -1,0 +1,89 @@
+/**
+ * THE WORKSHOP LIST'S HEAD CARD, ITS FIRST LINE (9 Dec 2026). On the new
+ * Workshop's List from 768px (./workshop.tsx `.dev-ws-pane-head`), the head
+ * card is dressed as the hub's hero and leads with who this is, over the
+ * controls it already held:
+ *
+ *   ┌──────────────────────────────────────────────────────────────┐
+ *   │ [▣]  Homeroom ⌄                                              │
+ *   │      Public community · 265 members · ◉◉◉◉◉ 26 active …      │
+ *   │ ← Back to Hub  [Board | List]  ⚙                 + New chat  │
+ *   │ 🔍 Search requests, changes, comments or #   Filters  Yours   │
+ *   └──────────────────────────────────────────────────────────────┘
+ *
+ * The name is the project's switch (../list/list-switch.tsx did this job as
+ * a pill at the end of the first line, and still does on a phone, where the
+ * hero is not drawn): it opens Your communities in its list mode, the same
+ * call. The line under
+ * it is the hub's own (./community-card.tsx): who the community is for and
+ * how many are in it, then who was around this week, their faces and count
+ * (the names stay the hub's, app.css). Read from the community record the
+ * page already shares, so it adds no request of its own.
+ *
+ * Back to Hub is the place's way up (`onHub`, the Workshop's `upTab`): a step
+ * Back when the hub is the entry below, as a page's own "‹ Hub" is (#7045).
+ */
+
+import type { ReactNode } from 'react';
+
+import { ArrowLeftIcon, ChevronDownIcon } from '@/components/ui/icons';
+
+import { useMessages } from '../../../lib/i18n/react';
+import { useStoreState } from '../../../lib/use-store-state';
+import { AppIconContent, appIconKind } from '../../apps/app-card-view';
+import { communityScopeStore, toggleSwitcher } from '../../workshop/community-scope';
+import { HeroActive, audienceLine, useCachedCommunity } from './community-card';
+
+export function WorkshopHeadHero({ slug, name, iconUrl, iconEmoji }: {
+  slug: string;
+  name: string;
+  iconUrl?: string | null;
+  iconEmoji?: string | null;
+}): ReactNode {
+  const t = useMessages('project');
+  const community = useCachedCommunity(slug);
+  const { switcher } = useStoreState(communityScopeStore);
+  const app = { slug, name, icon_url: iconUrl || null, icon_emoji: iconEmoji || null };
+  const label = t('project:boardList.switch.label', { project: name });
+  return (
+    <div className="dev-ws-headhero" data-ws-head-hero="">
+      <span className="app-icon-tile dev-ws-headhero-tile" data-icon={appIconKind(app)} aria-hidden="true">
+        <AppIconContent app={app} />
+      </span>
+      <div className="dev-ws-headhero-text">
+        <h2 className="dev-ws-headhero-name">
+          <button
+            type="button"
+            className="dev-ws-headhero-switch"
+            aria-haspopup="dialog"
+            aria-expanded={switcher === 'list'}
+            aria-label={label}
+            title={label}
+            onClick={(e) => toggleSwitcher('list', e.currentTarget)}
+            data-ws-head-switch=""
+          >
+            <span className="min-w-0 truncate">{name}</span>
+            <ChevronDownIcon className="dev-ws-headhero-chev" aria-hidden="true" />
+          </button>
+        </h2>
+        {community ? (
+          <div className="dev-ws-headhero-meta" data-ws-head-meta="">
+            <span className="dev-ws-headhero-audience">{audienceLine(community)}</span>
+            <HeroActive activity={community.activity} />
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+/** The way up to the project's hub, at the start of the head's controls. */
+export function BackToHub({ onHub }: { onHub: () => void }): ReactNode {
+  const t = useMessages('project');
+  return (
+    <button type="button" className="dev-ws-backhub" title={t('project:workshop.head.backToHub')} onClick={onHub} data-ws-back-hub="">
+      <ArrowLeftIcon className="dev-ws-backhub-glyph" aria-hidden="true" />
+      <span className="dev-ws-backhub-word">{t('project:workshop.head.backToHub')}</span>
+    </button>
+  );
+}

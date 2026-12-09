@@ -88,6 +88,8 @@ export interface TaskCardsProps {
   found?: ReactNode;
   /** The failed card's plane class (flush with the column, or with its 16px margin). */
   plane: string;
+  /** The project's own list draws its cards in the Workshop's look (./list-card.tsx `look`). */
+  look?: 'workshop';
 }
 
 type Say = (id: string, values?: Record<string, string | number>) => string;
@@ -121,7 +123,7 @@ export function withTag(line: Line, say: (w: TaskWords) => string): Line {
 
 export function TaskCards({
   rows, ready, reading, names, sheets = {}, lists, opened, onToggle, narrowed, none, since = '', extra = {}, more = {},
-  done, failed = null, onRetry, noMatches = null, top = null, found = null, plane,
+  done, failed = null, onRetry, noMatches = null, top = null, found = null, plane, look,
 }: TaskCardsProps): ReactNode {
   const tp = useMessages('project');
   useMessages('messages');
@@ -168,6 +170,7 @@ export function TaskCards({
         some={lines.length > 0 || !!extra[key] || !!more[key]}
         held={narrowed}
         onToggle={(next) => onToggle(key, next)}
+        look={look}
       >
         {body}
         {extra[key] || null}
@@ -216,6 +219,7 @@ export function TaskCards({
         some={done.some}
         held={narrowed}
         onToggle={done.onToggle}
+        look={look}
       >
         {done.children}
       </ListCard>

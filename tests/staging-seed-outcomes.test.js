@@ -129,6 +129,34 @@ test('the boot report keeps only the seeds that wrote nothing', async () => {
   });
 });
 
+test('the boot report says whether every seed, background ones too, has finished', async () => {
+  const { runStagingSeeds } = require('../src/db/migrate');
+  const previous = process.env.USERNODE_ENV;
+  process.env.USERNODE_ENV = 'staging';
+  const written = [];
+  let finishBackground;
+  const background = new Promise((resolve) => { finishBackground = resolve; });
+  const pool = { query: async (_sql, params) => { written.push(JSON.parse(params[1])); return { rows: [] }; } };
+  try {
+    await runStagingSeeds(pool, {}, {
+      seeds: [
+        { name: 'seedFirst', run: async () => {} },
+        { name: 'seedSlow', background: true, run: async () => { await background; } },
+      ],
+    });
+    assert.equal(written.at(-1).settled, false, 'a background seed still running: not settled');
+    finishBackground();
+    for (let i = 0; i < 50 && written.at(-1).settled !== true; i += 1) await new Promise((r) => setTimeout(r, 5));
+    assert.equal(written.at(-1).settled, true, 'the last write, once the background seed is done, says settled');
+    written.length = 0;
+    await runStagingSeeds(pool, {}, { seeds: [{ name: 'seedFirst', run: async () => {} }] });
+    assert.deepEqual(written.map((report) => report.settled), [true], 'no background seed: settled at once');
+  } finally {
+    if (previous === undefined) delete process.env.USERNODE_ENV;
+    else process.env.USERNODE_ENV = previous;
+  }
+});
+
 test('the report is written on staging only', async () => {
   const previous = process.env.USERNODE_ENV;
   process.env.USERNODE_ENV = 'production';

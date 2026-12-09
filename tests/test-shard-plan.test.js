@@ -129,6 +129,19 @@ test('a file the baseline does not know is planned with the default', () => {
   assert.deepEqual(shards, [['tests/known.test.js'], ['tests/new-1.test.js', 'tests/new-2.test.js']]);
 });
 
+test('estimate: a shard\'s expected time is what the plan balances on', () => {
+  const d = { defaultSeconds: 2, files: new Map([
+    ['tests/long.test.js', { seconds: 50, cores: 1 }],
+    ['tests/heavy.test.js', { seconds: 10, cores: 6 }],
+    ...Array.from({ length: 14 }, (_, i) => [`tests/light-${i}.test.js`, { seconds: 2, cores: 0.1 }]),
+  ]) };
+  assert.equal(shardPlan.estimate(['tests/long.test.js', 'tests/new.test.js'], d), 50, 'its longest file');
+  assert.equal(shardPlan.estimate(Array.from({ length: 14 }, (_, i) => `tests/light-${i}.test.js`), d), 4, 'its files over the processes');
+  assert.equal(shardPlan.estimate(Array.from({ length: 12 }, (_, i) => `tests/new-${i}.test.js`), d), 4, 'an unknown file at the default, one core');
+  assert.equal(shardPlan.estimate(['tests/heavy.test.js', 'tests/heavy.test.js', 'tests/heavy.test.js'], d), 30, 'its CPU over the cores');
+  assert.equal(shardPlan.estimate([], d), 0);
+});
+
 test('loadDurations refuses what is not a version 1 baseline', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'durations-'));
   try {
@@ -302,6 +315,12 @@ test('each shard runs its planned files and says so; together they run every fil
     assert.match(lines[0], /^# shard 1\/2: ran 1 of 1 planned files \(4 in all, plan [0-9a-f]{12}\)$/);
     assert.match(lines[1], /^# shard 2\/2: ran 3 of 3 planned files \(4 in all, plan [0-9a-f]{12}\)$/);
     assert.match(outs[0].stdout, /^ok \d+ - alpha runs$/m, 'the long file has a shard to itself');
+    // Before it, what the plan expected its files to take and what they did.
+    assert.match(outs[0].stdout, /^# shard-time 1\/2: planned 9000 ms, took \d+ ms$/m);
+    assert.match(outs[1].stdout, /^# shard-time 2\/2: planned 1000 ms, took \d+ ms$/m);
+    const timings = outs.map((r) => unitSuite.shardTiming(`${r.stdout}\n${unitSuite.TIMING_SENTINEL}=shard=1/2 start=1796813376000`));
+    assert.equal(timings[0].plannedTestsMs, 9000);
+    assert.ok(Number.isInteger(timings[1].runnerTestsMs));
     const ran = outs.flatMap((r) => [...r.stdout.matchAll(/^ok \d+ - (\w+) runs$/gm)].map((m) => m[1])).sort();
     assert.deepEqual(ran, ['alpha', 'beta', 'delta', 'gamma']);
     const coverage = unitSuite.shardCoverage(outs.map((r) => ({ stdout: r.stdout })));

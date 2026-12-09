@@ -7,7 +7,7 @@
  *
  * Two heads draw it:
  *   - the new Workshop's List (./workshop/workshop.tsx `.dev-ws-allbar`),
- *     for its project;
+ *     for its project, as a cog in its head card (9 Dec 2026, `cog`);
  *   - the Homeroom bot tab's head card (../ai/lists.tsx), while exactly one
  *     project is picked in its project picker.
  *
@@ -85,7 +85,7 @@ function withProjectOpen(slug: string, fn: () => void): void {
   setTimeout(wait, 100);
 }
 
-export function SettingsPencil({ slug, name, showName = false }: { slug: string; name: string; showName?: boolean }): ReactNode {
+export function SettingsPencil({ slug, name, showName = false, cog = false }: { slug: string; name: string; showName?: boolean; cog?: boolean }): ReactNode {
   const app = useAppRecord(slug);
   const community = useCommunity(slug);
   if (!slug || !win()?.App?.user || !app || app.can_collaborate === false) return null;
@@ -99,7 +99,7 @@ export function SettingsPencil({ slug, name, showName = false }: { slug: string;
     else if (key === 'rename') withProjectOpen(slug, () => w?.AppView?.promptRename?.());
     else if (key === 'secrets') withProjectOpen(slug, () => w?.Secrets?.openForCurrentApp?.());
   };
-  const direct: SettingsDirect = { slug, name: name || app.name || slug, app, run, showName };
+  const direct: SettingsDirect = { slug, name: name || app.name || slug, app, run, showName, cog };
   return (
     <DevPlusMenu
       direct={direct}

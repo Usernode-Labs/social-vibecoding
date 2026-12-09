@@ -532,6 +532,156 @@ test('the self app\'s reset writes the change\'s seeds into the before copy, nam
   }
 });
 
+test('a change no seed can read skips the before-copy seed runner; the base copy\'s boot already ran those seeds', async () => {
+  const original = {
+    remove: runtime.remove, deploy: runtime.deploy, appOrigin: runtime.appOrigin,
+    clone: dbManager.cloneFromPreparedSource, connectionUrl: dbManager.connectionUrl,
+    fullAdmin: fixtures.ensureFullAdminIdentity, hostedApp: fixtures.ensureHostedAppFixture,
+    invitedCan: fixtures.canInstallInvitedFixtures, invited: fixtures.ensureInvitedFixtures,
+    inspectDemo: demoStates.inspectDemoStates, fetch: global.fetch, readReport: environment.seedReports.read,
+  };
+  const runId = '8'.repeat(32);
+  const slug = 'usernode-2d5619';
+  const pair = {
+    app: { slug }, runId, sessionId: 48,
+    preparedSource: { fingerprint: 'source-fingerprint' },
+    sides: Object.fromEntries(['base', 'head'].map((side) => [side, {
+      dbName: dbManager.shotsDbName(slug, runId, side), runtimeName: `shots-${side}`,
+      sha: side === 'base' ? 'a'.repeat(40) : 'b'.repeat(40),
+      imageRef: `image-${side}`, imageDigest: `digest-${side}`, env: {},
+      ...(side === 'head' ? { hasBeforeSeedRunner: true, seedsAsBase: true } : {}),
+    }])),
+  };
+  const deployed = [];
+  const stages = [];
+  try {
+    runtime.remove = async () => {};
+    runtime.deploy = async (_config, spec) => { deployed.push(spec); return { runtimeName: spec.runtimeName }; };
+    runtime.appOrigin = (_config, deployment) => `http://${deployment.runtimeName}`;
+    dbManager.cloneFromPreparedSource = async () => ({ password: 'disposable' });
+    dbManager.connectionUrl = (dbName) => `postgres://fixture@db/${dbName}`;
+    fixtures.ensureFullAdminIdentity = async () => ({ id: fixtures.FULL_ADMIN_PROFILE, persona: 'full_admin', path: '/#admin/users' });
+    fixtures.ensureHostedAppFixture = async () => ({ id: fixtures.HOSTED_APP_PROFILE, persona: 'member', path: '/#' });
+    fixtures.canInstallInvitedFixtures = async () => false;
+    fixtures.ensureInvitedFixtures = async () => [];
+    demoStates.inspectDemoStates = async () => [];
+    global.fetch = async () => ({ ok: true, status: 200, text: async () => 'ok' });
+    const reads = [];
+    environment.seedReports.read = async (_config, _pair, _clones, side) => {
+      reads.push(side);
+      return side === 'base'
+        ? { version: 1, settled: true, outcomes: [{ name: 'seedA', outcome: 'skipped', reason: 'no row x' }] }
+        : null;
+    };
+    const deployment = await environment.resetPair({
+      selfAppSlug: slug,
+      appRuntime: 'kubernetes',
+      kubernetes: { captureImage: `capture@sha256:${'c'.repeat(64)}`, appDomain: 'apps.example.invalid', platformDomain: 'example.invalid' },
+    }, pair, { onProgress: (event) => stages.push(event.stage) });
+    assert.ok(!deployed.some((spec) => (spec.command || []).includes('scripts/shots-before-seeds.js')),
+      'no seed runner is deployed');
+    assert.ok(stages.includes('seed_before_copy_same') && !stages.includes('seed_before_copy'),
+      'the skipped step has its own stage name in the run\'s timings');
+    assert.equal(deployment.beforeSeeds.ran, true, 'the before copy holds the seeds: its boot ran them');
+    assert.deepEqual(deployment.beforeSeeds.leftOut, []);
+    assert.equal(deployment.beforeSeeds.same, true);
+    assert.deepEqual(deployment.beforeSeeds.outcomes, [{ name: 'seedA', outcome: 'skipped', reason: 'no row x' }],
+      'the base boot\'s own report says which seeds wrote nothing there');
+    assert.ok(reads.includes('base'));
+  } finally {
+    environment.seedReports.read = original.readReport;
+    runtime.remove = original.remove;
+    runtime.deploy = original.deploy;
+    runtime.appOrigin = original.appOrigin;
+    dbManager.cloneFromPreparedSource = original.clone;
+    dbManager.connectionUrl = original.connectionUrl;
+    fixtures.ensureFullAdminIdentity = original.fullAdmin;
+    fixtures.ensureHostedAppFixture = original.hostedApp;
+    fixtures.canInstallInvitedFixtures = original.invitedCan;
+    fixtures.ensureInvitedFixtures = original.invited;
+    demoStates.inspectDemoStates = original.inspectDemo;
+    global.fetch = original.fetch;
+  }
+});
+
+test('the base copy stands in only once its boot says every seed finished; otherwise the runner runs', async () => {
+  const original = environment.seedReports.read;
+  const pair = { runId: '9'.repeat(32) };
+  const answer = (reports) => {
+    let i = 0;
+    environment.seedReports.read = async () => reports[Math.min(i++, reports.length - 1)];
+  };
+  try {
+    answer([{ version: 1, outcomes: [], settled: false }, { version: 1, outcomes: [], settled: true }]);
+    assert.deepEqual(await environment.settledBaseSeeds({}, pair, {}, { settleMs: 1_000, pollMs: 1 }),
+      { ran: true, applied: [], leftOut: [], same: true }, 'waits for the background seeds');
+    answer([{ version: 1, outcomes: [], settled: false }]);
+    assert.equal(await environment.settledBaseSeeds({}, pair, {}, { settleMs: 20, pollMs: 5 }), null,
+      'a boot still seeding past the wait hands over to the runner');
+    answer([{ version: 1, outcomes: [] }]);
+    assert.equal(await environment.settledBaseSeeds({}, pair, {}, { settleMs: 20, pollMs: 5 }), null,
+      'a base revision that does not say whether it settled hands over to the runner');
+    answer([null]);
+    assert.equal(await environment.settledBaseSeeds({}, pair, {}, { settleMs: 20, pollMs: 5 }), null,
+      'a missing or unreadable report hands over to the runner');
+    answer([{ version: 1, settled: true, outcomes: [{ name: 'seedFlaky', outcome: 'failed', reason: 'deadlock' }] }]);
+    assert.equal(await environment.settledBaseSeeds({}, pair, {}, { settleMs: 20, pollMs: 5 }), null,
+      'a seed that failed on the base boot gets the runner\'s second try');
+    answer([{ version: 1, settled: true, outcomes: [{ name: 'x', outcome: 'exploded' }] }]);
+    assert.equal(await environment.settledBaseSeeds({}, pair, {}, { settleMs: 20, pollMs: 5 }), null);
+  } finally {
+    environment.seedReports.read = original;
+  }
+});
+
+test('seed inputs match only when every differing path is one no seed reads', async () => {
+  const fsSync = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { execFileSync } = require('node:child_process');
+  const root = fsSync.mkdtempSync(path.join(os.tmpdir(), 'seed-inputs-'));
+  const repo = (name, files) => {
+    const dir = path.join(root, name);
+    for (const [file, text] of Object.entries(files)) {
+      fsSync.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      fsSync.writeFileSync(path.join(dir, file), text);
+    }
+    execFileSync('git', ['init', '-q', dir]);
+    execFileSync('git', ['-C', dir, 'add', '-A']);
+    return dir;
+  };
+  const common = { 'src/db/migrate.js': 'seeds', 'dapp.json': '{}', 'frontend/locales/en/a.json': '{}' };
+  try {
+    const base = repo('base', { ...common, 'frontend/src/a.tsx': 'a', 'tests/a.test.js': 'a', 'docs/x.md': 'x' });
+    const ui = repo('ui', { ...common, 'frontend/src/a.tsx': 'b', 'public/css/app.css': 'c', 'tests/b.test.js': 'b', 'AGENTS.md': 'y' });
+    assert.equal(await environment.seedInputsMatch(base, ui), true, 'a UI, test and docs change cannot change a seed');
+    for (const [label, files] of [
+      ['server code', { 'src/db/migrate.js': 'other seeds' }],
+      ['the manifest', { 'dapp.json': '{"topics":[]}' }],
+      ['a catalog', { 'frontend/locales/en/a.json': '{"x":1}' }],
+      ['a new script', { 'scripts/new.js': 'x' }],
+      ['a nested markdown file', { 'src/prompts/guide.md': 'x' }],
+    ]) {
+      const head = repo(`head-${label.replace(/\W/g, '')}`, { ...common, 'frontend/src/a.tsx': 'a', ...files });
+      assert.equal(await environment.seedInputsMatch(base, head), false, `${label} may change what a seed writes`);
+    }
+    const removed = repo('removed', { 'src/db/migrate.js': 'seeds', 'frontend/locales/en/a.json': '{}' });
+    assert.equal(await environment.seedInputsMatch(base, removed), false, 'a deleted seed input counts too');
+    assert.equal(await environment.seedInputsMatch(base, path.join(root, 'missing')), false,
+      'an unreadable checkout runs the seeds');
+  } finally {
+    fsSync.rmSync(root, { recursive: true, force: true });
+  }
+  for (const inert of ['frontend/src/x.tsx', 'frontend/@/components/ui/button.tsx', 'public/js/app.js', 'public/css/app.css',
+    'tests/x.test.js', 'docs/a.md', '.agents/skills/x/SKILL.md', 'README.md']) {
+    assert.match(inert, environment.SEED_INERT_PATH, inert);
+  }
+  for (const live of ['src/db/migrate.js', 'scripts/shots-before-seeds.js', 'frontend/locales/en/a.json', 'dapp.json',
+    'package.json', 'public/index.html', 'public/brand/x.png', 'src/prompts/design-guidance.md']) {
+    assert.doesNotMatch(live, environment.SEED_INERT_PATH, live);
+  }
+});
+
 test('a seed runner that says its seeds failed ends the wait at once, and is removed', async () => {
   const original = {
     remove: runtime.remove, deploy: runtime.deploy, appOrigin: runtime.appOrigin,

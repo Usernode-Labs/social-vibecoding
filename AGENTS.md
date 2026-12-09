@@ -898,9 +898,11 @@ carry most of them.
   the signed-in Home's version H is: the blue top bar (the landing's own
   `#landing-header`, with the search that filters Open apps, and from 960px
   a field, under it a magnifier that opens one; How it works, Sign in and
-  Sign up), from 860px a see-through menu that scrolls with the page
-  (Browse, Most active this week, the people box, then How it works and
-  Private communities), the hero "Apps you build together" on the soft sky
+  Sign up), from 860px a see-through menu held in place under the bar
+  (Browse: four kinds and More; Most active this week: three; How it works
+  and Private communities; and at its foot the sign-in corner, the month's
+  figures over Sign in and Sign up, which give way on a shorter window as
+  `app.css` says), the hero "Apps you build together" on the soft sky
   with a turning wheel of the apps' cards beside its words from 860px
   (under them where the hero wraps; still under reduced motion), Open apps
   (`features/home/open-apps.tsx`, the kind choice shared with the menu; on

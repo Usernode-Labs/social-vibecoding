@@ -63,7 +63,7 @@ import { HomeFooter } from '../home/home-footer';
 import { OpenApps } from '../home/open-apps';
 import type { MonthActivity } from '../auth/landing';
 import { CHANGELOG_PATH } from '../auth/story';
-import { GUEST_APPS_ID, GuestFooterActions, GuestHow, GuestMenu } from './guest-home';
+import { GUEST_APPS_ID, GuestFooterActions, GuestHow, GuestMenu, type MenuAccount } from './guest-home';
 import { CORNER_UNPIN, CommunityTileFace, MinusGlyph } from '../home/pinned-communities';
 import { devicePinsStore, loadDevicePins, toggleDevicePin } from './device-pins';
 import { useCommunityColor } from '../../lib/community-color';
@@ -262,7 +262,7 @@ export function TryLink({ app, className, onOpenInside, inside = false, children
   );
 }
 
-export function GuestDiscover({ apps, failed, hero, onRetry, signedIn = false, onOpenInside, query = '', month = null, onStart }: {
+export function GuestDiscover({ apps, failed, hero, onRetry, signedIn = false, onOpenInside, query = '', month = null, onStart, account = null }: {
   /** The public directory, or null while it loads. */
   apps: GuestApp[] | null;
   /** The directory could not be read. */
@@ -284,6 +284,8 @@ export function GuestDiscover({ apps, failed, hero, onRetry, signedIn = false, o
   month?: MonthActivity | null;
   /** Make an account: Build a new app and the footer's Come build with us. */
   onStart?: () => void;
+  /** Sign in and Sign up at the foot of the Browse menu (./guest-home.tsx). None for a waiting account. */
+  account?: MenuAccount | null;
 }) {
   // THE SIGNED-OUT HOME IN VERSION H (8 Dec 2026; ./guest-home.tsx): the
   // Browse menu down the left from 860px, then the hero, the device's pins
@@ -332,7 +334,7 @@ export function GuestDiscover({ apps, failed, hero, onRetry, signedIn = false, o
   return (
     <div data-guest-discover="" data-guest-h="" className="gh-page">
       <div className="gh-lay">
-        <GuestMenu apps={all} kind={kind} onKind={setKind} month={month} />
+        <GuestMenu apps={all} kind={kind} onKind={setKind} month={month} account={signedIn ? null : account} />
         <div className="gh-main">
           <div className="gh-col">
             {hero}

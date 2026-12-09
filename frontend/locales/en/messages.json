@@ -4199,6 +4199,38 @@
     "text": "Loading your projects…",
     "description": "In the project picker of a new thread while the projects you are in are read."
   },
+  "newThread.builder.chipAgent": {
+    "text": "<0>Agent:</0> {{builder}}",
+    "description": "A chip over the message box of the new chat beside a project's Workshop list (wide screens), beside the About chip: who works on the thread, and opens the choice of Homeroom bot (the platform's own assistant), the person's own Claude Code or their own ChatGPT. <0> is the quiet lead word. {{builder}} is the product's name, for example \"Agent: Homeroom bot\". Its words are also its name for a screen reader."
+  },
+  "newThread.workshop.title": {
+    "text": "What should change in {{app}}?",
+    "description": "The heading of the new chat beside a project's Workshop list (wide screens), under Homeroom bot's mark and over the About and Agent chips and the message box. {{app}} is the project the chat is about, for example \"What should change in Homeroom?\"."
+  },
+  "newThread.workshop.titleAny": {
+    "text": "What should change?",
+    "description": "The heading of the new chat beside a project's Workshop list (wide screens) once About is set to Any project: no project is named."
+  },
+  "newThread.workshop.sub": {
+    "text": "Pick a start, or just type.",
+    "description": "The line under the heading of the new chat beside a project's Workshop list: the person may press one of the starts under the message box, or write their own message."
+  },
+  "newThread.workshop.starts.fix": {
+    "text": "Fix an issue",
+    "description": "A small start under the message box of the new chat beside a project's Workshop list, with a flag icon: writes \"I want to fix an issue\" into the box for the person to finish."
+  },
+  "newThread.workshop.starts.add": {
+    "text": "Add a feature",
+    "description": "A small start under the message box of the new chat beside a project's Workshop list, with a sparkle icon: writes \"I want to add a feature\" into the box for the person to finish."
+  },
+  "newThread.workshop.starts.live": {
+    "text": "Edit a live preview",
+    "description": "A small start under the message box of the new chat beside a project's Workshop list, with a play icon, shown only where the project can be changed live: opens a live draft of the app to edit, with Homeroom bot in a new chat about it."
+  },
+  "newThread.workshop.starts.ask": {
+    "text": "Ask a question",
+    "description": "A small start under the message box of the new chat beside a project's Workshop list, with a speech bubble icon: writes \"I have a question about\" into the box for the person to finish."
+  },
   "newThread.builder.chip": {
     "text": "<0>With:</0> {{builder}}",
     "description": "The second chip over the message box of a new thread, beside the project chip (\"About: …\"): who works on the thread. Its words are its name for a screen reader too. <0> is the label, drawn in a fainter ink than the name. {{builder}} is Homeroom bot, Claude Code or ChatGPT."
