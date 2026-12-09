@@ -651,12 +651,9 @@ function feedbackRoutes(config) {
         const verdict = validateScreenshotUpload(data);
         if (!verdict.ok) return res.status(400).json({ error: verdict.error });
 
-        const id = crypto.randomBytes(16).toString('hex');
-        await pool.query(
-          `INSERT INTO issue_screenshots (id, user_id, content_type, size_bytes, data)
-           VALUES ($1, $2, $3, $4, $5)`,
-          [id, req.user.id, verdict.contentType, data.length, data]
-        );
+        const id = await require('../services/issue-screenshots').saveIssueScreenshot(pool, {
+          userId: req.user.id, contentType: verdict.contentType, data,
+        });
         return res.json({ id });
       } catch (err) {
         log.error('feedback', 'Screenshot upload failed', { message: err.message });
