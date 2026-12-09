@@ -1024,3 +1024,38 @@ test('the List reads the saved-vote store as its cards do (#7510)', () => {
   assert.match(list, /task: taskOf\(item\),/);
   assert.match(list, /const groups = groupAll<Line>\(\{ entries, needs: yourNeeds, filtering, answered \}\);/);
 });
+
+test('the Workshop list\'s head card, its cards\' own look and the new chat beside it (9 Dec 2026)', () => {
+  // The head card: who this is over the controls, from 768px; the hero scrolls away and the controls pin.
+  const head = read('frontend/src/features/dev-board/workshop/workshop-head.tsx');
+  assert.match(head, /<div className="dev-ws-headhero" data-ws-head-hero="">/);
+  assert.match(head, /onClick=\{\(e\) => toggleSwitcher\('list', e\.currentTarget\)\}/, 'the name is the switch to another community\'s list');
+  assert.match(head, /data-ws-back-hub=""/);
+  const ws = read(WORKSHOP);
+  assert.match(ws, /const headCard = !!\(newWorkshop && tab === 'all' && group === 'stage' && listView && slug && signedInViewer\(\)\);/);
+  const pane = ws.slice(ws.indexOf('<section className="dev-ws-pane" data-ws-pane="">'));
+  assert.ok(pane.indexOf('<WorkshopHeadHero') < pane.indexOf('<div className="dev-ws-pane-head">'), 'the hero stands over the sticky head, not in it');
+  assert.ok(pane.indexOf('<BackToHub') < pane.indexOf('<div className="dev-ws-viewbar"'), 'Back to Hub, then Board | List');
+  assert.match(ws, /\{headCard \? <BackToHub onHub=\{\(\) => upTab\('status'\)\} \/> : null\}/);
+  for (const id of ['project:workshop.head.backToHub', 'project:boardList.group.doneWeek']) assert.ok(message(id), id);
+
+  // The cards: the Workshop's look, its rows folding in and out once opened, and its line a label over the bar.
+  const list = read(LIST);
+  assert.match(list, /look="workshop"/);
+  const card = read('frontend/src/features/dev-board/list/list-card.tsx');
+  assert.match(card, /const folds = look === 'workshop' && !href;/);
+  assert.match(card, /className="board-card-fold" data-board-card-body="" data-fold=\{shown \? 'open' : 'shut'\} inert=\{!shown\}/, 'a shut fold cannot be reached');
+  const css = read('public/css/app.css');
+  assert.match(css, /html:root #dev-board-list \.board-card-fold\[data-fold="shut"\] \{ grid-template-rows: 0fr; \}/);
+  assert.match(css, /html:root #dev-board-list :is\(\.board-card-fold, \.board-card-fold-in, \.board-card-tip\) \{ transition: none; \}/, 'still for reduced motion');
+
+  // The new chat beside it: one card, About and Agent over the box, the starts under it; the tab keeps its pane.
+  const chat = read('frontend/src/features/dev-board/list/beside-chat.tsx');
+  assert.match(chat, /<NewThreadLook\.Provider value="workshop">/);
+  const pane2 = read('frontend/src/features/messages/new-thread.tsx');
+  assert.match(pane2, /const workshop = useContext\(NewThreadLook\) === 'workshop' && docked;/);
+  const ask = pane2.slice(pane2.indexOf('<div className="messages-ws-ask-card">'));
+  assert.ok(ask.indexOf('{composerBar}') > 0 && ask.indexOf('{composerBar}') < ask.indexOf('className="messages-ws-starts"'), 'the box, then the starts');
+  assert.match(pane2, /agent=\{workshop\}/);
+  for (const id of ['messages:newThread.workshop.title', 'messages:newThread.workshop.sub', 'messages:newThread.builder.chipAgent']) assert.ok(message(id), id);
+});

@@ -28,7 +28,7 @@ import { createPortal } from 'react-dom';
 
 import { EmbeddedConversation } from '../../messages';
 import { openBotConversation } from '../../messages/api';
-import { NewThreadDocked, startNewThread, useNewThread } from '../../messages/new-thread';
+import { NewThreadDocked, NewThreadLook, startNewThread, useNewThread } from '../../messages/new-thread';
 import { closeThread, useMessagesSnapshot } from '../../messages/store';
 import type { MessagesSnapshot, ReplyThreadState } from '../../messages/types';
 import { knownBotConversation, noteBotConversation } from '../../ai/door';
@@ -268,9 +268,12 @@ export function BesideChat({ botId, slug, at, over = false, arrived = null, onAr
         {/* The column's resting new chat has no ✕ of its own (NewThreadDocked), as on the tab.
             Its heads' list button brings back the Workshop's list, not the tab's (1 Dec 2026). */}
         <ListScopeContext.Provider value={WS_LIST}>
-          <NewThreadDocked.Provider value>
-            <EmbeddedConversation conversationId={botId} active at={at} threadsOnly host={WORKSHOP_CHAT_HOST} />
-          </NewThreadDocked.Provider>
+          {/* 9 Dec 2026: the resting new chat in the Workshop's own look, one short card (../../messages/new-thread.tsx NewThreadLook). */}
+          <NewThreadLook.Provider value="workshop">
+            <NewThreadDocked.Provider value>
+              <EmbeddedConversation conversationId={botId} active at={at} threadsOnly host={WORKSHOP_CHAT_HOST} />
+            </NewThreadDocked.Provider>
+          </NewThreadLook.Provider>
         </ListScopeContext.Provider>
       </div>
       {previewHere && detail ? (

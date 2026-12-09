@@ -120,8 +120,11 @@ test('a page that is not drawn is not pinned, and coming back into view is heard
   assert.match(body, /const strip = bar\.getBoundingClientRect\(\);/);
   assert.match(body, /const pinned = strip\.height > 0 && below\.getBoundingClientRect\(\)\.top < strip\.bottom \+ WS_GAP_PX - 0\.5;/,
     'a hidden page reads every edge as 0, and 0 < 0 + 10 is not a pin');
-  assert.match(body, /const headPinned = !!pane && !!head && pane\.getBoundingClientRect\(\)\.top < head\.getBoundingClientRect\(\)\.top - 0\.5;/,
-    'nor is the head: its pane reads 0 like it, and 0 < 0 - 0.5 is not one either');
+  // 9 Dec 2026: the head card's hero stands over the head at rest; a hidden
+  // hero's offsetHeight is 0 too, so a page that is not drawn still reads 0.
+  assert.match(body, /const rest = lead instanceof HTMLElement && lead\.hasAttribute\('data-ws-head-hero'\) \? lead\.offsetHeight : 0;/);
+  assert.match(body, /const headPinned = !!pane && !!head && pane\.getBoundingClientRect\(\)\.top \+ rest < head\.getBoundingClientRect\(\)\.top - 0\.5;/,
+    'nor is the head: its pane reads 0 like it, and 0 + 0 < 0 - 0.5 is not one either');
   assert.match(body, /new ResizeObserver\(schedule\)/);
   assert.match(body, /seen\?\.observe\(host\);/);
   assert.match(body, /seen\?\.disconnect\(\);/, 'and let go on teardown');

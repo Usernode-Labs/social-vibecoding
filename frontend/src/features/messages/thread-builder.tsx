@@ -144,8 +144,10 @@ function BuilderGlyph({ builder }: { builder: OwnBuilder }): ReactNode {
 }
 
 /** The chip over the message box, beside the project's: who works on the thread. */
-export function BuilderChip({ builder, open, onOpen }: {
+export function BuilderChip({ builder, agent = false, open, onOpen }: {
   builder: Builder;
+  /** 9 Dec 2026: the Workshop's own look says "Agent:" where the pane says "With:" (./new-thread.tsx NewThreadLook). */
+  agent?: boolean;
   open: boolean;
   onOpen: (el: HTMLButtonElement) => void;
 }): ReactNode {
@@ -171,7 +173,7 @@ export function BuilderChip({ builder, open, onOpen }: {
       ) : null}
       {/* Phone review S13: it says what it picks ("About: Homeroom", "With:
           Homeroom bot"), and those words are its name for a screen reader. */}
-      <span className="messages-project-chip-name"><RichMessage id="messages:newThread.builder.chip" values={{ builder: name }} components={[<span className="messages-project-chip-label one-chip-lead" />]} /></span>
+      <span className="messages-project-chip-name"><RichMessage id={agent ? 'messages:newThread.builder.chipAgent' : 'messages:newThread.builder.chip'} values={{ builder: name }} components={[<span className="messages-project-chip-label one-chip-lead" />]} /></span>
       <ChevronDownIcon className="messages-project-chip-chev" aria-hidden="true" />
     </button>
   );
